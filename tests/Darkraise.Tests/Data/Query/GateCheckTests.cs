@@ -10,6 +10,7 @@ using Darkraise.Data.Query;
 using Darkraise.Data.Testing.Query;
 using Darkraise.Tests.Data.Saving.Fakes;
 using Xunit;
+using Bank = Darkraise.Data.Testing.Model.Concurrency;
 using Led = Darkraise.Data.Testing.Model.Grouping;
 using Rel = Darkraise.Data.Testing.Model.Relationships;
 
@@ -38,6 +39,7 @@ public sealed partial class GateCheckTests
             ))
             .Concat(RelationshipQueries)
             .Concat(LedgerQueries)
+            .Concat(BulkQueries)
     );
 
     // Every statement form of grouping, set operations, subqueries, captured queries, entity equality, date members, paged
@@ -885,6 +887,205 @@ public sealed partial class GateCheckTests
         }
     }
 
+    // Every bulk statement form (spec §3.2): one case per statement the golden tests of BulkGoldenTests and
+    // BulkKeyedGoldenTests translate, direct and keyed, each with values of the application where the form takes them.
+    private static IEnumerable<KeyValuePair<string, GateCase>> BulkQueries
+    {
+        get
+        {
+            Bank.AccountStatus s = Bank.AccountStatus.Frozen;
+            decimal rate = 1.5m;
+            decimal floor = 10m;
+            decimal over = 100m;
+            string note = "raised";
+            string region = "west";
+            string n = "north";
+            string title = "draft";
+            int level = 2;
+            int skip = 2;
+            int take = 3;
+            DateTime cutoff = new(2026, 6, 1, 0, 0, 0, DateTimeKind.Utc);
+            List<KeyValuePair<string, GateCase>> cases = [];
+
+            void Update<T>(string name, Func<Bank.BankContext, IQueryable<T>> source, Action<UpdateSettersBuilder<T>> set) =>
+                cases.Add(
+                    new(
+                        "Bulk/" + name,
+                        new GateCase(
+                            Bank.BankContext.Offline,
+                            context =>
+                            {
+                                var builder = new UpdateSettersBuilder<T>();
+                                set(builder);
+                                return builder.Apply(source((Bank.BankContext)context).Expression);
+                            },
+                            TerminalOperator.ExecuteUpdate
+                        )
+                    )
+                );
+            void Delete<T>(string name, Func<Bank.BankContext, IQueryable<T>> source) =>
+                cases.Add(
+                    new(
+                        "Bulk/" + name,
+                        new GateCase(
+                            Bank.BankContext.Offline,
+                            context => source((Bank.BankContext)context).Expression,
+                            TerminalOperator.ExecuteDelete
+                        )
+                    )
+                );
+            // One source of accounts as an update and as a delete.
+            void Accounts(string name, Func<Bank.BankContext, IQueryable<Bank.Account>> source)
+            {
+                Update(name + "-update", source, set => set.SetProperty(a => a.Note, a => a.Owner));
+                Delete(name + "-delete", source);
+            }
+            void Raise(UpdateSettersBuilder<Bank.Account> set) =>
+                set.SetProperty(a => a.Balance, a => a.Balance * rate).SetProperty(a => a.Note, note);
+            IQueryable<Bank.Account> Frozen(Bank.BankContext b) => b.Accounts.Where(a => a.Status == s);
+            IQueryable<Bank.Account> Rich(Bank.BankContext b) => b.Accounts.Where(a => a.Balance > floor);
+            IQueryable<Bank.Account> Northern(Bank.BankContext b) => b.Accounts.Where(a => a.Branch!.Name == n);
+            IQueryable<Bank.Account> Raw(Bank.BankContext b) =>
+                b.Accounts.FromSql($"SELECT * FROM \"Accounts\"").Where(a => a.Balance > floor);
+
+            Update("direct-filtered", Frozen, Raise);
+            Update("direct-all", b => b.Accounts, Raise);
+            Update("direct-no-tracking", b => Frozen(b).AsNoTracking(), Raise);
+            Update("direct-split", b => Frozen(b).AsSplitQuery(), Raise);
+            Update("direct-single", b => Frozen(b).AsSingleQuery(), Raise);
+            Update("direct-ordered", b => Frozen(b).OrderBy(a => a.Owner), Raise);
+            Delete("direct-delete-filtered", b => b.Entries.Where(e => e.At < cutoff));
+            Delete("direct-delete-all", b => b.Entries);
+            Delete("direct-delete-status", Frozen);
+            Delete("direct-delete-no-tracking", b => Frozen(b).AsNoTracking());
+            Delete("direct-delete-split", b => Frozen(b).AsSplitQuery());
+            Delete("direct-delete-single", b => Frozen(b).AsSingleQuery());
+            Delete("direct-delete-ordered", b => Frozen(b).OrderBy(a => a.Owner));
+            Update(
+                "direct-subqueries",
+                b => b.Accounts.Where(a => a.Entries.Any(e => e.Amount > over)),
+                set => set.SetProperty(a => a.Balance, a => a.Entries.Sum(e => e.Amount))
+            );
+            Update("direct-shadow", b => b.Accounts, set => set.SetProperty(a => EF.Property<string?>(a, "Region"), region));
+            Update("direct-enum", b => b.Accounts, set => set.SetProperty(a => a.Status, Bank.AccountStatus.Closed));
+            Update("direct-null", b => b.Accounts, set => set.SetProperty(a => a.Note, (string?)null));
+            Update("direct-key", b => b.Accounts, set => set.SetProperty(a => a.Id, a => a.Id + 1000));
+            Update("direct-date", b => b.Entries, set => set.SetProperty(e => e.At, cutoff));
+            Update("direct-column", b => b.Accounts, set => set.SetProperty(a => a.Note, a => a.Owner));
+            Delete("include-none", b => b.Accounts.Where(a => a.Balance < floor));
+            Delete("include-collection", b => b.Accounts.Include(a => a.Entries).Where(a => a.Balance < floor));
+            Delete(
+                "include-filtered",
+                b => b.Accounts.Include(a => a.Entries.Where(e => e.Amount > floor)).Where(a => a.Balance < floor)
+            );
+            Delete(
+                "include-chain",
+                b => b.Accounts.Include(a => a.Branch).ThenInclude(branch => branch!.Accounts).Where(a => a.Balance < floor)
+            );
+            Update("keyless-update", b => b.AuditLines.Where(l => l.Level > level), set => set.SetProperty(l => l.Text, "kept"));
+            Delete("keyless-delete", b => b.AuditLines.Where(l => l.Level > level));
+
+            Update("keyed-target", Northern, set => set.SetProperty(a => a.Balance, a => a.Balance * rate));
+            Update("keyed-target-column", Northern, set => set.SetProperty(a => a.Note, a => a.Owner));
+            Update("keyed-target-shadow", Northern, set => set.SetProperty(a => EF.Property<string?>(a, "Region"), region));
+            Update(
+                "keyed-target-case",
+                Northern,
+                set => set.SetProperty(a => a.Note, a => a.Note == null ? a.Owner : a.Note + EF.Property<string?>(a, "Region"))
+            );
+            Update("keyed-joined", b => b.Accounts, set => set.SetProperty(a => a.Note, a => a.Branch!.Name));
+            Update("keyed-joined-required", b => b.Entries, set => set.SetProperty(e => e.Amount, e => e.Account.Balance));
+            Update("keyed-both", b => b.Accounts, set => set.SetProperty(a => a.Balance, a => a.Balance * a.Branch!.Rate));
+            Update(
+                "keyed-both-shared",
+                b => b.Accounts,
+                set =>
+                    set.SetProperty(a => a.Balance, a => a.Balance * a.Branch!.Rate)
+                        .SetProperty(a => a.Note, a => a.Branch!.Rate > floor ? a.Branch!.Name : a.Owner)
+            );
+            Update(
+                "keyed-self-join",
+                b => b.Documents.Where(d => d.Replaces!.Title == title),
+                set => set.SetProperty(d => d.Title, d => d.Replaces!.Title).SetProperty(d => d.Tag, d => d.Title)
+            );
+            Update("keyed-collection", Northern, set => set.SetProperty(a => a.Balance, a => a.Entries.Sum(e => e.Amount)));
+            Update(
+                "keyed-collection-navigation",
+                Northern,
+                set =>
+                    set.SetProperty(
+                        a => a.Balance,
+                        a => a.Entries.Where(e => e.Amount > floor && e.Amount > a.Branch!.Rate).Sum(e => e.Amount + a.Balance)
+                    )
+            );
+            Update("keyed-collection-joined", Northern, set => set.SetProperty(a => a.Version, a => a.Branch!.Accounts.Count()));
+            Update(
+                "keyed-source-subquery",
+                b => b.Accounts.Where(a => a.Branch!.Name == n && a.Entries.Any()),
+                set => set.SetProperty(a => a.Note, a => a.Owner)
+            );
+            Update(
+                "keyed-numbering",
+                b => b.Accounts.Where(a => a.Branch!.Name == n && a.Balance > floor),
+                set =>
+                    set.SetProperty(a => a.Balance, a => a.Balance * rate)
+                        .SetProperty(a => a.Note, note)
+                        .SetProperty(a => a.Version, a => a.Entries.Count(e => e.Amount > over))
+            );
+            Accounts("paged", b => b.Accounts.OrderBy(a => a.Id).Skip(skip).Take(take));
+            Accounts("paged-then-filtered", b => b.Accounts.OrderBy(a => a.Id).Take(take).Where(a => a.Balance > floor));
+            Accounts("distinct", b => Rich(b).Distinct());
+            Accounts("concat", b => Rich(b).Concat(Frozen(b)));
+            Accounts("union", b => Rich(b).Union(Frozen(b)));
+            Accounts("select-many", b => b.Branches.Where(branch => branch.Name == n).SelectMany(branch => branch.Accounts));
+            Accounts("raw", Raw);
+            Update(
+                "pairs-update",
+                b => b.Pairs.OrderBy(p => p.Left).Take(take),
+                set => set.SetProperty(p => p.Label, p => p.Label)
+            );
+            Delete("pairs-delete", b => b.Pairs.OrderBy(p => p.Left).Take(take));
+            Update("raw-snapshot", Raw, set => set.SetProperty(a => a.Balance, a => a.Balance * rate));
+            Update(
+                "raw-snapshot-columns",
+                Raw,
+                set =>
+                    set.SetProperty(a => a.Balance, a => a.Balance * rate)
+                        .SetProperty(a => a.Note, a => a.Owner)
+                        .SetProperty(a => a.Version, a => a.Entries.Count() + a.Version)
+            );
+            Update(
+                "raw-operand",
+                b => Rich(b).Concat(b.Accounts.FromSql($"SELECT * FROM \"Accounts\"")),
+                set => set.SetProperty(a => a.Balance, a => a.Balance * rate)
+            );
+            Update(
+                "raw-paged",
+                b => Raw(b).OrderBy(a => a.Id).Take(take).Where(a => a.Owner != null),
+                set => set.SetProperty(a => a.Balance, a => a.Balance * rate)
+            );
+            Update(
+                "raw-elsewhere",
+                b => b.Branches.FromSql($"SELECT * FROM \"Branches\" WHERE \"Name\" = {n}").SelectMany(branch => branch.Accounts),
+                set => set.SetProperty(a => a.Balance, a => a.Balance * rate)
+            );
+            Accounts("unordered-page", b => b.Accounts.Take(take));
+            Delete("ordered-page-delete", b => b.Accounts.OrderBy(a => a.Id).Take(take));
+            Accounts("ordered-keyed", b => b.Accounts.OrderBy(a => a.Owner).Where(a => a.Branch!.Name == n));
+            Update(
+                "page-by-joined",
+                b => b.Accounts.OrderBy(a => a.Branch!.Name).ThenBy(a => a.Id).Take(take),
+                set => set.SetProperty(a => a.Balance, a => a.Balance * a.Branch!.Rate)
+            );
+            Update(
+                "paged-value",
+                b => b.Accounts.OrderBy(a => a.Id).Skip(skip).Take(take),
+                set => set.SetProperty(a => a.Balance, a => a.Balance * rate)
+            );
+            return cases;
+        }
+    }
+
     // Every raw query API, uncomposed and composed, with a hole of each kind a raw text takes (A3); the caller's text
     // holds no literal and quotes only model names and the scalar column "Value".
     private static IEnumerable<KeyValuePair<string, GoldenQuery>> RawQueries
@@ -961,6 +1162,7 @@ public sealed partial class GateCheckTests
 
         Assert.Equal(
             [
+                "Bulk",
                 "Captured",
                 "Collections",
                 "Conversions",
@@ -1082,6 +1284,69 @@ public sealed partial class GateCheckTests
         AssertText("chain", chain, ["Z9q-0", "Z9q-1", "7777001", "7777.5", "2099"], Identifiers(shop));
         Assert.Contains(source.Parameters[0], written => written.Value is "Z9q-0");
         Assert.Contains(source.Parameters[0], written => written.Value is 7_777_001);
+    }
+
+    // Gate 9 for concurrency tokens: a save compares each token with a placeholder, whose parameter is the value the entry
+    // was read with, and writes a token's new value through a placeholder too.
+    [Fact]
+    public async Task Token_values_are_parameters()
+    {
+        var source = new ScriptedSource(
+            ScriptStep.Rows(
+                new StatementResult(1),
+                new StatementResult(
+                    1,
+                    [
+                        [7_777_009L],
+                    ]
+                )
+            ),
+            ScriptStep.Ok()
+        );
+        await using var bank = new Bank.BankContext(Scripted.Options<Bank.BankContext>(source));
+        var account = new Bank.Account
+        {
+            Id = 7,
+            Owner = "Ada",
+            Balance = 10m,
+            Version = 7_777_001,
+        };
+        var document = new Bank.Document
+        {
+            Id = 1,
+            Title = "a",
+            Version = 7_777_003,
+            Tag = "Z9q-0",
+        };
+        bank.Attach(account);
+        bank.Attach(document);
+        account.Balance = 12m;
+        account.Version = 7_777_002;
+        document.Title = "b";
+        document.Tag = "Z9q-1";
+
+        Assert.Equal(2, await bank.SaveChangesAsync(TestContext.Current.CancellationToken));
+
+        string[] statements = [.. source.Sent.SelectMany(trip => trip)];
+        Assert.Contains(
+            "UPDATE \"Accounts\" SET \"Balance\" = $1, \"Version\" = $2 WHERE \"Id\" = $3 AND \"Version\" = $4",
+            statements
+        );
+        Assert.Contains(
+            "UPDATE \"Documents\" SET \"Tag\" = $1, \"Title\" = $2 WHERE \"Id\" = $3 AND \"xmin\" = $4::text::xid"
+                + " AND \"Tag\" IS NOT DISTINCT FROM $5 RETURNING \"xmin\"::text::bigint",
+            statements
+        );
+        HashSet<string> known = Identifiers(bank);
+        foreach (string statement in statements)
+            AssertText("tokens", statement, ["7777001", "7777002", "7777003", "Z9q-0", "Z9q-1"], known);
+        object?[] written = [.. source.Parameters.SelectMany(trip => trip).Select(parameter => parameter.Value)];
+        Assert.Contains(7_777_001, written);
+        Assert.Contains(7_777_002, written);
+        Assert.Contains(7_777_003L, written);
+        Assert.Contains("Z9q-0", written);
+        Assert.Contains("Z9q-1", written);
+        Assert.Equal(7_777_009u, document.Version);
     }
 
     private static void AssertText(string name, string sql, IEnumerable<string> sentinels, HashSet<string> known)
@@ -1244,8 +1509,9 @@ public sealed partial class GateCheckTests
     [GeneratedRegex(@"(?<![\w$.])\d+(?:\.\d+)?(?![\w.])")]
     private static partial Regex NumberLiteral();
 
-    // Table and column aliases, and the row number of a filtered include.
-    [GeneratedRegex("^(?:[tc][0-9]+|rn)$")]
+    // Table and column aliases, the row number of a filtered include, and the names of a keyed bulk statement: its
+    // target, its derived table and that table's key and value columns.
+    [GeneratedRegex("^(?:[tckv][0-9]+|rn|u|s)$")]
     private static partial Regex ModuleAlias();
 
     private sealed class Replacer(Dictionary<Expression, Expression> replacements) : ExpressionVisitor
