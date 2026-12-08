@@ -166,6 +166,24 @@ public class KtexDxt3Tests
     }
 
     [Fact]
+    public void Encode_keeps_an_opaque_flat_colour()
+    {
+        byte[] colour = [200, 100, 50, 255];
+        var rgba = new byte[16 * 16 * 4];
+        for (int p = 0; p < 256; p++)
+            colour.CopyTo(rgba, p * 4);
+
+        Assert.True(KtexDecoder.TryDecode(KtexEncoder.Encode(rgba, 16, 16, KtexPixelFormat.Dxt3), out var image));
+
+        for (int p = 0; p < 256; p++)
+        {
+            for (int c = 0; c < 3; c++)
+                Assert.InRange(image!.Rgba[p * 4 + c], colour[c] - 8, colour[c] + 8);
+            Assert.Equal(255, image!.Rgba[p * 4 + 3]);
+        }
+    }
+
+    [Fact]
     public void MaxWidth_and_width_refusal()
     {
         Assert.Equal(16380, KtexEncoder.MaxWidth(KtexPixelFormat.Dxt3));
