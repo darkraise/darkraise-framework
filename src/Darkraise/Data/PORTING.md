@@ -120,7 +120,9 @@ and `EndsWith` compare ordinally; a null argument to `Contains`, `StartsWith` or
 NULL receiver is NULL; string ordering and string `MinAsync`/`MaxAsync` follow the collation; `Distinct` drops
 earlier orderings; `NaN == NaN` is true; a subexpression with no lambda parameter is evaluated once per execution;
 decimal division and decimal `AverageAsync` carry PostgreSQL's numeric scale; `float` and `double` sums depend on row
-order. `src/Darkraise/Data/README.md` §Queries lists each in full
+order; `Min`, `Max` and `Average` of a group or a subquery over no row are NULL; a string `GroupBy` key and `Union`,
+`Intersect` and `Except` compare by the collation; a group's `Count()` above `int.MaxValue` raises 22003.
+`src/Darkraise/Data/README.md` §Queries lists each in full
 ([`EntityFrameworkQueryableExtensions`](#microsoftentityframeworkcoreentityframeworkqueryableextensions)).
 
 **Holes are values.** A hole in `FromSql`, `SqlQuery` or `ExecuteSqlAsync` is never a `DbParameter`: pass the value.
@@ -188,11 +190,51 @@ between the statements. As in EF Core, the warning about a single query loading 
 when no splitting behaviour is configured: `UseQuerySplittingBehavior(SingleQuery)` silences it ([`EntityFrameworkQueryableExtensions`](#microsoftentityframeworkcoreentityframeworkqueryableextensions)).
 
 **Navigations in queries.** Reading through a missing optional principal (`o.Customer.Name` with no customer) yields
-`NULL` in a projection, as in EF Core, where LINQ to Objects throws. An entity compares only with `null`
-(`o.Customer == null`); comparing two entities, or an entity with a value, is refused. A collection navigation is a
-join source in `SelectMany` and `Include` only: inside a predicate or a projection (`c.Orders.Any()`,
-`c.Orders.Count()`) it is refused until a later epic adds subqueries, and so is a `SelectMany` whose inner sequence
-orders or pages ([`EntityFrameworkQueryableExtensions`](#microsoftentityframeworkcoreentityframeworkqueryableextensions)).
+`NULL` in a projection, as in EF Core, where LINQ to Objects throws. Entities compare by key (`o.Customer == o.Backup`,
+`o.Customer == customer`, `c.Orders.Contains(order)`), as in EF Core; entities of different types, a keyless entity
+type, an in-memory list of entities (`list.Contains(o.Customer)`) and an entity as a `GroupBy`, `OrderBy` or join key
+are refused. A collection navigation inside a predicate or a projection (`c.Orders.Any()`, `c.Orders.Count()`) is a
+subquery, as in EF Core ([`EntityFrameworkQueryableExtensions`](#microsoftentityframeworkcoreentityframeworkqueryableextensions)).
+
+**A final `GroupBy`.** A query whose result is the groups (`GroupBy(o => o.CustomerId).ToListAsync()`) is refused,
+where EF Core 10 returns the groups: follow the `GroupBy` with a `Select` of each group's `Key`, aggregates
+or elements. `g.Any`, `g.All` and `g.Contains` over a group, a `GroupBy` on an entity, and the `GroupBy` and set
+operation overloads taking a comparer are refused too ([`EntityFrameworkQueryableExtensions`](#microsoftentityframeworkcoreentityframeworkqueryableextensions)).
+
+**Groups and set results.** Groups arrive in no order unless the query orders them, and a set operation's result has
+no order unless the query orders it after the operation, as in EF Core, where LINQ to Objects keeps first-occurrence
+order ([`EntityFrameworkQueryableExtensions`](#microsoftentityframeworkcoreentityframeworkqueryableextensions)).
+
+**`Single` in a subquery.** `Single` and `SingleOrDefault` inside a lambda are written with no `LIMIT`, so a second
+row fails the statement with SQLSTATE 21000, raised as the driver's `DatabaseException`, where LINQ to Objects
+throws `InvalidOperationException`. `FirstOrDefault` and `SingleOrDefault` of a non-nullable `Guid`, `DateTime` or enum
+inside a lambda are refused: select the nullable form (`Select(o => (Guid?)o.Id).FirstOrDefault()`)
+([`EntityFrameworkQueryableExtensions`](#microsoftentityframeworkcoreentityframeworkqueryableextensions)).
+
+**After a collection `Select`.** A projection that holds a collection (`Select(c => new { c.Name, Orders =
+c.Orders.ToList() })`) is joined in the same statement; `AsSplitQuery` does not split it, where EF Core splits
+projected collections too. After it, `Where`, `OrderBy`/`ThenBy`, `Skip`, `Take`, a further `Select` and the scalar
+terminals translate; `Distinct`, `GroupBy`, `Join`, `GroupJoin`, `SelectMany`, a set operation and reading the
+collection as a sequence (`Where(x => x.Orders.Any())`) are refused: filter on the navigation before the `Select`.
+Two collections in one projection log a Warning whatever the splitting behaviour. A collection of DTOs or enums, and
+one inside a nested object, are refused ([`EntityFrameworkQueryableExtensions`](#microsoftentityframeworkcoreentityframeworkqueryableextensions)).
+
+**Ordered `SelectMany` inners.** A `SelectMany` inner that orders without paging
+(`c.Orders.OrderBy(o => o.PlacedOn)`) is refused, because the ordering would not order the result: order after the
+`SelectMany`. A paged inner (`c.Orders.OrderBy(o => o.PlacedOn).Take(3)`) translates with `ROW_NUMBER()`; one whose
+lambdas read the outer row, and a paged set or captured query correlated by a predicate, are refused, since they need
+`LATERAL`, which the module does not write ([`EntityFrameworkQueryableExtensions`](#microsoftentityframeworkcoreentityframeworkqueryableextensions)).
+
+**Tracking inside a subquery.** `AsNoTracking`, `AsSplitQuery` and `AsSingleQuery` inside a subquery or a captured
+query apply to the whole query, as in EF Core: a captured query built with `AsNoTracking()` makes the outer query's
+entities untracked. A query captured in a variable must be typed `IQueryable<T>` to be spliced, and `FromSql` called
+inside a lambda is refused: build it outside and capture it ([`EntityFrameworkQueryableExtensions`](#microsoftentityframeworkcoreentityframeworkqueryableextensions)).
+
+**Date and time members.** `Year`, `Month`, `Day`, `DayOfYear`, `DayOfWeek`, `Hour`, `Minute`, `Second`, `Date` and
+`DateOnly.FromDateTime` translate; a `timestamp with time zone` value is read in UTC whatever the session's time zone,
+and a `DateTime` compared with a `Date` result must have the `Kind` of its store type.
+`AddDays` and the other date methods, `Millisecond`, `Ticks`, `TimeOfDay` and `TimeSpan` members are refused. A member
+over a column is not served by an ordinary index: compare the column with a range ([`EntityFrameworkQueryableExtensions`](#microsoftentityframeworkcoreentityframeworkqueryableextensions)).
 
 **Chained saves.** On PostgreSQL, a save's inserts and foreign-key updates that need keys the same save generates are
 sent as one statement per chain of data-modifying CTEs, where EF Core sends batches whose generated keys reach later
@@ -200,8 +242,14 @@ batches; `UseChainedSaves(false)` takes a round trip per dependency level instea
 ([`NpgsqlDbContextOptionsBuilder`](#npgsqlentityframeworkcorepostgresqlinfrastructurenpgsqldbcontextoptionsbuilder)).
 
 **Out of scope.** Owned and complex types, inheritance mapping, lazy loading, `HasPrincipalKey` and alternate keys,
-`AutoInclude`, the string `Include`, entity equality against a value and captured composed queries inside a lambda
-are not offered; each is a candidate for a later release when an application needs it.
+`AutoInclude` and the string `Include` are not offered; each is a candidate for a later release when an application
+needs it. Of the query forms, these are out until a consumer needs one: a final `GroupBy` and `g.Any`, `g.All` and
+`g.Contains` (the groups would be built on the client); `DistinctBy`, `UnionBy` and the other `*By` operators, `Last`,
+`Reverse`, `ElementAt`, `SkipWhile`, `TakeWhile`, `Zip` and `Aggregate` (no consumer yet); `LATERAL` and the forms that
+need it; collections of DTOs or enums, nested collections, and a collection over a set or a `GroupJoin` group (the
+shapers build entities and scalars only); window functions beyond `ROW_NUMBER()`; an in-memory list of entities in
+`Contains` and an entity as a join key; date methods (`AddDays`), `Millisecond`, `Ticks`, `TimeOfDay` and `TimeSpan`
+members; `ExecuteUpdateAsync`, `ExecuteDeleteAsync` and concurrency tokens (a later stage).
 
 **Get-only properties.** A get-only auto-property fails the model build; give it a `private set;`, or mark it
 `[NotMapped]` ([`EntityTypeBuilder<TEntity>`](#microsoftentityframeworkcoremetadatabuildersentitytypebuildertentity)).

@@ -126,7 +126,10 @@ internal sealed class ExpressionTranslator
     {
         ArgumentNullException.ThrowIfNull(body);
         ArgumentNullException.ThrowIfNull(binder);
-        RefuseSubqueries(body);
+        // A binder may translate a nested lambda through this translator, so the binder and null test found on entry are
+        // restored on exit.
+        Func<Expression, Mapped?> outerBind = bind;
+        Func<Expression, bool, SqlExpression?> outerNullTest = nullTest;
         bind = binder;
         nullTest = entityNullTest ?? (static (_, _) => null);
         try
@@ -135,8 +138,8 @@ internal sealed class ExpressionTranslator
         }
         finally
         {
-            bind = static _ => null;
-            nullTest = static (_, _) => null;
+            bind = outerBind;
+            nullTest = outerNullTest;
         }
     }
 
@@ -218,7 +221,59 @@ internal sealed class ExpressionTranslator
             && member.Member.DeclaringType == typeof(string)
         )
             return StringFunction(SqlStringOperation.Length, text);
+        if (member.Expression is { } date && DateMember(member, date) is { } translated)
+            return translated;
         throw Refused(member, Untranslatable);
+    }
+
+    // Spec §3.11: a timestamp with time zone is read at UTC, never in the session's zone. A Date result keeps the
+    // operand's column, so a DateTime compared with it is checked against the result's store type.
+    private Mapped? DateMember(MemberExpression member, Expression operand)
+    {
+        Type type = operand.Type;
+        bool dateTime = type == typeof(DateTime) || type == typeof(DateTimeOffset);
+        if (!dateTime && type != typeof(DateOnly) && type != typeof(TimeOnly))
+            return null;
+        string name = member.Member.Name;
+        SqlDateField? field = name switch
+        {
+            nameof(DateTime.Year) when type != typeof(TimeOnly) => SqlDateField.Year,
+            nameof(DateTime.Month) when type != typeof(TimeOnly) => SqlDateField.Month,
+            nameof(DateTime.Day) when type != typeof(TimeOnly) => SqlDateField.Day,
+            nameof(DateTime.DayOfYear) when type != typeof(TimeOnly) => SqlDateField.DayOfYear,
+            nameof(DateTime.DayOfWeek) when type != typeof(TimeOnly) => SqlDateField.DayOfWeek,
+            nameof(DateTime.Hour) when type != typeof(DateOnly) => SqlDateField.Hour,
+            nameof(DateTime.Minute) when type != typeof(DateOnly) => SqlDateField.Minute,
+            nameof(DateTime.Second) when type != typeof(DateOnly) => SqlDateField.Second,
+            _ => null,
+        };
+        if (field is null && !(dateTime && name == nameof(DateTime.Date)))
+            return null;
+
+        Mapped value = Visit(operand, null);
+        SqlExpression sql = value.Sql;
+        bool utc = dateTime && dialect.DateTimeKindOf(sql.StoreType) == DateTimeKind.Utc;
+        if (field is { } part)
+        {
+            var extracted = new SqlDatePart(part, utc ? new SqlAtUtc(sql) : sql);
+            return new Mapped(extracted, part == SqlDateField.DayOfWeek ? typeof(DayOfWeek) : null, null);
+        }
+        if (type == typeof(DateTimeOffset))
+            return new Mapped(new SqlDateTruncate(new SqlAtUtc(sql), Utc: false), null, value.Column);
+        // A date holds no time of day, and date_trunc would read it through the session's zone.
+        if (sql.StoreType == dialect.WrittenType(ScalarKind.DateOnly))
+            return value;
+        return new Mapped(new SqlDateTruncate(sql, utc), null, value.Column);
+    }
+
+    // DateOnly.FromDateTime(x): x::date, read at UTC for a timestamp with time zone.
+    private Mapped FromDateTime(Expression operand)
+    {
+        SqlExpression sql = Visit(operand, null).Sql;
+        if (dialect.DateTimeKindOf(sql.StoreType) == DateTimeKind.Utc)
+            sql = new SqlAtUtc(sql);
+        string date = dialect.WrittenType(ScalarKind.DateOnly);
+        return new Mapped(new SqlCast(sql, date, ScalarKind.DateOnly), null, null);
     }
 
     private Mapped Binary(BinaryExpression binary)
@@ -440,6 +495,13 @@ internal sealed class ExpressionTranslator
             return StringCall(call, receiver);
         if (method.Name == nameof(Enumerable.Contains) && method.ReturnType == typeof(bool))
             return CollectionContains(call);
+        if (
+            method.DeclaringType == typeof(DateOnly)
+            && method.Name == nameof(DateOnly.FromDateTime)
+            && call.Arguments is [{ } dateTime]
+            && dateTime.Type == typeof(DateTime)
+        )
+            return FromDateTime(dateTime);
         throw Refused(call, Untranslatable);
     }
 
@@ -714,16 +776,13 @@ internal sealed class ExpressionTranslator
 
     private bool IsNullSlot(Expression node) => node is SlotExpression slot && nullSlots[slot.Index];
 
-    /// <summary>The refusal of a set or a captured query where it would be a subquery.</summary>
-    internal const string Subqueries = "a query reads one set; subqueries arrive with epic 17.";
-
-    // A set or a captured query inside a lambda would be a subquery.
-    private void RefuseSubqueries(Expression body)
+    /// <summary>Whether <paramref name="slot"/> holds null in the query being translated.</summary>
+    /// <param name="slot">A value slot of the query.</param>
+    /// <returns>Its bit of the null pattern.</returns>
+    public bool IsNull(SlotExpression slot)
     {
-        var finder = new SubqueryFinder();
-        finder.Visit(body);
-        if (finder.Found is { } found)
-            throw Refused(found, Subqueries);
+        ArgumentNullException.ThrowIfNull(slot);
+        return nullSlots[slot.Index];
     }
 
     private NotSupportedException Refused(Expression node, string reason) => QueryTranslator.Refused(node, reason, sensitive);
@@ -747,22 +806,5 @@ internal sealed class ExpressionTranslator
     {
         ArgumentNullException.ThrowIfNull(operand);
         return new SqlUnary(SqlUnaryOperator.Not, operand, ScalarKind.Boolean, "boolean", operand.MayBeNull);
-    }
-
-    private sealed class SubqueryFinder : ExpressionVisitor
-    {
-        public Expression? Found { get; private set; }
-
-        public override Expression? Visit(Expression? node)
-        {
-            if (Found is not null || node is null)
-                return node;
-            if (node is QueryRootExpression || node is SlotExpression slot && typeof(IQueryable).IsAssignableFrom(slot.ValueType))
-            {
-                Found = node;
-                return node;
-            }
-            return base.Visit(node);
-        }
     }
 }

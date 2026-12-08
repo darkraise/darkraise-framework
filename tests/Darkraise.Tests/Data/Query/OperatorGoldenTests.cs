@@ -473,7 +473,6 @@ public sealed class OperatorGoldenTests
     {
         const string unsupported = " is not supported by Darkraise.Data queries.";
         const string overload = "the overload taking an index, a comparer or a Range is not supported.";
-        const string subquery = "a query reads one set; subqueries arrive with epic 17.";
         IQueryable<Patron> Patrons(QueryShop s) => s.Patrons;
         return new()
         {
@@ -481,7 +480,7 @@ public sealed class OperatorGoldenTests
                 s => Patrons(s).GroupBy(p => p.Age).Expression,
                 TerminalOperator.ToList,
                 "Patron.GroupBy(p => p.Age)",
-                "GroupBy" + unsupported
+                "a GroupBy must be followed by a Select of each group's Key, aggregates or elements."
             ),
             ["last"] = new(
                 s => Expression.Call(typeof(Queryable), nameof(Queryable.Last), [typeof(Patron)], Patrons(s).Expression),
@@ -532,22 +531,6 @@ public sealed class OperatorGoldenTests
                 TerminalOperator.ToList,
                 "((IOrderedQueryable<Patron>)Patron.OrderBy(p => p.Id).Take(<Int32>)).ThenBy(p => p.Name)",
                 "ThenBy applies only directly after OrderBy, OrderByDescending, ThenBy or ThenByDescending."
-            ),
-            ["second-set"] = new(
-                s => Patrons(s).Where(p => s.Visits.Any(v => v.PatronId == p.Id)).Expression,
-                TerminalOperator.ToList,
-                "s.Visits",
-                subquery
-            ),
-            ["captured-queryable"] = new(
-                s =>
-                {
-                    IQueryable<Visit> visits = s.Visits.Where(v => v.Id > 0);
-                    return Patrons(s).Where(p => visits.Any(v => v.PatronId == p.Id)).Expression;
-                },
-                TerminalOperator.ToList,
-                "visits",
-                subquery
             ),
         };
     }

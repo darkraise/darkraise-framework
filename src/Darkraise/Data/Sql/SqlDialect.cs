@@ -55,6 +55,21 @@ internal abstract class SqlDialect
     /// <summary>The text of a cast of <paramref name="operand"/>, already parenthesised as needed, to <paramref name="targetType"/>.</summary>
     protected abstract string Cast(string operand, string targetType);
 
+    /// <summary>The text of <paramref name="field"/> of <paramref name="operand"/>, as an integer.</summary>
+    protected abstract string DatePart(SqlDateField field, string operand);
+
+    /// <summary>The text of <paramref name="operand"/> truncated to the day, at UTC's midnight when <paramref name="utc"/>.</summary>
+    protected abstract string DateTruncate(string operand, bool utc);
+
+    /// <summary>The text of a <c>timestamp with time zone</c> <paramref name="operand"/> as UTC's wall-clock time.</summary>
+    protected abstract string AtUtc(string operand);
+
+    /// <summary>The keyword of a set operation between its two operands.</summary>
+    protected abstract string SetOperator(SqlSetKind kind);
+
+    /// <summary>The text of one operand of a set operation, around its select's text.</summary>
+    protected abstract string SetOperand(string select);
+
     /// <summary>The paging clause, with its leading space: empty when neither is set.</summary>
     protected abstract string Paging(string? limit, string? offset);
 
@@ -259,6 +274,7 @@ internal abstract class SqlDialect
         Other,
         Additive,
         Multiplicative,
+        At,
         Unary,
         Cast,
         Primary,
@@ -292,6 +308,10 @@ internal abstract class SqlDialect
                 text.Append(" FROM ").Append(Source(select.Source));
             if (select.Predicate is not null)
                 text.Append(" WHERE ").Append(Operand(select.Predicate, Precedence.None));
+            if (select.GroupBy.Count > 0)
+                text.Append(" GROUP BY ").Append(List(select.GroupBy));
+            if (select.Having is not null)
+                text.Append(" HAVING ").Append(Operand(select.Having, Precedence.None));
             Orderings(text, select.Orderings, " ORDER BY ");
 
             string? limit = select.Limit is null ? null : Operand(select.Limit, Precedence.None);
@@ -346,6 +366,14 @@ internal abstract class SqlDialect
                     + ") AS "
                     + dialect.Quote(derived.Alias),
                 SqlRawSource raw => "(" + Raw(raw) + ") AS " + dialect.Quote(raw.Alias),
+                SqlSetSource set => "("
+                    + dialect.SetOperand(Select(set.Left, outermost: false))
+                    + " "
+                    + dialect.SetOperator(set.Kind)
+                    + " "
+                    + dialect.SetOperand(Select(set.Right, outermost: false))
+                    + ") AS "
+                    + dialect.Quote(set.Alias),
                 _ => throw new UnreachableException(),
             };
         }
@@ -435,11 +463,21 @@ internal abstract class SqlDialect
                     return "COALESCE(" + List(coalesce.Arguments) + ")";
                 case SqlExists exists:
                     return "EXISTS (" + Select(exists.Select, outermost: false) + ")";
+                case SqlScalarSubquery subquery:
+                    return "(" + Select(subquery.Select, outermost: false) + ")";
                 case SqlCast cast:
                     precedence = Precedence.Cast;
                     return dialect.Cast(Operand(cast.Operand, Precedence.Cast), cast.TargetType);
                 case SqlAggregate aggregate:
                     return Aggregate(aggregate, out precedence);
+                case SqlDatePart part:
+                    precedence = Precedence.Cast;
+                    return dialect.DatePart(part.Field, Operand(part.Operand, Precedence.None));
+                case SqlDateTruncate truncate:
+                    return dialect.DateTruncate(Operand(truncate.Operand, Precedence.None), truncate.Utc);
+                case SqlAtUtc utc:
+                    precedence = Precedence.At;
+                    return dialect.AtUtc(Operand(utc.Operand, Precedence.At + 1));
                 case SqlRowNumber rowNumber:
                 {
                     var text = new StringBuilder("ROW_NUMBER() OVER (");
@@ -503,29 +541,31 @@ internal abstract class SqlDialect
             precedence = Precedence.Primary;
             if (aggregate.Operand is not { } operand)
             {
-                return aggregate.Aggregate == SqlAggregateKind.Count
-                    ? "COUNT(*)"
-                    : throw new InvalidOperationException($"{aggregate.Aggregate} needs an operand: only COUNT(*) has none.");
+                if (aggregate.Aggregate != SqlAggregateKind.Count)
+                    throw new InvalidOperationException($"{aggregate.Aggregate} needs an operand: only COUNT(*) has none.");
+                if (aggregate.Distinct)
+                    throw new InvalidOperationException("COUNT(DISTINCT …) needs an operand.");
+                return aggregate.Filter is null ? "COUNT(*)" : "COUNT(" + Argument(aggregate, null) + ")";
             }
             string written = dialect.WrittenType(aggregate.Kind);
             switch (aggregate.Aggregate)
             {
                 case SqlAggregateKind.Sum:
                     precedence = Precedence.Cast;
-                    return dialect.Cast("COALESCE(SUM(" + Operand(operand, Precedence.None) + "), 0)", written);
+                    return dialect.Cast("COALESCE(SUM(" + Argument(aggregate, operand) + "), 0)", written);
                 case SqlAggregateKind.Average:
                 {
                     string inner;
                     if (operand.Kind is ScalarKind.Int16 or ScalarKind.Int32 or ScalarKind.Int64)
                     {
                         string average = dialect.WrittenType(ScalarKind.Double);
-                        inner = "AVG(" + Operand(new SqlCast(operand, average, ScalarKind.Double), Precedence.None) + ")";
+                        inner = "AVG(" + Argument(aggregate, new SqlCast(operand, average, ScalarKind.Double)) + ")";
                         if (written == average)
                             return inner;
                     }
                     else
                     {
-                        inner = "AVG(" + Operand(operand, Precedence.None) + ")";
+                        inner = "AVG(" + Argument(aggregate, operand) + ")";
                     }
 
                     precedence = Precedence.Cast;
@@ -538,8 +578,19 @@ internal abstract class SqlDialect
                         SqlAggregateKind.Min => "MIN",
                         _ => "MAX",
                     };
-                    return name + "(" + Operand(operand, Precedence.None) + ")";
+                    return name + "(" + Argument(aggregate, operand) + ")";
             }
+        }
+
+        // The filter is written before the operand, so placeholders stay numbered by first appearance. A filtered
+        // COUNT(*) counts the literal 1 of each row the filter keeps.
+        private string Argument(SqlAggregate aggregate, SqlExpression? operand)
+        {
+            string? when = aggregate.Filter is { } filter ? Operand(filter, Precedence.None) : null;
+            string text = operand is null ? Literal(SqlLiteralKind.One) : Operand(operand, Precedence.None);
+            if (when is not null)
+                text = "CASE WHEN " + when + " THEN " + text + " END";
+            return aggregate.Distinct ? "DISTINCT " + text : text;
         }
 
         // A DateTime parameter is never cast: its written type follows its Kind.
@@ -577,7 +628,8 @@ internal abstract class SqlDialect
         private string DerivedType(SqlExpression expression) =>
             expression switch
             {
-                SqlColumnRef or SqlParameter or SqlLiteral or SqlCast => expression.StoreType,
+                SqlColumnRef or SqlParameter or SqlLiteral or SqlCast or SqlDateTruncate or SqlAtUtc or SqlScalarSubquery =>
+                    expression.StoreType,
                 SqlAggregate { Aggregate: SqlAggregateKind.Min or SqlAggregateKind.Max, Operand: { } operand } => DerivedType(
                     operand
                 ),

@@ -1134,7 +1134,9 @@ public static class DataQueryableExtensions
         where TEntity : class
     {
         var provider = (ContextQueryProvider)((IQueryable)source).Provider;
-        return provider.CreateQuery<TEntity>(RawQueryRootExpression.Create<TEntity>(format, arguments, RawOrigin.FromSql));
+        return provider.CreateQuery<TEntity>(
+            RawQueryRootExpression.Create<TEntity>(format, arguments, RawOrigin.FromSql, provider.Context)
+        );
     }
 
     private static IncludableQueryable<TEntity, TProperty> Includable<TEntity, TProperty>(

@@ -61,4 +61,64 @@ internal sealed record NewProjection(
     IReadOnlyList<(PropertyInfo Property, ProjectionPlan Value)> Bindings,
     Type ResultType,
     string Source
-) : ProjectionPlan(Source);
+) : ProjectionPlan(Source)
+{
+    /// <summary>
+    /// The columns that tell one result from the next when an argument or a bound value is a
+    /// <see cref="CollectionProjection"/>: the result then spans the consecutive rows that repeat them; null otherwise.
+    /// </summary>
+    public RowIdentity? Identity { get; init; }
+}
+
+/// <summary>
+/// A sequence in a projection (spec §3.9): its element read from each row whose <see cref="Identity"/> columns are not
+/// NULL and differ from every identity the sequence holds, completed to a list, an array or a navigation's collection.
+/// </summary>
+/// <param name="Element">The element's plan: an <see cref="EntityProjection"/> or a <see cref="ScalarProjection"/>.</param>
+/// <param name="Kind">The collection built.</param>
+/// <param name="ResultType">The member's type, which the built collection is assignable to.</param>
+/// <param name="Identity">The element's identity: the target's key columns, or a row number; hidden columns for a scalar.</param>
+/// <param name="Source">What a message names.</param>
+[Experimental("DRDATA001")]
+internal sealed record CollectionProjection(
+    ProjectionPlan Element,
+    CollectionKind Kind,
+    Type ResultType,
+    RowIdentity Identity,
+    string Source
+) : ProjectionPlan(Source)
+{
+    /// <summary>The collection navigation whose collection type is built; required for <see cref="CollectionKind.Navigation"/>.</summary>
+    public RuntimeNavigation? Navigation { get; init; }
+
+    /// <summary>
+    /// The columns that tell one result from the next when the sequence is the query's whole result; null when it is a
+    /// member of a <see cref="NewProjection"/>, which holds the result's identity.
+    /// </summary>
+    public RowIdentity? Result { get; init; }
+}
+
+/// <summary>Identity columns: their ordinals in the select list and the kind each is read as.</summary>
+[Experimental("DRDATA001")]
+internal sealed record RowIdentity
+{
+    /// <summary>An identity of at least one column, with one kind per column.</summary>
+    /// <param name="ordinals">The columns' ordinals.</param>
+    /// <param name="kinds">The scalar kind of each column, in the same order.</param>
+    /// <exception cref="ArgumentException">The identity has no column, or not one kind per ordinal.</exception>
+    public RowIdentity(int[] ordinals, ScalarKind[] kinds)
+    {
+        ArgumentNullException.ThrowIfNull(ordinals);
+        ArgumentNullException.ThrowIfNull(kinds);
+        if (ordinals.Length == 0 || ordinals.Length != kinds.Length)
+            throw new ArgumentException("An identity has at least one column and one kind per column.", nameof(kinds));
+        Ordinals = ordinals;
+        Kinds = kinds;
+    }
+
+    /// <summary>The columns' ordinals.</summary>
+    public int[] Ordinals { get; }
+
+    /// <summary>The scalar kind of each column, in the same order.</summary>
+    public ScalarKind[] Kinds { get; }
+}

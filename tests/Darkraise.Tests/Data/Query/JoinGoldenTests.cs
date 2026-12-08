@@ -10,8 +10,6 @@ public sealed class JoinGoldenTests
 {
     private const string Offline = "Host=localhost;Username=none;Database=none";
 
-    private const string Subquery = ": a query reads one set; subqueries arrive with epic 17.";
-
     private const string OrderCustomer =
         " FROM \"Order\" AS \"t0\" INNER JOIN \"Customer\" AS \"t1\" ON \"t0\".\"CustomerId\" = \"t1\".\"Id\"";
 
@@ -195,12 +193,6 @@ public sealed class JoinGoldenTests
         );
         Assert.Equal(error.Message, grouped.Message);
 
-        IQueryable<Rel.Order> composed = orders.Where(o => o.Total > 0);
-        IQueryable<Rel.Order> typed = orders;
-        await Refused(shop.Set<Rel.Customer>().SelectMany(c => composed), "composed" + Subquery);
-        await Refused(shop.Set<Rel.Customer>().SelectMany(c => typed.Where(o => o.CustomerId == c.Id)), "typed" + Subquery);
-        await Refused(shop.Set<Rel.Customer>().Where(c => orders.Any(o => o.CustomerId == c.Id)), "orders" + Subquery);
-
         // The set's type is structure: two captured sets of different types never share a shape or a text.
         DbSet<Rel.Passport> passports = shop.Set<Rel.Passport>();
         IQueryable<int> first = shop.Set<Rel.Customer>().SelectMany(c => orders, (c, x) => c.Id);
@@ -221,24 +213,17 @@ public sealed class JoinGoldenTests
     public async Task Refusals()
     {
         using Rel.ShopContext shop = Shop();
-        const string alone = ": GroupJoin translates only when the next operator is a SelectMany over its groups.";
-        const string paging = ": the inner sequence of a SelectMany cannot order, skip or take.";
+        const string alone = ": the groups of a GroupJoin cannot be part of a query's result.";
 
         var grouped = shop.Set<Rel.Customer>()
             .GroupJoin(shop.Set<Rel.Order>(), c => c.Id, o => o.CustomerId, (c, g) => new { c, g });
         const string printed = "Customer.GroupJoin(Order, c => c.Id, o => o.CustomerId, (c, g) => new { c = c, g = g })";
         await Refused(grouped, printed + alone);
         await Refused(grouped.Where(x => x.c.Id > 0), printed + alone);
-        await Refused(grouped.SelectMany(x => x.c.Orders), printed + alone);
 
-        await Refused(shop.Set<Rel.Customer>().SelectMany(c => c.Orders.Take(1)), "c.Orders.Take(<Int32>)" + paging);
         await Refused(
             shop.Set<Rel.Customer>().SelectMany(c => c.Orders.OrderBy(o => o.Id)),
-            "c.Orders.OrderBy(o => o.Id)" + paging
-        );
-        await Refused(
-            shop.Set<Rel.Customer>().SelectMany(c => shop.Set<Rel.Order>().Skip(2)),
-            "shop.Set().Skip(<Int32>)" + paging
+            "c.Orders.OrderBy(o => o.Id): order the result after the SelectMany."
         );
         await Refused(
             shop.Set<Rel.Customer>().SelectMany(c => c.Orders.Select(o => o.Lines)),
