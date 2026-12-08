@@ -62,7 +62,10 @@ Proposed by the author (each stated where the design uses it, and shown to the o
 12. **The row version on PostgreSQL needs no new scalar kind and no driver change** (§3.4, §3.6): a `uint` property is
     bound as `ScalarKind.Int64`, read as `"xmin"::text::bigint` and compared as `"xmin" = $n::text::xid` (probes P1
     and P2: PostgreSQL has no cast between `xid` and `bigint`, and has both through `text`). `uint` is mapped only as a
-    row version; `uint` as an ordinary column stays out.
+    row version; `uint` as an ordinary column stays out. Amended in execution (Task 11, commit ad6bcc37c): the driver
+    changed in one place. A raw SQL root of a row-versioned type selects `xmin` itself and the server sends it as
+    `xid`, which no cast of the module reaches, so the driver's integer codec reads a 4-byte `xid` widened. No scalar
+    kind was added.
 13. **What a row version maps to is the provider's answer.** PostgreSQL accepts `uint` only; `[Timestamp]` on a
     `byte[]` (SQL Server's form) fails the model build with a message naming `uint` and `xmin`.
 14. **`PropertyValues.Properties` is the list of property names** (`IReadOnlyList<string>`), because the module has
@@ -662,8 +665,10 @@ types, `UpdateSettersBuilder<TSource>` and `PropertyValues`, in a folder where C
 sections); 9 (data review: no connection opened by new code paths outside the existing rent; the conflict message and
 every new log line carry no value outside sensitive data logging; every value of a bulk statement and every token is
 a parameter; the only text spliced into SQL is an identifier quoted by the dialect, a savepoint name included;
-nothing is adapted from EF Core's source unless its origin header is added). Gate 7 does not apply (the driver and its
-parsers are unchanged), gate 10 runs at the milestone close. Commits are local; the branch is pushed for CI once, at
+nothing is adapted from EF Core's source unless its origin header is added). Gate 7 applies to one parser arm (amended
+in execution, decision 12): `Int64Codec.Read` reads an `xid` value only when the field is 4 bytes long and fails any
+other length with `TypeOids.WrongLength`, a `DatabaseProtocolException`; it allocates nothing and adds no loop, and the
+fuzz target that reaches it is `data-postgres-values`, which gate 4 covers. Gate 10 runs at the milestone close. Commits are local; the branch is pushed for CI once, at
 the end (owner rule 2026-11-29), with Windows and macOS by dispatch.
 
 **Delivery order and cut lines.** Each stage leaves the golden texts of the stages before it unchanged, a stage
