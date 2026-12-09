@@ -17,9 +17,7 @@ namespace Darkraise.Data.Drivers.MySql;
 internal sealed class MySqlConnection : DatabaseConnection
 {
     private const byte ComQuit = 0x01;
-    private const byte ComInitDb = 0x02;
     private const byte ComQuery = 0x03;
-    private const byte ComResetConnection = 0x1F;
     private const byte ComStmtPrepare = 0x16;
     private const byte ComStmtClose = 0x19;
     private const byte ComSetOption = 0x1B;
@@ -54,13 +52,8 @@ internal sealed class MySqlConnection : DatabaseConnection
     // The answers of the transaction prefix BeginWrite put ahead of the pending write.
     private int _prefixAnswers;
 
-    // Spec §3.5's per-rent reset (the fallback ruled for Task 10): a caller statement answered since the last reset,
-    // the first answer that says what it left (a tracker entry or an ERR), a schema change the reset cannot undo, the
-    // reset owed to the next command, and the answers of the reset BeginWrite put ahead of the pending write.
-    private bool _usedSinceReset;
-    private string? _useCause;
-    private bool _schemaChanged;
-    private bool _resetPending;
+    // Spec §3.5's per-rent reset, and the answers of the reset BeginWrite put ahead of the pending write.
+    private readonly SessionReset _reset;
     private int _resetAnswers;
 
     private MySqlConnection(Stream stream, MySqlSourceOptions options)
@@ -71,6 +64,7 @@ internal sealed class MySqlConnection : DatabaseConnection
         _send = new BoundedSend(stream, options.WriteObserver, Abandon);
         Statements = new PreparedStatements(options.MaxAutoPrepare);
         _cancellation = new CommandCancellation(this);
+        _reset = new SessionReset(options);
         _commandTimeout = Bounded(options.DefaultCommandTimeout);
     }
 
@@ -358,26 +352,25 @@ internal sealed class MySqlConnection : DatabaseConnection
     }
 
     // Spec §3.5's per-rent reset: COM_RESET_CONNECTION frees every prepared statement, so the cache and the closes left
-    // to send go now and the next command prepares again. Nothing short of COM_CHANGE_USER unselects a database, so a
-    // caller's USE with no options database to restore closes the connection instead.
+    // to send go now and the next command prepares again; a reset that cannot restore the session closes it instead.
     private void OweReset()
     {
-        if (!_usedSinceReset || !_options.ConnectionReset || _broken || IsClosed)
+        if (_broken || IsClosed)
         {
             return;
         }
 
-        if (_schemaChanged && string.IsNullOrEmpty(_options.Database))
+        if (_reset.Owe(out string? closeReason))
         {
             _broken = true;
-            _brokenReason = "a statement changed its default database, which no Database option can restore";
-            DriverLog.ReturnFailed(_options, _brokenReason, exception: null);
-            return;
+            _brokenReason = closeReason;
+            DriverLog.ReturnFailed(_options, closeReason, exception: null);
         }
-
-        _resetPending = true;
-        Statements.Clear();
-        _pendingCloses.Clear();
+        else if (_reset.Pending)
+        {
+            Statements.Clear();
+            _pendingCloses.Clear();
+        }
     }
 
     // Why the pool must not hand the connection out: it broke, or it is readable while idle (the server closed it, or
@@ -665,7 +658,7 @@ internal sealed class MySqlConnection : DatabaseConnection
             _cancellation.Observed(errorNumber: null);
             Wrap?.Observe(ok);
             _transaction?.State.Answered(ok, index);
-            Used(ok, index);
+            _reset.Answered(ok, index);
         }
         else
         {
@@ -679,34 +672,10 @@ internal sealed class MySqlConnection : DatabaseConnection
         }
     }
 
-    // A caller's answer: the session ran something since its last reset. A state-change or schema entry is the first
-    // thing the reset's log line names; a schema entry with no options database to restore closes the connection.
-    private void Used(OkPacket ok, int statementIndex)
-    {
-        _usedSinceReset = true;
-        foreach (SessionStateEntry entry in ok.SessionState)
-        {
-            if (entry.Type is not (SessionTrack.StateChange or SessionTrack.Schema))
-            {
-                continue;
-            }
-
-            _schemaChanged |= entry.Type == SessionTrack.Schema;
-            _useCause ??= string.Create(
-                CultureInfo.InvariantCulture,
-                $"statement {statementIndex} left the tracker entry {(entry.Type == SessionTrack.Schema ? "schema" : "state change")}"
-            );
-        }
-    }
-
     // The ERR answering the caller's statement at the given index.
     internal void ObserveFailure(ErrPacket error, int statementIndex)
     {
-        _usedSinceReset = true;
-        _useCause ??= string.Create(
-            CultureInfo.InvariantCulture,
-            $"statement {statementIndex} failed with error {error.ErrorNumber}"
-        );
+        _reset.Failed(error, statementIndex);
         _cancellation.Observed(error.ErrorNumber);
         _transaction?.State.Failed(error.ErrorNumber, statementIndex);
     }
@@ -835,7 +804,7 @@ internal sealed class MySqlConnection : DatabaseConnection
     internal void BeginWrite()
     {
         _writer.Clear();
-        _resetAnswers = _resetPending ? WriteReset() : 0;
+        _resetAnswers = _reset.Pending ? _reset.Write(_writer, ActivateAllRolesOnLogin) : 0;
         WritePendingCloses();
         _prefixAnswers = 0;
         if (_transaction is { PrefixPending: true } transaction)
@@ -1405,43 +1374,12 @@ internal sealed class MySqlConnection : DatabaseConnection
         return reader;
     }
 
-    // Spec §3.5's per-rent reset: COM_RESET_CONNECTION, the session setup's statements (it took the character set and
-    // the pinned variables from the globals), COM_INIT_DB with the options' database (it keeps a database the caller
-    // selected), then the role statement login would run (it keeps the active role). It releases table, GET_LOCK and
-    // backup locks itself, so no UNLOCK statement follows. Returns the answers it adds.
-    private int WriteReset()
-    {
-        _writer.BeginCommand();
-        _writer.BeginPacket();
-        _writer.WriteByte(ComResetConnection);
-        _writer.EndPacket();
-        WriteQuery(SessionSetup.Names);
-        WriteQuery(SessionSetup.Settings);
-        int answers = 4;
-        if (!string.IsNullOrEmpty(_options.Database))
-        {
-            _writer.BeginCommand();
-            _writer.BeginPacket();
-            _writer.WriteByte(ComInitDb);
-            _writer.WriteBytes(Encoding.UTF8.GetBytes(_options.Database));
-            _writer.EndPacket();
-            answers++;
-        }
-
-        WriteQuery(ActivateAllRolesOnLogin ? "SET ROLE ALL" : "SET ROLE DEFAULT");
-        return answers;
-    }
-
-    // The reset's answers lead the write's. Once it is sent the session is clean; a refused part leaves the session's
-    // state unknown while the command behind it may have run, so the connection breaks with the outcome unknown.
+    // The reset's answers lead the write's. Once it is sent the session owes nothing; a refused part leaves the
+    // session's state unknown while the command behind it may have run, so the connection breaks with the outcome
+    // unknown. A reset is counted and logged once every part is answered.
     private async ValueTask ReadResetAsync(int answers, CancellationToken cancellationToken)
     {
-        _resetPending = false;
-        DriverLog.Reset(_options, _useCause);
-        _usedSinceReset = false;
-        _useCause = null;
-        _schemaChanged = false;
-        PoolDriver?.CountReset();
+        string? cause = _reset.Sent();
         for (int i = 0; i < answers; i++)
         {
             if ((await ReadAnswerAsync(null, cancellationToken).ConfigureAwait(false)).Error is { } refused)
@@ -1455,6 +1393,9 @@ internal sealed class MySqlConnection : DatabaseConnection
                 );
             }
         }
+
+        DriverLog.Reset(_options, cause);
+        PoolDriver?.CountReset();
     }
 
     // A COM_STMT_CLOSE per statement left to close; the server answers none.

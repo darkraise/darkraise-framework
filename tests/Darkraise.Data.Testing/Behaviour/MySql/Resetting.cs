@@ -372,8 +372,12 @@ public static class Resetting
                     async c =>
                     {
                         await RunAsync(c, "SET ROLE darkraise_extra", cancellationToken).ConfigureAwait(false);
-                        await ErrorOfAsync(RunAsync(c, "SELECT * FROM rs_no_such_table", cancellationToken))
-                            .ConfigureAwait(false);
+                        Check.Equal(
+                            1146,
+                            await ErrorOfAsync(RunAsync(c, "SELECT * FROM rs_no_such_table", cancellationToken))
+                                .ConfigureAwait(false),
+                            "the statement after SET ROLE fails"
+                        );
                     },
                     c => RoleIsAsync(c, "NONE", "a set role followed by a failed statement", cancellationToken),
                     cancellationToken
@@ -726,7 +730,9 @@ public static class Resetting
                 .ConfigureAwait(false);
             if (error is null)
                 await RunAsync(other, $"DROP TABLE rs_backup_{suffix}", cancellationToken).ConfigureAwait(false);
-            return error == 1205;
+            else
+                Check.Equal(1205, error.Value, "another session's DDL fails only on the lock wait");
+            return error is not null;
         }
     }
 
