@@ -163,4 +163,40 @@ public class KeyBubblingTests
         Assert.True(cancelledFired);
         Assert.True(dialog.IsOpen); // the dialog never saw the key — the field claimed it locally
     }
+
+    [Fact]
+    public void TextBoxWhoseCancelDoesNotConsumeEscape_RunsCancelled_AndClosesTheDialog()
+    {
+        var (_, router, dialog) = ArrangeOpenDialog();
+        var textBox = new TextBox { CancelConsumesEscape = false };
+        dialog.Content = textBox;
+        dialog.ArrangeOverride(new Rectangle(0, 0, 800, 600));
+        dialog.IsOpen = true;
+        router.SetFocus(textBox, focusVisible: true);
+
+        bool cancelledFired = false;
+        textBox.Cancelled += () => cancelledFired = true;
+
+        Assert.True(textBox.HandleEscapeKey());
+        Assert.True(cancelledFired);
+        Assert.False(dialog.IsOpen);
+    }
+
+    [Fact]
+    public void NumberInputFocusedInsideModalDialog_Escape_RestoresTheField_AndClosesTheDialog()
+    {
+        var (_, router, dialog) = ArrangeOpenDialog();
+        var number = new NumberInput { Value = 10 };
+        dialog.Content = number;
+        dialog.ArrangeOverride(new Rectangle(0, 0, 800, 600));
+        dialog.IsOpen = true;
+        router.SetFocus(number.InputBox, focusVisible: true);
+        number.InputBox.OnGotFocus(); // snapshots (10, "10")
+        number.InputBox.Text = "abc";
+
+        Assert.True(number.InputBox.HandleEscapeKey());
+        Assert.Equal("10", number.InputBox.Text);
+        Assert.Equal(10d, number.Value);
+        Assert.False(dialog.IsOpen);
+    }
 }
