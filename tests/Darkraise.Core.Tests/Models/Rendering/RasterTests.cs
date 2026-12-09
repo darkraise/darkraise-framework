@@ -213,6 +213,44 @@ public sealed class RasterTests
         }
     }
 
+    [Fact]
+    public void Render_DrawsFramesOfOnePreparedModelOnSeveralThreadsAtOnce()
+    {
+        Model model = Scene(
+            (Quad(-3, -2, 0.5f, 2, -2), new Vector4(1, 0, 0, 1)),
+            (Quad(-0.5f, -1, 3, 1.5f, -1.5f), new Vector4(0, 1, 0, 1))
+        );
+        var renderer = new SoftwareRenderer();
+        var options = new RenderOptions { Mode = RenderMode.Unlit };
+        using IPreparedModel shared = renderer.Prepare(model);
+        int[] sizes = [40, 64, 90, 130, 200, 64, 40, 130];
+
+        byte[][] actual = new byte[sizes.Length][];
+        Parallel.For(
+            0,
+            sizes.Length * 4,
+            new ParallelOptions { MaxDegreeOfParallelism = sizes.Length },
+            i =>
+            {
+                int size = sizes[i % sizes.Length];
+                using PixelBuffer target = PixelBuffer.Allocate(size, size, PixelFormat.Bgra8);
+                renderer.Render(shared, Camera(), target, options);
+                actual[i % sizes.Length] = Bytes(target);
+            }
+        );
+
+        for (int i = 0; i < sizes.Length; i++)
+        {
+            using IPreparedModel fresh = renderer.Prepare(model);
+            using PixelBuffer expected = PixelBuffer.Allocate(sizes[i], sizes[i], PixelFormat.Bgra8);
+            renderer.Render(fresh, Camera(), expected, options);
+            Assert.Equal(Bytes(expected), actual[i]);
+        }
+    }
+
+    private static byte[] Bytes(PixelBuffer image) =>
+        [.. Enumerable.Range(0, image.Height).SelectMany(y => image.GetRow(0, y).ToArray())];
+
     private static ModelCamera Camera() =>
         new()
         {
