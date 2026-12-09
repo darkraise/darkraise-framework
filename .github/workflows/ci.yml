@@ -646,11 +646,12 @@ jobs:
         timeout-minutes: 10
         shell: bash
         run: |
-          "$RUNNER_TEMP/core-tests-${{ matrix.rid }}/${{ matrix.tests_exe }}" --not-trait Category=Timing --not-trait Category=RemoteServer --minimum-expected-tests 4198 \
+          "$RUNNER_TEMP/core-tests-${{ matrix.rid }}/${{ matrix.tests_exe }}" --not-trait Category=Timing --not-trait Category=RemoteServer --minimum-expected-tests 4227 \
             --results-directory "$GITHUB_WORKSPACE/test-results/core-tests-aot/${{ matrix.rid }}" \
             --report-trx --report-trx-filename core-tests-aot.trx \
-            --journal "$RUNNER_TEMP/core-tests-aot-${{ matrix.rid }}.journal"
+            --journal "$RUNNER_TEMP/core-tests-aot-${{ matrix.rid }}.journal" || status=$?
           grep -h 'platform: MLKem.IsSupported=' "$RUNNER_TEMP/core-tests-aot-${{ matrix.rid }}.journal"
+          exit "${status:-0}"
 
       # A host that crashed leaves a journal and no report, or under the platform a report with no result; a failed
       # rebuild never fails the job.

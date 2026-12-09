@@ -1030,7 +1030,7 @@ class FrameworkTestsStepsTests(unittest.TestCase):
     DLL = "tests/Darkraise.Core.Tests/bin/Release/net10.0/darkraise-core-tests.dll"
     MINIMUM = re.compile(r"--minimum-expected-tests (\d+)")
     # Skipped tests do not count toward the minimum, so it leaves out every test that can skip.
-    FILTER = "--not-trait Category=Timing --not-trait Category=RemoteServer --minimum-expected-tests 4198"
+    FILTER = "--not-trait Category=Timing --not-trait Category=RemoteServer --minimum-expected-tests 4227"
     JIT = "dotnet test --project tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release --no-build"
 
     @staticmethod
@@ -1592,8 +1592,13 @@ class RemoteServersTests(unittest.TestCase):
             minimums.update(FrameworkTestsStepsTests.MINIMUM.findall(command))
             if journal is None:
                 continue
-            self.assertIn(f'--journal "{journal}"', command, key)
-            self.assertEqual(self.run_lines(step)[-1].strip(), f"grep -h 'platform: MLKem.IsSupported=' \"{journal}\"", key)
+            self.assertIn(f'--journal "{journal}" || status=$?', command, key)
+            # The line is printed whether or not the tests passed; the step still ends with the tests' status.
+            self.assertEqual(
+                [line.strip() for line in self.run_lines(step)[-2:]],
+                [f"grep -h 'platform: MLKem.IsSupported=' \"{journal}\"", 'exit "${status:-0}"'],
+                key,
+            )
         self.assertEqual(len(minimums), 1, minimums)
         self.assertGreater(int(minimums.pop()), 4152)
 
