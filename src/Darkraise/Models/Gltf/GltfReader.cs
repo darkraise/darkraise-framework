@@ -24,7 +24,7 @@ public sealed class GltfReader : IModelReader
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(options);
         cancellationToken.ThrowIfCancellationRequested();
-        GltfBudget.Check(source.Length, options.Limits.MaxInputBytes, "input bytes");
+        ModelBudget.Check(source.Length, options.Limits.MaxInputBytes, "input bytes");
 
         Span<byte> magic = stackalloc byte[4];
         int read = source.ReadAt(0, magic);
@@ -35,7 +35,7 @@ public sealed class GltfReader : IModelReader
         else
             json = new GlbChunk(0, source.Length);
 
-        GltfBudget.Check(json.Length, options.Limits.MaxJsonBytes, "JSON bytes");
+        ModelBudget.Check(json.Length, options.Limits.MaxJsonBytes, "JSON bytes");
         var text = new byte[json.Length];
         source.ReadAt(json.Offset, text);
         ReadOnlyMemory<byte> utf8 = text.AsMemory();
@@ -73,7 +73,7 @@ public sealed class GltfReader : IModelReader
         private static readonly string[] SupportedExtensions = ["KHR_mesh_quantization"];
 
         private readonly List<ModelLoadNote> _notes = [];
-        private readonly GltfBudget _budget = new(options.Limits);
+        private readonly ModelBudget _budget = new(options.Limits);
         private GltfFiles _files = null!;
         private bool _morphTargets;
         private GltfBuffers _buffers = null!;
@@ -84,9 +84,9 @@ public sealed class GltfReader : IModelReader
                 throw Malformed("the document is not an object.");
             CheckVersion();
             CheckExtensions();
-            GltfBudget.Check(Length(root, "nodes"), options.Limits.MaxNodes, "nodes");
-            GltfBudget.Check(Length(root, "meshes"), options.Limits.MaxMeshes, "meshes");
-            GltfBudget.Check(Length(root, "images"), options.Limits.MaxImages, "images");
+            ModelBudget.Check(Length(root, "nodes"), options.Limits.MaxNodes, "nodes");
+            ModelBudget.Check(Length(root, "meshes"), options.Limits.MaxMeshes, "meshes");
+            ModelBudget.Check(Length(root, "images"), options.Limits.MaxImages, "images");
             _files = new GltfFiles(options, _budget);
             _buffers = new GltfBuffers(_files, _budget, root, source, binary);
 
@@ -175,7 +175,7 @@ public sealed class GltfReader : IModelReader
                 }
 
                 bool external = uri is not null && GltfFiles.DataUriMimeType(uri) is null;
-                mimeType = Sniff(data) ?? mimeType;
+                mimeType = ModelFiles.Sniff(data) ?? mimeType;
                 if (data.Length > 0 && mimeType is not ("image/png" or "image/jpeg"))
                     Note(ModelLoadNoteKind.UnsupportedImage, $"Image {images.Count} is {mimeType ?? "of an unknown type"}, neither PNG nor JPEG.");
                 images.Add(
@@ -190,15 +190,6 @@ public sealed class GltfReader : IModelReader
             }
 
             return [.. images];
-        }
-
-        private static string? Sniff(ReadOnlySpan<byte> data)
-        {
-            if (data.StartsWith((ReadOnlySpan<byte>)[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]))
-                return "image/png";
-            if (data.StartsWith((ReadOnlySpan<byte>)[0xFF, 0xD8, 0xFF]))
-                return "image/jpeg";
-            return null;
         }
 
         private TextureSampler[] ReadSamplers()
