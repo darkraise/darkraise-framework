@@ -47,6 +47,7 @@ public sealed class ServerErrorTests
         Assert.DoesNotContain(Secret, redacted.Message, StringComparison.Ordinal);
         Assert.DoesNotContain(Secret, redacted.ToString(), StringComparison.Ordinal);
         Assert.Equal("22P02", redacted.SqlState);
+        Assert.Null(redacted.ErrorNumber);
         Assert.Null(redacted.MessageText);
         Assert.Null(redacted.Detail);
         Assert.Null(redacted.Hint);
