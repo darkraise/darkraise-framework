@@ -2381,7 +2381,7 @@ public sealed class CodecArchitectureAcceptanceTests
             Assert.Equal(new WebPOptions(false, 80), loaded[3].Settings.Options);
             Assert.Equal(new GifOptions(true), loaded[4].Settings.Options);
             Assert.Equal(
-                new ResizeOnExport(ResizeAxis.LongEdge, 2048, Darkraise.Imaging.Transforms.ResampleFilter.Bicubic),
+                new ResizeOnExport(ResizeAxis.LongEdge, 2048, Darkraise.Imaging.Resampling.ResampleFilter.Bicubic),
                 loaded[0].Settings.Resize
             );
 

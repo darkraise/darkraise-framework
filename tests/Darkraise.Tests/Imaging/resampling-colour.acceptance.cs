@@ -4,6 +4,7 @@ using Darkraise.Imaging.Tests.Color;
 using Darkraise.Imaging.Tests.Conformance;
 using Darkraise.Imaging.Tests.Formats;
 using Darkraise.Imaging.Tests.Resampling;
+using Darkraise.Imaging.Tests.Transforms;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests;
@@ -168,6 +169,16 @@ public sealed class ResamplingColourAcceptanceTests
         new ColorEntryPointTests().DecodeToProfile_equals_the_transform_of_the_plain_decode();
     }
 
+    [Theory]
+    [InlineData(ResampleFilter.Box)]
+    [InlineData(ResampleFilter.Mitchell)]
+    public void A24_TheTileResamplerTakesItsKernelsFromTheSharedTable(ResampleFilter filter)
+    {
+        var kernels = new ResampleKernelTests();
+        kernels.Kernels_come_from_the_shared_table();
+        kernels.Box_and_mitchell_resize_a_layer(filter);
+    }
+
     [Fact]
     public void A25_TheColourAndResamplingModulesKeepTheirLayer() =>
         new CodecArchitectureAcceptanceTests().The_colour_and_resampling_modules_keep_their_layer();
@@ -194,7 +205,14 @@ public sealed class ResamplingColourEngineAcceptanceTests
         await curves.DisplayP3_UsesTheSRgbCurve_NotAPureGamma();
         await curves.AnIdentityTransform_StillCopiesStraightThrough();
         new IccProfileRegistryTests().ARegisteredProfile_IsUsableAsATransformEndpoint();
+        var transforms = new ResampleKernelTests();
+        transforms.StraightAlpha_Rotated_HasNoColorBleed();
+        transforms.PureScale_SeparableTwoPass_MatchesDirectWithinTolerance();
     }
+
+    [Fact]
+    public async Task A22_PresetsKeepTheirFilterByNameAndTheirExportBytes() =>
+        await new ExportPresetStoreTests().Filters_round_trip_by_name();
 
     // The CMYK file comes from the conformance corpus and is last, so a checkout without it still runs the rest.
     [Fact]

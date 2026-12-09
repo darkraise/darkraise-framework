@@ -5,6 +5,7 @@ using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Formats.Raw;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Resampling;
 using Darkraise.Imaging.Scheduling;
 using Darkraise.Imaging.Selections;
 using Darkraise.Imaging.Tiles;

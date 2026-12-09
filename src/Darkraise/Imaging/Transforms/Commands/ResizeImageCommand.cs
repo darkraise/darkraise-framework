@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Resampling;
 using Darkraise.Imaging.Selections;
 using Darkraise.Imaging.Tiles;
 
@@ -9,7 +10,7 @@ namespace Darkraise.Imaging.Transforms.Commands;
 // Image Size (doc 08 §Image Size & resamplers): a pure-scale affine over the whole document. Every
 // pixel-bearing surface — raster layers, every layer mask (linked or not — whole-image ops transform
 // them regardless), adjustment-layer masks, named alpha channels, and the selection masks — resamples
-// through X1's separable two-pass Resampler; offsets and guides scale by the same factor; the canvas
+// through X1's separable two-pass TileResampler; offsets and guides scale by the same factor; the canvas
 // resizes. Text/shape carriers (post-T6) scale WITH the image by composing the scale into their parametric
 // content through the ITransformableContent adapter (FR-DOC-11); a placed/fill/live-filter carrier has no
 // adapter yet, so its opaque payload passes through unchanged while its mask still scales (FR-DOC-12).
@@ -132,7 +133,7 @@ public sealed class ResizeImageCommand(SizeI newSize, ResampleFilter filter) : D
     }
 
     // Maps a destination fraction into this surface's slice of the whole operation so a many-layer
-    // resize reports smooth, monotonic progress (constraint 5; the Resampler itself is cancellable).
+    // resize reports smooth, monotonic progress (constraint 5; the TileResampler itself is cancellable).
     private sealed class SliceProgress(IProgress<OperationProgress>? inner, int index, int total) : IProgress<OperationProgress>
     {
         public void Report(OperationProgress value)
@@ -201,7 +202,7 @@ public sealed class ResizeImageCommand(SizeI newSize, ResampleFilter filter) : D
             int newH = Math.Max(1, RoundScaled(src.Size.Height, sy));
             var model = TransformModel.Affine(Matrix3x2D.Scale(sx, sy));
             var progress = new SliceProgress(ctx.Progress, _done, total);
-            var scaled = Resampler.Resample(
+            var scaled = TileResampler.Resample(
                 src,
                 model,
                 f,
