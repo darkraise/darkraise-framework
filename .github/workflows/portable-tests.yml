@@ -23,6 +23,10 @@ on:
         description: Start the database servers and run the Category=Database tests on Linux.
         type: boolean
         default: false
+      remote:
+        description: Start the Remote SSH test servers on Linux and scan what they offer.
+        type: boolean
+        default: false
 
 jobs:
   linux:
@@ -88,10 +92,67 @@ jobs:
             python3 tools/conformance/generate.py "$name" --materialize "tests/assets/verification/conformance/$name"
           done
 
+      # actions/cache saves only at the end of a green job, and a Remote step can be red by design while the images or
+      # the record are being fixed, so each cache is restored and saved around the step that fills it.
+      - name: Restore remote tools
+        id: remote-tools-cache
+        if: ${{ !cancelled() && inputs.remote && steps.build.outcome == 'success' }}
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/remote-tools
+          key: remote-tools-${{ hashFiles('tools/remote/tools.json') }}
+
+      - name: Remote tools
+        id: remote-tools
+        if: ${{ !cancelled() && inputs.remote && steps.build.outcome == 'success' }}
+        run: python3 tools/remote/audit.py tools --dir "$RUNNER_TEMP/remote-tools"
+
+      - name: Save remote tools
+        if: ${{ !cancelled() && steps.remote-tools.outcome == 'success' && steps.remote-tools-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/remote-tools
+          key: remote-tools-${{ hashFiles('tools/remote/tools.json') }}
+
+      # A wrong key costs a rebuild and nothing else: servers.py decides by its own tag.
+      - name: Restore remote images
+        id: remote-images-cache
+        if: ${{ !cancelled() && inputs.remote && steps.build.outcome == 'success' }}
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/remote-images
+          key: remote-images-${{ hashFiles('tools/remote/images/**', 'tools/remote/compose.yml') }}
+
+      - name: Start remote servers
+        id: remote-servers
+        if: ${{ !cancelled() && inputs.remote && steps.build.outcome == 'success' }}
+        run: python3 tools/remote/servers.py up --out "$RUNNER_TEMP/remote-servers.json" --image-cache "$RUNNER_TEMP/remote-images"
+
+      - name: Save remote images
+        if: ${{ !cancelled() && steps.remote-servers.outcome == 'success' && steps.remote-images-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/remote-images
+          key: remote-images-${{ hashFiles('tools/remote/images/**', 'tools/remote/compose.yml') }}
+
+      - name: Remote offers
+        if: ${{ !cancelled() && steps.remote-servers.outcome == 'success' && steps.remote-tools.outcome == 'success' }}
+        run: python3 tools/remote/audit.py offers --servers "$RUNNER_TEMP/remote-servers.json" --tools "$RUNNER_TEMP/remote-tools" --scanned "$RUNNER_TEMP/remote-offers.json"
+
+      # Uploaded whether or not the scan matched the record: the scanned file is what a new record is copied from.
+      - name: Upload remote offers
+        if: ${{ !cancelled() && steps.remote-servers.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: remote-offers
+          path: ${{ runner.temp }}/remote-offers.json*
+          retention-days: 7
+
       # Wall-clock gates (Category=Timing) are calibrated to a dev machine; the corpus tests read LFS.
       # tools/test.sh is a Windows tool, so this job runs the suite's dll itself.
       # A relative --results-directory resolves against the dll's directory, not the workspace.
       - name: Test
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         env:
           DARKRAISE_CONFORMANCE_GATES: ${{ inputs.corpus && 'commit,nightly,milestone' || 'commit' }}
         run: >-
@@ -201,6 +262,11 @@ jobs:
               dotnet tests/Darkraise.Core.Tests/bin/Release/net10.0/darkraise-core-tests.dll --report-from "$journal" --results "$report" || true
             fi
           done
+
+      # Before the data steps, so the Remote and the database servers never hold memory together.
+      - name: Stop remote servers
+        if: ${{ always() && inputs.remote }}
+        run: python3 tools/remote/servers.py down --out "$RUNNER_TEMP/remote-servers.json"
 
       # Before the servers start, so the native compiler never holds memory beside them.
       - name: Publish the data test app

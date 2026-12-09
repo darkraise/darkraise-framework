@@ -1363,5 +1363,136 @@ class FrameworkTestsStepsTests(unittest.TestCase):
         self.assertIn('--suite core="$GITHUB_WORKSPACE/test-results/core"', self.text(windows, "Summary"))
 
 
+class RemoteServersTests(unittest.TestCase):
+    STEP_IF = "${{ !cancelled() && inputs.remote && steps.build.outcome == 'success' }}"
+    SERVERS_FILE = '--out "$RUNNER_TEMP/remote-servers.json"'
+    # Each server-holding step with its cache: the step's id and script, then the restore step's name and id, the save
+    # step's name, the cached path and the hashFiles expression of the key.
+    CACHED = (
+        (
+            "Remote tools",
+            "remote-tools",
+            'python3 tools/remote/audit.py tools --dir "$RUNNER_TEMP/remote-tools"',
+            ("Restore remote tools", "remote-tools-cache", "Save remote tools"),
+            "${{ runner.temp }}/remote-tools",
+            "hashFiles('tools/remote/tools.json')",
+        ),
+        (
+            "Start remote servers",
+            "remote-servers",
+            f'python3 tools/remote/servers.py up {SERVERS_FILE} --image-cache "$RUNNER_TEMP/remote-images"',
+            ("Restore remote images", "remote-images-cache", "Save remote images"),
+            "${{ runner.temp }}/remote-images",
+            "hashFiles('tools/remote/images/**', 'tools/remote/compose.yml')",
+        ),
+    )
+
+    @staticmethod
+    def run_lines(step):
+        """The non-empty lines of a step's script, whether it is a `run: |` block or a one-line `run:`."""
+        script = step_script(step)
+        if script is not None:
+            return [line for line in script.splitlines() if line]
+        return [m.group(1) for line in step if (m := re.match(r"^        run: (.+)$", line))]
+
+    @staticmethod
+    def value(step, key):
+        """The value of a key of the step itself, or None."""
+        for line in step:
+            m = re.match(rf"^      (?:- |  ){re.escape(key)}:\s*(.*)$", line)
+            if m:
+                return m.group(1).strip()
+        return None
+
+    @staticmethod
+    def with_value(step, key):
+        """The value of a key of the step's `with:` block, or None."""
+        for line in step:
+            m = re.match(rf"^          {re.escape(key)}:\s*(.*)$", line)
+            if m:
+                return m.group(1).strip()
+        return None
+
+    def test_remote_runs_only_on_remote_refs(self):
+        declared = "\n".join(top_level_block(read("portable-tests.yml"), "on"))
+        self.assertRegex(
+            declared,
+            r"\n  workflow_call:\n    inputs:\n(.*\n)*?      remote:\s*\n(\s+\w.*\n)*?\s+type: boolean\s*\n\s+default: false",
+        )
+        self.assertIn("      remote: ${{ startsWith(github.ref_name, 'feat/remote') }}", jobs(read("ci.yml"))["portable"])
+        self.assertEqual([line for line in read("publish.yml") if re.match(r"^\s+remote:", line)], [])
+
+    def test_first_remote_steps(self):
+        portable = read("portable-tests.yml")
+        linux = DatabaseServersTests.named_steps(jobs(portable)["linux"])
+        build_at, test_at = linux["Build"][0], linux["Test"][0]
+
+        last_save_at = None
+        for name, step_id, script, (restore_name, restore_id, save_name), path, key_hash in self.CACHED:
+            self.assertIn(name, linux)
+            at, step = linux[name]
+            self.assertIn(f"        id: {step_id}", step)
+            self.assertIn(f"        if: {self.STEP_IF}", step)
+            self.assertEqual(self.run_lines(step), [script])
+
+            restore_at, restore = linux[restore_name]
+            save_at, save = linux[save_name]
+            self.assertEqual((restore_at, save_at), (at - 1, at + 1))
+            self.assertGreater(restore_at, build_at)
+            self.assertLess(save_at, test_at)
+
+            self.assertEqual(self.value(restore, "uses"), "actions/cache/restore@v4")
+            self.assertIn(f"        id: {restore_id}", restore)
+            self.assertIn(f"        if: {self.STEP_IF}", restore)
+            self.assertEqual(self.value(save, "uses"), "actions/cache/save@v4")
+            self.assertIn(
+                f"        if: ${{{{ !cancelled() && steps.{step_id}.outcome == 'success'"
+                f" && steps.{restore_id}.outputs.cache-hit != 'true' }}}}",
+                save,
+            )
+            for cache in (restore, save):
+                self.assertEqual(self.with_value(cache, "path"), path)
+                self.assertIn(key_hash, self.with_value(cache, "key"))
+            self.assertEqual(self.with_value(restore, "key"), self.with_value(save, "key"))
+            last_save_at = save_at
+
+        offers_at, offers = linux["Remote offers"]
+        self.assertGreater(offers_at, last_save_at)
+        self.assertIn(
+            "        if: ${{ !cancelled() && steps.remote-servers.outcome == 'success'"
+            " && steps.remote-tools.outcome == 'success' }}",
+            offers,
+        )
+        self.assertEqual(
+            self.run_lines(offers),
+            [
+                'python3 tools/remote/audit.py offers --servers "$RUNNER_TEMP/remote-servers.json"'
+                ' --tools "$RUNNER_TEMP/remote-tools" --scanned "$RUNNER_TEMP/remote-offers.json"'
+            ],
+        )
+
+        upload_at, upload = linux["Upload remote offers"]
+        self.assertGreater(upload_at, offers_at)
+        self.assertEqual(self.value(upload, "uses"), "actions/upload-artifact@v4")
+        self.assertIn("        if: ${{ !cancelled() && steps.remote-servers.outcome == 'success' }}", upload)
+        self.assertEqual(self.with_value(upload, "name"), "remote-offers")
+        self.assertEqual(self.with_value(upload, "path"), "${{ runner.temp }}/remote-offers.json*")
+        self.assertEqual(self.with_value(upload, "retention-days"), "7")
+
+        stop_at, stop = linux["Stop remote servers"]
+        self.assertIn("        if: ${{ always() && inputs.remote }}", stop)
+        self.assertEqual(self.run_lines(stop), [f"python3 tools/remote/servers.py down {self.SERVERS_FILE}"])
+        self.assertGreater(stop_at, upload_at)
+        self.assertGreater(stop_at, linux["Framework runs agree"][0])
+        self.assertLess(stop_at, linux["Summary"][0])
+
+        macos = "\n".join(jobs(portable)["macos"])
+        self.assertNotIn("tools/remote/", macos)
+
+    def test_the_core_suite_runs_after_a_red_remote_step(self):
+        linux = DatabaseServersTests.named_steps(jobs(read("portable-tests.yml"))["linux"])
+        self.assertIn("        if: ${{ !cancelled() && steps.build.outcome == 'success' }}", linux["Test"][1])
+
+
 if __name__ == "__main__":
     unittest.main()
