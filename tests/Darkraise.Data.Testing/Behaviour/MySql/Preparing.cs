@@ -50,7 +50,7 @@ public static class Preparing
             await connection.CreateCommand("START TRANSACTION").ExecuteAsync(cancellationToken).ConfigureAwait(false);
             Check.Equal("16 03", Commands(writes), "START TRANSACTION is refused once, then sent as COM_QUERY");
             Check.True(
-                (((MySqlConnection)connection).StatusFlags & InTransaction) != 0,
+                (MySqlServers.Session(connection).StatusFlags & InTransaction) != 0,
                 "the server reports the transaction open"
             );
             for (int run = 0; run < 2; run++)

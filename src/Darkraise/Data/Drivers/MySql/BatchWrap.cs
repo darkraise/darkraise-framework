@@ -96,8 +96,9 @@ internal sealed class BatchWrap
 
     // The closing write, once every answer of the batch is read. A failed COMMIT surfaces as the server's error: the
     // server reported it, so nothing was committed beyond what a statement committed implicitly. A failed ROLLBACK or SET autocommit=1 leaves the session's state
-    // unknown, so the connection breaks; the batch's own outcome is already settled by then.
-    internal async ValueTask CloseAsync(MySqlConnection connection, bool commit, CancellationToken cancellationToken)
+    // unknown, so the connection breaks; the batch's own outcome is already settled by then. Returns the error of the
+    // refused ROLLBACK or SET autocommit=1, null when both succeeded.
+    internal async ValueTask<ErrPacket?> CloseAsync(MySqlConnection connection, bool commit, CancellationToken cancellationToken)
     {
         connection.Wrap = null;
         ErrPacket? committed = null;
@@ -140,5 +141,7 @@ internal sealed class BatchWrap
         {
             throw connection.ServerError(committed, statementIndex: null, CommittedImplicitly);
         }
+
+        return rolledBack ?? restored;
     }
 }

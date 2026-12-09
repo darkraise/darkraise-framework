@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Text;
 using Darkraise.Data.Drivers.MySql.Protocol;
@@ -342,7 +343,14 @@ internal sealed class MySqlRowReader : RowReader
     // A wrapped batch then commits when no statement failed and rolls back otherwise. An error read here belongs to a
     // result the caller abandoned and is not rethrown; a failed COMMIT is, since it decides the batch's outcome. A
     // drain that fails otherwise leaves the protocol out of step, and the connection breaks.
-    public override async ValueTask DisposeAsync()
+    public override ValueTask DisposeAsync() => CloseAsync(kill: false);
+
+    // The idle rule at a return to the pool (spec §3.5): as DisposeAsync, except that past either bound KILL QUERY goes
+    // out and the rest is read within Cancellation Timeout more; the kill's 1317 leaves the connection idle, and an
+    // answer that completed despite the kill breaks it, since the kill may still land on a later command.
+    internal ValueTask DrainAtReturnAsync() => CloseAsync(kill: true);
+
+    private async ValueTask CloseAsync(bool kill)
     {
         if (_disposed)
         {
@@ -350,22 +358,47 @@ internal sealed class MySqlRowReader : RowReader
         }
 
         _disposing = true;
-        _connection.EndCommandWaits();
         TimeSpan bound = _connection.Options.CancellationTimeout;
         using var timeout = new CancellationTokenSource();
-        if (bound > TimeSpan.Zero)
+        if (kill)
         {
-            timeout.CancelAfter(bound);
+            // The reads stay armed: the shared deadline sends the kill rather than drop the socket mid-packet.
+            _connection.BeginDrain(bound > TimeSpan.Zero ? bound : Timeout.InfiniteTimeSpan);
+        }
+        else
+        {
+            _connection.EndCommandWaits();
+            if (bound > TimeSpan.Zero)
+            {
+                timeout.CancelAfter(bound);
+            }
         }
 
         long limit = _connection.Options.Limits.MaxDrainBytes;
         long start = _connection.BytesRead;
+        long began = Stopwatch.GetTimestamp();
+        long killedAt = 0;
         try
         {
             while (!_connection.IsBroken && (_state != State.Finished || _failure is not null || _closing))
             {
-                if (_connection.BytesRead - start > limit)
+                bool past =
+                    _connection.BytesRead - start > limit
+                    || (kill && bound > TimeSpan.Zero && Stopwatch.GetElapsedTime(began) > bound);
+                if (past && !kill)
                 {
+                    _connection.Break();
+                    break;
+                }
+
+                if (past && killedAt == 0)
+                {
+                    _connection.KillRunningStatement();
+                    killedAt = Stopwatch.GetTimestamp();
+                }
+                else if (killedAt != 0 && bound > TimeSpan.Zero && Stopwatch.GetElapsedTime(killedAt) > bound)
+                {
+                    // Rows still arrive without a wait past the kill's own bound: the server did not stop the query.
                     _connection.Break();
                     break;
                 }
@@ -398,6 +431,11 @@ internal sealed class MySqlRowReader : RowReader
             if (_wrap is not null && ReferenceEquals(_connection.Wrap, _wrap))
             {
                 _connection.Wrap = null;
+            }
+
+            if (kill)
+            {
+                _connection.EndCommandWaits();
             }
 
             _disposed = true;

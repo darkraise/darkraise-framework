@@ -48,6 +48,8 @@ internal sealed class MySqlConnection : DatabaseConnection
     private readonly CommandCancellation _cancellation;
     private TimeSpan _commandTimeout;
     private bool _killConnection;
+    private Socket? _socket;
+    private int _lease;
 
     // The answers of the transaction prefix BeginWrite put ahead of the pending write.
     private int _prefixAnswers;
@@ -68,6 +70,14 @@ internal sealed class MySqlConnection : DatabaseConnection
     internal bool IsBroken => _broken;
 
     internal bool IsClosed => Volatile.Read(ref _disposed) != 0;
+
+    // Counts the returns to the pool; a command or batch runs only on the rent it was created in.
+    internal int Lease => _lease;
+
+    // Idle as the pool hands connections out: no reader open, no transaction open, the driver's or one the server
+    // reports, not broken (the idle rule).
+    internal bool IsIdle =>
+        !_broken && !IsClosed && _openReader is null && _transaction is null && (StatusFlags & ServerStatus.InTransaction) == 0;
 
     internal PreparedStatements Statements { get; }
 
@@ -129,6 +139,12 @@ internal sealed class MySqlConnection : DatabaseConnection
     // The caller has let go of the command (a reader's dispose): the rest is read under the drain's own bound.
     internal void EndCommandWaits() => _cancellation.End();
 
+    // The idle rule's drain at return: its reads share one deadline, bound from now, past which KILL QUERY goes out.
+    internal void BeginDrain(TimeSpan bound) => _cancellation.BeginDrain(bound);
+
+    // Sends KILL QUERY for the running statement now (a drain past its bounds between waits).
+    internal void KillRunningStatement() => _cancellation.Kill();
+
     private static TimeSpan Bounded(TimeSpan timeout) => timeout > TimeSpan.Zero ? timeout : Timeout.InfiniteTimeSpan;
 
     // A connection over a stream already past the session setup, for tests.
@@ -174,6 +190,7 @@ internal sealed class MySqlConnection : DatabaseConnection
             var connection = new MySqlConnection(new NetworkStream(socket, ownsSocket: true), options)
             {
                 RemoteEndPoint = socket.RemoteEndPoint as IPEndPoint,
+                _socket = socket,
             };
             try
             {
@@ -250,6 +267,102 @@ internal sealed class MySqlConnection : DatabaseConnection
 
     // The transaction ended: its closing write was made, or the session that held it is gone.
     internal void ForgetTransaction() => _transaction = null;
+
+    internal void CheckLease(int lease)
+    {
+        if (lease != _lease)
+        {
+            throw new ObjectDisposedException(
+                nameof(DatabaseConnection),
+                "The connection this command was created on went back to the pool; create the command on an open connection."
+            );
+        }
+    }
+
+    // The idle rule on a return to the pool (spec §3.5): an open reader is drained within MaxDrainBytes and Cancellation
+    // Timeout, past either its query is killed and the rest read within Cancellation Timeout more, else the connection
+    // breaks; then a transaction still open, the driver's or one the server reports (a caller's BEGIN or XA START), is
+    // rolled back and autocommit restored. A ROLLBACK the server refuses (an XA branch still active, 1399) breaks the
+    // connection. Returns whether the connection is idle; every failure is logged.
+    internal async ValueTask<bool> ReturnToIdleAsync()
+    {
+        _lease++;
+        if (_openReader is { } reader)
+        {
+            try
+            {
+                await reader.DrainAtReturnAsync().ConfigureAwait(false);
+            }
+            catch (Exception e) when (e is DatabaseException or OperationCanceledException)
+            {
+                // A wrapped batch's failed COMMIT; the wrap's closing write still rolled back and restored autocommit.
+                DriverLog.ReturnFailed(_options, "the unread batch's COMMIT failed", e);
+            }
+        }
+
+        if (!_broken && !IsClosed && (_transaction is not null || (StatusFlags & ServerStatus.InTransaction) != 0))
+        {
+            MySqlTransaction? transaction = _transaction;
+            ForgetTransaction();
+            if (transaction is { PrefixPending: true } && (StatusFlags & ServerStatus.InTransaction) == 0)
+            {
+                // Nothing of the transaction reached the server.
+                return IsIdle;
+            }
+
+            try
+            {
+                BeginCommand();
+                if (
+                    await new BatchWrap().CloseAsync(this, commit: false, CancellationToken.None).ConfigureAwait(false) is
+                    { } refused
+                )
+                {
+                    DriverLog.ReturnFailed(
+                        _options,
+                        $"its ROLLBACK or SET autocommit=1 was refused ({ServerErrors.Describe(refused)})",
+                        exception: null
+                    );
+                }
+            }
+            catch (Exception e) when (e is DatabaseException or OperationCanceledException)
+            {
+                _broken = true;
+                DriverLog.ReturnFailed(_options, "its ROLLBACK failed", e);
+            }
+        }
+
+        return IsIdle;
+    }
+
+    // Why the pool must not hand the connection out: it broke, or it is readable while idle (the server closed it, or
+    // sent the ERR of an idle timeout (4031) or a shutdown (1053)).
+    internal bool Unusable([NotNullWhen(true)] out string? reason)
+    {
+        reason =
+            _broken ? "the connection broke"
+            : IsClosed ? "the connection was closed"
+            : _reader.HasBuffered ? "the server sent a message while it was idle"
+            : null;
+        if (reason is not null || _socket is not { } socket)
+        {
+            return reason is not null;
+        }
+
+        try
+        {
+            if (socket.Poll(0, SelectMode.SelectRead))
+            {
+                reason = socket.Available == 0 ? "closed by the server" : "the server sent a message while it was idle";
+            }
+        }
+        catch (Exception e) when (e is SocketException or ObjectDisposedException)
+        {
+            reason = "its socket failed";
+        }
+
+        return reason is not null;
+    }
 
     // A caller's script over COM_QUERY (spec §3.4): COM_SET_OPTION turns multi-statements on before it and off after it
     // in the same write, so no other command ever runs more than one statement. Outside an explicit transaction the

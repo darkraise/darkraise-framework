@@ -36,6 +36,10 @@ public static class MySqlServers
         return options;
     }
 
+    // The session behind a connection the source opened: a pooled rent's connection, or the unpooled connection itself.
+    internal static MySqlConnection Session(DatabaseConnection connection) =>
+        connection is MySqlLease lease ? lease.Connection : (MySqlConnection)connection;
+
     /// <summary>Opens an unpooled connection as the server's <c>admin</c> role over a plaintext session.</summary>
     /// <param name="server">The server of the servers file.</param>
     /// <param name="cancellationToken">Cancels the open.</param>

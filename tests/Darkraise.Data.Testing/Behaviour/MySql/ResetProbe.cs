@@ -597,6 +597,7 @@ public static class ResetProbe
     {
         MySqlSourceOptions options = MySqlServers.Options(server, role);
         options.MaxAutoPrepare = maxAutoPrepare;
+        options.Pooling = false;
         await using var source = new MySqlSource(options);
         return (MySqlConnection)await source.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
     }

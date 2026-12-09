@@ -65,6 +65,9 @@ internal sealed class CommandCancellation(MySqlConnection connection) : IDisposa
     private TimeSpan _timeout = Timeout.InfiniteTimeSpan;
     private long _deadline;
     private long _killDeadline;
+
+    // A drain's one deadline over all its waits (0: each wait gets the whole timeout).
+    private long _drainDeadline;
     private int _command;
     private bool _active;
     private bool _waiting;
@@ -88,7 +91,47 @@ internal sealed class CommandCancellation(MySqlConnection connection) : IDisposa
             _fired = false;
             _answered = false;
             _killDeadline = 0;
+            _drainDeadline = 0;
         }
+    }
+
+    // The idle rule's drain at return (spec §3.5): every wait shares one deadline, bound from now, past which KILL QUERY
+    // goes out; Timeout.InfiniteTimeSpan sets none. Each wait after the kill is bounded by Cancellation Timeout.
+    public void BeginDrain(TimeSpan bound)
+    {
+        lock (_gate)
+        {
+            _active = true;
+            _command++;
+            _timeout = bound;
+            _fired = false;
+            _answered = false;
+            _killDeadline = 0;
+            _drainDeadline =
+                bound == Timeout.InfiniteTimeSpan
+                    ? 0
+                    : Stopwatch.GetTimestamp() + (long)(bound.TotalSeconds * Stopwatch.Frequency);
+        }
+    }
+
+    // Sends KILL QUERY now, outside a wait: a drain past its byte bound, or past its deadline between buffered reads.
+    public void Kill()
+    {
+        int command;
+        lock (_gate)
+        {
+            if (!_active || _fired)
+            {
+                return;
+            }
+
+            _fired = true;
+            _byToken = false;
+            _timer?.Change(Timeout.Infinite, Timeout.Infinite);
+            command = _command;
+        }
+
+        _ = Task.Run(() => KillAsync(command));
     }
 
     // The command's caller no longer waits on it: a drain reads under its own bound, which breaks the connection rather
@@ -120,6 +163,11 @@ internal sealed class CommandCancellation(MySqlConnection connection) : IDisposa
                         Timer().Change(Ticks(remaining), Timeout.InfiniteTimeSpan);
                     }
                 }
+            }
+            else if (_drainDeadline != 0)
+            {
+                _deadline = _drainDeadline;
+                Timer().Change(Ticks(Math.Max(0, _deadline - Stopwatch.GetTimestamp())), Timeout.InfiniteTimeSpan);
             }
             else if (_timeout != Timeout.InfiniteTimeSpan)
             {
