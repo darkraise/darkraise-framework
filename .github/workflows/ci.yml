@@ -719,3 +719,4 @@ jobs:
       macos: ${{ github.event_name == 'workflow_dispatch' && inputs.macos }}
       corpus: ${{ github.event_name == 'workflow_dispatch' && inputs.corpus && inputs.references == '' }}
       database: true
+      remote: ${{ startsWith(github.ref_name, 'feat/remote') }}
