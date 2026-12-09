@@ -40,7 +40,13 @@ Every clarifying question and approach choice, with the owner's answer (2026-12-
    (MySqlConnector's does not), and the driver's own keyword `Trust Server Certificate=true` is the documented way
    back.
 
-Asked at the spec review: the statements rated below `high` (A37 to A39) and the early CI run.
+7. **Spec review answers** (2026-12-09, after both Fable rounds). A39: **"Prepare all (Recommended)"** — every
+   caller statement the server accepts is prepared, `COM_QUERY` only for the driver's own statements, scripts and
+   statements the server refuses to prepare (§3.4); this supersedes decision 5's text protocol for parameterless
+   commands. A37: **"Allowlist (Recommended)"** — the identifier-only allowlist of §3.3. A38: **"UTC in DATETIME
+   (Recommended)"** — §3.6 as written. Early CI: **"No early run (Recommended)"**.
+
+Early CI: none
 
 Finish and worktree follow the owner's standing rules and were not asked: a green data branch is merged into local
 `master` in the primary checkout with no push (owner, 2026-11-29), and data work runs only in
@@ -236,11 +242,15 @@ closed it with an ERR after the write (1053 server shutdown, 4031 inactivity dis
 ### 3.4 Executing
 
 **Placeholders and protocols.** Commands take MySQL's own SQL with positional `?` placeholders and are never
-rewritten. A command or batch statement with at least one parameter runs through the binary prepared protocol
-(`COM_STMT_PREPARE`, `COM_STMT_EXECUTE` with every parameter's type and value in binary, binary result rows). A
-command or batch statement with no parameter runs through `COM_QUERY` (one round trip, no prepare, no cache entry),
-and its rows decode through the text codecs; this is deliberate (A39): R33's binary protocol with prepared
-statements is met for every parameterized command, and no value is ever spliced into SQL text (R5). With
+rewritten. Every caller command and batch statement, with or without parameters, runs through the binary prepared
+protocol (`COM_STMT_PREPARE`, `COM_STMT_EXECUTE` with every parameter's type and value in binary, binary result
+rows), so a value reads the same whether or not its command had a parameter (decision 7, A39). Only three kinds of
+statement run through `COM_QUERY`, their rows decoded by the text codecs: the driver's own statements (session setup,
+resets, the transaction and wrap statements); `ExecuteScriptAsync`'s scripts; and a parameterless statement the
+server refused to prepare (1295: `SAVEPOINT`, `START TRANSACTION`, `LOCK TABLES` and others), which the connection
+remembers by SQL text as an entry of the statement cache (counted against `Max Auto Prepare`, evicted like any
+other) and sends through `COM_QUERY` from then on, the first refusal costing one round trip. A parameterized
+statement the server refuses surfaces its 1295. No value is ever spliced into SQL text (R5). With
 `CLIENT_MULTI_STATEMENTS` off, a command never runs more than one statement. The internal `ExecuteScriptAsync` turns
 multi-statements on with `COM_SET_OPTION` pipelined before its `COM_QUERY` and off after it: one round trip inside an
 explicit transaction, two outside one, where the wrap below adds its closing write (so every `ExecuteSqlRawAsync`
@@ -277,9 +287,10 @@ and retries the prepare once under the 1243 rule; the README gives the sizing ru
 application instances below the server's cap).
 
 **Batches.** The statements of a batch not yet in the cache are prepared in one write (one round trip), then every
-statement is sent in one write (one more round trip): a `COM_STMT_EXECUTE` per parameterized statement and a
-`COM_QUERY` per parameterless one. A statement that fails to prepare in a cold batch fails the batch before anything
-executes, with the `StatementIndex` of the first such statement. Responses are read in order to the end before an
+statement is sent in one write (one more round trip): a `COM_STMT_EXECUTE` per prepared statement and a `COM_QUERY`
+per statement the cache marks as refused (a parameterless statement refused with 1295 during the batch's prepare
+write is marked so and sent that way in the same batch). Any other statement that fails to prepare in a cold batch
+fails the batch before anything executes, with the `StatementIndex` of the first such statement. Responses are read in order to the end before an
 error surfaces, so the connection comes back idle; the error carries `StatementIndex`, the zero-based index of the
 first failing statement among the caller's statements (the driver's own statements are never counted, advisor
 finding 9), and the results after it are discarded. MySQL runs every pipelined statement even after one fails, so:
@@ -423,7 +434,7 @@ the caller's next execute and mark every session dirty after any cold statement.
 driver pipelines one statement of its own, `DO 0`, behind the prepares and closes of a write and before any caller
 statement, so the mark lands on an answer it ignores; this costs no round trip, since an execute never shares its
 prepare's write. A `COM_STMT_CLOSE` therefore never trails a caller statement in a write (with `Max Auto Prepare=0`
-the close leads the next write, as an eviction's does), so no close's mark reaches a caller's parameterless command
+the close leads the next write, as an eviction's does), so no close's mark reaches a caller's command
 without a `DO 0` in front of it. A mark of the driver's other statements that carries over to a caller's answer is
 absorbed by `DO 0` the same way. Only if that fails does the reset fall back to `COM_RESET_CONNECTION` on every next use, the
 statement cache living for one rent, reported to the owner with the measured `bykey` ratio (Fable F4).
@@ -456,8 +467,9 @@ every other session's statements on that table, not only code that asks for a na
 
 ### 3.6 Values
 
-One binary and one text codec per `ScalarKind`. Parameters are always binary; the text codecs read the rows of
-parameterless commands (§3.4), and both read the same server types:
+One binary and one text codec per `ScalarKind`. Parameters are always binary; the text codecs read only the rows of
+the `COM_QUERY` statements of §3.4 (scripts and statements the server refuses to prepare), and both read the same
+server types:
 
 | Kind | Writes | Reads |
 |---|---|---|
@@ -476,10 +488,9 @@ parameterless commands (§3.4), and both read the same server types:
 
 The two protocols read every kind equal except `Single`: the text protocol writes a `FLOAT` column with at most six
 significant digits, while the binary protocol sends its four bytes (a `FLOAT` holding 1234567 reads 1234570 as
-text; the first server task confirms the server's formatting on both versions). A value read from a `FLOAT` column
-therefore depends on whether its command had a parameter. The README states it, A8 pins both readings, and
-it is handed to epic 21 (an ORM query without parameters over a `FLOAT` column returns the rounded value). This
-paragraph stands under the text path for parameterless commands; the owner's answer to A39 can remove it (Fable F8).
+text; the first server task confirms the server's formatting on both versions). Since every caller statement the
+server can prepare is prepared (§3.4, decision 7), only a `FLOAT` read from a script's rows or from a statement the
+server refuses to prepare is rounded; the README says so (Fable F8).
 
 MySQL has no type for an offset: a `DateTimeOffset` is stored as its UTC wall clock in `DATETIME`, the convention of
 the usual EF Core MySQL stack. `TIMESTAMP` values pass through the session `time_zone`, which the driver does not
@@ -594,7 +605,8 @@ What the MySQL provider inherits from this driver, each to be designed or tested
 - `Use Affected Rows=true` breaks the ORM's row-count checks.
 - DDL commits implicitly, so schema creation is not transactional.
 - `DateTimeOffset` belongs in a `DATETIME` column, and the server rounds fractional seconds on a narrower column.
-- The `FLOAT` reading that depends on the protocol (§3.6), unless A39's answer removes it.
+- Every parameterless query the ORM sends takes a statement-cache slot (§3.4), so a model with many distinct
+  queries sizes `Max Auto Prepare` against `max_prepared_stmt_count`.
 - A12's `SaveChangesAsync` case (no row of a failed save committed), which needs the provider.
 - The map check's provider matcher for `Darkraise.Data.Providers.MySql` (§3.9).
 - Raw-sql-schema register row 19, which names "epics 20 to 25".
@@ -608,7 +620,7 @@ A4. [test, high] On 8.4 and 9.7, each full-authentication case runs directly aft
 A5. [test, neg, high] Over the scripted server: an auth switch to `mysql_clear_password`, `sha256_password` or an unknown plugin fails naming the plugin with no password or scramble sent for it; a malformed RSA PEM or a modulus above 16,384 bits fails the connection; a `LOCAL INFILE` request breaks the connection with `DatabaseProtocolException` and the driver opens no file.
 A6. [test, neg, high] No log line, exception message or `ToString` result produced while connecting, failing to connect, parsing a connection string, executing or failing a command contains the password, and none contains a parameter value unless `Log Parameters=true` or `Include Error Detail=true`, including a duplicate-key error whose server text quotes the value and the `InvalidCastException` and `ArgumentException` messages of §3.6.
 A7. [test, high] A server error carries `ErrorNumber` and `SqlState` (a duplicate key reads 1062 and `23000`); 1213 from a real deadlock and 1205 set `IsTransient`; a wrong password and a failed certificate validation raise `DatabaseConnectionException` with `IsTransient` false, the wrong password's server error (1045) as inner exception.
-A8. [test, high] Each kind of §3.6, and NULL for each, round-trips through a parameter and a result column of its written type, and reads equal through a parameterless command (text protocol) and a parameterized one (binary protocol), including `TINYINT(1)`, `BIT(1)`, `YEAR`, `DATETIME(6)`, `TIME` beyond 24 h as `TimeSpan`, `JSON`, `ENUM` and an unsigned `INT` as `Int64`; except `Single`, where a `FLOAT` value needing more than six significant digits reads rounded through the text protocol and exact through the binary one, both readings pinned (§3.6); and `DECIMAL(65,30)` with one value that fits `decimal` after its trailing zeros are dropped, read equal, and one that needs more scale, which throws `InvalidCastException`.
+A8. [test, high] Each kind of §3.6, and NULL for each, round-trips through a parameter and a result column of its written type, reads the same through a parameterless command and a parameterized one (both prepared, binary rows), and reads equal through the binary codecs and the text codecs (the latter reached through an internal test seam that sends the statement through `COM_QUERY`, as a statement the server refuses to prepare would be), including `TINYINT(1)`, `BIT(1)`, `YEAR`, `DATETIME(6)`, `TIME` beyond 24 h as `TimeSpan`, `JSON`, `ENUM` and an unsigned `INT` as `Int64`; except `Single`, where a `FLOAT` value needing more than six significant digits reads rounded through the text codecs and exact through the binary ones, both readings pinned (§3.6); and `DECIMAL(65,30)` with one value that fits `decimal` after its trailing zeros are dropped, read equal, and one that needs more scale, which throws `InvalidCastException`.
 A9. [test, neg, high] A getter whose kind does not read the column's type, a typed getter on NULL, a zero date and an unsigned `BIGINT` above `long.MaxValue` read as `Int64` each throw `InvalidCastException` naming the column and the server type; a `Local` `DateTime`, a `TimeSpan` beyond 838:59:59 and a string with a lone surrogate each throw `ArgumentException`, and `AddArray` throws `NotSupportedException`, before any I/O.
 A10. [test, high] With the default `GuidFormat` a `Guid` inserted into `CHAR(36)` equals its `D` text; with `GuidFormat=Binary16` one inserted into `BINARY(16)` equals `UUID_TO_BIN` of its text; `GetGuid` reads both columns back equal.
 A11. [test, high] Counted by the connection's write hook, a batch of three parameterized `INSERT`s is one round trip inside an explicit transaction once its statements are cached and two when cold, and outside one two when cached and three when cold; it reports each statement's `RecordsAffected`; when its second statement fails, `StatementIndex` is 1, and outside an explicit transaction none of the three rows remain.
@@ -633,13 +645,13 @@ A29. [test, high] The three MySQL driver benchmark rows run their Darkraise side
 A30. [test, high] The pool's four `db.client.connection.*` counters report the values the stress test of A17 implies at its end (zero used, zero pending, at most 4 idle).
 A31. [test, neg, high] A socket broken after a command's bytes were written yields `DatabaseConnectionException` with `OutcomeUnknown` true and `IsTransient` false; one broken before the write completed yields `IsTransient` true.
 A32. [test, high] Run twice in succession against the same servers (the xUnit host, then the NativeAOT app, as CI does), the mysql behaviour tests pass both times.
-A33. [test, high] A `CALL` of a procedure returning two result sets reads both through `NextResultAsync`, with no parameter (text protocol) and with one (binary protocol), and `NextResultAsync` then returns false (the trailing OK is not a result); a procedure with an `OUT` parameter called through the binary protocol surfaces the out-parameter set as its last result; a parameterless command holding two statements (`SELECT 1; SELECT 2`) fails with a server syntax error, and `ExecuteScriptAsync` runs a three-statement script and returns the sum of its counts.
+A33. [test, high] A `CALL` of a procedure returning two result sets reads both through `NextResultAsync`, with no parameter and with one (both prepared), and `NextResultAsync` then returns false (the trailing OK is not a result); a procedure with an `OUT` parameter called through the binary protocol surfaces the out-parameter set as its last result; a parameterless command holding two statements (`SELECT 1; SELECT 2`) fails with a server syntax error, and `ExecuteScriptAsync` runs a three-statement script and returns the sum of its counts.
 A34. [test, high] An `INSERT` into a table with an `AUTO_INCREMENT` key reports `LastInsertId` equal to the generated key, for a command and for each statement of a batch; the PostgreSQL reader reports 0.
 A35. [test, high] By default an `UPDATE` that sets a column to the value it already holds reports `RecordsAffected` 1 (rows matched); with `Use Affected Rows=true` it reports 0.
 A36. [test, neg, high] Over a loopback scripted server with small socket buffers, a batch whose requests and answers each exceed 1 MiB completes, and against a server that never reads it fails with `DatabaseTimeoutException` at the command timeout.
-A37. [test, neg, medium] With `Include Error Detail=false`, the default, a MySQL server error outside the identifier-only allowlist of §3.3 (a duplicate key, 1062) has `MessageText` null and an `Exception.Message` holding only the error number, its symbol and the SQLSTATE, while an allowlisted one (1146, missing table) carries the server's text naming the table; with `Include Error Detail=true` every error carries its text. Q: MySQL quotes values in many error kinds beyond SQLSTATE class 22; is the allowlist right (Recommended), or hide every MySQL message by default, or hide only classes 22 and 23 as the PostgreSQL driver hides class 22?
-A38. [test, medium] A `DateTimeOffset` parameter is stored as its UTC wall clock in `DATETIME`, and `GetDateTimeOffset` reads `DATETIME` with offset zero (`2026-12-09T10:00+07:00` reads back as `2026-12-09T03:00+00:00`) and refuses a `TIMESTAMP` column with `InvalidCastException` naming `time_zone`. Q: MySQL has no offset type; is the UTC-instant convention of the usual EF Core MySQL stack wanted, rather than refusing `DateTimeOffset` for MySQL?
-A39. [test, medium] A command without parameters runs through `COM_QUERY` with text-format results (one round trip, no prepare), and a command with parameters through `COM_STMT_PREPARE`/`COM_STMT_EXECUTE` with binary results (write hook shows each). Q: R33 names the binary protocol with prepared statements; is the text protocol for parameterless commands acceptable (no value ever enters SQL text, it saves a prepare round trip the first time each parameterless statement runs on a connection, but a `FLOAT` read through it is rounded to six digits, §3.6), or prepare every command the server accepts and use `COM_QUERY` only for scripts and statements the server refuses to prepare (1295: `SAVEPOINT`, `START TRANSACTION`, `LOCK TABLES`, remembered per SQL text), so rows are binary except from those, at one prepare round trip and a cache slot per new parameterless statement?
+A37. [test, neg, high] With `Include Error Detail=false`, the default, a MySQL server error outside the identifier-only allowlist of §3.3 (a duplicate key, 1062) has `MessageText` null and an `Exception.Message` holding only the error number, its symbol and the SQLSTATE, while an allowlisted one (1146, missing table) carries the server's text naming the table; with `Include Error Detail=true` every error carries its text.
+A38. [test, high] A `DateTimeOffset` parameter is stored as its UTC wall clock in `DATETIME`, and `GetDateTimeOffset` reads `DATETIME` with offset zero (`2026-12-09T10:00+07:00` reads back as `2026-12-09T03:00+00:00`) and refuses a `TIMESTAMP` column with `InvalidCastException` naming `time_zone`.
+A39. [test, high] A command without parameters and a command with parameters both run through `COM_STMT_PREPARE`/`COM_STMT_EXECUTE` with binary results, the second execution of each sending only `COM_STMT_EXECUTE` (write hook); a parameterless `SAVEPOINT` (refused with 1295) is sent through `COM_QUERY` after one refused prepare and through `COM_QUERY` alone on its next execution on that connection, and the same in a cold batch; a parameterized statement the server refuses surfaces 1295.
 A40. [test, neg, high] A scripted MariaDB handshake (`5.5.5-10.11.6-MariaDB`) and a 5.7 handshake each fail with `DatabaseConnectionException` naming the server version, before any credential is sent.
 A41. [test, neg, high] With the server's global `init_connect` set to `SET autocommit=0` (a non-parallel test that restores it in `finally`), a lone `INSERT` through a pooled connection is visible from another session after the connection returns to the pool, and `@@completion_type` reads `NO_CHAIN` in a driver session; with the server's global `autocommit` set to 0 by the admin login (restored in `finally`), a lone `INSERT` on the rent after a dirty reset is visible from another session.
 A42. [test, neg, high] Outside a transaction, a two-statement script whose second statement fails leaves no row of the first; a script whose first statement is DDL and whose second fails reports `OutcomeUnknown` true and `IsTransient` false, and so does a batch whose first statement is DDL and whose second fails.
@@ -743,7 +755,7 @@ rulings, every one applied; its four undecided items (A39, A37, A38, the early C
 - F5 — the isolation statement is the deliberate one-shot form; A14 reads `performance_schema` and checks the session default after.
 - F6 — timeout tests use a killable `SLEEP` form; a bare `SELECT SLEEP` pins the completes-despite-the-kill branch (§3.4, A15, A16, A44).
 - F7 — every full-authentication case of A4 runs right after the cache flush and proves the full path through the write hook.
-- F8 — the text protocol's `FLOAT` rounding is stated, pinned in A8 and handed to epic 21, pending A39 (§3.6).
+- F8 — the text protocol's `FLOAT` rounding is stated and pinned in A8; after the owner's A39 answer (decision 7) it reaches only script rows and refused statements (§3.6).
 - F9 — dirty means a `SESSION_TRACK_STATE_CHANGE` or schema entry on a caller statement's OK packet, never the status flag (§3.5, A19).
 - F10 — the wrap under a reader: when the closing write is sent, early disposal, where a failed `COMMIT` surfaces, the guarded sequence, the README note (§3.4, A46).
 - F11 — an error on the transaction or wrap prefix breaks the connection with `OutcomeUnknown` (§3.4).

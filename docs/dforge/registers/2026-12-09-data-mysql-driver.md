@@ -11,3 +11,4 @@
 | 4 | Owner 2026-12-09: a Guid is written as CHAR(36) text by default, with a GuidFormat option for BINARY(16); reading accepts both | - | - | open | - |
 | 5 | The Darkraise side of data.mysql.driver.bykey, .list and .insert (data-benchmark-rows register row 10; the data.mysql.orm rows stay with epic 21) | - | - | open | - |
 | 6 | The one-provider proof becomes selected one of two: an AOT app built for one driver holds no type of the other (PostgreSQL driver spec section 3.8) | - | - | open | - |
+| 7 | Owner 2026-12-09 (spec review, A39): every caller statement the server accepts is prepared and read through the binary protocol; COM_QUERY only for the driver's own statements, scripts and statements the server refuses to prepare | - | - | open | - |
