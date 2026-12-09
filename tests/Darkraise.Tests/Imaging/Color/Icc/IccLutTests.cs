@@ -5,6 +5,23 @@ namespace Darkraise.Imaging.Tests.Color.Icc;
 
 public sealed class IccLutTests
 {
+    // A curv table has no entry cap, so a domain over 32,767 times a word must not overflow into a negative cell.
+    [Theory]
+    [InlineData(40_001)]
+    [InlineData(65_536)]
+    [InlineData(200_001)]
+    public void A_long_sampled_curve_interpolates_without_overflow(int entries)
+    {
+        var table = new ushort[entries];
+        for (int i = 0; i < entries; i++)
+            table[i] = (ushort)((long)i * 65535 / (entries - 1));
+        foreach (int word in new[] { 1, 0x7FFF, 0x8000, 0xC000, 0xFFFE })
+        {
+            int got = IccWords.Lerp(table, word);
+            Assert.InRange(got, word - 2, word + 2);
+        }
+    }
+
     [Fact]
     public void Interpolation_returns_the_nodes_and_a_hand_computed_point()
     {
