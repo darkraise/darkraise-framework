@@ -15,6 +15,11 @@ PROVIDER = '<MethodWithGCInfo Name="Darkraise_Data_Providers_Postgres_PostgresPr
 MAPPING = (
     '<MethodWithGCInfo Name="Darkraise_Data_Providers_Postgres_PostgresStoreTypeMapping__StoreType" Length="64" />'
 )
+MYSQL = '<MethodWithGCInfo Name="Darkraise_Data_Drivers_MySql_MySqlSource___ctor" Length="96" />'
+MYSQL_PROTOCOL = '<MethodWithGCInfo Name="Darkraise_Data_Drivers_MySql_Protocol_PacketReader__ReadAsync" Length="40" />'
+POSTGRES_BUILD = (SUITE, CONTRACT, DRIVER, PROTOCOL, PROVIDER, MAPPING)
+MYSQL_BUILD = (SUITE, CONTRACT, MYSQL, MYSQL_PROTOCOL)
+DEFAULT_BUILD = POSTGRES_BUILD + (MYSQL, MYSQL_PROTOCOL)
 
 
 def map_text(*nodes):
@@ -32,67 +37,72 @@ class MapCheckTests(unittest.TestCase):
             handle.write(content)
         return path
 
-    def check(self, default_map, none_map, default_size, none_size):
-        result = subprocess.run(
-            [
-                sys.executable,
-                SCRIPT,
-                "--default",
-                self.write("default.map.xml", default_map),
-                "--none",
-                self.write("none.map.xml", none_map),
-                "--default-binary",
-                self.write("default.bin", b"\0" * default_size),
-                "--none-binary",
-                self.write("none.bin", b"\0" * none_size),
-            ],
-            capture_output=True,
-            text=True,
-            timeout=60,
-        )
+    def check(self, default=DEFAULT_BUILD, postgres=POSTGRES_BUILD, mysql=MYSQL_BUILD, sizes=(3000, 2000, 1000)):
+        arguments = [sys.executable, SCRIPT]
+        for (name, nodes), size in zip((("default", default), ("postgres", postgres), ("mysql", mysql)), sizes):
+            arguments += [f"--{name}", self.write(f"{name}.map.xml", map_text(*nodes))]
+            arguments += [f"--{name}-binary", self.write(f"{name}.bin", b"\0" * size)]
+        result = subprocess.run(arguments, capture_output=True, text=True, timeout=60)
         return result.returncode, result.stdout + result.stderr
 
-    def test_passes_when_postgres_only_in_default(self):
-        code, output = self.check(
-            map_text(SUITE, CONTRACT, DRIVER, PROTOCOL, PROVIDER, MAPPING), map_text(SUITE, CONTRACT), 2000, 1000
-        )
+    def test_passes_when_each_build_holds_only_its_driver(self):
+        code, output = self.check()
         self.assertEqual(0, code, output)
-        self.assertIn("driver selection: postgres removed", output)
+        self.assertIn("driver selection: each build holds only its own driver", output)
+        self.assertIn("default: 2 PostgreSQL driver symbols, 2 PostgreSQL provider symbols, 2 MySQL driver symbols", output)
 
     def test_fails_vacuously_matching_maps(self):
-        code, output = self.check(map_text(SUITE, PROTOCOL), map_text(SUITE), 2000, 1000)
+        code, output = self.check(default=(SUITE, PROTOCOL, MYSQL_PROTOCOL), postgres=(SUITE,), mysql=(SUITE,))
         self.assertEqual(1, code, output)
-        self.assertIn("matcher found PostgresSource in neither map", output)
-        self.assertNotIn("driver selection: postgres removed", output)
-
-    def test_fails_when_none_holds_the_driver(self):
-        code, output = self.check(map_text(SUITE, DRIVER), map_text(SUITE, PROTOCOL), 2000, 1000)
-        self.assertEqual(1, code, output)
-        self.assertIn("the none build holds 1 Darkraise_Data_Drivers_Postgres symbol", output)
-        self.assertIn("Darkraise_Data_Drivers_Postgres_Protocol_MessageReader__ReadAsync", output)
-
-    def test_fails_when_none_holds_the_provider(self):
-        code, output = self.check(map_text(SUITE, DRIVER, PROVIDER), map_text(SUITE, PROVIDER), 2000, 1000)
-        self.assertEqual(1, code, output)
-        self.assertIn(
-            "::error::driver selection: the none build holds 1 Darkraise_Data_Providers_Postgres symbol", output
-        )
-        self.assertNotIn("Darkraise_Data_Drivers_Postgres symbol", output)
+        self.assertIn("::error::driver selection: the default map holds no PostgresSource", output)
+        self.assertIn("::error::driver selection: the default map holds no MySqlSource", output)
+        self.assertNotIn("each build holds only its own driver", output)
 
     def test_fails_without_the_provider_control(self):
-        code, output = self.check(map_text(SUITE, DRIVER, MAPPING), map_text(SUITE), 2000, 1000)
+        code, output = self.check(default=(SUITE, DRIVER, MAPPING, MYSQL))
         self.assertEqual(1, code, output)
-        self.assertIn("matcher found PostgresProvider in neither map", output)
-        self.assertNotIn("driver selection: postgres removed", output)
+        self.assertIn("::error::driver selection: the default map holds no PostgresProvider", output)
 
-    def test_fails_when_default_not_larger(self):
-        code, output = self.check(map_text(SUITE, DRIVER), map_text(SUITE), 1000, 1000)
+    def test_fails_when_the_postgres_build_holds_the_mysql_driver(self):
+        code, output = self.check(postgres=POSTGRES_BUILD + (MYSQL_PROTOCOL,))
         self.assertEqual(1, code, output)
-        self.assertIn("the default binary (1000 bytes) is not larger than the none binary (1000 bytes)", output)
+        self.assertIn("::error::driver selection: the postgres build holds 1 Darkraise_Data_Drivers_MySql symbol", output)
+        self.assertIn("Darkraise_Data_Drivers_MySql_Protocol_PacketReader__ReadAsync", output)
+
+    def test_fails_when_the_mysql_build_holds_the_postgres_driver(self):
+        code, output = self.check(mysql=MYSQL_BUILD + (PROTOCOL,))
+        self.assertEqual(1, code, output)
+        self.assertIn("::error::driver selection: the mysql build holds 1 Darkraise_Data_Drivers_Postgres symbol", output)
+        self.assertNotIn("Darkraise_Data_Providers_Postgres symbol", output)
+
+    def test_fails_when_the_mysql_build_holds_the_postgres_provider(self):
+        code, output = self.check(mysql=MYSQL_BUILD + (PROVIDER, MAPPING))
+        self.assertEqual(1, code, output)
+        self.assertIn("::error::driver selection: the mysql build holds 2 Darkraise_Data_Providers_Postgres symbols", output)
+
+    def test_the_postgres_build_may_keep_its_own_driver_and_the_mysql_build_its_own(self):
+        code, output = self.check(postgres=POSTGRES_BUILD, mysql=MYSQL_BUILD)
+        self.assertEqual(0, code, output)
+
+    def test_fails_when_the_default_binary_is_not_larger_than_each_build(self):
+        for sizes, build in (((2000, 2000, 1000), "postgres"), ((2000, 1000, 2500), "mysql")):
+            with self.subTest(build=build):
+                code, output = self.check(sizes=sizes)
+                self.assertEqual(1, code, output)
+                self.assertIn(f"the default binary (2000 bytes) is not larger than the {build} binary", output)
 
     def test_a_missing_file_is_a_usage_error(self):
         result = subprocess.run(
             [sys.executable, SCRIPT, "--default", os.path.join(self.temp.name, "absent.map.xml")],
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        self.assertEqual(2, result.returncode, result.stderr)
+
+    def test_the_none_build_is_no_longer_accepted(self):
+        result = subprocess.run(
+            [sys.executable, SCRIPT, "--none", os.path.join(self.temp.name, "none.map.xml")],
             capture_output=True,
             text=True,
             timeout=60,

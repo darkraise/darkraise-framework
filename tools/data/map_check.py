@@ -1,16 +1,18 @@
 #!/usr/bin/env python3
-"""Proves the one-provider data build: the data test app published with -p:DataDrivers=none holds no type of
-Darkraise.Data.Drivers.Postgres or Darkraise.Data.Providers.Postgres.
+"""Proves one data provider of two: the data test app published with -p:DataDrivers=postgres holds no type of
+Darkraise.Data.Drivers.MySql, and with -p:DataDrivers=mysql none of Darkraise.Data.Drivers.Postgres or
+Darkraise.Data.Providers.Postgres.
 
 ILC writes every compiled symbol's mangled name into the map file (IlcGenerateMapFile), with the namespace's dots
-turned into underscores. One matcher per namespace reads both maps: each must find its control (PostgresSource for
-the driver, PostgresProvider for the provider) in the default build's map, else a renamed mangling would let the check
-pass vacuously, and nothing in the none build's map; the default binary must be the larger.
+turned into underscores. One matcher per namespace reads every map: the default build's map must hold each matcher's
+control (PostgresSource, PostgresProvider, MySqlSource), else a renamed mangling would let the check pass vacuously;
+each single-provider build's map must hold nothing of the namespaces it leaves out; the default binary must be larger
+than each.
 
-    python3 tools/data/map_check.py --default <map> --none <map> --default-binary <file> --none-binary <file>
+    python3 tools/data/map_check.py --default <map> --default-binary <file> --postgres <map> --postgres-binary <file>
+        --mysql <map> --mysql-binary <file>
 
-Exit: 0 the driver and the provider are gone from the none build; 1 they are not, or the check would be vacuous;
-2 bad usage.
+Exit: 0 each build holds only its own provider; 1 one does not, or the check would be vacuous; 2 bad usage.
 """
 
 import argparse
@@ -20,8 +22,15 @@ import sys
 
 # (namespace prefix, what its symbols are called in the summary, the control symbol the default map must hold)
 MATCHERS = (
-    ("Darkraise_Data_Drivers_Postgres", "driver", "PostgresSource"),
-    ("Darkraise_Data_Providers_Postgres", "provider", "PostgresProvider"),
+    ("Darkraise_Data_Drivers_Postgres", "PostgreSQL driver", "PostgresSource"),
+    ("Darkraise_Data_Providers_Postgres", "PostgreSQL provider", "PostgresProvider"),
+    ("Darkraise_Data_Drivers_MySql", "MySQL driver", "MySqlSource"),
+)
+
+# Each single-provider build and the namespaces it must not hold.
+BUILDS = (
+    ("postgres", ("Darkraise_Data_Drivers_MySql",)),
+    ("mysql", ("Darkraise_Data_Drivers_Postgres", "Darkraise_Data_Providers_Postgres")),
 )
 SHOWN = 5
 
@@ -37,40 +46,43 @@ def read(path):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    for name in ("--default", "--none", "--default-binary", "--none-binary"):
-        parser.add_argument(name, required=True)
+    names = ("default",) + tuple(name for name, _ in BUILDS)
+    for name in names:
+        parser.add_argument(f"--{name}", required=True)
+        parser.add_argument(f"--{name}-binary", required=True)
     args = parser.parse_args(argv)
-    for path in (args.default, args.none, args.default_binary, args.none_binary):
-        if not os.path.isfile(path):
-            parser.error(f"no such file: {path}")
+    maps, sizes = {}, {}
+    for name in names:
+        map_path, binary = getattr(args, name), getattr(args, f"{name}_binary")
+        for path in (map_path, binary):
+            if not os.path.isfile(path):
+                parser.error(f"no such file: {path}")
+        maps[name], sizes[name] = read(map_path), os.path.getsize(binary)
 
-    default_text, none_text = read(args.default), read(args.none)
-    default_size, none_size = os.path.getsize(args.default_binary), os.path.getsize(args.none_binary)
     problems = []
-    counts = {}
-    for prefix, kind, control in MATCHERS:
-        default, none = symbols(default_text, prefix), symbols(none_text, prefix)
-        counts[kind] = (len(default), len(none))
-        if not any(control in symbol for symbol in default + none):
-            problems.append(f"matcher found {control} in neither map")
-        elif not any(control in symbol for symbol in default):
-            problems.append(f"matcher found {control} only in the none map")
-        if none:
-            noun = "symbol" if len(none) == 1 else "symbols"
-            problems.append(f"the none build holds {len(none)} {prefix} {noun}: " + ", ".join(none[:SHOWN]))
-    if default_size <= none_size:
-        problems.append(
-            f"the default binary ({default_size} bytes) is not larger than the none binary ({none_size} bytes)"
-        )
+    for prefix, _, control in MATCHERS:
+        if not any(control in symbol for symbol in symbols(maps["default"], prefix)):
+            problems.append(f"the default map holds no {control}")
+    for name, excluded in BUILDS:
+        for prefix in excluded:
+            found = symbols(maps[name], prefix)
+            if found:
+                noun = "symbol" if len(found) == 1 else "symbols"
+                problems.append(f"the {name} build holds {len(found)} {prefix} {noun}: " + ", ".join(found[:SHOWN]))
+        if sizes["default"] <= sizes[name]:
+            problems.append(
+                f"the default binary ({sizes['default']} bytes) is not larger than the {name} binary"
+                f" ({sizes[name]} bytes)"
+            )
 
-    for side, index, size in (("default", 0, default_size), ("none", 1, none_size)):
-        found = ", ".join(f"{counts[kind][index]} {kind} symbols" for _, kind, _ in MATCHERS)
-        print(f"{side}: {found}, {size} bytes")
+    for name in names:
+        found = ", ".join(f"{len(symbols(maps[name], prefix))} {kind} symbols" for prefix, kind, _ in MATCHERS)
+        print(f"{name}: {found}, {sizes[name]} bytes")
     for problem in problems:
         print(f"::error::driver selection: {problem}")
     if problems:
         return 1
-    print("driver selection: postgres removed")
+    print("driver selection: each build holds only its own driver")
     return 0
 
 

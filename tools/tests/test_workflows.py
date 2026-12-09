@@ -948,8 +948,8 @@ class DatabaseServersTests(unittest.TestCase):
         self.assertGreater(data_at, linux["Start database servers"][0])
         self.assertLess(data_at, linux["Stop database servers"][0])
         self.assertIn('--filter-trait "Category=Database"', data)
-        self.assertRegex(data, r"--minimum-expected-tests 672\s")
-        self.assertIn("--timeout 600s", data)
+        self.assertRegex(data, r"--minimum-expected-tests 738\s")
+        self.assertIn("--timeout 900s", data)
         self.assertIn('--results-directory "$GITHUB_WORKSPACE/test-results/data"', data)
         self.assertIn("          DARKRAISE_DATA_SERVERS: ${{ runner.temp }}/data-servers.json", data_lines)
         required = [m.group(1) for line in data_lines if (m := re.match(r"^          DARKRAISE_DATA_REQUIRE: (\S+)$", line))]
@@ -976,14 +976,15 @@ class DataAotStepsTests(unittest.TestCase):
         "dotnet publish tests/Darkraise.Data.AotTests/Darkraise.Data.AotTests.csproj"
         ' -c Release -r linux-x64 -o "$RUNNER_TEMP/data-aot" -m:2'
     )
-    PUBLISH_NONE = (
+    PUBLISH_ONE = (
         "dotnet publish tests/Darkraise.Data.AotTests/Darkraise.Data.AotTests.csproj"
-        ' -c Release -r linux-x64 -p:DataDrivers=none -o "$RUNNER_TEMP/data-aot-none" -m:2'
+        ' -c Release -r linux-x64 -p:DataDrivers={0} -o "$RUNNER_TEMP/data-aot-{0}" -m:2'
     )
     MAP = "tests/Darkraise.Data.AotTests/obj/Release/net10.0/linux-x64/native/darkraise-data-tests.map.xml"
     NAMES = (
         "Publish the data test app",
-        "Publish the data test app without a driver",
+        "Publish the data test app with PostgreSQL only",
+        "Publish the data test app with MySQL only",
         "Data driver selection",
         "Data tests (NativeAOT)",
         "Data runs agree",
@@ -1009,33 +1010,40 @@ class DataAotStepsTests(unittest.TestCase):
             ["tools/ci-tool-check.sh clang pkg:zlib=zlib1g-dev", self.PUBLISH],
         )
 
-    def test_linux_publishes_without_a_driver_and_checks_the_maps_before_the_servers_start(self):
+    def test_linux_publishes_each_provider_alone_and_checks_the_maps_before_the_servers_start(self):
         linux = self.linux()
-        self.assertIn("Publish the data test app without a driver", linux)
-        self.assertIn("Data driver selection", linux)
+        self.assertNotIn("Publish the data test app without a driver", linux)
+        for name in self.NAMES[1:4]:
+            self.assertIn(name, linux)
         default_at, default = linux["Publish the data test app"]
-        none_at, none = linux["Publish the data test app without a driver"]
+        postgres_at, postgres = linux["Publish the data test app with PostgreSQL only"]
+        mysql_at, mysql = linux["Publish the data test app with MySQL only"]
         check_at, check = linux["Data driver selection"]
         self.assertEqual(
             [line for line in step_script(default).splitlines() if line][2:],
             [f'cp {self.MAP} "$RUNNER_TEMP/data-aot.map.xml"'],
         )
-        self.assertIn("        id: data-aot-none", none)
-        self.assertIn("        if: ${{ !cancelled() && steps.data-aot.outcome == 'success' }}", none)
-        self.assertEqual(
-            [line for line in step_script(none).splitlines() if line],
-            [self.PUBLISH_NONE, f'cp {self.MAP} "$RUNNER_TEMP/data-aot-none.map.xml"'],
-        )
-        self.assertIn("        if: ${{ !cancelled() && steps.data-aot-none.outcome == 'success' }}", check)
+        for build, step, after in (("postgres", postgres, "data-aot"), ("mysql", mysql, "data-aot-postgres")):
+            with self.subTest(build=build):
+                self.assertIn(f"        id: data-aot-{build}", step)
+                self.assertIn(f"        if: ${{{{ !cancelled() && steps.{after}.outcome == 'success' }}}}", step)
+                self.assertEqual(
+                    [line for line in step_script(step).splitlines() if line],
+                    [self.PUBLISH_ONE.format(build), f'cp {self.MAP} "$RUNNER_TEMP/data-aot-{build}.map.xml"'],
+                )
+        self.assertIn("        if: ${{ !cancelled() && steps.data-aot-mysql.outcome == 'success' }}", check)
         self.assertEqual(
             " ".join(" ".join(check[check.index("        run: >-") + 1 :]).split()),
-            'python3 tools/data/map_check.py --default "$RUNNER_TEMP/data-aot.map.xml"'
-            ' --none "$RUNNER_TEMP/data-aot-none.map.xml"'
-            ' --default-binary "$RUNNER_TEMP/data-aot/darkraise-data-tests"'
-            ' --none-binary "$RUNNER_TEMP/data-aot-none/darkraise-data-tests"',
+            "python3 tools/data/map_check.py"
+            ' --default "$RUNNER_TEMP/data-aot.map.xml" --default-binary "$RUNNER_TEMP/data-aot/darkraise-data-tests"'
+            ' --postgres "$RUNNER_TEMP/data-aot-postgres.map.xml"'
+            ' --postgres-binary "$RUNNER_TEMP/data-aot-postgres/darkraise-data-tests"'
+            ' --mysql "$RUNNER_TEMP/data-aot-mysql.map.xml" --mysql-binary "$RUNNER_TEMP/data-aot-mysql/darkraise-data-tests"',
         )
-        self.assertEqual([default_at + 1, default_at + 2], [none_at, check_at])
+        self.assertEqual([default_at + 1, default_at + 2, default_at + 3], [postgres_at, mysql_at, check_at])
         self.assertLess(check_at, linux["Start database servers"][0])
+        for body in jobs(read("portable-tests.yml")).values():
+            self.assertNotIn("DataDrivers=none", "\n".join("\n".join(step) for step in steps(body)))
 
     def test_openssl_is_checked_before_every_server_start(self):
         found = 0
@@ -1057,8 +1065,8 @@ class DataAotStepsTests(unittest.TestCase):
         self.assertGreater(at, linux["Data tests"][0])
         self.assertLess(at, linux["Stop database servers"][0])
         self.assertIn(f"        if: {self.AOT_IF}", step)
-        self.assertIn("        timeout-minutes: 10", step)
-        self.assertRegex(text, r"--minimum-expected-tests 672(\s|$)")
+        self.assertIn("        timeout-minutes: 15", step)
+        self.assertRegex(text, r"--minimum-expected-tests 738(\s|$)")
         self.assertIn('--results "$GITHUB_WORKSPACE/test-results/data-aot/data-aot.trx"', text)
         for body in jobs(read("portable-tests.yml")).values():
             for other in steps(body):
