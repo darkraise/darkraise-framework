@@ -1,7 +1,7 @@
 # UI proof: Asset grid control (ThumbnailGrid)
 
 **Contract:** docs/dforge/ui-ux/proofs/2026-12-09-asset-grid-control.md
-**Fingerprint:** 7a8a27d47070f964
+**Fingerprint:** 66028709add18444
 **Platform:** windows
 **Viewports:** 1280x800, 800x600
 **Themes:** dark, light
@@ -16,6 +16,9 @@ over a disabled grid, the code popovers, and the live walk at 800x600 (captures 
 Delta of 2026-12-09 (touch, for the App shell epic's UI-4): item UI-8, the item glyph, with its row below. Proven by
 tests and by the captures of the two new page states `glyphs` and `glyphs-list` at both viewports in dark and light;
 not walked live.
+
+Second delta of 2026-12-09 (touch, for the App shell epic's UX-4): item UX-11, the host's selection, with its row
+below. It changes no pixel, so it is proven by tests alone.
 
 ## UI/UX contract
 
@@ -76,6 +79,10 @@ not walked live.
   line.
 - **UX-10** — Performance: paint cost is independent of the item count; the median frame time over a fixed scroll
   scene on 150,000 items is 16 ms or less (R18).
+- **UX-11** — Host selection (`SelectItems(indices, current)`): selects exactly the given items, makes the given one
+  current and the start of the next Shift range and scrolls it into view; indices outside the items are dropped and a
+  current index outside them means none; one mode selects the current item alone when it is among them, nothing
+  otherwise. `SelectionChanged` is raised once, and not at all when nothing changed.
 
 ### Output promise
 
@@ -108,6 +115,7 @@ not walked live.
 | UX-8 | pass | .dforge/ui-ux/asset-grid-control/1280x800/default_comfortable_dark_132_ThumbnailGrid__worst-case.png, .dforge/ui-ux/asset-grid-control/800x600/default_comfortable_dark_132_ThumbnailGrid__worst-case-list.png, .dforge/ui-ux/asset-grid-control/1280x800/default_comfortable_light_132_ThumbnailGrid__busy.png, .dforge/ui-ux/asset-grid-control/1280x800/default_comfortable_dark_132_ThumbnailGrid__single.png, ABusyGrid_IgnoresKeysClicksAndRightClicks | open: emoji in names draw as one-colour glyphs (framework text drawing); a 1 by 1 image is one barely visible pixel |
 | UX-9 | pass | .dforge/ui-ux/asset-grid-control/live/30-d1-click-then-hover.png, .dforge/ui-ux/asset-grid-control/live/31-d1b-next-item.png, .dforge/ui-ux/asset-grid-control/live/33-d1b-across-a-gap.png, .dforge/ui-ux/asset-grid-control/live/27-failed-tooltip.png, AfterAClick_HoveringAnotherItem_StartsItsTooltipAgain, AnOpenTooltip_OpensAgainWithTheNextItemsName_WhenThePointerMovesOn, HoveringAnItemWhoseThumbnailFailed_AddsTheReasonOnASecondLine | defect 1 fixed; the grid's tooltip closes without the leave fade, because a tooltip reopened during its fade kept the previous item's place and width (live proof only: no test can see a window); open: the tooltip opens at the pointer and covers part of the hovered tile |
 | UX-10 | pass | PaintingAScrollScene_Over150000Items_TakesAMedianOf16MillisecondsOrLess, OnlyTheVisibleRows_ArePainted_Over150000Items | the timing test runs in Release only (passed once, session 3) and measures the control's paint cost against a recording context, not a Direct2D frame |
+| UX-11 | pass | SelectItems_SelectsExactlyTheGivenItems_MakesTheGivenOneCurrent_AndRaisesOnce, SelectItems_WithTheSameItemsAndAnotherCurrentOne_RaisesForTheCurrentItem, SelectItems_DropsWhatIsOutsideTheItems, SelectItems_InOneMode_SelectsTheCurrentItemAlone_WhenItIsAmongThem, SelectItems_ScrollsTheCurrentItemIntoView | tests only: a method with no pixel of its own and no demo entry; the current item is scrolled into view also when nothing changed, as `Select` does |
 | OP-1 | pass | .dforge/ui-ux/asset-grid-control/1280x800/default_comfortable_dark_132_ThumbnailGrid__grid.png, .dforge/ui-ux/asset-grid-control/1280x800/default_comfortable_dark_132_ThumbnailGrid__worst-case-list.png | the page has two more states than promised: `single` and `worst-case-list` |
 | OP-2 | pass | .dforge/ui-ux/asset-grid-control/1280x800/default_comfortable_light_132_ThumbnailGrid__grid.png, .dforge/ui-ux/asset-grid-control/800x600/default_comfortable_dark_132_ThumbnailGrid__grid.png, .dforge/ui-ux/asset-grid-control/800x600/default_comfortable_light_132_ThumbnailGrid__grid.png | open: at 800x600 the demo shell leaves the page about 230 pixels wide, one column of default tiles |
 | OP-3 | pass | RealizedCells_StayBoundedByTheViewport_Over150000Items, PaintingAScrollScene_Over150000Items_TakesAMedianOf16MillisecondsOrLess | the frame-time budget is held by a test, not a scene script; R61's script comes in M8 |
@@ -119,6 +127,8 @@ not walked live.
   (2026-12-09, Debug): 160 total, 159 passed, 1 skipped (the Release-only timing test).
 - After the UI-8 delta: `tools/test.sh --project win32ui --timeout 900 "ThumbnailGrid"` (2026-12-09, Debug): 145 total,
   144 passed, 1 skipped; the three new tests failed before the change (4 failures with the theory's two rows).
+- After the UX-11 delta: the same command (2026-12-09, Debug): 150 total, 149 passed, 1 skipped; the five new tests
+  failed before the change against a stub that selected nothing.
 - Capture comparison after the fixes: both retaken sets equal the earlier ones pixel for pixel below the title bar
   (rows 0 to 35 differ).
 - Accessibility scan: none exists for Win32UI (profile); keyboard walk and focus visibility are the UX-6 and UI-4 rows.
