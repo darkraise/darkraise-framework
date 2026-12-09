@@ -175,6 +175,12 @@ class KeepFrom(unittest.TestCase):
         scene["warmup"] = 0
         self.assert_nothing_appended(report, "failed scene")
 
+    def test_a15_a_scene_marked_failed_appends_nothing_even_with_its_figures_intact(self):
+        report = self.good()
+        report["scenes"][0]["failed"] = True
+        report["scenes"][0]["error"] = "the client area is 900 by 600 logical pixels, not 960 by 640"
+        self.assert_nothing_appended(report, "failed scene with figures")
+
     def test_a15_a_report_lacking_a_scene_appends_nothing(self):
         for index, missing in enumerate(FIVE_SCENES):
             with self.subTest(missing=missing):
