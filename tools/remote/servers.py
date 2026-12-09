@@ -26,17 +26,46 @@ directory outside the repository:
 """
 
 import argparse
+import datetime
 import hashlib
 import json
 import os
 import re
+import shutil
 import signal
+import socket
 import subprocess
 import sys
 
 REMOTE_DIRECTORY = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(REMOTE_DIRECTORY))
 COMPOSE_FILE = os.path.join(REMOTE_DIRECTORY, "compose.yml")
+COMPOSE_ARGUMENT = "tools/remote/compose.yml"
 IMAGES_DIRECTORY = os.path.join(REMOTE_DIRECTORY, "images")
+DEFAULT_OUT = os.path.join(ROOT, "artifacts", "remote-servers.json")
+REQUIRED_TOOLS = ("docker", "ssh", "ssh-keygen")
+BUILD_SECONDS = 900
+DEFAULT_TIMEOUT_SECONDS = 120
+STEP_SECONDS = 120
+PROOF_SECONDS = 60
+TAIL_LINES = 40
+USER = "darkraise"
+HOST = "127.0.0.1"
+PROJECT_NAME = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
+HOST_KEY_TYPES = ("ssh-ed25519", "ecdsa-sha2-nistp256", "ssh-rsa")
+HOST_KEY_LINE = re.compile(r"^(ssh-ed25519|ecdsa-sha2-nistp256|ssh-rsa) ([A-Za-z0-9+/=]+)")
+# What prints each software's three public host keys inside its container (images/*/entrypoint.sh writes the keys).
+HOST_KEY_COMMANDS = {
+    "openssh": "cat /opt/openssh/etc/ssh_host_ed25519_key.pub /opt/openssh/etc/ssh_host_ecdsa_key.pub"
+    " /opt/openssh/etc/ssh_host_rsa_key.pub",
+    "dropbear": "for t in ed25519 ecdsa rsa; do /opt/dropbear/bin/dropbearkey -y -f /etc/dropbear/dropbear_${t}_host_key; done",
+}
+INSTALL_CLIENT_KEY = (
+    "umask 077 && cat > /home/darkraise/.ssh/authorized_keys"
+    " && chown darkraise:darkraise /home/darkraise/.ssh/authorized_keys"
+)
+TIMESTAMP = re.compile(r"^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(?:\.(\d+))?(Z|[+-]\d\d:\d\d)$")
+which = shutil.which
 LABELS = ("darkraise.software", "darkraise.version", "darkraise.port")
 # The host each software's tarball is fetched from.
 UPSTREAM_HOSTS = {"openssh": "cdn.openbsd.org", "dropbear": "matt.ucc.asn.au"}
@@ -250,12 +279,56 @@ def list_services(document):
     return 0
 
 
+def default_project(environ, root):
+    run_id = environ.get("GITHUB_RUN_ID")
+    job = environ.get("GITHUB_JOB")
+    if run_id and job:
+        return f"darkraise-remote-{run_id}-{environ.get('GITHUB_RUN_ATTEMPT') or '1'}-{job}".lower()
+    digest = hashlib.sha256(os.path.abspath(root).encode("utf-8")).hexdigest()
+    return f"darkraise-remote-{digest[:8]}"
+
+
+def identification_matches(software, version, line):
+    """Whether an identification line's software version is the one the labels name."""
+    match = re.fullmatch(r"SSH-2\.0-(\S+)(?: .*)?", line.rstrip("\r\n"))
+    if match is None:
+        return False
+    if software == "openssh":
+        # Portable OpenSSH sends its full release (OpenSSH_8.9p1); the version without p<n> is accepted too.
+        return match.group(1) in (f"OpenSSH_{re.sub(r'p[0-9]+$', '', version)}", f"OpenSSH_{version}")
+    if software == "dropbear":
+        return match.group(1) == f"dropbear_{version}"
+    return False
+
+
+def read_identification(host, port, seconds):
+    """The first line starting SSH- that the server at host:port sends, without its line end; tests replace it."""
+    received = b""
+    with socket.create_connection((host, port), timeout=seconds) as connection:
+        while len(received) < 4096:
+            chunk = connection.recv(256)
+            if not chunk:
+                break
+            received += chunk
+            for line in received.split(b"\n")[:-1]:
+                if line.startswith(b"SSH-"):
+                    return line.rstrip(b"\r").decode("utf-8", "replace")
+    raise OSError(f"no identification line in {received[:200]!r}")
+
+
+class UpFailure(Exception):
+    """A failed step of up: its message is the report printed before the cleanup."""
+
+
 def run(command, seconds, **options):
     """The only caller of subprocess: runs a command to completion within `seconds`; tests replace it."""
+    data = options.pop("input", None)
+    if data is not None:
+        options.setdefault("stdin", subprocess.PIPE)
     # Docker runs Compose as a child process in a session of its own, so a timeout or an interrupt has to kill the group.
     process = subprocess.Popen(command, start_new_session=True, **options)
     try:
-        stdout, stderr = process.communicate(timeout=seconds)
+        stdout, stderr = process.communicate(data, timeout=seconds)
     except BaseException:
         try:
             os.killpg(process.pid, signal.SIGKILL)
@@ -266,11 +339,352 @@ def run(command, seconds, **options):
     return subprocess.CompletedProcess(command, process.returncode, stdout, stderr)
 
 
+def _call(command, seconds, **options):
+    """Runs through the seam with the output captured; returns (exit code or None on a timeout, output)."""
+    options.setdefault("stdout", subprocess.PIPE)
+    options.setdefault("stderr", subprocess.STDOUT)
+    try:
+        result = run(command, seconds, text=True, encoding="utf-8", errors="replace", cwd=ROOT, **options)
+    except subprocess.TimeoutExpired:
+        return None, f"(no answer within {seconds} s)"
+    return result.returncode, result.stdout or ""
+
+
+def _tail(text, lines=TAIL_LINES):
+    return "\n".join(text.rstrip("\n").split("\n")[-lines:])
+
+
+def _refuse(message):
+    print(f"servers.py: {message}", file=sys.stderr)
+    return 2
+
+
+class Session:
+    """One project of compose.yml and the commands that reach it."""
+
+    def __init__(self, project, tag):
+        self.compose = ["docker", "compose", "-p", project, "-f", COMPOSE_ARGUMENT]
+        self.environment = dict(os.environ, DARKRAISE_REMOTE_TAG=tag)
+
+    def call(self, arguments, seconds, **options):
+        return _call(self.compose + arguments, seconds, env=self.environment, **options)
+
+    def down(self):
+        return self.call(["down", "-v"], STEP_SECONDS)
+
+    def containers(self):
+        """Service id -> container name, from compose ps (one JSON object per line, or one array)."""
+        code, output = self.call(["ps", "-a", "--format", "json"], STEP_SECONDS)
+        if code != 0:
+            return {}
+        entries = []
+        for line in output.splitlines():
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                value = json.loads(line)
+            except ValueError:
+                continue
+            entries.extend(value if isinstance(value, list) else [value])
+        return {entry["Service"]: entry["Name"] for entry in entries if isinstance(entry, dict) and "Service" in entry}
+
+    def states(self, containers):
+        """Container name -> its .State object as docker inspect gives it."""
+        names = sorted(containers.values())
+        if not names:
+            return {}
+        code, output = _call(["docker", "inspect", "--format", "{{json .State}}", *names], STEP_SECONDS)
+        if code != 0:
+            return {}
+        states = {}
+        for name, line in zip(names, [line for line in output.splitlines() if line.strip()]):
+            try:
+                states[name] = json.loads(line)
+            except ValueError:
+                pass
+        return states
+
+    def diagnose(self, service_ids):
+        """Per service: the last lines of its log, its last health probe and its state."""
+        containers = self.containers()
+        states = self.states(containers)
+        parts = []
+        for service_id in service_ids:
+            state = states.get(containers.get(service_id), {})
+            health = state.get("Health") or {}
+            probes = health.get("Log") or []
+            last_probe = probes[-1].get("Output", "").strip() if probes else "(no probe ran)"
+            _, log = self.call(["logs", "--no-color", "--tail", str(TAIL_LINES), service_id], STEP_SECONDS)
+            parts.append(
+                f"--- {service_id}: state {state.get('Status', 'unknown')}, health {health.get('Status', 'unknown')}\n"
+                f"last health probe: {last_probe}\n"
+                f"last {TAIL_LINES} lines of its log:\n{_tail(log)}"
+            )
+        return "\n".join(parts)
+
+
+def _timestamp(text):
+    match = TIMESTAMP.match(text or "")
+    if match is None:
+        return None
+    fraction = (match.group(2) or "0")[:6].ljust(6, "0")
+    zone = "+00:00" if match.group(3) == "Z" else match.group(3)
+    return datetime.datetime.fromisoformat(f"{match.group(1)}.{fraction}{zone}")
+
+
+def _startup_seconds(state):
+    """Seconds from the container's start to its first passing health probe, or None."""
+    started = _timestamp(state.get("StartedAt"))
+    probes = (state.get("Health") or {}).get("Log") or []
+    passed = next((_timestamp(probe.get("End")) for probe in probes if probe.get("ExitCode") == 0), None)
+    if started is None or passed is None:
+        return None
+    return (passed - started).total_seconds()
+
+
+def _image_names(document, tag):
+    return [f"darkraise-remote/{service_id}:{tag}" for service_id in document["services"]]
+
+
+def _images_present(images):
+    code, _ = _call(["docker", "image", "inspect", "--format", "{{.Id}}", *images], STEP_SECONDS)
+    return code == 0
+
+
+def _ensure_images(session, document, tag, cache):
+    images = _image_names(document, tag)
+    if _images_present(images):
+        return
+    cache = os.path.abspath(cache) if cache else None
+    archive = os.path.join(cache, f"{tag}.tar") if cache else None
+    if archive and os.path.isfile(archive):
+        code, output = _call(["docker", "load", "-i", archive], BUILD_SECONDS)
+        if code == 0 and _images_present(images):
+            print(f"servers.py: loaded the images from {archive}")
+            return
+        print(f"servers.py: the images of {archive} could not be used, building them:\n{_tail(output)}")
+    code, output = session.call(["build"], BUILD_SECONDS)
+    if code != 0:
+        raise UpFailure(f"build failure (docker compose build exited {code}); last {TAIL_LINES} lines:\n{_tail(output)}")
+    if archive:
+        os.makedirs(cache, exist_ok=True)
+        code, output = _call(["docker", "save", "-o", archive, *images], BUILD_SECONDS)
+        if code != 0:
+            print(f"servers.py: the images were not saved to {archive}:\n{_tail(output)}")
+
+
+def _host_keys(output):
+    found = {}
+    for line in output.splitlines():
+        match = HOST_KEY_LINE.match(line.strip())
+        if match:
+            found.setdefault(match.group(1), f"{match.group(1)} {match.group(2)}")
+    return [found[kind] for kind in HOST_KEY_TYPES if kind in found]
+
+
+def _write_askpass(path, password):
+    quoted = "'" + password.replace("'", "'\\''") + "'"
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        f.write(f"#!/bin/sh\nprintf '%s\\n' {quoted}\n")
+    os.chmod(path, 0o700)
+
+
+def _remove_outputs(out):
+    if os.path.isfile(out):
+        os.remove(out)
+    shutil.rmtree(out + ".keys", ignore_errors=True)
+
+
+def _ssh_base(service_id, known_hosts, port):
+    return [
+        "ssh", "-F", "none", "-p", str(port),
+        "-o", f"HostKeyAlias={service_id}",
+        "-o", "StrictHostKeyChecking=yes",
+        "-o", f"UserKnownHostsFile={known_hosts}",
+        "-o", "ConnectTimeout=20",
+    ]  # fmt: skip
+
+
+def up(options):
+    missing = [tool for tool in REQUIRED_TOOLS if which(tool) is None]
+    if missing:
+        return _refuse(f"{', '.join(missing)} not found on PATH")
+    document = load_compose()
+    problems = check_compose(document, IMAGES_DIRECTORY)
+    if problems:
+        return _refuse(f"compose.yml breaks a rule: {'; '.join(problems)}")
+    unknown = [name for name in options.services if name not in document["services"]]
+    if unknown:
+        return _refuse(f"unknown service {', '.join(unknown)} (known: {', '.join(document['services'])})")
+    project = options.project or default_project(os.environ, ROOT)
+    if not PROJECT_NAME.match(project):
+        return _refuse(f"--project {project} is not a compose project name (a-z, 0-9, - and _, from a letter or digit)")
+    service_ids = options.services or list(document["services"])
+    labels = {service_id: document["services"][service_id]["labels"] for service_id in service_ids}
+    passwords = {document["services"][service_id]["environment"]["DARKRAISE_PASSWORD"] for service_id in service_ids}
+    if len(passwords) != 1:
+        return _refuse("the services do not share one DARKRAISE_PASSWORD, which the one askpass helper prints")
+    password = passwords.pop()
+
+    out = os.path.abspath(options.out)
+    keys = out + ".keys"
+    tag = image_tag(ROOT)
+    session = Session(project, tag)
+    try:
+        _ensure_images(session, document, tag, options.image_cache)
+
+        _remove_outputs(out)
+        os.makedirs(keys)
+        key_file = os.path.join(keys, "client_ed25519")
+        code, output = _call(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "darkraise-remote", "-f", key_file], STEP_SECONDS)
+        if code != 0:
+            raise UpFailure(f"ssh-keygen failed:\n{_tail(output)}")
+        with open(key_file + ".pub", encoding="utf-8") as f:
+            public_key = f.read()
+        askpass = os.path.join(keys, "askpass")
+        _write_askpass(askpass, password)
+
+        code, output = session.call(["up", "-d", "--wait", *options.services], options.timeout)
+        if code != 0:
+            containers = session.containers()
+            states = session.states(containers)
+            unhealthy = [
+                service_id
+                for service_id in service_ids
+                if (states.get(containers.get(service_id), {}).get("Health") or {}).get("Status") != "healthy"
+            ]
+            raise UpFailure(
+                f"the servers were not healthy within {options.timeout} s:\n{_tail(output)}\n"
+                + session.diagnose(unhealthy or service_ids)
+            )
+        containers = session.containers()
+        states = session.states(containers)
+
+        known_hosts = os.path.join(keys, "known_hosts")
+        servers = []
+        host_key_lines = []
+        for service_id in service_ids:
+            software = labels[service_id]["darkraise.software"]
+            code, output = session.call(["exec", "-T", service_id, "sh", "-c", INSTALL_CLIENT_KEY], STEP_SECONDS, input=public_key)
+            if code != 0:
+                raise UpFailure(f"{service_id}: the client key was not installed:\n{_tail(output)}\n" + session.diagnose([service_id]))
+            code, output = session.call(["exec", "-T", service_id, "sh", "-c", HOST_KEY_COMMANDS[software]], STEP_SECONDS)
+            host_keys = _host_keys(output)
+            if code != 0 or len(host_keys) != len(HOST_KEY_TYPES):
+                raise UpFailure(f"{service_id}: its three host keys were not read:\n{_tail(output)}\n" + session.diagnose([service_id]))
+            host_key_lines.extend(f"{service_id} {key}" for key in host_keys)
+            servers.append({"id": service_id, "software": software, "version": labels[service_id]["darkraise.version"], "hostKeys": host_keys})
+        with open(known_hosts, "w", encoding="utf-8", newline="\n") as f:
+            f.write("\n".join(host_key_lines) + "\n")
+
+        for server in servers:
+            service_id = server["id"]
+            code, output = session.call(["port", service_id, labels[service_id]["darkraise.port"]], STEP_SECONDS)
+            port = re.search(r":(\d+)\s*$", output) if code == 0 else None
+            if port is None:
+                raise UpFailure(f"{service_id}: its published port was not read:\n{_tail(output)}\n" + session.diagnose([service_id]))
+            server["port"] = int(port.group(1))
+
+        for server in servers:
+            service_id = server["id"]
+            try:
+                line = read_identification(HOST, server["port"], 10)
+            except OSError as error:
+                raise UpFailure(f"{service_id}: no identification line from {HOST}:{server['port']}: {error}\n" + session.diagnose([service_id]))
+            if not identification_matches(server["software"], server["version"], line):
+                raise UpFailure(
+                    f"{service_id}: the identification line {line!r} is not {server['software']} {server['version']}\n"
+                    + session.diagnose([service_id])
+                )
+
+        for server in servers:
+            service_id = server["id"]
+            base = _ssh_base(service_id, known_hosts, server["port"])
+            target = [f"{USER}@{HOST}", "true"]
+            proofs = [
+                ("public key", base + ["-o", "BatchMode=yes", "-o", "PreferredAuthentications=publickey", "-o", "IdentitiesOnly=yes", "-i", key_file] + target, None),
+                (
+                    "password",
+                    base + ["-o", "BatchMode=no", "-o", "PreferredAuthentications=password", "-o", "PubkeyAuthentication=no", "-o", "NumberOfPasswordPrompts=1"] + target,
+                    dict(os.environ, SSH_ASKPASS=askpass, SSH_ASKPASS_REQUIRE="force"),
+                ),
+            ]  # fmt: skip
+            for name, command, environment in proofs:
+                code, output = _call(command, PROOF_SECONDS, stdin=subprocess.DEVNULL, env=environment)
+                if code != 0:
+                    raise UpFailure(
+                        f"{service_id}: the {name} proof failed (ssh exited {code}); the client's output:\n{_tail(output)}\n"
+                        + session.diagnose([service_id])
+                    )
+
+        entries = [
+            {
+                "id": server["id"],
+                "software": server["software"],
+                "version": server["version"],
+                "host": HOST,
+                "port": server["port"],
+                "user": USER,
+                "password": password,
+                "keyFile": key_file,
+                "hostKeys": server["hostKeys"],
+            }
+            for server in servers
+        ]
+        with open(out, "w", encoding="utf-8", newline="\n") as f:
+            json.dump(entries, f, indent=2)
+            f.write("\n")
+    except UpFailure as failure:
+        print(f"servers.py: {failure}", file=sys.stderr)
+        session.down()
+        _remove_outputs(out)
+        return 1
+
+    _, version = _call(["ssh", "-V"], STEP_SECONDS)
+    print(out)
+    print(version.strip())
+    for server in servers:
+        seconds = _startup_seconds(states.get(containers.get(server["id"]), {}))
+        took = "unknown" if seconds is None else f"{seconds:.1f} s"
+        print(f"{server['id']} {HOST}:{server['port']} started in {took}")
+    return 0
+
+
+def down(options):
+    project = options.project or default_project(os.environ, ROOT)
+    if not PROJECT_NAME.match(project):
+        return _refuse(f"--project {project} is not a compose project name (a-z, 0-9, - and _, from a letter or digit)")
+    out = os.path.abspath(options.out)
+    code = 0
+    if which("docker") is None:
+        print("servers.py: docker not found on PATH; nothing to stop")
+    else:
+        code, output = Session(project, image_tag(ROOT)).down()
+        if code != 0:
+            print(f"servers.py: docker compose down exited {code}:\n{_tail(output)}", file=sys.stderr)
+    _remove_outputs(out)
+    return 0 if code == 0 else 1
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="The SSH servers the Remote tests run against.")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("list", help="print the services of compose.yml")
-    parser.parse_args(argv)
+    start = commands.add_parser("up", help="build, start, prove and announce the servers")
+    start.add_argument("--project")
+    start.add_argument("--out", default=DEFAULT_OUT)
+    start.add_argument("--timeout", type=int, default=DEFAULT_TIMEOUT_SECONDS)
+    start.add_argument("--image-cache")
+    start.add_argument("services", nargs="*", metavar="SERVICE")
+    stop = commands.add_parser("down", help="stop the servers and delete the servers file and its material")
+    stop.add_argument("--project")
+    stop.add_argument("--out", default=DEFAULT_OUT)
+    options = parser.parse_args(argv)
+    if options.command == "up":
+        return up(options)
+    if options.command == "down":
+        return down(options)
     return list_services(load_compose())
 
 
