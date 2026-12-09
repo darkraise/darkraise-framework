@@ -800,6 +800,25 @@ class BenchJobTests(unittest.TestCase):
         self.assertIn('--servers "$RUNNER_TEMP/servers.json"', bench)
         self.assertNotIn("--compose-project", "\n".join(self.texts))
 
+    def test_generated_corpora_step(self):
+        """benchmark.resample and benchmark.colour are generated after the LFS pull and before the publish, from the
+        conformance.icc profiles, only when the plan names one of them."""
+        generate = self.step_with("python3 tools/benchmarks/resample_colour_corpus.py --out tests/assets/verification")
+        lines = [line.strip() for line in generate]
+        self.assertIn("- name: Generate the benchmark corpora", lines)
+        self.assertIn("if: contains(steps.plan.outputs.corpora, 'benchmark.resample') || "
+                      "contains(steps.plan.outputs.corpora, 'benchmark.colour')", lines)
+        self.assertIn("timeout-minutes: 10", lines)
+        script = step_script(generate)
+        pull = script.index('git lfs pull --include "$(python3 tools/lfs-include.py --asset conformance.icc)"')
+        self.assertLess(script.index('git config lfs.storage "$cache"'), pull)
+        self.assertLess(pull, script.index("resample_colour_corpus.py"))
+        position = self.steps.index(generate)
+        lfs = next(i for i, text in enumerate(self.texts) if "- name: LFS objects" in text)
+        publish = next(i for i, text in enumerate(self.texts) if "- name: Publish" in text)
+        self.assertLess(lfs, position)
+        self.assertLess(position, publish)
+
 
 class FuzzJobTests(unittest.TestCase):
     def test_fuzz_job(self):

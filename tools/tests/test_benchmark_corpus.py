@@ -6,6 +6,7 @@ import shlex
 import shutil
 import struct
 import subprocess
+import sys
 import tempfile
 import unittest
 import zlib
@@ -542,3 +543,117 @@ class SimpleBenchBuildTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+RESAMPLE_COLOUR = os.path.join(ROOT, "tools", "benchmarks", "resample_colour_corpus.py")
+ICC_PROFILES = os.path.join(ROOT, "tests", "assets", "verification", "conformance", "icc", "cases", "profiles")
+CONFORMANCE_CACHE = os.environ.get("DARKRAISE_CONFORMANCE_CACHE") or os.path.expanduser("~/.cache/darkraise-conformance")
+RESAMPLE_COLOUR_FILES = {
+    "resample": {"rgba8-4000x3000.pam": (4000, 3000, 4, 255, "RGB_ALPHA"), "rgba8-800x600.pam": (800, 600, 4, 255, "RGB_ALPHA")},
+    "colour": {"rgb8-4000x3000.pam": (4000, 3000, 3, 255, "RGB"), "cmyk8-4000x3000.pam": (4000, 3000, 4, 255, "CMYK"),
+               "rgb16-4000x3000.pam": (4000, 3000, 3, 65535, "RGB"), "builtin-adobe-rgb.icc": None,
+               "cmyk-lut16.icc": None, "rgb-lut16.icc": None},
+}
+
+
+def file_digest(path):
+    digest = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+class ResampleColourCorpusTests(unittest.TestCase):
+    """The generated benchmark.resample and benchmark.colour corpora (tools/benchmarks/resample_colour_corpus.py)."""
+
+    @classmethod
+    def setUpClass(cls):
+        for name in ("builtin-adobe-rgb.icc", "cmyk-lut16.icc", "rgb-lut16.icc"):
+            with open(os.path.join(ICC_PROFILES, name), "rb") as f:
+                if f.read(len(LFS_VERSION)) == LFS_VERSION.encode():
+                    raise unittest.SkipTest(f"{name} of conformance.icc is not fetched")
+        cls.dir = tempfile.mkdtemp(prefix="resample-colour-corpus-")
+        cls.addClassCleanup(shutil.rmtree, cls.dir, ignore_errors=True)
+        cls.outs = []
+        for run in ("a", "b"):
+            out = os.path.join(cls.dir, run)
+            result = subprocess.run([sys.executable, RESAMPLE_COLOUR, "--out", out, "--profiles", ICC_PROFILES, "--pin"],
+                                    capture_output=True, text=True, timeout=600)
+            if result.returncode != 0:
+                raise AssertionError(f"resample_colour_corpus.py exited {result.returncode}: {result.stderr}")
+            cls.outs.append(out)
+
+    def test_corpus_is_deterministic(self):
+        for asset, expected in RESAMPLE_COLOUR_FILES.items():
+            first, second = (os.path.join(out, "benchmark", asset) for out in self.outs)
+            with self.subTest(asset):
+                self.assertEqual(sorted(os.listdir(os.path.join(first, "images"))), sorted(expected))
+                self.assertEqual(sorted(os.listdir(os.path.join(second, "images"))), sorted(expected))
+                for name, layout in expected.items():
+                    path = os.path.join(first, "images", name)
+                    self.assertEqual(file_digest(path), file_digest(os.path.join(second, "images", name)), name)
+                    with open(path, "rb") as f:
+                        data = f.read()
+                    if layout is None:
+                        with open(os.path.join(ICC_PROFILES, name), "rb") as f:
+                            self.assertEqual(data, f.read(), name)
+                        continue
+                    width, height, depth, maxval, tupltype = layout
+                    header = (f"P7\nWIDTH {width}\nHEIGHT {height}\nDEPTH {depth}\nMAXVAL {maxval}\nTUPLTYPE {tupltype}\n"
+                              "ENDHDR\n").encode()
+                    self.assertTrue(data.startswith(header), name)
+                    self.assertEqual(len(data), len(header) + width * height * depth * (2 if maxval > 255 else 1), name)
+                    self.assertGreater(len(set(data[len(header):len(header) + 4096])), 64, name)
+                with open(os.path.join(first, "source.json"), "rb") as f:
+                    pins = f.read()
+                with open(os.path.join(second, "source.json"), "rb") as f:
+                    self.assertEqual(pins, f.read())
+                files = {entry["name"]: entry for entry in json.loads(pins)["files"]}
+                self.assertEqual(sorted(files), sorted(expected))
+                for name, entry in files.items():
+                    path = os.path.join(first, "images", name)
+                    self.assertEqual((entry["size"], entry["sha256"]), (os.path.getsize(path), file_digest(path)), name)
+                committed = os.path.join(ROOT, "tests", "assets", "verification", "benchmark", asset, "source.json")
+                with open(committed, "rb") as f:
+                    self.assertEqual(pins, f.read(), "the committed pins are this generator's output")
+
+    def test_natives_build(self):
+        stb = os.path.join(CONFORMANCE_CACHE, "9a653683b5fafba0f5c7911d163ede7d92c64dcd1e482407bd8b44aa155925ce.h")
+        lcms = os.path.join(CONFORMANCE_CACHE, "bfc54f7bab59fbc921012014a8032e4cba4abd46db47d46b76416a8c0b2815c8.tar.gz")
+        if shutil.which("cc") is None or not os.path.isfile(stb) or not os.path.isfile(lcms):
+            self.skipTest("needs cc and the cached stb_image_resize2.h and Little CMS pins")
+        with open(ROWS, encoding="utf-8") as f:
+            table = json.load(f)
+        for native, source in (("stb-resize", "resample_bench.c"), ("lcms2", "colour_bench.c")):
+            out = os.path.join(self.dir, native)
+            command = (table["natives"][native]["build"].replace("{out}", shlex.quote(out))
+                       .replace("{source}", shlex.quote(os.path.join(ROOT, "tools", "benchmarks", source))))
+            result = subprocess.run(["bash", "-c", command], cwd=ROOT, capture_output=True, text=True, timeout=900)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            rows = [row for row in table["rows"] if row["native"] == native]
+            self.assertEqual(len(rows), 3)
+            asset = "resample" if native == "stb-resize" else "colour"
+            images = os.path.join(self.outs[0], "benchmark", asset, "images")
+            files = [os.path.join(images, name) for name in sorted(os.listdir(images))]
+            for row in rows:
+                with self.subTest(row["id"]):
+                    options = json.dumps(row["options"], separators=(",", ":"))
+                    checksums = []
+                    for _ in range(2):
+                        result = subprocess.run([out, row["operation"], "--warmup", "0", "--passes", "2", "--options",
+                                                 options, *files], capture_output=True, text=True, timeout=600)
+                        self.assertEqual(result.returncode, 0, result.stderr)
+                        lines = result.stdout.strip().splitlines()
+                        self.assertEqual(len(lines), 1, result.stdout)
+                        printed = json.loads(lines[0])
+                        self.assertEqual(printed["row"], f"{native}.{row['operation']}")
+                        self.assertEqual(printed["side"], "native")
+                        self.assertEqual(len(printed["passesMs"]), 2)
+                        self.assertRegex(printed["checksum"], r"^[0-9a-f]{16}$")
+                        self.assertIsNone(printed["bytesOut"])
+                        checksums.append(printed["checksum"])
+                    self.assertEqual(checksums[0], checksums[1])
+                    refused = subprocess.run([out, row["operation"], "--warmup", "0", "--passes", "1", "--options", "{}",
+                                              *files], capture_output=True, text=True, timeout=60)
+                    self.assertEqual(refused.returncode, 2, refused.stderr)

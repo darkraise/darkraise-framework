@@ -275,6 +275,12 @@ public sealed class ResamplingColourAcceptanceTests
         target.Every_seed_reaches_a_transform_or_a_format_exception();
         target.An_unexpected_exception_is_a_finding();
     }
+
+    // The local half: the six rows are registered in the self compare mode. The bench=true dispatch that records all
+    // six is the epic's last task.
+    [Fact]
+    public void A28_TheSixBenchmarkRowsAreRegisteredInTheSelfMode() =>
+        new Darkraise.Tests.Benchmarks.ResampleColourRowTests().The_six_rows_are_registered();
 }
 
 // The facts that run the engine. Its saves and exports go through the atomic writer, whose fault injection counts
