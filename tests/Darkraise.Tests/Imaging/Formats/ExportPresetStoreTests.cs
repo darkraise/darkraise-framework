@@ -248,6 +248,11 @@ public sealed class ExportPresetStoreTests
         ("Lanczos3", "1e8af205829fab2a33beab0dbf0d0bd9128174ad7d79722f1c64d909ba6bd446"),
     ];
 
+    // Lanczos3 is the one kernel that calls the platform's sine, whose last bit differs between C runtimes and moves
+    // a rounded sample: its hash holds on Linux, where it was recorded. Windows pins its own Lanczos3 export
+    // (ExportGoldens.json, png8-lanczos-long-edge-100).
+    private static bool PinHolds(string filter) => filter != "Lanczos3" || OperatingSystem.IsLinux();
+
     private static string PresetNaming(string filter) =>
         $$$"""{"presets":[{"name":"resized","settings":{"format":"png","options":{"kind":"png","depth":"Bpc8","alpha":true},"resize":{"axis":"LongEdge","value":40,"filter":"{{{filter}}}"},"metadata":"StripAll","colorMode":"KeepWorkingProfile"}}]}""";
 
@@ -261,6 +266,7 @@ public sealed class ExportPresetStoreTests
         var revision = ExportBaselineTests.Patterned();
         var expected = new List<string>();
         var actual = new List<string>();
+        var exports = new HashSet<string>();
         try
         {
             foreach (var (filter, sha256) in PinnedResizes)
@@ -273,8 +279,12 @@ public sealed class ExportPresetStoreTests
                 );
                 string path = Path.Combine(dir.Dir, $"{filter}.png");
                 await service.ExportAsync(revision, path, preset.Settings, null, ct);
+                string exported = Convert.ToHexStringLower(SHA256.HashData(await File.ReadAllBytesAsync(path, ct)));
+                exports.Add(exported);
+                if (!PinHolds(filter))
+                    continue;
                 expected.Add($"{filter} {sha256}");
-                actual.Add($"{filter} {Convert.ToHexStringLower(SHA256.HashData(await File.ReadAllBytesAsync(path, ct)))}");
+                actual.Add($"{filter} {exported}");
             }
         }
         finally
@@ -282,7 +292,7 @@ public sealed class ExportPresetStoreTests
             revision.Release();
         }
         Assert.Equal(expected, actual);
-        Assert.Equal(4, actual.Select(line => line.Split(' ')[1]).Distinct().Count());
+        Assert.Equal(PinnedResizes.Length, exports.Count);
 
         foreach (var filter in new[] { ResampleFilter.Box, ResampleFilter.Mitchell })
         {
