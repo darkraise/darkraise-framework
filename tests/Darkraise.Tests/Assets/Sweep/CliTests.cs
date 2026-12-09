@@ -126,7 +126,7 @@ public sealed class CliTests
         using TempTree tree = new();
         string good = tree.WritePng("project/art/good.png");
         string bad = tree.Write("project/art/bad.png", [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
-        tree.Write("project/model.glb", 40);
+        tree.Write("project/model.fbx", 40);
         string manifest = WriteManifest(tree);
         string failures = Path.Combine(tree.Root, "reports", "failures.tsv");
 
