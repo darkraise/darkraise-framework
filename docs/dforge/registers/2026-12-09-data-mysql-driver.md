@@ -14,3 +14,10 @@
 | 7 | Owner 2026-12-09 (spec review, A39): every caller statement the server accepts is prepared and read through the binary protocol; COM_QUERY only for the driver's own statements, scripts and statements the server refuses to prepare | docs/dforge/plans/2026-12-09-data-mysql-driver.md | A39 | doing | - |
 | 8 | Owner decision: three imaging acceptance bench-table pins (GifCodecQa a25, WebPCodecQa a25, SimpleFormatsQa a26) fail because Task 11 removed the managed key from the data.mysql.driver rows as contract C-10 requires; exempt those rows in the three tests or change C-10 | - | - | deferred | Fable ruling task12-suite-breaker condition 2; not edited by the auto run |
 | 9 | Four tools tests pin the data.mysql.driver rows' removed managed key (C-10): test_bench_run RowTableTests real table, test_data_benchmark_rows_acceptance A1 and both A10 selection tests; exempt the rows or change C-10, as row 8 | - | - | deferred | found at Task 15's integration check; same cause as row 8; not edited by the auto run |
+
+## Owner report: spec §3.5's fallback (2026-12-10)
+
+- The server does not report four session changes a caller can make: `SELECT @v := 1`, `HANDLER … OPEN`, the one-shot `SET TRANSACTION ISOLATION LEVEL` and `session_track_state_change=OFF` (Task 10's probe on 8.4 and 9.7), so the clean reset was not built: every connection that ran anything is reset with `COM_RESET_CONNECTION` (plus the session setup, `COM_INIT_DB` and the role statement) in the same write as its next command, and the statement cache lives one rent.
+- Task 11's fallback `bykey` ratio against mysql-8.4: 0.50 (reference 0.141 x 3.58 for the prepended reset), below the 2x stop; `bykey` 0.141 and `list` 0.082 without it. A29's bench dispatch result is recorded in the ledger at Task 24.
+- A19's one-round-trip clauses and A20's `LAST_INSERT_ID()` clause are replaced by `Resetting.Rent_costs` and `Resetting.Documented_carry_over`.
+
