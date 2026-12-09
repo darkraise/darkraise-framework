@@ -28,17 +28,6 @@ public sealed class SoftwareRenderer : IModelRenderer
         if (target.Format != PixelFormat.Bgra8)
             throw new ArgumentException("The target must be Bgra8.", nameof(target));
 
-        RenderColor background = options.Background;
-        for (int y = 0; y < target.Height; y++)
-        {
-            Span<byte> row = target.GetRow(0, y);
-            for (int x = 0; x < target.Width; x++)
-            {
-                row[(x * 4) + 0] = background.B;
-                row[(x * 4) + 1] = background.G;
-                row[(x * 4) + 2] = background.R;
-                row[(x * 4) + 3] = background.A;
-            }
-        }
+        SoftwareFrame.Render((SoftwareScene)model, camera, target, options, cancellationToken);
     }
 }
