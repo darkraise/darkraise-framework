@@ -249,10 +249,11 @@ public class ThumbnailGrid : Control, IScrollable, IFrameTickable
     }
 
     /// <summary>
-    /// Selects exactly the given items, makes <paramref name="current"/> the current item and the start of the next
-    /// Shift range, and scrolls it into view. Indices outside the items are dropped, and a current index outside them
-    /// means none. <see cref="ListSelectionMode.One"/> selects the current item alone when it is among the given ones,
-    /// and nothing otherwise.
+    /// Selects exactly the given items and makes <paramref name="current"/> the current item and the start of the
+    /// next Shift range, without scrolling: a host restores a selection with it, and calls
+    /// <see cref="EnsureVisible"/> when the current item should be shown. Indices outside the items are dropped, and
+    /// a current index outside them means none. <see cref="ListSelectionMode.One"/> selects the current item alone
+    /// when it is among the given ones, and nothing otherwise.
     /// </summary>
     public void SelectItems(IEnumerable<int> indices, int current)
     {
@@ -284,7 +285,6 @@ public class ThumbnailGrid : Control, IScrollable, IFrameTickable
             _selection = selection;
         changed |= SetCurrent(current);
         NotifySelection(changed);
-        EnsureVisible(current);
     }
 
     /// <summary>Selects every item in <see cref="ListSelectionMode.Multiple"/>.</summary>

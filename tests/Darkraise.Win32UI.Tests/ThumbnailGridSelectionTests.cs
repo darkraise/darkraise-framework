@@ -608,12 +608,15 @@ public class ThumbnailGridSelectionTests
     }
 
     [Fact]
-    public void SelectItems_ScrollsTheCurrentItemIntoView()
+    public void SelectItems_LeavesTheScrollWhereItIs()
     {
+        // A host restores a selection after its items changed behind the view, which must not move under the user;
+        // it calls EnsureVisible when it wants the current item shown.
         var grid = MakeGrid(150_000, mode: ListSelectionMode.Multiple);
 
         grid.SelectItems([0, 149_999], 149_999);
 
-        Assert.Equal(grid.MaxScrollForTest, grid.ScrollOffsetForTest);
+        Assert.Equal(149_999, grid.CurrentIndex);
+        Assert.Equal(0, grid.ScrollOffsetForTest);
     }
 }
