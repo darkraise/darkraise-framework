@@ -966,14 +966,23 @@ public static class GitHistory
             return false;
         if (name.Contains("..", StringComparison.Ordinal) || name.Contains("@{", StringComparison.Ordinal))
             return false;
-        if (name.Any(c => c < ' ' || c is ' ' or '~' or '^' or ':' or '?' or '*' or '[' or '\\' or '\u007f'))
-            return false;
-        foreach (var component in name.Split('/'))
+        // Allocation-free: a history read checks every ref before git starts.
+        foreach (var c in name)
         {
-            if (component.Length == 0 || component[0] == '.' || component.EndsWith(".lock", StringComparison.Ordinal))
+            if (c < ' ' || c is ' ' or '~' or '^' or ':' or '?' or '*' or '[' or '\\' or '\u007f')
                 return false;
         }
-        return true;
+        var rest = name.AsSpan();
+        while (true)
+        {
+            var end = rest.IndexOf('/');
+            var component = end < 0 ? rest : rest[..end];
+            if (component.Length == 0 || component[0] == '.' || component.EndsWith(".lock", StringComparison.Ordinal))
+                return false;
+            if (end < 0)
+                return true;
+            rest = rest[(end + 1)..];
+        }
     }
 
     private static bool IsFallbackReason(Exception exception) =>
@@ -989,13 +998,35 @@ public static class GitHistory
 
     private static void AddRefs(RefSnapshot refs, string prefix, List<string> starts)
     {
-        // git lists refs in the byte order of their names and skips a ref whose name is invalid.
-        var selected = refs
-            .Refs.Where(r => r.Name.StartsWith(prefix, StringComparison.Ordinal) && IsValidRefName(r.Name))
-            .Select(r => (Key: Encoding.UTF8.GetBytes(r.Name), r.Target))
-            .OrderBy(r => r.Key, ByteOrder);
-        foreach (var (_, target) in selected)
-            starts.Add(target);
+        // git lists refs in the byte order of their names and skips a ref whose name is invalid. RefStore's snapshot is
+        // in ordinal order, which is that byte order for names below U+D800, so the names are sorted by their UTF-8
+        // bytes only when a name holds a surrogate or a character from U+E000 up, or the snapshot is out of order.
+        var selected = new List<GitRef>();
+        var inByteOrder = true;
+        foreach (var r in refs.Refs)
+        {
+            if (!r.Name.StartsWith(prefix, StringComparison.Ordinal) || !IsValidRefName(r.Name))
+                continue;
+            if (
+                inByteOrder
+                && (
+                    (selected.Count > 0 && string.CompareOrdinal(selected[^1].Name, r.Name) > 0)
+                    || r.Name.AsSpan().IndexOfAnyInRange('\uD800', '￿') >= 0
+                )
+            )
+                inByteOrder = false;
+            selected.Add(r);
+        }
+        if (!inByteOrder)
+        {
+            selected = selected
+                .Select(r => (Key: Encoding.UTF8.GetBytes(r.Name), Ref: r))
+                .OrderBy(r => r.Key, ByteOrder)
+                .Select(r => r.Ref)
+                .ToList();
+        }
+        foreach (var r in selected)
+            starts.Add(r.Target);
     }
 
     // The incremental walk when the graph allows it, otherwise the full walk's list.

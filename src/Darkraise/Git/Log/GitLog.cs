@@ -73,7 +73,7 @@ public static class GitLog
         if (query.MaxCount is { } maxCount)
             arguments.Add("--max-count=" + maxCount.ToString(CultureInfo.InvariantCulture));
         AddFilters(arguments, query);
-        ReadOnlyMemory<byte>? input = null;
+        Stream? input = null;
         if (startObjects is null)
         {
             arguments.AddRange(query.Revisions);
@@ -81,17 +81,16 @@ public static class GitLog
         else
         {
             arguments.Add("--stdin");
-            var lines = new StringBuilder();
-            foreach (var id in startObjects)
-                lines.Append(id).Append('\n');
-            input = Encoding.ASCII.GetBytes(lines.ToString());
+            // Encoded as the runner copies it, after git starts: thousands of refs would otherwise put two large
+            // buffers, and often a collection, ahead of the first commit.
+            input = new IdLinesStream(startObjects);
         }
         arguments.Add("--");
         foreach (var path in query.Paths)
             arguments.Add(":(literal)" + path);
 
         var process = runner.Start(
-            new GitInvocation(layout.CommandDirectory, arguments) { StandardInput = input },
+            new GitInvocation(layout.CommandDirectory, arguments) { StandardInputStream = input },
             cancellationToken
         );
         await using (process.ConfigureAwait(false))
@@ -133,6 +132,66 @@ public static class GitLog
 
 // One per read: identities come from the read's pool, and a parent ID's string is the one its commit later takes,
 // because topo order lists children first.
+// Object IDs as "<id>\n" lines of ASCII, each encoded only when the reader reaches it.
+internal sealed class IdLinesStream(IReadOnlyList<string> ids) : Stream
+{
+    private int _index;
+
+    // The characters of ids[_index] already read; its length means the newline is next.
+    private int _offset;
+
+    public override bool CanRead => true;
+    public override bool CanSeek => false;
+    public override bool CanWrite => false;
+    public override long Length => throw new NotSupportedException();
+
+    public override long Position
+    {
+        get => throw new NotSupportedException();
+        set => throw new NotSupportedException();
+    }
+
+    public override int Read(byte[] buffer, int offset, int count) => Read(buffer.AsSpan(offset, count));
+
+    public override int Read(Span<byte> buffer)
+    {
+        var written = 0;
+        while (written < buffer.Length && _index < ids.Count)
+        {
+            var id = ids[_index];
+            if (_offset < id.Length)
+            {
+                var count = Math.Min(id.Length - _offset, buffer.Length - written);
+                written += Encoding.ASCII.GetBytes(id.AsSpan(_offset, count), buffer[written..]);
+                _offset += count;
+            }
+            else
+            {
+                buffer[written++] = (byte)'\n';
+                _index++;
+                _offset = 0;
+            }
+        }
+        return written;
+    }
+
+    public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) =>
+        cancellationToken.IsCancellationRequested
+            ? ValueTask.FromCanceled<int>(cancellationToken)
+            : ValueTask.FromResult(Read(buffer.Span));
+
+    public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) =>
+        ReadAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
+
+    public override void Flush() { }
+
+    public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+    public override void SetLength(long value) => throw new NotSupportedException();
+
+    public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+}
+
 internal sealed class CommitParser
 {
     private readonly IdentityPool _pool = new();

@@ -56,6 +56,7 @@ public sealed class GitHistoryTests : IDisposable
     [InlineData("refs/heads/.hidden")]
     [InlineData("refs/heads/a.lock/child")]
     [InlineData("refs/heads/tab\there")]
+    [InlineData("refs/heads//empty")]
     public void Unsupported_revisions(string revision)
     {
         Assert.False(GitHistory.IsSupportedRevision(revision));
