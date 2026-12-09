@@ -6,7 +6,8 @@ namespace Darkraise.Data.Drivers.MySql;
 
 // The statements every session starts with, in one write (spec §3.2): the character set, session tracking, autocommit
 // and completion_type pinned (a server whose init_connect turns autocommit off would otherwise leave a lone write
-// uncommitted), and the three settings the driver caches. It runs after the login and after every connection reset.
+// uncommitted), and the three settings the driver caches. It runs after the login; the per-rent reset repeats its
+// first two statements, and the cached settings stay those of the login.
 [Experimental("DRDATA001")]
 internal static class SessionSetup
 {

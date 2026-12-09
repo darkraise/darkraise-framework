@@ -15,7 +15,6 @@ internal sealed class MySqlCommand(MySqlConnection connection, string sql) : Dat
     public override async ValueTask<long> ExecuteAsync(CancellationToken cancellationToken = default)
     {
         connection.CheckLease(_lease);
-        PrependReset();
         MySqlRowReader reader = await connection.ExecuteAsync(sql, _parameters, Timeout, cancellationToken).ConfigureAwait(false);
         await using (reader.ConfigureAwait(false))
         {
@@ -32,15 +31,6 @@ internal sealed class MySqlCommand(MySqlConnection connection, string sql) : Dat
     public override async ValueTask<RowReader> ExecuteReaderAsync(CancellationToken cancellationToken = default)
     {
         connection.CheckLease(_lease);
-        PrependReset();
         return await connection.ExecuteAsync(sql, _parameters, Timeout, cancellationToken).ConfigureAwait(false);
-    }
-
-    private void PrependReset()
-    {
-        if (connection.Options.PrependResetForTest)
-        {
-            connection.PrependResetForTest();
-        }
     }
 }

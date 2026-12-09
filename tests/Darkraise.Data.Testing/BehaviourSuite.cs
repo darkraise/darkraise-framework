@@ -471,6 +471,9 @@ public static class BehaviourSuite
         Test(Behaviour.MySql.Pooling.Mysql_pooling_idle_rule_cases, "mysql"),
         Test(Behaviour.MySql.Pooling.Mysql_pooling_stress, "mysql"),
         Test(Behaviour.MySql.Pooling.Mysql_pooling_rent_timeout_and_pruning, "mysql"),
+        Test(Behaviour.MySql.Resetting.Mysql_resetting_next_renter_sees_defaults, "mysql"),
+        Test(Behaviour.MySql.Resetting.Mysql_resetting_rent_costs, "mysql"),
+        Test(Behaviour.MySql.Resetting.Mysql_resetting_documented_carry_over, "mysql"),
 #endif
     ];
 

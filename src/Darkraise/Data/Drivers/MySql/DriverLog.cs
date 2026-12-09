@@ -60,6 +60,18 @@ internal static class DriverLog
         }
     }
 
+    // Spec §3.5's per-rent reset, once per reset; cause names what the previous rent left, when an answer showed it.
+    internal static void Reset(MySqlSourceOptions options, string? cause)
+    {
+        if (Enabled(options, LogLevel.Debug, out ISimpleLogger? logger))
+        {
+            logger.Log(
+                LogLevel.Debug,
+                $"Resetting the session of a connection to {Target(options)} ahead of its next command (the per-rent reset): it ran statements since its last reset{(cause is null ? "" : $"; {cause}")}."
+            );
+        }
+    }
+
     // parameters is null for the driver's own statements, which have none.
     internal static void Executing(MySqlSourceOptions options, string sql, MySqlParameterWriter? parameters)
     {

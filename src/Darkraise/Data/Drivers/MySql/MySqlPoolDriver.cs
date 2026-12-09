@@ -24,16 +24,23 @@ internal sealed class MySqlPoolDriver(MySqlSource source, string poolName) : Poo
             "The number of session state resets, by kind (clean or full)."
         );
 
-    // Counts one state reset: full when it sent COM_RESET_CONNECTION, clean otherwise.
-    internal void CountReset(bool full) =>
+    // Counts one state reset. Under spec §3.5's fallback every reset sends COM_RESET_CONNECTION, so the kind is always
+    // full; the clean kind has no reset left to count.
+    internal void CountReset() =>
         _resets?.Add(
             1,
             new KeyValuePair<string, object?>(PoolNameTag, poolName),
-            new KeyValuePair<string, object?>(KindTag, full ? "full" : "clean")
+            new KeyValuePair<string, object?>(KindTag, "full")
         );
 
-    public override async ValueTask<MySqlConnection> OpenAsync(CancellationToken cancellationToken) =>
-        await MySqlConnection.OpenAsync(source.Options, source.Resolver, cancellationToken).ConfigureAwait(false);
+    public override async ValueTask<MySqlConnection> OpenAsync(CancellationToken cancellationToken)
+    {
+        MySqlConnection connection = await MySqlConnection
+            .OpenAsync(source.Options, source.Resolver, cancellationToken)
+            .ConfigureAwait(false);
+        connection.PoolDriver = this;
+        return connection;
+    }
 
     public override bool IsIdle(MySqlConnection connection) => connection.IsIdle;
 

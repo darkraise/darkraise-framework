@@ -8,9 +8,7 @@ namespace Darkraise.Tests.Data.Drivers.MySql;
 
 public sealed class PreparedStatementTests
 {
-    private const byte ComInitDb = 0x02;
     private const byte ComQuery = 0x03;
-    private const byte ComResetConnection = 0x1F;
     private const byte ComStmtPrepare = 0x16;
     private const byte ComStmtExecute = 0x17;
     private const byte ComStmtClose = 0x19;
@@ -254,61 +252,14 @@ public sealed class PreparedStatementTests
         );
     }
 
-    [Fact]
-    public async Task Prepended_reset_leads_each_write()
-    {
-        var writes = new List<byte[]>();
-        byte[] resetAnswers = Join(OkAnswer(), OkAnswer(), OkAnswer(), OkAnswer(), OkAnswer());
-        byte[] script = Join(resetAnswers, PrepareAnswer(1), OkAnswer(7), resetAnswers, PrepareAnswer(2), OkAnswer(9));
-        long first;
-        long second;
-        await using (var connection = Connection(script, writes, prependReset: true, database: "d"))
-        {
-            first = await connection.CreateCommand("DO 1").ExecuteAsync();
-            second = await connection.CreateCommand("DO 1").ExecuteAsync();
-        }
-
-        Assert.Equal(7, first);
-        Assert.Equal(9, second);
-        Assert.Equal(4, writes.Count);
-        foreach (int write in (int[])[0, 2])
-        {
-            List<byte[]> payloads = Payloads(writes[write]);
-            Assert.Equal([ComResetConnection, ComQuery, ComQuery, ComInitDb, ComQuery, ComStmtPrepare], Commands(writes[write]));
-            Assert.Equal(
-                [
-                    "",
-                    "SET NAMES utf8mb4 COLLATE utf8mb4_0900_ai_ci",
-                    "SET SESSION session_track_state_change=ON, session_track_schema=ON, session_track_transaction_info=STATE, autocommit=1, completion_type=NO_CHAIN",
-                    "d",
-                    "SET ROLE DEFAULT",
-                    "DO 1",
-                ],
-                payloads.Select(p => Encoding.UTF8.GetString(p, 1, p.Length - 1))
-            );
-        }
-
-        Assert.Equal([ComStmtExecute], Commands(writes[1]));
-        Assert.Equal([ComStmtExecute], Commands(writes[3]));
-        Assert.Equal(2u, BitConverter.ToUInt32(Payloads(writes[3])[0], 1));
-    }
-
-    private static MySqlConnection Connection(
-        byte[] script,
-        List<byte[]> writes,
-        int maxAutoPrepare = 64,
-        bool prependReset = false,
-        string? database = null
-    )
+    private static MySqlConnection Connection(byte[] script, List<byte[]> writes, int maxAutoPrepare = 64)
     {
         var options = new MySqlSourceOptions
         {
             Server = "localhost",
             UserId = "u",
-            Database = database,
             SslMode = MySqlSslMode.None,
             MaxAutoPrepare = maxAutoPrepare,
-            PrependResetForTest = prependReset,
             // The COM_QUIT of the dispose is left out.
             WriteObserver = bytes =>
             {

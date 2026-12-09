@@ -106,6 +106,8 @@ public sealed class PoolDriverTests
         MySqlSourceOptions options = Options(server.Port, new RecordingLogger());
         options.MaximumPoolSize = 1;
         options.ForceTextProtocolForTest = true;
+        // The second rent's reset is ResetTests' subject; here XA START is the rent's only write.
+        options.ConnectionReset = false;
         options.WriteObserver = bytes => writes.Enqueue(bytes.ToArray());
         await using var source = new MySqlSource(options);
 
