@@ -89,8 +89,8 @@ internal readonly record struct SessionStateEntry(byte Type, ReadOnlyMemory<byte
 {
     private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
 
-    // The first length-encoded string of the data: the value of a schema, state-change or transaction-state entry,
-    // the variable name of a system-variable entry.
+    // The first length-encoded string of the data: the value of a schema or transaction-state entry, the variable
+    // name of a system-variable entry. A state-change entry's data is the single byte '1', not a length-encoded string.
     public string ReadString()
     {
         int position = 0;

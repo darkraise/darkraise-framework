@@ -446,6 +446,13 @@ public static class BehaviourSuite
         Test(Behaviour.MySql.Connecting.Mysql_connecting_init_connect_autocommit_is_overridden, "mysql"),
         Test(Behaviour.MySql.Executing.Mysql_executing_select_and_parameters, "mysql"),
         Test(Behaviour.MySql.Preparing.Mysql_preparing_every_statement_is_prepared, "mysql"),
+        Test(Behaviour.MySql.ResetProbe.Mysql_reset_probe_driver_statements_leave_no_mark, "mysql"),
+        Test(Behaviour.MySql.ResetProbe.Mysql_reset_probe_caller_changes_are_tracked, "mysql"),
+        Test(Behaviour.MySql.ResetProbe.Mysql_reset_probe_reset_connection_effects, "mysql"),
+        Test(Behaviour.MySql.ResetProbe.Mysql_reset_probe_transaction_tracker_strings, "mysql"),
+        Test(Behaviour.MySql.ResetProbe.Mysql_reset_probe_caller_start_transaction_inside_driver_transaction, "mysql"),
+        Test(Behaviour.MySql.ResetProbe.Mysql_reset_probe_sleep_forms, "mysql"),
+        Test(Behaviour.MySql.ResetProbe.Mysql_reset_probe_preconditions, "mysql"),
 #endif
     ];
 

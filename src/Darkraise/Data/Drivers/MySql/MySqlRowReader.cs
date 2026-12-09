@@ -435,7 +435,7 @@ internal sealed class MySqlRowReader : RowReader
             _lastInsertId = (long)Math.Min(ok.LastInsertId, long.MaxValue);
         }
 
-        _connection.StatusFlags = ok.StatusFlags;
+        _connection.Observe(ok);
         _state = (ok.StatusFlags & ServerStatus.MoreResultsExist) != 0 ? State.ResultDone : State.Finished;
     }
 

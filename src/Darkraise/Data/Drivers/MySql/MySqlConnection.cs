@@ -62,7 +62,10 @@ internal sealed class MySqlConnection : DatabaseConnection
     internal uint ClientFlags { get; private set; }
 
     // The status flags of the last OK packet read.
-    internal ushort StatusFlags { get; set; }
+    internal ushort StatusFlags { get; private set; }
+
+    // The session-state entries of every OK packet read since the last write, for the reset probe.
+    internal List<SessionStateEntry> LastSessionState { get; } = [];
 
     // The session setup's values: the first and third are global settings the server reported at setup.
     internal bool RollbackOnTimeout { get; private set; }
@@ -271,6 +274,56 @@ internal sealed class MySqlConnection : DatabaseConnection
 
     internal void Break() => _broken = true;
 
+    internal void Observe(OkPacket ok)
+    {
+        StatusFlags = ok.StatusFlags;
+        if (ok.SessionState.Count > 0)
+        {
+            LastSessionState.AddRange(ok.SessionState);
+        }
+    }
+
+    // Test use only: caller-built packets in one write, and the OK answer of each but a COM_STMT_CLOSE, which has
+    // none. Every answer is read before a server error is thrown, so the connection stays in step.
+    internal async ValueTask<IReadOnlyList<OkPacket>> SendRawForTestAsync(
+        ReadOnlyMemory<byte> packets,
+        CancellationToken cancellationToken
+    )
+    {
+        CheckIdle();
+        int answers = 0;
+        for (int position = 0; position + 4 < packets.Length; )
+        {
+            ReadOnlySpan<byte> header = packets.Span[position..];
+            if (header[4] != ComStmtClose)
+            {
+                answers++;
+            }
+
+            position += 4 + (header[0] | (header[1] << 8) | (header[2] << 16));
+        }
+
+        await SendAsync(packets, cancellationToken).ConfigureAwait(false);
+        var oks = new List<OkPacket>(answers);
+        ErrPacket? error = null;
+        for (int i = 0; i < answers; i++)
+        {
+            _reader.SequenceId = 1;
+            ReadOnlyMemory<byte> answer = await _reader.ReadAsync(PacketKind.Ok, cancellationToken).ConfigureAwait(false);
+            if (!answer.IsEmpty && answer.Span[0] == PacketHeaders.Err)
+            {
+                error ??= ErrPacket.Parse(answer.Span);
+                continue;
+            }
+
+            OkPacket ok = OkPacket.Parse(answer.Span);
+            Observe(ok);
+            oks.Add(ok);
+        }
+
+        return error is null ? oks : throw ServerErrors.ToException(error, _options, statementIndex: null);
+    }
+
     internal void ReaderClosed(MySqlRowReader reader)
     {
         if (ReferenceEquals(_openReader, reader))
@@ -317,7 +370,7 @@ internal sealed class MySqlConnection : DatabaseConnection
                     break;
             }
 
-            StatusFlags = ok.StatusFlags;
+            Observe(ok);
             if ((ok.StatusFlags & ServerStatus.MoreResultsExist) == 0)
             {
                 return new Answer(null, affected);
@@ -641,6 +694,7 @@ internal sealed class MySqlConnection : DatabaseConnection
 
     private async ValueTask SendAsync(ReadOnlyMemory<byte> bytes, CancellationToken cancellationToken)
     {
+        LastSessionState.Clear();
         _options.WriteObserver?.Invoke(bytes);
         try
         {
