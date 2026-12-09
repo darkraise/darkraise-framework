@@ -136,6 +136,30 @@ public sealed class GltfAccessorTests
         Assert.Equal(new Vector2(3, 2), primitive.TexCoords[1].Span[1]);
     }
 
+    [Fact]
+    public void Read_KeepsEightTextureCoordinateSetsAndReportsTheRest()
+    {
+        string sets = string.Join(", ", Enumerable.Range(0, 10).Select(set => $"\"TEXCOORD_{set}\": 1"));
+        Model model = Read(
+            OnePrimitive(
+                Concat(FourPositions, Floats(0, 0, 1, 0, 1, 1, 0, 1)),
+                $$"""
+                "meshes": [ { "primitives": [ { "attributes": { "POSITION": 0, {{sets}} } } ] } ],
+                "accessors": [
+                  { "bufferView": 0, "componentType": 5126, "count": 4, "type": "VEC3" },
+                  { "bufferView": 1, "componentType": 5126, "count": 4, "type": "VEC2" }
+                ],
+                "bufferViews": [ { "buffer": 0, "byteLength": 48 }, { "buffer": 0, "byteOffset": 48, "byteLength": 32 } ]
+                """
+            )
+        );
+
+        Assert.Equal(8, model.Meshes[0].Primitives[0].TexCoords.Count);
+        ModelLoadNote note = Assert.Single(model.Report.Notes);
+        Assert.Equal(ModelLoadNoteKind.SkippedAttribute, note.Kind);
+        Assert.Contains("TEXCOORD_8", note.Message, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData(4, new uint[] { 0, 1, 2 })]
     [InlineData(5, new uint[] { 0, 1, 2, 2, 1, 3 })]

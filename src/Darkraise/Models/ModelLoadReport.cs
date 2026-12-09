@@ -28,6 +28,9 @@ public enum ModelLoadNoteKind
     /// <summary>Animation clips, which this reader does not load yet.</summary>
     SkippedAnimation,
 
+    /// <summary>A vertex attribute past what the reader keeps, such as a ninth texture coordinate set.</summary>
+    SkippedAttribute,
+
     /// <summary>Morph targets; the model renders undeformed.</summary>
     SkippedMorphTargets,
 
