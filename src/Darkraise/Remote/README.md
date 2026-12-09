@@ -287,6 +287,44 @@ review. RG6 does not see an algorithm named by value either: `IncrementalHash.Cr
 and every other member that takes a `HashAlgorithmName`, references neither `MD5` nor `HMACMD5`, so MD5 reached that
 way is left to the key file and transport epics' tests and to review as well.
 
+## Testing
+
+Where each kind of test goes:
+
+- **Unit and protocol tests** go to `tests/Darkraise.Core.Tests/Remote`, on `Darkraise.Testing`, so they run under
+  the JIT and as the NativeAOT binary `darkraise-core-tests` on every push. A protocol test drives the module
+  against a scripted peer and needs no network.
+- **Behaviour tests** run the module against real servers. Each is an ordinary theory of the same host, in
+  `Darkraise.Tests.Remote.Behaviour`, with the trait `Category=RemoteServer`, the collection `RemoteServers` and one
+  row per announced server; with no server announced it has the one placeholder row `(none)`, which skips.
+- **Guards and the README sample** stay in `tests/Darkraise.Tests/Remote` (Guard rules above).
+- **The support project** `tests/Darkraise.Remote.Testing` reads the announced servers (`RemoteServers`,
+  `RemoteAnnouncement`, `RemoteServer`) and a server's identification line (`ServerProbe`); the transport epic adds
+  its scripted peers and the grant of the core library's internals.
+
+The servers are three SSH daemons in containers, defined by `tools/remote/compose.yml` and built from pinned upstream
+tarballs on one pinned Debian base, each with its release's default algorithm lists: OpenSSH 10.6p2
+(`openssh-10.6`), OpenSSH 8.9p1 (`openssh-8.9`, before the post-quantum default and strict key exchange) and
+Dropbear 2026.94 (`dropbear-2026.94`). `python3 tools/remote/servers.py up` builds and starts them, proves each with
+OpenSSH's own client by key and by password, and writes the servers file. They run only in the Linux CI job, on a push
+of a branch whose name starts with `feat/remote`; Windows and macOS skip them until the transport epic has a client to
+run there. `tools/remote/offers.json` records what each server offers (key exchange, host key, cipher and MAC lists,
+strict key exchange), read by `ssh-audit` and checked on every such push.
+
+Two variables announce the servers to the tests. `DARKRAISE_REMOTE_SERVERS` names the servers file and
+`DARKRAISE_REMOTE_REQUIRE` the comma-separated ids that must be in it. With neither set the behaviour tests skip
+with `no remote server announced (DARKRAISE_REMOTE_SERVERS)`; with either set, a missing or unreadable file or a
+required id that is absent fails them.
+
+The gates of `docs/dforge/gates.md` hold the module to its rules: gate 5's push run carries the guard rules, the
+behaviour tests under the JIT and natively with matching counts, the comparison with the record, and the client audit
+and the Terrapin scan (of OpenSSH's client as a stand-in until the transport epic swaps in the module's); gate 4 is the
+fuzz floor of each parsing namespace's target; gates 7 and 8 name what a Remote parser and a new entry point must
+show; gate 11, "Remote review", is what no guard reads (constant time, secrets, escaping, host key decisions, named
+algorithms, the Windows half's rules).
+
 ## Design
 
 `docs/dforge/specs/2026-12-07-remote-module-design.md`
+
+Test servers, the behaviour suite and the Remote gates: `docs/dforge/specs/2026-12-09-remote-test-servers-design.md`

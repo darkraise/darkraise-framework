@@ -171,6 +171,13 @@ What the epics deliver:
 | R27 | Stable API: `[Experimental]` removed, the README complete | 21 |
 | R28 | A review of the existing `src/Darkraise/Net` folder (the owner's "network polishment"), its findings fixed or registered | 22 |
 
+Note (2026-12-09), R26, refined by the test servers spec (`docs/dforge/specs/2026-12-09-remote-test-servers-design.md`
+§3.9): the client audit with `ssh-audit` and the Terrapin scan are part of gate 5's push run on a `feat/remote*`
+branch, of OpenSSH's client as a stand-in until row 5 swaps in the module's; the fuzz floor of the module's targets
+is gate 4; the amendments are gates 7 (a Remote parser's caps, loops, deadlines and `RemoteException`) and 8
+(`src/Darkraise/Remote/README.md`); and the judgment gate "Remote review" is gate 11, whose fifth clause (no MD5, and
+no SHA-1 or CBC in anything a connection negotiates, named by value or by mode) also closes register row 25.
+
 ### 3.2 Why these and not more
 
 The research (report §"What this means for darkminal and the Remote module") finds that R10 to R18 are what every
@@ -627,6 +634,14 @@ and the servers; row 5 adds both scripted peers.
   identification read, path traversal, unchecked collection sizes) and the fixes OpenSSH 10.4 to 10.6 made in its
   client.
 
+Note (2026-12-09), refined by the test servers spec (§3.4, §3.5, decisions 7, 14 and 16): the behaviour suite has
+no hand-written list or runner. A behaviour test is an ordinary theory of `darkraise-core-tests` in
+`Darkraise.Tests.Remote.Behaviour`, with the trait `Category=RemoteServer` and one row per announced server, so it
+runs under the JIT and as the NativeAOT binary like every other test of the host. The support project
+`tests/Darkraise.Remote.Testing` holds the servers-file reader (`RemoteServers`) and the identification probe and,
+from row 5, both scripted peers; it is granted the core library's internals by row 5, with the peers that need
+them, not by row 3. `DARKRAISE_REMOTE_REQUIRE` names the server ids that must be announced.
+
 ### 4.13 Delivery of this epic
 
 One plan in the workspace `../darkraise-framework-remote`. It adds:
@@ -659,6 +674,15 @@ metadata and source files only, so this epic needs no Windows or macOS dispatch 
   and declares R26's gates and gate amendments before the first parser epic. No client of the module exists until
   row 5, so row 3 proves its servers with OpenSSH's own client and records what each offers (key exchange, host
   key, cipher and MAC lists), which row 5 fixes `Modern`'s order from.
+
+  Note (2026-12-09), what row 3 decided (test servers spec): the trait is `Category=RemoteServer` and the two runs
+  agree when the JIT and NativeAOT runs of those tests have the same counts (`Remote runs agree`); the servers are
+  OpenSSH 10.6p2, OpenSSH 8.9p1 and Dropbear 2026.94, built from tarballs pinned by SHA-256 on a `debian:bookworm-slim`
+  base pinned by digest (`tools/remote/compose.yml` and its Dockerfiles); the record of what each offers is
+  `tools/remote/offers.json`; the gates are gate 11 and the Remote clauses of gates 2, 4, 5, 7 and 8. Row 3 hands row 5
+  the swap of the client audit command and of gate 5's stand-in clause for the module's client, with the exact
+  comparison with `Modern`, the compression list included; the deletion of the probe and its test; the internals
+  grant; raising `--minimum-expected-tests 4` of the Remote tests steps; and register rows 31 and 32.
 - Row 5 adds `RemoteLimits` with its transport defaults, `ConnectionRoute` with its direct route, and what the
   connection and timeout exceptions carry beyond this epic's members (§4.8); R4 binds every row from row 5 on and
   R8 from this epic on. It fixes the final order of `Modern` and adds the transport's zero-allocation test
