@@ -167,6 +167,9 @@ class TestingFrameworkAcceptance(unittest.TestCase):
         for name in ("portable-tests.yml", "ci.yml"):
             text = read(f".github/workflows/{name}")
             for command in re.split(r"\n\s*\n", text):
+                # The Remote tests steps run the RemoteServer suite against servers, with a floor of their own.
+                if "--trait Category=RemoteServer" in command:
+                    continue
                 if "darkraise-core-tests" in command or "matrix.tests_exe" in command or "Darkraise.Core.Tests.csproj" in command:
                     minimums += re.findall(r"--minimum-expected-tests (\d+)", command)
             checks += re.findall(r"--minimum-expected-checks (\d+)", text)

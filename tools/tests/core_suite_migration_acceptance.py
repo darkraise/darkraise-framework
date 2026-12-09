@@ -284,6 +284,9 @@ class A9_CiFrameworkSteps(unittest.TestCase):
         for name in ("portable-tests.yml", "ci.yml"):
             text = read(f".github/workflows/{name}")
             for step in re.split(r"\n      - ", text):
+                # The Remote tests steps run the RemoteServer suite against servers, with a floor of their own.
+                if "--trait Category=RemoteServer" in step:
+                    continue
                 if re.search(r"darkraise-core-tests|Darkraise\.Core\.Tests\.csproj|core-tests-\$\{\{ matrix\.rid", step) and "--minimum-expected-tests" in step:
                     title = step.split("\n", 1)[0]
                     commands.append((name, title, " ".join(step.split())))
