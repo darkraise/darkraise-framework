@@ -1,5 +1,6 @@
 namespace Darkraise.Win32UI.Builder;
 
+using Darkraise.Imaging.Primitives;
 using Darkraise.Win32UI.Controls;
 
 /// <summary>Fluent builder for <see cref="ImageInspector"/>.</summary>
@@ -26,6 +27,13 @@ public class ImageInspectorBuilder : ViewBuilder<ImageInspector, ImageInspectorB
     public ImageInspectorBuilder ShowPixelGrid(bool show = true)
     {
         Control.ShowPixelGrid = show;
+        return this;
+    }
+
+    /// <summary>Sets the rectangles of the image, in its pixels, outlined and numbered over it.</summary>
+    public ImageInspectorBuilder Regions(IReadOnlyList<RectI> regions)
+    {
+        Control.Regions = regions;
         return this;
     }
 
