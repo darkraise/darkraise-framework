@@ -502,3 +502,43 @@ difference from the committed one (a case, hash, outcome or reference file). A d
 `reference` block (another host's library version, compiler or OS) is only a notice. A plain `references=<format>`
 dispatch carries the committed `pending` marks into its artifact and reports differences as notices, so a regeneration
 can be committed.
+
+## Value corpora
+
+`icc` and `resample` hold numbers, not image files: samples, and the values a native reference computed from them
+(Little CMS for `icc`, `stb_image_resize2.h` for `resample`). `generate.py`'s `FORMATS` entry gives them the kind
+`values` and names the corpus's own generator, `tools/conformance/icc_generate.py` or `resample_generate.py`, which
+fetches its pinned reference, checks its SHA-256, builds it with one `cc` call and writes every file of the corpus.
+Each has its own theory (`IccConformanceTests`, `ResampleConformanceTests`, trait `Category=Conformance`) over its own
+runner in `tests/Darkraise.Imaging.Testing` (`IccCorpus`, `ResampleCorpus`), and honours
+`DARKRAISE_CONFORMANCE_GATES` like every other corpus.
+
+```
+conformance/<icc|resample>/
+  source.json                  the reference's pin (URL, SHA-256, licence) and what the generator recorded (git)
+  cases.json                   the case list (git)
+  cases/**                     icc: profiles/*.icc, samples/*.u16|*.f32, malformed/*.icc; resample: raw source rows (LFS)
+  references/**                the reference's values, raw little-endian (LFS)
+```
+
+There is no `manifest.json`: gate 3 reads only the codec corpora, and the `references` job takes `cases.json` as the
+sign of a committed corpus. `cases.json` is `{schemaVersion, tolerances, cases, excluded}`:
+
+- `tolerances` is keyed by the transform path for `icc` (`matrix`, `fast8`, `precise`) and by depth for `resample`
+  (`u8`, `u16`, `f32`).
+- An `icc` case is `{id, source, target, intent, bpc, sourceFormat, targetFormat, path, samples, expected}`; a
+  `resample` case is `{id, source, filter, linearLight, format, sourceSize, targetSize, expected}`. Format tokens are
+  lower case: the colour model, the bit depth (`f32` or `f16` for floats) and `p` after `rgba` for premultiplied
+  (`gray8`, `rgba8p`, `cmyk16`, `rgbaf32`). `samples`, `source` and `expected` are paths inside the corpus.
+- `excluded` lists `{id, reason}` for each case where the reference follows another convention than the design: the
+  case and its reference stay in the corpus, the theory skips it, and a hand-computed test holds the design's answer
+  (`ResampleManifestGuardTests` requires one per id).
+- `icc` adds `malformed`, a hand-written list of `{file, exception}`: profiles under `cases/malformed/` and the
+  exception type each must raise.
+
+To regenerate, run `python3 tools/conformance/generate.py <icc|resample> --out <new dir>` (or dispatch
+`references=<icc|resample>`, which generates twice and uploads artifact `conformance-<name>`), then replace the
+corpus directory's files with the result. `--carry-from` is accepted and carries nothing, because the generator writes
+every file. `references=<name>:verify` compares the regenerated directory with the committed one byte for byte and
+names each file that differs (`differs:`), is not generated any more (`missing:`) or is not committed (`extra:`); a
+committed file still held as a Git LFS pointer is named as such.

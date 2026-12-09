@@ -735,6 +735,17 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn("inputs.references == ''", job_value(all_jobs["aot"], "if"))
 
 
+class ReferencesJobTests(unittest.TestCase):
+    def test_cases_json_counts_as_a_corpus(self):
+        # A values corpus (icc, resample) has a cases.json and neither a manifest.json nor an encode.json; each step
+        # that looks for a committed corpus must find it.
+        job_steps = steps(jobs(read("ci.yml"))["references"])
+        for name in ("Committed corpus", "Generate twice", "Verify against the committed corpus"):
+            script = step_script(next(step for step in job_steps if name in step[0]))
+            for manifest in ("manifest.json", "encode.json", "cases.json"):
+                self.assertIn(f'-f "$dir/{manifest}"', script, name)
+
+
 class BenchJobTests(unittest.TestCase):
     def setUp(self):
         self.steps = steps(jobs(read("ci.yml"))["bench"])
