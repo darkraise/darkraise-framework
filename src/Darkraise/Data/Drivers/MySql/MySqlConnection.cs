@@ -59,6 +59,8 @@ internal sealed class MySqlConnection : DatabaseConnection
 
     internal string ServerVersion { get; private set; } = "";
 
+    internal bool UsesTls { get; private set; }
+
     internal uint ConnectionId { get; private set; }
 
     // The flags the handshake response sent.
@@ -81,6 +83,25 @@ internal sealed class MySqlConnection : DatabaseConnection
     internal static MySqlConnection ForStream(Stream stream, MySqlSourceOptions options) => new(stream, options);
 
     internal static async ValueTask<MySqlConnection> OpenAsync(
+        MySqlSourceOptions options,
+        Func<string, CancellationToken, Task<IPAddress[]>> resolver,
+        CancellationToken cancellationToken
+    )
+    {
+        try
+        {
+            MySqlConnection connection = await OpenCoreAsync(options, resolver, cancellationToken).ConfigureAwait(false);
+            DriverLog.Opened(options, connection.UsesTls);
+            return connection;
+        }
+        catch (DatabaseException e)
+        {
+            DriverLog.OpenFailed(options, e);
+            throw;
+        }
+    }
+
+    private static async ValueTask<MySqlConnection> OpenCoreAsync(
         MySqlSourceOptions options,
         Func<string, CancellationToken, Task<IPAddress[]>> resolver,
         CancellationToken cancellationToken
@@ -149,9 +170,7 @@ internal sealed class MySqlConnection : DatabaseConnection
     {
         ArgumentNullException.ThrowIfNull(sql);
         Answer answer = await QueryAsync(sql, rows: null, cancellationToken).ConfigureAwait(false);
-        return answer.Error is { } error
-            ? throw ServerErrors.ToException(error, _options, statementIndex: null)
-            : answer.AffectedRows;
+        return answer.Error is { } error ? throw ServerError(error, statementIndex: null) : answer.AffectedRows;
     }
 
     // One driver statement over COM_QUERY, its rows' fields as text (null for NULL).
@@ -160,7 +179,7 @@ internal sealed class MySqlConnection : DatabaseConnection
         ArgumentNullException.ThrowIfNull(sql);
         var rows = new List<string?[]>();
         Answer answer = await QueryAsync(sql, rows, cancellationToken).ConfigureAwait(false);
-        return answer.Error is { } error ? throw ServerErrors.ToException(error, _options, statementIndex: null) : rows;
+        return answer.Error is { } error ? throw ServerError(error, statementIndex: null) : rows;
     }
 
     // Appends a COM_QUERY to the pending write; several make one write, each a command of its own.
@@ -185,6 +204,7 @@ internal sealed class MySqlConnection : DatabaseConnection
     )
     {
         CheckIdle();
+        DriverLog.Executing(_options, sql, parameters);
         if (_options.ForceTextProtocolForTest)
         {
             if (parameters.Count > 0)
@@ -272,6 +292,17 @@ internal sealed class MySqlConnection : DatabaseConnection
 
     internal void Break() => _broken = true;
 
+    // A server error on a command that was written; an error that ends the session (1053, 4031) breaks the connection.
+    internal DatabaseServerException ServerError(ErrPacket error, int? statementIndex)
+    {
+        if (ServerErrors.EndsSession(error.ErrorNumber))
+        {
+            _broken = true;
+        }
+
+        return ServerErrors.ToException(error, _options, statementIndex);
+    }
+
     internal void Observe(OkPacket ok)
     {
         StatusFlags = ok.StatusFlags;
@@ -319,7 +350,7 @@ internal sealed class MySqlConnection : DatabaseConnection
             oks.Add(ok);
         }
 
-        return error is null ? oks : throw ServerErrors.ToException(error, _options, statementIndex: null);
+        return error is null ? oks : throw ServerError(error, statementIndex: null);
     }
 
     internal void ReaderClosed(MySqlRowReader reader)
@@ -383,6 +414,7 @@ internal sealed class MySqlConnection : DatabaseConnection
             return;
         }
 
+        DriverLog.Closed(_options);
         if (_broken)
         {
             Close();
@@ -413,6 +445,7 @@ internal sealed class MySqlConnection : DatabaseConnection
     private async ValueTask<Answer> QueryAsync(string sql, List<string?[]>? rows, CancellationToken cancellationToken)
     {
         CheckIdle();
+        DriverLog.Executing(_options, sql, parameters: null);
         try
         {
             _writer.Clear();
@@ -497,7 +530,7 @@ internal sealed class MySqlConnection : DatabaseConnection
                     Statements.EvictOlderHalf(_pendingCloses);
                     continue;
                 default:
-                    throw ServerErrors.ToException(answer.Error!, _options, statementIndex: null);
+                    throw ServerError(answer.Error!, statementIndex: null);
             }
         }
     }
@@ -674,7 +707,7 @@ internal sealed class MySqlConnection : DatabaseConnection
 
             if (!row.IsEmpty && row.Span[0] == PacketHeaders.Err)
             {
-                throw ServerErrors.ToException(ErrPacket.Parse(row.Span), _options, statementIndex: null);
+                throw ServerError(ErrPacket.Parse(row.Span), statementIndex: null);
             }
 
             string?[]? values = rows is null ? null : new string?[columns];
@@ -715,6 +748,7 @@ internal sealed class MySqlConnection : DatabaseConnection
         ServerVersion = handshake.ServerVersion;
         ConnectionId = handshake.ConnectionId;
         bool overTls = MySqlTls.Uses(_options, handshake.Capabilities);
+        UsesTls = overTls;
         ClientFlags = Handshake.ClientFlags(_options) | (overTls ? CapabilityFlags.Ssl : 0);
         _writer.Clear();
         _writer.SequenceId = _reader.SequenceId;
@@ -759,8 +793,8 @@ internal sealed class MySqlConnection : DatabaseConnection
             _broken = true;
             throw new DatabaseConnectionException(
                 "The connection to the server broke while writing.",
-                isTransient: false,
-                outcomeUnknown: true,
+                isTransient: true,
+                outcomeUnknown: false,
                 e
             );
         }

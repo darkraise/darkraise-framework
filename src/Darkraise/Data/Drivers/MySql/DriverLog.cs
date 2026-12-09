@@ -1,0 +1,74 @@
+using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
+using System.Text;
+using Darkraise.Logging;
+
+namespace Darkraise.Data.Drivers.MySql;
+
+// The driver's log events, in the PostgreSQL driver's shape. A line names the server, port, database and user, never
+// the password; SQL text goes out at debug level and parameter values only with Log Parameters. Exception messages are
+// already value-free unless Include Error Detail is on (ServerErrors).
+[Experimental("DRDATA001")]
+internal static class DriverLog
+{
+    private const int MaxLoggedSqlChars = 4096;
+
+    internal static void Opened(MySqlSourceOptions options, bool overTls)
+    {
+        if (Enabled(options, LogLevel.Debug, out ISimpleLogger? logger))
+        {
+            logger.Log(LogLevel.Debug, $"Opened a connection to {Target(options)}{(overTls ? " over TLS" : "")}.");
+        }
+    }
+
+    internal static void OpenFailed(MySqlSourceOptions options, DatabaseException exception)
+    {
+        if (Enabled(options, LogLevel.Warning, out ISimpleLogger? logger))
+        {
+            logger.Log(LogLevel.Warning, $"Could not open a connection to {Target(options)}: {exception.Message}", exception);
+        }
+    }
+
+    internal static void Closed(MySqlSourceOptions options)
+    {
+        if (Enabled(options, LogLevel.Debug, out ISimpleLogger? logger))
+        {
+            logger.Log(LogLevel.Debug, $"Closed a connection to {Target(options)}.");
+        }
+    }
+
+    // parameters is null for the driver's own statements, which have none.
+    internal static void Executing(MySqlSourceOptions options, string sql, MySqlParameterWriter? parameters)
+    {
+        if (!Enabled(options, LogLevel.Debug, out ISimpleLogger? logger))
+        {
+            return;
+        }
+
+        var line = new StringBuilder("Executing on ").Append(Target(options)).Append(": ");
+        LogText.Append(line, sql, MaxLoggedSqlChars);
+        if (parameters is { Count: > 0 })
+        {
+            if (options.LogParameters)
+            {
+                line.Append(" Parameters: ");
+                parameters.AppendForLog(line);
+            }
+            else
+            {
+                line.Append(CultureInfo.InvariantCulture, $" ({parameters.Count} parameters; Log Parameters shows them)");
+            }
+        }
+
+        logger.Log(LogLevel.Debug, line.ToString());
+    }
+
+    private static bool Enabled(MySqlSourceOptions options, LogLevel level, [NotNullWhen(true)] out ISimpleLogger? logger)
+    {
+        logger = options.Logger;
+        return logger is not null && logger.IsEnabled(level);
+    }
+
+    private static string Target(MySqlSourceOptions options) =>
+        string.Create(CultureInfo.InvariantCulture, $"{options.Server}:{options.Port}/{options.Database} as {options.UserId}");
+}

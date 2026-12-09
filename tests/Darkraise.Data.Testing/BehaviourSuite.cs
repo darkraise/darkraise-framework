@@ -459,6 +459,8 @@ public static class BehaviourSuite
         Test(Behaviour.MySql.Authenticating.Mysql_authenticating_fast_and_native, "mysql"),
         Test(Behaviour.MySql.Values.Mysql_values_every_kind_both_protocols, "mysql"),
         Test(Behaviour.MySql.Values.Mysql_values_guid_formats_and_offsets, "mysql"),
+        Test(Behaviour.MySql.Errors.Mysql_errors_server_errors, "mysql"),
+        Test(Behaviour.MySql.Errors.Mysql_errors_allowlisted_messages_hold_identifiers_only, "mysql"),
 #endif
     ];
 
