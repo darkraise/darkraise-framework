@@ -1,0 +1,1 @@
+Server=db.example;Port=3307;User ID=alice;Password=pw;Database=app

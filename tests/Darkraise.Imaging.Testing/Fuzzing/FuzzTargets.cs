@@ -21,6 +21,7 @@ public static class FuzzTargets
         PostgresValuesTarget.Target,
         PostgresScramTarget.Target,
         PostgresConnectionStringTarget.Target,
+        MySqlConnectionStringTarget.Target,
         .. SelfTestTargets.All,
     ];
 

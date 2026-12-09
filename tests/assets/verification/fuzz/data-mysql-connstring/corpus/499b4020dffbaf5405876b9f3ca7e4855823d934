@@ -1,0 +1,1 @@
+Server=h;User ID=u;SslMode=VerifyCA;SslCa=/certs/ca.pem;Trust Server Certificate=false
