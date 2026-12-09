@@ -416,10 +416,12 @@ its heartbeat is never renewed and `RequeueAbandonedJobsAsync` re-enqueues it.
   schema `drt_<16 hex digits>`, a source whose search path starts there, dropped with `CASCADE` on disposal), builds
   the store from `scope.Options<JobStorageContext>()` with `Schema` left null, and the tables land in the scope's
   schema. A row that sets `Schema` passes a second scope's schema name, so the schema already exists and its scope
-  drops it. File-only tests
-  (`A_file_written_before_the_claim_loads_and_requeues_by_StartedAt`, the facts of `FileJobStorageDurabilityTests`,
-  the corruption facts of `jobs-reliability.acceptance.cs`) are on a named list with their reason: they assert what
-  is in a file. A guard test reads the fact names of the two file-store test files, and the one theory's name in
+  drops it. The one file-only fact of the two guarded classes
+  (`A_file_written_before_the_claim_loads_and_requeues_by_StartedAt`) is on a named list with its reason: it asserts
+  what is in a file. The facts of `FileJobStorageDurabilityTests` and the corruption facts of
+  `jobs-reliability.acceptance.cs` are file-only too and are not on the list, because the guard reads neither file
+  and an entry that names no fact it reads fails it (final review 2026-12-09). A second guard fails on a contract
+  case that has no database row in `BehaviourSuite.All`. A guard test reads the fact names of the two file-store test files, and the one theory's name in
   `RecurringJobSchedulerTests`, and fails on a fact that is neither a contract case nor on that list, with a message
   that names both remedies; it fails as well on a contract case or a list entry whose fact no longer exists. The guard is how R32's "existing behaviour tests" stays true as those classes
   grow; a fact added there is a change of the storage contract, which the database store has to follow anyway.
@@ -583,7 +585,10 @@ What the draft left unverified, and what the code says. Each result is applied i
   lock and throws on a partial set. Applied in §3.1.
 - **The EF Core store's names.** `Darkraise.Jobs.EFCore` names its tables `<prefix>Jobs`, `<prefix>RecurringJobs`
   and `<prefix>JobHistory` with an empty default prefix, as §2 says. A store pointed at those tables finds all three,
-  creates nothing and fails on its first statement that names a column they lack.
+  creates nothing and refuses them: `EnsureCreatedAsync` and the first operation of every store, with or without
+  `AutoCreateTables`, read the claim columns once by key and throw `InvalidOperationException` when they are missing
+  (final review 2026-12-09: without that read a default-options store advanced the other store's recurring jobs and
+  purged its finished jobs, whose statements name only columns both shapes have).
 - **CI.** `portable-tests.yml` runs Linux (`ubuntu-24.04`, every push to `feat/**`) and macOS (`macos-latest`, by
   dispatch); `ci.yml` runs Windows (`windows-latest`, by dispatch) and declares `workflow_dispatch`; `publish.yml`
   gates `master` and tags. This host is Linux, so Windows Git Bash and macOS are uncovered here. The epic adds no
@@ -616,7 +621,8 @@ and 5 Nit, applied except where a line says otherwise.
   existing stores, with the reason and the remedy (§3.5, §3.8).
 - Medium, applied in part: the default table names stay `Jobs`, `RecurringJobs` and `JobHistory`, so `TablePrefix`
   means what it means on the EF Core store. After Fable's ruling the store checks the claim columns when it finds
-  the tables already there and refuses another store's tables (§3.1, A35).
+  the tables already there and refuses another store's tables (§3.1, A35); since the final review a store without
+  `AutoCreateTables` makes the same read before its first operation.
 - Medium, applied in part: the file-store rows run in the xUnit host only and leave the NativeAOT floors; the
   originals and the name guard stay, with the reason, and the restated asserts are named (decision 6, §3.9, A1).
 - Medium, applied in part: READ COMMITTED is a stated requirement and the store's transactions begin at it (§3.1,

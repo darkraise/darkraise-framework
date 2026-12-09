@@ -457,7 +457,7 @@ under the JIT, where reflection-based JSON is off too.
 - `IJobCancellationSignal` is **process-local**. Cancelling a job running on another server records
   `CancellationRequestedAt` but does not interrupt it. Add a storage-polling signal when a
   multi-server deployment actually needs one.
-- `DeleteAsync` on a running job stops it on any server (file store): the next claim renewal finds the claim gone and
+- `DeleteAsync` on a running job stops it on any server (file store and database store): the next claim renewal finds the claim gone and
   cancels the body.
 - A cancelled, deleted or permanently failed parent fails its **whole continuation chain** (`Failed`, reason
   `Parent job '<id>' permanently failed`); `RequeueAsync` on the parent does not bring them back.
