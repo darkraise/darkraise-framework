@@ -7,6 +7,19 @@ public class FrameTimerTests
 {
     private static FrameTimer NewTimer(FakeClock clock) => new() { Clock = clock.Read };
 
+    [Fact]
+    public void OffTimer_PaintReadsNoTimestamp()
+    {
+        var clock = new FakeClock { Step = 7 };
+        var timer = NewTimer(clock);
+
+        timer.BeginPaint();
+        timer.EndPaint();
+        timer.EndPresent();
+
+        Assert.Equal(0, clock.Reads);
+    }
+
     private static FrameTimings DriveFrame(FrameTimer timer, FakeClock clock, long begin, long end, long presented)
     {
         clock.Now = begin;
