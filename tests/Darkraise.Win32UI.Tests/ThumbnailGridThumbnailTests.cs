@@ -315,6 +315,51 @@ public sealed class ThumbnailGridThumbnailTests : IDisposable
     }
 
     [Fact]
+    public void AnItemWithAGlyph_ShowsItInItsWell_AndIsNeverAskedForAThumbnail()
+    {
+        var loader = new RecordingThumbnailLoader();
+        var grid = GridWith(loader, 10);
+        grid.ItemGlyph = index => index % 2 == 1 ? IconKind.Box : null;
+        Hover(grid, 1);
+
+        var ctx = Settle(grid, _clock);
+
+        Assert.Equal([0, 2, 4, 6, 8], loader.Calls.Select(c => c.Index));
+        var glyphs = ctx.Rects.Where(r => r.Op == "StrokePath" && r.Color == ThemeManager.Current.ForegroundMuted).ToList();
+        Assert.Equal(5, glyphs.Count);
+        for (int n = 0; n < glyphs.Count; n++)
+        {
+            var tile = grid.ItemRectForTest(2 * n + 1);
+            var glyph = glyphs[n];
+            Assert.True(
+                glyph.X >= tile.X && glyph.Y >= tile.Y && glyph.X + glyph.W <= tile.Right && glyph.Y + glyph.H <= tile.Y + 68,
+                $"the glyph at ({glyph.X}, {glyph.Y}, {glyph.W}, {glyph.H}) is outside the well of item {2 * n + 1}"
+            );
+        }
+        Assert.Equal("item 1", grid.ItemTooltipForTest?.Text); // a glyph is not a failure: the tooltip gives no reason
+
+        grid.ThumbnailSize = 128;
+        Settle(grid, _clock);
+
+        Assert.DoesNotContain(loader.Calls, c => c.Index % 2 == 1);
+    }
+
+    [Theory]
+    [InlineData(ThumbnailGridView.Grid)]
+    [InlineData(ThumbnailGridView.List)]
+    public void TheGlyphDrawn_IsTheOneTheItemNames(ThumbnailGridView view)
+    {
+        IReadOnlyList<(float X, float Y)> Drawn(IconKind kind)
+        {
+            var grid = MakeGrid(1, view: view);
+            grid.ItemGlyph = _ => kind;
+            return Assert.Single(Settle(grid, _clock).PathPoints);
+        }
+
+        Assert.NotEqual(Drawn(IconKind.Box), Drawn(IconKind.Music));
+    }
+
+    [Fact]
     public void Disposing_CancelsTheRequestsInFlight_AndDisposesAResultThatArrivesLater()
     {
         var late = new TaskCompletionSource<ThumbnailResult>();

@@ -19,11 +19,13 @@ public class ThumbnailGridBuilderTests
         Func<int, string?> detail = index => $"{index} KB";
         Func<int, int, CancellationToken, Task<ThumbnailResult>> loader = (_, _, _) => Failed("none");
         Func<int, ContextMenu?> menu = _ => null;
+        Func<int, IconKind?> glyph = _ => IconKind.Box;
 
         ThumbnailGrid grid = View.ThumbnailGrid()
             .ItemCount(12)
             .ItemLabel(label)
             .ItemDetail(detail)
+            .ItemGlyph(glyph)
             .ThumbnailLoader(loader)
             .View(ThumbnailGridView.List)
             .ThumbnailSize(96)
@@ -38,6 +40,7 @@ public class ThumbnailGridBuilderTests
         Assert.Equal(12, grid.ItemCount);
         Assert.Same(label, grid.ItemLabel);
         Assert.Same(detail, grid.ItemDetail);
+        Assert.Same(glyph, grid.ItemGlyph);
         Assert.Same(loader, grid.ThumbnailLoader);
         Assert.Equal(ThumbnailGridView.List, grid.View);
         Assert.Equal(96, grid.ThumbnailSize);

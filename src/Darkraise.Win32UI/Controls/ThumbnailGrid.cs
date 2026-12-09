@@ -134,6 +134,12 @@ public class ThumbnailGrid : Control, IScrollable, IFrameTickable
     public Func<int, string?>? ItemDetail { get; set; }
 
     /// <summary>
+    /// The glyph shown in an item's well in place of a thumbnail, or null for an item that has a thumbnail. An item
+    /// with a glyph is never passed to <see cref="ThumbnailLoader"/>.
+    /// </summary>
+    public Func<int, IconKind?>? ItemGlyph { get; set; }
+
+    /// <summary>
     /// Produces an item's thumbnail no larger than the given dimension, in <see cref="AssetPreview.Format"/>. The control
     /// owns the returned pixels, and cancels the token when the item leaves the realised window.
     /// </summary>
@@ -603,6 +609,7 @@ public class ThumbnailGrid : Control, IScrollable, IFrameTickable
         public string Label { get; init; } = "";
         public string? Detail { get; init; }
         public int DetailWidth { get; set; } = -1;
+        public IconKind? Glyph { get; init; }
         public byte[]? Pixels { get; set; }
         public int PixelWidth { get; set; }
         public int PixelHeight { get; set; }
@@ -663,6 +670,7 @@ public class ThumbnailGrid : Control, IScrollable, IFrameTickable
             {
                 Label = ItemLabel?.Invoke(index) ?? "",
                 Detail = ItemDetail?.Invoke(index),
+                Glyph = ItemGlyph?.Invoke(index),
                 RealizedTick = now,
             };
         }
@@ -735,7 +743,7 @@ public class ThumbnailGrid : Control, IScrollable, IFrameTickable
         int last = (int)Math.Min(_itemCount - 1, (long)(lastRow + 1) * m.Columns - 1);
         for (int index = first; index <= last; index++)
         {
-            if (!_cells.TryGetValue(index, out var cell) || cell.Requested)
+            if (!_cells.TryGetValue(index, out var cell) || cell.Requested || cell.Glyph is not null)
                 continue;
             if (now - cell.RealizedTick < RequestDelayMs)
                 waiting = true;
@@ -1352,10 +1360,17 @@ public class ThumbnailGrid : Control, IScrollable, IFrameTickable
         );
     }
 
-    /// <summary>The image fitted in its well and never scaled up, or the glyph of a failed load; a pending cell shows the well alone.</summary>
+    /// <summary>
+    /// The item's own glyph, or the image fitted in its well and never scaled up, or the glyph of a failed load; a
+    /// pending cell shows the well alone.
+    /// </summary>
     private static void PaintThumbnail(IDrawingContext ctx, Cell cell, int wellX, int wellY, int side)
     {
-        if (cell.Pixels is { } pixels)
+        if (cell.Glyph is { } own)
+        {
+            PaintGlyph(ctx, own, wellX, wellY, side);
+        }
+        else if (cell.Pixels is { } pixels)
         {
             float width = cell.PixelWidth;
             float height = cell.PixelHeight;
@@ -1380,16 +1395,14 @@ public class ThumbnailGrid : Control, IScrollable, IFrameTickable
         }
         else if (cell.Failure is not null)
         {
-            float glyph = Math.Min(side, Math.Clamp(side / 2f, MinGlyphSide, MaxGlyphSide));
-            IconPainter.Stroke(
-                ctx,
-                IconKind.ImageOff,
-                wellX + (side - glyph) / 2f,
-                wellY + (side - glyph) / 2f,
-                glyph,
-                Tokens.ForegroundMuted
-            );
+            PaintGlyph(ctx, IconKind.ImageOff, wellX, wellY, side);
         }
+    }
+
+    private static void PaintGlyph(IDrawingContext ctx, IconKind kind, int wellX, int wellY, int side)
+    {
+        float glyph = Math.Min(side, Math.Clamp(side / 2f, MinGlyphSide, MaxGlyphSide));
+        IconPainter.Stroke(ctx, kind, wellX + (side - glyph) / 2f, wellY + (side - glyph) / 2f, glyph, Tokens.ForegroundMuted);
     }
 
     private void PaintEmpty(IDrawingContext ctx, Layout.Rectangle box)
