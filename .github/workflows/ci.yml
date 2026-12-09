@@ -531,6 +531,7 @@ jobs:
           if [ "$FUZZ" = tga-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.tga)"; fi
           if [ "$FUZZ" = pnm-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.pnm)"; fi
           if [ "$FUZZ" = qoi-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.qoi)"; fi
+          if [ "$FUZZ" = icc-profile ]; then include="tests/assets/verification/conformance/icc/cases/profiles/**,tests/assets/verification/conformance/icc/cases/malformed/**"; fi
           if [ -n "$include" ]; then git lfs pull --include "$include"; fi
           after=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
           downloaded=$((after - before))
@@ -556,6 +557,7 @@ jobs:
           if [ "$FUZZ" = tga-decode ]; then seeds=(--seeds tests/assets/verification/conformance/tga/cases --seeds tests/assets/verification/fuzz/tga-decode/seeds); fi
           if [ "$FUZZ" = pnm-decode ]; then seeds=(--seeds tests/assets/verification/conformance/pnm/cases --seeds tests/assets/verification/fuzz/pnm-decode/seeds); fi
           if [ "$FUZZ" = qoi-decode ]; then seeds=(--seeds tests/assets/verification/conformance/qoi/cases --seeds tests/assets/verification/fuzz/qoi-decode/seeds); fi
+          if [ "$FUZZ" = icc-profile ]; then seeds=(--seeds tests/assets/verification/conformance/icc/cases/profiles --seeds tests/assets/verification/conformance/icc/cases/malformed --seeds tests/assets/verification/fuzz/icc-profile/seeds); fi
           python3 tools/fuzz/run.py --target "$FUZZ" --minutes "$FUZZ_MINUTES" --published "$RUNNER_TEMP/fuzz" \
             --sharpfuzz "$RUNNER_TEMP/tools/sharpfuzz" "${seeds[@]}" \
             --out "$RUNNER_TEMP/fuzz-out" --summary "$GITHUB_STEP_SUMMARY"

@@ -31,6 +31,7 @@ public sealed class PngDecodeTargetTests(ITestOutputHelper output)
         "tga-decode",
         "pnm-decode",
         "qoi-decode",
+        "icc-profile",
         "tiff-ifd",
         "riff",
         "isobmff",

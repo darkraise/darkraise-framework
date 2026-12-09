@@ -742,6 +742,18 @@
       "gate": "commit"
     },
     {
+      "id": "fuzz.icc-profile",
+      "kind": "corpus",
+      "requirementIds": [
+        "R3",
+        "R11"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/icc-profile/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
       "id": "fuzz.tiff-ifd",
       "kind": "corpus",
       "requirementIds": [
