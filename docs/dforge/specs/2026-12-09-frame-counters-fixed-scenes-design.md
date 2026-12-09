@@ -32,6 +32,17 @@ Each line is a question asked on 2026-12-09 and the owner's answer, quoted.
    drift whenever a demo page changes; the demo's start-up is part of every run) and timing tests in the test suite
    (no real window, no present time, JIT figures only).
 
+7. **A6.** "Is 90% the right floor?" (the 50-card scene's median of `Layout` divided by `action`, on the CI report)
+   — "Right".
+8. **A10.** "Is that the right long-list scene?" (a hand-built list of 2,000 rows in a `ScrollViewer`) — "Right".
+9. **A19.** "May the framework expose a public override of the system's reduced-motion setting?" — "Right".
+10. **Frame paint.** "What should each measured frame of a fixed scene repaint?" — "Step decides (Recommended)": the
+    runner only forces the pending paint, and the report adds the share of partial frames.
+11. **Gate 8.** "How should this epic treat the gap?" — "Meet it for Diagnostics (Recommended)".
+12. **Approval.** "Approve it?" — "Approve and run unattended" (2026-12-09).
+
+Early CI: first — consented 2026-12-09
+
 Finish: keep
 
 Worktree: in-place
@@ -162,9 +173,11 @@ painting, then runs its frames:
 
 1. apply the scene's step;
 2. `AnimationClock.Advance(window, 15 ms)`, one frame of the scheduler (`FrameScheduler.FrameIntervalMs`);
-3. `window.Invalidate()` and `RedrawWindow(handle, RDW_UPDATENOW)`: the runner declares the function as the capture
+3. `RedrawWindow(handle, RDW_UPDATENOW)` and no invalidation of its own, so the frame repaints what the step
+   itself invalidated (owner decision 10; a step that dirties nothing is the "no `FrameTimings`" failure): the runner declares the function as the capture
    harness does and passes `RDW_UPDATENOW` alone;
-4. take the `FrameTimings` the window raised for that paint.
+4. take the `FrameTimings` the window raised for that paint. The report gives each scene's share of partial
+   frames (`IsPartial`).
 
 The `Frames` column counts measured frames. `--warmup` frames (default 30) run the same steps before them and are
 discarded; `--frames N` replaces the count of every chosen scene.
@@ -244,10 +257,10 @@ its body, as `CodecDocumentationTests` does for the imaging README.
 - Any budget (R6), the job summary, a schedule and the native-reference ratchet (R7, R5), captures (R62).
 - Any change that makes a frame cheaper. A cost this epic's scenes expose is recorded, not fixed.
 - Frames of popup windows; GPU timing; Linux and macOS.
-- Making CS1591 an error for `Darkraise.Win32UI`: the project suppresses it (`NoWarn`), so gate 8's first clause
-  cannot be met for a public type there until the documentation work of M15 (Hardening, "documentation complete"
-  in the roadmap) lifts it. Every public declaration this epic adds carries its XML documentation (A20), and the
-  register holds the gap for the owner.
+- Making CS1591 an error for the rest of `Darkraise.Win32UI`: the project suppresses it (`NoWarn`). This epic meets
+  gate 8's first clause for `Diagnostics/` only (owner decision 11): the suppression moves into folder rules so that
+  `Diagnostics/` makes CS1591 an error, and `CrashDump.cs` gets any comment it lacks (A25). `Window.FrameTimed` and
+  `MotionSettings.Override` live outside that folder and are held by A20.
 
 ## 5. Testing
 
@@ -270,11 +283,11 @@ A2. [test, neg, high] While `Window.FrameTimed` has no subscriber, a layout pass
 A3. [test, high] A layout pass that runs inside another adds nothing of its own: `Layout` is the duration of the outermost pass and `LayoutPasses` is 1.
 A4. [test, high] Three outermost layout passes followed by one painted frame give one `FrameTimings` whose `LayoutPasses` is 3 and whose `Layout` is the sum of the three; the next frame, with no pass before it, reports `Layout` zero and `LayoutPasses` 0.
 A5. [test, high] Driven through the frame timer's seam, a frame that repaints a region reports `IsPartial` true, and a frame that repaints the whole client area reports it false.
-A6. [demo, medium] In the dispatch's report, the median over the measured frames of `cards-50` of `Layout` divided by `action` is at least 0.9. Q: is 90% of the step's wall time the right floor for what the layout counter must cover in the 50-card scene, given that layout has no single entry point? (First written as a real-clock test in the suite, which cannot run: without a window handle a label's layout request reaches no layout pass, and the Windows dispatch excludes timing tests; A3 and A4 keep the counting itself under test.)
+A6. [demo, confirmed] In the dispatch's report, the median over the measured frames of `cards-50` of `Layout` divided by `action` is at least 0.9.
 A7. [test, neg, high] A subscriber added after layout passes have run receives, from the frame timer's seam, a first frame whose `Layout` counts only passes that began after it subscribed.
 A8. [test, high] `win32ui-scenes --list` prints exactly `cards-50`, `list-scroll`, `animation`, `code-edit-10mb` and `grid-sort-100k`, one per line, and exits 0 without creating a window.
 A9. [test, high] Built without a window, `cards-50` holds 50 cards and at least 1,400 controls, `code-edit-10mb` holds a document of 10,485,760 characters, `grid-sort-100k` holds 100,000 rows and six columns, and building any scene twice gives the same control count and the same data; for `code-edit-10mb` and `grid-sort-100k` the second build is of the generated data alone.
-A10. [test, medium] `list-scroll` is a `ScrollViewer` over 2,000 rows that are not virtualized, and its step scrolls 120 pixels. Q: should the long-list scene scroll a hand-built list of 2,000 rows in a `ScrollViewer` (what apps build today, paint-culled but all in the tree) and not the row-virtualized `DataGrid`, which `grid-sort-100k` already exercises?
+A10. [test, confirmed] `list-scroll` is a `ScrollViewer` over 2,000 rows that are not virtualized, and its step scrolls 120 pixels.
 A11. [test, high] For the series 1 to 10 the runner's statistics give median 5.5, 10th percentile 1 and 90th percentile 9; for 1 to 5 they give 3, 1 and 5.
 A12. [test, neg, high] An unknown scene id, `--frames 0`, `--frames x` and an unknown option each exit 2 with a message naming the argument, before any window is created.
 A13. [test, high] The JSON report holds `"schema": 1`, the build, the machine, the commit, the client size, the scale and, for each scene, its frame and warm-up counts, its control count and the median, 10th and 90th percentile of each counter; the runner's own reader reads it back to equal values.
@@ -283,13 +296,15 @@ A15. [test, neg, high] `tools/scenes.sh --keep --from FILE` appends a report who
 A16. [test, high] `ci.yml` declares the boolean dispatch input `scenes` and a `windows-latest` job that runs only when it is set, whose step `Fixed scenes` runs `tools/scenes.sh` and whose upload step names the artifact `scenes-report`; the job sets `timeout-minutes`, the concurrency group names `inputs.scenes`, and no job triggered by a push runs it.
 A17. [demo, high] `tools/ci-dispatch.sh --expect-step "Fixed scenes" scenes=true` on the pushed branch exits 0: the runner is published with NativeAOT with no trim or AOT warning, and the artifact's table shows, for each of the five scenes, a median with its 10th and 90th percentile for layout, record, paint, present and frame, and action, with build `nativeaot` and machine `hosted`; no scene failed the runner's own checks of `FrameNumber`, `Paint`, `Present` and `Record`.
 A18. [demo, high] `tests/Darkraise.Win32UI.Scenes/results.jsonl` holds the hosted runner's report of all five scenes at the branch's last commit that changes anything other than that file.
-A19. [test, medium] With `MotionSettings.Override` set to true, `MotionSettings.AnimationsEnabled` is true whatever the system setting says; set back to null it follows the system setting again; a change of the effective value raises `Changed` once, and `Refresh` raises nothing while the override is set. Q: may the framework expose a public override of the system's reduced-motion setting, which the runner needs so that the animation scene does the same work on a Windows Server runner (where animations may be off) as on a desktop?
+A19. [test, confirmed] With `MotionSettings.Override` set to true, `MotionSettings.AnimationsEnabled` is true whatever the system setting says; set back to null it follows the system setting again; a change of the effective value raises `Changed` once, and `Refresh` raises nothing while the override is set.
 A20. [test, high] Every public type and member this epic adds to `Darkraise.Win32UI` has an XML documentation comment, checked over the built assembly's documentation file.
 A21. [test, high] The `Frame timings` section of `src/Darkraise.Win32UI/README.md` holds a sample equal to the test body between `// README:frame-timings` and `// README:end`.
 A22. [test, neg, high] The runner's project references `Darkraise` and `Darkraise.Win32UI` only, and `Darkraise.Win32UI` grants it no internals.
 A23. [test, neg, high] A scene run while the window's client area is not 960 by 640 logical pixels, or in which a frame raised no `FrameTimings`, is reported as failed by name with no figures, the scenes after it still report, and the run's exit code is 1.
 
 A24. [test, neg, high] The runner's JIT build, started as a child process, reports build `jit` and prints `figures from a JIT build do not count`.
+
+A25. [test, high] `src/Darkraise.Win32UI/Diagnostics` is under an `.editorconfig` rule that makes CS1591 an error, and every public declaration in that folder, `CrashDump.cs` included, has an XML documentation comment.
 
 ## Riskiest assumption
 
@@ -338,8 +353,8 @@ reviews), critic folded in; report `.dforge/spec-review-2026-12-09-frame-counter
 ## Critic findings
 
 - [High] the build label reads `nativeaot` under the JIT — fixed (section 3.2 Output, A24).
-- [High] the runner forces a whole-window paint on every frame — open: asked at the spec review (what a scene's
-  frame paints).
+- [High] the runner forces a whole-window paint on every frame — fixed by owner decision 10: the step's own
+  invalidation decides what a frame repaints.
 - [High] A6 cannot pass or fail as tagged — fixed by re-homing; its floor stays the owner's question.
 - [Medium] a 16 ms advance is two scheduler frames, and the tick work is in no figure.
 - [Medium] the `scenes` dispatch shares a concurrency group with the `windows` dispatch.
