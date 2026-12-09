@@ -430,6 +430,18 @@
       "gate": "commit"
     },
     {
+      "id": "fuzz.gltf-read",
+      "kind": "corpus",
+      "requirementIds": [
+        "R3",
+        "R11"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/gltf-read/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
       "id": "fuzz.isobmff",
       "kind": "corpus",
       "requirementIds": [
