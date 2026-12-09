@@ -7,7 +7,7 @@ using static Darkraise.Models.Gltf.GltfJson;
 namespace Darkraise.Models.Gltf;
 
 /// <summary>A document's buffers, loaded on first use, and its buffer views and accessors read from them.</summary>
-internal sealed class GltfBuffers(GltfFiles files, GltfBudget budget, JsonElement root, IByteSource source, GlbChunk? binary)
+internal sealed class GltfBuffers(GltfFiles files, ModelBudget budget, JsonElement root, IByteSource source, GlbChunk? binary)
 {
     private const int Float = 5126;
 
@@ -54,7 +54,7 @@ internal sealed class GltfBuffers(GltfFiles files, GltfBudget budget, JsonElemen
         int componentType = (int)RequiredInteger(accessor, "componentType", 0, int.MaxValue);
         int size = ComponentSize(index, componentType);
         bool normalized = Bool(accessor, "normalized", false);
-        GltfBudget.Check((long)count * components, System.Array.MaxLength, "values in one accessor");
+        ModelBudget.Check((long)count * components, System.Array.MaxLength, "values in one accessor");
         var result = new float[count * components];
         Read(
             index,

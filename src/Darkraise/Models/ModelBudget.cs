@@ -1,7 +1,7 @@
-namespace Darkraise.Models.Gltf;
+namespace Darkraise.Models;
 
 /// <summary>What one read has used of its <see cref="ModelLimits"/>; each charge comes before the allocation it sizes.</summary>
-internal sealed class GltfBudget(ModelLimits limits)
+internal sealed class ModelBudget(ModelLimits limits)
 {
     private long _primitives;
     private long _vertices;

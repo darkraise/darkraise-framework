@@ -1,10 +1,9 @@
-using Darkraise.IO;
 using static Darkraise.Models.Gltf.GltfJson;
 
 namespace Darkraise.Models.Gltf;
 
 /// <summary>Reads what a document's URIs name: base64 data URIs, and external files through the caller's resolver.</summary>
-internal sealed class GltfFiles(ModelReadOptions options, GltfBudget budget)
+internal sealed class GltfFiles(ModelReadOptions options, ModelBudget budget)
 {
     private const string Base64Marker = ";base64,";
 
@@ -40,39 +39,8 @@ internal sealed class GltfFiles(ModelReadOptions options, GltfBudget budget)
 
     private static string Describe(string uri) => IsDataUri(uri) ? "a data URI" : uri;
 
-    private byte[]? ReadExternal(string uri, long? length)
-    {
-        string path = RelativePath(uri);
-        if (options.ResolveFile is not { } resolve)
-            return null;
-        try
-        {
-            using IByteSource? source = resolve(path);
-            if (source is null)
-                return null;
-            long size = Math.Min(source.Length, length ?? source.Length);
-            if (length is null)
-                budget.ImageBytes(size);
-            if (size > System.Array.MaxLength)
-                throw new ModelLimitExceededException($"'{uri}' holds {size} bytes, more than one array can.");
-            var data = new byte[size];
-            int read = source.ReadAt(0, data);
-            return read == data.Length ? data : data[..read];
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            return null;
-        }
-    }
-
-    // Only a relative reference resolves: a scheme, a drive or a leading slash could reach any file or the network.
-    private static string RelativePath(string uri)
-    {
-        string path = Uri.UnescapeDataString(uri).Replace('\\', '/');
-        if (path.Length == 0 || path.Contains(':', StringComparison.Ordinal) || path[0] == '/' || Path.IsPathRooted(path))
-            throw Malformed($"the URI '{uri}' is not a relative path.");
-        return path;
-    }
+    private byte[]? ReadExternal(string uri, long? length) =>
+        ModelFiles.Read(options, budget, Uri.UnescapeDataString(uri), length, "glTF");
 
     private static byte[] DecodeDataUri(string uri)
     {
