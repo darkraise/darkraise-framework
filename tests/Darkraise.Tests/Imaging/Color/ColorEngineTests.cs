@@ -2,6 +2,7 @@ using Darkraise.Imaging;
 using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents; // ColorProfileId / EngineOptions live in the engine
 using Xunit;
+using PixelFormat = Darkraise.Imaging.Pixels.PixelFormat;
 
 namespace Darkraise.Imaging.Tests.Color;
 
@@ -21,9 +22,7 @@ public sealed class ColorEngineTests
         await using var engine = global::Darkraise.Imaging.Testing.TestEngines.Create(
             new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off }
         );
-        var t = engine.Color.GetTransform(
-            new ColorTransformKey(ColorProfileId.SRgb, ColorProfileId.SRgb, PixelLayout.Bgra8Straight)
-        );
+        var t = engine.Color.GetTransform(new ColorTransformKey(ColorProfileId.SRgb, ColorProfileId.SRgb, PixelFormat.Bgra8));
         Assert.True(t.IsIdentity);
     }
 
@@ -34,7 +33,7 @@ public sealed class ColorEngineTests
             new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off }
         );
         var t = engine.Color.GetTransform(
-            new ColorTransformKey(ColorProfile.SRgb.Id, ColorProfile.AdobeRgbCompatible.Id, PixelLayout.Bgra8Straight)
+            new ColorTransformKey(ColorProfile.SRgb.Id, ColorProfile.AdobeRgbCompatible.Id, PixelFormat.Bgra8)
         );
         Assert.False(t.IsIdentity);
         var src = new byte[] { 255, 255, 255, 200 }; // opaque-ish white (BGRA)

@@ -248,8 +248,8 @@ public sealed class ExportService
 
     private byte[] ConvertToSRgb(byte[] pixels, SizeI size, TileFormat format, ColorProfileId source)
     {
-        var layout = format.Depth == PixelDepth.Unorm16 ? PixelLayout.Bgra16Straight : PixelLayout.Bgra8Straight;
-        var transform = _color.GetTransform(new ColorTransformKey(source, ColorProfile.SRgb.Id, layout));
+        var pixelFormat = format.Depth == PixelDepth.Unorm16 ? PixelFormat.Bgra16 : PixelFormat.Bgra8;
+        var transform = _color.GetTransform(new ColorTransformKey(source, ColorProfile.SRgb.Id, pixelFormat));
         if (transform.IsIdentity)
             return pixels;
         var converted = new byte[pixels.Length];

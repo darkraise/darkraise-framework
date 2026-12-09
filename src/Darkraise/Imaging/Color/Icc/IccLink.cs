@@ -71,13 +71,7 @@ internal static class IccLink
         return new IccPipeline(stages) { ScalesConnectionSpace = scales };
     }
 
-    internal static IccProfileData DataOf(ColorProfile profile) =>
-        profile.Data
-        ?? (
-            profile.IccBytes.IsEmpty
-                ? IccProfileData.BuiltIn
-                : IccReader.Read(profile.IccBytes, ColorProfileLimits.Default, CancellationToken.None)
-        );
+    internal static IccProfileData DataOf(ColorProfile profile) => profile.Data ?? IccProfileData.BuiltIn;
 
     internal static bool IsMatrixShaper(ColorProfile profile) => profile.IsMatrixShaper;
 

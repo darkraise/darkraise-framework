@@ -507,10 +507,10 @@ namespace Darkraise.Imaging.Documents
             return warnings.ToImmutable();
         }
 
-        // An embedded RGB profile the colour engine can parse becomes the document's working profile;
-        // anything it refuses (LUT-based, an exotic colour space, corrupt bytes) leaves the document
-        // sRGB rather than failing the open, because a readable image with a suspect profile is
-        // still worth opening. A CMYK or Gray profile parses but is never a document's own profile
+        // An embedded matrix RGB profile becomes the document's working profile; anything the colour
+        // engine refuses (an exotic colour space, corrupt bytes) leaves the document sRGB rather than
+        // failing the open, because a readable image with a suspect profile is still worth opening.
+        // A lookup-table RGB, CMYK or Gray profile parses but is never a document's own profile
         // (doc 03, ProfileCommandRules), and the decoder has already handed over RGB pixels, so it
         // leaves the document sRGB too.
         private ColorProfileId ResolveEmbeddedProfile(byte[]? iccBytes)
@@ -523,7 +523,7 @@ namespace Darkraise.Imaging.Documents
             try
             {
                 var profile = ColorEngine.LoadProfile(iccBytes);
-                if (profile.ColorSpace != ColorSpaceClass.Rgb)
+                if (!profile.IsMatrixShaper)
                 {
                     return ColorProfileId.SRgb;
                 }

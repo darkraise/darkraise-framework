@@ -25,8 +25,7 @@ public sealed class ColorProfile
     // What ToIcc returns for a profile without bytes of its own, written on first use.
     private byte[]? _written;
 
-    // A built-in, or a profile the older reader made. Until that reader goes, a gray or CMYK profile it made keeps
-    // sRGB's matrix and curves as placeholders, which the engine reads for a profile a .dfp registered.
+    // A profile given by its parts, as the matrix built-ins are: only an RGB one has the matrix and the curves.
     internal ColorProfile(
         ColorProfileId id,
         string description,
@@ -47,7 +46,7 @@ public sealed class ColorProfile
         IsMatrixShaper = colorSpace == ColorSpaceClass.Rgb;
         _rgbToXyz = rgbToXyz;
         _trc = trc;
-        _hasMatrix = true;
+        _hasMatrix = IsMatrixShaper;
     }
 
     // A profile the ICC reader parsed.
@@ -183,7 +182,7 @@ public sealed class ColorProfile
     /// <summary>A gray profile's <c>kTRC</c> curve, sRGB's when the profile has none; null for any other profile.</summary>
     internal ToneCurve? GrayTrc { get; }
 
-    // What the ICC reader parsed; null for a built-in and for a profile the older reader made.
+    // What the ICC reader parsed; null for a matrix built-in.
     internal IccProfileData? Data { get; }
 
     private static ColorSpaceClass SpaceOf(uint signature) =>

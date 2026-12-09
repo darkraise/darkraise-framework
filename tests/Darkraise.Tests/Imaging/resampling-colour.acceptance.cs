@@ -2,6 +2,7 @@ using Darkraise.Imaging.Resampling;
 using Darkraise.Imaging.Tests.Codecs;
 using Darkraise.Imaging.Tests.Color;
 using Darkraise.Imaging.Tests.Conformance;
+using Darkraise.Imaging.Tests.Formats;
 using Darkraise.Imaging.Tests.Resampling;
 using Xunit;
 
@@ -170,4 +171,36 @@ public sealed class ResamplingColourAcceptanceTests
     [Fact]
     public void A25_TheColourAndResamplingModulesKeepTheirLayer() =>
         new CodecArchitectureAcceptanceTests().The_colour_and_resampling_modules_keep_their_layer();
+}
+
+// The facts that run the engine. Its saves and exports go through the atomic writer, whose fault injection counts
+// writes across the process, so they run in the collection that serialises them.
+[Collection("VerificationHooks")]
+public sealed class ResamplingColourEngineAcceptanceTests
+{
+    // The colour half: the engine's transforms on the one reader, and the export bytes recorded before it changed.
+    // The pinned theories of TransferCurveTests and the engine's other colour, export and transform tests run as
+    // themselves, their assertions untouched.
+    [Fact]
+    public async Task A21_TheEnginesColourResultsAndSrgbExportBytesAreUnchanged()
+    {
+        await new ExportBaselineTests().Srgb_export_bytes_are_pinned();
+        var engine = new ColorEngineTests();
+        await engine.GetTransform_SameProfile_IsIdentity();
+        await engine.SRgbToAdobe_IsNonIdentity_MapsWhiteToWhite_AlphaUntouched();
+        var curves = new TransferCurveTests();
+        await curves.ALoadedProfilesCurve_ComesFromItsBytes_NotFromADefault();
+        await curves.DisplayP3_UsesTheSRgbCurve_NotAPureGamma();
+        await curves.AnIdentityTransform_StillCopiesStraightThrough();
+        new IccProfileRegistryTests().ARegisteredProfile_IsUsableAsATransformEndpoint();
+    }
+
+    [Fact]
+    public async Task A32_OnlyAMatrixRgbProfileIsAWorkingProfile()
+    {
+        var gates = new WorkingProfileGateTests();
+        await gates.A_table_based_rgb_profile_is_not_a_working_profile();
+        await gates.A_dfp_with_a_non_matrix_profile_opens_on_srgb();
+        new IccProfileReaderTests().Gray_ReadsItsCurveAndHasNoMatrix();
+    }
 }
