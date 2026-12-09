@@ -480,6 +480,9 @@ internal sealed class JobExecutor
             return;
 
         var stored = await _storage.GetJobAsync(jobId, cancellationToken);
+        // The hint is worded for the file store, whose directory a server older than the claim change can share.
+        // The database store keeps claims too and every claim of it writes one, so there this state means a record
+        // that was stored as Processing without being claimed.
         if (stored is { State: JobState.Processing, ClaimId: null })
             message +=
                 " The stored record is Processing with no claim: a server older than the claim change is probably writing this directory.";

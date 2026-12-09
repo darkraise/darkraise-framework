@@ -112,6 +112,18 @@ public sealed class JobsBuilder
         return this;
     }
 
+    /// <summary>
+    /// Registers a factory as the singleton storage, in place of any storage registered before. The factory runs
+    /// when the storage is first resolved.
+    /// </summary>
+    /// <param name="factory">Builds the storage from the container.</param>
+    /// <returns>The builder for chaining.</returns>
+    internal JobsBuilder UseStorage(Func<IServiceResolver, IJobStorage> factory)
+    {
+        _registry.Register(typeof(IJobStorage), factory, ServiceLifetime.Singleton);
+        return this;
+    }
+
     private static JobRegistry RegistryOf(IServiceRegistry registry)
     {
         ArgumentNullException.ThrowIfNull(registry);

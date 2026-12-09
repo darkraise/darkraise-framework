@@ -19,6 +19,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   of the three `EpubReader.Read` overloads; `ZipArchiveExt.CreateEntry(archive, file, data, level)`.
 - `PauseToken.WaitForResumeAsync(CancellationToken)`: waits for the resume and is cancelled, with that token, when the
   token is cancelled first; a cancelled token returns a cancelled task at once.
+- Job storage in PostgreSQL (`Darkraise.Jobs.Storage.Database`, experimental `DRDATA001`): `DatabaseJobStorage`, an
+  `IJobStorage` on the data module's public API, registered with `JobsBuilder.UseDatabaseStorage(configureDatabase,
+  configureStorage)`, with `DatabaseJobStorageOptions` (`TablePrefix`, `Schema`, `AutoCreateTables`),
+  `JobStorageContext` and `DatabaseJobStorage.EnsureCreatedAsync`. Several servers share one database: a job is
+  claimed, renewed, requeued and a recurring job advanced by one conditional statement each, under the JIT and
+  NativeAOT. Retries are on by default and the database's default isolation level must be READ COMMITTED. The three
+  tables' shape is frozen until the data module has migrations, and the store refuses the tables of
+  `Darkraise.Jobs.EFCore`, which share its default names (`src/Darkraise/Jobs/Storage/Database/README.md`).
 - Jobs reliability (`Darkraise.Jobs`): `IJobStorage.RenewClaimAsync`, `RequeueAbandonedJobsAsync` and
   `TryAdvanceRecurringJobAsync`, and `IJobCancellationSignal.Unregister(string, CancellationTokenSource)`, all default
   interface methods, so an existing store or signal keeps compiling and behaves as before; a store decorator forwards
