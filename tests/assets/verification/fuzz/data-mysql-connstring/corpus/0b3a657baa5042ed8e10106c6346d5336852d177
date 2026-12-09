@@ -1,0 +1,1 @@
+Server=h;U ID=u;Pooling=false;Min Pool Size=1;Max Pool Size=5;Connection Idle Timeout=0;Connection Reset=false
