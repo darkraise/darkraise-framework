@@ -7,6 +7,9 @@ public sealed class FuzzSeedTests
 {
     [Theory]
     [InlineData("data-mysql-connstring")]
+    [InlineData("data-mysql-packets")]
+    [InlineData("data-mysql-values")]
+    [InlineData("data-mysql-auth")]
     public void Every_mysql_target_runs_its_seeds(string targetId)
     {
         FuzzTarget target = FuzzTargets.Find(targetId) ?? throw new InvalidOperationException($"no fuzz target {targetId}");
