@@ -102,6 +102,7 @@ public class DataGridNumberEditTests
         Assert.True(grid.EditorHostForTest is { IsOpen: true });
         Assert.Same(editor, grid.EditorHostForTest!.Editor); // composite branch — the host renders it
         Assert.True(editor!.SubmitConsumesEnter); // the grid's handler ends the edit: Enter stops there
+        Assert.True(editor.CancelConsumesEscape); // and cancels it: Escape stops there too
     }
 
     [Fact]

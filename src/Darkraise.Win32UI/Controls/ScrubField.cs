@@ -52,6 +52,7 @@ public class ScrubField : NumberInput, IScrollable
         // or restored before the field returns to display.
         Submitted += OnFieldSubmitted;
         Cancelled += OnFieldCancelled;
+        CancelConsumesEscape = true; // Escape only leaves the edit, never also closes the enclosing dialog
         InputBox.FocusLost += OnFieldFocusLost;
     }
 

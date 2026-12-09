@@ -77,4 +77,12 @@ public sealed class CanvasFocusTests
 
         Assert.True(field.SubmitConsumesEnter);
     }
+
+    [Fact]
+    public void AFieldConsumesItsEscape()
+    {
+        var field = new ValueField(ValueFormat.Pixels) { Value = 48 };
+
+        Assert.True(field.CancelConsumesEscape);
+    }
 }

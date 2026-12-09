@@ -19,6 +19,7 @@ public sealed class ValueField : NumberInput
         if (!fill)
             Width = DefaultWidth;
         SubmitConsumesEnter = true;
+        CancelConsumesEscape = true;
         Parse = text => text.Trim() == _format.Format(Value) ? Value : _format.Parse(text);
         Submitted += ReturnFocus;
         Cancelled += ReturnFocus;
