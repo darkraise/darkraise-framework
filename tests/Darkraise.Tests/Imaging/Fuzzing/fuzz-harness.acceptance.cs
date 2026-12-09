@@ -25,6 +25,7 @@ public sealed class FuzzHarnessAcceptanceTests
         "tiff-ifd",
         "riff",
         "isobmff",
+        "gltf-read",
         "data-postgres-messages",
         "data-postgres-values",
         "data-postgres-scram",
@@ -97,6 +98,14 @@ public sealed class FuzzHarnessAcceptanceTests
             if (id is "tiff-ifd" or "riff" or "isobmff")
             {
                 Assert.Equal(new[] { "Darkraise.IO" }, prefixes);
+                Assert.False(item.GetProperty("selfTest").GetBoolean());
+                continue;
+            }
+
+            // The model reader target instruments the model module; GltfReadTargetTests pins the rest of it.
+            if (id == "gltf-read")
+            {
+                Assert.Equal(new[] { "Darkraise.Models" }, prefixes);
                 Assert.False(item.GetProperty("selfTest").GetBoolean());
                 continue;
             }
