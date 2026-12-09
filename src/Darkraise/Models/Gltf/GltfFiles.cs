@@ -4,7 +4,7 @@ using static Darkraise.Models.Gltf.GltfJson;
 namespace Darkraise.Models.Gltf;
 
 /// <summary>Reads what a document's URIs name: base64 data URIs, and external files through the caller's resolver.</summary>
-internal sealed class GltfFiles(ModelReadOptions options)
+internal sealed class GltfFiles(ModelReadOptions options, GltfBudget budget)
 {
     private const string Base64Marker = ";base64,";
 
@@ -18,7 +18,14 @@ internal sealed class GltfFiles(ModelReadOptions options)
     }
 
     /// <summary>Every byte <paramref name="uri"/> names, or null when its file is missing.</summary>
-    public byte[]? Read(string uri) => IsDataUri(uri) ? DecodeDataUri(uri) : ReadExternal(uri, null);
+    public byte[]? Read(string uri)
+    {
+        if (!IsDataUri(uri))
+            return ReadExternal(uri, null);
+        byte[] data = DecodeDataUri(uri);
+        budget.ImageBytes(data.Length);
+        return data;
+    }
 
     /// <summary>The MIME type of a data URI, or null for any other URI.</summary>
     public static string? DataUriMimeType(string uri)
@@ -44,6 +51,8 @@ internal sealed class GltfFiles(ModelReadOptions options)
             if (source is null)
                 return null;
             long size = Math.Min(source.Length, length ?? source.Length);
+            if (length is null)
+                budget.ImageBytes(size);
             if (size > System.Array.MaxLength)
                 throw new ModelLimitExceededException($"'{uri}' holds {size} bytes, more than one array can.");
             var data = new byte[size];
