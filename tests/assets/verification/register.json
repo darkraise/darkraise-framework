@@ -344,6 +344,19 @@
       "passCriteriaRef": "every case of expected.json reads with its counts, bounds and note kinds, or is refused naming its required extension (GltfConformanceTests)"
     },
     {
+      "id": "golden.models",
+      "kind": "golden",
+      "requirementIds": [
+        "asset-viewer R34"
+      ],
+      "owningDoc": "src/Darkraise/Models/README.md",
+      "pathGlob": "golden/models/**",
+      "storage": "git",
+      "gate": "commit",
+      "provenance": "self-basis: the software renderer's images of the procedural scenes of RenderGoldenTests (160x120, supersampling 2), written with DARKRAISE_MODEL_GOLDENS=record and checked by eye",
+      "passCriteriaRef": "models/software"
+    },
+    {
       "id": "benchmark.png",
       "kind": "corpus",
       "requirementIds": [
