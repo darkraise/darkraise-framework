@@ -18,6 +18,42 @@ public sealed class ThumbnailGridThumbnailTests : IDisposable
 
     private static Task<ThumbnailResult> Pending() => new TaskCompletionSource<ThumbnailResult>().Task;
 
+    [Fact]
+    public void CacheBudget_RejectsExcessPixels_AndChangingItReloadsCells()
+    {
+        var loader = new RecordingThumbnailLoader { Result = _ => Loaded(64, 64) };
+        using var grid = GridWith(loader, 3);
+        Assert.Equal(256L * 1024 * 1024, grid.ThumbnailCacheBudgetBytes);
+        grid.ThumbnailCacheBudgetBytes = 64 * 64 * 4;
+        Settle(grid, _clock);
+        Assert.Equal(64 * 64 * 4, grid.ThumbnailCacheBytes);
+        Assert.Single(Enumerable.Range(0, 3), i => grid.ThumbnailPixelsForTest(i) is not null);
+        grid.ThumbnailCacheBudgetBytes *= 3;
+        Settle(grid, _clock);
+        Assert.Equal(3 * 64 * 64 * 4, grid.ThumbnailCacheBytes);
+        grid.ItemCount = 0;
+        Assert.Equal(0, grid.ThumbnailCacheBytes);
+        grid.ItemCount = 3;
+        grid.ThumbnailCacheBudgetBytes = 0;
+        Settle(grid, _clock);
+        Assert.Equal(0, grid.ThumbnailCacheBytes);
+        Assert.Throws<ArgumentOutOfRangeException>(() => grid.ThumbnailCacheBudgetBytes = -1);
+    }
+
+    [Fact]
+    public void CacheBudget_AppliesToLateResults_AndDisposesRejectedPixels()
+    {
+        var late = new TaskCompletionSource<ThumbnailResult>();
+        var loader = new RecordingThumbnailLoader { Result = _ => late.Task };
+        using var grid = GridWith(loader, 1);
+        grid.ThumbnailCacheBudgetBytes = 32 * 32 * 4;
+        Settle(grid, _clock);
+        var pixels = Pixels(64, 64);
+        late.SetResult(new ThumbnailResult { Pixels = pixels });
+        Assert.Equal(0, grid.ThumbnailCacheBytes);
+        Assert.Throws<ObjectDisposedException>(() => pixels.Width);
+    }
+
     private static ThumbnailGrid GridWith(RecordingThumbnailLoader loader, int count, int size = 64)
     {
         var grid = MakeGrid(count, size: size);

@@ -78,6 +78,22 @@ public class ThumbnailGrid : Control, IScrollable, IFrameTickable
     private bool _isBusy;
     private bool _showBorder = true;
     private bool _suppressClick;
+    private long _thumbnailCacheBudgetBytes = 256L * 1024 * 1024;
+
+    public long ThumbnailCacheBudgetBytes
+    {
+        get => _thumbnailCacheBudgetBytes;
+        set
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(value);
+            if (_thumbnailCacheBudgetBytes == value)
+                return;
+            _thumbnailCacheBudgetBytes = value;
+            Reload();
+        }
+    }
+
+    public long ThumbnailCacheBytes => _cells.Values.Sum(cell => cell.Pixels?.LongLength ?? 0);
 
     // Set when what is under a resting pointer may have changed (a wheel ease, a new view or thumbnail size) and
     // consumed by the frame tick once the scroll has settled.
@@ -858,10 +874,18 @@ public class ThumbnailGrid : Control, IScrollable, IFrameTickable
         {
             if (pixels.Format == AssetPreview.Format)
             {
-                // One array per thumbnail, kept: the drawing context caches its upload by the array's reference.
-                cell.PixelWidth = pixels.Width;
-                cell.PixelHeight = pixels.Height;
-                cell.Pixels = CopyRows(pixels);
+                long bytes = (long)pixels.GetRow(0, 0).Length * pixels.Height;
+                if (ThumbnailCacheBytes - (cell.Pixels?.LongLength ?? 0) + bytes <= ThumbnailCacheBudgetBytes)
+                {
+                    // One array per thumbnail, kept: the drawing context caches its upload by the array's reference.
+                    cell.PixelWidth = pixels.Width;
+                    cell.PixelHeight = pixels.Height;
+                    cell.Pixels = CopyRows(pixels);
+                }
+                else
+                {
+                    failure = "Thumbnail cache is full. Increase its memory limit to show more images.";
+                }
             }
             else
             {
