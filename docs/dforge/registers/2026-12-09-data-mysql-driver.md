@@ -5,10 +5,10 @@
 
 | # | Item | Assigned | Acceptance | State | Note |
 |---|---|---|---|---|---|
-| 1 | R33: A MySQL driver (handshake, caching_sha2_password and mysql_native_password, TLS, binary protocol with prepared statements, pooling) meeting R4, R5 and the type list of R15 where MySQL has the type | docs/dforge/plans/2026-12-09-data-mysql-driver.md | A1-A47 except A10, A26, A27, A29 | planned | - |
-| 2 | Owner 2026-12-09: the driver supports and CI tests MySQL 8.4 and 9.7 (8.0 is end-of-life since April 2026); R33 and the D4 stage exit are amended to read 8.4 and 9.7 | docs/dforge/plans/2026-12-09-data-mysql-driver.md | A1, A4, A25 | planned | - |
-| 3 | Owner 2026-12-09: MySqlSource takes MySqlConnector's connection-string keywords and aliases, no URI form | docs/dforge/plans/2026-12-09-data-mysql-driver.md | A27 | planned | - |
-| 4 | Owner 2026-12-09: a Guid is written as CHAR(36) text by default, with a GuidFormat option for BINARY(16); reading accepts both | docs/dforge/plans/2026-12-09-data-mysql-driver.md | A10 | planned | - |
-| 5 | The Darkraise side of data.mysql.driver.bykey, .list and .insert (data-benchmark-rows register row 10; the data.mysql.orm rows stay with epic 21) | docs/dforge/plans/2026-12-09-data-mysql-driver.md | A29 | planned | - |
-| 6 | The one-provider proof becomes selected one of two: an AOT app built for one driver holds no type of the other (PostgreSQL driver spec section 3.8) | docs/dforge/plans/2026-12-09-data-mysql-driver.md | A26 | planned | - |
-| 7 | Owner 2026-12-09 (spec review, A39): every caller statement the server accepts is prepared and read through the binary protocol; COM_QUERY only for the driver's own statements, scripts and statements the server refuses to prepare | docs/dforge/plans/2026-12-09-data-mysql-driver.md | A39 | planned | - |
+| 1 | R33: A MySQL driver (handshake, caching_sha2_password and mysql_native_password, TLS, binary protocol with prepared statements, pooling) meeting R4, R5 and the type list of R15 where MySQL has the type | docs/dforge/plans/2026-12-09-data-mysql-driver.md | A1-A47 except A10, A26, A27, A29 | doing | - |
+| 2 | Owner 2026-12-09: the driver supports and CI tests MySQL 8.4 and 9.7 (8.0 is end-of-life since April 2026); R33 and the D4 stage exit are amended to read 8.4 and 9.7 | docs/dforge/plans/2026-12-09-data-mysql-driver.md | A1, A4, A25 | doing | - |
+| 3 | Owner 2026-12-09: MySqlSource takes MySqlConnector's connection-string keywords and aliases, no URI form | docs/dforge/plans/2026-12-09-data-mysql-driver.md | A27 | doing | - |
+| 4 | Owner 2026-12-09: a Guid is written as CHAR(36) text by default, with a GuidFormat option for BINARY(16); reading accepts both | docs/dforge/plans/2026-12-09-data-mysql-driver.md | A10 | doing | - |
+| 5 | The Darkraise side of data.mysql.driver.bykey, .list and .insert (data-benchmark-rows register row 10; the data.mysql.orm rows stay with epic 21) | docs/dforge/plans/2026-12-09-data-mysql-driver.md | A29 | doing | - |
+| 6 | The one-provider proof becomes selected one of two: an AOT app built for one driver holds no type of the other (PostgreSQL driver spec section 3.8) | docs/dforge/plans/2026-12-09-data-mysql-driver.md | A26 | doing | - |
+| 7 | Owner 2026-12-09 (spec review, A39): every caller statement the server accepts is prepared and read through the binary protocol; COM_QUERY only for the driver's own statements, scripts and statements the server refuses to prepare | docs/dforge/plans/2026-12-09-data-mysql-driver.md | A39 | doing | - |
