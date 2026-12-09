@@ -10,6 +10,7 @@ public class DiagnosticsDocumentationTests
 
     [Theory]
     [InlineData(FrameTimingsId)]
+    [InlineData("E:Darkraise.Win32UI.Controls.Window.FrameTimed")]
     public void NewPublicApi_IsDocumented(string id)
     {
         var path = Path.ChangeExtension(typeof(Window).Assembly.Location, ".xml");
