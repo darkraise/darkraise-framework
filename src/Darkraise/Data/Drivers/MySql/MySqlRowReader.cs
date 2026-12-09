@@ -123,12 +123,30 @@ internal sealed class MySqlRowReader : RowReader
         return _lengths[ordinal] < 0;
     }
 
-    // Only the benchmark columns are read so far: TINYINT as a boolean, DECIMAL, DOUBLE, DATETIME and a CHAR(36) GUID,
-    // binary protocol only; every other case keeps NotSupportedException.
+    // TINYINT (0 false, any other value true) and BIT(1).
     public override bool GetBoolean(int ordinal)
     {
-        ReadOnlySpan<byte> data = BenchValue(ordinal, nameof(GetBoolean), ColumnTypes.Tiny);
-        return data[0] != 0;
+        ReadOnlySpan<byte> data = Value(ordinal, nameof(GetBoolean));
+        ColumnDefinition column = _columns[ordinal];
+        if (column.Type == ColumnTypes.Bit && column.ColumnLength == 1)
+        {
+            return data.Length == 1
+                ? data[0] != 0
+                : throw new DatabaseProtocolException($"Column {ColumnName(ordinal)} (BIT(1)) holds {data.Length} bytes, not 1.");
+        }
+
+        if (column.Type != ColumnTypes.Tiny)
+        {
+            throw Mismatch(ordinal, nameof(GetBoolean));
+        }
+
+        if (_binary)
+        {
+            return data[0] != 0;
+        }
+
+        TextCodecs.TryReadInt64(data, column.IsUnsigned, out long value);
+        return value != 0;
     }
 
     public override short GetInt16(int ordinal)
@@ -145,15 +163,34 @@ internal sealed class MySqlRowReader : RowReader
 
     public override long GetInt64(int ordinal) => Integer(ordinal, nameof(GetInt64), long.MinValue, long.MaxValue);
 
-    public override float GetSingle(int ordinal) => throw NotYet(ordinal, nameof(GetSingle));
+    public override float GetSingle(int ordinal)
+    {
+        ReadOnlySpan<byte> data = Typed(ordinal, nameof(GetSingle), ColumnTypes.Float);
+        return _binary ? BinaryCodecs.ReadSingle(data) : TextCodecs.ReadSingle(data);
+    }
 
-    public override double GetDouble(int ordinal) =>
-        BinaryCodecs.ReadDouble(BenchValue(ordinal, nameof(GetDouble), ColumnTypes.Double));
+    // DOUBLE, and FLOAT widened.
+    public override double GetDouble(int ordinal)
+    {
+        ReadOnlySpan<byte> data = Value(ordinal, nameof(GetDouble));
+        return _columns[ordinal].Type switch
+        {
+            ColumnTypes.Double => _binary ? BinaryCodecs.ReadDouble(data) : TextCodecs.ReadDouble(data),
+            ColumnTypes.Float => _binary ? BinaryCodecs.ReadSingle(data) : TextCodecs.ReadDouble(data),
+            _ => throw Mismatch(ordinal, nameof(GetDouble)),
+        };
+    }
 
-    public override decimal GetDecimal(int ordinal) =>
-        BinaryCodecs.TryReadDecimal(BenchValue(ordinal, nameof(GetDecimal), ColumnTypes.NewDecimal), out decimal value)
-            ? value
-            : throw OutOfRange(ordinal, nameof(GetDecimal));
+    public override decimal GetDecimal(int ordinal)
+    {
+        ReadOnlySpan<byte> data = Value(ordinal, nameof(GetDecimal));
+        if (_columns[ordinal].Type is not (ColumnTypes.NewDecimal or ColumnTypes.Decimal))
+        {
+            throw Mismatch(ordinal, nameof(GetDecimal));
+        }
+
+        return TextCodecs.TryReadDecimal(data, out decimal value) ? value : throw OutOfRange(ordinal, nameof(GetDecimal));
+    }
 
     public override string GetString(int ordinal)
     {
@@ -161,40 +198,87 @@ internal sealed class MySqlRowReader : RowReader
         return TextCodecs.IsString(_columns[ordinal]) ? TextCodecs.ReadString(data) : throw Mismatch(ordinal, nameof(GetString));
     }
 
-    public override byte[] GetBytes(int ordinal) => throw NotYet(ordinal, nameof(GetBytes));
-
-    public override Guid GetGuid(int ordinal)
+    public override byte[] GetBytes(int ordinal)
     {
-        if (_columns[CheckOrdinal(ordinal)].CharacterSet == BinaryCodecs.BinaryCharacterSet)
-        {
-            throw NotYet(ordinal, nameof(GetGuid));
-        }
-
-        return BinaryCodecs.TryReadGuidText(BenchValue(ordinal, nameof(GetGuid), ColumnTypes.String), out Guid value)
-            ? value
-            : throw OutOfRange(ordinal, nameof(GetGuid));
+        ReadOnlySpan<byte> data = Value(ordinal, nameof(GetBytes));
+        return TextCodecs.IsBytes(_columns[ordinal]) ? data.ToArray() : throw Mismatch(ordinal, nameof(GetBytes));
     }
 
-    public override DateOnly GetDateOnly(int ordinal) => throw NotYet(ordinal, nameof(GetDateOnly));
+    // Judged by the value (spec §3.6): 36 characters in the D form from a string column, 16 bytes from a binary one.
+    public override Guid GetGuid(int ordinal)
+    {
+        ReadOnlySpan<byte> data = Value(ordinal, nameof(GetGuid));
+        ColumnDefinition column = _columns[ordinal];
+        bool binary = TextCodecs.IsBytes(column);
+        if (!binary && !TextCodecs.IsString(column))
+        {
+            throw Mismatch(ordinal, nameof(GetGuid));
+        }
 
-    public override TimeOnly GetTimeOnly(int ordinal) => throw NotYet(ordinal, nameof(GetTimeOnly));
+        return BinaryCodecs.TryReadGuid(data, binary, out Guid value)
+            ? value
+            : throw new InvalidCastException(
+                $"Column {ColumnName(ordinal)} ({ColumnTypes.Describe(column.Type)}) holds a value that is not a GUID: GetGuid reads 36 characters in the D form from a string column and 16 bytes from a binary one."
+            );
+    }
 
+    public override DateOnly GetDateOnly(int ordinal)
+    {
+        ReadOnlySpan<byte> data = Typed(ordinal, nameof(GetDateOnly), ColumnTypes.Date);
+        if (_binary)
+        {
+            return BinaryCodecs.TryReadDateTime(Temporal(ordinal, data), out DateTime value)
+                ? DateOnly.FromDateTime(value)
+                : throw OutOfRange(ordinal, nameof(GetDateOnly));
+        }
+
+        return TextCodecs.TryReadDate(data, out DateOnly date) ? date : throw OutOfRange(ordinal, nameof(GetDateOnly));
+    }
+
+    // TIME within 00:00:00 to 23:59:59.999999.
+    public override TimeOnly GetTimeOnly(int ordinal)
+    {
+        TimeSpan value = Time(ordinal, nameof(GetTimeOnly));
+        return value >= TimeSpan.Zero && value.Ticks < TimeSpan.TicksPerDay
+            ? TimeOnly.FromTimeSpan(value)
+            : throw OutOfRange(ordinal, nameof(GetTimeOnly));
+    }
+
+    public override TimeSpan GetTimeSpan(int ordinal) => Time(ordinal, nameof(GetTimeSpan));
+
+    // DATETIME and TIMESTAMP, as Unspecified.
     public override DateTime GetDateTime(int ordinal)
     {
-        ReadOnlySpan<byte> data = BenchValue(ordinal, nameof(GetDateTime), ColumnTypes.DateTime);
-        if (!BinaryCodecs.IsDateTimeLength(data.Length))
+        ReadOnlySpan<byte> data = Value(ordinal, nameof(GetDateTime));
+        if (_columns[ordinal].Type is not (ColumnTypes.DateTime or ColumnTypes.Timestamp))
         {
-            throw new DatabaseProtocolException(
-                $"Column {ColumnName(ordinal)} (DATETIME) holds a binary value of {data.Length} bytes; DATETIME has 0, 4, 7 or 11."
+            throw Mismatch(ordinal, nameof(GetDateTime));
+        }
+
+        bool read = _binary
+            ? BinaryCodecs.TryReadDateTime(Temporal(ordinal, data), out DateTime value)
+            : TextCodecs.TryReadDateTime(data, out value);
+        return read ? value : throw OutOfRange(ordinal, nameof(GetDateTime));
+    }
+
+    // DATETIME only, as the UTC wall clock: a TIMESTAMP passes through the session time_zone (spec §3.6, A38).
+    public override DateTimeOffset GetDateTimeOffset(int ordinal)
+    {
+        CheckOrdinal(ordinal);
+        if (_columns[ordinal].Type == ColumnTypes.Timestamp)
+        {
+            throw new InvalidCastException(
+                $"Column {ColumnName(ordinal)} (TIMESTAMP) is converted through the session time_zone, so GetDateTimeOffset does not read it: store a DateTimeOffset in a DATETIME column, or read the TIMESTAMP with GetDateTime."
             );
         }
 
-        return BinaryCodecs.TryReadDateTime(data, out DateTime value) ? value : throw OutOfRange(ordinal, nameof(GetDateTime));
+        if (_columns[ordinal].Type != ColumnTypes.DateTime)
+        {
+            throw Mismatch(ordinal, nameof(GetDateTimeOffset));
+        }
+
+        return new DateTimeOffset(GetDateTime(ordinal).Ticks, TimeSpan.Zero);
     }
-
-    public override DateTimeOffset GetDateTimeOffset(int ordinal) => throw NotYet(ordinal, nameof(GetDateTimeOffset));
-
-    public override TimeSpan GetTimeSpan(int ordinal) => throw NotYet(ordinal, nameof(GetTimeSpan));
 
     // Reads what remains of the answer, so the connection is idle for its next command; an error read here belongs to
     // a result the caller abandoned and is not rethrown. A drain that fails otherwise leaves the protocol out of step,
@@ -500,15 +584,33 @@ internal sealed class MySqlRowReader : RowReader
         return _row.Span.Slice(_starts[ordinal], length);
     }
 
-    // The value of a benchmark column of the one server type the getter reads so far, in a binary row.
-    private ReadOnlySpan<byte> BenchValue(int ordinal, string getter, byte type)
+    // The value of a column of the one server type the getter reads.
+    private ReadOnlySpan<byte> Typed(int ordinal, string getter, byte type)
     {
-        if (!_binary || _columns[CheckOrdinal(ordinal)].Type != type)
+        ReadOnlySpan<byte> data = Value(ordinal, getter);
+        return _columns[ordinal].Type == type ? data : throw Mismatch(ordinal, getter);
+    }
+
+    // A binary DATE, DATETIME or TIMESTAMP, whose length the protocol fixes.
+    private ReadOnlySpan<byte> Temporal(int ordinal, ReadOnlySpan<byte> data) =>
+        BinaryCodecs.IsDateTimeLength(data.Length)
+            ? data
+            : throw new DatabaseProtocolException(
+                $"Column {ColumnName(ordinal)} ({ColumnTypes.Describe(_columns[ordinal].Type)}) holds a binary value of {data.Length} bytes; it has 0, 4, 7 or 11."
+            );
+
+    private TimeSpan Time(int ordinal, string getter)
+    {
+        ReadOnlySpan<byte> data = Typed(ordinal, getter, ColumnTypes.Time);
+        if (_binary && !BinaryCodecs.IsTimeLength(data.Length))
         {
-            throw NotYet(ordinal, getter);
+            throw new DatabaseProtocolException(
+                $"Column {ColumnName(ordinal)} (TIME) holds a binary value of {data.Length} bytes; TIME has 0, 8 or 12."
+            );
         }
 
-        return Value(ordinal, getter);
+        bool read = _binary ? BinaryCodecs.TryReadTime(data, out TimeSpan value) : TextCodecs.TryReadTime(data, out value);
+        return read ? value : throw OutOfRange(ordinal, getter);
     }
 
     private long Integer(int ordinal, string getter, long min, long max)
@@ -535,14 +637,6 @@ internal sealed class MySqlRowReader : RowReader
         new(
             $"Column {ColumnName(ordinal)} ({ColumnTypes.Describe(_columns[ordinal].Type)}) holds a value that the type {getter} returns cannot hold."
         );
-
-    private NotSupportedException NotYet(int ordinal, string getter)
-    {
-        CheckOrdinal(ordinal);
-        return new NotSupportedException(
-            $"{getter} is not supported yet by the MySQL driver (column {ColumnName(ordinal)}, {ColumnTypes.Describe(_columns[ordinal].Type)})."
-        );
-    }
 
     private string ColumnName(int ordinal)
     {

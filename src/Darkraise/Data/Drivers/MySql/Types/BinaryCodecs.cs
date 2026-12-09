@@ -58,9 +58,7 @@ internal static class BinaryCodecs
         }
     }
 
-    // DECIMAL travels as its ASCII digits; false when they do not parse as a decimal, or not wholly.
-    public static bool TryReadDecimal(ReadOnlySpan<byte> data, out decimal value) =>
-        Utf8Parser.TryParse(data, out value, out int consumed) && consumed == data.Length;
+    public static float ReadSingle(ReadOnlySpan<byte> data) => BinaryPrimitives.ReadSingleLittleEndian(data);
 
     public static double ReadDouble(ReadOnlySpan<byte> data) => BinaryPrimitives.ReadDoubleLittleEndian(data);
 
@@ -101,9 +99,100 @@ internal static class BinaryCodecs
         return true;
     }
 
-    // A GUID stored as CHAR(36), in the D form.
-    public static bool TryReadGuidText(ReadOnlySpan<byte> data, out Guid value) =>
-        Utf8Parser.TryParse(data, out value, out int consumed, 'D') && consumed == data.Length;
+    // The lengths a binary TIME may have: zero, the days and fields, and with microseconds.
+    public static bool IsTimeLength(int length) => length is 0 or 8 or 12;
+
+    // False for fields outside TIME's range, -838:59:59 to 838:59:59. data has a length IsTimeLength allows.
+    public static bool TryReadTime(ReadOnlySpan<byte> data, out TimeSpan value)
+    {
+        value = TimeSpan.Zero;
+        if (data.Length == 0)
+        {
+            return true;
+        }
+
+        bool negative = data[0] switch
+        {
+            0 => false,
+            1 => true,
+            _ => throw new DatabaseProtocolException("The server sent a binary TIME whose sign byte is neither 0 nor 1."),
+        };
+        uint days = BinaryPrimitives.ReadUInt32LittleEndian(data[1..]);
+        int hour = data[5];
+        int minute = data[6];
+        int second = data[7];
+        uint microseconds = data.Length > 8 ? BinaryPrimitives.ReadUInt32LittleEndian(data[8..]) : 0;
+        if (days > 34 || hour > 23 || minute > 59 || second > 59 || microseconds > 999_999)
+        {
+            return false;
+        }
+
+        long ticks =
+            (((days * 24L + hour) * 60 + minute) * 60 + second) * TimeSpan.TicksPerSecond
+            + microseconds * TimeSpan.TicksPerMicrosecond;
+        value = TimeSpan.FromTicks(negative ? -ticks : ticks);
+        return value.Duration() <= MaxTime;
+    }
+
+    // The magnitude bound of MySQL's TIME.
+    public static readonly TimeSpan MaxTime = new(838, 59, 59);
+
+    // A GUID judged by its value: 36 characters in the D form from a string column, 16 bytes in RFC 4122 order from a
+    // binary one.
+    public static bool TryReadGuid(ReadOnlySpan<byte> data, bool binary, out Guid value)
+    {
+        if (binary)
+        {
+            if (data.Length == 16)
+            {
+                value = new Guid(data, bigEndian: true);
+                return true;
+            }
+
+            value = default;
+            return false;
+        }
+
+        value = default;
+        return data.Length == 36 && Utf8Parser.TryParse(data, out value, out int consumed, 'D') && consumed == 36;
+    }
+
+    // DATE as its four bytes: year, month, day.
+    public static void WriteDate(Span<byte> destination, DateOnly value)
+    {
+        BinaryPrimitives.WriteUInt16LittleEndian(destination, (ushort)value.Year);
+        destination[2] = (byte)value.Month;
+        destination[3] = (byte)value.Day;
+    }
+
+    // DATETIME as its eleven bytes: the date, the time of day and the microseconds; ticks below a microsecond are dropped.
+    public static void WriteDateTime(Span<byte> destination, DateTime value)
+    {
+        WriteDate(destination, DateOnly.FromDateTime(value));
+        destination[4] = (byte)value.Hour;
+        destination[5] = (byte)value.Minute;
+        destination[6] = (byte)value.Second;
+        BinaryPrimitives.WriteUInt32LittleEndian(
+            destination[7..],
+            (uint)(value.Ticks % TimeSpan.TicksPerSecond / TimeSpan.TicksPerMicrosecond)
+        );
+    }
+
+    // TIME as its twelve bytes: the sign, the days, the hours, minutes and seconds, and the microseconds; ticks below a
+    // microsecond are dropped. The caller has checked the range.
+    public static void WriteTime(Span<byte> destination, TimeSpan value)
+    {
+        long ticks = Math.Abs(value.Ticks);
+        destination[0] = value.Ticks < 0 ? (byte)1 : (byte)0;
+        BinaryPrimitives.WriteUInt32LittleEndian(destination[1..], (uint)(ticks / TimeSpan.TicksPerDay));
+        destination[5] = (byte)(ticks / TimeSpan.TicksPerHour % 24);
+        destination[6] = (byte)(ticks / TimeSpan.TicksPerMinute % 60);
+        destination[7] = (byte)(ticks / TimeSpan.TicksPerSecond % 60);
+        BinaryPrimitives.WriteUInt32LittleEndian(
+            destination[8..],
+            (uint)(ticks % TimeSpan.TicksPerSecond / TimeSpan.TicksPerMicrosecond)
+        );
+    }
 
     public static void WriteInt32(Span<byte> destination, int value) =>
         BinaryPrimitives.WriteInt32LittleEndian(destination, value);

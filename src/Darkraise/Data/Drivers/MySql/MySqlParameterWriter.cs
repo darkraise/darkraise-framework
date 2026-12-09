@@ -1,3 +1,5 @@
+using System.Buffers.Binary;
+using System.Buffers.Text;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using Darkraise.Data.Drivers.MySql.Protocol;
@@ -20,9 +22,18 @@ internal sealed class MySqlParameterWriter(MySqlSourceOptions options) : Paramet
 
     internal int Count => _count;
 
-    public override void Add(bool value) => throw NotYet(ScalarKind.Boolean);
+    public override void Add(bool value)
+    {
+        ReadOnlySpan<byte> bytes = [value ? (byte)1 : (byte)0];
+        Append(ColumnTypes.Tiny, bytes);
+    }
 
-    public override void Add(short value) => throw NotYet(ScalarKind.Int16);
+    public override void Add(short value)
+    {
+        Span<byte> bytes = stackalloc byte[2];
+        BinaryPrimitives.WriteInt16LittleEndian(bytes, value);
+        Append(ColumnTypes.Short, bytes);
+    }
 
     public override void Add(int value)
     {
@@ -38,11 +49,27 @@ internal sealed class MySqlParameterWriter(MySqlSourceOptions options) : Paramet
         Append(ColumnTypes.LongLong, bytes);
     }
 
-    public override void Add(float value) => throw NotYet(ScalarKind.Single);
+    public override void Add(float value)
+    {
+        Span<byte> bytes = stackalloc byte[4];
+        BinaryPrimitives.WriteSingleLittleEndian(bytes, value);
+        Append(ColumnTypes.Float, bytes);
+    }
 
-    public override void Add(double value) => throw NotYet(ScalarKind.Double);
+    public override void Add(double value)
+    {
+        Span<byte> bytes = stackalloc byte[8];
+        BinaryPrimitives.WriteDoubleLittleEndian(bytes, value);
+        Append(ColumnTypes.Double, bytes);
+    }
 
-    public override void Add(decimal value) => throw NotYet(ScalarKind.Decimal);
+    // DECIMAL as its invariant text: at most 29 digits, a sign and a point.
+    public override void Add(decimal value)
+    {
+        Span<byte> bytes = stackalloc byte[32];
+        value.TryFormat(bytes, out int written, default, CultureInfo.InvariantCulture);
+        Append(ColumnTypes.NewDecimal, bytes[..written], lengthEncoded: true);
+    }
 
     public override void Add(string value)
     {
@@ -50,19 +77,67 @@ internal sealed class MySqlParameterWriter(MySqlSourceOptions options) : Paramet
         Append(ColumnTypes.VarString, TextCodecs.Encode(value, "A string parameter"), lengthEncoded: true);
     }
 
-    public override void Add(byte[] value) => throw NotYet(ScalarKind.Bytes);
+    public override void Add(byte[] value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        Append(ColumnTypes.Blob, value, lengthEncoded: true);
+    }
 
-    public override void Add(Guid value) => throw NotYet(ScalarKind.Guid);
+    // The D text under GuidFormat=Char36, the 16 bytes in RFC 4122 order (UUID_TO_BIN's) under Binary16.
+    public override void Add(Guid value)
+    {
+        Span<byte> bytes = stackalloc byte[36];
+        if (options.GuidFormat == MySqlGuidFormat.Binary16)
+        {
+            value.TryWriteBytes(bytes, bigEndian: true, out int written);
+            Append(ColumnTypes.Blob, bytes[..written], lengthEncoded: true);
+        }
+        else
+        {
+            Utf8Formatter.TryFormat(value, bytes, out int written, 'D');
+            Append(ColumnTypes.VarString, bytes[..written], lengthEncoded: true);
+        }
+    }
 
-    public override void Add(DateOnly value) => throw NotYet(ScalarKind.DateOnly);
+    public override void Add(DateOnly value)
+    {
+        Span<byte> bytes = stackalloc byte[4];
+        BinaryCodecs.WriteDate(bytes, value);
+        Append(ColumnTypes.Date, bytes, lengthEncoded: true);
+    }
 
-    public override void Add(TimeOnly value) => throw NotYet(ScalarKind.TimeOnly);
+    public override void Add(TimeOnly value) => AppendTime(value.ToTimeSpan());
 
-    public override void Add(DateTime value) => throw NotYet(ScalarKind.DateTime);
+    // The wall clock: MySQL's DATETIME has no zone, so a Local value would be stored as some other instant.
+    public override void Add(DateTime value)
+    {
+        if (value.Kind == DateTimeKind.Local)
+        {
+            throw new ArgumentException(
+                "A DateTime parameter of kind Local is refused: MySQL's DATETIME holds a wall clock without a zone. "
+                    + "Convert it with ToUniversalTime(), or pass a value of kind Utc or Unspecified.",
+                nameof(value)
+            );
+        }
 
-    public override void Add(DateTimeOffset value) => throw NotYet(ScalarKind.DateTimeOffset);
+        AppendDateTime(value);
+    }
 
-    public override void Add(TimeSpan value) => throw NotYet(ScalarKind.TimeSpan);
+    // The UTC instant, in DATETIME (spec §3.6).
+    public override void Add(DateTimeOffset value) => AppendDateTime(value.UtcDateTime);
+
+    public override void Add(TimeSpan value)
+    {
+        if (value.Duration() > BinaryCodecs.MaxTime + TimeSpan.FromTicks(TimeSpan.TicksPerMicrosecond - 1))
+        {
+            throw new ArgumentException(
+                "A TimeSpan parameter lies outside MySQL's TIME range, -838:59:59 to 838:59:59.",
+                nameof(value)
+            );
+        }
+
+        AppendTime(value);
+    }
 
     public override void AddNull(ScalarKind kind)
     {
@@ -160,8 +235,19 @@ internal sealed class MySqlParameterWriter(MySqlSourceOptions options) : Paramet
         }
     }
 
-    private static NotSupportedException NotYet(ScalarKind kind) =>
-        new($"MySQL parameters of kind {kind.ToString()} are not supported yet.");
+    private void AppendDateTime(DateTime value)
+    {
+        Span<byte> bytes = stackalloc byte[11];
+        BinaryCodecs.WriteDateTime(bytes, value);
+        Append(ColumnTypes.DateTime, bytes, lengthEncoded: true);
+    }
+
+    private void AppendTime(TimeSpan value)
+    {
+        Span<byte> bytes = stackalloc byte[12];
+        BinaryCodecs.WriteTime(bytes, value);
+        Append(ColumnTypes.Time, bytes, lengthEncoded: true);
+    }
 
     // Length -1 is NULL.
     private readonly record struct Slot(byte Type, int Offset, int Length, bool LengthEncoded);
