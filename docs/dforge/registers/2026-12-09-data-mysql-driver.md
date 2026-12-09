@@ -18,6 +18,6 @@
 ## Owner report: spec §3.5's fallback (2026-12-10)
 
 - The server does not report four session changes a caller can make: `SELECT @v := 1`, `HANDLER … OPEN`, the one-shot `SET TRANSACTION ISOLATION LEVEL` and `session_track_state_change=OFF` (Task 10's probe on 8.4 and 9.7), so the clean reset was not built: every connection that ran anything is reset with `COM_RESET_CONNECTION` (plus the session setup, `COM_INIT_DB` and the role statement) in the same write as its next command, and the statement cache lives one rent.
-- Task 11's fallback `bykey` ratio against mysql-8.4: 0.50 (reference 0.141 x 3.58 for the prepended reset), below the 2x stop; `bykey` 0.141 and `list` 0.082 without it. A29's bench dispatch result is recorded in the ledger at Task 24.
+- Task 11's fallback `bykey` ratio against mysql-8.4: 0.50 (reference 0.141 x 3.58 for the prepended reset), below the 2x stop; `bykey` 0.141 and `list` 0.082 without it. A29's bench dispatch (run 48367824469, 2026-12-10, mysql-8.4 8.4.13, kept in tests/Darkraise.Benchmarks/results.jsonl): `bykey` 0.453 (spread 0.431-0.461) with the per-rent reset, `list` 0.121, `insert` 0.270 against MySqlConnector, every row under its 1.2 bar.
 - A19's one-round-trip clauses and A20's `LAST_INSERT_ID()` clause are replaced by `Resetting.Rent_costs` and `Resetting.Documented_carry_over`.
 
