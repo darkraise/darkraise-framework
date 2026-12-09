@@ -1,5 +1,6 @@
 namespace Darkraise.Win32UI.Tests;
 
+using Darkraise.Imaging.Primitives;
 using Darkraise.Win32UI.Builder;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Graphics;
@@ -381,6 +382,62 @@ public class ImageInspectorTests
         inspector.Scale = scale;
 
         Assert.Equal(lines, Paint(inspector).Rects.Count(r => r.Op == "DrawLine"));
+    }
+
+    // ── Regions ──
+
+    [Fact]
+    public void Regions_AreOutlinedOverTheImage_FollowingTheZoom_OverADarkHalo()
+    {
+        // A 10 x 10 image at 400% is 40 x 40, centred at 80, 80.
+        var inspector = WithImage(10, 10);
+        inspector.Scale = 4f;
+        inspector.Regions = [new RectI(1, 2, 3, 4), new RectI(5, 0, 5, 10)];
+
+        var outlines = Paint(inspector).Rects.Where(r => r.Op == "DrawRectangle").ToList();
+
+        var lines = outlines.Where(r => r.Thickness == 1f).Select(r => (r.X, r.Y, r.W, r.H)).ToList();
+        Assert.Equal([(84f, 88f, 12f, 16f), (100f, 80f, 20f, 40f)], lines);
+        var halos = outlines.Where(r => r.Thickness > 1f).ToList();
+        Assert.Equal(2, halos.Count);
+        Assert.All(halos, halo => Assert.True(halo.Color.R < 64 && halo.Color.G < 64 && halo.Color.B < 64));
+    }
+
+    [Fact]
+    public void Regions_OutsideTheCanvas_AreNotDrawn()
+    {
+        // A 100 x 100 image at 800% shows its middle 25 x 25 pixels.
+        var inspector = WithImage(100, 100);
+        inspector.Scale = 8f;
+        inspector.Regions = [new RectI(0, 0, 4, 4), new RectI(48, 48, 4, 4), new RectI(96, 96, 4, 4)];
+
+        Assert.Single(Paint(inspector).Rects, r => r.Op == "DrawRectangle" && r.Thickness == 1f);
+    }
+
+    [Fact]
+    public void Regions_AreNumberedInTheirOrder_WhenWideEnoughOnScreen()
+    {
+        var inspector = WithImage(10, 10);
+        inspector.Scale = 4f;
+        // 32 and 8 device pixels wide: only the first has room for its number.
+        inspector.Regions = [new RectI(0, 0, 8, 2), new RectI(0, 4, 2, 2)];
+
+        var numbers = Paint(inspector).Texts.Select(t => t.Text).ToList();
+
+        Assert.Equal(["0"], numbers);
+    }
+
+    [Fact]
+    public void SettingRegions_Repaints_AndNoRegionsDrawNothing()
+    {
+        var inspector = WithImage(10, 10);
+        int before = inspector.InvalidateCountForTest;
+
+        inspector.Regions = [new RectI(0, 0, 2, 2)];
+        Assert.True(inspector.InvalidateCountForTest > before);
+
+        inspector.Regions = [];
+        Assert.DoesNotContain(Paint(inspector).Rects, r => r.Op == "DrawRectangle");
     }
 
     // ── Readout ──

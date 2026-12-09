@@ -1,6 +1,7 @@
 namespace Darkraise.Win32UI.Controls;
 
 using System.Globalization;
+using Darkraise.Imaging.Primitives;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
@@ -24,6 +25,9 @@ public readonly record struct ImageInspectorPixel(int X, int Y, byte R, byte G, 
 /// </remarks>
 public class ImageInspector : Control, IFrameTickable
 {
+    // A region narrower than this many device pixels has no room for its number.
+    private const float MinimumNumberedWidth = 24f;
+
     private const int VkLeft = 0x25;
     private const int VkUp = 0x26;
     private const int VkRight = 0x27;
@@ -64,6 +68,7 @@ public class ImageInspector : Control, IFrameTickable
     private Color _backdropColor = Color.Black;
     private ImageChannel _channel;
     private bool _showPixelGrid = true;
+    private IReadOnlyList<RectI> _regions = [];
     private bool _showReadout = true;
     private string _emptyText = "";
     private ImageInspectorPixel? _pointerPixel;
@@ -144,6 +149,21 @@ public class ImageInspector : Control, IFrameTickable
             if (_showPixelGrid == value)
                 return;
             _showPixelGrid = value;
+            Invalidate();
+        }
+    }
+
+    /// <summary>
+    /// Rectangles of the image, in its pixels, outlined over it and numbered in their order where they are wide enough on
+    /// screen: the cuts of a sprite sheet, for one.
+    /// </summary>
+    public IReadOnlyList<RectI> Regions
+    {
+        get => _regions;
+        set
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            _regions = value;
             Invalidate();
         }
     }
@@ -722,6 +742,10 @@ public class ImageInspector : Control, IFrameTickable
         if (_showPixelGrid && viewport.Scale >= InspectorViewport.GridScale)
             PaintGrid(ctx, canvas, rect, viewport.Scale / uiScale, 1f / uiScale);
 
+        if (_regions.Count > 0)
+            PaintRegions(ctx, canvas, rect, viewport.Scale / uiScale, uiScale);
+
+        // Painted after the image and the regions, the strip covers whatever of them reaches below the canvas.
         int strip = contentArea.Height - canvas.Height;
         if (strip > 0)
             PaintStrip(ctx, new Rectangle(contentArea.X, canvas.Y + canvas.Height, contentArea.Width, strip));
@@ -757,6 +781,52 @@ public class ImageInspector : Control, IFrameTickable
         {
             float y = rect.Y + row * unit;
             ctx.DrawLine(left, y, right, y, line, thickness);
+        }
+    }
+
+    private void PaintRegions(
+        IDrawingContext ctx,
+        Rectangle canvas,
+        (float X, float Y, float Width, float Height) rect,
+        float unit,
+        float uiScale
+    )
+    {
+        (Color line, Color halo, Color label) = RegionColors();
+        float thin = 1f / uiScale;
+        float labelHeight = Tokens.FontSizeSm + 4f;
+        for (int i = 0; i < _regions.Count; i++)
+        {
+            RectI region = _regions[i];
+            float x = rect.X + region.X * unit;
+            float y = rect.Y + region.Y * unit;
+            float width = region.Width * unit;
+            float height = region.Height * unit;
+            // A sheet can hold tens of thousands of cuts: only those reaching into the canvas are drawn.
+            if (x >= canvas.X + canvas.Width || y >= canvas.Y + canvas.Height || x + width <= canvas.X || y + height <= canvas.Y)
+                continue;
+
+            ctx.DrawRectangle(x, y, width, height, halo, 3f * thin);
+            ctx.DrawRectangle(x, y, width, height, line, thin);
+            if (width * uiScale < MinimumNumberedWidth)
+                continue;
+
+            string number = i.ToString(CultureInfo.InvariantCulture);
+            float labelWidth = Math.Min(width, number.Length * Tokens.FontSizeSm * 0.6f + 6f);
+            ctx.FillRectangle(x, y, labelWidth, Math.Min(labelHeight, height), halo);
+            ThemeRenderer.DrawText(
+                ctx,
+                number,
+                label,
+                x,
+                y,
+                labelWidth,
+                Math.Min(labelHeight, height),
+                Tokens.FontSizeSm,
+                Tokens.FontWeightNormal,
+                hAlign: 1,
+                vAlign: 1
+            );
         }
     }
 
@@ -817,6 +887,10 @@ public class ImageInspector : Control, IFrameTickable
 
     [ThemeExempt("The lines between pixels sit on image content, so one mid grey serves every theme and every image.")]
     private static Color GridLine() => new Color(128, 128, 128).WithAlpha(160);
+
+    [ThemeExempt("Region outlines sit on image content: a bright line over a dark halo reads on any image in any theme.")]
+    private static (Color Line, Color Halo, Color Label) RegionColors() =>
+        (new Color(0, 220, 255), new Color(0, 0, 0).WithAlpha(170), Color.White);
 
     // ── Focus, layout, theme ──
 
