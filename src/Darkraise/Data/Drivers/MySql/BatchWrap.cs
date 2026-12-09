@@ -61,6 +61,39 @@ internal sealed class BatchWrap
         }
     }
 
+    // The committing closing write, once every answer is read without an error. A failed COMMIT surfaces as the server's
+    // error. A closing write lost to a broken connection, a timeout or a cancellation may have run the COMMIT, so that
+    // failure reports OutcomeUnknown: a caller's cancellation as OperationCanceledException with it inside, the expiry of
+    // a reader's drain bound (disposing) as a timeout.
+    internal async ValueTask CommitAsync(MySqlConnection connection, bool disposing, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await CloseAsync(connection, commit: true, cancellationToken).ConfigureAwait(false);
+        }
+        catch (DatabaseServerException)
+        {
+            throw;
+        }
+        catch (Exception e) when (e is DatabaseException or OperationCanceledException)
+        {
+            connection.Break();
+            const string Lost =
+                "The connection was lost while the batch's COMMIT was in flight, so whether the batch committed is unknown; the connection is closed.";
+            throw e switch
+            {
+                DatabaseException { OutcomeUnknown: true } => e,
+                OperationCanceledException when !disposing => new OperationCanceledException(
+                    Lost,
+                    new DatabaseConnectionException(Lost, isTransient: false, outcomeUnknown: true, e),
+                    cancellationToken
+                ),
+                OperationCanceledException => new DatabaseTimeoutException(Lost, isTransient: false, outcomeUnknown: true, e),
+                _ => new DatabaseConnectionException(Lost, isTransient: false, outcomeUnknown: true, e),
+            };
+        }
+    }
+
     // The closing write, once every answer of the batch is read. A failed COMMIT surfaces as the server's error: the
     // server reported it, so nothing was committed beyond what a statement committed implicitly. A failed ROLLBACK or SET autocommit=1 leaves the session's state
     // unknown, so the connection breaks; the batch's own outcome is already settled by then.

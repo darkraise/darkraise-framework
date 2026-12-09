@@ -22,6 +22,11 @@ internal sealed class MySqlConnection : DatabaseConnection
     private const byte ComResetConnection = 0x1F;
     private const byte ComStmtPrepare = 0x16;
     private const byte ComStmtClose = 0x19;
+    private const byte ComSetOption = 0x1B;
+
+    // COM_SET_OPTION's MYSQL_OPTION_MULTI_STATEMENTS_ON and _OFF.
+    private const ushort MultiStatementsOn = 0;
+    private const ushort MultiStatementsOff = 1;
 
     // ER_UNKNOWN_STMT_HANDLER, ER_NEED_REPREPARE, ER_MAX_PREPARED_STMT_COUNT_REACHED, ER_UNSUPPORTED_PS.
     private const int UnknownStatementHandler = 1243;
@@ -178,12 +183,75 @@ internal sealed class MySqlConnection : DatabaseConnection
         CancellationToken cancellationToken = default
     ) => throw new NotSupportedException("MySQL transactions are not implemented yet.");
 
-    // One driver statement over COM_QUERY; rows are read and dropped, and the affected counts summed.
+    // A caller's script over COM_QUERY (spec §3.4): COM_SET_OPTION turns multi-statements on before it and off after it
+    // in the same write, so no other command ever runs more than one statement. Outside an explicit transaction the
+    // batch's wrap surrounds it, which makes its DML all-or-nothing and costs a second round trip for the closing write.
+    // MySQL stops a script at its first error; its rows are read and dropped, and the affected counts summed.
     internal override async ValueTask<long> ExecuteScriptAsync(string sql, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(sql);
-        Answer answer = await QueryAsync(sql, rows: null, cancellationToken).ConfigureAwait(false);
-        return answer.Error is { } error ? throw ServerError(error, statementIndex: null) : answer.AffectedRows;
+        CheckIdle();
+        byte[] text = TextCodecs.Encode(sql, "The script");
+        CheckPacketSize(1 + text.Length, statementIndex: null);
+        DriverLog.Executing(_options, sql, parameters: null);
+        BatchWrap? wrap = InTransaction ? null : new BatchWrap();
+        Answer answer;
+        try
+        {
+            BeginWrite();
+            if (wrap is not null)
+            {
+                BatchWrap.WritePrefix(this);
+            }
+
+            WriteSetOption(MultiStatementsOn);
+            _writer.BeginCommand();
+            _writer.BeginPacket();
+            _writer.WriteByte(ComQuery);
+            _writer.WriteBytes(text);
+            _writer.EndPacket();
+            byte scriptAnswer = _writer.SequenceId;
+            WriteSetOption(MultiStatementsOff);
+            int answers = 3 + (wrap is null ? 0 : BatchWrap.PrefixAnswers);
+            await SendWrittenAsync(answers, prepares: 0, several: true, cancellationToken).ConfigureAwait(false);
+            if (wrap is not null)
+            {
+                await wrap.ReadPrefixAsync(this, cancellationToken).ConfigureAwait(false);
+            }
+
+            await ReadSetOptionAsync(cancellationToken).ConfigureAwait(false);
+            answer = await ReadAnswerAsync(null, scriptAnswer, cancellationToken).ConfigureAwait(false);
+            if (answer.Error is { } fatal && ServerErrors.EndsSession(fatal.ErrorNumber))
+            {
+                // The server closed the session: nothing more answers, and nothing of the wrap was committed.
+                Wrap = null;
+                throw ServerError(fatal, statementIndex: null, wrap?.CommittedImplicitly == true);
+            }
+
+            await ReadSetOptionAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception e) when (e is DatabaseConnectionException or DatabaseProtocolException or OperationCanceledException)
+        {
+            _broken = true;
+            Wrap = null;
+            throw;
+        }
+
+        if (wrap is not null)
+        {
+            if (answer.Error is null)
+            {
+                await wrap.CommitAsync(this, disposing: false, cancellationToken).ConfigureAwait(false);
+            }
+            else
+            {
+                await wrap.CloseAsync(this, commit: false, cancellationToken).ConfigureAwait(false);
+            }
+        }
+
+        return answer.Error is { } error
+            ? throw ServerError(error, statementIndex: null, wrap?.CommittedImplicitly == true)
+            : answer.AffectedRows;
     }
 
     // One driver statement over COM_QUERY, its rows' fields as text (null for NULL).
@@ -203,6 +271,37 @@ internal sealed class MySqlConnection : DatabaseConnection
         _writer.WriteByte(ComQuery);
         _writer.WriteBytes(Encoding.UTF8.GetBytes(sql));
         _writer.EndPacket();
+    }
+
+    private void WriteSetOption(ushort option)
+    {
+        _writer.BeginCommand();
+        _writer.BeginPacket();
+        _writer.WriteByte(ComSetOption);
+        _writer.WriteByte((byte)option);
+        _writer.WriteByte((byte)(option >> 8));
+        _writer.EndPacket();
+    }
+
+    // COM_SET_OPTION answers with an OK packet (header 0xFE under CLIENT_DEPRECATE_EOF) or an ERR. A refused toggle
+    // leaves the session's multi-statement setting unknown, so the connection breaks; the script may have run.
+    private async ValueTask ReadSetOptionAsync(CancellationToken cancellationToken)
+    {
+        _reader.SequenceId = 1;
+        ReadOnlyMemory<byte> answer = await ReadPacketAsync(PacketKind.Ok, cancellationToken).ConfigureAwait(false);
+        if (!answer.IsEmpty && answer.Span[0] == PacketHeaders.Err)
+        {
+            _broken = true;
+            ErrPacket error = ErrPacket.Parse(answer.Span);
+            throw new DatabaseConnectionException(
+                $"The server refused COM_SET_OPTION around the script ({ServerErrors.Describe(error)}), so whether the script ran is unknown and the connection is closed.",
+                isTransient: false,
+                outcomeUnknown: true,
+                ServerError(error, statementIndex: null)
+            );
+        }
+
+        ObserveSession(OkPacket.Parse(answer.Span));
     }
 
     // Runs one caller statement and returns the reader of its answer, whose first result header is read: prepared
@@ -321,8 +420,15 @@ internal sealed class MySqlConnection : DatabaseConnection
 
     internal void Observe(OkPacket ok)
     {
-        StatusFlags = ok.StatusFlags;
         Wrap?.Observe(ok);
+        ObserveSession(ok);
+    }
+
+    // An OK packet answering a driver command rather than a statement, which the wrap does not watch: after an error
+    // that rolled the wrap's transaction back it lacks SERVER_STATUS_IN_TRANS, which is no implicit commit.
+    private void ObserveSession(OkPacket ok)
+    {
+        StatusFlags = ok.StatusFlags;
         if (ok.SessionState.Count > 0)
         {
             LastSessionState.AddRange(ok.SessionState);

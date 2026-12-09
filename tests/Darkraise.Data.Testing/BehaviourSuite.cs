@@ -462,6 +462,8 @@ public static class BehaviourSuite
         Test(Behaviour.MySql.Errors.Mysql_errors_server_errors, "mysql"),
         Test(Behaviour.MySql.Errors.Mysql_errors_allowlisted_messages_hold_identifiers_only, "mysql"),
         Test(Behaviour.MySql.Batches.Mysql_batches_all_or_nothing, "mysql"),
+        Test(Behaviour.MySql.Scripts.Mysql_scripts_calls_and_scripts, "mysql"),
+        Test(Behaviour.MySql.Scripts.Mysql_scripts_generated_keys_and_found_rows, "mysql"),
 #endif
     ];
 

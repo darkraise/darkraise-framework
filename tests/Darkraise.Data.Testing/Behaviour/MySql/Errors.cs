@@ -183,16 +183,16 @@ public static class Errors
             await using (second.ConfigureAwait(false))
             {
                 (int a, int b) = await IdsAsync(first, table, cancellationToken).ConfigureAwait(false);
-                await first.ExecuteScriptAsync("START TRANSACTION", cancellationToken).ConfigureAwait(false);
-                await second.ExecuteScriptAsync("START TRANSACTION", cancellationToken).ConfigureAwait(false);
+                await StatementAsync(first, "START TRANSACTION", cancellationToken).ConfigureAwait(false);
+                await StatementAsync(second, "START TRANSACTION", cancellationToken).ConfigureAwait(false);
                 await UpdateAsync(first, table, a, cancellationToken).ConfigureAwait(false);
                 await UpdateAsync(second, table, b, cancellationToken).ConfigureAwait(false);
                 Task<Exception?> waiting = OutcomeAsync(UpdateAsync(first, table, b, cancellationToken));
                 await Task.Delay(TimeSpan.FromMilliseconds(300), cancellationToken).ConfigureAwait(false);
                 Exception? closing = await OutcomeAsync(UpdateAsync(second, table, a, cancellationToken)).ConfigureAwait(false);
                 Exception? waited = await waiting.ConfigureAwait(false);
-                await first.ExecuteScriptAsync("ROLLBACK", CancellationToken.None).ConfigureAwait(false);
-                await second.ExecuteScriptAsync("ROLLBACK", CancellationToken.None).ConfigureAwait(false);
+                await StatementAsync(first, "ROLLBACK", CancellationToken.None).ConfigureAwait(false);
+                await StatementAsync(second, "ROLLBACK", CancellationToken.None).ConfigureAwait(false);
                 Check.True((closing is null) != (waited is null), "exactly one session of the deadlock fails");
                 return closing as DatabaseServerException
                     ?? waited as DatabaseServerException
@@ -215,7 +215,7 @@ public static class Errors
             await using (waiter.ConfigureAwait(false))
             {
                 (int a, _) = await IdsAsync(holder, table, cancellationToken).ConfigureAwait(false);
-                await holder.ExecuteScriptAsync("START TRANSACTION", cancellationToken).ConfigureAwait(false);
+                await StatementAsync(holder, "START TRANSACTION", cancellationToken).ConfigureAwait(false);
                 await UpdateAsync(holder, table, a, cancellationToken).ConfigureAwait(false);
                 await waiter
                     .ExecuteScriptAsync("SET SESSION innodb_lock_wait_timeout = 1", cancellationToken)
@@ -231,7 +231,7 @@ public static class Errors
                 }
                 finally
                 {
-                    await holder.ExecuteScriptAsync("ROLLBACK", CancellationToken.None).ConfigureAwait(false);
+                    await StatementAsync(holder, "ROLLBACK", CancellationToken.None).ConfigureAwait(false);
                 }
             }
         }
@@ -264,6 +264,11 @@ public static class Errors
         update.Parameters.Add(id);
         await update.ExecuteAsync(cancellationToken).ConfigureAwait(false);
     }
+
+    // One statement as a command: a script outside a transaction runs inside the driver's wrap, whose closing write
+    // would end the transaction the statement opens.
+    private static async Task StatementAsync(DatabaseConnection connection, string sql, CancellationToken cancellationToken) =>
+        await connection.CreateCommand(sql).ExecuteAsync(cancellationToken).ConfigureAwait(false);
 
     private static async Task<Exception?> OutcomeAsync(Task task)
     {
