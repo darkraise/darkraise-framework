@@ -16,6 +16,8 @@ The JSON fields read below come from the pinned sources: ssh-audit's build_struc
 banner.raw, banner.protocol, and kex, key, enc, mac as lists of {"algorithm": ...} in the server's order) and
 Terrapin-Scanner's Report (tscanner/tscanner.go: Banner, SupportsChaCha20, SupportsCbcEtm, SupportsStrictKex and
 Vulnerable).
+
+audit.py client runs both tools as listeners (ssh-audit -c, Terrapin-Scanner -listen) and points the client at each.
 """
 
 import argparse
@@ -23,6 +25,7 @@ import hashlib
 import json
 import os
 import shutil
+import socket
 import subprocess
 import sys
 import tarfile
@@ -36,6 +39,9 @@ DOWNLOAD_TRIES = 3
 DOWNLOAD_SECONDS = 120
 VERSION_SECONDS = 60
 SCAN_SECONDS = 300
+LISTEN_SECONDS = 10
+CLIENT_SECONDS = 60
+REPORT_SECONDS = 60
 LISTS = ("kex", "hostKeys", "ciphers", "macs")
 # ssh-audit's JSON key for each list of the record.
 SSH_AUDIT_LISTS = {"kex": "kex", "hostKeys": "key", "ciphers": "enc", "macs": "mac"}
@@ -54,6 +60,33 @@ def pause(seconds):
 def run(command, seconds, **options):
     """The only caller of subprocess for a tool that runs to completion; tests replace it."""
     return subprocess.run(command, timeout=seconds, capture_output=True, text=True, encoding="utf-8", errors="replace", **options)
+
+
+class _Process:
+    def __init__(self, command):
+        self.process = subprocess.Popen(
+            command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace"
+        )
+
+    def alive(self):
+        return self.process.poll() is None
+
+    def wait(self, seconds):
+        try:
+            stdout, stderr = self.process.communicate(timeout=seconds)
+        except subprocess.TimeoutExpired as error:
+            raise TimeoutError(f"still running after {seconds} s") from error
+        return self.process.returncode, stdout, stderr
+
+    def stop(self):
+        if self.alive():
+            self.process.kill()
+        self.process.communicate()
+
+
+def start(command):
+    """Starts a listener in the background; the only other caller of subprocess, which tests replace."""
+    return _Process(command)
 
 
 def load_tools():
@@ -147,6 +180,41 @@ def _tool(tools, name):
     return next(tool for tool in tools if tool["name"] == name)
 
 
+def _offer(audit):
+    """The identification and the four lists of an ssh-audit JSON report; raises KeyError or TypeError."""
+    lists = {key: [item["algorithm"] for item in audit[field]] for key, field in SSH_AUDIT_LISTS.items()}
+    return audit["banner"]["raw"], lists
+
+
+def _protocol(identification):
+    if not identification.startswith("SSH-"):
+        return None
+    return identification[len("SSH-") :].split("-", 1)[0]
+
+
+def never_offered(identification, lists):
+    """What an SSH peer offers that no peer may offer (spec 3.6); compression is not checked."""
+    found = []
+    protocol = _protocol(identification)
+    if protocol != "2.0":
+        what = f"protocol {protocol} in " if protocol else ""
+        found.append(f"identification: {what}{identification!r}")
+    rules = {
+        "kex": lambda name: name.startswith("gss-"),
+        "hostKeys": lambda name: name in ("ssh-dss", "ssh-dss-cert-v01@openssh.com"),
+        "ciphers": lambda name: name == "none" or name.endswith("-cbc") or name.startswith(("arcfour", "3des")),
+        "macs": lambda name: name == "none" or "md5" in name,
+    }
+    for key, forbidden in rules.items():
+        found.extend(f"{key}: {name}" for name in lists.get(key, []) if forbidden(name))
+    return found
+
+
+def terrapin_good(report):
+    """Whether Terrapin-Scanner's report says the peer is not vulnerable to prefix truncation."""
+    return isinstance(report, dict) and report.get("Vulnerable") is False
+
+
 def _scan(server, tools, directory, out):
     """One server's record entry and the problems met; raw output is written beside out when out is given."""
     host, port = server["host"], server["port"]
@@ -175,9 +243,8 @@ def _scan(server, tools, directory, out):
         return None, problems
     audit, terrapin = reports["ssh-audit"], reports["terrapin-scanner"]
     try:
-        entry = {"identification": audit["banner"]["raw"]}
-        for key, field in SSH_AUDIT_LISTS.items():
-            entry[key] = [item["algorithm"] for item in audit[field]]
+        identification, lists = _offer(audit)
+        entry = {"identification": identification, **lists}
     except (KeyError, TypeError) as error:
         return None, [f"{server['id']}: ssh-audit's JSON has no {error}"]
     if not isinstance(terrapin, dict) or not isinstance(terrapin.get("SupportsStrictKex"), bool):
@@ -246,6 +313,107 @@ def offers_command(options):
     return 1 if differences else 0
 
 
+def _free_port():
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+        probe.bind(("127.0.0.1", 0))
+        return probe.getsockname()[1]
+
+
+def _port_taken(port):
+    # Both tools accept exactly one connection, so readiness is read from the port being bound, never by connecting.
+    # Both set SO_REUSEADDR; on POSIX the probe sets it too, so it cannot make the tool's own bind fail, and a listening
+    # socket still refuses it. On Windows the option would let the probe share a listening port, so it is left off.
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+        if os.name != "nt":
+            probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            probe.bind(("127.0.0.1", port))
+        except OSError:
+            return True
+        return False
+
+
+def _listening(handle, port):
+    deadline = time.monotonic() + LISTEN_SECONDS
+    while True:
+        if _port_taken(port):
+            return True
+        if not handle.alive() or time.monotonic() >= deadline:
+            return False
+        pause(0.1)
+
+
+def _listen_command(name, tools, directory, port):
+    command = tool_command(_tool(tools, name), directory)
+    if name == "ssh-audit":
+        return command + ["-c", "-j", "-p", str(port)]
+    return command + ["-listen", f"127.0.0.1:{port}", "-json"]
+
+
+def _audit_client(name, tools, directory, client):
+    """Runs the client against one tool's listener; returns the tool's raw output and the problems met."""
+    port = _free_port()
+    handle = start(_listen_command(name, tools, directory, port))
+    try:
+        if not _listening(handle, port):
+            if handle.alive():
+                return "", [f"{name}: not listening on 127.0.0.1:{port} after {LISTEN_SECONDS} s"]
+            code, stdout, stderr = handle.wait(LISTEN_SECONDS)
+            return stdout or "", [f"{name}: exited {code} before it listened: {(stderr or '').strip()[-500:]}"]
+        try:
+            run([argument.replace("{port}", str(port)) for argument in client], CLIENT_SECONDS)
+        except subprocess.TimeoutExpired:
+            pass
+        try:
+            code, stdout, _ = handle.wait(REPORT_SECONDS)
+        except TimeoutError:
+            return "", [f"{name}: no client reached its listener on 127.0.0.1:{port} within {REPORT_SECONDS} s"]
+    finally:
+        if handle.alive():
+            handle.stop()
+    stdout = stdout or ""
+    try:
+        report = json.loads(stdout)
+    except ValueError:
+        return stdout, [f"{name}: exited {code} and its output is not JSON"]
+    if name == "ssh-audit":
+        try:
+            identification, lists = _offer(report)
+        except (KeyError, TypeError) as error:
+            return stdout, [f"{name}: its JSON has no {error}"]
+        found = never_offered(identification, lists)
+        return stdout, [f"{name}: the client offers what no peer may offer: {item}" for item in found]
+    if not isinstance(report, dict) or not isinstance(report.get("Vulnerable"), bool):
+        return stdout, [f"{name}: its JSON has no boolean Vulnerable"]
+    if not terrapin_good(report):
+        flags = ", ".join(f"{key} {report.get(key)}" for key in ("SupportsChaCha20", "SupportsCbcEtm", "SupportsStrictKex"))
+        return stdout, [f"{name}: the client is vulnerable to Terrapin ({flags})"]
+    return stdout, []
+
+
+def client_command(options):
+    directory = os.path.abspath(options.tools)
+    client = list(options.client)
+    if client and client[0] == "--":
+        client = client[1:]
+    if not client:
+        print("audit.py: client needs a command after --", file=sys.stderr)
+        return 2
+    tools = load_tools()
+    outputs = {}
+    problems = []
+    for name in ("ssh-audit", "terrapin-scanner"):
+        outputs[name], found = _audit_client(name, tools, directory, client)
+        problems.extend(found)
+    if options.report:
+        _write_json(options.report, outputs)
+    for problem in problems:
+        print(f"audit.py: {problem}", file=sys.stderr)
+    if not problems:
+        print("audit.py: the client offers nothing forbidden and is not vulnerable to Terrapin")
+    return 1 if problems else 0
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="The pinned SSH audit tools and what the test servers offer.")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -256,9 +424,15 @@ def main(argv=None):
     offers.add_argument("--tools", required=True)
     offers.add_argument("--scanned")
     offers.add_argument("--write", action="store_true")
+    client = commands.add_parser("client", help="audit an SSH client with both tools; {port} in COMMAND is the listener's")
+    client.add_argument("--tools", required=True)
+    client.add_argument("--report")
+    client.add_argument("client", nargs=argparse.REMAINDER, metavar="-- COMMAND")
     options = parser.parse_args(argv)
     if options.command == "tools":
         return tools_command(options)
+    if options.command == "client":
+        return client_command(options)
     return offers_command(options)
 
 
