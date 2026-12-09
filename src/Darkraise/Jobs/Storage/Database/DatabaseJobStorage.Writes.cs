@@ -3,6 +3,10 @@ using Darkraise.Data;
 
 namespace Darkraise.Jobs.Storage.Database;
 
+/// <content>
+/// The conditional writes: <see cref="UpdateJobAsync"/>, <see cref="RenewClaimAsync"/> and
+/// <see cref="TryAdvanceRecurringJobAsync"/>.
+/// </content>
 public sealed partial class DatabaseJobStorage
 {
     /// <summary>

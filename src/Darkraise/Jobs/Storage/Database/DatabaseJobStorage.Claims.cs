@@ -19,8 +19,9 @@ public sealed partial class DatabaseJobStorage
     /// <param name="serverName">The server claiming the job.</param>
     /// <param name="cancellationToken">Cancels the operation.</param>
     /// <returns>
-    /// The claimed job as it is stored; null when no job is enqueued, or when other callers claimed every job this
-    /// call tried (33 at most), so that a null under contention means the queue is moving and the caller polls again.
+    /// The claimed job as read, with the values this call wrote; null when no job is enqueued, or when other callers
+    /// claimed every job this call tried (33 at most), so that a null under contention means the queue is moving and
+    /// the caller polls again.
     /// </returns>
     /// <remarks>
     /// A claim whose outcome is unknown, because the connection broke after it was sent, is not sent again: the
