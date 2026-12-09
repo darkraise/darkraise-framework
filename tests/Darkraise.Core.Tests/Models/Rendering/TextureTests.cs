@@ -201,7 +201,7 @@ public sealed class TextureTests
                 VerticalFieldOfView = MathF.PI / 2,
             },
             target,
-            new RenderOptions()
+            new RenderOptions { Mode = RenderMode.Unlit }
         );
         return target;
     }

@@ -13,6 +13,24 @@ internal sealed class SceneMaterial
 
     public TextureBinding? BaseColor { get; init; }
 
+    public float MetallicFactor { get; init; } = 1;
+
+    public float RoughnessFactor { get; init; } = 1;
+
+    public TextureBinding? MetallicRoughness { get; init; }
+
+    public TextureBinding? Normal { get; init; }
+
+    public float NormalScale { get; init; } = 1;
+
+    public TextureBinding? Occlusion { get; init; }
+
+    public float OcclusionStrength { get; init; } = 1;
+
+    public Vector3 EmissiveFactor { get; init; }
+
+    public TextureBinding? Emissive { get; init; }
+
     public bool DoubleSided { get; init; }
 
     /// <summary>The model's materials and then the default one; each image is decoded once per colour encoding.</summary>
@@ -33,6 +51,15 @@ internal sealed class SceneMaterial
             {
                 BaseColorFactor = material.BaseColorFactor,
                 BaseColor = textures.Bind(material.BaseColorTexture, srgb: true, $"material {i} base colour"),
+                MetallicFactor = material.MetallicFactor,
+                RoughnessFactor = material.RoughnessFactor,
+                MetallicRoughness = textures.Bind(material.MetallicRoughnessTexture, srgb: false, $"material {i} metallic-roughness"),
+                Normal = textures.Bind(material.NormalTexture, srgb: false, $"material {i} normal"),
+                NormalScale = material.NormalScale,
+                Occlusion = textures.Bind(material.OcclusionTexture, srgb: false, $"material {i} occlusion"),
+                OcclusionStrength = material.OcclusionStrength,
+                EmissiveFactor = material.EmissiveFactor,
+                Emissive = textures.Bind(material.EmissiveTexture, srgb: true, $"material {i} emissive"),
                 DoubleSided = material.DoubleSided,
             };
         }

@@ -150,7 +150,10 @@ internal sealed class SoftwareScene : IPreparedModel
                 Normals.Add(normals.Length > i ? SafeNormalize(Vector3.TransformNormal(normals[i], normalTransform)) : default);
                 Tangents.Add(
                     tangents.Length > i
-                        ? new Vector4(SafeNormalize(Vector3.TransformNormal(tangents[i].AsVector3(), world)), tangents[i].W)
+                        ? new Vector4(
+                            SafeNormalize(Vector3.TransformNormal(tangents[i].AsVector3(), world)),
+                            mirrored ? -tangents[i].W : tangents[i].W
+                        )
                         : default
                 );
                 TexCoords0.Add(uv0.Length > i ? uv0[i] : default);
@@ -167,17 +170,70 @@ internal sealed class SoftwareScene : IPreparedModel
             }
 
             int material = primitive.Material is int m && (uint)m < (uint)model.Materials.Count ? m : model.Materials.Count;
+            bool hasTangents = tangents.Length == positions.Length && positions.Length > 0;
+            if (
+                !hasTangents
+                && material < model.Materials.Count
+                && model.Materials[material].NormalTexture is { TexCoord: >= 0 and <= 1 } normalMap
+                && primitive.TexCoords.Count > normalMap.TexCoord
+            )
+            {
+                GenerateTangents(first, positions.Length, Indices.Count - (triangles * 3), triangles, normalMap.TexCoord == 0 ? TexCoords0 : TexCoords1);
+                hasTangents = true;
+            }
+
             Batches.Add(
                 new SceneBatch(
                     (Indices.Count / 3) - triangles,
                     triangles,
                     material,
                     HasNormals: normals.Length == positions.Length && positions.Length > 0,
-                    HasTangents: tangents.Length == positions.Length && positions.Length > 0,
+                    HasTangents: hasTangents,
                     HasColors: colors.Length == positions.Length && positions.Length > 0,
                     TexCoordSets: primitive.TexCoords.Count
                 )
             );
+        }
+
+        // Per-vertex tangents from the triangles' UV gradients: T follows growing U, and W orients N × T along the
+        // image's up (shrinking V, glTF's UV origin being the top-left), as MikkTSpace tangents in glTF files do.
+        private void GenerateTangents(int first, int count, int firstIndex, int triangles, List<Vector2> uvs)
+        {
+            var alongU = new Vector3[count];
+            var alongV = new Vector3[count];
+            var faceNormals = new Vector3[count];
+            for (int t = 0; t < triangles; t++)
+            {
+                int i0 = Indices[firstIndex + (t * 3)];
+                int i1 = Indices[firstIndex + (t * 3) + 1];
+                int i2 = Indices[firstIndex + (t * 3) + 2];
+                Vector3 e1 = Positions[i1] - Positions[i0];
+                Vector3 e2 = Positions[i2] - Positions[i0];
+                Vector2 d1 = uvs[i1] - uvs[i0];
+                Vector2 d2 = uvs[i2] - uvs[i0];
+                float r = (d1.X * d2.Y) - (d2.X * d1.Y);
+                if (!(MathF.Abs(r) > 1e-20f))
+                    continue;
+                Vector3 u = ((e1 * d2.Y) - (e2 * d1.Y)) / r;
+                Vector3 v = ((e2 * d1.X) - (e1 * d2.X)) / r;
+                Vector3 face = Vector3.Cross(e1, e2);
+                foreach (int i in (ReadOnlySpan<int>)[i0, i1, i2])
+                {
+                    alongU[i - first] += u;
+                    alongV[i - first] += v;
+                    faceNormals[i - first] += face;
+                }
+            }
+
+            for (int i = 0; i < count; i++)
+            {
+                Vector3 tangent = SafeNormalize(alongU[i]);
+                if (tangent == default)
+                    continue;
+                Vector3 normal = Normals[first + i] != default ? Normals[first + i] : SafeNormalize(faceNormals[i]);
+                float handedness = Vector3.Dot(Vector3.Cross(normal, tangent), alongV[i]) > 0 ? -1 : 1;
+                Tangents[first + i] = new Vector4(tangent, handedness);
+            }
         }
 
         private static Vector3 SafeNormalize(Vector3 value)

@@ -45,9 +45,11 @@ internal sealed class SoftwareFrame
     private readonly float _guardY;
     private readonly Vector4[] _clip;
     private readonly SceneMaterial[] _materials;
+    private readonly LightRig _rig;
+    private readonly Vector3 _eye;
     private Chunk[] _chunks = [];
 
-    private SoftwareFrame(SoftwareScene scene, ModelCamera camera, PixelBuffer target, RenderOptions options)
+    private SoftwareFrame(SoftwareScene scene, ModelCamera camera, PixelBuffer target, RenderOptions options, LightRig rig)
     {
         _scene = scene;
         _target = target;
@@ -61,6 +63,8 @@ internal sealed class SoftwareFrame
         _clip = new Vector4[scene.Positions.Length];
         _materials = [.. scene.Batches.Select(batch => scene.Materials[batch.Material])];
         ViewProjection = camera.View * camera.Projection((float)_width / _height);
+        _rig = rig.Transform(Matrix4x4.Transpose(camera.View));
+        _eye = camera.Position;
     }
 
     private Matrix4x4 ViewProjection { get; }
@@ -70,13 +74,14 @@ internal sealed class SoftwareFrame
         ModelCamera camera,
         PixelBuffer target,
         RenderOptions options,
+        LightRig rig,
         CancellationToken cancellationToken
     )
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (target.Width == 0 || target.Height == 0)
             return;
-        var frame = new SoftwareFrame(scene, camera, target, options);
+        var frame = new SoftwareFrame(scene, camera, target, options, rig);
         var parallel = new ParallelOptions { CancellationToken = cancellationToken };
         frame.TransformVertices(parallel);
         frame.SetUpTriangles(parallel);
@@ -265,6 +270,7 @@ internal sealed class SoftwareFrame
             return;
         int i1 = source.I1;
         int i2 = source.I2;
+        bool backFacing = area > 0;
         if (area < 0)
         {
             (p1, p2) = (p2, p1);
@@ -315,6 +321,7 @@ internal sealed class SoftwareFrame
                 I2 = i2,
                 Batch = source.Batch,
                 Corners = corners,
+                BackFacing = backFacing,
             }
         );
         for (int ty = minY / TileSize; ty <= maxY / TileSize; ty++)
@@ -450,13 +457,87 @@ internal sealed class SoftwareFrame
     {
         Barycentrics at = Interpolate(chunk, in t, x, y);
         SceneMaterial material = _materials[t.Batch];
-        Vector4 color = at.Of(_scene.Colors, in t) * material.BaseColorFactor;
-        if (material.BaseColor is { } baseColor)
-            color *= Sample(baseColor, at, in t);
+        Vector4 baseColor = at.Of(_scene.Colors, in t) * material.BaseColorFactor;
+        if (material.BaseColor is { } baseTexture)
+            baseColor *= Sample(baseTexture, at, in t);
+        Vector3 color = _options.Mode == RenderMode.Unlit ? baseColor.AsVector3() : Light(material, baseColor, at, in t);
         pixel[0] = SrgbEncoding.Encode(color.Z);
         pixel[1] = SrgbEncoding.Encode(color.Y);
         pixel[2] = SrgbEncoding.Encode(color.X);
         pixel[3] = 255;
+    }
+
+    private Vector3 Light(SceneMaterial material, Vector4 baseColor, Barycentrics at, in RasterTriangle t)
+    {
+        SceneBatch batch = _scene.Batches[t.Batch];
+        Vector3 position = at.Of(_scene.Positions, in t);
+        Vector3 toEye = Normalized(_eye - position);
+        Vector3 normal = batch.HasNormals ? Normalized(at.Of(_scene.Normals, in t)) : default;
+        if (normal == default)
+        {
+            normal = FaceNormal(in t);
+            if (Vector3.Dot(normal, toEye) < 0)
+                normal = -normal;
+        }
+        else if (t.BackFacing)
+        {
+            normal = -normal;
+        }
+
+        if (material.Normal is { } normalMap && batch.HasTangents)
+            normal = MapNormal(normalMap, material.NormalScale, normal, at, in t);
+
+        float metallic = material.MetallicFactor;
+        float roughness = material.RoughnessFactor;
+        if (material.MetallicRoughness is { } metallicRoughness)
+        {
+            Vector4 texel = Sample(metallicRoughness, at, in t);
+            metallic *= texel.Z;
+            roughness *= texel.Y;
+        }
+
+        float occlusion = material.Occlusion is { } occlusionMap
+            ? 1 + (material.OcclusionStrength * (Sample(occlusionMap, at, in t).X - 1))
+            : 1;
+        Vector3 emissive = material.EmissiveFactor;
+        if (material.Emissive is { } emissiveMap && emissive != default)
+            emissive *= Sample(emissiveMap, at, in t).AsVector3();
+
+        var surface = new SurfaceSample(normal, toEye, baseColor.AsVector3(), metallic, roughness, occlusion, emissive);
+        return PbrShading.Shade(in surface, _rig);
+    }
+
+    // The tangent-space normal from the map, carried into model space by the interpolated tangent frame: T made
+    // perpendicular to N, B = N × T × W; a back face turns the whole frame round.
+    private Vector3 MapNormal(TextureBinding map, float scale, Vector3 normal, Barycentrics at, in RasterTriangle t)
+    {
+        Vector4 frame = at.Of(_scene.Tangents, in t);
+        Vector3 geometric = t.BackFacing ? -normal : normal;
+        Vector3 tangent = Normalized(frame.AsVector3() - (geometric * Vector3.Dot(geometric, frame.AsVector3())));
+        if (tangent == default)
+            return normal;
+        Vector3 bitangent = Vector3.Cross(geometric, tangent) * (frame.W < 0 ? -1 : 1);
+        if (t.BackFacing)
+        {
+            tangent = -tangent;
+            bitangent = -bitangent;
+        }
+
+        Vector3 texel = (Sample(map, at, in t).AsVector3() * 2) - Vector3.One;
+        Vector3 mapped = Normalized((tangent * (texel.X * scale)) + (bitangent * (texel.Y * scale)) + (normal * texel.Z));
+        return mapped == default ? normal : mapped;
+    }
+
+    private Vector3 FaceNormal(in RasterTriangle t)
+    {
+        Vector3[] positions = _scene.Positions;
+        return Normalized(Vector3.Cross(positions[t.I1] - positions[t.I0], positions[t.I2] - positions[t.I0]));
+    }
+
+    private static Vector3 Normalized(Vector3 value)
+    {
+        float length = value.Length();
+        return length > 0 && float.IsFinite(length) ? value / length : default;
     }
 
     private Vector4 Sample(TextureBinding binding, Barycentrics at, in RasterTriangle t)
@@ -529,6 +610,9 @@ internal sealed class SoftwareFrame
     {
         public Vector4 Of(Vector4[] values, in RasterTriangle t) =>
             (values[t.I0] * Weights.X) + (values[t.I1] * Weights.Y) + (values[t.I2] * Weights.Z);
+
+        public Vector3 Of(Vector3[] values, in RasterTriangle t) =>
+            (values[t.I0] * Weights.X) + (values[t.I1] * Weights.Y) + (values[t.I2] * Weights.Z);
     }
 
     /// <summary>
@@ -581,6 +665,7 @@ internal sealed class SoftwareFrame
             I2;
         public int Batch;
         public int Corners;
+        public bool BackFacing;
     }
 
     private sealed class Chunk(int tiles)
