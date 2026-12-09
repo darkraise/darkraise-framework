@@ -45,8 +45,10 @@ public static class Connecting
                     DatabaseConnection writer = await source.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
                     await using (writer.ConfigureAwait(false))
                     {
+                        // A command, not a script: a script's wrap would commit the INSERT whatever autocommit is.
                         await writer
-                            .ExecuteScriptAsync($"INSERT INTO {table} VALUES (1)", cancellationToken)
+                            .CreateCommand($"INSERT INTO {table} VALUES (1)")
+                            .ExecuteAsync(cancellationToken)
                             .ConfigureAwait(false);
                         string? completion = (
                             await QueryAsync(writer, "SELECT @@completion_type", cancellationToken).ConfigureAwait(false)

@@ -60,7 +60,7 @@ public static class Preparing
                 Check.Equal(run == 0 ? "16 03" : "03", Commands(writes), $"the commands of SAVEPOINT a, execution {run + 1}");
             }
 
-            await connection.ExecuteScriptAsync("ROLLBACK", cancellationToken).ConfigureAwait(false);
+            await connection.CreateCommand("ROLLBACK").ExecuteAsync(cancellationToken).ConfigureAwait(false);
         }
     }
 

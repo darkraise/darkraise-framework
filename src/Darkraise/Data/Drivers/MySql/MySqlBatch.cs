@@ -32,15 +32,12 @@ internal sealed class MySqlBatch(MySqlConnection connection) : DatabaseBatch
                 MySqlRowReader reader = await connection.ExecuteBatchAsync(_statements, cancellationToken).ConfigureAwait(false);
                 await using (reader.ConfigureAwait(false))
                 {
-                    long total = 0;
                     do
                     {
                         while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false)) { }
-
-                        total += Math.Max(reader.RecordsAffected, 0);
                     } while (await reader.NextResultAsync(cancellationToken).ConfigureAwait(false));
 
-                    return total;
+                    return reader.AffectedTotal;
                 }
             }
             catch (DatabaseServerException e) when (!rerun && Reruns(e)) { }

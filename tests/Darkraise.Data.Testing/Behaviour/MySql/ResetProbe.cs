@@ -147,7 +147,7 @@ public static class ResetProbe
             MySqlConnection script = await OpenAsync(server, null, cancellationToken).ConfigureAwait(false);
             await using (script.ConfigureAwait(false))
             {
-                await script.ExecuteScriptAsync("SELECT @v := 2", cancellationToken).ConfigureAwait(false);
+                await script.QueryTextAsync("SELECT @v := 2", cancellationToken).ConfigureAwait(false);
                 Finding(server, $"untracked SELECT @v := 2 over COM_QUERY: {Describe(script)}");
                 Check.True(
                     !StateChanged(script),

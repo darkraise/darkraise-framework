@@ -17,12 +17,13 @@ internal sealed class MySqlCommand(MySqlConnection connection, string sql) : Dat
         MySqlRowReader reader = await connection.ExecuteAsync(sql, _parameters, cancellationToken).ConfigureAwait(false);
         await using (reader.ConfigureAwait(false))
         {
-            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false)) { }
+            // A CALL's count arrives with its trailing OK, after its results.
+            do
+            {
+                while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false)) { }
+            } while (await reader.NextResultAsync(cancellationToken).ConfigureAwait(false));
 
-            long affected = reader.RecordsAffected;
-            while (await reader.NextResultAsync(cancellationToken).ConfigureAwait(false)) { }
-
-            return affected;
+            return reader.RecordsAffected;
         }
     }
 

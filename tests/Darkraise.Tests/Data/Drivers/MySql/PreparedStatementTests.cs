@@ -75,7 +75,7 @@ public sealed class PreparedStatementTests
         {
             await connection.CreateCommand("DO 1").ExecuteAsync();
             await connection.CreateCommand("DO 1").ExecuteAsync();
-            await connection.ExecuteScriptAsync("DO 0", CancellationToken.None);
+            await connection.QueryTextAsync("DO 0", CancellationToken.None);
         }
 
         Assert.Equal(

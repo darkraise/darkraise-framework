@@ -168,7 +168,7 @@ public sealed class BatchTests
             Assert.False(error.OutcomeUnknown);
 
             // Every answer was read before the error surfaced: the connection is idle.
-            Assert.Equal(0, await connection.ExecuteScriptAsync("DO 0", CancellationToken.None));
+            Assert.Empty(await connection.QueryTextAsync("DO 0", CancellationToken.None));
         }
 
         Assert.Equal([ComStmtPrepare], Commands(writes[0]));

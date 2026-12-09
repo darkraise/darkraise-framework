@@ -46,7 +46,11 @@ internal sealed class MySqlRowReader : RowReader
     private ReadOnlyMemory<byte> _row;
     private State _state;
     private long _recordsAffected = -1;
-    private long _lastInsertId;
+    private ulong _lastInsertId;
+    private long _affectedTotal;
+
+    // A result of the current statement was surfaced, so an OK packet that follows is a CALL's trailing OK.
+    private bool _resultRead;
     private bool _disposed;
 
     internal MySqlRowReader(MySqlConnection connection, bool binary, PreparedStatements.Entry? statement = null)
@@ -78,10 +82,18 @@ internal sealed class MySqlRowReader : RowReader
 
     public override long RecordsAffected => _recordsAffected;
 
-    public override long LastInsertId => _lastInsertId;
+    public override long LastInsertId =>
+        _lastInsertId <= long.MaxValue
+            ? (long)_lastInsertId
+            : throw new InvalidCastException(
+                $"The server reported a LastInsertId of {_lastInsertId}, above Int64.MaxValue; LastInsertId cannot hold it."
+            );
+
+    // The affected counts of every statement read so far, a CALL's trailing OK included.
+    internal long AffectedTotal => _affectedTotal;
 
     // Reads the first result's header, after the wrap's prefix answers for a wrapped batch.
-    internal ValueTask StartAsync(CancellationToken cancellationToken) =>
+    internal ValueTask<bool> StartAsync(CancellationToken cancellationToken) =>
         _batch is null ? ReadResultAsync(cancellationToken) : StartBatchAsync(cancellationToken);
 
     public override ValueTask<bool> ReadAsync(CancellationToken cancellationToken = default)
@@ -103,6 +115,7 @@ internal sealed class MySqlRowReader : RowReader
         return _failure is null && !_closing ? new ValueTask<bool>(row) : SettleThenAsync(row, cancellationToken);
     }
 
+    // A CALL's trailing OK is not a result: it ends the statement, and a batch moves on to its next statement.
     public override async ValueTask<bool> NextResultAsync(CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -111,19 +124,21 @@ internal sealed class MySqlRowReader : RowReader
             await ReadAsync(cancellationToken).ConfigureAwait(false);
         }
 
-        if (_state != State.ResultDone)
+        while (_state == State.ResultDone)
         {
-            return false;
+            if (_nextStatement)
+            {
+                _nextStatement = false;
+                Begin(_index + 1);
+            }
+
+            if (await ReadResultAsync(cancellationToken).ConfigureAwait(false))
+            {
+                return true;
+            }
         }
 
-        if (_nextStatement)
-        {
-            _nextStatement = false;
-            Begin(_index + 1);
-        }
-
-        await ReadResultAsync(cancellationToken).ConfigureAwait(false);
-        return true;
+        return false;
     }
 
     public override string GetFieldName(int ordinal) => _columns[CheckOrdinal(ordinal)].Name;
@@ -418,42 +433,22 @@ internal sealed class MySqlRowReader : RowReader
         return CloseWrapAsync(cancellationToken);
     }
 
-    // A wrapped batch whose answers are all read: the closing write commits. A failed COMMIT is kept for DisposeAsync to
-    // rethrow; so is a closing write lost to a broken connection, a timeout or a cancellation, since the COMMIT may have
-    // run: that failure reports OutcomeUnknown (a caller's cancellation as OperationCanceledException with it inside).
+    // A wrapped batch whose answers are all read: the closing write commits. Its failure, a failed COMMIT or a closing
+    // write lost with the COMMIT in flight, is kept for DisposeAsync to rethrow rather than swallow.
     private async ValueTask CloseWrapAsync(CancellationToken cancellationToken)
     {
         try
         {
-            await _wrap!.CloseAsync(_connection, commit: true, cancellationToken).ConfigureAwait(false);
+            await _wrap!.CommitAsync(_connection, _disposing, cancellationToken).ConfigureAwait(false);
         }
-        catch (DatabaseServerException e)
+        catch (Exception e) when (e is DatabaseException or OperationCanceledException)
         {
             _commitFailure = e;
             throw;
         }
-        catch (Exception e) when (e is DatabaseException or OperationCanceledException)
-        {
-            _connection.Break();
-            const string Lost =
-                "The connection was lost while the batch's COMMIT was in flight, so whether the batch committed is unknown; the connection is closed.";
-            Exception lost = e switch
-            {
-                DatabaseException { OutcomeUnknown: true } => e,
-                OperationCanceledException when !_disposing => new OperationCanceledException(
-                    Lost,
-                    new DatabaseConnectionException(Lost, isTransient: false, outcomeUnknown: true, e),
-                    cancellationToken
-                ),
-                OperationCanceledException => new DatabaseTimeoutException(Lost, isTransient: false, outcomeUnknown: true, e),
-                _ => new DatabaseConnectionException(Lost, isTransient: false, outcomeUnknown: true, e),
-            };
-            _commitFailure = lost;
-            throw lost;
-        }
     }
 
-    private async ValueTask StartBatchAsync(CancellationToken cancellationToken)
+    private async ValueTask<bool> StartBatchAsync(CancellationToken cancellationToken)
     {
         if (_wrap is not null)
         {
@@ -461,7 +456,7 @@ internal sealed class MySqlRowReader : RowReader
         }
 
         Begin(0);
-        await ReadResultAsync(cancellationToken).ConfigureAwait(false);
+        return await ReadResultAsync(cancellationToken).ConfigureAwait(false);
     }
 
     // Moves to the batch's statement i, whose answer starts at its own sequence id.
@@ -471,6 +466,7 @@ internal sealed class MySqlRowReader : RowReader
         _index = index;
         _binary = statement.Binary;
         _statement = statement.Entry;
+        _resultRead = false;
         _connection.ExpectAnswer(statement.AnswerSequence);
     }
 
@@ -667,11 +663,14 @@ internal sealed class MySqlRowReader : RowReader
     }
 
     // The header of the next result: an OK (no rows), the ERR that ends the command, or a column count and the
-    // column definitions.
-    private async ValueTask ReadResultAsync(CancellationToken cancellationToken)
+    // column definitions; false for an OK that follows a result of the same statement, a CALL's trailing OK, which only
+    // supplies the statement's counts.
+    private async ValueTask<bool> ReadResultAsync(CancellationToken cancellationToken)
     {
         PreparedStatements.Entry? statement = _statement;
         _statement = null;
+        bool follows = _resultRead;
+        _resultRead = true;
         ReadOnlyMemory<byte> header = await _connection
             .ReadPacketAsync(PacketKind.ResultSetHeader, cancellationToken)
             .ConfigureAwait(false);
@@ -699,7 +698,7 @@ internal sealed class MySqlRowReader : RowReader
                     await SettleAsync(cancellationToken).ConfigureAwait(false);
                 }
 
-                return;
+                return !follows;
         }
 
         _columns = await ReadColumnsAsync(count, statement, cancellationToken).ConfigureAwait(false);
@@ -712,6 +711,7 @@ internal sealed class MySqlRowReader : RowReader
         _recordsAffected = -1;
         _lastInsertId = 0;
         _state = State.BeforeRow;
+        return true;
     }
 
     // A prepared statement's first result keeps the cached definitions whose bytes are unchanged, so a warm execute
@@ -781,7 +781,8 @@ internal sealed class MySqlRowReader : RowReader
         if (!rows)
         {
             _recordsAffected = (long)Math.Min(ok.AffectedRows, long.MaxValue);
-            _lastInsertId = (long)Math.Min(ok.LastInsertId, long.MaxValue);
+            _lastInsertId = ok.LastInsertId;
+            _affectedTotal += _recordsAffected;
         }
 
         _connection.Observe(ok);
