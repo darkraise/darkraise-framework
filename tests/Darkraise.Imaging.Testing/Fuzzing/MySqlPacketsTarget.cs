@@ -11,7 +11,8 @@ namespace Darkraise.Imaging.Testing.Fuzzing;
 /// auth-more-data, OK or ERR); 1 reads the answer to a text query through the connection (OK, ERR and EOF packets with
 /// session-state data, column definitions, text rows, several results, the <c>LOCAL INFILE</c> header); 2 runs a
 /// command through the connection (the prepare answer, the execute answer's column definitions and binary rows, every
-/// result).
+/// result). A selector of 0xF0 or above runs the read-ahead walk instead (the answers counted while a long write is in
+/// flight, as <c>BoundedSend</c> drives it), then reads what it buffered as packets.
 /// </summary>
 public static class MySqlPacketsTarget
 {
@@ -24,6 +25,9 @@ public static class MySqlPacketsTarget
     private const int Limit = 2 * PacketReader.MaxPayload;
 
     internal const long MaxRequest = PacketReader.MaxPayload;
+
+    // At or above it the selector picks the read-ahead walk, so the seeds of the three paths keep their meaning.
+    private const byte ReadAheadSelector = 0xF0;
 
     internal static readonly string[] SharedSources =
     [
@@ -92,12 +96,15 @@ public static class MySqlPacketsTarget
         if (input.IsEmpty || input.Length - 1 > MaxInputBytes)
             return;
         // The stream completes every read at once, so the awaits below finish on the oracle's thread.
-        Task run = (input.Span[0] % 3) switch
-        {
-            0 => LoginAsync(input[1..], context),
-            1 => QueryAsync(input[1..], context),
-            _ => CommandAsync(input[1..], context),
-        };
+        Task run =
+            input.Span[0] >= ReadAheadSelector
+                ? ReadAheadAsync(input[1..], context)
+                : (input.Span[0] % 3) switch
+                {
+                    0 => LoginAsync(input[1..], context),
+                    1 => QueryAsync(input[1..], context),
+                    _ => CommandAsync(input[1..], context),
+                };
         run.GetAwaiter().GetResult();
     }
 
@@ -139,6 +146,33 @@ public static class MySqlPacketsTarget
         _ = await connection.QueryTextAsync("SELECT v", context.CancellationToken);
     }
 
+    // Three bytes give the command's results (1 to 4), the prepare answers after them (0 to 3) and the most bytes one
+    // stream read returns (0 for no limit), so headers and packets arrive split across reads; then the server's bytes.
+    private static async Task ReadAheadAsync(ReadOnlyMemory<byte> input, FuzzContext context)
+    {
+        if (input.Length < 3)
+            return;
+        int results = 1 + input.Span[0] % 4;
+        int prepares = input.Span[1] % 4;
+        int chunk = input.Span[2] == 0 ? int.MaxValue : input.Span[2];
+        CancellationToken cancellation = context.CancellationToken;
+        using var stream = new SplitReadStream(new FuzzServerStream(input[3..]), chunk);
+        using var reader = new PacketReader(stream, Options(Limit).Limits);
+        context.MarkIdentifyDone();
+        reader.BeginReadAhead(results, prepares);
+        while (reader.AnswersAhead < results + prepares && reader.CanReadAhead)
+        {
+            cancellation.ThrowIfCancellationRequested();
+            if (await reader.ReadAheadAsync() == 0)
+                break;
+        }
+
+        if (reader.AnswersAhead > results + prepares)
+            throw new InvalidOperationException($"The walk counted {reader.AnswersAhead} answers of {results + prepares}.");
+        while (reader.HasBuffered)
+            _ = await reader.ReadAsync(PacketKind.Row, cancellation);
+    }
+
     private static async Task CommandAsync(ReadOnlyMemory<byte> server, FuzzContext context)
     {
         CancellationToken cancellation = context.CancellationToken;
@@ -157,5 +191,40 @@ public static class MySqlPacketsTarget
                 }
             }
         } while (await reader.NextResultAsync(cancellation));
+    }
+}
+
+// Returns at most `chunk` bytes per read of the inner stream.
+internal sealed class SplitReadStream(Stream inner, int chunk) : Stream
+{
+    public override bool CanRead => true;
+    public override bool CanSeek => false;
+    public override bool CanWrite => false;
+    public override long Length => throw new NotSupportedException();
+
+    public override long Position
+    {
+        get => throw new NotSupportedException();
+        set => throw new NotSupportedException();
+    }
+
+    public override int Read(byte[] buffer, int offset, int count) => inner.Read(buffer, offset, Math.Min(count, chunk));
+
+    public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) =>
+        inner.ReadAsync(buffer[..Math.Min(buffer.Length, chunk)], cancellationToken);
+
+    public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+    public override void Flush() { }
+
+    public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+    public override void SetLength(long value) => throw new NotSupportedException();
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+            inner.Dispose();
+        base.Dispose(disposing);
     }
 }
