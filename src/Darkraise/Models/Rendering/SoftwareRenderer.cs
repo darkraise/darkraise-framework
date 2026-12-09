@@ -9,6 +9,9 @@ public sealed class SoftwareRenderer : IModelRenderer
     /// <summary>The most triangles a prepared scene may draw, each instance counted; a larger one is refused.</summary>
     public long MaxTriangles { get; init; } = 16_777_216;
 
+    /// <summary>The lights, in view space; tests replace the default rig.</summary>
+    internal LightRig Rig { get; init; } = LightRig.Default;
+
     /// <summary>The codecs that decode texture images.</summary>
     public CodecRegistry Codecs { get; init; } = CodecRegistry.CreateDefault();
 
@@ -36,6 +39,6 @@ public sealed class SoftwareRenderer : IModelRenderer
         if (target.Format != PixelFormat.Bgra8)
             throw new ArgumentException("The target must be Bgra8.", nameof(target));
 
-        SoftwareFrame.Render((SoftwareScene)model, camera, target, options, cancellationToken);
+        SoftwareFrame.Render((SoftwareScene)model, camera, target, options, Rig, cancellationToken);
     }
 }

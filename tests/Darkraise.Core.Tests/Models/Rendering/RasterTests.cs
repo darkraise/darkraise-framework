@@ -194,7 +194,7 @@ public sealed class RasterTests
         var renderer = new SoftwareRenderer();
         using IPreparedModel prepared = renderer.Prepare(model);
         PixelBuffer target = PixelBuffer.Allocate(width, height, PixelFormat.Bgra8);
-        renderer.Render(prepared, Camera(), target, new RenderOptions());
+        renderer.Render(prepared, Camera(), target, new RenderOptions { Mode = RenderMode.Unlit });
         return target;
     }
 
