@@ -1,0 +1,13 @@
+# Data MySQL driver — requirements
+
+**Source:** data programme spec (docs/dforge/specs/2026-11-28-data-module-design.md), epic 20, R33; the owner's answers of 2026-12-09 to this epic's brainstorm; rows handed on by earlier data epics
+**Covers:** docs/dforge/specs/2026-12-09-data-mysql-driver-design.md
+
+| # | Item | Assigned | Acceptance | State | Note |
+|---|---|---|---|---|---|
+| 1 | R33: A MySQL driver (handshake, caching_sha2_password and mysql_native_password, TLS, binary protocol with prepared statements, pooling) meeting R4, R5 and the type list of R15 where MySQL has the type | - | - | open | - |
+| 2 | Owner 2026-12-09: the driver supports and CI tests MySQL 8.4 and 9.7 (8.0 is end-of-life since April 2026); R33 and the D4 stage exit are amended to read 8.4 and 9.7 | - | - | open | - |
+| 3 | Owner 2026-12-09: MySqlSource takes MySqlConnector's connection-string keywords and aliases, no URI form | - | - | open | - |
+| 4 | Owner 2026-12-09: a Guid is written as CHAR(36) text by default, with a GuidFormat option for BINARY(16); reading accepts both | - | - | open | - |
+| 5 | The Darkraise side of data.mysql.driver.bykey, .list and .insert (data-benchmark-rows register row 10; the data.mysql.orm rows stay with epic 21) | - | - | open | - |
+| 6 | The one-provider proof becomes selected one of two: an AOT app built for one driver holds no type of the other (PostgreSQL driver spec section 3.8) | - | - | open | - |
