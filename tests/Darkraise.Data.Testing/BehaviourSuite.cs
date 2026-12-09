@@ -439,6 +439,7 @@ public static class BehaviourSuite
         Test(JobStoreEndToEnd.Jobs_a_server_runs_an_enqueued_job_to_succeeded, "postgres"),
         Test(JobStoreEndToEnd.Jobs_two_servers_run_each_of_fifty_jobs_once, "postgres"),
         Test(JobStoreEndToEnd.Jobs_registration_wires_retries_and_the_two_loggers, "postgres"),
+        Test(JobStoreReadme.Jobs_readme_sample_runs, "postgres"),
 #endif
     ];
 
