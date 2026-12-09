@@ -35,6 +35,7 @@ public sealed class FuzzHarnessAcceptanceTests
         "data-postgres-values",
         "data-postgres-scram",
         "data-postgres-connstring",
+        "data-mysql-connstring",
         "self-test-crash",
         "self-test-hang",
         "self-test-overcap",

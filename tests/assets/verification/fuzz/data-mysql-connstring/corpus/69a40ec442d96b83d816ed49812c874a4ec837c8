@@ -1,0 +1,1 @@
+Server=h;User ID=u;Allow Public Key Retrieval=true;Server RSA Public Key File=/k.pem;GuidFormat=Binary16;Use Affected Rows=true

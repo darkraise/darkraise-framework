@@ -792,6 +792,17 @@
       "pathGlob": "fuzz/data-postgres-connstring/**",
       "storage": "git",
       "gate": "commit"
+    },
+    {
+      "id": "fuzz.data-mysql-connstring",
+      "kind": "corpus",
+      "requirementIds": [
+        "R4"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/data-mysql-connstring/**",
+      "storage": "git",
+      "gate": "commit"
     }
   ]
 }
