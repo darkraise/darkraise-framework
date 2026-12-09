@@ -109,4 +109,24 @@ repositories
 
 ## Results
 
-Pending: the build has not started.
+Built 2026-12-09, not yet captured or walked: captures are held while the owner uses the machine (hold of
+2026-12-09). Framework: `123789e24` (`SpriteSlicing`, `ImageExport`), `48e8353aa` (`ImageInspector.Regions`),
+`10339a85e` (demo state `regions`), `37eef43cd` (`Clipboard.SetImage`). App (`darkraise-asset-viewer`): `5984c1d`
+(`SlicePlan`: cuts and the summary line, UI-4, UI-6), `21af5f1` (copy, export one, batch export with progress and
+cancel, slice writing, the Replace question; Ctrl+C and Ctrl+S; UI-7, UX-1 to UX-3, UX-5, UX-6), `4416155` (the slice
+dialog, UI-3, UX-4), `4cf7bd1` (the grid menu's image commands, UI-2, UX-7), `bed1916` (bar buttons, menu items,
+keys, status-bar Cancel and the Replace alert wired into the shell, UI-1, UX-8), `9e9a34c` (a sprite sheet sample,
+the capture step `slice=` and the board states `slice-grid`, `slice-gaps`, `slice-none`, OP-1), `513557d` (README).
+`scripts/test.ps1`: 126 passed (37 new: `SlicePlanTests`, `ImageExportCommandsTests`, `SliceDialogTests`,
+`ImageMenuTests`, `ShellKeysTests`).
+
+Owed before the verdict table: the board states `slice-grid`, `slice-gaps`, `slice-none` at both sizes and themes
+(`scripts/boards.ps1 -Only slice-grid,slice-gaps,slice-none` after `scripts/make-samples.ps1`), a capture of the bar
+with its three buttons and of a grid menu, the Replace alert, and a live walk of UX-8 (Tab order, tooltips, Enter,
+Escape, focus return) and of the clipboard in another program.
+
+Open for the owner, ruled during the build: Ctrl+S with several images selected runs the batch export; the slice
+summary has two reasons beyond the contract's ("Every cell is empty" when skipping empty cells leaves none, "No region
+of N pixels or more" when the minimum size drops every region); a batch's end text says "could not be decoded" for
+any skipped image, a failed write included; the dialog keeps all its fields for the session, not the mode alone; a
+cancelled batch says "Export cancelled; N images written to <folder>".
