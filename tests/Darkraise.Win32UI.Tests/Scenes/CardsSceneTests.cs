@@ -58,7 +58,7 @@ public class CardsSceneTests
         Assert.Equal(original, labels.ConvertAll(label => label.Text));
     }
 
-    private static List<(string Type, string Text)> Describe(Control root) =>
+    internal static List<(string Type, string Text)> Describe(Control root) =>
         [
             .. Walk(root)
                 .Select(control =>
@@ -74,7 +74,7 @@ public class CardsSceneTests
                 ),
         ];
 
-    private static IEnumerable<Control> Walk(Control root)
+    internal static IEnumerable<Control> Walk(Control root)
     {
         yield return root;
         if (root is not ContainerControl container)

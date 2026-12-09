@@ -193,6 +193,22 @@ public sealed class SceneRunnerTests : IDisposable
     }
 
     [Fact]
+    public void SceneOverItsLimitMidRun_StopsBetweenFrames()
+    {
+        var host = new FakeHost();
+        var a = new CountingScene("a") { OnStep = _ => Thread.Sleep(250) };
+        var output = new StringWriter();
+        var options = Options() with { Warmup = 0, SceneLimit = TimeSpan.FromMilliseconds(100) };
+
+        int code = SceneRunner.Run(host, [a.Definition], options, Header, output);
+
+        Assert.Equal(1, code);
+        string failed = Assert.Single(Lines(output), line => line.StartsWith("FAILED a: ", StringComparison.Ordinal));
+        Assert.Contains("after 1 frames", failed, StringComparison.Ordinal);
+        Assert.Equal([0], a.Steps);
+    }
+
+    [Fact]
     public void Json_IsWrittenAsEachSceneEnds()
     {
         var host = new FakeHost();

@@ -47,7 +47,7 @@ public class LayoutTimingTests
         var child = new Plain();
         window.Add(probe);
         window.Add(plain);
-        plain.Add(child);
+        probe.Add(child);
         window.FrameTimer.Clock = clock.Read;
         return new Tree(window, probe, plain, child);
     }
@@ -89,10 +89,10 @@ public class LayoutTimingTests
                 tree.Plain.PerformLayout();
                 break;
             case "Add":
-                tree.Plain.Add(new Plain());
+                tree.Probe.Add(new Plain());
                 break;
             case "Remove":
-                tree.Plain.Remove(tree.Child);
+                tree.Probe.Remove(tree.Child);
                 break;
             case "ArrangeForHostTest":
                 tree.Window.ArrangeForHostTest(960, 640);
@@ -164,6 +164,23 @@ public class LayoutTimingTests
         Enter(entryPoint, tree);
 
         Assert.Equal(1, subscription.NextFrame().LayoutPasses);
+    }
+
+    [Fact]
+    public void AThrowingPass_LeavesTheDepthAtZero()
+    {
+        var clock = new FakeClock();
+        var probe = new Probe { OnLayout = () => throw new InvalidOperationException("layout failed") };
+        var window = NewWindow(clock, probe);
+        using var subscription = new Subscription(window);
+
+        Assert.Throws<InvalidOperationException>(() => Control.LayoutHost(probe));
+        probe.OnLayout = () => clock.Advance(10);
+        Control.LayoutHost(probe);
+
+        var frame = subscription.NextFrame();
+        Assert.Equal(2, frame.LayoutPasses);
+        Assert.Equal(FakeClock.Elapsed(0, 10), frame.Layout);
     }
 
     [Fact]

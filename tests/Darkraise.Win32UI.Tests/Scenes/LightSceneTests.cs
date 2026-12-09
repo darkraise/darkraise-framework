@@ -60,7 +60,7 @@ public class LightSceneTests
     public void Animation_Holds60AnimatedControls()
     {
         var built = AnimationScene.Build();
-        var controls = Walk(built.Root).ToList();
+        var controls = CardsSceneTests.Walk(built.Root).ToList();
 
         Assert.Equal(24, controls.OfType<Spinner>().Count());
         var bars = controls.OfType<ProgressBar>().ToList();
@@ -74,7 +74,6 @@ public class LightSceneTests
     }
 
     [Theory]
-    [InlineData("cards-50")]
     [InlineData("list-scroll")]
     [InlineData("animation")]
     public void LightScenes_BuildTheSameTreeTwice(string id)
@@ -83,37 +82,9 @@ public class LightSceneTests
         var firstRoot = scene.Build().Root;
         var secondRoot = scene.Build().Root;
 
-        var first = Describe(firstRoot);
+        var first = CardsSceneTests.Describe(firstRoot);
         Assert.Equal(SceneTree.Count(firstRoot), SceneTree.Count(secondRoot));
         Assert.Equal(SceneTree.Count(firstRoot), first.Count);
-        Assert.Equal(first, Describe(secondRoot));
-    }
-
-    private static List<(string Type, string Text)> Describe(Control root) =>
-        [
-            .. Walk(root)
-                .Select(control =>
-                    (
-                        control.GetType().Name,
-                        control switch
-                        {
-                            Label label => label.Text,
-                            Card card => card.Header,
-                            _ => "",
-                        }
-                    )
-                ),
-        ];
-
-    private static IEnumerable<Control> Walk(Control root)
-    {
-        yield return root;
-        if (root is not ContainerControl container)
-            yield break;
-        foreach (var child in container.Children)
-        {
-            foreach (var descendant in Walk(child))
-                yield return descendant;
-        }
+        Assert.Equal(first, CardsSceneTests.Describe(secondRoot));
     }
 }

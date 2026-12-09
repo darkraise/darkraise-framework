@@ -69,11 +69,23 @@ internal sealed class FrameTimer
         return EnterLayout(window?.FrameTimer);
     }
 
-    internal void BeginPaint() => _paintStart = Clock();
+    internal void BeginPaint()
+    {
+        if (IsOn)
+            _paintStart = Clock();
+    }
 
-    internal void EndPaint() => _paintEnd = Clock();
+    internal void EndPaint()
+    {
+        if (IsOn)
+            _paintEnd = Clock();
+    }
 
-    internal void EndPresent() => _presentEnd = Clock();
+    internal void EndPresent()
+    {
+        if (IsOn)
+            _presentEnd = Clock();
+    }
 
     internal FrameTimings CompleteFrame(bool isPartial)
     {
