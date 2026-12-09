@@ -39,7 +39,8 @@ PORTABLE_IF = (
     "github.event_name != 'workflow_dispatch' || (inputs.references == '' && !inputs.bench && inputs.fuzz == '' && !inputs.scenes)"
 )
 BENCH_REFUSAL_IF = (
-    "${{ inputs.windows || inputs.macos || inputs.corpus || inputs.references != '' || inputs.fuzz != '' || inputs.aot }}"
+    "${{ inputs.windows || inputs.macos || inputs.corpus || inputs.references != '' || inputs.fuzz != '' || inputs.aot"
+    " || inputs.scenes }}"
 )
 FUZZ_IF = "github.event_name == 'workflow_dispatch' && inputs.fuzz != ''"
 

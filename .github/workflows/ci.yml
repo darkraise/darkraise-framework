@@ -336,9 +336,9 @@ jobs:
     steps:
       # Timings taken while other jobs share the host are not comparable, so the bench dispatch runs nothing else.
       - name: Refuse combined inputs
-        if: ${{ inputs.windows || inputs.macos || inputs.corpus || inputs.references != '' || inputs.fuzz != '' || inputs.aot }}
+        if: ${{ inputs.windows || inputs.macos || inputs.corpus || inputs.references != '' || inputs.fuzz != '' || inputs.aot || inputs.scenes }}
         run: |
-          echo "::error::bench runs alone: unset windows, macos, corpus, references, aot and fuzz"
+          echo "::error::bench runs alone: unset windows, macos, corpus, references, aot, fuzz and scenes"
           exit 1
 
       - uses: actions/checkout@v4
@@ -444,10 +444,10 @@ jobs:
       # A campaign holds its runner for its whole length, so it runs nothing else.
       - name: Inputs
         env:
-          COMBINED: ${{ inputs.windows || inputs.macos || inputs.corpus || inputs.references != '' || inputs.bench || inputs.aot }}
+          COMBINED: ${{ inputs.windows || inputs.macos || inputs.corpus || inputs.references != '' || inputs.bench || inputs.aot || inputs.scenes }}
         run: |
           if [ "$COMBINED" = true ]; then
-            echo "::error::fuzz runs alone: unset windows, macos, corpus, references, bench and aot"
+            echo "::error::fuzz runs alone: unset windows, macos, corpus, references, bench, aot and scenes"
             exit 1
           fi
           if ! [[ "$FUZZ" =~ ^[a-z0-9-]+$ ]]; then
