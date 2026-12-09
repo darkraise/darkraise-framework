@@ -36,6 +36,7 @@ import signal
 import socket
 import subprocess
 import sys
+import time
 
 REMOTE_DIRECTORY = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(REMOTE_DIRECTORY))
@@ -133,9 +134,7 @@ def _check_service(service_id, service, images_dir):
     if service.get("volumes"):
         problems.append("mounts a volume")
 
-    environment = service.get("environment") or {}
-    if isinstance(environment, list):
-        environment = dict(entry.split("=", 1) for entry in environment if "=" in entry)
+    environment = _environment(service)
     if not environment.get(PASSWORD_VARIABLE):
         problems.append(f"environment has no {PASSWORD_VARIABLE}")
 
@@ -288,6 +287,14 @@ def default_project(environ, root):
     return f"darkraise-remote-{digest[:8]}"
 
 
+def _environment(service):
+    """A service's environment as a mapping; Compose also takes a list of NAME=value entries."""
+    environment = service.get("environment") or {}
+    if isinstance(environment, list):
+        environment = dict(entry.split("=", 1) for entry in environment if "=" in entry)
+    return environment
+
+
 def identification_matches(software, version, line):
     """Whether an identification line's software version is the one the labels name."""
     match = re.fullmatch(r"SSH-2\.0-(\S+)(?: .*)?", line.rstrip("\r\n"))
@@ -304,8 +311,14 @@ def identification_matches(software, version, line):
 def read_identification(host, port, seconds):
     """The first line starting SSH- that the server at host:port sends, without its line end; tests replace it."""
     received = b""
+    deadline = time.monotonic() + seconds
     with socket.create_connection((host, port), timeout=seconds) as connection:
         while len(received) < 4096:
+            # The socket's timeout bounds one read; the deadline bounds the exchange, so a dripping peer cannot hold it.
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise socket.timeout(f"no identification within {seconds} s")
+            connection.settimeout(remaining)
             chunk = connection.recv(256)
             if not chunk:
                 break
@@ -471,6 +484,9 @@ def _ensure_images(session, document, tag, cache):
         os.makedirs(cache, exist_ok=True)
         code, output = _call(["docker", "save", "-o", archive, *images], BUILD_SECONDS)
         if code != 0:
+            # A failed save can leave a partial archive, which the cache would keep under the tag's name.
+            if os.path.exists(archive):
+                os.remove(archive)
             print(f"servers.py: the images were not saved to {archive}:\n{_tail(output)}")
 
 
@@ -507,6 +523,7 @@ def _ssh_base(service_id, known_hosts, port):
 
 
 def up(options):
+    options.services = list(dict.fromkeys(options.services))
     missing = [tool for tool in REQUIRED_TOOLS if which(tool) is None]
     if missing:
         return _refuse(f"{', '.join(missing)} not found on PATH")
@@ -522,7 +539,7 @@ def up(options):
         return _refuse(f"--project {project} is not a compose project name (a-z, 0-9, - and _, from a letter or digit)")
     service_ids = options.services or list(document["services"])
     labels = {service_id: document["services"][service_id]["labels"] for service_id in service_ids}
-    passwords = {document["services"][service_id]["environment"]["DARKRAISE_PASSWORD"] for service_id in service_ids}
+    passwords = {_environment(document["services"][service_id])[PASSWORD_VARIABLE] for service_id in service_ids}
     if len(passwords) != 1:
         return _refuse("the services do not share one DARKRAISE_PASSWORD, which the one askpass helper prints")
     password = passwords.pop()
@@ -640,6 +657,11 @@ def up(options):
         session.down()
         _remove_outputs(out)
         return 1
+    except BaseException:
+        # An interrupt or an unexpected error leaves nothing running and no key material behind either.
+        session.down()
+        _remove_outputs(out)
+        raise
 
     _, version = _call(["ssh", "-V"], STEP_SECONDS)
     print(out)

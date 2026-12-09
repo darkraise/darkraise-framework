@@ -7,8 +7,11 @@ import json
 import os
 import re
 import shutil
+import socket
 import subprocess
 import tempfile
+import threading
+import time
 import unittest
 
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -243,6 +246,8 @@ class FakeHost:
         self.build_code = 0
         self.build_output = "built\n"
         self.up_times_out = False
+        self.up_raises = None
+        self.save_code = 0
         self.down_output = ""
         self.password_proof_code = 0
         self.identifications = {PORTS[service_id]: identification(service_id) for service_id in SERVICES}
@@ -267,7 +272,10 @@ class FakeHost:
                 self.images_present = True
             return self.load_code, ""
         if command[:2] == ["docker", "save"]:
-            return 0, ""
+            if self.save_code:
+                with open(command[command.index("-o") + 1], "w", encoding="utf-8") as f:
+                    f.write("partial")
+            return self.save_code, ""
         if command[:2] == ["docker", "inspect"]:
             return 0, "".join(self.state(name) + "\n" for name in command[4:])
         if command[:3] == COMPOSE_PREFIX:
@@ -293,6 +301,8 @@ class FakeHost:
         if verb == "up":
             if self.up_times_out:
                 raise subprocess.TimeoutExpired(arguments, 1)
+            if self.up_raises is not None:
+                raise self.up_raises
             return 0, ""
         if verb == "exec":
             service_id = arguments[2]
@@ -478,6 +488,32 @@ class UpTests(ServersScriptTest):
         with open(self.out, encoding="utf-8") as f:
             self.assertEqual(["dropbear-2026.94"], [entry["id"] for entry in json.load(f)])
 
+    def test_a_repeated_service_is_started_once(self):
+        code, output = self.up("dropbear-2026.94", "dropbear-2026.94")
+        self.assertEqual(0, code, output)
+        self.assertEqual(["up", "-d", "--wait", "dropbear-2026.94"], self.host.compose_calls("up")[0][0][6:])
+        with open(self.out, encoding="utf-8") as f:
+            self.assertEqual(["dropbear-2026.94"], [entry["id"] for entry in json.load(f)])
+
+    def test_a_list_environment_is_read_like_a_mapping(self):
+        document = self.servers.load_compose()
+        for service in document["services"].values():
+            service["environment"] = [f"{name}={value}" for name, value in service["environment"].items()]
+        self.servers.load_compose = lambda: document
+        code, output = self.up()
+        self.assertEqual(0, code, output)
+
+    def test_an_unexpected_error_cleans_up_and_is_raised(self):
+        for error in (KeyboardInterrupt(), OSError("disk full")):
+            with self.subTest(type(error).__name__):
+                self.setUp()
+                self.host.up_raises = error
+                with self.assertRaises(type(error)):
+                    self.up()
+                self.assertTrue(any(command[6:] == ["down", "-v"] for command, _, _ in self.host.compose_calls("down")))
+                self.assertFalse(os.path.exists(self.out))
+                self.assertFalse(os.path.exists(self.keys))
+
     def test_failures_clean_up_and_exit_1(self):
         with self.subTest("build"):
             self.setUp()
@@ -589,6 +625,14 @@ class UpTests(ServersScriptTest):
                 self.assertEqual(1, len(self.host.compose_calls("build")))
                 self.assertEqual(["docker", "save", "-o", archive], saves()[0][:4])
 
+        with self.subTest("a failed save leaves no archive"):
+            prepare([], save_code=1)
+            code, output = self.up("--image-cache", cache)
+            self.assertEqual(0, code, output)
+            self.assertEqual(1, len(saves()))
+            self.assertFalse(os.path.exists(archive))
+            self.assertIn("not saved", output)
+
         with self.subTest("another tag is never loaded"):
             prepare(["000000000000.tar"])
             self.assertEqual(0, self.up("--image-cache", cache)[0])
@@ -676,6 +720,31 @@ class IdentificationTests(unittest.TestCase):
         for software, version, line, expected in rows:
             with self.subTest(line=line, version=version):
                 self.assertIs(expected, servers.identification_matches(software, version, line))
+
+    def test_a_dripping_peer_cannot_hold_the_read_past_its_bound(self):
+        servers = load_script()
+        listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        listener.bind(("127.0.0.1", 0))
+        listener.listen(1)
+        stop = threading.Event()
+        self.addCleanup(stop.set)
+        self.addCleanup(listener.close)
+
+        def drip():
+            connection, _ = listener.accept()
+            with connection:
+                while not stop.is_set():
+                    try:
+                        connection.sendall(b"x")
+                    except OSError:
+                        return
+                    stop.wait(0.2)
+
+        threading.Thread(target=drip, daemon=True).start()
+        started = time.monotonic()
+        with self.assertRaises(OSError):
+            servers.read_identification("127.0.0.1", listener.getsockname()[1], 1)
+        self.assertLess(time.monotonic() - started, 3)
 
 
 if __name__ == "__main__":
