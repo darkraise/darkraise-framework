@@ -33,6 +33,8 @@ internal static class ThumbnailGridTestSupport
         ListSelectionMode mode = ListSelectionMode.One
     )
     {
+        // A tooltip closed by an earlier test within the 300 ms warm window would open this grid's at once, with a window.
+        Tooltip.ResetWarmChainForTest();
         var grid = new ThumbnailGrid
         {
             Width = width,

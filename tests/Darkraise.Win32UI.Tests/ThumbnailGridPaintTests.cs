@@ -201,6 +201,46 @@ public sealed class ThumbnailGridPaintTests : IDisposable
         Assert.Equal("item 3", grid.ItemTooltipForTest?.Text);
     }
 
+    // The grid is the one target of every item's tooltip, and a click on the target cancels the tooltip's dwell.
+    [Fact]
+    public void AfterAClick_HoveringAnotherItem_StartsItsTooltipAgain()
+    {
+        var grid = MakeGrid(10);
+        Click(grid, 3);
+        Assert.False(grid.ItemTooltipForTest!.IsHoverPendingForTest);
+
+        Hover(grid, 4);
+
+        Assert.True(grid.ItemTooltipForTest.IsHoverPendingForTest);
+    }
+
+    // An open popup never reads its text again, so the next item's name needs the tooltip to close and open.
+    [Fact]
+    public void AnOpenTooltip_OpensAgainWithTheNextItemsName_WhenThePointerMovesOn()
+    {
+        var grid = MakeGrid(10);
+        try
+        {
+            Hover(grid, 3);
+            var tooltip = grid.ItemTooltipForTest!;
+            tooltip.HwndFreeOpenForTest = true;
+            var shown = new List<string?>();
+            tooltip.Opened += () => shown.Add(tooltip.Text);
+            tooltip.AdvanceHoverClockForTest(500);
+
+            Hover(grid, 4);
+            tooltip.AdvanceHoverClockForTest(500); // the whole dwell, in case the 300 ms warm window has passed
+
+            Assert.Equal(["item 3", "item 4"], shown);
+            Assert.Equal(IntPtr.Zero, tooltip.Handle);
+        }
+        finally
+        {
+            grid.OnMouseLeave();
+            Tooltip.ResetWarmChainForTest();
+        }
+    }
+
     // R18. The budget is the control's own share of a frame: the drawing context here records and draws nothing.
     [Fact]
     [Trait("Category", "Timing")]

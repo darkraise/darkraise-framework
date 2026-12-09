@@ -85,6 +85,7 @@ public class ThumbnailGrid : Control, IScrollable, IFrameTickable
     private long _lastClickTick;
     private int _lastClickIndex = -1;
     private Tooltip? _tooltip;
+    private int _tooltipIndex = -1;
 
     public ThumbnailGrid()
     {
@@ -931,8 +932,9 @@ public class ThumbnailGrid : Control, IScrollable, IFrameTickable
     }
 
     /// <summary>
-    /// Points the one tooltip at the hovered item: its whole name and, when its thumbnail failed, why. Only the text
-    /// changes between items, because assigning the target again would cancel the hover.
+    /// Points the one tooltip at the hovered item: its whole name and, when its thumbnail failed, why. Another item
+    /// or another text attaches the tooltip again: an open popup never reads its text again, and a click on the grid
+    /// cancels the dwell for good. Detaching closes it, and its warm window opens it again at once.
     /// </summary>
     private void SyncTooltip()
     {
@@ -952,12 +954,13 @@ public class ThumbnailGrid : Control, IScrollable, IFrameTickable
         }
 
         _tooltip ??= new Tooltip();
+        if (ReferenceEquals(_tooltip.Target, this) && _tooltipIndex == _hovered && _tooltip.Text == text)
+            return;
+
+        _tooltipIndex = _hovered;
         _tooltip.Text = text;
-        if (!ReferenceEquals(_tooltip.Target, this))
-        {
-            _tooltip.Target = this;
-            _tooltip.BeginHover(); // attached under the pointer: its MouseEntered has already passed
-        }
+        _tooltip.Target = this;
+        _tooltip.BeginHover(); // attached under the pointer: its MouseEntered has already passed
     }
 
     protected internal override void OnMouseDown(MouseButton button, int x, int y)
