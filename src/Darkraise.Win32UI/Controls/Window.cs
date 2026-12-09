@@ -1081,6 +1081,7 @@ public partial class Window : ContainerControl
 
     private void ArrangeClientArea(int clientW, int clientH)
     {
+        using var layoutScope = FrameTimer.EnterLayout(this);
         LastLayoutClientSize = (clientW, clientH);
 
         if (Children.Count == 0)
