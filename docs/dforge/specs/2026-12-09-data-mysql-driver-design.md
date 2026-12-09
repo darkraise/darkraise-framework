@@ -95,7 +95,9 @@ The contract keeps its shape; this epic amends it as follows, written back into 
   `Position`, `SchemaName`, `TableName`, `ColumnName` and `ConstraintName` are null (MySQL sends none of them).
 - `RowReader.LastInsertId` (`long`): the `last_insert_id` of the current statement's OK packet, 0 when it reported
   none; the PostgreSQL reader returns 0. MySQL has no `RETURNING`, so the MySQL provider reads generated keys here
-  (advisor finding 15).
+  (advisor finding 15). For a multi-row `INSERT` it is the first generated value, and 0 when the statement supplied
+  every key; a value above `long.MaxValue` (an unsigned `BIGINT` key) makes the getter throw `InvalidCastException`
+  naming `LastInsertId`.
 - `DatabaseBatch`'s documentation reads "as few round trips as the protocol allows" and states each driver's
   semantics after a failed statement (§3.4); `StatementIndex` counts only the caller's statements.
 - `MySqlSource`'s default `DatabaseLimits` sets `MaxColumns` to 4,096 (MySQL's per-table column limit); limits a
@@ -137,7 +139,8 @@ Validation uses the system trust store, or the PEM file of `SslCa`, which replac
 validation are `Trust Server Certificate=true` (none at all; together with `VerifyCA` or `VerifyFull` it throws
 `ArgumentException`) and choosing `VerifyCA`, `Preferred` or `None`. A server without `CLIENT_SSL` under `Required`
 fails with `DatabaseConnectionException` whose message names `SslMode=None`; a failed validation names the
-`SslPolicyErrors` and `SslCa`/`Trust Server Certificate`. TLS 1.2 and 1.3 only; revocation not checked (README).
+`SslPolicyErrors` and `SslCa`/`Trust Server Certificate`, and says that MySqlConnector's `Required` and `Preferred`
+do not validate while this driver's do (a stock server's self-signed certificate fails here). TLS 1.2 and 1.3 only; revocation not checked (README).
 
 **Authentication.** The plugin the server names in the handshake, or in an auth switch request, is one of:
 
@@ -157,9 +160,14 @@ An empty password sends an empty response. The nonce must be 20 bytes; another l
 password is held in the options only, sent as UTF-8 (MySQL does no normalisation), and never logged, put in a message
 or returned by `ToString` (R5).
 
-**Session setup.** After authentication the driver sends, in one write, `SET SESSION session_track_state_change=ON`
-and `SELECT @@innodb_rollback_on_timeout` (one round trip), keeping the second's value for §3.4. The driver changes
-no other session setting: `time_zone`, `sql_mode` and the isolation default stay the server's (§3.6).
+**Session setup.** After authentication the driver sends, in one write, `SET SESSION
+session_track_state_change=ON, session_track_transaction_info=STATE, autocommit=1, completion_type=NO_CHAIN` and
+`SELECT @@innodb_rollback_on_timeout` (one round trip), keeping the second's value for §3.4. `autocommit` and
+`completion_type` are pinned because the whole transaction design assumes them: a server whose configuration or
+`init_connect` turns autocommit off would otherwise leave a lone write uncommitted, report it as done and roll it
+back at the pool's idle rule (critic Blocker), and `completion_type=RELEASE` would disconnect at every `COMMIT`.
+Every statement outside a driver transaction runs with autocommit on. The driver changes no other session setting:
+`time_zone`, `sql_mode` and the isolation default stay the server's (§3.6).
 
 Every failure before the session setup completes is a `DatabaseConnectionException`; when the server reported it
 (1045 access denied, 1049 unknown database, 1040 too many connections), the `DatabaseServerException` is its inner
@@ -186,8 +194,10 @@ An ERR packet becomes `DatabaseServerException` with `ErrorNumber`, `SqlState` a
 messages quote values in many errors that are not SQLSTATE class 22 (1062 duplicate entry, 1366 incorrect value,
 1292 truncated value, 3819 check constraint), so with `Include Error Detail=false`, the default, `Exception.Message`
 holds the error number, its symbol (`ER_DUP_ENTRY`, from a table adapted from MySqlConnector's `MySqlErrorCode`) and
-the SQLSTATE, and `MessageText` is null for every error; with `Include Error Detail=true` both carry the server's text
-(A37). The README shows the cost with a sample: "Table doesn't exist" reads as `1146 ER_NO_SUCH_TABLE 42S02`.
+the SQLSTATE, and `MessageText` is null, except for an allowlist of errors whose message arguments are identifiers
+only (1046, 1049, 1050, 1051, 1054, 1060, 1061, 1091, 1146, 1305 and the plan's additions checked against the 8.4 and
+9.7 message templates), whose text both carry; a syntax error (1064) quotes SQL text near the error and is not on the
+list. With `Include Error Detail=true` every error carries the server's text (A37).
 
 `IsTransient` (true only when the server did not apply the work and the cause can clear by itself): a socket-level
 connect failure, a pool timeout, a write that failed before the command was fully sent, 1213 (deadlock), 1205 (lock
@@ -208,6 +218,10 @@ statements is met for every parameterized command, and no value is ever spliced 
 `CLIENT_MULTI_STATEMENTS` off, a command never runs more than one statement. The internal `ExecuteScriptAsync` turns
 multi-statements on with `COM_SET_OPTION` pipelined before its `COM_QUERY` and off after it (one round trip); MySQL
 stops a multi-statement query at its first error, so the ORM's prepended `RELEASE SAVEPOINT` still guards its script.
+Outside an explicit transaction a script gets the batch's wrap (below), so its DML is all-or-nothing as on
+PostgreSQL; when a statement of the wrapped script committed implicitly (an OK packet without
+`SERVER_STATUS_IN_TRANS`, DDL) before a later one failed, the error carries `OutcomeUnknown` true and `IsTransient`
+false, so a retrying strategy never replays a partly committed script (critic High 2).
 Before any I/O, a statement with more than 65,535 parameters, or a packet the driver would write above
 `Int32.MaxValue` bytes, throws `ArgumentException` naming the limit; the server's `max_allowed_packet` is not known to
 the client, so a packet above it is the server's error 1153, surfaced as such.
@@ -219,7 +233,11 @@ executes and closes each time. A cached statement executes in one round trip. Th
 statement's result are cached with it and refreshed when a `COM_STMT_EXECUTE` answer carries new metadata. An error
 1243 (unknown statement handler) drops the entry; outside an explicit transaction, and only when no row or result of
 the command has reached the caller, the command is re-run once after a fresh prepare; otherwise the error surfaces.
-The server re-prepares a statement whose tables changed by itself.
+The server re-prepares a statement whose tables changed by itself. A batch's statements beyond the cache are closed
+after the batch (the `COM_STMT_CLOSE`s lead the next write). MySQL caps prepared statements server-wide
+(`max_prepared_stmt_count`, 16,382 by default): on error 1461 the driver evicts the cache's least recently used half
+and retries the prepare once under the 1243 rule; the README gives the sizing rule (pool size × `Max Auto Prepare` ×
+application instances below the server's cap).
 
 **Batches.** The statements of a batch not yet in the cache are prepared in one write (one round trip), then every
 statement is sent in one write (one more round trip): a `COM_STMT_EXECUTE` per parameterized statement and a
@@ -246,12 +264,17 @@ transaction's first command. `ReadUncommitted`, `ReadCommitted`, `RepeatableRead
 `SET autocommit=1` in one write (the `ROLLBACK` is a no-op after a successful commit and discards the transaction
 after a failed one, so restoring autocommit never commits anything); `RollbackAsync` sends `ROLLBACK` and
 `SET autocommit=1`. Disposing an uncommitted transaction rolls it back. A transaction is **lost** after an error 1213,
-after an error 1205 when the session's `innodb_rollback_on_timeout` is on, and after the OK packet of a caller's statement inside it whose
-status lacks `SERVER_STATUS_IN_TRANS` (a raw `COMMIT`, `ROLLBACK` or DDL in the caller's SQL ended it): a lost
-transaction refuses every command with `InvalidOperationException` and writes nothing until `RollbackAsync`, and
-`CommitAsync` on it throws `DatabaseException` saying the transaction was rolled back (as PostgreSQL A13). This is
-the fix of advisor finding 8: without `autocommit=0`, the tail of a save would autocommit after a deadlock while the
-ORM reports that nothing was written.
+after an error 1205 when the session's `innodb_rollback_on_timeout` is on, and whenever the transaction-state tracker
+(`session_track_transaction_info=STATE`) reports that the current transaction was started implicitly rather than by
+the driver's `START TRANSACTION` (any other error that rolled the transaction back; critic Medium): the transaction
+was **rolled back by the server**. It is **ended by the caller** when the OK packet of a caller's statement inside it
+lacks `SERVER_STATUS_IN_TRANS` (a raw `COMMIT`, `ROLLBACK` or DDL, which commits implicitly in MySQL). Either way it
+refuses every command with `InvalidOperationException` naming which of the two happened (and, for the second, the
+statement's index) and writes nothing until `RollbackAsync`. `CommitAsync` on a transaction rolled back by the server
+throws `DatabaseException` saying so (as PostgreSQL A13); on one ended by the caller it throws `DatabaseException` with
+`OutcomeUnknown` true, saying that statement may have committed the work before it (critic High 3). This is the fix
+of advisor finding 8: without `autocommit=0`, the tail of a save would autocommit after a deadlock while the ORM
+reports that nothing was written.
 
 **Writing and reading.** As in PostgreSQL §3.3: a write that does not fit the buffer is flushed in parts while
 answers are read concurrently (the shared write pump), the command deadline and token bound every write and read,
@@ -274,7 +297,11 @@ cancel connection is not pooled. Outcomes, as PostgreSQL §3.3:
   `DatabaseTimeoutException` carries `OutcomeUnknown`, and a token's `OperationCanceledException` has a
   `DatabaseConnectionException` with `OutcomeUnknown` as inner exception.
 
-A command ends only after its timer and token registration are disposed. A kill fired for a command reaches that
+`KILL QUERY` stops one statement and a batch's later statements still run, so after a 1317 in a batch the driver
+reads the remaining answers within `Cancellation Timeout` and otherwise breaks the connection; the wrap rolls back,
+and inside an explicit transaction the transaction is marked interrupted: it refuses commands until `RollbackAsync`,
+and `CommitAsync` throws `DatabaseException` saying a timeout interrupted it (critic Medium). A command ends only after its timer and token registration
+are disposed. A kill fired for a command reaches that
 command, or a connection already closed behind it; never a later command.
 
 ### 3.5 Pooling and the state reset
@@ -292,12 +319,18 @@ server's 4031 or 1053 ERR) is discarded and its eviction logged with its reason.
 
 **The state reset** (decision 5) is pipelined with the next command when the connection ran anything since its last
 reset. `COM_RESET_CONNECTION` closes every prepared statement, so it runs only when the session is **dirty**: an OK
-packet carried the session-state-change tracker for a statement that is not the driver's own, `ExecuteScriptAsync`
-ran, or the probe of the Riskiest assumption found a case the tracker misses. The flag on the answers to the driver's
-own statements (session setup, reset, `SET autocommit`, `SET TRANSACTION`) is ignored (advisor finding 4). A dirty
-reset sends `COM_RESET_CONNECTION` then the session setup of §3.2, and empties the statement cache. A clean reset
-sends `UNLOCK TABLES` and `DO RELEASE_ALL_LOCKS()` (two `COM_QUERY`s: table locks and `GET_LOCK` locks are not
-tracked) and keeps the cache, so a warm `bykey` rent is one round trip. `Connection Reset=false` skips both. Any
+packet carried the session-state-change tracker for a statement that is not the driver's own (each statement of a
+multi-statement script answers with its own OK packet, so a script is judged by its statements, not marked dirty as
+a whole), or the probe of the Riskiest assumption found a case the tracker misses. The flag on the answers to the
+driver's own statements (session setup, reset, `SET autocommit`, `SET TRANSACTION`, `SET ROLE DEFAULT`) is ignored
+(advisor finding 4). A dirty reset sends `COM_RESET_CONNECTION` then the session setup of §3.2, and empties the
+statement cache. A clean reset sends `UNLOCK TABLES`, `DO RELEASE_ALL_LOCKS()` and `SET ROLE DEFAULT` (three
+`COM_QUERY`s: table locks, `GET_LOCK` locks and an activated role are cleared whether or not the tracker saw them;
+critic High 4) and keeps the cache, so a warm `bykey` rent is one round trip. Why a session went dirty (the
+statement index and the tracker entry) is logged at debug level once per reset, and the pool's meter gains a counter
+`darkraise.data.connection.resets`, tagged with the pool name and `kind` = `clean`|`full`. The design writes several
+commands in one write throughout, so the README says the driver needs a direct server connection and that proxies are
+untested. `Connection Reset=false` skips both. Any
 error in the reset prefix breaks the connection, and the command fails with `DatabaseConnectionException`,
 `OutcomeUnknown` true. As with PostgreSQL, an idle connection keeps what its last session left until its next use,
 and `LAST_INSERT_ID()` survives a clean reset (advisor finding 6); the README says both, and A20 pins them.
@@ -324,11 +357,13 @@ parameterless commands (§3.4), and both read the same server types:
 | `TimeOnly` | `TIME` | `TIME` within 00:00:00 to 23:59:59.999999 |
 | `TimeSpan` | `TIME` | `TIME` (−838:59:59 to 838:59:59) |
 | `DateTime` | `DATETIME` (wall clock; `Kind` `Utc` or `Unspecified`; `Local` throws `ArgumentException` naming `ToUniversalTime`) | `DATETIME`, `TIMESTAMP`, as `Unspecified` |
-| `DateTimeOffset` | `DATETIME` holding the UTC instant | `DATETIME`, `TIMESTAMP`, with offset zero (A38) |
+| `DateTimeOffset` | `DATETIME` holding the UTC instant | `DATETIME` only, with offset zero (A38) |
 
-MySQL has no type for an offset: a `DateTimeOffset` is stored as its UTC wall clock, the convention of the usual EF
-Core MySQL stack. `TIMESTAMP` values pass through the session `time_zone`, which the driver does not change; the
-README says so. Zero and partial dates (`0000-00-00`, `2026-00-10`), a value the CLR type cannot hold (an unsigned
+MySQL has no type for an offset: a `DateTimeOffset` is stored as its UTC wall clock in `DATETIME`, the convention of
+the usual EF Core MySQL stack. `TIMESTAMP` values pass through the session `time_zone`, which the driver does not
+change, so `GetDateTimeOffset` refuses a `TIMESTAMP` column with `InvalidCastException` naming `time_zone` (a session
+zone other than UTC would otherwise shift the instant silently; critic Medium), and the README says a
+`DateTimeOffset` belongs in a `DATETIME` column. Zero and partial dates (`0000-00-00`, `2026-00-10`), a value the CLR type cannot hold (an unsigned
 `BIGINT` above `long.MaxValue` read as `Int64`, a `TIME` beyond 24 h read as `TimeOnly`) and every other failed read
 throw `InvalidCastException` naming the column and the types, never the value. A `TimeSpan` beyond the `TIME` range
 and a `Local` `DateTime` throw `ArgumentException` before any I/O. Sub-microsecond ticks are truncated.
@@ -369,7 +404,9 @@ The Linux job's `DataDrivers=none` publish of the NativeAOT data test app (`.git
 becomes two publishes, `DataDrivers=postgres` and `DataDrivers=mysql`, each into its own directory before the servers
 start, both writing map files. The map check fails unless the default build's map holds `PostgresSource` and
 `MySqlSource`, the `postgres` build's holds nothing of `Darkraise.Data.Drivers.MySql`, the `mysql` build's nothing
-of `Darkraise.Data.Drivers.Postgres`, and the default binary is larger than each (R1).
+of `Darkraise.Data.Drivers.Postgres`, and the default binary is larger than each (R1). The `none` build is dropped on
+purpose (no app ships without a driver, and the one-of-two check subsumes it); the Linux job gains one NativeAOT
+publish, and its time budget is raised by the plan accordingly.
 
 ### 3.10 Tests and CI
 
@@ -393,8 +430,10 @@ of `Darkraise.Data.Drivers.Postgres`, and the default binary is larger than each
   each created MySQL container under `/etc/darkraise/` and `/docker-entrypoint-initdb.d/` (as for PostgreSQL), and the
   service's command installs the key readable by the `mysql` user and starts `mysqld` with `--ssl-ca`, `--ssl-cert`,
   `--ssl-key` and, for 8.4, `--mysql-native-password=ON`. The init script creates a `sha2` user (REQUIRE SSL), a
-  `sha2_plain` user (no TLS requirement, for the RSA path), a `native` user on 8.4, and a `sha2` user with a non-ASCII
-  password; the existing `darkraise` user stays plaintext-capable for the bench reference. The servers file announces
+  `sha2_plain` user (no TLS requirement, for the RSA path), a `native` user on 8.4, a `sha2_utf8` user with a
+  non-ASCII password, and grants `RELOAD` to the `sha2` user for A4's `FLUSH PRIVILEGES`, whose tests run in a
+  non-parallel group (it empties the server-wide authentication cache); the existing `darkraise` user stays
+  plaintext-capable for the bench reference. The servers file announces
   the CA path and the users for MySQL as it does for PostgreSQL. Both `DARKRAISE_DATA_REQUIRE` lists gain
   `mysql-9.7`; the data steps' `--minimum-expected-tests` and timeouts are set for the grown suite.
 - **Origins** (gate 9): MySqlConnector (MIT), the release tag current when the first porting task runs, named in each
@@ -412,7 +451,7 @@ of `Darkraise.Data.Drivers.Postgres`, and the default binary is larger than each
 A1. [test, high] `MySqlSource` built from an options object and from a MySqlConnector-style string naming the same server opens a connection to MySQL 8.4 and to MySQL 9.7 in CI, and `SELECT 1` returns 1 on each.
 A2. [test, neg, high] With no SslMode given, connecting to a CI server whose certificate the trust store does not accept fails with `DatabaseConnectionException` whose message names `RemoteCertificateChainErrors`, and connecting to a scripted server without `CLIENT_SSL` fails with a message containing `SslMode=None`; neither sends the password or a scramble.
 A3. [test, high] `SslMode=VerifyFull` with `SslCa` set to the CI CA connects; the same with a host name the certificate does not carry fails naming `RemoteCertificateNameMismatch`; `VerifyCA` with that host name connects; `Trust Server Certificate=true` connects without the CA, and together with `VerifyFull` throws `ArgumentException`.
-A4. [test, high] On 8.4 and 9.7, the `sha2` user authenticates over TLS by full authentication (after `FLUSH PRIVILEGES` empties the server's cache) and by fast authentication on the next connection; the `sha2_plain` user authenticates over plaintext with `Allow Public Key Retrieval=true` and with `Server RSA Public Key File`, and fails without either with a message naming both options; the `native` user authenticates on 8.4; the non-ASCII `sha2` user authenticates under the JIT host and the NativeAOT app.
+A4. [test, high] On 8.4 and 9.7, the `sha2` user authenticates over TLS by full authentication (after `FLUSH PRIVILEGES` empties the server's cache) and by fast authentication on the next connection; the `sha2_plain` user authenticates over plaintext with `Allow Public Key Retrieval=true` and with `Server RSA Public Key File`, and fails without either with a message naming both options; the `native` user authenticates on 8.4; the `sha2_utf8` user (non-ASCII password) authenticates under the JIT host and the NativeAOT app.
 A5. [test, neg, high] Over the scripted server: an auth switch to `mysql_clear_password`, `sha256_password` or an unknown plugin fails naming the plugin with no password or scramble sent for it; a malformed RSA PEM or a modulus above 16,384 bits fails the connection; a `LOCAL INFILE` request breaks the connection with `DatabaseProtocolException` and the driver opens no file.
 A6. [test, neg, high] No log line, exception message or `ToString` result produced while connecting, failing to connect, parsing a connection string, executing or failing a command contains the password, and none contains a parameter value unless `Log Parameters=true` or `Include Error Detail=true`, including a duplicate-key error whose server text quotes the value and the `InvalidCastException` and `ArgumentException` messages of §3.6.
 A7. [test, high] A server error carries `ErrorNumber` and `SqlState` (a duplicate key reads 1062 and `23000`); 1213 from a real deadlock and 1205 set `IsTransient`; a wrong password and a failed certificate validation raise `DatabaseConnectionException` with `IsTransient` false, the wrong password's server error (1045) as inner exception.
@@ -427,7 +466,7 @@ A15. [test, high] `SELECT SLEEP(10)` with a 1-second command timeout throws `Dat
 A16. [test, high] The five idle-rule cases of architecture §3.9 (the fifth with a result under `MaxDrainBytes`, plus an over-cap variant), and a sixth where a test hook holds the `KILL QUERY` until the command's result was read and the connection is then closed, each leave the next command, on whatever connection the pool hands out, seeing only its own results and no 1317.
 A17. [test, high] Sixteen tasks renting, using and returning connections from a pool of maximum size 4 for 2,000 operations end with every operation correct, no more than 4 connections open at once, and the pool idle.
 A18. [test, high] A rent that waits longer than the timeout throws `DatabaseTimeoutException` naming host, database, maximum size, connections in use and waiters; idle connections past the idle lifetime close down to the minimum size; over the scripted server, after the server sends 4031 to an idle connection, the next rent succeeds with no exception reaching the caller and the eviction is logged with its reason.
-A19. [test, high] After a session sets a session variable, sets a user variable, creates a temporary table, changes the default database, holds a `GET_LOCK` and a `LOCK TABLES`, and returns its connection, the next renter sees the defaults, no temporary table and both locks free; after a session that only executed cached parameterized DML, the next rent's execution of a cached statement is one round trip with no `COM_RESET_CONNECTION` and no `COM_STMT_PREPARE` (write hook), and so is the second rent after a dirty one.
+A19. [test, high] After a session sets a session variable, sets a user variable, creates a temporary table, changes the default database, holds a `GET_LOCK` and a `LOCK TABLES`, activates a role with `SET ROLE`, and returns its connection, the next renter sees the defaults, no temporary table, both locks free and no active role; after a session that only executed cached parameterized DML, the next rent's execution of a cached statement is one round trip with no `COM_RESET_CONNECTION` and no `COM_STMT_PREPARE` (write hook), and so is the second rent after a dirty one.
 A20. [test, high] An idle pooled connection whose last session took `GET_LOCK('a', 0)` holds it until the connection's next use, after which it is free, and after a clean reset `LAST_INSERT_ID()` returns the previous session's value (the documented differences of §3.5).
 A21. [test, neg, high] Each fuzz target runs its committed seeds with no exception other than a `DatabaseException` subclass (and, for the values target only, `InvalidCastException`), no hang beyond the oracle's bound, and no `DatabaseBuffers` request above the limits it set.
 A22. [test, neg, high] A logical packet, row, field or column count one above its `DatabaseLimits` cap fails with `DatabaseProtocolException` naming the limit property, its value and the declared size before a buffer of that size is requested; a packet with a wrong sequence id fails the same way.
@@ -445,24 +484,34 @@ A33. [test, high] A `CALL` of a procedure returning two result sets reads both t
 A34. [test, high] An `INSERT` into a table with an `AUTO_INCREMENT` key reports `LastInsertId` equal to the generated key, for a command and for each statement of a batch; the PostgreSQL reader reports 0.
 A35. [test, high] By default an `UPDATE` that sets a column to the value it already holds reports `RecordsAffected` 1 (rows matched); with `Use Affected Rows=true` it reports 0.
 A36. [test, neg, high] Over a loopback scripted server with small socket buffers, a batch whose requests and answers each exceed 1 MiB completes, and against a server that never reads it fails with `DatabaseTimeoutException` at the command timeout.
-A37. [test, neg, medium] With `Include Error Detail=false`, the default, every MySQL server error has `MessageText` null and an `Exception.Message` holding only the error number, its symbol and the SQLSTATE (a missing table reads `1146 ER_NO_SUCH_TABLE 42S02`); with `Include Error Detail=true` both carry the server's text. Q: MySQL quotes values in many error kinds beyond SQLSTATE class 22, so this hides every server text by default, stricter than the PostgreSQL driver, which hides class 22 only. Is hiding every MySQL message by default right?
-A38. [test, medium] A `DateTimeOffset` parameter is stored as its UTC wall clock in `DATETIME`, and `GetDateTimeOffset` reads `DATETIME` and `TIMESTAMP` with offset zero (`2026-12-09T10:00+07:00` reads back as `2026-12-09T03:00+00:00`). Q: MySQL has no offset type; is the UTC-instant convention of the usual EF Core MySQL stack wanted, rather than refusing `DateTimeOffset` for MySQL?
-A39. [test, medium] A command without parameters runs through `COM_QUERY` with text-format results (one round trip, no prepare), and a command with parameters through `COM_STMT_PREPARE`/`COM_STMT_EXECUTE` with binary results (write hook shows each). Q: R33 names the binary protocol with prepared statements; is the text protocol for parameterless commands acceptable (no value ever enters SQL text, and it saves a prepare round trip per rent when the cache is cold)?
+A37. [test, neg, medium] With `Include Error Detail=false`, the default, a MySQL server error outside the identifier-only allowlist of §3.3 (a duplicate key, 1062) has `MessageText` null and an `Exception.Message` holding only the error number, its symbol and the SQLSTATE, while an allowlisted one (1146, missing table) carries the server's text naming the table; with `Include Error Detail=true` every error carries its text. Q: MySQL quotes values in many error kinds beyond SQLSTATE class 22; is the allowlist right (Recommended), or hide every MySQL message by default, or hide only classes 22 and 23 as the PostgreSQL driver hides class 22?
+A38. [test, medium] A `DateTimeOffset` parameter is stored as its UTC wall clock in `DATETIME`, and `GetDateTimeOffset` reads `DATETIME` with offset zero (`2026-12-09T10:00+07:00` reads back as `2026-12-09T03:00+00:00`) and refuses a `TIMESTAMP` column with `InvalidCastException` naming `time_zone`. Q: MySQL has no offset type; is the UTC-instant convention of the usual EF Core MySQL stack wanted, rather than refusing `DateTimeOffset` for MySQL?
+A39. [test, medium] A command without parameters runs through `COM_QUERY` with text-format results (one round trip, no prepare), and a command with parameters through `COM_STMT_PREPARE`/`COM_STMT_EXECUTE` with binary results (write hook shows each). Q: R33 names the binary protocol with prepared statements; is the text protocol for parameterless commands acceptable (no value ever enters SQL text, and it saves a prepare round trip per rent when the cache is cold), or prepare every command, which needs one decoder set and one fuzz target fewer and drops A8's cross-protocol check, at one prepare round trip the first time each parameterless statement runs on a connection?
 A40. [test, neg, high] A scripted MariaDB handshake (`5.5.5-10.11.6-MariaDB`) and a 5.7 handshake each fail with `DatabaseConnectionException` naming the server version, before any credential is sent.
+A41. [test, neg, high] With the server's global `init_connect` set to `SET autocommit=0` (a non-parallel test that restores it in `finally`), a lone `INSERT` through a pooled connection is visible from another session after the connection returns to the pool, and `@@completion_type` reads `NO_CHAIN` in a driver session.
+A42. [test, neg, high] Outside a transaction, a two-statement script whose second statement fails leaves no row of the first; a script whose first statement is DDL and whose second fails reports `OutcomeUnknown` true and `IsTransient` false.
+A43. [test, neg, high] Inside a driver transaction, a caller's `ALTER TABLE` ends it: the next command throws `InvalidOperationException` naming the statement index, and `CommitAsync` throws `DatabaseException` with `OutcomeUnknown` true; a transaction rolled back by a deadlock instead throws from `CommitAsync` with `OutcomeUnknown` false.
+A44. [test, high] A batch of three `SELECT SLEEP(2)` statements with a 3-second command timeout throws `DatabaseTimeoutException`, leaves no statement running past `Cancellation Timeout` after it, and the next command on a connection from the same pool sees only its own result; inside an explicit transaction the transaction then refuses commands until rolled back.
+A45. [test, high] Over the scripted server, a prepare answered with 1461 evicts half of the cache and succeeds on its retry; statements of a batch beyond `Max Auto Prepare` are closed after the batch (write hook shows the `COM_STMT_CLOSE`s leading the next write).
 
-## Riskiest assumption
+## Critic findings
 
-That the session-state tracker reports every session change a renter can leave behind, except what the clean reset
-clears unconditionally (table locks, `GET_LOCK` locks), and is never raised by the driver's own prepares and
-executes of ordinary statements, on 8.4 and 9.7: the warm-rent path of one round trip (§3.5) and with it the `bykey`
-ratio rest on it. Evidence: none yet; unverified — the plan's first server task verifies it with a probe on both
-servers, reading the tracker on the OK packet of the first `COM_STMT_EXECUTE` after a fresh prepare (a change marked
-by the prepare would surface there), and covering `SET SESSION`, `SET @v`, `SELECT @v := 1`, `CREATE TEMPORARY TABLE`,
-`USE`, a one-shot `SET TRANSACTION ISOLATION LEVEL`, `HANDLER … OPEN`, a `CALL` doing each of these, and a renter
-turning `session_track_state_change` off or changing `session_track_system_variables` (advisor finding 5). A case the
-tracker misses joins the clean reset's unconditional statements if one clears it, and otherwise sends the design to
-the fallback of §3.5, reported to the owner with the measured ratio.
+Architecture critic, 2026-12-09 (`.dforge/critic-2026-12-09-data-mysql-driver-design-report.md`): 1 Blocker, 3 High,
+7 Medium, 6 Nit; every Blocker and High finding is fixed in the spec.
 
-Second, from the programme risk "Driver speed": that a BCL-only driver reaches 1.2x of MySql.Data on the driver rows
-with zero allocation per row. Evidence: none yet; the plan's first task that reads rows runs `bykey` and `list`
-locally against `mysql-8.4` before the remaining codecs, the pool and TLS are built, and above 2x stops for a ruling.
+- Blocker, autocommit inherited from the server: the session setup pins `autocommit=1` and `completion_type=NO_CHAIN`
+  (§3.2, A41).
+- High, a failed script partly committed yet transient: scripts outside a transaction get the batch's wrap; an
+  implicit commit before the failure sets `OutcomeUnknown` (§3.4, A42).
+- High, a transaction ended by the caller's `COMMIT` or DDL reported as rolled back: two lost states, the second
+  with `OutcomeUnknown` (§3.4, A43).
+- High, the reset probe misses `SET ROLE`, `LOCK INSTANCE`, `XA`, SQL `PREPARE`, character sets: added to the probe,
+  `SET ROLE DEFAULT` joins the clean reset (§3.5, Riskiest assumption, A19).
+- Medium, taken: the transaction-state tracker detects other whole-transaction rollbacks (§3.2, §3.4); a timeout in
+  the middle of a batch (§3.4, A44); `max_prepared_stmt_count` and 1461 (§3.4, A45); a script no longer marks the
+  session dirty as a whole (§3.5); the reset's reason logged and counted (§3.5); `TIMESTAMP` refused by
+  `GetDateTimeOffset` (§3.6, A38); the identifier-only allowlist offered as A37's recommended answer (§3.3).
+- Nit, taken: `LastInsertId` for multi-row inserts and unsigned keys (§3.1); the prepare-everything alternative named
+  in A39; direct server connection stated in the README (§3.5); A4's `FLUSH PRIVILEGES` in a non-parallel group with
+  `RELOAD` and a distinct `sha2_utf8` user (§3.10); the dropped `none` build stated (§3.9); the validation message
+  names MySqlConnector's non-validating modes (§3.2).
