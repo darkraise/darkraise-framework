@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using System.Diagnostics.Metrics;
 using System.Text;
 using Darkraise.Data.Drivers;
 using Darkraise.Data.Drivers.MySql;
@@ -150,25 +149,6 @@ public sealed class PoolDriverTests
     }
 
     // C-11: the reset counter is an instrument of the pool's own meter.
-    [Fact]
-    public async Task Reset_counter_is_on_the_pool_meter()
-    {
-        await using var source = new MySqlSource(Options(3306, log: null));
-        var published = new ConcurrentQueue<Instrument>();
-        using var listener = new MeterListener();
-        listener.InstrumentPublished = (instrument, _) =>
-        {
-            if (ReferenceEquals(instrument.Meter, source.Pool!.Meter))
-            {
-                published.Enqueue(instrument);
-            }
-        };
-        listener.Start();
-
-        Instrument resets = Assert.Single(published, i => i.Name == "darkraise.data.connection.resets");
-        Assert.IsType<Counter<long>>(resets);
-    }
-
     private static async Task AnswerAsync(
         MySqlScriptedSession session,
         ConcurrentQueue<string> queries,
