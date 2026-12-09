@@ -11,6 +11,8 @@ internal static class SceneCatalog
     internal static IReadOnlyList<SceneDefinition> All { get; } =
     [
         new SceneDefinition("cards-50", 200, CardsScene.Build),
+        new SceneDefinition("list-scroll", 200, ListScrollScene.Build),
+        new SceneDefinition("animation", 200, AnimationScene.Build),
         new SceneDefinition("code-edit-10mb", 50, CodeEditScene.Build),
         new SceneDefinition("grid-sort-100k", 50, GridSortScene.Build),
     ];

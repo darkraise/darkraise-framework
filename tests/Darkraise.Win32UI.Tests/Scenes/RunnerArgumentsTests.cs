@@ -97,7 +97,9 @@ public class RunnerArgumentsTests
         );
 
         Assert.Equal(0, code);
-        Assert.Equal(SceneCatalog.Ids, output.ToString().Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries));
+        var lines = output.ToString().Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal(SceneCatalog.Ids, lines);
+        Assert.Equal(["cards-50", "list-scroll", "animation", "code-edit-10mb", "grid-sort-100k"], lines);
         Assert.Empty(error.ToString());
         Assert.Equal(0, started);
     }
