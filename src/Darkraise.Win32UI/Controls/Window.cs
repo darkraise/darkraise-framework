@@ -923,6 +923,10 @@ public partial class Window : ContainerControl
     {
         ThemeManager.TokensChanged += ApplyWindowTheme;
         MotionSettings.Changed += OnMotionSettingsChanged;
+        // A close retired the timer; showing the window again restores "on exactly while subscribed".
+        FrameTimer.Revive();
+        if (_frameTimed is not null)
+            FrameTimer.TurnOn();
     }
 
     /// <summary>
