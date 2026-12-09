@@ -28,6 +28,7 @@ public sealed class FuzzHarnessAcceptanceTests
         "tga-decode",
         "pnm-decode",
         "qoi-decode",
+        "icc-profile",
         "tiff-ifd",
         "riff",
         "isobmff",
@@ -111,6 +112,14 @@ public sealed class FuzzHarnessAcceptanceTests
             if (id.StartsWith("data-", StringComparison.Ordinal))
             {
                 Assert.Equal(new[] { "Darkraise.Data.Drivers" }, prefixes);
+                Assert.False(item.GetProperty("selfTest").GetBoolean());
+                continue;
+            }
+
+            // The colour target instruments the colour module; IccProfileTargetTests pins the rest of it.
+            if (id == "icc-profile")
+            {
+                Assert.Equal(new[] { "Darkraise.Imaging.Color" }, prefixes);
                 Assert.False(item.GetProperty("selfTest").GetBoolean());
                 continue;
             }

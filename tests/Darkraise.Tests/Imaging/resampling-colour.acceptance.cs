@@ -3,6 +3,7 @@ using Darkraise.Imaging.Tests.Codecs;
 using Darkraise.Imaging.Tests.Color;
 using Darkraise.Imaging.Tests.Conformance;
 using Darkraise.Imaging.Tests.Formats;
+using Darkraise.Imaging.Tests.Fuzzing;
 using Darkraise.Imaging.Tests.Resampling;
 using Darkraise.Imaging.Tests.Transforms;
 using Xunit;
@@ -263,6 +264,17 @@ public sealed class ResamplingColourAcceptanceTests
     [Fact]
     public void A25_TheColourAndResamplingModulesKeepTheirLayer() =>
         new CodecArchitectureAcceptanceTests().The_colour_and_resampling_modules_keep_their_layer();
+
+    // The local half: the target is registered with its store and its seeds reach a transform. The 61-minute campaign
+    // and fuzz_floor.py's "met" are recorded by the epic's last task.
+    [Fact]
+    public void A27_TheIccProfileTargetIsRegisteredAndItsSeedsReachATransform()
+    {
+        var target = new IccProfileTargetTests(TestContext.Current.TestOutputHelper!);
+        target.The_target_is_registered_with_its_budgets();
+        target.Every_seed_reaches_a_transform_or_a_format_exception();
+        target.An_unexpected_exception_is_a_finding();
+    }
 }
 
 // The facts that run the engine. Its saves and exports go through the atomic writer, whose fault injection counts
