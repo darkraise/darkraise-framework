@@ -53,3 +53,34 @@ Lists are in the server's order. The key exchange list keeps the pseudo-names th
 
 Dropbear is the server that constrains `Modern` most: the transport epic must ship ChaCha20-Poly1305 with strict key
 exchange, or this server cannot be reached under the default profile.
+
+## `MLKem.IsSupported` per runner
+
+One row per runner label of `ci.yml` and `portable-tests.yml`, read from the `platform:` line of
+`Platform_reports_what_the_kernels_depend_on` in each run's step log.
+
+| Runner label | Host read | `MLKem.IsSupported` | OS, architecture | Run |
+|---|---|---|---|---|
+| `ubuntu-24.04` | NativeAOT (`Framework tests (linux-x64)`) | false | Ubuntu 24.04.5 LTS, X64 | 48259527503, 48264318298 (push) |
+| `ubuntu-24.04` | JIT (`Framework tests (JIT)`) | not read | — | none: in both push runs the step failed on the flaky `Ep04GitProcessExecutionAcceptanceTests` before its `grep`; the spike measured false (`docs/dforge/notes/2026-12-08-remote-crypto-spike.md`) |
+| `ubuntu-24.04-arm` | NativeAOT (`Framework tests (linux-arm64)`) | false | Ubuntu 24.04.5 LTS, Arm64 | 48259567494 (`aot=true` dispatch) |
+| `windows-latest` | NativeAOT (`Framework tests (win-x64)`) | **true** | Microsoft Windows 10.0.26100, X64 | 48259567494 (`aot=true` dispatch) |
+| `macos-latest` | NativeAOT (`Framework tests (osx-arm64)`) | false | macOS 26.7.2, Arm64 | 48259567494 (`aot=true` dispatch) |
+
+Only the hosted Windows runner has a platform ML-KEM, so row 4's cross-check of the managed ML-KEM against `MLKem`
+runs on the Windows legs and is a skipped test on every Linux and macOS runner.
+
+## The last run
+
+- Push run 48264318298 (`34133ce` on `feat/remote`, 2026-12-09) is the gates' evidence: both caches hit; `Start
+  remote servers`, `Remote offers`, `Remote client audit`, `Remote tests (JIT)` and `Remote tests (linux-x64)` (4
+  tests each: the three servers' identification rows and the announcement test), `Remote runs agree` and `Stop remote
+  servers` are green (A7, A11, A17).
+- The job is red only on tests outside this epic, the same as on `feat/remote`'s base: the timing-dependent
+  `Ep04GitProcessExecutionAcceptanceTests` (a12, and a7 in this run) and the `TestingPlatformToolingAcceptance` tests
+  it cascades into (a1, a7, a14), `TestingPlatformToolingAcceptance` a10, `PngApngQaAcceptanceTests` a27 (two),
+  `MalformedCorpusTests.MimetypeDeclaresUndersized_RejectedByReadCappedOvershootGuard` and
+  `GifCodecQaAcceptanceTests` a25.
+- The previous push run 48259527503 (`4ed9c74`) showed the stand-in client (`OpenSSH_9.6p1 Ubuntu-3ubuntu13.20`)
+  differing from Task 8's written fixtures in its banner, ssh-audit's notes and the listener port, with identical
+  algorithm lists; `34133ce` replaced the fixtures with the artifact's raw outputs.
