@@ -455,6 +455,8 @@ public static class BehaviourSuite
         Test(Behaviour.MySql.ResetProbe.Mysql_reset_probe_preconditions, "mysql"),
         Test(Behaviour.MySql.Tls.Mysql_tls_default_mode_validates, "mysql"),
         Test(Behaviour.MySql.Tls.Mysql_tls_modes, "mysql"),
+        Test(Behaviour.MySql.Authenticating.Mysql_authenticating_full_authentication_paths, "mysql"),
+        Test(Behaviour.MySql.Authenticating.Mysql_authenticating_fast_and_native, "mysql"),
 #endif
     ];
 
