@@ -10,9 +10,6 @@ namespace Darkraise.Data.Drivers.MySql;
 [Experimental("DRDATA001")]
 internal sealed class MySqlBatch(MySqlConnection connection) : DatabaseBatch
 {
-    private const int UnknownStatementHandler = 1243;
-    private const int NeedReprepare = 1615;
-
     private readonly List<(string Sql, MySqlParameterWriter Parameters)> _statements = [];
     private readonly int _lease = connection.Lease;
 
@@ -61,7 +58,7 @@ internal sealed class MySqlBatch(MySqlConnection connection) : DatabaseBatch
 
     // The reader dropped the statement from the cache and read every answer, so the connection is idle.
     private bool Reruns(DatabaseServerException e) =>
-        e.ErrorNumber is UnknownStatementHandler or NeedReprepare
+        e.ErrorNumber is ErrorCodes.UnknownStatementHandler or ErrorCodes.NeedReprepare
         && !e.OutcomeUnknown
         && !connection.InTransaction
         && !connection.IsBroken;

@@ -48,12 +48,15 @@ public sealed class ScriptTests
     }
 
     // The third row: an error that rolled the wrap's transaction back (a deadlock) leaves the answer to COM_SET_OPTION
-    // without SERVER_STATUS_IN_TRANS, which is no implicit commit.
+    // without SERVER_STATUS_IN_TRANS, which is no implicit commit. Unless an OK already showed an implicit commit, a DO 0
+    // leads the rolling-back write: its answer without SERVER_STATUS_IN_TRANS (the fourth row) is a DDL statement that
+    // committed before it failed, or the error's own rollback.
     [Theory]
-    [InlineData(InTransaction, InTransaction, false)]
-    [InlineData(Autocommit, InTransaction, true)]
-    [InlineData(InTransaction, Autocommit, false)]
-    public async Task Failed_script_rolls_back(ushort firstStatus, ushort afterStatus, bool committedBefore)
+    [InlineData(InTransaction, InTransaction, InTransaction, false)]
+    [InlineData(Autocommit, InTransaction, (ushort)0, true)]
+    [InlineData(InTransaction, Autocommit, InTransaction, false)]
+    [InlineData(InTransaction, InTransaction, Autocommit, true)]
+    public async Task Failed_script_rolls_back(ushort firstStatus, ushort afterStatus, ushort probeStatus, bool committedBefore)
     {
         var writes = new List<byte[]>();
         byte[] script = Join(
@@ -62,6 +65,7 @@ public sealed class ScriptTests
             Packet(1, Ok(1, (ushort)(firstStatus | MoreResults))),
             Packet(2, [0xFF], UInt16(1062), "#23000"u8.ToArray(), "Duplicate entry"u8.ToArray()),
             SetOptionAnswer(afterStatus),
+            probeStatus == 0 ? [] : OkAnswer(probeStatus),
             RollbackAnswers()
         );
         await using MySqlConnection connection = Connection(script, writes);
@@ -75,7 +79,10 @@ public sealed class ScriptTests
         Assert.False(committedBefore && error.IsTransient);
         Assert.False(connection.IsBroken);
         Assert.Equal(2, writes.Count);
-        Assert.Equal(["ROLLBACK", "SET autocommit=1"], Queries(writes[1]));
+        Assert.Equal(
+            probeStatus == 0 ? ["ROLLBACK", "SET autocommit=1"] : ["DO 0", "ROLLBACK", "SET autocommit=1"],
+            Queries(writes[1])
+        );
     }
 
     [Fact]

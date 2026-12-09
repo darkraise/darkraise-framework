@@ -60,6 +60,16 @@ internal static class DriverLog
         }
     }
 
+    // A reader disposed before its command's end settled what the caller did not read (spec §3.4): an error it dropped,
+    // which rolled a batch's wrap back, or a drain past its bound, which closes the connection.
+    internal static void DrainSettled(MySqlSourceOptions options, string outcome)
+    {
+        if (Enabled(options, LogLevel.Warning, out ISimpleLogger? logger))
+        {
+            logger.Log(LogLevel.Warning, $"A reader of a command to {Target(options)} was disposed early: {outcome}.");
+        }
+    }
+
     // Spec §3.5's per-rent reset, once per reset; cause names what the previous rent left, when an answer showed it.
     internal static void Reset(MySqlSourceOptions options, string? cause)
     {

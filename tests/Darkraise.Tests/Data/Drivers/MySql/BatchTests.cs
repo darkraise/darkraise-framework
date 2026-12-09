@@ -83,6 +83,7 @@ public sealed class BatchTests
             PrefixAnswers(),
             OkAnswer(1, InTransaction),
             Err(1243),
+            ProbeAnswer(InTransaction),
             RollbackAnswers(),
             PrepareAnswer(3, parameters: 1),
             PrefixAnswers(),
@@ -100,7 +101,7 @@ public sealed class BatchTests
 
         Assert.Equal([ComStmtPrepare, ComStmtPrepare], Commands(writes[0]));
         Assert.Equal([ComQuery, ComQuery, ComStmtExecute, ComStmtExecute], Commands(writes[1]));
-        Assert.Equal(["ROLLBACK", "SET autocommit=1"], Queries(writes[2]));
+        Assert.Equal(["DO 0", "ROLLBACK", "SET autocommit=1"], Queries(writes[2]));
         Assert.Equal([ComStmtPrepare], Commands(writes[3]));
         Assert.Equal("INSERT INTO b VALUES (?)", Encoding.UTF8.GetString(Payloads(writes[3])[0].AsSpan(1)));
         Assert.Equal([ComQuery, ComQuery, ComStmtExecute, ComStmtExecute], Commands(writes[4]));
@@ -116,11 +117,13 @@ public sealed class BatchTests
             PrefixAnswers(),
             OkAnswer(1, InTransaction),
             Err(1243),
+            ProbeAnswer(InTransaction),
             RollbackAnswers(),
             PrepareAnswer(3, parameters: 1),
             PrefixAnswers(),
             OkAnswer(1, InTransaction),
             Err(1243),
+            ProbeAnswer(InTransaction),
             RollbackAnswers()
         );
         await using (MySqlConnection connection = Connection(twice, writes))
@@ -136,7 +139,7 @@ public sealed class BatchTests
             Assert.False(connection.IsBroken);
         }
 
-        Assert.Equal(["ROLLBACK", "SET autocommit=1"], Queries(writes[^1]));
+        Assert.Equal(["DO 0", "ROLLBACK", "SET autocommit=1"], Queries(writes[^1]));
     }
 
     [Fact]
@@ -205,6 +208,42 @@ public sealed class BatchTests
         Assert.Equal(["ROLLBACK", "SET autocommit=1"], Queries(writes[^1]));
     }
 
+    // A DDL statement commits the wrap's transaction before it runs, and its ERR carries no status: with no answer
+    // behind it, the DO 0 leading the rolling-back write tells whether the transaction survived the error. Without
+    // SERVER_STATUS_IN_TRANS the INSERT before it may stand, so a lock wait timeout is no longer transient.
+    [Theory]
+    [InlineData(InTransaction, false)]
+    [InlineData(Autocommit, true)]
+    public async Task Failure_that_ended_the_wrap_is_outcome_unknown(ushort probeStatus, bool committedBefore)
+    {
+        var writes = new List<byte[]>();
+        byte[] script = Join(
+            PrepareAnswer(1, parameters: 1),
+            PrepareAnswer(2),
+            PrefixAnswers(),
+            OkAnswer(1, InTransaction),
+            Err(1205),
+            ProbeAnswer(probeStatus),
+            RollbackAnswers()
+        );
+        await using (MySqlConnection connection = Connection(script, writes))
+        {
+            DatabaseBatch batch = connection.CreateBatch();
+            batch.Add("INSERT INTO orders VALUES (?)").Add(1);
+            batch.Add("ALTER TABLE t ADD c INT");
+            DatabaseServerException error = await Assert.ThrowsAsync<DatabaseServerException>(() =>
+                batch.ExecuteAsync().AsTask()
+            );
+            Assert.Equal(1, error.StatementIndex);
+            Assert.Equal(1205, error.ErrorNumber);
+            Assert.Equal(committedBefore, error.OutcomeUnknown);
+            Assert.Equal(!committedBefore, error.IsTransient);
+            Assert.False(connection.IsBroken);
+        }
+
+        Assert.Equal(["DO 0", "ROLLBACK", "SET autocommit=1"], Queries(writes[^1]));
+    }
+
     [Fact]
     public async Task Early_disposed_reader_closes_the_wrap()
     {
@@ -216,7 +255,7 @@ public sealed class BatchTests
                 PrepareAnswer(2, parameters: 1),
                 PrefixAnswers(),
                 BinaryRows([Column("v", Long)], [BinaryLong(1), BinaryLong(2), BinaryLong(3)]),
-                secondFails ? Err(1062) : OkAnswer(1, InTransaction),
+                secondFails ? Join(Err(1062), ProbeAnswer(InTransaction)) : OkAnswer(1, InTransaction),
                 secondFails ? RollbackAnswers() : CommitAnswers()
             );
             await using (MySqlConnection connection = Connection(script, writes))
@@ -232,7 +271,7 @@ public sealed class BatchTests
             }
 
             Assert.Equal(
-                secondFails ? ["ROLLBACK", "SET autocommit=1"] : ["COMMIT", "ROLLBACK", "SET autocommit=1"],
+                secondFails ? ["DO 0", "ROLLBACK", "SET autocommit=1"] : ["COMMIT", "ROLLBACK", "SET autocommit=1"],
                 Queries(writes[^1])
             );
         }
@@ -355,7 +394,6 @@ public sealed class BatchTests
 
             await server.WhenScriptsCompleteAsync().WaitAsync(timeout.Token);
             Assert.True(received > 1024 * 1024, $"the batch sent {received} bytes");
-            Assert.True(rows * value.Length > 1024 * 1024);
         }
 
         // A server that never reads: the write stops at the command timeout.
@@ -613,6 +651,9 @@ public sealed class BatchTests
     private static byte[] CommitAnswers() => Join(OkAnswer(0, 0), OkAnswer(0, 0), OkAnswer(0, Autocommit));
 
     private static byte[] RollbackAnswers() => Join(OkAnswer(0, 0), OkAnswer(0, Autocommit));
+
+    // The DO 0 ahead of a rolling-back write after an error no answer settled.
+    private static byte[] ProbeAnswer(ushort status) => OkAnswer(0, status);
 
     private static byte[] Err(int error) => Packet(1, [0xFF], UInt16((ushort)error), "#HY000"u8.ToArray(), "refused"u8.ToArray());
 

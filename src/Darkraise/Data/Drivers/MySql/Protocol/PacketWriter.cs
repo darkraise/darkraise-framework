@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
+using System.Security.Cryptography;
 
 namespace Darkraise.Data.Drivers.MySql.Protocol;
 
@@ -30,6 +31,13 @@ internal sealed class PacketWriter : IDisposable
     {
         _length = 0;
         _packetStart = -1;
+    }
+
+    // Clear, zeroing what was written first.
+    public void Erase()
+    {
+        CryptographicOperations.ZeroMemory(_buffer.AsSpan(0, _length));
+        Clear();
     }
 
     public void Dispose()

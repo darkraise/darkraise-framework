@@ -203,8 +203,9 @@ internal sealed class MySqlRowReader : RowReader
             return data[0] != 0;
         }
 
-        TextCodecs.TryReadInt64(data, column.IsUnsigned, out long value);
-        return value != 0;
+        return TextCodecs.TryReadInt64(data, column.IsUnsigned, out long value)
+            ? value != 0
+            : throw OutOfRange(ordinal, nameof(GetBoolean));
     }
 
     public override short GetInt16(int ordinal)
@@ -388,6 +389,11 @@ internal sealed class MySqlRowReader : RowReader
                 if (past && !kill)
                 {
                     _connection.Break();
+                    DriverLog.DrainSettled(
+                        _connection.Options,
+                        "the rest of its answer ran past Max Drain Bytes or the Cancellation Timeout, so the connection is closed"
+                            + (_wrap is null ? "" : " and the batch's transaction ends uncommitted")
+                    );
                     break;
                 }
 
@@ -420,6 +426,14 @@ internal sealed class MySqlRowReader : RowReader
         catch (Exception e) when ((e is DatabaseException or OperationCanceledException) && !ReferenceEquals(e, _commitFailure))
         {
             // A server error ended the command and left the connection idle; any other failure has broken it.
+            if (_wrap is not null && e is DatabaseServerException dropped)
+            {
+                DriverLog.DrainSettled(
+                    _connection.Options,
+                    $"a statement it had not read failed ({dropped.Message}), so the batch's transaction was rolled back"
+                        + (_wrap.MayHaveCommitted ? ", though a statement that committed implicitly may stand" : "")
+                );
+            }
         }
         finally
         {
@@ -521,7 +535,7 @@ internal sealed class MySqlRowReader : RowReader
         _state = State.Finished;
         _row = default;
         int index = _index;
-        bool committed = _wrap?.CommittedImplicitly == true;
+        bool committed = _wrap?.MayHaveCommitted == true;
         if (error.ErrorNumber == ErrorCodes.PacketTooLarge)
         {
             _connection.Break();
@@ -559,7 +573,7 @@ internal sealed class MySqlRowReader : RowReader
         if (_wrap is not null)
         {
             await _wrap.CloseAsync(_connection, commit: false, cancellationToken).ConfigureAwait(false);
-            committed = _wrap.CommittedImplicitly;
+            committed = _wrap.MayHaveCommitted;
         }
         else if (error.ErrorNumber == ErrorCodes.QueryInterrupted)
         {
@@ -852,9 +866,13 @@ internal sealed class MySqlRowReader : RowReader
         }
     }
 
-    // One statement of a batch: whether its answer is binary, its cached entry (null for a refused one sent through
-    // COM_QUERY), and the sequence id its answer starts with.
-    internal readonly record struct Statement(bool Binary, PreparedStatements.Entry? Entry, byte AnswerSequence);
+    // One statement of a batch: its cached entry (null for a refused one sent through COM_QUERY) and the sequence id its
+    // answer starts with.
+    internal readonly record struct Statement(PreparedStatements.Entry? Entry, byte AnswerSequence)
+    {
+        // A statement the server refused to prepare runs through COM_QUERY, whose rows are text.
+        public bool Binary => Entry is not null;
+    }
 
     private int CheckOrdinal(int ordinal)
     {

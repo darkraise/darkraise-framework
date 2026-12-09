@@ -70,6 +70,40 @@ public static class Batches
                         .ConfigureAwait(false),
                     "the table the implicit commit kept"
                 );
+
+                // A CREATE TABLE of an existing table commits before it fails (1050), so the INSERT ahead of it stands,
+                // in a batch and in a script alike.
+                DatabaseBatch late = connection.CreateBatch();
+                late.Add($"INSERT INTO {table} VALUES (?)").Add(4);
+                late.Add($"CREATE TABLE {created} (id INT)");
+                DatabaseServerException failedDdl = await Check
+                    .ThrowsAsync<DatabaseServerException>(
+                        () => late.ExecuteAsync(cancellationToken).AsTask(),
+                        "a batch whose last statement is DDL that fails after its implicit commit"
+                    )
+                    .ConfigureAwait(false);
+                Check.Equal(1050, failedDdl.ErrorNumber, "the failing DDL's error number");
+                Check.True(failedDdl.OutcomeUnknown, "DDL that committed before failing makes the outcome unknown");
+                Check.True(!failedDdl.IsTransient, "DDL that committed before failing is not transient");
+                DatabaseServerException failedScript = await Check
+                    .ThrowsAsync<DatabaseServerException>(
+                        () =>
+                            connection
+                                .ExecuteScriptAsync(
+                                    $"INSERT INTO {table} VALUES (5); CREATE TABLE {created} (id INT)",
+                                    cancellationToken
+                                )
+                                .AsTask(),
+                        "a script whose DDL fails after its implicit commit"
+                    )
+                    .ConfigureAwait(false);
+                Check.True(failedScript.OutcomeUnknown, "a script's DDL that committed before failing");
+                Check.Equal(
+                    2L,
+                    await CountAsync(connection, $"SELECT COUNT(*) FROM {table} WHERE id IN (4, 5)", cancellationToken)
+                        .ConfigureAwait(false),
+                    "the rows the failing DDL's implicit commit kept"
+                );
             }
             finally
             {

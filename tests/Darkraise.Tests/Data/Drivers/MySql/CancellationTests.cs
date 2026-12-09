@@ -75,8 +75,11 @@ public sealed class CancellationTests
             }
         );
 
+        // The Cancellation Timeout bounds the kill connection's open and login as well as the wait after the kill, so
+        // 500 ms failed on a loaded host with the kill never sent. An outcome that answers once the kill arrives ends on
+        // that event, so its bound only has to outlast the load; NoAnswer has to see the bound expire after the kill.
         MySqlSourceOptions options = Options(server.Port);
-        options.CancellationTimeout = TimeSpan.FromMilliseconds(500);
+        options.CancellationTimeout = outcome == Outcome.NoAnswer ? TimeSpan.FromSeconds(2) : TimeSpan.FromSeconds(20);
         await using var source = new MySqlSource(options);
         DatabaseConnection connection = await source.OpenConnectionAsync(timeout.Token);
         await using (connection)
@@ -310,6 +313,50 @@ public sealed class CancellationTests
         killed.TrySetResult(Encoding.UTF8.GetString(packet.AsSpan(1)));
         await session.SendOkAsync(cancellationToken: cancellation);
         await session.ReadPacketAsync(cancellation);
+    }
+
+    // A timer refuses a delay above uint.MaxValue - 1 ms: a longer command timeout means none, as zero does, and a
+    // negative one is refused before anything is sent.
+    [Fact]
+    public async Task Command_timeout_past_the_timer_bound_means_none()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        await using MySqlScriptedServer server = await MySqlScriptedServer.StartAsync(
+            async (session, cancellation) =>
+            {
+                await session.AcceptLoginAsync(cancellationToken: cancellation);
+                await session.ReadPacketAsync(cancellation);
+                // The answer is late, so the read is armed rather than completed at once.
+                await Task.Delay(200, cancellation);
+                await session.SendTextResultSetAsync(
+                    ["1"],
+                    [
+                        ["1"],
+                    ],
+                    cancellationToken: cancellation
+                );
+                await session.ReadPacketAsync(cancellation);
+                await session.SendTextResultSetAsync(
+                    ["1"],
+                    [
+                        ["2"],
+                    ],
+                    cancellationToken: cancellation
+                );
+                await session.ReadPacketAsync(cancellation);
+            }
+        );
+
+        await using var source = new MySqlSource(Options(server.Port));
+        await using DatabaseConnection connection = await source.OpenConnectionAsync(timeout.Token);
+        DatabaseCommand command = connection.CreateCommand("SELECT 1");
+        command.Timeout = TimeSpan.MaxValue;
+        Assert.Equal(["1"], await ReadAllAsync(command, timeout.Token));
+
+        DatabaseCommand negative = connection.CreateCommand("SELECT 2");
+        negative.Timeout = TimeSpan.FromSeconds(-1);
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(async () => await negative.ExecuteAsync(timeout.Token));
+        Assert.Equal(["2"], await ReadAllAsync(connection.CreateCommand("SELECT 2"), timeout.Token));
     }
 
     private static async Task<List<string>> ReadAllAsync(DatabaseCommand command, CancellationToken cancellationToken)

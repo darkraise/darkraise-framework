@@ -551,7 +551,8 @@ SOFTWARE.
 
 Source: https://github.com/mysql-net/MySqlConnector, release 3.0.0 (2026-11-12). Adapted into
 `src/Darkraise/Data/Drivers/MySql`: the connection-string keyword and alias table (`ConnectionStrings/KeywordTable.cs`),
-and, as the driver grows, the authentication scrambles, the RSA password exchange and the error-number-to-symbol table.
+the authentication scrambles (`Authentication/CachingSha2.cs`, `Authentication/NativePassword.cs`), the RSA password
+exchange (`Authentication/RsaPublicKey.cs`) and the error-number-to-symbol table (`ErrorCodes.cs`).
 Each adapted file names its origin in a three-line header.
 
 ```
