@@ -6,8 +6,8 @@ Darkraise.Data.Providers.Postgres.
 ILC writes every compiled symbol's mangled name into the map file (IlcGenerateMapFile), with the namespace's dots
 turned into underscores. One matcher per namespace reads every map: the default build's map must hold each matcher's
 control (PostgresSource, PostgresProvider, MySqlSource), else a renamed mangling would let the check pass vacuously;
-each single-provider build's map must hold nothing of the namespaces it leaves out; the default binary must be larger
-than each.
+each single-provider build's map must hold its own driver's control, else an empty or stale map would pass, and nothing
+of the namespaces it leaves out; the default binary must be larger than each.
 
     python3 tools/data/map_check.py --default <map> --default-binary <file> --postgres <map> --postgres-binary <file>
         --mysql <map> --mysql-binary <file>
@@ -27,10 +27,14 @@ MATCHERS = (
     ("Darkraise_Data_Drivers_MySql", "MySQL driver", "MySqlSource"),
 )
 
-# Each single-provider build and the namespaces it must not hold.
+# Each single-provider build, its own driver's (namespace prefix, control symbol), and the namespaces it must not hold.
 BUILDS = (
-    ("postgres", ("Darkraise_Data_Drivers_MySql",)),
-    ("mysql", ("Darkraise_Data_Drivers_Postgres", "Darkraise_Data_Providers_Postgres")),
+    ("postgres", ("Darkraise_Data_Drivers_Postgres", "PostgresSource"), ("Darkraise_Data_Drivers_MySql",)),
+    (
+        "mysql",
+        ("Darkraise_Data_Drivers_MySql", "MySqlSource"),
+        ("Darkraise_Data_Drivers_Postgres", "Darkraise_Data_Providers_Postgres"),
+    ),
 )
 SHOWN = 5
 
@@ -46,7 +50,7 @@ def read(path):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    names = ("default",) + tuple(name for name, _ in BUILDS)
+    names = ("default",) + tuple(name for name, _, _ in BUILDS)
     for name in names:
         parser.add_argument(f"--{name}", required=True)
         parser.add_argument(f"--{name}-binary", required=True)
@@ -63,7 +67,9 @@ def main(argv=None):
     for prefix, _, control in MATCHERS:
         if not any(control in symbol for symbol in symbols(maps["default"], prefix)):
             problems.append(f"the default map holds no {control}")
-    for name, excluded in BUILDS:
+    for name, (own, control), excluded in BUILDS:
+        if not any(control in symbol for symbol in symbols(maps[name], own)):
+            problems.append(f"the {name} map holds no {control}")
         for prefix in excluded:
             found = symbols(maps[name], prefix)
             if found:
