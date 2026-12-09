@@ -179,6 +179,40 @@ public sealed class RasterTests
         );
     }
 
+    // A prepared model keeps its last frame's buffers for the next: a frame of another size, or one where the triangles
+    // fall elsewhere, draws as on a freshly prepared model.
+    [Fact]
+    public void Render_DrawsEachFrameOfAPreparedModelAsAFreshlyPreparedOneWould()
+    {
+        Model model = Scene(
+            (Quad(-3, -2, 0.5f, 2, -2), new Vector4(1, 0, 0, 1)),
+            (Quad(-0.5f, -1, 3, 1.5f, -1.5f), new Vector4(0, 1, 0, 1))
+        );
+        (int Width, int Height, ModelCamera Camera)[] frames =
+        [
+            (64, 40, Camera()),
+            (200, 130, Camera()),
+            (200, 130, Camera() with { Target = new Vector3(0.6f, -0.3f, -1) }),
+            (200, 130, Camera() with { Target = Vector3.UnitZ }),
+            (130, 200, Camera()),
+        ];
+        var renderer = new SoftwareRenderer();
+        using IPreparedModel reused = renderer.Prepare(model);
+        var options = new RenderOptions { Mode = RenderMode.Unlit };
+
+        foreach ((int width, int height, ModelCamera camera) in frames)
+        {
+            using PixelBuffer actual = PixelBuffer.Allocate(width, height, PixelFormat.Bgra8);
+            renderer.Render(reused, camera, actual, options);
+            using IPreparedModel fresh = renderer.Prepare(model);
+            using PixelBuffer expected = PixelBuffer.Allocate(width, height, PixelFormat.Bgra8);
+            renderer.Render(fresh, camera, expected, options);
+
+            for (int y = 0; y < height; y++)
+                Assert.Equal(expected.GetRow(0, y).ToArray(), actual.GetRow(0, y).ToArray());
+        }
+    }
+
     private static ModelCamera Camera() =>
         new()
         {

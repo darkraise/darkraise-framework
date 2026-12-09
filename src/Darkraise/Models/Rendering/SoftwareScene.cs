@@ -49,7 +49,10 @@ internal sealed class SoftwareScene : IPreparedModel
 
     public ModelLoadReport Report { get; }
 
-    public void Dispose() { }
+    // The buffers of the last frame drawn, which the next frame reuses.
+    internal SoftwareFrame.FrameBuffers? SpareFrameBuffers;
+
+    public void Dispose() => SpareFrameBuffers = null;
 
     public static SoftwareScene Build(
         Model model,
