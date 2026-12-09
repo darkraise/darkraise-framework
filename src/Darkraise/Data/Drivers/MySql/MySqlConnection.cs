@@ -45,6 +45,8 @@ internal sealed class MySqlConnection : DatabaseConnection
     private bool _broken;
     private bool _resetForTest;
     private MySqlTransaction? _transaction;
+    private readonly CommandCancellation _cancellation;
+    private TimeSpan _commandTimeout;
 
     // The answers of the transaction prefix BeginWrite put ahead of the pending write.
     private int _prefixAnswers;
@@ -56,6 +58,8 @@ internal sealed class MySqlConnection : DatabaseConnection
         _reader = new PacketReader(stream, options.Limits);
         _send = new BoundedSend(stream, options.WriteObserver, Abandon);
         Statements = new PreparedStatements(options.MaxAutoPrepare);
+        _cancellation = new CommandCancellation(this);
+        _commandTimeout = Bounded(options.DefaultCommandTimeout);
     }
 
     internal MySqlSourceOptions Options => _options;
@@ -79,6 +83,9 @@ internal sealed class MySqlConnection : DatabaseConnection
 
     internal uint ConnectionId { get; private set; }
 
+    // The socket's remote address, where KILL QUERY goes; null over a test stream.
+    internal IPEndPoint? RemoteEndPoint { get; private set; }
+
     // The flags the handshake response sent.
     internal uint ClientFlags { get; private set; }
 
@@ -101,9 +108,20 @@ internal sealed class MySqlConnection : DatabaseConnection
     // The payload bytes read so far, for the bound on a drain.
     internal long BytesRead => _reader.Consumed;
 
-    // Each wait for the server is bounded by Default Command Timeout; zero means none.
-    private TimeSpan CommandTimeout =>
-        _options.DefaultCommandTimeout > TimeSpan.Zero ? _options.DefaultCommandTimeout : Timeout.InfiniteTimeSpan;
+    // Each wait for the server is bounded by the running command's timeout.
+    private TimeSpan CommandTimeout => _commandTimeout;
+
+    // Starts a command under its timeout (DatabaseCommand.Timeout, else Default Command Timeout; zero means none).
+    internal void BeginCommand(TimeSpan? timeout = null)
+    {
+        _commandTimeout = Bounded(timeout ?? _options.DefaultCommandTimeout);
+        _cancellation.Begin(_commandTimeout);
+    }
+
+    // The caller has let go of the command (a reader's dispose): the rest is read under the drain's own bound.
+    internal void EndCommandWaits() => _cancellation.End();
+
+    private static TimeSpan Bounded(TimeSpan timeout) => timeout > TimeSpan.Zero ? timeout : Timeout.InfiniteTimeSpan;
 
     // A connection over a stream already past the session setup, for tests.
     internal static MySqlConnection ForStream(Stream stream, MySqlSourceOptions options, bool rollbackOnTimeout = false) =>
@@ -145,7 +163,10 @@ internal sealed class MySqlConnection : DatabaseConnection
         {
             Socket socket = await ConnectAsync(server, options.Port, options.SocketBufferSize, resolver, timeout.Token)
                 .ConfigureAwait(false);
-            var connection = new MySqlConnection(new NetworkStream(socket, ownsSocket: true), options);
+            var connection = new MySqlConnection(new NetworkStream(socket, ownsSocket: true), options)
+            {
+                RemoteEndPoint = socket.RemoteEndPoint as IPEndPoint,
+            };
             try
             {
                 await connection.StartAsync(timeout.Token).ConfigureAwait(false);
@@ -230,6 +251,7 @@ internal sealed class MySqlConnection : DatabaseConnection
     {
         ArgumentNullException.ThrowIfNull(sql);
         CheckIdle();
+        BeginCommand();
         byte[] text = TextCodecs.Encode(sql, "The script");
         CheckPacketSize(1 + text.Length, statementIndex: null);
         DriverLog.Executing(_options, sql, parameters: null);
@@ -351,10 +373,12 @@ internal sealed class MySqlConnection : DatabaseConnection
     internal async ValueTask<MySqlRowReader> ExecuteAsync(
         string sql,
         MySqlParameterWriter parameters,
+        TimeSpan? timeout,
         CancellationToken cancellationToken
     )
     {
         CheckIdle();
+        BeginCommand(timeout);
         CheckPacketSize(1 + Encoding.UTF8.GetByteCount(sql), statementIndex: null);
         CheckPacketSize(parameters.ExecutePayloadLength(), statementIndex: null);
         DriverLog.Executing(_options, sql, parameters);
@@ -432,6 +456,11 @@ internal sealed class MySqlConnection : DatabaseConnection
     {
         try
         {
+            if (_cancellation.Active)
+            {
+                return ReadAsync(kind, cancellationToken);
+            }
+
             ValueTask<ReadOnlyMemory<byte>> read = _reader.ReadAsync(kind, cancellationToken);
             return read.IsCompletedSuccessfully ? read : WatchAsync(read);
         }
@@ -444,16 +473,20 @@ internal sealed class MySqlConnection : DatabaseConnection
 
     internal void Break() => _broken = true;
 
+    // Closes the socket under a pending read, which then fails: the command did not end in time.
+    internal void Abort() => Abandon();
+
     // A server error on a command that was written; an error that ends the session (1053, 4031), or a packet above
     // max_allowed_packet (1153), after which the server closes the connection, breaks it.
-    internal DatabaseServerException ServerError(ErrPacket error, int? statementIndex, bool committedBefore = false)
+    // A 1317 answering the driver's KILL QUERY becomes the command's timeout or cancellation.
+    internal Exception ServerError(ErrPacket error, int? statementIndex, bool committedBefore = false)
     {
         if (ServerErrors.EndsSession(error.ErrorNumber) || error.ErrorNumber == ErrorCodes.PacketTooLarge)
         {
             _broken = true;
         }
 
-        return ServerErrors.ToException(error, _options, statementIndex, committedBefore);
+        return _cancellation.Answered(ServerErrors.ToException(error, _options, statementIndex, committedBefore));
     }
 
     // An OK packet: of the caller's statement at the given index, which the wrap and the transaction watch, or (null)
@@ -463,6 +496,7 @@ internal sealed class MySqlConnection : DatabaseConnection
     {
         if (statementIndex is int index)
         {
+            _cancellation.Observed(errorNumber: null);
             Wrap?.Observe(ok);
             _transaction?.State.Answered(ok, index);
         }
@@ -479,8 +513,11 @@ internal sealed class MySqlConnection : DatabaseConnection
     }
 
     // The ERR answering the caller's statement at the given index.
-    internal void ObserveFailure(ErrPacket error, int statementIndex) =>
+    internal void ObserveFailure(ErrPacket error, int statementIndex)
+    {
+        _cancellation.Observed(error.ErrorNumber);
         _transaction?.State.Failed(error.ErrorNumber, statementIndex);
+    }
 
     // Test use only: caller-built packets in one write, and the OK answer of each but a COM_STMT_CLOSE, which has
     // none. Every answer is read before a server error is thrown, so the connection stays in step.
@@ -627,6 +664,7 @@ internal sealed class MySqlConnection : DatabaseConnection
     )
     {
         CheckIdle();
+        BeginCommand();
         if (statements.Count == 0)
         {
             throw new InvalidOperationException("The batch has no statements.");
@@ -749,8 +787,7 @@ internal sealed class MySqlConnection : DatabaseConnection
         {
             while (true)
             {
-                ReadOnlyMemory<byte> header = await _reader
-                    .ReadAsync(PacketKind.ResultSetHeader, cancellationToken)
+                ReadOnlyMemory<byte> header = await ReadAsync(PacketKind.ResultSetHeader, cancellationToken)
                     .ConfigureAwait(false);
                 OkPacket ok;
                 switch (PacketReader.ReadResultSetHeader(header.Span, _options.Limits, out int columns))
@@ -840,6 +877,7 @@ internal sealed class MySqlConnection : DatabaseConnection
     private async ValueTask<Answer> QueryAsync(string sql, List<string?[]>? rows, CancellationToken cancellationToken)
     {
         CheckIdle();
+        BeginCommand();
         DriverLog.Executing(_options, sql, parameters: null);
         try
         {
@@ -1236,7 +1274,7 @@ internal sealed class MySqlConnection : DatabaseConnection
     // which leaves the connection idle. Adding the statement to the cache is the caller's.
     private async ValueTask<PrepareAnswer> ReadPrepareAnswerAsync(CancellationToken cancellationToken)
     {
-        ReadOnlyMemory<byte> first = await _reader.ReadAsync(PacketKind.PrepareOk, cancellationToken).ConfigureAwait(false);
+        ReadOnlyMemory<byte> first = await ReadAsync(PacketKind.PrepareOk, cancellationToken).ConfigureAwait(false);
         ReadOnlySpan<byte> answer = first.Span;
         if (!answer.IsEmpty && answer[0] == PacketHeaders.Err)
         {
@@ -1264,7 +1302,7 @@ internal sealed class MySqlConnection : DatabaseConnection
 
         for (int i = 0; i < parameters + columns; i++)
         {
-            await _reader.ReadAsync(PacketKind.ColumnDefinition, cancellationToken).ConfigureAwait(false);
+            await ReadAsync(PacketKind.ColumnDefinition, cancellationToken).ConfigureAwait(false);
         }
 
         return new PrepareAnswer(null, statement, parameters);
@@ -1283,6 +1321,45 @@ internal sealed class MySqlConnection : DatabaseConnection
         }
     }
 
+    // A read of a command's answer: an answer not yet buffered is awaited with the command's timeout and the token armed,
+    // which send KILL QUERY rather than drop the socket; before the first command the token reaches the read itself.
+    private ValueTask<ReadOnlyMemory<byte>> ReadAsync(PacketKind kind, CancellationToken cancellationToken)
+    {
+        if (!_cancellation.Active)
+        {
+            return _reader.ReadAsync(kind, cancellationToken);
+        }
+
+        ValueTask<ReadOnlyMemory<byte>> read = _reader.ReadAsync(kind, CancellationToken.None);
+        return read.IsCompletedSuccessfully ? read : ReadArmedAsync(read, cancellationToken);
+    }
+
+    private async ValueTask<ReadOnlyMemory<byte>> ReadArmedAsync(
+        ValueTask<ReadOnlyMemory<byte>> read,
+        CancellationToken cancellationToken
+    )
+    {
+        _cancellation.Arm(cancellationToken);
+        try
+        {
+            return await read.ConfigureAwait(false);
+        }
+        catch (Exception e) when (Breaks(e) || e is IOException or ObjectDisposedException)
+        {
+            _broken = true;
+            if (_cancellation.Failed(e) is { } cancelled)
+            {
+                throw cancelled;
+            }
+
+            throw;
+        }
+        finally
+        {
+            _cancellation.Disarm();
+        }
+    }
+
     private static bool Breaks(Exception e) =>
         e is OperationCanceledException || (e is DatabaseException && e is not DatabaseServerException);
 
@@ -1295,12 +1372,12 @@ internal sealed class MySqlConnection : DatabaseConnection
     {
         for (int i = 0; i < columns; i++)
         {
-            await _reader.ReadAsync(PacketKind.ColumnDefinition, cancellationToken).ConfigureAwait(false);
+            await ReadAsync(PacketKind.ColumnDefinition, cancellationToken).ConfigureAwait(false);
         }
 
         while (true)
         {
-            ReadOnlyMemory<byte> row = await _reader.ReadAsync(PacketKind.Row, cancellationToken).ConfigureAwait(false);
+            ReadOnlyMemory<byte> row = await ReadAsync(PacketKind.Row, cancellationToken).ConfigureAwait(false);
             if (PacketReader.IsEndOfRows(row.Span))
             {
                 return (OkPacket.Parse(row.Span), null);
@@ -1466,6 +1543,7 @@ internal sealed class MySqlConnection : DatabaseConnection
     private void Close()
     {
         Volatile.Write(ref _disposed, 1);
+        _cancellation.Dispose();
         _stream.Dispose();
         _reader.Dispose();
         _writer.Dispose();

@@ -350,6 +350,7 @@ internal sealed class MySqlRowReader : RowReader
         }
 
         _disposing = true;
+        _connection.EndCommandWaits();
         TimeSpan bound = _connection.Options.CancellationTimeout;
         using var timeout = new CancellationTokenSource();
         if (bound > TimeSpan.Zero)
@@ -486,7 +487,7 @@ internal sealed class MySqlRowReader : RowReader
         if (error.ErrorNumber == ErrorCodes.PacketTooLarge)
         {
             _connection.Break();
-            DatabaseServerException server = _connection.ServerError(error, index, committed);
+            Exception server = _connection.ServerError(error, index, committed);
             throw index < _batch!.Length - 1
                 ? new DatabaseConnectionException(
                     "The server closed the connection after a statement of the batch exceeded max_allowed_packet; the statements behind it did not run.",
@@ -521,6 +522,10 @@ internal sealed class MySqlRowReader : RowReader
         {
             await _wrap.CloseAsync(_connection, commit: false, cancellationToken).ConfigureAwait(false);
             committed = _wrap.CommittedImplicitly;
+        }
+        else if (error.ErrorNumber == ErrorCodes.QueryInterrupted)
+        {
+            _connection.Transaction?.State.Interrupt(index);
         }
 
         if (

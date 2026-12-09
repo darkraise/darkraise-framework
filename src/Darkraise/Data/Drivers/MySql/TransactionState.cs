@@ -30,6 +30,7 @@ internal sealed class TransactionState(bool rollbackOnTimeout)
         RolledBackByServer,
         EndedByCaller,
         EndedUnknown,
+        Interrupted,
     }
 
     internal Lost State { get; private set; }
@@ -85,6 +86,16 @@ internal sealed class TransactionState(bool rollbackOnTimeout)
         _tracked = tracked ?? _tracked;
     }
 
+    // A batch statement stopped by the driver's KILL QUERY while the statements behind it ran: the transaction holds only
+    // part of the batch, so it may not commit.
+    internal void Interrupt(int index)
+    {
+        if (State == Lost.None)
+        {
+            Set(Lost.Interrupted, index);
+        }
+    }
+
     // A driver statement's OK packet, whose tracker value is kept for the comparison above.
     internal void Keep(OkPacket ok) => _tracked = Tracked(ok) ?? _tracked;
 
@@ -105,7 +116,7 @@ internal sealed class TransactionState(bool rollbackOnTimeout)
     // The commit's failure for a lost transaction: rolled back by the server, nothing was committed; ended otherwise,
     // and the work before the end may have been.
     internal DatabaseException CommitFailure() =>
-        State == Lost.RolledBackByServer
+        State is Lost.RolledBackByServer or Lost.Interrupted
             ? new DatabaseException(
                 $"{Describe()}, so nothing was committed. Call RollbackAsync to end it.",
                 isTransient: false,
@@ -123,6 +134,10 @@ internal sealed class TransactionState(bool rollbackOnTimeout)
             Lost.RolledBackByServer => string.Create(
                 CultureInfo.InvariantCulture,
                 $"The transaction was rolled back by the server at statement {Index}"
+            ),
+            Lost.Interrupted => string.Create(
+                CultureInfo.InvariantCulture,
+                $"A timeout interrupted the transaction at statement {Index} of a batch, whose later statements still ran"
             ),
             Lost.EndedByCaller => string.Create(
                 CultureInfo.InvariantCulture,
