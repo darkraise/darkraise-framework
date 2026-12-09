@@ -2,6 +2,10 @@ using Darkraise.Data;
 
 namespace Darkraise.Jobs.Storage.Database;
 
+/// <content>
+/// The reads, the statistics and the history: <see cref="GetJobsByStateAsync"/>, <see cref="GetStatisticsAsync"/> and
+/// <see cref="GetJobHistoryAsync"/> among them.
+/// </content>
 public sealed partial class DatabaseJobStorage
 {
     /// <summary>

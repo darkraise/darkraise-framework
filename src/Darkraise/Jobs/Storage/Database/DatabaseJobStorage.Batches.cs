@@ -21,9 +21,9 @@ public sealed partial class DatabaseJobStorage
     /// Cancels the operation; the jobs enqueued before the cancellation stay enqueued.
     /// </param>
     /// <returns>
-    /// The jobs this call enqueued, as stored. A job another caller enqueued first, or one rescheduled past
-    /// <paramref name="now"/> since this call read it, is not among them, and due jobs beyond the first 1,000 wait
-    /// for the next call.
+    /// The jobs this call enqueued, as read, with the values this call wrote. A job another caller enqueued first, or
+    /// one rescheduled past <paramref name="now"/> since this call read it, is not among them, and due jobs beyond the
+    /// first 1,000 wait for the next call.
     /// </returns>
     /// <remarks>
     /// The updates are not one transaction. When one of them fails after at least one job was enqueued, the call
@@ -59,8 +59,9 @@ public sealed partial class DatabaseJobStorage
     /// Cancels the operation; the jobs re-enqueued before the cancellation stay enqueued.
     /// </param>
     /// <returns>
-    /// The jobs this call re-enqueued, as stored. A job whose claim was renewed, released or taken by another sweep
-    /// since this call read it is not among them, and abandoned jobs beyond the first 1,000 wait for the next call.
+    /// The jobs this call re-enqueued, as read, with the values this call wrote. A job whose claim was renewed, released
+    /// or taken by another sweep since this call read it is not among them, and abandoned jobs beyond the first 1,000
+    /// wait for the next call.
     /// </returns>
     /// <remarks>
     /// The updates are not one transaction. When one of them fails after at least one job was re-enqueued, the call
@@ -91,7 +92,8 @@ public sealed partial class DatabaseJobStorage
     }
 
     // Reads one bounded batch, then sends one conditional update per job, each on its own. `written` sets on a job
-    // the values its update wrote: the update wrote nothing else, so the job read with them is the stored row.
+    // the values its update wrote. The update's condition does not cover the columns it leaves alone, so a returned
+    // job is the row as read with those values, not a second read of the stored row.
     private async Task<IReadOnlyList<JobRecord>> ChangeEachAsync(
         Func<JobStorageContext, IQueryable<JobRow>> read,
         Func<JobStorageContext, JobRow, Task<int>> change,

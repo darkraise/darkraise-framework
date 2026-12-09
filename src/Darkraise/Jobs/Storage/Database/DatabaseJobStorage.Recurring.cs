@@ -3,6 +3,7 @@ using Darkraise.Data.Drivers;
 
 namespace Darkraise.Jobs.Storage.Database;
 
+/// <content>The recurring jobs: <see cref="UpsertRecurringJobAsync"/> and the reads and the delete beside it.</content>
 public sealed partial class DatabaseJobStorage
 {
     private const int UpsertRounds = 3;
