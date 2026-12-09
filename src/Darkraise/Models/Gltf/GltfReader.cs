@@ -24,6 +24,7 @@ public sealed class GltfReader : IModelReader
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(options);
         cancellationToken.ThrowIfCancellationRequested();
+        GltfBudget.Check(source.Length, options.Limits.MaxInputBytes, "input bytes");
 
         Span<byte> magic = stackalloc byte[4];
         int read = source.ReadAt(0, magic);
@@ -34,6 +35,7 @@ public sealed class GltfReader : IModelReader
         else
             json = new GlbChunk(0, source.Length);
 
+        GltfBudget.Check(json.Length, options.Limits.MaxJsonBytes, "JSON bytes");
         var text = new byte[json.Length];
         source.ReadAt(json.Offset, text);
         ReadOnlyMemory<byte> utf8 = text.AsMemory();
@@ -68,7 +70,8 @@ public sealed class GltfReader : IModelReader
         private static readonly string[] SupportedExtensions = ["KHR_mesh_quantization"];
 
         private readonly List<ModelLoadNote> _notes = [];
-        private readonly GltfFiles _files = new(options);
+        private readonly GltfBudget _budget = new(options.Limits);
+        private GltfFiles _files = null!;
         private bool _morphTargets;
         private GltfBuffers _buffers = null!;
 
@@ -78,7 +81,11 @@ public sealed class GltfReader : IModelReader
                 throw Malformed("the document is not an object.");
             CheckVersion();
             CheckExtensions();
-            _buffers = new GltfBuffers(_files, root, source, binary);
+            GltfBudget.Check(Length(root, "nodes"), options.Limits.MaxNodes, "nodes");
+            GltfBudget.Check(Length(root, "meshes"), options.Limits.MaxMeshes, "meshes");
+            GltfBudget.Check(Length(root, "images"), options.Limits.MaxImages, "images");
+            _files = new GltfFiles(options, _budget);
+            _buffers = new GltfBuffers(_files, _budget, root, source, binary);
 
             ModelImage[] images = ReadImages();
             TextureSampler[] samplers = ReadSamplers();
@@ -149,6 +156,7 @@ public sealed class GltfReader : IModelReader
                 byte[] data;
                 if (Index(image, "bufferView", _buffers.ViewCount) is { } view)
                 {
+                    _budget.ImageBytes(_buffers.View(view).Bytes.Length);
                     data = _buffers.CopyView(view);
                 }
                 else if (uri is not null)
@@ -326,6 +334,8 @@ public sealed class GltfReader : IModelReader
             int positionAccessor =
                 Index(attributes, "POSITION", _buffers.AccessorCount) ?? throw Malformed("a primitive has no POSITION.");
             (int vertexCount, _) = _buffers.Describe(positionAccessor);
+            _budget.Primitives(1);
+            _budget.Vertices(vertexCount);
 
             _morphTargets |= Length(primitive, "targets") > 0;
             int mode = (int)Integer(primitive, "mode", 4, 0, 6);
@@ -338,6 +348,7 @@ public sealed class GltfReader : IModelReader
             uint[] vertices;
             if (Index(primitive, "indices", _buffers.AccessorCount) is { } indexAccessor)
             {
+                _budget.Indices(_buffers.Describe(indexAccessor).Count);
                 vertices = _buffers.ReadIndices(indexAccessor);
                 foreach (uint index in vertices)
                 {
@@ -347,11 +358,14 @@ public sealed class GltfReader : IModelReader
             }
             else
             {
+                _budget.Indices(vertexCount);
                 vertices = new uint[vertexCount];
                 for (int i = 0; i < vertexCount; i++)
                     vertices[i] = (uint)i;
             }
 
+            if (mode != 4)
+                _budget.Indices(Math.Max(vertices.Length - 2, 0) * 3L);
             uint[] indices = Triangles(vertices, mode);
 
             var texCoords = new List<ReadOnlyMemory<Vector2>>();
