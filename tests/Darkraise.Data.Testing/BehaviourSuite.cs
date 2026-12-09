@@ -474,6 +474,7 @@ public static class BehaviourSuite
         Test(Behaviour.MySql.Resetting.Mysql_resetting_next_renter_sees_defaults, "mysql"),
         Test(Behaviour.MySql.Resetting.Mysql_resetting_rent_costs, "mysql"),
         Test(Behaviour.MySql.Resetting.Mysql_resetting_documented_carry_over, "mysql"),
+        Test(Behaviour.MySql.Readme.Mysql_readme_driver_sample, "mysql"),
 #endif
     ];
 
