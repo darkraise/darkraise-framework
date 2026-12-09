@@ -214,12 +214,12 @@ class ComposeRulesTests(unittest.TestCase):
         for service_id in MYSQL:
             self.assertEqual(services[service_id]["command"], MYSQL_COMMANDS[service_id], service_id)
 
+    # The image, memory limit, volumes and commands are test_data_ci_services_acceptance.py's.
     def test_mysql_services_share_one_shape(self):
         services = load_script().load_compose()["services"]
         old, new = services["mysql-8.4"], services["mysql-9.7"]
 
-        self.assertRegex(new["image"], r"^mysql:9\.7@sha256:[0-9a-f]{64}$")
-        for key in ("mem_limit", "volumes", "ports", "environment", "healthcheck"):
+        for key in ("ports", "environment", "healthcheck"):
             self.assertEqual(old[key], new[key], key)
 
     def test_postgres_14_keeps_its_data_on_a_tmpfs(self):
@@ -617,16 +617,14 @@ class ServersUpTests(FakeDockerTestCase):
         result = self.up()
 
         self.assertEqual(result.returncode, 0, result.stderr)
-        for entry in self.servers_file():
+        # MySQL entries are test_mysql_entries_announce_ca_and_roles'.
+        for entry in (e for e in self.servers_file() if e["provider"] != "mysql"):
             with self.subTest(entry["id"]):
                 if entry["provider"] == "postgres":
                     self.assertEqual(entry["ca"], os.path.join(self.certificates(), "ca.crt"))
                     self.assertTrue(os.path.isabs(entry["ca"]) and os.path.isfile(entry["ca"]))
                     self.assertEqual(list(entry["roles"]), ROLE_KEYS)
                     self.assertEqual(entry["roles"]["md5"], {"user": "darkraise_md5", "password": "Darkraise_md5_1"})
-                elif entry["provider"] == "mysql":
-                    self.assertEqual(entry["ca"], os.path.join(self.certificates(), "ca.crt"))
-                    self.assertEqual(list(entry["roles"]), MYSQL_ROLE_KEYS[entry["id"]])
                 else:
                     self.assertIsNone(entry["ca"])
                     self.assertEqual(entry["roles"], {})
