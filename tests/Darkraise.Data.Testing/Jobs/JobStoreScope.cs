@@ -157,8 +157,14 @@ public sealed partial class JobStoreScope : IAsyncDisposable
         lock (commandTexts)
         {
             // The module logs a save's refused insert as executed when its round trip is answered and as failed when
-            // the answer is read: a failed line that repeats the text just recorded is that same command.
-            if (!executed && commandTexts.Count > 0 && commandTexts[^1] == text)
+            // the answer is read: a failed insert that repeats the text just recorded is that same command. Any other
+            // failed command is one more command, even with the text of the one before it.
+            if (
+                !executed
+                && text.StartsWith("INSERT ", StringComparison.Ordinal)
+                && commandTexts.Count > 0
+                && commandTexts[^1] == text
+            )
                 return;
             commandTexts.Add(text);
         }

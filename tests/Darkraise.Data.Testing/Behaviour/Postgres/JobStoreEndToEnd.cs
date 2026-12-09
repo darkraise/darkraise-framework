@@ -217,6 +217,123 @@ public static class JobStoreEndToEnd
 
         await RetriedOutcomeAsync(server, retries: true, cancellation).ConfigureAwait(false);
         await RetriedOutcomeAsync(server, retries: false, cancellation).ConfigureAwait(false);
+        await ReplayedTransactionsAsync(server, cancellation).ConfigureAwait(false);
+    }
+
+    // The store's two transactions when the server refuses a statement of the first attempt with a serialization
+    // failure: the strategy runs the transaction again on a context of its own, and what the call returns is the
+    // committed attempt's, as if the first attempt had never been made.
+    private static async Task ReplayedTransactionsAsync(DatabaseServer server, CancellationToken cancellation)
+    {
+        await using SchemaScope schema = await SchemaScope.CreateAsync(server, cancellation).ConfigureAwait(false);
+        await using var container = new ServiceContainer();
+        container.AddJobs().UseDatabaseStorage(db => db.UsePostgres(schema.Source), s => s.AutoCreateTables = true);
+        IJobStorage store = container.GetRequiredService<IJobStorage>();
+
+        string[] finished = ["old-1", "old-2", "old-3"];
+        foreach (string id in finished)
+        {
+            await store
+                .CreateJobAsync(
+                    new JobRecord
+                    {
+                        Id = id,
+                        JobTypeName = "Sample",
+                        State = JobState.Succeeded,
+                        CreatedAt = Now.AddDays(-31),
+                        CompletedAt = Now.AddDays(-30),
+                        MaxRetries = 3,
+                    },
+                    cancellation
+                )
+                .ConfigureAwait(false);
+            await store
+                .AddHistoryEntryAsync(
+                    id,
+                    new JobHistoryEntry { State = JobState.Succeeded, Timestamp = Now.AddDays(-30) },
+                    cancellation
+                )
+                .ConfigureAwait(false);
+        }
+        await store
+            .CreateJobAsync(
+                new JobRecord
+                {
+                    Id = "running",
+                    JobTypeName = "Sample",
+                    State = JobState.Enqueued,
+                    CreatedAt = Now,
+                    MaxRetries = 3,
+                },
+                cancellation
+            )
+            .ConfigureAwait(false);
+        JobRecord? job = await store.FetchNextJobAsync("one", cancellation).ConfigureAwait(false);
+        Check.True(job is { Id: "running", State: JobState.Processing }, "the job is claimed");
+
+        // A sequence keeps its value when the statement that advanced it rolls back, so each trigger refuses once.
+        await schema.ExecuteAsync($"CREATE SEQUENCE {schema.Schema}.drt_replays", cancellation).ConfigureAwait(false);
+        await schema
+            .ExecuteAsync(
+                $"CREATE FUNCTION {schema.Schema}.drt_refuse_first() RETURNS trigger LANGUAGE plpgsql AS "
+                    + $"'BEGIN IF nextval(''{schema.Schema}.drt_replays'') = 1 THEN "
+                    + "RAISE EXCEPTION ''refused'' USING ERRCODE = ''40001''; END IF; "
+                    + "IF TG_OP = ''DELETE'' THEN RETURN OLD; END IF; RETURN NEW; END'",
+                cancellation
+            )
+            .ConfigureAwait(false);
+        await schema
+            .ExecuteAsync(
+                $"CREATE TRIGGER drt_refuse_update BEFORE UPDATE ON {schema.Schema}.\"Jobs\" "
+                    + $"FOR EACH ROW EXECUTE FUNCTION {schema.Schema}.drt_refuse_first()",
+                cancellation
+            )
+            .ConfigureAwait(false);
+
+        // An update that leaves the job Processing is the transaction of two statements.
+        DateTime heartbeat = Now.AddYears(60);
+        job!.HeartbeatAt = heartbeat;
+        Check.True(
+            await store.UpdateJobAsync(job, JobState.Processing, cancellation).ConfigureAwait(false),
+            "the replayed update that stays Processing"
+        );
+        Check.Equal(Ticks(heartbeat), Ticks(job.HeartbeatAt), "the heartbeat on the record after the replay");
+        JobRecord? stored = await store.GetJobAsync("running", cancellation).ConfigureAwait(false);
+        Check.Equal(JobState.Processing, stored?.State, "the stored state after the replay");
+        Check.Equal(Ticks(heartbeat), Ticks(stored?.HeartbeatAt), "the stored heartbeat after the replay");
+        Check.Equal(job.ClaimId, stored?.ClaimId, "the stored claim after the replay");
+        Check.Equal(
+            2L,
+            await CountAsync(schema, $"SELECT last_value FROM {schema.Schema}.drt_replays", cancellation).ConfigureAwait(false),
+            "the update attempts the server saw"
+        );
+
+        await schema
+            .ExecuteAsync($"DROP TRIGGER drt_refuse_update ON {schema.Schema}.\"Jobs\"", cancellation)
+            .ConfigureAwait(false);
+        await schema.ExecuteAsync($"ALTER SEQUENCE {schema.Schema}.drt_replays RESTART", cancellation).ConfigureAwait(false);
+        await schema
+            .ExecuteAsync(
+                $"CREATE TRIGGER drt_refuse_delete BEFORE DELETE ON {schema.Schema}.\"JobHistory\" "
+                    + $"FOR EACH ROW EXECUTE FUNCTION {schema.Schema}.drt_refuse_first()",
+                cancellation
+            )
+            .ConfigureAwait(false);
+
+        // The purge batch: the first attempt deletes the three jobs and is refused at its first history row, so it
+        // rolls back; the second deletes them again, and the call counts that attempt alone.
+        Check.Equal(
+            finished.Length,
+            await store.PurgeJobsAsync(Now, Now, cancellation).ConfigureAwait(false),
+            "the jobs a replayed purge batch counts"
+        );
+        Check.Equal(1L, await RowCountAsync(schema, "Jobs", cancellation).ConfigureAwait(false), "the jobs left after the purge");
+        Check.Equal(0L, await RowCountAsync(schema, "JobHistory", cancellation).ConfigureAwait(false), "the history left");
+        Check.Equal(
+            1L + finished.Length,
+            await CountAsync(schema, $"SELECT last_value FROM {schema.Schema}.drt_replays", cancellation).ConfigureAwait(false),
+            "the history rows the server was asked to delete over both attempts"
+        );
     }
 
     // An outcome write whose first attempt the server refuses with a serialization failure: a store registered with

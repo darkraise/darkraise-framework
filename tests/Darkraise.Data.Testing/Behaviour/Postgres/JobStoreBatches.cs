@@ -376,9 +376,8 @@ public static class JobStoreBatches
             case 2:
                 IReadOnlyList<JobRecord> changed = await run().ConfigureAwait(false);
                 Check.Equal(ids[0], Ids(changed), $"{batch}: the jobs returned");
-                // The read and the first job's update. The refused update has the same text, and the scope records a
-                // failed line that repeats the text before it once; an update of the third job would be a third text.
-                Check.Equal("RC", Shape(scope, sent), $"{batch}: the commands");
+                // The read, the first job's update and the refused one; an update of the third job would be a fourth.
+                Check.Equal("RCC", Shape(scope, sent), $"{batch}: the commands");
                 Check.Equal(
                     Describe((await scope.Store.GetJobAsync(ids[0], cancellation).ConfigureAwait(false))!),
                     Describe(changed[0]),
