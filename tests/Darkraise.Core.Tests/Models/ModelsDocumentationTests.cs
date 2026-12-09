@@ -69,7 +69,7 @@ public sealed class ModelsDocumentationTests : IDisposable
         container.AddModels();
 
         var registry = container.GetRequiredService<ModelReaderRegistry>();
-        Assert.Equal(["gltf"], registry.Readers.Select(reader => reader.Format.Id));
+        Assert.Equal(["gltf", "obj"], registry.Readers.Select(reader => reader.Format.Id));
         Assert.Same(registry, container.GetRequiredService<ModelReaderRegistry>());
     }
 

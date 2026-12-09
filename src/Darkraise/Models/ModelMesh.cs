@@ -27,7 +27,7 @@ public sealed class MeshPrimitive
     /// <summary>The vertex tangents (XYZ, and W the bitangent's sign), or empty.</summary>
     public ReadOnlyMemory<Vector4> Tangents { get; init; }
 
-    /// <summary>The texture coordinate sets, set 0 first.</summary>
+    /// <summary>The texture coordinate sets, set 0 first; (0, 0) is the image's top-left corner, as in glTF.</summary>
     public IReadOnlyList<ReadOnlyMemory<Vector2>> TexCoords { get; init; } = [];
 
     /// <summary>The vertex colours (linear RGBA, alpha 1 when the file has none), or empty.</summary>
