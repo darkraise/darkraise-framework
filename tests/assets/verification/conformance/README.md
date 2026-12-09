@@ -84,6 +84,18 @@ output must be read by libnsgif and giflib without error, decode in libnsgif to 
 to its source's thresholded frames when `exact`, and return the metadata case's XMP and ICC as written. Regenerate it
 whenever a change under `Codecs/Gif` changes output bytes.
 
+**glTF.** `gltf` is the model reader's set, not an image corpus: it has no `manifest.json`, so no image tool or gate 3
+reads it, and it is in plain git (gate `commit`, under `models/`, which `.gitattributes` keeps byte for byte). It holds
+21 cases from Khronos glTF-Sample-Assets at a pinned commit, copied unchanged with each model's `LICENSE.md`:
+`.gltf` with external files, embedded data URIs and `.glb`, sparse accessors, interleaved buffers, strips and fans next
+to points and lines, multiple UV sets, vertex colours, textures, and files with skins, morph targets, animations and
+cameras; `Box/glTF-Draco` requires an unsupported extension and must be refused naming it. `source.json` records the
+commit, each model's licences and each file's SHA-256; `expected.json` holds per case the counts (nodes, meshes,
+triangle primitives, vertices, triangles, materials, textures, images, UV sets, coloured primitives), the positions'
+bounds and the load note kinds, which `tools/assets/gltf_conformance.py` computes from the glTF JSON as the specification
+reads it, never from the reader. `--fetch` downloads the models again, no flag rewrites `expected.json`, `--check`
+compares both with the files. The theory is `tests/Darkraise.Tests/Models/GltfConformanceTests.cs`.
+
 ### GIF: Decision 7 record
 
 libnsgif 1.0.0 decides every row of the GIF spec's Decision 7 (`docs/dforge/specs/2026-12-03-gif-codec-design.md`):
