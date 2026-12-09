@@ -907,11 +907,21 @@ public class ThumbnailGrid : Control, IScrollable, IFrameTickable
             return;
         }
 
-        bool barChanged = m.MaxScroll > 0 && !_isBusy ? _scrollbar.UpdateHover(m.Track, x, y) : _scrollbar.ClearHover();
+        // The input router withholds presses and keys from a disabled control, but it still forwards pointer moves.
+        bool inert = _isBusy || !Enabled;
+        bool barChanged = m.MaxScroll > 0 && !inert ? _scrollbar.UpdateHover(m.Track, x, y) : _scrollbar.ClearHover();
         if (barChanged)
             Invalidate();
 
-        SetHovered(_isBusy || _scrollbar.IsHovered ? -1 : IndexAt(m, x, y));
+        SetHovered(inert || _scrollbar.IsHovered ? -1 : IndexAt(m, x, y));
+    }
+
+    protected override void OnDisabled()
+    {
+        base.OnDisabled();
+        if (_scrollbar.ClearHover())
+            Invalidate();
+        SetHovered(-1);
     }
 
     protected internal override void OnMouseLeave()

@@ -187,6 +187,24 @@ public class ThumbnailGridLayoutTests
         Assert.Equal(-1, grid.HoveredIndexForTest);
     }
 
+    // The input router withholds clicks and keys from a disabled control but still forwards pointer moves.
+    [Fact]
+    public void ADisabledGrid_DropsItsHoverAndItsTooltip_AndTakesNoneFromALaterMove()
+    {
+        var grid = MakeGrid(10);
+        Hover(grid, 3);
+
+        grid.Enabled = false;
+
+        Assert.Equal(-1, grid.HoveredIndexForTest);
+        Assert.Null(grid.ItemTooltipForTest!.Target);
+
+        Hover(grid, 4);
+
+        Assert.Equal(-1, grid.HoveredIndexForTest);
+        Assert.Null(grid.ItemTooltipForTest.Target);
+    }
+
     [Fact]
     public void TheWheel_ScrollsByARow_WhenTheItemsOverflow()
     {
