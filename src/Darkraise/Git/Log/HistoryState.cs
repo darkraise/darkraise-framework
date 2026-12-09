@@ -1,8 +1,10 @@
 namespace Darkraise.Git.Log;
 
-// What a complete, unfiltered history read leaves behind, so a later update can read only what changed: the commits
-// in the order the stream yielded them, the starting objects with the commits they resolved to, and the identities of
-// the files and refs that change what git log would print. Immutable after construction.
+/// <summary>
+/// What a complete, unfiltered history read leaves behind, so a later update can read only what changed: the commits
+/// in the order the stream yielded them, the starting objects with the commits they resolved to, and the identities of
+/// the files and refs that change what git log would print. Immutable after construction.
+/// </summary>
 public sealed class HistoryState
 {
     private Dictionary<string, int>? _index;
@@ -22,8 +24,10 @@ public sealed class HistoryState
         Files = files;
     }
 
+    /// <summary>The commits in the order the read yielded them.</summary>
     public IReadOnlyList<CommitInfo> Commits { get; }
 
+    /// <summary>The query the state was read for.</summary>
     public LogQuery Query { get; }
 
     // Each starting object once, in GitHistory.StartObjects order, with the commit it resolved to or null.
@@ -34,7 +38,10 @@ public sealed class HistoryState
     // .mailmap, the resolved mailmap.file when one is set, the shallow file, info/grafts.
     internal IReadOnlyList<FileIdentity> Files { get; }
 
-    // Built on the first call, so a read whose state is never asked for allocates no index.
+    /// <summary>
+    /// The position of the commit in Commits, or -1. The index is built on the first call, so a read whose state is
+    /// never asked for allocates no index.
+    /// </summary>
     public int IndexOf(string sha)
     {
         ArgumentNullException.ThrowIfNull(sha);
@@ -62,6 +69,7 @@ internal readonly record struct HistoryStart(string Id, string? Commit);
 
 internal readonly record struct FileIdentity(string Path, bool Exists, long Length, DateTime WriteTimeUtc)
 {
+    /// <summary>The identity of the file at path now: whether it exists, its length and its last write time.</summary>
     public static FileIdentity Of(string path)
     {
         var file = new FileInfo(path);
@@ -69,7 +77,9 @@ internal readonly record struct FileIdentity(string Path, bool Exists, long Leng
     }
 }
 
-// Why an update could not be applied and the caller reads the history in full.
+/// <summary>
+/// Why an update could not be applied and the caller reads the history in full.
+/// </summary>
 public enum FullReadReason
 {
     RevisionsChanged,
@@ -83,5 +93,7 @@ public enum FullReadReason
     NotClosed,
 }
 
-// State is non-null exactly when Reason is null. Reader is the delta read's reader, null when nothing was read.
+/// <summary>
+/// State is non-null exactly when Reason is null. Reader is the delta read's reader, null when nothing was read.
+/// </summary>
 public sealed record HistoryUpdate(HistoryState? State, FullReadReason? Reason, int Read, int Dropped, LogSource? Reader);

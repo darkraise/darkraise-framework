@@ -579,7 +579,7 @@ public sealed partial class CanvasControl : Control, IFrameTickable
     internal AntsModel Ants => _ants;
 
     /// <summary>
-    /// Repaint requests made for tool-overlay changes. <see cref="Control.Invalidate"/> itself is
+    /// Repaint requests made for tool-overlay changes. <see cref="Control.Invalidate()"/> itself is
     /// fire-and-forget Win32 with nothing observable until a live window paints, so tests assert
     /// against this count instead.
     /// </summary>

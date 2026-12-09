@@ -275,7 +275,8 @@ public sealed partial class CommitGraph : Control
         }
     }
 
-    // Appends without moving the scroll position or the selection, so streaming batches do not disturb the user.
+    // Appends without moving the selection, and without moving the scroll position unless an appended row is the
+    // PendingTopSha a restore waits for, which is then scrolled to the top; streaming batches do not disturb the user.
     public void AppendRows(IReadOnlyList<CommitGraphRow> rows)
     {
         ArgumentNullException.ThrowIfNull(rows);

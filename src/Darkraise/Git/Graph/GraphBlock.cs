@@ -1,13 +1,17 @@
 namespace Darkraise.Git.Graph;
 
+/// <summary>A lane that passes straight through a row, and the color its line is drawn in.</summary>
 public readonly record struct GraphLane(int Lane, int Color);
 
-// The builder fills a block in row order on one thread while other threads replay rows it already returned. No lock is
-// needed: a row reads only the start lanes and the entries written before the builder returned it, an entry is never
-// rewritten, the arrays never grow, and no entry's edge array is written after it is set, so handing the row to another thread
-// publishes everything that row reads.
+/// <summary>
+/// The builder fills a block in row order on one thread while other threads replay rows it already returned. No lock is
+/// needed: a row reads only the start lanes and the entries written before the builder returned it, an entry is never
+/// rewritten, the arrays never grow, and no entry's edge array is written after it is set, so handing the row to another thread
+/// publishes everything that row reads.
+/// </summary>
 public sealed class GraphBlock
 {
+    /// <summary>The number of rows one block holds.</summary>
     public const int Capacity = 64;
 
     private readonly GraphLane[] _start;

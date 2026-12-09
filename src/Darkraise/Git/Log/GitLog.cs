@@ -13,6 +13,7 @@ public static class GitLog
     // which may span lines) is everything after it.
     internal const string Format = "%H%n%P%n%aN%n%aE%n%aI%n%cN%n%cE%n%cI%n%s%n%b";
 
+    /// <summary>Streams the commits git log prints for the query, in its order.</summary>
     public static IAsyncEnumerable<CommitInfo> ReadAsync(
         GitRunner runner,
         RepositoryLayout layout,
