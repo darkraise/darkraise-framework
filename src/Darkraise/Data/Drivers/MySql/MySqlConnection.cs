@@ -30,7 +30,7 @@ internal sealed class MySqlConnection : DatabaseConnection
     private const int UnsupportedPreparedStatement = 1295;
 
     private readonly MySqlSourceOptions _options;
-    private readonly Stream _stream;
+    private Stream _stream;
     private readonly PacketReader _reader;
     private readonly PacketWriter _writer = new();
     private readonly List<uint> _pendingCloses = [];
@@ -86,11 +86,6 @@ internal sealed class MySqlConnection : DatabaseConnection
         CancellationToken cancellationToken
     )
     {
-        if (options.SslMode != MySqlSslMode.None)
-        {
-            throw new NotSupportedException("TLS is not implemented yet: set SslMode=None.");
-        }
-
         string server = options.Server!;
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         if (options.ConnectTimeout > TimeSpan.Zero)
@@ -719,12 +714,21 @@ internal sealed class MySqlConnection : DatabaseConnection
         handshake.Check();
         ServerVersion = handshake.ServerVersion;
         ConnectionId = handshake.ConnectionId;
-        ClientFlags = Handshake.ClientFlags(_options);
-
-        var flow = new AuthenticationFlow(_options, isSecure: false, SendAsync);
-        byte[] authData = flow.Begin(handshake.Plugin, handshake.PluginData);
+        bool overTls = MySqlTls.Uses(_options, handshake.Capabilities);
+        ClientFlags = Handshake.ClientFlags(_options) | (overTls ? CapabilityFlags.Ssl : 0);
         _writer.Clear();
         _writer.SequenceId = _reader.SequenceId;
+        if (overTls)
+        {
+            Handshake.WriteSslRequest(_writer, ClientFlags);
+            await SendAsync(_writer.Written, cancellationToken).ConfigureAwait(false);
+            _writer.Clear();
+            _stream = await MySqlTls.AuthenticateAsync(_stream, _options, cancellationToken).ConfigureAwait(false);
+            _reader.UseStream(_stream);
+        }
+
+        var flow = new AuthenticationFlow(_options, isSecure: overTls, SendAsync);
+        byte[] authData = flow.Begin(handshake.Plugin, handshake.PluginData);
         handshake.WriteResponse(_writer, _options, ClientFlags, authData);
         await SendAsync(_writer.Written, cancellationToken).ConfigureAwait(false);
         _reader.SequenceId = _writer.SequenceId;

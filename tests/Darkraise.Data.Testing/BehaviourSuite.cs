@@ -453,6 +453,8 @@ public static class BehaviourSuite
         Test(Behaviour.MySql.ResetProbe.Mysql_reset_probe_caller_start_transaction_inside_driver_transaction, "mysql"),
         Test(Behaviour.MySql.ResetProbe.Mysql_reset_probe_sleep_forms, "mysql"),
         Test(Behaviour.MySql.ResetProbe.Mysql_reset_probe_preconditions, "mysql"),
+        Test(Behaviour.MySql.Tls.Mysql_tls_default_mode_validates, "mysql"),
+        Test(Behaviour.MySql.Tls.Mysql_tls_modes, "mysql"),
 #endif
     ];
 
