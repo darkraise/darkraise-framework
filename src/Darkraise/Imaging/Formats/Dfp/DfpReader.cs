@@ -202,7 +202,8 @@ internal sealed class DfpReader
         }
         catch (Exception ex) when (ex is FileFormatException or InvalidDataException or IOException)
         {
-            // an unparseable profile leaves the document on the sRGB fallback rather than failing the open
+            // an unparseable profile, or one that is not a matrix RGB profile (UnsupportedFormatException),
+            // leaves the document on the sRGB fallback rather than failing the open
         }
     }
 

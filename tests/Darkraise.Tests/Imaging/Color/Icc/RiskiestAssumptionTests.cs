@@ -125,7 +125,7 @@ public sealed class RiskiestAssumptionTests
     private static IccPipeline Link(IccCase row)
     {
         var source = ColorProfile.Parse(IccCorpus.ReadFile(row.Source));
-        ColorProfile target = IccProfileReader.Read(IccCorpus.ReadFile(row.Target));
+        var target = ColorProfile.Parse(IccCorpus.ReadFile(row.Target));
         return IccLink.Build(source, target, row.Intent, row.BlackPointCompensation);
     }
 

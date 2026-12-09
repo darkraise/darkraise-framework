@@ -4,13 +4,11 @@ using Darkraise.Imaging.Pixels;
 
 namespace Darkraise.Imaging.Color;
 
-public enum PixelLayout : byte
-{
-    Bgra8Straight,
-    Bgra16Straight,
-}
-
-public readonly record struct ColorTransformKey(ColorProfileId From, ColorProfileId To, PixelLayout Layout);
+/// <summary>What <see cref="ColorEngine.GetTransform"/> caches a transform under.</summary>
+/// <param name="From">The profile of the pixels to convert.</param>
+/// <param name="To">The profile to convert to.</param>
+/// <param name="Format">The format of the pixels, before and after.</param>
+public readonly record struct ColorTransformKey(ColorProfileId From, ColorProfileId To, PixelFormat Format);
 
 /// <summary>The arithmetic <see cref="ColorTransform.Create"/> chose for a pair of profiles and formats.</summary>
 internal enum ColorTransformPath
@@ -34,7 +32,7 @@ public sealed class ColorTransform
     private const int BandPixels = 256;
 
     private readonly Matrix3 _srcToDst; // source-linear -> dest-linear
-    private readonly PixelLayout _layout;
+    private readonly bool _wide; // which of Transform's own two loops runs: Bgra16 when true, Bgra8 otherwise
     private readonly ToneCurveSet _from;
     private readonly ToneCurveSet _to;
 
@@ -43,11 +41,11 @@ public sealed class ColorTransform
     private readonly PixelCodec? _target;
     private readonly IccPipeline? _pipeline;
 
-    internal ColorTransform(Matrix3 srcToDst, bool isIdentity, PixelLayout layout, ToneCurveSet from, ToneCurveSet to)
+    private ColorTransform(Matrix3 srcToDst, bool isIdentity, bool wide, ToneCurveSet from, ToneCurveSet to)
     {
         _srcToDst = srcToDst;
         IsIdentity = isIdentity;
-        _layout = layout;
+        _wide = wide;
         _from = from;
         _to = to;
     }
@@ -60,14 +58,14 @@ public sealed class ColorTransform
         PixelCodec source,
         PixelCodec target
     )
-        : this(srcToDst, isIdentity, default, from, to)
+        : this(srcToDst, isIdentity, wide: false, from, to)
     {
         _source = source;
         _target = target;
     }
 
     private ColorTransform(IccPipeline pipeline, FastTable8? table, PixelCodec source, PixelCodec target)
-        : this(Matrix3.Identity, isIdentity: false, default, ToneCurveSet.Srgb, ToneCurveSet.Srgb)
+        : this(Matrix3.Identity, isIdentity: false, wide: false, ToneCurveSet.Srgb, ToneCurveSet.Srgb)
     {
         _pipeline = pipeline;
         Table = table;
@@ -134,9 +132,9 @@ public sealed class ColorTransform
             Matrix3 srcToDst = same ? Matrix3.Identity : target.RgbToXyz.Inverse().Multiply(source.RgbToXyz);
             bool identity = same && sourceFormat == targetFormat;
             if (sourceFormat == targetFormat && sourceFormat == PixelFormat.Bgra8)
-                return new ColorTransform(srcToDst, identity, PixelLayout.Bgra8Straight, source.Trc, target.Trc);
+                return new ColorTransform(srcToDst, identity, wide: false, source.Trc, target.Trc);
             if (sourceFormat == targetFormat && sourceFormat == PixelFormat.Bgra16)
-                return new ColorTransform(srcToDst, identity, PixelLayout.Bgra16Straight, source.Trc, target.Trc);
+                return new ColorTransform(srcToDst, identity, wide: true, source.Trc, target.Trc);
             return new ColorTransform(srcToDst, identity, source.Trc, target.Trc, from, to);
         }
 
@@ -175,7 +173,7 @@ public sealed class ColorTransform
             return;
         }
 
-        if (_layout == PixelLayout.Bgra8Straight)
+        if (!_wide)
             for (int i = 0; i < pixelCount; i++)
             {
                 int o = i * 4;

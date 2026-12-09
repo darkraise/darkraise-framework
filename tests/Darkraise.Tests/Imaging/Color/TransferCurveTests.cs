@@ -3,6 +3,7 @@ using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Testing;
 using Xunit;
+using PixelFormat = Darkraise.Imaging.Pixels.PixelFormat;
 
 namespace Darkraise.Imaging.Tests.Color;
 
@@ -23,7 +24,7 @@ public sealed class TransferCurveTests
 
     private static byte[] Convert8(ColorEngine engine, ColorProfileId from, ColorProfileId to, byte v)
     {
-        var transform = engine.GetTransform(new ColorTransformKey(from, to, PixelLayout.Bgra8Straight));
+        var transform = engine.GetTransform(new ColorTransformKey(from, to, PixelFormat.Bgra8));
         byte[] destination = new byte[4];
         transform.Transform([v, v, v, 255], destination, 1);
         return destination;
@@ -90,9 +91,7 @@ public sealed class TransferCurveTests
             new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off }
         );
         var gamma = RegisterGammaProfile(engine.Color);
-        var transform = engine.Color.GetTransform(
-            new ColorTransformKey(ColorProfile.SRgb.Id, gamma.Id, PixelLayout.Bgra16Straight)
-        );
+        var transform = engine.Color.GetTransform(new ColorTransformKey(ColorProfile.SRgb.Id, gamma.Id, PixelFormat.Bgra16));
         byte[] source = new byte[8];
         byte[] destination = new byte[8];
         var s = MemoryMarshal.Cast<byte, ushort>(source.AsSpan());
@@ -151,7 +150,7 @@ public sealed class TransferCurveTests
             new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off }
         );
         var t = engine.Color.GetTransform(
-            new ColorTransformKey(ColorProfile.SRgb.Id, ColorProfile.AdobeRgbCompatible.Id, PixelLayout.Bgra8Straight)
+            new ColorTransformKey(ColorProfile.SRgb.Id, ColorProfile.AdobeRgbCompatible.Id, PixelFormat.Bgra8)
         );
         byte[] destination = new byte[4];
 
@@ -172,7 +171,7 @@ public sealed class TransferCurveTests
             new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off }
         );
         var t = engine.Color.GetTransform(
-            new ColorTransformKey(ColorProfile.AdobeRgbCompatible.Id, ColorProfile.SRgb.Id, PixelLayout.Bgra8Straight)
+            new ColorTransformKey(ColorProfile.AdobeRgbCompatible.Id, ColorProfile.SRgb.Id, PixelFormat.Bgra8)
         );
         byte[] destination = new byte[4];
 
@@ -209,9 +208,7 @@ public sealed class TransferCurveTests
         await using var engine = global::Darkraise.Imaging.Testing.TestEngines.Create(
             new EngineOptions { WorkerThreads = 1, Gpu = GpuMode.Off }
         );
-        var t = engine.Color.GetTransform(
-            new ColorTransformKey(ColorProfile.SRgb.Id, ColorProfile.SRgb.Id, PixelLayout.Bgra8Straight)
-        );
+        var t = engine.Color.GetTransform(new ColorTransformKey(ColorProfile.SRgb.Id, ColorProfile.SRgb.Id, PixelFormat.Bgra8));
 
         Assert.True(t.IsIdentity);
     }

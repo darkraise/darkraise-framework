@@ -6,6 +6,7 @@ using Darkraise.Imaging.Kernels;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Text;
 using Darkraise.Imaging.Vector;
+using PixelFormat = Darkraise.Imaging.Pixels.PixelFormat;
 
 namespace Darkraise.Imaging.Documents.Commands;
 
@@ -58,14 +59,14 @@ public sealed class ConvertToProfileCommand(ColorProfile target) : DocumentComma
         if (ctx.Revision.Profile == target.Id)
             return ctx.Revision;
 
-        var layout = ctx.Revision.Depth == ColorDepth.Bpc16 ? PixelLayout.Bgra16Straight : PixelLayout.Bgra8Straight;
-        var transform = ctx.Color.GetTransform(new ColorTransformKey(ctx.Revision.Profile, registered.Id, layout));
+        var pixels = ctx.Revision.Depth == ColorDepth.Bpc16 ? PixelFormat.Bgra16 : PixelFormat.Bgra8;
+        var transform = ctx.Color.GetTransform(new ColorTransformKey(ctx.Revision.Profile, registered.Id, pixels));
         // Stored parameters are 8-bit ColorRgba whatever the document's depth, so they convert through
         // their own transform rather than the document's.
         var parameterTransform =
-            layout == PixelLayout.Bgra8Straight
+            pixels == PixelFormat.Bgra8
                 ? transform
-                : ctx.Color.GetTransform(new ColorTransformKey(ctx.Revision.Profile, registered.Id, PixelLayout.Bgra8Straight));
+                : ctx.Color.GetTransform(new ColorTransformKey(ctx.Revision.Profile, registered.Id, PixelFormat.Bgra8));
 
         var converter = new TreeConverter(ctx, transform, parameterTransform, LayoutTransform);
 
@@ -76,7 +77,7 @@ public sealed class ConvertToProfileCommand(ColorProfile target) : DocumentComma
                     new ColorTransformKey(
                         ctx.Revision.Profile,
                         registered.Id,
-                        format.Depth == PixelDepth.Unorm16 ? PixelLayout.Bgra16Straight : PixelLayout.Bgra8Straight
+                        format.Depth == PixelDepth.Unorm16 ? PixelFormat.Bgra16 : PixelFormat.Bgra8
                     )
                 );
         var root = converter.ConvertGroup(ctx.Revision.Root);
@@ -303,13 +304,22 @@ internal static class ProfileCommandRules
     // Doc 03:49 — LoadProfile accepts RGB and Gray working/display profiles and CMYK for IMPORT
     // conversion only; a CMYK, device-link, abstract or named-colour profile is never a document's
     // own profile. Gray is refused too until FR-COLR-05 gives the engine a grayscale document mode:
-    // tagging an RGB document with a Gray profile would make every later transform meaningless.
+    // tagging an RGB document with a Gray profile would make every later transform meaningless. An RGB
+    // profile that converts through lookup tables is refused as well: a document's transforms read the
+    // matrix and the tone curves of its profile, and such a profile has neither.
     public static void RequireAssignable(ColorProfile profile)
     {
         if (profile.ColorSpace != ColorSpaceClass.Rgb)
         {
             throw new ColorManagementException(
                 $"'{profile.Description}' is a {profile.ColorSpace} profile; only RGB profiles can be "
+                    + "assigned to a document."
+            );
+        }
+        if (!profile.IsMatrixShaper)
+        {
+            throw new ColorManagementException(
+                $"'{profile.Description}' converts through lookup tables; only matrix RGB profiles can be "
                     + "assigned to a document."
             );
         }

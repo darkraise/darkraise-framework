@@ -4,10 +4,18 @@ using System.Diagnostics.CodeAnalysis;
 namespace Darkraise.Imaging.Color;
 
 // One instance per EngineRuntime (doc 03 §Profiles and the ColorEngine): the built-in RGB working
-// profiles, ICC profile loading through the managed IccProfileReader, and a cached transform between
+// profiles, ICC profile loading through ColorProfile.Parse, and a cached transform between
 // profiles. IDisposable so display transforms can own state behind the same type (a no-op today).
 public sealed class ColorEngine : IDisposable
 {
+    // What a document's transform has always been: the source's curves, one matrix and the target's curves. Between
+    // two working profiles ColorTransform.Create computes exactly that for this intent without compensation.
+    private static readonly ColorConversionOptions WorkingOptions = new()
+    {
+        Intent = RenderingIntent.RelativeColorimetric,
+        BlackPointCompensation = false,
+    };
+
     private readonly ConcurrentDictionary<ColorTransformKey, ColorTransform> _cache = new();
 
     // Profiles parsed from embedded ICC bytes, keyed by their own id. Without this every loaded
@@ -42,11 +50,10 @@ public sealed class ColorEngine : IDisposable
     /// Re-registering the same profile returns the first instance rather than replacing it, keeping
     /// cached transforms consistent with the profile they were built from.
     /// </summary>
-    public ColorProfile RegisterProfile(ReadOnlyMemory<byte> iccBytes)
-    {
-        var parsed = LoadProfile(iccBytes);
-        return _loaded.GetOrAdd(parsed.Id, parsed);
-    }
+    /// <exception cref="UnsupportedFormatException">
+    /// The profile is not a matrix RGB profile, the only kind a document works in.
+    /// </exception>
+    public ColorProfile RegisterProfile(ReadOnlyMemory<byte> iccBytes) => EnsureRegistered(LoadProfile(iccBytes));
 
     /// <summary>
     /// Makes an already-parsed profile resolvable by its id, returning the instance the registry ends
@@ -54,9 +61,19 @@ public sealed class ColorEngine : IDisposable
     /// <c>Resolve</c> silently substitutes sRGB for an unknown id — so a caller that converts a
     /// document to a loaded-but-unregistered profile would convert every pixel into sRGB while tagging
     /// the document with the profile's id, and the wrong transform would then be cached under that key.
+    /// A profile that is not a matrix RGB profile is refused: every transform here reads the matrix and
+    /// the tone curves of both its profiles.
     /// </summary>
-    internal ColorProfile EnsureRegistered(ColorProfile profile) =>
-        profile.IccBytes.IsEmpty ? profile : _loaded.GetOrAdd(profile.Id, profile);
+    internal ColorProfile EnsureRegistered(ColorProfile profile)
+    {
+        if (!profile.IsMatrixShaper)
+        {
+            throw new UnsupportedFormatException(
+                $"'{profile.Description}' is not a matrix RGB profile, so it cannot be a document's working profile."
+            );
+        }
+        return profile.IccBytes.IsEmpty ? profile : _loaded.GetOrAdd(profile.Id, profile);
+    }
 
     /// <summary>Looks up a registered or built-in profile by id.</summary>
     public bool TryGetProfile(ColorProfileId id, [NotNullWhen(true)] out ColorProfile? profile)
@@ -75,21 +92,14 @@ public sealed class ColorEngine : IDisposable
     }
 
     /// <summary>
-    /// Parses embedded ICC bytes into a profile (FR-COLR-02). Matrix-shaper RGB profiles only for
-    /// now: LUT-based profiles carry no colorant tags and are reported as unsupported rather than
-    /// silently resolved to sRGB.
+    /// Parses embedded ICC bytes into a profile (FR-COLR-02), as <see cref="ColorProfile.Parse"/> does. It
+    /// does not register the profile, and reads kinds that cannot be registered: only a matrix RGB profile
+    /// (<see cref="ColorProfile.IsMatrixShaper"/>) can be a document's working profile.
     /// </summary>
-    public static ColorProfile LoadProfile(ReadOnlyMemory<byte> iccBytes) => IccProfileReader.Read(iccBytes);
+    public static ColorProfile LoadProfile(ReadOnlyMemory<byte> iccBytes) => ColorProfile.Parse(iccBytes);
 
-    private ColorTransform Build(ColorTransformKey key)
-    {
-        var from = Resolve(key.From);
-        var to = Resolve(key.To);
-        if (from.Id == to.Id)
-            return new ColorTransform(Matrix3.Identity, isIdentity: true, key.Layout, from.Trc, to.Trc); // export fast path
-        var srcToDst = to.RgbToXyz.Inverse().Multiply(from.RgbToXyz); // src-linear -> XYZ -> dest-linear
-        return new ColorTransform(srcToDst, isIdentity: false, key.Layout, from.Trc, to.Trc);
-    }
+    private ColorTransform Build(ColorTransformKey key) =>
+        ColorTransform.Create(Resolve(key.From), key.Format, Resolve(key.To), key.Format, WorkingOptions);
 
     // Registered ICC profiles win over the built-ins so a document tagged with an embedded profile
     // transforms through its real primaries. An id that is still unknown falls back to sRGB rather
