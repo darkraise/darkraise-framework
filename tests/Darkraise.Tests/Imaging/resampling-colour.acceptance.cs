@@ -195,6 +195,20 @@ public sealed class ResamplingColourEngineAcceptanceTests
         new IccProfileRegistryTests().ARegisteredProfile_IsUsableAsATransformEndpoint();
     }
 
+    // The CMYK file comes from the conformance corpus and is last, so a checkout without it still runs the rest.
+    [Fact]
+    public async Task A20_NonMatrixProfilesAreConvertedToSrgbOnOpenAndPlace()
+    {
+        var open = new OpenColourConversionTests();
+        await open.A_matrix_profile_is_kept();
+        await open.Ignored_profiles_keep_todays_result();
+        foreach (var row in OpenColourConversionTests.NonMatrixFiles)
+        {
+            await open.A_non_matrix_profile_is_converted_on_open(row.Data);
+            await open.Place_converts_the_same_way(row.Data);
+        }
+    }
+
     [Fact]
     public async Task A32_OnlyAMatrixRgbProfileIsAWorkingProfile()
     {
