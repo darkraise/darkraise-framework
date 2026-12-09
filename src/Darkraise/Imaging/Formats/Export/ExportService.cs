@@ -215,19 +215,25 @@ public sealed class ExportService
                     : $"Export needs a codec that encodes {formatId} (EngineOptions.Codecs)."
             );
 
+        // The profile says what the pixels mean, so it is written under StripAll too; the policy decides the
+        // other three blocks.
+        var carried = new ImageMetadata(IccProfile: ExportedProfile(revision, s));
         if (s.Metadata == MetadataPolicy.Preserve)
         {
             var metadata = revision.Metadata;
-            var carried = new ImageMetadata(
-                Exif: metadata.ExifBlock.IsEmpty ? null : metadata.ExifBlock.ToArray(),
-                Xmp: metadata.XmpBlock.IsEmpty ? null : metadata.XmpBlock.ToArray(),
-                Iptc: metadata.IptcBlock.IsEmpty ? null : metadata.IptcBlock.ToArray()
-            );
-            WarnIfMetadataCannotBeCarried(codec, carried, warnings);
-            carried = DropOversizeMetadata(codec, carried, warnings);
-            if (carried is not { Exif: null, Xmp: null, Iptc: null })
-                options = options with { Metadata = carried };
+            carried = carried with
+            {
+                Exif = metadata.ExifBlock.IsEmpty ? null : metadata.ExifBlock.ToArray(),
+                Xmp = metadata.XmpBlock.IsEmpty ? null : metadata.XmpBlock.ToArray(),
+                Iptc = metadata.IptcBlock.IsEmpty ? null : metadata.IptcBlock.ToArray(),
+            };
         }
+        WarnIfMetadataCannotBeCarried(codec, carried, warnings);
+        if (!codec.MetadataSupport.HasFlag(MetadataSupport.IccProfile))
+            carried = carried with { IccProfile = null };
+        carried = DropOversizeMetadata(codec, carried, warnings);
+        if (carried is not { IccProfile: null, Exif: null, Xmp: null, Iptc: null })
+            options = options with { Metadata = carried };
 
         byte[] converted = ConvertDepth(pixels, pixelCount, srcWide, dstWide);
         if (s.Options is PngOptions { Alpha: false })
@@ -257,15 +263,26 @@ public sealed class ExportService
         return converted;
     }
 
-    // Preserve is the only policy that can go unmet — StripAll is trivially satisfied by a container that
-    // writes nothing — so this warns on Preserve alone, and only for a block the document holds and the
-    // codec cannot write.
+    // The profile of the pixels as they are written, or null where a file without a profile says the same: after a
+    // conversion to sRGB, for an sRGB document, and for a profile id the engine cannot resolve, whose transforms
+    // already take the document for sRGB.
+    private byte[]? ExportedProfile(DocumentRevision revision, ExportSettings s)
+    {
+        if (s.ColorMode == ExportColorMode.ConvertToSRgb || revision.Profile == ColorProfile.SRgb.Id)
+            return null;
+        return _color.TryGetProfile(revision.Profile, out var profile) ? profile.ToIcc().ToArray() : null;
+    }
+
+    // One warning naming every block the export holds and the codec cannot write. Under StripAll the only block
+    // is the profile of a document that is not sRGB.
     private static void WarnIfMetadataCannotBeCarried(IImageCodec codec, ImageMetadata carried, List<OperationWarning>? warnings)
     {
         if (warnings is null)
             return;
         MetadataSupport support = codec.MetadataSupport;
         List<string> dropped = [];
+        if (carried.IccProfile is not null && !support.HasFlag(MetadataSupport.IccProfile))
+            dropped.Add("an ICC profile");
         if (carried.Exif is not null && !support.HasFlag(MetadataSupport.Exif))
             dropped.Add("EXIF");
         if (carried.Xmp is not null && !support.HasFlag(MetadataSupport.Xmp))
@@ -289,6 +306,9 @@ public sealed class ExportService
     private static ImageMetadata DropOversizeMetadata(IImageCodec codec, ImageMetadata carried, List<OperationWarning>? warnings)
     {
         string formatId = codec.Format.Id;
+        byte[]? icc = carried.IccProfile;
+        if (icc is not null && TooLarge(formatId, MetadataBlock.IccProfile, icc.Length, "an ICC profile", codec, warnings))
+            icc = null;
         byte[]? exif = carried.Exif;
         if (
             exif is not null
@@ -314,7 +334,7 @@ public sealed class ExportService
         byte[]? iptc = carried.Iptc;
         if (iptc is not null && TooLarge(formatId, MetadataBlock.Iptc, iptc.Length, "IPTC", codec, warnings))
             iptc = null;
-        return carried with { Exif = exif, Xmp = xmp, Iptc = iptc };
+        return carried with { IccProfile = icc, Exif = exif, Xmp = xmp, Iptc = iptc };
     }
 
     private static bool TooLarge(
