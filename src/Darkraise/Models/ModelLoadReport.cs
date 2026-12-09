@@ -42,4 +42,7 @@ public enum ModelLoadNoteKind
 
     /// <summary>An image that is neither PNG nor JPEG; it is kept but may not decode.</summary>
     UnsupportedImage,
+
+    /// <summary>An image the renderer could not decode; the materials using it are drawn without it.</summary>
+    UndecodableImage,
 }
