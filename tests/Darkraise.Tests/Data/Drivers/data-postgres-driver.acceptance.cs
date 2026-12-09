@@ -26,6 +26,9 @@ namespace Darkraise.Tests.Data.Drivers;
 // The tests that need a server read the servers file named by DARKRAISE_DATA_SERVERS (tools/data/servers.py up) and run
 // against every PostgreSQL server in it; the tests that need a server the real ones cannot be (a refusing, a lying or a
 // stalling server) script one on the loopback interface.
+// One collection with BehaviourSuiteTests: a33 runs that class in a second process on the same servers, and its rows
+// that count the server's schemas or its sessions in a transaction fail when the two processes overlap.
+[Collection("DataServers")]
 public sealed class DataPostgresDriverAcceptance
 {
     private const string Utf8Marker = "qa";
