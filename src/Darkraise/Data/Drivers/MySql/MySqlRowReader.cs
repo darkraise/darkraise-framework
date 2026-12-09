@@ -331,7 +331,7 @@ internal sealed class MySqlRowReader : RowReader
         {
             _state = State.Finished;
             _row = default;
-            throw ServerErrors.ToException(ErrPacket.Parse(payload), _connection.Options, statementIndex: null);
+            throw _connection.ServerError(ErrPacket.Parse(payload), statementIndex: null);
         }
 
         try
@@ -455,7 +455,7 @@ internal sealed class MySqlRowReader : RowReader
         {
             case ResultSetHeader.Error:
                 _state = State.Finished;
-                throw ServerErrors.ToException(ErrPacket.Parse(header.Span), _connection.Options, statementIndex: null);
+                throw _connection.ServerError(ErrPacket.Parse(header.Span), statementIndex: null);
             case ResultSetHeader.LocalInfile:
                 _state = State.Finished;
                 _connection.Break();

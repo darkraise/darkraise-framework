@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Buffers.Text;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
+using System.Text;
 using Darkraise.Data.Drivers.MySql.Protocol;
 using Darkraise.Data.Drivers.MySql.Types;
 
@@ -14,6 +15,8 @@ namespace Darkraise.Data.Drivers.MySql;
 internal sealed class MySqlParameterWriter(MySqlSourceOptions options) : ParameterWriter
 {
     internal const int MaxParameters = ushort.MaxValue;
+
+    private const int MaxLoggedTextChars = 256;
 
     private Slot[] _slots = [];
     private byte[] _values = [];
@@ -201,6 +204,63 @@ internal sealed class MySqlParameterWriter(MySqlSourceOptions options) : Paramet
             }
 
             writer.WriteBytes(_values.AsSpan(slot.Offset, slot.Length));
+        }
+    }
+
+    // The values for a log line under Log Parameters, each decoded from what the execute will send.
+    internal void AppendForLog(StringBuilder line)
+    {
+        CultureInfo invariant = CultureInfo.InvariantCulture;
+        for (int i = 0; i < _count; i++)
+        {
+            Slot slot = _slots[i];
+            line.Append(invariant, $"{(i == 0 ? "" : ", ")}#{i + 1}=");
+            if (slot.Length < 0)
+            {
+                line.Append("NULL");
+                continue;
+            }
+
+            ReadOnlySpan<byte> value = _values.AsSpan(slot.Offset, slot.Length);
+            switch (slot.Type)
+            {
+                case ColumnTypes.Tiny:
+                    line.Append(value[0] != 0 ? "true" : "false");
+                    break;
+                case ColumnTypes.Short:
+                    line.Append(invariant, $"{BinaryPrimitives.ReadInt16LittleEndian(value)}");
+                    break;
+                case ColumnTypes.Long:
+                    line.Append(invariant, $"{BinaryPrimitives.ReadInt32LittleEndian(value)}");
+                    break;
+                case ColumnTypes.LongLong:
+                    line.Append(invariant, $"{BinaryPrimitives.ReadInt64LittleEndian(value)}");
+                    break;
+                case ColumnTypes.Float:
+                    line.Append(invariant, $"{BinaryCodecs.ReadSingle(value)}");
+                    break;
+                case ColumnTypes.Double:
+                    line.Append(invariant, $"{BinaryCodecs.ReadDouble(value)}");
+                    break;
+                case ColumnTypes.NewDecimal:
+                    line.Append(Encoding.ASCII.GetString(value));
+                    break;
+                case ColumnTypes.VarString:
+                    LogText.AppendQuoted(line, Encoding.UTF8.GetString(value), MaxLoggedTextChars);
+                    break;
+                case ColumnTypes.Date when BinaryCodecs.TryReadDateTime(value, out DateTime date):
+                    line.Append(invariant, $"{date:yyyy-MM-dd}");
+                    break;
+                case ColumnTypes.DateTime when BinaryCodecs.TryReadDateTime(value, out DateTime dateTime):
+                    line.Append(invariant, $"{dateTime:yyyy-MM-dd HH:mm:ss.ffffff}");
+                    break;
+                case ColumnTypes.Time when BinaryCodecs.TryReadTime(value, out TimeSpan time):
+                    line.Append(invariant, $"{time}");
+                    break;
+                default:
+                    line.Append(invariant, $"({ColumnTypes.Describe(slot.Type)}, {slot.Length} bytes)");
+                    break;
+            }
         }
     }
 
