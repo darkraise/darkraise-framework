@@ -322,11 +322,13 @@ internal sealed class SoftwareFrame
                 Batch = source.Batch,
                 Corners = corners,
                 BackFacing = backFacing,
+                SortDepth = (p0.Z + p1.Z + p2.Z) / 3,
             }
         );
+        List<int>?[] bins = _materials[source.Batch].AlphaMode == AlphaMode.Blend ? chunk.BlendBins : chunk.Bins;
         for (int ty = minY / TileSize; ty <= maxY / TileSize; ty++)
-        for (int tx = minX / TileSize; tx <= maxX / TileSize; tx++)
-            (chunk.Bins[(ty * _tilesX) + tx] ??= []).Add(local);
+            for (int tx = minX / TileSize; tx <= maxX / TileSize; tx++)
+                (bins[(ty * _tilesX) + tx] ??= []).Add(local);
     }
 
     private Corner Project(ClipVertex vertex)
@@ -369,27 +371,64 @@ internal sealed class SoftwareFrame
         int top = tile / _tilesX * TileSize;
         int right = Math.Min(left + TileSize, _width) - 1;
         int bottom = Math.Min(top + TileSize, _height) - 1;
+        var bounds = new TileBounds(left, top, right, bottom);
         Array.Fill(buffers.Depth, float.MaxValue);
         Array.Fill(buffers.Ids, -1L);
+        Array.Fill(buffers.Blended, false);
+        buffers.Blends.Clear();
         for (int c = 0; c < _chunks.Length; c++)
         {
-            List<int>? bin = _chunks[c].Bins[tile];
-            if (bin is null)
-                continue;
-            Span<RasterTriangle> triangles = CollectionsMarshal.AsSpan(_chunks[c].Triangles);
-            foreach (int local in bin)
-                Rasterize(in triangles[local], ((long)c << 32) | (uint)local, left, top, right, bottom, buffers);
+            Chunk chunk = _chunks[c];
+            if (chunk.Bins[tile] is { } bin)
+                foreach (int local in bin)
+                {
+                    SceneMaterial material = _materials[chunk.Triangles[local].Batch];
+                    Cover(chunk, c, local, material.AlphaMode == AlphaMode.Mask ? Coverage.Masked : Coverage.Opaque, bounds, buffers);
+                }
+
+            if (chunk.BlendBins[tile] is { } blendBin)
+                foreach (int local in blendBin)
+                    buffers.Blends.Add((chunk.Triangles[local].SortDepth, ((long)c << 32) | (uint)local));
         }
 
         RenderColor background = _options.Background;
+        float backgroundAlpha = background.A / 255f;
+        var backgroundColor = new Vector4(
+            SrgbEncoding.Decode(background.R) * backgroundAlpha,
+            SrgbEncoding.Decode(background.G) * backgroundAlpha,
+            SrgbEncoding.Decode(background.B) * backgroundAlpha,
+            backgroundAlpha
+        );
+        for (int y = top; y <= bottom; y++)
+        {
+            for (int x = left; x <= right; x++)
+            {
+                int offset = ((y - top) * TileSize) + (x - left);
+                long id = buffers.Ids[offset];
+                if (id < 0)
+                {
+                    buffers.Color[offset] = backgroundColor;
+                    continue;
+                }
+
+                Chunk chunk = _chunks[(int)(id >> 32)];
+                buffers.Color[offset] = new Vector4(Shade(chunk, in CollectionsMarshal.AsSpan(chunk.Triangles)[(int)id], x, y).AsVector3(), 1);
+            }
+        }
+
+        // Farthest first; scene order among equals.
+        buffers.Blends.Sort((a, b) => a.Depth != b.Depth ? b.Depth.CompareTo(a.Depth) : a.Id.CompareTo(b.Id));
+        foreach ((_, long id) in buffers.Blends)
+            Cover(_chunks[(int)(id >> 32)], (int)(id >> 32), (int)id, Coverage.Blended, bounds, buffers);
+
         for (int y = top; y <= bottom; y++)
         {
             Span<byte> row = _target.GetRow(0, y);
             for (int x = left; x <= right; x++)
             {
-                long id = buffers.Ids[((y - top) * TileSize) + (x - left)];
+                int offset = ((y - top) * TileSize) + (x - left);
                 Span<byte> pixel = row.Slice(x * 4, 4);
-                if (id < 0)
+                if (buffers.Ids[offset] < 0 && !buffers.Blended[offset])
                 {
                     pixel[0] = background.B;
                     pixel[1] = background.G;
@@ -398,21 +437,45 @@ internal sealed class SoftwareFrame
                     continue;
                 }
 
-                Chunk chunk = _chunks[(int)(id >> 32)];
-                Shade(chunk, in CollectionsMarshal.AsSpan(chunk.Triangles)[(int)id], x, y, pixel);
+                Vector4 color = buffers.Color[offset];
+                if (!(color.W > 0))
+                {
+                    pixel.Clear();
+                    continue;
+                }
+
+                Vector3 straight = color.AsVector3() / color.W;
+                pixel[0] = SrgbEncoding.Encode(straight.Z);
+                pixel[1] = SrgbEncoding.Encode(straight.Y);
+                pixel[2] = SrgbEncoding.Encode(straight.X);
+                pixel[3] = (byte)MathF.Round(Math.Clamp(color.W, 0, 1) * 255);
             }
         }
     }
 
-    private static void Rasterize(in RasterTriangle t, long id, int left, int top, int right, int bottom, TileBuffers buffers)
+    private enum Coverage
     {
-        int x0 = Math.Max(t.MinX, left);
-        int x1 = Math.Min(t.MaxX, right);
-        int y0 = Math.Max(t.MinY, top);
-        int y1 = Math.Min(t.MaxY, bottom);
+        Opaque,
+        Masked,
+        Blended,
+    }
+
+    private readonly record struct TileBounds(int Left, int Top, int Right, int Bottom);
+
+    // Visits the tile's pixel centres the triangle covers and passes the depth test: an opaque triangle writes depth
+    // and its id, a masked one only where its alpha reaches the cutoff, a blended one only blends its colour over.
+    private void Cover(Chunk chunk, int chunkIndex, int local, Coverage coverage, TileBounds tile, TileBuffers buffers)
+    {
+        ref RasterTriangle t = ref CollectionsMarshal.AsSpan(chunk.Triangles)[local];
+        int x0 = Math.Max(t.MinX, tile.Left);
+        int x1 = Math.Min(t.MaxX, tile.Right);
+        int y0 = Math.Max(t.MinY, tile.Top);
+        int y1 = Math.Min(t.MaxY, tile.Bottom);
         if (x0 > x1 || y0 > y1)
             return;
 
+        long id = ((long)chunkIndex << 32) | (uint)local;
+        float cutoff = _materials[t.Batch].AlphaCutoff;
         long px = ((long)x0 * Subpixel) + HalfPixel;
         long py = ((long)y0 * Subpixel) + HalfPixel;
         var e0 = new Edge(t.X1, t.Y1, t.X2, t.Y2, px, py);
@@ -429,7 +492,7 @@ internal sealed class SoftwareFrame
             long v0 = row0;
             long v1 = row1;
             long v2 = row2;
-            int offset = ((y - top) * TileSize) + (x0 - left);
+            int offset = ((y - tile.Top) * TileSize) + (x0 - tile.Left);
             for (int x = x0; x <= x1; x++, offset++)
             {
                 if (((v0 + e0.Bias) | (v1 + e1.Bias) | (v2 + e2.Bias)) >= 0)
@@ -437,8 +500,27 @@ internal sealed class SoftwareFrame
                     float z = (float)(t.Z0 + (v1 * dz1) + (v2 * dz2));
                     if (z < buffers.Depth[offset])
                     {
-                        buffers.Depth[offset] = z;
-                        buffers.Ids[offset] = id;
+                        switch (coverage)
+                        {
+                            case Coverage.Opaque:
+                                buffers.Depth[offset] = z;
+                                buffers.Ids[offset] = id;
+                                break;
+                            case Coverage.Masked:
+                                if (BaseColor(in t, Interpolate(chunk, in t, x, y)).W >= cutoff)
+                                {
+                                    buffers.Depth[offset] = z;
+                                    buffers.Ids[offset] = id;
+                                }
+
+                                break;
+                            default:
+                                Vector4 source = Shade(chunk, in t, x, y);
+                                var premultiplied = new Vector4(source.AsVector3() * source.W, source.W);
+                                buffers.Color[offset] = premultiplied + (buffers.Color[offset] * (1 - source.W));
+                                buffers.Blended[offset] = true;
+                                break;
+                        }
                     }
                 }
 
@@ -453,18 +535,23 @@ internal sealed class SoftwareFrame
         }
     }
 
-    private void Shade(Chunk chunk, in RasterTriangle t, int x, int y, Span<byte> pixel)
+    // Linear RGB, and the alpha a blended material is drawn with (1 for the others).
+    private Vector4 Shade(Chunk chunk, in RasterTriangle t, int x, int y)
     {
         Barycentrics at = Interpolate(chunk, in t, x, y);
+        SceneMaterial material = _materials[t.Batch];
+        Vector4 baseColor = BaseColor(in t, at);
+        Vector3 color = _options.Mode == RenderMode.Unlit ? baseColor.AsVector3() : Light(material, baseColor, at, in t);
+        return new Vector4(color, material.AlphaMode == AlphaMode.Blend ? Math.Clamp(baseColor.W, 0, 1) : 1);
+    }
+
+    private Vector4 BaseColor(in RasterTriangle t, Barycentrics at)
+    {
         SceneMaterial material = _materials[t.Batch];
         Vector4 baseColor = at.Of(_scene.Colors, in t) * material.BaseColorFactor;
         if (material.BaseColor is { } baseTexture)
             baseColor *= Sample(baseTexture, at, in t);
-        Vector3 color = _options.Mode == RenderMode.Unlit ? baseColor.AsVector3() : Light(material, baseColor, at, in t);
-        pixel[0] = SrgbEncoding.Encode(color.Z);
-        pixel[1] = SrgbEncoding.Encode(color.Y);
-        pixel[2] = SrgbEncoding.Encode(color.X);
-        pixel[3] = 255;
+        return baseColor;
     }
 
     private Vector3 Light(SceneMaterial material, Vector4 baseColor, Barycentrics at, in RasterTriangle t)
@@ -666,6 +753,7 @@ internal sealed class SoftwareFrame
         public int Batch;
         public int Corners;
         public bool BackFacing;
+        public float SortDepth;
     }
 
     private sealed class Chunk(int tiles)
@@ -675,6 +763,8 @@ internal sealed class SoftwareFrame
         public List<CornerWeights> Corners { get; } = [];
 
         public List<int>?[] Bins { get; } = new List<int>?[tiles];
+
+        public List<int>?[] BlendBins { get; } = new List<int>?[tiles];
     }
 
     private sealed class TileBuffers
@@ -682,5 +772,12 @@ internal sealed class SoftwareFrame
         public float[] Depth { get; } = new float[TileSize * TileSize];
 
         public long[] Ids { get; } = new long[TileSize * TileSize];
+
+        // Premultiplied linear RGBA.
+        public Vector4[] Color { get; } = new Vector4[TileSize * TileSize];
+
+        public bool[] Blended { get; } = new bool[TileSize * TileSize];
+
+        public List<(float Depth, long Id)> Blends { get; } = [];
     }
 }
