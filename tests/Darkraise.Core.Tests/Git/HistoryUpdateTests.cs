@@ -288,6 +288,7 @@ public sealed class HistoryUpdateTests : IDisposable
 
         Assert.Null(update.Reason);
         Assert.Equal(0, update.Read);
+        Assert.Null(update.Reader);
         Assert.Empty(_runs.Started);
         Assert.Equal(sessions + (removesStart ? 1 : 0), database.SessionsOpenedForTest);
         Assert.Equal(parses, database.ParseCountsForTest);
@@ -597,28 +598,6 @@ public sealed class HistoryUpdateTests : IDisposable
     }
 
     [Fact]
-    public async Task A_ref_change_onto_a_listed_commit_starts_no_process_for_git_log_either()
-    {
-        var repository = await LinearAsync("listed-git", 3);
-        var (layout, _, previous) = await ReadStateAsync(repository, LogSource.Git);
-        await _environment.GitAsync(repository, "branch", "new", "HEAD~1");
-        var refs = await RefStore.ReadAsync(_environment.Runner, layout);
-
-        var update = await GitHistory.UpdateAsync(
-            _observed,
-            layout,
-            previous,
-            refs,
-            LogQuery.AllRefs(refs),
-            new HistoryReadOptions { Preferred = LogSource.Git }
-        );
-
-        Assert.Null(update.Reason);
-        Assert.Null(update.Reader);
-        Assert.Empty(_runs.Started);
-    }
-
-    [Fact]
     public async Task An_id_git_log_cannot_place_asks_for_a_full_read()
     {
         var repository = await ReftableAsync("blob-ref", 3);
@@ -650,6 +629,68 @@ public sealed class HistoryUpdateTests : IDisposable
         await Assert.ThrowsAsync<GitCommandException>(() =>
             GitHistory.UpdateAsync(_observed, layout, previous, refs, LogQuery.AllRefs(refs))
         );
+    }
+
+    [Fact]
+    public async Task A_pruned_old_start_beside_a_new_commit_asks_git_log_then_a_full_read()
+    {
+        var repository = await LinearAsync("pruned-git", 3);
+        await _environment.GitAsync(repository, "checkout", "-q", "-b", "old");
+        await _environment.CommitFileAsync(repository, "old.txt", "old", "old");
+        await _environment.GitAsync(repository, "checkout", "-q", "main");
+        var (layout, _, previous) = await ReadStateAsync(repository, LogSource.Git);
+        await _environment.GitAsync(repository, "branch", "-D", "old");
+        await _environment.GitAsync(repository, "reflog", "expire", "--expire=now", "--all");
+        await _environment.GitAsync(repository, "gc", "-q", "--prune=now");
+        await _environment.CommitFileAsync(repository, "file.txt", "new", "new");
+        var refs = await RefStore.ReadAsync(_environment.Runner, layout);
+
+        var update = await GitHistory.UpdateAsync(
+            _observed,
+            layout,
+            previous,
+            refs,
+            LogQuery.AllRefs(refs),
+            new HistoryReadOptions { Preferred = LogSource.Git }
+        );
+
+        Assert.Single(_runs.Started, arguments => arguments.Contains("log"));
+        Assert.Equal(FullReadReason.StartObjectMissing, update.Reason);
+        Assert.Null(update.State);
+    }
+
+    [Theory]
+    [InlineData(LogSource.Git)]
+    [InlineData(LogSource.Managed)]
+    public async Task A_mailmap_edited_during_the_read_asks_the_next_update_for_a_full_read(LogSource preferred)
+    {
+        var repository = await LinearAsync($"mailmap-during-{preferred}", 3);
+        await File.WriteAllTextAsync(Path.Combine(repository, ".mailmap"), "A <a@example.com>\n");
+        if (preferred == LogSource.Managed)
+            await _environment.GitAsync(repository, "commit-graph", "write", "--reachable");
+        var (layout, refs) = await SnapshotAsync(repository);
+        var read = GitHistory.ReadAsync(
+            _environment.Runner,
+            layout,
+            refs,
+            LogQuery.AllRefs(refs),
+            new HistoryReadOptions { Preferred = preferred }
+        );
+        var edited = false;
+        await foreach (var _ in read)
+        {
+            if (edited)
+                continue;
+            await File.AppendAllTextAsync(Path.Combine(repository, ".mailmap"), "B <b@example.com>\n");
+            edited = true;
+        }
+        var state = Assert.IsType<HistoryState>(read.State);
+        Assert.Equal(preferred, read.Reader);
+
+        var update = await GitHistory.UpdateAsync(_observed, layout, state, refs, LogQuery.AllRefs(refs));
+
+        Assert.Equal(FullReadReason.MailmapChanged, update.Reason);
+        Assert.Empty(_runs.Started);
     }
 
     public void Dispose() => _environment.Dispose();

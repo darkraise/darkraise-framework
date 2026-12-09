@@ -93,8 +93,10 @@ public static class GitHistory
             yield return commit;
     }
 
-    // Both readers start from GitHistory.StartObjects(refs, query.Revisions); git log receives them on stdin. A
-    // revision the managed reader cannot resolve sends the read to git log with the revisions as arguments.
+    /// <summary>
+    /// Both readers start from GitHistory.StartObjects(refs, query.Revisions); git log receives them on stdin. A
+    /// revision the managed reader cannot resolve sends the read to git log with the revisions as arguments.
+    /// </summary>
     public static HistoryRead ReadAsync(
         GitRunner runner,
         RepositoryLayout layout,
@@ -146,6 +148,9 @@ public static class GitHistory
 
         // Only a complete read of the revisions alone, in a repository with a work tree, keeps a state to update from.
         var keepsState = query == new LogQuery(query.Revisions) && !layout.IsBare;
+        // Taken before anything reads them, so an edit during the read leaves the state with the old identity and the
+        // next update reads in full.
+        var files = keepsState ? StateFiles.Of(layout) : default;
         if (starts.Count == 0)
         {
             read.SetReader(options.Preferred);
@@ -155,7 +160,7 @@ public static class GitHistory
                 var settings = options.Config is null
                     ? (null, false, true)
                     : await SettingsAsync(runner, layout, options.Config, cancellationToken).ConfigureAwait(false);
-                if (BuildState(layout, refs, query, starts, [], settings.File, settings.HasBlob, options) is { } empty)
+                if (BuildState(layout, refs, query, starts, [], files, settings.File, settings.HasBlob, options) is { } empty)
                     read.SetState(empty);
             }
             yield break;
@@ -212,7 +217,7 @@ public static class GitHistory
             {
                 settingsRead ??= SettingsAsync(runner, layout, options.Config, cancellationToken);
                 var (file, hasBlob, _) = await settingsRead.ConfigureAwait(false);
-                if (BuildState(layout, refs, query, starts, commits, file, hasBlob, options) is { } state)
+                if (BuildState(layout, refs, query, starts, commits, files, file, hasBlob, options) is { } state)
                     read.SetState(state);
             }
         }
@@ -232,6 +237,7 @@ public static class GitHistory
         LogQuery query,
         List<string> startObjects,
         List<CommitInfo> commits,
+        StateFiles files,
         string? mailmapFile,
         bool hasMailmapBlob,
         HistoryReadOptions options
@@ -290,16 +296,29 @@ public static class GitHistory
             session?.Dispose();
         }
 
-        var files = new List<FileIdentity>(4) { FileIdentity.Of(Path.Combine(layout.WorkTree ?? layout.GitDir, ".mailmap")) };
+        // mailmap.file is named by the settings, which a git log read takes only once its rows flow, so that file's
+        // identity is the one taken here.
+        var identities = new List<FileIdentity>(4) { files.Mailmap };
         if (!string.IsNullOrEmpty(mailmapFile))
-            files.Add(FileIdentity.Of(Path.Combine(layout.WorkTree ?? layout.GitDir, mailmapFile)));
-        files.Add(FileIdentity.Of(Path.Combine(layout.CommonDir, "shallow")));
-        files.Add(FileIdentity.Of(Path.Combine(layout.CommonDir, "info", "grafts")));
+            identities.Add(FileIdentity.Of(Path.Combine(layout.WorkTree ?? layout.GitDir, mailmapFile)));
+        identities.Add(files.Shallow);
+        identities.Add(files.Grafts);
         var replaceRefs = refs
             .Refs.Where(gitRef => gitRef.Name.StartsWith("refs/replace/", StringComparison.Ordinal))
             .Select(gitRef => (gitRef.Name, gitRef.Target))
             .ToArray();
-        return new HistoryState(commits, query, starts, replaceRefs, files);
+        return new HistoryState(commits, query, starts, replaceRefs, identities);
+    }
+
+    // The files a state records whose names need no settings: .mailmap, the shallow file and info/grafts.
+    private readonly record struct StateFiles(FileIdentity Mailmap, FileIdentity Shallow, FileIdentity Grafts)
+    {
+        public static StateFiles Of(RepositoryLayout layout) =>
+            new(
+                FileIdentity.Of(Path.Combine(layout.WorkTree ?? layout.GitDir, ".mailmap")),
+                FileIdentity.Of(Path.Combine(layout.CommonDir, "shallow")),
+                FileIdentity.Of(Path.Combine(layout.CommonDir, "info", "grafts"))
+            );
     }
 
     private static ObjectReadSession? OpenClassifyingSession(RepositoryLayout layout, HistoryReadOptions options)
@@ -590,8 +609,10 @@ public static class GitHistory
         }
     }
 
-    // Checks, without starting a process or reading configuration, whether the previous state still describes what a
-    // full read would print; a changed setting waits for the next full read. Never modifies previous.
+    /// <summary>
+    /// Checks, without starting a process or reading configuration, whether the previous state still describes what a
+    /// full read would print; a changed setting waits for the next full read. Never modifies previous.
+    /// </summary>
     public static Task<HistoryUpdate> UpdateAsync(
         GitRunner runner,
         RepositoryLayout layout,
@@ -1096,6 +1117,7 @@ internal sealed class ManagedHistory : IDisposable
     private int _taken;
     private ObjectReadSession? _session;
 
+    /// <summary>Holds an order already walked.</summary>
     public ManagedHistory(
         ObjectDatabase database,
         IReadOnlyList<HistoryNode> order,
@@ -1111,7 +1133,9 @@ internal sealed class ManagedHistory : IDisposable
         _pool = pool ?? new IdentityPool();
     }
 
-    // Reads its nodes from the incremental walk, at most limit of them, as the batches ask for them.
+    /// <summary>
+    /// Reads its nodes from the incremental walk, at most limit of them, as the batches ask for them.
+    /// </summary>
     public ManagedHistory(
         ObjectDatabase database,
         TopoWalk walk,
@@ -1129,11 +1153,15 @@ internal sealed class ManagedHistory : IDisposable
         _pool = pool;
     }
 
+    /// <summary>The number of commits in the whole order.</summary>
     public int Count => Order.Count;
 
+    /// <summary>The object store the history reads its commits from.</summary>
     public ObjectDatabase Database => _database;
 
-    // The whole order; on a walk it drains the walk first, so a read that wants rows early never asks for it.
+    /// <summary>
+    /// The whole order; on a walk it drains the walk first, so a read that wants rows early never asks for it.
+    /// </summary>
     public IReadOnlyList<HistoryNode> Order
     {
         get
@@ -1148,6 +1176,7 @@ internal sealed class ManagedHistory : IDisposable
         }
     }
 
+    /// <summary>The mailmap the commits' names and emails are mapped with.</summary>
     public Mailmap Mailmap => _mailmap;
 
     // The mailmap.file setting the history was prepared with, as Mailmap.Load took it.
@@ -1185,6 +1214,7 @@ internal sealed class ManagedHistory : IDisposable
         }
     }
 
+    /// <summary>Closes the object read session the history holds.</summary>
     public void Dispose()
     {
         _session?.Dispose();

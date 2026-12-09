@@ -46,13 +46,16 @@ public sealed class ObjectDatabase
 
     internal const long DefaultDeltaBaseCacheLimit = 32L * 1024 * 1024;
 
+    /// <summary>Opens a read session over the store, with the default delta base cache.</summary>
     public ObjectReadSession OpenSession() => new(Opening(), DefaultDeltaBaseCacheLimit);
 
     internal ObjectReadSession OpenSession(long deltaBaseCacheLimit) => new(Opening(), deltaBaseCacheLimit);
 
     internal ObjectReadSession OpenSession(DeltaBaseCache cache) => new(Opening(), cache);
 
-    // The summed byte lengths of every cached .idx, multi-pack-index and commit-graph file.
+    /// <summary>
+    /// The summed byte lengths of every cached .idx, multi-pack-index and commit-graph file.
+    /// </summary>
     public long CachedBytes
     {
         get
@@ -164,14 +167,15 @@ public sealed class ObjectDatabase
             }
         }
 
-        var consulted = new List<string>();
-        var graph = CommitGraph.Load(Directories, consulted);
+        // Each file is stamped before it is read, as the pack indexes are: a file replaced after its stamp is seen as
+        // changed on the next call.
+        var stamps = new List<FileStamp>();
+        var graph = CommitGraph.Load(Directories, path => stamps.Add(FileStamp.Of(path)));
         Interlocked.Increment(ref _commitGraphParses);
         if (graph is not null)
         {
-            var files = consulted.Select(FileStamp.Of).ToArray();
             lock (_indexLock)
-                _commitGraph = (files, graph);
+                _commitGraph = ([.. stamps], graph);
         }
         return graph;
     }
