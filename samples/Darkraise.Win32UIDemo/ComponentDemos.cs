@@ -46,6 +46,7 @@ internal static class ComponentDemos
         .. NavigationDemos.Entries(),
         .. DataDemos.Entries(),
         .. ThumbnailGridDemos.Entries(),
+        .. ImageInspectorDemos.Entries(),
         .. DragDropDemos.Entries(),
         .. CommitGraphDemos.Entries(),
         .. DiffViewDemos.Entries(),
