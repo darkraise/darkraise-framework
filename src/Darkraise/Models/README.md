@@ -38,11 +38,25 @@ reported missing. `AddModels()` registers the default registry as a singleton.
 reads every accessor component type, normalised or not, strides and sparse accessors. `KHR_mesh_quantization` is
 supported; any other required extension fails with `UnsupportedModelExtensionException`, which names it.
 
+## OBJ
+
+`ObjReader` reads Wavefront `.obj` (it has no signature, so the extension picks it) with the MTL libraries it names.
+Each `o` or `g` statement starts a mesh with a root node of its name, and each material used in it a primitive. Faces
+take every corner form (`v`, `v/vt`, `v//vn`, `v/vt/vn`, negative indices count back); a corner of the same position,
+texture coordinate and normal is shared, and a primitive keeps texture coordinates, normals or vertex colours (`v x y z
+r g b`) only when every corner has them. A convex polygon is fanned and a concave one ear-clipped on its plane, up to
+256 corners, past which it is fanned. Texture coordinates turn to glTF's top-left origin. From MTL it reads `Kd`, `d`
+or `Tr` (alpha below 1 blends), `Ke` and `map_Kd` (its options skipped), with metallic 0 and roughness 1. A missing
+library or texture is reported, not fatal; a library or texture named by an absolute path is looked for by its file
+name beside the model. Lines, points and free-form geometry are left out and reported.
+
 ## Untrusted input
 
 A read checks every declared size against `ModelLimits` (input and JSON bytes, JSON nesting, nodes, meshes, primitives,
 vertices, indices, buffer and image bytes) before the allocation it sizes, and fails only with a
 `FileFormatException`: `ModelLimitExceededException` past a limit, `MalformedFileException` for a broken file,
-`UnsupportedFormatException` for another glTF version. A URI resolves only as a relative path: a scheme, a drive or a
-leading slash is refused before the resolver is called. A read checks its `CancellationToken` in every loop. Readers
+`UnsupportedFormatException` for another glTF version. An OBJ read also checks each pool of positions, texture
+coordinates and normals against the vertex limit and the corners of each face against the index limit as it reads
+them. A glTF URI resolves only as a relative path: a scheme, a drive or a leading slash is refused before the resolver
+is called. A read checks its `CancellationToken` in every loop. Readers
 are stateless and safe to call from several threads at once.
