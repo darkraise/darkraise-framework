@@ -4,38 +4,66 @@ using static Darkraise.Models.Gltf.GltfJson;
 namespace Darkraise.Models.Gltf;
 
 /// <summary>Reads what a document's URIs name: base64 data URIs, and external files through the caller's resolver.</summary>
-internal static class GltfFiles
+internal sealed class GltfFiles(ModelReadOptions options)
 {
     private const string Base64Marker = ";base64,";
 
     /// <summary>The first <paramref name="length"/> bytes <paramref name="uri"/> names, or null when its file is missing.</summary>
-    public static byte[]? ReadBuffer(string uri, long length)
+    public byte[]? ReadBuffer(string uri, long length)
     {
-        byte[]? data = Read(uri);
+        byte[]? data = IsDataUri(uri) ? DecodeDataUri(uri) : ReadExternal(uri, length);
         if (data is not null && data.Length < length)
             throw Malformed($"'{Describe(uri)}' holds {data.Length} bytes; its buffer declares {length}.");
         return data is null || data.Length == length ? data : data[..(int)length];
     }
 
-    /// <summary>The bytes <paramref name="uri"/> names, or null when its file is missing.</summary>
-    public static byte[]? Read(string uri)
-    {
-        if (uri.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
-            return DecodeDataUri(uri);
-        return null;
-    }
+    /// <summary>Every byte <paramref name="uri"/> names, or null when its file is missing.</summary>
+    public byte[]? Read(string uri) => IsDataUri(uri) ? DecodeDataUri(uri) : ReadExternal(uri, null);
 
     /// <summary>The MIME type of a data URI, or null for any other URI.</summary>
     public static string? DataUriMimeType(string uri)
     {
-        if (!uri.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
+        if (!IsDataUri(uri))
             return null;
         int end = uri.IndexOfAny([';', ',']);
         return end > 5 ? uri[5..end] : null;
     }
 
-    private static string Describe(string uri) =>
-        uri.StartsWith("data:", StringComparison.OrdinalIgnoreCase) ? "a data URI" : uri;
+    public static bool IsDataUri(string uri) => uri.StartsWith("data:", StringComparison.OrdinalIgnoreCase);
+
+    private static string Describe(string uri) => IsDataUri(uri) ? "a data URI" : uri;
+
+    private byte[]? ReadExternal(string uri, long? length)
+    {
+        string path = RelativePath(uri);
+        if (options.ResolveFile is not { } resolve)
+            return null;
+        try
+        {
+            using IByteSource? source = resolve(path);
+            if (source is null)
+                return null;
+            long size = Math.Min(source.Length, length ?? source.Length);
+            if (size > System.Array.MaxLength)
+                throw new ModelLimitExceededException($"'{uri}' holds {size} bytes, more than one array can.");
+            var data = new byte[size];
+            int read = source.ReadAt(0, data);
+            return read == data.Length ? data : data[..read];
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    // Only a relative reference resolves: a scheme, a drive or a leading slash could reach any file or the network.
+    private static string RelativePath(string uri)
+    {
+        string path = Uri.UnescapeDataString(uri).Replace('\\', '/');
+        if (path.Length == 0 || path.Contains(':', StringComparison.Ordinal) || path[0] == '/' || Path.IsPathRooted(path))
+            throw Malformed($"the URI '{uri}' is not a relative path.");
+        return path;
+    }
 
     private static byte[] DecodeDataUri(string uri)
     {

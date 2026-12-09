@@ -13,7 +13,10 @@ public sealed class GltfReader : IModelReader
     public ModelFormatInfo Format { get; } = new("gltf", "glTF 2.0", [".gltf", ".glb"]);
 
     /// <inheritdoc/>
-    public bool CanRead(ReadOnlySpan<byte> header, string? extension) => throw new NotImplementedException();
+    public bool CanRead(ReadOnlySpan<byte> header, string? extension) =>
+        GlbContainer.IsGlb(header)
+        || string.Equals(extension, ".gltf", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(extension, ".glb", StringComparison.OrdinalIgnoreCase);
 
     /// <inheritdoc/>
     public Model Read(IByteSource source, ModelReadOptions options, CancellationToken cancellationToken = default)
@@ -49,7 +52,7 @@ public sealed class GltfReader : IModelReader
 
         using (document)
         {
-            return new Loader(document.RootElement, source, binary, cancellationToken).Load();
+            return new Loader(document.RootElement, source, binary, options, cancellationToken).Load();
         }
     }
 
@@ -57,11 +60,16 @@ public sealed class GltfReader : IModelReader
         JsonElement root,
         IByteSource source,
         GlbChunk? binary,
+        ModelReadOptions options,
         CancellationToken cancellationToken
     )
     {
 
+        private static readonly string[] SupportedExtensions = ["KHR_mesh_quantization"];
+
         private readonly List<ModelLoadNote> _notes = [];
+        private readonly GltfFiles _files = new(options);
+        private bool _morphTargets;
         private GltfBuffers _buffers = null!;
 
         public Model Load()
@@ -69,7 +77,8 @@ public sealed class GltfReader : IModelReader
             if (root.ValueKind != JsonValueKind.Object)
                 throw Malformed("the document is not an object.");
             CheckVersion();
-            _buffers = new GltfBuffers(root, source, binary);
+            CheckExtensions();
+            _buffers = new GltfBuffers(_files, root, source, binary);
 
             ModelImage[] images = ReadImages();
             TextureSampler[] samplers = ReadSamplers();
@@ -78,6 +87,11 @@ public sealed class GltfReader : IModelReader
             ModelMesh[] meshes = ReadMeshes(materials.Length);
             ModelNode[] nodes = ReadNodes(meshes.Length);
             int[] roots = ReadSceneRoots(nodes);
+            if (_morphTargets)
+                Note(ModelLoadNoteKind.SkippedMorphTargets, "Morph targets are not loaded; the model renders undeformed.");
+            NoteIfPresent("skins", ModelLoadNoteKind.SkippedSkin, "skins are not loaded yet; the model renders in its bind pose.");
+            NoteIfPresent("animations", ModelLoadNoteKind.SkippedAnimation, "animation clips are not loaded yet.");
+            NoteIfPresent("cameras", ModelLoadNoteKind.SkippedCamera, "cameras are not loaded.");
             return new Model
             {
                 Nodes = nodes,
@@ -98,6 +112,32 @@ public sealed class GltfReader : IModelReader
                 throw new UnsupportedFormatException($"glTF version {version} is not supported; this reader reads 2.x.");
         }
 
+        private void CheckExtensions()
+        {
+            foreach (JsonElement required in Array(root, "extensionsRequired"))
+            {
+                string name = required.ValueKind == JsonValueKind.String ? required.GetString()! : throw Malformed("extensionsRequired holds a non-string.");
+                if (!SupportedExtensions.Contains(name, StringComparer.Ordinal))
+                    throw new UnsupportedModelExtensionException(name);
+            }
+
+            foreach (JsonElement used in Array(root, "extensionsUsed"))
+            {
+                string name = used.ValueKind == JsonValueKind.String ? used.GetString()! : throw Malformed("extensionsUsed holds a non-string.");
+                if (!SupportedExtensions.Contains(name, StringComparer.Ordinal))
+                    Note(ModelLoadNoteKind.IgnoredExtension, $"The optional extension '{name}' is not supported and was ignored.");
+            }
+        }
+
+        private void NoteIfPresent(string member, ModelLoadNoteKind kind, string why)
+        {
+            int count = Length(root, member);
+            if (count > 0)
+                Note(kind, $"{count} {char.ToUpperInvariant(why[0])}{why[1..]}");
+        }
+
+        private void Note(ModelLoadNoteKind kind, string message) => _notes.Add(new ModelLoadNote(kind, message));
+
         private ModelImage[] ReadImages()
         {
             var images = new List<ModelImage>();
@@ -114,7 +154,9 @@ public sealed class GltfReader : IModelReader
                 else if (uri is not null)
                 {
                     mimeType ??= GltfFiles.DataUriMimeType(uri);
-                    data = GltfFiles.Read(uri) ?? [];
+                    data = _files.Read(uri) ?? [];
+                    if (data.Length == 0 && !GltfFiles.IsDataUri(uri))
+                        Note(ModelLoadNoteKind.MissingFile, $"The image file '{uri}' was not found.");
                 }
                 else
                 {
@@ -122,6 +164,9 @@ public sealed class GltfReader : IModelReader
                 }
 
                 bool external = uri is not null && GltfFiles.DataUriMimeType(uri) is null;
+                mimeType = Sniff(data) ?? mimeType;
+                if (data.Length > 0 && mimeType is not ("image/png" or "image/jpeg"))
+                    Note(ModelLoadNoteKind.UnsupportedImage, $"Image {images.Count} is {mimeType ?? "of an unknown type"}, neither PNG nor JPEG.");
                 images.Add(
                     new ModelImage
                     {
@@ -134,6 +179,15 @@ public sealed class GltfReader : IModelReader
             }
 
             return [.. images];
+        }
+
+        private static string? Sniff(ReadOnlySpan<byte> data)
+        {
+            if (data.StartsWith((ReadOnlySpan<byte>)[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]))
+                return "image/png";
+            if (data.StartsWith((ReadOnlySpan<byte>)[0xFF, 0xD8, 0xFF]))
+                return "image/jpeg";
+            return null;
         }
 
         private TextureSampler[] ReadSamplers()
@@ -273,10 +327,11 @@ public sealed class GltfReader : IModelReader
                 Index(attributes, "POSITION", _buffers.AccessorCount) ?? throw Malformed("a primitive has no POSITION.");
             (int vertexCount, _) = _buffers.Describe(positionAccessor);
 
+            _morphTargets |= Length(primitive, "targets") > 0;
             int mode = (int)Integer(primitive, "mode", 4, 0, 6);
             if (mode < 4)
             {
-                _notes.Add(new ModelLoadNote(ModelLoadNoteKind.SkippedPrimitive, $"A primitive of mode {mode} (points or lines) was left out."));
+                Note(ModelLoadNoteKind.SkippedPrimitive, $"A primitive of mode {mode} (points or lines) was left out.");
                 return null;
             }
 

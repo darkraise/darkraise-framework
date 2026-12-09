@@ -7,7 +7,7 @@ using static Darkraise.Models.Gltf.GltfJson;
 namespace Darkraise.Models.Gltf;
 
 /// <summary>A document's buffers, loaded on first use, and its buffer views and accessors read from them.</summary>
-internal sealed class GltfBuffers(JsonElement root, IByteSource source, GlbChunk? binary)
+internal sealed class GltfBuffers(GltfFiles files, JsonElement root, IByteSource source, GlbChunk? binary)
 {
     private const int Float = 5126;
 
@@ -195,7 +195,7 @@ internal sealed class GltfBuffers(JsonElement root, IByteSource source, GlbChunk
         byte[] data = String(buffer, "uri") switch
         {
             null => Binary(index, length),
-            string uri => GltfFiles.ReadBuffer(uri, length)
+            string uri => files.ReadBuffer(uri, length)
                 ?? throw new FileFormatException($"The buffer file '{uri}' was not found."),
         };
         _loaded[index] = data;
