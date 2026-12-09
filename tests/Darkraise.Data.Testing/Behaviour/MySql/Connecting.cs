@@ -105,7 +105,7 @@ public static class Connecting
         DatabaseConnection connection,
         string sql,
         CancellationToken cancellationToken
-    ) => ((MySqlConnection)connection).QueryTextAsync(sql, cancellationToken);
+    ) => MySqlServers.Session(connection).QueryTextAsync(sql, cancellationToken);
 
     // A string literal under the default sql_mode, where a backslash escapes.
     private static string Literal(string value) =>

@@ -45,6 +45,21 @@ internal static class DriverLog
         }
     }
 
+    // The idle rule at a return to the pool failed; the connection is closed unless the cause says it was kept.
+    internal static void ReturnFailed(MySqlSourceOptions options, string cause, Exception? exception)
+    {
+        if (Enabled(options, LogLevel.Warning, out ISimpleLogger? logger))
+        {
+            string detail = exception switch
+            {
+                null => "",
+                DatabaseException database => $": {database.Message}",
+                _ => $": {exception.GetType().Name}",
+            };
+            logger.Log(LogLevel.Warning, $"Bringing a connection to {Target(options)} to idle at its return: {cause}{detail}.");
+        }
+    }
+
     // parameters is null for the driver's own statements, which have none.
     internal static void Executing(MySqlSourceOptions options, string sql, MySqlParameterWriter? parameters)
     {

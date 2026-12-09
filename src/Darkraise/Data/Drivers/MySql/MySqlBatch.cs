@@ -14,6 +14,7 @@ internal sealed class MySqlBatch(MySqlConnection connection) : DatabaseBatch
     private const int NeedReprepare = 1615;
 
     private readonly List<(string Sql, MySqlParameterWriter Parameters)> _statements = [];
+    private readonly int _lease = connection.Lease;
 
     public override ParameterWriter Add(string sql)
     {
@@ -25,6 +26,7 @@ internal sealed class MySqlBatch(MySqlConnection connection) : DatabaseBatch
 
     public override async ValueTask<long> ExecuteAsync(CancellationToken cancellationToken = default)
     {
+        connection.CheckLease(_lease);
         for (bool rerun = false; ; rerun = true)
         {
             try
@@ -46,6 +48,7 @@ internal sealed class MySqlBatch(MySqlConnection connection) : DatabaseBatch
 
     public override async ValueTask<RowReader> ExecuteReaderAsync(CancellationToken cancellationToken = default)
     {
+        connection.CheckLease(_lease);
         for (bool rerun = false; ; rerun = true)
         {
             try

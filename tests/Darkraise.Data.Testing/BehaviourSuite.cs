@@ -468,6 +468,9 @@ public static class BehaviourSuite
         Test(Behaviour.MySql.Transactions.Mysql_transactions_deadlock_and_lost, "mysql"),
         Test(Behaviour.MySql.Cancelling.Mysql_cancelling_timeout_and_token, "mysql"),
         Test(Behaviour.MySql.Cancelling.Mysql_cancelling_batch_timeouts, "mysql"),
+        Test(Behaviour.MySql.Pooling.Mysql_pooling_idle_rule_cases, "mysql"),
+        Test(Behaviour.MySql.Pooling.Mysql_pooling_stress, "mysql"),
+        Test(Behaviour.MySql.Pooling.Mysql_pooling_rent_timeout_and_pruning, "mysql"),
 #endif
     ];
 

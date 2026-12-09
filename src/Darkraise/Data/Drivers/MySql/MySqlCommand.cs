@@ -8,11 +8,13 @@ namespace Darkraise.Data.Drivers.MySql;
 internal sealed class MySqlCommand(MySqlConnection connection, string sql) : DatabaseCommand
 {
     private readonly MySqlParameterWriter _parameters = new(connection.Options);
+    private readonly int _lease = connection.Lease;
 
     public override ParameterWriter Parameters => _parameters;
 
     public override async ValueTask<long> ExecuteAsync(CancellationToken cancellationToken = default)
     {
+        connection.CheckLease(_lease);
         PrependReset();
         MySqlRowReader reader = await connection.ExecuteAsync(sql, _parameters, Timeout, cancellationToken).ConfigureAwait(false);
         await using (reader.ConfigureAwait(false))
@@ -29,6 +31,7 @@ internal sealed class MySqlCommand(MySqlConnection connection, string sql) : Dat
 
     public override async ValueTask<RowReader> ExecuteReaderAsync(CancellationToken cancellationToken = default)
     {
+        connection.CheckLease(_lease);
         PrependReset();
         return await connection.ExecuteAsync(sql, _parameters, Timeout, cancellationToken).ConfigureAwait(false);
     }

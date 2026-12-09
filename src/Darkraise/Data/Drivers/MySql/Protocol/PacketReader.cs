@@ -77,6 +77,9 @@ internal sealed class PacketReader : IDisposable
     // The payload bytes returned by reads so far, for the bound on a drain.
     public long Consumed { get; private set; }
 
+    // Bytes read from the stream and not yet consumed: on an idle connection, a message the server sent unasked.
+    public bool HasBuffered => _filled != _position;
+
     // The answers read ahead whole; a command's answer is whole at its OK or ERR that announces no further result.
     public int AnswersAhead => _answersAhead;
 

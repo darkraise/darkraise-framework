@@ -1,5 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.Net;
+using Darkraise.Data.Drivers.Pooling;
 
 namespace Darkraise.Data.Drivers.MySql;
 
@@ -7,12 +9,14 @@ namespace Darkraise.Data.Drivers.MySql;
 /// One configured MySQL database (MySQL 8.4 and 9.7 are tested; other 8.x and later versions are allowed). Build it
 /// from <see cref="MySqlSourceOptions"/> or from a MySqlConnector-style connection string, open connections with
 /// <see cref="DatabaseSource.OpenConnectionAsync(CancellationToken)"/>, and dispose it when the application no longer
-/// needs the database.
+/// needs the database. With <see cref="MySqlSourceOptions.Pooling"/> on (the default) the source keeps its own pool:
+/// disposing a connection returns it there, and disposing the source closes the pool's connections.
 /// </summary>
 [Experimental("DRDATA001")]
 public sealed class MySqlSource : DatabaseSource
 {
     private readonly MySqlSourceOptions _options;
+    private readonly ConnectionPool<MySqlConnection>? _pool;
     private volatile bool _disposed;
 
     /// <summary>Creates a source from options.</summary>
@@ -23,7 +27,34 @@ public sealed class MySqlSource : DatabaseSource
         : base(Checked(options).Limits)
     {
         // A copy: the caller's options stay settable, and a change to them must not bypass the check above.
-        _options = options.Snapshot();
+        options = options.Snapshot();
+        _options = options;
+        if (options.Pooling)
+        {
+            string name = string.Create(CultureInfo.InvariantCulture, $"{options.Server}:{options.Port}/{options.Database}");
+            var driver = new MySqlPoolDriver(this, name);
+            _pool = new ConnectionPool<MySqlConnection>(
+                new ConnectionPoolOptions(
+                    name,
+                    options.MinimumPoolSize,
+                    options.MaximumPoolSize,
+                    // Zero in either setting turns pruning off.
+                    options.ConnectionIdleTimeout == TimeSpan.Zero
+                        ? null
+                        : options.ConnectionIdleTimeout,
+                    options.ConnectionIdleTimeout == TimeSpan.Zero || options.ConnectionPruningInterval == TimeSpan.Zero
+                        ? Timeout.InfiniteTimeSpan
+                        : options.ConnectionPruningInterval,
+                    // A rent waits at most the Connect Timeout, as an open does; zero waits without a bound.
+                    options.ConnectTimeout == TimeSpan.Zero
+                        ? Timeout.InfiniteTimeSpan
+                        : options.ConnectTimeout,
+                    options.Logger
+                ),
+                driver
+            );
+            driver.UseMeter(_pool.Meter);
+        }
     }
 
     /// <summary>Creates a source from a MySqlConnector-style keyword string.</summary>
@@ -38,23 +69,44 @@ public sealed class MySqlSource : DatabaseSource
 
     internal MySqlSourceOptions Options => _options;
 
+    // Null with Pooling off.
+    internal ConnectionPool<MySqlConnection>? Pool => _pool;
+
     /// <inheritdoc/>
     /// <remarks>
     /// Opens a connection: the handshake, the login and the session setup. Every failure before the session setup
     /// completes is a <see cref="DatabaseConnectionException"/>, with the server's error as its inner
-    /// <see cref="DatabaseServerException"/> when the server refused the connection.
+    /// <see cref="DatabaseServerException"/> when the server refused the connection. With pooling on, the connection
+    /// comes from the source's pool, which checks an idle connection without a round trip before handing it out and
+    /// discards one the server closed or wrote to while it was idle; disposing it brings it to idle (an unread result
+    /// drained, or its query killed, an open transaction rolled back) and returns it. With pooling off, each call opens
+    /// a connection and disposing it closes it.
     /// </remarks>
+    /// <exception cref="DatabaseTimeoutException">No pooled connection became free within the Connect Timeout; the message names the pool (server, port and database), its maximum size, the connections in use and the callers waiting.</exception>
     public override async ValueTask<DatabaseConnection> OpenConnectionAsync(CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        return await MySqlConnection.OpenAsync(_options, Resolver, cancellationToken).ConfigureAwait(false);
+        if (_pool is null)
+        {
+            return await MySqlConnection.OpenAsync(_options, Resolver, cancellationToken).ConfigureAwait(false);
+        }
+
+        MySqlConnection connection = await _pool.RentAsync(cancellationToken).ConfigureAwait(false);
+        return new MySqlLease(connection, _pool);
     }
 
     /// <inheritdoc/>
-    public override ValueTask DisposeAsync()
+    /// <remarks>
+    /// Closes the pool's idle connections and fails the callers waiting for one with <see cref="ObjectDisposedException"/>;
+    /// connections still rented are closed as they are disposed.
+    /// </remarks>
+    public override async ValueTask DisposeAsync()
     {
         _disposed = true;
-        return ValueTask.CompletedTask;
+        if (_pool is not null)
+        {
+            await _pool.DisposeAsync().ConfigureAwait(false);
+        }
     }
 
     private static MySqlSourceOptions Checked(MySqlSourceOptions options)
