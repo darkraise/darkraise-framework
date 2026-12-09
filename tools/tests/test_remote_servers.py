@@ -1,10 +1,13 @@
+import base64
 import contextlib
 import copy
 import importlib.util
 import io
+import json
 import os
 import re
 import shutil
+import subprocess
 import tempfile
 import unittest
 
@@ -209,6 +212,470 @@ class ListTests(unittest.TestCase):
             for service_id, labels in SERVICES.items()
         ]
         self.assertEqual(expected, output.getvalue().splitlines())
+
+
+ROOT = os.path.dirname(TOOLS)
+PORTS = {"openssh-10.6": 49180, "openssh-8.9": 49181, "dropbear-2026.94": 49182}
+COMPOSE_PREFIX = ["docker", "compose", "-p"]
+HOST_PORT = re.compile(r"^((\d{1,3}\.){3}\d{1,3}:)?\d+:\d+$")
+
+
+def fake_host_key(service_id, kind):
+    return base64.b64encode(f"{service_id} {kind}".encode("utf-8")).decode("ascii")
+
+
+def identification(service_id):
+    labels = SERVICES[service_id]
+    if labels["darkraise.software"] == "openssh":
+        return f"SSH-2.0-OpenSSH_{labels['darkraise.version']}"
+    return f"SSH-2.0-dropbear_{labels['darkraise.version']}"
+
+
+class FakeHost:
+    """Answers the seam `run` by command prefix and records (command, seconds, options) for every call."""
+
+    def __init__(self, servers, images_present=False):
+        self.servers = servers
+        self.calls = []
+        self.images_present = images_present
+        self.load_code = 0
+        self.load_restores = True
+        self.build_code = 0
+        self.build_output = "built\n"
+        self.up_times_out = False
+        self.down_output = ""
+        self.password_proof_code = 0
+        self.identifications = {PORTS[service_id]: identification(service_id) for service_id in SERVICES}
+        self.missing_tools = set()
+        self.unhealthy = set()
+
+    def install(self):
+        self.servers.run = self.run
+        self.servers.which = lambda tool: None if tool in self.missing_tools else f"/usr/bin/{tool}"
+        self.servers.read_identification = lambda host, port, seconds: self.identifications[port]
+
+    def run(self, command, seconds, **options):
+        self.calls.append((list(command), seconds, options))
+        code, output = self.answer(list(command), options)
+        return subprocess.CompletedProcess(command, code, output, None)
+
+    def answer(self, command, options):
+        if command[:3] == ["docker", "image", "inspect"]:
+            return (0 if self.images_present else 1), ""
+        if command[:2] == ["docker", "load"]:
+            if self.load_code == 0 and self.load_restores:
+                self.images_present = True
+            return self.load_code, ""
+        if command[:2] == ["docker", "save"]:
+            return 0, ""
+        if command[:2] == ["docker", "inspect"]:
+            return 0, "".join(self.state(name) + "\n" for name in command[4:])
+        if command[:3] == COMPOSE_PREFIX:
+            return self.compose(command[6:], options)
+        if command[0] == "ssh-keygen":
+            key = command[command.index("-f") + 1]
+            for path, text in ((key, "private\n"), (key + ".pub", "ssh-ed25519 AAAAclient darkraise-remote\n")):
+                with open(path, "w", encoding="utf-8") as f:
+                    f.write(text)
+            return 0, ""
+        if command == ["ssh", "-V"]:
+            return 0, "OpenSSH_9.6p1 Ubuntu-3ubuntu13, OpenSSL 3.0.13 30 Jan 2024\n"
+        if command[0] == "ssh":
+            if "PreferredAuthentications=password" in command and self.password_proof_code:
+                return self.password_proof_code, "darkraise@127.0.0.1: Permission denied (password).\n"
+            return 0, ""
+        raise AssertionError(f"unexpected command {command}")
+
+    def compose(self, arguments, options):
+        verb = arguments[0]
+        if verb == "build":
+            return self.build_code, self.build_output
+        if verb == "up":
+            if self.up_times_out:
+                raise subprocess.TimeoutExpired(arguments, 1)
+            return 0, ""
+        if verb == "exec":
+            service_id = arguments[2]
+            if "authorized_keys" in arguments[-1]:
+                return 0, ""
+            if SERVICES[service_id]["darkraise.software"] == "openssh":
+                return 0, "".join(f"{kind} {fake_host_key(service_id, kind)} root@host\n" for kind in self.servers.HOST_KEY_TYPES)
+            return 0, "".join(
+                f"Public key portion is:\n{kind} {fake_host_key(service_id, kind)} root@host\nFingerprint: sha256:xyz\n"
+                for kind in self.servers.HOST_KEY_TYPES
+            )
+        if verb == "port":
+            return 0, f"127.0.0.1:{PORTS[arguments[1]]}\n"
+        if verb == "ps":
+            return 0, "".join(
+                json.dumps({"Service": service_id, "Name": f"container-{service_id}"}) + "\n" for service_id in SERVICES
+            )
+        if verb == "logs":
+            return 0, "".join(f"log of {arguments[-1]} line {n}\n" for n in range(50))
+        if verb == "down":
+            return 0, self.down_output
+        raise AssertionError(f"unexpected compose call {arguments}")
+
+    def state(self, name):
+        service_id = name[len("container-") :]
+        healthy = service_id not in self.unhealthy
+        probe = {
+            "Start": "2026-12-09T10:00:05.1Z",
+            "End": "2026-12-09T10:00:07.312345678Z",
+            "ExitCode": 0 if healthy else 1,
+            "Output": f"probe output for {service_id}",
+        }
+        return json.dumps(
+            {
+                "Status": "running",
+                "StartedAt": "2026-12-09T10:00:00.000000000Z",
+                "Health": {"Status": "healthy" if healthy else "starting", "Log": [probe]},
+            }
+        )
+
+    def commands(self):
+        return [command for command, _, _ in self.calls]
+
+    def compose_calls(self, verb=None):
+        return [
+            (command, seconds, options)
+            for command, seconds, options in self.calls
+            if command[:3] == COMPOSE_PREFIX and (verb is None or command[6] == verb)
+        ]
+
+    def first(self, predicate):
+        return next(index for index, command in enumerate(self.commands()) if predicate(command))
+
+
+class ServersScriptTest(unittest.TestCase):
+    def setUp(self):
+        self.servers = load_script()
+        self.host = FakeHost(self.servers)
+        self.host.install()
+        self.directory = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.directory)
+        self.out = os.path.join(self.directory, "servers.json")
+        self.keys = self.out + ".keys"
+        self.tag = self.servers.image_tag(ROOT)
+
+    def main(self, *arguments):
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output), contextlib.redirect_stderr(output):
+            code = self.servers.main(list(arguments))
+        return code, output.getvalue()
+
+    def up(self, *arguments):
+        return self.main("up", "--out", self.out, *arguments)
+
+    def assert_compose_calls_carry_the_tag(self):
+        calls = self.host.compose_calls()
+        self.assertTrue(calls)
+        for command, _, options in calls:
+            self.assertEqual(self.tag, (options.get("env") or {}).get("DARKRAISE_REMOTE_TAG"), command)
+
+    def assert_cleaned_up(self, code):
+        self.assertEqual(1, code)
+        self.assertTrue(any(command[6:] == ["down", "-v"] for command, _, _ in self.host.compose_calls("down")))
+        self.assertFalse(os.path.exists(self.out))
+        self.assertFalse(os.path.exists(self.keys))
+
+
+class UpTests(ServersScriptTest):
+    def test_up_starts_proves_and_announces(self):
+        code, output = self.up()
+        self.assertEqual(0, code, output)
+        self.assert_compose_calls_carry_the_tag()
+        commands = self.host.commands()
+        project = self.servers.default_project(os.environ, ROOT)
+        compose = ["docker", "compose", "-p", project, "-f", "tools/remote/compose.yml"]
+
+        lookup = self.host.first(lambda c: c[:3] == ["docker", "image", "inspect"])
+        self.assertEqual({f"darkraise-remote/{s}:{self.tag}" for s in SERVICES}, set(commands[lookup][5:]))
+        keygen = [c for c in commands if c[0] == "ssh-keygen"]
+        self.assertEqual(1, len(keygen))
+        self.assertIn("ed25519", keygen[0][keygen[0].index("-t") + 1])
+        self.assertEqual(os.path.join(self.keys, "client_ed25519"), keygen[0][keygen[0].index("-f") + 1])
+        start = commands.index(compose + ["up", "-d", "--wait"])
+        first_exec = self.host.first(lambda c: c[:3] == COMPOSE_PREFIX and c[6] == "exec")
+        first_port = self.host.first(lambda c: c[:3] == COMPOSE_PREFIX and c[6] == "port")
+        first_proof = self.host.first(lambda c: c[0] == "ssh" and c[-1] == "true")
+        self.assertLess(lookup, commands.index(keygen[0]))
+        self.assertLess(commands.index(keygen[0]), start)
+        self.assertLess(start, first_exec)
+        self.assertLess(first_exec, first_port)
+        self.assertLess(first_port, first_proof)
+
+        known_hosts = os.path.join(self.keys, "known_hosts")
+        with open(known_hosts, encoding="utf-8") as f:
+            entries = f.read().splitlines()
+        for service_id in SERVICES:
+            execs = [c for c, _, o in self.host.compose_calls("exec") if c[8] == service_id]
+            installs = [c for c, _, o in self.host.compose_calls("exec") if c[8] == service_id and "authorized_keys" in c[-1]]
+            self.assertEqual(2, len(execs))
+            self.assertEqual(1, len(installs))
+            install_input = next(o["input"] for c, _, o in self.host.compose_calls("exec") if c == installs[0])
+            self.assertIn("ssh-ed25519 AAAAclient", install_input)
+            self.assertEqual(3, len([e for e in entries if e.split()[0] == service_id]))
+            self.assertEqual(1, len([c for c in commands if c[:3] == COMPOSE_PREFIX and c[6:8] == ["port", service_id]]))
+
+            proofs = [(c, o) for c, _, o in self.host.calls if c[0] == "ssh" and c[-1] == "true" and f"HostKeyAlias={service_id}" in c]
+            self.assertEqual(2, len(proofs))
+            for command, options in proofs:
+                for option in ("StrictHostKeyChecking=yes", f"UserKnownHostsFile={known_hosts}"):
+                    self.assertIn(option, command)
+                self.assertEqual(["-F", "none"], command[1:3])
+                self.assertEqual(str(PORTS[service_id]), command[command.index("-p") + 1])
+                self.assertEqual(subprocess.DEVNULL, options.get("stdin"))
+            by_key = next(c for c, _ in proofs if "PreferredAuthentications=publickey" in c)
+            for option in ("BatchMode=yes", "IdentitiesOnly=yes"):
+                self.assertIn(option, by_key)
+            self.assertEqual(os.path.join(self.keys, "client_ed25519"), by_key[by_key.index("-i") + 1])
+            by_password, password_options = next((c, o) for c, o in proofs if "PreferredAuthentications=password" in c)
+            for option in ("BatchMode=no", "PubkeyAuthentication=no", "NumberOfPasswordPrompts=1"):
+                self.assertIn(option, by_password)
+            self.assertEqual(os.path.join(self.keys, "askpass"), password_options["env"]["SSH_ASKPASS"])
+            self.assertEqual("force", password_options["env"]["SSH_ASKPASS_REQUIRE"])
+
+        with open(self.out, encoding="utf-8") as f:
+            announced = json.load(f)
+        self.assertEqual(list(SERVICES), [entry["id"] for entry in announced])
+        for entry in announced:
+            labels = SERVICES[entry["id"]]
+            self.assertEqual(
+                {"id", "software", "version", "host", "port", "user", "password", "keyFile", "hostKeys"}, set(entry)
+            )
+            self.assertEqual(labels["darkraise.software"], entry["software"])
+            self.assertEqual(labels["darkraise.version"], entry["version"])
+            self.assertEqual(("127.0.0.1", PORTS[entry["id"]], "darkraise"), (entry["host"], entry["port"], entry["user"]))
+            self.assertEqual("Darkraise_remote_1", entry["password"])
+            self.assertEqual(os.path.join(self.keys, "client_ed25519"), entry["keyFile"])
+            self.assertEqual([f"{kind} {fake_host_key(entry['id'], kind)}" for kind in self.servers.HOST_KEY_TYPES], entry["hostKeys"])
+        with open(os.path.join(self.keys, "askpass"), encoding="utf-8") as f:
+            self.assertIn("Darkraise_remote_1", f.read())
+
+        for command in commands:
+            for argument in command:
+                self.assertIsNone(HOST_PORT.match(argument), command)
+        self.assertIn(self.out, output.splitlines())
+        self.assertIn("OpenSSH_9.6p1", output)
+        for service_id in SERVICES:
+            self.assertIn(f"{service_id} 127.0.0.1:{PORTS[service_id]} started in 7.3 s", output)
+
+    def test_up_bounds_the_build_and_the_wait(self):
+        self.up()
+        build = self.host.compose_calls("build")
+        self.assertEqual([900], [seconds for _, seconds, _ in build])
+        self.assertEqual([120], [seconds for _, seconds, _ in self.host.compose_calls("up")])
+
+        self.host.calls.clear()
+        self.up("--timeout", "300")
+        self.assertEqual([300], [seconds for _, seconds, _ in self.host.compose_calls("up")])
+
+    def test_up_starts_only_the_named_services(self):
+        code, output = self.up("dropbear-2026.94")
+        self.assertEqual(0, code, output)
+        self.assertEqual(["up", "-d", "--wait", "dropbear-2026.94"], self.host.compose_calls("up")[0][0][6:])
+        with open(self.out, encoding="utf-8") as f:
+            self.assertEqual(["dropbear-2026.94"], [entry["id"] for entry in json.load(f)])
+
+    def test_failures_clean_up_and_exit_1(self):
+        with self.subTest("build"):
+            self.setUp()
+            self.host.build_code = 1
+            self.host.build_output = "".join(f"build line {n}\n" for n in range(60))
+            code, output = self.up()
+            self.assert_cleaned_up(code)
+            self.assertIn("build failure", output)
+            self.assertIn("build line 59", output)
+            self.assertIn("build line 20", output)
+            self.assertNotIn("build line 19\n", output)
+            self.assertNotIn("health", output.lower())
+
+        with self.subTest("unhealthy"):
+            self.setUp()
+            self.host.up_times_out = True
+            self.host.unhealthy = {"openssh-8.9"}
+            code, output = self.up()
+            self.assert_cleaned_up(code)
+            self.assertIn("log of openssh-8.9 line 49", output)
+            self.assertIn("log of openssh-8.9 line 10", output)
+            self.assertNotIn("log of openssh-8.9 line 9\n", output)
+            self.assertIn("probe output for openssh-8.9", output)
+            self.assertIn("state running, health starting", output)
+            self.assertNotIn("log of openssh-10.6", output)
+
+        with self.subTest("identification"):
+            self.setUp()
+            self.host.identifications[PORTS["openssh-8.9"]] = "SSH-2.0-OpenSSH_9.9"
+            code, output = self.up()
+            self.assert_cleaned_up(code)
+            self.assertIn("openssh-8.9", output)
+            self.assertIn("SSH-2.0-OpenSSH_9.9", output)
+
+        with self.subTest("password proof"):
+            self.setUp()
+            self.host.password_proof_code = 255
+            code, output = self.up()
+            self.assert_cleaned_up(code)
+            self.assertIn("Permission denied (password).", output)
+            self.assertIn("password proof", output)
+
+    def test_refusals_exit_2_before_docker(self):
+        broken = copy.deepcopy(self.servers.load_compose())
+        broken["services"]["openssh-10.6"]["ports"] = ["0.0.0.0::22"]
+        cases = [(f"no {tool}", {"missing_tools": {tool}}, []) for tool in ("docker", "ssh", "ssh-keygen")]
+        cases += [
+            ("unknown service", {}, ["putty-0.83"]),
+            ("bad project", {}, ["--project", "Bad_Name!"]),
+            ("broken rule", {"compose": broken}, []),
+        ]
+        for name, setup, arguments in cases:
+            with self.subTest(name):
+                self.setUp()
+                self.host.missing_tools = setup.get("missing_tools", set())
+                if "compose" in setup:
+                    self.servers.load_compose = lambda: copy.deepcopy(broken)
+                code, output = self.up(*arguments)
+                self.assertEqual(2, code, output)
+                self.assertEqual(1, len(output.splitlines()), output)
+                self.assertEqual([], [c for c in self.host.commands() if c[0] == "docker"])
+                self.assertFalse(os.path.exists(self.keys))
+
+    def test_image_cache(self):
+        cache = os.path.join(self.directory, "cache")
+        archive = os.path.join(cache, f"{self.tag}.tar")
+        images = {f"darkraise-remote/{s}:{self.tag}" for s in SERVICES}
+
+        def loads():
+            return [c for c in self.host.commands() if c[:2] == ["docker", "load"]]
+
+        def saves():
+            return [c for c in self.host.commands() if c[:2] == ["docker", "save"]]
+
+        def prepare(tars, **host):
+            self.setUp()
+            shutil.rmtree(cache, ignore_errors=True)
+            os.makedirs(cache)
+            for name in tars:
+                with open(os.path.join(cache, name), "w", encoding="utf-8") as f:
+                    f.write("images")
+            for key, value in host.items():
+                setattr(self.host, key, value)
+
+        with self.subTest("cached tar is loaded"):
+            prepare([f"{self.tag}.tar"])
+            self.assertEqual(0, self.up("--image-cache", cache)[0])
+            self.assertEqual([["docker", "load", "-i", archive]], loads())
+            self.assertEqual([], self.host.compose_calls("build"))
+            self.assertEqual([], saves())
+            self.assert_compose_calls_carry_the_tag()
+
+        with self.subTest("no tar builds and saves"):
+            prepare([])
+            self.assertEqual(0, self.up("--image-cache", cache)[0])
+            self.assertEqual([], loads())
+            self.assertEqual(1, len(self.host.compose_calls("build")))
+            self.assertEqual(1, len(saves()))
+            self.assertEqual(["docker", "save", "-o", archive], saves()[0][:4])
+            self.assertEqual(images, set(saves()[0][4:]))
+            commands = self.host.commands()
+            self.assertLess(commands.index(self.host.compose_calls("build")[0][0]), commands.index(saves()[0]))
+
+        for name, host in (("failed load", {"load_code": 1}), ("load leaves an image missing", {"load_restores": False})):
+            with self.subTest(name):
+                prepare([f"{self.tag}.tar"], **host)
+                self.assertEqual(0, self.up("--image-cache", cache)[0])
+                self.assertEqual(1, len(loads()))
+                self.assertEqual(1, len(self.host.compose_calls("build")))
+                self.assertEqual(["docker", "save", "-o", archive], saves()[0][:4])
+
+        with self.subTest("another tag is never loaded"):
+            prepare(["000000000000.tar"])
+            self.assertEqual(0, self.up("--image-cache", cache)[0])
+            self.assertEqual([], loads())
+            self.assertEqual(1, len(self.host.compose_calls("build")))
+
+        with self.subTest("present images need nothing"):
+            prepare([f"{self.tag}.tar"], images_present=True)
+            self.assertEqual(0, self.up("--image-cache", cache)[0])
+            self.assertEqual([], loads())
+            self.assertEqual([], self.host.compose_calls("build"))
+            self.assertEqual([], saves())
+
+        with self.subTest("no cache directory"):
+            self.setUp()
+            self.assertEqual(0, self.up()[0])
+            self.assertEqual([], loads())
+            self.assertEqual([], saves())
+            self.assertEqual(1, len(self.host.compose_calls("build")))
+
+
+class DownTests(ServersScriptTest):
+    def write_outputs(self):
+        os.makedirs(self.keys)
+        with open(self.out, "w", encoding="utf-8") as f:
+            f.write("[]")
+
+    def test_down_removes_everything(self):
+        with self.subTest("running project"):
+            self.write_outputs()
+            code, output = self.main("down", "--out", self.out)
+            self.assertEqual(0, code, output)
+            project = self.servers.default_project(os.environ, ROOT)
+            self.assertEqual(
+                [["docker", "compose", "-p", project, "-f", "tools/remote/compose.yml", "down", "-v"]], self.host.commands()
+            )
+            self.assert_compose_calls_carry_the_tag()
+            self.assertFalse(os.path.exists(self.out))
+            self.assertFalse(os.path.exists(self.keys))
+
+        with self.subTest("no such project"):
+            self.setUp()
+            self.host.down_output = "Warning: No resource found to remove for project \"x\".\n"
+            self.assertEqual(0, self.main("down", "--project", "x", "--out", self.out)[0])
+
+        with self.subTest("no docker"):
+            self.setUp()
+            self.write_outputs()
+            self.host.missing_tools = {"docker"}
+            code, output = self.main("down", "--out", self.out)
+            self.assertEqual(0, code)
+            self.assertIn("docker", output)
+            self.assertEqual([], self.host.commands())
+            self.assertFalse(os.path.exists(self.out))
+            self.assertFalse(os.path.exists(self.keys))
+
+
+class ProjectNameTests(unittest.TestCase):
+    def test_default_project_names(self):
+        servers = load_script()
+        github = {"GITHUB_RUN_ID": "7", "GITHUB_RUN_ATTEMPT": "2", "GITHUB_JOB": "Linux"}
+        self.assertEqual("darkraise-remote-7-2-linux", servers.default_project(github, "/any"))
+        first = servers.default_project({}, os.path.join(ROOT, "a"))
+        second = servers.default_project({}, os.path.join(ROOT, "b"))
+        self.assertRegex(first, r"^darkraise-remote-[0-9a-f]{8}$")
+        self.assertRegex(second, r"^darkraise-remote-[0-9a-f]{8}$")
+        self.assertNotEqual(first, second)
+
+
+class IdentificationTests(unittest.TestCase):
+    def test_identification_matches_its_labels(self):
+        servers = load_script()
+        rows = [
+            ("openssh", "10.6p2", "SSH-2.0-OpenSSH_10.6", True),
+            ("openssh", "8.9p1", "SSH-2.0-OpenSSH_8.9", True),
+            ("dropbear", "2026.94", "SSH-2.0-dropbear_2026.94", True),
+            # Portable OpenSSH sends its full release; another portable release is another server.
+            ("openssh", "10.6p2", "SSH-2.0-OpenSSH_10.6p2", True),
+            ("openssh", "8.9p1", "SSH-2.0-OpenSSH_8.9p1 Debian-3", True),
+            ("openssh", "10.6p2", "SSH-2.0-OpenSSH_10.6p1", False),
+            ("openssh", "8.9p1", "SSH-1.99-OpenSSH_8.9", False),
+            ("openssh", "8.9p1", "SSH-2.0-OpenSSH_9.9", False),
+            ("dropbear", "2026.94", "SSH-2.0-OpenSSH_10.6", False),
+        ]
+        for software, version, line, expected in rows:
+            with self.subTest(line=line, version=version):
+                self.assertIs(expected, servers.identification_matches(software, version, line))
 
 
 if __name__ == "__main__":

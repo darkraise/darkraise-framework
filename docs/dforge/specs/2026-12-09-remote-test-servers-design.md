@@ -212,9 +212,11 @@ under Windows Python on the dev host as well as on the runner (decision 5, A8).
   9. it writes the servers file (§3.3) to `FILE` and prints its absolute path, the client's `ssh -V` line and one
      line per server with its startup time.
   The default `FILE` is `artifacts/remote-servers.json` under the repository root (git-ignored).
-- An identification line matches its labels by one rule, which the probe of §3.4 uses too: its software version is
-  `OpenSSH_` followed by the version without its `p<n>` suffix (`OpenSSH_10.6` for `10.6p2`), or `dropbear_`
-  followed by the version.
+- An identification line matches its labels by one rule, which the probe of §3.4 uses too: its protocol is `2.0`
+  and its software version is `OpenSSH_` followed by the version with or without its `p<n>` suffix (`OpenSSH_10.6`
+  or `OpenSSH_10.6p2` for `10.6p2`, never `OpenSSH_10.6p1`), or `dropbear_` followed by the version. Portable
+  OpenSSH sends its full release (`SSH-2.0-OpenSSH_8.9p1`), so the suffix-less form alone would reject every real
+  server.
 - The default project name is `darkraise-remote-<run id>-<attempt>-<job>`, lower-cased, in a GitHub job, and
   elsewhere `darkraise-remote-` followed by the first 8 hex digits of the SHA-256 of the checkout's absolute path.
   A `--project` value that is not a valid compose project name exits 2.
