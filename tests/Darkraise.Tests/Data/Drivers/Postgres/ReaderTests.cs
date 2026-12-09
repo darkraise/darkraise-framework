@@ -36,6 +36,7 @@ public sealed class ReaderTests
         Assert.Equal(8, reader.GetInt32(0));
         Assert.False(await reader.ReadAsync());
         Assert.Equal(2, reader.RecordsAffected);
+        Assert.Equal(0, reader.LastInsertId);
         Assert.False(await reader.NextResultAsync());
 
         Assert.Equal(1, writes);
