@@ -67,6 +67,9 @@ public sealed class GltfReader : IModelReader
     )
     {
 
+        // Each set is one more array per vertex: the cap bounds what one accessor named by many attributes can allocate.
+        private const int MaxTexCoordSets = 8;
+
         private static readonly string[] SupportedExtensions = ["KHR_mesh_quantization"];
 
         private readonly List<ModelLoadNote> _notes = [];
@@ -370,7 +373,15 @@ public sealed class GltfReader : IModelReader
 
             var texCoords = new List<ReadOnlyMemory<Vector2>>();
             for (int set = 0; Index(attributes, $"TEXCOORD_{set}", _buffers.AccessorCount) is { } accessor; set++)
+            {
+                if (set == MaxTexCoordSets)
+                {
+                    Note(ModelLoadNoteKind.SkippedAttribute, $"TEXCOORD_{set} and later texture coordinate sets were left out.");
+                    break;
+                }
+
                 texCoords.Add(Attribute<Vector2>(accessor, vertexCount, "VEC2"));
+            }
 
             return new MeshPrimitive
             {
