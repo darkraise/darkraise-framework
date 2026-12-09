@@ -75,12 +75,21 @@ public sealed class GraphBlockTests
         var reference = ReferenceLaneLayout.Compute(commits);
         var channel = Channel.CreateUnbounded<GraphRow>(new UnboundedChannelOptions { SingleReader = true, SingleWriter = true });
 
+        // A builder exception completes the channel with it, so the reader fails the test instead of waiting forever.
         var writer = Task.Run(() =>
         {
-            var builder = new LaneLayoutBuilder();
-            foreach (var (sha, parents) in commits)
-                channel.Writer.TryWrite(builder.Add(sha, parents));
-            channel.Writer.Complete();
+            try
+            {
+                var builder = new LaneLayoutBuilder();
+                foreach (var (sha, parents) in commits)
+                    channel.Writer.TryWrite(builder.Add(sha, parents));
+                channel.Writer.Complete();
+            }
+            catch (Exception exception)
+            {
+                channel.Writer.Complete(exception);
+                throw;
+            }
         });
         var reader = Task.Run(async () =>
         {
