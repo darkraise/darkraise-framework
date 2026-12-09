@@ -69,6 +69,8 @@ internal static class ThumbnailGridDemos
         View.ThumbnailGrid().Enabled(false)
         // A failed load shows a glyph and its reason in the tooltip; a pending one shows the empty well.
         View.ThumbnailGrid().ThumbnailLoader((index, size, token) => loader(index, size, token))
+        // An item with a glyph shows it in its well and is never asked for a thumbnail.
+        View.ThumbnailGrid().ItemGlyph(index => IsModel(index) ? IconKind.Box : null)
         View.ThumbnailGrid().ShowBorder(false)
         """;
 
@@ -119,6 +121,7 @@ internal static class ThumbnailGridDemos
     {
         Sample,
         Partial,
+        Mixed,
         WorstCase,
     }
 
@@ -155,6 +158,7 @@ internal static class ThumbnailGridDemos
                 .ItemCount(SampleAssets.Count)
                 .ItemLabel(Name)
                 .ItemDetail(Detail)
+                .ItemGlyph(Glyph)
                 .ThumbnailLoader(Load)
                 .EmptyText(EmptyText)
                 .ItemContextMenu(index => index < 0 ? null : ItemMenu())
@@ -195,6 +199,13 @@ internal static class ThumbnailGridDemos
                     LabelOver("Busy", Sample().Busy()),
                     LabelOver("Disabled", Sample().Enabled(false)),
                     LabelOver("Failed and pending thumbnails", Sample().ThumbnailLoader(SampleAssets.LoadPartial)),
+                    LabelOver(
+                        "Glyphs for items without a picture",
+                        Sample()
+                            .ItemLabel(SampleAssets.MixedName)
+                            .ItemDetail(SampleAssets.MixedDetail)
+                            .ItemGlyph(SampleAssets.Glyph)
+                    ),
                     LabelOver("Without a border", Sample().ShowBorder(false))
                 )
             );
@@ -208,6 +219,8 @@ internal static class ThumbnailGridDemos
             "large",
             "selected",
             "failed",
+            "glyphs",
+            "glyphs-list",
             "empty",
             "busy",
             "disabled",
@@ -249,10 +262,11 @@ internal static class ThumbnailGridDemos
             _dataset = state switch
             {
                 "failed" => Dataset.Partial,
+                "glyphs" or "glyphs-list" => Dataset.Mixed,
                 "worst-case" or "worst-case-list" => Dataset.WorstCase,
                 _ => Dataset.Sample,
             };
-            bool list = state is "list" or "worst-case-list";
+            bool list = state is "list" or "glyphs-list" or "worst-case-list";
             bool multiple = state is "selected" or "disabled";
             _grid.Enabled = state != "disabled";
             _grid.IsBusy = state == "busy";
@@ -292,10 +306,23 @@ internal static class ThumbnailGridDemos
             _status.Text = $"{_grid.ItemCount:N0} items, {_grid.SelectedCount:N0} selected{current}";
         }
 
-        private string Name(int index) => _dataset == Dataset.WorstCase ? WorstCaseAssets.Name(index) : SampleAssets.Name(index);
+        private string Name(int index) =>
+            _dataset switch
+            {
+                Dataset.WorstCase => WorstCaseAssets.Name(index),
+                Dataset.Mixed => SampleAssets.MixedName(index),
+                _ => SampleAssets.Name(index),
+            };
 
         private string? Detail(int index) =>
-            _dataset == Dataset.WorstCase ? WorstCaseAssets.Detail(index) : SampleAssets.Detail(index);
+            _dataset switch
+            {
+                Dataset.WorstCase => WorstCaseAssets.Detail(index),
+                Dataset.Mixed => SampleAssets.MixedDetail(index),
+                _ => SampleAssets.Detail(index),
+            };
+
+        private IconKind? Glyph(int index) => _dataset == Dataset.Mixed ? SampleAssets.Glyph(index) : null;
 
         private Task<ThumbnailResult> Load(int index, int size, CancellationToken token) =>
             _dataset switch
@@ -352,6 +379,30 @@ internal static class ThumbnailGridDemos
             var (width, height) = Sizes[index % Sizes.Length];
             return $"{width} × {height}";
         }
+
+        /// <summary>Of every four items one is a picture, one a model, one a sound and one any other file.</summary>
+        public static IconKind? Glyph(int index) =>
+            (index % 4) switch
+            {
+                1 => IconKind.Box,
+                2 => IconKind.Music,
+                3 => IconKind.File,
+                _ => null,
+            };
+
+        public static string MixedName(int index) =>
+            Path.ChangeExtension(
+                Name(index),
+                (index % 4) switch
+                {
+                    1 => ".glb",
+                    2 => ".ogg",
+                    3 => ".json",
+                    _ => ".png",
+                }
+            );
+
+        public static string MixedDetail(int index) => Glyph(index) is null ? Detail(index) : $"{12 + index * 37 % 900} KB";
 
         public static ThumbnailResult Render(int index, int size)
         {

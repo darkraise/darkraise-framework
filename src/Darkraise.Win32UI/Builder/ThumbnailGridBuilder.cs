@@ -30,6 +30,13 @@ public class ThumbnailGridBuilder : ViewBuilder<ThumbnailGrid, ThumbnailGridBuil
         return this;
     }
 
+    /// <summary>Sets the glyph an item shows in place of a thumbnail; an item with one is never asked for a thumbnail.</summary>
+    public ThumbnailGridBuilder ItemGlyph(Func<int, IconKind?> glyph)
+    {
+        Control.ItemGlyph = glyph;
+        return this;
+    }
+
     /// <summary>Sets what produces an item's thumbnail from its index, the largest dimension wanted and a token.</summary>
     public ThumbnailGridBuilder ThumbnailLoader(Func<int, int, CancellationToken, Task<ThumbnailResult>> loader)
     {
