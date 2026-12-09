@@ -39,7 +39,19 @@ Asked in this epic's brainstorm (2026-12-09), with the owner's answers quoted:
    register row (Recommended)"**: the server tests skip there, and a deferred row is picked up when row 5 has a
    client to run. This epic still records `MLKem.IsSupported` per CI runner (§3.8).
 
-Decided by the author, each open to change at the spec review:
+Asked at the spec review (2026-12-09), with the owner's answers quoted:
+
+17. **The `aot=true` dispatch for `MLKem.IsSupported`** (§3.8, A19). Owner: **"Yes, one aot=true dispatch
+    (Recommended)"**: one dispatch of `ci.yml` with `aot=true` on `feat/remote` at the end of the epic, beyond the
+    pushes of decision 5. This answer is the consent for that dispatch.
+18. **Register row 25** (§3.9, A20). Owner: **"Close row 25 as kept to review (Recommended)"**: gate 11's fifth
+    clause settles it and no forbidden-member rule is added to guard RG6.
+19. **How far the push consent of decision 5 reaches.** Owner: **"Any failure of the Remote steps
+    (Recommended)"**, whose option read: "I re-push feat/remote for any failure of the tools, cache, start, offers
+    and stop steps until the servers start green and the offers artifact uploads. The script and the parsing can
+    only be proved on the runner."
+
+Decided by the author, each open to change at the spec review (approved unchanged, 2026-12-09):
 
 7. **Where the behaviour suite runs** (§3.5): in `darkraise-core-tests`, the host that runs the same tests under
    the JIT and as a NativeAOT binary, under the trait `Category=RemoteServer`. The data module needed a separate
@@ -469,8 +481,8 @@ holds it.
 and NativeAOT, which the spike measured as false, as it did the hosted macOS runner; this dev host is true, on an
 Insider-channel Windows build (`docs/dforge/notes/2026-12-08-remote-crypto-spike.md`, "Probe"). No run has read the
 hosted Windows runner or `ubuntu-24.04-arm`. A row with no run of this epic says so and cites the spike's note.
-Whether one `aot=true` dispatch is run at the end, whose three legs read the hosted Windows, Linux arm64 and macOS
-runners, is A19's question.
+One `aot=true` dispatch of `feat/remote` is run at the end (decision 17); its three legs read the hosted Windows,
+Linux arm64 and macOS runners, and the note's rows hold its values.
 
 The same note holds, per server, the record of §3.6 in a readable table and which algorithms of `Modern` it shares
 per kind: what row 5's spec reads to fix `Modern`'s order.
@@ -537,7 +549,7 @@ Gate 11, "Remote review", is new and follows gate 10:
 
 Gate 11 uses no `Tier` field (branch level, as gates 7 to 9). It applies to this epic, whose change edits
 `src/Darkraise/Remote/README.md`: its verdict is six "nothing to name" clauses. Its fifth clause is the review
-half of register row 25; whether that closes the row is A20's question.
+half of register row 25, which it closes as "kept to review" (decision 18).
 
 `tools/tests/test_gates_manifest.py` gains the eleventh title, and a new acceptance file pins the clauses above.
 Its check that the media stack's unprefixed requirements are named excludes only the `data ` prefix today, so
@@ -581,8 +593,9 @@ every Remote step with it. The test of the record's properties (A10) is therefor
 The first push follows task 3. It passes when the Start remote servers step is green, which is the three builds,
 the health checks, the identification lines and both proofs with OpenSSH's client, and the `remote-offers` artifact
 is uploaded. The Remote offers step is red on that run, because no record is committed yet; the next task commits
-the record from the artifact. A push that fails for a reason in the images is fixed and pushed again, as decision 5
-consents to. The support project, its host, the client audit, the remaining CI steps, the gates and the
+the record from the artifact. A push on which any of steps 1 to 4 and 10 fails, whether for the images, the script, a tool's pin
+or the parsing, is fixed and pushed again until the start step is green and the artifact is uploaded, as decisions
+5 and 19 consent to. The support project, its host, the client audit, the remaining CI steps, the gates and the
 documentation follow.
 
 Each task is verified on the dev host by what runs there: the Python tool tests under Windows Python, and a
@@ -630,8 +643,8 @@ A15. [test, neg, high] Given a peer that refuses the connection, closes at once,
 A16. [test, high] In the workflows `ci.yml` passes `remote: ${{ startsWith(github.ref_name, 'feat/remote') }}` and `publish.yml` does not pass `remote`; the tools, cache and start steps follow the Build step under `${{ !cancelled() && inputs.remote && steps.build.outcome == 'success' }}`; each of the two caches is restored before the step that uses it and saved right after it under that step's success and a missed restore; the existing Test step of the Linux job runs under `${{ !cancelled() && steps.build.outcome == 'success' }}`; the offers step, the client audit step and the two Remote tests steps run under the conditions of §3.7; the Remote tests steps filter `Category=RemoteServer` with `--minimum-expected-tests 4`, each with its own results directory, and are the only steps that set the two variables, with equal values; the ids in `DARKRAISE_REMOTE_REQUIRE` are exactly the services of `tools/remote/compose.yml`; the five steps of §3.7 that run `darkraise-core-tests` with `--minimum-expected-tests` pass `--not-trait Category=RemoteServer` and one number, and the four of them that write a journal print the line of §3.8 from it; the Remote runs agree step compares the suites `remote` and `remote-aot` under the condition of §3.7's step 9; the stop step runs under `${{ always() && inputs.remote }}`; and the Summary step lists both suites, each when its results directory exists.
 A17. [test, high] On the push run the Remote tests (JIT) and Remote tests (linux-x64) steps each run four tests against the three servers and pass, the Remote runs agree step is green, and the Remote client audit step is green with OpenSSH's client as the stand-in: both tools were reached and both verdicts are good.
 A18. [test, high] `docs/dforge/gates.md` holds eleven gates in order, the eleventh "Remote review" with the Command, Evidence, Applies, Green and Why of §3.9; gates 7 and 8 hold the Remote clauses of §3.9 and every clause they held before; the Why of gates 2, 4 and 5 hold their Remote clauses; and the requirement line names the `remote R<n>` prefix.
-A19. [demo, medium] `docs/dforge/notes/2026-12-09-remote-test-servers.md` holds one row per runner label of the two workflows with its `MLKem.IsSupported` value and the run it was read from, the test of §3.8 having written that line on each host it ran on and the push run's Framework tests steps having printed it, the time of the three builds with no cache, and per server the record and what it shares with `Modern`. Q: At the end of the epic, is one dispatch of `ci.yml` with `aot=true` wanted, so the hosted Windows and Linux arm64 rows, which no run has read, hold values for row 4, or are the push run's value and the spike's values for macOS and this dev host enough? The spec review recommends the dispatch: programme spec §4.5 has this row record every CI runner, and the hosted Windows runner is the only one where row 4's cross-check might run at all.
-A20. [demo, medium] Gate 11's fifth clause (an algorithm named by value or by mode is not MD5, and not SHA-1 or CBC in anything a connection negotiates) settles register row 25 as "kept to review", and the row is closed with that ruling. Q: Is the review clause enough for row 25, or do you also want a forbidden-member rule added to guard RG6 before the key file and transport epics use a hash?
+A19. [demo, high] `docs/dforge/notes/2026-12-09-remote-test-servers.md` holds one row per runner label of the two workflows with its `MLKem.IsSupported` value and the run it was read from, the test of §3.8 having written that line on each host it ran on and the push run's Framework tests steps having printed it, the time of the three builds with no cache, and per server the record and what it shares with `Modern`. The hosted Windows, Linux arm64 and macOS rows hold the values of one `aot=true` dispatch of `feat/remote` run at the end of the epic (decision 17).
+A20. [demo, high] Gate 11's fifth clause (an algorithm named by value or by mode is not MD5, and not SHA-1 or CBC in anything a connection negotiates) settles register row 25 as "kept to review", and the row is closed with that ruling (decision 18).
 A21. [demo, high] `CLAUDE.md` names the commands of `tools/remote/servers.py` and `tools/remote/audit.py`, the `Category=RemoteServer` trait, the two variables, `Darkraise.Remote.Testing`, the CI section's sentences on the Remote steps and the refresh lines; `src/Darkraise/Remote/README.md` has the "Testing" section; the programme spec carries the dated notes of §3.10; and the programme register names this spec in row 3, holds rows 31 and 32, and lists in row 5's note what §3.10 hands it.
 A22. [test, neg, high] The tool test of §3.6 passes while `src/Darkraise/Remote/Ssh` holds no `.cs` file, sub-folders included, and reports the client audit step when that folder holds one and the step's command still starts with `ssh `.
 
