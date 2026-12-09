@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Buffers.Text;
 using System.Diagnostics.CodeAnalysis;
 using Darkraise.Data.Drivers.MySql.Protocol;
 
@@ -56,6 +57,53 @@ internal static class BinaryCodecs
                 return !unsigned || value >= 0;
         }
     }
+
+    // DECIMAL travels as its ASCII digits; false when they do not parse as a decimal, or not wholly.
+    public static bool TryReadDecimal(ReadOnlySpan<byte> data, out decimal value) =>
+        Utf8Parser.TryParse(data, out value, out int consumed) && consumed == data.Length;
+
+    public static double ReadDouble(ReadOnlySpan<byte> data) => BinaryPrimitives.ReadDoubleLittleEndian(data);
+
+    // The lengths a binary DATETIME may have: zero, the date, the date and time, and with microseconds.
+    public static bool IsDateTimeLength(int length) => length is 0 or 4 or 7 or 11;
+
+    // False for the zero date and for fields DateTime cannot hold. data has a length IsDateTimeLength allows.
+    public static bool TryReadDateTime(ReadOnlySpan<byte> data, out DateTime value)
+    {
+        value = default;
+        if (data.Length == 0)
+        {
+            return false;
+        }
+
+        int year = BinaryPrimitives.ReadUInt16LittleEndian(data);
+        int month = data[2];
+        int day = data[3];
+        int hour = data.Length > 4 ? data[4] : 0;
+        int minute = data.Length > 4 ? data[5] : 0;
+        int second = data.Length > 4 ? data[6] : 0;
+        uint microseconds = data.Length > 7 ? BinaryPrimitives.ReadUInt32LittleEndian(data[7..]) : 0;
+        if (
+            year is < 1 or > 9999
+            || month is < 1 or > 12
+            || day < 1
+            || day > DateTime.DaysInMonth(year, month)
+            || hour > 23
+            || minute > 59
+            || second > 59
+            || microseconds > 999_999
+        )
+        {
+            return false;
+        }
+
+        value = new DateTime(year, month, day, hour, minute, second, DateTimeKind.Unspecified).AddTicks(microseconds * 10L);
+        return true;
+    }
+
+    // A GUID stored as CHAR(36), in the D form.
+    public static bool TryReadGuidText(ReadOnlySpan<byte> data, out Guid value) =>
+        Utf8Parser.TryParse(data, out value, out int consumed, 'D') && consumed == data.Length;
 
     public static void WriteInt32(Span<byte> destination, int value) =>
         BinaryPrimitives.WriteInt32LittleEndian(destination, value);

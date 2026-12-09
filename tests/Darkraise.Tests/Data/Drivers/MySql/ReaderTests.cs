@@ -1,6 +1,7 @@
 using System.Text;
 using Darkraise.Data.Drivers;
 using Darkraise.Data.Drivers.MySql;
+using Darkraise.Data.Drivers.MySql.Protocol;
 using Xunit;
 using static Darkraise.Tests.Data.Drivers.MySql.MySqlScriptedStream;
 
@@ -225,6 +226,83 @@ public sealed class ReaderTests
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
             connection.CreateCommand("SELECT 2").ExecuteReaderAsync().AsTask()
         );
+    }
+
+    [Fact]
+    public async Task Decodes_the_bench_columns_in_binary()
+    {
+        const int rows = 1000;
+        var guid = Guid.Parse("0f8fad5b-d9cb-469f-a165-70867728950e");
+        byte[][] columns =
+        [
+            Column("is_active", ColumnTypes.Tiny),
+            Column("balance", ColumnTypes.NewDecimal),
+            Column("score", ColumnTypes.Double),
+            Column("created", ColumnTypes.DateTime),
+            Column("external_id", ColumnTypes.String, Utf8mb4),
+        ];
+        byte[] created = Join([11], UInt16(2026), [12, 9, 10, 11, 12], UInt32(345678));
+        byte[] row = BinaryRow(
+            5,
+            null,
+            [1],
+            LengthEncoded("1234.50"),
+            BitConverter.GetBytes(0.25),
+            created,
+            LengthEncoded(guid.ToString("D"))
+        );
+        var parts = new List<byte[]> { PrepareAnswer(statementId: 1, columns), ExecuteHeader(columns) };
+        for (int i = 0; i < rows; i++)
+        {
+            parts.Add(Packet(unchecked((byte)(7 + i)), row));
+        }
+
+        parts.Add(Packet(unchecked((byte)(7 + rows)), EndOfRows()));
+        await using var connection = MySqlConnection.ForStream(
+            new MySqlScriptedStream(Join([.. parts]), maxRead: 4096),
+            Options()
+        );
+        await using RowReader reader = await connection.CreateCommand("SELECT * FROM bench").ExecuteReaderAsync();
+        Assert.True(await reader.ReadAsync());
+        Assert.True(reader.GetBoolean(0));
+        Assert.Equal(1234.50m, reader.GetDecimal(1));
+        Assert.Equal(0.25, reader.GetDouble(2));
+        DateTime expected = new DateTime(2026, 12, 9, 10, 11, 12, DateTimeKind.Unspecified).AddTicks(3_456_780);
+        Assert.Equal(expected, reader.GetDateTime(3));
+        Assert.Equal(DateTimeKind.Unspecified, reader.GetDateTime(3).Kind);
+        Assert.Equal(guid, reader.GetGuid(4));
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        int read = 1;
+        decimal sum = 0;
+        while (await reader.ReadAsync())
+        {
+            sum += reader.GetBoolean(0) ? 1 : 0;
+            sum += reader.GetDecimal(1) + (decimal)reader.GetDouble(2) + reader.GetDateTime(3).Second;
+            sum += reader.GetGuid(4) == guid ? 1 : 0;
+            read++;
+        }
+
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.Equal(rows, read);
+        Assert.Equal((rows - 1) * (1 + 1234.50m + 0.25m + 12 + 1), sum);
+        // Per-row allocation is measured in Release only, as Reading_rows_allocates_nothing_per_row is.
+        if (!Postgres.ReaderTests.IsDebugBuild)
+        {
+            Assert.Equal(0, allocated);
+        }
+
+        byte[][] dateOnly = [Column("created", ColumnTypes.DateTime)];
+        byte[] malformed = Join(
+            PrepareAnswer(statementId: 1, dateOnly),
+            ExecuteHeader(dateOnly),
+            Packet(3, BinaryRow(1, null, [5, 0xEA, 0x07, 12, 9, 10])),
+            Packet(4, EndOfRows())
+        );
+        await using var broken = MySqlConnection.ForStream(new MySqlScriptedStream(malformed), Options());
+        await using RowReader five = await broken.CreateCommand("SELECT created FROM bench").ExecuteReaderAsync();
+        Assert.True(await five.ReadAsync());
+        Assert.Throws<DatabaseProtocolException>(() => five.GetDateTime(0));
     }
 
     private static MySqlSourceOptions Options() =>

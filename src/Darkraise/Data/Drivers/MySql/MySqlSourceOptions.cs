@@ -115,6 +115,10 @@ public sealed class MySqlSourceOptions
     // Runs every statement through COM_QUERY and the text protocol.
     internal bool ForceTextProtocolForTest { get; set; }
 
+    // Benchmark measurement of spec §3.5's fallback: before every command the statement cache is cleared and the
+    // command's first write is led by the per-rent reset, whose answers are read and ignored.
+    internal bool PrependResetForTest { get; set; }
+
     /// <summary>
     /// Parses a MySqlConnector-style keyword string (<c>Server=h;User ID=u;…</c>). A failure, including a
     /// MySqlConnector keyword this driver does not support, throws <see cref="ArgumentException"/> naming the keyword,
@@ -306,6 +310,7 @@ public sealed class MySqlSourceOptions
             WriteObserver = WriteObserver,
             BeforeKillForTest = BeforeKillForTest,
             ForceTextProtocolForTest = ForceTextProtocolForTest,
+            PrependResetForTest = PrependResetForTest,
         };
 
     private static void AppendChanged<T>(StringBuilder text, MySqlKeyword keyword, T value, T defaultValue)
