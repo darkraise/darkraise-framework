@@ -11,6 +11,12 @@ public sealed record RenderOptions
 
     /// <summary>Samples per pixel along each axis: 1, or 2 for 2×2 supersampling.</summary>
     public int Supersampling { get; init; } = 1;
+
+    /// <summary>The colour of the edges <see cref="RenderMode.Wireframe"/> and <see cref="RenderMode.ShadedWireframe"/> draw; its alpha is their opacity.</summary>
+    public RenderColor WireColor { get; init; } = new(255, 255, 255, 255);
+
+    /// <summary>The floor grid drawn with the model, or null for none.</summary>
+    public FloorGrid? Grid { get; init; }
 }
 
 /// <summary>How a renderer colours surfaces.</summary>
@@ -21,6 +27,27 @@ public enum RenderMode
 
     /// <summary>The base colour alone (factor, vertex colour and texture), with no light.</summary>
     Unlit,
+
+    /// <summary>
+    /// The edges of the triangles that are seen, one pixel wide in <see cref="RenderOptions.WireColor"/>, over the
+    /// background: surfaces hide what is behind them but are not filled.
+    /// </summary>
+    Wireframe,
+
+    /// <summary><see cref="Shaded"/> with the edges of <see cref="Wireframe"/> drawn over it.</summary>
+    ShadedWireframe,
+
+    /// <summary>
+    /// The shading normal (normal map included) in model space, each component n stored as the byte (n + 1) / 2 × 255
+    /// with no sRGB encoding, so a surface facing +Z reads (128, 128, 255).
+    /// </summary>
+    Normals,
+
+    /// <summary>
+    /// A checker of eight cells per unit of the first UV set, with no light: grey cells alternating with cells tinted
+    /// red by U and green by V, so stretching, seams and flips show; the material's alpha still cuts and blends.
+    /// </summary>
+    UvChecker,
 }
 
 /// <summary>An sRGB colour with straight alpha.</summary>
