@@ -1,5 +1,6 @@
 using Darkraise.Imaging.Codecs;
 using Darkraise.IO;
+using Darkraise.Models;
 
 namespace Darkraise.Assets.Sweep;
 
@@ -7,11 +8,13 @@ namespace Darkraise.Assets.Sweep;
 internal static class Readers
 {
     private static readonly CodecRegistry Codecs = CodecRegistry.CreateDefault();
+    private static readonly ModelReaderRegistry Models = ModelReaderRegistry.CreateDefault();
 
     public static AssetReader? For(string format) =>
         format switch
         {
             "png" or "jpg" or "gif" or "bmp" => Image,
+            "gltf" or "glb" => Model,
             _ => null,
         };
 
@@ -20,4 +23,6 @@ internal static class Readers
         using IByteSource source = ByteSource.FromFile(path);
         Codecs.DecodeToBuffer(source, extensionHint: Path.GetExtension(path)).Dispose();
     }
+
+    private static void Model(string path) => Models.ReadFile(path);
 }
