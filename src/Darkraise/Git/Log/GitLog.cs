@@ -130,8 +130,6 @@ public static class GitLog
     }
 }
 
-// One per read: identities come from the read's pool, and a parent ID's string is the one its commit later takes,
-// because topo order lists children first.
 // Object IDs as "<id>\n" lines of ASCII, each encoded only when the reader reaches it.
 internal sealed class IdLinesStream(IReadOnlyList<string> ids) : Stream
 {
@@ -192,6 +190,8 @@ internal sealed class IdLinesStream(IReadOnlyList<string> ids) : Stream
     public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
 }
 
+// One per read: identities come from the read's pool, and a parent ID's string is the one its commit later takes,
+// because topo order lists children first.
 internal sealed class CommitParser
 {
     private readonly IdentityPool _pool = new();

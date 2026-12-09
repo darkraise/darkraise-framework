@@ -13,7 +13,7 @@ public sealed class StartObjectsTests
     {
         // RefStore sorts by UTF-16 code units, where U+1F600's surrogate (0xD83D) sorts before U+FF21; in UTF-8,
         // U+FF21 (EF BC A1) sorts before U+1F600 (F0 9F 98 80).
-        var refs = new RefSnapshot(Head, [Branch("refs/heads/a\U0001F600", 'a'), Branch("refs/heads/aＡ", 'b')]);
+        var refs = new RefSnapshot(Head, [Branch("refs/heads/a\U0001F600", 'a'), Branch("refs/heads/a\uFF21", 'b')]);
 
         var starts = GitHistory.StartObjects(refs, ["--branches"]);
 
@@ -59,21 +59,33 @@ public sealed class StartObjectsTests
     }
 
     [Theory]
-    [InlineData(1)]
-    [InlineData(7)]
-    [InlineData(41)]
-    [InlineData(4096)]
-    public void The_start_objects_reach_git_s_stdin_as_one_line_each_whatever_the_read_size(int size)
+    [InlineData(1, false)]
+    [InlineData(7, false)]
+    [InlineData(41, false)]
+    [InlineData(4096, false)]
+    [InlineData(7, true)]
+    [InlineData(81920, true)]
+    public async Task The_start_objects_reach_git_s_stdin_as_one_line_each_whatever_the_read_size(int size, bool async)
     {
         string[] ids = [Id('a'), Id('b'), Id('c')];
         using var stream = new IdLinesStream(ids);
         var read = new List<byte>();
         var buffer = new byte[size];
         int count;
-        while ((count = stream.Read(buffer, 0, size)) > 0)
+        while ((count = async ? await stream.ReadAsync(buffer.AsMemory()) : stream.Read(buffer, 0, size)) > 0)
             read.AddRange(buffer.AsSpan(0, count));
 
         Assert.Equal(string.Concat(ids.Select(id => id + "\n")), System.Text.Encoding.ASCII.GetString([.. read]));
+    }
+
+    [Fact]
+    public async Task A_cancelled_read_of_the_stdin_stream_is_cancelled()
+    {
+        using var stream = new IdLinesStream([Id('a')]);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
+            _ = await stream.ReadAsync(new byte[64].AsMemory(), new CancellationToken(canceled: true))
+        );
     }
 
     private static string Id(char c) => new(c, 40);

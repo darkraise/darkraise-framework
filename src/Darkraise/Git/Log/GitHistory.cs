@@ -1011,7 +1011,7 @@ public static class GitHistory
                 inByteOrder
                 && (
                     (selected.Count > 0 && string.CompareOrdinal(selected[^1].Name, r.Name) > 0)
-                    || r.Name.AsSpan().IndexOfAnyInRange('\uD800', '￿') >= 0
+                    || r.Name.AsSpan().IndexOfAnyInRange('\uD800', '\uFFFF') >= 0
                 )
             )
                 inByteOrder = false;
