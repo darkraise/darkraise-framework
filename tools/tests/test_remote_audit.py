@@ -1,0 +1,253 @@
+import contextlib
+import hashlib
+import importlib.util
+import io
+import json
+import os
+import shutil
+import subprocess
+import tarfile
+import tempfile
+import unittest
+
+TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SCRIPT = os.path.join(TOOLS, "remote", "audit.py")
+FIXTURES = os.path.join(TOOLS, "tests", "fixtures", "remote")
+SERVERS = ["openssh-10.6", "dropbear-2026.94"]
+PORTS = {"openssh-10.6": 49180, "dropbear-2026.94": 49182}
+
+
+def load_script():
+    spec = importlib.util.spec_from_file_location("remote_audit", SCRIPT)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def fixture(name):
+    with open(os.path.join(FIXTURES, name), encoding="utf-8") as f:
+        return f.read()
+
+
+def archive_bytes():
+    data = b"print('# ssh-audit.py v9.9.9, test')\n"
+    buffer = io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode="w:gz") as archive:
+        info = tarfile.TarInfo("pkg-9.9.9/entry.py")
+        info.size = len(data)
+        archive.addfile(info, io.BytesIO(data))
+    return buffer.getvalue()
+
+
+BINARY = b"\x7fELF terrapin stand-in"
+ARCHIVE = archive_bytes()
+
+
+class AuditTest(unittest.TestCase):
+    def setUp(self):
+        self.audit = load_script()
+        self.directory = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.directory)
+        self.tools_dir = os.path.join(self.directory, "tools")
+        self.calls = []
+        self.downloads = []
+        self.outputs = {}
+        self.audit.run = self.fake_run
+        self.audit.pause = lambda seconds: None
+
+    def fake_run(self, command, seconds, **options):
+        self.calls.append(list(command))
+        for marker, answer in self.outputs.items():
+            if marker in command:
+                return subprocess.CompletedProcess(command, answer[0], answer[1], "")
+        raise AssertionError(f"unexpected command {command}")
+
+    def main(self, *arguments):
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output), contextlib.redirect_stderr(output):
+            code = self.audit.main(list(arguments))
+        return code, output.getvalue()
+
+
+class ToolsTests(AuditTest):
+    def setUp(self):
+        super().setUp()
+        self.pins = [
+            {
+                "name": "ssh-audit",
+                "version": "9.9.9",
+                "kind": "archive",
+                "url": "https://example.test/ssh-audit.tar.gz",
+                "sha256": hashlib.sha256(ARCHIVE).hexdigest(),
+                "file": "ssh-audit-9.9.9.tar.gz",
+                "entry": "pkg-9.9.9/entry.py",
+            },
+            {
+                "name": "terrapin-scanner",
+                "version": "8.8.8",
+                "kind": "binary",
+                "url": "https://example.test/terrapin",
+                "sha256": hashlib.sha256(BINARY).hexdigest(),
+                "file": "terrapin",
+            },
+        ]
+        self.audit.load_tools = lambda: self.pins
+        self.payloads = {"https://example.test/ssh-audit.tar.gz": ARCHIVE, "https://example.test/terrapin": BINARY}
+        self.audit.download = self.download
+        self.outputs = {
+            "-h": (0, "usage: entry.py [-h]\n\n# ssh-audit.py v9.9.9, test\n"),
+            "-version": (0, "Terrapin Vulnerability Scanner v8.8.8\n"),
+        }
+
+    def download(self, url, seconds):
+        self.downloads.append(url)
+        payload = self.payloads[url]
+        if isinstance(payload, Exception):
+            raise payload
+        return payload
+
+    def test_a_wrong_hash_runs_nothing(self):
+        self.payloads["https://example.test/terrapin"] = b"something else"
+        code, output = self.main("tools", "--dir", self.tools_dir)
+        self.assertEqual(1, code)
+        self.assertIn("terrapin-scanner", output)
+        self.assertIn("SHA-256", output)
+        self.assertEqual([], self.calls)
+        self.assertFalse(os.path.exists(os.path.join(self.tools_dir, "terrapin")))
+
+    def test_a_present_tool_is_not_downloaded(self):
+        os.makedirs(self.tools_dir)
+        with open(os.path.join(self.tools_dir, "terrapin"), "wb") as f:
+            f.write(BINARY)
+        code, output = self.main("tools", "--dir", self.tools_dir)
+        self.assertEqual(0, code, output)
+        self.assertEqual(["https://example.test/ssh-audit.tar.gz"], self.downloads)
+        self.assertEqual(1, len([c for c in self.calls if "-h" in c]))
+        self.assertEqual(1, len([c for c in self.calls if "-version" in c]))
+        self.assertIn("# ssh-audit.py v9.9.9, test", output.splitlines())
+        self.assertIn("Terrapin Vulnerability Scanner v8.8.8", output.splitlines())
+        entry = os.path.join(self.tools_dir, "ssh-audit", "pkg-9.9.9", "entry.py")
+        self.assertTrue(os.path.isfile(entry))
+        archive_run = next(c for c in self.calls if "-h" in c)
+        self.assertEqual(entry, archive_run[1])
+        self.assertEqual([os.path.join(self.tools_dir, "terrapin"), "-version"], next(c for c in self.calls if "-version" in c))
+
+    def test_a_failing_download_is_tried_three_times(self):
+        self.payloads["https://example.test/ssh-audit.tar.gz"] = OSError("connection reset")
+        code, output = self.main("tools", "--dir", self.tools_dir)
+        self.assertEqual(1, code)
+        self.assertEqual(3, self.downloads.count("https://example.test/ssh-audit.tar.gz"))
+        self.assertIn("ssh-audit", output)
+        self.assertIn("connection reset", output)
+        self.assertEqual([], self.calls)
+
+
+class OffersTests(AuditTest):
+    def setUp(self):
+        super().setUp()
+        self.servers_file = os.path.join(self.directory, "servers.json")
+        with open(self.servers_file, "w", encoding="utf-8") as f:
+            json.dump([{"id": server_id, "host": "127.0.0.1", "port": PORTS[server_id]} for server_id in SERVERS], f)
+        self.record = os.path.join(self.directory, "offers.json")
+        self.audit.RECORD = self.record
+        self.scanned = os.path.join(self.directory, "scanned.json")
+        self.answers = {
+            (server_id, tool): fixture(f"{tool}-{server_id}.json")
+            for server_id in SERVERS
+            for tool in ("ssh-audit", "terrapin-scanner")
+        }
+
+    def fake_run(self, command, seconds, **options):
+        self.calls.append(list(command))
+        if "-j" in command:
+            port = int(command[command.index("-p") + 1])
+            tool = "ssh-audit"
+        else:
+            port = int(command[command.index("-connect") + 1].rsplit(":", 1)[1])
+            tool = "terrapin-scanner"
+        server_id = next(s for s, p in PORTS.items() if p == port)
+        return subprocess.CompletedProcess(command, 3 if tool == "ssh-audit" else 0, self.answers[(server_id, tool)], "")
+
+    def offers(self, *extra):
+        return self.main("offers", "--servers", self.servers_file, "--tools", self.directory, "--scanned", self.scanned, *extra)
+
+    def expected(self):
+        expected = {}
+        for server_id in SERVERS:
+            audit = json.loads(fixture(f"ssh-audit-{server_id}.json"))
+            terrapin = json.loads(fixture(f"terrapin-scanner-{server_id}.json"))
+            expected[server_id] = {
+                "identification": audit["banner"]["raw"],
+                "kex": [a["algorithm"] for a in audit["kex"]],
+                "hostKeys": [a["algorithm"] for a in audit["key"]],
+                "ciphers": [a["algorithm"] for a in audit["enc"]],
+                "macs": [a["algorithm"] for a in audit["mac"]],
+                "strictKex": terrapin["SupportsStrictKex"],
+            }
+        return expected
+
+    def read(self, path):
+        with open(path, encoding="utf-8") as f:
+            return f.read()
+
+    def assert_scanned(self):
+        scanned = json.loads(self.read(self.scanned))
+        self.assertEqual(self.expected(), scanned)
+        self.assertEqual(list(SERVERS), list(scanned))
+        for server_id in SERVERS:
+            for tool in ("ssh-audit", "terrapin-scanner"):
+                self.assertEqual(self.answers[(server_id, tool)], self.read(f"{self.scanned}.{server_id}.{tool}.txt"))
+
+    def test_offers_compare_with_the_record(self):
+        expected = self.expected()
+        self.assertEqual("chacha20-poly1305@openssh.com", expected["openssh-10.6"]["ciphers"][0])
+
+        with self.subTest("equal record"):
+            with open(self.record, "w", encoding="utf-8") as f:
+                json.dump(expected, f)
+            before = self.read(self.record)
+            code, output = self.offers()
+            self.assertEqual(0, code, output)
+            self.assert_scanned()
+            self.assertEqual(before, self.read(self.record))
+            audit_run = next(c for c in self.calls if "-j" in c)
+            self.assertIn("--skip-rate-test", audit_run)
+            self.assertEqual(["127.0.0.1"], audit_run[-1:])
+
+        with self.subTest("one cipher missing from the record"):
+            changed = json.loads(json.dumps(expected))
+            changed["dropbear-2026.94"]["ciphers"].remove("aes128-ctr")
+            with open(self.record, "w", encoding="utf-8") as f:
+                json.dump(changed, f)
+            before = self.read(self.record)
+            code, output = self.offers()
+            self.assertEqual(1, code)
+            self.assertIn("dropbear-2026.94: ciphers", output)
+            self.assertNotIn("openssh-10.6:", output)
+            self.assert_scanned()
+            self.assertEqual(before, self.read(self.record))
+
+        with self.subTest("no record"):
+            os.remove(self.record)
+            code, output = self.offers()
+            self.assertEqual(1, code)
+            self.assertIn("missing", output)
+            self.assert_scanned()
+            self.assertFalse(os.path.exists(self.record))
+
+        with self.subTest("--write replaces the record"):
+            code, output = self.offers("--write")
+            self.assertEqual(0, code, output)
+            self.assertEqual(self.read(self.scanned), self.read(self.record))
+
+    def test_unparsable_output_keeps_the_raw_file(self):
+        self.answers[("dropbear-2026.94", "terrapin-scanner")] = "panic: runtime error\n"
+        code, output = self.offers()
+        self.assertEqual(1, code)
+        self.assertIn("dropbear-2026.94", output)
+        self.assertIn("terrapin-scanner", output)
+        self.assertEqual("panic: runtime error\n", self.read(f"{self.scanned}.dropbear-2026.94.terrapin-scanner.txt"))
+
+
+if __name__ == "__main__":
+    unittest.main()
