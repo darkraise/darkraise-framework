@@ -1,7 +1,7 @@
 # UI proof: Image export and sprite slicing (Darkraise and darkraise-asset-viewer)
 
 **Contract:** docs/dforge/ui-ux/proofs/2026-12-09-image-export.md
-**Fingerprint:** pending
+**Fingerprint:** 45b147a9d2672260
 **Platform:** windows
 **Viewports:** 1280x800, 800x600
 **Themes:** dark, light
@@ -120,10 +120,40 @@ the capture step `slice=` and the board states `slice-grid`, `slice-gaps`, `slic
 `scripts/test.ps1`: 126 passed (37 new: `SlicePlanTests`, `ImageExportCommandsTests`, `SliceDialogTests`,
 `ImageMenuTests`, `ShellKeysTests`).
 
-Owed before the verdict table: the board states `slice-grid`, `slice-gaps`, `slice-none` at both sizes and themes
-(`scripts/boards.ps1 -Only slice-grid,slice-gaps,slice-none` after `scripts/make-samples.ps1`), a capture of the bar
-with its three buttons and of a grid menu, the Replace alert, and a live walk of UX-8 (Tab order, tooltips, Enter,
-Escape, focus return) and of the clipboard in another program.
+Captured 2026-12-09 on framework commit `50f6c7c23` and app commit `4419b42` (hidden captures, allowed by the owner
+for this epic). The app: the board states `slice-grid`, `slice-gaps`, `slice-none`, `inspect-zoomed` and
+`inspect-animated` at both sizes and themes under `.dforge/ui-ux/app-shell/<size>-<theme>/` (20 pictures; opened: 1280
+dark grid and zoomed, 1280 light gaps and none, 800 light gaps and animated, 800 dark none). The first 800x600
+captures cut the dialog's summary off at the right edge, fixed in `4419b42` by pairing the x and y fields on one row.
+The control: the demo's `regions` state under `.dforge/ui-ux/image-inspector/<size>/` (4 pictures, 2 opened). No
+picture of the grid menu, the Replace alert or a status text: the capture step drives no menu, alert or command. No
+live walk.
+
+| ID | Verdict | Evidence | Note |
+|---|---|---|---|
+| UI-1 | pass | .dforge/ui-ux/app-shell/1280x800-dark/inspect-zoomed.png, .dforge/ui-ux/app-shell/800x600-light/inspect-animated.png, OneDecodedImage_OffersCopyExportAndSlice | the three buttons follow the frame buttons and wrap with the bar; open: the slice icon (a 2 × 2 grid) sits beside the pixel-grid toggle and looks like it |
+| UI-2 | pass | OneDecodedImage_OffersCopyExportAndSlice, SeveralAssets_OfferToExportTheirImages_CountingImagesOnly, SeveralAssetsWithNoImage_OfferNothing, OneImageNotDecoded_OrNotAnImage_OffersNothing | by test only: the items the menu is built from; the menu itself has no picture |
+| UI-3 | pass | .dforge/ui-ux/app-shell/1280x800-dark/slice-grid.png, .dforge/ui-ux/app-shell/800x600-dark/slice-grid.png, Opening_ShowsTheGivenSettings_TheirCuts_AndTheirSummary | the mode is a drop-down labelled "Cut by" |
+| UI-4 | pass | .dforge/ui-ux/app-shell/1280x800-light/slice-gaps.png, .dforge/ui-ux/app-shell/1280x800-dark/slice-grid.png, TheModesFields_AreTheOnlyOnesShown, CellSize_CutsTheCellsThatFit_AndCountsThem, CellCount_SharesTheSheet_WithMarginsAndSpacing | x and y share a row ("Cell size", "Margin X, Y", "Spacing X, Y") |
+| UI-5 | pass | .dforge/ui-ux/image-inspector/1280x800/default_comfortable_dark_072_ImageInspector__regions.png, .dforge/ui-ux/image-inspector/800x600/default_comfortable_light_072_ImageInspector__regions.png, Regions_AreOutlinedOverTheImage_FollowingTheZoom_OverADarkHalo, Regions_AreNumberedInTheirOrder_WhenWideEnoughOnScreen, Regions_OutsideTheCanvas_AreNotDrawn, SettingRegions_Repaints_AndNoRegionsDrawNothing | numbered at 78%, unnumbered at 28% where each cut is under 24 device pixels |
+| UI-6 | pass | .dforge/ui-ux/app-shell/1280x800-dark/slice-grid.png, .dforge/ui-ux/app-shell/1280x800-light/slice-gaps.png, .dforge/ui-ux/app-shell/1280x800-light/slice-none.png, NothingToCut_SaysWhy_AndSliceToFolderIsDisabled, OneSlice_IsSingular, CellsThatDoNotFit_SayTheSheetsSize_AndCannotBeSliced, Gaps_OnATransparentSheet_SayThereAreNoOpaquePixels | "32 slices of 32 × 32", "29 slices", "The cells do not fit in 48 × 48" with the button disabled |
+| UI-7 | pass | CopyImage_PutsTheShownFramesPixelsOnTheClipboard_AndSaysSo, ExportSelectedImages_WritesEachImageBelowTheFolder_ReportsProgress_AndCountsTheSkipped, ExportSelectedImages_CancelledAfterTheFirst_StopsThere_AndSaysSo, WriteSlices_WritesOnePngPerCut_NamedInOrder_AndSaysSo, ExportImage_ThatCannotBeDecoded_SaysWhy | by test only: the texts the commands report; that the shell shows them in the status bar is read from the code (no test of the wiring) |
+| UI-8 | pass | .dforge/ui-ux/app-shell/1280x800-dark/slice-grid.png, .dforge/ui-ux/app-shell/1280x800-light/slice-none.png, .dforge/ui-ux/image-inspector/800x600/default_comfortable_light_072_ImageInspector__regions.png | the dialog is tokens in both themes; the cut colour and halo are `[ThemeExempt]`, read from the code |
+| UX-1 | pass | ExportName_IsTheImagesName_WithTheFrameForAnAnimation, ExportImage_WritesAPngThatDecodesBackToTheSourcesPixels, WritePng_WritesTheSourcePixelsWithStraightAlpha, WritePng_KeepsASixteenBitSourceAtSixteenBits, WritePng_WritesTheFrameAskedFor | by test only: the save dialog was not walked |
+| UX-2 | pass | ExportSelectedImages_WritesEachImageBelowTheFolder_ReportsProgress_AndCountsTheSkipped, ExportSelectedImages_CancelledAfterTheFirst_StopsThere_AndSaysSo, ExportBatchAsync_WritesEveryImage_SkipsWhatCannotBeDecoded_AndReportsProgress, ExportBatchAsync_StopsBeforeTheNextFile_WhenCancelled | by test only; the status bar's Cancel button is wired in the shell, read from the code |
+| UX-3 | pass | CopyImage_PutsTheShownFramesPixelsOnTheClipboard_AndSaysSo, CtrlC_CopiesTheImage_OnlyWhileTheSearchDoesNotHaveTheFocus, DibV5_IsABottomUpThirtyTwoBitBitmapWithAnAlphaMask_AndStraightColour, Png_DecodesToTheStraightImage | by test only; a paste into another program is owed to a live walk |
+| UX-4 | pass | .dforge/ui-ux/app-shell/800x600-dark/slice-grid.png, TheFirstSettings_CutCellsOf32By32, ChangingAField_RedrawsTheCutsAndTheSummary_AtOnce, SkipEmpty_DropsTheEmptyCells, SkipEmpty_DropsCellsWithNoOpaquePixel_FromTheCutsAndTheCount | a field redraws when its value is committed (Enter, focus leaving or a step button), not per keystroke |
+| UX-5 | pass | SliceToFolder_HandsOverTheCutsAndTheName_AndABlankNameIsTheSheets, WriteSlices_WritesOnePngPerCut_NamedInOrder_AndSaysSo, WriteSlices_WritesEachCutAsItsOwnPng, SliceFileName_NumbersFromZero_PaddedToTheLastNumbersDigits | by test only: the folder dialog, Cancel and Escape were not walked |
+| UX-6 | pass | ExportImage_OverAnExistingFile_AsksFirst_AndCancelWritesNothing, ExportSelectedImages_OverExistingFiles_AsksWithTheirCount_AndCancelWritesNothing, WriteSlices_OverExistingFiles_ThatAreNotReplaced_WritesNothing_AndSaysItDidNot | by test only: the alert has no picture |
+| UX-7 | pass | OneImageNotDecoded_OrNotAnImage_OffersNothing, ExportImage_ThatCannotBeDecoded_SaysWhy, CopyImage_ThatTheClipboardRefuses_SaysWhy, WritePng_LeavesNoFileWhenTheSourceCannotBeDecoded, .dforge/ui-ux/app-shell/1280x800-dark/non-image.png | without a decoded image the bar is hidden, so its buttons are too |
+| UX-8 | pass | EachShortcut_GivesItsCommand_WhereverTheFocusIs, ACommandsShortcutText_IsTheChordThatGivesIt, AKeyWithOtherModifiers_OrNoShortcutAtAll_GivesNoCommand | not walked live: the Tab order (the dialog's inspector, then its fields top to bottom), the tooltips, Enter, Escape and the focus return are read from the code; Enter in a number field commits it and also activates "Slice to folder…" |
+| UX-9 | pass | .dforge/ui-ux/app-shell/board-1280x800-dark.png, .dforge/ui-ux/app-shell/board-800x600-light.png, ByGaps_FindsEverySpriteOfALargeSheet_InReadingOrder, SelectedImageCount_CountsImagesOnly | worst case: the dialog at 800x600 is pictured; the gaps search finds all 16,384 sprites of a 2,048 × 2,048 sheet and the 16-bit PNG has a test (`WritePng_KeepsASixteenBitSourceAtSixteenBits`); open: no test of a 1 × 1 sheet or of 1,000 one-pixel specks, the 4,096 × 4,096 sheet's 65,536 cuts and the gaps search on it run on the UI thread and were not timed, and a 300-frame GIF and 1,000 selected assets were not exported |
+| OP-1 | pass | .dforge/ui-ux/image-inspector/1280x800/manifest.tsv, .dforge/ui-ux/app-shell/board-1280x800-light.png | |
+| OP-2 | pass | .dforge/ui-ux/image-inspector/800x600/manifest.tsv, .dforge/ui-ux/app-shell/board-800x600-dark.png | |
+| OP-3 | pass | .dforge/ui-ux/app-shell/1280x800-dark/slice-grid.png | none of the out-of-scope items was built |
+
+Owed to a live walk (with the owner's leave): UX-8's Tab order, tooltips, Enter, Escape and focus return; a paste of
+a copied image into another program; the save and folder dialogs; the grid menu and the Replace alert on screen.
 
 Open for the owner, ruled during the build: Ctrl+S with several images selected runs the batch export; the slice
 summary has two reasons beyond the contract's ("Every cell is empty" when skipping empty cells leaves none, "No region
