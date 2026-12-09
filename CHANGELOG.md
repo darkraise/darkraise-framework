@@ -7,6 +7,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `ImageInspector` (`Darkraise.Win32UI.Controls`, `View.ImageInspector()`): a canvas that shows one image for
+  inspection. The wheel zooms about the pointer and a drag pans; `+` and `-` step from 6.25% to 6400%, `0` fits and
+  `1` shows actual size. It draws over a checkerboard or a solid backdrop, shows all channels or one of red, green,
+  blue and alpha as grey, draws a pixel grid from 800%, and names the pixel under the pointer with its colour in a
+  readout strip. `SetFrames` plays an animation by each frame's delay; Space pauses and `.` and `,` step a frame. The
+  host supplies the toolbar.
+
 - GIF decode in the portable `GifCodec` (`CodecRegistry.CreateDefault()`): every frame composited with its disposal
   and transparency as `Rgba8` at the canvas size, the loop count and frame delays, the first XMP and ICC blocks, and
   the warnings `gif.truncated`, `gif.unknown-block` and `gif.corrupt-frame-data`, checked against libnsgif by the
