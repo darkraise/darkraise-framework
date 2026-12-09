@@ -123,16 +123,22 @@ public static class JobStoreSchema
         await using JobStoreScope scope = await JobStoreScope
             .CreateAsync(schema, cancellation, createTables: false)
             .ConfigureAwait(false);
+        // The columns of Darkraise.Jobs.EFCore's tables that the purge and the recurring advance name, and no claim
+        // column: against them both statements would run.
         await schema
             .ExecuteAsync(
-                $"CREATE TABLE {schema.Schema}.\"Jobs\" "
-                    + "(\"Id\" character varying(32) PRIMARY KEY, \"JobTypeName\" text NOT NULL, \"State\" integer NOT NULL)",
+                $"CREATE TABLE {schema.Schema}.\"Jobs\" (\"Id\" character varying(32) PRIMARY KEY, "
+                    + "\"JobTypeName\" text NOT NULL, \"State\" integer NOT NULL, \"CompletedAt\" timestamp with time zone)",
                 cancellation
             )
             .ConfigureAwait(false);
         await schema
             .ExecuteAsync(
-                $"CREATE TABLE {schema.Schema}.\"RecurringJobs\" (\"Id\" character varying(200) PRIMARY KEY)",
+                $"CREATE TABLE {schema.Schema}.\"RecurringJobs\" (\"Id\" character varying(200) PRIMARY KEY, "
+                    + "\"ArgsTypeName\" text, \"CreatedAt\" timestamp with time zone NOT NULL, "
+                    + "\"CronExpression\" text NOT NULL, \"JobTypeName\" text NOT NULL, "
+                    + "\"LastExecutedAt\" timestamp with time zone, \"LastJobId\" character varying(32), "
+                    + "\"LastJobState\" integer, \"NextExecutionAt\" timestamp with time zone, \"SerializedArgs\" text)",
                 cancellation
             )
             .ConfigureAwait(false);
@@ -142,7 +148,67 @@ public static class JobStoreSchema
                 cancellation
             )
             .ConfigureAwait(false);
-        await schema.ExecuteAsync("INSERT INTO \"Jobs\" VALUES ('kept', 'Other', 3)", cancellation).ConfigureAwait(false);
+        await schema
+            .ExecuteAsync("INSERT INTO \"Jobs\" VALUES ('kept', 'Other', 3, '2001-01-01T00:00:00Z')", cancellation)
+            .ConfigureAwait(false);
+        await schema.ExecuteAsync("INSERT INTO \"JobHistory\" VALUES (1, 'kept')", cancellation).ConfigureAwait(false);
+        await schema
+            .ExecuteAsync(
+                "INSERT INTO \"RecurringJobs\" (\"Id\", \"CreatedAt\", \"CronExpression\", \"JobTypeName\", \"NextExecutionAt\") "
+                    + "VALUES ('nightly', '2001-01-01T00:00:00Z', '0 0 * * *', 'Other', '2031-02-03T04:05:06Z')",
+                cancellation
+            )
+            .ConfigureAwait(false);
+
+        // A store with default options creates nothing, and still does not take the other store's tables over.
+        var advanced = new RecurringJobRecord
+        {
+            Id = "nightly",
+            JobTypeName = "Other",
+            CronExpression = "0 0 * * *",
+            CreatedAt = Now,
+            NextExecutionAt = Now.AddDays(1),
+        };
+        InvalidOperationException advance = await Check
+            .ThrowsAsync<InvalidOperationException>(
+                () => scope.Store.TryAdvanceRecurringJobAsync(advanced, Now, cancellation),
+                "an advance by a store with default options over another store's tables"
+            )
+            .ConfigureAwait(false);
+        Check.Equal(NotThisStoresTables, advance.Message, "the message of the advance");
+        InvalidOperationException purge = await Check
+            .ThrowsAsync<InvalidOperationException>(
+                () => scope.Store.PurgeJobsAsync(Now, Now, cancellation),
+                "a purge by a store with default options over another store's tables"
+            )
+            .ConfigureAwait(false);
+        Check.Equal(NotThisStoresTables, purge.Message, "the message of the purge");
+        Check.True(
+            scope.CommandTexts.All(text => text.StartsWith("SELECT", StringComparison.Ordinal)),
+            $"a store with default options wrote to another store's tables: {string.Join(" | ", scope.CommandTexts)}"
+        );
+        Check.Equal(
+            "nightly|2031-02-03 04:05:06",
+            string.Join(
+                ", ",
+                await ReadAsync(
+                        scope,
+                        "SELECT \"Id\" || '|' || to_char(\"NextExecutionAt\" AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS') "
+                            + "FROM \"RecurringJobs\"",
+                        cancellation
+                    )
+                    .ConfigureAwait(false)
+            ),
+            "the other store's recurring job after the refused advance"
+        );
+        Check.Equal(
+            "kept",
+            string.Join(
+                ", ",
+                await ReadAsync(scope, "SELECT \"JobId\"::text FROM \"JobHistory\"", cancellation).ConfigureAwait(false)
+            ),
+            "the other store's history after the refused purge"
+        );
 
         InvalidOperationException ensured = await Check
             .ThrowsAsync<InvalidOperationException>(

@@ -26,7 +26,8 @@ public sealed class DatabaseJobStorageOptions
     /// Whether the store creates its tables when they are missing; false by default. The creation runs on the store's
     /// first operation, once per store, not when the store is registered or built; a failed creation is tried again by
     /// the next operation. When false, the host creates the tables with <c>DatabaseJobStorage.EnsureCreatedAsync</c> or
-    /// its own script, and an operation on a database without them throws.
+    /// its own script, and an operation on a database without them throws. Either way the store's first operation
+    /// refuses tables of these names that lack its claim columns.
     /// </summary>
     public bool AutoCreateTables { get; set; }
 }

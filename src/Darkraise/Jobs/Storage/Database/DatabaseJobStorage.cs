@@ -12,12 +12,16 @@ namespace Darkraise.Jobs.Storage.Database;
 /// </summary>
 /// <remarks>
 /// The database's default isolation level must be READ COMMITTED (PostgreSQL's default). A database failure propagates
-/// as the data module throws it, and <see cref="OperationCanceledException"/> is never wrapped.
+/// as the data module throws it, and <see cref="OperationCanceledException"/> is never wrapped. Before its first
+/// operation the store checks once that the tables are its own: over tables of the same names without its claim
+/// columns every operation throws <see cref="InvalidOperationException"/> and changes nothing.
 /// </remarks>
 [Experimental("DRDATA001")]
 public sealed partial class DatabaseJobStorage : IJobStorage
 {
     private const string UndefinedColumn = "42703";
+
+    private const string UndefinedTable = "42P01";
 
     private const string NotThisStoresTables =
         "The job tables in this database lack the ClaimId and HeartbeatAt columns, so DatabaseJobStorage did not create "
@@ -149,10 +153,12 @@ public sealed partial class DatabaseJobStorage : IJobStorage
 
     private JobStorageContext CreateContext() => new(_options, _tablePrefix, _schema);
 
-    // The gate of first use: with AutoCreateTables, no operation reaches the database before one check of the tables
-    // has succeeded. An operation calls it after validating its arguments and before it builds its context.
+    // The gate of first use: no operation reaches the tables before one check of them has succeeded. With
+    // AutoCreateTables the check creates them; without it the check only reads, and a store whose tables are missing
+    // stays outside the gate, so each of its operations fails on the missing table itself. An operation calls it after
+    // validating its arguments and before it builds its context.
     private Task EnterAsync(CancellationToken cancellationToken) =>
-        !_autoCreateTables || _entered ? Task.CompletedTask : EnterFirstUseAsync(cancellationToken);
+        _entered ? Task.CompletedTask : EnterFirstUseAsync(cancellationToken);
 
     private async Task EnterFirstUseAsync(CancellationToken cancellationToken)
     {
@@ -178,8 +184,7 @@ public sealed partial class DatabaseJobStorage : IJobStorage
 
             try
             {
-                await CheckTablesAsync(cancellationToken).ConfigureAwait(false);
-                _entered = true;
+                _entered = await CheckFirstUseAsync(cancellationToken).ConfigureAwait(false);
             }
             finally
             {
@@ -187,7 +192,31 @@ public sealed partial class DatabaseJobStorage : IJobStorage
                     _firstUse = null;
                 mine.SetResult();
             }
+            return;
         }
+    }
+
+    private async Task<bool> CheckFirstUseAsync(CancellationToken cancellationToken)
+    {
+        if (_autoCreateTables)
+        {
+            await CheckTablesAsync(cancellationToken).ConfigureAwait(false);
+            return true;
+        }
+
+        JobStorageContext db = CreateContext();
+        await using (db.ConfigureAwait(false))
+        {
+            try
+            {
+                await CheckClaimColumnsAsync(db, cancellationToken).ConfigureAwait(false);
+            }
+            catch (DatabaseServerException missing) when (missing.SqlState == UndefinedTable)
+            {
+                return false;
+            }
+        }
+        return true;
     }
 
     private async Task<bool> CheckTablesAsync(CancellationToken cancellationToken)
@@ -201,22 +230,27 @@ public sealed partial class DatabaseJobStorage : IJobStorage
                 return true;
             }
 
-            // Tables of these names that another store made (Darkraise.Jobs.EFCore) have no claim columns, and the
-            // module looks only at the names. The read is by key, so it costs nothing on a full table.
-            try
-            {
-                await db.Set<JobRow>()
-                    .AsNoTracking()
-                    .Where(job => job.Id == "" && job.ClaimId == null && job.HeartbeatAt == null)
-                    .Select(job => job.Id)
-                    .ToListAsync(cancellationToken)
-                    .ConfigureAwait(false);
-            }
-            catch (DatabaseServerException missing) when (missing.SqlState == UndefinedColumn)
-            {
-                throw new InvalidOperationException(NotThisStoresTables, missing);
-            }
+            await CheckClaimColumnsAsync(db, cancellationToken).ConfigureAwait(false);
             return false;
+        }
+    }
+
+    // Tables of these names that another store made (Darkraise.Jobs.EFCore) have no claim columns, and the module looks
+    // only at the names. The read is by key, so it costs nothing on a full table.
+    private static async Task CheckClaimColumnsAsync(JobStorageContext db, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await db.Set<JobRow>()
+                .AsNoTracking()
+                .Where(job => job.Id == "" && job.ClaimId == null && job.HeartbeatAt == null)
+                .Select(job => job.Id)
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (DatabaseServerException missing) when (missing.SqlState == UndefinedColumn)
+        {
+            throw new InvalidOperationException(NotThisStoresTables, missing);
         }
     }
 
