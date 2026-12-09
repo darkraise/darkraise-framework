@@ -7,6 +7,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Win32UI frame timings: `FrameTimings` and `Window.FrameTimed` report layout, record, paint and present time per
+  painted frame while the event has a subscriber; `MotionSettings.Override` replaces the system's animation setting
+  for the process.
 - REST client: `RestRequest.SafeToRetry` and `RestRequestBuilder.WithSafeToRetry` mark a request a retry policy may
   replay whatever its method; `RestClientOptions.MaxResponseBytes` (default 64 MiB) caps the body `ExecuteAsync`
   buffers; `RestClientOptions.PooledConnectionLifetime` (default two minutes) bounds how long a pooled connection
