@@ -68,7 +68,8 @@ Decided by the author, each open to change at the spec review:
     `InternalsVisibleTo` for `Darkraise.Remote.Testing` is added with the scripted peers that need it.
 15. **The Remote steps run on Remote branches only** (§3.7, after the architecture critic): `ci.yml` passes
     `remote` for a ref whose name starts with `feat/remote`, not for every `feat/**` push. On a cold cache the steps
-    reach four outside hosts (two tarball hosts, the base image's package source, the tools' release host), and a
+    reach five outside hosts (two tarball hosts, the base image's package source, the tools' release host, and the
+    registry the base image is pulled from, which the database steps already use), and a
     data or media epic must not go red on one of them. Register row 32 has row 5 decide the wider gating together
     with `publish.yml`'s.
 16. **A behaviour test is an ordinary theory of the host** (§3.4, §3.5, after the architecture critic): no
@@ -142,7 +143,12 @@ Rules every service follows, each checked by a test that reads the files (A1):
 - The server runs with its release's own default algorithm lists. No configuration file and no build option in
   `tools/remote/images` changes a key exchange, host key, cipher or MAC list, or a connection limit
   (`MaxStartups`, Dropbear's per-address limits): the record of §3.6 is what a user of that release meets, and the
-  suite opens one connection at a time (§3.5).
+  suite opens one connection at a time (§3.5). One setting is allowed when the first push shows it is needed:
+  exempting the test client's source addresses from OpenSSH's per-source penalties
+  (`PerSourcePenaltyExemptList`, releases from 9.8). The penalties are on by default and add up over time for
+  connections that end without authentication or with a failed one, which the audits, the probe, the
+  identification read of `up` and the health check all are, so running one test at a time does not avoid them.
+  The exemption changes nothing the record holds.
 - Its port is published on `127.0.0.1` with no host port named, so Docker picks a free one. `openssh-8.9` is a
   server with published weaknesses; it listens on loopback for the life of one job.
 - It has a memory limit of 128 MB and no named volume.
@@ -197,7 +203,6 @@ under Windows Python on the dev host as well as on the runner (decision 5, A8).
 - An identification line matches its labels by one rule, which the probe of §3.4 uses too: its software version is
   `OpenSSH_` followed by the version without its `p<n>` suffix (`OpenSSH_10.6` for `10.6p2`), or `dropbear_`
   followed by the version.
-- `up` is idempotent: on a running project it starts what is missing and reuses the key pair that is there.
 - The default project name is `darkraise-remote-<run id>-<attempt>-<job>`, lower-cased, in a GitHub job, and
   elsewhere `darkraise-remote-` followed by the first 8 hex digits of the SHA-256 of the checkout's absolute path.
   A `--project` value that is not a valid compose project name exits 2.
@@ -242,7 +247,8 @@ variables have:
 
 Skipping happens in the first state only. In the last two, the behaviour tests still run against every server the
 file does list, an id listed twice taken once; when it lists none, each theory's single row fails and points at the
-announcement test.
+announcement test. An entry that cannot be read into a `RemoteServer` (a missing field, an unknown software, a port
+outside 1 to 65535, a key file that does not exist) is a problem and not a server: it gives no row.
 
 ### 3.4 The support project
 
@@ -286,11 +292,14 @@ to the support project. The behaviour suite is the folder `tests/Darkraise.Core.
 - `AnnouncedServers`, the row source. `Ids` is a `TheoryData<string>` with one row per announced server, in the
   file's order, each id once; with no usable server it holds one row, the placeholder `(none)`. `Get(id)` returns
   the `RemoteServer` of a row; for the placeholder it skips with the reason of §3.3 when neither variable is set,
-  and otherwise fails pointing at the announcement test.
+  and otherwise fails pointing at the announcement test. `Ids` never throws: it is read when the registry is
+  built, in every run of the host.
 - `ServerBehaviourTests.Server_sends_its_identification(string server)`, the one behaviour test until row 5: it
   reads the line with the probe and checks it against the server's `Software` and `Version` by the rule of §3.2.
 - `AnnouncementTests.Announcement_is_usable`, a fact: it fails listing every problem (§3.3, the last two states)
-  and is skipped when neither variable is set.
+  and is skipped when neither variable is set. Its class carries the trait and the collection and the fact a limit
+  (`[Fact(Timeout = 60000)]`), as the guard below asks of every test of the namespace; it is the one test there
+  that is not a theory over `AnnouncedServers.Ids`.
 
 The shape every later behaviour test copies, which this epic fixes:
 
@@ -329,7 +338,8 @@ no dependency) and Terrapin-Scanner 1.1.3 (one static binary). `tools/remote/aud
 - `audit.py offers --servers FILE --tools DIR [--scanned OUT] [--write]` scans every server of a servers file with
   both tools and builds, per server id: the identification line; the key exchange, host key, cipher and MAC lists
   in the order the server sends them; and whether it offers strict key exchange. It writes that to `OUT` when
-  given, and compares it with the committed record, `tools/remote/offers.json`: equal exits 0; any difference, a
+  given, and each tool's raw output per server beside `OUT`, also when it cannot parse that output, so the
+  `remote-offers` artifact holds what a wrong field name needs. It compares the result with the committed record, `tools/remote/offers.json`: equal exits 0; any difference, a
   missing record included, exits 1 listing each server and list that differs. `--write` replaces the record
   instead of comparing.
 - `audit.py client --tools DIR [--report OUT] -- COMMAND…` audits an SSH client. For each tool in turn it starts the
@@ -344,8 +354,9 @@ The two verdicts:
 - **Never offered**: good when the client's identification is protocol `2.0` and none of its four lists holds a
   name of the never-implemented list of programme spec §4.4 that a list can show: the cipher or MAC `none`; a CBC
   cipher; an `arcfour` cipher; a 3DES cipher; `ssh-dss` and its certificate form; an MD5-based MAC; a GSSAPI key
-  exchange. Compression and host-based authentication do not appear in these lists and stay with the negotiation
-  tests of rows 5 and 7.
+  exchange. Compression is a fifth list of the same packet, which the stand-in fills with more than `none` and so
+  cannot be held to; it joins the exact-list comparison row 5 adds (§3.10). Host-based authentication is not in
+  the packet and stays with the negotiation tests of row 7.
 
 `ssh-audit`'s own pass or fail is not the verdict. Its released version marks algorithms the programme's `Modern`
 profile holds on purpose (the NIST curves) and warns on every key exchange that is not post-quantum; the gate is the
@@ -369,14 +380,15 @@ the tool, and are tested with a fake tool.
   `chacha20-poly1305@openssh.com` counts only for a server that offers strict key exchange.
 
 The last property is the first evidence that `Modern` can reach the whole matrix. If the first record breaks it for
-a server, this epic changes neither the server nor `Modern`: the test stays red for that server, the finding goes
-to the owner, and row 5's spec settles it.
+a server, this epic changes neither the server nor `Modern`: the finding goes to the owner, who rules on it before
+the epic closes (Riskiest assumption), and until then the test is not weakened. It cannot simply stay red: the
+Tool tests step runs before Build, so a red tool test skips Build and every Remote step with it.
 
 **The stand-in.** Until row 5, `COMMAND` is OpenSSH's own client, `ssh -F none -p {port} -o BatchMode=yes
 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null 127.0.0.1`, and both verdicts must be good (decision
 12). Row 5 replaces the command with the module's client and adds the comparison with `Modern`. So that the swap
-cannot be forgotten, a tool test fails when `src/Darkraise/Remote/Ssh` holds a source file while the workflow's
-client audit command still starts with `ssh ` (A22).
+cannot be forgotten, a tool test fails when `src/Darkraise/Remote/Ssh` holds a `.cs` file, sub-folders included,
+while the workflow's client audit command still starts with `ssh ` (A22).
 
 ### 3.7 CI
 
@@ -415,17 +427,25 @@ true:
    `DARKRAISE_REMOTE_REQUIRE` set to the three ids. Suite `remote`.
 8. **Remote tests (linux-x64)**: the published binary with the same options and variables, under the start step's
    and the publish step's success. Suite `remote-aot`.
-9. **Remote runs agree**: `tools/ci-summary.py --same-counts remote=… remote-aot=…`.
+9. **Remote runs agree**, under `${{ !cancelled() && steps.<start step id>.outcome == 'success' &&
+   steps.core-tests.outcome == 'success' && steps.core-tests-aot.outcome == 'success' }}`:
+   `tools/ci-summary.py --same-counts remote=… remote-aot=…`. Without the condition it would run on every other
+   branch and in `publish.yml`, where it finds no results and exits 1.
 10. **Stop remote servers**, under `${{ always() && inputs.remote }}`:
     `python3 tools/remote/servers.py down --out "$RUNNER_TEMP/remote-servers.json"`.
-11. **Summary** adds the suites `remote` and `remote-aot`.
+11. **Summary** adds the suites `remote` and `remote-aot`, each when its results directory exists, as it adds
+    `data`.
 
 The two variables are set by steps 7 and 8, with equal values, and by no other step. A failed start is one red step
 that names its cause; the offers step, the client audit and the server tests each stand on their own condition, so
-one red step does not hide the others.
+one red step does not hide the others. For the same reason the existing Test step of the Linux job, which has no
+condition today and so would be skipped by a red Remote step ahead of it, gains
+`if: ${{ !cancelled() && steps.build.outcome == 'success' }}`, the condition Corpus tests already has.
 
 **When an outside host is down.** The tools and the images come from outside hosts only on a missed cache: after a
-change to `tools/remote`, or when GitHub has dropped a cache unused for a week. A Remote step that is red because
+change to `tools/remote`, when GitHub has dropped a cache unused for a week, or on the first run of a branch with
+a new name (a cache is read by the branch that saved it and from the default branch, and `master` saves none,
+decision 11). A Remote step that is red because
 a host could not be reached is rerun; it is not worked around, and no other programme's branch can meet it
 (decision 15). The first push measures the three builds with no cache, and the note of §3.8 records the time
 against the job's 90-minute limit.
@@ -461,7 +481,7 @@ per kind: what row 5's spec reads to fix `Modern`'s order.
 
 | Requirement | Proved by | Change |
 |---|---|---|
-| remote R1, R2, R3 | gate 2 (no new project); gate 5 (the core build at zero warnings with CS1591 an error in the folder, `CorePortabilityTests`, guard rules RG1 to RG7 of `src/Darkraise/Remote/README.md`) | Why of gates 2 and 5 |
+| remote R1, R2, R3 | gate 2 (no new project); gate 5 (the core build at zero warnings with CS1591 an error in the folder, `CorePortabilityTests`, guard rules RG1 to RG7 of `src/Darkraise/Remote/README.md`); gate 8 (the README section, remote R3) | Why of gates 2 and 5; Green and Why of gate 8 |
 | remote R4 | gate 5 (guard RG8: a fuzz target per parsing namespace), gate 4 (that target's clean hour), gate 7 (each cap checked before its allocation) | Why of gates 4 and 5; gate 7 amended |
 | remote R5 | gate 5 (the client audit and the Terrapin scan of §3.6: of OpenSSH's client as a stand-in until row 5 swaps in the module's), gate 11 (what no guard reads) | Why of gate 5; gate 11 |
 | remote R6 on linux-x64 | gate 5 (the `Category=RemoteServer` tests under the JIT and as the NativeAOT binary against the three servers, with matching counts, and the comparison with the committed record) | Why of gate 5 |
@@ -472,7 +492,8 @@ The Why lines gain these clauses, each after the existing text:
 - Gate 2: `remote R1 puts the Remote module in core as well.`
 - Gate 4: `remote R4 gives every namespace that parses peer or file bytes a fuzz target (guard RG8); the epic that
   adds the parser registers it as a fuzz. asset, which this gate then reads.`
-- Gate 5: `for the Remote module the run also holds guard rules RG1 to RG8 of src/Darkraise/Remote/README.md
+- Gate 5: `for the Remote module the run, which is the push run of a branch whose name starts with feat/remote
+  (no other branch starts the servers), also holds guard rules RG1 to RG8 of src/Darkraise/Remote/README.md
   (remote R1 to R4), the Category=RemoteServer tests under the JIT and as the NativeAOT binary against the same
   servers with matching counts and the servers' offers equal to the committed record (remote R6 on linux-x64), and
   the client audit and the Terrapin scan (remote R5, remote R26), which audit OpenSSH's client as a stand-in until
@@ -519,31 +540,43 @@ Gate 11 uses no `Tier` field (branch level, as gates 7 to 9). It applies to this
 half of register row 25; whether that closes the row is A20's question.
 
 `tools/tests/test_gates_manifest.py` gains the eleventh title, and a new acceptance file pins the clauses above.
+Its check that the media stack's unprefixed requirements are named excludes only the `data ` prefix today, so
+`remote R1` in a new Why clause would satisfy it by itself; the check also refuses the `remote ` prefix.
 
 ### 3.10 Documentation, registers and delivery
 
-`CLAUDE.md`: the commands of §3.2 and §3.6 under Build Commands; the CI section's sentences on the Remote steps;
-the trait and the two variables under Testing & Build Gotchas; `Darkraise.Remote.Testing` under Tests & Samples;
+`CLAUDE.md`: the commands of §3.2 and §3.6 under Build Commands; the CI section's sentences on the Remote steps,
+with its `--minimum-expected-tests` number and the sizes of `darkraise-core-tests` it states (4,152 and 4,380
+today); under Git Workflow, that a Remote epic's branch is `feat/remote` or `feat/remote-<slug>`, the names that
+start the servers; the trait and the two variables under Testing & Build Gotchas; `Darkraise.Remote.Testing` under Tests & Samples;
 one line on refreshing a server (the tarball's hash from the upstream release, the service id, the record written
 again from a run's `remote-offers` artifact, one refresh per commit) and on refreshing a tool's pin.
 `src/Darkraise/Remote/README.md` gains a "Testing" section: where each kind of test goes, the servers, the
 variables and the gates. The programme spec gains dated notes where this spec refines it: R26 (where each part is
-proved), §4.12 (the host and the trait; the behaviour tests are theories of the host, and the support project
-holds the servers-file reader and, from row 5, the peers) and §4.14 (what row 3 decided).
+proved), §4.12 (the host and the trait; the behaviour tests are theories of the host, the support project holds the
+servers-file reader and, from row 5, the peers, and it is granted the core library's internals by row 5, not by
+row 3, decision 14) and §4.14 (what row 3 decided).
 
 The programme register: row 3 names this spec; row 31 (deferred) is the servers on the Windows and macOS jobs,
 picked up by row 5; row 32 (deferred) is whether `publish.yml` starts the servers and whether branches other than
 the Remote ones run the Remote steps, decided by row 5. Row 5's note gains what this epic hands it: the client
-audit command and the gate 5 clause swapped for the module's client, with the comparison with `Modern`; the probe
-and its test deleted; the internals grant; `--minimum-expected-tests 4` of the Remote tests steps raised; rows 31
-and 32.
+audit command and the gate 5 clause swapped for the module's client, with the exact comparison with `Modern`,
+the compression list included; the probe and its test deleted; the internals grant; `--minimum-expected-tests 4`
+of the Remote tests steps raised; rows 31 and 32. A22's test is red from row 5's first `.cs` file under `Ssh`
+until the swap, and a red tool test stops the Linux job before Build, so row 5 makes the swap before its first
+push.
 
 One plan in the workspace, on `feat/remote`. Nothing is started on the dev host (decision 5). The plan opens with
 the tasks the riskiest assumption needs, in this order:
 
 1. The base digest, the three tarball hashes, the Dockerfiles and the compose file.
-2. `servers.py` and its unit tests; the tools' pins and `audit.py tools` and `offers`, with their unit tests.
+2. `servers.py` and its unit tests; the tools' pins and `audit.py tools` and `offers`, with their unit tests. The
+   tools' JSON field names are taken from the pinned tools' own source, and the first run confirms them.
 3. Steps 1 to 4 and 10 of §3.7, and nothing else in the workflows.
+
+Every tool test is green on each push: the Tool tests step runs before Build, so one red tool test skips Build and
+every Remote step with it. The test of the record's properties (A10) is therefore added in the commit that adds
+`tools/remote/offers.json`, the workflow checks of A16 with the steps they read, and A22's test with step 5.
 
 The first push follows task 3. It passes when the Start remote servers step is green, which is the three builds,
 the health checks, the identification lines and both proofs with OpenSSH's client, and the `remote-offers` artifact
@@ -579,28 +612,28 @@ commands are red on this dev host for reasons outside this epic, so the gates' e
 
 ## Acceptance
 
-A1. [test, neg, high] In `tools/remote` every external `FROM` is pinned by digest and is the same image for the three services; each source tarball is fetched over HTTPS from its upstream host and checked against the compose file's SHA-256 before it is unpacked; no service publishes a port on an address other than `127.0.0.1` or names a host port; every service has a 128 MB memory limit, the three labels and a health check that reads the identification line over TCP to `127.0.0.1` with a `start_period` of at least 120 s; none has a named volume; no file under `tools/remote/images` sets a key exchange, host key, cipher or MAC list; `servers.py up` exits 2 before building or starting anything when a rule is broken.
+A1. [test, neg, high] In `tools/remote` every external `FROM` is pinned by digest and is the same image for the three services; each source tarball is fetched over HTTPS from its upstream host, the fetch tried three times, and checked against the compose file's SHA-256 before it is unpacked; no service publishes a port on an address other than `127.0.0.1` or names a host port; every service has a 128 MB memory limit, the three labels and a health check that reads the identification line over TCP to `127.0.0.1` with a `start_period` of at least 120 s; none has a named volume; no file under `tools/remote/images` sets a key exchange, host key, cipher or MAC list; `servers.py up` exits 2 before building or starting anything when a rule is broken.
 A2. [test, high] With `docker`, `ssh` and `ssh-keygen` replaced, `servers.py up --out F` loads or builds the images of the content tag, generates the client key pair, starts every service in the compose project of §3.2 with `up -d --wait`, installs the public key, reads the three host keys of each container, writes them to a `known_hosts` file under each service id, compares each identification line with its labels, proves each server by public key and by password with OpenSSH's client under `-F none`, `HostKeyAlias=<id>` and `StrictHostKeyChecking=yes` with exactly the two option lists of §3.2 (batch mode on for the key and off for the password), and writes F with one entry per running service holding its id, software, version, host `127.0.0.1`, published port, user, password, key file and host keys.
 A3. [test, neg, high] A failed image build is reported as a build failure with the tail of its output; a service not healthy within the timeout, an identification line that does not match its labels, and a proof that fails by public key or by password each make `up` exit 1 after printing that service's log tail, last health probe and container state, or the client's output for a proof; in every such case the project's services, the servers file and the material directory are removed.
 A4. [test, high] `servers.py down` runs `down -v` with the project name and the compose file, deletes the servers file and the material directory, and exits 0, also when the project does not exist or `docker` is missing; `servers.py list` prints the services and their labels with no `docker` on `PATH`.
 A5. [test, neg, high] `servers.py up` exits 2 with one line, before anything is built or started, when `docker`, `ssh` or `ssh-keygen` is missing, when a service name is unknown, or when `--project` is not a valid compose project name; it never passes a host port; with no `--project` the name is `darkraise-remote-<run id>-<attempt>-<job>` lower-cased in a GitHub job and elsewhere `darkraise-remote-` followed by 8 hex digits derived from the checkout's path, which differ between two checkouts.
 A6. [test, neg, high] The image tag is derived from every file under `tools/remote/images` and the compose file, so changing one byte of either changes it; with `--image-cache DIR`, `up` loads `DIR/<tag>.tar` when it is there and builds nothing, builds and saves it when it is not or when the load fails or leaves an image missing, and never loads a file saved under another tag; with no `--image-cache` it loads and saves nothing.
-A7. [test, high] On the push run the Start remote servers step is green: `openssh-10.6`, `openssh-8.9` and `dropbear-2026.94` are built from their pinned tarballs, each sends the identification line its labels name, and each accepts OpenSSH's client by public key and by password with its host key checked against the keys read from the container.
+A7. [test, high] On a push run that missed the image cache (the first push, whose build time §3.8 records) `openssh-10.6`, `openssh-8.9` and `dropbear-2026.94` are built from their pinned tarballs, and on the last push run the Start remote servers step is green, both read from the run's step conclusions: each server sends the identification line its labels name, and each accepts OpenSSH's client by public key and by password with its host key checked against the keys read from the container.
 A8. [test, high] The tool tests this epic adds pass under Windows Python on the dev host and under the runner's Python on the push run.
 A9. [test, neg, high] `audit.py tools` runs nothing of a tool whose download does not match its pinned SHA-256 and exits 1 naming it, downloads nothing for a tool already in the directory with the pinned hash, and tries a failing download three times; `audit.py offers` exits 0 when the scanned lists, identification lines and strict-key-exchange flags equal the committed record, exits 1 naming each server and list that differs or a missing record, writes the scanned result to `--scanned` in both cases, and replaces the record only with `--write`.
 A10. [test, neg, high] The committed `tools/remote/offers.json` holds an entry for every service of the compose file and for no other id; `openssh-10.6` offers `mlkem768x25519-sha256` and strict key exchange; `openssh-8.9` offers no strict key exchange and no key exchange named for ML-KEM, and its first key exchange is not a post-quantum one; `dropbear-2026.94` offers strict key exchange; and every server shares with `Modern`, as programme spec §4.4 lists it, at least one key exchange, one host key algorithm and one usable cipher as §3.6 defines it.
 A11. [test, high] On the push run the Remote offers step is green: what the three live servers offer equals the committed record, and the scanned file is uploaded as the artifact `remote-offers`.
-A12. [test, neg, high] On recorded tool output, the never-offered rule reports each of: a cipher `none`, a MAC `none`, a CBC cipher, an `arcfour` cipher, a 3DES cipher, `ssh-dss`, an MD5-based MAC, a GSSAPI key exchange and a protocol-1 identification, and reports nothing for the stand-in's own recorded offer; the Terrapin verdict is bad for a report that says vulnerable; `audit.py client` exits 1 naming the tool when a listener is reached by no client within its timeout, when a tool exits before it listens, and when a tool's output is not the expected JSON; the client command's own exit code changes nothing.
+A12. [test, neg, high] On recorded tool output, the never-offered rule reports each of: a cipher `none`, a MAC `none`, a CBC cipher, an `arcfour` cipher, a 3DES cipher, `ssh-dss` and its certificate form `ssh-dss-cert-v01@openssh.com`, an MD5-based MAC, a GSSAPI key exchange and a protocol-1 identification, and reports nothing for the stand-in's own recorded offer; the Terrapin verdict is bad for a report that says vulnerable; `audit.py client` exits 1 naming the tool when a listener is reached by no client within its timeout, when a tool exits before it listens, and when a tool's output is not the expected JSON; the client command's own exit code changes nothing.
 A13. [test, neg, high] The project file of `Darkraise.Remote.Testing` holds no `PackageReference` and no project reference but `Darkraise`, and sets `IsAotCompatible` and `TreatWarningsAsErrors`; a tool test reads it and reports a copy that breaks each of the four.
 A14. [test, neg, high] With neither variable set the announcement test and the behaviour theory's one row are reported skipped with the reason naming `DARKRAISE_REMOTE_SERVERS`; with `DARKRAISE_REMOTE_SERVERS` naming a file that is missing, unreadable or malformed, lists no server, lists an id twice, or names an unknown software, a port outside 1 to 65535 or a key file that does not exist, or with `DARKRAISE_REMOTE_REQUIRE` naming an id the file does not list or set while no file is announced, the announcement test fails naming the path or the id and no test is skipped for that reason; the row source holds each listed id once, in the file's order, so the behaviour tests still run against each server the file lists, and with none listed it holds one row, which fails pointing at the announcement test.
 A15. [test, neg, high] Given a peer that refuses the connection, closes at once, sends nothing, sends a line longer than 255 bytes, sends more than 4,096 bytes without an identification, or identifies itself as protocol 1, the probe fails within its limit (5 s by default) with a `ServerProbeException` naming the server id and what was received, and throws `OperationCanceledException` when the caller's token is cancelled; lines before the identification are skipped; and the trait guard reports a test outside `Darkraise.Tests.Remote.Behaviour` that carries `Category=RemoteServer`, and a test of that namespace that lacks the trait, the `RemoteServers` collection, or a limit of at most 60 s.
-A16. [test, high] In the workflows `ci.yml` passes `remote: ${{ startsWith(github.ref_name, 'feat/remote') }}` and `publish.yml` does not pass `remote`; the tools, cache and start steps follow the Build step under `${{ !cancelled() && inputs.remote && steps.build.outcome == 'success' }}`; each of the two caches is restored before the step that uses it and saved right after it under that step's success; the offers step, the client audit step and the two Remote tests steps run under the conditions of §3.7; the Remote tests steps filter `Category=RemoteServer` with `--minimum-expected-tests 4`, each with its own results directory, and are the only steps that set the two variables, with equal values; the ids in `DARKRAISE_REMOTE_REQUIRE` are exactly the services of `tools/remote/compose.yml`; the five steps of §3.7 that run `darkraise-core-tests` with `--minimum-expected-tests` pass `--not-trait Category=RemoteServer` and one number, and the four of them that write a journal print the line of §3.8 from it; the Remote runs agree step compares the suites `remote` and `remote-aot`; the stop step runs under `${{ always() && inputs.remote }}`; and the Summary step lists both suites.
+A16. [test, high] In the workflows `ci.yml` passes `remote: ${{ startsWith(github.ref_name, 'feat/remote') }}` and `publish.yml` does not pass `remote`; the tools, cache and start steps follow the Build step under `${{ !cancelled() && inputs.remote && steps.build.outcome == 'success' }}`; each of the two caches is restored before the step that uses it and saved right after it under that step's success and a missed restore; the existing Test step of the Linux job runs under `${{ !cancelled() && steps.build.outcome == 'success' }}`; the offers step, the client audit step and the two Remote tests steps run under the conditions of §3.7; the Remote tests steps filter `Category=RemoteServer` with `--minimum-expected-tests 4`, each with its own results directory, and are the only steps that set the two variables, with equal values; the ids in `DARKRAISE_REMOTE_REQUIRE` are exactly the services of `tools/remote/compose.yml`; the five steps of §3.7 that run `darkraise-core-tests` with `--minimum-expected-tests` pass `--not-trait Category=RemoteServer` and one number, and the four of them that write a journal print the line of §3.8 from it; the Remote runs agree step compares the suites `remote` and `remote-aot` under the condition of §3.7's step 9; the stop step runs under `${{ always() && inputs.remote }}`; and the Summary step lists both suites, each when its results directory exists.
 A17. [test, high] On the push run the Remote tests (JIT) and Remote tests (linux-x64) steps each run four tests against the three servers and pass, the Remote runs agree step is green, and the Remote client audit step is green with OpenSSH's client as the stand-in: both tools were reached and both verdicts are good.
 A18. [test, high] `docs/dforge/gates.md` holds eleven gates in order, the eleventh "Remote review" with the Command, Evidence, Applies, Green and Why of §3.9; gates 7 and 8 hold the Remote clauses of §3.9 and every clause they held before; the Why of gates 2, 4 and 5 hold their Remote clauses; and the requirement line names the `remote R<n>` prefix.
-A19. [demo, medium] `docs/dforge/notes/2026-12-09-remote-test-servers.md` holds one row per runner label of the two workflows with its `MLKem.IsSupported` value and the run it was read from, the test of §3.8 having written that line on each host it ran on and the push run's Framework tests steps having printed it, the time of the three builds with no cache, and per server the record and what it shares with `Modern`. Q: At the end of the epic, is one dispatch of `ci.yml` with `aot=true` wanted, so the hosted Windows and Linux arm64 rows, which no run has read, hold values for row 4, or are the push run's value and the spike's values for macOS and this dev host enough?
+A19. [demo, medium] `docs/dforge/notes/2026-12-09-remote-test-servers.md` holds one row per runner label of the two workflows with its `MLKem.IsSupported` value and the run it was read from, the test of §3.8 having written that line on each host it ran on and the push run's Framework tests steps having printed it, the time of the three builds with no cache, and per server the record and what it shares with `Modern`. Q: At the end of the epic, is one dispatch of `ci.yml` with `aot=true` wanted, so the hosted Windows and Linux arm64 rows, which no run has read, hold values for row 4, or are the push run's value and the spike's values for macOS and this dev host enough? The spec review recommends the dispatch: programme spec §4.5 has this row record every CI runner, and the hosted Windows runner is the only one where row 4's cross-check might run at all.
 A20. [demo, medium] Gate 11's fifth clause (an algorithm named by value or by mode is not MD5, and not SHA-1 or CBC in anything a connection negotiates) settles register row 25 as "kept to review", and the row is closed with that ruling. Q: Is the review clause enough for row 25, or do you also want a forbidden-member rule added to guard RG6 before the key file and transport epics use a hash?
 A21. [demo, high] `CLAUDE.md` names the commands of `tools/remote/servers.py` and `tools/remote/audit.py`, the `Category=RemoteServer` trait, the two variables, `Darkraise.Remote.Testing`, the CI section's sentences on the Remote steps and the refresh lines; `src/Darkraise/Remote/README.md` has the "Testing" section; the programme spec carries the dated notes of §3.10; and the programme register names this spec in row 3, holds rows 31 and 32, and lists in row 5's note what §3.10 hands it.
-A22. [test, neg, high] The tool test of §3.6 passes while `src/Darkraise/Remote/Ssh` holds no source file, and reports the client audit step when that folder holds one and the step's command still starts with `ssh `.
+A22. [test, neg, high] The tool test of §3.6 passes while `src/Darkraise/Remote/Ssh` holds no `.cs` file, sub-folders included, and reports the client audit step when that folder holds one and the step's command still starts with `ssh `.
 
 ## Riskiest assumption
 
@@ -636,6 +669,10 @@ Not yet shown:
 - that the runner reaches both upstream hosts within a job, and how long the three builds take without a cache;
 - that `SSH_ASKPASS_REQUIRE=force` drives password authentication against all three servers from a job with no
   terminal;
+- that OpenSSH 10.6's per-source penalties do not refuse the runner after the audits' unauthenticated connections
+  (§3.1 allows the one exemption when they do);
+- that 8.9p1's pre-authentication sandbox runs under the base image's C library, which a health check that reads
+  only the identification line would not show and the proofs of §3.2 step 8 do;
 - what the two tools report, and in which JSON shape: the names of the fields this spec calls lists, flags and
   verdicts are read from the first run, and the Linux asset name and hash of Terrapin-Scanner 1.1.3 from its
   release page;
@@ -644,7 +681,10 @@ Not yet shown:
 unverified — tasks 1 to 3 of the plan verify it (§3.10): the images, the script and the tools, and steps 1 to 4
 and 10 of §3.7, pushed before anything is built on them (decision 5, consented 2026-12-09). If 8.9p1 cannot be
 built, or its record shows strict key exchange, the server becomes the newest upstream release older than 9.0 that
-builds and offers none, and the spec's table is corrected in the same commit. A record that breaks another line of
+builds and offers none, and the spec's table is corrected in the same commit. If 10.6p2 or Dropbear 2026.94 does
+not build on the base 8.9p1 needs, the one-base rule of §3.1 and A1 gives way before a server does: that service
+takes a second digest-pinned base and A1 is corrected in the same commit, since R6 names the three servers and one
+base is only decision 8's convenience. A record that breaks another line of
 A10 corrects the statement, not the server, and is reported at the epic's end. A server that shares no usable
 algorithm with `Modern` is not fixed either way: it is the finding of §3.6, which the owner rules on before the
 epic closes.
@@ -678,3 +718,37 @@ was checked against its source before the spec changed.
 - **Nit, the servers run beside the native compiler** — answered in decision 10.
 - **Nit, the stand-in's verdict gates on the runner's unpinned client** — answered in decision 12.
 - **Nit, `--minimum-expected-tests` rose in three steps only** — fixed: the five steps are named (§3.7 step 6).
+
+## Review rulings
+
+The spec review seat (Fable, 2026-12-09, round 1): 29 rulings, 2 undecided, no Blocker or High finding left open,
+so no second round ran. Each ruling that changed the text was checked against the file or page it rests on.
+
+- Decisions 1 to 16 and the `Early CI:`, `Finish:` and `Worktree:` lines — each is carried by the design and an acceptance statement; the text stands.
+- Critic High 1 to 4 — resolved by the text as it stands (decisions 15 and 16, §3.2 step 8, §3.6 and A10).
+- §3.7 step 9 — Remote runs agree gains its condition, so it does not run where no server started.
+- §3.7 step 11 — Summary adds each Remote suite only when its results directory exists.
+- §3.7, the existing Test step — it gains the condition Corpus tests has, so a red Remote step does not skip the core suite.
+- §3.6, a record that breaks the shared-algorithm property — the owner rules before the epic closes; a tool test cannot stay red.
+- §3.10 — every tool test is green on each push; the A10, A16 and A22 tests land with what they read.
+- §3.9 gate 5 — the clause names the `feat/remote` branch names, and `CLAUDE.md` records them.
+- A7 — the builds are read from a run that missed the cache, the green start from the last run.
+- A16 — the cache clause gains "and a missed restore".
+- §3.7 and decision 15 — a new branch name is a missed cache, and the outside hosts are five with the base image's registry.
+- §3.5 — the announcement fact carries the trait, the collection and a limit.
+- §3.3 and §3.5 — an entry that cannot be read is a problem and gives no row; the row source never throws.
+- §3.6 and A22 — the swap test counts `.cs` files in sub-folders, and row 5 swaps before its first push.
+- §3.1 — exempting the test client from OpenSSH's per-source penalties is the one allowed setting, when the first push needs it.
+- Riskiest assumption — two more unknowns (the penalties, the old sandbox under a new C library) and the second-base fallback.
+- §3.6 `audit.py offers` — the tools' raw output is kept beside the scanned file; field names come from the tools' source.
+- §3.6 "Never offered" — compression is a fifth list the stand-in cannot be held to; it joins row 5's comparison.
+- A12 — `ssh-dss-cert-v01@openssh.com` is named.
+- A19 — ruled as "the `aot=true` dispatch runs"; kept as the owner's question with that recommendation, because `CLAUDE.md` allows one CI run per epic and a dispatch is another.
+- §3.2 — the sentence that `up` is idempotent is deleted: nothing in this epic calls it twice.
+- A1 — the tarball fetch's three tries are in the statement.
+- §3.9 — the gates manifest test also refuses the `remote ` prefix for the unprefixed requirements.
+- §3.9 table — gate 8 is named for remote R3.
+- §3.10 — the programme spec's §4.12 note says row 5 grants the internals.
+- §3.10 and A21 — `CLAUDE.md`'s test counts are in the list.
+- Claims about the repository — checked and standing (the five steps and four journals, the journal's output, skipped tests and the minimum, the Windows job's host).
+- Undecided, asked at the spec review: how far decision 5's push consent reaches; whether gate 11 closes register row 25 (A20).
