@@ -1,4 +1,7 @@
+using System.Reflection;
+using Darkraise.Data.Drivers;
 using Darkraise.Data.Drivers.MySql;
+using Darkraise.Logging;
 
 namespace Darkraise.Tests.Data.Drivers.MySql;
 
@@ -199,6 +202,106 @@ public sealed class ConnectionStringTests
         {
             Assert.Equal(Get(options, property), Get(back, property));
         }
+    }
+
+    // A quote inside a quoted value is doubled; a quoted value may hold the separator.
+    [Theory]
+    [InlineData("Password=\"a\"\"b\"", "a\"b")]
+    [InlineData("Password='a''b'", "a'b")]
+    [InlineData("Password=\"a;b\"", "a;b")]
+    [InlineData("Password='a\"b'", "a\"b")]
+    public void Parses_quoted_values(string password, string expected)
+    {
+        Assert.Equal(expected, MySqlSourceOptions.Parse($"Server=h;User ID=u;{password}").Password);
+    }
+
+    [Theory]
+    [InlineData("Server=h;User ID=u;Password=\"s3cr3t")]
+    [InlineData("Server=h;User ID=u;Password=\"s3cr3t\"x")]
+    [InlineData("Server=h;User ID=u;Pooling")]
+    [InlineData("Server=h;User ID=u;Port=abc")]
+    [InlineData("Server=h;User ID=u;Pooling=maybe")]
+    [InlineData("Server=h;User ID=u;SslMode=Bogus")]
+    [InlineData("Server=h;User ID=u;Port=0")]
+    [InlineData("Server=h;User ID=u;Port=70000")]
+    [InlineData("Server=h;User ID=u;Min Pool Size=5;Max Pool Size=2")]
+    [InlineData("Server=h;User ID=u;Max Auto Prepare=-1")]
+    [InlineData("Server=h;User ID=u;Connection Idle Timeout=-1")]
+    public void Refuses_malformed_and_out_of_range_strings(string connectionString)
+    {
+        ArgumentException refused = Assert.Throws<ArgumentException>(() => MySqlSourceOptions.Parse(connectionString));
+        Assert.DoesNotContain(Secret, refused.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_pooled_source_needs_a_maximum_size()
+    {
+        Assert.Throws<ArgumentException>(() =>
+            new MySqlSource(
+                new MySqlSourceOptions
+                {
+                    Server = "h",
+                    UserId = "u",
+                    Pooling = true,
+                    MaximumPoolSize = 0,
+                }
+            )
+        );
+    }
+
+    // The source keeps a copy of its options: a setting the copy leaves out reverts to its default without a word.
+    [Fact]
+    public void Snapshot_copies_every_setting()
+    {
+        var options = new MySqlSourceOptions();
+        var defaults = new MySqlSourceOptions();
+        PropertyInfo[] properties = typeof(MySqlSourceOptions).GetProperties(
+            BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic
+        );
+        foreach (PropertyInfo property in properties)
+        {
+            property.SetValue(options, Changed(property, property.GetValue(defaults)));
+        }
+
+        MySqlSourceOptions copy = options.Snapshot();
+        foreach (PropertyInfo property in properties)
+        {
+            Assert.True(Equals(property.GetValue(options), property.GetValue(copy)), $"Snapshot leaves out {property.Name}");
+        }
+    }
+
+    private static object Changed(PropertyInfo property, object? value) =>
+        property.PropertyType switch
+        {
+            Type t when t == typeof(string) => $"changed {property.Name}",
+            Type t when t == typeof(int) => (int)value! + 7,
+            Type t when t == typeof(int?) => 4096,
+            Type t when t == typeof(bool) => !(bool)value!,
+            Type t when t == typeof(TimeSpan) => (TimeSpan)value! + TimeSpan.FromSeconds(3),
+            Type t when t.IsEnum => Enum.GetValues(t).Cast<object>().First(v => !v.Equals(value)),
+            Type t when t == typeof(DatabaseLimits) => new DatabaseLimits { MaxColumns = 7 },
+            Type t when t == typeof(ISimpleLogger) => new SilentLogger(),
+            Type t when t == typeof(Action<ReadOnlyMemory<byte>>) => (Action<ReadOnlyMemory<byte>>)(_ => { }),
+            Type t when t == typeof(Func<ValueTask>) => (Func<ValueTask>)(() => ValueTask.CompletedTask),
+            _ => throw new NotSupportedException($"No changed value for {property.Name} of {property.PropertyType}."),
+        };
+
+    private sealed class SilentLogger : ISimpleLogger
+    {
+        public string CategoryName => "test";
+
+        public bool IsEnabled(LogLevel level) => false;
+
+        public void Log(LogLevel level, string message, Exception? exception = null) { }
+
+        public void Log(
+            LogLevel level,
+            string message,
+            IReadOnlyList<LogEventProperty> properties,
+            Exception? exception = null
+        ) { }
+
+        public void Log(LogEvent logEvent) { }
     }
 
     private static object? Get(MySqlSourceOptions options, string property) =>

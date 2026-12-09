@@ -129,6 +129,77 @@ public sealed class ConnectionTests
         Assert.Null(inner.MessageText);
         Assert.Contains("1040", error.Message, StringComparison.Ordinal);
         Assert.DoesNotContain(Password, error.ToString(), StringComparison.Ordinal);
+        // Too many connections clears by itself, so a retry may succeed.
+        Assert.True(error.IsTransient);
+        Assert.False(error.OutcomeUnknown);
+    }
+
+    // A NUL would end the NUL-terminated field early and log in under a shorter name: nothing is sent.
+    [Theory]
+    [InlineData("user")]
+    [InlineData("database")]
+    public async Task Nul_in_a_name_is_refused_before_the_response(string field)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        byte[]? received = [];
+        await using MySqlScriptedServer server = await MySqlScriptedServer.StartAsync(
+            async (session, cancellation) =>
+            {
+                await session.SendHandshakeAsync(cancellationToken: cancellation);
+                received = await session.ReadPacketAsync(cancellation);
+            }
+        );
+        MySqlSourceOptions options = Options(server.Port);
+        if (field == "user")
+        {
+            options.UserId = "root\0evil";
+        }
+        else
+        {
+            options.Database = "db\0evil";
+        }
+
+        var error = await Assert.ThrowsAsync<DatabaseConnectionException>(async () => await OpenAsync(options, timeout.Token));
+        Assert.Contains("NUL", error.Message, StringComparison.Ordinal);
+        Assert.False(error.IsTransient);
+        await server.WhenScriptsCompleteAsync().WaitAsync(timeout.Token);
+        Assert.Null(received);
+    }
+
+    [Fact]
+    public async Task Silent_server_fails_at_the_connect_timeout()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        await using MySqlScriptedServer server = await MySqlScriptedServer.StartAsync(
+            async (session, cancellation) => await session.ReadPacketAsync(cancellation)
+        );
+        MySqlSourceOptions options = Options(server.Port);
+        options.ConnectTimeout = TimeSpan.FromSeconds(1);
+
+        var error = await Assert.ThrowsAsync<DatabaseConnectionException>(async () => await OpenAsync(options, timeout.Token));
+        Assert.Contains("within the Connect Timeout of 1 s", error.Message, StringComparison.Ordinal);
+        Assert.True(error.IsTransient);
+        Assert.False(error.OutcomeUnknown);
+    }
+
+    // A first packet that is no handshake is a protocol failure: no command was sent, and it does not clear by itself.
+    [Fact]
+    public async Task Garbage_first_packet_is_a_known_outcome_failure()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        await using MySqlScriptedServer server = await MySqlScriptedServer.StartAsync(
+            async (session, cancellation) =>
+            {
+                await session.SendPacketAsync(new byte[] { 10, (byte)'8' }, cancellation);
+                await session.ReadPacketAsync(cancellation);
+            }
+        );
+
+        var error = await Assert.ThrowsAsync<DatabaseConnectionException>(async () =>
+            await OpenAsync(Options(server.Port), timeout.Token)
+        );
+        Assert.False(error.IsTransient);
+        Assert.False(error.OutcomeUnknown);
     }
 
     [Fact]
