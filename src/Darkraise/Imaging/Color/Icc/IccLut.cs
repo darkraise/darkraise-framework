@@ -71,9 +71,12 @@ internal static class IccWords
         int domain = table.Length - 1;
         if (value == 0xFFFF || domain == 0)
             return table[domain];
-        int position = ToFixedDomain(unchecked(domain * value));
-        int cell = position >> 16;
-        return Linear(position & 0xFFFF, table[cell], table[cell + 1]);
+        // In 64 bits: a curv table has no entry cap, and a domain over 32,767 times a word overflows an int. Below that
+        // the result is the C's.
+        long product = (long)domain * value;
+        long position = product + ((product + 0x7FFF) / 0xFFFF);
+        int cell = (int)(position >> 16);
+        return Linear((int)(position & 0xFFFF), table[cell], table[cell + 1]);
     }
 
     // LinearInterp, in the unsigned arithmetic of the C.
