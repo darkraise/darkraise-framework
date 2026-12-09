@@ -32,13 +32,21 @@ opens at 1.5 times the `sftp` download rate and seals at 1.5 times the upload ra
 passes, and so does the NativeAOT build with `x86-64-v3`, which is reported and does not count. The failure is the
 owner's to act on at row 4's spec review (spec section 7); part 5 says what the data offers.
 
+Only the X25519 groups enter measurement 1's verdict and only the ML-KEM-768 groups measurement 4's; `verdicts.py`
+reads them in the `L-JIT`, `L-AOT`, `W-JIT` and `W-AOT` files. The cost row and measurement 3 read no vector file:
+they presuppose that the Ed25519, ChaCha20, Poly1305 and AEAD groups of table 2.2 pass, and the spec has no rule
+for them. `tools/check-run.sh <run> <attempt> full` requires each Linux file to end in `vectors: ok` and opens no
+Windows file. Every group passes in all six environments.
+
 ## 2. Numbers
 
 ### 2.1 The OpenSSH reference
 
 `tools/reference.sh` on the runner: 30 `ssh` sessions to a loopback `sshd` with Ed25519 keys, and five `sftp`
 downloads and five uploads with `chacha20-poly1305@openssh.com`. Cells are the median with the lowest and highest
-sample. The runner's client is `OpenSSH_9.6p1 Ubuntu-3ubuntu13.20, OpenSSL 3.0.13 30 Jan 2024`.
+sample. The runner's client is `OpenSSH_9.6p1 Ubuntu-3ubuntu13.20, OpenSSL 3.0.13 30 Jan 2024`. Each `ssh` session runs the command `true` and exits, so its
+time is one session and one command on top of connecting and authenticating, and the cost ratio of part 2.3
+divides by that larger figure.
 
 | Run and attempt | Processor | `ssh` session, ms | `sftp` download, MiB/s | `sftp` upload, MiB/s |
 |---|---|---|---|---|
@@ -46,10 +54,17 @@ sample. The runner's client is `OpenSSH_9.6p1 Ubuntu-3ubuntu13.20, OpenSSL 3.0.1
 | 48131735561-2 | INTEL(R) XEON(R) PLATINUM 8573C | 119.752 (118.854 to 120.055) | 548.46 (541.06 to 556.86) | 508.98 (498.92 to 515.18) |
 | 48112725524-1 | Intel(R) Xeon(R) 6975P-C | 111.111 (110.353 to 113.024) | 803.99 (775.14 to 823.73) | 668.3 (634.22 to 699.27) |
 | 48112725524-2 | Intel(R) Xeon(R) 6975P-C | 119.829 (118.728 to 121.197) | 697.09 (649.12 to 775.13) | 640.55 (619.64 to 684.31) |
+| 48031548035-1 | AMD EPYC 9V74 80-Core Processor | 113.826 (112.883 to 126.727) | 547.24 (504.96 to 571.75) | 497.15 (480.13 to 559.18) |
+| 48031548035-2 | AMD EPYC 9V74 80-Core Processor | 119.855 (119.556 to 120.103) | 533.34 (521.93 to 540.13) | 511.3 (487.75 to 558.69) |
 
 The two attempts of the final run differ by 0.2% for the download and 0.6% for the upload (the stop rule is 20%). The final run and the run before it
 landed on different processors, and every rate, the reference included, is lower on the second one. A verdict
 therefore compares rates of one attempt only, and a margin measured on one processor does not carry to the other.
+
+Run 48031548035 measured the reference alone, before any kernel existed, and ran on a third processor (the
+table's last two rows). Its two attempts differ by 2.6% for the download and 2.8% for the upload, which is what showed that a hosted
+runner's OpenSSH numbers are steady enough within one run to judge the bars. No kernel was measured on that
+processor.
 
 ### 2.2 Vectors (measurements 1, 2, 3 and 4)
 
@@ -114,8 +129,7 @@ priority.
 | `mlkem768.decap` | 82.2 (81.7 to 83.1) | 81.1 (80.9 to 81.2) | 100.5 (100.1 to 101.2) | 101.2 (99.7 to 102.9) | 94.3 (94.0 to 95.2) | 93.2 (93.0 to 95.7) |
 
 `mlkem768-platform` is the platform's `MLKem`, which only the Windows host has. There the hand-written key generation
-is faster than the platform's, and encapsulation and decapsulation are between two and a half and three times
-slower.
+is faster than the platform's, and encapsulation and decapsulation are between 2.4 and 3.5 times slower.
 
 The cost of measurements 1 and 2 is one X25519 key generation and agreement plus one Ed25519 signature and
 verification, over the median `ssh` session. Ed25519 runs on the 51-bit field in both sums:
@@ -239,8 +253,9 @@ counts are the `jcc`, `div` and `indexed` rows of the function that holds the un
 - Linux: `results/48131735561-1/scan-linux-x64.tsv`, classified in `results/classification-linux-x64.md`, listings taken
   by the workflow at `1ebf71ea6`. JIT tiers that appeared for the units: `Instrumented Tier0`, `Tier0`, `Tier0-FullOpts`, `Tier1`, `Tier1-OSR`.
 
-Both classification files are at the spike's head commit and hold the classification of every row, the rows read
-one by one with their instructions, and one line for every function listing, units or not.
+Both classification files are at the spike's head commit and hold the class of every row, what the rows read one
+by one showed, and one line for every function listing, units or not. Not every row was read one at a time: part 6
+says which were read by shape.
 
 **No row is secret**, in any unit, entry or function of the closure, under either compiler on either operating
 system, so there is no listing excerpt to quote and `results/secret-rows.tsv` holds its header line only.
@@ -450,10 +465,10 @@ the dev host under the JIT, 72 against 92 on the runner), and the slower one in 
 against 55 on the dev host, 159 against 90 on the runner), because there every wide product is a call into
 `Math.BigMul`'s software fallback, 25 of them per multiplication. The 26-bit field costs the same in all three
 builds. Ed25519 was written on the 51-bit field only and pays the same factor (verification 321 µs in `L-AOT`
-against 138 to 149 in `L-JIT`). Either choice passes the cost bar with a wide margin (0.005 against 0.25). The data
-favours the 26-bit field for a library whose consumers publish the default NativeAOT build, and the 51-bit field
-only if row 4 can count on `mulx`; the spike did not write Ed25519 on the 26-bit field, so its cost there is not
-measured.
+against 138 to 149 in `L-JIT`). Either choice passes the cost bar with a wide margin (0.006 at most, against 0.25).
+The data favours the 26-bit field for a library whose consumers publish the default NativeAOT build, and the
+51-bit field only if row 4 can count on `mulx`; the spike did not write Ed25519 on the 26-bit field, so its cost
+there is not measured.
 
 **Poly1305 representation.** The 64-bit limbs are the slowest candidate in every environment and the worst in the
 default NativeAOT build, for the same reason as the 51-bit field. The vector candidate is the fastest on every
@@ -504,8 +519,9 @@ whole and in pieces). It raised the best default-NativeAOT combination by about 
   against 37 µs warm), and the sum of first calls is still about 0.19 of one `ssh` session.
 - The JIT writes a listing from two threads and their lines can interleave; a scan of such a file gives rows to the
   wrong function. `tools/garbled.py` counts those lines and `tools/disasm.sh` takes the listing again until none.
-- The hosted runner's processor changes between runs (Xeon 6975P-C, then Xeon Platinum 8573C), and with it every
-  rate, so a bench that compares against OpenSSH must take both figures from one job.
+- The hosted runner's processor changes between runs (an AMD EPYC 9V74 for the reference-only run and the failed
+  one, then a Xeon 6975P-C, then a Xeon Platinum 8573C), and with it every rate, so a bench that compares against
+  OpenSSH must take both figures from one job.
 
 ## 6. Not shown
 
@@ -536,7 +552,22 @@ Added by the work:
   unoptimised callee code `get_Item`, `get_Length`, `MemoryMarshal:Read` and `Write`.
 - A listing covers the spike's own types and the callees the reader chose, not the whole call closure (amendment
   A11 of the plan).
+- `tools/scan.py` gives an `indexed` row to an instruction whose own memory operand has an index register, and it
+  skips `lea`. A load through a pointer that an indexed `lea` computed therefore has no row. The final review found
+  no table indexed by a secret value in the units' source, which is the ground for taking no secret row as missed;
+  the scan is not a detector that row 4 or the review gate can reuse as it is.
+- A JIT listing is one `warm` run, with fixed inputs and ciphertexts that are never rejected, and the JIT's `Tier1`
+  code is guided by that run's profile (the listings mark those methods `optimized using Synthesized PGO` or
+  `Dynamic PGO`). The reading holds for that profile and that runtime version.
+- The vector Poly1305, which part 5 recommends, has no AEAD vector and no rejection case of its own: `aead` and
+  `openssh-reject` run the 64-bit and 26-bit candidates only. `poly1305-vec` ties it to the 26-bit candidate (the
+  RFC 8439 tag and 1,000 inputs, whole and in pieces), and `throughput` opens the packets it sealed with it.
 - The reading by hand went shape by shape: rows that differ only in a frame offset or an address were read once.
+  On Windows it went row by row for the units, the entries and the functions of `X25519`, `Field51` and `Field26`.
+  In the other functions of the closure the jumps that compare a register or a frame slot with a constant, and
+  the element accesses, were counted by shape; `Ntt:Reduce` and `MlKem768:Decrypt`, where the inlined units
+  `Ntt:BarrettReduce` and `Poly:Decompress` landed, are among them (`classification-windows-x64.md`, "Rows read
+  one by one").
   The Linux listings of the final run were read by difference against those of run 48112725524, whose 472 shapes
   were read in full; attempt 2 of the final run was read by difference against attempt 1.
 - The cold figures are for one order of first calls in one process (the text under the cold table), on Linux under
@@ -549,16 +580,17 @@ Added by the work:
 ## 7. Commits and runs
 
 - Branch `feat/remote-spike`, never merged. The final run's head, and the commit this note's Linux numbers describe,
-  is `1ebf71ea6`. The branch's later commits add result files and this note's sources only.
+  is `1ebf71ea6`. The branch's later commits add result files, this note and the spike's README; none changes code,
+  a tool or the workflow.
 - Windows results: `probe`, `cost`, the listings, the scan and the classification were taken at `0125613a8`;
   `vectors` and `throughput` at `bfd819bfc`. `1ebf71ea6` differs from `0125613a8` in the listing retry of
   `tools/disasm.sh` with `tools/garbled.py`, and in the vector Poly1305 with its vector group and throughput rows;
   neither touches a unit, an entry or a cost operation.
 - Workflow `Remote crypto spike`, all on 2026-12-08 (UTC):
 
-| Run | Head | What it is |
-|---|---|---|
-| 48031548035 | `9ac547087` | the OpenSSH reference alone, two attempts (Task 1) |
-| 48096796146 | `3af9f5d14` | failed at `vectors`: incremental SHAKE128 is missing in OpenSSL 3.0.13; one attempt, kept as evidence |
-| 48112725524 | `d7b7c8ce6` | the first full result, two attempts: measurement 3 fail |
-| 48131735561 | `1ebf71ea6` | the final result, with the vector Poly1305, two attempts: the verdicts of part 1 |
+| Run | Head | Processor | What it is |
+|---|---|---|---|
+| 48031548035 | `9ac547087` | AMD EPYC 9V74 | the OpenSSH reference alone, two attempts (Task 1) |
+| 48096796146 | `3af9f5d14` | AMD EPYC 9V74 | failed at `vectors`: incremental SHAKE128 is missing in OpenSSL 3.0.13; one attempt, kept as evidence |
+| 48112725524 | `d7b7c8ce6` | Xeon 6975P-C | the first full result, two attempts: measurement 3 fail |
+| 48131735561 | `1ebf71ea6` | Xeon Platinum 8573C | the final result, with the vector Poly1305, two attempts: the verdicts of part 1 |
