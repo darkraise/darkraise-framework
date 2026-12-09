@@ -18,6 +18,8 @@ public sealed class GltfReadTargetTests
         Assert.False(target.SelfTest);
         Assert.Contains("src/Darkraise/Models/Gltf", target.SourcePaths);
         Assert.Contains("src/Darkraise/Models/ModelLimits.cs", target.SourcePaths);
+        Assert.Contains("src/Darkraise/Models/ModelBudget.cs", target.SourcePaths);
+        Assert.Contains("src/Darkraise/Models/ModelFiles.cs", target.SourcePaths);
         Assert.Contains("tests/Darkraise.Imaging.Testing/Fuzzing/GltfReadTarget.cs", target.SourcePaths);
     }
 
