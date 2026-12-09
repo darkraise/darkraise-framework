@@ -185,6 +185,7 @@ public sealed class ResamplingColourEngineAcceptanceTests
     public async Task A21_TheEnginesColourResultsAndSrgbExportBytesAreUnchanged()
     {
         await new ExportBaselineTests().Srgb_export_bytes_are_pinned();
+        await new ExportProfileTests().The_other_cases();
         var engine = new ColorEngineTests();
         await engine.GetTransform_SameProfile_IsIdentity();
         await engine.SRgbToAdobe_IsNonIdentity_MapsWhiteToWhite_AlphaUntouched();
@@ -207,6 +208,20 @@ public sealed class ResamplingColourEngineAcceptanceTests
             await open.A_non_matrix_profile_is_converted_on_open(row.Data);
             await open.Place_converts_the_same_way(row.Data);
         }
+    }
+
+    // The portable half; TIFF through WIC, the codec that cannot carry a profile, is ExportProfileWindowsTests.
+    [Fact]
+    public async Task A23_ANonSrgbExportCarriesItsProfileUnderEitherMetadataPolicy()
+    {
+        var export = new ExportProfileTests();
+        foreach (var row in ExportProfileTests.Cases)
+        {
+            var (format, policy, embedded) = row.Data;
+            await export.A_non_srgb_export_carries_its_profile(format, policy, embedded);
+        }
+        await export.The_other_cases();
+        await export.A_profile_too_large_for_the_container_warns_once();
     }
 
     [Fact]
