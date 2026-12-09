@@ -1,13 +1,17 @@
 # UI proof: Asset grid control (ThumbnailGrid)
 
 **Contract:** docs/dforge/ui-ux/proofs/2026-12-09-asset-grid-control.md
+**Fingerprint:** 27a0de1394984d9a
 **Platform:** windows
 **Viewports:** 1280x800, 800x600
 **Themes:** dark, light
 **Evidence:** local
 
-Draft: the control is not built yet. `## Results` is filled by the walkthrough once the demo page exists; the judge
-round is deferred to M8 (profile decision 2026-12-09), so the epic ends on `UI proof: pending`.
+Walked 2026-12-08 and 2026-12-09 on the demo page "ThumbnailGrid": 24 captures per viewport (12 states in dark and
+light) and a live walk by pointer and keyboard at a 1184x792 client. The judge round is deferred to M8 (profile
+decision 2026-12-09), so the epic ends on `UI proof: pending`. The live walk found three defects, fixed in 51ecb9f2e,
+7373d1264, 694429701 and cf93c1807 and checked live again (shots 30 to 35). Not walked: Ctrl+wheel in list view, a wheel
+over a disabled grid, the code popovers, and the live walk at 800x600 (captures only there).
 
 ## UI/UX contract
 
@@ -79,7 +83,33 @@ round is deferred to M8 (profile decision 2026-12-09), so the epic ends on `UI p
 
 | ID | Verdict | Evidence | Note |
 |---|---|---|---|
+| UI-1 | pass | .dforge/ui-ux/asset-grid-control/1280x800/default_comfortable_dark_132_ThumbnailGrid__grid.png, .dforge/ui-ux/asset-grid-control/1280x800/default_comfortable_light_132_ThumbnailGrid__grid.png, .dforge/ui-ux/asset-grid-control/live/26-lower.png, Grid_LeavesTheScrollbarItsStrip_WhenTheItemsOverflow | the no-border variant is in the page's States section (live 26) |
+| UI-2 | pass | .dforge/ui-ux/asset-grid-control/1280x800/default_comfortable_dark_132_ThumbnailGrid__large.png, .dforge/ui-ux/asset-grid-control/800x600/default_comfortable_light_132_ThumbnailGrid__small.png, ATile_ShowsItsWell_AndItsNameBelowIt, ALoadedImage_IsFittedInItsWell_AndNeverUpscaled, Grid_LaysItemsOutInColumnsThatFillTheWidth | open: at size 48 a name keeps about 8 characters; small images are never upscaled (OP-4) |
+| UI-3 | pass | .dforge/ui-ux/asset-grid-control/1280x800/default_comfortable_dark_132_ThumbnailGrid__list.png, .dforge/ui-ux/asset-grid-control/800x600/default_comfortable_light_132_ThumbnailGrid__list.png, AListRow_ShowsItsWell_ItsName_AndItsDetailAtTheEnd, AListRow_FitsTheImageInItsSmallWell | open: the list asks for thumbnails at the grid's request size although its well is 28 pixels |
+| UI-4 | pass | .dforge/ui-ux/asset-grid-control/1280x800/default_comfortable_light_132_ThumbnailGrid__selected.png, .dforge/ui-ux/asset-grid-control/800x600/default_comfortable_dark_132_ThumbnailGrid__disabled.png, .dforge/ui-ux/asset-grid-control/live/32-d2-key-after-click.png, .dforge/ui-ux/asset-grid-control/live/35-d3-disabled-hover.png, ASelectedTile_IsFilledOverItsHoverStep_AndNoOtherTileIs, TheCurrentTile_IsOutlined_OnlyWhileFocusIsKeyboardVisible, AKeyTheGridHandles_MakesFocusKeyboardVisible, ADisabledGrid_DropsItsHoverAndItsTooltip_AndTakesNoneFromALaterMove | defects 2 and 3 fixed: a key after a click shows the outline (32); a disabled grid shows no hover and no tooltip (35) |
+| UI-5 | pass | .dforge/ui-ux/asset-grid-control/1280x800/default_comfortable_dark_132_ThumbnailGrid__failed.png, .dforge/ui-ux/asset-grid-control/800x600/default_comfortable_light_132_ThumbnailGrid__failed.png, AFailedLoad_ShowsTheGlyphInTheWell_AndItsReasonInTheTooltip, WithoutALoader_EveryWellStaysEmpty | pending is the `still_decoding.png` row of the worst-case list |
+| UI-6 | pass | .dforge/ui-ux/asset-grid-control/1280x800/default_comfortable_dark_132_ThumbnailGrid__empty.png, .dforge/ui-ux/asset-grid-control/800x600/default_comfortable_light_132_ThumbnailGrid__busy.png, .dforge/ui-ux/asset-grid-control/live/29-light-busy-after-input.png, AGridWithoutItems_ShowsTheHostsEmptyText_OrNothing, ABusyGrid_ShowsSkeletonTiles_AndAsksForNothing, ABusyList_ShowsSkeletonRows | open: busy reserves no scrollbar strip, so skeleton tiles sit about 2 pixels from where the real tiles land |
+| UI-7 | pass | .dforge/ui-ux/asset-grid-control/1280x800/default_comfortable_dark_132_ThumbnailGrid__selected.png, .dforge/ui-ux/asset-grid-control/1280x800/default_comfortable_light_132_ThumbnailGrid__selected.png, ATile_ShowsItsWell_AndItsNameBelowIt | open: five raw geometry constants remain (list inset 2, wheel-notch floor 60, failed glyph bounds 12 and 48, default size 400 by 300); colours are all tokens |
+| UX-1 | pass | RealizedCells_StayBoundedByTheViewport_Over150000Items, OnlyTheVisibleRows_ArePainted_Over150000Items, .dforge/ui-ux/asset-grid-control/live/19-worst-case-end.png | |
+| UX-2 | pass | ACell_AsksForItsThumbnailOnce_AfterItHasStayedRealisedFor60Milliseconds, ScrollingPast_AsksForNothing_AndLeaving_CancelsWhatWasAsked, .dforge/ui-ux/asset-grid-control/live/18-scrollbar-drag-middle.png | a thumb drag to item 77,092 loaded thumbnails only there |
+| UX-3 | pass | ChangingTheThumbnailSize_KeepsTheFirstVisibleItemAtTheTop, SwitchingTheView_KeepsTheCurrentItemWhereItWas, .dforge/ui-ux/asset-grid-control/live/07-ctrl-wheel-up-192.png | |
+| UX-4 | pass | CtrlAndTheWheel_StepTheThumbnailSize, CtrlAndTheWheel_AreConsumedAtTheLargestSize_AndThePlainWheelNever, .dforge/ui-ux/asset-grid-control/live/07-ctrl-wheel-up-192.png, .dforge/ui-ux/asset-grid-control/live/08-ctrl-wheel-down-64.png | open: Ctrl+wheel in list view is consumed and changes nothing (a test pins it; the contract does not say) |
+| UX-5 | pass | .dforge/ui-ux/asset-grid-control/live/01-click.png, .dforge/ui-ux/asset-grid-control/live/03-double-click.png, .dforge/ui-ux/asset-grid-control/live/04-right-click-menu.png, .dforge/ui-ux/asset-grid-control/live/05-gap-click.png, .dforge/ui-ux/asset-grid-control/live/12-multi-ctrl-shift-click.png, AClick_SelectsTheItemAlone_AndMakesItCurrent, ARightClick_TargetsWhatItLandsOn_ThenAsksForTheMenu | open: Shift+click replaces the selection with the range, dropping Ctrl-picked items outside it; a click does not scroll a partly visible item into view |
+| UX-6 | pass | .dforge/ui-ux/asset-grid-control/live/09-keys-right-down.png, .dforge/ui-ux/asset-grid-control/live/13-ctrl-arrows-space.png, .dforge/ui-ux/asset-grid-control/live/15-ctrl-a-enter.png, .dforge/ui-ux/asset-grid-control/live/16-list-keys.png, .dforge/ui-ux/asset-grid-control/live/32-d2-key-after-click.png, ANavigationKey_MovesTheSelectionAlongTheGrid, CtrlAndANavigationKey_MoveTheCurrentItemOnly_AndSpaceTogglesIt, TheCurrentItem_IsScrolledIntoView_AsTheKeysMoveIt | PageUp is proven by test only; the Ctrl+arrow cursor was invisible after a click until defect 2 was fixed |
+| UX-7 | pass | .dforge/ui-ux/asset-grid-control/live/06-wheel-one-row.png, .dforge/ui-ux/asset-grid-control/live/17-worst-case-top.png, TheWheel_ScrollsByARow_WhenTheItemsOverflow, TheWheel_IsLeftToTheParent_WhenThereIsNothingToScroll, DraggingTheScrollbar_Scrolls_AndSelectsNothing | the jump under reduced motion was not walked live |
+| UX-8 | pass | .dforge/ui-ux/asset-grid-control/1280x800/default_comfortable_dark_132_ThumbnailGrid__worst-case.png, .dforge/ui-ux/asset-grid-control/800x600/default_comfortable_dark_132_ThumbnailGrid__worst-case-list.png, .dforge/ui-ux/asset-grid-control/1280x800/default_comfortable_light_132_ThumbnailGrid__busy.png, .dforge/ui-ux/asset-grid-control/1280x800/default_comfortable_dark_132_ThumbnailGrid__single.png, ABusyGrid_IgnoresKeysClicksAndRightClicks | open: emoji in names draw as one-colour glyphs (framework text drawing); a 1 by 1 image is one barely visible pixel |
+| UX-9 | pass | .dforge/ui-ux/asset-grid-control/live/30-d1-click-then-hover.png, .dforge/ui-ux/asset-grid-control/live/31-d1b-next-item.png, .dforge/ui-ux/asset-grid-control/live/33-d1b-across-a-gap.png, .dforge/ui-ux/asset-grid-control/live/27-failed-tooltip.png, AfterAClick_HoveringAnotherItem_StartsItsTooltipAgain, AnOpenTooltip_OpensAgainWithTheNextItemsName_WhenThePointerMovesOn, HoveringAnItemWhoseThumbnailFailed_AddsTheReasonOnASecondLine | defect 1 fixed; the grid's tooltip closes without the leave fade, because a tooltip reopened during its fade kept the previous item's place and width (live proof only: no test can see a window); open: the tooltip opens at the pointer and covers part of the hovered tile |
+| UX-10 | pass | PaintingAScrollScene_Over150000Items_TakesAMedianOf16MillisecondsOrLess, OnlyTheVisibleRows_ArePainted_Over150000Items | the timing test runs in Release only (passed once, session 3) and measures the control's paint cost against a recording context, not a Direct2D frame |
+| OP-1 | pass | .dforge/ui-ux/asset-grid-control/1280x800/default_comfortable_dark_132_ThumbnailGrid__grid.png, .dforge/ui-ux/asset-grid-control/1280x800/default_comfortable_dark_132_ThumbnailGrid__worst-case-list.png | the page has two more states than promised: `single` and `worst-case-list` |
+| OP-2 | pass | .dforge/ui-ux/asset-grid-control/1280x800/default_comfortable_light_132_ThumbnailGrid__grid.png, .dforge/ui-ux/asset-grid-control/800x600/default_comfortable_dark_132_ThumbnailGrid__grid.png, .dforge/ui-ux/asset-grid-control/800x600/default_comfortable_light_132_ThumbnailGrid__grid.png | open: at 800x600 the demo shell leaves the page about 230 pixels wide, one column of default tiles |
+| OP-3 | pass | RealizedCells_StayBoundedByTheViewport_Over150000Items, PaintingAScrollScene_Over150000Items_TakesAMedianOf16MillisecondsOrLess | the frame-time budget is held by a test, not a scene script; R61's script comes in M8 |
+| OP-4 | pass | .dforge/ui-ux/asset-grid-control/1280x800/default_comfortable_dark_132_ThumbnailGrid__worst-case.png | none of the out-of-scope items was built |
 
 ## Automated checks
 
-- not run yet
+- `tools/test.sh --project win32ui --timeout 900 "FullyQualifiedName~ThumbnailGrid|FullyQualifiedName~IndexRangeSet"`
+  (2026-12-09, Debug): 160 total, 159 passed, 1 skipped (the Release-only timing test).
+- Capture comparison after the fixes: both retaken sets equal the earlier ones pixel for pixel below the title bar
+  (rows 0 to 35 differ).
+- Accessibility scan: none exists for Win32UI (profile); keyboard walk and focus visibility are the UX-6 and UI-4 rows.
+- Contrast, overflow and log errors: not run.
