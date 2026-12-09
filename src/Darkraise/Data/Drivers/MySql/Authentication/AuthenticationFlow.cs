@@ -23,6 +23,8 @@ internal sealed class AuthenticationFlow(
     internal const string NativePlugin = "mysql_native_password";
     internal const int NonceLength = 20;
 
+    // A server-supplied plugin name is capped in a message, as the server version is.
+    private const int MaxPluginChars = 64;
     private const byte MoreData = 0x01;
     private const byte RequestPublicKey = 0x02;
     private const byte FastAuthSuccess = 0x03;
@@ -141,8 +143,10 @@ internal sealed class AuthenticationFlow(
     {
         if (plugin is not (CachingSha2Plugin or NativePlugin))
         {
+            var name = new StringBuilder();
+            LogText.Append(name, plugin, MaxPluginChars);
             throw new DatabaseConnectionException(
-                $"The server asked for the authentication plugin '{plugin}', which is not supported; only {CachingSha2Plugin} and {NativePlugin} are.",
+                $"The server asked for the authentication plugin '{name}', which is not supported; only {CachingSha2Plugin} and {NativePlugin} are.",
                 isTransient: false,
                 outcomeUnknown: false
             );
@@ -248,6 +252,7 @@ internal sealed class AuthenticationFlow(
         writer.EndPacket();
         await send(writer.Written, cancellationToken).ConfigureAwait(false);
         reader.SequenceId = writer.SequenceId;
-        writer.Clear();
+        // The payload may be the cleartext password, and the buffer goes back to a shared pool.
+        writer.Erase();
     }
 }

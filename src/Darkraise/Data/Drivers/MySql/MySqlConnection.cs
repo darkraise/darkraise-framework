@@ -27,8 +27,6 @@ internal sealed class MySqlConnection : DatabaseConnection
     private const ushort MultiStatementsOff = 1;
 
     // ER_UNKNOWN_STMT_HANDLER, ER_NEED_REPREPARE, ER_MAX_PREPARED_STMT_COUNT_REACHED, ER_UNSUPPORTED_PS.
-    private const int UnknownStatementHandler = 1243;
-    private const int NeedReprepare = 1615;
     private const int PreparedStatementCap = 1461;
     private const int UnsupportedPreparedStatement = 1295;
 
@@ -151,7 +149,12 @@ internal sealed class MySqlConnection : DatabaseConnection
     // Sends KILL QUERY for the running statement now (a drain past its bounds between waits).
     internal void KillRunningStatement() => _cancellation.Kill();
 
-    private static TimeSpan Bounded(TimeSpan timeout) => timeout > TimeSpan.Zero ? timeout : Timeout.InfiniteTimeSpan;
+    // Zero means none, and so does a bound past what a timer accepts (uint.MaxValue - 1 milliseconds, about 49.7 days).
+    private static TimeSpan Bounded(TimeSpan timeout)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(timeout, TimeSpan.Zero, nameof(DatabaseCommand.Timeout));
+        return timeout == TimeSpan.Zero || timeout.TotalMilliseconds >= uint.MaxValue - 1 ? Timeout.InfiniteTimeSpan : timeout;
+    }
 
     // A connection over a stream already past the session setup, for tests.
     internal static MySqlConnection ForStream(
@@ -332,7 +335,9 @@ internal sealed class MySqlConnection : DatabaseConnection
             {
                 BeginCommand();
                 if (
-                    await new BatchWrap().CloseAsync(this, commit: false, CancellationToken.None).ConfigureAwait(false) is
+                    await new BatchWrap(RollbackOnTimeout)
+                        .CloseAsync(this, commit: false, CancellationToken.None)
+                        .ConfigureAwait(false) is
                     { } refused
                 )
                 {
@@ -414,7 +419,7 @@ internal sealed class MySqlConnection : DatabaseConnection
         byte[] text = TextCodecs.Encode(sql, "The script");
         CheckPacketSize(1 + text.Length, statementIndex: null);
         DriverLog.Executing(_options, sql, parameters: null);
-        BatchWrap? wrap = InTransaction ? null : new BatchWrap();
+        BatchWrap? wrap = InTransaction ? null : new BatchWrap(RollbackOnTimeout);
         Answer answer;
         try
         {
@@ -445,7 +450,7 @@ internal sealed class MySqlConnection : DatabaseConnection
             {
                 // The server closed the session: nothing more answers, and nothing of the wrap was committed.
                 Wrap = null;
-                throw ServerError(fatal, statementIndex: null, wrap?.CommittedImplicitly == true);
+                throw ServerError(fatal, statementIndex: null, wrap?.MayHaveCommitted == true);
             }
 
             await ReadSetOptionAsync(cancellationToken).ConfigureAwait(false);
@@ -470,7 +475,7 @@ internal sealed class MySqlConnection : DatabaseConnection
         }
 
         return answer.Error is { } error
-            ? throw ServerError(error, statementIndex: null, wrap?.CommittedImplicitly == true)
+            ? throw ServerError(error, statementIndex: null, wrap?.MayHaveCommitted == true)
             : answer.AffectedRows;
     }
 
@@ -599,9 +604,14 @@ internal sealed class MySqlConnection : DatabaseConnection
             {
                 return await StartReaderAsync(binary: true, statement, cancellationToken).ConfigureAwait(false);
             }
-            catch (DatabaseServerException e) when (e.ErrorNumber is UnknownStatementHandler or NeedReprepare)
+            catch (DatabaseServerException e)
+                when (e.ErrorNumber is ErrorCodes.UnknownStatementHandler or ErrorCodes.NeedReprepare)
             {
-                Statements.Remove(statement, close: e.ErrorNumber == NeedReprepare && statement.IsCached, _pendingCloses);
+                Statements.Remove(
+                    statement,
+                    close: e.ErrorNumber == ErrorCodes.NeedReprepare && statement.IsCached,
+                    _pendingCloses
+                );
                 if (rerun || InTransaction)
                 {
                     throw;
@@ -632,6 +642,13 @@ internal sealed class MySqlConnection : DatabaseConnection
 
     internal void Break() => _broken = true;
 
+    // Breaks the connection, keeping why for the next command's message and the pool's log.
+    internal void Break(string reason)
+    {
+        _broken = true;
+        _brokenReason ??= reason;
+    }
+
     // Closes the socket under a pending read, which then fails: the command did not end in time.
     internal void Abort() => Abandon();
 
@@ -656,7 +673,7 @@ internal sealed class MySqlConnection : DatabaseConnection
         if (statementIndex is int index)
         {
             _cancellation.Observed(errorNumber: null);
-            Wrap?.Observe(ok);
+            Wrap?.Observe(ok, index);
             _transaction?.State.Answered(ok, index);
             _reset.Answered(ok, index);
         }
@@ -676,6 +693,7 @@ internal sealed class MySqlConnection : DatabaseConnection
     internal void ObserveFailure(ErrPacket error, int statementIndex)
     {
         _reset.Failed(error, statementIndex);
+        Wrap?.Failed(error.ErrorNumber, statementIndex);
         _cancellation.Observed(error.ErrorNumber);
         _transaction?.State.Failed(error.ErrorNumber, statementIndex);
     }
@@ -820,7 +838,7 @@ internal sealed class MySqlConnection : DatabaseConnection
     // A statement the server lost (1243) or wants re-prepared (1615) leaves the cache; the second is still on the
     // server, so it is closed.
     internal void DropStatement(PreparedStatements.Entry statement, int errorNumber) =>
-        Statements.Remove(statement, close: errorNumber == NeedReprepare && statement.IsCached, _pendingCloses);
+        Statements.Remove(statement, close: errorNumber == ErrorCodes.NeedReprepare && statement.IsCached, _pendingCloses);
 
     // The batch's statements (spec §3.4 Batches): the cold ones prepared in one write, then every statement in one
     // execute write, led by the wrap's prefix when there are two or more outside an explicit transaction; returns the
@@ -896,7 +914,6 @@ internal sealed class MySqlConnection : DatabaseConnection
 
                     _writer.EndPacket();
                     answers[i] = new MySqlRowReader.Statement(
-                        Binary: !entries[i].IsRefused,
                         Entry: entries[i].IsRefused ? null : entries[i],
                         AnswerSequence: _writer.SequenceId
                     );
@@ -917,7 +934,7 @@ internal sealed class MySqlConnection : DatabaseConnection
             _pendingCloses.AddRange(closes);
         }
 
-        var reader = new MySqlRowReader(this, answers, wrapped ? new BatchWrap() : null);
+        var reader = new MySqlRowReader(this, answers, wrapped ? new BatchWrap(RollbackOnTimeout) : null);
         _openReader = reader;
         try
         {
@@ -1483,9 +1500,9 @@ internal sealed class MySqlConnection : DatabaseConnection
         CancellationToken cancellationToken
     )
     {
-        _cancellation.Arm(cancellationToken);
         try
         {
+            _cancellation.Arm(cancellationToken);
             return await read.ConfigureAwait(false);
         }
         catch (Exception e) when (Breaks(e) || e is IOException or ObjectDisposedException)

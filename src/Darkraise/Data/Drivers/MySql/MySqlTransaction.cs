@@ -126,7 +126,7 @@ internal sealed class MySqlTransaction : DatabaseTransaction
         }
 
         _connection.ForgetTransaction();
-        var close = new BatchWrap();
+        var close = new BatchWrap(_connection.RollbackOnTimeout);
         if (commit)
         {
             await close.CommitAsync(_connection, disposing: false, cancellationToken).ConfigureAwait(false);
