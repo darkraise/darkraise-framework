@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Darkraise.Win32UI.Controls;
 
 namespace Darkraise.Win32UI.Diagnostics;
 
@@ -56,6 +57,14 @@ internal sealed class FrameTimer
             return new LayoutScope(0);
         _timedLayout = timer;
         return new LayoutScope(timer.Clock());
+    }
+
+    internal static LayoutScope EnterLayout(ContainerControl host)
+    {
+        if (Volatile.Read(ref _subscribedWindows) == 0)
+            return default;
+        var window = _layoutDepth == 0 ? host as Window ?? host.OwnerWindow ?? host.FindOwnerWindow() : null;
+        return EnterLayout(window?.FrameTimer);
     }
 
     internal void BeginPaint() => _paintStart = Clock();

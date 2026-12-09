@@ -1,6 +1,7 @@
 namespace Darkraise.Win32UI.Controls;
 
 using Darkraise.Win32UI.Core;
+using Darkraise.Win32UI.Diagnostics;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
@@ -89,7 +90,8 @@ public partial class ContainerControl : Control
             }
         }
 
-        PerformLayout();
+        using (FrameTimer.EnterLayout(this))
+            PerformLayout();
         RequestHostLayoutIfNeeded();
         InvalidateHostWhole();
     }
@@ -107,7 +109,8 @@ public partial class ContainerControl : Control
         // native child HWNDs), unregisters from FrameScheduler, cleans up event handlers.
         DisposeTree(child);
 
-        PerformLayout();
+        using (FrameTimer.EnterLayout(this))
+            PerformLayout();
         RequestHostLayoutIfNeeded();
         InvalidateHostWhole();
     }
@@ -375,6 +378,7 @@ public partial class ContainerControl : Control
 
     public virtual void PerformLayout()
     {
+        using var layoutScope = FrameTimer.EnterLayout(this);
         Rectangle bounds;
 
         if (IsVisualNode)
