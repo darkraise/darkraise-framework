@@ -326,6 +326,16 @@ class ScenesWorkflowTests(unittest.TestCase):
         self.assertIn("if: always()", stripped(last))
         self.assertEqual(script_of(last).strip(), "dotnet build-server shutdown || true")
 
+    def test_bench_and_fuzz_refuse_a_scenes_dispatch(self):
+        bench = steps(self.ci["bench"])[0]
+        refusal = next(line.strip()[len("if: "):] for line in bench if line.strip().startswith("if: "))
+        self.assertTrue(eval_condition(refusal, "workflow_dispatch", references="", fuzz="", scenes=True))
+        self.assertRegex(step_script(bench), r"::error::bench runs alone: unset .*\bscenes\b")
+        fuzz = steps(self.ci["fuzz"])[0]
+        combined = next(line for line in fuzz if line.strip().startswith("COMBINED:"))
+        self.assertIn("inputs.scenes", combined)
+        self.assertRegex(step_script(fuzz), r"::error::fuzz runs alone: unset .*\bscenes\b")
+
     def test_nothing_runs_it_on_a_push(self):
         group = next(line for line in top_level_block(self.lines, "concurrency") if line.strip().startswith("group:"))
         self.assertIn("${{ inputs.scenes }}", group)
