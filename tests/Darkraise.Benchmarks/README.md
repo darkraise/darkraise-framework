@@ -151,6 +151,35 @@ to libjpeg-turbo, at quality 90 with 4:2:0 chroma, as `<name>.jpg` and `<name>-p
 names each file's `derivedFrom` and the encoder settings. JPEG is lossy, so `natives.jpeg` sets `lossy` and the
 encode rows are not compared with a decode row; their checksums still agree across sides.
 
+## Resampling and colour rows
+
+Six rows time the portable resampler and colour engine, all `self`, bar 2.0, not gated: the two sides agree only
+within the conformance corpora's tolerances (`conformance.resample`, `conformance.icc`), so each side checksums the
+raw bytes of its own output buffer (`Checksum.OfBytes`) and the sides are not compared.
+
+| Row | Native | Work |
+|---|---|---|
+| `resample.lanczos3.down` | `stb-resize` | `Rgba8` 4000x3000 to 800x600, Lanczos3 |
+| `resample.bicubic.down.linear` | `stb-resize` | the same with Bicubic in linear light |
+| `resample.mitchell.up` | `stb-resize` | `Rgba8` 800x600 to 2000x1500, Mitchell |
+| `colour.rgb.matrix` | `lcms2` | `Rgb8` 4000x3000 from Adobe RGB to sRGB |
+| `colour.cmyk.table` | `lcms2` | `Cmyk8` 4000x3000 through a CMYK table profile to sRGB `Rgb8` |
+| `colour.rgb.table16` | `lcms2` | `Rgb16` 4000x3000 through an RGB table profile to sRGB `Rgb16` |
+
+Each pass is one call over the whole image: `Resampler.Resize`, or `ColorTransform.Transform` with the transform
+built before the timing (relative colorimetric, black point compensation). `stb-resize` builds
+`tools/benchmarks/resample_bench.c` against `stb_image_resize2.h` at the pin of `conformance/resample` (Lanczos3
+through its filter callbacks, Bicubic as Catmull-Rom, linear light as its 8-bit sRGB type); `lcms2` builds
+`tools/benchmarks/colour_bench.c` against Little CMS 2.19.1 at the pin of `conformance/icc` with only
+`cmsFLAGS_BLACKPOINTCOMPENSATION`. Both fetch their pin through the conformance generators' cache and compile at
+x86-64-v3, the managed side's instruction set. Each row's options name its sizes, formats, filter or profile kind, and
+the natives accept only that exact text.
+
+The corpora `benchmark.resample` and `benchmark.colour` are generated, never committed (register storage `generated`):
+`python3 tools/benchmarks/resample_colour_corpus.py` writes PAM images of seeded gradients with noise (`--pin`
+rewrites the committed `source.json` pins) and copies `builtin-adobe-rgb.icc`, `cmyk-lut16.icc` and `rgb-lut16.icc`
+from `conformance.icc`. The bench job's `Generate the benchmark corpora` step runs it when the plan names either corpus.
+
 ## GIF rows
 
 Two rows time `GifCodec` on `benchmark.gif`, both `exact`, bar 2.0, not gated:

@@ -634,6 +634,30 @@
       "provenance": "Kodak Lossless True Color Image Suite (benchmark.png), each of the 24 photographs written by the managed encoders as a 24-bit BMP, a 24-bit run-length TGA with a top-left origin, a raw PPM and a 3-channel sRGB QOI through simple-encode-host benchmark; built by tools/benchmarks/simple_corpus.py"
     },
     {
+      "id": "benchmark.resample",
+      "kind": "corpus",
+      "requirementIds": [
+        "R4"
+      ],
+      "owningDoc": "tests/Darkraise.Benchmarks/README.md",
+      "pathGlob": "benchmark/resample/**",
+      "storage": "generated",
+      "gate": "milestone",
+      "provenance": "tools/benchmarks/resample_colour_corpus.py (random.Random(20261209)): an Rgba8 4000x3000 and an Rgba8 800x600 PAM image of smooth gradients with noise in their low bits; generated, never committed, each file pinned by size and SHA-256 in source.json"
+    },
+    {
+      "id": "benchmark.colour",
+      "kind": "corpus",
+      "requirementIds": [
+        "R4"
+      ],
+      "owningDoc": "tests/Darkraise.Benchmarks/README.md",
+      "pathGlob": "benchmark/colour/**",
+      "storage": "generated",
+      "gate": "milestone",
+      "provenance": "tools/benchmarks/resample_colour_corpus.py (random.Random(20261209)): an Rgb8, a Cmyk8 and an Rgb16 4000x3000 PAM image of smooth gradients with noise in their low bits, and builtin-adobe-rgb.icc, cmyk-lut16.icc and rgb-lut16.icc copied from conformance.icc; generated, never committed, each file pinned by size and SHA-256 in source.json"
+    },
+    {
       "id": "fuzz.png-decode",
       "kind": "corpus",
       "requirementIds": [

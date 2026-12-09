@@ -130,6 +130,12 @@ public sealed class BenchCommandTests : IDisposable
             "pnm.encode",
             "qoi.decode",
             "qoi.encode",
+            "resample.lanczos3.down",
+            "resample.bicubic.down.linear",
+            "resample.mitchell.up",
+            "colour.rgb.matrix",
+            "colour.cmyk.table",
+            "colour.rgb.table16",
             "data.postgres.driver.bykey",
             "data.postgres.driver.list",
             "data.postgres.driver.insert",
@@ -293,14 +299,26 @@ public sealed class BenchCommandTests : IDisposable
             : id.StartsWith("webp.", StringComparison.Ordinal) ? _webpFiles
             : id[..4] is "bmp." or "tga." or "pnm." or "qoi." ? _simpleFiles
             : [_file];
-        // The WebP encode rows take the options rows.json gives them; every other row reached here takes none.
-        string options = id.StartsWith("webp.encode.", StringComparison.Ordinal) ? RowOptionsText(id) : "{}";
+        // The WebP encode, resampling and colour rows take the options rows.json gives them; every other row reached
+        // here takes none.
+        bool resampleOrColour =
+            id.StartsWith("resample.", StringComparison.Ordinal) || id.StartsWith("colour.", StringComparison.Ordinal);
+        string options = id.StartsWith("webp.encode.", StringComparison.Ordinal) || resampleOrColour ? RowOptionsText(id) : "{}";
         var (exit, output, error) = Run(["run", id, "--warmup", "0", "--passes", "1", "--options", options, .. files]);
 
         if (!operations.TryGetValue(id, out string? operation))
         {
             Assert.Equal(2, exit);
             Assert.Equal("unknown row " + id, error.TrimEnd());
+            return;
+        }
+
+        if (resampleOrColour)
+        {
+            // A resampling or colour row reads PAM images and ICC profiles, so this PNG reaches only its own search
+            // for the image its options name.
+            Assert.Equal(1, exit);
+            Assert.StartsWith("InvalidDataException: no ", error.TrimEnd(), StringComparison.Ordinal);
             return;
         }
 
