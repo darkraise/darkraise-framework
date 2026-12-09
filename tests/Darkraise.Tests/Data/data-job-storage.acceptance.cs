@@ -1524,3 +1524,328 @@ public sealed class DataJobStorageAcceptanceSchema
             }
         });
 }
+
+public sealed class DataJobStorageAcceptanceHosts
+{
+    private static CancellationToken Ct => Js.Ct;
+
+    private static ServiceContainer Server(RqDb db, string name)
+    {
+        ServiceContainer container = new();
+        container
+            .AddJobs(o =>
+            {
+                o.PollingInterval = TimeSpan.FromMilliseconds(100);
+                o.SchedulePollingInterval = TimeSpan.FromMilliseconds(200);
+                o.WorkerCount = 4;
+                o.ServerName = name;
+            })
+            .UseDatabaseStorage(o => o.UsePostgres(db.Source), s => s.AutoCreateTables = true)
+            .AddJob<QaCountJob>();
+        return container;
+    }
+
+    // A24 --------------------------------------------------------------------------------------------------------------
+
+    [Fact]
+    public Task a24_a_job_server_runs_jobs_and_two_servers_run_each_job_once() =>
+        RqDb.ForEachAsync(async db =>
+        {
+            QaCountJob.Runs.Clear();
+            await using ServiceContainer one = Server(db, "server-one");
+            await using ServiceContainer two = Server(db, "server-two");
+            IJobStorage storage = one.GetRequiredService<IJobStorage>();
+            IJobClient client = one.GetRequiredService<IJobClient>();
+
+            // One server, one job, to Succeeded with its history.
+            IJobServer first = one.GetRequiredService<IJobServer>();
+            string single = await client.EnqueueAsync<QaCountJob>();
+            await first.StartAsync(Ct);
+            JobRecord? job = await WaitAsync(storage, single);
+            Assert.Equal(JobState.Succeeded, job!.State);
+            Assert.Null(job.ClaimId);
+            IReadOnlyList<JobHistoryEntry> history = await storage.GetJobHistoryAsync(single, Ct);
+            Assert.Contains(history, h => h.State == JobState.Enqueued);
+            Assert.Contains(history, h => h.State == JobState.Processing);
+            Assert.Equal(JobState.Succeeded, history[^1].State);
+
+            // Two servers, 50 jobs, each run once.
+            IJobServer second = two.GetRequiredService<IJobServer>();
+            await second.StartAsync(Ct);
+            List<string> ids = [];
+            for (int i = 0; i < 50; i++)
+                ids.Add(await client.EnqueueAsync<QaCountJob>());
+            foreach (string id in ids)
+                Assert.Equal(JobState.Succeeded, (await WaitAsync(storage, id))!.State);
+            await second.StopAsync();
+            await first.StopAsync();
+
+            foreach (string id in ids.Append(single))
+                Assert.Equal(1, QaCountJob.Runs.GetValueOrDefault(id));
+            Assert.Equal(51, QaCountJob.Runs.Count);
+            string?[] servers =
+            [
+                .. (await Task.WhenAll(ids.Select(id => storage.GetJobAsync(id, Ct)))).Select(j => j!.ServerName),
+            ];
+            Assert.All(servers, s => Assert.Contains(s, new[] { "server-one", "server-two" }));
+        });
+
+    private static async Task<JobRecord?> WaitAsync(IJobStorage storage, string id)
+    {
+        DateTime limit = DateTime.UtcNow.AddSeconds(60);
+        JobRecord? job = null;
+        while (DateTime.UtcNow < limit)
+        {
+            job = await storage.GetJobAsync(id, Ct);
+            if (job?.State is JobState.Succeeded or JobState.Failed)
+                return job;
+            await Task.Delay(50, Ct);
+        }
+        return job;
+    }
+
+    // A29 --------------------------------------------------------------------------------------------------------------
+
+    [Fact]
+    public Task a29_nothing_the_store_adds_to_a_message_or_a_log_holds_a_value() =>
+        RqDb.ForEachAsync(async db =>
+        {
+            JsFactory factory = new();
+            DatabaseJobStorage store = Js.Registered(db, factory, null, s => s.AutoCreateTables = true);
+            List<string> messages = [];
+
+            // Characters PostgreSQL cannot store: a debug line.
+            JobRecord job = Js.Job("secret-job-29");
+            job.LastError = "secret-error-29\0";
+            await store.CreateJobAsync(job, Ct);
+
+            // Lost races: a debug line. A trigger that skips every update makes every claim lose.
+            await db.ExecAsync("CREATE FUNCTION qa_skip() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NULL; END $$");
+            await db.ExecAsync("CREATE TRIGGER qa_skip BEFORE UPDATE ON \"Jobs\" FOR EACH ROW EXECUTE FUNCTION qa_skip()");
+            for (int i = 0; i < 40; i++)
+                await store.CreateJobAsync(Js.Job("secret-job-29-" + i, second: i), Ct);
+            Assert.Null(await store.FetchNextJobAsync("secret-server-29", Ct));
+            await db.ExecAsync("DROP TRIGGER qa_skip ON \"Jobs\"");
+
+            // Upsert giving up: an exception.
+            await db.ExecAsync(
+                "CREATE FUNCTION qa_dup() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'dup' USING ERRCODE = '23505'; END $$"
+            );
+            await db.ExecAsync("CREATE TRIGGER qa_dup BEFORE INSERT ON \"RecurringJobs\" FOR EACH ROW EXECUTE FUNCTION qa_dup()");
+            Exception gaveUp = await Assert.ThrowsAnyAsync<Exception>(() =>
+                store.UpsertRecurringJobAsync(Js.Recurring("secret-rec-29", Js.Base), Ct)
+            );
+            messages.Add(gaveUp.Message);
+
+            // A batch stopping midway: a warning.
+            await db.ExecAsync("DROP TRIGGER qa_dup ON \"RecurringJobs\"");
+            await db.ExecAsync("DELETE FROM \"Jobs\"");
+            for (int i = 1; i <= 3; i++)
+            {
+                JobRecord p = Js.Job("secret-p" + i, JobState.Processing, i);
+                p.StartedAt = Js.Base;
+                p.HeartbeatAt = Js.Base;
+                p.ClaimId = "secret-claim" + i;
+                await store.CreateJobAsync(p, Ct);
+            }
+            await db.ExecAsync(
+                "CREATE FUNCTION qa_fail() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF OLD.\"Id\" = 'secret-p2' THEN RAISE EXCEPTION 'x' USING ERRCODE = 'P0001'; END IF; RETURN NEW; END $$"
+            );
+            await db.ExecAsync("CREATE TRIGGER qa_fail BEFORE UPDATE ON \"Jobs\" FOR EACH ROW EXECUTE FUNCTION qa_fail()");
+            Assert.Single(await store.RequeueAbandonedJobsAsync(Js.Base.AddDays(1), Ct));
+            await db.ExecAsync("DROP TRIGGER qa_fail ON \"Jobs\"");
+
+            string[] lines =
+            [
+                .. factory
+                    .Of("Jobs.Storage")
+                    .Lines(LogLevel.Debug)
+                    .Concat(factory.Of("Jobs.Storage").Lines(LogLevel.Information))
+                    .Concat(factory.Of("Jobs.Storage").Lines(LogLevel.Warning))
+                    .Concat(factory.Of("Jobs.Storage").Lines(LogLevel.Error)),
+            ];
+            Assert.True(lines.Length >= 4, string.Join("\n", lines));
+            foreach (string text in lines.Concat(messages))
+            {
+                Assert.DoesNotContain("secret", text, StringComparison.OrdinalIgnoreCase);
+                Assert.DoesNotContain("2026", text);
+                Assert.DoesNotContain("2030", text);
+                Assert.DoesNotContain("�", text);
+            }
+        });
+}
+
+public sealed class DataJobStorageAcceptanceGuards
+{
+    private static string Root => Darkraise.Tests.Testing.Census.CallSiteCensus.RepositoryRoot();
+
+    private static IEnumerable<(string File, int Line, string Text)> CodeLines(string folder, Func<string, bool>? skip = null) =>
+        Directory
+            .EnumerateFiles(Path.Combine(Root, folder), "*.cs", SearchOption.AllDirectories)
+            .Where(f => skip is null || !skip(f.Replace('\\', '/')))
+            .SelectMany(f => File.ReadAllLines(f).Select((t, i) => (f, i + 1, t)))
+            .Where(x => !x.t.TrimStart().StartsWith("//", StringComparison.Ordinal));
+
+    // A25 --------------------------------------------------------------------------------------------------------------
+
+    [Fact]
+    public void a25_the_jobs_and_data_modules_stay_apart()
+    {
+        string[] jobsToData =
+        [
+            .. CodeLines("src/Darkraise/Jobs", f => f.Contains("/Jobs/Storage/Database/", StringComparison.Ordinal))
+                .Where(x => System.Text.RegularExpressions.Regex.IsMatch(x.Text, @"\bDarkraise\.Data\b"))
+                .Select(x => $"{x.File}:{x.Line}"),
+        ];
+        Assert.Empty(jobsToData);
+        string[] dataToJobs =
+        [
+            .. CodeLines("src/Darkraise/Data")
+                .Where(x => System.Text.RegularExpressions.Regex.IsMatch(x.Text, @"\bDarkraise\.Jobs\b"))
+                .Select(x => $"{x.File}:{x.Line}"),
+        ];
+        Assert.Empty(dataToJobs);
+
+        // The same through the compiled assembly: no member signature or base type of Darkraise.Jobs outside the
+        // store's namespace names a Darkraise.Data type, and none of Darkraise.Data names a Darkraise.Jobs type.
+        System.Reflection.Assembly assembly = typeof(DatabaseJobStorage).Assembly;
+        const System.Reflection.BindingFlags all =
+            System.Reflection.BindingFlags.Public
+            | System.Reflection.BindingFlags.NonPublic
+            | System.Reflection.BindingFlags.Instance
+            | System.Reflection.BindingFlags.Static
+            | System.Reflection.BindingFlags.DeclaredOnly;
+        static bool In(Type? t, string ns) =>
+            t is not null && ((t.Namespace ?? "") == ns || (t.Namespace ?? "").StartsWith(ns + ".", StringComparison.Ordinal));
+        static IEnumerable<Type> Named(System.Reflection.MemberInfo m) =>
+            m switch
+            {
+                System.Reflection.FieldInfo f => [f.FieldType],
+                System.Reflection.PropertyInfo p => [p.PropertyType],
+                System.Reflection.MethodBase b => b.GetParameters()
+                    .Select(p => p.ParameterType)
+                    .Concat(b is System.Reflection.MethodInfo mi ? [mi.ReturnType] : []),
+                _ => [],
+            };
+        List<string> breaches = [];
+        foreach (Type type in assembly.GetTypes())
+        {
+            bool jobsOutside = In(type, "Darkraise.Jobs") && !In(type, "Darkraise.Jobs.Storage.Database");
+            bool data = In(type, "Darkraise.Data");
+            if (!jobsOutside && !data)
+                continue;
+            foreach (
+                Type? referenced in new[] { type.BaseType }
+                    .Concat(type.GetInterfaces())
+                    .Concat(type.GetMembers(all).SelectMany(Named))
+            )
+            {
+                Type? element = referenced;
+                while (element is not null && (element.HasElementType || element.IsGenericType))
+                {
+                    if (element.IsGenericType && !element.IsGenericTypeDefinition)
+                    {
+                        foreach (Type arg in element.GetGenericArguments())
+                            if ((jobsOutside && In(arg, "Darkraise.Data")) || (data && In(arg, "Darkraise.Jobs")))
+                                breaches.Add($"{type.FullName} -> {arg.FullName}");
+                        element = element.GetGenericTypeDefinition();
+                    }
+                    else
+                        element = element.GetElementType();
+                }
+                if ((jobsOutside && In(element, "Darkraise.Data")) || (data && In(element, "Darkraise.Jobs")))
+                    breaches.Add($"{type.FullName} -> {element!.FullName}");
+            }
+        }
+        Assert.Empty(breaches);
+    }
+
+    // A13 (second half) ------------------------------------------------------------------------------------------------
+
+    [Fact]
+    public void a13_the_store_names_no_raw_sql_member()
+    {
+        string[] raw = ["FromSql", "FromSqlRaw", "SqlQuery", "SqlQueryRaw", "ExecuteSqlAsync", "ExecuteSqlRawAsync"];
+        string[] hits =
+        [
+            .. CodeLines("src/Darkraise/Jobs/Storage/Database")
+                .Where(x => raw.Any(r => System.Text.RegularExpressions.Regex.IsMatch(x.Text, @"\b" + r + @"\b")))
+                .Select(x => $"{x.File}:{x.Line}"),
+        ];
+        Assert.Empty(hits);
+        System.Reflection.Assembly assembly = typeof(DatabaseJobStorage).Assembly;
+        Assert.Contains(assembly.GetTypes(), t => t.Namespace == "Darkraise.Jobs.Storage.Database");
+    }
+
+    // A26 --------------------------------------------------------------------------------------------------------------
+
+    [Theory]
+    [InlineData(typeof(JobRecord), "JobRow")]
+    [InlineData(typeof(RecurringJobRecord), "RecurringJobRow")]
+    [InlineData(typeof(JobHistoryEntry), "JobHistoryRow")]
+    public void a26_every_record_property_has_a_row_property(Type record, string rowName)
+    {
+        Type row = typeof(DatabaseJobStorage).Assembly.GetType("Darkraise.Jobs.Storage.Database." + rowName)!;
+        Assert.NotNull(row);
+        const System.Reflection.BindingFlags flags =
+            System.Reflection.BindingFlags.Public
+            | System.Reflection.BindingFlags.NonPublic
+            | System.Reflection.BindingFlags.Instance;
+        string[] rowProperties = [.. row.GetProperties(flags).Select(p => p.Name)];
+        string[] missing = [.. record.GetProperties(flags).Select(p => p.Name).Where(n => !rowProperties.Contains(n))];
+        Assert.Empty(missing);
+    }
+
+    // A30 --------------------------------------------------------------------------------------------------------------
+
+    [Fact]
+    public void a30_the_readme_sample_equals_the_test_body_and_docs_are_required()
+    {
+        string[] readme = File.ReadAllLines(Path.Combine(Root, "src/Darkraise/Jobs/Storage/Database/README.md"));
+        int open = Array.FindIndex(readme, l => l.Trim() == "```csharp");
+        int close = Array.FindIndex(readme, open + 1, l => l.Trim() == "```");
+        Assert.True(open >= 0 && close > open);
+        string[] source = File.ReadAllLines(
+            Path.Combine(Root, "tests/Darkraise.Data.Testing/Behaviour/Postgres/JobStoreReadme.cs")
+        );
+        int start = Array.FindIndex(source, l => l.Trim() == "// README:job-store");
+        int end = Array.FindIndex(source, start + 1, l => l.Trim() == "// README:end");
+        Assert.True(start >= 0 && end > start);
+        string[] body = [.. source[(start + 1)..end]];
+        int indent = body.Where(l => l.Trim().Length > 0).Min(l => l.Length - l.TrimStart().Length);
+        string[] text = [.. body.Select(l => l.Trim().Length > 0 ? l[indent..].TrimEnd() : "")];
+        Assert.Equal(
+            text.SkipWhile(l => l.Length == 0).Reverse().SkipWhile(l => l.Length == 0).Reverse(),
+            readme[(open + 1)..close]
+        );
+
+        Assert.Contains(
+            "dotnet_diagnostic.CS1591.severity = error",
+            File.ReadAllText(Path.Combine(Root, "src/Darkraise/Jobs/Storage/Database/.editorconfig"))
+        );
+        Dictionary<string, bool> documented = [];
+        foreach (string file in Directory.EnumerateFiles(Path.Combine(Root, "src/Darkraise/Jobs/Storage/Database"), "*.cs"))
+        {
+            string[] lines = File.ReadAllLines(file);
+            for (int i = 0; i < lines.Length; i++)
+            {
+                System.Text.RegularExpressions.Match m = System.Text.RegularExpressions.Regex.Match(
+                    lines[i],
+                    @"^\s*public\s+(sealed\s+|static\s+|partial\s+|abstract\s+)*(class|record|struct|interface|enum)\s+(\w+)"
+                );
+                if (!m.Success)
+                    continue;
+                int j = i - 1;
+                while (j >= 0 && lines[j].TrimStart().StartsWith('['))
+                    j--;
+                bool has = j >= 0 && (lines[j].TrimStart().StartsWith("///", StringComparison.Ordinal));
+                documented[m.Groups[3].Value] = documented.GetValueOrDefault(m.Groups[3].Value) || has;
+            }
+        }
+        Assert.Contains("DatabaseJobStorage", documented.Keys);
+        Assert.Contains("DatabaseJobStorageOptions", documented.Keys);
+        Assert.Contains("JobStorageContext", documented.Keys);
+        Assert.Contains("DatabaseJobStorageRegistration", documented.Keys);
+        Assert.Empty(documented.Where(d => !d.Value).Select(d => d.Key));
+    }
+}
