@@ -1,0 +1,28 @@
+# One OpenSSH release built from its portable tarball with the release's defaults.
+FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e AS build
+ARG VERSION
+ARG SHA256
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends build-essential ca-certificates curl libssl-dev zlib1g-dev \
+ && rm -rf /var/lib/apt/lists/*
+WORKDIR /src
+RUN curl -fsSL --retry 3 -o openssh.tar.gz "https://cdn.openbsd.org/pub/OpenBSD/OpenSSH/portable/openssh-${VERSION}.tar.gz" \
+ && echo "${SHA256}  openssh.tar.gz" | sha256sum -c - \
+ && tar -xzf openssh.tar.gz --strip-components=1 \
+ && ./configure --prefix=/opt/openssh --sysconfdir=/opt/openssh/etc --with-privsep-path=/var/empty --with-privsep-user=sshd \
+ && make -j"$(nproc)" \
+ && make install-nokeys
+
+FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends libssl3 zlib1g \
+ && rm -rf /var/lib/apt/lists/* \
+ && mkdir -p /var/empty \
+ && chmod 0755 /var/empty \
+ && useradd --system --no-create-home --home-dir /var/empty --shell /usr/sbin/nologin sshd \
+ && useradd --create-home --shell /bin/bash darkraise \
+ && install -d -m 0700 -o darkraise -g darkraise /home/darkraise/.ssh
+COPY --from=build /opt/openssh /opt/openssh
+COPY entrypoint.sh /usr/local/bin/darkraise-entrypoint
+RUN chmod 0755 /usr/local/bin/darkraise-entrypoint
+ENTRYPOINT ["/usr/local/bin/darkraise-entrypoint"]
