@@ -441,6 +441,10 @@ public static class BehaviourSuite
         Test(JobStoreEndToEnd.Jobs_registration_wires_retries_and_the_two_loggers, "postgres"),
         Test(JobStoreReadme.Jobs_readme_sample_runs, "postgres"),
 #endif
+#if DATA_DRIVER_MYSQL
+        Test(Behaviour.MySql.Connecting.Mysql_connecting_select_one_from_options_and_string, "mysql"),
+        Test(Behaviour.MySql.Connecting.Mysql_connecting_init_connect_autocommit_is_overridden, "mysql"),
+#endif
     ];
 
     public static BehaviourTest Test(Func<DatabaseServer, CancellationToken, Task> method, params string[] providers)
