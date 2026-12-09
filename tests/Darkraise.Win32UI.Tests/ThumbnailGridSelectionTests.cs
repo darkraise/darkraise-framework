@@ -540,4 +540,80 @@ public class ThumbnailGridSelectionTests
         Assert.Equal(150_000, grid.SelectedCount);
         Assert.Equal(grid.MaxScrollForTest, grid.ScrollOffsetForTest);
     }
+
+    [Fact]
+    public void SelectItems_SelectsExactlyTheGivenItems_MakesTheGivenOneCurrent_AndRaisesOnce()
+    {
+        var grid = MakeGrid(12, mode: ListSelectionMode.Multiple);
+        grid.Select(1);
+        int raised = 0;
+        grid.SelectionChanged += () => raised++;
+
+        grid.SelectItems([7, 2, 3, 9], 3);
+        grid.SelectItems([2, 3, 7, 9], 3);
+
+        Assert.Equal([2, 3, 7, 9], grid.SelectedIndices);
+        Assert.Equal(3, grid.CurrentIndex);
+        Assert.Equal(1, raised);
+
+        Click(grid, 5, shift: true); // the current item is the anchor
+        Assert.Equal([3, 4, 5], grid.SelectedIndices);
+    }
+
+    [Fact]
+    public void SelectItems_WithTheSameItemsAndAnotherCurrentOne_RaisesForTheCurrentItem()
+    {
+        var grid = MakeGrid(12, mode: ListSelectionMode.Multiple);
+        grid.SelectItems([2, 3], 3);
+        int raised = 0;
+        grid.SelectionChanged += () => raised++;
+
+        grid.SelectItems([2, 3], 2);
+
+        Assert.Equal([2, 3], grid.SelectedIndices);
+        Assert.Equal(2, grid.CurrentIndex);
+        Assert.Equal(1, raised);
+    }
+
+    [Fact]
+    public void SelectItems_DropsWhatIsOutsideTheItems()
+    {
+        var grid = MakeGrid(12, mode: ListSelectionMode.Multiple);
+
+        grid.SelectItems([-1, 4, 40], 40);
+        Assert.Equal([4], grid.SelectedIndices);
+        Assert.Equal(-1, grid.CurrentIndex);
+
+        grid.SelectItems([4], 6); // as after Ctrl and a click that took item 6 out of the selection
+        Assert.Equal([4], grid.SelectedIndices);
+        Assert.Equal(6, grid.CurrentIndex);
+
+        grid.SelectItems([], -1);
+        Assert.Equal(0, grid.SelectedCount);
+        Assert.Equal(-1, grid.CurrentIndex);
+    }
+
+    [Fact]
+    public void SelectItems_InOneMode_SelectsTheCurrentItemAlone_WhenItIsAmongThem()
+    {
+        var grid = MakeGrid(12);
+
+        grid.SelectItems([2, 5], 5);
+        Assert.Equal([5], grid.SelectedIndices);
+        Assert.Equal(5, grid.CurrentIndex);
+
+        grid.SelectItems([2, 5], 3);
+        Assert.Equal(0, grid.SelectedCount);
+        Assert.Equal(-1, grid.CurrentIndex);
+    }
+
+    [Fact]
+    public void SelectItems_ScrollsTheCurrentItemIntoView()
+    {
+        var grid = MakeGrid(150_000, mode: ListSelectionMode.Multiple);
+
+        grid.SelectItems([0, 149_999], 149_999);
+
+        Assert.Equal(grid.MaxScrollForTest, grid.ScrollOffsetForTest);
+    }
 }
