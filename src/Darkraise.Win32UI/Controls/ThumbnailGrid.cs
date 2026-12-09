@@ -68,7 +68,7 @@ public class ThumbnailGrid : Control, IScrollable, IFrameTickable
     private readonly ScrollbarPainter _scrollbar = new();
     private readonly Dictionary<int, Cell> _cells = [];
     private readonly List<int> _released = [];
-    private readonly IndexRangeSet _selection = new();
+    private IndexRangeSet _selection = new();
     private int _itemCount;
     private ThumbnailGridView _view;
     private int _thumbnailSize = 128;
@@ -246,6 +246,45 @@ public class ThumbnailGrid : Control, IScrollable, IFrameTickable
         }
 
         EnsureVisible(last);
+    }
+
+    /// <summary>
+    /// Selects exactly the given items, makes <paramref name="current"/> the current item and the start of the next
+    /// Shift range, and scrolls it into view. Indices outside the items are dropped, and a current index outside them
+    /// means none. <see cref="ListSelectionMode.One"/> selects the current item alone when it is among the given ones,
+    /// and nothing otherwise.
+    /// </summary>
+    public void SelectItems(IEnumerable<int> indices, int current)
+    {
+        ArgumentNullException.ThrowIfNull(indices);
+        if (current < 0 || current >= _itemCount)
+            current = -1;
+
+        var selection = new IndexRangeSet();
+        if (SelectionMode == ListSelectionMode.Multiple)
+        {
+            foreach (int index in indices)
+            {
+                if (index >= 0 && index < _itemCount)
+                    selection.Add(index);
+            }
+        }
+        else if (current >= 0 && indices.Contains(current))
+        {
+            selection.Add(current);
+        }
+        else
+        {
+            current = -1;
+        }
+
+        _anchor = current;
+        bool changed = !selection.Ranges.SequenceEqual(_selection.Ranges);
+        if (changed)
+            _selection = selection;
+        changed |= SetCurrent(current);
+        NotifySelection(changed);
+        EnsureVisible(current);
     }
 
     /// <summary>Selects every item in <see cref="ListSelectionMode.Multiple"/>.</summary>
