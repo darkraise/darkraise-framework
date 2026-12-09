@@ -100,7 +100,7 @@ class PortableWorkflowTests(unittest.TestCase):
     def test_A9_the_run_step_has_a_timeout_a_results_file_and_the_minimum_of_476(self):
         self.assertIsInstance(self.aot.get("timeout-minutes"), int)
         script = " ".join(str(self.aot["run"]).split())
-        self.assertRegex(script, r"--minimum-expected-tests 530(\s|$)")
+        self.assertRegex(script, r"--minimum-expected-tests 672(\s|$)")
         match = re.search(r'--results\s+"?([^\s"]+)"?', script)
         self.assertIsNotNone(match, script)
         self.assertTrue(match.group(1).endswith(".trx"), match.group(1))
