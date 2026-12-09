@@ -39,7 +39,7 @@ public static class RemoteServers
             ',',
             StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries
         );
-        if (string.IsNullOrWhiteSpace(serversVariable))
+        if (string.IsNullOrEmpty(serversVariable))
         {
             string[] unset = [.. required.Select(id => $"{RequireVariable} names {id}, but {ServersVariable} is not set")];
             return new RemoteAnnouncement(required.Length > 0, [], unset);
@@ -158,9 +158,11 @@ public static class RemoteServers
             !entry.TryGetProperty("hostKeys", out JsonElement keysValue)
             || keysValue.ValueKind != JsonValueKind.Array
             || keysValue.GetArrayLength() == 0
-            || keysValue.EnumerateArray().Any(key => key.ValueKind != JsonValueKind.String)
+            || keysValue
+                .EnumerateArray()
+                .Any(key => key.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(key.GetString()))
         )
-            return "hostKeys is missing or not a list of strings";
+            return "hostKeys is missing or not a list of non-empty strings";
         if (!fileExists(keyFile))
             return $"the key file {keyFile} does not exist";
 

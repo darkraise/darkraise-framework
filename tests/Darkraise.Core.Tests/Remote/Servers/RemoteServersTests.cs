@@ -22,6 +22,8 @@ public class RemoteServersTests
             "missing field",
             "required id not listed",
             "required id with no file",
+            "a blank path",
+            "an empty host key",
         ];
 
     [Fact]
@@ -116,6 +118,15 @@ public class RemoteServersTests
                 RemoteServers.Read(null, "openssh-8.9", Unreadable, _ => false),
                 ["openssh-8.9", RemoteServers.ServersVariable],
                 []
+            ),
+            "a blank path" => (RemoteServers.Read(" ", null, Unreadable, _ => false), ["does not exist"], []),
+            "an empty host key" => (
+                Read(
+                    $"[{good}, {Entry("dropbear-2026.94", "dropbear", "2026.94", 49182).Replace(HostKeys, "[\"\"]", StringComparison.Ordinal)}]",
+                    null
+                ),
+                ["dropbear-2026.94", "hostKeys"],
+                ["openssh-10.6"]
             ),
             _ => throw new ArgumentOutOfRangeException(nameof(name), name, null),
         };
