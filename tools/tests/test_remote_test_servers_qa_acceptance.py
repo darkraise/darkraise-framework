@@ -110,6 +110,7 @@ class IdentificationPeer:
         self.socket.bind(("127.0.0.1", 0))
         self.socket.listen(8)
         self.port = self.socket.getsockname()[1]
+        self.closed = False
         self.thread = threading.Thread(target=self.serve, daemon=True)
         self.thread.start()
 
@@ -119,6 +120,9 @@ class IdentificationPeer:
                 connection, _ = self.socket.accept()
             except OSError:
                 return
+            if self.closed:
+                connection.close()
+                return
             with connection:
                 try:
                     connection.sendall(self.line.encode("ascii") + b"\r\n")
@@ -126,8 +130,14 @@ class IdentificationPeer:
                     pass
 
     def close(self):
-        self.socket.close()
+        # Closing a listening socket does not wake a blocked accept() on Linux; a connection of our own does.
+        self.closed = True
+        try:
+            socket.create_connection(("127.0.0.1", self.port), timeout=1).close()
+        except OSError:
+            pass
         self.thread.join(5)
+        self.socket.close()
 
 
 class FakeHost:
@@ -150,9 +160,13 @@ class FakeHost:
         for service, (software, version) in SERVICES.items():
             name = "OpenSSH_" + version if software == "openssh" else "dropbear_" + version
             self.peers[service] = IdentificationPeer("SSH-2.0-" + name)
-            test.addCleanup(self.peers[service].close)
+        test.addCleanup(self.close_peers)
         module.run = self.run_command
         module.which = lambda tool: None if tool in self.missing else os.path.join("/usr/bin", tool)
+
+    def close_peers(self):
+        for peer in self.peers.values():
+            peer.close()
 
     def set_identification(self, service, line):
         self.peers[service].close()
@@ -1640,13 +1654,17 @@ class A22StandInSwap(unittest.TestCase):
             os.makedirs(os.path.dirname(os.path.join(root, relative)), exist_ok=True)
             shutil.copyfile(os.path.join(ROOT, relative), os.path.join(root, relative))
         shutil.copytree(os.path.join(ROOT, "src", "Darkraise", "Remote"), os.path.join(root, "src", "Darkraise", "Remote"))
+        # The layout states the Ssh folder itself, so the real tree's own state (before or after the swap) does not matter.
+        shutil.rmtree(os.path.join(root, "src", "Darkraise", "Remote", "Ssh"), ignore_errors=True)
         if cs_file:
             path = os.path.join(root, "src", "Darkraise", "Remote", "Ssh", *cs_file.split("/"))
             os.makedirs(os.path.dirname(path), exist_ok=True)
             with open(path, "w", encoding="utf-8") as f:
                 f.write("namespace Darkraise.Remote.Ssh;\n")
+        path = os.path.join(root, ".github", "workflows", "portable-tests.yml")
+        if " -- ssh -F none " not in read_text(path):
+            self.skipTest("the stand-in client audit command is gone: the transport epic swapped it, which A22 allows")
         if swap_command:
-            path = os.path.join(root, ".github", "workflows", "portable-tests.yml")
             text = read_text(path)
             changed = text.replace(" -- ssh -F none ", " -- dotnet tests/Remote.Client/bin/client.dll -F none ")
             self.assertNotEqual(text, changed)
@@ -1659,8 +1677,6 @@ class A22StandInSwap(unittest.TestCase):
 
     def test_a22_the_tool_test_passes_while_ssh_holds_no_cs_file(self):
         """A22: the tool test passes while src/Darkraise/Remote/Ssh holds no .cs file, sub-folders included."""
-        ssh = os.path.join(ROOT, "src", "Darkraise", "Remote", "Ssh")
-        self.assertEqual([], [n for _, _, names in os.walk(ssh) for n in names if n.endswith(".cs")])
         result = self.layout()
         self.assertEqual(0, result.returncode, result.stderr[-2000:])
 

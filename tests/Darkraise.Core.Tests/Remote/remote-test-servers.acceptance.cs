@@ -27,10 +27,11 @@ public class RemoteTestServersAcceptanceTests
     )]
     public async Task a14_nothing_announced_skips_both_tests_with_the_reason()
     {
-        Assert.True(
+        // It reads the host's own announcement, which a run against the servers sets; the variables cannot be unset per test.
+        Assert.SkipUnless(
             string.IsNullOrEmpty(Environment.GetEnvironmentVariable(ServersVariable))
                 && string.IsNullOrEmpty(Environment.GetEnvironmentVariable(RequireVariable)),
-            "this test reads the host's own announcement: run it with neither variable set"
+            "this host runs with a remote server announcement; the nothing-announced state needs neither variable set"
         );
         TestCase[] behaviour =
         [
@@ -380,13 +381,12 @@ public class RemoteTestServersAcceptanceTests
     {
         private readonly TcpListener? listener;
         private readonly CancellationTokenSource stop = new();
-        private readonly Task serving;
+        private Task serving = Task.CompletedTask;
 
-        private LoopbackPeer(TcpListener? listener, int port, Task serving)
+        private LoopbackPeer(TcpListener? listener, int port)
         {
             this.listener = listener;
             Port = port;
-            this.serving = serving;
         }
 
         public int Port { get; }
@@ -399,10 +399,10 @@ public class RemoteTestServersAcceptanceTests
             if (bytes is null)
             {
                 listener.Stop();
-                return new LoopbackPeer(null, port, Task.CompletedTask);
+                return new LoopbackPeer(null, port);
             }
-            LoopbackPeer peer = null!;
-            peer = new LoopbackPeer(listener, port, Task.Run(() => peer.ServeAsync(bytes, closeAfterSending)));
+            LoopbackPeer peer = new(listener, port);
+            peer.serving = Task.Run(() => peer.ServeAsync(bytes, closeAfterSending));
             return peer;
         }
 
