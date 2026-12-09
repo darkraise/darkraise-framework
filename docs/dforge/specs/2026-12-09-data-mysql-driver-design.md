@@ -316,20 +316,22 @@ the caller's statements behind a failed prefix statement, so their effect is unk
 after a failed one, so restoring autocommit never commits anything); `RollbackAsync` sends `ROLLBACK` and
 `SET autocommit=1`. Disposing an uncommitted transaction rolls it back. A transaction is **lost** in one of three
 states, and the first one detected in a transaction is kept: a later signal never reclassifies it (in one pipelined
-batch a caller's DDL is followed by statements that run in a new implicit transaction, which the tracker reports as
-implicit; that must not turn "ended by the caller" into "rolled back by the server").
+batch a caller's DDL is followed by statements that run in a new implicit transaction; that must not turn "ended by
+the caller" into another state).
 
-- **Rolled back by the server:** after an error 1213, after an error 1205 when the server's
-  `innodb_rollback_on_timeout` (cached at session setup) is on, and when the transaction-state tracker
-  (`session_track_transaction_info=STATE`) on the answer to a caller's statement that followed an ERR reports that
-  the current transaction was started implicitly rather than by the driver's `START TRANSACTION` (another error
-  rolled the whole transaction back; critic Medium).
-- **Ended by the caller:** the OK packet of a caller's statement that succeeded lacks `SERVER_STATUS_IN_TRANS` (a raw
-  `COMMIT`, `ROLLBACK` or DDL, which commits implicitly in MySQL). The statement's index is known.
-- **Ended, outcome unknown:** the transaction is found gone (no `SERVER_STATUS_IN_TRANS`, or the tracker shows no
-  driver-started transaction) on the first OK packet after a caller statement's ERR, and the tracker does not show an
-  implicit transaction (the next statement touched no transactional table), so the driver cannot tell a rollback
-  from a commit; the message says the transaction ended at or before statement N.
+- **Rolled back by the server:** only after an error number the driver knows rolls the whole transaction back: 1213,
+  1205 when the server's `innodb_rollback_on_timeout` (cached at session setup) is on, and any the plan adds from
+  MySQL's documented list (such as 1206), each checked on a real server where one can produce it.
+- **Ended by the caller:** with no caller ERR since the last answer that showed the transaction alive, the OK packet
+  of a caller's statement lacks `SERVER_STATUS_IN_TRANS` (a raw `COMMIT`, `ROLLBACK` or DDL, which commits implicitly
+  in MySQL). The statement's index is known.
+- **Ended, outcome unknown:** after any other ERR of a caller's statement, the driver transaction is found gone or
+  replaced on the next OK packet: no `SERVER_STATUS_IN_TRANS`, or the transaction-state tracker
+  (`session_track_transaction_info=STATE`) showing an implicit transaction or none rather than the driver's
+  `START TRANSACTION`. The driver cannot tell a rollback from a commit here: a DDL statement commits the work before
+  it and may then fail (a `CREATE TABLE` of an existing table answers 1050 after the implicit commit), leaving the
+  same signature as an error that rolled everything back (critic Medium, Fable X2). The message says the transaction
+  ended at or before statement N.
 
 Each state refuses every command with `InvalidOperationException` naming the state (and the statement index where
 one is known) and writes nothing until `RollbackAsync`. `CommitAsync` throws `DatabaseException`: for the first state
@@ -369,9 +371,12 @@ cancel connection is not pooled. Outcomes, as PostgreSQL §3.3:
   `DatabaseConnectionException` with `OutcomeUnknown` as inner exception.
 
 `KILL QUERY` stops one statement and a batch's later statements still run, so after a 1317 in a batch the driver
-reads the remaining answers within `Cancellation Timeout` and otherwise breaks the connection; the wrap rolls back,
-and inside an explicit transaction the transaction is marked interrupted: it refuses commands until `RollbackAsync`,
-and `CommitAsync` throws `DatabaseException` saying a timeout interrupted it (critic Medium). When the connection is
+reads the remaining answers within `Cancellation Timeout`. When they arrive in time, the wrap rolls back, and inside
+an explicit transaction the transaction is marked interrupted: it refuses commands until `RollbackAsync`, and
+`CommitAsync` throws `DatabaseException` saying a timeout interrupted it (critic Medium). When they do not, the
+connection breaks and the outcome is the third one above: a timeout throws `DatabaseTimeoutException` with
+`OutcomeUnknown` true and `IsTransient` false, a token `OperationCanceledException` with that inner exception; nothing
+of a wrapped batch is committed, and an explicit transaction is lost with its connection. When the connection is
 broken with statements still pipelined, those statements run to their end on the server, uncommitted (the wrap's
 `COMMIT` was never sent, and the server rolls back at disconnect); the driver does not wait for them. A command ends
 only after its timer and token registration are disposed. A kill fired for a command reaches that
@@ -408,7 +413,8 @@ reset. `COM_RESET_CONNECTION` closes every prepared statement, so it runs only w
   statement that changed session state before it failed (a procedure that sets `@v`, creates a temporary table and
   signals) would otherwise go unseen (Fable F3). The probe may relax this rule only by showing where the server
   reports such a change and that the driver reads it there;
-- the probe of the Riskiest assumption found a case the tracker misses and no clean-reset statement clears.
+- if the probe of the Riskiest assumption finds a case the tracker misses and no clean-reset statement clears, every
+  session counts as dirty (the fallback below).
 
 The session-state data on the answers to the driver's own statements (session setup, the reset's statements,
 `SET autocommit`, `SET TRANSACTION`, `START TRANSACTION`, `COMMIT`, `ROLLBACK`, `DO 0` below) is ignored (advisor
@@ -416,14 +422,20 @@ finding 4). Prepares and closes have no OK packet of their own, so a state-chang
 the caller's next execute and mark every session dirty after any cold statement. When the probe shows that mark, the
 driver pipelines one statement of its own, `DO 0`, behind the prepares and closes of a write and before any caller
 statement, so the mark lands on an answer it ignores; this costs no round trip, since an execute never shares its
-prepare's write. Only if that fails does the reset fall back to `COM_RESET_CONNECTION` on every next use, the
+prepare's write. A `COM_STMT_CLOSE` therefore never trails a caller statement in a write (with `Max Auto Prepare=0`
+the close leads the next write, as an eviction's does), so no close's mark reaches a caller's parameterless command
+without a `DO 0` in front of it. A mark of the driver's other statements that carries over to a caller's answer is
+absorbed by `DO 0` the same way. Only if that fails does the reset fall back to `COM_RESET_CONNECTION` on every next use, the
 statement cache living for one rent, reported to the owner with the measured `bykey` ratio (Fable F4).
 
 A **dirty reset** sends `COM_RESET_CONNECTION`, then the session setup of §3.2 (which restores the character set and
 the pinned variables the reset took from the globals), then `COM_INIT_DB` with the options' database, since the reset
-keeps the default database a renter selected. When the options name no database and a schema change was tracked,
-the connection is closed instead of reset: nothing short of `COM_CHANGE_USER` unselects a database. A dirty reset
-empties the statement cache.
+keeps the default database a renter selected, and ends its write with the clean reset's role statement and
+`UNLOCK INSTANCE` (under the same privilege condition), at no extra round trip, because `COM_RESET_CONNECTION` is not
+documented to re-run login's role activation or to release the backup lock; the probe may drop them only by showing
+it does both (Fable X3). When the options name no database no `COM_INIT_DB` is sent; if a schema change was tracked
+in that case, the connection is closed at return instead of reset, its reason in the eviction log: nothing short of
+`COM_CHANGE_USER` unselects a database. A dirty reset empties the statement cache.
 
 A **clean reset** sends, as `COM_QUERY`s in one write, `UNLOCK TABLES`, `DO RELEASE_ALL_LOCKS()`, `UNLOCK INSTANCE`
 and `SET ROLE ALL` when the cached `activate_all_roles_on_login` is on or `SET ROLE DEFAULT` when it is off, which is
@@ -607,7 +619,7 @@ A15. [test, high] A query with `SLEEP(10)` in the `WHERE` clause of a `SELECT` o
 A16. [test, high] The five idle-rule cases of architecture §3.9 (the fifth with a result under `MaxDrainBytes`, plus an over-cap variant; a running query is one of §3.4's killable form), and a sixth where a test hook holds the `KILL QUERY` until the command's result was read and the connection is then closed, each leave the next command, on whatever connection the pool hands out, seeing only its own results and no 1317.
 A17. [test, high] Sixteen tasks renting, using and returning connections from a pool of maximum size 4 for 2,000 operations end with every operation correct, no more than 4 connections open at once, and the pool idle.
 A18. [test, high] A rent that waits longer than the timeout throws `DatabaseTimeoutException` naming host, database, maximum size, connections in use and waiters; idle connections past the idle lifetime close down to the minimum size; over the scripted server, after the server sends 4031 to an idle connection, the next rent succeeds with no exception reaching the caller and the eviction is logged with its reason.
-A19. [test, high] After a session sets a session variable, sets a user variable, creates a temporary table, changes the default database, holds a `GET_LOCK` and a `LOCK TABLES`, activates a non-default role with `SET ROLE`, and returns its connection, the next renter sees the defaults, the options' database, no temporary table, both locks free and only its default roles active; the same holds after a session whose only statement was a procedure that sets `@v`, creates a temporary table and signals an error. With the server's global `activate_all_roles_on_login` on (set by the admin login and restored), a reused connection has the same active roles as a fresh one. With the server's global character set `latin1` (set and restored likewise), a non-ASCII string round-trips on the rent after a dirty reset. Whichever outcome §3.5 states for `LOCK INSTANCE FOR BACKUP` holds (released by the clean reset, or documented), and a connection returned with an `XA START` open is closed at return and the next renter's command succeeds on another. After a session that only executed cached parameterized DML, after one that ran a committed driver transaction, and after one that ran a wrapped batch, the next rent's execution of a cached statement is one round trip with no `COM_RESET_CONNECTION` and no `COM_STMT_PREPARE` (write hook), and so is the second rent after a dirty one; a session whose first statements were prepared cold is not dirty on its next rent.
+A19. [test, high] After a session sets a session variable, sets a user variable, creates a temporary table, changes the default database, holds a `GET_LOCK` and a `LOCK TABLES`, activates a non-default role with `SET ROLE`, and returns its connection, the next renter sees the defaults, the options' database, no temporary table, both locks free and only its default roles active; the same holds after a session whose only statement was a procedure that sets `@v`, creates a temporary table and signals an error. With the server's global `activate_all_roles_on_login` on (set by the admin login and restored), a reused connection has the same active roles as a fresh one. With the server's global `character_set_client`, `character_set_connection` and `character_set_results` set to `latin1` (set and restored likewise), a non-ASCII string round-trips on the rent after a dirty reset. A session that set a role and then failed a statement (dirty) leaves the next renter with only its default roles active. Whichever outcome §3.5 states for `LOCK INSTANCE FOR BACKUP` holds (released by the clean reset, or documented), and a connection returned with an `XA START` open is closed at return and the next renter's command succeeds on another. After a session that only executed cached parameterized DML, after one that ran a committed driver transaction, and after one that ran a wrapped batch, the next rent's execution of a cached statement is one round trip with no `COM_RESET_CONNECTION` and no `COM_STMT_PREPARE` (write hook), and so is the second rent after a dirty one; a session whose first statements were prepared cold is not dirty on its next rent.
 A20. [test, high] An idle pooled connection whose last session took `GET_LOCK('a', 0)` holds it until the connection's next use, after which it is free, and after a clean reset `LAST_INSERT_ID()` returns the previous session's value (the documented differences of §3.5).
 A21. [test, neg, high] Each fuzz target runs its committed seeds with no exception other than a `DatabaseException` subclass (and, for the values target only, `InvalidCastException`), no hang beyond the oracle's bound, and no `DatabaseBuffers` request above the limits it set.
 A22. [test, neg, high] A logical packet, row, field or column count one above its `DatabaseLimits` cap fails with `DatabaseProtocolException` naming the limit property, its value and the declared size before a buffer of that size is requested; a packet with a wrong sequence id fails the same way.
@@ -631,8 +643,8 @@ A39. [test, medium] A command without parameters runs through `COM_QUERY` with t
 A40. [test, neg, high] A scripted MariaDB handshake (`5.5.5-10.11.6-MariaDB`) and a 5.7 handshake each fail with `DatabaseConnectionException` naming the server version, before any credential is sent.
 A41. [test, neg, high] With the server's global `init_connect` set to `SET autocommit=0` (a non-parallel test that restores it in `finally`), a lone `INSERT` through a pooled connection is visible from another session after the connection returns to the pool, and `@@completion_type` reads `NO_CHAIN` in a driver session; with the server's global `autocommit` set to 0 by the admin login (restored in `finally`), a lone `INSERT` on the rent after a dirty reset is visible from another session.
 A42. [test, neg, high] Outside a transaction, a two-statement script whose second statement fails leaves no row of the first; a script whose first statement is DDL and whose second fails reports `OutcomeUnknown` true and `IsTransient` false, and so does a batch whose first statement is DDL and whose second fails.
-A43. [test, neg, high] Inside a driver transaction, a caller's `ALTER TABLE` ends it: the next command throws `InvalidOperationException` naming the statement index, and `CommitAsync` throws `DatabaseException` with `OutcomeUnknown` true; the same holds when the `ALTER TABLE` is followed in one batch by `INSERT`s that run in a new implicit transaction (the first state detected is kept); a transaction rolled back by a deadlock instead throws from `CommitAsync` with `OutcomeUnknown` false.
-A44. [test, high] A batch of three statements of §3.4's killable form, each sleeping 4 seconds, with a 2-second command timeout and the default `Cancellation Timeout`, throws `DatabaseTimeoutException`; the remaining answers are read, the wrap is rolled back, and the next command on a connection from the same pool sees only its own result; inside an explicit transaction the transaction then refuses commands until rolled back.
+A43. [test, neg, high] Inside a driver transaction, a caller's `ALTER TABLE` ends it: the next command throws `InvalidOperationException` naming the statement index, and `CommitAsync` throws `DatabaseException` with `OutcomeUnknown` true; the same holds when the `ALTER TABLE` is followed in one batch by `INSERT`s that run in a new implicit transaction (the first state detected is kept); a `CREATE TABLE` of an existing table between two `INSERT`s in a driver transaction makes `CommitAsync` throw with `OutcomeUnknown` true, and the first row is visible from another session; a transaction rolled back by a deadlock instead throws from `CommitAsync` with `OutcomeUnknown` false.
+A44. [test, high] A batch whose first statement is of §3.4's killable form sleeping 4 seconds and whose second and third return at once, with a 2-second command timeout and the default `Cancellation Timeout`, throws `DatabaseTimeoutException`; the remaining answers are read, the wrap is rolled back, and the next command on a connection from the same pool sees only its own result; inside an explicit transaction the transaction then refuses commands until rolled back. A batch of three such statements, each sleeping 4 seconds, with the same timeout, throws `DatabaseTimeoutException` with `OutcomeUnknown` true: its connection is broken, no row of the batch is committed, and the next command, on another connection, sees only its own result.
 A45. [test, high] Over the scripted server, a prepare answered with 1461 evicts half of the cache and succeeds on its retry; statements of a batch beyond `Max Auto Prepare` are closed after the batch (write hook shows the `COM_STMT_CLOSE`s leading the next write).
 A46. [test, high] A wrapped two-statement batch read through `ExecuteReaderAsync` and disposed after the first row commits both statements when neither failed, and rolls both back, throwing nothing from `DisposeAsync`, when the second failed.
 A47. [test, neg, high] A parameter that would make a packet larger than the server's `max_allowed_packet` throws `ArgumentException` naming `max_allowed_packet` and its value before any I/O, and the connection stays usable.
@@ -644,29 +656,39 @@ what the clean reset clears unconditionally (table, `GET_LOCK` and backup locks,
 driver's own statements either leave no state-change mark or leave it where the driver ignores it (§3.5), on 8.4 and
 9.7: the warm-rent path of one round trip and with it the `bykey` ratio rest on it. Evidence: none yet; unverified.
 The plan's first server task runs a probe on both servers. Each case below states what the design does when the
-tracker does not report it:
+tracker does not report it; any case it does not name, not reported and with no clean-reset statement that clears
+it, sends the design to the fallback of §3.5, reported to the owner:
 
 - The driver's own `COM_STMT_PREPARE`, the first `COM_STMT_EXECUTE` after it, and `COM_STMT_CLOSE`: a mark surfaces
   on the next OK packet. If one does, `DO 0` is pipelined behind them (§3.5); if that does not absorb it, the
   fallback of §3.5 applies and is reported to the owner.
 - The driver's own `SET` statements, `SET NAMES`, `START TRANSACTION`, `COMMIT`, `ROLLBACK` and `COM_SET_OPTION`:
-  their marks land on answers the driver ignores; the probe confirms none carries over to the next answer.
+  their marks land on answers the driver ignores; the probe confirms none carries over to the next answer, and one
+  that does is absorbed by `DO 0` as for the prepares (§3.5).
 - Advisor finding 5: a renter turning `session_track_state_change` off or changing `session_track_system_variables`,
   `CREATE TEMPORARY TABLE`, `USE`, `SET @v`, `SELECT @v := 1`, a `CALL` doing any of these, a one-shot
   `SET TRANSACTION ISOLATION LEVEL`, `HANDLER … OPEN`. A case not reported, with no clean-reset statement that
   clears it, sends the design to the fallback of §3.5.
 - The critic's five: `SET ROLE` (cleared by the clean reset either way), `LOCK INSTANCE FOR BACKUP` and whether
   `UNLOCK INSTANCE` needs a privilege (§3.5 states both outcomes), `XA START` (the return-time `ROLLBACK` fails and
-  the connection is closed, §3.5; the probe confirms `SERVER_STATUS_IN_TRANS` is set after it, and if not, the clean
-  reset's failure breaks the connection on the next use), SQL `PREPARE` (a dirty case, or the fallback), `SET NAMES`
+  the connection is closed, §3.5; the probe confirms `SERVER_STATUS_IN_TRANS` is set after it, which is expected;
+  if it is not, the clean reset's failure would break the connection on the next renter's command, so A19's XA
+  clause is rewritten and the owner told), SQL `PREPARE` (a dirty case, or the fallback), `SET NAMES`
   and `character_set_results` (dirty cases; the dirty reset's session setup restores them).
 - From the spec review: a statement that changes session state and then fails (dirty by the ERR rule, §3.5; the
   probe may relax the rule only as §3.5 says); a caller's `START TRANSACTION` inside a driver transaction (§3.4: a
   signal if the probe finds one, otherwise documented as unsupported); the transaction tracker's strings after a real
-  1213 under `autocommit=0` (the "rolled back by the server" test of §3.4); what `COM_RESET_CONNECTION` does to the
-  character set, the default database and `autocommit` (§3.5's dirty reset assumes it reinitialises the first and
-  third from the globals and keeps the second); and that a query with `SLEEP` in a `WHERE` clause ends in 1317 when
-  killed while a bare `SELECT SLEEP` returns 1 (§3.4).
+  1213 under `autocommit=0` and after a failed DDL statement (the second and third states of §3.4); what
+  `COM_RESET_CONNECTION` does to the character set, the default database, `autocommit`, the active roles and the
+  backup lock (§3.5's dirty reset assumes it reinitialises the first and third from the globals and keeps the
+  second, and sends the role statement and `UNLOCK INSTANCE` itself); and that a query with `SLEEP` in a `WHERE`
+  clause ends in 1317 when killed while a bare `SELECT SLEEP` returns 1 (§3.4).
+- Test preconditions, confirmed on both images: the `admin` login can set every global the tests change
+  (`activate_all_roles_on_login` may need `ROLE_ADMIN` beside `SYSTEM_VARIABLES_ADMIN`; the init script gains the
+  grant if so); the performance schema's `transaction` instrument and `events_transactions_current` consumer are on
+  and a session finds its row with `PS_CURRENT_THREAD_ID()` (the service command turns them on if not); and the RSA
+  public key for `Server RSA Public Key File` is read from the status variable `Caching_sha2_password_rsa_public_key`
+  over TLS and written to a temporary file by the test.
 
 **Second, speed** (the programme risk "Driver speed"): that a BCL-only driver reaches 1.2x of the reference on the
 driver rows with zero allocation per row. The reference (`tools/benchmarks/efcore`) is Oracle's `MySql.Data` with
@@ -674,7 +696,7 @@ driver rows with zero allocation per row. The reference (`tools/benchmarks/efcor
 reference rent is one `COM_QUERY`, while a warm Darkraise rent is the clean reset's four statements and a
 `COM_STMT_EXECUTE` in one write. Evidence: none yet. The plan's first task that reads rows measures `bykey` and `list`
 locally against `mysql-8.4`, before the remaining codecs, the pool and TLS are built; `bykey` is recorded with and
-without the clean reset's statements, and a ratio above 2x stops the plan for a ruling (as PostgreSQL decision 6).
+without the clean reset's statements (prepended to each execute's write by hand, since the pool is not built yet), and a ratio above 2x stops the plan for a ruling (as PostgreSQL decision 6).
 
 **Third, the images** (cheap, checked first): that the pinned `mysql:8.4` image starts with the copied TLS files, its
 init script and `--mysql-native-password=ON`, and the pinned `mysql:9.7` image with the copied TLS files and its own
@@ -695,7 +717,8 @@ Architecture critic, 2026-12-09 (`.dforge/critic-2026-12-09-data-mysql-driver-de
 - High, the reset probe misses `SET ROLE`, `LOCK INSTANCE`, `XA`, SQL `PREPARE`, character sets: added to the probe,
   the role statement and `UNLOCK INSTANCE` join the clean reset (§3.5, Riskiest assumption, A19; the section itself
   was lost when this list was first written and restored at Fable's review, C4).
-- Medium, taken: the transaction-state tracker detects other whole-transaction rollbacks (§3.2, §3.4); a timeout in
+- Medium, taken: the transaction-state tracker detects a driver transaction gone after another error, reported as
+  "ended, outcome unknown" since a failed DDL statement leaves the same signature (§3.2, §3.4, Fable X2); a timeout in
   the middle of a batch (§3.4, A44); `max_prepared_stmt_count` and 1461 (§3.4, A45); a script no longer marks the
   session dirty as a whole (§3.5); the reset's reason logged and counted (§3.5); `TIMESTAMP` refused by
   `GetDateTimeOffset` (§3.6, A38); the identifier-only allowlist offered as A37's recommended answer (§3.3).
@@ -747,3 +770,12 @@ rulings, every one applied; its four undecided items (A39, A37, A38, the early C
 - N11 — a `Guid` read is judged by the value's length and form (§3.6).
 - N12 — `CLAUDE.md` is among the documents this epic updates (§3.10).
 - N13 — the README lists the commonly ported MySqlConnector keywords the driver refuses, and names `LOCK TABLES` beside `GET_LOCK` (§3.2, §3.5).
+
+Fable spec review round 2, 2026-12-09 (`.dforge/spec-review-2026-12-09-data-mysql-driver-design-2-report.md`): C4 and
+F1 to F8 closed; 13 rulings, every one applied:
+
+- X1 — A44 splits into a read-the-rest case (one long statement, two instant) and a break case; §3.4 states the break's exception and flags.
+- X2 — "rolled back by the server" holds only after known error numbers; any other ERR followed by a gone or replaced transaction is "ended, outcome unknown" (corrects round 1's C3); A43 gains the failed `CREATE TABLE` case.
+- X3 — the dirty reset's write ends with the role statement and `UNLOCK INSTANCE` unless the probe shows `COM_RESET_CONNECTION` covers both (§3.5, A19).
+- X4 — the XA probe-negative branch rewrites A19's XA clause and tells the owner (Riskiest assumption).
+- Nits under C4, F1, F2, F4, F5 and F7 — the probe's catch-all outcome, the hand-prepended bench statements, the third dirty bullet reworded, no `COM_INIT_DB` without a database and the close at return, A19's named globals, no `COM_STMT_CLOSE` trailing a caller statement, the admin grants, the performance-schema instruments and the RSA key file source.
