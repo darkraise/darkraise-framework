@@ -26,6 +26,22 @@ internal sealed class PacketReader : IDisposable
     private int _filled;
     private bool _disposed;
 
+    // A read-ahead still running when its pipeline's write ended (BoundedSend); the next read waits for it first, so
+    // that nothing else reads the stream while it runs.
+    private Task<int>? _pendingAhead;
+
+    // The read-ahead's walk over what arrives while a pipeline is written: the next physical header's offset from the
+    // current position, the answers expected (result answers first, then prepare answers), the answers complete, and
+    // where the walk stands inside the current answer.
+    private long _aheadOffset;
+    private int _aheadResults;
+    private int _aheadPrepares;
+    private int _answersAhead;
+    private AheadPhase _aheadPhase;
+    private int _aheadDefinitions;
+    private bool _aheadContinues;
+    private bool _aheadStopped;
+
     public PacketReader(Stream stream, DatabaseLimits limits)
     {
         _stream = stream;
@@ -47,8 +63,70 @@ internal sealed class PacketReader : IDisposable
         _stream = stream;
     }
 
+    private enum AheadPhase
+    {
+        Header,
+        Definitions,
+        Rows,
+        PrepareDefinitions,
+    }
+
     // The sequence id the next physical packet must carry. A command starts it at the id after its last written packet.
     public byte SequenceId { get; set; }
+
+    // The payload bytes returned by reads so far, for the bound on a drain.
+    public long Consumed { get; private set; }
+
+    // The answers read ahead whole; a command's answer is whole at its OK or ERR that announces no further result.
+    public int AnswersAhead => _answersAhead;
+
+    // False once MaxDrainBytes are buffered unread, or once a packet read ahead is one the walk cannot follow (the
+    // reader reports it when it reaches it).
+    public bool CanReadAhead => !_aheadStopped && _filled - _position < _limits.MaxDrainBytes;
+
+    // Starts reading ahead while a long write is in flight, from the unread bytes already buffered: the pipeline's
+    // answers are `results` answers of a command (OK, ERR or result sets) and then `prepares` answers of
+    // COM_STMT_PREPARE.
+    public void BeginReadAhead(int results, int prepares)
+    {
+        _aheadOffset = 0;
+        _aheadResults = results;
+        _aheadPrepares = prepares;
+        _answersAhead = 0;
+        _aheadPhase = AheadPhase.Header;
+        _aheadDefinitions = 0;
+        _aheadContinues = false;
+        _aheadStopped = false;
+        Walk();
+    }
+
+    // One read from the stream into the buffer, unparsed, keeping at most MaxDrainBytes unread; returns the bytes read
+    // (0 at the end of the stream). Must not overlap any other read of this reader.
+    public async ValueTask<int> ReadAheadAsync()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        int unread = _filled - _position;
+        if (_filled == _buffer.Length)
+        {
+            if (_position > 0)
+            {
+                Compact();
+            }
+            else
+            {
+                Grow((int)Math.Min(2L * _buffer.Length, _limits.MaxDrainBytes));
+            }
+        }
+
+        int room = Math.Min(_buffer.Length - _filled, _limits.MaxDrainBytes - unread);
+        int read = await _stream.ReadAsync(_buffer.AsMemory(_filled, room)).ConfigureAwait(false);
+        _filled += read;
+        Walk();
+        return read;
+    }
+
+    // Takes over a read-ahead the write no longer waits for; nothing else reads until it ends.
+    public void Adopt(Task<int> read) => _pendingAhead = read;
 
     public ValueTask<ReadOnlyMemory<byte>> ReadAsync(PacketKind kind, CancellationToken cancellationToken) =>
         ReadAsync(kind, long.MaxValue, cancellationToken);
@@ -74,7 +152,7 @@ internal sealed class PacketReader : IDisposable
         }
 
         int available = _filled - _position;
-        if (available >= HeaderSize)
+        if (available >= HeaderSize && _pendingAhead is null)
         {
             int length = ReadLength(_buffer.AsSpan(_position));
             if (length < MaxPayload && available - HeaderSize >= length)
@@ -82,6 +160,7 @@ internal sealed class PacketReader : IDisposable
                 CheckHeader(kind, length, length);
                 int start = _position + HeaderSize;
                 _position = start + length;
+                Consumed += length;
                 return new ValueTask<ReadOnlyMemory<byte>>(_buffer.AsMemory(start, length));
             }
         }
@@ -94,7 +173,17 @@ internal sealed class PacketReader : IDisposable
         if (!_disposed)
         {
             _disposed = true;
-            DatabaseBuffers.Return(_buffer);
+            if (_pendingAhead is { IsCompleted: false } pending)
+            {
+                // The read may still write into the buffer, so it does not go back to the pool.
+                _ = pending.ContinueWith(static t => _ = t.Exception, TaskScheduler.Default);
+            }
+            else
+            {
+                DatabaseBuffers.Return(_buffer);
+            }
+
+            _pendingAhead = null;
             _buffer = [];
             if (_assembly is { } assembly)
             {
@@ -275,6 +364,24 @@ internal sealed class PacketReader : IDisposable
 
     private async ValueTask<ReadOnlyMemory<byte>> ReadSlowAsync(PacketKind kind, CancellationToken cancellationToken)
     {
+        if (_pendingAhead is { } ahead)
+        {
+            _pendingAhead = null;
+            try
+            {
+                await ahead.ConfigureAwait(false);
+            }
+            catch (IOException e)
+            {
+                throw new DatabaseConnectionException(
+                    "The connection to the server broke while reading.",
+                    isTransient: false,
+                    outcomeUnknown: true,
+                    e
+                );
+            }
+        }
+
         await EnsureAsync(HeaderSize, HeaderSize, cancellationToken).ConfigureAwait(false);
         int length = ReadLength(_buffer.AsSpan(_position));
         CheckHeader(kind, length, length);
@@ -284,6 +391,7 @@ internal sealed class PacketReader : IDisposable
             await EnsureAsync(length, length, cancellationToken).ConfigureAwait(false);
             int start = _position;
             _position += length;
+            Consumed += length;
             return _buffer.AsMemory(start, length);
         }
 
@@ -336,6 +444,7 @@ internal sealed class PacketReader : IDisposable
         }
 
         _assembly = assembly;
+        Consumed += written;
         return assembly.AsMemory(0, written);
     }
 
@@ -367,6 +476,199 @@ internal sealed class PacketReader : IDisposable
     }
 
     private static int ReadLength(ReadOnlySpan<byte> header) => header[0] | (header[1] << 8) | (header[2] << 16);
+
+    // Walks the physical packets buffered ahead, looking only at the first bytes of each logical packet: enough to
+    // tell an answer's end (an OK or ERR announcing no further result) from what lies inside it.
+    private void Walk()
+    {
+        // The header byte, two length-encoded integers of at most 9 bytes and the status flags of an OK packet.
+        const int Inspected = 1 + 9 + 9 + 2;
+        while (!_aheadStopped && _answersAhead < _aheadResults + _aheadPrepares)
+        {
+            long at = _position + _aheadOffset;
+            if (_filled - at < HeaderSize)
+            {
+                return;
+            }
+
+            int start = (int)at;
+            int length = ReadLength(_buffer.AsSpan(start));
+            if (!_aheadContinues)
+            {
+                int inspected = Math.Min(length, Inspected);
+                if (_filled - start - HeaderSize < inspected)
+                {
+                    return;
+                }
+
+                Follow(_buffer.AsSpan(start + HeaderSize, inspected), length);
+            }
+
+            _aheadContinues = length == MaxPayload;
+            _aheadOffset += HeaderSize + length;
+        }
+    }
+
+    // Moves the walk past one logical packet, of which `first` holds the first bytes.
+    private void Follow(ReadOnlySpan<byte> first, int length)
+    {
+        if (first.IsEmpty)
+        {
+            _aheadStopped = true;
+            return;
+        }
+
+        switch (_aheadPhase)
+        {
+            case AheadPhase.Header when _answersAhead >= _aheadResults:
+                if (first[0] == PacketHeaders.Err)
+                {
+                    EndAnswer();
+                }
+                else if (first[0] == PacketHeaders.Ok && first.Length >= 9)
+                {
+                    _aheadDefinitions =
+                        BinaryPrimitives.ReadUInt16LittleEndian(first[5..]) + BinaryPrimitives.ReadUInt16LittleEndian(first[7..]);
+                    if (_aheadDefinitions == 0)
+                    {
+                        EndAnswer();
+                    }
+                    else
+                    {
+                        _aheadPhase = AheadPhase.PrepareDefinitions;
+                    }
+                }
+                else
+                {
+                    _aheadStopped = true;
+                }
+
+                break;
+            case AheadPhase.Header:
+                switch (first[0])
+                {
+                    case PacketHeaders.Ok:
+                        EndResult(first);
+                        break;
+                    case PacketHeaders.Err:
+                        EndAnswer();
+                        break;
+                    default:
+                        if (
+                            first[0] == PacketHeaders.LocalInfile
+                            || !TryReadLength(first, 0, out ulong columns, out _)
+                            || columns == 0
+                            || columns > (ulong)_limits.MaxColumns
+                        )
+                        {
+                            _aheadStopped = true;
+                        }
+                        else
+                        {
+                            _aheadDefinitions = (int)columns;
+                            _aheadPhase = AheadPhase.Definitions;
+                        }
+
+                        break;
+                }
+
+                break;
+            case AheadPhase.Definitions or AheadPhase.PrepareDefinitions:
+                Count();
+                break;
+            default:
+                if (length < MaxPayload && first[0] == PacketHeaders.Eof)
+                {
+                    EndResult(first);
+                }
+                else if (first[0] == PacketHeaders.Err)
+                {
+                    EndAnswer();
+                }
+
+                break;
+        }
+    }
+
+    // One more definition read: the result's rows follow the last, and a prepare answer ends with it.
+    private void Count()
+    {
+        if (--_aheadDefinitions > 0)
+        {
+            return;
+        }
+
+        if (_aheadPhase == AheadPhase.PrepareDefinitions)
+        {
+            EndAnswer();
+        }
+        else if (_aheadPhase == AheadPhase.Definitions)
+        {
+            _aheadPhase = AheadPhase.Rows;
+        }
+    }
+
+    // An OK packet (header 0x00, or 0xFE ending rows): another result follows when its status flags say so.
+    private void EndResult(ReadOnlySpan<byte> ok)
+    {
+        if (
+            !TryReadLength(ok, 1, out _, out int position)
+            || !TryReadLength(ok, position, out _, out position)
+            || ok.Length - position < 2
+        )
+        {
+            _aheadStopped = true;
+            return;
+        }
+
+        if ((BinaryPrimitives.ReadUInt16LittleEndian(ok[position..]) & ServerStatus.MoreResultsExist) != 0)
+        {
+            _aheadPhase = AheadPhase.Header;
+        }
+        else
+        {
+            EndAnswer();
+        }
+    }
+
+    private void EndAnswer()
+    {
+        _answersAhead++;
+        _aheadPhase = AheadPhase.Header;
+    }
+
+    // A length-encoded integer at `position` without throwing; false when it is not one or overruns the bytes.
+    private static bool TryReadLength(ReadOnlySpan<byte> bytes, int position, out ulong value, out int next)
+    {
+        value = 0;
+        next = position;
+        if (position >= bytes.Length)
+        {
+            return false;
+        }
+
+        int size = bytes[position] switch
+        {
+            < 0xFB => 0,
+            0xFC => 2,
+            0xFD => 3,
+            0xFE => 8,
+            _ => -1,
+        };
+        if (size < 0 || bytes.Length - position - 1 < size)
+        {
+            return false;
+        }
+
+        for (int i = size; i >= 1; i--)
+        {
+            value = (value << 8) | bytes[position + i];
+        }
+
+        value = size == 0 ? bytes[position] : value;
+        next = position + 1 + size;
+        return true;
+    }
 
     // Makes at least `needed` bytes from the current position available, growing the buffer (doubling, clamped to
     // `cap`, the size of what is being read) only when it cannot hold them.

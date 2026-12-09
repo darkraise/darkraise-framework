@@ -119,6 +119,9 @@ public sealed class MySqlSourceOptions
     // command's first write is led by the per-rent reset, whose answers are read and ignored.
     internal bool PrependResetForTest { get; set; }
 
+    // The socket's send and receive buffer sizes, set before it connects.
+    internal int? SocketBufferSize { get; set; }
+
     /// <summary>
     /// Parses a MySqlConnector-style keyword string (<c>Server=h;User ID=u;…</c>). A failure, including a
     /// MySqlConnector keyword this driver does not support, throws <see cref="ArgumentException"/> naming the keyword,
@@ -311,6 +314,7 @@ public sealed class MySqlSourceOptions
             BeforeKillForTest = BeforeKillForTest,
             ForceTextProtocolForTest = ForceTextProtocolForTest,
             PrependResetForTest = PrependResetForTest,
+            SocketBufferSize = SocketBufferSize,
         };
 
     private static void AppendChanged<T>(StringBuilder text, MySqlKeyword keyword, T value, T defaultValue)

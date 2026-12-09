@@ -14,8 +14,11 @@ namespace Darkraise.Data.Drivers.MySql;
 internal static class ErrorCodes
 {
     internal const int ServerShutdown = 1053;
+    internal const int PacketTooLarge = 1153;
     internal const int LockWaitTimeout = 1205;
     internal const int LockDeadlock = 1213;
+    internal const int UnknownStatementHandler = 1243;
+    internal const int NeedReprepare = 1615;
     internal const int ClientInteractionTimeout = 4031;
 
     // The errors whose message arguments are identifiers only, so their text holds no row or parameter value (spec
