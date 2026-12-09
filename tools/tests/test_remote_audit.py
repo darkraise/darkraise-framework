@@ -249,6 +249,33 @@ class OffersTests(AuditTest):
         self.assertIn("terrapin-scanner", output)
         self.assertEqual("panic: runtime error\n", self.read(f"{self.scanned}.dropbear-2026.94.terrapin-scanner.txt"))
 
+    def test_standard_error_and_a_timeout_reach_the_raw_file(self):
+        answer = self.fake_run
+
+        def failing(command, seconds, **options):
+            if "-connect" in command and command[command.index("-connect") + 1].endswith(f":{PORTS['dropbear-2026.94']}"):
+                return subprocess.CompletedProcess(command, 1, "", "dial tcp: connection refused\n")
+            if "-j" in command and int(command[command.index("-p") + 1]) == PORTS["openssh-10.6"]:
+                raise subprocess.TimeoutExpired(command, seconds, output="partial report", stderr="still waiting")
+            return answer(command, seconds, **options)
+
+        self.audit.run = failing
+        code, output = self.offers()
+        self.assertEqual(1, code)
+        self.assertIn("connection refused", self.read(f"{self.scanned}.dropbear-2026.94.terrapin-scanner.txt"))
+        raw = self.read(f"{self.scanned}.openssh-10.6.ssh-audit.txt")
+        self.assertIn("partial report", raw)
+        self.assertIn("still waiting", raw)
+
+    def test_scanned_never_names_the_record(self):
+        with open(self.record, "w", encoding="utf-8") as f:
+            f.write("{}")
+        code, output = self.main("offers", "--servers", self.servers_file, "--tools", self.directory, "--scanned", self.record)
+        self.assertEqual(2, code)
+        self.assertIn("--write", output)
+        self.assertEqual("{}", self.read(self.record))
+        self.assertEqual([], self.calls)
+
 
 def client_offer():
     audit = json.loads(fixture("ssh-audit-client.json"))
@@ -278,6 +305,9 @@ class NeverOfferedTests(unittest.TestCase):
             ("ciphers", "3des-cbc"),
             ("hostKeys", "ssh-dss"),
             ("hostKeys", "ssh-dss-cert-v01@openssh.com"),
+            ("hostKeys", "ssh-dss-cert-v00@openssh.com"),
+            ("ciphers", "rijndael-cbc@lysator.liu.se"),
+            ("ciphers", "des-cbc@ssh.com"),
             ("macs", "hmac-md5"),
             ("macs", "hmac-md5-etm@openssh.com"),
             ("kex", "gss-group14-sha256-toWM5Slw5Ew8Mqkay+al2g=="),
@@ -420,6 +450,15 @@ class ClientTests(AuditTest):
             self.assertEqual(1, code)
             self.assertIn("ssh-audit", output)
             self.assertIn("JSON", output)
+
+        with self.subTest("a report with an empty algorithm list"):
+            audit = json.loads(fixture("ssh-audit-client.json"))
+            audit["enc"] = []
+            self.reports["ssh-audit"] = json.dumps(audit)
+            code, output = self.client()
+            self.assertEqual(1, code)
+            self.assertIn("ssh-audit", output)
+            self.assertIn("enc", output)
 
     def test_a_bad_verdict_names_what_was_found(self):
         with self.subTest("a forbidden cipher"):

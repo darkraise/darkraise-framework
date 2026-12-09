@@ -183,7 +183,14 @@ def _tool(tools, name):
 def _offer(audit):
     """The identification and the four lists of an ssh-audit JSON report; raises KeyError or TypeError."""
     lists = {key: [item["algorithm"] for item in audit[field]] for key, field in SSH_AUDIT_LISTS.items()}
-    return audit["banner"]["raw"], lists
+    identification = audit["banner"]["raw"]
+    if not isinstance(identification, str) or not identification:
+        raise TypeError("banner.raw string")
+    for key, names in lists.items():
+        # An empty list or a name that is not text would pass the never-offered rule while saying nothing.
+        if not names or not all(isinstance(name, str) and name for name in names):
+            raise TypeError(f"non-empty {SSH_AUDIT_LISTS[key]} list of algorithm names")
+    return identification, lists
 
 
 def _protocol(identification):
@@ -201,12 +208,13 @@ def never_offered(identification, lists):
         found.append(f"identification: {what}{identification!r}")
     rules = {
         "kex": lambda name: name.startswith("gss-"),
-        "hostKeys": lambda name: name in ("ssh-dss", "ssh-dss-cert-v01@openssh.com"),
+        "hostKeys": lambda name: name.startswith("ssh-dss"),
         "ciphers": lambda name: name == "none" or name.endswith("-cbc") or name.startswith(("arcfour", "3des")),
         "macs": lambda name: name == "none" or "md5" in name,
     }
     for key, forbidden in rules.items():
-        found.extend(f"{key}: {name}" for name in lists.get(key, []) if forbidden(name))
+        # A vendor suffix (rijndael-cbc@lysator.liu.se) names the same algorithm as the bare name.
+        found.extend(f"{key}: {name}" for name in lists.get(key, []) if forbidden(name.split("@", 1)[0]))
     return found
 
 
@@ -229,12 +237,14 @@ def _scan(server, tools, directory, out):
     for name, command in commands.items():
         try:
             result = run(command, SCAN_SECONDS)
-            output, code = result.stdout or "", result.returncode
-        except subprocess.TimeoutExpired:
-            output, code = "", None
+            output, errors, code = result.stdout or "", result.stderr or "", result.returncode
+        except subprocess.TimeoutExpired as error:
+            output, errors, code = _text(error.stdout), _text(error.stderr), None
         if out:
             with open(f"{out}.{server['id']}.{name}.txt", "w", encoding="utf-8", newline="\n") as f:
                 f.write(output)
+                if errors:
+                    f.write(f"\n--- standard error ---\n{errors}")
         try:
             reports[name] = json.loads(output)
         except ValueError:
@@ -251,6 +261,12 @@ def _scan(server, tools, directory, out):
         return None, [f"{server['id']}: terrapin-scanner's JSON has no boolean SupportsStrictKex"]
     entry["strictKex"] = terrapin["SupportsStrictKex"]
     return entry, []
+
+
+def _text(value):
+    if isinstance(value, bytes):
+        return value.decode("utf-8", "replace")
+    return value or ""
 
 
 def _differences(record, scanned):
@@ -280,6 +296,9 @@ def _write_json(path, value):
 def offers_command(options):
     directory = os.path.abspath(options.tools)
     out = os.path.abspath(options.scanned) if options.scanned else None
+    if out and os.path.normcase(out) == os.path.normcase(os.path.abspath(RECORD)):
+        print(f"audit.py: --scanned names the record {RECORD}; only --write replaces it", file=sys.stderr)
+        return 2
     with open(options.servers, encoding="utf-8") as f:
         servers = json.load(f)
     tools = load_tools()
