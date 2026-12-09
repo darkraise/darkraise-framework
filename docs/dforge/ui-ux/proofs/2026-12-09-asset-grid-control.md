@@ -1,7 +1,7 @@
 # UI proof: Asset grid control (ThumbnailGrid)
 
 **Contract:** docs/dforge/ui-ux/proofs/2026-12-09-asset-grid-control.md
-**Fingerprint:** 27a0de1394984d9a
+**Fingerprint:** 7a8a27d47070f964
 **Platform:** windows
 **Viewports:** 1280x800, 800x600
 **Themes:** dark, light
@@ -12,6 +12,10 @@ light) and a live walk by pointer and keyboard at a 1184x792 client. The judge r
 decision 2026-12-09), so the epic ends on `UI proof: pending`. The live walk found three defects, fixed in 51ecb9f2e,
 7373d1264, 694429701 and cf93c1807 and checked live again (shots 30 to 35). Not walked: Ctrl+wheel in list view, a wheel
 over a disabled grid, the code popovers, and the live walk at 800x600 (captures only there).
+
+Delta of 2026-12-09 (touch, for the App shell epic's UI-4): item UI-8, the item glyph, with its row below. Proven by
+tests and by the captures of the two new page states `glyphs` and `glyphs-list` at both viewports in dark and light;
+not walked live.
 
 ## UI/UX contract
 
@@ -33,6 +37,9 @@ over a disabled grid, the code popovers, and the live walk at 800x600 (captures 
 - **UI-6** — Whole-control states: empty shows the host's `EmptyText` centred in Body 13 `ForegroundMuted`; busy shows
   static skeleton tiles or rows and ignores input.
 - **UI-7** — Tokens only, no raw colour or size values; dark and light.
+- **UI-8** — Item glyph (`ItemGlyph`): an item the host names a glyph for shows it in its well in `ForegroundMuted`, at
+  the size of the failed glyph, in the grid and the list view; it is never passed to the thumbnail loader, also after
+  the thumbnail size changes, and its tooltip is its name alone.
 
 ### UX
 
@@ -90,6 +97,7 @@ over a disabled grid, the code popovers, and the live walk at 800x600 (captures 
 | UI-5 | pass | .dforge/ui-ux/asset-grid-control/1280x800/default_comfortable_dark_132_ThumbnailGrid__failed.png, .dforge/ui-ux/asset-grid-control/800x600/default_comfortable_light_132_ThumbnailGrid__failed.png, AFailedLoad_ShowsTheGlyphInTheWell_AndItsReasonInTheTooltip, WithoutALoader_EveryWellStaysEmpty | pending is the `still_decoding.png` row of the worst-case list |
 | UI-6 | pass | .dforge/ui-ux/asset-grid-control/1280x800/default_comfortable_dark_132_ThumbnailGrid__empty.png, .dforge/ui-ux/asset-grid-control/800x600/default_comfortable_light_132_ThumbnailGrid__busy.png, .dforge/ui-ux/asset-grid-control/live/29-light-busy-after-input.png, AGridWithoutItems_ShowsTheHostsEmptyText_OrNothing, ABusyGrid_ShowsSkeletonTiles_AndAsksForNothing, ABusyList_ShowsSkeletonRows | open: busy reserves no scrollbar strip, so skeleton tiles sit about 2 pixels from where the real tiles land |
 | UI-7 | pass | .dforge/ui-ux/asset-grid-control/1280x800/default_comfortable_dark_132_ThumbnailGrid__selected.png, .dforge/ui-ux/asset-grid-control/1280x800/default_comfortable_light_132_ThumbnailGrid__selected.png, ATile_ShowsItsWell_AndItsNameBelowIt | open: five raw geometry constants remain (list inset 2, wheel-notch floor 60, failed glyph bounds 12 and 48, default size 400 by 300); colours are all tokens |
+| UI-8 | pass | .dforge/ui-ux/asset-grid-control/1280x800/default_comfortable_dark_132_ThumbnailGrid__glyphs.png, .dforge/ui-ux/asset-grid-control/1280x800/default_comfortable_light_132_ThumbnailGrid__glyphs-list.png, .dforge/ui-ux/asset-grid-control/800x600/default_comfortable_light_132_ThumbnailGrid__glyphs.png, .dforge/ui-ux/asset-grid-control/800x600/default_comfortable_dark_132_ThumbnailGrid__glyphs-list.png, AnItemWithAGlyph_ShowsItInItsWell_AndIsNeverAskedForAThumbnail, TheGlyphDrawn_IsTheOneTheItemNames, View_ThumbnailGrid_WiresTheItemsAndTheLayout | captures and tests only, no live walk; the host picks the glyphs (the demo uses Box, Music and File) |
 | UX-1 | pass | RealizedCells_StayBoundedByTheViewport_Over150000Items, OnlyTheVisibleRows_ArePainted_Over150000Items, .dforge/ui-ux/asset-grid-control/live/19-worst-case-end.png | |
 | UX-2 | pass | ACell_AsksForItsThumbnailOnce_AfterItHasStayedRealisedFor60Milliseconds, ScrollingPast_AsksForNothing_AndLeaving_CancelsWhatWasAsked, .dforge/ui-ux/asset-grid-control/live/18-scrollbar-drag-middle.png | a thumb drag to item 77,092 loaded thumbnails only there |
 | UX-3 | pass | ChangingTheThumbnailSize_KeepsTheFirstVisibleItemAtTheTop, SwitchingTheView_KeepsTheCurrentItemWhereItWas, .dforge/ui-ux/asset-grid-control/live/07-ctrl-wheel-up-192.png | |
@@ -109,6 +117,8 @@ over a disabled grid, the code popovers, and the live walk at 800x600 (captures 
 
 - `tools/test.sh --project win32ui --timeout 900 "FullyQualifiedName~ThumbnailGrid|FullyQualifiedName~IndexRangeSet"`
   (2026-12-09, Debug): 160 total, 159 passed, 1 skipped (the Release-only timing test).
+- After the UI-8 delta: `tools/test.sh --project win32ui --timeout 900 "ThumbnailGrid"` (2026-12-09, Debug): 145 total,
+  144 passed, 1 skipped; the three new tests failed before the change (4 failures with the theory's two rows).
 - Capture comparison after the fixes: both retaken sets equal the earlier ones pixel for pixel below the title bar
   (rows 0 to 35 differ).
 - Accessibility scan: none exists for Win32UI (profile); keyboard walk and focus visibility are the UX-6 and UI-4 rows.
