@@ -445,6 +445,7 @@ public static class BehaviourSuite
         Test(Behaviour.MySql.Connecting.Mysql_connecting_select_one_from_options_and_string, "mysql"),
         Test(Behaviour.MySql.Connecting.Mysql_connecting_init_connect_autocommit_is_overridden, "mysql"),
         Test(Behaviour.MySql.Executing.Mysql_executing_select_and_parameters, "mysql"),
+        Test(Behaviour.MySql.Preparing.Mysql_preparing_every_statement_is_prepared, "mysql"),
 #endif
     ];
 

@@ -17,6 +17,9 @@ internal sealed class MySqlRowReader : RowReader
 
     private readonly MySqlConnection _connection;
     private readonly bool _binary;
+
+    // The prepared statement whose first result's column definitions are cached; null once that result is read.
+    private PreparedStatements.Entry? _statement;
     private ColumnDefinition[] _columns = [];
     private int[] _starts = [];
 
@@ -28,10 +31,11 @@ internal sealed class MySqlRowReader : RowReader
     private long _lastInsertId;
     private bool _disposed;
 
-    internal MySqlRowReader(MySqlConnection connection, bool binary)
+    internal MySqlRowReader(MySqlConnection connection, bool binary, PreparedStatements.Entry? statement = null)
     {
         _connection = connection;
         _binary = binary;
+        _statement = statement;
     }
 
     private enum State
@@ -327,6 +331,8 @@ internal sealed class MySqlRowReader : RowReader
     // column definitions.
     private async ValueTask ReadResultAsync(CancellationToken cancellationToken)
     {
+        PreparedStatements.Entry? statement = _statement;
+        _statement = null;
         ReadOnlyMemory<byte> header = await _connection
             .ReadPacketAsync(PacketKind.ResultSetHeader, cancellationToken)
             .ConfigureAwait(false);
@@ -347,16 +353,7 @@ internal sealed class MySqlRowReader : RowReader
                 return;
         }
 
-        var columns = new ColumnDefinition[count];
-        for (int i = 0; i < count; i++)
-        {
-            ReadOnlyMemory<byte> definition = await _connection
-                .ReadPacketAsync(PacketKind.ColumnDefinition, cancellationToken)
-                .ConfigureAwait(false);
-            columns[i] = ColumnDefinition.Parse(definition.Span);
-        }
-
-        _columns = columns;
+        _columns = await ReadColumnsAsync(count, statement, cancellationToken).ConfigureAwait(false);
         if (_starts.Length < count)
         {
             _starts = new int[count];
@@ -366,6 +363,67 @@ internal sealed class MySqlRowReader : RowReader
         _recordsAffected = -1;
         _lastInsertId = 0;
         _state = State.BeforeRow;
+    }
+
+    // A prepared statement's first result keeps the cached definitions whose bytes are unchanged, so a warm execute
+    // decodes no column name; any other result parses each definition.
+    private async ValueTask<ColumnDefinition[]> ReadColumnsAsync(
+        int count,
+        PreparedStatements.Entry? statement,
+        CancellationToken cancellationToken
+    )
+    {
+        ColumnDefinition[]? columns = null;
+        byte[][]? bytes = null;
+        for (int i = 0; i < count; i++)
+        {
+            ReadOnlyMemory<byte> definition = await _connection
+                .ReadPacketAsync(PacketKind.ColumnDefinition, cancellationToken)
+                .ConfigureAwait(false);
+            if (statement?.Cached(count, i, definition.Span) is { } cached)
+            {
+                if (columns is not null)
+                {
+                    columns[i] = cached;
+                    bytes![i] = statement.ColumnBytes[i];
+                }
+
+                continue;
+            }
+
+            if (columns is null)
+            {
+                columns = new ColumnDefinition[count];
+                if (statement is not null)
+                {
+                    bytes = new byte[count][];
+                    for (int j = 0; j < i; j++)
+                    {
+                        columns[j] = statement.Columns[j];
+                        bytes[j] = statement.ColumnBytes[j];
+                    }
+                }
+            }
+
+            columns[i] = ColumnDefinition.Parse(definition.Span);
+            if (bytes is not null)
+            {
+                bytes[i] = definition.ToArray();
+            }
+        }
+
+        if (statement is null)
+        {
+            return columns ?? [];
+        }
+
+        if (columns is null)
+        {
+            return count == 0 ? [] : statement.Columns;
+        }
+
+        statement.Store(columns, bytes!);
+        return columns;
     }
 
     private void EndResult(OkPacket ok, bool rows)

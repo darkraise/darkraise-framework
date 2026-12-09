@@ -21,6 +21,12 @@ internal sealed class MySqlConnection : DatabaseConnection
     private const byte ComStmtPrepare = 0x16;
     private const byte ComStmtClose = 0x19;
 
+    // ER_UNKNOWN_STMT_HANDLER, ER_NEED_REPREPARE, ER_MAX_PREPARED_STMT_COUNT_REACHED, ER_UNSUPPORTED_PS.
+    private const int UnknownStatementHandler = 1243;
+    private const int NeedReprepare = 1615;
+    private const int PreparedStatementCap = 1461;
+    private const int UnsupportedPreparedStatement = 1295;
+
     private readonly MySqlSourceOptions _options;
     private readonly Stream _stream;
     private readonly PacketReader _reader;
@@ -35,11 +41,18 @@ internal sealed class MySqlConnection : DatabaseConnection
         _options = options;
         _stream = stream;
         _reader = new PacketReader(stream, options.Limits);
+        Statements = new PreparedStatements(options.MaxAutoPrepare);
     }
 
     internal MySqlSourceOptions Options => _options;
 
     internal bool IsBroken => _broken;
+
+    internal PreparedStatements Statements { get; }
+
+    // An explicit transaction the driver opened is in progress; the server's SERVER_STATUS_IN_TRANS is not this flag,
+    // since the driver's own batch wrap sets that too.
+    internal bool InTransaction { get; set; }
 
     internal string ServerVersion { get; private set; } = "";
 
@@ -159,9 +172,11 @@ internal sealed class MySqlConnection : DatabaseConnection
         _writer.EndPacket();
     }
 
-    // Runs one caller statement and returns the reader of its answer, whose first result header is read: prepared,
-    // executed with its parameters in binary and closed (the COM_STMT_CLOSE leads the next write). Under
-    // ForceTextProtocolForTest a statement without parameters goes through COM_QUERY instead.
+    // Runs one caller statement and returns the reader of its answer, whose first result header is read: prepared
+    // once and cached (spec §3.4), executed with its parameters in binary; a statement the server refuses to prepare
+    // runs through COM_QUERY. Outside an explicit transaction a statement the server lost (1243) or wants re-prepared
+    // (1615) is prepared and run once more, since its answer began with the error and nothing reached the caller.
+    // Under ForceTextProtocolForTest a statement without parameters goes through COM_QUERY instead.
     internal async ValueTask<MySqlRowReader> ExecuteAsync(
         string sql,
         MySqlParameterWriter parameters,
@@ -169,52 +184,74 @@ internal sealed class MySqlConnection : DatabaseConnection
     )
     {
         CheckIdle();
-        byte[] text = TextCodecs.Encode(sql, "The statement");
-        bool binary = !_options.ForceTextProtocolForTest;
-        if (!binary && parameters.Count > 0)
+        if (_options.ForceTextProtocolForTest)
         {
-            throw new NotSupportedException("The text protocol carries no parameters; this statement has some.");
+            if (parameters.Count > 0)
+            {
+                throw new NotSupportedException("The text protocol carries no parameters; this statement has some.");
+            }
+
+            return await QueryReaderAsync(sql, cancellationToken).ConfigureAwait(false);
         }
 
-        try
+        for (bool rerun = false; ; rerun = true)
         {
-            _writer.Clear();
-            WritePendingCloses();
-            _writer.BeginCommand();
-            _writer.BeginPacket();
-            _writer.WriteByte(binary ? ComStmtPrepare : ComQuery);
-            _writer.WriteBytes(text);
-            _writer.EndPacket();
-            await SendWrittenAsync(cancellationToken).ConfigureAwait(false);
-            if (binary)
+            PreparedStatements.Entry statement = await PrepareAsync(sql, parameters.Count, cancellationToken)
+                .ConfigureAwait(false);
+            if (statement.IsRefused)
             {
-                uint statement = await ReadPrepareAnswerAsync(parameters.Count, cancellationToken).ConfigureAwait(false);
+                return await QueryReaderAsync(sql, cancellationToken).ConfigureAwait(false);
+            }
+
+            if (statement.ParameterCount != parameters.Count)
+            {
+                if (!statement.IsCached)
+                {
+                    _pendingCloses.Add(statement.StatementId);
+                }
+
+                throw new ArgumentException(
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"The statement has {statement.ParameterCount} parameter placeholders, but {parameters.Count} parameters were added."
+                    )
+                );
+            }
+
+            try
+            {
+                _writer.Clear();
+                WritePendingCloses();
                 _writer.BeginCommand();
                 _writer.BeginPacket();
-                parameters.WriteExecute(_writer, statement);
+                parameters.WriteExecute(_writer, statement.StatementId);
                 _writer.EndPacket();
                 await SendWrittenAsync(cancellationToken).ConfigureAwait(false);
             }
-        }
-        catch (Exception e) when (e is DatabaseConnectionException or DatabaseProtocolException or OperationCanceledException)
-        {
-            _broken = true;
-            throw;
-        }
+            catch (Exception e) when (e is DatabaseConnectionException or DatabaseProtocolException or OperationCanceledException)
+            {
+                _broken = true;
+                throw;
+            }
 
-        var reader = new MySqlRowReader(this, binary);
-        _openReader = reader;
-        try
-        {
-            await reader.StartAsync(cancellationToken).ConfigureAwait(false);
-        }
-        catch
-        {
-            _openReader = null;
-            throw;
-        }
+            if (!statement.IsCached)
+            {
+                _pendingCloses.Add(statement.StatementId);
+            }
 
-        return reader;
+            try
+            {
+                return await StartReaderAsync(binary: true, statement, cancellationToken).ConfigureAwait(false);
+            }
+            catch (DatabaseServerException e) when (e.ErrorNumber is UnknownStatementHandler or NeedReprepare)
+            {
+                Statements.Remove(statement, close: e.ErrorNumber == NeedReprepare && statement.IsCached, _pendingCloses);
+                if (rerun || InTransaction)
+                {
+                    throw;
+                }
+            }
+        }
     }
 
     // The next packet of the answer being read; a failure that leaves the protocol out of step breaks the connection.
@@ -356,6 +393,102 @@ internal sealed class MySqlConnection : DatabaseConnection
         }
     }
 
+    // The cached statement, or a new prepare: the server's statement cap (1461) evicts the cache's older half and
+    // the prepare is tried once more outside an explicit transaction; a statement without parameters the server
+    // refuses to prepare (1295) is remembered as refused. Any other refusal surfaces and leaves the connection idle.
+    private async ValueTask<PreparedStatements.Entry> PrepareAsync(
+        string sql,
+        int parameterCount,
+        CancellationToken cancellationToken
+    )
+    {
+        if (Statements.TryGet(sql, out PreparedStatements.Entry? cached) && !(cached.IsRefused && parameterCount > 0))
+        {
+            return cached;
+        }
+
+        byte[] text = TextCodecs.Encode(sql, "The statement");
+        for (bool retried = false; ; retried = true)
+        {
+            PrepareAnswer answer;
+            try
+            {
+                _writer.Clear();
+                WritePendingCloses();
+                _writer.BeginCommand();
+                _writer.BeginPacket();
+                _writer.WriteByte(ComStmtPrepare);
+                _writer.WriteBytes(text);
+                _writer.EndPacket();
+                await SendWrittenAsync(cancellationToken).ConfigureAwait(false);
+                answer = await ReadPrepareAnswerAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception e) when (e is DatabaseConnectionException or DatabaseProtocolException or OperationCanceledException)
+            {
+                _broken = true;
+                throw;
+            }
+
+            switch (answer.Error?.ErrorNumber)
+            {
+                case null:
+                    return Statements.Add(sql, answer.StatementId, answer.ParameterCount, _pendingCloses);
+                case UnsupportedPreparedStatement when parameterCount == 0:
+                    return Statements.AddRefused(sql, _pendingCloses);
+                case PreparedStatementCap when !retried && !InTransaction:
+                    Statements.EvictOlderHalf(_pendingCloses);
+                    continue;
+                default:
+                    throw ServerErrors.ToException(answer.Error!, _options, statementIndex: null);
+            }
+        }
+    }
+
+    // One statement over COM_QUERY, its rows read as text.
+    private async ValueTask<MySqlRowReader> QueryReaderAsync(string sql, CancellationToken cancellationToken)
+    {
+        byte[] text = TextCodecs.Encode(sql, "The statement");
+        try
+        {
+            _writer.Clear();
+            WritePendingCloses();
+            _writer.BeginCommand();
+            _writer.BeginPacket();
+            _writer.WriteByte(ComQuery);
+            _writer.WriteBytes(text);
+            _writer.EndPacket();
+            await SendWrittenAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception e) when (e is DatabaseConnectionException or DatabaseProtocolException or OperationCanceledException)
+        {
+            _broken = true;
+            throw;
+        }
+
+        return await StartReaderAsync(binary: false, statement: null, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async ValueTask<MySqlRowReader> StartReaderAsync(
+        bool binary,
+        PreparedStatements.Entry? statement,
+        CancellationToken cancellationToken
+    )
+    {
+        var reader = new MySqlRowReader(this, binary, statement);
+        _openReader = reader;
+        try
+        {
+            await reader.StartAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            _openReader = null;
+            throw;
+        }
+
+        return reader;
+    }
+
     // A COM_STMT_CLOSE per statement left to close; the server answers none.
     private void WritePendingCloses()
     {
@@ -373,14 +506,14 @@ internal sealed class MySqlConnection : DatabaseConnection
 
     // COM_STMT_PREPARE_OK (the status 0x00, the statement id, the column and parameter counts, a filler and the warning
     // count), then a definition per parameter and per column, which the execute's answer repeats; or the server's ERR,
-    // which leaves the connection idle. The statement is queued for closing as soon as its id is known.
-    private async ValueTask<uint> ReadPrepareAnswerAsync(int parameterCount, CancellationToken cancellationToken)
+    // which leaves the connection idle. Adding the statement to the cache is the caller's.
+    private async ValueTask<PrepareAnswer> ReadPrepareAnswerAsync(CancellationToken cancellationToken)
     {
         ReadOnlyMemory<byte> first = await _reader.ReadAsync(PacketKind.PrepareOk, cancellationToken).ConfigureAwait(false);
         ReadOnlySpan<byte> answer = first.Span;
         if (!answer.IsEmpty && answer[0] == PacketHeaders.Err)
         {
-            throw ServerErrors.ToException(ErrPacket.Parse(answer), _options, statementIndex: null);
+            return new PrepareAnswer(ErrPacket.Parse(answer), 0, 0);
         }
 
         if (answer.Length < 12 || answer[0] != PacketHeaders.Ok)
@@ -391,7 +524,6 @@ internal sealed class MySqlConnection : DatabaseConnection
         uint statement = BinaryPrimitives.ReadUInt32LittleEndian(answer[1..]);
         int columns = BinaryPrimitives.ReadUInt16LittleEndian(answer[5..]);
         int parameters = BinaryPrimitives.ReadUInt16LittleEndian(answer[7..]);
-        _pendingCloses.Add(statement);
         if (columns > _options.Limits.MaxColumns)
         {
             throw PacketReader.LimitExceeded(
@@ -408,17 +540,7 @@ internal sealed class MySqlConnection : DatabaseConnection
             await _reader.ReadAsync(PacketKind.ColumnDefinition, cancellationToken).ConfigureAwait(false);
         }
 
-        if (parameters != parameterCount)
-        {
-            throw new ArgumentException(
-                string.Create(
-                    CultureInfo.InvariantCulture,
-                    $"The statement has {parameters} parameter placeholders, but {parameterCount} parameters were added."
-                )
-            );
-        }
-
-        return statement;
+        return new PrepareAnswer(null, statement, parameters);
     }
 
     private async ValueTask<ReadOnlyMemory<byte>> WatchAsync(ValueTask<ReadOnlyMemory<byte>> read)
@@ -600,4 +722,7 @@ internal sealed class MySqlConnection : DatabaseConnection
 
     // One command's answer: the server's ERR, or null and the affected counts of its results.
     internal readonly record struct Answer(ErrPacket? Error, long AffectedRows);
+
+    // A prepare's answer: the server's ERR, or null with the statement's id and parameter count.
+    private readonly record struct PrepareAnswer(ErrPacket? Error, uint StatementId, int ParameterCount);
 }
