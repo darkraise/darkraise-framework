@@ -14,6 +14,7 @@
 | 7 | Owner 2026-12-09 (spec review, A39): every caller statement the server accepts is prepared and read through the binary protocol; COM_QUERY only for the driver's own statements, scripts and statements the server refuses to prepare | docs/dforge/plans/2026-12-09-data-mysql-driver.md | A39 | doing | - |
 | 8 | Owner decision: three imaging acceptance bench-table pins (GifCodecQa a25, WebPCodecQa a25, SimpleFormatsQa a26) fail because Task 11 removed the managed key from the data.mysql.driver rows as contract C-10 requires; exempt those rows in the three tests or change C-10 | - | - | deferred | Fable ruling task12-suite-breaker condition 2; not edited by the auto run |
 | 9 | Four tools tests pin the data.mysql.driver rows' removed managed key (C-10): test_bench_run RowTableTests real table, test_data_benchmark_rows_acceptance A1 and both A10 selection tests; exempt the rows or change C-10, as row 8 | - | - | deferred | found at Task 15's integration check; same cause as row 8; not edited by the auto run |
+| 10 | A20: after a clean reset LAST_INSERT_ID() returns the previous session's value (spec A20's last clause) | - | - | deferred | final review: QA fail, rejection upheld by the scoped re-review — spec §3.5's fallback resets every rent with COM_RESET_CONNECTION (amendments A16, A18), so no clean reset exists; the README documents that LAST_INSERT_ID() does not carry over |
 
 ## Owner report: spec §3.5's fallback (2026-12-10)
 

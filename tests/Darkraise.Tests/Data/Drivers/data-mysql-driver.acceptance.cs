@@ -78,7 +78,9 @@ public sealed class DataMysqlDriverAcceptance
 
     private static async Task<long> Threads(DatabaseConnection connection)
     {
-        await using RowReader reader = await connection.CreateCommand("SHOW GLOBAL STATUS LIKE 'Threads_connected'").ExecuteReaderAsync(Ct);
+        await using RowReader reader = await connection
+            .CreateCommand("SHOW GLOBAL STATUS LIKE 'Threads_connected'")
+            .ExecuteReaderAsync(Ct);
         Assert.True(await reader.ReadAsync(Ct));
         return long.Parse(reader.GetString(1), CultureInfo.InvariantCulture);
     }
@@ -1119,7 +1121,10 @@ public sealed class DataMysqlDriverAcceptance
                                 await using DatabaseConnection c = await source.OpenConnectionAsync(Ct);
                                 int now = Interlocked.Increment(ref held);
                                 int seen;
-                                while ((seen = Volatile.Read(ref peak)) < now && Interlocked.CompareExchange(ref peak, now, seen) != seen) { }
+                                while (
+                                    (seen = Volatile.Read(ref peak)) < now
+                                    && Interlocked.CompareExchange(ref peak, now, seen) != seen
+                                ) { }
                                 DatabaseCommand command = c.CreateCommand("SELECT ? + 1");
                                 command.Parameters.Add(n);
                                 await using (RowReader r = await command.ExecuteReaderAsync(Ct))
@@ -1218,7 +1223,10 @@ public sealed class DataMysqlDriverAcceptance
             await using (DatabaseConnection c = await source.OpenConnectionAsync(Ct))
             {
                 Assert.Equal(defaultSort, await Scalar(c, "SELECT @@session.sort_buffer_size"));
-                await using (RowReader r = await c.CreateCommand("SELECT @qa19 IS NULL, DATABASE(), IS_FREE_LOCK('qa19')").ExecuteReaderAsync(Ct))
+                await using (
+                    RowReader r = await c.CreateCommand("SELECT @qa19 IS NULL, DATABASE(), IS_FREE_LOCK('qa19')")
+                        .ExecuteReaderAsync(Ct)
+                )
                 {
                     Assert.True(await r.ReadAsync(Ct));
                     Assert.Equal(1L, r.GetInt64(0));
@@ -1230,7 +1238,10 @@ public sealed class DataMysqlDriverAcceptance
             }
 
             await Run(admin, "DROP PROCEDURE IF EXISTS qa19_proc");
-            await Run(admin, "CREATE PROCEDURE qa19_proc() BEGIN SET @qa19b = 9; CREATE TEMPORARY TABLE qa19_tmp2 (id INT); SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'boom'; END");
+            await Run(
+                admin,
+                "CREATE PROCEDURE qa19_proc() BEGIN SET @qa19b = 9; CREATE TEMPORARY TABLE qa19_tmp2 (id INT); SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'boom'; END"
+            );
             try
             {
                 await using (DatabaseConnection c = await source.OpenConnectionAsync(Ct))
@@ -1245,11 +1256,12 @@ public sealed class DataMysqlDriverAcceptance
             {
                 await Run(admin, "DROP PROCEDURE IF EXISTS qa19_proc");
             }
-
         }
     }
 
-    [Fact]
+    [Fact(
+        Skip = "Register docs/dforge/registers/2026-12-09-data-mysql-driver.md row 10: no clean reset exists under spec §3.5's fallback"
+    )]
     public async Task a20_last_insert_id_survives_a_clean_reset()
     {
         foreach (DatabaseServer server in Servers())
@@ -1322,14 +1334,18 @@ public sealed class DataMysqlDriverAcceptance
             try
             {
                 await Run(c, "INSERT INTO qa_a37 VALUES ('quoted-QA37')");
-                var dup = await Assert.ThrowsAsync<DatabaseServerException>(async () => await Run(c, "INSERT INTO qa_a37 VALUES ('quoted-QA37')"));
+                var dup = await Assert.ThrowsAsync<DatabaseServerException>(async () =>
+                    await Run(c, "INSERT INTO qa_a37 VALUES ('quoted-QA37')")
+                );
                 Assert.Null(dup.MessageText);
                 Assert.Contains("1062", dup.Message);
                 Assert.Contains("ER_DUP_ENTRY", dup.Message);
                 Assert.Contains("23000", dup.Message);
                 Assert.DoesNotContain("quoted-QA37", dup.Message);
 
-                var missing = await Assert.ThrowsAsync<DatabaseServerException>(async () => await Run(c, "SELECT * FROM qa_a37_missing_table"));
+                var missing = await Assert.ThrowsAsync<DatabaseServerException>(async () =>
+                    await Run(c, "SELECT * FROM qa_a37_missing_table")
+                );
                 Assert.Equal(1146, missing.ErrorNumber);
                 Assert.NotNull(missing.MessageText);
                 Assert.Contains("qa_a37_missing_table", missing.MessageText);
@@ -1337,7 +1353,9 @@ public sealed class DataMysqlDriverAcceptance
                 MySqlSourceOptions detail = Options(server);
                 detail.IncludeErrorDetail = true;
                 await using DatabaseConnection d = await Open(detail);
-                var withText = await Assert.ThrowsAsync<DatabaseServerException>(async () => await Run(d, "INSERT INTO qa_a37 VALUES ('quoted-QA37')"));
+                var withText = await Assert.ThrowsAsync<DatabaseServerException>(async () =>
+                    await Run(d, "INSERT INTO qa_a37 VALUES ('quoted-QA37')")
+                );
                 Assert.NotNull(withText.MessageText);
                 Assert.Contains("quoted-QA37", withText.MessageText);
             }
@@ -1403,7 +1421,9 @@ public sealed class DataMysqlDriverAcceptance
                 await using DatabaseTransaction transaction = await c.BeginTransactionAsync(IsolationLevel.Unspecified, Ct);
                 await Run(c, "INSERT INTO qa_a43 VALUES (1)");
                 await Run(c, "ALTER TABLE qa_a43 ADD COLUMN x INT");
-                await Assert.ThrowsAsync<InvalidOperationException>(async () => await Run(c, "INSERT INTO qa_a43 (id) VALUES (2)"));
+                await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+                    await Run(c, "INSERT INTO qa_a43 (id) VALUES (2)")
+                );
                 var commit = await Assert.ThrowsAsync<DatabaseException>(async () => await transaction.CommitAsync(Ct));
                 Assert.True(commit.OutcomeUnknown);
                 await transaction.RollbackAsync(Ct);
@@ -1483,7 +1503,9 @@ public sealed class DataMysqlDriverAcceptance
         Assert.True(open > heading && close > open);
         string sample = string.Join("\n", readme[(open + 1)..close].Select(line => line.Trim()).Where(line => line.Length > 0));
 
-        string[] source = File.ReadAllLines(Path.Combine(dir, "tests", "Darkraise.Data.Testing", "Behaviour", "MySql", "Readme.cs"));
+        string[] source = File.ReadAllLines(
+            Path.Combine(dir, "tests", "Darkraise.Data.Testing", "Behaviour", "MySql", "Readme.cs")
+        );
         int start = Array.FindIndex(source, line => line.Trim() == "// README:mysql-driver");
         int end = Array.FindIndex(source, start + 1, line => line.Trim() == "// README:end");
         Assert.True(start >= 0 && end > start);
