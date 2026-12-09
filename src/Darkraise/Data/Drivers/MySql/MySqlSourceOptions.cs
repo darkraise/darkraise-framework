@@ -70,7 +70,10 @@ public sealed class MySqlSourceOptions
     /// <summary>How often the pool closes idle connections past their timeout. Default 10 seconds.</summary>
     public TimeSpan ConnectionPruningInterval { get; set; } = TimeSpan.FromSeconds(10);
 
-    /// <summary>Whether a pooled connection's session state is reset before it is rented again. Default true.</summary>
+    /// <summary>
+    /// Whether a pooled connection that ran any statement has its session state reset, in the same write as the first
+    /// command of its next rent. Default true.
+    /// </summary>
     public bool ConnectionReset { get; set; } = true;
 
     /// <summary>
@@ -114,10 +117,6 @@ public sealed class MySqlSourceOptions
 
     // Runs every statement through COM_QUERY and the text protocol.
     internal bool ForceTextProtocolForTest { get; set; }
-
-    // Benchmark measurement of spec §3.5's fallback: before every command the statement cache is cleared and the
-    // command's first write is led by the per-rent reset, whose answers are read and ignored.
-    internal bool PrependResetForTest { get; set; }
 
     // The socket's send and receive buffer sizes, set before it connects.
     internal int? SocketBufferSize { get; set; }
@@ -313,7 +312,6 @@ public sealed class MySqlSourceOptions
             WriteObserver = WriteObserver,
             BeforeKillForTest = BeforeKillForTest,
             ForceTextProtocolForTest = ForceTextProtocolForTest,
-            PrependResetForTest = PrependResetForTest,
             SocketBufferSize = SocketBufferSize,
         };
 

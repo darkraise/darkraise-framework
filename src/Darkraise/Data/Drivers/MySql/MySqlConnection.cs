@@ -43,7 +43,7 @@ internal sealed class MySqlConnection : DatabaseConnection
     private MySqlRowReader? _openReader;
     private int _disposed;
     private bool _broken;
-    private bool _resetForTest;
+    private string? _brokenReason;
     private MySqlTransaction? _transaction;
     private readonly CommandCancellation _cancellation;
     private TimeSpan _commandTimeout;
@@ -53,6 +53,15 @@ internal sealed class MySqlConnection : DatabaseConnection
 
     // The answers of the transaction prefix BeginWrite put ahead of the pending write.
     private int _prefixAnswers;
+
+    // Spec §3.5's per-rent reset (the fallback ruled for Task 10): a caller statement answered since the last reset,
+    // the first answer that says what it left (a tracker entry or an ERR), a schema change the reset cannot undo, the
+    // reset owed to the next command, and the answers of the reset BeginWrite put ahead of the pending write.
+    private bool _usedSinceReset;
+    private string? _useCause;
+    private bool _schemaChanged;
+    private bool _resetPending;
+    private int _resetAnswers;
 
     private MySqlConnection(Stream stream, MySqlSourceOptions options)
     {
@@ -113,6 +122,9 @@ internal sealed class MySqlConnection : DatabaseConnection
 
     internal bool ActivateAllRolesOnLogin { get; private set; }
 
+    // The pool driver of a pooled connection, which counts its resets.
+    internal MySqlPoolDriver? PoolDriver { get; set; }
+
     // The wrap of the batch whose answers are being read, which watches every OK packet for an implicit commit.
     internal BatchWrap? Wrap { get; set; }
 
@@ -148,8 +160,12 @@ internal sealed class MySqlConnection : DatabaseConnection
     private static TimeSpan Bounded(TimeSpan timeout) => timeout > TimeSpan.Zero ? timeout : Timeout.InfiniteTimeSpan;
 
     // A connection over a stream already past the session setup, for tests.
-    internal static MySqlConnection ForStream(Stream stream, MySqlSourceOptions options, bool rollbackOnTimeout = false) =>
-        new(stream, options) { RollbackOnTimeout = rollbackOnTimeout };
+    internal static MySqlConnection ForStream(
+        Stream stream,
+        MySqlSourceOptions options,
+        bool rollbackOnTimeout = false,
+        bool activateAllRoles = false
+    ) => new(stream, options) { RollbackOnTimeout = rollbackOnTimeout, ActivateAllRolesOnLogin = activateAllRoles };
 
     internal static async ValueTask<MySqlConnection> OpenAsync(
         MySqlSourceOptions options,
@@ -283,10 +299,18 @@ internal sealed class MySqlConnection : DatabaseConnection
     // Timeout, past either its query is killed and the rest read within Cancellation Timeout more, else the connection
     // breaks; then a transaction still open, the driver's or one the server reports (a caller's BEGIN or XA START), is
     // rolled back and autocommit restored. A ROLLBACK the server refuses (an XA branch still active, 1399) breaks the
-    // connection. Returns whether the connection is idle; every failure is logged.
+    // connection. Then a connection that ran a caller statement owes its next command the reset. Returns whether the
+    // connection is idle; every failure is logged.
     internal async ValueTask<bool> ReturnToIdleAsync()
     {
         _lease++;
+        await BringToIdleAsync().ConfigureAwait(false);
+        OweReset();
+        return IsIdle;
+    }
+
+    private async ValueTask BringToIdleAsync()
+    {
         if (_openReader is { } reader)
         {
             try
@@ -307,7 +331,7 @@ internal sealed class MySqlConnection : DatabaseConnection
             if (transaction is { PrefixPending: true } && (StatusFlags & ServerStatus.InTransaction) == 0)
             {
                 // Nothing of the transaction reached the server.
-                return IsIdle;
+                return;
             }
 
             try
@@ -331,8 +355,29 @@ internal sealed class MySqlConnection : DatabaseConnection
                 DriverLog.ReturnFailed(_options, "its ROLLBACK failed", e);
             }
         }
+    }
 
-        return IsIdle;
+    // Spec §3.5's per-rent reset: COM_RESET_CONNECTION frees every prepared statement, so the cache and the closes left
+    // to send go now and the next command prepares again. Nothing short of COM_CHANGE_USER unselects a database, so a
+    // caller's USE with no options database to restore closes the connection instead.
+    private void OweReset()
+    {
+        if (!_usedSinceReset || !_options.ConnectionReset || _broken || IsClosed)
+        {
+            return;
+        }
+
+        if (_schemaChanged && string.IsNullOrEmpty(_options.Database))
+        {
+            _broken = true;
+            _brokenReason = "a statement changed its default database, which no Database option can restore";
+            DriverLog.ReturnFailed(_options, _brokenReason, exception: null);
+            return;
+        }
+
+        _resetPending = true;
+        Statements.Clear();
+        _pendingCloses.Clear();
     }
 
     // Why the pool must not hand the connection out: it broke, or it is readable while idle (the server closed it, or
@@ -340,7 +385,7 @@ internal sealed class MySqlConnection : DatabaseConnection
     internal bool Unusable([NotNullWhen(true)] out string? reason)
     {
         reason =
-            _broken ? "the connection broke"
+            _broken ? _brokenReason ?? "the connection broke"
             : IsClosed ? "the connection was closed"
             : _reader.HasBuffered ? "the server sent a message while it was idle"
             : null;
@@ -620,6 +665,7 @@ internal sealed class MySqlConnection : DatabaseConnection
             _cancellation.Observed(errorNumber: null);
             Wrap?.Observe(ok);
             _transaction?.State.Answered(ok, index);
+            Used(ok, index);
         }
         else
         {
@@ -633,9 +679,34 @@ internal sealed class MySqlConnection : DatabaseConnection
         }
     }
 
+    // A caller's answer: the session ran something since its last reset. A state-change or schema entry is the first
+    // thing the reset's log line names; a schema entry with no options database to restore closes the connection.
+    private void Used(OkPacket ok, int statementIndex)
+    {
+        _usedSinceReset = true;
+        foreach (SessionStateEntry entry in ok.SessionState)
+        {
+            if (entry.Type is not (SessionTrack.StateChange or SessionTrack.Schema))
+            {
+                continue;
+            }
+
+            _schemaChanged |= entry.Type == SessionTrack.Schema;
+            _useCause ??= string.Create(
+                CultureInfo.InvariantCulture,
+                $"statement {statementIndex} left the tracker entry {(entry.Type == SessionTrack.Schema ? "schema" : "state change")}"
+            );
+        }
+    }
+
     // The ERR answering the caller's statement at the given index.
     internal void ObserveFailure(ErrPacket error, int statementIndex)
     {
+        _usedSinceReset = true;
+        _useCause ??= string.Create(
+            CultureInfo.InvariantCulture,
+            $"statement {statementIndex} failed with error {error.ErrorNumber}"
+        );
         _cancellation.Observed(error.ErrorNumber);
         _transaction?.State.Failed(error.ErrorNumber, statementIndex);
     }
@@ -704,12 +775,14 @@ internal sealed class MySqlConnection : DatabaseConnection
         LastSessionState.Clear();
         int prefix = _prefixAnswers;
         _prefixAnswers = 0;
+        int reset = _resetAnswers;
+        _resetAnswers = 0;
         try
         {
             await _send
                 .SendAsync(
                     _writer.Written,
-                    new AnswerCount(_reader, results + prefix, prepares),
+                    new AnswerCount(_reader, results + reset + prefix, prepares),
                     CommandTimeout,
                     cancellationToken
                 )
@@ -743,6 +816,11 @@ internal sealed class MySqlConnection : DatabaseConnection
 
         byte answer = _writer.SequenceId;
         _writer.Clear();
+        if (reset > 0)
+        {
+            await ReadResetAsync(reset, cancellationToken).ConfigureAwait(false);
+        }
+
         if (prefix > 0)
         {
             // The transaction's prefix leads the write, so its answers come first.
@@ -752,11 +830,12 @@ internal sealed class MySqlConnection : DatabaseConnection
         _reader.SequenceId = answer;
     }
 
-    // Starts a write led by the statement closes still to send, then by the transaction's prefix when no command of
-    // the transaction has been sent yet.
+    // Starts a write led by the reset owed since the last return, then by the statement closes still to send, then by
+    // the transaction's prefix when no command of the transaction has been sent yet.
     internal void BeginWrite()
     {
         _writer.Clear();
+        _resetAnswers = _resetPending ? WriteReset() : 0;
         WritePendingCloses();
         _prefixAnswers = 0;
         if (_transaction is { PrefixPending: true } transaction)
@@ -1058,17 +1137,12 @@ internal sealed class MySqlConnection : DatabaseConnection
             try
             {
                 BeginWrite();
-                int resetAnswers = WriteResetForTest();
                 _writer.BeginCommand();
                 _writer.BeginPacket();
                 _writer.WriteByte(ComStmtPrepare);
                 _writer.WriteBytes(text);
                 _writer.EndPacket();
-                await SendWrittenAsync(resetAnswers, prepares: 1, several: false, cancellationToken).ConfigureAwait(false);
-                for (int i = 0; i < resetAnswers; i++)
-                {
-                    await ReadAnswerAsync(null, cancellationToken).ConfigureAwait(false);
-                }
+                await SendWrittenAsync(0, prepares: 1, several: false, cancellationToken).ConfigureAwait(false);
 
                 _reader.SequenceId = 1;
                 answer = await ReadPrepareAnswerAsync(cancellationToken).ConfigureAwait(false);
@@ -1235,7 +1309,6 @@ internal sealed class MySqlConnection : DatabaseConnection
         try
         {
             BeginWrite();
-            int resetAnswers = WriteResetForTest();
             byte[] sequences = new byte[cold.Count];
             for (int k = 0; k < cold.Count; k++)
             {
@@ -1247,11 +1320,7 @@ internal sealed class MySqlConnection : DatabaseConnection
                 sequences[k] = _writer.SequenceId;
             }
 
-            await SendWrittenAsync(resetAnswers, cold.Count, several: false, cancellationToken).ConfigureAwait(false);
-            for (int i = 0; i < resetAnswers; i++)
-            {
-                await ReadAnswerAsync(null, cancellationToken).ConfigureAwait(false);
-            }
+            await SendWrittenAsync(0, cold.Count, several: false, cancellationToken).ConfigureAwait(false);
 
             for (int k = 0; k < cold.Count; k++)
             {
@@ -1336,31 +1405,19 @@ internal sealed class MySqlConnection : DatabaseConnection
         return reader;
     }
 
-    // Test use only (PrependResetForTest): the reset frees every prepared statement, so the cache and the closes left
-    // to send are dropped, and the next prepare's write is led by the reset.
-    internal void PrependResetForTest()
+    // Spec §3.5's per-rent reset: COM_RESET_CONNECTION, the session setup's statements (it took the character set and
+    // the pinned variables from the globals), COM_INIT_DB with the options' database (it keeps a database the caller
+    // selected), then the role statement login would run (it keeps the active role). It releases table, GET_LOCK and
+    // backup locks itself, so no UNLOCK statement follows. Returns the answers it adds.
+    private int WriteReset()
     {
-        Statements.Clear();
-        _pendingCloses.Clear();
-        _resetForTest = true;
-    }
-
-    // The per-rent reset of spec §3.5's fallback, when PrependResetForTest asked for it; returns the answers it adds.
-    private int WriteResetForTest()
-    {
-        if (!_resetForTest)
-        {
-            return 0;
-        }
-
-        _resetForTest = false;
         _writer.BeginCommand();
         _writer.BeginPacket();
         _writer.WriteByte(ComResetConnection);
         _writer.EndPacket();
         WriteQuery(SessionSetup.Names);
         WriteQuery(SessionSetup.Settings);
-        int answers = 3;
+        int answers = 4;
         if (!string.IsNullOrEmpty(_options.Database))
         {
             _writer.BeginCommand();
@@ -1371,8 +1428,33 @@ internal sealed class MySqlConnection : DatabaseConnection
             answers++;
         }
 
-        WriteQuery("SET ROLE DEFAULT");
-        return answers + 1;
+        WriteQuery(ActivateAllRolesOnLogin ? "SET ROLE ALL" : "SET ROLE DEFAULT");
+        return answers;
+    }
+
+    // The reset's answers lead the write's. Once it is sent the session is clean; a refused part leaves the session's
+    // state unknown while the command behind it may have run, so the connection breaks with the outcome unknown.
+    private async ValueTask ReadResetAsync(int answers, CancellationToken cancellationToken)
+    {
+        _resetPending = false;
+        DriverLog.Reset(_options, _useCause);
+        _usedSinceReset = false;
+        _useCause = null;
+        _schemaChanged = false;
+        PoolDriver?.CountReset();
+        for (int i = 0; i < answers; i++)
+        {
+            if ((await ReadAnswerAsync(null, cancellationToken).ConfigureAwait(false)).Error is { } refused)
+            {
+                _broken = true;
+                throw new DatabaseConnectionException(
+                    $"The server refused the session reset sent ahead of the command ({ServerErrors.Describe(refused)}); the command may have run, so the connection is closed.",
+                    isTransient: false,
+                    outcomeUnknown: true,
+                    ServerError(refused, statementIndex: null)
+                );
+            }
+        }
     }
 
     // A COM_STMT_CLOSE per statement left to close; the server answers none.
