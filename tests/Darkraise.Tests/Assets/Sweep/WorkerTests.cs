@@ -38,6 +38,7 @@ public sealed class WorkerTests
     [InlineData("bmp", true)]
     [InlineData("gltf", true)]
     [InlineData("glb", true)]
+    [InlineData("obj", true)]
     [InlineData("dds", false)]
     [InlineData("fbx", false)]
     [InlineData("nothing", false)]
