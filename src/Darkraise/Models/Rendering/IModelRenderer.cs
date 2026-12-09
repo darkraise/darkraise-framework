@@ -17,7 +17,13 @@ public interface IModelRenderer
     /// <param name="target">A <see cref="PixelFormat.Bgra8"/> buffer, sRGB with straight alpha.</param>
     /// <param name="options">The background and quality.</param>
     /// <param name="cancellationToken">Stops the frame; the target then holds a partial frame.</param>
-    void Render(IPreparedModel model, ModelCamera camera, PixelBuffer target, RenderOptions options, CancellationToken cancellationToken = default);
+    void Render(
+        IPreparedModel model,
+        ModelCamera camera,
+        PixelBuffer target,
+        RenderOptions options,
+        CancellationToken cancellationToken = default
+    );
 }
 
 /// <summary>A model readied for one renderer.</summary>
@@ -28,4 +34,7 @@ public interface IPreparedModel : IDisposable
 
     /// <summary>The number of triangles drawn, each instance of a mesh counted.</summary>
     long TriangleCount { get; }
+
+    /// <summary>What the renderer left out while preparing, such as a texture it could not decode, and why.</summary>
+    ModelLoadReport Report { get; }
 }

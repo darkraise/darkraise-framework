@@ -1,4 +1,5 @@
 using System.Numerics;
+using Darkraise.Imaging.Codecs;
 
 namespace Darkraise.Models.Rendering;
 
@@ -8,7 +9,7 @@ namespace Darkraise.Models.Rendering;
 /// </summary>
 internal sealed class SoftwareScene : IPreparedModel
 {
-    private SoftwareScene(SceneBuilder builder)
+    private SoftwareScene(SceneBuilder builder, SceneMaterial[] materials, ModelLoadReport report)
     {
         Positions = [.. builder.Positions];
         Normals = [.. builder.Normals];
@@ -18,8 +19,9 @@ internal sealed class SoftwareScene : IPreparedModel
         Colors = [.. builder.Colors];
         Indices = [.. builder.Indices];
         Batches = [.. builder.Batches];
-        Materials = builder.Materials;
+        Materials = materials;
         Bounds = builder.Bounds;
+        Report = report;
     }
 
     public Vector3[] Positions { get; }
@@ -38,19 +40,30 @@ internal sealed class SoftwareScene : IPreparedModel
 
     public SceneBatch[] Batches { get; }
 
-    public IReadOnlyList<ModelMaterial> Materials { get; }
+    /// <summary>The model's materials, then the default material, which batches without a material use.</summary>
+    public SceneMaterial[] Materials { get; }
 
     public ModelBounds Bounds { get; }
 
     public long TriangleCount => Indices.Length / 3;
 
+    public ModelLoadReport Report { get; }
+
     public void Dispose() { }
 
-    public static SoftwareScene Build(Model model, long maxTriangles, CancellationToken cancellationToken)
+    public static SoftwareScene Build(
+        Model model,
+        long maxTriangles,
+        CodecRegistry codecs,
+        DecodeLimits textureLimits,
+        CancellationToken cancellationToken
+    )
     {
         var builder = new SceneBuilder(model, maxTriangles, cancellationToken);
         builder.AddScene();
-        return new SoftwareScene(builder);
+        var notes = new List<ModelLoadNote>();
+        SceneMaterial[] materials = SceneMaterial.Build(model, codecs, textureLimits, notes, cancellationToken);
+        return new SoftwareScene(builder, materials, notes.Count == 0 ? ModelLoadReport.Empty : new ModelLoadReport(notes));
     }
 
     private sealed class SceneBuilder(Model model, long maxTriangles, CancellationToken cancellationToken)
@@ -71,15 +84,14 @@ internal sealed class SoftwareScene : IPreparedModel
 
         public List<SceneBatch> Batches { get; } = [];
 
-        public IReadOnlyList<ModelMaterial> Materials => model.Materials;
-
         public ModelBounds Bounds { get; private set; } = ModelBounds.Empty;
 
         public void AddScene()
         {
-            IEnumerable<int> roots = model.SceneRoots.Count > 0
-                ? model.SceneRoots
-                : Enumerable.Range(0, model.Nodes.Count).Where(node => model.Nodes[node].Parent < 0);
+            IEnumerable<int> roots =
+                model.SceneRoots.Count > 0
+                    ? model.SceneRoots
+                    : Enumerable.Range(0, model.Nodes.Count).Where(node => model.Nodes[node].Parent < 0);
             var visited = new bool[model.Nodes.Count];
             var pending = new Stack<(int Node, Matrix4x4 Parent)>();
             foreach (int root in roots.Reverse())
@@ -115,7 +127,13 @@ internal sealed class SoftwareScene : IPreparedModel
             }
         }
 
-        private void AddPrimitive(MeshPrimitive primitive, Matrix4x4 world, Matrix4x4 normalTransform, bool mirrored, int triangles)
+        private void AddPrimitive(
+            MeshPrimitive primitive,
+            Matrix4x4 world,
+            Matrix4x4 normalTransform,
+            bool mirrored,
+            int triangles
+        )
         {
             int first = Positions.Count;
             ReadOnlySpan<Vector3> positions = primitive.Positions.Span;
@@ -148,7 +166,7 @@ internal sealed class SoftwareScene : IPreparedModel
                 Indices.Add(first + (int)indices[t + (mirrored ? 1 : 2)]);
             }
 
-            int? material = primitive.Material is int m && (uint)m < (uint)model.Materials.Count ? m : null;
+            int material = primitive.Material is int m && (uint)m < (uint)model.Materials.Count ? m : model.Materials.Count;
             Batches.Add(
                 new SceneBatch(
                     (Indices.Count / 3) - triangles,
@@ -174,7 +192,7 @@ internal sealed class SoftwareScene : IPreparedModel
 internal readonly record struct SceneBatch(
     int FirstTriangle,
     int TriangleCount,
-    int? Material,
+    int Material,
     bool HasNormals,
     bool HasTangents,
     bool HasColors,

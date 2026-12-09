@@ -1,3 +1,4 @@
+using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Pixels;
 
 namespace Darkraise.Models.Rendering;
@@ -8,12 +9,19 @@ public sealed class SoftwareRenderer : IModelRenderer
     /// <summary>The most triangles a prepared scene may draw, each instance counted; a larger one is refused.</summary>
     public long MaxTriangles { get; init; } = 16_777_216;
 
+    /// <summary>The codecs that decode texture images.</summary>
+    public CodecRegistry Codecs { get; init; } = CodecRegistry.CreateDefault();
+
+    /// <summary>The limits each texture image is decoded under; an image past them is drawn without, and reported.</summary>
+    public DecodeLimits TextureLimits { get; init; } =
+        DecodeLimits.Default with { MaxWidth = 16_384, MaxHeight = 16_384, MaxPixels = 67_108_864 };
+
     /// <inheritdoc/>
     /// <exception cref="ModelLimitExceededException">The scene draws more than <see cref="MaxTriangles"/> triangles.</exception>
     public IPreparedModel Prepare(Model model, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(model);
-        return SoftwareScene.Build(model, MaxTriangles, cancellationToken);
+        return SoftwareScene.Build(model, MaxTriangles, Codecs, TextureLimits, cancellationToken);
     }
 
     /// <inheritdoc/>

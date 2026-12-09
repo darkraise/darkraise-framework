@@ -44,7 +44,7 @@ internal sealed class SoftwareFrame
     private readonly float _guardX;
     private readonly float _guardY;
     private readonly Vector4[] _clip;
-    private readonly Vector4[] _baseColors;
+    private readonly SceneMaterial[] _materials;
     private Chunk[] _chunks = [];
 
     private SoftwareFrame(SoftwareScene scene, ModelCamera camera, PixelBuffer target, RenderOptions options)
@@ -59,7 +59,7 @@ internal sealed class SoftwareFrame
         _guardX = (float)(1 + (2 * GuardPixels / _width));
         _guardY = (float)(1 + (2 * GuardPixels / _height));
         _clip = new Vector4[scene.Positions.Length];
-        _baseColors = [.. scene.Batches.Select(batch => Material(batch).BaseColorFactor)];
+        _materials = [.. scene.Batches.Select(batch => scene.Materials[batch.Material])];
         ViewProjection = camera.View * camera.Projection((float)_width / _height);
     }
 
@@ -83,9 +83,6 @@ internal sealed class SoftwareFrame
         frame.DrawTiles(parallel);
     }
 
-    private ModelMaterial Material(SceneBatch batch) => batch.Material is int index ? _scene.Materials[index] : DefaultMaterial;
-
-    private static readonly ModelMaterial DefaultMaterial = new();
 
     private void TransformVertices(ParallelOptions parallel)
     {
@@ -162,7 +159,7 @@ internal sealed class SoftwareFrame
         int out2 = Outcode(c2);
         if ((out0 & out1 & out2 & ViewPlanes) != 0)
             return;
-        bool doubleSided = Material(_scene.Batches[batch]).DoubleSided;
+        bool doubleSided = _materials[batch].DoubleSided;
         var source = new SourceTriangle(i0, i1, i2, batch, doubleSided);
         int crossed = (out0 | out1 | out2) & ClipPlanes;
         if (crossed == 0)
@@ -451,26 +448,69 @@ internal sealed class SoftwareFrame
 
     private void Shade(Chunk chunk, in RasterTriangle t, int x, int y, Span<byte> pixel)
     {
-        long px = ((long)x * Subpixel) + HalfPixel;
-        long py = ((long)y * Subpixel) + HalfPixel;
-        double w0 = new Edge(t.X1, t.Y1, t.X2, t.Y2, px, py).Start * (double)t.InverseW0;
-        double w1 = new Edge(t.X2, t.Y2, t.X0, t.Y0, px, py).Start * (double)t.InverseW1;
-        double w2 = new Edge(t.X0, t.Y0, t.X1, t.Y1, px, py).Start * (double)t.InverseW2;
-        double sum = w0 + w1 + w2;
-        var weights = new Vector3((float)(w0 / sum), (float)(w1 / sum), (float)(w2 / sum));
-        if (t.Corners >= 0)
-        {
-            CornerWeights corners = chunk.Corners[t.Corners];
-            weights = (corners.A * weights.X) + (corners.B * weights.Y) + (corners.C * weights.Z);
-        }
-
-        Vector4[] colors = _scene.Colors;
-        Vector4 color = (colors[t.I0] * weights.X) + (colors[t.I1] * weights.Y) + (colors[t.I2] * weights.Z);
-        color *= _baseColors[t.Batch];
+        Barycentrics at = Interpolate(chunk, in t, x, y);
+        SceneMaterial material = _materials[t.Batch];
+        Vector4 color = at.Of(_scene.Colors, in t) * material.BaseColorFactor;
+        if (material.BaseColor is { } baseColor)
+            color *= Sample(baseColor, at, in t);
         pixel[0] = SrgbEncoding.Encode(color.Z);
         pixel[1] = SrgbEncoding.Encode(color.Y);
         pixel[2] = SrgbEncoding.Encode(color.X);
         pixel[3] = 255;
+    }
+
+    private Vector4 Sample(TextureBinding binding, Barycentrics at, in RasterTriangle t)
+    {
+        Vector2[] uvs = binding.TexCoord == 0 ? _scene.TexCoords0 : _scene.TexCoords1;
+        var u0 = uvs[t.I0];
+        var u1 = uvs[t.I1];
+        var u2 = uvs[t.I2];
+        Vector2 uv = (u0 * at.Weights.X) + (u1 * at.Weights.Y) + (u2 * at.Weights.Z);
+        Vector2 perX = (u0 * at.PerPixelX.X) + (u1 * at.PerPixelX.Y) + (u2 * at.PerPixelX.Z);
+        Vector2 perY = (u0 * at.PerPixelY.X) + (u1 * at.PerPixelY.Y) + (u2 * at.PerPixelY.Z);
+        return binding.Texture.Sample(uv, perX, perY, binding.Sampler);
+    }
+
+    // The perspective-correct weights of the source triangle's vertices at the pixel centre, and their change per pixel
+    // across and down: the clipped corners' weights a_i = λ_i / w_i normalised by their sum, differentiated by the quotient rule.
+    private static Barycentrics Interpolate(Chunk chunk, in RasterTriangle t, int x, int y)
+    {
+        long px = ((long)x * Subpixel) + HalfPixel;
+        long py = ((long)y * Subpixel) + HalfPixel;
+        var e0 = new Edge(t.X1, t.Y1, t.X2, t.Y2, px, py);
+        var e1 = new Edge(t.X2, t.Y2, t.X0, t.Y0, px, py);
+        var e2 = new Edge(t.X0, t.Y0, t.X1, t.Y1, px, py);
+        double scale = 1.0 / t.Area;
+        double s0 = scale * t.InverseW0;
+        double s1 = scale * t.InverseW1;
+        double s2 = scale * t.InverseW2;
+        double a0 = e0.Start * s0, a1 = e1.Start * s1, a2 = e2.Start * s2;
+        double ax0 = e0.StepX * s0, ax1 = e1.StepX * s1, ax2 = e2.StepX * s2;
+        double ay0 = e0.StepY * s0, ay1 = e1.StepY * s1, ay2 = e2.StepY * s2;
+        double q = a0 + a1 + a2;
+        double qx = ax0 + ax1 + ax2;
+        double qy = ay0 + ay1 + ay2;
+        double q2 = q * q;
+        var weights = new Vector3((float)(a0 / q), (float)(a1 / q), (float)(a2 / q));
+        var perX = new Vector3(
+            (float)(((ax0 * q) - (a0 * qx)) / q2),
+            (float)(((ax1 * q) - (a1 * qx)) / q2),
+            (float)(((ax2 * q) - (a2 * qx)) / q2)
+        );
+        var perY = new Vector3(
+            (float)(((ay0 * q) - (a0 * qy)) / q2),
+            (float)(((ay1 * q) - (a1 * qy)) / q2),
+            (float)(((ay2 * q) - (a2 * qy)) / q2)
+        );
+        if (t.Corners >= 0)
+        {
+            CornerWeights corners = chunk.Corners[t.Corners];
+            weights = corners.Map(weights);
+            perX = corners.Map(perX);
+            perY = corners.Map(perY);
+        }
+
+        return new Barycentrics(weights, perX, perY);
     }
 
     private readonly record struct SourceTriangle(int I0, int I1, int I2, int Batch, bool DoubleSided);
@@ -479,7 +519,17 @@ internal sealed class SoftwareFrame
 
     private readonly record struct Corner(int X, int Y, float Z, float InverseW);
 
-    private readonly record struct CornerWeights(Vector3 A, Vector3 B, Vector3 C);
+    private readonly record struct CornerWeights(Vector3 A, Vector3 B, Vector3 C)
+    {
+        public Vector3 Map(Vector3 weights) => (A * weights.X) + (B * weights.Y) + (C * weights.Z);
+    }
+
+    /// <summary>Weights of the source triangle's three vertices, and their change per pixel across and down the image.</summary>
+    private readonly record struct Barycentrics(Vector3 Weights, Vector3 PerPixelX, Vector3 PerPixelY)
+    {
+        public Vector4 Of(Vector4[] values, in RasterTriangle t) =>
+            (values[t.I0] * Weights.X) + (values[t.I1] * Weights.Y) + (values[t.I2] * Weights.Z);
+    }
 
     /// <summary>
     /// The edge function from (ax, ay) to (bx, by) in subpixels: positive inside a triangle of positive doubled area,
