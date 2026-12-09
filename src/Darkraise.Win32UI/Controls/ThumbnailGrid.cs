@@ -963,7 +963,7 @@ public class ThumbnailGrid : Control, IScrollable, IFrameTickable
             return;
         }
 
-        _tooltip ??= new Tooltip();
+        _tooltip ??= new ItemTooltip();
         if (ReferenceEquals(_tooltip.Target, this) && _tooltipIndex == _hovered && _tooltip.Text == text)
             return;
 
@@ -971,6 +971,15 @@ public class ThumbnailGrid : Control, IScrollable, IFrameTickable
         _tooltip.Text = text;
         _tooltip.Target = this;
         _tooltip.BeginHover(); // attached under the pointer: its MouseEntered has already passed
+    }
+
+    /// <summary>
+    /// Closes without the leave fade. A tooltip opened again while its window fades out reuses that window, which
+    /// keeps the previous item's size and place.
+    /// </summary>
+    private sealed class ItemTooltip : Tooltip
+    {
+        protected override bool AnimateTransitions => false;
     }
 
     protected internal override void OnMouseDown(MouseButton button, int x, int y)
