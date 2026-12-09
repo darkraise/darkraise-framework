@@ -3,7 +3,7 @@
 # in a real window. Windows only (Git Bash): from any other system the scenes run on a hosted Windows runner through
 # tools/ci-dispatch.sh --expect-step "Fixed scenes" scenes=true.
 #
-#   tools/scenes.sh [scene ids] [--frames N] [--jit] [--out DIR] [--machine NAME]
+#   tools/scenes.sh [scene ids] [--frames N] [--jit] [--out DIR] [--machine NAME] [--keep] [--from FILE]
 #
 #   tools/scenes.sh                          every scene of the catalog
 #   tools/scenes.sh cards-50,list-scroll     only these scenes (one comma-separated argument)
@@ -11,14 +11,21 @@
 #   tools/scenes.sh --jit                    build and run under the JIT: a check that it works, its figures do not count
 #   tools/scenes.sh --out DIR                where scenes.json and scenes.txt are written (default artifacts/scenes)
 #   tools/scenes.sh --machine NAME           the machine named in the report (a GitHub runner is always "hosted")
+#   tools/scenes.sh --keep --machine NAME    run every scene, then append the report to the kept baselines
+#   tools/scenes.sh --keep --from FILE       append an earlier report (a scenes-report artifact) instead; any system
+#
+# --keep needs python3 and keeps only a whole default NativeAOT run (tools/scenes/keep.py): the baselines are
+# tests/Darkraise.Win32UI.Scenes/results.jsonl, or the file DARKRAISE_SCENES_RESULTS names. Relative paths are read
+# from the repository root.
 #
 # Exit: the runner's code (0 every chosen scene reported, 1 a scene failed, 2 an argument the runner refused);
-# 1 when the publish or the build fails; 2 for bad usage and, off Windows, for every use.
+# 1 when the publish or the build fails or --keep refuses the report; 2 for bad usage and, off Windows, for every use
+# without --from.
 set -uo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 cd "$ROOT" || exit 1
 
-SCENES=""; FRAMES=""; JIT=""; OUT="artifacts/scenes"; MACHINE=""
+SCENES=""; FRAMES=""; JIT=""; OUT="artifacts/scenes"; MACHINE=""; KEEP=""; FROM=""
 bad_arguments() { echo "$1" >&2; exit 2; }
 needs_value() { [ $# -ge 2 ] || bad_arguments "$1 needs a value"; }
 while [ $# -gt 0 ]; do
@@ -26,12 +33,25 @@ while [ $# -gt 0 ]; do
     --frames) needs_value "$@"; FRAMES="$2"; shift 2 ;;
     --out) needs_value "$@"; OUT="$2"; shift 2 ;;
     --machine) needs_value "$@"; MACHINE="$2"; shift 2 ;;
+    --from) needs_value "$@"; FROM="$2"; shift 2 ;;
     --jit) JIT=1; shift ;;
-    -h|--help) sed -n '2,16p' "$0"; exit 0 ;;
+    --keep) KEEP=1; shift ;;
+    -h|--help) sed -n '2,23p' "$0"; exit 0 ;;
     -*) bad_arguments "unknown option: $1" ;;
     *) [ -z "$SCENES" ] || bad_arguments "the scene ids are one comma-separated argument: $1"; SCENES="$1"; shift ;;
   esac
 done
+
+[ -z "$FROM" ] || [ -n "$KEEP" ] || bad_arguments "--from FILE needs --keep"
+if [ -n "$KEEP" ]; then
+  command -v python3 >/dev/null 2>&1 || bad_arguments "--keep needs python3 on the path"
+  RESULTS="${DARKRAISE_SCENES_RESULTS:-tests/Darkraise.Win32UI.Scenes/results.jsonl}"
+  keep_report() { python3 tools/scenes/keep.py "$(winpath "$1")" "$(winpath "$RESULTS")"; }
+  if [ -n "$FROM" ]; then
+    keep_report "$FROM"
+    exit $?
+  fi
+fi
 
 if [ -z "$ON_WINDOWS" ]; then
   echo 'tools/scenes.sh runs the scenes on Windows only; from here use: tools/ci-dispatch.sh --expect-step "Fixed scenes" scenes=true' >&2
@@ -39,6 +59,7 @@ if [ -z "$ON_WINDOWS" ]; then
 fi
 
 [ "${GITHUB_ACTIONS:-}" = true ] && MACHINE=hosted
+[ -z "$KEEP" ] || [ -n "$MACHINE" ] || bad_arguments "--keep needs --machine NAME: the kept report names the machine"
 PROJECT=tests/Darkraise.Win32UI.Scenes/Darkraise.Win32UI.Scenes.csproj
 if [ -z "$JIT" ]; then
   # Published outside --out, so that directory holds the two report files and nothing else.
@@ -61,4 +82,8 @@ RUN_ARGS+=(--json "$(winpath "$OUT/scenes.json")")
 timeout 1800 "$EXE" "${RUN_ARGS[@]}" | tee "$OUT/scenes.txt"
 CODE=${PIPESTATUS[0]}
 [ "$CODE" -eq 124 ] && echo "the runner was ended by the timeout after 1800 seconds" >&2
+if [ "$CODE" -eq 0 ] && [ -n "$KEEP" ]; then
+  keep_report "$OUT/scenes.json"
+  exit $?
+fi
 exit "$CODE"

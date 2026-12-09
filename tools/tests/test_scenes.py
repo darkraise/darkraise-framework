@@ -1,3 +1,5 @@
+import importlib.util
+import json
 import os
 import re
 import stat
@@ -24,7 +26,14 @@ ARGS_ENV = "SCENES_ARGS: ${{ inputs.scenes_args }}"
 ARGS_PATTERN = "^([a-z0-9][a-z0-9-]*(,[a-z0-9][a-z0-9-]*)*)?( ?--frames [0-9]+)?$"
 
 
-class ScenesScriptTests(unittest.TestCase):
+KEEP = os.path.join(ROOT, "tools", "scenes", "keep.py")
+CATALOG = os.path.join(ROOT, "tests", "Darkraise.Win32UI.Scenes", "Scenes", "SceneCatalog.cs")
+SCENE_FRAMES = (("cards-50", 200), ("list-scroll", 200), ("animation", 200), ("code-edit-10mb", 50), ("grid-sort-100k", 50))
+
+
+class StubDotnetTestCase(unittest.TestCase):
+    """Puts a `dotnet` that only logs its arguments first on the path, so a test sees whether the script built."""
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
@@ -40,6 +49,8 @@ class ScenesScriptTests(unittest.TestCase):
     def run_script(self, *args):
         return subprocess.run(["bash", SCRIPT, *args], env=self.env, capture_output=True, text=True, timeout=120)
 
+
+class ScenesScriptTests(StubDotnetTestCase):
     @unittest.skipIf(os.name == "nt", "on Windows the script runs the scenes")
     def test_off_windows_refuses_and_builds_nothing(self):
         out = os.path.join(self.temp.name, "out")
@@ -66,6 +77,157 @@ class ScenesScriptTests(unittest.TestCase):
             ["git", "ls-files", "-s", "tools/scenes.sh"], cwd=ROOT, capture_output=True, text=True, timeout=60
         )
         self.assertTrue(listed.stdout.startswith("100755 "), listed.stdout)
+
+
+def summary(median):
+    return {"median": median, "p10": median * 0.9, "p90": median * 1.1}
+
+
+def scene_report(scene_id, frames):
+    return {
+        "id": scene_id,
+        "failed": False,
+        "error": None,
+        "controls": 100,
+        "frames": frames,
+        "warmup": 30,
+        "partialShare": 0.0,
+        "layoutPasses": 1.0,
+        "layoutShare": 0.9 if scene_id == "cards-50" else None,
+        "layout": summary(2.0),
+        "record": summary(0.0),
+        "paint": summary(3.0),
+        "present": summary(1.0),
+        "frame": summary(6.0),
+        "action": summary(2.5),
+    }
+
+
+def report(commit="0123456789abcdef0123456789abcdef01234567"):
+    return {
+        "schema": 1,
+        "build": "nativeaot",
+        "machine": "hosted",
+        "commit": commit,
+        "clientWidth": 960,
+        "clientHeight": 640,
+        "scale": 1,
+        "windows": "10.0.26100",
+        "processor": "Example CPU",
+        "processorCount": 4,
+        "softwareRender": False,
+        "scenes": [scene_report(scene_id, frames) for scene_id, frames in SCENE_FRAMES],
+    }
+
+
+def scene_of(document, scene_id):
+    return next(scene for scene in document["scenes"] if scene["id"] == scene_id)
+
+
+def load_keep():
+    spec = importlib.util.spec_from_file_location("scenes_keep", KEEP)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+class ScenesKeepTests(StubDotnetTestCase):
+    def setUp(self):
+        super().setUp()
+        self.results = os.path.join(self.temp.name, "results.jsonl")
+        self.env["DARKRAISE_SCENES_RESULTS"] = self.results
+
+    def write(self, name, document):
+        path = os.path.join(self.temp.name, name)
+        with open(path, "w", encoding="utf-8", newline="\n") as f:
+            if isinstance(document, str):
+                f.write(document)
+            else:
+                json.dump(document, f, indent=2)
+        return path
+
+    def kept_lines(self):
+        with open(self.results, encoding="utf-8") as f:
+            return f.read().splitlines()
+
+    def test_keep_from_appends_one_line(self):
+        first = report()
+        result = self.run_script("--keep", "--from", self.write("first.json", first))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        lines = self.kept_lines()
+        self.assertEqual(len(lines), 1)
+        self.assertEqual(json.loads(lines[0]), first)
+
+        second = report(commit="fedcba9876543210fedcba9876543210fedcba98")
+        result = self.run_script("--keep", "--from", self.write("second.json", second))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        lines_after = self.kept_lines()
+        self.assertEqual(len(lines_after), 2)
+        self.assertEqual(lines_after[0], lines[0])
+        self.assertEqual(json.loads(lines_after[1]), second)
+        self.assertFalse(os.path.exists(self.log), "dotnet was called")
+
+    def test_keep_refusals(self):
+        def changed(edit):
+            document = report()
+            edit(document)
+            return document
+
+        cases = {
+            "jit build": changed(lambda d: d.update(build="jit")),
+            "failed scene": changed(lambda d: scene_of(d, "list-scroll").update(failed=True, error="boom")),
+            "missing scene": changed(lambda d: d.update(scenes=[s for s in d["scenes"] if s["id"] != "animation"])),
+            "short run": changed(lambda d: scene_of(d, "code-edit-10mb").update(frames=3)),
+            "no warm-up": changed(lambda d: scene_of(d, "cards-50").update(warmup=0)),
+            "no machine": changed(lambda d: d.update(machine="")),
+            "schema 2": changed(lambda d: d.update(schema=2)),
+            "not JSON": "this is not JSON\n",
+        }
+        good = self.write("good.json", report())
+        for appended_first in (False, True):
+            for name, document in [*cases.items(), ("no file", None)]:
+                with self.subTest(name=name, appended_first=appended_first):
+                    if os.path.exists(self.results):
+                        os.remove(self.results)
+                    before = None
+                    if appended_first:
+                        self.assertEqual(self.run_script("--keep", "--from", good).returncode, 0)
+                        with open(self.results, "rb") as f:
+                            before = f.read()
+                    path = (
+                        os.path.join(self.temp.name, "missing.json")
+                        if document is None
+                        else self.write(f"{name}.json", document)
+                    )
+                    result = self.run_script("--keep", "--from", path)
+                    self.assertEqual(result.returncode, 1, result.stderr)
+                    self.assertTrue(result.stderr.startswith("keep refused: "), result.stderr)
+                    if before is None:
+                        self.assertFalse(os.path.exists(self.results), "the results file was created")
+                    else:
+                        with open(self.results, "rb") as f:
+                            self.assertEqual(f.read(), before)
+        self.assertFalse(os.path.exists(self.log), "dotnet was called")
+
+    def test_keep_usage(self):
+        path = self.write("report.json", report())
+        result = self.run_script("--from", path)
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("--keep", result.stderr)
+        self.assertFalse(os.path.exists(self.results), "the results file was created")
+        if os.name != "nt":
+            result = self.run_script("--keep")
+            self.assertEqual(result.returncode, 2, result.stderr)
+            self.assertIn("scenes=true", result.stderr)
+        self.assertFalse(os.path.exists(self.log), "dotnet was called")
+
+    def test_default_counts_match_the_catalog(self):
+        with open(CATALOG, encoding="utf-8") as f:
+            catalog = re.findall(r'new SceneDefinition\("([a-z0-9-]+)", (\d+),', f.read())
+        keep = load_keep()
+        self.assertEqual([(scene_id, int(frames)) for scene_id, frames in catalog], list(keep.DEFAULT_FRAMES.items()))
+        self.assertEqual(list(keep.DEFAULT_FRAMES.items()), list(SCENE_FRAMES))
+        self.assertEqual(keep.DEFAULT_WARMUP, 30)
 
 
 def script_of(step):
