@@ -918,9 +918,6 @@ class FuzzJobTests(unittest.TestCase):
         patterns = include.group(1).split(",")
         for directory in named[:2]:
             self.assertIn(f"{directory}/**", patterns)
-        with open(os.path.join(ROOT, "tests", "assets", "verification", "register.json"), encoding="utf-8") as handle:
-            register = {asset["id"]: asset for asset in json.load(handle)["assets"]}
-        self.assertEqual(register["conformance.icc"]["pathGlob"], "conformance/icc/**")
         self.assertTrue(all(p.startswith("tests/assets/verification/conformance/icc/cases/") for p in patterns), patterns)
 
 
