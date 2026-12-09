@@ -271,7 +271,7 @@ jobs:
           format="${REFERENCES%:verify}"
           dir="tests/assets/verification/conformance/$format"
           include="$(python3 tools/conformance/generate.py "$format" --inputs)"
-          if [ -f "$dir/manifest.json" ] || [ -f "$dir/encode.json" ]; then
+          if [ -f "$dir/manifest.json" ] || [ -f "$dir/encode.json" ] || [ -f "$dir/cases.json" ]; then
             include="$dir/**${include:+,$include}"
           else
             echo "no committed corpus: first generation"
@@ -288,7 +288,9 @@ jobs:
           format="${REFERENCES%:verify}"
           dir="tests/assets/verification/conformance/$format"
           carry=()
-          if [ -f "$dir/manifest.json" ] || [ -f "$dir/encode.json" ]; then carry=(--carry-from "$dir"); fi
+          if [ -f "$dir/manifest.json" ] || [ -f "$dir/encode.json" ] || [ -f "$dir/cases.json" ]; then
+            carry=(--carry-from "$dir")
+          fi
           rm -rf "$RUNNER_TEMP/gen1" "$RUNNER_TEMP/gen2"
           python3 tools/conformance/generate.py "$format" "$RUNNER_TEMP/gen1" "${carry[@]}"
           python3 tools/conformance/generate.py "$format" "$RUNNER_TEMP/gen2" "${carry[@]}"
@@ -306,7 +308,7 @@ jobs:
         run: |
           format="${REFERENCES%:verify}"
           dir="tests/assets/verification/conformance/$format"
-          if [ ! -f "$dir/manifest.json" ] && [ ! -f "$dir/encode.json" ]; then
+          if [ ! -f "$dir/manifest.json" ] && [ ! -f "$dir/encode.json" ] && [ ! -f "$dir/cases.json" ]; then
             case "$REFERENCES" in
               *:verify) echo "::error::no committed corpus to verify"; exit 1 ;;
             esac
