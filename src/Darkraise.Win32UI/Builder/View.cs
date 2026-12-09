@@ -68,6 +68,9 @@ public static partial class View
     /// <summary>Creates an <see cref="ImageInspectorBuilder"/>.</summary>
     public static ImageInspectorBuilder ImageInspector() => new();
 
+    /// <summary>Creates a <see cref="ModelViewBuilder"/>: a 3D model under an orbit camera.</summary>
+    public static ModelViewBuilder ModelView() => new();
+
     /// <summary>Creates a node graph, optionally from a preset such as <c>GraphOptions.DrawIo()</c>.</summary>
     public static NodeGraphBuilder NodeGraph(GraphOptions? options = null) => options is null ? new() : new(options);
 
