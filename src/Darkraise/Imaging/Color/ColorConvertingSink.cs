@@ -244,10 +244,9 @@ public sealed class ColorConvertingSink : IFormatChoosingSink
         }
     }
 
-    // The profile when the pixels can be converted from it; otherwise the failure a strict conversion reports.
-    private ColorProfile Usable(ColorProfile profile, PixelFormat format)
-    {
-        bool matches = profile.ColorSpace switch
+    // Whether the profile's colour space is the one the format's samples hold.
+    internal static bool Describes(ColorProfile profile, PixelFormat format) =>
+        profile.ColorSpace switch
         {
             ColorSpaceClass.Gray => format.ColorModel == ColorModel.Gray,
             ColorSpaceClass.Cmyk => format.ColorModel == ColorModel.Cmyk,
@@ -255,7 +254,11 @@ public sealed class ColorConvertingSink : IFormatChoosingSink
             ColorSpaceClass.Xyz => format.ColorModel == ColorModel.Rgb && format.SampleType != SampleType.UInt8,
             _ => format.ColorModel == ColorModel.Rgb,
         };
-        if (!matches)
+
+    // The profile when the pixels can be converted from it; otherwise the failure a strict conversion reports.
+    private ColorProfile Usable(ColorProfile profile, PixelFormat format)
+    {
+        if (!Describes(profile, format))
             throw new UnsupportedFormatException($"The embedded {profile.ColorSpace} profile does not describe {format} pixels.");
         if (!profile.CanBeSource(_options.Intent))
         {
