@@ -37,6 +37,8 @@ internal sealed class SoftwareFrame
     private readonly SoftwareScene _scene;
     private readonly PixelBuffer _target;
     private readonly RenderOptions _options;
+    // The frame is drawn at this many samples per target pixel along each axis; tiles hold whole target pixels.
+    private readonly int _samples;
     private readonly int _width;
     private readonly int _height;
     private readonly int _tilesX;
@@ -54,8 +56,9 @@ internal sealed class SoftwareFrame
         _scene = scene;
         _target = target;
         _options = options;
-        _width = target.Width;
-        _height = target.Height;
+        _samples = options.Supersampling;
+        _width = target.Width * _samples;
+        _height = target.Height * _samples;
         _tilesX = (_width + TileSize - 1) / TileSize;
         _tileCount = _tilesX * ((_height + TileSize - 1) / TileSize);
         _guardX = (float)(1 + (2 * GuardPixels / _width));
@@ -421,14 +424,25 @@ internal sealed class SoftwareFrame
         foreach ((_, long id) in buffers.Blends)
             Cover(_chunks[(int)(id >> 32)], (int)(id >> 32), (int)id, Coverage.Blended, bounds, buffers);
 
-        for (int y = top; y <= bottom; y++)
+        int samples = _samples;
+        float perSample = 1f / (samples * samples);
+        for (int y = top; y <= bottom; y += samples)
         {
-            Span<byte> row = _target.GetRow(0, y);
-            for (int x = left; x <= right; x++)
+            Span<byte> row = _target.GetRow(0, y / samples);
+            for (int x = left; x <= right; x += samples)
             {
-                int offset = ((y - top) * TileSize) + (x - left);
-                Span<byte> pixel = row.Slice(x * 4, 4);
-                if (buffers.Ids[offset] < 0 && !buffers.Blended[offset])
+                Span<byte> pixel = row.Slice(x / samples * 4, 4);
+                Vector4 color = Vector4.Zero;
+                bool covered = false;
+                for (int sy = 0; sy < samples; sy++)
+                    for (int sx = 0; sx < samples; sx++)
+                    {
+                        int offset = ((y + sy - top) * TileSize) + (x + sx - left);
+                        covered |= buffers.Ids[offset] >= 0 || buffers.Blended[offset];
+                        color += buffers.Color[offset];
+                    }
+
+                if (!covered)
                 {
                     pixel[0] = background.B;
                     pixel[1] = background.G;
@@ -437,7 +451,7 @@ internal sealed class SoftwareFrame
                     continue;
                 }
 
-                Vector4 color = buffers.Color[offset];
+                color *= perSample;
                 if (!(color.W > 0))
                 {
                     pixel.Clear();
