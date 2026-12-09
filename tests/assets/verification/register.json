@@ -331,6 +331,19 @@
       "passCriteriaRef": "conformance/png"
     },
     {
+      "id": "conformance.gltf",
+      "kind": "corpus",
+      "requirementIds": [
+        "asset-viewer R31"
+      ],
+      "owningDoc": "conformance/README.md",
+      "pathGlob": "conformance/gltf/**",
+      "storage": "git",
+      "gate": "commit",
+      "provenance": "Khronos glTF-Sample-Assets at commit e124e8d8d7330a5372bc2b4d00d39a4a9d7997ea, copied unchanged by tools/assets/gltf_conformance.py --fetch; source.json names each model's licence (CC0 1.0 or CC BY 4.0) and each file's SHA-256",
+      "passCriteriaRef": "every case of expected.json reads with its counts, bounds and note kinds, or is refused naming its required extension (GltfConformanceTests)"
+    },
+    {
       "id": "benchmark.png",
       "kind": "corpus",
       "requirementIds": [

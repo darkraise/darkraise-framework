@@ -1,0 +1,268 @@
+{
+  "schemaVersion": 1,
+  "repository": "https://github.com/KhronosGroup/glTF-Sample-Assets",
+  "commit": "e124e8d8d7330a5372bc2b4d00d39a4a9d7997ea",
+  "note": "Each model's files are copied unchanged from Models/<model>/<variant>/ at the commit, with the model's LICENSE.md; tools/assets/gltf_conformance.py --fetch writes them and this file.",
+  "models": {
+    "AnimatedTriangle": {
+      "legal": [
+        {
+          "licence": "CC0-1.0",
+          "artist": "Marco Hutter (https://github.com/javagl/)",
+          "owner": "Public"
+        }
+      ],
+      "files": {
+        "LICENSE.md": "3949145843b4c4c8d17c4b2b5c403ed715ea88b8682e0d9678a1a51e0a864cda",
+        "glTF-Embedded/AnimatedTriangle.gltf": "7add176d00a1275208a383fbaed6fbdd6e486f6ad8f6580ec7f0bc5b20c48a17"
+      }
+    },
+    "Box": {
+      "legal": [
+        {
+          "licence": "CC-BY-4.0",
+          "artist": "Cesium",
+          "owner": "Cesium"
+        }
+      ],
+      "files": {
+        "LICENSE.md": "2759bbffe3b8aebe789958875a098045fe4039eb3e2291ef0fd09c65994bdddc",
+        "glTF-Binary/Box.glb": "ed52f7192b8311d700ac0ce80644e3852cd01537e4d62241b9acba023da3d54e",
+        "glTF-Draco/Box.bin": "610dc6e08aba7c2720c8e4ec0578efd91cf2d88a5e638dab7811a22f0235bf2e",
+        "glTF-Draco/Box.gltf": "3c46acecdfa90b012ec9052d8a1dfa61358e6d56a9e333504189cc78a2de4d1b",
+        "glTF-Embedded/Box.gltf": "f98a369e29ffc754cc897f78d695754ac6812ba7ddcd23705dd8d4e258f5f13b",
+        "glTF/Box.gltf": "4a0d69eecfce0672a50b71dc218cbacec6c53fe2445040c235c6314b1b2c41b9",
+        "glTF/Box0.bin": "3266a8e39b9f425b3341cbe5eec7849f44310256bfa651e6b8b40c85ce0ccafb"
+      }
+    },
+    "BoxInterleaved": {
+      "legal": [
+        {
+          "licence": "CC-BY-4.0",
+          "artist": "Cesium",
+          "owner": "Cesium"
+        }
+      ],
+      "files": {
+        "LICENSE.md": "6dcf1154496aa50218f142330ba7b73db274e79d4d0a620e55414b605e156d33",
+        "glTF-Binary/BoxInterleaved.glb": "b2ae631f118f1d13f829cdf9d9dc0fe7cb582de20b8c51d17f81f77a1cbf290c"
+      }
+    },
+    "BoxTextured": {
+      "legal": [
+        {
+          "licence": "CC-BY-4.0",
+          "artist": "Cesium",
+          "owner": "Cesium"
+        },
+        {
+          "licence": "LicenseRef-LegalMark-Cesium",
+          "artist": "Non-copyrightable logo",
+          "owner": "Cesium"
+        }
+      ],
+      "files": {
+        "LICENSE.md": "2dc0e20b0847f06c8156878facbd3521ca6876451a6a807cc398545d9d0a83dd",
+        "glTF/BoxTextured.gltf": "1e9003a4a2a8822ff60da529357bd8e4dec4a59b1a479017993e7e2ad5fcebef",
+        "glTF/BoxTextured0.bin": "2e8c0483fa6665c686ec345f89dcbb2a694a587442584d09f8a83a59633327bc",
+        "glTF/CesiumLogoFlat.png": "9c22b05c5b136d03c5621a8765e50a8322be6c35b9de53e9fe22685840d7f469"
+      }
+    },
+    "BoxVertexColors": {
+      "legal": [
+        {
+          "licence": "CC0-1.0",
+          "artist": "Marco Hutter (https://github.com/javagl/)",
+          "owner": "Public"
+        }
+      ],
+      "files": {
+        "LICENSE.md": "47651d5d65368e28eba54f7b03460dc320f673d738d195421b28c6d5fcdb963b",
+        "glTF-Binary/BoxVertexColors.glb": "9c48227f33b0ba2fbcf23b98ebf60d1c8ae0c6e6c5281e0aa3cc58affee10382"
+      }
+    },
+    "Cameras": {
+      "legal": [
+        {
+          "licence": "CC0-1.0",
+          "artist": "Marco Hutter (https://github.com/javagl/)",
+          "owner": "Public"
+        }
+      ],
+      "files": {
+        "LICENSE.md": "23bcba67d403d353c44672448a577b3335db4b340c9113a5508be5665f7e3ed4",
+        "glTF/Cameras.bin": "2d73fc484aab11784e8773862e69b28cb7e0d7d1aadac6032ceea7c490cfd15e",
+        "glTF/Cameras.gltf": "5ca6b0ebf70411edd8a11427adeff23b1a2211ea7145f0964a95ac6573df9abc"
+      }
+    },
+    "MeshPrimitiveModes": {
+      "legal": [
+        {
+          "licence": "CC0-1.0",
+          "artist": "Marco Hutter (https://github.com/javagl/)",
+          "owner": "Public"
+        }
+      ],
+      "files": {
+        "LICENSE.md": "4f963b97a9c02730f1b778417740e7b87946150a845c59d25b32412fd6328b94",
+        "glTF/MeshPrimitiveModes.gltf": "2a8b3209c25e2fca5105539136a05f42d170767f0eb16148cd3825758e5ee977",
+        "glTF/buffer.bin": "4369522e5929bed650242fea069c687aa2ea1230caa61c378610b2154c1048d7"
+      }
+    },
+    "MultiUVTest": {
+      "legal": [
+        {
+          "licence": "CC-BY-4.0",
+          "artist": "Hilo 3D",
+          "owner": "Hilo 3D"
+        },
+        {
+          "licence": "LicenseRef-LegalMark-Khronos",
+          "artist": "Non-copyrightable logo",
+          "owner": "Khronos Group"
+        }
+      ],
+      "files": {
+        "LICENSE.md": "9f934cc36e1f1e3764600febb4b13d2477d6d60ebe64b01eb64ea1c91e03f8f0",
+        "glTF-Binary/MultiUVTest.glb": "f5352cced402b595ab7f1e4971852fbf33cef8d22351e45caafb072e31d5008a"
+      }
+    },
+    "OrientationTest": {
+      "legal": [
+        {
+          "licence": "CC-BY-4.0",
+          "artist": "Khronos",
+          "owner": "Unknown"
+        }
+      ],
+      "files": {
+        "LICENSE.md": "9127307176d871a2e36516b94d296fb35082ccab59870f8ee2bd0c145eeea627",
+        "glTF-Binary/OrientationTest.glb": "a91cf448f37de06ab61bc615e123692dd29ac185e6c69e1fdbf1cf53e41045b2"
+      }
+    },
+    "SimpleMeshes": {
+      "legal": [
+        {
+          "licence": "CC0-1.0",
+          "artist": "Marco Hutter (https://github.com/javagl/)",
+          "owner": "Public"
+        }
+      ],
+      "files": {
+        "LICENSE.md": "1b36a5313f33d123fb4647bb6543a66736d08042caff1325397546408c4ed3a3",
+        "glTF/SimpleMeshes.bin": "63b006e58bdbc47206ea303ef2f630139e39a0c52a8454745ff6eb4f32df8365",
+        "glTF/SimpleMeshes.gltf": "9c750a9e6a9ed3ba782b99c733a8280e57e45299b37627c16e9270705aa58342"
+      }
+    },
+    "SimpleMorph": {
+      "legal": [
+        {
+          "licence": "CC0-1.0",
+          "artist": "Marco Hutter (https://github.com/javagl/)",
+          "owner": "Public"
+        }
+      ],
+      "files": {
+        "LICENSE.md": "47bab60daed29bd8e23aa7390b1c1823afa871898c5adafaf94afe0e37d7c6a8",
+        "glTF-Embedded/SimpleMorph.gltf": "0ff029b843d95d3f162a67c84e2d04c7fc76218e53a0cc8c85ca2323d5f82758"
+      }
+    },
+    "SimpleSkin": {
+      "legal": [
+        {
+          "licence": "CC0-1.0",
+          "artist": "Marco Hutter (https://github.com/javagl/)",
+          "owner": "Public"
+        }
+      ],
+      "files": {
+        "LICENSE.md": "92caa6f47943c19aaaf413af6e2c201d8dbeebf91e643166edf63b262f988c38",
+        "glTF/SimpleSkin.gltf": "8d92e9888340eb98e82a65a1f8b037d9a1d9f09e5fd0b6ba6d40fd93700b3239",
+        "glTF/SimpleSkin_animation.bin": "ff21b1bc3d0abbe53f7665060ec6c22d873b6e85a7669171a2b6b8ae01c39347",
+        "glTF/SimpleSkin_geometry.bin": "35f0ca6bc07976c0aadc163d4737758989cfcc9870a99800004c4478fe698b63",
+        "glTF/SimpleSkin_inverseBindMatrices.bin": "5844ab221cd2ad367420a248f6387b46e5f8498604427730a37ee96b4d4ec599",
+        "glTF/SimpleSkin_skinningData.bin": "413bc8a8c0da673df767874e6f05f0b00c9261756a08586b9d555bd5535414b5"
+      }
+    },
+    "SimpleSparseAccessor": {
+      "legal": [
+        {
+          "licence": "CC-BY-4.0",
+          "artist": "Marco Hutter (https://github.com/javagl/)",
+          "owner": "Public"
+        }
+      ],
+      "files": {
+        "LICENSE.md": "d15b68f4cc30de63630d357b8ca2a8acca7e67adb1304b1374f9b647d45773a1",
+        "glTF/SimpleSparseAccessor.bin": "8b01fde2d485b480626115ff804f972edb4ef87f23d2600054bcc859cee38f92",
+        "glTF/SimpleSparseAccessor.gltf": "852cea1ab8665caca6bee912422ed246feb42819c9905ba17a542937e058825a"
+      }
+    },
+    "TextureCoordinateTest": {
+      "legal": [
+        {
+          "licence": "CC0-1.0",
+          "artist": "Ed Mackey",
+          "owner": "Analytical Graphics, Inc."
+        }
+      ],
+      "files": {
+        "LICENSE.md": "bf3b3f5a2c65a06c73cd5f89be8f99df78aeb9248d0f5759c99baeba72bc235f",
+        "glTF-Embedded/TextureCoordinateTest.gltf": "34a6f3559308a79df53c225a2b4ef84f4d086843fc4257e0cd99598c4afb7d00"
+      }
+    },
+    "TextureSettingsTest": {
+      "legal": [
+        {
+          "licence": "CC-BY-4.0",
+          "artist": "Ed Mackey",
+          "owner": "Analytical Graphics, Inc."
+        }
+      ],
+      "files": {
+        "LICENSE.md": "40c4c4b0e904799d1ae45975ceb0c94c28956b5e444b72b3838ac7a75168dea7",
+        "glTF-Binary/TextureSettingsTest.glb": "44013a0602cbbdcaf703905ed47cc6b6fb49f067d7de0e1a0a568a5bbfa9d769"
+      }
+    },
+    "Triangle": {
+      "legal": [
+        {
+          "licence": "CC0-1.0",
+          "artist": "Marco Hutter (https://github.com/javagl/)",
+          "owner": "Public"
+        }
+      ],
+      "files": {
+        "LICENSE.md": "4903dc013ec4c537537bd8a8446676a635f511fbb12f1d589cbdca958871cb2d",
+        "glTF/Triangle.bin": "898ed7f560dca9907a80c98be57fbbc0f3a092d2e3683b964ffcfa75c549ac62",
+        "glTF/Triangle.gltf": "6f4a8a1fbefbac2d0adde0800864279fd98c3f119077380e6840810ed62b6cfc"
+      }
+    },
+    "TriangleWithoutIndices": {
+      "legal": [
+        {
+          "licence": "CC0-1.0",
+          "artist": "Marco Hutter (https://github.com/javagl/)",
+          "owner": "Public"
+        }
+      ],
+      "files": {
+        "LICENSE.md": "5ee0c6763c0aae952044bff22e16426a76eb5b3fbe77fb832df4517fff57e699",
+        "glTF-Embedded/TriangleWithoutIndices.gltf": "ee329910d99e32017cc8462eb880a42496b3c2ea56692e7b7ee613af331d631d"
+      }
+    },
+    "VertexColorTest": {
+      "legal": [
+        {
+          "licence": "CC-BY-4.0",
+          "artist": "Ed Mackey",
+          "owner": "Analytical Graphics, Inc."
+        }
+      ],
+      "files": {
+        "LICENSE.md": "859f7439a84690448718853f70ac97be3e1ce80db969d9bebdfb5dcbd0147c05",
+        "glTF-Binary/VertexColorTest.glb": "58006bdcff8084339da0f6e24400160890638c16dbcb83c362ccaf150e8c6e10"
+      }
+    }
+  }
+}
