@@ -149,4 +149,37 @@ public class WindowFrameTimedTests
             window.FrameTimed -= second;
         }
     }
+
+    [Fact]
+    public void ShowingAgainAfterAClose_TurnsTheTimerBackOn_OnlyForASubscribedWindow()
+    {
+        var subscribed = new Window();
+        var bare = new Window();
+        Action<FrameTimings> handler = _ => { };
+        subscribed.FrameTimed += handler;
+        try
+        {
+            subscribed.UnsubscribeFromAmbientChanges();
+            bare.UnsubscribeFromAmbientChanges();
+            Assert.False(subscribed.FrameTimer.IsOn);
+
+            subscribed.SubscribeToAmbientChangesForTest();
+            bare.SubscribeToAmbientChangesForTest();
+
+            Assert.True(subscribed.FrameTimer.IsOn);
+            Assert.False(bare.FrameTimer.IsOn);
+            bare.FrameTimed += handler;
+            Assert.True(bare.FrameTimer.IsOn);
+        }
+        finally
+        {
+            subscribed.FrameTimed -= handler;
+            bare.FrameTimed -= handler;
+            subscribed.UnsubscribeFromAmbientChanges();
+            bare.UnsubscribeFromAmbientChanges();
+        }
+
+        Assert.False(subscribed.FrameTimer.IsOn);
+        Assert.False(bare.FrameTimer.IsOn);
+    }
 }

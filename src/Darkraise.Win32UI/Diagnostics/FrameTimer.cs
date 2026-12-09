@@ -51,6 +51,8 @@ internal sealed class FrameTimer
         _retired = true;
     }
 
+    internal void Revive() => _retired = false;
+
     internal static LayoutScope EnterLayout(FrameTimer? timer)
     {
         if (_layoutDepth++ != 0 || timer is not { IsOn: true })
