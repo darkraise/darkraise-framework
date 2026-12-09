@@ -23,16 +23,19 @@ internal readonly record struct RigLight(Vector3 ToLight, Vector3 Radiance);
 /// </summary>
 internal sealed record LightRig(IReadOnlyList<RigLight> Lights, Vector3 Sky, Vector3 Ground, Vector3 Up)
 {
-    /// <summary>A key light above and to the left of the camera, a dim fill from the right, a rim light from behind, and a soft sky.</summary>
+    /// <summary>
+    /// A key light above and to the left of the camera, a dim fill from the right, a rim light from behind, and a soft
+    /// sky; together they show a matte surface facing the camera at about its base colour.
+    /// </summary>
     public static LightRig Default { get; } =
         new(
             [
-                new RigLight(Vector3.Normalize(new Vector3(-0.45f, 0.65f, 0.6f)), new Vector3(2.4f, 2.35f, 2.25f)),
-                new RigLight(Vector3.Normalize(new Vector3(0.7f, 0.1f, 0.5f)), new Vector3(0.6f, 0.65f, 0.75f)),
-                new RigLight(Vector3.Normalize(new Vector3(0.2f, 0.5f, -0.85f)), new Vector3(1.1f)),
+                new RigLight(Vector3.Normalize(new Vector3(-0.45f, 0.65f, 0.6f)), new Vector3(1.15f, 1.13f, 1.08f)),
+                new RigLight(Vector3.Normalize(new Vector3(0.7f, 0.1f, 0.5f)), new Vector3(0.27f, 0.29f, 0.33f)),
+                new RigLight(Vector3.Normalize(new Vector3(0.2f, 0.5f, -0.85f)), new Vector3(0.55f)),
             ],
-            Sky: new Vector3(0.32f, 0.34f, 0.38f),
-            Ground: new Vector3(0.12f, 0.11f, 0.1f),
+            Sky: new Vector3(0.16f, 0.17f, 0.19f),
+            Ground: new Vector3(0.06f, 0.055f, 0.05f),
             Up: Vector3.UnitY
         );
 

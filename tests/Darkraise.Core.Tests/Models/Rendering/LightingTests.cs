@@ -95,8 +95,15 @@ public sealed class LightingTests
     public void NormalMap_KeepsTheImagesUpOnAMirroredInstance()
     {
         // Mirrored in X, the supplied tangent turns to -X; the image's up is still +Y only if W turns too.
-        Model quad = Quad(normals: Enumerable.Repeat(Vector3.UnitZ, 4).ToArray(), tangents: Enumerable.Repeat(new Vector4(1, 0, 0, 1), 4).ToArray());
-        Model textured = WithTexture(quad, Png(128, 255, 128), material => material with { NormalTexture = new TextureSlot(0, 0) });
+        Model quad = Quad(
+            normals: Enumerable.Repeat(Vector3.UnitZ, 4).ToArray(),
+            tangents: Enumerable.Repeat(new Vector4(1, 0, 0, 1), 4).ToArray()
+        );
+        Model textured = WithTexture(
+            quad,
+            Png(128, 255, 128),
+            material => material with { NormalTexture = new TextureSlot(0, 0) }
+        );
         var mirrored = new Model
         {
             Meshes = textured.Meshes,
@@ -193,17 +200,40 @@ public sealed class LightingTests
         Assert.Equal(mode == RenderMode.Unlit ? new byte[] { 188, 137, 255, 255 } : Black, pixel);
     }
 
+    // The default rig is exposed so that a matte surface facing the camera shows about its base colour: lighter
+    // colours keep their shading instead of clipping to white.
+    [Theory]
+    [InlineData(0.2f)]
+    [InlineData(0.5f)]
+    [InlineData(0.8f)]
+    public void DefaultRig_ShowsAMatteSurfaceFacingTheCameraAtAboutItsBaseColour(float baseColour)
+    {
+        Model quad = Quad(normals: Enumerable.Repeat(Vector3.UnitZ, 4).ToArray());
+        var model = new Model
+        {
+            Meshes = quad.Meshes,
+            Nodes = quad.Nodes,
+            Materials =
+            [
+                quad.Materials[0] with
+                {
+                    BaseColorFactor = new Vector4(baseColour, baseColour, baseColour, 1),
+                    RoughnessFactor = 1,
+                },
+            ],
+        };
+
+        byte[] pixel = Centre(model, LightRig.Default);
+
+        Assert.InRange(Linear(pixel[1]), baseColour * 0.85f, baseColour * 1.15f);
+    }
+
     private static LightRig FromCamera() => Directional(Vector3.UnitZ);
 
     private static LightRig Directional(Vector3 toLight) =>
         new([new RigLight(toLight, Vector3.One)], Vector3.Zero, Vector3.Zero, Vector3.UnitY);
 
-    private static Model Quad(
-        Vector3[]? normals = null,
-        bool backFace = false,
-        bool uAlongX = true,
-        Vector4[]? tangents = null
-    )
+    private static Model Quad(Vector3[]? normals = null, bool backFace = false, bool uAlongX = true, Vector4[]? tangents = null)
     {
         Vector3[] positions = [new(-2, -2, -1), new(2, -2, -1), new(2, 2, -1), new(-2, 2, -1)];
         var primitive = new MeshPrimitive
