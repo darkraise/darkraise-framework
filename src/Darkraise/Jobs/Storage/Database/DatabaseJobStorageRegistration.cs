@@ -9,7 +9,6 @@ namespace Darkraise.Jobs.Storage.Database;
 [Experimental("DRDATA001")]
 public static class DatabaseJobStorageRegistration
 {
-    private const string CommandLogCategory = "Darkraise.Data.DbContext";
     private const string StoreLogCategory = "Jobs.Storage";
 
     /// <summary>
@@ -63,7 +62,7 @@ public static class DatabaseJobStorageRegistration
             var database = new DbContextOptionsBuilder<JobStorageContext>();
             database.EnableRetryOnFailure();
             if (loggers is not null)
-                database.UseLogger(loggers.CreateLogger(CommandLogCategory));
+                database.UseLogger(loggers.CreateLogger(DataRegistration.LogCategory));
             configureDatabase(database);
 
             var storage = new DatabaseJobStorageOptions();

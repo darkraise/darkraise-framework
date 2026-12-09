@@ -8,7 +8,7 @@ namespace Darkraise.Data;
 [Experimental("DRDATA001")]
 public static class DataRegistration
 {
-    private const string LogCategory = "Darkraise.Data.DbContext";
+    internal const string LogCategory = "Darkraise.Data.DbContext";
 
     /// <summary>
     /// Registers <typeparamref name="TContext"/>, constructed by the container, and its
