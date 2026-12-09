@@ -39,6 +39,15 @@ public sealed class JobStoreGuardTests
             ModuleCrossings([("Jobs/JobsBuilder.cs", "private Darkraise.Data.DbContext? _context;")])
         );
         Assert.Equal(["Data/Query/X.cs"], ModuleCrossings([("Data/Query/X.cs", "using Darkraise.Jobs.Storage;")]));
+        Assert.Equal(
+            ["Jobs/JobsBuilder.cs", "Jobs/Storage/X.cs", "Jobs/Server/Z.cs"],
+            ModuleCrossings([
+                ("Jobs/JobsBuilder.cs", "using Darkraise.Jobs.Storage.Database;\n\nnamespace Darkraise.Jobs;"),
+                ("Jobs/Storage/X.cs", "namespace Darkraise.Jobs.Storage;\nprivate Database.JobStorageContext? _context;"),
+                ("Jobs/Server/Z.cs", "using Storage.Database;"),
+                ("Jobs/Server/W.cs", "private readonly IJobStorage _storage; // FileJobStorage or a database store"),
+            ])
+        );
         Assert.Empty(
             ModuleCrossings([
                 (Store + "X.cs", "using Darkraise.Data;\n\nnamespace Darkraise.Jobs.Storage.Database;"),
@@ -140,6 +149,29 @@ public sealed class JobStoreGuardTests
         );
         Assert.Equal(
             [
+                Store + "X.cs: $\"job {job.Id}\" interpolates job.Id",
+                Store + "X.cs: $\"job {job.Id}\" interpolates job.Id",
+                Store + "X.cs: LogLevel.Debug, \"Job tables created\" is not a fixed message",
+                Store + "X.cs: $\"A batch stopped after {changed} rows were changed\" is logged with a second argument",
+                Store + "X.cs: \"Job tables created\" is logged with a second argument",
+                Store + "X.cs: Created is logged with a second argument",
+            ],
+            ValueCarryingMessages([
+                (
+                    Store + "X.cs",
+                    "private const string Created = \"Job tables created\";\n"
+                        + "_logger?.Trace($\"job {job.Id}\");\n"
+                        + "_logger?.Critical($\"job {job.Id}\");\n"
+                        + "_logger?.Log(LogLevel.Debug, \"Job tables created\");\n"
+                        + "_logger?.Warning($\"A batch stopped after {changed} rows were changed\", exception);\n"
+                        + "_logger?.Information(\"Job tables created\", exception);\n"
+                        + "_logger?.Information(Created, exception);\n"
+                        + "_logger?.Information(Created);"
+                ),
+            ])
+        );
+        Assert.Equal(
+            [
                 Store + "X.cs: \"The job is gone\" is not a message of the store",
                 Store + "X.cs: $\"Replaced {changed} rows\" is not a message of the store",
                 Store + "X.cs: exception.Message is not a fixed message",
@@ -180,16 +212,20 @@ public sealed class JobStoreGuardTests
     }
 
     private static readonly Regex DataModule = new(@"\bDarkraise\.Data\b");
+
+    // The store roots the data module, so a Jobs file that names the store, by its namespace or by a type of it,
+    // references the data module as much as one that names Darkraise.Data.
+    private static readonly Regex StoreReference = new(@"\bStorage\.Database\b|\bDatabaseJobStorage|\bJobStorageContext\b");
     private static readonly Regex JobsModule = new(@"\bDarkraise\.Jobs\b");
     private static readonly Regex RawSqlMember = new(@"\b(?:FromSql(?:Raw)?|SqlQuery(?:Raw)?|ExecuteSql(?:Raw)?Async)\b");
     private static readonly Regex Begin = new(@"\bBeginTransactionAsync\b");
     private static readonly Regex ReadCommittedBegin = new(@"\GBeginTransactionAsync\s*\(\s*IsolationLevel\.ReadCommitted\b");
     private static readonly Regex StrategyCall = new(@"\bCreateExecutionStrategy\(\)\s*\.ExecuteAsync\s*\(");
     private static readonly Regex MessageSite = new(
-        @"\bthrow\s+new\s+[\w.]*Exception\s*\(|\.(?:Debug|Information|Warning|Error)\s*\("
+        @"\bthrow\s+new\s+[\w.]*Exception\s*\(|\.(?:Log|Trace|Debug|Information|Warning|Error|Critical)\s*\("
     );
     private static readonly Regex ConstantDeclaration = new(@"\bconst\s+string\s+(?<name>\w+)\s*=\s*");
-    private static readonly Regex ConstantArgument = new(@"\G(?<name>[A-Za-z_]\w*)\s*[,)]");
+    private static readonly Regex ConstantArgument = new(@"\G(?<name>[A-Za-z_]\w*)\s*(?<end>[,)])");
 
     private static readonly string[] FixedMessages =
     [
@@ -214,7 +250,7 @@ public sealed class JobStoreGuardTests
             .. sources
                 .Where(source =>
                     source.Path.StartsWith("Jobs/", StringComparison.Ordinal) && !InTheStore(source.Path)
-                        ? DataModule.IsMatch(source.Text)
+                        ? DataModule.IsMatch(source.Text) || StoreReference.IsMatch(source.Text)
                         : source.Path.StartsWith("Data/", StringComparison.Ordinal) && JobsModule.IsMatch(source.Text)
                 )
                 .Select(source => source.Path),
@@ -280,7 +316,8 @@ public sealed class JobStoreGuardTests
         {
             foreach (Match site in MessageSite.Matches(text))
             {
-                string? problem = MessageProblem(text, site.Index + site.Length - 1, constants);
+                bool thrown = site.Value.StartsWith("throw", StringComparison.Ordinal);
+                string? problem = MessageProblem(text, site.Index + site.Length - 1, constants, thrown);
                 if (problem is not null)
                     problems.Add($"{path}: {problem}");
             }
@@ -290,10 +327,12 @@ public sealed class JobStoreGuardTests
 
     private static bool InTheStore(string path) => path.StartsWith(Store, StringComparison.Ordinal);
 
-    // What is wrong with the first argument of the call whose opening parenthesis is at open, or null: a message is a
-    // literal of the lists above, an interpolated one whose holes are counts, or a constant holding a literal.
-    private static string? MessageProblem(string text, int open, ILookup<string, string?> constants)
+    // What is wrong with the call whose opening parenthesis is at open, or null: a message is a literal of the lists
+    // above, an interpolated one whose holes are counts, or a constant holding a literal. An exception keeps its inner
+    // exception as a second argument; a log call has none, because the logger writes an exception's own message.
+    private static string? MessageProblem(string text, int open, ILookup<string, string?> constants, bool thrown)
     {
+        const string second = "is logged with a second argument";
         int start = SkipWhitespace(text, open + 1);
         if (start >= text.Length || text[start] == ')')
             return null;
@@ -303,9 +342,9 @@ public sealed class JobStoreGuardTests
         {
             string name = constant.Groups["name"].Value;
             string?[] values = [.. constants[name]];
-            return values.Length > 0 && values.All(value => value is not null && FixedMessages.Contains(value))
-                ? null
-                : $"{name} is not a constant holding a message of the store";
+            if (values.Length == 0 || !values.All(value => value is not null && FixedMessages.Contains(value)))
+                return $"{name} is not a constant holding a message of the store";
+            return !thrown && constant.Groups["end"].Value == "," ? $"{name} {second}" : null;
         }
 
         int index = start;
@@ -321,9 +360,9 @@ public sealed class JobStoreGuardTests
         string? carried = holes.Find(hole => !Counts.Contains(hole));
         if (carried is not null)
             return $"{written} interpolates {carried}";
-        return (holes.Count == 0 ? FixedMessages : CountedMessages).Contains(message)
-            ? null
-            : $"{written} is not a message of the store";
+        if (!(holes.Count == 0 ? FixedMessages : CountedMessages).Contains(message))
+            return $"{written} is not a message of the store";
+        return !thrown && text[index] == ',' ? $"{written} {second}" : null;
     }
 
     private static string? ConstantValue(string text, int index)
