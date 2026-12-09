@@ -436,6 +436,9 @@ public static class BehaviourSuite
         Test(JobStoreContractRows.Jobs_contract_A_renewal_racing_a_requeue_ends_in_one_of_two_states, "postgres"),
         Test(JobStoreContractRows.Jobs_contract_TryAdvance_is_refused_when_the_record_moved_or_is_gone_moved, "postgres"),
         Test(JobStoreContractRows.Jobs_contract_TryAdvance_is_refused_when_the_record_moved_or_is_gone_gone, "postgres"),
+        Test(JobStoreEndToEnd.Jobs_a_server_runs_an_enqueued_job_to_succeeded, "postgres"),
+        Test(JobStoreEndToEnd.Jobs_two_servers_run_each_of_fifty_jobs_once, "postgres"),
+        Test(JobStoreEndToEnd.Jobs_registration_wires_retries_and_the_two_loggers, "postgres"),
 #endif
     ];
 
