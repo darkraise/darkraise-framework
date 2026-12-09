@@ -8,7 +8,12 @@ internal sealed record SceneDefinition(string Id, int Frames, Func<BuiltScene> B
 
 internal static class SceneCatalog
 {
-    internal static IReadOnlyList<SceneDefinition> All { get; } = [new SceneDefinition("cards-50", 200, CardsScene.Build)];
+    internal static IReadOnlyList<SceneDefinition> All { get; } =
+    [
+        new SceneDefinition("cards-50", 200, CardsScene.Build),
+        new SceneDefinition("code-edit-10mb", 50, CodeEditScene.Build),
+        new SceneDefinition("grid-sort-100k", 50, GridSortScene.Build),
+    ];
 
     internal static IReadOnlyList<string> Ids { get; } = [.. All.Select(scene => scene.Id)];
 }
