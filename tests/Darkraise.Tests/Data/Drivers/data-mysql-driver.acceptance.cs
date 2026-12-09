@@ -76,6 +76,13 @@ public sealed class DataMysqlDriverAcceptance
         return reader.GetString(0);
     }
 
+    private static async Task<long> Threads(DatabaseConnection connection)
+    {
+        await using RowReader reader = await connection.CreateCommand("SHOW GLOBAL STATUS LIKE 'Threads_connected'").ExecuteReaderAsync(Ct);
+        Assert.True(await reader.ReadAsync(Ct));
+        return long.Parse(reader.GetString(1), CultureInfo.InvariantCulture);
+    }
+
     private static async Task<DatabaseConnection> Admin(DatabaseServer server) =>
         await Open(Options(server, "admin", MySqlSslMode.None));
 
@@ -1050,5 +1057,437 @@ public sealed class DataMysqlDriverAcceptance
             Assert.Contains(limit.ToString(CultureInfo.InvariantCulture), thrown.Message);
             Assert.Equal(1L, await Scalar(c, "SELECT 1"));
         }
+    }
+
+    [Fact]
+    public async Task a17_a30_pool_stress_and_counters()
+    {
+        foreach (DatabaseServer server in Servers())
+        {
+            MySqlSourceOptions options = Options(server);
+            options.Pooling = true;
+            options.MaximumPoolSize = 4;
+            var values = new Dictionary<string, long>();
+            using var listener = new System.Diagnostics.Metrics.MeterListener();
+            listener.InstrumentPublished = (instrument, l) =>
+            {
+                if (instrument.Name.StartsWith("db.client.connection.", StringComparison.Ordinal))
+                    l.EnableMeasurementEvents(instrument);
+            };
+            listener.SetMeasurementEventCallback<long>(
+                (instrument, measurement, tags, _) =>
+                {
+                    string state = "";
+                    foreach (KeyValuePair<string, object?> tag in tags)
+                        if (tag.Key == "db.client.connection.state")
+                            state = tag.Value?.ToString() ?? "";
+                    lock (values)
+                        values[instrument.Name + "/" + state] = measurement;
+                }
+            );
+            listener.SetMeasurementEventCallback<int>(
+                (instrument, measurement, tags, _) =>
+                {
+                    string state = "";
+                    foreach (KeyValuePair<string, object?> tag in tags)
+                        if (tag.Key == "db.client.connection.state")
+                            state = tag.Value?.ToString() ?? "";
+                    lock (values)
+                        values[instrument.Name + "/" + state] = measurement;
+                }
+            );
+            listener.Start();
+
+            await using DatabaseConnection admin = await Admin(server);
+            long baseline = await Threads(admin);
+            await using var source = new MySqlSource(options);
+            int held = 0;
+            int peak = 0;
+            int wrong = 0;
+            int next = -1;
+            Task[] workers = Enumerable
+                .Range(0, 16)
+                .Select(_ =>
+                    Task.Run(
+                        async () =>
+                        {
+                            while (true)
+                            {
+                                int n = Interlocked.Increment(ref next);
+                                if (n >= 2000)
+                                    return;
+                                await using DatabaseConnection c = await source.OpenConnectionAsync(Ct);
+                                int now = Interlocked.Increment(ref held);
+                                int seen;
+                                while ((seen = Volatile.Read(ref peak)) < now && Interlocked.CompareExchange(ref peak, now, seen) != seen) { }
+                                DatabaseCommand command = c.CreateCommand("SELECT ? + 1");
+                                command.Parameters.Add(n);
+                                await using (RowReader r = await command.ExecuteReaderAsync(Ct))
+                                {
+                                    if (!await r.ReadAsync(Ct) || r.GetInt64(0) != n + 1)
+                                        Interlocked.Increment(ref wrong);
+                                }
+
+                                Interlocked.Decrement(ref held);
+                            }
+                        },
+                        Ct
+                    )
+                )
+                .ToArray();
+            await Task.WhenAll(workers);
+            Assert.Equal(0, wrong);
+            Assert.InRange(peak, 1, 4);
+            Assert.Equal(0, held);
+
+            long open = await Threads(admin) - baseline;
+            Assert.True(open <= 4, $"{open} sessions beyond the baseline");
+
+            listener.RecordObservableInstruments();
+            lock (values)
+            {
+                Assert.Equal(0L, values.GetValueOrDefault("db.client.connection.count/used"));
+                Assert.Equal(0L, values.GetValueOrDefault("db.client.connection.pending_requests/"));
+                Assert.InRange(values.GetValueOrDefault("db.client.connection.count/idle"), 0L, 4L);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task a18_pool_timeout_message_and_idle_lifetime()
+    {
+        foreach (DatabaseServer server in Servers())
+        {
+            MySqlSourceOptions options = Options(server);
+            options.Pooling = true;
+            options.MaximumPoolSize = 1;
+            options.ConnectTimeout = TimeSpan.FromSeconds(1);
+            await using (var source = new MySqlSource(options))
+            {
+                await using DatabaseConnection held = await source.OpenConnectionAsync(Ct);
+                var thrown = await Assert.ThrowsAsync<DatabaseTimeoutException>(async () => await source.OpenConnectionAsync(Ct));
+                Assert.Contains(server.Host, thrown.Message);
+                Assert.Contains(server.Database, thrown.Message);
+                Assert.Contains("waiting", thrown.Message, StringComparison.OrdinalIgnoreCase);
+                Assert.Contains("maximum", thrown.Message, StringComparison.OrdinalIgnoreCase);
+            }
+
+            MySqlSourceOptions idle = Options(server);
+            idle.Pooling = true;
+            idle.MaximumPoolSize = 4;
+            idle.MinimumPoolSize = 1;
+            idle.ConnectionIdleTimeout = TimeSpan.FromSeconds(2);
+            idle.ConnectionPruningInterval = TimeSpan.FromSeconds(1);
+            idle.ApplicationName = "qa-a18-" + Guid.NewGuid().ToString("N")[..8];
+            await using var pooled = new MySqlSource(idle);
+            await using DatabaseConnection admin = await Admin(server);
+            long baseline = await Threads(admin);
+            DatabaseConnection[] connections = new DatabaseConnection[3];
+            for (int i = 0; i < connections.Length; i++)
+                connections[i] = await pooled.OpenConnectionAsync(Ct);
+            foreach (DatabaseConnection c in connections)
+                await c.DisposeAsync();
+
+            Assert.Equal(baseline + 3, await Threads(admin));
+            await Task.Delay(TimeSpan.FromSeconds(6), Ct);
+            Assert.Equal(baseline + 1, await Threads(admin));
+        }
+    }
+
+    [Fact]
+    public async Task a19_a20_returned_connections_are_reset()
+    {
+        foreach (DatabaseServer server in Servers())
+        {
+            MySqlSourceOptions options = Options(server);
+            options.Pooling = true;
+            options.MaximumPoolSize = 1;
+            await using var source = new MySqlSource(options);
+            await using DatabaseConnection admin = await Admin(server);
+            long defaultSort = await Scalar(admin, "SELECT @@global.sort_buffer_size");
+
+            await using (DatabaseConnection c = await source.OpenConnectionAsync(Ct))
+            {
+                await Run(c, "SET SESSION sort_buffer_size = 1048576");
+                await Run(c, "SET @qa19 = 5");
+                await Run(c, "CREATE TEMPORARY TABLE qa19_tmp (id INT)");
+                await Run(c, "USE information_schema");
+                Assert.Equal(1L, await Scalar(c, "SELECT GET_LOCK('qa19', 0)"));
+            }
+
+            await using (DatabaseConnection c = await source.OpenConnectionAsync(Ct))
+            {
+                Assert.Equal(defaultSort, await Scalar(c, "SELECT @@session.sort_buffer_size"));
+                await using (RowReader r = await c.CreateCommand("SELECT @qa19 IS NULL, DATABASE(), IS_FREE_LOCK('qa19')").ExecuteReaderAsync(Ct))
+                {
+                    Assert.True(await r.ReadAsync(Ct));
+                    Assert.Equal(1L, r.GetInt64(0));
+                    Assert.Equal(server.Database, r.GetString(1));
+                    Assert.Equal(1L, r.GetInt64(2));
+                }
+
+                await Assert.ThrowsAsync<DatabaseServerException>(async () => await Run(c, "SELECT * FROM qa19_tmp"));
+            }
+
+            await Run(admin, "DROP PROCEDURE IF EXISTS qa19_proc");
+            await Run(admin, "CREATE PROCEDURE qa19_proc() BEGIN SET @qa19b = 9; CREATE TEMPORARY TABLE qa19_tmp2 (id INT); SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'boom'; END");
+            try
+            {
+                await using (DatabaseConnection c = await source.OpenConnectionAsync(Ct))
+                    await Assert.ThrowsAsync<DatabaseServerException>(async () => await Run(c, "CALL qa19_proc()"));
+                await using (DatabaseConnection c = await source.OpenConnectionAsync(Ct))
+                {
+                    Assert.Equal(1L, await Scalar(c, "SELECT @qa19b IS NULL"));
+                    await Assert.ThrowsAsync<DatabaseServerException>(async () => await Run(c, "SELECT * FROM qa19_tmp2"));
+                }
+            }
+            finally
+            {
+                await Run(admin, "DROP PROCEDURE IF EXISTS qa19_proc");
+            }
+
+        }
+    }
+
+    [Fact]
+    public async Task a20_last_insert_id_survives_a_clean_reset()
+    {
+        foreach (DatabaseServer server in Servers())
+        {
+            MySqlSourceOptions options = Options(server);
+            options.Pooling = true;
+            options.MaximumPoolSize = 1;
+            await using var source = new MySqlSource(options);
+            await using DatabaseConnection admin = await Admin(server);
+            await Run(admin, "DROP TABLE IF EXISTS qa20");
+            await Run(admin, "CREATE TABLE qa20 (id INT AUTO_INCREMENT PRIMARY KEY, v INT)");
+            try
+            {
+                await Run(admin, "INSERT INTO qa20 (v) VALUES (0), (0)");
+                long expected;
+                await using (DatabaseConnection c = await source.OpenConnectionAsync(Ct))
+                {
+                    await Run(c, "INSERT INTO qa20 (v) VALUES (1)");
+                    expected = await Scalar(c, "SELECT LAST_INSERT_ID()");
+                    Assert.Equal(3L, expected);
+                }
+
+                await using (DatabaseConnection c = await source.OpenConnectionAsync(Ct))
+                    Assert.Equal(expected, await Scalar(c, "SELECT LAST_INSERT_ID()"));
+            }
+            finally
+            {
+                await Run(admin, "DROP TABLE IF EXISTS qa20");
+            }
+        }
+    }
+
+    [Fact]
+    public async Task a20_idle_connection_keeps_its_lock_until_next_use()
+    {
+        foreach (DatabaseServer server in Servers())
+        {
+            MySqlSourceOptions options = Options(server);
+            options.Pooling = true;
+            options.MaximumPoolSize = 1;
+            await using var source = new MySqlSource(options);
+            await using DatabaseConnection admin = await Admin(server);
+            try
+            {
+                await using (DatabaseConnection c = await source.OpenConnectionAsync(Ct))
+                    Assert.Equal(1L, await Scalar(c, "SELECT GET_LOCK('qa20', 0)"));
+
+                Assert.Equal(0L, await Scalar(admin, "SELECT IS_FREE_LOCK('qa20')"));
+                await using (DatabaseConnection c = await source.OpenConnectionAsync(Ct))
+                {
+                    await Scalar(c, "SELECT 1");
+                    Assert.Equal(1L, await Scalar(admin, "SELECT IS_FREE_LOCK('qa20')"));
+                }
+            }
+            finally
+            {
+                await Scalar(admin, "SELECT RELEASE_ALL_LOCKS()");
+            }
+        }
+    }
+
+    [Fact]
+    public async Task a37_server_error_text_is_redacted_outside_the_allowlist()
+    {
+        foreach (DatabaseServer server in Servers())
+        {
+            await using DatabaseConnection c = await Open(Options(server));
+            await Run(c, "DROP TABLE IF EXISTS qa_a37");
+            await Run(c, "CREATE TABLE qa_a37 (name VARCHAR(40) PRIMARY KEY)");
+            try
+            {
+                await Run(c, "INSERT INTO qa_a37 VALUES ('quoted-QA37')");
+                var dup = await Assert.ThrowsAsync<DatabaseServerException>(async () => await Run(c, "INSERT INTO qa_a37 VALUES ('quoted-QA37')"));
+                Assert.Null(dup.MessageText);
+                Assert.Contains("1062", dup.Message);
+                Assert.Contains("ER_DUP_ENTRY", dup.Message);
+                Assert.Contains("23000", dup.Message);
+                Assert.DoesNotContain("quoted-QA37", dup.Message);
+
+                var missing = await Assert.ThrowsAsync<DatabaseServerException>(async () => await Run(c, "SELECT * FROM qa_a37_missing_table"));
+                Assert.Equal(1146, missing.ErrorNumber);
+                Assert.NotNull(missing.MessageText);
+                Assert.Contains("qa_a37_missing_table", missing.MessageText);
+
+                MySqlSourceOptions detail = Options(server);
+                detail.IncludeErrorDetail = true;
+                await using DatabaseConnection d = await Open(detail);
+                var withText = await Assert.ThrowsAsync<DatabaseServerException>(async () => await Run(d, "INSERT INTO qa_a37 VALUES ('quoted-QA37')"));
+                Assert.NotNull(withText.MessageText);
+                Assert.Contains("quoted-QA37", withText.MessageText);
+            }
+            finally
+            {
+                await Run(c, "DROP TABLE IF EXISTS qa_a37");
+            }
+        }
+    }
+
+    [Fact]
+    public async Task a41_server_that_turns_autocommit_off_does_not_lose_writes()
+    {
+        foreach (DatabaseServer server in Servers())
+        {
+            await using DatabaseConnection admin = await Admin(server);
+            await Run(admin, "DROP TABLE IF EXISTS qa_a41");
+            await Run(admin, "CREATE TABLE qa_a41 (id INT PRIMARY KEY)");
+            string previousInit = await Text(admin, "SELECT @@global.init_connect");
+            long previousAutocommit = await Scalar(admin, "SELECT @@global.autocommit");
+            try
+            {
+                await Run(admin, "SET GLOBAL init_connect = 'SET autocommit=0'");
+                MySqlSourceOptions options = Options(server);
+                options.Pooling = true;
+                options.MaximumPoolSize = 1;
+                await using var source = new MySqlSource(options);
+                await using (DatabaseConnection c = await source.OpenConnectionAsync(Ct))
+                {
+                    Assert.Equal("NO_CHAIN", await Text(c, "SELECT @@completion_type"));
+                    await Run(c, "INSERT INTO qa_a41 VALUES (1)");
+                }
+
+                Assert.Equal(1L, await Scalar(admin, "SELECT COUNT(*) FROM qa_a41 WHERE id = 1"));
+
+                await Run(admin, "SET GLOBAL init_connect = ''");
+                await Run(admin, "SET GLOBAL autocommit = 0");
+                await using (DatabaseConnection c = await source.OpenConnectionAsync(Ct))
+                    await Run(c, "SET @qa41 = 1");
+                await using (DatabaseConnection c = await source.OpenConnectionAsync(Ct))
+                    await Run(c, "INSERT INTO qa_a41 VALUES (2)");
+                Assert.Equal(1L, await Scalar(admin, "SELECT COUNT(*) FROM qa_a41 WHERE id = 2"));
+            }
+            finally
+            {
+                await Run(admin, $"SET GLOBAL autocommit = {previousAutocommit}");
+                await Run(admin, "SET GLOBAL init_connect = '" + previousInit.Replace("'", "''") + "'");
+                await Run(admin, "DROP TABLE IF EXISTS qa_a41");
+            }
+        }
+    }
+
+    [Fact]
+    public async Task a43_a_callers_ddl_ends_the_driver_transaction()
+    {
+        foreach (DatabaseServer server in Servers())
+        {
+            await using DatabaseConnection c = await Open(Options(server));
+            await Run(c, "DROP TABLE IF EXISTS qa_a43");
+            await Run(c, "CREATE TABLE qa_a43 (id INT PRIMARY KEY)");
+            try
+            {
+                await using DatabaseTransaction transaction = await c.BeginTransactionAsync(IsolationLevel.Unspecified, Ct);
+                await Run(c, "INSERT INTO qa_a43 VALUES (1)");
+                await Run(c, "ALTER TABLE qa_a43 ADD COLUMN x INT");
+                await Assert.ThrowsAsync<InvalidOperationException>(async () => await Run(c, "INSERT INTO qa_a43 (id) VALUES (2)"));
+                var commit = await Assert.ThrowsAsync<DatabaseException>(async () => await transaction.CommitAsync(Ct));
+                Assert.True(commit.OutcomeUnknown);
+                await transaction.RollbackAsync(Ct);
+                Assert.Equal(1L, await Scalar(c, "SELECT @@autocommit"));
+            }
+            finally
+            {
+                await Run(c, "DROP TABLE IF EXISTS qa_a43");
+            }
+        }
+    }
+
+    [Fact]
+    public async Task a44_a_timed_out_batch_is_rolled_back_and_the_pool_stays_clean()
+    {
+        foreach (DatabaseServer server in Servers())
+        {
+            MySqlSourceOptions options = Options(server);
+            options.Pooling = true;
+            options.MaximumPoolSize = 2;
+            options.DefaultCommandTimeout = TimeSpan.FromSeconds(2);
+            await using var source = new MySqlSource(options);
+            await using (DatabaseConnection setup = await source.OpenConnectionAsync(Ct))
+            {
+                await Run(setup, "DROP TABLE IF EXISTS qa_a44");
+                await Run(setup, "CREATE TABLE qa_a44 (id INT PRIMARY KEY)");
+                await Run(setup, "INSERT INTO qa_a44 VALUES (1)");
+            }
+
+            try
+            {
+                await using (DatabaseConnection c = await source.OpenConnectionAsync(Ct))
+                {
+                    DatabaseBatch batch = c.CreateBatch();
+                    batch.Add("SELECT id FROM qa_a44 WHERE SLEEP(4) = 0");
+                    batch.Add("SELECT 2");
+                    batch.Add("SELECT 3");
+                    await Assert.ThrowsAsync<DatabaseTimeoutException>(async () => await batch.ExecuteAsync(Ct));
+                }
+
+                await using (DatabaseConnection c = await source.OpenConnectionAsync(Ct))
+                    Assert.Equal(11L, await Scalar(c, "SELECT 11"));
+
+                await using (DatabaseConnection c = await source.OpenConnectionAsync(Ct))
+                {
+                    DatabaseBatch batch = c.CreateBatch();
+                    for (int i = 0; i < 3; i++)
+                        batch.Add("SELECT id FROM qa_a44 WHERE SLEEP(4) = 0");
+                    var thrown = await Assert.ThrowsAsync<DatabaseTimeoutException>(async () => await batch.ExecuteAsync(Ct));
+                    Assert.True(thrown.OutcomeUnknown);
+                    Assert.False(thrown.IsTransient);
+                }
+
+                await using (DatabaseConnection c = await source.OpenConnectionAsync(Ct))
+                    Assert.Equal(12L, await Scalar(c, "SELECT 12"));
+            }
+            finally
+            {
+                await using DatabaseConnection cleanup = await Open(Options(server));
+                await Run(cleanup, "DROP TABLE IF EXISTS qa_a44");
+            }
+        }
+    }
+
+    [Fact]
+    public void a28_readme_has_a_mysql_section_whose_sample_equals_the_test_body()
+    {
+        string? dir = AppContext.BaseDirectory;
+        while (dir is not null && !File.Exists(Path.Combine(dir, "src", "Darkraise", "Data", "README.md")))
+            dir = Path.GetDirectoryName(dir);
+        Assert.NotNull(dir);
+        string[] readme = File.ReadAllLines(Path.Combine(dir, "src", "Darkraise", "Data", "README.md"));
+        int heading = Array.FindIndex(readme, line => line.Trim() == "## MySQL driver");
+        Assert.True(heading >= 0, "no MySQL driver section");
+        int open = Array.FindIndex(readme, heading, line => line.StartsWith("```csharp", StringComparison.Ordinal));
+        int close = Array.FindIndex(readme, open + 1, line => line.StartsWith("```", StringComparison.Ordinal));
+        Assert.True(open > heading && close > open);
+        string sample = string.Join("\n", readme[(open + 1)..close].Select(line => line.Trim()).Where(line => line.Length > 0));
+
+        string[] source = File.ReadAllLines(Path.Combine(dir, "tests", "Darkraise.Data.Testing", "Behaviour", "MySql", "Readme.cs"));
+        int start = Array.FindIndex(source, line => line.Trim() == "// README:mysql-driver");
+        int end = Array.FindIndex(source, start + 1, line => line.Trim() == "// README:end");
+        Assert.True(start >= 0 && end > start);
+        string body = string.Join("\n", source[(start + 1)..end].Select(line => line.Trim()).Where(line => line.Length > 0));
+        Assert.Equal(body, sample);
     }
 }
