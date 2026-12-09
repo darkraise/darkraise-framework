@@ -13,6 +13,7 @@ internal sealed class MySqlCommand(MySqlConnection connection, string sql) : Dat
 
     public override async ValueTask<long> ExecuteAsync(CancellationToken cancellationToken = default)
     {
+        PrependReset();
         MySqlRowReader reader = await connection.ExecuteAsync(sql, _parameters, cancellationToken).ConfigureAwait(false);
         await using (reader.ConfigureAwait(false))
         {
@@ -25,6 +26,17 @@ internal sealed class MySqlCommand(MySqlConnection connection, string sql) : Dat
         }
     }
 
-    public override async ValueTask<RowReader> ExecuteReaderAsync(CancellationToken cancellationToken = default) =>
-        await connection.ExecuteAsync(sql, _parameters, cancellationToken).ConfigureAwait(false);
+    public override async ValueTask<RowReader> ExecuteReaderAsync(CancellationToken cancellationToken = default)
+    {
+        PrependReset();
+        return await connection.ExecuteAsync(sql, _parameters, cancellationToken).ConfigureAwait(false);
+    }
+
+    private void PrependReset()
+    {
+        if (connection.Options.PrependResetForTest)
+        {
+            connection.PrependResetForTest();
+        }
+    }
 }

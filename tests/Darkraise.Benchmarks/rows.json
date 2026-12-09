@@ -544,8 +544,7 @@
       },
       "bar": 1.2,
       "gated": false,
-      "provider": "mysql",
-      "managed": "pending"
+      "provider": "mysql"
     },
     {
       "id": "data.mysql.driver.list",
@@ -559,8 +558,7 @@
       },
       "bar": 1.2,
       "gated": false,
-      "provider": "mysql",
-      "managed": "pending"
+      "provider": "mysql"
     },
     {
       "id": "data.mysql.driver.insert",
@@ -574,8 +572,7 @@
       },
       "bar": 1.2,
       "gated": false,
-      "provider": "mysql",
-      "managed": "pending"
+      "provider": "mysql"
     },
     {
       "id": "data.sqlserver.orm.coldstart",

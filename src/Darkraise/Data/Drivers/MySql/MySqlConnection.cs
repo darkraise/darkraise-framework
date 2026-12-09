@@ -17,7 +17,9 @@ namespace Darkraise.Data.Drivers.MySql;
 internal sealed class MySqlConnection : DatabaseConnection
 {
     private const byte ComQuit = 0x01;
+    private const byte ComInitDb = 0x02;
     private const byte ComQuery = 0x03;
+    private const byte ComResetConnection = 0x1F;
     private const byte ComStmtPrepare = 0x16;
     private const byte ComStmtClose = 0x19;
 
@@ -35,6 +37,7 @@ internal sealed class MySqlConnection : DatabaseConnection
     private MySqlRowReader? _openReader;
     private int _disposed;
     private bool _broken;
+    private bool _resetForTest;
 
     private MySqlConnection(Stream stream, MySqlSourceOptions options)
     {
@@ -468,12 +471,19 @@ internal sealed class MySqlConnection : DatabaseConnection
             {
                 _writer.Clear();
                 WritePendingCloses();
+                int resetAnswers = WriteResetForTest();
                 _writer.BeginCommand();
                 _writer.BeginPacket();
                 _writer.WriteByte(ComStmtPrepare);
                 _writer.WriteBytes(text);
                 _writer.EndPacket();
                 await SendWrittenAsync(cancellationToken).ConfigureAwait(false);
+                for (int i = 0; i < resetAnswers; i++)
+                {
+                    await ReadAnswerAsync(null, cancellationToken).ConfigureAwait(false);
+                }
+
+                _reader.SequenceId = 1;
                 answer = await ReadPrepareAnswerAsync(cancellationToken).ConfigureAwait(false);
             }
             catch (Exception e) when (e is DatabaseConnectionException or DatabaseProtocolException or OperationCanceledException)
@@ -540,6 +550,45 @@ internal sealed class MySqlConnection : DatabaseConnection
         }
 
         return reader;
+    }
+
+    // Test use only (PrependResetForTest): the reset frees every prepared statement, so the cache and the closes left
+    // to send are dropped, and the next prepare's write is led by the reset.
+    internal void PrependResetForTest()
+    {
+        Statements.Clear();
+        _pendingCloses.Clear();
+        _resetForTest = true;
+    }
+
+    // The per-rent reset of spec §3.5's fallback, when PrependResetForTest asked for it; returns the answers it adds.
+    private int WriteResetForTest()
+    {
+        if (!_resetForTest)
+        {
+            return 0;
+        }
+
+        _resetForTest = false;
+        _writer.BeginCommand();
+        _writer.BeginPacket();
+        _writer.WriteByte(ComResetConnection);
+        _writer.EndPacket();
+        WriteQuery(SessionSetup.Names);
+        WriteQuery(SessionSetup.Settings);
+        int answers = 3;
+        if (!string.IsNullOrEmpty(_options.Database))
+        {
+            _writer.BeginCommand();
+            _writer.BeginPacket();
+            _writer.WriteByte(ComInitDb);
+            _writer.WriteBytes(Encoding.UTF8.GetBytes(_options.Database));
+            _writer.EndPacket();
+            answers++;
+        }
+
+        WriteQuery("SET ROLE DEFAULT");
+        return answers + 1;
     }
 
     // A COM_STMT_CLOSE per statement left to close; the server answers none.
