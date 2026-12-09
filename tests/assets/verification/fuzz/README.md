@@ -88,7 +88,7 @@ gh workflow run ci.yml --ref <branch> -f fuzz=png-decode -f fuzz_minutes=60
 2. Fetch the seed cases from LFS: the PngSuite cases for `png-decode`, the `conformance/jpeg` cases for
    `jpeg-decode`, the `conformance/gif` cases for `gif-decode`; no other target is seeded. `png-decode` also starts
    from its store's `seeds/` (the animated `conformance/png-apng` cases and the `fuzz-worst` APNG, copied so the
-   campaign fetches no more LFS objects), and `gif-decode` from its own (the slowest animations its limits admit). `gltf-read` starts from its store's `seeds/` alone (the glTF and GLB fixtures).
+   campaign fetches no more LFS objects), and `gif-decode` from its own (the slowest animations its limits admit). `gltf-read` starts from its store's `seeds/` alone (the glTF and GLB fixtures), and `obj-read` from its own (the OBJ fixture).
    `run.py` writes each seed of these two selector targets three times, behind selector bytes 3, 4 and 5.
 3. Install SharpFuzz 2.3.0 and publish `darkraise-fuzz`.
 4. Run `run.py`, which builds the driver, instruments `Darkraise.dll`, fuzzes, classifies, writes the report and

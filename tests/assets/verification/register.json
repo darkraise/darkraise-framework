@@ -455,6 +455,18 @@
       "gate": "commit"
     },
     {
+      "id": "fuzz.obj-read",
+      "kind": "corpus",
+      "requirementIds": [
+        "R3",
+        "R11"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/obj-read/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
       "id": "fuzz.isobmff",
       "kind": "corpus",
       "requirementIds": [
