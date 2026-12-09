@@ -1,6 +1,9 @@
+using System.Buffers.Binary;
+using System.Net;
 using System.Text;
 using Darkraise.Data.Drivers;
 using Darkraise.Data.Drivers.MySql;
+using Darkraise.Data.Drivers.MySql.Protocol;
 using Xunit;
 
 namespace Darkraise.Tests.Data.Drivers.MySql;
@@ -168,10 +171,20 @@ public sealed class CancellationTests
 
         // A pool of one is in use by the running command, so a pooled kill connection could never open.
         MySqlSourceOptions options = Options(server.Port);
+        options.Server = "db.invalid";
         options.Pooling = true;
         options.MaximumPoolSize = 1;
         options.ForceTextProtocolForTest = true;
-        await using var source = new MySqlSource(options);
+        int resolved = 0;
+        await using var source = new MySqlSource(options)
+        {
+            // Only the first connection resolves the name; the kill reuses its remote address.
+            Resolver = (_, _) =>
+            {
+                Interlocked.Increment(ref resolved);
+                return Task.FromResult(new[] { IPAddress.Loopback });
+            },
+        };
         DatabaseConnection connection = await source.OpenConnectionAsync(timeout.Token);
         await using (connection)
         {
@@ -183,6 +196,105 @@ public sealed class CancellationTests
         }
 
         Assert.Equal($"KILL QUERY {ConnectionId}", await killed.Task.WaitAsync(timeout.Token));
+        Assert.Equal(2, Volatile.Read(ref sessions));
+        Assert.Equal(1, Volatile.Read(ref resolved));
+    }
+
+    [Fact]
+    public async Task Kill_uses_the_same_tls_mode()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var request = new TaskCompletionSource<byte[]>(TaskCreationOptions.RunContinuationsAsynchronously);
+        int sessions = 0;
+        await using MySqlScriptedServer server = await MySqlScriptedServer.StartAsync(
+            async (session, cancellation) =>
+            {
+                if (Interlocked.Increment(ref sessions) > 1)
+                {
+                    // This server offers TLS: a Preferred kill connection asks for it (the script cannot finish it).
+                    await session.SendHandshakeAsync(cancellationToken: cancellation);
+                    request.TrySetResult((await session.ReadPacketAsync(cancellation))!);
+                    return;
+                }
+
+                // The first offers none, so the Preferred connection falls back to plaintext.
+                await session.SendHandshakeAsync(
+                    capabilities: MySqlScriptedSession.RequiredCapabilities,
+                    cancellationToken: cancellation
+                );
+                await session.ReadPacketAsync(cancellation);
+                await session.SendPacketAsync(new byte[] { 0x01, 0x03 }, cancellation);
+                await session.SendOkAsync(cancellationToken: cancellation);
+                await session.AnswerSessionSetupAsync(cancellationToken: cancellation);
+                await session.ReadPacketAsync(cancellation);
+                await session.ReadPacketAsync(cancellation);
+            }
+        );
+
+        MySqlSourceOptions options = Options(server.Port);
+        options.SslMode = MySqlSslMode.Preferred;
+        options.CancellationTimeout = TimeSpan.FromSeconds(2);
+        await using var source = new MySqlSource(options);
+        DatabaseConnection connection = await source.OpenConnectionAsync(timeout.Token);
+        await using (connection)
+        {
+            DatabaseCommand command = connection.CreateCommand("SELECT 1 FROM probe_one WHERE SLEEP(10) = 0");
+            command.Timeout = TimeSpan.FromMilliseconds(200);
+
+            // The kill connection cannot open, so the command's connection is closed.
+            DatabaseTimeoutException e = await Assert.ThrowsAsync<DatabaseTimeoutException>(async () =>
+                await command.ExecuteAsync(timeout.Token).AsTask().WaitAsync(timeout.Token)
+            );
+            Assert.True(e.OutcomeUnknown);
+        }
+
+        byte[] head = await request.Task.WaitAsync(timeout.Token);
+        Assert.Equal(32, head.Length);
+        Assert.Equal(CapabilityFlags.Ssl, BinaryPrimitives.ReadUInt32LittleEndian(head) & CapabilityFlags.Ssl);
+    }
+
+    [Fact]
+    public async Task Kill_without_an_answer_closes_its_connection()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var killed = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        int sessions = 0;
+        await using MySqlScriptedServer server = await MySqlScriptedServer.StartAsync(
+            async (session, cancellation) =>
+            {
+                await session.AcceptLoginAsync(cancellationToken: cancellation);
+                if (Interlocked.Increment(ref sessions) > 1)
+                {
+                    // Takes the kill and never answers it.
+                    byte[] packet = (await session.ReadPacketAsync(cancellation))!;
+                    killed.TrySetResult(Encoding.UTF8.GetString(packet.AsSpan(1)));
+                    await session.ReadPacketAsync(cancellation);
+                    return;
+                }
+
+                await session.ReadPacketAsync(cancellation);
+                await session.ReadPacketAsync(cancellation);
+            }
+        );
+
+        MySqlSourceOptions options = Options(server.Port);
+        options.CancellationTimeout = TimeSpan.FromMilliseconds(500);
+        await using var source = new MySqlSource(options);
+        DatabaseConnection connection = await source.OpenConnectionAsync(timeout.Token);
+        await using (connection)
+        {
+            DatabaseCommand command = connection.CreateCommand("SELECT 1 FROM probe_one WHERE SLEEP(10) = 0");
+            command.Timeout = TimeSpan.FromMilliseconds(200);
+            DatabaseTimeoutException e = await Assert.ThrowsAsync<DatabaseTimeoutException>(async () =>
+                await command.ExecuteAsync(timeout.Token).AsTask().WaitAsync(timeout.Token)
+            );
+            Assert.True(e.OutcomeUnknown);
+        }
+
+        Assert.Equal($"KILL QUERY {ConnectionId}", await killed.Task.WaitAsync(timeout.Token));
+
+        // The kill connection is closed at its bound; a kill of the kill would open a third session.
+        await Task.Delay(TimeSpan.FromSeconds(1), timeout.Token);
         Assert.Equal(2, Volatile.Read(ref sessions));
     }
 

@@ -33,6 +33,7 @@ internal static class Cancellation
                 .ConfigureAwait(false);
             await using (kill.ConfigureAwait(false))
             {
+                kill.MarkKillConnection();
                 await kill.QueryTextAsync(
                         string.Create(CultureInfo.InvariantCulture, $"KILL QUERY {connection.ConnectionId}"),
                         timeout.Token

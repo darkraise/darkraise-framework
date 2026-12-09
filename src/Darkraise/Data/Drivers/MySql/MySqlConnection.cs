@@ -47,6 +47,7 @@ internal sealed class MySqlConnection : DatabaseConnection
     private MySqlTransaction? _transaction;
     private readonly CommandCancellation _cancellation;
     private TimeSpan _commandTimeout;
+    private bool _killConnection;
 
     // The answers of the transaction prefix BeginWrite put ahead of the pending write.
     private int _prefixAnswers;
@@ -115,8 +116,15 @@ internal sealed class MySqlConnection : DatabaseConnection
     internal void BeginCommand(TimeSpan? timeout = null)
     {
         _commandTimeout = Bounded(timeout ?? _options.DefaultCommandTimeout);
-        _cancellation.Begin(_commandTimeout);
+        if (!_killConnection)
+        {
+            _cancellation.Begin(_commandTimeout);
+        }
     }
+
+    // A KILL QUERY connection: its statement reads under the kill's own bound, which closes it rather than send a kill
+    // of the kill.
+    internal void MarkKillConnection() => _killConnection = true;
 
     // The caller has let go of the command (a reader's dispose): the rest is read under the drain's own bound.
     internal void EndCommandWaits() => _cancellation.End();
