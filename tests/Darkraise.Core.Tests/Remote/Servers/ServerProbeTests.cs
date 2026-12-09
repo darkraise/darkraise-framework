@@ -50,13 +50,14 @@ public class ServerProbeTests
     }
 
     [Theory]
-    [InlineData("closed port")]
-    [InlineData("accepts and closes")]
-    [InlineData("silent")]
-    [InlineData("a 300-byte line")]
-    [InlineData("5,000 bytes with no SSH-")]
-    [InlineData("protocol 1.5")]
-    public async Task Probe_fails_within_its_limit(string peer)
+    [InlineData("closed port", "refused the connection|sent no identification within")]
+    [InlineData("accepts and closes", "closed the connection")]
+    [InlineData("silent", "sent no identification within")]
+    [InlineData("a 300-byte line", "longer than 255 bytes")]
+    [InlineData("an unterminated 300-byte line", "longer than 255 bytes")]
+    [InlineData("5,000 bytes with no SSH-", "4096 bytes without an identification")]
+    [InlineData("protocol 1.5", "protocol 1.5 is not 2.0")]
+    public async Task Probe_fails_within_its_limit(string peer, string cause)
     {
         await using Peer listener = Peer.Start(
             peer switch
@@ -65,6 +66,7 @@ public class ServerProbeTests
                 "accepts and closes" => [],
                 "silent" => Peer.Silent,
                 "a 300-byte line" => Encoding.ASCII.GetBytes(new string('x', 300) + "\r\n"),
+                "an unterminated 300-byte line" => Encoding.ASCII.GetBytes(new string('x', 300)),
                 "5,000 bytes with no SSH-" => Encoding.ASCII.GetBytes(
                     string.Concat(Enumerable.Repeat("not an identification\r\n", 220))
                 ),
@@ -79,6 +81,8 @@ public class ServerProbeTests
         clock.Stop();
 
         Assert.Contains("probe-test", failure.Message, StringComparison.Ordinal);
+        // A closed loopback port is refused on Linux and macOS but runs into the limit on Windows: '|' separates either cause.
+        Assert.Contains(cause.Split('|'), c => failure.Message.Contains(c, StringComparison.Ordinal));
         Assert.Contains("received", failure.Message, StringComparison.Ordinal);
         Assert.True(clock.Elapsed < TimeSpan.FromSeconds(2), $"took {clock.Elapsed}");
     }
