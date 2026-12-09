@@ -18,7 +18,7 @@ internal sealed class PacketReader : IDisposable
     internal const int MaxPayload = 0xFFFFFF;
     private const int HeaderSize = 4;
 
-    private readonly Stream _stream;
+    private Stream _stream;
     private readonly DatabaseLimits _limits;
     private byte[] _buffer;
     private byte[]? _assembly;
@@ -31,6 +31,20 @@ internal sealed class PacketReader : IDisposable
         _stream = stream;
         _limits = limits;
         _buffer = DatabaseBuffers.Rent(InitialBufferSize);
+    }
+
+    // Reads from here on come from stream: the TLS stream over the socket once the handshake has switched to it. A byte
+    // already read and not yet consumed arrived in plaintext before TLS and could have been injected, so it is refused.
+    public void UseStream(Stream stream)
+    {
+        if (_filled != _position)
+        {
+            throw new DatabaseProtocolException(
+                "The server sent data after its handshake, before TLS was established; the connection is refused."
+            );
+        }
+
+        _stream = stream;
     }
 
     // The sequence id the next physical packet must carry. A command starts it at the id after its last written packet.

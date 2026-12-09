@@ -183,13 +183,18 @@ internal sealed class Handshake
         }
     }
 
+    // The short SSLRequest: the response's fixed head alone, flags carrying CLIENT_SSL. TLS starts after it.
+    public static void WriteSslRequest(PacketWriter writer, uint flags)
+    {
+        writer.BeginPacket();
+        WriteHead(writer, flags);
+        writer.EndPacket();
+    }
+
     public void WriteResponse(PacketWriter writer, MySqlSourceOptions options, uint flags, ReadOnlySpan<byte> authData)
     {
         writer.BeginPacket();
-        writer.WriteUInt32(flags);
-        writer.WriteUInt32(MaxClientPacket);
-        writer.WriteByte(Collation);
-        writer.WriteBytes(stackalloc byte[FillerLength]);
+        WriteHead(writer, flags);
         WriteText(writer, options.UserId!, "User ID");
         writer.WriteByte(0);
         writer.WriteLengthEncodedInteger((ulong)authData.Length);
@@ -204,6 +209,14 @@ internal sealed class Handshake
         writer.WriteByte(0);
         WriteAttributes(writer, options);
         writer.EndPacket();
+    }
+
+    private static void WriteHead(PacketWriter writer, uint flags)
+    {
+        writer.WriteUInt32(flags);
+        writer.WriteUInt32(MaxClientPacket);
+        writer.WriteByte(Collation);
+        writer.WriteBytes(stackalloc byte[FillerLength]);
     }
 
     private static void WriteAttributes(PacketWriter writer, MySqlSourceOptions options)
