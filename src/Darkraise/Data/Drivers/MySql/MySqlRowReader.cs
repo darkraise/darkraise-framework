@@ -16,7 +16,23 @@ internal sealed class MySqlRowReader : RowReader
     private const int MaxColumnNameChars = 128;
 
     private readonly MySqlConnection _connection;
-    private readonly bool _binary;
+
+    // A batch's statements in order, null for one command; the wrap around them, if any.
+    private readonly Statement[]? _batch;
+    private readonly BatchWrap? _wrap;
+    private bool _binary;
+
+    // The batch's statement whose answer is being read; the current result is its last and another statement follows.
+    private int _index;
+    private bool _nextStatement;
+
+    // Work the last packet left for an asynchronous step: a batch statement's ERR read among its rows, or the wrap's
+    // closing write after the last result.
+    private ErrPacket? _failure;
+    private bool _closing;
+
+    // A COMMIT failure raised by the closing write, which DisposeAsync rethrows rather than swallows.
+    private DatabaseServerException? _commitFailure;
 
     // The prepared statement whose first result's column definitions are cached; null once that result is read.
     private PreparedStatements.Entry? _statement;
@@ -38,6 +54,14 @@ internal sealed class MySqlRowReader : RowReader
         _statement = statement;
     }
 
+    // The answers of a batch's execute write, led by the wrap's prefix answers when there is a wrap.
+    internal MySqlRowReader(MySqlConnection connection, Statement[] batch, BatchWrap? wrap)
+    {
+        _connection = connection;
+        _batch = batch;
+        _wrap = wrap;
+    }
+
     private enum State
     {
         BeforeRow,
@@ -54,8 +78,9 @@ internal sealed class MySqlRowReader : RowReader
 
     public override long LastInsertId => _lastInsertId;
 
-    // Reads the first result's header.
-    internal ValueTask StartAsync(CancellationToken cancellationToken) => ReadResultAsync(cancellationToken);
+    // Reads the first result's header, after the wrap's prefix answers for a wrapped batch.
+    internal ValueTask StartAsync(CancellationToken cancellationToken) =>
+        _batch is null ? ReadResultAsync(cancellationToken) : StartBatchAsync(cancellationToken);
 
     public override ValueTask<bool> ReadAsync(CancellationToken cancellationToken = default)
     {
@@ -67,7 +92,13 @@ internal sealed class MySqlRowReader : RowReader
         }
 
         ValueTask<ReadOnlyMemory<byte>> next = _connection.ReadPacketAsync(PacketKind.Row, cancellationToken);
-        return next.IsCompletedSuccessfully ? new ValueTask<bool>(OnPacket(next.Result)) : ReadSlowAsync(next);
+        if (!next.IsCompletedSuccessfully)
+        {
+            return ReadSlowAsync(next, cancellationToken);
+        }
+
+        bool row = OnPacket(next.Result);
+        return _failure is null && !_closing ? new ValueTask<bool>(row) : SettleThenAsync(row, cancellationToken);
     }
 
     public override async ValueTask<bool> NextResultAsync(CancellationToken cancellationToken = default)
@@ -81,6 +112,12 @@ internal sealed class MySqlRowReader : RowReader
         if (_state != State.ResultDone)
         {
             return false;
+        }
+
+        if (_nextStatement)
+        {
+            _nextStatement = false;
+            Begin(_index + 1);
         }
 
         await ReadResultAsync(cancellationToken).ConfigureAwait(false);
@@ -280,9 +317,11 @@ internal sealed class MySqlRowReader : RowReader
         return new DateTimeOffset(GetDateTime(ordinal).Ticks, TimeSpan.Zero);
     }
 
-    // Reads what remains of the answer, so the connection is idle for its next command; an error read here belongs to
-    // a result the caller abandoned and is not rethrown. A drain that fails otherwise leaves the protocol out of step,
-    // and the connection breaks.
+    // Reads what remains of the answer, so the connection is idle for its next command, within the idle rule's bounds
+    // (MaxDrainBytes read and Cancellation Timeout; past either the connection breaks, a wrap with nothing committed).
+    // A wrapped batch then commits when no statement failed and rolls back otherwise. An error read here belongs to a
+    // result the caller abandoned and is not rethrown; a failed COMMIT is, since it decides the batch's outcome. A
+    // drain that fails otherwise leaves the protocol out of step, and the connection breaks.
     public override async ValueTask DisposeAsync()
     {
         if (_disposed)
@@ -290,22 +329,53 @@ internal sealed class MySqlRowReader : RowReader
             return;
         }
 
+        TimeSpan bound = _connection.Options.CancellationTimeout;
+        using var timeout = new CancellationTokenSource();
+        if (bound > TimeSpan.Zero)
+        {
+            timeout.CancelAfter(bound);
+        }
+
+        long limit = _connection.Options.Limits.MaxDrainBytes;
+        long start = _connection.BytesRead;
         try
         {
-            while (_state != State.Finished && !_connection.IsBroken)
+            while (!_connection.IsBroken && (_state != State.Finished || _failure is not null || _closing))
             {
-                await NextResultAsync(CancellationToken.None).ConfigureAwait(false);
+                if (_connection.BytesRead - start > limit)
+                {
+                    _connection.Break();
+                    break;
+                }
+
+                if (_failure is not null || _closing)
+                {
+                    await SettleAsync(timeout.Token).ConfigureAwait(false);
+                }
+                else if (_state is State.BeforeRow or State.OnRow)
+                {
+                    await ReadAsync(timeout.Token).ConfigureAwait(false);
+                }
+                else
+                {
+                    await NextResultAsync(timeout.Token).ConfigureAwait(false);
+                }
             }
         }
-        catch (Exception e) when (e is DatabaseException or OperationCanceledException)
+        catch (Exception e) when ((e is DatabaseException or OperationCanceledException) && !ReferenceEquals(e, _commitFailure))
         {
             // A server error ended the command and left the connection idle; any other failure has broken it.
         }
         finally
         {
-            if (_state != State.Finished && !_connection.IsBroken)
+            if ((_state != State.Finished || _failure is not null || _closing) && !_connection.IsBroken)
             {
                 _connection.Break();
+            }
+
+            if (_wrap is not null && ReferenceEquals(_connection.Wrap, _wrap))
+            {
+                _connection.Wrap = null;
             }
 
             _disposed = true;
@@ -314,10 +384,134 @@ internal sealed class MySqlRowReader : RowReader
         }
     }
 
-    private async ValueTask<bool> ReadSlowAsync(ValueTask<ReadOnlyMemory<byte>> next) =>
-        OnPacket(await next.ConfigureAwait(false));
+    private async ValueTask<bool> ReadSlowAsync(ValueTask<ReadOnlyMemory<byte>> next, CancellationToken cancellationToken)
+    {
+        bool row = OnPacket(await next.ConfigureAwait(false));
+        if (_failure is not null || _closing)
+        {
+            await SettleAsync(cancellationToken).ConfigureAwait(false);
+        }
 
-    // A row, the OK packet ending the result, or the ERR that ends the command.
+        return row;
+    }
+
+    private async ValueTask<bool> SettleThenAsync(bool row, CancellationToken cancellationToken)
+    {
+        await SettleAsync(cancellationToken).ConfigureAwait(false);
+        return row;
+    }
+
+    // Finishes what the last packet left: a batch statement's error (the later answers drained, the wrap rolled back,
+    // the error thrown) or the wrap's closing write.
+    private ValueTask SettleAsync(CancellationToken cancellationToken)
+    {
+        if (_failure is { } failure)
+        {
+            _failure = null;
+            return FailAsync(failure, cancellationToken);
+        }
+
+        _closing = false;
+        return CloseWrapAsync(cancellationToken);
+    }
+
+    // A wrapped batch whose answers are all read: the closing write commits; a failed COMMIT is kept for DisposeAsync.
+    private async ValueTask CloseWrapAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await _wrap!.CloseAsync(_connection, commit: true, cancellationToken).ConfigureAwait(false);
+        }
+        catch (DatabaseServerException e)
+        {
+            _commitFailure = e;
+            throw;
+        }
+    }
+
+    private async ValueTask StartBatchAsync(CancellationToken cancellationToken)
+    {
+        if (_wrap is not null)
+        {
+            await _wrap.ReadPrefixAsync(_connection, cancellationToken).ConfigureAwait(false);
+        }
+
+        Begin(0);
+        await ReadResultAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    // Moves to the batch's statement i, whose answer starts at its own sequence id.
+    private void Begin(int index)
+    {
+        Statement statement = _batch![index];
+        _index = index;
+        _binary = statement.Binary;
+        _statement = statement.Entry;
+        _connection.ExpectAnswer(statement.AnswerSequence);
+    }
+
+    // A batch statement's ERR, which ended that statement's answer. MySQL ran the later statements, so their answers
+    // are read and dropped before the error surfaces, and the wrap rolls back; the connection comes back idle. An error
+    // after which the server closes the connection (1153, 1053, 4031) leaves nothing to read: the connection breaks,
+    // and with statements still pipelined behind a 1153 the command fails as a connection failure.
+    private async ValueTask FailAsync(ErrPacket error, CancellationToken cancellationToken)
+    {
+        _state = State.Finished;
+        _row = default;
+        int index = _index;
+        bool committed = _wrap?.CommittedImplicitly == true;
+        if (error.ErrorNumber == ErrorCodes.PacketTooLarge)
+        {
+            _connection.Break();
+            DatabaseServerException server = _connection.ServerError(error, index, committed);
+            throw index < _batch!.Length - 1
+                ? new DatabaseConnectionException(
+                    "The server closed the connection after a statement of the batch exceeded max_allowed_packet; the statements behind it did not run.",
+                    isTransient: false,
+                    outcomeUnknown: committed,
+                    server
+                )
+                : server;
+        }
+
+        if (ServerErrors.EndsSession(error.ErrorNumber))
+        {
+            throw _connection.ServerError(error, index, committed);
+        }
+
+        for (int i = index + 1; i < _batch!.Length; i++)
+        {
+            ErrPacket? later = (
+                await _connection.ReadAnswerAsync(null, _batch[i].AnswerSequence, cancellationToken).ConfigureAwait(false)
+            ).Error;
+            if (
+                later is not null
+                && (later.ErrorNumber == ErrorCodes.PacketTooLarge || ServerErrors.EndsSession(later.ErrorNumber))
+            )
+            {
+                _connection.Break();
+                throw _connection.ServerError(error, index, committed);
+            }
+        }
+
+        if (_wrap is not null)
+        {
+            await _wrap.CloseAsync(_connection, commit: false, cancellationToken).ConfigureAwait(false);
+            committed = _wrap.CommittedImplicitly;
+        }
+
+        if (
+            error.ErrorNumber is ErrorCodes.UnknownStatementHandler or ErrorCodes.NeedReprepare
+            && _batch[index].Entry is { } entry
+        )
+        {
+            _connection.DropStatement(entry, error.ErrorNumber);
+        }
+
+        throw _connection.ServerError(error, index, committed);
+    }
+
+    // A row, the OK packet ending the result, or the ERR that ends the command (a batch settles it afterwards).
     private bool OnPacket(ReadOnlyMemory<byte> packet)
     {
         ReadOnlySpan<byte> payload = packet.Span;
@@ -331,6 +525,12 @@ internal sealed class MySqlRowReader : RowReader
         {
             _state = State.Finished;
             _row = default;
+            if (_batch is not null)
+            {
+                _failure = ErrPacket.Parse(payload);
+                return false;
+            }
+
             throw _connection.ServerError(ErrPacket.Parse(payload), statementIndex: null);
         }
 
@@ -455,6 +655,11 @@ internal sealed class MySqlRowReader : RowReader
         {
             case ResultSetHeader.Error:
                 _state = State.Finished;
+                if (_batch is not null)
+                {
+                    await FailAsync(ErrPacket.Parse(header.Span), cancellationToken).ConfigureAwait(false);
+                }
+
                 throw _connection.ServerError(ErrPacket.Parse(header.Span), statementIndex: null);
             case ResultSetHeader.LocalInfile:
                 _state = State.Finished;
@@ -465,6 +670,11 @@ internal sealed class MySqlRowReader : RowReader
             case ResultSetHeader.Ok:
                 _columns = [];
                 EndResult(OkPacket.Parse(header.Span), rows: false);
+                if (_closing)
+                {
+                    await SettleAsync(cancellationToken).ConfigureAwait(false);
+                }
+
                 return;
         }
 
@@ -551,8 +761,25 @@ internal sealed class MySqlRowReader : RowReader
         }
 
         _connection.Observe(ok);
-        _state = (ok.StatusFlags & ServerStatus.MoreResultsExist) != 0 ? State.ResultDone : State.Finished;
+        if ((ok.StatusFlags & ServerStatus.MoreResultsExist) != 0)
+        {
+            _state = State.ResultDone;
+        }
+        else if (_batch is not null && _index < _batch.Length - 1)
+        {
+            _state = State.ResultDone;
+            _nextStatement = true;
+        }
+        else
+        {
+            _state = State.Finished;
+            _closing = _wrap is not null;
+        }
     }
+
+    // One statement of a batch: whether its answer is binary, its cached entry (null for a refused one sent through
+    // COM_QUERY), and the sequence id its answer starts with.
+    internal readonly record struct Statement(bool Binary, PreparedStatements.Entry? Entry, byte AnswerSequence);
 
     private int CheckOrdinal(int ordinal)
     {

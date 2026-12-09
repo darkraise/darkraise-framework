@@ -461,6 +461,7 @@ public static class BehaviourSuite
         Test(Behaviour.MySql.Values.Mysql_values_guid_formats_and_offsets, "mysql"),
         Test(Behaviour.MySql.Errors.Mysql_errors_server_errors, "mysql"),
         Test(Behaviour.MySql.Errors.Mysql_errors_allowlisted_messages_hold_identifiers_only, "mysql"),
+        Test(Behaviour.MySql.Batches.Mysql_batches_all_or_nothing, "mysql"),
 #endif
     ];
 

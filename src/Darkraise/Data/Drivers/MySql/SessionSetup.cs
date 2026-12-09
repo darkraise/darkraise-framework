@@ -24,7 +24,7 @@ internal static class SessionSetup
         connection.WriteQuery(Names);
         connection.WriteQuery(Settings);
         connection.WriteQuery(Values);
-        await connection.SendWrittenAsync(cancellationToken).ConfigureAwait(false);
+        await connection.SendWrittenAsync(3, cancellationToken).ConfigureAwait(false);
         ErrPacket? error = (await connection.ReadAnswerAsync(null, cancellationToken).ConfigureAwait(false)).Error;
         ErrPacket? settings = (await connection.ReadAnswerAsync(null, cancellationToken).ConfigureAwait(false)).Error;
         var rows = new List<string?[]>(1);

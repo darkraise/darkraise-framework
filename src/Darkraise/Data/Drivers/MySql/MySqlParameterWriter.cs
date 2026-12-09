@@ -207,6 +207,40 @@ internal sealed class MySqlParameterWriter(MySqlSourceOptions options) : Paramet
         }
     }
 
+    // The payload size WriteExecute writes, for the check against max_allowed_packet before any I/O.
+    internal long ExecutePayloadLength()
+    {
+        long length = 10;
+        if (_count == 0)
+        {
+            return length;
+        }
+
+        length += (_count + 7) / 8 + 1 + 2L * _count;
+        for (int i = 0; i < _count; i++)
+        {
+            Slot slot = _slots[i];
+            if (slot.Length < 0)
+            {
+                continue;
+            }
+
+            length += slot.Length;
+            if (slot.LengthEncoded)
+            {
+                length += slot.Length switch
+                {
+                    < 0xFB => 1,
+                    < 0x10000 => 3,
+                    < 0x1000000 => 4,
+                    _ => 9,
+                };
+            }
+        }
+
+        return length;
+    }
+
     // The values for a log line under Log Parameters, each decoded from what the execute will send.
     internal void AppendForLog(StringBuilder line)
     {

@@ -31,6 +31,7 @@ internal sealed class MySqlConnection : DatabaseConnection
 
     private readonly MySqlSourceOptions _options;
     private Stream _stream;
+    private BoundedSend _send;
     private readonly PacketReader _reader;
     private readonly PacketWriter _writer = new();
     private readonly List<uint> _pendingCloses = [];
@@ -44,6 +45,7 @@ internal sealed class MySqlConnection : DatabaseConnection
         _options = options;
         _stream = stream;
         _reader = new PacketReader(stream, options.Limits);
+        _send = new BoundedSend(stream, options.WriteObserver, Abandon);
         Statements = new PreparedStatements(options.MaxAutoPrepare);
     }
 
@@ -78,6 +80,16 @@ internal sealed class MySqlConnection : DatabaseConnection
     internal long MaxAllowedPacket { get; private set; }
 
     internal bool ActivateAllRolesOnLogin { get; private set; }
+
+    // The wrap of the batch whose answers are being read, which watches every OK packet for an implicit commit.
+    internal BatchWrap? Wrap { get; set; }
+
+    // The payload bytes read so far, for the bound on a drain.
+    internal long BytesRead => _reader.Consumed;
+
+    // Each wait for the server is bounded by Default Command Timeout; zero means none.
+    private TimeSpan CommandTimeout =>
+        _options.DefaultCommandTimeout > TimeSpan.Zero ? _options.DefaultCommandTimeout : Timeout.InfiniteTimeSpan;
 
     // A connection over a stream already past the session setup, for tests.
     internal static MySqlConnection ForStream(Stream stream, MySqlSourceOptions options) => new(stream, options);
@@ -116,7 +128,8 @@ internal sealed class MySqlConnection : DatabaseConnection
 
         try
         {
-            Socket socket = await ConnectAsync(server, options.Port, resolver, timeout.Token).ConfigureAwait(false);
+            Socket socket = await ConnectAsync(server, options.Port, options.SocketBufferSize, resolver, timeout.Token)
+                .ConfigureAwait(false);
             var connection = new MySqlConnection(new NetworkStream(socket, ownsSocket: true), options);
             try
             {
@@ -158,7 +171,7 @@ internal sealed class MySqlConnection : DatabaseConnection
         return new MySqlCommand(this, sql);
     }
 
-    public override DatabaseBatch CreateBatch() => throw new NotSupportedException("MySQL batches are not implemented yet.");
+    public override DatabaseBatch CreateBatch() => new MySqlBatch(this);
 
     public override ValueTask<DatabaseTransaction> BeginTransactionAsync(
         IsolationLevel isolationLevel,
@@ -204,6 +217,8 @@ internal sealed class MySqlConnection : DatabaseConnection
     )
     {
         CheckIdle();
+        CheckPacketSize(1 + Encoding.UTF8.GetByteCount(sql), statementIndex: null);
+        CheckPacketSize(parameters.ExecutePayloadLength(), statementIndex: null);
         DriverLog.Executing(_options, sql, parameters);
         if (_options.ForceTextProtocolForTest)
         {
@@ -247,7 +262,7 @@ internal sealed class MySqlConnection : DatabaseConnection
                 _writer.BeginPacket();
                 parameters.WriteExecute(_writer, statement.StatementId);
                 _writer.EndPacket();
-                await SendWrittenAsync(cancellationToken).ConfigureAwait(false);
+                await SendWrittenAsync(1, cancellationToken).ConfigureAwait(false);
             }
             catch (Exception e) when (e is DatabaseConnectionException or DatabaseProtocolException or OperationCanceledException)
             {
@@ -292,20 +307,22 @@ internal sealed class MySqlConnection : DatabaseConnection
 
     internal void Break() => _broken = true;
 
-    // A server error on a command that was written; an error that ends the session (1053, 4031) breaks the connection.
-    internal DatabaseServerException ServerError(ErrPacket error, int? statementIndex)
+    // A server error on a command that was written; an error that ends the session (1053, 4031), or a packet above
+    // max_allowed_packet (1153), after which the server closes the connection, breaks it.
+    internal DatabaseServerException ServerError(ErrPacket error, int? statementIndex, bool committedBefore = false)
     {
-        if (ServerErrors.EndsSession(error.ErrorNumber))
+        if (ServerErrors.EndsSession(error.ErrorNumber) || error.ErrorNumber == ErrorCodes.PacketTooLarge)
         {
             _broken = true;
         }
 
-        return ServerErrors.ToException(error, _options, statementIndex);
+        return ServerErrors.ToException(error, _options, statementIndex, committedBefore);
     }
 
     internal void Observe(OkPacket ok)
     {
         StatusFlags = ok.StatusFlags;
+        Wrap?.Observe(ok);
         if (ok.SessionState.Count > 0)
         {
             LastSessionState.AddRange(ok.SessionState);
@@ -361,49 +378,235 @@ internal sealed class MySqlConnection : DatabaseConnection
         }
     }
 
-    // Sends the pending write; the answer's first packet carries the id after the write's last packet.
-    internal async ValueTask SendWrittenAsync(CancellationToken cancellationToken)
+    // Sends the pending write, whose commands answer with `answers` OK, ERR or result-set answers; the answer's first
+    // packet carries the id after the write's last packet.
+    internal ValueTask SendWrittenAsync(int answers, CancellationToken cancellationToken) =>
+        SendWrittenAsync(answers, prepares: 0, several: false, cancellationToken);
+
+    // Sends the pending write through the bounded send under the command timeout, reading ahead its answers (`results`
+    // answers of commands, then `prepares` answers of COM_STMT_PREPARE) while a long write is flushed. A write that
+    // breaks or stops before it is sent whole ran none of its commands, since the server runs a command only once its
+    // last byte arrives, unless it holds several caller statements: one sent whole before the stop may have run and
+    // committed implicitly, so the outcome is unknown.
+    internal async ValueTask SendWrittenAsync(int results, int prepares, bool several, CancellationToken cancellationToken)
     {
-        await SendAsync(_writer.Written, cancellationToken).ConfigureAwait(false);
+        LastSessionState.Clear();
+        try
+        {
+            await _send
+                .SendAsync(_writer.Written, new AnswerCount(_reader, results, prepares), CommandTimeout, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (IOException e)
+        {
+            _broken = true;
+            throw new DatabaseConnectionException(
+                "The connection to the server broke while writing.",
+                isTransient: !several,
+                outcomeUnknown: several,
+                e
+            );
+        }
+        catch (DatabaseTimeoutException e) when (several && !e.OutcomeUnknown)
+        {
+            _broken = true;
+            throw new DatabaseTimeoutException(
+                "The server did not take the batch within the command timeout; a statement sent whole before the stop may have run, so the connection is closed.",
+                isTransient: false,
+                outcomeUnknown: true,
+                e
+            );
+        }
+        catch (Exception e) when (e is DatabaseException or OperationCanceledException)
+        {
+            _broken = true;
+            throw;
+        }
+
         _reader.SequenceId = _writer.SequenceId;
         _writer.Clear();
     }
 
-    // Reads one command's answer, every result of it: an OK, an ERR, or result sets whose rows are kept as text when
-    // rows is not null.
-    internal async ValueTask<Answer> ReadAnswerAsync(List<string?[]>? rows, CancellationToken cancellationToken)
+    // Starts a write led by the statement closes still to send.
+    internal void BeginWrite()
     {
-        _reader.SequenceId = 1;
-        long affected = 0;
-        while (true)
+        _writer.Clear();
+        WritePendingCloses();
+    }
+
+    // The sequence id the next answer starts with: the id after its command's last packet.
+    internal void ExpectAnswer(byte sequenceId) => _reader.SequenceId = sequenceId;
+
+    // A statement the server lost (1243) or wants re-prepared (1615) leaves the cache; the second is still on the
+    // server, so it is closed.
+    internal void DropStatement(PreparedStatements.Entry statement, int errorNumber) =>
+        Statements.Remove(statement, close: errorNumber == NeedReprepare && statement.IsCached, _pendingCloses);
+
+    // The batch's statements (spec §3.4 Batches): the cold ones prepared in one write, then every statement in one
+    // execute write, led by the wrap's prefix when there are two or more outside an explicit transaction; returns the
+    // reader of the answers with the first statement's first result header read. Sizes are checked before any I/O. The
+    // closes of statements that left the cache during the batch, or never entered it, lead the write after the execute
+    // write, since the batch still executes them.
+    internal async ValueTask<MySqlRowReader> ExecuteBatchAsync(
+        List<(string Sql, MySqlParameterWriter Parameters)> statements,
+        CancellationToken cancellationToken
+    )
+    {
+        CheckIdle();
+        if (statements.Count == 0)
         {
-            ReadOnlyMemory<byte> header = await _reader
-                .ReadAsync(PacketKind.ResultSetHeader, cancellationToken)
+            throw new InvalidOperationException("The batch has no statements.");
+        }
+
+        byte[][] texts = new byte[statements.Count][];
+        for (int i = 0; i < statements.Count; i++)
+        {
+            texts[i] = TextCodecs.Encode(statements[i].Sql, "The statement");
+            CheckPacketSize(1 + texts[i].Length, i);
+            CheckPacketSize(statements[i].Parameters.ExecutePayloadLength(), i);
+        }
+
+        foreach ((string sql, MySqlParameterWriter parameters) in statements)
+        {
+            DriverLog.Executing(_options, sql, parameters);
+        }
+
+        bool wrapped = statements.Count > 1 && !InTransaction;
+        var answers = new MySqlRowReader.Statement[statements.Count];
+        var closes = new List<uint>();
+        try
+        {
+            PreparedStatements.Entry[] entries = await PrepareBatchAsync(statements, texts, closes, cancellationToken)
                 .ConfigureAwait(false);
-            OkPacket ok;
-            switch (PacketReader.ReadResultSetHeader(header.Span, _options.Limits, out int columns))
+            for (int i = 0; i < statements.Count; i++)
             {
-                case ResultSetHeader.Error:
-                    return new Answer(ErrPacket.Parse(header.Span), affected);
-                case ResultSetHeader.LocalInfile:
-                    _broken = true;
-                    throw new DatabaseProtocolException(
-                        "The server asked for a LOCAL INFILE transfer, which this driver never performs."
+                if (!entries[i].IsRefused && entries[i].ParameterCount != statements[i].Parameters.Count)
+                {
+                    throw new ArgumentException(
+                        string.Create(
+                            CultureInfo.InvariantCulture,
+                            $"Statement {i} of the batch has {entries[i].ParameterCount} parameter placeholders, but {statements[i].Parameters.Count} parameters were added."
+                        )
                     );
-                case ResultSetHeader.Ok:
-                    ok = OkPacket.Parse(header.Span);
-                    affected += (long)Math.Min(ok.AffectedRows, long.MaxValue);
-                    break;
-                default:
-                    ok = await ReadRowsAsync(columns, rows, cancellationToken).ConfigureAwait(false);
-                    break;
+                }
             }
 
-            Observe(ok);
-            if ((ok.StatusFlags & ServerStatus.MoreResultsExist) == 0)
+            try
             {
-                return new Answer(null, affected);
+                BeginWrite();
+                if (wrapped)
+                {
+                    BatchWrap.WritePrefix(this);
+                }
+
+                for (int i = 0; i < statements.Count; i++)
+                {
+                    _writer.BeginCommand();
+                    _writer.BeginPacket();
+                    if (entries[i].IsRefused)
+                    {
+                        _writer.WriteByte(ComQuery);
+                        _writer.WriteBytes(texts[i]);
+                    }
+                    else
+                    {
+                        statements[i].Parameters.WriteExecute(_writer, entries[i].StatementId);
+                    }
+
+                    _writer.EndPacket();
+                    answers[i] = new MySqlRowReader.Statement(
+                        Binary: !entries[i].IsRefused,
+                        Entry: entries[i].IsRefused ? null : entries[i],
+                        AnswerSequence: _writer.SequenceId
+                    );
+                }
+
+                int expected = statements.Count + (wrapped ? BatchWrap.PrefixAnswers : 0);
+                await SendWrittenAsync(expected, prepares: 0, several: statements.Count > 1, cancellationToken)
+                    .ConfigureAwait(false);
             }
+            catch (Exception e) when (e is DatabaseConnectionException or DatabaseProtocolException or OperationCanceledException)
+            {
+                _broken = true;
+                throw;
+            }
+        }
+        finally
+        {
+            _pendingCloses.AddRange(closes);
+        }
+
+        var reader = new MySqlRowReader(this, answers, wrapped ? new BatchWrap() : null);
+        _openReader = reader;
+        try
+        {
+            await reader.StartAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            _openReader = null;
+            Wrap = null;
+            throw;
+        }
+
+        return reader;
+    }
+
+    // Reads one command's answer, every result of it: an OK, an ERR, or result sets whose rows are kept as text when
+    // rows is not null.
+    internal ValueTask<Answer> ReadAnswerAsync(List<string?[]>? rows, CancellationToken cancellationToken) =>
+        ReadAnswerAsync(rows, 1, cancellationToken);
+
+    // As above for an answer that starts at the given sequence id; rows not kept are skipped unparsed, so a binary
+    // answer can be drained too.
+    internal async ValueTask<Answer> ReadAnswerAsync(List<string?[]>? rows, byte sequenceId, CancellationToken cancellationToken)
+    {
+        _reader.SequenceId = sequenceId;
+        long affected = 0;
+        try
+        {
+            while (true)
+            {
+                ReadOnlyMemory<byte> header = await _reader
+                    .ReadAsync(PacketKind.ResultSetHeader, cancellationToken)
+                    .ConfigureAwait(false);
+                OkPacket ok;
+                switch (PacketReader.ReadResultSetHeader(header.Span, _options.Limits, out int columns))
+                {
+                    case ResultSetHeader.Error:
+                        return new Answer(ErrPacket.Parse(header.Span), affected);
+                    case ResultSetHeader.LocalInfile:
+                        _broken = true;
+                        throw new DatabaseProtocolException(
+                            "The server asked for a LOCAL INFILE transfer, which this driver never performs."
+                        );
+                    case ResultSetHeader.Ok:
+                        ok = OkPacket.Parse(header.Span);
+                        affected += (long)Math.Min(ok.AffectedRows, long.MaxValue);
+                        break;
+                    default:
+                        (OkPacket end, ErrPacket? failed) = await ReadRowsAsync(columns, rows, cancellationToken)
+                            .ConfigureAwait(false);
+                        if (failed is not null)
+                        {
+                            return new Answer(failed, affected);
+                        }
+
+                        ok = end;
+                        break;
+                }
+
+                Observe(ok);
+                if ((ok.StatusFlags & ServerStatus.MoreResultsExist) == 0)
+                {
+                    return new Answer(null, affected);
+                }
+            }
+        }
+        catch (Exception e) when (Breaks(e))
+        {
+            _broken = true;
+            throw;
         }
     }
 
@@ -451,7 +654,7 @@ internal sealed class MySqlConnection : DatabaseConnection
             _writer.Clear();
             WritePendingCloses();
             WriteQuery(sql);
-            await SendWrittenAsync(cancellationToken).ConfigureAwait(false);
+            await SendWrittenAsync(1, cancellationToken).ConfigureAwait(false);
             return await ReadAnswerAsync(rows, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception e) when (e is DatabaseConnectionException or DatabaseProtocolException or OperationCanceledException)
@@ -505,7 +708,7 @@ internal sealed class MySqlConnection : DatabaseConnection
                 _writer.WriteByte(ComStmtPrepare);
                 _writer.WriteBytes(text);
                 _writer.EndPacket();
-                await SendWrittenAsync(cancellationToken).ConfigureAwait(false);
+                await SendWrittenAsync(resetAnswers, prepares: 1, several: false, cancellationToken).ConfigureAwait(false);
                 for (int i = 0; i < resetAnswers; i++)
                 {
                     await ReadAnswerAsync(null, cancellationToken).ConfigureAwait(false);
@@ -535,6 +738,204 @@ internal sealed class MySqlConnection : DatabaseConnection
         }
     }
 
+    // The entry of each of the batch's statements (spec §3.4 Batches): the cached ones as they are, the cold ones
+    // prepared in one write, one prepare per distinct text. A cold statement without parameters the server refuses
+    // (1295) is remembered as refused and runs through COM_QUERY; the statement cap (1461) evicts the cache's older
+    // half and those prepares are tried once more outside an explicit transaction, the evicted statements this batch
+    // does not run closed by that retry's write; any other refusal fails the batch with the first refused statement's
+    // index, before anything executes, and leaves the connection idle. A statement prepared but kept out of the cache,
+    // or evicted while the batch still runs it, has its id added to closes.
+    private async ValueTask<PreparedStatements.Entry[]> PrepareBatchAsync(
+        List<(string Sql, MySqlParameterWriter Parameters)> statements,
+        byte[][] texts,
+        List<uint> closes,
+        CancellationToken cancellationToken
+    )
+    {
+        var slots = new List<BatchSlot>();
+        var bySql = new Dictionary<string, int>(StringComparer.Ordinal);
+        int[] slotOf = new int[statements.Count];
+        for (int i = 0; i < statements.Count; i++)
+        {
+            (string sql, MySqlParameterWriter parameters) = statements[i];
+            if (!bySql.TryGetValue(sql, out int slot))
+            {
+                slot = slots.Count;
+                bySql.Add(sql, slot);
+                Statements.TryGet(sql, out PreparedStatements.Entry? cached);
+                slots.Add(new BatchSlot(i, cached));
+            }
+
+            slotOf[i] = slot;
+            if (parameters.Count > 0)
+            {
+                slots[slot].HasParameters = true;
+            }
+        }
+
+        var cold = new List<BatchSlot>();
+        foreach (BatchSlot slot in slots)
+        {
+            // A statement refused while it had no parameters is prepared again when an occurrence carries some.
+            if (slot.Entry is { IsRefused: true } && slot.HasParameters)
+            {
+                slot.Entry = null;
+            }
+
+            if (slot.Entry is null)
+            {
+                cold.Add(slot);
+            }
+        }
+
+        for (bool retried = false; cold.Count > 0; retried = true)
+        {
+            PrepareAnswer[] answers = await PrepareColdAsync(cold, texts, cancellationToken).ConfigureAwait(false);
+            var capped = new List<BatchSlot>();
+            bool refused = false;
+            for (int k = 0; k < cold.Count; k++)
+            {
+                BatchSlot slot = cold[k];
+                PrepareAnswer answer = answers[k];
+                string sql = statements[slot.First].Sql;
+                switch (answer.Error?.ErrorNumber)
+                {
+                    case null:
+                        slot.Entry = Statements.Add(sql, answer.StatementId, answer.ParameterCount, closes);
+                        if (!slot.Entry.IsCached)
+                        {
+                            closes.Add(answer.StatementId);
+                        }
+
+                        break;
+                    case UnsupportedPreparedStatement when !slot.HasParameters:
+                        slot.Entry = Statements.AddRefused(sql, closes);
+                        break;
+                    case PreparedStatementCap when !retried && !InTransaction:
+                        slot.Error = answer.Error;
+                        capped.Add(slot);
+                        break;
+                    default:
+                        slot.Error = answer.Error;
+                        refused = true;
+                        break;
+                }
+            }
+
+            if (capped.Count == 0 || refused)
+            {
+                break;
+            }
+
+            Statements.EvictOlderHalf(closes);
+            var used = new HashSet<uint>();
+            foreach (BatchSlot slot in slots)
+            {
+                if (slot.Entry is { IsRefused: false } entry)
+                {
+                    used.Add(entry.StatementId);
+                }
+            }
+
+            for (int c = closes.Count - 1; c >= 0; c--)
+            {
+                if (!used.Contains(closes[c]))
+                {
+                    _pendingCloses.Add(closes[c]);
+                    closes.RemoveAt(c);
+                }
+            }
+
+            cold = capped;
+        }
+
+        // Slots are in the order of their first statement, so the first without an entry is the failing one; a
+        // statement still capped after the retry, or left capped beside another refusal, fails with its 1461.
+        foreach (BatchSlot slot in slots)
+        {
+            if (slot.Entry is null)
+            {
+                throw ServerError(slot.Error!, slot.First);
+            }
+        }
+
+        var entries = new PreparedStatements.Entry[statements.Count];
+        for (int i = 0; i < statements.Count; i++)
+        {
+            entries[i] = slots[slotOf[i]].Entry!;
+        }
+
+        return entries;
+    }
+
+    // One write of a COM_STMT_PREPARE per cold statement, led by the closes still to send, and their answers in order.
+    private async ValueTask<PrepareAnswer[]> PrepareColdAsync(
+        List<BatchSlot> cold,
+        byte[][] texts,
+        CancellationToken cancellationToken
+    )
+    {
+        var answers = new PrepareAnswer[cold.Count];
+        try
+        {
+            BeginWrite();
+            int resetAnswers = WriteResetForTest();
+            byte[] sequences = new byte[cold.Count];
+            for (int k = 0; k < cold.Count; k++)
+            {
+                _writer.BeginCommand();
+                _writer.BeginPacket();
+                _writer.WriteByte(ComStmtPrepare);
+                _writer.WriteBytes(texts[cold[k].First]);
+                _writer.EndPacket();
+                sequences[k] = _writer.SequenceId;
+            }
+
+            await SendWrittenAsync(resetAnswers, cold.Count, several: false, cancellationToken).ConfigureAwait(false);
+            for (int i = 0; i < resetAnswers; i++)
+            {
+                await ReadAnswerAsync(null, cancellationToken).ConfigureAwait(false);
+            }
+
+            for (int k = 0; k < cold.Count; k++)
+            {
+                _reader.SequenceId = sequences[k];
+                answers[k] = await ReadPrepareAnswerAsync(cancellationToken).ConfigureAwait(false);
+            }
+        }
+        catch (Exception e) when (e is DatabaseConnectionException or DatabaseProtocolException or OperationCanceledException)
+        {
+            _broken = true;
+            throw;
+        }
+
+        return answers;
+    }
+
+    // The bound on what the driver writes, checked before any I/O; the server's max_allowed_packet is read at setup.
+    private void CheckPacketSize(long payload, int? statementIndex)
+    {
+        if (MaxAllowedPacket > 0 && payload > MaxAllowedPacket)
+        {
+            string statement = statementIndex is int index
+                ? string.Create(CultureInfo.InvariantCulture, $"Statement {index} of the batch")
+                : "The statement";
+            throw new ArgumentException(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"{statement} makes a packet of {payload} bytes, above the server's max_allowed_packet of {MaxAllowedPacket} bytes."
+                )
+            );
+        }
+    }
+
+    // A send given up part way: the server may hold part of the write, so the session cannot continue.
+    private void Abandon()
+    {
+        _broken = true;
+        _stream.Dispose();
+    }
+
     // One statement over COM_QUERY, its rows read as text.
     private async ValueTask<MySqlRowReader> QueryReaderAsync(string sql, CancellationToken cancellationToken)
     {
@@ -548,7 +949,7 @@ internal sealed class MySqlConnection : DatabaseConnection
             _writer.WriteByte(ComQuery);
             _writer.WriteBytes(text);
             _writer.EndPacket();
-            await SendWrittenAsync(cancellationToken).ConfigureAwait(false);
+            await SendWrittenAsync(1, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception e) when (e is DatabaseConnectionException or DatabaseProtocolException or OperationCanceledException)
         {
@@ -690,7 +1091,11 @@ internal sealed class MySqlConnection : DatabaseConnection
         e is OperationCanceledException || (e is DatabaseException && e is not DatabaseServerException);
 
     // Under CLIENT_DEPRECATE_EOF: the column definitions, then the rows up to the OK packet ending them.
-    private async ValueTask<OkPacket> ReadRowsAsync(int columns, List<string?[]>? rows, CancellationToken cancellationToken)
+    private async ValueTask<(OkPacket Ok, ErrPacket? Error)> ReadRowsAsync(
+        int columns,
+        List<string?[]>? rows,
+        CancellationToken cancellationToken
+    )
     {
         for (int i = 0; i < columns; i++)
         {
@@ -702,21 +1107,25 @@ internal sealed class MySqlConnection : DatabaseConnection
             ReadOnlyMemory<byte> row = await _reader.ReadAsync(PacketKind.Row, cancellationToken).ConfigureAwait(false);
             if (PacketReader.IsEndOfRows(row.Span))
             {
-                return OkPacket.Parse(row.Span);
+                return (OkPacket.Parse(row.Span), null);
             }
 
             if (!row.IsEmpty && row.Span[0] == PacketHeaders.Err)
             {
-                throw ServerError(ErrPacket.Parse(row.Span), statementIndex: null);
+                return (default, ErrPacket.Parse(row.Span));
             }
 
-            string?[]? values = rows is null ? null : new string?[columns];
+            if (rows is null)
+            {
+                continue;
+            }
+
+            string?[] values = new string?[columns];
             int position = 0;
             for (int i = 0; i < columns; i++)
             {
                 if (
                     PacketReader.ReadField(row.Span, ref position, _options.Limits, PacketKind.Row, out int start, out int length)
-                    && values is not null
                 )
                 {
                     values[i] = Encoding.UTF8.GetString(row.Span.Slice(start, length));
@@ -728,10 +1137,7 @@ internal sealed class MySqlConnection : DatabaseConnection
                 throw PacketReader.Malformed(PacketKind.Row, "bytes follow its last field");
             }
 
-            if (values is not null)
-            {
-                rows!.Add(values);
-            }
+            rows.Add(values);
         }
     }
 
@@ -759,6 +1165,7 @@ internal sealed class MySqlConnection : DatabaseConnection
             _writer.Clear();
             _stream = await MySqlTls.AuthenticateAsync(_stream, _options, cancellationToken).ConfigureAwait(false);
             _reader.UseStream(_stream);
+            _send = new BoundedSend(_stream, _options.WriteObserver, Abandon);
         }
 
         var flow = new AuthenticationFlow(_options, isSecure: overTls, SendAsync);
@@ -803,6 +1210,7 @@ internal sealed class MySqlConnection : DatabaseConnection
     private static async Task<Socket> ConnectAsync(
         string server,
         int port,
+        int? bufferSize,
         Func<string, CancellationToken, Task<IPAddress[]>> resolver,
         CancellationToken cancellationToken
     )
@@ -829,6 +1237,12 @@ internal sealed class MySqlConnection : DatabaseConnection
             try
             {
                 socket = new Socket(address.AddressFamily, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
+                if (bufferSize is int size)
+                {
+                    socket.SendBufferSize = size;
+                    socket.ReceiveBufferSize = size;
+                }
+
                 await socket.ConnectAsync(new IPEndPoint(address, port), cancellationToken).ConfigureAwait(false);
                 return socket;
             }
@@ -866,4 +1280,32 @@ internal sealed class MySqlConnection : DatabaseConnection
 
     // A prepare's answer: the server's ERR, or null with the statement's id and parameter count.
     private readonly record struct PrepareAnswer(ErrPacket? Error, uint StatementId, int ParameterCount);
+
+    // One distinct statement text of a batch: the caller index of its first occurrence, whether any occurrence carries
+    // parameters, its entry once cached or prepared, and the refusal of its last prepare.
+    private sealed class BatchSlot(int first, PreparedStatements.Entry? entry)
+    {
+        internal int First { get; } = first;
+
+        internal bool HasParameters { get; set; }
+
+        internal PreparedStatements.Entry? Entry { get; set; } = entry;
+
+        internal ErrPacket? Error { get; set; }
+    }
+
+    // MySQL's answer count for BoundedSend: one final answer per command written (none for COM_STMT_CLOSE), the
+    // commands' answers first and the COM_STMT_PREPARE answers after them.
+    private readonly struct AnswerCount(PacketReader reader, int results, int prepares) : IPipelineReadAhead
+    {
+        public bool ReadsAhead => results + prepares > 0;
+
+        public bool Done => reader.AnswersAhead >= results + prepares || !reader.CanReadAhead;
+
+        public void Begin() => reader.BeginReadAhead(results, prepares);
+
+        public ValueTask<int> ReadAheadAsync() => reader.ReadAheadAsync();
+
+        public void Adopt(Task<int> read) => reader.Adopt(read);
+    }
 }

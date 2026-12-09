@@ -17,14 +17,20 @@ internal static class ServerErrors
     private const int MaxServerTextChars = 4096;
 
     // An error on a command that was written. A deadlock or a lock wait timeout applied nothing and can clear by
-    // itself; 1053 and 4031 are the server ending the session, so the command may have run.
-    internal static DatabaseServerException ToException(ErrPacket error, MySqlSourceOptions options, int? statementIndex) =>
+    // itself; 1053 and 4031 are the server ending the session, so the command may have run. committedBefore says a
+    // statement of the same wrapped batch committed implicitly, so part of the work may stand (spec §3.4).
+    internal static DatabaseServerException ToException(
+        ErrPacket error,
+        MySqlSourceOptions options,
+        int? statementIndex,
+        bool committedBefore = false
+    ) =>
         Build(
             error,
             options,
             statementIndex,
-            isTransient: error.ErrorNumber is ErrorCodes.LockDeadlock or ErrorCodes.LockWaitTimeout,
-            outcomeUnknown: EndsSession(error.ErrorNumber)
+            isTransient: !committedBefore && error.ErrorNumber is ErrorCodes.LockDeadlock or ErrorCodes.LockWaitTimeout,
+            outcomeUnknown: committedBefore || EndsSession(error.ErrorNumber)
         );
 
     // The server closes the connection after sending this error.
