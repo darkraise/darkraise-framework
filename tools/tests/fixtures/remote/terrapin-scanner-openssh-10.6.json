@@ -1,0 +1,9 @@
+{
+    "RemoteAddr": "127.0.0.1:49180",
+    "IsServer": true,
+    "Banner": "SSH-2.0-OpenSSH_10.6p2",
+    "SupportsChaCha20": true,
+    "SupportsCbcEtm": false,
+    "SupportsStrictKex": true,
+    "Vulnerable": false
+}
