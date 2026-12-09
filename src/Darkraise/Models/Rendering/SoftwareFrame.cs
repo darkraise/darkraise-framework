@@ -52,6 +52,11 @@ internal sealed class SoftwareFrame
     private readonly SceneMaterial[] _materials;
     private readonly LightRig _rig;
     private readonly Vector3 _eye;
+    private readonly bool _wireframe;
+    // Premultiplied linear RGBA.
+    private readonly Vector4 _wire;
+    private readonly FloorGrid? _grid;
+    private readonly Matrix4x4 _inverseViewProjection;
     private Chunk[] _chunks = [];
 
     private SoftwareFrame(
@@ -80,6 +85,11 @@ internal sealed class SoftwareFrame
         ViewProjection = camera.View * camera.Projection((float)_width / _height);
         _rig = rig.Transform(Matrix4x4.Transpose(camera.View));
         _eye = camera.Position;
+        _wireframe = options.Mode is RenderMode.Wireframe or RenderMode.ShadedWireframe;
+        _wire = Premultiplied(options.WireColor);
+        _grid = options.Grid is { CellSize: > 0 and < float.PositiveInfinity, Radius: > 0 } grid ? grid : null;
+        if (!Matrix4x4.Invert(ViewProjection, out _inverseViewProjection))
+            _grid = null;
     }
 
     private Matrix4x4 ViewProjection { get; }
@@ -417,13 +427,7 @@ internal sealed class SoftwareFrame
         }
 
         RenderColor background = _options.Background;
-        float backgroundAlpha = background.A / 255f;
-        var backgroundColor = new Vector4(
-            SrgbEncoding.Decode(background.R) * backgroundAlpha,
-            SrgbEncoding.Decode(background.G) * backgroundAlpha,
-            SrgbEncoding.Decode(background.B) * backgroundAlpha,
-            backgroundAlpha
-        );
+        Vector4 backgroundColor = Premultiplied(background);
         for (int y = top; y <= bottom; y++)
         {
             for (int x = left; x <= right; x++)
@@ -437,9 +441,15 @@ internal sealed class SoftwareFrame
                 }
 
                 Chunk chunk = _chunks[(int)(id >> 32)];
-                buffers.Color[offset] = new Vector4(Shade(chunk, in CollectionsMarshal.AsSpan(chunk.Triangles)[(int)id], x, y).AsVector3(), 1);
+                ref readonly RasterTriangle triangle = ref CollectionsMarshal.AsSpan(chunk.Triangles)[(int)id];
+                Barycentrics at = Interpolate(chunk, in triangle, x, y);
+                Vector4 color = _options.Mode == RenderMode.Wireframe ? backgroundColor : new Vector4(Shade(in triangle, at).AsVector3(), 1);
+                buffers.Color[offset] = _wireframe ? WireOver(color, at) : color;
             }
         }
+
+        if (_grid is not null)
+            DrawGrid(bounds, buffers);
 
         // Farthest first; scene order among equals.
         buffers.Blends.Sort((a, b) => a.Depth != b.Depth ? b.Depth.CompareTo(a.Depth) : a.Id.CompareTo(b.Id));
@@ -487,6 +497,73 @@ internal sealed class SoftwareFrame
                 pixel[3] = (byte)MathF.Round(Math.Clamp(color.W, 0, 1) * 255);
             }
         }
+    }
+
+    // Per pixel, where the pixel's ray meets the floor in front of the nearest surface: the distance to the nearest line
+    // over the cell's change per pixel is how far the line is in pixels, as for the wireframe's edges.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    private void DrawGrid(TileBounds tile, TileBuffers buffers)
+    {
+        FloorGrid grid = _grid!;
+        Vector4 line = Premultiplied(grid.LineColor);
+        Vector4 xAxis = Premultiplied(grid.XAxisColor);
+        Vector4 zAxis = Premultiplied(grid.ZAxisColor);
+        float inverseCell = 1 / grid.CellSize;
+        var center = new Vector2(grid.Center.X, grid.Center.Z);
+        float halfWidth = (_samples * 0.5f) + 0.5f;
+        for (int y = tile.Top; y <= tile.Bottom; y++)
+        {
+            for (int x = tile.Left; x <= tile.Right; x++)
+            {
+                if (FloorHit(x, y, grid.Height) is not { } hit)
+                    continue;
+                Vector4 clip = Vector4.Transform(new Vector4(hit, 1), ViewProjection);
+                int offset = ((y - tile.Top) * TileSize) + (x - tile.Left);
+                if (!(clip.W > 0) || clip.Z / clip.W >= buffers.Depth[offset])
+                    continue;
+
+                // Past the horizon a neighbour's ray misses the floor: the lines there are crowded out anyway.
+                if (FloorHit(x + 1, y, grid.Height) is not { } across || FloorHit(x, y + 1, grid.Height) is not { } down)
+                    continue;
+                var cell = new Vector2(hit.X, hit.Z) * inverseCell;
+                Vector2 width = (Vector2.Abs(new Vector2(across.X - hit.X, across.Z - hit.Z)) + Vector2.Abs(new Vector2(down.X - hit.X, down.Z - hit.Z))) * inverseCell;
+                float distance = Vector2.Distance(new Vector2(hit.X, hit.Z), center);
+                float fade = Math.Clamp((grid.Radius - distance) / (0.3f * grid.Radius), 0, 1);
+                if (fade <= 0)
+                    continue;
+
+                Vector2 nearest = new(MathF.Round(cell.X), MathF.Round(cell.Y));
+                float alongX = Math.Clamp(halfWidth - (MathF.Abs(cell.X - nearest.X) / width.X), 0, 1);
+                float alongZ = Math.Clamp(halfWidth - (MathF.Abs(cell.Y - nearest.Y) / width.Y), 0, 1);
+                // Lines crowding closer than about seven pixels fade, and are gone at two.
+                float crowdX = Math.Clamp(1 - (((width.X * _samples) - 0.15f) / 0.35f), 0, 1);
+                float crowdZ = Math.Clamp(1 - (((width.Y * _samples) - 0.15f) / 0.35f), 0, 1);
+                Vector4 colorX = nearest.X == 0 ? zAxis : line;
+                Vector4 colorZ = nearest.Y == 0 ? xAxis : line;
+                float coverX = alongX * (nearest.X == 0 ? 1 : crowdX) * fade;
+                float coverZ = alongZ * (nearest.Y == 0 ? 1 : crowdZ) * fade;
+                (Vector4 color, float cover) = coverX >= coverZ ? (colorX, coverX) : (colorZ, coverZ);
+                if (cover <= 0)
+                    continue;
+                buffers.Color[offset] = (color * cover) + (buffers.Color[offset] * (1 - (color.W * cover)));
+                buffers.Blended[offset] = true;
+            }
+        }
+    }
+
+    // Where the ray through the centre of frame pixel (x, y) meets the plane y = height between the near and far planes.
+    private Vector3? FloorHit(int x, int y, float height)
+    {
+        float ndcX = ((x + 0.5f) / _width * 2) - 1;
+        float ndcY = 1 - ((y + 0.5f) / _height * 2);
+        Vector4 near = Vector4.Transform(new Vector4(ndcX, ndcY, 0, 1), _inverseViewProjection);
+        Vector4 far = Vector4.Transform(new Vector4(ndcX, ndcY, 1, 1), _inverseViewProjection);
+        Vector3 from = near.AsVector3() / near.W;
+        Vector3 direction = (far.AsVector3() / far.W) - from;
+        if (MathF.Abs(direction.Y) < 1e-12f)
+            return null;
+        float t = (height - from.Y) / direction.Y;
+        return t is >= 0 and <= 1 ? from + (direction * t) : null;
     }
 
     private enum Coverage
@@ -552,9 +629,15 @@ internal sealed class SoftwareFrame
 
                                 break;
                             default:
-                                Vector4 source = Shade(chunk, in t, x, y);
-                                var premultiplied = new Vector4(source.AsVector3() * source.W, source.W);
-                                buffers.Color[offset] = premultiplied + (buffers.Color[offset] * (1 - source.W));
+                                Barycentrics at = Interpolate(chunk, in t, x, y);
+                                Vector4 color = buffers.Color[offset];
+                                if (_options.Mode != RenderMode.Wireframe)
+                                {
+                                    Vector4 source = Shade(in t, at);
+                                    color = new Vector4(source.AsVector3() * source.W, source.W) + (color * (1 - source.W));
+                                }
+
+                                buffers.Color[offset] = _wireframe ? WireOver(color, at) : color;
                                 buffers.Blended[offset] = true;
                                 break;
                         }
@@ -574,13 +657,86 @@ internal sealed class SoftwareFrame
 
     // Linear RGB, and the alpha a blended material is drawn with (1 for the others).
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
-    private Vector4 Shade(Chunk chunk, in RasterTriangle t, int x, int y)
+    private Vector4 Shade(in RasterTriangle t, Barycentrics at)
     {
-        Barycentrics at = Interpolate(chunk, in t, x, y);
         SceneMaterial material = _materials[t.Batch];
         Vector4 baseColor = BaseColor(in t, at);
-        Vector3 color = _options.Mode == RenderMode.Unlit ? baseColor.AsVector3() : Light(material, baseColor, at, in t);
+        Vector3 color = _options.Mode switch
+        {
+            RenderMode.Unlit => baseColor.AsVector3(),
+            RenderMode.Normals => NormalColor(ShadingNormal(material, at, in t)),
+            RenderMode.UvChecker => Checker(at, in t),
+            _ => Light(material, baseColor, at, in t),
+        };
         return new Vector4(color, material.AlphaMode == AlphaMode.Blend ? Math.Clamp(baseColor.W, 0, 1) : 1);
+    }
+
+    // The edges of the source triangle, not of the clipped polygon drawn: each vertex's weight is 0 along the opposite
+    // edge, and the weight over its change per pixel is the pixel's distance to that edge.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    private Vector4 WireOver(Vector4 under, Barycentrics at)
+    {
+        float distance = MathF.Min(
+            EdgeDistance(at.Weights.X, at.PerPixelX.X, at.PerPixelY.X),
+            MathF.Min(EdgeDistance(at.Weights.Y, at.PerPixelX.Y, at.PerPixelY.Y), EdgeDistance(at.Weights.Z, at.PerPixelX.Z, at.PerPixelY.Z))
+        );
+        // A line one target pixel wide, its coverage of each frame pixel a box filter's.
+        float coverage = Math.Clamp((_samples * 0.5f) + 0.5f - distance, 0, 1);
+        return coverage > 0 ? (_wire * coverage) + (under * (1 - (_wire.W * coverage))) : under;
+    }
+
+    private static float EdgeDistance(float weight, float perX, float perY)
+    {
+        float gradient = MathF.Sqrt((perX * perX) + (perY * perY));
+        return gradient > 0 ? MathF.Abs(weight) / gradient : float.PositiveInfinity;
+    }
+
+    // Each component stored as the byte (n + 1) / 2 × 255, so the frame's sRGB encoding gives that byte back.
+    private static Vector3 NormalColor(Vector3 normal) =>
+        new(NormalComponent(normal.X), NormalComponent(normal.Y), NormalComponent(normal.Z));
+
+    private static float NormalComponent(float value) =>
+        SrgbEncoding.Decode((byte)MathF.Round(Math.Clamp((value + 1) * 0.5f, 0, 1) * 255));
+
+    private static readonly Vector3 CheckerLight = new(0.6f);
+
+    // A box-filtered checker of eight cells per UV unit (its filter the pixel's UV footprint, so distant cells blend
+    // to grey instead of shimmering); one parity light grey, the other tinted by where in the unit it is.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    private Vector3 Checker(Barycentrics at, in RasterTriangle t)
+    {
+        Vector2[] uvs = _scene.TexCoords0;
+        Vector2 u0 = uvs[t.I0];
+        Vector2 u1 = uvs[t.I1];
+        Vector2 u2 = uvs[t.I2];
+        Vector2 uv = (u0 * at.Weights.X) + (u1 * at.Weights.Y) + (u2 * at.Weights.Z);
+        Vector2 perX = (u0 * at.PerPixelX.X) + (u1 * at.PerPixelX.Y) + (u2 * at.PerPixelX.Z);
+        Vector2 perY = (u0 * at.PerPixelY.X) + (u1 * at.PerPixelY.Y) + (u2 * at.PerPixelY.Z);
+        const float Cells = 8;
+        Vector2 p = uv * Cells;
+        Vector2 width = (Vector2.Max(Vector2.Abs(perX), Vector2.Abs(perY)) * Cells) + new Vector2(1e-4f);
+        float i = Integral(p.X, width.X);
+        float j = Integral(p.Y, width.Y);
+        float tinted = 0.5f - (0.5f * i * j);
+        var tint = new Vector3(0.05f + (0.9f * Fraction(uv.X)), 0.05f + (0.9f * Fraction(uv.Y)), 0.25f);
+        return Vector3.Lerp(CheckerLight, tint, tinted);
+
+        // The average over [p - w/2, p + w/2] of a square wave of period 2 that is 1 then -1.
+        static float Integral(float p, float w) =>
+            2 * (MathF.Abs(Fraction((p - (0.5f * w)) * 0.5f) - 0.5f) - MathF.Abs(Fraction((p + (0.5f * w)) * 0.5f) - 0.5f)) / w;
+
+        static float Fraction(float value) => value - MathF.Floor(value);
+    }
+
+    private static Vector4 Premultiplied(RenderColor color)
+    {
+        float alpha = color.A / 255f;
+        return new Vector4(
+            SrgbEncoding.Decode(color.R) * alpha,
+            SrgbEncoding.Decode(color.G) * alpha,
+            SrgbEncoding.Decode(color.B) * alpha,
+            alpha
+        );
     }
 
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
@@ -596,24 +752,8 @@ internal sealed class SoftwareFrame
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private Vector3 Light(SceneMaterial material, Vector4 baseColor, Barycentrics at, in RasterTriangle t)
     {
-        SceneBatch batch = _scene.Batches[t.Batch];
-        Vector3 position = at.Of(_scene.Positions, in t);
-        Vector3 toEye = Normalized(_eye - position);
-        Vector3 normal = batch.HasNormals ? Normalized(at.Of(_scene.Normals, in t)) : default;
-        if (normal == default)
-        {
-            normal = FaceNormal(in t);
-            if (Vector3.Dot(normal, toEye) < 0)
-                normal = -normal;
-        }
-        else if (t.BackFacing)
-        {
-            normal = -normal;
-        }
-
-        if (material.Normal is { } normalMap && batch.HasTangents)
-            normal = MapNormal(normalMap, material.NormalScale, normal, at, in t);
-
+        Vector3 toEye = Normalized(_eye - at.Of(_scene.Positions, in t));
+        Vector3 normal = ShadingNormal(material, at, in t);
         float metallic = material.MetallicFactor;
         float roughness = material.RoughnessFactor;
         if (material.MetallicRoughness is { } metallicRoughness)
@@ -632,6 +772,29 @@ internal sealed class SoftwareFrame
 
         var surface = new SurfaceSample(normal, toEye, baseColor.AsVector3(), metallic, roughness, occlusion, emissive);
         return PbrShading.Shade(in surface, _rig);
+    }
+
+    // The interpolated normal, or the face's turned to the eye without one; turned round on a back face; then bent by
+    // the normal map.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    private Vector3 ShadingNormal(SceneMaterial material, Barycentrics at, in RasterTriangle t)
+    {
+        SceneBatch batch = _scene.Batches[t.Batch];
+        Vector3 normal = batch.HasNormals ? Normalized(at.Of(_scene.Normals, in t)) : default;
+        if (normal == default)
+        {
+            normal = FaceNormal(in t);
+            if (Vector3.Dot(normal, _eye - at.Of(_scene.Positions, in t)) < 0)
+                normal = -normal;
+        }
+        else if (t.BackFacing)
+        {
+            normal = -normal;
+        }
+
+        return material.Normal is { } normalMap && batch.HasTangents
+            ? MapNormal(normalMap, material.NormalScale, normal, at, in t)
+            : normal;
     }
 
     // The tangent-space normal from the map, carried into model space by the interpolated tangent frame: T made
