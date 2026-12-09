@@ -235,7 +235,7 @@ public sealed class HistoryStateTests : IDisposable
     }
 
     [Fact]
-    public async Task File_identities_and_replace_refs_are_recorded_after_the_stream_ends()
+    public async Task File_identities_are_taken_before_the_read_and_replace_refs_are_recorded()
     {
         var repository = await LinearAsync("files", 3);
         var mailmap = Path.Combine(repository, ".mailmap");
@@ -271,6 +271,8 @@ public sealed class HistoryStateTests : IDisposable
         Assert.Equal([true, true, false, false], state.Files.Select(file => file.Exists));
         Assert.Equal([($"refs/replace/{replaced}", replacement)], state.ReplaceRefs);
 
+        // An edit during the read leaves the identity from before it, so the next update reads in full.
+        var before = new FileInfo(mailmap).Length;
         var held = GitHistory.ReadAsync(_observed, layout, refs, LogQuery.AllRefs(refs), git);
         var enumerator = held.GetAsyncEnumerator();
         try
@@ -283,7 +285,8 @@ public sealed class HistoryStateTests : IDisposable
         {
             await enumerator.DisposeAsync();
         }
-        Assert.Equal(new FileInfo(mailmap).Length, held.State!.Files[0].Length);
+        Assert.NotEqual(before, new FileInfo(mailmap).Length);
+        Assert.Equal(before, held.State!.Files[0].Length);
     }
 
     [Fact]
