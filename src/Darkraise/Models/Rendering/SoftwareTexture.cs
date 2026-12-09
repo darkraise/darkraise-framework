@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using Darkraise.Imaging.Pixels;
 
 namespace Darkraise.Models.Rendering;
@@ -35,6 +36,7 @@ internal sealed class SoftwareTexture
     }
 
     /// <summary>The linear RGBA at <paramref name="uv"/>, whose change per pixel across and down the image is given.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public Vector4 Sample(Vector2 uv, Vector2 perPixelX, Vector2 perPixelY, TextureSampler sampler)
     {
         Level top = _levels[0];

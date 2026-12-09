@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.CompilerServices;
 
 namespace Darkraise.Models.Rendering;
 
@@ -64,6 +65,7 @@ internal static class PbrShading
     // A mirror-smooth GGX lobe turns a directional light into a single bright pixel; this floor keeps highlights visible.
     private const float MinimumRoughness = 0.045f;
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public static Vector3 Shade(in SurfaceSample surface, LightRig rig)
     {
         Vector3 n = surface.Normal;
