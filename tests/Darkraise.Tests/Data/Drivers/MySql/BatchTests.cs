@@ -239,6 +239,43 @@ public sealed class BatchTests
     }
 
     [Fact]
+    public async Task Commit_lost_in_an_early_dispose_is_outcome_unknown()
+    {
+        var writes = new List<byte[]>();
+        byte[] script = Join(
+            PrepareAnswer(1, columns: [Column("v", Long)]),
+            PrepareAnswer(2, parameters: 1),
+            PrefixAnswers(),
+            BinaryRows([Column("v", Long)], [BinaryLong(1), BinaryLong(2)]),
+            OkAnswer(1, InTransaction)
+        );
+        var options = new MySqlSourceOptions
+        {
+            Server = "localhost",
+            UserId = "u",
+            SslMode = MySqlSslMode.None,
+            CancellationTimeout = TimeSpan.FromSeconds(1),
+            WriteObserver = bytes => writes.Add(bytes.ToArray()),
+        };
+        await using (MySqlConnection connection = MySqlConnection.ForStream(new SilentAfterScript(script), options))
+        {
+            DatabaseBatch batch = connection.CreateBatch();
+            batch.Add("SELECT v FROM t");
+            batch.Add("INSERT INTO t VALUES (?)").Add(3);
+            RowReader reader = await batch.ExecuteReaderAsync();
+            Assert.True(await reader.ReadAsync());
+
+            // The COMMIT is sent and its answer never comes: the dispose cannot say whether the batch committed.
+            DatabaseException lost = await Assert.ThrowsAsync<DatabaseTimeoutException>(() => reader.DisposeAsync().AsTask());
+            Assert.True(lost.OutcomeUnknown);
+            Assert.False(lost.IsTransient);
+            Assert.True(connection.IsBroken);
+        }
+
+        Assert.Equal(["COMMIT", "ROLLBACK", "SET autocommit=1"], Queries(writes[^1]));
+    }
+
+    [Fact]
     public async Task Streams_large_batches()
     {
         const int statements = 4;
@@ -488,6 +525,50 @@ public sealed class BatchTests
             },
         };
         return MySqlConnection.ForStream(new MySqlScriptedStream(script), options);
+    }
+
+    // The scripted packets, then a server that stays connected and sends nothing more.
+    private sealed class SilentAfterScript(byte[] script) : Stream
+    {
+        private readonly MySqlScriptedStream _script = new(script);
+
+        public override bool CanRead => true;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => true;
+
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            int read = await _script.ReadAsync(buffer, cancellationToken);
+            if (read == 0)
+            {
+                await Task.Delay(Timeout.Infinite, cancellationToken);
+            }
+
+            return read;
+        }
+
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default) =>
+            _script.WriteAsync(buffer, cancellationToken);
+
+        public override void Write(byte[] buffer, int offset, int count) => _script.Write(buffer, offset, count);
+
+        public override void Flush() { }
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
     }
 
     private static MySqlSourceOptions ServerOptions(int port) =>

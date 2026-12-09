@@ -31,8 +31,10 @@ internal sealed class MySqlRowReader : RowReader
     private ErrPacket? _failure;
     private bool _closing;
 
-    // A COMMIT failure raised by the closing write, which DisposeAsync rethrows rather than swallows.
-    private DatabaseServerException? _commitFailure;
+    // A COMMIT failure, or a closing write lost with the COMMIT in flight, which DisposeAsync rethrows rather than
+    // swallows; _disposing tells a drain bound's expiry from the caller's cancellation.
+    private Exception? _commitFailure;
+    private bool _disposing;
 
     // The prepared statement whose first result's column definitions are cached; null once that result is read.
     private PreparedStatements.Entry? _statement;
@@ -329,6 +331,7 @@ internal sealed class MySqlRowReader : RowReader
             return;
         }
 
+        _disposing = true;
         TimeSpan bound = _connection.Options.CancellationTimeout;
         using var timeout = new CancellationTokenSource();
         if (bound > TimeSpan.Zero)
@@ -415,7 +418,9 @@ internal sealed class MySqlRowReader : RowReader
         return CloseWrapAsync(cancellationToken);
     }
 
-    // A wrapped batch whose answers are all read: the closing write commits; a failed COMMIT is kept for DisposeAsync.
+    // A wrapped batch whose answers are all read: the closing write commits. A failed COMMIT is kept for DisposeAsync to
+    // rethrow; so is a closing write lost to a broken connection, a timeout or a cancellation, since the COMMIT may have
+    // run: that failure reports OutcomeUnknown (a caller's cancellation as OperationCanceledException with it inside).
     private async ValueTask CloseWrapAsync(CancellationToken cancellationToken)
     {
         try
@@ -426,6 +431,25 @@ internal sealed class MySqlRowReader : RowReader
         {
             _commitFailure = e;
             throw;
+        }
+        catch (Exception e) when (e is DatabaseException or OperationCanceledException)
+        {
+            _connection.Break();
+            const string Lost =
+                "The connection was lost while the batch's COMMIT was in flight, so whether the batch committed is unknown; the connection is closed.";
+            Exception lost = e switch
+            {
+                DatabaseException { OutcomeUnknown: true } => e,
+                OperationCanceledException when !_disposing => new OperationCanceledException(
+                    Lost,
+                    new DatabaseConnectionException(Lost, isTransient: false, outcomeUnknown: true, e),
+                    cancellationToken
+                ),
+                OperationCanceledException => new DatabaseTimeoutException(Lost, isTransient: false, outcomeUnknown: true, e),
+                _ => new DatabaseConnectionException(Lost, isTransient: false, outcomeUnknown: true, e),
+            };
+            _commitFailure = lost;
+            throw lost;
         }
     }
 
