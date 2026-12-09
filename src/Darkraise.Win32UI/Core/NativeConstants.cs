@@ -479,6 +479,7 @@ internal static class NativeConstants
     internal const uint CF_BITMAP = 2;
     internal const uint CF_DIB = 8;
     internal const uint CF_HDROP = 15;
+    internal const uint CF_DIBV5 = 17;
 
     // Monitor flags
     internal const int MONITOR_DEFAULTTONULL = 0;
