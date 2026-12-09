@@ -25,6 +25,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Darkraise/Darkraise.csproj" />
+    <ProjectReference Include="../Darkraise.Remote.Testing/Darkraise.Remote.Testing.csproj" />
     <ProjectReference Include="../../src/Darkraise.Testing/Darkraise.Testing.csproj" />
     <ProjectReference Include="../../src/Darkraise.Testing.Platform/Darkraise.Testing.Platform.csproj" />
     <ProjectReference Include="../../src/Darkraise.Testing.Generators/Darkraise.Testing.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
