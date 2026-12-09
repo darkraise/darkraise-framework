@@ -47,21 +47,34 @@ Decided by the author, each open to change at the spec review:
 8. **The three servers** (§3.1): OpenSSH 10.6p2, the newest portable release; OpenSSH 8.9p1, the last release
    before the post-quantum default (9.0) and well before strict key exchange (9.6); Dropbear 2026.94, its newest
    release. All three build on one base image.
-9. **The harness is a second small copy, not shared with the data module's** (§3.4): `tests/Darkraise.Data.*` is
-   reserved to the worktree `../darkraise-framework-ef` (owner rule 2026-11-29), and a shared project would have to
-   move types out of it. Likewise `tools/remote/servers.py` imports nothing from `tools/data/servers.py`.
-10. **The servers start right after the build step and stay up for the job** (§3.7): three idle daemons under
-    128 MB each, so an image that no longer builds shows in the first minutes of a run, not after the suites.
+9. **The servers-file reader is a second small copy, not shared with the data module's** (§3.4):
+   `tests/Darkraise.Data.*` is reserved to the worktree `../darkraise-framework-ef` (owner rule 2026-11-29), and a
+   shared project would have to move types out of it. Likewise `tools/remote/servers.py` imports nothing from
+   `tools/data/servers.py`.
+10. **The servers start right after the build step and stay up for the job** (§3.7): an image that no longer builds
+    shows in the first minutes of a run, not after the suites, which is what the pushes of decision 5 wait for. The
+    workflow keeps the database servers apart from the native compiler for memory; that rule is not extended to
+    these three idle daemons, which are capped at 128 MB each.
 11. **`publish.yml` does not start the servers yet** (§3.7): the suite exercises no module code until row 5, and a
     publish must not wait on an upstream tarball host for a check of test scaffolding. Register row 32 has row 5
     decide it.
 12. **The stand-in client is held to both verdicts** (§3.6): OpenSSH's client, run with no configuration file, must
     be reported good by the Terrapin scanner and by the never-offered rule. The violations are proved on recorded
-    outputs, not live.
+    outputs, not live. The runner image's client is not pinned: an image update that changed its defaults would turn
+    the step red on Remote branches (decision 15) until row 5 swaps the command, which is accepted.
 13. **Keys are made per run; the password is a constant** (§3.1): host keys are generated in each container when it
     starts and the client key by `up`; no private key is committed.
 14. **The internals grant waits for row 5** (§3.4): nothing in this epic reads an internal of core, so
     `InternalsVisibleTo` for `Darkraise.Remote.Testing` is added with the scripted peers that need it.
+15. **The Remote steps run on Remote branches only** (§3.7, after the architecture critic): `ci.yml` passes
+    `remote` for a ref whose name starts with `feat/remote`, not for every `feat/**` push. On a cold cache the steps
+    reach four outside hosts (two tarball hosts, the base image's package source, the tools' release host), and a
+    data or media epic must not go red on one of them. Register row 32 has row 5 decide the wider gating together
+    with `publish.yml`'s.
+16. **A behaviour test is an ordinary theory of the host** (§3.4, §3.5, after the architecture critic): no
+    hand-written suite list, runner or assertion set, as the data module has. That shape exists there because two
+    hosts on two frameworks run one suite; here one host runs every test under the JIT and as the NativeAOT binary,
+    and its generator already finds tests without reflection.
 
 Early CI: first — consented 2026-12-09
 
@@ -79,8 +92,8 @@ gates every Remote epic passes before it merges.
 ## 2. Scope
 
 In: the server images, the compose file and the script that starts and stops the servers (§3.1, §3.2); the file that
-announces them to tests (§3.3); the support project with its harness, one probe and one skeleton test (§3.4); its
-host in `darkraise-core-tests` (§3.5); the pinned audit tools, the record of each server's offers and the client
+announces them to tests (§3.3); the support project with the servers-file reader and one probe (§3.4); the shape
+of a behaviour test and the first one, in `darkraise-core-tests` (§3.5); the pinned audit tools, the record of each server's offers and the client
 audit (§3.6); the CI steps (§3.7); `MLKem.IsSupported` per runner (§3.8); the gates (§3.9); the documentation and
 register entries (§3.10).
 
@@ -119,12 +132,17 @@ Rules every service follows, each checked by a test that reads the files (A1):
 - Every `FROM` that names an external image is pinned by digest (`name:tag@sha256:…`), and all three services use
   the same one: a Debian release whose OpenSSL is 3.0, which OpenSSH 8.9p1 builds against. The first task resolves
   the digest and confirms the three builds (Riskiest assumption).
-- The source tarball is fetched over HTTPS from the host named in the table and checked against `SHA256` before it
-  is unpacked; a mismatch fails the build. The first task takes each hash from the upstream release and records the
-  command in the script's header, as the data script records its digest command.
+- The source tarball is fetched over HTTPS from the host named in the table, the fetch tried three times, and
+  checked against `SHA256` before it is unpacked; a mismatch fails the build. The first task takes each hash from
+  the upstream release and records the command in the script's header, as the data script records its digest
+  command.
+- The build stage installs its compiler and libraries from the base image's own package source. Those packages
+  are not pinned beyond the base digest and are not part of the content tag below; a change in them that changed
+  what a server offers shows in the comparison with the committed record (§3.6).
 - The server runs with its release's own default algorithm lists. No configuration file and no build option in
-  `tools/remote/images` changes a key exchange, host key, cipher or MAC list: the record of §3.6 is what a user of
-  that release meets.
+  `tools/remote/images` changes a key exchange, host key, cipher or MAC list, or a connection limit
+  (`MaxStartups`, Dropbear's per-address limits): the record of §3.6 is what a user of that release meets, and the
+  suite opens one connection at a time (§3.5).
 - Its port is published on `127.0.0.1` with no host port named, so Docker picks a free one. `openssh-8.9` is a
   server with published weaknesses; it listens on loopback for the life of one job.
 - It has a memory limit of 128 MB and no named volume.
@@ -155,17 +173,24 @@ under Windows Python on the dev host as well as on the runner (decision 5, A8).
   1. it checks the rules of §3.1 and that `docker`, `ssh` and `ssh-keygen` are on `PATH`;
   2. when the host lacks an image of the tag, it loads `DIR/<tag>.tar` when `--image-cache` names a directory that
      holds it, and otherwise builds every image of the compose file with `docker compose build` under its own 900 s
-     bound, then saves them all to `DIR/<tag>.tar`, whichever services were named;
+     bound, whichever services were named. A load that fails, or that leaves an image of the tag missing, falls
+     back to the build. After a build it saves the images to `DIR/<tag>.tar`, replacing a file of that name; with
+     no `--image-cache` nothing is loaded or saved;
   3. it generates the client key pair into the material directory, `FILE` with `.keys` appended;
   4. it runs `docker compose -p NAME -f tools/remote/compose.yml up -d --wait` under the timeout (default 120 s);
   5. it installs the client's public key in each container and reads each container's three public host keys
      through `docker compose exec`, the one channel that needs no trust decision, and writes them to a
-     `known_hosts` file in the material directory;
+     `known_hosts` file in the material directory, each under its service id as the host name, so an entry does
+     not depend on the published port;
   6. it reads each published port with `docker compose port`;
   7. it reads each server's identification line from the host and compares it with the labels (below);
-  8. it proves each server with OpenSSH's own client, run with `-F none`, `BatchMode` and that `known_hosts` file
-     under `StrictHostKeyChecking=yes`: once by public key and once by password (through `SSH_ASKPASS` with
-     `SSH_ASKPASS_REQUIRE=force`, public key authentication off), each running the command `true`;
+  8. it proves each server twice with OpenSSH's own client, each run with `-F none`, `-o HostKeyAlias=<id>`, that
+     `known_hosts` file under `StrictHostKeyChecking=yes`, standard input from the null device and the command
+     `true`. By public key: `-o BatchMode=yes -o PreferredAuthentications=publickey -o IdentitiesOnly=yes` and
+     the client key. By password: `-o BatchMode=no -o PreferredAuthentications=password
+     -o PubkeyAuthentication=no -o NumberOfPasswordPrompts=1`, with `SSH_ASKPASS` naming a helper in the material
+     directory that prints the password and `SSH_ASKPASS_REQUIRE=force`. Batch mode switches password
+     authentication off in OpenSSH's client, so the password proof cannot use it;
   9. it writes the servers file (§3.3) to `FILE` and prints its absolute path, the client's `ssh -V` line and one
      line per server with its startup time.
   The default `FILE` is `artifacts/remote-servers.json` under the repository root (git-ignored).
@@ -210,79 +235,97 @@ variables have:
 
 | State | What the `Category=RemoteServer` tests do |
 |---|---|
-| both variables unset or empty | both tests of §3.5 are reported skipped, with the reason "no remote server announced (DARKRAISE_REMOTE_SERVERS)" |
-| the file lists servers | every behaviour test runs once per listed server it applies to |
+| both variables unset or empty | the announcement test and each behaviour theory's single row are reported skipped, with the reason "no remote server announced (DARKRAISE_REMOTE_SERVERS)" |
+| the file lists servers | every behaviour test runs once per listed server |
 | `DARKRAISE_REMOTE_SERVERS` is set and the file is missing, unreadable, not the JSON above, lists no server, lists an id twice, names an unknown software, a port outside 1 to 65535 or a key file that does not exist | the announcement test fails naming the path and what is wrong; nothing is skipped |
 | `DARKRAISE_REMOTE_REQUIRE` names an id the file does not list, or is set while no file is announced | the announcement test fails naming each such id; nothing is skipped |
 
 Skipping happens in the first state only. In the last two, the behaviour tests still run against every server the
-file does list; when it lists none, the theory's single row fails and points at the announcement test.
+file does list, an id listed twice taken once; when it lists none, each theory's single row fails and points at the
+announcement test.
 
 ### 3.4 The support project
 
 `tests/Darkraise.Remote.Testing` (namespace `Darkraise.Remote.Testing`, `net10.0`, not packed), added to
 `Darkraise Framework.slnx`. It has no `PackageReference` and references no test framework, sets `IsAotCompatible`
-and treats warnings as errors, and references `Darkraise` for `RemoteEndpoint`. It holds:
+and treats warnings as errors, and references `Darkraise` for `RemoteEndpoint`. It holds what a behaviour test
+needs and is not itself a test:
 
 | Type | What it is |
 |---|---|
 | `RemoteServer` | one entry of the servers file: `Id`, `Software`, `Version`, `Endpoint` (a `RemoteEndpoint`), `User`, `Password`, `KeyFile`, `HostKeys` |
-| `RemoteServers`, `RemoteAnnouncement` | read the two variables and the file into the list of servers and the list of problems (§3.3); pure over their inputs, so tests pass text instead of an environment |
-| `BehaviourTest` | a name, the software it applies to (all by default), and `Func<RemoteServer, CancellationToken, Task>` |
-| `BehaviourSuite` | `All`: every behaviour test, each listed once by hand |
-| `BehaviourRows`, `BehaviourRunner` | the rows of a run as a pure function of the announcement and the suite; running one test under a limit that is a parameter |
-| `Check`, `BehaviourFailedException` | the assertions behaviour tests use, and what they throw |
-| `ServerProbe` | reads a server's identification line (below) |
+| `RemoteServers`, `RemoteAnnouncement` | read the two variables and the file into the list of servers, each id once, and the list of problems (§3.3); pure over their inputs, so tests pass text instead of an environment |
+| `ServerProbe`, `ServerProbeException` | reads a server's identification line (below), and what it throws |
 
-A behaviour test is a static method `Task Name(RemoteServer server, CancellationToken cancellation)` on a class in
-`Darkraise.Remote.Testing.Behaviour`. The list is written by hand because the NativeAOT binary cannot discover
-methods by reflection; a guard test in `tests/Darkraise.Tests/Remote`, where the reflection guards live, fails when
-a method of that shape is missing from `BehaviourSuite.All`, is listed twice, or shares its name with another (A13).
+It holds no suite list, runner or assertion set (decision 16). The data module lists its behaviour tests by hand
+and runs them through a runner of its own because an xUnit host and a NativeAOT app both run them; here one host
+runs every test both ways, so a behaviour test is a theory of that host (§3.5) with its framework's ids, filters,
+limits and assertions. The programme spec's §4.12, which has the support project hold the suite, gains a dated
+note (§3.10).
 
-**The skeleton.** Until row 5 the suite holds one test, `Server_sends_its_identification`: it calls
-`ServerProbe.ReadIdentificationAsync(server)` and checks the line against the server's `Software` and `Version` by
-the rule of §3.2. The probe connects, skips lines that do not start with `SSH-`, and returns the first that does.
-It has a limit of 5 s that covers the whole exchange and is a parameter, reads at most 4,096 bytes and lines of at
-most 255 bytes, and fails with `BehaviourFailedException` naming the server id and what it received when the peer
-refuses, closes early, stays silent, sends a longer line, or identifies itself with a protocol version other than
-`2.0`. A cancelled caller's token surfaces as `OperationCanceledException`. Its line parser takes bytes and is
-tested with recorded and malformed lines; its socket cases run against a loopback listener the test opens, with a
-short limit.
+**The probe.** `ServerProbe.ReadIdentificationAsync(server)` connects, skips lines that do not start with `SSH-`,
+and returns the first that does. It has a limit of 5 s that covers the whole exchange and is a parameter, reads at
+most 4,096 bytes and lines of at most 255 bytes, and fails with `ServerProbeException` naming the server id and
+what it received when the peer refuses, closes early, stays silent, sends a longer line, or identifies itself with
+a protocol version other than `2.0`. A cancelled caller's token surfaces as `OperationCanceledException`. Its line
+parser takes bytes and is tested with recorded and malformed lines; its socket cases run against a loopback
+listener the test opens, with a short limit.
 
 The probe is scaffolding with an end date: row 5 replaces it with tests that connect through the module's transport,
 and deletes it.
 
-**What later epics add here**, so it is not built now: a way to get connection options for a server (row 5), the
-two scripted peers and the internals grant (row 5), a filter that runs one behaviour test (the epic that first has
-many).
+**What later epics add here**, so it is not built now: a way to get connection options for a server (row 5), and
+the two scripted peers with the internals grant (row 5).
 
-### 3.5 The host
+### 3.5 The host and the shape of a behaviour test
 
-`tests/Darkraise.Core.Tests/Remote/Behaviour/BehaviourSuiteTests.cs`, on `Darkraise.Testing`; the project gains a
-reference to the support project.
+The host is `darkraise-core-tests` (`tests/Darkraise.Core.Tests`, on `Darkraise.Testing`), which gains a reference
+to the support project. The behaviour suite is the folder `tests/Darkraise.Core.Tests/Remote/Behaviour`, namespace
+`Darkraise.Tests.Remote.Behaviour`. It holds:
 
-- `Runs(string server, string test)`: one theory, marked `Category=RemoteServer`, with one row per pair of announced
-  server and applicable behaviour test. It runs the test under a 60 s limit and rethrows its failure. With neither
-  variable set its one row skips with the reason of §3.3; with a variable set and no usable server, its one row
-  fails.
-- `Announcement_is_usable`: marked `Category=RemoteServer`; fails listing every problem (§3.3, the last two
-  states); skipped when neither variable is set.
+- `AnnouncedServers`, the row source. `Ids` is a `TheoryData<string>` with one row per announced server, in the
+  file's order, each id once; with no usable server it holds one row, the placeholder `(none)`. `Get(id)` returns
+  the `RemoteServer` of a row; for the placeholder it skips with the reason of §3.3 when neither variable is set,
+  and otherwise fails pointing at the announcement test.
+- `ServerBehaviourTests.Server_sends_its_identification(string server)`, the one behaviour test until row 5: it
+  reads the line with the probe and checks it against the server's `Software` and `Version` by the rule of §3.2.
+- `AnnouncementTests.Announcement_is_usable`, a fact: it fails listing every problem (§3.3, the last two states)
+  and is skipped when neither variable is set.
 
-Only this class may carry the trait, because CI compares the two hosts' counts for it; a test in the same project
-reads the generated registry and fails when any other test carries it (A15). The other tests of this epic are
-ordinary tests of `tests/Darkraise.Core.Tests/Remote/Behaviour` that need no server and run on both hosts on every
-platform: the states of §3.3 over text inputs, the row source, the runner's limit, and the probe's parser and
-socket cases.
+The shape every later behaviour test copies, which this epic fixes:
 
-`darkraise-core-tests` therefore still passes on a machine with no server and no Docker: the two tests skip.
+- It is a `[Theory(Timeout = 60000)]` with `[MemberData(nameof(AnnouncedServers.Ids), MemberType =
+  typeof(AnnouncedServers))]` and one `string server` parameter, in a class of that namespace; its first statement
+  is `AnnouncedServers.Get(server)`. It asserts with the framework's `Assert` and takes its cancellation token from
+  `TestContext.Current`.
+- Its class carries `[Trait("Category", "RemoteServer")]` and `[Collection("RemoteServers")]`. The collection runs
+  one test of the suite at a time: three daemons with one account and their releases' default connection limits
+  are shared by every row, and by the JIT run, the native run and the audits of one job.
+- It leaves nothing behind on a server: a test that writes works under a directory named for the test and the run,
+  and removes it.
+
+A guard test in the same project reads the generated registry and fails when a test outside that namespace carries
+the trait, or when a test of that namespace lacks the trait, the collection or a limit of at most 60 s (A15): CI
+compares the two hosts' counts for the trait, so nothing else may carry it.
+
+The tests of this epic that need no server are ordinary tests of `tests/Darkraise.Core.Tests/Remote/Servers`
+(namespace `Darkraise.Tests.Remote.Servers`), on both hosts and every platform: the states of §3.3 over text
+inputs, the row source over an announcement passed as text, and the probe's parser and socket cases.
+
+`darkraise-core-tests` therefore still passes on a machine with no server and no Docker: the announcement test and
+the theory's one row skip.
+
+**What later epics add here**: a row source limited to one software, for a test that applies to one (the epic that
+first writes such a test).
 
 ### 3.6 The audit tools, the record and the client audit
 
 `tools/remote/tools.json` pins two tools, each by version, download URL and SHA-256: `ssh-audit` 3.9.0 (pure Python,
 no dependency) and Terrapin-Scanner 1.1.3 (one static binary). `tools/remote/audit.py` uses them:
 
-- `audit.py tools --dir DIR` downloads each tool into `DIR`, verifies its hash before anything of it runs, and
-  prints each tool's own version line. A download that fails or a hash that differs exits 1 naming the tool.
+- `audit.py tools --dir DIR` keeps a tool already in `DIR` whose hash matches its pin and downloads the others,
+  each download tried three times; it verifies every hash before anything of a tool runs, and prints each tool's
+  own version line. A download that fails or a hash that differs exits 1 naming the tool.
 - `audit.py offers --servers FILE --tools DIR [--scanned OUT] [--write]` scans every server of a servers file with
   both tools and builds, per server id: the identification line; the key exchange, host key, cipher and MAC lists
   in the order the server sends them; and whether it offers strict key exchange. It writes that to `OUT` when
@@ -317,7 +360,9 @@ the tool, and are tested with a fake tool.
 (A10):
 
 - `openssh-10.6` offers `mlkem768x25519-sha256` and strict key exchange;
-- `openssh-8.9` offers no strict key exchange and no key exchange named for ML-KEM or sntrup761;
+- `openssh-8.9` offers no strict key exchange and no key exchange named for ML-KEM, and the first key exchange of
+  its list is not a post-quantum one. It does offer `sntrup761x25519-sha512@openssh.com`: release 8.9 added it to
+  the default list after the ECDH methods, and 9.0 moved it to the front;
 - `dropbear-2026.94` offers strict key exchange;
 - every server shares with `Modern`, as programme spec §4.4 lists it, at least one key exchange, one host key
   algorithm and one usable cipher: an AEAD cipher, or a counter-mode cipher together with a MAC of `Modern`, where
@@ -329,29 +374,40 @@ to the owner, and row 5's spec settles it.
 
 **The stand-in.** Until row 5, `COMMAND` is OpenSSH's own client, `ssh -F none -p {port} -o BatchMode=yes
 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null 127.0.0.1`, and both verdicts must be good (decision
-12). Row 5 replaces the command with the module's client and adds the comparison with `Modern`.
+12). Row 5 replaces the command with the module's client and adds the comparison with `Modern`. So that the swap
+cannot be forgotten, a tool test fails when `src/Darkraise/Remote/Ssh` holds a source file while the workflow's
+client audit command still starts with `ssh ` (A22).
 
 ### 3.7 CI
 
-`portable-tests.yml` gains a boolean input `remote` (default false). `ci.yml` passes true for a push and for a
-dispatch that runs the portable job; `publish.yml` does not pass it (decision 11). In the Linux job, when it is
+`portable-tests.yml` gains a boolean input `remote` (default false). `ci.yml` passes
+`${{ startsWith(github.ref_name, 'feat/remote') }}`, so a push or a dispatch of a Remote branch runs the steps and
+no other branch does (decision 15); `publish.yml` does not pass it (decision 11). In the Linux job, when it is
 true:
 
 1. **Remote tools**, after the Build step, under `${{ !cancelled() && inputs.remote && steps.build.outcome ==
-   'success' }}`: `python3 tools/remote/audit.py tools --dir "$RUNNER_TEMP/remote-tools"`.
-2. **Remote image cache**: `actions/cache` on `$RUNNER_TEMP/remote-images`, keyed by the hash of
+   'success' }}`: `python3 tools/remote/audit.py tools --dir "$RUNNER_TEMP/remote-tools"`. The directory is a
+   cache keyed by the hash of `tools/remote/tools.json`.
+2. **Remote image cache**: a cache on `$RUNNER_TEMP/remote-images`, keyed by the hash of
    `tools/remote/images/**` and `tools/remote/compose.yml`. A wrong key costs a rebuild and nothing else: the
    script decides by its own tag.
 3. **Start remote servers**, under the same condition:
    `python3 tools/remote/servers.py up --out "$RUNNER_TEMP/remote-servers.json" --image-cache "$RUNNER_TEMP/remote-images"`.
+   Both caches are restored by `actions/cache/restore` before the step that uses them and saved by
+   `actions/cache/save` right after it, under that step's success and a missed restore: `actions/cache` saves
+   only at the end of a green job, and the job is red by design while the images are being fixed (§3.10).
 4. **Remote offers**, under `${{ !cancelled() && steps.<start step id>.outcome == 'success' && steps.<tools step
    id>.outcome == 'success' }}`: `audit.py offers` with `--scanned`; the scanned file is uploaded as the artifact
    `remote-offers` whether or not the comparison passed.
 5. **Remote client audit**, under `${{ !cancelled() && steps.<tools step id>.outcome == 'success' }}`: the stand-in
    command of §3.6; its report is uploaded as the artifact `remote-client-audit`.
-6. The existing **Framework tests (JIT)**, **Framework tests (linux-x64)** and **Framework coverage** steps also
-   pass `--not-trait Category=RemoteServer`, so their result does not depend on servers, and their
-   `--minimum-expected-tests` rises by the server-less tests this epic adds.
+6. Every existing step that runs `darkraise-core-tests` with `--minimum-expected-tests` also passes
+   `--not-trait Category=RemoteServer`, so its result does not depend on servers, and its number rises by the
+   server-less tests this epic adds: **Framework tests (JIT)**, **Framework tests (linux-x64)** and **Framework
+   coverage** of the Linux job, **Framework tests (JIT)** of the macOS job, and **Framework tests (`<rid>`)** of
+   `ci.yml`'s NativeAOT legs. The number is the same in all five. Whatever `inputs.remote` is, the four of them
+   that write a journal end by printing the line of §3.8 from it with `grep`, which fails the step when the line
+   is missing.
 7. **Remote tests (JIT)**, after the Framework runs agree step, under `${{ !cancelled() && steps.<start step
    id>.outcome == 'success' && steps.core-tests.outcome == 'success' }}`: `dotnet test --project` on the core tests
    with `--trait Category=RemoteServer`, `--minimum-expected-tests 4` (three servers and the announcement test), its
@@ -368,8 +424,15 @@ The two variables are set by steps 7 and 8, with equal values, and by no other s
 that names its cause; the offers step, the client audit and the server tests each stand on their own condition, so
 one red step does not hide the others.
 
-The macOS leg and the Windows job are unchanged: no server is announced there and the two tests skip (decision 6).
-`tools/tests/test_workflows.py` gains the checks of A16.
+**When an outside host is down.** The tools and the images come from outside hosts only on a missed cache: after a
+change to `tools/remote`, or when GitHub has dropped a cache unused for a week. A Remote step that is red because
+a host could not be reached is rerun; it is not worked around, and no other programme's branch can meet it
+(decision 15). The first push measures the three builds with no cache, and the note of §3.8 records the time
+against the job's 90-minute limit.
+
+The macOS leg, the NativeAOT legs and the Windows job start no server: the trait is left out of the steps above,
+and the Windows job, which runs the host through `tools/test.sh` with no announcement, reports the two tests
+skipped (decision 6). `tools/tests/test_workflows.py` gains the checks of A16.
 
 ### 3.8 `MLKem.IsSupported` per runner
 
@@ -377,14 +440,17 @@ Programme spec §4.5 has this row record `MLKem.IsSupported` for each CI runner,
 managed ML-KEM against the platform's runs only where it is true. One test of
 `tests/Darkraise.Core.Tests/Remote`, `Platform_reports_what_the_kernels_depend_on`, writes one line to its output
 on every host: `MLKem.IsSupported`, the operating system's description, the process architecture, and whether
-dynamic code is supported. It asserts only that the line was written, so it passes on every platform and its line
-reaches each job's uploaded test results.
+dynamic code is supported. It passes on every platform. The line reaches a reader two ways: each CI step that runs
+the host with a journal prints it into the step's log (§3.7, step 6), and the NativeAOT legs upload the report that
+holds it.
 
 `docs/dforge/notes/2026-12-09-remote-test-servers.md` holds the table, one row per runner label that `ci.yml` and
 `portable-tests.yml` use, each value with the run it was read from. The push run gives `ubuntu-24.04` under the JIT
-and NativeAOT. The spike already measured the hosted macOS runner (false) and this dev host (true, on an
-Insider-channel Windows build); a row with no run of this epic says so and cites the spike's note. Whether one
-dispatch of the Windows, macOS and NativeAOT legs is run at the end to fill the remaining rows is A19's question.
+and NativeAOT, which the spike measured as false, as it did the hosted macOS runner; this dev host is true, on an
+Insider-channel Windows build (`docs/dforge/notes/2026-12-08-remote-crypto-spike.md`, "Probe"). No run has read the
+hosted Windows runner or `ubuntu-24.04-arm`. A row with no run of this epic says so and cites the spike's note.
+Whether one `aot=true` dispatch is run at the end, whose three legs read the hosted Windows, Linux arm64 and macOS
+runners, is A19's question.
 
 The same note holds, per server, the record of §3.6 in a readable table and which algorithms of `Modern` it shares
 per kind: what row 5's spec reads to fix `Modern`'s order.
@@ -397,7 +463,7 @@ per kind: what row 5's spec reads to fix `Modern`'s order.
 |---|---|---|
 | remote R1, R2, R3 | gate 2 (no new project); gate 5 (the core build at zero warnings with CS1591 an error in the folder, `CorePortabilityTests`, guard rules RG1 to RG7 of `src/Darkraise/Remote/README.md`) | Why of gates 2 and 5 |
 | remote R4 | gate 5 (guard RG8: a fuzz target per parsing namespace), gate 4 (that target's clean hour), gate 7 (each cap checked before its allocation) | Why of gates 4 and 5; gate 7 amended |
-| remote R5 | gate 5 (the client audit and the Terrapin scan of §3.6), gate 11 (what no guard reads) | Why of gate 5; gate 11 |
+| remote R5 | gate 5 (the client audit and the Terrapin scan of §3.6: of OpenSSH's client as a stand-in until row 5 swaps in the module's), gate 11 (what no guard reads) | Why of gate 5; gate 11 |
 | remote R6 on linux-x64 | gate 5 (the `Category=RemoteServer` tests under the JIT and as the NativeAOT binary against the three servers, with matching counts, and the comparison with the committed record) | Why of gate 5 |
 | remote R26 | this table: the client audit, the Terrapin scan and the fuzz floor are gates 5 and 4; the amendments are gates 7 and 8; the review is gate 11 | all of the above |
 
@@ -409,7 +475,8 @@ The Why lines gain these clauses, each after the existing text:
 - Gate 5: `for the Remote module the run also holds guard rules RG1 to RG8 of src/Darkraise/Remote/README.md
   (remote R1 to R4), the Category=RemoteServer tests under the JIT and as the NativeAOT binary against the same
   servers with matching counts and the servers' offers equal to the committed record (remote R6 on linux-x64), and
-  the client audit and the Terrapin scan (remote R5, remote R26).`
+  the client audit and the Terrapin scan (remote R5, remote R26), which audit OpenSSH's client as a stand-in until
+  the transport epic puts the module's client in its place.` Row 5 deletes the last clause with the swap.
 
 Gate 7, "Untrusted-input contract", keeps its title, Command and Evidence:
 
@@ -461,10 +528,15 @@ one line on refreshing a server (the tarball's hash from the upstream release, t
 again from a run's `remote-offers` artifact, one refresh per commit) and on refreshing a tool's pin.
 `src/Darkraise/Remote/README.md` gains a "Testing" section: where each kind of test goes, the servers, the
 variables and the gates. The programme spec gains dated notes where this spec refines it: R26 (where each part is
-proved), §4.12 (the host and the trait) and §4.14 (what row 3 decided).
+proved), §4.12 (the host and the trait; the behaviour tests are theories of the host, and the support project
+holds the servers-file reader and, from row 5, the peers) and §4.14 (what row 3 decided).
 
 The programme register: row 3 names this spec; row 31 (deferred) is the servers on the Windows and macOS jobs,
-picked up by row 5; row 32 (deferred) is whether `publish.yml` starts the servers, decided by row 5.
+picked up by row 5; row 32 (deferred) is whether `publish.yml` starts the servers and whether branches other than
+the Remote ones run the Remote steps, decided by row 5. Row 5's note gains what this epic hands it: the client
+audit command and the gate 5 clause swapped for the module's client, with the comparison with `Modern`; the probe
+and its test deleted; the internals grant; `--minimum-expected-tests 4` of the Remote tests steps raised; rows 31
+and 32.
 
 One plan in the workspace, on `feat/remote`. Nothing is started on the dev host (decision 5). The plan opens with
 the tasks the riskiest assumption needs, in this order:
@@ -494,31 +566,41 @@ commands are red on this dev host for reasons outside this epic, so the gates' e
   backported, so R6's "from before strict key exchange" could not be promised (decision 4).
 - **The suite as xUnit tests with a second NativeAOT app**, as the data module has. Two hosts and a counts check
   between them, where `darkraise-core-tests` is already one test body on both.
-- **Built from pinned source, hosted in `darkraise-core-tests`, tools run now (chosen).**
+- **A hand-listed suite in the support project with its own runner and assertions**, the data module's shape on one
+  host. The first draft of this spec; dropped after the architecture critic, because the host's generator, filters,
+  limits and assertions already do each part (decision 16).
+- **The tarballs and tools committed to the repository**, or **the images built once by a dispatch and pulled from
+  the repository's container registry by digest**. Either removes the outside hosts from a run. The first puts
+  about ten megabytes of archives in git; the second needs a registry, a publishing workflow with write
+  permission and the owner's setup of the package, before any server has run once. With the steps limited to
+  Remote branches and both downloads cached, a host that is down costs a rerun there and nothing elsewhere
+  (decision 15); row 32 can take the registry when the suite is wanted on every branch.
+- **Built from pinned source, a theory per behaviour test in `darkraise-core-tests`, tools run now (chosen).**
 
 ## Acceptance
 
 A1. [test, neg, high] In `tools/remote` every external `FROM` is pinned by digest and is the same image for the three services; each source tarball is fetched over HTTPS from its upstream host and checked against the compose file's SHA-256 before it is unpacked; no service publishes a port on an address other than `127.0.0.1` or names a host port; every service has a 128 MB memory limit, the three labels and a health check that reads the identification line over TCP to `127.0.0.1` with a `start_period` of at least 120 s; none has a named volume; no file under `tools/remote/images` sets a key exchange, host key, cipher or MAC list; `servers.py up` exits 2 before building or starting anything when a rule is broken.
-A2. [test, high] With `docker`, `ssh` and `ssh-keygen` replaced, `servers.py up --out F` loads or builds the images of the content tag, generates the client key pair, starts every service in the compose project of §3.2 with `up -d --wait`, installs the public key, reads the three host keys of each container, compares each identification line with its labels, proves each server by public key and by password with OpenSSH's client under `StrictHostKeyChecking=yes` and `-F none`, and writes F with one entry per running service holding its id, software, version, host `127.0.0.1`, published port, user, password, key file and host keys.
+A2. [test, high] With `docker`, `ssh` and `ssh-keygen` replaced, `servers.py up --out F` loads or builds the images of the content tag, generates the client key pair, starts every service in the compose project of §3.2 with `up -d --wait`, installs the public key, reads the three host keys of each container, writes them to a `known_hosts` file under each service id, compares each identification line with its labels, proves each server by public key and by password with OpenSSH's client under `-F none`, `HostKeyAlias=<id>` and `StrictHostKeyChecking=yes` with exactly the two option lists of §3.2 (batch mode on for the key and off for the password), and writes F with one entry per running service holding its id, software, version, host `127.0.0.1`, published port, user, password, key file and host keys.
 A3. [test, neg, high] A failed image build is reported as a build failure with the tail of its output; a service not healthy within the timeout, an identification line that does not match its labels, and a proof that fails by public key or by password each make `up` exit 1 after printing that service's log tail, last health probe and container state, or the client's output for a proof; in every such case the project's services, the servers file and the material directory are removed.
 A4. [test, high] `servers.py down` runs `down -v` with the project name and the compose file, deletes the servers file and the material directory, and exits 0, also when the project does not exist or `docker` is missing; `servers.py list` prints the services and their labels with no `docker` on `PATH`.
 A5. [test, neg, high] `servers.py up` exits 2 with one line, before anything is built or started, when `docker`, `ssh` or `ssh-keygen` is missing, when a service name is unknown, or when `--project` is not a valid compose project name; it never passes a host port; with no `--project` the name is `darkraise-remote-<run id>-<attempt>-<job>` lower-cased in a GitHub job and elsewhere `darkraise-remote-` followed by 8 hex digits derived from the checkout's path, which differ between two checkouts.
-A6. [test, neg, high] The image tag is derived from every file under `tools/remote/images` and the compose file, so changing one byte of either changes it; with `--image-cache DIR`, `up` loads `DIR/<tag>.tar` when it is there and builds nothing, builds and saves it when it is not, and never loads a file saved under another tag.
+A6. [test, neg, high] The image tag is derived from every file under `tools/remote/images` and the compose file, so changing one byte of either changes it; with `--image-cache DIR`, `up` loads `DIR/<tag>.tar` when it is there and builds nothing, builds and saves it when it is not or when the load fails or leaves an image missing, and never loads a file saved under another tag; with no `--image-cache` it loads and saves nothing.
 A7. [test, high] On the push run the Start remote servers step is green: `openssh-10.6`, `openssh-8.9` and `dropbear-2026.94` are built from their pinned tarballs, each sends the identification line its labels name, and each accepts OpenSSH's client by public key and by password with its host key checked against the keys read from the container.
 A8. [test, high] The tool tests this epic adds pass under Windows Python on the dev host and under the runner's Python on the push run.
-A9. [test, neg, high] `audit.py tools` runs nothing of a tool whose download does not match its pinned SHA-256 and exits 1 naming it; `audit.py offers` exits 0 when the scanned lists, identification lines and strict-key-exchange flags equal the committed record, exits 1 naming each server and list that differs or a missing record, writes the scanned result to `--scanned` in both cases, and replaces the record only with `--write`.
-A10. [test, neg, high] The committed `tools/remote/offers.json` holds an entry for every service of the compose file and for no other id; `openssh-10.6` offers `mlkem768x25519-sha256` and strict key exchange; `openssh-8.9` offers no strict key exchange and no key exchange named for ML-KEM or sntrup761; `dropbear-2026.94` offers strict key exchange; and every server shares with `Modern`, as programme spec §4.4 lists it, at least one key exchange, one host key algorithm and one usable cipher as §3.6 defines it.
+A9. [test, neg, high] `audit.py tools` runs nothing of a tool whose download does not match its pinned SHA-256 and exits 1 naming it, downloads nothing for a tool already in the directory with the pinned hash, and tries a failing download three times; `audit.py offers` exits 0 when the scanned lists, identification lines and strict-key-exchange flags equal the committed record, exits 1 naming each server and list that differs or a missing record, writes the scanned result to `--scanned` in both cases, and replaces the record only with `--write`.
+A10. [test, neg, high] The committed `tools/remote/offers.json` holds an entry for every service of the compose file and for no other id; `openssh-10.6` offers `mlkem768x25519-sha256` and strict key exchange; `openssh-8.9` offers no strict key exchange and no key exchange named for ML-KEM, and its first key exchange is not a post-quantum one; `dropbear-2026.94` offers strict key exchange; and every server shares with `Modern`, as programme spec §4.4 lists it, at least one key exchange, one host key algorithm and one usable cipher as §3.6 defines it.
 A11. [test, high] On the push run the Remote offers step is green: what the three live servers offer equals the committed record, and the scanned file is uploaded as the artifact `remote-offers`.
 A12. [test, neg, high] On recorded tool output, the never-offered rule reports each of: a cipher `none`, a MAC `none`, a CBC cipher, an `arcfour` cipher, a 3DES cipher, `ssh-dss`, an MD5-based MAC, a GSSAPI key exchange and a protocol-1 identification, and reports nothing for the stand-in's own recorded offer; the Terrapin verdict is bad for a report that says vulnerable; `audit.py client` exits 1 naming the tool when a listener is reached by no client within its timeout, when a tool exits before it listens, and when a tool's output is not the expected JSON; the client command's own exit code changes nothing.
-A13. [test, neg, high] A behaviour test method that is not in `BehaviourSuite.All`, one listed twice, and two with the same name are each reported by the registration guard; `Darkraise.Remote.Testing` has no `PackageReference`, its assembly references no test framework assembly, and its project sets `IsAotCompatible` and `TreatWarningsAsErrors`.
-A14. [test, neg, high] With neither variable set the two `Category=RemoteServer` tests are reported skipped with the reason naming `DARKRAISE_REMOTE_SERVERS`; with `DARKRAISE_REMOTE_SERVERS` naming a file that is missing, unreadable or malformed, lists no server, lists an id twice, or names an unknown software, a port outside 1 to 65535 or a key file that does not exist, or with `DARKRAISE_REMOTE_REQUIRE` naming an id the file does not list or set while no file is announced, the announcement test fails naming the path or the id and no test is skipped for that reason; the behaviour tests still run against each server the file lists, and with none listed the theory reports one failing row.
-A15. [test, neg, high] Given a peer that refuses the connection, closes at once, sends nothing, sends a line longer than 255 bytes, sends more than 4,096 bytes without an identification, or identifies itself as protocol 1, the probe fails within its limit (5 s by default) with a `BehaviourFailedException` naming the server id and what was received, and throws `OperationCanceledException` when the caller's token is cancelled; lines before the identification are skipped; a behaviour test that does not finish within the limit of `Runs` (60 s, shortened in the test) fails its row naming the server and the test; and a test outside `BehaviourSuiteTests` that carries `Category=RemoteServer` is reported by the trait guard.
-A16. [test, high] In the workflows `ci.yml` passes `remote: true` and `publish.yml` does not pass `remote`; the tools, cache and start steps follow the Build step under `${{ !cancelled() && inputs.remote && steps.build.outcome == 'success' }}`; the offers step, the client audit step and the two Remote tests steps run under the conditions of §3.7; the Remote tests steps filter `Category=RemoteServer` with `--minimum-expected-tests 4`, each with its own results directory, and are the only steps that set the two variables, with equal values; the ids in `DARKRAISE_REMOTE_REQUIRE` are exactly the services of `tools/remote/compose.yml`; the three framework steps pass `--not-trait Category=RemoteServer`; the Remote runs agree step compares the suites `remote` and `remote-aot`; the stop step runs under `${{ always() && inputs.remote }}`; and the Summary step lists both suites.
+A13. [test, neg, high] The project file of `Darkraise.Remote.Testing` holds no `PackageReference` and no project reference but `Darkraise`, and sets `IsAotCompatible` and `TreatWarningsAsErrors`; a tool test reads it and reports a copy that breaks each of the four.
+A14. [test, neg, high] With neither variable set the announcement test and the behaviour theory's one row are reported skipped with the reason naming `DARKRAISE_REMOTE_SERVERS`; with `DARKRAISE_REMOTE_SERVERS` naming a file that is missing, unreadable or malformed, lists no server, lists an id twice, or names an unknown software, a port outside 1 to 65535 or a key file that does not exist, or with `DARKRAISE_REMOTE_REQUIRE` naming an id the file does not list or set while no file is announced, the announcement test fails naming the path or the id and no test is skipped for that reason; the row source holds each listed id once, in the file's order, so the behaviour tests still run against each server the file lists, and with none listed it holds one row, which fails pointing at the announcement test.
+A15. [test, neg, high] Given a peer that refuses the connection, closes at once, sends nothing, sends a line longer than 255 bytes, sends more than 4,096 bytes without an identification, or identifies itself as protocol 1, the probe fails within its limit (5 s by default) with a `ServerProbeException` naming the server id and what was received, and throws `OperationCanceledException` when the caller's token is cancelled; lines before the identification are skipped; and the trait guard reports a test outside `Darkraise.Tests.Remote.Behaviour` that carries `Category=RemoteServer`, and a test of that namespace that lacks the trait, the `RemoteServers` collection, or a limit of at most 60 s.
+A16. [test, high] In the workflows `ci.yml` passes `remote: ${{ startsWith(github.ref_name, 'feat/remote') }}` and `publish.yml` does not pass `remote`; the tools, cache and start steps follow the Build step under `${{ !cancelled() && inputs.remote && steps.build.outcome == 'success' }}`; each of the two caches is restored before the step that uses it and saved right after it under that step's success; the offers step, the client audit step and the two Remote tests steps run under the conditions of §3.7; the Remote tests steps filter `Category=RemoteServer` with `--minimum-expected-tests 4`, each with its own results directory, and are the only steps that set the two variables, with equal values; the ids in `DARKRAISE_REMOTE_REQUIRE` are exactly the services of `tools/remote/compose.yml`; the five steps of §3.7 that run `darkraise-core-tests` with `--minimum-expected-tests` pass `--not-trait Category=RemoteServer` and one number, and the four of them that write a journal print the line of §3.8 from it; the Remote runs agree step compares the suites `remote` and `remote-aot`; the stop step runs under `${{ always() && inputs.remote }}`; and the Summary step lists both suites.
 A17. [test, high] On the push run the Remote tests (JIT) and Remote tests (linux-x64) steps each run four tests against the three servers and pass, the Remote runs agree step is green, and the Remote client audit step is green with OpenSSH's client as the stand-in: both tools were reached and both verdicts are good.
 A18. [test, high] `docs/dforge/gates.md` holds eleven gates in order, the eleventh "Remote review" with the Command, Evidence, Applies, Green and Why of §3.9; gates 7 and 8 hold the Remote clauses of §3.9 and every clause they held before; the Why of gates 2, 4 and 5 hold their Remote clauses; and the requirement line names the `remote R<n>` prefix.
-A19. [demo, medium] `docs/dforge/notes/2026-12-09-remote-test-servers.md` holds one row per runner label of the two workflows with its `MLKem.IsSupported` value and the run it was read from, the test of §3.8 having written that line on each host it ran on, and per server the record and what it shares with `Modern`. Q: At the end of the epic, is one dispatch of `ci.yml` with `windows=true macos=true aot=true` wanted, so the hosted Windows, macOS and arm64 rows hold values read in this epic, or are the push run's value and the spike's values for macOS and this dev host enough for row 4?
+A19. [demo, medium] `docs/dforge/notes/2026-12-09-remote-test-servers.md` holds one row per runner label of the two workflows with its `MLKem.IsSupported` value and the run it was read from, the test of §3.8 having written that line on each host it ran on and the push run's Framework tests steps having printed it, the time of the three builds with no cache, and per server the record and what it shares with `Modern`. Q: At the end of the epic, is one dispatch of `ci.yml` with `aot=true` wanted, so the hosted Windows and Linux arm64 rows, which no run has read, hold values for row 4, or are the push run's value and the spike's values for macOS and this dev host enough?
 A20. [demo, medium] Gate 11's fifth clause (an algorithm named by value or by mode is not MD5, and not SHA-1 or CBC in anything a connection negotiates) settles register row 25 as "kept to review", and the row is closed with that ruling. Q: Is the review clause enough for row 25, or do you also want a forbidden-member rule added to guard RG6 before the key file and transport epics use a hash?
-A21. [demo, high] `CLAUDE.md` names the commands of `tools/remote/servers.py` and `tools/remote/audit.py`, the `Category=RemoteServer` trait, the two variables, `Darkraise.Remote.Testing`, the CI section's sentences on the Remote steps and the refresh lines; `src/Darkraise/Remote/README.md` has the "Testing" section; the programme spec carries the dated notes of §3.10; and the programme register names this spec in row 3 and holds rows 31 and 32.
+A21. [demo, high] `CLAUDE.md` names the commands of `tools/remote/servers.py` and `tools/remote/audit.py`, the `Category=RemoteServer` trait, the two variables, `Darkraise.Remote.Testing`, the CI section's sentences on the Remote steps and the refresh lines; `src/Darkraise/Remote/README.md` has the "Testing" section; the programme spec carries the dated notes of §3.10; and the programme register names this spec in row 3, holds rows 31 and 32, and lists in row 5's note what §3.10 hands it.
+A22. [test, neg, high] The tool test of §3.6 passes while `src/Darkraise/Remote/Ssh` holds no source file, and reports the client audit step when that folder holds one and the step's command still starts with `ssh `.
 
 ## Riskiest assumption
 
@@ -534,6 +616,12 @@ Evidence, none of it from a run of these images:
 - strict key exchange entered OpenSSH in 9.6 (`https://www.openssh.org/txt/release-9.6`), the post-quantum default
   in 9.0 (`https://www.openssh.org/txt/release-9.0`), and Dropbear in 2024.84
   (`https://raw.githubusercontent.com/mkj/dropbear/master/CHANGES`); read 2026-12-09;
+- release 8.9 added `sntrup761x25519-sha512@openssh.com` to the default key exchange list "after the ECDH methods
+  but before the prime-group DH ones" (`https://www.openssh.org/txt/release-8.9`, read 2026-12-09), so 8.9p1 is
+  from before the post-quantum default and still offers that method;
+- OpenSSH's client switches the `password` and `keyboard-interactive` methods off in batch mode: both entries of
+  the method table in `sshconnect2.c` name `options.batch_mode` as the flag that disables them (release 9.6p1's
+  source, read 2026-12-09), which is why the password proof of §3.2 runs without it;
 - the runner starts a loopback `sshd` and reaches it with its own client: the crypto spike did so on 2026-12-08,
   with `OpenSSH_9.6p1 Ubuntu-3ubuntu13.20` (`docs/dforge/notes/2026-12-08-remote-crypto-spike.md`, "Reference");
 - the runner has Docker with the compose plugin: the push run's Start database servers step uses both today
@@ -555,7 +643,38 @@ Not yet shown:
 
 unverified — tasks 1 to 3 of the plan verify it (§3.10): the images, the script and the tools, and steps 1 to 4
 and 10 of §3.7, pushed before anything is built on them (decision 5, consented 2026-12-09). If 8.9p1 cannot be
-built, or its record breaks what A10 says of `openssh-8.9`, the server becomes the newest upstream release older
-than 9.0 that builds and passes it, and the spec's table is corrected in the same commit. A server that shares no
-usable algorithm with `Modern` is not fixed that way: it is the finding of §3.6, which the owner rules on before
-the epic closes.
+built, or its record shows strict key exchange, the server becomes the newest upstream release older than 9.0 that
+builds and offers none, and the spec's table is corrected in the same commit. A record that breaks another line of
+A10 corrects the statement, not the server, and is reported at the epic's end. A server that shares no usable
+algorithm with `Modern` is not fixed either way: it is the finding of §3.6, which the owner rules on before the
+epic closes.
+
+## Critic findings
+
+The architecture critic (2026-12-09) reported 0 Blocker, 4 High, 4 Medium and 6 Nit findings. Each High finding
+was checked against its source before the spec changed.
+
+- **High, the harness copies the data module's two-host shape on one host** — fixed: decision 16, §3.4, §3.5, A13
+  to A15. A behaviour test is a theory of the host; the support project keeps the servers-file reader and the
+  probe.
+- **High, every programme's push depends on four outside hosts** — fixed in part, answered in part: the Remote
+  steps run on Remote branches only (decision 15), both downloads are cached and saved whether or not the job is
+  green, each is tried three times, and §3.7 says what a red step from an outside host means. The run-time
+  dependency itself stays on a missed cache: committing the archives or publishing images to a registry is
+  weighed in §3.11 and left to row 32.
+- **High, A10 said OpenSSH 8.9p1 offers no sntrup761** — fixed after reading the release notes: §3.6, A10, the
+  evidence list and the fallback, which now fires on strict key exchange only.
+- **High, the password proof ran under batch mode** — fixed: §3.2 step 8 and A2 hold the two option lists.
+- **Medium, gate 5 would claim R5 while it audits a stand-in** — fixed: the clause and the table say so, row 5's
+  register note lists the hand-overs (§3.10), and A22's test makes the swap mechanical.
+- **Medium, the `MLKem.IsSupported` line had no path out of the jobs** — fixed: §3.7 step 6 prints it from the
+  journal, §3.8 names what no run has read, and A19's dispatch is `aot=true` alone.
+- **Medium, the image cache was saved only by a green job** — fixed: restore and save are separate steps (§3.7).
+- **Medium, the suite's concurrency and shared state were unstated** — fixed: one collection, one test at a time,
+  nothing left behind (§3.5); the images change no connection limit (§3.1).
+- **Nit, `known_hosts` written before the ports are read** — fixed: entries under the service id, `HostKeyAlias`.
+- **Nit, an id listed twice gives two rows with one test id** — fixed: the row source takes each id once.
+- **Nit, no outcome for a cache tar that fails to load, or for no `--image-cache`** — fixed: §3.2 step 2, A6.
+- **Nit, the servers run beside the native compiler** — answered in decision 10.
+- **Nit, the stand-in's verdict gates on the runner's unpinned client** — answered in decision 12.
+- **Nit, `--minimum-expected-tests` rose in three steps only** — fixed: the five steps are named (§3.7 step 6).
