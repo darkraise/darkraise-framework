@@ -12,6 +12,7 @@ public static class FuzzTargets
         RiffTarget.Target,
         IsoBmffTarget.Target,
         GltfReadTarget.Target,
+        ObjReadTarget.Target,
         PostgresMessagesTarget.Target,
         PostgresValuesTarget.Target,
         PostgresScramTarget.Target,

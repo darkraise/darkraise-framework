@@ -26,6 +26,7 @@ public sealed class FuzzHarnessAcceptanceTests
         "riff",
         "isobmff",
         "gltf-read",
+        "obj-read",
         "data-postgres-messages",
         "data-postgres-values",
         "data-postgres-scram",
@@ -102,8 +103,8 @@ public sealed class FuzzHarnessAcceptanceTests
                 continue;
             }
 
-            // The model reader target instruments the model module; GltfReadTargetTests pins the rest of it.
-            if (id == "gltf-read")
+            // The model reader targets instrument the model module; GltfReadTargetTests and ObjReadTargetTests pin the rest.
+            if (id is "gltf-read" or "obj-read")
             {
                 Assert.Equal(new[] { "Darkraise.Models" }, prefixes);
                 Assert.False(item.GetProperty("selfTest").GetBoolean());

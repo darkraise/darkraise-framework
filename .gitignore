@@ -385,5 +385,6 @@ docs/dforge/
 tests/assets/verification/conformance/jpeg-full/cases/
 tests/assets/verification/conformance/jpeg-full/references/
 
-# Wavefront OBJ models among the asset fixtures, not compiler object files.
+# Wavefront OBJ models among the asset fixtures and fuzz seeds, not compiler object files.
 !tests/assets/verification/fixtures/**/*.obj
+!tests/assets/verification/fuzz/*/seeds/*.obj
