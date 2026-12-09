@@ -120,9 +120,13 @@ or `fuzz`), and a bench dispatch skips the portable suite. Download the report w
    recipe writes them bare (`cc -o {out} {source}`, never `"{out}"`). The key must match
    `^[A-Za-z0-9][A-Za-z0-9._-]*$` and each part of a tool spec `^[A-Za-z0-9][A-Za-z0-9.+_-]*$`. A lossy format's
    native sets `"lossy": true`, which skips the round-trip check of its encode rows against the decode row.
-3. **Row entry** in `rows.json`: `id`, `corpus`, `native`, `operation`, `compare` (only `exact` is implemented),
-   `options` (passed to both sides as JSON), `bar` and `gated`. An operation `encode` or `encode.<variant>` makes an
-   encode row: both sides report `bytesOut`, and the report gives its `sizeRatio`.
+3. **Row entry** in `rows.json`: `id`, `corpus`, `native`, `operation`, `compare`, `options` (passed to both sides as
+   JSON), `bar` and `gated`. An operation `encode` or `encode.<variant>` makes an encode row: both sides report
+   `bytesOut`, and the report gives its `sizeRatio`. The compare mode is `exact` or `self`. Every round's checksum
+   must equal its own side's round one in both modes; an `exact` row also needs the managed and native checksums to
+   agree, and a `self` row does not compare the two sides, for work whose correct output differs between them (a
+   resampler or colour engine against its reference within a tolerance the conformance corpus holds). The report's
+   `checksum` is the managed side's. A row that checksums a raw output buffer uses `Checksum.OfBytes` over its bytes.
 4. **Corpus:** a register asset in `tests/assets/verification/register.json` with `pathGlob` `benchmark/<dir>/**`,
    storage `lfs` and gate `milestone` (so no push fetches it), holding `benchmark/<dir>/source.json` (each file's
    `name`, `size` and `sha256`, with its `url`, or `derivedFrom` for a file made from another corpus) and the files in `benchmark/<dir>/images/`; the bench job fetches it with
