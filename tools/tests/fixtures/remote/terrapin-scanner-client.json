@@ -1,7 +1,7 @@
 {
-    "RemoteAddr": "127.0.0.1:41022",
+    "RemoteAddr": "127.0.0.1:58952",
     "IsServer": false,
-    "Banner": "SSH-2.0-OpenSSH_9.6p1 Ubuntu-3ubuntu13.14",
+    "Banner": "SSH-2.0-OpenSSH_9.6p1 Ubuntu-3ubuntu13.20",
     "SupportsChaCha20": true,
     "SupportsCbcEtm": false,
     "SupportsStrictKex": true,
