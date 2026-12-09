@@ -58,6 +58,13 @@ class MapCheckTests(unittest.TestCase):
         self.assertIn("::error::driver selection: the default map holds no MySqlSource", output)
         self.assertNotIn("each build holds only its own driver", output)
 
+    def test_fails_when_a_single_provider_map_lacks_its_own_driver(self):
+        code, output = self.check(postgres=(SUITE, CONTRACT), mysql=(SUITE, CONTRACT))
+        self.assertEqual(1, code, output)
+        self.assertIn("::error::driver selection: the postgres map holds no PostgresSource", output)
+        self.assertIn("::error::driver selection: the mysql map holds no MySqlSource", output)
+        self.assertNotIn("each build holds only its own driver", output)
+
     def test_fails_without_the_provider_control(self):
         code, output = self.check(default=(SUITE, DRIVER, MAPPING, MYSQL))
         self.assertEqual(1, code, output)
