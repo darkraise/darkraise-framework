@@ -38,6 +38,8 @@ public sealed class SoftwareRenderer : IModelRenderer
             throw new ArgumentException("The model was prepared by another renderer.", nameof(model));
         if (target.Format != PixelFormat.Bgra8)
             throw new ArgumentException("The target must be Bgra8.", nameof(target));
+        if (options.Supersampling is not (1 or 2))
+            throw new ArgumentOutOfRangeException(nameof(options), options.Supersampling, "Supersampling must be 1 or 2.");
 
         SoftwareFrame.Render((SoftwareScene)model, camera, target, options, Rig, cancellationToken);
     }
