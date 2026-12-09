@@ -33,6 +33,10 @@ internal sealed class SceneMaterial
 
     public bool DoubleSided { get; init; }
 
+    public AlphaMode AlphaMode { get; init; }
+
+    public float AlphaCutoff { get; init; } = 0.5f;
+
     /// <summary>The model's materials and then the default one; each image is decoded once per colour encoding.</summary>
     public static SceneMaterial[] Build(
         Model model,
@@ -61,6 +65,8 @@ internal sealed class SceneMaterial
                 EmissiveFactor = material.EmissiveFactor,
                 Emissive = textures.Bind(material.EmissiveTexture, srgb: true, $"material {i} emissive"),
                 DoubleSided = material.DoubleSided,
+                AlphaMode = material.AlphaMode,
+                AlphaCutoff = material.AlphaCutoff,
             };
         }
 
