@@ -464,6 +464,8 @@ public static class BehaviourSuite
         Test(Behaviour.MySql.Batches.Mysql_batches_all_or_nothing, "mysql"),
         Test(Behaviour.MySql.Scripts.Mysql_scripts_calls_and_scripts, "mysql"),
         Test(Behaviour.MySql.Scripts.Mysql_scripts_generated_keys_and_found_rows, "mysql"),
+        Test(Behaviour.MySql.Transactions.Mysql_transactions_isolation_and_autocommit, "mysql"),
+        Test(Behaviour.MySql.Transactions.Mysql_transactions_deadlock_and_lost, "mysql"),
 #endif
     ];
 

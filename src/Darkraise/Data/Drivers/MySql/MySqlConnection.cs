@@ -44,6 +44,10 @@ internal sealed class MySqlConnection : DatabaseConnection
     private int _disposed;
     private bool _broken;
     private bool _resetForTest;
+    private MySqlTransaction? _transaction;
+
+    // The answers of the transaction prefix BeginWrite put ahead of the pending write.
+    private int _prefixAnswers;
 
     private MySqlConnection(Stream stream, MySqlSourceOptions options)
     {
@@ -58,11 +62,16 @@ internal sealed class MySqlConnection : DatabaseConnection
 
     internal bool IsBroken => _broken;
 
+    internal bool IsClosed => Volatile.Read(ref _disposed) != 0;
+
     internal PreparedStatements Statements { get; }
 
     // An explicit transaction the driver opened is in progress; the server's SERVER_STATUS_IN_TRANS is not this flag,
     // since the driver's own batch wrap sets that too.
-    internal bool InTransaction { get; set; }
+    internal bool InTransaction => _transaction is not null;
+
+    // The transaction BeginTransactionAsync opened and nothing has ended yet.
+    internal MySqlTransaction? Transaction => _transaction;
 
     internal string ServerVersion { get; private set; } = "";
 
@@ -97,7 +106,8 @@ internal sealed class MySqlConnection : DatabaseConnection
         _options.DefaultCommandTimeout > TimeSpan.Zero ? _options.DefaultCommandTimeout : Timeout.InfiniteTimeSpan;
 
     // A connection over a stream already past the session setup, for tests.
-    internal static MySqlConnection ForStream(Stream stream, MySqlSourceOptions options) => new(stream, options);
+    internal static MySqlConnection ForStream(Stream stream, MySqlSourceOptions options, bool rollbackOnTimeout = false) =>
+        new(stream, options) { RollbackOnTimeout = rollbackOnTimeout };
 
     internal static async ValueTask<MySqlConnection> OpenAsync(
         MySqlSourceOptions options,
@@ -178,10 +188,39 @@ internal sealed class MySqlConnection : DatabaseConnection
 
     public override DatabaseBatch CreateBatch() => new MySqlBatch(this);
 
+    // No round trip: the prefix leads the write of the transaction's first command (MySqlTransaction).
     public override ValueTask<DatabaseTransaction> BeginTransactionAsync(
         IsolationLevel isolationLevel,
         CancellationToken cancellationToken = default
-    ) => throw new NotSupportedException("MySQL transactions are not implemented yet.");
+    )
+    {
+        string? isolation = isolationLevel switch
+        {
+            IsolationLevel.Unspecified => null,
+            IsolationLevel.ReadUncommitted => "SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED",
+            IsolationLevel.ReadCommitted => "SET TRANSACTION ISOLATION LEVEL READ COMMITTED",
+            IsolationLevel.RepeatableRead => "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ",
+            IsolationLevel.Serializable => "SET TRANSACTION ISOLATION LEVEL SERIALIZABLE",
+            IsolationLevel.Snapshot or IsolationLevel.Chaos => throw new NotSupportedException(
+                $"MySQL has no isolation level {isolationLevel}; use RepeatableRead or Serializable."
+            ),
+            _ => throw new ArgumentOutOfRangeException(nameof(isolationLevel), "The value is not an IsolationLevel."),
+        };
+        cancellationToken.ThrowIfCancellationRequested();
+        CheckReady();
+        if (_transaction is not null)
+        {
+            throw new InvalidOperationException(
+                "A transaction is already open on this connection; commit or roll it back before beginning another."
+            );
+        }
+
+        _transaction = new MySqlTransaction(this, isolation, RollbackOnTimeout);
+        return new ValueTask<DatabaseTransaction>(_transaction);
+    }
+
+    // The transaction ended: its closing write was made, or the session that held it is gone.
+    internal void ForgetTransaction() => _transaction = null;
 
     // A caller's script over COM_QUERY (spec §3.4): COM_SET_OPTION turns multi-statements on before it and off after it
     // in the same write, so no other command ever runs more than one statement. Outside an explicit transaction the
@@ -220,7 +259,7 @@ internal sealed class MySqlConnection : DatabaseConnection
             }
 
             await ReadSetOptionAsync(cancellationToken).ConfigureAwait(false);
-            answer = await ReadAnswerAsync(null, scriptAnswer, cancellationToken).ConfigureAwait(false);
+            answer = await ReadAnswerAsync(null, scriptAnswer, 0, cancellationToken).ConfigureAwait(false);
             if (answer.Error is { } fatal && ServerErrors.EndsSession(fatal.ErrorNumber))
             {
                 // The server closed the session: nothing more answers, and nothing of the wrap was committed.
@@ -301,7 +340,7 @@ internal sealed class MySqlConnection : DatabaseConnection
             );
         }
 
-        ObserveSession(OkPacket.Parse(answer.Span));
+        Observe(OkPacket.Parse(answer.Span), statementIndex: null);
     }
 
     // Runs one caller statement and returns the reader of its answer, whose first result header is read: prepared
@@ -355,8 +394,7 @@ internal sealed class MySqlConnection : DatabaseConnection
 
             try
             {
-                _writer.Clear();
-                WritePendingCloses();
+                BeginWrite();
                 _writer.BeginCommand();
                 _writer.BeginPacket();
                 parameters.WriteExecute(_writer, statement.StatementId);
@@ -418,22 +456,31 @@ internal sealed class MySqlConnection : DatabaseConnection
         return ServerErrors.ToException(error, _options, statementIndex, committedBefore);
     }
 
-    internal void Observe(OkPacket ok)
+    // An OK packet: of the caller's statement at the given index, which the wrap and the transaction watch, or (null)
+    // of a driver command, which the wrap does not: after an error that rolled the wrap's transaction back it lacks
+    // SERVER_STATUS_IN_TRANS, which is no implicit commit. The transaction keeps its tracker value either way.
+    internal void Observe(OkPacket ok, int? statementIndex)
     {
-        Wrap?.Observe(ok);
-        ObserveSession(ok);
-    }
+        if (statementIndex is int index)
+        {
+            Wrap?.Observe(ok);
+            _transaction?.State.Answered(ok, index);
+        }
+        else
+        {
+            _transaction?.State.Keep(ok);
+        }
 
-    // An OK packet answering a driver command rather than a statement, which the wrap does not watch: after an error
-    // that rolled the wrap's transaction back it lacks SERVER_STATUS_IN_TRANS, which is no implicit commit.
-    private void ObserveSession(OkPacket ok)
-    {
         StatusFlags = ok.StatusFlags;
         if (ok.SessionState.Count > 0)
         {
             LastSessionState.AddRange(ok.SessionState);
         }
     }
+
+    // The ERR answering the caller's statement at the given index.
+    internal void ObserveFailure(ErrPacket error, int statementIndex) =>
+        _transaction?.State.Failed(error.ErrorNumber, statementIndex);
 
     // Test use only: caller-built packets in one write, and the OK answer of each but a COM_STMT_CLOSE, which has
     // none. Every answer is read before a server error is thrown, so the connection stays in step.
@@ -469,7 +516,7 @@ internal sealed class MySqlConnection : DatabaseConnection
             }
 
             OkPacket ok = OkPacket.Parse(answer.Span);
-            Observe(ok);
+            Observe(ok, statementIndex: 0);
             oks.Add(ok);
         }
 
@@ -497,10 +544,17 @@ internal sealed class MySqlConnection : DatabaseConnection
     internal async ValueTask SendWrittenAsync(int results, int prepares, bool several, CancellationToken cancellationToken)
     {
         LastSessionState.Clear();
+        int prefix = _prefixAnswers;
+        _prefixAnswers = 0;
         try
         {
             await _send
-                .SendAsync(_writer.Written, new AnswerCount(_reader, results, prepares), CommandTimeout, cancellationToken)
+                .SendAsync(
+                    _writer.Written,
+                    new AnswerCount(_reader, results + prefix, prepares),
+                    CommandTimeout,
+                    cancellationToken
+                )
                 .ConfigureAwait(false);
         }
         catch (IOException e)
@@ -529,15 +583,29 @@ internal sealed class MySqlConnection : DatabaseConnection
             throw;
         }
 
-        _reader.SequenceId = _writer.SequenceId;
+        byte answer = _writer.SequenceId;
         _writer.Clear();
+        if (prefix > 0)
+        {
+            // The transaction's prefix leads the write, so its answers come first.
+            await _transaction!.ReadPrefixAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        _reader.SequenceId = answer;
     }
 
-    // Starts a write led by the statement closes still to send.
+    // Starts a write led by the statement closes still to send, then by the transaction's prefix when no command of
+    // the transaction has been sent yet.
     internal void BeginWrite()
     {
         _writer.Clear();
         WritePendingCloses();
+        _prefixAnswers = 0;
+        if (_transaction is { PrefixPending: true } transaction)
+        {
+            transaction.WritePrefix();
+            _prefixAnswers = transaction.PrefixAnswers;
+        }
     }
 
     // The sequence id the next answer starts with: the id after its command's last packet.
@@ -661,11 +729,19 @@ internal sealed class MySqlConnection : DatabaseConnection
     // Reads one command's answer, every result of it: an OK, an ERR, or result sets whose rows are kept as text when
     // rows is not null.
     internal ValueTask<Answer> ReadAnswerAsync(List<string?[]>? rows, CancellationToken cancellationToken) =>
-        ReadAnswerAsync(rows, 1, cancellationToken);
+        ReadAnswerAsync(rows, 1, statementIndex: null, cancellationToken);
 
-    // As above for an answer that starts at the given sequence id; rows not kept are skipped unparsed, so a binary
-    // answer can be drained too.
-    internal async ValueTask<Answer> ReadAnswerAsync(List<string?[]>? rows, byte sequenceId, CancellationToken cancellationToken)
+    internal ValueTask<Answer> ReadAnswerAsync(List<string?[]>? rows, byte sequenceId, CancellationToken cancellationToken) =>
+        ReadAnswerAsync(rows, sequenceId, statementIndex: null, cancellationToken);
+
+    // As above for an answer that starts at the given sequence id, to the caller's statement at statementIndex or (null)
+    // to a driver command; rows not kept are skipped unparsed, so a binary answer can be drained too.
+    internal async ValueTask<Answer> ReadAnswerAsync(
+        List<string?[]>? rows,
+        byte sequenceId,
+        int? statementIndex,
+        CancellationToken cancellationToken
+    )
     {
         _reader.SequenceId = sequenceId;
         long affected = 0;
@@ -680,7 +756,7 @@ internal sealed class MySqlConnection : DatabaseConnection
                 switch (PacketReader.ReadResultSetHeader(header.Span, _options.Limits, out int columns))
                 {
                     case ResultSetHeader.Error:
-                        return new Answer(ErrPacket.Parse(header.Span), affected);
+                        return Failed(ErrPacket.Parse(header.Span));
                     case ResultSetHeader.LocalInfile:
                         _broken = true;
                         throw new DatabaseProtocolException(
@@ -695,14 +771,14 @@ internal sealed class MySqlConnection : DatabaseConnection
                             .ConfigureAwait(false);
                         if (failed is not null)
                         {
-                            return new Answer(failed, affected);
+                            return Failed(failed);
                         }
 
                         ok = end;
                         break;
                 }
 
-                Observe(ok);
+                Observe(ok, statementIndex);
                 if ((ok.StatusFlags & ServerStatus.MoreResultsExist) == 0)
                 {
                     return new Answer(null, affected);
@@ -713,6 +789,16 @@ internal sealed class MySqlConnection : DatabaseConnection
         {
             _broken = true;
             throw;
+        }
+
+        Answer Failed(ErrPacket error)
+        {
+            if (statementIndex is int index)
+            {
+                ObserveFailure(error, index);
+            }
+
+            return new Answer(error, affected);
         }
     }
 
@@ -757,11 +843,10 @@ internal sealed class MySqlConnection : DatabaseConnection
         DriverLog.Executing(_options, sql, parameters: null);
         try
         {
-            _writer.Clear();
-            WritePendingCloses();
+            BeginWrite();
             WriteQuery(sql);
             await SendWrittenAsync(1, cancellationToken).ConfigureAwait(false);
-            return await ReadAnswerAsync(rows, cancellationToken).ConfigureAwait(false);
+            return await ReadAnswerAsync(rows, 1, 0, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception e) when (e is DatabaseConnectionException or DatabaseProtocolException or OperationCanceledException)
         {
@@ -770,7 +855,14 @@ internal sealed class MySqlConnection : DatabaseConnection
         }
     }
 
+    // Before a command: the connection is ready and its transaction, if any, is not lost.
     private void CheckIdle()
+    {
+        CheckReady();
+        _transaction?.State.Check();
+    }
+
+    internal void CheckReady()
     {
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
         if (_broken)
@@ -806,8 +898,7 @@ internal sealed class MySqlConnection : DatabaseConnection
             PrepareAnswer answer;
             try
             {
-                _writer.Clear();
-                WritePendingCloses();
+                BeginWrite();
                 int resetAnswers = WriteResetForTest();
                 _writer.BeginCommand();
                 _writer.BeginPacket();
@@ -1048,8 +1139,7 @@ internal sealed class MySqlConnection : DatabaseConnection
         byte[] text = TextCodecs.Encode(sql, "The statement");
         try
         {
-            _writer.Clear();
-            WritePendingCloses();
+            BeginWrite();
             _writer.BeginCommand();
             _writer.BeginPacket();
             _writer.WriteByte(ComQuery);
