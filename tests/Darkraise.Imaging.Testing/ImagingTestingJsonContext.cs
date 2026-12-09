@@ -99,7 +99,8 @@ public sealed record IccCasesFile(
     int SchemaVersion,
     Dictionary<string, Dictionary<string, double>>? Tolerances,
     IccCaseRow[]? Cases,
-    IccExcludedRow[]? Excluded
+    IccExcludedRow[]? Excluded,
+    IccMalformedRow[]? Malformed
 );
 
 public sealed record IccCaseRow(
@@ -112,10 +113,13 @@ public sealed record IccCaseRow(
     string? TargetFormat,
     string? Path,
     string? Samples,
-    string? Expected
+    string? Expected,
+    string? Fast8Class
 );
 
 public sealed record IccExcludedRow(string? Id, string? Reason);
+
+public sealed record IccMalformedRow(string? File, string? Exception);
 
 // conformance/resample/cases.json; nullable so ResampleCorpus.Load names a missing field.
 public sealed record ResampleCasesFile(

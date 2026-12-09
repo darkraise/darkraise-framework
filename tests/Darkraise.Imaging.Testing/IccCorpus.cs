@@ -15,10 +15,18 @@ public sealed record IccCase(
     string TargetFormat,
     string Path,
     string Samples,
-    string Expected
-);
+    string Expected,
+    string? Fast8Class = null
+)
+{
+    // The tolerance row the case is held to: its path's, or its fast8 class's.
+    public string ToleranceRow => Fast8Class is null ? Path : $"{Path}:{Fast8Class}";
+}
 
 public sealed record IccExcludedCase(string Id, string Reason);
+
+// A profile of the hand-written malformed list and the name of the exception type ColorProfile.Parse raises for it.
+public sealed record IccMalformedProfile(string File, string Exception);
 
 // The colour conformance corpus (conformance/icc) as its theories read it: cases.json and the raw little-endian
 // sample and expected files it names.
@@ -34,6 +42,7 @@ public sealed class IccCorpus
     private IccCorpus(
         IReadOnlyList<IccCase> cases,
         IReadOnlyList<IccExcludedCase> excluded,
+        IReadOnlyList<IccMalformedProfile> malformed,
         IReadOnlyDictionary<string, IReadOnlyDictionary<string, double>> tolerances,
         AssetGate gate,
         ConformanceGates gates
@@ -41,6 +50,7 @@ public sealed class IccCorpus
     {
         Cases = cases;
         Excluded = excluded;
+        Malformed = malformed;
         Tolerances = tolerances;
         _gate = gate;
         _gates = gates;
@@ -49,6 +59,8 @@ public sealed class IccCorpus
     public IReadOnlyList<IccCase> Cases { get; }
 
     public IReadOnlyList<IccExcludedCase> Excluded { get; }
+
+    public IReadOnlyList<IccMalformedProfile> Malformed { get; }
 
     // Keyed by the case's path (precise, matrix, fast8), then by the depth (u8, u16, f32).
     public IReadOnlyDictionary<string, IReadOnlyDictionary<string, double>> Tolerances { get; }
@@ -81,7 +93,8 @@ public sealed class IccCorpus
                     Field(row.TargetFormat, "targetFormat"),
                     Field(row.Path, "path"),
                     Field(row.Samples, "samples"),
-                    Field(row.Expected, "expected")
+                    Field(row.Expected, "expected"),
+                    row.Fast8Class
                 )
             );
 
@@ -99,6 +112,12 @@ public sealed class IccCorpus
                 .. (file.Excluded ?? []).Select(e => new IccExcludedCase(
                     e.Id ?? throw new InvalidDataException($"{path}: an excluded entry has no id"),
                     e.Reason ?? ""
+                )),
+            ],
+            [
+                .. (file.Malformed ?? []).Select(m => new IccMalformedProfile(
+                    m.File ?? throw new InvalidDataException($"{path}: a malformed entry has no file"),
+                    m.Exception ?? throw new InvalidDataException($"{path}: malformed entry {m.File} has no exception")
                 )),
             ],
             tolerances,
@@ -159,6 +178,27 @@ public sealed class IccCorpus
     public static ushort[] ReadSamples(IccCase row) => ReadWords(row.Samples);
 
     public static ushort[] ReadExpected(IccCase row) => ReadWords(row.Expected);
+
+    // A .f32 sample or expected file: 32-bit floats, a CMYK ink as 0 to 1.
+    public static float[] ReadFloats(string relative)
+    {
+        byte[] bytes = File.ReadAllBytes(Path(relative));
+        if (bytes.Length % 4 != 0)
+            throw new InvalidDataException($"{relative} holds {bytes.Length} bytes, not whole 32-bit floats");
+        var values = new float[bytes.Length / 4];
+        for (int i = 0; i < values.Length; i++)
+            values[i] = BinaryPrimitives.ReadSingleLittleEndian(bytes.AsSpan(i * 4));
+        return values;
+    }
+
+    // Every profile under cases/profiles, as paths relative to the corpus.
+    public static IReadOnlyList<string> ProfileFiles() =>
+        [
+            .. Directory
+                .EnumerateFiles(Path(System.IO.Path.Combine("cases", "profiles")), "*.icc")
+                .Select(file => "cases/profiles/" + System.IO.Path.GetFileName(file))
+                .Order(StringComparer.Ordinal),
+        ];
 
     // Null when every named file can be read. Otherwise the verdict a conformance row gets: skipped when its gate is
     // not selected or its files are not fetched, failed when the selected gate lacks them.

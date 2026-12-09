@@ -19,6 +19,17 @@ internal static class IccWriter
     // The connection space's illuminant as every v4 profile's header stores it.
     private static readonly int[] D50 = [0x0000F6D6, 0x00010000, 0x0000D32D];
 
+    /// <summary>True for a matrix profile whose tone curves <see cref="Write"/> can store: sRGB's or a gamma.</summary>
+    internal static bool CanWrite(ColorProfile profile)
+    {
+        if (!profile.IsMatrixShaper)
+            return false;
+        ToneCurveSet trc = profile.Trc;
+        return Writable(trc.Red) && Writable(trc.Green) && Writable(trc.Blue);
+
+        static bool Writable(ToneCurve curve) => curve is SrgbToneCurve or GammaToneCurve;
+    }
+
     /// <summary>The v4 bytes of a profile that has none of its own.</summary>
     /// <exception cref="InvalidOperationException">A tone curve is neither sRGB's nor a gamma.</exception>
     internal static byte[] Write(ColorProfile builtIn)

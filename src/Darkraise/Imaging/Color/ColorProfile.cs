@@ -24,6 +24,7 @@ public sealed class ColorProfile
 
     // What ToIcc returns for a profile without bytes of its own, written on first use.
     private byte[]? _written;
+    private IccProfileData? _writtenData;
 
     // A profile given by its parts, as the matrix built-ins are: only an RGB one has the matrix and the curves.
     internal ColorProfile(
@@ -184,6 +185,21 @@ public sealed class ColorProfile
 
     // What the ICC reader parsed; null for a matrix built-in.
     internal IccProfileData? Data { get; }
+
+    // What the ICC reader makes of ToIcc's bytes, for a profile without parsed data whose curves can be written.
+    internal IccProfileData? WrittenData
+    {
+        get
+        {
+            IccProfileData? data = Volatile.Read(ref _writtenData);
+            if (data is null && Data is null && IccWriter.CanWrite(this))
+            {
+                data = IccReader.Read(ToIcc(), ColorProfileLimits.Default, CancellationToken.None);
+                Volatile.Write(ref _writtenData, data);
+            }
+            return data;
+        }
+    }
 
     private static ColorSpaceClass SpaceOf(uint signature) =>
         signature switch
