@@ -227,7 +227,8 @@ public sealed partial class JobStatementGoldenTests
         }
 
         int distinct = source.Sent.Select(trip => Assert.Single(trip)).Distinct(StringComparer.Ordinal).Count();
-        Assert.True(distinct <= 64, $"UpdateJobAsync wrote {distinct} distinct texts over {transitions.Length} transitions.");
+        Assert.Equal(20, transitions.Length);
+        Assert.Equal(2, distinct);
     }
 
     [Fact]

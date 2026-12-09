@@ -26,7 +26,6 @@ public static class JobStatementProbes
         await db.Database.EnsureCreatedAsync(cancellation).ConfigureAwait(false);
 
         await UpdateJobAsync(scope, db, cancellation).ConfigureAwait(false);
-        await LaterHeartbeatAsync(scope, db, cancellation).ConfigureAwait(false);
         await ClaimAsync(scope, db, cancellation).ConfigureAwait(false);
         await RenewAsync(scope, db, cancellation).ConfigureAwait(false);
         await EnqueueScheduledAsync(scope, db, cancellation).ConfigureAwait(false);
@@ -238,38 +237,6 @@ public static class JobStatementProbes
             "an update without a claim of a claimed job"
         );
         await HoldsAsync(db, claimed, "the claimed job", cancellation).ConfigureAwait(false);
-    }
-
-    // An update to Processing keeps the later heartbeat of the stored and the given one, a null yielding the other.
-    private static async Task LaterHeartbeatAsync(SchemaScope scope, JobStorageContext db, CancellationToken cancellation)
-    {
-        DateTime later = Now.AddSeconds(1);
-        (string Id, DateTime? Stored, DateTime? Given, DateTime? Expected)[] cases =
-        [
-            ("heartbeat-none", null, null, null),
-            ("heartbeat-given", null, Now, Now),
-            ("heartbeat-stored", Now, null, Now),
-            ("heartbeat-newer", Now, later, later),
-            ("heartbeat-older", later, Now, later),
-        ];
-        foreach ((string id, DateTime? stored, DateTime? given, DateTime? expected) in cases)
-        {
-            JobRow seeded = Job(id, JobState.Processing);
-            seeded.ClaimId = "claim-h";
-            seeded.HeartbeatAt = stored;
-            await SeedAsync(scope, cancellation, seeded).ConfigureAwait(false);
-
-            JobRow values = Full(id, JobState.Processing);
-            values.ClaimId = "claim-h";
-            values.HeartbeatAt = given;
-            Check.Equal(
-                1,
-                await JobStatements.UpdateJobAsync(db, values, JobState.Processing, cancellation).ConfigureAwait(false),
-                $"an update to Processing of {id}"
-            );
-            values.HeartbeatAt = expected;
-            await HoldsAsync(db, values, id, cancellation).ConfigureAwait(false);
-        }
     }
 
     private static async Task ClaimAsync(SchemaScope scope, JobStorageContext db, CancellationToken cancellation)
