@@ -105,6 +105,17 @@ public class ImageInspectorTests
         Assert.Equal((x, y, width, height), (rect.X, rect.Y, rect.Width, rect.Height));
     }
 
+    [Fact]
+    public void AnImageThinnerThanOneDevicePixelAtItsScale_IsDrawnOneDevicePixelThick()
+    {
+        var viewport = new InspectorViewport(0.05f, 2000f, 0.5f);
+
+        var rect = viewport.DrawRect(4000, 1, new Rectangle(0, 0, 200, 200), 2f);
+
+        // At a UI scale of 2 one device pixel is half a logical unit.
+        Assert.Equal((100f, 0.5f), (rect.Width, rect.Height));
+    }
+
     [Theory]
     [InlineData(4f, 0f, 0f, 12.5f, 12.5f)]
     [InlineData(4f, 99f, 50f, 87.5f, 50f)]
@@ -310,6 +321,34 @@ public class ImageInspectorTests
     }
 
     // ── Backdrop and pixel grid ──
+
+    [Fact]
+    public void ThePointer_IsTheMoveCursorOverAnImageThatCanBePanned_AndTheArrowOtherwise()
+    {
+        var inspector = WithImage(400, 400);
+        Assert.Equal(CursorType.Arrow, inspector.Cursor);
+
+        inspector.ZoomToActualSize();
+        Assert.Equal(CursorType.SizeAll, inspector.Cursor);
+
+        inspector.ZoomToFit();
+        Assert.Equal(CursorType.Arrow, inspector.Cursor);
+
+        inspector.ZoomToActualSize();
+        inspector.ClearImage();
+        Assert.Equal(CursorType.Arrow, inspector.Cursor);
+    }
+
+    [Fact]
+    public void KeyboardFocus_ShowsTheFocusRing()
+    {
+        var inspector = WithImage(4, 4);
+        Assert.Null(inspector.CurrentBoxStyle.FocusRing);
+
+        inspector.IsFocusVisible = true;
+
+        Assert.Equal(FocusRing.Default(ThemeManager.Current), inspector.CurrentBoxStyle.FocusRing);
+    }
 
     [Fact]
     public void ASolidBackdrop_FillsTheCanvasWithItsColour_AndTheCheckerboardDoesNot()

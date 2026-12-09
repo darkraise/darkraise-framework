@@ -305,7 +305,7 @@ public class ImageInspector : Control, IFrameTickable
         _viewport = default;
         if (_playing)
             RegisterTick();
-        UpdatePointerPixel();
+        UpdatePointer();
         Invalidate();
         ViewChanged?.Invoke(this, EventArgs.Empty);
         PlaybackChanged?.Invoke(this, EventArgs.Empty);
@@ -322,7 +322,7 @@ public class ImageInspector : Control, IFrameTickable
         _frameIndex = 0;
         _shown = null;
         _fit = true;
-        UpdatePointerPixel();
+        UpdatePointer();
         Invalidate();
         ViewChanged?.Invoke(this, EventArgs.Empty);
         PlaybackChanged?.Invoke(this, EventArgs.Empty);
@@ -424,7 +424,7 @@ public class ImageInspector : Control, IFrameTickable
             return;
         _fit = fit;
         _viewport = fit ? default : viewport;
-        UpdatePointerPixel();
+        UpdatePointer();
         Invalidate();
         ViewChanged?.Invoke(this, EventArgs.Empty);
     }
@@ -445,7 +445,7 @@ public class ImageInspector : Control, IFrameTickable
     {
         if (HasImage && !_fit)
             _viewport = _viewport.Clamp(_imageWidth, _imageHeight, CanvasBox(), UiScale);
-        UpdatePointerPixel();
+        UpdatePointer();
         Invalidate();
         if (HasImage && Scale != scaleBefore)
             ViewChanged?.Invoke(this, EventArgs.Empty);
@@ -453,8 +453,9 @@ public class ImageInspector : Control, IFrameTickable
 
     // ── Pointer ──
 
-    private void UpdatePointerPixel()
+    private void UpdatePointer()
     {
+        Cursor = CanPan ? CursorType.SizeAll : CursorType.Arrow;
         ImageInspectorPixel? pixel = null;
         if (_pointer is { } p && TryViewToImage(p.X, p.Y, out float px, out float py))
             pixel = ReadPixel((int)px, (int)py);
@@ -506,7 +507,7 @@ public class ImageInspector : Control, IFrameTickable
             _dragY = y;
         }
 
-        UpdatePointerPixel();
+        UpdatePointer();
     }
 
     protected internal override void OnMouseUp(MouseButton button, int x, int y)
@@ -527,7 +528,7 @@ public class ImageInspector : Control, IFrameTickable
     {
         base.OnMouseLeave();
         _pointer = null;
-        UpdatePointerPixel();
+        UpdatePointer();
     }
 
     protected internal override void OnMouseDoubleClick(MouseButton button, int x, int y)
@@ -619,7 +620,7 @@ public class ImageInspector : Control, IFrameTickable
         _frameIndex = index;
         _frameElapsedMs = 0f;
         _shown = null;
-        UpdatePointerPixel();
+        UpdatePointer();
         Invalidate();
     }
 

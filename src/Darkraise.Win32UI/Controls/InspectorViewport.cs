@@ -83,7 +83,9 @@ internal readonly record struct InspectorViewport(float Scale, float CenterX, fl
             y = MathF.Round(y * uiScale) / uiScale;
         }
 
-        return (x, y, imageWidth * unit, imageHeight * unit);
+        // A side thinner than a device pixel at this scale would not be drawn at all.
+        float thinnest = 1f / uiScale;
+        return (x, y, Math.Max(imageWidth * unit, thinnest), Math.Max(imageHeight * unit, thinnest));
     }
 
     /// <summary>Centres an image smaller than the box, and keeps a larger one over the whole box.</summary>
