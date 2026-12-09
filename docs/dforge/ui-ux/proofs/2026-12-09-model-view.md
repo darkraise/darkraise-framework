@@ -1,6 +1,7 @@
 # UI proof: Model view (Darkraise.Win32UI)
 
 **Contract:** docs/dforge/ui-ux/proofs/2026-12-09-model-view.md
+**Fingerprint:** 3459e3a32567d554
 **Platform:** windows
 **Viewports:** 1280x800, 800x600
 **Themes:** dark, light
@@ -83,3 +84,33 @@ is `ModelView` in `src/Darkraise.Win32UI/Controls`; the renderer's new modes and
 | OP-1 | A demo page "ModelView" with capture states (shaded, unlit, wireframe, wire-shaded, normals, uv-checker, no-grid, background, empty, failed) is the control's board. |
 | OP-2 | Proven at 1280x800 and 800x600, dark and light. |
 | OP-3 | Out of scope: the inspector, thumbnails and export (row 5), Direct3D 11 (row 6), skeletons and animation (M4), UI Automation, picking or selecting parts, a first-person camera. |
+
+## Results
+
+Captured 2026-12-09 on framework commit `a7694638a`: the demo page's eleven capture states at both sizes and themes under
+`.dforge/ui-ux/model-view/<size>/` (44 pictures; opened: 1280 dark wireframe, background, worst-case; 1280 light uv-checker, failed; 800
+light wire-shaded; 800 dark normals). Tests: `tools/test.sh --project win32ui "ModelView"` (22 cases) and
+`"ModelOrbit"` (8 cases) green; core-tests `Darkraise.Tests.Models.Rendering` (91 green, the timing row skipped in
+Debug) with the new `ModeTests` and `GridTests`; the five render goldens green. Mutation checks: the orbit's pan sign,
+pitch clamp and zoom floor, and the view's settle frame, newest-camera coalescing and disposal each failed a test. No live
+walk: input was driven through the control's handlers only.
+
+| ID | Verdict | Evidence | Note |
+|---|---|---|---|
+| UI-1 | pass | .dforge/ui-ux/model-view/1280x800/default_comfortable_dark_091_ModelView__shaded.png, .dforge/ui-ux/model-view/800x600/default_comfortable_light_091_ModelView__shaded.png, AModel_IsPreparedAndDrawnAtRestQuality_FillingTheView | |
+| UI-2 | pass | .dforge/ui-ux/model-view/1280x800/default_comfortable_dark_091_ModelView__wireframe.png, .dforge/ui-ux/model-view/800x600/default_comfortable_light_091_ModelView__wire-shaded.png, .dforge/ui-ux/model-view/800x600/default_comfortable_dark_091_ModelView__normals.png, .dforge/ui-ux/model-view/1280x800/default_comfortable_light_091_ModelView__uv-checker.png, .dforge/ui-ux/model-view/1280x800/default_comfortable_light_091_ModelView__unlit.png, ModeTests | in the 800x600 column the shaded wire is dense enough to read as a texture on the sphere and torus |
+| UI-3 | pass | .dforge/ui-ux/model-view/1280x800/default_comfortable_light_091_ModelView__shaded.png, .dforge/ui-ux/model-view/1280x800/default_comfortable_dark_091_ModelView__no-grid.png, GridTests | |
+| UI-4 | pass | .dforge/ui-ux/model-view/1280x800/default_comfortable_dark_091_ModelView__shaded.png, TheGizmo_ShowsTheAxesAsTheCameraSeesThem_AndCanBeHidden | |
+| UI-5 | pass | .dforge/ui-ux/model-view/1280x800/default_comfortable_light_091_ModelView__empty.png, .dforge/ui-ux/model-view/1280x800/default_comfortable_light_091_ModelView__failed.png, WhileTheModelIsPrepared_TheViewSaysSo, AModelThatCannotBePrepared_ShowsTheReason | preparing has no picture: the sample prepares faster than a capture |
+| UI-6 | pass | KeyboardFocus_ShowsTheFocusRing | by test only: a capture gives no keyboard focus |
+| UI-7 | pass | .dforge/ui-ux/model-view/1280x800/default_comfortable_dark_091_ModelView__empty.png, .dforge/ui-ux/model-view/800x600/default_comfortable_light_091_ModelView__shaded.png, TheModeGridAndBackground_ReachTheRenderer | read from the code: text and default background are tokens; wire, axis and gizmo colours are `[ThemeExempt]`, the grid's are the renderer's defaults |
+| UX-1 | pass | ALeftDrag_OrbitsTheCamera_AboutTheTarget, TheKeys_TurnAndZoomTheCamera, Orbited_TurnsAboutTheTarget_KeepingTheDistance_AndHoldsThePitchShortOfTheVertical | by test only |
+| UX-2 | pass | AMiddleDrag_PansTheTarget, ALeftDragWithShift_PansTheTarget, Panned_MovesTheTarget_SoThePointUnderThePointerFollowsIt | Shift with an arrow is read from the code |
+| UX-3 | pass | TheWheel_MovesTheCameraByATenthANotch, TheKeys_TurnAndZoomTheCamera, Zoomed_ScalesTheDistance_WithinAHundredthAndAHundredTimesTheFramingDistance | |
+| UX-4 | pass | FrameAndReset_ReturnToTheFramingDistance_KeepingOrDroppingTheDirection, ADoubleClick_FramesTheModel, ANewModel_IsShownAtTheDefaultView_AndTheOldOneIsDisposed, Default_IsTheFramedCameraOfTheRenderer | |
+| UX-5 | pass | InMotion_FramesUseTheMovingQuality_AndAFullFrameFollows150msAfterTheLastMove, WhileAFrameIsDrawn_OnlyTheNewestCameraIsDrawnNext, EachFrameShown_IsAnnounced_SayingWhetherItIsAFullOne, Quality_HalvesResolutionOnlyForALargeModelInMotionAndSupersamplesAtRest | the half resolution comes from `RenderQuality.For` past 2,000,000 triangles (the tests substitute the rule); a 2,000,000-triangle model in motion was not driven live, its frame time is the renderer row's 13 ms timing |
+| UX-6 | pass | Resizing_KeepsTheCamera_AndDrawsAtTheNewSize, .dforge/ui-ux/model-view/800x600/default_comfortable_dark_091_ModelView__normals.png | |
+| UX-7 | pass | .dforge/ui-ux/model-view/1280x800/default_comfortable_dark_091_ModelView__worst-case.png, .dforge/ui-ux/model-view/800x600/default_comfortable_light_091_ModelView__worst-case.png, UvChecker_DrawsAPrimitiveWithoutUvs_AsOneCell, Normals_ShowTheShadingNormalAsColour_WithOrWithoutVertexNormals | worst case: one triangle with no normals and no UVs in normals mode; the narrowest column is the 800x600 set |
+| OP-1 | pass | .dforge/ui-ux/model-view/1280x800/manifest.tsv | states: shaded, unlit, wireframe, wire-shaded, normals, uv-checker, no-grid, background, empty, failed, worst-case |
+| OP-2 | pass | .dforge/ui-ux/model-view/800x600/manifest.tsv | |
+| OP-3 | pass | .dforge/ui-ux/model-view/1280x800/default_comfortable_dark_091_ModelView__shaded.png | none of the out-of-scope items was built |
