@@ -1083,6 +1083,15 @@ public class ThumbnailGrid : Control, IScrollable, IFrameTickable
 
     internal bool OnKeyDown(int keyCode, bool ctrl, bool shift)
     {
+        bool handled = HandleKey(keyCode, ctrl, shift);
+        // Keys move the current item, so it becomes the keyboard's and its outline shows (TreeView does the same).
+        if (handled)
+            IsFocusVisible = true;
+        return handled;
+    }
+
+    private bool HandleKey(int keyCode, bool ctrl, bool shift)
+    {
         if (_isBusy || _itemCount == 0)
             return false;
 

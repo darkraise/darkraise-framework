@@ -223,6 +223,22 @@ public class ThumbnailGridSelectionTests
         Assert.Equal(-1, grid.CurrentIndex);
     }
 
+    // A click focuses the grid without the keyboard cue; a key that moves or uses the current item must show it.
+    [Theory]
+    [InlineData(VkDown, true)]
+    [InlineData(VkReturn, true)]
+    [InlineData(VkSpace, false)] // one mode leaves Space to the host
+    public void AKeyTheGridHandles_MakesFocusKeyboardVisible(int key, bool want)
+    {
+        var grid = MakeGrid(12);
+        Click(grid, 3);
+        Assert.False(grid.IsFocusVisible);
+
+        Key(grid, key);
+
+        Assert.Equal(want, grid.IsFocusVisible);
+    }
+
     [Fact]
     public void ShiftAndANavigationKey_ExtendTheRangeFromTheAnchor()
     {
