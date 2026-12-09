@@ -35,7 +35,7 @@ public sealed partial class DatabaseJobStorage
         JobStorageContext db = CreateContext();
         await using (db.ConfigureAwait(false))
         {
-            int lostRaces = 0;
+            int lost = 0;
             for (int read = 0; read <= ReadsAfterALostRace; read++)
             {
                 List<JobRow> candidates = await JobStatements
@@ -56,7 +56,7 @@ public sealed partial class DatabaseJobStorage
                         .ConfigureAwait(false);
                     if (claimed == 0)
                     {
-                        lostRaces++;
+                        lost++;
                         continue;
                     }
 
@@ -71,7 +71,7 @@ public sealed partial class DatabaseJobStorage
                 }
             }
 
-            _logger?.Debug($"A claim call gave up after {lostRaces} lost races");
+            _logger?.Debug($"A claim call gave up after {lost} lost races");
             return null;
         }
     }
