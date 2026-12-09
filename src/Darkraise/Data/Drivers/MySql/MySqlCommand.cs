@@ -14,7 +14,7 @@ internal sealed class MySqlCommand(MySqlConnection connection, string sql) : Dat
     public override async ValueTask<long> ExecuteAsync(CancellationToken cancellationToken = default)
     {
         PrependReset();
-        MySqlRowReader reader = await connection.ExecuteAsync(sql, _parameters, cancellationToken).ConfigureAwait(false);
+        MySqlRowReader reader = await connection.ExecuteAsync(sql, _parameters, Timeout, cancellationToken).ConfigureAwait(false);
         await using (reader.ConfigureAwait(false))
         {
             // A CALL's count arrives with its trailing OK, after its results.
@@ -30,7 +30,7 @@ internal sealed class MySqlCommand(MySqlConnection connection, string sql) : Dat
     public override async ValueTask<RowReader> ExecuteReaderAsync(CancellationToken cancellationToken = default)
     {
         PrependReset();
-        return await connection.ExecuteAsync(sql, _parameters, cancellationToken).ConfigureAwait(false);
+        return await connection.ExecuteAsync(sql, _parameters, Timeout, cancellationToken).ConfigureAwait(false);
     }
 
     private void PrependReset()

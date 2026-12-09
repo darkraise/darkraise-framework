@@ -111,6 +111,7 @@ internal sealed class MySqlTransaction : DatabaseTransaction
         }
 
         _connection.CheckReady();
+        _connection.BeginCommand();
         if (commit)
         {
             if (State.Unsettled is int failed)

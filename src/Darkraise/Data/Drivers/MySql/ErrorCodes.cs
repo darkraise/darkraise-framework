@@ -17,6 +17,7 @@ internal static class ErrorCodes
     internal const int PacketTooLarge = 1153;
     internal const int LockWaitTimeout = 1205;
     internal const int LockDeadlock = 1213;
+    internal const int QueryInterrupted = 1317;
     internal const int UnknownStatementHandler = 1243;
     internal const int NeedReprepare = 1615;
     internal const int ClientInteractionTimeout = 4031;

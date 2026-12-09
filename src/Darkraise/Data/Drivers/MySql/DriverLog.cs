@@ -37,6 +37,14 @@ internal static class DriverLog
         }
     }
 
+    internal static void KillFailed(MySqlSourceOptions options, Exception exception)
+    {
+        if (Enabled(options, LogLevel.Warning, out ISimpleLogger? logger))
+        {
+            logger.Log(LogLevel.Warning, $"A KILL QUERY to {Target(options)} failed: {exception.GetType().Name}.");
+        }
+    }
+
     // parameters is null for the driver's own statements, which have none.
     internal static void Executing(MySqlSourceOptions options, string sql, MySqlParameterWriter? parameters)
     {
