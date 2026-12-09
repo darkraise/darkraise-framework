@@ -79,7 +79,7 @@ internal sealed class BatchWrap
         {
             connection.Break();
             const string Lost =
-                "The connection was lost while the batch's COMMIT was in flight, so whether the batch committed is unknown; the connection is closed.";
+                "The connection was lost while the COMMIT was in flight, so whether the work committed is unknown; the connection is closed.";
             throw e switch
             {
                 DatabaseException { OutcomeUnknown: true } => e,

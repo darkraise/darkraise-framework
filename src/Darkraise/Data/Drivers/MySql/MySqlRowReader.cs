@@ -92,6 +92,9 @@ internal sealed class MySqlRowReader : RowReader
     // The affected counts of every statement read so far, a CALL's trailing OK included.
     internal long AffectedTotal => _affectedTotal;
 
+    // The caller statement whose answer is being read: a batch's index, 0 for one command.
+    private int StatementIndex => _batch is null ? 0 : _index;
+
     // Reads the first result's header, after the wrap's prefix answers for a wrapped batch.
     internal ValueTask<bool> StartAsync(CancellationToken cancellationToken) =>
         _batch is null ? ReadResultAsync(cancellationToken) : StartBatchAsync(cancellationToken);
@@ -502,7 +505,7 @@ internal sealed class MySqlRowReader : RowReader
         for (int i = index + 1; i < _batch!.Length; i++)
         {
             ErrPacket? later = (
-                await _connection.ReadAnswerAsync(null, _batch[i].AnswerSequence, cancellationToken).ConfigureAwait(false)
+                await _connection.ReadAnswerAsync(null, _batch[i].AnswerSequence, i, cancellationToken).ConfigureAwait(false)
             ).Error;
             if (
                 later is not null
@@ -545,13 +548,15 @@ internal sealed class MySqlRowReader : RowReader
         {
             _state = State.Finished;
             _row = default;
+            ErrPacket error = ErrPacket.Parse(payload);
+            _connection.ObserveFailure(error, StatementIndex);
             if (_batch is not null)
             {
-                _failure = ErrPacket.Parse(payload);
+                _failure = error;
                 return false;
             }
 
-            throw _connection.ServerError(ErrPacket.Parse(payload), statementIndex: null);
+            throw _connection.ServerError(error, statementIndex: null);
         }
 
         try
@@ -678,12 +683,14 @@ internal sealed class MySqlRowReader : RowReader
         {
             case ResultSetHeader.Error:
                 _state = State.Finished;
+                ErrPacket error = ErrPacket.Parse(header.Span);
+                _connection.ObserveFailure(error, StatementIndex);
                 if (_batch is not null)
                 {
-                    await FailAsync(ErrPacket.Parse(header.Span), cancellationToken).ConfigureAwait(false);
+                    await FailAsync(error, cancellationToken).ConfigureAwait(false);
                 }
 
-                throw _connection.ServerError(ErrPacket.Parse(header.Span), statementIndex: null);
+                throw _connection.ServerError(error, statementIndex: null);
             case ResultSetHeader.LocalInfile:
                 _state = State.Finished;
                 _connection.Break();
@@ -785,7 +792,7 @@ internal sealed class MySqlRowReader : RowReader
             _affectedTotal += _recordsAffected;
         }
 
-        _connection.Observe(ok);
+        _connection.Observe(ok, StatementIndex);
         if ((ok.StatusFlags & ServerStatus.MoreResultsExist) != 0)
         {
             _state = State.ResultDone;
