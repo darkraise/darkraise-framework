@@ -45,6 +45,8 @@ public static class GltfReadTarget
             ["Darkraise.Models"],
             [
                 "src/Darkraise/Models/Gltf",
+                "src/Darkraise/Models/ModelBudget.cs",
+                "src/Darkraise/Models/ModelFiles.cs",
                 "src/Darkraise/Models/Model.cs",
                 "src/Darkraise/Models/ModelNode.cs",
                 "src/Darkraise/Models/ModelMesh.cs",
