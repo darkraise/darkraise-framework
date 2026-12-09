@@ -1,7 +1,7 @@
 # UI proof: Image inspector (Darkraise.Win32UI and darkraise-asset-viewer)
 
 **Contract:** docs/dforge/ui-ux/proofs/2026-12-09-image-inspector.md
-**Fingerprint:** pending
+**Fingerprint:** b032ff3d37149641
 **Platform:** windows
 **Viewports:** 1280x800, 800x600
 **Themes:** dark, light
@@ -94,4 +94,37 @@ judge round is deferred to M8 (profile decision 2026-12-09), so the epic ends on
 
 ## Results
 
-Not walked yet.
+Walked 2026-12-09 on framework commits `c8a585681` and `af0e605f8` and app commit `ddeaa9e`. The control: the demo
+page's ten capture states at both sizes and themes under `.dforge/ui-ux/image-inspector/<size>/` (40 pictures; opened:
+1280 dark worst-case, fitted, grid; 1280 light animated, empty, worst-case; 800 dark fitted, no-readout; 800 light
+alpha, red, worst-case) and `tools/test.sh --project win32ui "ImageInspector"` (61 cases green). The app: the
+inspector pane on `artifacts/samples` (`scripts/run.ps1 -Capture`) under `.dforge/ui-ux/image-inspector/app/`, the
+board states `inspect-zoomed` and `inspect-animated` under `.dforge/ui-ux/app-shell/<size>-<theme>/` (8 pictures, 4
+opened) and `scripts/test.ps1` (89 passed). The first app captures found three defects, fixed in `0757f4f`: at
+800x600 the channel segments were cut at the pane's edge, the canvas was left 70 pixels between the bar and the facts,
+and the fit and actual-size icons looked alike. No live walk: the one started was stopped because the owner was using
+the machine.
+
+| ID | Verdict | Evidence | Note |
+|---|---|---|---|
+| UI-1 | pass | .dforge/ui-ux/image-inspector/1280x800/default_comfortable_dark_072_ImageInspector__fitted.png, .dforge/ui-ux/app-shell/800x600-light/inspect-zoomed.png, ASolidBackdrop_FillsTheCanvasWithItsColour_AndTheCheckerboardDoesNot | the sampling switch at 100% is read from the code: a picture cannot tell linear from nearest at a fitted scale |
+| UI-2 | pass | .dforge/ui-ux/image-inspector/1280x800/default_comfortable_dark_072_ImageInspector__grid.png, .dforge/ui-ux/app-shell/800x600-light/inspect-zoomed.png, ThePixelGrid_IsDrawnFromEightDevicePixelsAnImagePixel_OverTheVisiblePixelsOnly | |
+| UI-3 | pass | .dforge/ui-ux/image-inspector/800x600/default_comfortable_light_072_ImageInspector__red.png, .dforge/ui-ux/image-inspector/800x600/default_comfortable_light_072_ImageInspector__alpha.png, AChannelView_IsThatChannelAsOpaqueGrey_WithTheColourNotPremultiplied | the app labels the views All, R, G, B, A |
+| UI-4 | pass | .dforge/ui-ux/image-inspector/800x600/default_comfortable_dark_072_ImageInspector__no-readout.png, .dforge/ui-ux/app-shell/1280x800-dark/inspect-animated.png, TheReadout_NamesThePixelUnderThePointerWithItsStraightColour_AndTheImageSizeOtherwise, TheReadoutStrip_ShowsBothTexts_BelowACanvasThatIsShorterByIt | the pointer readout has no picture: a click posted to the hidden capture window is followed by a mouse-leave, which clears it as UX-4 says |
+| UI-5 | pass | .dforge/ui-ux/image-inspector/1280x800/default_comfortable_light_072_ImageInspector__empty.png, WithoutAnImage_TheInspectorSaysSo_AndTakesNoKeyOrWheel | |
+| UI-6 | pass | KeyboardFocus_ShowsTheFocusRing | by test only: a capture gives no keyboard focus |
+| UI-7 | pass | .dforge/ui-ux/image-inspector/1280x800/default_comfortable_light_072_ImageInspector__animated.png, .dforge/ui-ux/image-inspector/800x600/default_comfortable_dark_072_ImageInspector__fitted.png | read from the code: the strip and the empty text are tokens; backdrops and grid lines are `[ThemeExempt]` |
+| UI-8 | pass | .dforge/ui-ux/image-inspector/app/1280x800-dark-inspect.png, .dforge/ui-ux/image-inspector/app/800x600-light-inspect.png, .dforge/ui-ux/app-shell/1280x800-dark/inspect-animated.png, PreviewPaneTests | the bar wraps to three rows at both sizes (two at a wider pane); at 800x600 the canvas keeps 160 pixels and the facts scroll below it, their values wrapping in a narrow column |
+| UI-9 | pass | .dforge/ui-ux/image-inspector/app/1280x800-dark-inspect.png, .dforge/ui-ux/app-shell/1280x800-dark/inspect-animated.png, PreviewInfoTests | open: a GIF always reads "Alpha: Yes", because the fact is the codec's declared pixel format, not whether a pixel is transparent |
+| UX-1 | pass | .dforge/ui-ux/image-inspector/1280x800/default_comfortable_dark_072_ImageInspector__grid.png, TheZoomKeys_StepInAndOut_ShowActualSize_AndFit, TheWheel_ZoomsAboutThePixelUnderThePointer, ADoubleClick_SwitchesBetweenFitAndActualSize, NextScale_StepsAlongTheLadder_BetweenTheSmallestScaleAndSixtyFour, FitScale_ShowsTheWholeImage_AndNeverEnlargesIt | not walked live |
+| UX-2 | pass | ADrag_MovesALargerImage_AndStopsAtItsEdge, TheArrowKeys_MoveALargerImageByOneStep_OnlyAlongAnAxisItOverflows, Clamp_KeepsALargerImageOverTheWholeBox_AndCentresASmallerOne, ThePointer_IsTheMoveCursorOverAnImageThatCanBePanned_AndTheArrowOtherwise | by test only |
+| UX-3 | pass | AFittedImage_FollowsTheSizeOfTheControl_AndAZoomedOneKeepsItsScale, .dforge/ui-ux/image-inspector/800x600/default_comfortable_dark_072_ImageInspector__fitted.png | |
+| UX-4 | pass | TheReadout_NamesThePixelUnderThePointerWithItsStraightColour_AndTheImageSizeOtherwise | by test only (see UI-4) |
+| UX-5 | pass | .dforge/ui-ux/app-shell/1280x800-dark/inspect-animated.png, .dforge/ui-ux/image-inspector/1280x800/default_comfortable_light_072_ImageInspector__animated.png, Frames_PlayByEachFramesOwnDelay_AndStartAgainAfterTheLast, ALoopCount_EndsThePlaybackOnTheLastFrame, ADelayOfTenMillisecondsOrLess_ShowsForATenthOfASecond, TheStepKeys_ShowTheNextOrThePreviousFrame_AroundTheEnds_AndPause, Space_PausesAndResumes_AndAStillImageHasNothingToPlay | the app's animated sample is a hand-written looping GIF (`scripts/make-samples.ps1`); playback itself was never watched live |
+| UX-6 | pass | ANewImage_IsFittedAndCentred, AnotherFrame_KeepsTheView_AndAnotherImageIsFittedAgain | the app keeps channel, backdrop and grid for the session only (not saved) |
+| UX-7 | pass | .dforge/ui-ux/image-inspector/app/800x600-dark-failed.png, .dforge/ui-ux/image-inspector/app/1280x800-dark-inspect.png, AStillImage_IsOneFrameOfPremultipliedBgra_WithWhatTheFileSaysOfItself, FramesBeyondTheMemoryBudget_LeaveOnlyTheFirstFrame_AndSaySo | the decoding state is too short to capture (the canvas is cleared before the decode, read from the code); the over-budget message has a test, no picture |
+| UX-8 | pass | TheZoomKeys_StepInAndOut_ShowActualSize_AndFit, TheStepKeys_ShowTheNextOrThePreviousFrame_AroundTheEnds_AndPause, KeyboardFocus_ShowsTheFocusRing | not walked live: the Tab order (grid, then the bar's buttons, then the inspector) and the tooltips ("Fit (0)", "Actual size (1)", "Zoom out (-)", "Zoom in (+)", "Previous frame (,)", "Play (Space)", "Next frame (.)") are read from the code; owed to a live walk |
+| UX-9 | pass | .dforge/ui-ux/app-shell/board-1280x800-dark.png, .dforge/ui-ux/app-shell/board-800x600-light.png, .dforge/ui-ux/image-inspector/1280x800/default_comfortable_dark_072_ImageInspector__worst-case.png, .dforge/ui-ux/image-inspector/800x600/default_comfortable_light_072_ImageInspector__worst-case.png, AnImageThinnerThanOneDevicePixelAtItsScale_IsDrawnOneDevicePixelThick | worst case: the 8192 × 1 strip draws one device pixel thick (it was empty before `c8a585681`); 1 × 1, 8,192 × 8,192, fully transparent, 300 frames and a 0 ms delay are in the demo's worst case and its tests; the pane at its narrowest is the 800x600 app pictures |
+| OP-1 | pass | .dforge/ui-ux/image-inspector/1280x800/manifest.tsv, .dforge/ui-ux/app-shell/board-1280x800-light.png | |
+| OP-2 | pass | .dforge/ui-ux/image-inspector/800x600/manifest.tsv, .dforge/ui-ux/app-shell/board-800x600-dark.png | |
+| OP-3 | pass | .dforge/ui-ux/image-inspector/app/1280x800-dark-inspect.png | none of the out-of-scope items was built |
