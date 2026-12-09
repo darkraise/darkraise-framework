@@ -81,6 +81,7 @@ internal static class IccReader
         var budget = new IccTableBudget(bytes.Length);
         Matrix3? colorants = null;
         ToneCurveSet? trc = null;
+        IccCurve?[]? trcFunctions = null;
         ToneCurve? grayTrc = null;
         var deviceToPcs = new IccLut?[3];
         var pcsToDevice = new IccLut?[3];
@@ -88,8 +89,8 @@ internal static class IccReader
         if (colorSpace == IccSignature.Gray)
         {
             // A gray profile converts through its curve alone; its tables, if it has any, are not read.
-            var curves = new Dictionary<(int Offset, int Size), ToneCurve>();
-            grayTrc = ReadToneCurve(bytes, tags, IccSignature.GrayTrc, curves, budget);
+            var curves = new Dictionary<(int Offset, int Size), (ToneCurve Sampled, IccCurve? Function)>();
+            grayTrc = ReadToneCurve(bytes, tags, IccSignature.GrayTrc, curves, budget).Sampled;
         }
         else
         {
@@ -98,12 +99,12 @@ internal static class IccReader
                 colorants = ReadColorants(bytes, tags);
                 if (colorants is not null)
                 {
-                    var curves = new Dictionary<(int Offset, int Size), ToneCurve>();
-                    trc = new ToneCurveSet(
-                        ReadToneCurve(bytes, tags, IccSignature.RedTrc, curves, budget),
-                        ReadToneCurve(bytes, tags, IccSignature.GreenTrc, curves, budget),
-                        ReadToneCurve(bytes, tags, IccSignature.BlueTrc, curves, budget)
-                    );
+                    var curves = new Dictionary<(int Offset, int Size), (ToneCurve Sampled, IccCurve? Function)>();
+                    var red = ReadToneCurve(bytes, tags, IccSignature.RedTrc, curves, budget);
+                    var green = ReadToneCurve(bytes, tags, IccSignature.GreenTrc, curves, budget);
+                    var blue = ReadToneCurve(bytes, tags, IccSignature.BlueTrc, curves, budget);
+                    trc = new ToneCurveSet(red.Sampled, green.Sampled, blue.Sampled);
+                    trcFunctions = [red.Function, green.Function, blue.Function];
                 }
             }
 
@@ -140,6 +141,7 @@ internal static class IccReader
             ChromaticAdaptation = IccTags.ReadS15Fixed16Array(Tag(bytes, tags, IccSignature.ChromaticAdaptation), 9),
             Colorants = colorants,
             Trc = trc,
+            TrcFunctions = trcFunctions,
             GrayTrc = grayTrc,
             DeviceToPcs = deviceToPcs,
             PcsToDevice = pcsToDevice,
@@ -175,21 +177,23 @@ internal static class IccReader
     }
 
     // A missing or unreadable curve is sRGB's. Curve tags usually share one place, which is sampled once.
-    private static ToneCurve ReadToneCurve(
+    private static (ToneCurve Sampled, IccCurve? Function) ReadToneCurve(
         ReadOnlySpan<byte> bytes,
         Dictionary<uint, (int Offset, int Size)> tags,
         uint signature,
-        Dictionary<(int Offset, int Size), ToneCurve> curves,
+        Dictionary<(int Offset, int Size), (ToneCurve Sampled, IccCurve? Function)> curves,
         IccTableBudget budget
     )
     {
         if (!tags.TryGetValue(signature, out var place))
-            return SrgbToneCurve.Instance;
-        if (curves.TryGetValue(place, out ToneCurve? shared))
+            return (SrgbToneCurve.Instance, null);
+        if (curves.TryGetValue(place, out var shared))
             return shared;
 
         IccCurve? curve = IccTags.ReadCurve(bytes.Slice(place.Offset, place.Size), budget);
-        ToneCurve result = curve is null ? SrgbToneCurve.Instance : IccTags.ToToneCurve(curve);
+        (ToneCurve Sampled, IccCurve? Function) result = curve is null
+            ? (SrgbToneCurve.Instance, null)
+            : (IccTags.ToToneCurve(curve), curve.IsFunction ? curve : null);
         curves.Add(place, result);
         return result;
     }

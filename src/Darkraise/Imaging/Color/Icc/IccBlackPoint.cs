@@ -262,8 +262,21 @@ internal static class IccBlackPoint
         if (!SupportsInput(profile, data, RenderingIntent.Perceptual) || data.PcsToDevice[0] is not { } toDevice)
             return false;
 
+        // LittleCMS compensates a v4 profile's perceptual table whatever it is asked, here from the black of its own
+        // Lab profile, which is zero, to the black every v4 perceptual table shares.
+        double[]? matrix = null;
+        double[]? offset = null;
+        if (data.MajorVersion >= 4)
+        {
+            matrix = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+            offset = [0, 0, 0];
+            IccLink.CompensateBlackPoint(default, PerceptualBlack, matrix, offset);
+            for (int i = 0; i < 3; i++)
+                offset[i] /= IccPcs.MaxXyz;
+        }
+
         var stages = new List<IccStage>();
-        IccLink.AddConversion(stages, IccSignature.Lab, data.ConnectionSpace, null, null);
+        IccLink.AddConversion(stages, IccSignature.Lab, data.ConnectionSpace, matrix, offset);
         bool lab = data.ConnectionSpace == IccSignature.Lab;
         if (lab && toDevice.IsLut16)
             stages.Add(IccMatrixStage.Scale(IccPcs.LabV4ToV2));

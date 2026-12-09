@@ -6,6 +6,10 @@ using Darkraise.Imaging.Tests.Formats;
 using Darkraise.Imaging.Tests.Resampling;
 using Darkraise.Imaging.Tests.Transforms;
 using Xunit;
+using IccCase = Darkraise.Imaging.Testing.IccCase;
+using IccCorpus = Darkraise.Imaging.Testing.IccCorpus;
+using IccLinkTests = Darkraise.Imaging.Tests.Color.Icc.IccLinkTests;
+using RenderingIntent = Darkraise.Imaging.Color.RenderingIntent;
 
 namespace Darkraise.Imaging.Tests;
 
@@ -14,6 +18,13 @@ namespace Darkraise.Imaging.Tests;
 // adds its fact.
 public sealed class ResamplingColourAcceptanceTests
 {
+    private static IccCase[] CorpusCases(string idPrefix)
+    {
+        IccCase[] cases = [.. IccCorpus.Load().Cases.Where(c => c.Id.StartsWith(idPrefix, StringComparison.Ordinal))];
+        Assert.NotEmpty(cases);
+        return cases;
+    }
+
     // The corpus half runs every compared case; the theory itself reports each case by name.
     [Fact]
     public void A1_TheKernelsMatchTheFormulasAndTheCorpus()
@@ -108,10 +119,13 @@ public sealed class ResamplingColourAcceptanceTests
         reader.ATabulatedCurve_InterpolatesItsEntries();
     }
 
-    // The unit half: the malformed list is the conformance corpus's.
     [Fact]
     public void A10_ParseRefusesWhatItCannotReadAndStaysUnderItsLimits()
     {
+        var corpus = new IccConformanceTests();
+        foreach (var row in IccConformanceTests.Malformed())
+            corpus.Every_malformed_profile_raises_its_exception(row.Data);
+        corpus.The_malformed_list_holds_every_class();
         var parse = new ColorProfileParseTests();
         foreach (var row in ColorProfileParseTests.Refusals())
             parse.Parse_refuses(row.Data.Item1, row.Data.Item2);
@@ -123,11 +137,36 @@ public sealed class ResamplingColourAcceptanceTests
         types.A_table_curve_is_bounded_at_every_input();
     }
 
-    // The default-options half: each intent, with compensation on and off, is matched against the conformance corpus
-    // by its theory.
     [Fact]
-    public void A13_TheDefaultIsRelativeColorimetricWithCompensation() =>
+    public void A11_TruncatedAndCorruptedProfilesFailCleanly() =>
+        new IccHostileInputTests().Truncations_and_corruptions_fail_cleanly();
+
+    [Fact]
+    public void A12_EveryCorpusCaseIsWithinItsToleranceOfLittleCms()
+    {
+        var corpus = new IccConformanceTests();
+        foreach (var row in IccConformanceTests.Cases())
+            corpus.Every_case_is_within_its_tolerance(row.Data);
+        corpus.The_fast8_classes_are_the_ruled_ones();
+        new IccExcludedCaseTests().The_built_in_adobe_rgb_matrix_cases_miss_by_the_written_rounding();
+    }
+
+    // The corpus half: one profile pair's cases at each of the four intents, with compensation on and off.
+    [Fact]
+    public void A13_TheDefaultIsRelativeColorimetricWithCompensation()
+    {
         new ColorTransformCreateTests().The_defaults_are_relative_colorimetric_with_compensation();
+
+        IccCase[] cases = CorpusCases("cmyk-lut16-to-builtin-lab-d50-");
+        foreach (RenderingIntent intent in Enum.GetValues<RenderingIntent>())
+        {
+            Assert.Contains(cases, c => c.Intent == intent && c.BlackPointCompensation);
+            Assert.Contains(cases, c => c.Intent == intent && !c.BlackPointCompensation);
+        }
+        var corpus = new IccConformanceTests();
+        foreach (IccCase row in cases)
+            corpus.Every_case_is_within_its_tolerance(row.Id);
+    }
 
     [Fact]
     public void A14_TransformsAcceptEveryInterleavedFormatAndCarryAlpha()
@@ -140,6 +179,19 @@ public sealed class ResamplingColourAcceptanceTests
         formats.Inverted_cmyk_stores_the_complement();
         formats.Alpha_is_carried();
         formats.A_model_mismatch_names_both();
+    }
+
+    [Fact]
+    public void A15_TableProfilesConvertBothWaysAndAMissingSideIsRefused()
+    {
+        var corpus = new IccConformanceTests();
+        foreach (string pair in new[] { "builtin-srgb-to-cmyk-lut16-", "cmyk-lut16-to-srgb-lcms-", "builtin-srgb-to-gray-v2-" })
+        {
+            foreach (IccCase row in CorpusCases(pair))
+                corpus.Every_case_is_within_its_tolerance(row.Id);
+        }
+        new ColorTransformCreateTests().Create_throws_for_a_side_without_a_path();
+        new IccLinkTests().CanBeSource_and_CanBeTarget_predict_Build();
     }
 
     [Fact]
@@ -167,6 +219,35 @@ public sealed class ResamplingColourAcceptanceTests
         sink.The_inner_header_is_the_target_s();
         sink.Untagged_gray_and_lab_pixels_take_their_defaults();
         new ColorEntryPointTests().DecodeToProfile_equals_the_transform_of_the_plain_decode();
+    }
+
+    // LittleCMS read the written files to produce the built-ins' cases; the matrix-path ones hold the matrix tolerance.
+    [Fact]
+    public void A19_BuiltInsWriteStableBytesThatLittleCmsReadsAlike()
+    {
+        var writer = new ColorProfileWriterTests();
+        foreach (string name in ColorProfileWriterTests.BuiltIns)
+            writer.A_built_in_is_byte_stable_and_parses_back_to_itself(name);
+        writer.A_parsed_profile_returns_its_bytes();
+
+        var corpus = new IccConformanceTests();
+        foreach (string name in IccConformanceTests.BuiltIns)
+            corpus.The_built_ins_are_the_committed_files(name);
+        // Every compared matrix case with a built-in on either side; the excluded ones have their own test.
+        var excluded = IccCorpus.Load().Excluded.Select(e => e.Id).ToHashSet(StringComparer.Ordinal);
+        IccCase[] cases =
+        [
+            .. CorpusCases("")
+                .Where(c =>
+                    c.Path == "matrix"
+                    && !excluded.Contains(c.Id)
+                    && (c.Source.Contains("/builtin-") || c.Target.Contains("/builtin-"))
+                ),
+        ];
+        foreach (string name in new[] { "builtin-srgb", "builtin-adobe-rgb", "builtin-display-p3" })
+            Assert.Contains(cases, c => c.Target == $"cases/profiles/{name}.icc");
+        foreach (IccCase row in cases)
+            corpus.Every_case_is_within_its_tolerance(row.Id);
     }
 
     [Theory]

@@ -146,7 +146,7 @@ FORMATS = {
         "kind": "encode",
         "host": "simple-encode-host",
     },
-    "icc": {"kind": "values", "generator": "icc_generate.py", "arguments": ["--slice"]},
+    "icc": {"kind": "values", "generator": "icc_generate.py"},
     "resample": {"kind": "values", "generator": "resample_generate.py"},
 }
 VALUES_TIMEOUT_SECONDS = 1800

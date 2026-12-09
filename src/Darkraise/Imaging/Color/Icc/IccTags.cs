@@ -28,6 +28,8 @@ internal sealed class IccCurve
     private const int IdentityKind = -2;
     private const int TableKind = -1;
 
+    private static readonly double[] UnitGamma = [1, 0, 0, 0, 0, 0, 0];
+
     /// <summary>A <c>curveType</c> of no entries.</summary>
     public static readonly IccCurve Identity = new(IdentityKind, [], null);
 
@@ -54,6 +56,23 @@ internal sealed class IccCurve
             TableKind => Tabulated(_table!, x),
             _ => Parametric(_kind, _parameters, x),
         };
+
+    /// <summary>The curve as a stage of a lookup table evaluates it: a table in LittleCMS's fixed point.</summary>
+    public double EvaluateInStage(float x) =>
+        _kind == TableKind ? IccWords.Lerp(_table!, IccWords.FromUnit(x)) / 65535.0 : Evaluate(x);
+
+    /// <summary>False for a table, which LittleCMS evaluates in 16 bits; true for a curve it evaluates as a function.</summary>
+    public bool IsFunction => _kind != TableKind;
+
+    /// <summary>
+    /// The curve, or its inverse, as LittleCMS's float pipeline evaluates a function: not clamped to 0..1. An empty
+    /// <c>curveType</c> is its gamma 1.0.
+    /// </summary>
+    public double EvaluateFunction(double x, bool inverse)
+    {
+        int type = _kind == IdentityKind ? 1 : _kind + 1;
+        return IccParametric.Evaluate(inverse ? -type : type, _kind == IdentityKind ? UnitGamma : _parameters, x);
+    }
 
     /// <summary>
     /// False when the curve is not finite at one of the 8,193 points a tabulated tone curve samples: a negative
@@ -420,27 +439,28 @@ internal static class IccTags
         return new IccGrid(points, outputs, ReadSamples(ref data, (int)samples, wide: width == 2), trilinear: false);
     }
 
-    private static float[][] ReadCurveTables(ref ReadOnlySpan<byte> data, int channels, int entries, bool wide)
+    private static ushort[][] ReadCurveTables(ref ReadOnlySpan<byte> data, int channels, int entries, bool wide)
     {
-        var curves = new float[channels][];
+        var curves = new ushort[channels][];
         for (int i = 0; i < channels; i++)
             curves[i] = ReadSamples(ref data, entries, wide);
         return curves;
     }
 
-    private static float[] ReadSamples(ref ReadOnlySpan<byte> data, int count, bool wide)
+    // An 8-bit sample is the word LittleCMS makes of it: the byte in both halves.
+    private static ushort[] ReadSamples(ref ReadOnlySpan<byte> data, int count, bool wide)
     {
-        var values = new float[count];
+        var values = new ushort[count];
         if (wide)
         {
             for (int i = 0; i < count; i++)
-                values[i] = BinaryPrimitives.ReadUInt16BigEndian(data[(i * 2)..]) / 65535f;
+                values[i] = BinaryPrimitives.ReadUInt16BigEndian(data[(i * 2)..]);
             data = data[(count * 2)..];
         }
         else
         {
             for (int i = 0; i < count; i++)
-                values[i] = data[i] / 255f;
+                values[i] = (ushort)(data[i] * 257);
             data = data[count..];
         }
         return values;

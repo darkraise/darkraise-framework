@@ -93,15 +93,22 @@ internal sealed class IccXyzToLabStage : IccStage
     }
 }
 
-/// <summary>The three tone curves of a matrix profile, decoding to linear light or encoding from it.</summary>
+/// <summary>
+/// The three tone curves of a matrix profile, decoding to linear light or encoding from it. A channel whose curve the
+/// profile stores as a function is evaluated as that function, and encoded through its analytic inverse, as LittleCMS
+/// does (<c>cmsEvalToneCurveFloat</c>, <c>cmsReverseToneCurve</c>): a float conversion then keeps values outside
+/// 0..1 that the sampled curve would clamp.
+/// </summary>
 internal sealed class IccToneCurveStage : IccStage
 {
     private readonly ToneCurveSet _curves;
+    private readonly IccCurve?[]? _functions;
     private readonly bool _toLinear;
 
-    public IccToneCurveStage(ToneCurveSet curves, bool toLinear)
+    public IccToneCurveStage(ToneCurveSet curves, IccCurve?[]? functions, bool toLinear)
     {
         _curves = curves;
+        _functions = functions;
         _toLinear = toLinear;
     }
 
@@ -111,18 +118,19 @@ internal sealed class IccToneCurveStage : IccStage
 
     public override void Evaluate(ReadOnlySpan<float> input, Span<float> output)
     {
-        if (_toLinear)
+        output[0] = Apply(0, _curves.Red, input[0]);
+        output[1] = Apply(1, _curves.Green, input[1]);
+        output[2] = Apply(2, _curves.Blue, input[2]);
+    }
+
+    private float Apply(int channel, ToneCurve sampled, float value)
+    {
+        if (_functions?[channel] is { } function)
         {
-            output[0] = _curves.Red.ToLinear(input[0]);
-            output[1] = _curves.Green.ToLinear(input[1]);
-            output[2] = _curves.Blue.ToLinear(input[2]);
+            double result = function.EvaluateFunction(value, inverse: !_toLinear);
+            return double.IsNaN(result) ? 0f : (float)result;
         }
-        else
-        {
-            output[0] = _curves.Red.FromLinear(input[0]);
-            output[1] = _curves.Green.FromLinear(input[1]);
-            output[2] = _curves.Blue.FromLinear(input[2]);
-        }
+        return _toLinear ? sampled.ToLinear(value) : sampled.FromLinear(value);
     }
 }
 
@@ -249,6 +257,16 @@ internal sealed class IccPipeline
     public int SourceChannels => _stages[0].InputChannels;
 
     public int TargetChannels => _stages[^1].OutputChannels;
+
+    /// <summary>
+    /// The pipeline without its last stage, which <paramref name="final"/> receives; null when that stage is the only
+    /// one.
+    /// </summary>
+    public IccPipeline? WithoutLast(out IccStage final)
+    {
+        final = _stages[^1];
+        return _stages.Length == 1 ? null : new IccPipeline(_stages[..^1]);
+    }
 
     /// <summary>
     /// Converts <paramref name="pixelCount"/> pixels of <see cref="SourceChannels"/> floats into

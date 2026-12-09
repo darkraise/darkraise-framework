@@ -56,6 +56,8 @@ internal sealed class IccProfileData
         ColorSpace = IccSignature.Rgb,
         ConnectionSpace = IccSignature.Xyz,
         HeaderIntent = 0,
+        // D50 as IccWriter stores it in wtpt, so a built-in and a profile parsed from its bytes agree exactly.
+        MediaWhitePoint = (0xF6D6 / 65536.0, 1.0, 0xD32D / 65536.0),
         Tags = new Dictionary<uint, (int Offset, int Size)>(),
         DeviceToPcs = new IccLut?[3],
         PcsToDevice = new IccLut?[3],
@@ -93,6 +95,12 @@ internal sealed class IccProfileData
 
     /// <summary>The tone curves of an RGB profile with its colourants, sRGB's where one is missing or unreadable.</summary>
     public ToneCurveSet? Trc { get; init; }
+
+    /// <summary>
+    /// Beside <see cref="Trc"/>, per channel: the curve as the profile stores it when that is a function (a gamma or
+    /// a parametric curve), and null for a table or a curve that fell back to sRGB's.
+    /// </summary>
+    public IccCurve?[]? TrcFunctions { get; init; }
 
     /// <summary>A gray profile's <c>kTRC</c>, sRGB's where it is missing or unreadable; null for any other profile.</summary>
     public ToneCurve? GrayTrc { get; init; }

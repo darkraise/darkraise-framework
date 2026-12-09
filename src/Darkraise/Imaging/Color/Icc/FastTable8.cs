@@ -3,7 +3,9 @@ namespace Darkraise.Imaging.Color.Icc;
 /// <summary>
 /// A pipeline sampled over its source cube for 8-bit pixels: 33 points per axis for three source channels, 17 for
 /// four, and every one of the 256 levels for a single channel. A pixel is then one interpolation in the table, or for
-/// a single channel one lookup, instead of a run through every stage.
+/// a single channel one lookup, instead of a run through every stage. When the target's last stage is its tone
+/// curves (a matrix RGB or a gray target), the table holds the values before that stage and each pixel runs the stage
+/// after the interpolation: interpolating across a steep curve (sRGB's slope near black) costs several levels.
 /// </summary>
 internal sealed class FastTable8
 {
@@ -13,16 +15,23 @@ internal sealed class FastTable8
     private readonly IccGrid? _grid;
     private readonly int _inputs;
     private readonly int _outputs;
+    private readonly IccStage? _curves;
+    private readonly PixelCodec? _target;
 
-    private FastTable8(float[] nodes, IccGrid? grid, int inputs, int outputs)
+    private FastTable8(float[] nodes, IccGrid? grid, int inputs, int outputs, IccStage? curves, PixelCodec? target)
     {
         _nodes = nodes;
         _grid = grid;
         _inputs = inputs;
         _outputs = outputs;
+        _curves = curves;
+        _target = target;
     }
 
-    /// <summary>The pipeline's results at the grid nodes, the first source channel varying slowest.</summary>
+    /// <summary>
+    /// The table's values at the grid nodes, the first source channel varying slowest: the pipeline's results, or
+    /// for a target whose curves run per pixel the values before those curves.
+    /// </summary>
     public ReadOnlySpan<float> Nodes => _nodes;
 
     public static FastTable8 Build(IccPipeline pipeline) => Build(pipeline, null, null);
@@ -45,10 +54,22 @@ internal sealed class FastTable8
             _ => throw new ArgumentException("A fast table covers one, three or four source channels.", nameof(pipeline)),
         };
 
+        IccStage? curves = null;
+        if (
+            inputs > 1
+            && pipeline.WithoutLast(out IccStage final) is { } head
+            && final is IccToneCurveStage or IccGrayOutputStage
+        )
+        {
+            curves = final;
+            pipeline = head;
+        }
+        int tableOutputs = pipeline.TargetChannels;
+
         int rows = 1;
         for (int i = 1; i < inputs; i++)
             rows *= points;
-        var nodes = new float[rows * points * outputs];
+        var nodes = new float[rows * points * tableOutputs];
         var device = new float[points * inputs];
         var index = new int[inputs];
         for (int row = 0; row < rows; row++)
@@ -68,19 +89,20 @@ internal sealed class FastTable8
                     device[(last * inputs) + i] = source is null ? stored : source.ToDevice(i, stored);
                 }
             }
-            Span<float> results = nodes.AsSpan(row * points * outputs, points * outputs);
+            Span<float> results = nodes.AsSpan(row * points * tableOutputs, points * tableOutputs);
             pipeline.Evaluate(device, results, points);
-            if (target is null)
+            if (target is null || curves is not null)
                 continue;
             for (int i = 0; i < results.Length; i++)
                 results[i] = target.FromDevice(i % outputs, results[i]);
         }
 
         if (inputs == 1)
-            return new FastTable8(nodes, null, inputs, outputs);
+            return new FastTable8(nodes, null, inputs, outputs, null, null);
         var axes = new int[inputs];
         Array.Fill(axes, points);
-        return new FastTable8(nodes, new IccGrid(axes, outputs, nodes, trilinear: false), inputs, outputs);
+        var grid = new IccGrid(axes, tableOutputs, nodes, trilinear: false);
+        return new FastTable8(nodes, grid, inputs, outputs, curves, curves is null ? null : target);
     }
 
     /// <summary>Converts <paramref name="pixelCount"/> pixels of 8-bit source channels into 8-bit target channels.</summary>
@@ -111,6 +133,7 @@ internal sealed class FastTable8
 
         Span<float> device = stackalloc float[inputs];
         Span<float> result = stackalloc float[outputs];
+        Span<float> beforeCurves = stackalloc float[_curves?.InputChannels ?? 0];
         for (int pixel = 0; pixel < pixelCount; pixel++)
         {
             ReadOnlySpan<byte> from = source.Slice(pixel * sourceStride, sourceStride);
@@ -123,7 +146,20 @@ internal sealed class FastTable8
             {
                 for (int i = 0; i < inputs; i++)
                     device[i] = from[sourceOrder[i]] / 255f;
-                _grid.Evaluate(device, result);
+                if (_curves is null)
+                {
+                    _grid.Evaluate(device, result);
+                }
+                else
+                {
+                    _grid.Evaluate(device, beforeCurves);
+                    _curves.Evaluate(beforeCurves, result);
+                    if (_target is not null)
+                    {
+                        for (int i = 0; i < outputs; i++)
+                            result[i] = _target.FromDevice(i, result[i]);
+                    }
+                }
             }
 
             Span<byte> to = destination.Slice(pixel * targetStride, targetStride);

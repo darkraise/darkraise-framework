@@ -71,7 +71,9 @@ internal static class IccLink
         return new IccPipeline(stages) { ScalesConnectionSpace = scales };
     }
 
-    internal static IccProfileData DataOf(ColorProfile profile) => profile.Data ?? IccProfileData.BuiltIn;
+    // A profile without bytes of its own links as the profile ToIcc writes for it, colourants and curve parameters
+    // rounded as stored, so the engine and any other reader of those bytes convert alike.
+    internal static IccProfileData DataOf(ColorProfile profile) => profile.Data ?? profile.WrittenData ?? IccProfileData.BuiltIn;
 
     internal static bool IsMatrixShaper(ColorProfile profile) => profile.IsMatrixShaper;
 
@@ -130,7 +132,7 @@ internal static class IccLink
         }
         else if (IsMatrixShaper(profile))
         {
-            stages.Add(new IccToneCurveStage(profile.Trc, toLinear: true));
+            stages.Add(new IccToneCurveStage(profile.Trc, data.TrcFunctions, toLinear: true));
             stages.Add(new IccMatrixStage(ToArray(D50Colorants(profile, data), 1.0 / IccPcs.MaxXyz)));
             if (labPcs)
                 stages.Add(IccXyzToLabStage.Instance);
@@ -169,7 +171,7 @@ internal static class IccLink
             if (labPcs)
                 stages.Add(IccLabToXyzStage.Instance);
             stages.Add(new IccMatrixStage(ToArray(D50Colorants(profile, data).Inverse(), IccPcs.MaxXyz)));
-            stages.Add(new IccToneCurveStage(profile.Trc, toLinear: false));
+            stages.Add(new IccToneCurveStage(profile.Trc, data.TrcFunctions, toLinear: false));
         }
         else
         {
@@ -208,7 +210,7 @@ internal static class IccLink
     }
 
     // A linear scaling in XYZ that takes the source's black point to the target's and keeps D50 where it is.
-    private static void CompensateBlackPoint(
+    internal static void CompensateBlackPoint(
         (double X, double Y, double Z) blackIn,
         (double X, double Y, double Z) blackOut,
         double[] matrix,

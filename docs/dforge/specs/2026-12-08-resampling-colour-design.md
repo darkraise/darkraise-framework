@@ -425,8 +425,9 @@ committed corpus (`Committed corpus`, `Generate twice`, `Verify against the comm
 `manifest.json` or `encode.json` today, so they gain `cases.json`: without it a `:verify` dispatch of either corpus
 fails with `no committed corpus to verify`, and the corpus's LFS files are not fetched.
 
-Schemas. An `icc` case is `{id, source, target, intent, bpc, sourceFormat, targetFormat, path, samples, expected}`:
-`path` is `matrix`, `fast8` or `precise` and names the tolerance row; `samples` and `expected` are raw little-endian
+Schemas. An `icc` case is `{id, source, target, intent, bpc, sourceFormat, targetFormat, path, samples, expected}`,
+plus `fast8Class` on a `fast8` case of a named class of pair: `path` is `matrix`, `fast8` or `precise` and names the
+tolerance row, and `fast8Class` the row `fast8:<class>` instead; `samples` and `expected` are raw little-endian
 files of 16-bit or 32-bit float values (`.u16`, `.f32`). A `resample` case is `{id, source, filter, linearLight,
 format, sourceSize, targetSize, expected}`, `source` and `expected` raw sample files at the format's depth. Each
 `cases.json` holds its `tolerances` object, keyed by path (`icc`) or by depth (`resample`), with the values below
@@ -441,7 +442,12 @@ task cannot confirm allows redistribution is left out. Cases: profile pairs × t
 grid over the device cube, the corners and 4,096 seeded random values). Expected values: LittleCMS with
 `cmsFLAGS_NOOPTIMIZE` at 16-bit and float formats. Tolerances: the precise path, 32 of 65,535 at 16 bits and 0.0005 in
 float; the matrix path, one 8-bit level and 257 of 65,535; the fast 8-bit path, two 8-bit levels of the 16-bit
-expected value rounded to 8 bits.
+expected value rounded to 8 bits, except for four named classes of pair, each held to its measured worst case (owner
+decision, 2026-12-09; the first rule that holds names the class, from LittleCMS's facts of the two profiles, where a
+table profile is one that is not gray and not matrix/tone-curve): a table target, 14 levels; a Lab source, 4; a table
+source, 7; the absolute intent between different media white points, 4. LittleCMS's own optimized 8-bit transforms
+were measured on the same cases and are no closer (106 of 211 cases over two levels, against the engine's 86). A test
+holds the list of classes and their bounds, and each case's class to its profiles.
 A second, hand-written list holds malformed profiles (truncations, offsets past the end, oversized grids, wrong
 channel counts) with the exception type each must raise.
 The Lab and XYZ profiles LittleCMS's API creates (`cmsCreateLab2Profile`, `cmsCreateLab4Profile`,
@@ -537,7 +543,7 @@ A8. [test, high] The scalar, 128-bit and 256-bit paths of both convolution passe
 A9. [test, high] `ColorProfile.Parse` reads v2 and v4 gray, RGB, CMYK, Lab and XYZ profiles of the input, display, output and colour-space classes with matrix/tone-curve, `lut8`, `lut16`, `lutAToB` and `lutBToA` data, reporting version, class, colour space, connection space, header intent and description; the assertions of the existing `IccProfileReader` tests hold with `Read` replaced by `Parse`, except the two changes §4 states (the over-`MaxTags` exception type, and the gray profile's `kTRC` in place of placeholders).
 A10. [test, neg, high] A device-link, abstract or named-colour profile, a version other than 2 or 4 and a colour space outside the five fail with `UnsupportedFormatException`; every profile of the malformed list fails with the exception type the list names; a profile over `MaxProfileBytes` or with more than `MaxTags` tags fails with `ImageLimitExceededException` before any allocation sized from it.
 A11. [test, neg, high] Called on `ColorProfile.Parse` and `ColorTransform.Create` (with `UInt16` formats) directly, every truncation of every corpus profile of at most 64 KiB and every single-byte corruption of the first 512 bytes of one matrix and one table profile either yields a usable result or throws a `FileFormatException` subclass: no other exception type, no call over 10 s, no allocation over four times the input plus the fixed table sizes.
-A12. [test, confirmed] Every case of `conformance/icc` is within its tolerance of LittleCMS 2.19.1: 32 of 65,535 and 0.0005 on the precise path, one 8-bit level between matrix/tone-curve profiles, two 8-bit levels on the fast 8-bit path.
+A12. [test, confirmed] Every case of `conformance/icc` is within its tolerance of LittleCMS 2.19.1: 32 of 65,535 and 0.0005 on the precise path, one 8-bit level between matrix/tone-curve profiles, two 8-bit levels on the fast 8-bit path, or for a case of one of §6's four named classes of pair its class's bound (14, 4, 7 and 4 levels; owner decision 2026-12-09).
 A13. [test, confirmed] With default options a conversion uses the relative colorimetric intent with black point compensation; each of the four intents, with compensation on and off, is selectable and matches the corpus.
 A14. [test, high] Transforms accept every interleaved `Gray`, `Rgb` (each channel order and alpha position), `Cmyk` (plain and `Inverted`) and `Lab` format at `UInt8`, `UInt16`, `Float16` and `Float32` on either side, carry alpha as §4 says for straight, premultiplied and absent alpha, and throw `ArgumentException` naming both when a format's colour model does not match its profile.
 A15. [test, high] RGB to CMYK through a table-based output profile, CMYK to RGB through the same profile and RGB to gray through a gray profile all match the corpus; a profile with no path for the side asked of it makes `Create` throw `UnsupportedFormatException`, and `CanBeSource` and `CanBeTarget` predict it.
