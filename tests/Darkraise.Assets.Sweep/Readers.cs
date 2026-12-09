@@ -14,7 +14,7 @@ internal static class Readers
         format switch
         {
             "png" or "jpg" or "gif" or "bmp" => Image,
-            "gltf" or "glb" => Model,
+            "gltf" or "glb" or "obj" => Model,
             _ => null,
         };
 
