@@ -1,5 +1,6 @@
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Resampling;
 using Darkraise.Imaging.Tiles;
 
 namespace Darkraise.Imaging.Transforms;
@@ -54,7 +55,7 @@ internal enum ResampleStrategy : byte
 // Inverse-mapping resampler: the shared CPU reference for every Stage 4 transform. Filters in
 // premultiplied space for straight-alpha correctness, widens support by the local Jacobian on
 // minification, and routes pure axis-aligned scale through a separable two-pass (doc 08).
-internal static class Resampler
+internal static class TileResampler
 {
     internal delegate (int R, int G, int B, int A) PixelSampler(int destX, int destY);
 

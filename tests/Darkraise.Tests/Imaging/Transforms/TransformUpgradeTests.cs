@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Resampling;
 using Darkraise.Imaging.Text;
 using Darkraise.Imaging.Tiles;
 using Darkraise.Imaging.Transforms;

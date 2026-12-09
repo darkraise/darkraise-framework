@@ -9,6 +9,7 @@ using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Export;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Resampling;
 using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Tiles;
 using Darkraise.Imaging.Transforms;

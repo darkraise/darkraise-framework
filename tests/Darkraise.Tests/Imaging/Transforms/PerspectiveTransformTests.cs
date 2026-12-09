@@ -5,6 +5,7 @@ using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Ops.Paint;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Resampling;
 using Darkraise.Imaging.Selections;
 using Darkraise.Imaging.Selections.Commands;
 using Darkraise.Imaging.Testing;
@@ -125,7 +126,7 @@ public sealed class PerspectiveTransformTests
         return buf;
     }
 
-    // Independent re-derivation of the perspective resample (no call into Resampler, HomographySampler, or
+    // Independent re-derivation of the perspective resample (no call into TileResampler, HomographySampler, or
     // ResampleKernels): for each canvas pixel, inverse-map through H, then sample the procedural source with
     // a locally re-typed filter kernel (RefRadius/RefWeights below). The minification kernel is widened by
     // the analytic inverse-Jacobian evaluated once at the destination-AABB centre — mirroring the

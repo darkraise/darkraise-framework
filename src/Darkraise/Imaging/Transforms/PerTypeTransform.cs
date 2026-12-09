@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Rendering;
+using Darkraise.Imaging.Resampling;
 using Darkraise.Imaging.Selections;
 using Darkraise.Imaging.Tiles;
 using Darkraise.Imaging.Transforms.Commands;

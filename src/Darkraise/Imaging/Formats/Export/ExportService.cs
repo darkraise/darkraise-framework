@@ -14,6 +14,7 @@ using Darkraise.Imaging.Diagnostics;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Memory;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Resampling;
 using Darkraise.Imaging.Text;
 using Darkraise.Imaging.Tiles;
 using Darkraise.Imaging.Transforms;
@@ -481,10 +482,10 @@ public sealed class ExportService
     }
 
     // Resize-on-export (doc 08 kernels, same quality as Image Size): always a pure axis-aligned scale, so
-    // it takes the same nearest-vs-weighted split ResizeImageCommand's Resampler takes for a scale-only
-    // affine, reusing the identical kernel math (ResampleKernels.BuildWeights, Resampler.MaxCount/Resolve)
+    // it takes the same nearest-vs-weighted split ResizeImageCommand's TileResampler takes for a scale-only
+    // affine, reusing the identical kernel math (ResampleKernels.BuildWeights, TileResampler.MaxCount/Resolve)
     // directly against the flat composite buffer instead of through a TileSurface — the composite is
-    // already one flat plane, so the tile/undo machinery Resampler needs for a live document has nothing
+    // already one flat plane, so the tile/undo machinery TileResampler needs for a live document has nothing
     // to attach to here.
     private static (byte[] Pixels, SizeI Size) ResizeExport(
         byte[] src,
@@ -560,8 +561,8 @@ public sealed class ExportService
         int maxVal = wide ? 65535 : 255;
         double invMax = 1.0 / maxVal;
 
-        int maxCountX = Resampler.MaxCount(filter, scaleX);
-        int maxCountY = Resampler.MaxCount(filter, scaleY);
+        int maxCountX = TileResampler.MaxCount(filter, scaleX);
+        int maxCountY = TileResampler.MaxCount(filter, scaleY);
 
         var wxFlat = new double[dstSize.Width * maxCountX];
         var sxStart = new int[dstSize.Width];
@@ -653,7 +654,7 @@ public sealed class ExportService
                     accB += w * inter[p + 2];
                     accA += w * inter[p + 3];
                 }
-                var (r, g, b, a) = Resampler.Resolve(accR, accG, accB, accA, maxVal);
+                var (r, g, b, a) = TileResampler.Resolve(accR, accG, accB, accA, maxVal);
                 WritePixel(dst, dstRow + (dx * bpp), wide, r, g, b, a);
             }
         }

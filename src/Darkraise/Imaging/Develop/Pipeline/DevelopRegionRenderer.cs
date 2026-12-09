@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Resampling;
 using Darkraise.Imaging.Transforms;
 
 namespace Darkraise.Imaging.Develop;
@@ -9,7 +10,7 @@ namespace Darkraise.Imaging.Develop;
 /// region is developed, then copied when the map is exact and resampled otherwise (D117). The preview
 /// provider and the bake both call this, so a 100% preview and a bake agree pixel for pixel.
 /// <para>The resampling is the editor's: <see cref="ResampleKernels.BuildWeights"/> at the destination
-/// pixel centre, premultiplied accumulation, <see cref="Resampler.Resolve"/>. Taps outside the source
+/// pixel centre, premultiplied accumulation, <see cref="TileResampler.Resolve"/>. Taps outside the source
 /// contribute nothing, so the photograph's edge fades exactly as an editor rotation's does.</para>
 /// </summary>
 internal static class DevelopRegionRenderer
@@ -151,11 +152,11 @@ internal static class DevelopRegionRenderer
         int bpp = is16 ? 8 : 4;
         int maxVal = is16 ? 65535 : 255;
         double invMax = 1.0 / maxVal;
-        // The editor's own scale rule (Resampler.ResampleDirect), so a straighten's weights match its.
+        // The editor's own scale rule (TileResampler.ResampleDirect), so a straighten's weights match its.
         double scaleX = Math.Max(1.0, Math.Sqrt(inverse.M11 * inverse.M11 + inverse.M21 * inverse.M21)),
             scaleY = Math.Max(1.0, Math.Sqrt(inverse.M12 * inverse.M12 + inverse.M22 * inverse.M22));
-        var wx = new double[Resampler.MaxCount(filter, scaleX)];
-        var wy = new double[Resampler.MaxCount(filter, scaleY)];
+        var wx = new double[TileResampler.MaxCount(filter, scaleX)];
+        var wy = new double[TileResampler.MaxCount(filter, scaleY)];
         for (int j = 0; j < region.Height; j++)
         {
             ct.ThrowIfCancellationRequested();
@@ -195,7 +196,7 @@ internal static class DevelopRegionRenderer
                         accA += w * a;
                     }
                 }
-                var (pr, pg, pb, pa) = Resampler.Resolve(accR, accG, accB, accA, maxVal);
+                var (pr, pg, pb, pa) = TileResampler.Resolve(accR, accG, accB, accA, maxVal);
                 Write(dst.Slice(j * dstStride + i * bpp, bpp), is16, pr, pg, pb, pa);
             }
         }

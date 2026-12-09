@@ -74,7 +74,7 @@ public sealed class ExportBaselineTests
 
     // Two gradients, a mixed channel and a translucent band: a pixel whose channels, row or column were swapped,
     // converted or dropped changes every format's bytes.
-    private static DocumentRevision Patterned()
+    internal static DocumentRevision Patterned()
     {
         var store = TileStore.CreateForTests(1L << 30);
         var baseSurface = TileSurface.CreateUniform(Size, TileFormat.Bgra8, 0ul, store);
