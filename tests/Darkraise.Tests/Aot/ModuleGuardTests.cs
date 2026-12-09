@@ -16,6 +16,7 @@ public sealed class ModuleGuardTests
     {
         ["Imaging/Codecs/Tiff"] = CodecOptionsOnly,
         ["Data"] = "the data module's own app",
+        ["Jobs/Storage/Database"] = "the data module's own app",
     };
 
     [Fact]

@@ -4,6 +4,8 @@ The data module: an object-relational mapper with its own database drivers, in t
 
 Porting from EF Core: [`PORTING.md`](PORTING.md) is the guide, with the steps for an EF Core 10 app on Npgsql, the behaviour that differs, and every member of the everyday EF Core types mapped to its counterpart here. [`samples/Darkraise.Data.Sample`](../../../samples/Darkraise.Data.Sample) is a complete NativeAOT app that uses the public API through `AddDbContext` and checks itself against PostgreSQL.
 
+The Jobs module's database store (`DatabaseJobStorage`) is built on this module's public API and documented in [`src/Darkraise/Jobs/Storage/Database/README.md`](../Jobs/Storage/Database/README.md).
+
 ## Layers
 
 Everything is under `src/Darkraise/Data`, namespace by folder:
