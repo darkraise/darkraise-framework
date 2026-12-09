@@ -1,5 +1,6 @@
 namespace Darkraise.Win32UIDemo.Demos;
 
+using Darkraise.Imaging.Primitives;
 using Darkraise.Win32UI.Builder;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Theming;
@@ -49,6 +50,7 @@ internal static class ImageInspectorDemos
         View.ImageInspector().Image(pixels, width, height).Channel(ImageChannel.Alpha)
         View.ImageInspector().Image(pixels, width, height).Backdrop(ImageBackdrop.Black)
         View.ImageInspector().Image(pixels, width, height).ShowReadout(false)
+        View.ImageInspector().Image(pixels, width, height).Regions([new RectI(0, 0, 40, 50), new RectI(40, 0, 40, 50)])
         View.ImageInspector().EmptyText("Select an image to inspect.")
         """;
 
@@ -128,6 +130,24 @@ internal static class ImageInspectorDemos
         return wrap;
     }
 
+    /// <summary>The cells of a grid of <paramref name="columns"/> by <paramref name="rows"/> over the whole image.</summary>
+    private static RectI[] Cells(int width, int height, int columns, int rows)
+    {
+        var cells = new RectI[columns * rows];
+        for (int row = 0; row < rows; row++)
+        {
+            for (int column = 0; column < columns; column++)
+                cells[(row * columns) + column] = new RectI(
+                    column * width / columns,
+                    row * height / rows,
+                    width / columns,
+                    height / rows
+                );
+        }
+
+        return cells;
+    }
+
     private static ImageInspectorBuilder Sample() =>
         View.ImageInspector().Image(Still(160, 100), 160, 100).Width(240).Height(160);
 
@@ -146,6 +166,7 @@ internal static class ImageInspectorDemos
         private readonly SegmentedControl _channel = new();
         private readonly SegmentedControl _backdrop = new();
         private readonly CheckBox _hideGrid = new() { Text = "Hide pixel grid" };
+        private readonly CheckBox _showCuts = new() { Text = "Show cuts" };
         private readonly Button _play;
         private readonly Button[] _frameButtons;
         private readonly Label _status = new() { TextColor = ThemeColor.Muted };
@@ -176,6 +197,7 @@ internal static class ImageInspectorDemos
                     _ => ImageBackdrop.Checkerboard,
                 };
             _hideGrid.CheckedChanged += hidden => _inspector.ShowPixelGrid = !hidden;
+            _showCuts.CheckedChanged += _ => ShowCuts();
 
             Button fit = View.Button("Fit").Variant(ButtonVariant.Outline).OnClick(_inspector.ZoomToFit).Build();
             Button actual = View.Button("100%").Variant(ButtonVariant.Outline).OnClick(_inspector.ZoomToActualSize).Build();
@@ -203,7 +225,7 @@ internal static class ImageInspectorDemos
                     "Playground",
                     PlaygroundCode,
                     Wrap(_image, fit, actual, zoomOut, zoomIn),
-                    Wrap(_channel, _backdrop, _hideGrid),
+                    Wrap(_channel, _backdrop, _hideGrid, _showCuts),
                     Wrap(previous, _play, next),
                     _inspector,
                     _status
@@ -218,6 +240,7 @@ internal static class ImageInspectorDemos
                         LabelOver("Alpha channel", Sample().Channel(ImageChannel.Alpha).Build()),
                         LabelOver("Black backdrop", Sample().Backdrop(ImageBackdrop.Black).Build()),
                         LabelOver("No readout", Sample().ShowReadout(false).Build()),
+                        LabelOver("Regions", Sample().Regions(Cells(160, 100, 4, 2)).Build()),
                         LabelOver("Empty", View.ImageInspector().EmptyText(EmptyText).Width(240).Height(160).Build())
                     )
                 )
@@ -225,11 +248,12 @@ internal static class ImageInspectorDemos
         }
 
         public IReadOnlyList<string> States { get; } =
-        ["fitted", "actual", "grid", "red", "alpha", "black", "empty", "no-readout", "animated", "worst-case"];
+        ["fitted", "actual", "grid", "red", "alpha", "black", "empty", "no-readout", "animated", "regions", "worst-case"];
 
         public Task EnterAsync(string state)
         {
             _inspector.ShowReadout = true;
+            _showCuts.IsChecked = false;
             _channel.SelectedIndex = 0;
             _backdrop.SelectedIndex = 0;
             _image.SelectedIndex = 0;
@@ -266,9 +290,14 @@ internal static class ImageInspectorDemos
                     _inspector.FrameIndex = 5;
                     _inspector.Scale = 4f;
                     break;
+                case "regions":
+                    _showCuts.IsChecked = true;
+                    break;
                 case "worst-case":
-                    // The widest strip the page has: it fits at a few percent and is one pixel high.
+                    // The widest strip the page has: it fits at a few percent and is one pixel high, cut into
+                    // 65,536 one-pixel regions far below the width that numbers them.
                     _inspector.SetImage(Still(StripWidth, 1), StripWidth, 1);
+                    _inspector.Regions = Cells(StripWidth, 1, StripWidth, 1);
                     break;
             }
 
@@ -299,7 +328,14 @@ internal static class ImageInspectorDemos
                     _inspector.ClearImage();
                     break;
             }
+
+            ShowCuts();
         }
+
+        /// <summary>The image shown cut into 8 by 5 cells: 80 pixels square on the still image.</summary>
+        private void ShowCuts() =>
+            _inspector.Regions =
+                _showCuts.IsChecked && _inspector.HasImage ? Cells(_inspector.ImageWidth, _inspector.ImageHeight, 8, 5) : [];
 
         private void ShowStatus()
         {
