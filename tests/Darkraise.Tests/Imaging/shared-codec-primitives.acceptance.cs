@@ -2963,7 +2963,14 @@ public sealed class SharedCodecPrimitivesAcceptanceStructure
                         || (
                             l.Contains("gif-decode", StringComparison.Ordinal)
                             && l.Contains("conformance/gif/cases", StringComparison.Ordinal)
-                        ),
+                        )
+                        || (
+                            l.Contains("dds-decode", StringComparison.Ordinal)
+                            && l.Contains("conformance/dds/cases", StringComparison.Ordinal)
+                        )
+                        // The model readers have no conformance cases: each is seeded from its own store.
+                        || l.Contains("\"$FUZZ\" = gltf-read ]; then seeds=(--seeds tests/assets/verification/fuzz/gltf-read/seeds)", StringComparison.Ordinal)
+                        || l.Contains("\"$FUZZ\" = obj-read ]; then seeds=(--seeds tests/assets/verification/fuzz/obj-read/seeds)", StringComparison.Ordinal),
                     l
                 )
         );
@@ -2972,6 +2979,7 @@ public sealed class SharedCodecPrimitivesAcceptanceStructure
         Assert.Contains("png-decode", pins, StringComparison.Ordinal);
         Assert.Contains("jpeg-decode", pins, StringComparison.Ordinal);
         Assert.Contains("gif-decode", pins, StringComparison.Ordinal);
+        Assert.Contains("dds-decode", pins, StringComparison.Ordinal);
 
         string peak = File.ReadAllText(
             Path.Combine(Acc.Repo(), "tests", "Darkraise.Tests", "Imaging", "Fuzzing", "ContainerTargetTests.cs")
