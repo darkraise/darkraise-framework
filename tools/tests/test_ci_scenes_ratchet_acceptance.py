@@ -30,6 +30,9 @@ CI_SUMMARY = os.path.join(TOOLS, "ci-summary.py")
 COMMITTED_BASELINE = os.path.join(ROOT, "tests", "Darkraise.Tests", "Portability", "win32ui-native-references.json")
 
 BASE = "45702df7e3340952f1868815e71b138ceef2ffde"
+# The epic's last implementation commit. The "as before" and "not edited" checks compare BASE with this commit, never
+# with HEAD, so a later epic that changes these files on purpose does not turn them red.
+EPIC_HEAD = "0bd82e3711d50d1fc4ff84ba591793466366af3f"
 
 RATCHET = "Darkraise.Tests.Portability.Win32UINativeReferenceTests.Win32UI_native_references_match_the_baseline"
 RATCHET_CLASS, RATCHET_METHOD = RATCHET.rsplit(".", 1)
@@ -84,8 +87,11 @@ def git_show(revision, path):
 
 
 def base_available():
-    result = subprocess.run(["git", "cat-file", "-e", f"{BASE}^{{commit}}"], cwd=ROOT, capture_output=True, timeout=TIMEOUT)
-    return result.returncode == 0
+    return all(
+        subprocess.run(["git", "cat-file", "-e", f"{commit}^{{commit}}"], cwd=ROOT, capture_output=True, timeout=TIMEOUT).returncode
+        == 0
+        for commit in (BASE, EPIC_HEAD)
+    )
 
 
 def condition_holds(expression, event, **inputs):
@@ -729,13 +735,13 @@ class SummaryAcceptance(TempDirCase):
 
 
 class BudgetCheckUnchanged(TempDirCase):
-    def old_script(self):
+    def old_script(self, revision=BASE, folder="old"):
         if not base_available():
-            self.skipTest(f"{BASE} is not in this repository")
-        directory = os.path.join(self.dir, "old", "tools", "scenes")
+            self.skipTest(f"{BASE} or {EPIC_HEAD} is not in this repository")
+        directory = os.path.join(self.dir, folder, "tools", "scenes")
         os.makedirs(directory)
         for name in ("budget.py", "keep.py"):
-            text = git_show(BASE, f"tools/scenes/{name}")
+            text = git_show(revision, f"tools/scenes/{name}")
             self.assertIsNotNone(text, name)
             with open(os.path.join(directory, name), "w", encoding="utf-8", newline="\n") as f:
                 f.write(text)
@@ -748,6 +754,7 @@ class BudgetCheckUnchanged(TempDirCase):
     def test_a7_check_prints_the_same_lines_and_exits_with_the_same_codes(self):
         """A7: every case of the performance-budgets spec behaves as at the merge base."""
         old = self.old_script()
+        epic = self.old_script(EPIC_HEAD, "epic")
         budgets = self.write("budgets.json", make_budgets())
         no_fallback = self.write("budgets-nofallback.json", make_budgets(fallback=False))
         goals_missed = self.write("budgets-goals.json", make_budgets(ceiling=1000.0, goal=5.0))
@@ -819,7 +826,7 @@ class BudgetCheckUnchanged(TempDirCase):
             with self.subTest(case=name):
                 args = ["check", report_path, "--budgets", budgets_path]
                 before = self.outcome(old, args)
-                after = self.outcome(BUDGET, args)
+                after = self.outcome(epic, args)
                 self.assertEqual(before, after)
                 if name in literal:
                     self.assertEqual(literal[name][0], after[0])
@@ -832,6 +839,7 @@ class BudgetCheckUnchanged(TempDirCase):
 
     def test_a7_usage_errors_are_the_same(self):
         old = self.old_script()
+        epic = self.old_script(EPIC_HEAD, "epic")
         report = self.write("report.json", make_report())
         cases = (
             [],
@@ -844,15 +852,15 @@ class BudgetCheckUnchanged(TempDirCase):
         )
         for args in cases:
             with self.subTest(args=args):
-                self.assertEqual(self.outcome(old, args), self.outcome(BUDGET, args))
-                self.assertEqual(2, self.outcome(BUDGET, args)[0])
+                self.assertEqual(self.outcome(old, args), self.outcome(epic, args))
+                self.assertEqual(2, self.outcome(epic, args)[0])
 
     def test_a7_the_existing_budget_tests_pass_and_are_not_edited(self):
         """A7: test_performance_budgets_acceptance.py and test_scenes.py's budget tests pass with no edit."""
         if not base_available():
-            self.skipTest(f"{BASE} is not in this repository")
+            self.skipTest(f"{BASE} or {EPIC_HEAD} is not in this repository")
         diff = subprocess.run(
-            ["git", "diff", "--stat", BASE, "HEAD", "--", "tools/tests/test_performance_budgets_acceptance.py"],
+            ["git", "diff", "--stat", BASE, EPIC_HEAD, "--", "tools/tests/test_performance_budgets_acceptance.py"],
             cwd=ROOT,
             capture_output=True,
             text=True,
@@ -860,7 +868,7 @@ class BudgetCheckUnchanged(TempDirCase):
         )
         self.assertEqual("", diff.stdout.strip())
         before = git_show(BASE, "tools/tests/test_scenes.py")
-        after = git_show("HEAD", "tools/tests/test_scenes.py")
+        after = git_show(EPIC_HEAD, "tools/tests/test_scenes.py")
         before_tree, after_tree = ast.parse(before), ast.parse(after)
 
         def classes(tree, source):
@@ -1007,12 +1015,12 @@ class CiSummaryAcceptance(TempDirCase):
                 text = f.read()
         return result, text
 
-    def old_script(self):
+    def old_script(self, revision=BASE, folder="old"):
         if not base_available():
-            self.skipTest(f"{BASE} is not in this repository")
-        directory = os.path.join(self.dir, "old")
+            self.skipTest(f"{BASE} or {EPIC_HEAD} is not in this repository")
+        directory = os.path.join(self.dir, folder)
         os.makedirs(directory, exist_ok=True)
-        text = git_show(BASE, "tools/ci-summary.py")
+        text = git_show(revision, "tools/ci-summary.py")
         self.assertIsNotNone(text)
         path = os.path.join(directory, "ci-summary.py")
         with open(path, "w", encoding="utf-8", newline="\n") as f:
@@ -1226,6 +1234,7 @@ class CiSummaryAcceptance(TempDirCase):
     def test_a9_results_table_and_failure_lists_are_as_before(self):
         """A9: the output minus the new section equals the merge base's output."""
         old = self.old_script()
+        epic = self.old_script(EPIC_HEAD, "epic")
         message = "\n".join(f"Controls/F{i}.cs constant: baseline 1, measured 2" for i in range(1, 26))
         baseline = self.write("baseline.json", baseline_document({"A.cs": {"constant": 1}}))
         suites = {
@@ -1239,7 +1248,7 @@ class CiSummaryAcceptance(TempDirCase):
                 args = ("--suite", f"core={directory}", "--suite", f"other={self.suite('o-' + name, ('o.trx', trx_document([other_test()])))}")
                 env = {"DARKRAISE_NATIVE_REFERENCE_BASELINE": baseline}
                 before, before_text = self.run_script(old, *args, env=env)
-                after, after_text = self.run_script(CI_SUMMARY, *args, env=env)
+                after, after_text = self.run_script(epic, *args, env=env)
                 self.assertEqual(0, before.returncode, before.stderr)
                 self.assertEqual(0, after.returncode, after.stderr)
                 self.assertEqual(before_text.splitlines(), without_native_sections(after_text))
@@ -1247,16 +1256,18 @@ class CiSummaryAcceptance(TempDirCase):
 
     def test_a9_a_suite_without_the_test_prints_exactly_as_before(self):
         old = self.old_script()
+        epic = self.old_script(EPIC_HEAD, "epic")
         directory = self.suite("core", ("c.trx", trx_document([other_test(), other_test("Failed", "Darkraise.Tests.Other.OtherTests.Fails")])))
         missing = os.path.join(self.dir, "missing")
         args = ("--suite", f"core={directory}", "--suite", f"none={missing}")
         before, before_text = self.run_script(old, *args)
-        after, after_text = self.run_script(CI_SUMMARY, *args)
+        after, after_text = self.run_script(epic, *args)
         self.assertEqual((before.returncode, before.stdout, before_text), (after.returncode, after.stdout, after_text))
 
     def test_a10_same_counts_is_unchanged(self):
         """A10: --same-counts prints and exits as at the merge base, and writes no summary."""
         old = self.old_script()
+        epic = self.old_script(EPIC_HEAD, "epic")
         three = [other_test(), other_test(name="Darkraise.Tests.Other.OtherTests.Two"), other_test("NotExecuted", "Darkraise.Tests.Other.OtherTests.Three")]
         a = self.suite("a", ("a.trx", trx_document(three)))
         b = self.suite("b", ("b.trx", trx_document(three)))
@@ -1297,7 +1308,7 @@ class CiSummaryAcceptance(TempDirCase):
         for name, args in cases.items():
             with self.subTest(case=name):
                 before, before_text = self.run_script(old, *args)
-                after, after_text = self.run_script(CI_SUMMARY, *args)
+                after, after_text = self.run_script(epic, *args)
                 self.assertEqual((before.returncode, before.stdout, before.stderr), (after.returncode, after.stdout, after.stderr))
                 self.assertEqual(before_text, after_text)
                 self.assertIsNone(after_text, "--same-counts writes no step summary")
@@ -1328,9 +1339,9 @@ class FrameCountersTestsAcceptance(unittest.TestCase):
     def touched(self):
         """(old names removed or edited, new names added or edited) of the file between the base and HEAD."""
         if not base_available():
-            self.skipTest(f"{BASE} is not in this repository")
+            self.skipTest(f"{BASE} or {EPIC_HEAD} is not in this repository")
         old = self.functions(git_show(BASE, self.FILE))
-        new = self.functions(git_show("HEAD", self.FILE))
+        new = self.functions(git_show(EPIC_HEAD, self.FILE))
         removed = {n for n in old if n not in new}
         added = {n for n in new if n not in old}
         edited = {n for n in old if n in new and old[n] != new[n]}
@@ -1345,7 +1356,7 @@ class FrameCountersTestsAcceptance(unittest.TestCase):
         self.assertEqual(len(removed), len(added), f"removed {sorted(removed)}, added {sorted(added)}")
         self.assertLessEqual(len(added), 2)
         changed = subprocess.run(
-            ["git", "diff", "--name-only", BASE, "HEAD", "--", "tools/tests"], cwd=ROOT, capture_output=True, text=True, timeout=TIMEOUT
+            ["git", "diff", "--name-only", BASE, EPIC_HEAD, "--", "tools/tests"], cwd=ROOT, capture_output=True, text=True, timeout=TIMEOUT
         ).stdout.split()
         self.assertEqual([], [p for p in changed if "performance_budgets" in p], changed)
 
