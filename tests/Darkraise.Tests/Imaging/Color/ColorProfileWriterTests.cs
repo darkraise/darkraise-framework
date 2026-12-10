@@ -159,6 +159,15 @@ public sealed class ColorProfileWriterTests
     [Fact]
     public void A_parsed_profile_returns_its_bytes()
     {
+        switch (IccCorpus.Load().Availability("cases/profiles/cmyk-lut16.icc"))
+        {
+            case ConformanceVerdict.Skip skip:
+                Assert.Skip(skip.Reason);
+                break;
+            case ConformanceVerdict.Fail fail:
+                Assert.Fail(fail.Message);
+                break;
+        }
         byte[] bytes = IccCorpus.ReadFile("cases/profiles/cmyk-lut16.icc");
         Assert.Equal(bytes, ColorProfile.Parse(bytes).ToIcc().ToArray());
     }

@@ -14,6 +14,20 @@ public sealed class ColorTransformCreateTests
 
     private static readonly ColorConversionOptions Uncompensated = new() { BlackPointCompensation = false };
 
+    // The slice profile is a Git LFS object of conformance.icc: an unfetched checkout skips, as the corpus tests do.
+    private static void RequireSlice()
+    {
+        switch (IccCorpus.Load().Availability(SliceCmyk))
+        {
+            case ConformanceVerdict.Skip skip:
+                Assert.Skip(skip.Reason);
+                break;
+            case ConformanceVerdict.Fail fail:
+                Assert.Fail(fail.Message);
+                break;
+        }
+    }
+
     [Fact]
     public void The_defaults_are_relative_colorimetric_with_compensation()
     {
@@ -26,6 +40,7 @@ public sealed class ColorTransformCreateTests
         Assert.Equal(new ColorProfileLimits(), options.Limits);
 
         // A conversion without options is that conversion, and neither of its two nearest neighbours.
+        RequireSlice();
         ColorProfile cmyk = ColorProfile.Parse(IccCorpus.ReadFile(SliceCmyk));
         byte[] source = CmykWords(512);
         byte[] byDefault = Convert(cmyk, PixelFormat.Cmyk16, ColorProfile.SRgb, PixelFormat.Rgb16, null, source, 512);
@@ -55,6 +70,8 @@ public sealed class ColorTransformCreateTests
     [InlineData("rgb table source, 8 bits", "Fast8", 33 * 33 * 33 * 3)]
     public void The_path_is_chosen_at_Create(string pair, string path, int tableValues)
     {
+        if (pair.StartsWith("cmyk table", StringComparison.Ordinal))
+            RequireSlice();
         var absolute = new ColorConversionOptions { Intent = RenderingIntent.AbsoluteColorimetric };
         ColorProfile srgb = ColorProfile.SRgb;
         ColorProfile adobe = ColorProfile.AdobeRgbCompatible;
@@ -181,6 +198,7 @@ public sealed class ColorTransformCreateTests
     [Fact]
     public void The_precise_path_is_the_linked_pipeline()
     {
+        RequireSlice();
         ColorProfile cmyk = ColorProfile.Parse(IccCorpus.ReadFile(SliceCmyk));
         IccPipeline link = IccLink.Build(cmyk, ColorProfile.SRgb, RenderingIntent.RelativeColorimetric, true);
         const int Pixels = 700;
@@ -244,6 +262,7 @@ public sealed class ColorTransformCreateTests
     public void The_fast_path_follows_the_precise_one_and_carries_alpha()
     {
         // Four source channels: within the fast table's two levels of the linked pipeline, in the target's layout.
+        RequireSlice();
         ColorProfile cmyk = ColorProfile.Parse(IccCorpus.ReadFile(SliceCmyk));
         IccPipeline link = IccLink.Build(cmyk, ColorProfile.SRgb, RenderingIntent.RelativeColorimetric, true);
         const int Pixels = 700;
@@ -299,6 +318,7 @@ public sealed class ColorTransformCreateTests
     public void A_transform_is_safe_from_several_threads()
     {
         const int Pixels = 4096;
+        RequireSlice();
         ColorProfile cmyk = ColorProfile.Parse(IccCorpus.ReadFile(SliceCmyk));
         ColorTransform fast = ColorTransform.Create(cmyk, PixelFormat.Cmyk8, ColorProfile.SRgb, PixelFormat.Rgb8);
         ColorTransform precise = ColorTransform.Create(cmyk, PixelFormat.Cmyk16, ColorProfile.SRgb, PixelFormat.Rgb16);
