@@ -283,7 +283,7 @@ public sealed class FbxReaderTests
             Number("DiffuseFactor", 1),
             Number("TransparencyFactor", 0.25),
             Number("Opacity", 0.75),
-            Number("Shininess", 3),
+            Number("Shininess", 9),
             Number("ReflectionFactor", 0.5),
             Colour("EmissiveColor", 1, 0, 0),
             Number("EmissiveFactor", 2)

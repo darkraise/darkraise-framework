@@ -3,12 +3,13 @@ using System.Numerics;
 namespace Darkraise.Models.Fbx;
 
 /// <summary>
-/// Turns FBX Lambert and Phong materials into metallic-roughness ones, as the inverse of Blender's exporter: the base
-/// colour is the diffuse colour times its factor, roughness is <c>1 − Shininess / 10</c>, metalness is
-/// <c>ReflectionFactor</c>, alpha is <c>1 − TransparencyFactor</c> or, when that is 0 or 1, <c>Opacity</c>, as Blender's
-/// importer reads it. Textures linked to the diffuse colour, the normal map (or bump) and the emissive colour fill their
-/// slots; an embedded image is preferred to a file, which is looked for at its relative path, then by its name beside
-/// the model.
+/// Turns FBX Lambert and Phong materials into metallic-roughness ones as Blender reads its own exporter's output: the
+/// base colour is the diffuse colour times its factor (a diffuse texture replaces the colour), roughness is
+/// <c>1 − √Shininess / 10</c>, the inverse of the exporter's <c>((1 − roughness) × 10)²</c>, metalness is
+/// <c>ReflectionFactor</c>, and alpha is <c>1 − TransparencyFactor</c> or, when that is 0 or 1, <c>Opacity</c>. Values the
+/// object does not set come from its type's property template. Textures linked to the diffuse colour, the normal map (or
+/// bump) and the emissive colour fill their slots; an embedded image is preferred to a file, which is looked for at its
+/// relative path, then by its name beside the model.
 /// </summary>
 internal sealed class FbxMaterials(
     FbxDocument document,
@@ -48,7 +49,7 @@ internal sealed class FbxMaterials(
         double alpha = 1 - properties.Number("TransparencyFactor", 0);
         if (alpha is 0 or 1)
             alpha = properties.OwnNumber("Opacity") ?? 1 - properties.Vector("TransparentColor", Vector3.Zero).X;
-        double shininess = properties.OwnNumber("Shininess") ?? properties.OwnNumber("ShininessExponent") ?? 0;
+        double shininess = Math.Max(0, properties.Number("Shininess", 20));
         Vector3 emissive = properties.Vector("EmissiveColor", Vector3.Zero) * (float)properties.Number("EmissiveFactor", 1);
 
         TextureSlot? baseColour = null;
@@ -82,6 +83,9 @@ internal sealed class FbxMaterials(
             }
         }
 
+        // A texture on the diffuse colour replaces it, as Blender reads it: the factor still scales the texture.
+        if (baseColour is not null)
+            diffuse = new Vector3((float)properties.Number("DiffuseFactor", 1));
         if (emission is not null && emissive == Vector3.Zero)
             emissive = Vector3.One;
         float opacity = Math.Clamp((float)alpha, 0, 1);
@@ -91,7 +95,7 @@ internal sealed class FbxMaterials(
             BaseColorFactor = new Vector4(diffuse, opacity),
             BaseColorTexture = baseColour,
             MetallicFactor = Math.Clamp((float)properties.Number("ReflectionFactor", 0), 0, 1),
-            RoughnessFactor = Math.Clamp(1 - (float)shininess / 10, 0, 1),
+            RoughnessFactor = Math.Clamp(1 - (float)Math.Sqrt(shininess) / 10, 0, 1),
             NormalTexture = normal,
             NormalScale = (float)properties.Number("BumpFactor", 1),
             EmissiveTexture = emission,
