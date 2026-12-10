@@ -38,6 +38,8 @@ public sealed class RepositoryWatcher : IDisposable
     private ITimer? _pollTimer;
     private GitDirSnapshot? _snapshot;
     private int _polling;
+    private volatile bool _pollingPaused;
+    private int _snapshots;
     private Exception? _restartFailureForTest;
     private int _workTreeGitPathsDropped;
     private int _workTreeGitPathsClassified;
@@ -90,6 +92,27 @@ public sealed class RepositoryWatcher : IDisposable
 
     internal bool UsesPolling { get; }
 
+    // A host pauses polling while nothing it shows needs it. Resuming only re-arms the timer, so the next poll runs at
+    // once on the timer's thread and never on the caller's.
+    public bool PollingPaused
+    {
+        get => _pollingPaused;
+        set
+        {
+            lock (_gate)
+            {
+                var resumed = _pollingPaused && !value;
+                _pollingPaused = value;
+                if (resumed)
+                    _pollTimer?.Change(TimeSpan.Zero, _options.PollingInterval);
+            }
+        }
+    }
+
+    internal int SnapshotsForTest => Volatile.Read(ref _snapshots);
+
+    internal Action? CaptureHookForTest { get; set; }
+
     public IDisposable SuppressDuringWrite() => _debouncer.Suppress();
 
     public void Start()
@@ -102,7 +125,7 @@ public sealed class RepositoryWatcher : IDisposable
 
             if (UsesPolling)
             {
-                _snapshot = GitDirSnapshot.Capture(_layout);
+                _snapshot = CaptureSnapshot();
                 _pollTimer = CreatePollTimer();
                 _started = true;
                 return;
@@ -295,7 +318,7 @@ public sealed class RepositoryWatcher : IDisposable
                 // out of watches) is polled from now on; Capture swallows read errors, so nothing escapes here.
                 _watchers.RemoveAt(index);
                 _trace.Note("polling", $"root {root.Path} fell back to polling: {exception.Message}");
-                _snapshot ??= GitDirSnapshot.Capture(_layout);
+                _snapshot ??= CaptureSnapshot();
                 _pollTimer ??= CreatePollTimer();
             }
             return true;
@@ -367,11 +390,18 @@ public sealed class RepositoryWatcher : IDisposable
         _backoffTimer.Change(_overflowGap, Timeout.InfiniteTimeSpan);
     }
 
+    private GitDirSnapshot CaptureSnapshot()
+    {
+        CaptureHookForTest?.Invoke();
+        Interlocked.Increment(ref _snapshots);
+        return GitDirSnapshot.Capture(_layout);
+    }
+
     // Network locations and roots that lost their watcher cannot report work-tree edits cheaply, so every poll
     // asks for a status refresh too.
     private void Poll()
     {
-        if (Interlocked.Exchange(ref _polling, 1) == 1)
+        if (_pollingPaused || Interlocked.Exchange(ref _polling, 1) == 1)
             return;
         try
         {
@@ -385,7 +415,7 @@ public sealed class RepositoryWatcher : IDisposable
                     return;
                 previous = _snapshot;
             }
-            var current = GitDirSnapshot.Capture(_layout);
+            var current = CaptureSnapshot();
             lock (_gate)
             {
                 if (_disposed)

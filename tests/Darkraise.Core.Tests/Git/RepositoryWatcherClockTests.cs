@@ -175,6 +175,67 @@ public sealed class RepositoryWatcherClockTests : IDisposable
         }
     }
 
+    [Fact]
+    public async Task A_paused_poller_captures_nothing_and_polls_at_once_when_resumed()
+    {
+        var (watcher, repository) = await StartPollingAsync();
+        var afterStart = watcher.SnapshotsForTest;
+
+        watcher.PollingPaused = true;
+        await _environment.GitAsync(repository, "branch", "while-paused");
+        for (var interval = 0; interval < 5; interval++)
+            _clock.Advance(PollingInterval);
+
+        Assert.Empty(_reports);
+        Assert.Equal(afterStart, watcher.SnapshotsForTest);
+
+        watcher.PollingPaused = false;
+        _clock.Advance(TimeSpan.Zero);
+        Assert.Equal(afterStart + 1, watcher.SnapshotsForTest);
+        _clock.Advance(Debounce);
+
+        var report = Assert.Single(_reports);
+        Assert.True(report.Kinds.HasFlag(RepositoryChangeKind.Refs), report.Kinds.ToString());
+    }
+
+    [Fact]
+    public async Task Resuming_reads_nothing_on_the_calling_thread()
+    {
+        var (watcher, _) = await StartPollingAsync();
+        var captures = new ConcurrentQueue<int>();
+        watcher.CaptureHookForTest = () => captures.Enqueue(Environment.CurrentManagedThreadId);
+
+        watcher.PollingPaused = true;
+        watcher.PollingPaused = false;
+        Assert.Empty(captures);
+
+        var timerThread = new Thread(() => _clock.Advance(TimeSpan.Zero));
+        timerThread.Start();
+        timerThread.Join();
+
+        Assert.Equal(new[] { timerThread.ManagedThreadId }, captures);
+    }
+
+    private static readonly TimeSpan PollingInterval = TimeSpan.FromSeconds(5);
+
+    private async Task<(RepositoryWatcher Watcher, string Repository)> StartPollingAsync()
+    {
+        var repository = await _environment.InitRepositoryAsync("polled");
+        await _environment.CommitFileAsync(repository, "a.txt", "a\n", "first");
+        var open = await RepositoryLocator.OpenAsync(_environment.Runner, repository);
+        Assert.True(open.Success, open.Message);
+        var watcher = new RepositoryWatcher(
+            open.Layout,
+            new RepositoryWatcherOptions { Debounce = Debounce, PollingInterval = PollingInterval },
+            forcePolling: true,
+            _clock
+        );
+        _watchers.Add(watcher);
+        watcher.Changed += (_, e) => _reports.Enqueue((_clock.Elapsed, e.Kinds));
+        watcher.Start();
+        return (watcher, repository);
+    }
+
     // Overflows the work-tree root at 0 s, then 1 s into each following gap, six times, and lets every held report out.
     private void RunDoublingSchedule(RepositoryWatcher watcher, string workTree)
     {
