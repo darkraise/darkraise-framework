@@ -1,3 +1,4 @@
+import json
 import os
 import shutil
 import subprocess
@@ -8,6 +9,9 @@ import unittest
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCRIPT = os.path.join(TOOLS, "ci-summary.py")
 FIXTURES = os.path.join(TOOLS, "tests", "fixtures", "trx")
+BASELINE = os.path.join(os.path.dirname(TOOLS), "tests", "Darkraise.Tests", "Portability", "win32ui-native-references.json")
+CATEGORIES = ("constant", "direct2d", "pinvoke", "type")
+NATIVE_HEADER = ["| Category | Baseline | Measured |", "|---|---|---|"]
 
 
 class CiSummaryTests(unittest.TestCase):
@@ -23,10 +27,13 @@ class CiSummaryTests(unittest.TestCase):
             shutil.copy(os.path.join(FIXTURES, fixture), path)
         return path
 
-    def run_script(self, *args):
-        env = dict(os.environ)
-        env["GITHUB_STEP_SUMMARY"] = self.summary
-        env.pop("GITHUB_TOKEN", None)
+    def run_script(self, *args, env=None):
+        environment = dict(os.environ)
+        environment.pop("DARKRAISE_NATIVE_REFERENCE_BASELINE", None)
+        environment.update(env or {})
+        environment["GITHUB_STEP_SUMMARY"] = self.summary
+        environment.pop("GITHUB_TOKEN", None)
+        env = environment
         result = subprocess.run([sys.executable, SCRIPT, *args], capture_output=True, text=True, env=env)
         text = ""
         if os.path.exists(self.summary):
@@ -154,6 +161,15 @@ class CiSummaryTests(unittest.TestCase):
             ["data: 3 total, 1 skipped", "data-aot: 3 total, 1 skipped", "same counts: data and data-aot"],
         )
         self.assertFalse(os.path.exists(self.summary))
+        result, _ = self.run_script(
+            "--same-counts",
+            "a=" + self.suite_dir("a", "native-references-passed.trx"),
+            "b=" + self.suite_dir("b", "native-references-passed.trx"),
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.splitlines(), ["a: 1 total, 0 skipped", "b: 1 total, 0 skipped", "same counts: a and b"])
+        self.assertNotIn("native references", result.stdout)
+        self.assertFalse(os.path.exists(self.summary))
 
     def test_same_counts_fails_when_a_total_or_a_skipped_count_differs(self):
         result, _ = self.run_same_counts(self.suite_dir("a", "passing.trx"), self.suite_dir("b", "failing.trx"))
@@ -201,6 +217,104 @@ class CiSummaryTests(unittest.TestCase):
                 self.assertIn("--same-counts", error_line)
                 if args == ["--same-counts", "data", "x=y"]:
                     self.assertNotIn("--suite", error_line)
+
+    def write_file(self, name, text):
+        path = os.path.join(self.dir, name)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text)
+        return path
+
+    def native_section(self, text, suite):
+        lines = text.splitlines()
+        start = lines.index(f"#### {suite}: native references")
+        end = lines.index("queue time: unknown")
+        return lines[start:end]
+
+    def test_native_references_against_the_committed_baseline(self):
+        result, text = self.run_script("--suite", "core=" + self.suite_dir("core", "native-references-passed.trx"))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        with open(BASELINE, encoding="utf-8") as f:
+            files = json.load(f)["files"]
+        measured = {"constant": 736, "direct2d": 138, "pinvoke": 530, "type": 155}
+        rows = [f"| {c} | {sum(entry.get(c, 0) for entry in files.values())} | {measured[c]} |" for c in CATEGORIES]
+        rows.append(f"| files | {len(files)} | 111 |")
+        self.assertEqual(
+            self.native_section(text, "core"),
+            ["#### core: native references", "", *NATIVE_HEADER, *rows, "", "matches the baseline", ""],
+        )
+        lines = text.splitlines()
+        self.assertLess(lines.index("#### core: slowest"), lines.index("#### core: native references"))
+
+    def test_native_references_differ_and_cap_the_message(self):
+        baseline = self.write_file(
+            "baseline.json", json.dumps({"schemaVersion": 1, "files": {"A.cs": {"constant": 3, "type": 1}, "B.cs": {"pinvoke": 2}}})
+        )
+        result, text = self.run_script(
+            "--suite", "core=" + self.suite_dir("core", "native-references-failed.trx"),
+            env={"DARKRAISE_NATIVE_REFERENCE_BASELINE": baseline},
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        message = [f"Controls/F{i}.cs constant: baseline 1, measured 2" for i in range(1, 21)]
+        self.assertEqual(
+            self.native_section(text, "core"),
+            [
+                "#### core: native references", "", *NATIVE_HEADER,
+                "| constant | 3 | 737 |", "| direct2d | 0 | 138 |", "| pinvoke | 2 | 530 |", "| type | 1 | 155 |",
+                "| files | 2 | not printed |",
+                "", "differs from the baseline", "", "```", *message, "... 5 more", "```", "",
+            ],
+        )
+        self.assertTrue(any(line.startswith("| core | 1 | 0 | 1 | 0 |") for line in text.splitlines()), text)
+
+    def test_native_references_unreadable_baseline(self):
+        cases = (
+            ("missing", os.path.join(self.dir, "missing.json")),
+            ("not json", self.write_file("not-json.json", "{not json")),
+            ("schema 2", self.write_file("schema-2.json", '{"schemaVersion": 2, "files": {}}')),
+        )
+        for index, (name, baseline) in enumerate(cases):
+            with self.subTest(name):
+                if os.path.exists(self.summary):
+                    os.remove(self.summary)
+                result, text = self.run_script(
+                    "--suite", "core=" + self.suite_dir(f"core-{index}", "native-references-passed.trx"),
+                    env={"DARKRAISE_NATIVE_REFERENCE_BASELINE": baseline},
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                section = self.native_section(text, "core")
+                self.assertIn("| constant |  | 736 |", section)
+                self.assertIn("| files |  | 111 |", section)
+                self.assertTrue(any(line.startswith("baseline unreadable: ") for line in section), section)
+                self.assertIn("matches the baseline", section)
+
+    def test_native_references_only_for_a_suite_with_the_test(self):
+        result, text = self.run_script(
+            "--suite", "core=" + self.suite_dir("core", "native-references-passed.trx"),
+            "--suite", "editor=" + self.suite_dir("editor", "failing.trx"),
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(text.splitlines().count("#### core: native references"), 1)
+        self.assertNotIn("editor: native references", text)
+
+        with open(os.path.join(FIXTURES, "native-references-passed.trx"), encoding="utf-8") as f:
+            skipped = f.read().replace('outcome="Passed"', 'outcome="NotExecuted"')
+        directory = self.suite_dir("skipped")
+        self.write_file(os.path.join("skipped", "skipped.trx"), skipped)
+        os.remove(self.summary)
+        result, text = self.run_script("--suite", "core=" + directory)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("not run (NotExecuted)", self.native_section(text, "core"))
+
+    def test_two_ratchet_results_read_the_first(self):
+        directory = self.suite_dir("core")
+        shutil.copy(os.path.join(FIXTURES, "native-references-passed.trx"), os.path.join(directory, "a-passed.trx"))
+        shutil.copy(os.path.join(FIXTURES, "native-references-failed.trx"), os.path.join(directory, "b-failed.trx"))
+        result, text = self.run_script("--suite", "core=" + directory)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(text.count("native references"), 1)
+        section = self.native_section(text, "core")
+        self.assertIn("matches the baseline", section)
+        self.assertNotIn("differs from the baseline", section)
 
 if __name__ == "__main__":
     unittest.main()
