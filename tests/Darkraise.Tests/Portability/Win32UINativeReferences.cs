@@ -90,6 +90,9 @@ internal static class Win32UINativeReferences
             SortedDictionary<string, int> counts = new(StringComparer.Ordinal);
             foreach (SimpleNameSyntax name in tree.GetRoot().DescendantNodes().OfType<SimpleNameSyntax>())
             {
+                // Roslyn binds an implicit `var` to the inferred type, which the code never names.
+                if (name is IdentifierNameSyntax { IsVar: true })
+                    continue;
                 SymbolInfo info = model.GetSymbolInfo(name);
                 ISymbol? symbol = info.Symbol ?? info.CandidateSymbols.FirstOrDefault();
                 if (symbol is null)
