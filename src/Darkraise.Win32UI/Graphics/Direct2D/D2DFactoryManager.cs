@@ -113,7 +113,7 @@ internal static partial class D2DFactoryManager
     // ── P/Invoke declarations ──
 
     [LibraryImport("d2d1.dll")]
-    private static partial int D2D1CreateFactory(
+    internal static partial int D2D1CreateFactory(
         D2D1_FACTORY_TYPE factoryType,
         in Guid riid,
         IntPtr pFactoryOptions,

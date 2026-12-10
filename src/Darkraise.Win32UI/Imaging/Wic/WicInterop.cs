@@ -47,6 +47,7 @@ internal static partial class Wic
     // RGBA GUID is the classic wincodec value the default format converter actually supports as a target
     // (the later 161868a5 RGBA GUID returns WINCODEC_ERR_COMPONENTNOTFOUND from IWICFormatConverter).
     internal static readonly Guid PixelFormat32bppBGRA = new("6fddc324-4e03-4bfe-b185-3d77768dc90f");
+    internal static readonly Guid PixelFormat32bppPBGRA = new("6fddc324-4e03-4bfe-b185-3d77768dc910");
     internal static readonly Guid PixelFormat64bppRGBA = new("6fddc324-4e03-4bfe-b185-3d77768dc916");
 
     // 24bppBGR is the JPEG encoder's native RGB format (WIC's JPEG frame does not accept 32bppBGRA); the
