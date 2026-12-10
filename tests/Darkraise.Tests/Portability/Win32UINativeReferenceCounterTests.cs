@@ -166,6 +166,22 @@ public class Win32UINativeReferenceCounterTests
         Assert.False(count.Files.ContainsKey("Controls/Other.cs"));
     }
 
+    [Fact]
+    public void An_inferred_var_is_not_a_written_name()
+    {
+        NativeReferenceCount count = CountWith(
+            ("Controls/Inferred.cs", Consumer("Inferred", "var p = new POINT(); var d = DWriteTextMeasurer.Instance;"))
+        );
+
+        Assert.Equal(
+            new Dictionary<string, Dictionary<string, int>>
+            {
+                ["Controls/Inferred.cs"] = new(StringComparer.Ordinal) { ["direct2d"] = 2, ["type"] = 1 },
+            },
+            Plain(count.Files)
+        );
+    }
+
     [Theory]
     [InlineData("Core/NativeMethods.Gdi32.cs", false)]
     [InlineData("Core/NativeStructs.User32.cs", false)]
