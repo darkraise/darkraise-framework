@@ -29,7 +29,7 @@ public sealed class RepositoryWatcher : IDisposable
     private readonly object _backoffGate = new();
     private readonly ITimer _backoffTimer;
     private TimeSpan _overflowGap = OverflowGapStart;
-    private long? _gapEnd;
+    private bool _gapOpen;
     private long? _lastOverflow;
     private bool _overflowHeld;
     private bool _backoffStopped;
@@ -325,9 +325,11 @@ public sealed class RepositoryWatcher : IDisposable
                 _overflowGap = OverflowGapStart;
             _lastOverflow = now;
             gap = _overflowGap;
-            forward = _gapEnd is not { } end || now >= end;
+            // Only the gap's timer ends it: an overflow that comes after the gap's end but before a late callback runs
+            // still belongs to that gap, or it would be reported early and released again by the callback.
+            forward = !_gapOpen;
             if (forward)
-                OpenGap(now);
+                OpenGap();
             else
                 _overflowHeld = true;
         }
@@ -346,22 +348,22 @@ public sealed class RepositoryWatcher : IDisposable
                 return;
             if (!_overflowHeld)
             {
-                _gapEnd = null;
+                _gapOpen = false;
                 return;
             }
             _overflowHeld = false;
             released = _overflowGap;
             var doubled = _overflowGap * 2;
             _overflowGap = doubled > OverflowGapMax ? OverflowGapMax : doubled;
-            OpenGap(_time.GetTimestamp());
+            OpenGap();
         }
         _debouncer.Add(RepositoryChangeKind.WorkingTree);
         _trace.Note("backoff-release", $"overflow back-off: released after {(int)released.TotalSeconds} s");
     }
 
-    private void OpenGap(long now)
+    private void OpenGap()
     {
-        _gapEnd = now + (long)(_overflowGap.TotalSeconds * _time.TimestampFrequency);
+        _gapOpen = true;
         _backoffTimer.Change(_overflowGap, Timeout.InfiniteTimeSpan);
     }
 
