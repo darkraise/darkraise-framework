@@ -12,7 +12,8 @@ internal sealed class WatcherTrace(TimeProvider time, string? source = null)
     private readonly object _gate = new();
     private readonly Dictionary<string, KindState> _kinds = new(StringComparer.Ordinal);
 
-    public void Note(string kind, string text, int count = 1)
+    // Returns whether a line was written. A note whose text carries its own count passes count 0.
+    public bool Note(string kind, string text, int count = 1)
     {
         ArgumentNullException.ThrowIfNull(kind);
         ArgumentNullException.ThrowIfNull(text);
@@ -24,12 +25,13 @@ internal sealed class WatcherTrace(TimeProvider time, string? source = null)
             state.Count += count;
             var now = time.GetTimestamp();
             if (state.LastLine is { } last && time.GetElapsedTime(last, now) < Interval)
-                return;
+                return false;
             line = state.Count > 1 ? $"{text} ({state.Count} since the last line)" : text;
             state.LastLine = now;
             state.Count = 0;
         }
         GitTrace.Warning(source is null ? $"RepositoryWatcher: {line}" : $"RepositoryWatcher: {source}: {line}");
+        return true;
     }
 
     private sealed class KindState
