@@ -1,0 +1,195 @@
+using Darkraise.Audio;
+using Darkraise.Audio.Vorbis;
+using Darkraise.Audio.Wav;
+using Darkraise.DependencyInjection;
+using Darkraise.IO;
+
+namespace Darkraise.AotTests.Modules;
+
+internal static class AudioChecks
+{
+    // fixtures/ogg/tone.ogg: half a second of a 440 Hz sine at amplitude 0.4, 22050 Hz mono, libvorbis.
+    private const string ToneOgg =
+        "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"
+        + "AA==";
+
+    internal static void Register(List<Check> checks)
+    {
+        checks.Add(new("Audio", "AudioDecoderRegistry finds each decoder and AddAudio resolves it", Registry));
+        checks.Add(new("Audio/Wav", "WavDecoder decodes PCM and extensible float exactly and seeks", Wav));
+        checks.Add(new("Audio/Vorbis", "VorbisDecoder decodes a tone and seeks to the exact frame", Vorbis));
+    }
+
+    private static void Registry(CheckContext context)
+    {
+        AudioDecoderRegistry registry = AudioDecoderRegistry.CreateDefault();
+        using (IByteSource wav = ByteSource.FromMemory(WavFile(1, 2, 16, PcmData())))
+            context.Require(registry.Find(wav, null) is WavDecoder, "a RIFF WAVE header did not find the WAV decoder");
+        using (IByteSource ogg = ByteSource.FromMemory(Convert.FromBase64String(ToneOgg)))
+            context.Require(registry.Find(ogg, null) is VorbisDecoder, "an Ogg header did not find the Vorbis decoder");
+        using (IByteSource empty = ByteSource.FromMemory(new byte[4]))
+            context.Require(registry.Find(empty, ".ogg") is VorbisDecoder, "the .ogg extension did not find the Vorbis decoder");
+
+        var container = new ServiceContainer();
+        container.AddAudio();
+        context.Require(
+            container.GetRequiredService<AudioDecoderRegistry>().Decoders.Count == registry.Decoders.Count,
+            "AddAudio did not register the default registry"
+        );
+    }
+
+    private static void Wav(CheckContext context)
+    {
+        using (IByteSource source = ByteSource.FromMemory(WavFile(1, 2, 16, PcmData())))
+        using (AudioStream stream = new WavDecoder().Open(source, AudioDecodeOptions.Default))
+        {
+            context.Require(
+                stream.Info is { Codec: "PCM", SampleRate: 8000, Channels: 2, FrameCount: 3 },
+                $"PCM info {stream.Info}"
+            );
+            var samples = new float[6];
+            context.Require(stream.Read(samples) == 3, "the PCM file did not read 3 frames");
+            float[] expected = [0, 0.5f, -1, 32767 / 32768f, -0.25f, 1 / 32768f];
+            context.Require(samples.AsSpan().SequenceEqual(expected), $"PCM samples [{string.Join(", ", samples)}]");
+            stream.Seek(1);
+            context.Require(stream.Read(samples.AsSpan(0, 2)) == 1 && samples[0] == -1, "a seek to frame 1 did not read it");
+        }
+
+        float[] values = [0.125f, -0.75f, 1.5f];
+        byte[] data = new byte[values.Length * 4];
+        for (int i = 0; i < values.Length; i++)
+            BitConverter.TryWriteBytes(data.AsSpan(i * 4), values[i]);
+        using (IByteSource source = ByteSource.FromMemory(WavFile(3, 1, 32, data, extensible: true)))
+        using (AudioStream stream = new WavDecoder().Open(source, AudioDecodeOptions.Default))
+        {
+            var samples = new float[3];
+            context.Require(stream.Read(samples) == 3, "the float file did not read 3 frames");
+            context.Require(samples.AsSpan().SequenceEqual(values), $"float samples [{string.Join(", ", samples)}]");
+        }
+    }
+
+    private static void Vorbis(CheckContext context)
+    {
+        using IByteSource source = ByteSource.FromMemory(Convert.FromBase64String(ToneOgg));
+        using AudioStream stream = new VorbisDecoder().Open(source, AudioDecodeOptions.Default);
+        context.Require(
+            stream.Info is { Codec: "Vorbis", SampleRate: 22050, Channels: 1, FrameCount: 11025 },
+            $"Vorbis info {stream.Info}"
+        );
+
+        var whole = new float[12000];
+        int frames = 0,
+            read;
+        while ((read = stream.Read(whole.AsSpan(frames))) > 0)
+            frames += read;
+        context.Require(frames == 11025, $"the tone read {frames} frames, not 11025");
+
+        double sumSquares = 0;
+        for (int i = 4096; i < 8192; i++)
+            sumSquares += whole[i] * (double)whole[i];
+        double amplitude = Math.Sqrt(2 * sumSquares / 4096);
+        context.Require(amplitude is > 0.38 and < 0.42, $"the tone's amplitude is {amplitude}, not about 0.4");
+
+        foreach (int frame in new[] { 7000, 300 })
+        {
+            stream.Seek(frame);
+            var again = new float[1000];
+            context.Require(stream.Read(again) == again.Length, $"after a seek to {frame} the read came up short");
+            context.Require(
+                again.AsSpan().SequenceEqual(whole.AsSpan(frame, again.Length)),
+                $"after a seek to {frame} the samples differ from the sequential decode"
+            );
+        }
+    }
+
+    // Frames 0: (0, 0.5), 1: (-1, 32767/32768), 2: (-0.25, 1/32768), 16-bit little endian.
+    private static byte[] PcmData()
+    {
+        short[] values = [0, 16384, -32768, 32767, -8192, 1];
+        byte[] data = new byte[values.Length * 2];
+        for (int i = 0; i < values.Length; i++)
+            BitConverter.TryWriteBytes(data.AsSpan(i * 2), values[i]);
+        return data;
+    }
+
+    private static byte[] WavFile(ushort tag, ushort channels, ushort bits, byte[] data, bool extensible = false)
+    {
+        using var file = new MemoryStream();
+        using var writer = new BinaryWriter(file);
+        int fmtSize = extensible ? 40 : 16;
+        writer.Write("RIFF"u8);
+        writer.Write(4 + 8 + fmtSize + 8 + data.Length);
+        writer.Write("WAVE"u8);
+        writer.Write("fmt "u8);
+        writer.Write(fmtSize);
+        writer.Write(extensible ? (ushort)0xFFFE : tag);
+        writer.Write(channels);
+        writer.Write(8000);
+        writer.Write(8000 * channels * bits / 8);
+        writer.Write((ushort)(channels * bits / 8));
+        writer.Write(bits);
+        if (extensible)
+        {
+            writer.Write((ushort)22);
+            writer.Write(bits);
+            writer.Write((1 << channels) - 1);
+            writer.Write(tag);
+            writer.Write([0x00, 0x00, 0x00, 0x00, 0x10, 0x00, 0x80, 0x00, 0x00, 0xAA, 0x00, 0x38, 0x9B, 0x71]);
+        }
+
+        writer.Write("data"u8);
+        writer.Write(data.Length);
+        writer.Write(data);
+        writer.Flush();
+        return file.ToArray();
+    }
+}
