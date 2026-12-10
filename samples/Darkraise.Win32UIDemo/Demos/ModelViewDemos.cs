@@ -493,6 +493,7 @@ internal static class ModelViewDemos
                 if (!ReferenceEquals(_clipsOf, _playback.Model))
                 {
                     _clipsOf = _playback.Model;
+                    _clip.SelectedIndex = -1;
                     _clip.Items.Clear();
                     for (int i = 0; i < _playback.Clips.Count; i++)
                         _clip.Items.Add(_playback.Clips[i].Name ?? $"Clip {i}");
