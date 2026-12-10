@@ -215,6 +215,7 @@ internal static class ModelInspectorDemos
     {
         private readonly Model _crate = Crate();
         private readonly Model _worst = WorstCase();
+        private readonly Model _animated = AnimatedModels.Tentacle();
         private readonly ModelInspector _inspector;
         private readonly SegmentedControl _model = new();
         private readonly Label _status = new() { TextColor = ThemeColor.Muted, Text = "No texture opened" };
@@ -228,7 +229,7 @@ internal static class ModelInspectorDemos
                 .Height(360)
                 .Build();
 
-            foreach (string name in new[] { "Crate", "Worst case", "None" })
+            foreach (string name in new[] { "Crate", "Worst case", "Animated", "None" })
                 _model.Items.Add(name);
             _model.SelectionChanged += ShowModel;
             _model.SelectedIndex = 0;
@@ -237,19 +238,29 @@ internal static class ModelInspectorDemos
             Add(Section("Playground", PlaygroundCode, Wrap(_model), _inspector, _status));
         }
 
-        public IReadOnlyList<string> States { get; } = ["model", "empty", "report", "worst-case"];
+        public IReadOnlyList<string> States { get; } = ["model", "empty", "report", "worst-case", "animated"];
 
         public Task EnterAsync(string state)
         {
             int model = state switch
             {
-                "empty" => 2,
+                "empty" => 3,
                 "worst-case" => 1,
+                "animated" => 2,
                 _ => 0,
             };
             if (_model.SelectedIndex != model)
                 _model.SelectedIndex = model;
             ShowModel(model);
+            if (state == "animated")
+            {
+                // Nodes and Materials folded and the tree scrolled to its end, so the Clips section is in view.
+                _inspector.Nodes[1].IsExpanded = false;
+                _inspector.Nodes[3].IsExpanded = false;
+                _inspector.RefreshNodes();
+                _inspector.ScrollIntoView(_inspector.Nodes[^1]);
+            }
+
             if (state == "report")
             {
                 // Summary, Nodes and Meshes folded, so the materials' slots and the report are in view.
@@ -278,6 +289,7 @@ internal static class ModelInspectorDemos
             {
                 0 => _crate,
                 1 => _worst,
+                2 => _animated,
                 _ => null,
             };
             _status.Text = "No texture opened";
