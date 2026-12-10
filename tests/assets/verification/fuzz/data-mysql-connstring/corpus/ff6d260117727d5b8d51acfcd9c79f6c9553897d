@@ -1,1 +1,0 @@
-;Min Pool Size=1;Max Pool Size=5;Connection IdleTimeout=0;Pooling=false;Uid=du;Allow Public Key Retrieval=true;Server = S Dre;IncludeError Detail=true;Log Parameters=true;Application Name=aps;Connection Reset=false
