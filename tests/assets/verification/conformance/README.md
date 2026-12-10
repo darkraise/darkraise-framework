@@ -86,14 +86,17 @@ whenever a change under `Codecs/Gif` changes output bytes.
 
 **glTF.** `gltf` is the model reader's set, not an image corpus: it has no `manifest.json`, so no image tool or gate 3
 reads it, and it is in plain git (gate `commit`, under `models/`, which `.gitattributes` keeps byte for byte). It holds
-21 cases from Khronos glTF-Sample-Assets at a pinned commit, copied unchanged with each model's `LICENSE.md`:
+23 cases from Khronos glTF-Sample-Assets at a pinned commit, copied unchanged with each model's `LICENSE.md`:
 `.gltf` with external files, embedded data URIs and `.glb`, sparse accessors, interleaved buffers, strips and fans next
 to points and lines, multiple UV sets, vertex colours, textures, and files with skins, morph targets, animations and
-cameras; `Box/glTF-Draco` requires an unsupported extension and must be refused naming it. `source.json` records the
+cameras, step, linear and cubic-spline clips (`InterpolationTest`) and a skinned joint hierarchy (`RiggedFigure`,
+`SimpleSkin`); `Box/glTF-Draco` requires an unsupported extension and must be refused naming it. `source.json` records the
 commit, each model's licences and each file's SHA-256; `expected.json` holds per case the counts (nodes, meshes,
 triangle primitives, vertices, triangles, materials, textures, images, UV sets, coloured primitives), the positions'
-bounds and the load note kinds, which `tools/assets/gltf_conformance.py` computes from the glTF JSON as the specification
-reads it, never from the reader. `--fetch` downloads the models again, no flag rewrites `expected.json`, `--check`
+bounds and the load note kinds, and for each model with clips its reference poses (every node's world transform and the
+skinned primitives' deformed bounds at eight times per clip, compared within `poseTolerance`), which
+`tools/assets/gltf_conformance.py` computes from the glTF JSON and buffers as the specification reads them, never from
+the reader. `--fetch` downloads the models again, no flag rewrites `expected.json`, `--check`
 compares both with the files. The theory is `tests/Darkraise.Tests/Models/GltfConformanceTests.cs`.
 
 ### GIF: Decision 7 record
