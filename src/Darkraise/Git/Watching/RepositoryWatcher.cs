@@ -24,6 +24,8 @@ public sealed class RepositoryWatcher : IDisposable
     private GitDirSnapshot? _snapshot;
     private int _polling;
     private Exception? _restartFailureForTest;
+    private int _workTreeGitPathsDropped;
+    private int _workTreeGitPathsClassified;
     private bool _started;
     private bool _disposed;
 
@@ -49,14 +51,14 @@ public sealed class RepositoryWatcher : IDisposable
         }
         _privateRefPrefixes = [.. _options.PrivateRefPrefixes];
 
-        Roots = [.. RepositoryChangeClassifier.WatchRoots(layout).Select(root => root.Path)];
+        Roots = RepositoryChangeClassifier.WatchRoots(layout);
         UsesPolling = forcePolling || RepositoryChangeClassifier.RequiresPolling(layout);
         _debouncer = new ChangeDebouncer(_options.Debounce, Raise);
     }
 
     public event EventHandler<RepositoryChangedEventArgs>? Changed;
 
-    internal IReadOnlyList<string> Roots { get; }
+    internal IReadOnlyList<WatchRoot> Roots { get; }
 
     internal bool UsesPolling { get; }
 
@@ -116,7 +118,20 @@ public sealed class RepositoryWatcher : IDisposable
         _debouncer.Dispose();
     }
 
-    internal void NotifyForTest(string fullPath) => OnPath(fullPath);
+    // Routes the path to the root a live watcher would hear it on: the git dir's or common dir's root, else the work
+    // tree's (a bare repository has none, so its git root).
+    internal void NotifyForTest(string fullPath)
+    {
+        var underGit =
+            RepositoryChangeClassifier.Contains(_layout.GitDir, fullPath)
+            || RepositoryChangeClassifier.Contains(_layout.CommonDir, fullPath);
+        var kind = underGit || _layout.WorkTree is null ? WatchRootKind.Git : WatchRootKind.WorkTree;
+        OnPath(Roots.First(item => item.Kind == kind), fullPath);
+    }
+
+    internal int WorkTreeGitPathsDroppedForTest => Volatile.Read(ref _workTreeGitPathsDropped);
+
+    internal int WorkTreeGitPathsClassifiedForTest => Volatile.Read(ref _workTreeGitPathsClassified);
 
     internal IReadOnlyList<FileSystemWatcher> WatchersForTest
     {
@@ -127,18 +142,21 @@ public sealed class RepositoryWatcher : IDisposable
         }
     }
 
-    internal void OverflowForTest(string root) => OnError(root, WatcherForTest(root), new InternalBufferOverflowException());
+    internal void OverflowForTest(string root) =>
+        OnError(RootForTest(root), WatcherForTest(root), new InternalBufferOverflowException());
 
     internal void TerminalErrorForTest(string root)
     {
         var failed = WatcherForTest(root);
         // FileSystemWatcher stops raising events after any error but a buffer overflow.
         failed.EnableRaisingEvents = false;
-        OnError(root, failed, new IOException("simulated terminal watcher error"));
+        OnError(RootForTest(root), failed, new IOException("simulated terminal watcher error"));
     }
 
     // Makes every later restart fail with this exception, as for a root that no longer exists.
     internal void FailRestartForTest(Exception failure) => _restartFailureForTest = failure;
+
+    private WatchRoot RootForTest(string root) => Roots.Single(item => item.Path == root);
 
     private FileSystemWatcher WatcherForTest(string root)
     {
@@ -146,9 +164,9 @@ public sealed class RepositoryWatcher : IDisposable
             return _watchers.Single(watcher => watcher.Path == root);
     }
 
-    private FileSystemWatcher CreateWatcher(string root)
+    private FileSystemWatcher CreateWatcher(WatchRoot root)
     {
-        var watcher = new FileSystemWatcher(root)
+        var watcher = new FileSystemWatcher(root.Path)
         {
             IncludeSubdirectories = true,
             InternalBufferSize = BufferSize,
@@ -157,23 +175,39 @@ public sealed class RepositoryWatcher : IDisposable
         // A directory's own change notice only echoes a change to one of its entries, which is reported itself.
         watcher.Changed += (_, e) =>
         {
-            if (!Directory.Exists(e.FullPath))
-                OnPath(e.FullPath);
+            if (IsWorkTreeGitPath(root, e.FullPath) || !Directory.Exists(e.FullPath))
+                OnPath(root, e.FullPath);
         };
-        watcher.Created += (_, e) => OnPath(e.FullPath);
-        watcher.Deleted += (_, e) => OnPath(e.FullPath);
+        watcher.Created += (_, e) => OnPath(root, e.FullPath);
+        watcher.Deleted += (_, e) => OnPath(root, e.FullPath);
         watcher.Renamed += (_, e) =>
         {
-            OnPath(e.OldFullPath);
-            OnPath(e.FullPath);
+            OnPath(root, e.OldFullPath);
+            OnPath(root, e.FullPath);
         };
         watcher.Error += (_, e) => OnError(root, watcher, e.GetException());
         watcher.EnableRaisingEvents = true;
         return watcher;
     }
 
-    private void OnPath(string fullPath) =>
+    // The work tree's root also hears its own .git directory, which the git root reports already.
+    private void OnPath(WatchRoot root, string fullPath)
+    {
+        if (IsWorkTreeGitPath(root, fullPath))
+        {
+            Interlocked.Increment(ref _workTreeGitPathsDropped);
+            return;
+        }
+        if (IsWorkTreeGitPath(root, fullPath))
+            Interlocked.Increment(ref _workTreeGitPathsClassified);
         _debouncer.Add(RepositoryChangeClassifier.Classify(_layout, fullPath, _privateRefPrefixes));
+    }
+
+    private static bool IsWorkTreeGitPath(WatchRoot root, string fullPath) =>
+        root.Kind == WatchRootKind.WorkTree && RepositoryChangeClassifier.Contains(Path.Combine(root.Path, ".git"), fullPath);
+
+    private static RepositoryChangeKind RefreshKind(WatchRoot root) =>
+        root.Kind == WatchRootKind.WorkTree ? RepositoryChangeKind.WorkingTree : RepositoryChangeKind.Full;
 
     private static bool IsRefPrefix(string? prefix) =>
         prefix is { Length: > 5 }
@@ -182,24 +216,25 @@ public sealed class RepositoryWatcher : IDisposable
         && !prefix.Contains('\\')
         && !prefix.Contains("//", StringComparison.Ordinal);
 
-    // A buffer overflow loses events, so everything must be re-read. Any other error has also stopped the
-    // watcher for good, so that root gets a new one before the refresh is asked for. The restart disposes the
-    // failed watcher, so it runs on the thread pool rather than inside that watcher's own callback.
-    private void OnError(string root, FileSystemWatcher failed, Exception exception)
+    // A buffer overflow loses events, so everything the root covers must be re-read: the work tree's status, or for
+    // a git root everything. Any other error has also stopped the watcher for good, so that root gets a new one before
+    // the refresh is asked for. The restart disposes the failed watcher, so it runs on the thread pool rather than
+    // inside that watcher's own callback.
+    private void OnError(WatchRoot root, FileSystemWatcher failed, Exception exception)
     {
         if (exception is InternalBufferOverflowException)
         {
-            _debouncer.Add(RepositoryChangeKind.Full);
+            _debouncer.Add(RefreshKind(root));
             return;
         }
         ThreadPool.QueueUserWorkItem(_ =>
         {
             if (Restart(root, failed))
-                _debouncer.Add(RepositoryChangeKind.Full);
+                _debouncer.Add(RefreshKind(root));
         });
     }
 
-    private bool Restart(string root, FileSystemWatcher failed)
+    private bool Restart(WatchRoot root, FileSystemWatcher failed)
     {
         lock (_gate)
         {
@@ -217,7 +252,7 @@ public sealed class RepositoryWatcher : IDisposable
                 // that cannot be watched again (the repository was deleted, the share dropped, the system ran
                 // out of watches) is polled from now on; Capture swallows read errors, so nothing escapes here.
                 _watchers.RemoveAt(index);
-                GitTrace.Warning($"RepositoryWatcher: could not restart the watcher for {root}: {exception}");
+                GitTrace.Warning($"RepositoryWatcher: could not restart the watcher for {root.Path}: {exception}");
                 _snapshot ??= GitDirSnapshot.Capture(_layout);
                 _pollTimer ??= CreatePollTimer();
             }

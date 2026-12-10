@@ -208,6 +208,8 @@ internal static class RepositoryChangeClassifier
         return false;
     }
 
+    internal static bool Contains(string root, string fullPath) => TryRelative(Normalize(fullPath), root, out _);
+
     private static string Normalize(string path) => Path.TrimEndingDirectorySeparator(path.Replace('/', '\\'));
 
     private static bool TryRelative(string path, string root, out string relative)

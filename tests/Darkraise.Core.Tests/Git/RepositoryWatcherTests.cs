@@ -209,7 +209,7 @@ public sealed class RepositoryWatcherTests : IDisposable
         var (watcher, events) = Start(await LayoutAsync(await RepositoryAsync()));
         var before = watcher.WatchersForTest;
 
-        watcher.OverflowForTest(watcher.Roots[0]);
+        watcher.OverflowForTest(GitRoot(watcher));
         var kinds = await events.WaitForAsync(RepositoryChangeKind.Full);
 
         Assert.Equal(RepositoryChangeKind.Full, kinds);
@@ -228,7 +228,7 @@ public sealed class RepositoryWatcherTests : IDisposable
         {
             var repository = await RepositoryAsync();
             var (watcher, events) = Start(await LayoutAsync(repository));
-            var root = watcher.Roots[0];
+            var root = GitRoot(watcher);
             watcher.FailRestartForTest(new IOException(marker));
 
             watcher.TerminalErrorForTest(root);
@@ -253,7 +253,7 @@ public sealed class RepositoryWatcherTests : IDisposable
         var repository = await RepositoryAsync();
         var (watcher, events) = Start(await LayoutAsync(repository));
 
-        watcher.TerminalErrorForTest(watcher.Roots[0]);
+        watcher.TerminalErrorForTest(GitRoot(watcher));
         var afterError = await events.CollectAsync(TimeSpan.FromSeconds(1));
         var reportsAfterError = events.Count;
         await File.WriteAllTextAsync(Path.Combine(repository, "a.txt"), "edited\n");
@@ -501,7 +501,7 @@ public sealed class RepositoryWatcherTests : IDisposable
                 PollingInterval = TimeSpan.FromMilliseconds(100),
             }
         );
-        var root = watcher.Roots[0];
+        var root = GitRoot(watcher);
         watcher.FailRestartForTest(new IOException("no more watches"));
 
         watcher.TerminalErrorForTest(root);
@@ -516,6 +516,115 @@ public sealed class RepositoryWatcherTests : IDisposable
         await events.CollectAsync(TimeSpan.FromSeconds(1));
 
         Assert.Equal(RepositoryChangeKind.None, await events.CollectAsync(TimeSpan.FromMilliseconds(500)));
+    }
+
+    private static string GitRoot(RepositoryWatcher watcher) => watcher.Roots.Single(root => root.Kind == WatchRootKind.Git).Path;
+
+    private static string Full(string path) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+
+    [Theory]
+    [InlineData("ordinary")]
+    [InlineData("linked")]
+    [InlineData("submodule")]
+    [InlineData("bare")]
+    public async Task Each_layout_watches_its_work_tree_and_git_roots(string kind)
+    {
+        var repository = await RepositoryAsync();
+        (string Path, bool IsWorkTree)[] expected;
+        RepositoryLayout layout;
+        switch (kind)
+        {
+            case "ordinary":
+                layout = await LayoutAsync(repository);
+                expected = [(repository, true), (Path.Combine(repository, ".git"), false)];
+                break;
+            case "linked":
+                var linked = Path.Combine(_environment.Root, "linked");
+                await _environment.GitAsync(repository, "worktree", "add", "-q", "-b", "side", linked);
+                layout = await LayoutAsync(linked);
+                expected = [(linked, true), (Path.Combine(repository, ".git"), false)];
+                break;
+            case "submodule":
+                var library = await RepositoryAsync("library");
+                await _environment.GitAsync(
+                    repository,
+                    "-c",
+                    "protocol.file.allow=always",
+                    "submodule",
+                    "add",
+                    "-q",
+                    library,
+                    "mod"
+                );
+                layout = await LayoutAsync(Path.Combine(repository, "mod"));
+                expected = [(Path.Combine(repository, "mod"), true), (Path.Combine(repository, ".git", "modules", "mod"), false)];
+                break;
+            default:
+                var bare = await _environment.InitRepositoryAsync("bare.git", "--bare");
+                layout = await LayoutAsync(bare);
+                expected = [(bare, false)];
+                break;
+        }
+
+        var (watcher, _) = Start(layout);
+
+        Assert.Equal(
+            expected.Select(root => (Full(root.Path), root.IsWorkTree)),
+            watcher.Roots.Select(root => (Full(root.Path), root.Kind == WatchRootKind.WorkTree))
+        );
+        Assert.Equal(watcher.Roots.Select(root => root.Path), watcher.WatchersForTest.Select(item => item.Path));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task An_overflow_is_reported_by_its_roots_kind(bool workTreeRoot)
+    {
+        var (watcher, events) = Start(await LayoutAsync(await RepositoryAsync()));
+        var root = watcher.Roots.Single(item => item.Kind == (workTreeRoot ? WatchRootKind.WorkTree : WatchRootKind.Git));
+
+        watcher.OverflowForTest(root.Path);
+
+        Assert.Equal(
+            workTreeRoot ? RepositoryChangeKind.WorkingTree : RepositoryChangeKind.Full,
+            await events.CollectAsync(TimeSpan.FromSeconds(1))
+        );
+    }
+
+    [Fact]
+    public async Task A_git_dir_path_is_classified_by_the_git_root_only()
+    {
+        var repository = await RepositoryAsync();
+        var (watcher, events) = Start(await LayoutAsync(repository));
+
+        await _environment.GitAsync(repository, "update-ref", "refs/heads/x", "HEAD");
+        var kinds = await events.CollectAsync(TimeSpan.FromSeconds(1));
+
+        Assert.Equal((RepositoryChangeKind.Refs, 1), (kinds & RepositoryChangeKind.Refs, events.Count));
+        Assert.True(watcher.WorkTreeGitPathsDroppedForTest > 0, "the work-tree root heard no path under .git");
+        Assert.Equal(0, watcher.WorkTreeGitPathsClassifiedForTest);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_terminal_error_restarts_a_root_and_asks_for_its_kind(bool workTreeRoot)
+    {
+        var repository = await RepositoryAsync();
+        var (watcher, events) = Start(await LayoutAsync(repository));
+        var root = watcher.Roots.Single(item => item.Kind == (workTreeRoot ? WatchRootKind.WorkTree : WatchRootKind.Git));
+
+        watcher.TerminalErrorForTest(root.Path);
+        var afterError = await events.CollectAsync(TimeSpan.FromSeconds(1));
+        if (workTreeRoot)
+            await File.WriteAllTextAsync(Path.Combine(repository, "a.txt"), "edited\n");
+        else
+            await _environment.GitAsync(repository, "branch", "after-restart");
+        var expectedAfter = workTreeRoot ? RepositoryChangeKind.WorkingTree : RepositoryChangeKind.Refs;
+        var afterEdit = await events.WaitForAsync(expectedAfter);
+
+        Assert.Equal(workTreeRoot ? RepositoryChangeKind.WorkingTree : RepositoryChangeKind.Full, afterError);
+        Assert.True(afterEdit.HasFlag(expectedAfter), afterEdit.ToString());
     }
 
     private static async Task WaitUntilAsync(Func<bool> condition)
@@ -538,7 +647,7 @@ public sealed class RepositoryWatcherTests : IDisposable
     public async Task An_error_the_file_system_watcher_raises_itself_is_handled_like_a_simulated_one(bool terminal)
     {
         var (watcher, events) = Start(await LayoutAsync(await RepositoryAsync()));
-        var root = watcher.Roots[^1];
+        var root = GitRoot(watcher);
         var before = Assert.Single(watcher.WatchersForTest, item => item.Path == root);
         Exception error = terminal ? new IOException("simulated terminal error") : new InternalBufferOverflowException();
 
@@ -566,7 +675,7 @@ public sealed class RepositoryWatcherTests : IDisposable
             _watchers.Add(watcher);
             watcher.Changed += (_, _) => Interlocked.Increment(ref counts[index]);
             watcher.Start();
-            var root = watcher.Roots[^1];
+            var root = GitRoot(watcher);
             var disposeAt = round % 8;
             Task? disposing = null;
 
