@@ -580,6 +580,94 @@ class ScenesBudgetProposeTests(unittest.TestCase):
         self.assertIn("usage:", result.stderr)
 
 
+HOSTED_BUDGETS = os.path.join(ROOT, "tests", "Darkraise.Win32UI.Scenes", "budgets.json")
+HOSTED_RESULTS = os.path.join(ROOT, "tests", "Darkraise.Win32UI.Scenes", "results.jsonl")
+FAMILY_25_MODEL_1 = "AMD64 Family 25 Model 1 Stepping 1, AuthenticAMD"
+FAMILY_25_MODEL_17 = "AMD64 Family 25 Model 17 Stepping 1, AuthenticAMD"
+FAMILY_26_MODEL_2 = "AMD64 Family 26 Model 2 Stepping 1, AuthenticAMD"
+
+
+def table(cards_frame, cards_action, list_frame, animation_frame, code_frame, code_action, grid_frame, grid_action):
+    return {
+        "cards-50": {"frame": cards_frame, "action": cards_action},
+        "list-scroll": {"frame": list_frame},
+        "animation": {"frame": animation_frame},
+        "code-edit-10mb": {"frame": code_frame, "action": code_action},
+        "grid-sort-100k": {"frame": grid_frame, "action": grid_action},
+    }
+
+
+class ScenesHostedBudgetsTests(unittest.TestCase):
+    def setUp(self):
+        with open(HOSTED_BUDGETS, encoding="utf-8") as f:
+            self.budgets = json.load(f)
+        with open(HOSTED_RESULTS, encoding="utf-8") as f:
+            self.lines = f.read().splitlines()
+        self.hosted = self.budgets["machines"]["hosted"]
+
+    def test_file_is_valid_and_shaped(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "line-1.json")
+            with open(path, "w", encoding="utf-8", newline="\n") as f:
+                f.write(self.lines[0])
+            result = subprocess.run([sys.executable, BUDGET, "check", path], capture_output=True, text=True, timeout=60)
+        self.assertIn(result.returncode, (0, 1), result.stderr)
+        self.assertEqual(self.budgets["schema"], 1)
+        self.assertEqual(list(self.budgets["machines"]), ["hosted"])
+        processors = self.hosted["processors"]
+        self.assertEqual(sorted(processors), [FAMILY_25_MODEL_1, FAMILY_25_MODEL_17, FAMILY_26_MODEL_2])
+        self.assertEqual(processors[FAMILY_25_MODEL_1]["lines"], [4, 7, 8, 9])
+        self.assertEqual(processors[FAMILY_25_MODEL_17]["lines"], [1, 2, 6, 10])
+        self.assertEqual(processors[FAMILY_26_MODEL_2]["lines"], [3, 5])
+        self.assertEqual(self.hosted["fallback"]["lines"], [1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
+
+    def test_goals(self):
+        self.assertEqual(
+            self.hosted["goals"],
+            {
+                "cards-50": {"frame": 16.7, "action": 16.7},
+                "list-scroll": {"frame": 16.7},
+                "animation": {"frame": 16.7},
+                "code-edit-10mb": {"frame": 16.7, "action": 16.7},
+                "grid-sort-100k": {"frame": 16.7, "action": 100},
+            },
+        )
+
+    def test_ceilings_follow_their_lines(self):
+        budget = load_budget()
+        entries = [(None, self.hosted["fallback"])]
+        entries += list(self.hosted["processors"].items())
+        for processor, entry in entries:
+            with self.subTest(processor=processor or "fallback"):
+                reports = []
+                for number in entry["lines"]:
+                    document = json.loads(self.lines[number - 1])
+                    budget.check_report(document)
+                    self.assertEqual(document["machine"], "hosted", number)
+                    if processor is not None:
+                        self.assertEqual(document["processor"], processor, number)
+                    reports.append(document)
+                self.assertEqual(entry["ceilings"], budget.ceilings(reports))
+
+    def test_first_ten_lines(self):
+        keep = load_keep()
+        for number, text in enumerate(self.lines[:10], start=1):
+            with self.subTest(line=number):
+                document = json.loads(text)
+                keep.check(document)
+                self.assertEqual(document["machine"], "hosted")
+                if number >= 2:
+                    self.assertEqual(document["commit"], "4066ca4e4f3ac48571251b9fb5af6cad911e4d15")
+
+    def test_spec_table(self):
+        processors = self.hosted["processors"]
+        self.assertEqual(processors[FAMILY_25_MODEL_17]["ceilings"], table(150.4, 138.8, 4.4, 7.0, 33.5, 13.0, 3.9, 49.0))
+        self.assertEqual(processors[FAMILY_26_MODEL_2]["ceilings"], table(109.8, 100.6, 2.6, 5.4, 24.9, 8.5, 3.3, 36.2))
+        widest = table(211.9, 197.3, 5.1, 9.1, 36.8, 13.3, 5.1, 61.8)
+        self.assertEqual(processors[FAMILY_25_MODEL_1]["ceilings"], widest)
+        self.assertEqual(self.hosted["fallback"]["ceilings"], widest)
+
+
 def script_of(step):
     """A step's script: the `run: |` block, or the text of a one-line `run:`."""
     block = step_script(step)
