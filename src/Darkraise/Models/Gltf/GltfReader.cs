@@ -66,7 +66,6 @@ public sealed class GltfReader : IModelReader
         CancellationToken cancellationToken
     )
     {
-
         // Each set is one more array per vertex: the cap bounds what one accessor named by many attributes can allocate.
         private const int MaxTexCoordSets = 8;
 
@@ -76,6 +75,7 @@ public sealed class GltfReader : IModelReader
         private readonly ModelBudget _budget = new(options.Limits);
         private GltfFiles _files = null!;
         private bool _morphTargets;
+        private long _reducedVertices;
         private GltfBuffers _buffers = null!;
 
         public Model Load()
@@ -95,17 +95,30 @@ public sealed class GltfReader : IModelReader
             ModelTexture[] textures = ReadTextures(images.Length, samplers);
             ModelMaterial[] materials = ReadMaterials(textures.Length);
             ModelMesh[] meshes = ReadMeshes(materials.Length);
-            ModelNode[] nodes = ReadNodes(meshes.Length);
+            ModelSkin[] skins = ReadSkins(Length(root, "nodes"));
+            ModelNode[] nodes = ReadNodes(meshes.Length, skins.Length);
+            CheckJoints(nodes, meshes, skins);
             int[] roots = ReadSceneRoots(nodes);
+            ModelAnimation[] animations = ReadAnimations(nodes);
             if (_morphTargets)
                 Note(ModelLoadNoteKind.SkippedMorphTargets, "Morph targets are not loaded; the model renders undeformed.");
-            NoteIfPresent("skins", ModelLoadNoteKind.SkippedSkin, "skins are not loaded yet; the model renders in its bind pose.");
-            NoteIfPresent("animations", ModelLoadNoteKind.SkippedAnimation, "animation clips are not loaded yet.");
+            if (_reducedVertices > 0)
+            {
+                Note(
+                    ModelLoadNoteKind.ReducedInfluences,
+                    _reducedVertices == 1
+                        ? "1 vertex had more than four joint influences; its strongest four were kept."
+                        : $"{_reducedVertices:N0} vertices had more than four joint influences; the strongest four of each were kept."
+                );
+            }
+
             NoteIfPresent("cameras", ModelLoadNoteKind.SkippedCamera, "cameras are not loaded.");
             return new Model
             {
                 Nodes = nodes,
                 SceneRoots = roots,
+                Skins = skins,
+                Animations = animations,
                 Meshes = meshes,
                 Materials = materials,
                 Textures = textures,
@@ -126,16 +139,25 @@ public sealed class GltfReader : IModelReader
         {
             foreach (JsonElement required in Array(root, "extensionsRequired"))
             {
-                string name = required.ValueKind == JsonValueKind.String ? required.GetString()! : throw Malformed("extensionsRequired holds a non-string.");
+                string name =
+                    required.ValueKind == JsonValueKind.String
+                        ? required.GetString()!
+                        : throw Malformed("extensionsRequired holds a non-string.");
                 if (!SupportedExtensions.Contains(name, StringComparer.Ordinal))
                     throw new UnsupportedModelExtensionException(name);
             }
 
             foreach (JsonElement used in Array(root, "extensionsUsed"))
             {
-                string name = used.ValueKind == JsonValueKind.String ? used.GetString()! : throw Malformed("extensionsUsed holds a non-string.");
+                string name =
+                    used.ValueKind == JsonValueKind.String
+                        ? used.GetString()!
+                        : throw Malformed("extensionsUsed holds a non-string.");
                 if (!SupportedExtensions.Contains(name, StringComparer.Ordinal))
-                    Note(ModelLoadNoteKind.IgnoredExtension, $"The optional extension '{name}' is not supported and was ignored.");
+                    Note(
+                        ModelLoadNoteKind.IgnoredExtension,
+                        $"The optional extension '{name}' is not supported and was ignored."
+                    );
             }
         }
 
@@ -177,7 +199,10 @@ public sealed class GltfReader : IModelReader
                 bool external = uri is not null && GltfFiles.DataUriMimeType(uri) is null;
                 mimeType = ModelFiles.Sniff(data) ?? mimeType;
                 if (data.Length > 0 && mimeType is not ("image/png" or "image/jpeg"))
-                    Note(ModelLoadNoteKind.UnsupportedImage, $"Image {images.Count} is {mimeType ?? "of an unknown type"}, neither PNG nor JPEG.");
+                    Note(
+                        ModelLoadNoteKind.UnsupportedImage,
+                        $"Image {images.Count} is {mimeType ?? "of an unknown type"}, neither PNG nor JPEG."
+                    );
                 images.Add(
                     new ModelImage
                     {
@@ -388,7 +413,221 @@ public sealed class GltfReader : IModelReader
                     ? Colors(colors, vertexCount)
                     : default,
                 Indices = indices,
+                Influences = Influences(attributes, vertexCount),
                 Material = Index(primitive, "material", materialCount),
+            };
+        }
+
+        // Every JOINTS_n with its WEIGHTS_n; a vertex keeps its four strongest influences, its weights summing to 1, and
+        // a joint without weight is joint 0, so no joint number past the skin's is ever followed.
+        private JointInfluences[] Influences(JsonElement attributes, int vertexCount)
+        {
+            var sets = new List<(float[] Joints, float[] Weights)>();
+            for (int set = 0; Index(attributes, $"JOINTS_{set}", _buffers.AccessorCount) is { } joints; set++)
+            {
+                if (set == MaxTexCoordSets)
+                {
+                    Note(ModelLoadNoteKind.SkippedAttribute, $"JOINTS_{set} and later joint sets were left out.");
+                    break;
+                }
+
+                int weights =
+                    Index(attributes, $"WEIGHTS_{set}", _buffers.AccessorCount)
+                    ?? throw Malformed($"JOINTS_{set} has no WEIGHTS_{set}.");
+                sets.Add((Attribute<float>(joints, vertexCount, "VEC4", 4), Attribute<float>(weights, vertexCount, "VEC4", 4)));
+            }
+
+            if (sets.Count == 0)
+                return [];
+            var result = new JointInfluences[vertexCount];
+            Span<(float Weight, ushort Joint)> all = stackalloc (float, ushort)[MaxTexCoordSets * 4];
+            Span<float> w = stackalloc float[4];
+            Span<ushort> j = stackalloc ushort[4];
+            for (int v = 0; v < vertexCount; v++)
+            {
+                int count = 0;
+                foreach ((float[] joints, float[] weights) in sets)
+                {
+                    for (int c = 0; c < 4; c++)
+                    {
+                        float weight = weights[(v * 4) + c];
+                        float joint = joints[(v * 4) + c];
+                        if (!(weight > 0))
+                            continue;
+                        if (joint < 0 || joint > ushort.MaxValue || joint != MathF.Floor(joint))
+                            throw Malformed($"joint number {joint} is not an unsigned integer.");
+                        all[count++] = (weight, (ushort)joint);
+                    }
+                }
+
+                if (count > 4)
+                {
+                    _reducedVertices++;
+                    all[..count].Sort((a, b) => b.Weight.CompareTo(a.Weight));
+                    count = 4;
+                }
+
+                float sum = 0;
+                for (int i = 0; i < count; i++)
+                    sum += all[i].Weight;
+                w.Clear();
+                j.Clear();
+                for (int i = 0; i < count; i++)
+                {
+                    w[i] = all[i].Weight / sum;
+                    j[i] = all[i].Joint;
+                }
+
+                result[v] = new JointInfluences(j[0], j[1], j[2], j[3], new Vector4(w[0], w[1], w[2], w[3]));
+            }
+
+            return result;
+        }
+
+        private ModelSkin[] ReadSkins(int nodeCount)
+        {
+            var skins = new List<ModelSkin>();
+            foreach (JsonElement skin in Array(root, "skins"))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var joints = new List<int>();
+                foreach (JsonElement joint in Array(skin, "joints"))
+                    joints.Add(IndexValue(joint, "joints", nodeCount));
+                if (joints.Count == 0)
+                    throw Malformed("a skin has no joints.");
+
+                var binds = new Matrix4x4[joints.Count];
+                if (Index(skin, "inverseBindMatrices", _buffers.AccessorCount) is { } accessor)
+                {
+                    (int count, string type) = _buffers.Describe(accessor);
+                    if (type != "MAT4" || count < joints.Count)
+                        throw Malformed($"accessor {accessor} does not hold {joints.Count} inverse bind matrices.");
+                    float[] values = _buffers.ReadFloats(accessor, 16);
+                    System
+                        .Runtime.InteropServices.MemoryMarshal.Cast<float, Matrix4x4>(values.AsSpan(0, joints.Count * 16))
+                        .CopyTo(binds);
+                }
+                else
+                {
+                    System.Array.Fill(binds, Matrix4x4.Identity);
+                }
+
+                skins.Add(
+                    new ModelSkin
+                    {
+                        Name = String(skin, "name"),
+                        Joints = [.. joints],
+                        InverseBindMatrices = binds,
+                        Skeleton = Index(skin, "skeleton", nodeCount),
+                    }
+                );
+            }
+
+            return [.. skins];
+        }
+
+        private static void CheckJoints(ModelNode[] nodes, ModelMesh[] meshes, ModelSkin[] skins)
+        {
+            foreach (ModelNode node in nodes)
+            {
+                if (node is not { Mesh: { } mesh, Skin: { } skin })
+                    continue;
+                int joints = skins[skin].Joints.Count;
+                foreach (MeshPrimitive primitive in meshes[mesh].Primitives)
+                {
+                    foreach (JointInfluences at in primitive.Influences.Span)
+                    {
+                        if (Math.Max(Math.Max(at.Joint0, at.Joint1), Math.Max(at.Joint2, at.Joint3)) >= joints)
+                            throw Malformed($"a vertex names a joint past its skin's {joints} joints.");
+                    }
+                }
+            }
+        }
+
+        private ModelAnimation[] ReadAnimations(ModelNode[] nodes)
+        {
+            var animations = new List<ModelAnimation>();
+            bool skippedWeights = false;
+            bool skippedMatrix = false;
+            foreach (JsonElement animation in Array(root, "animations"))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                JsonElement[] samplers = [.. Array(animation, "samplers")];
+                var channels = new List<AnimationChannel>();
+                foreach (JsonElement channel in Array(animation, "channels"))
+                {
+                    JsonElement target = GltfJson.Object(channel, "target");
+                    string path = String(target, "path") ?? throw Malformed("an animation channel has no target path.");
+                    int sampler = RequiredIndex(channel, "sampler", samplers.Length);
+                    if (Index(target, "node", nodes.Length) is not { } node)
+                        continue;
+                    AnimationPath? kind = path switch
+                    {
+                        "translation" => AnimationPath.Translation,
+                        "rotation" => AnimationPath.Rotation,
+                        "scale" => AnimationPath.Scale,
+                        _ => null,
+                    };
+                    if (kind is null)
+                    {
+                        skippedWeights |= path == "weights";
+                        if (path != "weights")
+                            Note(ModelLoadNoteKind.SkippedAnimation, $"An animation channel's path '{path}' is not played.");
+                        continue;
+                    }
+
+                    if (nodes[node].Rest is null)
+                    {
+                        skippedMatrix = true;
+                        continue;
+                    }
+
+                    channels.Add(Channel(samplers[sampler], node, kind.Value));
+                }
+
+                animations.Add(new ModelAnimation { Name = String(animation, "name"), Channels = [.. channels] });
+            }
+
+            if (skippedWeights)
+                Note(ModelLoadNoteKind.SkippedAnimation, "Animation channels of morph target weights are not played.");
+            if (skippedMatrix)
+                Note(ModelLoadNoteKind.SkippedAnimation, "Animation channels of nodes given as a matrix are not played.");
+            return [.. animations];
+        }
+
+        private AnimationChannel Channel(JsonElement sampler, int node, AnimationPath path)
+        {
+            AnimationInterpolation interpolation = (String(sampler, "interpolation") ?? "LINEAR") switch
+            {
+                "LINEAR" => AnimationInterpolation.Linear,
+                "STEP" => AnimationInterpolation.Step,
+                "CUBICSPLINE" => AnimationInterpolation.CubicSpline,
+                string other => throw Malformed($"interpolation '{other}' is not glTF's."),
+            };
+            int input = RequiredIndex(sampler, "input", _buffers.AccessorCount);
+            int output = RequiredIndex(sampler, "output", _buffers.AccessorCount);
+            (int keys, string inputType) = _buffers.Describe(input);
+            if (inputType != "SCALAR")
+                throw Malformed($"animation input accessor {input} is {inputType}.");
+            float[] times = _buffers.ReadFloats(input, 1);
+            for (int k = 1; k < times.Length; k++)
+            {
+                if (!(times[k] > times[k - 1]))
+                    throw Malformed($"animation input accessor {input} does not increase.");
+            }
+
+            int width = path == AnimationPath.Rotation ? 4 : 3;
+            (int count, string outputType) = _buffers.Describe(output);
+            int perKey = interpolation == AnimationInterpolation.CubicSpline ? 3 : 1;
+            if (outputType != $"VEC{width}" || count != keys * perKey)
+                throw Malformed($"animation output accessor {output} does not hold {keys * perKey} {path} values.");
+            return new AnimationChannel
+            {
+                Node = node,
+                Path = path,
+                Interpolation = interpolation,
+                Times = times,
+                Values = _buffers.ReadFloats(output, width),
             };
         }
 
@@ -402,9 +641,14 @@ public sealed class GltfReader : IModelReader
             var triangles = new uint[count * 3];
             for (int i = 0; i < count; i++)
             {
-                (uint a, uint b, uint c) = mode == 5
-                    ? (i % 2 == 0 ? (vertices[i], vertices[i + 1], vertices[i + 2]) : (vertices[i + 1], vertices[i], vertices[i + 2]))
-                    : (vertices[0], vertices[i + 1], vertices[i + 2]);
+                (uint a, uint b, uint c) =
+                    mode == 5
+                        ? (
+                            i % 2 == 0
+                                ? (vertices[i], vertices[i + 1], vertices[i + 2])
+                                : (vertices[i + 1], vertices[i], vertices[i + 2])
+                        )
+                        : (vertices[0], vertices[i + 1], vertices[i + 2]);
                 triangles[i * 3] = a;
                 triangles[(i * 3) + 1] = b;
                 triangles[(i * 3) + 2] = c;
@@ -414,6 +658,9 @@ public sealed class GltfReader : IModelReader
         }
 
         private T[] Attribute<T>(int accessor, int vertexCount, string type)
+            where T : struct => Attribute<T>(accessor, vertexCount, type, type[^1] - '0');
+
+        private T[] Attribute<T>(int accessor, int vertexCount, string type, int components)
             where T : struct
         {
             (int count, string actual) = _buffers.Describe(accessor);
@@ -421,7 +668,6 @@ public sealed class GltfReader : IModelReader
                 throw Malformed($"accessor {accessor} has {count} elements; the primitive has {vertexCount} vertices.");
             if (actual != type)
                 throw Malformed($"accessor {accessor} is {actual}, not {type}.");
-            int components = type[^1] - '0';
             return System
                 .Runtime.InteropServices.MemoryMarshal.Cast<float, T>(_buffers.ReadFloats(accessor, components))
                 .ToArray();
@@ -439,7 +685,7 @@ public sealed class GltfReader : IModelReader
             return rgba;
         }
 
-        private ModelNode[] ReadNodes(int meshCount)
+        private ModelNode[] ReadNodes(int meshCount, int skinCount)
         {
             JsonElement[] elements = [.. Array(root, "nodes")];
             var parents = new int[elements.Length];
@@ -480,7 +726,9 @@ public sealed class GltfReader : IModelReader
                     Parent = parents[i],
                     Children = children[i],
                     LocalTransform = Transform(elements[i]),
+                    Rest = Rest(elements[i]),
                     Mesh = Index(elements[i], "mesh", meshCount),
+                    Skin = Index(elements[i], "skin", skinCount),
                 };
             }
 
@@ -511,12 +759,19 @@ public sealed class GltfReader : IModelReader
                 );
             }
 
-            Vector3 scale = GltfJson.Vector3(node, "scale", System.Numerics.Vector3.One);
+            return Rest(node)!.Value.ToMatrix();
+        }
+
+        private static NodeTransform? Rest(JsonElement node)
+        {
+            if (Floats(node, "matrix", 16) is not null)
+                return null;
             Vector4 rotation = GltfJson.Vector4(node, "rotation", new Vector4(0, 0, 0, 1));
-            Vector3 translation = GltfJson.Vector3(node, "translation", System.Numerics.Vector3.Zero);
-            return Matrix4x4.CreateScale(scale)
-                * Matrix4x4.CreateFromQuaternion(new Quaternion(rotation.X, rotation.Y, rotation.Z, rotation.W))
-                * Matrix4x4.CreateTranslation(translation);
+            return new NodeTransform(
+                GltfJson.Vector3(node, "translation", System.Numerics.Vector3.Zero),
+                new Quaternion(rotation.X, rotation.Y, rotation.Z, rotation.W),
+                GltfJson.Vector3(node, "scale", System.Numerics.Vector3.One)
+            );
         }
 
         private int[] ReadSceneRoots(ModelNode[] nodes)

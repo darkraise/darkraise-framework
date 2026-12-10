@@ -33,6 +33,9 @@ public sealed class MeshPrimitive
     /// <summary>The vertex colours (linear RGBA, alpha 1 when the file has none), or empty.</summary>
     public ReadOnlyMemory<Vector4> Colors { get; init; }
 
+    /// <summary>The vertices' joint influences, or empty when the primitive is not skinned.</summary>
+    public ReadOnlyMemory<JointInfluences> Influences { get; init; }
+
     /// <summary>Three vertex indices per triangle, each less than the number of positions.</summary>
     public ReadOnlyMemory<uint> Indices { get; init; }
 

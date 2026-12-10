@@ -22,10 +22,10 @@ public enum ModelLoadNoteKind
     /// <summary>A primitive that is not made of triangles (points or lines), left out.</summary>
     SkippedPrimitive,
 
-    /// <summary>Skins, which this reader does not load yet; the model renders in its bind pose.</summary>
+    /// <summary>Skins, or a skin's part, that the reader does not load; the model renders in its bind pose.</summary>
     SkippedSkin,
 
-    /// <summary>Animation clips, which this reader does not load yet.</summary>
+    /// <summary>Animation clips, or a clip's channels, that the reader does not load.</summary>
     SkippedAnimation,
 
     /// <summary>A vertex attribute past what the reader keeps, such as a ninth texture coordinate set.</summary>
@@ -45,4 +45,7 @@ public enum ModelLoadNoteKind
 
     /// <summary>An image the renderer could not decode; the materials using it are drawn without it.</summary>
     UndecodableImage,
+
+    /// <summary>Vertices with more than four joint influences, reduced to their strongest four.</summary>
+    ReducedInfluences,
 }

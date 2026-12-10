@@ -19,4 +19,13 @@ public sealed class ModelNode
 
     /// <summary>The index of the mesh the node places, or null.</summary>
     public int? Mesh { get; init; }
+
+    /// <summary>
+    /// The transform's translation, rotation and scale, which animation channels replace; null when the file gave a
+    /// matrix, which no channel may move.
+    /// </summary>
+    public NodeTransform? Rest { get; init; }
+
+    /// <summary>The index of the skin that deforms the node's mesh, or null.</summary>
+    public int? Skin { get; init; }
 }

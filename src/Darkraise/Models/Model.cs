@@ -27,6 +27,12 @@ public sealed class Model
     /// <summary>Every image; textures refer to them by index.</summary>
     public IReadOnlyList<ModelImage> Images { get; init; } = [];
 
+    /// <summary>Every skin; nodes refer to them by index.</summary>
+    public IReadOnlyList<ModelSkin> Skins { get; init; } = [];
+
+    /// <summary>Every animation clip.</summary>
+    public IReadOnlyList<ModelAnimation> Animations { get; init; } = [];
+
     /// <summary>What the reader skipped or ignored, and why.</summary>
     public ModelLoadReport Report { get; init; } = ModelLoadReport.Empty;
 

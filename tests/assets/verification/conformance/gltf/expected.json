@@ -23,9 +23,7 @@
         1.0,
         0.0
       ],
-      "notes": [
-        "SkippedAnimation"
-      ]
+      "notes": []
     },
     {
       "id": "Box/glTF",
@@ -352,10 +350,7 @@
         2.0,
         0.0
       ],
-      "notes": [
-        "SkippedAnimation",
-        "SkippedSkin"
-      ]
+      "notes": []
     },
     {
       "id": "SimpleSparseAccessor/glTF",
