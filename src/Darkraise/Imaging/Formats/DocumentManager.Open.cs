@@ -275,7 +275,7 @@ namespace Darkraise.Imaging.Documents
                                     converted = new ImportWarning(
                                         ImportWarningKind.ProfileConverted,
                                         $"'{Path.GetFileName(path)}' was converted from its embedded profile "
-                                            + $"'{profile.Description}' to sRGB."
+                                            + $"'{ProfileText.Printable(profile.Description)}' to sRGB."
                                     );
                                 }
                             }

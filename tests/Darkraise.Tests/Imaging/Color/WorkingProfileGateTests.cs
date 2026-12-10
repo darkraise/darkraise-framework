@@ -81,6 +81,26 @@ public sealed class WorkingProfileGateTests
     }
 
     [Fact]
+    public async Task A_refusal_names_the_profile_without_its_control_characters()
+    {
+        byte[] icc = IccProfileBuilder
+            .Gray(2.2)
+            .WithTag("desc", IccProfileBuilder.MultiLocalizedTag("forged\n[ERROR] \u001b[31mred"))
+            .Build();
+        Assert.Contains('\n', ColorProfile.Parse(icc).Description);
+
+        await using var engine = NewEngine();
+        var refused = Assert.Throws<UnsupportedFormatException>(() => engine.Color.RegisterProfile(icc));
+        Assert.DoesNotContain(refused.Message, char.IsControl);
+        Assert.Contains("'forged?[ERROR] ?[31mred'", refused.Message);
+
+        var document = await NewDocument(engine);
+        var assign = await document.ExecuteAsync(new AssignProfileCommand(ColorProfile.Parse(icc)), null, Ct);
+        Assert.False(assign.Succeeded);
+        Assert.DoesNotContain(assign.Failure!.Message, char.IsControl);
+    }
+
+    [Fact]
     public async Task A_dfp_with_a_non_matrix_profile_opens_on_srgb()
     {
         byte[][] profiles =
