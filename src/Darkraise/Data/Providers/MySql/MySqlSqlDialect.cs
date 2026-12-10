@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text;
@@ -143,10 +144,15 @@ internal sealed class MySqlSqlDialect : SqlDialect
             : null;
 
     /// <inheritdoc/>
-    /// <remarks>MySQL refuses a bare default on a TEXT, BLOB or JSON column (error 1101) and takes an expression there.</remarks>
+    /// <remarks>
+    /// MySQL takes a bare literal default except on a TEXT, BLOB or JSON column (error 1101), and any other expression
+    /// (a function such as <c>UTC_TIMESTAMP(6)</c>) only in parentheses.
+    /// </remarks>
     public override string ColumnDefault(string storeType, string sql) =>
-        MySqlTypeNames.Normalize(storeType)
-            is "tinytext"
+        IsBareLiteral(sql)
+        && MySqlTypeNames.Normalize(storeType)
+            is not (
+                "tinytext"
                 or "text"
                 or "mediumtext"
                 or "longtext"
@@ -155,8 +161,44 @@ internal sealed class MySqlSqlDialect : SqlDialect
                 or "mediumblob"
                 or "longblob"
                 or "json"
-            ? "DEFAULT (" + sql + ")"
-            : "DEFAULT " + sql;
+            )
+            ? "DEFAULT " + sql
+            : "DEFAULT (" + sql + ")";
+
+    private static readonly SearchValues<char> HexDigits = SearchValues.Create("0123456789abcdefABCDEF");
+
+    // A number, a quoted string with no backslash, a hexadecimal literal, NULL, TRUE or FALSE.
+    private static bool IsBareLiteral(string sql)
+    {
+        ReadOnlySpan<char> text = sql.AsSpan().Trim();
+        if (
+            text.Equals("NULL", StringComparison.OrdinalIgnoreCase)
+            || text.Equals("TRUE", StringComparison.OrdinalIgnoreCase)
+            || text.Equals("FALSE", StringComparison.OrdinalIgnoreCase)
+        )
+            return true;
+        if (text.Length >= 2 && text[0] == '\'' && text[^1] == '\'')
+        {
+            ReadOnlySpan<char> inner = text[1..^1];
+            for (int i = 0; i < inner.Length; i++)
+            {
+                if (inner[i] == '\\' || (inner[i] == '\'' && (++i == inner.Length || inner[i] != '\'')))
+                    return false;
+            }
+            return true;
+        }
+        if (text.Length > 2 && text[0] == '0' && text[1] is 'x' or 'X')
+            return !text[2..].ContainsAnyExcept(HexDigits);
+        if (text.Length > 0 && text[0] is '-' or '+')
+            text = text[1..];
+        int dot = text.IndexOf('.');
+        ReadOnlySpan<char> whole = dot < 0 ? text : text[..dot];
+        ReadOnlySpan<char> fraction = dot < 0 ? "0" : text[(dot + 1)..];
+        return whole.Length > 0
+            && fraction.Length > 0
+            && !whole.ContainsAnyExceptInRange('0', '9')
+            && !fraction.ContainsAnyExceptInRange('0', '9');
+    }
 
     /// <inheritdoc/>
     public override string LastInsertedKey => "LAST_INSERT_ID()";
