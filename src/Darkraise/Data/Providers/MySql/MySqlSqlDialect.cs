@@ -143,7 +143,23 @@ internal sealed class MySqlSqlDialect : SqlDialect
             : null;
 
     /// <inheritdoc/>
-    public override string ColumnDefault(string storeType, string sql) => throw Unsupported("column defaults");
+    /// <remarks>MySQL refuses a bare default on a TEXT, BLOB or JSON column (error 1101) and takes an expression there.</remarks>
+    public override string ColumnDefault(string storeType, string sql) =>
+        MySqlTypeNames.Normalize(storeType)
+            is "tinytext"
+                or "text"
+                or "mediumtext"
+                or "longtext"
+                or "tinyblob"
+                or "blob"
+                or "mediumblob"
+                or "longblob"
+                or "json"
+            ? "DEFAULT (" + sql + ")"
+            : "DEFAULT " + sql;
+
+    /// <inheritdoc/>
+    public override string LastInsertedKey => "LAST_INSERT_ID()";
 
     /// <inheritdoc/>
     /// <exception cref="ArgumentException"><paramref name="collation"/> is not a bare collation name.</exception>

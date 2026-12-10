@@ -1,6 +1,7 @@
 #if DATA_DRIVER_POSTGRES
 using System.Diagnostics;
 using Darkraise.Data.Drivers;
+using Darkraise.Data.Testing.Behaviour.Orm;
 
 namespace Darkraise.Data.Testing.Behaviour.Postgres;
 

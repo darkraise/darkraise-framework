@@ -38,7 +38,9 @@ internal sealed class SaveCommand(
     ParameterSource[] sources,
     int[] returning,
     long estimatedBytes,
-    bool keyFromInsertId = false
+    bool keyFromInsertId = false,
+    string? readBackSql = null,
+    int[]? readBackParameters = null
 )
 {
     public InternalEntry Entry { get; } = entry;
@@ -52,6 +54,16 @@ internal sealed class SaveCommand(
     public SaveKind Kind { get; } = kind;
 
     public string Sql { get; } = sql;
+
+    /// <summary>
+    /// The select that reads <see cref="Returning"/> back from the row the statement wrote, sent right after it in the
+    /// same batch, for a database that reads nothing back in the writing statement (spec §3.6); null when the statement
+    /// reads its values back itself, or reads none.
+    /// </summary>
+    public string? ReadBackSql { get; } = readBackSql;
+
+    /// <summary>The statements the command sends: the statement, and its <see cref="ReadBackSql"/> when it has one.</summary>
+    public int Statements => ReadBackSql is null ? 1 : 2;
 
     /// <summary>The property indexes read back, in the order of the RETURNING list.</summary>
     public int[] Returning { get; } = returning;
@@ -120,11 +132,30 @@ internal sealed class SaveCommand(
         {
             if (SourceOf(i) is { } source && source.Command >= inlinedFrom && source.Command < inlinedTo)
                 continue;
-            if (sources[i] == ParameterSource.Current && !IsNulled(i) && SourceOf(i) is null && CarriedAt(i) < 0)
-                Tracker.Write(Entry, parameters[i], writer);
-            else
-                Sent(i, readBack).WriteTo(writer);
+            WriteParameter(writer, readBack, i);
         }
+    }
+
+    /// <summary>
+    /// Appends the parameters of <see cref="ReadBackSql"/>: the key values the statement itself sends, in key order.
+    /// </summary>
+    public void WriteReadBackParameters(ParameterWriter writer, ScalarValue[]?[] readBack)
+    {
+        foreach (int parameter in readBackParameters ?? [])
+            WriteParameter(writer, readBack, parameter);
+    }
+
+    private void WriteParameter(ParameterWriter writer, ScalarValue[]?[] readBack, int parameter)
+    {
+        if (
+            sources[parameter] == ParameterSource.Current
+            && !IsNulled(parameter)
+            && SourceOf(parameter) is null
+            && CarriedAt(parameter) < 0
+        )
+            Tracker.Write(Entry, parameters[parameter], writer);
+        else
+            Sent(parameter, readBack).WriteTo(writer);
     }
 
     /// <summary>
@@ -510,14 +541,23 @@ internal static class SaveCommandBuilder
                 exception
             );
         }
-        if (dialect.SupportsReturning)
+        if (dialect.SupportsReturning || returning.Count == 0)
             return new SaveCommand(entry, tracker, kind, sql, parameters, sources, [.. returning], sizer.Bytes);
-        // Without RETURNING only an integer key the insert generates is read back, from the statement's own answer.
-        bool generatedKey =
-            kind == SaveKind.Insert
-            && keys == 1
-            && returning.Contains(0)
-            && properties[0].Kind is ScalarKind.Int16 or ScalarKind.Int32 or ScalarKind.Int64;
+        // Without RETURNING an integer key the insert generates is the statement's own answer; any other value comes from a
+        // select of the written row in the same batch (spec §3.6). The model rules let only a sole key be generated.
+        bool insertedKey = kind == SaveKind.Insert && returning.Contains(0);
+        if (insertedKey && returning.Count == 1 && properties[0].Kind is ScalarKind.Int16 or ScalarKind.Int32 or ScalarKind.Int64)
+            return new SaveCommand(entry, tracker, kind, sql, parameters, sources, [0], sizer.Bytes, keyFromInsertId: true);
+        int[] keyParameters = insertedKey ? [] : [.. Enumerable.Range(0, keys).Select(key => KeyParameter(parameters, key))];
+        ulong[] read = new ulong[entry.ToWrite.Length];
+        foreach (int property in returning)
+            read[property >> 6] |= 1UL << (property & 63);
+        string select = cache.GetOrAdd(
+            type,
+            StatementForm.ReadBack,
+            read,
+            () => ReadBackText(dialect, type, returning, insertedKey)
+        );
         return new SaveCommand(
             entry,
             tracker,
@@ -525,9 +565,29 @@ internal static class SaveCommandBuilder
             sql,
             parameters,
             sources,
-            generatedKey ? [0] : [],
+            [.. returning],
             sizer.Bytes,
-            generatedKey
+            readBackSql: select,
+            readBackParameters: keyParameters
+        );
+    }
+
+    // The parameter that sends key property `key`: an insert writes it, an update finds its row by it.
+    private static int KeyParameter(int[] parameters, int key) =>
+        Array.IndexOf(parameters, key) is >= 0 and int at
+            ? at
+            : throw new UnreachableException("A statement that reads values back without its key generated sends the key.");
+
+    private static string ReadBackText(SqlDialect dialect, RuntimeEntityType type, List<int> returning, bool insertedKey)
+    {
+        SqlColumn Column(RuntimeProperty property) => new(property.Column, property.StoreType, property.Kind);
+        return dialect.Generate(
+            new ReadBackStatement(
+                new SqlTable(type.Schema, type.Table),
+                [.. returning.Select(i => Column(type.Properties[i]))],
+                [.. type.RequiredKey.Properties.Select(Column)],
+                insertedKey
+            )
         );
     }
 

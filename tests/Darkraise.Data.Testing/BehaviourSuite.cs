@@ -15,6 +15,14 @@ public static class BehaviourSuite
         Neutral(Behaviour.Orm.Scope.Round_trip_through_scope),
         Neutral(Behaviour.Orm.Model.Entities_round_trip_through_the_binders),
         Neutral(Behaviour.Orm.Model.Narrowing_enums_out_of_range_throw),
+        Neutral(Behaviour.Orm.Saving.Insert_reads_back_keys_and_defaults),
+        Neutral(Behaviour.Orm.Saving.Guid_key_inserted_as_assigned),
+        Neutral(Behaviour.Orm.Saving.Generated_on_update_read_back),
+        Neutral(Behaviour.Orm.Saving.Update_sets_only_the_changed_column),
+        Neutral(Behaviour.Orm.Saving.Delete_then_insert_same_unique_value),
+        Neutral(Behaviour.Orm.Saving.Find_selects_and_tracks),
+        Neutral(Behaviour.Orm.Saving.Defaults_only_insert),
+        Neutral(Behaviour.Orm.Saving.Graph_with_generated_keys),
 #endif
 #if DATA_DRIVER_POSTGRES
         Test(Connecting.Opens_from_options_string_and_uri, "postgres"),
@@ -157,14 +165,7 @@ public static class BehaviourSuite
         Test(Readme.Sample, "postgres"),
         // Qualified: Darkraise.Data.Testing.Model, the namespace, would hide the class.
         Test(CastRule.Every_kind_round_trips_under_its_store_types, "postgres"),
-        Test(Saving.Insert_reads_back_keys_and_defaults, "postgres"),
-        Test(Saving.Guid_key_inserted_as_assigned, "postgres"),
-        Test(Saving.Generated_on_update_read_back, "postgres"),
-        Test(Saving.Update_sets_only_the_changed_column, "postgres"),
-        Test(Saving.Delete_then_insert_same_unique_value, "postgres"),
-        Test(Saving.Find_selects_and_tracks, "postgres"),
         Test(Saving.Cast_columns_round_trip, "postgres"),
-        Test(Saving.Defaults_only_insert, "postgres"),
         Test(Saving.Schemas_are_dropped, "postgres"),
         Test(SavingFailures.Zero_row_update_commits_nothing, "postgres"),
         Test(SavingFailures.Unique_violation_commits_nothing, "postgres"),
@@ -454,6 +455,7 @@ public static class BehaviourSuite
 #endif
 #if DATA_DRIVER_MYSQL
         Test(Behaviour.MySql.Connecting.Mysql_connecting_select_one_from_options_and_string, "mysql"),
+        Test(Behaviour.MySql.Saving.Mysql_saving_failed_read_back_commits_nothing, "mysql"),
         Test(Behaviour.MySql.Connecting.Mysql_connecting_init_connect_autocommit_is_overridden, "mysql"),
         Test(Behaviour.MySql.Executing.Mysql_executing_select_and_parameters, "mysql"),
         Test(Behaviour.MySql.Preparing.Mysql_preparing_every_statement_is_prepared, "mysql"),
