@@ -27,8 +27,16 @@ ARGS_PATTERN = "^([a-z0-9][a-z0-9-]*(,[a-z0-9][a-z0-9-]*)*)?( ?--frames [0-9]+)?
 
 
 KEEP = os.path.join(ROOT, "tools", "scenes", "keep.py")
+BUDGET = os.path.join(ROOT, "tools", "scenes", "budget.py")
 CATALOG = os.path.join(ROOT, "tests", "Darkraise.Win32UI.Scenes", "Scenes", "SceneCatalog.cs")
 SCENE_FRAMES = (("cards-50", 200), ("list-scroll", 200), ("animation", 200), ("code-edit-10mb", 50), ("grid-sort-100k", 50))
+BUDGETED_COUNTERS = (
+    ("cards-50", ("frame", "action")),
+    ("list-scroll", ("frame",)),
+    ("animation", ("frame",)),
+    ("code-edit-10mb", ("frame", "action")),
+    ("grid-sort-100k", ("frame", "action")),
+)
 
 
 class StubDotnetTestCase(unittest.TestCase):
@@ -228,6 +236,213 @@ class ScenesKeepTests(StubDotnetTestCase):
         self.assertEqual([(scene_id, int(frames)) for scene_id, frames in catalog], list(keep.DEFAULT_FRAMES.items()))
         self.assertEqual(list(keep.DEFAULT_FRAMES.items()), list(SCENE_FRAMES))
         self.assertEqual(keep.DEFAULT_WARMUP, 30)
+
+
+def load_budget():
+    spec = importlib.util.spec_from_file_location("scenes_budget", BUDGET)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def budgets(ceiling=10.0, goal=8.0, processors=("Example CPU",), fallback=True):
+    def values(value):
+        return {scene_id: {counter: value for counter in counters} for scene_id, counters in BUDGETED_COUNTERS}
+
+    def entry():
+        return {"lines": [1, 2], "ceilings": values(ceiling)}
+
+    hosted = {"goals": values(goal), "processors": {name: entry() for name in processors}}
+    if fallback:
+        hosted["fallback"] = entry()
+    return {"schema": 1, "machines": {"hosted": hosted}}
+
+
+def run_check(directory, report, budgets):
+    """Writes the report and the budgets (a document, raw text, or None for no file) and runs `budget.py check`."""
+
+    def write(name, document):
+        path = os.path.join(directory, name)
+        if document is None:
+            return path
+        with open(path, "w", encoding="utf-8", newline="\n") as f:
+            if isinstance(document, str):
+                f.write(document)
+            else:
+                json.dump(document, f, indent=2)
+        return path
+
+    report_path = write("report.json", report)
+    budgets_path = write("budgets.json", budgets)
+    return subprocess.run(
+        [sys.executable, BUDGET, "check", report_path, "--budgets", budgets_path],
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+
+
+def with_median(document, scene_id, counter, median):
+    scene_of(document, scene_id)[counter]["median"] = median
+    return document
+
+
+class ScenesBudgetCheckTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+
+    def check(self, report_document, budgets_document):
+        return run_check(tempfile.mkdtemp(dir=self.temp.name), report_document, budgets_document)
+
+    def test_within(self):
+        result = self.check(report(), budgets(ceiling=10.0, goal=8.0))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stderr, "")
+        self.assertEqual(
+            result.stdout.splitlines(),
+            [
+                "ceilings: Example CPU",
+                "cards-50 frame median 6.000 ceiling 10.0 within goal 8.0 met",
+                "cards-50 action median 2.500 ceiling 10.0 within goal 8.0 met",
+                "list-scroll frame median 6.000 ceiling 10.0 within goal 8.0 met",
+                "animation frame median 6.000 ceiling 10.0 within goal 8.0 met",
+                "code-edit-10mb frame median 6.000 ceiling 10.0 within goal 8.0 met",
+                "code-edit-10mb action median 2.500 ceiling 10.0 within goal 8.0 met",
+                "grid-sort-100k frame median 6.000 ceiling 10.0 within goal 8.0 met",
+                "grid-sort-100k action median 2.500 ceiling 10.0 within goal 8.0 met",
+                "goals: met",
+                "budget: within",
+            ],
+        )
+
+    def test_fallback(self):
+        result = self.check(report(), budgets(processors=()))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        lines = result.stdout.splitlines()
+        self.assertEqual(lines[0], "ceilings: fallback (no set for Example CPU)")
+        self.assertEqual(lines[-1], "budget: within (fallback)")
+
+    def test_over_one_ceiling(self):
+        result = self.check(with_median(report(), "grid-sort-100k", "frame", 10.5), budgets(ceiling=10.0, goal=20.0))
+        self.assertEqual(result.returncode, 1, result.stderr)
+        lines = result.stdout.splitlines()
+        self.assertIn("grid-sort-100k frame median 10.500 ceiling 10.0 over goal 20.0 met", lines)
+        self.assertEqual(lines[-1], "budget: over 1")
+
+    def test_equal_is_within_and_met(self):
+        result = self.check(with_median(report(), "cards-50", "frame", 10.0), budgets(ceiling=10.0, goal=10.0))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        line = next(line for line in result.stdout.splitlines() if line.startswith("cards-50 frame "))
+        self.assertTrue(line.endswith("ceiling 10.0 within goal 10.0 met"), line)
+
+    def test_rounding_does_not_hide_over(self):
+        document = budgets(ceiling=10.0, goal=8.0)
+        document["machines"]["hosted"]["processors"]["Example CPU"]["ceilings"]["list-scroll"]["frame"] = 3.9
+        result = self.check(with_median(report(), "list-scroll", "frame", 3.93), document)
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("list-scroll frame median 3.930 ceiling 3.9 over goal 8.0 met", result.stdout.splitlines())
+
+    def test_goal_missed_alone_passes(self):
+        document = report()
+        for scene_id, _ in SCENE_FRAMES:
+            if scene_id != "cards-50":
+                with_median(document, scene_id, "frame", 4.0)
+        result = self.check(document, budgets(ceiling=10.0, goal=5.0))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        lines = result.stdout.splitlines()
+        cards = next(line for line in lines if line.startswith("cards-50 frame "))
+        self.assertTrue(cards.endswith("goal 5.0 missed"), cards)
+        self.assertIn("goals: missed 1", lines)
+        self.assertEqual(lines[-1], "budget: within")
+
+    def test_refusals(self):
+        def changed_report(edit):
+            document = report()
+            edit(document)
+            return document
+
+        def changed_budgets(edit, **options):
+            document = budgets(**options)
+            edit(document)
+            return document
+
+        def hosted(document):
+            return document["machines"]["hosted"]
+
+        def processor_ceilings(document):
+            return hosted(document)["processors"]["Example CPU"]["ceilings"]
+
+        def processor_entry(document):
+            return hosted(document)["processors"]["Example CPU"]
+
+        def second_machine(document):
+            other = json.loads(json.dumps(hosted(document)))
+            del other["goals"]
+            document["machines"]["other"] = other
+
+        good = budgets()
+        rows = [
+            ("jit build", changed_report(lambda d: d.update(build="jit")), good),
+            ("no report", None, good),
+            ("short scene", changed_report(lambda d: scene_of(d, "cards-50").update(frames=3)), good),
+            ("missing scene", changed_report(lambda d: d.update(scenes=[s for s in d["scenes"] if s["id"] != "animation"])), good),
+            ("failed scene", changed_report(lambda d: scene_of(d, "code-edit-10mb").update(failed=True, error="boom")), good),
+            ("no machine set", changed_report(lambda d: d.update(machine="owner-pc")), good),
+            ("no processor set", changed_report(lambda d: d.update(processor="Other CPU")), budgets(fallback=False)),
+            ("no processor key", changed_report(lambda d: d.pop("processor")), good),
+            ("empty processor", changed_report(lambda d: d.update(processor="")), good),
+            ("blank processor", changed_report(lambda d: d.update(processor="  ")), good),
+            ("no median", changed_report(lambda d: scene_of(d, "grid-sort-100k")["action"].pop("median")), good),
+            ("text median", changed_report(lambda d: with_median(d, "cards-50", "frame", "6")), good),
+            ("boolean median", changed_report(lambda d: with_median(d, "cards-50", "frame", True)), good),
+            ("negative median", changed_report(lambda d: with_median(d, "cards-50", "frame", -1)), good),
+            ("no budgets", report(), None),
+            ("budgets not JSON", report(), "not json"),
+            ("schema 2", report(), changed_budgets(lambda d: d.update(schema=2))),
+            ("goals without a scene", report(), changed_budgets(lambda d: hosted(d)["goals"].pop("animation"))),
+            ("ceilings without a counter", report(), changed_budgets(lambda d: processor_ceilings(d)["cards-50"].pop("action"))),
+            ("ceilings with an extra counter", report(), changed_budgets(lambda d: processor_ceilings(d)["list-scroll"].update(action=1.0))),
+            ("zero ceiling", report(), changed_budgets(lambda d: processor_ceilings(d)["cards-50"].update(frame=0))),
+            ("negative goal", report(), changed_budgets(lambda d: hosted(d)["goals"]["cards-50"].update(frame=-1))),
+            ("text ceiling", report(), changed_budgets(lambda d: processor_ceilings(d)["cards-50"].update(frame="10"))),
+            ("boolean ceiling", report(), changed_budgets(lambda d: processor_ceilings(d)["cards-50"].update(frame=True))),
+            ("extra set key", report(), changed_budgets(lambda d: hosted(d).update(note="x"))),
+            ("extra entry key", report(), changed_budgets(lambda d: processor_entry(d).update(note="x"))),
+            ("no lines", report(), changed_budgets(lambda d: processor_entry(d).update(lines=[]))),
+            ("descending lines", report(), changed_budgets(lambda d: processor_entry(d).update(lines=[2, 1]))),
+            ("line zero", report(), changed_budgets(lambda d: processor_entry(d).update(lines=[0]))),
+            ("other machine without goals", report(), changed_budgets(second_machine)),
+        ]
+        for name, report_document, budgets_document in rows:
+            with self.subTest(name=name):
+                result = self.check(report_document, budgets_document)
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertEqual(result.stdout, "")
+                self.assertTrue(result.stderr.startswith("budget refused: "), result.stderr)
+                self.assertEqual(len(result.stderr.splitlines()), 1, result.stderr)
+                if name == "jit build":
+                    self.assertEqual(result.stderr, "budget refused: build is 'jit': only a NativeAOT build is kept\n")
+                if name == "no report":
+                    self.assertTrue(result.stderr.startswith("budget refused: cannot read "), result.stderr)
+
+    def test_usage(self):
+        for args in ([], ["check"], ["check", "r.json", "--budgets"]):
+            with self.subTest(args=args):
+                result = subprocess.run([sys.executable, BUDGET, *args], capture_output=True, text=True, timeout=60)
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertIn("usage:", result.stderr)
+
+    def test_budgeted_matches_the_catalog(self):
+        with open(CATALOG, encoding="utf-8") as f:
+            catalog = re.findall(r'new SceneDefinition\("([a-z0-9-]+)", (\d+),', f.read())
+        budgeted = load_budget().BUDGETED
+        self.assertEqual(list(budgeted), [scene_id for scene_id, _ in catalog])
+        self.assertEqual(budgeted["cards-50"], ("frame", "action"))
+        self.assertEqual(budgeted["list-scroll"], ("frame",))
+        self.assertEqual(budgeted["animation"], ("frame",))
+        self.assertEqual(budgeted["code-edit-10mb"], ("frame", "action"))
+        self.assertEqual(budgeted["grid-sort-100k"], ("frame", "action"))
 
 
 def script_of(step):
