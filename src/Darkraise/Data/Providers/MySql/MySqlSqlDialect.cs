@@ -178,7 +178,7 @@ internal sealed class MySqlSqlDialect : SqlDialect
     protected override string Like(string match, string pattern) => match + " LIKE " + pattern + " ESCAPE CHAR(92 USING utf8mb4)";
 
     /// <inheritdoc/>
-    protected override string Any(string item, string array) => throw Unsupported("list Contains");
+    protected override string Any(string item, string array) => item + " IN (" + array + ")";
 
     /// <inheritdoc/>
     // DAYOFWEEK counts Sunday as 1, C#'s DayOfWeek as 0; SECOND drops the fraction, as C#'s Second does.

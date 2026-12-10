@@ -2,6 +2,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using Darkraise.Data.ChangeTracking;
 using Darkraise.Data.Drivers;
+using Darkraise.Data.Sql;
 
 namespace Darkraise.Data.Query;
 
@@ -12,7 +13,14 @@ namespace Darkraise.Data.Query;
 internal sealed record SplitText(
     IReadOnlyList<(string Sql, IReadOnlyList<ParameterPlan> Parameters)> Statements,
     SplitShaper Shaper
-);
+)
+{
+    /// <summary>
+    /// Each statement's list placeholders when any statement is a template (<see cref="QueryText.Lists"/>); empty
+    /// otherwise.
+    /// </summary>
+    public IReadOnlyList<IReadOnlyList<SqlListHole>> Lists { get; init; } = [];
+}
 
 /// <summary>
 /// The shapers of a split query (spec §3.8): the first statement's entities with their reference includes, then each

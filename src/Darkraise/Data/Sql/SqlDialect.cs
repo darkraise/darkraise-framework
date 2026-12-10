@@ -58,7 +58,10 @@ internal abstract class SqlDialect
     /// <summary>The text of <c>match LIKE pattern</c>.</summary>
     protected abstract string Like(string match, string pattern);
 
-    /// <summary>The text of whether the array holds the item.</summary>
+    /// <summary>
+    /// The text of whether the array holds the item; on a <see cref="SqlPlaceholderMode.PerOccurrence"/> dialect,
+    /// <paramref name="array"/> is the elements' placeholders separated by commas.
+    /// </summary>
     protected abstract string Any(string item, string array);
 
     /// <summary>The text of a cast of <paramref name="operand"/>, already parenthesised as needed, to <paramref name="targetType"/>.</summary>
@@ -103,6 +106,65 @@ internal abstract class SqlDialect
 
     /// <summary>How placeholders are numbered: one per distinct parameter, or one per occurrence.</summary>
     public abstract SqlPlaceholderMode PlaceholderMode { get; }
+
+    // Private-use characters that mark a list in a template; GeneratedText refuses a text in which they occur elsewhere.
+    private const char ListOpen = '\uE000';
+    private const char ListClose = '\uE001';
+
+    /// <summary>
+    /// The text of a template whose <see cref="GeneratedQuery.Lists"/> is not empty, each list written for its length: an
+    /// empty list as <c>FALSE</c> without its item, any other as one placeholder per element.
+    /// </summary>
+    /// <param name="sql">The template's text.</param>
+    /// <param name="lengths">Each list's length, in the order of <see cref="GeneratedQuery.Lists"/>.</param>
+    /// <returns>The text to send.</returns>
+    public string FinishLists(string sql, ReadOnlySpan<int> lengths)
+    {
+        ArgumentNullException.ThrowIfNull(sql);
+        var text = new StringBuilder(sql.Length + (lengths.Length * 8));
+        string placeholder = Placeholder(1);
+        int list = 0;
+        int start = -1;
+        foreach (char c in sql)
+        {
+            if (c == ListOpen)
+            {
+                start = text.Length;
+            }
+            else if (c == ListClose)
+            {
+                int length = lengths[list++];
+                string item = text.ToString(start, text.Length - start);
+                text.Length = start;
+                if (length == 0)
+                {
+                    text.Append("FALSE");
+                }
+                else
+                {
+                    var array = new StringBuilder(length * 3);
+                    for (int i = 0; i < length; i++)
+                        array.Append(i == 0 ? "" : ", ").Append(placeholder);
+                    text.Append(Any(item, array.ToString()));
+                }
+            }
+            else
+            {
+                text.Append(c);
+            }
+        }
+        return text.ToString();
+    }
+
+    private static GeneratedQuery GeneratedText(string sql, SelectWriter writer)
+    {
+        int lists = writer.Lists.Count;
+        if (lists > 0 && (sql.Count(c => c == ListOpen) != lists || sql.Count(c => c == ListClose) != lists))
+            throw new NotSupportedException(
+                "A list Contains cannot be translated in a query whose text holds the characters U+E000 or U+E001."
+            );
+        return new GeneratedQuery(sql, writer.Placeholders) { Lists = writer.Lists };
+    }
 
     /// <summary>The text of a comparison that holds when both sides are equal or both are NULL.</summary>
     public abstract string NullSafeEquals(string left, string right);
@@ -175,7 +237,7 @@ internal abstract class SqlDialect
         ArgumentNullException.ThrowIfNull(select);
         var writer = new SelectWriter(this);
         string sql = writer.Select(select, outermost: true);
-        return new GeneratedQuery(sql, writer.Placeholders);
+        return GeneratedText(sql, writer);
     }
 
     /// <summary>
@@ -189,7 +251,7 @@ internal abstract class SqlDialect
         ArgumentNullException.ThrowIfNull(update);
         var writer = new SelectWriter(this);
         string sql = writer.Update(update);
-        return new GeneratedQuery(sql, writer.Placeholders);
+        return GeneratedText(sql, writer);
     }
 
     /// <summary>The text of a bulk delete and its placeholders, numbered by first appearance.</summary>
@@ -200,7 +262,7 @@ internal abstract class SqlDialect
         ArgumentNullException.ThrowIfNull(delete);
         var writer = new SelectWriter(this);
         string sql = writer.Delete(delete);
-        return new GeneratedQuery(sql, writer.Placeholders);
+        return GeneratedText(sql, writer);
     }
 
     /// <summary>
@@ -214,7 +276,7 @@ internal abstract class SqlDialect
         ArgumentNullException.ThrowIfNull(source);
         var writer = new SelectWriter(this);
         string sql = writer.Raw(source);
-        return new GeneratedQuery(sql, writer.Placeholders);
+        return GeneratedText(sql, writer);
     }
 
     /// <summary>The text of an insert: <c>DEFAULT VALUES</c> when no column is written.</summary>
@@ -419,6 +481,8 @@ internal abstract class SqlDialect
         private readonly Dictionary<(ParameterKey Key, string StoreType), int> numbers = [];
 
         public List<SqlParameter> Placeholders { get; } = [];
+
+        public List<SqlListHole> Lists { get; } = [];
 
         // Only the outermost select list is cast for reading: a derived table's columns are read by the select over it.
         public string Select(SelectExpression select, bool outermost)
@@ -746,6 +810,19 @@ internal abstract class SqlDialect
                     precedence = SqlOperatorKind.Like;
                     string match = Operand(like.Match, SqlOperatorKind.Like, strict: true);
                     return dialect.Like(match, Operand(like.Pattern, SqlOperatorKind.Like, strict: true));
+                }
+                case SqlAny { Array: SqlParameter list } any when dialect.PlaceholderMode == SqlPlaceholderMode.PerOccurrence:
+                {
+                    precedence = SqlOperatorKind.In;
+                    int before = Placeholders.Count;
+                    string item = Operand(any.Item, SqlOperatorKind.In, strict: true);
+                    if (item.Contains(ListOpen, StringComparison.Ordinal))
+                        throw new NotSupportedException(
+                            $"{dialect.ProductName} does not translate a list Contains whose item holds another list Contains."
+                        );
+                    int itemHoles = Placeholders.Count - before;
+                    Lists.Add(new SqlListHole(Number(list) - 1, itemHoles));
+                    return ListOpen + item + ListClose;
                 }
                 case SqlAny any:
                 {

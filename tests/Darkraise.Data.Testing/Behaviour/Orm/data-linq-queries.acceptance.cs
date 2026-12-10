@@ -964,5 +964,197 @@ public static class LinqQueriesServerAcceptance
             streamed.Add(book.Title);
         Check.Equal("Dune,Neuromancer,Hyperion", string.Join(",", streamed), "the README's streamed titles");
     }
+
+    public static async Task a3_null_semantics_follow_linq_to_objects(DatabaseServer server, CancellationToken cancellation)
+    {
+        await using QueryOracle oracle = await QueryOracle.CreateAsync(server, cancellation).ConfigureAwait(false);
+        await using QueryShop shop = oracle.Context();
+        IQueryable<Patron> patrons = shop.Patrons;
+        string? none = null;
+        string eve = "Eve";
+        List<string?> withNull = ["Eve", null];
+        List<string?> withoutNull = ["Eve", "a%b"];
+
+        await Ids(
+                "== between two nullable columns",
+                Rows.Where(p => p.Nickname == p.Alias),
+                patrons.Where(p => p.Nickname == p.Alias),
+                cancellation
+            )
+            .ConfigureAwait(false);
+        await Ids(
+                "!= between two nullable columns",
+                Rows.Where(p => p.Nickname != p.Alias),
+                patrons.Where(p => p.Nickname != p.Alias),
+                cancellation
+            )
+            .ConfigureAwait(false);
+        await Ids(
+                "== a null parameter",
+                Rows.Where(p => p.Nickname == none),
+                patrons.Where(p => p.Nickname == none),
+                cancellation
+            )
+            .ConfigureAwait(false);
+        await Ids(
+                "!= a null parameter",
+                Rows.Where(p => p.Nickname != none),
+                patrons.Where(p => p.Nickname != none),
+                cancellation
+            )
+            .ConfigureAwait(false);
+        await Ids("!= a value", Rows.Where(p => p.Nickname != eve), patrons.Where(p => p.Nickname != eve), cancellation)
+            .ConfigureAwait(false);
+        await Ids(
+                "! over a comparison with a nullable column",
+                Rows.Where(p => !(p.Nickname == eve)),
+                patrons.Where(p => !(p.Nickname == eve)),
+                cancellation
+            )
+            .ConfigureAwait(false);
+        await Ids(
+                "! over a nullable decimal comparison",
+                Rows.Where(p => !(p.Discount > 1m)),
+                patrons.Where(p => !(p.Discount > 1m)),
+                cancellation
+            )
+            .ConfigureAwait(false);
+        await Ids(
+                "?: over a comparison of two nullable columns",
+                Rows.Where(p => (p.Nickname == p.Alias ? 1 : 2) == 1),
+                patrons.Where(p => (p.Nickname == p.Alias ? 1 : 2) == 1),
+                cancellation
+            )
+            .ConfigureAwait(false);
+        await Ordered(
+                "?: selected",
+                Rows.OrderBy(p => p.Id).Select(p => p.Nickname == p.Alias ? 1 : 2),
+                patrons.OrderBy(p => p.Id).Select(p => p.Nickname == p.Alias ? 1 : 2),
+                cancellation
+            )
+            .ConfigureAwait(false);
+        await Ids(
+                "!list.Contains(x) with a null element",
+                Rows.Where(p => !withNull.Contains(p.Nickname)),
+                patrons.Where(p => !withNull.Contains(p.Nickname)),
+                cancellation
+            )
+            .ConfigureAwait(false);
+        await Ids(
+                "list.Contains(x) with a null element",
+                Rows.Where(p => withNull.Contains(p.Nickname)),
+                patrons.Where(p => withNull.Contains(p.Nickname)),
+                cancellation
+            )
+            .ConfigureAwait(false);
+        await Ids(
+                "!list.Contains(x) with no null element returns the NULL rows",
+                Rows.Where(p => !withoutNull.Contains(p.Nickname)),
+                patrons.Where(p => !withoutNull.Contains(p.Nickname)),
+                cancellation
+            )
+            .ConfigureAwait(false);
+        Check.True(
+            Rows.Where(p => !withoutNull.Contains(p.Nickname)).Any(p => p.Nickname is null),
+            "the seed holds a NULL receiver the negated Contains must return"
+        );
+
+        Check.Equal(
+            Rows.All(p => p.Nickname != eve),
+            await patrons.AllAsync(p => p.Nickname != eve, cancellation).ConfigureAwait(false),
+            "AllAsync over rows with NULLs"
+        );
+        Check.Equal(
+            Rows.All(p => p.Alias != "zzz"),
+            await patrons.AllAsync(p => p.Alias != "zzz", cancellation).ConfigureAwait(false),
+            "AllAsync that holds for every row, NULLs included"
+        );
+        Check.Equal(
+            Rows.All(p => p.Nickname == p.Alias),
+            await patrons.AllAsync(p => p.Nickname == p.Alias, cancellation).ConfigureAwait(false),
+            "AllAsync over two nullable columns"
+        );
+    }
+
+    public static async Task a24_contains_over_every_collection_form_returns_what_linq_to_objects_returns(
+        DatabaseServer server,
+        CancellationToken cancellation
+    )
+    {
+        await using QueryOracle oracle = await QueryOracle.CreateAsync(server, cancellation).ConfigureAwait(false);
+        await using QueryShop shop = oracle.Context();
+        IQueryable<Patron> patrons = shop.Patrons;
+        int[] array = [1, 3, 5];
+        List<int> list = [2, 3];
+        HashSet<int> set = [4, 6];
+        IEnumerable<int> sequence = [1, 2];
+        List<Status> levels = [Status.Gold, Status.None];
+        List<Status> tiers = [Status.Silver, Status.Bronze];
+        Status[] enumArray = [Status.Gold];
+        int[] empty = [];
+        List<string?> names = ["Eve", null, "Ada"];
+        string?[] nullableArray = ["Eve", null];
+
+        await Ids("int[]", Rows.Where(p => array.Contains(p.Id)), patrons.Where(p => array.Contains(p.Id)), cancellation)
+            .ConfigureAwait(false);
+        await Ids("List<int>", Rows.Where(p => list.Contains(p.Id)), patrons.Where(p => list.Contains(p.Id)), cancellation)
+            .ConfigureAwait(false);
+        await Ids("HashSet<int>", Rows.Where(p => set.Contains(p.Id)), patrons.Where(p => set.Contains(p.Id)), cancellation)
+            .ConfigureAwait(false);
+        await Ids(
+                "IEnumerable<int>",
+                Rows.Where(p => sequence.Contains(p.Id)),
+                patrons.Where(p => sequence.Contains(p.Id)),
+                cancellation
+            )
+            .ConfigureAwait(false);
+        await Ids(
+                "integer enums",
+                Rows.Where(p => levels.Contains(p.Level)),
+                patrons.Where(p => levels.Contains(p.Level)),
+                cancellation
+            )
+            .ConfigureAwait(false);
+        await Ids("text enums", Rows.Where(p => tiers.Contains(p.Tier)), patrons.Where(p => tiers.Contains(p.Tier)), cancellation)
+            .ConfigureAwait(false);
+        await Ids(
+                "an enum array",
+                Rows.Where(p => enumArray.Contains(p.Level)),
+                patrons.Where(p => enumArray.Contains(p.Level)),
+                cancellation
+            )
+            .ConfigureAwait(false);
+        await Ids("an empty array", Rows.Where(p => empty.Contains(p.Id)), patrons.Where(p => empty.Contains(p.Id)), cancellation)
+            .ConfigureAwait(false);
+        await Ids(
+                "a list holding null",
+                Rows.Where(p => names.Contains(p.Nickname)),
+                patrons.Where(p => names.Contains(p.Nickname)),
+                cancellation
+            )
+            .ConfigureAwait(false);
+        await Ids(
+                "a nullable array",
+                Rows.Where(p => nullableArray.Contains(p.Nickname)),
+                patrons.Where(p => nullableArray.Contains(p.Nickname)),
+                cancellation
+            )
+            .ConfigureAwait(false);
+        await Ids(
+                "Enumerable.Contains(array, x)",
+                Rows.Where(p => Enumerable.Contains(array, p.Id)),
+                patrons.Where(p => Enumerable.Contains(array, p.Id)),
+                cancellation
+            )
+            .ConfigureAwait(false);
+
+        int[]? missing = null;
+        await Check
+            .ThrowsAsync<InvalidOperationException>(
+                async () => await patrons.Where(p => missing!.Contains(p.Id)).ToListAsync(cancellation).ConfigureAwait(false),
+                "a null collection"
+            )
+            .ConfigureAwait(false);
+    }
 }
 #endif

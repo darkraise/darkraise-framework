@@ -456,6 +456,96 @@ public static class QueryingValues
         );
     }
 
+    public static async Task Collections_match_linq(DatabaseServer server, CancellationToken cancellation)
+    {
+        await using QueryOracle oracle = await QueryOracle.CreateAsync(server, cancellation).ConfigureAwait(false);
+        await using QueryShop shop = oracle.Context();
+        IQueryable<Patron> patrons = shop.Patrons;
+        int[] ids = [1, 3, 99];
+        List<int> list = [2, 4];
+        HashSet<int> set = [5, 6];
+        IEnumerable<int> sequence = new List<int> { 1, 6 };
+        List<Status> levels = [Status.Gold, Status.None];
+        List<Status> tiers = [Status.Silver];
+        Status[] levelArray = [Status.Bronze];
+        int[] none = [];
+        int?[] withNull = [1, null];
+        Status?[] ranks = [Status.Gold, null];
+        Mood?[] moods = [Mood.Busy];
+        int[]? missing = null;
+
+        await SameIdsAsync(p => ids.Contains(p.Id), patrons.Where(p => ids.Contains(p.Id)), "int[]", cancellation)
+            .ConfigureAwait(false);
+        await SameIdsAsync(p => list.Contains(p.Id), patrons.Where(p => list.Contains(p.Id)), "List<int>", cancellation)
+            .ConfigureAwait(false);
+        await SameIdsAsync(p => set.Contains(p.Id), patrons.Where(p => set.Contains(p.Id)), "HashSet<int>", cancellation)
+            .ConfigureAwait(false);
+        await SameIdsAsync(
+                p => sequence.Contains(p.Id),
+                patrons.Where(p => sequence.Contains(p.Id)),
+                "IEnumerable<int>",
+                cancellation
+            )
+            .ConfigureAwait(false);
+        await SameIdsAsync(
+                p => levels.Contains(p.Level),
+                patrons.Where(p => levels.Contains(p.Level)),
+                "a list of integer enums",
+                cancellation
+            )
+            .ConfigureAwait(false);
+        await SameIdsAsync(
+                p => tiers.Contains(p.Tier),
+                patrons.Where(p => tiers.Contains(p.Tier)),
+                "a list of text enums",
+                cancellation
+            )
+            .ConfigureAwait(false);
+        await SameIdsAsync(
+                p => levelArray.Contains(p.Level),
+                patrons.Where(p => levelArray.Contains(p.Level)),
+                "an enum array",
+                cancellation
+            )
+            .ConfigureAwait(false);
+        await SameIdsAsync(p => none.Contains(p.Id), patrons.Where(p => none.Contains(p.Id)), "an empty array", cancellation)
+            .ConfigureAwait(false);
+        await SameIdsAsync(
+                p => !none.Contains(p.Id),
+                patrons.Where(p => !none.Contains(p.Id)),
+                "! over an empty array",
+                cancellation
+            )
+            .ConfigureAwait(false);
+        await SameIdsAsync(
+                p => withNull.Contains(p.Id),
+                patrons.Where(p => withNull.Contains(p.Id)),
+                "a nullable array holding null",
+                cancellation
+            )
+            .ConfigureAwait(false);
+        await SameIdsAsync(
+                p => ranks.Contains(p.Rank),
+                patrons.Where(p => ranks.Contains(p.Rank)),
+                "a nullable enum array holding null over a nullable column",
+                cancellation
+            )
+            .ConfigureAwait(false);
+        await SameIdsAsync(
+                p => moods.Contains(p.Mood),
+                patrons.Where(p => moods.Contains(p.Mood)),
+                "an array against a column of a PostgreSQL enum type",
+                cancellation
+            )
+            .ConfigureAwait(false);
+        await Check
+            .ThrowsAsync<InvalidOperationException>(
+                () => patrons.Where(p => missing!.Contains(p.Id)).ToListAsync(cancellation),
+                "a null collection"
+            )
+            .ConfigureAwait(false);
+    }
+
     private static void Decimals(ServerScope scope, IEnumerable<decimal> expected, IEnumerable<decimal> actual, string what)
     {
         if (scope.Provider == "mysql")
