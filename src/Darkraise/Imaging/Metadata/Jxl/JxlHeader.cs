@@ -12,6 +12,18 @@ internal sealed record JxlHeaderInfo(
 
 internal readonly record struct JxlBitRange(long Start, long End);
 
+// Where the header's parts lie, in bits from the codestream's first bit, for a writer that keeps every other bit.
+// ColorEncoding is empty (at the bundle's end) when ImageMetadata is all_default; IccStreamStart follows
+// CustomTransformData, where the ICC stream starts when WantIcc holds.
+internal sealed record JxlHeaderLayout(
+    int Orientation,
+    bool WantIcc,
+    bool MetadataAllDefault,
+    JxlBitRange ImageMetadata,
+    JxlBitRange ColorEncoding,
+    long IccStreamStart
+);
+
 // Reads a JPEG XL codestream's headers (ISO/IEC 18181-1 §A and §E): the signature, SizeHeader, ImageMetadata,
 // CustomTransformData and the ICC stream, and never a frame. Field order and validity follow libjxl 0.11.2
 // (lib/jxl/headers.cc, image_metadata.cc, color_encoding_internal.cc, fields.cc, icc_codec.cc, decode.cc).
@@ -53,6 +65,26 @@ internal static class JxlHeader
         }
 
         var reader = new JxlBitReader(codestream);
+        var layout = ReadLayout(reader);
+        byte[]? icc = layout.WantIcc ? ReadIccStream(reader, limits) : null;
+        reader.JumpToByteBoundary();
+        return new JxlHeaderInfo(layout.Orientation, layout.WantIcc, icc, reader.Position >> 3, layout.ImageMetadata);
+    }
+
+    // The headers up to the ICC stream, which is not read.
+    public static JxlHeaderLayout ReadLayout(ReadOnlyMemory<byte> codestream)
+    {
+        var span = codestream.Span;
+        if (span.Length < 2 || span[0] != 0xFF || span[1] != 0x0A)
+        {
+            throw new MalformedFileException("The JPEG XL codestream does not start with its signature FF 0A.");
+        }
+
+        return ReadLayout(new JxlBitReader(codestream));
+    }
+
+    private static JxlHeaderLayout ReadLayout(JxlBitReader reader)
+    {
         reader.Skip(16);
         ReadSizeHeader(reader);
 
@@ -61,9 +93,14 @@ internal static class JxlHeader
         var range = new JxlBitRange(metadataStart, reader.Position);
 
         ReadCustomTransformData(reader, metadata.XybEncoded);
-        byte[]? icc = metadata.WantIcc ? ReadIccStream(reader, limits) : null;
-        reader.JumpToByteBoundary();
-        return new JxlHeaderInfo(metadata.Orientation, metadata.WantIcc, icc, reader.Position >> 3, range);
+        return new JxlHeaderLayout(
+            metadata.Orientation,
+            metadata.WantIcc,
+            range.End - range.Start == 1,
+            range,
+            metadata.ColorEncoding,
+            reader.Position
+        );
     }
 
     private static void ReadSizeHeader(JxlBitReader reader)
@@ -126,11 +163,13 @@ internal static class JxlHeader
         reader.ReadBool();
     }
 
-    private static (int Orientation, bool WantIcc, bool XybEncoded) ReadImageMetadata(JxlBitReader reader)
+    private static (int Orientation, bool WantIcc, bool XybEncoded, JxlBitRange ColorEncoding) ReadImageMetadata(
+        JxlBitReader reader
+    )
     {
         if (reader.ReadBool())
         {
-            return (1, false, true);
+            return (1, false, true, new JxlBitRange(reader.Position, reader.Position));
         }
 
         int orientation = 1;
@@ -163,14 +202,16 @@ internal static class JxlHeader
         }
 
         bool xybEncoded = reader.ReadBool();
+        long colorStart = reader.Position;
         bool wantIcc = ReadColorEncoding(reader);
+        var colorEncoding = new JxlBitRange(colorStart, reader.Position);
         if (extraFields)
         {
             ReadToneMapping(reader);
         }
 
         SkipExtensions(reader);
-        return (orientation, wantIcc, xybEncoded);
+        return (orientation, wantIcc, xybEncoded, colorEncoding);
     }
 
     private static void ReadBitDepth(JxlBitReader reader)

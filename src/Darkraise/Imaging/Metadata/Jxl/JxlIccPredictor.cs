@@ -4,8 +4,8 @@ namespace Darkraise.Imaging.Metadata.Jxl;
 
 // The ICC predictor of ISO/IEC 18181-1 Annex E.4: the entropy-decoded bytes hold two varints (output size, command
 // size), a command stream and a data stream, which rebuild the profile from a predicted header, a compact tag table
-// and typed commands. Ported from libjxl 0.11.2 (lib/jxl/icc_codec.cc UnpredictICC, icc_codec_common.cc); every
-// failure there is a MalformedFileException here.
+// and typed commands. Ported from libjxl 0.11.2 (lib/jxl/icc_codec.cc UnpredictICC, enc_icc_codec.cc PredictICC,
+// icc_codec_common.cc); every decoding failure there is a MalformedFileException here.
 internal static class JxlIccPredictor
 {
     public const int Contexts = 41;
@@ -23,6 +23,12 @@ internal static class JxlIccPredictor
     private const int CommandTypeStartFirst = 16;
     private const int FlagBitOffset = 64;
     private const int FlagBitSize = 128;
+    private const long SizeLimit = uint.MaxValue >> 2;
+
+    // libjxl 0.11.2 checks the two varints and the command stream within the first min(1024, encoded size) decoded
+    // bytes (ICCReader::Init, CheckPreamble), so a longer command stream is refused there although the standard
+    // allows it.
+    private const int MaxPreambleBytes = 1024;
 
     private static readonly uint[] TagStrings =
     [
@@ -67,6 +73,13 @@ internal static class JxlIccPredictor
     private static readonly uint RtrcTag = Tag("rTRC");
     private static readonly uint GtrcTag = Tag("gTRC");
     private static readonly uint BtrcTag = Tag("bTRC");
+    private static readonly uint CurvType = Tag("curv");
+    private static readonly uint MlucType = Tag("mluc");
+    private static readonly uint GbdType = Tag("gbd ");
+    private static readonly uint XyzType = Tag("XYZ ");
+    private static readonly uint VcgtType = Tag("vcgt");
+    private static readonly uint MabType = Tag("mAB ");
+    private static readonly uint MbaType = Tag("mBA ");
 
     private static readonly byte[] InitialHeaderPrediction =
     [
@@ -625,6 +638,404 @@ internal static class JxlIccPredictor
         return result.ToArray();
     }
 
+    // PredictICC: the bytes UnpredictICC turns back into the profile. A profile whose command stream libjxl would
+    // refuse (MaxPreambleBytes) is written as its predicted header and one insert of the rest.
+    public static byte[] Predict(ReadOnlySpan<byte> icc)
+    {
+        if (icc.Length > SizeLimit)
+        {
+            throw new ArgumentException($"An ICC profile of {icc.Length} bytes is too large to encode.", nameof(icc));
+        }
+
+        var predicted = Predict(icc, predictTags: true);
+        return predicted ?? Predict(icc, predictTags: false)!;
+    }
+
+    // Unshuffle: the transpose Shuffle undoes.
+    public static void Unshuffle(Span<byte> data, int width)
+    {
+        int size = data.Length;
+        int height = (size + width - 1) / width;
+        byte[] result = new byte[size];
+        int s = 0;
+        int j = 0;
+        for (int i = 0; i < size; i++)
+        {
+            result[j] = data[i];
+            j += height;
+            if (j >= size)
+            {
+                j = ++s;
+            }
+        }
+
+        result.CopyTo(data);
+    }
+
+    // Null when predictTags holds and the command stream passes MaxPreambleBytes.
+    private static byte[]? Predict(ReadOnlySpan<byte> icc, bool predictTags)
+    {
+        int size = icc.Length;
+        var commands = new Output(64);
+        var data = new Output(size);
+        byte[] header = InitialHeader((uint)size);
+        for (int i = 0; i < HeaderSize && i < size; i++)
+        {
+            PredictHeader(icc, header, i);
+            data.Add((byte)(icc[i] - header[i]));
+        }
+
+        if (size > HeaderSize)
+        {
+            if (predictTags)
+            {
+                PredictBody(icc, commands, data);
+            }
+            else
+            {
+                commands.Add(0);
+                commands.Add(CommandInsert);
+                EncodeVarInt((ulong)(size - HeaderSize), commands);
+                data.Add(icc[HeaderSize..]);
+            }
+        }
+
+        var result = new Output(data.Count + commands.Count + 10);
+        EncodeVarInt((ulong)size, result);
+        EncodeVarInt((ulong)commands.Count, result);
+        if (result.Count + commands.Count > MaxPreambleBytes && predictTags)
+        {
+            return null;
+        }
+
+        result.Add(commands.Span);
+        result.Add(data.Span);
+        return result.ToArray();
+    }
+
+    // The tag table and the main content of PredictICC, for a profile longer than its header.
+    private static void PredictBody(ReadOnlySpan<byte> icc, Output commands, Output data)
+    {
+        int size = icc.Length;
+        var tagStarts = new List<long>();
+        var tagSizes = new List<long>();
+        var tagMap = new Dictionary<long, int>();
+
+        long pos = HeaderSize;
+        if (pos + 4 <= size)
+        {
+            ulong numTags = Uint32At(icc, size, (int)pos);
+            pos += 4;
+            EncodeVarInt(numTags + 1, commands);
+            ulong previousStart = HeaderSize + (numTags * 12);
+            ulong previousSize = 0;
+            for (ulong i = 0; i < numTags; i++)
+            {
+                if (pos + 12 > size)
+                {
+                    break;
+                }
+
+                uint tag = Uint32At(icc, size, (int)pos);
+                uint tagStart = Uint32At(icc, size, (int)pos + 4);
+                uint tagSize = Uint32At(icc, size, (int)pos + 8);
+                pos += 12;
+                tagStarts.Add(tagStart);
+                tagSizes.Add(tagSize);
+                tagMap[tagStart] = tagStarts.Count - 1;
+
+                int index = Array.IndexOf(TagStrings, tag);
+                int tagCode = index >= 0 ? index + CommandTagStringFirst : CommandTagUnknown;
+                if (tag == RtrcTag && pos + 24 < size && SameTrcEntries(icc, size, (int)pos))
+                {
+                    tagCode = CommandTagTrc;
+                    pos += 24;
+                    i += 2;
+                }
+
+                if (tag == RxyzTag && pos + 24 < size && ConsecutiveXyzEntries(icc, size, (int)pos, tagStart, tagSize))
+                {
+                    tagCode = CommandTagXyz;
+                    pos += 24;
+                    i += 2;
+                }
+
+                int command = tagCode;
+                if (previousStart + previousSize != tagStart)
+                {
+                    command |= FlagBitOffset;
+                }
+
+                ulong predictedSize = IsXyzSized(tag) ? 20 : previousSize;
+                if (predictedSize != tagSize)
+                {
+                    command |= FlagBitSize;
+                }
+
+                commands.Add((byte)command);
+                if (tagCode == CommandTagUnknown)
+                {
+                    data.AddUint32(tag);
+                }
+
+                if ((command & FlagBitOffset) != 0)
+                {
+                    EncodeVarInt(tagStart, commands);
+                }
+
+                if ((command & FlagBitSize) != 0)
+                {
+                    EncodeVarInt(tagSize, commands);
+                }
+
+                previousStart = tagStart;
+                previousSize = tagSize;
+            }
+        }
+
+        commands.Add(0);
+
+        uint type = 0;
+        long typeStart = 0;
+        long typeSize = 0;
+        long clutStart = 0;
+        long last0 = pos;
+        var commandsAdd = new Output(16);
+        var dataAdd = new Output(16);
+        while (pos <= size)
+        {
+            long last1 = pos;
+            commandsAdd.Clear();
+            dataAdd.Clear();
+            if (pos > typeStart + typeSize && typeSize < SizeLimit)
+            {
+                type = 0;
+            }
+
+            bool sane = typeSize > 8 && typeSize < SizeLimit;
+            if (tagMap.TryGetValue(pos, out int tagIndex) && pos + 4 <= size)
+            {
+                type = Uint32At(icc, size, (int)pos);
+                typeStart = tagStarts[tagIndex];
+                typeSize = tagSizes[tagIndex];
+                sane = typeSize > 8 && typeSize < SizeLimit;
+                if (type == MlucType && sane && pos + typeSize <= size && Uint32At(icc, size, (int)pos + 4) == 0)
+                {
+                    int num = (int)typeSize - 8;
+                    commandsAdd.Add(CommandTypeStartFirst + 3);
+                    pos += 8;
+                    commandsAdd.Add(CommandShuffle2);
+                    EncodeVarInt((ulong)num, commandsAdd);
+                    int start = dataAdd.Count;
+                    dataAdd.Add(icc.Slice((int)pos, num));
+                    pos += num;
+                    Unshuffle(dataAdd.From(start), 2);
+                }
+
+                if (type == CurvType && sane && pos + typeSize <= size && Uint32At(icc, size, (int)pos + 4) == 0)
+                {
+                    long num = typeSize - 8;
+                    if (num > 16 && num < 1 << 28 && pos + num <= size && pos > 0)
+                    {
+                        commandsAdd.Add(CommandTypeStartFirst + 5);
+                        pos += 8;
+                        commandsAdd.Add(CommandPredict);
+                        commandsAdd.Add((1 << 2) | (2 - 1));
+                        EncodeVarInt((ulong)num, commandsAdd);
+                        PredictAndShuffle(icc, ref pos, (int)num, 2, 2, 1, dataAdd);
+                    }
+                }
+            }
+
+            if (type == MabType || type == MbaType)
+            {
+                uint subType = Uint32At(icc, size, (int)pos);
+                if (pos + 12 < size && (subType == CurvType || subType == VcgtType) && Uint32At(icc, size, (int)pos + 4) == 0)
+                {
+                    uint num = unchecked(Uint32At(icc, size, (int)pos + 8) * 2);
+                    if (num > 16 && num < 1 << 28 && pos + 12 + num <= size)
+                    {
+                        pos += 12;
+                        last1 = pos;
+                        commandsAdd.Add(CommandPredict);
+                        commandsAdd.Add((1 << 2) | (2 - 1));
+                        EncodeVarInt(num, commandsAdd);
+                        PredictAndShuffle(icc, ref pos, (int)num, 2, 2, 1, dataAdd);
+                    }
+                }
+
+                if (pos == typeStart + 24 && pos + 4 < size)
+                {
+                    // Remembered across iterations, so the check below can fire at a later position.
+                    clutStart = typeStart + Uint32At(icc, size, (int)pos);
+                }
+
+                if (pos == clutStart && clutStart + 16 < size)
+                {
+                    int inputs = icc[(int)typeStart + 8];
+                    int outputs = icc[(int)typeStart + 9];
+                    int width = icc[(int)clutStart + 16];
+                    ulong stride = (ulong)(width * outputs);
+                    ulong num = stride;
+                    for (int i = 0; i < inputs && clutStart + i < size; i++)
+                    {
+                        num = unchecked(num * icc[(int)clutStart + i]);
+                    }
+
+                    if (
+                        (width == 1 || width == 2)
+                        && num > 64
+                        && num < 1 << 28
+                        && (ulong)pos + num <= (ulong)size
+                        && (ulong)pos > stride * 4
+                    )
+                    {
+                        int flags = (1 << 2) | (width - 1) | (stride == (ulong)width ? 0 : 16);
+                        commandsAdd.Add(CommandPredict);
+                        commandsAdd.Add((byte)flags);
+                        if ((flags & 16) != 0)
+                        {
+                            EncodeVarInt(stride, commandsAdd);
+                        }
+
+                        EncodeVarInt(num, commandsAdd);
+                        PredictAndShuffle(icc, ref pos, (int)num, (int)stride, width, 1, dataAdd);
+                    }
+                }
+            }
+
+            if (
+                commandsAdd.Count == 0
+                && dataAdd.Count == 0
+                && type == GbdType
+                && sane
+                && pos == typeStart + 8
+                && pos + typeSize - 8 <= size
+                && pos > 16
+            )
+            {
+                int num = (int)typeSize - 8;
+                commandsAdd.Add(CommandPredict);
+                commandsAdd.Add(4 - 1);
+                EncodeVarInt((ulong)num, commandsAdd);
+                PredictAndShuffle(icc, ref pos, num, 4, 4, 0, dataAdd);
+            }
+
+            if (commandsAdd.Count == 0 && dataAdd.Count == 0 && pos + 20 <= size)
+            {
+                if (Uint32At(icc, size, (int)pos) == XyzType && Uint32At(icc, size, (int)pos + 4) == 0)
+                {
+                    commandsAdd.Add(CommandXyz);
+                    pos += 8;
+                    dataAdd.Add(icc.Slice((int)pos, 12));
+                    pos += 12;
+                }
+            }
+
+            if (commandsAdd.Count == 0 && dataAdd.Count == 0 && pos + 8 <= size && Uint32At(icc, size, (int)pos + 4) == 0)
+            {
+                int typeIndex = Array.IndexOf(TypeStrings, Uint32At(icc, size, (int)pos));
+                if (typeIndex >= 0)
+                {
+                    commandsAdd.Add((byte)(CommandTypeStartFirst + typeIndex));
+                    pos += 8;
+                }
+            }
+
+            bool added = commandsAdd.Count != 0 || dataAdd.Count != 0;
+            if (added || pos == size)
+            {
+                if (last0 < last1)
+                {
+                    commands.Add(CommandInsert);
+                    EncodeVarInt((ulong)(last1 - last0), commands);
+                    data.Add(icc[(int)last0..(int)last1]);
+                }
+
+                commands.Add(commandsAdd.Span);
+                data.Add(dataAdd.Span);
+                last0 = pos;
+            }
+
+            if (!added)
+            {
+                pos++;
+            }
+        }
+    }
+
+    private static bool SameTrcEntries(ReadOnlySpan<byte> icc, int size, int pos)
+    {
+        if (Uint32At(icc, size, pos) != GtrcTag || Uint32At(icc, size, pos + 12) != BtrcTag)
+        {
+            return false;
+        }
+
+        for (int k = 0; k < 8; k++)
+        {
+            if (icc[pos - 8 + k] != icc[pos + 4 + k] || icc[pos - 8 + k] != icc[pos + 16 + k])
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool ConsecutiveXyzEntries(ReadOnlySpan<byte> icc, int size, int pos, uint offsetR, uint sizeR) =>
+        Uint32At(icc, size, pos) == GxyzTag
+        && Uint32At(icc, size, pos + 12) == BxyzTag
+        && sizeR == 20
+        && Uint32At(icc, size, pos + 8) == 20
+        && Uint32At(icc, size, pos + 20) == 20
+        && Uint32At(icc, size, pos + 4) == unchecked(offsetR + 20)
+        && Uint32At(icc, size, pos + 16) == unchecked(offsetR + 40);
+
+    private static bool IsXyzSized(uint tag) =>
+        tag == RxyzTag
+        || tag == GxyzTag
+        || tag == BxyzTag
+        || tag == KxyzTag
+        || tag == WtptTag
+        || tag == BkptTag
+        || tag == LumiTag;
+
+    // PredictAndShuffle: the residuals of num bytes from pos, transposed for a multi-byte width.
+    private static void PredictAndShuffle(
+        ReadOnlySpan<byte> icc,
+        ref long pos,
+        int num,
+        int stride,
+        int width,
+        int order,
+        Output data
+    )
+    {
+        int start = data.Count;
+        for (int i = 0; i < num; i++)
+        {
+            byte predicted = PredictValue(icc, (int)pos, i, stride, width, order);
+            data.Add((byte)(icc[(int)pos + i] - predicted));
+        }
+
+        pos += num;
+        if (width > 1)
+        {
+            Unshuffle(data.From(start), width);
+        }
+    }
+
+    private static void EncodeVarInt(ulong value, Output output)
+    {
+        while (value > 127)
+        {
+            output.Add((byte)((value & 127) | 128));
+            value >>= 7;
+        }
+
+        output.Add((byte)value);
+    }
+
     // Up to ten 7-bit groups, least significant first; the position moves past the last byte read, as in libjxl.
     public static ulong DecodeVarInt(ReadOnlySpan<byte> input, ref long pos)
     {
@@ -737,6 +1148,10 @@ internal static class JxlIccPredictor
             values.CopyTo(_bytes.AsSpan(Count));
             Count += values.Length;
         }
+
+        public Span<byte> From(int start) => _bytes.AsSpan(start, Count - start);
+
+        public void Clear() => Count = 0;
 
         public void AddUint32(uint value)
         {
