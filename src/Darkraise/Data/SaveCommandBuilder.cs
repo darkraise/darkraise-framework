@@ -547,12 +547,12 @@ internal static class SaveCommandBuilder
                 token.IsNullable
             )),
         ];
+        // Without RETURNING the statement reads nothing back; the executor reads those values by other means.
+        SqlColumn[] readBack = dialect.SupportsReturning ? Columns(returning) : [];
         return kind switch
         {
-            SaveKind.Insert => dialect.Generate(new InsertStatement(table, Columns(written), Columns(returning))),
-            SaveKind.Update => dialect.Generate(
-                new UpdateStatement(table, Columns(written), key, Columns(returning)) { Tokens = checks }
-            ),
+            SaveKind.Insert => dialect.Generate(new InsertStatement(table, Columns(written), readBack)),
+            SaveKind.Update => dialect.Generate(new UpdateStatement(table, Columns(written), key, readBack) { Tokens = checks }),
             _ => dialect.Generate(new DeleteStatement(table, key) { Tokens = checks }),
         };
     }

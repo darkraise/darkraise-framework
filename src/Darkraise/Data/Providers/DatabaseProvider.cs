@@ -38,6 +38,12 @@ internal abstract class DatabaseProvider
     public virtual string? MaintenanceDatabase => null;
 
     /// <summary>
+    /// Whether the options let <c>EnsureCreatedAsync</c> create the context's database and <c>EnsureDeletedAsync</c> drop
+    /// it. It is not part of <see cref="ModelKey"/>.
+    /// </summary>
+    public virtual bool ManagesDatabase => MaintenanceDatabase is not null;
+
+    /// <summary>
     /// Whether a save may send a chain of statements connected by read-back values as one statement where the dialect
     /// can (spec §3.5); false keeps the round trip per dependency level. It is not part of <see cref="ModelKey"/>.
     /// </summary>
