@@ -71,6 +71,7 @@ public class ModelView : Control, IFrameTickable
     private string _failureText = "";
     private string _emptyText = "";
     private ModelOrbit _orbit = ModelOrbit.Default(ModelBounds.Empty, 1f);
+    private bool _viewPending;
 
     private RenderMode _mode;
     private bool _showGrid = true;
@@ -132,7 +133,7 @@ public class ModelView : Control, IFrameTickable
             if (ReferenceEquals(_renderer, value))
                 return;
             _renderer = value;
-            Prepare(resetView: false);
+            Prepare();
         }
     }
 
@@ -143,7 +144,8 @@ public class ModelView : Control, IFrameTickable
         set
         {
             _model = value;
-            Prepare(resetView: true);
+            _viewPending = true;
+            Prepare();
         }
     }
 
@@ -261,7 +263,7 @@ public class ModelView : Control, IFrameTickable
 
     private ModelBounds PreparedBounds => _prepared?.Model.Bounds ?? ModelBounds.Empty;
 
-    private void Prepare(bool resetView)
+    private void Prepare()
     {
         int generation = ++_generation;
         _preparing?.Cancel();
@@ -290,7 +292,7 @@ public class ModelView : Control, IFrameTickable
                 failure = exception;
             }
 
-            Post(() => FinishPreparing(generation, renderer, prepared, failure, cancel, resetView));
+            Post(() => FinishPreparing(generation, renderer, prepared, failure, cancel));
         });
     }
 
@@ -299,8 +301,7 @@ public class ModelView : Control, IFrameTickable
         IModelRenderer renderer,
         IPreparedModel? prepared,
         Exception? failure,
-        CancellationTokenSource cancel,
-        bool resetView
+        CancellationTokenSource cancel
     )
     {
         cancel.Dispose();
@@ -319,10 +320,11 @@ public class ModelView : Control, IFrameTickable
         }
 
         _prepared = new Prepared(renderer, prepared);
-        if (resetView)
+        if (_viewPending)
             _orbit = ModelOrbit.Default(prepared.Bounds, Aspect);
         else
             _orbit = _orbit with { Radius = ModelOrbit.Default(prepared.Bounds, Aspect).Radius };
+        _viewPending = false;
         SetState(ModelViewState.Ready);
         RequestFrame();
     }

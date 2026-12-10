@@ -335,6 +335,36 @@ public class ModelViewTests
     }
 
     [Fact]
+    public void AnotherRenderer_KeepsTheCamera()
+    {
+        var view = Shown(new FakeRenderer());
+        Drag(view, MouseButton.Left, 40, 10);
+        view.OnMouseWheel(new MouseWheelInput(240, false, KeyModifiers.None, 100, 50));
+        ModelCamera camera = view.Camera;
+
+        var second = new FakeRenderer();
+        view.Renderer = second;
+
+        Assert.Equal(camera, view.Camera);
+        Assert.Equal(camera, second.Renders[^1].Camera);
+    }
+
+    [Fact]
+    public void AnotherRenderer_WhileTheModelIsFirstPrepared_StillFramesTheModel()
+    {
+        ModelCamera framed = Shown(new FakeRenderer()).Camera;
+        var work = new Queue<Action>();
+        var view = Make(new FakeRenderer(), work);
+        view.Model = new Model();
+
+        view.Renderer = new FakeRenderer();
+        while (work.TryDequeue(out Action? next))
+            next();
+
+        Assert.Equal(framed, view.Camera);
+    }
+
+    [Fact]
     public void Disposing_DisposesThePreparedModel()
     {
         var renderer = new FakeRenderer();
