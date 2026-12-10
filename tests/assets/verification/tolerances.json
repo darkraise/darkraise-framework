@@ -50,6 +50,7 @@
     { "id": "transforms/scale-half", "depth": 8, "basis": "self", "maxPerChannelDelta": 1, "decisionRef": "X1-separable-vs-direct" },
     { "id": "transforms/lanczos-half", "depth": 8, "basis": "self", "maxPerChannelDelta": 2, "minSsim": 0.98, "decisionRef": "X3-lanczos-downscale-corpus" },
     { "id": "models/software", "depth": 8, "basis": "self", "maxPerChannelDelta": 64, "meanDelta": 0.25, "minSsim": 0.99, "decisionRef": "asset-viewer R34: one of a pixel's four samples may fall across an edge where another CPU fuses multiply-adds; the mean and SSIM hold the rest" },
+    { "id": "models/direct3d", "depth": 8, "basis": "self", "maxPerChannelDelta": 64, "meanDelta": 1.0, "minSsim": 0.98, "decisionRef": "asset-viewer R67 (owner, 2026-12-10): the Direct3D 11 renderer's image of a golden scene against the software renderer's; edge pixels may differ by rasterisation and sampling, the mean and SSIM hold the rest" },
     { "id": "transforms/perspective-keystone", "depth": 8, "basis": "self", "maxPerChannelDelta": 2, "meanDelta": 0.5, "minSsim": 0.98, "decisionRef": "X9-perspective-keystone" },
 
     { "id": "text/point-render",     "depth": 8,  "basis": "self", "maxPerChannelDelta": 2,   "meanDelta": 0.5,   "decisionRef": "D25" },
