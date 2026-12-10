@@ -117,11 +117,17 @@ def scene(objects, links, settings=None, version=7400, compress=False):
             record("FBXHeaderExtension", children=[record("FBXHeaderVersion", 1003)]),
             record("GlobalSettings", children=[record("Version", 1000), settings]),
             record("Objects", children=objects),
-            record("Connections", children=[record("C", "OO", Long(child), Long(parent)) for child, parent in links]),
+            record("Connections", children=[connection(*link) for link in links]),
         ],
         version,
         compress,
     )
+
+
+def connection(child, parent, prop=None):
+    if prop is None:
+        return record("C", "OO", Long(child), Long(parent))
+    return record("C", "OP", Long(child), Long(parent), prop)
 
 
 def model(id_, name, kind, *props):
@@ -317,6 +323,167 @@ def build_generated(case):
     return data, {"id": case_id, "file": f"generated/{case_id}.fbx", "worlds": worlds, "positions": positions}
 
 
+# --------------------------------------------------------------------------------------------- generated animation
+
+TICKS = 46186158000
+CONSTANT, LINEAR, CUBIC, NEXT = 0x2, 0x4, 0x8, 0x100
+USER, WEIGHTED_RIGHT, WEIGHTED_LEFT = 0x400, 0x1000000, 0x2000000
+
+
+def packed_weights(right, left):
+    bits = int(round(right * 9999)) | (int(round(left * 9999)) << 16)
+    return struct.unpack("<f", struct.pack("<I", bits))[0]
+
+
+class Key:
+    def __init__(self, time, value, flags=LINEAR, right=0.0, left=0.0, right_weight=None, left_weight=None):
+        self.time, self.value, self.flags, self.right, self.left = time, value, flags, right, left
+        if right_weight is not None:
+            self.flags |= WEIGHTED_RIGHT
+        if left_weight is not None:
+            self.flags |= WEIGHTED_LEFT
+        self.right_weight = right_weight if right_weight is not None else 1 / 3
+        self.left_weight = left_weight if left_weight is not None else 1 / 3
+
+    def data(self):
+        return [self.right, self.left, packed_weights(self.right_weight, self.left_weight), 0.0]
+
+
+def bezier(p0, p1, p2, p3, u):
+    v = 1 - u
+    return v * v * v * p0 + 3 * v * v * u * p1 + 3 * v * u * u * p2 + u * u * u * p3
+
+
+def evaluate(keys, time):
+    """A curve's value as the FBX SDK evaluates it (constant, constant-next, linear, cubic with slopes and weights)."""
+    if time <= keys[0].time:
+        return keys[0].value
+    if time >= keys[-1].time:
+        return keys[-1].value
+    for k0, k1 in zip(keys, keys[1:]):
+        if k0.time <= time <= k1.time:
+            if time == k0.time:
+                return k0.value
+            if time == k1.time:
+                return k1.value
+            if k0.flags & CONSTANT:
+                return k1.value if k0.flags & NEXT else k0.value
+            span = k1.time - k0.time
+            u = (time - k0.time) / span
+            if not k0.flags & CUBIC:
+                return k0.value + (k1.value - k0.value) * u
+            # The key's stored weights travel through a 16-bit field, as the reader reads them.
+            wr = (round(k0.right_weight * 9999) / 9999) if k0.flags & WEIGHTED_RIGHT else 1 / 3
+            wl = (round(k0.left_weight * 9999) / 9999) if k0.flags & WEIGHTED_LEFT else 1 / 3
+            y1 = k0.value + k0.right * wr * span
+            y2 = k1.value - k0.left * wl * span
+            if k0.flags & (WEIGHTED_RIGHT | WEIGHTED_LEFT):
+                low, high = 0.0, 1.0
+                for _ in range(60):
+                    middle = (low + high) / 2
+                    if bezier(0, wr, 1 - wl, 1, middle) < u:
+                        low = middle
+                    else:
+                        high = middle
+                u = (low + high) / 2
+            return bezier(k0.value, y1, y2, k1.value, u)
+    raise AssertionError("unreachable")
+
+
+def curve_record(id_, keys):
+    return record(
+        "AnimationCurve",
+        Long(id_),
+        "\x00\x01AnimCurve",
+        "",
+        children=[
+            record("Default", 0.0),
+            record("KeyVer", 4009),
+            record("KeyTime", Array("l", [round(k.time * TICKS) for k in keys])),
+            record("KeyValueFloat", Array("f", [k.value for k in keys])),
+            record("KeyAttrFlags", Array("i", [k.flags for k in keys])),
+            record("KeyAttrDataFloat", Array("f", [d for k in keys for d in k.data()])),
+            record("KeyAttrRefCount", Array("i", [1] * len(keys))),
+        ],
+    )
+
+
+def animation_case():
+    """Two animated nodes, three layers (base, 50% override, additive) and every key kind but TCB."""
+    slider_x = [
+        Key(0, 0, CUBIC | USER, right=2, left=1),
+        Key(1, 4, CUBIC | USER, right=-1, left=3, right_weight=0.6, left_weight=0.2),
+        Key(2, 1, CONSTANT),
+        Key(3, 5, CONSTANT | NEXT),
+        Key(4, 2),
+    ]
+    slider_y = [Key(0, 0), Key(4, 2)]
+    door_z = [Key(0, 0, CUBIC | USER, right=30, left=120), Key(2, 90, CUBIC | USER), Key(4, 45)]
+    door_x = [Key(0, 0), Key(4, 45)]
+    push_z = [Key(0, 3), Key(4, 3)]
+    nudge_x = [Key(0, 10), Key(4, 10)]
+    door_props = {"RotationActive": 1, "RotationOrder": 4, "PreRotation": (0, 0, 30), "RotationPivot": (1, 0, 0), "Lcl Translation": (0, 2, 0)}
+    nodes = {"Slider": (1, {}), "Door": (2, door_props)}
+    # layer: (id, name, weight, mode, mute, [(node, property, {axis: keys})])
+    layers = [
+        (101, "Base", 100, 1, 0, [("Slider", "Lcl Translation", {"X": slider_x, "Y": slider_y}), ("Door", "Lcl Rotation", {"X": door_x, "Z": door_z})]),
+        (111, "Push", 50, 1, 0, [("Slider", "Lcl Translation", {"Z": push_z})]),
+        (121, "Nudge", 100, 0, 0, [("Door", "Lcl Rotation", {"X": nudge_x})]),
+        (131, "Muted", 100, 1, 1, [("Slider", "Lcl Translation", {"X": [Key(0, 99), Key(4, 99)]})]),
+    ]
+
+    objects, links = [], []
+    for name, (node_id, props) in nodes.items():
+        values = [vec(k, *v) if isinstance(v, tuple) else integer(k, v) for k, v in props.items()]
+        objects.append(model(node_id, name, "Null", *values))
+        links.append((node_id, 0))
+    objects.append(record("AnimationStack", Long(100), "Take\x00\x01AnimStack", "", children=[p70()]))
+    next_id = 1000
+    for layer_id, layer_name, weight, mode, mute, tracks in layers:
+        objects.append(
+            record("AnimationLayer", Long(layer_id), layer_name + "\x00\x01AnimLayer", "", children=[p70(num("Weight", weight), integer("BlendMode", mode), integer("Mute", mute))])
+        )
+        links.append((layer_id, 100))
+        for node_name, prop, curves in tracks:
+            node_id = nodes[node_name][0]
+            curve_node = next_id
+            next_id += 1
+            objects.append(record("AnimationCurveNode", Long(curve_node), "\x00\x01AnimCurveNode", "", children=[p70(num("d|X", 0), num("d|Y", 0), num("d|Z", 0))]))
+            links += [(curve_node, layer_id), (curve_node, node_id, prop)]
+            for axis, keys in curves.items():
+                objects.append(curve_record(next_id, keys))
+                links.append((next_id, curve_node, "d|" + axis))
+                next_id += 1
+    data = scene(objects, links)
+
+    def layered(node_name, prop, time, static):
+        value = list(static)
+        for _, _, weight, mode, mute, tracks in layers:
+            if mute:
+                continue
+            for track_node, track_prop, curves in tracks:
+                if (track_node, track_prop) != (node_name, prop):
+                    continue
+                layer_value = [evaluate(curves[a], time) if a in curves else 0.0 for a in "XYZ"]
+                w = weight / 100
+                if mode == 0:
+                    value = [v + l * w for v, l in zip(value, layer_value)]
+                else:
+                    value = [v + (l - v) * w for v, l in zip(value, layer_value)]
+        return value
+
+    poses = []
+    for time in (0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 2 / 30, 37 / 30):
+        worlds = {}
+        for name, (_, props) in nodes.items():
+            animated = dict(props)
+            animated["Lcl Translation"] = tuple(layered(name, "Lcl Translation", time, props.get("Lcl Translation", (0, 0, 0))))
+            animated["Lcl Rotation"] = tuple(layered(name, "Lcl Rotation", time, props.get("Lcl Rotation", (0, 0, 0))))
+            worlds[name] = [round(v, 9) for row in transpose(local_matrix(animated)) for v in row]
+        poses.append({"clip": "Take", "time": round(time, 9), "worlds": worlds})
+    return data, {"id": "animation", "file": "generated/animation.fbx", "worlds": {}, "positions": {}, "poses": poses}
+
+
 # ----------------------------------------------------------------------------------------------------------- driver
 
 
@@ -349,8 +516,7 @@ def generate(blender):
 
     os.makedirs(os.path.join(SET, "generated"), exist_ok=True)
     cases = []
-    for case in generated_cases():
-        data, expected = build_generated(case)
+    for data, expected in [build_generated(case) for case in generated_cases()] + [animation_case()]:
         with open(os.path.join(SET, expected["file"]), "wb") as f:
             f.write(data)
         cases.append(expected)
@@ -384,7 +550,7 @@ def check():
     problems += [f"{relative} is not in source.json" for relative in present if relative not in source["files"]]
     with open(os.path.join(SET, "expected.json"), encoding="utf-8") as f:
         expected = json.load(f)
-    fresh = [build_generated(case)[1] for case in generated_cases()]
+    fresh = [build_generated(case)[1] for case in generated_cases()] + [animation_case()[1]]
     if expected["cases"] != fresh:
         problems.append("expected.json differs from a fresh computation")
     for problem in problems:
