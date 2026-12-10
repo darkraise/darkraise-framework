@@ -48,6 +48,7 @@ internal static class ComponentDemos
         .. ThumbnailGridDemos.Entries(),
         .. ImageInspectorDemos.Entries(),
         .. ModelViewDemos.Entries(),
+        .. ModelInspectorDemos.Entries(),
         .. DragDropDemos.Entries(),
         .. CommitGraphDemos.Entries(),
         .. DiffViewDemos.Entries(),
