@@ -297,7 +297,7 @@ class RowTableTests(unittest.TestCase):
                                    "compare": "exact", "options": DATA_OPTIONS[operation],
                                    "bar": 0.5 if operation == "orm.coldstart" else 1.2, "gated": False,
                                    "provider": provider,
-                                   **({} if row["id"].startswith(("data.postgres.driver.", "data.postgres.orm."))
+                                   **({} if row["id"].startswith(("data.postgres.driver.", "data.postgres.orm.", "data.mysql.driver."))
                                       else {"managed": "pending"})})
 
     def test_table_rejects_bad_data_rows(self):

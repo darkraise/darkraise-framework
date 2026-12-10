@@ -1,5 +1,6 @@
 using System.Reflection;
 using Darkraise.Data.Drivers;
+using Darkraise.Data.Drivers.MySql.Protocol;
 using Darkraise.Data.Drivers.Postgres.Types;
 using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Testing.Fuzzing;
@@ -56,6 +57,21 @@ public sealed class DriverFuzzGuardTests
 
         Assert.NotEmpty(named);
         Assert.Empty(named.Except(PostgresValuesTarget.Types.ToArray()).Select(TypeOids.Describe));
+    }
+
+    [Fact]
+    public void The_mysql_values_target_serves_every_type_the_driver_names()
+    {
+        byte[] named =
+        [
+            .. typeof(ColumnTypes)
+                .GetFields(BindingFlags.Public | BindingFlags.Static)
+                .Where(field => field.IsLiteral && field.FieldType == typeof(byte))
+                .Select(field => (byte)field.GetRawConstantValue()!),
+        ];
+
+        Assert.NotEmpty(named);
+        Assert.Empty(named.Except(MySqlValuesTarget.Types.ToArray()).Select(ColumnTypes.Describe));
     }
 
     // The direct child namespaces of Darkraise.Data.Drivers, one per driver, without the excluded ones.

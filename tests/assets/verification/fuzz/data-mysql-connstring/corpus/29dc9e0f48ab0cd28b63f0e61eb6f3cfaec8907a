@@ -1,0 +1,1 @@
+Server=e;ServerRSAPublicKeyFile=e;GuidFormat=Binary16;UseAffectedRows=true;Min Pool Size=1;MaxPoolSize=5;ConnectTimeout=0;Pooling=false;Uid=du;AllowPublic Key Retrieval=true;IncludeErrorDetail=true;Log Parameters=true;Application Name=ap;ConnectionReset=false

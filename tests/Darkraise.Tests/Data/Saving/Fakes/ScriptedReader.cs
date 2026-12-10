@@ -51,6 +51,8 @@ public sealed partial class ScriptedReader : RowReader
 
     public override long RecordsAffected => recordsAffected;
 
+    public override long LastInsertId => 0;
+
     public override ValueTask<bool> ReadAsync(CancellationToken cancellationToken = default)
     {
         CheckCancelled(cancellationToken);
