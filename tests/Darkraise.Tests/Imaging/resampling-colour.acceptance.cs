@@ -281,6 +281,23 @@ public sealed class ResamplingColourAcceptanceTests
     [Fact]
     public void A28_TheSixBenchmarkRowsAreRegisteredInTheSelfMode() =>
         new Darkraise.Tests.Benchmarks.ResampleColourRowTests().The_six_rows_are_registered();
+
+    // The local half: the checks are registered, pass under the JIT and every workflow leg expects them. The native
+    // runs on linux-x64 at both instruction-set builds and in the aot=true legs are the epic's last task.
+    [Fact]
+    public void A29_TheNativeAotCheckAppHoldsTheResamplingAndColourChecks()
+    {
+        var registry = new Darkraise.Tests.Aot.CheckRegistryTests();
+        registry.The_module_checks_exist();
+        foreach ((string module, string name) in Darkraise.Tests.Aot.CheckRegistryTests.ResamplingColourChecks)
+            registry.Every_check_passes_under_the_jit(module, name);
+        registry.Every_check_passes_under_the_jit("Imaging/Resampling", "simd ResamplePasses.Horizontal");
+        registry.Every_check_passes_under_the_jit("Imaging/Resampling", "simd ResamplePasses.Vertical");
+
+        var workflows = new Darkraise.Tests.Aot.AotWorkflowTests();
+        workflows.Every_leg_expects_every_registered_check("portable-tests.yml", 2);
+        workflows.Every_leg_expects_every_registered_check("ci.yml", 2);
+    }
 }
 
 // The facts that run the engine. Its saves and exports go through the atomic writer, whose fault injection counts
