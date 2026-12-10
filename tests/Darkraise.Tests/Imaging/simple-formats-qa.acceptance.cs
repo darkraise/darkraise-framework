@@ -3016,9 +3016,17 @@ public sealed class SimpleFormatsQaAcceptanceTests
         {
             string id = oldRow.GetProperty("id").GetString()!;
             Assert.True(rows.ContainsKey(id), $"row {id} disappeared");
-            Assert.True(JsonElement.DeepEquals(oldRow, rows[id]), $"row {id} changed");
+            Assert.True(SameRowExceptPendingManaged(oldRow, rows[id]), $"row {id} changed");
         }
     }
+
+    // A row may drop "managed": "pending" once darkraise-bench runs its Darkraise side; nothing else may change.
+    private static bool SameRowExceptPendingManaged(JsonElement old, JsonElement current) =>
+        old.EnumerateObject()
+            .All(p =>
+                p.Name == "managed" && p.Value.ValueEquals("pending") && !current.TryGetProperty("managed", out _)
+                || current.TryGetProperty(p.Name, out JsonElement value) && JsonElement.DeepEquals(p.Value, value)
+            ) && current.EnumerateObject().All(p => old.TryGetProperty(p.Name, out _));
 
     // ===== A27 ===============================================================================================================
 

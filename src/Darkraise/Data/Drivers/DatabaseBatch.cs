@@ -3,10 +3,23 @@ using System.Diagnostics.CodeAnalysis;
 namespace Darkraise.Data.Drivers;
 
 /// <summary>
-/// Several statements sent to the server in one round trip. Their results are read in order with
-/// <see cref="RowReader.NextResultAsync"/>; a server error names the failing statement in
-/// <see cref="DatabaseServerException.StatementIndex"/>.
+/// Several statements sent to the server in as few round trips as the protocol allows. Their results are read in order
+/// with <see cref="RowReader.NextResultAsync"/>; a server error names the first failing statement in
+/// <see cref="DatabaseServerException.StatementIndex"/>, and the results after it are discarded.
 /// </summary>
+/// <remarks>
+/// <para>
+/// What happens after a failed statement depends on the driver. PostgreSQL skips every statement behind it; outside an
+/// explicit transaction the batch is one implicit transaction and nothing of it remains, and inside one the transaction
+/// is aborted and only a rollback is accepted.
+/// </para>
+/// <para>
+/// MySQL runs every statement behind a failed one. Outside an explicit transaction a batch of two or more statements
+/// runs in a transaction of the driver's own, committed when every statement succeeded and rolled back otherwise, so
+/// it is all-or-nothing for data changes (a DDL statement commits implicitly). Inside an explicit transaction the
+/// statements behind the failed one still run, and the caller's savepoint or rollback undoes them.
+/// </para>
+/// </remarks>
 [Experimental("DRDATA001")]
 public abstract class DatabaseBatch
 {
