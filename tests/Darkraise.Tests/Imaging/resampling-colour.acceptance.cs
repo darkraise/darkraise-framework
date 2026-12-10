@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Darkraise.Imaging.Resampling;
 using Darkraise.Imaging.Tests.Codecs;
 using Darkraise.Imaging.Tests.Color;
@@ -11,6 +12,7 @@ using IccCase = Darkraise.Imaging.Testing.IccCase;
 using IccCorpus = Darkraise.Imaging.Testing.IccCorpus;
 using IccLinkTests = Darkraise.Imaging.Tests.Color.Icc.IccLinkTests;
 using RenderingIntent = Darkraise.Imaging.Color.RenderingIntent;
+using VerificationAssets = Darkraise.Imaging.Testing.VerificationAssets;
 
 namespace Darkraise.Imaging.Tests;
 
@@ -265,8 +267,8 @@ public sealed class ResamplingColourAcceptanceTests
     public void A25_TheColourAndResamplingModulesKeepTheirLayer() =>
         new CodecArchitectureAcceptanceTests().The_colour_and_resampling_modules_keep_their_layer();
 
-    // The local half: the target is registered with its store and its seeds reach a transform. The 61-minute campaign
-    // and fuzz_floor.py's "met" are recorded by the epic's last task.
+    // The target is registered with its store, its seeds reach a transform, and the ledger holds the campaign the
+    // epic's last task recorded; fuzz_floor.py's "met" is checked with it.
     [Fact]
     public void A27_TheIccProfileTargetIsRegisteredAndItsSeedsReachATransform()
     {
@@ -274,13 +276,74 @@ public sealed class ResamplingColourAcceptanceTests
         target.The_target_is_registered_with_its_budgets();
         target.Every_seed_reaches_a_transform_or_a_format_exception();
         target.An_unexpected_exception_is_a_finding();
+
+        string ledger = VerificationAssets.Path(Path.Combine("fuzz", "icc-profile", "campaigns.jsonl"));
+        bool clean = false;
+        foreach (string line in File.ReadAllLines(ledger).Where(line => line.Length > 0))
+        {
+            using JsonDocument entry = JsonDocument.Parse(line);
+            clean |=
+                entry.RootElement.GetProperty("seconds").GetDouble() >= 3660
+                && entry.RootElement.GetProperty("findings").GetInt32() == 0;
+        }
+        Assert.True(clean, "icc-profile: no ledger line of 3,660 seconds or more with no findings");
     }
 
-    // The local half: the six rows are registered in the self compare mode. The bench=true dispatch that records all
-    // six is the epic's last task.
+    // The gate's output at the epic's head before the campaign, as the CI notes record it under their heading.
     [Fact]
-    public void A28_TheSixBenchmarkRowsAreRegisteredInTheSelfMode() =>
+    public void A26_BeforeTheCampaignOnlyIccProfileIsBelowItsFloor()
+    {
+        string notes = Path.Combine(
+            Architecture.ResamplingColourDocumentationTests.RepositoryRoot(),
+            "docs",
+            "dforge",
+            "notes",
+            "2026-12-09-resampling-colour-ci.md"
+        );
+        string[] lines = File.ReadAllLines(notes);
+        int heading = Array.FindIndex(lines, line => line.Trim() == "## Fuzz floor before the campaign");
+        Assert.True(heading >= 0, "the notes have no 'Fuzz floor before the campaign' section");
+        int open = Array.FindIndex(lines, heading, line => line.TrimStart().StartsWith("```", StringComparison.Ordinal));
+        int close = Array.FindIndex(lines, open + 1, line => line.TrimStart().StartsWith("```", StringComparison.Ordinal));
+        string[] below = [.. lines[(open + 1)..close].Where(line => line.Contains("below floor", StringComparison.Ordinal))];
+
+        Assert.Equal(["icc-profile"], below.Select(line => line.Split(':')[0].Trim()));
+    }
+
+    // The six rows are registered in the self compare mode, and results.jsonl keeps a baseline of each from the
+    // bench=true dispatch.
+    [Fact]
+    public void A28_TheSixBenchmarkRowsAreRegisteredInTheSelfMode()
+    {
         new Darkraise.Tests.Benchmarks.ResampleColourRowTests().The_six_rows_are_registered();
+
+        string results = Path.Combine(
+            Architecture.ResamplingColourDocumentationTests.RepositoryRoot(),
+            "tests",
+            "Darkraise.Benchmarks",
+            "results.jsonl"
+        );
+        var kept = new HashSet<string>(StringComparer.Ordinal);
+        foreach (string line in File.ReadAllLines(results).Where(line => line.Length > 0))
+        {
+            using JsonDocument entry = JsonDocument.Parse(line);
+            foreach (JsonElement row in entry.RootElement.GetProperty("rows").EnumerateArray())
+            {
+                if (row.TryGetProperty("managedMs", out JsonElement ms) && ms.ValueKind == JsonValueKind.Number)
+                    kept.Add(row.GetProperty("id").GetString()!);
+            }
+        }
+        string[] six =
+        [
+            "resample.lanczos3.down",
+            "resample.bicubic.down.linear",
+            "resample.mitchell.up",
+            "colour.rgb.matrix",
+            "colour.cmyk.table",
+            "colour.rgb.table16",
+        ];
+        Assert.All(six, id => Assert.Contains(id, kept));
+    }
 
     // The local half: the checks are registered, pass under the JIT and every workflow leg expects them. The native
     // runs on linux-x64 at both instruction-set builds and in the aot=true legs are the epic's last task.
