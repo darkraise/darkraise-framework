@@ -18,7 +18,7 @@ internal static class Readers
         {
             "png" or "jpg" or "gif" or "bmp" or "dds" => Image,
             "svg" => Svg,
-            "gltf" or "glb" or "obj" => Model,
+            "gltf" or "glb" or "obj" or "fbx" => Model,
             "wav" or "ogg" => Sound,
             _ => null,
         };
