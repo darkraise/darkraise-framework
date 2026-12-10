@@ -36,8 +36,8 @@ reported missing. `AddModels()` registers the default registry as a singleton.
   cubic-spline interpolation; a node a channel moves keeps its parts as a `Rest` `NodeTransform`.
 - `Model.Report` lists what was skipped and why: ignored optional extensions, points and lines, joint influences past
   the strongest four (`ReducedInfluences`), animation channels of morph target weights or of nodes given as a matrix,
-  cameras, morph targets (drawn undeformed), texture coordinate sets past eight, missing external files and images
-  neither PNG nor JPEG.
+  cameras, morph targets (drawn undeformed), texture coordinate sets past eight, missing external files, images
+  neither PNG nor JPEG and material textures with no slot (`SkippedTexture`).
 
 ## glTF
 
@@ -56,6 +56,32 @@ r g b`) only when every corner has them. A convex polygon is fanned and a concav
 or `Tr` (alpha below 1 blends), `Ke` and `map_Kd` (its options skipped), with metallic 0 and roughness 1. A missing
 library or texture is reported, not fatal; a library or texture named by an absolute path is looked for by its file
 name beside the model. Lines, points and free-form geometry are left out and reported.
+
+## FBX
+
+`FbxReader` reads binary FBX, versions 7000 to 7999 (32-bit offsets before 7500, 64-bit from it, arrays raw or
+zlib-compressed); an ASCII file is refused as unsupported by name. Each `Model` object is a node, its parent the first
+model it is connected under. A node's transform is the FBX SDK's, for row vectors `Sp⁻¹ · S · Sp · Soff · Rp⁻¹ ·
+Rpost⁻¹ · R · Rpre · Rp · Roff · T`: pivots and offsets always, pre- and post-rotation and the rotation order only when
+`RotationActive` is set, as in the SDK. A geometric transform moves the geometry and not the children, so an unnamed
+child node carries it and the mesh. The whole model is converted to Y up, Z front and metres from the file's
+`GlobalSettings` axes and `UnitScaleFactor`, through an unnamed root node when the conversion is not the identity (a
+Blender export in metres needs none); a mirroring conversion rewinds the triangles. Property values a model, material
+or texture does not set come from its type's template in `Definitions`.
+
+A `Mesh` geometry's polygons are split as OBJ's are, one primitive per material slot of the model (its `Material`
+connections in order). Normals, texture coordinate sets (up to four, past which they are reported), colours and
+material slots are read in each mapping mode (`ByPolygonVertex`, `ByVertice`, `ByPolygon`, `AllSame`) and reference
+mode (`Direct`, `IndexToDirect`); an index outside its data gives the default value. Texture coordinates turn to a
+top-left origin, and colours, which FBX writers store in sRGB, to linear. A geometry two models share is read once.
+
+Materials are read as Blender reads its own exporter's: base colour `DiffuseColor × DiffuseFactor` (a diffuse texture
+replaces the colour), roughness `1 − √Shininess / 10`, metalness `ReflectionFactor`, alpha `1 − TransparencyFactor`
+or, when that is 0 or 1, `Opacity`, emissive `EmissiveColor × EmissiveFactor`; alpha below 1, or a texture on the
+transparency, blends. Textures on the diffuse colour, the normal map or bump, and the emissive colour fill their
+slots; any other is reported. A texture's image is its `Video`'s embedded content, or else the file at its relative
+path, else its file name beside the model; a missing one is reported. Skins, animation stacks, blend shapes, cameras,
+lights and curve geometry are reported and not loaded.
 
 ## Rendering a model
 
@@ -129,7 +155,9 @@ draws the skeleton over the model with `ShowSkeleton`. `ModelFacts.Bones` counts
 A read checks every declared size against `ModelLimits` (input and JSON bytes, JSON nesting, nodes, meshes, primitives,
 vertices, indices, buffer and image bytes) before the allocation it sizes, and fails only with a
 `FileFormatException`: `ModelLimitExceededException` past a limit, `MalformedFileException` for a broken file,
-`UnsupportedFormatException` for another glTF version. An OBJ read also checks each pool of positions, texture
+`UnsupportedFormatException` for another glTF version or an ASCII or non-7 FBX file. An FBX read also caps its records
+(`MaxRecords`) and their nesting, charges every array's declared size to the buffer bytes before it is inflated, and
+breaks a cycle of parent connections. An OBJ read also checks each pool of positions, texture
 coordinates and normals against the vertex limit and the corners of each face against the index limit as it reads
 them. A glTF URI resolves only as a relative path: a scheme, a drive or a leading slash is refused before the resolver
 is called. A read checks its `CancellationToken` in every loop. Readers
