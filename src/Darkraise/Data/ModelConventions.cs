@@ -73,6 +73,7 @@ internal static class ModelConventions
                 built.Add(entityType);
         BuildNavigations(built, navigations);
         RelationshipConventions.Apply(built, ordered.ToDictionary(entity => entity.ClrType), scanned, failures, mapping);
+        ColumnMappingRules.Apply(built, mapping, failures);
         ColumnCollations.Resolve(built, modelCollation, mapping, failures);
         failures.ThrowIfAny(contextType);
         // The relationship stage declares shadow foreign keys after the types exist; each joins its type's properties now.
@@ -261,7 +262,8 @@ internal static class ModelConventions
         RuntimeKey? key = entity.Keyless
             ? null
             : new(
-                entity.Key?.Name ?? IdentifierNames.Shorten("PK_" + table, mapping.MaxIdentifierBytes),
+                entity.Key?.Name
+                    ?? IdentifierNames.Shorten("PK_" + table, mapping.MaxIdentifierLength, mapping.IdentifiersCountCharacters),
                 [.. keyNames.Select(name => byName[name])]
             );
         RuntimeIndex[] indexes =
@@ -273,7 +275,8 @@ internal static class ModelConventions
                     index.Name
                         ?? IdentifierNames.Shorten(
                             "IX_" + table + "_" + string.Join("_", indexed.Select(property => property.Column)),
-                            mapping.MaxIdentifierBytes
+                            mapping.MaxIdentifierLength,
+                            mapping.IdentifiersCountCharacters
                         ),
                     indexed,
                     index.Unique ?? false
@@ -515,7 +518,7 @@ internal static class ModelConventions
         {
             string storeType =
                 ColumnRules.ConfiguredStoreType(property.Property, configured?.StoreType)
-                ?? mapping.StoreType(stored, ColumnRules.MaxLength(property.Property, configured?.MaxLength));
+                ?? mapping.StoreType(stored, ColumnRules.MaxLength(property.Property, configured?.MaxLength), keyed: false);
             TokenComparison(clrType, name, storeType, mapping, failures);
         }
 
@@ -548,10 +551,10 @@ internal static class ModelConventions
         ColumnAttribute? annotated = Annotation<ColumnAttribute>(property);
         if (configured?.Column is { } column)
         {
-            if (column != rowVersion.Column)
+            if (column != rowVersion.Column && !rowVersion.ClientBumped)
                 RowVersionCall(clrType, name, "HasColumnName", rowVersion, failures);
         }
-        else if (annotated?.Name is { } named && named != rowVersion.Column)
+        else if (annotated?.Name is { } named && named != rowVersion.Column && !rowVersion.ClientBumped)
             RowVersionAnnotation(clrType, name, "[Column]", rowVersion, failures);
         if (configured?.StoreType is not null)
             RowVersionCall(clrType, name, "HasColumnType", rowVersion, failures);
@@ -763,7 +766,13 @@ internal static class ModelConventions
         {
             ScalarKind kind =
                 scalar.EnumType is not null && shadow.Conversion == typeof(string) ? ScalarKind.String : scalar.Kind;
-            TokenComparison(clrType, name, shadow.StoreType ?? mapping.StoreType(kind, shadow.MaxLength), mapping, failures);
+            TokenComparison(
+                clrType,
+                name,
+                shadow.StoreType ?? mapping.StoreType(kind, shadow.MaxLength, keyed: false),
+                mapping,
+                failures
+            );
         }
         string column = shadow.Column ?? name;
         if (!columns.TryAdd(column, name))
@@ -786,7 +795,7 @@ internal static class ModelConventions
             index,
             type,
             shadow.Column ?? shadow.Name,
-            shadow.StoreType ?? mapping.StoreType(kind, shadow.MaxLength),
+            shadow.StoreType ?? mapping.StoreType(kind, shadow.MaxLength, keyed: false),
             kind,
             shadow.Required is bool required ? !required : !type.IsValueType || scalar.Nullable,
             shadow.MaxLength,
@@ -798,6 +807,7 @@ internal static class ModelConventions
         {
             IsConcurrencyToken = shadow.ConcurrencyToken == true,
             Collation = shadow.Collation,
+            StoreTypeConfigured = shadow.StoreType is not null,
         };
     }
 
@@ -830,7 +840,7 @@ internal static class ModelConventions
                 scanned.Name,
                 index,
                 scanned.PropertyType,
-                rowVersion.Column,
+                rowVersion.ClientBumped ? ColumnRules.ColumnName(scanned.Property, configured?.Column) : rowVersion.Column,
                 rowVersion.StoreType,
                 rowVersion.Kind,
                 isNullable: false,
@@ -848,8 +858,8 @@ internal static class ModelConventions
         bool enumAsString = candidate.Scalar.EnumType is not null && configured?.Conversion == typeof(string);
         ScalarKind kind = enumAsString ? ScalarKind.String : candidate.Scalar.Kind;
         int? maxLength = ColumnRules.MaxLength(scanned.Property, configured?.MaxLength);
-        string storeType =
-            ColumnRules.ConfiguredStoreType(scanned.Property, configured?.StoreType) ?? mapping.StoreType(kind, maxLength);
+        string? configuredStoreType = ColumnRules.ConfiguredStoreType(scanned.Property, configured?.StoreType);
+        string storeType = configuredStoreType ?? mapping.StoreType(kind, maxLength, keyed: false);
 
         bool nullable;
         if (isKey)
@@ -881,6 +891,7 @@ internal static class ModelConventions
         {
             IsConcurrencyToken = configured?.ConcurrencyToken ?? Annotation<ConcurrencyCheckAttribute>(candidate) is not null,
             Collation = configured?.Collation,
+            StoreTypeConfigured = configuredStoreType is not null,
         };
     }
 

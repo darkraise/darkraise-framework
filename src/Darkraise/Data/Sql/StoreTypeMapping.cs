@@ -7,8 +7,25 @@ namespace Darkraise.Data.Sql;
 /// <param name="Column">The column's name.</param>
 /// <param name="StoreType">The column's store type.</param>
 /// <param name="Kind">The kind the row version is written and read as.</param>
+/// <param name="ClientBumped">
+/// Whether the save writes the next value itself (a counter column the model names), rather than the server changing a
+/// system column on every write.
+/// </param>
 [Experimental("DRDATA001")]
-internal readonly record struct RowVersionColumn(string Column, string StoreType, ScalarKind Kind);
+internal readonly record struct RowVersionColumn(string Column, string StoreType, ScalarKind Kind, bool ClientBumped = false);
+
+/// <summary>The refusals of a server that generates only an identity key on insert, each naming the server.</summary>
+/// <param name="NotSoleKey">An identity that is not the primary key's only column.</param>
+/// <param name="SecondIdentity">A second identity in one table.</param>
+/// <param name="GeneratedKey">A key the database generates other than by identity.</param>
+/// <param name="GeneratedWithoutDefault">A non-key column generated on add with no default.</param>
+[Experimental("DRDATA001")]
+internal sealed record IdentityKeyRules(
+    string NotSoleKey,
+    string SecondIdentity,
+    string GeneratedKey,
+    string GeneratedWithoutDefault
+);
 
 /// <summary>A provider's store type for each scalar kind, used where no store type is configured.</summary>
 [Experimental("DRDATA001")]
@@ -17,11 +34,25 @@ internal abstract class StoreTypeMapping
     /// <summary>The store type of a column of <paramref name="kind"/>.</summary>
     /// <param name="kind">The kind the property's binder writes.</param>
     /// <param name="maxLength">The configured maximum length; null for none.</param>
+    /// <param name="keyed">Whether the column is in a key, an index or a foreign key.</param>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="kind"/> is not a scalar kind.</exception>
-    public abstract string StoreType(ScalarKind kind, int? maxLength);
+    public abstract string StoreType(ScalarKind kind, int? maxLength, bool keyed);
 
-    /// <summary>The longest identifier the server keeps, in UTF-8 bytes; a longer one is truncated or refused.</summary>
-    public abstract int MaxIdentifierBytes { get; }
+    /// <summary>The longest identifier the server keeps, in <see cref="IdentifierLength"/>'s unit; a longer one is truncated or refused.</summary>
+    public abstract int MaxIdentifierLength { get; }
+
+    /// <summary>Whether the server counts an identifier's length in characters rather than in UTF-8 bytes.</summary>
+    public abstract bool IdentifiersCountCharacters { get; }
+
+    /// <summary>The limit as a refusal names it, such as <c>PostgreSQL's 63 bytes</c>.</summary>
+    public abstract string IdentifierLimitText { get; }
+
+    /// <summary>The unit of <see cref="IdentifierLength"/>: <c>bytes</c> or <c>characters</c>.</summary>
+    public string IdentifierUnit => IdentifiersCountCharacters ? "characters" : "bytes";
+
+    /// <summary>The length of <paramref name="name"/> as the server counts it: characters, or UTF-8 bytes.</summary>
+    public int IdentifierLength(string name) =>
+        IdentifiersCountCharacters ? name.EnumerateRunes().Count() : System.Text.Encoding.UTF8.GetByteCount(name);
 
     /// <summary>Whether a property of <paramref name="clrType"/> can be the provider's row version, and its column.</summary>
     /// <param name="clrType">The property's type.</param>
@@ -48,4 +79,15 @@ internal abstract class StoreTypeMapping
     /// model fails when both have one and they differ: the server refuses a foreign key between differing collations.
     /// </summary>
     public virtual bool ForeignKeysShareCollation => false;
+
+    /// <summary>
+    /// The refusals when the server generates only an identity key on insert (an integer, the primary key's only column,
+    /// one per table) and the save reads back nothing else of a key, so any other generated key or identity fails model
+    /// building; null when the server has no such limit.
+    /// </summary>
+    public virtual IdentityKeyRules? IdentityKeysOnly => null;
+
+    /// <summary>Why the server's columns of <paramref name="storeType"/> cannot be mapped; null when they can.</summary>
+    /// <param name="storeType">A store type configured with <c>HasColumnType</c> or <c>[Column(TypeName)]</c>.</param>
+    public virtual string? StoreTypeProblem(string storeType) => null;
 }

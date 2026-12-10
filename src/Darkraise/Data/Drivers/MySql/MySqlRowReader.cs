@@ -305,11 +305,12 @@ internal sealed class MySqlRowReader : RowReader
 
     public override TimeSpan GetTimeSpan(int ordinal) => Time(ordinal, nameof(GetTimeSpan));
 
-    // DATETIME and TIMESTAMP, as Unspecified.
+    // DATETIME and TIMESTAMP, as Unspecified; a DATETIME as the connection's DateTimeReadKind.
     public override DateTime GetDateTime(int ordinal)
     {
         ReadOnlySpan<byte> data = Value(ordinal, nameof(GetDateTime));
-        if (_columns[ordinal].Type is not (ColumnTypes.DateTime or ColumnTypes.Timestamp))
+        byte type = _columns[ordinal].Type;
+        if (type is not (ColumnTypes.DateTime or ColumnTypes.Timestamp))
         {
             throw Mismatch(ordinal, nameof(GetDateTime));
         }
@@ -317,7 +318,12 @@ internal sealed class MySqlRowReader : RowReader
         bool read = _binary
             ? BinaryCodecs.TryReadDateTime(Temporal(ordinal, data), out DateTime value)
             : TextCodecs.TryReadDateTime(data, out value);
-        return read ? value : throw OutOfRange(ordinal, nameof(GetDateTime));
+        if (!read)
+        {
+            throw OutOfRange(ordinal, nameof(GetDateTime));
+        }
+
+        return type == ColumnTypes.DateTime ? DateTime.SpecifyKind(value, _connection.DateTimeReadKind) : value;
     }
 
     // DATETIME only, as the UTC wall clock: a TIMESTAMP passes through the session time_zone (spec §3.6, A38).

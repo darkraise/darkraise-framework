@@ -1,4 +1,5 @@
 #if DATA_DRIVER_MYSQL
+using Darkraise.Data.Drivers.MySql;
 using Darkraise.Data.Providers.MySql;
 using Darkraise.Data.Sql;
 using Darkraise.Data.Testing.Behaviour.Orm;
@@ -20,7 +21,9 @@ public static class Collations
         await using var context = new CollationsContext(scope.Options<CollationsContext>());
         // Schema creation on MySQL arrives later in the plan, so the row runs the DDL the model generates itself.
         foreach (
-            string statement in SchemaOperations.Create(context.GetModel(), 64, "MySQL").Select(MySqlSqlDialect.Instance.Generate)
+            string statement in SchemaOperations
+                .Create(context.GetModel(), MySqlStoreTypeMapping.For(MySqlGuidFormat.Char36))
+                .Select(MySqlSqlDialect.Instance.Generate)
         )
         {
             Check.True(

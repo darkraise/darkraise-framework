@@ -1,5 +1,6 @@
 using Darkraise.Data;
 using Darkraise.Data.Drivers;
+using Darkraise.Data.Drivers.MySql;
 using Darkraise.Data.Metadata;
 using Darkraise.Data.Providers.MySql;
 using Darkraise.Data.Providers.Postgres;
@@ -42,7 +43,7 @@ public sealed class CollationTests
     private static readonly (StoreTypeMapping Mapping, SqlDialect Dialect, string Product)[] Providers =
     [
         (PostgresStoreTypeMapping.Instance, PostgresSqlDialect.Instance, "PostgreSQL"),
-        (MySqlStoreTypeMapping.Instance, MySqlSqlDialect.Instance, "MySQL"),
+        (MySqlStoreTypeMapping.For(MySqlGuidFormat.Char36), MySqlSqlDialect.Instance, "MySQL"),
     ];
 
     private static ModelBuilder Customers(Action<ModelBuilder> configure)
@@ -75,7 +76,7 @@ public sealed class CollationTests
     {
         RuntimeModel model = builder.Build(typeof(Context), mapping, NullabilityReaders.Create());
         return Assert.Single(
-            SchemaOperations.Create(model, 63, product).Select(dialect.Generate),
+            SchemaOperations.Create(model, mapping).Select(dialect.Generate),
             text => text.StartsWith("CREATE TABLE " + dialect.Quote(table) + " ", StringComparison.Ordinal)
         );
     }
@@ -100,7 +101,7 @@ public sealed class CollationTests
 
         string mysql = Table(
             Customers(b => b.Entity<Customer>().Property(c => c.Name).UseCollation("c1")),
-            MySqlStoreTypeMapping.Instance,
+            MySqlStoreTypeMapping.For(MySqlGuidFormat.Char36),
             MySqlSqlDialect.Instance,
             "MySQL",
             "Customer"
@@ -122,12 +123,20 @@ public sealed class CollationTests
                 "Customer"
             );
             Assert.Contains(
-                dialect.Quote("Name") + " " + mapping.StoreType(ScalarKind.String, null) + " " + dialect.Collate("c1"),
+                dialect.Quote("Name")
+                    + " "
+                    + mapping.StoreType(ScalarKind.String, null, keyed: false)
+                    + " "
+                    + dialect.Collate("c1"),
                 both,
                 StringComparison.Ordinal
             );
             Assert.Contains(
-                dialect.Quote("Code") + " " + mapping.StoreType(ScalarKind.String, null) + " " + dialect.Collate("c2"),
+                dialect.Quote("Code")
+                    + " "
+                    + mapping.StoreType(ScalarKind.String, null, keyed: false)
+                    + " "
+                    + dialect.Collate("c2"),
                 both,
                 StringComparison.Ordinal
             );
@@ -135,12 +144,12 @@ public sealed class CollationTests
 
             RuntimeModel plain = Customers(_ => { }).Build(typeof(Context), mapping, NullabilityReaders.Create());
             Assert.All(
-                SchemaOperations.Create(plain, 63, product).Select(dialect.Generate),
+                SchemaOperations.Create(plain, mapping).Select(dialect.Generate),
                 text => Assert.DoesNotContain("COLLATE", text, StringComparison.Ordinal)
             );
             Assert.All(
                 SchemaOperations
-                    .Create(Shops(null, null).Build(typeof(Context), mapping, NullabilityReaders.Create()), 63, product)
+                    .Create(Shops(null, null).Build(typeof(Context), mapping, NullabilityReaders.Create()), mapping)
                     .Select(dialect.Generate),
                 text => Assert.DoesNotContain("COLLATE", text, StringComparison.Ordinal)
             );
@@ -159,11 +168,14 @@ public sealed class CollationTests
 
         string spaced = Failure(
             Customers(b => b.Entity<Customer>().Property(c => c.Name).UseCollation("utf8 bin")),
-            MySqlStoreTypeMapping.Instance
+            MySqlStoreTypeMapping.For(MySqlGuidFormat.Char36)
         );
         Assert.Contains("Customer.Name", spaced, StringComparison.Ordinal);
         Assert.Contains("'utf8 bin'", spaced, StringComparison.Ordinal);
-        string modelSpaced = Failure(Customers(b => b.UseCollation("utf8 bin")), MySqlStoreTypeMapping.Instance);
+        string modelSpaced = Failure(
+            Customers(b => b.UseCollation("utf8 bin")),
+            MySqlStoreTypeMapping.For(MySqlGuidFormat.Char36)
+        );
         Assert.Contains("'utf8 bin'", modelSpaced, StringComparison.Ordinal);
         Assert.Contains(
             "\"Name\" text COLLATE \"utf8 bin\"",
@@ -177,28 +189,40 @@ public sealed class CollationTests
             StringComparison.Ordinal
         );
 
-        string inherited = Table(Shops("c1", null), MySqlStoreTypeMapping.Instance, MySqlSqlDialect.Instance, "MySQL", "Shop");
-        Assert.Contains("`RegionCode` longtext COLLATE c1 NOT NULL", inherited, StringComparison.Ordinal);
-        string modelWide = Table(
-            Shops("c1", null).UseCollation("c2"),
-            MySqlStoreTypeMapping.Instance,
+        string inherited = Table(
+            Shops("c1", null),
+            MySqlStoreTypeMapping.For(MySqlGuidFormat.Char36),
             MySqlSqlDialect.Instance,
             "MySQL",
             "Shop"
         );
-        Assert.Contains("`RegionCode` longtext COLLATE c1 NOT NULL", modelWide, StringComparison.Ordinal);
+        Assert.Contains("`RegionCode` varchar(255) COLLATE c1 NOT NULL", inherited, StringComparison.Ordinal);
+        string modelWide = Table(
+            Shops("c1", null).UseCollation("c2"),
+            MySqlStoreTypeMapping.For(MySqlGuidFormat.Char36),
+            MySqlSqlDialect.Instance,
+            "MySQL",
+            "Shop"
+        );
+        Assert.Contains("`RegionCode` varchar(255) COLLATE c1 NOT NULL", modelWide, StringComparison.Ordinal);
         Assert.DoesNotContain(
             "COLLATE",
             Table(Shops("c1", null), PostgresStoreTypeMapping.Instance, PostgresSqlDialect.Instance, "PostgreSQL", "Shop"),
             StringComparison.Ordinal
         );
         Assert.Contains(
-            "`RegionCode` longtext COLLATE c1 NOT NULL",
-            Table(Shops("c1", "c1"), MySqlStoreTypeMapping.Instance, MySqlSqlDialect.Instance, "MySQL", "Shop"),
+            "`RegionCode` varchar(255) COLLATE c1 NOT NULL",
+            Table(
+                Shops("c1", "c1"),
+                MySqlStoreTypeMapping.For(MySqlGuidFormat.Char36),
+                MySqlSqlDialect.Instance,
+                "MySQL",
+                "Shop"
+            ),
             StringComparison.Ordinal
         );
 
-        string differing = Failure(Shops("c1", "c2"), MySqlStoreTypeMapping.Instance);
+        string differing = Failure(Shops("c1", "c2"), MySqlStoreTypeMapping.For(MySqlGuidFormat.Char36));
         Assert.Contains("Shop.RegionCode", differing, StringComparison.Ordinal);
         Assert.Contains("Region.Code", differing, StringComparison.Ordinal);
         Assert.Contains("c1", differing, StringComparison.Ordinal);

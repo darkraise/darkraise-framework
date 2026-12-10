@@ -131,7 +131,7 @@ public sealed class DdlGenerationTests
         RuntimeModel built = model.Build(typeof(Ctx), PostgresStoreTypeMapping.Instance, NullabilityReaders.Create());
 
         AddForeignKeyOperation operation = Assert.Single(
-            SchemaOperations.Create(built, 63, "PostgreSQL").OfType<AddForeignKeyOperation>()
+            SchemaOperations.Create(built, PostgresStoreTypeMapping.Instance).OfType<AddForeignKeyOperation>()
         );
 
         Assert.Equal(action, operation.OnDelete.ToString());

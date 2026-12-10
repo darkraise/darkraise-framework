@@ -512,11 +512,11 @@ public sealed class SchemaManagerTests
             );
 
             Assert.Equal(
-                $"EnsureCreatedAsync cannot create the model's tables:\nthe database name {tooLong} is 64 bytes, over PostgreSQL's 63.",
+                $"EnsureCreatedAsync cannot create the model's tables:\nthe database name {tooLong} is 64 bytes, over PostgreSQL's 63 bytes.",
                 created.Message
             );
             Assert.Equal(
-                $"EnsureDeletedAsync cannot drop the database:\nthe database name {tooLong} is 64 bytes, over PostgreSQL's 63.",
+                $"EnsureDeletedAsync cannot drop the database:\nthe database name {tooLong} is 64 bytes, over PostgreSQL's 63 bytes.",
                 deleted.Message
             );
             Assert.Equal(0, maintenance.Rented);

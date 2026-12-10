@@ -117,6 +117,19 @@ internal sealed class MySqlConnection : DatabaseConnection
     // The pool driver of a pooled connection, which counts its resets.
     internal MySqlPoolDriver? PoolDriver { get; set; }
 
+    // The Kind a DATETIME column reads as: Unspecified for every rent, Utc while the ORM's MySQL provider holds the
+    // connection (owner decision 6: its DATETIME columns hold UTC). A TIMESTAMP keeps Unspecified.
+    internal DateTimeKind DateTimeReadKind { get; set; }
+
+    // The physical connection behind what OpenConnectionAsync returned: the connection itself, or a pooled rent's.
+    internal static MySqlConnection? Of(DatabaseConnection connection) =>
+        connection switch
+        {
+            MySqlConnection direct => direct,
+            MySqlLease lease => lease.Connection,
+            _ => null,
+        };
+
     // The wrap of the batch whose answers are being read, which watches every OK packet for an implicit commit.
     internal BatchWrap? Wrap { get; set; }
 

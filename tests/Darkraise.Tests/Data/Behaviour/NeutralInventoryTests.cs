@@ -5,7 +5,7 @@ using Darkraise.Data.Testing;
 using Darkraise.Data.Testing.Behaviour.Orm;
 using Darkraise.Data.Testing.Behaviour.Postgres;
 using Xunit;
-using PostgresModel = Darkraise.Data.Testing.Behaviour.Postgres.Model;
+using PostgresTransactions = Darkraise.Data.Testing.Behaviour.Postgres.ContextTransactions;
 
 namespace Darkraise.Tests.Data.Behaviour;
 
@@ -64,27 +64,23 @@ public sealed partial class NeutralInventoryTests
     [Fact]
     public void An_unlisted_postgres_orm_row_is_convicted()
     {
-        BehaviourTest row = BehaviourSuite.Test(PostgresModel.Entities_round_trip_through_the_binders, "postgres");
-        HashSet<string> ormClasses = [typeof(PostgresModel).Name];
+        BehaviourTest row = BehaviourSuite.Test(PostgresTransactions.Isolation_level_and_outcomes, "postgres");
+        HashSet<string> ormClasses = [typeof(PostgresTransactions).Name];
 
         Assert.Equal(
-            ["Entities_round_trip_through_the_binders: an ORM row of Behaviour/Postgres missing from PostgresOnlyRows.Reasons"],
+            ["Isolation_level_and_outcomes: an ORM row of Behaviour/Postgres missing from PostgresOnlyRows.Reasons"],
             ListingProblems([row], ormClasses, new Dictionary<string, string>())
         );
         Assert.Equal(
-            ["Entities_round_trip_through_the_binders: PostgresOnlyRows.Reasons gives no reason"],
-            ListingProblems(
-                [row],
-                ormClasses,
-                new Dictionary<string, string> { ["Entities_round_trip_through_the_binders"] = " " }
-            )
+            ["Isolation_level_and_outcomes: PostgresOnlyRows.Reasons gives no reason"],
+            ListingProblems([row], ormClasses, new Dictionary<string, string> { ["Isolation_level_and_outcomes"] = " " })
         );
         Assert.Equal(
-            ["Entities_round_trip_through_the_binders: moves in Task 9, a task outside 10 to 21"],
+            ["Isolation_level_and_outcomes: moves in Task 9, a task outside 10 to 21"],
             ListingProblems(
                 [row],
                 ormClasses,
-                new Dictionary<string, string> { ["Entities_round_trip_through_the_binders"] = "moves in Task 9" }
+                new Dictionary<string, string> { ["Isolation_level_and_outcomes"] = "moves in Task 9" }
             )
         );
         Assert.Equal(
@@ -94,17 +90,13 @@ public sealed partial class NeutralInventoryTests
                 ormClasses,
                 new Dictionary<string, string>
                 {
-                    ["Entities_round_trip_through_the_binders"] = "moves in Task 10",
+                    ["Isolation_level_and_outcomes"] = "moves in Task 10",
                     ["Gone"] = "moves in Task 11",
                 }
             )
         );
         Assert.Empty(
-            ListingProblems(
-                [row],
-                ormClasses,
-                new Dictionary<string, string> { ["Entities_round_trip_through_the_binders"] = "uses xmin" }
-            )
+            ListingProblems([row], ormClasses, new Dictionary<string, string> { ["Isolation_level_and_outcomes"] = "uses xmin" })
         );
     }
 

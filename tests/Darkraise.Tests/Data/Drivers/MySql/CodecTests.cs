@@ -258,6 +258,11 @@ public sealed class CodecTests
             0.0000000000000000000000000001m,
             await ReadOneAsync(columns, LengthEncoded(scale28), text, r => r.GetDecimal(0))
         );
+        // A DECIMAL(65,28) value at or above 7.93 has more digits than decimal holds at scale 28: its zeros are dropped.
+        string wide = "42.5" + new string('0', 27);
+        Assert.Equal(42.5m, await ReadOneAsync(columns, LengthEncoded(wide), text, r => r.GetDecimal(0)));
+        string largest = "-79228162514264337593543950335." + new string('0', 28);
+        Assert.Equal(decimal.MinValue, await ReadOneAsync(columns, LengthEncoded(largest), text, r => r.GetDecimal(0)));
 
         foreach (
             string refused in new[]

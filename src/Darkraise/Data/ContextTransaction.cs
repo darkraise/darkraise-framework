@@ -216,9 +216,14 @@ internal sealed class ContextTransaction(ContextConnection owner, DatabaseConnec
             throw new ArgumentException("A savepoint name cannot hold a NUL character.", nameof(name));
         if (name.StartsWith(ReservedPrefix, StringComparison.Ordinal))
             throw new ArgumentException($"Savepoint names beginning '{ReservedPrefix}' are reserved.", nameof(name));
-        int limit = owner.Context.Options.Provider!.Mapping.MaxIdentifierBytes;
-        if (Encoding.UTF8.GetByteCount(name) > limit)
-            throw new ArgumentException($"A savepoint name is at most {limit} UTF-8 bytes on this provider.", nameof(name));
+        StoreTypeMapping mapping = owner.Context.Options.Provider!.Mapping;
+        if (mapping.IdentifierLength(name) > mapping.MaxIdentifierLength)
+            throw new ArgumentException(
+                $"A savepoint name is at most {mapping.MaxIdentifierLength} "
+                    + (mapping.IdentifiersCountCharacters ? "characters" : "UTF-8 bytes")
+                    + " on this provider.",
+                nameof(name)
+            );
     }
 
     // The driver's disposal rolls an open transaction back, or forgets one its broken connection already ended.

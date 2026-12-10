@@ -30,7 +30,11 @@ internal sealed class RuntimeProperty(
 
     public string Column { get; } = column;
 
-    public string StoreType { get; } = storeType;
+    /// <remarks>An unconfigured column in a key, an index or a foreign key takes its keyed store type while the model is built.</remarks>
+    public string StoreType { get; internal set; } = storeType;
+
+    /// <summary>Whether <c>HasColumnType</c> or <c>[Column(TypeName)]</c> set the store type.</summary>
+    public bool StoreTypeConfigured { get; init; }
 
     /// <summary>The kind written, as the property's binder writes it.</summary>
     public ScalarKind Kind { get; } = kind;

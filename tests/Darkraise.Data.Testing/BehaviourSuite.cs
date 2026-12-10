@@ -13,6 +13,8 @@ public static class BehaviourSuite
         Test(OpeningExchange.Server_answers_its_opening_exchange),
 #if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL
         Neutral(Behaviour.Orm.Scope.Round_trip_through_scope),
+        Neutral(Behaviour.Orm.Model.Entities_round_trip_through_the_binders),
+        Neutral(Behaviour.Orm.Model.Narrowing_enums_out_of_range_throw),
 #endif
 #if DATA_DRIVER_POSTGRES
         Test(Connecting.Opens_from_options_string_and_uri, "postgres"),
@@ -154,8 +156,6 @@ public static class BehaviourSuite
         Test(Pooling.Reset_and_advisory_lock, "postgres"),
         Test(Readme.Sample, "postgres"),
         // Qualified: Darkraise.Data.Testing.Model, the namespace, would hide the class.
-        Test(Behaviour.Postgres.Model.Entities_round_trip_through_the_binders, "postgres"),
-        Test(Behaviour.Postgres.Model.Narrowing_enums_out_of_range_throw, "postgres"),
         Test(CastRule.Every_kind_round_trips_under_its_store_types, "postgres"),
         Test(Saving.Insert_reads_back_keys_and_defaults, "postgres"),
         Test(Saving.Guid_key_inserted_as_assigned, "postgres"),
@@ -494,6 +494,7 @@ public static class BehaviourSuite
         Test(Behaviour.MySql.ProviderBasics.Mysql_provider_basics_save_find_and_query, "mysql"),
         Test(Behaviour.MySql.ProviderBasics.Mysql_provider_basics_non_strict_session_is_refused, "mysql"),
         Test(Behaviour.MySql.Collations.Mysql_collations_default_is_case_insensitive, "mysql"),
+        Test(Behaviour.MySql.StoreTypes.Mysql_store_types_every_kind_round_trips, "mysql"),
 #endif
     ];
 
