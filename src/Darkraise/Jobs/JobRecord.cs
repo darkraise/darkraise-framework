@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Darkraise.Jobs;
 
 /// <summary>
@@ -107,4 +109,19 @@ public sealed class JobRecord
     /// state; the terminal <see cref="JobState.Cancelled"/> follows when the job stops.
     /// </summary>
     public DateTime? CancellationRequestedAt { get; set; }
+
+    /// <summary>
+    /// Gets or sets the claim a store that keeps claims (the file store, the database store) gave the
+    /// execution that holds this job, or null when no execution holds it. The store owns it; it is internal so
+    /// EF Core does not map it.
+    /// </summary>
+    [JsonInclude]
+    internal string? ClaimId { get; set; }
+
+    /// <summary>
+    /// Gets or sets when the execution holding this job last renewed its claim (UTC), or null. The store
+    /// that keeps the claim owns it; it is internal so EF Core does not map it.
+    /// </summary>
+    [JsonInclude]
+    internal DateTime? HeartbeatAt { get; set; }
 }
