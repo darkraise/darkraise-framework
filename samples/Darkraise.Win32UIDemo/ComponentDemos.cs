@@ -49,6 +49,7 @@ internal static class ComponentDemos
         .. ImageInspectorDemos.Entries(),
         .. ModelViewDemos.Entries(),
         .. ModelInspectorDemos.Entries(),
+        .. WaveformViewDemos.Entries(),
         .. DragDropDemos.Entries(),
         .. CommitGraphDemos.Entries(),
         .. DiffViewDemos.Entries(),

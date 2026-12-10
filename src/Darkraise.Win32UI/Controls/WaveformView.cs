@@ -70,9 +70,13 @@ public class WaveformView : Control, IQuietFrameTickable
     public WaveformView()
     {
         Focusable = true;
-        Width = DefaultWidth;
-        Height = DefaultHeight;
     }
+
+    public override Size MeasureOverride(Size available) =>
+        new(
+            HasExplicitWidth ? AuthoredWidth : Math.Min(DefaultWidth, available.Width),
+            HasExplicitHeight ? AuthoredHeight : Math.Min(DefaultHeight, available.Height)
+        );
 
     /// <summary>Raised when the user moves the playhead: a release after a click or a drag, or a key.</summary>
     public event EventHandler? Seeked;
