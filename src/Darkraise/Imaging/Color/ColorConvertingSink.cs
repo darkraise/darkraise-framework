@@ -73,7 +73,10 @@ public sealed class ColorConvertingSink : IFormatChoosingSink
         _cancellationToken = cancellationToken;
     }
 
-    /// <summary>What the conversion did with the profile of the image last begun.</summary>
+    /// <summary>
+    /// What the conversion did with the profile of the image last begun; before the first image begins it reads
+    /// <see cref="ColorConversionOutcome.Converted"/>, which then means nothing.
+    /// </summary>
     public ColorConversionOutcome Outcome { get; private set; }
 
     /// <summary>
