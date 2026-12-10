@@ -9,6 +9,10 @@ results with equal counts; it writes no summary.
 
 The Markdown is appended to $GITHUB_STEP_SUMMARY when that is set and always printed to stdout, since no gh
 command or documented API returns a job summary: the Summary step's log is how a session reads it.
+
+A suite that holds the native-reference ratchet test also gets a table of the counts the test printed against the
+committed baseline (tests/Darkraise.Tests/Portability/win32ui-native-references.json, or the file
+DARKRAISE_NATIVE_REFERENCE_BASELINE names) and the test's verdict.
 """
 import argparse
 import datetime
@@ -25,6 +29,14 @@ MAX_FAILED = 50
 # A test the run gave up on is a failure, not a skip; anything else that is not Passed counts as skipped.
 FAILED = ("Failed", "Error", "Timeout", "Aborted")
 MAX_SLOWEST = 10
+RATCHET_TEST = "Darkraise.Tests.Portability.Win32UINativeReferenceTests.Win32UI_native_references_match_the_baseline"
+NATIVE_CATEGORIES = ("constant", "direct2d", "pinvoke", "type")
+NATIVE_LINE = re.compile(r"^\s*(constant|direct2d|pinvoke|type|files): (\d+)\s*$")
+MAX_RATCHET_LINES = 20
+DEFAULT_BASELINE = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+    "tests", "Darkraise.Tests", "Portability", "win32ui-native-references.json",
+)
 
 
 def parse_duration(text):
@@ -63,7 +75,10 @@ def read_suite(directory):
     files = sorted(glob.glob(os.path.join(directory, "**", "*.trx"), recursive=True)) if os.path.isdir(directory) else []
     if not files:
         return None
-    suite = {"total": 0, "passed": 0, "failed": 0, "skipped": 0, "seconds": 0.0, "failures": [], "timings": [], "unreadable": []}
+    suite = {
+        "total": 0, "passed": 0, "failed": 0, "skipped": 0, "seconds": 0.0,
+        "failures": [], "timings": [], "unreadable": [], "ratchet": None,
+    }
     for path in files:
         try:
             root = ET.parse(path).getroot()
@@ -83,6 +98,12 @@ def read_suite(directory):
         for result in root.findall("t:Results/t:UnitTestResult", NS):
             name = result_name(methods.get(result.get("testId")), result.get("testName"))
             outcome = result.get("outcome")
+            if name == RATCHET_TEST and suite["ratchet"] is None:
+                suite["ratchet"] = (
+                    outcome,
+                    result.findtext("t:Output/t:StdOut", default="", namespaces=NS),
+                    result.findtext("t:Output/t:ErrorInfo/t:Message", default="", namespaces=NS),
+                )
             suite["total"] += 1
             if outcome == "Passed":
                 suite["passed"] += 1
@@ -122,6 +143,57 @@ def queue_line():
         return "queue time: unknown"
 
 
+def read_baseline():
+    path = os.environ.get("DARKRAISE_NATIVE_REFERENCE_BASELINE") or DEFAULT_BASELINE
+    try:
+        with open(path, encoding="utf-8") as f:
+            document = json.load(f)
+    except OSError as error:
+        return None, f"cannot read {path}: {error.strerror or error}"
+    except ValueError as error:
+        return None, f"{path} is not JSON: {error}"
+    if not isinstance(document, dict):
+        return None, f"{path} is not a JSON object"
+    version = document.get("schemaVersion")
+    if type(version) is not int or version != 1:
+        return None, f"{path}: schemaVersion is {version!r}, not 1"
+    files = document.get("files")
+    if not isinstance(files, dict) or not all(
+        isinstance(counts, dict) and all(type(value) is int for value in counts.values()) for counts in files.values()
+    ):
+        return None, f"{path}: files is not an object of category counts"
+    values = {category: sum(counts.get(category, 0) for counts in files.values()) for category in NATIVE_CATEGORIES}
+    values["files"] = len(files)
+    return values, None
+
+
+def native_section(name, ratchet, baseline, reason):
+    outcome, stdout, message = ratchet
+    measured = {}
+    for line in stdout.splitlines():
+        m = NATIVE_LINE.match(line)
+        if m:
+            measured[m.group(1)] = m.group(2)
+    lines = ["", f"#### {name}: native references", "", "| Category | Baseline | Measured |", "|---|---|---|"]
+    for category in (*NATIVE_CATEGORIES, "files"):
+        expected = "" if baseline is None else baseline[category]
+        lines.append(f"| {category} | {expected} | {measured.get(category, 'not printed')} |")
+    lines.append("")
+    if reason is not None:
+        lines.append(f"baseline unreadable: {reason}")
+    if outcome == "Passed":
+        lines.append("matches the baseline")
+    elif outcome in FAILED:
+        detail = message.strip().splitlines()
+        lines += ["differs from the baseline", "", "```", *detail[:MAX_RATCHET_LINES]]
+        if len(detail) > MAX_RATCHET_LINES:
+            lines.append(f"... {len(detail) - MAX_RATCHET_LINES} more")
+        lines.append("```")
+    else:
+        lines.append(f"not run ({outcome})")
+    return lines
+
+
 def render(suites):
     lines = ["### Test results", "", "| Suite | Total | Passed | Failed | Skipped | Duration |", "|---|---|---|---|---|---|"]
     for name, suite in suites:
@@ -147,6 +219,11 @@ def render(suites):
             slowest = sorted(suite["timings"], key=lambda t: t[1], reverse=True)[:MAX_SLOWEST]
             lines += ["", f"#### {name}: slowest", ""]
             lines += [f"- `{test}` {seconds:.2f} s" for test, seconds in slowest]
+    ratchets = [(name, suite["ratchet"]) for name, suite in suites if suite is not None and suite["ratchet"] is not None]
+    if ratchets:
+        baseline, reason = read_baseline()
+        for name, ratchet in ratchets:
+            lines += native_section(name, ratchet, baseline, reason)
     lines += ["", queue_line(), ""]
     return "\n".join(lines)
 
@@ -201,7 +278,7 @@ def main():
         with open(summary, "a", encoding="utf-8") as f:
             f.write(text)
     # A Windows console encoding cannot print every character an assertion message holds.
-    sys.stdout.reconfigure(errors="replace")
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     sys.stdout.write(text)
     return 0
 

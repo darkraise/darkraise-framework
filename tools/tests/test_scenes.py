@@ -16,7 +16,20 @@ from test_workflows import job_value, jobs, read, step_script, steps, top_level_
 
 ROOT = os.path.dirname(os.path.dirname(HERE))
 SCRIPT = os.path.join(ROOT, "tools", "scenes.sh")
-SCENES_IF = "github.event_name == 'workflow_dispatch' && inputs.scenes"
+SCENES_IF = "github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.scenes)"
+BUDGETS_IF = "if: ${{ inputs.scenes_args == '' }}"
+SCENES_REPORT = "$RUNNER_TEMP/scenes/scenes.json"
+SCENE_STEPS = (
+    "Refuse combined inputs",
+    "uses: actions/checkout@v4",
+    "Validate the scenes arguments",
+    "uses: actions/setup-dotnet@v4",
+    "Fixed scenes",
+    "Scene budgets",
+    "uses: actions/upload-artifact@v4",
+    "Scenes summary",
+    "Shut down the build server",
+)
 REFUSAL_IF = (
     "${{ inputs.windows || inputs.macos || inputs.corpus || inputs.references != '' || inputs.bench"
     " || inputs.fuzz != '' || inputs.aot }}"
@@ -778,20 +791,117 @@ class ScenesWorkflowTests(unittest.TestCase):
         self.assertIsNotNone(script, first)
         self.assertIn(REFUSAL_ERROR, script)
         self.assertIn("exit 1", [line.strip() for line in script.splitlines()])
-        self.assertFalse(eval_condition(job_value(self.body, "if"), "push"))
-        self.assertFalse(eval_condition(job_value(self.body, "if"), "workflow_dispatch", scenes=False))
-        self.assertTrue(eval_condition(job_value(self.body, "if"), "workflow_dispatch", scenes=True))
+        condition = job_value(self.body, "if")
+        self.assertTrue(eval_condition(condition, "push", scenes_args=""))
+        self.assertTrue(eval_condition(condition, "workflow_dispatch", scenes=True))
+        self.assertFalse(eval_condition(condition, "workflow_dispatch", scenes=False))
+        for name in ("windows", "macos", "aot", "corpus", "bench"):
+            self.assertFalse(eval_condition(condition, "workflow_dispatch", **{name: True}), name)
+        self.assertFalse(eval_condition(condition, "workflow_dispatch", fuzz="decode"))
+        self.assertFalse(eval_condition(condition, "workflow_dispatch", references="png"))
         for name in ("windows", "macos", "corpus", "bench", "aot"):
             self.assertTrue(eval_condition(REFUSAL_IF, "workflow_dispatch", references="", fuzz="", **{name: True}), name)
         self.assertTrue(eval_condition(REFUSAL_IF, "workflow_dispatch", references="png", fuzz=""))
         self.assertTrue(eval_condition(REFUSAL_IF, "workflow_dispatch", references="", fuzz="decode"))
         self.assertFalse(eval_condition(REFUSAL_IF, "workflow_dispatch", references="", fuzz="", scenes=True))
 
+    def step_named(self, name):
+        named = [step for step in self.steps if step[0].strip() == f"- name: {name}"]
+        self.assertEqual(len(named), 1, name)
+        return named[0]
+
+    def run_step(self, step, event, code=0):
+        """Runs a step's script with a stub `python` that logs its arguments and exits with `code`."""
+        with tempfile.TemporaryDirectory() as temp:
+            stubs = os.path.join(temp, "bin")
+            os.mkdir(stubs)
+            stub = os.path.join(stubs, "python")
+            with open(stub, "w", encoding="utf-8", newline="\n") as f:
+                f.write('#!/bin/sh\nfor a in "$@"; do echo "$a" >>"$STUB_LOG"; done\nexit "$STUB_CODE"\n')
+            os.chmod(stub, os.stat(stub).st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+            log = os.path.join(temp, "python.log")
+            env = dict(
+                os.environ,
+                PATH=stubs + os.pathsep + os.environ["PATH"],
+                STUB_LOG=log,
+                STUB_CODE=str(code),
+                RUNNER_TEMP=temp,
+                GITHUB_EVENT_NAME=event,
+            )
+            result = subprocess.run(
+                ["bash", "-c", script_of(step)], cwd=ROOT, env=env, capture_output=True, text=True, timeout=60
+            )
+            logged = []
+            if os.path.exists(log):
+                with open(log, encoding="utf-8") as f:
+                    logged = f.read().splitlines()
+            return result, logged, SCENES_REPORT.replace("$RUNNER_TEMP", temp)
+
+    def test_step_order(self):
+        def label(step):
+            first = step[0].strip()
+            if first.startswith("- name: "):
+                return first[len("- name: "):]
+            return next(line.strip() for line in step if line.strip().startswith(("uses: ", "- uses: "))).lstrip("- ")
+
+        self.assertEqual(tuple(label(step) for step in self.steps), SCENE_STEPS)
+
+    def test_scene_budgets_step(self):
+        step = stripped(self.step_named("Scene budgets"))
+        self.assertIn(BUDGETS_IF, step)
+        self.assertIn("shell: bash", step)
+        self.assertFalse(any(line.startswith("continue-on-error") for line in step), step)
+        self.assertFalse(any(line.startswith("id:") for line in step), step)
+        condition = BUDGETS_IF[len("if: "):]
+        self.assertTrue(eval_condition(condition, "push", scenes_args=""))
+        self.assertTrue(eval_condition(condition, "workflow_dispatch", scenes_args=""))
+        self.assertFalse(eval_condition(condition, "workflow_dispatch", scenes_args="cards-50"))
+
+    def test_scene_budgets_passes_only_the_verdict_on_a_push(self):
+        step = self.step_named("Scene budgets")
+        cases = (
+            ("push", 0, 0, False),
+            ("push", 1, 0, True),
+            ("push", 2, 2, False),
+            ("push", 127, 127, False),
+            ("workflow_dispatch", 0, 0, False),
+            ("workflow_dispatch", 1, 1, False),
+            ("workflow_dispatch", 2, 2, False),
+        )
+        for event, code, expected, warning in cases:
+            with self.subTest(event=event, code=code):
+                result, logged, report = self.run_step(step, event, code)
+                self.assertEqual(result.returncode, expected, result.stderr)
+                self.assertEqual(logged, ["tools/scenes/budget.py", "check", report])
+                warnings = [line for line in result.stdout.splitlines() if line.startswith("::warning::")]
+                if warning:
+                    self.assertEqual(len(warnings), 1, result.stdout)
+                    self.assertTrue(warnings[0].startswith("::warning::scene budgets:"), warnings[0])
+                else:
+                    self.assertEqual(warnings, [], result.stdout)
+
+    def test_scenes_summary_step(self):
+        step = self.step_named("Scenes summary")
+        lines = stripped(step)
+        self.assertIn("if: always()", lines)
+        self.assertIn("continue-on-error: true", lines)
+        self.assertIn("shell: bash", lines)
+        for event, extra in (("push", ["--report-only"]), ("workflow_dispatch", [])):
+            with self.subTest(event):
+                result, logged, report = self.run_step(step, event)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(logged, ["tools/scenes/summary.py", report, *extra])
+
     def test_arguments_reach_the_script_through_the_environment(self):
         mentions = [line.strip() for line in self.body if "inputs.scenes_args" in line]
         self.assertTrue(mentions, "the job never reads inputs.scenes_args")
         for line in mentions:
-            self.assertEqual(line, ARGS_ENV)
+            self.assertIn(line, (ARGS_ENV, BUDGETS_IF))
+        self.assertEqual(mentions.count(BUDGETS_IF), 1)
+        for step in self.steps:
+            script = script_of(step)
+            if script is not None:
+                self.assertNotIn("inputs.scenes_args", script)
         checkout = next(i for i, step in enumerate(self.steps) if any("uses: actions/checkout@v4" in line for line in step))
         check = self.steps[checkout + 1]
         self.assertIn(ARGS_ENV, stripped(check))
@@ -835,16 +945,19 @@ class ScenesWorkflowTests(unittest.TestCase):
         self.assertIn("inputs.scenes", combined)
         self.assertRegex(step_script(fuzz), r"::error::fuzz runs alone: unset .*\bscenes\b")
 
-    def test_nothing_runs_it_on_a_push(self):
+    def test_only_the_scenes_job_runs_the_scene_tools(self):
         group = next(line for line in top_level_block(self.lines, "concurrency") if line.strip().startswith("group:"))
         self.assertIn("${{ inputs.scenes }}", group)
         self.assertIn("${{ inputs.scenes_args }}", group)
         self.assertIn("!inputs.scenes", job_value(self.ci["portable"], "if"))
+        tools = ("tools/scenes.sh", "tools/scenes/budget.py", "tools/scenes/summary.py")
         for name, body in self.ci.items():
             if name != "scenes":
-                self.assertFalse(any("tools/scenes.sh" in line for line in body), name)
+                for tool in tools:
+                    self.assertFalse(any(tool in line for line in body), f"{name} names {tool}")
         for workflow in ("portable-tests.yml", "publish.yml"):
-            self.assertFalse(any("tools/scenes.sh" in line for line in read(workflow)), workflow)
+            for tool in tools:
+                self.assertFalse(any(tool in line for line in read(workflow)), f"{workflow} names {tool}")
 
 
 if __name__ == "__main__":

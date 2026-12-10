@@ -7,7 +7,8 @@ check judges a whole default NativeAOT run (the report keep.py would keep) again
 processor, or the machine's fallback, in tests/Darkraise.Win32UI.Scenes/budgets.json unless --budgets names another
 file. It prints one line per budgeted counter, the goals' verdict and the budget's verdict. Exit 0 when no counter is
 over its ceiling, 1 when one or more are, 2 for bad usage or a refusal (`budget refused: <reason>` on standard error,
-nothing on standard output).
+nothing on standard output). judge(report_path, budgets_path) does the same judging and returns the lines and the
+exit code instead of printing them.
 
 propose reads the kept lines of one machine from line N (default 1) of a results file and prints, as JSON, a ceiling
 for every budgeted counter: per processor with at least two lines read, and a fallback over every line read. Each
@@ -127,7 +128,7 @@ def read_budgets(path):
     return budgets
 
 
-def check(report_path, budgets_path):
+def judge(report_path, budgets_path):
     try:
         report = keep.read_report(report_path)
     except keep.Refused as error:
@@ -166,8 +167,13 @@ def check(report_path, budgets_path):
             )
     lines.append("goals: met" if missed == 0 else f"goals: missed {missed}")
     lines.append(("budget: within" if over == 0 else f"budget: over {over}") + (" (fallback)" if fallback else ""))
+    return lines, 1 if over else 0
+
+
+def check(report_path, budgets_path):
+    lines, code = judge(report_path, budgets_path)
     print("\n".join(lines))
-    return 1 if over else 0
+    return code
 
 
 def ceiling(median):
