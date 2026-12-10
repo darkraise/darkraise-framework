@@ -69,3 +69,35 @@ gets its own set from two kept reports and `propose`, approved by the owner. The
 
 **A ceiling coming down.** After a scene gets faster, keep runs of the faster commit, run
 `propose --from-line <the first of them>`, and lower the ceilings it gives in a commit the owner approved.
+
+## In CI
+
+The `scenes` job of `.github/workflows/ci.yml` runs on `windows-latest` in two ways:
+
+- **A push to `feat/**`** runs it beside the other push jobs, every scene at its default frame count.
+- **A `scenes=true` dispatch** runs it alone (any other input is refused); `scenes_args="<ids> --frames N"` narrows
+  the run.
+
+After `Fixed scenes` (`tools/scenes.sh --out "$RUNNER_TEMP/scenes"`) and before the `scenes-report` upload, the
+`Scene budgets` step runs `budget.py check` on the report. It is skipped when `scenes_args` is set, since a partial
+run cannot be judged. Its exit 1, a median over its ceiling, fails a dispatch; on a push it becomes a
+`::warning::scene budgets:` annotation and the step passes. Any other failure (a refused report, a missing
+`python`) fails the job on both. After the upload, the `Scenes summary` step (`tools/scenes/summary.py`, which never
+fails the job) writes the run's header, one row per scene and the budget verdict to the job summary and to its own
+log; on a push it adds `report only: a push run does not enforce the ceilings`.
+
+A push's verdict is reported only. No step and no script reads `Scene budgets`' outcome or conclusion on a push:
+there the step concludes `success` over a ceiling too, the job is green, `tools/ci-wait.sh --event push` exits 0 and
+prints nothing about it, and the verdict is in the warning annotation, the `Scenes summary` log and the job summary
+only. The dispatch is what a gate runs:
+
+```bash
+tools/ci-dispatch.sh --expect-step "Fixed scenes" --expect-step "Scene budgets" scenes=true
+```
+
+which requires both steps to conclude `success`, so a dispatch over a ceiling, or one whose budget step was skipped,
+fails it.
+
+A push run whose scenes job failed for a reason outside the change (a runner that would not open the window, a
+failed download) is rerun with `gh run rerun <run id> --failed`; `tools/ci-wait.sh --event push` then reads the new
+attempt.
