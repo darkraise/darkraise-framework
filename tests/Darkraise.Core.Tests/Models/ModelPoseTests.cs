@@ -214,4 +214,23 @@ public sealed class ModelPoseTests
         Near(Vector3.Normalize(new Vector3(1, 1, 0)), normals[1]);
         Near(new Vector3(1, 0, 0), positions[2]);
     }
+
+    [Fact]
+    public void Sample_AllocatesNothing_SoEveryFrameCanPose()
+    {
+        Model model = Rig(
+            Channel(AnimationPath.Translation, AnimationInterpolation.Linear, [0, 1], [0, 0, 0, 4, 0, 0]),
+            Channel(AnimationPath.Scale, AnimationInterpolation.Step, [0, 1], [1, 1, 1, 3, 3, 3])
+        );
+        var local = new Matrix4x4[model.Nodes.Count];
+        ModelPose.Sample(model, model.Animations[0], 0.5f, local);
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        ModelPose.Sample(model, model.Animations[0], 0.75f, local);
+
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        Assert.True(Matrix4x4.Decompose(local[1], out Vector3 scale, out _, out Vector3 translation));
+        Near(new Vector3(3, 0, 0), translation);
+        Near(new Vector3(1, 1, 1), scale);
+    }
 }
