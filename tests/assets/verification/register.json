@@ -532,6 +532,30 @@
       "gate": "commit"
     },
     {
+      "id": "fuzz.wav-decode",
+      "kind": "corpus",
+      "requirementIds": [
+        "R3",
+        "R11"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/wav-decode/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
+      "id": "fuzz.vorbis-decode",
+      "kind": "corpus",
+      "requirementIds": [
+        "R3",
+        "R11"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/vorbis-decode/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
       "id": "fuzz.isobmff",
       "kind": "corpus",
       "requirementIds": [
