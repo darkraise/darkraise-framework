@@ -233,6 +233,78 @@ def case_instances(out):
     export(out, "instances")
 
 
+def case_skinned(out):
+    """A column of three rings on a two-bone armature, weighted from one bone to the other, with two actions."""
+    reset()
+    scene = bpy.context.scene
+    scene.render.fps = 24
+    armature_data = bpy.data.armatures.new("Rig")
+    rig = bpy.data.objects.new("Rig", armature_data)
+    scene.collection.objects.link(rig)
+    bpy.context.view_layer.objects.active = rig
+    bpy.ops.object.mode_set(mode="EDIT")
+    root = armature_data.edit_bones.new("Root")
+    root.head, root.tail = (0, 0, 0), (0, 0, 1)
+    tip = armature_data.edit_bones.new("Tip")
+    tip.head, tip.tail = (0, 0, 1), (0, 0, 2)
+    tip.parent = root
+    tip.use_connect = True
+    bpy.ops.object.mode_set(mode="OBJECT")
+
+    vertices = [(x, y, z) for z in (0, 1, 2) for x, y in ((-0.25, -0.25), (0.25, -0.25), (0.25, 0.25), (-0.25, 0.25))]
+    faces = [(r * 4 + i, r * 4 + (i + 1) % 4, (r + 1) * 4 + (i + 1) % 4, (r + 1) * 4 + i) for r in range(2) for i in range(4)]
+    column = mesh_object("Column", vertices, faces, parent=rig)
+    lower = column.vertex_groups.new(name="Root")
+    upper = column.vertex_groups.new(name="Tip")
+    for index, (_, _, z) in enumerate(vertices):
+        lower.add([index], {0: 1.0, 1: 0.5, 2: 0.0}[z], "REPLACE")
+        upper.add([index], {0: 0.0, 1: 0.5, 2: 1.0}[z], "REPLACE")
+    column.modifiers.new("Rig", "ARMATURE").object = rig
+
+    rig.animation_data_create()
+    for name, bone, axis, degrees in (("Bend", "Tip", 0, 60), ("Twist", "Root", 2, 90)):
+        action = bpy.data.actions.new(name)
+        action.use_fake_user = True
+        rig.animation_data.action = action
+        pose = rig.pose.bones[bone]
+        pose.rotation_mode = "XYZ"
+        for frame, amount in ((1, 0), (11, degrees / 2), (21, degrees)):
+            angles = [0.0, 0.0, 0.0]
+            angles[axis] = math.radians(amount)
+            pose.rotation_euler = angles
+            pose.keyframe_insert("rotation_euler", frame=frame)
+        pose.rotation_euler = (0, 0, 0)
+    rig.animation_data.action = None
+    scene.frame_start, scene.frame_end = 1, 21
+
+    os.makedirs(out, exist_ok=True)
+    bpy.ops.export_scene.fbx(
+        filepath=os.path.join(out, "skinned.fbx"),
+        object_types={"ARMATURE", "MESH", "EMPTY"},
+        add_leaf_bones=False,
+        bake_anim=True,
+        bake_anim_use_all_actions=True,
+        bake_anim_use_nla_strips=False,
+        bake_anim_force_startend_keying=True,
+        bake_anim_step=1.0,
+        bake_anim_simplify_factor=0.0,
+        apply_scale_options="FBX_SCALE_NONE",
+        use_tspace=False,
+    )
+    bpy.ops.export_scene.gltf(
+        filepath=os.path.join(out, "skinned.glb"),
+        export_format="GLB",
+        export_yup=True,
+        export_apply=False,
+        export_animations=True,
+        export_animation_mode="ACTIONS",
+        export_force_sampling=True,
+        export_frame_step=1,
+        export_cameras=False,
+        export_lights=False,
+    )
+
+
 CASES = {
     "cube": case_cube,
     "ngon": case_ngon,
@@ -246,6 +318,7 @@ CASES = {
     "transparent": case_transparent,
     "z-up": case_z_up,
     "instances": case_instances,
+    "skinned": case_skinned,
 }
 
 
