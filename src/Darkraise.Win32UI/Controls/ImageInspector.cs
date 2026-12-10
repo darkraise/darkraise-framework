@@ -62,6 +62,7 @@ public class ImageInspector : Control, IFrameTickable
     private float _frameElapsedMs;
     private bool _playing;
     private byte[]? _shown;
+    private Detail? _detail;
     private bool _fit = true;
     private InspectorViewport _viewport;
     private ImageBackdrop _backdrop;
@@ -136,6 +137,8 @@ public class ImageInspector : Control, IFrameTickable
                 return;
             _channel = value;
             _shown = null;
+            if (_detail is not null)
+                _detail.Shown = null;
             Invalidate();
         }
     }
@@ -321,6 +324,7 @@ public class ImageInspector : Control, IFrameTickable
         _frameElapsedMs = 0f;
         _playing = _frames.Count > 1;
         _shown = null;
+        _detail = null;
         _fit = true;
         _viewport = default;
         if (_playing)
@@ -341,6 +345,7 @@ public class ImageInspector : Control, IFrameTickable
         _playing = false;
         _frameIndex = 0;
         _shown = null;
+        _detail = null;
         _fit = true;
         UpdatePointer();
         Invalidate();
@@ -349,6 +354,80 @@ public class ImageInspector : Control, IFrameTickable
     }
 
     private byte[] Shown => _shown ??= ImageChannelView.Extract(_frames[_frameIndex].Pixels, _channel);
+
+    /// <summary>
+    /// The part of the image inside the canvas, in image pixels; empty without an image. A host that renders the image
+    /// again at <see cref="Scale"/>, such as a vector document, renders this part for <see cref="SetDetail"/>.
+    /// </summary>
+    public RectD VisibleImageRect
+    {
+        get
+        {
+            if (!HasImage)
+                return default;
+            var canvas = CanvasBox();
+            var rect = CurrentViewport(canvas).DrawRect(_imageWidth, _imageHeight, canvas, UiScale);
+            if (rect.Width <= 0f || rect.Height <= 0f)
+                return default;
+            float unit = rect.Width / _imageWidth;
+            double left = Math.Clamp((canvas.X - rect.X) / unit, 0, _imageWidth);
+            double top = Math.Clamp((canvas.Y - rect.Y) / unit, 0, _imageHeight);
+            double right = Math.Clamp((canvas.X + canvas.Width - rect.X) / unit, 0, _imageWidth);
+            double bottom = Math.Clamp((canvas.Y + canvas.Height - rect.Y) / unit, 0, _imageHeight);
+            return new RectD(left, top, Math.Max(0, right - left), Math.Max(0, bottom - top));
+        }
+    }
+
+    /// <summary>Whether a detail from <see cref="SetDetail"/> is held.</summary>
+    public bool HasDetail => _detail is not null;
+
+    /// <summary>The part of the image the held detail covers, in image pixels; null without one.</summary>
+    public RectD? DetailRect => _detail?.ImageRect;
+
+    /// <summary>
+    /// Draws <paramref name="imageRect"/> of the still image from these pixels instead of the image's own, while that
+    /// part covers everything visible: a rendering of the same picture at a finer scale, such as a vector document
+    /// rasterised again at the zoom shown. The pixel readout, the grid and the image's size are unchanged. Replaced by
+    /// the next detail and dropped by <see cref="SetImage"/>, <see cref="SetFrames"/>, <see cref="ClearImage"/> and
+    /// <see cref="ClearDetail"/>.
+    /// </summary>
+    /// <param name="bgraPremultiplied">Premultiplied BGRA8 rows, top-down, with no padding.</param>
+    /// <param name="width">The width of the pixels.</param>
+    /// <param name="height">The height of the pixels.</param>
+    /// <param name="imageRect">The part of the image they show, in image pixels.</param>
+    public void SetDetail(byte[] bgraPremultiplied, int width, int height, RectD imageRect)
+    {
+        ArgumentNullException.ThrowIfNull(bgraPremultiplied);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(height);
+        if (bgraPremultiplied.Length < (long)width * height * 4)
+            throw new ArgumentException("The detail holds fewer pixels than its size.", nameof(bgraPremultiplied));
+        if (!(imageRect.Width > 0) || !(imageRect.Height > 0))
+            throw new ArgumentOutOfRangeException(nameof(imageRect), imageRect, "The detail covers no part of the image.");
+        if (!HasImage)
+            return;
+        _detail = new Detail(bgraPremultiplied, width, height, imageRect);
+        Invalidate();
+    }
+
+    /// <summary>Drops the detail of <see cref="SetDetail"/>, drawing the image's own pixels again.</summary>
+    public void ClearDetail()
+    {
+        if (_detail is null)
+            return;
+        _detail = null;
+        Invalidate();
+    }
+
+    // The held detail is drawn only where it covers the whole visible part: half of it over the scaled image would
+    // show a seam, and over a transparent image the two would add up.
+    private bool DetailCovers(RectD visible) =>
+        _detail is { ImageRect: var cover }
+        && visible.Width > 0
+        && cover.X <= visible.X + 1e-3
+        && cover.Y <= visible.Y + 1e-3
+        && cover.X + cover.Width >= visible.X + visible.Width - 1e-3
+        && cover.Y + cover.Height >= visible.Y + visible.Height - 1e-3;
 
     // ── View ──
 
@@ -736,8 +815,26 @@ public class ImageInspector : Control, IFrameTickable
         float uiScale = UiScale;
         var viewport = CurrentViewport(canvas);
         var rect = viewport.DrawRect(_imageWidth, _imageHeight, canvas, uiScale);
-        var sampling = viewport.Scale > 1f ? BitmapInterpolation.NearestNeighbor : BitmapInterpolation.Linear;
-        ctx.DrawImageData(Shown, _imageWidth, _imageHeight, rect.X, rect.Y, rect.Width, rect.Height, sampling);
+        if (_detail is { } detail && DetailCovers(VisibleImageRect))
+        {
+            float unit = rect.Width / _imageWidth;
+            detail.Shown ??= ImageChannelView.Extract(detail.Pixels, _channel);
+            ctx.DrawImageData(
+                detail.Shown,
+                detail.Width,
+                detail.Height,
+                rect.X + (float)detail.ImageRect.X * unit,
+                rect.Y + (float)detail.ImageRect.Y * unit,
+                (float)detail.ImageRect.Width * unit,
+                (float)detail.ImageRect.Height * unit,
+                BitmapInterpolation.Linear
+            );
+        }
+        else
+        {
+            var sampling = viewport.Scale > 1f ? BitmapInterpolation.NearestNeighbor : BitmapInterpolation.Linear;
+            ctx.DrawImageData(Shown, _imageWidth, _imageHeight, rect.X, rect.Y, rect.Width, rect.Height, sampling);
+        }
 
         if (_showPixelGrid && viewport.Scale >= InspectorViewport.GridScale)
             PaintGrid(ctx, canvas, rect, viewport.Scale / uiScale, 1f / uiScale);
@@ -930,6 +1027,21 @@ public class ImageInspector : Control, IFrameTickable
     {
         _frames = [];
         _shown = null;
+        _detail = null;
         base.OnDisposing();
+    }
+
+    private sealed class Detail(byte[] pixels, int width, int height, RectD imageRect)
+    {
+        public byte[] Pixels { get; } = pixels;
+
+        public int Width { get; } = width;
+
+        public int Height { get; } = height;
+
+        public RectD ImageRect { get; } = imageRect;
+
+        // The pixels through the channel shown; null until drawn, and after the channel changes.
+        public byte[]? Shown { get; set; }
     }
 }

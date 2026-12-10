@@ -1,8 +1,12 @@
 namespace Darkraise.Win32UIDemo.Demos;
 
+using System.Text;
+using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Svg;
 using Darkraise.Win32UI.Builder;
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Imaging;
 using Darkraise.Win32UI.Theming;
 using static Darkraise.Win32UIDemo.ComponentDemos;
 using LPC = Darkraise.Win32UI.Controls.LayoutPrimitives;
@@ -53,6 +57,83 @@ internal static class ImageInspectorDemos
         View.ImageInspector().Image(pixels, width, height).Regions([new RectI(0, 0, 40, 50), new RectI(40, 0, 40, 50)])
         View.ImageInspector().EmptyText("Select an image to inspect.")
         """;
+
+    private const string VectorCode = """
+        using var rasterizer = Direct2DSvgRasterizer.TryCreate();   // null before Windows 10 1703
+        SvgDocumentInfo info = SvgDocument.Read(svg);
+        using PixelBuffer base = rasterizer.Rasterize(svg, info, SvgRasterRequest.Whole(info, 4096));
+        inspector.SetImage(Rows(base), base.Width, base.Height);
+
+        // Once the view rests, draw what is visible again at the scale shown.
+        inspector.ViewChanged += (_, _) =>
+        {
+            RectD part = inspector.VisibleImageRect;
+            int width = (int)Math.Ceiling(part.Width * inspector.Scale);
+            int height = (int)Math.Ceiling(part.Height * inspector.Scale);
+            using PixelBuffer detail = rasterizer.Rasterize(svg, info, new SvgRasterRequest(part, width, height));
+            inspector.SetDetail(Rows(detail), width, height, part);
+        };
+        """;
+
+    // A 24 by 24 icon: shapes and a gradient, which zoomed in stay sharp only when drawn again at the scale shown.
+    private static readonly byte[] VectorIcon = Encoding.UTF8.GetBytes(
+        """
+        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
+          <defs>
+            <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="#38bdf8"/><stop offset="1" stop-color="#6366f1"/>
+            </linearGradient>
+          </defs>
+          <rect x="2" y="2" width="20" height="20" rx="5" fill="url(#g)"/>
+          <circle cx="12" cy="12" r="5" fill="none" stroke="#ffffff" stroke-width="1.5"/>
+          <path d="M12 4.5v3M12 16.5v3M4.5 12h3M16.5 12h3" stroke="#ffffff" stroke-width="1.5" stroke-linecap="round"/>
+        </svg>
+        """
+    );
+
+    // One for the demo's life: the page is built again each time it is shown.
+    private static readonly Lazy<Direct2DSvgRasterizer?> Rasterizer = new(Direct2DSvgRasterizer.TryCreate);
+
+    private static byte[] Rows(PixelBuffer buffer)
+    {
+        int rowBytes = buffer.Width * 4;
+        byte[] rows = new byte[rowBytes * buffer.Height];
+        for (int y = 0; y < buffer.Height; y++)
+            buffer.GetRow(0, y)[..rowBytes].CopyTo(rows.AsSpan(y * rowBytes, rowBytes));
+        return rows;
+    }
+
+    /// <summary>
+    /// An inspector showing <see cref="VectorIcon"/> at 1600%, drawn again at the zoom shown; without Direct2D's SVG
+    /// renderer it says so instead.
+    /// </summary>
+    private static Control VectorDetail()
+    {
+        var inspector = View.ImageInspector().Width(480).Height(240).EmptyText("Direct2D has no SVG renderer here.").Build();
+        Direct2DSvgRasterizer? rasterizer = Rasterizer.Value;
+        if (rasterizer is null)
+            return inspector;
+
+        SvgDocumentInfo info = SvgDocument.Read(VectorIcon);
+        using (PixelBuffer whole = rasterizer.Rasterize(VectorIcon, info, SvgRasterRequest.Whole(info, 4096)))
+            inspector.SetImage(Rows(whole), whole.Width, whole.Height);
+        inspector.ViewChanged += (_, _) =>
+        {
+            RectD part = inspector.VisibleImageRect;
+            int width = (int)Math.Ceiling(part.Width * inspector.Scale);
+            int height = (int)Math.Ceiling(part.Height * inspector.Scale);
+            if (width <= 0 || height <= 0 || inspector.Scale <= 1f)
+            {
+                inspector.ClearDetail();
+                return;
+            }
+
+            using PixelBuffer detail = rasterizer.Rasterize(VectorIcon, info, new SvgRasterRequest(part, width, height));
+            inspector.SetDetail(Rows(detail), width, height, part);
+        };
+        inspector.Scale = 16f;
+        return inspector;
+    }
 
     /// <summary>A colour ramp with a checker in its blue channel inside a soft-edged ellipse, so every channel differs.</summary>
     private static byte[] Still(int width, int height)
@@ -162,6 +243,7 @@ internal static class ImageInspectorDemos
         private readonly byte[] _still = Still(StillWidth, StillHeight);
         private readonly ImageInspectorFrame[] _animation = Animation();
         private readonly ImageInspector _inspector;
+        private readonly Control _vector;
         private readonly SegmentedControl _image = new();
         private readonly SegmentedControl _channel = new();
         private readonly SegmentedControl _backdrop = new();
@@ -245,10 +327,25 @@ internal static class ImageInspectorDemos
                     )
                 )
             );
+            _vector = VectorDetail();
+            Add(Section("Vector detail", VectorCode, LabelOver("A 24 × 24 SVG icon at 1600%", _vector)));
         }
 
         public IReadOnlyList<string> States { get; } =
-        ["fitted", "actual", "grid", "red", "alpha", "black", "empty", "no-readout", "animated", "regions", "worst-case"];
+        [
+            "fitted",
+            "actual",
+            "grid",
+            "red",
+            "alpha",
+            "black",
+            "empty",
+            "no-readout",
+            "animated",
+            "regions",
+            "worst-case",
+            "vector-detail",
+        ];
 
         public Task EnterAsync(string state)
         {
@@ -306,7 +403,7 @@ internal static class ImageInspectorDemos
             {
                 if (ancestor is ScrollViewer page)
                 {
-                    page.ScrollIntoView(_inspector);
+                    page.ScrollIntoView(state == "vector-detail" ? _vector : _inspector);
                     break;
                 }
             }
