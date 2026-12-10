@@ -345,6 +345,19 @@
       "passCriteriaRef": "every case of expected.json reads with its counts, bounds and note kinds, or is refused naming its required extension, and every reference pose matches ModelPose within poseTolerance (GltfConformanceTests)"
     },
     {
+      "id": "conformance.vorbis",
+      "kind": "corpus",
+      "requirementIds": [
+        "asset-viewer R49"
+      ],
+      "owningDoc": "conformance/README.md",
+      "pathGlob": "conformance/vorbis/**",
+      "storage": "git",
+      "gate": "commit",
+      "provenance": "encoded and decoded by libvorbis through libsndfile 1.2.2 (tools/assets/vorbis_conformance.py) from signals the script makes; no third-party content",
+      "passCriteriaRef": "every case decodes to its reference's frame count with every sample within 2^-15 (VorbisConformanceTests)"
+    },
+    {
       "id": "conformance.dds",
       "kind": "corpus",
       "requirementIds": [
