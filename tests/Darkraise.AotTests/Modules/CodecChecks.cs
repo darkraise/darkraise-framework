@@ -5,6 +5,7 @@ using System.Security.Cryptography;
 using System.Text;
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.Bmp;
+using Darkraise.Imaging.Codecs.Dds;
 using Darkraise.Imaging.Codecs.Gif;
 using Darkraise.Imaging.Codecs.Jpeg;
 using Darkraise.Imaging.Codecs.Png;
@@ -23,7 +24,7 @@ internal static class CodecChecks
     private static readonly RectI Region = new(5, 3, 17, 11);
 
     internal static IReadOnlyList<Type> Codecs { get; } =
-    [typeof(PngCodec), typeof(BmpCodec), typeof(GifCodec), typeof(JpegCodec)];
+    [typeof(PngCodec), typeof(BmpCodec), typeof(GifCodec), typeof(JpegCodec), typeof(DdsCodec)];
 
     private static readonly (string Name, PixelFormat Format)[] PngFormats =
     [
@@ -102,7 +103,119 @@ internal static class CodecChecks
         );
         checks.Add(new("Imaging/Codecs/Jpeg", "baseline encode matches its checksum", c => JpegEncode(c, false, 0x6279CD69u)));
         checks.Add(new("Imaging/Codecs/Jpeg", "progressive encode matches its checksum", c => JpegEncode(c, true, 0x06F9A6F1u)));
+        checks.Add(new("Imaging/Codecs/Dds", "BC1, BC6H and BC7 blocks decode", DdsBlocks));
+        checks.Add(new("Imaging/Codecs/Dds", "a cube array's sub-images decode as frames", DdsSubImages));
         checks.Add(new("Imaging/Codecs", "the default registry holds the built-in codecs", Registry));
+    }
+
+    // A DDS file with a DX10 header: resource 3 (2D, a cube with misc 4), the given DXGI format and payload.
+    private static byte[] Dds(uint dxgi, int size, byte[] payload, uint misc = 0, uint items = 1, int mips = 1)
+    {
+        byte[] file = new byte[148 + payload.Length];
+        "DDS "u8.CopyTo(file);
+        Span<uint> header = MemoryMarshal.Cast<byte, uint>(file.AsSpan(4, 144));
+        header[0] = 124;
+        header[1] = 0x1007 | 0x20000;
+        header[2] = (uint)size;
+        header[3] = (uint)size;
+        header[6] = (uint)mips;
+        header[18] = 32;
+        header[19] = 0x4;
+        header[20] = BinaryPrimitives.ReadUInt32LittleEndian("DX10"u8);
+        header[26] = 0x1000;
+        header[31] = dxgi;
+        header[32] = 3;
+        header[33] = misc;
+        header[34] = items;
+        payload.CopyTo(file, 148);
+        return file;
+    }
+
+    private static PixelBuffer DecodeDds(byte[] file, DecodeRequest? request = null)
+    {
+        using IByteSource source = ByteSource.FromMemory(file);
+        using BufferSink sink = new();
+        CodecRegistry.CreateDefault().Decode(source, request ?? new DecodeRequest(), sink);
+        return sink.TakeBuffer();
+    }
+
+    private static void DdsBlocks(CheckContext context)
+    {
+        // BC1: colour 0 pure red, every index 0.
+        using (PixelBuffer bc1 = DecodeDds(Dds(71, 4, [0x00, 0xF8, 0x1F, 0x00, 0, 0, 0, 0])))
+        {
+            context.Require(bc1.Format == PixelFormat.Rgba8, $"BC1 decodes as {bc1.Format}");
+            context.Require(
+                bc1.GetRow(0, 3).Slice(12, 4).SequenceEqual(new byte[] { 255, 0, 0, 255 }),
+                "BC1 pixel (3,3) is not red"
+            );
+        }
+
+        // BC7 mode 6 with every endpoint bit and both p-bits set: opaque white whatever the indices.
+        byte[] bc7 = new byte[16];
+        BinaryPrimitives.WriteUInt64LittleEndian(bc7, ~0UL << 6);
+        bc7[8] = 0x01;
+        using (PixelBuffer white = DecodeDds(Dds(98, 4, bc7)))
+        {
+            for (int y = 0; y < 4; y++)
+                context.Require(white.GetRow(0, y)[..16].IndexOfAnyExcept((byte)255) < 0, $"BC7 row {y} is not white");
+        }
+        using (PixelBuffer reserved = DecodeDds(Dds(98, 4, new byte[16])))
+            context.Require(reserved.GetRow(0, 0)[..16].IndexOfAnyExcept((byte)0) < 0, "BC7 mode 8 is not transparent black");
+
+        // BC6H SF16 mode 11 with endpoints 1, -1 and 511: halves 0x005D, 0x805D and 0x7BFF, alpha 1.
+        UInt128 bits = 0b00011;
+        int position = 5;
+        foreach (int endpoint in new[] { 1, -1, 511, 1, -1, 511 })
+        {
+            bits |= (UInt128)(uint)(endpoint & 0x3FF) << position;
+            position += 10;
+        }
+        byte[] bc6 = new byte[16];
+        BinaryPrimitives.WriteUInt64LittleEndian(bc6, (ulong)bits);
+        BinaryPrimitives.WriteUInt64LittleEndian(bc6.AsSpan(8), (ulong)(bits >> 64));
+        using PixelBuffer hdr = DecodeDds(Dds(96, 4, bc6));
+        context.Require(hdr.Format == PixelFormat.RgbaHalf, $"BC6H decodes as {hdr.Format}");
+        ReadOnlySpan<ushort> halves = MemoryMarshal.Cast<byte, ushort>(hdr.GetRow(0, 2)[8..16]);
+        context.Require(
+            halves.SequenceEqual(new ushort[] { 0x005D, 0x805D, 0x7BFF, 0x3C00 }),
+            $"BC6H pixel (1,2) is {string.Join(",", halves.ToArray().Select(h => h.ToString("X4", null)))}"
+        );
+    }
+
+    // Two items of a 4x4 R8 cube with three mips (36 sub-images), each filled with its frame index.
+    private static void DdsSubImages(CheckContext context)
+    {
+        List<byte> payload = [];
+        for (int frame = 0; frame < 36; frame++)
+        {
+            int size = 4 >> (frame % 3);
+            payload.AddRange(Enumerable.Repeat((byte)frame, size * size));
+        }
+        byte[] file = Dds(61, 4, [.. payload], misc: 4, items: 2, mips: 3);
+        using IByteSource source = ByteSource.FromMemory(file);
+
+        DdsTextureInfo texture = DdsCodec.Describe(source, DecodeLimits.Default, CancellationToken.None);
+        context.Require(
+            texture is { Dimension: DdsDimension.Cube, FaceCount: 6, ArraySize: 2, MipCount: 3, SubImages.Count: 36 },
+            $"the texture reads as {texture.Dimension}, {texture.FaceCount} faces, {texture.ArraySize} items, {texture.MipCount} mips"
+        );
+        context.Require(texture.Find(1, 3, 2, 0)?.Frame == 29, "item 1, face 3, mip 2 is not frame 29");
+
+        using FrameCollector frames = new();
+        ImageInfo info = CodecRegistry.CreateDefault().DecodeFrames(source, new DecodeRequest(), frames);
+        context.Require(info.FrameCount == 36 && frames.Sinks.Count == 36, $"{frames.Sinks.Count} frames of {info.FrameCount}");
+        context.Require(frames.Delays.All(d => d == TimeSpan.Zero), "a sub-image has a delay");
+        for (int frame = 0; frame < 36; frame++)
+        {
+            using PixelBuffer buffer = frames.Sinks[frame].TakeBuffer();
+            int size = 4 >> (frame % 3);
+            context.Require(buffer.Width == size && buffer.Height == size, $"frame {frame} is {buffer.Width}x{buffer.Height}");
+            context.Require(buffer.GetRow(0, size - 1)[size - 1] == frame, $"frame {frame} holds another sub-image");
+        }
+
+        using PixelBuffer picked = DecodeDds(file, new DecodeRequest { Frame = 27, TargetSize = new SizeI(2, 2) });
+        context.Require(picked.Width == 2 && picked.GetRow(0, 0)[0] == 28, "TargetSize 2x2 did not pick item 1, face 3, mip 1");
     }
 
     // SOI, one quantization table, a 37x23 three-component SOF0, two one-code Huffman tables, the first SOS and EOI.
@@ -319,6 +432,9 @@ internal static class CodecChecks
         context.Require(registry.Find("png", CodecCapabilities.Decode) is PngCodec, "png does not resolve to PngCodec");
         context.Require(registry.Find("bmp", CodecCapabilities.Decode) is BmpCodec, "bmp does not resolve to BmpCodec");
         context.Require(registry.Find("gif", CodecCapabilities.Encode) is GifCodec, "gif does not resolve to GifCodec");
+        context.Require(registry.Find("dds", CodecCapabilities.Decode) is DdsCodec, "dds does not resolve to DdsCodec");
+        using IByteSource dds = ByteSource.FromMemory(Dds(61, 1, [7]));
+        context.Require(registry.Detect(dds)?.Id == "dds", "a dds file was not detected");
     }
 
     // A 4x4 GIF of four frames over the global table D (10,20,30), R (200,0,0), G (0,200,0), B (0,0,200), loop field 2 and
