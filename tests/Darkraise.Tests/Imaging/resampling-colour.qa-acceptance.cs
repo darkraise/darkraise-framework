@@ -15,6 +15,7 @@ using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Documents.Commands;
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Export;
+using Darkraise.Imaging.Tests.Formats;
 using Darkraise.Imaging.Gpu;
 using Darkraise.Imaging.Tiles;
 using Darkraise.Imaging.Transforms;
@@ -3279,5 +3280,247 @@ public sealed class ResamplingColourQaAcceptanceTests
             if (flat.Rgba[i] != bgra[i + 2] || flat.Rgba[i + 1] != bgra[i + 1] || flat.Rgba[i + 2] != bgra[i] || flat.Rgba[i + 3] != bgra[i + 3])
                 return false;
         return true;
+    }
+
+    // ---------------------------------------------------------------------------------------------------------
+    // A17: decoding is what it was before the epic
+    // ---------------------------------------------------------------------------------------------------------
+
+    // One line per fixture: the decoded format, size, orientation, profile and pixels hashed, or the exception type.
+    private static string DecodeDigest(CodecRegistry registry, string path)
+    {
+        try
+        {
+            using PixelBuffer b = registry.DecodeToBuffer(ByteSource.FromFile(path), extensionHint: System.IO.Path.GetExtension(path));
+            using var sha = System.Security.Cryptography.IncrementalHash.CreateHash(System.Security.Cryptography.HashAlgorithmName.SHA256);
+            sha.AppendData(System.Text.Encoding.ASCII.GetBytes($"{b.Format}|{b.Width}|{b.Height}|{b.Orientation}|"));
+            sha.AppendData(b.IccProfile ?? []);
+            sha.AppendData([0xFF]);
+            int stride = b.Format.MinStride(0, b.Width);
+            for (int p = 0; p < b.Format.PlaneCount; p++)
+            {
+                int ps = b.Format.MinStride(p, b.Width);
+                var size = b.Format.PlaneSize(p, b.Width, b.Height);
+                for (int y = 0; y < size.Height; y++)
+                    sha.AppendData(b.GetRow(p, y)[..ps]);
+            }
+            return Convert.ToHexStringLower(sha.GetHashAndReset())[..24];
+        }
+        catch (Exception e)
+        {
+            return "ERR:" + e.GetType().Name;
+        }
+    }
+
+    private static IEnumerable<string> DecodeFixtures()
+    {
+        string root = VerificationAssets.Path("conformance");
+        foreach (string dir in Directory.GetDirectories(root).Order(StringComparer.Ordinal))
+        {
+            string name = System.IO.Path.GetFileName(dir);
+            if (name is "icc" or "resample" || name.EndsWith("-encode", StringComparison.Ordinal))
+                continue;
+            string cases = System.IO.Path.Combine(dir, "cases");
+            if (!Directory.Exists(cases))
+                continue;
+            foreach (string file in Directory.GetFiles(cases).Order(StringComparer.Ordinal))
+            {
+                using FileStream s = File.OpenRead(file);
+                byte[] head = new byte[24];
+                int n = s.Read(head, 0, head.Length);
+                if (head.AsSpan(0, n).StartsWith("version https://git"u8))
+                    continue;
+                yield return file;
+            }
+        }
+    }
+
+    [Fact]
+    public void a17_decoding_every_fixture_returns_the_bytes_it_returned_before_the_epic()
+    {
+        // The digests were recorded by running DecodeDigest over the fixtures at the epic's merge base.
+        string root = VerificationAssets.Path("conformance");
+        var baseline = File.ReadAllLines(RepoFile("tests", "Darkraise.Tests", "Imaging", "resampling-colour.qa-acceptance.decode-baseline.txt"))
+            .Select(l => l.Split(' '))
+            .ToDictionary(p => p[0], p => p[1]);
+        CodecRegistry registry = CodecRegistry.CreateDefault();
+        var current = new Dictionary<string, string>();
+        foreach (string file in DecodeFixtures())
+            current[System.IO.Path.GetRelativePath(root, file).Replace('\\', '/')] = DecodeDigest(registry, file);
+        Assert.True(baseline.Count >= 1000, $"{baseline.Count} fixtures in the baseline");
+        // The merge base had no cases directory for the suite corpora (bmp-suite, jpeg-full, qoi-suite, webp-suite), so
+        // only the fixtures it had are compared.
+        Assert.Empty(baseline.Keys.Except(current.Keys));
+        var differing = baseline.Where(kv => current[kv.Key] != kv.Value).Select(kv => $"{kv.Key}: {kv.Value} -> {current[kv.Key]}").ToList();
+        Assert.True(differing.Count == 0, string.Join("\n", differing.Take(20)) + $"\n{differing.Count} of {baseline.Count} differ");
+    }
+
+    [Fact]
+    public void a17_decode_and_decode_to_buffer_agree_and_never_convert_colour()
+    {
+        CodecRegistry registry = CodecRegistry.CreateDefault();
+        byte[] icc = CorpusProfile("compact-adobe-compat-v2.icc");
+        byte[] file = JpegIccFixture.WithProfile(JpegFile("photo-huff-base-420-q90.jpg"), icc);
+        using PixelBuffer viaBuffer = registry.DecodeToBuffer(ByteSource.FromMemory(file));
+        using var sink = new BufferSink();
+        registry.Decode(ByteSource.FromMemory(file), new DecodeRequest(), sink);
+        using PixelBuffer viaSink = sink.TakeBuffer();
+        AssertSameBuffer(viaBuffer, viaSink, "Decode vs DecodeToBuffer");
+        Assert.Equal(icc, viaBuffer.IccProfile);
+        Assert.Equal(icc, viaSink.IccProfile);
+        // The stored pixels are the plain decode of the same file without the profile.
+        using PixelBuffer without = registry.DecodeToBuffer(ByteSource.FromMemory(JpegFile("photo-huff-base-420-q90.jpg")));
+        AssertSameBuffer(without, viaBuffer, "profile or not");
+    }
+
+    // ---------------------------------------------------------------------------------------------------------
+    // A21 and A22: what an sRGB document exports to, and presets written before the epic
+    // ---------------------------------------------------------------------------------------------------------
+
+    // The SHA-256 of each export of ExportBaselineTests.Patterned() (an sRGB document), as the engine wrote it at the
+    // epic's merge base: the values were confirmed there by running the same exports on that commit.
+    private static readonly (string Name, string Format, FormatOptions Options, string Sha256)[] SrgbExportPins =
+    [
+        (
+            "jpeg-q90-420",
+            "jpeg",
+            new JpegOptions(90, ChromaSubsampling.Y420),
+            "59a2fcfa3628cf7bcadc2cc8609481c1a3d91f7385974c2217ad50bc79709d68"
+        ),
+        (
+            "jpeg-q75-444",
+            "jpeg",
+            new JpegOptions(75, ChromaSubsampling.Y444),
+            "7a88042c8ed8193fc5fe92f3edcea47f77411ba71404ff1eca55a04d5a61fc10"
+        ),
+        (
+            "png-8-alpha",
+            "png",
+            new PngOptions(PixelDepthOption.Bpc8, Alpha: true),
+            "618f44ce774a86605480eb773fedabde96d99f92bebd4107b48b5b2512abc162"
+        ),
+        (
+            "png-8-opaque",
+            "png",
+            new PngOptions(PixelDepthOption.Bpc8, Alpha: false),
+            "509f3d798e7d6ad55afb630a6f56ec9212c2a5221398d0243a987fb78a46d73f"
+        ),
+        (
+            "png-16-alpha",
+            "png",
+            new PngOptions(PixelDepthOption.Bpc16, Alpha: true),
+            "46d4d9f9f686770f30defc537b5d0299cbf9796ee5386de8f3f663a0ce247a72"
+        ),
+        (
+            "webp-lossless",
+            "webp",
+            new WebPOptions(Lossless: true, Quality: 100),
+            "53419351b29bba1bc8b59ac14938ff024ee4f4cd52aa6f70df099761140a5d42"
+        ),
+        (
+            "webp-q80",
+            "webp",
+            new WebPOptions(Lossless: false, Quality: 80),
+            "5a024ff473d17d6704e0447a9ae137f6d468ea50d8137f1be0fd696c83863f34"
+        ),
+        ("gif", "gif", new GifOptions(Dither: false), "ab063b51469630074357a907c38eabb09b12d87ecdd3a7909117b31fe7e9c9aa"),
+        ("gif-dither", "gif", new GifOptions(Dither: true), "6f880966bbcbe9c15b377248891184a3c00f312d67fdb6331e6e2c8155564835"),
+    ];
+
+    [Fact]
+    public async Task a21_an_srgb_documents_export_bytes_are_those_of_the_merge_base_for_every_format()
+    {
+        await using EngineRuntime engine = NewEngine();
+        DocumentRevision revision = ExportBaselineTests.Patterned();
+        var problems = new List<string>();
+        try
+        {
+            foreach ((string name, string format, FormatOptions options, string sha256) in SrgbExportPins)
+            foreach (MetadataPolicy policy in new[] { MetadataPolicy.Preserve, MetadataPolicy.StripAll })
+            foreach (ExportColorMode mode in new[] { ExportColorMode.KeepWorkingProfile, ExportColorMode.ConvertToSRgb })
+            {
+                string path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"darkraise-qa-{Guid.NewGuid():N}.{format}");
+                try
+                {
+                    ExportResult result = await engine.Export.ExportAsync(revision, path, new ExportSettings(format, options, null, policy, mode), null, Ct);
+                    string actual = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(await File.ReadAllBytesAsync(path, Ct)));
+                    if (actual != sha256)
+                        problems.Add($"{name} {policy} {mode}: {actual}");
+                    if (result.Warnings.Length != 0)
+                        problems.Add($"{name} {policy} {mode}: {result.Warnings.Length} warnings");
+                }
+                finally
+                {
+                    File.Delete(path);
+                }
+            }
+        }
+        finally
+        {
+            revision.Release();
+        }
+        Assert.True(problems.Count == 0, string.Join("\n", problems));
+        Assert.Equal(9, SrgbExportPins.Length);
+    }
+
+    // Presets as written before the epic, which named each filter by its name.
+    private static string PresetNamingFilter(string filter) =>
+        $$$"""{"presets":[{"name":"resized","settings":{"format":"png","options":{"kind":"png","depth":"Bpc8","alpha":true},"resize":{"axis":"LongEdge","value":40,"filter":"{{{filter}}}"},"metadata":"StripAll","colorMode":"KeepWorkingProfile"}}]}""";
+
+    // The SHA-256 of the PNG each of those presets exported at the merge base (Lanczos3 uses the platform's sine and
+    // was recorded on Linux).
+    private static readonly (string Filter, string Sha256)[] OldPresetPins =
+    [
+        ("Nearest", "73b028f2d479cf143ab4c6ac54b151299c74e4c7554ca44200420219ee984c7f"),
+        ("Bilinear", "eeb580be4572fb38568343df87ed8b35bb10806c398d1a71083e4496e3285ca1"),
+        ("Bicubic", "852147c8d2e47ac45277285a5c09e3d4b34a72a528a96894423b6ad6f4f03076"),
+        ("Lanczos3", "1e8af205829fab2a33beab0dbf0d0bd9128174ad7d79722f1c64d909ba6bd446"),
+    ];
+
+    [Fact]
+    public async Task a22_presets_written_before_the_epic_load_with_the_same_filter_and_export_the_same_bytes()
+    {
+        await using EngineRuntime engine = NewEngine();
+        string dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"darkraise-qa-presets-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(dir);
+        DocumentRevision revision = ExportBaselineTests.Patterned();
+        try
+        {
+            foreach ((string filter, string sha256) in OldPresetPins)
+            {
+                string presets = System.IO.Path.Combine(dir, "export-presets.json");
+                File.WriteAllText(presets, PresetNamingFilter(filter));
+                ExportPreset preset = Assert.Single(new ExportPresetStore(presets).Load());
+                Assert.Equal(filter, preset.Settings.Resize!.Filter.ToString());
+                Assert.Equal((ResizeAxis.LongEdge, 40.0), (preset.Settings.Resize.Axis, preset.Settings.Resize.Value));
+                string path = System.IO.Path.Combine(dir, filter + ".png");
+                await engine.Export.ExportAsync(revision, path, preset.Settings, null, Ct);
+                if (filter == "Lanczos3" && !OperatingSystem.IsLinux())
+                    continue;
+                Assert.Equal(sha256, Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(await File.ReadAllBytesAsync(path, Ct))));
+            }
+
+            foreach (ResampleFilter filter in new[] { ResampleFilter.Box, ResampleFilter.Mitchell })
+            {
+                string presets = System.IO.Path.Combine(dir, $"{filter}.json");
+                var store = new ExportPresetStore(presets);
+                var preset = new ExportPreset(
+                    filter.ToString(),
+                    new ExportSettings("png", new PngOptions(PixelDepthOption.Bpc8, Alpha: true), new ResizeOnExport(ResizeAxis.LongEdge, 40, filter), MetadataPolicy.StripAll, ExportColorMode.KeepWorkingProfile)
+                );
+                store.Save([preset]);
+                Assert.Contains($"\"filter\":\"{filter}\"", File.ReadAllText(presets), StringComparison.Ordinal);
+                Assert.Equal(preset, Assert.Single(new ExportPresetStore(presets).Load()));
+                // and a Box or Mitchell export runs and differs from every other filter's
+                string path = System.IO.Path.Combine(dir, $"{filter}.png");
+                await engine.Export.ExportAsync(revision, path, preset.Settings, null, Ct);
+                Assert.DoesNotContain(OldPresetPins, p => p.Sha256 == Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(path))));
+            }
+        }
+        finally
+        {
+            revision.Release();
+            Directory.Delete(dir, recursive: true);
+        }
     }
 }
