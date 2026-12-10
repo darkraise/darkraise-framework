@@ -113,6 +113,22 @@ skinned primitives' deformed bounds at eight times per clip, compared within `po
 the reader. `--fetch` downloads the models again, no flag rewrites `expected.json`, `--check`
 compares both with the files. The theory is `tests/Darkraise.Tests/Models/GltfConformanceTests.cs`.
 
+**FBX.** `fbx` is the FBX reader's set, without a `manifest.json`, in plain git (gate `commit`); FBX has no reference
+library to ship, so it holds two kinds of case, all made by `tools/assets/fbx_conformance.py --generate` with no
+third-party content. `blender/<case>/` holds twelve scenes Blender builds (`tools/assets/fbx_blender_scenes.py`: a cube,
+concave and convex n-gons, a three-level hierarchy with non-uniform scale, two materials, float vertex colours, two UV
+sets, a drawn texture embedded and beside the file, a normal map, a transparent emissive material, Z-up axes, a mesh
+shared by two objects), each exported as `<case>.fbx` and `<case>.glb`; the FBX must read as the glTF reader reads the
+GLB: every vertex in world space with its normal, UVs and colour, the surface area per material, each node's origin,
+the materials' factors, alpha mode and texture slots, and the base colour image's pixels. Node frames are not compared,
+since Blender writes an FBX node in its own axes and a glTF node in glTF's. `generated/<case>.fbx` are files the script
+writes for what Blender never writes (pivots and offsets, pre- and post-rotation, the six rotation orders, an inactive
+rotation, a geometric transform, Z-up axes in centimetres, 64-bit offsets with compressed arrays); `expected.json` holds
+each named node's world matrix and each mesh's world positions, computed in the script from the FBX SDK's formula in
+column-vector form, within `tolerance`. `source.json` records Blender's version, both scripts' SHA-256 and each
+file's; `--check` compares the files and recomputes `expected.json`. Blender writes timestamps, so a regenerated FBX
+differs in bytes. The theory is `tests/Darkraise.Tests/Models/FbxConformanceTests.cs`.
+
 **Vorbis.** `vorbis` is the audio decoder's set, also without a `manifest.json`, in LFS (gate `commit`). Its eight cases
 are Ogg Vorbis files libvorbis encodes, through libsndfile, from signals `tools/assets/vorbis_conformance.py` makes
 (mono to six channels, 8 to 48 kHz, lowest to best quality, transients for block switching, a silence gap, an odd

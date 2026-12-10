@@ -345,6 +345,19 @@
       "passCriteriaRef": "every case of expected.json reads with its counts, bounds and note kinds, or is refused naming its required extension, and every reference pose matches ModelPose within poseTolerance (GltfConformanceTests)"
     },
     {
+      "id": "conformance.fbx",
+      "kind": "corpus",
+      "requirementIds": [
+        "asset-viewer R52"
+      ],
+      "owningDoc": "conformance/README.md",
+      "pathGlob": "conformance/fbx/**",
+      "storage": "git",
+      "gate": "commit",
+      "provenance": "made by tools/assets/fbx_conformance.py --generate: scenes Blender 5.3.0 builds and exports as FBX and GLB (tools/assets/fbx_blender_scenes.py), and FBX files the script writes with expected worlds from the FBX SDK's formula; no third-party content",
+      "passCriteriaRef": "each Blender scene's FBX reads as its GLB (world vertices with normals, UVs and colours, area per material, materials, images), and each generated file's node worlds and positions match expected.json within 1e-4 (FbxConformanceTests)"
+    },
+    {
       "id": "conformance.vorbis",
       "kind": "corpus",
       "requirementIds": [
