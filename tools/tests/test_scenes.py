@@ -445,6 +445,141 @@ class ScenesBudgetCheckTests(unittest.TestCase):
         self.assertEqual(budgeted["grid-sort-100k"], ("frame", "action"))
 
 
+def report_line(document):
+    return json.dumps(document, separators=(",", ":"))
+
+
+def report_on(processor, edit=None):
+    document = report()
+    document["processor"] = processor
+    if edit is not None:
+        edit(document)
+    return document
+
+
+class ScenesBudgetProposeTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.results = os.path.join(self.temp.name, "results.jsonl")
+
+    def write_results(self, lines):
+        with open(self.results, "w", encoding="utf-8", newline="\n") as f:
+            f.write("".join(line + "\n" for line in lines))
+
+    def propose(self, *args, results=None):
+        return subprocess.run(
+            [sys.executable, BUDGET, "propose", results or self.results, *args],
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+
+    def assert_budgeted_shape(self, ceilings):
+        self.assertEqual(list(ceilings), [scene_id for scene_id, _ in BUDGETED_COUNTERS])
+        for scene_id, counters in BUDGETED_COUNTERS:
+            self.assertEqual(tuple(ceilings[scene_id]), counters, scene_id)
+
+    def test_ceiling_rounding(self):
+        budget = load_budget()
+        self.assertEqual(budget.ceiling(10.0), 12.0)
+        self.assertEqual(budget.ceiling(10.01), 12.1)
+        self.assertEqual(budget.ceiling(3.66), 4.4)
+        self.assertEqual(budget.ceiling(176.554), 211.9)
+        self.assertEqual(budget.ceiling(0.0), 0.0)
+
+    def test_per_processor_and_fallback(self):
+        self.write_results(
+            [
+                report_line(report_on("A", lambda d: with_median(d, "cards-50", "frame", 10.0))),
+                report_line(report_on("B")),
+                report_line(report_on("A", lambda d: with_median(d, "cards-50", "frame", 11.0))),
+                report_line(report_on("B")),
+                report_line(report_on("C", lambda d: with_median(d, "cards-50", "frame", 20.0))),
+            ]
+        )
+        result = self.propose("--machine", "hosted")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stderr, "")
+        proposed = json.loads(result.stdout)
+        self.assertEqual(list(proposed), ["processors", "fallback"])
+        self.assertEqual(list(proposed["processors"]), ["A", "B"])
+        a, b = proposed["processors"]["A"], proposed["processors"]["B"]
+        self.assertEqual(a["lines"], [1, 3])
+        self.assertEqual(a["ceilings"]["cards-50"]["frame"], 13.2)
+        self.assertEqual(b["lines"], [2, 4])
+        self.assertEqual(b["ceilings"]["cards-50"]["frame"], 7.2)
+        self.assertEqual(b["ceilings"]["cards-50"]["action"], 3.0)
+        self.assertEqual(proposed["fallback"]["lines"], [1, 2, 3, 4, 5])
+        self.assertEqual(proposed["fallback"]["ceilings"]["cards-50"]["frame"], 24.0)
+        for entry in (a, b, proposed["fallback"]):
+            self.assert_budgeted_shape(entry["ceilings"])
+
+    def test_skipped_lines(self):
+        self.write_results(
+            [
+                report_line(report()),
+                "not json",
+                report_line(report_on("Example CPU", lambda d: d.update(build="jit"))),
+                report_line(report_on("Example CPU", lambda d: d.update(machine="owner-pc"))),
+                report_line(report_on("Example CPU", lambda d: with_median(d, "cards-50", "frame", "x"))),
+                "",
+                report_line(report()),
+            ]
+        )
+        result = self.propose("--machine", "hosted")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout)["fallback"]["lines"], [1, 7])
+        skipped = result.stderr.splitlines()
+        self.assertEqual(len(skipped), 5, result.stderr)
+        self.assertTrue(skipped[0].startswith("skipped line 2: "), skipped[0])
+        self.assertTrue(skipped[1].startswith("skipped line 3: "), skipped[1])
+        self.assertTrue(skipped[2].startswith("skipped line 4: machine owner-pc"), skipped[2])
+        self.assertTrue(skipped[3].startswith("skipped line 5: "), skipped[3])
+        self.assertEqual(skipped[4], "skipped line 6: blank")
+
+    def test_skips_json_that_is_not_an_object(self):
+        self.write_results(["[1]", report_line(report())])
+        result = self.propose("--machine", "hosted")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stderr, "skipped line 1: not a JSON object\n")
+        self.assertEqual(json.loads(result.stdout)["fallback"]["lines"], [2])
+
+    def test_from_line(self):
+        self.write_results([report_line(report()) for _ in range(10)])
+        result = self.propose("--machine", "hosted", "--from-line", "3")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        proposed = json.loads(result.stdout)
+        self.assertEqual(proposed["fallback"]["lines"], [3, 4, 5, 6, 7, 8, 9, 10])
+        self.assertEqual(proposed["processors"]["Example CPU"]["lines"], [3, 4, 5, 6, 7, 8, 9, 10])
+
+        result = self.propose("--machine", "hosted", "--from-line", "11")
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertEqual(result.stdout, "")
+        for value in ("0", "-1", "x"):
+            with self.subTest(value=value):
+                result = self.propose("--machine", "hosted", "--from-line", value)
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertIn("usage:", result.stderr)
+
+    def test_propose_refusals(self):
+        result = self.propose("--machine", "hosted", results=os.path.join(self.temp.name, "missing.jsonl"))
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("budget refused: ", result.stderr)
+
+        self.write_results([report_line(report_on("Example CPU", lambda d: d.update(build="jit")))] * 2)
+        result = self.propose("--machine", "hosted")
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertEqual(result.stdout, "")
+        self.assertIn("budget refused: ", result.stderr)
+        self.assertIn("skipped line 1: ", result.stderr)
+        self.assertIn("skipped line 2: ", result.stderr)
+
+        result = self.propose()
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("usage:", result.stderr)
+
+
 def script_of(step):
     """A step's script: the `run: |` block, or the text of a one-line `run:`."""
     block = step_script(step)

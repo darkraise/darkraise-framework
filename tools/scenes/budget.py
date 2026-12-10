@@ -1,16 +1,23 @@
 """Judge a fixed-scenes report (win32ui-scenes --json) against the committed budgets.
 
     python3 tools/scenes/budget.py check <report.json> [--budgets FILE]
+    python3 tools/scenes/budget.py propose <results.jsonl> --machine NAME [--from-line N]
 
 check judges a whole default NativeAOT run (the report keep.py would keep) against the ceilings of its machine and
 processor, or the machine's fallback, in tests/Darkraise.Win32UI.Scenes/budgets.json unless --budgets names another
 file. It prints one line per budgeted counter, the goals' verdict and the budget's verdict. Exit 0 when no counter is
 over its ceiling, 1 when one or more are, 2 for bad usage or a refusal (`budget refused: <reason>` on standard error,
 nothing on standard output).
+
+propose reads the kept lines of one machine from line N (default 1) of a results file and prints, as JSON, a ceiling
+for every budgeted counter: per processor with at least two lines read, and a fallback over every line read. Each
+ceiling is the highest median plus 20%, rounded up to 0.1 ms. A line that cannot be read is skipped with
+`skipped line <n>: <reason>` on standard error. Exit 0; 2 for bad usage, an unreadable file or no line read.
 """
 
 import json
 import math
+from decimal import ROUND_CEILING, Decimal
 import os
 import sys
 
@@ -27,7 +34,10 @@ BUDGETED = {
     "grid-sort-100k": ("frame", "action"),
 }
 DEFAULT_BUDGETS = os.path.join(os.path.dirname(os.path.dirname(HERE)), "tests", "Darkraise.Win32UI.Scenes", "budgets.json")
-USAGE = "usage: budget.py check <report.json> [--budgets FILE]"
+USAGE = (
+    "usage: budget.py check <report.json> [--budgets FILE]"
+    " | budget.py propose <results.jsonl> --machine NAME [--from-line N]"
+)
 
 
 class Refused(Exception):
@@ -160,6 +170,94 @@ def check(report_path, budgets_path):
     return 1 if over else 0
 
 
+def ceiling(median):
+    return float((Decimal(str(median)) * Decimal("1.2")).quantize(Decimal("0.1"), rounding=ROUND_CEILING))
+
+
+def ceilings(reports):
+    highest = {}
+    for report in reports:
+        scenes = {scene["id"]: scene for scene in report["scenes"]}
+        for scene_id, counters in BUDGETED.items():
+            for counter in counters:
+                median = scenes[scene_id][counter]["median"]
+                key = (scene_id, counter)
+                highest[key] = max(highest.get(key, median), median)
+    return {
+        scene_id: {counter: ceiling(highest[(scene_id, counter)]) for counter in counters}
+        for scene_id, counters in BUDGETED.items()
+    }
+
+
+def read_line(text, machine):
+    if not text.strip():
+        raise Refused("blank")
+    try:
+        report = json.loads(text)
+    except ValueError as error:
+        raise Refused(f"not JSON: {error}") from error
+    if not isinstance(report, dict):
+        raise Refused("not a JSON object")
+    check_report(report)
+    if report["machine"] != machine:
+        raise Refused(f"machine {report['machine']}")
+    return report
+
+
+def propose(results_path, machine, from_line):
+    try:
+        with open(results_path, encoding="utf-8") as f:
+            texts = f.read().splitlines()
+    except OSError as error:
+        raise Refused(f"cannot read {results_path}: {error.strerror or error}") from error
+    read = []
+    for number, text in enumerate(texts, start=1):
+        if number < from_line:
+            continue
+        try:
+            read.append((number, read_line(text, machine)))
+        except Refused as error:
+            print(f"skipped line {number}: {error}", file=sys.stderr)
+    if not read:
+        raise Refused(f"{results_path} has no line for machine {machine} from line {from_line}")
+    by_processor = {}
+    for number, report in read:
+        by_processor.setdefault(report["processor"], []).append((number, report))
+    processors = {
+        name: {"lines": [n for n, _ in entries], "ceilings": ceilings([r for _, r in entries])}
+        for name, entries in sorted(by_processor.items())
+        if len(entries) >= 2
+    }
+    fallback = {"lines": [n for n, _ in read], "ceilings": ceilings([r for _, r in read])}
+    print(json.dumps({"processors": processors, "fallback": fallback}, indent=2))
+    return 0
+
+
+def parse_propose(argv):
+    results_path, machine, from_line = None, None, 1
+    i = 0
+    while i < len(argv):
+        if argv[i] in ("--machine", "--from-line"):
+            if i + 1 >= len(argv):
+                return None
+            if argv[i] == "--machine":
+                machine = argv[i + 1]
+            else:
+                try:
+                    from_line = int(argv[i + 1])
+                except ValueError:
+                    return None
+                if from_line < 1:
+                    return None
+            i += 2
+        elif results_path is None and not argv[i].startswith("--"):
+            results_path = argv[i]
+            i += 1
+        else:
+            return None
+    return None if results_path is None or machine is None else (results_path, machine, from_line)
+
+
 def parse_check(argv):
     report_path, budgets_path = None, DEFAULT_BUDGETS
     i = 0
@@ -183,6 +281,10 @@ def main(argv):
             arguments = parse_check(argv[1:])
             if arguments is not None:
                 return check(*arguments)
+        elif argv[:1] == ["propose"]:
+            arguments = parse_propose(argv[1:])
+            if arguments is not None:
+                return propose(*arguments)
         print(USAGE, file=sys.stderr)
         return 2
     except Refused as error:
