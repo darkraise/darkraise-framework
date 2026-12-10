@@ -1,0 +1,1 @@
+Server=h;UID=u;Pooling=false;MinPoolSize=1;MaxPoolSize=5;ConnectTimeout=0;ConnectionReset=false

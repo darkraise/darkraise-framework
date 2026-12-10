@@ -310,6 +310,8 @@ public sealed partial class DataEntityModelAcceptanceTests
 
         public override long RecordsAffected => -1;
 
+        public override long LastInsertId => 0;
+
         public override ValueTask<bool> ReadAsync(CancellationToken cancellationToken = default) => new(true);
 
         public override ValueTask<bool> NextResultAsync(CancellationToken cancellationToken = default) => new(false);

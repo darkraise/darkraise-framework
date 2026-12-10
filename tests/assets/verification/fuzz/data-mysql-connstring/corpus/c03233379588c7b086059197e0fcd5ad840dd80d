@@ -1,0 +1,1 @@
+InitialCatalog=e;ServerRSA PublicKeyFile=e;GuidFormat=Binary16;UseAffectedRows=true;Min PoolSize=1;Max Pool Size=5;ConnectionTimeout=0;Pooling=false;Uid=u;AllowPublicKey Retrieval=true;Server=S ;IncludeError Detail=true;LogParameters=true;ApplicationName=aps;ConnectionReset=false
