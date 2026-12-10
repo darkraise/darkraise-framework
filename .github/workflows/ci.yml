@@ -381,6 +381,8 @@ jobs:
           git config lfs.storage "$cache"
           before=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
           for asset in $CORPORA; do
+            # benchmark.colour is generated; its LFS input is the three conformance.icc profiles it copies.
+            if [ "$asset" = benchmark.colour ]; then asset=conformance.icc; fi
             include="$(python3 tools/lfs-include.py --asset "$asset")"
             if [ -n "$include" ]; then git lfs pull --include "$include"; fi
           done
@@ -389,17 +391,12 @@ jobs:
           echo "lfs: $downloaded objects downloaded into $cache on $(hostname)"
 
       # benchmark.resample and benchmark.colour are generated, never committed: their committed source.json files pin
-      # every file the generator writes, which run.py checks. The colour corpus copies three conformance.icc profiles.
+      # every file the generator writes, which run.py checks. The colour corpus copies three conformance.icc profiles,
+      # which the LFS step pulls.
       - name: Generate the benchmark corpora
         if: contains(steps.plan.outputs.corpora, 'benchmark.resample') || contains(steps.plan.outputs.corpora, 'benchmark.colour')
         timeout-minutes: 10
         run: |
-          tools/ci-tool-check.sh git-lfs
-          git lfs install --local --skip-smudge
-          cache="${DARKRAISE_LFS_CACHE:-$HOME/.cache/darkraise-framework-lfs}"
-          mkdir -p "$cache"
-          git config lfs.storage "$cache"
-          git lfs pull --include "$(python3 tools/lfs-include.py --asset conformance.icc)"
           python3 tools/benchmarks/resample_colour_corpus.py --out tests/assets/verification
 
       - uses: ./.github/actions/setup-dotnet
