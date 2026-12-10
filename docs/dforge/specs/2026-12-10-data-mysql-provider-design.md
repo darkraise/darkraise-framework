@@ -67,7 +67,11 @@ Rulings taken without a question, because the repository or the answers above se
     session setting (driver spec §3.2), and a refusal naming the setting is visible where a pinned mode would hide a
     server misconfiguration from other clients of the same database.
 
-Early CI: pending — asked at the spec review.
+16. **Windows MySQL versions** (A35, asked at the spec review). Answer: **"MySQL 8.4 only (Recommended)"** — the
+    Windows dispatch starts one MySQL 8.4 server from one pinned zip; 9.7 stays covered by the Linux job, since the
+    Windows-specific risks do not depend on the version.
+
+Early CI: none
 
 Finish and worktree follow the owner's standing rules and were not asked: a green data branch is merged into local
 `master` in the primary checkout with no push (owner, 2026-11-29), and data work runs only in
@@ -519,16 +523,16 @@ store's statements.
   build holds nothing of it nor of `Darkraise.Data.Drivers.MySql`; the `mysql` build nothing of
   `Darkraise.Data.Providers.Postgres` or `Darkraise.Data.Drivers.Postgres`; the default build holds both providers
   (register row 12). `tools/tests/test_map_check.py` follows; tools tests run by hand.
-- **Windows dispatch** (decision 7). `tools/data/servers.py native-up --provider mysql --version 8.4|9.7 --zip FILE`
+- **Windows dispatch** (decision 7). `tools/data/servers.py native-up --provider mysql --version 8.4 --zip FILE`
   starts a throwaway `mysqld` from a MySQL noinstall zip: `--initialize-insecure` into a fresh data directory beside
   the servers file, TLS from the test CA, the init script's users, a free port, and `lower_case_table_names` left at
   Windows' default of 1, so the Windows rows exercise §3.8's case-insensitive matching. `mysqld` starts with
-  `--no-defaults` (the runner image has its own MySQL and option files) and `--mysqlx=OFF` (two servers would both
-  claim port 33060), as a process whose PID is recorded, never as a service; `native-down` ends its process tree and
+  `--no-defaults` (the runner image has its own MySQL and option files) and `--mysqlx=OFF` (the X protocol's port 33060 is not
+  needed and may be taken), as a process whose PID is recorded, never as a service; `native-down` ends its process tree and
   deletes the directory. The zip's patch version equals the Linux image's; each pin holds the download URL and the
-  archive URL, and the SHA-256 decides. `ci.yml`'s Windows job downloads the 8.4 and 9.7 zips (pinned in `tools/data/`,
-  checked before use, kept in the Actions cache), starts both beside the PostgreSQL cluster, adds their ids to
-  `DARKRAISE_DATA_REQUIRE`, runs `Category=Database`, `data-aot` and the sample against them, and stops them; the
+  archive URL, and the SHA-256 decides. `ci.yml`'s Windows job downloads the 8.4 zip (pinned in `tools/data/`, checked
+  before use, kept in the Actions cache), starts it beside the PostgreSQL cluster (decision 16), adds its id to
+  `DARKRAISE_DATA_REQUIRE`, runs `Category=Database`, `data-aot` and the sample against it, and stops it; the
   `Installed server state` and `Installed server unchanged` steps also record any installed MySQL service and its
   configuration file. A dispatch run is recorded at the end of the epic.
 
@@ -593,7 +597,7 @@ A31. [test, high] `JobStorageContract.Cases` and the store's own server rows pas
 A32. [test, high] The map check passes only when the `postgres` NativeAOT build holds nothing of `Darkraise.Data.Providers.MySql` or `Darkraise.Data.Drivers.MySql`, the `mysql` build nothing of `Darkraise.Data.Providers.Postgres` or `Darkraise.Data.Drivers.Postgres`, and the default build holds both providers.
 A33. [test, high] In the Linux job `darkraise-data-sample --provider mysql` ends on `11 scenarios passed` against `mysql-8.4` and `mysql-9.7` and leaves no `darkraise_sample` database.
 A34. [test, high] A `bench=true` dispatch runs the seven `data.mysql.orm.*` rows against `efcore-bench`'s MySQL reference and records them in `results.jsonl`, the rows carry no `managed` key, and the tools tests pass.
-A35. [test, medium] A `windows=true` dispatch starts MySQL 8.4 and 9.7 from pinned zips, runs `Category=Database` and `darkraise-data-tests` against them with equal counts, runs the sample against them, and fails if an installed MySQL service or its configuration changed. Q: are two pinned noinstall zips (about 300 MB each, cached) per Windows dispatch acceptable, or should Windows run MySQL 8.4 only?
+A35. [test, high] A `windows=true` dispatch starts MySQL 8.4 from a pinned zip (decision 16), runs `Category=Database` and `darkraise-data-tests` against it with equal counts, runs the sample against it, and fails if an installed MySQL service or its configuration changed.
 A36. [test, high] `src/Darkraise/Data/README.md` has a MySQL provider section whose sample equals a `// README:` test body that passes against `mysql-8.4`.
 A37. [demo, high] `PORTING.md` names each MySQL difference listed in §3.14 (the `varchar(255)` rule, strict `sql_mode`, the setter order and the stale reload among them), and `CLAUDE.md` names the provider, its namespace and the MySQL CI runs.
 A38. [test, neg, high] With sensitive logging off, a failed MySQL save's exception and log carry no parameter value; with it on, they carry the value (as PostgreSQL's a21); when the server ends the session inside a context transaction with logging on, disposal does not throw and the log shows no `ROLLBACK` that was not sent.
@@ -688,7 +692,7 @@ Architecture critic (`dforge:judge-opus`, 2026-12-10): 0 Blocker, 4 High, 7 Medi
   transaction, A14.
 - [Nit] Widening the driver's `Boolean` getter hides `bool`-over-`int` mismatches: kept — a provider-only read path
   would need a cast MySQL lacks (no `CAST … AS TINYINT`); §3.10 names the effect in the driver README.
-- [Nit] A35 carries an open question: settled at the spec review.
+- [Nit] A35 carries an open question: settled at the spec review (decision 16, MySQL 8.4 only).
 
 ## Review rulings
 
