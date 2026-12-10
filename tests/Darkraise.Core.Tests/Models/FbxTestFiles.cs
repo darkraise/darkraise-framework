@@ -135,6 +135,40 @@ internal static class FbxTestFiles
     public static FbxRecord Video(long id, string name, byte[] content) =>
         new FbxRecord("Video", id, $"{name}\0\u0001Video", "Clip").With(new FbxRecord("Content", content));
 
+    /// <summary>A skin cluster weighing control points for the bone connected under it.</summary>
+    public static FbxRecord Cluster(long id, int[] indexes, double[] weights, double[] transform, double[] transformLink) =>
+        new FbxRecord("Deformer", id, $"Cluster {id}\0\u0001SubDeformer", "Cluster").With(
+            new FbxRecord("Indexes", indexes),
+            new FbxRecord("Weights", weights),
+            new FbxRecord("Transform", transform),
+            new FbxRecord("TransformLink", transformLink)
+        );
+
+    public static double[] TranslationMatrix(double x, double y, double z) => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, z, 1];
+
+    /// <summary>An animation curve: key times in seconds, values, and one flag and data block per key.</summary>
+    public static FbxRecord Curve(long id, double[] seconds, float[] values, int[] flags, float[] data) =>
+        new FbxRecord("AnimationCurve", id, "\0\u0001AnimCurve", "").With(
+            new FbxRecord("Default", 0.0),
+            new FbxRecord("KeyVer", 4009),
+            new FbxRecord("KeyTime", seconds.Select(second => (long)Math.Round(second * 46_186_158_000)).ToArray()),
+            new FbxRecord("KeyValueFloat", values),
+            new FbxRecord("KeyAttrFlags", flags),
+            new FbxRecord("KeyAttrDataFloat", data),
+            new FbxRecord("KeyAttrRefCount", Enumerable.Repeat(1, flags.Length).ToArray())
+        );
+
+    public static FbxRecord CurveNode(long id, string name, double x, double y, double z) =>
+        new FbxRecord("AnimationCurveNode", id, $"{name}\0\u0001AnimCurveNode", "").With(
+            FbxRecord.Properties70(FbxRecord.Number("d|X", x), FbxRecord.Number("d|Y", y), FbxRecord.Number("d|Z", z))
+        );
+
+    public static FbxRecord AnimationLayer(long id, string name, params (string, string, object[])[] properties) =>
+        new FbxRecord("AnimationLayer", id, $"{name}\0\u0001AnimLayer", "").With(FbxRecord.Properties70(properties));
+
+    public static FbxRecord Stack(long id, string name) =>
+        new FbxRecord("AnimationStack", id, $"{name}\0\u0001AnimStack", "").With(FbxRecord.Properties70());
+
     /// <summary>A unit quad in the XY plane, as one polygon: control points 0 to 3 counter-clockwise from the origin.</summary>
     public static double[] QuadVertices => [0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0];
 

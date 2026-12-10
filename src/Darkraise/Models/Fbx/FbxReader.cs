@@ -53,6 +53,8 @@ public sealed class FbxReader : IModelReader
         private readonly List<ModelMesh> _meshes = [];
         private readonly Dictionary<long, IReadOnlyList<FbxPrimitive>> _geometries = [];
         private readonly Dictionary<string, int> _meshesByMaterials = new(StringComparer.Ordinal);
+        private readonly List<ModelSkin> _skins = [];
+        private readonly Dictionary<long, (FbxSkin Skin, int Index)?> _skinOf = [];
 
         public Loader(FbxDocument document, ModelReadOptions options, ModelBudget budget, CancellationToken cancellationToken)
         {
@@ -74,21 +76,41 @@ public sealed class FbxReader : IModelReader
             var nodes = new List<NodeDraft>(models.Count);
             for (int i = 0; i < models.Count; i++)
             {
-                _cancellationToken.ThrowIfCancellationRequested();
                 FbxObject model = models[i];
-                (Matrix4x4 local, Matrix4x4 geometric) = FbxTransforms.Of(model.Properties);
-                nodes.Add(new NodeDraft(model.Name, parents[i], local) { Mesh = MeshOf(model) });
+                nodes.Add(new NodeDraft(model.Name, parents[i], FbxTransforms.Local(model.Properties, null)));
                 if (model.Subclass is "Camera" or "Light")
                     NoteOnce(ModelLoadNoteKind.SkippedCamera, "Cameras and lights were not loaded.");
-                if (nodes[i].Mesh is int mesh && !geometric.IsIdentity)
-                {
-                    // The geometric transform moves the geometry and not the children: a child node of its own carries it.
-                    nodes[i].Mesh = null;
-                    ModelBudget.Check(nodes.Count + 1L, _budget.Limits.MaxNodes, "nodes");
-                    nodes.Add(new NodeDraft(null, i, geometric) { Mesh = mesh });
-                }
             }
 
+            // Geometric children come after every model's node, so a model's node index is its index among the models.
+            for (int i = 0; i < models.Count; i++)
+            {
+                _cancellationToken.ThrowIfCancellationRequested();
+                FbxObject model = models[i];
+                if (Geometry(model) is not { } geometry)
+                    continue;
+                (Matrix4x4 _, Matrix4x4 geometric) = FbxTransforms.Of(model.Properties);
+                int placing = i;
+                if (!geometric.IsIdentity)
+                {
+                    // The geometric transform moves the geometry and not the children: a child node of its own carries it.
+                    ModelBudget.Check(nodes.Count + 1L, _budget.Limits.MaxNodes, "nodes");
+                    placing = nodes.Count;
+                    nodes.Add(new NodeDraft(null, i, geometric));
+                }
+
+                (FbxSkin Skin, int Index)? skin = SkinOf(geometry, indexOf, placing);
+                nodes[placing].Mesh = MeshOf(model, geometry, skin?.Skin);
+                if (nodes[placing].Mesh is not null)
+                    nodes[placing].Skin = skin?.Index;
+            }
+
+            (List<ModelAnimation> clips, HashSet<int> animated) = new FbxAnimations(
+                _document,
+                _budget,
+                Note,
+                _cancellationToken
+            ).Build(indexOf);
             NoteSkipped();
             List<int> roots = [.. Enumerable.Range(0, nodes.Count).Where(node => nodes[node].Parent < 0)];
             Matrix4x4 conversion = FbxTransforms.Conversion(_document.Settings);
@@ -126,8 +148,11 @@ public sealed class FbxReader : IModelReader
                                 Parent = draft.Parent,
                                 Children = children[node],
                                 LocalTransform = draft.Local,
-                                Rest = FbxTransforms.Decompose(draft.Local),
+                                Rest = animated.Contains(node)
+                                    ? FbxTransforms.DecomposeLoosely(draft.Local)
+                                    : FbxTransforms.Decompose(draft.Local),
                                 Mesh = draft.Mesh,
+                                Skin = draft.Skin,
                             }
                     ),
                 ],
@@ -136,6 +161,8 @@ public sealed class FbxReader : IModelReader
                 Materials = _materials.Materials,
                 Textures = _materials.Textures,
                 Images = _materials.Images,
+                Skins = _skins,
+                Animations = clips,
                 Report = _notes.Count == 0 ? ModelLoadReport.Empty : new ModelLoadReport([.. _notes]),
             };
         }
@@ -178,23 +205,45 @@ public sealed class FbxReader : IModelReader
             return parents;
         }
 
-        private int? MeshOf(FbxObject model)
+        private FbxObject? Geometry(FbxObject model)
         {
             FbxObject? geometry = _document
                 .ChildrenOf(model.Id)
                 .Select(link => link.Child)
                 .FirstOrDefault(child => child.Type == "Geometry");
-            if (geometry is null)
-                return null;
-            if (geometry.Subclass != "Mesh")
+            if (geometry is null || geometry.Subclass == "Mesh")
+                return geometry;
+            NoteOnce(
+                ModelLoadNoteKind.SkippedPrimitive,
+                $"Geometry of the kind '{geometry.Subclass}' (curves, NURBS, patches) was not loaded."
+            );
+            return null;
+        }
+
+        private (FbxSkin Skin, int Index)? SkinOf(FbxObject geometry, Dictionary<long, int> indexOf, int meshNode)
+        {
+            if (_skinOf.TryGetValue(geometry.Id, out (FbxSkin Skin, int Index)? known))
+                return known;
+            (FbxSkin Skin, int Index)? skin = null;
+            if (FbxSkin.Read(_document, geometry, indexOf, meshNode, _budget) is { } read)
             {
-                NoteOnce(
-                    ModelLoadNoteKind.SkippedPrimitive,
-                    $"Geometry of the kind '{geometry.Subclass}' (curves, NURBS, patches) was not loaded."
+                skin = (read, _skins.Count);
+                _skins.Add(
+                    new ModelSkin
+                    {
+                        Name = read.Name,
+                        Joints = read.Joints,
+                        InverseBindMatrices = read.InverseBinds,
+                    }
                 );
-                return null;
             }
 
+            _skinOf[geometry.Id] = skin;
+            return skin;
+        }
+
+        private int? MeshOf(FbxObject model, FbxObject geometry, FbxSkin? skin)
+        {
             if (!_geometries.TryGetValue(geometry.Id, out IReadOnlyList<FbxPrimitive>? primitives))
                 _geometries[geometry.Id] = primitives = FbxGeometry.Build(geometry, _budget, Note, _cancellationToken);
             if (primitives.Count == 0)
@@ -225,6 +274,7 @@ public sealed class FbxReader : IModelReader
                             TexCoords = primitive.Primitive.TexCoords,
                             Colors = primitive.Primitive.Colors,
                             Indices = primitive.Primitive.Indices,
+                            Influences = skin is null ? default : Influences(primitive, skin),
                             Material = primitive.Slot < materials.Length ? materials[primitive.Slot] : null,
                         }),
                     ],
@@ -233,17 +283,22 @@ public sealed class FbxReader : IModelReader
             return index;
         }
 
+        private JointInfluences[] Influences(FbxPrimitive primitive, FbxSkin skin)
+        {
+            _budget.BufferBytes(primitive.ControlPoints.Length * 24L);
+            JointInfluences[] influences = [.. primitive.ControlPoints.Select(skin.InfluencesOf)];
+            if (skin.Reduced)
+                NoteOnce(
+                    ModelLoadNoteKind.ReducedInfluences,
+                    "Vertices with more than four joint weights keep their strongest four."
+                );
+            return influences;
+        }
+
         private void NoteSkipped()
         {
-            foreach (FbxObject item in _document.Ordered)
-            {
-                if (item.Type == "Deformer" && item.Subclass == "Skin")
-                    NoteOnce(ModelLoadNoteKind.SkippedSkin, "Skins were not loaded; the model is shown in its bind pose.");
-                else if (item.Type == "Deformer" && item.Subclass == "BlendShape")
-                    NoteOnce(ModelLoadNoteKind.SkippedMorphTargets, "Blend shapes were not loaded.");
-                else if (item.Type == "AnimationStack")
-                    NoteOnce(ModelLoadNoteKind.SkippedAnimation, "Animation stacks were not loaded.");
-            }
+            if (_document.Ordered.Any(item => item.Type == "Deformer" && item.Subclass == "BlendShape"))
+                NoteOnce(ModelLoadNoteKind.SkippedMorphTargets, "Blend shapes were not loaded.");
         }
 
         // A conversion that mirrors the model turns its triangles inside out: each is wound the other way. Meshes made
@@ -286,5 +341,7 @@ public sealed class FbxReader : IModelReader
         public Matrix4x4 Local { get; } = local;
 
         public int? Mesh { get; set; }
+
+        public int? Skin { get; set; }
     }
 }
