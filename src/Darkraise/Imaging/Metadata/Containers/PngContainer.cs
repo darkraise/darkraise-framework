@@ -314,15 +314,15 @@ internal sealed class PngContainer : IMetadataContainer
             case MetadataWarningKind.Iptc:
                 if (profile.AsSpan().StartsWith(PhotoshopPrefix))
                 {
-                    collector.AddIrb(profile.AsSpan(PhotoshopPrefix.Length), chunk.Offset);
+                    collector.AddIrb(profile.AsSpan(PhotoshopPrefix.Length), chunk.Offset, standard: false);
                 }
                 else if (profile.AsSpan().StartsWith("8BIM"u8))
                 {
-                    collector.AddIrb(profile, chunk.Offset);
+                    collector.AddIrb(profile, chunk.Offset, standard: false);
                 }
                 else
                 {
-                    collector.AddIim(profile, chunk.Offset);
+                    collector.AddIim(profile, chunk.Offset, standard: false);
                 }
 
                 break;

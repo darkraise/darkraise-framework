@@ -313,6 +313,6 @@ internal sealed class JpegContainer : IMetadataContainer
             at += data.Length;
         }
 
-        collector.AddIrb(irb, offset);
+        collector.AddIrb(irb, offset, standard: true);
     }
 }

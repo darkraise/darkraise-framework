@@ -301,8 +301,8 @@ class Generation:
     def pair(self, case_id, path, container, limits=None, lenient=None, strict=None, drop=()):
         """A case read in both modes: lenient's outcome is warnings (a list of kinds) or an exception, strict's an
         exception."""
-        warnings = [{"kind": kind, "exceptionType": exception_type} for kind, exception_type in (lenient or [])] \
-            if isinstance(lenient, list) else None
+        warnings = [{"kind": kind, "exceptionType": exception_type} if exception_type else {"kind": kind}
+                    for kind, exception_type in (lenient or [])] if isinstance(lenient, list) else None
         malformed = case_id.startswith("bad-")
         self.add(case_id, path, container, limits=limits, mode="lenient", warnings=warnings,
                  exception=lenient if isinstance(lenient, str) else None, drop=drop, read=not malformed)
@@ -530,7 +530,9 @@ def malformed_cases(g, jpeg_full, tiff_full, heic_full, png, box_xyb, webp):
     case("bad-png-chunk-length", "png", png_bad_length_after(png_full, b"eXIf"), "png", [("Container", bad)])
     webp_full = data(os.path.join(g.cases_dir, "webp-full.webp"))
     case("bad-webp-chunk-size", "webp", webp_bad_chunk(webp_full, b"XMP "), "webp", [("Container", bad)])
-    case("bad-jxl-box-size", "jxl", jxl_bad_box(data(box_xyb), b"xml "), "jxl", [("Container", bad)])
+    # The generator does not read malformed cases, so the disagreement of box-xyb's EXIF Orientation (6) with its
+    # codestream header's (1) is declared here.
+    case("bad-jxl-box-size", "jxl", jxl_bad_box(data(box_xyb), b"xml "), "jxl", [("Container", bad), ("Orientation", None)])
 
 
 # Raster and profile builders ------------------------------------------------------------------------------------

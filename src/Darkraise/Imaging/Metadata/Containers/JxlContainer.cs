@@ -41,6 +41,7 @@ internal sealed class JxlContainer : IMetadataContainer
         if (read >= 2 && start[0] == 0xFF && start[1] == 0x0A)
         {
             var header = ReadHeader(collector, options.Limits, [(0, source.Length)], 0, source.Length);
+            SetOrientation(collector, header);
             return collector.Scan(Id, new JxlScan(true, [], header));
         }
 
@@ -71,6 +72,7 @@ internal sealed class JxlContainer : IMetadataContainer
         }
 
         JxlHeaderInfo? info = first is { } at ? ReadHeader(collector, options.Limits, parts, at.Offset, at.Size) : null;
+        SetOrientation(collector, info);
         return collector.Scan(Id, new JxlScan(false, boxes, info));
     }
 
@@ -300,6 +302,15 @@ internal sealed class JxlContainer : IMetadataContainer
             : throw new MalformedFileException(
                 $"The JPEG XL Exif block at {offset} puts its TIFF header {skip} bytes in, past its {size} bytes."
             );
+    }
+
+    // The header's orientation replaces EXIF's; a header that did not read leaves EXIF's.
+    private static void SetOrientation(BlockCollector collector, JxlHeaderInfo? header)
+    {
+        if (header is not null)
+        {
+            collector.SetOrientation(header.Orientation);
+        }
     }
 
     // The header from a prefix of the codestream: 4 KiB, doubled while decoding runs past its end, up to the whole

@@ -27,12 +27,15 @@ internal sealed record ContainerScan(
 internal sealed class BlockCollector(IByteSource source, MetadataReadOptions options, CancellationToken cancellationToken)
 {
     private const ushort IptcResource = 0x0404;
+    private const ushort IptcDigestResource = 0x0425;
 
     private readonly MetadataLimits _limits = options.Limits;
     private readonly List<(MetadataKinds Kind, long Offset, long Length)> _locations = [];
     private readonly List<EmbeddedThumbnail> _thumbnails = [];
     private long _total;
     private ExifData? _exif;
+    private ExifData? _propertyExif;
+    private byte[]? _exifBlock;
     private XmpPacket? _xmp;
     private IptcData? _iptc;
     private IccBlock? _icc;
@@ -40,6 +43,9 @@ internal sealed class BlockCollector(IByteSource source, MetadataReadOptions opt
     private byte[]? _storedXmp;
     private byte[]? _storedIptc;
     private byte[]? _storedIcc;
+    private IptcDigestState _digest;
+    private bool _iptcStandard;
+    private int? _orientation;
 
     public List<MetadataWarning> Warnings { get; } = [];
 
@@ -102,7 +108,16 @@ internal sealed class BlockCollector(IByteSource source, MetadataReadOptions opt
     {
         byte[] stored = Read(tiffStart, length);
         _storedExif = stored;
-        _exif = ExifReader.Read(source, tiffStart, length, options, isTiffFamily: false, Warnings, cancellationToken);
+        _exifBlock = null;
+        _exif = _propertyExif = ExifReader.Read(
+            source,
+            tiffStart,
+            length,
+            options,
+            isTiffFamily: false,
+            Warnings,
+            cancellationToken
+        );
         if (_exif is not null)
         {
             ListThumbnail(_exif, tiffStart, length, offset);
@@ -114,9 +129,10 @@ internal sealed class BlockCollector(IByteSource source, MetadataReadOptions opt
     public void AddExifBytes(byte[] tiff, long offset, bool listThumbnails)
     {
         _storedExif = tiff;
+        _exifBlock = tiff;
         using var block = ByteSource.FromMemory(tiff);
         int first = Warnings.Count;
-        _exif = ExifReader.Read(block, 0, tiff.Length, options, isTiffFamily: false, Warnings, cancellationToken);
+        _exif = _propertyExif = ExifReader.Read(block, 0, tiff.Length, options, isTiffFamily: false, Warnings, cancellationToken);
         Rebase(first, offset);
         if (_exif is not null && listThumbnails)
         {
@@ -125,11 +141,15 @@ internal sealed class BlockCollector(IByteSource source, MetadataReadOptions opt
     }
 
     // An EXIF model the adapter assembled itself (a TIFF-family file, CR3's CMT boxes, RW2's JpgFromRaw), with the
-    // block ToBlocks carries for it.
-    public void SetExif(ExifData? exif, byte[]? stored)
+    // block ToBlocks carries for it, and the model Properties read: ExifTool builds MWG composites from the main
+    // document only, so an RW2's properties come from its own IFDs, not the JpgFromRaw EXIF. Deferred values of both
+    // sit in the source.
+    public void SetExif(ExifData? exif, byte[]? stored, ExifData? propertyExif)
     {
         _exif = exif;
+        _propertyExif = propertyExif;
         _storedExif = stored;
+        _exifBlock = null;
     }
 
     public void AddThumbnail(EmbeddedThumbnail thumbnail) => _thumbnails.Add(thumbnail);
@@ -148,8 +168,10 @@ internal sealed class BlockCollector(IByteSource source, MetadataReadOptions opt
         _storedXmp = chunks.Count > 0 && _xmp is { IsIncomplete: false } ? _xmp.ToBytes() : main;
     }
 
-    // A Photoshop image resource block; its 0x0404 resource is the IPTC block.
-    public void AddIrb(ReadOnlySpan<byte> irb, long offset)
+    // A Photoshop image resource block; its 0x0404 resource is the IPTC block. Standard is where ExifTool counts the
+    // IPTC as the file's own (IPTC.pm's isStandardIPTC: a JPEG's APP13, a TIFF's IPTC-NAA tag, Parse's block): only
+    // standard IPTC feeds Properties.
+    public void AddIrb(ReadOnlySpan<byte> irb, long offset, bool standard)
     {
         IrbBlock block;
         try
@@ -164,13 +186,19 @@ internal sealed class BlockCollector(IByteSource source, MetadataReadOptions opt
 
         if (block.Get(IptcResource) is { } iim)
         {
-            AddIim(iim.ToArray(), offset);
+            AddIim(iim.ToArray(), offset, standard);
+            if (block.Get(IptcDigestResource) is { } digest)
+            {
+                _digest = digest.Span.SequenceEqual(IrbBlock.Digest(iim.Span)) ? IptcDigestState.Match : IptcDigestState.Mismatch;
+            }
         }
     }
 
-    public void AddIim(byte[] iim, long offset)
+    public void AddIim(byte[] iim, long offset, bool standard)
     {
         _storedIptc = iim;
+        _digest = IptcDigestState.None;
+        _iptcStandard = standard;
         int first = Warnings.Count;
         _iptc = IimCodec.Read(iim, options, Warnings);
         Rebase(first, offset);
@@ -223,6 +251,9 @@ internal sealed class BlockCollector(IByteSource source, MetadataReadOptions opt
         }
     }
 
+    // The orientation a container's decoders apply (HEIF irot/imir, the JPEG XL header): it replaces EXIF's.
+    public void SetOrientation(int orientation) => _orientation = orientation;
+
     public byte[] Read(long offset, long length)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -235,8 +266,20 @@ internal sealed class BlockCollector(IByteSource source, MetadataReadOptions opt
         return bytes;
     }
 
-    public MetadataSet Build(string? containerId) =>
-        new(
+    public MetadataSet Build(string? containerId)
+    {
+        using var exifBlock = _exifBlock is null ? null : ByteSource.FromMemory(_exifBlock);
+        var properties = MwgReader.Read(
+            _propertyExif,
+            exifBlock ?? source,
+            _limits.MaxBlockBytes,
+            _xmp,
+            _iptcStandard ? _iptc : null,
+            _iptcStandard ? _digest : IptcDigestState.None,
+            _orientation,
+            Warnings
+        );
+        return new(
             containerId,
             _exif,
             _xmp,
@@ -244,8 +287,10 @@ internal sealed class BlockCollector(IByteSource source, MetadataReadOptions opt
             _icc,
             _thumbnails.OrderBy(t => t.Offset).ToList(),
             Warnings,
-            new ImageMetadata(_storedIcc, _storedExif, _storedXmp, _storedIptc)
+            new ImageMetadata(_storedIcc, _storedExif, _storedXmp, _storedIptc),
+            properties
         );
+    }
 
     public ContainerScan Scan(string containerId, object? state)
     {
