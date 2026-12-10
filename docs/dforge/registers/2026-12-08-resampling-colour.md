@@ -5,15 +5,15 @@
 
 | # | Item | Assigned | Acceptance | State | Note |
 |---|---|---|---|---|---|
-| 1 | R31 Resampling (box, bilinear, bicubic, Mitchell, Lanczos3), premultiplied, with a linear-light option. | docs/dforge/plans/2026-12-09-resampling-colour.md | A1-A8 | doing | - |
-| 2 | R32 Colour: embedded ICC v2/v4 applied on decode, conversion to sRGB or a target profile, CMYK and Lab. | docs/dforge/plans/2026-12-09-resampling-colour.md | A9-A19 | doing | - |
-| 3 | Owner 2026-12-08: Full engine, LittleCMS-class: any v2 or v4 input, display, output or colour-space profile as source or target; the four rendering intents with black point compensation; LittleCMS 2 as the pinned reference | docs/dforge/plans/2026-12-09-resampling-colour.md | A9, A12, A13, A15 | doing | - |
-| 4 | Owner 2026-12-08: Colour rebuilt, kernels shared: the editor's ColorEngine on the new engine, one ICC reader, conversion on open, the tile resampler on the shared kernel table with Box and Mitchell | docs/dforge/plans/2026-12-09-resampling-colour.md | A20-A22, A24 | doing | - |
-| 5 | Owner 2026-12-08: Only when asked: decoding keeps returning stored pixels and the profile bytes | docs/dforge/plans/2026-12-09-resampling-colour.md | A16, A17 | doing | - |
-| 6 | Codec architecture spec: embedding a document's ICC profile on export (the colour epic, R32); JPEG register row 4 and WebP register row 7 | docs/dforge/plans/2026-12-09-resampling-colour.md | A23 | doing | - |
-| 7 | Untrusted input (R2, R3, gate 7): the ICC profile parser takes caller caps and a token, fails only with FileFormatException subclasses, and has a registered fuzz target | docs/dforge/plans/2026-12-09-resampling-colour.md | A10, A11, A27 | doing | - |
-| 8 | R4, R58, R7, R6: benchmark rows, NativeAOT checks, documentation and the LittleCMS origin headers | docs/dforge/plans/2026-12-09-resampling-colour.md | A28-A31 | doing | - |
-| 9 | Layering: the two modules reference nothing of the document model, the codec module references neither, and no file a fuzz target lists changes | docs/dforge/plans/2026-12-09-resampling-colour.md | A25, A26 | doing | - |
+| 1 | R31 Resampling (box, bilinear, bicubic, Mitchell, Lanczos3), premultiplied, with a linear-light option. | docs/dforge/plans/2026-12-09-resampling-colour.md | A1-A8 | done | merged into local master 2026-12-10 (e716ece53) |
+| 2 | R32 Colour: embedded ICC v2/v4 applied on decode, conversion to sRGB or a target profile, CMYK and Lab. | docs/dforge/plans/2026-12-09-resampling-colour.md | A9-A19 | done | merged into local master 2026-12-10 (e716ece53) |
+| 3 | Owner 2026-12-08: Full engine, LittleCMS-class: any v2 or v4 input, display, output or colour-space profile as source or target; the four rendering intents with black point compensation; LittleCMS 2 as the pinned reference | docs/dforge/plans/2026-12-09-resampling-colour.md | A9, A12, A13, A15 | done | merged into local master 2026-12-10 (e716ece53) |
+| 4 | Owner 2026-12-08: Colour rebuilt, kernels shared: the editor's ColorEngine on the new engine, one ICC reader, conversion on open, the tile resampler on the shared kernel table with Box and Mitchell | docs/dforge/plans/2026-12-09-resampling-colour.md | A20-A22, A24 | done | merged into local master 2026-12-10 (e716ece53) |
+| 5 | Owner 2026-12-08: Only when asked: decoding keeps returning stored pixels and the profile bytes | docs/dforge/plans/2026-12-09-resampling-colour.md | A16, A17 | done | merged into local master 2026-12-10 (e716ece53) |
+| 6 | Codec architecture spec: embedding a document's ICC profile on export (the colour epic, R32); JPEG register row 4 and WebP register row 7 | docs/dforge/plans/2026-12-09-resampling-colour.md | A23 | done | merged into local master 2026-12-10 (e716ece53) |
+| 7 | Untrusted input (R2, R3, gate 7): the ICC profile parser takes caller caps and a token, fails only with FileFormatException subclasses, and has a registered fuzz target | docs/dforge/plans/2026-12-09-resampling-colour.md | A10, A11, A27 | done | merged into local master 2026-12-10 (e716ece53) |
+| 8 | R4, R58, R7, R6: benchmark rows, NativeAOT checks, documentation and the LittleCMS origin headers | docs/dforge/plans/2026-12-09-resampling-colour.md | A28-A31 | done | merged into local master 2026-12-10 (e716ece53) |
+| 9 | Layering: the two modules reference nothing of the document model, the codec module references neither, and no file a fuzz target lists changes | docs/dforge/plans/2026-12-09-resampling-colour.md | A25, A26 | done | merged into local master 2026-12-10 (e716ece53) |
 | 10 | Device-link, abstract and named-colour ICC profiles | - | - | deferred | spec Decision 14; refused with UnsupportedFormatException until then |
 | 11 | multiProcessElementsType (D2Bx/B2Dx) pipelines and ICC v5 (iccMAX) | - | - | deferred | spec Decision 14 |
 | 12 | Gamut-check and proofing transforms | - | - | deferred | spec Decision 14 |
