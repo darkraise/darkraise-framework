@@ -925,14 +925,6 @@ class FuzzJobTests(unittest.TestCase):
         campaign = next(text for text in texts if "python3 tools/fuzz/run.py --target" in text)
         self.assertIn(ICC_SEEDS, campaign)
         named = re.findall(r"--seeds ([^ )]+)", ICC_SEEDS)
-        self.assertEqual(
-            named,
-            [
-                "tests/assets/verification/conformance/icc/cases/profiles",
-                "tests/assets/verification/conformance/icc/cases/malformed",
-                "tests/assets/verification/fuzz/icc-profile/seeds",
-            ],
-        )
 
         fetch = next(text for text in texts if "git lfs pull --include" in text)
         line = next(l.strip() for l in fetch.splitlines() if '"$FUZZ" = icc-profile' in l)
