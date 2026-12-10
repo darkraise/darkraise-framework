@@ -18,6 +18,9 @@ public sealed record ModelLimits
     /// <summary>The deepest nesting of JSON objects and arrays.</summary>
     public int MaxNestingDepth { get; init; } = 64;
 
+    /// <summary>The most records of a binary container, such as an FBX file's.</summary>
+    public long MaxRecords { get; init; } = 20_000_000;
+
     /// <summary>The most nodes.</summary>
     public int MaxNodes { get; init; } = 1_000_000;
 

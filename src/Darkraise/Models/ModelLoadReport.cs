@@ -48,4 +48,7 @@ public enum ModelLoadNoteKind
 
     /// <summary>Vertices with more than four joint influences, reduced to their strongest four.</summary>
     ReducedInfluences,
+
+    /// <summary>A material's texture that the metallic-roughness material has no slot for, such as a roughness map.</summary>
+    SkippedTexture,
 }

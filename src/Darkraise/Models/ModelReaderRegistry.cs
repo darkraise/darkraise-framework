@@ -1,5 +1,6 @@
 using Darkraise.Imaging;
 using Darkraise.IO;
+using Darkraise.Models.Fbx;
 using Darkraise.Models.Gltf;
 using Darkraise.Models.Wavefront;
 
@@ -21,7 +22,7 @@ public sealed class ModelReaderRegistry
 
     /// <summary>A registry of every reader in core.</summary>
     /// <returns>The registry.</returns>
-    public static ModelReaderRegistry CreateDefault() => new([new GltfReader(), new ObjReader()]);
+    public static ModelReaderRegistry CreateDefault() => new([new GltfReader(), new FbxReader(), new ObjReader()]);
 
     /// <summary>The first reader that recognises the file, or null.</summary>
     /// <param name="source">The file's bytes.</param>

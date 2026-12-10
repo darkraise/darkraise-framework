@@ -110,7 +110,7 @@ public sealed class ModelReaderRegistryTests : IDisposable
 
         using IByteSource unknown = ByteSource.FromMemory("solid cube"u8.ToArray());
         Assert.Throws<UnsupportedFormatException>(() => registry.Read(unknown, extensionHint: ".stl"));
-        Assert.Equal(["gltf", "obj"], registry.Readers.Select(reader => reader.Format.Id));
+        Assert.Equal(["gltf", "fbx", "obj"], registry.Readers.Select(reader => reader.Format.Id));
     }
 
     private static byte[] ExternalModel(string bufferUri, string images) =>
