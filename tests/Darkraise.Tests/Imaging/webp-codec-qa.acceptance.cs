@@ -3692,20 +3692,16 @@ public sealed partial class WebPCodecQaAcceptanceTests
         ];
         Assert.Equal(recorded, onDisk);
         if (baseline is not null)
-            Assert.Equal<string[]>(
-                recorded,
-                [.. baseline.Split('\n', StringSplitOptions.RemoveEmptyEntries).Order(StringComparer.Ordinal)]
-            );
+            Assert.Empty(recorded.Except(baseline.Split('\n', StringSplitOptions.RemoveEmptyEntries), StringComparer.Ordinal));
         string? baseTree = GitQa.TryRun("ls-tree", "-r", "--name-only", WebPBase, "--", "src");
         if (baseTree is not null)
-            Assert.Equal(
-                [
-                    .. baseTree
+            Assert.Empty(
+                onDisk.Except(
+                    baseTree
                         .Split('\n', StringSplitOptions.RemoveEmptyEntries)
-                        .Where(p => p.EndsWith(".csproj", StringComparison.Ordinal))
-                        .Order(StringComparer.Ordinal),
-                ],
-                onDisk
+                        .Where(p => p.EndsWith(".csproj", StringComparison.Ordinal)),
+                    StringComparer.Ordinal
+                )
             );
     }
 

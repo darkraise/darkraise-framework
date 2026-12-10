@@ -61,26 +61,11 @@ internal sealed class UnionExpression(XPathExpression left, XPathExpression righ
             return leftNodes;
         }
 
-        var seen = new HashSet<HtmlNode>(ReferenceEqualityComparer.Instance);
-        var result = new List<HtmlNode>(leftNodes.Count + rightNodes.Count);
+        var combined = new List<HtmlNode>(leftNodes.Count + rightNodes.Count);
+        combined.AddRange(leftNodes);
+        combined.AddRange(rightNodes);
 
-        foreach (var node in leftNodes)
-        {
-            if (seen.Add(node))
-            {
-                result.Add(node);
-            }
-        }
-
-        foreach (var node in rightNodes)
-        {
-            if (seen.Add(node))
-            {
-                result.Add(node);
-            }
-        }
-
-        return (IReadOnlyList<HtmlNode>)result;
+        return (IReadOnlyList<HtmlNode>)context.Order.Sort(combined);
     }
 
     // -------------------------------------------------------------------------

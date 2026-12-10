@@ -1,4 +1,5 @@
 using System.Net;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using Darkraise.Net.Http.Auth;
@@ -11,10 +12,13 @@ namespace Darkraise.Net.Http;
 
 public sealed class RestClient : IRestClient
 {
+    private static readonly ConditionalWeakTable<HttpResponseMessage, HttpRequestException> RefusedBodies = [];
+
     private readonly HttpClient _httpClient;
     private readonly JsonContentSerializer _serializer;
     private readonly RetryPolicy? _retryPolicy;
     private readonly TimeProvider _timeProvider;
+    private readonly long _maxResponseBytes;
     private bool _disposed;
 
     public RestClientOptions Options { get; }
@@ -32,6 +36,17 @@ public sealed class RestClient : IRestClient
         _timeProvider = timeProvider;
         Options = options ?? new RestClientOptions();
 
+        if (Options.MaxResponseBytes is < 1 or > int.MaxValue)
+        {
+            handler.Dispose();
+            throw new ArgumentOutOfRangeException(
+                nameof(options),
+                Options.MaxResponseBytes,
+                "MaxResponseBytes must be between 1 and Int32.MaxValue."
+            );
+        }
+
+        _maxResponseBytes = Options.MaxResponseBytes;
         _httpClient = new HttpClient(handler) { Timeout = Options.Timeout };
 
         if (!string.IsNullOrEmpty(Options.UserAgent))
@@ -44,9 +59,9 @@ public sealed class RestClient : IRestClient
         _retryPolicy = Options.Retry is not null ? new RetryPolicy(Options.Retry) : null;
     }
 
-    private static HttpClientHandler CreateHandler(RestClientOptions options)
+    internal static SocketsHttpHandler CreateHandler(RestClientOptions options)
     {
-        var handler = new HttpClientHandler();
+        var handler = new SocketsHttpHandler { PooledConnectionLifetime = options.PooledConnectionLifetime };
 
         if (options.Proxy is not null)
             handler.Proxy = options.Proxy;
@@ -90,13 +105,13 @@ public sealed class RestClient : IRestClient
         try
         {
             HttpResponseMessage httpResponse = _retryPolicy is not null
-                ? await _retryPolicy.ExecuteAsync(() => SendBufferedAsync(request, cancellationToken), cancellationToken)
+                ? await _retryPolicy.ExecuteAsync(request, () => SendBufferedAsync(request, cancellationToken), cancellationToken)
                 : await SendBufferedAsync(request, cancellationToken);
 
             var failed = false;
             try
             {
-                return await BuildResponseAsync(httpResponse);
+                return await BuildResponseAsync(httpResponse, request.Method);
             }
             catch
             {
@@ -112,18 +127,13 @@ public sealed class RestClient : IRestClient
                 catch when (failed) { }
             }
         }
-        catch (TaskCanceledException) when (cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException)
         {
-            return new RestResponse
-            {
-                StatusCode = HttpStatusCode.InternalServerError,
-                ErrorMessage = ex.Message,
-                ErrorException = ex,
-            };
+            return new RestResponse { ErrorMessage = ex.Message, ErrorException = ex };
         }
     }
 
@@ -197,12 +207,12 @@ public sealed class RestClient : IRestClient
             {
                 deadline?.Dispose();
                 deadline = CreateDeadline(request, cancellationToken);
-                return await SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token).ConfigureAwait(false);
+                return await SendAsync(request, bufferBody: false, deadline.Token).ConfigureAwait(false);
             }
 
             httpResponse =
                 useRetry && _retryPolicy is not null
-                    ? await _retryPolicy.ExecuteAsync(SendAttemptAsync, cancellationToken).ConfigureAwait(false)
+                    ? await _retryPolicy.ExecuteAsync(request, SendAttemptAsync, cancellationToken).ConfigureAwait(false)
                     : await SendAttemptAsync().ConfigureAwait(false);
             var content = await httpResponse.Content.ReadAsStreamAsync(deadline!.Token).ConfigureAwait(false);
             var readTimeout = Timeout.InfiniteTimeSpan;
@@ -285,7 +295,7 @@ public sealed class RestClient : IRestClient
     private async Task<HttpResponseMessage> SendBufferedAsync(RestRequest request, CancellationToken cancellationToken)
     {
         using var deadline = CreateDeadline(request, cancellationToken);
-        return await SendAsync(request, HttpCompletionOption.ResponseContentRead, deadline.Token).ConfigureAwait(false);
+        return await SendAsync(request, bufferBody: true, deadline.Token).ConfigureAwait(false);
     }
 
     // Fix #2: Do NOT use `using` on the HttpRequestMessage here. When a retry policy is
@@ -293,11 +303,7 @@ public sealed class RestClient : IRestClient
     // The HttpRequestMessage (and its content) is manually disposed after the response
     // is received. HttpContent is not re-sent once consumed, so each attempt in the retry
     // loop calls BuildHttpRequest to produce a fresh HttpRequestMessage.
-    private async Task<HttpResponseMessage> SendAsync(
-        RestRequest request,
-        HttpCompletionOption completionOption,
-        CancellationToken cancellationToken
-    )
+    private async Task<HttpResponseMessage> SendAsync(RestRequest request, bool bufferBody, CancellationToken cancellationToken)
     {
         var httpRequest = BuildHttpRequest(request);
 
@@ -323,10 +329,13 @@ public sealed class RestClient : IRestClient
             }
 
             var httpResponse = await _httpClient
-                .SendAsync(httpRequest, completionOption, cancellationToken)
+                .SendAsync(httpRequest, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
                 .ConfigureAwait(false);
             try
             {
+                if (bufferBody)
+                    await BufferBodyAsync(httpResponse, request.Method, cancellationToken).ConfigureAwait(false);
+
                 await Middleware.ProcessResponseAsync(httpResponse);
                 return httpResponse;
             }
@@ -346,6 +355,33 @@ public sealed class RestClient : IRestClient
             // managed by the caller's RestRequest and must survive retries).
             httpRequest.Content = null;
             httpRequest.Dispose();
+        }
+    }
+
+    private async Task BufferBodyAsync(HttpResponseMessage httpResponse, HttpMethod method, CancellationToken cancellationToken)
+    {
+        if (HasNoBody(httpResponse, method))
+            return;
+
+        try
+        {
+            await httpResponse.Content.LoadIntoBufferAsync(_maxResponseBytes, cancellationToken).ConfigureAwait(false);
+        }
+        catch (HttpRequestException ex) when (ex.HttpRequestError == HttpRequestError.ConfigurationLimitExceeded)
+        {
+            // The status and headers of a response whose body is over the cap stay readable, by the
+            // middleware too: an empty body stands in, and BuildResponseAsync reports the refusal.
+            var refused = httpResponse.Content;
+            var empty = new ByteArrayContent([]);
+            foreach (var (name, values) in refused.Headers)
+            {
+                if (!name.Equals("Content-Length", StringComparison.OrdinalIgnoreCase))
+                    empty.Headers.TryAddWithoutValidation(name, values);
+            }
+
+            httpResponse.Content = empty;
+            refused.Dispose();
+            RefusedBodies.Add(httpResponse, ex);
         }
     }
 
@@ -401,11 +437,26 @@ public sealed class RestClient : IRestClient
         return $"{head}{separator}{queryString}{fragment}";
     }
 
-    private static async Task<RestResponse> BuildResponseAsync(HttpResponseMessage httpResponse)
+    private static bool HasNoBody(HttpResponseMessage httpResponse, HttpMethod method) =>
+        method == HttpMethod.Head || httpResponse.StatusCode is HttpStatusCode.NoContent or HttpStatusCode.NotModified;
+
+    private static async Task<RestResponse> BuildResponseAsync(HttpResponseMessage httpResponse, HttpMethod method)
     {
-        var rawBytes = await httpResponse.Content.ReadAsByteArrayAsync();
-        var encoding = TryGetEncoding(httpResponse) ?? Encoding.UTF8;
-        var content = encoding.GetString(rawBytes);
+        RefusedBodies.TryGetValue(httpResponse, out var refusal);
+
+        byte[]? rawBytes = null;
+        string? content = null;
+        if (HasNoBody(httpResponse, method))
+        {
+            // Reading would refuse a Content-Length above Int32.MaxValue, which here describes the resource.
+            rawBytes = [];
+            content = string.Empty;
+        }
+        else if (refusal is null)
+        {
+            rawBytes = await httpResponse.Content.ReadAsByteArrayAsync();
+            content = (TryGetEncoding(httpResponse) ?? Encoding.UTF8).GetString(rawBytes);
+        }
 
         // Fix #6: Use GroupBy to correctly handle duplicate header names instead of
         // ToDictionary which would throw on collision.
@@ -422,6 +473,8 @@ public sealed class RestClient : IRestClient
             Headers = headers,
             ContentType = httpResponse.Content.Headers.ContentType?.MediaType,
             ResponseUri = httpResponse.RequestMessage?.RequestUri,
+            ErrorMessage = refusal?.Message,
+            ErrorException = refusal,
         };
     }
 

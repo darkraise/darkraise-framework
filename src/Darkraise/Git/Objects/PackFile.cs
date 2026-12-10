@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.IO.Compression;
+using Darkraise.Helpers;
 using Microsoft.Win32.SafeHandles;
 
 namespace Darkraise.Git.Objects;

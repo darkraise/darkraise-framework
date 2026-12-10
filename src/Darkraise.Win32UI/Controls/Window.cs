@@ -3,6 +3,7 @@ namespace Darkraise.Win32UI.Controls;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.Marshalling;
 using Darkraise.Win32UI.Core;
+using Darkraise.Win32UI.Diagnostics;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Graphics.Direct2D;
 using Darkraise.Win32UI.Layout;
@@ -608,6 +609,33 @@ public partial class Window : ContainerControl
     /// </summary>
     public event Action<int, int>? Resized;
 
+    private Action<FrameTimings>? _frameTimed;
+
+    /// <summary>
+    /// Raised on the UI thread once per painted frame, after the paint has ended, with what the frame cost. The
+    /// counter is on exactly while the event has a subscriber: a window nobody subscribes to reads no timestamp.
+    /// The handler's own time is in no counter, and a handler that invalidates or lays out the window causes the
+    /// next frame. Popup windows report nothing.
+    /// </summary>
+    public event Action<FrameTimings>? FrameTimed
+    {
+        add
+        {
+            bool wasEmpty = _frameTimed is null;
+            _frameTimed += value;
+            if (wasEmpty && _frameTimed is not null)
+                FrameTimer.TurnOn();
+        }
+        remove
+        {
+            _frameTimed -= value;
+            if (_frameTimed is null)
+                FrameTimer.TurnOff();
+        }
+    }
+
+    internal FrameTimer FrameTimer { get; } = new();
+
     /// <summary>Raised when <see cref="State"/> actually changes. Repeated restores or maximizes are collapsed.</summary>
     public event Action<WindowState>? StateChanged;
 
@@ -895,6 +923,10 @@ public partial class Window : ContainerControl
     {
         ThemeManager.TokensChanged += ApplyWindowTheme;
         MotionSettings.Changed += OnMotionSettingsChanged;
+        // A close retired the timer; showing the window again restores "on exactly while subscribed".
+        FrameTimer.Revive();
+        if (_frameTimed is not null)
+            FrameTimer.TurnOn();
     }
 
     /// <summary>
@@ -907,8 +939,9 @@ public partial class Window : ContainerControl
     /// theme and motion changes for that whole interval, and permanently deaf when there was no HWND to
     /// post to at all.</para>
     /// </summary>
-    private void UnsubscribeFromAmbientChanges()
+    internal void UnsubscribeFromAmbientChanges()
     {
+        FrameTimer.Retire();
         ThemeManager.TokensChanged -= ApplyWindowTheme;
         MotionSettings.Changed -= OnMotionSettingsChanged;
         // Taken by CreateHandle and dropped by DestroyHandle, which a window destroyed by its owner's
@@ -1052,6 +1085,7 @@ public partial class Window : ContainerControl
 
     private void ArrangeClientArea(int clientW, int clientH)
     {
+        using var layoutScope = FrameTimer.EnterLayout(this);
         LastLayoutClientSize = (clientW, clientH);
 
         if (Children.Count == 0)
@@ -2695,6 +2729,8 @@ public partial class Window : ContainerControl
             h = ToLogical(clientRect.Height);
 
         var (_, pendingWhole) = TakePendingInvalidation();
+        bool timed = false;
+        bool isPartial = false;
 
         if (w > 0 && h > 0 && _d2dManager is not null && _d2dManager.IsCreated && _d2dContext is not null)
         {
@@ -2705,7 +2741,11 @@ public partial class Window : ContainerControl
                 return;
             }
 
+            timed = _frameTimed is not null;
+            isPartial = kind == PaintKind.Partial;
             var rt = _d2dManager.RenderTarget;
+            if (timed)
+                FrameTimer.BeginPaint();
             rt.BeginDraw();
             _d2dContext.BeginFrame();
             using (Graphics.OffscreenRenderScope.Suspend())
@@ -2716,7 +2756,11 @@ public partial class Window : ContainerControl
                     RenderFrame(_d2dContext, w, h, PaintClipDip(ps.rcPaint, _dpiScale), CullSeedOf(ps.rcPaint, _dpiScale), null);
             }
 
+            if (timed)
+                FrameTimer.EndPaint();
             int hr = rt.EndDraw(out _, out _);
+            if (timed)
+                FrameTimer.EndPresent();
             if (D2DErrors.RenderFailed(hr))
                 _d2dManager.ContentValid = false;
             else if (kind == PaintKind.Whole)
@@ -2731,6 +2775,25 @@ public partial class Window : ContainerControl
             }
         }
         NativeMethods.EndPaint(Handle, in ps);
+        // After EndPaint, so a handler that throws leaves no update region unvalidated.
+        if (timed)
+            ReportFrame(isPartial);
+    }
+
+    private void ReportFrame(bool isPartial)
+    {
+        var timings = FrameTimer.CompleteFrame(isPartial);
+        _frameTimed?.Invoke(timings);
+    }
+
+    internal void TimeFrameForTest(bool isPartial)
+    {
+        if (_frameTimed is null)
+            return;
+        FrameTimer.BeginPaint();
+        FrameTimer.EndPaint();
+        FrameTimer.EndPresent();
+        ReportFrame(isPartial);
     }
 
     internal sealed class PaintCountersForTest

@@ -18,9 +18,10 @@ public sealed class DarkraiseApiOptions
     public string Version { get; set; } = "v1";
 
     /// <summary>
-    /// Gets or sets whether to enable Swagger/OpenAPI documentation.
+    /// Gets or sets whether Swagger and its UI are mapped. Null, the default, maps them only in the Development
+    /// environment; true maps them in every environment; false in none.
     /// </summary>
-    public bool EnableSwagger { get; set; } = true;
+    public bool? EnableSwagger { get; set; }
 
     /// <summary>
     /// Gets or sets whether to enable CORS.

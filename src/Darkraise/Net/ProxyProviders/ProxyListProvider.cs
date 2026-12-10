@@ -27,7 +27,7 @@ public sealed class ProxyListProvider : HttpProxyProviderBase
                 ? GetProxiesResult.Success(proxies)
                 : GetProxiesResult.Failed("No valid proxies found in response");
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             return GetProxiesResult.Failed(ex.Message);
         }

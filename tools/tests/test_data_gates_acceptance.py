@@ -78,8 +78,8 @@ class GatesManifestAcceptance(unittest.TestCase):
         first_paragraph_end = squash(head).index("A milestone close")
         self.assertGreater(squash(head).index(PREFIX_LINE), first_paragraph_end, "the prefix line follows the existing paragraph")
 
-        self.assertEqual(list(range(1, 11)), [g["number"] for g in gates])
-        self.assertEqual(MEDIA_TITLES + ["Data review", "NativeAOT matrix"], [g["title"] for g in gates])
+        self.assertEqual(list(range(1, 12)), [g["number"] for g in gates])
+        self.assertEqual(MEDIA_TITLES + ["Data review", "NativeAOT matrix", "Start gate"], [g["title"] for g in gates])
 
         nine = gates[8]
         self.assertEqual("`true`", nine["Command"])
@@ -93,14 +93,14 @@ class GatesManifestAcceptance(unittest.TestCase):
     def test_a2_each_data_requirement_and_each_bare_requirement_is_named_in_a_why(self):
         _, _, gates = read_gates()
         whys = [squash(g["Why"]) for g in gates]
-        self.assertEqual(10, len(whys))
+        self.assertEqual(11, len(whys))
 
         for n in range(1, 8):
             pattern = re.compile(rf"\bdata R{n}\b")
             self.assertTrue(any(pattern.search(why) for why in whys), f"data R{n} is named in no gate's Why")
 
         for n in (1, 2, 3, 5, 6, 7):
-            pattern = re.compile(rf"(?<!data )\bR{n}\b")
+            pattern = re.compile(rf"(?<!data )(?<!framework )\bR{n}\b")
             self.assertTrue(any(pattern.search(why) for why in whys), f"bare R{n} is named in no gate's Why")
 
 
