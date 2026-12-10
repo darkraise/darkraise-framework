@@ -14,13 +14,28 @@ public sealed class RepositoryWatcher : IDisposable
     // about 49.7 days; int.MaxValue milliseconds stays inside that.
     private static readonly TimeSpan MaxDebounce = TimeSpan.FromMilliseconds(int.MaxValue);
 
+    // A work tree that keeps overflowing (a build writing thousands of files) would otherwise ask for a status read per
+    // burst; the gap between those reads doubles up to the maximum and starts again after a quiet minute.
+    internal static readonly TimeSpan OverflowGapStart = TimeSpan.FromSeconds(3);
+    internal static readonly TimeSpan OverflowGapMax = TimeSpan.FromSeconds(30);
+    internal static readonly TimeSpan OverflowQuietReset = TimeSpan.FromSeconds(60);
+
     private readonly object _gate = new();
     private readonly RepositoryLayout _layout;
     private readonly RepositoryWatcherOptions _options;
     private readonly ChangeDebouncer _debouncer;
+    private readonly TimeProvider _time;
+    private readonly WatcherTrace _trace;
+    private readonly object _backoffGate = new();
+    private readonly ITimer _backoffTimer;
+    private TimeSpan _overflowGap = OverflowGapStart;
+    private long? _gapEnd;
+    private long? _lastOverflow;
+    private bool _overflowHeld;
+    private bool _backoffStopped;
     private readonly string[] _privateRefPrefixes;
     private readonly List<FileSystemWatcher> _watchers = [];
-    private Timer? _pollTimer;
+    private ITimer? _pollTimer;
     private GitDirSnapshot? _snapshot;
     private int _polling;
     private Exception? _restartFailureForTest;
@@ -30,9 +45,14 @@ public sealed class RepositoryWatcher : IDisposable
     private bool _disposed;
 
     public RepositoryWatcher(RepositoryLayout layout, RepositoryWatcherOptions? options = null)
-        : this(layout, options, forcePolling: false) { }
+        : this(layout, options, forcePolling: false, TimeProvider.System) { }
 
-    internal RepositoryWatcher(RepositoryLayout layout, RepositoryWatcherOptions? options, bool forcePolling)
+    internal RepositoryWatcher(
+        RepositoryLayout layout,
+        RepositoryWatcherOptions? options,
+        bool forcePolling,
+        TimeProvider? time = null
+    )
     {
         ArgumentNullException.ThrowIfNull(layout);
         _layout = layout;
@@ -53,7 +73,15 @@ public sealed class RepositoryWatcher : IDisposable
 
         Roots = RepositoryChangeClassifier.WatchRoots(layout);
         UsesPolling = forcePolling || RepositoryChangeClassifier.RequiresPolling(layout);
-        _debouncer = new ChangeDebouncer(_options.Debounce, Raise);
+        _time = time ?? TimeProvider.System;
+        _trace = new WatcherTrace(_time, layout.WorkTree ?? layout.GitDir);
+        _debouncer = new ChangeDebouncer(_options.Debounce, Raise, time: _time);
+        _backoffTimer = _time.CreateTimer(
+            static state => ((RepositoryWatcher)state!).OnGapEnd(),
+            this,
+            Timeout.InfiniteTimeSpan,
+            Timeout.InfiniteTimeSpan
+        );
     }
 
     public event EventHandler<RepositoryChangedEventArgs>? Changed;
@@ -81,13 +109,18 @@ public sealed class RepositoryWatcher : IDisposable
             }
 
             // All roots or none: a root that cannot be watched undoes the ones already started, so Start can be retried.
+            var current = default(WatchRoot);
             try
             {
                 foreach (var root in Roots)
+                {
+                    current = root;
                     _watchers.Add(CreateWatcher(root));
+                }
             }
-            catch
+            catch (Exception exception)
             {
+                _trace.Note("start", $"root {current.Path} could not be watched: {exception.Message}");
                 foreach (var watcher in _watchers)
                     watcher.Dispose();
                 _watchers.Clear();
@@ -113,6 +146,12 @@ public sealed class RepositoryWatcher : IDisposable
                 _pollTimer?.Dispose();
                 _pollTimer = null;
             }
+        }
+        lock (_backoffGate)
+        {
+            _backoffStopped = true;
+            _overflowHeld = false;
+            _backoffTimer.Dispose();
         }
         // Every call, not only the first, waits here for a running report, so no Dispose returns before it ends.
         _debouncer.Dispose();
@@ -224,7 +263,10 @@ public sealed class RepositoryWatcher : IDisposable
     {
         if (exception is InternalBufferOverflowException)
         {
-            _debouncer.Add(RefreshKind(root));
+            if (root.Kind == WatchRootKind.WorkTree)
+                OnWorkTreeOverflow();
+            else
+                _debouncer.Add(RepositoryChangeKind.Full);
             return;
         }
         ThreadPool.QueueUserWorkItem(_ =>
@@ -252,7 +294,7 @@ public sealed class RepositoryWatcher : IDisposable
                 // that cannot be watched again (the repository was deleted, the share dropped, the system ran
                 // out of watches) is polled from now on; Capture swallows read errors, so nothing escapes here.
                 _watchers.RemoveAt(index);
-                GitTrace.Warning($"RepositoryWatcher: could not restart the watcher for {root.Path}: {exception}");
+                _trace.Note("polling", $"root {root.Path} fell back to polling: {exception.Message}");
                 _snapshot ??= GitDirSnapshot.Capture(_layout);
                 _pollTimer ??= CreatePollTimer();
             }
@@ -260,8 +302,68 @@ public sealed class RepositoryWatcher : IDisposable
         }
     }
 
-    private Timer CreatePollTimer() =>
-        new(static state => ((RepositoryWatcher)state!).Poll(), this, _options.PollingInterval, _options.PollingInterval);
+    private ITimer CreatePollTimer() =>
+        _time.CreateTimer(
+            static state => ((RepositoryWatcher)state!).Poll(),
+            this,
+            _options.PollingInterval,
+            _options.PollingInterval
+        );
+
+    // The first overflow of a free gap is reported at once and opens a gap; later ones fold into one report released
+    // when the gap ends, and that release opens a gap twice as long.
+    private void OnWorkTreeOverflow()
+    {
+        bool forward;
+        TimeSpan gap;
+        lock (_backoffGate)
+        {
+            if (_backoffStopped)
+                return;
+            var now = _time.GetTimestamp();
+            if (_lastOverflow is { } last && _time.GetElapsedTime(last, now) > OverflowQuietReset)
+                _overflowGap = OverflowGapStart;
+            _lastOverflow = now;
+            gap = _overflowGap;
+            forward = _gapEnd is not { } end || now >= end;
+            if (forward)
+                OpenGap(now);
+            else
+                _overflowHeld = true;
+        }
+        if (forward)
+            _debouncer.Add(RepositoryChangeKind.WorkingTree);
+        else
+            _trace.Note("backoff-hold", $"overflow back-off: holding for {(int)gap.TotalSeconds} s");
+    }
+
+    private void OnGapEnd()
+    {
+        TimeSpan released;
+        lock (_backoffGate)
+        {
+            if (_backoffStopped)
+                return;
+            if (!_overflowHeld)
+            {
+                _gapEnd = null;
+                return;
+            }
+            _overflowHeld = false;
+            released = _overflowGap;
+            var doubled = _overflowGap * 2;
+            _overflowGap = doubled > OverflowGapMax ? OverflowGapMax : doubled;
+            OpenGap(_time.GetTimestamp());
+        }
+        _debouncer.Add(RepositoryChangeKind.WorkingTree);
+        _trace.Note("backoff-release", $"overflow back-off: released after {(int)released.TotalSeconds} s");
+    }
+
+    private void OpenGap(long now)
+    {
+        _gapEnd = now + (long)(_overflowGap.TotalSeconds * _time.TimestampFrequency);
+        _backoffTimer.Change(_overflowGap, Timeout.InfiniteTimeSpan);
+    }
 
     // Network locations and roots that lost their watcher cannot report work-tree edits cheaply, so every poll
     // asks for a status refresh too.
