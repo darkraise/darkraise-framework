@@ -218,6 +218,30 @@ public sealed class JpegRewriteTests
     }
 
     [Fact]
+    public void Duplicate_exif_and_xmp_segments_are_replaced()
+    {
+        byte[] source = WithDuplicates(CaseBytes("jpeg-full"));
+        Assert.Equal(2, Bodies(source, 0xE1).Count(b => b.AsSpan().StartsWith(ExifSignature)));
+        Assert.Equal(2, Bodies(source, 0xE1).Count(b => b.AsSpan().StartsWith(XmpSignature)));
+
+        (byte[] removed, _) = Rewrite(source, new MetadataEdit().Remove(MetadataKinds.Exif | MetadataKinds.Xmp));
+
+        Assert.DoesNotContain(Bodies(removed, 0xE1), b => b.AsSpan().StartsWith(ExifSignature));
+        Assert.DoesNotContain(Bodies(removed, 0xE1), b => b.AsSpan().StartsWith(XmpSignature));
+
+        (byte[] replaced, _) = Rewrite(
+            source,
+            new MetadataEdit()
+                .SetExifEntry(ExifIfdKind.Ifd0, ExifTags.Artist, 2, 2, "a\0"u8.ToArray())
+                .SetXmpProperty(XmpBasic, "Rating", XmpProperty.Simple("1"))
+        );
+
+        Assert.Single(Bodies(replaced, 0xE1), b => b.AsSpan().StartsWith(ExifSignature));
+        Assert.Single(Bodies(replaced, 0xE1), b => b.AsSpan().StartsWith(XmpSignature));
+        AssertSamePixels(source, replaced);
+    }
+
+    [Fact]
     public void New_blocks_follow_app0()
     {
         byte[] source = CaseBytes("iptc-only");
@@ -462,6 +486,29 @@ public sealed class JpegRewriteTests
         }
 
         Assert.True(placed);
+        output.AddRange(jpeg.AsSpan(at));
+        return [.. output];
+    }
+
+    // The JPEG with its EXIF and standard XMP APP1 segments each repeated right after themselves.
+    private static byte[] WithDuplicates(byte[] jpeg)
+    {
+        var output = new List<byte> { 0xFF, 0xD8 };
+        int at = 2;
+        while (jpeg[at + 1] != 0xDA)
+        {
+            int length = BinaryPrimitives.ReadUInt16BigEndian(jpeg.AsSpan(at + 2));
+            var segment = jpeg.AsSpan(at, 2 + length);
+            output.AddRange(segment);
+            var body = segment[4..];
+            if (jpeg[at + 1] == 0xE1 && (body.StartsWith(ExifSignature) || body.StartsWith(XmpSignature)))
+            {
+                output.AddRange(segment);
+            }
+
+            at += 2 + length;
+        }
+
         output.AddRange(jpeg.AsSpan(at));
         return [.. output];
     }

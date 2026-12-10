@@ -176,6 +176,27 @@ internal sealed class JpegContainer : IMetadataContainer
             kinds.TryAdd(block.Offset, block.Kind);
         }
 
+        // The read takes the first EXIF and standard XMP APP1 only; a later one of either is that kind too, so an edit
+        // replacing or removing the kind drops it rather than leaving stale metadata behind.
+        Span<byte> head = stackalloc byte[XmpSignature.Length];
+        foreach (var segment in walk.Segments)
+        {
+            if (segment.Marker != 0xE1 || kinds.ContainsKey(segment.Offset))
+            {
+                continue;
+            }
+
+            var read = head[..source.ReadAt(segment.BodyOffset, head[..Math.Min(head.Length, segment.BodyLength)])];
+            if (read.StartsWith(ExifSignature))
+            {
+                kinds[segment.Offset] = MetadataKinds.Exif;
+            }
+            else if (read.StartsWith(XmpSignature))
+            {
+                kinds[segment.Offset] = MetadataKinds.Xmp;
+            }
+        }
+
         // Every segment is built and checked before the first byte is written.
         MakerNoteOutcome? outcome = null;
         var replacements = new Dictionary<MetadataKinds, List<byte[]>>();
