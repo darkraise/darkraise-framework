@@ -702,7 +702,15 @@ public static class ContextSavingServerAcceptance
         }
 
         string before = await SchemasAsync().ConfigureAwait(false);
-        Type[] epic = [typeof(Saving), typeof(SavingFailures), typeof(ContextTransactions), typeof(ReadmeSaving)];
+        Type[] epic =
+        [
+            typeof(Saving),
+            typeof(SavingFailures),
+            typeof(ContextTransactions),
+            typeof(Orm.SavingFailures),
+            typeof(Orm.ContextTransactions),
+            typeof(ReadmeSaving),
+        ];
         BehaviourTest[] tests =
         [
             .. BehaviourSuite.All.Where(test => test.AppliesTo(server) && epic.Contains(test.Run.Method.DeclaringType)),

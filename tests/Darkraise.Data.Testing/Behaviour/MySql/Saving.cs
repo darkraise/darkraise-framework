@@ -116,7 +116,8 @@ public static class Saving
         await scope
             .ExecuteAsync("CREATE TABLE `Coded` (`Id` int PRIMARY KEY, `Code` varchar(255) NOT NULL UNIQUE)", cancellation)
             .ConfigureAwait(false);
-        await scope.ExecuteAsync("INSERT INTO `Coded` VALUES (1, 'taken')", cancellation).ConfigureAwait(false);
+        // The clashing value is the secret, so MySQL's own 1062 message ("Duplicate entry '<value>' ...") would carry it.
+        await scope.ExecuteAsync($"INSERT INTO `Coded` VALUES (1, '{Secret}')", cancellation).ConfigureAwait(false);
 
         foreach (bool sensitive in new[] { false, true })
         {
@@ -124,7 +125,7 @@ public static class Saving
             await using var context = new SavingContext(
                 scope.Options<SavingContext>(builder => builder.UseLogger(log).EnableSensitiveDataLogging(sensitive))
             );
-            context.Coded.AddRange(new Coded { Id = 2, Code = Secret }, new Coded { Id = 3, Code = "taken" });
+            context.Coded.Add(new Coded { Id = 2, Code = Secret });
             DbUpdateException failure = await Check
                 .ThrowsAsync<DbUpdateException>(() => context.SaveChangesAsync(cancellation), "a save with a unique violation")
                 .ConfigureAwait(false);
@@ -167,16 +168,18 @@ public static class Saving
         )
         {
             IDbContextTransaction transaction = await context.Database.BeginTransactionAsync(cancellation).ConfigureAwait(false);
-            context.Coded.Add(new Coded { Id = 10, Code = "ten" });
-            Check.Equal(1, await context.SaveChangesAsync(cancellation).ConfigureAwait(false), "the save in the transaction");
-            await scope.ExecuteAsync($"KILL {session}", cancellation).ConfigureAwait(false);
-            await Check
-                .ThrowsAsync<DatabaseException>(
-                    () => context.Coded.AsNoTracking().ToListAsync(cancellation),
-                    "a query on the session the server ended"
-                )
-                .ConfigureAwait(false);
-            await transaction.DisposeAsync().ConfigureAwait(false);
+            await using (transaction.ConfigureAwait(false))
+            {
+                context.Coded.Add(new Coded { Id = 10, Code = "ten" });
+                Check.Equal(1, await context.SaveChangesAsync(cancellation).ConfigureAwait(false), "the save in the transaction");
+                await scope.ExecuteAsync($"KILL {session}", cancellation).ConfigureAwait(false);
+                await Check
+                    .ThrowsAsync<DatabaseException>(
+                        () => context.Coded.AsNoTracking().ToListAsync(cancellation),
+                        "a query on the session the server ended"
+                    )
+                    .ConfigureAwait(false);
+            }
         }
         Check.True(
             !ended.Lines.Any(line => line.EndsWith(": ROLLBACK", StringComparison.Ordinal)),
