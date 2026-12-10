@@ -37,10 +37,17 @@ internal sealed class SaveCommand(
     int[] parameters,
     ParameterSource[] sources,
     int[] returning,
-    long estimatedBytes
+    long estimatedBytes,
+    bool keyFromInsertId = false
 )
 {
     public InternalEntry Entry { get; } = entry;
+
+    /// <summary>
+    /// Whether the statement returns no row and its one read-back value is the key it generated, which the driver
+    /// reports as <see cref="RowReader.LastInsertId"/>.
+    /// </summary>
+    public bool KeyFromInsertId { get; } = keyFromInsertId;
 
     public SaveKind Kind { get; } = kind;
 
@@ -503,7 +510,25 @@ internal static class SaveCommandBuilder
                 exception
             );
         }
-        return new SaveCommand(entry, tracker, kind, sql, parameters, sources, [.. returning], sizer.Bytes);
+        if (dialect.SupportsReturning)
+            return new SaveCommand(entry, tracker, kind, sql, parameters, sources, [.. returning], sizer.Bytes);
+        // Without RETURNING only an integer key the insert generates is read back, from the statement's own answer.
+        bool generatedKey =
+            kind == SaveKind.Insert
+            && keys == 1
+            && returning.Contains(0)
+            && properties[0].Kind is ScalarKind.Int16 or ScalarKind.Int32 or ScalarKind.Int64;
+        return new SaveCommand(
+            entry,
+            tracker,
+            kind,
+            sql,
+            parameters,
+            sources,
+            generatedKey ? [0] : [],
+            sizer.Bytes,
+            generatedKey
+        );
     }
 
     // Spec §3.6: Kind Utc for timestamp with time zone, Unspecified for any other store type, Local for none.

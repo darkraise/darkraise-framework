@@ -221,7 +221,7 @@ internal static class SaveExecutor
             long count;
             try
             {
-                if (command.ReturningCount > 0 && await reads.ReadAsync().ConfigureAwait(false))
+                if (command.ReturningCount > 0 && !command.KeyFromInsertId && await reads.ReadAsync().ConfigureAwait(false))
                 {
                     try
                     {
@@ -234,6 +234,17 @@ internal static class SaveExecutor
                 }
                 while (await reads.ReadAsync().ConfigureAwait(false)) { }
                 count = reader.RecordsAffected;
+                if (command.KeyFromInsertId && count == 1)
+                {
+                    try
+                    {
+                        readBack[0] = InsertedKey(manager, reader, command);
+                    }
+                    catch (DbUpdateException error)
+                    {
+                        failure = error;
+                    }
+                }
                 while (await reads.NextResultAsync().ConfigureAwait(false)) { }
             }
             catch (DatabaseException error) when (reads.Held)
@@ -485,12 +496,18 @@ internal static class SaveExecutor
         CancellationToken cancellationToken
     )
     {
-        if (command.ReturningCount > 0 && await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        if (
+            command.ReturningCount > 0
+            && !command.KeyFromInsertId
+            && await reader.ReadAsync(cancellationToken).ConfigureAwait(false)
+        )
             readBack[index] = ReadBack(manager, reader, command);
         while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false)) { }
         long count = reader.RecordsAffected;
         if (count != 1)
             throw ConcurrencyFailure(manager, command, count, readBack);
+        if (command.KeyFromInsertId)
+            readBack[index] = InsertedKey(manager, reader, command);
         return count;
     }
 
@@ -553,24 +570,66 @@ internal static class SaveExecutor
                 );
             }
 
-            if (
-                property.Index == 0
-                && type.RequiredKey.Properties.Count == 1
-                && manager.IsKeyTaken(type, values[j], command.Entry)
-            )
-            {
-                throw EntryFailure(
-                    manager,
-                    $"The key read back for {type.DisplayName} is taken",
-                    command.Entry,
-                    new InvalidOperationException(
-                        $"Another instance of {type.DisplayName} with the same key ({type.RequiredKey.Properties[0].Name}) is "
-                            + "already tracked."
-                    )
-                );
-            }
+            if (property.Index == 0)
+                ThrowIfKeyTaken(manager, command, values[j]);
         }
         return values;
+    }
+
+    // Without RETURNING the generated key is the one the insert's own answer reports, read once its result has ended.
+    private static ScalarValue[] InsertedKey(StateManager manager, RowReader reader, SaveCommand command)
+    {
+        RuntimeEntityType type = command.Entry.EntityType;
+        RuntimeProperty key = type.Properties[0];
+        ScalarValue value;
+        try
+        {
+            long id = reader.LastInsertId;
+            if (id == 0)
+            {
+                throw new InvalidOperationException(
+                    $"{type.DisplayName}.{key.Name}: the insert reported no generated key, so its column generates none."
+                );
+            }
+            value = key.Kind switch
+            {
+                ScalarKind.Int16 => ScalarValue.From(checked((short)id)),
+                ScalarKind.Int32 => ScalarValue.From(checked((int)id)),
+                _ => ScalarValue.From(id),
+            };
+        }
+        catch (Exception exception)
+            when (exception
+                    is (InvalidOperationException and not ObjectDisposedException)
+                        or InvalidCastException
+                        or OverflowException
+            )
+        {
+            throw EntryFailure(
+                manager,
+                $"The key generated for {type.DisplayName}.{key.Name} does not fit it",
+                command.Entry,
+                exception
+            );
+        }
+        ThrowIfKeyTaken(manager, command, value);
+        return [value];
+    }
+
+    private static void ThrowIfKeyTaken(StateManager manager, SaveCommand command, in ScalarValue key)
+    {
+        RuntimeEntityType type = command.Entry.EntityType;
+        if (type.RequiredKey.Properties.Count != 1 || !manager.IsKeyTaken(type, key, command.Entry))
+            return;
+        throw EntryFailure(
+            manager,
+            $"The key read back for {type.DisplayName} is taken",
+            command.Entry,
+            new InvalidOperationException(
+                $"Another instance of {type.DisplayName} with the same key ({type.RequiredKey.Properties[0].Name}) is "
+                    + "already tracked."
+            )
+        );
     }
 
     // The value a property refused, only with sensitive data logging on.
