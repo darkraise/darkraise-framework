@@ -28,7 +28,7 @@ public class ModelViewTests
 
     public ModelViewTests() => ThemeManager.Initialize();
 
-    private static ModelView Make(FakeRenderer renderer, Queue<Action>? work = null)
+    internal static ModelView Make(FakeRenderer renderer, Queue<Action>? work = null)
     {
         var view = new ModelView
         {
@@ -51,14 +51,14 @@ public class ModelViewTests
         return view;
     }
 
-    private static RecordingDrawingContext Paint(ModelView view)
+    internal static RecordingDrawingContext Paint(ModelView view)
     {
         var ctx = new RecordingDrawingContext();
         view.PaintContentForTest(ctx, view.LocalContentBox());
         return ctx;
     }
 
-    private static void Tick(ModelView view, float ms) => ((IFrameTickable)view).OnFrameTick(ms);
+    internal static void Tick(ModelView view, float ms) => ((IFrameTickable)view).OnFrameTick(ms);
 
     private static void Drag(ModelView view, MouseButton button, int dx, int dy)
     {
@@ -426,13 +426,16 @@ public class ModelViewTests
 
         public List<FakePrepared> Prepared { get; } = [];
 
+        /// <summary>"pose" and "render", in the order the prepared models saw them.</summary>
+        public List<string> Events { get; } = [];
+
         public Exception? PrepareFailure { get; init; }
 
         public IPreparedModel Prepare(Model model, CancellationToken cancellationToken = default)
         {
             if (PrepareFailure is { } failure)
                 throw failure;
-            var prepared = new FakePrepared();
+            var prepared = new FakePrepared(Events);
             Prepared.Add(prepared);
             return prepared;
         }
@@ -446,12 +449,16 @@ public class ModelViewTests
         )
         {
             Assert.False(((FakePrepared)model).Disposed);
+            Events.Add("render");
             Renders.Add(new Call(target.Width, target.Height, camera, options));
         }
     }
 
-    internal sealed class FakePrepared : IPreparedModel
+    internal sealed class FakePrepared(List<string> events) : IPreparedModel
     {
+        /// <summary>The world transforms of each pose, in order.</summary>
+        public List<System.Numerics.Matrix4x4[]> Poses { get; } = [];
+
         public ModelBounds Bounds => Box;
 
         public long TriangleCount => 12;
@@ -462,7 +469,12 @@ public class ModelViewTests
 
         public void Dispose() => Disposed = true;
 
-        public void Pose(ReadOnlySpan<System.Numerics.Matrix4x4> world) { }
+        public void Pose(ReadOnlySpan<System.Numerics.Matrix4x4> world)
+        {
+            Assert.False(Disposed);
+            events.Add("pose");
+            Poses.Add(world.ToArray());
+        }
     }
 }
 

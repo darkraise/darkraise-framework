@@ -32,12 +32,24 @@ public enum ModelViewState
 /// view is drawn again at full resolution with supersampling once the camera stops.
 /// </summary>
 /// <remarks>
+/// <para>
 /// Keys while focused: the arrows orbit by 15°, Shift with an arrow pans, <c>+</c> and <c>-</c> zoom, <c>F</c> frames
-/// the model keeping the direction, <c>Home</c> or <c>0</c> returns to the default view.
+/// the model keeping the direction, <c>Home</c> or <c>0</c> returns to the default view. For a model with clips, Space
+/// plays or pauses, and <c>,</c> and <c>.</c> step a frame back or forward.
+/// </para>
+/// <para>
+/// A model with clips starts playing its first one, looping. Each frame is posed at the clip's time on its worker just
+/// before it is drawn; the skeleton overlay follows the pose of the frame shown.
+/// </para>
 /// </remarks>
 public class ModelView : Control, IFrameTickable
 {
+    /// <summary>The steps of a second <see cref="StepFrame"/> moves by.</summary>
+    public const int StepsPerSecond = 30;
+
     private const int VkShift = 0x10;
+    private const int VkOemComma = 0xBC;
+    private const int VkOemPeriod = 0xBE;
     private const int VkHome = 0x24;
     private const int VkLeft = 0x25;
     private const int VkUp = 0x26;
@@ -61,6 +73,9 @@ public class ModelView : Control, IFrameTickable
     private const float KeyOrbit = 15 * MathF.PI / 180;
     private const float GizmoInset = 36f;
     private const float GizmoLength = 24f;
+
+    // A long stall (a breakpoint, a dragged window) moves the clip on by this much at most.
+    private const float LongestTickMs = 250f;
 
     private IModelRenderer _renderer = new SoftwareRenderer();
     private Model? _model;
@@ -90,6 +105,20 @@ public class ModelView : Control, IFrameTickable
     private bool _frameChanged;
     private bool _frameIsFull;
     private byte[]? _spare;
+
+    private int _clip = -1;
+    private float _time;
+    private bool _playing;
+    private bool _loop = true;
+    private float _speed = 1;
+    private bool _showSkeleton;
+    private bool _poseDirty;
+    private Matrix4x4[] _poseLocal = [];
+    private Matrix4x4[]? _spareWorld;
+    private Matrix4x4[]? _shownWorld;
+    private ModelCamera? _shownCamera;
+    private int[] _joints = [];
+    private (int Joint, int Parent)[] _bones = [];
 
     private DragKind _drag;
     private int _dragX;
@@ -123,6 +152,12 @@ public class ModelView : Control, IFrameTickable
     /// <summary>Raised when <see cref="State"/> changed.</summary>
     public event EventHandler? StateChanged;
 
+    /// <summary>
+    /// Raised when <see cref="ClipIndex"/>, <see cref="Time"/>, <see cref="IsPlaying"/>, <see cref="Loop"/> or
+    /// <see cref="Speed"/> changed.
+    /// </summary>
+    public event EventHandler? PlaybackChanged;
+
     /// <summary>The renderer that prepares and draws the model; another one prepares the model again.</summary>
     public IModelRenderer Renderer
     {
@@ -145,8 +180,134 @@ public class ModelView : Control, IFrameTickable
         {
             _model = value;
             _viewPending = true;
+            StartPlayback(value);
             Prepare();
         }
+    }
+
+    /// <summary>The model's animation clips.</summary>
+    public IReadOnlyList<ModelAnimation> Clips => _model?.Animations ?? [];
+
+    /// <summary>
+    /// The clip played, or -1 for none (the model's own pose). Choosing a clip starts it at 0, playing or paused as
+    /// before; a clip of no length does not play.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is below -1 or not a clip's index.</exception>
+    public int ClipIndex
+    {
+        get => _clip;
+        set
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(value, -1);
+            ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(value, Clips.Count);
+            _clip = value;
+            _time = 0;
+            if (!CanPlay)
+                _playing = false;
+            PoseChanged();
+            PlaybackChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    /// <summary>The length of the clip in seconds, or 0 without one.</summary>
+    public float Duration => _clip >= 0 ? Clips[_clip].Duration : 0;
+
+    /// <summary>The time in the clip, in seconds, held within 0 and <see cref="Duration"/>. Setting it does not pause.</summary>
+    public float Time
+    {
+        get => _time;
+        set
+        {
+            if (float.IsNaN(value) || !SetTime(value))
+                return;
+            PlaybackChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    /// <summary>
+    /// Whether the clip plays. Playing again from the end starts at 0; a clip of no length, or no clip, never plays.
+    /// </summary>
+    public bool IsPlaying
+    {
+        get => _playing;
+        set
+        {
+            if (_playing == value || (value && !CanPlay))
+                return;
+            _playing = value;
+            if (value)
+            {
+                if (_time >= Duration)
+                    SetTime(0);
+                RegisterTick();
+            }
+            else
+            {
+                // A paused view is drawn again at full quality.
+                RequestFrame();
+            }
+
+            PlaybackChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    /// <summary>Whether playing past the end starts the clip again; otherwise it stops at the end.</summary>
+    public bool Loop
+    {
+        get => _loop;
+        set
+        {
+            if (_loop == value)
+                return;
+            _loop = value;
+            PlaybackChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    /// <summary>How fast the clip plays: 1 is its own speed.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is not a positive number.</exception>
+    public float Speed
+    {
+        get => _speed;
+        set
+        {
+            if (!float.IsFinite(value) || value <= 0)
+                throw new ArgumentOutOfRangeException(nameof(value), value, "The speed must be a positive number.");
+            if (_speed == value)
+                return;
+            _speed = value;
+            PlaybackChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    /// <summary>Whether the model has a skeleton: the joints of a skin.</summary>
+    public bool HasSkeleton => _joints.Length > 0;
+
+    /// <summary>Whether the skeleton is drawn over the model: a line per bone and a dot per joint.</summary>
+    public bool ShowSkeleton
+    {
+        get => _showSkeleton;
+        set
+        {
+            if (_showSkeleton == value)
+                return;
+            _showSkeleton = value;
+            Invalidate();
+        }
+    }
+
+    /// <summary>Pauses and moves <paramref name="delta"/> steps of 1/<see cref="StepsPerSecond"/> s, held within the clip.</summary>
+    public void StepFrame(int delta)
+    {
+        if (_clip < 0)
+            return;
+        bool paused = _playing;
+        _playing = false;
+        bool moved = SetTime(_time + ((float)delta / StepsPerSecond));
+        if (paused && !moved)
+            RequestFrame();
+        if (paused || moved)
+            PlaybackChanged?.Invoke(this, EventArgs.Empty);
     }
 
     public ModelViewState State => _state;
@@ -251,6 +412,107 @@ public class ModelView : Control, IFrameTickable
     internal IReadOnlyList<(string Label, float X, float Y)> GizmoForTest(Rectangle contentArea) =>
         [.. GizmoAxes(contentArea).Select(axis => (axis.Label, axis.X, axis.Y))];
 
+    internal (
+        IReadOnlyList<(float X1, float Y1, float X2, float Y2)> Bones,
+        IReadOnlyList<(float X, float Y)> Joints
+    ) SkeletonForTest(Rectangle contentArea)
+    {
+        var bones = new List<(float, float, float, float)>();
+        var joints = new List<(float, float)>();
+        ProjectSkeleton(contentArea, (x1, y1, x2, y2) => bones.Add((x1, y1, x2, y2)), (x, y) => joints.Add((x, y)));
+        return (bones, joints);
+    }
+
+    // ── Playback ──
+
+    private bool CanPlay => Duration > 0;
+
+    private bool Posable => _model is { } model && (model.Skins.Count > 0 || model.Animations.Count > 0);
+
+    private void StartPlayback(Model? model)
+    {
+        _clip = model is { Animations.Count: > 0 } ? 0 : -1;
+        _time = 0;
+        _loop = true;
+        _speed = 1;
+        _playing = CanPlay;
+        _poseDirty = false;
+        _shownWorld = null;
+        _spareWorld = null;
+
+        int nodes = model?.Nodes.Count ?? 0;
+        _joints = model is null
+            ? []
+            : [.. model.Skins.SelectMany(skin => skin.Joints).Where(joint => (uint)joint < (uint)nodes).Distinct()];
+        var isJoint = new HashSet<int>(_joints);
+        _bones =
+        [
+            .. _joints
+                .Where(joint => isJoint.Contains(model!.Nodes[joint].Parent))
+                .Select(joint => (joint, model!.Nodes[joint].Parent)),
+        ];
+
+        if (_playing)
+            RegisterTick();
+        PlaybackChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    // True when the time changed.
+    private bool SetTime(float time)
+    {
+        time = Math.Clamp(time, 0, Duration);
+        if (time == _time)
+            return false;
+        _time = time;
+        PoseChanged();
+        return true;
+    }
+
+    private void PoseChanged()
+    {
+        if (!Posable)
+            return;
+        _poseDirty = true;
+        RequestFrame();
+    }
+
+    private void Advance(float seconds)
+    {
+        float duration = Duration;
+        float time = _time + seconds;
+        if (time >= duration)
+        {
+            if (_loop)
+            {
+                time %= duration;
+            }
+            else
+            {
+                time = duration;
+                _playing = false;
+            }
+        }
+
+        _time = time;
+        PoseChanged();
+        PlaybackChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    // The world transforms of the pose at the clip's time, in an array no frame is drawing or showing.
+    private Matrix4x4[] PoseWorld(Model model)
+    {
+        int nodes = model.Nodes.Count;
+        if (_poseLocal.Length != nodes)
+            _poseLocal = new Matrix4x4[nodes];
+        Matrix4x4[] world = _spareWorld is { } spare && spare.Length == nodes ? spare : new Matrix4x4[nodes];
+        _spareWorld = null;
+        ModelPose.Sample(model, _clip >= 0 ? model.Animations[_clip] : null, _time, _poseLocal);
+        ModelPose.World(model, _poseLocal, world);
+        return world;
+    }
+
+    private void RegisterTick() => (OwnerWindow ?? FindOwnerWindow())?.FrameScheduler?.RegisterContinuous(this);
+
     // ── Preparing ──
 
     private sealed class Prepared(IModelRenderer renderer, IPreparedModel model)
@@ -325,7 +587,10 @@ public class ModelView : Control, IFrameTickable
         else
             _orbit = _orbit with { Radius = ModelOrbit.Default(prepared.Bounds, Aspect).Radius };
         _viewPending = false;
+        _poseDirty = Posable;
         SetState(ModelViewState.Ready);
+        if (_playing)
+            RegisterTick();
         RequestFrame();
     }
 
@@ -335,6 +600,8 @@ public class ModelView : Control, IFrameTickable
         _renderCancel?.Cancel();
         _frame = null;
         _spare = null;
+        _shownWorld = null;
+        _shownCamera = null;
         if (_prepared is not { } prepared)
             return;
         _prepared = null;
@@ -403,7 +670,8 @@ public class ModelView : Control, IFrameTickable
     private void StartFrame(Rectangle box)
     {
         Prepared prepared = _prepared!;
-        bool moving = _moving;
+        // A playing clip is drawn as a moving camera is: fast frames, and a full one once paused.
+        bool moving = _moving || _playing;
         RenderQuality quality = (QualityForTest ?? RenderQuality.For)(prepared.Model.TriangleCount, moving);
         float scale = UiScale * quality.ResolutionScale;
         int width = Math.Max(1, (int)MathF.Round(box.Width * scale));
@@ -416,12 +684,17 @@ public class ModelView : Control, IFrameTickable
         _rendering = true;
         _renderAtRest = !moving;
         _renderCancel = cancel;
+        Matrix4x4[]? world = _poseDirty && _model is { } model ? PoseWorld(model) : null;
+        _poseDirty = false;
         prepared.Renders++;
         Run(() =>
         {
             Exception? failure = null;
             try
             {
+                // Posed here, between frames: no other frame of this model is being drawn.
+                if (world is not null)
+                    prepared.Model.Pose(world);
                 using PixelBuffer target = PixelBuffer.Wrap(pixels, width, height, PixelFormat.Bgra8, width * 4);
                 prepared.Renderer.Render(prepared.Model, camera, target, options, cancel.Token);
             }
@@ -430,7 +703,7 @@ public class ModelView : Control, IFrameTickable
                 failure = exception;
             }
 
-            Post(() => Drawn(prepared, pixels, width, height, !moving, failure, cancel));
+            Post(() => Drawn(prepared, pixels, width, height, !moving, world, camera, failure, cancel));
         });
     }
 
@@ -440,6 +713,8 @@ public class ModelView : Control, IFrameTickable
         int width,
         int height,
         bool full,
+        Matrix4x4[]? world,
+        ModelCamera camera,
         Exception? failure,
         CancellationTokenSource cancel
     )
@@ -457,6 +732,12 @@ public class ModelView : Control, IFrameTickable
         else if (failure is OperationCanceledException)
         {
             _spare = pixels;
+            if (world is not null)
+            {
+                // The model may hold this pose while the frame shown has another: pose the next frame again.
+                _spareWorld = world;
+                _poseDirty = true;
+            }
         }
         else if (failure is not null)
         {
@@ -473,6 +754,13 @@ public class ModelView : Control, IFrameTickable
             _frameHeight = height;
             _frameChanged = true;
             _frameIsFull = full;
+            if (world is not null)
+            {
+                _spareWorld = _shownWorld;
+                _shownWorld = world;
+            }
+
+            _shownCamera = camera;
             Invalidate();
             FrameDrawn?.Invoke(this, EventArgs.Empty);
         }
@@ -532,18 +820,22 @@ public class ModelView : Control, IFrameTickable
 
     void IFrameTickable.OnFrameTick(float deltaMs)
     {
-        if (!_moving)
+        if (_moving)
         {
-            OwnerWindow?.FrameScheduler?.UnregisterContinuous(this);
-            return;
+            _sinceMoveMs += deltaMs;
+            if (_sinceMoveMs >= SettleMs)
+            {
+                _moving = false;
+                RequestFrame();
+            }
         }
 
-        _sinceMoveMs += deltaMs;
-        if (_sinceMoveMs < SettleMs)
-            return;
-        _moving = false;
-        OwnerWindow?.FrameScheduler?.UnregisterContinuous(this);
-        RequestFrame();
+        // A hidden view holds its time until it is shown again.
+        if (_playing && _prepared is not null && Visible)
+            Advance(Math.Min(deltaMs, LongestTickMs) / 1000f * _speed);
+
+        if (!_moving && !_playing)
+            OwnerWindow?.FrameScheduler?.UnregisterContinuous(this);
     }
 
     private void Pan(float dx, float dy) => ChangeView(_orbit.Panned(dx, dy, LocalContentBox().Height));
@@ -629,6 +921,22 @@ public class ModelView : Control, IFrameTickable
     {
         if (_prepared is null)
             return base.OnKeyDown(keyCode);
+
+        if (_clip >= 0)
+        {
+            switch (keyCode)
+            {
+                case VkSpace:
+                    IsPlaying = !IsPlaying;
+                    return true;
+                case VkOemPeriod:
+                    StepFrame(1);
+                    return true;
+                case VkOemComma:
+                    StepFrame(-1);
+                    return true;
+            }
+        }
 
         bool shift = InputState.IsKeyDown(VkShift);
         float panStep = LocalContentBox().Height / 10f;
@@ -735,9 +1043,66 @@ public class ModelView : Control, IFrameTickable
             );
         }
 
+        if (_showSkeleton)
+            PaintSkeleton(ctx, contentArea);
         if (_showAxes)
             PaintGizmo(ctx, contentArea);
     }
+
+    private void PaintSkeleton(IDrawingContext ctx, Rectangle contentArea)
+    {
+        (Color bone, Color halo, float radius) = SkeletonLook();
+        ProjectSkeleton(
+            contentArea,
+            (x1, y1, x2, y2) =>
+            {
+                ctx.DrawLine(x1, y1, x2, y2, halo, 4f);
+                ctx.DrawLine(x1, y1, x2, y2, bone, 2f);
+            },
+            (x, y) =>
+            {
+                float outer = radius + 1.5f;
+                ctx.FillEllipse(x - outer, y - outer, outer * 2, outer * 2, halo);
+                ctx.FillEllipse(x - radius, y - radius, radius * 2, radius * 2, bone);
+            }
+        );
+    }
+
+    // The bones and joints of the frame shown, in the content area's coordinates; a point behind the camera is left out.
+    private void ProjectSkeleton(Rectangle contentArea, Action<float, float, float, float> bone, Action<float, float> joint)
+    {
+        if (_shownWorld is not { } world || _shownCamera is not { } camera || contentArea.Width <= 0 || contentArea.Height <= 0)
+            return;
+        Matrix4x4 viewProjection = camera.View * camera.Projection((float)contentArea.Width / contentArea.Height);
+        foreach ((int child, int parent) in _bones)
+        {
+            if (
+                Project(world[parent].Translation, out float x1, out float y1)
+                && Project(world[child].Translation, out float x2, out float y2)
+            )
+                bone(x1, y1, x2, y2);
+        }
+
+        foreach (int node in _joints)
+        {
+            if (Project(world[node].Translation, out float x, out float y))
+                joint(x, y);
+        }
+
+        bool Project(Vector3 point, out float x, out float y)
+        {
+            Vector4 clip = Vector4.Transform(new Vector4(point, 1), viewProjection);
+            x = contentArea.X + ((clip.X / clip.W) + 1) * 0.5f * contentArea.Width;
+            y = contentArea.Y + (1 - (clip.Y / clip.W)) * 0.5f * contentArea.Height;
+            return clip.W > 1e-5f;
+        }
+    }
+
+    [ThemeExempt(
+        "The skeleton lies on model content: an amber line with a dark halo reads over any surface colour, and its joint dots are sized as marks on the model, not as UI."
+    )]
+    private static (Color Bone, Color Halo, float JointRadius) SkeletonLook() =>
+        (new Color(255, 186, 56), new Color(0, 0, 0, 150), 3f);
 
     private static (float X, float Y) GizmoOrigin(Rectangle contentArea) =>
         (contentArea.X + GizmoInset, contentArea.Y + contentArea.Height - GizmoInset);

@@ -14,8 +14,9 @@ public sealed class ModelTextureEventArgs(int image) : EventArgs
 }
 
 /// <summary>
-/// Lists what a model holds as a tree: a summary (vertex, triangle, material and texture counts and the size of the
-/// drawn scene), the node hierarchy, the meshes, the materials with their texture slots and the load report. Activating
+/// Lists what a model holds as a tree: a summary (vertex, triangle, material, texture, bone and clip counts and the size
+/// of the drawn scene), the node hierarchy, the meshes, the materials with their texture slots, the clips with their
+/// durations when there are any, and the load report. Activating
 /// a slot whose image is loaded (double click or Enter) raises <see cref="TextureActivated"/>; the host shows the image.
 /// </summary>
 public class ModelInspector : TreeView
@@ -113,6 +114,8 @@ public class ModelInspector : TreeView
         summary.Children.Add(Row("Triangles", Count(facts.Triangles)));
         summary.Children.Add(Row("Materials", Count(facts.Materials)));
         summary.Children.Add(Row("Textures", Count(facts.Textures)));
+        summary.Children.Add(Row("Bones", Count(facts.Bones)));
+        summary.Children.Add(Row("Clips", Count(model.Animations.Count)));
         summary.Children.Add(Row("Size", facts.Bounds.IsEmpty ? "None" : Size(facts.Bounds.Size)));
 
         var nodes = Section("Nodes", model.Nodes.Count, IconKind.Network);
@@ -142,6 +145,19 @@ public class ModelInspector : TreeView
             materials.Children.Add(row);
         }
 
+        var sections = new List<TreeNode> { summary, nodes, meshes, materials };
+        if (model.Animations.Count > 0)
+        {
+            var clips = Section("Clips", model.Animations.Count, IconKind.Film);
+            for (int i = 0; i < model.Animations.Count; i++)
+            {
+                ModelAnimation clip = model.Animations[i];
+                clips.Children.Add(Row(Named(clip.Name, "Clip", i), Seconds(clip.Duration)));
+            }
+
+            sections.Add(clips);
+        }
+
         IReadOnlyList<ModelLoadNote> notes = model.Report.Notes;
         var report = Section("Load report", notes.Count == 0 ? null : notes.Count, IconKind.FileWarning);
         if (notes.Count == 0)
@@ -149,7 +165,8 @@ public class ModelInspector : TreeView
         foreach (ModelLoadNote note in notes)
             report.Children.Add(new TreeNode { Text = note.Message });
 
-        return [summary, nodes, meshes, materials, report];
+        sections.Add(report);
+        return sections;
     }
 
     // Built without recursion, so a deep hierarchy cannot exhaust the stack; a node is listed once, so a cycle ends.
@@ -227,6 +244,8 @@ public class ModelInspector : TreeView
 
     private static string Named(string? name, string kind, int index) =>
         string.IsNullOrWhiteSpace(name) ? $"{kind} {index}" : name;
+
+    private static string Seconds(float value) => value.ToString("N2", CultureInfo.InvariantCulture) + " s";
 
     private static string Count(long value) => value.ToString("N0", CultureInfo.InvariantCulture);
 

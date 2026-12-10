@@ -67,6 +67,62 @@ public class ModelInspectorTests
     }
 
     [Fact]
+    public void TheSummary_CountsBonesAndClips_EvenWhenThereAreNone()
+    {
+        ModelInspector crate = Make(Crate());
+        ModelInspector animated = Make(Animated());
+
+        Assert.Equal(("0", "0"), (Fact(crate, "Bones"), Fact(crate, "Clips")));
+        Assert.Equal(("2", "3"), (Fact(animated, "Bones"), Fact(animated, "Clips")));
+        Assert.Equal(
+            ["Vertices", "Triangles", "Materials", "Textures", "Bones", "Clips", "Size"],
+            Section(crate, "Summary").Children.Select(row => row.Text)
+        );
+    }
+
+    [Fact]
+    public void Clips_FollowTheMaterials_NamedOrNumbered_WithTheirDurations()
+    {
+        ModelInspector inspector = Make(Animated());
+
+        Assert.Equal(
+            ["Summary", "Nodes (3)", "Meshes (0)", "Materials (0)", "Clips (3)", "Load report"],
+            inspector.Nodes.Select(node => node.Text)
+        );
+        Assert.Equal(
+            [("Walk", "1.25 s"), ("Clip 1", "0.00 s"), ("Idle", "3,600.00 s")],
+            Section(inspector, "Clips").Children.Select(row => (row.Text, row.Description))
+        );
+        Assert.DoesNotContain(Make(Crate()).Nodes, node => node.Text.StartsWith("Clips", StringComparison.Ordinal));
+    }
+
+    private static Model Animated()
+    {
+        static ModelAnimation Clip(string? name, float end) =>
+            new()
+            {
+                Name = name,
+                Channels =
+                [
+                    new AnimationChannel
+                    {
+                        Node = 0,
+                        Path = AnimationPath.Translation,
+                        Times = end > 0 ? new float[] { 0, end } : new float[] { 0 },
+                        Values = end > 0 ? new float[6] : new float[3],
+                    },
+                ],
+            };
+
+        return new Model
+        {
+            Nodes = [new ModelNode { Children = [1] }, new ModelNode { Parent = 0 }, new ModelNode { Skin = 0 }],
+            Skins = [new ModelSkin { Joints = [0, 1] }],
+            Animations = [Clip("Walk", 1.25f), Clip(null, 0), Clip("Idle", 3600)],
+        };
+    }
+
+    [Fact]
     public void LargeCounts_AreGroupedInThousands()
     {
         var positions = new Vector3[1234];
