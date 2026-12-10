@@ -14,6 +14,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   readout strip. `SetFrames` plays an animation by each frame's delay; Space pauses and `.` and `,` step a frame. The
   host supplies the toolbar.
 
+- DDS decode in the portable `DdsCodec` (`CodecRegistry.CreateDefault()`): BC1 to BC7, the common uncompressed DXGI
+  formats and legacy bit-mask layouts, with every mip level, cube face, array item and volume slice a frame at its own
+  size; `DdsCodec.Describe` lists them as `DdsSubImage`s, and `DecodeRequest.TargetSize` picks the smallest covering
+  mip. Checked against Pillow by the `conformance/dds` and `dds-rounding` corpora and fuzzed as `dds-decode`
+  (`src/Darkraise/Imaging/README.md` § DDS).
+
 - GIF decode in the portable `GifCodec` (`CodecRegistry.CreateDefault()`): every frame composited with its disposal
   and transparency as `Rgba8` at the canvas size, the loop count and frame delays, the first XMP and ICC blocks, and
   the warnings `gif.truncated`, `gif.unknown-block` and `gif.corrupt-frame-data`, checked against libnsgif by the

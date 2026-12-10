@@ -56,7 +56,7 @@ darkfoto's design documents remain its design record: `docs/design/` in the dark
 `Darkraise.IO`, `Darkraise.Imaging.Pixels` and `Darkraise.Imaging.Codecs*` form a portable module that depends on
 nothing else in the engine. A `CodecRegistry` finds the codec for some bytes by their content (an extension is only
 a hint, asked after every signature missed), enforces `DecodeLimits`, and wraps any unexpected failure inside a codec
-as `CodecFaultException`. `CreateDefault()` holds PNG, BMP, GIF and JPEG; `ToBuilder()` adds more, with a priority.
+as `CodecFaultException`. `CreateDefault()` holds PNG, BMP, GIF, JPEG and DDS (decode only); `ToBuilder()` adds more, with a priority.
 The engine decodes, places and exports through `EngineOptions.Codecs` (null: `CreateDefault()`), and
 `UseWindowsImaging()` adds the WIC codecs to it at `CodecPriority.SystemFallback`, so a portable codec for the same
 format wins: a WIC codec is skipped when a codec of its format already does everything it does, so JPEG and GIF decode
@@ -242,6 +242,42 @@ var options = new GifEncoderOptions
 };
 EncodeFrame[] firstTwo = [new(frames[0], delays[0]), new(frames[1], delays[1])];
 registry.Encode("gif", firstTwo, stream, options);
+```
+
+## DDS
+
+`DdsCodec` (`Darkraise.Imaging.Codecs.Dds`) decodes DirectDraw Surface textures, with or without a DX10 header. It
+reads the block formats BC1 to BC7 (DXT1 to DXT5 and the ATI and BC4/BC5 FourCCs included), the common uncompressed
+DXGI formats (8-bit, packed 16-bit and 10-bit, 16-bit, half and float) and legacy bit-mask layouts (RGB, luminance,
+alpha); anything else, palettes, YUV and shared-exponent formats among them, fails with `UnsupportedFormatException`
+naming the format. It does not encode. It equals Pillow 12.1.1 on the `dds` corpus at zero tolerance and within two
+8-bit steps on `dds-rounding` (`tests/assets/verification/conformance/README.md` § DDS).
+
+- **Sub-images are frames:** every mip level, cube face, array item and volume slice is a frame, in the file's order
+  (item, then face, then mip level, then slice), each at its own size, so `ImageInfo.FrameCount` counts them and
+  `ImageInfo.Width` and `Height` are mip 0's. `Decode` with `DecodeRequest.Frame` returns one; `DecodeFrames` hands
+  them all to an `IFrameSink` with zero delays and `Animation` stays null: a viewer that plays frames must branch on
+  the format. `DdsCodec.Describe` returns a `DdsTextureInfo` (format name, block-compressed, sRGB, DX10 header,
+  dimension, counts and every `DdsSubImage`) without decoding, and `Find(item, face, mip, slice)` gives a sub-image's
+  frame.
+- **Output formats:** BC1, BC2, BC3, BC7 and 8-bit colour as `Rgba8` (B8G8R8A8 as `Bgra8`; DXT2 and DXT4 as `Rgba8`
+  premultiplied), one-channel formats and BC4 as grey, two-channel formats and BC5 as RGB with blue 0, 16-bit formats as
+  16-bit, half, float and BC6H as `RgbaHalf` or `RgbaFloat`. Signed BC4 and BC5 values are shifted by 128 into 0-255
+  (BC5's blue is then 128); signed BC6H keeps its sign. sRGB formats are reported (`IsSrgb`), not converted. A reserved
+  BC7 mode decodes as transparent black, a reserved BC6H mode as opaque black.
+- **TargetSize:** picks the smallest mip level of the requested frame's item and face that still covers the target,
+  except in a volume, where the frame is decoded as asked.
+- **Limits:** mip 0's size is checked against `MaxWidth`, `MaxHeight` and `MaxPixels`, the sub-image count (and a
+  volume's depth or an array's size) against `MaxFrames`, and the file against `MaxInputBytes`, before any pixel is
+  read; a file whose sub-images need more bytes than it holds, or that declares more mip levels than its size allows,
+  is `MalformedFileException`. A decoded sub-image is charged to `MaxDecompressedBytes` before its sink begins. A file
+  of more than `MaxFrames` sub-images is refused whole.
+
+```csharp
+using IByteSource source = ByteSource.FromMemory(dds);
+DdsTextureInfo texture = DdsCodec.Describe(source, DecodeLimits.Default, CancellationToken.None);
+int frame = texture.Find(item: 0, face: 2, mip: 1, slice: 0)?.Frame ?? 0;
+using PixelBuffer face = CodecRegistry.CreateDefault().DecodeToBuffer(source, frame);
 ```
 
 ## Performance floor

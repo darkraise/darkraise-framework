@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Xml.Linq;
 using Darkraise.Imaging.Codecs;
+using Darkraise.Imaging.Codecs.Dds;
 using Darkraise.Imaging.Codecs.Gif;
 using Darkraise.Imaging.Codecs.Jpeg;
 using Darkraise.Imaging.Codecs.Png;
@@ -44,6 +45,7 @@ public sealed class CodecDocumentationTests
     [InlineData("## JPEG", "jpeg")]
     [InlineData("## PNG", "png")]
     [InlineData("## GIF", "gif")]
+    [InlineData("## DDS", "dds")]
     public void ReadmeSample_IsTheRunnableMethod(string heading, string marker)
     {
         string[] readme = File.ReadAllLines(Path.Combine(RepositoryRoot(), "src", "Darkraise", "Imaging", "README.md"));
@@ -160,6 +162,31 @@ public sealed class CodecDocumentationTests
         Assert.Equal(2, written.FrameCount);
         Assert.Equal(new[] { delays[0], delays[1] }, written.Animation!.FrameDelays);
         Assert.Equal(2, written.Animation.LoopCount);
+    }
+
+    [Fact]
+    public void ReadmeDdsSample()
+    {
+        byte[] dds = Darkraise.Imaging.Tests.Codecs.Dds.DdsFixture.Dx10(
+            61,
+            2,
+            2,
+            Darkraise.Imaging.Tests.Codecs.Dds.DdsFixture.FramesFilled(
+                Enumerable.Range(0, 6).SelectMany(_ => new[] { (2, 2), (1, 1) })
+            ),
+            misc: 4,
+            mips: 2
+        );
+        // README:dds
+        using IByteSource source = ByteSource.FromMemory(dds);
+        DdsTextureInfo texture = DdsCodec.Describe(source, DecodeLimits.Default, CancellationToken.None);
+        int frame = texture.Find(item: 0, face: 2, mip: 1, slice: 0)?.Frame ?? 0;
+        using PixelBuffer face = CodecRegistry.CreateDefault().DecodeToBuffer(source, frame);
+        // README:end
+
+        Assert.Equal(5, frame);
+        Assert.Equal((1, 1), (face.Width, face.Height));
+        Assert.Equal(5, face.GetRow(0, 0)[0]);
     }
 
     private static byte[] ThreeFrameGif()
