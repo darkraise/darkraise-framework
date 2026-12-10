@@ -110,6 +110,7 @@ public sealed class WorkingProfileGateTests
                 var result = await reopened.Documents.OpenAsync(path, ct: Ct);
 
                 Assert.Equal(saved, result.Document.CurrentRevision.Profile);
+                Assert.Equal(ImportWarningKind.ProfileDiscarded, Assert.Single(result.Warnings).Kind);
                 Assert.False(reopened.Color.TryGetProfile(saved, out _));
                 Assert.False(reopened.Color.TryGetProfile(ColorProfile.Parse(icc).Id, out _));
                 var key = new ColorTransformKey(saved, ColorProfile.SRgb.Id, PixelFormat.Bgra8);
