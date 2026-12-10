@@ -6,6 +6,7 @@ using Darkraise.Models.Rendering;
 using Darkraise.Win32UI.Builder;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Graphics;
+using Darkraise.Win32UI.Rendering;
 using Darkraise.Win32UI.Theming;
 using static Darkraise.Win32UIDemo.ComponentDemos;
 using LPC = Darkraise.Win32UI.Controls.LayoutPrimitives;
@@ -13,6 +14,7 @@ using LPC = Darkraise.Win32UI.Controls.LayoutPrimitives;
 internal static class ModelViewDemos
 {
     private const string EmptyText = "Select a model to view.";
+    private const string NoDirect3D = "Direct3D 11 is not available on this machine; the software renderer draws.";
 
     public static IEnumerable<Entry> Entries()
     {
@@ -35,6 +37,10 @@ internal static class ModelViewDemos
             .EmptyText("Select a model to view.")
             .Height(336)
             .Build();
+
+        // Null without a Direct3D 11 device; dispose it once the view is gone.
+        Direct3DRenderer? direct3D = Direct3DRenderer.TryCreate();
+        view.Renderer = direct3D ?? (IModelRenderer)new SoftwareRenderer(); // a swap keeps the camera
 
         mode.SelectionChanged += index => view.Mode = (RenderMode)index;
         grid.CheckedChanged += show => view.ShowGrid = show;
@@ -280,6 +286,15 @@ internal static class ModelViewDemos
 
         private readonly Model _sample = Sample();
         private readonly ModelView _view;
+        private readonly SoftwareRenderer _software = new();
+        private readonly Direct3DRenderer? _direct3D = Direct3DRenderer.TryCreate();
+        private readonly SegmentedControl _renderer = new();
+        private readonly Label _rendererNote = new()
+        {
+            Text = NoDirect3D,
+            TextColor = ThemeColor.Muted,
+            Wrap = true,
+        };
         private readonly SegmentedControl _model = new();
         private readonly SegmentedControl _mode = new();
         private readonly SegmentedControl _background = new();
@@ -295,6 +310,8 @@ internal static class ModelViewDemos
             _view.StateChanged += (_, _) => ShowStatus();
             _view.FrameDrawn += (_, _) => ShowStatus();
 
+            foreach (string name in new[] { "Software", "Direct3D 11" })
+                _renderer.Items.Add(name);
             foreach (string name in new[] { "Sample", "Bare triangle", "Too large", "None" })
                 _model.Items.Add(name);
             foreach (string name in ModeNames)
@@ -302,6 +319,11 @@ internal static class ModelViewDemos
             foreach (string name in new[] { "Theme", "Dark", "Light" })
                 _background.Items.Add(name);
 
+            _renderer.SelectionChanged += _ =>
+            {
+                if (_model.SelectedIndex is 0 or 1)
+                    _view.Renderer = ChosenRenderer();
+            };
             _model.SelectionChanged += ShowModel;
             _mode.SelectionChanged += index => _view.Mode = Modes[index];
             _background.SelectionChanged += index =>
@@ -317,6 +339,8 @@ internal static class ModelViewDemos
             Button frame = View.Button("Frame").Variant(ButtonVariant.Outline).OnClick(_view.FrameModel).Build();
             Button reset = View.Button("Reset view").Variant(ButtonVariant.Outline).OnClick(_view.ResetView).Build();
 
+            _renderer.SelectedIndex = 0;
+            ShowAvailability(_direct3D is not null);
             _model.SelectedIndex = 0;
             _mode.SelectedIndex = 0;
             _background.SelectedIndex = 0;
@@ -326,11 +350,11 @@ internal static class ModelViewDemos
                 Section(
                     "Playground",
                     PlaygroundCode,
-                    Wrap(_model, frame, reset),
+                    Wrap(_renderer, _model, frame, reset),
+                    _rendererNote,
                     Wrap(_mode),
-                    Wrap(_background, _grid, _axes),
-                    _view,
-                    _status
+                    Wrap(_background, _grid, _axes, _status),
+                    _view
                 )
             );
             Add(
@@ -362,6 +386,11 @@ internal static class ModelViewDemos
             "empty",
             "failed",
             "worst-case",
+            "direct3d",
+            "direct3d-wireframe",
+            "direct3d-uv",
+            "direct3d-too-large",
+            "no-direct3d",
         ];
 
         public async Task EnterAsync(string state)
@@ -388,10 +417,12 @@ internal static class ModelViewDemos
                 _axes.IsChecked = true;
                 _background.SelectedIndex = 0;
                 _mode.SelectedIndex = 0;
+                ShowAvailability(state != "no-direct3d" && _direct3D is not null);
+                _renderer.SelectedIndex = state.StartsWith("direct3d", StringComparison.Ordinal) || state == "worst-case" ? 1 : 0;
                 int model = state switch
                 {
                     "empty" => 3,
-                    "failed" => 2,
+                    "failed" or "direct3d-too-large" => 2,
                     "worst-case" => 1,
                     _ => 0,
                 };
@@ -414,7 +445,11 @@ internal static class ModelViewDemos
                     case "worst-case":
                         _mode.SelectedIndex = 4;
                         break;
+                    case "direct3d-wireframe":
+                        _mode.SelectedIndex = 2;
+                        break;
                     case "uv-checker":
+                    case "direct3d-uv":
                         _mode.SelectedIndex = 5;
                         break;
                     case "no-grid":
@@ -430,7 +465,7 @@ internal static class ModelViewDemos
                 {
                     if (ancestor is ScrollViewer page)
                     {
-                        page.ScrollIntoView(_view);
+                        page.ScrollIntoView(state == "no-direct3d" ? _renderer : _view);
                         break;
                     }
                 }
@@ -449,11 +484,11 @@ internal static class ModelViewDemos
             switch (index)
             {
                 case 0:
-                    _view.Renderer = new SoftwareRenderer();
+                    _view.Renderer = ChosenRenderer();
                     _view.Model = _sample;
                     break;
                 case 1:
-                    _view.Renderer = new SoftwareRenderer();
+                    _view.Renderer = ChosenRenderer();
                     _view.Model = Bare();
                     break;
                 case 2:
@@ -466,10 +501,31 @@ internal static class ModelViewDemos
             }
         }
 
+        private IModelRenderer ChosenRenderer() =>
+            _renderer.SelectedIndex == 1 && _renderer.Enabled && _direct3D is { } direct3D ? direct3D : _software;
+
+        // Without a device the switch stays on Software and says why; "no-direct3d" shows this on any machine.
+        private void ShowAvailability(bool available)
+        {
+            if (!available)
+                _renderer.SelectedIndex = 0;
+            _renderer.Enabled = available;
+            _rendererNote.Visible = !available;
+        }
+
+        protected override void OnDisposing()
+        {
+            // The view, a child, is disposed first, so no frame is drawn with the renderer after this.
+            _direct3D?.Dispose();
+            base.OnDisposing();
+        }
+
         private void ShowStatus() =>
             _status.Text = _view.State switch
             {
-                ModelViewState.Ready => $"{_view.TriangleCount:N0} triangles  ·  {(_view.FrameIsFull ? "full frame" : "moving")}",
+                ModelViewState.Ready =>
+                    $"{_view.TriangleCount:N0} {(_view.TriangleCount == 1 ? "triangle" : "triangles")}  ·  {(_view.Renderer is Direct3DRenderer ? "Direct3D 11" : "Software")}"
+                        + $"  ·  {(_view.FrameIsFull ? "full frame" : "moving")}",
                 ModelViewState.Preparing => "Preparing",
                 ModelViewState.Failed => "Failed",
                 _ => "No model",
