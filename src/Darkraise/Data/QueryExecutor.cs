@@ -337,7 +337,7 @@ internal sealed class QueryExecutor(DbContext context)
             translated.PagingWarning
         )
         {
-            Binder = uncomposedRaw ? Binder<TElement>(translated) : null,
+            Binder = uncomposedRaw ? Binder<TElement>(dialect, translated) : null,
             IncludeWarning = translated.IncludeWarning,
             CollectionWarning = translated.CollectionWarning,
             Split = split,
@@ -345,11 +345,11 @@ internal sealed class QueryExecutor(DbContext context)
     }
 
     // Only a list, an array or a stream leaves a raw text uncomposed, so its shaper reads elements.
-    private static RawBinder Binder<TElement>(TranslatedQuery translated)
+    private static RawBinder Binder<TElement>(SqlDialect dialect, TranslatedQuery translated)
     {
         string[] columns = [.. translated.Select.Projection.Select(item => ((SqlColumnRef)item.Expression).Name)];
         ProjectionPlan plan = translated.Projection;
-        return new RawBinder(columns, ordinals => ShaperFactory.Create<TElement>(RawBinder.Remap(plan, ordinals)));
+        return new RawBinder(dialect, columns, ordinals => ShaperFactory.Create<TElement>(RawBinder.Remap(plan, ordinals)));
     }
 
     /// <summary>

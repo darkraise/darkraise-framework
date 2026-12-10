@@ -15,6 +15,9 @@ internal sealed class PostgresSqlDialect : SqlDialect
     public static PostgresSqlDialect Instance { get; } = new();
 
     /// <inheritdoc/>
+    public override string ProductName => "PostgreSQL";
+
+    /// <inheritdoc/>
     public override string Quote(string identifier)
     {
         ArgumentNullException.ThrowIfNull(identifier);

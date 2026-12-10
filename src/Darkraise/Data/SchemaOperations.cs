@@ -22,11 +22,12 @@ internal static class SchemaOperations
     /// </summary>
     /// <param name="model">The model.</param>
     /// <param name="maxIdentifierBytes">The database's identifier limit in UTF-8 bytes.</param>
+    /// <param name="productName">The database product's name, as a refusal writes it.</param>
     /// <exception cref="InvalidOperationException">
     /// The tables cannot be created: a generated property has no database default, an identifier is over the limit, or
     /// two tables, keys or indexes share a name in one schema. The message lists every problem.
     /// </exception>
-    public static IReadOnlyList<DdlOperation> Create(RuntimeModel model, int maxIdentifierBytes)
+    public static IReadOnlyList<DdlOperation> Create(RuntimeModel model, int maxIdentifierBytes, string productName)
     {
         ArgumentNullException.ThrowIfNull(model);
         List<string> problems = [];
@@ -43,17 +44,17 @@ internal static class SchemaOperations
             var table = new SqlTable(type.Schema, type.Table);
             if (type.Schema is { } schema && !schemas.Contains(new CreateSchemaOperation(schema)))
             {
-                CheckLength(problems, "schema", schema, maxIdentifierBytes);
+                CheckLength(problems, "schema", schema, maxIdentifierBytes, productName);
                 schemas.Add(new CreateSchemaOperation(schema));
             }
 
-            CheckLength(problems, "table", type.Table, maxIdentifierBytes);
+            CheckLength(problems, "table", type.Table, maxIdentifierBytes, productName);
             CheckUnique(problems, relations, reported, "table", table.Schema, type.Table);
             List<DdlColumn> columns = [];
             // A row version is a system column of every table (xmin on PostgreSQL), never created.
             foreach (RuntimeProperty property in type.Properties.Where(property => !property.IsRowVersion))
             {
-                CheckLength(problems, "column", property.Column, maxIdentifierBytes);
+                CheckLength(problems, "column", property.Column, maxIdentifierBytes, productName);
                 bool identity = IsIdentity(property);
                 if (property.Generated != ValueGeneration.Never && !identity && property.DefaultValueSql is null)
                 {
@@ -74,7 +75,7 @@ internal static class SchemaOperations
             DdlKey? key = null;
             if (type.Key is { } runtimeKey)
             {
-                CheckLength(problems, "key", runtimeKey.Name, maxIdentifierBytes);
+                CheckLength(problems, "key", runtimeKey.Name, maxIdentifierBytes, productName);
                 CheckUnique(problems, relations, reported, "key", table.Schema, runtimeKey.Name);
                 key = new DdlKey(runtimeKey.Name, [.. runtimeKey.Properties.Select(property => property.Column)]);
             }
@@ -82,7 +83,7 @@ internal static class SchemaOperations
             tables.Add(new CreateTableOperation(table, columns, key));
             foreach (RuntimeIndex index in type.Indexes)
             {
-                CheckLength(problems, "index", index.Name, maxIdentifierBytes);
+                CheckLength(problems, "index", index.Name, maxIdentifierBytes, productName);
                 CheckUnique(problems, relations, reported, "index", table.Schema, index.Name);
                 indexes.Add(
                     new CreateIndexOperation(
@@ -97,7 +98,7 @@ internal static class SchemaOperations
             // PostgreSQL names a foreign-key constraint per table, outside the namespace of tables and indexes.
             foreach (RuntimeForeignKey foreignKey in type.ForeignKeys)
             {
-                CheckLength(problems, "foreign key", foreignKey.ConstraintName, maxIdentifierBytes);
+                CheckLength(problems, "foreign key", foreignKey.ConstraintName, maxIdentifierBytes, productName);
                 RuntimeEntityType principal = foreignKey.Principal;
                 foreignKeys.Add(
                     new AddForeignKeyOperation(
@@ -145,7 +146,7 @@ internal static class SchemaOperations
         && type.Key is { Properties: [var sole] }
         && ReferenceEquals(sole, property);
 
-    private static void CheckLength(List<string> problems, string kind, string name, int maxIdentifierBytes)
+    private static void CheckLength(List<string> problems, string kind, string name, int maxIdentifierBytes, string productName)
     {
         int bytes = IdentifierNames.ByteLength(name);
         if (bytes > maxIdentifierBytes)
@@ -153,7 +154,7 @@ internal static class SchemaOperations
             problems.Add(
                 string.Create(
                     CultureInfo.InvariantCulture,
-                    $"the {kind} name {name} is {bytes} bytes, over PostgreSQL's {maxIdentifierBytes}."
+                    $"the {kind} name {name} is {bytes} bytes, over {productName}'s {maxIdentifierBytes}."
                 )
             );
         }

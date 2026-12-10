@@ -45,7 +45,9 @@ internal sealed class ContextConnection(DbContext context)
             throw new InvalidOperationException("The context's connection is already rented by another operation.");
         DatabaseSource source =
             context.Options.Provider?.Source
-            ?? throw new InvalidOperationException("The context's options name no database provider; call UsePostgres.");
+            ?? throw new InvalidOperationException(
+                "The context's options name no database provider; build them with a provider's Use method."
+            );
         DatabaseConnection opened = await source.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         rented = Log is null ? opened : Log.Wrap(opened);
         return rented;

@@ -4,7 +4,7 @@ using Darkraise.Logging;
 
 namespace Darkraise.Data;
 
-/// <summary>Builds the options of a context of type <typeparamref name="TContext"/>; select a provider with <c>UsePostgres</c>.</summary>
+/// <summary>Builds the options of a context of type <typeparamref name="TContext"/>; select a provider with its <c>Use</c> method.</summary>
 /// <typeparam name="TContext">The context type the options are for.</typeparam>
 /// <remarks>Each call keeps every earlier setting, whatever their order.</remarks>
 [Experimental("DRDATA001")]

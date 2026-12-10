@@ -364,7 +364,7 @@ public class DbContext : IDisposable, IAsyncDisposable
         {
             Options.Logger?.Warning(
                 $"Disposing {GetType().Name} rolled back its open transaction, and the rollback failed ({error.GetType().Name}); "
-                    + "the connection was returned, and PostgreSQL rolls back a transaction whose connection ends.",
+                    + "the connection was returned, and the database rolls back a transaction whose connection ends.",
                 error
             );
         }

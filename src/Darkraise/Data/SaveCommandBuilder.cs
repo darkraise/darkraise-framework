@@ -267,7 +267,9 @@ internal static class SaveCommandBuilder
     {
         SqlDialect dialect =
             context.Options.Provider?.Dialect
-            ?? throw new InvalidOperationException("The context's options name no database provider; call UsePostgres.");
+            ?? throw new InvalidOperationException(
+                "The context's options name no database provider; build them with a provider's Use method."
+            );
         StatementCache cache = context.GetStatements();
         StateManager manager = context.StateManager;
         List<SaveCommand> commands = [];

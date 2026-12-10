@@ -79,7 +79,7 @@ public sealed class SchemaOperationsTests
     }
 
     private static List<string> Texts(RuntimeModel model) =>
-        [.. SchemaOperations.Create(model, Limit).Select(PostgresSqlDialect.Instance.Generate)];
+        [.. SchemaOperations.Create(model, Limit, "PostgreSQL").Select(PostgresSqlDialect.Instance.Generate)];
 
     private static RuntimeModel Build(ModelBuilder model) =>
         model.Build(typeof(Context), PostgresStoreTypeMapping.Instance, NullabilityReaders.Create());
@@ -128,7 +128,7 @@ public sealed class SchemaOperationsTests
         RuntimeModel shop = new Rel.ShopContext(
             new DbContextOptionsBuilder<Rel.ShopContext>().UsePostgres(OfflineConnection).Options
         ).GetModel();
-        IReadOnlyList<DdlOperation> operations = SchemaOperations.Create(shop, Limit);
+        IReadOnlyList<DdlOperation> operations = SchemaOperations.Create(shop, Limit, "PostgreSQL");
         int tables = operations.Count(operation => operation is CreateTableOperation);
         int indexes = operations.Count(operation => operation is CreateIndexOperation);
         Assert.Equal(shop.EntityTypes.Count, tables);
@@ -186,7 +186,7 @@ public sealed class SchemaOperationsTests
 
         // A model without relationships writes no foreign key.
         Assert.DoesNotContain(
-            SchemaOperations.Create(Model(options => new SchemaContext(options)), Limit),
+            SchemaOperations.Create(Model(options => new SchemaContext(options)), Limit, "PostgreSQL"),
             operation => operation is AddForeignKeyOperation
         );
     }
@@ -217,7 +217,9 @@ public sealed class SchemaOperationsTests
         RuntimeModel model = Build(builder);
 
         // xmin is a system column of every PostgreSQL table, so the table lists every other mapped column.
-        CreateTableOperation table = Assert.IsType<CreateTableOperation>(Assert.Single(SchemaOperations.Create(model, Limit)));
+        CreateTableOperation table = Assert.IsType<CreateTableOperation>(
+            Assert.Single(SchemaOperations.Create(model, Limit, "PostgreSQL"))
+        );
         Assert.Equal(["Id", "Name"], table.Columns.Select(column => column.Name));
         Assert.Equal(
             [
@@ -289,7 +291,9 @@ public sealed class SchemaOperationsTests
         }
         RuntimeModel model = Build(builder);
 
-        InvalidOperationException error = Assert.Throws<InvalidOperationException>(() => SchemaOperations.Create(model, Limit));
+        InvalidOperationException error = Assert.Throws<InvalidOperationException>(() =>
+            SchemaOperations.Create(model, Limit, "PostgreSQL")
+        );
 
         Assert.Equal("EnsureCreatedAsync cannot create the model's tables:\n" + problem, error.Message);
     }
@@ -307,7 +311,7 @@ public sealed class SchemaOperationsTests
         builder.Entity<Note>().HasNoKey();
 
         InvalidOperationException error = Assert.Throws<InvalidOperationException>(() =>
-            SchemaOperations.Create(Build(builder), Limit)
+            SchemaOperations.Create(Build(builder), Limit, "PostgreSQL")
         );
 
         // Tables, keys and indexes share one namespace per schema.
@@ -326,7 +330,7 @@ public sealed class SchemaOperationsTests
     {
         RuntimeModel model = Build(new ModelBuilder());
 
-        Assert.Empty(SchemaOperations.Create(model, Limit));
+        Assert.Empty(SchemaOperations.Create(model, Limit, "PostgreSQL"));
         Assert.Empty(SchemaOperations.Tables(model));
     }
 }

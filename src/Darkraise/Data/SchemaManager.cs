@@ -38,7 +38,12 @@ internal sealed class SchemaManager(DbContext context)
         DatabaseProvider provider = context.Options.Provider!;
         IReadOnlyList<SqlTable> tables = SchemaOperations.Tables(model);
         // Every DDL check runs here, before any statement.
-        string[] ddl = [.. SchemaOperations.Create(model, provider.Mapping.MaxIdentifierBytes).Select(provider.Dialect.Generate)];
+        string[] ddl =
+        [
+            .. SchemaOperations
+                .Create(model, provider.Mapping.MaxIdentifierBytes, provider.ProductName)
+                .Select(provider.Dialect.Generate),
+        ];
         if (tables.Count == 0 && database is null)
             return false;
         return await RunAsync(
@@ -179,7 +184,7 @@ internal sealed class SchemaManager(DbContext context)
             throw new InvalidOperationException(
                 string.Create(
                     CultureInfo.InvariantCulture,
-                    $"{refusal}\nthe database name {database} is {bytes} bytes, over PostgreSQL's {limit}."
+                    $"{refusal}\nthe database name {database} is {bytes} bytes, over {provider.ProductName}'s {limit}."
                 )
             );
         }

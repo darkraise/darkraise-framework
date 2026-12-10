@@ -400,7 +400,7 @@ internal sealed class ExpressionTranslator
         if (op == SqlOperator.Modulo && kind is ScalarKind.Single or ScalarKind.Double)
             throw Refused(
                 binary,
-                "% of a float or a double is not supported: PostgreSQL has no remainder operator for real and double precision."
+                $"% of a float or a double is not supported: {dialect.ProductName} has no remainder operator for real and double precision."
             );
         string written = dialect.WrittenType(kind);
         // The operands are computed in the written type (§3.10 casts a column to it), so a value is written as it too.
