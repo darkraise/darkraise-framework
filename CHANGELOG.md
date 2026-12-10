@@ -95,6 +95,26 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   profile a 124-byte header embeds. Fuzzed as `bmp-decode` and benchmarked by the `bmp.*` rows.
 - `PaletteQuantizer` and `PaletteDither` (`Darkraise.Imaging.Codecs`): the quantizer and dither choices every
   palette-writing encoder shares (GIF, BMP, ICO, CUR and TGA).
+- `GitIgnoreCheck.Create` (`Darkraise.Git.Watching`): answers, per work-tree-relative path, whether events under it may
+  be dropped, through one `git check-ignore` run per batch that takes no scheduler slot.
+  `RepositoryWatcherOptions.IgnoreCheck` takes it: the watcher then drops events under ignored paths through a verdict
+  cache, cleared by `.gitignore`, `info/exclude`, config and index changes, overflows, restarts and
+  `RepositoryWatcher.ClearIgnoreCache()`. Null by default, which keeps today's filter.
+- `WriteSuppression`, returned by `RepositoryWatcher.SuppressDuringWrite()`: `Observed` holds every change kind the
+  watcher heard while it was held, an overflow included, and `IsWorkTreeObserved` says whether the work tree had a live
+  watcher throughout. With `RepositoryWatcherOptions.ReportFullAfterWrite = false` the write's end reports nothing and
+  the host refreshes what `Observed` names; the default `true` keeps the one `Full` change.
+- `RepositoryWatcher.PollingPaused`: a polling watcher captures nothing while it is true; setting it false re-arms the
+  poll timer so the next poll runs at once on the timer thread.
+- `GitWriteQueue.IsIdle`: false while an operation runs or waits for its turn.
+- `StatusOptions.UntrackedLimit` and `StatusSnapshot.IsUntrackedTruncated`: `GitStatus.ReadAsync` streams git's output
+  and stops git after the limit-th untracked entry; tracked, renamed and unmerged entries are never capped.
+  `GitStatus.HasChangesAsync` stops git at its first entry.
+- `PathspecArguments.BuildAllExcept` and `GitStaging.StageAllExceptAsync`: `git add --all` from the top of the work
+  tree, except literal paths such as conflicted ones, through stdin.
+- `BranchListingOptions` with `IncludeTracking = false` for `GitListing.BranchesAsync` (no ahead and behind counts;
+  `UpstreamGone` from the listing), `GitListing.TrackingAsync` for the named branches and
+  `GitListing.HeadTrackingAsync` for the checked-out branch, returning `BranchTracking`.
 
 - `ViewBase.Cleanup()`: releases a view, running `OnCleanup` the first time only, so a host that composes views by
   hand and a `NavigationHost` can both call it. `ViewBase.OnCleanup` is now `protected internal`, so a view in
@@ -607,6 +627,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `LoopForever` is replaced by `LoopCount` (plays, 0 forever). `CodecRegistryBuilder.AddWindowsCodecs()` skips
   `WicGifCodec` on a builder from `CodecRegistry.CreateDefault()`, whose `GifCodec` now decodes too; a host adds
   `new WicGifCodec()` above `CodecPriority.Default` to keep WIC for GIF.
+- `RepositoryWatcher` watches the work tree and the git directory as separate roots: the work-tree root drops paths
+  under its own `.git/`, and its buffer overflow is reported as `WorkingTree` rather than `Full`, with a back-off
+  between such reports (3 s doubling to 30 s, reset after a quiet minute). A git root's overflow is still `Full`.
+- `RepositoryWatcher.SuppressDuringWrite()` returns `WriteSuppression`, which implements `IDisposable`, in place of
+  `IDisposable`.
 
 - `Darkraise.Win32UI` windows repaint only what changed: `Invalidate()`, `InvalidateBoxStyle()` and `Enabled` on a
   visual node dirty its box plus its shadow and focus-ring reach (at least 32 px), and the window paints that
