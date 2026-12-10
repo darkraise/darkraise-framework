@@ -39,6 +39,10 @@ public abstract class DatabaseConnection : IAsyncDisposable
         CancellationToken cancellationToken = default
     );
 
+    // Whether the driver found the session unusable; a broken connection's transaction ends with the session, so
+    // nothing is sent to end it. The context's log reads this instead of a failure's severity, which MySQL does not report.
+    internal virtual bool IsBroken => false;
+
     // Runs a script of any number of statements without parameters through the server's simple protocol, discarding
     // every row, and returns the sum of the statements' affected counts (a statement whose tag has no count adds 0).
     internal abstract ValueTask<long> ExecuteScriptAsync(string sql, CancellationToken cancellationToken);

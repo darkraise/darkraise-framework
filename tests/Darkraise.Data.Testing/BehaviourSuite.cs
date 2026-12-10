@@ -23,6 +23,24 @@ public static class BehaviourSuite
         Neutral(Behaviour.Orm.Saving.Find_selects_and_tracks),
         Neutral(Behaviour.Orm.Saving.Defaults_only_insert),
         Neutral(Behaviour.Orm.Saving.Graph_with_generated_keys),
+        Neutral(Behaviour.Orm.SavingFailures.Zero_row_update_commits_nothing),
+        Neutral(Behaviour.Orm.SavingFailures.Unique_violation_commits_nothing),
+        Neutral(Behaviour.Orm.SavingFailures.Cancel_a_lock_blocked_update),
+        Neutral(Behaviour.Orm.SavingFailures.Failed_last_statement_commits_nothing),
+        Neutral(Behaviour.Orm.ContextTransactions.Failed_save_in_transaction_rolls_back_to_savepoint),
+        Neutral(Behaviour.Orm.ContextTransactions.Constraint_failure_keeps_transaction),
+        Neutral(Behaviour.Orm.ContextSavingServerAcceptance.a10_and_a11_a_failed_save_commits_none_of_its_statements),
+        Neutral(
+            Behaviour
+                .Orm
+                .ContextSavingServerAcceptance
+                .a31_a_save_blocked_on_a_row_lock_ends_within_five_seconds_of_its_cancellation
+        ),
+        Neutral(Behaviour.Orm.ContextSavingServerAcceptance.a32_a_failed_save_in_a_user_transaction_is_undone_to_its_savepoint),
+        Neutral(Behaviour.Orm.Querying.Sees_uncommitted_rows),
+        Neutral(
+            Behaviour.Orm.LinqQueriesServerAcceptance.a21_a_query_in_a_user_transaction_sees_the_rows_the_transaction_inserted
+        ),
 #endif
 #if DATA_DRIVER_POSTGRES
         Test(Connecting.Opens_from_options_string_and_uri, "postgres"),
@@ -167,12 +185,8 @@ public static class BehaviourSuite
         Test(CastRule.Every_kind_round_trips_under_its_store_types, "postgres"),
         Test(Saving.Cast_columns_round_trip, "postgres"),
         Test(Saving.Schemas_are_dropped, "postgres"),
-        Test(SavingFailures.Zero_row_update_commits_nothing, "postgres"),
-        Test(SavingFailures.Unique_violation_commits_nothing, "postgres"),
         Test(SavingFailures.Deferred_constraint_fails_a_lone_save, "postgres"),
-        Test(SavingFailures.Cancel_a_lock_blocked_update, "postgres"),
         Test(ContextTransactions.Isolation_level_and_outcomes, "postgres"),
-        Test(ContextTransactions.Failed_save_in_transaction_rolls_back_to_savepoint, "postgres"),
         Test(ReadmeSaving.Saving_sample, "postgres"),
         Test(ReadmeSaving.Concurrency, "postgres"),
         Test(ReadmeSaving.Savepoints, "postgres"),
@@ -189,7 +203,6 @@ public static class BehaviourSuite
             ContextSavingServerAcceptance.a9_one_save_can_delete_a_row_and_insert_another_with_the_same_unique_value,
             "postgres"
         ),
-        Test(ContextSavingServerAcceptance.a10_and_a11_a_failed_save_commits_none_of_its_statements, "postgres"),
         Test(ContextSavingServerAcceptance.a16_transactions_run_at_their_level_and_commit_or_roll_back_their_saves, "postgres"),
         Test(
             ContextSavingServerAcceptance.a18_disposing_a_context_in_a_transaction_returns_a_connection_with_none_open,
@@ -205,11 +218,6 @@ public static class BehaviourSuite
         ),
         Test(ContextSavingServerAcceptance.a26_the_saving_tests_run_twice_in_a_row_and_leave_no_schema_behind, "postgres"),
         Test(ContextSavingServerAcceptance.a29_the_readme_sample_runs_against_the_server, "postgres"),
-        Test(
-            ContextSavingServerAcceptance.a31_a_save_blocked_on_a_row_lock_ends_within_five_seconds_of_its_cancellation,
-            "postgres"
-        ),
-        Test(ContextSavingServerAcceptance.a32_a_failed_save_in_a_user_transaction_is_undone_to_its_savepoint, "postgres"),
         Test(ContextSavingServerAcceptance.a35_a_deferred_violation_and_a_skipped_insert_fail_a_one_statement_save, "postgres"),
         Neutral(Behaviour.Orm.Querying.Operators_match_linq),
         Neutral(Behaviour.Orm.Querying.Wrapped_queries_match_linq),
@@ -217,7 +225,6 @@ public static class BehaviourSuite
         Neutral(Behaviour.Orm.Querying.Contains_lists),
         Neutral(Behaviour.Orm.Querying.Captured_value_twice),
         Neutral(Behaviour.Orm.Querying.Negative_paging),
-        Test(Querying.Sees_uncommitted_rows, "postgres"),
         Neutral(Behaviour.Orm.Querying.Repeated_closures_match_linq),
         Neutral(Behaviour.Orm.QueryingValues.Strings_match_linq),
         Neutral(Behaviour.Orm.QueryingValues.Collections_match_linq),
@@ -248,7 +255,6 @@ public static class BehaviourSuite
         ),
         Neutral(Behaviour.Orm.LinqQueriesServerAcceptance.a12_terminal_operators_over_empty_and_boundary_results_follow_linq),
         Neutral(Behaviour.Orm.LinqQueriesServerAcceptance.a13_wrapped_queries_return_what_linq_to_objects_returns),
-        Test(LinqQueriesServerAcceptance.a21_a_query_in_a_user_transaction_sees_the_rows_the_transaction_inserted, "postgres"),
         Neutral(Behaviour.Orm.LinqQueriesServerAcceptance.a22_casts_and_typed_parameters_return_the_right_rows),
         Neutral(
             Behaviour.Orm.LinqQueriesServerAcceptance.a23_string_members_match_linq_to_objects_including_wildcards_and_whitespace
@@ -456,8 +462,11 @@ public static class BehaviourSuite
 #if DATA_DRIVER_MYSQL
         Test(Behaviour.MySql.Connecting.Mysql_connecting_select_one_from_options_and_string, "mysql"),
         Test(Behaviour.MySql.Saving.Mysql_saving_failed_read_back_commits_nothing, "mysql"),
+        Test(Behaviour.MySql.Saving.Mysql_saving_retried_deadlock, "mysql"),
+        Test(Behaviour.MySql.Saving.Mysql_saving_sensitive_logging, "mysql"),
         Test(Behaviour.MySql.RowVersions.Mysql_row_versions_counter_bumps_and_conflicts, "mysql"),
         Test(Behaviour.MySql.RowVersions.Mysql_row_versions_raw_update_is_not_detected, "mysql"),
+        Test(Behaviour.MySql.RowVersions.Mysql_row_versions_reload_in_repeatable_read, "mysql"),
         Test(Behaviour.MySql.Connecting.Mysql_connecting_init_connect_autocommit_is_overridden, "mysql"),
         Test(Behaviour.MySql.Executing.Mysql_executing_select_and_parameters, "mysql"),
         Test(Behaviour.MySql.Preparing.Mysql_preparing_every_statement_is_prepared, "mysql"),

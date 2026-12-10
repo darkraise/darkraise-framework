@@ -116,6 +116,8 @@ internal sealed class ContextConnection(DbContext context)
     // result is read before the reader is handed back, so the caller sees only its own statements (spec §3.6).
     private sealed class TransactionConnection(ContextTransaction transaction, SqlDialect dialect) : DatabaseConnection
     {
+        internal override bool IsBroken => transaction.Connection.IsBroken;
+
         public override DatabaseCommand CreateCommand(string sql)
         {
             if (transaction.PendingRelease is null)

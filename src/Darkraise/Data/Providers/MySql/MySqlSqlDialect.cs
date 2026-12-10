@@ -286,13 +286,16 @@ internal sealed class MySqlSqlDialect : SqlDialect
         throw Unsupported("keyed bulk deletes");
 
     /// <inheritdoc/>
-    public override string CreateSavepoint(string identifier) => throw Unsupported("savepoints");
+    public override bool SupportsSavepoints => true;
 
     /// <inheritdoc/>
-    public override string RollbackToSavepoint(string identifier) => throw Unsupported("savepoints");
+    public override string CreateSavepoint(string identifier) => "SAVEPOINT " + identifier;
 
     /// <inheritdoc/>
-    public override string ReleaseSavepoint(string identifier) => throw Unsupported("savepoints");
+    public override string RollbackToSavepoint(string identifier) => "ROLLBACK TO SAVEPOINT " + identifier;
+
+    /// <inheritdoc/>
+    public override string ReleaseSavepoint(string identifier) => "RELEASE SAVEPOINT " + identifier;
 
     private static NotSupportedException Unsupported(string form) => new($"The MySQL provider does not translate {form} yet.");
 }
