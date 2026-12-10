@@ -1,5 +1,4 @@
 using Darkraise.Audio;
-using Darkraise.Imaging;
 using Darkraise.Win32UI.Audio;
 
 namespace Darkraise.Win32UI.Tests.Audio;
@@ -281,103 +280,6 @@ public sealed class AudioPlayerTests : IDisposable
         {
             _output.Consume(Math.Min(17, frames - _output.Heard.Count));
             Step(player);
-        }
-    }
-
-    private sealed class FakeOutput : IAudioOutput
-    {
-        public string? Default { get; set; } = "speakers-1";
-
-        public string? DeviceId { get; private set; }
-
-        public int BufferFrames => 64;
-
-        public List<float> Queued { get; } = [];
-
-        public List<float> Heard { get; } = [];
-
-        public bool Started { get; private set; }
-
-        public bool Lost { get; set; }
-
-        public bool Closed { get; private set; }
-
-        public int Opened { get; private set; }
-
-        public string? DefaultDeviceId() => Default;
-
-        public bool Open(int sampleRate, int channels)
-        {
-            Close();
-            if (Default is null)
-                return false;
-            (DeviceId, Lost, Closed) = (Default, false, false);
-            Opened++;
-            return true;
-        }
-
-        public int QueuedFrames() => Lost ? throw new AudioDeviceLostException() : Queued.Count;
-
-        public void Write(ReadOnlySpan<float> samples)
-        {
-            if (Lost)
-                throw new AudioDeviceLostException();
-            Assert.True(Queued.Count + samples.Length <= BufferFrames);
-            Queued.AddRange(samples.ToArray());
-        }
-
-        public void Start() => Started = true;
-
-        public void Stop() => Started = false;
-
-        public void Reset() => Queued.Clear();
-
-        public void Close()
-        {
-            Queued.Clear();
-            Started = false;
-            DeviceId = null;
-            Closed = true;
-        }
-
-        public void Consume(int frames)
-        {
-            frames = Math.Min(frames, Queued.Count);
-            Heard.AddRange(Queued.Take(frames));
-            Queued.RemoveRange(0, frames);
-        }
-
-        public void Dispose() => Close();
-    }
-
-    // Mono frames whose sample tells their index.
-    private sealed class RampStream(int frames, int failAt = -1, bool knownLength = true)
-        : AudioStream(new AudioStreamInfo("Test", 1000, 1, knownLength ? frames : null, null, null))
-    {
-        private int _frame;
-
-        public bool Disposed { get; private set; }
-
-        public static float Sample(int frame) => frame / 10_000f;
-
-        protected override int ReadFrames(Span<float> destination, CancellationToken cancellationToken)
-        {
-            if (failAt >= 0 && _frame + destination.Length > failAt)
-                throw new FileFormatException("bad packet");
-            int read = Math.Min(destination.Length, frames - _frame);
-            for (int i = 0; i < read; i++)
-                destination[i] = Sample(_frame + i);
-            _frame += read;
-            return read;
-        }
-
-        protected override long SeekFrames(long frame, CancellationToken cancellationToken) =>
-            _frame = (int)Math.Min(frame, frames);
-
-        protected override void Dispose(bool disposing)
-        {
-            Disposed = true;
-            base.Dispose(disposing);
         }
     }
 }
