@@ -15,13 +15,19 @@ internal readonly record struct SurfaceSample(
 );
 
 /// <summary>A directional light: the unit direction towards it and its linear radiance.</summary>
-internal readonly record struct RigLight(Vector3 ToLight, Vector3 Radiance);
+/// <param name="ToLight">The unit direction towards the light.</param>
+/// <param name="Radiance">The linear radiance.</param>
+public readonly record struct RigLight(Vector3 ToLight, Vector3 Radiance);
 
 /// <summary>
 /// The lights a model is shown under: directional lights and a hemisphere of ambient light from <see cref="Sky"/>
 /// along <see cref="Up"/> to <see cref="Ground"/> opposite it. The default rig is in view space, so it turns with the camera.
 /// </summary>
-internal sealed record LightRig(IReadOnlyList<RigLight> Lights, Vector3 Sky, Vector3 Ground, Vector3 Up)
+/// <param name="Lights">The directional lights.</param>
+/// <param name="Sky">The ambient radiance from along <see cref="Up"/>.</param>
+/// <param name="Ground">The ambient radiance from opposite <see cref="Up"/>.</param>
+/// <param name="Up">The unit direction of the sky.</param>
+public sealed record LightRig(IReadOnlyList<RigLight> Lights, Vector3 Sky, Vector3 Ground, Vector3 Up)
 {
     /// <summary>
     /// A key light above and to the left of the camera, a dim fill from the right, a rim light from behind, and a soft

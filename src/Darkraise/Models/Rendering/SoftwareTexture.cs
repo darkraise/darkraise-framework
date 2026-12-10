@@ -8,7 +8,7 @@ namespace Darkraise.Models.Rendering;
 /// A decoded texture image and its mip chain, RGBA8 as stored: sRGB colour (whose levels are averaged in linear light)
 /// or linear data. Samples come back linear.
 /// </summary>
-internal sealed class SoftwareTexture
+public sealed class SoftwareTexture
 {
     private readonly Level[] _levels;
     private readonly bool _srgb;
@@ -19,8 +19,22 @@ internal sealed class SoftwareTexture
         _srgb = srgb;
     }
 
+    /// <summary>Whether the texels are sRGB colour; else they are linear data.</summary>
+    public bool IsSrgb => _srgb;
+
+    /// <summary>The number of mip levels, the full image first, down to 1 × 1.</summary>
+    public int LevelCount => _levels.Length;
+
+    /// <summary>Mip level <paramref name="index"/>: each level halves the one above, rounding down, to at least 1.</summary>
+    /// <param name="index">The level, 0 for the full image.</param>
+    public TextureLevel GetLevel(int index)
+    {
+        Level level = _levels[index];
+        return new TextureLevel(level.Width, level.Height, level.Texels);
+    }
+
     /// <summary>Builds the texture from an <see cref="PixelFormat.Rgba8"/> buffer.</summary>
-    public static SoftwareTexture Create(PixelBuffer rgba, bool srgb, CancellationToken cancellationToken)
+    internal static SoftwareTexture Create(PixelBuffer rgba, bool srgb, CancellationToken cancellationToken)
     {
         var texels = new byte[rgba.Width * rgba.Height * 4];
         for (int y = 0; y < rgba.Height; y++)
@@ -37,7 +51,7 @@ internal sealed class SoftwareTexture
 
     /// <summary>The linear RGBA at <paramref name="uv"/>, whose change per pixel across and down the image is given.</summary>
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
-    public Vector4 Sample(Vector2 uv, Vector2 perPixelX, Vector2 perPixelY, TextureSampler sampler)
+    internal Vector4 Sample(Vector2 uv, Vector2 perPixelX, Vector2 perPixelY, TextureSampler sampler)
     {
         Level top = _levels[0];
         var size = new Vector2(top.Width, top.Height);
@@ -178,3 +192,9 @@ internal sealed class SoftwareTexture
 
     private sealed record Level(int Width, int Height, byte[] Texels);
 }
+
+/// <summary>One mip level of a <see cref="SoftwareTexture"/>.</summary>
+/// <param name="Width">The width in texels.</param>
+/// <param name="Height">The height in texels.</param>
+/// <param name="Texels">RGBA8 rows, top first, with no padding.</param>
+public readonly record struct TextureLevel(int Width, int Height, ReadOnlyMemory<byte> Texels);

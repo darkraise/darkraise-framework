@@ -6,39 +6,55 @@ using Darkraise.IO;
 
 namespace Darkraise.Models.Rendering;
 
-/// <summary>A material as the software renderer draws it: its factors and its decoded textures.</summary>
-internal sealed class SceneMaterial
+/// <summary>A material as the renderers draw it: its factors and its decoded textures (see <see cref="ModelMaterial"/>).</summary>
+public sealed class SceneMaterial
 {
-    public Vector4 BaseColorFactor { get; init; } = Vector4.One;
+    internal SceneMaterial() { }
 
-    public TextureBinding? BaseColor { get; init; }
+    /// <summary>The base colour's linear factor, alpha included.</summary>
+    public Vector4 BaseColorFactor { get; internal init; } = Vector4.One;
 
-    public float MetallicFactor { get; init; } = 1;
+    /// <summary>The base colour texture (sRGB), or null.</summary>
+    public TextureBinding? BaseColor { get; internal init; }
 
-    public float RoughnessFactor { get; init; } = 1;
+    /// <summary>The metalness factor.</summary>
+    public float MetallicFactor { get; internal init; } = 1;
 
-    public TextureBinding? MetallicRoughness { get; init; }
+    /// <summary>The roughness factor.</summary>
+    public float RoughnessFactor { get; internal init; } = 1;
 
-    public TextureBinding? Normal { get; init; }
+    /// <summary>The texture whose blue channel scales metalness and green roughness (linear), or null.</summary>
+    public TextureBinding? MetallicRoughness { get; internal init; }
 
-    public float NormalScale { get; init; } = 1;
+    /// <summary>The tangent-space normal map (linear), or null.</summary>
+    public TextureBinding? Normal { get; internal init; }
 
-    public TextureBinding? Occlusion { get; init; }
+    /// <summary>The scale of the normal map's X and Y.</summary>
+    public float NormalScale { get; internal init; } = 1;
 
-    public float OcclusionStrength { get; init; } = 1;
+    /// <summary>The texture whose red channel is ambient occlusion (linear), or null.</summary>
+    public TextureBinding? Occlusion { get; internal init; }
 
-    public Vector3 EmissiveFactor { get; init; }
+    /// <summary>How strongly occlusion darkens ambient light.</summary>
+    public float OcclusionStrength { get; internal init; } = 1;
 
-    public TextureBinding? Emissive { get; init; }
+    /// <summary>The emitted linear colour.</summary>
+    public Vector3 EmissiveFactor { get; internal init; }
 
-    public bool DoubleSided { get; init; }
+    /// <summary>The emissive texture (sRGB), or null.</summary>
+    public TextureBinding? Emissive { get; internal init; }
 
-    public AlphaMode AlphaMode { get; init; }
+    /// <summary>Whether back faces are drawn, their normals turned round.</summary>
+    public bool DoubleSided { get; internal init; }
 
-    public float AlphaCutoff { get; init; } = 0.5f;
+    /// <summary>How the base colour's alpha is used.</summary>
+    public AlphaMode AlphaMode { get; internal init; }
+
+    /// <summary>The alpha below which a <see cref="AlphaMode.Mask"/> surface is cut away.</summary>
+    public float AlphaCutoff { get; internal init; } = 0.5f;
 
     /// <summary>The model's materials and then the default one; each image is decoded once per colour encoding.</summary>
-    public static SceneMaterial[] Build(
+    internal static SceneMaterial[] Build(
         Model model,
         CodecRegistry codecs,
         DecodeLimits limits,
@@ -57,7 +73,11 @@ internal sealed class SceneMaterial
                 BaseColor = textures.Bind(material.BaseColorTexture, srgb: true, $"material {i} base colour"),
                 MetallicFactor = material.MetallicFactor,
                 RoughnessFactor = material.RoughnessFactor,
-                MetallicRoughness = textures.Bind(material.MetallicRoughnessTexture, srgb: false, $"material {i} metallic-roughness"),
+                MetallicRoughness = textures.Bind(
+                    material.MetallicRoughnessTexture,
+                    srgb: false,
+                    $"material {i} metallic-roughness"
+                ),
                 Normal = textures.Bind(material.NormalTexture, srgb: false, $"material {i} normal"),
                 NormalScale = material.NormalScale,
                 Occlusion = textures.Bind(material.OcclusionTexture, srgb: false, $"material {i} occlusion"),
@@ -139,4 +159,7 @@ internal sealed class SceneMaterial
 }
 
 /// <summary>A material's decoded texture, how it is sampled and with which texture coordinate set.</summary>
-internal sealed record TextureBinding(SoftwareTexture Texture, TextureSampler Sampler, int TexCoord);
+/// <param name="Texture">The decoded image and its mip chain.</param>
+/// <param name="Sampler">The filters and wrap modes.</param>
+/// <param name="TexCoord">The texture coordinate set, 0 or 1.</param>
+public sealed record TextureBinding(SoftwareTexture Texture, TextureSampler Sampler, int TexCoord);
