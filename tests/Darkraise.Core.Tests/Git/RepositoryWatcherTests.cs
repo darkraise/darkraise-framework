@@ -527,8 +527,7 @@ public sealed class RepositoryWatcherTests : IDisposable
 
     private static void RaiseError(FileSystemWatcher source, Exception error)
     {
-        var onError =
-            typeof(FileSystemWatcher).GetMethod("OnError", BindingFlags.Instance | BindingFlags.NonPublic)
+        var onError = typeof(FileSystemWatcher).GetMethod("OnError", BindingFlags.Instance | BindingFlags.NonPublic)
             ?? throw new MissingMethodException(nameof(FileSystemWatcher), "OnError");
         onError.Invoke(source, [new ErrorEventArgs(error)]);
     }
@@ -539,14 +538,15 @@ public sealed class RepositoryWatcherTests : IDisposable
     public async Task An_error_the_file_system_watcher_raises_itself_is_handled_like_a_simulated_one(bool terminal)
     {
         var (watcher, events) = Start(await LayoutAsync(await RepositoryAsync()));
-        var before = Assert.Single(watcher.WatchersForTest);
+        var root = watcher.Roots[^1];
+        var before = Assert.Single(watcher.WatchersForTest, item => item.Path == root);
         Exception error = terminal ? new IOException("simulated terminal error") : new InternalBufferOverflowException();
 
         RaiseError(before, error);
         var kinds = await events.WaitForAsync(RepositoryChangeKind.Full);
 
         Assert.Equal(RepositoryChangeKind.Full, kinds);
-        var after = Assert.Single(watcher.WatchersForTest);
+        var after = Assert.Single(watcher.WatchersForTest, item => item.Path == root);
         Assert.Equal(!terminal, ReferenceEquals(before, after));
     }
 
@@ -566,7 +566,7 @@ public sealed class RepositoryWatcherTests : IDisposable
             _watchers.Add(watcher);
             watcher.Changed += (_, _) => Interlocked.Increment(ref counts[index]);
             watcher.Start();
-            var root = watcher.Roots[0];
+            var root = watcher.Roots[^1];
             var disposeAt = round % 8;
             Task? disposing = null;
 
@@ -574,7 +574,7 @@ public sealed class RepositoryWatcherTests : IDisposable
             {
                 if (error == disposeAt)
                     disposing = Task.Run(watcher.Dispose);
-                var failed = watcher.WatchersForTest.SingleOrDefault();
+                var failed = watcher.WatchersForTest.SingleOrDefault(item => item.Path == root);
                 if (failed is null)
                     break;
                 try
@@ -587,14 +587,7 @@ public sealed class RepositoryWatcherTests : IDisposable
                     break;
                 }
                 Assert.True(
-                    SpinWait.SpinUntil(
-                        () =>
-                        {
-                            var current = watcher.WatchersForTest;
-                            return current.Count == 0 || !ReferenceEquals(current[0], failed);
-                        },
-                        TimeSpan.FromSeconds(5)
-                    ),
+                    SpinWait.SpinUntil(() => !watcher.WatchersForTest.Contains(failed), TimeSpan.FromSeconds(5)),
                     $"round {index}: the failed watcher was neither restarted nor removed within 5 s"
                 );
             }

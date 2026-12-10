@@ -49,7 +49,7 @@ public sealed class RepositoryWatcher : IDisposable
         }
         _privateRefPrefixes = [.. _options.PrivateRefPrefixes];
 
-        Roots = RepositoryChangeClassifier.WatchRoots(layout);
+        Roots = [.. RepositoryChangeClassifier.WatchRoots(layout).Select(root => root.Path)];
         UsesPolling = forcePolling || RepositoryChangeClassifier.RequiresPolling(layout);
         _debouncer = new ChangeDebouncer(_options.Debounce, Raise);
     }

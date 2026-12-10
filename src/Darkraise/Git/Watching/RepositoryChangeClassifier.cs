@@ -25,30 +25,32 @@ internal static class RepositoryChangeClassifier
         return RepositoryChangeKind.None;
     }
 
-    // The work tree, the git dir and the common dir, minus any that another one already contains: one root
-    // for an ordinary repository, two for a linked worktree or a submodule (whose git dir lies elsewhere).
-    internal static IReadOnlyList<string> WatchRoots(RepositoryLayout layout)
+    // The work tree first, always its own root even when it holds the git dir, so its events can be filtered apart
+    // from the git dir's; then the common dir and the git dir, minus one the other contains.
+    internal static IReadOnlyList<WatchRoot> WatchRoots(RepositoryLayout layout)
     {
         ArgumentNullException.ThrowIfNull(layout);
 
-        var roots = new List<string>(3);
-        foreach (var candidate in new[] { layout.WorkTree, layout.CommonDir, layout.GitDir })
+        var roots = new List<WatchRoot>(3);
+        if (layout.WorkTree is { } workTree)
+            roots.Add(new WatchRoot(Path.TrimEndingDirectorySeparator(workTree), WatchRootKind.WorkTree));
+        var gitRoots = new List<string>(2);
+        foreach (var candidate in new[] { layout.CommonDir, layout.GitDir })
         {
-            if (candidate is null)
-                continue;
             // Roots keep the platform's own separators, because FileSystemWatcher needs a real path off Windows;
             // only the containment checks compare normalized forms.
             var root = Path.TrimEndingDirectorySeparator(candidate);
-            if (roots.Any(existing => TryRelative(Normalize(root), existing, out _)))
+            if (gitRoots.Any(existing => TryRelative(Normalize(root), existing, out _)))
                 continue;
-            roots.RemoveAll(existing => TryRelative(Normalize(existing), root, out _));
-            roots.Add(root);
+            gitRoots.RemoveAll(existing => TryRelative(Normalize(existing), root, out _));
+            gitRoots.Add(root);
         }
+        roots.AddRange(gitRoots.Select(root => new WatchRoot(root, WatchRootKind.Git)));
         return roots;
     }
 
     // FileSystemWatcher is unreliable on UNC shares, \\wsl$ and mapped network drives.
-    internal static bool RequiresPolling(RepositoryLayout layout) => WatchRoots(layout).Any(root => IsNetworkPath(root));
+    internal static bool RequiresPolling(RepositoryLayout layout) => WatchRoots(layout).Any(root => IsNetworkPath(root.Path));
 
     internal static bool IsNetworkPath(string path, Func<string, DriveType>? driveType = null)
     {
@@ -231,3 +233,11 @@ internal static class RepositoryChangeClassifier
         return false;
     }
 }
+
+internal enum WatchRootKind
+{
+    WorkTree,
+    Git,
+}
+
+internal readonly record struct WatchRoot(string Path, WatchRootKind Kind);
