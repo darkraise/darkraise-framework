@@ -2,7 +2,6 @@ using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Net.Security;
 using System.Security.Authentication;
-using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using Darkraise.Data.Drivers.Postgres.Protocol;
 
@@ -53,11 +52,7 @@ internal static class TlsNegotiation
     // True when the validation the options ask for accepts the certificate with these errors.
     private static bool Accepts(PostgresSourceOptions options, SslPolicyErrors errors) =>
         options.TrustServerCertificate
-        || (
-            options.SslMode == PostgresSslMode.VerifyCA
-                ? (errors & ~SslPolicyErrors.RemoteCertificateNameMismatch) == SslPolicyErrors.None
-                : errors == SslPolicyErrors.None
-        );
+        || CertificateValidation.Validate(errors, checkHostName: options.SslMode != PostgresSslMode.VerifyCA, out _);
 
     private static async ValueTask<byte> RequestAsync(
         Stream network,
@@ -102,8 +97,9 @@ internal static class TlsNegotiation
         CancellationToken cancellationToken
     )
     {
-        X509Certificate2Collection? roots =
-            options.TrustServerCertificate || options.RootCertificate is null ? null : LoadRoots(options.RootCertificate);
+        X509Certificate2Collection? roots = options.TrustServerCertificate
+            ? null
+            : CertificateValidation.LoadRoots(options.RootCertificate, "Root Certificate");
         SslPolicyErrors rejected = SslPolicyErrors.None;
         bool wasRejected = false;
         var authentication = new SslClientAuthenticationOptions
@@ -124,13 +120,7 @@ internal static class TlsNegotiation
         };
         if (roots is not null)
         {
-            var policy = new X509ChainPolicy
-            {
-                TrustMode = X509ChainTrustMode.CustomRootTrust,
-                RevocationMode = X509RevocationMode.NoCheck,
-            };
-            policy.CustomTrustStore.AddRange(roots);
-            authentication.CertificateChainPolicy = policy;
+            authentication.CertificateChainPolicy = CertificateValidation.ChainPolicy(roots);
         }
 
         var tls = new SslStream(network, leaveInnerStreamOpen: false);
@@ -180,39 +170,7 @@ internal static class TlsNegotiation
         finally
         {
             // PostgreSQL 9.5 and later never renegotiate, so the roots are not needed after the handshake.
-            if (roots is not null)
-            {
-                foreach (X509Certificate2 root in roots)
-                {
-                    root.Dispose();
-                }
-            }
+            CertificateValidation.DisposeRoots(roots);
         }
-    }
-
-    private static X509Certificate2Collection LoadRoots(string path)
-    {
-        var roots = new X509Certificate2Collection();
-        try
-        {
-            roots.ImportFromPemFile(path);
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or CryptographicException)
-        {
-            throw new DatabaseConnectionException(
-                "The Root Certificate file could not be read as PEM certificates.",
-                isTransient: false,
-                outcomeUnknown: false,
-                e
-            );
-        }
-
-        return roots.Count > 0
-            ? roots
-            : throw new DatabaseConnectionException(
-                "The Root Certificate file holds no PEM certificate.",
-                isTransient: false,
-                outcomeUnknown: false
-            );
     }
 }

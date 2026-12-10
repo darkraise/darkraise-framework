@@ -3406,9 +3406,17 @@ public sealed partial class GifCodecQaAcceptanceTests
             Assert.Contains(id, now);
             JsonElement current = rows.EnumerateArray().Single(r => r.GetProperty("id").GetString() == id);
             // Structural, not raw text: a Windows checkout's CRLF differs from git show's LF.
-            Assert.True(JsonElement.DeepEquals(oldRow, current), $"{id}: {current.GetRawText()}");
+            Assert.True(SameRowExceptPendingManaged(oldRow, current), $"{id}: {current.GetRawText()}");
         }
     }
+
+    // A row may drop "managed": "pending" once darkraise-bench runs its Darkraise side; nothing else may change.
+    private static bool SameRowExceptPendingManaged(JsonElement old, JsonElement current) =>
+        old.EnumerateObject()
+            .All(p =>
+                p.Name == "managed" && p.Value.ValueEquals("pending") && !current.TryGetProperty("managed", out _)
+                || current.TryGetProperty(p.Name, out JsonElement value) && JsonElement.DeepEquals(p.Value, value)
+            ) && current.EnumerateObject().All(p => old.TryGetProperty(p.Name, out _));
 
     // ===== A26: the NativeAOT checks, run under the JIT here ====================================================================
 

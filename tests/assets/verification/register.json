@@ -856,6 +856,50 @@
       "pathGlob": "fuzz/data-postgres-connstring/**",
       "storage": "git",
       "gate": "commit"
+    },
+    {
+      "id": "fuzz.data-mysql-connstring",
+      "kind": "corpus",
+      "requirementIds": [
+        "R4"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/data-mysql-connstring/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
+      "id": "fuzz.data-mysql-packets",
+      "kind": "corpus",
+      "requirementIds": [
+        "R4"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/data-mysql-packets/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
+      "id": "fuzz.data-mysql-values",
+      "kind": "corpus",
+      "requirementIds": [
+        "R4"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/data-mysql-values/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
+      "id": "fuzz.data-mysql-auth",
+      "kind": "corpus",
+      "requirementIds": [
+        "R4"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/data-mysql-auth/**",
+      "storage": "git",
+      "gate": "commit"
     }
   ]
 }

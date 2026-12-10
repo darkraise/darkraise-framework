@@ -24,7 +24,10 @@ public class DatabaseException : Exception
 
     /// <summary>
     /// True only when the server did not apply the work and the cause can clear by itself, so running the same work
-    /// again may succeed. Inside a transaction a retry replays the whole transaction, not the failed statement.
+    /// again may succeed. Inside an explicit transaction it means the transaction is lost, and a retry replays the whole
+    /// transaction, not the failed statement; one exception is MySQL's lock wait timeout (1205) while the server's
+    /// <c>innodb_rollback_on_timeout</c> is off, after which the transaction survives and the caller rolls it back
+    /// before the replay.
     /// </summary>
     public bool IsTransient { get; }
 

@@ -150,6 +150,82 @@ Worst-case read-buffer memory of one source is `Maximum Pool Size` × `MaxRowByt
 
 **Password normalisation.** SCRAM asks for SASLprep. An ASCII password is sent as it is; a non-ASCII one is normalised to NFKC when the runtime can, and sent unchanged when it cannot (a NativeAOT app with `InvariantGlobalization`), with the Warning `The SCRAM password is not ASCII and this runtime cannot normalise it; it is sent unnormalised, which fails unless it is already in SASLprep form.` An unnormalised password authenticates only when it already equals its SASLprep form. The driver applies NFKC only, not the rest of SASLprep, so a password SASLprep would change in another way (a soft hyphen it removes, a non-ASCII space it maps to U+0020) does not authenticate yet.
 
+## MySQL driver
+
+`MySqlSource` (namespace `Darkraise.Data.Drivers.MySql`) is a client for MySQL 8.4 and 9.7, which are tested; other 8.x and later versions are allowed and untested, and a version below 8 or a MariaDB server is refused at connect. It is built from `MySqlSourceOptions` or from a MySqlConnector-style keyword string (`Server=db;User ID=app;Password=…;SslMode=VerifyFull`), and pools its connections; disposing the source closes them. Parameters are positional (`?`) and binary: every statement the server accepts to prepare is prepared once per connection and executed in the binary protocol; `Default Command Timeout` is 30 s, and `TimeSpan.Zero` means none. MySQL has no `RETURNING`: `RowReader.LastInsertId` reports the id of the first row an `INSERT` added, and `DatabaseServerException.ErrorNumber` carries MySQL's error number.
+
+```csharp
+await using var source = new MySqlSource(options);
+DatabaseConnection connection = await source.OpenConnectionAsync(cancellation);
+await using (connection)
+{
+    await connection
+        .CreateCommand("CREATE TEMPORARY TABLE drt_notes (id INT AUTO_INCREMENT PRIMARY KEY, body TEXT)")
+        .ExecuteAsync(cancellation);
+
+    DatabaseCommand insert = connection.CreateCommand("INSERT INTO drt_notes (body) VALUES (?), (?)");
+    insert.Parameters.Add("first");
+    insert.Parameters.Add("second");
+    RowReader inserted = await insert.ExecuteReaderAsync(cancellation);
+    await using (inserted)
+    {
+        // The id of the first row a multi-row INSERT added, as LAST_INSERT_ID() reports it.
+        firstId = inserted.LastInsertId;
+    }
+
+    DatabaseCommand select = connection.CreateCommand("SELECT id, body FROM drt_notes WHERE id >= ? ORDER BY id");
+    select.Parameters.Add(firstId);
+    RowReader reader = await select.ExecuteReaderAsync(cancellation);
+    await using (reader)
+    {
+        while (await reader.ReadAsync(cancellation))
+            notes.Add($"{reader.GetInt32(0)}: {reader.GetString(1)}");
+    }
+
+    try
+    {
+        await connection.CreateCommand("SELECT * FROM drt_missing").ExecuteAsync(cancellation);
+    }
+    catch (DatabaseServerException error)
+    {
+        // error.ErrorNumber: 1146; error.SqlState: "42S02".
+        // error.Message: "1146 ER_NO_SUCH_TABLE 42S02: Table '<database>.drt_missing' doesn't exist", the
+        // server's text included because 1146 is on the allowlist of texts that quote no value.
+        missing = error;
+    }
+}
+```
+
+**TLS.** The default mode is `Required`: TLS or fail, with the chain and the host name validated against the system trust store, or against the PEM file of `SslCa`, which then replaces the store. MySqlConnector's `Required` and `Preferred` do not validate the certificate; this driver's do, so a stock server's self-signed certificate fails here until `SslCa` names its CA. `VerifyFull` validates the same, `VerifyCA` the chain only, `Preferred` uses TLS when the server offers it (validated) and plaintext when it does not, `None` never asks. `Trust Server Certificate=true` turns validation off, and together with `VerifyCA` or `VerifyFull` it throws `ArgumentException`. TLS 1.2 and 1.3 only; certificate revocation is not checked.
+
+**Authentication.** `caching_sha2_password` and `mysql_native_password` are answered; any other plugin fails naming it, and nothing is sent for it. A full `caching_sha2_password` authentication sends the password in clear only over TLS; without TLS it encrypts it with the server's RSA key, read from `Server RSA Public Key File`, or fetched from the server when `Allow Public Key Retrieval=true` (default false, since a key fetched without TLS can be substituted). The password is sent as UTF-8, without normalisation, and is never logged.
+
+**Limits.** Everything the server declares is checked against `DatabaseLimits` (on `MySqlSourceOptions.Limits`) before the allocation or work it sizes; a violation throws `DatabaseProtocolException` (during the login `DatabaseConnectionException`), names the property, and the connection is evicted.
+
+| Limit | Default | Bounds |
+|---|---|---|
+| `MaxMessageBytes` | 65 MiB | one logical packet, continuation packets included |
+| `MaxRowBytes` | 65 MiB | one row |
+| `MaxFieldBytes` | 64 MiB | one field value |
+| `MaxColumns` | 4,096 | the columns of a result or a prepared statement (MySQL's own limit) |
+| `MaxDrainBytes` | 16 MiB | what returning a connection reads to finish an unread result before it kills the query |
+
+The server's RSA key is bounded by two fixed bounds: its PEM text at 64 KiB and its modulus at 16,384 bits.
+
+**Connection strings.** Keywords and their aliases are MySqlConnector's, matched case-insensitively with spaces ignored; the driver adds five of its own: `Trust Server Certificate`, `Max Auto Prepare` (64), `Include Error Detail`, `Log Parameters` and `Connection Pruning Interval` (10 s). A keyword MySqlConnector has that the driver does not support, or one nobody has, throws `ArgumentException` naming it. Ported strings often carry these, which the driver refuses: `CharSet` (the driver always uses `utf8mb4`), `Allow User Variables` (commands are never rewritten, so `@v` needs no permission), `Convert Zero DateTime` (a zero date always throws), `Treat Tiny As Boolean` (`GetBoolean` and `GetInt16` both read `TINYINT`), and `Load Balance`, `Compress`, `Allow Load Local Infile`, `Connection Protocol`, `Pipe`, `Server SPN` and a server list. No message quotes the string or a value, and `ToString` prints `Password=***`. The driver reads no environment variable and no option file.
+
+**Errors.** A server error is a `DatabaseServerException` with `ErrorNumber`, `SqlState` and, in a batch, `StatementIndex`. By default (`Include Error Detail=false`) `Message` holds the number, its symbol and the SQLSTATE (`1062 ER_DUP_ENTRY 23000`), followed by the server's text only for the errors whose text quotes identifiers and never a value; `Include Error Detail=true` adds the text to every message and fills `MessageText`. `IsTransient` is true for a deadlock (1213) and a lock wait timeout (1205); `OutcomeUnknown` is true when the server ended the session (1053, 4031) or the connection broke after the command was written. A server's `LOCAL INFILE` request breaks the connection: the driver never opens a file a server names.
+
+**Values.** `DateTimeOffset` belongs in a `DATETIME` column: MySQL has no type for an offset, so a `DateTimeOffset` parameter is stored as its UTC wall clock, `GetDateTimeOffset` reads `DATETIME` with offset zero, and it refuses a `TIMESTAMP` column, which the server converts through the session `time_zone`. The text protocol writes a `FLOAT` with at most six significant digits while the binary protocol sends its four bytes, so a `FLOAT` read from a statement the server refuses to prepare (error 1295), which runs through the text protocol, can differ from the same value read through a prepared command. Zero and partial dates throw `InvalidCastException`.
+
+**Statements after a failure.** MySQL runs every statement of a batch or a script even after one fails. Outside an explicit transaction a batch of two or more statements, and every script, runs in a transaction of the driver's own (the wrap), committed when every statement succeeded and rolled back otherwise, so it is all-or-nothing for DML. DDL commits implicitly in MySQL, so a batch or script holding DDL is not all-or-nothing: a later failure reports `OutcomeUnknown` true. The wrap's locks are held until the caller has read the results, unlike PostgreSQL's implicit transaction. Inside an explicit transaction there is no wrap: the statements after a failed one still run, where PostgreSQL aborts the whole transaction, and the caller's savepoint or rollback undoes them.
+
+**Transactions.** A caller's `START TRANSACTION`, `BEGIN` or `COMMIT AND CHAIN` inside a driver transaction ends it ("ended by the caller") once the transaction has read or written; as its first statement it silently replaces the driver's transaction with one at the session's default isolation level, which is unsupported. An XA branch the caller prepared outlives the connection by MySQL's design; one left started makes the return's `ROLLBACK` fail, which closes the connection.
+
+**Prepared statements.** Each connection keeps up to `Max Auto Prepare` (64) prepared statements, least recently used closed first; a parameterless statement the server refuses to prepare runs through the text protocol. Every distinct parameterless query takes a slot too, so size `Max Auto Prepare` times the pool size against the server's `max_prepared_stmt_count` (16,382 by default); on error 1461 the driver closes the older half of its cache and prepares again.
+
+**Pooling and state.** A connection that ran anything is reset with `COM_RESET_CONNECTION` before its next use, in the same write as the next renter's first command, and its session setup runs again. The reset is not narrower because the server does not report four session changes: `SELECT @v := 1`, `HANDLER … OPEN`, the one-shot `SET TRANSACTION ISOLATION LEVEL` and `session_track_state_change=OFF`. Prepared statements therefore last one rent, and `LAST_INSERT_ID()` does not carry over to the next renter. As with PostgreSQL, an idle connection keeps what its last session left until its next use: `GET_LOCK`, `LOCK TABLES` (which blocks every other session's statements on those tables, not only code that asks for a named lock) and `LOCK INSTANCE FOR BACKUP` stay held, so release a backup lock before returning the connection. With no `Database` in the options, a renter that turns `session_track_schema` off and then changes the database leaves that database selected for the next renter. `Connection Reset=false` skips the reset. The design writes several commands in one write throughout, so the driver needs a direct server connection; proxies are untested.
+
 ## Model
 
 A context declares its entity types and configures them as an EF Core 10 context does; `UsePostgres` selects the provider. The model is built once per context type and provider, by the first operation that needs it, from conventions, data annotations and `OnModelCreating`, and is never rebuilt for a new context:
