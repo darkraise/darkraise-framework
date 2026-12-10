@@ -244,6 +244,22 @@ public sealed class FbxReaderTests
     }
 
     [Fact]
+    public void AGeometricChild_LeavesTheNextModelsNodeAndMeshItsOwn()
+    {
+        byte[] file = Scene(
+            [Model(1, "First", "Mesh", Vector("GeometricTranslation", 0, 0, 7)), QuadMesh(), Model(3, "Second"), QuadMesh(4)],
+            [(1, 0, null), (2, 1, null), (3, 0, null), (4, 3, null)]
+        );
+
+        Model model = Read(file);
+
+        Assert.Equal(["First", "Second", null], model.Nodes.Select(node => node.Name));
+        Assert.NotNull(model.Nodes[1].Mesh);
+        Assert.Equal(0, model.Nodes[2].Parent);
+        Assert.NotNull(model.Nodes[2].Mesh);
+    }
+
+    [Fact]
     public void AZUpFileInCentimetres_GetsAConversionRoot_ToYUpMetres()
     {
         FbxRecord zUp = Properties70(
@@ -369,7 +385,7 @@ public sealed class FbxReaderTests
     }
 
     [Fact]
-    public void Skins_Animation_AndCameras_AreReported_AndTheModelLoads()
+    public void Cameras_AndBlendShapes_AreReported_AndASkinWithoutBones_AndAStackWithoutCurves_AddNothing()
     {
         byte[] file = Scene(
             [
@@ -377,16 +393,19 @@ public sealed class FbxReaderTests
                 QuadMesh(),
                 Model(3, "Eye", "Camera"),
                 new FbxRecord("Deformer", 40L, "Skin\0\u0001Deformer", "Skin"),
+                new FbxRecord("Deformer", 41L, "Smile\0\u0001Deformer", "BlendShape"),
                 new FbxRecord("AnimationStack", 50L, "Walk\0\u0001AnimStack", ""),
             ],
-            [(1, 0, null), (2, 1, null), (3, 0, null), (40, 2, null), (50, 0, null)]
+            [(1, 0, null), (2, 1, null), (3, 0, null), (40, 2, null), (41, 2, null), (50, 0, null)]
         );
 
         Model model = Read(file);
 
         Assert.Single(model.Meshes);
+        Assert.Empty(model.Skins);
+        Assert.Empty(model.Animations);
         Assert.Equal(
-            [ModelLoadNoteKind.SkippedCamera, ModelLoadNoteKind.SkippedSkin, ModelLoadNoteKind.SkippedAnimation],
+            [ModelLoadNoteKind.SkippedCamera, ModelLoadNoteKind.SkippedMorphTargets],
             model.Report.Notes.Select(note => note.Kind)
         );
     }

@@ -13,11 +13,21 @@ internal static class FbxTransforms
     private const float Degrees = MathF.PI / 180;
 
     /// <summary>The node's local transform and the geometric transform of its geometry.</summary>
-    public static (Matrix4x4 Local, Matrix4x4 Geometric) Of(FbxProperties properties)
+    public static (Matrix4x4 Local, Matrix4x4 Geometric) Of(FbxProperties properties) =>
+        (Local(properties, null), Geometric(properties));
+
+    /// <summary>The node's static translation, Euler rotation in degrees and scale: the values an animation replaces.</summary>
+    public static FbxLocal LocalValues(FbxProperties properties) =>
+        new(
+            properties.Vector("Lcl Translation", Vector3.Zero),
+            properties.Vector("Lcl Rotation", Vector3.Zero),
+            properties.Vector("Lcl Scaling", Vector3.One)
+        );
+
+    /// <summary>The node's local transform, with <paramref name="values"/> in place of its own when given.</summary>
+    public static Matrix4x4 Local(FbxProperties properties, FbxLocal? values)
     {
-        Vector3 translation = properties.Vector("Lcl Translation", Vector3.Zero);
-        Vector3 rotation = properties.Vector("Lcl Rotation", Vector3.Zero);
-        Vector3 scale = properties.Vector("Lcl Scaling", Vector3.One);
+        (Vector3 translation, Vector3 rotation, Vector3 scale) = values ?? LocalValues(properties);
         bool active = properties.Bool("RotationActive", false);
         Vector3 pre = active ? properties.Vector("PreRotation", Vector3.Zero) : Vector3.Zero;
         Vector3 post = active ? properties.Vector("PostRotation", Vector3.Zero) : Vector3.Zero;
@@ -39,13 +49,13 @@ internal static class FbxTransforms
             * rotationPivot
             * rotationOffset
             * Matrix4x4.CreateTranslation(translation);
-
-        Matrix4x4 geometric =
-            Matrix4x4.CreateScale(properties.Vector("GeometricScaling", Vector3.One))
-            * Euler(properties.Vector("GeometricRotation", Vector3.Zero), 0)
-            * Matrix4x4.CreateTranslation(properties.Vector("GeometricTranslation", Vector3.Zero));
-        return (local, geometric);
+        return local;
     }
+
+    private static Matrix4x4 Geometric(FbxProperties properties) =>
+        Matrix4x4.CreateScale(properties.Vector("GeometricScaling", Vector3.One))
+        * Euler(properties.Vector("GeometricRotation", Vector3.Zero), 0)
+        * Matrix4x4.CreateTranslation(properties.Vector("GeometricTranslation", Vector3.Zero));
 
     /// <summary>
     /// The rotation of Euler angles in degrees, in the FBX rotation order <paramref name="order"/>: 0 XYZ (X applied
@@ -115,6 +125,21 @@ internal static class FbxTransforms
         return transform;
     }
 
+    /// <summary>
+    /// The matrix as translation, rotation and scale, the nearest when it shears: what an animated node's channels need.
+    /// </summary>
+    public static NodeTransform DecomposeLoosely(Matrix4x4 matrix)
+    {
+        if (Decompose(matrix) is { } exact)
+            return exact;
+        return Matrix4x4.Decompose(matrix, out Vector3 scale, out Quaternion rotation, out Vector3 translation)
+            ? new NodeTransform(translation, Quaternion.Normalize(rotation), scale)
+            : NodeTransform.Identity with
+            {
+                Translation = matrix.Translation,
+            };
+    }
+
     private static Matrix4x4 Inverse(Matrix4x4 translation) => Matrix4x4.CreateTranslation(-translation.Translation);
 
     private static int Axis(long value) => value is >= 0 and <= 2 ? (int)value : -1;
@@ -123,3 +148,6 @@ internal static class FbxTransforms
 
     private static void Set(ref Matrix4x4 matrix, int row, int column, float value) => matrix[row, column] = value;
 }
+
+/// <summary>A node's translation, Euler rotation in degrees and scale, as its <c>Lcl</c> properties hold them.</summary>
+internal readonly record struct FbxLocal(Vector3 Translation, Vector3 Rotation, Vector3 Scale);
