@@ -80,8 +80,25 @@ replaces the colour), roughness `1 − √Shininess / 10`, metalness `Reflection
 or, when that is 0 or 1, `Opacity`, emissive `EmissiveColor × EmissiveFactor`; alpha below 1, or a texture on the
 transparency, blends. Textures on the diffuse colour, the normal map or bump, and the emissive colour fill their
 slots; any other is reported. A texture's image is its `Video`'s embedded content, or else the file at its relative
-path, else its file name beside the model; a missing one is reported. Skins, animation stacks, blend shapes, cameras,
-lights and curve geometry are reported and not loaded.
+path, else its file name beside the model; a missing one is reported. Blend shapes, cameras, lights and curve geometry
+are reported and not loaded.
+
+A geometry's `Skin` deformer is a `ModelSkin`: a joint per cluster whose bone is a model, its inverse bind matrix the
+cluster's `Transform`, which the file stores in the bone's space (the bone's bind matrix inverted times the mesh's),
+although the FBX SDK presents it globally, as Blender reads it. Each control point keeps its strongest four weights,
+normalised (`ReducedInfluences` when it had more); a control point no cluster weighs follows the mesh's node, added as
+a joint with an identity inverse bind matrix.
+
+Each `AnimationStack` is a clip, named as the stack, starting at 0 at the stack's start. Its layers blend in order: the
+first is the base; an override layer moves each value towards its own by its weight (an axis it has no curve for
+towards its curve node's default), an additive one adds its value times its weight, or for scale multiplies; a muted
+layer is skipped, and when any layer is solo only solo layers count. Curves on `Lcl Translation`, `Lcl Rotation` and
+`Lcl Scaling` evaluate as the SDK does: a constant key holds its value (or the next one's), a linear key runs straight,
+a cubic key is a Bézier segment along its stored slopes, with its weights when it is weighted, and a TCB key takes its
+slopes from tension, continuity and bias. Each animated node is sampled through its whole transform (pivots, pre- and
+post-rotation, rotation order) at its keys' times and every 1/30 s where a curve is cubic, and each sample is
+decomposed into translation, rotation and scale, which linear channels join; animation of any other property is
+reported.
 
 ## Rendering a model
 
@@ -153,12 +170,12 @@ draws the skeleton over the model with `ShowSkeleton`. `ModelFacts.Bones` counts
 ## Untrusted input
 
 A read checks every declared size against `ModelLimits` (input and JSON bytes, JSON nesting, nodes, meshes, primitives,
-vertices, indices, buffer and image bytes) before the allocation it sizes, and fails only with a
-`FileFormatException`: `ModelLimitExceededException` past a limit, `MalformedFileException` for a broken file,
-`UnsupportedFormatException` for another glTF version or an ASCII or non-7 FBX file. An FBX read also caps its records
-(`MaxRecords`) and their nesting, charges every array's declared size to the buffer bytes before it is inflated, and
-breaks a cycle of parent connections. An OBJ read also checks each pool of positions, texture
-coordinates and normals against the vertex limit and the corners of each face against the index limit as it reads
-them. A glTF URI resolves only as a relative path: a scheme, a drive or a leading slash is refused before the resolver
-is called. A read checks its `CancellationToken` in every loop. Readers
-are stateless and safe to call from several threads at once.
+vertices, indices, buffer and image bytes) before the allocation it sizes, and fails only with a `FileFormatException`:
+`ModelLimitExceededException` past a limit, `MalformedFileException` for a broken file, `UnsupportedFormatException` for
+another glTF version or an ASCII or non-7 FBX file. An FBX read also caps its records (`MaxRecords`) and their nesting,
+charges every array's declared size to the buffer bytes before it is inflated, and breaks a cycle of parent connections;
+an animated node's samples are charged to the buffer bytes before they are made. An OBJ read also checks each pool of
+positions, texture coordinates and normals against the vertex limit and the corners of each face against the index limit
+as it reads them. A glTF URI resolves only as a relative path: a scheme, a drive or a leading slash is refused before
+the resolver is called. A read checks its `CancellationToken` in every loop. Readers are stateless and safe to call from
+several threads at once.
