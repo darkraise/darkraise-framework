@@ -5,7 +5,7 @@
 
 | # | Item | Assigned | Acceptance | State | Note |
 |---|---|---|---|---|---|
-| 1 | DDS textures | DDS textures | R45, R46 | open | - |
+| 1 | DDS textures | DDS textures | R45, R46 | doing | design in chat 2026-12-10 (session 30), covered by the programme spec; framework 35170eefa (DdsCodec), 0d59fda43 (conformance dds and dds-rounding, Pillow 12.1.1); remaining: hand tests, fuzz target, AOT check, README, app R46 |
 | 2 | SVG preview | SVG preview | R47, R48 | open | - |
 | 3 | Audio decoding | Audio decoding | R49 | open | - |
 | 4 | Audio playback and waveform | Audio playback and waveform | R50, R51 | open | - |
