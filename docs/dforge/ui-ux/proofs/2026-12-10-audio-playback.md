@@ -72,3 +72,35 @@ preview pane plays the selected audio file and the grid shows waveform thumbnail
 
 A 10-minute Ogg, an 8 kHz 8-bit mono WAV, a 6-channel WAV, a silent file, a 10 ms file, an MP3 of unknown length, a
 corrupt file, and a file with a long name.
+
+## Results
+
+Walked 2026-12-10 on framework commits `5640dda4d`..`2e9d337e7` and app commits `9cc366e` and `d9bad10`. The demo page
+"WaveformView" in its seven capture states, dark and light, under `.dforge/ui-ux/audio-playback/demo/` (14 pictures; opened: playing dark,
+states light, and the board states at 1280x800 dark), and the app's boards `audio-wav` (the stereo WAV with the playhead
+at 3.4 s, moved by the capture's new `audio=<seconds>` step), `audio-ogg`, `audio-mp3`, `audio-failed` (a 48-byte
+`click.wav`) and `audio-grid` (the Audio kind filter) at both sizes and themes under `.dforge/ui-ux/audio-playback/<size>-<theme>/` (20 pictures;
+opened: audio-wav at 1280x800 dark and 800x600 dark, the 1280x800 light board). Tests: the framework's
+`WaveformPeaksTests`, `AudioPreviewProviderTests`, `AudioPlayerTests`, `WaveformViewTests`, `AudioDocumentationTests`
+and the AOT check registry (111 and 11 passed in the core hosts, filtered), and the app's suite (172 passed). No live
+walk and no audible playback (owner rule: no visible app run without asking); one silent real-device probe of the
+player passed while it was built.
+
+| ID | Verdict | Evidence | Note |
+|---|---|---|---|
+| UI-1 | pass | .dforge/ui-ux/audio-playback/demo/default_comfortable_dark_151_WaveformView__playing.png, .dforge/ui-ux/audio-playback/1280x800-dark/audio-wav.png, ThePlayedPart_IsPrimary_AndTheRestMuted, ThePlayhead_IsALineAtThePosition, TheCaption_ShowsPositionLengthAndFormat, AnUnknownLength_IsADash_WhileReading, Times_AreMinutesSecondsAndTenths, TheFormat_NamesRateChannelsBitRateAndCodec | the caption's right text is trimmed with an ellipsis when the view is narrower than both texts (open item 175) |
+| UI-2 | pass | .dforge/ui-ux/audio-playback/demo/default_comfortable_light_151_WaveformView__states.png, .dforge/ui-ux/audio-playback/demo/default_comfortable_dark_151_WaveformView__empty.png, .dforge/ui-ux/audio-playback/demo/default_comfortable_dark_151_WaveformView__reading.png, .dforge/ui-ux/audio-playback/demo/default_comfortable_dark_151_WaveformView__failed.png, .dforge/ui-ux/audio-playback/demo/default_comfortable_dark_151_WaveformView__worst-case.png, AStateWithoutAWaveform_SaysSo, Silence_IsALineAPixelHigh, WithNoDevice_SpaceIsLeft_AndTheCaptionSaysSo | the no-device caption is proven by the test only, with no capture (open item 176) |
+| UI-3 | pass | the 14 demo pictures | play or pause, loop and volume in the playground; one capture per state |
+| UI-4 | pass | .dforge/ui-ux/audio-playback/1280x800-dark/audio-wav.png, .dforge/ui-ux/audio-playback/800x600-dark/audio-wav.png, .dforge/ui-ux/audio-playback/1280x800-light/audio-ogg.png, AnAudioFile_OnceRead_ShowsItsDuration_Format_SampleRate_Channels_AndBitRate, AnUncompressedFile_ShowsItsBitsPerSample_AndAFileOfUnknownLength_SaysSo | auto-play is a switch labelled "Auto-play" rather than an icon toggle, since an off text toggle read as a plain label; at 800x600 the bar wraps to two rows |
+| UI-5 | pass | .dforge/ui-ux/audio-playback/1280x800-light/audio-grid.png, CanPreview_AudioOnly, APreview_IsTwiceAsWideAsItIsHigh, AStereoFile_HasALanePerChannel, AFileNoDecoderReads_FailsAsUnsupported, Glyph_IsNoneForAnImageAModelOrAnAudioFile_AndAFileOtherwise | `click.wav` shows the broken-image tile, the others their waveform |
+| UI-6 | pass | the four boards | read from the code: the view and the bar use tokens; the thumbnails' grey is the one fixed colour, as decided |
+| UX-1 | pass | Space_PlaysAndPausesThePlayer, TheEnd_PausesThere_AndPlayingAgainStartsOver, Looping_WrapsToTheStart_WithoutAGap | read from the code: the bar's play button's icon and tip follow `PlaybackChanged`; Space acts while the waveform has the focus, as the model view's Space does |
+| UX-2 | pass | APoint_MapsToTheFrameUnderIt, ADrag_SeeksThePlayerOnRelease_Only, Keys_MoveByFiveSeconds_AndToEitherEnd, Seeking_WhilePlaying_DropsWhatWasQueued | |
+| UX-3 | pass | AutoPlay_IsKeptAndWritten_AndTheVolume_IsClamped_AndWrittenOnlyWhenAsked, TheSettings_SurviveTheirJson, Playing_FillsTheBuffer_AtTheVolume, TheVolume_IsKeptBetweenSilenceAndFull | the tip reads "Volume 80 %"; a drag writes the settings once, on release |
+| UX-4 | pass | Disposing_ClosesTheOutput_AndTheStream | read from the code (`ShellView.Audio.cs`): every change of the previewed asset and the view's cleanup dispose the player before anything else |
+| UX-5 | pass | ANewDefaultDevice_TakesOverFromTheFrameHeard, TheDeviceIsNotCheckedMoreOftenThanItsInterval, ALostDevice_IsReopened_AtTheFrameHeard, WithNoDevice_PlayIsRefused_UntilOneAppears, ADeviceThatGoesAway_PausesWhereItWas | the app's play button is disabled with the tip "No audio output device" in that state (read from the code); the player polls every 10 ms instead of waiting on WASAPI's event (open item 177) |
+| UX-6 | pending | — | no keyboard walk without a live run; the waveform is focusable and draws its focus ring in the demo (read from the code) |
+| OP-1 | pass | Cancelling_StopsTheRead, ALongStream_KeepsItsPeaks, AFrame_RepaintsOnlyWhenThePlayheadMoves, Load_ReadsTheWaveform_AndOpensAStreamAtTheStartForThePlayer | read from the code: both streams are opened and the peaks computed in `Task.Run` with the selection's token; only `AudioPlayer`'s constructor runs on the UI thread |
+| OP-2 | pass | Playing_FillsTheBuffer_AtTheVolume, the silent real-device probe | not measured for underruns on the dev host beyond the probe |
+
+UI proof: pending — the judge round is deferred to M8 (profile decision 2026-12-09).
