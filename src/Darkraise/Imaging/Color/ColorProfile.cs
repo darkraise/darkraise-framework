@@ -6,13 +6,27 @@ namespace Darkraise.Imaging.Color;
 /// <summary>The colour space of a profile's device values, or of its connection space.</summary>
 public enum ColorSpaceClass : byte
 {
+    /// <summary>Red, green and blue.</summary>
     Rgb,
+
+    /// <summary>One gray channel.</summary>
     Gray,
+
+    /// <summary>Cyan, magenta, yellow and black ink.</summary>
     Cmyk,
+
+    /// <summary>CIE L*a*b*.</summary>
     Lab,
+
+    /// <summary>CIE XYZ.</summary>
     Xyz,
 }
 
+/// <summary>
+/// A colour profile: a built-in (<see cref="SRgb"/>, <see cref="AdobeRgbCompatible"/>, <see cref="DisplayP3"/>,
+/// <see cref="LabD50"/>) or an ICC v2 or v4 profile read by <see cref="Parse"/>. <see cref="ColorTransform.Create"/>
+/// converts between any two.
+/// </summary>
 public sealed class ColorProfile
 {
     // Before the built-ins below: static fields are initialised in the order they are written.
@@ -133,11 +147,19 @@ public sealed class ColorProfile
         return written;
     }
 
+    /// <summary>
+    /// The profile's identity: a built-in's name, or for a parsed profile an id derived from its bytes, so two
+    /// parses of the same bytes have equal ids.
+    /// </summary>
     public ColorProfileId Id { get; }
+
+    /// <summary>The profile's description: its <c>desc</c> tag for a parsed profile.</summary>
     public string Description { get; }
 
     /// <summary>The colour space of the profile's device values.</summary>
     public ColorSpaceClass ColorSpace { get; }
+
+    /// <summary>The bytes a parsed profile was read from; empty for a built-in, whose bytes <see cref="ToIcc"/> writes.</summary>
     public ReadOnlyMemory<byte> IccBytes { get; } // empty for built-ins
 
     /// <summary>The ICC version the profile declares: 4.4 for a built-in.</summary>
@@ -230,6 +252,7 @@ public sealed class ColorProfile
 
     // Canonical built-ins (canon #1): stable ids so cross-stage references and .dfp resolve. They carry
     // synthetic matrices and no ICC bytes; the ids stay byte-stable (doc 03).
+    /// <summary>sRGB (IEC 61966-2-1): its primaries and its piecewise transfer function.</summary>
     public static readonly ColorProfile SRgb = new(
         ColorProfileId.SRgb,
         "sRGB IEC61966-2.1",
@@ -241,6 +264,7 @@ public sealed class ColorProfile
 
     // Adobe RGB (1998) is the one built-in whose transfer function is NOT sRGB's: the specification
     // states 2 + 51/256 = 2.19921875, not the 2.2 it is usually rounded to.
+    /// <summary>Adobe RGB (1998) compatible: its primaries and a gamma of 563/256.</summary>
     public static readonly ColorProfile AdobeRgbCompatible = new(
         new ColorProfileId("Adobe RGB (1998) compatible"),
         "Adobe RGB (1998) compatible",
@@ -252,6 +276,7 @@ public sealed class ColorProfile
 
     // Display P3 shares sRGB's transfer function and differs only in its primaries. Giving it a pure
     // gamma here would be invisible in a round trip and wrong in each single direction.
+    /// <summary>Display P3: the DCI-P3 primaries with a D65 white and sRGB's transfer function.</summary>
     public static readonly ColorProfile DisplayP3 = new(
         new ColorProfileId("Display P3"),
         "Display P3",

@@ -1,7 +1,15 @@
 namespace Darkraise.Imaging.Color;
 
+/// <summary>Conversions between RGB and HSL, and Rec. 601 luma, on values in 0..1.</summary>
 public static class HslMath
 {
+    /// <summary>Converts RGB to hue in degrees (0 up to 360), saturation and lightness in 0..1.</summary>
+    /// <param name="r">Red.</param>
+    /// <param name="g">Green.</param>
+    /// <param name="b">Blue.</param>
+    /// <param name="h">The hue in degrees; 0 for a gray.</param>
+    /// <param name="s">The saturation; 0 for a gray.</param>
+    /// <param name="l">The lightness.</param>
     public static void RgbToHsl(float r, float g, float b, out float h, out float s, out float l)
     {
         float mx = System.Math.Max(r, System.Math.Max(g, b)),
@@ -22,6 +30,13 @@ public static class HslMath
         h *= 60f;
     }
 
+    /// <summary>Converts hue in degrees, saturation and lightness in 0..1 to RGB.</summary>
+    /// <param name="h">The hue in degrees.</param>
+    /// <param name="s">The saturation.</param>
+    /// <param name="l">The lightness.</param>
+    /// <param name="r">Red.</param>
+    /// <param name="g">Green.</param>
+    /// <param name="b">Blue.</param>
     public static void HslToRgb(float h, float s, float l, out float r, out float g, out float b)
     {
         if (s < 1e-6f)
@@ -52,5 +67,9 @@ public static class HslMath
         return p;
     }
 
+    /// <summary>The Rec. 601 luma of an RGB value: 0.299 R + 0.587 G + 0.114 B.</summary>
+    /// <param name="r">Red.</param>
+    /// <param name="g">Green.</param>
+    /// <param name="b">Blue.</param>
     public static float Luma601(float r, float g, float b) => 0.299f * r + 0.587f * g + 0.114f * b;
 }

@@ -7,6 +7,9 @@ public sealed record ColorProfileLimits
 {
     internal static ColorProfileLimits Default { get; } = new();
 
+    /// <summary>Creates the default limits, changed with an object initializer.</summary>
+    public ColorProfileLimits() { }
+
     /// <summary>The largest profile, in bytes. A larger one fails with <see cref="ImageLimitExceededException"/>.</summary>
     public long MaxProfileBytes { get; init; } = 16_777_216;
 

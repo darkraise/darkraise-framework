@@ -6,6 +6,10 @@ namespace Darkraise.Imaging.Color;
 // One instance per EngineRuntime (doc 03 §Profiles and the ColorEngine): the built-in RGB working
 // profiles, ICC profile loading through ColorProfile.Parse, and a cached transform between
 // profiles. IDisposable so display transforms can own state behind the same type (a no-op today).
+/// <summary>
+/// An engine's colour services: the built-in working profiles, the ICC profiles its documents carry, and cached
+/// transforms between them.
+/// </summary>
 public sealed class ColorEngine : IDisposable
 {
     // What a document's transform has always been: the source's curves, one matrix and the target's curves. Between
@@ -22,6 +26,10 @@ public sealed class ColorEngine : IDisposable
     // profile resolves to sRGB below and its primaries are silently discarded.
     private readonly ConcurrentDictionary<ColorProfileId, ColorProfile> _loaded = new();
 
+    /// <summary>Creates an engine that knows the built-in profiles and has registered none.</summary>
+    public ColorEngine() { }
+
+    /// <summary>The built-in sRGB profile.</summary>
     [SuppressMessage(
         "Performance",
         "CA1822:Mark members as static",
@@ -29,6 +37,7 @@ public sealed class ColorEngine : IDisposable
     )]
     public ColorProfile SRgb => ColorProfile.SRgb;
 
+    /// <summary>The built-in Adobe RGB (1998) compatible profile.</summary>
     [SuppressMessage(
         "Performance",
         "CA1822:Mark members as static",
@@ -36,6 +45,7 @@ public sealed class ColorEngine : IDisposable
     )]
     public ColorProfile AdobeRgbCompatible => ColorProfile.AdobeRgbCompatible;
 
+    /// <summary>The built-in Display P3 profile.</summary>
     [SuppressMessage(
         "Performance",
         "CA1822:Mark members as static",
@@ -43,6 +53,12 @@ public sealed class ColorEngine : IDisposable
     )]
     public ColorProfile DisplayP3 => ColorProfile.DisplayP3;
 
+    /// <summary>
+    /// The transform between the key's two profiles at its pixel format, built once and cached: relative colorimetric
+    /// without black point compensation, the matrix path between two working profiles. An id that is neither a
+    /// built-in nor registered resolves to sRGB.
+    /// </summary>
+    /// <param name="key">The source and target profiles and the pixel format.</param>
     public ColorTransform GetTransform(ColorTransformKey key) => _cache.GetOrAdd(key, Build);
 
     /// <summary>
@@ -107,5 +123,6 @@ public sealed class ColorEngine : IDisposable
     // worse than drawing untagged.
     private ColorProfile Resolve(ColorProfileId id) => TryGetProfile(id, out var profile) ? profile : ColorProfile.SRgb;
 
+    /// <summary>Releases nothing today; display transforms may own state later.</summary>
     public void Dispose() { }
 }

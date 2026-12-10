@@ -5,6 +5,9 @@ namespace Darkraise.Imaging.Resampling;
 /// <summary>How an image is resized.</summary>
 public sealed record ResampleOptions
 {
+    /// <summary>Creates the default options, changed with an object initializer.</summary>
+    public ResampleOptions() { }
+
     /// <summary>The reconstruction filter. The default is <see cref="ResampleFilter.Lanczos3"/>.</summary>
     public ResampleFilter Filter { get; init; } = ResampleFilter.Lanczos3;
 
