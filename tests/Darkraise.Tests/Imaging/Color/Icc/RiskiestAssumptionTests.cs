@@ -6,8 +6,9 @@ using Xunit;
 
 namespace Darkraise.Imaging.Tests.Color.Icc;
 
-// The epic's riskiest assumption, measured before anything is built on it: a CMYK table profile linked to sRGB lands
-// inside the corpus tolerance of LittleCMS on the precise path, and the 17-point fast table inside two 8-bit levels.
+// The epic's riskiest assumption, measured before anything is built on it: the 17-point fast table of a CMYK table
+// profile linked to sRGB lands inside two 8-bit levels of LittleCMS. IccConformanceTests holds the precise path of the
+// same slice to its tolerance.
 [Trait("Category", "Conformance")]
 public sealed class RiskiestAssumptionTests
 {
@@ -15,31 +16,7 @@ public sealed class RiskiestAssumptionTests
 
     private static readonly Lazy<IccCorpus> Corpus = new(IccCorpus.Load);
 
-    public static IEnumerable<TheoryDataRow<string>> PreciseCases() => SliceCases("precise");
-
     public static IEnumerable<TheoryDataRow<string>> FastCases() => SliceCases("fast8");
-
-    [Theory]
-    [MemberData(nameof(PreciseCases))]
-    public void The_precise_path_is_within_32_of_littlecms(string id)
-    {
-        IccCase row = Require(id);
-        ushort[] samples = IccCorpus.ReadSamples(row);
-        ushort[] expected = IccCorpus.ReadExpected(row);
-        Assert.Equal(SliceSamples * 4, samples.Length);
-        Assert.Equal(SliceSamples * 3, expected.Length);
-
-        var device = new float[samples.Length];
-        for (int i = 0; i < samples.Length; i++)
-            device[i] = samples[i] / 65535f;
-        var result = new float[expected.Length];
-        Link(row).Evaluate(device, result, SliceSamples);
-
-        var actual = new int[expected.Length];
-        for (int i = 0; i < actual.Length; i++)
-            actual[i] = ToWord(result[i]);
-        AssertWithin(id, actual, [.. expected.Select(v => (int)v)], samples, (int)Corpus.Value.Tolerance("precise", "u16"));
-    }
 
     [Theory]
     [MemberData(nameof(FastCases))]
@@ -127,15 +104,6 @@ public sealed class RiskiestAssumptionTests
         var source = ColorProfile.Parse(IccCorpus.ReadFile(row.Source));
         var target = ColorProfile.Parse(IccCorpus.ReadFile(row.Target));
         return IccLink.Build(source, target, row.Intent, row.BlackPointCompensation);
-    }
-
-    // LittleCMS's rounding of a float to a 16-bit word: half up, saturated.
-    private static int ToWord(float value)
-    {
-        double d = (value * 65535.0) + 0.5;
-        return d <= 0 ? 0
-            : d >= 65535.0 ? 65535
-            : (int)Math.Floor(d);
     }
 
     private static void AssertWithin(string id, int[] actual, int[] expected, ushort[] samples, int tolerance)
