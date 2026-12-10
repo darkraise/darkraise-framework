@@ -241,14 +241,14 @@ in 32-bit float per channel:
 **Streaming.** `ResamplingSink` resizes what the codec delivers: at `Begin` it reads `ImageHeader.Extent` as the
 source rectangle, builds both axes' weight tables and calls `inner.Begin` with the target size (`Extent` the whole
 target, format, profile and orientation passed on). Each `WriteRows` band is filtered horizontally into
-float rows at the target width. The vertical pass keeps at most seven such rows (`2r + 1` for the widest kernel) at
+float rows at the target width. The sink keeps one source row and at most eight filtered rows at
 any ratio. When the height is kept or enlarged it holds the last `2r + 1` filtered source rows and gathers each
 output row from them. When the height is reduced it holds one accumulator row for each output row still open and
 adds every filtered source row into them with its weight; a source row touches at most `ceil(2r) + 1` output rows,
 and an output row is emitted when the last source row of its support has arrived. Beside those rows the sink holds
 the two weight tables, at most `(2r + 2)·max(W, w)` and `(2r + 2)·max(H, h)` weights, so its memory grows with the
 widths and heights and never with a pixel count or with the ratio: a 65,535×65,535 source resized to 65,535×1 holds
-seven rows. Its buffers come from `CodecBuffers`, each rented once at `Begin`, and return on `Dispose` or after the
+at most eight filtered rows. Its buffers come from `CodecBuffers`, each rented once at `Begin`, and return on `Dispose` or after the
 last row.
 `Resampler.Resize` runs the same code over a `BufferSink`, so both give the same bytes. The token is checked once per
 output row and once per `WriteRows` call. A target width or height below 1 throws `ArgumentOutOfRangeException`; a
@@ -537,7 +537,7 @@ A2. [test, high] A resize to the source's own size returns the source's pixels u
 A3. [test, high] A straight-alpha image whose left half is transparent red (alpha 0) and right half opaque blue, halved in width with `Bilinear`, has no red in any output pixel: colour is weighted by alpha, and a fully transparent output pixel has colour 0.
 A4. [test, high] A `Gray8` checkerboard of single pixels of 0 and 255, halved in both axes with `Box`, gives 128 in every output pixel without `LinearLight` and 188 with it.
 A5. [test, high] `ResamplingSink` delivers the same bytes as `Resampler.Resize` for the same input whether the source rows arrive one at a time, in bands of 7 or in one call, and passes the source's ICC profile and orientation on.
-A6. [test, high] Resizing a streamed 16000×16000 `Rgba8` source to 400×400 with `Lanczos3` through `ResamplingSink` rents under 8 MiB in total, counted through `CodecBuffers`' hooks; the source is 1,024,000,000 bytes. A 4000×16000 `Rgba8` source resized to 4000×4 rents under 4 MiB: at most seven float rows of the target width plus the two weight tables, at any ratio.
+A6. [test, high] Resizing a streamed 16000×16000 `Rgba8` source to 400×400 with `Lanczos3` through `ResamplingSink` rents under 8 MiB in total, counted through `CodecBuffers`' hooks; the source is 1,024,000,000 bytes. A 4000×16000 `Rgba8` source resized to 4000×4 rents under 4 MiB: one source row and at most eight filtered rows of the target width plus the two weight tables, at any ratio.
 A7. [test, neg, high] A planar format, and `LinearLight` on a `Cmyk` or `Lab` format, are refused before any row is read, with `NotSupportedException` and `ArgumentException` from `Resampler.Resize` and with `CodecUnavailableException` from `ResamplingSink.Begin`; a token cancelled inside the inner sink's first `WriteRows` stops the resize with `OperationCanceledException` and the inner sink receives no further call.
 A8. [test, high] The scalar, 128-bit and 256-bit paths of both convolution passes give byte-identical output on every resample corpus case, on the JIT and in the NativeAOT check app.
 A9. [test, high] `ColorProfile.Parse` reads v2 and v4 gray, RGB, CMYK, Lab and XYZ profiles of the input, display, output and colour-space classes with matrix/tone-curve, `lut8`, `lut16`, `lutAToB` and `lutBToA` data, reporting version, class, colour space, connection space, header intent and description; the assertions of the existing `IccProfileReader` tests hold with `Read` replaced by `Parse`, except the two changes §4 states (the over-`MaxTags` exception type, and the gray profile's `kTRC` in place of placeholders).
