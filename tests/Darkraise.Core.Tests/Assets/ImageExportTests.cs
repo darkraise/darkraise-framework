@@ -1,7 +1,10 @@
+using System.Text;
 using Darkraise.Assets;
+using Darkraise.Imaging;
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Svg;
 using Darkraise.IO;
 
 namespace Darkraise.Tests.Assets;
@@ -144,7 +147,7 @@ public sealed class ImageExportTests : IDisposable
                 if (done == 1)
                     cancel.Cancel();
             }),
-            cancel.Token
+            cancellationToken: cancel.Token
         );
 
         Assert.True(result.Cancelled);
@@ -193,6 +196,86 @@ public sealed class ImageExportTests : IDisposable
         {
             foreach (PixelBuffer frame in frames)
                 frame.Dispose();
+        }
+    }
+
+    [Fact]
+    public void AnSvgFile_IsDrawnAtItsIntrinsicSize_AndWrittenWithStraightAlpha()
+    {
+        string source = _folder.WriteText("icon.svg", "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"3\" height=\"2\"/>");
+        string target = _folder.PathOf("out/icon.png");
+
+        ImageExport.WritePng(Codecs, source, 0, target, new HalfRedRasterizer());
+
+        Assert.Equal<byte>([.. Enumerable.Repeat<byte[]>([255, 0, 0, 128], 6).SelectMany(pixel => pixel)], Pixels(target));
+    }
+
+    [Fact]
+    public void AnSvgFile_WithoutARasterizer_FailsAsAnImage()
+    {
+        string source = _folder.WriteText("icon.svg", "<svg xmlns=\"http://www.w3.org/2000/svg\"/>");
+
+        var failure = Assert.Throws<FileFormatException>(() =>
+            ImageExport.WritePng(Codecs, source, 0, _folder.PathOf("icon.png"))
+        );
+
+        Assert.Equal(SvgPreviewProvider.NoRasterizerMessage, failure.Message);
+        Assert.True(ImageExport.IsImageFailure(failure));
+    }
+
+    [Fact]
+    public void AnSvgSlice_IsCutFromTheDrawnDocument()
+    {
+        string source = _folder.WriteText("sheet.svg", "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"4\" height=\"2\"/>");
+        string target = _folder.PathOf("out/sheet_1.png");
+
+        ImageExport.WriteSlices(Codecs, source, 0, [new RectI(2, 0, 2, 2)], [target], new HalfRedRasterizer());
+
+        Assert.Equal(16, Pixels(target).Length);
+    }
+
+    [Fact]
+    public async Task ABatch_DrawsSvgFilesThroughItsRasterizer()
+    {
+        AssetEntry svg = _folder.Write(
+            "ui/icon.svg",
+            Encoding.UTF8.GetBytes("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\"/>"),
+            AssetKind.Image
+        );
+        string output = _folder.PathOf("export");
+
+        ImageBatchResult result = await ImageExport.ExportBatchAsync(
+            Codecs,
+            [svg],
+            output,
+            svgRasterizer: new HalfRedRasterizer()
+        );
+
+        Assert.Equal(1, result.Written);
+        Assert.Equal<byte>([255, 0, 0, 128], Pixels(Path.Combine(output, "ui", "icon.png")));
+    }
+
+    // Every pixel red at half coverage, premultiplied as a rasteriser returns it.
+    private sealed class HalfRedRasterizer : ISvgRasterizer
+    {
+        public IReadOnlySet<string> SupportedElements { get; } = new HashSet<string>(["svg"]);
+
+        public PixelBuffer Rasterize(
+            ReadOnlyMemory<byte> document,
+            SvgDocumentInfo info,
+            SvgRasterRequest request,
+            CancellationToken cancellationToken = default
+        )
+        {
+            PixelBuffer pixels = PixelBuffer.Allocate(request.Width, request.Height, SvgDocument.PixelFormat);
+            for (int y = 0; y < request.Height; y++)
+            {
+                Span<byte> row = pixels.GetRow(0, y);
+                for (int x = 0; x < request.Width; x++)
+                    (row[x * 4], row[(x * 4) + 1], row[(x * 4) + 2], row[(x * 4) + 3]) = (0, 0, 128, 128);
+            }
+
+            return pixels;
         }
     }
 
