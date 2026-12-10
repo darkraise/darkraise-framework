@@ -48,6 +48,9 @@ internal static class Checksum
         return hash.ToString("x16", CultureInfo.InvariantCulture);
     }
 
+    public static string OfBytes(ReadOnlySpan<byte> bytes) =>
+        Mix(OffsetBasis, bytes).ToString("x16", CultureInfo.InvariantCulture);
+
     private static ulong Mix(ulong hash, ReadOnlySpan<byte> bytes)
     {
         foreach (byte b in bytes)

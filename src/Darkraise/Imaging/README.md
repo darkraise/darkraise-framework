@@ -15,7 +15,8 @@ and text from its DirectWrite backend. Raw decoding reaches the engine through `
 | `Darkraise.Imaging.Memory` | `Darkfoto.Engine.Memory` | the memory budget and the scratch file |
 | `Darkraise.Imaging.Diagnostics` | `Darkfoto.Engine.Diagnostics` | engine counters and verification hooks |
 | `Darkraise.Imaging.Tiles` | `Darkfoto.Engine.Tiles` | tiles, tile surfaces, the tile store and pool, masks |
-| `Darkraise.Imaging.Color` | `Darkfoto.Engine.Color` | profiles, the managed ICC reader, transforms, tone curves, white balance |
+| `Darkraise.Imaging.Color` (internals in `.Icc`) | `Darkfoto.Engine.Color` | ICC v2 and v4 profiles, transforms between them at four intents, `ColorConvertingSink`, tone curves, white balance |
+| `Darkraise.Imaging.Resampling` | new | `Resampler`, `ResamplingSink`, `ResampleOptions`, `ResampleFilter` |
 | `Darkraise.Imaging.Kernels` | `Darkfoto.Engine.Kernels` | SIMD kernels and their dispatch |
 | `Darkraise.Imaging.Scheduling` | `Darkfoto.Engine.Scheduling` | the worker pool and its job lanes |
 | `Darkraise.Imaging.Rendering` | `Darkfoto.Engine.Rendering` | parametric content seams |
@@ -487,6 +488,85 @@ using PixelBuffer image = registry.DecodeToBuffer(ByteSource.FromMemory(qoi));
 using var stream = new MemoryStream();
 registry.Encode("qoi", [new EncodeFrame(image)], stream, new QoiEncoderOptions { LinearColorspace = true });
 ```
+
+## Resampling
+
+`Darkraise.Imaging.Resampling` resizes pixels: `Resampler.Resize` a `PixelBuffer`, and `ResamplingSink` the rows a
+decode streams into it, with the same bytes either way. It sits above the codec module, which references neither it
+nor colour management.
+
+- **Filters** (`ResampleOptions.Filter`, default `Lanczos3`): `Nearest`, `Box`, `Bilinear`, `Bicubic` (Catmull-Rom),
+  `Mitchell` (B = C = 1/3) and `Lanczos3`. Each axis is filtered on its own with pixel centres aligned; on
+  minification the kernel is stretched by the ratio, and taps past an edge read the edge pixel. At equal size the
+  pixels are copied unchanged.
+- **Pixels:** every interleaved gray, RGB, CMYK and Lab format at 8 or 16 bits or in float, with or without alpha;
+  a planar format is refused (`Resampler.Supports`). The output keeps the source's format, ICC profile and
+  orientation. Straight alpha is premultiplied for the filter and divided out afterwards; integer results are
+  clamped and rounded half to even, floats keep their overshoot.
+- **Linear light** (`ResampleOptions.LinearLight`, default false) filters colour through the inverse sRGB curve,
+  whatever profile the pixels carry; it is refused for CMYK and Lab. Convert other pixels to sRGB first.
+- **Region:** `ResampleOptions.SourceRegion` resizes one rectangle of the source.
+- **Memory:** the sink holds one source row, at most eight filtered rows and two weight tables, whatever the image's
+  height or the ratio, so a thumbnail of a very large image costs a few rows of the source's width. The horizontal
+  and vertical passes have scalar, 128-bit and 256-bit paths that give the same bytes.
+
+```csharp
+CodecRegistry registry = CodecRegistry.CreateDefault();
+using var buffer = new BufferSink();
+var options = new ResampleOptions { Filter = ResampleFilter.Lanczos3, LinearLight = true };
+using var sink = new ResamplingSink(buffer, new SizeI(64, 48), options);
+registry.Decode(ByteSource.FromMemory(png), new DecodeRequest(), sink);
+using PixelBuffer thumbnail = buffer.TakeBuffer();
+```
+
+Not in this module: resize modes (fit, cover, pad), EXIF orientation as a pixel operation, and planar YCbCr.
+
+## Colour management
+
+`Darkraise.Imaging.Color` reads ICC v2 and v4 profiles and converts pixels between any two. Nothing converts unless
+asked: a decode delivers the file's pixels with the file's profile in `ImageInfo.IccProfile`.
+
+- **Profiles:** `ColorProfile.Parse` reads input, display, output and colour-space profiles of gray, RGB, CMYK, Lab
+  and XYZ data, matrix/tone-curve and lookup-table (`lut8`, `lut16`, `lutAToB`, `lutBToA`) alike, under
+  `ColorProfileLimits` (size and tag count). A malformed profile throws `MalformedFileException`, an unsupported
+  one (a device link, an abstract or named-colour profile, version 5) `UnsupportedFormatException`. The built-ins
+  are `SRgb`, `AdobeRgbCompatible`, `DisplayP3` and `LabD50`; `ToIcc()` writes a built-in as a version 4 profile, and
+  `Parse` of those bytes returns the built-in itself.
+- **Transforms:** `ColorTransform.Create(source, sourceFormat, target, targetFormat, options)` links two profiles at
+  the intent of `ColorConversionOptions` (default relative colorimetric with black point compensation), as Little
+  CMS 2.19.1 does: tables interpolated tetrahedrally, absolute colorimetric scaled by the media white points, black
+  points detected as Little CMS detects them. `CanBeSource` and `CanBeTarget` say whether a profile has a path for a
+  side. Two matrix RGB profiles at 8 or 16 bits take the matrix path; any other 8-bit pair a precomputed table;
+  everything else is evaluated per pixel in float, unclamped for float formats. A format's colour model must match
+  its profile's colour space; alpha is carried.
+- **Applying it:** `ColorConvertingSink` converts what a decode streams, `registry.DecodeToProfile` decodes through
+  it into a buffer, and `ColorConverter.Convert` converts a buffer by its `IccProfile`. A converted buffer carries the
+  target's bytes, or none when the target is the built-in sRGB.
+- **Untagged pixels:** without a usable profile, RGB and gray pixels are taken as sRGB, Lab pixels as D50 Lab, and
+  CMYK pixels are converted with `PixelConverter`'s ink formula as sRGB, unless
+  `ColorConversionOptions.DefaultCmykProfile` names a CMYK profile. A malformed or over-limit profile, one of an
+  unsupported kind, or one whose colour space is not the pixels' is set aside (`IgnoredProfileReason`), unless
+  `StrictProfiles` asks for the exception.
+- **Outcome** (`ColorConvertingSink.Outcome`, or the `out` argument of `DecodeToProfile` and `Convert`): `Converted`,
+  `AlreadyInTarget` (equal profile ids: the colours are unchanged), `AssumedDefault` (no profile), `ProfileIgnored`
+  (an unusable profile) and `FormulaCmyk` (CMYK through the ink formula).
+- **The editor's engine:** `ColorEngine` works in matrix RGB profiles only. Opening a file whose profile cannot be a
+  working profile (a table-based RGB, gray or CMYK profile) converts it to sRGB and reports the `ProfileConverted`
+  warning; an export embeds the document's profile where the codec can carry it.
+
+```csharp
+CodecRegistry registry = CodecRegistry.CreateDefault();
+var options = new ColorConversionOptions { Intent = RenderingIntent.Perceptual };
+using PixelBuffer srgb = registry.DecodeToProfile(
+    ByteSource.FromMemory(jpeg),
+    ColorProfile.SRgb,
+    out ColorConversionOutcome outcome,
+    options: options
+);
+```
+
+Not in this module: device-link, abstract and named-colour profiles, `multiProcessElementsType` pipelines, ICC v5,
+gamut checks and proofing, and profiles synthesised from PNG `gAMA`, `cHRM`, `sRGB` and `cICP` chunks or from EXIF.
 
 ## Performance floor
 

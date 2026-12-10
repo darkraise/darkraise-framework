@@ -8,6 +8,7 @@ using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Tiles;
 using Xunit;
+using PixelFormat = Darkraise.Imaging.Pixels.PixelFormat;
 
 namespace Darkraise.Imaging.Tests.Formats;
 
@@ -122,7 +123,7 @@ public sealed class FlattenToRgba8Tests
         try
         {
             var transform = color.GetTransform(
-                new ColorTransformKey(ColorProfile.AdobeRgbCompatible.Id, ColorProfile.SRgb.Id, PixelLayout.Bgra8Straight)
+                new ColorTransformKey(ColorProfile.AdobeRgbCompatible.Id, ColorProfile.SRgb.Id, PixelFormat.Bgra8)
             );
             Assert.False(transform.IsIdentity);
             byte[] converted = new byte[4];

@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Resampling;
 using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Tiles;
 using Darkraise.Imaging.Transforms;
@@ -23,7 +24,7 @@ public sealed class ResampleKernelTests
             out var srcDelta
         );
 
-        var rot = Resampler.Resample(
+        var rot = TileResampler.Resample(
             src,
             TransformModel.Affine(Matrix3x2D.Rotation(Math.PI / 6, new PointD(64, 64))),
             ResampleFilter.Bilinear,
@@ -62,7 +63,7 @@ public sealed class ResampleKernelTests
         var model = TransformModel.Affine(Matrix3x2D.Scale(0.5, 0.5));
         var dest = new RectI(0, 0, 64, 64);
 
-        var sep = Resampler.Resample(
+        var sep = TileResampler.Resample(
             src,
             model,
             ResampleFilter.Lanczos3,
@@ -72,7 +73,7 @@ public sealed class ResampleKernelTests
             out var sepDelta,
             ct: TestContext.Current.CancellationToken
         );
-        var direct = Resampler.Resample(
+        var direct = TileResampler.Resample(
             src,
             model,
             ResampleFilter.Lanczos3,
@@ -100,7 +101,7 @@ public sealed class ResampleKernelTests
         double theta = Math.PI / 12; // 15°
         var bounds = new RectI(0, 0, 128, 128);
 
-        var temp = Resampler.Resample(
+        var temp = TileResampler.Resample(
             src,
             TransformModel.Affine(Matrix3x2D.Rotation(theta, center)),
             ResampleFilter.Bilinear,
@@ -109,7 +110,7 @@ public sealed class ResampleKernelTests
             out var tempDelta,
             ct: TestContext.Current.CancellationToken
         );
-        var back = Resampler.Resample(
+        var back = TileResampler.Resample(
             temp,
             TransformModel.Affine(Matrix3x2D.Rotation(-theta, center)),
             ResampleFilter.Bilinear,
@@ -141,7 +142,7 @@ public sealed class ResampleKernelTests
         (int R, int G, int B, int A) color = (40000, 20000, 10000, 65535);
         var src = Build16(new SizeI(128, 128), (_, _) => color, store, out var srcDelta);
 
-        var rot = Resampler.Resample(
+        var rot = TileResampler.Resample(
             src,
             TransformModel.Affine(Matrix3x2D.Rotation(Math.PI / 9, new PointD(64, 64))),
             ResampleFilter.Bilinear,
@@ -164,6 +165,128 @@ public sealed class ResampleKernelTests
     }
 
     // ── helpers ──────────────────────────────────────────────────────────────
+
+    [Fact]
+    public void Kernels_come_from_the_shared_table()
+    {
+        var filters = Enum.GetValues<ResampleFilter>();
+        Assert.Equal(6, filters.Length);
+        foreach (var filter in filters)
+        {
+            Assert.Equal(ResampleKernel.Radius(filter), ResampleKernels.Radius(filter));
+            foreach (double t in new[] { 0, 0.25, 0.5, 1, 1.5, 2.5 })
+            {
+                Assert.Equal(ResampleKernel.Evaluate(filter, t), ResampleKernels.Evaluate(filter, t));
+                Assert.Equal(ResampleKernel.Evaluate(filter, -t), ResampleKernels.Evaluate(filter, -t));
+            }
+        }
+    }
+
+    // The expected side is the tile resampler's own rule written out again over the shared kernel table: taps from
+    // ceil(c - r*s) to floor(c + r*s), normalised over that whole range, a tap outside the layer adding neither
+    // colour nor coverage; a horizontal pass kept as floats, then the vertical pass and the rounding.
+    [Theory]
+    [InlineData(ResampleFilter.Box)]
+    [InlineData(ResampleFilter.Mitchell)]
+    public void Box_and_mitchell_resize_a_layer(ResampleFilter filter)
+    {
+        const int Source = 16;
+        const int Target = 8;
+        static (int R, int G, int B, int A) Pixel(int x, int y) =>
+            ((x * 16) + 3, (y * 15) + 7, ((x * 7) ^ (y * 13)) & 255, y < 4 ? 255 : (40 + (x * 13) + (y * 3)) & 255);
+
+        var store = NewStore();
+        var source = Build8(new SizeI(Source, Source), Pixel, store, out var sourceDelta);
+        var resized = TileResampler.Resample(
+            source,
+            TransformModel.Affine(Matrix3x2D.Scale(0.5, 0.5)),
+            filter,
+            new RectI(0, 0, Target, Target),
+            store,
+            out var resizedDelta,
+            ct: TestContext.Current.CancellationToken
+        );
+
+        const double Scale = 2.0;
+        double radius = ResampleKernel.Radius(filter) * Scale;
+        var taps = new (int Start, double[] Weights)[Target];
+        for (int d = 0; d < Target; d++)
+        {
+            double centre = (Scale * (d + 0.5)) - 0.5;
+            int start = (int)Math.Ceiling(centre - radius);
+            var weights = new double[(int)Math.Floor(centre + radius) - start + 1];
+            double sum = 0;
+            for (int i = 0; i < weights.Length; i++)
+            {
+                weights[i] = ResampleKernel.Evaluate(filter, (centre - (start + i)) / Scale);
+                sum += weights[i];
+            }
+            for (int i = 0; i < weights.Length; i++)
+                weights[i] /= sum;
+            taps[d] = (start, weights);
+        }
+
+        var rows = new float[Source, Target, 4];
+        for (int sy = 0; sy < Source; sy++)
+        for (int dx = 0; dx < Target; dx++)
+        {
+            double r = 0,
+                g = 0,
+                b = 0,
+                a = 0;
+            var (start, weights) = taps[dx];
+            for (int k = 0; k < weights.Length; k++)
+            {
+                int sx = start + k;
+                if (sx < 0 || sx >= Source)
+                    continue;
+                var pixel = Pixel(sx, sy);
+                double w = weights[k];
+                double alpha = pixel.A * (1.0 / 255);
+                r += w * pixel.R * alpha;
+                g += w * pixel.G * alpha;
+                b += w * pixel.B * alpha;
+                a += w * pixel.A;
+            }
+            rows[sy, dx, 0] = (float)r;
+            rows[sy, dx, 1] = (float)g;
+            rows[sy, dx, 2] = (float)b;
+            rows[sy, dx, 3] = (float)a;
+        }
+
+        static int Channel(double value) => Math.Clamp((int)Math.Round(value, MidpointRounding.AwayFromZero), 0, 255);
+        bool partial = false;
+        for (int dy = 0; dy < Target; dy++)
+        for (int dx = 0; dx < Target; dx++)
+        {
+            double r = 0,
+                g = 0,
+                b = 0,
+                a = 0;
+            var (start, weights) = taps[dy];
+            for (int k = 0; k < weights.Length; k++)
+            {
+                int sy = start + k;
+                if (sy < 0 || sy >= Source)
+                    continue;
+                double w = weights[k];
+                r += w * rows[sy, dx, 0];
+                g += w * rows[sy, dx, 1];
+                b += w * rows[sy, dx, 2];
+                a += w * rows[sy, dx, 3];
+            }
+            int alpha = (int)Math.Round(a, MidpointRounding.AwayFromZero);
+            var expected =
+                alpha <= 0
+                    ? (0, 0, 0, 0)
+                    : (Channel(r * (255 / a)), Channel(g * (255 / a)), Channel(b * (255 / a)), Math.Min(alpha, 255));
+            Assert.Equal(expected, ReadRgba(resized, dx, dy));
+            partial |= expected.Item4 is > 0 and < 255;
+        }
+        Assert.True(partial, "the layer should hold translucent pixels, so the premultiplied path is exercised");
+
+        Cleanup(resizedDelta, sourceDelta);
+    }
 
     private static void Cleanup(params TileDeltaSet[] deltas)
     {

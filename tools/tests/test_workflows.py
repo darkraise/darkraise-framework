@@ -24,6 +24,11 @@ BENCH_REFUSAL_IF = (
     "${{ inputs.windows || inputs.macos || inputs.corpus || inputs.references != '' || inputs.fuzz != '' || inputs.aot"
     " || inputs.scenes }}"
 )
+ICC_SEEDS = (
+    'if [ "$FUZZ" = icc-profile ]; then seeds=(--seeds tests/assets/verification/conformance/icc/cases/profiles'
+    " --seeds tests/assets/verification/conformance/icc/cases/malformed"
+    ' --seeds tests/assets/verification/fuzz/icc-profile/seeds); fi'
+)
 FUZZ_IF = "github.event_name == 'workflow_dispatch' && inputs.fuzz != ''"
 REFERENCES_PATTERN = "^[a-z0-9-]+(:verify)?$"
 POOL_GATES = "${{ inputs.corpus && 'commit,nightly,milestone' || 'commit' }}"
@@ -414,7 +419,8 @@ class WorkflowTests(unittest.TestCase):
         step = texts[names.index("Generate the nightly corpora")]
         self.assertIn("        if: ${{ inputs.corpus }}\n", step)
 
-        # The script, with generate.py stubbed, names every generated asset of the register and no other.
+        # The script, with generate.py stubbed, names every generated conformance asset of the register and no other:
+        # a generated benchmark corpus is the bench job's to write.
         work = os.path.realpath(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, work)
         register = os.path.join(work, "tests", "assets", "verification", "register.json")
@@ -423,6 +429,7 @@ class WorkflowTests(unittest.TestCase):
             json.dump({"schemaVersion": 1, "assets": [
                 {"id": "conformance.jpeg", "storage": "lfs", "pathGlob": "conformance/jpeg/**"},
                 {"id": "conformance.jpeg-full", "storage": "generated", "pathGlob": "conformance/jpeg-full/**"},
+                {"id": "benchmark.resample", "storage": "generated", "pathGlob": "benchmark/resample/**"},
             ]}, f)
         log = os.path.join(work, "calls")
         stub = os.path.join(work, "python3")
@@ -737,6 +744,17 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn("inputs.references == ''", job_value(all_jobs["aot"], "if"))
 
 
+class ReferencesJobTests(unittest.TestCase):
+    def test_cases_json_counts_as_a_corpus(self):
+        # A values corpus (icc, resample) has a cases.json and neither a manifest.json nor an encode.json; each step
+        # that looks for a committed corpus must find it.
+        job_steps = steps(jobs(read("ci.yml"))["references"])
+        for name in ("Committed corpus", "Generate twice", "Verify against the committed corpus"):
+            script = step_script(next(step for step in job_steps if name in step[0]))
+            for manifest in ("manifest.json", "encode.json", "cases.json"):
+                self.assertIn(f'-f "$dir/{manifest}"', script, name)
+
+
 class BenchJobTests(unittest.TestCase):
     def setUp(self):
         self.steps = steps(jobs(read("ci.yml"))["bench"])
@@ -785,6 +803,25 @@ class BenchJobTests(unittest.TestCase):
         self.assertIn('--rows "$BENCH_ROWS"', bench)
         self.assertIn('--servers "$RUNNER_TEMP/servers.json"', bench)
         self.assertNotIn("--compose-project", "\n".join(self.texts))
+
+    def test_generated_corpora_step(self):
+        """benchmark.resample and benchmark.colour are generated after the LFS pull and before the publish, only when
+        the plan names one of them; the plan's one LFS step pulls conformance.icc, the colour corpus's input."""
+        generate = self.step_with("python3 tools/benchmarks/resample_colour_corpus.py --out tests/assets/verification")
+        lines = [line.strip() for line in generate]
+        self.assertIn("- name: Generate the benchmark corpora", lines)
+        self.assertIn("if: contains(steps.plan.outputs.corpora, 'benchmark.resample') || "
+                      "contains(steps.plan.outputs.corpora, 'benchmark.colour')", lines)
+        self.assertIn("timeout-minutes: 10", lines)
+        self.assertNotIn("git lfs", step_script(generate))
+        lfs_script = step_script(self.step_with("- name: LFS objects"))
+        mapping = lfs_script.index('if [ "$asset" = benchmark.colour ]; then asset=conformance.icc; fi')
+        self.assertLess(mapping, lfs_script.index('include="$(python3 tools/lfs-include.py --asset "$asset")"'))
+        position = self.steps.index(generate)
+        lfs = next(i for i, text in enumerate(self.texts) if "- name: LFS objects" in text)
+        publish = next(i for i, text in enumerate(self.texts) if "- name: Publish" in text)
+        self.assertLess(lfs, position)
+        self.assertLess(position, publish)
 
 
 class FuzzJobTests(unittest.TestCase):
@@ -865,7 +902,7 @@ class FuzzJobTests(unittest.TestCase):
         ] + [
             f'if [ "$FUZZ" = {simple}-decode ]; then seeds=(--seeds tests/assets/verification/conformance/{simple}/cases --seeds tests/assets/verification/fuzz/{simple}-decode/seeds); fi'
             for simple in ("bmp", "ico", "tga", "pnm", "qoi")
-        ]
+        ] + [ICC_SEEDS]
         for line in seeds:
             self.assertIn(line, campaign)
         self.assertIn('"${seeds[@]}"', campaign)
@@ -881,6 +918,23 @@ class FuzzJobTests(unittest.TestCase):
         self.assertIn("darkraise-fuzz", check_script)
         self.assertIn("exit 1", [line.strip() for line in check_script.splitlines()])
         self.assertFalse(any("spike.sh" in text for text in texts))
+
+    def test_icc_profile_seeds_and_their_lfs_objects(self):
+        """icc-profile starts from the colour corpus's profiles and malformed list, and the job fetches exactly those."""
+        texts = ["\n".join(step) for step in steps(jobs(read("ci.yml"))["fuzz"])]
+        campaign = next(text for text in texts if "python3 tools/fuzz/run.py --target" in text)
+        self.assertIn(ICC_SEEDS, campaign)
+        named = re.findall(r"--seeds ([^ )]+)", ICC_SEEDS)
+
+        fetch = next(text for text in texts if "git lfs pull --include" in text)
+        line = next(l.strip() for l in fetch.splitlines() if '"$FUZZ" = icc-profile' in l)
+        include = re.fullmatch(r'if \[ "\$FUZZ" = icc-profile \]; then include="([^"$]+)"; fi', line)
+        self.assertIsNotNone(include, line)
+        patterns = include.group(1).split(",")
+        for directory in named[:2]:
+            self.assertIn(f"{directory}/**", patterns)
+        self.assertTrue(all(p.startswith("tests/assets/verification/conformance/icc/cases/") for p in patterns), patterns)
+
 
 class DataFilterTests(unittest.TestCase):
     def test_no_workflow_sets_the_test_filter(self):

@@ -3667,7 +3667,11 @@ public sealed partial class PngApngQaAcceptanceTests
                 l.Contains("#pragma warning disable", StringComparison.Ordinal)
                 || l.Contains("SuppressMessage", StringComparison.Ordinal)
                 || l.Contains("NoWarn", StringComparison.Ordinal)
-                || l.Contains("dotnet_diagnostic", StringComparison.Ordinal)
+                || (
+                    l.Contains("dotnet_diagnostic", StringComparison.Ordinal)
+                    // Raising a diagnostic to an error (a27's per-folder CS1591 rule) is the opposite of a suppression.
+                    && !l.TrimEnd().EndsWith("= error", StringComparison.Ordinal)
+                )
             ),
         ];
         Assert.True(suppressions.Length == 0, "suppressions added: " + string.Join(" | ", suppressions));
