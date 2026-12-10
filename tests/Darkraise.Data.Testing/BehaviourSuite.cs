@@ -210,50 +210,57 @@ public static class BehaviourSuite
         ),
         Test(ContextSavingServerAcceptance.a32_a_failed_save_in_a_user_transaction_is_undone_to_its_savepoint, "postgres"),
         Test(ContextSavingServerAcceptance.a35_a_deferred_violation_and_a_skipped_insert_fail_a_one_statement_save, "postgres"),
-        Test(Querying.Operators_match_linq, "postgres"),
-        Test(Querying.Wrapped_queries_match_linq, "postgres"),
+        Neutral(Behaviour.Orm.Querying.Operators_match_linq),
+        Neutral(Behaviour.Orm.Querying.Wrapped_queries_match_linq),
         Test(Querying.Null_semantics_match_linq, "postgres"),
-        Test(Querying.Negative_paging, "postgres"),
+        Neutral(Behaviour.Orm.Querying.Negative_paging),
         Test(Querying.Sees_uncommitted_rows, "postgres"),
-        Test(Querying.Repeated_closures_match_linq, "postgres"),
-        Test(QueryingValues.Strings_match_linq, "postgres"),
+        Neutral(Behaviour.Orm.Querying.Repeated_closures_match_linq),
+        Neutral(Behaviour.Orm.QueryingValues.Strings_match_linq),
         Test(QueryingValues.Collections_match_linq, "postgres"),
-        Test(QueryingValues.Enums_match_linq, "postgres"),
-        Test(QueryingValues.Casts_on_the_server, "postgres"),
-        Test(QueryingValues.Decimal_comparison, "postgres"),
-        Test(QueryingValues.Max_of_timestamp, "postgres"),
-        Test(QueryingValues.Extra_forms_match_linq, "postgres"),
-        Test(QueryingProjections.Constructor_projections_match_linq, "postgres"),
-        Test(QueryingProjections.Anonymous_projections_match_linq, "postgres"),
-        Test(QueryingProjections.Initializer_projections_match_linq, "postgres"),
+        Neutral(Behaviour.Orm.QueryingValues.Enums_match_linq),
+        Neutral(Behaviour.Orm.QueryingValues.Casts_on_the_server),
+        Neutral(Behaviour.Orm.QueryingValues.Decimal_comparison),
+        Neutral(Behaviour.Orm.QueryingValues.Max_of_timestamp),
+        Neutral(Behaviour.Orm.QueryingValues.Extra_forms_match_linq),
+        Neutral(Behaviour.Orm.QueryingValues.Arithmetic_and_aggregates),
+        Neutral(Behaviour.Orm.QueryingValues.Trim_removes_csharp_whitespace),
+        Neutral(Behaviour.Orm.QueryingProjections.Constructor_projections_match_linq),
+        Neutral(Behaviour.Orm.QueryingProjections.Anonymous_projections_match_linq),
+        Neutral(Behaviour.Orm.QueryingProjections.Initializer_projections_match_linq),
         Test(ReadmeQueries.Query_sample, "postgres"),
         Test(ReadmeQueries.Grouping, "postgres"),
         Test(ReadmeQueries.Subqueries, "postgres"),
         Test(ReadmeQueries.Bulk, "postgres"),
-        Test(LinqQueriesServerAcceptance.a2_every_operator_group_returns_what_linq_to_objects_returns, "postgres"),
+        Neutral(Behaviour.Orm.LinqQueriesServerAcceptance.a2_every_operator_group_returns_what_linq_to_objects_returns),
         Test(LinqQueriesServerAcceptance.a3_null_semantics_follow_linq_to_objects, "postgres"),
-        Test(
-            LinqQueriesServerAcceptance.a6_one_closure_applied_twice_and_two_closures_of_one_lambda_return_linq_rows,
-            "postgres"
+        Neutral(
+            Behaviour.Orm.LinqQueriesServerAcceptance.a6_one_closure_applied_twice_and_two_closures_of_one_lambda_return_linq_rows
         ),
-        Test(
-            LinqQueriesServerAcceptance.a10_projections_return_the_values_linq_to_objects_returns_and_a_null_target_throws,
-            "postgres"
+        Neutral(
+            Behaviour
+                .Orm
+                .LinqQueriesServerAcceptance
+                .a10_projections_return_the_values_linq_to_objects_returns_and_a_null_target_throws
         ),
-        Test(LinqQueriesServerAcceptance.a12_terminal_operators_over_empty_and_boundary_results_follow_linq, "postgres"),
-        Test(LinqQueriesServerAcceptance.a13_wrapped_queries_return_what_linq_to_objects_returns, "postgres"),
+        Neutral(Behaviour.Orm.LinqQueriesServerAcceptance.a12_terminal_operators_over_empty_and_boundary_results_follow_linq),
+        Neutral(Behaviour.Orm.LinqQueriesServerAcceptance.a13_wrapped_queries_return_what_linq_to_objects_returns),
         Test(LinqQueriesServerAcceptance.a21_a_query_in_a_user_transaction_sees_the_rows_the_transaction_inserted, "postgres"),
-        Test(LinqQueriesServerAcceptance.a22_casts_and_typed_parameters_return_the_right_rows, "postgres"),
-        Test(LinqQueriesServerAcceptance.a23_string_members_match_linq_to_objects_including_wildcards_and_whitespace, "postgres"),
+        Neutral(Behaviour.Orm.LinqQueriesServerAcceptance.a22_casts_and_typed_parameters_return_the_right_rows),
+        Neutral(
+            Behaviour.Orm.LinqQueriesServerAcceptance.a23_string_members_match_linq_to_objects_including_wildcards_and_whitespace
+        ),
         Test(
             LinqQueriesServerAcceptance.a24_contains_over_every_collection_form_returns_what_linq_to_objects_returns,
             "postgres"
         ),
-        Test(LinqQueriesServerAcceptance.a25_enum_comparisons_return_the_right_rows, "postgres"),
-        Test(LinqQueriesServerAcceptance.a29_concatenation_coalesce_conditional_isnullorempty_and_equals_match_linq, "postgres"),
-        Test(LinqQueriesServerAcceptance.a30_a_negative_take_returns_no_rows_and_a_negative_skip_skips_none, "postgres"),
-        Test(LinqQueriesServerAcceptance.a31_a_decimal_comparison_returns_the_right_rows, "postgres"),
-        Test(LinqQueriesServerAcceptance.a35_the_readme_query_sample_returns_the_rows_the_readme_states, "postgres"),
+        Neutral(Behaviour.Orm.LinqQueriesServerAcceptance.a25_enum_comparisons_return_the_right_rows),
+        Neutral(
+            Behaviour.Orm.LinqQueriesServerAcceptance.a29_concatenation_coalesce_conditional_isnullorempty_and_equals_match_linq
+        ),
+        Neutral(Behaviour.Orm.LinqQueriesServerAcceptance.a30_a_negative_take_returns_no_rows_and_a_negative_skip_skips_none),
+        Neutral(Behaviour.Orm.LinqQueriesServerAcceptance.a31_a_decimal_comparison_returns_the_right_rows),
+        Neutral(Behaviour.Orm.LinqQueriesServerAcceptance.a35_the_readme_query_sample_returns_the_rows_the_readme_states),
         Test(RawQuerying.FromSql_tracks_and_parameterizes, "postgres"),
         Test(RawQuerying.FromSqlRaw_orders_arguments_and_braces, "postgres"),
         Test(RawQuerying.Composed_matches_linq, "postgres"),

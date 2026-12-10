@@ -221,7 +221,7 @@ public static class RawQuerying
         await using QueryOracle oracle = await RawOracle.CreateAsync(server, cancellation).ConfigureAwait(false);
         await using RawBookContext db = Context(oracle);
         QueryCache cache = db.GetQueries();
-        string tag = oracle.Scope.Schema;
+        string tag = oracle.PostgresScope.Schema;
         long misses = cache.Misses;
         long hits = cache.Hits;
         int texts = cache.TextCount;
@@ -401,14 +401,14 @@ public static class RawQuerying
         Check.Equal(
             1L,
             await SavingFailures
-                .ScalarAsync(oracle.Scope, "SELECT count(*) FROM \"Tickets\"", r => r.GetInt64(0), cancellation)
+                .ScalarAsync(oracle.PostgresScope, "SELECT count(*) FROM \"Tickets\"", r => r.GetInt64(0), cancellation)
                 .ConfigureAwait(false),
             "rows inserted"
         );
         Check.Equal(
             ids[0],
             await SavingFailures
-                .ScalarAsync(oracle.Scope, "SELECT \"Id\" FROM \"Tickets\"", r => r.GetInt32(0), cancellation)
+                .ScalarAsync(oracle.PostgresScope, "SELECT \"Id\" FROM \"Tickets\"", r => r.GetInt32(0), cancellation)
                 .ConfigureAwait(false),
             "the returned id is the inserted row's"
         );
@@ -417,7 +417,7 @@ public static class RawQuerying
     private static RawBookContext Context(QueryOracle oracle, ISimpleLogger? logger = null)
     {
         DbContextOptionsBuilder<RawBookContext> builder = new DbContextOptionsBuilder<RawBookContext>().UsePostgres(
-            oracle.Scope.Source
+            oracle.PostgresScope.Source
         );
         if (logger is not null)
             builder.UseLogger(logger);

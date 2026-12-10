@@ -1,8 +1,8 @@
-#if DATA_DRIVER_POSTGRES
+#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL
 using System.Linq.Expressions;
 using Darkraise.Data.Testing.Query;
 
-namespace Darkraise.Data.Testing.Behaviour.Postgres;
+namespace Darkraise.Data.Testing.Behaviour.Orm;
 
 // Queries over the seeded Patrons table, each compared with the same operators applied to QuerySeed.Rows by LINQ to
 // Objects over delegates (spec §3.11). No delegate here calls a member on a nullable column, so none needs a receiver
@@ -373,144 +373,6 @@ public static class Querying
         );
     }
 
-    public static async Task Null_semantics_match_linq(DatabaseServer server, CancellationToken cancellation)
-    {
-        await using QueryOracle oracle = await QueryOracle.CreateAsync(server, cancellation).ConfigureAwait(false);
-        await using QueryShop shop = oracle.Context();
-        IQueryable<Patron> patrons = shop.Patrons;
-        string? noName = null;
-        decimal? noDiscount = null;
-        string?[] withNull = ["Eve", null];
-        string?[] withoutNull = ["Eve", "a%b"];
-
-        // Two nullable columns.
-        QueryOracle.SameRows(
-            Ids(Rows.Where(p => p.Nickname == p.Alias)),
-            await IdsAsync(patrons.Where(p => p.Nickname == p.Alias), cancellation).ConfigureAwait(false),
-            "== between two nullable columns"
-        );
-        QueryOracle.SameRows(
-            Ids(Rows.Where(p => p.Nickname != p.Alias)),
-            await IdsAsync(patrons.Where(p => p.Nickname != p.Alias), cancellation).ConfigureAwait(false),
-            "!= between two nullable columns"
-        );
-
-        // A null parameter.
-        QueryOracle.SameRows(
-            Ids(Rows.Where(p => p.Discount == noDiscount)),
-            await IdsAsync(patrons.Where(p => p.Discount == noDiscount), cancellation).ConfigureAwait(false),
-            "== a null decimal?"
-        );
-        QueryOracle.SameRows(
-            Ids(Rows.Where(p => p.Nickname != noName)),
-            await IdsAsync(patrons.Where(p => p.Nickname != noName), cancellation).ConfigureAwait(false),
-            "!= a null string"
-        );
-        QueryOracle.SameRows(
-            Ids(Rows.Where(p => p.Name == noName)),
-            await IdsAsync(patrons.Where(p => p.Name == noName), cancellation).ConfigureAwait(false),
-            "a required column == a null string"
-        );
-
-        // Negations and ordering comparisons over a nullable column.
-        QueryOracle.SameRows(
-            Ids(Rows.Where(p => !(p.Nickname == "Eve"))),
-            await IdsAsync(patrons.Where(p => !(p.Nickname == "Eve")), cancellation).ConfigureAwait(false),
-            "! over == with a nullable column"
-        );
-        QueryOracle.SameRows(
-            Ids(Rows.Where(p => !(p.Discount > 1m))),
-            await IdsAsync(patrons.Where(p => !(p.Discount > 1m)), cancellation).ConfigureAwait(false),
-            "! over > with a nullable column"
-        );
-        QueryOracle.SameRows(
-            Ids(Rows.Where(p => p.Discount < 1m)),
-            await IdsAsync(patrons.Where(p => p.Discount < 1m), cancellation).ConfigureAwait(false),
-            "< with a nullable column"
-        );
-
-        // All over rows with NULLs.
-        Check.Equal(
-            Rows.All(p => p.Discount >= 0m),
-            await patrons.AllAsync(p => p.Discount >= 0m, cancellation).ConfigureAwait(false),
-            "AllAsync of >= over a nullable column"
-        );
-        Check.Equal(
-            Rows.All(p => p.Nickname != "zzz"),
-            await patrons.AllAsync(p => p.Nickname != "zzz", cancellation).ConfigureAwait(false),
-            "AllAsync of != over a nullable column"
-        );
-        Check.Equal(
-            Rows.All(p => p.Nickname == p.Alias || p.Nickname != p.Alias),
-            await patrons.AllAsync(p => p.Nickname == p.Alias || p.Nickname != p.Alias, cancellation).ConfigureAwait(false),
-            "AllAsync of == or != between two nullable columns"
-        );
-
-        // ?: over a nullable test, and a projected predicate.
-        QueryOracle.SameRows(
-            Ids(Rows.Where(p => (p.Discount > 1m ? p.Age : -p.Age) > 0)),
-            await IdsAsync(patrons.Where(p => (p.Discount > 1m ? p.Age : -p.Age) > 0), cancellation).ConfigureAwait(false),
-            "?: with a nullable test"
-        );
-        QueryOracle.SameRows(
-            Rows.Select(p => p.Nickname == p.Alias ? 1 : 0),
-            await patrons.Select(p => p.Nickname == p.Alias ? 1 : 0).ToListAsync(cancellation).ConfigureAwait(false),
-            "projected ?: over two nullable columns"
-        );
-        QueryOracle.SameRows(
-            Rows.Select(p => p.Discount > 1m),
-            await patrons.Select(p => p.Discount > 1m).ToListAsync(cancellation).ConfigureAwait(false),
-            "projected comparison with a nullable column"
-        );
-
-        // Contains with and without a null element.
-        QueryOracle.SameRows(
-            Ids(Rows.Where(p => withNull.Contains(p.Nickname))),
-            await IdsAsync(patrons.Where(p => withNull.Contains(p.Nickname)), cancellation).ConfigureAwait(false),
-            "Contains with a null element"
-        );
-        QueryOracle.SameRows(
-            Ids(Rows.Where(p => !withNull.Contains(p.Nickname))),
-            await IdsAsync(patrons.Where(p => !withNull.Contains(p.Nickname)), cancellation).ConfigureAwait(false),
-            "!Contains with a null element over NULL rows"
-        );
-        QueryOracle.SameRows(
-            Ids(Rows.Where(p => !withoutNull.Contains(p.Nickname))),
-            await IdsAsync(patrons.Where(p => !withoutNull.Contains(p.Nickname)), cancellation).ConfigureAwait(false),
-            "!Contains with no null element over NULL rows"
-        );
-
-        // NULL placement in orderings (decision 16): the string order itself follows the server's collation, so only
-        // the positions of the NULL rows are compared for Nickname.
-        QueryOracle.SameOrder(
-            NullIds(Rows.OrderBy(p => p.Nickname).ThenBy(p => p.Id)),
-            NullIds(await patrons.OrderBy(p => p.Nickname).ThenBy(p => p.Id).ToListAsync(cancellation).ConfigureAwait(false)),
-            "NULL Nicknames ascending"
-        );
-        QueryOracle.SameOrder(
-            NullIds(Rows.OrderByDescending(p => p.Nickname).ThenBy(p => p.Id)),
-            NullIds(
-                await patrons.OrderByDescending(p => p.Nickname).ThenBy(p => p.Id).ToListAsync(cancellation).ConfigureAwait(false)
-            ),
-            "NULL Nicknames descending"
-        );
-        QueryOracle.SameOrder(
-            Ids(Rows.OrderBy(p => p.Discount).ThenBy(p => p.Id)),
-            await IdsAsync(patrons.OrderBy(p => p.Discount).ThenBy(p => p.Id), cancellation).ConfigureAwait(false),
-            "a nullable decimal ascending"
-        );
-        QueryOracle.SameOrder(
-            Ids(Rows.OrderByDescending(p => p.Discount).ThenBy(p => p.Id)),
-            await IdsAsync(patrons.OrderByDescending(p => p.Discount).ThenBy(p => p.Id), cancellation).ConfigureAwait(false),
-            "a nullable decimal descending"
-        );
-        QueryOracle.SameOrder(
-            Ids(Rows.OrderBy(p => p.Rank).ThenBy(p => p.Id)),
-            await IdsAsync(patrons.OrderBy(p => p.Rank).ThenBy(p => p.Id), cancellation).ConfigureAwait(false),
-            "a nullable integer enum ascending"
-        );
-    }
-
     public static async Task Negative_paging(DatabaseServer server, CancellationToken cancellation)
     {
         await using QueryOracle oracle = await QueryOracle.CreateAsync(server, cancellation).ConfigureAwait(false);
@@ -537,44 +399,6 @@ public static class Querying
             Rows.Take(negative).Count(),
             await patrons.Take(negative).CountAsync(cancellation).ConfigureAwait(false),
             "Take(-1).CountAsync()"
-        );
-    }
-
-    public static async Task Sees_uncommitted_rows(DatabaseServer server, CancellationToken cancellation)
-    {
-        await using QueryOracle oracle = await QueryOracle.CreateAsync(server, cancellation).ConfigureAwait(false);
-        await using QueryShop shop = oracle.Context();
-        await using IDbContextTransaction transaction = await shop
-            .Database.BeginTransactionAsync(cancellation)
-            .ConfigureAwait(false);
-        Patron added = QueryOracle.Copy(Rows[0]);
-        added.Id = 99;
-        added.Name = "Uncommitted";
-        shop.Patrons.Add(added);
-        await shop.SaveChangesAsync(cancellation).ConfigureAwait(false);
-
-        List<Patron> found = await shop
-            .Patrons.AsNoTracking()
-            .Where(p => p.Id == 99)
-            .ToListAsync(cancellation)
-            .ConfigureAwait(false);
-        Check.Equal(1, found.Count, "rows the transaction inserted");
-        Check.Equal("Uncommitted", found[0].Name, "the uncommitted row's name");
-        Check.Equal(Rows.Count + 1, await shop.Patrons.CountAsync(cancellation).ConfigureAwait(false), "rows in the transaction");
-        await using (QueryShop other = oracle.Context())
-        {
-            Check.Equal(
-                0,
-                await other.Patrons.CountAsync(p => p.Id == 99, cancellation).ConfigureAwait(false),
-                "another context's rows"
-            );
-        }
-
-        await transaction.RollbackAsync(cancellation).ConfigureAwait(false);
-        Check.Equal(
-            0,
-            await shop.Patrons.CountAsync(p => p.Id == 99, cancellation).ConfigureAwait(false),
-            "rows after the rollback"
         );
     }
 

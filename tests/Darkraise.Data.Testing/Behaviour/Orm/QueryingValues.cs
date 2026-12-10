@@ -1,11 +1,11 @@
-#if DATA_DRIVER_POSTGRES
+#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL
 using Darkraise.Data.Testing.Query;
 
 // The query lambdas call the overloads the module translates (ToLower(), ToUpper(), Equals(string), string.Equals(a, b));
 // the culture and StringComparison overloads these rules ask for are the ones it refuses.
 #pragma warning disable CA1304, CA1309, CA1311, CA1862
 
-namespace Darkraise.Data.Testing.Behaviour.Postgres;
+namespace Darkraise.Data.Testing.Behaviour.Orm;
 
 // Values a query compares, tests or selects on the server: strings, collections, enums, casts, decimals and timestamps,
 // each against LINQ to Objects over QuerySeed.Rows (spec §3.11). The server compares strings ordinally, so the oracle
@@ -119,96 +119,6 @@ public static class QueryingValues
                 patrons.Where(p => p.Name.ToUpper() == "EVE"),
                 "ToUpper in a predicate",
                 cancellation
-            )
-            .ConfigureAwait(false);
-    }
-
-    public static async Task Collections_match_linq(DatabaseServer server, CancellationToken cancellation)
-    {
-        await using QueryOracle oracle = await QueryOracle.CreateAsync(server, cancellation).ConfigureAwait(false);
-        await using QueryShop shop = oracle.Context();
-        IQueryable<Patron> patrons = shop.Patrons;
-        int[] ids = [1, 3, 99];
-        List<int> list = [2, 4];
-        HashSet<int> set = [5, 6];
-        IEnumerable<int> sequence = new List<int> { 1, 6 };
-        List<Status> levels = [Status.Gold, Status.None];
-        List<Status> tiers = [Status.Silver];
-        Status[] levelArray = [Status.Bronze];
-        int[] none = [];
-        int?[] withNull = [1, null];
-        Status?[] ranks = [Status.Gold, null];
-        Mood?[] moods = [Mood.Busy];
-        int[]? missing = null;
-
-        await SameIdsAsync(p => ids.Contains(p.Id), patrons.Where(p => ids.Contains(p.Id)), "int[]", cancellation)
-            .ConfigureAwait(false);
-        await SameIdsAsync(p => list.Contains(p.Id), patrons.Where(p => list.Contains(p.Id)), "List<int>", cancellation)
-            .ConfigureAwait(false);
-        await SameIdsAsync(p => set.Contains(p.Id), patrons.Where(p => set.Contains(p.Id)), "HashSet<int>", cancellation)
-            .ConfigureAwait(false);
-        await SameIdsAsync(
-                p => sequence.Contains(p.Id),
-                patrons.Where(p => sequence.Contains(p.Id)),
-                "IEnumerable<int>",
-                cancellation
-            )
-            .ConfigureAwait(false);
-        await SameIdsAsync(
-                p => levels.Contains(p.Level),
-                patrons.Where(p => levels.Contains(p.Level)),
-                "a list of integer enums",
-                cancellation
-            )
-            .ConfigureAwait(false);
-        await SameIdsAsync(
-                p => tiers.Contains(p.Tier),
-                patrons.Where(p => tiers.Contains(p.Tier)),
-                "a list of text enums",
-                cancellation
-            )
-            .ConfigureAwait(false);
-        await SameIdsAsync(
-                p => levelArray.Contains(p.Level),
-                patrons.Where(p => levelArray.Contains(p.Level)),
-                "an enum array",
-                cancellation
-            )
-            .ConfigureAwait(false);
-        await SameIdsAsync(p => none.Contains(p.Id), patrons.Where(p => none.Contains(p.Id)), "an empty array", cancellation)
-            .ConfigureAwait(false);
-        await SameIdsAsync(
-                p => !none.Contains(p.Id),
-                patrons.Where(p => !none.Contains(p.Id)),
-                "! over an empty array",
-                cancellation
-            )
-            .ConfigureAwait(false);
-        await SameIdsAsync(
-                p => withNull.Contains(p.Id),
-                patrons.Where(p => withNull.Contains(p.Id)),
-                "a nullable array holding null",
-                cancellation
-            )
-            .ConfigureAwait(false);
-        await SameIdsAsync(
-                p => ranks.Contains(p.Rank),
-                patrons.Where(p => ranks.Contains(p.Rank)),
-                "a nullable enum array holding null over a nullable column",
-                cancellation
-            )
-            .ConfigureAwait(false);
-        await SameIdsAsync(
-                p => moods.Contains(p.Mood),
-                patrons.Where(p => moods.Contains(p.Mood)),
-                "an array against a column of a PostgreSQL enum type",
-                cancellation
-            )
-            .ConfigureAwait(false);
-        await Check
-            .ThrowsAsync<InvalidOperationException>(
-                () => patrons.Where(p => missing!.Contains(p.Id)).ToListAsync(cancellation),
-                "a null collection"
             )
             .ConfigureAwait(false);
     }
@@ -374,10 +284,12 @@ public static class QueryingValues
             .ConfigureAwait(false);
         await WrongKindAsync(patrons.Where(p => p.Stamp < local), "Patron.Stamp", "a Local DateTime", cancellation)
             .ConfigureAwait(false);
-        await WrongKindAsync(patrons.Where(p => p.Stamp < utc), "Patron.Stamp", "a Utc DateTime", cancellation)
+        // A wall-clock column takes Unspecified on PostgreSQL (timestamp, date) and Utc on MySQL (datetime(6)).
+        DateTime otherKind = oracle.WallClockKind == DateTimeKind.Utc ? unspecified : utc;
+        string otherWhat = oracle.WallClockKind == DateTimeKind.Utc ? "an Unspecified DateTime" : "a Utc DateTime";
+        await WrongKindAsync(patrons.Where(p => p.Stamp < otherKind), "Patron.Stamp", otherWhat, cancellation)
             .ConfigureAwait(false);
-        await WrongKindAsync(patrons.Where(p => p.Day == utc), "Patron.Day", "a Utc DateTime", cancellation)
-            .ConfigureAwait(false);
+        await WrongKindAsync(patrons.Where(p => p.Day == otherKind), "Patron.Day", otherWhat, cancellation).ConfigureAwait(false);
     }
 
     public static async Task Decimal_comparison(DatabaseServer server, CancellationToken cancellation)
@@ -401,7 +313,7 @@ public static class QueryingValues
 
         DateTime max = await shop.Patrons.MaxAsync(p => p.Stamp, cancellation).ConfigureAwait(false);
         Check.Equal(Rows.Max(p => p.Stamp).Ticks, max.Ticks, "the latest Stamp, unshifted");
-        Check.Equal(DateTimeKind.Unspecified, max.Kind, "the latest Stamp's Kind");
+        Check.Equal(oracle.WallClockKind, max.Kind, "the latest Stamp's Kind");
     }
 
     public static async Task Extra_forms_match_linq(DatabaseServer server, CancellationToken cancellation)
@@ -484,6 +396,79 @@ public static class QueryingValues
                 cancellation
             )
             .ConfigureAwait(false);
+    }
+
+    public static async Task Arithmetic_and_aggregates(DatabaseServer server, CancellationToken cancellation)
+    {
+        await using var scope = await ServerScope.OpenAsync(server, cancellation).ConfigureAwait(false);
+        await using MeasureShop shop = await MeasureShop.SeedAsync(scope, cancellation).ConfigureAwait(false);
+        IQueryable<Measure> measures = shop.Measures.OrderBy(m => m.Id);
+        IReadOnlyList<Measure> rows = MeasureShop.Rows;
+        int two = 2;
+
+        QueryOracle.SameOrder(
+            rows.Select(m => m.Count / two),
+            await measures.Select(m => m.Count / two).ToListAsync(cancellation).ConfigureAwait(false),
+            "integer division by a parameter truncates toward zero"
+        );
+        QueryOracle.SameOrder(
+            rows.Select(m => m.Count / 5),
+            await measures.Select(m => m.Count / 5).ToListAsync(cancellation).ConfigureAwait(false),
+            "integer division by a constant"
+        );
+        int sum = await shop.Measures.SumAsync(m => m.Count, cancellation).ConfigureAwait(false);
+        Check.Equal(rows.Sum(m => m.Count), sum, "Sum over int");
+        int empty = await shop.Measures.Where(m => m.Id > 99).SumAsync(m => m.Count, cancellation).ConfigureAwait(false);
+        Check.Equal(0, empty, "Sum over no rows");
+        double average = await shop.Measures.AverageAsync(m => m.Count, cancellation).ConfigureAwait(false);
+        Check.Equal(rows.Average(m => m.Count), average, "Average over int is a double");
+        QueryOracle.SameOrder(
+            rows.Select(m => m.Count > 6),
+            await measures.Select(m => m.Count > 6).ToListAsync(cancellation).ConfigureAwait(false),
+            "a projected comparison reads as bool"
+        );
+
+        // MySQL keeps 30 fractional digits of a decimal(65,28) division or AVG, read back at 28: C#'s value exactly.
+        // PostgreSQL's numeric division keeps fewer, so there the values agree to 15 places.
+        decimal nine = 9m;
+        List<decimal> divided = await measures.Select(m => m.Amount / nine).ToListAsync(cancellation).ConfigureAwait(false);
+        decimal mean = await shop.Measures.AverageAsync(m => m.Amount, cancellation).ConfigureAwait(false);
+        Decimals(scope, rows.Select(m => m.Amount / nine), divided, "a decimal division by a parameter");
+        Decimals(scope, [rows.Average(m => m.Amount)], [mean], "Average over decimal");
+    }
+
+    public static async Task Trim_removes_csharp_whitespace(DatabaseServer server, CancellationToken cancellation)
+    {
+        await using var scope = await ServerScope.OpenAsync(server, cancellation).ConfigureAwait(false);
+        await using MeasureShop shop = await MeasureShop.SeedAsync(scope, cancellation).ConfigureAwait(false);
+        IQueryable<Measure> measures = shop.Measures.OrderBy(m => m.Id);
+        IReadOnlyList<Measure> rows = MeasureShop.Rows;
+
+        QueryOracle.SameOrder(
+            rows.Select(m => m.Text.Trim()),
+            await measures.Select(m => m.Text.Trim()).ToListAsync(cancellation).ConfigureAwait(false),
+            "Trim() removes every character C#'s Trim() removes"
+        );
+        QueryOracle.SameOrder(
+            rows.Where(m => m.Text.Trim() == "x").Select(m => m.Id),
+            await measures.Where(m => m.Text.Trim() == "x").Select(m => m.Id).ToListAsync(cancellation).ConfigureAwait(false),
+            "Trim() in a predicate"
+        );
+    }
+
+    private static void Decimals(ServerScope scope, IEnumerable<decimal> expected, IEnumerable<decimal> actual, string what)
+    {
+        if (scope.Provider == "mysql")
+        {
+            QueryOracle.SameOrder(expected, actual, what);
+            return;
+        }
+        decimal[] wanted = [.. expected];
+        decimal[] got = [.. actual];
+        Check.True(
+            wanted.Length == got.Length && wanted.Zip(got).All(pair => Math.Abs(pair.First - pair.Second) < 1e-15m),
+            $"{what}: expected [{string.Join(", ", wanted)}], actual [{string.Join(", ", got)}]"
+        );
     }
 
     private static async Task SameIdsAsync(

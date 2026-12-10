@@ -14,7 +14,7 @@ public static class RawOracle
         QueryOracle oracle = await QueryOracle.CreateAsync(server, cancellationToken).ConfigureAwait(false);
         try
         {
-            string schema = oracle.Scope.Schema;
+            string schema = oracle.PostgresScope.Schema;
             string[] statements =
             [
                 PatronView(schema, "patron_rows", "\"Email\"::text AS \"Email\""),
@@ -23,7 +23,7 @@ public static class RawOracle
                 $"CREATE TABLE {schema}.\"Tickets\" (\"Id\" serial PRIMARY KEY, \"Label\" text NOT NULL)",
             ];
             foreach (string statement in statements)
-                await oracle.Scope.ExecuteAsync(statement, cancellationToken).ConfigureAwait(false);
+                await oracle.PostgresScope.ExecuteAsync(statement, cancellationToken).ConfigureAwait(false);
         }
         catch
         {
