@@ -211,8 +211,12 @@ internal sealed class MySqlSqlDialect : SqlDialect
             : throw new ArgumentException("A MySQL collation name has only letters, digits and underscores.", nameof(collation));
 
     /// <inheritdoc/>
-    public override IReadOnlyList<SqlSetter> OrderSetters(UpdateExpression update, bool keyed) =>
-        throw Unsupported("bulk updates");
+    /// <remarks>The direct form keeps the setters' order; the keyed form is not translated yet.</remarks>
+    public override IReadOnlyList<SqlSetter> OrderSetters(UpdateExpression update, bool keyed)
+    {
+        ArgumentNullException.ThrowIfNull(update);
+        return keyed ? throw Unsupported("keyed bulk updates") : update.Setters;
+    }
 
     /// <inheritdoc/>
     protected override string StringFunction(SqlStringOperation operation, IReadOnlyList<string> arguments) =>

@@ -25,6 +25,12 @@ internal enum ParameterSource
 
     /// <summary>The value the entry's snapshot holds: a concurrency token's condition (spec §3.5).</summary>
     Original,
+
+    /// <summary>
+    /// A row-version counter's next value: what the command's row-version condition sends, plus one, wrapping from
+    /// <see cref="uint.MaxValue"/> to 0 (spec §3.6).
+    /// </summary>
+    Bumped,
 }
 
 /// <summary>One statement of a save: its entry, its text, the properties it writes and the ones it reads back.</summary>
@@ -166,6 +172,9 @@ internal sealed class SaveCommand(
     {
         if (CarriedAt(parameter) is >= 0 and int at)
             return carriedFrom[at].Sent(carried[at].SourceParameter, readBack);
+        // The row version is the first condition, after the set columns and the key.
+        if (sources[parameter] == ParameterSource.Bumped)
+            return Next(Sent(parameters.Length - Entry.EntityType.Tokens.Count, readBack));
         if (sources[parameter] == ParameterSource.Original)
             return Original(parameters[parameter]);
         if (IsNulled(parameter))
@@ -174,6 +183,16 @@ internal sealed class SaveCommand(
             return readBack[source.Command]![source.Column];
         return Tracker.Get(Entry, parameters[parameter]);
     }
+
+    /// <summary>
+    /// The row-version counter's property and the value the command writes to it, which reaches the entity only after
+    /// the commit, as a read-back value does (spec §3.6); null when the command bumps no counter.
+    /// </summary>
+    public (int Property, ScalarValue Value)? Bump(ScalarValue[]?[] readBack) =>
+        Array.IndexOf(sources, ParameterSource.Bumped) is >= 0 and int at ? (parameters[at], Sent(at, readBack)) : null;
+
+    private static ScalarValue Next(in ScalarValue version) =>
+        ScalarValue.From(version.AsInt64() == uint.MaxValue ? 0L : version.AsInt64() + 1);
 
     /// <summary>The value property <paramref name="property"/> held when the entry was read or last saved.</summary>
     public ScalarValue Original(int property) =>
@@ -453,6 +472,7 @@ internal static class SaveCommandBuilder
         ulong[] columns = new ulong[entry.ToWrite.Length];
         List<int> written = [];
         List<int> returning = [];
+        int bumped = -1;
 
         switch (kind)
         {
@@ -460,8 +480,9 @@ internal static class SaveCommandBuilder
                 for (int i = 0; i < properties.Count; i++)
                 {
                     RuntimeProperty property = properties[i];
+                    // A counter the save bumps starts at the property's own value.
                     bool readBack =
-                        property.Generated == ValueGeneration.OnAddOrUpdate
+                        (property.Generated == ValueGeneration.OnAddOrUpdate && !property.IsClientBumped)
                         || (
                             (property.Generated == ValueGeneration.OnAdd || property.DefaultValueSql is not null)
                             && IsClrDefault(tracker.Get(entry, i))
@@ -478,10 +499,18 @@ internal static class SaveCommandBuilder
                     if ((toWrite[i >> 6] & (1UL << (i & 63))) != 0 && properties[i].Generated != ValueGeneration.OnAddOrUpdate)
                         Mark(written, columns, i);
                     if (properties[i].Generated == ValueGeneration.OnAddOrUpdate)
-                        returning.Add(i);
+                    {
+                        if (properties[i].IsClientBumped)
+                            bumped = i;
+                        else
+                            returning.Add(i);
+                    }
                 }
                 if (written.Count == 0)
                     return null;
+                // The counter is set last: its value is the next one, never the entity's.
+                if (bumped >= 0)
+                    Mark(written, columns, bumped);
                 break;
         }
 
@@ -496,6 +525,8 @@ internal static class SaveCommandBuilder
         var sources = new ParameterSource[parameters.Length];
         if (entry.Snapshot is not null)
             sources.AsSpan(parameters.Length - tokens.Count).Fill(ParameterSource.Original);
+        if (bumped >= 0)
+            sources[written.Count - 1] = ParameterSource.Bumped;
         StatementForm form = kind switch
         {
             SaveKind.Insert => StatementForm.Insert,
@@ -514,6 +545,11 @@ internal static class SaveCommandBuilder
             {
                 int property = parameters[j];
                 current = property;
+                if (sources[j] == ParameterSource.Bumped)
+                {
+                    ScalarValue.From(0L).WriteTo(sizer);
+                    continue;
+                }
                 if (sources[j] == ParameterSource.Original)
                 {
                     ScalarValue original = entry.Snapshot![property];

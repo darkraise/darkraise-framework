@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Linq.Expressions;
+using Darkraise.Data.Drivers;
 using Darkraise.Data.Metadata;
 using Darkraise.Data.Sql;
 
@@ -87,6 +88,10 @@ internal static partial class QueryTranslator
                 {
                     Delete = new DeleteExpression(table.Table, table.Alias) { Predicate = select.Predicate },
                 };
+            // A counter the save bumps is bumped by a bulk update too, after every other setter, which reads the old value
+            // (spec §3.7).
+            if (target.Type.RowVersion is { IsClientBumped: true } version)
+                setters.Add(Bump(version, (SqlColumnRef)target.Columns[version.Index]));
             return translated with
             {
                 Update = new UpdateExpression(table.Table, table.Alias, setters) { Predicate = select.Predicate },
@@ -209,6 +214,25 @@ internal static partial class QueryTranslator
                 pairs.Add(new SqlKeyPair(new SqlColumn(key[i].Column, key[i].StoreType, key[i].Kind), name));
             }
             return pairs;
+        }
+
+        // CASE WHEN v = 4294967295 THEN 0 ELSE v + 1 END: the counter's next value, wrapping as an int unsigned must.
+        private static SqlSetter Bump(RuntimeProperty version, SqlColumnRef column)
+        {
+            string type = version.StoreType;
+            var wraps = new SqlBinary(
+                SqlOperator.Equal,
+                column,
+                new SqlLiteral(SqlLiteralKind.UInt32Max),
+                ScalarKind.Boolean,
+                "boolean",
+                false
+            );
+            var next = new SqlBinary(SqlOperator.Add, column, new SqlLiteral(SqlLiteralKind.One), version.Kind, type, false);
+            return new SqlSetter(
+                new SqlColumn(version.Column, type, version.Kind),
+                new SqlCase([new SqlWhen(wraps, new SqlLiteral(SqlLiteralKind.Zero))], next, version.Kind, type, false)
+            );
         }
 
         // The value is typed as the right-hand side of an equality with the column is, and reads the element as a lambda

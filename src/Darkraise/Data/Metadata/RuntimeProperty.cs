@@ -64,6 +64,12 @@ internal sealed class RuntimeProperty(
     /// <summary>Whether the property is the row version: a token the database changes on every write.</summary>
     public bool IsRowVersion { get; internal set; }
 
+    /// <summary>
+    /// Whether the row version is a counter the save writes (MySQL), rather than a system column the server changes:
+    /// an insert writes its value, an update writes the next one, and the column is created with the table.
+    /// </summary>
+    public bool IsClientBumped { get; internal set; }
+
     /// <summary>The position of a shadow property's value in its entity's shadow values; -1 for a CLR property.</summary>
     public int ShadowIndex { get; internal set; } = -1;
 }

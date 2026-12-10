@@ -852,6 +852,7 @@ internal static class ModelConventions
             {
                 IsConcurrencyToken = true,
                 IsRowVersion = true,
+                IsClientBumped = rowVersion.ClientBumped,
                 Collation = configured?.Collation,
             };
 

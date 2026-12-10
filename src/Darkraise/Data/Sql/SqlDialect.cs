@@ -1142,6 +1142,7 @@ internal abstract class SqlDialect
                 SqlLiteralKind.Zero => "0",
                 SqlLiteralKind.One => "1",
                 SqlLiteralKind.Two => "2",
+                SqlLiteralKind.UInt32Max => "4294967295",
                 SqlLiteralKind.EmptyString => "''",
                 SqlLiteralKind.True => "TRUE",
                 SqlLiteralKind.False => "FALSE",

@@ -456,6 +456,8 @@ public static class BehaviourSuite
 #if DATA_DRIVER_MYSQL
         Test(Behaviour.MySql.Connecting.Mysql_connecting_select_one_from_options_and_string, "mysql"),
         Test(Behaviour.MySql.Saving.Mysql_saving_failed_read_back_commits_nothing, "mysql"),
+        Test(Behaviour.MySql.RowVersions.Mysql_row_versions_counter_bumps_and_conflicts, "mysql"),
+        Test(Behaviour.MySql.RowVersions.Mysql_row_versions_raw_update_is_not_detected, "mysql"),
         Test(Behaviour.MySql.Connecting.Mysql_connecting_init_connect_autocommit_is_overridden, "mysql"),
         Test(Behaviour.MySql.Executing.Mysql_executing_select_and_parameters, "mysql"),
         Test(Behaviour.MySql.Preparing.Mysql_preparing_every_statement_is_prepared, "mysql"),
