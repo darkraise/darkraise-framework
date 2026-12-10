@@ -232,21 +232,30 @@ jobs:
           dotnet publish tests/Darkraise.Data.AotTests/Darkraise.Data.AotTests.csproj -c Release -r linux-x64 -o "$RUNNER_TEMP/data-aot" -m:2
           cp tests/Darkraise.Data.AotTests/obj/Release/net10.0/linux-x64/native/darkraise-data-tests.map.xml "$RUNNER_TEMP/data-aot.map.xml"
 
-      # The same app with no driver built in. Both publishes write their map to one intermediate directory, so each
-      # map is copied out right after its publish.
-      - name: Publish the data test app without a driver
-        id: data-aot-none
+      # The same app with one provider of two built in. Every publish writes its map to one intermediate directory, so
+      # each map is copied out right after its publish.
+      - name: Publish the data test app with PostgreSQL only
+        id: data-aot-postgres
         if: ${{ !cancelled() && steps.data-aot.outcome == 'success' }}
         run: |
-          dotnet publish tests/Darkraise.Data.AotTests/Darkraise.Data.AotTests.csproj -c Release -r linux-x64 -p:DataDrivers=none -o "$RUNNER_TEMP/data-aot-none" -m:2
-          cp tests/Darkraise.Data.AotTests/obj/Release/net10.0/linux-x64/native/darkraise-data-tests.map.xml "$RUNNER_TEMP/data-aot-none.map.xml"
+          dotnet publish tests/Darkraise.Data.AotTests/Darkraise.Data.AotTests.csproj -c Release -r linux-x64 -p:DataDrivers=postgres -o "$RUNNER_TEMP/data-aot-postgres" -m:2
+          cp tests/Darkraise.Data.AotTests/obj/Release/net10.0/linux-x64/native/darkraise-data-tests.map.xml "$RUNNER_TEMP/data-aot-postgres.map.xml"
 
-      # The trimmer drops the whole driver when no behaviour test references it, and the default build still holds it.
+      - name: Publish the data test app with MySQL only
+        id: data-aot-mysql
+        if: ${{ !cancelled() && steps.data-aot-postgres.outcome == 'success' }}
+        run: |
+          dotnet publish tests/Darkraise.Data.AotTests/Darkraise.Data.AotTests.csproj -c Release -r linux-x64 -p:DataDrivers=mysql -o "$RUNNER_TEMP/data-aot-mysql" -m:2
+          cp tests/Darkraise.Data.AotTests/obj/Release/net10.0/linux-x64/native/darkraise-data-tests.map.xml "$RUNNER_TEMP/data-aot-mysql.map.xml"
+
+      # The trimmer drops a whole provider when no behaviour test references it, and the default build holds both.
       - name: Data driver selection
-        if: ${{ !cancelled() && steps.data-aot-none.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.data-aot-mysql.outcome == 'success' }}
         run: >-
-          python3 tools/data/map_check.py --default "$RUNNER_TEMP/data-aot.map.xml" --none "$RUNNER_TEMP/data-aot-none.map.xml"
-          --default-binary "$RUNNER_TEMP/data-aot/darkraise-data-tests" --none-binary "$RUNNER_TEMP/data-aot-none/darkraise-data-tests"
+          python3 tools/data/map_check.py
+          --default "$RUNNER_TEMP/data-aot.map.xml" --default-binary "$RUNNER_TEMP/data-aot/darkraise-data-tests"
+          --postgres "$RUNNER_TEMP/data-aot-postgres.map.xml" --postgres-binary "$RUNNER_TEMP/data-aot-postgres/darkraise-data-tests"
+          --mysql "$RUNNER_TEMP/data-aot-mysql.map.xml" --mysql-binary "$RUNNER_TEMP/data-aot-mysql/darkraise-data-tests"
 
       # Before the servers start too, so the native compiler never holds memory beside them.
       - name: Publish the data sample
@@ -268,22 +277,22 @@ jobs:
         if: ${{ !cancelled() && steps.data-servers.outcome == 'success' }}
         env:
           DARKRAISE_DATA_SERVERS: ${{ runner.temp }}/data-servers.json
-          DARKRAISE_DATA_REQUIRE: postgres-14,postgres-18,mysql-8.4,sqlserver-2022
+          DARKRAISE_DATA_REQUIRE: postgres-14,postgres-18,mysql-8.4,mysql-9.7,sqlserver-2022
         run: >-
           dotnet tests/Darkraise.Tests/bin/Release/net10.0/Darkraise.Tests.dll
-          --no-ansi --filter-trait "Category=Database" --minimum-expected-tests 672
-          --timeout 600s --report-trx --results-directory "$GITHUB_WORKSPACE/test-results/data"
+          --no-ansi --filter-trait "Category=Database" --minimum-expected-tests 741
+          --timeout 900s --report-trx --results-directory "$GITHUB_WORKSPACE/test-results/data"
 
       # The same servers file and the same required ids as the Data tests step, on purpose.
       - name: Data tests (NativeAOT)
         if: ${{ !cancelled() && steps.data-servers.outcome == 'success' && steps.data-aot.outcome == 'success' }}
-        timeout-minutes: 10
+        timeout-minutes: 15
         env:
           DARKRAISE_DATA_SERVERS: ${{ runner.temp }}/data-servers.json
-          DARKRAISE_DATA_REQUIRE: postgres-14,postgres-18,mysql-8.4,sqlserver-2022
+          DARKRAISE_DATA_REQUIRE: postgres-14,postgres-18,mysql-8.4,mysql-9.7,sqlserver-2022
         run: >-
           "$RUNNER_TEMP/data-aot/darkraise-data-tests"
-          --results "$GITHUB_WORKSPACE/test-results/data-aot/data-aot.trx" --minimum-expected-tests 672
+          --results "$GITHUB_WORKSPACE/test-results/data-aot/data-aot.trx" --minimum-expected-tests 741
 
       # Both hosts of the suite ran the same number of tests and skipped the same number.
       - name: Data runs agree

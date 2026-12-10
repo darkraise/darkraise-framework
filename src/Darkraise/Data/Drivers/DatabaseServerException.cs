@@ -4,7 +4,9 @@ namespace Darkraise.Data.Drivers;
 
 /// <summary>
 /// The server reported an error. Unless the source opts in to error detail, the fields that can echo data
-/// (<see cref="Detail"/>, <see cref="Hint"/> and data-quoting messages) are left empty.
+/// (<see cref="Detail"/>, <see cref="Hint"/> and data-quoting messages) are left empty. MySQL reports an error number,
+/// a SQLSTATE and a message only: its <see cref="Severity"/> is always <c>ERROR</c>, and <see cref="Detail"/>,
+/// <see cref="Hint"/>, <see cref="Position"/> and the schema, table, column and constraint names are null.
 /// </summary>
 [Experimental("DRDATA001")]
 public sealed class DatabaseServerException : DatabaseException
@@ -24,6 +26,7 @@ public sealed class DatabaseServerException : DatabaseException
         string? columnName = null,
         string? constraintName = null,
         int? statementIndex = null,
+        int? errorNumber = null,
         Exception? innerException = null
     )
         : base(message, isTransient, outcomeUnknown, innerException)
@@ -39,7 +42,14 @@ public sealed class DatabaseServerException : DatabaseException
         ColumnName = columnName;
         ConstraintName = constraintName;
         StatementIndex = statementIndex;
+        ErrorNumber = errorNumber;
     }
+
+    /// <summary>
+    /// The server's error number: MySQL's error code, such as 1062 for a duplicate key. Null for PostgreSQL, whose
+    /// errors are identified by <see cref="SqlState"/> alone.
+    /// </summary>
+    public int? ErrorNumber { get; }
 
     /// <summary>The five-character SQLSTATE code.</summary>
     public string SqlState { get; }
@@ -48,8 +58,10 @@ public sealed class DatabaseServerException : DatabaseException
     public string Severity { get; }
 
     /// <summary>
-    /// The server's primary message. Unless the source opts in to error detail it is null for SQLSTATE class 22 (data
-    /// exceptions), whose message quotes the value that failed.
+    /// The server's primary message. Unless the source opts in to error detail, each driver withholds the messages that
+    /// can quote a value: PostgreSQL's is null for SQLSTATE class 22 (data exceptions); MySQL's is null for every error
+    /// except those whose message names only identifiers (such as an unknown table or column), because many MySQL
+    /// errors outside class 22 quote values (a duplicate entry, an incorrect or truncated value).
     /// </summary>
     public string? MessageText { get; }
 
@@ -74,6 +86,9 @@ public sealed class DatabaseServerException : DatabaseException
     /// <summary>The constraint the error concerns.</summary>
     public string? ConstraintName { get; }
 
-    /// <summary>The zero-based index of the failing statement in a batch; null outside a batch.</summary>
+    /// <summary>
+    /// The zero-based index of the failing statement among the statements the caller added to the batch (a driver's
+    /// own statements are never counted); null outside a batch.
+    /// </summary>
     public int? StatementIndex { get; }
 }
