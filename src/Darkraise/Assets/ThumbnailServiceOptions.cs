@@ -31,6 +31,12 @@ public sealed class ThumbnailServiceOptions
     /// </summary>
     public ISvgRasterizer? SvgRasterizer { get; set; }
 
+    /// <summary>
+    /// The decoders <see cref="AssetsRegistration.AddAssets"/> gives its <see cref="AudioPreviewProvider"/>; a host adds
+    /// the platform's, such as MP3 on Windows.
+    /// </summary>
+    public Darkraise.Audio.AudioDecoderRegistry AudioDecoders { get; set; } = Darkraise.Audio.AudioDecoderRegistry.CreateDefault();
+
     /// <summary>The thumbnail folder of an application in the user's profile.</summary>
     /// <param name="applicationName">The application's folder name: ASCII letters, digits and hyphens.</param>
     /// <returns>The folder's full path; it need not exist.</returns>
