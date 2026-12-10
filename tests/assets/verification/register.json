@@ -541,6 +541,34 @@
       "passCriteriaRef": "conformance/qoi"
     },
     {
+      "id": "conformance.icc",
+      "kind": "corpus",
+      "requirementIds": [
+        "R5",
+        "R32"
+      ],
+      "owningDoc": "conformance/README.md",
+      "pathGlob": "conformance/icc/**",
+      "storage": "lfs",
+      "gate": "commit",
+      "provenance": "icc_generate.py --slice (one CMYK lut16 table profile sampled from an analytic ink model, Little CMS's sRGB profile, 10,657 CMYK samples); expected samples from icc_reference (Little CMS 2.19.1, cmsFLAGS_NOOPTIMIZE) at the four intents with and without black point compensation; tolerances in cases.json",
+      "passCriteriaRef": "conformance/icc"
+    },
+    {
+      "id": "conformance.resample",
+      "kind": "corpus",
+      "requirementIds": [
+        "R5",
+        "R31"
+      ],
+      "owningDoc": "conformance/README.md",
+      "pathGlob": "conformance/resample/**",
+      "storage": "lfs",
+      "gate": "commit",
+      "provenance": "resample_generate.py (seven generated sources: two gradients, a zone plate, a checkerboard, seeded noise, an alpha edge and one pixel, in six formats); references from resample_reference (stb_image_resize2.h 2.51 at the commit source.json pins, edges clamped, Lanczos3 through its filter callbacks, linear light converted by the tool) for six filters at seven scales with linear light off and on; cases whose reference follows another convention than the design's formulas are listed in cases.json's excluded; tolerances in cases.json",
+      "passCriteriaRef": "conformance/resample"
+    },
+    {
       "id": "benchmark.png",
       "kind": "corpus",
       "requirementIds": [
@@ -604,6 +632,30 @@
       "storage": "lfs",
       "gate": "milestone",
       "provenance": "Kodak Lossless True Color Image Suite (benchmark.png), each of the 24 photographs written by the managed encoders as a 24-bit BMP, a 24-bit run-length TGA with a top-left origin, a raw PPM and a 3-channel sRGB QOI through simple-encode-host benchmark; built by tools/benchmarks/simple_corpus.py"
+    },
+    {
+      "id": "benchmark.resample",
+      "kind": "corpus",
+      "requirementIds": [
+        "R4"
+      ],
+      "owningDoc": "tests/Darkraise.Benchmarks/README.md",
+      "pathGlob": "benchmark/resample/**",
+      "storage": "generated",
+      "gate": "milestone",
+      "provenance": "tools/benchmarks/resample_colour_corpus.py (random.Random(20261209)): an Rgba8 4000x3000 and an Rgba8 800x600 PAM image of smooth gradients with noise in their low bits; generated, never committed, each file pinned by size and SHA-256 in source.json"
+    },
+    {
+      "id": "benchmark.colour",
+      "kind": "corpus",
+      "requirementIds": [
+        "R4"
+      ],
+      "owningDoc": "tests/Darkraise.Benchmarks/README.md",
+      "pathGlob": "benchmark/colour/**",
+      "storage": "generated",
+      "gate": "milestone",
+      "provenance": "tools/benchmarks/resample_colour_corpus.py (random.Random(20261209)): an Rgb8, a Cmyk8 and an Rgb16 4000x3000 PAM image of smooth gradients with noise in their low bits, and builtin-adobe-rgb.icc, cmyk-lut16.icc and rgb-lut16.icc copied from conformance.icc; generated, never committed, each file pinned by size and SHA-256 in source.json"
     },
     {
       "id": "fuzz.png-decode",
@@ -710,6 +762,18 @@
       ],
       "owningDoc": "fuzz/README.md",
       "pathGlob": "fuzz/qoi-decode/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
+      "id": "fuzz.icc-profile",
+      "kind": "corpus",
+      "requirementIds": [
+        "R3",
+        "R11"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/icc-profile/**",
       "storage": "git",
       "gate": "commit"
     },

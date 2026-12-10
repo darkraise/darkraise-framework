@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Resampling;
 using Darkraise.Imaging.Selections;
 using Darkraise.Imaging.Tiles;
 
@@ -616,7 +617,7 @@ internal static class SurfaceResample
     {
         var model = docToNew * Matrix3x2D.Translation(srcOffset.X, srcOffset.Y);
         var bounds = RotatedBounds(model, src.Size);
-        var surface = Resampler.Resample(
+        var surface = TileResampler.Resample(
             src,
             TransformModel.Affine(model),
             filter,
@@ -652,7 +653,7 @@ internal static class SurfaceResample
         out bool empty
     )
     {
-        var surface = Resampler.Resample(
+        var surface = TileResampler.Resample(
             src.Surface,
             TransformModel.Affine(docToNew),
             filter,
@@ -702,7 +703,7 @@ internal static class SurfaceResample
         var toDoc = new Homography(1, 0, srcOffset.X, 0, 1, srcOffset.Y, 0, 0, 1);
         var model = docToNew * toDoc;
         var bounds = PerspectiveBounds(model, src.Size);
-        var surface = Resampler.Resample(
+        var surface = TileResampler.Resample(
             src,
             TransformModel.Perspective(model),
             filter,

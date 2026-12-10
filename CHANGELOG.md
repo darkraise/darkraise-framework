@@ -7,6 +7,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Resampling (`Darkraise.Imaging.Resampling`): `Resampler` resizes a `PixelBuffer` and `ResamplingSink` the rows a
+  decode streams, with the same bytes, under `ResampleOptions` (`Filter`, default `Lanczos3`; `LinearLight`;
+  `SourceRegion`): `Nearest`, `Box`, `Bilinear`, `Bicubic`, `Mitchell` and `Lanczos3` over every interleaved gray, RGB,
+  CMYK and Lab format, premultiplied, with scalar, 128-bit and 256-bit passes. Checked against `stb_image_resize2.h`
+  by the `conformance/resample` corpus, benchmarked by the `resample.*` rows and checked under NativeAOT
+  (`src/Darkraise/Imaging/README.md` § Resampling).
+- Colour management (`Darkraise.Imaging.Color`): `ColorProfile.Parse` reads ICC v2 and v4 gray, RGB, CMYK, Lab and
+  XYZ profiles, matrix and lookup-table alike, under `ColorProfileLimits`; `ColorTransform.Create` converts between
+  any two at four rendering intents with black point compensation, as Little CMS 2.19.1 does;
+  `ColorConvertingSink`, `DecodeToProfile` (`CodecRegistryColorExtensions`) and `ColorConverter.Convert` apply it only
+  when asked and report a `ColorConversionOutcome`; `ColorProfile.ToIcc()` writes the built-ins and the new built-in
+  `ColorProfile.LabD50`. Checked against Little CMS by the `conformance/icc` corpus, fuzzed as `icc-profile`,
+  benchmarked by the `colour.*` rows and checked under NativeAOT (`src/Darkraise/Imaging/README.md` § Colour
+  management). The editor's `ColorEngine` now parses through `ColorProfile.Parse`, opening a file whose profile
+  cannot be a working profile converts it to sRGB with a warning, and an export embeds the document's profile.
 - Win32UI frame timings: `FrameTimings` and `Window.FrameTimed` report layout, record, paint and present time per
   painted frame while the event has a subscriber; `MotionSettings.Override` replaces the system's animation setting
   for the process.
@@ -320,6 +335,43 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **Breaking:** `ResampleFilter` moved from `Darkraise.Imaging.Transforms` to `Darkraise.Imaging.Resampling` and
+  gained `Box` and `Mitchell`; the existing members keep their values. Replace the `using` of
+  `Darkraise.Imaging.Transforms` with `Darkraise.Imaging.Resampling` where only the filter is used.
+- **Breaking:** `ColorTransformKey` (`Darkraise.Imaging.Color`) is now `(ColorProfileId From, ColorProfileId To,
+  PixelFormat Format)`: its pixel format is a `Darkraise.Imaging.Pixels.PixelFormat` (`PixelFormat.Bgra8` or
+  `Bgra16` where `PixelLayout.Bgra8Straight` or `Bgra16Straight` was written).
+- **Breaking:** `ColorEngine.RegisterProfile` registers only matrix RGB profiles, the kind a document works in, and
+  throws `UnsupportedFormatException` for a gray, CMYK, Lab, XYZ or table-based RGB profile, where it used to register
+  any profile it parsed; `AssignProfileCommand` and `ConvertToProfileCommand` refuse a table-based RGB profile as they
+  refuse gray and CMYK. A `.dfp` whose stored profile is refused opens on sRGB with a `ProfileDiscarded` warning.
+- `ColorSpaceClass` (`Darkraise.Imaging.Color`) gained `Lab` and `Xyz`: a `switch` over it that names every member
+  needs the two new cases.
+- An export keeps the document's ICC profile under `MetadataPolicy.StripAll` as under `Preserve`. For a profile read
+  from a file these are its original bytes, so its description, copyright, device and private tags reach the exported
+  file; `StripAll` removes EXIF, XMP and IPTC only.
+
+- **Breaking:** `GifQuantizerKind` and `GifDither` (`Darkraise.Imaging.Codecs.Gif`) are replaced by `PaletteQuantizer`
+  and `PaletteDither` in `Darkraise.Imaging.Codecs`, with the member names unchanged (`MedianCut`, `Wu`; `None`,
+  `FloydSteinberg`, `Ordered`); `GifEncoderOptions.Quantizer` and `Dither` take the new types and GIF output is
+  byte-identical.
+- `CodecRegistry.CreateDefault()` holds ten codecs (ICO, CUR, TGA, PNM and QOI after WebP), so the registry's sniff
+  read is 22 bytes.
+- BMP decoding follows libnsbmp where it differed (owner ruling of 2026-12-07 on
+  `tools/conformance/bmp_outcome_changes.json`):
+  - A BMP that ends inside its pixel data decodes with the warning `bmp.truncated`, its missing pixels transparent
+    black, instead of failing with `MalformedFileException`.
+  - A pixel no RLE4 or RLE8 command paints is transparent (0, 0, 0, 0), not opaque black.
+  - Alpha is honoured for more mask layouts: `BI_BITFIELDS` with an alpha mask in a 56, 108 or 124-byte header,
+    whatever the order or width of the masks (swapped colours, 4, 7 or 10-bit channels, 16-bit 4-4-4-4 and 1-5-5-5).
+  - A 16-byte header, a 2-bit image, a 16-bit image under a 12-byte header and compression 4 at 24 bits (OS/2 RLE24)
+    decode instead of failing; compression 6 at 32 bits is read as `BI_ALPHABITFIELDS`, so such a file is refused only
+    when one of its masks is not one run of bits.
+- **Breaking:** `CodecRegistry.CreateDefault()` holds `WebPCodec`, so the default registry decodes and encodes WebP. A
+  host WebP codec added after `CreateDefault()` at `CodecPriority.Default` now loses to `WebPCodec`, because codecs of
+  equal priority resolve in the order they were added; one added above `CodecPriority.Default` still takes WebP.
+  `EngineOptions.WebPUnavailableNote` and `ExportService.NoWebPEncoderNote` remain for a registry with no WebP
+  encoder. Consumers: darkfoto and darkraise-modder add their WebP codec above `CodecPriority.Default` or drop it.
 - **Breaking:** With a retry policy, POST, PATCH and any other non-idempotent request are no longer replayed on 5xx,
   408, a timeout or a transport error after the request may have been sent. Mark a request with `WithSafeToRetry()`
   to get the old behaviour for it.
@@ -779,6 +831,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   1,032 times the entry's stored bytes, where they allocated it and then threw `InvalidDataException`.
 
 ### Removed
+
+- **Breaking:** the enum `PixelLayout` of `Darkraise.Imaging.Color`, which collided with
+  `Darkraise.Imaging.Pixels.PixelLayout`; `ColorTransformKey` takes a `PixelFormat` instead.
 
 - **Breaking:** `HtmlParserOptions.DecodeEntities` and `HtmlWriterOptions.EncodeEntities`: character references are
   always decoded when parsed and text is always escaped when written.

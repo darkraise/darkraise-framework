@@ -6,6 +6,7 @@ using Darkraise.Imaging.Documents.Commands;
 using Darkraise.Imaging.Editor.Panels;
 using Darkraise.Imaging.Editor.Ports;
 using Darkraise.Imaging.Editor.Testing.Fakes;
+using Darkraise.Imaging.Resampling;
 using Darkraise.Imaging.Transforms.Commands;
 using Darkraise.Win32UI.Controls;
 using Xunit;

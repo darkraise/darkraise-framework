@@ -3067,6 +3067,7 @@ public sealed class SimpleFormatsQaAcceptanceTests
 
     // ===== A28 ===============================================================================================================
 
+    // 116 was the count when this epic ended; the workflows name the registry's count, which later epics raise.
     [Fact]
     public void a28_the_five_codec_checks_run_in_the_check_host_and_the_minimum_is_116()
     {
@@ -3084,7 +3085,7 @@ public sealed class SimpleFormatsQaAcceptanceTests
             Assert.Contains(all, c => c.Module == m);
         string root = Sq.RepoRoot();
         foreach (string wf in new[] { ".github/workflows/ci.yml", ".github/workflows/portable-tests.yml" })
-            Assert.Contains("--minimum-expected-checks 116", File.ReadAllText(Path.Combine(root, wf)));
+            Assert.Contains($"--minimum-expected-checks {all.Count}", File.ReadAllText(Path.Combine(root, wf)));
 
         var platform = Platform.Current();
         foreach (string m in modules)

@@ -14,6 +14,7 @@ public static class FuzzTargets
         TgaDecodeTarget.Target,
         PnmDecodeTarget.Target,
         QoiDecodeTarget.Target,
+        IccProfileTarget.Target,
         TiffIfdTarget.Target,
         RiffTarget.Target,
         IsoBmffTarget.Target,
