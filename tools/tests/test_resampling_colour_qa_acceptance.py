@@ -62,9 +62,8 @@ class A26FloorBeforeTheCampaign(unittest.TestCase):
         self.assertNotIn("fuzz floor: met", out)
 
     def test_a26_the_epic_changed_no_file_an_existing_fuzz_target_lists(self):
-        base = "af84cd6f81b632ea129db41e673e3b6fd95cecaf"
         changed = subprocess.run(
-            ["git", "-C", ROOT, "diff", "--name-only", base, "HEAD"], capture_output=True, text=True, timeout=120, check=True
+            ["git", "-C", ROOT, "diff", "--name-only", BASE, EPIC_HEAD], capture_output=True, text=True, timeout=120, check=True
         ).stdout.split()
         self.assertGreater(len(changed), 100)
         for target in sorted(os.listdir(STORE)):
@@ -129,6 +128,8 @@ class A28BenchmarkRows(unittest.TestCase):
 
 
 BASE = "af84cd6f81b632ea129db41e673e3b6fd95cecaf"
+# The epic's head: the diffs check this epic's range, so a later change to master cannot fail them.
+EPIC_HEAD = "c0475e2101425027a7491e59b6679b517c17af19"
 ENGINE_TEST_DIRS = (
     "tests/Darkraise.Tests/Imaging/Color",
     "tests/Darkraise.Tests/Imaging/Transforms",
@@ -158,13 +159,13 @@ def squeeze(text):
 
 class A21ExistingTestsKeepTheirAssertions(unittest.TestCase):
     def test_a21_modified_engine_tests_changed_only_by_renames_and_the_two_stated_changes(self):
-        files = git("diff", "--name-only", "--diff-filter=M", BASE, "HEAD", "--", *ENGINE_TEST_DIRS).split()
+        files = git("diff", "--name-only", "--diff-filter=M", BASE, EPIC_HEAD, "--", *ENGINE_TEST_DIRS).split()
         self.assertGreater(len(files), 20)
         unexplained = {}
         for path in files:
             if path.endswith(".json"):
                 continue
-            diff = git("diff", "-U0", BASE, "HEAD", "--", path).splitlines()
+            diff = git("diff", "-U0", BASE, EPIC_HEAD, "--", path).splitlines()
             removed = [l[1:] for l in diff if l.startswith("-") and not l.startswith("---")]
             added = [l[1:] for l in diff if l.startswith("+") and not l.startswith("+++")]
             removed_text = "\n".join(removed)
@@ -186,7 +187,7 @@ class A21ExistingTestsKeepTheirAssertions(unittest.TestCase):
 
     def test_a21_the_only_golden_that_moved_is_a_non_srgb_export(self):
         path = "tests/Darkraise.Win32UI.Tests/Imaging/Formats/ExportGoldens.json"
-        diff = git("diff", "-U0", BASE, "HEAD", "--", path).splitlines()
+        diff = git("diff", "-U0", BASE, EPIC_HEAD, "--", path).splitlines()
         changed = [l for l in diff if l[:1] in "+-" and not l.startswith(("+++", "---"))]
         self.assertEqual(len(changed), 2, changed)
         self.assertTrue(all("png8-adobe-kept" in l for l in changed), changed)
