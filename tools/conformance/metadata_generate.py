@@ -830,12 +830,12 @@ def mpf_jpeg(primary_path, second_path):
     directory += struct.pack(">HHII", 0xB001, 4, 1, 2)
     directory += struct.pack(">HHII", 0xB002, 7, 32, mp_entries_at)
     directory += struct.pack(">I", 0)
-    body_size = 4 + 2 + 2 + 8 + len(directory) + 32
+    body_size = len(b"MPF\0") + 8 + len(directory) + 32
     insert_at = 2
     for marker, start, length in jpeg_segment_list(primary):
         if 0xE0 <= marker <= 0xEF:
             insert_at = start + 2 + length
-    first_size = len(primary) + 2 + body_size
+    first_size = len(primary) + 4 + body_size
     mpf_header_at = insert_at + 8
     entries = struct.pack(">IIIHH", 0x030000, first_size, 0, 0, 0)
     entries += struct.pack(">IIIHH", 0, len(second), first_size - mpf_header_at, 0, 0)
