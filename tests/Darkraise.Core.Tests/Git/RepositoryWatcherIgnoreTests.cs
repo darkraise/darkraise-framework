@@ -6,6 +6,8 @@ using Darkraise.Git.Watching;
 
 namespace Darkraise.Tests.Git;
 
+// Every test waits on the file-system watcher and asserts wall-clock bounds.
+[Trait("Category", "Timing")]
 public sealed class RepositoryWatcherIgnoreTests : IDisposable
 {
     private static readonly TimeSpan Debounce = TimeSpan.FromMilliseconds(150);
