@@ -9,6 +9,9 @@ CREATE USER 'darkraise_admin'@'%' IDENTIFIED WITH caching_sha2_password BY 'Dark
 CREATE USER 'darkraise_role_user'@'%' IDENTIFIED WITH caching_sha2_password BY 'Darkraise_role_user_1';
 
 GRANT ALL PRIVILEGES ON darkraise_test.* TO 'darkraise_sha2'@'%', 'darkraise_sha2_plain'@'%', 'darkraise_sha2_utf8'@'%', 'darkraise_admin'@'%', 'darkraise_role_user'@'%';
+-- The provider's behaviour rows each create and drop a drt_ database; the sample owns darkraise_sample.
+GRANT ALL PRIVILEGES ON `drt\_%`.* TO 'darkraise'@'%';
+GRANT ALL PRIVILEGES ON darkraise_sample.* TO 'darkraise'@'%';
 -- No connection-admin privilege: init_connect must still run for the admin login.
 GRANT SYSTEM_VARIABLES_ADMIN, RELOAD, BACKUP_ADMIN ON *.* TO 'darkraise_admin'@'%';
 
