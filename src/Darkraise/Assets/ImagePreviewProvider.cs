@@ -1,10 +1,11 @@
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Pixels;
+using Darkraise.Imaging.Svg;
 using Darkraise.IO;
 
 namespace Darkraise.Assets;
 
-/// <summary>Previews the images a <see cref="CodecRegistry"/> decodes.</summary>
+/// <summary>Previews the raster images a <see cref="CodecRegistry"/> decodes; SVG files are <see cref="SvgPreviewProvider"/>'s.</summary>
 /// <param name="codecs">The codecs to decode with.</param>
 /// <param name="limits">The sizes a preview refuses to decode; <see cref="DefaultLimits"/> when null.</param>
 public sealed class ImagePreviewProvider(CodecRegistry codecs, DecodeLimits? limits = null) : IAssetPreviewProvider
@@ -29,7 +30,7 @@ public sealed class ImagePreviewProvider(CodecRegistry codecs, DecodeLimits? lim
     public bool CanPreview(AssetEntry entry)
     {
         ArgumentNullException.ThrowIfNull(entry);
-        return entry.Kind == AssetKind.Image;
+        return entry.Kind == AssetKind.Image && !SvgDocument.IsSvgPath(entry.Path);
     }
 
     /// <inheritdoc/>
