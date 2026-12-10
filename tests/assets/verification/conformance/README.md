@@ -84,6 +84,20 @@ output must be read by libnsgif and giflib without error, decode in libnsgif to 
 to its source's thresholded frames when `exact`, and return the metadata case's XMP and ICC as written. Regenerate it
 whenever a change under `Codecs/Gif` changes output bytes.
 
+**DDS.** DDS has two directories, both gate `commit` in LFS, written by `tools/conformance/dds_generate.py` (seeded;
+`--check` regenerates into a temporary directory and compares every case and reference byte for byte). The reference
+is Pillow 12.1.1, which reads only a file's first image and few DXGI formats, so each sub-image is referenced through
+an equivalent single-image file: the same block or pixel bytes under a header Pillow reads (a DXGI pixel format it
+does not read goes through the legacy bit-mask header naming the same bytes, an sRGB block format through its UNORM
+twin). A case with more than one sub-image lists them in `subImages`, which also checks the codec's walk over mips,
+cube faces, array items and volume slices. `dds` holds what Pillow decodes as the codec does (every BC1 to BC5 and
+BC7 mode, legacy FourCCs and masks, 8-bit DXGI formats, sizes not a multiple of 4, mip chains, cubes, a partial cube,
+arrays, a cube array, volumes and three refusals) at zero tolerance; `dds-rounding` what they round differently, BC6H
+(Pillow truncates each half to 8 bits) and legacy masks narrower than 8 bits (Pillow floors, the codec rounds), within
+two 8-bit steps. Exit rule: a case Pillow decodes wrongly goes in `dds/source.json` `excluded` with its reason and has a
+hand-computed test in `DdsCodecTests` (signed BC6H and reserved BC7); so do the 16-bit, half and float formats Pillow
+does not read.
+
 **glTF.** `gltf` is the model reader's set, not an image corpus: it has no `manifest.json`, so no image tool or gate 3
 reads it, and it is in plain git (gate `commit`, under `models/`, which `.gitattributes` keeps byte for byte). It holds
 23 cases from Khronos glTF-Sample-Assets at a pinned commit, copied unchanged with each model's `LICENSE.md`:
@@ -141,6 +155,9 @@ approved by the owner); their Expected column states the ruled answer.
 - `decode`: optional decode options, one member `scale` (`"1/2"`, `"1/4"` or `"1/8"`). The runner turns scale `1/d`
   into `DecodeRequest.TargetSize` = `ceil(W/d)` × `ceil(H/d)`; the reference is the library's decode at that scale
   (djpeg's `-scale`). A scaled row shares its input with the full-scale row (`<id>-scale<d>`).
+- `subImages`: on a `decode` row of a texture with more than one sub-image (DDS), one reference PAM per frame in file
+  order, in place of `reference`. The runner decodes each frame alone (`DecodeRequest.Frame`) and checks `Identify`'s
+  frame count against the list.
 
 `ConformanceManifestTests` checks every manifest on each push: schema 1, unique ids, every named file present, no
 unnamed file in `cases/` or `references/`, a reference on each `decode` row and none on a `refuse` row, the tolerance
