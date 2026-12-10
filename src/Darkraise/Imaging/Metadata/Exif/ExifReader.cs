@@ -9,6 +9,12 @@ namespace Darkraise.Imaging.Metadata.Exif;
 // the rest stay deferred at their offsets in the source.
 internal static class ExifReader
 {
+    // A TIFF-family file also opens with ORF's "RO" and "RS" and RW2's "U" magic (spec §4).
+    private static readonly TiffHeaderRules TiffFamilyRules = TiffHeaderRules.Tiff with
+    {
+        ExtraMagics = [0x4F52, 0x5352, 0x0055],
+    };
+
     public static ExifData? Read(
         IByteSource source,
         long tiffStart,
@@ -83,7 +89,13 @@ internal static class ExifReader
             );
             try
             {
-                _reader = TiffReader.Open(_block, 0, containerLimits, TiffHeaderRules.Tiff, cancellationToken);
+                _reader = TiffReader.Open(
+                    _block,
+                    0,
+                    containerLimits,
+                    isTiffFamily ? TiffFamilyRules : TiffHeaderRules.Tiff,
+                    cancellationToken
+                );
             }
             catch (MalformedFileException e) when (!isTiffFamily)
             {

@@ -13,6 +13,9 @@ public static class MetadataReader
         new PngContainer(),
         new WebPContainer(),
         new GifContainer(),
+        new TiffContainer(),
+        new Cr3Container(),
+        new RafContainer(),
     ];
 
     /// <summary>Locates and parses the metadata blocks of a file.</summary>

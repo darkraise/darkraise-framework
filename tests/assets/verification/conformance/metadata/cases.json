@@ -15303,7 +15303,13 @@
           "num": 1,
           "val": "Horizontal (normal)"
         }
-      }
+      },
+      "warnings": [
+        {
+          "kind": "Exif",
+          "exceptionType": "MalformedFileException"
+        }
+      ]
     },
     {
       "id": "pef-trimmed",
