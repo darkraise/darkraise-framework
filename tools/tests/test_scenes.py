@@ -27,8 +27,16 @@ ARGS_PATTERN = "^([a-z0-9][a-z0-9-]*(,[a-z0-9][a-z0-9-]*)*)?( ?--frames [0-9]+)?
 
 
 KEEP = os.path.join(ROOT, "tools", "scenes", "keep.py")
+BUDGET = os.path.join(ROOT, "tools", "scenes", "budget.py")
 CATALOG = os.path.join(ROOT, "tests", "Darkraise.Win32UI.Scenes", "Scenes", "SceneCatalog.cs")
 SCENE_FRAMES = (("cards-50", 200), ("list-scroll", 200), ("animation", 200), ("code-edit-10mb", 50), ("grid-sort-100k", 50))
+BUDGETED_COUNTERS = (
+    ("cards-50", ("frame", "action")),
+    ("list-scroll", ("frame",)),
+    ("animation", ("frame",)),
+    ("code-edit-10mb", ("frame", "action")),
+    ("grid-sort-100k", ("frame", "action")),
+)
 
 
 class StubDotnetTestCase(unittest.TestCase):
@@ -228,6 +236,497 @@ class ScenesKeepTests(StubDotnetTestCase):
         self.assertEqual([(scene_id, int(frames)) for scene_id, frames in catalog], list(keep.DEFAULT_FRAMES.items()))
         self.assertEqual(list(keep.DEFAULT_FRAMES.items()), list(SCENE_FRAMES))
         self.assertEqual(keep.DEFAULT_WARMUP, 30)
+
+
+def load_budget():
+    spec = importlib.util.spec_from_file_location("scenes_budget", BUDGET)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def budgets(ceiling=10.0, goal=8.0, processors=("Example CPU",), fallback=True):
+    def values(value):
+        return {scene_id: {counter: value for counter in counters} for scene_id, counters in BUDGETED_COUNTERS}
+
+    def entry():
+        return {"lines": [1, 2], "ceilings": values(ceiling)}
+
+    hosted = {"goals": values(goal), "processors": {name: entry() for name in processors}}
+    if fallback:
+        hosted["fallback"] = entry()
+    return {"schema": 1, "machines": {"hosted": hosted}}
+
+
+def run_check(directory, report, budgets):
+    """Writes the report and the budgets (a document, raw text, or None for no file) and runs `budget.py check`."""
+
+    def write(name, document):
+        path = os.path.join(directory, name)
+        if document is None:
+            return path
+        with open(path, "w", encoding="utf-8", newline="\n") as f:
+            if isinstance(document, str):
+                f.write(document)
+            else:
+                json.dump(document, f, indent=2)
+        return path
+
+    report_path = write("report.json", report)
+    budgets_path = write("budgets.json", budgets)
+    return subprocess.run(
+        [sys.executable, BUDGET, "check", report_path, "--budgets", budgets_path],
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+
+
+def with_median(document, scene_id, counter, median):
+    scene_of(document, scene_id)[counter]["median"] = median
+    return document
+
+
+class ScenesBudgetCheckTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+
+    def check(self, report_document, budgets_document):
+        return run_check(tempfile.mkdtemp(dir=self.temp.name), report_document, budgets_document)
+
+    def test_within(self):
+        result = self.check(report(), budgets(ceiling=10.0, goal=8.0))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stderr, "")
+        self.assertEqual(
+            result.stdout.splitlines(),
+            [
+                "ceilings: Example CPU",
+                "cards-50 frame median 6.000 ceiling 10.0 within goal 8.0 met",
+                "cards-50 action median 2.500 ceiling 10.0 within goal 8.0 met",
+                "list-scroll frame median 6.000 ceiling 10.0 within goal 8.0 met",
+                "animation frame median 6.000 ceiling 10.0 within goal 8.0 met",
+                "code-edit-10mb frame median 6.000 ceiling 10.0 within goal 8.0 met",
+                "code-edit-10mb action median 2.500 ceiling 10.0 within goal 8.0 met",
+                "grid-sort-100k frame median 6.000 ceiling 10.0 within goal 8.0 met",
+                "grid-sort-100k action median 2.500 ceiling 10.0 within goal 8.0 met",
+                "goals: met",
+                "budget: within",
+            ],
+        )
+
+    def test_fallback(self):
+        result = self.check(report(), budgets(processors=()))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        lines = result.stdout.splitlines()
+        self.assertEqual(lines[0], "ceilings: fallback (no set for Example CPU)")
+        self.assertEqual(lines[-1], "budget: within (fallback)")
+
+    def test_over_one_ceiling(self):
+        result = self.check(with_median(report(), "grid-sort-100k", "frame", 10.5), budgets(ceiling=10.0, goal=20.0))
+        self.assertEqual(result.returncode, 1, result.stderr)
+        lines = result.stdout.splitlines()
+        self.assertIn("grid-sort-100k frame median 10.500 ceiling 10.0 over goal 20.0 met", lines)
+        self.assertEqual(lines[-1], "budget: over 1")
+
+    def test_equal_is_within_and_met(self):
+        result = self.check(with_median(report(), "cards-50", "frame", 10.0), budgets(ceiling=10.0, goal=10.0))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        line = next(line for line in result.stdout.splitlines() if line.startswith("cards-50 frame "))
+        self.assertTrue(line.endswith("ceiling 10.0 within goal 10.0 met"), line)
+
+    def test_rounding_does_not_hide_over(self):
+        document = budgets(ceiling=10.0, goal=8.0)
+        document["machines"]["hosted"]["processors"]["Example CPU"]["ceilings"]["list-scroll"]["frame"] = 3.9
+        result = self.check(with_median(report(), "list-scroll", "frame", 3.93), document)
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("list-scroll frame median 3.930 ceiling 3.9 over goal 8.0 met", result.stdout.splitlines())
+
+    def test_goal_missed_alone_passes(self):
+        document = report()
+        for scene_id, _ in SCENE_FRAMES:
+            if scene_id != "cards-50":
+                with_median(document, scene_id, "frame", 4.0)
+        result = self.check(document, budgets(ceiling=10.0, goal=5.0))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        lines = result.stdout.splitlines()
+        cards = next(line for line in lines if line.startswith("cards-50 frame "))
+        self.assertTrue(cards.endswith("goal 5.0 missed"), cards)
+        self.assertIn("goals: missed 1", lines)
+        self.assertEqual(lines[-1], "budget: within")
+
+    def test_refusals(self):
+        def changed_report(edit):
+            document = report()
+            edit(document)
+            return document
+
+        def changed_budgets(edit, **options):
+            document = budgets(**options)
+            edit(document)
+            return document
+
+        def hosted(document):
+            return document["machines"]["hosted"]
+
+        def processor_ceilings(document):
+            return hosted(document)["processors"]["Example CPU"]["ceilings"]
+
+        def processor_entry(document):
+            return hosted(document)["processors"]["Example CPU"]
+
+        def second_machine(document):
+            other = json.loads(json.dumps(hosted(document)))
+            del other["goals"]
+            document["machines"]["other"] = other
+
+        good = budgets()
+        rows = [
+            ("jit build", changed_report(lambda d: d.update(build="jit")), good),
+            ("no report", None, good),
+            ("short scene", changed_report(lambda d: scene_of(d, "cards-50").update(frames=3)), good),
+            ("missing scene", changed_report(lambda d: d.update(scenes=[s for s in d["scenes"] if s["id"] != "animation"])), good),
+            ("failed scene", changed_report(lambda d: scene_of(d, "code-edit-10mb").update(failed=True, error="boom")), good),
+            ("no machine set", changed_report(lambda d: d.update(machine="owner-pc")), good),
+            ("no processor set", changed_report(lambda d: d.update(processor="Other CPU")), budgets(fallback=False)),
+            ("no processor key", changed_report(lambda d: d.pop("processor")), good),
+            ("empty processor", changed_report(lambda d: d.update(processor="")), good),
+            ("blank processor", changed_report(lambda d: d.update(processor="  ")), good),
+            ("no median", changed_report(lambda d: scene_of(d, "grid-sort-100k")["action"].pop("median")), good),
+            ("text median", changed_report(lambda d: with_median(d, "cards-50", "frame", "6")), good),
+            ("boolean median", changed_report(lambda d: with_median(d, "cards-50", "frame", True)), good),
+            ("negative median", changed_report(lambda d: with_median(d, "cards-50", "frame", -1)), good),
+            ("no budgets", report(), None),
+            ("budgets not JSON", report(), "not json"),
+            ("schema 2", report(), changed_budgets(lambda d: d.update(schema=2))),
+            ("goals without a scene", report(), changed_budgets(lambda d: hosted(d)["goals"].pop("animation"))),
+            ("ceilings without a counter", report(), changed_budgets(lambda d: processor_ceilings(d)["cards-50"].pop("action"))),
+            ("ceilings with an extra counter", report(), changed_budgets(lambda d: processor_ceilings(d)["list-scroll"].update(action=1.0))),
+            ("zero ceiling", report(), changed_budgets(lambda d: processor_ceilings(d)["cards-50"].update(frame=0))),
+            ("negative goal", report(), changed_budgets(lambda d: hosted(d)["goals"]["cards-50"].update(frame=-1))),
+            ("text ceiling", report(), changed_budgets(lambda d: processor_ceilings(d)["cards-50"].update(frame="10"))),
+            ("boolean ceiling", report(), changed_budgets(lambda d: processor_ceilings(d)["cards-50"].update(frame=True))),
+            ("extra set key", report(), changed_budgets(lambda d: hosted(d).update(note="x"))),
+            ("extra entry key", report(), changed_budgets(lambda d: processor_entry(d).update(note="x"))),
+            ("no lines", report(), changed_budgets(lambda d: processor_entry(d).update(lines=[]))),
+            ("descending lines", report(), changed_budgets(lambda d: processor_entry(d).update(lines=[2, 1]))),
+            ("line zero", report(), changed_budgets(lambda d: processor_entry(d).update(lines=[0]))),
+            ("other machine without goals", report(), changed_budgets(second_machine)),
+        ]
+        for name, report_document, budgets_document in rows:
+            with self.subTest(name=name):
+                result = self.check(report_document, budgets_document)
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertEqual(result.stdout, "")
+                self.assertTrue(result.stderr.startswith("budget refused: "), result.stderr)
+                self.assertEqual(len(result.stderr.splitlines()), 1, result.stderr)
+                if name == "jit build":
+                    self.assertEqual(result.stderr, "budget refused: build is 'jit': only a NativeAOT build is kept\n")
+                if name == "no report":
+                    self.assertTrue(result.stderr.startswith("budget refused: cannot read "), result.stderr)
+
+    def test_usage(self):
+        for args in ([], ["check"], ["check", "r.json", "--budgets"]):
+            with self.subTest(args=args):
+                result = subprocess.run([sys.executable, BUDGET, *args], capture_output=True, text=True, timeout=60)
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertIn("usage:", result.stderr)
+
+    def test_budgeted_matches_the_catalog(self):
+        with open(CATALOG, encoding="utf-8") as f:
+            catalog = re.findall(r'new SceneDefinition\("([a-z0-9-]+)", (\d+),', f.read())
+        budgeted = load_budget().BUDGETED
+        self.assertEqual(list(budgeted), [scene_id for scene_id, _ in catalog])
+        self.assertEqual(budgeted["cards-50"], ("frame", "action"))
+        self.assertEqual(budgeted["list-scroll"], ("frame",))
+        self.assertEqual(budgeted["animation"], ("frame",))
+        self.assertEqual(budgeted["code-edit-10mb"], ("frame", "action"))
+        self.assertEqual(budgeted["grid-sort-100k"], ("frame", "action"))
+
+
+def report_line(document):
+    return json.dumps(document, separators=(",", ":"))
+
+
+def report_on(processor, edit=None):
+    document = report()
+    document["processor"] = processor
+    if edit is not None:
+        edit(document)
+    return document
+
+
+class ScenesBudgetProposeTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.results = os.path.join(self.temp.name, "results.jsonl")
+
+    def write_results(self, lines):
+        with open(self.results, "w", encoding="utf-8", newline="\n") as f:
+            f.write("".join(line + "\n" for line in lines))
+
+    def propose(self, *args, results=None):
+        return subprocess.run(
+            [sys.executable, BUDGET, "propose", results or self.results, *args],
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+
+    def assert_budgeted_shape(self, ceilings):
+        self.assertEqual(list(ceilings), [scene_id for scene_id, _ in BUDGETED_COUNTERS])
+        for scene_id, counters in BUDGETED_COUNTERS:
+            self.assertEqual(tuple(ceilings[scene_id]), counters, scene_id)
+
+    def test_ceiling_rounding(self):
+        budget = load_budget()
+        self.assertEqual(budget.ceiling(10.0), 12.0)
+        self.assertEqual(budget.ceiling(10.01), 12.1)
+        self.assertEqual(budget.ceiling(3.66), 4.4)
+        self.assertEqual(budget.ceiling(176.554), 211.9)
+        self.assertEqual(budget.ceiling(0.0), 0.0)
+
+    def test_per_processor_and_fallback(self):
+        self.write_results(
+            [
+                report_line(report_on("A", lambda d: with_median(d, "cards-50", "frame", 10.0))),
+                report_line(report_on("B")),
+                report_line(report_on("A", lambda d: with_median(d, "cards-50", "frame", 11.0))),
+                report_line(report_on("B")),
+                report_line(report_on("C", lambda d: with_median(d, "cards-50", "frame", 20.0))),
+            ]
+        )
+        result = self.propose("--machine", "hosted")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stderr, "")
+        proposed = json.loads(result.stdout)
+        self.assertEqual(list(proposed), ["processors", "fallback"])
+        self.assertEqual(list(proposed["processors"]), ["A", "B"])
+        a, b = proposed["processors"]["A"], proposed["processors"]["B"]
+        self.assertEqual(a["lines"], [1, 3])
+        self.assertEqual(a["ceilings"]["cards-50"]["frame"], 13.2)
+        self.assertEqual(b["lines"], [2, 4])
+        self.assertEqual(b["ceilings"]["cards-50"]["frame"], 7.2)
+        self.assertEqual(b["ceilings"]["cards-50"]["action"], 3.0)
+        self.assertEqual(proposed["fallback"]["lines"], [1, 2, 3, 4, 5])
+        self.assertEqual(proposed["fallback"]["ceilings"]["cards-50"]["frame"], 24.0)
+        for entry in (a, b, proposed["fallback"]):
+            self.assert_budgeted_shape(entry["ceilings"])
+
+    def test_skipped_lines(self):
+        self.write_results(
+            [
+                report_line(report()),
+                "not json",
+                report_line(report_on("Example CPU", lambda d: d.update(build="jit"))),
+                report_line(report_on("Example CPU", lambda d: d.update(machine="owner-pc"))),
+                report_line(report_on("Example CPU", lambda d: with_median(d, "cards-50", "frame", "x"))),
+                "",
+                report_line(report()),
+            ]
+        )
+        result = self.propose("--machine", "hosted")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout)["fallback"]["lines"], [1, 7])
+        skipped = result.stderr.splitlines()
+        self.assertEqual(len(skipped), 5, result.stderr)
+        self.assertTrue(skipped[0].startswith("skipped line 2: "), skipped[0])
+        self.assertTrue(skipped[1].startswith("skipped line 3: "), skipped[1])
+        self.assertTrue(skipped[2].startswith("skipped line 4: machine owner-pc"), skipped[2])
+        self.assertTrue(skipped[3].startswith("skipped line 5: "), skipped[3])
+        self.assertEqual(skipped[4], "skipped line 6: blank")
+
+    def test_skips_json_that_is_not_an_object(self):
+        self.write_results(["[1]", report_line(report())])
+        result = self.propose("--machine", "hosted")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stderr, "skipped line 1: not a JSON object\n")
+        self.assertEqual(json.loads(result.stdout)["fallback"]["lines"], [2])
+
+    def test_from_line(self):
+        self.write_results([report_line(report()) for _ in range(10)])
+        result = self.propose("--machine", "hosted", "--from-line", "3")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        proposed = json.loads(result.stdout)
+        self.assertEqual(proposed["fallback"]["lines"], [3, 4, 5, 6, 7, 8, 9, 10])
+        self.assertEqual(proposed["processors"]["Example CPU"]["lines"], [3, 4, 5, 6, 7, 8, 9, 10])
+
+        result = self.propose("--machine", "hosted", "--from-line", "11")
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertEqual(result.stdout, "")
+        for value in ("0", "-1", "x"):
+            with self.subTest(value=value):
+                result = self.propose("--machine", "hosted", "--from-line", value)
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertIn("usage:", result.stderr)
+
+    def test_propose_refusals(self):
+        result = self.propose("--machine", "hosted", results=os.path.join(self.temp.name, "missing.jsonl"))
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("budget refused: ", result.stderr)
+
+        self.write_results([report_line(report_on("Example CPU", lambda d: d.update(build="jit")))] * 2)
+        result = self.propose("--machine", "hosted")
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertEqual(result.stdout, "")
+        self.assertIn("budget refused: ", result.stderr)
+        self.assertIn("skipped line 1: ", result.stderr)
+        self.assertIn("skipped line 2: ", result.stderr)
+
+        result = self.propose()
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("usage:", result.stderr)
+
+
+class ScenesBudgetScriptTests(StubDotnetTestCase):
+    def setUp(self):
+        super().setUp()
+        self.results = os.path.join(self.temp.name, "results.jsonl")
+        self.budgets = os.path.join(self.temp.name, "budgets.json")
+        with open(self.budgets, "w", encoding="utf-8", newline="\n") as f:
+            json.dump(budgets(ceiling=10.0, goal=8.0), f, indent=2)
+        self.env["DARKRAISE_SCENES_BUDGETS"] = self.budgets
+        self.env["DARKRAISE_SCENES_RESULTS"] = self.results
+
+    def write(self, name, document):
+        path = os.path.join(self.temp.name, name)
+        with open(path, "w", encoding="utf-8", newline="\n") as f:
+            json.dump(document, f, indent=2)
+        return path
+
+    def test_budget_from_file(self):
+        result = self.run_script("--budget", "--from", self.write("within.json", report()))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(result.stdout.rstrip("\n").endswith("budget: within"), result.stdout)
+
+        over = with_median(report(), "grid-sort-100k", "frame", 10.5)
+        result = self.run_script("--budget", "--from", self.write("over.json", over))
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertTrue(result.stdout.rstrip("\n").endswith("budget: over 1"), result.stdout)
+
+        jit = report()
+        jit["build"] = "jit"
+        result = self.run_script("--budget", "--from", self.write("jit.json", jit))
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("budget refused: ", result.stderr)
+        self.assertFalse(os.path.exists(self.log), "dotnet was called")
+
+    def test_budget_usage(self):
+        path = self.write("report.json", report())
+        repeated = "--budget runs every scene at its default frame count"
+        rows = (
+            (["--from", path], "--from FILE needs --keep or --budget"),
+            (["--keep", "--budget", "--from", path], "--keep and --budget cannot be combined"),
+            (["--keep", "--budget"], "--keep and --budget cannot be combined"),
+            (["--budget", "cards-50"], repeated),
+            (["--budget", "--frames", "3"], repeated),
+            (["--budget", "--jit"], repeated),
+        )
+        for args, text in rows:
+            with self.subTest(args=args):
+                result = self.run_script(*args)
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertIn(text, result.stderr)
+        self.env.pop("GITHUB_ACTIONS", None)
+        result = self.run_script("--budget")
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("--budget needs --machine NAME", result.stderr)
+        if os.name != "nt":
+            result = self.run_script("--budget", "--machine", "x")
+            self.assertEqual(result.returncode, 2, result.stderr)
+            self.assertIn("scenes=true", result.stderr)
+        self.assertFalse(os.path.exists(self.results), "the results file was created")
+        self.assertFalse(os.path.exists(self.log), "dotnet was called")
+
+
+HOSTED_BUDGETS = os.path.join(ROOT, "tests", "Darkraise.Win32UI.Scenes", "budgets.json")
+HOSTED_RESULTS = os.path.join(ROOT, "tests", "Darkraise.Win32UI.Scenes", "results.jsonl")
+FAMILY_25_MODEL_1 = "AMD64 Family 25 Model 1 Stepping 1, AuthenticAMD"
+FAMILY_25_MODEL_17 = "AMD64 Family 25 Model 17 Stepping 1, AuthenticAMD"
+FAMILY_26_MODEL_2 = "AMD64 Family 26 Model 2 Stepping 1, AuthenticAMD"
+
+
+def table(cards_frame, cards_action, list_frame, animation_frame, code_frame, code_action, grid_frame, grid_action):
+    return {
+        "cards-50": {"frame": cards_frame, "action": cards_action},
+        "list-scroll": {"frame": list_frame},
+        "animation": {"frame": animation_frame},
+        "code-edit-10mb": {"frame": code_frame, "action": code_action},
+        "grid-sort-100k": {"frame": grid_frame, "action": grid_action},
+    }
+
+
+class ScenesHostedBudgetsTests(unittest.TestCase):
+    def setUp(self):
+        with open(HOSTED_BUDGETS, encoding="utf-8") as f:
+            self.budgets = json.load(f)
+        with open(HOSTED_RESULTS, encoding="utf-8") as f:
+            self.lines = f.read().splitlines()
+        self.hosted = self.budgets["machines"]["hosted"]
+
+    def test_file_is_valid_and_shaped(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "line-1.json")
+            with open(path, "w", encoding="utf-8", newline="\n") as f:
+                f.write(self.lines[0])
+            result = subprocess.run([sys.executable, BUDGET, "check", path], capture_output=True, text=True, timeout=60)
+        self.assertIn(result.returncode, (0, 1), result.stderr)
+        self.assertEqual(self.budgets["schema"], 1)
+        self.assertEqual(list(self.budgets["machines"]), ["hosted"])
+        processors = self.hosted["processors"]
+        self.assertEqual(sorted(processors), [FAMILY_25_MODEL_1, FAMILY_25_MODEL_17, FAMILY_26_MODEL_2])
+        self.assertEqual(processors[FAMILY_25_MODEL_1]["lines"], [4, 7, 8, 9])
+        self.assertEqual(processors[FAMILY_25_MODEL_17]["lines"], [1, 2, 6, 10])
+        self.assertEqual(processors[FAMILY_26_MODEL_2]["lines"], [3, 5])
+        self.assertEqual(self.hosted["fallback"]["lines"], [1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
+
+    def test_goals(self):
+        self.assertEqual(
+            self.hosted["goals"],
+            {
+                "cards-50": {"frame": 16.7, "action": 16.7},
+                "list-scroll": {"frame": 16.7},
+                "animation": {"frame": 16.7},
+                "code-edit-10mb": {"frame": 16.7, "action": 16.7},
+                "grid-sort-100k": {"frame": 16.7, "action": 100},
+            },
+        )
+
+    def test_ceilings_follow_their_lines(self):
+        budget = load_budget()
+        entries = [(None, self.hosted["fallback"])]
+        entries += list(self.hosted["processors"].items())
+        for processor, entry in entries:
+            with self.subTest(processor=processor or "fallback"):
+                reports = []
+                for number in entry["lines"]:
+                    document = json.loads(self.lines[number - 1])
+                    budget.check_report(document)
+                    self.assertEqual(document["machine"], "hosted", number)
+                    if processor is not None:
+                        self.assertEqual(document["processor"], processor, number)
+                    reports.append(document)
+                self.assertEqual(entry["ceilings"], budget.ceilings(reports))
+
+    def test_first_ten_lines(self):
+        keep = load_keep()
+        for number, text in enumerate(self.lines[:10], start=1):
+            with self.subTest(line=number):
+                document = json.loads(text)
+                keep.check(document)
+                self.assertEqual(document["machine"], "hosted")
+                if number >= 2:
+                    self.assertEqual(document["commit"], "4066ca4e4f3ac48571251b9fb5af6cad911e4d15")
+
+    def test_spec_table(self):
+        processors = self.hosted["processors"]
+        self.assertEqual(processors[FAMILY_25_MODEL_17]["ceilings"], table(150.4, 138.8, 4.4, 7.0, 33.5, 13.0, 3.9, 49.0))
+        self.assertEqual(processors[FAMILY_26_MODEL_2]["ceilings"], table(109.8, 100.6, 2.6, 5.4, 24.9, 8.5, 3.3, 36.2))
+        widest = table(211.9, 197.3, 5.1, 9.1, 36.8, 13.3, 5.1, 61.8)
+        self.assertEqual(processors[FAMILY_25_MODEL_1]["ceilings"], widest)
+        self.assertEqual(self.hosted["fallback"]["ceilings"], widest)
 
 
 def script_of(step):
