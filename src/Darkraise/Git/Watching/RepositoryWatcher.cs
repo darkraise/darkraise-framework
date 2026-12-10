@@ -317,7 +317,11 @@ public sealed class RepositoryWatcher : IDisposable
                 return;
             }
             if (gitignore)
+            {
+                if (_ignoreFilter is not null && _ignoreFilter.IsUnderDroppedDirectory(fullPath))
+                    return;
                 ClearIgnoreCache(".gitignore");
+            }
             KeepWorkTreePath();
             return;
         }

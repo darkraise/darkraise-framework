@@ -79,6 +79,24 @@ public sealed class RepositoryWatcherIgnoreTests : IDisposable
         Assert.True(await reports.WaitForWorkingTreeAsync(TimeSpan.FromSeconds(5)));
     }
 
+    [Fact]
+    public async Task A_gitignore_inside_an_ignored_directory_is_dropped_and_keeps_the_cache()
+    {
+        var (repository, layout) = await RepositoryAsync();
+        Directory.CreateDirectory(Path.Combine(repository, "build"));
+        var (watcher, reports) = await StartAsync(layout);
+        await KnowBuildAsync(watcher, repository);
+        var filter = watcher.IgnoreFilterForTest!;
+        var batches = filter.BatchesForTest;
+
+        watcher.NotifyForTest(Path.Combine(repository, "build", ".gitignore"));
+        watcher.NotifyForTest(Path.Combine(repository, "build", "x3"));
+        await filter.WhenIdleForTest();
+
+        Assert.Equal(batches, filter.BatchesForTest);
+        Assert.Equal(RepositoryChangeKind.None, await reports.CollectAsync(TimeSpan.FromSeconds(1)));
+    }
+
     [Theory]
     [InlineData("throws")]
     [InlineData("exit")]

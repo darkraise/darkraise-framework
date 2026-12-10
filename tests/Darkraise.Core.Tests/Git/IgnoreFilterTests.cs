@@ -57,6 +57,67 @@ public sealed class IgnoreFilterTests : IDisposable
     }
 
     [Fact]
+    public void A_path_its_ancestors_answer_settles_is_not_sent_again()
+    {
+        _check.Answers["bin/"] = true;
+        _check.Hold = new TaskCompletionSource();
+
+        Offer("bin/a.dll");
+        Offer("bin/b.dll");
+        _check.Hold.SetResult();
+
+        Assert.Empty(_kept);
+        var batch = Assert.Single(_check.Batches);
+        Assert.Equal(new[] { "bin/", "bin/a.dll" }, batch);
+    }
+
+    [Fact]
+    public void A_still_parked_event_is_sent_in_the_next_batch()
+    {
+        Directory.CreateDirectory(Path.Combine(_workTree, "bin"));
+        Directory.CreateDirectory(Path.Combine(_workTree, "src"));
+        _check.Answers["bin/"] = true;
+        _check.Hold = new TaskCompletionSource();
+
+        Offer("bin/a.dll");
+        Offer("bin/b.dll");
+        Offer("src/c.cs");
+        _check.Hold.SetResult();
+
+        Assert.Equal(new[] { "src/c.cs" }, _kept);
+        Assert.Equal(new[] { "src/", "src/c.cs" }, _check.Batches[1]);
+        Assert.Equal(2, _check.Batches.Count);
+    }
+
+    [Fact]
+    public void Only_the_latest_batches_are_recorded()
+    {
+        Directory.CreateDirectory(Path.Combine(_workTree, "src"));
+        for (var i = 0; i <= IgnoreFilter.SentHistory; i++)
+            Offer($"src/f{i}");
+
+        Assert.Equal(IgnoreFilter.SentHistory + 1, _filter.BatchesForTest);
+        Assert.Equal(IgnoreFilter.SentHistory, _filter.SentForTest.Count);
+        Assert.Equal(new[] { $"src/f{IgnoreFilter.SentHistory}" }, _filter.SentForTest[^1]);
+    }
+
+    [Fact]
+    public void Only_a_cached_dropped_ancestor_puts_a_path_under_a_dropped_directory()
+    {
+        Directory.CreateDirectory(Path.Combine(_workTree, "bin", "obj"));
+        Directory.CreateDirectory(Path.Combine(_workTree, "src"));
+        Assert.False(_filter.IsUnderDroppedDirectory(Path.Combine(_workTree, "bin", "obj", ".gitignore")));
+        _check.Answers["bin/"] = true;
+
+        Offer("bin/obj/a.dll");
+        Offer("src/c.cs");
+
+        Assert.True(_filter.IsUnderDroppedDirectory(Path.Combine(_workTree, "bin", "obj", ".gitignore")));
+        Assert.False(_filter.IsUnderDroppedDirectory(Path.Combine(_workTree, "src", ".gitignore")));
+        Assert.False(_filter.IsUnderDroppedDirectory(Path.Combine(_workTree, "bin")));
+    }
+
+    [Fact]
     public void An_event_held_past_two_seconds_is_kept_without_a_verdict()
     {
         File.WriteAllText(Path.Combine(_workTree, "x.txt"), "x");

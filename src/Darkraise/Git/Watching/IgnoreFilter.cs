@@ -13,6 +13,9 @@ internal sealed class IgnoreFilter : IDisposable
     internal static readonly TimeSpan FailedPathRetry = TimeSpan.FromSeconds(60);
     internal const int FileVerdictCapacity = 4096;
 
+    // SentForTest keeps only the latest batches, so a long-running filter does not hold every batch it sent.
+    internal const int SentHistory = 256;
+
     private static readonly StringComparer PathComparer =
         OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
 
@@ -35,7 +38,7 @@ internal sealed class IgnoreFilter : IDisposable
     private readonly List<string> _waiting = [];
     private readonly HashSet<string> _waitingSet = new(PathComparer);
     private readonly HashSet<string> _inFlight = new(PathComparer);
-    private readonly List<IReadOnlyList<string>> _sent = [];
+    private readonly Queue<IReadOnlyList<string>> _sent = new();
     private readonly Dictionary<string, int> _dropsByDirectory = new(PathComparer);
 
     // A failed path is kept at once and never sent until its retry time (null: until the next Clear).
@@ -146,6 +149,24 @@ internal sealed class IgnoreFilter : IDisposable
         else if (outcome == Outcome.Drop)
             TraceDrops();
         StartBatch();
+    }
+
+    // git reads no .gitignore below an ignored directory, so an edit there changes no verdict. Only cached verdicts
+    // answer: with none cached, the caller treats the file as a .gitignore edit.
+    public bool IsUnderDroppedDirectory(string fullPath)
+    {
+        ArgumentNullException.ThrowIfNull(fullPath);
+        var relative = Path.GetRelativePath(_workTree, fullPath).Replace('\\', '/');
+        lock (_gate)
+        {
+            var slash = -1;
+            while ((slash = relative.IndexOf('/', slash + 1)) >= 0)
+            {
+                if (_directories.TryGetValue(relative[..(slash + 1)], out var verdict) && verdict == DirectoryVerdict.Dropped)
+                    return true;
+            }
+        }
+        return false;
     }
 
     public void Clear(string cause)
@@ -320,7 +341,9 @@ internal sealed class IgnoreFilter : IDisposable
             batch = new Batch(this, paths, _generation, rerun, CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token));
             _current = batch;
             _batches++;
-            _sent.Add(paths);
+            if (_sent.Count == SentHistory)
+                _sent.Dequeue();
+            _sent.Enqueue(paths);
             batch.Timer = _time.CreateTimer(
                 static state => ((Batch)state!).Filter.Finish((Batch)state!, null, null, timedOut: true),
                 batch,
@@ -410,6 +433,10 @@ internal sealed class IgnoreFilter : IDisposable
                     MarkFailed(batch, error, timedOut);
                 }
             }
+            // The queue is rebuilt from the events still parked, so a path an ancestor's answer settled is not sent.
+            _waiting.Clear();
+            _waitingSet.Clear();
+            var stillUnknown = new List<string>[_parked.Count];
             for (var i = _parked.Count - 1; i >= 0; i--)
             {
                 var unknown = new List<string>();
@@ -429,10 +456,16 @@ internal sealed class IgnoreFilter : IDisposable
                         _parked.RemoveAt(i);
                         break;
                     default:
-                        foreach (var path in unknown)
-                            Wait(path);
+                        stillUnknown[i] = unknown;
                         break;
                 }
+            }
+            foreach (var unknown in stillUnknown)
+            {
+                if (unknown is null)
+                    continue;
+                foreach (var path in unknown)
+                    Wait(path);
             }
             kept.Reverse();
             ArmHoldTimer();
@@ -547,7 +580,8 @@ internal sealed class IgnoreFilter : IDisposable
             _holdTimer.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
             return;
         }
-        var oldest = _parked.Min(parked => parked.Since);
+        // Events are parked in time order and removed in place, so the first is the oldest.
+        var oldest = _parked[0].Since;
         var due = HoldLimit - _time.GetElapsedTime(oldest);
         _holdTimer.Change(due < TimeSpan.Zero ? TimeSpan.Zero : due, Timeout.InfiniteTimeSpan);
     }
