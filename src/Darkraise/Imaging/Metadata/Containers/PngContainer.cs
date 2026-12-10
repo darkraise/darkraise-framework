@@ -1,6 +1,8 @@
 using System.Buffers.Binary;
 using System.Globalization;
+using System.IO.Compression;
 using System.Text;
+using Darkraise.Imaging.Metadata.Exif;
 using Darkraise.IO;
 
 namespace Darkraise.Imaging.Metadata.Containers;
@@ -26,7 +28,16 @@ internal sealed class PngContainer : IMetadataContainer
     private const uint CompressedText = 0x7A545874; // zTXt
     private const uint Icc = 0x69434350; // iCCP
     private const uint End = 0x49454E44; // IEND
+    private const uint Header = 0x49484452; // IHDR
+    private const uint Palette = 0x504C5445; // PLTE
+    private const uint ImageData = 0x49444154; // IDAT
+    private const uint StandardRgb = 0x73524742; // sRGB
+    private const uint Cicp = 0x63494350; // cICP
     private const int MaxKeyword = 79;
+    private const string XmpKeyword = "XML:com.adobe.xmp";
+    private const string RawProfileKeyword = "Raw profile type ";
+
+    private static readonly MetadataKinds[] NewOrder = [MetadataKinds.Icc, MetadataKinds.Exif, MetadataKinds.Xmp];
 
     private static ReadOnlySpan<byte> Signature => [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
     private static ReadOnlySpan<byte> ExifPrefix => "Exif\0\0"u8;
@@ -67,15 +78,15 @@ internal sealed class PngContainer : IMetadataContainer
                     break;
                 case InternationalText or Text or CompressedText:
                     string keyword = Keyword(source, chunk);
-                    if (chunk.Type == InternationalText && keyword == "XML:com.adobe.xmp" && (standard & MetadataKinds.Xmp) == 0)
+                    if (chunk.Type == InternationalText && keyword == XmpKeyword && (standard & MetadataKinds.Xmp) == 0)
                     {
                         standard |= MetadataKinds.Xmp;
                         collector.Locate(MetadataKinds.Xmp, chunk.Offset, chunk.End - chunk.Offset);
                         ReadXmp(collector, chunk);
                     }
-                    else if (keyword.StartsWith("Raw profile type ", StringComparison.Ordinal))
+                    else if (keyword.StartsWith(RawProfileKeyword, StringComparison.Ordinal))
                     {
-                        rawProfiles.Add((keyword["Raw profile type ".Length..], chunk));
+                        rawProfiles.Add((keyword[RawProfileKeyword.Length..], chunk));
                     }
 
                     break;
@@ -98,7 +109,204 @@ internal sealed class PngContainer : IMetadataContainer
         MetadataWriteOptions options,
         List<MetadataWarning> warnings,
         CancellationToken cancellationToken
-    ) => throw new NotSupportedException("Rewriting PNG metadata is not supported yet.");
+    )
+    {
+        var source = scan.Source;
+        var chunks = ((PngScan)scan.State!).Chunks;
+        if (chunks.Count == 0 || chunks[0].Type != Header)
+        {
+            throw new MalformedFileException("The PNG does not start with an IHDR chunk, so it is not rewritten.");
+        }
+
+        if (edit.Icc.Action == BlockAction.Replace && chunks.Any(c => c.Type == Cicp))
+        {
+            throw new NotSupportedException(
+                "The PNG holds a cICP chunk, which viewers use in place of an ICC profile, so setting a profile is refused."
+            );
+        }
+
+        // Every chunk is built before the first byte is written; a null chunk removes its kind.
+        MakerNoteOutcome? outcome = null;
+        var replacements = new Dictionary<MetadataKinds, byte[]?>();
+        if (edit.Exif.Action != BlockAction.Keep)
+        {
+            (replacements[MetadataKinds.Exif], outcome) = ExifChunk(scan, chunks, edit.Exif.Value, warnings);
+        }
+
+        if (edit.Xmp.Action != BlockAction.Keep)
+        {
+            replacements[MetadataKinds.Xmp] = edit.Xmp.Value is { } packet ? XmpChunk(packet) : null;
+        }
+
+        if (edit.Icc.Action != BlockAction.Keep)
+        {
+            replacements[MetadataKinds.Icc] = edit.Icc.Value is { Length: > 0 } profile ? IccChunk(profile) : null;
+        }
+
+        // Each written kind takes the place of its first old chunk where that place is allowed (iCCP before PLTE and
+        // IDAT, eXIf and iTXt before IDAT), else goes right after IHDR. Every old chunk of a rewritten kind, raw
+        // profiles included, is dropped, and sRGB with it when a profile is set.
+        var kinds = Classify(source, chunks, cancellationToken);
+        int data = IndexOf(chunks, ImageData);
+        int palette = Math.Min(IndexOf(chunks, Palette), data);
+        var targets = new Dictionary<MetadataKinds, int>();
+        foreach (var (kind, chunk) in replacements)
+        {
+            if (chunk is null)
+            {
+                continue;
+            }
+
+            int limit = kind == MetadataKinds.Icc ? palette : data;
+            int at = 1;
+            for (int i = 1; i < limit; i++)
+            {
+                if (kinds[i] == kind)
+                {
+                    at = i;
+                    break;
+                }
+            }
+
+            targets[kind] = at;
+        }
+
+        RewriteCopy.Copy(source, 0, Signature.Length, output, cancellationToken);
+        for (int i = 0; i <= chunks.Count; i++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            foreach (var kind in NewOrder)
+            {
+                if (targets.TryGetValue(kind, out int at) && at == i)
+                {
+                    output.Write(replacements[kind]);
+                }
+            }
+
+            if (i == chunks.Count)
+            {
+                break;
+            }
+
+            var chunk = chunks[i];
+            if (replacements.ContainsKey(kinds[i]) || (chunk.Type == StandardRgb && edit.Icc.Action == BlockAction.Replace))
+            {
+                continue;
+            }
+
+            RewriteCopy.Copy(source, chunk.Offset, chunk.End - chunk.Offset, output, cancellationToken);
+        }
+
+        RewriteCopy.Copy(source, chunks[^1].End, source.Length - chunks[^1].End, output, cancellationToken);
+        return outcome;
+    }
+
+    // The block kind each chunk holds: eXIf, iCCP, the XMP iTXt, or a raw profile; None for any other chunk.
+    private static MetadataKinds[] Classify(
+        IByteSource source,
+        IReadOnlyList<PngChunk> chunks,
+        CancellationToken cancellationToken
+    )
+    {
+        var kinds = new MetadataKinds[chunks.Count];
+        for (int i = 0; i < chunks.Count; i++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var chunk = chunks[i];
+            kinds[i] = chunk.Type switch
+            {
+                Exif => MetadataKinds.Exif,
+                Icc => MetadataKinds.Icc,
+                InternationalText or Text or CompressedText => TextKind(chunk.Type, Keyword(source, chunk)),
+                _ => MetadataKinds.None,
+            };
+        }
+
+        return kinds;
+    }
+
+    private static MetadataKinds TextKind(uint type, string keyword) =>
+        type == InternationalText && keyword == XmpKeyword ? MetadataKinds.Xmp
+        : keyword.StartsWith(RawProfileKeyword, StringComparison.Ordinal) ? RawProfileKind(keyword[RawProfileKeyword.Length..])
+        : MetadataKinds.None;
+
+    private static MetadataKinds RawProfileKind(string name) =>
+        name switch
+        {
+            "exif" or "APP1" => MetadataKinds.Exif,
+            "iptc" => MetadataKinds.Iptc,
+            "xmp" => MetadataKinds.Xmp,
+            "icc" or "icm" => MetadataKinds.Icc,
+            _ => MetadataKinds.None,
+        };
+
+    private static int IndexOf(IReadOnlyList<PngChunk> chunks, uint type)
+    {
+        for (int i = 0; i < chunks.Count; i++)
+        {
+            if (chunks[i].Type == type)
+            {
+                return i;
+            }
+        }
+
+        return chunks.Count;
+    }
+
+    // The eXIf chunk, laid out with its base kept, or none. A raw-profile block was read from its decoded bytes, so
+    // the layout reads what it carries over from those rather than from the file.
+    private static (byte[]? Chunk, MakerNoteOutcome? Outcome) ExifChunk(
+        ContainerScan scan,
+        IReadOnlyList<PngChunk> chunks,
+        ExifData? exif,
+        List<MetadataWarning> warnings
+    )
+    {
+        if (exif is null)
+        {
+            return (null, null);
+        }
+
+        byte[]? decoded = chunks.Any(c => c.Type == Exif) ? null : scan.Set.ToBlocks().Exif;
+        using var block = decoded is null ? null : ByteSource.FromMemory(decoded);
+        var (bytes, outcome) = ExifLayout.Write(exif, ExifLayoutMode.KeepBase, block ?? scan.Source, warnings);
+        return (Chunk(Exif, bytes), outcome);
+    }
+
+    // iTXt: the XMP keyword, no compression, empty language tag and translated keyword, then the packet.
+    private static byte[] XmpChunk(XmpPacket packet)
+    {
+        byte[] keyword = Encoding.Latin1.GetBytes(XmpKeyword);
+        byte[] text = packet.ToBytes();
+        byte[] data = new byte[keyword.Length + 5 + text.Length];
+        keyword.CopyTo(data, 0);
+        text.CopyTo(data, keyword.Length + 5);
+        return Chunk(InternationalText, data);
+    }
+
+    // iCCP: keyword, NUL, compression method 0, then the profile deflated at a fixed level.
+    private static byte[] IccChunk(byte[] profile)
+    {
+        using var data = new MemoryStream();
+        data.Write("ICC Profile\0\0"u8);
+        using (var zlib = new ZLibStream(data, CompressionLevel.Optimal, leaveOpen: true))
+        {
+            zlib.Write(profile);
+        }
+
+        return Chunk(Icc, data.ToArray());
+    }
+
+    // Length, type, data and the CRC of type and data.
+    private static byte[] Chunk(uint type, ReadOnlySpan<byte> data)
+    {
+        byte[] chunk = new byte[12 + data.Length];
+        BinaryPrimitives.WriteUInt32BigEndian(chunk, (uint)data.Length);
+        BinaryPrimitives.WriteUInt32BigEndian(chunk.AsSpan(4), type);
+        data.CopyTo(chunk.AsSpan(8));
+        BinaryPrimitives.WriteUInt32BigEndian(chunk.AsSpan(8 + data.Length), Crc32.Compute(chunk.AsSpan(4, 4 + data.Length)));
+        return chunk;
+    }
 
     private static List<PngChunk> Walk(
         IByteSource source,
@@ -255,18 +463,19 @@ internal sealed class PngContainer : IMetadataContainer
     // The first raw profile of a kind no standard chunk holds; later ones are ignored like repeated standard chunks.
     private static void ReadRawProfile(BlockCollector collector, string kind, PngChunk chunk, ref MetadataKinds standard)
     {
-        (MetadataKinds Kind, MetadataWarningKind Warning)? target = kind switch
-        {
-            "exif" or "APP1" => (MetadataKinds.Exif, MetadataWarningKind.Exif),
-            "iptc" => (MetadataKinds.Iptc, MetadataWarningKind.Iptc),
-            "xmp" => (MetadataKinds.Xmp, MetadataWarningKind.Xmp),
-            "icc" or "icm" => (MetadataKinds.Icc, MetadataWarningKind.Icc),
-            _ => null,
-        };
-        if (target is not var (blockKinds, blockKind) || (standard & blockKinds) != 0)
+        var blockKinds = RawProfileKind(kind);
+        if (blockKinds == MetadataKinds.None || (standard & blockKinds) != 0)
         {
             return;
         }
+
+        var blockKind = blockKinds switch
+        {
+            MetadataKinds.Exif => MetadataWarningKind.Exif,
+            MetadataKinds.Iptc => MetadataWarningKind.Iptc,
+            MetadataKinds.Xmp => MetadataWarningKind.Xmp,
+            _ => MetadataWarningKind.Icc,
+        };
 
         standard |= blockKinds;
         collector.Locate(blockKinds, chunk.Offset, chunk.End - chunk.Offset);
