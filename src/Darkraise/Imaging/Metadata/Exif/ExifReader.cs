@@ -58,6 +58,7 @@ internal static class ExifReader
     {
         private readonly MetadataLimits _limits = options.Limits;
         private readonly HashSet<long> _visited = [];
+        private readonly List<(long Start, long End)> _referenced = [];
         private TiffReader _reader = null!;
         private SliceSource _block = null!;
         private int _ifds;
@@ -100,6 +101,9 @@ internal static class ExifReader
                 throw Block(e);
             }
 
+            _referenced.Add((0, _reader.IsBigTiff ? 16 : 8));
+            Reference(ifd0);
+
             var dropped0 = new HashSet<ushort>();
             var exif = Follow(ifd0, ExifTags.ExifIfd, 1, dropped0);
             var gps = Follow(ifd0, ExifTags.GpsIfd, 1, dropped0);
@@ -107,6 +111,10 @@ internal static class ExifReader
             var droppedExif = new HashSet<ushort>();
             var interop = exif is null ? null : Follow(exif, ExifTags.InteropIfd, 2, droppedExif);
             var ifd1 = FollowNext(ifd0);
+            if (ifd1 is not null)
+            {
+                ReferenceThumbnail(ifd1);
+            }
 
             var ifd0Directory = Directory(ifd0, dropped0);
             var exifDirectory = exif is null ? null : Directory(exif, droppedExif);
@@ -119,8 +127,72 @@ internal static class ExifReader
                 interop is null ? null : Directory(interop, null),
                 subIfds.Select(s => Directory(s, null)).ToList(),
                 MakerNote(ifd0Directory, exifDirectory, exif),
-                _incomplete
+                _incomplete,
+                new ExifOrigin(tiffStart, _block.Length, isTiffFamily, isTiffFamily ? [] : Unreferenced())
             );
+        }
+
+        private void Reference(TiffIfd ifd)
+        {
+            int fieldSize = _reader.IsBigTiff ? 20 : 12;
+            int countSize = _reader.IsBigTiff ? 8 : 2;
+            int nextSize = _reader.IsBigTiff ? 8 : 4;
+            AddRange(ifd.Offset, (ulong)(countSize + (fieldSize * ifd.Entries.Count) + nextSize));
+            foreach (var entry in ifd.Entries)
+            {
+                if (entry.HasKnownType && !entry.IsInline)
+                {
+                    AddRange(
+                        (long)Math.Min(entry.ValueOrOffset, long.MaxValue),
+                        entry.StoredSize > ulong.MaxValue ? ulong.MaxValue : (ulong)entry.StoredSize
+                    );
+                }
+            }
+        }
+
+        // IFD1's JPEG thumbnail is named by an offset and a length rather than by a value's own range.
+        private void ReferenceThumbnail(TiffIfd ifd1)
+        {
+            if (
+                ifd1.Find(ExifTags.JpegInterchangeFormat) is { Type: 3 or 4, Count: 1 } offset
+                && ifd1.Find(ExifTags.JpegInterchangeFormatLength) is { Type: 3 or 4, Count: 1 } length
+            )
+            {
+                ulong start = _reader.ReadUInt64s(offset)[0];
+                AddRange((long)Math.Min(start, long.MaxValue), _reader.ReadUInt64s(length)[0]);
+            }
+        }
+
+        private void AddRange(long start, ulong size)
+        {
+            long end = size >= (ulong)(_block.Length - Math.Min(start, _block.Length)) ? _block.Length : start + (long)size;
+            if (start < end)
+            {
+                _referenced.Add((start, end));
+            }
+        }
+
+        private List<(long Offset, long Length)> Unreferenced()
+        {
+            _referenced.Sort();
+            var gaps = new List<(long Offset, long Length)>();
+            long covered = 0;
+            foreach (var (start, end) in _referenced)
+            {
+                if (start > covered)
+                {
+                    gaps.Add((covered, start - covered));
+                }
+
+                covered = Math.Max(covered, end);
+            }
+
+            if (covered < _block.Length)
+            {
+                gaps.Add((covered, _block.Length - covered));
+            }
+
+            return gaps;
         }
 
         private TiffIfd? Follow(TiffIfd parent, ushort pointerTag, int depth, HashSet<ushort> dropped)
@@ -232,7 +304,9 @@ internal static class ExifReader
             CountIfd(offset, depth);
             try
             {
-                return _reader.ReadIfd(offset);
+                var ifd = _reader.ReadIfd(offset);
+                Reference(ifd);
+                return ifd;
             }
             catch (MalformedFileException e)
             {

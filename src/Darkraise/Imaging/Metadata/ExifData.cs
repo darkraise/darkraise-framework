@@ -1,3 +1,6 @@
+using Darkraise.Imaging.Metadata.Exif;
+using Darkraise.IO;
+
 namespace Darkraise.Imaging.Metadata;
 
 /// <summary>
@@ -15,7 +18,8 @@ public sealed class ExifData
         ExifDirectory? interop = null,
         IReadOnlyList<ExifDirectory>? subIfds = null,
         ExifMakerNote? makerNote = null,
-        bool isIncomplete = false
+        bool isIncomplete = false,
+        ExifOrigin? origin = null
     )
     {
         ByteOrder = byteOrder;
@@ -27,6 +31,7 @@ public sealed class ExifData
         SubIfds = subIfds ?? [];
         MakerNote = makerNote;
         IsIncomplete = isIncomplete;
+        Origin = origin;
     }
 
     private ExifData(ExifData other)
@@ -39,7 +44,8 @@ public sealed class ExifData
             other.Interop,
             other.SubIfds,
             other.MakerNote,
-            other.IsIncomplete
+            other.IsIncomplete,
+            other.Origin
         ) { }
 
     /// <summary>The block's byte order.</summary>
@@ -71,6 +77,28 @@ public sealed class ExifData
     /// block), so the model lacks a directory the block names.
     /// </summary>
     public bool IsIncomplete { get; }
+
+    // The source block this model was read from; null for a block not read from one.
+    internal ExifOrigin? Origin { get; }
+
+    /// <summary>
+    /// Lays the block out as a new TIFF structure in its byte order: the header, the directories, then the values,
+    /// word-aligned, every entry kept and gaps zeros. A maker note whose offsets count from the TIFF header keeps its
+    /// offset, with the source bytes no entry referenced beside it; for a block read from a TIFF-family file, whose
+    /// base changes, such a note is moved with its offsets when it is a directory and left out otherwise.
+    /// </summary>
+    /// <param name="source">
+    /// The source the block was read from; needed when a value is deferred, when IFD1 names a thumbnail, or when a
+    /// maker note keeps its offset beside bytes no entry referenced.
+    /// </param>
+    /// <returns>The block, starting with its TIFF header.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="source"/> is needed and is <see langword="null"/>.</exception>
+    /// <exception cref="ImageLimitExceededException">The block would not fit in one array or in 32-bit offsets.</exception>
+    /// <exception cref="MalformedFileException">The source ends before a value it holds.</exception>
+    public byte[] ToBytes(IByteSource? source = null) =>
+        ExifLayout
+            .Write(this, Origin is { IsTiffFamily: true } ? ExifLayoutMode.ChangeBase : ExifLayoutMode.KeepBase, source, [])
+            .Block;
 
     // A new block with the entry added to or replacing the one with its tag in the named directory, the directory and
     // the pointers that lead to it created when absent. The entry's value is converted to the block's byte order.
