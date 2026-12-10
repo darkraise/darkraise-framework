@@ -541,10 +541,6 @@ class SimpleBenchBuildTests(unittest.TestCase):
         self.assertNotEqual(checksums["qoi.encode"], decoded)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 RESAMPLE_COLOUR = os.path.join(ROOT, "tools", "benchmarks", "resample_colour_corpus.py")
 ICC_PROFILES = os.path.join(ROOT, "tests", "assets", "verification", "conformance", "icc", "cases", "profiles")
 CONFORMANCE_CACHE = os.environ.get("DARKRAISE_CONFORMANCE_CACHE") or os.path.expanduser("~/.cache/darkraise-conformance")
@@ -657,3 +653,7 @@ class ResampleColourCorpusTests(unittest.TestCase):
                     refused = subprocess.run([out, row["operation"], "--warmup", "0", "--passes", "1", "--options", "{}",
                                               *files], capture_output=True, text=True, timeout=60)
                     self.assertEqual(refused.returncode, 2, refused.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()
