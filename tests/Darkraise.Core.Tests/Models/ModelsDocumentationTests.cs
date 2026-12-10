@@ -17,6 +17,7 @@ public sealed class ModelsDocumentationTests : IDisposable
     [Theory]
     [InlineData("## Reading a model", "models")]
     [InlineData("## Rendering a model", "render")]
+    [InlineData("## Animating a model", "animate")]
     public void ReadmeSample_IsTheRunnableMethod(string heading, string marker)
     {
         string root = Path.GetDirectoryName(ThisFile())!;
@@ -64,6 +65,60 @@ public sealed class ModelsDocumentationTests : IDisposable
 
         Assert.Equal(1, triangles);
         Assert.Contains("KHR_materials_specular", Assert.Single(skipped), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ReadmeAnimateSample()
+    {
+        var model = new Model
+        {
+            Meshes =
+            [
+                new ModelMesh
+                {
+                    Primitives =
+                    [
+                        new MeshPrimitive
+                        {
+                            Positions = new[] { new Vector3(0, 0, 0), new Vector3(1, 0, 0), new Vector3(0, 1, 0) },
+                            Indices = new uint[] { 0, 1, 2 },
+                        },
+                    ],
+                },
+            ],
+            Nodes = [new ModelNode { Mesh = 0, Rest = NodeTransform.Identity }],
+            Animations =
+            [
+                new ModelAnimation
+                {
+                    Channels =
+                    [
+                        new AnimationChannel
+                        {
+                            Node = 0,
+                            Path = AnimationPath.Translation,
+                            Times = new float[] { 0, 2 },
+                            Values = new float[] { 0, 0, 0, 6, 0, 0 },
+                        },
+                    ],
+                },
+            ],
+        };
+        var renderer = new SoftwareRenderer();
+        using IPreparedModel prepared = renderer.Prepare(model);
+        float seconds = 1;
+
+        // README:animate
+        ModelAnimation clip = model.Animations[0];
+        float time = seconds % clip.Duration;
+        var local = new Matrix4x4[model.Nodes.Count];
+        var world = new Matrix4x4[model.Nodes.Count];
+        ModelPose.Sample(model, clip, time, local);
+        ModelPose.World(model, local, world);
+        prepared.Pose(world);
+        // README:end
+
+        Assert.Equal(new Vector3(3, 0, 0), RenderScene.Of(prepared).Positions.Span[0]);
     }
 
     [Fact]

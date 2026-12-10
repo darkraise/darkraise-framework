@@ -21,7 +21,7 @@ public sealed record ModelFacts(long Vertices, long Triangles, int Materials, in
         long vertices = 0;
         long triangles = 0;
         ModelBounds bounds = ModelBounds.Empty;
-        foreach ((ModelMesh mesh, Matrix4x4 world) in ModelScene.Instances(model, cancellationToken))
+        foreach ((_, ModelMesh mesh, Matrix4x4 world) in ModelScene.Instances(model, cancellationToken))
         {
             foreach (MeshPrimitive primitive in mesh.Primitives)
             {

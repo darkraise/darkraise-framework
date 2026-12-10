@@ -1,3 +1,4 @@
+using System.Numerics;
 using Darkraise.Imaging.Pixels;
 
 namespace Darkraise.Models.Rendering;
@@ -37,4 +38,14 @@ public interface IPreparedModel : IDisposable
 
     /// <summary>What the renderer left out while preparing, such as a texture it could not decode, and why.</summary>
     ModelLoadReport Report { get; }
+
+    /// <summary>
+    /// Moves the drawn scene to a pose: each mesh follows its node's transform in <paramref name="world"/>, and each
+    /// skinned primitive is deformed by its skin's joints instead (<see cref="ModelPose"/>). A model with neither skins
+    /// nor clips keeps the pose it was prepared in. <see cref="Bounds"/> stays the rest pose's. Not to be called while
+    /// the model is being drawn.
+    /// </summary>
+    /// <param name="world">One transform per node of the model, from its space to the model's (<see cref="ModelPose.World"/>).</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="world"/> has fewer transforms than the model has nodes.</exception>
+    void Pose(ReadOnlySpan<Matrix4x4> world);
 }
