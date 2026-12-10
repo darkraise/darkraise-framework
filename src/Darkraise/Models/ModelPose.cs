@@ -27,23 +27,37 @@ public static class ModelPose
         if (clip is null || clip.Channels.Count == 0)
             return;
 
-        // Channels of one node are applied together, from its rest pose.
-        var posed = new Dictionary<int, NodeTransform>();
-        foreach (AnimationChannel channel in clip.Channels)
+        // Channels of one node are applied together, from its rest pose, when its first channel is reached; a scan
+        // instead of a map keeps a frame's sampling free of allocations.
+        IReadOnlyList<AnimationChannel> channels = clip.Channels;
+        for (int i = 0; i < channels.Count; i++)
         {
-            if ((uint)channel.Node >= (uint)model.Nodes.Count || model.Nodes[channel.Node].Rest is not { } rest)
+            int node = channels[i].Node;
+            if ((uint)node >= (uint)model.Nodes.Count || model.Nodes[node].Rest is not { } pose || Seen(channels, i, node))
                 continue;
-            NodeTransform pose = posed.TryGetValue(channel.Node, out NodeTransform moved) ? moved : rest;
-            posed[channel.Node] = channel.Path switch
+            for (int c = i; c < channels.Count; c++)
             {
-                AnimationPath.Translation => pose with { Translation = Vector3At(channel, time) },
-                AnimationPath.Rotation => pose with { Rotation = RotationAt(channel, time) },
-                _ => pose with { Scale = Vector3At(channel, time) },
-            };
-        }
+                AnimationChannel channel = channels[c];
+                if (channel.Node != node)
+                    continue;
+                pose = channel.Path switch
+                {
+                    AnimationPath.Translation => pose with { Translation = Vector3At(channel, time) },
+                    AnimationPath.Rotation => pose with { Rotation = RotationAt(channel, time) },
+                    _ => pose with { Scale = Vector3At(channel, time) },
+                };
+            }
 
-        foreach ((int node, NodeTransform pose) in posed)
             local[node] = pose.ToMatrix();
+        }
+    }
+
+    private static bool Seen(IReadOnlyList<AnimationChannel> channels, int before, int node)
+    {
+        for (int c = 0; c < before; c++)
+            if (channels[c].Node == node)
+                return true;
+        return false;
     }
 
     private static Vector3 Vector3At(AnimationChannel channel, float time)
