@@ -113,8 +113,17 @@ public sealed unsafe class Direct3DRenderer : IModelRenderer, IDisposable
     {
         ArgumentNullException.ThrowIfNull(model);
         ObjectDisposedException.ThrowIf(_device == IntPtr.Zero, this);
-        using IPreparedModel software = _preparation.Prepare(model, cancellationToken);
-        cancellationToken.ThrowIfCancellationRequested();
+        IPreparedModel software = _preparation.Prepare(model, cancellationToken);
+        try
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+        }
+        catch
+        {
+            software.Dispose();
+            throw;
+        }
+
         return Direct3DScene.Build(this, _device, software);
     }
 
@@ -153,6 +162,16 @@ public sealed unsafe class Direct3DRenderer : IModelRenderer, IDisposable
             {
                 D3D11.ClearState(_context);
             }
+        }
+    }
+
+    /// <summary>Replaces the whole content of a default-usage resource, between frames.</summary>
+    internal void Update(IntPtr resource, void* data)
+    {
+        lock (_gate)
+        {
+            ObjectDisposedException.ThrowIf(_device == IntPtr.Zero, this);
+            D3D11.UpdateSubresource(_context, resource, data);
         }
     }
 

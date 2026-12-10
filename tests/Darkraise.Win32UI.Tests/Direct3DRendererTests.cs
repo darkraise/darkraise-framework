@@ -1,5 +1,6 @@
 namespace Darkraise.Win32UI.Tests;
 
+using System.Numerics;
 using Darkraise.Imaging.Testing;
 using Darkraise.Models;
 using Darkraise.Models.Rendering;
@@ -55,6 +56,29 @@ public sealed class Direct3DRendererTests
             Grid = grid ? FloorGrid.For(bounds.Bounds) : null,
         };
         AssertAgrees($"{name} {mode}{(grid ? " grid" : "")}", model, camera, options);
+    }
+
+    [Fact]
+    public void APosedSkinnedModel_DrawsAsTheSoftwareRendererDrawsIt()
+    {
+        Model model = ModelReaderRegistry
+            .CreateDefault()
+            .ReadFile(
+                VerificationAssets.Path(
+                    Path.Combine("conformance", "gltf", "models", "RiggedFigure", "glTF-Binary", "RiggedFigure.glb")
+                )
+            );
+        var local = new Matrix4x4[model.Nodes.Count];
+        var pose = new Matrix4x4[model.Nodes.Count];
+        ModelPose.Sample(model, model.Animations[0], model.Animations[0].Duration * 0.37f, local);
+        ModelPose.World(model, local, pose);
+        using IPreparedModel rest = new SoftwareRenderer().Prepare(model);
+        ModelCamera camera = ModelCamera.Frame(rest.Bounds, (float)ModelGoldenScenes.Width / ModelGoldenScenes.Height);
+        var options = new RenderOptions { Background = new RenderColor(32, 32, 40, 255), Supersampling = 2 };
+
+        PixelBuffer expected = Draw(new SoftwareRenderer(), model, camera, options, pose: pose);
+        using Direct3DRenderer renderer = Warp();
+        AssertWithin("posed RiggedFigure", Draw(renderer, model, camera, options, pose: pose), expected);
     }
 
     [Fact]
@@ -147,10 +171,13 @@ public sealed class Direct3DRendererTests
         ModelCamera camera,
         RenderOptions options,
         int width = ModelGoldenScenes.Width,
-        int height = ModelGoldenScenes.Height
+        int height = ModelGoldenScenes.Height,
+        Matrix4x4[]? pose = null
     )
     {
         using IPreparedModel prepared = renderer.Prepare(model);
+        if (pose is not null)
+            prepared.Pose(pose);
         using var target = EnginePixels.PixelBuffer.Allocate(width, height, EnginePixels.PixelFormat.Bgra8);
         renderer.Render(prepared, camera, target, options);
         return ModelGoldenScenes.Rgba(target);

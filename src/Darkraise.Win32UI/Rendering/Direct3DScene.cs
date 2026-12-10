@@ -8,7 +8,8 @@ namespace Darkraise.Win32UI.Rendering;
 
 /// <summary>
 /// A model on the GPU: the software renderer's scene in one structured vertex buffer and one index buffer, each batch's
-/// constants and textures, and the blended triangles kept on the CPU too, to sort them each frame.
+/// constants and textures, and the blended triangles kept on the CPU too, to sort them each frame. The scene keeps the
+/// software scene it was built from: a pose moves that on the CPU and uploads its vertices again.
 /// </summary>
 internal sealed unsafe class Direct3DScene : IPreparedModel
 {
@@ -16,9 +17,15 @@ internal sealed unsafe class Direct3DScene : IPreparedModel
 
     private readonly List<IntPtr> _owned = [];
 
+    private readonly IPreparedModel _software;
+
+    // The vertex buffer behind Vertices, written again by each pose.
+    private IntPtr _vertexBuffer;
+
     private Direct3DScene(Direct3DRenderer renderer, IPreparedModel software)
     {
         Renderer = renderer;
+        _software = software;
         Bounds = software.Bounds;
         TriangleCount = software.TriangleCount;
         Report = software.Report;
@@ -44,6 +51,7 @@ internal sealed unsafe class Direct3DScene : IPreparedModel
     /// <summary>The index buffer the blended triangles are written to each frame, farthest first.</summary>
     public IntPtr BlendIndices { get; private set; }
 
+    /// <summary>Uploads <paramref name="software"/>, which the scene then owns.</summary>
     public static Direct3DScene Build(Direct3DRenderer renderer, IntPtr device, IPreparedModel software)
     {
         var scene = new Direct3DScene(renderer, software);
@@ -59,8 +67,37 @@ internal sealed unsafe class Direct3DScene : IPreparedModel
         }
     }
 
+    public void Pose(ReadOnlySpan<Matrix4x4> world)
+    {
+        _software.Pose(world);
+        if (_vertexBuffer == IntPtr.Zero)
+            return;
+        RenderScene scene = RenderScene.Of(_software);
+        int count = scene.Positions.Length;
+        float[] packed = ArrayPool<float>.Shared.Rent(count * VertexFloats);
+        try
+        {
+            Pack(scene, count, packed);
+            fixed (float* data = packed)
+                Renderer.Update(_vertexBuffer, data);
+        }
+        finally
+        {
+            ArrayPool<float>.Shared.Return(packed);
+        }
+
+        ReadOnlySpan<Vector3> positions = scene.Positions.Span;
+        BlendTriangle[] triangles = BlendTriangles;
+        for (int i = 0; i < triangles.Length; i++)
+        {
+            BlendTriangle t = triangles[i];
+            triangles[i] = t with { P0 = positions[(int)t.I0], P1 = positions[(int)t.I1], P2 = positions[(int)t.I2] };
+        }
+    }
+
     public void Dispose()
     {
+        _software.Dispose();
         for (int i = 0; i < _owned.Count; i++)
         {
             IntPtr item = _owned[i];
@@ -83,6 +120,7 @@ internal sealed unsafe class Direct3DScene : IPreparedModel
         {
             Vertices = Own(UploadVertices(device, scene, vertexCount, out IntPtr buffer));
             _owned.Add(buffer);
+            _vertexBuffer = buffer;
         }
 
         ReadOnlySpan<int> indices = scene.Indices.Span;
@@ -180,35 +218,39 @@ internal sealed unsafe class Direct3DScene : IPreparedModel
         CollectBlendTriangles(device, scene);
     }
 
+    private static void Pack(RenderScene scene, int count, float[] packed)
+    {
+        ReadOnlySpan<Vector3> positions = scene.Positions.Span;
+        ReadOnlySpan<Vector3> normals = scene.Normals.Span;
+        ReadOnlySpan<Vector4> tangents = scene.Tangents.Span;
+        ReadOnlySpan<Vector2> uv0 = scene.TexCoords0.Span;
+        ReadOnlySpan<Vector2> uv1 = scene.TexCoords1.Span;
+        ReadOnlySpan<Vector4> colors = scene.Colors.Span;
+        for (int i = 0; i < count; i++)
+        {
+            Span<float> v = packed.AsSpan(i * VertexFloats, VertexFloats);
+            positions[i].CopyTo(v[0..3]);
+            normals[i].CopyTo(v[3..6]);
+            tangents[i].CopyTo(v[6..10]);
+            uv0[i].CopyTo(v[10..12]);
+            uv1[i].CopyTo(v[12..14]);
+            colors[i].CopyTo(v[14..18]);
+        }
+    }
+
     private static IntPtr UploadVertices(IntPtr device, RenderScene scene, int count, out IntPtr buffer)
     {
         float[] packed = ArrayPool<float>.Shared.Rent(count * VertexFloats);
         try
         {
-            ReadOnlySpan<Vector3> positions = scene.Positions.Span;
-            ReadOnlySpan<Vector3> normals = scene.Normals.Span;
-            ReadOnlySpan<Vector4> tangents = scene.Tangents.Span;
-            ReadOnlySpan<Vector2> uv0 = scene.TexCoords0.Span;
-            ReadOnlySpan<Vector2> uv1 = scene.TexCoords1.Span;
-            ReadOnlySpan<Vector4> colors = scene.Colors.Span;
-            for (int i = 0; i < count; i++)
-            {
-                Span<float> v = packed.AsSpan(i * VertexFloats, VertexFloats);
-                positions[i].CopyTo(v[0..3]);
-                normals[i].CopyTo(v[3..6]);
-                tangents[i].CopyTo(v[6..10]);
-                uv0[i].CopyTo(v[10..12]);
-                uv1[i].CopyTo(v[12..14]);
-                colors[i].CopyTo(v[14..18]);
-            }
-
+            Pack(scene, count, packed);
             fixed (float* data = packed)
                 buffer = D3D11.CreateBuffer(
                     device,
                     new D3D11_BUFFER_DESC
                     {
                         ByteWidth = checked((uint)(count * VertexFloats * sizeof(float))),
-                        Usage = D3D11.UsageImmutable,
+                        Usage = D3D11.UsageDefault,
                         BindFlags = D3D11.BindShaderResource,
                         MiscFlags = D3D11.MiscBufferStructured,
                         StructureByteStride = VertexFloats * sizeof(float),
