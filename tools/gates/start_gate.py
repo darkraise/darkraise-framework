@@ -23,6 +23,7 @@ OWNED = {
     "media": ("src/Darkraise/Imaging/", "src/Darkraise.Win32UI/Imaging/", "src/Darkraise.Imaging.Editor/"),
     "data": ("src/Darkraise/Data/", "src/Darkraise.DataProvider.EFCore", "src/Darkraise.Jobs.EFCore/"),
 }
+SPEC_CELL = re.compile(re.escape(SPECS) + r"[^\s`|]+\.md")
 CONFIRMATION = re.compile(r'^(media|data) (\d{4}-\d{2}-\d{2}) "([^"]+)"$')
 
 
@@ -30,15 +31,31 @@ class GateError(Exception):
     pass
 
 
+def run_git(repo, *args):
+    try:
+        return subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, timeout=120)
+    except (subprocess.TimeoutExpired, OSError) as error:
+        raise GateError(f"git {' '.join(args)} failed: {error}") from None
+
+
 def git(repo, *args):
-    result = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, timeout=120)
+    result = run_git(repo, *args)
     if result.returncode != 0:
         raise GateError(f"git {' '.join(args)} failed: {result.stderr.strip()}")
     return result.stdout
 
 
 def succeeds(repo, *args):
-    return subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, timeout=120).returncode == 0
+    return run_git(repo, *args).returncode == 0
+
+
+def answers(repo, *args):
+    """For git commands that exit 1 for "no" and higher on an error, as `merge-base --is-ancestor` and
+    `rev-parse --verify --quiet` do: an error must not read as a "no"."""
+    result = run_git(repo, *args)
+    if result.returncode > 1:
+        raise GateError(f"git {' '.join(args)} failed: {result.stderr.strip()}")
+    return result.returncode == 0
 
 
 def malformed_reason(line):
@@ -108,8 +125,8 @@ def show(repo, path):
 
 
 def table_column(text, header):
-    """Every cell under the column titled `header` in the Markdown tables of `text` that have one."""
-    cells, column = [], None
+    """Every cell under the column titled `header` in the Markdown tables of `text` that have one; None when none has."""
+    cells, column, found = [], None, False
     for line in text.splitlines():
         if not line.startswith("|"):
             column = None
@@ -117,17 +134,29 @@ def table_column(text, header):
         row = [cell.strip() for cell in line.strip().strip("|").split("|")]
         if column is None:
             column = row.index(header) if header in row else -1
+            found = found or column >= 0
         elif column >= 0 and len(row) > column and not set(row[column]) <= set("-: "):
             cells.append(row[column])
+    return cells if found else None
+
+
+def column_of(repo, path, header):
+    cells = table_column(show(repo, path), header)
+    if cells is None:
+        raise GateError(f"{path} has no {header} column")
     return cells
 
 
 def epic_specs(repo):
-    registers = [cell for cell in table_column(show(repo, ROADMAP), "Register") if cell not in ("", "-")]
+    registers = [cell for cell in column_of(repo, ROADMAP, "Register") if cell not in ("", "-")]
     specs = set()
     for register in dict.fromkeys(registers):
-        cells = table_column(show(repo, register), "Assigned")
-        specs.update(cell for cell in cells if cell.startswith(SPECS) and cell.endswith(".md"))
+        for cell in column_of(repo, register, "Assigned"):
+            if SPECS not in cell:
+                continue
+            if not SPEC_CELL.fullmatch(cell):
+                raise GateError(f"{register}: Assigned cell {cell} is not a bare spec path")
+            specs.add(cell)
     if not specs:
         raise GateError("no epic spec named in the programme's registers")
     return sorted(specs)
@@ -169,7 +198,7 @@ def spec_findings(repo):
         then = next((entry for entry in reflog if entry[1] < when), None)
         if then is None:
             raise GateError(f"master's reflog has no entry before {utc(when)} ({path})")
-        if succeeds(repo, "merge-base", "--is-ancestor", then[0], first):
+        if answers(repo, "merge-base", "--is-ancestor", then[0], first):
             yield None, True
         else:
             yield (f"spec {path}: first commit {first} at {utc(when)} lacks master {then[0]}, "
@@ -183,9 +212,9 @@ def main(argv):
     args = parser.parse_args(argv)
     failed = False
     try:
-        if not succeeds(args.repo, "rev-parse", "--verify", "--quiet", MASTER):
+        if not answers(args.repo, "rev-parse", "--verify", "--quiet", MASTER):
             raise GateError("no master branch")
-        if args.start and not succeeds(args.repo, "merge-base", "--is-ancestor", MASTER, "HEAD"):
+        if args.start and not answers(args.repo, "merge-base", "--is-ancestor", MASTER, "HEAD"):
             print(f"master {git(args.repo, 'rev-parse', MASTER).strip()} is not in HEAD: merge master first")
             failed = True
         findings, notes, changed = owned_findings(args.repo, read_confirmations(args.repo))

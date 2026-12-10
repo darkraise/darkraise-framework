@@ -1,11 +1,14 @@
+import contextlib
 import datetime
 import importlib.util
+import io
 import os
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SCRIPT = os.path.join(ROOT, "tools", "gates", "start_gate.py")
@@ -363,6 +366,51 @@ class MergeModeTests(unittest.TestCase):
             self.assertEqual(1, result.returncode, result.stdout + result.stderr)
             self.assertEqual(miss_line("d", first, at(12), master, at(11)) + "\n", result.stdout)
 
+    def test_cutoff_uses_the_oldest_gate_add(self):
+        repo = programme(self)
+        master = repo.move_master(at(5))
+        repo.git("rm", "-q", "tools/gates/start_gate.py")
+        repo.commit("gate removed", when=at(6))
+        repo.spec("b")
+        first = repo.commit("b", when=at(10))
+        repo.gate(when=at(11))
+        result = repo.run()
+        self.assertEqual(1, result.returncode, result.stdout + result.stderr)
+        self.assertEqual(miss_line("b", first, at(10), master, at(5)) + "\n", result.stdout)
+
+    def test_first_commit_is_the_earliest_add(self):
+        def two_adds(earliest_holds):
+            """b is added on a side branch at at(10) and on feat/x at at(20), then the side is merged."""
+            repo = programme(self)
+            repo.rows["r1"].append(spec_path("b"))
+            repo.save_registers()
+            repo.commit("row", when=at(1))
+            early = repo.move_master(at(5))
+            if earliest_holds:
+                repo.git("merge", "-q", "--no-edit", early, when=at(6))
+            repo.git("switch", "-q", "-c", "side")
+            repo.write(spec_path("b"), "# b\n")
+            side = repo.commit("b on the side", when=at(10))
+            repo.git("switch", "-q", "feat/x")
+            late = repo.move_master(at(15)) if earliest_holds else early
+            if not earliest_holds:
+                repo.git("merge", "-q", "--no-edit", early, when=at(16))
+            repo.write(spec_path("b"), "# b\n")
+            repo.commit("b on feat/x", when=at(20))
+            repo.git("merge", "-q", "--no-edit", "side", when=at(21))
+            return repo, side, early, late
+
+        with self.subTest("the earliest add holds master, a later one does not"):
+            repo, _, _, _ = two_adds(earliest_holds=True)
+            result = repo.run()
+            self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+            self.assertEqual(self.met(1, 0, 2), result.stdout)
+        with self.subTest("the earliest add lacks master, a later one holds it"):
+            repo, side, early, _ = two_adds(earliest_holds=False)
+            result = repo.run()
+            self.assertEqual(1, result.returncode, result.stdout + result.stderr)
+            self.assertEqual(miss_line("b", side, at(10), early, at(5)) + "\n", result.stdout)
+
     def test_epic_spec_set(self):
         def baseline():
             repo = programme(self)
@@ -544,6 +592,13 @@ class MergeModeTests(unittest.TestCase):
             repo.commit(when=at(10))
             return repo
 
+        def assigned(row):
+            repo = programme(self)
+            repo.spec("b", register=None)
+            repo.write(register_path("r1"), row)
+            repo.commit("b", when=at(10))
+            return repo
+
         def never_committed():
             repo = programme(self)
             repo.rows["r1"].append(spec_path("x"))
@@ -559,6 +614,11 @@ class MergeModeTests(unittest.TestCase):
             ("roadmap missing", lambda: removed(ROADMAP), f"cannot read {ROADMAP} at HEAD", ""),
             ("no epic spec", no_spec, "no epic spec named in the programme's registers", ""),
             ("spec never committed", never_committed, "docs/dforge/specs/x.md is not in HEAD's history", ""),
+            ("Assigned cell not a bare path",
+             lambda: assigned("| # | Item | Assigned |\n|---|---|---|\n| 1 | i | `docs/dforge/specs/b.md` |\n"),
+             f"{register_path('r1')}: Assigned cell `docs/dforge/specs/b.md` is not a bare spec path", ""),
+            ("register without an Assigned column", lambda: assigned("| # | Item | Owner |\n|---|---|---|\n| 1 | i | x |\n"),
+             f"{register_path('r1')} has no Assigned column", ""),
             ("owned and reflog expired", lambda: expired(owned=True), reflog,
              "owned: src/Darkraise/Imaging/A.cs (media, not confirmed finished)\n"),
         ]
@@ -568,6 +628,36 @@ class MergeModeTests(unittest.TestCase):
                 self.assertEqual(2, result.returncode, result.stdout + result.stderr)
                 self.assertEqual(f"start_gate: {cause}\n", result.stderr)
                 self.assertEqual(stdout, result.stdout)
+
+    def test_git_errors_exit_2(self):
+        gate = load_gate()
+        repo, _, _ = self.spec_miss()
+        real = gate.run_git
+
+        def broken_ancestry(repo_dir, *args):
+            if args[:2] == ("merge-base", "--is-ancestor"):
+                return subprocess.CompletedProcess(["git", *args], 128, "", "fatal: bad object\n")
+            return real(repo_dir, *args)
+
+        for mode in ([], ["--start"]):
+            with self.subTest(f"an ancestry check git cannot answer is not 'not an ancestor' ({mode or 'default'})"):
+                stdout, stderr = io.StringIO(), io.StringIO()
+                with mock.patch.object(gate, "run_git", broken_ancestry), \
+                        contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+                    code = gate.main([*mode, "--repo", repo.dir])
+                self.assertEqual(2, code, stdout.getvalue())
+                self.assertEqual("", stdout.getvalue())
+                self.assertRegex(stderr.getvalue(), r"^start_gate: git merge-base --is-ancestor \S+ \S+ failed: fatal: bad object")
+        for name, error in (("timeout", subprocess.TimeoutExpired("git", 120)), ("no git", FileNotFoundError("git"))):
+            with self.subTest(name):
+                stdout, stderr = io.StringIO(), io.StringIO()
+                with mock.patch.object(gate.subprocess, "run", side_effect=error), \
+                        contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+                    code = gate.main(["--repo", repo.dir])
+                self.assertEqual(2, code)
+                self.assertEqual("", stdout.getvalue())
+                self.assertTrue(stderr.getvalue().startswith("start_gate: git rev-parse --verify --quiet"),
+                                stderr.getvalue())
 
 
 if __name__ == "__main__":
