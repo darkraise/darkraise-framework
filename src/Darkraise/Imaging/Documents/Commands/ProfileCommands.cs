@@ -312,14 +312,14 @@ internal static class ProfileCommandRules
         if (profile.ColorSpace != ColorSpaceClass.Rgb)
         {
             throw new ColorManagementException(
-                $"'{profile.Description}' is a {profile.ColorSpace} profile; only RGB profiles can be "
+                $"'{ProfileText.Printable(profile.Description)}' is a {profile.ColorSpace} profile; only RGB profiles can be "
                     + "assigned to a document."
             );
         }
         if (!profile.IsMatrixShaper)
         {
             throw new ColorManagementException(
-                $"'{profile.Description}' converts through lookup tables; only matrix RGB profiles can be "
+                $"'{ProfileText.Printable(profile.Description)}' converts through lookup tables; only matrix RGB profiles can be "
                     + "assigned to a document."
             );
         }

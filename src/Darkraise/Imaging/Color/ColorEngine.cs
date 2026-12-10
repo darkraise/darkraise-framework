@@ -85,7 +85,7 @@ public sealed class ColorEngine : IDisposable
         if (!profile.IsMatrixShaper)
         {
             throw new UnsupportedFormatException(
-                $"'{profile.Description}' is not a matrix RGB profile, so it cannot be a document's working profile."
+                $"'{ProfileText.Printable(profile.Description)}' is not a matrix RGB profile, so it cannot be a document's working profile."
             );
         }
         return profile.IccBytes.IsEmpty ? profile : _loaded.GetOrAdd(profile.Id, profile);
