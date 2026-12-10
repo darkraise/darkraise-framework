@@ -143,10 +143,10 @@ public sealed class MetadataWriterTests
         return MetadataReader.Read(source, cancellationToken: TestContext.Current.CancellationToken);
     }
 
-    private static byte[] CaseBytes(string id) => File.ReadAllBytes(MetadataCorpus.Path(Corpus.Value.Case(id).File));
+    internal static byte[] CaseBytes(string id) => File.ReadAllBytes(MetadataCorpus.Path(Corpus.Value.Case(id).File));
 
     // The first APPn segment before SOS whose body starts with the signature: its marker offset and body offset.
-    private static (long Offset, int Body) Segment(byte[] jpeg, byte[] signature)
+    internal static (long Offset, int Body) Segment(byte[] jpeg, byte[] signature)
     {
         int at = 2;
         while (at + 4 <= jpeg.Length && jpeg[at] == 0xFF && jpeg[at + 1] != 0xDA)
@@ -164,7 +164,7 @@ public sealed class MetadataWriterTests
     }
 
     // The EXIF GPS pointer (0x8825) rewritten to name IFD0, which loops.
-    private static byte[] GpsPointerToIfd0(byte[] jpeg)
+    internal static byte[] GpsPointerToIfd0(byte[] jpeg)
     {
         byte[] patched = (byte[])jpeg.Clone();
         int tiff = Segment(patched, "Exif\0\0"u8.ToArray()).Body + 6;
@@ -196,7 +196,7 @@ public sealed class MetadataWriterTests
     }
 
     // One byte of the first extended-XMP chunk's data flipped, so the joined packet fails its MD5.
-    private static byte[] CorruptExtendedXmp(byte[] jpeg)
+    internal static byte[] CorruptExtendedXmp(byte[] jpeg)
     {
         byte[] patched = (byte[])jpeg.Clone();
         byte[] signature = "http://ns.adobe.com/xmp/extension/\0"u8.ToArray();

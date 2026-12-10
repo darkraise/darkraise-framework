@@ -45,6 +45,9 @@ internal sealed class BlockCollector(IByteSource source, MetadataReadOptions opt
     private byte[]? _storedIcc;
     private IptcDigestState _digest;
     private bool _iptcStandard;
+
+    // A resource block that parsed without an IPTC resource: there is no IPTC to read, and an edit may add one.
+    private bool _irbWithoutIptc;
     private int? _orientation;
 
     public List<MetadataWarning> Warnings { get; } = [];
@@ -184,6 +187,7 @@ internal sealed class BlockCollector(IByteSource source, MetadataReadOptions opt
             return;
         }
 
+        _irbWithoutIptc = block.Get(IptcResource) is null;
         if (block.Get(IptcResource) is { } iim)
         {
             AddIim(iim.ToArray(), offset, standard);
@@ -304,7 +308,7 @@ internal sealed class BlockCollector(IByteSource source, MetadataReadOptions opt
         {
             MetadataKinds.Exif => _exif is { IsIncomplete: false },
             MetadataKinds.Xmp => _xmp is { IsIncomplete: false },
-            MetadataKinds.Iptc => _iptc is not null,
+            MetadataKinds.Iptc => _iptc is not null || _irbWithoutIptc,
             MetadataKinds.Icc => _icc is not null,
             _ => true,
         };
