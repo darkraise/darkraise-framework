@@ -569,6 +569,20 @@
       "passCriteriaRef": "conformance/resample"
     },
     {
+      "id": "conformance.metadata",
+      "kind": "corpus",
+      "requirementIds": [
+        "R5",
+        "R34"
+      ],
+      "owningDoc": "conformance/README.md",
+      "pathGlob": "conformance/metadata/**",
+      "storage": "lfs",
+      "gate": "commit",
+      "provenance": "metadata_generate.py: base images built once (Pillow, heif-enc 1.23.7, avifenc 1.4.2, cjxl 0.11.2) and pinned in source.json, given metadata by ExifTool 13.67 from fixed EXIF, XMP and IPTC tag sets; synthetic shapes by byte patching; the nine raws of conformance/metadata-raw trimmed; limit cases and the malformed list with lenient and strict outcomes; expected is ExifTool's reading with the options metadata_tools.json pins, plus its MWG composites",
+      "passCriteriaRef": "conformance/metadata"
+    },
+    {
       "id": "benchmark.png",
       "kind": "corpus",
       "requirementIds": [

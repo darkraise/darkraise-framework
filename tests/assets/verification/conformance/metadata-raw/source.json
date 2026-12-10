@@ -4,13 +4,13 @@
     {
       "id": "raw-dng",
       "format": "DNG",
-      "make": "Samsung",
-      "model": "SM-G973U",
-      "url": "https://raw.pixls.us/getfile.php/3839/nice/Samsung%20-%20SM-G973U%20-%2016bit%2016bit%20%282.1132075471698%29.dng",
-      "sha256": "6492b7e0ac8e012524c0c83606a104cc9bf3b68f30fa60c7b73ffbe4dc584ab1",
-      "size": 1318208,
+      "make": "Pentax",
+      "model": "K-01",
+      "url": "https://raw.pixls.us/data/Pentax/K-01/_IGP2068.DNG",
+      "sha256": "4c9aac2ce2720154616ad7678385d1ec1f626d6464a1d5c6a5a4d821a78a608d",
+      "size": 16853508,
       "licence": "CC0-1.0",
-      "origin": "raw.pixls.us sample, CC0 as the repository lists it, uploaded unmodified from the card"
+      "origin": "raw.pixls.us sample, CC0 as the repository lists it; a camera-native DNG (Software K-01 Ver 1.05, Pentax maker notes)"
     },
     {
       "id": "raw-cr2",
