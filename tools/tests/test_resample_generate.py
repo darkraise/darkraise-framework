@@ -29,6 +29,17 @@ def load(name):
         return json.load(f)
 
 
+LFS_POINTER = b"version https://git-lfs.github.com/spec/v1"
+
+
+def require_fetched(test):
+    """Skips a test that reads the corpus's Git LFS files when they are pointers (an unfetched checkout)."""
+    relative = load("cases.json")["cases"][0]["source"]
+    with open(os.path.join(CORPUS, *relative.split("/")), "rb") as f:
+        if f.read(len(LFS_POINTER)) == LFS_POINTER:
+            test.skipTest(f"{relative} of conformance.resample is not fetched")
+
+
 def scale_class(case):
     source, target = case["sourceSize"], case["targetSize"]
     wider, taller = target["width"] > source["width"], target["height"] > source["height"]
@@ -111,6 +122,7 @@ class CorpusTests(unittest.TestCase):
             self.assertIn(file_sha256(path), str(raised.exception))
 
     def test_cases(self):
+        require_fetched(self)
         document = load("cases.json")
         self.assertEqual(1, document["schemaVersion"])
         self.assertEqual({"u8": 1, "u16": 257, "f32": 0.004}, document["tolerances"])
@@ -161,6 +173,7 @@ class CorpusTests(unittest.TestCase):
                     self.assertTrue(any(FORMATS[case["format"]][2] == wanted for case in mine))
 
     def test_corpus_is_reproducible(self):
+        require_fetched(self)
         import resample_generate
         from generate import FetchError
 
