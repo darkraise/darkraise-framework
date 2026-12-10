@@ -127,13 +127,18 @@ internal static class SaveExecutor
 
         // Read-back values reach the entities only now, after the commit (decision 8). A setter that throws fails its
         // entry alone: the phase finishes for every other entry, so none is left to be written twice (spec §3.6).
+        // A bumped counter's value is computed from the values the commands sent, so every one is taken before any reaches
+        // the tracker.
+        var bumps = new (int Property, ScalarValue Value)?[commands.Count];
+        for (int i = 0; i < commands.Count; i++)
+            bumps[i] = commands[i].Bump(readBack);
         List<(InternalEntry Entry, Exception Error)>? failed = null;
         for (int i = 0; i < commands.Count; i++)
         {
-            if (readBack[i] is not { } values)
+            if (readBack[i] is null && bumps[i] is null)
                 continue;
             SaveCommand command = commands[i];
-            if (!TryApply(command, values, out Exception? error))
+            if (!TryApply(command, readBack[i] ?? [], bumps[i], out Exception? error))
                 (failed ??= []).Add((command.Entry, error));
         }
         HashSet<InternalEntry>? detached = failed is null ? null : [.. failed.Select(f => f.Entry)];
@@ -154,12 +159,19 @@ internal static class SaveExecutor
         "CA1031:Do not catch general exception types",
         Justification = "An entity's setter may throw anything; the save has committed and must finish its phase."
     )]
-    private static bool TryApply(SaveCommand command, ScalarValue[] values, [NotNullWhen(false)] out Exception? error)
+    private static bool TryApply(
+        SaveCommand command,
+        ScalarValue[] values,
+        (int Property, ScalarValue Value)? bump,
+        [NotNullWhen(false)] out Exception? error
+    )
     {
         try
         {
             for (int j = 0; j < values.Length; j++)
                 command.Tracker.Set(command.Entry, command.Returning[j], values[j]);
+            if (bump is (int property, ScalarValue value))
+                command.Tracker.Set(command.Entry, property, value);
             error = null;
             return true;
         }

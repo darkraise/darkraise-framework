@@ -31,20 +31,29 @@ internal readonly record struct ParameterKey(int Slot, int Variant, int Part = 0
 internal sealed record SqlParameter(ParameterKey Key, ScalarKind Kind, string StoreType, bool MayBeNull)
     : SqlExpression(Kind, StoreType, MayBeNull);
 
-/// <summary>The only literals a query's text holds (<c>0</c>, <c>1</c>, <c>2</c>, <c>''</c>, <c>TRUE</c>, <c>FALSE</c>, <c>NULL</c>); every other value is a parameter.</summary>
+/// <summary>
+/// The only literals a query's text holds (<c>0</c>, <c>1</c>, <c>2</c>, <c>4294967295</c>, <c>''</c>, <c>TRUE</c>,
+/// <c>FALSE</c>, <c>NULL</c>); every other value is a parameter.
+/// </summary>
 [Experimental("DRDATA001")]
 internal enum SqlLiteralKind
 {
     Zero,
     One,
     Two,
+
+    /// <summary><see cref="uint.MaxValue"/>, where a row-version counter wraps to 0.</summary>
+    UInt32Max,
     EmptyString,
     True,
     False,
     Null,
 }
 
-/// <summary>A literal; an integer is <c>integer</c>, the empty string <c>text</c>, NULL <c>text</c> and nullable.</summary>
+/// <summary>
+/// A literal; <c>0</c>, <c>1</c> and <c>2</c> are <c>integer</c>, <c>4294967295</c> <c>bigint</c>, the empty string
+/// <c>text</c>, NULL <c>text</c> and nullable.
+/// </summary>
 [Experimental("DRDATA001")]
 internal sealed record SqlLiteral(SqlLiteralKind Literal)
     : SqlExpression(KindOf(Literal), StoreTypeOf(Literal), Literal == SqlLiteralKind.Null)
@@ -53,6 +62,7 @@ internal sealed record SqlLiteral(SqlLiteralKind Literal)
         literal switch
         {
             SqlLiteralKind.Zero or SqlLiteralKind.One or SqlLiteralKind.Two => ScalarKind.Int32,
+            SqlLiteralKind.UInt32Max => ScalarKind.Int64,
             SqlLiteralKind.True or SqlLiteralKind.False => ScalarKind.Boolean,
             _ => ScalarKind.String,
         };
@@ -61,6 +71,7 @@ internal sealed record SqlLiteral(SqlLiteralKind Literal)
         KindOf(literal) switch
         {
             ScalarKind.Int32 => "integer",
+            ScalarKind.Int64 => "bigint",
             ScalarKind.Boolean => "boolean",
             _ => "text",
         };
