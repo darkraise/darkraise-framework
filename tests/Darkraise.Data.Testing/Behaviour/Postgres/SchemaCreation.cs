@@ -289,7 +289,7 @@ public static class SchemaCreation
             .ConfigureAwait(false);
         Check.Equal(
             "EnsureCreatedAsync cannot create the model's tables:\n"
-                + $"the table name {LongNameContext.Table} is 66 bytes, over PostgreSQL's 63.",
+                + $"the table name {LongNameContext.Table} is 66 bytes, over PostgreSQL's 63 bytes.",
             refusal.Message,
             "the refusal names the table"
         );

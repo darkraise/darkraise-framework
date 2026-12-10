@@ -43,7 +43,9 @@ internal sealed class MySqlSqlDialect : SqlDialect
     }
 
     /// <inheritdoc/>
-    public override DateTimeKind DateTimeKindOf(string storeType) => throw MySqlTypeNames.Unmapped(ScalarKind.DateTime);
+    /// <remarks>Owner decision 6: a <c>datetime</c> column holds UTC; any other store type is Unspecified.</remarks>
+    public override DateTimeKind DateTimeKindOf(string storeType) =>
+        MySqlTypeNames.Normalize(storeType) is "datetime" or "timestamp" ? DateTimeKind.Utc : DateTimeKind.Unspecified;
 
     /// <inheritdoc/>
     public override bool Reads(ScalarKind kind, string storeType) =>

@@ -122,8 +122,6 @@ public static class PostgresOnlyRows
             ["Jobs_an_update_that_stays_processing_keeps_the_later_heartbeat"] = "moves in Task 21",
             ["Jobs_a_renewal_writes_only_the_heartbeat"] = "moves in Task 21",
             ["Jobs_of_two_advances_with_one_expectation_one_wins"] = "moves in Task 21",
-            ["Entities_round_trip_through_the_binders"] = "moves in Task 10",
-            ["Narrowing_enums_out_of_range_throw"] = "moves in Task 10",
             ["Operators_match_linq"] = "moves in Task 11",
             ["Wrapped_queries_match_linq"] = "moves in Task 11",
             ["Null_semantics_match_linq"] = "moves in Task 11",

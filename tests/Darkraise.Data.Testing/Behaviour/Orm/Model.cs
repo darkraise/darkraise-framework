@@ -1,35 +1,47 @@
-#if DATA_DRIVER_POSTGRES
+#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using Darkraise.Data.Drivers;
-using Darkraise.Data.Drivers.Postgres;
 using Darkraise.Data.Metadata;
 using Darkraise.Data.Testing.Model;
 using static Darkraise.Data.Testing.Model.Entities;
 
-namespace Darkraise.Data.Testing.Behaviour.Postgres;
+namespace Darkraise.Data.Testing.Behaviour.Orm;
 
-/// <summary>The entity model's binders and materializer against PostgreSQL, through hand-written SQL.</summary>
+/// <summary>
+/// The entity model's binders and materializer against each provider, through hand-written SQL on the context's own
+/// connection, so values read back as a model read takes them (a MySQL DATETIME as Utc).
+/// </summary>
 public static class Model
 {
     public static async Task Entities_round_trip_through_the_binders(DatabaseServer server, CancellationToken cancellation)
     {
-        await using var source = new PostgresSource(PostgresServers.Options(server));
-        RuntimeModel model = ModelOf(source);
-        DatabaseConnection connection = await source.OpenConnectionAsync(cancellation).ConfigureAwait(false);
-        await using (connection.ConfigureAwait(false))
+        await using var scope = await ServerScope.OpenAsync(server, cancellation).ConfigureAwait(false);
+        await using var context = new EveryKindContext(scope.Options<EveryKindContext>());
+        RuntimeModel model = context.GetModel();
+        var sql = new Sql(scope);
+        DatabaseConnection connection = await context
+            .Connection.RentAsync(nameof(Entities_round_trip_through_the_binders), cancellation)
+            .ConfigureAwait(false);
+        try
         {
-            await RoundTripAsync(connection, EntityType<Kinds>(model), cancellation).ConfigureAwait(false);
-            await RoundTripAsync(connection, EntityType<Enums>(model), cancellation).ConfigureAwait(false);
-            await RoundTripAsync(connection, EntityType<Seventy>(model), cancellation).ConfigureAwait(false);
-            await RoundTripAsync(connection, EntityType<Derived>(model), cancellation).ConfigureAwait(false);
+            await RoundTripAsync(sql, connection, EntityType<Kinds>(model), cancellation).ConfigureAwait(false);
+            await RoundTripAsync(sql, connection, EntityType<Enums>(model), cancellation).ConfigureAwait(false);
+            await RoundTripAsync(sql, connection, EntityType<Seventy>(model), cancellation).ConfigureAwait(false);
+            await RoundTripAsync(sql, connection, EntityType<Derived>(model), cancellation).ConfigureAwait(false);
+        }
+        finally
+        {
+            await context.Connection.ReturnAsync().ConfigureAwait(false);
         }
     }
 
     public static async Task Narrowing_enums_out_of_range_throw(DatabaseServer server, CancellationToken cancellation)
     {
-        await using var source = new PostgresSource(PostgresServers.Options(server));
-        RuntimeEntityType<Enums> enums = EntityType<Enums>(ModelOf(source));
+        await using var scope = await ServerScope.OpenAsync(server, cancellation).ConfigureAwait(false);
+        await using var context = new EveryKindContext(scope.Options<EveryKindContext>());
+        RuntimeEntityType<Enums> enums = EntityType<Enums>(context.GetModel());
+        var sql = new Sql(scope);
         (string Property, string Value)[] cases =
         [
             (nameof(Enums.EByte), "300"),
@@ -37,27 +49,29 @@ public static class Model
             (nameof(Enums.EUShort), "70000"),
             (nameof(Enums.EUInt), "5000000000"),
         ];
-        DatabaseConnection connection = await source.OpenConnectionAsync(cancellation).ConfigureAwait(false);
-        await using (connection.ConfigureAwait(false))
+        DatabaseConnection connection = await context
+            .Connection.RentAsync(nameof(Narrowing_enums_out_of_range_throw), cancellation)
+            .ConfigureAwait(false);
+        try
         {
             Enums[] valid = Entities(enums, rows: 1);
-            await CreateAsync(connection, enums, cancellation).ConfigureAwait(false);
+            await CreateAsync(sql, connection, enums, cancellation).ConfigureAwait(false);
             for (int i = 0; i < cases.Length; i++)
             {
-                await InsertAsync(connection, enums, valid[0], cancellation).ConfigureAwait(false);
+                await InsertAsync(sql, connection, enums, valid[0], cancellation).ConfigureAwait(false);
                 // Each row is inserted with the valid entity's key, then moved to its own key with one column out of range.
                 await connection
                     .CreateCommand(
                         string.Create(
                             CultureInfo.InvariantCulture,
-                            $"UPDATE {Table(enums)} SET {Quote(cases[i].Property)} = {cases[i].Value}, \"Id\" = {i + 1} WHERE \"Id\" = {valid[0].Id}"
+                            $"UPDATE {sql.Table(enums)} SET {sql.Quote(cases[i].Property)} = {cases[i].Value}, {sql.Quote("Id")} = {i + 1} WHERE {sql.Quote("Id")} = {valid[0].Id}"
                         )
                     )
                     .ExecuteAsync(cancellation)
                     .ConfigureAwait(false);
             }
 
-            RowReader reader = await SelectAsync(connection, enums, cancellation).ConfigureAwait(false);
+            RowReader reader = await SelectAsync(sql, connection, enums, cancellation).ConfigureAwait(false);
             await using (reader.ConfigureAwait(false))
             {
                 EntityMaterializer<Enums> materializer = EntityMaterializer<Enums>.For(enums, reader);
@@ -86,6 +100,10 @@ public static class Model
                 Check.True(!await reader.ReadAsync(cancellation).ConfigureAwait(false), "one row per case");
             }
         }
+        finally
+        {
+            await context.Connection.ReturnAsync().ConfigureAwait(false);
+        }
     }
 
     // Two entities per type, made by materializing in-memory rows: the first with a value in every column, the second
@@ -96,16 +114,16 @@ public static class Model
             DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.PublicParameterlessConstructor
         )]
             TEntity
-    >(DatabaseConnection connection, RuntimeEntityType<TEntity> entityType, CancellationToken cancellation)
+    >(Sql sql, DatabaseConnection connection, RuntimeEntityType<TEntity> entityType, CancellationToken cancellation)
         where TEntity : class
     {
         string entity = typeof(TEntity).Name;
         TEntity[] written = Entities(entityType, rows: 2);
-        await CreateAsync(connection, entityType, cancellation).ConfigureAwait(false);
+        await CreateAsync(sql, connection, entityType, cancellation).ConfigureAwait(false);
         foreach (TEntity row in written)
-            await InsertAsync(connection, entityType, row, cancellation).ConfigureAwait(false);
+            await InsertAsync(sql, connection, entityType, row, cancellation).ConfigureAwait(false);
 
-        RowReader reader = await SelectAsync(connection, entityType, cancellation).ConfigureAwait(false);
+        RowReader reader = await SelectAsync(sql, connection, entityType, cancellation).ConfigureAwait(false);
         await using (reader.ConfigureAwait(false))
         {
             EntityMaterializer<TEntity> materializer = EntityMaterializer<TEntity>.For(entityType, reader);
@@ -266,17 +284,20 @@ public static class Model
         };
 
     private static async Task CreateAsync(
+        Sql sql,
         DatabaseConnection connection,
         RuntimeEntityType entityType,
         CancellationToken cancellation
     )
     {
         IEnumerable<string> columns = entityType.Properties.Select(property =>
-            $"{Quote(property.Column)} {property.StoreType}{(property.IsNullable ? "" : " NOT NULL")}"
+            $"{sql.Quote(property.Column)} {property.StoreType}{(property.IsNullable ? "" : " NOT NULL")}"
         );
-        string key = string.Join(", ", entityType.RequiredKey.Properties.Select(property => Quote(property.Column)));
+        string key = string.Join(", ", entityType.RequiredKey.Properties.Select(property => sql.Quote(property.Column)));
         await connection
-            .CreateCommand($"CREATE TEMP TABLE {Table(entityType)} ({string.Join(", ", columns)}, PRIMARY KEY ({key}))")
+            .CreateCommand(
+                $"CREATE {sql.Temporary} TABLE {sql.Table(entityType)} ({string.Join(", ", columns)}, PRIMARY KEY ({key}))"
+            )
             .ExecuteAsync(cancellation)
             .ConfigureAwait(false);
     }
@@ -286,39 +307,52 @@ public static class Model
             DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.PublicParameterlessConstructor
         )]
             TEntity
-    >(DatabaseConnection connection, RuntimeEntityType<TEntity> entityType, TEntity entity, CancellationToken cancellation)
+    >(
+        Sql sql,
+        DatabaseConnection connection,
+        RuntimeEntityType<TEntity> entityType,
+        TEntity entity,
+        CancellationToken cancellation
+    )
         where TEntity : class
     {
-        string columns = string.Join(", ", entityType.Properties.Select(property => Quote(property.Column)));
-        string values = string.Join(
-            ", ",
-            entityType.Properties.Select(property => string.Create(CultureInfo.InvariantCulture, $"${property.Index + 1}"))
-        );
-        DatabaseCommand insert = connection.CreateCommand($"INSERT INTO {Table(entityType)} ({columns}) VALUES ({values})");
+        string columns = string.Join(", ", entityType.Properties.Select(property => sql.Quote(property.Column)));
+        string values = string.Join(", ", entityType.Properties.Select(property => sql.Placeholder(property.Index + 1)));
+        DatabaseCommand insert = connection.CreateCommand($"INSERT INTO {sql.Table(entityType)} ({columns}) VALUES ({values})");
         foreach (ColumnBinder<TEntity> binder in entityType.Binders)
             binder.Write(entity, insert.Parameters);
         Check.Equal(1L, await insert.ExecuteAsync(cancellation).ConfigureAwait(false), $"{entityType.Table}: one row inserted");
     }
 
     private static ValueTask<RowReader> SelectAsync(
+        Sql sql,
         DatabaseConnection connection,
         RuntimeEntityType entityType,
         CancellationToken cancellation
     )
     {
-        string columns = string.Join(", ", entityType.Properties.Select(property => Quote(property.Column)));
-        string key = string.Join(", ", entityType.RequiredKey.Properties.Select(property => Quote(property.Column)));
+        string columns = string.Join(", ", entityType.Properties.Select(property => sql.Quote(property.Column)));
+        string key = string.Join(", ", entityType.RequiredKey.Properties.Select(property => sql.Quote(property.Column)));
         return connection
-            .CreateCommand($"SELECT {columns} FROM {Table(entityType)} ORDER BY {key}")
+            .CreateCommand($"SELECT {columns} FROM {sql.Table(entityType)} ORDER BY {key}")
             .ExecuteReaderAsync(cancellation);
     }
 
-    private static string Table(RuntimeEntityType entityType) => Quote(entityType.Table);
+    // The hand-written SQL's provider forms: quoting, placeholders and the temporary table keyword.
+    private sealed class Sql(ServerScope scope)
+    {
+        private readonly char quote = scope.Provider == "mysql" ? '`' : '"';
 
-    private static string Quote(string identifier) => $"\"{identifier.Replace("\"", "\"\"", StringComparison.Ordinal)}\"";
+        public string Temporary { get; } = scope.Ddl("TEMP", "TEMPORARY");
 
-    private static RuntimeModel ModelOf(PostgresSource source) =>
-        new EveryKindContext(new DbContextOptionsBuilder<EveryKindContext>().UsePostgres(source).Options).GetModel();
+        public string Table(RuntimeEntityType entityType) => Quote(entityType.Table);
+
+        public string Quote(string identifier) =>
+            $"{quote}{identifier.Replace($"{quote}", $"{quote}{quote}", StringComparison.Ordinal)}{quote}";
+
+        public string Placeholder(int ordinal) =>
+            scope.Provider == "mysql" ? "?" : string.Create(CultureInfo.InvariantCulture, $"${ordinal}");
+    }
 
     private static RuntimeEntityType<TEntity> EntityType<
         [DynamicallyAccessedMembers(

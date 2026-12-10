@@ -14,7 +14,7 @@ internal sealed class MySqlProvider(MySqlSource source, bool managesDatabase = f
     public override DatabaseSource Source { get; } = source;
 
     /// <inheritdoc/>
-    public override StoreTypeMapping Mapping => MySqlStoreTypeMapping.Instance;
+    public override StoreTypeMapping Mapping => MySqlStoreTypeMapping.For(source.Options.GuidFormat);
 
     /// <inheritdoc/>
     public override SqlDialect Dialect => MySqlSqlDialect.Instance;
@@ -44,6 +44,11 @@ internal sealed class MySqlProvider(MySqlSource source, bool managesDatabase = f
     private readonly MySqlServerSettings.Cache settings = Settings.GetValue(source, static _ => new());
 
     /// <inheritdoc/>
-    public override ValueTask CheckServerAsync(DatabaseConnection connection, CancellationToken cancellationToken) =>
-        settings.CheckAsync(connection, cancellationToken);
+    // Every rent passes here, so it is also where the rent's DATETIME reads become Utc (owner decision 6).
+    public override ValueTask CheckServerAsync(DatabaseConnection connection, CancellationToken cancellationToken)
+    {
+        if (MySqlConnection.Of(connection) is { } physical)
+            physical.DateTimeReadKind = DateTimeKind.Utc;
+        return settings.CheckAsync(connection, cancellationToken);
+    }
 }

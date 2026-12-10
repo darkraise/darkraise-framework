@@ -38,12 +38,7 @@ internal sealed class SchemaManager(DbContext context)
         DatabaseProvider provider = context.Options.Provider!;
         IReadOnlyList<SqlTable> tables = SchemaOperations.Tables(model);
         // Every DDL check runs here, before any statement.
-        string[] ddl =
-        [
-            .. SchemaOperations
-                .Create(model, provider.Mapping.MaxIdentifierBytes, provider.ProductName)
-                .Select(provider.Dialect.Generate),
-        ];
+        string[] ddl = [.. SchemaOperations.Create(model, provider.Mapping).Select(provider.Dialect.Generate)];
         if (tables.Count == 0 && database is null)
             return false;
         return await RunAsync(
@@ -177,14 +172,13 @@ internal sealed class SchemaManager(DbContext context)
         DatabaseProvider provider = context.Options.Provider!;
         if (provider.Schema.DatabaseName is not { Length: > 0 } database)
             throw new InvalidOperationException("ManageDatabase needs a connection string that names a database.");
-        int bytes = IdentifierNames.ByteLength(database);
-        int limit = provider.Mapping.MaxIdentifierBytes;
-        if (bytes > limit)
+        int length = provider.Mapping.IdentifierLength(database);
+        if (length > provider.Mapping.MaxIdentifierLength)
         {
             throw new InvalidOperationException(
                 string.Create(
                     CultureInfo.InvariantCulture,
-                    $"{refusal}\nthe database name {database} is {bytes} bytes, over {provider.ProductName}'s {limit}."
+                    $"{refusal}\nthe database name {database} is {length} {provider.Mapping.IdentifierUnit}, over {provider.Mapping.IdentifierLimitText}."
                 )
             );
         }

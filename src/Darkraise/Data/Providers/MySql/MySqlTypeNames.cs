@@ -83,9 +83,17 @@ internal static class MySqlTypeNames
             ScalarKind.Int16 => "smallint",
             ScalarKind.Int32 => "int",
             ScalarKind.Int64 => "bigint",
+            ScalarKind.Single => "float",
+            ScalarKind.Double => "double",
+            // The driver refuses a scale above 28, C#'s; 65 digits hold every decimal.
+            ScalarKind.Decimal => "decimal(65,28)",
             ScalarKind.String => "longtext",
             ScalarKind.Bytes => "longblob",
-            _ => throw Unmapped(kind),
+            ScalarKind.Guid => "char(36)",
+            ScalarKind.DateOnly => "date",
+            ScalarKind.TimeOnly or ScalarKind.TimeSpan => "time(6)",
+            ScalarKind.DateTime or ScalarKind.DateTimeOffset => "datetime(6)",
+            _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Not a scalar kind."),
         };
 
     /// <summary>Whether the driver's getter for <paramref name="kind"/> reads a value of the normalized type.</summary>
@@ -112,7 +120,14 @@ internal static class MySqlTypeNames
                     or "blob"
                     or "mediumblob"
                     or "longblob",
-            _ => throw Unmapped(kind),
+            ScalarKind.Single => normalizedStoreType == "float",
+            ScalarKind.Double => normalizedStoreType is "double" or "float",
+            ScalarKind.Decimal => normalizedStoreType == "decimal",
+            ScalarKind.Guid => normalizedStoreType is "char" or "varchar" or "binary",
+            ScalarKind.DateOnly => normalizedStoreType == "date",
+            ScalarKind.TimeOnly or ScalarKind.TimeSpan => normalizedStoreType == "time",
+            ScalarKind.DateTime or ScalarKind.DateTimeOffset => normalizedStoreType is "datetime" or "timestamp",
+            _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Not a scalar kind."),
         };
 
     /// <summary>The target a <c>CAST</c> to <paramref name="storeType"/> names: MySQL casts to a fixed set of targets.</summary>
@@ -144,10 +159,7 @@ internal static class MySqlTypeNames
         return head is "tinyint" or "smallint" or "mediumint" or "int" or "bigint" && rest is "" or "unsigned";
     }
 
-    /// <summary>The refusal of a kind whose columns the provider does not map yet.</summary>
     /// <summary>Whether <paramref name="collation"/> is a name the DDL can write bare: ASCII letters, digits and underscores.</summary>
     public static bool IsCollationName(string collation) =>
         collation.Length > 0 && collation.All(c => char.IsAsciiLetterOrDigit(c) || c == '_');
-
-    public static NotSupportedException Unmapped(ScalarKind kind) => new($"The MySQL provider does not map {kind} values yet.");
 }
