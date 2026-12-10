@@ -69,7 +69,12 @@
     "size": 55005786,
     "origin": "the libheif recipe's cmake, whatever cmake the host has: x265 4.1 sets policies CMake 4 refuses"
   },
-  "jxlinfoOrientation": "Orientation: <n> (<name>)",
+  "jxlSplice": {
+    "cjxl": ["-d", "0", "-e", "7", "--container=0"],
+    "size": 64,
+    "note": "metadata_spike.py jxl-splice and its test: every encoding is a lossless bare codestream from an 8-bit RGB PAM with the profile given as -x icc_pathname, so a re-encoding of decoded samples under another profile is byte-equal to the original encoding of the same samples and profile"
+  },
+  "jxlinfoOrientation":"Orientation: <n> (<name>)",
   "jxlinfoOrientationNote": "tools/jxlinfo.c:259 of the pinned source: printed only when the orientation is above 1, unless -v is given; an absent line means orientation 1",
   "rotationSense": "clockwise",
   "rotationSenseNote": "lib/Image/ExifTool/QuickTime.pm:3138 of the pinned ExifTool: QuickTime:Rotation (irot) prints 1 => 'Rotate 270 CW', 3 => 'Rotate 90 CW', so the printed value is clockwise degrees; the numeric value is irot's angle field, anticlockwise quarter turns"
