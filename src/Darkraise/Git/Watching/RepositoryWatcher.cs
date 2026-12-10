@@ -35,6 +35,9 @@ public sealed class RepositoryWatcher : IDisposable
     private bool _backoffStopped;
     private readonly string[] _privateRefPrefixes;
     private readonly List<FileSystemWatcher> _watchers = [];
+    private readonly IgnoreFilter? _ignoreFilter;
+    private int _workTreePathsKept;
+    private int _overflows;
     private ITimer? _pollTimer;
     private GitDirSnapshot? _snapshot;
     private int _polling;
@@ -78,6 +81,8 @@ public sealed class RepositoryWatcher : IDisposable
         _time = time ?? TimeProvider.System;
         _trace = new WatcherTrace(_time, layout.WorkTree ?? layout.GitDir);
         _debouncer = new ChangeDebouncer(_options.Debounce, Raise, time: _time);
+        if (_options.IgnoreCheck is { } check && layout.WorkTree is { } workTree)
+            _ignoreFilter = new IgnoreFilter(workTree, check, _time, _trace, _ => KeepWorkTreePath());
         _backoffTimer = _time.CreateTimer(
             static state => ((RepositoryWatcher)state!).OnGapEnd(),
             this,
@@ -114,6 +119,10 @@ public sealed class RepositoryWatcher : IDisposable
     internal Action? CaptureHookForTest { get; set; }
 
     public IDisposable SuppressDuringWrite() => _debouncer.Suppress();
+
+    // A host that changed what git ignores in a way the watcher cannot see (a global excludes file, say) asks for every
+    // ignore verdict to be checked again.
+    public void ClearIgnoreCache() => ClearIgnoreCache("host");
 
     public void Start()
     {
@@ -170,6 +179,7 @@ public sealed class RepositoryWatcher : IDisposable
                 _pollTimer = null;
             }
         }
+        _ignoreFilter?.Dispose();
         lock (_backoffGate)
         {
             _backoffStopped = true;
@@ -194,6 +204,12 @@ public sealed class RepositoryWatcher : IDisposable
     internal int WorkTreeGitPathsDroppedForTest => Volatile.Read(ref _workTreeGitPathsDropped);
 
     internal int WorkTreeGitPathsClassifiedForTest => Volatile.Read(ref _workTreeGitPathsClassified);
+
+    internal IgnoreFilter? IgnoreFilterForTest => _ignoreFilter;
+
+    internal int WorkTreePathsKeptForTest => Volatile.Read(ref _workTreePathsKept);
+
+    internal int OverflowsForTest => Volatile.Read(ref _overflows);
 
     internal IReadOnlyList<FileSystemWatcher> WatchersForTest
     {
@@ -262,8 +278,48 @@ public sealed class RepositoryWatcher : IDisposable
         }
         if (IsWorkTreeGitPath(root, fullPath))
             Interlocked.Increment(ref _workTreeGitPathsClassified);
-        _debouncer.Add(RepositoryChangeClassifier.Classify(_layout, fullPath, _privateRefPrefixes));
+        var kind = RepositoryChangeClassifier.Classify(_layout, fullPath, _privateRefPrefixes);
+        if (root.Kind == WatchRootKind.WorkTree)
+        {
+            if (kind == RepositoryChangeKind.None)
+                return;
+            // A .gitignore edit changes verdicts, so it is never filtered itself and clears what was cached.
+            var gitignore = Path.GetFileName(fullPath).Equals(".gitignore", StringComparison.Ordinal);
+            if (_ignoreFilter is not null && !gitignore)
+            {
+                _ignoreFilter.Offer(fullPath);
+                return;
+            }
+            if (gitignore)
+                ClearIgnoreCache(".gitignore");
+            KeepWorkTreePath();
+            return;
+        }
+        if (IsInfoExclude(fullPath))
+            ClearIgnoreCache("info/exclude");
+        ClearIgnoreCacheFor(kind);
+        _debouncer.Add(kind);
     }
+
+    private void KeepWorkTreePath()
+    {
+        Interlocked.Increment(ref _workTreePathsKept);
+        _debouncer.Add(RepositoryChangeKind.WorkingTree);
+    }
+
+    private bool IsInfoExclude(string fullPath) =>
+        RepositoryChangeClassifier.Contains(Path.Combine(_layout.GitDir, "info", "exclude"), fullPath)
+        || RepositoryChangeClassifier.Contains(Path.Combine(_layout.CommonDir, "info", "exclude"), fullPath);
+
+    private void ClearIgnoreCacheFor(RepositoryChangeKind kind)
+    {
+        if ((kind & RepositoryChangeKind.Config) != 0)
+            ClearIgnoreCache("config");
+        else if ((kind & RepositoryChangeKind.Index) != 0)
+            ClearIgnoreCache("index");
+    }
+
+    private void ClearIgnoreCache(string cause) => _ignoreFilter?.Clear(cause);
 
     private static bool IsWorkTreeGitPath(WatchRoot root, string fullPath) =>
         root.Kind == WatchRootKind.WorkTree && RepositoryChangeClassifier.Contains(Path.Combine(root.Path, ".git"), fullPath);
@@ -286,6 +342,8 @@ public sealed class RepositoryWatcher : IDisposable
     {
         if (exception is InternalBufferOverflowException)
         {
+            Interlocked.Increment(ref _overflows);
+            ClearIgnoreCache("overflow");
             if (root.Kind == WatchRootKind.WorkTree)
                 OnWorkTreeOverflow();
             else
@@ -295,7 +353,10 @@ public sealed class RepositoryWatcher : IDisposable
         ThreadPool.QueueUserWorkItem(_ =>
         {
             if (Restart(root, failed))
+            {
+                ClearIgnoreCache("restart");
                 _debouncer.Add(RefreshKind(root));
+            }
         });
     }
 
@@ -423,6 +484,7 @@ public sealed class RepositoryWatcher : IDisposable
                 _snapshot = current;
             }
             var changed = previous is null ? RepositoryChangeKind.None : previous.Compare(current);
+            ClearIgnoreCacheFor(changed);
             _debouncer.Add(changed | RepositoryChangeKind.WorkingTree);
         }
         finally

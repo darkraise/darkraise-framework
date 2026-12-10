@@ -30,4 +30,8 @@ public sealed record RepositoryWatcherOptions
 
     // Each entry has the form "refs/<name>/". Polling mode cannot tell these refs apart and reports Refs.
     public IReadOnlyList<string> PrivateRefPrefixes { get; init; } = [];
+
+    // Answers, per work-tree-relative path (a directory ending in '/'), whether events under it may be dropped; see
+    // GitIgnoreCheck.Create. Null keeps today's work-tree filter (.git/ and .vs/ only).
+    public Func<IReadOnlyList<string>, CancellationToken, Task<IReadOnlyList<bool>>>? IgnoreCheck { get; init; }
 }
