@@ -16,6 +16,9 @@ from pathlib import Path
 
 MASTER = "refs/heads/master"
 CONFIRMATIONS = "tools/gates/finished-programmes.txt"
+ROADMAP = "docs/dforge/roadmaps/framework-improvement.md"
+SPECS = "docs/dforge/specs/"
+GATE = "tools/gates/start_gate.py"
 OWNED = {
     "media": ("src/Darkraise/Imaging/", "src/Darkraise.Win32UI/Imaging/", "src/Darkraise.Imaging.Editor/"),
     "data": ("src/Darkraise/Data/", "src/Darkraise.DataProvider.EFCore", "src/Darkraise.Jobs.EFCore/"),
@@ -98,6 +101,81 @@ def owned_findings(repo, confirmations):
     return findings, notes, len(paths)
 
 
+def show(repo, path):
+    if not succeeds(repo, "cat-file", "-e", f"HEAD:{path}"):
+        raise GateError(f"cannot read {path} at HEAD")
+    return git(repo, "show", f"HEAD:{path}")
+
+
+def table_column(text, header):
+    """Every cell under the column titled `header` in the Markdown tables of `text` that have one."""
+    cells, column = [], None
+    for line in text.splitlines():
+        if not line.startswith("|"):
+            column = None
+            continue
+        row = [cell.strip() for cell in line.strip().strip("|").split("|")]
+        if column is None:
+            column = row.index(header) if header in row else -1
+        elif column >= 0 and len(row) > column and not set(row[column]) <= set("-: "):
+            cells.append(row[column])
+    return cells
+
+
+def epic_specs(repo):
+    registers = [cell for cell in table_column(show(repo, ROADMAP), "Register") if cell not in ("", "-")]
+    specs = set()
+    for register in dict.fromkeys(registers):
+        cells = table_column(show(repo, register), "Assigned")
+        specs.update(cell for cell in cells if cell.startswith(SPECS) and cell.endswith(".md"))
+    if not specs:
+        raise GateError("no epic spec named in the programme's registers")
+    return sorted(specs)
+
+
+def utc(seconds):
+    return datetime.datetime.fromtimestamp(seconds, datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def master_reflog(repo):
+    entries = []
+    for line in git(repo, "reflog", "show", "--date=unix", "--format=%H%x09%gd", MASTER).splitlines():
+        sha, _, selector = line.partition("\t")
+        match = re.search(r"@\{(\d+)\}$", selector)
+        if not match:
+            raise GateError(f"unexpected reflog line: {line}")
+        entries.append((sha, int(match.group(1))))
+    return entries
+
+
+def spec_findings(repo):
+    """Yields (finding or None, judged) per epic spec in path order; raises GateError when one cannot be judged."""
+    gates = git(repo, "log", "--diff-filter=A", "--format=%H", "HEAD", "--", GATE).split()
+    gate = gates[-1] if gates else None
+    reflog = None
+    for path in epic_specs(repo):
+        adds = [line.split("\t") for line in git(repo, "log", "--full-history", "--diff-filter=A", "--find-renames",
+                                                  "--format=%H%x09%ct", f"{MASTER}..HEAD", "--", path).splitlines()]
+        if not adds:
+            if not git(repo, "log", "--diff-filter=A", "--format=%H", "HEAD", "--", path).strip():
+                raise GateError(f"{path} is not in HEAD's history")
+            yield None, False
+            continue
+        if gate is not None and succeeds(repo, "cat-file", "-e", f"{gate}:{path}"):
+            yield None, False
+            continue
+        first, when = min(((sha, int(seconds)) for sha, seconds in adds), key=lambda add: add[1])
+        reflog = master_reflog(repo) if reflog is None else reflog
+        then = next((entry for entry in reflog if entry[1] < when), None)
+        if then is None:
+            raise GateError(f"master's reflog has no entry before {utc(when)} ({path})")
+        if succeeds(repo, "merge-base", "--is-ancestor", then[0], first):
+            yield None, True
+        else:
+            yield (f"spec {path}: first commit {first} at {utc(when)} lacks master {then[0]}, "
+                   f"there since {utc(then[1])}"), True
+
+
 def main(argv):
     parser = argparse.ArgumentParser(prog="start_gate.py", description=__doc__.splitlines()[0])
     parser.add_argument("--start", action="store_true", help="check an epic's start instead of its merge")
@@ -107,17 +185,25 @@ def main(argv):
     try:
         if not succeeds(args.repo, "rev-parse", "--verify", "--quiet", MASTER):
             raise GateError("no master branch")
-        if not args.start:
-            raise GateError("default mode not yet implemented")
-        if not succeeds(args.repo, "merge-base", "--is-ancestor", MASTER, "HEAD"):
+        if args.start and not succeeds(args.repo, "merge-base", "--is-ancestor", MASTER, "HEAD"):
             print(f"master {git(args.repo, 'rev-parse', MASTER).strip()} is not in HEAD: merge master first")
             failed = True
         findings, notes, changed = owned_findings(args.repo, read_confirmations(args.repo))
         for line in findings + notes:
             print(line)
         failed = failed or bool(findings)
-        if not failed:
-            print(f"start gate: ready ({changed} changed paths)")
+        if args.start:
+            if not failed:
+                print(f"start gate: ready ({changed} changed paths)")
+        else:
+            judged = skipped = 0
+            for finding, was_judged in spec_findings(args.repo):
+                judged, skipped = judged + was_judged, skipped + (not was_judged)
+                if finding:
+                    print(finding)
+                    failed = True
+            if not failed:
+                print(f"start gate: met ({judged} specs judged, {skipped} skipped, {changed} changed paths)")
     except GateError as error:
         sys.stdout.flush()
         print(f"start_gate: {error}", file=sys.stderr)
