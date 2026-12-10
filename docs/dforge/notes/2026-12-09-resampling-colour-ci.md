@@ -51,3 +51,9 @@ After the corpus step's fix (head 4c64a88ec):
 
 - Push run 48493155701 at 4c64a88ec: failure on baseline names only. `Tool tests` success; `Test` (core 33,747, 7 failed) red on PngApngQa a27 twice, `MalformedCorpusTests.MimetypeDeclaresUndersized…`, TestingPlatformTooling a10, and a1, a7 and a14, whose nested runs fail on Git A12; `Framework tests (JIT)` (4,566, 1 failed) and `Framework coverage` red on Git A12; the NativeAOT framework host 4,566 with 0 failed; every other step success.
 - `corpus=true` 48493235969 at 4c64a88ec: `Generate the nightly corpora` success, `Corpus tests` success (578, 0 failed, 42 skipped); `Test` red on four baseline names (PngApngQa a27 twice, `MalformedCorpusTests.MimetypeDeclaresUndersized…`, TestingPlatformTooling a10), the framework steps on Git A12.
+
+After the second merge of master (data-mysql-driver; head 92e9146dc):
+
+- Push run 48499366981 at 92e9146dc (gate 5): failure on baseline names only. `Test` (core 38,743, 3 failed: PngApngQa a27 twice, `MalformedCorpusTests.MimetypeDeclaresUndersized…`) and `Framework coverage` (Git A12); `Framework tests (JIT)` 4,566 with 0 failed, the NativeAOT host 0 failed; every other step success.
+- `corpus=true` 48499449590 at 92e9146dc (gate 6): `Generate the nightly corpora` success, `Corpus tests` success (578, 0 failed, 42 skipped); `Test` red on PngApngQa a27 twice, `MalformedCorpusTests.MimetypeDeclaresUndersized…` and TestingPlatformTooling a1, a7, a10, a14; the framework steps on Git A7 and A12.
+- Local integration check (ci-mirror) at 92e9146dc: core 38,780 with the plan's seven baseline names, framework host 4,588 with Git A12, tools/tests 2 failed (Data A18, a27).
