@@ -234,7 +234,14 @@ internal sealed class SoftwareScene : IPreparedModel
 }
 
 /// <summary>Consecutive triangles of one primitive instance.</summary>
-internal readonly record struct SceneBatch(
+/// <param name="FirstTriangle">The batch's first triangle in <see cref="RenderScene.Indices"/>, counted in triangles.</param>
+/// <param name="TriangleCount">The number of triangles.</param>
+/// <param name="Material">The index into <see cref="RenderScene.Materials"/>.</param>
+/// <param name="HasNormals">Whether the vertices carry normals; without them a face's normal is turned to the eye.</param>
+/// <param name="HasTangents">Whether the vertices carry tangents, read or generated for the normal map.</param>
+/// <param name="HasColors">Whether the vertices carry colours; without them the colour is white.</param>
+/// <param name="TexCoordSets">The number of texture coordinate sets the primitive had; missing sets read (0, 0).</param>
+public readonly record struct SceneBatch(
     int FirstTriangle,
     int TriangleCount,
     int Material,
