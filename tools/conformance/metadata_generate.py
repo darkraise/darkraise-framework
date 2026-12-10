@@ -222,8 +222,16 @@ class Generation:
             decoded = metadata_spike.decode(target, self.work, name + "-check")
             if decoded is None:
                 raise GenerateError(f"djxl cannot decode {name}")
+            stored = decoded[2]
+            if mode == "xyb":
+                # djxl writes the decoded data's profile for an XYB file, not the stored one: the stored profile is
+                # the one cjxl was given, once jxlinfo confirms it kept a profile of that length.
+                if jxlinfo_icc_size(info) != len(profile):
+                    raise GenerateError(f"jxlinfo reports a {jxlinfo_icc_size(info)}-byte ICC profile in {name}, "
+                                        f"not the {len(profile)} bytes given to cjxl")
+                stored = profile
             record["jxl"] = {"orientation": jxlinfo_orientation(info), "firstFrameOffset": first,
-                             "iccSha256": hashlib.sha256(decoded[2]).hexdigest() if decoded[2] else None}
+                             "iccSha256": hashlib.sha256(stored).hexdigest() if stored else None}
             return record
         return self.input(name, build)
 
@@ -922,6 +930,14 @@ def jxlinfo_orientation(info):
         if line.startswith("Orientation: "):
             return int(line.split()[1])
     return 1
+
+
+def jxlinfo_icc_size(info):
+    """The byte count of jxlinfo's `<n>-byte ICC profile` line, or None."""
+    for line in info.splitlines():
+        if "-byte ICC profile" in line:
+            return int(line.split("-byte ICC profile")[0].split()[-1])
+    return None
 
 
 # HEIF patches ---------------------------------------------------------------------------------------------------
