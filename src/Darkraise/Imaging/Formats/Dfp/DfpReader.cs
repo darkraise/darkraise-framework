@@ -73,13 +73,13 @@ internal sealed class DfpReader
 
         // Re-register the embedded profile BEFORE the revision is rebuilt, so the canvas's profile id
         // resolves to the real primaries and curve instead of silently falling back to sRGB.
-        RestoreEmbeddedProfile(zip, manifest, runtime);
+        var warnings = new List<ImportWarning>();
+        RestoreEmbeddedProfile(zip, manifest, runtime, warnings);
         var blocks = ReadMetadataBlocks(zip);
 
         ct.ThrowIfCancellationRequested();
         progress?.Report(new OperationProgress(null, "Reading tiles"));
 
-        var warnings = new List<ImportWarning>();
         DocumentRevision revision;
         DfpUnknownNodeSidecar sidecar;
         using (var resolver = new ZipTileResolver(zip, manifest, runtime.Store, _codec, ct))
@@ -168,7 +168,12 @@ internal sealed class DfpReader
 
     // Best-effort: a document whose profile bytes are missing or unreadable still opens, and still
     // falls back to sRGB — the same behaviour as before, just no longer the ONLY behaviour.
-    private static void RestoreEmbeddedProfile(ZipArchive zip, DfpManifest manifest, EngineRuntime runtime)
+    private static void RestoreEmbeddedProfile(
+        ZipArchive zip,
+        DfpManifest manifest,
+        EngineRuntime runtime,
+        List<ImportWarning> warnings
+    )
     {
         if (!DfpWriter.ProfileEntryName(manifest.Canvas.ProfileRef, out string? name))
         {
@@ -204,6 +209,12 @@ internal sealed class DfpReader
         {
             // an unparseable profile, or one that is not a matrix RGB profile (UnsupportedFormatException),
             // leaves the document on the sRGB fallback rather than failing the open
+            warnings.Add(
+                new ImportWarning(
+                    ImportWarningKind.ProfileDiscarded,
+                    "The document's stored colour profile cannot be a working profile; its pixels are interpreted as sRGB."
+                )
+            );
         }
     }
 
