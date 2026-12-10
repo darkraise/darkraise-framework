@@ -130,9 +130,11 @@ line and exits 1.
 
 Exit 2 when the gate cannot judge, with the cause on stderr prefixed `start_gate:`, as `conformance_pending.py` and
 `fuzz_floor.py` do. Exit 2 wins over exit 1, and the findings found before the cause are still printed. Causes, in
-both modes: no `master` branch; `tools/gates/finished-programmes.txt` malformed. In the default mode only: master's
+both modes: no `master` branch; `tools/gates/finished-programmes.txt` malformed; a `git` command fails or times out
+(an ancestry check git cannot answer is never read as "not an ancestor"). In the default mode only: master's
 reflog has no entry strictly before a judged spec's first commit (it is kept 90 days by default); the roadmap or a
-register it names cannot be read; the registers name no path under `docs/dforge/specs/` at all (after this epic at
+register it names cannot be read, has no `Register` or `Assigned` column, or has an `Assigned` cell that mentions
+`docs/dforge/specs/` but is not a bare spec path; the registers name no path under `docs/dforge/specs/` at all (after this epic at
 least seven are named, so zero is a parse failure: `no epic spec named in the programme's registers`); an epic spec's
 path is not in `HEAD`'s history.
 
@@ -182,9 +184,12 @@ A Standing Rules bullet for the start of a framework improvement epic:
 - Before committing the epic's spec, run `python3 tools/gates/start_gate.py --start`. On `merge master first`, merge
   `master` into the branch and run it again. On an `owned:` line, stop and ask the owner. The `owned:` check sees only
   earlier epics of the stack; the epic's own changes are checked by gate 11 at the merge.
-- Right after the commit that first adds the spec, run `python3 tools/gates/start_gate.py`. On a `spec` line for
-  that spec, while the commit is the branch tip and unpushed, undo it (`git reset --soft HEAD~1`), merge `master`,
-  and commit again.
+- The commit that first adds the spec also writes its path into the epic's `Assigned` cell of the milestone register
+  the roadmap names, because the gate judges only specs a committed register names (A5). Right after that commit,
+  run `python3 tools/gates/start_gate.py` and check that it counts the spec among `specs judged`. On a `spec` line
+  for that spec, while the commit is the branch tip and unpushed, undo it with `git reset HEAD~1` (after a soft
+  reset the staged spec makes git refuse the merge of a stacked branch), merge `master`, re-add the files with
+  `git add -f` (`docs/dforge/` is git-ignored), and commit again.
 - Run `--start` again before any amend or rebase that rewrites that commit, because the rewrite gives it a new
   committer time.
 - A `spec` line that can no longer be repaired stops the session and goes to the owner; the owner's ruling is
