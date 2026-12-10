@@ -506,9 +506,9 @@ nor colour management.
 - **Linear light** (`ResampleOptions.LinearLight`, default false) filters colour through the inverse sRGB curve,
   whatever profile the pixels carry; it is refused for CMYK and Lab. Convert other pixels to sRGB first.
 - **Region:** `ResampleOptions.SourceRegion` resizes one rectangle of the source.
-- **Memory:** the sink holds at most seven filtered rows and two weight tables, whatever the image's height or the
-  ratio, so a thumbnail of a very large image costs a few rows of the source's width. The horizontal and vertical
-  passes have scalar, 128-bit and 256-bit paths that give the same bytes.
+- **Memory:** the sink holds one source row, at most eight filtered rows and two weight tables, whatever the image's
+  height or the ratio, so a thumbnail of a very large image costs a few rows of the source's width. The horizontal
+  and vertical passes have scalar, 128-bit and 256-bit paths that give the same bytes.
 
 ```csharp
 CodecRegistry registry = CodecRegistry.CreateDefault();
