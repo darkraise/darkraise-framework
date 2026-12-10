@@ -1,5 +1,6 @@
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.Bmp;
+using Darkraise.Imaging.Codecs.Dds;
 using Darkraise.Imaging.Codecs.Gif;
 using Darkraise.Imaging.Codecs.Jpeg;
 using Darkraise.Imaging.Codecs.Png;
@@ -83,7 +84,8 @@ public sealed class CodecRegistryResolutionTests
             codec => Assert.IsType<PngCodec>(codec),
             codec => Assert.IsType<BmpCodec>(codec),
             codec => Assert.IsType<GifCodec>(codec),
-            codec => Assert.IsType<JpegCodec>(codec)
+            codec => Assert.IsType<JpegCodec>(codec),
+            codec => Assert.IsType<DdsCodec>(codec)
         );
         Assert.Equal(registry.Codecs, registry.ToBuilder().Build().Codecs);
     }
