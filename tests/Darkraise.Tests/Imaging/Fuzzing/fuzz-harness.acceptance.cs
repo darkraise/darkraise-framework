@@ -39,6 +39,11 @@ public sealed class FuzzHarnessAcceptanceTests
         "data-mysql-packets",
         "data-mysql-values",
         "data-mysql-auth",
+        "games-ktex-decode",
+        "games-ktex-file",
+        "games-zl-unpack",
+        "games-zl01",
+        "games-zl-chunks",
         "self-test-crash",
         "self-test-hang",
         "self-test-overcap",
@@ -115,6 +120,19 @@ public sealed class FuzzHarnessAcceptanceTests
             if (id.StartsWith("data-", StringComparison.Ordinal))
             {
                 Assert.Equal(new[] { "Darkraise.Data.Drivers" }, prefixes);
+                Assert.False(item.GetProperty("selfTest").GetBoolean());
+                continue;
+            }
+
+            // The game format targets instrument their game module, and the decompressors the inflate helper too.
+            if (id.StartsWith("games-", StringComparison.Ordinal))
+            {
+                Assert.Equal(
+                    id.StartsWith("games-ktex-", StringComparison.Ordinal)
+                        ? new[] { "Darkraise.Games.DontStarve" }
+                        : new[] { "Darkraise.Games.SpaceRanger", "Darkraise.Helpers.InflateBuffer" },
+                    prefixes
+                );
                 Assert.False(item.GetProperty("selfTest").GetBoolean());
                 continue;
             }

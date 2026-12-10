@@ -11,7 +11,7 @@ public class PauseTokenSource
     private SynchronizationContext? pauseResponseContext;
     private TaskCompletionSource<bool>? pauseResponseTcs;
 
-    private readonly Queue<ResumeWaiter> resumeWaiters = new();
+    private readonly List<ResumeWaiter> resumeWaiters = new();
 
     public PauseToken Token => new(this);
 
@@ -26,10 +26,15 @@ public class PauseTokenSource
         }
     }
 
-    // resume
+    /// <summary>
+    /// Ends the pause: completes the task of <see cref="PauseAsync"/> if no worker has reached a wait yet, and releases
+    /// every worker waiting for the resume. A <see cref="PauseAsync"/> after it starts a new pause with a new task.
+    /// </summary>
     public void Resume()
     {
         ResumeWaiter[] waiters;
+        TaskCompletionSource<bool>? ackTcs;
+        SynchronizationContext? ackContext;
 
         lock (locker)
         {
@@ -41,15 +46,30 @@ public class PauseTokenSource
             paused = false;
             waiters = [.. resumeWaiters];
             resumeWaiters.Clear();
+
+            ackTcs = pauseResponseTcs;
+            ackContext = pauseResponseContext;
+            pauseResponseTcs = null;
+            pauseResponseContext = null;
+        }
+
+        if (ackTcs != null)
+        {
+            Reply(() => ackTcs.TrySetResult(true), ackContext!);
         }
 
         foreach (var waiter in waiters)
         {
+            waiter.Registration.Dispose();
             Reply(() => waiter.Tcs.TrySetResult(true), waiter.Context!);
         }
     }
 
-    // pause with feedback
+    /// <summary>
+    /// Pauses the source. The returned task completes when a worker reaches a wait for the resume or the source is
+    /// resumed, whichever is first. While the source stays paused, a later call returns that same task until a worker has
+    /// reached a wait, and an already completed task after that.
+    /// </summary>
     public Task PauseAsync()
     {
         lock (locker)
@@ -66,12 +86,19 @@ public class PauseTokenSource
     }
 
     // wait while paused
-    internal Task WaitForResumeAsync()
+    internal Task WaitForResumeAsync() => WaitForResumeAsync(CancellationToken.None);
+
+    internal Task WaitForResumeAsync(CancellationToken cancellationToken)
     {
+        if (cancellationToken.IsCancellationRequested)
+        {
+            return Task.FromCanceled(cancellationToken);
+        }
+
         TaskCompletionSource<bool>? ackTcs = null;
         SynchronizationContext? ackContext = null;
 
-        Task resumeTask;
+        ResumeWaiter waiter;
 
         lock (locker)
         {
@@ -80,9 +107,8 @@ public class PauseTokenSource
                 return CompletedTask;
             }
 
-            var waiter = new ResumeWaiter(new TaskCompletionSource<bool>(), SynchronizationContext.Current);
-            resumeWaiters.Enqueue(waiter);
-            resumeTask = waiter.Tcs.Task;
+            waiter = new ResumeWaiter(SynchronizationContext.Current);
+            resumeWaiters.Add(waiter);
 
             ackTcs = pauseResponseTcs;
             ackContext = pauseResponseContext;
@@ -96,10 +122,54 @@ public class PauseTokenSource
             Reply(() => ackTcs.TrySetResult(true), ackContext!);
         }
 
-        return resumeTask;
+        if (cancellationToken.CanBeCanceled)
+        {
+            var registration = cancellationToken.Register(() => CancelWaiter(waiter, cancellationToken));
+            bool stored;
+            lock (locker)
+            {
+                stored = resumeWaiters.Contains(waiter);
+                if (stored)
+                {
+                    waiter.Registration = registration;
+                }
+            }
+
+            if (!stored)
+            {
+                registration.Dispose();
+            }
+
+            if (cancellationToken.IsCancellationRequested)
+            {
+                CancelWaiter(waiter, cancellationToken);
+            }
+        }
+
+        return waiter.Tcs.Task;
     }
 
-    private readonly record struct ResumeWaiter(TaskCompletionSource<bool> Tcs, SynchronizationContext? Context);
+    private void CancelWaiter(ResumeWaiter waiter, CancellationToken cancellationToken)
+    {
+        lock (locker)
+        {
+            if (!resumeWaiters.Remove(waiter))
+            {
+                return;
+            }
+        }
+
+        Reply(() => waiter.Tcs.TrySetCanceled(cancellationToken), waiter.Context!);
+    }
+
+    private sealed class ResumeWaiter(SynchronizationContext? context)
+    {
+        public TaskCompletionSource<bool> Tcs { get; } = new();
+
+        public SynchronizationContext? Context { get; } = context;
+
+        public CancellationTokenRegistration Registration { get; set; }
+    }
 
     // reply helper
     private static void Reply(Action action, SynchronizationContext context)

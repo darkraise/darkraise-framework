@@ -721,12 +721,12 @@ public class HtmlElementTests
     }
 
     [Fact]
-    public void InnerText_ReturnsDecodedTextContent()
+    public void InnerText_ReturnsTheTextAsHeld()
     {
         var el = new HtmlElement("p");
         el.AppendChild(new HtmlTextNode("Hello &amp; World"));
 
-        Assert.Equal("Hello & World", el.InnerText);
+        Assert.Equal("Hello &amp; World", el.InnerText);
     }
 
     [Fact]
@@ -1464,11 +1464,11 @@ public class HtmlTextNodeTests
     }
 
     [Fact]
-    public void InnerText_DecodesHtmlEntities()
+    public void InnerText_ReturnsTheTextAsHeld()
     {
         var node = new HtmlTextNode("&lt;Hello&gt;");
 
-        Assert.Equal("<Hello>", node.InnerText);
+        Assert.Equal("&lt;Hello&gt;", node.InnerText);
     }
 
     [Fact]
@@ -1480,11 +1480,11 @@ public class HtmlTextNodeTests
     }
 
     [Fact]
-    public void OuterHtml_ReturnsRawText()
+    public void OuterHtml_EscapesTheText()
     {
         var node = new HtmlTextNode("raw &amp; text");
 
-        Assert.Equal("raw &amp; text", node.OuterHtml);
+        Assert.Equal("raw &amp;amp; text", node.OuterHtml);
     }
 
     [Fact]

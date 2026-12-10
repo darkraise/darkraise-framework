@@ -31,6 +31,7 @@ public abstract class HtmlNode
     ///   <item><description><see cref="HtmlComment"/>: the literal string <c>#comment</c>.</description></item>
     ///   <item><description><see cref="HtmlDocument"/>: the literal string <c>#document</c>.</description></item>
     ///   <item><description><see cref="HtmlDocumentType"/>: the doctype name.</description></item>
+    ///   <item><description><see cref="HtmlAttribute"/>: the attribute name.</description></item>
     /// </list>
     /// </summary>
     public abstract string NodeName { get; }
@@ -57,9 +58,9 @@ public abstract class HtmlNode
 
     /// <summary>
     /// Gets the <see cref="HtmlDocument"/> that owns this node, or <see langword="null"/> for detached nodes
-    /// and for the document itself.
+    /// and for the document itself. An <see cref="HtmlAttribute"/> belongs to the document of its owner element.
     /// </summary>
-    public HtmlDocument? OwnerDocument => _ownerDocument;
+    public virtual HtmlDocument? OwnerDocument => _ownerDocument;
 
     /// <summary>Gets the first child node, or <see langword="null"/> if this node has no children.</summary>
     public HtmlNode? FirstChild => _firstChild;
@@ -121,13 +122,17 @@ public abstract class HtmlNode
 
     /// <summary>
     /// Gets the HTML markup representing the content of this node (its children),
-    /// not including the node's own opening and closing tags.
+    /// not including the node's own opening and closing tags. Text and attribute values are escaped, except text
+    /// inside <c>script</c>, <c>style</c> and <c>xmp</c>; a tree nested deeper than 1,024 levels throws
+    /// <see cref="InvalidOperationException"/>.
     /// </summary>
     public abstract string InnerHtml { get; }
 
     /// <summary>
     /// Gets the full HTML markup representing this node and all its descendants,
-    /// including its own opening and closing tags.
+    /// including its own opening and closing tags. Text and attribute values are escaped, except text inside
+    /// <c>script</c>, <c>style</c> and <c>xmp</c>; a tree nested deeper than 1,024 levels throws
+    /// <see cref="InvalidOperationException"/>.
     /// </summary>
     public abstract string OuterHtml { get; }
 
@@ -142,7 +147,9 @@ public abstract class HtmlNode
     /// <param name="newChild">The node to append.</param>
     /// <returns>The appended node.</returns>
     /// <exception cref="ArgumentNullException">When <paramref name="newChild"/> is <see langword="null"/>.</exception>
-    /// <exception cref="HtmlDomException">When <paramref name="newChild"/> is this node or an ancestor.</exception>
+    /// <exception cref="HtmlDomException">
+    /// When <paramref name="newChild"/> is this node or an ancestor, or either node is an <see cref="HtmlAttribute"/>.
+    /// </exception>
     public HtmlNode AppendChild(HtmlNode newChild)
     {
         ArgumentNullException.ThrowIfNull(newChild);
@@ -437,6 +444,16 @@ public abstract class HtmlNode
 
     private void ValidateInsertion(HtmlNode newChild)
     {
+        if (this is HtmlAttribute)
+        {
+            throw new HtmlDomException("An attribute cannot have child nodes.");
+        }
+
+        if (newChild is HtmlAttribute)
+        {
+            throw new HtmlDomException("An attribute cannot be inserted as a child node.");
+        }
+
         if (ReferenceEquals(newChild, this))
         {
             throw new HtmlDomException("A node cannot be inserted into itself.");

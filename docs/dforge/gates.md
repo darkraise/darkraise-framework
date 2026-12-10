@@ -7,7 +7,8 @@ a `feat/**` branch created at `master`'s commit, with `GATES_BASE=all`.
 
 Requirement numbers without a prefix are the portable media stack spec's
 (`docs/dforge/specs/2026-11-24-portable-media-stack-design.md`); `data R<n>` are the data module spec's
-(`docs/dforge/specs/2026-11-28-data-module-design.md`).
+(`docs/dforge/specs/2026-11-28-data-module-design.md`). `framework R<n>` are the framework improvement spec's
+(`docs/dforge/specs/2026-12-06-framework-improvement-design.md`).
 
 ## 1. Branch contains master
 Command: `git merge-base --is-ancestor master HEAD && echo "contains master"`
@@ -126,3 +127,14 @@ Evidence: exit
 Applies: a milestone close (`GATES_BASE=all`)
 Why: R58, the app passes on the four platforms with every width compiled; each push already runs the linux-x64 leg
   (gate 5).
+
+## 11. Start gate
+Command: `python3 tools/gates/start_gate.py`
+Green: `start gate: met`
+Evidence: output
+Applies: changes to `docs/dforge/roadmaps/framework-improvement.md`, to a register it names, or to a spec named in
+  such a register's `Assigned` cell
+Why: framework R1, each epic spec is committed on a branch that held `master`, and no branch changes a folder of
+  the media or data programme before the owner confirms that programme finished (`tools/gates/finished-programmes.txt`);
+  run on the dev host: it reads `master`'s local reflog, and a spec committed on another machine is not judged
+  correctly.

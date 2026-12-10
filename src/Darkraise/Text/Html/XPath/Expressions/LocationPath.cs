@@ -36,6 +36,15 @@ internal sealed class LocationPath(bool isAbsolute, IReadOnlyList<LocationStep> 
     /// </summary>
     internal IReadOnlyList<LocationStep> Steps { get; } = steps;
 
+    private readonly List<LocationStep> _evaluationSteps = JoinDescendantSteps(steps);
+
+    /// <summary>
+    /// Gets the number of steps evaluated: <see cref="Steps"/> with each <c>descendant-or-self::node()</c> step that
+    /// has no predicate and is followed by a <c>child</c> step with only position-free predicates joined with that
+    /// step into one <c>descendant</c> step.
+    /// </summary>
+    internal int EvaluationStepCount => _evaluationSteps.Count;
+
     // -------------------------------------------------------------------------
     // Evaluation
     // -------------------------------------------------------------------------
@@ -43,20 +52,11 @@ internal sealed class LocationPath(bool isAbsolute, IReadOnlyList<LocationStep> 
     /// <inheritdoc/>
     /// <returns>
     /// An <see cref="IReadOnlyList{T}"/> of <see cref="HtmlNode"/> representing
-    /// the node-set produced by evaluating each step in sequence.
-    /// For a single-step attribute path (e.g., <c>@id</c>), returns the attribute
-    /// value as a <see cref="string"/> or an empty string if not found.
+    /// the node-set produced by evaluating each step in sequence; an attribute step
+    /// (e.g., <c>@id</c>) contributes <see cref="HtmlAttribute"/> nodes.
     /// </returns>
     internal override object Evaluate(XPathEvaluationContext context)
     {
-        // Special case: single-step relative attribute path like @id or @class
-        // Return the attribute value as a string instead of a node set.
-        if (!IsAbsolute && Steps.Count == 1 && Steps[0].Axis == XPathAxis.Attribute)
-        {
-            var attrValue = EvaluateAttributeStep(Steps[0], context.ContextNode);
-            return attrValue ?? string.Empty;
-        }
-
         // Start from the document root for absolute paths; from the context node otherwise.
         HtmlNode startNode;
         if (IsAbsolute)
@@ -68,8 +68,8 @@ internal sealed class LocationPath(bool isAbsolute, IReadOnlyList<LocationStep> 
             }
             else
             {
-                // Detached element: walk up to the root of its subtree.
-                startNode = context.ContextNode;
+                // Detached element: walk up to the root of its subtree (from an attribute, its element's).
+                startNode = context.ContextNode is HtmlAttribute { OwnerElement: { } owner } ? owner : context.ContextNode;
                 while (startNode.ParentNode is not null)
                     startNode = startNode.ParentNode;
             }
@@ -81,19 +81,23 @@ internal sealed class LocationPath(bool isAbsolute, IReadOnlyList<LocationStep> 
 
         List<HtmlNode> currentNodes = [startNode];
 
-        foreach (var step in Steps)
+        foreach (var step in _evaluationSteps)
         {
+            if (currentNodes.Count == 1)
+            {
+                currentNodes = EvaluateStep(step, context.WithNode(currentNodes[0], 1, 1));
+                continue;
+            }
+
             var nextNodes = new List<HtmlNode>();
 
             for (var i = 0; i < currentNodes.Count; i++)
             {
                 var stepContext = context.WithNode(currentNodes[i], i + 1, currentNodes.Count);
-                var stepNodes = EvaluateStep(step, stepContext);
-                nextNodes.AddRange(stepNodes);
+                nextNodes.AddRange(EvaluateStep(step, stepContext));
             }
 
-            // Deduplicate and preserve document order.
-            currentNodes = DeduplicateInDocumentOrder(nextNodes);
+            currentNodes = context.Order.Sort(nextNodes);
         }
 
         return currentNodes;
@@ -103,53 +107,98 @@ internal sealed class LocationPath(bool isAbsolute, IReadOnlyList<LocationStep> 
     // Private helpers
     // -------------------------------------------------------------------------
 
+    private static List<LocationStep> JoinDescendantSteps(IReadOnlyList<LocationStep> steps)
+    {
+        var joined = new List<LocationStep>(steps.Count);
+        for (var i = 0; i < steps.Count; i++)
+        {
+            var step = steps[i];
+            if (
+                i + 1 < steps.Count
+                && step is { Axis: XPathAxis.DescendantOrSelf, NodeTest.Kind: NodeTestKind.Node, Predicates.Count: 0 }
+                && steps[i + 1] is { Axis: XPathAxis.Child } child
+                && child.Predicates.All(IsPositionFree)
+            )
+            {
+                joined.Add(new LocationStep(XPathAxis.Descendant, child.NodeTest, child.Predicates));
+                i++;
+                continue;
+            }
+
+            joined.Add(step);
+        }
+
+        return joined;
+    }
+
+    // A predicate is position-free when it is statically a boolean or a node-set, so it never compares with the
+    // position, and reads neither position() nor last(): its result is then the same along the child and the
+    // descendant axis.
+    private static bool IsPositionFree(XPathExpression predicate) =>
+        predicate switch
+        {
+            BinaryExpression binary => binary.Operator
+                is BinaryOperator.Equal
+                    or BinaryOperator.NotEqual
+                    or BinaryOperator.LessThan
+                    or BinaryOperator.LessThanOrEqual
+                    or BinaryOperator.GreaterThan
+                    or BinaryOperator.GreaterThanOrEqual
+                    or BinaryOperator.And
+                    or BinaryOperator.Or,
+            FunctionCallExpression function => function.FunctionName
+                is "not"
+                    or "boolean"
+                    or "true"
+                    or "false"
+                    or "contains"
+                    or "starts-with",
+            LocationPath or UnionExpression => true,
+            _ => false,
+        } && !ReadsPosition(predicate);
+
+    private static bool ReadsPosition(XPathExpression expression) =>
+        expression switch
+        {
+            FunctionCallExpression function => function.FunctionName is "position" or "last"
+                || function.Arguments.Any(ReadsPosition),
+            BinaryExpression binary => ReadsPosition(binary.Left) || ReadsPosition(binary.Right),
+            UnionExpression union => ReadsPosition(union.Left) || ReadsPosition(union.Right),
+            UnaryExpression unary => ReadsPosition(unary.Operand),
+            LocationPath path => path.Steps.Any(step => step.Predicates.Any(ReadsPosition)),
+            PathExpression path => ReadsPosition(path.FilterExpression) || path.Predicates.Any(ReadsPosition),
+            _ => false,
+        };
+
     private static List<HtmlNode> EvaluateStep(LocationStep step, XPathEvaluationContext context)
     {
         var axisNodes = SelectAxis(step.Axis, context.ContextNode);
-        var filtered = axisNodes.Where(n => MatchesNodeTest(step.NodeTest, n)).ToList();
+        var filtered = axisNodes.Where(n => MatchesNodeTest(step.Axis, step.NodeTest, n)).ToList();
 
-        // Apply predicates left-to-right.
+        // Apply predicates left-to-right, counting positions along the axis (nearest first on a reverse axis).
         foreach (var predicate in step.Predicates)
         {
             filtered = ApplyPredicate(predicate, filtered, context);
         }
 
+        if (IsReverseAxis(step.Axis))
+        {
+            filtered.Reverse();
+        }
+
         return filtered;
     }
 
-    /// <summary>
-    /// Evaluates a single attribute step (e.g., @id, @class) and returns the attribute value
-    /// as a string. Returns null if the attribute doesn't exist or context is not an element.
-    /// </summary>
-    internal static string? EvaluateAttributeStep(LocationStep step, HtmlNode contextNode)
-    {
-        if (step.Axis != XPathAxis.Attribute)
-        {
-            return null;
-        }
-
-        if (contextNode is not HtmlElement element)
-        {
-            return null;
-        }
-
-        // For wildcard (@*), return null - not supported for string access
-        if (step.NodeTest.Kind == NodeTestKind.Wildcard)
-        {
-            return null;
-        }
-
-        // For named attribute (@name), return the value if it exists
-        if (step.NodeTest.Kind == NodeTestKind.Name && step.NodeTest.Name is not null)
-        {
-            return element.GetAttributeValue(step.NodeTest.Name);
-        }
-
-        return null;
-    }
+    private static bool IsReverseAxis(XPathAxis axis) =>
+        axis is XPathAxis.Ancestor or XPathAxis.AncestorOrSelf or XPathAxis.Preceding or XPathAxis.PrecedingSibling;
 
     private static IEnumerable<HtmlNode> SelectAxis(XPathAxis axis, HtmlNode contextNode)
     {
+        if (contextNode is HtmlAttribute attribute)
+        {
+            return SelectAxisFromAttribute(axis, attribute);
+        }
+
         return axis switch
         {
             XPathAxis.Child => contextNode.ChildNodes,
@@ -163,15 +212,45 @@ internal sealed class LocationPath(bool isAbsolute, IReadOnlyList<LocationStep> 
             XPathAxis.PrecedingSibling => PrecedingSiblings(contextNode),
             XPathAxis.Following => Following(contextNode),
             XPathAxis.Preceding => Preceding(contextNode),
-            // HtmlAttribute is not an HtmlNode subclass; the attribute axis returns no
-            // nodes within this node-set model.  Attribute values are accessed via
-            // EvaluateAttributeStep for direct attribute access in expressions.
-            XPathAxis.Attribute or XPathAxis.Namespace or _ => [],
+            // An element's attributes, in the order Attributes enumerates them; no other node has any.
+            XPathAxis.Attribute => contextNode is HtmlElement element ? element.Attributes : [],
+            XPathAxis.Namespace or _ => [],
         };
     }
 
-    private static bool MatchesNodeTest(NodeTest nodeTest, HtmlNode node)
+    private static IEnumerable<HtmlNode> SelectAxisFromAttribute(XPathAxis axis, HtmlAttribute attribute)
     {
+        var owner = attribute.OwnerElement;
+        if (owner is null)
+        {
+            return axis is XPathAxis.Self or XPathAxis.DescendantOrSelf or XPathAxis.AncestorOrSelf ? [attribute] : [];
+        }
+
+        return axis switch
+        {
+            XPathAxis.Self or XPathAxis.DescendantOrSelf => [attribute],
+            XPathAxis.Parent => [owner],
+            XPathAxis.Ancestor => Prepend(owner, owner.Ancestors()),
+            XPathAxis.AncestorOrSelf => Prepend(attribute, Prepend(owner, owner.Ancestors())),
+            XPathAxis.Following => owner.Descendants().Concat(Following(owner)),
+            XPathAxis.Preceding => Preceding(owner),
+            _ => [],
+        };
+    }
+
+    private static bool MatchesNodeTest(XPathAxis axis, NodeTest nodeTest, HtmlNode node)
+    {
+        if (axis == XPathAxis.Attribute)
+        {
+            return nodeTest.Kind switch
+            {
+                NodeTestKind.Wildcard or NodeTestKind.Node => node is HtmlAttribute,
+                NodeTestKind.Name => node is HtmlAttribute attribute
+                    && string.Equals(attribute.Name, nodeTest.Name, StringComparison.OrdinalIgnoreCase),
+                _ => false,
+            };
+        }
+
         return nodeTest.Kind switch
         {
             NodeTestKind.Wildcard => node is HtmlElement,
@@ -211,28 +290,6 @@ internal sealed class LocationPath(bool isAbsolute, IReadOnlyList<LocationStep> 
             if (matches)
             {
                 result.Add(nodes[i]);
-            }
-        }
-
-        return result;
-    }
-
-    private static List<HtmlNode> DeduplicateInDocumentOrder(List<HtmlNode> nodes)
-    {
-        if (nodes.Count <= 1)
-        {
-            return nodes;
-        }
-
-        // Use identity equality; rely on the order already being roughly document order.
-        var seen = new HashSet<HtmlNode>(ReferenceEqualityComparer.Instance);
-        var result = new List<HtmlNode>(nodes.Count);
-
-        foreach (var node in nodes)
-        {
-            if (seen.Add(node))
-            {
-                result.Add(node);
             }
         }
 
@@ -291,14 +348,15 @@ internal sealed class LocationPath(bool isAbsolute, IReadOnlyList<LocationStep> 
 
     private static IEnumerable<HtmlNode> Preceding(HtmlNode node)
     {
-        // All nodes that come before in document order, excluding ancestors.
+        // All nodes that come before in document order, excluding ancestors, nearest first: each previous
+        // sibling's subtree in reverse document order, then the same from the parent.
         var current = node;
         while (current is not null)
         {
             var prev = current.PreviousSibling;
             while (prev is not null)
             {
-                foreach (var descendantOrSelf in Prepend(prev, prev.Descendants()))
+                foreach (var descendantOrSelf in ReverseSubtree(prev))
                 {
                     yield return descendantOrSelf;
                 }
@@ -308,6 +366,25 @@ internal sealed class LocationPath(bool isAbsolute, IReadOnlyList<LocationStep> 
 
             current = current.ParentNode;
         }
+    }
+
+    private static Stack<HtmlNode> ReverseSubtree(HtmlNode root)
+    {
+        // Reverse pre-order: last descendant first, the root last.
+        var stack = new Stack<HtmlNode>();
+        stack.Push(root);
+        var output = new Stack<HtmlNode>();
+        while (stack.Count > 0)
+        {
+            var current = stack.Pop();
+            output.Push(current);
+            for (var child = current.LastChild; child is not null; child = child.PreviousSibling)
+            {
+                stack.Push(child);
+            }
+        }
+
+        return output;
     }
 
     // -------------------------------------------------------------------------

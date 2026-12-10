@@ -4,8 +4,8 @@ namespace Darkraise.Text.Html.Parsing.Tokens;
 /// Represents a run of character data between markup tags.
 /// </summary>
 /// <param name="text">
-/// The raw text content. Character references will have been decoded if
-/// <see cref="HtmlParserOptions.DecodeEntities"/> is enabled.
+/// The text content. Character references have been decoded, except inside <c>script</c>,
+/// <c>style</c> and <c>xmp</c>.
 /// </param>
 public sealed class TextToken(string text) : HtmlToken
 {

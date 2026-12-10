@@ -220,10 +220,10 @@ public static class HtmlElementExtensions
 
     /// <summary>
     /// Replaces all children of <paramref name="element"/> with a single <see cref="HtmlTextNode"/>
-    /// carrying <paramref name="text"/> as its raw content.
+    /// carrying <paramref name="text"/> as its characters.
     /// </summary>
     /// <param name="element">The element whose content is replaced.</param>
-    /// <param name="text">The text to set.  The value is used as-is (no HTML encoding is applied).</param>
+    /// <param name="text">The text to set: the characters themselves, escaped when the element is written.</param>
     /// <exception cref="ArgumentNullException">
     /// When <paramref name="element"/> or <paramref name="text"/> is <see langword="null"/>.
     /// </exception>

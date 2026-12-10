@@ -301,13 +301,20 @@ public sealed class XPathTests
         }
 
         [Fact]
-        public void AttributeAxis_ReturnsEmptyBecauseAttributesAreNotHtmlNodes()
+        public void AttributeAxis_ReturnsTheAttributeNodes()
         {
-            // In this DOM model HtmlAttribute is not an HtmlNode subclass,
-            // so the attribute:: axis always returns an empty node-set.
             var nodes = _doc.SelectNodes("//div/attribute::id");
 
-            Assert.Empty(nodes);
+            var withId = _doc.DocumentElement!.DescendantElements()
+                .Where(e => e.LocalName == "div" && e.HasAttribute("id"))
+                .ToList();
+            Assert.Equal(withId.Count, nodes.Count);
+            for (var i = 0; i < withId.Count; i++)
+            {
+                var attribute = Assert.IsType<HtmlAttribute>(nodes[i]);
+                Assert.Equal("id", attribute.Name);
+                Assert.Same(withId[i], attribute.OwnerElement);
+            }
         }
     }
 

@@ -35,13 +35,6 @@ public sealed class HtmlParserOptions
     public bool TrimWhitespace { get; init; }
 
     /// <summary>
-    /// Gets a value indicating whether HTML character references (e.g. <c>&amp;amp;</c>, <c>&amp;#160;</c>)
-    /// are decoded to their corresponding Unicode characters in text and attribute values.
-    /// Defaults to <see langword="true"/>.
-    /// </summary>
-    public bool DecodeEntities { get; init; } = true;
-
-    /// <summary>
     /// Gets the <see cref="StringComparison"/> used when comparing tag names.
     /// Defaults to <see cref="StringComparison.OrdinalIgnoreCase"/> to match HTML5 case-insensitivity rules.
     /// </summary>

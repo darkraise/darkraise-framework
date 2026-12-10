@@ -13,6 +13,14 @@ public sealed class FuzzStoreTests
     // The data drivers' targets cover the data programme's R4 (untrusted server input), not the codecs' requirements.
     private static readonly string[] DataRequirements = ["R4"];
 
+    // The game format targets cover the framework improvement programme's R68.
+    private static readonly string[] GamesRequirements = ["R68"];
+
+    private static string[] RequirementsOf(FuzzTarget target) =>
+        target.Id.StartsWith("data-", StringComparison.Ordinal) ? DataRequirements
+        : target.Id.StartsWith("games-", StringComparison.Ordinal) ? GamesRequirements
+        : Requirements;
+
     /// <summary>One problem per broken part of a target's store, or none when the store is complete.</summary>
     internal static IReadOnlyList<string> CheckStore(
         string storeRoot,
@@ -71,10 +79,7 @@ public sealed class FuzzStoreTests
 
             RegisteredAsset asset = assets.Register.ById($"fuzz.{target.Id}");
             Assert.Equal(AssetKind.Corpus, asset.Kind);
-            Assert.Equal(
-                target.Id.StartsWith("data-", StringComparison.Ordinal) ? DataRequirements : Requirements,
-                asset.RequirementIds
-            );
+            Assert.Equal(RequirementsOf(target), asset.RequirementIds);
             Assert.Equal("fuzz/README.md", asset.OwningDoc);
             Assert.Equal($"fuzz/{target.Id}/**", asset.PathGlob);
             Assert.Equal(AssetStorage.Git, asset.Storage);

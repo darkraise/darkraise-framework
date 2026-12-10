@@ -17,7 +17,12 @@ TITLES = [
     "Documentation",
     "Data review",
     "NativeAOT matrix",
+    "Start gate",
 ]
+FRAMEWORK_PREFIX = (
+    "`framework R<n>` are the framework improvement spec's "
+    "(`docs/dforge/specs/2026-12-06-framework-improvement-design.md`)."
+)
 AOT_COMMAND = (
     'tools/ci-dispatch.sh --expect-step "AOT tests (linux-x64)" --expect-step "AOT tests (win-x64)"'
     ' --expect-step "AOT tests (win-x64, x86-64-v3)" --expect-step "AOT tests (linux-arm64)"'
@@ -79,7 +84,7 @@ class GatesManifestTests(unittest.TestCase):
                     self.assertTrue(os.path.exists(os.path.join(ROOT, path)), path)
                 whys.append(fields.get("Why", ""))
         for requirement in ("R1", "R2", "R3", "R5", "R6", "R7"):
-            self.assertTrue(any(re.search(rf"(?<!data )\b{requirement}\b", why) for why in whys), requirement)
+            self.assertTrue(any(re.search(rf"(?<!data )(?<!framework )\b{requirement}\b", why) for why in whys), requirement)
 
     def test_each_data_requirement_is_named_with_its_prefix(self):
         with open(MANIFEST, encoding="utf-8") as handle:
@@ -104,6 +109,21 @@ class GatesManifestTests(unittest.TestCase):
         self.assertIn("milestone close", fields["Applies"])
         self.assertIn("GATES_BASE=all", fields["Applies"])
         self.assertRegex(fields["Why"], r"\bR58\b")
+
+    def test_gate_11_runs_the_start_gate(self):
+        with open(MANIFEST, encoding="utf-8") as handle:
+            text = handle.read()
+        gates = {number: (title, fields) for number, title, fields in parse(text)}
+        self.assertIn(11, gates)
+        title, fields = gates[11]
+        self.assertEqual("Start gate", title)
+        self.assertEqual("python3 tools/gates/start_gate.py", fields["Command"])
+        self.assertEqual("start gate: met", fields["Green"])
+        self.assertEqual("output", fields["Evidence"])
+        self.assertIn("docs/dforge/roadmaps/framework-improvement.md", fields["Applies"])
+        self.assertRegex(fields["Why"], r"\bframework R1\b")
+        head = re.sub(r"\s+", " ", text[: text.index("\n## 1.")])
+        self.assertIn("(`docs/dforge/specs/2026-11-28-data-module-design.md`). " + FRAMEWORK_PREFIX, head)
 
     def test_manifest_is_tracked(self):
         result = git("ls-files", "--error-unmatch", "docs/dforge/gates.md")

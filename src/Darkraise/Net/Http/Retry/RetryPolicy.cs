@@ -2,11 +2,27 @@ namespace Darkraise.Net.Http.Retry;
 
 public sealed class RetryPolicy(RetryOptions options)
 {
+    /// <summary>
+    /// Runs <paramref name="action"/> and replays it, up to <see cref="RetryOptions.MaxRetries"/> times, while
+    /// its outcome allows it for <paramref name="request"/>.
+    /// </summary>
+    /// <remarks>
+    /// A request is safe to replay when <see cref="RestRequest.SafeToRetry"/> is true, or it is null and the
+    /// method is GET, HEAD, OPTIONS, TRACE, PUT or DELETE. Such a request is replayed on a response
+    /// <see cref="RetryOptions.ShouldRetry"/> accepts (by default status 500 or above, 408 or 429), on an
+    /// <see cref="HttpRequestException"/> and on a timeout. Any other request is replayed only on an outcome
+    /// that proves the server did not act on it: a 429 response the predicate accepts, a failed name lookup
+    /// or a failed connection. Every other outcome is returned or thrown at once.
+    /// </remarks>
     public async Task<HttpResponseMessage> ExecuteAsync(
+        RestRequest request,
         Func<Task<HttpResponseMessage>> action,
         CancellationToken cancellationToken = default
     )
     {
+        ArgumentNullException.ThrowIfNull(request);
+
+        var safeToReplay = IsSafeToReplay(request);
         HttpResponseMessage? lastResponse = null;
         Exception? lastException = null;
         var skipNextDelay = false;
@@ -25,7 +41,11 @@ public sealed class RetryPolicy(RetryOptions options)
             {
                 lastResponse = await action();
 
-                if (ShouldRetry(lastResponse) && attempt < options.MaxRetries)
+                if (
+                    ShouldRetry(lastResponse)
+                    && attempt < options.MaxRetries
+                    && (safeToReplay || (int)lastResponse.StatusCode == 429)
+                )
                 {
                     var retryAfter = ParseRetryAfter(lastResponse);
 
@@ -47,11 +67,12 @@ public sealed class RetryPolicy(RetryOptions options)
 
                 return lastResponse;
             }
-            catch (HttpRequestException ex) when (attempt < options.MaxRetries)
+            catch (HttpRequestException ex) when (attempt < options.MaxRetries && (safeToReplay || WasNeverSent(ex)))
             {
                 lastException = ex;
             }
-            catch (TaskCanceledException ex) when (!cancellationToken.IsCancellationRequested && attempt < options.MaxRetries)
+            catch (OperationCanceledException ex)
+                when (!cancellationToken.IsCancellationRequested && attempt < options.MaxRetries && safeToReplay)
             {
                 lastException = ex;
             }
@@ -62,6 +83,20 @@ public sealed class RetryPolicy(RetryOptions options)
 
         throw lastException ?? new HttpRequestException("Request failed after retries.");
     }
+
+    private static bool IsSafeToReplay(RestRequest request) =>
+        request.SafeToRetry
+        ?? (
+            request.Method == HttpMethod.Get
+            || request.Method == HttpMethod.Head
+            || request.Method == HttpMethod.Options
+            || request.Method == HttpMethod.Trace
+            || request.Method == HttpMethod.Put
+            || request.Method == HttpMethod.Delete
+        );
+
+    private static bool WasNeverSent(HttpRequestException exception) =>
+        exception.HttpRequestError is HttpRequestError.NameResolutionError or HttpRequestError.ConnectionError;
 
     private bool ShouldRetry(HttpResponseMessage response)
     {
