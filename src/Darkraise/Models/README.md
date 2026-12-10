@@ -30,8 +30,14 @@ reported missing. `AddModels()` registers the default registry as a singleton.
 - `ModelMaterial` is metallic-roughness with the glTF defaults. Each `TextureSlot` names a texture and the coordinate
   set it uses; `ModelTexture` names an image and a `TextureSampler`; `ModelImage` holds the encoded bytes, its MIME type
   (from the bytes when they are PNG or JPEG) and, for an external file, its relative URI.
-- `Model.Report` lists what was skipped and why: ignored optional extensions, points and lines, skins, animations,
-  cameras, morph targets, texture coordinate sets past eight, missing external files and images neither PNG nor JPEG.
+- `Model.Skins` lists each `ModelSkin`'s joints (node indices) and inverse bind matrices; a skinned node names its skin,
+  and a skinned primitive holds four `JointInfluences` per vertex. `Model.Animations` lists the clips: each
+  `AnimationChannel` moves one node's translation, rotation or scale through keyed times with step, linear or
+  cubic-spline interpolation; a node a channel moves keeps its parts as a `Rest` `NodeTransform`.
+- `Model.Report` lists what was skipped and why: ignored optional extensions, points and lines, joint influences past
+  the strongest four (`ReducedInfluences`), animation channels of morph target weights or of nodes given as a matrix,
+  cameras, morph targets (drawn undeformed), texture coordinate sets past eight, missing external files and images
+  neither PNG nor JPEG.
 
 ## glTF
 
@@ -90,6 +96,29 @@ threads at once. On the dev host a 2,000,000-triangle model draws at 1280×720 i
 the quality for a frame: 2×2 supersampling when the camera is still; in motion one sample, at half resolution past
 2,000,000 triangles. The images of `golden/models` hold the renderer (`RenderGoldenTests`);
 `DARKRAISE_MODEL_GOLDENS=record` rewrites them.
+
+## Animating a model
+
+```csharp
+ModelAnimation clip = model.Animations[0];
+float time = seconds % clip.Duration;
+var local = new Matrix4x4[model.Nodes.Count];
+var world = new Matrix4x4[model.Nodes.Count];
+ModelPose.Sample(model, clip, time, local);
+ModelPose.World(model, local, world);
+prepared.Pose(world);
+```
+
+`ModelPose.Sample` writes each node's local transform at a time: a node the clip moves takes its rest parts with the
+moved ones replaced (linear rotations are spherical, the shorter way), and a time outside a channel's keys holds its
+first or last key. `World` composes them down the hierarchy. `IPreparedModel.Pose` moves a prepared model to those
+transforms: a mesh follows its node, and a skinned primitive is deformed by linear-blend skinning, each joint's matrix
+being its inverse bind matrix then its world transform, which replaces the transform of the node holding the mesh.
+`Prepare` draws a skinned primitive in the rest pose. `Bounds` stays the rest pose's, and a model with neither skins nor
+clips ignores `Pose`. Call it between frames, never while one is drawn. `ModelPose.JointMatrices` and `Deform` do the
+skinning for a caller of their own. The Khronos models of the glTF conformance set hold the sampling to reference poses
+that `tools/assets/gltf_conformance.py` computes independently (every node's world transform and the skinned bounds,
+eight times per clip, within 1e-4).
 
 ## Untrusted input
 

@@ -168,6 +168,13 @@ public static class ModelPose
             joints[j] = skin.InverseBindMatrices[j] * world[skin.Joints[j]];
     }
 
+    /// <summary>A vertex's skinning matrix: its four joints' matrices weighted.</summary>
+    internal static Matrix4x4 Blend(in JointInfluences at, ReadOnlySpan<Matrix4x4> joints) =>
+        (joints[at.Joint0] * at.Weights.X)
+        + (joints[at.Joint1] * at.Weights.Y)
+        + (joints[at.Joint2] * at.Weights.Z)
+        + (joints[at.Joint3] * at.Weights.W);
+
     /// <summary>
     /// Deforms a skinned primitive's positions and normals by its vertices' four weighted joint matrices; the normals
     /// are normalised again. A primitive without normals leaves <paramref name="normals"/> as it is.
@@ -192,12 +199,7 @@ public static class ModelPose
             ArgumentOutOfRangeException.ThrowIfLessThan(normals.Length, sourceNormals.Length, nameof(normals));
         for (int v = 0; v < sourcePositions.Length; v++)
         {
-            JointInfluences at = influences[v];
-            Matrix4x4 blend =
-                (joints[at.Joint0] * at.Weights.X)
-                + (joints[at.Joint1] * at.Weights.Y)
-                + (joints[at.Joint2] * at.Weights.Z)
-                + (joints[at.Joint3] * at.Weights.W);
+            Matrix4x4 blend = Blend(influences[v], joints);
             positions[v] = Vector3.Transform(sourcePositions[v], blend);
             if (sourceNormals.Length > 0)
             {
