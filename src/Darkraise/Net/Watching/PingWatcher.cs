@@ -1,3 +1,4 @@
+using System.Net;
 using System.Net.NetworkInformation;
 using System.Text;
 
@@ -8,9 +9,9 @@ namespace Darkraise.Net.Watching;
 /// </summary>
 public sealed class PingWatcher : IDisposable
 {
-    private readonly Ping _ping = new();
+    private readonly Ping? _ping;
+    private readonly Func<string, CancellationToken, Task<PingProbe>> _send;
     private readonly PingWatcherOptions _options;
-    private readonly byte[] _buffer;
     private CancellationTokenSource? _cts;
     private PingWatchResult _result = new();
     private Task? _watchTask;
@@ -23,7 +24,27 @@ public sealed class PingWatcher : IDisposable
     public PingWatcher(PingWatcherOptions options)
     {
         _options = options;
-        _buffer = Encoding.ASCII.GetBytes(new string('a', options.BufferSize));
+        var buffer = Encoding.ASCII.GetBytes(new string('a', options.BufferSize));
+        var pingOptions = new PingOptions();
+        var ping = new Ping();
+        _ping = ping;
+        _send = async (destination, token) =>
+        {
+            var reply = await ping.SendPingAsync(
+                destination,
+                TimeSpan.FromMilliseconds(options.TimeoutMs),
+                buffer,
+                pingOptions,
+                token
+            );
+            return new PingProbe(reply.Status, reply.Address, reply.RoundtripTime);
+        };
+    }
+
+    internal PingWatcher(PingWatcherOptions options, Func<string, CancellationToken, Task<PingProbe>> send)
+    {
+        _options = options;
+        _send = send;
     }
 
     /// <summary>
@@ -40,12 +61,16 @@ public sealed class PingWatcher : IDisposable
     /// <summary>
     /// Gets whether the watcher is currently running.
     /// </summary>
-    public bool IsRunning => _watchTask is not null && !_watchTask.IsCompleted;
+    public bool IsRunning => _watchTask is { IsCompleted: false };
 
     /// <summary>
     /// Gets the current result snapshot.
     /// </summary>
     public PingWatchResult CurrentResult => _result;
+
+    internal Task? WatchTask => _watchTask;
+
+    internal CancellationTokenSource? RunTokenSource => _cts;
 
     /// <summary>
     /// Starts watching the specified target.
@@ -59,30 +84,26 @@ public sealed class PingWatcher : IDisposable
         if (IsRunning)
             throw new InvalidOperationException("Watcher is already running. Call StopAsync first.");
 
-        var pingOptions = new PingOptions();
+        _cts?.Dispose();
         _result = new PingWatchResult { Hostname = target.Host };
-        _cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var source = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var token = source.Token;
+        _cts = source;
 
         _watchTask = Task.Run(
             async () =>
             {
                 var destination = target.GetDestination();
 
-                while (!_cts.Token.IsCancellationRequested)
+                while (!token.IsCancellationRequested)
                 {
                     try
                     {
-                        var reply = await _ping.SendPingAsync(
-                            destination,
-                            TimeSpan.FromMilliseconds(_options.TimeoutMs),
-                            _buffer,
-                            pingOptions,
-                            _cts.Token
-                        );
+                        var probe = await _send(destination, token);
 
-                        if (reply.Status == IPStatus.Success)
+                        if (probe is { Status: IPStatus.Success, Address: { } address })
                         {
-                            _result.RecordSuccess(reply.Address, reply.RoundtripTime);
+                            _result.RecordSuccess(address, probe.RoundtripTime);
                         }
                         else
                         {
@@ -101,10 +122,10 @@ public sealed class PingWatcher : IDisposable
                     if (!_options.ContinuousMode)
                         break;
 
-                    await Task.Delay(_options.IntervalMs, _cts.Token);
+                    await Task.Delay(_options.IntervalMs, token);
                 }
             },
-            _cts.Token
+            token
         );
 
         return Task.CompletedTask;
@@ -142,39 +163,89 @@ public sealed class PingWatcher : IDisposable
     }
 
     /// <summary>
-    /// Stops watching.
+    /// Stops watching and waits for the loop to end. A failure of a run that had already ended is not rethrown.
     /// </summary>
     public async Task StopAsync()
     {
-        if (!IsRunning)
+        var task = _watchTask;
+        var source = _cts;
+        if (task is null || source is null)
             return;
 
-        _cts?.Cancel();
+        var ended = task.IsCompleted;
+        Cancel(source);
         try
         {
-            if (_watchTask is not null)
-                await _watchTask;
+            await task;
         }
         catch (OperationCanceledException)
         {
             // Expected
         }
-
-        _cts?.Dispose();
-        _cts = null;
-        _watchTask = null;
+        catch when (ended) { }
+        finally
+        {
+            source.Dispose();
+            Interlocked.CompareExchange(ref _cts, null, source);
+            _ = Interlocked.CompareExchange(ref _watchTask, null, task);
+        }
     }
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Cancels the loop and waits for it to end, for at most the ping timeout plus one second. A loop still
+    /// running then is left to end by itself, and what it uses is released when it does. Never throws.
+    /// </summary>
     public void Dispose()
     {
-        if (_disposed)
+        if (Interlocked.Exchange(ref _disposed, true))
             return;
 
-        _cts?.Cancel();
-        _cts?.Dispose();
+        var ping = _ping;
+        var task = _watchTask;
+        var source = _cts;
+        _watchTask = null;
         _cts = null;
-        _ping.Dispose();
-        _disposed = true;
+        if (task is null || source is null)
+        {
+            ping?.Dispose();
+            return;
+        }
+
+        Cancel(source);
+        var wait = (int)Math.Clamp(_options.TimeoutMs + 1000L, 0, int.MaxValue);
+        if (Task.WaitAny([task], wait) == 0)
+            Release(task, source, ping);
+        else
+            _ = task.ContinueWith(
+                ended => Release(ended, source, ping),
+                CancellationToken.None,
+                TaskContinuationOptions.ExecuteSynchronously,
+                TaskScheduler.Default
+            );
+    }
+
+    private static void Cancel(CancellationTokenSource source)
+    {
+        try
+        {
+            source.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+            // A concurrent StopAsync or Dispose released this run first.
+        }
+        catch (AggregateException)
+        {
+            // A callback registered on the run's token threw. Every callback has run, so the loop is cancelled.
+        }
+    }
+
+    private static void Release(Task ended, CancellationTokenSource source, Ping? ping)
+    {
+        _ = ended.Exception;
+        source.Dispose();
+        ping?.Dispose();
     }
 }
+
+internal readonly record struct PingProbe(IPStatus Status, IPAddress? Address, long RoundtripTime);

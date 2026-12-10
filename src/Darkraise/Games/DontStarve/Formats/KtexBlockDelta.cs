@@ -84,7 +84,10 @@ public sealed class KtexBlockDelta
     /// </summary>
     public static KtexBlockDelta Diff(KtexFile before, KtexFile after, IReadOnlyCollection<int> changedBlocks)
     {
-        if (before.Format is not (KtexPixelFormat.Dxt1 or KtexPixelFormat.Dxt5) || before.Mips[0].Width % 4 != 0)
+        if (
+            before.Format is not (KtexPixelFormat.Dxt1 or KtexPixelFormat.Dxt3 or KtexPixelFormat.Dxt5)
+            || before.Mips[0].Width % 4 != 0
+        )
             return Diff(before, after);
         if (before.Header != after.Header)
             throw new ArgumentException($"The headers differ: 0x{before.Header:X8} and 0x{after.Header:X8}.", nameof(after));

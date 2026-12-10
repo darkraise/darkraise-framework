@@ -355,105 +355,36 @@ public static class HtmlConstants
     };
 
     /// <summary>
-    /// Decodes HTML character entity references in <paramref name="text"/>.
-    /// Handles named entities (e.g. <c>&amp;amp;</c>), decimal numeric references
-    /// (<c>&amp;#60;</c>), and hexadecimal numeric references (<c>&amp;#x3C;</c>).
+    /// The names of <see cref="NamedEntities"/> that are decoded without a trailing <c>;</c>, as HTML decodes them:
+    /// every name whose value is one character from U+00A0 to U+00FF, plus <c>amp</c>, <c>lt</c>, <c>gt</c> and
+    /// <c>quot</c>.
     /// </summary>
-    /// <param name="text">The text to decode. If <see langword="null"/> or empty, returns the input unchanged.</param>
-    /// <returns>The decoded string.</returns>
-    internal static string DecodeEntities(string text)
-    {
-        if (string.IsNullOrEmpty(text) || !text.Contains('&'))
-            return text;
+    internal static readonly IReadOnlySet<string> NamesDecodedWithoutSemicolon = new HashSet<string>(
+        NamedEntities
+            .Where(entry => entry.Value.Length == 1 && entry.Value[0] is >= '\u00A0' and <= '\u00FF')
+            .Select(entry => entry.Key)
+            .Concat(["amp", "lt", "gt", "quot"]),
+        StringComparer.Ordinal
+    );
 
-        var sb = new System.Text.StringBuilder(text.Length);
-        var i = 0;
+    /// <summary>
+    /// Returns whether <paramref name="name"/> names an element whose text is raw: <c>script</c>, <c>style</c> or
+    /// <c>xmp</c>. Such text is read and written verbatim, with no character references. The comparison ignores case.
+    /// </summary>
+    /// <param name="name">The element name.</param>
+    internal static bool IsRawTextElement(string name) =>
+        name.Equals("script", StringComparison.OrdinalIgnoreCase)
+        || name.Equals("style", StringComparison.OrdinalIgnoreCase)
+        || name.Equals("xmp", StringComparison.OrdinalIgnoreCase);
 
-        while (i < text.Length)
-        {
-            if (text[i] != '&')
-            {
-                sb.Append(text[i]);
-                i++;
-                continue;
-            }
-
-            // Try to decode the entity starting at '&'
-            var semiIndex = text.IndexOf(';', i + 1);
-            if (semiIndex < 0 || semiIndex - i > 32)
-            {
-                // No semicolon nearby — not a valid entity
-                sb.Append('&');
-                i++;
-                continue;
-            }
-
-            var entityBody = text.AsSpan(i + 1, semiIndex - i - 1);
-
-            if (entityBody.Length > 0 && entityBody[0] == '#')
-            {
-                // Numeric entity
-                var decoded = DecodeNumericEntity(entityBody[1..]);
-                if (decoded is not null)
-                {
-                    sb.Append(decoded);
-                    i = semiIndex + 1;
-                    continue;
-                }
-            }
-            else if (entityBody.Length > 0)
-            {
-                // Named entity
-                var name = entityBody.ToString();
-                if (NamedEntities.TryGetValue(name, out var replacement))
-                {
-                    sb.Append(replacement);
-                    i = semiIndex + 1;
-                    continue;
-                }
-            }
-
-            // Not a recognized entity — output the '&' literally
-            sb.Append('&');
-            i++;
-        }
-
-        return sb.ToString();
-    }
-
-    private static string? DecodeNumericEntity(ReadOnlySpan<char> body)
-    {
-        if (body.Length == 0)
-            return null;
-
-        bool isHex = body[0] is 'x' or 'X';
-        var digits = isHex ? body[1..] : body;
-
-        if (digits.Length == 0)
-            return null;
-
-        try
-        {
-            var codePoint = int.Parse(
-                digits,
-                isHex ? System.Globalization.NumberStyles.HexNumber : System.Globalization.NumberStyles.Integer,
-                System.Globalization.CultureInfo.InvariantCulture
-            );
-
-            if (codePoint is <= 0 or > 0x10FFFF)
-                return "\uFFFD";
-
-            // Reject surrogates
-            if (codePoint >= 0xD800 && codePoint <= 0xDFFF)
-                return "\uFFFD";
-
-            return char.ConvertFromUtf32(codePoint);
-        }
-        catch
-        {
-            return null;
-        }
-    }
+    /// <summary>
+    /// Returns whether <paramref name="name"/> names an element whose text is escapable raw text: <c>title</c> or
+    /// <c>textarea</c>. Such text ends only at the element's own end tag, and its character references are decoded.
+    /// The comparison ignores case.
+    /// </summary>
+    /// <param name="name">The element name.</param>
+    internal static bool IsEscapableTextElement(string name) =>
+        name.Equals("title", StringComparison.OrdinalIgnoreCase) || name.Equals("textarea", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// The DOCTYPE declaration used for HTML5 documents.

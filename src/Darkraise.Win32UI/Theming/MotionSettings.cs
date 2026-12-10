@@ -11,28 +11,55 @@ using Darkraise.Win32UI.Core;
 public static class MotionSettings
 {
     private static bool? _animationsEnabled;
+    private static bool? _override;
 
     /// <summary>Test seam: when set, stands in for the OS read everywhere <see cref="AnimationsEnabled"/>
     /// or <see cref="Refresh"/> would otherwise call the real SPI. Always null in production.</summary>
     internal static bool? AnimationsEnabledForTests { get; set; }
 
-    /// <summary>Whether OS animations are enabled. Lazily reads the OS preference on first access and
-    /// caches it until <see cref="Refresh"/> runs — cheap to read from every §7 duration's hot path.</summary>
-    public static bool AnimationsEnabled => _animationsEnabled ??= ReadFromOs();
+    /// <summary>Whether animations run: <see cref="Override"/> when it is set, otherwise the OS preference,
+    /// read lazily on first access and cached until <see cref="Refresh"/> runs — cheap to read from every
+    /// §7 duration's hot path.</summary>
+    public static bool AnimationsEnabled => ActiveOverride ?? (_animationsEnabled ??= ReadFromOs());
 
-    /// <summary>Raised by <see cref="Refresh"/> when the cached value actually flips.</summary>
+    /// <summary>
+    /// Replaces the system setting for this process. <c>null</c>, the default, follows the system's
+    /// "Show animations" setting; a value is what <see cref="AnimationsEnabled"/> returns instead, whatever
+    /// the system says. It exists so that a run on a machine with animations switched off (a Windows Server
+    /// runner) does the same work as a desktop. Setting it raises <see cref="Changed"/> when
+    /// <see cref="AnimationsEnabled"/> changes.
+    /// </summary>
+    public static bool? Override
+    {
+        get => _override;
+        set
+        {
+            bool previous = AnimationsEnabled;
+            _override = value;
+            if (previous != AnimationsEnabled)
+                Changed?.Invoke();
+        }
+    }
+
+    /// <summary>Raised when <see cref="AnimationsEnabled"/> actually flips: by <see cref="Refresh"/> and by
+    /// setting <see cref="Override"/>.</summary>
     public static event Action? Changed;
 
-    /// <summary>Re-read the OS preference. Raises <see cref="Changed"/> only when the value actually
-    /// flipped since the last read — call from <c>WM_SETTINGCHANGE</c>.</summary>
+    /// <summary>Re-read the OS preference. Raises <see cref="Changed"/> only when
+    /// <see cref="AnimationsEnabled"/> actually flipped since the last read, which it never does under an
+    /// <see cref="Override"/> — call from <c>WM_SETTINGCHANGE</c>.</summary>
     public static void Refresh()
     {
         bool next = ReadFromOs();
-        bool previous = _animationsEnabled ?? next;
+        bool previous = ActiveOverride ?? _animationsEnabled ?? next;
         _animationsEnabled = next;
-        if (previous != next)
+        if (previous != (ActiveOverride ?? next))
             Changed?.Invoke();
     }
+
+    // The test assembly pins the seam for every test, so the seam wins: an override one test sets never
+    // changes what the others read.
+    private static bool? ActiveOverride => AnimationsEnabledForTests is null ? _override : null;
 
     private static bool ReadFromOs()
     {

@@ -45,6 +45,14 @@ on:
         description: Also publish and run the NativeAOT test app on win-x64, linux-arm64 and osx-arm64
         type: boolean
         default: false
+      scenes:
+        description: Run the fixed scenes alone on windows-latest.
+        type: boolean
+        default: false
+      scenes_args:
+        description: The scenes to run (ids, comma-separated; empty runs every scene) and an optional --frames N.
+        type: string
+        default: ''
 
 # Summary steps read their own job's queue time from the Actions API; a called workflow cannot widen this token.
 permissions:
@@ -53,9 +61,10 @@ permissions:
 
 # The event name keeps a push from cancelling a dispatched run of the same ref, and the dispatch inputs keep a
 # generator dispatch and a corpus dispatch of one branch from cancelling each other. A fuzz dispatch adds its run id,
-# so a second campaign never cancels a running one.
+# so a second campaign never cancels a running one. A scenes dispatch names its input and its arguments, so it has a
+# group of its own.
 concurrency:
-  group: "ci-${{ github.ref }}-${{ github.event_name }}-${{ inputs.references }}-${{ inputs.corpus }}-${{ inputs.bench }}-${{ inputs.bench_rows }}-${{ inputs.fuzz }}-${{ inputs.aot }}-${{ inputs.fuzz != '' && github.run_id || '' }}"
+  group: "ci-${{ github.ref }}-${{ github.event_name }}-${{ inputs.references }}-${{ inputs.corpus }}-${{ inputs.bench }}-${{ inputs.bench_rows }}-${{ inputs.fuzz }}-${{ inputs.aot }}-${{ inputs.scenes }}-${{ inputs.scenes_args }}-${{ inputs.fuzz != '' && github.run_id || '' }}"
   cancel-in-progress: true
 
 jobs:
@@ -329,9 +338,9 @@ jobs:
     steps:
       # Timings taken while other jobs share the host are not comparable, so the bench dispatch runs nothing else.
       - name: Refuse combined inputs
-        if: ${{ inputs.windows || inputs.macos || inputs.corpus || inputs.references != '' || inputs.fuzz != '' || inputs.aot }}
+        if: ${{ inputs.windows || inputs.macos || inputs.corpus || inputs.references != '' || inputs.fuzz != '' || inputs.aot || inputs.scenes }}
         run: |
-          echo "::error::bench runs alone: unset windows, macos, corpus, references, aot and fuzz"
+          echo "::error::bench runs alone: unset windows, macos, corpus, references, aot, fuzz and scenes"
           exit 1
 
       - uses: actions/checkout@v4
@@ -448,10 +457,10 @@ jobs:
       # A campaign holds its runner for its whole length, so it runs nothing else.
       - name: Inputs
         env:
-          COMBINED: ${{ inputs.windows || inputs.macos || inputs.corpus || inputs.references != '' || inputs.bench || inputs.aot }}
+          COMBINED: ${{ inputs.windows || inputs.macos || inputs.corpus || inputs.references != '' || inputs.bench || inputs.aot || inputs.scenes }}
         run: |
           if [ "$COMBINED" = true ]; then
-            echo "::error::fuzz runs alone: unset windows, macos, corpus, references, bench and aot"
+            echo "::error::fuzz runs alone: unset windows, macos, corpus, references, bench, aot and scenes"
             exit 1
           fi
           if ! [[ "$FUZZ" =~ ^[a-z0-9-]+$ ]]; then
@@ -749,8 +758,59 @@ jobs:
         shell: bash
         run: dotnet build-server shutdown || true
 
+  scenes:
+    if: github.event_name == 'workflow_dispatch' && inputs.scenes
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      # Frame times taken while other jobs share the run are not comparable, and the dispatch script reads the whole
+      # run's result, so the scenes dispatch runs nothing else.
+      - name: Refuse combined inputs
+        if: ${{ inputs.windows || inputs.macos || inputs.corpus || inputs.references != '' || inputs.bench || inputs.fuzz != '' || inputs.aot }}
+        shell: bash
+        run: |
+          echo "::error::scenes runs alone: unset windows, macos, corpus, references, bench, fuzz and aot"
+          exit 1
+
+      - uses: actions/checkout@v4
+        with:
+          lfs: false
+
+      # The value reaches the shell only through the environment, never as interpolated script text.
+      - name: Validate the scenes arguments
+        env:
+          SCENES_ARGS: ${{ inputs.scenes_args }}
+        shell: bash
+        run: |
+          pattern='^([a-z0-9][a-z0-9-]*(,[a-z0-9][a-z0-9-]*)*)?( ?--frames [0-9]+)?$'
+          [[ "$SCENES_ARGS" =~ $pattern ]] || { echo "::error::scenes_args must be scene ids and an optional --frames N"; exit 1; }
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      # Unquoted on purpose: the validated value splits into the script's arguments.
+      - name: Fixed scenes
+        shell: bash
+        env:
+          SCENES_ARGS: ${{ inputs.scenes_args }}
+        run: tools/scenes.sh $SCENES_ARGS --out "$RUNNER_TEMP/scenes"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: scenes-report
+          path: ${{ runner.temp }}/scenes
+          retention-days: 90
+          if-no-files-found: warn
+
+      - name: Shut down the build server
+        if: always()
+        shell: bash
+        run: dotnet build-server shutdown || true
+
   portable:
-    if: github.event_name != 'workflow_dispatch' || (inputs.references == '' && !inputs.bench && inputs.fuzz == '')
+    if: github.event_name != 'workflow_dispatch' || (inputs.references == '' && !inputs.bench && inputs.fuzz == '' && !inputs.scenes)
     uses: ./.github/workflows/portable-tests.yml
     with:
       macos: ${{ github.event_name == 'workflow_dispatch' && inputs.macos }}

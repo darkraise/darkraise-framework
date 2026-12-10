@@ -3,6 +3,7 @@ using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
 using Darkraise.Git.Objects;
+using Darkraise.Helpers;
 
 namespace Darkraise.Tests.Git;
 
