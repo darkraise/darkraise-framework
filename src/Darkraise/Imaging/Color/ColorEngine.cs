@@ -59,6 +59,7 @@ public sealed class ColorEngine : IDisposable
     /// built-in nor registered resolves to sRGB.
     /// </summary>
     /// <param name="key">The source and target profiles and the pixel format.</param>
+    /// <exception cref="ArgumentException">The key's format is not an RGB format: both profiles are RGB profiles.</exception>
     public ColorTransform GetTransform(ColorTransformKey key) => _cache.GetOrAdd(key, Build);
 
     /// <summary>
