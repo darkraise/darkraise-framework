@@ -2981,6 +2981,10 @@ public sealed class SharedCodecPrimitivesAcceptanceStructure
                             "\"$FUZZ\" = wav-decode ]; then seeds=(--seeds tests/assets/verification/fuzz/wav-decode/seeds)",
                             StringComparison.Ordinal
                         )
+                        || l.Contains(
+                            "\"$FUZZ\" = fbx-read ]; then seeds=(--seeds tests/assets/verification/fuzz/fbx-read/seeds)",
+                            StringComparison.Ordinal
+                        )
                         || (
                             l.Contains("vorbis-decode", StringComparison.Ordinal)
                             && l.Contains("conformance/vorbis/cases", StringComparison.Ordinal)

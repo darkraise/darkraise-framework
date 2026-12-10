@@ -31,6 +31,7 @@ public sealed class PngDecodeTargetTests(ITestOutputHelper output)
         "isobmff",
         "gltf-read",
         "obj-read",
+        "fbx-read",
         "wav-decode",
         "vorbis-decode",
         "data-postgres-messages",
