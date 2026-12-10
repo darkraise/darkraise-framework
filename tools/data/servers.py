@@ -30,6 +30,7 @@ DEFAULT_SERVERS_FILE = os.path.join(REPOSITORY_ROOT, "artifacts", "data-servers.
 LABELS = ("darkraise.provider", "darkraise.version", "darkraise.port")
 PROVIDERS = ("postgres", "mysql", "sqlserver")
 TMPFS_DATA_PROVIDERS = ("postgres", "mysql")
+TLS_PROVIDERS = ("postgres", "mysql")
 PINNED_IMAGE = re.compile(r"^[^@\s]+:[^@\s]+@sha256:[0-9a-f]{64}$")
 MEMORY_LIMIT = re.compile(r"^\d+[mg]$")
 DURATION = re.compile(r"^(\d+)([sm])$")
@@ -47,6 +48,7 @@ COMMAND_SECONDS = 60
 DOWN_SECONDS = 180
 CONNECT_SECONDS = 5
 POSTGRES_FILES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "postgres")
+MYSQL_FILES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "mysql")
 CERTIFICATE_FILES = ("ca.crt", "server.crt", "server.key")
 CERTIFICATE_DAYS = "30"
 OPENSSL_SECONDS = 60
@@ -57,6 +59,21 @@ ROLES = {
     "md5": {"user": "darkraise_md5", "password": "Darkraise_md5_1"},
     "scram_nfkc": {"user": "darkraise_scram_nfkc", "password": "P\u00e4ssw\u00f6rt_1"},
 }
+# The users init-<version>.sql creates; each mysql entry of the servers file announces them.
+MYSQL_ROLES = {
+    "sha2": {"user": "darkraise_sha2", "password": "Darkraise_sha2_1"},
+    "sha2_plain": {"user": "darkraise_sha2_plain", "password": "Darkraise_sha2_plain_1"},
+    "native": {"user": "darkraise_native", "password": "Darkraise_native_1"},
+    "sha2_utf8": {"user": "darkraise_sha2_utf8", "password": "P\u00e4ssw\u00f6rt_1"},
+    "admin": {"user": "darkraise_admin", "password": "Darkraise_admin_1"},
+    "role_user": {"user": "darkraise_role_user", "password": "Darkraise_role_user_1"},
+}
+
+
+def mysql_roles(version):
+    """The users of a MySQL version's init script: MySQL 9 removed mysql_native_password, so the native user is 8.x only."""
+    native = int(version.split(".")[0]) < 9
+    return {key: role for key, role in MYSQL_ROLES.items() if key != "native" or native}
 
 
 def load_compose():
@@ -396,22 +413,40 @@ def _copy(project, service_id, source, destination):
     raise Failure(f"{service_id}: cannot copy {os.path.basename(source.rstrip('/.'))} to {destination}", service_id)
 
 
-def _prepare_postgres(project, service_id, certificates):
-    """Creates the container and copies in the certificate, its key, pg_hba.conf and the roles script before its first start."""
+def _create(project, service_id):
     code, output, errors = _capture(_compose(project, "create", service_id))
     if code != 0:
         print(output + errors, file=sys.stderr, end="")
         raise Failure(f"{service_id}: create failed", service_id)
-    staged = os.path.join(certificates, "etc-darkraise")
+
+
+def _stage(certificates, name, files):
+    staged = os.path.join(certificates, name)
     shutil.rmtree(staged, ignore_errors=True)
     os.makedirs(staged)
-    for name in ("server.crt", "server.key"):
-        shutil.copy2(os.path.join(certificates, name), staged)
+    for file in files:
+        shutil.copy2(os.path.join(certificates, file), staged)
+    return staged
+
+
+def _prepare_postgres(project, service_id, certificates):
+    """Creates the container and copies in the certificate, its key, pg_hba.conf and the roles script before its first start."""
+    _create(project, service_id)
+    staged = _stage(certificates, "etc-darkraise", ("server.crt", "server.key"))
     shutil.copy(os.path.join(POSTGRES_FILES, "pg_hba.conf"), staged)
     os.chmod(os.path.join(staged, "pg_hba.conf"), 0o644)
     # /etc/darkraise does not exist in the image, and docker cp creates a missing directory only from a directory.
     _copy(project, service_id, staged + "/.", "/etc/darkraise")
     _copy(project, service_id, os.path.join(POSTGRES_FILES, "darkraise-roles.sql"), "/docker-entrypoint-initdb.d/darkraise-roles.sql")
+
+
+def _prepare_mysql(project, service_id, version, certificates):
+    """Creates the container and copies in the CA, the certificate, its key and the version's init script before its first start."""
+    _create(project, service_id)
+    staged = _stage(certificates, "etc-darkraise-mysql", ("ca.crt", "server.crt", "server.key"))
+    _copy(project, service_id, staged + "/.", "/etc/darkraise")
+    init = f"init-{version}.sql"
+    _copy(project, service_id, os.path.join(MYSQL_FILES, init), f"/docker-entrypoint-initdb.d/{init}")
 
 
 def _remove(project, out):
@@ -451,18 +486,18 @@ def up(args):
         return 2
     selected = [service_id for service_id in services if not args.services or service_id in args.services]
     out = os.path.abspath(args.out)
-    postgres = [service_id for service_id in selected if services[service_id]["labels"]["darkraise.provider"] == "postgres"]
-    if postgres and shutil.which("openssl") is None:
+    secured = [service_id for service_id in selected if services[service_id]["labels"]["darkraise.provider"] in TLS_PROVIDERS]
+    if secured and shutil.which("openssl") is None:
         print("servers: openssl is not installed", file=sys.stderr)
         return 2
 
     try:
         already = _running_services(project)
         directory = certificate_directory(out)
-        running_postgres = [service_id for service_id in already if service_id in services
-                            and services[service_id]["labels"]["darkraise.provider"] == "postgres"]
-        if running_postgres and not all(os.path.exists(os.path.join(directory, name)) for name in CERTIFICATE_FILES):
-            raise Failure(f"a postgres server of project {project} is running with certificates not found in {directory}; "
+        running_secured = [service_id for service_id in already if service_id in services
+                           and services[service_id]["labels"]["darkraise.provider"] in TLS_PROVIDERS]
+        if running_secured and not all(os.path.exists(os.path.join(directory, name)) for name in CERTIFICATE_FILES):
+            raise Failure(f"server {running_secured[0]} of project {project} is running with certificates not found in {directory}; "
                           "run servers.py down with the same --out, or use the original --out")
         _check_memory(services, selected, already)
     except Failure as failure:
@@ -474,12 +509,16 @@ def up(args):
         return 1
 
     try:
-        certificates = None
-        if postgres:
-            certificates = _certificates(out, reuse=bool(running_postgres))
-            for service_id in postgres:
-                if service_id not in already:
+        if secured:
+            certificates = _certificates(out, reuse=bool(running_secured))
+            for service_id in secured:
+                if service_id in already:
+                    continue
+                labels = services[service_id]["labels"]
+                if labels["darkraise.provider"] == "postgres":
                     _prepare_postgres(project, service_id, certificates)
+                else:
+                    _prepare_mysql(project, service_id, labels["darkraise.version"], certificates)
         deadline = time.monotonic() + args.timeout
         seconds = {service_id: _start(project, service_id, services[service_id], deadline, args.timeout) for service_id in selected}
         running = _running_services(project)
@@ -490,7 +529,8 @@ def up(args):
             reported = _reported_version(project, service_id, service)
             port = _host_port(project, service_id, service)
             user, password, database = _credentials(service)
-            is_postgres = service["labels"]["darkraise.provider"] == "postgres"
+            provider = service["labels"]["darkraise.provider"]
+            roles = {"postgres": ROLES, "mysql": mysql_roles(service["labels"]["darkraise.version"])}.get(provider, {})
             servers.append(
                 {
                     "id": service_id,
@@ -501,8 +541,8 @@ def up(args):
                     "user": user,
                     "password": password,
                     "database": database,
-                    "ca": os.path.join(certificate_directory(out), "ca.crt") if is_postgres else None,
-                    "roles": ROLES if is_postgres else {},
+                    "ca": os.path.join(certificate_directory(out), "ca.crt") if provider in TLS_PROVIDERS else None,
+                    "roles": roles,
                 }
             )
             start = f"started in {seconds[service_id]:.1f} s" if service_id in seconds else "already running"

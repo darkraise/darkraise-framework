@@ -18,7 +18,10 @@ public abstract class DatabaseConnection : IAsyncDisposable
     /// <exception cref="ObjectDisposedException">The connection was disposed.</exception>
     public abstract DatabaseCommand CreateCommand(string sql);
 
-    /// <summary>Creates a batch: several statements sent in one round trip.</summary>
+    /// <summary>
+    /// Creates a batch: several statements sent in as few round trips as the protocol allows. See
+    /// <see cref="DatabaseBatch"/> for each driver's behaviour after a failed statement.
+    /// </summary>
     /// <returns>An empty batch.</returns>
     /// <exception cref="ObjectDisposedException">The connection was disposed.</exception>
     public abstract DatabaseBatch CreateBatch();

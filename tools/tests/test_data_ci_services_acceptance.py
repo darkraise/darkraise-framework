@@ -21,12 +21,17 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 SERVERS = os.path.join(ROOT, "tools", "data", "servers.py")
 COMPOSE = os.path.join(ROOT, "tools", "data", "compose.yml")
 WORKFLOWS = os.path.join(ROOT, ".github", "workflows")
-SERVICES = ("postgres-14", "postgres-18", "mysql-8.4", "sqlserver-2022")
+SERVICES = ("postgres-14", "postgres-18", "mysql-8.4", "mysql-9.7", "sqlserver-2022")
 ENTRY_KEYS = {"id", "provider", "version", "host", "port", "user", "password", "database", "ca", "roles"}
 POSTGRES_START = (
     "chown postgres:postgres /etc/darkraise/server.key && chmod 0600 /etc/darkraise/server.key"
     " && exec docker-entrypoint.sh postgres -c ssl=on -c ssl_cert_file=/etc/darkraise/server.crt"
     " -c ssl_key_file=/etc/darkraise/server.key -c hba_file=/etc/darkraise/pg_hba.conf -c max_wal_size=48MB -c min_wal_size=32MB"
+)
+MYSQL_START = (
+    "chown mysql:mysql /etc/darkraise/server.key && chmod 0600 /etc/darkraise/server.key"
+    " && exec docker-entrypoint.sh mysqld --ssl-ca=/etc/darkraise/ca.crt --ssl-cert=/etc/darkraise/server.crt"
+    " --ssl-key=/etc/darkraise/server.key --disable-log-bin"
 )
 DIGEST_IMAGE = re.compile(r"@sha256:[0-9a-f]{64}$")
 
@@ -91,7 +96,7 @@ FAKE_DOCKER = textwrap.dedent(
     '''
 )
 
-DEFAULT_REPORTED = {"postgres-14": "14.20 (Debian 14.20-1)", "postgres-18": "18.1 (Debian 18.1-1)", "mysql-8.4": "8.4.3", "sqlserver-2022": "16"}
+DEFAULT_REPORTED = {"postgres-14": "14.20 (Debian 14.20-1)", "postgres-18": "18.1 (Debian 18.1-1)", "mysql-8.4": "8.4.3", "mysql-9.7": "9.7.0", "sqlserver-2022": "16"}
 
 
 class Listener:
@@ -253,6 +258,7 @@ class UpTests(unittest.TestCase):
             ("postgres-14", "postgres", "14"),
             ("postgres-18", "postgres", "18"),
             ("mysql-8.4", "mysql", "8.4"),
+            ("mysql-9.7", "mysql", "9.7"),
             ("sqlserver-2022", "sqlserver", "2022"),
         ):
             entry = by_id[service]
@@ -268,9 +274,14 @@ class UpTests(unittest.TestCase):
                 self.assertEqual(h.out + ".certs/ca.crt", entry["ca"])
                 self.assertEqual(["scram", "password", "md5", "scram_nfkc"], list(entry["roles"]))
                 self.assertEqual({"user", "password"}, set(entry["roles"]["scram"]))
+            elif provider == "mysql":
+                self.assertEqual(h.out + ".certs/ca.crt", entry["ca"])
+                native = ["native"] if version == "8.4" else []
+                self.assertEqual(["sha2", "sha2_plain", *native, "sha2_utf8", "admin", "role_user"], list(entry["roles"]))
+                self.assertEqual({"user", "password"}, set(entry["roles"]["sha2"]))
             else:
                 self.assertEqual((None, {}), (entry["ca"], entry["roles"]))
-        for service in ("postgres-14", "postgres-18"):
+        for service in ("postgres-14", "postgres-18", "mysql-8.4", "mysql-9.7"):
             prepared = [call[5] for call in calls if call[0] == "compose" and call[5] != "pull" and any(a == service or a.startswith(service + ":") for a in call[6:])]
             self.assertEqual(["create", "cp", "cp", "up"], prepared[:4], service)
         self.assertEqual(set(SERVICES), set(compose["services"]))
@@ -507,7 +518,7 @@ class ComposeRuleTests(unittest.TestCase):
                 self.assertGreaterEqual(seconds, 180)
                 for volume in service.get("volumes", []):
                     self.assertEqual("tmpfs", volume["type"])
-        for service_id in ("postgres-14", "postgres-18", "mysql-8.4"):
+        for service_id in ("postgres-14", "postgres-18", "mysql-8.4", "mysql-9.7"):
             mounts = document["services"][service_id]["volumes"]
             self.assertTrue(any(m["type"] == "tmpfs" and m["tmpfs"]["size"] > 0 for m in mounts), service_id)
         postgres_14 = document["services"]["postgres-14"]
@@ -516,6 +527,12 @@ class ComposeRuleTests(unittest.TestCase):
         self.assertEqual(["/var/lib/postgresql/data"], [m["target"] for m in postgres_14["volumes"] if m["type"] == "tmpfs"])
         for service_id in ("postgres-14", "postgres-18"):
             self.assertEqual(["sh", "-c", POSTGRES_START], document["services"][service_id]["command"], service_id)
+        mysql_84, mysql_97 = document["services"]["mysql-8.4"], document["services"]["mysql-9.7"]
+        self.assertTrue(mysql_97["image"].startswith("mysql:9.7@sha256:"))
+        self.assertEqual(mysql_84["mem_limit"], mysql_97["mem_limit"])
+        self.assertEqual(mysql_84["volumes"], mysql_97["volumes"])
+        self.assertEqual(["sh", "-c", MYSQL_START + " --mysql-native-password=ON"], mysql_84["command"])
+        self.assertEqual(["sh", "-c", MYSQL_START], mysql_97["command"])
 
     def test_A4_a_compose_file_that_follows_the_rules_is_accepted(self):
         h = Harness(self)
@@ -757,7 +774,7 @@ class WorkflowTests(unittest.TestCase):
 
         self.assertEqual("${{ !cancelled() && steps.%s.outcome == 'success' }}" % start_id, step_if(data))
         self.assertIn('--filter-trait "Category=Database"', data)
-        self.assertRegex(data, r"--minimum-expected-tests 672\s")
+        self.assertRegex(data, r"--minimum-expected-tests 741\s")
         self.assertRegex(data, r"--timeout \d+s")
         self.assertRegex(data, r'--results-directory "\$GITHUB_WORKSPACE/test-results/[a-z]+"')
         data_directory = re.search(r"--results-directory \"\$GITHUB_WORKSPACE/(test-results/[a-z]+)\"", data).group(1)
