@@ -191,9 +191,17 @@ def counts(document):
             for axis in range(3):
                 low[axis] = min(low[axis], position["min"][axis])
                 high[axis] = max(high[axis], position["max"][axis])
-    for member, kind in (("skins", "SkippedSkin"), ("animations", "SkippedAnimation"), ("cameras", "SkippedCamera")):
-        if document.get(member):
-            notes.add(kind)
+    if document.get("cameras"):
+        notes.add("SkippedCamera")
+    # Skins and clips load; a channel is not played when it moves morph target weights or a node given as a matrix.
+    nodes = document.get("nodes", [])
+    for animation in document.get("animations", []):
+        for channel in animation.get("channels", []):
+            target = channel.get("target", {})
+            if "node" not in target:
+                continue
+            if target.get("path") not in ("translation", "rotation", "scale") or "matrix" in nodes[target["node"]]:
+                notes.add("SkippedAnimation")
     return {
         "nodes": len(document.get("nodes", [])),
         "meshes": len(document.get("meshes", [])),
