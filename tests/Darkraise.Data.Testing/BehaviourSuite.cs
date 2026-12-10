@@ -11,6 +11,9 @@ public static class BehaviourSuite
     public static IReadOnlyList<BehaviourTest> All { get; } =
     [
         Test(OpeningExchange.Server_answers_its_opening_exchange),
+#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL
+        Neutral(Behaviour.Orm.Scope.Round_trip_through_scope),
+#endif
 #if DATA_DRIVER_POSTGRES
         Test(Connecting.Opens_from_options_string_and_uri, "postgres"),
         Test(Executing.Select_one_and_parameters, "postgres"),
@@ -498,4 +501,18 @@ public static class BehaviourSuite
         ArgumentNullException.ThrowIfNull(method);
         return new BehaviourTest(method.Method.Name, method, providers);
     }
+
+    /// <summary>A provider-neutral row (<c>Behaviour/Orm</c>): one registration that runs on every provider compiled in.</summary>
+    public static BehaviourTest Neutral(Func<DatabaseServer, CancellationToken, Task> method) => Test(method, NeutralProviders);
+
+    // A property, not a field: All is initialised first, in declaration order.
+    private static string[] NeutralProviders =>
+        [
+#if DATA_DRIVER_POSTGRES
+            "postgres",
+#endif
+#if DATA_DRIVER_MYSQL
+            "mysql",
+#endif
+        ];
 }
