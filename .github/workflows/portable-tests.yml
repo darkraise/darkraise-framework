@@ -92,7 +92,7 @@ jobs:
         if: ${{ inputs.corpus }}
         timeout-minutes: 30
         run: |
-          names="$(python3 -c 'import json; print("\n".join(a["pathGlob"].removeprefix("conformance/").removesuffix("/**") for a in json.load(open("tests/assets/verification/register.json"))["assets"] if a.get("storage") == "generated"))')"
+          names="$(python3 -c 'import json; print("\n".join(a["pathGlob"].removeprefix("conformance/").removesuffix("/**") for a in json.load(open("tests/assets/verification/register.json"))["assets"] if a.get("storage") == "generated" and a["pathGlob"].startswith("conformance/")))')"
           for name in $names; do
             python3 tools/conformance/generate.py "$name" --materialize "tests/assets/verification/conformance/$name"
           done
