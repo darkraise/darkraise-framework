@@ -90,9 +90,10 @@ usings, and the `NET` preprocessor symbols `CallSiteCensus` uses. References are
 assemblies and the `Darkraise.dll` beside the test. Source generators are not run; the compile errors that leaves
 (interop stubs with no body, JSON contexts with no generated members) do not stop binding.
 
-**No silent undercount.** A name in a counted file that binds to nothing, and whose text equals the name of a native
-declaration, fails the test and is listed. A name that binds to nothing else (`nameof`, generated members) is
-ignored.
+**No silent undercount.** A name in a counted file that binds to nothing fails the test and is listed when its text
+equals the name of a type declared in a declaration home, or when it is the member of an access whose left side binds
+to such a type (`NativeMethods.Missing`). Any other unbound name (`nameof`, a generated member such as a JSON
+context's `Default`) is ignored.
 
 ### 3.3 Baseline and failure
 
@@ -133,7 +134,7 @@ A3. [test, neg, high] One removed native reference makes the test fail with "low
 A4. [test, neg, high] A new counted file with a native reference fails as a rise from zero; a baseline entry whose file no longer exists, or no longer has that count, fails as stale.
 A5. [test, neg, high] Native references inside the declaration homes and the platform folders of §3.1 (`Platform/Windows/`, `Automation/`, `AutomationApp/`, `Imaging/`) are not counted.
 A6. [test, neg, high] The container class name in `NativeMethods.X` and `NativeConstants.X`, and an instance member of a native type (`rect.Left`), are not counted; the method or constant `X` and the type name are.
-A7. [test, neg, high] A name in a counted file that binds to nothing and whose text equals a native declaration's name fails the test and is listed.
+A7. [test, neg, high] A name in a counted file that binds to nothing fails the test and is listed when its text equals a native type's name or it is a member accessed through a native type; a generated member such as `JsonContext.Default` is not listed.
 A8. [test, neg, high] The test creates, changes or deletes no file under the repository; on a difference it writes the measured baseline to a file under the system's temporary directory and names its path.
 A9. [test, high] On every run the test prints the totals per category and the number of counted files with a non-zero count.
 A10. [test, high] The committed baseline makes the test pass at the commit that adds it, and its totals match the counter's run on that tree.
@@ -149,4 +150,5 @@ not run (CS8795 partial methods with no body ×168, CS0170 and CS0165 definite a
 JSON contexts' missing members); the semantic walk took 13.5 s in all. It found 530 `pinvoke`, 736 `constant`, 274
 `type` and 179 `direct2d` references in 111 counted files. The 190 names that bound to nothing were `nameof` (180),
 `notnull` (4), a JSON context's `Default` (2), `PointF`, `LayoutPadding`, `StackPanel` and `AutomationClipboard`:
-none is a native declaration's name.
+none is a native type's name or a member reached through a native type. `Default` is also the name of a member of
+native structs, so the plan's rule for an unbound name looks only at type names and native-qualified members.
