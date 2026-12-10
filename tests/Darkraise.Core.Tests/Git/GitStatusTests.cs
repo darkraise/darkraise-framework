@@ -296,5 +296,179 @@ public sealed class GitStatusTests : IDisposable
         );
     }
 
+    private static void CreateFiles(string directory, string prefix, int count, string content)
+    {
+        Directory.CreateDirectory(directory);
+        for (var i = 0; i < count; i++)
+            File.WriteAllText(Path.Combine(directory, $"{prefix}{i:D5}.txt"), content);
+    }
+
+    private static (int Tracked, int Untracked) Counts(StatusSnapshot snapshot) =>
+        (snapshot.Entries.Count(entry => !entry.IsUntracked), snapshot.Entries.Count(entry => entry.IsUntracked));
+
+    [Fact]
+    public async Task The_cap_keeps_every_tracked_entry_and_the_first_untracked_ones()
+    {
+        var repository = await _environment.InitRepositoryAsync("repo");
+        CreateFiles(repository, "t", 3, "base\n");
+        await _environment.GitAsync(repository, "add", "-A");
+        await _environment.GitAsync(repository, "commit", "-q", "-m", "base");
+        CreateFiles(repository, "t", 3, "changed\n");
+        CreateFiles(Path.Combine(repository, "u"), "u", 10_050, "u");
+
+        var snapshot = await GitStatus.ReadAsync(
+            _environment.Runner,
+            await LayoutAsync(repository),
+            new StatusOptions { UntrackedLimit = 10_000 }
+        );
+
+        Assert.Equal((3, 10_000), Counts(snapshot));
+        Assert.True(snapshot.IsUntrackedTruncated);
+    }
+
+    [Fact]
+    public async Task Exactly_the_cap_is_not_truncated()
+    {
+        var repository = await _environment.InitRepositoryAsync("repo");
+        await _environment.CommitFileAsync(repository, "a.txt", "a\n", "first");
+        CreateFiles(Path.Combine(repository, "u"), "u", 10_000, "u");
+
+        var snapshot = await GitStatus.ReadAsync(
+            _environment.Runner,
+            await LayoutAsync(repository),
+            new StatusOptions { UntrackedLimit = 10_000 }
+        );
+
+        Assert.Equal((0, 10_000), Counts(snapshot));
+        Assert.False(snapshot.IsUntrackedTruncated);
+    }
+
+    [Fact]
+    public async Task Tracked_entries_beyond_the_cap_are_all_kept()
+    {
+        var repository = await _environment.InitRepositoryAsync("repo");
+        CreateFiles(Path.Combine(repository, "t"), "t", 12_000, "base\n");
+        await _environment.GitAsync(repository, "add", "-A");
+        await _environment.GitAsync(repository, "commit", "-q", "-m", "base");
+        CreateFiles(Path.Combine(repository, "t"), "t", 12_000, "changed\n");
+        CreateFiles(Path.Combine(repository, "u"), "u", 20_000, "u");
+
+        var snapshot = await GitStatus.ReadAsync(
+            _environment.Runner,
+            await LayoutAsync(repository),
+            new StatusOptions { UntrackedLimit = 10_000 }
+        );
+
+        Assert.Equal((12_000, 10_000), Counts(snapshot));
+        Assert.True(snapshot.IsUntrackedTruncated);
+    }
+
+    [Fact]
+    public async Task A_negative_untracked_limit_is_refused()
+    {
+        // No repository exists here: git would fail with GitCommandException if it ran.
+        var missing = Path.Combine(_environment.Root, "missing", ".git");
+        var layout = new RepositoryLayout(
+            Path.GetDirectoryName(missing),
+            missing,
+            missing,
+            false,
+            false,
+            false,
+            ObjectFormat.Sha1,
+            RefStorage.Files
+        );
+
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() =>
+            GitStatus.ReadAsync(_environment.Runner, layout, new StatusOptions { UntrackedLimit = -1 })
+        );
+    }
+
+    private static readonly string Rename = $"2 R. N... 100644 100644 100644 {Sha} {Sha} R100 c renamed é.txt";
+
+    // A header, then one untracked record long enough that the rename's records start beforeBoundary bytes before the
+    // streaming chunk size, so a chunk boundary falls that far into them.
+    private static string[] Straddling(int beforeBoundary)
+    {
+        const string Header = "# branch.head main";
+        var prefix = GitRunnerChunk - beforeBoundary;
+        var filler = prefix - (Header.Length + 1) - ("? ".Length + 1);
+        return [Header, "? " + new string('f', filler), Rename, "c.txt", "? after.txt"];
+    }
+
+    private const int GitRunnerChunk = 81_920;
+
+    public static TheoryData<int> ChunkSizes => new() { 1, 7, GitRunnerChunk };
+
+    private static IEnumerable<string[]> Fixtures()
+    {
+        yield return
+        [
+            $"# branch.oid {Sha}",
+            "# branch.head main",
+            $"1 .M N... 100644 100644 100644 {Sha} {Sha} a.txt",
+            Rename,
+            "c.txt",
+            $"1 D. N... 100644 000000 000000 {Sha} {Zero} d.txt",
+            "? dir/sub/u1.txt",
+            "? dir/u 2.txt",
+        ];
+        yield return ["# branch.head topic", "# branch.upstream origin/topic", "# branch.ab +2 -3"];
+        yield return ["# branch.head (detached)"];
+        yield return
+        [
+            $"u AA N... 000000 100644 100644 100644 {Zero} {Sha} {Sha} both.txt",
+            $"u UD N... 100644 100644 000000 100644 {Sha} {Sha} {Zero} h with space.txt",
+        ];
+        yield return [$"1 .M SC.. 160000 160000 160000 {Sha} {Sha} mod", $"1 .M S.MU 160000 160000 160000 {Sha} {Sha} mod2"];
+        // Inside the rename record, at its end, and inside its original-path record.
+        foreach (var offset in new[] { 10, Encoding.UTF8.GetByteCount(Rename) + 1, Encoding.UTF8.GetByteCount(Rename) + 3 })
+            yield return Straddling(offset);
+    }
+
+    [Theory]
+    [MemberData(nameof(ChunkSizes))]
+    public void A_streamed_read_equals_the_buffered_parse(int chunk)
+    {
+        foreach (var records in Fixtures())
+        {
+            var output = Encoding.UTF8.GetBytes(string.Join('\0', records) + "\0");
+            var reader = new GitStatus.StatusRecordReader(untrackedLimit: null);
+            for (var start = 0; start < output.Length; start += chunk)
+                Assert.True(reader.Read(output.AsSpan(start, Math.Min(chunk, output.Length - start))));
+
+            var streamed = reader.Finish();
+            var buffered = GitStatus.Parse(output);
+
+            Assert.Equal(buffered.Branch, streamed.Branch);
+            Assert.Equal(buffered.Entries, streamed.Entries);
+            if (records.Contains(Rename))
+                Assert.Contains(Entry("c renamed é.txt", FileState.Renamed, FileState.None, "c.txt"), streamed.Entries);
+        }
+    }
+
+    [Fact]
+    public async Task The_first_entry_read_stops_git_after_one_record()
+    {
+        var busy = await _environment.InitRepositoryAsync("busy");
+        await _environment.CommitFileAsync(busy, "a.txt", "a\n", "first");
+        CreateFiles(busy, "u", 50_000, "u");
+        var clean = await _environment.InitRepositoryAsync("clean");
+        await _environment.CommitFileAsync(clean, "a.txt", "a\n", "first");
+        var folder = await _environment.InitRepositoryAsync("folder");
+        await _environment.CommitFileAsync(folder, "a.txt", "a\n", "first");
+        CreateFiles(Path.Combine(folder, "new"), "n", 1, "n");
+
+        var (busyChanges, busyRun) = await GitStatus.ReadFirstEntryAsync(_environment.Runner, await LayoutAsync(busy));
+        var (cleanChanges, cleanRun) = await GitStatus.ReadFirstEntryAsync(_environment.Runner, await LayoutAsync(clean));
+        var folderChanges = await GitStatus.HasChangesAsync(_environment.Runner, await LayoutAsync(folder));
+
+        Assert.True(busyChanges);
+        Assert.True(busyRun.IsTruncated);
+        Assert.False(cleanChanges);
+        Assert.False(cleanRun.IsTruncated);
+        Assert.True(folderChanges);
+    }
+
     public void Dispose() => _environment.Dispose();
 }
