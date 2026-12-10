@@ -493,6 +493,7 @@ public static class BehaviourSuite
         Test(Behaviour.MySql.ProviderProbes.Mysql_provider_probes_comparisons_without_a_column, "mysql"),
         Test(Behaviour.MySql.ProviderBasics.Mysql_provider_basics_save_find_and_query, "mysql"),
         Test(Behaviour.MySql.ProviderBasics.Mysql_provider_basics_non_strict_session_is_refused, "mysql"),
+        Test(Behaviour.MySql.Collations.Mysql_collations_default_is_case_insensitive, "mysql"),
 #endif
     ];
 

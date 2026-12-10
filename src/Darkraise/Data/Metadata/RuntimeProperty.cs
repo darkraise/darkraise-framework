@@ -47,6 +47,10 @@ internal sealed class RuntimeProperty(
 
     public string? DefaultValueSql { get; } = defaultValueSql;
 
+    /// <summary>The collation written after the column's type; null for the database's default.</summary>
+    /// <remarks>The property's own while the model is built; the model build then sets the resolved one.</remarks>
+    public string? Collation { get; internal set; }
+
     /// <summary>Whether the property has no CLR member: its value lives in the tracker, not in the entity.</summary>
     public bool IsShadow { get; } = isShadow;
 

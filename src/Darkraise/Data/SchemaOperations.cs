@@ -68,7 +68,14 @@ internal static class SchemaOperations
                 }
 
                 columns.Add(
-                    new DdlColumn(property.Column, property.StoreType, property.IsNullable, identity, property.DefaultValueSql)
+                    new DdlColumn(
+                        property.Column,
+                        property.StoreType,
+                        property.IsNullable,
+                        identity,
+                        property.DefaultValueSql,
+                        property.Collation
+                    )
                 );
             }
 

@@ -9,7 +9,8 @@ namespace Darkraise.Data.Testing.Behaviour.Orm;
 
 /// <summary>
 /// A MySQL scope: its own database, <c>drt_</c> and 16 lower-case hexadecimal digits, created with the binary default
-/// collation <c>utf8mb4_0900_bin</c> so that string comparisons compare as C# does, and dropped when disposed.
+/// collation <c>utf8mb4_0900_bin</c> so that string comparisons compare as C# does (or, through
+/// <see cref="OpenWithServerDefaultCollationAsync"/>, with the server's default), and dropped when disposed.
 /// </summary>
 public sealed class MySqlServerScope : ServerScope
 {
@@ -30,13 +31,28 @@ public sealed class MySqlServerScope : ServerScope
 
     public override DatabaseSource Source => source;
 
-    internal static async Task<MySqlServerScope> CreateAsync(DatabaseServer server, CancellationToken cancellationToken)
+    /// <summary>Opens a scope whose database takes the server's default collation for utf8mb4, not the binary one.</summary>
+    public static async Task<ServerScope> OpenWithServerDefaultCollationAsync(
+        DatabaseServer server,
+        CancellationToken cancellationToken
+    )
+    {
+        ArgumentNullException.ThrowIfNull(server);
+        return await CreateAsync(server, cancellationToken, serverDefaultCollation: true).ConfigureAwait(false);
+    }
+
+    internal static async Task<MySqlServerScope> CreateAsync(
+        DatabaseServer server,
+        CancellationToken cancellationToken,
+        bool serverDefaultCollation = false
+    )
     {
         // BehaviourIsolationTests recognises a test database by the literal "drt_" prefix.
         string database = "drt_" + RandomNumberGenerator.GetHexString(16, lowercase: true);
+        string collation = serverDefaultCollation ? "" : " COLLATE utf8mb4_0900_bin";
         await HomeExecuteAsync(
                 server,
-                $"CREATE DATABASE `{database}` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin",
+                $"CREATE DATABASE `{database}` DEFAULT CHARACTER SET utf8mb4{collation}",
                 cancellationToken
             )
             .ConfigureAwait(false);

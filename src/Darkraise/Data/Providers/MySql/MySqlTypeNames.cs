@@ -145,5 +145,9 @@ internal static class MySqlTypeNames
     }
 
     /// <summary>The refusal of a kind whose columns the provider does not map yet.</summary>
+    /// <summary>Whether <paramref name="collation"/> is a name the DDL can write bare: ASCII letters, digits and underscores.</summary>
+    public static bool IsCollationName(string collation) =>
+        collation.Length > 0 && collation.All(c => char.IsAsciiLetterOrDigit(c) || c == '_');
+
     public static NotSupportedException Unmapped(ScalarKind kind) => new($"The MySQL provider does not map {kind} values yet.");
 }

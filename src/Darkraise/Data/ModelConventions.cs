@@ -46,7 +46,8 @@ internal static class ModelConventions
         ModelBuildFailures failures,
         Type contextType,
         StoreTypeMapping mapping,
-        NullabilityReader nullability
+        NullabilityReader nullability,
+        string? modelCollation = null
     )
     {
         EntityConfiguration[] ordered = [.. entities.OrderBy(entity => entity.ClrType.FullName, StringComparer.Ordinal)];
@@ -72,6 +73,7 @@ internal static class ModelConventions
                 built.Add(entityType);
         BuildNavigations(built, navigations);
         RelationshipConventions.Apply(built, ordered.ToDictionary(entity => entity.ClrType), scanned, failures, mapping);
+        ColumnCollations.Resolve(built, modelCollation, mapping, failures);
         failures.ThrowIfAny(contextType);
         // The relationship stage declares shadow foreign keys after the types exist; each joins its type's properties now.
         foreach (RuntimeEntityType entityType in built)
@@ -795,6 +797,7 @@ internal static class ModelConventions
         )
         {
             IsConcurrencyToken = shadow.ConcurrencyToken == true,
+            Collation = shadow.Collation,
         };
     }
 
@@ -839,6 +842,7 @@ internal static class ModelConventions
             {
                 IsConcurrencyToken = true,
                 IsRowVersion = true,
+                Collation = configured?.Collation,
             };
 
         bool enumAsString = candidate.Scalar.EnumType is not null && configured?.Conversion == typeof(string);
@@ -876,6 +880,7 @@ internal static class ModelConventions
         )
         {
             IsConcurrencyToken = configured?.ConcurrencyToken ?? Annotation<ConcurrencyCheckAttribute>(candidate) is not null,
+            Collation = configured?.Collation,
         };
     }
 

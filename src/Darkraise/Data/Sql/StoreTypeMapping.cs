@@ -38,4 +38,14 @@ internal abstract class StoreTypeMapping
     /// <param name="storeType">The column's store type.</param>
     /// <param name="alternative">A store type that can be compared, when the result is false.</param>
     public abstract bool ComparesForEquality(string storeType, out string alternative);
+
+    /// <summary>Why the server cannot take <paramref name="collation"/> as a column's collation; null when it can.</summary>
+    /// <param name="collation">The name <c>UseCollation</c> was given.</param>
+    public virtual string? CollationProblem(string collation) => null;
+
+    /// <summary>
+    /// Whether a foreign key's string column with no collation of its own takes its principal key column's, and the
+    /// model fails when both have one and they differ: the server refuses a foreign key between differing collations.
+    /// </summary>
+    public virtual bool ForeignKeysShareCollation => false;
 }

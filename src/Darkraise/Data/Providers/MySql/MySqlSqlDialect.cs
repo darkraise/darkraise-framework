@@ -110,7 +110,11 @@ internal sealed class MySqlSqlDialect : SqlDialect
     public override string ColumnDefault(string storeType, string sql) => throw Unsupported("column defaults");
 
     /// <inheritdoc/>
-    public override string Collate(string collation) => throw Unsupported("column collations");
+    /// <exception cref="ArgumentException"><paramref name="collation"/> is not a bare collation name.</exception>
+    public override string Collate(string collation) =>
+        MySqlTypeNames.IsCollationName(collation)
+            ? "COLLATE " + collation
+            : throw new ArgumentException("A MySQL collation name has only letters, digits and underscores.", nameof(collation));
 
     /// <inheritdoc/>
     public override IReadOnlyList<SqlSetter> OrderSetters(UpdateExpression update, bool keyed) =>
