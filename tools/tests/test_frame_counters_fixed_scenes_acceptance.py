@@ -246,14 +246,14 @@ class ScenesWorkflow(unittest.TestCase):
         _, job = jobs[0]
         self.assertEqual(job["runs-on"], "windows-latest")
 
-    def test_a16_the_job_runs_only_when_scenes_is_set(self):
+    def test_a16_the_job_runs_on_a_push_or_a_scenes_dispatch(self):
         _, job = self.jobs_running_the_script()[0]
         condition = job["if"]
+        self.assertTrue(self.evaluate(condition, "push"))
         self.assertTrue(self.evaluate(condition, "workflow_dispatch", scenes=True))
         self.assertFalse(self.evaluate(condition, "workflow_dispatch", scenes=False))
         self.assertFalse(self.evaluate(condition, "workflow_dispatch", windows=True))
-        # Every other event, a push above all, leaves it out even with the input named.
-        for event in ("push", "pull_request", "schedule"):
+        for event in ("pull_request", "schedule"):
             self.assertFalse(self.evaluate(condition, event, scenes=True), event)
 
     def test_a16_the_fixed_scenes_step_runs_the_script(self):
@@ -276,7 +276,7 @@ class ScenesWorkflow(unittest.TestCase):
     def test_a16_the_concurrency_group_names_the_scenes_input(self):
         self.assertIn("inputs.scenes", self.workflow["concurrency"]["group"])
 
-    def test_a16_no_job_triggered_by_a_push_runs_the_script(self):
+    def test_a16_no_other_job_runs_the_script(self):
         scenes_job = self.jobs_running_the_script()[0][0]
         for name, job in self.workflow["jobs"].items():
             if name == scenes_job:
