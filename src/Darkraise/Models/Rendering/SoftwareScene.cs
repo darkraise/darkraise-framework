@@ -91,28 +91,8 @@ internal sealed class SoftwareScene : IPreparedModel
 
         public void AddScene()
         {
-            IEnumerable<int> roots =
-                model.SceneRoots.Count > 0
-                    ? model.SceneRoots
-                    : Enumerable.Range(0, model.Nodes.Count).Where(node => model.Nodes[node].Parent < 0);
-            var visited = new bool[model.Nodes.Count];
-            var pending = new Stack<(int Node, Matrix4x4 Parent)>();
-            foreach (int root in roots.Reverse())
-                pending.Push((root, Matrix4x4.Identity));
-            while (pending.Count > 0)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                (int index, Matrix4x4 parent) = pending.Pop();
-                if ((uint)index >= (uint)visited.Length || visited[index])
-                    continue;
-                visited[index] = true;
-                ModelNode node = model.Nodes[index];
-                Matrix4x4 world = node.LocalTransform * parent;
-                if (node.Mesh is int mesh && (uint)mesh < (uint)model.Meshes.Count)
-                    AddMesh(model.Meshes[mesh], world);
-                for (int child = node.Children.Count - 1; child >= 0; child--)
-                    pending.Push((node.Children[child], world));
-            }
+            foreach ((ModelMesh mesh, Matrix4x4 world) in ModelScene.Instances(model, cancellationToken))
+                AddMesh(mesh, world);
         }
 
         private void AddMesh(ModelMesh mesh, Matrix4x4 world)
@@ -181,7 +161,13 @@ internal sealed class SoftwareScene : IPreparedModel
                 && primitive.TexCoords.Count > normalMap.TexCoord
             )
             {
-                GenerateTangents(first, positions.Length, Indices.Count - (triangles * 3), triangles, normalMap.TexCoord == 0 ? TexCoords0 : TexCoords1);
+                GenerateTangents(
+                    first,
+                    positions.Length,
+                    Indices.Count - (triangles * 3),
+                    triangles,
+                    normalMap.TexCoord == 0 ? TexCoords0 : TexCoords1
+                );
                 hasTangents = true;
             }
 

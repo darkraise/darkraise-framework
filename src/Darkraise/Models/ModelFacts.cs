@@ -1,0 +1,40 @@
+using System.Numerics;
+using Darkraise.Models.Rendering;
+
+namespace Darkraise.Models;
+
+/// <summary>What a model holds, counted over its scene as drawn: a mesh used by two nodes counts twice.</summary>
+/// <param name="Vertices">The positions of every drawn primitive.</param>
+/// <param name="Triangles">The triangles of every drawn primitive, as the renderer counts them.</param>
+/// <param name="Materials">The model's materials.</param>
+/// <param name="Textures">The model's textures.</param>
+/// <param name="Bounds">The world box of the drawn scene; empty when nothing is drawn.</param>
+public sealed record ModelFacts(long Vertices, long Triangles, int Materials, int Textures, ModelBounds Bounds)
+{
+    /// <summary>Counts <paramref name="model"/>.</summary>
+    /// <param name="model">The model.</param>
+    /// <param name="cancellationToken">Cancels the count.</param>
+    /// <returns>The facts.</returns>
+    public static ModelFacts Of(Model model, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        long vertices = 0;
+        long triangles = 0;
+        ModelBounds bounds = ModelBounds.Empty;
+        foreach ((ModelMesh mesh, Matrix4x4 world) in ModelScene.Instances(model, cancellationToken))
+        {
+            foreach (MeshPrimitive primitive in mesh.Primitives)
+            {
+                int count = primitive.Indices.Length / 3;
+                if (count == 0)
+                    continue;
+                triangles += count;
+                vertices += primitive.Positions.Length;
+                foreach (Vector3 position in primitive.Positions.Span)
+                    bounds = bounds.Include(Vector3.Transform(position, world));
+            }
+        }
+
+        return new ModelFacts(vertices, triangles, model.Materials.Count, model.Textures.Count, bounds);
+    }
+}
