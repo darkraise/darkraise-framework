@@ -95,6 +95,19 @@
         "glTF/Cameras.gltf": "5ca6b0ebf70411edd8a11427adeff23b1a2211ea7145f0964a95ac6573df9abc"
       }
     },
+    "InterpolationTest": {
+      "legal": [
+        {
+          "licence": "CC0-1.0",
+          "artist": "Khronos",
+          "owner": "Public"
+        }
+      ],
+      "files": {
+        "LICENSE.md": "460dc48df028a478d94aee1b8451132135cebdea15065bbd6d81dae1808b0dcb",
+        "glTF-Binary/InterpolationTest.glb": "a86eb331b4a083715e75fe19a1f747eac5692d5b9ff120f1eaa457c23ba72bca"
+      }
+    },
     "MeshPrimitiveModes": {
       "legal": [
         {
@@ -138,6 +151,19 @@
       "files": {
         "LICENSE.md": "9127307176d871a2e36516b94d296fb35082ccab59870f8ee2bd0c145eeea627",
         "glTF-Binary/OrientationTest.glb": "a91cf448f37de06ab61bc615e123692dd29ac185e6c69e1fdbf1cf53e41045b2"
+      }
+    },
+    "RiggedFigure": {
+      "legal": [
+        {
+          "licence": "CC-BY-4.0",
+          "artist": "Cesium",
+          "owner": "Cesium"
+        }
+      ],
+      "files": {
+        "LICENSE.md": "afceec2b160486a648e06fe1b5ce0305fecff2980885618cd7591fc3d504ffe3",
+        "glTF-Binary/RiggedFigure.glb": "d6be85417d3e256861ee733eea6916093a7af7c79c16366181fd8abcaeb38cf5"
       }
     },
     "SimpleMeshes": {

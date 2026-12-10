@@ -14,7 +14,12 @@ public sealed class GltfConformanceTests
 {
     private static readonly Lazy<Dictionary<string, JsonElement>> Cases = new(LoadCases);
 
+    private static readonly Lazy<float> PoseTolerance = new(LoadPoseTolerance);
+
     public static TheoryData<string> CaseIds => [.. Cases.Value.Keys.Order(StringComparer.Ordinal)];
+
+    public static TheoryData<string> PosedCaseIds =>
+        [.. Cases.Value.Where(c => Has(c.Value, "poses")).Select(c => c.Key).Order(StringComparer.Ordinal)];
 
     [Fact]
     public void The_set_is_registered_and_covers_the_required_behaviours()
@@ -29,6 +34,96 @@ public sealed class GltfConformanceTests
         Assert.Contains(cases, c => Has(c, "texCoordSets") && c.GetProperty("texCoordSets").GetInt32() > 1);
         Assert.Contains(cases, c => Has(c, "colouredPrimitives") && c.GetProperty("colouredPrimitives").GetInt32() > 0);
         Assert.Contains(cases, c => Has(c, "images") && c.GetProperty("images").GetInt32() > 0);
+        Assert.Contains(cases, c => Has(c, "poses") && c.GetProperty("poses")[0].TryGetProperty("skinnedBounds", out _));
+    }
+
+    [Theory]
+    [MemberData(nameof(PosedCaseIds))]
+    public void A_case_poses_as_its_reference_poses(string id)
+    {
+        JsonElement expected = Cases.Value[id];
+        string path = VerificationAssets.Path(Path.Combine("conformance", "gltf", expected.GetProperty("file").GetString()!));
+        Model model = ModelReaderRegistry.CreateDefault().ReadFile(path);
+        var local = new Matrix4x4[model.Nodes.Count];
+        var world = new Matrix4x4[model.Nodes.Count];
+
+        foreach (JsonElement pose in expected.GetProperty("poses").EnumerateArray())
+        {
+            int clip = pose.GetProperty("clip").GetInt32();
+            float time = pose.GetProperty("time").GetSingle();
+            ModelPose.Sample(model, model.Animations[clip], time, local);
+            ModelPose.World(model, local, world);
+            string at = $"clip {clip} at {time}s";
+
+            int node = 0;
+            foreach (JsonElement want in pose.GetProperty("worlds").EnumerateArray())
+            {
+                Matrix4x4 got = world[node];
+                float[] values =
+                [
+                    got.M11,
+                    got.M12,
+                    got.M13,
+                    got.M14,
+                    got.M21,
+                    got.M22,
+                    got.M23,
+                    got.M24,
+                    got.M31,
+                    got.M32,
+                    got.M33,
+                    got.M34,
+                    got.M41,
+                    got.M42,
+                    got.M43,
+                    got.M44,
+                ];
+                AssertClose(want, values, $"{at}, node {node}");
+                node++;
+            }
+
+            if (pose.TryGetProperty("skinnedBounds", out JsonElement bounds))
+                AssertClose(bounds, SkinnedBounds(model, world), $"{at}, skinned bounds");
+        }
+    }
+
+    private static float[] SkinnedBounds(Model model, Matrix4x4[] world)
+    {
+        var low = new Vector3(float.MaxValue);
+        var high = new Vector3(float.MinValue);
+        foreach (ModelNode node in model.Nodes)
+        {
+            if (node is not { Skin: int skinIndex, Mesh: int mesh })
+                continue;
+            ModelSkin skin = model.Skins[skinIndex];
+            var joints = new Matrix4x4[skin.Joints.Count];
+            ModelPose.JointMatrices(skin, world, joints);
+            foreach (MeshPrimitive primitive in model.Meshes[mesh].Primitives)
+            {
+                if (primitive.Influences.IsEmpty)
+                    continue;
+                var positions = new Vector3[primitive.Positions.Length];
+                ModelPose.Deform(primitive, joints, positions, new Vector3[primitive.Normals.Length]);
+                foreach (Vector3 position in positions)
+                {
+                    low = Vector3.Min(low, position);
+                    high = Vector3.Max(high, position);
+                }
+            }
+        }
+
+        return [low.X, low.Y, low.Z, high.X, high.Y, high.Z];
+    }
+
+    private static void AssertClose(JsonElement want, float[] got, string what)
+    {
+        float[] expected = [.. want.EnumerateArray().Select(value => value.GetSingle())];
+        Assert.Equal(expected.Length, got.Length);
+        for (int i = 0; i < expected.Length; i++)
+            Assert.True(
+                MathF.Abs(expected[i] - got[i]) <= PoseTolerance.Value * MathF.Max(1, MathF.Abs(expected[i])),
+                $"{what}, value {i}: {got[i]}, expected {expected[i]}"
+            );
     }
 
     [Theory]
@@ -96,6 +191,14 @@ public sealed class GltfConformanceTests
     }
 
     private static bool Has(JsonElement element, string name) => element.TryGetProperty(name, out _);
+
+    private static float LoadPoseTolerance()
+    {
+        using var document = JsonDocument.Parse(
+            File.ReadAllBytes(VerificationAssets.Path(Path.Combine("conformance", "gltf", "expected.json")))
+        );
+        return document.RootElement.GetProperty("poseTolerance").GetSingle();
+    }
 
     private static Dictionary<string, JsonElement> LoadCases()
     {
