@@ -268,7 +268,8 @@ def convolve(plane, size, target, horizontal, vertical):
     out = []
     for first, taps in vertical:
         out.extend(sum(map(mul, taps, column)) for column in zip(*rows[first : first + len(taps)]))
-    assert len(out) == target[0] * target[1]
+    if len(out) != target[0] * target[1]:
+        raise GenerateError(f"the model gave {len(out)} values for a {target[0]}x{target[1]} target")
     return out
 
 
