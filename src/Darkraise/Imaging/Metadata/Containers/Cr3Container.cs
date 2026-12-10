@@ -106,7 +106,7 @@ internal sealed class Cr3Container : IMetadataContainer
 
         if (Compose(ifd0, exif, gps, note, first) is { } model)
         {
-            collector.SetExif(model, TiffContainer.LayOut(model, source, collector));
+            collector.SetExif(model, TiffContainer.LayOut(model, source, collector), model);
         }
 
         return collector.Scan(Id, top);

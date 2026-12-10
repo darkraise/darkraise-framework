@@ -15,9 +15,11 @@ public sealed class MetadataSet
         IccBlock? icc,
         IReadOnlyList<EmbeddedThumbnail> thumbnails,
         IReadOnlyList<MetadataWarning> warnings,
-        ImageMetadata stored
+        ImageMetadata stored,
+        MetadataProperties properties
     )
     {
+        Properties = properties;
         ContainerId = containerId;
         Exif = exif;
         Xmp = xmp;
@@ -48,6 +50,9 @@ public sealed class MetadataSet
 
     /// <summary>The embedded thumbnails and previews the file carries, in file order.</summary>
     public IReadOnlyList<EmbeddedThumbnail> Thumbnails { get; }
+
+    /// <summary>The typed properties, reconciled across EXIF, IPTC and XMP by the Metadata Working Group rules.</summary>
+    public MetadataProperties Properties { get; }
 
     /// <summary>The blocks a lenient read dropped or doubted, in the order they were met.</summary>
     public IReadOnlyList<MetadataWarning> Warnings { get; }

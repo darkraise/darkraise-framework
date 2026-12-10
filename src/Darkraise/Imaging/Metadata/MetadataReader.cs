@@ -66,7 +66,7 @@ public static class MetadataReader
 
         if (blocks.Iptc is { } iptc && collector.Admit(MetadataWarningKind.Iptc, iptc.Length, 0))
         {
-            collector.AddIim(iptc, 0);
+            collector.AddIim(iptc, 0, standard: true);
         }
 
         if (blocks.IccProfile is { } icc && collector.Admit(MetadataWarningKind.Icc, icc.Length, 0))

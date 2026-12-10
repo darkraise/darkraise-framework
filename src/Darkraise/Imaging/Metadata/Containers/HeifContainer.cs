@@ -71,6 +71,7 @@ internal sealed class HeifContainer(string id) : IMetadataContainer
             ListThumbnails(collector, model, primary, idat, source.Length);
         }
 
+        collector.SetOrientation(MwgReader.HeifOrientation(primary?.Properties.Select(p => p.Property) ?? []));
         var rotation = primary?.Properties.Select(p => p.Property).OfType<HeifIrot>().FirstOrDefault();
         var mirror = primary?.Properties.Select(p => p.Property).OfType<HeifImir>().FirstOrDefault();
         return collector.Scan(Id, new HeifScan(top, meta, model, rotation, mirror));

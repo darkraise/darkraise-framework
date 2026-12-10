@@ -108,15 +108,14 @@ public sealed class MetadataReadConformanceTests
 
         MetadataSet set = MetadataReader.Read(source, options, TestContext.Current.CancellationToken);
         Assert.Equal(row.Container, set.ContainerId);
-        // Orientation warnings come from reconciling orientation sources into Properties, not from a block read.
         Assert.Equal(
-            row.Warnings.Where(w => w.Kind != "Orientation")
-                .Select(w => $"{w.Kind}/{w.ExceptionType}")
-                .Order(StringComparer.Ordinal),
+            row.Warnings.Select(w => $"{w.Kind}/{w.ExceptionType}").Order(StringComparer.Ordinal),
             set.Warnings.Select(w => $"{w.Kind}/{w.ExceptionType}").Order(StringComparer.Ordinal)
         );
         foreach (string tag in row.Tags)
             CheckTag(set, source, tag, row.Expected[tag]);
+
+        CheckProperties(row, set.Properties);
 
         // The profile stored in the codestream: djxl's output, or for an XYB file the profile cjxl was given.
         if (row.Jxl?.IccSha256 is { } icc)
@@ -260,6 +259,95 @@ public sealed class MetadataReadConformanceTests
             parsed.Warnings.Select(w => (w.Kind, w.ExceptionType))
         );
         Assert.All(parsed.Warnings, w => Assert.Equal(0, w.Offset));
+    }
+
+    // Properties against ExifTool's MWG composites (A9); orientation in HEIF, AVIF and JPEG XL comes from irot/imir and
+    // the codestream header instead (A31, A34), so it is checked against the case's own orientation there.
+    private static void CheckProperties(MetadataReadCase row, MetadataProperties properties)
+    {
+        int? ownOrientation = row.Container switch
+        {
+            "heif" or "avif" => row.Orientation,
+            "jxl" => row.Jxl?.Orientation,
+            _ => null,
+        };
+        if (ownOrientation is { } orientation)
+            Assert.Equal(orientation, properties.Orientation);
+
+        IReadOnlyDictionary<string, JsonElement> mwg = row.Mwg ?? new Dictionary<string, JsonElement>();
+        if (mwg.Count == 0)
+            return;
+
+        Assert.Equal(MwgText(mwg, "Description"), properties.Description);
+        Assert.Equal(MwgList(mwg, "Creator"), properties.Creators);
+        Assert.Equal(MwgText(mwg, "Copyright"), properties.Copyright);
+        Assert.Equal(MwgList(mwg, "Keywords"), properties.Keywords);
+        Assert.Equal(MwgDate(mwg, "DateTimeOriginal"), properties.CaptureDate);
+        Assert.Equal(MwgDate(mwg, "CreateDate"), properties.CreateDate);
+        Assert.Equal(MwgDate(mwg, "ModifyDate"), properties.ModifyDate);
+        Assert.Equal(MwgText(mwg, "Location"), properties.Location?.Sublocation);
+        Assert.Equal(MwgText(mwg, "City"), properties.Location?.City);
+        Assert.Equal(MwgText(mwg, "State"), properties.Location?.State);
+        Assert.Equal(MwgText(mwg, "Country"), properties.Location?.Country);
+        Assert.Equal(mwg.TryGetValue("MWG:Rating", out JsonElement rating) ? Number(rating) : null, properties.Rating);
+        if (ownOrientation is null)
+        {
+            int expected = mwg.TryGetValue("MWG:Orientation", out JsonElement exif) ? Number(exif) ?? 1 : 1;
+            Assert.Equal(expected, properties.Orientation);
+        }
+    }
+
+    private static JsonElement? MwgValue(IReadOnlyDictionary<string, JsonElement> mwg, string name) =>
+        mwg.TryGetValue("MWG:" + name, out JsonElement tag) ? tag.GetProperty("val") : null;
+
+    private static string? MwgText(IReadOnlyDictionary<string, JsonElement> mwg, string name) =>
+        MwgValue(mwg, name) is { } value
+            ? (value.ValueKind == JsonValueKind.String ? value.GetString() : value.GetRawText())
+            : null;
+
+    private static IReadOnlyList<string> MwgList(IReadOnlyDictionary<string, JsonElement> mwg, string name) =>
+        MwgValue(mwg, name) switch
+        {
+            null => [],
+            { ValueKind: JsonValueKind.Array } items => [.. items.EnumerateArray().Select(i => i.GetString() ?? "")],
+            { } value => [value.GetString() ?? ""],
+        };
+
+    private static int? Number(JsonElement tag)
+    {
+        JsonElement value = tag.TryGetProperty("num", out JsonElement num) ? num : tag.GetProperty("val");
+        return value.ValueKind == JsonValueKind.Number
+            ? value.GetInt32()
+            : int.Parse(value.GetString()!, CultureInfo.InvariantCulture);
+    }
+
+    // ExifTool's date form: "yyyy:MM:dd[ HH:mm[:ss[.fraction]]][Z|+hh:mm|-hh:mm]".
+    private static MetadataDateTime? MwgDate(IReadOnlyDictionary<string, JsonElement> mwg, string name)
+    {
+        if (MwgText(mwg, name) is not { } text)
+            return null;
+        TimeSpan? offset = null;
+        if (text.EndsWith('Z'))
+        {
+            offset = TimeSpan.Zero;
+            text = text[..^1];
+        }
+        else if (text.Length > 6 && (text[^6] == '+' || text[^6] == '-') && text[^3] == ':')
+        {
+            int sign = text[^6] == '-' ? -1 : 1;
+            offset =
+                sign
+                * new TimeSpan(
+                    int.Parse(text[^5..^3], CultureInfo.InvariantCulture),
+                    int.Parse(text[^2..], CultureInfo.InvariantCulture),
+                    0
+                );
+            text = text[..^6];
+        }
+
+        string[] formats = ["yyyy:MM:dd HH:mm:ss.FFFFFFF", "yyyy:MM:dd HH:mm:ss", "yyyy:MM:dd HH:mm", "yyyy:MM:dd"];
+        DateTime value = DateTime.ParseExact(text, formats, CultureInfo.InvariantCulture, DateTimeStyles.None);
+        return new MetadataDateTime(value, offset);
     }
 
     private static MetadataReadOptions Options(MetadataReadCase row)
@@ -629,7 +717,7 @@ public sealed class MetadataReadConformanceTests
 
     // ftyp heic, a meta box with item 1 (the primary hvc1 image) and item 2 (an hvc1 thumbnail with ispe 32x24 and a
     // thmb reference to item 1), each in one extent of the mdat that follows.
-    private static byte[] HeifWithThumbnail(byte[] thumbnail)
+    internal static byte[] HeifWithThumbnail(byte[] thumbnail)
     {
         byte[] primary = "PRIMARY-IMAGE"u8.ToArray();
         byte[] Box(string type, params byte[][] parts)

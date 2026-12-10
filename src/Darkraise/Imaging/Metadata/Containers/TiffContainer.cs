@@ -83,7 +83,7 @@ internal sealed class TiffContainer : IMetadataContainer
             }
         }
 
-        collector.SetExif(model, LayOut(laidOut, source, collector));
+        collector.SetExif(model, LayOut(laidOut, source, collector), exif);
         return collector.Scan(Id, new TiffScan(exif, embedded));
     }
 
@@ -168,11 +168,11 @@ internal sealed class TiffContainer : IMetadataContainer
 
         if (Block(collector, ifd0, ExifTags.Iptc, MetadataKinds.Iptc, MetadataWarningKind.Iptc) is { } iim)
         {
-            collector.AddIim(iim.Bytes, iim.Offset);
+            collector.AddIim(iim.Bytes, iim.Offset, standard: true);
         }
         else if (Block(collector, ifd0, ExifTags.PhotoshopResources, MetadataKinds.Iptc, MetadataWarningKind.Iptc) is { } irb)
         {
-            collector.AddIrb(irb.Bytes, irb.Offset);
+            collector.AddIrb(irb.Bytes, irb.Offset, standard: false);
         }
 
         if (Block(collector, ifd0, ExifTags.IccProfile, MetadataKinds.Icc, MetadataWarningKind.Icc) is { } icc)

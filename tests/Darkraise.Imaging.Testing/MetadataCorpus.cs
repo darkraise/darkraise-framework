@@ -10,7 +10,8 @@ public sealed record MetadataExpectedWarning(string Kind, string ExceptionType);
 public sealed record MetadataJxlExpectation(int Orientation, long? FirstFrameOffset, string? IccSha256);
 
 // A read case of conformance/metadata. Expected maps "<group>:<tag>" to ExifTool's reading (a JSON object with val,
-// num, hex, id, fmt, or a bare value for ICC_Profile:SHA256 and MakerNotes:Vendor).
+// num, hex, id, fmt, or a bare value for ICC_Profile:SHA256 and MakerNotes:Vendor); Mwg maps "MWG:<tag>" to ExifTool's
+// MWG composites the same way; Orientation is the expected orientation of a HEIF or AVIF case.
 public sealed record MetadataReadCase(
     string Id,
     string File,
@@ -21,7 +22,9 @@ public sealed record MetadataReadCase(
     IReadOnlyDictionary<string, JsonElement> Expected,
     IReadOnlyList<MetadataExpectedWarning> Warnings,
     string? Exception,
-    MetadataJxlExpectation? Jxl = null
+    MetadataJxlExpectation? Jxl = null,
+    IReadOnlyDictionary<string, JsonElement>? Mwg = null,
+    int? Orientation = null
 );
 
 // The metadata read corpus (conformance/metadata) as its theories read it.
@@ -72,6 +75,13 @@ public sealed class MetadataCorpus
                     expected[tag.Name] = tag.Value.Clone();
             }
 
+            var mwg = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
+            if (row.TryGetProperty("mwg", out JsonElement mwgElement))
+            {
+                foreach (JsonProperty tag in mwgElement.EnumerateObject())
+                    mwg[tag.Name] = tag.Value.Clone();
+            }
+
             var warnings = new List<MetadataExpectedWarning>();
             if (row.TryGetProperty("warnings", out JsonElement warningsElement))
             {
@@ -98,7 +108,9 @@ public sealed class MetadataCorpus
                     expected,
                     warnings,
                     Text(row, "exception"),
-                    Jxl(row)
+                    Jxl(row),
+                    mwg,
+                    row.TryGetProperty("orientation", out JsonElement orientation) ? orientation.GetInt32() : null
                 )
             );
         }
