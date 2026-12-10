@@ -630,4 +630,87 @@ public class ImageInspectorTests
         Assert.False(inspector.ShowReadout);
         Assert.Equal("Pick an image", inspector.EmptyText);
     }
+
+    // ── Detail ──
+
+    [Fact]
+    public void TheVisibleRect_IsTheWholeImage_WhenItFits()
+    {
+        var inspector = WithImage(100, 50);
+
+        Assert.Equal(new RectD(0, 0, 100, 50), inspector.VisibleImageRect);
+    }
+
+    [Fact]
+    public void TheVisibleRect_IsThePartInTheCanvas_WhenZoomedIn()
+    {
+        var inspector = WithImage(100, 100);
+        inspector.Scale = 4f;
+
+        Assert.Equal(new RectD(25, 25, 50, 50), inspector.VisibleImageRect);
+    }
+
+    [Fact]
+    public void ADetailCoveringTheView_IsDrawnInsteadOfTheImage_OverItsPartOfIt()
+    {
+        var inspector = WithImage(100, 100);
+        inspector.Scale = 4f;
+        inspector.SetDetail(Solid(240, 240), 240, 240, new RectD(20, 20, 60, 60));
+
+        var image = Assert.Single(Paint(inspector).Images);
+
+        Assert.Equal((240, 240), (image.PixelWidth, image.PixelHeight));
+        Assert.Equal((-20f, -20f, 240f, 240f), (image.DestX, image.DestY, image.DestW, image.DestH));
+    }
+
+    [Fact]
+    public void ADetailThatNoLongerCoversTheView_LeavesTheImageDrawn()
+    {
+        var inspector = WithImage(100, 100);
+        inspector.Scale = 4f;
+        inspector.SetDetail(Solid(240, 240), 240, 240, new RectD(20, 20, 60, 60));
+        inspector.PanBy(-80f, 0f);
+
+        var image = Assert.Single(Paint(inspector).Images);
+
+        Assert.Equal((100, 100), (image.PixelWidth, image.PixelHeight));
+        Assert.True(inspector.HasDetail);
+    }
+
+    [Fact]
+    public void ANewImage_DropsTheDetail()
+    {
+        var inspector = WithImage(100, 100);
+        inspector.SetDetail(Solid(10, 10), 10, 10, new RectD(0, 0, 100, 100));
+
+        inspector.SetImage(Solid(4, 4), 4, 4);
+
+        Assert.False(inspector.HasDetail);
+        Assert.Null(inspector.DetailRect);
+    }
+
+    [Fact]
+    public void ClearDetail_AndClearImage_DropTheDetail()
+    {
+        var inspector = WithImage(100, 100);
+        inspector.SetDetail(Solid(10, 10), 10, 10, new RectD(0, 0, 100, 100));
+        inspector.ClearDetail();
+        Assert.False(inspector.HasDetail);
+
+        inspector.SetDetail(Solid(10, 10), 10, 10, new RectD(0, 0, 100, 100));
+        inspector.ClearImage();
+        Assert.False(inspector.HasDetail);
+    }
+
+    [Fact]
+    public void ADetail_WithoutAnImage_IsIgnored_AndOneTooSmallIsRefused()
+    {
+        var inspector = Make();
+        inspector.SetDetail(Solid(2, 2), 2, 2, new RectD(0, 0, 1, 1));
+        Assert.False(inspector.HasDetail);
+
+        inspector.SetImage(Solid(4, 4), 4, 4);
+        Assert.Throws<ArgumentException>(() => inspector.SetDetail(new byte[15], 2, 2, new RectD(0, 0, 1, 1)));
+        Assert.Throws<ArgumentOutOfRangeException>(() => inspector.SetDetail(Solid(2, 2), 2, 2, new RectD(0, 0, 0, 1)));
+    }
 }
