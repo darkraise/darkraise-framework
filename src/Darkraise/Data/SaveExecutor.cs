@@ -121,7 +121,13 @@ internal static class SaveExecutor
                 SavePhase phase =
                     progress.Phase == SavePhase.CommitAnswered && error.OutcomeUnknown ? SavePhase.CommitWritten : progress.Phase;
                 context.Connection.Log?.FailedOnce(error);
-                throw Failure(manager, error, EntriesOf(error, commands, chainAt, progress), SaveOutcome.Classify(phase, error));
+                throw Failure(
+                    manager,
+                    error,
+                    EntriesOf(error, commands, chainAt, progress),
+                    SaveOutcome.Classify(phase, error),
+                    transactionLost: user?.Transaction.IsLost == true
+                );
             }
         }
 
@@ -393,6 +399,13 @@ internal static class SaveExecutor
         Exception cause
     )
     {
+        // A transaction the server ended under the statement (MySQL's deadlock) holds no savepoint any more, and its driver
+        // refuses every command until the caller's rollback: nothing is sent, and that refusal is what the next command meets.
+        if (user.Transaction.IsLost)
+        {
+            user.PendingRelease = null;
+            return;
+        }
         try
         {
             await connection
@@ -776,15 +789,20 @@ internal static class SaveExecutor
         StateManager manager,
         DatabaseException cause,
         List<InternalEntry> entries,
-        (bool IsTransient, bool OutcomeUnknown) outcome
+        (bool IsTransient, bool OutcomeUnknown) outcome,
+        bool transactionLost
     )
     {
         string types = string.Join(", ", entries.Select(entry => entry.EntityType.DisplayName).Distinct());
         return new DbUpdateException(
             (
-                outcome.OutcomeUnknown
+                transactionLost
+                    ? $"The save of {Count(entries.Count)} ({types}) failed and the transaction was rolled back with it, or can "
+                        + "only be rolled back: nothing done in it can be committed, and it refuses every command until "
+                        + $"RollbackAsync is called: {cause.Message}"
+                : outcome.OutcomeUnknown
                     ? $"The save of {Count(entries.Count)} ({types}) failed, and whether it was written is unknown: {cause.Message}"
-                    : $"The save of {Count(entries.Count)} ({types}) failed and wrote nothing: {cause.Message}"
+                : $"The save of {Count(entries.Count)} ({types}) failed and wrote nothing: {cause.Message}"
             ) + manager.KeysOf(entries),
             [.. entries.Select(entry => entry.ToEntityEntry())],
             outcome.IsTransient,

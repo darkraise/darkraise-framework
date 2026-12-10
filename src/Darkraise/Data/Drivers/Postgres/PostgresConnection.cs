@@ -79,7 +79,7 @@ internal sealed class PostgresConnection : DatabaseConnection
     // How each statement of the pipeline in flight was sent, in order.
     internal List<StatementPlan> Plans => _plans;
 
-    internal bool IsBroken => _broken;
+    internal override bool IsBroken => _broken;
 
     internal bool IsClosed => Volatile.Read(ref _disposed) != 0;
 

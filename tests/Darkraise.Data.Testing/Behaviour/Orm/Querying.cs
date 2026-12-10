@@ -11,6 +11,44 @@ public static class Querying
 {
     private static IReadOnlyList<Patron> Rows => QuerySeed.Rows;
 
+    public static async Task Sees_uncommitted_rows(DatabaseServer server, CancellationToken cancellation)
+    {
+        await using QueryOracle oracle = await QueryOracle.CreateAsync(server, cancellation).ConfigureAwait(false);
+        await using QueryShop shop = oracle.Context();
+        await using IDbContextTransaction transaction = await shop
+            .Database.BeginTransactionAsync(cancellation)
+            .ConfigureAwait(false);
+        Patron added = oracle.Stored(Rows[0]);
+        added.Id = 99;
+        added.Name = "Uncommitted";
+        shop.Patrons.Add(added);
+        await shop.SaveChangesAsync(cancellation).ConfigureAwait(false);
+
+        List<Patron> found = await shop
+            .Patrons.AsNoTracking()
+            .Where(p => p.Id == 99)
+            .ToListAsync(cancellation)
+            .ConfigureAwait(false);
+        Check.Equal(1, found.Count, "rows the transaction inserted");
+        Check.Equal("Uncommitted", found[0].Name, "the uncommitted row's name");
+        Check.Equal(Rows.Count + 1, await shop.Patrons.CountAsync(cancellation).ConfigureAwait(false), "rows in the transaction");
+        await using (QueryShop other = oracle.Context())
+        {
+            Check.Equal(
+                0,
+                await other.Patrons.CountAsync(p => p.Id == 99, cancellation).ConfigureAwait(false),
+                "another context's rows"
+            );
+        }
+
+        await transaction.RollbackAsync(cancellation).ConfigureAwait(false);
+        Check.Equal(
+            0,
+            await shop.Patrons.CountAsync(p => p.Id == 99, cancellation).ConfigureAwait(false),
+            "rows after the rollback"
+        );
+    }
+
     public static async Task Operators_match_linq(DatabaseServer server, CancellationToken cancellation)
     {
         await using QueryOracle oracle = await QueryOracle.CreateAsync(server, cancellation).ConfigureAwait(false);

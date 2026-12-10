@@ -109,6 +109,85 @@ public static class RowVersions
         );
     }
 
+    // A43: inside a transaction at MySQL's default REPEATABLE READ a reload reads the transaction's snapshot, so the
+    // documented conflict loop does not converge; begun at READ COMMITTED, the reload sees the other session's row.
+    public static async Task Mysql_row_versions_reload_in_repeatable_read(DatabaseServer server, CancellationToken cancellation)
+    {
+        await using var scope = await ServerScope.OpenAsync(server, cancellation).ConfigureAwait(false);
+        await scope.ExecuteAsync(Table, cancellation).ConfigureAwait(false);
+        await scope.ExecuteAsync("INSERT INTO `Ticket` (`Id`, `Title`) VALUES (1, 'a')", cancellation).ConfigureAwait(false);
+
+        await using (var context = new TicketContext(scope.Options<TicketContext>()))
+        {
+            IDbContextTransaction transaction = await context.Database.BeginTransactionAsync(cancellation).ConfigureAwait(false);
+            await using (transaction.ConfigureAwait(false))
+            {
+                Ticket ticket = await FindAsync(context, cancellation).ConfigureAwait(false);
+                await ChangeElsewhereAsync(scope, "other", cancellation).ConfigureAwait(false);
+                ticket.Title = "mine";
+                await Check
+                    .ThrowsAsync<DbUpdateConcurrencyException>(
+                        () => context.SaveChangesAsync(cancellation),
+                        "a save over a row another session moved"
+                    )
+                    .ConfigureAwait(false);
+                await context.Entry(ticket).ReloadAsync(cancellation).ConfigureAwait(false);
+                Check.Equal((0u, "a"), (ticket.Version, ticket.Title), "the reload reads the transaction's snapshot");
+                ticket.Title = "mine";
+                await Check
+                    .ThrowsAsync<DbUpdateConcurrencyException>(
+                        () => context.SaveChangesAsync(cancellation),
+                        "the save after the reload in REPEATABLE READ"
+                    )
+                    .ConfigureAwait(false);
+                await transaction.RollbackAsync(cancellation).ConfigureAwait(false);
+            }
+        }
+        Check.Equal(
+            (1L, "other"),
+            await StoredAsync(scope, cancellation).ConfigureAwait(false),
+            "after the rolled back transaction"
+        );
+
+        await using (var context = new TicketContext(scope.Options<TicketContext>()))
+        {
+            IDbContextTransaction transaction = await context
+                .Database.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted, cancellation)
+                .ConfigureAwait(false);
+            await using (transaction.ConfigureAwait(false))
+            {
+                Ticket ticket = await FindAsync(context, cancellation).ConfigureAwait(false);
+                await ChangeElsewhereAsync(scope, "again", cancellation).ConfigureAwait(false);
+                ticket.Title = "mine";
+                await Check
+                    .ThrowsAsync<DbUpdateConcurrencyException>(
+                        () => context.SaveChangesAsync(cancellation),
+                        "a save over a row another session moved"
+                    )
+                    .ConfigureAwait(false);
+                await context.Entry(ticket).ReloadAsync(cancellation).ConfigureAwait(false);
+                Check.Equal((2u, "again"), (ticket.Version, ticket.Title), "the reload in READ COMMITTED sees the other row");
+                ticket.Title = "mine";
+                Check.Equal(1, await context.SaveChangesAsync(cancellation).ConfigureAwait(false), "the save after the reload");
+                await transaction.CommitAsync(cancellation).ConfigureAwait(false);
+            }
+        }
+        Check.Equal(
+            (3L, "mine"),
+            await StoredAsync(scope, cancellation).ConfigureAwait(false),
+            "after the committed transaction"
+        );
+    }
+
+    // Another session's ORM save of ticket 1, which moves its counter.
+    private static async Task ChangeElsewhereAsync(ServerScope scope, string title, CancellationToken cancellation)
+    {
+        await using var other = new TicketContext(scope.Options<TicketContext>());
+        Ticket ticket = await FindAsync(other, cancellation).ConfigureAwait(false);
+        ticket.Title = title;
+        await other.SaveChangesAsync(cancellation).ConfigureAwait(false);
+    }
+
     private static async Task<(long Version, string Title)> StoredAsync(ServerScope scope, CancellationToken cancellation)
     {
         IReadOnlyList<object?[]> rows = await scope

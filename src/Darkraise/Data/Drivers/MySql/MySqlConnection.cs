@@ -68,7 +68,7 @@ internal sealed class MySqlConnection : DatabaseConnection
 
     internal MySqlSourceOptions Options => _options;
 
-    internal bool IsBroken => _broken;
+    internal override bool IsBroken => _broken;
 
     internal bool IsClosed => Volatile.Read(ref _disposed) != 0;
 

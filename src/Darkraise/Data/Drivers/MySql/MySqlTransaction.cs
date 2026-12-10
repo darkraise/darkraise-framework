@@ -29,6 +29,8 @@ internal sealed class MySqlTransaction : DatabaseTransaction
 
     internal TransactionState State { get; }
 
+    internal override bool IsLost => State.State != TransactionState.Lost.None;
+
     // The prefix has not been sent: no command has run in the transaction yet.
     internal bool PrefixPending { get; private set; } = true;
 

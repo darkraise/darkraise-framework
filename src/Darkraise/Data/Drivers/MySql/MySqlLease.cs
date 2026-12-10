@@ -14,6 +14,8 @@ internal sealed class MySqlLease(MySqlConnection connection, ConnectionPool<MySq
 
     internal MySqlConnection Connection => connection;
 
+    internal override bool IsBroken => connection.IsBroken;
+
     public override DatabaseCommand CreateCommand(string sql)
     {
         CheckOpen();

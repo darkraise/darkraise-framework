@@ -2,6 +2,7 @@
 using System.Data;
 using Darkraise.Data.Drivers;
 using Darkraise.Data.Drivers.MySql;
+using Darkraise.Data.Testing.Behaviour.Orm;
 
 namespace Darkraise.Data.Testing.Behaviour.MySql;
 
@@ -135,7 +136,6 @@ public static class Transactions
         ArgumentNullException.ThrowIfNull(server);
         string suffix = Guid.NewGuid().ToString("N")[..12];
         string table = $"lost_{suffix}";
-        string locks = $"lost_locks_{suffix}";
         await using MySqlSource source = Source(server);
         DatabaseConnection connection = await source.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         DatabaseConnection other = await source.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
@@ -143,14 +143,11 @@ public static class Transactions
         await using (other.ConfigureAwait(false))
         {
             await connection
-                .ExecuteScriptAsync(
-                    $"CREATE TABLE {table} (id INT PRIMARY KEY); CREATE TABLE {locks} (id INT PRIMARY KEY, v INT); INSERT INTO {locks} VALUES (1, 0), (2, 0)",
-                    cancellationToken
-                )
+                .ExecuteScriptAsync($"CREATE TABLE {table} (id INT PRIMARY KEY)", cancellationToken)
                 .ConfigureAwait(false);
             try
             {
-                await DeadlockAsync(connection, other, table, locks, cancellationToken).ConfigureAwait(false);
+                await DeadlockAsync(server, cancellationToken).ConfigureAwait(false);
 
                 // A caller's ALTER TABLE commits the work before it and ends the transaction, alone or followed by INSERTs
                 // that run in a new implicit transaction.
@@ -305,7 +302,7 @@ public static class Transactions
             finally
             {
                 await connection
-                    .ExecuteScriptAsync($"DROP TABLE IF EXISTS {table}, {locks}", CancellationToken.None)
+                    .ExecuteScriptAsync($"DROP TABLE IF EXISTS {table}", CancellationToken.None)
                     .ConfigureAwait(false);
             }
         }
@@ -313,85 +310,118 @@ public static class Transactions
 
     // A12: the victim runs its batch inside a driver transaction as a save does (begin, batch, rollback on failure).
     // The other session is made the heavier transaction, so InnoDB picks the victim's.
-    private static async Task DeadlockAsync(
-        DatabaseConnection victim,
-        DatabaseConnection other,
-        string table,
-        string locks,
-        CancellationToken cancellationToken
-    )
+    // A39: the deadlock's victim is a context's save inside a user transaction. Its batch updates lock 1 and waits for
+    // lock 2, which the other session holds with 41 written rows; the other session's update of lock 1 closes the cycle,
+    // and InnoDB rolls back the lighter transaction, the save's.
+    private static async Task DeadlockAsync(DatabaseServer server, CancellationToken cancellationToken)
     {
-        DatabaseTransaction holder = await other
-            .BeginTransactionAsync(IsolationLevel.Unspecified, cancellationToken)
+        await using var scope = await ServerScope.OpenAsync(server, cancellationToken).ConfigureAwait(false);
+        await scope.ExecuteAsync("CREATE TABLE `LostRow` (`Id` int PRIMARY KEY)", cancellationToken).ConfigureAwait(false);
+        await scope
+            .ExecuteAsync("CREATE TABLE `LostLock` (`Id` int PRIMARY KEY, `V` int NOT NULL)", cancellationToken)
             .ConfigureAwait(false);
-        await using (holder.ConfigureAwait(false))
+        await scope.ExecuteAsync("INSERT INTO `LostLock` VALUES (1, 0), (2, 0)", cancellationToken).ConfigureAwait(false);
+        await using var context = new LostContext(scope.Options<LostContext>());
+        LostLock first =
+            await context.LostLock.FindAsync([1], cancellationToken).ConfigureAwait(false)
+            ?? throw new BehaviourFailedException("lock 1 is not found");
+        LostLock second =
+            await context.LostLock.FindAsync([2], cancellationToken).ConfigureAwait(false)
+            ?? throw new BehaviourFailedException("lock 2 is not found");
+
+        DatabaseConnection other = await scope.Source.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using (other.ConfigureAwait(false))
         {
-            DatabaseBatch heavy = other.CreateBatch();
-            for (int i = 0; i < 40; i++)
-            {
-                heavy.Add($"INSERT INTO {table} (id) VALUES (?)").Add(1000 + i);
-            }
-
-            heavy.Add($"UPDATE {locks} SET v = v + 1 WHERE id = ?").Add(2);
-            await heavy.ExecuteAsync(cancellationToken).ConfigureAwait(false);
-
-            DatabaseTransaction transaction = await victim
+            DatabaseTransaction holder = await other
                 .BeginTransactionAsync(IsolationLevel.Unspecified, cancellationToken)
                 .ConfigureAwait(false);
-            await using (transaction.ConfigureAwait(false))
+            await using (holder.ConfigureAwait(false))
             {
-                DatabaseBatch batch = victim.CreateBatch();
-                batch.Add($"UPDATE {locks} SET v = v + 1 WHERE id = ?").Add(1);
-                batch.Add($"INSERT INTO {table} (id) VALUES (?)").Add(500);
-                batch.Add($"UPDATE {locks} SET v = v + 1 WHERE id = ?").Add(2);
-                batch.Add($"INSERT INTO {table} (id) VALUES (?)").Add(501);
-                Task<long> blocked = batch.ExecuteAsync(cancellationToken).AsTask();
-                await Task.Delay(TimeSpan.FromSeconds(1), cancellationToken).ConfigureAwait(false);
-                await other
-                    .CreateCommand($"UPDATE {locks} SET v = v + 1 WHERE id = 1")
-                    .ExecuteAsync(cancellationToken)
-                    .ConfigureAwait(false);
+                DatabaseBatch heavy = other.CreateBatch();
+                for (int i = 0; i < 40; i++)
+                {
+                    heavy.Add("INSERT INTO `LostRow` (`Id`) VALUES (?)").Add(1000 + i);
+                }
 
-                DatabaseServerException deadlock = await Check
-                    .ThrowsAsync<DatabaseServerException>(() => blocked, "the victim's batch")
+                heavy.Add("UPDATE `LostLock` SET `V` = `V` + 1 WHERE `Id` = 2");
+                await heavy.ExecuteAsync(cancellationToken).ConfigureAwait(false);
+
+                IDbContextTransaction transaction = await context
+                    .Database.BeginTransactionAsync(cancellationToken)
                     .ConfigureAwait(false);
-                Check.Equal(1213, deadlock.ErrorNumber, "the victim's error number");
-                Check.Equal(2, deadlock.StatementIndex, "the victim's failing statement");
-                await Check
-                    .ThrowsAsync<InvalidOperationException>(
-                        () => victim.CreateCommand("SELECT 1").ExecuteAsync(cancellationToken).AsTask(),
-                        "a command after the deadlock"
-                    )
-                    .ConfigureAwait(false);
-                DatabaseException commit = await Check
-                    .ThrowsAsync<DatabaseException>(
-                        () => transaction.CommitAsync(cancellationToken).AsTask(),
-                        "the commit after the deadlock"
-                    )
-                    .ConfigureAwait(false);
-                Check.True(!commit.OutcomeUnknown, "the deadlock's commit failure has a known outcome");
-                Check.True(
-                    commit.Message.Contains("rolled back", StringComparison.Ordinal),
-                    "the commit says it was rolled back"
-                );
-                await transaction.RollbackAsync(cancellationToken).ConfigureAwait(false);
+                await using (transaction.ConfigureAwait(false))
+                {
+                    first.V = 1;
+                    second.V = 1;
+                    context.LostRow.AddRange(new LostRow { Id = 500 }, new LostRow { Id = 501 });
+                    Task<int> blocked = context.SaveChangesAsync(cancellationToken);
+                    await Task.Delay(TimeSpan.FromSeconds(1), cancellationToken).ConfigureAwait(false);
+                    await other
+                        .CreateCommand("UPDATE `LostLock` SET `V` = `V` + 1 WHERE `Id` = 1")
+                        .ExecuteAsync(cancellationToken)
+                        .ConfigureAwait(false);
+
+                    DbUpdateException failed = await Check
+                        .ThrowsAsync<DbUpdateException>(() => blocked, "the victim's save")
+                        .ConfigureAwait(false);
+                    Check.Equal(
+                        1213,
+                        (failed.InnerException as DatabaseServerException)?.ErrorNumber,
+                        "the victim's error number"
+                    );
+                    Check.True(
+                        failed.Message.Contains("the transaction was rolled back", StringComparison.Ordinal),
+                        $"the save says the transaction was rolled back: {failed.Message}"
+                    );
+                    await Check
+                        .ThrowsAsync<InvalidOperationException>(
+                            () => context.LostLock.AsNoTracking().ToListAsync(cancellationToken),
+                            "a query after the deadlock"
+                        )
+                        .ConfigureAwait(false);
+                    await Check
+                        .ThrowsAsync<InvalidOperationException>(
+                            () => context.SaveChangesAsync(cancellationToken),
+                            "a save after the deadlock"
+                        )
+                        .ConfigureAwait(false);
+                    await transaction.RollbackAsync(cancellationToken).ConfigureAwait(false);
+                }
+
+                await holder.RollbackAsync(cancellationToken).ConfigureAwait(false);
             }
-
-            await holder.RollbackAsync(cancellationToken).ConfigureAwait(false);
         }
 
-        Check.Equal(
-            1L,
-            await AutocommitAsync(victim, cancellationToken).ConfigureAwait(false),
-            "@@autocommit after the deadlock's rollback"
-        );
-        foreach (int id in new[] { 500, 501 })
+        IReadOnlyList<object?[]> victims = await scope
+            .ReadAsync("SELECT count(*) FROM `LostRow` WHERE `Id` IN (500, 501)", cancellationToken)
+            .ConfigureAwait(false);
+        Check.Equal(0L, (long)victims[0][0]!, "the victim's rows");
+        Check.Equal(4, await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false), "the save after the rollback");
+    }
+
+    public sealed class LostRow
+    {
+        public int Id { get; set; }
+    }
+
+    public sealed class LostLock
+    {
+        public int Id { get; set; }
+
+        public int V { get; set; }
+    }
+
+    public sealed class LostContext(DbContextOptions<LostContext> options) : DbContext(options)
+    {
+        public DbSet<LostRow> LostRow => Set<LostRow>();
+
+        public DbSet<LostLock> LostLock => Set<LostLock>();
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
-            Check.Equal(
-                0L,
-                await CountAsync(other, table, id, cancellationToken).ConfigureAwait(false),
-                $"the victim's row {id}"
-            );
+            ArgumentNullException.ThrowIfNull(modelBuilder);
+            modelBuilder.Entity<LostRow>(row => row.Property(r => r.Id).ValueGeneratedNever());
+            modelBuilder.Entity<LostLock>(row => row.Property(r => r.Id).ValueGeneratedNever());
         }
     }
 
