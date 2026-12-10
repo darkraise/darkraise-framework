@@ -271,6 +271,8 @@ class CiSummaryTests(unittest.TestCase):
             ("missing", os.path.join(self.dir, "missing.json")),
             ("not json", self.write_file("not-json.json", "{not json")),
             ("schema 2", self.write_file("schema-2.json", '{"schemaVersion": 2, "files": {}}')),
+            ("array", self.write_file("array.json", "[]")),
+            ("text count", self.write_file("text-count.json", '{"schemaVersion": 1, "files": {"A.cs": {"constant": "x"}}}')),
         )
         for index, (name, baseline) in enumerate(cases):
             with self.subTest(name):
