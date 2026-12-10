@@ -2,6 +2,7 @@ using Darkraise.AotTests;
 using Darkraise.AotTests.Modules;
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.Bmp;
+using Darkraise.Imaging.Codecs.Dds;
 using Darkraise.Imaging.Codecs.Jpeg;
 using Darkraise.Imaging.Codecs.Png;
 using Xunit;
@@ -94,7 +95,7 @@ public sealed class ModuleGuardTests
         Assert.Empty(ModuleGuard.UnlistedCodecs(codecs, CodecChecks.Codecs));
         Assert.Equal(
             ["Darkraise.Imaging.Codecs.Gif.GifCodec: no codec check lists this codec"],
-            ModuleGuard.UnlistedCodecs(codecs, [typeof(PngCodec), typeof(BmpCodec), typeof(JpegCodec)])
+            ModuleGuard.UnlistedCodecs(codecs, [typeof(PngCodec), typeof(BmpCodec), typeof(JpegCodec), typeof(DdsCodec)])
         );
     }
 
