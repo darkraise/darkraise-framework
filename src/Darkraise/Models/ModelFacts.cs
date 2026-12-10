@@ -11,6 +11,9 @@ namespace Darkraise.Models;
 /// <param name="Bounds">The world box of the drawn scene; empty when nothing is drawn.</param>
 public sealed record ModelFacts(long Vertices, long Triangles, int Materials, int Textures, ModelBounds Bounds)
 {
+    /// <summary>The bones: the distinct joint nodes of every skin.</summary>
+    public int Bones { get; init; }
+
     /// <summary>Counts <paramref name="model"/>.</summary>
     /// <param name="model">The model.</param>
     /// <param name="cancellationToken">Cancels the count.</param>
@@ -35,6 +38,9 @@ public sealed record ModelFacts(long Vertices, long Triangles, int Materials, in
             }
         }
 
-        return new ModelFacts(vertices, triangles, model.Materials.Count, model.Textures.Count, bounds);
+        return new ModelFacts(vertices, triangles, model.Materials.Count, model.Textures.Count, bounds)
+        {
+            Bones = model.Skins.SelectMany(skin => skin.Joints).Distinct().Count(),
+        };
     }
 }
