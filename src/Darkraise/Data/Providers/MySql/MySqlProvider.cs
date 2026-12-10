@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
 using Darkraise.Data.Drivers;
 using Darkraise.Data.Drivers.MySql;
 using Darkraise.Data.Sql;
@@ -36,4 +37,13 @@ internal sealed class MySqlProvider(MySqlSource source, bool managesDatabase = f
 
     /// <inheritdoc/>
     public override bool? SplitQuery { get; } = splitQuery;
+
+    // Per source, not per provider: every UseMySql(string) call on one connection string shares a source.
+    private static readonly ConditionalWeakTable<MySqlSource, MySqlServerSettings.Cache> Settings = new();
+
+    private readonly MySqlServerSettings.Cache settings = Settings.GetValue(source, static _ => new());
+
+    /// <inheritdoc/>
+    public override ValueTask CheckServerAsync(DatabaseConnection connection, CancellationToken cancellationToken) =>
+        settings.CheckAsync(connection, cancellationToken);
 }

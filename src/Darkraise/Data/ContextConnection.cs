@@ -2,6 +2,7 @@ using System.Data;
 using System.Diagnostics.CodeAnalysis;
 using Darkraise.Data.ChangeTracking;
 using Darkraise.Data.Drivers;
+using Darkraise.Data.Providers;
 using Darkraise.Data.Sql;
 
 namespace Darkraise.Data;
@@ -43,12 +44,22 @@ internal sealed class ContextConnection(DbContext context)
         }
         if (rented is not null)
             throw new InvalidOperationException("The context's connection is already rented by another operation.");
-        DatabaseSource source =
-            context.Options.Provider?.Source
+        DatabaseProvider provider =
+            context.Options.Provider
             ?? throw new InvalidOperationException(
                 "The context's options name no database provider; build them with a provider's Use method."
             );
-        DatabaseConnection opened = await source.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        DatabaseConnection opened = await provider.Source.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            // On the unlogged connection: the check is the provider's, not one of the operation's statements.
+            await provider.CheckServerAsync(opened, cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            await opened.DisposeAsync().ConfigureAwait(false);
+            throw;
+        }
         rented = Log is null ? opened : Log.Wrap(opened);
         return rented;
     }

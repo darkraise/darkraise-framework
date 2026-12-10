@@ -55,4 +55,13 @@ internal abstract class DatabaseProvider
     /// part of <see cref="ModelKey"/>; the query's shape holds it.
     /// </summary>
     public virtual bool? SplitQuery => null;
+
+    /// <summary>
+    /// Checks the server settings the provider depends on, on the connection a context rented for an operation, before
+    /// the operation's first statement; nothing by default.
+    /// </summary>
+    /// <param name="connection">The connection just rented from <see cref="Source"/>.</param>
+    /// <param name="cancellationToken">Cancels the check.</param>
+    /// <exception cref="InvalidOperationException">A setting the provider depends on is wrong.</exception>
+    public virtual ValueTask CheckServerAsync(DatabaseConnection connection, CancellationToken cancellationToken) => default;
 }
