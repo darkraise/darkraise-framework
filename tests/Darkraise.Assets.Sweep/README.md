@@ -47,7 +47,9 @@ folder or a manifest that cannot be used.
 ## Adding a format's reader
 
 A reader epic adds one line to `Readers.For`, mapping the format's id to a method that loads the file and throws when
-it does not load. The tests are in `tests/Darkraise.Tests/Assets/Sweep`.
+it does not load. The tests are in `tests/Darkraise.Tests/Assets/Sweep`. The sweep references core alone, so a format
+decoded only in Win32UI (MP3, through Media Foundation) has no reader here; an audio reader decodes every frame, since
+a decoder meets most malformed data only when it reaches it.
 
 ## Fixtures
 
