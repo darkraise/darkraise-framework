@@ -2,6 +2,7 @@ using Darkraise.Imaging;
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Svg;
 using Darkraise.IO;
 
 namespace Darkraise.Assets;
@@ -22,21 +23,26 @@ public sealed record ImageBatchResult
 /// <summary>
 /// Writes images as PNG files. The source is decoded again at its own depth: the file keeps straight alpha, and a
 /// source of more than 8 bits a sample is written at 16. A file is written beside its target and moved into place, so
-/// a failure leaves no partial file and an existing file is replaced only by a complete one.
+/// a failure leaves no partial file and an existing file is replaced only by a complete one. An SVG file is drawn by
+/// the rasteriser passed, at its intrinsic size up to <see cref="SvgMaxSide"/>; without one it fails as unreadable.
 /// </summary>
 public static class ImageExport
 {
+    /// <summary>The longest side an SVG file is drawn at for export: 4,096 pixels.</summary>
+    public const int SvgMaxSide = 4_096;
+
     /// <summary>Writes frame <paramref name="frame"/> of the image at <paramref name="sourcePath"/> to <paramref name="targetPath"/>.</summary>
     public static void WritePng(
         CodecRegistry codecs,
         string sourcePath,
         int frame,
         string targetPath,
+        ISvgRasterizer? svgRasterizer = null,
         CancellationToken cancellationToken = default
     )
     {
         ArgumentNullException.ThrowIfNull(targetPath);
-        using PixelBuffer image = Decode(codecs, sourcePath, frame, cancellationToken);
+        using PixelBuffer image = Decode(codecs, sourcePath, frame, svgRasterizer, cancellationToken);
         Write(codecs, image, targetPath, cancellationToken);
     }
 
@@ -48,6 +54,7 @@ public static class ImageExport
         int frame,
         IReadOnlyList<RectI> cuts,
         IReadOnlyList<string> targetPaths,
+        ISvgRasterizer? svgRasterizer = null,
         CancellationToken cancellationToken = default
     )
     {
@@ -56,7 +63,7 @@ public static class ImageExport
         if (cuts.Count != targetPaths.Count)
             throw new ArgumentException("Each cut needs one target.", nameof(targetPaths));
 
-        using PixelBuffer image = Decode(codecs, sourcePath, frame, cancellationToken);
+        using PixelBuffer image = Decode(codecs, sourcePath, frame, svgRasterizer, cancellationToken);
         int pixelBytes = image.Format.SampleType == SampleType.UInt8 ? 4 : 8;
         int stride = image.GetStride(0);
         for (int i = 0; i < cuts.Count; i++)
@@ -111,6 +118,7 @@ public static class ImageExport
         IReadOnlyList<AssetEntry> entries,
         string outputFolder,
         IProgress<int>? progress = null,
+        ISvgRasterizer? svgRasterizer = null,
         CancellationToken cancellationToken = default
     )
     {
@@ -133,7 +141,7 @@ public static class ImageExport
 
                     try
                     {
-                        WritePng(codecs, entries[i].Path, 0, targets[i]);
+                        WritePng(codecs, entries[i].Path, 0, targets[i], svgRasterizer);
                         written++;
                     }
                     catch (Exception exception) when (IsImageFailure(exception))
@@ -171,16 +179,58 @@ public static class ImageExport
         return folder + Path.GetFileNameWithoutExtension(relativePath[(slash + 1)..]) + ".png";
     }
 
-    private static PixelBuffer Decode(CodecRegistry codecs, string sourcePath, int frame, CancellationToken cancellationToken)
+    private static PixelBuffer Decode(
+        CodecRegistry codecs,
+        string sourcePath,
+        int frame,
+        ISvgRasterizer? svgRasterizer,
+        CancellationToken cancellationToken
+    )
     {
         ArgumentNullException.ThrowIfNull(codecs);
         ArgumentNullException.ThrowIfNull(sourcePath);
+        if (SvgDocument.IsSvgPath(sourcePath))
+            return DrawSvg(sourcePath, frame, svgRasterizer, cancellationToken);
+
         DecodeLimits limits = ImagePreviewProvider.DefaultLimits;
         string extension = Path.GetExtension(sourcePath);
         using IByteSource source = ByteSource.FromFile(sourcePath);
         ImageInfo info = codecs.Identify(source, limits, extension, cancellationToken);
         PixelFormat target = info.BitsPerSample > 8 ? PixelFormat.Rgba16 : PixelFormat.Rgba8;
         return codecs.DecodeToBuffer(source, frame, limits, target, extension, cancellationToken);
+    }
+
+    private static PixelBuffer DrawSvg(
+        string sourcePath,
+        int frame,
+        ISvgRasterizer? svgRasterizer,
+        CancellationToken cancellationToken
+    )
+    {
+        ArgumentOutOfRangeException.ThrowIfNotEqual(frame, 0);
+        if (svgRasterizer is null)
+            throw new FileFormatException(SvgPreviewProvider.NoRasterizerMessage);
+
+        byte[] document = SvgPreviewProvider.ReadDocument(sourcePath);
+        SvgDocumentInfo info = SvgDocument.Read(document, cancellationToken);
+        using PixelBuffer drawn = svgRasterizer.Rasterize(
+            document,
+            info,
+            SvgRasterRequest.Whole(info, SvgMaxSide),
+            cancellationToken
+        );
+        PixelBuffer straight = PixelBuffer.Allocate(drawn.Width, drawn.Height, PixelFormat.Rgba8);
+        PixelConverter.ConvertRows(
+            drawn.Format,
+            drawn.GetPlane(0).Span,
+            drawn.GetStride(0),
+            PixelFormat.Rgba8,
+            straight.GetPlane(0).Span,
+            straight.GetStride(0),
+            drawn.Width,
+            drawn.Height
+        );
+        return straight;
     }
 
     internal static void Write(CodecRegistry codecs, PixelBuffer image, string targetPath, CancellationToken cancellationToken)
