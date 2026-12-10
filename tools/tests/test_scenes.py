@@ -580,6 +580,67 @@ class ScenesBudgetProposeTests(unittest.TestCase):
         self.assertIn("usage:", result.stderr)
 
 
+class ScenesBudgetScriptTests(StubDotnetTestCase):
+    def setUp(self):
+        super().setUp()
+        self.results = os.path.join(self.temp.name, "results.jsonl")
+        self.budgets = os.path.join(self.temp.name, "budgets.json")
+        with open(self.budgets, "w", encoding="utf-8", newline="\n") as f:
+            json.dump(budgets(ceiling=10.0, goal=8.0), f, indent=2)
+        self.env["DARKRAISE_SCENES_BUDGETS"] = self.budgets
+        self.env["DARKRAISE_SCENES_RESULTS"] = self.results
+
+    def write(self, name, document):
+        path = os.path.join(self.temp.name, name)
+        with open(path, "w", encoding="utf-8", newline="\n") as f:
+            json.dump(document, f, indent=2)
+        return path
+
+    def test_budget_from_file(self):
+        result = self.run_script("--budget", "--from", self.write("within.json", report()))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(result.stdout.rstrip("\n").endswith("budget: within"), result.stdout)
+
+        over = with_median(report(), "grid-sort-100k", "frame", 10.5)
+        result = self.run_script("--budget", "--from", self.write("over.json", over))
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertTrue(result.stdout.rstrip("\n").endswith("budget: over 1"), result.stdout)
+
+        jit = report()
+        jit["build"] = "jit"
+        result = self.run_script("--budget", "--from", self.write("jit.json", jit))
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("budget refused: ", result.stderr)
+        self.assertFalse(os.path.exists(self.log), "dotnet was called")
+
+    def test_budget_usage(self):
+        path = self.write("report.json", report())
+        repeated = "--budget runs every scene at its default frame count"
+        rows = (
+            (["--from", path], "--from FILE needs --keep or --budget"),
+            (["--keep", "--budget", "--from", path], "--keep and --budget cannot be combined"),
+            (["--keep", "--budget"], "--keep and --budget cannot be combined"),
+            (["--budget", "cards-50"], repeated),
+            (["--budget", "--frames", "3"], repeated),
+            (["--budget", "--jit"], repeated),
+        )
+        for args, text in rows:
+            with self.subTest(args=args):
+                result = self.run_script(*args)
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertIn(text, result.stderr)
+        self.env.pop("GITHUB_ACTIONS", None)
+        result = self.run_script("--budget")
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("--budget needs --machine NAME", result.stderr)
+        if os.name != "nt":
+            result = self.run_script("--budget", "--machine", "x")
+            self.assertEqual(result.returncode, 2, result.stderr)
+            self.assertIn("scenes=true", result.stderr)
+        self.assertFalse(os.path.exists(self.results), "the results file was created")
+        self.assertFalse(os.path.exists(self.log), "dotnet was called")
+
+
 HOSTED_BUDGETS = os.path.join(ROOT, "tests", "Darkraise.Win32UI.Scenes", "budgets.json")
 HOSTED_RESULTS = os.path.join(ROOT, "tests", "Darkraise.Win32UI.Scenes", "results.jsonl")
 FAMILY_25_MODEL_1 = "AMD64 Family 25 Model 1 Stepping 1, AuthenticAMD"

@@ -33,3 +33,39 @@ With `DARKRAISE_SCENES_HEADER_ONLY=1` the runner accepts its arguments, prints t
 and exits 0; it opens no window and writes no JSON, even with `--json`. `--list` and a bad argument behave as without
 the variable. It exists for the suite's child-process test (`ScenesProcessTests`), which runs where no window can
 open.
+
+## Budgets
+
+`budgets.json` holds a budget for each machine that keeps reports in `results.jsonl`; today that is only `hosted`,
+the GitHub-hosted Windows runner. Each machine has `goals`, a set of ceilings per processor under `processors` (keyed by
+the report's `processor` string), and a `fallback` set used when the report's processor has none. Two counters are
+budgeted: the median `frame` time of every scene, and the median `action` time of `cards-50`, `code-edit-10mb` and
+`grid-sort-100k`.
+
+- A **ceiling** is enforced: a median above it fails the check. Each one is the highest median of that counter across
+  the kept reports its set names, plus 20%, rounded up to 0.1 ms.
+- A **goal** is reported, never enforced: 16.7 ms (one frame at 60 Hz) for every counter, and 100 ms for the
+  `grid-sort-100k` action.
+- `lines` names the lines of `results.jsonl` a set's ceilings came from, counted from 1. A set reads only its own
+  lines, so a report appended later changes no ceiling.
+
+`python3 tools/scenes/budget.py check <report.json> [--budgets FILE]` judges one report: it prints each counter's
+median against its ceiling and goal, then `goals: met` or `goals: missed <n>` and `budget: within` or
+`budget: over <n>`, and exits 0 within every ceiling, 1 over one or more, 2 for a refused report or budgets file.
+`python3 tools/scenes/budget.py propose results.jsonl --machine NAME [--from-line N]` prints the sets the kept lines
+of one machine give, from line N on: one per processor with at least two lines, and the fallback over every line.
+
+`tools/scenes.sh --budget --machine NAME` runs every scene at its default frame count and checks the report;
+`tools/scenes.sh --budget --from FILE` checks a downloaded `scenes-report` on any system.
+
+**A new machine or processor.** Keep at least two whole default runs on it (`tools/scenes.sh --keep`), run `propose`,
+and copy its set into `budgets.json` (with `goals` for a new machine) in a commit the owner approved. Until then a
+known machine's report on a new processor is judged against the fallback.
+
+**A report over its ceiling on unchanged code.** Dispatch the scenes again. An over report is not kept unless the
+owner rules it the new baseline, and only the owner raises a ceiling. A processor whose reports exceed the fallback
+gets its own set from two kept reports and `propose`, approved by the owner. The merge gate's rerun rule is its own
+(R8).
+
+**A ceiling coming down.** After a scene gets faster, keep runs of the faster commit, run
+`propose --from-line <the first of them>`, and lower the ceilings it gives in a commit the owner approved.
