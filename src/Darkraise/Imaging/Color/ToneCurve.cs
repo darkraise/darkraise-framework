@@ -41,6 +41,8 @@ internal sealed class GammaToneCurve : ToneCurve
         _inverse = 1f / gamma;
     }
 
+    public float Gamma => _gamma;
+
     // MathF.Pow(0, x) is 0 and MathF.Pow of a negative base is NaN, so the guard is about the
     // negatives an out-of-gamut matrix produces, not about zero.
     public override float ToLinear(float encoded) => encoded <= 0f ? 0f : MathF.Pow(encoded, _gamma);

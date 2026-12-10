@@ -6,6 +6,7 @@ using Darkraise.Imaging.Editor.Controls;
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Export;
 using Darkraise.Imaging.Pixels;
+using Darkraise.Imaging.Resampling;
 using Darkraise.Imaging.Transforms;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Controls.LayoutPrimitives;

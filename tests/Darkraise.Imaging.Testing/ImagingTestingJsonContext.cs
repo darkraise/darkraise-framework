@@ -94,6 +94,56 @@ public sealed record EncodeCaseRow(
 
 public sealed record EncodeMetadataRow(string? Exif, string? Xmp, string? Icc, string? Iptc);
 
+// conformance/icc/cases.json; nullable so IccCorpus.Load names a missing field.
+public sealed record IccCasesFile(
+    int SchemaVersion,
+    Dictionary<string, Dictionary<string, double>>? Tolerances,
+    IccCaseRow[]? Cases,
+    IccExcludedRow[]? Excluded,
+    IccMalformedRow[]? Malformed
+);
+
+public sealed record IccCaseRow(
+    string? Id,
+    string? Source,
+    string? Target,
+    string? Intent,
+    bool? Bpc,
+    string? SourceFormat,
+    string? TargetFormat,
+    string? Path,
+    string? Samples,
+    string? Expected,
+    string? Fast8Class
+);
+
+public sealed record IccExcludedRow(string? Id, string? Reason);
+
+public sealed record IccMalformedRow(string? File, string? Exception);
+
+// conformance/resample/cases.json; nullable so ResampleCorpus.Load names a missing field.
+public sealed record ResampleCasesFile(
+    int SchemaVersion,
+    Dictionary<string, double>? Tolerances,
+    ResampleCaseRow[]? Cases,
+    ResampleExcludedRow[]? Excluded
+);
+
+public sealed record ResampleCaseRow(
+    string? Id,
+    string? Source,
+    string? Filter,
+    bool? LinearLight,
+    string? Format,
+    ResampleSizeRow? SourceSize,
+    ResampleSizeRow? TargetSize,
+    string? Expected
+);
+
+public sealed record ResampleSizeRow(int? Width, int? Height);
+
+public sealed record ResampleExcludedRow(string? Id, string? Reason);
+
 [JsonSourceGenerationOptions(
     PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
     ReadCommentHandling = JsonCommentHandling.Skip
@@ -102,4 +152,6 @@ public sealed record EncodeMetadataRow(string? Exif, string? Xmp, string? Icc, s
 [JsonSerializable(typeof(RegisterFile))]
 [JsonSerializable(typeof(ConformanceManifestFile))]
 [JsonSerializable(typeof(EncodeManifestFile))]
+[JsonSerializable(typeof(IccCasesFile))]
+[JsonSerializable(typeof(ResampleCasesFile))]
 public sealed partial class ImagingTestingJsonContext : JsonSerializerContext;

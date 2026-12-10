@@ -1,10 +1,13 @@
 using System.Collections.Immutable;
+using System.Security.Cryptography;
 using Darkraise.Imaging.Codecs.Tiff;
 using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Diagnostics;
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Export;
 using Darkraise.Imaging.Pixels;
+using Darkraise.Imaging.Resampling;
+using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Transforms;
 using Xunit;
 
@@ -232,6 +235,80 @@ public sealed class ExportPresetStoreTests
         {
             if (Directory.Exists(dir))
                 Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    // The bytes each filter's resize exported before the engine's kernels moved onto the shared table, recorded with
+    // the kernels as they then were.
+    private static readonly (string Filter, string Sha256)[] PinnedResizes =
+    [
+        ("Nearest", "73b028f2d479cf143ab4c6ac54b151299c74e4c7554ca44200420219ee984c7f"),
+        ("Bilinear", "eeb580be4572fb38568343df87ed8b35bb10806c398d1a71083e4496e3285ca1"),
+        ("Bicubic", "852147c8d2e47ac45277285a5c09e3d4b34a72a528a96894423b6ad6f4f03076"),
+        ("Lanczos3", "1e8af205829fab2a33beab0dbf0d0bd9128174ad7d79722f1c64d909ba6bd446"),
+    ];
+
+    // Lanczos3 is the one kernel that calls the platform's sine, whose last bit differs between C runtimes and moves
+    // a rounded sample: its hash holds on Linux, where it was recorded. Windows pins its own Lanczos3 export
+    // (ExportGoldens.json, png8-lanczos-long-edge-100).
+    private static bool PinHolds(string filter) => filter != "Lanczos3" || OperatingSystem.IsLinux();
+
+    private static string PresetNaming(string filter) =>
+        $$$"""{"presets":[{"name":"resized","settings":{"format":"png","options":{"kind":"png","depth":"Bpc8","alpha":true},"resize":{"axis":"LongEdge","value":40,"filter":"{{{filter}}}"},"metadata":"StripAll","colorMode":"KeepWorkingProfile"}}]}""";
+
+    [Fact]
+    public async Task Filters_round_trip_by_name()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var dir = new PresetDir();
+        var store = new ExportPresetStore(dir.Presets);
+        var service = new ExportService(TestEngines.Registry, new ColorEngine(), TestEngines.Text);
+        var revision = ExportBaselineTests.Patterned();
+        var expected = new List<string>();
+        var actual = new List<string>();
+        var exports = new HashSet<string>();
+        try
+        {
+            foreach (var (filter, sha256) in PinnedResizes)
+            {
+                File.WriteAllText(dir.Presets, PresetNaming(filter));
+                var preset = Assert.Single(store.Load());
+                Assert.Equal(
+                    new ResizeOnExport(ResizeAxis.LongEdge, 40, Enum.Parse<ResampleFilter>(filter)),
+                    preset.Settings.Resize
+                );
+                string path = Path.Combine(dir.Dir, $"{filter}.png");
+                await service.ExportAsync(revision, path, preset.Settings, null, ct);
+                string exported = Convert.ToHexStringLower(SHA256.HashData(await File.ReadAllBytesAsync(path, ct)));
+                exports.Add(exported);
+                if (!PinHolds(filter))
+                    continue;
+                expected.Add($"{filter} {sha256}");
+                actual.Add($"{filter} {exported}");
+            }
+        }
+        finally
+        {
+            revision.Release();
+        }
+        Assert.Equal(expected, actual);
+        Assert.Equal(PinnedResizes.Length, exports.Count);
+
+        foreach (var filter in new[] { ResampleFilter.Box, ResampleFilter.Mitchell })
+        {
+            var preset = new ExportPreset(
+                filter.ToString(),
+                new ExportSettings(
+                    "png",
+                    new PngOptions(PixelDepthOption.Bpc8, Alpha: true),
+                    new ResizeOnExport(ResizeAxis.LongEdge, 40, filter),
+                    MetadataPolicy.StripAll,
+                    ExportColorMode.KeepWorkingProfile
+                )
+            );
+            store.Save([preset]);
+            Assert.Contains($"\"filter\":\"{filter}\"", File.ReadAllText(dir.Presets), StringComparison.Ordinal);
+            Assert.Equal(preset, Assert.Single(store.Load()));
         }
     }
 

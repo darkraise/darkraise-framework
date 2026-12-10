@@ -1,6 +1,7 @@
 using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Testing;
 using Xunit;
+using PixelFormat = Darkraise.Imaging.Pixels.PixelFormat;
 
 namespace Darkraise.Imaging.Tests.Color;
 
@@ -96,9 +97,7 @@ public sealed class IccProfileRegistryTests
         using var engine = new ColorEngine();
         var registered = engine.RegisterProfile(IccTestProfiles.SRgb());
 
-        var transform = engine.GetTransform(
-            new ColorTransformKey(registered.Id, ColorProfile.DisplayP3.Id, PixelLayout.Bgra8Straight)
-        );
+        var transform = engine.GetTransform(new ColorTransformKey(registered.Id, ColorProfile.DisplayP3.Id, PixelFormat.Bgra8));
 
         // Registered sRGB to Display P3 is a real conversion, so it must not collapse to identity.
         Assert.False(transform.IsIdentity);
