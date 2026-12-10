@@ -406,6 +406,12 @@ internal sealed record ParameterPlan(ParameterKey Key, ValueTransform Transform,
     /// <summary>Whether a collection's null elements are written as NULL elements instead of removed.</summary>
     public bool KeepsNullElements { get; init; }
 
+    /// <summary>
+    /// For a collection written as one placeholder per element, how many it writes: its non-null elements, then the last
+    /// one again until this many are written. Zero for a collection written as one array.
+    /// </summary>
+    public int PaddedLength { get; init; }
+
     /// <summary>The <see cref="DateTimeKind"/> the compared column takes; null when the value is compared with no column.</summary>
     public DateTimeKind? ColumnKind { get; init; }
 
@@ -539,6 +545,8 @@ internal sealed record ParameterPlan(ParameterKey Key, ValueTransform Transform,
         object? value = ValueOf(slotValues);
         if (Entity is { } entity && value is not null)
             entity.WriteProperty(value, Property, writer);
+        else if (IsCollection && PaddedLength > 0)
+            WritePadded(writer, AsCollection(value), sensitive);
         else if (IsCollection)
             WriteArray(writer, AsCollection(value), sensitive);
         else if (value is null && IsRawHole)
@@ -548,6 +556,42 @@ internal sealed record ParameterPlan(ParameterKey Key, ValueTransform Transform,
         else
             ToScalar(Apply(value, sensitive)).WriteTo(writer);
     }
+
+    /// <summary>How many non-null elements the collection holds: the placeholders it needs when written one per element.</summary>
+    /// <param name="slotValues">The query's slot values.</param>
+    public int Length(ReadOnlySpan<object?> slotValues)
+    {
+        int length = 0;
+        foreach (object? item in AsCollection(ValueOf(slotValues)))
+        {
+            if (item is not null)
+                length++;
+        }
+        return length;
+    }
+
+    private void WritePadded(ParameterWriter writer, IEnumerable items, bool sensitive)
+    {
+        ScalarValue last = default;
+        int written = 0;
+        foreach (object? item in items)
+        {
+            if (item is null)
+                continue;
+            if (written == PaddedLength)
+                throw ChangedLength();
+            last = ToScalar(Apply(item, sensitive));
+            last.WriteTo(writer);
+            written++;
+        }
+        if (written == 0)
+            throw ChangedLength();
+        for (; written < PaddedLength; written++)
+            last.WriteTo(writer);
+    }
+
+    private InvalidOperationException ChangedLength() =>
+        new($"{Source}: the collection changed while the query was being sent, so Contains cannot be translated.");
 
     private object? ValueOf(ReadOnlySpan<object?> slotValues) =>
         Key.Slot == ParameterKey.ModuleSlot ? ModuleValue : slotValues[Key.Slot];

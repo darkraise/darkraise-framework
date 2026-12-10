@@ -131,7 +131,7 @@ internal sealed class QueryExecutor(DbContext context)
             if (text.ClaimCollectionWarning())
                 logger.Warning(text.CollectionWarning!);
         }
-        return text;
+        return text.HasLists ? PaddedLists.Finish(text, slots, context.Options.Provider!.Dialect) : text;
     }
 
     /// <summary>The shaper of <paramref name="text"/>'s elements and the shaping context of this context.</summary>
@@ -282,7 +282,10 @@ internal sealed class QueryExecutor(DbContext context)
             translated.InPlaceholderOrder(generated),
             BulkResult.Instance,
             translated.PagingWarning
-        );
+        )
+        {
+            Lists = generated.Lists,
+        };
     }
 
     private TranslatedQuery Translated(ShapeKey key, ulong[] pattern, SqlDialect dialect) =>
@@ -306,17 +309,19 @@ internal sealed class QueryExecutor(DbContext context)
         if (translated.Split is { } splitting)
         {
             List<(string, IReadOnlyList<ParameterPlan>)> statements = [];
+            List<IReadOnlyList<SqlListHole>> lists = [];
             foreach ((SelectExpression select, _) in splitting.Statements)
             {
                 GeneratedQuery statement = dialect.Generate(select);
                 statements.Add((statement.Sql, translated.InPlaceholderOrder(statement)));
+                lists.Add(statement.Lists);
             }
             var splitShaper = new SplitShaper(
                 splitting.Root,
                 (EntityProjection)translated.Projection,
                 [.. splitting.Statements.Select(statement => statement.Plan)]
             );
-            split = new SplitText(statements, splitShaper);
+            split = new SplitText(statements, splitShaper) { Lists = lists.Any(list => list.Count > 0) ? lists : [] };
         }
         bool uncomposedRaw = translated.Select.Source is SqlRawSource && !translated.Composed;
         object shaper = terminal switch
@@ -341,6 +346,7 @@ internal sealed class QueryExecutor(DbContext context)
             IncludeWarning = translated.IncludeWarning,
             CollectionWarning = translated.CollectionWarning,
             Split = split,
+            Lists = generated.Lists,
         };
     }
 

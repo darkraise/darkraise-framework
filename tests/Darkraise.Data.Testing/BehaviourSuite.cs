@@ -212,12 +212,14 @@ public static class BehaviourSuite
         Test(ContextSavingServerAcceptance.a35_a_deferred_violation_and_a_skipped_insert_fail_a_one_statement_save, "postgres"),
         Neutral(Behaviour.Orm.Querying.Operators_match_linq),
         Neutral(Behaviour.Orm.Querying.Wrapped_queries_match_linq),
-        Test(Querying.Null_semantics_match_linq, "postgres"),
+        Neutral(Behaviour.Orm.Querying.Null_semantics_match_linq),
+        Neutral(Behaviour.Orm.Querying.Contains_lists),
+        Neutral(Behaviour.Orm.Querying.Captured_value_twice),
         Neutral(Behaviour.Orm.Querying.Negative_paging),
         Test(Querying.Sees_uncommitted_rows, "postgres"),
         Neutral(Behaviour.Orm.Querying.Repeated_closures_match_linq),
         Neutral(Behaviour.Orm.QueryingValues.Strings_match_linq),
-        Test(QueryingValues.Collections_match_linq, "postgres"),
+        Neutral(Behaviour.Orm.QueryingValues.Collections_match_linq),
         Neutral(Behaviour.Orm.QueryingValues.Enums_match_linq),
         Neutral(Behaviour.Orm.QueryingValues.Casts_on_the_server),
         Neutral(Behaviour.Orm.QueryingValues.Decimal_comparison),
@@ -233,7 +235,7 @@ public static class BehaviourSuite
         Test(ReadmeQueries.Subqueries, "postgres"),
         Test(ReadmeQueries.Bulk, "postgres"),
         Neutral(Behaviour.Orm.LinqQueriesServerAcceptance.a2_every_operator_group_returns_what_linq_to_objects_returns),
-        Test(LinqQueriesServerAcceptance.a3_null_semantics_follow_linq_to_objects, "postgres"),
+        Neutral(Behaviour.Orm.LinqQueriesServerAcceptance.a3_null_semantics_follow_linq_to_objects),
         Neutral(
             Behaviour.Orm.LinqQueriesServerAcceptance.a6_one_closure_applied_twice_and_two_closures_of_one_lambda_return_linq_rows
         ),
@@ -250,9 +252,8 @@ public static class BehaviourSuite
         Neutral(
             Behaviour.Orm.LinqQueriesServerAcceptance.a23_string_members_match_linq_to_objects_including_wildcards_and_whitespace
         ),
-        Test(
-            LinqQueriesServerAcceptance.a24_contains_over_every_collection_form_returns_what_linq_to_objects_returns,
-            "postgres"
+        Neutral(
+            Behaviour.Orm.LinqQueriesServerAcceptance.a24_contains_over_every_collection_form_returns_what_linq_to_objects_returns
         ),
         Neutral(Behaviour.Orm.LinqQueriesServerAcceptance.a25_enum_comparisons_return_the_right_rows),
         Neutral(

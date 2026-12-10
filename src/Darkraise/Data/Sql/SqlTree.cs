@@ -426,4 +426,20 @@ internal sealed record DeleteExpression(SqlTable Table, string Alias)
 
 /// <summary>A statement's text and its placeholders: placeholder <c>$i+1</c> is <c>Placeholders[i]</c>.</summary>
 [Experimental("DRDATA001")]
-internal sealed record GeneratedQuery(string Sql, IReadOnlyList<SqlParameter> Placeholders);
+internal sealed record GeneratedQuery(string Sql, IReadOnlyList<SqlParameter> Placeholders)
+{
+    /// <summary>
+    /// The list placeholders of a dialect that writes a list as one placeholder per element, in text order: the text is a
+    /// template until <see cref="SqlDialect.FinishLists"/> writes each list for its length. Empty otherwise.
+    /// </summary>
+    public IReadOnlyList<SqlListHole> Lists { get; init; } = [];
+}
+
+/// <summary>A list <c>Contains</c> in a template text (owner decision 5: a padded <c>IN</c> list).</summary>
+/// <param name="Placeholder">The index, among the text's placeholders, of the list's own.</param>
+/// <param name="ItemHoles">
+/// How many placeholders the compared item holds: those just before <paramref name="Placeholder"/>, dropped with the item
+/// when the list is empty.
+/// </param>
+[Experimental("DRDATA001")]
+internal sealed record SqlListHole(int Placeholder, int ItemHoles);

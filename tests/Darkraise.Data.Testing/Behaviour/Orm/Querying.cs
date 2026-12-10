@@ -433,6 +433,226 @@ public static class Querying
         );
     }
 
+    public static async Task Null_semantics_match_linq(DatabaseServer server, CancellationToken cancellation)
+    {
+        await using QueryOracle oracle = await QueryOracle.CreateAsync(server, cancellation).ConfigureAwait(false);
+        await using QueryShop shop = oracle.Context();
+        IQueryable<Patron> patrons = shop.Patrons;
+        string? noName = null;
+        decimal? noDiscount = null;
+        string?[] withNull = ["Eve", null];
+        string?[] withoutNull = ["Eve", "a%b"];
+
+        // Two nullable columns.
+        QueryOracle.SameRows(
+            Ids(Rows.Where(p => p.Nickname == p.Alias)),
+            await IdsAsync(patrons.Where(p => p.Nickname == p.Alias), cancellation).ConfigureAwait(false),
+            "== between two nullable columns"
+        );
+        QueryOracle.SameRows(
+            Ids(Rows.Where(p => p.Nickname != p.Alias)),
+            await IdsAsync(patrons.Where(p => p.Nickname != p.Alias), cancellation).ConfigureAwait(false),
+            "!= between two nullable columns"
+        );
+
+        // A null parameter.
+        QueryOracle.SameRows(
+            Ids(Rows.Where(p => p.Discount == noDiscount)),
+            await IdsAsync(patrons.Where(p => p.Discount == noDiscount), cancellation).ConfigureAwait(false),
+            "== a null decimal?"
+        );
+        QueryOracle.SameRows(
+            Ids(Rows.Where(p => p.Nickname != noName)),
+            await IdsAsync(patrons.Where(p => p.Nickname != noName), cancellation).ConfigureAwait(false),
+            "!= a null string"
+        );
+        QueryOracle.SameRows(
+            Ids(Rows.Where(p => p.Name == noName)),
+            await IdsAsync(patrons.Where(p => p.Name == noName), cancellation).ConfigureAwait(false),
+            "a required column == a null string"
+        );
+
+        // Negations and ordering comparisons over a nullable column.
+        QueryOracle.SameRows(
+            Ids(Rows.Where(p => !(p.Nickname == "Eve"))),
+            await IdsAsync(patrons.Where(p => !(p.Nickname == "Eve")), cancellation).ConfigureAwait(false),
+            "! over == with a nullable column"
+        );
+        QueryOracle.SameRows(
+            Ids(Rows.Where(p => !(p.Discount > 1m))),
+            await IdsAsync(patrons.Where(p => !(p.Discount > 1m)), cancellation).ConfigureAwait(false),
+            "! over > with a nullable column"
+        );
+        QueryOracle.SameRows(
+            Ids(Rows.Where(p => p.Discount < 1m)),
+            await IdsAsync(patrons.Where(p => p.Discount < 1m), cancellation).ConfigureAwait(false),
+            "< with a nullable column"
+        );
+
+        // All over rows with NULLs.
+        Check.Equal(
+            Rows.All(p => p.Discount >= 0m),
+            await patrons.AllAsync(p => p.Discount >= 0m, cancellation).ConfigureAwait(false),
+            "AllAsync of >= over a nullable column"
+        );
+        Check.Equal(
+            Rows.All(p => p.Nickname != "zzz"),
+            await patrons.AllAsync(p => p.Nickname != "zzz", cancellation).ConfigureAwait(false),
+            "AllAsync of != over a nullable column"
+        );
+        Check.Equal(
+            Rows.All(p => p.Nickname == p.Alias || p.Nickname != p.Alias),
+            await patrons.AllAsync(p => p.Nickname == p.Alias || p.Nickname != p.Alias, cancellation).ConfigureAwait(false),
+            "AllAsync of == or != between two nullable columns"
+        );
+
+        // ?: over a nullable test, and a projected predicate.
+        QueryOracle.SameRows(
+            Ids(Rows.Where(p => (p.Discount > 1m ? p.Age : -p.Age) > 0)),
+            await IdsAsync(patrons.Where(p => (p.Discount > 1m ? p.Age : -p.Age) > 0), cancellation).ConfigureAwait(false),
+            "?: with a nullable test"
+        );
+        QueryOracle.SameRows(
+            Rows.Select(p => p.Nickname == p.Alias ? 1 : 0),
+            await patrons.Select(p => p.Nickname == p.Alias ? 1 : 0).ToListAsync(cancellation).ConfigureAwait(false),
+            "projected ?: over two nullable columns"
+        );
+        QueryOracle.SameRows(
+            Rows.Select(p => p.Discount > 1m),
+            await patrons.Select(p => p.Discount > 1m).ToListAsync(cancellation).ConfigureAwait(false),
+            "projected comparison with a nullable column"
+        );
+
+        // Contains with and without a null element.
+        QueryOracle.SameRows(
+            Ids(Rows.Where(p => withNull.Contains(p.Nickname))),
+            await IdsAsync(patrons.Where(p => withNull.Contains(p.Nickname)), cancellation).ConfigureAwait(false),
+            "Contains with a null element"
+        );
+        QueryOracle.SameRows(
+            Ids(Rows.Where(p => !withNull.Contains(p.Nickname))),
+            await IdsAsync(patrons.Where(p => !withNull.Contains(p.Nickname)), cancellation).ConfigureAwait(false),
+            "!Contains with a null element over NULL rows"
+        );
+        QueryOracle.SameRows(
+            Ids(Rows.Where(p => !withoutNull.Contains(p.Nickname))),
+            await IdsAsync(patrons.Where(p => !withoutNull.Contains(p.Nickname)), cancellation).ConfigureAwait(false),
+            "!Contains with no null element over NULL rows"
+        );
+
+        // NULL placement in orderings (decision 16): the string order itself follows the server's collation, so only
+        // the positions of the NULL rows are compared for Nickname.
+        QueryOracle.SameOrder(
+            NullIds(Rows.OrderBy(p => p.Nickname).ThenBy(p => p.Id)),
+            NullIds(await patrons.OrderBy(p => p.Nickname).ThenBy(p => p.Id).ToListAsync(cancellation).ConfigureAwait(false)),
+            "NULL Nicknames ascending"
+        );
+        QueryOracle.SameOrder(
+            NullIds(Rows.OrderByDescending(p => p.Nickname).ThenBy(p => p.Id)),
+            NullIds(
+                await patrons.OrderByDescending(p => p.Nickname).ThenBy(p => p.Id).ToListAsync(cancellation).ConfigureAwait(false)
+            ),
+            "NULL Nicknames descending"
+        );
+        QueryOracle.SameOrder(
+            Ids(Rows.OrderBy(p => p.Discount).ThenBy(p => p.Id)),
+            await IdsAsync(patrons.OrderBy(p => p.Discount).ThenBy(p => p.Id), cancellation).ConfigureAwait(false),
+            "a nullable decimal ascending"
+        );
+        QueryOracle.SameOrder(
+            Ids(Rows.OrderByDescending(p => p.Discount).ThenBy(p => p.Id)),
+            await IdsAsync(patrons.OrderByDescending(p => p.Discount).ThenBy(p => p.Id), cancellation).ConfigureAwait(false),
+            "a nullable decimal descending"
+        );
+        QueryOracle.SameOrder(
+            Ids(Rows.OrderBy(p => p.Rank).ThenBy(p => p.Id)),
+            await IdsAsync(patrons.OrderBy(p => p.Rank).ThenBy(p => p.Id), cancellation).ConfigureAwait(false),
+            "a nullable integer enum ascending"
+        );
+    }
+
+    // Every length from 0 to 1,024 (MySQL pads each to a power of two, PostgreSQL sends one array): lists with and without
+    // nulls over a nullable and a non-nullable column, negated, two lists in one query, and a bulk delete.
+    public static async Task Contains_lists(DatabaseServer server, CancellationToken cancellation)
+    {
+        await using QueryOracle oracle = await QueryOracle.CreateAsync(server, cancellation).ConfigureAwait(false);
+        await using QueryShop shop = oracle.Context();
+        IQueryable<Patron> patrons = shop.Patrons.AsNoTracking();
+        int[] seeded = [.. Rows.Select(p => p.Id)];
+        string[] names = [.. Rows.Select(p => p.Nickname ?? p.Name).Distinct()];
+        for (int length = 0; length <= 1024; length++)
+        {
+            // Every other element names a seeded row, so the lengths match different rows.
+            int[] ids = [.. Enumerable.Range(0, length).Select(i => i % 2 == 0 ? seeded[i / 2 % seeded.Length] : -i)];
+            string?[] withNulls = [.. Enumerable.Range(0, length).Select(i => i % 3 == 2 ? null : names[i % names.Length])];
+            string?[] withoutNulls = [.. withNulls.Where(name => name is not null)];
+            int[] ages = [.. Enumerable.Range(0, length / 3).Select(i => Rows[i % Rows.Count].Age + (i % 2))];
+            string what = $"a list of {length}";
+
+            QueryOracle.SameRows(
+                Ids(Rows.Where(p => ids.Contains(p.Id))),
+                await IdsAsync(patrons.Where(p => ids.Contains(p.Id)), cancellation).ConfigureAwait(false),
+                what + " over Id"
+            );
+            QueryOracle.SameRows(
+                Ids(Rows.Where(p => withNulls.Contains(p.Nickname))),
+                await IdsAsync(patrons.Where(p => withNulls.Contains(p.Nickname)), cancellation).ConfigureAwait(false),
+                what + " with nulls over Nickname"
+            );
+            QueryOracle.SameRows(
+                Ids(Rows.Where(p => !withoutNulls.Contains(p.Nickname))),
+                await IdsAsync(patrons.Where(p => !withoutNulls.Contains(p.Nickname)), cancellation).ConfigureAwait(false),
+                what + " without nulls, negated, over Nickname"
+            );
+            QueryOracle.SameRows(
+                Ids(Rows.Where(p => withNulls.Contains(p.Name))),
+                await IdsAsync(patrons.Where(p => withNulls.Contains(p.Name)), cancellation).ConfigureAwait(false),
+                what + " with nulls over Name"
+            );
+            QueryOracle.SameRows(
+                Ids(Rows.Where(p => ids.Contains(p.Id) || ages.Contains(p.Age))),
+                await IdsAsync(patrons.Where(p => ids.Contains(p.Id) || ages.Contains(p.Age)), cancellation)
+                    .ConfigureAwait(false),
+                what + " and a list of " + ages.Length
+            );
+        }
+
+        int[] doomed = [.. seeded.Where((_, i) => i % 3 == 0), -1, -2];
+        int deleted = await shop.Patrons.Where(p => doomed.Contains(p.Id)).ExecuteDeleteAsync(cancellation).ConfigureAwait(false);
+        Check.Equal(Rows.Count(p => doomed.Contains(p.Id)), deleted, "rows the list deleted");
+        QueryOracle.SameRows(
+            Ids(Rows.Where(p => !doomed.Contains(p.Id))),
+            await IdsAsync(patrons, cancellation).ConfigureAwait(false),
+            "rows after the delete"
+        );
+    }
+
+    // One captured value, and one captured list, each used twice: MySQL binds a placeholder per occurrence.
+    public static async Task Captured_value_twice(DatabaseServer server, CancellationToken cancellation)
+    {
+        await using QueryOracle oracle = await QueryOracle.CreateAsync(server, cancellation).ConfigureAwait(false);
+        await using QueryShop shop = oracle.Context();
+        IQueryable<Patron> patrons = shop.Patrons;
+        int bound = Rows[Rows.Count / 2].Age;
+        int[] ids = [.. Rows.Where((_, i) => i % 2 == 0).Select(p => p.Age)];
+
+        QueryOracle.SameRows(
+            Ids(Rows.Where(p => p.Age >= bound && p.Units < bound + p.Age)),
+            await IdsAsync(patrons.Where(p => p.Age >= bound && p.Units < bound + p.Age), cancellation).ConfigureAwait(false),
+            "a value compared twice"
+        );
+        QueryOracle.SameRows(
+            Rows.Where(p => p.Age != bound).Select(p => p.Age - bound),
+            await patrons.Where(p => p.Age != bound).Select(p => p.Age - bound).ToListAsync(cancellation).ConfigureAwait(false),
+            "a value in the projection and the filter"
+        );
+        QueryOracle.SameRows(
+            Ids(Rows.Where(p => ids.Contains(p.Age) || ids.Contains(p.Id))),
+            await IdsAsync(patrons.Where(p => ids.Contains(p.Age) || ids.Contains(p.Id)), cancellation).ConfigureAwait(false),
+            "a list tested twice"
+        );
+    }
+
     private static Expression<Func<Patron, bool>> AgeAbove(int min) => p => p.Age > min;
 
     private static IEnumerable<int> Ids(IEnumerable<Patron> rows) => rows.Select(p => p.Id);
