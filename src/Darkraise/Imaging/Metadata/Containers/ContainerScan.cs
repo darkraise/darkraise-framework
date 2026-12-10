@@ -124,6 +124,16 @@ internal sealed class BlockCollector(IByteSource source, MetadataReadOptions opt
         }
     }
 
+    // An EXIF model the adapter assembled itself (a TIFF-family file, CR3's CMT boxes, RW2's JpgFromRaw), with the
+    // block ToBlocks carries for it.
+    public void SetExif(ExifData? exif, byte[]? stored)
+    {
+        _exif = exif;
+        _storedExif = stored;
+    }
+
+    public void AddThumbnail(EmbeddedThumbnail thumbnail) => _thumbnails.Add(thumbnail);
+
     public void AddXmp(byte[] packet, long offset) => AddXmp(packet, [], offset);
 
     // A JPEG's main packet and its extended-XMP chunks; the joined packet is what ToBlocks carries.
@@ -232,7 +242,7 @@ internal sealed class BlockCollector(IByteSource source, MetadataReadOptions opt
             _xmp,
             _iptc,
             _icc,
-            _thumbnails,
+            _thumbnails.OrderBy(t => t.Offset).ToList(),
             Warnings,
             new ImageMetadata(_storedIcc, _storedExif, _storedXmp, _storedIptc)
         );

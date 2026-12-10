@@ -18,7 +18,19 @@ public sealed class MetadataReadConformanceTests
 {
     private static readonly Lazy<MetadataCorpus> Corpus = new(MetadataCorpus.Load);
 
-    private static readonly HashSet<string> Containers = new(StringComparer.Ordinal) { "jpeg", "png", "webp", "gif" };
+    private static readonly HashSet<string> Containers = new(StringComparer.Ordinal)
+    {
+        "jpeg",
+        "png",
+        "webp",
+        "gif",
+        "tiff",
+        "cr3",
+        "raf",
+    };
+
+    // ExifTool's maker-note groups that are not a vendor's name: an ARW's SR2Private directory is Sony's.
+    private static readonly Dictionary<string, string> VendorGroups = new(StringComparer.Ordinal) { ["SR2"] = "Sony" };
 
     // ExifTool's XMP group names and the namespaces they stand for.
     private static readonly Dictionary<string, string> XmpNamespaces = new(StringComparer.Ordinal)
@@ -106,6 +118,7 @@ public sealed class MetadataReadConformanceTests
     [InlineData("png-full")]
     [InlineData("webp-full")]
     [InlineData("gif-xmp")]
+    [InlineData("raf-trimmed")]
     [InlineData("bad-xmp-xml")]
     public void ToBlocks_returns_stored_bytes(string id)
     {
@@ -240,17 +253,22 @@ public sealed class MetadataReadConformanceTests
     private static void CheckTag(MetadataSet set, IByteSource source, string tag, JsonElement expected)
     {
         string group = tag[..tag.IndexOf(':', StringComparison.Ordinal)];
-        if (NotModelled.Contains(tag) || OtherGroups.Contains(group))
+        if (NotModelled.Contains(tag) || OtherGroups.Contains(group) || IsLaterIfd(group))
             return;
+
+        if (group.StartsWith("SubIFD", StringComparison.Ordinal))
+        {
+            CheckExif(set, source, tag, group, expected);
+            return;
+        }
 
         switch (group)
         {
-            case "IFD0" or "ExifIFD" or "GPS" or "InteropIFD":
+            case "IFD0" or "IFD1" or "ExifIFD" or "GPS" or "InteropIFD":
                 CheckExif(set, source, tag, group, expected);
                 break;
             case "MakerNotes":
-                Assert.True(set.Exif?.MakerNote is not null, $"{tag}: no maker note");
-                Assert.Equal(expected.GetString(), set.Exif.MakerNote.Vendor.ToString(), StringComparer.OrdinalIgnoreCase);
+                CheckMakerNote(set, source, tag, expected.GetString()!);
                 break;
             case "IPTC":
                 CheckIptc(set, tag, expected);
@@ -266,23 +284,76 @@ public sealed class MetadataReadConformanceTests
         }
     }
 
+    // A multi-page TIFF's IFDs after IFD1 are not read (spec §3).
+    private static bool IsLaterIfd(string group) =>
+        group.StartsWith("IFD", StringComparison.Ordinal)
+        && int.TryParse(group.AsSpan(3), NumberStyles.None, CultureInfo.InvariantCulture, out int index)
+        && index >= 2;
+
+    private static void CheckMakerNote(MetadataSet set, IByteSource source, string tag, string group)
+    {
+        string vendor = VendorGroups.GetValueOrDefault(group, group);
+
+        // A DNG keeps the camera's maker note inside DNGPrivateData, which the model carries as an IFD0 entry: Adobe's
+        // MakN wrapper, or the vendor's own note header (a Pentax in-camera DNG).
+        if (set.Exif is { MakerNote: null } exif && exif.Ifd0.Find(ExifTags.DngPrivateData) is { } privateData)
+        {
+            string head = Encoding.Latin1.GetString(
+                privateData.ReadValue(source).AsSpan(0, Math.Min(10, (int)privateData.Count))
+            );
+            Assert.True(
+                head.StartsWith("Adobe\0MakN", StringComparison.Ordinal)
+                    || head.StartsWith(vendor, StringComparison.OrdinalIgnoreCase),
+                $"{tag}: DNGPrivateData holds no {vendor} maker note"
+            );
+            return;
+        }
+
+        Assert.True(set.Exif?.MakerNote is not null, $"{tag}: no maker note");
+        Assert.Equal(vendor, set.Exif.MakerNote.Vendor.ToString(), StringComparer.OrdinalIgnoreCase);
+    }
+
     private static void CheckExif(MetadataSet set, IByteSource source, string tag, string group, JsonElement expected)
     {
+        // ExifTool's extracted images (ThumbnailImage, PreviewImage, JpgFromRaw) are the thumbnail listing's bytes;
+        // its ThumbnailTIFF is built from an IFD's strips, not stored.
+        if (expected.GetProperty("id").ValueKind == JsonValueKind.String)
+        {
+            if (expected.GetProperty("id").GetString() == "Exif-ThumbnailTIFF")
+                return;
+            string text = expected.GetProperty("val").GetString()!;
+            Assert.StartsWith("base64:", text, StringComparison.Ordinal);
+            byte[] image = Convert.FromBase64String(text["base64:".Length..]);
+            Assert.True(set.Thumbnails.Any(t => t.ReadBytes(source).AsSpan().SequenceEqual(image)), $"{tag}: not listed");
+            return;
+        }
+
         ExifDirectory? directory = group switch
         {
             "IFD0" => set.Exif?.Ifd0,
+            "IFD1" => set.Exif?.Ifd1,
             "ExifIFD" => set.Exif?.ExifIfd,
             "GPS" => set.Exif?.Gps,
-            _ => set.Exif?.Interop,
+            "InteropIFD" => set.Exif?.Interop,
+            _ => SubIfd(set.Exif, group),
         };
         Assert.True(directory is not null, $"{tag}: no {group}");
         ExifEntry? entry = directory.Find((ushort)expected.GetProperty("id").GetInt32());
         Assert.True(entry is not null, $"{tag}: no entry");
         byte[] value = entry.IsDeferred ? entry.ReadValue(source) : entry.Value.ToArray();
-        Assert.Equal(
-            expected.GetProperty("hex").GetString(),
-            string.Join(' ', value.Select(b => b.ToString("x2", CultureInfo.InvariantCulture)))
-        );
+
+        // ExifTool prints no hex for some files (BigTIFF): its -n value is compared instead.
+        if (!expected.TryGetProperty("hex", out JsonElement hex))
+        {
+            JsonElement plain = expected.TryGetProperty("num", out JsonElement num) ? num : expected.GetProperty("val");
+            Assert.Equal(
+                plain.ValueKind == JsonValueKind.String ? plain.GetString() : plain.GetRawText(),
+                Text(entry, value, set.Exif!.ByteOrder == ExifByteOrder.LittleEndian)
+            );
+            return;
+        }
+
+        Assert.Equal(hex.GetString(), string.Join(' ', value.Select(b => b.ToString("x2", CultureInfo.InvariantCulture))));
 
         if (tag is "GPS:GPSLatitude" or "GPS:GPSLongitude" && expected.TryGetProperty("num", out JsonElement degrees))
         {
@@ -302,6 +373,45 @@ public sealed class MetadataReadConformanceTests
             }
             Assert.InRange(actual, degrees.GetDouble() - 1e-9, degrees.GetDouble() + 1e-9);
         }
+    }
+
+    // ExifTool names IFD0's SubIFDs SubIFD, SubIFD1, SubIFD2, ...
+    private static ExifDirectory? SubIfd(ExifData? exif, string group)
+    {
+        int index = group == "SubIFD" ? 0 : int.Parse(group.AsSpan("SubIFD".Length), CultureInfo.InvariantCulture);
+        return exif is not null && index < exif.SubIfds.Count ? exif.SubIfds[index] : null;
+    }
+
+    // ExifTool's -n text of an ASCII or integer value: the string, or the numbers separated by spaces.
+    private static string Text(ExifEntry entry, byte[] value, bool little)
+    {
+        int size = entry.Type switch
+        {
+            1 or 6 => 1,
+            3 or 8 => 2,
+            4 or 9 or 13 => 4,
+            16 or 17 or 18 => 8,
+            2 => 0,
+            _ => throw new InvalidDataException($"type {entry.Type} has no plain text form"),
+        };
+        if (size == 0)
+            return Encoding.UTF8.GetString(value).TrimEnd('\0');
+
+        var numbers = new List<string>();
+        for (int at = 0; at + size <= value.Length; at += size)
+        {
+            ReadOnlySpan<byte> field = value.AsSpan(at, size);
+            ulong n = size switch
+            {
+                1 => field[0],
+                2 => little ? BinaryPrimitives.ReadUInt16LittleEndian(field) : BinaryPrimitives.ReadUInt16BigEndian(field),
+                4 => little ? BinaryPrimitives.ReadUInt32LittleEndian(field) : BinaryPrimitives.ReadUInt32BigEndian(field),
+                _ => little ? BinaryPrimitives.ReadUInt64LittleEndian(field) : BinaryPrimitives.ReadUInt64BigEndian(field),
+            };
+            numbers.Add(n.ToString(CultureInfo.InvariantCulture));
+        }
+
+        return string.Join(' ', numbers);
     }
 
     private static void CheckIptc(MetadataSet set, string tag, JsonElement expected)

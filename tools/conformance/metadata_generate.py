@@ -51,6 +51,9 @@ VENDOR_RAWS = {"canon": "raw-cr2", "nikon": "raw-nef", "sony": "raw-arw", "fujif
                "olympus": "raw-orf", "panasonic": "raw-rw2", "pentax": "raw-pef"}
 TRIMMED_RAWS = ("dng", "cr2", "cr3", "nef", "arw", "raf", "orf", "rw2", "pef")
 RAW_CONTAINERS = {"cr3": "cr3", "raf": "raf"}
+# ToBlocks lays a TIFF raw's EXIF out under a new base: the ORF's old-style Olympus note counts its offsets from the
+# TIFF header and its values lie outside it, so the module leaves it out with a warning (spec §3, A6).
+TRIMMED_WARNINGS = {"orf": [{"kind": "Exif", "exceptionType": "MalformedFileException"}]}
 
 TEXT = "Hồ Tây at dawn – café"
 EXIF_TAGS = [
@@ -458,7 +461,8 @@ def build_cases(g):
         with open(raws["raw-" + kind], "rb") as f:
             data = f.read()
         trimmed = trim_raw(kind, data)
-        g.add(f"{kind}-trimmed", g.case_file(f"{kind}-trimmed", kind, data=trimmed), RAW_CONTAINERS.get(kind, "tiff"))
+        g.add(f"{kind}-trimmed", g.case_file(f"{kind}-trimmed", kind, data=trimmed), RAW_CONTAINERS.get(kind, "tiff"),
+              warnings=TRIMMED_WARNINGS.get(kind))
 
     limit_cases(g, jpeg_full, tiff_full, heic_full)
     malformed_cases(g, jpeg_full, tiff_full, heic_full, png, box_xyb, webp)

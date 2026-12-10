@@ -35,13 +35,28 @@ internal sealed class JpegContainer : IMetadataContainer
     public ContainerScan Read(IByteSource source, MetadataReadOptions options, CancellationToken cancellationToken)
     {
         var collector = new BlockCollector(source, options, cancellationToken);
+        var scan = Collect(source, 0, source.Length, collector, options, cancellationToken);
+        return collector.Scan(Id, scan);
+    }
+
+    // Walks the JPEG that occupies [start, end) of the source (a whole file, or a raw's embedded JPEG) and adds its
+    // blocks to the collector; every offset stays absolute in the source.
+    internal static JpegScan Collect(
+        IByteSource source,
+        long start,
+        long end,
+        BlockCollector collector,
+        MetadataReadOptions options,
+        CancellationToken cancellationToken
+    )
+    {
         Span<byte> soi = stackalloc byte[2];
-        if (source.ReadAt(0, soi) != 2 || soi[0] != 0xFF || soi[1] != 0xD8)
+        if (end - start < 2 || source.ReadAt(start, soi) != 2 || soi[0] != 0xFF || soi[1] != 0xD8)
         {
-            throw new MalformedFileException("The JPEG has no SOI marker.");
+            throw new MalformedFileException($"The JPEG at {start} has no SOI marker.");
         }
 
-        var (segments, scanStart) = Walk(source, options, collector, cancellationToken);
+        var (segments, scanStart) = Walk(source, start, end, options, collector, cancellationToken);
         JpegSegment? mpf = null;
         JpegSegment? xmp = null;
         bool exifSeen = false;
@@ -123,7 +138,7 @@ internal sealed class JpegContainer : IMetadataContainer
             JoinPhotoshop(collector, photoshop);
         }
 
-        return collector.Scan(Id, new JpegScan(segments, mpf, scanStart));
+        return new JpegScan(segments, mpf, scanStart);
     }
 
     public MakerNoteOutcome? Rewrite(
@@ -138,6 +153,8 @@ internal sealed class JpegContainer : IMetadataContainer
     // The segments up to the first SOS or EOI. A broken segment ends the walk with a Container warning (lenient).
     private static (List<JpegSegment> Segments, long ScanStart) Walk(
         IByteSource source,
+        long start,
+        long end,
         MetadataReadOptions options,
         BlockCollector collector,
         CancellationToken cancellationToken
@@ -145,13 +162,13 @@ internal sealed class JpegContainer : IMetadataContainer
     {
         var segments = new List<JpegSegment>();
         Span<byte> header = stackalloc byte[4];
-        long position = 2;
+        long position = start + 2;
         try
         {
             while (true)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                if (source.ReadAt(position, header[..2]) != 2)
+                if (position + 2 > end || source.ReadAt(position, header[..2]) != 2)
                 {
                     throw new MalformedFileException($"The JPEG ends at {position} before its first SOS marker.");
                 }
@@ -166,7 +183,7 @@ internal sealed class JpegContainer : IMetadataContainer
                 while (header[1] == 0xFF)
                 {
                     position++;
-                    if (source.ReadAt(position, header[..2]) != 2)
+                    if (position + 2 > end || source.ReadAt(position, header[..2]) != 2)
                     {
                         throw new MalformedFileException($"The JPEG ends at {position} inside a marker.");
                     }
@@ -190,7 +207,7 @@ internal sealed class JpegContainer : IMetadataContainer
                 }
 
                 int length = BinaryPrimitives.ReadUInt16BigEndian(header[2..]);
-                if (length < 2 || position + 2 + length > source.Length)
+                if (length < 2 || position + 2 + length > end)
                 {
                     throw new MalformedFileException(
                         $"The JPEG segment 0x{code:X2} at {marker} declares {length} bytes, past the end of the file."
