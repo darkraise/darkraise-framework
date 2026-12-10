@@ -337,7 +337,7 @@ public static class Saving
         Check.Equal(version, stamp.Version, $"Version {when}");
     }
 
-    internal static async Task<T> ScalarAsync<T>(
+    private static async Task<T> ScalarAsync<T>(
         ServerScope scope,
         string sql,
         Func<RowReader, T> read,

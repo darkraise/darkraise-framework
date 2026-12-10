@@ -89,7 +89,8 @@ public sealed class MySqlSaveTests
         // MySQL refuses a bare default on a TEXT, BLOB or JSON column: those take an expression default.
         Assert.Equal(
             "CREATE TABLE `Memo` (`Remark` longtext NOT NULL DEFAULT ('none'), `Notes` mediumblob DEFAULT (0x00), "
-                + "`Doc` json DEFAULT ('{}'), `Level` int NOT NULL DEFAULT 5, `Name` varchar(20) DEFAULT 'x')",
+                + "`Doc` json DEFAULT ('{}'), `Level` int NOT NULL DEFAULT 5, `Name` varchar(20) DEFAULT 'x', "
+                + "`Stamp` datetime(6) NOT NULL DEFAULT (UTC_TIMESTAMP(6)), `Ref` char(36) DEFAULT (UUID()))",
             MySqlSqlDialect.Instance.Generate(
                 new CreateTableOperation(
                     new SqlTable(null, "Memo"),
@@ -99,11 +100,51 @@ public sealed class MySqlSaveTests
                         new DdlColumn("Doc", "json", Nullable: true, Identity: false, DefaultSql: "'{}'"),
                         new DdlColumn("Level", "int", Nullable: false, Identity: false, DefaultSql: "5"),
                         new DdlColumn("Name", "varchar(20)", Nullable: true, Identity: false, DefaultSql: "'x'"),
+                        new DdlColumn("Stamp", "datetime(6)", Nullable: false, Identity: false, DefaultSql: "UTC_TIMESTAMP(6)"),
+                        new DdlColumn("Ref", "char(36)", Nullable: true, Identity: false, DefaultSql: "UUID()"),
                     ],
                     null
                 )
             )
         );
+    }
+
+    [Fact]
+    public async Task Update_read_back_finds_its_row_by_the_key_parameter()
+    {
+        var source = new ScriptedSource(
+            ScriptStep.Rows(
+                new StatementResult(1),
+                new StatementResult(
+                    0,
+                    [
+                        [2L],
+                    ]
+                )
+            ),
+            ScriptStep.Ok()
+        );
+        await using var context = new MySqlSaveContext(Scripted.Options<MySqlSaveContext>(source, mySql: true));
+        var counter = new Counter
+        {
+            Id = 3,
+            Label = "a",
+            Version = 1,
+        };
+        context.Attach(counter);
+        counter.Label = "b";
+
+        Assert.Equal(1, await context.SaveChangesAsync());
+
+        Assert.Equal(
+            [
+                ["BEGIN", "UPDATE `Counter` SET `Label` = ? WHERE `Id` = ?", "SELECT `Version` FROM `Counter` WHERE `Id` = ?"],
+                ["COMMIT"],
+            ],
+            source.Sent
+        );
+        Assert.Equal([(ScalarKind.Int32, (object?)3)], source.Parameters[1]);
+        Assert.Equal(2L, counter.Version);
     }
 
     [Fact]
@@ -206,6 +247,15 @@ public sealed class Badge
     public string? Remark { get; set; }
 }
 
+public sealed class Counter
+{
+    public int Id { get; set; }
+
+    public string Label { get; set; } = "";
+
+    public long Version { get; set; }
+}
+
 public sealed class Shelf
 {
     public int Id { get; set; }
@@ -241,6 +291,11 @@ public sealed class MySqlSaveContext(DbContextOptions options) : DbContext(optio
             badge.HasKey(b => b.Code);
             badge.Property(b => b.Code).ValueGeneratedNever();
             badge.Property(b => b.Remark).HasDefaultValueSql("'none'");
+        });
+        modelBuilder.Entity<Counter>(counter =>
+        {
+            counter.Property(c => c.Id).ValueGeneratedNever();
+            counter.Property(c => c.Version).ValueGeneratedOnAddOrUpdate().HasDefaultValueSql("1");
         });
         modelBuilder.Entity<Shelf>().HasMany(s => s.Books).WithOne(b => b.Shelf).HasForeignKey(b => b.ShelfId);
     }
