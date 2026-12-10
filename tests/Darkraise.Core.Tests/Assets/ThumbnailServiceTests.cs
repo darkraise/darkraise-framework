@@ -97,6 +97,19 @@ public sealed class ThumbnailServiceTests : IDisposable
         result.Pixels!.Dispose();
     }
 
+    [Fact]
+    public async Task AddAssets_AlsoPreviewsModels()
+    {
+        var container = new ServiceContainer();
+        container.AddAssets();
+        AssetEntry entry = _folder.Write("a.obj", "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n"u8.ToArray(), AssetKind.Model);
+
+        ThumbnailResult result = await container.GetRequiredService<ThumbnailService>().GetThumbnailAsync(entry, 16);
+
+        Assert.True(result.Success, result.FailureReason);
+        result.Pixels!.Dispose();
+    }
+
     private sealed class FaultyPreviewProvider(string fault) : IAssetPreviewProvider
     {
         public bool CanPreview(AssetEntry entry) =>
