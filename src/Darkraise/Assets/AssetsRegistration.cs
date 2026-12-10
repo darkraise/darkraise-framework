@@ -8,7 +8,8 @@ public static class AssetsRegistration
 {
     /// <summary>
     /// Adds a <see cref="ThumbnailService"/> that previews the images of the default codec registry, SVG files through
-    /// <see cref="ThumbnailServiceOptions.SvgRasterizer"/> and the models of the default reader registry.
+    /// <see cref="ThumbnailServiceOptions.SvgRasterizer"/>, the models of the default reader registry and audio files
+    /// through <see cref="ThumbnailServiceOptions.AudioDecoders"/>.
     /// </summary>
     /// <param name="registry">The registry.</param>
     /// <param name="configure">Sets the service's options, such as its cache folder.</param>
@@ -23,6 +24,7 @@ public static class AssetsRegistration
                 new ImagePreviewProvider(CodecRegistry.CreateDefault()),
                 new SvgPreviewProvider(options.SvgRasterizer),
                 new ModelPreviewProvider(),
+                new AudioPreviewProvider(options.AudioDecoders),
             ],
             options
         ));
