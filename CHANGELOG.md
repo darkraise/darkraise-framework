@@ -341,6 +341,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Breaking:** `ColorTransformKey` (`Darkraise.Imaging.Color`) is now `(ColorProfileId From, ColorProfileId To,
   PixelFormat Format)`: its pixel format is a `Darkraise.Imaging.Pixels.PixelFormat` (`PixelFormat.Bgra8` or
   `Bgra16` where `PixelLayout.Bgra8Straight` or `Bgra16Straight` was written).
+- **Breaking:** `ColorEngine.RegisterProfile` registers only matrix RGB profiles, the kind a document works in, and
+  throws `UnsupportedFormatException` for a gray, CMYK, Lab, XYZ or table-based RGB profile, where it used to register
+  any profile it parsed; `AssignProfileCommand` and `ConvertToProfileCommand` refuse a table-based RGB profile as they
+  refuse gray and CMYK. A `.dfp` whose stored profile is refused opens on sRGB with a `ProfileDiscarded` warning.
+- `ColorSpaceClass` (`Darkraise.Imaging.Color`) gained `Lab` and `Xyz`: a `switch` over it that names every member
+  needs the two new cases.
+- An export keeps the document's ICC profile under `MetadataPolicy.StripAll` as under `Preserve`. For a profile read
+  from a file these are its original bytes, so its description, copyright, device and private tags reach the exported
+  file; `StripAll` removes EXIF, XMP and IPTC only.
 
 - **Breaking:** `GifQuantizerKind` and `GifDither` (`Darkraise.Imaging.Codecs.Gif`) are replaced by `PaletteQuantizer`
   and `PaletteDither` in `Darkraise.Imaging.Codecs`, with the member names unchanged (`MedianCut`, `Wu`; `None`,
