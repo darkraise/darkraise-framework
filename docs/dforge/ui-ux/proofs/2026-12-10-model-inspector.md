@@ -1,7 +1,7 @@
 # UI proof: Model inspector, thumbnails and export (Darkraise and darkraise-asset-viewer)
 
 **Contract:** docs/dforge/ui-ux/proofs/2026-12-10-model-inspector.md
-**Fingerprint:** -
+**Fingerprint:** d8d61d009e0989f0
 **Platform:** windows
 **Viewports:** 1280x800, 800x600
 **Themes:** dark, light
@@ -33,6 +33,8 @@ inspector and the two exports in its preview pane. The judge round is deferred t
 - 2026-12-10 — In the app a model takes the image inspector's place in the preview pane, with its own bar; a texture
   slot shows that texture in the image inspector with a "Back to model" button; the model, its camera and its mode are
   kept while the texture is shown.
+- 2026-12-10 — The facts are the tree's first section, "Summary", rather than a block above it, so that they scroll
+  with the tree in the narrow pane; the other four sections follow it as specified.
 
 ## UI/UX contract
 
@@ -94,7 +96,35 @@ inspector and the two exports in its preview pane. The judge round is deferred t
 
 ## Results
 
-In progress. Built 2026-12-10: framework 0119f1265, cea9629fc, f316570c6 (core), 51bc8d603, 4773ccb05 (control and
-demo page; captures of its four states at both sizes and themes under `.dforge/ui-ux/model-inspector/<size>/`, opened:
-1280 dark model and worst-case, 1280 light report, 800 light empty); app eb356d7, f4a2c7b (141 app tests). Not yet
-done: the app's sample model and board states `model`, `model-texture`, `model-save`, the verdict table and the stamp.
+Captured 2026-12-10. Framework 0119f1265, cea9629fc, f316570c6 (core), 51bc8d603, 4773ccb05 (control and demo page):
+the demo page's four states at both sizes and themes under `.dforge/ui-ux/model-inspector/<size>/` (16 pictures). App eb356d7, f4a2c7b,
+b200415 (the grid showed a box glyph for models instead of asking for their thumbnail, found by the board), e427b13
+(a glTF crate with an embedded plank texture and a broken.glb in `scripts/make-samples.ps1`; board states `model`,
+`model-texture`, `model-save`, `model-failed` through two new capture steps): `.dforge/ui-ux/app-shell/<size>-<theme>/` (with `loaded`,
+`list` and `non-image` recaptured, `non-image` now the sound). Opened: inspector 1280 dark model and worst-case, 1280
+light report, 800 dark report, 800 light empty; app 1280 dark model, model-texture, model-save, model-failed; 1280 light
+loaded; 800 light model and model-save; 800 dark model-texture. Tests: `tools/test.sh --project win32ui
+"ModelInspector"` (14), core-tests `Darkraise.Tests.Assets` and `Darkraise.Tests.Models` green, app tests (141) green
+with `AssetTextTests` changed for the glyph. The `model-texture` state activates the slot by posting Enter to the window
+with the inspector focused, so the tree's own key handling raised the activation. Not driven live: the file and folder
+dialogs, the save and extract writes from the app, "Back to model" by pointer, the camera kept across a texture.
+
+| ID | Verdict | Evidence | Note |
+|---|---|---|---|
+| UI-1 | pass | .dforge/ui-ux/model-inspector/1280x800/default_comfortable_dark_091_ModelInspector__model.png, .dforge/ui-ux/app-shell/1280x800-dark/model.png, TheSummary_CountsTheDrawnScene_AndGivesTheSize, LargeCounts_AreGroupedInThousands, Of_CountsTheSceneAsDrawn_AMeshUsedTwiceCountingTwice | as the tree's Summary section (Decisions) |
+| UI-2 | pass | .dforge/ui-ux/model-inspector/1280x800/default_comfortable_light_091_ModelInspector__report.png, .dforge/ui-ux/model-inspector/1280x800/default_comfortable_dark_091_ModelInspector__worst-case.png, TheSections_AreSummaryNodesMeshesMaterialsAndTheReport_WithTheirCounts, Nodes_FollowTheHierarchy_NamedOrNumbered_WithTheirMesh, Meshes_ShowTheirPrimitivesAndTriangles, Materials_ShowTheirAlphaMode_AndASlotPerTextureSet, TheReport_ListsItsNotes_OrSaysNothingWasSkipped, ManyNodes_StartCollapsed | at 800x600 a slot's image name is cut by the column width |
+| UI-3 | pass | .dforge/ui-ux/model-inspector/1280x800/default_comfortable_light_091_ModelInspector__report.png, .dforge/ui-ux/model-inspector/800x600/default_comfortable_dark_091_ModelInspector__report.png, ActivatingAnythingElse_RaisesNothing | |
+| UI-4 | pass | .dforge/ui-ux/model-inspector/800x600/default_comfortable_light_091_ModelInspector__empty.png, WithoutAModel_TheInspectorShowsTheEmptyText_AndNoTree | |
+| UI-5 | pass | .dforge/ui-ux/model-inspector/1280x800/default_comfortable_light_091_ModelInspector__report.png, .dforge/ui-ux/model-inspector/1280x800/default_comfortable_dark_091_ModelInspector__model.png, AThemeChange_RecoloursTheMutedRows | |
+| UI-6 | pass | .dforge/ui-ux/app-shell/1280x800-dark/model.png, .dforge/ui-ux/app-shell/800x600-light/model.png | the bar wraps to three rows at 800x600; there the inspector starts below the fold and the facts scroll |
+| UI-7 | pass | .dforge/ui-ux/app-shell/1280x800-dark/model-texture.png, .dforge/ui-ux/app-shell/800x600-dark/model-texture.png | |
+| UI-8 | pass | .dforge/ui-ux/app-shell/1280x800-light/loaded.png, .dforge/ui-ux/app-shell/1280x800-dark/model-failed.png, CreatePreview_FramesTheModel_SquareAtTheRequestedSize_OnATransparentBackground, CreatePreview_IsPremultiplied, CanPreview_OnlyModels, Glyph_IsNoneForAnImageOrAModel_AndTheKindsOwnOtherwise | failed first: the app's glyph hid the thumbnail (fixed in b200415) |
+| UX-1 | pass | ActivatingALoadedSlot_RaisesTextureActivated_WithItsImage, ActivatingAnythingElse_RaisesNothing, .dforge/ui-ux/app-shell/1280x800-dark/model-texture.png | Enter through the tree's key handling in the capture; double click by test only |
+| UX-2 | pass | .dforge/ui-ux/app-shell/1280x800-dark/model.png, .dforge/ui-ux/app-shell/1280x800-dark/model-failed.png, LoadModel_ReadsTheFile_WithItsTextures | "Preparing model…" has no picture (the crate loads faster than a capture); the cancel on another asset is read from the code (the preview's token) |
+| UX-3 | pass | .dforge/ui-ux/app-shell/1280x800-dark/model-save.png, .dforge/ui-ux/app-shell/800x600-light/model-save.png, Opening_OffersTheViewsSize, TheFields_HoldTheSizeWithinOneTo8192, Save_GivesTheChosenSize_AndClosesWhenSaved, Save_ThatWasCancelled_LeavesTheDialogOpen, SaveModelView_WritesThePictureAtTheChosenSize_OnTransparency_AndSaysSo, SaveModelView_OverAFile_AsksFirst_AndLeavesItWhenRefused, SaveModelView_ThatCannotBeWritten_SaysWhy, ModelViewName_IsTheModelsName_AsPng | the save dialog and the write were not driven live |
+| UX-4 | pass | ExtractTextures_WritesTheEmbeddedOnes_AndCountsThem, ExtractTextures_OverFiles_AsksOnce_AndWritesNothingWhenRefused, HasEmbeddedTextures_OnlyWhenTheFileHoldsOne, EmbeddedTextures_AreTheImagesTheFileHolds_NamedByImageOrModel, EmbeddedTextures_NumberRepeatedNames, WriteTextures_WritesEachTexturesBytesUnchanged | the button's off state and its tip have no picture: the sample crate holds a texture |
+| UX-5 | pass | Escape_ClearsTheSearch_WhileTheSearchHasTheFocus_AndElseGoesBackToTheModel, .dforge/ui-ux/app-shell/1280x800-dark/model-texture.png | the kept camera is read from the code: the view is hidden, not reset |
+| UX-6 | pass | .dforge/ui-ux/model-inspector/800x600/default_comfortable_light_091_ModelInspector__empty.png, .dforge/ui-ux/model-inspector/1280x800/default_comfortable_dark_091_ModelInspector__model.png, .dforge/ui-ux/model-inspector/800x600/default_comfortable_dark_091_ModelInspector__report.png, .dforge/ui-ux/model-inspector/800x600/manifest.tsv, .dforge/ui-ux/app-shell/800x600-dark/model-failed.png, .dforge/ui-ux/app-shell/800x600-dark/model-texture.png, .dforge/ui-ux/app-shell/800x600-light/model-save.png | worst case is the demo's state at 800x600; the app's loading state has no picture (UX-2) |
+| OP-1 | pass | .dforge/ui-ux/model-inspector/1280x800/manifest.tsv, .dforge/ui-ux/app-shell/board-1280x800-dark.png | |
+| OP-2 | pass | .dforge/ui-ux/model-inspector/800x600/manifest.tsv, .dforge/ui-ux/app-shell/board-800x600-light.png | |
+| OP-3 | pass | .dforge/ui-ux/app-shell/1280x800-dark/model.png | none of the out-of-scope items was built |
