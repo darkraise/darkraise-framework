@@ -801,18 +801,18 @@ class BenchJobTests(unittest.TestCase):
         self.assertNotIn("--compose-project", "\n".join(self.texts))
 
     def test_generated_corpora_step(self):
-        """benchmark.resample and benchmark.colour are generated after the LFS pull and before the publish, from the
-        conformance.icc profiles, only when the plan names one of them."""
+        """benchmark.resample and benchmark.colour are generated after the LFS pull and before the publish, only when
+        the plan names one of them; the plan's one LFS step pulls conformance.icc, the colour corpus's input."""
         generate = self.step_with("python3 tools/benchmarks/resample_colour_corpus.py --out tests/assets/verification")
         lines = [line.strip() for line in generate]
         self.assertIn("- name: Generate the benchmark corpora", lines)
         self.assertIn("if: contains(steps.plan.outputs.corpora, 'benchmark.resample') || "
                       "contains(steps.plan.outputs.corpora, 'benchmark.colour')", lines)
         self.assertIn("timeout-minutes: 10", lines)
-        script = step_script(generate)
-        pull = script.index('git lfs pull --include "$(python3 tools/lfs-include.py --asset conformance.icc)"')
-        self.assertLess(script.index('git config lfs.storage "$cache"'), pull)
-        self.assertLess(pull, script.index("resample_colour_corpus.py"))
+        self.assertNotIn("git lfs", step_script(generate))
+        lfs_script = step_script(self.step_with("- name: LFS objects"))
+        mapping = lfs_script.index('if [ "$asset" = benchmark.colour ]; then asset=conformance.icc; fi')
+        self.assertLess(mapping, lfs_script.index('include="$(python3 tools/lfs-include.py --asset "$asset")"'))
         position = self.steps.index(generate)
         lfs = next(i for i, text in enumerate(self.texts) if "- name: LFS objects" in text)
         publish = next(i for i, text in enumerate(self.texts) if "- name: Publish" in text)
