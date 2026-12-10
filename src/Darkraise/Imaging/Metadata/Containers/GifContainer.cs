@@ -18,6 +18,7 @@ internal sealed class GifContainer : IMetadataContainer
 {
     private const int ApplicationIdLength = 11;
     private const int MagicTrailerLength = 257;
+    private const int MaxSubBlock = 255;
 
     private static ReadOnlySpan<byte> XmpId => "XMP DataXMP"u8;
     private static ReadOnlySpan<byte> IccId => "ICCRGBG1012"u8;
@@ -71,7 +72,165 @@ internal sealed class GifContainer : IMetadataContainer
         MetadataWriteOptions options,
         List<MetadataWarning> warnings,
         CancellationToken cancellationToken
-    ) => throw new NotSupportedException("Rewriting GIF metadata is not supported yet.");
+    )
+    {
+        var source = scan.Source;
+        var walk = (GifScan)scan.State!;
+        var blocks = walk.Blocks;
+
+        // Every extension is built before the first byte is written; a null extension removes its kind.
+        var replacements = new Dictionary<MetadataKinds, byte[]?>();
+        if (edit.Icc.Action != BlockAction.Keep)
+        {
+            replacements[MetadataKinds.Icc] = edit.Icc.Value is { Length: > 0 } profile ? IccExtension(profile) : null;
+        }
+
+        if (edit.Xmp.Action != BlockAction.Keep)
+        {
+            replacements[MetadataKinds.Xmp] = edit.Xmp.Value is { } packet ? XmpExtension(packet) : null;
+        }
+
+        // Each written kind takes the place of its first old extension when that lies before the first image (its
+        // graphic control or plain text extension, or its descriptor), else goes right before it, after any leading
+        // extension such as the loop count. Every old extension of a rewritten kind is dropped.
+        var kinds = Classify(source, blocks, cancellationToken);
+        int image = blocks.Count;
+        for (int i = 0; i < blocks.Count; i++)
+        {
+            if (blocks[i].Introducer == 0x2C || blocks[i].Label is 0xF9 or 0x01)
+            {
+                image = i;
+                break;
+            }
+        }
+
+        var targets = new Dictionary<MetadataKinds, int>();
+        foreach (var (kind, extension) in replacements)
+        {
+            if (extension is null)
+            {
+                continue;
+            }
+
+            int at = image;
+            for (int i = 0; i < image; i++)
+            {
+                if (kinds[i] == kind)
+                {
+                    at = i;
+                    break;
+                }
+            }
+
+            targets[kind] = at;
+        }
+
+        // Extensions need GIF89a.
+        byte[] header = RewriteCopy.Read(source, 0, walk.HeaderEnd, cancellationToken);
+        if (targets.Count > 0)
+        {
+            "89a"u8.CopyTo(header.AsSpan(3));
+        }
+
+        output.Write(header);
+        for (int i = 0; i <= blocks.Count; i++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            foreach (var kind in new[] { MetadataKinds.Icc, MetadataKinds.Xmp })
+            {
+                if (targets.TryGetValue(kind, out int at) && at == i)
+                {
+                    output.Write(replacements[kind]);
+                }
+            }
+
+            if (i < blocks.Count && !replacements.ContainsKey(kinds[i]))
+            {
+                RewriteCopy.Copy(source, blocks[i].Offset, blocks[i].End - blocks[i].Offset, output, cancellationToken);
+            }
+        }
+
+        long end = blocks.Count == 0 ? walk.HeaderEnd : blocks[^1].End;
+        RewriteCopy.Copy(source, end, source.Length - end, output, cancellationToken);
+        return null;
+    }
+
+    // The block kind each application extension holds; None for every other block.
+    private static MetadataKinds[] Classify(
+        IByteSource source,
+        IReadOnlyList<GifBlock> blocks,
+        CancellationToken cancellationToken
+    )
+    {
+        var kinds = new MetadataKinds[blocks.Count];
+        Span<byte> id = stackalloc byte[ApplicationIdLength];
+        for (int i = 0; i < blocks.Count; i++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var block = blocks[i];
+            if (block.Introducer != 0x21 || block.Label != 0xFF || block.DataOffset - block.Offset != 3 + ApplicationIdLength)
+            {
+                continue;
+            }
+
+            source.ReadAt(block.Offset + 3, id);
+            kinds[i] =
+                id.SequenceEqual(XmpId) ? MetadataKinds.Xmp
+                : id.SequenceEqual(IccId) ? MetadataKinds.Icc
+                : MetadataKinds.None;
+        }
+
+        return kinds;
+    }
+
+    // The packet stored raw, its bytes read by a GIF decoder as sub-block lengths, then the magic trailer that leads
+    // every such reading to the terminator. A zero byte in the packet would end the extension early.
+    private static byte[] XmpExtension(XmpPacket packet)
+    {
+        byte[] bytes = packet.ToBytes();
+        if (Array.IndexOf(bytes, (byte)0) >= 0)
+        {
+            throw new NotSupportedException("The XMP packet holds a zero byte, which a GIF cannot carry.");
+        }
+
+        byte[] extension = new byte[3 + ApplicationIdLength + bytes.Length + MagicTrailerLength + 1];
+        ApplicationHeader(extension, XmpId);
+        bytes.CopyTo(extension, 3 + ApplicationIdLength);
+        int trailer = 3 + ApplicationIdLength + bytes.Length;
+        extension[trailer] = 0x01;
+        for (int i = 1; i < MagicTrailerLength; i++)
+        {
+            extension[trailer + i] = (byte)(0x100 - i);
+        }
+
+        return extension;
+    }
+
+    // The profile in sub-blocks of at most 255 bytes.
+    private static byte[] IccExtension(byte[] profile)
+    {
+        int blocks = (profile.Length + MaxSubBlock - 1) / MaxSubBlock;
+        byte[] extension = new byte[3 + ApplicationIdLength + profile.Length + blocks + 1];
+        ApplicationHeader(extension, IccId);
+        int at = 3 + ApplicationIdLength;
+        for (int offset = 0; offset < profile.Length; offset += MaxSubBlock)
+        {
+            int length = Math.Min(MaxSubBlock, profile.Length - offset);
+            extension[at] = (byte)length;
+            profile.AsSpan(offset, length).CopyTo(extension.AsSpan(at + 1));
+            at += 1 + length;
+        }
+
+        return extension;
+    }
+
+    private static void ApplicationHeader(byte[] extension, ReadOnlySpan<byte> id)
+    {
+        extension[0] = 0x21;
+        extension[1] = 0xFF;
+        extension[2] = ApplicationIdLength;
+        id.CopyTo(extension.AsSpan(3));
+    }
 
     private static List<GifBlock> Walk(
         IByteSource source,
@@ -95,8 +254,9 @@ internal sealed class GifContainer : IMetadataContainer
 
                 long start = position;
                 long data;
+                byte introducer = head[0];
                 byte label = 0;
-                switch (head[0])
+                switch (introducer)
                 {
                     case 0x3B:
                         return blocks;
@@ -121,7 +281,7 @@ internal sealed class GifContainer : IMetadataContainer
                         data = position + 10 + localTable + 1;
                         break;
                     default:
-                        throw new MalformedFileException($"The GIF has an unknown block 0x{head[0]:X2} at {position}.");
+                        throw new MalformedFileException($"The GIF has an unknown block 0x{introducer:X2} at {position}.");
                 }
 
                 if (blocks.Count >= options.Limits.MaxBoxes)
@@ -132,7 +292,7 @@ internal sealed class GifContainer : IMetadataContainer
                 }
 
                 long terminator = SkipSubBlocks(source, data, cancellationToken);
-                blocks.Add(new GifBlock(head[0] == 0x2C ? (byte)0x2C : (byte)0x21, label, start, data, terminator));
+                blocks.Add(new GifBlock(introducer, label, start, data, terminator));
                 position = terminator + 1;
             }
         }
