@@ -329,15 +329,43 @@ earlier ones already assigned, and gives no order for a multi-table `UPDATE`; Po
 the old row. So `SetProperty(x => x.A, x => x.B).SetProperty(x => x.B, x => x.A)` swaps on PostgreSQL and would write
 the old `B` into both columns on MySQL, with no error. On MySQL:
 
-- The direct form writes its setters in an order in which every setter that reads column X comes before the setter
-  that assigns X (a topological order over "reads X" before "assigns X"; setters with no such dependency keep the
-  caller's order). When no such order exists (a cycle, the swap above among them), the statement is refused before any
-  I/O with `NotSupportedException` naming both columns.
-- The keyed form is refused before any I/O, with the same exception naming both columns, whenever a setter reads a
-  column another setter assigns, since MySQL gives a multi-table `UPDATE` no order to rely on. A setter reading a
-  column of the source `s` is unaffected.
-- The row-version setter is written last, and it reads only its own column.
-- The first server task confirms the left-to-right rule on 8.4 and 9.7. `PORTING.md` names the rule.
+- **What a read is.** The rule is computed on the SQL tree after `KeyedUpdate`'s rebinding. A read is a column
+  reference on the target's alias (the table's alias in the direct form, `u` in the keyed form) anywhere in a
+  setter's value, including an outer reference inside a correlated subquery (`a.Entries.Sum(…)` reads the target's
+  key). A reference to the derived table (`s.k<n>`, `s.v<n>`) is not a read, even when the carried column is the target
+  table's own, because the derived table is evaluated before any row changes. A dependency holds only between two
+  different setters: a setter that reads the column it assigns (`x.A = x.A + 1`, the job store's `HeartbeatAt`) reads
+  the value before its own assignment under any order, and is never a dependency in either form. The translator
+  already guarantees one assigner per column (`QueryTranslator.Bulk.cs` refuses a property set twice).
+- **Direct form.** The setters are written in an order in which every setter that reads column X comes before the
+  setter that assigns X. The next setter written is the earliest in the caller's order whose column no other unwritten
+  setter reads, so a caller's order that already satisfies the rule keeps its text and its prepared-statement cache
+  entry. When none qualifies (a cycle: the swap above, a three-column rotation), the statement is refused before any
+  I/O with `NotSupportedException`.
+- **Keyed form.** It is refused before any I/O with the same exception whenever a setter reads a column another setter
+  assigns, since MySQL gives a multi-table `UPDATE` no order to rely on. Carrying the old value through `s` is not an
+  option: the bulk design's decision 8 refuses a value read from the derived table, which writes a stale column back
+  over a concurrent commit.
+- **Row version.** The bump setter takes part in the rule as an ordinary setter. In the direct form a user setter that
+  reads the row version is written before the bump and reads the old value, and the bump, which reads only its own
+  column, comes last. In the keyed form a user setter that reads the row version is refused, naming the row-version
+  property, and the bump is written `u.Version = IF(u.Version = …)`, qualified like every other target. A user setter
+  that assigns the row version stays refused; its message ("which the database writes") takes the provider's wording,
+  since on MySQL the ORM writes it.
+- **Message.** The exception names the property the reading setter assigns and the property it reads, as
+  `Type.Property` like the translator's other bulk messages; for a cycle longer than two it names one such pair. The
+  refusal is thrown on every execution of the shape and never stored as a cached text (§3.5).
+- **Site.** The ordering and the refusals are one dialect hook over `UpdateExpression.Setters`, applied in
+  `BulkExecutor.Prepare` before `RawSqlExecutor.RunAsync`; PostgreSQL's hook is the identity, so its texts stay
+  unchanged (A4).
+- **Reads of other rows of the target.** A setter value or a filter whose subquery reads the target table itself
+  (`SetProperty(a => a.Version, a => a.Branch!.Accounts.Count())`) is refused by MySQL with error 1093 in both forms; it
+  is a server error, not a silent wrong value. The first server task probes it and the porting guide names it.
+- The first server task confirms the left-to-right rule on 8.4 and 9.7 with a chain, a chain whose reader reads
+  through a correlated subquery, and a self-read; if any disagrees, the direct form refuses every cross-read as the
+  keyed form does. `PORTING.md` names both refusals and their remedies: a keyed cross-read runs as two statements in
+  one transaction, the reader's first, or over a plain filter so it takes the direct form; a swap has no
+  single-statement form on MySQL and goes through tracked entities or raw SQL.
 
 ### 3.8 Schema creation
 
@@ -515,7 +543,8 @@ store's statements.
   and the differences this design creates: `TimeSpan` limited to ±838:59:59 where PostgreSQL's `interval` is not; an
   identity only on a sole integer primary key; a database-generated key that is not `AUTO_INCREMENT` refused, so a
   server-generated `Guid` key must be generated by the application; the row version not bumped by the server's own
-  `ON DELETE SET NULL` or cascade; the bulk-update setter order rule of §3.7; 65,535 placeholders per statement, so a
+  `ON DELETE SET NULL` or cascade; the bulk-update setter order rule of §3.7, its two refusals and their remedies; a
+  bulk setter or filter whose subquery reads the target table refused by the server (1093); 65,535 placeholders per statement, so a
   `Contains` list above that is split by the application; an integer division by zero returning NULL; `char(n)`
   losing trailing spaces; `DROP DATABASE` leaving other sessions without a default database (1046) until they
   reconnect; `Trim()` running a regular expression; strings above 16,383 characters and byte arrays above 65,535
@@ -552,7 +581,7 @@ A19. [test, neg, high] A MySQL query whose padded lists would need more than 65,
 A20. [test, high] A captured value used twice in one MySQL query is bound at each occurrence and the query returns the LINQ to Objects rows.
 A21. [test, high] On MySQL an integer division returns C#'s truncated value, `Sum` and `Average` over integer columns return C#'s values and types, a projected comparison (`Select(p => p.Age > 30)`) reads as `bool`, and a decimal division and a decimal `Average` with a non-terminating result return C#'s values to 28 digits without an `InvalidCastException`.
 A22. [test, high] The MySQL driver reads an `INT` or `BIGINT` column through its `Boolean` getter in both protocols (0 false, any other value true), and the `data-mysql-values` fuzz target covers the new reads.
-A23. [test, high] `ExecuteUpdateAsync` and `ExecuteDeleteAsync` in their direct and keyed forms (a source with `OrderBy` and `Take` over the target table) change the rows and return the counts PostgreSQL returns for the same seed; on MySQL a direct update whose setters chain (one reads a column another assigns, with no cycle) leaves the rows PostgreSQL leaves, a swap of two columns is refused before any I/O with `NotSupportedException` naming both columns, and a keyed update with a setter that reads a column another setter assigns is refused the same way.
+A23. [test, high] `ExecuteUpdateAsync` and `ExecuteDeleteAsync` in their direct and keyed forms (a source with `OrderBy` and `Take` over the target table) change the rows and return the counts PostgreSQL returns for the same seed; on MySQL a neutral row run on both providers against the oracle covers a direct update whose setters are written assigner first (`SetProperty(x => x.A, x => x.A + 1).SetProperty(x => x.B, x => x.A)`, `B` holding the old `A`), a direct update with a self-reading setter beside other setters, and a keyed update with `x.A = x.A + 1` and a setter reading a joined table's column; offline unit tests on the MySQL dialect (`BankOf<T>.Offline()`, as `BulkKeyedGoldenTests`) pin the reordered text of a three-setter chain and refuse, with `NotSupportedException` naming the assigned and the read property, a swap, a three-column rotation, a keyed cross-read and a keyed read of the row version.
 A24. [test, high] `EnsureCreatedAsync` on MySQL creates every model table, index and foreign key, a second call runs no DDL and returns false, and two concurrent calls both complete, one true and one false; while another session holds the schema lock past the command timeout, the call throws `DatabaseTimeoutException` naming the lock and runs no DDL.
 A25. [test, neg, high] When a MySQL `CREATE` fails midway (a bad default in the second table), `EnsureCreatedAsync` drops the tables it created in that call before rethrowing and leaves every table that existed before the call; for a user that holds `CREATE` and not `DROP` on the scope's database, the cleanup is denied, the original exception is thrown, a Warning names the tables left, and the next call refuses the partial set with no DDL and a message holding the `DROP TABLE IF EXISTS` text of the tables present; a partial set made by hand-written DDL is refused the same way.
 A26. [test, high] With `ManageDatabase()` a missing MySQL database is created with its tables and dropped by `EnsureDeletedAsync`; without it neither call creates or drops a database.
@@ -621,7 +650,9 @@ moved. The same task also probes, each with its fallback if MySQL refuses:
 - `DateTime.MinValue`, `DateOnly.MinValue` and their maxima, outside MySQL's documented range of year 1000 to 9999
   (fallback: the porting guide names the range and the binder refuses a value outside it before any I/O);
 - an integer division by zero, which returns NULL where PostgreSQL fails (the porting guide names it);
-- the left-to-right `UPDATE` assignment rule of §3.7, on both versions;
+- the left-to-right `UPDATE` assignment rule of §3.7, on both versions: a chain, a chain whose reader reads through a
+  correlated subquery, and a self-read (fallback: the direct form refuses every cross-read, as the keyed form does);
+- a bulk setter or filter whose subquery reads the target table (error 1093 expected; the porting guide names it);
 - `REGEXP_REPLACE` for `Trim()` on the seed's tab, line feed and U+3000, under `utf8mb4_0900_bin` (§3.4);
 - the result scale of a decimal division and a decimal `AVG` over `decimal(65,28)` (§3.3);
 - a parameter-to-parameter string comparison and a `CAST … AS CHAR` compared with a column, on the binary scope and on
@@ -731,3 +762,27 @@ sections named.
 - Stands: §3.13's map check and NativeAOT proof, as long as no provider-neutral type names a provider type.
 - Stands: §3.13's benchmarks, recorded and not gated; the dispatch runs after the push, so a stop arrives at the end.
 - Acceptance ratings: A35 is the only row below `high`, asked at the spec review; A37 stays `[demo]`.
+
+Fable spec review round 2 (2026-12-10), on the Blocker alone: 12 rulings, 0 undecided, open 0 Blocker and 0 High;
+report `.dforge/spec-review-2026-12-10-data-mysql-provider-design-2-report.md`. All applied in §3.7, A23, the
+Riskiest assumption and §3.14.
+
+- Blocker closed: the order's direction and the cycle refusal stand; one assigner per column is already guaranteed.
+- [Medium] A self-read is never a dependency, in either form (`JobStatements`' `HeartbeatAt` would otherwise be refused).
+- Stands: refusing the keyed cross-read is necessary (no multi-table order) and sufficient; carrying old values
+  through `s` is ruled out by the bulk design's decision 8.
+- [Medium] A read is defined on the SQL tree after rebinding, outer references in subqueries included, `s` columns
+  excluded.
+- [Medium] The bump setter takes part in the rule; a keyed read of the row version is refused; the "database writes"
+  message takes the provider's wording.
+- Stands: no existing caller is refused; round 1's claim that no row cross-reads was wrong
+  (`BulkStatements.Direct_forms` reads `Region` before assigning it, reader first, so its text is unchanged).
+- [Medium] A23 writes the chain assigner first, runs as one neutral row, adds accepted self-reads, and proves the
+  refusals with offline dialect tests.
+- [Nit] Deterministic order: the earliest setter whose column no unwritten setter reads.
+- [Nit] The left-to-right probe covers a chain, a subquery reader and a self-read, with a refuse-all fallback.
+- [Nit] The message names the assigned and the read property; the porting guide gives each refusal's remedy; a refusal
+  is never cached.
+- [Medium] A subquery over the target table is MySQL error 1093: probed and named in the porting guide.
+- Stands: implementable as one dialect hook over `UpdateExpression.Setters` in `BulkExecutor.Prepare`, identity on
+  PostgreSQL.
