@@ -3,6 +3,7 @@ using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Rendering;
+using Darkraise.Imaging.Resampling;
 using Darkraise.Imaging.Tiles;
 using Darkraise.Imaging.Transforms;
 
@@ -11,7 +12,7 @@ namespace Darkraise.Imaging.Compositing;
 // Adapts a PlacedContent to the compositor's buffer seam (FR-DOC-12). The placement matrix is never baked
 // into pixels: the source is inverse-mapped and filtered on every composite, so the layer's stored bytes
 // stay the originals no matter how many transforms have been committed. Sampling reuses the shared
-// resampling machinery (Resampler's per-tile source cache and ResampleKernels' weights) rather than a
+// resampling machinery (TileResampler's per-tile source cache and ResampleKernels' weights) rather than a
 // second kernel implementation, and picks its filter with the same minification rule a commit uses.
 //
 // An exactly-integer source coordinate — which is what an identity or integer-translation placement
@@ -58,9 +59,9 @@ internal sealed class PlacedParametricContent : IBufferParametricContent
         int sourceMax = _source.Format.Depth == PixelDepth.Unorm16 ? 65535 : 255;
         bool destWide = format.Depth == PixelDepth.Unorm16;
         double invSourceMax = 1.0 / sourceMax;
-        var cache = new Resampler.SourceTileCache(_source);
-        var wx = new double[Resampler.MaxCount(filter, widenX)];
-        var wy = new double[Resampler.MaxCount(filter, widenY)];
+        var cache = new TileResampler.SourceTileCache(_source);
+        var wx = new double[TileResampler.MaxCount(filter, widenX)];
+        var wy = new double[TileResampler.MaxCount(filter, widenY)];
 
         for (int y = footprint.Y; y < footprint.Bottom; y++)
         {
@@ -92,7 +93,7 @@ internal sealed class PlacedParametricContent : IBufferParametricContent
     }
 
     private static (int R, int G, int B, int A) Sample(
-        Resampler.SourceTileCache cache,
+        TileResampler.SourceTileCache cache,
         ResampleFilter filter,
         PointD sp,
         double widenX,
@@ -131,7 +132,7 @@ internal sealed class PlacedParametricContent : IBufferParametricContent
                 accA += w * a;
             }
         }
-        return Resampler.Resolve(accR, accG, accB, accA, sourceMax);
+        return TileResampler.Resolve(accR, accG, accB, accA, sourceMax);
     }
 
     // Straight BGRA into the caller's dense region-local buffer, converted to the document's depth when the

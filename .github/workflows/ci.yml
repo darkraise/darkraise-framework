@@ -280,7 +280,7 @@ jobs:
           format="${REFERENCES%:verify}"
           dir="tests/assets/verification/conformance/$format"
           include="$(python3 tools/conformance/generate.py "$format" --inputs)"
-          if [ -f "$dir/manifest.json" ] || [ -f "$dir/encode.json" ]; then
+          if [ -f "$dir/manifest.json" ] || [ -f "$dir/encode.json" ] || [ -f "$dir/cases.json" ]; then
             include="$dir/**${include:+,$include}"
           else
             echo "no committed corpus: first generation"
@@ -297,7 +297,9 @@ jobs:
           format="${REFERENCES%:verify}"
           dir="tests/assets/verification/conformance/$format"
           carry=()
-          if [ -f "$dir/manifest.json" ] || [ -f "$dir/encode.json" ]; then carry=(--carry-from "$dir"); fi
+          if [ -f "$dir/manifest.json" ] || [ -f "$dir/encode.json" ] || [ -f "$dir/cases.json" ]; then
+            carry=(--carry-from "$dir")
+          fi
           rm -rf "$RUNNER_TEMP/gen1" "$RUNNER_TEMP/gen2"
           python3 tools/conformance/generate.py "$format" "$RUNNER_TEMP/gen1" "${carry[@]}"
           python3 tools/conformance/generate.py "$format" "$RUNNER_TEMP/gen2" "${carry[@]}"
@@ -315,7 +317,7 @@ jobs:
         run: |
           format="${REFERENCES%:verify}"
           dir="tests/assets/verification/conformance/$format"
-          if [ ! -f "$dir/manifest.json" ] && [ ! -f "$dir/encode.json" ]; then
+          if [ ! -f "$dir/manifest.json" ] && [ ! -f "$dir/encode.json" ] && [ ! -f "$dir/cases.json" ]; then
             case "$REFERENCES" in
               *:verify) echo "::error::no committed corpus to verify"; exit 1 ;;
             esac
@@ -388,12 +390,23 @@ jobs:
           git config lfs.storage "$cache"
           before=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
           for asset in $CORPORA; do
+            # benchmark.colour is generated; its LFS input is the three conformance.icc profiles it copies.
+            if [ "$asset" = benchmark.colour ]; then asset=conformance.icc; fi
             include="$(python3 tools/lfs-include.py --asset "$asset")"
             if [ -n "$include" ]; then git lfs pull --include "$include"; fi
           done
           after=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
           downloaded=$((after - before))
           echo "lfs: $downloaded objects downloaded into $cache on $(hostname)"
+
+      # benchmark.resample and benchmark.colour are generated, never committed: their committed source.json files pin
+      # every file the generator writes, which run.py checks. The colour corpus copies three conformance.icc profiles,
+      # which the LFS step pulls.
+      - name: Generate the benchmark corpora
+        if: contains(steps.plan.outputs.corpora, 'benchmark.resample') || contains(steps.plan.outputs.corpora, 'benchmark.colour')
+        timeout-minutes: 10
+        run: |
+          python3 tools/benchmarks/resample_colour_corpus.py --out tests/assets/verification
 
       - uses: ./.github/actions/setup-dotnet
 
@@ -538,6 +551,7 @@ jobs:
           if [ "$FUZZ" = tga-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.tga)"; fi
           if [ "$FUZZ" = pnm-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.pnm)"; fi
           if [ "$FUZZ" = qoi-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.qoi)"; fi
+          if [ "$FUZZ" = icc-profile ]; then include="tests/assets/verification/conformance/icc/cases/profiles/**,tests/assets/verification/conformance/icc/cases/malformed/**"; fi
           if [ -n "$include" ]; then git lfs pull --include "$include"; fi
           after=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
           downloaded=$((after - before))
@@ -563,6 +577,7 @@ jobs:
           if [ "$FUZZ" = tga-decode ]; then seeds=(--seeds tests/assets/verification/conformance/tga/cases --seeds tests/assets/verification/fuzz/tga-decode/seeds); fi
           if [ "$FUZZ" = pnm-decode ]; then seeds=(--seeds tests/assets/verification/conformance/pnm/cases --seeds tests/assets/verification/fuzz/pnm-decode/seeds); fi
           if [ "$FUZZ" = qoi-decode ]; then seeds=(--seeds tests/assets/verification/conformance/qoi/cases --seeds tests/assets/verification/fuzz/qoi-decode/seeds); fi
+          if [ "$FUZZ" = icc-profile ]; then seeds=(--seeds tests/assets/verification/conformance/icc/cases/profiles --seeds tests/assets/verification/conformance/icc/cases/malformed --seeds tests/assets/verification/fuzz/icc-profile/seeds); fi
           python3 tools/fuzz/run.py --target "$FUZZ" --minutes "$FUZZ_MINUTES" --published "$RUNNER_TEMP/fuzz" \
             --sharpfuzz "$RUNNER_TEMP/tools/sharpfuzz" "${seeds[@]}" \
             --out "$RUNNER_TEMP/fuzz-out" --summary "$GITHUB_STEP_SUMMARY"
@@ -645,7 +660,7 @@ jobs:
         timeout-minutes: 10
         shell: bash
         run: >-
-          "$RUNNER_TEMP/aot-${{ matrix.rid }}/${{ matrix.exe }}" --expect v128 --minimum-expected-checks 116
+          "$RUNNER_TEMP/aot-${{ matrix.rid }}/${{ matrix.exe }}" --expect v128 --minimum-expected-checks 121
           --results "$GITHUB_WORKSPACE/test-results/aot/${{ matrix.rid }}/aot.trx"
 
       # Runs whatever the first publish did, so one red leg does not hide the other's result.
@@ -661,7 +676,7 @@ jobs:
         timeout-minutes: 10
         shell: bash
         run: >-
-          "$RUNNER_TEMP/aot-win-x64-v3/darkraise-aot.exe" --expect v128,v256 --minimum-expected-checks 116
+          "$RUNNER_TEMP/aot-win-x64-v3/darkraise-aot.exe" --expect v128,v256 --minimum-expected-checks 121
           --results "$GITHUB_WORKSPACE/test-results/aot/win-x64-v3/aot.trx"
 
       # Runs whatever the check app's publishes did, so a red check app does not hide the framework tests.

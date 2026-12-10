@@ -73,6 +73,12 @@ internal static class BenchCommand
             (inputs, options, warmup, passes) => QoiEncodeRow.Run(CodecRegistry.CreateDefault(), inputs, options, warmup, passes),
             TakesOptions: true
         ),
+        new(ResampleRows.LanczosDownId, ResampleRows.Run, TakesOptions: true),
+        new(ResampleRows.BicubicDownLinearId, ResampleRows.Run, TakesOptions: true),
+        new(ResampleRows.MitchellUpId, ResampleRows.Run, TakesOptions: true),
+        new(ColourRows.RgbMatrixId, ColourRows.Run, TakesOptions: true),
+        new(ColourRows.CmykTableId, ColourRows.Run, TakesOptions: true),
+        new(ColourRows.RgbTable16Id, ColourRows.Run, TakesOptions: true),
         new(PostgresDriverRows.ByKeyId, PostgresDriverRows.ByKeyAsync, TakesOptions: true),
         new(PostgresDriverRows.ListId, PostgresDriverRows.ListAsync, TakesOptions: true),
         new(PostgresDriverRows.InsertId, PostgresDriverRows.InsertAsync, TakesOptions: true),

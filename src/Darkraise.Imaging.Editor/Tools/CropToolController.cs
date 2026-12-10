@@ -4,6 +4,7 @@ using Darkraise.Imaging.Editor.Canvas;
 using Darkraise.Imaging.Editor.Develop;
 using Darkraise.Imaging.Editor.Ports;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Resampling;
 using Darkraise.Imaging.Transforms;
 using Darkraise.Imaging.Transforms.Commands;
 using Darkraise.Win32UI.Controls;

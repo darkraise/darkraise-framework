@@ -359,7 +359,8 @@ class SelectionTests(unittest.TestCase):
         proc = self.plan()
         self.assertEqual(
             (proc.returncode, proc.stdout),
-            (0, "corpora: benchmark.gif benchmark.jpeg benchmark.png benchmark.simple benchmark.webp\n"
+            (0, "corpora: benchmark.colour benchmark.gif benchmark.jpeg benchmark.png benchmark.resample "
+                "benchmark.simple benchmark.webp\n"
                 "services: mysql-8.4 postgres-18 sqlserver-2022\n"),
             proc.stderr,
         )
@@ -867,7 +868,8 @@ class ChecksTests(unittest.TestCase):
         proc = fixture.run("--rounds", "2", "--rows", "png.decode")
         self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
         row = fixture.row(fixture.report(), "png.decode")
-        self.assertEqual(row["error"], "managed checksums differ between rounds: 1111111111111111, 2222222222222222")
+        self.assertEqual(row["error"],
+                         "managed checksums differ between rounds 1 and 2: 1111111111111111, 2222222222222222")
         self.assertIsNone(row["ratio"])
 
     def test_not_aot(self):
@@ -910,6 +912,36 @@ class ChecksTests(unittest.TestCase):
                     stdout = proc.stdout.splitlines()
                     self.assertIn("::error::png.decode managed: managed process exited 3", stdout)
                     self.assertIn("::error::line 25", stdout)
+
+
+class CompareModeTests(unittest.TestCase):
+    def run_row(self, compare, managed, native):
+        fixture = Fixture(self)
+        fixture.table["rows"][0]["compare"] = compare
+        fixture.config["managed"] = {"png.decode": {"checksum": managed}}
+        fixture.config["native"] = {"decode": {"checksum": native}}
+        proc = fixture.run("--rounds", "3", "--rows", "png.decode")
+        return proc, fixture.row(fixture.report(), "png.decode")
+
+    def test_self_mode(self):
+        proc, row = self.run_row("self", ["aa", "aa", "aa"], ["bb", "bb", "bb"])
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIsNone(row["error"])
+        self.assertEqual(row["compare"], "self")
+        self.assertIsNotNone(row["ratio"])
+
+        proc, row = self.run_row("self", ["aa", "aa", "cc"], ["bb", "bb", "bb"])
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        self.assertEqual(row["error"], "managed checksums differ between rounds 1 and 3: aa, cc")
+        self.assertIsNone(row["ratio"])
+
+        proc, row = self.run_row("exact", ["aa", "aa", "aa"], ["bb", "bb", "bb"])
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        self.assertEqual(row["error"], "checksum mismatch: managed aa, native bb")
+
+        proc, row = self.run_row("tolerance", ["aa", "aa", "aa"], ["aa", "aa", "aa"])
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        self.assertEqual(row["error"], "compare mode tolerance is not implemented")
 
 
 class GatingTests(unittest.TestCase):

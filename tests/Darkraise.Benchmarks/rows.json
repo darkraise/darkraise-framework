@@ -46,6 +46,20 @@
       "tools": [
         "cc=gcc"
       ]
+    },
+    "stb-resize": {
+      "source": "tools/benchmarks/resample_bench.c",
+      "build": "d={out}.d && mkdir -p \"$d\" && h=\"$(python3 -c 'import sys; sys.path.insert(0, \"tools/conformance\"); import resample_generate; print(resample_generate.fetch_header())')\" && cp \"$h\" \"$d/stb_image_resize2.h\" && cc -O2 -march=x86-64-v3 -I\"$d\" -DSTB_VERSION='\"2.51\"' -DSTB_COMMIT='\"a4f303e34a92d1410d510cbe85a1781ce4b8c9fd\"' -o {out} {source} -lm",
+      "tools": [
+        "cc=gcc"
+      ]
+    },
+    "lcms2": {
+      "source": "tools/benchmarks/colour_bench.c",
+      "build": "t=\"$(python3 -c 'import sys; sys.path.insert(0, \"tools/conformance\"); import generate, icc_generate; print(generate.unpack_library(icc_generate.fetch_archive(icc_generate.load_source()[\"lcms2\"]), sys.argv[1]))' {out}.d)\" && cc -O2 -march=x86-64-v3 -I\"$t/include\" -DLCMS_RELEASE='\"2.19.1\"' -o {out} {source} \"$t\"/src/*.c -lm",
+      "tools": [
+        "cc=gcc"
+      ]
     }
   },
   "rows": [
@@ -293,6 +307,99 @@
       "compare": "exact",
       "options": {
         "checksum": "bytes"
+      },
+      "bar": 2.0,
+      "gated": false
+    },
+    {
+      "id": "resample.lanczos3.down",
+      "corpus": "benchmark.resample",
+      "native": "stb-resize",
+      "operation": "lanczos3.down",
+      "compare": "self",
+      "options": {
+        "filter": "Lanczos3",
+        "format": "Rgba8",
+        "source": "4000x3000",
+        "target": "800x600",
+        "linearLight": false
+      },
+      "bar": 2.0,
+      "gated": false
+    },
+    {
+      "id": "resample.bicubic.down.linear",
+      "corpus": "benchmark.resample",
+      "native": "stb-resize",
+      "operation": "bicubic.down.linear",
+      "compare": "self",
+      "options": {
+        "filter": "Bicubic",
+        "format": "Rgba8",
+        "source": "4000x3000",
+        "target": "800x600",
+        "linearLight": true
+      },
+      "bar": 2.0,
+      "gated": false
+    },
+    {
+      "id": "resample.mitchell.up",
+      "corpus": "benchmark.resample",
+      "native": "stb-resize",
+      "operation": "mitchell.up",
+      "compare": "self",
+      "options": {
+        "filter": "Mitchell",
+        "format": "Rgba8",
+        "source": "800x600",
+        "target": "2000x1500",
+        "linearLight": false
+      },
+      "bar": 2.0,
+      "gated": false
+    },
+    {
+      "id": "colour.rgb.matrix",
+      "corpus": "benchmark.colour",
+      "native": "lcms2",
+      "operation": "rgb.matrix",
+      "compare": "self",
+      "options": {
+        "profile": "matrix",
+        "source": "Rgb8",
+        "target": "Rgb8",
+        "size": "4000x3000"
+      },
+      "bar": 2.0,
+      "gated": false
+    },
+    {
+      "id": "colour.cmyk.table",
+      "corpus": "benchmark.colour",
+      "native": "lcms2",
+      "operation": "cmyk.table",
+      "compare": "self",
+      "options": {
+        "profile": "table",
+        "source": "Cmyk8",
+        "target": "Rgb8",
+        "size": "4000x3000"
+      },
+      "bar": 2.0,
+      "gated": false
+    },
+    {
+      "id": "colour.rgb.table16",
+      "corpus": "benchmark.colour",
+      "native": "lcms2",
+      "operation": "rgb.table16",
+      "compare": "self",
+      "options": {
+        "profile": "table",
+        "source": "Rgb16",
+        "target": "Rgb16",
+        "size": "4000x3000"
       },
       "bar": 2.0,
       "gated": false

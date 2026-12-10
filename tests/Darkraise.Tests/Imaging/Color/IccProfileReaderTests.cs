@@ -8,7 +8,7 @@ namespace Darkraise.Imaging.Tests.Color;
 
 public sealed class IccProfileReaderTests
 {
-    private static ColorProfile Read(string name) => IccProfileReader.Read(IccFixtures.Bytes(name));
+    private static ColorProfile Read(string name) => ColorProfile.Parse(IccFixtures.Bytes(name));
 
     [Fact]
     public void Srgb_IsAnRgbProfileWhoseCurveDecodesLikeSrgb()
@@ -53,13 +53,16 @@ public sealed class IccProfileReaderTests
     }
 
     [Fact]
-    public void Gray_UsesTheSrgbPlaceholders()
+    public void Gray_ReadsItsCurveAndHasNoMatrix()
     {
         var profile = Read("gray.icc");
 
         Assert.Equal(ColorSpaceClass.Gray, profile.ColorSpace);
-        Assert.Same(SrgbToneCurve.Instance, profile.Trc.Red);
-        Assert.Equal(Matrix3.SRgbToXyz, profile.RgbToXyz);
+        Assert.False(profile.IsMatrixShaper);
+        foreach (float x in new[] { 0.1f, 0.5f, 0.9f })
+            Assert.True(Math.Abs(Math.Pow(x, 2.2) - profile.GrayTrc!.ToLinear(x)) < 0.001);
+        Assert.Throws<InvalidOperationException>(() => profile.RgbToXyz);
+        Assert.Throws<InvalidOperationException>(() => profile.Trc);
     }
 
     [Theory]
@@ -74,7 +77,7 @@ public sealed class IccProfileReaderTests
     public void Id_IsAContentHash()
     {
         var a = Read("srgb.icc");
-        var b = IccProfileReader.Read(IccFixtures.Bytes("srgb.icc"));
+        var b = ColorProfile.Parse(IccFixtures.Bytes("srgb.icc"));
         var c = Read("gamma-2.2.icc");
 
         Assert.Equal(a.Id, b.Id);
@@ -85,12 +88,15 @@ public sealed class IccProfileReaderTests
     [Theory]
     [InlineData("bad-truncated.icc")]
     [InlineData("bad-magic.icc")]
-    [InlineData("bad-too-many-tags.icc")]
     public void AnUnreadableHeader_IsMalformed(string name) => Assert.Throws<MalformedFileException>(() => Read(name));
 
     [Fact]
+    public void MoreTagsThanTheLimit_IsOverALimit() =>
+        Assert.Throws<ImageLimitExceededException>(() => Read("bad-too-many-tags.icc"));
+
+    [Fact]
     public void AnEmptyBuffer_IsMalformed() =>
-        Assert.Throws<MalformedFileException>(() => IccProfileReader.Read(ReadOnlyMemory<byte>.Empty));
+        Assert.Throws<MalformedFileException>(() => ColorProfile.Parse(ReadOnlyMemory<byte>.Empty));
 
     [Theory]
     [InlineData("bad-colorant-past-end.icc")]
@@ -130,7 +136,7 @@ public sealed class IccProfileReaderTests
     [InlineData(2u, 0xFFFFFFFFu)]
     public void AMultiLocalizedDescription_WhoseRecordsOverflowTheTag_FallsBackToTheDefaultName(uint count, uint recordSize)
     {
-        var profile = IccProfileReader.Read(WithDescriptionPayload("desc-multilang-us.icc", (8, count), (12, recordSize)));
+        var profile = ColorProfile.Parse(WithDescriptionPayload("desc-multilang-us.icc", (8, count), (12, recordSize)));
 
         Assert.Equal("Embedded ICC profile", profile.Description);
     }
@@ -138,7 +144,7 @@ public sealed class IccProfileReaderTests
     [Fact]
     public void ATextDescription_WhoseLengthOverrunsTheTag_FallsBackToTheDefaultName()
     {
-        var profile = IccProfileReader.Read(WithDescriptionPayload("v2-srgb.icc", (8, 0xFFFFFFFFu)));
+        var profile = ColorProfile.Parse(WithDescriptionPayload("v2-srgb.icc", (8, 0xFFFFFFFFu)));
 
         Assert.Equal("Embedded ICC profile", profile.Description);
     }
@@ -210,7 +216,7 @@ public sealed class IccProfileReaderTests
     {
         byte[] hostile = WithGreenCurvePayload("para-type1.icc", (8, 0u), (12, 0xFFFF0000u));
 
-        var ex = Assert.Throws<MalformedFileException>(() => IccProfileReader.Read(hostile));
+        var ex = Assert.Throws<MalformedFileException>(() => ColorProfile.Parse(hostile));
         Assert.Contains("non-finite", ex.Message, StringComparison.Ordinal);
     }
 }

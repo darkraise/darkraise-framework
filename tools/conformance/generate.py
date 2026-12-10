@@ -6,13 +6,17 @@ generate.py <format> --tools
 generate.py <format> --inputs
 generate.py <format> <out-dir> [--carry-from <dir>] [--root <dir>] [--reference-tool <exe>] [--apngdis-tool <exe>]
             [--encoder-tool <exe>] [--check-tool <exe>]
+generate.py <format> --out <out-dir> [...]
 generate.py <format> --verify <generated-dir> <committed-dir>
 generate.py <format> --materialize <dir> [--root <dir>] [--reference-tool <exe>] [--generator-tool <exe>]
             [--check-tool <exe>]
 generate.py <format> --build-only [--root <dir>]
 
 --inputs prints the comma-joined repository paths of the committed files of other corpora the format's generator reads
-(empty for most formats): what a references run fetches from Git LFS beside the format's own corpus.
+(empty for most formats): what a references run fetches from Git LFS beside the format's own corpus. For a values
+corpus it prints the Git LFS patterns of the corpus's own cases and references.
+A values corpus (icc, resample; kind "values") is written whole by its own generator script, which builds its pinned
+reference itself: no tool option applies, nothing is carried, and --verify compares the two directories byte for byte.
 webp-encode: --reference-tool is the encode reference and --check-tool its SIMD-on build when generating; under
 --verify, --reference-tool is webp_reference and --encoder-tool the webp-encode-host command.
 bmp-suite, qoi-suite: --check-tool is png_reference, which reads the suite's own PNG reference images.
@@ -142,7 +146,11 @@ FORMATS = {
         "kind": "encode",
         "host": "simple-encode-host",
     },
+    "icc": {"kind": "values", "generator": "icc_generate.py"},
+    "resample": {"kind": "values", "generator": "resample_generate.py"},
 }
+VALUES_TIMEOUT_SECONDS = 1800
+LFS_POINTER_PREFIX = b"version https://git-lfs.github.com/spec/v1"
 CASE_TIMEOUT_SECONDS = 60
 LIBJPEG_TURBO_BUILD_TIMEOUT_SECONDS = 900
 LIBPNG_APNG_BUILD_TIMEOUT_SECONDS = 900
@@ -308,6 +316,7 @@ def main(argv):
     parser.add_argument("--inputs", action="store_true")
     parser.add_argument("--verify", nargs=2, metavar=("GENERATED", "COMMITTED"))
     parser.add_argument("--materialize", metavar="DIR")
+    parser.add_argument("--out", dest="out_option")
     parser.add_argument("--carry-from")
     parser.add_argument("--root", default=DEFAULT_ROOT)
     parser.add_argument("--reference-tool")
@@ -322,15 +331,23 @@ def main(argv):
         return stop.code if isinstance(stop.code, int) else 2
 
     modes = sum([args.tools, args.inputs, args.verify is not None, args.materialize is not None,
-                 args.out_dir is not None, args.build_only])
+                 args.out_dir is not None, args.out_option is not None, args.build_only])
     if modes != 1 or args.format not in FORMATS:
         parser.print_usage(sys.stderr)
         print(f"generate.py: give exactly one of --tools, --inputs, --verify, --materialize, --build-only or <out-dir> for "
               f"one of {sorted(FORMATS)}", file=sys.stderr)
         return 2
     spec = FORMATS[args.format]
+    out_dir = args.out_dir if args.out_dir is not None else args.out_option
+    values = spec.get("kind") == "values"
+    if values and args.materialize:
+        print(f"generate.py: --materialize copies a generated suite; {args.format} is a values corpus, committed whole",
+              file=sys.stderr)
+        return 2
     if args.tools:
-        if spec.get("build") == "libpng-apng":
+        if values:
+            print("cc=gcc python3 curl git-lfs")
+        elif spec.get("build") == "libpng-apng":
             print("cc=gcc c++ python3 curl git-lfs patch")
         elif "pkg_config" not in spec and spec.get("build") in (
                 "libnsgif-giflib", "libwebp", "libwebp-optroutines", "libnsbmp", "stb", "netpbm", "qoi"):
@@ -341,8 +358,11 @@ def main(argv):
             print(f"cc=gcc pkg-config=pkg-config pkg:{spec['pkg_config']}={spec['apt']} python3 curl git-lfs")
         return 0
     if args.inputs:
-        # Only bmp's generator reads another corpus: its nested PNG and JPEG payloads.
         paths = []
+        if values:
+            corpus = os.path.relpath(os.path.join(DEFAULT_ROOT, args.format), REPO_ROOT).replace(os.sep, "/")
+            paths = [f"{corpus}/cases/**", f"{corpus}/references/**"]
+        # Only bmp's generator reads another corpus: its nested PNG and JPEG payloads.
         if args.format == "bmp":
             paths = run([sys.executable, os.path.join(HERE, "bmp_generate.py"), "--inputs"]).stdout.split()
         print(",".join(paths))
@@ -376,6 +396,11 @@ def main(argv):
             print(f"apng_reference={reference}")
             print(f"apngdis={apngdis}")
             return 0
+        if args.verify and values:
+            problems = verify_values(args.format, args.verify[1], args.verify[0])
+            for line in problems:
+                print(line)
+            return 1 if problems else 0
         if args.verify:
             status = verify(*args.verify)
             if args.format == "webp-encode" and status == 0:
@@ -388,13 +413,43 @@ def main(argv):
             materialize(args.format, spec, args.materialize, args.root, args.reference_tool, args.generator_tool,
                         args.check_tool)
             return 0
-        generate(args.format, spec, args.out_dir, args.carry_from, args.root, args.reference_tool, args.generator_tool,
+        if values:
+            generate_values(spec, out_dir)
+            return 0
+        generate(args.format, spec, out_dir, args.carry_from, args.root, args.reference_tool, args.generator_tool,
                  args.apngdis_tool, args.encoder_tool, args.check_tool)
         return 0
     except (GenerateError, OSError, ValueError, KeyError) as error:
         message = str(error)
         print(message if message.startswith("::error::") else f"::error::{message}", file=sys.stderr)
         return 1
+
+
+def generate_values(spec, out_dir):
+    """Runs a values corpus's own generator, which writes every file of the corpus into out_dir."""
+    out_dir = os.path.abspath(out_dir)
+    if os.path.lexists(out_dir):
+        raise GenerateError(f"out-dir exists: {out_dir}")
+    run([sys.executable, os.path.join(HERE, spec["generator"]), *spec.get("arguments", ()), "--out", out_dir],
+        timeout=VALUES_TIMEOUT_SECONDS)
+
+
+def verify_values(name, committed, generated):
+    """The problems of a values corpus's regeneration: every file of either directory that the other lacks or holds
+    with other bytes, by its path in the corpus."""
+    problems = []
+    a, b = (list_files(root, "") for root in (committed, generated))
+    for rel in sorted(a.keys() | b.keys()):
+        if rel not in b:
+            problems.append(f"missing: {rel}")
+        elif rel not in a:
+            problems.append(f"extra: {rel}")
+        elif a[rel] != b[rel]:
+            with open(os.path.join(committed, *rel.split("/")), "rb") as f:
+                pointer = f.read(len(LFS_POINTER_PREFIX)) == LFS_POINTER_PREFIX
+            problems.append(f"differs: {rel}" + (
+                f" (the committed file is a Git LFS pointer: fetch conformance/{name} first)" if pointer else ""))
+    return problems
 
 
 def generate(name, spec, out_dir, carry_from, root, reference_tool, generator_tool=None, apngdis_tool=None,

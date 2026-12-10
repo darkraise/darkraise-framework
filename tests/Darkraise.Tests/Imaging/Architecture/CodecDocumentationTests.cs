@@ -454,7 +454,7 @@ public sealed class CodecDocumentationTests
 
     // Compiler-synthesised record members (Equals, GetHashCode, Deconstruct, operators, <Clone>$) carry no source to
     // document and are left out; property and event accessors are documented through their property or event.
-    private static IEnumerable<string> DocIds(Type type)
+    internal static IEnumerable<string> DocIds(Type type)
     {
         string typeId = TypeName(type);
         yield return "T:" + typeId;

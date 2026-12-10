@@ -63,11 +63,13 @@ public sealed class PlacedSourceLoader
             throw new UnsupportedPlaceSourceException(path, "a layered .dfp document must be opened, not placed");
 
         // Place wants the pixels only; the metadata blocks are an open-path concern (FR-FILE-12).
-        var (image, delta, info) = await _documents.DecodeToSurfaceAsync(path, kind, source, progress, ct).ConfigureAwait(false);
+        var (image, delta, info, converted) = await _documents
+            .DecodeToSurfaceAsync(path, kind, source, progress, ct)
+            .ConfigureAwait(false);
         ImmutableArray<ImportWarning> warnings;
         try
         {
-            warnings = DocumentManager.BuildWarnings(path, info);
+            warnings = DocumentManager.BuildWarnings(path, info, converted);
         }
         catch
         {
