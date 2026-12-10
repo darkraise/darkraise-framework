@@ -46,6 +46,13 @@ public class ModelViewBuilder : ViewBuilder<ModelView, ModelViewBuilder>
         return this;
     }
 
+    /// <summary>Sets whether the skeleton is drawn over the model.</summary>
+    public ModelViewBuilder ShowSkeleton(bool show = true)
+    {
+        Control.ShowSkeleton = show;
+        return this;
+    }
+
     /// <summary>Sets the colour behind the model; null for the theme's sunken surface.</summary>
     public ModelViewBuilder Background(Color? color)
     {
