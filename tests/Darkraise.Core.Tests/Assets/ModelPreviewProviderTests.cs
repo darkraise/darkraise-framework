@@ -63,7 +63,7 @@ public sealed class ModelPreviewProviderTests : IDisposable
     [Fact]
     public void CreatePreview_AFileNoReaderRecognises_Throws()
     {
-        AssetEntry entry = _folder.Write("a.fbx", [1, 2, 3, 4], AssetKind.Model);
+        AssetEntry entry = _folder.Write("a.blend", [1, 2, 3, 4], AssetKind.Model);
 
         Assert.Throws<UnsupportedFormatException>(() => _provider.CreatePreview(entry, 16));
     }
