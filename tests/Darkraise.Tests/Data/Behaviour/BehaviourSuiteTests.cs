@@ -4,6 +4,9 @@ using Xunit;
 namespace Darkraise.Tests.Data.Behaviour;
 
 // The host of the behaviour suite: one test per announced server and behaviour test, skipped where no server is announced.
+// One collection with DataPostgresDriverAcceptance, whose a33 runs this class in a second process on the same servers:
+// rows that count the server's schemas or its sessions in a transaction (a26, a18) fail when the two overlap.
+[Collection("DataServers")]
 public sealed class BehaviourSuiteTests
 {
     public static IEnumerable<TheoryDataRow<string, string>> Rows() =>

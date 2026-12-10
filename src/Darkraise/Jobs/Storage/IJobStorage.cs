@@ -29,6 +29,11 @@ public interface IJobStorage
     /// <param name="job">The job record with updated values.</param>
     /// <param name="expectedState">The state the caller observed when it read the job.</param>
     /// <param name="cancellationToken">A token that cancels the operation.</param>
+    /// <remarks>
+    /// A store that keeps claims (<see cref="FileJobStorage"/> and the database store) also refuses the update when the
+    /// persisted job carries a claim other than the one on <paramref name="job"/>, so a worker that lost its claim
+    /// cannot complete the job.
+    /// </remarks>
     /// <returns>
     /// True if the update was applied; false if the job no longer exists or another writer
     /// already moved it out of <paramref name="expectedState"/>.
@@ -66,6 +71,26 @@ public interface IJobStorage
     /// <param name="cancellationToken">A token that cancels the operation.</param>
     /// <returns>The claimed job record, or null if no jobs are available.</returns>
     Task<JobRecord?> FetchNextJobAsync(string serverName, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Renews the claim a server holds on a job it is processing: records <paramref name="now"/> as the job's last
+    /// heartbeat, on the stored record and on <paramref name="job"/>, and changes nothing else.
+    /// </summary>
+    /// <remarks>
+    /// A store that does not override this method keeps no heartbeat: the default returns true and writes nothing,
+    /// so an abandoned job is judged by its start time alone, as before claims existed. A store that decorates
+    /// another must forward this method to it, or it silently falls back to the default. The claim fields are
+    /// internal to the <c>Darkraise</c> assembly, so a store outside it cannot honour the claim yet.
+    /// </remarks>
+    /// <param name="job">The job as the claiming server fetched it.</param>
+    /// <param name="now">The time of the heartbeat.</param>
+    /// <param name="cancellationToken">A token that cancels the operation.</param>
+    /// <returns>
+    /// True if the claim was renewed; false if the job no longer exists, is no longer
+    /// <see cref="JobState.Processing"/>, or was claimed again by another fetch.
+    /// </returns>
+    Task<bool> RenewClaimAsync(JobRecord job, DateTime now, CancellationToken cancellationToken = default) =>
+        Task.FromResult(true);
 
     /// <summary>
     /// Gets scheduled jobs that are due for execution.
@@ -139,6 +164,34 @@ public interface IJobStorage
     /// <param name="cancellationToken">A token that cancels the operation.</param>
     Task DeleteRecurringJobAsync(string recurringJobId, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Stores <paramref name="recurringJob"/>, but only if the stored recurring job still exists and its
+    /// <see cref="RecurringJobRecord.NextExecutionAt"/> still equals <paramref name="expectedNextExecutionAt"/>, so
+    /// that of two schedulers that read the same due occurrence only one advances it and fires it.
+    /// </summary>
+    /// <remarks>
+    /// A store that does not override this method gets a default that upserts the record and returns true, so two
+    /// schedulers over it can both fire one occurrence, and an advance can recreate a recurring job removed meanwhile,
+    /// as before this method existed. A store that decorates another must forward this method to it, or it silently
+    /// falls back to the default.
+    /// </remarks>
+    /// <param name="recurringJob">The recurring job record with its advanced values.</param>
+    /// <param name="expectedNextExecutionAt">The next execution time the caller read before changing the record.</param>
+    /// <param name="cancellationToken">A token that cancels the operation.</param>
+    /// <returns>
+    /// True if the record was stored; false if the recurring job no longer exists or its next execution time was
+    /// changed by another writer, in which case nothing was written.
+    /// </returns>
+    async Task<bool> TryAdvanceRecurringJobAsync(
+        RecurringJobRecord recurringJob,
+        DateTime? expectedNextExecutionAt,
+        CancellationToken cancellationToken = default
+    )
+    {
+        await UpsertRecurringJobAsync(recurringJob, cancellationToken);
+        return true;
+    }
+
     // --- History ---
 
     /// <summary>
@@ -167,4 +220,51 @@ public interface IJobStorage
     /// <param name="cancellationToken">A token that cancels the operation.</param>
     /// <returns>The number of purged jobs.</returns>
     Task<int> PurgeJobsAsync(DateTime completedBefore, DateTime failedBefore, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Re-enqueues every <see cref="JobState.Processing"/> job whose last heartbeat, or its start time when it has
+    /// none, is at or before <paramref name="abandonedBefore"/>: its state becomes <see cref="JobState.Enqueued"/>
+    /// and its start time, server name, cancellation request and claim are cleared.
+    /// </summary>
+    /// <remarks>
+    /// A store that does not override this method gets a default that reads the processing jobs and re-enqueues each
+    /// through <see cref="UpdateJobAsync"/>, so the decision and the write are not one operation and a renewal can
+    /// fall between them. A store that decorates another must forward this method to it, or it silently falls back
+    /// to the default. The claim fields are internal to the <c>Darkraise</c> assembly, so a store outside it cannot
+    /// honour the claim yet.
+    /// </remarks>
+    /// <param name="abandonedBefore">The latest heartbeat or start time at which a job counts as abandoned.</param>
+    /// <param name="cancellationToken">A token that cancels the operation.</param>
+    /// <returns>The jobs that were re-enqueued, as stored.</returns>
+    async Task<IReadOnlyList<JobRecord>> RequeueAbandonedJobsAsync(
+        DateTime abandonedBefore,
+        CancellationToken cancellationToken = default
+    )
+    {
+        var processing = await GetJobsByStateAsync(JobState.Processing, 0, int.MaxValue, cancellationToken);
+        var requeued = new List<JobRecord>();
+
+        foreach (var job in processing)
+        {
+            if ((job.HeartbeatAt ?? job.StartedAt) is not { } lastSeen || lastSeen > abandonedBefore)
+                continue;
+
+            job.State = JobState.Enqueued;
+            job.StartedAt = null;
+            job.ServerName = null;
+            // The requested cancellation never took effect — the server carrying it died. Leaving
+            // the marker set would let the re-run finish and record Succeeded on a job the caller
+            // was told had been cancelled.
+            job.CancellationRequestedAt = null;
+
+            if (!await UpdateJobAsync(job, JobState.Processing, cancellationToken))
+                continue;
+
+            job.ClaimId = null;
+            job.HeartbeatAt = null;
+            requeued.Add(job);
+        }
+
+        return requeued;
+    }
 }

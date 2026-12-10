@@ -13,21 +13,21 @@ namespace Darkraise.Data;
 internal sealed record BuiltModel(RuntimeModel Model, StatementCache Statements, QueryCache Queries, RowTypes RowTypes);
 
 /// <summary>
-/// The process-wide models, one per context runtime type and provider model key. Concurrent first uses of a key wait
-/// for one build; a failed build is not kept.
+/// The process-wide models, one per context runtime type, provider model key and context model variant. Concurrent first
+/// uses of a key wait for one build; a failed build is not kept.
 /// </summary>
 [Experimental("DRDATA001")]
 internal static class ModelTable
 {
-    private static readonly ConcurrentDictionary<(Type Context, object ModelKey), Entry> Models = new();
+    private static readonly ConcurrentDictionary<(Type Context, object ModelKey, object? Variant), Entry> Models = new();
 
     // The keys whose build runs in the current flow: a lookup of one throws, where waiting would wait on itself.
-    private static readonly AsyncLocal<ImmutableHashSet<(Type Context, object ModelKey)>?> Building = new();
+    private static readonly AsyncLocal<ImmutableHashSet<(Type Context, object ModelKey, object? Variant)>?> Building = new();
 
     /// <summary>Returns the model of <paramref name="context"/>'s type, building it on the first call.</summary>
     /// <param name="context">The context whose operation needs the model; a build runs its <c>OnModelCreating</c>.</param>
     /// <param name="options">The context's options.</param>
-    /// <returns>The model shared by every context of that type and provider, with its statement cache.</returns>
+    /// <returns>The model shared by every context of that type, provider and model variant, with its statement cache.</returns>
     /// <exception cref="InvalidOperationException">
     /// The options have no provider, were built for a context type <paramref name="context"/> is not, or name another
     /// <c>TContext</c> than the options the model was built from; the model is being built by this flow; or the model
@@ -51,7 +51,7 @@ internal static class ModelTable
             );
         }
 
-        (Type, object) key = (contextType, provider.ModelKey);
+        (Type, object, object?) key = (contextType, provider.ModelKey, context.ModelVariant);
         while (true)
         {
             if (Models.TryGetValue(key, out Entry? found))
@@ -77,13 +77,13 @@ internal static class ModelTable
 
     private static BuiltModel Build(
         Entry entry,
-        (Type, object) key,
+        (Type, object, object?) key,
         DbContext context,
         [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] Type optionsContextType,
         DatabaseProvider provider
     )
     {
-        ImmutableHashSet<(Type Context, object ModelKey)>? outer = Building.Value;
+        ImmutableHashSet<(Type Context, object ModelKey, object? Variant)>? outer = Building.Value;
         Building.Value = (outer ?? []).Add(key);
         RuntimeModel model;
         try
@@ -96,7 +96,7 @@ internal static class ModelTable
         catch (Exception exception)
         {
             // Removed before the waiters wake, so the next use builds again.
-            Models.TryRemove(new KeyValuePair<(Type, object), Entry>(key, entry));
+            Models.TryRemove(new KeyValuePair<(Type, object, object?), Entry>(key, entry));
             entry.Fail(exception);
             throw;
         }

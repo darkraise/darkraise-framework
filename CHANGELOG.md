@@ -22,6 +22,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   benchmarked by the `colour.*` rows and checked under NativeAOT (`src/Darkraise/Imaging/README.md` § Colour
   management). The editor's `ColorEngine` now parses through `ColorProfile.Parse`, opening a file whose profile
   cannot be a working profile converts it to sRGB with a warning, and an export embeds the document's profile.
+- Job storage in PostgreSQL (`Darkraise.Jobs.Storage.Database`, experimental `DRDATA001`): `DatabaseJobStorage`, an
+  `IJobStorage` on the data module's public API, registered with `JobsBuilder.UseDatabaseStorage(configureDatabase,
+  configureStorage)`, with `DatabaseJobStorageOptions` (`TablePrefix`, `Schema`, `AutoCreateTables`),
+  `JobStorageContext` and `DatabaseJobStorage.EnsureCreatedAsync`. Several servers share one database: a job is
+  claimed, renewed, requeued and a recurring job advanced by one conditional statement each, under the JIT and
+  NativeAOT. Retries are on by default and the database's default isolation level must be READ COMMITTED. The three
+  tables' shape is frozen until the data module has migrations, and the store refuses the tables of
+  `Darkraise.Jobs.EFCore`, which share its default names (`src/Darkraise/Jobs/Storage/Database/README.md`).
+
+- Jobs reliability (`Darkraise.Jobs`): `IJobStorage.RenewClaimAsync`, `RequeueAbandonedJobsAsync` and
+  `TryAdvanceRecurringJobAsync`, and `IJobCancellationSignal.Unregister(string, CancellationTokenSource)`, all default
+  interface methods, so an existing store or signal keeps compiling and behaves as before; a store decorator forwards
+  them. `JobsOptions.ShutdownTimeout` (default 30 seconds; `Timeout.InfiniteTimeSpan` waits without a bound).
+  `JobStorageCorruptedException` (`FilePath`, `PreservedCopyPath`), thrown when a store file and its backup are both
+  unreadable. `FileJobStorage(FileStorageOptions?, ISimpleLogger?)`, whose logger receives a warning for each restored
+  or unreadable file; the file storage `AddJobs()` registers gets the logger `Jobs.Storage` when an
+  `ISimpleLoggerFactory` is registered.
 
 - GIF decode in the portable `GifCodec` (`CodecRegistry.CreateDefault()`): every frame composited with its disposal
   and transparency as `Rgba8` at the canvas size, the loop count and frame delays, the first XMP and ICC blocks, and
@@ -324,6 +341,35 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   equal priority resolve in the order they were added; one added above `CodecPriority.Default` still takes WebP.
   `EngineOptions.WebPUnavailableNote` and `ExportService.NoWebPEncoderNote` remain for a registry with no WebP
   encoder. Consumers: darkfoto and darkraise-modder add their WebP codec above `CodecPriority.Default` or drop it.
+- `FileJobStorage` never reads an unreadable file as empty: it restores the file from its backup, or throws
+  `JobStorageCorruptedException` (a job's history file restarts empty instead). Every write keeps the previous content
+  as `<file>.bak` beside `jobs.json`, `recurring.json` and each history file, and an unreadable copy is kept as
+  `<file>.corrupted-<hash>`. Deleting `jobs.json` by hand no longer empties the queue while `jobs.json.bak` exists:
+  delete both.
+- `JobServer.StopAsync` returns after `JobsOptions.ShutdownTimeout` even when a job has not ended. That job stays
+  `Processing`, its claim is no longer renewed, and it runs again only after `AbandonedJobTimeout`; the outcome it
+  writes after that is refused.
+- A running job's worker renews its claim every `AbandonedJobTimeout / 4` in `FileJobStorage`, so a job that runs
+  longer than `AbandonedJobTimeout` on a live server is no longer run a second time, and a completion from a worker
+  that lost its claim is refused. The cost: a body that ignores the cancellation of its timeout keeps its claim while
+  its process lives, so it stays `Processing` and holds a worker until the process ends, where the sweep used to run
+  it again after `AbandonedJobTimeout`. `EfCoreJobStorage` keeps neither claims nor heartbeats yet.
+- Every state change the executor writes is checked: a transition the store refuses writes no history entry and starts
+  no continuation, and is logged as a warning.
+- A recurring occurrence fires once when several servers share a store, a recurring job removed while a scheduler was
+  firing it stays removed, and `TriggerRecurringAsync` no longer writes an older schedule over a scheduler's advance.
+- A permanently failed, cancelled or deleted parent fails its whole continuation chain, not only its direct
+  continuations: a client cancel of a job that is not running and a delete in any state fail every continuation
+  below it, and a requeue of the parent does not bring them back.
+- `IJobClient.DeleteAsync` on a running job stops it: its worker's next claim renewal finds the claim gone and cancels
+  the body, on whichever server it runs. `CancelAsync` stays process-local.
+- Every process sharing a job store directory must run this version or later, with the same `AbandonedJobTimeout` and
+  clocks that agree: an older build drops the claims when it rewrites `jobs.json`, so the newer servers' running jobs
+  are cancelled at their next renewal and run again after the sweep. Stop an older process before a newer one starts
+  on the same directory.
+- Code that serialises a `JobRecord` with reflection-based `System.Text.Json` (a dashboard endpoint, for example) now
+  also emits `claimId` and `heartbeatAt`, because that serializer honours `[JsonInclude]` on internal properties.
+
 - `GifEncoderOptions.Dither` is a `PaletteDither` (`None`, `FloydSteinberg`, `Ordered`) instead of a `bool`, and
   `LoopForever` is replaced by `LoopCount` (plays, 0 forever). `CodecRegistryBuilder.AddWindowsCodecs()` skips
   `WicGifCodec` on a builder from `CodecRegistry.CreateDefault()`, whose `GifCodec` now decodes too; a host adds

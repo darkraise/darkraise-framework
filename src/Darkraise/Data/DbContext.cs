@@ -377,6 +377,15 @@ public class DbContext : IDisposable, IAsyncDisposable
     /// <param name="modelBuilder">The builder of the model.</param>
     protected virtual void OnModelCreating(ModelBuilder modelBuilder) { }
 
+    /// <summary>
+    /// What makes this instance's model differ from another instance's of the same context type and provider; null when
+    /// nothing does. Instances whose variants are equal share one model, so a variant has value equality (a string, a
+    /// tuple of strings) and never changes during the instance's life.
+    /// </summary>
+    // Internal: the job store, in this assembly, is the only context whose model depends on its instance, and a public
+    // hook would add a type to the public surface that no outside consumer asks for.
+    internal virtual object? ModelVariant => null;
+
     internal RuntimeModel GetModel()
     {
         ObjectDisposedException.ThrowIf(IsDisposed, this);

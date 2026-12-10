@@ -52,7 +52,7 @@ public static class JobsRegistration
                 r =>
                 {
                     var fileOptions = r.GetService<FileStorageOptions>() ?? new FileStorageOptions();
-                    return new FileJobStorage(fileOptions);
+                    return new FileJobStorage(fileOptions, r.GetService<ISimpleLoggerFactory>()?.CreateLogger("Jobs.Storage"));
                 },
                 ServiceLifetime.Singleton
             );

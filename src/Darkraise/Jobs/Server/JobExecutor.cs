@@ -1,3 +1,4 @@
+using System.Runtime.ExceptionServices;
 using Darkraise.DependencyInjection;
 using Darkraise.Jobs.Storage;
 using Darkraise.Logging;
@@ -16,6 +17,8 @@ internal sealed class JobExecutor
     private readonly ISimpleLogger? _logger;
     private readonly JobRegistry _registry;
     private readonly IJobCancellationSignal? _cancellationSignal;
+    private static readonly TimeSpan MaxRenewalInterval = TimeSpan.FromMilliseconds(uint.MaxValue - 1);
+    private readonly TimeProvider _timeProvider;
 
     public JobExecutor(
         IServiceScopeFactory scopeFactory,
@@ -23,7 +26,8 @@ internal sealed class JobExecutor
         JobsOptions options,
         ISimpleLogger? logger,
         JobRegistry registry,
-        IJobCancellationSignal? cancellationSignal = null
+        IJobCancellationSignal? cancellationSignal = null,
+        TimeProvider? timeProvider = null
     )
     {
         _scopeFactory = scopeFactory;
@@ -32,14 +36,16 @@ internal sealed class JobExecutor
         _logger = logger;
         _registry = registry;
         _cancellationSignal = cancellationSignal;
+        _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
     /// <summary>
     /// Executes a job record.
     /// </summary>
     /// <param name="job">The job to execute.</param>
-    /// <param name="cancellationToken">Cancellation token.</param>
-    public async Task ExecuteAsync(JobRecord job, CancellationToken cancellationToken)
+    /// <param name="cancellationToken">The server's shutdown token.</param>
+    /// <param name="abandonToken">Stops the renewal of the job's claim; nothing else changes when it fires.</param>
+    public async Task ExecuteAsync(JobRecord job, CancellationToken cancellationToken, CancellationToken abandonToken = default)
     {
         var startedAt = DateTime.UtcNow;
         _logger?.Debug($"Executing job {job.Id} ({job.JobTypeName})");
@@ -92,6 +98,7 @@ internal sealed class JobExecutor
                 Resolver = scope.Resolver,
             };
 
+            Func<CancellationToken, Task> invoke;
             if (
                 entry.ArgsStoredName is null
                 || job.ArgsTypeName is null
@@ -99,7 +106,7 @@ internal sealed class JobExecutor
                 || job.SerializedArgs.AsSpan().Trim().SequenceEqual("null")
             )
             {
-                await ExecuteWithTimeout(ct => jobInstance.ExecuteAsync(context, ct), job, jobCts.Token);
+                invoke = ct => jobInstance.ExecuteAsync(context, ct);
             }
             else
             {
@@ -121,12 +128,11 @@ internal sealed class JobExecutor
                 // task, and the timeout then cancelled a token nobody observed.
                 var serializedArgs = job.SerializedArgs;
                 var argsOptions = JsonResolution.Create(Constants.DefaultSerializerOptions, _options.TypeInfoResolver);
-                await ExecuteWithTimeout(
-                    ct => entry.Invoke(jobInstance, serializedArgs, argsOptions, context, ct),
-                    job,
-                    jobCts.Token
-                );
+                invoke = ct => entry.Invoke(jobInstance, serializedArgs, argsOptions, context, ct);
             }
+
+            if (!await RunBodyAsync(invoke, job, jobCts, abandonToken))
+                return;
 
             await CompleteAsync(job, startedAt, jobCts, cancellationToken);
         }
@@ -138,7 +144,8 @@ internal sealed class JobExecutor
             job.State = JobState.Enqueued;
             job.StartedAt = null;
             job.ServerName = null;
-            await _storage.UpdateJobAsync(job, expectedState, CancellationToken.None);
+            if (!await TryTransitionAsync(job, expectedState, CancellationToken.None))
+                return;
 
             await _storage.AddHistoryEntryAsync(
                 job.Id,
@@ -164,8 +171,106 @@ internal sealed class JobExecutor
         }
         finally
         {
-            _cancellationSignal?.Unregister(job.Id);
+            _cancellationSignal?.Unregister(job.Id, jobCts);
         }
+    }
+
+    /// <summary>
+    /// Runs the job's body while renewing its claim. Returns false when the claim was lost while the body ran: another
+    /// party owns the job then, so the caller writes no outcome. Otherwise the body's own exception, if any, is rethrown.
+    /// </summary>
+    private async Task<bool> RunBodyAsync(
+        Func<CancellationToken, Task> invoke,
+        JobRecord job,
+        CancellationTokenSource jobCts,
+        CancellationToken abandonToken
+    )
+    {
+        if (_options.AbandonedJobTimeout <= TimeSpan.Zero)
+        {
+            await ExecuteWithTimeout(invoke, job, jobCts.Token);
+            return true;
+        }
+
+        using var renewalCts = CancellationTokenSource.CreateLinkedTokenSource(abandonToken);
+        var claim = new ClaimRenewal();
+        var renewal = RenewClaimWhileRunningAsync(job, jobCts, claim, renewalCts.Token);
+
+        ExceptionDispatchInfo? failure = null;
+        try
+        {
+            await ExecuteWithTimeout(invoke, job, jobCts.Token);
+        }
+        catch (Exception ex)
+        {
+            failure = ExceptionDispatchInfo.Capture(ex);
+        }
+
+        await renewalCts.CancelAsync();
+        await renewal;
+
+        if (claim.Lost)
+            return false;
+
+        failure?.Throw();
+        return true;
+    }
+
+    // A result that arrives once the renewal token is cancelled is ignored: the body has ended or the server abandoned
+    // the job, and either way the outcome is no longer this loop's to decide.
+    private async Task RenewClaimWhileRunningAsync(
+        JobRecord job,
+        CancellationTokenSource jobCts,
+        ClaimRenewal claim,
+        CancellationToken renewalToken
+    )
+    {
+        var interval = TimeSpan.FromTicks(Math.Min((_options.AbandonedJobTimeout / 4).Ticks, MaxRenewalInterval.Ticks));
+        while (true)
+        {
+            try
+            {
+                await Task.Delay(interval, _timeProvider, renewalToken);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+
+            bool renewed;
+            try
+            {
+                renewed = await _storage.RenewClaimAsync(job, _timeProvider.GetUtcNow().UtcDateTime, renewalToken);
+            }
+            catch (Exception) when (renewalToken.IsCancellationRequested)
+            {
+                return;
+            }
+            catch (Exception ex)
+            {
+                _logger?.Error($"Job {job.Id}: renewing its claim failed: {ex.Message}", ex);
+                continue;
+            }
+
+            if (renewalToken.IsCancellationRequested)
+                return;
+            if (renewed)
+                continue;
+
+            claim.Lost = true;
+            await jobCts.CancelAsync();
+            await WarnAsync(
+                job.Id,
+                $"Job {job.Id} lost its claim; this execution is cancelled and writes no outcome.",
+                CancellationToken.None
+            );
+            return;
+        }
+    }
+
+    private sealed class ClaimRenewal
+    {
+        public bool Lost { get; set; }
     }
 
     private async Task ExecuteWithTimeout(
@@ -195,7 +300,8 @@ internal sealed class JobExecutor
         var expectedState = job.State;
         job.State = JobState.Succeeded;
         job.CompletedAt = now;
-        await _storage.UpdateJobAsync(job, expectedState);
+        if (!await TryTransitionAsync(job, expectedState))
+            return;
 
         await _storage.AddHistoryEntryAsync(
             job.Id,
@@ -243,7 +349,8 @@ internal sealed class JobExecutor
         job.CompletedAt = now;
         job.NextRetryAt = null;
         job.CancellationRequestedAt ??= now;
-        await _storage.UpdateJobAsync(job, expectedState);
+        if (!await TryTransitionAsync(job, expectedState))
+            return;
 
         await _storage.AddHistoryEntryAsync(
             job.Id,
@@ -260,7 +367,7 @@ internal sealed class JobExecutor
         // A continuation waits on its parent succeeding. A cancelled parent will never
         // succeed, so its continuations are released as failed rather than left awaiting
         // a parent that is now terminal.
-        await FailContinuationsAsync(job.Id);
+        await JobContinuations.FailChainAsync(_storage, job.Id, _options.ServerName, _logger, now);
     }
 
     private async Task MarkFailed(JobRecord job, DateTime startedAt, Exception exception)
@@ -279,19 +386,22 @@ internal sealed class JobExecutor
             // Schedule for retry with exponential backoff
             job.NextRetryAt = now + ComputeRetryDelay(job, job.RetryCount);
             job.State = JobState.Failed;
-
-            _logger?.Information(
-                $"Job {job.Id} failed, retry {job.RetryCount}/{job.MaxRetries} scheduled for {job.NextRetryAt:O}"
-            );
         }
         else
         {
             job.State = JobState.Failed;
             job.NextRetryAt = null;
-            _logger?.Warning($"Job {job.Id} permanently failed after {job.RetryCount} retries");
         }
 
-        await _storage.UpdateJobAsync(job, expectedState);
+        if (!await TryTransitionAsync(job, expectedState))
+            return;
+
+        if (isPermanentFailure)
+            _logger?.Warning($"Job {job.Id} permanently failed after {job.RetryCount} retries");
+        else
+            _logger?.Information(
+                $"Job {job.Id} failed, retry {job.RetryCount}/{job.MaxRetries} scheduled for {job.NextRetryAt:O}"
+            );
 
         await _storage.AddHistoryEntryAsync(
             job.Id,
@@ -308,7 +418,7 @@ internal sealed class JobExecutor
         // Propagate failure to waiting continuations when retries are exhausted
         if (isPermanentFailure)
         {
-            await FailContinuationsAsync(job.Id);
+            await JobContinuations.FailChainAsync(_storage, job.Id, _options.ServerName, _logger, now);
         }
     }
 
@@ -325,7 +435,8 @@ internal sealed class JobExecutor
         job.LastErrorStackTrace = null;
         job.CompletedAt = now;
         job.NextRetryAt = null;
-        await _storage.UpdateJobAsync(job, expectedState);
+        if (!await TryTransitionAsync(job, expectedState))
+            return;
 
         await _storage.AddHistoryEntryAsync(
             job.Id,
@@ -339,7 +450,43 @@ internal sealed class JobExecutor
             }
         );
 
-        await FailContinuationsAsync(job.Id);
+        await JobContinuations.FailChainAsync(_storage, job.Id, _options.ServerName, _logger, now);
+    }
+
+    /// <summary>
+    /// Writes a transition of the executing job. A refusal means another party owns the job now (a second claim after
+    /// a sweep, a client's delete or cancel), so the caller writes no history and touches no continuation.
+    /// </summary>
+    private async Task<bool> TryTransitionAsync(
+        JobRecord job,
+        JobState expectedState,
+        CancellationToken cancellationToken = default
+    )
+    {
+        if (await _storage.UpdateJobAsync(job, expectedState, cancellationToken))
+            return true;
+
+        await WarnAsync(
+            job.Id,
+            $"Job {job.Id}: the store refused the transition to {job.State}; another party owns the job.",
+            cancellationToken
+        );
+        return false;
+    }
+
+    private async Task WarnAsync(string jobId, string message, CancellationToken cancellationToken = default)
+    {
+        if (_logger is null)
+            return;
+
+        var stored = await _storage.GetJobAsync(jobId, cancellationToken);
+        // The hint is worded for the file store, whose directory a server older than the claim change can share.
+        // The database store keeps claims too and every claim of it writes one, so there this state means a record
+        // that was stored as Processing without being claimed.
+        if (stored is { State: JobState.Processing, ClaimId: null })
+            message +=
+                " The stored record is Processing with no claim: a server older than the claim change is probably writing this directory.";
+        _logger.Warning(message);
     }
 
     private async Task TriggerContinuationsAsync(string parentJobId)
@@ -349,7 +496,8 @@ internal sealed class JobExecutor
         {
             var expectedState = continuation.State;
             continuation.State = JobState.Enqueued;
-            await _storage.UpdateJobAsync(continuation, expectedState);
+            if (!await _storage.UpdateJobAsync(continuation, expectedState))
+                continue;
 
             await _storage.AddHistoryEntryAsync(
                 continuation.Id,
@@ -363,36 +511,6 @@ internal sealed class JobExecutor
             );
 
             _logger?.Debug($"Continuation job {continuation.Id} enqueued (parent: {parentJobId})");
-        }
-    }
-
-    private async Task FailContinuationsAsync(string parentJobId)
-    {
-        var continuations = await _storage.GetContinuationsAsync(parentJobId);
-        if (continuations.Count == 0)
-            return;
-
-        var now = DateTime.UtcNow;
-        foreach (var continuation in continuations)
-        {
-            var expectedState = continuation.State;
-            continuation.State = JobState.Failed;
-            continuation.CompletedAt = now;
-            continuation.LastError = $"Parent job '{parentJobId}' permanently failed";
-            await _storage.UpdateJobAsync(continuation, expectedState);
-
-            await _storage.AddHistoryEntryAsync(
-                continuation.Id,
-                new JobHistoryEntry
-                {
-                    State = JobState.Failed,
-                    Timestamp = now,
-                    ServerName = _options.ServerName,
-                    Reason = $"Parent job '{parentJobId}' permanently failed",
-                }
-            );
-
-            _logger?.Warning($"Continuation job {continuation.Id} failed because parent '{parentJobId}' permanently failed");
         }
     }
 
