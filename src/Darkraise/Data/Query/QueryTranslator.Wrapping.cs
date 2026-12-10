@@ -14,7 +14,7 @@ internal static partial class QueryTranslator
         // The select built so far becomes a derived table read by a new, empty select. Its orderings stay inside when
         // it pages, and are repeated outside when keepOrderings says so; one not in the inner list becomes a hidden
         // column the outer select list does not read (R3).
-        private void Wrap(bool keepOrderings, bool numbered = false)
+        private SqlColumnRef[] Wrap(bool keepOrderings, bool numbered = false, IReadOnlyList<SqlExpression>? extra = null)
         {
             SqlExpression[] items = Expressions(element);
             string alias = "t" + ++aliases;
@@ -30,6 +30,7 @@ internal static partial class QueryTranslator
             }
 
             SqlExpression[] mapped = [.. items.Select(Column)];
+            SqlColumnRef[] added = [.. (extra ?? []).Select(Column)];
             List<SqlOrdering> outer = [];
             if (keepOrderings)
             {
@@ -64,7 +65,35 @@ internal static partial class QueryTranslator
             distinct = false;
             int next = 0;
             element = Remap(element, mapped, ref next);
+            return added;
         }
+
+        // A database that binds each placeholder alone cannot tell GROUP BY x / ? from the select list's x / ? (MySQL
+        // 1055): a key holding a parameter is computed once, as a column of a derived table, and grouped by that column.
+        private Element WrapKey(Element key)
+        {
+            SqlColumnRef[] columns = Wrap(keepOrderings: false, extra: Expressions(key));
+            int next = 0;
+            return Remap(key, columns, ref next);
+        }
+
+        private static bool HoldsParameter(SqlExpression expression) =>
+            expression switch
+            {
+                SqlParameter => true,
+                SqlBinary binary => HoldsParameter(binary.Left) || HoldsParameter(binary.Right),
+                SqlUnary unary => HoldsParameter(unary.Operand),
+                SqlCast cast => HoldsParameter(cast.Operand),
+                SqlCoalesce coalesce => coalesce.Arguments.Any(HoldsParameter),
+                SqlCase sqlCase => sqlCase.Branches.Any(b => HoldsParameter(b.When) || HoldsParameter(b.Then))
+                    || HoldsParameter(sqlCase.Else),
+                SqlStringFunction function => function.Arguments.Any(HoldsParameter),
+                SqlLike like => HoldsParameter(like.Match) || HoldsParameter(like.Pattern),
+                SqlDatePart part => HoldsParameter(part.Operand),
+                SqlDateTruncate truncate => HoldsParameter(truncate.Operand),
+                SqlAtUtc utc => HoldsParameter(utc.Operand),
+                _ => false,
+            };
 
         // The element read back from a derived table's columns, which are its expressions in flattening order.
         private static Element Remap(Element element, SqlExpression[] columns, ref int next)

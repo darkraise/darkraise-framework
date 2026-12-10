@@ -12,7 +12,8 @@ namespace Darkraise.Imaging.Testing.Fuzzing;
 /// <see cref="MySqlGuidFormat.Binary16"/> (bit 3) and the column's decimals (bits 4 to 7); the length byte is the
 /// column's declared length, which tells BIT(1) apart. The server's answer (one
 /// column of that type, the row, the end of rows) is read through a command's reader and the getter of the chosen
-/// <see cref="ScalarKind"/>, so a value meets every decoder of both protocols, and every getter meets every type. A
+/// <see cref="ScalarKind"/>, so a value meets every decoder of both protocols, and every getter meets every type (the
+/// seeds read INT and BIGINT columns through the Boolean getter in both protocols). A
 /// kind byte of <see cref="ScriptSelector"/> or more instead takes every byte after it as the server's whole answer to
 /// a script, read by the connection's script loop.
 /// </summary>

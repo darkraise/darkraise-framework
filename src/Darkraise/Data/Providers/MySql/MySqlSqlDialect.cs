@@ -1,4 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
+using System.Text;
 using Darkraise.Data.Drivers;
 using Darkraise.Data.Sql;
 
@@ -106,7 +108,39 @@ internal sealed class MySqlSqlDialect : SqlDialect
         offset is null ? (limit is null ? "" : " LIMIT " + limit) : " LIMIT " + (limit ?? AllRows) + " OFFSET " + offset;
 
     /// <inheritdoc/>
-    public override string Divide(string left, string right, bool integer) => throw Unsupported("division");
+    // DIV truncates toward zero, as C#'s integer division does; / of two integers would give a decimal.
+    public override string Divide(string left, string right, bool integer) => left + (integer ? " DIV " : " / ") + right;
+
+    /// <inheritdoc/>
+    public override bool NullSafeEqualityInQueries => true;
+
+    /// <inheritdoc/>
+    // A decimal computed by the server carries the scale it chose (30 for a division), more than a decimal reads.
+    private protected override bool RecastsComputed(ScalarKind kind) => kind == ScalarKind.Decimal;
+
+    /// <inheritdoc/>
+    private protected override bool CastIsCall => true;
+
+    /// <inheritdoc/>
+    private protected override bool MergesDerivedTables => true;
+
+    /// <inheritdoc/>
+    /// <remarks>MySQL's TRIM removes the space alone: the set is a REGEXP_REPLACE pattern of ICU escapes.</remarks>
+    public override string TrimArgument(string characters)
+    {
+        ArgumentNullException.ThrowIfNull(characters);
+        var set = new StringBuilder();
+        foreach (char c in characters)
+            set.Append(CultureInfo.InvariantCulture, $"\\x{{{(int)c:X4}}}");
+        return "^[" + set + "]+|[" + set + "]+\\z";
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>MySQL compares json values as JSON documents, which C# does not.</remarks>
+    public override string? EqualityProblem(string storeType) =>
+        MySqlTypeNames.Normalize(storeType) == "json"
+            ? "MySQL compares a json column as a JSON document, not as C# compares its text; map the column as longtext."
+            : null;
 
     /// <inheritdoc/>
     public override string ColumnDefault(string storeType, string sql) => throw Unsupported("column defaults");
@@ -124,31 +158,62 @@ internal sealed class MySqlSqlDialect : SqlDialect
 
     /// <inheritdoc/>
     protected override string StringFunction(SqlStringOperation operation, IReadOnlyList<string> arguments) =>
-        throw Unsupported("string methods");
+        operation switch
+        {
+            SqlStringOperation.Contains => "LOCATE(" + arguments[1] + ", " + arguments[0] + ") > 0",
+            SqlStringOperation.StartsWith => "LEFT(" + arguments[0] + ", CHAR_LENGTH(" + arguments[1] + ")) = " + arguments[1],
+            SqlStringOperation.EndsWith => "RIGHT(" + arguments[0] + ", CHAR_LENGTH(" + arguments[1] + ")) = " + arguments[1],
+            SqlStringOperation.Length => "CHAR_LENGTH(" + arguments[0] + ")",
+            SqlStringOperation.Lower => "LOWER(" + arguments[0] + ")",
+            SqlStringOperation.Upper => "UPPER(" + arguments[0] + ")",
+            _ => "REGEXP_REPLACE(" + arguments[0] + ", " + arguments[1] + ", '')",
+        };
 
     /// <inheritdoc/>
-    protected override bool StringFunctionCompares(SqlStringOperation operation) => throw Unsupported("string methods");
+    protected override bool StringFunctionCompares(SqlStringOperation operation) =>
+        operation is SqlStringOperation.Contains or SqlStringOperation.StartsWith or SqlStringOperation.EndsWith;
 
     /// <inheritdoc/>
-    protected override string Like(string match, string pattern) => throw Unsupported("LIKE");
+    // The escape is written as CHAR(92) so that it is a backslash whether or not sql_mode holds NO_BACKSLASH_ESCAPES.
+    protected override string Like(string match, string pattern) => match + " LIKE " + pattern + " ESCAPE CHAR(92 USING utf8mb4)";
 
     /// <inheritdoc/>
     protected override string Any(string item, string array) => throw Unsupported("list Contains");
 
     /// <inheritdoc/>
-    protected override string DatePart(SqlDateField field, string operand) => throw Unsupported("date parts");
+    // DAYOFWEEK counts Sunday as 1, C#'s DayOfWeek as 0; SECOND drops the fraction, as C#'s Second does.
+    protected override string DatePart(SqlDateField field, string operand) =>
+        field switch
+        {
+            SqlDateField.Year => "YEAR(" + operand + ")",
+            SqlDateField.Month => "MONTH(" + operand + ")",
+            SqlDateField.Day => "DAY(" + operand + ")",
+            SqlDateField.DayOfYear => "DAYOFYEAR(" + operand + ")",
+            SqlDateField.DayOfWeek => "(DAYOFWEEK(" + operand + ") - 1)",
+            SqlDateField.Hour => "HOUR(" + operand + ")",
+            SqlDateField.Minute => "MINUTE(" + operand + ")",
+            _ => "SECOND(" + operand + ")",
+        };
 
     /// <inheritdoc/>
-    protected override string DateTruncate(string operand, bool utc) => throw Unsupported("date truncation");
+    // A datetime(6) value is UTC already (owner decision 6), so utc changes nothing.
+    protected override string DateTruncate(string operand, bool utc) => "CAST(DATE(" + operand + ") AS DATETIME(6))";
 
     /// <inheritdoc/>
-    protected override string AtUtc(string operand) => throw Unsupported("date conversions");
+    protected override string AtUtc(string operand) => operand;
 
     /// <inheritdoc/>
-    protected override string SetOperator(SqlSetKind kind) => throw Unsupported("set operations");
+    protected override string SetOperator(SqlSetKind kind) =>
+        kind switch
+        {
+            SqlSetKind.Union => "UNION",
+            SqlSetKind.UnionAll => "UNION ALL",
+            SqlSetKind.Intersect => "INTERSECT",
+            _ => "EXCEPT",
+        };
 
     /// <inheritdoc/>
-    protected override string SetOperand(string select) => throw Unsupported("set operations");
+    protected override string SetOperand(string select) => "(" + select + ")";
 
     /// <inheritdoc/>
     protected override string KeyedUpdate(string target, string set, string source, string alias, string keys) =>

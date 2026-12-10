@@ -322,6 +322,36 @@ public sealed class CodecTests
         Assert.Equal(text ? 1234570d : 1234567d, await ReadOneAsync(single, singleValue, text, r => r.GetDouble(0)));
     }
 
+    // Decision 12: an INT or BIGINT column reads as a Boolean, 0 false and any other value true, as MySqlConnector reads it.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Boolean_reads_every_integer(bool text)
+    {
+        byte[][] integer = [Column("i", ColumnTypes.Long)];
+        Assert.False(
+            await ReadOneAsync(integer, text ? LengthEncoded("0") : BitConverter.GetBytes(0), text, r => r.GetBoolean(0))
+        );
+        Assert.True(
+            await ReadOneAsync(integer, text ? LengthEncoded("2") : BitConverter.GetBytes(2), text, r => r.GetBoolean(0))
+        );
+        Assert.True(
+            await ReadOneAsync(integer, text ? LengthEncoded("-1") : BitConverter.GetBytes(-1), text, r => r.GetBoolean(0))
+        );
+
+        byte[][] big = [Column("b", ColumnTypes.LongLong)];
+        Assert.False(await ReadOneAsync(big, text ? LengthEncoded("0") : BitConverter.GetBytes(0L), text, r => r.GetBoolean(0)));
+        Assert.True(await ReadOneAsync(big, text ? LengthEncoded("2") : BitConverter.GetBytes(2L), text, r => r.GetBoolean(0)));
+
+        byte[][] wide = [Column("u", ColumnTypes.LongLong, flags: ColumnFlags.Unsigned)];
+        byte[] largest = text ? LengthEncoded("18446744073709551615") : BitConverter.GetBytes(ulong.MaxValue);
+        Assert.True(await ReadOneAsync(wide, largest, text, r => r.GetBoolean(0)));
+
+        byte[][] year = [Column("y", ColumnTypes.Year)];
+        byte[] yearValue = text ? LengthEncoded("2026") : UInt16(2026);
+        await Assert.ThrowsAsync<InvalidCastException>(() => ReadOneAsync(year, yearValue, text, r => r.GetBoolean(0)));
+    }
+
     [Fact]
     public async Task Refusals_before_io()
     {
