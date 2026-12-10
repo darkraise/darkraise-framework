@@ -461,6 +461,8 @@ public class ModelViewTests
         public bool Disposed { get; private set; }
 
         public void Dispose() => Disposed = true;
+
+        public void Pose(ReadOnlySpan<System.Numerics.Matrix4x4> world) { }
     }
 }
 
