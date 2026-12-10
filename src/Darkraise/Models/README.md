@@ -120,6 +120,10 @@ skinning for a caller of their own. The Khronos models of the glTF conformance s
 that `tools/assets/gltf_conformance.py` computes independently (every node's world transform and the skinned bounds,
 eight times per clip, within 1e-4).
 
+Win32UI's `ModelView` does this for a host: it plays `ClipIndex` (the first clip, looping, once a model is set) with
+`IsPlaying`, `Loop`, `Speed`, `Time` and `StepFrame` (1/30 s), poses each frame on its worker just before drawing it, and
+draws the skeleton over the model with `ShowSkeleton`. `ModelFacts.Bones` counts the distinct joints of every skin.
+
 ## Untrusted input
 
 A read checks every declared size against `ModelLimits` (input and JSON bytes, JSON nesting, nodes, meshes, primitives,

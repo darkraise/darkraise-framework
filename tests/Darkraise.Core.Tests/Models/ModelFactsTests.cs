@@ -76,6 +76,19 @@ public sealed class ModelFactsTests
         Assert.True(facts.Bounds.IsEmpty);
     }
 
+    [Fact]
+    public void Bones_AreTheDistinctJointNodesOfEverySkin()
+    {
+        var model = new Model
+        {
+            Nodes = [new ModelNode(), new ModelNode(), new ModelNode(), new ModelNode()],
+            Skins = [new ModelSkin { Joints = [0, 1, 2] }, new ModelSkin { Joints = [2, 3] }],
+        };
+
+        Assert.Equal(4, ModelFacts.Of(model).Bones);
+        Assert.Equal(0, ModelFacts.Of(new Model()).Bones);
+    }
+
     private static MeshPrimitive Quad() =>
         new()
         {
