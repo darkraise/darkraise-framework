@@ -65,6 +65,29 @@ public sealed class Direct3DRendererTests
     }
 
     [Fact]
+    public void AnEmptyModel_DrawsTheBackground()
+    {
+        (_, ModelCamera camera, _) = ModelGoldenScenes.Scene("materials");
+        AssertAgrees("empty", new Model(), camera, new RenderOptions { Background = new RenderColor(40, 90, 160, 200) });
+    }
+
+    [Fact]
+    public void OneRenderer_DrawsFramesOfDifferentSizes()
+    {
+        (Model model, ModelCamera camera, RenderColor background) = ModelGoldenScenes.Scene("materials");
+        var options = new RenderOptions { Background = background, Supersampling = 2 };
+        using Direct3DRenderer renderer = Warp();
+        using IPreparedModel prepared = renderer.Prepare(model);
+        foreach ((int width, int height) in new[] { (96, 72), (160, 120), (96, 72) })
+        {
+            PixelBuffer expected = Draw(new SoftwareRenderer(), model, camera, options, width, height);
+            using var target = EnginePixels.PixelBuffer.Allocate(width, height, EnginePixels.PixelFormat.Bgra8);
+            renderer.Render(prepared, camera, target, options);
+            AssertWithin($"materials {width}x{height}", ModelGoldenScenes.Rgba(target), expected);
+        }
+    }
+
+    [Fact]
     public void APreparedModel_HasTheSoftwareRenderersBoundsCountAndReport()
     {
         (Model model, _, _) = ModelGoldenScenes.Scene("alpha");
@@ -101,7 +124,11 @@ public sealed class Direct3DRendererTests
     {
         PixelBuffer expected = Draw(new SoftwareRenderer(), model, camera, options);
         using Direct3DRenderer renderer = Warp();
-        PixelBuffer actual = Draw(renderer, model, camera, options);
+        AssertWithin(label, Draw(renderer, model, camera, options), expected);
+    }
+
+    private static void AssertWithin(string label, PixelBuffer actual, PixelBuffer expected)
+    {
         ImageDiffResult diff = ImageCompare.Diff(
             actual,
             expected,
@@ -114,14 +141,17 @@ public sealed class Direct3DRendererTests
         );
     }
 
-    private static PixelBuffer Draw(IModelRenderer renderer, Model model, ModelCamera camera, RenderOptions options)
+    private static PixelBuffer Draw(
+        IModelRenderer renderer,
+        Model model,
+        ModelCamera camera,
+        RenderOptions options,
+        int width = ModelGoldenScenes.Width,
+        int height = ModelGoldenScenes.Height
+    )
     {
         using IPreparedModel prepared = renderer.Prepare(model);
-        using var target = EnginePixels.PixelBuffer.Allocate(
-            ModelGoldenScenes.Width,
-            ModelGoldenScenes.Height,
-            EnginePixels.PixelFormat.Bgra8
-        );
+        using var target = EnginePixels.PixelBuffer.Allocate(width, height, EnginePixels.PixelFormat.Bgra8);
         renderer.Render(prepared, camera, target, options);
         return ModelGoldenScenes.Rgba(target);
     }

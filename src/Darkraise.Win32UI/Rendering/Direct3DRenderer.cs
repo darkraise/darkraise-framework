@@ -1,7 +1,9 @@
+using System.Numerics;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Models;
 using Darkraise.Models.Rendering;
 using Darkraise.Win32UI.Core;
+using AlphaMode = Darkraise.Models.AlphaMode;
 
 namespace Darkraise.Win32UI.Rendering;
 
@@ -17,15 +19,33 @@ internal enum Direct3DDriver
 
 /// <summary>
 /// Draws models with Direct3D 11 into an offscreen target read back into the caller's buffer, as the software renderer
-/// draws them. Create it with <see cref="TryCreate()"/>; dispose it after the models it prepared.
+/// draws them. Create it with <see cref="TryCreate()"/>; dispose it after the models it prepared. Frames are drawn one at
+/// a time; preparing may run alongside.
 /// </summary>
-public sealed class Direct3DRenderer : IModelRenderer, IDisposable
+public sealed unsafe class Direct3DRenderer : IModelRenderer, IDisposable
 {
     private const uint SdkVersion = 7;
     private const int FeatureLevel11 = 0xB000;
 
+    private readonly Lock _gate = new();
+    private readonly SoftwareRenderer _preparation = new();
+    private readonly List<IntPtr> _owned = [];
     private IntPtr _device;
     private IntPtr _context;
+    private IntPtr _sceneVertex;
+    private IntPtr _sceneGeometry;
+    private IntPtr _opaque;
+    private IntPtr _blend;
+    private IntPtr _fullScreen;
+    private IntPtr _grid;
+    private IntPtr _resolve;
+    private IntPtr _cullBack;
+    private IntPtr _cullNone;
+    private IntPtr _depthWrite;
+    private IntPtr _depthTest;
+    private IntPtr _premultiplied;
+    private IntPtr _frameConstants;
+    private FrameTargets? _targets;
 
     private Direct3DRenderer(IntPtr device, IntPtr context)
     {
@@ -33,7 +53,7 @@ public sealed class Direct3DRenderer : IModelRenderer, IDisposable
         _context = context;
     }
 
-    /// <summary>A renderer on the GPU, or null when no Direct3D 11 device can be created.</summary>
+    /// <summary>A renderer on the GPU, or null when no Direct3D 11 device or shader compiler is available.</summary>
     public static Direct3DRenderer? TryCreate() => TryCreate(Direct3DDriver.Hardware);
 
     internal static Direct3DRenderer? TryCreate(Direct3DDriver driver)
@@ -67,22 +87,35 @@ public sealed class Direct3DRenderer : IModelRenderer, IDisposable
 
         if (result < 0)
             return null;
-        if (level < FeatureLevel11)
+        var renderer = new Direct3DRenderer(device, context);
+        if (level < FeatureLevel11 || Direct3DShaders.Get() is not { } shaders)
         {
-            Release(ref context);
-            Release(ref device);
+            renderer.Dispose();
             return null;
         }
 
-        return new Direct3DRenderer(device, context);
+        try
+        {
+            renderer.CreatePipeline(shaders);
+        }
+        catch
+        {
+            renderer.Dispose();
+            throw;
+        }
+
+        return renderer;
     }
 
     /// <inheritdoc/>
+    /// <exception cref="ModelLimitExceededException">The scene draws more than the software renderer's triangle limit.</exception>
     public IPreparedModel Prepare(Model model, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(model);
         ObjectDisposedException.ThrowIf(_device == IntPtr.Zero, this);
-        throw new NotImplementedException("The Direct3D 11 scene is not built yet.");
+        using IPreparedModel software = _preparation.Prepare(model, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        return Direct3DScene.Build(this, _device, software);
     }
 
     /// <inheritdoc/>
@@ -95,23 +128,447 @@ public sealed class Direct3DRenderer : IModelRenderer, IDisposable
     )
     {
         ArgumentNullException.ThrowIfNull(model);
+        ArgumentNullException.ThrowIfNull(camera);
         ArgumentNullException.ThrowIfNull(target);
         ArgumentNullException.ThrowIfNull(options);
         ObjectDisposedException.ThrowIf(_device == IntPtr.Zero, this);
-        throw new ArgumentException("The model was not prepared by this renderer.", nameof(model));
+        if (model is not Direct3DScene scene || scene.Renderer != this)
+            throw new ArgumentException("The model was not prepared by this renderer.", nameof(model));
+        if (target.Format != PixelFormat.Bgra8)
+            throw new ArgumentException("The target must be Bgra8.", nameof(target));
+        if (options.Supersampling is not (1 or 2))
+            throw new ArgumentOutOfRangeException(nameof(options), options.Supersampling, "Supersampling must be 1 or 2.");
+        cancellationToken.ThrowIfCancellationRequested();
+        if (target.Width == 0 || target.Height == 0)
+            return;
+
+        lock (_gate)
+        {
+            ObjectDisposedException.ThrowIf(_device == IntPtr.Zero, this);
+            try
+            {
+                Draw(scene, camera, target, options, cancellationToken);
+            }
+            finally
+            {
+                D3D11.ClearState(_context);
+            }
+        }
     }
 
-    /// <summary>Releases the device.</summary>
+    /// <summary>Releases the device and everything made on it but the prepared models, which their owners dispose.</summary>
     public void Dispose()
     {
-        Release(ref _context);
-        Release(ref _device);
+        lock (_gate)
+        {
+            _targets?.Dispose();
+            _targets = null;
+            for (int i = 0; i < _owned.Count; i++)
+            {
+                IntPtr item = _owned[i];
+                D3D11.Release(ref item);
+            }
+
+            _owned.Clear();
+            D3D11.Release(ref _context);
+            D3D11.Release(ref _device);
+        }
     }
 
-    private static void Release(ref IntPtr unknown)
+    private IntPtr Own(IntPtr item)
     {
-        if (unknown != IntPtr.Zero)
-            System.Runtime.InteropServices.Marshal.Release(unknown);
-        unknown = IntPtr.Zero;
+        _owned.Add(item);
+        return item;
+    }
+
+    private void CreatePipeline(Direct3DShaders.Compiled shaders)
+    {
+        _sceneVertex = Own(D3D11.CreateShader(_device, D3D11.VertexShaderSlot, shaders.SceneVertex));
+        _sceneGeometry = Own(D3D11.CreateShader(_device, D3D11.GeometryShaderSlot, shaders.SceneGeometry));
+        _opaque = Own(D3D11.CreateShader(_device, D3D11.PixelShaderSlot, shaders.Opaque));
+        _blend = Own(D3D11.CreateShader(_device, D3D11.PixelShaderSlot, shaders.Blend));
+        _fullScreen = Own(D3D11.CreateShader(_device, D3D11.VertexShaderSlot, shaders.FullScreen));
+        _grid = Own(D3D11.CreateShader(_device, D3D11.PixelShaderSlot, shaders.Grid));
+        _resolve = Own(D3D11.CreateShader(_device, D3D11.PixelShaderSlot, shaders.Resolve));
+
+        // The scene's front faces are counter-clockwise, as the software renderer's.
+        var rasterizer = new D3D11_RASTERIZER_DESC
+        {
+            FillMode = 3,
+            CullMode = 3,
+            FrontCounterClockwise = 1,
+            DepthClipEnable = 1,
+        };
+        _cullBack = Own(D3D11.CreateRasterizerState(_device, rasterizer));
+        _cullNone = Own(D3D11.CreateRasterizerState(_device, rasterizer with { CullMode = 1 }));
+
+        var keep = new D3D11_DEPTH_STENCILOP_DESC
+        {
+            StencilFailOp = 1,
+            StencilDepthFailOp = 1,
+            StencilPassOp = 1,
+            StencilFunc = 8,
+        };
+        var depth = new D3D11_DEPTH_STENCIL_DESC
+        {
+            DepthEnable = 1,
+            DepthWriteMask = 1,
+            DepthFunc = 2,
+            StencilReadMask = 0xFF,
+            StencilWriteMask = 0xFF,
+            FrontFace = keep,
+            BackFace = keep,
+        };
+        _depthWrite = Own(D3D11.CreateDepthStencilState(_device, depth));
+        _depthTest = Own(D3D11.CreateDepthStencilState(_device, depth with { DepthWriteMask = 0 }));
+
+        _premultiplied = Own(
+            D3D11.CreateBlendState(
+                _device,
+                new D3D11_BLEND_DESC
+                {
+                    RenderTarget0 = new D3D11_RENDER_TARGET_BLEND_DESC
+                    {
+                        BlendEnable = 1,
+                        SrcBlend = 2,
+                        DestBlend = 6,
+                        BlendOp = 1,
+                        SrcBlendAlpha = 2,
+                        DestBlendAlpha = 6,
+                        BlendOpAlpha = 1,
+                        RenderTargetWriteMask = 0xF,
+                    },
+                }
+            )
+        );
+
+        _frameConstants = Own(
+            D3D11.CreateBuffer(
+                _device,
+                new D3D11_BUFFER_DESC
+                {
+                    ByteWidth = (uint)sizeof(Direct3DShaders.FrameConstants),
+                    Usage = D3D11.UsageDefault,
+                    BindFlags = D3D11.BindConstantBuffer,
+                },
+                null
+            )
+        );
+    }
+
+    private void Draw(
+        Direct3DScene scene,
+        ModelCamera camera,
+        PixelBuffer target,
+        RenderOptions options,
+        CancellationToken cancellationToken
+    )
+    {
+        int samples = options.Supersampling;
+        int frameWidth = target.Width * samples;
+        int frameHeight = target.Height * samples;
+        if (
+            _targets is not { } targets
+            || targets.Width != target.Width
+            || targets.Height != target.Height
+            || targets.Samples != samples
+        )
+        {
+            _targets?.Dispose();
+            _targets = null;
+            _targets = targets = FrameTargets.Create(_device, target.Width, target.Height, samples);
+        }
+
+        Matrix4x4 viewProjection = camera.View * camera.Projection((float)frameWidth / frameHeight);
+        Direct3DShaders.FrameConstants frame = FrameConstantsFor(camera, options, viewProjection, frameWidth, frameHeight);
+        D3D11.UpdateSubresource(_context, _frameConstants, &frame);
+        D3D11.ClearRenderTargetView(_context, targets.ColorView, frame.Background);
+        D3D11.ClearDepthStencilView(_context, targets.DepthView);
+        D3D11.OMSetRenderTargets(_context, targets.ColorView, targets.DepthView);
+        D3D11.RSSetViewport(_context, frameWidth, frameHeight);
+        D3D11.IASetPrimitiveTopology(_context, D3D11.TopologyTriangleList);
+        D3D11.VSSetConstantBuffers(_context, 0, [_frameConstants]);
+
+        if (scene.Vertices != IntPtr.Zero && scene.Indices != IntPtr.Zero)
+        {
+            UseScenePipeline(scene, scene.Indices, _opaque);
+            D3D11.OMSetDepthStencilState(_context, _depthWrite);
+            foreach (Direct3DScene.BatchDraw batch in scene.Batches)
+            {
+                if (batch.AlphaMode == AlphaMode.Blend || batch.IndexCount == 0)
+                    continue;
+                DrawBatch(batch, batch.FirstIndex, batch.IndexCount);
+            }
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        if (frame.HasGrid != 0)
+        {
+            D3D11.VSSetShader(_context, _fullScreen);
+            D3D11.GSSetShader(_context, IntPtr.Zero);
+            D3D11.PSSetShader(_context, _grid);
+            D3D11.PSSetConstantBuffers(_context, 0, [_frameConstants]);
+            D3D11.RSSetState(_context, _cullNone);
+            D3D11.OMSetDepthStencilState(_context, _depthTest);
+            D3D11.OMSetBlendState(_context, _premultiplied);
+            D3D11.Draw(_context, 3);
+        }
+
+        if (scene.BlendTriangles.Length > 0)
+            DrawBlended(scene, viewProjection);
+
+        cancellationToken.ThrowIfCancellationRequested();
+        D3D11.OMSetRenderTargets(_context, targets.ResolveView, IntPtr.Zero);
+        D3D11.RSSetViewport(_context, target.Width, target.Height);
+        D3D11.VSSetShader(_context, _fullScreen);
+        D3D11.GSSetShader(_context, IntPtr.Zero);
+        D3D11.PSSetShader(_context, _resolve);
+        D3D11.PSSetConstantBuffers(_context, 0, [_frameConstants]);
+        D3D11.PSSetShaderResources(_context, 6, [targets.ColorResourceView]);
+        D3D11.RSSetState(_context, _cullNone);
+        D3D11.OMSetBlendState(_context, IntPtr.Zero);
+        D3D11.OMSetDepthStencilState(_context, IntPtr.Zero);
+        D3D11.Draw(_context, 3);
+
+        D3D11.CopyResource(_context, targets.Staging, targets.Resolve);
+        D3D11_MAPPED_SUBRESOURCE mapped = D3D11.Map(_context, targets.Staging, D3D11.MapRead);
+        try
+        {
+            int rowBytes = target.Width * 4;
+            for (int y = 0; y < target.Height; y++)
+                new ReadOnlySpan<byte>((byte*)mapped.Data + ((long)y * mapped.RowPitch), rowBytes).CopyTo(target.GetRow(0, y));
+        }
+        finally
+        {
+            D3D11.Unmap(_context, targets.Staging);
+        }
+    }
+
+    private void UseScenePipeline(Direct3DScene scene, IntPtr indices, IntPtr pixelShader)
+    {
+        D3D11.IASetIndexBuffer(_context, indices);
+        D3D11.VSSetShader(_context, _sceneVertex);
+        D3D11.VSSetShaderResources(_context, 0, [scene.Vertices]);
+        D3D11.GSSetShader(_context, _sceneGeometry);
+        D3D11.PSSetShader(_context, pixelShader);
+    }
+
+    private void DrawBatch(Direct3DScene.BatchDraw batch, uint firstIndex, uint indexCount)
+    {
+        D3D11.PSSetConstantBuffers(_context, 0, [_frameConstants, batch.Constants]);
+        D3D11.PSSetShaderResources(_context, 1, batch.Views);
+        D3D11.RSSetState(_context, batch.DoubleSided ? _cullNone : _cullBack);
+        D3D11.DrawIndexed(_context, indexCount, firstIndex);
+    }
+
+    // Blended triangles farthest first by their corners' mean depth, scene order among equals, as the software renderer
+    // sorts them; consecutive triangles of one batch share a draw.
+    private void DrawBlended(Direct3DScene scene, Matrix4x4 viewProjection)
+    {
+        Direct3DScene.BlendTriangle[] triangles = scene.BlendTriangles;
+        var order = new (float Depth, int Index)[triangles.Length];
+        for (int i = 0; i < triangles.Length; i++)
+        {
+            Direct3DScene.BlendTriangle t = triangles[i];
+            order[i] = ((Depth(t.P0) + Depth(t.P1) + Depth(t.P2)) / 3, i);
+        }
+
+        Array.Sort(order, (a, b) => a.Depth != b.Depth ? b.Depth.CompareTo(a.Depth) : a.Index.CompareTo(b.Index));
+        var indices = new uint[triangles.Length * 3];
+        for (int i = 0; i < order.Length; i++)
+        {
+            Direct3DScene.BlendTriangle t = triangles[order[i].Index];
+            indices[i * 3] = t.I0;
+            indices[(i * 3) + 1] = t.I1;
+            indices[(i * 3) + 2] = t.I2;
+        }
+
+        fixed (uint* data = indices)
+            D3D11.UpdateSubresource(_context, scene.BlendIndices, data);
+        UseScenePipeline(scene, scene.BlendIndices, _blend);
+        D3D11.OMSetDepthStencilState(_context, _depthTest);
+        D3D11.OMSetBlendState(_context, _premultiplied);
+        int run = 0;
+        for (int i = 1; i <= order.Length; i++)
+        {
+            int batch = triangles[order[run].Index].Batch;
+            if (i < order.Length && triangles[order[i].Index].Batch == batch)
+                continue;
+            DrawBatch(scene.Batches[batch], (uint)run * 3, (uint)(i - run) * 3);
+            run = i;
+        }
+
+        float Depth(Vector3 position)
+        {
+            Vector4 clip = Vector4.Transform(new Vector4(position, 1), viewProjection);
+            return clip.Z / clip.W;
+        }
+    }
+
+    private static Direct3DShaders.FrameConstants FrameConstantsFor(
+        ModelCamera camera,
+        RenderOptions options,
+        Matrix4x4 viewProjection,
+        int frameWidth,
+        int frameHeight
+    )
+    {
+        LightRig rig = LightRig.Default.Transform(Matrix4x4.Transpose(camera.View));
+        var frame = new Direct3DShaders.FrameConstants
+        {
+            ViewProjection = viewProjection,
+            Eye = new Vector4(camera.Position, 1),
+            Sky = new Vector4(rig.Sky, 0),
+            Ground = new Vector4(rig.Ground, 0),
+            Up = new Vector4(rig.Up, 0),
+            Background = Premultiplied(options.Background),
+            Wire = Premultiplied(options.WireColor),
+            FrameSize = new Vector2(frameWidth, frameHeight),
+            Samples = options.Supersampling,
+            Mode = (uint)options.Mode,
+            LightCount = (uint)Math.Min(rig.Lights.Count, Direct3DShaders.MaxLights),
+            BackgroundStraight =
+                new Vector4(options.Background.R, options.Background.G, options.Background.B, options.Background.A) / 255,
+        };
+        for (int i = 0; i < frame.LightCount; i++)
+        {
+            frame.LightToward[i] = new Vector4(rig.Lights[i].ToLight, 0);
+            frame.LightRadiance[i] = new Vector4(rig.Lights[i].Radiance, 0);
+        }
+
+        if (
+            options.Grid is { CellSize: > 0 and < float.PositiveInfinity, Radius: > 0 } grid
+            && Matrix4x4.Invert(viewProjection, out Matrix4x4 inverse)
+        )
+        {
+            frame.HasGrid = 1;
+            frame.InverseViewProjection = inverse;
+            frame.GridLine = Premultiplied(grid.LineColor);
+            frame.GridXAxis = Premultiplied(grid.XAxisColor);
+            frame.GridZAxis = Premultiplied(grid.ZAxisColor);
+            frame.GridPlane = new Vector4(grid.Height, 1 / grid.CellSize, grid.Radius, 0);
+            frame.GridCenter = new Vector4(grid.Center.X, grid.Center.Z, 0, 0);
+        }
+
+        return frame;
+    }
+
+    private static Vector4 Premultiplied(RenderColor color)
+    {
+        float alpha = color.A / 255f;
+        return new Vector4(Decode(color.R) * alpha, Decode(color.G) * alpha, Decode(color.B) * alpha, alpha);
+
+        static float Decode(byte value)
+        {
+            double encoded = value / 255.0;
+            return (float)(encoded <= 0.04045 ? encoded / 12.92 : Math.Pow((encoded + 0.055) / 1.055, 2.4));
+        }
+    }
+
+    /// <summary>The offscreen targets of one frame size: the supersampled colour and depth, the resolved image and its copy for reading.</summary>
+    private sealed class FrameTargets : IDisposable
+    {
+        private readonly List<IntPtr> _owned = [];
+
+        public int Width { get; private init; }
+
+        public int Height { get; private init; }
+
+        public int Samples { get; private init; }
+
+        public IntPtr ColorView { get; private set; }
+
+        public IntPtr ColorResourceView { get; private set; }
+
+        public IntPtr DepthView { get; private set; }
+
+        public IntPtr Resolve { get; private set; }
+
+        public IntPtr ResolveView { get; private set; }
+
+        public IntPtr Staging { get; private set; }
+
+        public static FrameTargets Create(IntPtr device, int width, int height, int samples)
+        {
+            var targets = new FrameTargets
+            {
+                Width = width,
+                Height = height,
+                Samples = samples,
+            };
+            try
+            {
+                var frame = new D3D11_TEXTURE2D_DESC
+                {
+                    Width = (uint)(width * samples),
+                    Height = (uint)(height * samples),
+                    MipLevels = 1,
+                    ArraySize = 1,
+                    Format = D3D11.FormatR32G32B32A32Float,
+                    SampleCount = 1,
+                    Usage = D3D11.UsageDefault,
+                    BindFlags = D3D11.BindRenderTarget | D3D11.BindShaderResource,
+                };
+                IntPtr color = targets.Own(D3D11.CreateTexture2D(device, frame, null));
+                targets.ColorView = targets.Own(D3D11.CreateRenderTargetView(device, color));
+                targets.ColorResourceView = targets.Own(D3D11.CreateShaderResourceView(device, color, null));
+                IntPtr depth = targets.Own(
+                    D3D11.CreateTexture2D(
+                        device,
+                        frame with
+                        {
+                            Format = D3D11.FormatD32Float,
+                            BindFlags = D3D11.BindDepthStencil,
+                        },
+                        null
+                    )
+                );
+                targets.DepthView = targets.Own(D3D11.CreateDepthStencilView(device, depth));
+                var resolved = frame with
+                {
+                    Width = (uint)width,
+                    Height = (uint)height,
+                    Format = D3D11.FormatB8G8R8A8Unorm,
+                    BindFlags = D3D11.BindRenderTarget,
+                };
+                targets.Resolve = targets.Own(D3D11.CreateTexture2D(device, resolved, null));
+                targets.ResolveView = targets.Own(D3D11.CreateRenderTargetView(device, targets.Resolve));
+                targets.Staging = targets.Own(
+                    D3D11.CreateTexture2D(
+                        device,
+                        resolved with
+                        {
+                            Usage = D3D11.UsageStaging,
+                            BindFlags = 0,
+                            CPUAccessFlags = D3D11.CpuAccessRead,
+                        },
+                        null
+                    )
+                );
+                return targets;
+            }
+            catch
+            {
+                targets.Dispose();
+                throw;
+            }
+        }
+
+        public void Dispose()
+        {
+            for (int i = 0; i < _owned.Count; i++)
+            {
+                IntPtr item = _owned[i];
+                D3D11.Release(ref item);
+            }
+
+            _owned.Clear();
+        }
+
+        private IntPtr Own(IntPtr item)
+        {
+            _owned.Add(item);
+            return item;
+        }
     }
 }
