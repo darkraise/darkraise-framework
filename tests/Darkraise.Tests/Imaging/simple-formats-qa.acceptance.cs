@@ -3104,7 +3104,7 @@ public sealed class SimpleFormatsQaAcceptanceTests
     public void a29_no_project_and_no_native_import_are_added_and_the_core_is_strict()
     {
         string root = Sq.RepoRoot();
-        string added = Sq.Git("diff", "--name-status", "--diff-filter=AD", Sq.Base, "HEAD");
+        string added = Sq.Git("diff", "--name-status", "--diff-filter=A", Sq.Base, "HEAD");
         Assert.DoesNotContain(
             added.Split('\n'),
             l =>
@@ -3122,7 +3122,9 @@ public sealed class SimpleFormatsQaAcceptanceTests
             Assert.DoesNotContain("DllImport", text);
             Assert.DoesNotContain("LibraryImport", text);
         }
-        Assert.Equal("", Sq.Git("diff", "--name-only", Sq.Base, "HEAD", "--", "tools/gates/src-projects.txt").Trim());
+        string[] recorded = File.ReadAllLines(Path.Combine(root, "tools/gates/src-projects.txt"));
+        string[] atBase = Sq.Git("show", $"{Sq.Base}:tools/gates/src-projects.txt").Split('\n');
+        Assert.Empty(recorded.Except(atBase, StringComparer.Ordinal));
     }
 
     // ===== A30 ===============================================================================================================

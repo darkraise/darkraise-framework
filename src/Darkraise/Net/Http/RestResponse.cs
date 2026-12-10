@@ -4,6 +4,11 @@ namespace Darkraise.Net.Http;
 
 public class RestResponse
 {
+    /// <summary>
+    /// The status the server answered with, or 0 when no complete response was received: the failure or the
+    /// timeout came before the response head or while the body was being read. A status of 0 says nothing
+    /// about whether the server carried the request out.
+    /// </summary>
     public HttpStatusCode StatusCode { get; init; }
     public string? Content { get; init; }
     public byte[]? RawBytes { get; init; }

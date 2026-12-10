@@ -34,4 +34,6 @@ public static class NetConstants
     /// Browser-like User-Agent string used by proxy list providers that require it to bypass bot detection.
     /// </summary>
     public const string BrowserUserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36";
+
+    internal static readonly TimeSpan DefaultPooledConnectionLifetime = TimeSpan.FromMinutes(2);
 }

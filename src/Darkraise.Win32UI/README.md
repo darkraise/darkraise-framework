@@ -92,6 +92,41 @@ public class ShellView : ViewBase<ShellViewModel>
 `Run()` builds the DI container, scans the configured assemblies for view models, resolves the `[RootViewModel]` and its
 view, then pumps the message loop until shutdown.
 
+## Frame timings
+
+```csharp
+var frames = new List<FrameTimings>();
+window.FrameTimed += frames.Add;
+
+if (frames.Count > 0)
+{
+    FrameTimings last = frames[^1];
+    Console.WriteLine($"layout {last.Layout.TotalMilliseconds} ms, paint {last.Paint.TotalMilliseconds} ms");
+    Console.WriteLine($"present {last.Present.TotalMilliseconds} ms");
+}
+```
+
+`Window.FrameTimed` reports one `FrameTimings` (namespace `Darkraise.Win32UI.Diagnostics`) for each frame the window
+paints. `Layout` is the time spent in the outermost layout passes since the previous frame, and `LayoutPasses` how
+many there were; `Record` is zero until the scene pipeline records; `Paint` runs from `BeginDraw` to the start of
+`EndDraw`; `Present` is the `EndDraw` call, which includes Direct2D's flush of the recorded commands. `FrameNumber` counts the
+window's frames from 1, and `IsPartial` says the frame repainted only part of the window.
+
+`Layout` counts a pass that starts at the layout entry points: the window's client-area arrangement, a container's
+`PerformLayout`, adding or removing a child and the host layouts a control requests. An override of `PerformLayout`
+called directly from elsewhere, and work that is not a layout pass, such as repositioning the content of a scroll, are
+not counted. Every figure is CPU wall time on the UI thread.
+
+The counter is on exactly while the event has a subscriber; with none it costs one check per layout pass. The event is
+raised after the paint has ended, so a handler's own time is in no counter, and a handler that invalidates or lays out
+the window causes the next frame. Popup windows report nothing.
+
+`MotionSettings.Override` replaces the system's animation setting for the whole process (`null`, the default, follows
+the system).
+
+To measure the five fixed scenes, run `tools/scenes.sh` on Windows or the `scenes` dispatch of `ci.yml`
+(`tools/ci-dispatch.sh --expect-step "Fixed scenes" scenes=true`) from anywhere: `tests/Darkraise.Win32UI.Scenes/README.md`.
+
 ## Requirements
 
 Targets `net10.0-windows` and requires Windows. Direct2D rendering needs a D3D-capable device; the framework falls back
