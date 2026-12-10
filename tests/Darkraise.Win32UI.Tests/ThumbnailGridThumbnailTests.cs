@@ -18,6 +18,64 @@ public sealed class ThumbnailGridThumbnailTests : IDisposable
 
     private static Task<ThumbnailResult> Pending() => new TaskCompletionSource<ThumbnailResult>().Task;
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Disposal_ReleasesUndrainedResults_AndRacingPublication(bool pause)
+    {
+        using var posting = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        var queued = new System.Collections.Concurrent.ConcurrentQueue<Action>();
+        var late = new TaskCompletionSource<ThumbnailResult>();
+        var loader = new RecordingThumbnailLoader { Result = _ => late.Task };
+        using var grid = GridWith(loader, 1);
+        grid.PostForTest = callback =>
+        {
+            posting.Set();
+            if (pause && !release.Wait(TimeSpan.FromSeconds(5))) throw new TimeoutException();
+            queued.Enqueue(callback);
+        };
+        Settle(grid, _clock);
+        var pixels = Pixels(64, 64);
+        var completion = Task.Run(() => late.SetResult(new ThumbnailResult { Pixels = pixels }));
+        try
+        {
+            Assert.True(posting.Wait(TimeSpan.FromSeconds(5)));
+            if (!pause) await completion.WaitAsync(TimeSpan.FromSeconds(5));
+            grid.Dispose();
+        }
+        finally { release.Set(); }
+        await completion.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Throws<ObjectDisposedException>(() => pixels.Width);
+        while (queued.TryDequeue(out var callback)) callback();
+        Assert.Equal(0, grid.ThumbnailCacheBytes);
+    }
+
+    [Fact]
+    public void Disposal_DetachesTheGridFromAnUndrainedCallback()
+    {
+        var queued = new Queue<Action>();
+        var weak = QueueAndDispose(queued);
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        Assert.False(weak.IsAlive);
+        GC.KeepAlive(queued);
+    }
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private WeakReference QueueAndDispose(Queue<Action> queued)
+    {
+        var late = new TaskCompletionSource<ThumbnailResult>();
+        var loader = new RecordingThumbnailLoader { Result = _ => late.Task };
+        var grid = GridWith(loader, 1);
+        grid.PostForTest = queued.Enqueue;
+        Settle(grid, _clock);
+        late.SetResult(new ThumbnailResult { Pixels = Pixels(64, 64) });
+        grid.Dispose();
+        return new WeakReference(grid);
+    }
+
     [Fact]
     public void CacheBudget_RejectsExcessPixels_AndChangingItReloadsCells()
     {
