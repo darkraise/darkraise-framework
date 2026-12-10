@@ -46,6 +46,7 @@ public sealed class RepositoryWatcher : IDisposable
     private Exception? _restartFailureForTest;
     private int _workTreeGitPathsDropped;
     private int _workTreeGitPathsClassified;
+    private int _workTreeGeneration;
     private bool _started;
     private bool _disposed;
 
@@ -80,7 +81,12 @@ public sealed class RepositoryWatcher : IDisposable
         UsesPolling = forcePolling || RepositoryChangeClassifier.RequiresPolling(layout);
         _time = time ?? TimeProvider.System;
         _trace = new WatcherTrace(_time, layout.WorkTree ?? layout.GitDir);
-        _debouncer = new ChangeDebouncer(_options.Debounce, Raise, time: _time);
+        _debouncer = new ChangeDebouncer(
+            _options.Debounce,
+            Raise,
+            time: _time,
+            reportFullAfterWrite: _options.ReportFullAfterWrite
+        );
         if (_options.IgnoreCheck is { } check && layout.WorkTree is { } workTree)
             _ignoreFilter = new IgnoreFilter(workTree, check, _time, _trace, _ => KeepWorkTreePath());
         _backoffTimer = _time.CreateTimer(
@@ -118,7 +124,27 @@ public sealed class RepositoryWatcher : IDisposable
 
     internal Action? CaptureHookForTest { get; set; }
 
-    public IDisposable SuppressDuringWrite() => _debouncer.Suppress();
+    public WriteSuppression SuppressDuringWrite()
+    {
+        // Read before the suppression starts, so an error in between makes the write's work tree unobserved.
+        var generation = WorkTreeLiveGeneration();
+        return new WriteSuppression(this, _debouncer.Suppress(), generation);
+    }
+
+    internal bool IsWorkTreeObservedSince(int? startGeneration) =>
+        _layout.WorkTree is null || (startGeneration is { } start && WorkTreeLiveGeneration() == start);
+
+    // The work tree root's generation while a live watcher hears it, else null.
+    private int? WorkTreeLiveGeneration()
+    {
+        lock (_gate)
+        {
+            if (!_started || _disposed || UsesPolling || _layout.WorkTree is null)
+                return null;
+            var root = Roots.First(item => item.Kind == WatchRootKind.WorkTree).Path;
+            return _watchers.Exists(watcher => watcher.Path == root) ? _workTreeGeneration : null;
+        }
+    }
 
     // A host that changed what git ignores in a way the watcher cannot see (a global excludes file, say) asks for every
     // ignore verdict to be checked again.
@@ -344,11 +370,18 @@ public sealed class RepositoryWatcher : IDisposable
         {
             Interlocked.Increment(ref _overflows);
             ClearIgnoreCache("overflow");
+            // A write must learn of the overflow now: the back-off may hold its report until after the write ends.
+            _debouncer.Observe(RefreshKind(root));
             if (root.Kind == WatchRootKind.WorkTree)
                 OnWorkTreeOverflow();
             else
                 _debouncer.Add(RepositoryChangeKind.Full);
             return;
+        }
+        if (root.Kind == WatchRootKind.WorkTree)
+        {
+            lock (_gate)
+                _workTreeGeneration++;
         }
         ThreadPool.QueueUserWorkItem(_ =>
         {
@@ -367,6 +400,8 @@ public sealed class RepositoryWatcher : IDisposable
             var index = _watchers.IndexOf(failed);
             if (_disposed || index < 0)
                 return false;
+            if (root.Kind == WatchRootKind.WorkTree)
+                _workTreeGeneration++;
             failed.Dispose();
             try
             {
