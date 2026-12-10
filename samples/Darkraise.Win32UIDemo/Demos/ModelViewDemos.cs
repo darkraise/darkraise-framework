@@ -1,5 +1,6 @@
 namespace Darkraise.Win32UIDemo.Demos;
 
+using System.Globalization;
 using System.Numerics;
 using Darkraise.Models;
 using Darkraise.Models.Rendering;
@@ -46,6 +47,18 @@ internal static class ModelViewDemos
         grid.CheckedChanged += show => view.ShowGrid = show;
         frame.Click += view.FrameModel;
         reset.Click += view.ResetView;
+        """;
+
+    private const string PlaybackCode = """
+        var view = View.ModelView().Model(model).ShowSkeleton().Build(); // the first clip plays, looping
+
+        view.PlaybackChanged += (_, _) => ShowTime(view.Time, view.Duration, view.IsPlaying);
+        clips.SelectionChanged += index => view.ClipIndex = index;   // starts the clip at 0
+        play.Click += () => view.IsPlaying = !view.IsPlaying;        // Space
+        next.Click += () => view.StepFrame(1);                       // . and , step 1/30 s
+        loop.IsOnChanged += on => view.Loop = on;
+        speed.SelectionChanged += index => view.Speed = Speeds[index];
+        time.ValueChanged += value => { view.IsPlaying = false; view.Time = (float)value; };
         """;
 
     private const string OptionsCode = """
@@ -302,6 +315,22 @@ internal static class ModelViewDemos
         private readonly CheckBox _axes = new() { Text = "Show axes", IsChecked = true };
         private readonly Label _status = new() { TextColor = ThemeColor.Muted };
 
+        private static readonly float[] Speeds = [0.25f, 0.5f, 1f, 2f];
+        private readonly Model _tentacle = AnimatedModels.Tentacle();
+        private readonly Model _worstAnimated = AnimatedModels.WorstCase();
+        private readonly ModelView _playback;
+        private readonly SegmentedControl _animatedModel = new();
+        private readonly ComboBox _clip = new() { Width = 280 };
+        private readonly Button _play;
+        private readonly Tooltip _playTip;
+        private readonly Toggle _loop = new() { Icon = IconKind.Repeat, IsOn = true };
+        private readonly SegmentedControl _speed = new();
+        private readonly Slider _timeSlider = new() { Width = 240, Step = 1.0 / ModelView.StepsPerSecond };
+        private readonly Label _time = new() { TextColor = ThemeColor.Muted };
+        private readonly CheckBox _skeleton = new() { Text = "Show skeleton" };
+        private Model? _clipsOf;
+        private bool _syncing;
+
         public ModelViewPage()
         {
             Gap = LPC.StackGap.Lg;
@@ -323,6 +352,7 @@ internal static class ModelViewDemos
             {
                 if (_model.SelectedIndex is 0 or 1)
                     _view.Renderer = ChosenRenderer();
+                _playback?.Renderer = ChosenRenderer();
             };
             _model.SelectionChanged += ShowModel;
             _mode.SelectionChanged += index => _view.Mode = Modes[index];
@@ -355,6 +385,55 @@ internal static class ModelViewDemos
                     Wrap(_mode),
                     Wrap(_background, _grid, _axes, _status),
                     _view
+                )
+            );
+            _playback = View.ModelView().Height(PlaygroundHeight).Build();
+            _playback.PlaybackChanged += (_, _) => ShowPlayback();
+            foreach (string name in new[] { "Tentacle", "Worst case" })
+                _animatedModel.Items.Add(name);
+            foreach (string name in new[] { "0.25×", "0.5×", "1×", "2×" })
+                _speed.Items.Add(name);
+            _animatedModel.SelectionChanged += index => _playback.Model = index == 1 ? _worstAnimated : _tentacle;
+            _clip.SelectionChanged += index =>
+            {
+                if (!_syncing && index >= 0)
+                    _playback.ClipIndex = index;
+            };
+            Button previous = TipButton(IconKind.StepBack, "Previous frame (,)", () => _playback.StepFrame(-1));
+            _play = TipButton(IconKind.Pause, "", () => _playback.IsPlaying = !_playback.IsPlaying);
+            _playTip = View.Tooltip(_play, "Pause (Space)");
+            Button next = TipButton(IconKind.StepForward, "Next frame (.)", () => _playback.StepFrame(1));
+            View.Tooltip(_loop, "Loop");
+            _loop.IsOnChanged += on =>
+            {
+                if (!_syncing)
+                    _playback.Loop = on;
+            };
+            _speed.SelectionChanged += index =>
+            {
+                if (!_syncing && index >= 0)
+                    _playback.Speed = Speeds[index];
+            };
+            _timeSlider.ValueChanged += value =>
+            {
+                if (_syncing)
+                    return;
+                // Scrubbing pauses, so the pose stays where it is dragged to.
+                _playback.IsPlaying = false;
+                _playback.Time = (float)value;
+            };
+            _skeleton.CheckedChanged += show => _playback.ShowSkeleton = show;
+            _playback.Renderer = ChosenRenderer();
+            _animatedModel.SelectedIndex = 0;
+            _playback.Model = _tentacle;
+
+            Add(
+                Section(
+                    "Playback",
+                    PlaybackCode,
+                    Wrap(_animatedModel, _clip, _skeleton),
+                    Wrap(previous, _play, next, _loop, _speed, _timeSlider, _time),
+                    _playback
                 )
             );
             Add(
@@ -391,26 +470,88 @@ internal static class ModelViewDemos
             "direct3d-uv",
             "direct3d-too-large",
             "no-direct3d",
+            "animated",
+            "skeleton",
+            "direct3d-skeleton",
+            "animated-worst-case",
         ];
+
+        private static Button TipButton(IconKind icon, string tip, Action action)
+        {
+            Button button = View.Button("").Variant(ButtonVariant.Ghost).OnClick(action).Build();
+            button.Icon = icon;
+            if (tip.Length > 0)
+                View.Tooltip(button, tip);
+            return button;
+        }
+
+        private void ShowPlayback()
+        {
+            _syncing = true;
+            try
+            {
+                if (!ReferenceEquals(_clipsOf, _playback.Model))
+                {
+                    _clipsOf = _playback.Model;
+                    _clip.Items.Clear();
+                    for (int i = 0; i < _playback.Clips.Count; i++)
+                        _clip.Items.Add(_playback.Clips[i].Name ?? $"Clip {i}");
+                }
+
+                _clip.SelectedIndex = _playback.ClipIndex;
+                _play.Icon = _playback.IsPlaying ? IconKind.Pause : IconKind.Play;
+                _playTip.Text = _playback.IsPlaying ? "Pause (Space)" : "Play (Space)";
+                _loop.IsOn = _playback.Loop;
+                _speed.SelectedIndex = Array.IndexOf(Speeds, _playback.Speed);
+                _timeSlider.Max = _playback.Duration;
+                _timeSlider.Value = _playback.Time;
+                _time.Text = string.Create(CultureInfo.InvariantCulture, $"{_playback.Time:N2} / {_playback.Duration:N2} s");
+            }
+            finally
+            {
+                _syncing = false;
+            }
+        }
+
+        // The playback view starts afresh, so the first frame it shows is the one the state asks for.
+        private void EnterPlayback(string state)
+        {
+            bool worst = state == "animated-worst-case";
+            _playback.Model = null;
+            _animatedModel.SelectedIndex = worst ? 1 : 0;
+            _playback.Model = worst ? _worstAnimated : _tentacle;
+            (int clip, float time) = state switch
+            {
+                "direct3d-skeleton" => (1, 1.5f),
+                "animated-worst-case" => (1, 1800f),
+                _ => (0, 0.6f),
+            };
+            _playback.ClipIndex = clip;
+            _playback.IsPlaying = false;
+            _playback.Time = time;
+            _skeleton.IsChecked = state != "animated";
+        }
 
         public async Task EnterAsync(string state)
         {
+            bool playback = state is "animated" or "skeleton" or "direct3d-skeleton" or "animated-worst-case";
+            ModelView watched = playback ? _playback : _view;
             // Settled when a full frame is shown, or when the view shows a message instead.
             var settled = new TaskCompletionSource();
             void OnFrame(object? sender, EventArgs e)
             {
-                if (_view.FrameIsFull)
+                if (watched.FrameIsFull)
                     settled.TrySetResult();
             }
 
             void OnState(object? sender, EventArgs e)
             {
-                if (_view.State is ModelViewState.Empty or ModelViewState.Failed)
+                if (watched.State is ModelViewState.Empty or ModelViewState.Failed)
                     settled.TrySetResult();
             }
 
-            _view.FrameDrawn += OnFrame;
-            _view.StateChanged += OnState;
+            watched.FrameDrawn += OnFrame;
+            watched.StateChanged += OnState;
             try
             {
                 _grid.IsChecked = true;
@@ -429,6 +570,8 @@ internal static class ModelViewDemos
                 if (_model.SelectedIndex != model)
                     _model.SelectedIndex = model;
                 ShowModel(model);
+                if (playback)
+                    EnterPlayback(state);
 
                 switch (state)
                 {
@@ -465,7 +608,14 @@ internal static class ModelViewDemos
                 {
                     if (ancestor is ScrollViewer page)
                     {
-                        page.ScrollIntoView(state == "no-direct3d" ? _renderer : _view);
+                        page.ScrollIntoView(
+                            state == "no-direct3d" ? _renderer
+                            : playback ? _playback
+                            : _view
+                        );
+                        // The playback controls stay in view above the model, also where they wrap.
+                        if (playback)
+                            page.ScrollIntoView(_animatedModel);
                         break;
                     }
                 }
@@ -474,8 +624,8 @@ internal static class ModelViewDemos
             }
             finally
             {
-                _view.FrameDrawn -= OnFrame;
-                _view.StateChanged -= OnState;
+                watched.FrameDrawn -= OnFrame;
+                watched.StateChanged -= OnState;
             }
         }
 
