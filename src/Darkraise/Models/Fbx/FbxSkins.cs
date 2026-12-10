@@ -4,8 +4,9 @@ namespace Darkraise.Models.Fbx;
 
 /// <summary>
 /// The skin of one FBX geometry: its <c>Skin</c> deformer's clusters, each a joint whose inverse bind matrix is the
-/// cluster's <c>Transform · TransformLink⁻¹</c> (the mesh's bind matrix, then into the bone's space at bind), and each
-/// control point's joint weights. A control point no cluster weighs follows the mesh's own node, which is added as a
+/// cluster's <c>Transform</c>, and each control point's joint weights. The file stores <c>Transform</c> in the bone's
+/// space, the bone's bind matrix inverted times the mesh's (<c>TransformLink</c> is the bone's), although the FBX SDK
+/// presents it in global space; Blender's exporter and importer read it so. A control point no cluster weighs follows the mesh's own node, which is added as a
 /// joint with an identity inverse bind matrix.
 /// </summary>
 internal sealed class FbxSkin
@@ -72,9 +73,7 @@ internal sealed class FbxSkin
             ModelBudget.Check(joints.Count + 1L, ushort.MaxValue, "joints in one skin");
             var joint = (ushort)joints.Count;
             joints.Add(node);
-            Matrix4x4 transform = Matrix(cluster.Node.ChildDoubles("Transform"));
-            Matrix4x4 link = Matrix(cluster.Node.ChildDoubles("TransformLink"));
-            inverseBinds.Add(Matrix4x4.Invert(link, out Matrix4x4 inverse) ? transform * inverse : Matrix4x4.Identity);
+            inverseBinds.Add(Matrix(cluster.Node.ChildDoubles("Transform")));
 
             int[] indexes = cluster.Node.ChildInts("Indexes") ?? [];
             double[] weights = cluster.Node.ChildDoubles("Weights") ?? [];

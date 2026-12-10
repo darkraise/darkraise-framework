@@ -13,7 +13,7 @@ public sealed class FbxAnimationTests
     private const int CubicUser = 0x408;
 
     [Fact]
-    public void ASkin_HasAJointPerCluster_WithTheClustersInverseBind_AndNormalisedWeights()
+    public void ASkin_HasAJointPerCluster_WithItsStoredTransformAsTheInverseBind_AndNormalisedWeights()
     {
         byte[] file = Scene(
             [
@@ -23,7 +23,7 @@ public sealed class FbxAnimationTests
                 Model(4, "Knee", "LimbNode", Vector("Lcl Translation", 0, 1, 0)),
                 new FbxRecord("Deformer", 10L, "Skin\0\u0001Deformer", "Skin"),
                 Cluster(11, [0, 1, 2, 3], [1, 1, 0.25, 0.5], TranslationMatrix(0, 0, 0), TranslationMatrix(0, 0, 0)),
-                Cluster(12, [2, 3], [0.75, 0.5], TranslationMatrix(0, 0, 0), TranslationMatrix(0, 1, 0)),
+                Cluster(12, [2, 3], [0.75, 0.5], TranslationMatrix(0, -1, 0), TranslationMatrix(0, 1, 0)),
             ],
             [
                 (1, 0, null),
