@@ -309,7 +309,8 @@ public sealed class RepositoryWatcher : IDisposable
         {
             if (kind == RepositoryChangeKind.None)
                 return;
-            // A .gitignore edit changes verdicts, so it is never filtered itself and clears what was cached.
+            // A .gitignore edit changes verdicts, so it clears what was cached and is reported unfiltered, unless a cached
+            // ignored ancestor means git never reads it.
             var gitignore = Path.GetFileName(fullPath).Equals(".gitignore", StringComparison.Ordinal);
             if (_ignoreFilter is not null && !gitignore)
             {
