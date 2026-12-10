@@ -41,9 +41,7 @@ public sealed class OpenColourConversionTests
         var (file, extension, icc) = FileOf(kind);
         byte[] expected = ConvertedBySink(file, out PixelFormat format);
         Assert.Equal(kind == Gray16Png ? PixelFormat.Bgra16 : PixelFormat.Bgra8, format);
-        // The hand-built table profile samples sRGB itself, so converting through it may leave every pixel as stored.
-        if (kind is not (TableRgbPng or TableRgbJpeg))
-            Assert.NotEqual(PlainDecode(file, format), expected);
+        Assert.NotEqual(PlainDecode(file, format), expected);
         await using var engine = NewEngine();
         string path = await WriteTempAsync(extension, file);
         try
@@ -188,7 +186,7 @@ public sealed class OpenColourConversionTests
             }
             case TableRgbJpeg:
             {
-                byte[] table = IccProfileBuilder.RgbTable(4).Build();
+                byte[] table = IccProfileBuilder.RgbTable(4, swapRedAndBlue: true).Build();
                 using PixelBuffer rgb = Rgb(PixelFormat.Rgb8);
                 using var output = new MemoryStream();
                 CodecRegistry.CreateDefault().Encode("jpeg", [new EncodeFrame(rgb)], output, new JpegEncoderOptions(), Ct);
@@ -196,7 +194,7 @@ public sealed class OpenColourConversionTests
             }
             default:
             {
-                byte[] table = IccProfileBuilder.RgbTable(2).Build();
+                byte[] table = IccProfileBuilder.RgbTable(2, swapRedAndBlue: true).Build();
                 using PixelBuffer rgb = Rgb(PixelFormat.Rgb8);
                 return (PngIccFixture.WithProfile(rgb, table), ".png", table);
             }

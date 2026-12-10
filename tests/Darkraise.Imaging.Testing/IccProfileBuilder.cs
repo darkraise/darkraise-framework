@@ -108,16 +108,19 @@ public sealed class IccProfileBuilder
 
     /// <summary>
     /// A table-based RGB display profile without colourants, whose tables sample sRGB: <c>lut16Type</c> for version 2,
-    /// <c>lutAToBType</c> and <c>lutBToAType</c> for version 4. Its connection space is Lab.
+    /// <c>lutAToBType</c> and <c>lutBToAType</c> for version 4. Its connection space is Lab. With
+    /// <paramref name="swapRedAndBlue"/> its device red is sRGB blue and its device blue sRGB red, so a conversion
+    /// through it to sRGB moves every pixel whose red and blue differ.
     /// </summary>
-    public static IccProfileBuilder RgbTable(int version)
+    public static IccProfileBuilder RgbTable(int version, bool swapRedAndBlue = false)
     {
         bool v2 = version == 2;
         var builder = new IccProfileBuilder(version, "mntr", "RGB ", "Lab ")
             .Described("hand-built table RGB")
             .WithTag("wtpt", XyzTag(D50.X, D50.Y, D50.Z));
-        double[] ToPcs(double[] rgb) => EncodeLab(SrgbToLab(rgb), v2);
-        double[] ToDevice(double[] pcs) => LabToSrgb(DecodeLab(pcs, v2));
+        double[] Swap(double[] rgb) => swapRedAndBlue ? [rgb[2], rgb[1], rgb[0]] : rgb;
+        double[] ToPcs(double[] rgb) => EncodeLab(SrgbToLab(Swap(rgb)), v2);
+        double[] ToDevice(double[] pcs) => Swap(LabToSrgb(DecodeLab(pcs, v2)));
         return v2
             ? builder.WithTag("A2B0", Lut16Tag(3, 3, 17, ToPcs)).WithTag("B2A0", Lut16Tag(3, 3, 17, ToDevice))
             : builder.WithTag("A2B0", LutAToBTag(3, 3, 17, ToPcs)).WithTag("B2A0", LutBToATag(3, 3, 17, ToDevice));
