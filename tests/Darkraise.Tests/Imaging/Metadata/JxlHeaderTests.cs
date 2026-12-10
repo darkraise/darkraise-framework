@@ -156,7 +156,7 @@ public sealed class JxlHeaderTests
     }
 
     // A bare codestream as is; a container's jxlc payload, or its jxlp payloads (after each 4-byte index) joined.
-    private static byte[] Codestream(byte[] file)
+    internal static byte[] Codestream(byte[] file)
     {
         if (file is [0xFF, 0x0A, ..])
         {
@@ -210,7 +210,7 @@ public sealed class JxlHeaderTests
     }
 
     // Least significant bit first, as the codestream stores fields.
-    private sealed class BitWriter
+    internal sealed class BitWriter
     {
         private readonly List<byte> _bytes = [];
 
