@@ -7,6 +7,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Resampling (`Darkraise.Imaging.Resampling`): `Resampler` resizes a `PixelBuffer` and `ResamplingSink` the rows a
+  decode streams, with the same bytes, under `ResampleOptions` (`Filter`, default `Lanczos3`; `LinearLight`;
+  `SourceRegion`): `Nearest`, `Box`, `Bilinear`, `Bicubic`, `Mitchell` and `Lanczos3` over every interleaved gray, RGB,
+  CMYK and Lab format, premultiplied, with scalar, 128-bit and 256-bit passes. Checked against `stb_image_resize2.h`
+  by the `conformance/resample` corpus, benchmarked by the `resample.*` rows and checked under NativeAOT
+  (`src/Darkraise/Imaging/README.md` § Resampling).
+- Colour management (`Darkraise.Imaging.Color`): `ColorProfile.Parse` reads ICC v2 and v4 gray, RGB, CMYK, Lab and
+  XYZ profiles, matrix and lookup-table alike, under `ColorProfileLimits`; `ColorTransform.Create` converts between
+  any two at four rendering intents with black point compensation, as Little CMS 2.19.1 does;
+  `ColorConvertingSink`, `DecodeToProfile` (`CodecRegistryColorExtensions`) and `ColorConverter.Convert` apply it only
+  when asked and report a `ColorConversionOutcome`; `ColorProfile.ToIcc()` writes the built-ins and the new built-in
+  `ColorProfile.LabD50`. Checked against Little CMS by the `conformance/icc` corpus, fuzzed as `icc-profile`,
+  benchmarked by the `colour.*` rows and checked under NativeAOT (`src/Darkraise/Imaging/README.md` § Colour
+  management). The editor's `ColorEngine` now parses through `ColorProfile.Parse`, opening a file whose profile
+  cannot be a working profile converts it to sRGB with a warning, and an export embeds the document's profile.
+
 - GIF decode in the portable `GifCodec` (`CodecRegistry.CreateDefault()`): every frame composited with its disposal
   and transparency as `Rgba8` at the canvas size, the loop count and frame delays, the first XMP and ICC blocks, and
   the warnings `gif.truncated`, `gif.unknown-block` and `gif.corrupt-frame-data`, checked against libnsgif by the
@@ -279,6 +295,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   waits until the text has been edited (a pre-filled invalid name still reports at once).
 
 ### Changed
+
+- **Breaking:** `ResampleFilter` moved from `Darkraise.Imaging.Transforms` to `Darkraise.Imaging.Resampling` and
+  gained `Box` and `Mitchell`; the existing members keep their values. Replace the `using` of
+  `Darkraise.Imaging.Transforms` with `Darkraise.Imaging.Resampling` where only the filter is used.
+- **Breaking:** `ColorTransformKey` (`Darkraise.Imaging.Color`) is now `(ColorProfileId From, ColorProfileId To,
+  PixelFormat Format)`: its pixel format is a `Darkraise.Imaging.Pixels.PixelFormat` (`PixelFormat.Bgra8` or
+  `Bgra16` where `PixelLayout.Bgra8Straight` or `Bgra16Straight` was written).
 
 - **Breaking:** `GifQuantizerKind` and `GifDither` (`Darkraise.Imaging.Codecs.Gif`) are replaced by `PaletteQuantizer`
   and `PaletteDither` in `Darkraise.Imaging.Codecs`, with the member names unchanged (`MedianCut`, `Wu`; `None`,
@@ -603,6 +626,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   grip, empty states are muted, and every label spells "Color".
 
 ### Removed
+
+- **Breaking:** the enum `PixelLayout` of `Darkraise.Imaging.Color`, which collided with
+  `Darkraise.Imaging.Pixels.PixelLayout`; `ColorTransformKey` takes a `PixelFormat` instead.
 
 - **Breaking:** the WebP container reader and animation writer `WebPContainer`, `WebPContainerInfo`, `WebPFrame` and
   `WebPAnimationWriter` (namespace `Darkraise.Imaging.Formats.WebP`). `WebPCodec` replaces them: its `Identify`,

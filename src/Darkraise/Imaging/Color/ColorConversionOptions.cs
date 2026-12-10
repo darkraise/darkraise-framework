@@ -11,6 +11,9 @@ public sealed record ColorConversionOptions
 {
     internal static ColorConversionOptions Default { get; } = new();
 
+    /// <summary>Creates the default options, changed with an object initializer.</summary>
+    public ColorConversionOptions() { }
+
     /// <summary>The rendering intent. The default is <see cref="RenderingIntent.RelativeColorimetric"/>.</summary>
     public RenderingIntent Intent { get; init; } = RenderingIntent.RelativeColorimetric;
 

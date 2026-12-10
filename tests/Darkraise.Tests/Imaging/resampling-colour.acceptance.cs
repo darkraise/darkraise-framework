@@ -298,6 +298,26 @@ public sealed class ResamplingColourAcceptanceTests
         workflows.Every_leg_expects_every_registered_check("portable-tests.yml", 2);
         workflows.Every_leg_expects_every_registered_check("ci.yml", 2);
     }
+
+    [Fact]
+    public void A30_BothModulesAreDocumentedAndTheReadmeSamplesRun()
+    {
+        new Architecture.ResamplingColourDocumentationTests().Both_folders_make_cs1591_an_error();
+        var readme = new ReadmeResamplingColourTests();
+        readme.Resampling_sample();
+        readme.Colour_sample();
+    }
+
+    // The local half: zero warnings is the core build's own gate (TreatWarningsAsErrors).
+    [Fact]
+    public void A31_CoreStaysPortableAndPortedFilesAndNoticesNameLittleCms()
+    {
+        new Darkraise.Tests.Portability.CorePortabilityTests().CoreAssembly_DeclaresNoPlatformInvokeMethods();
+        var headers = new Architecture.PortedFileHeaderTests();
+        headers.Every_ported_file_carries_its_origin();
+        headers.Every_origin_header_is_complete_and_noticed();
+        new ReadmeResamplingColourTests().The_records_are_written();
+    }
 }
 
 // The facts that run the engine. Its saves and exports go through the atomic writer, whose fault injection counts
