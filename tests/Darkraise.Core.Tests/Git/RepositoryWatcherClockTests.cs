@@ -54,26 +54,26 @@ public sealed class RepositoryWatcherClockTests : IDisposable
     [Fact]
     public void An_overflow_before_a_late_gap_end_stays_in_that_gap()
     {
-        var late = new LateClock(_clock);
+        var late = new ManualClock { DefersCallbacks = true };
         var workTree = _environment.CreateDirectory("work");
         var gitDir = _environment.CreateDirectory(Path.Combine("work", ".git"));
         var layout = new RepositoryLayout(workTree, gitDir, gitDir, false, false, false, ObjectFormat.Sha1, RefStorage.Files);
         var watcher = new RepositoryWatcher(layout, new RepositoryWatcherOptions { Debounce = Debounce }, false, late);
         _watchers.Add(watcher);
-        watcher.Changed += (_, e) => _reports.Enqueue((_clock.Elapsed, e.Kinds));
+        watcher.Changed += (_, e) => _reports.Enqueue((late.Elapsed, e.Kinds));
         watcher.Start();
 
         watcher.OverflowForTest(workTree);
-        late.Advance(TimeSpan.FromSeconds(1));
-        late.AdvanceWithoutRunning(TimeSpan.FromSeconds(2.05));
+        AdvanceAndRun(late, TimeSpan.FromSeconds(1));
+        late.Advance(TimeSpan.FromSeconds(2.05));
         // The gap ended at 3 s, but its callback has not run yet: this overflow is held, and the callback releases it.
         watcher.OverflowForTest(workTree);
-        late.RunLate();
-        late.Advance(TimeSpan.FromSeconds(0.5));
+        late.RunDeferred();
+        AdvanceAndRun(late, TimeSpan.FromSeconds(0.5));
         // The released report opened a 6 s gap, which holds this one until 9.05 s.
         watcher.OverflowForTest(workTree);
         for (var second = 0; second < 30; second++)
-            late.Advance(TimeSpan.FromSeconds(1));
+            AdvanceAndRun(late, TimeSpan.FromSeconds(1));
 
         var times = _reports.Select(report => report.At).ToArray();
         Assert.Equal(3, times.Length);
@@ -260,6 +260,12 @@ public sealed class RepositoryWatcherClockTests : IDisposable
                 ),
         ];
 
+    private static void AdvanceAndRun(ManualClock clock, TimeSpan duration)
+    {
+        clock.Advance(duration);
+        clock.RunDeferred();
+    }
+
     private RepositoryWatcher StartWatcher(out string workTree)
     {
         workTree = _environment.CreateDirectory("work");
@@ -284,35 +290,6 @@ public sealed class RepositoryWatcherClockTests : IDisposable
         foreach (var watcher in _watchers)
             watcher.Dispose();
         _environment.Dispose();
-    }
-
-    // A real timer's callback runs some time after it falls due: this clock queues every callback until RunLate.
-    private sealed class LateClock(ManualClock inner) : TimeProvider
-    {
-        private readonly ConcurrentQueue<Action> _late = new();
-
-        public override long TimestampFrequency => inner.TimestampFrequency;
-
-        public override long GetTimestamp() => inner.GetTimestamp();
-
-        public override DateTimeOffset GetUtcNow() => inner.GetUtcNow();
-
-        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period) =>
-            inner.CreateTimer(_ => _late.Enqueue(() => callback(state)), null, dueTime, period);
-
-        public void Advance(TimeSpan duration)
-        {
-            inner.Advance(duration);
-            RunLate();
-        }
-
-        public void AdvanceWithoutRunning(TimeSpan duration) => inner.Advance(duration);
-
-        public void RunLate()
-        {
-            while (_late.TryDequeue(out var callback))
-                callback();
-        }
     }
 
     // Stamps each line with the fake time it was written at; Trace.Listeners is process-global, so tests filter by path.
