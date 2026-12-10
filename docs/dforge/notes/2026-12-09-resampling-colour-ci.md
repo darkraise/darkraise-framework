@@ -40,3 +40,14 @@ Gates at 7db8fe738: `no new project`; `conformance pending: none (no format touc
 - `aot=true` 48474881660 at 7db8fe738: the three native legs success (win-x64 at v128 and at x86-64-v3, linux-arm64, osx-arm64: A8, A29); its `portable / linux` job red in `Tool tests` as above.
 - `bench=true bench_rows=resample.*,colour.*` 48475044945 at 7db8fe738: success; baseline kept in `results.jsonl` (A28). Ratios managed/native: resample.lanczos3.down 6.57, resample.bicubic.down.linear 6.87, resample.mitchell.up 5.98, colour.rgb.matrix 6.74, colour.cmyk.table 4.24, colour.rgb.table16 11.46 (bar 2.0, not gated).
 - `fuzz=icc-profile fuzz_minutes=61` 48474096401 at 7db8fe738: success, 3,660.5 s, 805,705 executions, no finding; ledger line taken (A27). The artifact's corpus (23 MB) is over the store's 8 MiB cap, so the store's corpus is unchanged. Floor after: `fuzz floor: met (17 targets)`.
+
+After the campaign (head fd7a689cf):
+
+- Push run 48483631629 at fd7a689cf: failure on baseline names only. `Tool tests` success (the floor is met); `Test` red on four names (PngApngQa a27 twice, TestingPlatformTooling a10, `MalformedCorpusTests.MimetypeDeclaresUndersized…` of runtime 10.0.16); `Framework tests (JIT)` and `Framework coverage` red on Git A12 alone; every other step success (AOT linux-x64 at v128 and x86-64-v3, framework NativeAOT and runs agree, data, data NativeAOT, data sample).
+- `corpus=true` 48483711873 at fd7a689cf: failure in `Generate the nightly corpora` on a network timeout (`curl: (28)` after 120 s); dispatched again.
+- `corpus=true` 48489727246 at fd7a689cf: failure in `Generate the nightly corpora` (`generate.py` usage error for `benchmark/resample`: the step took every generated register asset, the two benchmark corpora included); fixed in 4c64a88ec.
+
+After the corpus step's fix (head 4c64a88ec):
+
+- Push run 48493155701 at 4c64a88ec: failure on baseline names only. `Tool tests` success; `Test` (core 33,747, 7 failed) red on PngApngQa a27 twice, `MalformedCorpusTests.MimetypeDeclaresUndersized…`, TestingPlatformTooling a10, and a1, a7 and a14, whose nested runs fail on Git A12; `Framework tests (JIT)` (4,566, 1 failed) and `Framework coverage` red on Git A12; the NativeAOT framework host 4,566 with 0 failed; every other step success.
+- `corpus=true` 48493235969 at 4c64a88ec: `Generate the nightly corpora` success, `Corpus tests` success (578, 0 failed, 42 skipped); `Test` red on four baseline names (PngApngQa a27 twice, `MalformedCorpusTests.MimetypeDeclaresUndersized…`, TestingPlatformTooling a10), the framework steps on Git A12.
