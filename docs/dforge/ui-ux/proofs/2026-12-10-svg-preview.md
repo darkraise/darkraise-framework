@@ -1,7 +1,7 @@
 # UI proof: SVG preview in the asset viewer (darkraise-asset-viewer)
 
 **Contract:** docs/dforge/ui-ux/proofs/2026-12-10-svg-preview.md
-**Fingerprint:** -
+**Fingerprint:** 39dfbef0ebec7c0e
 **Platform:** windows
 **Viewports:** 1280x800, 800x600
 **Themes:** dark, light
@@ -72,4 +72,27 @@ document
 
 ## Results
 
-Not yet walked.
+Walked 2026-12-10 on app commits `33efe76` and `8f526eb` (framework `e19ae55f7`). The board states `svg-basic`
+(shapes and gradients, fitted), `svg-incomplete` (filter, mask, text, tspan, foreignObject and an Inkscape element;
+the facts scrolled to their end by the capture's new `facts=end` step), `svg-zoomed` (the 16 × 16 icon at 6400%) and
+`svg-failed` (a document cut short) at both sizes and themes under `.dforge/ui-ux/app-shell/<size>-<theme>/` (16 pictures;
+opened: all four at 1280x800 dark; 800x600 light incomplete, failed, basic; 800x600 dark zoomed, incomplete; the
+1280x800 light board), and `scripts/test.ps1 --filter SvgInspectionTests` (13 passed) with `PreviewInfoTests` and
+`TextureTests` (33 passed together). No live walk (owner rule: no visible app run without asking).
+
+| ID | Verdict | Evidence | Note |
+|---|---|---|---|
+| UI-1 | pass | .dforge/ui-ux/app-shell/1280x800-dark/svg-incomplete.png, .dforge/ui-ux/app-shell/1280x800-dark/svg-basic.png, TheFactsOfAnSvg_GiveItsIntrinsicSizeAndFormat_AndNameWhatIsNotDrawn_WithoutPixelRows, TheFactsOfACompleteSvg_HaveNoUnsupportedRow | the list is every unsupported element in document order, filter primitives included (`filter, feGaussianBlur, feMerge, feMergeNode, mask, text, tspan, foreignObject`); `inkscape:grid` is not named |
+| UI-2 | pass | .dforge/ui-ux/app-shell/1280x800-dark/svg-basic.png, .dforge/ui-ux/app-shell/1280x800-dark/svg-zoomed.png, APreview_AsksForTheWholeDocument_FittedToTheSize | the thumbnail is fitted to the tile and never enlarged, as a raster image of that size is: the 16 × 16 icon shows at 16 pixels |
+| UI-3 | pass | .dforge/ui-ux/app-shell/800x600-dark/svg-incomplete.png, .dforge/ui-ux/app-shell/1280x800-light/svg-incomplete.png, .dforge/ui-ux/app-shell/800x600-light/svg-failed.png | the value wraps and the facts scroll; at 800x600 the value column is about 75 pixels, so a name longer than that (`foreignObject`, `incomplete`) breaks inside the word, as the date already does there (open item 168); read from the code: no colour outside the tokens |
+| UX-1 | pass | .dforge/ui-ux/app-shell/1280x800-dark/svg-zoomed.png, .dforge/ui-ux/app-shell/800x600-dark/svg-zoomed.png, ADetailCoveringTheView_IsDrawnInsteadOfTheImage_OverItsPartOfIt, ADetail_CoversTheVisiblePartAndAQuarterMoreOnEachSide_AtTheScale, ADetail_DrawsItsPartOfTheDocument_AtItsOwnSize | the check mark's edges are smooth at 6400% over the 16-pixel grid; the zoom came from the capture's `zoom` step, which sets `Scale` as the buttons do |
+| UX-2 | pass | .dforge/ui-ux/app-shell/1280x800-dark/svg-zoomed.png, ADetailThatNoLongerCoversTheView_LeavesTheImageDrawn | read from the code: the channel setter drops the detail's extracted pixels and the paint extracts them again for the channel; fit, 1:1 and pan are the raster paths, and a pan past the detail draws the base image until the next render |
+| UX-3 | pass | AnSvgFile_IsDrawnAtItsIntrinsicSize_AndWrittenWithStraightAlpha, AnSvgSlice_IsCutFromTheDrawnDocument, ADocument_IsShownAtItsIntrinsicSize_HoldingTheDocument | copy takes the one base frame held; Slice is offered as for any image (`_inspected` is set) |
+| UX-4 | pass | ANewImage_DropsTheDetail, ClearDetail_AndClearImage_DropTheDetail | read from the code (`ShellView.Vector.cs`): the render's token is linked to the selection's and cancelled by the next view change; a late result is dropped unless the same `InspectedImage` is still shown |
+| UX-5 | pass | .dforge/ui-ux/app-shell/1280x800-dark/svg-failed.png, .dforge/ui-ux/app-shell/800x600-light/svg-failed.png, AMalformedDocument_FailsWithItsReason, WithoutARasterizer_TheReasonIsThatNoneIsInstalled, WithoutARasterizer_APreviewFails_SayingSo | the grid shows the broken-image glyph and the pane the XML reason |
+| UX-6 | pass | the four `svg-*` states above | the worst case is the 16 × 16 icon at 6400% and the eight-name Unsupported list at 800x600 |
+| OP-1 | pass | artifacts/samples/vector (app repo, not committed), scripts/make-samples.ps1, scripts/boards.ps1 | |
+| OP-2 | pass | the 16 pictures above, SvgInspectionTests, the framework's SvgDocumentTests, SvgPreviewProviderTests, ImageExportTests, Direct2DSvgRasterizerTests and ImageInspectorTests | |
+| OP-3 | pass | — | nothing out of scope was built |
+
+UI proof: pending — the judge round is deferred to M8 (profile decision 2026-12-09).
