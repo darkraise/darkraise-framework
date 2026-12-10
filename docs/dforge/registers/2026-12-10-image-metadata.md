@@ -17,14 +17,15 @@
 | 10 | XMP sidecar files (.xmp beside raw files) read and written | - | - | deferred | out of scope, spec section 1 |
 | 11 | A metadata viewer or editing panel in the editor | - | - | deferred | out of scope by Decision 7 |
 | 12 | CR3 and RAF metadata rewrite | - | - | deferred | read-only by Ruling 13 |
-| 13 | JPEG XL orientation read from the codestream header | - | - | deferred | spec section 5: needs the JPEG XL codec epic's header parser |
+| 13 | JPEG XL orientation read from the codestream header | docs/dforge/specs/2026-12-10-image-metadata-design.md | A34 | open | in scope by Decision 20: the module parses ImageMetadata |
 | 14 | The Photoshop IRB's resources other than IPTC carried through an opened document | - | - | deferred | spec section 7: DocumentMetadata and .dfp keep three blocks |
-| 15 | Extended XMP written by an export (the encoders write one XMP segment) | - | - | deferred | spec section 7: DropOversizeMetadata drops it with a warning |
+| 15 | Extended XMP written by an export (the encoders write one XMP segment) | docs/dforge/specs/2026-12-10-image-metadata-design.md | A37 | open | in scope by Decision 21: export writes extended XMP through MetadataWriter |
 | 16 | An unknown stored MetadataPolicy falls back to Preserve in an older build | - | - | deferred | critic Medium: LenientEnumConverter fallback unchanged |
 | 17 | Metadata of pages after the second in a multi-page TIFF | - | - | deferred | Fable: the adapter reads IFD0 and the next IFD only |
 | 18 | An atomic MetadataWriter.RewriteFile (temporary file and rename) | - | - | deferred | Fable: decided by epic 9; AtomicFile lives in Formats |
 | 19 | Stale tiff:Orientation in an exported XMP packet after the encoder stamps EXIF orientation 1 | - | - | deferred | Fable: A23 keeps XMP bytes |
-| 20 | A31: JPEG XL ICC profile read and written | docs/dforge/specs/2026-12-10-image-metadata-design.md | A31 | open | Q: defer to the JPEG XL codec epic, or bring an ICC-stream decoder and encoder into this epic (asked at the spec review) |
+| 20 | A31: JPEG XL ICC profile read and written | docs/dforge/specs/2026-12-10-image-metadata-design.md | A31 | open | Decision 20 (owner 2026-12-11): built in this epic, Ruling 14 |
 | 21 | PSD image resources through the metadata module | - | - | deferred | out of scope, spec section 1: the PSD codec keeps its own |
 | 22 | WIC metadata path (Darkraise.Win32UI/Imaging/Wic) | - | - | deferred | out of scope, spec section 1: unchanged |
 | 23 | A jxll level box when a bare JPEG XL codestream is wrapped | - | - | deferred | critic Nit: the level needs codestream header fields |
+| 24 | SetOrientation on JPEG XL through the codestream header | - | - | deferred | spec section 5: refused; the header encoder could write it later |
