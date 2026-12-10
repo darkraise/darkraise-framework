@@ -39,6 +39,19 @@ default registry as a singleton; `With(...)` returns a registry with more decode
 declared frames, packet size, Ogg pages and Vorbis codebook values. A file over a cap throws
 `AudioLimitExceededException` before the allocation, even when it is well formed.
 
+## Waveform peaks
+
+`WaveformPeaks.Compute(stream, columns)` reads a stream from its position to its end and keeps, for each column, the
+lowest and highest sample of the frames under it: a lane per channel for one or two channels, one lane of their
+envelope for more (`Lanes`, `Minimum(lane)`, `Maximum(lane)`). Its memory is bounded by the columns, not the length: it
+keeps blocks of frames whose size doubles as the stream goes on, so a column's edge falls within half a column. A
+stream shorter than the columns repeats each frame under the columns it covers; an empty one is flat at 0.
+`FrameCount` is the frames actually read, which is the length of a file that does not declare one. Compute off the UI
+thread and pass a `CancellationToken`: it reads the whole file.
+
+`Darkraise.Assets.AudioPreviewProvider` draws the peaks as a thumbnail (a mid grey on transparent, twice as wide as
+high), through `ThumbnailServiceOptions.AudioDecoders`.
+
 ## WAV
 
 `WavDecoder` reads little-endian RIFF WAVE files: integer PCM of 1 to 8 bytes a sample (8-bit unsigned, the rest
@@ -62,3 +75,28 @@ frame count is Media Foundation's duration, an estimate for a file without a Xin
 before it and never reads past it. A seek decodes forward to the frame, from the start of the file when the frame is
 behind the position. Windows N editions without the Media Feature Pack have no Media Foundation: every file is refused
 there as unsupported.
+
+## Playing on Windows
+
+`Darkraise.Win32UI.Audio.AudioPlayer` plays a stream it owns on the default render device through WASAPI in shared
+mode, on a thread of its own, the only reader of the stream from then on. Windows converts the stream's rate and
+channels to the device's. `IsPlaying` plays or pauses, `Seek(frame)` drops what was queued, `Volume` (0 to 1) scales
+the samples sent and `Loop` starts over at the end; without loop the end pauses, and playing again from there starts
+over. The player raises no events: a view polls `Position` and `State` (`Paused`, `Playing`, `NoDevice`, `Failed` with
+`Error`). It follows a change of the default device within `DeviceCheckMilliseconds`, from the frame heard, and with
+no device waits, paused, for one. `Dispose` stops the sound at once.
+
+```csharp
+AudioDecoderRegistry decoders = AudioDecoderRegistry.CreateDefault().WithWindowsAudio();
+using (AudioStream stream = decoders.OpenFile(path))
+    waveform.SetAudio(stream.Info, WaveformPeaks.Compute(stream, WaveformView.PeakColumns));   // off the UI thread
+
+var player = new AudioPlayer(decoders.OpenFile(path)) { Volume = 0.8f };
+waveform.Player = player;
+```
+
+`Darkraise.Win32UI.Controls.WaveformView` (`View.WaveformView()`) draws the peaks, the played part in the primary
+colour, a playhead and a caption of the position, the length and the format. Given a `Player` it follows and seeks it;
+without one the host sets `Position`. `Clear`, `SetReading`, `SetAudio` and `SetFailed` set what it shows. A click or a
+drag seeks on release; focused, Space plays or pauses, Left and Right move five seconds, Home and End go to either end.
+It does not own the player: the host disposes it. The demo's WaveformView page shows each state.
