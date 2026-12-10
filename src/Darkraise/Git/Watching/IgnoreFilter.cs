@@ -1,3 +1,6 @@
+using System.Globalization;
+using Darkraise.Git.Execution;
+
 namespace Darkraise.Git.Watching;
 
 // Drops work-tree events under ignored paths before they reach the debouncer. Verdicts come from an ignore check in
@@ -12,6 +15,9 @@ internal sealed class IgnoreFilter : IDisposable
 
     private static readonly StringComparer PathComparer =
         OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+
+    private static readonly StringComparison PathComparison =
+        OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
 
     private readonly object _gate = new();
     private readonly string _workTree;
@@ -31,9 +37,15 @@ internal sealed class IgnoreFilter : IDisposable
     private readonly HashSet<string> _inFlight = new(PathComparer);
     private readonly List<IReadOnlyList<string>> _sent = [];
     private readonly Dictionary<string, int> _dropsByDirectory = new(PathComparer);
+
+    // A failed path is kept at once and never sent until its retry time (null: until the next Clear).
+    private readonly Dictionary<string, long?> _failed = new(PathComparer);
+    private List<string>? _rerun;
+    private Batch? _current;
+    private DateTimeOffset? _failingSince;
+    private int _failingBatches;
     private int _drops;
     private int _generation;
-    private bool _running;
     private bool _disposed;
     private int _batches;
 
@@ -94,7 +106,7 @@ internal sealed class IgnoreFilter : IDisposable
         {
             lock (_gate)
             {
-                if (!_running && _parked.Count == 0)
+                if (_current is null && _parked.Count == 0)
                     return;
             }
             await Task.Delay(1).ConfigureAwait(false);
@@ -144,6 +156,7 @@ internal sealed class IgnoreFilter : IDisposable
             _plainDirectories.Clear();
             _files.Clear();
             _fileOrder.Clear();
+            _failed.Clear();
             _generation++;
         }
         _trace.Note("clear", $"ignore cache cleared: {cause}");
@@ -151,6 +164,7 @@ internal sealed class IgnoreFilter : IDisposable
 
     public void Dispose()
     {
+        Batch? current;
         lock (_gate)
         {
             if (_disposed)
@@ -160,8 +174,12 @@ internal sealed class IgnoreFilter : IDisposable
             _waiting.Clear();
             _waitingSet.Clear();
             _inFlight.Clear();
+            _rerun = null;
+            current = _current;
+            _current = null;
         }
         _lifetime.Cancel();
+        current?.Timer?.Dispose();
         _holdTimer.Dispose();
     }
 
@@ -179,6 +197,8 @@ internal sealed class IgnoreFilter : IDisposable
                 case DirectoryVerdict.Dropped:
                     return Outcome.Drop;
                 case null:
+                    if (IsFailed(relative[..(slash + 1)]))
+                        return Outcome.Keep;
                     unknown.Add(relative[..(slash + 1)]);
                     break;
             }
@@ -186,7 +206,10 @@ internal sealed class IgnoreFilter : IDisposable
         if (unknown.Count > 0)
         {
             // The path itself is sent with its ancestors, so it is answered in the same batch.
-            unknown.Add(IsKnownOrExistingDirectory(relative) ? relative + "/" : relative);
+            var self = IsKnownOrExistingDirectory(relative) ? relative + "/" : relative;
+            if (IsFailed(self))
+                return Outcome.Keep;
+            unknown.Add(self);
             return Outcome.Unknown;
         }
         if (IsKnownOrExistingDirectory(relative))
@@ -209,10 +232,22 @@ internal sealed class IgnoreFilter : IDisposable
         return Unknown(unknown, relative);
     }
 
-    private static Outcome Unknown(List<string> unknown, string path)
+    private Outcome Unknown(List<string> unknown, string path)
     {
+        if (IsFailed(path))
+            return Outcome.Keep;
         unknown.Add(path);
         return Outcome.Unknown;
+    }
+
+    private bool IsFailed(string path)
+    {
+        if (!_failed.TryGetValue(path, out var retryAt))
+            return false;
+        if (retryAt is null || _time.GetTimestamp() < retryAt)
+            return true;
+        _failed.Remove(path);
+        return false;
     }
 
     private bool IsKnownOrExistingDirectory(string relative) =>
@@ -263,93 +298,222 @@ internal sealed class IgnoreFilter : IDisposable
 
     private void StartBatch()
     {
-        IReadOnlyList<string> paths;
-        int generation;
-        CancellationToken token;
+        Batch batch;
         lock (_gate)
         {
-            if (_disposed || _running || _waiting.Count == 0)
+            if (_disposed || _current is not null)
                 return;
-            paths = [.. _waiting];
-            _waiting.Clear();
-            _waitingSet.Clear();
+            var rerun = _rerun is not null;
+            if (!rerun && _waiting.Count == 0)
+                return;
+            IReadOnlyList<string> paths = rerun ? _rerun! : [.. _waiting];
+            if (rerun)
+            {
+                _rerun = null;
+            }
+            else
+            {
+                _waiting.Clear();
+                _waitingSet.Clear();
+            }
             _inFlight.UnionWith(paths);
-            _running = true;
-            generation = _generation;
+            batch = new Batch(this, paths, _generation, rerun, CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token));
+            _current = batch;
             _batches++;
             _sent.Add(paths);
-            token = _lifetime.Token;
+            batch.Timer = _time.CreateTimer(
+                static state => ((Batch)state!).Filter.Finish((Batch)state!, null, null, timedOut: true),
+                batch,
+                BatchTimeout,
+                Timeout.InfiniteTimeSpan
+            );
         }
-        _ = RunBatchAsync(paths, generation, token);
+        _ = RunBatchAsync(batch);
     }
 
-    private async Task RunBatchAsync(IReadOnlyList<string> paths, int generation, CancellationToken token)
+    private async Task RunBatchAsync(Batch batch)
     {
-        IReadOnlyList<bool>? verdicts = null;
         try
         {
-            verdicts = await _check(paths, token).ConfigureAwait(false);
-            if (verdicts.Count != paths.Count)
-                verdicts = null;
+            IReadOnlyList<bool>? verdicts = null;
+            Exception? error = null;
+            try
+            {
+                verdicts = await _check(batch.Paths, batch.Cancellation.Token).ConfigureAwait(false);
+            }
+            catch (Exception exception)
+            {
+                error = exception;
+            }
+            Finish(batch, verdicts, error, timedOut: false);
         }
-        catch (Exception)
+        finally
         {
-            // A failed batch caches nothing: its parked events wait for their hold limit.
+            lock (batch)
+            {
+                batch.Ended = true;
+                batch.Cancellation.Dispose();
+            }
         }
-        Complete(paths, generation, verdicts);
     }
 
-    private void Complete(IReadOnlyList<string> paths, int generation, IReadOnlyList<bool>? verdicts)
+    // Ends a batch once: by its answer, its failure or its timeout, whichever comes first. The others find it ended.
+    private void Finish(Batch batch, IReadOnlyList<bool>? verdicts, Exception? error, bool timedOut)
     {
         var kept = new List<string>();
         var dropped = false;
+        string? failure = null;
+        string? failing = null;
         lock (_gate)
         {
-            _running = false;
+            if (_current != batch)
+                return;
+            _current = null;
             _inFlight.Clear();
+            batch.Timer?.Dispose();
             if (_disposed)
                 return;
+            failure =
+                timedOut ? $"timed out after {BatchTimeout.TotalSeconds:0} s"
+                : error is not null ? error.Message
+                : verdicts!.Count != batch.Paths.Count ? $"answered {verdicts.Count} verdicts for {batch.Paths.Count} paths"
+                : null;
+            var current = batch.Generation == _generation;
             Dictionary<string, bool>? answers = null;
-            if (verdicts is not null && generation == _generation)
+            var failedPaths = new HashSet<string>(PathComparer);
+            if (failure is null)
             {
-                answers = new Dictionary<string, bool>(PathComparer);
-                for (var i = 0; i < paths.Count; i++)
+                _failingSince = null;
+                _failingBatches = 0;
+                if (current)
                 {
-                    answers[paths[i]] = verdicts[i];
-                    Cache(paths[i], verdicts[i]);
-                }
-            }
-            if (answers is not null || generation != _generation)
-            {
-                for (var i = _parked.Count - 1; i >= 0; i--)
-                {
-                    var unknown = new List<string>();
-                    switch (Evaluate(_parked[i].Relative, unknown, answers))
+                    answers = new Dictionary<string, bool>(PathComparer);
+                    for (var i = 0; i < batch.Paths.Count; i++)
                     {
-                        case Outcome.Keep:
-                            kept.Add(_parked[i].FullPath);
-                            _parked.RemoveAt(i);
-                            break;
-                        case Outcome.Drop:
-                            NoteDrop(_parked[i].Relative);
-                            dropped = true;
-                            _parked.RemoveAt(i);
-                            break;
-                        default:
-                            foreach (var path in unknown)
-                                Wait(path);
-                            break;
+                        answers[batch.Paths[i]] = verdicts![i];
+                        Cache(batch.Paths[i], verdicts[i]);
                     }
                 }
-                kept.Reverse();
             }
+            else
+            {
+                _failingSince ??= _time.GetUtcNow();
+                _failingBatches++;
+                if (_failingBatches > 1)
+                {
+                    var since = _failingSince.Value.UtcDateTime.ToString("O", CultureInfo.InvariantCulture);
+                    failing = $"ignore check failing since {since}, {_failingBatches} batches";
+                }
+                if (current)
+                {
+                    failedPaths.UnionWith(batch.Paths);
+                    MarkFailed(batch, error, timedOut);
+                }
+            }
+            for (var i = _parked.Count - 1; i >= 0; i--)
+            {
+                var unknown = new List<string>();
+                var outcome = Evaluate(_parked[i].Relative, unknown, answers);
+                // A failed batch's own events are kept at once, whatever the rerun will answer.
+                if (outcome == Outcome.Unknown && unknown.Exists(failedPaths.Contains))
+                    outcome = Outcome.Keep;
+                switch (outcome)
+                {
+                    case Outcome.Keep:
+                        kept.Add(_parked[i].FullPath);
+                        _parked.RemoveAt(i);
+                        break;
+                    case Outcome.Drop:
+                        NoteDrop(_parked[i].Relative);
+                        dropped = true;
+                        _parked.RemoveAt(i);
+                        break;
+                    default:
+                        foreach (var path in unknown)
+                            Wait(path);
+                        break;
+                }
+            }
+            kept.Reverse();
             ArmHoldTimer();
         }
+        if (timedOut)
+        {
+            lock (batch)
+            {
+                if (!batch.Ended)
+                    batch.Cancellation.Cancel();
+            }
+        }
+        if (failure is not null)
+            _trace.Note("failure", $"ignore check failed: {failure}");
+        if (failing is not null)
+            _trace.Note("failing", failing, count: 0);
         foreach (var path in kept)
             _keep(path);
         if (dropped)
             TraceDrops();
         StartBatch();
+    }
+
+    // A fatal line naming one path (a submodule's file, say) blames that path alone: its directory is never sent again
+    // and the other paths run once more. Any other failure, or a rerun's, marks every path until the next Clear; a
+    // timeout marks them for FailedPathRetry.
+    private void MarkFailed(Batch batch, Exception? error, bool timedOut)
+    {
+        if (timedOut)
+        {
+            var retryAt = _time.GetTimestamp() + (long)(FailedPathRetry.TotalSeconds * _time.TimestampFrequency);
+            foreach (var path in batch.Paths)
+                _failed[path] = retryAt;
+            return;
+        }
+        if (!batch.IsRerun && error is GitCommandException command && FatalPath(command, batch.Paths) is { } fatal)
+        {
+            var parent = fatal.TrimEnd('/');
+            var slash = parent.LastIndexOf('/');
+            string? opaque = null;
+            if (slash < 0)
+            {
+                _failed[fatal] = null;
+            }
+            else
+            {
+                opaque = parent[..(slash + 1)];
+                _directories[opaque] = DirectoryVerdict.Opaque;
+            }
+            var rest = batch
+                .Paths.Where(path =>
+                    !PathComparer.Equals(path, fatal) && (opaque is null || !path.StartsWith(opaque, PathComparison))
+                )
+                .ToList();
+            if (rest.Count > 0)
+            {
+                _rerun = rest;
+                _inFlight.UnionWith(rest);
+            }
+            return;
+        }
+        foreach (var path in batch.Paths)
+            _failed[path] = null;
+    }
+
+    private static string? FatalPath(GitCommandException exception, IReadOnlyList<string> paths)
+    {
+        foreach (var line in exception.Result.StandardError.Split('\n'))
+        {
+            if (!line.StartsWith("fatal:", StringComparison.Ordinal))
+                continue;
+            foreach (var path in paths)
+            {
+                if (
+                    line.Contains($"'{path}'", StringComparison.Ordinal)
+                    || line.Contains($"'{path.TrimEnd('/')}'", StringComparison.Ordinal)
+                )
+                    return path;
+            }
+        }
+        return null;
     }
 
     // A path that is not ignored but no longer exists is not cached: it may come back as something else.
@@ -437,4 +601,28 @@ internal sealed class IgnoreFilter : IDisposable
     }
 
     private sealed record Parked(string FullPath, string Relative, long Since);
+
+    private sealed class Batch(
+        IgnoreFilter filter,
+        IReadOnlyList<string> paths,
+        int generation,
+        bool isRerun,
+        CancellationTokenSource cancellation
+    )
+    {
+        public IReadOnlyList<string> Paths { get; } = paths;
+
+        public int Generation { get; } = generation;
+
+        public bool IsRerun { get; } = isRerun;
+
+        public CancellationTokenSource Cancellation { get; } = cancellation;
+
+        public IgnoreFilter Filter { get; } = filter;
+
+        public ITimer? Timer { get; set; }
+
+        // Set under the batch's lock once its token source is disposed, so a late timeout does not cancel it.
+        public bool Ended { get; set; }
+    }
 }

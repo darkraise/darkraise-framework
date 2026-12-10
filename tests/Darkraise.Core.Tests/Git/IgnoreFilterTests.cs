@@ -1,5 +1,7 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Globalization;
+using Darkraise.Git.Execution;
 using Darkraise.Git.Watching;
 
 namespace Darkraise.Tests.Git;
@@ -238,6 +240,189 @@ public sealed class IgnoreFilterTests : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData("throws")]
+    [InlineData("exit")]
+    [InlineData("short")]
+    [InlineData("timeout")]
+    public void A_failed_batch_keeps_its_events(string failure)
+    {
+        var listener = new LineListener();
+        Trace.Listeners.Add(listener);
+        try
+        {
+            var hold = new TaskCompletionSource();
+            switch (failure)
+            {
+                case "throws":
+                    _check.Fail = _ => new IOException("pipe broken");
+                    break;
+                case "exit":
+                    _check.Fail = _ => CommandFailure(2, "fatal: not a git repository (or any of the parent directories)");
+                    break;
+                case "short":
+                    _check.AnswerShort = true;
+                    break;
+                default:
+                    _check.Hold = hold;
+                    break;
+            }
+            Offer("x.txt");
+            if (failure == "timeout")
+            {
+                Assert.Empty(_kept);
+                _clock.Advance(IgnoreFilter.BatchTimeout);
+                Assert.True(_check.LastToken.IsCancellationRequested);
+            }
+
+            Assert.Equal(new[] { "x.txt" }, _kept);
+            _check.Fail = null;
+            _check.AnswerShort = false;
+            _check.Hold = null;
+            if (failure == "timeout")
+                _clock.Advance(IgnoreFilter.FailedPathRetry - TimeSpan.FromSeconds(1));
+            Offer("x.txt");
+
+            Assert.Equal(new[] { "x.txt", "x.txt" }, _kept);
+            Assert.Single(_check.Batches);
+            if (failure == "short")
+            {
+                Assert.Contains(listener.Lines, line =>
+                    line.Contains(_workTree, StringComparison.Ordinal)
+                    && line.Contains("ignore check failed: answered", StringComparison.Ordinal)
+                );
+            }
+            hold.TrySetResult();
+        }
+        finally
+        {
+            Trace.Listeners.Remove(listener);
+        }
+    }
+
+    [Fact]
+    public void A_fatal_line_marks_only_its_path_and_reruns_the_rest()
+    {
+        var failed = OfferAFailingPairAfterTheirDirectoriesAreKnown(paths =>
+            paths.Contains("sub/x.txt") ? CommandFailure(128, "fatal: Pathspec 'sub/x.txt' is in submodule 'sub'") : null
+        );
+
+        Assert.Equal(new[] { "src/a.cs", "sub/x.txt" }, _check.Batches[failed]);
+        Assert.Equal(new[] { "src/a.cs" }, _check.Batches[failed + 1]);
+        Assert.Equal(failed + 2, _check.Batches.Count);
+        Assert.Contains("src/a.cs", _kept);
+        Assert.Contains("sub/x.txt", _kept);
+        Offer("sub/y.txt");
+
+        Assert.Equal("sub/y.txt", _kept.Last());
+        Assert.Equal(failed + 2, _check.Batches.Count);
+    }
+
+    [Fact]
+    public void A_rerun_that_fails_again_marks_the_whole_batch()
+    {
+        var failed = OfferAFailingPairAfterTheirDirectoriesAreKnown(paths =>
+            paths.Contains("sub/x.txt") ? CommandFailure(128, "fatal: Pathspec 'sub/x.txt' is in submodule 'sub'")
+            : paths.Contains("src/a.cs") ? new IOException("pipe broken")
+            : null
+        );
+        Assert.Equal(new[] { "src/a.cs" }, _check.Batches[failed + 1]);
+        _check.Fail = null;
+
+        Offer("src/a.cs");
+        Offer("sub/x.txt");
+
+        Assert.Equal(new[] { "src/a.cs", "sub/x.txt" }, _kept.TakeLast(2));
+        Assert.Equal(failed + 2, _check.Batches.Count);
+        _filter.Clear("test");
+        Offer("src/a.cs");
+        Offer("sub/x.txt");
+
+        Assert.Contains("src/a.cs", _check.Batches[failed + 2]);
+        Assert.Contains("sub/x.txt", _check.Batches[failed + 3]);
+    }
+
+    [Fact]
+    public void Paths_of_a_timed_out_batch_wait_sixty_seconds()
+    {
+        var hold = new TaskCompletionSource();
+        _check.Hold = hold;
+        Offer("x.txt");
+        _clock.Advance(IgnoreFilter.BatchTimeout);
+        _check.Hold = null;
+
+        _clock.Advance(IgnoreFilter.FailedPathRetry - TimeSpan.FromMilliseconds(1));
+        Offer("x.txt");
+        Assert.Single(_check.Batches);
+        _clock.Advance(TimeSpan.FromMilliseconds(1));
+        Offer("x.txt");
+
+        Assert.Equal(2, _check.Batches.Count);
+        Assert.Equal(new[] { "x.txt" }, _check.Batches[1]);
+        Assert.Equal(new[] { "x.txt", "x.txt", "x.txt" }, _kept);
+        hold.SetResult();
+    }
+
+    [Fact]
+    public void Repeated_failures_trace_one_failing_line_every_ten_seconds()
+    {
+        var listener = new LineListener();
+        Trace.Listeners.Add(listener);
+        try
+        {
+            _check.Fail = _ => new IOException("pipe broken");
+            var since = _clock.GetUtcNow().UtcDateTime.ToString("O", CultureInfo.InvariantCulture);
+            var written = new List<TimeSpan>();
+            for (var n = 0; n < 60; n++)
+            {
+                if (n > 0)
+                    _clock.Advance(TimeSpan.FromMilliseconds(500));
+                var before = listener.Lines.Count;
+                Offer($"f{n}.txt");
+                foreach (var line in listener.Lines.Skip(before))
+                {
+                    if (
+                        !line.Contains(_workTree, StringComparison.Ordinal)
+                        || !line.Contains("ignore check failing since", StringComparison.Ordinal)
+                    )
+                        continue;
+                    Assert.Contains($"failing since {since}, {_filter.BatchesForTest} batches", line, StringComparison.Ordinal);
+                    written.Add(_clock.Elapsed);
+                }
+            }
+
+            Assert.Equal(60, _filter.BatchesForTest);
+            Assert.True(written.Count >= 2, $"{written.Count} lines");
+            Assert.All(written.Zip(written.Skip(1)), pair => Assert.True(pair.Second - pair.First >= WatcherTrace.Interval));
+        }
+        finally
+        {
+            Trace.Listeners.Remove(listener);
+        }
+    }
+
+    // Caches src/ and sub/ as checked, then offers src/a.cs and sub/x.txt while a decoy batch runs, so the next batch
+    // carries exactly those two files; fail decides which batches throw. Returns that batch's index.
+    private int OfferAFailingPairAfterTheirDirectoriesAreKnown(Func<IReadOnlyList<string>, Exception?> fail)
+    {
+        Directory.CreateDirectory(Path.Combine(_workTree, "src"));
+        Directory.CreateDirectory(Path.Combine(_workTree, "sub"));
+        Offer("src/k.txt");
+        Offer("sub/k.txt");
+        var hold = new TaskCompletionSource();
+        _check.Hold = hold;
+        Offer("z.txt");
+        Offer("src/a.cs");
+        Offer("sub/x.txt");
+        _check.Hold = null;
+        _check.Fail = fail;
+        hold.SetResult();
+        return 3;
+    }
+
+    private static GitCommandException CommandFailure(int exitCode, string standardError) =>
+        new(new GitRunResult(["check-ignore"], exitCode, [], standardError, TimeSpan.Zero));
+
     private void Offer(string relative) => _filter.Offer(Path.Combine(_workTree, relative));
 
     public void Dispose()
@@ -260,11 +445,18 @@ public sealed class IgnoreFilterTests : IDisposable
 
         public CancellationToken LastToken { get; private set; }
 
+        // Decides per batch whether it throws, once the batch is recorded.
+        public Func<IReadOnlyList<string>, Exception?>? Fail { get; set; }
+
+        public bool AnswerShort { get; set; }
+
         public async Task<IReadOnlyList<bool>> CheckAsync(IReadOnlyList<string> paths, CancellationToken token)
         {
             Batches.Add(paths);
             LastToken = token;
-            IReadOnlyList<bool> answers = [.. paths.Select(path => Answers.GetValueOrDefault(path))];
+            if (Fail?.Invoke(paths) is { } failure)
+                throw failure;
+            IReadOnlyList<bool> answers = [.. paths.Select(path => Answers.GetValueOrDefault(path)).Skip(AnswerShort ? 1 : 0)];
             if (Hold is { } hold)
                 await hold.Task;
             if (Delay > TimeSpan.Zero)
