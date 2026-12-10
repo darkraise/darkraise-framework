@@ -73,3 +73,4 @@
 - 2026-12-08 `docs/dforge/plans/2026-12-08-data-bulk-concurrency.md` — merged into `feat/data-bulk-concurrency` at b83016414
 - 2026-12-09 `docs/dforge/plans/2026-12-07-simple-formats.md` — merged into `master` at abf1bb1a2
 - 2026-12-09 `docs/dforge/plans/2026-12-09-data-job-storage.md` — merged into `feat/data-job-storage` at ac0590bf8
+- 2026-12-10 `docs/dforge/plans/2026-12-09-data-mysql-driver.md` — merged into `feat/data-mysql-driver` at 645fc2c58
