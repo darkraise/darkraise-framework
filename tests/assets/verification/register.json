@@ -345,6 +345,32 @@
       "passCriteriaRef": "every case of expected.json reads with its counts, bounds and note kinds, or is refused naming its required extension, and every reference pose matches ModelPose within poseTolerance (GltfConformanceTests)"
     },
     {
+      "id": "conformance.dds",
+      "kind": "corpus",
+      "requirementIds": [
+        "asset-viewer R45"
+      ],
+      "owningDoc": "conformance/README.md",
+      "pathGlob": "conformance/dds/**",
+      "storage": "lfs",
+      "gate": "commit",
+      "provenance": "dds_generate.py (seeded DDS files: every BC mode, DXGI and legacy pixel formats, mips, cubes, arrays and volumes); references from Pillow 12.1.1 decoding each sub-image written alone",
+      "passCriteriaRef": "conformance/dds"
+    },
+    {
+      "id": "conformance.dds-rounding",
+      "kind": "corpus",
+      "requirementIds": [
+        "asset-viewer R45"
+      ],
+      "owningDoc": "conformance/README.md",
+      "pathGlob": "conformance/dds-rounding/**",
+      "storage": "lfs",
+      "gate": "commit",
+      "provenance": "dds_generate.py (seeded DDS files: every BC mode, DXGI and legacy pixel formats, mips, cubes, arrays and volumes); references from Pillow 12.1.1 decoding each sub-image written alone",
+      "passCriteriaRef": "conformance/dds-rounding"
+    },
+    {
       "id": "golden.models",
       "kind": "golden",
       "requirementIds": [
