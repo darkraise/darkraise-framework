@@ -113,6 +113,14 @@ skinned primitives' deformed bounds at eight times per clip, compared within `po
 the reader. `--fetch` downloads the models again, no flag rewrites `expected.json`, `--check`
 compares both with the files. The theory is `tests/Darkraise.Tests/Models/GltfConformanceTests.cs`.
 
+**Vorbis.** `vorbis` is the audio decoder's set, also without a `manifest.json`, in LFS (gate `commit`). Its eight cases
+are Ogg Vorbis files libvorbis encodes, through libsndfile, from signals `tools/assets/vorbis_conformance.py` makes
+(mono to six channels, 8 to 48 kHz, lowest to best quality, transients for block switching, a silence gap, an odd
+length); `references/<case>.f32` is libvorbis's decode of each, interleaved little-endian floats. `source.json` records
+the library versions and each case's rate, channels, frames and SHA-256s; `--check` compares them with the files. A case
+passes when it decodes to the reference's frame count with every sample within 2^-15
+(`tests/Darkraise.Tests/Audio/VorbisConformanceTests.cs`).
+
 ### GIF: Decision 7 record
 
 libnsgif 1.0.0 decides every row of the GIF spec's Decision 7 (`docs/dforge/specs/2026-12-03-gif-codec-design.md`):

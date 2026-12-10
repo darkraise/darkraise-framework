@@ -352,7 +352,7 @@
       ],
       "owningDoc": "conformance/README.md",
       "pathGlob": "conformance/vorbis/**",
-      "storage": "git",
+      "storage": "lfs",
       "gate": "commit",
       "provenance": "encoded and decoded by libvorbis through libsndfile 1.2.2 (tools/assets/vorbis_conformance.py) from signals the script makes; no third-party content",
       "passCriteriaRef": "every case decodes to its reference's frame count with every sample within 2^-15 (VorbisConformanceTests)"
