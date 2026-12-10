@@ -382,7 +382,19 @@ internal sealed class ExpressionTranslator
 
         SqlExpression a = Unwidened(l.Sql);
         SqlExpression b = Unwidened(r.Sql);
+        if (equality)
+        {
+            Comparable(node, a);
+            Comparable(node, b);
+        }
         return Mapped.Predicate(new SqlBinary(op, a, b, ScalarKind.Boolean, "boolean", a.MayBeNull || b.MayBeNull));
+    }
+
+    /// <summary>Refuses a value the database cannot compare as C# does, naming its column (spec A30).</summary>
+    internal void Comparable(Expression node, SqlExpression value)
+    {
+        if (dialect.EqualityProblem(value.StoreType) is { } problem)
+            throw Refused(node, (value is SqlColumnRef column ? "the column " + column.Name + ": " : "") + problem);
     }
 
     private void SameEnumStorage(Expression node, Mapped l, Mapped r)
@@ -627,7 +639,12 @@ internal sealed class ExpressionTranslator
     {
         var key = new ParameterKey(ParameterKey.ModuleSlot, (int)ValueTransform.None);
         string text = dialect.WrittenType(ScalarKind.String);
-        Plan(new ParameterPlan(key, ValueTransform.None, ScalarKind.String, text, "Trim()") { ModuleValue = Whitespace });
+        Plan(
+            new ParameterPlan(key, ValueTransform.None, ScalarKind.String, text, "Trim()")
+            {
+                ModuleValue = dialect.TrimArgument(Whitespace),
+            }
+        );
         return new SqlParameter(key, ScalarKind.String, text, false);
     }
 

@@ -515,6 +515,8 @@ internal static partial class QueryTranslator
                 case nameof(Queryable.Distinct):
                     if (call.Arguments.Count != 1)
                         throw Overload(call);
+                    foreach (SqlExpression item in Expressions(element))
+                        expressions.Comparable(call, item);
                     if (Paged)
                         Wrap(keepOrderings: false);
                     else

@@ -144,6 +144,30 @@ internal abstract class SqlDialect
     /// <exception cref="NotSupportedException">The database cannot run the setters in any order that keeps C#'s meaning.</exception>
     public abstract IReadOnlyList<SqlSetter> OrderSetters(UpdateExpression update, bool keyed);
 
+    /// <summary>
+    /// Whether a query's <c>a == b</c> over two nullable operands is written as <see cref="NullSafeEquals"/> rather than
+    /// <c>a = b OR (a IS NULL AND b IS NULL)</c>.
+    /// </summary>
+    public virtual bool NullSafeEqualityInQueries => false;
+
+    /// <summary>The value of the parameter <c>Trim()</c> passes with the characters C#'s <c>Trim()</c> removes.</summary>
+    public virtual string TrimArgument(string characters) => characters;
+
+    /// <summary>Why a value of <paramref name="storeType"/> cannot be compared, grouped or made distinct, or null.</summary>
+    public virtual string? EqualityProblem(string storeType) => null;
+
+    /// <summary>Whether an outermost select item computed by arithmetic in <paramref name="kind"/> is cast for reading.</summary>
+    private protected virtual bool RecastsComputed(ScalarKind kind) => false;
+
+    /// <summary>Whether <see cref="Cast"/> writes a call, whose operand needs no parentheses.</summary>
+    private protected virtual bool CastIsCall => false;
+
+    /// <summary>
+    /// Whether the database merges a derived table into its outer query, so a grouped outer query names a derived table's
+    /// computed key only inside an aggregate, and refuses a derived table that repeats a column name.
+    /// </summary>
+    private protected virtual bool MergesDerivedTables => false;
+
     /// <summary>The text of a select and its placeholders, numbered by first appearance.</summary>
     /// <remarks>Two parameter nodes share a placeholder exactly when their key and store type are equal.</remarks>
     public GeneratedQuery Generate(SelectExpression select)
@@ -402,6 +426,7 @@ internal abstract class SqlDialect
             var text = new StringBuilder("SELECT ");
             if (select.Distinct)
                 text.Append("DISTINCT ");
+            HashSet<string>? names = !outermost && dialect.MergesDerivedTables ? new(StringComparer.OrdinalIgnoreCase) : null;
             for (int i = 0; i < select.Projection.Count; i++)
             {
                 SqlProjection item = select.Projection[i];
@@ -409,6 +434,14 @@ internal abstract class SqlDialect
                 string? alias = item.Alias;
                 if (alias is null && item.Expression is SqlColumnRef column && !ReferenceEquals(expression, column))
                     alias = column.Name;
+                // No outer query can name a column a derived table repeats, so a repeat takes a fresh name.
+                if (names is not null && (alias ?? (item.Expression as SqlColumnRef)?.Name) is { } name && !names.Add(name))
+                {
+                    int n = 1;
+                    while (!names.Add(name + "_" + n.ToString(System.Globalization.CultureInfo.InvariantCulture)))
+                        n++;
+                    alias = name + "_" + n.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                }
                 text.Append(i == 0 ? "" : ", ").Append(Operand(expression, SqlOperatorKind.None));
                 if (alias is not null)
                     text.Append(" AS ").Append(dialect.Quote(alias));
@@ -420,14 +453,87 @@ internal abstract class SqlDialect
                 text.Append(" WHERE ").Append(Operand(select.Predicate, SqlOperatorKind.None));
             if (select.GroupBy.Count > 0)
                 text.Append(" GROUP BY ").Append(List(select.GroupBy));
+            HashSet<(string, string)> keys = DerivedKeys(select);
             if (select.Having is not null)
-                text.Append(" HAVING ").Append(Operand(select.Having, SqlOperatorKind.None));
-            Orderings(text, select.Orderings, " ORDER BY ");
+                text.Append(" HAVING ").Append(Operand(Aggregated(select.Having, keys), SqlOperatorKind.None));
+            Orderings(
+                text,
+                keys.Count == 0
+                    ? select.Orderings
+                    :
+                    [
+                        .. select.Orderings.Select(ordering =>
+                            ordering with
+                            {
+                                Expression = Aggregated(ordering.Expression, keys),
+                            }
+                        ),
+                    ],
+                " ORDER BY "
+            );
 
             string? limit = select.Limit is null ? null : Operand(select.Limit, SqlOperatorKind.None);
             string? offset = select.Offset is null ? null : Operand(select.Offset, SqlOperatorKind.None);
             return text.Append(dialect.Paging(limit, offset)).ToString();
         }
+
+        // The computed columns of the derived table a grouped select reads, which a merged derived table hides from the
+        // select's HAVING and ORDER BY outside an aggregate.
+        private HashSet<(string, string)> DerivedKeys(SelectExpression select)
+        {
+            HashSet<(string, string)> keys = [];
+            if (!dialect.MergesDerivedTables || select.GroupBy.Count == 0 || select.Source is not SqlDerivedSource derived)
+                return keys;
+            foreach (SqlProjection item in derived.Select.Projection)
+            {
+                if (item.Alias is { } alias && item.Expression is not SqlColumnRef)
+                    keys.Add((derived.Alias, alias));
+            }
+            return keys;
+        }
+
+        // MIN of a key column is its value, since the key is constant over a group.
+        private static SqlExpression Aggregated(SqlExpression expression, HashSet<(string, string)> keys) =>
+            keys.Count == 0
+                ? expression
+                : expression switch
+                {
+                    SqlColumnRef column when keys.Contains((column.Table, column.Name)) => new SqlAggregate(
+                        SqlAggregateKind.Min,
+                        column,
+                        column.Kind,
+                        column.StoreType,
+                        column.MayBeNull
+                    ),
+                    SqlBinary binary => binary with
+                    {
+                        Left = Aggregated(binary.Left, keys),
+                        Right = Aggregated(binary.Right, keys),
+                    },
+                    SqlUnary unary => unary with { Operand = Aggregated(unary.Operand, keys) },
+                    SqlCast cast => cast with { Operand = Aggregated(cast.Operand, keys) },
+                    SqlCoalesce coalesce => coalesce with
+                    {
+                        Arguments = [.. coalesce.Arguments.Select(a => Aggregated(a, keys))],
+                    },
+                    SqlCase sqlCase => sqlCase with
+                    {
+                        Branches =
+                        [
+                            .. sqlCase.Branches.Select(b => new SqlWhen(Aggregated(b.When, keys), Aggregated(b.Then, keys))),
+                        ],
+                        Else = Aggregated(sqlCase.Else, keys),
+                    },
+                    SqlStringFunction function => function with
+                    {
+                        Arguments = [.. function.Arguments.Select(a => Aggregated(a, keys))],
+                    },
+                    SqlLike like => like with { Match = Aggregated(like.Match, keys), Pattern = Aggregated(like.Pattern, keys) },
+                    SqlDatePart part => part with { Operand = Aggregated(part.Operand, keys) },
+                    SqlDateTruncate truncate => truncate with { Operand = Aggregated(truncate.Operand, keys) },
+                    SqlAtUtc utc => utc with { Operand = Aggregated(utc.Operand, keys) },
+                    _ => expression,
+                };
 
         public string Update(UpdateExpression update)
         {
@@ -669,7 +775,10 @@ internal abstract class SqlDialect
                     return "(" + Select(subquery.Select, outermost: false) + ")";
                 case SqlCast cast:
                     precedence = SqlOperatorKind.Cast;
-                    return dialect.Cast(Operand(cast.Operand, SqlOperatorKind.Cast), cast.TargetType);
+                    return dialect.Cast(
+                        Operand(cast.Operand, dialect.CastIsCall ? SqlOperatorKind.None : SqlOperatorKind.Cast),
+                        cast.TargetType
+                    );
                 case SqlAggregate aggregate:
                     return Aggregate(aggregate, out precedence);
                 case SqlDatePart part:
@@ -695,6 +804,15 @@ internal abstract class SqlDialect
 
         private string Binary(SqlBinary binary, out SqlOperatorKind precedence)
         {
+            if (dialect.NullSafeEqualityInQueries && NullSafe(binary) is { } pair)
+            {
+                precedence = SqlOperatorKind.Comparison;
+                return dialect.NullSafeEquals(
+                    Operand(pair.Left, SqlOperatorKind.Comparison, strict: true),
+                    Operand(pair.Right, SqlOperatorKind.Comparison, strict: true)
+                );
+            }
+
             precedence = binary.Operator switch
             {
                 SqlOperator.Or => SqlOperatorKind.Or,
@@ -718,6 +836,34 @@ internal abstract class SqlDialect
                 SqlOperator.Divide => dialect.Divide(leftText, rightText, IsInteger(binary.Left) && IsInteger(binary.Right)),
                 _ => leftText + " " + Symbol(binary.Operator) + " " + rightText,
             };
+        }
+
+        // The null semantics' C# ==: a = b OR (a IS NULL AND b IS NULL), its comparison maybe COALESCE(a = b, FALSE).
+        private static (SqlExpression Left, SqlExpression Right)? NullSafe(SqlBinary binary)
+        {
+            if (
+                binary
+                is not {
+                    Operator: SqlOperator.Or,
+                    Right: SqlBinary
+                    {
+                        Operator: SqlOperator.And,
+                        Left: SqlUnary { Operator: SqlUnaryOperator.IsNull } leftNull,
+                        Right: SqlUnary { Operator: SqlUnaryOperator.IsNull } rightNull,
+                    },
+                }
+            )
+                return null;
+            SqlExpression comparison = binary.Left
+                is SqlCoalesce { Arguments: [{ } first, SqlLiteral { Literal: SqlLiteralKind.False }] }
+                ? first
+                : binary.Left;
+            return
+                comparison is SqlBinary { Operator: SqlOperator.Equal } equal
+                && equal.Left == leftNull.Operand
+                && equal.Right == rightNull.Operand
+                ? (equal.Left, equal.Right)
+                : null;
         }
 
         private string Unary(SqlUnary unary, out SqlOperatorKind precedence)
@@ -838,6 +984,8 @@ internal abstract class SqlDialect
                     Branches = [.. sqlCase.Branches.Select(branch => branch with { Then = ReadCast(branch.Then) })],
                     Else = ReadCast(sqlCase.Else),
                 },
+                SqlBinary or SqlUnary { Operator: SqlUnaryOperator.Negate } when dialect.RecastsComputed(expression.Kind) =>
+                    new SqlCast(expression, dialect.ReadType(expression.Kind), expression.Kind),
                 _ when dialect.Reads(expression.Kind, DerivedType(expression)) => expression,
                 _ => new SqlCast(
                     Through(expression, DerivedType(expression)),

@@ -16,7 +16,7 @@ public sealed class FuzzSeedTests
         string root = VerificationAssets.Path($"fuzz/{targetId}");
         string[] seeds =
         [
-            .. new[] { "corpus", "repros" }
+            .. new[] { "corpus", "repros", "seeds" }
                 .Select(part => Path.Combine(root, part))
                 .Where(Directory.Exists)
                 .SelectMany(Directory.EnumerateFiles)

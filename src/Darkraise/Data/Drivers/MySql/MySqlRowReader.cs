@@ -181,7 +181,7 @@ internal sealed class MySqlRowReader : RowReader
         return _lengths[ordinal] < 0;
     }
 
-    // TINYINT (0 false, any other value true) and BIT(1).
+    // Every integer type but YEAR (0 false, any other value true; decision 12 of the provider spec) and BIT(1).
     public override bool GetBoolean(int ordinal)
     {
         ReadOnlySpan<byte> data = Value(ordinal, nameof(GetBoolean));
@@ -193,19 +193,18 @@ internal sealed class MySqlRowReader : RowReader
                 : throw new DatabaseProtocolException($"Column {ColumnName(ordinal)} (BIT(1)) holds {data.Length} bytes, not 1.");
         }
 
-        if (column.Type != ColumnTypes.Tiny)
+        if (column.Type == ColumnTypes.Year || !BinaryCodecs.IsInteger(column.Type))
         {
             throw Mismatch(ordinal, nameof(GetBoolean));
         }
 
         if (_binary)
         {
-            return data[0] != 0;
+            return data.ContainsAnyExcept((byte)0);
         }
 
-        return TextCodecs.TryReadInt64(data, column.IsUnsigned, out long value)
-            ? value != 0
-            : throw OutOfRange(ordinal, nameof(GetBoolean));
+        // An unsigned BIGINT above long.MaxValue is not zero.
+        return !TextCodecs.TryReadInt64(data, column.IsUnsigned, out long value) || value != 0;
     }
 
     public override short GetInt16(int ordinal)
