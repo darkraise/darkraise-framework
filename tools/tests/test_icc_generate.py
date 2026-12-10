@@ -22,6 +22,16 @@ CASE_KEYS = {"id", "source", "target", "intent", "bpc", "sourceFormat", "targetF
 SAMPLE_COUNT = 9**4 + 4096
 
 
+LFS_POINTER = b"version https://git-lfs.github.com/spec/v1"
+
+
+def require_fetched(test, relative="cases/profiles/cmyk-lut16.icc"):
+    """Skips a test that reads the corpus's Git LFS files when they are pointers (an unfetched checkout)."""
+    with open(os.path.join(CORPUS, *relative.split("/")), "rb") as f:
+        if f.read(len(LFS_POINTER)) == LFS_POINTER:
+            test.skipTest(f"{relative} of conformance.icc is not fetched")
+
+
 def load(name):
     with open(os.path.join(CORPUS, name), encoding="utf-8") as f:
         return json.load(f)
@@ -50,6 +60,7 @@ class SourcePinTests(unittest.TestCase):
 
 class SliceTests(unittest.TestCase):
     def test_slice_cases(self):
+        require_fetched(self)
         document = load("cases.json")
         self.assertEqual(1, document["schemaVersion"])
         self.assertEqual(
@@ -122,6 +133,7 @@ class SliceTests(unittest.TestCase):
         self.assertEqual([0.0, 0.0, 0.0], black["AbsoluteColorimetric"])
 
     def test_slice_is_reproducible(self):
+        require_fetched(self)
         import icc_generate
         from generate import FetchError
 
@@ -189,6 +201,7 @@ class CorpusTests(unittest.TestCase):
             return f.read()
 
     def test_corpus_shape(self):
+        require_fetched(self)
         document = load("cases.json")
         cases = document["cases"]
         self.assertEqual(len(cases), len({case["id"] for case in cases}))
@@ -260,6 +273,7 @@ class CorpusTests(unittest.TestCase):
         self.assertEqual(sorted(listed), files_of(CORPUS))
 
     def test_corpus_is_reproducible(self):
+        require_fetched(self)
         import icc_generate
         from generate import FetchError
 
