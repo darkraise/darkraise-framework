@@ -528,6 +528,9 @@ public sealed class Ep07WriteSuppressionAcceptanceTests : IDisposable
             }
         }
         Assert.True(notObserved, "the work-tree root never fell back to polling");
+        // The restart's own catch-up notice is not the write's: let it pass before the write starts.
+        _clock.Advance(TimeSpan.FromSeconds(1));
+        await Task.Delay(500);
         await AssertQuietWriteAsync(failed, failedLog, repository, sha, "failed", RepositoryChangeKind.Refs);
 
         // A live work-tree root observes it, and Observed holds what it heard.
@@ -1078,6 +1081,8 @@ public sealed class Ep07IgnoreFilterAcceptanceTests : IDisposable
         Assert.True(probe.Log.Reports.Length == 0, $"the ignored directory reported {probe.Log.Describe()}");
 
         Directory.Delete(build, recursive: true);
+        // Long enough for the deletion's own events to be judged while the directory is gone, as in a clean build.
+        await Task.Delay(1000);
         Directory.CreateDirectory(build);
         for (var i = 0; i < 2000; i++)
             File.WriteAllText(Path.Combine(build, $"f{i}.txt"), "x");
