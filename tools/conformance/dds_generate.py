@@ -11,8 +11,10 @@ through the legacy bit-mask header that names the same bytes.
 differently: BC6H (Pillow truncates each half-float to 8 bits) and legacy masks narrower than 8 bits (Pillow floors,
 the codec rounds). Its tolerance row allows one 8-bit step.
 
-Usage: python3 tools/conformance/dds_generate.py [--check]
+Usage: python3 tools/conformance/dds_generate.py [--check | --seeds]
 --check regenerates into a temporary directory and compares every file byte for byte with the committed ones.
+--seeds writes the dds-decode fuzz target's seeds (tests/assets/verification/fuzz/dds-decode/seeds) from their own seed:
+the heaviest decodes and the longest sub-image walks its limits admit (MaxFrames 16, 1 MiB files).
 """
 
 import hashlib
@@ -30,7 +32,9 @@ import PIL
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[2] / "tests" / "assets" / "verification" / "conformance"
+FUZZ_SEEDS = ROOT.parent / "fuzz" / "dds-decode" / "seeds"
 SEED = 20261210
+FUZZ_SEED = 20261211
 
 DDSD = 0x1 | 0x2 | 0x4 | 0x1000  # caps, height, width, pixel format
 DDSD_MIPMAPCOUNT = 0x20000
@@ -335,7 +339,28 @@ def generate(root):
         (root / directory / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8", newline="\n")
 
 
+def seeds(rng):
+    """(file name, texture): random block modes, reserved ones included, since a seed has no reference."""
+    return [
+        ("fuzz-worst.dds", Texture(rng, 1020, 1020, dxgi=DXGI["BC7_UNORM"], mode_bits=bc7_valid)),
+        ("bc6h-sf16.dds", Texture(rng, 256, 256, dxgi=DXGI["BC6H_SF16"])),
+        ("array-16.dds", Texture(rng, 128, 128, dxgi=DXGI["BC1_UNORM"], items=16)),
+        ("mips-15.dds", Texture(rng, 16384, 1, fourcc="DXT1", mips=15)),
+        ("cube-mips.dds", Texture(rng, 16, 16, dxgi=DXGI["R8G8B8A8_UNORM"], mips=2, cube=True)),
+        ("volume-15.dds", Texture(rng, 8, 8, masks=masks("A8R8G8B8"), mips=4, depth=8)),
+    ]
+
+
+def write_seeds(directory):
+    directory.mkdir(parents=True, exist_ok=True)
+    for name, texture in seeds(random.Random(FUZZ_SEED)):
+        (directory / name).write_bytes(texture.file())
+
+
 def main(argv):
+    if argv[1:] == ["--seeds"]:
+        write_seeds(FUZZ_SEEDS)
+        return 0
     if argv[1:] == ["--check"]:
         with tempfile.TemporaryDirectory() as temp:
             generate(Path(temp))

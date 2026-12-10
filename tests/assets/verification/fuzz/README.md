@@ -85,11 +85,15 @@ gh workflow run ci.yml --ref <branch> -f fuzz=png-decode -f fuzz_minutes=60
 
 1. Link `-fsanitize=fuzzer`. A host without the libFuzzer runtime installed gets a rootless copy of
    `libclang-rt-<N>-dev`, and the job prints a warning naming the package.
-2. Fetch the seed cases from LFS: the PngSuite cases for `png-decode`, the `conformance/jpeg` cases for
-   `jpeg-decode`, the `conformance/gif` cases for `gif-decode`; no other target is seeded. `png-decode` also starts
-   from its store's `seeds/` (the animated `conformance/png-apng` cases and the `fuzz-worst` APNG, copied so the
-   campaign fetches no more LFS objects), and `gif-decode` from its own (the slowest animations its limits admit). `gltf-read` starts from its store's `seeds/` alone (the glTF and GLB fixtures), and `obj-read` from its own (the OBJ fixture).
-   `run.py` writes each seed of these two selector targets three times, behind selector bytes 3, 4 and 5.
+2. Fetch the seed cases from LFS: the PngSuite cases for `png-decode`, the `conformance/jpeg` cases for `jpeg-decode`,
+   the `conformance/gif` cases for `gif-decode`, the `conformance/dds` cases for `dds-decode`; no other target is seeded
+   from a conformance corpus. `png-decode` also starts from its store's `seeds/` (the animated `conformance/png-apng`
+   cases and the `fuzz-worst` APNG, copied so the campaign fetches no more LFS objects), `gif-decode` from its own (the
+   slowest animations its limits admit), and `dds-decode` from its own (the largest BC7 decode, a BC6H texture and the
+   longest sub-image walks its 16-frame limit admits, written by `tools/conformance/dds_generate.py --seeds`).
+   `gltf-read` starts from its store's `seeds/` alone (the glTF and GLB fixtures), and `obj-read` from its own (the OBJ
+   fixture). `run.py` writes each seed of the selector targets (`png-decode`, `gif-decode`, `dds-decode`) three times,
+   behind selector bytes 3, 4 and 5.
 3. Install SharpFuzz 2.3.0 and publish `darkraise-fuzz`.
 4. Run `run.py`, which builds the driver, instruments `Darkraise.dll`, fuzzes, classifies, writes the report and
    minimises the corpus.
