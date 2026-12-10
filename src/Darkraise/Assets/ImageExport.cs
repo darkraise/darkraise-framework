@@ -183,7 +183,7 @@ public static class ImageExport
         return codecs.DecodeToBuffer(source, frame, limits, target, extension, cancellationToken);
     }
 
-    private static void Write(CodecRegistry codecs, PixelBuffer image, string targetPath, CancellationToken cancellationToken)
+    internal static void Write(CodecRegistry codecs, PixelBuffer image, string targetPath, CancellationToken cancellationToken)
     {
         string? folder = Path.GetDirectoryName(Path.GetFullPath(targetPath));
         if (folder is not null)
