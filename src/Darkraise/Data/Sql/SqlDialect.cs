@@ -328,6 +328,8 @@ internal abstract class SqlDialect
         {
             DdlColumn column = operation.Columns[i];
             text.Append(i == 0 ? "" : ", ").Append(Quote(column.Name)).Append(' ').Append(column.StoreType);
+            if (column.Collation is { } collation)
+                text.Append(' ').Append(Collate(collation));
             if (!column.Nullable)
                 text.Append(" NOT NULL");
             if (column.Identity)

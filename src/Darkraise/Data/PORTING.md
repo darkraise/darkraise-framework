@@ -82,13 +82,14 @@ and `HasIndex`, whose names form (`HasKey(nameof(Order.CustomerId), nameof(Order
 fluent `HasMaxLength` is the zero-warning form, and the one the sample uses.
 
 **Model extensions outside the tables.** Npgsql's model extensions (`NpgsqlModelBuilderExtensions` and its property,
-entity type and index siblings) and `RelationalModelBuilderExtensions` have no counterpart. What replaces each the
+entity type and index siblings) and `RelationalModelBuilderExtensions` have no counterpart but `UseCollation`
+(`ModelBuilder.UseCollation`, `PropertyBuilder<TProperty>.UseCollation`). What replaces each the
 base can: a key of `short`, `int`, `long` or `Guid` is generated on add by convention, so `UseIdentityByDefaultColumn`
 and `UseIdentityByDefaultColumns` need no call; a PostgreSQL enum (`HasPostgresEnum`) becomes an enum stored as its
 integer or, with `HasConversion<string>()`, as text; `HasDefaultSchema` becomes the schema argument of
 `ToTable(name, schema)` on each entity type; extensions
 (`HasPostgresExtension`), sequences (`HasSequence`), index methods and included columns (`HasMethod`,
-`IncludeProperties`), column collations (`UseCollation`) and table storage parameters are created with `ExecuteSqlRawAsync` after `EnsureCreatedAsync`.
+`IncludeProperties`) and table storage parameters are created with `ExecuteSqlRawAsync` after `EnsureCreatedAsync`.
 Database functions (`HasDbFunction`) have no replacement.
 
 ## Behaviour that differs
@@ -999,7 +1000,7 @@ bookkeeping does not see them), `IDbContextTransaction.TransactionId` and the sy
 | `HasJsonPropertyName` | unsupported | - | |
 | `IsFixedLength` | unsupported | - | |
 | `IsStoredComputedColumn` | unsupported | - | |
-| `UseCollation` | unsupported | - | set it with `ExecuteSqlRawAsync` after `EnsureCreatedAsync` |
+| `UseCollation` | different | `PropertyBuilder<TProperty>.UseCollation` | a string column only; it wins over `ModelBuilder.UseCollation`; on MySQL the name has only letters, digits and underscores, and a foreign key's string column with no collation takes its principal key column's |
 
 ### `Microsoft.EntityFrameworkCore.RelationalQueryableExtensions`
 
@@ -1163,6 +1164,7 @@ bookkeeping does not see them), `IDbContextTransaction.TransactionId` and the sy
 | - | darkraise-only | `PostgresContextOptionsBuilder.UseQuerySplittingBehavior` | EF Core: `RelationalDbContextOptionsBuilder<TBuilder, TExtension>.UseQuerySplittingBehavior`, which `NpgsqlDbContextOptionsBuilder` inherits |
 | - | darkraise-only | `MySqlDbContextOptionsExtensions.UseMySql` | Pomelo's `UseMySql` and Oracle's `UseMySQL`; a connection string or a `MySqlSource` on `DbContextOptionsBuilder<TContext>`, with no `ServerVersion` argument |
 | - | darkraise-only | `MySqlContextOptionsBuilder.ManageDatabase` | the opt-in without which `EnsureCreatedAsync` and `EnsureDeletedAsync` neither create nor drop a MySQL database |
+| - | darkraise-only | `ModelBuilder.UseCollation` | EF Core: `RelationalModelBuilderExtensions.UseCollation`, which sets the database's default collation; here every string column without its own collation gets it in `EnsureCreatedAsync`'s DDL |
 | - | darkraise-only | `MySqlContextOptionsBuilder.UseQuerySplittingBehavior` | EF Core: `RelationalDbContextOptionsBuilder<TBuilder, TExtension>.UseQuerySplittingBehavior`, as on `PostgresContextOptionsBuilder` |
 | - | darkraise-only | `QuerySplittingBehavior.SingleQuery` | EF Core: `Microsoft.EntityFrameworkCore.QuerySplittingBehavior.SingleQuery`, the default as there |
 | - | darkraise-only | `QuerySplittingBehavior.SplitQuery` | EF Core: `Microsoft.EntityFrameworkCore.QuerySplittingBehavior.SplitQuery`; the statements run one after another on one connection, each read to its end before the next is sent |

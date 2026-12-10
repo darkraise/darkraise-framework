@@ -20,6 +20,9 @@ internal sealed class PropertyConfiguration(string name)
 
     public string? DefaultValueSql { get; set; }
 
+    /// <summary>The column's own collation, set by <c>UseCollation</c>; it wins over the model's.</summary>
+    public string? Collation { get; set; }
+
     /// <summary>The provider type of <c>HasConversion</c>; only <see cref="string"/> on an enum property builds.</summary>
     public Type? Conversion { get; set; }
 

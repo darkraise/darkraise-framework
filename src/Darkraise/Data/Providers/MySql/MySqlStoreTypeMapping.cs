@@ -47,6 +47,17 @@ internal sealed class MySqlStoreTypeMapping : StoreTypeMapping
     }
 
     /// <inheritdoc/>
+    /// <remarks>MySQL error 3780 refuses a foreign key whose columns' collations differ.</remarks>
+    public override bool ForeignKeysShareCollation => true;
+
+    /// <inheritdoc/>
+    /// <remarks>The DDL writes the name bare, so it is held to letters, digits and underscores.</remarks>
+    public override string? CollationProblem(string collation) =>
+        MySqlTypeNames.IsCollationName(collation)
+            ? null
+            : $"the collation '{collation}' is not a MySQL collation name, which has only letters, digits and underscores.";
+
+    /// <inheritdoc/>
     public override string StoreType(ScalarKind kind, int? maxLength) =>
         kind switch
         {
