@@ -31,6 +31,15 @@ public sealed class GitIgnoreCheckTests : IDisposable
     }
 
     [Fact]
+    public async Task A_batch_with_nothing_ignored_answers_false_for_each_path()
+    {
+        var check = await CheckAsync(await IgnoreFixtureAsync());
+
+        Assert.Equal(new[] { false }, await check(["src/c.cs"], CancellationToken.None));
+        Assert.Equal(new[] { false, false, false }, await check(["src/", "src/c.cs", "src/keep.log"], CancellationToken.None));
+    }
+
+    [Fact]
     public async Task A_deleted_directory_keeps_its_verdict_with_its_slash()
     {
         var repository = await IgnoreFixtureAsync();

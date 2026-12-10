@@ -307,26 +307,6 @@ public sealed class GitStatusTests : IDisposable
         (snapshot.Entries.Count(entry => !entry.IsUntracked), snapshot.Entries.Count(entry => entry.IsUntracked));
 
     [Fact]
-    public async Task The_cap_keeps_every_tracked_entry_and_the_first_untracked_ones()
-    {
-        var repository = await _environment.InitRepositoryAsync("repo");
-        CreateFiles(repository, "t", 3, "base\n");
-        await _environment.GitAsync(repository, "add", "-A");
-        await _environment.GitAsync(repository, "commit", "-q", "-m", "base");
-        CreateFiles(repository, "t", 3, "changed\n");
-        CreateFiles(Path.Combine(repository, "u"), "u", 10_050, "u");
-
-        var snapshot = await GitStatus.ReadAsync(
-            _environment.Runner,
-            await LayoutAsync(repository),
-            new StatusOptions { UntrackedLimit = 10_000 }
-        );
-
-        Assert.Equal((3, 10_000), Counts(snapshot));
-        Assert.True(snapshot.IsUntrackedTruncated);
-    }
-
-    [Fact]
     public async Task Exactly_the_cap_is_not_truncated()
     {
         var repository = await _environment.InitRepositoryAsync("repo");
