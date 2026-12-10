@@ -61,11 +61,22 @@ Finish: keep
 The `Finish:` line follows `CLAUDE.md`'s standing rule (end of a plan: commit locally, keep the branch), not a
 question.
 
+Answers at the spec review (2026-12-11):
+
+20. **JPEG XL's ICC profile (A31).** Asked whether to defer JPEG XL's ICC profile, entropy-coded in the codestream
+    header, to the JPEG XL codec epic or to build its decoder and encoder here. Answer: **"Build it in this epic"**:
+    Ruling 14 holds the design.
+21. **Extended XMP in a JPEG export** (Fable left it undecided). Asked how a JPEG export treats a joined XMP packet
+    over one segment, which `DropOversizeMetadata` would drop. Options: the writer adds extended XMP, keep the drop
+    and record it, or open keeps the main packet. Answer: **"Writer adds extended XMP (Recommended)"** (§7).
+
+Early CI: none
+
 Rulings made while writing, not asked (the critic and Fable check them):
 
 12. **One new module, no codec or container file changes.** The module is `src/Darkraise/Imaging/Metadata`
     (`Darkraise.Imaging.Metadata`, public), its internals in `Metadata/Exif`, `Metadata/Xmp`, `Metadata/Iptc` and
-    `Metadata/Containers` (internal types only). No file under `Imaging/Codecs`, `IO/Containers` or `Imaging/Pixels`
+    `Metadata/Jxl` (Ruling 14) and `Metadata/Containers` (internal types only). No file under `Imaging/Codecs`, `IO/Containers` or `Imaging/Pixels`
     changes, and `DecodeLimits.cs` is untouched: thirteen fuzz targets list `DecodeLimits.cs` and four list
     `IO/Containers` files, so any change there re-opens their fuzz floors (gate 4), and the codecs' decode and encode
     bytes stay as they are. The module reads through `TiffReader`, `RiffReader`, `IsoBmffReader` and `HeifMeta`
@@ -82,10 +93,15 @@ Rulings made while writing, not asked (the critic and Fable check them):
     any byte is written. Every TIFF-based raw (DNG, CR2, NEF, NRW, ARW, SR2, PEF, ORF, RW2, ERF, 3FR, IIQ) is read
     and written like TIFF. The README says that rewrites of TIFF-based raws are judged by ExifTool only, not by the
     vendors' software.
-14. **JPEG XL's ICC profile.** In JPEG XL the ICC profile is entropy-coded inside the codestream header, so reading
-    or replacing it needs the JPEG XL entropy decoder and encoder of the later JPEG XL codec epic. This epic reads
-    and writes JPEG XL's EXIF and XMP boxes and leaves the codestream untouched; the ICC profile is deferred to that
-    epic (A31, asked at the spec review).
+14. **JPEG XL's codestream header (Decision 20).** In JPEG XL the ICC profile is entropy-coded inside the codestream
+    header. The module decodes and encodes that part alone (`Metadata/Jxl`, internal): a bit reader and writer, the
+    `SizeHeader` and `ImageMetadata` fields, and the ICC stream. Its decoder takes every entropy coding the format
+    allows there (prefix and ANS histograms, hybrid integers, LZ77, context clustering, the ICC predictor); its
+    encoder writes one valid choice (prefix codes, no LZ77). No frame is ever parsed. Orientation is read from the
+    same `ImageMetadata`. Replacing the profile re-encodes `ImageMetadata` (its `want_icc` and colour-encoding fields)
+    and the ICC stream and copies every byte from the first frame on, which starts at a byte boundary after the
+    headers (Riskiest assumption). The JPEG XL codec epic may move this code into its codec; until then nothing under
+    `Imaging/Codecs` changes (Ruling 12).
 15. **Untouched blocks are copied, not re-serialised.** A rewrite copies every byte the edit does not change; a
     block the edit does not touch is copied as stored even when it did not parse. Image data (JPEG entropy-coded
     segments, PNG `IDAT`/`fdAT`, WebP and JPEG XL bitstreams, TIFF strips and tiles, HEIF/AVIF item data and
@@ -139,8 +155,7 @@ rules (§5). Embedded thumbnails and previews listed and readable. The engine's 
 As dialog offers them (§7).
 
 Out, each a register row: per-vendor maker-note tag decoding; XMP sidecar files; a metadata viewer or editing
-panel in the editor; JPEG XL's ICC profile (Ruling 14) and orientation (§5); the IRB's other resources in an opened
-document (§7); extended XMP in an export (§7); PSD's image resources (the PSD codec keeps its own); WIC's
+panel in the editor; `SetOrientation` on JPEG XL (§5); the IRB's other resources in an opened document (§7); PSD's image resources (the PSD codec keeps its own); WIC's
 metadata path (`Darkraise.Win32UI/Imaging/Wic`, unchanged); darkcloud's migration (epic #9). The resampling-colour
 register's deferred rows 13 (profiles synthesised from EXIF `ColorSpace`) and 24 (`StripAll` embeds a parsed
 profile's original bytes) stay deferred.
@@ -185,7 +200,7 @@ Public surface (names final in the plan; shapes binding):
 - `MetadataEdit`: typed setters for §5's properties (`SetDescription`, `SetKeywords`, `SetCreators`, `SetCopyright`,
   `SetCaptureDate`, `SetLocation`, `SetGps`, `RemoveGps`, `SetRating`, `SetOrientation`, …) applied by the MWG write
   rules, and raw edits (`SetExifEntry`, `RemoveExifEntry`, `SetXmpProperty`, `RemoveXmpProperty`, `SetIptc`,
-  `RemoveIptc`, `SetIccProfile`, `Remove(MetadataKinds)`, `RemoveThumbnail`, `SetThumbnail(jpegBytes)`).
+  `RemoveIptc`, `SetXmpPacket(bytes)`, `SetIccProfile`, `Remove(MetadataKinds)`, `RemoveThumbnail`, `SetThumbnail(jpegBytes)`).
 - `MetadataWriter.Rewrite(IByteSource source, Stream output, MetadataEdit edit, MetadataWriteOptions? options = null,
   CancellationToken ct = default)` → `MetadataWriteResult` (blocks written, blocks mapped elsewhere, the maker
   note's outcome, warnings). `Rewrite` never writes to its source; after a failure or cancellation past the first
@@ -256,7 +271,7 @@ TIFF tag 33723 holds bare IIM.
 
 **ICC.** The raw profile; `IccBlock.TryGetProfile` calls `ColorProfile.Parse` with `ColorProfileLimits` and
 returns false on failure. Reassembly per container: JPEG APP2 chunks by sequence, PNG `iCCP` (inflated), WebP
-`ICCP`, GIF `ICCRGBG1012`, TIFF tag 34675, HEIF/AVIF `colr` of type `prof` or `rICC` associated with the primary
+`ICCP`, GIF `ICCRGBG1012`, TIFF tag 34675, the JPEG XL codestream's ICC stream (Ruling 14), HEIF/AVIF `colr` of type `prof` or `rICC` associated with the primary
 item.
 
 ## 4. Containers
@@ -277,7 +292,7 @@ that major brand reads as `avif` (compatible brands (`heic`, `heix`, `hevc`, `he
 | GIF | application extensions `XMP DataXMP` and `ICCRGBG1012` | both rewritten after the logical screen and global table, before the first image; EXIF and IPTC typed edits go to XMP |
 | TIFF, BigTIFF, DNG, TIFF raws | IFD0 tags as EXIF's IFD0, ExifIFD, GPS, SubIFDs, XMP tag 700, IPTC 33723, IRB 34377, ICC 34675; CR2's, ORF's (`IIRO`/`IIRS`/`MMOR`) and RW2's (`IIU`) headers; IFD0 and the IFD after it only (§3) | append-only: the source is copied, changed IFDs and values are written after its end and the header's (or the parent's) pointer is repointed; strips, tiles, maker notes and raw data keep their offsets; every byte range the rewrite unreferences (an old IFD table, the old values of changed or removed entries, a removed sub-IFD and its values) is overwritten with zeros in the copy unless another remaining entry still references it, so a removal leaves no old value in the file; each rewrite grows the file by what it writes, and zeroed ranges are not reused (README); a classic TIFF that would pass 4 GiB is refused |
 | HEIF, HEIC, AVIF | `Exif` item (its 4-byte TIFF-header offset honoured), `mime` item `application/rdf+xml`, `colr` `prof`/`rICC`, `thmb` references | the `meta` box is rebuilt with the new items (`iinf`, `iloc`, `iref cdsc` to the primary item, `ipco`/`ipma` for `colr`), their data in a new `mdat` at the end; every construction-method-0 offset pointing past the old `meta` and every `stco`/`co64` entry of a `moov` is shifted by the size change, widening `iloc` offset fields when needed; before the append, every construction-method-0 extent of length 0 (data to the end of the file) is rewritten with its explicit length, widening `iloc` length fields when needed; a last top-level box of size 0 gets its explicit size; only `iloc` and `stco`/`co64` entries pointing past the old `meta` are shifted; the old extents of replaced or removed metadata items are overwritten with zeros in the copy unless another remaining item references them; each rewrite grows the file by what it writes (README); `SetIccProfile` replaces the primary item's `prof` or `rICC` association and keeps `nclx`; a fragmented file (`moof`), a file whose `moov` holds absolute offsets the rewrite does not shift (`saio`, or an `iloc` inside `moov` or `trak`), and a file where the shift would push an `stco` entry past 4 GiB are refused with `UnsupportedFormatException` before any byte is written |
-| JPEG XL | `Exif` (starting with the same 4-byte TIFF-header offset as a HEIF `Exif` item), `xml ` and `brob`-wrapped (Brotli, `System.IO.Compression`) boxes; the codestream is not parsed | boxes replaced or added before the codestream; a bare codestream is wrapped in a container (signature, `ftyp`, `jxlc`); a file with `jbrd` (JPEG reconstruction) is refused when the edit changes EXIF or XMP; the ICC profile is out (Ruling 14) |
+| JPEG XL | `Exif` (starting with the same 4-byte TIFF-header offset as a HEIF `Exif` item), `xml ` and `brob`-wrapped (Brotli, `System.IO.Compression`) boxes; the codestream header (`SizeHeader`, `ImageMetadata`, the ICC stream; Ruling 14), joined across `jxlp` boxes, never a frame | boxes replaced or added before the codestream; a bare codestream is wrapped in a container (signature, `ftyp`, `jxlc`); a file with `jbrd` (JPEG reconstruction) is refused when the edit changes EXIF, XMP or ICC; `SetIccProfile` re-encodes `ImageMetadata` and the ICC stream, copies every byte from the first frame on and updates the size of the box that holds them, and is refused with `NotSupportedException` before any byte is written for a file with `jxli` (a frame index) or whose headers span more than one `jxlp` box; `Remove(Icc)` is refused, because a codestream must describe its colour space |
 | CR3, RAF | CR3 `CMT1`-`CMT4` TIFF structures and `XMP ` uuid box; RAF's embedded JPEG preview and its EXIF | refused (Ruling 13) |
 
 A raw edit of a block the container cannot hold is refused with `NotSupportedException` before any byte is written;
@@ -310,14 +325,14 @@ input), XMP wins for a property it holds and IPTC supplies a property XMP lacks 
 the corpus has a case for it, and ExifTool's reading settles it as below). Orientation is not taken from EXIF in
 two containers: in HEIF and AVIF it is the primary item's `irot` and `imir` properties, which decoders apply, mapped to
 the EXIF value 1-8 (1 when the primary item has neither), and an EXIF `Orientation` that disagrees is a warning; in
-JPEG XL it lives in the codestream header,
-which this epic does not parse, so `Orientation` is null there (register row). The README says the property is the
+JPEG XL it is `ImageMetadata`'s orientation (Ruling 14), and an EXIF `Orientation` that disagrees is a warning. The README says the property is the
 transform from the stored image to the displayed one, which HEIF and AVIF decoders apply themselves. Writing:
 EXIF is written when the container holds EXIF; the writer never stamps the current time or a tool name
 (`xmp:MetadataDate`, `xmp:ModifyDate` and IPTC dates are the caller's edits), so a rewrite is deterministic; IPTC only when the file already has IPTC (then 1:90 is set to UTF-8 and
 the digest updated); XMP always where the container holds it; a property with no slot in any block the container
 holds is reported in `MetadataWriteResult` and not written. `SetOrientation` on HEIF, AVIF or JPEG XL throws
-`NotSupportedException` before any byte is written, because the EXIF tag there changes nothing a viewer shows.
+`NotSupportedException` before any byte is written, because the EXIF tag there changes nothing a viewer shows (writing
+JPEG XL's header orientation is a register row).
 ExifTool's MWG module (`-use MWG`) is the reference: a corpus case where it and this table disagree, the no-digest case
 included, is recorded by the plan's corpus task and goes to the owner before §10 step 5.
 
@@ -330,8 +345,9 @@ with `FileFormatException` subclasses (`MalformedFileException`, `ImageLimitExce
 whole edit and the source's structure before writing its first byte. Fuzz targets (gate 4), each with
 `FuzzBudgets`, seeds from the corpus and a 61-minute campaign: `metadata-read` (sniff, read every block, the
 properties and the thumbnails' listing of any container), `metadata-rewrite` (read, apply a fixed edit set, rewrite,
-read the output back: the output must parse and hold the edit) and `xmp` (parse, serialise, parse again: equal
-models). Their `SourcePaths` are `Imaging/Metadata` and the unchanged shared files they reach.
+read the output back: the output must parse and hold the edit), `xmp` (parse, serialise, parse again: equal
+models) and `jxl-header` (decode the header and ICC stream of any bytes; encode each decoded profile and decode it
+again: equal bytes). Their `SourcePaths` are `Imaging/Metadata` and the unchanged shared files they reach.
 
 ## 7. The engine and the editor (Decision 7)
 
@@ -349,10 +365,12 @@ it equal to the module's `Properties.Orientation`.
 
 **Export.** `MetadataPolicy` gains `StripLocation` and `CopyrightOnly` after the existing two (stored by name, so
 presets and the editor's lenient setting keep loading). `ExportService` replaces its own EXIF/XMP/IPTC selection with
-`MetadataFilter.Apply`, then keeps its support warnings, `DropOversizeMetadata` (which drops a joined XMP packet too
-large for the target's one block, as it drops any oversized block today) and its measuring of the block with the
+`MetadataFilter.Apply`, then keeps its support warnings, `DropOversizeMetadata` and its measuring of the block with the
 encoders' orientation stamp (`ExifOrientation.Stamp` in the PNG and WebP encoders). Under every
-policy IFD1 and its thumbnail are removed (Ruling 17):
+policy IFD1 and its thumbnail are removed (Ruling 17). An XMP packet over one JPEG segment (a joined extended
+XMP, §7 Open) is not dropped for a JPEG target (Decision 21): the export encodes without XMP into a pooled buffer, then
+runs `MetadataWriter.Rewrite` with a `SetXmpPacket` edit over it, which writes extended XMP; PNG, WebP and GIF hold the
+packet in one chunk or extension as today:
 
 - `Preserve`: every block.
 - `StripLocation`: as `Preserve` without the GPS IFD, XMP `exif:GPS*` and every XMP property whose local name starts
@@ -405,14 +423,16 @@ impossible and keeping it could leak what the policy removes.
 
 ## 8. Verification (R5)
 
-ExifTool, `heif-dec` and `avifdec` run only when a corpus is generated, never in a test run: the tests run on three
+ExifTool, `heif-dec`, `avifdec` and `djxl` run only when a corpus is generated, never in a test run: the tests run on three
 operating systems without Perl or libheif. The reference is ExifTool from its pinned release tarball (version and
 SHA-256 fixed by the plan's first task, run with the host's Perl, never shipped), with libjpeg-turbo, libpng and
-libwebp from the existing recipes, and `heif-enc`/`heif-dec`, `avifenc`/`avifdec`, `cjxl` and libtiff's tools (pinned
+libwebp from the existing recipes, and `heif-enc`/`heif-dec`, `avifenc`/`avifdec`, `cjxl`/`djxl` (`djxl`'s ICC
+output is the JPEG XL profile reference) and libtiff's tools (pinned
 like the other references; an unpinnable tool stops for the owner). Generator `tools/conformance/metadata_generate.py`.
 The `references` job regenerates byte for byte, so the HEIC, AVIF, JPEG XL and TIFF base images are encoded once and
 committed under the corpus as generator inputs pinned in `source.json` by SHA-256: a regeneration needs ExifTool, Perl,
-`heif-dec` and `avifdec` only. `-n` prints rationals as decimals, so the plan's first task fixes the ExifTool options
+`heif-dec`, `avifdec` and `djxl` only. The JPEG XL inputs hold lossless and XYB files with embedded profiles, bare and
+in a container, a profile whose stream uses LZ77, and a header spanning `jxlp` boxes. `-n` prints rationals as decimals, so the plan's first task fixes the ExifTool options
 that report rationals as stored. Three directories:
 
 - **`conformance/metadata`** (kind `values`, `cases.json`, register asset `conformance.metadata`, gate `commit`, LFS,
@@ -459,10 +479,11 @@ Comparison: exact for text, integers and rationals as fractions; 1e-9 for GPS de
 
 - **Bounded work (Ruling 18).** Reading a JPEG reads no byte at or after its first SOS; a TIFF, no strip or tile
   byte; a HEIF, AVIF or CR3, no byte of an image item or of `mdat` except the metadata items; a PNG, no `IDAT` byte.
+  A JPEG XL read reads no byte from its first frame on.
   A rewrite rents at most the structure of the read (bounded by `MaxTotalBytes`) plus twice the metadata it writes
   plus 1 MiB, never in proportion to image data; `stco` and `co64` tables are shifted in a streamed pass.
 - **NativeAOT (R58).** `ModuleGuard.Covers` gives no folder's check to its subfolders, so `Darkraise.AotTests`
-  gains one check per folder that holds a `.cs` file (`Imaging/Metadata`, `/Exif`, `/Xmp`, `/Iptc`, `/Containers`),
+  gains one check per folder that holds a `.cs` file (`Imaging/Metadata`, `/Exif`, `/Xmp`, `/Iptc`, `/Jxl`, `/Containers`),
   and the four `--minimum-expected-checks` values rise by that number. Together they read and rewrite an in-memory
   JPEG, PNG, WebP, GIF, TIFF, HEIF and JPEG XL, XMP included; `ModuleGuardTests` passes.
 - **Documentation (R7, gate 8).** README section "Metadata" with samples equal to the test bodies marked
@@ -474,8 +495,12 @@ Comparison: exact for text, integers and rationals as fractions; 1e-9 for GPS de
    rewrite that grows the block, and a HEIC and an AVIF `meta` rewrite with the offset shift, each read back by
    ExifTool with the same maker-note values and by `heif-dec`/`avifdec` to the same pixels; and one RW2, whose EXIF
    layout ExifTool shows (the inference is that Panasonic keeps its camera EXIF in the `JpgFromRaw` JPEG, tag 0x002E;
-   if it holds, RW2 gets its own §4 row, read and rewritten through that JPEG's APP1). A miss stops for the owner.
-2. Blocks: EXIF model, reader and writer with the maker-note rule; IPTC and IRB; XMP; ICC summary.
+   if it holds, RW2 gets its own §4 row, read and rewritten through that JPEG's APP1); and a JPEG XL header slice: the
+   ICC stream of a `cjxl` lossless and an XYB file decoded to `djxl`'s profile, a replaced profile encoded, and the
+   output read back by `djxl` with the new profile and every byte from the first frame on equal to the source's. A
+   miss stops for the owner.
+2. Blocks: EXIF model, reader and writer with the maker-note rule; IPTC and IRB; XMP; ICC summary; the JPEG XL header
+   and ICC stream decoder and encoder (Ruling 14).
 3. Container reads, all nine rows of §4, and the thumbnail listing.
 4. Rewrites, in §4's order.
 5. The MWG properties and edits.
@@ -483,14 +508,14 @@ Comparison: exact for text, integers and rationals as fractions; 1e-9 for GPS de
 7. Corpus, fuzz targets, NativeAOT check, documentation.
 8. CI evidence: merge `master`, push, `references=metadata:verify`, `references=metadata-rewrite:verify`,
    `corpus=true`, `windows=true`, `macos=true`,
-   `aot=true`, the three campaigns.
+   `aot=true`, the four campaigns.
 
 ## Acceptance
 
 A1. [test, high] `MetadataReader.Read` returns, for every `read` case of `conformance/metadata`, the EXIF, XMP and IPTC values and ICC bytes ExifTool reports for the case's tag list, exact for text, integers and rationals and within 1e-9 for GPS degrees, for JPEG, PNG, APNG, WebP, GIF, TIFF, BigTIFF, DNG, CR2, NEF, ARW, ORF, RW2, PEF, HEIC, AVIF, JPEG XL, CR3 and RAF (the trimmed raws in `conformance/metadata` on every run, the full raw files in `conformance/metadata-raw` under `corpus=true`).
 A2. [test, high] Every IFD of an EXIF block is read: IFD0, IFD1, ExifIFD, GPS, Interop and TIFF SubIFDs, with unknown tags kept with their raw value bytes and entries of unknown types kept as their type, count and value field verbatim, and `ExifData.ToBytes()` of an unedited block parses back to the same entries.
 A3. [test, high] `references=metadata-rewrite:verify` passes at the epic's head: for every case of `conformance/metadata-rewrite`, ExifTool reads the edited tags of `MetadataWriter.Rewrite`'s output with the edit's values and every other tag of the case's list with the source's values, and `exiftool -validate` reports no warning the source did not have; the portable test produces the recorded SHA-256 for every case and reads the same values back through `MetadataReader`.
-A4. [test, neg, high] A rewrite never changes image data: JPEG, PNG, APNG, WebP and GIF outputs decode through `CodecRegistry` to the source's pixels, and in TIFF, DNG, the TIFF raws, HEIC, AVIF and JPEG XL outputs every strip, tile, image item extent and codestream byte equals the source's.
+A4. [test, neg, high] A rewrite never changes image data: JPEG, PNG, APNG, WebP and GIF outputs decode through `CodecRegistry` to the source's pixels, and in TIFF, DNG, the TIFF raws, HEIC, AVIF and JPEG XL outputs every strip, tile, image item extent and JPEG XL byte from the first frame on equals the source's.
 A5. [test, high] In `conformance/metadata-rewrite`, after a rewrite that grows the EXIF block of a JPEG carrying a Canon, Nikon, Sony, Fujifilm, Olympus, Panasonic or Pentax maker note, ExifTool reads the same maker-note tag values as from the source; the camera-original Canon and Sony JPEGs of `conformance/metadata-raw` pass the same check under `corpus=true`; and a JPEG built from the `ToBlocks()` EXIF of a TIFF whose absolute-offset maker note parses as an IFD (the shift of §3) reads back in ExifTool with the source's maker-note values.
 A6. [test, high] A rewrite whose IFD0 grows past a Canon maker note keeps the note at its offset (`MetadataWriteResult` says kept), and `ToBlocks()` of a TIFF with an absolute-offset maker note that does not parse as an IFD leaves the note out with a `MetadataWarning` and throws nothing.
 A7. [test, high] A JPEG XMP packet over 65,502 bytes is written as extended XMP with `xmpNote:HasExtendedXMP` and reads back whole through `MetadataReader` and, in `conformance/metadata-rewrite`, ExifTool; an extended chunk set with a wrong offset or MD5 is a warning and the extended part absent.
@@ -514,23 +539,26 @@ A24. [test, high] An export preset and the editor's default setting store `Strip
 A25. [test, high] UX-1: choosing each of the four items in `ExportAsViewModel` sets `Metadata` to the matching policy and `BuildSettings()` carries it; UX-2: opening with each default and applying a preset selects the matching item; the dialog built through `ExportAsDialog.ShowAsync` (`ExportAsDialogTests`) has a Metadata combo holding UI-1's four labels in order whose selected index follows `vm.Metadata` for each policy and after a preset (editor suite, `windows=true`).
 A26. [demo, high] UI-1, UX-3: the Export As dialog's Metadata field renders in dark and light themes, is reached by Tab and moved through by the arrow keys (Windows capture; `unverifiable` on the Linux host until the owner accepts it).
 A27. [test, neg, high] No type in `Darkraise.Imaging.Metadata` references the document model, and no type of the codec module, `Darkraise.Imaging.Resampling` or `Darkraise.Imaging.Color` references `Darkraise.Imaging.Metadata` (architecture test); no file under `Imaging/Codecs`, `Imaging/Pixels` or `IO/Containers` changed.
-A28. [test, neg, high] At the epic's head, before its campaigns are recorded, `python3 tools/gates/fuzz_floor.py` names only `metadata-read`, `metadata-rewrite` and `xmp` below their floor.
-A29. [test, high] The three fuzz targets are registered with their stores and seeds, each with a campaign of at least 3,660 seconds and no finding; `fuzz_floor.py` prints `fuzz floor: met`.
+A28. [test, neg, high] At the epic's head, before its campaigns are recorded, `python3 tools/gates/fuzz_floor.py` names only `metadata-read`, `metadata-rewrite`, `xmp` and `jxl-header` below their floor.
+A29. [test, high] The four fuzz targets are registered with their stores and seeds, each with a campaign of at least 3,660 seconds and no finding; `fuzz_floor.py` prints `fuzz floor: met`.
 A30. [test, high] The NativeAOT check app holds the `Imaging/Metadata` check and passes on linux-x64 at both instruction-set builds and in the `aot=true` legs; every public member of `Imaging/Metadata` is documented with CS1591 an error; the README "Metadata" samples equal the test bodies marked `// README:metadata`; `CorePortabilityTests` passes and core builds with zero warnings.
-A31. [test, medium] JPEG XL's ICC profile is neither read nor written by this epic; `MetadataSet.Icc` is null for a JPEG XL file and an ICC edit of one throws `NotSupportedException`. Q: defer JPEG XL's ICC profile to the JPEG XL codec epic, or bring a JPEG XL ICC-stream decoder and encoder into this one?
+A31. [test, high] Decision 20: for every JPEG XL case `MetadataSet.Icc` equals the profile `djxl` writes and `Properties.Orientation` the header's; the module's ICC encoder output decodes through its decoder to the same bytes for every corpus profile; in `conformance/metadata-rewrite`, `SetIccProfile` on a lossless and an XYB JPEG XL file, bare and in a container, gives a file whose profile `djxl` reports as the new one, which `djxl` decodes without error, whose bytes from the first frame on equal the source's, and whose lossless output decodes to the source's samples; `Remove(Icc)`, and an ICC edit of a file with `jbrd`, with `jxli` or with headers over several `jxlp` boxes, throw `NotSupportedException` before any byte is written.
 A32. [test, neg, high] After `RemoveGps` on a TIFF, a DNG, a HEIC and a JPEG, and after `Remove(MetadataKinds.Xmp)` on a TIFF and a HEIC, the source's removed value bytes (the GPS IFD's rational values, the XMP packet) occur nowhere in the output; in the TIFF and HEIF outputs every range this rewrite unreferenced (old IFD tables, old values of changed or removed entries, removed sub-IFDs, old extents of replaced or removed items) is zeros, and every other source byte outside the repointed pointers is unchanged.
 A33. [test, neg, high] Ruling 19: `SetRating` on a JPEG whose XMP does not parse, `SetDescription` on a JPEG whose EXIF IFD0 does not parse, `SetDescription` on a JPEG whose EXIF has a looping GPS pointer and `SetRating` on a JPEG whose extended XMP fails its MD5 (incomplete blocks), throw `MalformedFileException` naming the block and offset, and the output stream receives no byte; the same edit with `ReplaceUnreadableBlocks` writes and `MetadataWriteResult` records the replaced block; `Remove(MetadataKinds.Xmp)` on the first file succeeds; export of each under `Preserve` carries the block as stored with `export.metadata-unreadable`, and under `StripLocation` drops it with `export.metadata-not-carried`.
-A34. [test, high] An iPhone-shaped HEIC with `irot` and a disagreeing EXIF `Orientation` reports the `irot`/`imir` orientation and a warning; `Orientation` is null for JPEG XL; `SetOrientation` on HEIF, AVIF and JPEG XL throws `NotSupportedException` before any byte is written.
+A34. [test, high] An iPhone-shaped HEIC with `irot` and a disagreeing EXIF `Orientation` reports the `irot`/`imir` orientation and a warning; a JPEG XL file reports `ImageMetadata`'s orientation, with a warning when its EXIF disagrees; `SetOrientation` on HEIF, AVIF and JPEG XL throws `NotSupportedException` before any byte is written.
 A35. [test, high] Opening a JPEG with extended XMP and a PNG with ImageMagick raw-profile fallbacks gives `DocumentMetadata` blocks equal to `MetadataReader.Read(...).ToBlocks()` for EXIF, XMP and IPTC; a DNG with `OriginalRawFileData`, a BigTIFF with large tile tables and a TIFF with a tag-700 XMP over the case's cap read their EXIF (the last with an XMP warning); a TIFF and a trimmed raw give a `ToBlocks()` EXIF of IFD0 without image-structure and block tags, with the Exif, GPS and Interop IFDs and no IFD1, and the Windows suite opens a TIFF through `WicTiffCodec` with the same blocks; an ORF, an RW2, an HEIF whose major brand is `msf1` and an AVIF whose major brand is `mif1` sniff as `tiff`, `tiff`, `heif` and `avif`; a two-image MPF JPEG keeps its second image readable by ExifTool after an EXIF, XMP and ICC edit; a JPEG edit that would make EXIF exceed 65,527 bytes throws `ImageLimitExceededException` before any byte is written.
 A36. [test, high] For every corpus file a codec decodes that holds one plain block of a kind (no extended XMP, no raw-profile fallback), the codec's `ImageInfo` EXIF, XMP and ICC bytes equal `MetadataReader.Read(...).ToBlocks()` for that kind, and the codec's EXIF orientation equals `Properties.Orientation`.
+A37. [test, high] Decision 21: exporting to JPEG under `Preserve` a document opened from a JPEG with extended XMP writes extended XMP that `MetadataReader` reads back equal to the document's `XmpBlock`, with no oversize warning, and the output's segments from the first SOS on equal those of the same export without XMP.
 
 ## Riskiest assumption
 
 That in-place rewriting keeps files valid where offsets are absolute: EXIF blocks whose maker notes use offsets
 relative to the TIFF header (Canon, Sony, Panasonic), and HEIF/AVIF files whose `iloc` and `stco` offsets must move
-with the `meta` box. If either rule breaks files, "read and write all" with "raw, kept valid" (Decisions 3 and 5)
+with the `meta` box; and, for JPEG XL, that the first frame starts at a byte boundary after the headers (inference
+from the format, unverified), so re-encoding the header and ICC stream leaves every frame byte in place, and that
+libjxl reads the module's ICC encoding. If any of these rules breaks files, "read and write all" with "raw, kept valid" (Decisions 3 and 5)
 fails for the formats darkcloud's phone photos and camera JPEGs use. Evidence: unverified — the plan's first task
-verifies it (§10 step 1), with ExifTool and libheif/libavif as the judges, before any other task.
+verifies it (§10 step 1), with ExifTool, libheif/libavif and libjxl as the judges, before any other task.
 
 ## Critic findings
 
