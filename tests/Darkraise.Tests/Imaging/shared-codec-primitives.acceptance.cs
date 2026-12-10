@@ -2969,8 +2969,22 @@ public sealed class SharedCodecPrimitivesAcceptanceStructure
                             && l.Contains("conformance/dds/cases", StringComparison.Ordinal)
                         )
                         // The model readers have no conformance cases: each is seeded from its own store.
-                        || l.Contains("\"$FUZZ\" = gltf-read ]; then seeds=(--seeds tests/assets/verification/fuzz/gltf-read/seeds)", StringComparison.Ordinal)
-                        || l.Contains("\"$FUZZ\" = obj-read ]; then seeds=(--seeds tests/assets/verification/fuzz/obj-read/seeds)", StringComparison.Ordinal),
+                        || l.Contains(
+                            "\"$FUZZ\" = gltf-read ]; then seeds=(--seeds tests/assets/verification/fuzz/gltf-read/seeds)",
+                            StringComparison.Ordinal
+                        )
+                        || l.Contains(
+                            "\"$FUZZ\" = obj-read ]; then seeds=(--seeds tests/assets/verification/fuzz/obj-read/seeds)",
+                            StringComparison.Ordinal
+                        )
+                        || l.Contains(
+                            "\"$FUZZ\" = wav-decode ]; then seeds=(--seeds tests/assets/verification/fuzz/wav-decode/seeds)",
+                            StringComparison.Ordinal
+                        )
+                        || (
+                            l.Contains("vorbis-decode", StringComparison.Ordinal)
+                            && l.Contains("conformance/vorbis/cases", StringComparison.Ordinal)
+                        ),
                     l
                 )
         );
@@ -2980,6 +2994,7 @@ public sealed class SharedCodecPrimitivesAcceptanceStructure
         Assert.Contains("jpeg-decode", pins, StringComparison.Ordinal);
         Assert.Contains("gif-decode", pins, StringComparison.Ordinal);
         Assert.Contains("dds-decode", pins, StringComparison.Ordinal);
+        Assert.Contains("vorbis-decode", pins, StringComparison.Ordinal);
 
         string peak = File.ReadAllText(
             Path.Combine(Acc.Repo(), "tests", "Darkraise.Tests", "Imaging", "Fuzzing", "ContainerTargetTests.cs")

@@ -28,6 +28,8 @@ public sealed class FuzzHarnessAcceptanceTests
         "isobmff",
         "gltf-read",
         "obj-read",
+        "wav-decode",
+        "vorbis-decode",
         "data-postgres-messages",
         "data-postgres-values",
         "data-postgres-scram",
@@ -108,6 +110,14 @@ public sealed class FuzzHarnessAcceptanceTests
             if (id is "gltf-read" or "obj-read")
             {
                 Assert.Equal(new[] { "Darkraise.Models" }, prefixes);
+                Assert.False(item.GetProperty("selfTest").GetBoolean());
+                continue;
+            }
+
+            // The audio decoder targets instrument the audio module; AudioDecodeTargetTests pins the rest.
+            if (id is "wav-decode" or "vorbis-decode")
+            {
+                Assert.Equal(new[] { "Darkraise.Audio" }, prefixes);
                 Assert.False(item.GetProperty("selfTest").GetBoolean());
                 continue;
             }

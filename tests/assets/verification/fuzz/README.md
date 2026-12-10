@@ -86,14 +86,17 @@ gh workflow run ci.yml --ref <branch> -f fuzz=png-decode -f fuzz_minutes=60
 1. Link `-fsanitize=fuzzer`. A host without the libFuzzer runtime installed gets a rootless copy of
    `libclang-rt-<N>-dev`, and the job prints a warning naming the package.
 2. Fetch the seed cases from LFS: the PngSuite cases for `png-decode`, the `conformance/jpeg` cases for `jpeg-decode`,
-   the `conformance/gif` cases for `gif-decode`, the `conformance/dds` cases for `dds-decode`; no other target is seeded
-   from a conformance corpus. `png-decode` also starts from its store's `seeds/` (the animated `conformance/png-apng`
-   cases and the `fuzz-worst` APNG, copied so the campaign fetches no more LFS objects), `gif-decode` from its own (the
-   slowest animations its limits admit), and `dds-decode` from its own (the largest BC7 decode, a BC6H texture and the
-   longest sub-image walks its 16-frame limit admits, written by `tools/conformance/dds_generate.py --seeds`).
-   `gltf-read` starts from its store's `seeds/` alone (the glTF and GLB fixtures), and `obj-read` from its own (the OBJ
-   fixture). `run.py` writes each seed of the selector targets (`png-decode`, `gif-decode`, `dds-decode`) three times,
-   behind selector bytes 3, 4 and 5.
+   the `conformance/gif` cases for `gif-decode`, the `conformance/dds` cases for `dds-decode`, the `conformance/vorbis`
+   cases for `vorbis-decode`; no other target is seeded from a conformance corpus. `png-decode` also starts from its
+   store's `seeds/` (the animated `conformance/png-apng` cases and the `fuzz-worst` APNG, copied so the campaign fetches
+   no more LFS objects), `gif-decode` from its own (the slowest animations its limits admit), and `dds-decode` from its
+   own (the largest BC7 decode, a BC6H texture and the longest sub-image walks its 16-frame limit admits, written by
+   `tools/conformance/dds_generate.py --seeds`). `gltf-read` starts from its store's `seeds/` alone (the glTF and GLB
+   fixtures), and `obj-read` from its own (the OBJ fixture). `vorbis-decode` also starts from its store's `seeds/` (the
+   Ogg fixture), and `wav-decode` from its own alone (the WAV fixture and one short file per sample format: unsigned
+   8-bit, 24-bit with a `LIST` chunk, 32-bit float in the extensible header with six channels, 64-bit float with a
+   `fact` chunk, A-law and µ-law). `run.py` writes each seed of the selector targets (`png-decode`, `gif-decode`,
+   `dds-decode`) three times, behind selector bytes 3, 4 and 5.
 3. Install SharpFuzz 2.3.0 and publish `darkraise-fuzz`.
 4. Run `run.py`, which builds the driver, instruments `Darkraise.dll`, fuzzes, classifies, writes the report and
    minimises the corpus.
