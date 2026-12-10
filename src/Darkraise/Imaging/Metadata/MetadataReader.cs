@@ -77,6 +77,10 @@ public static class MetadataReader
         return collector.Build(null);
     }
 
+    internal static IMetadataContainer Container(string id) =>
+        Array.Find(Containers, c => c.Id == id)
+        ?? throw new UnsupportedFormatException($"Reading metadata from a {id} container is not supported.");
+
     internal static ContainerScan Scan(IByteSource source, MetadataReadOptions options, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
