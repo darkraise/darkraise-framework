@@ -67,6 +67,7 @@ internal static class AudioChecks
         checks.Add(new("Audio", "AudioDecoderRegistry finds each decoder and AddAudio resolves it", Registry));
         checks.Add(new("Audio/Wav", "WavDecoder decodes PCM and extensible float exactly and seeks", Wav));
         checks.Add(new("Audio/Vorbis", "VorbisDecoder decodes a tone and seeks to the exact frame", Vorbis));
+        checks.Add(new("Audio", "WaveformPeaks spreads a stream's minimum and maximum over its columns per lane", Peaks));
     }
 
     private static void Registry(CheckContext context)
@@ -149,6 +150,54 @@ internal static class AudioChecks
                 $"after a seek to {frame} the samples differ from the sequential decode"
             );
         }
+    }
+
+    private static void Peaks(CheckContext context)
+    {
+        using (IByteSource source = ByteSource.FromMemory(WavFile(1, 2, 16, PcmData())))
+        using (AudioStream stream = new WavDecoder().Open(source, AudioDecodeOptions.Default))
+        {
+            WaveformPeaks peaks = WaveformPeaks.Compute(stream, 1);
+            context.Require(
+                peaks is { Lanes: 2, Columns: 1, FrameCount: 3 },
+                $"{peaks.Lanes} lanes, {peaks.Columns} columns, {peaks.FrameCount} frames"
+            );
+            context.Require(
+                peaks.Minimum(0)[0] == -1 && peaks.Maximum(0)[0] == 0,
+                $"left {peaks.Minimum(0)[0]} to {peaks.Maximum(0)[0]}"
+            );
+            context.Require(
+                peaks.Minimum(1)[0] == 1 / 32768f && peaks.Maximum(1)[0] == 32767 / 32768f,
+                $"right {peaks.Minimum(1)[0]} to {peaks.Maximum(1)[0]}"
+            );
+        }
+
+        using IByteSource ogg = ByteSource.FromMemory(Convert.FromBase64String(ToneOgg));
+        using AudioStream tone = new VorbisDecoder().Open(ogg, AudioDecodeOptions.Default);
+        WaveformPeaks wave = WaveformPeaks.Compute(tone, 64);
+        context.Require(
+            wave is { Lanes: 1, Columns: 64, FrameCount: 11025 },
+            $"the tone gave {wave.Columns} columns of {wave.FrameCount} frames"
+        );
+        for (int column = 8; column < 56; column++)
+        {
+            float high = wave.Maximum(0)[column];
+            float low = wave.Minimum(0)[column];
+            context.Require(
+                high is > 0.38f and < 0.45f && low is < -0.38f and > -0.45f,
+                $"column {column} spans {low} to {high}"
+            );
+        }
+
+        using var cancelled = new CancellationTokenSource();
+        cancelled.Cancel();
+        tone.Seek(0);
+        try
+        {
+            WaveformPeaks.Compute(tone, 64, cancelled.Token);
+            context.Require(false, "a cancelled computation returned");
+        }
+        catch (OperationCanceledException) { }
     }
 
     // Frames 0: (0, 0.5), 1: (-1, 32767/32768), 2: (-0.25, 1/32768), 16-bit little endian.
