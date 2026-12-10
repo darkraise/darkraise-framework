@@ -72,6 +72,8 @@ Answers at the spec review (2026-12-11):
 
 Early CI: none
 
+Worktree: in-place
+
 Rulings made while writing, not asked (the critic and Fable check them):
 
 12. **One new module, no codec or container file changes.** The module is `src/Darkraise/Imaging/Metadata`
