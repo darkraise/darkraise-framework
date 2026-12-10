@@ -205,7 +205,7 @@ public sealed class CliTests
     }
 
     [Theory]
-    [InlineData("--formats", "dds", "no reader")]
+    [InlineData("--formats", "fbx", "no reader")]
     [InlineData("--formats", "nope", "nope")]
     [InlineData("--formats", "png,,jpg", "format")]
     [InlineData("--timeout", "0", "--timeout")]

@@ -39,7 +39,11 @@ public sealed class WorkerTests
     [InlineData("gltf", true)]
     [InlineData("glb", true)]
     [InlineData("obj", true)]
-    [InlineData("dds", false)]
+    [InlineData("dds", true)]
+    [InlineData("svg", true)]
+    [InlineData("wav", true)]
+    [InlineData("ogg", true)]
+    [InlineData("mp3", false)]
     [InlineData("fbx", false)]
     [InlineData("nothing", false)]
     public void A_format_has_a_reader_only_when_core_reads_it(string format, bool expected) =>
