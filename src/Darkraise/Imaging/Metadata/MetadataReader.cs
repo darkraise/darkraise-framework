@@ -14,6 +14,9 @@ public static class MetadataReader
         new WebPContainer(),
         new GifContainer(),
         new TiffContainer(),
+        new HeifContainer("heif"),
+        new HeifContainer("avif"),
+        new JxlContainer(),
         new Cr3Container(),
         new RafContainer(),
     ];

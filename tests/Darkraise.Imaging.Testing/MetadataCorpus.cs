@@ -5,6 +5,10 @@ namespace Darkraise.Imaging.Testing;
 // One expected warning of a read case: the module's warning kind and the exception type a strict read would throw.
 public sealed record MetadataExpectedWarning(string Kind, string ExceptionType);
 
+// What a JPEG XL read case expects from its codestream header: the orientation, the first frame's offset (null where
+// the generator records none) and the SHA-256 of the stored ICC profile.
+public sealed record MetadataJxlExpectation(int Orientation, long? FirstFrameOffset, string? IccSha256);
+
 // A read case of conformance/metadata. Expected maps "<group>:<tag>" to ExifTool's reading (a JSON object with val,
 // num, hex, id, fmt, or a bare value for ICC_Profile:SHA256 and MakerNotes:Vendor).
 public sealed record MetadataReadCase(
@@ -16,7 +20,8 @@ public sealed record MetadataReadCase(
     IReadOnlyList<string> Tags,
     IReadOnlyDictionary<string, JsonElement> Expected,
     IReadOnlyList<MetadataExpectedWarning> Warnings,
-    string? Exception
+    string? Exception,
+    MetadataJxlExpectation? Jxl = null
 );
 
 // The metadata read corpus (conformance/metadata) as its theories read it.
@@ -92,7 +97,8 @@ public sealed class MetadataCorpus
                     [.. row.GetProperty("tags").EnumerateArray().Select(t => t.GetString() ?? "")],
                     expected,
                     warnings,
-                    Text(row, "exception")
+                    Text(row, "exception"),
+                    Jxl(row)
                 )
             );
         }
@@ -101,6 +107,18 @@ public sealed class MetadataCorpus
             cases,
             VerificationAssets.Locate().Register.ById(AssetId).Gate,
             ConformanceGates.Parse(Environment.GetEnvironmentVariable("DARKRAISE_CONFORMANCE_GATES"))
+        );
+    }
+
+    private static MetadataJxlExpectation? Jxl(JsonElement row)
+    {
+        if (!row.TryGetProperty("jxl", out JsonElement jxl) || jxl.ValueKind != JsonValueKind.Object)
+            return null;
+        JsonElement first = jxl.GetProperty("firstFrameOffset");
+        return new MetadataJxlExpectation(
+            jxl.GetProperty("orientation").GetInt32(),
+            first.ValueKind == JsonValueKind.Number ? first.GetInt64() : null,
+            Text(jxl, "iccSha256")
         );
     }
 

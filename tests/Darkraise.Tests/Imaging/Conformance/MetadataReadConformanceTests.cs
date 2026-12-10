@@ -25,6 +25,9 @@ public sealed class MetadataReadConformanceTests
         "webp",
         "gif",
         "tiff",
+        "heif",
+        "avif",
+        "jxl",
         "cr3",
         "raf",
     };
@@ -46,7 +49,8 @@ public sealed class MetadataReadConformanceTests
     };
 
     // Tags that are not values of the EXIF, XMP, IPTC or ICC model: the x:xmpmeta toolkit attribute, the extended-XMP
-    // marker the join consumes, and the groups of other structures (MPF, PNG cICP, Photoshop resources).
+    // marker the join consumes, and the groups of other structures (MPF, PNG cICP, Photoshop resources, the HEIF
+    // irot and imir ExifTool reports as QuickTime tags).
     private static readonly HashSet<string> NotModelled = new(StringComparer.Ordinal)
     {
         "XMP-x:XMPToolkit",
@@ -60,6 +64,7 @@ public sealed class MetadataReadConformanceTests
         "MPImage2",
         "PNG-cICP",
         "Photoshop",
+        "QuickTime",
     };
 
     // IPTC record 1 (envelope) dataset names; every other IPTC tag of the corpus is record 2.
@@ -103,12 +108,22 @@ public sealed class MetadataReadConformanceTests
 
         MetadataSet set = MetadataReader.Read(source, options, TestContext.Current.CancellationToken);
         Assert.Equal(row.Container, set.ContainerId);
+        // Orientation warnings come from reconciling orientation sources into Properties, not from a block read.
         Assert.Equal(
-            row.Warnings.Select(w => $"{w.Kind}/{w.ExceptionType}").Order(StringComparer.Ordinal),
+            row.Warnings.Where(w => w.Kind != "Orientation")
+                .Select(w => $"{w.Kind}/{w.ExceptionType}")
+                .Order(StringComparer.Ordinal),
             set.Warnings.Select(w => $"{w.Kind}/{w.ExceptionType}").Order(StringComparer.Ordinal)
         );
         foreach (string tag in row.Tags)
             CheckTag(set, source, tag, row.Expected[tag]);
+
+        // The profile stored in the codestream: djxl's output, or for an XYB file the profile cjxl was given.
+        if (row.Jxl?.IccSha256 is { } icc)
+        {
+            Assert.True(set.Icc is not null, "no ICC profile");
+            Assert.Equal(icc, Convert.ToHexStringLower(SHA256.HashData(set.Icc.Bytes.Span)));
+        }
     }
 
     [Theory]
@@ -119,6 +134,9 @@ public sealed class MetadataReadConformanceTests
     [InlineData("webp-full")]
     [InlineData("gif-xmp")]
     [InlineData("raf-trimmed")]
+    [InlineData("heic-full")]
+    [InlineData("avif-full")]
+    [InlineData("jxl-box-xyb")]
     [InlineData("bad-xmp-xml")]
     public void ToBlocks_returns_stored_bytes(string id)
     {
@@ -183,6 +201,25 @@ public sealed class MetadataReadConformanceTests
         Assert.Equal(ThumbnailSource.ExifIfd1, listed.Source);
         Assert.Equal("jpeg", listed.FormatId);
         Assert.Equal(thumbnail.Length, listed.Length);
+        Assert.Equal(thumbnail, listed.ReadBytes(source));
+        Assert.Equal(file.AsSpan().IndexOf(thumbnail), listed.Offset);
+    }
+
+    [Fact]
+    public void Heif_thumbnail_listed()
+    {
+        byte[] thumbnail = [1, 2, 3, 4, 5, 6, 7];
+        byte[] file = HeifWithThumbnail(thumbnail);
+        using IByteSource source = ByteSource.FromMemory(file);
+
+        MetadataSet set = MetadataReader.Read(source, cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.Equal("heif", set.ContainerId);
+        EmbeddedThumbnail listed = Assert.Single(set.Thumbnails);
+        Assert.Equal(ThumbnailSource.HeifThumbnailItem, listed.Source);
+        Assert.Equal("hevc", listed.FormatId);
+        Assert.Equal(32, listed.Width);
+        Assert.Equal(24, listed.Height);
         Assert.Equal(thumbnail, listed.ReadBytes(source));
         Assert.Equal(file.AsSpan().IndexOf(thumbnail), listed.Offset);
     }
@@ -588,6 +625,59 @@ public sealed class MetadataReadConformanceTests
         file.AddRange(tiff);
         file.AddRange([0xFF, 0xDA, 0x00, 0x02, 0x00, 0xFF, 0xD9]);
         return [.. file];
+    }
+
+    // ftyp heic, a meta box with item 1 (the primary hvc1 image) and item 2 (an hvc1 thumbnail with ispe 32x24 and a
+    // thmb reference to item 1), each in one extent of the mdat that follows.
+    private static byte[] HeifWithThumbnail(byte[] thumbnail)
+    {
+        byte[] primary = "PRIMARY-IMAGE"u8.ToArray();
+        byte[] Box(string type, params byte[][] parts)
+        {
+            int size = 8 + parts.Sum(p => p.Length);
+            var box = new List<byte>(size);
+            box.AddRange([(byte)(size >> 24), (byte)(size >> 16), (byte)(size >> 8), (byte)size]);
+            box.AddRange(Encoding.ASCII.GetBytes(type));
+            foreach (byte[] part in parts)
+                box.AddRange(part);
+            return [.. box];
+        }
+        byte[] U16(int v) => [(byte)(v >> 8), (byte)v];
+        byte[] U32(long v) => [(byte)(v >> 24), (byte)(v >> 16), (byte)(v >> 8), (byte)v];
+        byte[] Ascii(string text) => Encoding.ASCII.GetBytes(text);
+        byte[] FullBox = [0, 0, 0, 0];
+        byte[] Infe(int id) => Box("infe", [2, 0, 0, 0], U16(id), U16(0), Ascii("hvc1"), [0]);
+
+        byte[] Meta(long dataStart) =>
+            Box(
+                "meta",
+                FullBox,
+                Box("hdlr", FullBox, U32(0), Ascii("pict"), new byte[12], [0]),
+                Box("pitm", FullBox, U16(1)),
+                Box("iinf", FullBox, U16(2), Infe(1), Infe(2)),
+                Box(
+                    "iloc",
+                    FullBox,
+                    [0x44, 0x00],
+                    U16(2),
+                    U16(1),
+                    U16(0),
+                    U16(1),
+                    U32(dataStart),
+                    U32(primary.Length),
+                    U16(2),
+                    U16(0),
+                    U16(1),
+                    U32(dataStart + primary.Length),
+                    U32(thumbnail.Length)
+                ),
+                Box("iref", FullBox, Box("thmb", U16(2), U16(1), U16(1))),
+                Box("iprp", Box("ipco", Box("ispe", FullBox, U32(32), U32(24))), Box("ipma", FullBox, U32(1), U16(2), [1, 0x81]))
+            );
+
+        byte[] ftyp = Box("ftyp", Ascii("heic"), U32(0), Ascii("mif1"), Ascii("heic"));
+        long start = ftyp.Length + Meta(0).Length + 8;
+        return [.. ftyp, .. Meta(start), .. Box("mdat", [.. primary, .. thumbnail])];
     }
 
     private static void Apply(ConformanceVerdict? verdict)
