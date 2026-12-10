@@ -9,6 +9,9 @@ namespace Darkraise.Data.Sql;
 [Experimental("DRDATA001")]
 internal abstract class SqlDialect
 {
+    /// <summary>The database product's name, as messages write it.</summary>
+    public abstract string ProductName { get; }
+
     /// <summary>The identifier quoted, an embedded quote doubled.</summary>
     public abstract string Quote(string identifier);
 

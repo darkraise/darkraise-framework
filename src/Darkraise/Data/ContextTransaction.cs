@@ -261,7 +261,7 @@ internal sealed class ContextTransaction(ContextConnection owner, DatabaseConnec
         {
             owner.Context.Options.Logger?.Warning(
                 $"Disposing the transaction after the stream that held its connection ended rolled it back, and the rollback "
-                    + $"failed ({error.GetType().Name}); the connection was returned, and PostgreSQL rolls back a transaction "
+                    + $"failed ({error.GetType().Name}); the connection was returned, and the database rolls back a transaction "
                     + "whose connection ends.",
                 error
             );

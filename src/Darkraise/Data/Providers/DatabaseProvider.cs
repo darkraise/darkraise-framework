@@ -17,6 +17,12 @@ internal abstract class DatabaseProvider
     /// <summary>The provider's SQL dialect.</summary>
     public abstract SqlDialect Dialect { get; }
 
+    /// <summary>The database product's name, as messages write it.</summary>
+    public string ProductName => Dialect.ProductName;
+
+    /// <summary>The options method that selects this provider, as messages write it.</summary>
+    public abstract string UseCall { get; }
+
     /// <summary>
     /// The model table's second key: two providers with equal keys map every entity type alike, so they share a model.
     /// </summary>

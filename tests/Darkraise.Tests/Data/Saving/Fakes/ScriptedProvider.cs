@@ -15,6 +15,8 @@ internal sealed class ScriptedProvider(ScriptedSource source) : DatabaseProvider
 
     public override SqlDialect Dialect => PostgresSqlDialect.Instance;
 
+    public override string UseCall => "UsePostgres";
+
     public override object ModelKey => typeof(ScriptedProvider);
 
     public override DatabaseSchema Schema => ScriptedSchema;

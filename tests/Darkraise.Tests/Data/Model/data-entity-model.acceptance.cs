@@ -2693,7 +2693,7 @@ public sealed partial class DataEntityModelAcceptanceTests
 
         Assert.False(builder.IsCompleted);
         Assert.False(waiter.IsCompleted);
-        Assert.Contains("UsePostgres", provider.Message, StringComparison.Ordinal);
+        Assert.Contains("provider's Use method", provider.Message, StringComparison.Ordinal);
         Assert.Contains("OtherContext", wrong.Message, StringComparison.Ordinal);
         Assert.Contains("SlowBase", second.Message, StringComparison.Ordinal);
         Assert.Contains("SlowContext", second.Message, StringComparison.Ordinal);
@@ -2958,12 +2958,12 @@ public sealed partial class DataEntityModelAcceptanceTests
         DbSet<Customer> set = db.Set<Customer>();
 
         Assert.Contains(
-            "UsePostgres",
+            "provider's Use method",
             Assert.Throws<InvalidOperationException>(() => db.GetModel()).Message,
             StringComparison.Ordinal
         );
         Assert.Contains(
-            "UsePostgres",
+            "provider's Use method",
             Assert.Throws<InvalidOperationException>(() => set.GetEntityType()).Message,
             StringComparison.Ordinal
         );

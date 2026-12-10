@@ -40,8 +40,8 @@ internal static class ModelTable
         DatabaseProvider provider =
             options.Provider
             ?? throw new InvalidOperationException(
-                $"{contextName} has no database provider. Build its options with a provider, as in "
-                    + $"new DbContextOptionsBuilder<{options.ContextType.Name}>().UsePostgres(connectionString).Options."
+                $"{contextName} has no database provider. Build its options with a provider's Use method on "
+                    + $"new DbContextOptionsBuilder<{options.ContextType.Name}>()."
             );
         if (!options.ContextType.IsAssignableFrom(contextType))
         {
