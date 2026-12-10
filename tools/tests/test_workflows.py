@@ -417,7 +417,8 @@ class WorkflowTests(unittest.TestCase):
         step = texts[names.index("Generate the nightly corpora")]
         self.assertIn("        if: ${{ inputs.corpus }}\n", step)
 
-        # The script, with generate.py stubbed, names every generated asset of the register and no other.
+        # The script, with generate.py stubbed, names every generated conformance asset of the register and no other:
+        # a generated benchmark corpus is the bench job's to write.
         work = os.path.realpath(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, work)
         register = os.path.join(work, "tests", "assets", "verification", "register.json")
@@ -426,6 +427,7 @@ class WorkflowTests(unittest.TestCase):
             json.dump({"schemaVersion": 1, "assets": [
                 {"id": "conformance.jpeg", "storage": "lfs", "pathGlob": "conformance/jpeg/**"},
                 {"id": "conformance.jpeg-full", "storage": "generated", "pathGlob": "conformance/jpeg-full/**"},
+                {"id": "benchmark.resample", "storage": "generated", "pathGlob": "benchmark/resample/**"},
             ]}, f)
         log = os.path.join(work, "calls")
         stub = os.path.join(work, "python3")
