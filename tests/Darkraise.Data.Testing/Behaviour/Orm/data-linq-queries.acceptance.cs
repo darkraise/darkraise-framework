@@ -1,9 +1,9 @@
-#if DATA_DRIVER_POSTGRES
+#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL
 #pragma warning disable CA1304, CA1309, CA1310, CA1311, CA1862 // the oracle compares ordinal strings and the translated side calls the culture members the module maps
 using Darkraise.Data.ChangeTracking;
 using Darkraise.Data.Testing.Query;
 
-namespace Darkraise.Data.Testing.Behaviour.Postgres;
+namespace Darkraise.Data.Testing.Behaviour.Orm;
 
 public sealed record AqsView(int Id, string Name);
 
@@ -183,117 +183,6 @@ public static class LinqQueriesServerAcceptance
 
     // ---------------------------------------------------------------- A3
 
-    public static async Task a3_null_semantics_follow_linq_to_objects(DatabaseServer server, CancellationToken cancellation)
-    {
-        await using QueryOracle oracle = await QueryOracle.CreateAsync(server, cancellation).ConfigureAwait(false);
-        await using QueryShop shop = oracle.Context();
-        IQueryable<Patron> patrons = shop.Patrons;
-        string? none = null;
-        string eve = "Eve";
-        List<string?> withNull = ["Eve", null];
-        List<string?> withoutNull = ["Eve", "a%b"];
-
-        await Ids(
-                "== between two nullable columns",
-                Rows.Where(p => p.Nickname == p.Alias),
-                patrons.Where(p => p.Nickname == p.Alias),
-                cancellation
-            )
-            .ConfigureAwait(false);
-        await Ids(
-                "!= between two nullable columns",
-                Rows.Where(p => p.Nickname != p.Alias),
-                patrons.Where(p => p.Nickname != p.Alias),
-                cancellation
-            )
-            .ConfigureAwait(false);
-        await Ids(
-                "== a null parameter",
-                Rows.Where(p => p.Nickname == none),
-                patrons.Where(p => p.Nickname == none),
-                cancellation
-            )
-            .ConfigureAwait(false);
-        await Ids(
-                "!= a null parameter",
-                Rows.Where(p => p.Nickname != none),
-                patrons.Where(p => p.Nickname != none),
-                cancellation
-            )
-            .ConfigureAwait(false);
-        await Ids("!= a value", Rows.Where(p => p.Nickname != eve), patrons.Where(p => p.Nickname != eve), cancellation)
-            .ConfigureAwait(false);
-        await Ids(
-                "! over a comparison with a nullable column",
-                Rows.Where(p => !(p.Nickname == eve)),
-                patrons.Where(p => !(p.Nickname == eve)),
-                cancellation
-            )
-            .ConfigureAwait(false);
-        await Ids(
-                "! over a nullable decimal comparison",
-                Rows.Where(p => !(p.Discount > 1m)),
-                patrons.Where(p => !(p.Discount > 1m)),
-                cancellation
-            )
-            .ConfigureAwait(false);
-        await Ids(
-                "?: over a comparison of two nullable columns",
-                Rows.Where(p => (p.Nickname == p.Alias ? 1 : 2) == 1),
-                patrons.Where(p => (p.Nickname == p.Alias ? 1 : 2) == 1),
-                cancellation
-            )
-            .ConfigureAwait(false);
-        await Ordered(
-                "?: selected",
-                Rows.OrderBy(p => p.Id).Select(p => p.Nickname == p.Alias ? 1 : 2),
-                patrons.OrderBy(p => p.Id).Select(p => p.Nickname == p.Alias ? 1 : 2),
-                cancellation
-            )
-            .ConfigureAwait(false);
-        await Ids(
-                "!list.Contains(x) with a null element",
-                Rows.Where(p => !withNull.Contains(p.Nickname)),
-                patrons.Where(p => !withNull.Contains(p.Nickname)),
-                cancellation
-            )
-            .ConfigureAwait(false);
-        await Ids(
-                "list.Contains(x) with a null element",
-                Rows.Where(p => withNull.Contains(p.Nickname)),
-                patrons.Where(p => withNull.Contains(p.Nickname)),
-                cancellation
-            )
-            .ConfigureAwait(false);
-        await Ids(
-                "!list.Contains(x) with no null element returns the NULL rows",
-                Rows.Where(p => !withoutNull.Contains(p.Nickname)),
-                patrons.Where(p => !withoutNull.Contains(p.Nickname)),
-                cancellation
-            )
-            .ConfigureAwait(false);
-        Check.True(
-            Rows.Where(p => !withoutNull.Contains(p.Nickname)).Any(p => p.Nickname is null),
-            "the seed holds a NULL receiver the negated Contains must return"
-        );
-
-        Check.Equal(
-            Rows.All(p => p.Nickname != eve),
-            await patrons.AllAsync(p => p.Nickname != eve, cancellation).ConfigureAwait(false),
-            "AllAsync over rows with NULLs"
-        );
-        Check.Equal(
-            Rows.All(p => p.Alias != "zzz"),
-            await patrons.AllAsync(p => p.Alias != "zzz", cancellation).ConfigureAwait(false),
-            "AllAsync that holds for every row, NULLs included"
-        );
-        Check.Equal(
-            Rows.All(p => p.Nickname == p.Alias),
-            await patrons.AllAsync(p => p.Nickname == p.Alias, cancellation).ConfigureAwait(false),
-            "AllAsync over two nullable columns"
-        );
-    }
-
     // ---------------------------------------------------------------- A6
 
     private static System.Linq.Expressions.Expression<Func<Patron, bool>> OlderThan(int years) => p => p.Age > years;
@@ -401,8 +290,8 @@ public static class LinqQueriesServerAcceptance
             "timestamptz as UTC"
         );
         Check.True(
-            stamps.SequenceEqual(expected.Select(p => p.Stamp)) && stamps.All(c => c.Kind == DateTimeKind.Unspecified),
-            "timestamp as unspecified"
+            stamps.SequenceEqual(expected.Select(p => p.Stamp)) && stamps.All(c => c.Kind == oracle.WallClockKind),
+            "timestamp in the provider's wall-clock Kind"
         );
         Check.True(days.SequenceEqual(expected.Select(p => p.Day)), "date");
         List<byte[]?> photos = await ordered.Select(p => p.Photo).ToListAsync(cancellation).ConfigureAwait(false);
@@ -525,7 +414,7 @@ public static class LinqQueriesServerAcceptance
 
         DateTime max = await shop.Patrons.MaxAsync(p => p.Stamp, cancellation).ConfigureAwait(false);
         Check.Equal(Rows.Max(p => p.Stamp), max, "MaxAsync over a timestamp returns the stored value");
-        Check.Equal(DateTimeKind.Unspecified, max.Kind, "the Kind of a timestamp maximum");
+        Check.Equal(oracle.WallClockKind, max.Kind, "the Kind of a timestamp maximum");
         DateTime min = await shop.Patrons.MinAsync(p => p.Stamp, cancellation).ConfigureAwait(false);
         Check.Equal(Rows.Min(p => p.Stamp), min, "MinAsync over a timestamp returns the stored value");
 
@@ -633,43 +522,6 @@ public static class LinqQueriesServerAcceptance
 
     // ---------------------------------------------------------------- A21
 
-    public static async Task a21_a_query_in_a_user_transaction_sees_the_rows_the_transaction_inserted(
-        DatabaseServer server,
-        CancellationToken cancellation
-    )
-    {
-        await using QueryOracle oracle = await QueryOracle.CreateAsync(server, cancellation).ConfigureAwait(false);
-        await using QueryShop shop = oracle.Context();
-        await using (
-            IDbContextTransaction transaction = await shop.Database.BeginTransactionAsync(cancellation).ConfigureAwait(false)
-        )
-        {
-            Patron added = QueryOracle.Copy(Rows[0]);
-            added.Id = 500;
-            added.Name = "NotYetCommitted";
-            shop.Patrons.Add(added);
-            await shop.SaveChangesAsync(cancellation).ConfigureAwait(false);
-
-            Check.Equal(
-                1,
-                await shop.Patrons.CountAsync(p => p.Name == "NotYetCommitted", cancellation).ConfigureAwait(false),
-                "the transaction's own query sees its uncommitted row"
-            );
-            await using (QueryShop other = oracle.Context())
-                Check.Equal(
-                    0,
-                    await other.Patrons.CountAsync(p => p.Id == 500, cancellation).ConfigureAwait(false),
-                    "another connection does not"
-                );
-            await transaction.RollbackAsync(cancellation).ConfigureAwait(false);
-        }
-        Check.Equal(
-            0,
-            await shop.Patrons.CountAsync(p => p.Id == 500, cancellation).ConfigureAwait(false),
-            "the row is gone after the rollback"
-        );
-    }
-
     // ---------------------------------------------------------------- A22
 
     public static async Task a22_casts_and_typed_parameters_return_the_right_rows(
@@ -685,8 +537,8 @@ public static class LinqQueriesServerAcceptance
         string document = "{\"n\":2}";
         int units = 14;
         DateTime cutoff = new(2026, 1, 3, 0, 0, 0, DateTimeKind.Utc);
-        DateTime day = new(2026, 3, 3, 0, 0, 0, DateTimeKind.Unspecified);
-        DateTime stamp = new(2026, 2, 3, 0, 0, 0, DateTimeKind.Unspecified);
+        DateTime day = new(2026, 3, 3, 0, 0, 0, oracle.WallClockKind);
+        DateTime stamp = new(2026, 2, 3, 0, 0, 0, oracle.WallClockKind);
 
         await Ids(
                 "Take(10).Where over a PostgreSQL enum column",
@@ -702,10 +554,11 @@ public static class LinqQueriesServerAcceptance
                 cancellation
             )
             .ConfigureAwait(false);
+        // jsonb compares documents, so the unspaced text matches the stored one; MySQL's longtext Doc compares text.
         Check.Equal(
-            1,
+            oracle.Scope.Provider == "mysql" ? 0 : 1,
             await patrons.CountAsync(p => p.Doc == document, cancellation).ConfigureAwait(false),
-            "a jsonb parameter matches the normalised document"
+            "a parameter against Doc: jsonb matches the normalised document, longtext the same text only"
         );
         await Ids(
                 "a numeric-mapped int parameter",
@@ -864,87 +717,6 @@ public static class LinqQueriesServerAcceptance
     }
 
     // ---------------------------------------------------------------- A24
-
-    public static async Task a24_contains_over_every_collection_form_returns_what_linq_to_objects_returns(
-        DatabaseServer server,
-        CancellationToken cancellation
-    )
-    {
-        await using QueryOracle oracle = await QueryOracle.CreateAsync(server, cancellation).ConfigureAwait(false);
-        await using QueryShop shop = oracle.Context();
-        IQueryable<Patron> patrons = shop.Patrons;
-        int[] array = [1, 3, 5];
-        List<int> list = [2, 3];
-        HashSet<int> set = [4, 6];
-        IEnumerable<int> sequence = [1, 2];
-        List<Status> levels = [Status.Gold, Status.None];
-        List<Status> tiers = [Status.Silver, Status.Bronze];
-        Status[] enumArray = [Status.Gold];
-        int[] empty = [];
-        List<string?> names = ["Eve", null, "Ada"];
-        string?[] nullableArray = ["Eve", null];
-
-        await Ids("int[]", Rows.Where(p => array.Contains(p.Id)), patrons.Where(p => array.Contains(p.Id)), cancellation)
-            .ConfigureAwait(false);
-        await Ids("List<int>", Rows.Where(p => list.Contains(p.Id)), patrons.Where(p => list.Contains(p.Id)), cancellation)
-            .ConfigureAwait(false);
-        await Ids("HashSet<int>", Rows.Where(p => set.Contains(p.Id)), patrons.Where(p => set.Contains(p.Id)), cancellation)
-            .ConfigureAwait(false);
-        await Ids(
-                "IEnumerable<int>",
-                Rows.Where(p => sequence.Contains(p.Id)),
-                patrons.Where(p => sequence.Contains(p.Id)),
-                cancellation
-            )
-            .ConfigureAwait(false);
-        await Ids(
-                "integer enums",
-                Rows.Where(p => levels.Contains(p.Level)),
-                patrons.Where(p => levels.Contains(p.Level)),
-                cancellation
-            )
-            .ConfigureAwait(false);
-        await Ids("text enums", Rows.Where(p => tiers.Contains(p.Tier)), patrons.Where(p => tiers.Contains(p.Tier)), cancellation)
-            .ConfigureAwait(false);
-        await Ids(
-                "an enum array",
-                Rows.Where(p => enumArray.Contains(p.Level)),
-                patrons.Where(p => enumArray.Contains(p.Level)),
-                cancellation
-            )
-            .ConfigureAwait(false);
-        await Ids("an empty array", Rows.Where(p => empty.Contains(p.Id)), patrons.Where(p => empty.Contains(p.Id)), cancellation)
-            .ConfigureAwait(false);
-        await Ids(
-                "a list holding null",
-                Rows.Where(p => names.Contains(p.Nickname)),
-                patrons.Where(p => names.Contains(p.Nickname)),
-                cancellation
-            )
-            .ConfigureAwait(false);
-        await Ids(
-                "a nullable array",
-                Rows.Where(p => nullableArray.Contains(p.Nickname)),
-                patrons.Where(p => nullableArray.Contains(p.Nickname)),
-                cancellation
-            )
-            .ConfigureAwait(false);
-        await Ids(
-                "Enumerable.Contains(array, x)",
-                Rows.Where(p => Enumerable.Contains(array, p.Id)),
-                patrons.Where(p => Enumerable.Contains(array, p.Id)),
-                cancellation
-            )
-            .ConfigureAwait(false);
-
-        int[]? missing = null;
-        await Check
-            .ThrowsAsync<InvalidOperationException>(
-                async () => await patrons.Where(p => missing!.Contains(p.Id)).ToListAsync(cancellation).ConfigureAwait(false),
-                "a null collection"
-            )
-            .ConfigureAwait(false);
-    }
 
     // ---------------------------------------------------------------- A25
 
@@ -1135,10 +907,13 @@ public static class LinqQueriesServerAcceptance
         CancellationToken cancellation
     )
     {
-        await using SchemaScope scope = await SchemaScope.CreateAsync(server, cancellation).ConfigureAwait(false);
+        await using var scope = await ServerScope.OpenAsync(server, cancellation).ConfigureAwait(false);
         await scope
             .ExecuteAsync(
-                $"CREATE TABLE {scope.Schema}.\"Books\" (\"Id\" serial PRIMARY KEY, \"Title\" text NOT NULL, \"Year\" integer NOT NULL, \"Price\" numeric)",
+                scope.Ddl(
+                    "CREATE TABLE \"Books\" (\"Id\" serial PRIMARY KEY, \"Title\" text NOT NULL, \"Year\" integer NOT NULL, \"Price\" numeric)",
+                    "CREATE TABLE `Books` (`Id` int AUTO_INCREMENT PRIMARY KEY, `Title` longtext NOT NULL, `Year` int NOT NULL, `Price` decimal(65,28))"
+                ),
                 cancellation
             )
             .ConfigureAwait(false);

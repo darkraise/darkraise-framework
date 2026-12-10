@@ -1,11 +1,11 @@
-#if DATA_DRIVER_POSTGRES
+#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Linq.Expressions;
 using Darkraise.Data.ChangeTracking;
 using Darkraise.Data.Testing.Query;
 
-namespace Darkraise.Data.Testing.Behaviour.Postgres;
+namespace Darkraise.Data.Testing.Behaviour.Orm;
 
 // Projections read back from the server, each against the same projection of QuerySeed.Rows in LINQ to Objects
 // (spec §3.11). Every query orders by the unique key, so results compare in order. Anonymous and initializer
@@ -14,7 +14,7 @@ public static class QueryingProjections
 {
     private static IReadOnlyList<Patron> Rows => QuerySeed.Rows;
 
-    private static IEnumerable<Patron> Ordered => Rows.OrderBy(p => p.Id);
+    private static IEnumerable<Patron> Ordered(QueryOracle oracle) => Rows.Select(oracle.Stored).OrderBy(p => p.Id);
 
     public static async Task Constructor_projections_match_linq(DatabaseServer server, CancellationToken cancellation)
     {
@@ -23,7 +23,7 @@ public static class QueryingProjections
         IQueryable<Patron> patrons = shop.Patrons.OrderBy(p => p.Id);
 
         List<Patron> entities = await patrons.ToListAsync(cancellation).ConfigureAwait(false);
-        SameEntities(entities, "the entity");
+        SameEntities(oracle, entities, "the entity");
         foreach (Patron entity in entities)
             Check.Equal(EntityState.Unchanged, shop.Entry(entity).State, $"the state of Patron {entity.Id}");
         List<Patron> identity = await patrons.Select(p => p).ToListAsync(cancellation).ConfigureAwait(false);
@@ -59,23 +59,23 @@ public static class QueryingProjections
         foreach ((string what, Expression<Func<Patron, DateTime>> column, Func<Patron, DateTime> oracleColumn) in Timestamps())
         {
             List<DateTime> read = await patrons.Select(column).ToListAsync(cancellation).ConfigureAwait(false);
-            QueryOracle.SameOrder(Ordered.Select(oracleColumn).Select(Exact), read.Select(Exact), what);
+            QueryOracle.SameOrder(Ordered(oracle).Select(oracleColumn).Select(Exact), read.Select(Exact), what);
         }
         List<DateTime?> nullableStamps = await patrons
             .Select(p => (DateTime?)p.Stamp)
             .ToListAsync(cancellation)
             .ConfigureAwait(false);
         QueryOracle.SameOrder(
-            Ordered.Select(p => Exact(p.Stamp)),
+            Ordered(oracle).Select(p => Exact(p.Stamp)),
             nullableStamps.Select(stamp => Exact(stamp!.Value)),
             "DateTime? from a timestamp"
         );
 
         List<byte[]?> photos = await patrons.Select(p => p.Photo).ToListAsync(cancellation).ConfigureAwait(false);
-        QueryOracle.SameOrder(Ordered.Select(p => Hex(p.Photo)), photos.Select(Hex), "byte[] holding NULL");
+        QueryOracle.SameOrder(Ordered(oracle).Select(p => Hex(p.Photo)), photos.Select(Hex), "byte[] holding NULL");
 
         QueryOracle.SameOrder(
-            Ordered.Select(p => new PatronRecord(p.Id, p.Name, p.Discount, p.Tier, p.Mood)),
+            Ordered(oracle).Select(p => new PatronRecord(p.Id, p.Name, p.Discount, p.Tier, p.Mood)),
             await patrons
                 .Select(p => new PatronRecord(p.Id, p.Name, p.Discount, p.Tier, p.Mood))
                 .ToListAsync(cancellation)
@@ -87,7 +87,7 @@ public static class QueryingProjections
             .ToListAsync(cancellation)
             .ConfigureAwait(false);
         QueryOracle.SameOrder(
-            Ordered.Select(p => (p.Id, p.Nickname, p.Rank, p.Points)),
+            Ordered(oracle).Select(p => (p.Id, p.Nickname, p.Rank, p.Points)),
             dtos.Select(d => (d.Id, d.Nickname, d.Rank, d.Points)),
             "a constructor DTO"
         );
@@ -116,15 +116,16 @@ public static class QueryingProjections
         IQueryable<Patron> patrons = shop.Patrons.OrderBy(p => p.Id);
 
         QueryOracle.SameOrder(
-            Ordered.Select(p => new
-            {
-                p.Id,
-                p.Name,
-                Twice = p.Age * 2,
-                p.Discount,
-                p.Tier,
-                p.Mood,
-            }),
+            Ordered(oracle)
+                .Select(p => new
+                {
+                    p.Id,
+                    p.Name,
+                    Twice = p.Age * 2,
+                    p.Discount,
+                    p.Tier,
+                    p.Mood,
+                }),
             await patrons
                 .Select(p => new
                 {
@@ -140,16 +141,17 @@ public static class QueryingProjections
             "an anonymous type"
         );
         QueryOracle.SameOrder(
-            Ordered.Select(p => new
-            {
-                p.Id,
-                Inner = new
+            Ordered(oracle)
+                .Select(p => new
                 {
-                    p.Nickname,
-                    p.Rank,
-                    p.Balance,
-                },
-            }),
+                    p.Id,
+                    Inner = new
+                    {
+                        p.Nickname,
+                        p.Rank,
+                        p.Balance,
+                    },
+                }),
             await patrons
                 .Select(p => new
                 {
@@ -167,8 +169,8 @@ public static class QueryingProjections
         );
 
         var holding = await patrons.Select(p => new { Patron = p, p.Age }).ToListAsync(cancellation).ConfigureAwait(false);
-        SameEntities([.. holding.Select(h => h.Patron)], "the entity inside an anonymous type");
-        QueryOracle.SameOrder(Ordered.Select(p => p.Age), holding.Select(h => h.Age), "the value beside the entity");
+        SameEntities(oracle, [.. holding.Select(h => h.Patron)], "the entity inside an anonymous type");
+        QueryOracle.SameOrder(Ordered(oracle).Select(p => p.Age), holding.Select(h => h.Age), "the value beside the entity");
         foreach (var item in holding)
             Check.Equal(EntityState.Unchanged, shop.Entry(item.Patron).State, $"the state of Patron {item.Patron.Id}");
         List<Patron> again = await patrons.ToListAsync(cancellation).ConfigureAwait(false);
@@ -205,7 +207,8 @@ public static class QueryingProjections
             .ToListAsync(cancellation)
             .ConfigureAwait(false);
         QueryOracle.SameOrder(
-            Ordered.Select(p => (p.Id, p.Name, p.Level, p.Tier, p.Rank, p.Mood, p.Discount, Exact(p.Created), Hex(p.Photo))),
+            Ordered(oracle)
+                .Select(p => (p.Id, p.Name, p.Level, p.Tier, p.Rank, p.Mood, p.Discount, Exact(p.Created), Hex(p.Photo))),
             views.Select(v => (v.Id, v.Name, v.Level, v.Tier, v.Rank, v.Mood, v.Discount, Exact(v.Created), Hex(v.Photo))),
             "an initializer DTO with plain and nullable enum properties"
         );
@@ -215,7 +218,7 @@ public static class QueryingProjections
             .ToListAsync(cancellation)
             .ConfigureAwait(false);
         QueryOracle.SameOrder(
-            Ordered.Select(p => (p.Id, p.Mood, "")),
+            Ordered(oracle).Select(p => (p.Id, p.Mood, "")),
             partial.Select(v => (v.Id, v.Mood, v.Name)),
             "an initializer DTO setting two properties"
         );
@@ -236,7 +239,7 @@ public static class QueryingProjections
         CancellationToken cancellation
     ) =>
         QueryOracle.SameOrder(
-            Ordered.Select(oracle),
+            Rows.OrderBy(p => p.Id).Select(oracle),
             await patrons.Select(selector).ToListAsync(cancellation).ConfigureAwait(false),
             what
         );
@@ -250,9 +253,9 @@ public static class QueryingProjections
     }
 
     // Every mapped column of each entity against its seeded row, in key order.
-    private static void SameEntities(IReadOnlyList<Patron> entities, string what)
+    private static void SameEntities(QueryOracle oracle, IReadOnlyList<Patron> entities, string what)
     {
-        QueryOracle.SameOrder(Ordered.Select(Columns), entities.Select(Columns), what);
+        QueryOracle.SameOrder(Ordered(oracle).Select(Columns), entities.Select(Columns), what);
     }
 
     private static string Columns(Patron p) =>

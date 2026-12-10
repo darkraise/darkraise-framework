@@ -74,24 +74,34 @@ public sealed class Visit
     public int PatronId { get; set; }
 }
 
-#if DATA_DRIVER_POSTGRES
+#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL
 /// <summary>The query tests' context.</summary>
 public sealed class QueryShop(DbContextOptions options) : DbContext(options)
 {
+#if DATA_DRIVER_POSTGRES
     private const string OfflineConnection = "Host=localhost;Username=none;Database=none";
+#endif
 
     public DbSet<Patron> Patrons => Set<Patron>();
 
     public DbSet<Visit> Visits => Set<Visit>();
 
+#if DATA_DRIVER_POSTGRES
     /// <summary>A context over a source it never connects to, for translation and golden tests.</summary>
     public static QueryShop Offline() => new(new DbContextOptionsBuilder<QueryShop>().UsePostgres(OfflineConnection).Options);
+#endif
 
-    protected override void OnModelCreating(ModelBuilder modelBuilder) => ConfigureTables(modelBuilder);
+    protected override void OnModelCreating(ModelBuilder modelBuilder) =>
+        ConfigureTables(modelBuilder, Options.Provider?.ProductName == "MySQL");
 
     /// <summary>The mapping of <see cref="Patron"/>, shared by every context over the query tests' tables.</summary>
-    public static void ConfigureTables(ModelBuilder modelBuilder)
+    public static void ConfigureTables(ModelBuilder modelBuilder, bool mySql = false)
     {
+        if (mySql)
+        {
+            ConfigureMySqlTables(modelBuilder);
+            return;
+        }
         modelBuilder.Entity<Patron>(patron =>
         {
             patron.ToTable("Patrons");
@@ -108,6 +118,20 @@ public sealed class QueryShop(DbContextOptions options) : DbContext(options)
             patron.Property(p => p.Email).HasColumnType("citext");
         });
     }
+
+    // QueryOracle's MySQL table: the same columns in MySQL's types.
+    private static void ConfigureMySqlTables(ModelBuilder modelBuilder) =>
+        modelBuilder.Entity<Patron>(patron =>
+        {
+            patron.ToTable("Patrons");
+            patron.Property(p => p.Balance).HasColumnType("decimal(12,2)");
+            patron.Property(p => p.Discount).HasColumnType("decimal(12,2)");
+            patron.Property(p => p.Tier).HasConversion<string>().HasColumnType("varchar(20)");
+            patron.Property(p => p.Rank);
+            patron.Property(p => p.Mood).HasConversion<string>().HasColumnType("enum('Calm','Busy')");
+            patron.Property(p => p.Doc).HasColumnType("longtext");
+            patron.Property(p => p.Email).HasColumnType("varchar(255)").UseCollation("utf8mb4_0900_as_ci");
+        });
 }
 #endif
 

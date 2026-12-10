@@ -24,6 +24,9 @@ public sealed class PostgresServerScope : ServerScope
 
     public override DatabaseSource Source => schema.Source;
 
+    /// <summary>The schema behind the scope, for rows that stay PostgreSQL's alone.</summary>
+    public SchemaScope Schema => schema;
+
     internal static async Task<PostgresServerScope> CreateAsync(DatabaseServer server, CancellationToken cancellationToken) =>
         new(server, await SchemaScope.CreateAsync(server, cancellationToken).ConfigureAwait(false));
 
