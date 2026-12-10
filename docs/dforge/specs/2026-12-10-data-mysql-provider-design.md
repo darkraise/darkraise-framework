@@ -97,7 +97,10 @@ epic's register (rows 2-15).
 Out, each a candidate row: MariaDB; MySQL 8.0; `UseChainedSaves` on MySQL; JSON columns as anything but text (no
 `JSON_EXTRACT` translation); full-text search; spatial types; `ENUM` and `SET` as mapped store types beyond reading
 them as text; per-statement optimizer hints; a server-side row version (triggers or `ON UPDATE CURRENT_TIMESTAMP`);
-`READ COMMITTED` forced by the provider; SQL Server and SQLite (epics 22-26); migrations (epic 27).
+`READ COMMITTED` forced by the provider; SQL Server and SQLite (epics 22-26); migrations (epic 27); a
+provider-neutral server-error classification on `DatabaseServerException` (needed before epic 23, since SQLite has no
+SQLSTATE); a provider-neutral ordinal collation for the job store's ids; InnoDB's 3,072-byte key limit checked at
+model building (the provider cannot know a column's character set or row format without I/O).
 
 ## 3. Design
 
@@ -115,8 +118,15 @@ identifier rule and the row-version flavour), `Providers/DatabaseSchema.cs` (§3
 `SaveCommandBuilder.cs`, `SaveExecutor.cs` (§3.6), `Query/ExpressionTranslator.cs` and the query executor (§3.5),
 `Metadata/Builders/PropertyBuilder.cs` and `ModelBuilder.cs` (`UseCollation`), the messages that name only
 `UsePostgres` (`ContextConnection.cs`, `SaveCommandBuilder.cs`, `ModelTable.cs`, `DbContextOptionsBuilder.cs`), the
-PostgreSQL provider files only where a hook moves PostgreSQL text into them, and the job store's error-code checks and
-README (§3.11). The data module's guards G1-G8
+provider-neutral messages that name PostgreSQL (`ContextTransaction.cs`, `DbContext.cs`, `SchemaManager.cs`,
+`SchemaOperations.cs`, `Query/ExpressionTranslator.cs`, and `Query/RawBinder.cs`, whose advice to write `AS "name"` is
+wrong on MySQL: each takes its provider's wording from the provider or names none), `ContextLog.cs` (whether a session
+may be broken comes from the driver's own connection state, not from a `Severity` other than `ERROR`, since the MySQL
+driver reports `ERROR` for every server error, including one that ends the session), the PostgreSQL provider files
+only where a hook moves PostgreSQL text into them, and the job store's error-code checks and README (§3.11). A guard
+test fails when a string literal in a provider-neutral file of `src/Darkraise/Data` names a database product; the job
+store's log line "characters that PostgreSQL text cannot store" stays, since its README pins the text. The data
+module's guards G1-G8
 (`tests/Darkraise.Tests/Data/Guards`) hold for the new folder; `Providers/MySql` references `Drivers/MySql` and
 nothing of `Providers/Postgres` or `Drivers/Postgres`, and the reverse.
 
@@ -135,7 +145,10 @@ modelBuilder.Entity<User>().Property(u => u.Name).UseCollation("utf8mb4_0900_as_
   every call with the same string shares one `MySqlSource`.
 - `MySqlContextOptionsBuilder.ManageDatabase()`: lets `EnsureCreatedAsync` create the connection string's database and
   `EnsureDeletedAsync` drop it, through a connection from the same options with no database named (MySQL needs no
-  maintenance database). `UseQuerySplittingBehavior` as PostgreSQL's.
+  maintenance database; since `SchemaManager.ManagedDatabase` reads a null `MaintenanceDatabase` as "not managed",
+  the provider reports the opt-in through its own member). `UseQuerySplittingBehavior` as PostgreSQL's.
+- Both `UseMySql` overloads refuse `Use Affected Rows=true`, in the connection string or in the source's
+  `MySqlSourceOptions.UseAffectedRows`, naming the keyword, before any I/O (register row 7).
 - `UseCollation(string)` on `ModelBuilder` and `PropertyBuilder<TProperty>` (EF Core's names): `EnsureCreatedAsync`
   writes `COLLATE <name>` after a string column's type on both providers (PostgreSQL quotes the name as an
   identifier, MySQL writes it bare after checking it is letters, digits and underscores); a property's collation wins
@@ -148,8 +161,12 @@ modelBuilder.Entity<User>().Property(u => u.Name).UseCollation("utf8mb4_0900_as_
   `STRICT_TRANS_TABLES` or `STRICT_ALL_TABLES` makes every operation of every context on that source throw
   `InvalidOperationException` naming `sql_mode` and the missing flag, before any statement of the operation: without
   strict mode MySQL truncates an over-long string, clips an out-of-range `TIME` and stores an invalid date as zero
-  with only a warning, so a save would report success over changed data. `lower_case_table_names` decides how §3.8
-  matches table names. The driver's session settings are unchanged; the provider sets nothing.
+  with only a warning, so a save would report success over changed data. Only a passing check is cached: a refused
+  source is read again on its next operation, so a corrected server needs no process restart.
+  `lower_case_table_names` decides how §3.8 matches table names. The driver's session settings are unchanged; the
+  provider sets nothing. The README states what a per-source check cannot see: a global `sql_mode` changed after the
+  check (`COM_RESET_CONNECTION` re-reads globals), and a session mode the application changed itself on a source with
+  `Connection Reset=false`.
 
 ### 3.3 Store types and the model
 
@@ -158,9 +175,9 @@ modelBuilder.Entity<User>().Property(u => u.Name).UseCollation("utf8mb4_0900_as_
 | `Boolean` | `tinyint(1)` | |
 | `Int16`, `Int32`, `Int64` | `smallint`, `int`, `bigint` | identity: `AUTO_INCREMENT` |
 | `Single`, `Double` | `float`, `double` | |
-| `Decimal` | `decimal(65,30)` | holds every `decimal` |
-| `String` | `longtext`; `varchar(n)` with `HasMaxLength(n)` | `varchar(255)` when unbounded and in a key, index or foreign key |
-| `Bytes` | `longblob`; `varbinary(n)` with `HasMaxLength(n)` | `varbinary(255)` when unbounded and in a key, index or foreign key |
+| `Decimal` | `decimal(65,28)` | holds every `decimal`; also its written type, read type and cast target, since the driver refuses a scale above 28 |
+| `String` | `longtext`; `varchar(n)` with `HasMaxLength(n)` up to 16,383 | `varchar(255)` when unbounded and in a key, index or foreign key; `longtext` above 16,383 characters |
+| `Bytes` | `longblob`; `varbinary(n)` with `HasMaxLength(n)` up to 65,535 | `varbinary(255)` when unbounded and in a key, index or foreign key; `longblob` above 65,535 bytes |
 | `Guid` | `char(36)`; `binary(16)` when the source's `GuidFormat` is `Binary16` | |
 | `DateOnly` | `date` | |
 | `TimeOnly`, `TimeSpan` | `time(6)` | `TimeSpan` within ±838:59:59 (driver §3.6) |
@@ -169,6 +186,9 @@ modelBuilder.Entity<User>().Property(u => u.Name).UseCollation("utf8mb4_0900_as_
 
 - `StoreTypeMapping.StoreType` gains whether the column is part of a key, index or foreign key; PostgreSQL ignores
   it. MySQL cannot index a `TEXT` or `BLOB` column without a prefix length, hence the `255` rule (Pomelo's).
+  MySQL refuses a `varchar` above 16,383 characters in `utf8mb4` (error 1074) and a row whose `varchar` columns pass
+  65,535 bytes together (error 1118), hence the `longtext` and `longblob` thresholds; the porting guide says the server
+  then does not enforce the length and names the row limit.
 - `DateTimeKindOf("datetime…")` is `Utc` on MySQL: a `Local` or `Unspecified` value is refused before any I/O with
   the exception PostgreSQL's `timestamptz` rule throws, and the column binder gives every read value `Kind` `Utc`.
   `timestamp` columns (mapped by `HasColumnType`) are refused at model building on MySQL, since their values pass
@@ -176,10 +196,14 @@ modelBuilder.Entity<User>().Property(u => u.Name).UseCollation("utf8mb4_0900_as_
 - Identity is `AUTO_INCREMENT` on an integer key column; an identity on a non-integer property, on a column that is
   not the primary key's only column, or on two properties of one entity fails model building on MySQL naming the
   property.
-- Model building on MySQL also fails, naming the properties, when a foreign key's string column and its principal
-  key's column have different collations (MySQL refuses the constraint, error 3780), and, naming the index, when a
-  key or index passes InnoDB's 3,072 bytes counted at 4 bytes per character (error 1071), so neither reaches
-  `EnsureCreatedAsync`'s statements.
+- A foreign key's string column with no collation of its own takes its principal key column's collation in the DDL;
+  model building on MySQL fails, naming the properties, only when both columns have a collation and they differ
+  (MySQL refuses the constraint, error 3780). InnoDB's 3,072-byte key limit is not checked: the server's error 1071
+  goes through §3.8's cleanup, and the porting guide names the limit beside the `varchar(255)` rule.
+- Unsigned store types: an integer property mapped by `HasColumnType` to an unsigned type is accepted and read through
+  the signed getter, which range-checks (driver §3.6), so a `bigint unsigned` value above `long.MaxValue` fails the
+  read naming the column. An unsigned type is not the kind's written type, so arithmetic over the column is cast to
+  `SIGNED` by the existing `ArithmeticOperand` rule and a negative difference does not raise error 1690.
 - A database-generated value other than an identity key (`HasDefaultValueSql`, a computed default) is read back after
   the insert (§3.6). A database-generated key that is not `AUTO_INCREMENT` fails model building on MySQL: nothing
   could read the key back.
@@ -191,12 +215,17 @@ modelBuilder.Entity<User>().Property(u => u.Name).UseCollation("utf8mb4_0900_as_
   or `DISTINCT` on a `json` column fails translation naming the column.
 - Row version (decision 4): `TryRowVersion(typeof(uint))` gives a client-bumped column named after the property,
   `int unsigned NOT NULL DEFAULT 0`, read as `Int64`; PostgreSQL's stays the server's `xmin`. `RowVersionColumn` gains
-  the flavour (server or client), and `EnsureCreatedAsync` creates the column only for the client flavour.
+  the flavour (server or client), and `EnsureCreatedAsync` creates the column only for the client flavour. On MySQL
+  `HasColumnName` and `[Column]` are accepted on a row version, since the column is a real one; the other calls
+  `ModelConventions.RowVersionFailures` refuses stay refused, with MySQL's requirement in the message.
 
 ### 3.4 Dialect hooks
 
 The writer's PostgreSQL forms become dialect members; `PostgresSqlDialect` returns today's text for each, and every
-expected SQL text in the existing unit tests stays as it is (A4).
+expected SQL text in the existing unit tests stays as it is (A4). The plan lands this refactor before any MySQL
+dialect code and before the suite moves, and captures the distinct command texts one `postgres-18` behaviour-suite
+run sends (through the context log) before the first dialect change and after the last, so the two captures differ by
+the refactor alone and must be equal as sets.
 
 | Hook | PostgreSQL | MySQL |
 |---|---|---|
@@ -206,26 +235,27 @@ expected SQL text in the existing unit tests stays as it is (A4).
 | concatenation | `a \|\| b` | `CONCAT(a, b)` |
 | null ordering | `NULLS FIRST` / `NULLS LAST` on a nullable key | nothing: MySQL already orders NULL first ascending and last descending (probe 09) |
 | integer division | `/` | `DIV` for integer kinds, `/` otherwise |
-| precedence | PostgreSQL's table | MySQL 8.4 manual's operator precedence table |
-| cast | `x::t` | `CAST(x AS <target>)`: `SIGNED` for every integer kind, `DOUBLE`, `FLOAT`, `DECIMAL(65,30)`, `CHAR`, `BINARY`, `DATE`, `DATETIME(6)`, `TIME(6)` |
+| precedence | PostgreSQL's table | MySQL 8.4 manual's operator precedence table: comparison, `IS`, `LIKE` and `IN` are one non-associative level, so `a = b LIKE c`, which PostgreSQL's table leaves bare, is parenthesised; a unit test per pair |
+| cast | `x::t` | `CAST(x AS <target>)`: `SIGNED` for every integer kind, `DOUBLE`, `FLOAT`, `DECIMAL(65,28)`, `CHAR`, `BINARY`, `DATE`, `DATETIME(6)`, `TIME(6)` |
 | read-back | `RETURNING …` | none: §3.6 |
 | identity DDL | `GENERATED BY DEFAULT AS IDENTITY` | `AUTO_INCREMENT` |
 | empty insert | `DEFAULT VALUES` | `() VALUES ()` |
 | column default | `DEFAULT <sql>` | `DEFAULT (<sql>)` on a `TEXT`, `BLOB` or `JSON` column (MySQL refuses a bare literal there, error 1101), `DEFAULT <sql>` otherwise |
 | column collation | `COLLATE "name"` | `COLLATE name` |
 | paging | `LIMIT a OFFSET b` | `LIMIT a OFFSET b`; an offset alone `LIMIT 18446744073709551615 OFFSET b` |
-| keyed update | `UPDATE t AS a SET … FROM (source) AS s WHERE keys` | `UPDATE t AS a INNER JOIN (source) AS s ON keys SET a.c = …` (every target qualified) |
+| keyed update | `UPDATE t AS a SET … FROM (source) AS s WHERE keys` | `UPDATE t AS a INNER JOIN (source) AS s ON keys SET a.c = …` (every target qualified; setter order §3.7) |
 | keyed delete | `DELETE FROM t AS a USING (source) AS s WHERE keys` | `DELETE a FROM t AS a INNER JOIN (source) AS s ON keys` |
-| string methods | today's | `LOCATE(b, a) > 0`, `LEFT(a, CHAR_LENGTH(b)) = b`, `RIGHT(a, CHAR_LENGTH(b)) = b`, `CHAR_LENGTH`, `LOWER`, `UPPER`, `TRIM(a)`, and `TRIM(BOTH c FROM a)` for one trimmed character; `Trim` of two or more characters is refused before any I/O naming MySQL (its `TRIM` removes a substring, not a set) |
+| string methods | today's | `LOCATE(b, a) > 0`, `LEFT(a, CHAR_LENGTH(b)) = b`, `RIGHT(a, CHAR_LENGTH(b)) = b`, `CHAR_LENGTH`, `LOWER`, `UPPER`; the parameterless `Trim()` (the only overload the translator takes, on every provider) is `REGEXP_REPLACE(a, ?, '')` whose module parameter is the pattern `^[set]+\|[set]+\z` built from the character set C#'s `Trim()` removes, the set PostgreSQL's form already passes (MySQL's `TRIM(a)` removes U+0020 only) |
 | `LIKE` | today's | `LIKE` with an `ESCAPE` clause whose character does not depend on `sql_mode` (`NO_BACKSLASH_ESCAPES`) |
 | date parts | today's | `YEAR`, `MONTH`, `DAY`, `DAYOFYEAR`, `DAYOFWEEK(x) - 1`, `HOUR`, `MINUTE`, `SECOND` (which drops the fraction, as C#'s `Second`) |
 | date truncation | `date_trunc` | `CAST(DATE(x) AS DATETIME(6))` |
 | at UTC | `x AT TIME ZONE 'UTC'` | `x` (a `datetime(6)` value is already UTC) |
 | set operations | today's | `UNION`, `UNION ALL`, `INTERSECT`, `EXCEPT`, each operand parenthesised |
-| `SUM`, `AVG` | today's casts | `CAST(COALESCE(SUM(x), 0) AS SIGNED)` for integer kinds, `AVG(CAST(x AS DOUBLE))` for an integer operand, `CAST(… AS DECIMAL(65,30))` for decimal |
+| `SUM`, `AVG` | today's casts | `CAST(COALESCE(SUM(x), 0) AS SIGNED)` for integer kinds, `AVG(CAST(x AS DOUBLE))` for an integer operand, `CAST(… AS DECIMAL(65,28))` for decimal |
 
 `Reads` and `ReadType` follow the driver's §3.6 table (amended by §3.10): a select-list value the driver cannot read
-in its derived type is cast to the kind's read type. `ParameterCast` is empty on MySQL: the binary protocol carries
+in its derived type is cast to the kind's read type, and a computed decimal in the outermost select list (a division,
+an `AVG`, which MySQL gives 30 fractional digits over a scale-30 operand) is cast to `DECIMAL(65,28)`. `ParameterCast` is empty on MySQL: the binary protocol carries
 each parameter's type, and the server converts it to the column's. The translator writes no `IN (subquery)` today, so
 MySQL's refusal of `LIMIT` in an `IN` subquery (error 1235, probe 05) cannot arise; a guard test pins that the
 writer never emits that form.
@@ -237,8 +267,15 @@ writer never emits that form.
 - `collection.Contains(x)` over a parameter becomes, on MySQL, an `IN` list whose length is the bucket size of the
   list at execution: the next power of two up to 1,024, then the next multiple of 1,024; the extra places repeat the
   last value. An empty list is `FALSE`. Nulls in the list and a nullable item give what LINQ to Objects gives (the
-  neutral `a24` row), as `= ANY` does on PostgreSQL. A statement whose placeholders would pass 65,535 (the server's
-  limit) throws `NotSupportedException` before any I/O naming the limit.
+  neutral `a24` row), as `= ANY` does on PostgreSQL. When padding alone would pass 65,535 placeholders (the server's
+  limit), the list's exact length is written instead (this refines decision 5); a statement whose unpadded
+  placeholders still pass 65,535 throws `NotSupportedException` before any I/O naming the limit. The same rule holds
+  for a `Contains` inside `ExecuteDeleteAsync`, the form the job store's purge sends.
+- Per-occurrence placeholders change what MySQL can prove equal: PostgreSQL sees `GROUP BY x / $1` and
+  `SELECT x / $1` as one expression, while MySQL sees two different `?` and may refuse the select item under
+  `ONLY_FULL_GROUP_BY` (1055), and likewise an `ORDER BY` expression against `DISTINCT` (3065). The first server task
+  probes it (Riskiest assumption); if MySQL refuses, such a key is projected in a derived table and grouped by its
+  column.
 - The shape cache keeps one translation; the MySQL text is finished at execution for the bucket sizes the arguments
   need and cached on the shape, keyed by its bucket sizes, so a query over one list of length 1 to 1,024 produces at
   most 11 statement texts (register row 6). The per-shape text cache holds at most 16 texts and evicts the least
@@ -255,11 +292,12 @@ writer never emits that form.
   never takes the single-statement path (`RunAloneAsync`): it runs as one batch inside the save's own transaction, so
   a failed `SELECT` rolls the insert back.
 - **Batches.** Each dependency level is one `DatabaseBatch`: one round trip per level, whatever the number of rows
-  (decision 10). The row-count checks read the driver's found rows (`Use Affected Rows` stays false; a connection
-  string that sets it true is refused by `UseMySql` naming the keyword, register row 7).
-- **Row version.** An insert writes the counter's value, 0 for a new entity, so it is not database-generated and has
-  no read-back. An update or delete of an entity with a client-bumped row version writes `Version = ?` (the original
-  value plus one, wrapping from `uint.MaxValue` to 0) and adds `AND Version = ?` (the original). The bumped value is
+  (decision 10). The row-count checks read the driver's found rows (`Use Affected Rows` stays false; both `UseMySql`
+  overloads refuse it, §3.2, register row 7).
+- **Row version.** An insert writes the property's own value (0 unless the application set one), so it is not
+  database-generated and has no read-back. An update of an entity with a client-bumped row version writes
+  `Version = ?` (the original value plus one, wrapping from `uint.MaxValue` to 0) and adds `AND Version = ?` (the
+  original); a delete adds only the condition, with no `SET`. The bumped value is
   carried as a read-back value is and applied to the tracker only after the commit, so a save that fails or is
   replayed by the retrying strategy writes the same original value again. A zero row count is a
   `DbUpdateConcurrencyException`, as for every token.
@@ -271,7 +309,10 @@ writer never emits that form.
   `InvalidOperationException` until `RollbackAsync` (register row 3).
 - **Retries.** The retrying strategy replays a save that failed with `IsTransient` (1213, 1205) outside a user
   transaction, as on PostgreSQL. MySQL's default isolation is `REPEATABLE READ`; the provider does not change it, and
-  the porting guide says so.
+  the porting guide says so. Inside a user transaction at that level `GetDatabaseValuesAsync` and `ReloadAsync` read
+  the transaction's snapshot, so the documented conflict loop (catch, reload, save again) never converges inside a
+  default-level transaction on MySQL; the porting guide says so and names the two remedies (roll back and repeat the
+  transaction, or begin it at `READ COMMITTED`), and a MySQL-only row proves the stale reload and the remedy.
 - **Driver row 20.** `Transactions.Deadlock_and_lost` (MySQL driver register row 20) runs its deadlock through a
   MySQL context's `SaveChangesAsync` instead of reproducing the save's statements (register row 15).
 
@@ -283,35 +324,68 @@ paging, ordering or joins. A keyed source over the target table itself runs with
 (probes 03 and 13, no optimizer hint needed). `ExecuteUpdateAsync` on an entity with a client-bumped row version adds
 the setter `Version = IF(Version = 4294967295, 0, Version + 1)` (probe 18). Counts are found rows.
 
+**Setter order.** MySQL evaluates a single-table `UPDATE`'s assignments left to right, each seeing the columns the
+earlier ones already assigned, and gives no order for a multi-table `UPDATE`; PostgreSQL gives every right-hand side
+the old row. So `SetProperty(x => x.A, x => x.B).SetProperty(x => x.B, x => x.A)` swaps on PostgreSQL and would write
+the old `B` into both columns on MySQL, with no error. On MySQL:
+
+- The direct form writes its setters in an order in which every setter that reads column X comes before the setter
+  that assigns X (a topological order over "reads X" before "assigns X"; setters with no such dependency keep the
+  caller's order). When no such order exists (a cycle, the swap above among them), the statement is refused before any
+  I/O with `NotSupportedException` naming both columns.
+- The keyed form is refused before any I/O, with the same exception naming both columns, whenever a setter reads a
+  column another setter assigns, since MySQL gives a multi-table `UPDATE` no order to rely on. A setter reading a
+  column of the source `s` is unaffected.
+- The row-version setter is written last, and it reads only its own column.
+- The first server task confirms the left-to-right rule on 8.4 and 9.7. `PORTING.md` names the rule.
+
 ### 3.8 Schema creation
 
 - `DatabaseSchema` gains whether DDL is transactional and the lock's acquire and release statements. PostgreSQL keeps
   its transaction and `pg_advisory_xact_lock`.
-- MySQL: `EnsureCreatedAsync` and `EnsureDeletedAsync` take `GET_LOCK('<name>', <seconds>)` on the rented connection
-  (the name `darkraise_schema_` plus a hash of the lock key, within MySQL's 64 characters), run their statements
-  without a transaction (DDL commits implicitly, register row 8), and `RELEASE_LOCK` in `finally`. The wait is the
+- MySQL: `EnsureCreatedAsync` and `EnsureDeletedAsync` take the same locks as `SchemaManager.AttemptAsync` does on
+  PostgreSQL, in the same order (one per named schema, then the tables' lock), each a `GET_LOCK('<name>', <seconds>)`
+  on the rented connection, run their statements without a transaction (DDL commits implicitly, register row 8), and
+  release them with `RELEASE_ALL_LOCKS()` in `finally`. A lock's name is `darkraise_schema_` plus a hash, within
+  MySQL's 64 characters, of the lock key and the database the unqualified tables resolve to (the connection's
+  `DATABASE()`): `GET_LOCK` names are server-wide, where PostgreSQL's advisory locks are per database, so without the
+  database every database holding the same model (each tenant's, each test's) would wait on one lock. The wait is the
   command timeout less one second (at least one second), and `-1` (no limit) when the command timeout is zero; a
   result of 0 or NULL throws `DatabaseTimeoutException` naming the lock and runs no DDL. The existing tables come from
   one `information_schema.TABLES` query over the model's schemas (`DATABASE()` for unqualified tables), matched with
-  the model's names ordinally when `lower_case_table_names` is 0 and case-insensitively otherwise (§3.2).
-- A statement that fails midway makes `EnsureCreatedAsync` drop the tables it created in that call (one
-  `DROP TABLE IF EXISTS` statement, which MySQL accepts for a parent and its child together, probe 14) before it
-  rethrows; tables that existed before the call are untouched. When that cleanup fails too (the usual case after a
-  broken connection), the original exception is rethrown and a Warning on the context's log names the tables left.
+  the model's names ordinally when `lower_case_table_names` is 0 and with `StringComparison.OrdinalIgnoreCase`
+  otherwise (§3.2); the matching function has a unit test for the values 0, 1 and 2.
+- A failure after the first DDL statement is classified as a lone statement written (never as a rolled-back
+  transaction): it makes `EnsureCreatedAsync` drop the tables it created in that call (one `DROP TABLE IF EXISTS`
+  statement, which MySQL accepts for a parent and its child together, probe 14) before it rethrows; tables that
+  existed before the call are untouched, and a schema created by the same call is not dropped (a schema is never
+  dropped). The cleanup runs with no cancellation token, bounded by the command timeout. When that cleanup fails too
+  (the usual case after a broken connection), the original exception is rethrown and a Warning on the context's log
+  names the tables left. Under the retrying strategy, a failure whose cleanup succeeded is replayed from an empty set;
+  one whose cleanup failed is not replayed, since the replay would only meet the refusal below, and its original
+  exception is thrown.
   A partial set (from that case or a process that died midway) is refused by the next call as PostgreSQL's is, with no
   DDL; on MySQL the refusal's message also gives the exact `DROP TABLE IF EXISTS …` text of the model's tables present,
   to run when they were left by an interrupted `EnsureCreatedAsync`. The provider does not resume a partial set: it
   cannot tell an interrupted creation from same-named tables of another application.
 - `ManageDatabase()`: the missing database is created, and dropped by `EnsureDeletedAsync`, from a connection naming
   no database. MySQL's `DROP DATABASE` does not refuse a database other sessions use (it waits for their metadata
-  locks); the porting guide says so, and the provider adds no check.
+  locks); the porting guide says so, and the provider adds no check. `EnsureDeletedAsync` keeps calling `ClearIdle()`
+  on the source before the drop.
 
 ### 3.9 Raw SQL
 
 `FromSql`, `FromSqlRaw`, `SqlQuery`, `SqlQueryRaw`, `ExecuteSql` and `ExecuteSqlRaw` work as on PostgreSQL, each hole a
 `?` parameter in text order (§3.5); the caller's own text is not rewritten, so a quoted identifier is the caller's
 (backticks on MySQL). A composed raw root is a derived table. `ExecuteSqlRawAsync` with no argument runs the text as a
-script (the driver's `COM_QUERY` path), with holes as one prepared statement.
+script (the driver's `COM_QUERY` path), with holes as one prepared statement. An array-valued hole is refused on
+MySQL before any I/O with the driver's message naming `IN (?, …)`.
+
+A raw read of a `DATETIME` column into a `DateTime` (`SqlQuery<T>`, a keyless `FromSql`, an unmapped class) gives
+`Kind` `Utc`, as a model read does. A `TIMESTAMP` column read into a `DateTime` keeps the driver's `Unspecified` when
+the reader exposes the column's server type; otherwise the porting guide says that a `TIMESTAMP` read by raw SQL
+carries the session time zone's wall clock. The plan settles which applies from the driver's `RowReader` and A29 tests
+it.
 
 ### 3.10 Driver amendment
 
@@ -326,42 +400,93 @@ cover the new reads. A `bool` property over an integer column holding 2 then rea
 `postgres` only in `BehaviourSuite.All`) are listed for `mysql-8.4` and `mysql-9.7`, over
 `UseDatabaseStorage(db => db.UseMySql(connectionString))` (register row 2). The store is changed only where it reads
 PostgreSQL's error codes (critic High 2): a missing table is SQLSTATE `42P01` or `42S02`, a missing column `42703` or
-`42S22`, a unique violation `23505` or MySQL error 1062 (SQLSTATE `23000`, through
-`DatabaseServerException.ErrorNumber`); its explicit transactions already ask for READ COMMITTED. Its README names
-MySQL beside PostgreSQL 14 and 18 and states the isolation rule for MySQL: the store's own transactions are READ
-COMMITTED, and its single statements run at the server's default (REPEATABLE READ by default), which the MySQL rows
-prove. A store row that fails on MySQL for any other reason stops the plan for the owner's ruling rather than changing
-the store's statements.
+`42S22`, a unique violation `23505` or `SqlState == "23000" && ErrorNumber == 1062` (through
+`DatabaseServerException.ErrorNumber`, so another server's error 1062 can never match once SQL Server exists); its
+explicit transactions already ask for READ COMMITTED (`DatabaseJobStorage.Purge.cs`, `.Writes.cs`).
+
+- **Isolation.** Every conditional write of the store is a direct-form statement by primary key (`JobStatements.cs`),
+  which InnoDB runs as a locking read of the newest row version, so a lost race is a row count of zero at
+  REPEATABLE READ too. The README names MySQL beside PostgreSQL 14 and 18 and states the rule: the store's own
+  transactions are READ COMMITTED, and its single statements run at the server's default (REPEATABLE READ by default).
+  Its sentence that a lost race under a raised default is "the server's serialization failure" is stated for
+  PostgreSQL only; for MySQL it says a deadlock (1213) is transient and is sent again when retries are on. The proof is
+  `Jobs_sixteen_fetchers_claim_each_job_once`, `Jobs_two_sweeps_return_each_abandoned_job_once` and
+  `Jobs_of_two_advances_with_one_expectation_one_wins` on both MySQL versions.
+- **Ids and collation** (owner decision 3). `RecurringJobs.Id` is a host-chosen string of up to 200 characters; under
+  MySQL's default `utf8mb4_0900_ai_ci` two ids that differ only in case or accents are one row, so the second upsert
+  replaces the first job's schedule. The store's model writes no collation; its README says ids compare under the
+  database's collation on MySQL and that a host needing ordinal ids creates the store's database with a binary default
+  collation; a MySQL-only store row pins both behaviours. The README also says the MySQL table shape is frozen from
+  this epic.
+- **Rows.** Every store row in `BehaviourSuite.All` is listed for MySQL except four that stay PostgreSQL-only with their
+  reasons: `Jobs_statements_change_the_rows_their_predicates_name`, `Jobs_bounded_reads_use_their_indexes` and
+  `Jobs_transactions_take_at_most_two_savepoints` (`JobStatementProbes`: they probe PostgreSQL statements and plans),
+  and `Jobs_a_purge_batch_is_one_read_committed_transaction` (it reads PostgreSQL's isolation setting). MySQL adds a
+  golden DDL row of the store's three tables and one row that proves, through `EXPLAIN`, that the bounded reads
+  (`OldestEnqueued`, `DueScheduled`, `ReadyForRetry`, `Abandoned`, the purge candidates) use their indexes.
+
+A store row that fails on MySQL for any other reason stops the plan for the owner's ruling rather than changing the
+store's statements.
 
 ### 3.12 The neutral behaviour suite
 
 - `tests/Darkraise.Data.Testing/Behaviour/Orm/` holds every ORM row that does not depend on a PostgreSQL feature,
-  compiled when either driver is built in. A `ServerScope` (abstract) gives a row its provider, its context options
-  (`Options<TContext>()`), `ExecuteAsync(sql)` for hand-written seeds, and `Ddl` texts per provider where a seed is
-  written by hand: PostgreSQL's is today's `SchemaScope` (a schema and its search path); MySQL's creates a database
-  under a random name with `DEFAULT COLLATE utf8mb4_0900_bin` (ruling 11) and drops it in `finally`.
+  compiled when either driver is built in. A `ServerScope` (abstract, taken with `await using`) gives a row its
+  provider, its context options (`Options<TContext>()`), its `DatabaseSource`, a way to build a second source with
+  stated options (a logger, sensitive logging, retries, a pool size), a read helper over a raw connection,
+  `ExecuteAsync(sql)` for hand-written seeds, and `Ddl` texts per provider where a seed is written by hand.
+  PostgreSQL's is today's `SchemaScope` (a schema and its search path); MySQL's creates a database named `drt_` plus 16
+  lower-case hexadecimal digits with `DEFAULT COLLATE utf8mb4_0900_bin` (ruling 11) and drops it in `finally`; a
+  schema a row names follows the same prefix. A row that asserts SQL text either holds one expected text per provider
+  through the scope, or is split into a PostgreSQL-only and a MySQL-only row. A neutral model's provider texts
+  (default SQL such as `now()` against `CURRENT_TIMESTAMP(6)`, column types) reach it through the context's
+  constructor; no public provider-name API is added.
+- **Grants.** The suite's user today holds privileges on `darkraise_test` only (`tools/data/mysql/init-8.4.sql`,
+  `MYSQL_DATABASE` in `compose.yml`). Both init scripts and the Windows `native-up` grant all privileges on databases
+  named `drt_` plus 16 hexadecimal digits and on `darkraise_sample`, through a wildcard database grant where both
+  versions accept it (wildcard grants are deprecated since 8.2) and otherwise through global privileges on these
+  throwaway servers.
+- **Connection collation.** The driver pins the connection collation to `utf8mb4_0900_ai_ci` (driver spec §3.2), and
+  a comparison with no column operand (two captured strings, a function of a parameter) or a `CAST(x AS CHAR)` takes
+  it, so ruling 11's binary scope does not by itself make every comparison compare like C#. The first server task
+  probes a parameter-to-parameter comparison and a `CAST … AS CHAR` compared with a column, on the binary scope and on
+  a `utf8mb4_general_ci` database; the README and the porting guide state the result; the dialect is not changed
+  unless a neutral row fails, and then the comparison is written with `COLLATE utf8mb4_0900_bin`.
+- **Isolation guard.** `BehaviourIsolationTests` scans `Behaviour/Orm` and `Behaviour/MySql` as well as
+  `Behaviour/Postgres`, accepts a `ServerScope` taken with `await using`, and convicts `SET GLOBAL`, `SET PERSIST`,
+  `CREATE USER` and a `CREATE DATABASE` outside the scope in MySQL rows; a leftover check for `drt_` databases runs
+  beside the schema one.
 - A seed table's PostgreSQL-only types get a MySQL counterpart in its MySQL DDL: `jsonb` → `json`, `citext` →
-  `varchar(…) COLLATE utf8mb4_0900_ai_ci`, an enum type → `ENUM(…)`. A row that tests a PostgreSQL-only behaviour
+  `varchar(…) COLLATE utf8mb4_0900_as_ci` (case-insensitive and accent-sensitive, as `citext` is), an enum type →
+  `ENUM(…)`. A row that tests a PostgreSQL-only behaviour
   (`xmin`, `citext` reads, the chain probes, PostgreSQL's raw SQL and DDL probes, the driver) stays in
   `Behaviour/Postgres` and is listed in `PostgresOnlyRows` with its reason; MySQL's own probes and differences
   (default collation, `DROP DATABASE`, the counter's raw-SQL blind spot, padding) go in `Behaviour/MySql`.
-- Each neutral row is registered for `postgres` and `mysql` in `BehaviourSuite.All`; an inventory guard fails when a
-  neutral row lacks either, or when an ORM row under `Behaviour/Postgres` is not in `PostgresOnlyRows` (A3).
-- The rows keep their names, so the xUnit and NativeAOT runs' results stay comparable (`Data runs agree`); the data
-  steps' `--minimum-expected-tests` and timeouts are raised for the grown suite.
+- Each neutral row is registered in `BehaviourSuite.All` through one helper that expands to the providers compiled in
+  (`DATA_DRIVER_POSTGRES`, `DATA_DRIVER_MYSQL`), so a single-provider build lists no row of the other provider and a
+  neutral row cannot be given one provider by hand; an inventory guard fails when a neutral row lacks either, or when
+  an ORM row under `Behaviour/Postgres` is not in `PostgresOnlyRows` (A3). `BehaviourRegistration` keeps refusing a
+  shared name (`BehaviourRows.Resolve` finds a row by name alone), and new MySQL-only rows keep the `Mysql_` prefix.
+- The rows keep their names, so the xUnit and NativeAOT runs' results stay comparable (`Data runs agree`, which needs
+  no change: both hosts build their rows from `BehaviourSuite.All`). The four `--minimum-expected-tests` values of the
+  data steps (two in `portable-tests.yml`, two in `ci.yml`) stay exact counts, raised to the grown suite; the `13` of
+  `data-aot-no-server` is raised if the epic adds server-less checks; timeouts are raised; `CLAUDE.md`'s suite counts
+  follow.
 
 ### 3.13 Sample, benchmarks, CI and the map check
 
 - **Sample.** `darkraise-data-sample --provider postgres|mysql` (default `postgres`); `DARKRAISE_SAMPLE_PROVIDER`
   alongside `DARKRAISE_SAMPLE_CONNECTION`. Its two raw SQL scenarios take the provider's text (identifiers quoted per
   provider). The Linux job's `Data sample (linux-x64)` step runs it against `mysql-8.4` and `mysql-9.7` after
-  PostgreSQL; each run must end on `11 scenarios passed` and leave no `darkraise_sample` database.
+  PostgreSQL; each run must end on `11 scenarios passed` and leave no `darkraise_sample` database, which `servers.py`
+  checks on MySQL (the runner may have no `mysql` client).
   `SampleUsageTests` keeps holding its uses to the porting guide.
 - **Benchmarks.** The Darkraise side of `data.mysql.orm.coldstart`, `.bykey`, `.list`, `.list-tracked`, `.page`,
   `.projection` and `.insert` (data-benchmark-rows register row 10): runners in `BenchCommand` over `UseMySql`, as the
   PostgreSQL ORM rows, against `efcore-bench`'s MySQL reference; the rows' `managed: pending` keys are removed and the
   tools tests that pin them updated. A `bench=true` dispatch records them in `tests/Darkraise.Benchmarks/results.jsonl`;
-  recorded, not gated (R42 is epic 29's), but a ratio above 2x on any row stops the plan for the owner's ruling.
+  recorded, not gated (R42 is epic 29's), but a ratio above 2x on any row stops the plan for the owner's ruling. The
+  dispatch can run only after the branch is pushed, so such a stop arrives at the end of the epic.
 - **Map check.** `tools/data/map_check.py` gains the matcher for `Darkraise.Data.Providers.MySql`: the `postgres`
   build holds nothing of it nor of `Darkraise.Data.Drivers.MySql`; the `mysql` build nothing of
   `Darkraise.Data.Providers.Postgres` or `Darkraise.Data.Drivers.Postgres`; the default build holds both providers
@@ -369,8 +494,11 @@ the store's statements.
 - **Windows dispatch** (decision 7). `tools/data/servers.py native-up --provider mysql --version 8.4|9.7 --zip FILE`
   starts a throwaway `mysqld` from a MySQL noinstall zip: `--initialize-insecure` into a fresh data directory beside
   the servers file, TLS from the test CA, the init script's users, a free port, and `lower_case_table_names` left at
-  Windows' default of 1, so the Windows rows exercise §3.8's case-insensitive matching; `native-down` stops it and
-  deletes the directory. `ci.yml`'s Windows job downloads the 8.4 and 9.7 zips (URLs and SHA-256 pinned in `tools/data/`,
+  Windows' default of 1, so the Windows rows exercise §3.8's case-insensitive matching. `mysqld` starts with
+  `--no-defaults` (the runner image has its own MySQL and option files) and `--mysqlx=OFF` (two servers would both
+  claim port 33060), as a process whose PID is recorded, never as a service; `native-down` ends its process tree and
+  deletes the directory. The zip's patch version equals the Linux image's; each pin holds the download URL and the
+  archive URL, and the SHA-256 decides. `ci.yml`'s Windows job downloads the 8.4 and 9.7 zips (pinned in `tools/data/`,
   checked before use, kept in the Actions cache), starts both beside the PostgreSQL cluster, adds their ids to
   `DARKRAISE_DATA_REQUIRE`, runs `Category=Database`, `data-aot` and the sample against them, and stops them; the
   `Installed server state` and `Installed server unchanged` steps also record any installed MySQL service and its
@@ -383,7 +511,17 @@ the store's statements.
   blind spot for writes outside the ORM, a schema as a database, non-transactional DDL, `DROP DATABASE` and other
   sessions, `REPEATABLE READ`, the strict `sql_mode` the provider requires,
   `varchar(255)` for an unbounded string in a key, index or foreign key, ordering and grouping of `TEXT` by the first `max_sort_length` bytes, `Max Auto
-  Prepare` against `max_prepared_stmt_count`, register row 10, and `DateTimeOffset` and fractional seconds, row 9).
+  Prepare` against `max_prepared_stmt_count`, register row 10, and `DateTimeOffset` and fractional seconds, row 9;
+  and the differences this design creates: `TimeSpan` limited to ±838:59:59 where PostgreSQL's `interval` is not; an
+  identity only on a sole integer primary key; a database-generated key that is not `AUTO_INCREMENT` refused, so a
+  server-generated `Guid` key must be generated by the application; the row version not bumped by the server's own
+  `ON DELETE SET NULL` or cascade; the bulk-update setter order rule of §3.7; 65,535 placeholders per statement, so a
+  `Contains` list above that is split by the application; an integer division by zero returning NULL; `char(n)`
+  losing trailing spaces; `DROP DATABASE` leaving other sessions without a default database (1046) until they
+  reconnect; `Trim()` running a regular expression; strings above 16,383 characters and byte arrays above 65,535
+  bytes stored unbounded, with the row-size limit; InnoDB's 3,072-byte key limit; the stale reload inside a
+  `REPEATABLE READ` transaction and its remedies (§3.6); the connection collation's effect on comparisons without a
+  column (§3.12); the `sql_mode` check's blind spots (§3.2)).
 - `CLAUDE.md`: the provider in the Data module entry and the namespace list, `UseMySql` in the jobs sample comment,
   the sample's MySQL runs and the Windows MySQL servers in the CI paragraph, the new suite counts.
 - Registers: this epic's register rows; programme register row 21; data-benchmark-rows row 10's MySQL ORM half;
@@ -393,47 +531,51 @@ the store's statements.
 ## Acceptance
 
 A1. [test, high] `UseMySql(connectionString)` and `UseMySql(source)` give a context that saves and queries on MySQL; every `UseMySql` call with one connection string shares one `MySqlSource`, and a context never disposes a source the application passed.
-A2. [test, high] Every row under `Behaviour/Orm` passes against `postgres-14`, `postgres-18`, `mysql-8.4` and `mysql-9.7`, under xUnit (`BehaviourSuiteTests`) and under the NativeAOT app `darkraise-data-tests`, and the two runs report the same totals (`Data runs agree`).
+A2. [test, high] Every row under `Behaviour/Orm` passes against `postgres-14`, `postgres-18`, `mysql-8.4` and `mysql-9.7`, under xUnit (`BehaviourSuiteTests`) and under the NativeAOT app `darkraise-data-tests`, and the two runs report the same totals (`Data runs agree`); the set of row names per PostgreSQL server after the move equals the set before it plus the rows the epic adds, by name.
 A3. [test, neg, high] The inventory guard fails when a neutral row is not registered for both `postgres` and `mysql`, or when an ORM row left under `Behaviour/Postgres` is not in `PostgresOnlyRows` with a reason.
-A4. [test, neg, high] No expected SQL text of an existing PostgreSQL unit test is edited by the epic, and every such test passes.
+A4. [test, neg, high] Every existing PostgreSQL unit test passes, and the distinct command texts one `postgres-18` behaviour-suite run sends, captured through the context log before the first dialect change and after the last, are equal as sets (both lists kept as the task's evidence); that no expected text was edited is a diff check at that task's review.
 A5. [test, high] `EnsureCreatedAsync` on MySQL writes each column type of §3.3's table, `AUTO_INCREMENT` identities, keys, indexes and foreign keys (a golden DDL row, as PostgreSQL's a18).
-A6. [test, high] An unbounded string or byte-array property that is in a key, an index or a foreign key gets `varchar(255)` or `varbinary(255)` on MySQL, any other unbounded one `longtext` or `longblob`, and `HasMaxLength(n)` gives `varchar(n)` or `varbinary(n)` in both cases.
-A7. [test, neg, high] On MySQL, an identity on a non-integer property, on a column that is not the primary key's only column, or on two properties of one entity, a non-`AUTO_INCREMENT` database-generated key, a `timestamp` column type, a collation on a non-string property, a foreign key whose string column's collation differs from its principal's, and a key or index over 3,072 bytes each fail model building naming the properties or the index, before any statement.
-A8. [test, high] `UseCollation` on a property writes `COLLATE` for that column on both providers, `ModelBuilder.UseCollation` for every string column without its own, and a model with neither writes no `COLLATE`.
+A6. [test, high] An unbounded string or byte-array property that is in a key, an index or a foreign key gets `varchar(255)` or `varbinary(255)` on MySQL, any other unbounded one `longtext` or `longblob`, and `HasMaxLength(n)` gives `varchar(n)` up to 16,383 characters and `varbinary(n)` up to 65,535 bytes, `longtext` and `longblob` above them.
+A7. [test, neg, high] On MySQL, an identity on a non-integer property, on a column that is not the primary key's only column, or on two properties of one entity, a non-`AUTO_INCREMENT` database-generated key, a `timestamp` column type, a collation on a non-string property, a foreign key whose string column and principal column both have a collation and they differ, and a row version with a refused configuration each fail model building naming the properties, before any statement; a row version with `HasColumnName` is accepted.
+A8. [test, high] `UseCollation` on a property writes `COLLATE` for that column on both providers, `ModelBuilder.UseCollation` for every string column without its own, and a model with neither writes no `COLLATE`; on MySQL a foreign-key string column with no collation under a principal column with one takes the principal's collation in the DDL.
 A9. [test, high] On a MySQL database with the server's default collation, `Where(p => p.Name == "bob")` returns a row whose name is `"Bob"`; on a column with `UseCollation("utf8mb4_0900_bin")` it does not.
 A10. [test, high] A `DateTime` of `Kind` `Local` or `Unspecified` saved to a default `datetime(6)` column on MySQL is refused before any I/O, and every `DateTime` read back through the model has `Kind` `Utc`.
-A11. [test, high] Every scalar kind round-trips through save, `FindAsync` and a query on MySQL, `Guid` under both `GuidFormat` values (store type `char(36)` or `binary(16)`), `decimal` at 28 significant digits, `DateTimeOffset` as its UTC instant with offset zero.
-A12. [test, high] A `uint` row version on MySQL is `int unsigned NOT NULL DEFAULT 0`; each save of a change writes the next value (wrapping from `uint.MaxValue` to 0) with no extra round trip; a concurrent change makes the second save throw `DbUpdateConcurrencyException`; `ExecuteUpdateAsync` bumps it.
+A11. [test, high] Every scalar kind round-trips through save, `FindAsync` and a query on MySQL, `Guid` under both `GuidFormat` values (store type `char(36)` or `binary(16)`), `decimal` at 28 significant digits, `DateTimeOffset` as its UTC instant with offset zero; an integer property over an unsigned column reads its value, arithmetic over it with a negative difference returns C#'s value, and a `bigint unsigned` value above `long.MaxValue` fails the read naming the column.
+A12. [test, high] A `uint` row version on MySQL is `int unsigned NOT NULL DEFAULT 0`; each save of a change writes the next value (wrapping from `uint.MaxValue` to 0) with no extra round trip; a concurrent change makes the second save throw `DbUpdateConcurrencyException`; `ExecuteUpdateAsync` bumps it; an insert writes the property's own value with no read-back, and a delete writes no `SET`.
 A13. [test, neg, high] A raw SQL update that leaves the MySQL counter unchanged is not detected by the next save (the documented blind spot), and the porting guide names it.
 A14. [test, high] A save of a graph whose principals have `AUTO_INCREMENT` keys and whose dependents reference them succeeds on MySQL with one round trip per dependency level, the dependents holding the generated keys, and a column with a database default not written holds the database's value afterwards, a `longtext` column with `HasDefaultValueSql` among them; a lone insert with a read-back whose `SELECT` fails commits no row.
 A15. [test, neg, high] A `SaveChangesAsync` on MySQL that fails on its last statement outside a user transaction commits none of its rows, and a row-versioned entity in it keeps its original version in the tracker.
 A16. [test, high] Inside a user transaction on MySQL, a save that fails on a constraint leaves the transaction usable and the next save commits; a save ended by a deadlock throws `DbUpdateException`, and the transaction then refuses every command with `InvalidOperationException` until `RollbackAsync`.
 A17. [test, high] Under the retrying strategy, a MySQL save outside a user transaction that hits a deadlock is replayed and succeeds, also when it updates a row-versioned entity, which ends one version above its original.
-A18. [test, high] `Contains` over lists of lengths 0 to 1,024, with and without nulls, over nullable and non-nullable columns, returns what LINQ to Objects returns on MySQL, and the lengths 1 to 1,024 produce at most 11 distinct statement texts; a query with two lists returns the LINQ to Objects rows.
+A18. [test, high] `Contains` over lists of lengths 0 to 1,024, with and without nulls, over nullable and non-nullable columns, returns what LINQ to Objects returns on MySQL, and the lengths 1 to 1,024 produce at most 11 distinct statement texts; a query with two lists returns the LINQ to Objects rows; a list whose padding alone would pass 65,535 placeholders is written at its exact length; a `Contains` inside `ExecuteDeleteAsync` deletes the LINQ to Objects rows.
 A19. [test, neg, high] A MySQL query whose padded lists would need more than 65,535 placeholders throws `NotSupportedException` naming the limit before any I/O.
 A20. [test, high] A captured value used twice in one MySQL query is bound at each occurrence and the query returns the LINQ to Objects rows.
-A21. [test, high] On MySQL an integer division returns C#'s truncated value, `Sum` and `Average` over integer columns return C#'s values and types, and a projected comparison (`Select(p => p.Age > 30)`) reads as `bool`.
+A21. [test, high] On MySQL an integer division returns C#'s truncated value, `Sum` and `Average` over integer columns return C#'s values and types, a projected comparison (`Select(p => p.Age > 30)`) reads as `bool`, and a decimal division and a decimal `Average` with a non-terminating result return C#'s values to 28 digits without an `InvalidCastException`.
 A22. [test, high] The MySQL driver reads an `INT` or `BIGINT` column through its `Boolean` getter in both protocols (0 false, any other value true), and the `data-mysql-values` fuzz target covers the new reads.
-A23. [test, high] `ExecuteUpdateAsync` and `ExecuteDeleteAsync` in their direct and keyed forms (a source with `OrderBy` and `Take` over the target table) change the rows and return the counts PostgreSQL returns for the same seed.
+A23. [test, high] `ExecuteUpdateAsync` and `ExecuteDeleteAsync` in their direct and keyed forms (a source with `OrderBy` and `Take` over the target table) change the rows and return the counts PostgreSQL returns for the same seed; on MySQL a direct update whose setters chain (one reads a column another assigns, with no cycle) leaves the rows PostgreSQL leaves, a swap of two columns is refused before any I/O with `NotSupportedException` naming both columns, and a keyed update with a setter that reads a column another setter assigns is refused the same way.
 A24. [test, high] `EnsureCreatedAsync` on MySQL creates every model table, index and foreign key, a second call runs no DDL and returns false, and two concurrent calls both complete, one true and one false; while another session holds the schema lock past the command timeout, the call throws `DatabaseTimeoutException` naming the lock and runs no DDL.
-A25. [test, neg, high] When a MySQL `CREATE` fails midway, `EnsureCreatedAsync` drops the tables it created in that call before rethrowing and leaves every table that existed before the call; when the connection breaks midway, the next call refuses the partial set with no DDL and its message holds the `DROP TABLE IF EXISTS` text of the tables present.
+A25. [test, neg, high] When a MySQL `CREATE` fails midway (a bad default in the second table), `EnsureCreatedAsync` drops the tables it created in that call before rethrowing and leaves every table that existed before the call; for a user that holds `CREATE` and not `DROP` on the scope's database, the cleanup is denied, the original exception is thrown, a Warning names the tables left, and the next call refuses the partial set with no DDL and a message holding the `DROP TABLE IF EXISTS` text of the tables present; a partial set made by hand-written DDL is refused the same way.
 A26. [test, high] With `ManageDatabase()` a missing MySQL database is created with its tables and dropped by `EnsureDeletedAsync`; without it neither call creates or drops a database.
 A27. [test, high] A table mapped with a schema on MySQL is created in that database, created if missing, and `EnsureDeletedAsync` never drops the database.
 A28. [test, high] A convention name over 64 characters is shortened on MySQL, an explicit one fails before any statement with a message naming MySQL's 64 characters, and PostgreSQL's message names its 63 bytes.
-A29. [test, high] `FromSql`, `FromSqlRaw`, `SqlQuery`, `ExecuteSqlAsync` and `ExecuteSqlRawAsync` send each hole as a `?` parameter in text order on MySQL; a composed raw root returns what LINQ to Objects returns; `ExecuteSqlRawAsync` with no argument runs a two-statement script.
-A30. [test, neg, high] An equality, grouping or `DISTINCT` on a MySQL `json` column, and `Trim` of two or more characters on MySQL, each fail translation before any I/O, naming the column or MySQL.
-A31. [test, high] `JobStorageContract.Cases` and the store's own server rows pass against `mysql-8.4` and `mysql-9.7` through `UseDatabaseStorage(db => db.UseMySql(…))`; over tables of the same names without the claim columns the store throws its documented `InvalidOperationException` on MySQL as on PostgreSQL; the store's changes are confined to its error-code checks and README.
+A29. [test, high] `FromSql`, `FromSqlRaw`, `SqlQuery`, `ExecuteSqlAsync` and `ExecuteSqlRawAsync` send each hole as a `?` parameter in text order on MySQL; a composed raw root returns what LINQ to Objects returns; `ExecuteSqlRawAsync` with no argument runs a two-statement script; an array-valued hole is refused before any I/O naming `IN (?, …)`; a raw read of a `DATETIME` column gives `Kind` `Utc`, and a `TIMESTAMP` column read raw behaves as §3.9 settles.
+A30. [test, neg, high] An equality, grouping or `DISTINCT` on a MySQL `json` column fails translation before any I/O naming the column; `Trim()` on MySQL removes the characters C#'s `Trim()` removes (the seed's tab, line feed and U+3000 among them).
+A31. [test, high] `JobStorageContract.Cases` and the store's own server rows pass against `mysql-8.4` and `mysql-9.7` through `UseDatabaseStorage(db => db.UseMySql(…))`; over tables of the same names without the claim columns the store throws its documented `InvalidOperationException` on MySQL as on PostgreSQL; the store's changes are confined to its error-code checks and README; a golden DDL row of the store's three tables and an `EXPLAIN` row of its bounded reads pass on MySQL; two recurring ids that differ only in case are one row under the default collation and two under a binary one; the four rows §3.11 names stay PostgreSQL-only with their reasons.
 A32. [test, high] The map check passes only when the `postgres` NativeAOT build holds nothing of `Darkraise.Data.Providers.MySql` or `Darkraise.Data.Drivers.MySql`, the `mysql` build nothing of `Darkraise.Data.Providers.Postgres` or `Darkraise.Data.Drivers.Postgres`, and the default build holds both providers.
 A33. [test, high] In the Linux job `darkraise-data-sample --provider mysql` ends on `11 scenarios passed` against `mysql-8.4` and `mysql-9.7` and leaves no `darkraise_sample` database.
 A34. [test, high] A `bench=true` dispatch runs the seven `data.mysql.orm.*` rows against `efcore-bench`'s MySQL reference and records them in `results.jsonl`, the rows carry no `managed` key, and the tools tests pass.
 A35. [test, medium] A `windows=true` dispatch starts MySQL 8.4 and 9.7 from pinned zips, runs `Category=Database` and `darkraise-data-tests` against them with equal counts, runs the sample against them, and fails if an installed MySQL service or its configuration changed. Q: are two pinned noinstall zips (about 300 MB each, cached) per Windows dispatch acceptable, or should Windows run MySQL 8.4 only?
 A36. [test, high] `src/Darkraise/Data/README.md` has a MySQL provider section whose sample equals a `// README:` test body that passes against `mysql-8.4`.
-A37. [demo, high] `PORTING.md` names each MySQL difference listed in §3.14 (the `varchar(255)` rule and strict `sql_mode` among them), and `CLAUDE.md` names the provider, its namespace and the MySQL CI runs.
-A38. [test, neg, high] With sensitive logging off, a failed MySQL save's exception and log carry no parameter value; with it on, they carry the value (as PostgreSQL's a21).
+A37. [demo, high] `PORTING.md` names each MySQL difference listed in §3.14 (the `varchar(255)` rule, strict `sql_mode`, the setter order and the stale reload among them), and `CLAUDE.md` names the provider, its namespace and the MySQL CI runs.
+A38. [test, neg, high] With sensitive logging off, a failed MySQL save's exception and log carry no parameter value; with it on, they carry the value (as PostgreSQL's a21); when the server ends the session inside a context transaction with logging on, disposal does not throw and the log shows no `ROLLBACK` that was not sent.
 A39. [test, high] `Transactions.Deadlock_and_lost` runs its deadlock through a MySQL context's `SaveChangesAsync`.
-A40. [test, neg, high] A connection string with `Use Affected Rows=true` is refused by `UseMySql` naming the keyword, before any I/O.
-A41. [test, neg, high] With the server's global `sql_mode` set to `''` (restored in `finally`), a context on a new MySQL source throws `InvalidOperationException` naming `sql_mode` before its first save writes anything, and no row is stored.
-A42. [test, high] Against a MySQL server with `lower_case_table_names=1` (the Windows dispatch's), a second `EnsureCreatedAsync` returns false and runs no DDL for a model whose table names hold capitals.
+A40. [test, neg, high] `Use Affected Rows=true` is refused naming the keyword, before any I/O, by `UseMySql(string)` in a connection string and by `UseMySql(MySqlSource)` in the source's options.
+A41. [test, neg, high] On a source built with `Maximum Pool Size=1;Connection Reset=false` whose one connection ran `SET SESSION sql_mode=''`, a context through `UseMySql(source)` throws `InvalidOperationException` naming `sql_mode` before its first save writes anything, and no row is stored; no global setting changes. A unit test of the flag check passes `STRICT_ALL_TABLES` alone and fails a mode with neither flag; a refused source is checked again on its next operation.
+A42. [test, high] Listed for every MySQL server and asserting only where the server reports `lower_case_table_names` other than 0 (the Windows dispatch's and the dev host's probe container): a second `EnsureCreatedAsync` returns false and runs no DDL for a model whose table names hold capitals.
+A43. [test, high] On MySQL, inside a user transaction at the default `REPEATABLE READ`, `ReloadAsync` after a concurrency conflict returns the transaction's snapshot and the next save fails again; begun at `READ COMMITTED`, the reload sees the other session's row and the save succeeds.
+A44. [test, neg, high] A guard fails when a string literal in a provider-neutral file of `src/Darkraise/Data` names a database product (the job store's pinned log line excepted).
+A45. [test, neg, high] `BehaviourIsolationTests` fails on a row under `Behaviour/Orm` or `Behaviour/MySql` that runs `SET GLOBAL`, `SET PERSIST`, `CREATE USER` or a `CREATE DATABASE` outside its scope, and on a `drt_` database left after a run.
+A46. [test, high] Two concurrent `EnsureCreatedAsync` calls for one model in two different MySQL databases do not wait on each other's schema lock.
 
 ## Riskiest assumption
 
@@ -468,7 +610,27 @@ were):
 Still unverified — the plan's first server task verifies it: grouped selects with `HAVING`, grouped subqueries and
 per-group elements under `ONLY_FULL_GROUP_BY`, collection projections and split-query includes, and the date-part
 forms, each as a MySQL probe row (as PostgreSQL's `GroupingProbes`) on both versions, before the neutral suite is
-moved. A form MySQL refuses stops the plan for a ruling.
+moved. The same task also probes, each with its fallback if MySQL refuses:
+
+- a group key, a `DISTINCT` ordering and a `HAVING` that hold a captured value (per-occurrence placeholders, §3.5;
+  fallback: project the key in a derived table and group by its column);
+- a derived table whose select list holds two columns of one name (MySQL error 1060; PostgreSQL accepts it;
+  fallback: the writer aliases duplicate names in a derived table);
+- every paging form the translator writes, since MySQL's `LIMIT` takes only a literal or a placeholder and refuses a
+  negative value (`Querying.Negative_paging` is a candidate neutral row; fallback: refuse before any I/O);
+- `DateTime.MinValue`, `DateOnly.MinValue` and their maxima, outside MySQL's documented range of year 1000 to 9999
+  (fallback: the porting guide names the range and the binder refuses a value outside it before any I/O);
+- an integer division by zero, which returns NULL where PostgreSQL fails (the porting guide names it);
+- the left-to-right `UPDATE` assignment rule of §3.7, on both versions;
+- `REGEXP_REPLACE` for `Trim()` on the seed's tab, line feed and U+3000, under `utf8mb4_0900_bin` (§3.4);
+- the result scale of a decimal division and a decimal `AVG` over `decimal(65,28)` (§3.3);
+- a parameter-to-parameter string comparison and a `CAST … AS CHAR` compared with a column, on the binary scope and on
+  a `utf8mb4_general_ci` database (§3.12).
+
+The task also starts, by hand on the dev host, one MySQL 8.4 container initialised with `--lower-case-table-names=1`
+(the value is accepted on Linux and fixed at initialisation) and runs the probe rows against it, and the neutral suite
+runs against it once after the move, so a case failure is not first seen in the Windows dispatch. A form MySQL refuses
+with no fallback stated here stops the plan for a ruling.
 
 ## Critic findings
 
@@ -496,3 +658,76 @@ Architecture critic (`dforge:judge-opus`, 2026-12-10): 0 Blocker, 4 High, 7 Medi
 - [Nit] Widening the driver's `Boolean` getter hides `bool`-over-`int` mismatches: kept — a provider-only read path
   would need a cast MySQL lacks (no `CAST … AS TINYINT`); §3.10 names the effect in the driver README.
 - [Nit] A35 carries an open question: settled at the spec review.
+
+## Review rulings
+
+Fable spec review round 1 (`dforge:judge-fable`, 2026-12-10): 48 rulings, 2 undecided, open 1 Blocker and 0 High;
+report `.dforge/spec-review-2026-12-10-data-mysql-provider-design-1-report.md`. Every ruling is applied in the
+sections named.
+
+- [Blocker] Bulk-update setter order: MySQL assigns left to right (multi-table: no order) — the direct form orders
+  setters so a read of X precedes the assignment of X, a cycle and a keyed cross-read are refused before any I/O
+  naming both columns, the row version is last; §3.7, A23, porting guide.
+- Critic High 1 (`sql_mode`) holds — only a passing check is cached; the README names the check's blind spots; §3.2.
+- [Medium] A41 changed no global: a one-connection source with a session `sql_mode=''`, plus a unit test of the flags.
+- [Medium] `Use Affected Rows` is refused by both `UseMySql` overloads; §3.2, A40.
+- Critic High 2 (job store) holds — single-statement writes by key are safe at REPEATABLE READ; the README's
+  serialization-failure sentence is PostgreSQL's, MySQL's names deadlock 1213 as transient; §3.11.
+- [Medium] The unique-violation check is SQLSTATE `23000` and error 1062 together; a neutral classification is out of
+  scope (§2).
+- [Medium] Job ids compare under the database collation on MySQL; README and a MySQL row pin it; shape frozen; §3.11.
+- [Medium] Four store rows stay PostgreSQL-only with reasons; MySQL adds a golden DDL row and an `EXPLAIN` row; §3.11,
+  A31.
+- Critic High 3 (non-transactional DDL) holds — cleanup has no cancellation token, a created schema is not dropped, a
+  failed cleanup is not replayed; §3.8.
+- [Medium] A25 tests the failed cleanup with a user lacking `DROP`, and the partial set with hand-written DDL.
+- Critic High 4 (`lower_case_table_names`) holds — `OrdinalIgnoreCase`, a unit test for 0, 1, 2; A42 listed on every
+  MySQL server; §3.8.
+- [Medium] A dev-host MySQL 8.4 container at `lower_case_table_names=1` runs the probes and the moved suite once;
+  Riskiest assumption.
+- [Medium] `Decimal` is `decimal(65,28)` as store, written, read and cast type; computed decimals are cast; §3.3, §3.4,
+  A21.
+- [Medium] `Trim()` is `REGEXP_REPLACE` with C#'s set; the "two or more characters" clause is removed; §3.4, A30.
+- [Medium] Per-occurrence placeholders and `ONLY_FULL_GROUP_BY`: probed, with a derived-table fallback; §3.5.
+- [Medium] Probes added: duplicate column names in a derived table, paging forms, `DateTime` and `DateOnly` extremes,
+  integer division by zero; Riskiest assumption (the fallbacks are this session's, stated there).
+- [Medium] Connection collation `utf8mb4_0900_ai_ci` affects column-less comparisons: probed and documented, the
+  dialect changed only if a neutral row fails; §3.12.
+- [Medium] Grants on `drt_` databases and `darkraise_sample` in both init scripts and `native-up`; §3.12.
+- [Medium] `BehaviourIsolationTests` covers the new folders and MySQL's server-wide statements; §3.12, A45.
+- [Medium] `ServerScope` exposes a source, a second source, a read helper; SQL-text rows hold per-provider texts or
+  split; no provider-name API; §3.12.
+- [Medium] Neutral rows register through one helper over the compiled providers; names stay unique; A2 compares name
+  sets; §3.12.
+- [Medium] A4 is proven by equal command-text captures around the hook refactor, which lands first; §3.4.
+- [Medium] Provider-neutral messages naming PostgreSQL are listed and guarded; §3.1, A44.
+- [Medium] `ContextLog.cs` reads the driver's connection state for a broken session; §3.1, A38.
+- [Medium] A foreign-key column without a collation takes its principal's; only two differing collations fail; §3.3,
+  A7, A8.
+- [Medium] The 3,072-byte key check is removed (out of scope, §2); the porting guide names the limit; §3.3, A7.
+- [Medium] `HasMaxLength` above 16,383 characters or 65,535 bytes maps to `longtext` or `longblob`; §3.3, A6.
+- [Medium] Unsigned store types accepted through the signed getter, arithmetic cast to `SIGNED`; §3.3, A11.
+- [Medium] Raw `DATETIME` reads are `Utc`; a raw `TIMESTAMP` read is settled by the plan from `RowReader`; §3.9, A29.
+- [Medium] REPEATABLE READ reload inside a user transaction is stale: porting guide and a MySQL row; §3.6, A43.
+- [Medium] The porting list gains the differences this design creates; §3.14, A37.
+- [Medium] The schema lock's name includes `DATABASE()`; §3.8, A46.
+- [Nit] Locks per schema then tables, `RELEASE_ALL_LOCKS()`, a post-DDL failure classified as a lone statement; §3.8.
+- [Nit] `ManageDatabase` reported through the provider's own member; `ClearIdle()` before the drop; §3.2, §3.8.
+- [Nit] Padding that alone passes 65,535 writes the exact length; `Contains` in `ExecuteDeleteAsync`; §3.5, A18.
+- [Nit] Row version: insert writes the property's value, delete has no `SET`, `HasColumnName` accepted; §3.3, §3.6,
+  A12, A7.
+- [Nit] An array-valued raw SQL hole is refused naming `IN (?, …)`; §3.9, A29.
+- [Nit] `citext`'s counterpart is `utf8mb4_0900_as_ci`; §3.12.
+- [Nit] Windows `mysqld`: `--no-defaults`, `--mysqlx=OFF`, a recorded PID, the Linux image's patch version, the
+  SHA-256 deciding; §3.13.
+- [Nit] The sample's leftover-database check on MySQL is `servers.py`'s; §3.13.
+- [Nit] The four `--minimum-expected-tests` values stay exact counts, `13` raised only with new server-less checks;
+  §3.12.
+- Stands: §3.11's isolation claim, proven by the three named concurrency rows on both MySQL versions.
+- Stands: decision 12 (the `Boolean` getter reads any integer).
+- Stands: decisions 9, 10 and 13.
+- Stands: §3.4's precedence hook, required (`a = b LIKE c`); one level for comparison, `IS`, `LIKE`, `IN`; a unit
+  test per pair.
+- Stands: §3.13's map check and NativeAOT proof, as long as no provider-neutral type names a provider type.
+- Stands: §3.13's benchmarks, recorded and not gated; the dispatch runs after the push, so a stop arrives at the end.
+- Acceptance ratings: A35 is the only row below `high`, asked at the spec review; A37 stays `[demo]`.
