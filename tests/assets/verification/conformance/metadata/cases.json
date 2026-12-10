@@ -7743,6 +7743,7 @@
         "MPImage1:MPImageType",
         "MPImage2:DependentImage1EntryNumber",
         "MPImage2:DependentImage2EntryNumber",
+        "MPImage2:MPImage2",
         "MPImage2:MPImageFlags",
         "MPImage2:MPImageFormat",
         "MPImage2:MPImageLength",
@@ -8227,7 +8228,7 @@
         "MPImage1:MPImageLength": {
           "desc": "MP Image Length",
           "id": 4,
-          "val": 13163
+          "val": 13161
         },
         "MPImage1:MPImageStart": {
           "desc": "MP Image Start",
@@ -8270,7 +8271,7 @@
         "MPImage2:MPImageStart": {
           "desc": "MP Image Start",
           "id": 8,
-          "val": 13163
+          "val": 13161
         },
         "MPImage2:DependentImage1EntryNumber": {
           "desc": "Dependent Image 1 Entry Number",
@@ -8281,6 +8282,11 @@
           "desc": "Dependent Image 2 Entry Number",
           "id": 14,
           "val": 0
+        },
+        "MPImage2:MPImage2": {
+          "desc": "MP Image 2",
+          "id": "MPImage2",
+          "val": "base64:/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAUDBAQEAwUEBAQFBQUGBwwIBwcHBw8LCwkMEQ8SEhEPERETFhwXExQaFRERGCEYGh0dHx8fExciJCIeJBweHx7/2wBDAQUFBQcGBw4ICA4eFBEUHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh7/wAARCAAgACADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwD5x07R+ny10mnaR0+Wt7TtI6fLXSado/T5a1pVT18kzvbUwtO0fp8tVfiJpH/FPW3y/wDL2v8A6A9emadpHT5aq/ETR/8Ainrb5P8Al7X/ANAeveymr/tUPU+3zjO/+ELEa/Z/yH6dpHT5K6TTtI6fLW9p2kdPlrpNO0jp8lfI0qp/NWSZ3tqYWnaP0+WqvxE0j/inrb5P+Xtf/QHr0zTtI6fLVH4m6dHb+GIJZBhRdr25J2PwK9jAYunQrRq1ZKMY6tvZI+4zfOm8jxCT+z+qP//Z"
         },
         "ICC_Profile:SHA256": "3e779f1d1fb4a19c995f0277d4649bac5eb2ae0c49a82b598d28ba0551d791ff"
       },
