@@ -47,7 +47,13 @@ public static class ConformanceRunner
 
         try
         {
-            string[] files = [row.Input, .. row.Reference is null ? [] : new[] { row.Reference }, .. row.Frames ?? []];
+            string[] files =
+            [
+                row.Input,
+                .. row.Reference is null ? [] : new[] { row.Reference },
+                .. row.Frames ?? [],
+                .. row.SubImages ?? [],
+            ];
             foreach (var file in files)
             {
                 string path = Path.Combine(formatDirectory, file);
@@ -110,6 +116,11 @@ public static class ConformanceRunner
         {
             using var frameSource = ByteSource.FromFile(Path.Combine(formatDirectory, row.Input));
             return FramesDisagreement(registry, frameSource, row, formatDirectory, tolerance);
+        }
+        if (decodeRow && row.SubImages is not null)
+        {
+            using var subSource = ByteSource.FromFile(Path.Combine(formatDirectory, row.Input));
+            return SubImagesDisagreement(registry, subSource, row, formatDirectory, tolerance);
         }
         string? tupleType = null;
         PixelBuffer? reference = decodeRow
@@ -209,6 +220,44 @@ public static class ConformanceRunner
         {
             frames.Dispose();
         }
+    }
+
+    // Frame i decoded alone through Decode against SubImages[i], and Identify's frame count against the list's.
+    private static string? SubImagesDisagreement(
+        CodecRegistry registry,
+        IByteSource source,
+        ConformanceCase row,
+        string formatDirectory,
+        ToleranceSpec tolerance
+    )
+    {
+        ImageInfo identified;
+        try
+        {
+            identified = registry.Identify(source);
+        }
+        catch (FileFormatException ex) when (ex is not CodecFaultException)
+        {
+            return $"refused where the reference decoded: {ex.GetType().Name}: {ex.Message}";
+        }
+        if (identified.FrameCount != row.SubImages!.Count)
+            return $"Identify reports {identified.FrameCount} frames where the reference has {row.SubImages.Count} sub-images";
+        for (int i = 0; i < row.SubImages.Count; i++)
+        {
+            using var buffer = new BufferSink();
+            ImageInfo info = registry.Decode(
+                source,
+                new DecodeRequest { Frame = i },
+                new ConvertingSink(buffer, PixelFormat.Rgba16)
+            );
+            using var decoded = buffer.TakeBuffer();
+            var reference = PamFile.Read(Path.Combine(formatDirectory, row.SubImages[i]), out _);
+            if (Compare(ToTesting(decoded), reference, tolerance) is { } diff)
+                return $"sub-image {i}: {diff}";
+            if (Agreement(identified, info, $"Decode of frame {i}") is { } disagreement)
+                return disagreement;
+        }
+        return null;
     }
 
     private static string? WarningsDisagreement(ConformanceCase row, ImageInfo info)

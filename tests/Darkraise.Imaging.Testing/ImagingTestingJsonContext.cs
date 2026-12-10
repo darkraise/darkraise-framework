@@ -56,7 +56,8 @@ public sealed record ConformanceCaseRow(
     string[]? Frames = null,
     int? LoopCount = null,
     long[]? DelayTicks = null,
-    string[]? Warnings = null
+    string[]? Warnings = null,
+    string[]? SubImages = null
 );
 
 public sealed record ConformanceDecodeRow(string? Scale);

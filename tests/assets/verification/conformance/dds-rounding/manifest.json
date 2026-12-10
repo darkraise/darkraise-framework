@@ -1,0 +1,217 @@
+{
+  "schemaVersion": 1,
+  "format": "dds-rounding",
+  "toleranceId": "conformance/dds-rounding",
+  "reference": {
+    "library": "Pillow",
+    "version": "12.1.1",
+    "compiler": "CPython 3.14.3",
+    "os": "Windows-11",
+    "canonical": "rgba16"
+  },
+  "cases": [
+    {
+      "id": "bc6h-uf16-mips",
+      "input": "cases/bc6h-uf16-mips.dds",
+      "sha256": "e84f8a8b31290648e9f56f72e71eea4b7b6fe4dd07554bcb20d94ff6fdfa3593",
+      "outcome": "decode",
+      "subImages": [
+        "references/bc6h-uf16-mips-0.pam",
+        "references/bc6h-uf16-mips-1.pam",
+        "references/bc6h-uf16-mips-2.pam"
+      ]
+    },
+    {
+      "id": "bc6h-uf16-mode-0",
+      "input": "cases/bc6h-uf16-mode-0.dds",
+      "sha256": "6c7b74b057d3d57324084f07f626edbdd96fff41743df0fe929d308cc16f4929",
+      "outcome": "decode",
+      "reference": "references/bc6h-uf16-mode-0-0.pam",
+      "referenceSha256": "1ded1a1f066c4d8640b406fe47f2452a6eb3f79a2bc93297b8685bf9e3721024"
+    },
+    {
+      "id": "bc6h-uf16-mode-1",
+      "input": "cases/bc6h-uf16-mode-1.dds",
+      "sha256": "09d4efe8fc03e56ae9ce8f9c899d22e707a032a998e0cf414e689281568a5e89",
+      "outcome": "decode",
+      "reference": "references/bc6h-uf16-mode-1-0.pam",
+      "referenceSha256": "a5089abd575e9d095ec60c5ff90a4c96ccec9a9bc90e27d0d8f65235d69efba5"
+    },
+    {
+      "id": "bc6h-uf16-mode-10",
+      "input": "cases/bc6h-uf16-mode-10.dds",
+      "sha256": "bf232136a8e9c968643f3ad1fc20d9f0a9735d70638144da4504523b202011f7",
+      "outcome": "decode",
+      "reference": "references/bc6h-uf16-mode-10-0.pam",
+      "referenceSha256": "c054a28876aa4b77c99e7768b7352a994cf6bffe60210ee581837744587140d4"
+    },
+    {
+      "id": "bc6h-uf16-mode-11",
+      "input": "cases/bc6h-uf16-mode-11.dds",
+      "sha256": "9fead3fd2844550b0adc229ced7b15fb492e260606e5397d4c03b471b8185685",
+      "outcome": "decode",
+      "reference": "references/bc6h-uf16-mode-11-0.pam",
+      "referenceSha256": "dff1a54968a9d37ff13e5878774ba7f827cb4bfbc6fcec03436298eab5a3e6d3"
+    },
+    {
+      "id": "bc6h-uf16-mode-14",
+      "input": "cases/bc6h-uf16-mode-14.dds",
+      "sha256": "22eb1a2cb82e93c7ce6711eb51955315209fb4c6e93713303804b84df56bcc2b",
+      "outcome": "decode",
+      "reference": "references/bc6h-uf16-mode-14-0.pam",
+      "referenceSha256": "31f3788d8603e756813cba5499e1afe994ec09d1884456293a94892056f4fac6"
+    },
+    {
+      "id": "bc6h-uf16-mode-15",
+      "input": "cases/bc6h-uf16-mode-15.dds",
+      "sha256": "8d79ce244f592814f84e8dbd31d2439269424b080fff5a86d0368e9dc59b6286",
+      "outcome": "decode",
+      "reference": "references/bc6h-uf16-mode-15-0.pam",
+      "referenceSha256": "fd5ca88b66345ee4bfcf018a0a25d6db1c3dbbedcc95eadc9011aeb882776736"
+    },
+    {
+      "id": "bc6h-uf16-mode-18",
+      "input": "cases/bc6h-uf16-mode-18.dds",
+      "sha256": "888c2e944a12e1d307ff0ef90ae28e8840d09159f9a6c187c907c083193f9d88",
+      "outcome": "decode",
+      "reference": "references/bc6h-uf16-mode-18-0.pam",
+      "referenceSha256": "52bbc9253a5810229376487ddb59506ea9397182c7a556a4b569c73f379abc5a"
+    },
+    {
+      "id": "bc6h-uf16-mode-19",
+      "input": "cases/bc6h-uf16-mode-19.dds",
+      "sha256": "ae53abd3288de5b906103e045908e3181b3286854d56822720d5c51d9549c4b1",
+      "outcome": "decode",
+      "reference": "references/bc6h-uf16-mode-19-0.pam",
+      "referenceSha256": "5d46964882857d9e88b201790455a6e770e2391eeec7fa9c878dda8f5fb54e1c"
+    },
+    {
+      "id": "bc6h-uf16-mode-2",
+      "input": "cases/bc6h-uf16-mode-2.dds",
+      "sha256": "74dc2a78d90071ce1d5e4cbf31d3ee8fd539caf54d770d5b2f3930744a48c5dd",
+      "outcome": "decode",
+      "reference": "references/bc6h-uf16-mode-2-0.pam",
+      "referenceSha256": "6ee5e0521c2e88a799fae972e77f48236138a8353d783c575b3fb56552c57a6e"
+    },
+    {
+      "id": "bc6h-uf16-mode-22",
+      "input": "cases/bc6h-uf16-mode-22.dds",
+      "sha256": "997046645b19e8d6841bde004d5e3d8e0cca2e0ddd1b4648a03c2c02a03e0d01",
+      "outcome": "decode",
+      "reference": "references/bc6h-uf16-mode-22-0.pam",
+      "referenceSha256": "1817a8066975356db8172d6af197fabbbd3dc24e7c420c251238f0cce820e66c"
+    },
+    {
+      "id": "bc6h-uf16-mode-26",
+      "input": "cases/bc6h-uf16-mode-26.dds",
+      "sha256": "290e49f6377f135f880b22263f5f5bb474a1ebe46052c71e0b74470a9b46354d",
+      "outcome": "decode",
+      "reference": "references/bc6h-uf16-mode-26-0.pam",
+      "referenceSha256": "81b25a2601e47617724dfb781809f9399067da47fa1809a044e32fc13238a53d"
+    },
+    {
+      "id": "bc6h-uf16-mode-3",
+      "input": "cases/bc6h-uf16-mode-3.dds",
+      "sha256": "f04feff57cc459beaacdc37ef6b9bf0a8c5a7cee790cfeb96d21b1552acb9320",
+      "outcome": "decode",
+      "reference": "references/bc6h-uf16-mode-3-0.pam",
+      "referenceSha256": "71d1b41b15e1fff2d49428908e5804054ec94199940cb2b41e2fdd3b21dfca03"
+    },
+    {
+      "id": "bc6h-uf16-mode-30",
+      "input": "cases/bc6h-uf16-mode-30.dds",
+      "sha256": "be1285ef59ace1a6ac0e3c85458216a9f41cf5ccccc966e9c515f3aa6b71dbcc",
+      "outcome": "decode",
+      "reference": "references/bc6h-uf16-mode-30-0.pam",
+      "referenceSha256": "3132f2735423b8ed31d99588491a5138db91971d9d74af86d7d6be85c703f17a"
+    },
+    {
+      "id": "bc6h-uf16-mode-6",
+      "input": "cases/bc6h-uf16-mode-6.dds",
+      "sha256": "18e3ae56f04360f327b7de3327048520b5b45983d1b38c6f77d908fb9293651a",
+      "outcome": "decode",
+      "reference": "references/bc6h-uf16-mode-6-0.pam",
+      "referenceSha256": "1a86e7f90346261f881900579b310aa8d6f2501d3025042f95bb03a5804b20c3"
+    },
+    {
+      "id": "bc6h-uf16-mode-7",
+      "input": "cases/bc6h-uf16-mode-7.dds",
+      "sha256": "460160c4667d1ea71bcb0f0a086212d19027ec67aedfe185457e44ef4fbf34fc",
+      "outcome": "decode",
+      "reference": "references/bc6h-uf16-mode-7-0.pam",
+      "referenceSha256": "ca860f78a540da512933d7bfb01b3815c94fdd1aa7322e479c9a40512fc2b6d0"
+    },
+    {
+      "id": "dx10-b4g4r4a4-unorm",
+      "input": "cases/dx10-b4g4r4a4-unorm.dds",
+      "sha256": "827379adc723a6fbe86d602ccf6ffe892ac49d4e4c6973e24106dcde3cd9ddb9",
+      "outcome": "decode",
+      "reference": "references/dx10-b4g4r4a4-unorm-0.pam",
+      "referenceSha256": "767f5f669fd5f1ce68176c9f7bc347c5535e15fccaec308748f1255710d6b562"
+    },
+    {
+      "id": "dx10-b5g5r5a1-unorm",
+      "input": "cases/dx10-b5g5r5a1-unorm.dds",
+      "sha256": "ae12c62a4268aedac40e52b8670a8f86839a1736fdf94e80539a77bf578079b1",
+      "outcome": "decode",
+      "reference": "references/dx10-b5g5r5a1-unorm-0.pam",
+      "referenceSha256": "a4126101a09bb9709e0965ff1c9892d26058ea99c4a1331ba3d1b7bf14b8006d"
+    },
+    {
+      "id": "dx10-b5g6r5-unorm",
+      "input": "cases/dx10-b5g6r5-unorm.dds",
+      "sha256": "03d2524dc224150604bb04a38ad1678e10477e33b8967eeb349df328c75ee5e5",
+      "outcome": "decode",
+      "reference": "references/dx10-b5g6r5-unorm-0.pam",
+      "referenceSha256": "dffd772df048fd39d897fec27d9fe61b11d01e36489e1b07d42111f67af2bf33"
+    },
+    {
+      "id": "dx10-r10g10b10a2-unorm",
+      "input": "cases/dx10-r10g10b10a2-unorm.dds",
+      "sha256": "5835dbb9fb17bd14a5de3a071bc04b65b8799baa72a3acc54d079aa32472fe7a",
+      "outcome": "decode",
+      "reference": "references/dx10-r10g10b10a2-unorm-0.pam",
+      "referenceSha256": "f314f8dfb81abbf71ebd6662583c4aba780c303102e1019ed386159ef6d3caa9"
+    },
+    {
+      "id": "legacy-a1r5g5b5",
+      "input": "cases/legacy-a1r5g5b5.dds",
+      "sha256": "cfc571aa175b7bad37cb604058f7dc4524e46288b24fc62f85de26bd8270ef12",
+      "outcome": "decode",
+      "reference": "references/legacy-a1r5g5b5-0.pam",
+      "referenceSha256": "0c472b5c790c23aee64c675cb6555dd05ac5e42e2eafa4e8197297a5e3856e0a"
+    },
+    {
+      "id": "legacy-a2b10g10r10",
+      "input": "cases/legacy-a2b10g10r10.dds",
+      "sha256": "73a2c4bb553d7c5364d0f8e1f816da156578ab4db18ba27787355067237615c4",
+      "outcome": "decode",
+      "reference": "references/legacy-a2b10g10r10-0.pam",
+      "referenceSha256": "ac0119df55c06045f477e180e95022ff8ddd4629a6b2ab3f6a69742908b375d5"
+    },
+    {
+      "id": "legacy-a4r4g4b4",
+      "input": "cases/legacy-a4r4g4b4.dds",
+      "sha256": "7b4e9bdf31fc8b64d73b8b29f49a5d3c3654014d35156f4075e04fa75927c683",
+      "outcome": "decode",
+      "reference": "references/legacy-a4r4g4b4-0.pam",
+      "referenceSha256": "816699f869f4463ccd3dfe23fd625e62272b928a2d6d81258a5fb295311ec586"
+    },
+    {
+      "id": "legacy-r5g6b5",
+      "input": "cases/legacy-r5g6b5.dds",
+      "sha256": "c7d2d4aeea00610be7422611ab797a4d5fdd365a3c1b400535ad9df1e707bd5a",
+      "outcome": "decode",
+      "reference": "references/legacy-r5g6b5-0.pam",
+      "referenceSha256": "47daa946196f3236b6eea8fa04a91a8240647fe63bc6eb2c53afb57ea094f0c6"
+    },
+    {
+      "id": "legacy-x1r5g5b5",
+      "input": "cases/legacy-x1r5g5b5.dds",
+      "sha256": "d3f1ff0ad03fd81cb4cec5063da8886a400be7eb2020b25b866949b1cb7ce24c",
+      "outcome": "decode",
+      "reference": "references/legacy-x1r5g5b5-0.pam",
+      "referenceSha256": "5bdb7f3a415567e95ab717e3330df0f87c4cc24792b4a884d510832281bad8c8"
+    }
+  ]
+}

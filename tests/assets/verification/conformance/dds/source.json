@@ -1,0 +1,15 @@
+{
+  "set": "commit",
+  "origin": "tools/conformance/dds_generate.py, seed 20261210",
+  "licence": "generated for this repository",
+  "excluded": [
+    {
+      "id": "bc6h-sf16",
+      "reason": "Pillow 12.1.1 does not sign-extend a signed BC6H endpoint after adding its delta (BcnDecode.c decode_bc6_block), so a negative endpoint unquantizes as a large positive one; the codec follows the D3D11 specification and bcdec, which sign-extend"
+    },
+    {
+      "id": "bc7-reserved",
+      "reason": "Pillow 12.1.1 decodes a block with the reserved mode 8 as opaque black; the D3D11 specification, DirectXTex and bcdec return 0 in every channel, as the codec does"
+    }
+  ]
+}
