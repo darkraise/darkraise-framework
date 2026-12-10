@@ -34,6 +34,9 @@ MANAGED_ROWS = (
     "data.postgres.driver.list",
     "data.postgres.driver.insert",
     *(f"data.postgres.orm.{op}" for op in ("coldstart", "bykey", "list", "list-tracked", "page", "projection", "insert")),
+    "data.mysql.driver.bykey",
+    "data.mysql.driver.list",
+    "data.mysql.driver.insert",
 )
 JPEG_ROWS = ("jpeg.decode", "jpeg.decode.progressive", "jpeg.decode.scaled8", "jpeg.encode", "jpeg.encode.progressive")
 WEBP_ROWS = ("webp.decode.lossy", "webp.decode.lossless", "webp.decode.alpha", "webp.decode.anim", "webp.encode.lossy",
