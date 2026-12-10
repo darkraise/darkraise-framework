@@ -1,0 +1,39 @@
+using System.Diagnostics.CodeAnalysis;
+using Darkraise.Data.Drivers;
+using Darkraise.Data.Drivers.MySql;
+using Darkraise.Data.Sql;
+
+namespace Darkraise.Data.Providers.MySql;
+
+/// <summary>The MySQL provider over one source.</summary>
+[Experimental("DRDATA001")]
+internal sealed class MySqlProvider(MySqlSource source, bool managesDatabase = false, bool? splitQuery = null) : DatabaseProvider
+{
+    /// <inheritdoc/>
+    public override DatabaseSource Source { get; } = source;
+
+    /// <inheritdoc/>
+    public override StoreTypeMapping Mapping => MySqlStoreTypeMapping.Instance;
+
+    /// <inheritdoc/>
+    public override SqlDialect Dialect => MySqlSqlDialect.Instance;
+
+    /// <inheritdoc/>
+    public override string UseCall => "UseMySql";
+
+    /// <inheritdoc/>
+    // The source's Guid Format changes a Guid column's store type, so it splits the model cache.
+    public override object ModelKey { get; } = (typeof(MySqlProvider), source.Options.GuidFormat);
+
+    /// <inheritdoc/>
+    public override DatabaseSchema Schema { get; } = new MySqlSchema(source);
+
+    /// <inheritdoc/>
+    public override bool ManagesDatabase { get; } = managesDatabase;
+
+    /// <inheritdoc/>
+    public override bool ChainedSaves => false;
+
+    /// <inheritdoc/>
+    public override bool? SplitQuery { get; } = splitQuery;
+}
