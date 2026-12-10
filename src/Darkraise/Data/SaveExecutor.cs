@@ -64,6 +64,8 @@ internal static class SaveExecutor
         var progress = new Progress();
         long written = 0;
         ContextTransaction? user = context.Connection.Transaction;
+        // A statement read back by a select of its own runs with it in a transaction, so a failed select undoes it.
+        bool alone = commands.Count == 1 && commands[0].ReadBackSql is null;
         if (commands.Count > 0)
         {
             try
@@ -73,7 +75,7 @@ internal static class SaveExecutor
                     .ConfigureAwait(false);
                 progress.Phase =
                     user is not null ? SavePhase.UserTransaction
-                    : commands.Count == 1 ? SavePhase.LoneStatementWritten
+                    : alone ? SavePhase.LoneStatementWritten
                     : SavePhase.BeforeCommit;
                 try
                 {
@@ -93,7 +95,7 @@ internal static class SaveExecutor
                                     cancellationToken
                                 )
                                 .ConfigureAwait(false)
-                        : commands.Count == 1
+                        : alone
                             ? await RunAloneAsync(manager, connection, commands[0], readBack, cancellationToken)
                                 .ConfigureAwait(false)
                         : await RunInTransactionAsync(
@@ -448,12 +450,18 @@ internal static class SaveExecutor
         if (takeSavepoint is not null)
             batch.Add(takeSavepoint);
         int statements = 0;
-        for (int i = start; i < end; i = chainAt[i]?.End ?? i + 1, statements++)
+        for (int i = start; i < end; i = chainAt[i]?.End ?? i + 1)
         {
             if (chainAt[i] is { } chain)
+            {
                 chain.WriteParameters(commands, batch.Add(chain.Sql), readBack);
-            else
-                commands[i].WriteParameters(batch.Add(commands[i].Sql), readBack);
+                statements++;
+                continue;
+            }
+            commands[i].WriteParameters(batch.Add(commands[i].Sql), readBack);
+            if (commands[i].ReadBackSql is { } select)
+                commands[i].WriteReadBackParameters(batch.Add(select), readBack);
+            statements += commands[i].Statements;
         }
         if (takeSavepoint is not null)
         {
@@ -472,13 +480,14 @@ internal static class SaveExecutor
             }
             long written = 0;
             int answered = 0;
-            for (int i = start; i < end; i = chainAt[i]?.End ?? i + 1, answered++)
+            for (int i = start; i < end; i = chainAt[i]?.End ?? i + 1)
             {
                 if (i > start && !await reader.NextResultAsync(cancellationToken).ConfigureAwait(false))
                     throw new DatabaseProtocolException($"The batch answered {answered} of its {statements} statements.");
                 written += chainAt[i] is { } chain
                     ? await ReadChainAsync(manager, reader, commands, chain, readBack, cancellationToken).ConfigureAwait(false)
                     : await ReadResultAsync(manager, reader, commands[i], readBack, i, cancellationToken).ConfigureAwait(false);
+                answered += chainAt[i] is null ? commands[i].Statements : 1;
             }
             while (await reader.NextResultAsync(cancellationToken).ConfigureAwait(false)) { }
             return written;
@@ -486,7 +495,8 @@ internal static class SaveExecutor
     }
 
     // Reads one statement's result to its end and checks it: its RETURNING row buffered per entry (each value fitting
-    // its property, a read-back key free in the identity map), then a row count of exactly one.
+    // its property, a read-back key free in the identity map), then a row count of exactly one; then the row of its
+    // read-back select, checked as a RETURNING row is.
     private static async Task<long> ReadResultAsync(
         StateManager manager,
         RowReader reader,
@@ -499,6 +509,7 @@ internal static class SaveExecutor
         if (
             command.ReturningCount > 0
             && !command.KeyFromInsertId
+            && command.ReadBackSql is null
             && await reader.ReadAsync(cancellationToken).ConfigureAwait(false)
         )
             readBack[index] = ReadBack(manager, reader, command);
@@ -508,6 +519,25 @@ internal static class SaveExecutor
             throw ConcurrencyFailure(manager, command, count, readBack);
         if (command.KeyFromInsertId)
             readBack[index] = InsertedKey(manager, reader, command);
+        if (command.ReadBackSql is null)
+            return count;
+        if (!await reader.NextResultAsync(cancellationToken).ConfigureAwait(false))
+            throw new DatabaseProtocolException("The batch answered a statement and not the select that reads its values back.");
+        if (!await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            RuntimeEntityType type = command.Entry.EntityType;
+            throw EntryFailure(
+                manager,
+                $"The values generated for {type.DisplayName} were not read back",
+                command.Entry,
+                new InvalidOperationException(
+                    $"The select that reads back the {type.DisplayName} row the statement wrote found no row: a trigger may "
+                        + "have changed its key."
+                )
+            );
+        }
+        readBack[index] = ReadBack(manager, reader, command);
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false)) { }
         return count;
     }
 
@@ -705,8 +735,8 @@ internal static class SaveExecutor
     }
 
     // Spec §3.7: a statement's index, less the first batch's prefix (a pending RELEASE, the SAVEPOINT), maps to its entry,
-    // or to every entry of a chain (spec §3.5); a lone command to its one entry; an index on the prefix, and anything else,
-    // to every entry.
+    // or to every entry of a chain (spec §3.5), a read-back select to its statement's entry; a lone command to its one
+    // entry; an index on the prefix, and anything else, to every entry.
     private static List<InternalEntry> EntriesOf(
         DatabaseException error,
         List<SaveCommand> commands,
@@ -719,10 +749,12 @@ internal static class SaveExecutor
         if (progress.InBatch && error is DatabaseServerException { StatementIndex: int index })
         {
             int statement = index - (progress.Start == 0 ? progress.Prefix : 0);
-            for (int i = progress.Start; statement >= 0 && i < progress.End; i = chainAt[i]?.End ?? i + 1, statement--)
+            for (int i = progress.Start; statement >= 0 && i < progress.End; i = chainAt[i]?.End ?? i + 1)
             {
-                if (statement == 0)
+                int sent = chainAt[i] is null ? commands[i].Statements : 1;
+                if (statement < sent)
                     return [.. commands[i..(chainAt[i]?.End ?? i + 1)].Select(command => command.Entry)];
+                statement -= sent;
             }
         }
         return [.. commands.Select(command => command.Entry)];

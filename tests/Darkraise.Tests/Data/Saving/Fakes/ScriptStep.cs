@@ -2,8 +2,8 @@ using Darkraise.Data.Drivers;
 
 namespace Darkraise.Tests.Data.Saving.Fakes;
 
-/// <summary>One statement's answer: its row count and the rows it returns.</summary>
-public sealed record StatementResult(long RowsAffected, object?[][]? Returning = null);
+/// <summary>One statement's answer: its row count, the rows it returns and the key it reports generating.</summary>
+public sealed record StatementResult(long RowsAffected, object?[][]? Returning = null, long LastInsertId = 0);
 
 /// <summary>The scripted answer to one round trip, taken from the source's queue in order.</summary>
 public abstract record ScriptStep
