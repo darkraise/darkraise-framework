@@ -28,6 +28,16 @@ public sealed class GitWriteQueue
         return Queues.GetOrAdd(key, static _ => new GitWriteQueue());
     }
 
+    // False while an operation runs or waits for its turn: the last turn queued ends only after every earlier one.
+    public bool IsIdle
+    {
+        get
+        {
+            lock (_sync)
+                return _tail.IsCompleted;
+        }
+    }
+
     // A token cancelled while the operation waits removes it from the queue without running it; once running,
     // the operation receives the token and the next one starts when it finishes, whatever its outcome.
     public async Task<T> RunAsync<T>(Func<CancellationToken, Task<T>> operation, CancellationToken cancellationToken = default)

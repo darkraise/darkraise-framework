@@ -175,6 +175,55 @@ public sealed class GitWriteQueueTests
     }
 
     [Fact]
+    public async Task IsIdle_is_false_while_an_operation_runs_or_waits()
+    {
+        var queue = GitWriteQueue.For(Layout());
+        Assert.True(queue.IsIdle);
+
+        var releaseFirst = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseSecond = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var secondStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var first = queue.RunAsync(async _ =>
+        {
+            await releaseFirst.Task;
+            return 1;
+        });
+        Assert.False(queue.IsIdle);
+        var second = queue.RunAsync(async _ =>
+        {
+            secondStarted.SetResult();
+            await releaseSecond.Task;
+            return 2;
+        });
+        Assert.False(queue.IsIdle);
+
+        releaseFirst.SetResult();
+        await first.WaitAsync(Wait);
+        await secondStarted.Task.WaitAsync(Wait);
+        Assert.False(queue.IsIdle);
+        releaseSecond.SetResult();
+        await second.WaitAsync(Wait);
+        Assert.True(queue.IsIdle);
+
+        var releaseRunning = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var running = queue.RunAsync(async _ =>
+        {
+            await releaseRunning.Task;
+            return 3;
+        });
+        using var cancellation = new CancellationTokenSource();
+        var waiting = queue.RunAsync(_ => Task.FromResult(4), cancellation.Token);
+        await cancellation.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => waiting.WaitAsync(Wait));
+        Assert.False(queue.IsIdle);
+        releaseRunning.SetResult();
+        await running.WaitAsync(Wait);
+
+        // The cancelled waiter's turn ends on a continuation of the running one's, so it may lag a moment behind.
+        Assert.True(SpinWait.SpinUntil(() => queue.IsIdle, Wait));
+    }
+
+    [Fact]
     public async Task Different_repositories_write_in_parallel()
     {
         var both = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
