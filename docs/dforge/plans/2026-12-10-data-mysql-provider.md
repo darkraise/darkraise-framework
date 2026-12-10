@@ -22,6 +22,8 @@
 
 **Worktree setup:** none
 
+**Plan review:** 2026-12-10 — dforge:judge-opus — executability 14 / coherence 12 / coverage 16 / assumptions 16 (round 2)
+
 ## Global Constraints
 
 - Core (`Darkraise`) references only the .NET BCL. `Providers/MySql` references `Drivers/MySql` and nothing of `Providers/Postgres` or `Drivers/Postgres`, and the reverse (spec §3.1); the data guards G1-G8 (`tests/Darkraise.Tests/Data/Guards`) hold for the new folder.
@@ -57,7 +59,7 @@
 
 **C-5 Schema members** (`Darkraise.Data.Providers.DatabaseSchema`): `bool TransactionalDdl` (PostgreSQL true); `string AcquireLock(string name, int waitSeconds)` and `string ReleaseLocks` (MySQL `GET_LOCK`, `RELEASE_ALL_LOCKS()`; PostgreSQL keeps `LockStatement`); `StringComparer TableNameComparer(object? serverSettings)` (ordinal on PostgreSQL; on MySQL ordinal at `lower_case_table_names` 0, `StringComparer.OrdinalIgnoreCase` otherwise).
 
-**C-6 Behaviour suite** (`tests/Darkraise.Data.Testing`): `Behaviour/Orm/ServerScope.cs` — `abstract class ServerScope : IAsyncDisposable` with `static Task<ServerScope> OpenAsync(DatabaseServer server, CancellationToken cancellationToken)`, `string Provider` (`"postgres"` or `"mysql"`), `DbContextOptions<TContext> Options<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] TContext>(Action<DbContextOptionsBuilder<TContext>>? configure = null) where TContext : DbContext` (the annotation `SchemaScope.Options` and `UsePostgres` carry), `DatabaseSource Source`, `DatabaseSource CreateSource(Action<SourceSettings> configure)` (`SourceSettings`: `MaximumPoolSize`, `ConnectionReset`, `IncludeErrorDetail`), `Task ExecuteAsync(string sql, CancellationToken cancellationToken)`, `Task<IReadOnlyList<object?[]>> ReadAsync(string sql, CancellationToken cancellationToken)`, `string Ddl(string postgres, string mysql)`, `string DatabaseName`; `PostgresServerScope` (today's `SchemaScope` behaviour) and `MySqlServerScope` (database `drt_` + 16 lower-case hexadecimal digits, `DEFAULT COLLATE utf8mb4_0900_bin`, dropped in `DisposeAsync`). Neutral rows: namespace `Darkraise.Data.Testing.Behaviour.Orm`, `public static Task <Name>(DatabaseServer server, CancellationToken cancellationToken)`, registered with `BehaviourSuite.Neutral(<method>)`, which yields one row per provider compiled in (`DATA_DRIVER_POSTGRES` → `postgres`, `DATA_DRIVER_MYSQL` → `mysql`). `Behaviour/Postgres/PostgresOnlyRows.cs` — `static IReadOnlyDictionary<string, string> Reasons` (row name → reason). MySQL-only rows: `Behaviour/MySql/`, method names `Mysql_<class in snake case>_<rest>` (the driver plan's C-6 rule). **Move rule:** a task moves a row to `Behaviour/Orm` only when every MySQL feature the row uses exists by that task's end: a row using a scalar kind other than `Boolean`, the integers, `String` and `Bytes` moves in Task 10 or later; a row seeded by `EnsureCreatedAsync` moves in Task 17 or later; a row's move is otherwise its feature's task.
+**C-6 Behaviour suite** (`tests/Darkraise.Data.Testing`): `Behaviour/Orm/ServerScope.cs` — `abstract class ServerScope : IAsyncDisposable` with `static Task<ServerScope> OpenAsync(DatabaseServer server, CancellationToken cancellationToken)`, `string Provider` (`"postgres"` or `"mysql"`), `DbContextOptions<TContext> Options<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] TContext>(Action<DbContextOptionsBuilder<TContext>>? configure = null) where TContext : DbContext` (the annotation `SchemaScope.Options` and `UsePostgres` carry), `DatabaseSource Source`, `DatabaseSource CreateSource(Action<SourceSettings> configure)` (`SourceSettings`: `MaximumPoolSize`, `ConnectionReset`, `IncludeErrorDetail`), `Task ExecuteAsync(string sql, CancellationToken cancellationToken)`, `Task<IReadOnlyList<object?[]>> ReadAsync(string sql, CancellationToken cancellationToken)`, `string Ddl(string postgres, string mysql)`, `string DatabaseName`; `PostgresServerScope` (today's `SchemaScope` behaviour) and `MySqlServerScope` (database `drt_` + 16 lower-case hexadecimal digits, `DEFAULT COLLATE utf8mb4_0900_bin`, dropped in `DisposeAsync`). Neutral rows: namespace `Darkraise.Data.Testing.Behaviour.Orm`, `public static Task <Name>(DatabaseServer server, CancellationToken cancellationToken)`, registered with `BehaviourSuite.Neutral(<method>)`, which yields one row per provider compiled in (`DATA_DRIVER_POSTGRES` → `postgres`, `DATA_DRIVER_MYSQL` → `mysql`). `Behaviour/Postgres/PostgresOnlyRows.cs` — `static IReadOnlyDictionary<string, string> Reasons` (row name → reason). MySQL-only rows: `Behaviour/MySql/`, method names `Mysql_<class in snake case>_<rest>` (the driver plan's C-6 rule). **Move rule:** a task moves a row to `Behaviour/Orm` only when every MySQL feature the row uses exists by that task's end: a row using a scalar kind other than `Boolean`, the integers, `String` and `Bytes` moves in Task 10 or later; a row using a list `Contains` moves in Task 12 or later; a row seeded by `EnsureCreatedAsync` moves in Task 17 or later; a row using raw SQL (`FromSql*`, `SqlQuery*`, `ExecuteSql*`) moves in Task 19 or later; a row calling a PostgreSQL function (`current_setting`, …) stays PostgreSQL-only with that reason; a row's move is otherwise its feature's task. A moved row that asserts SQL text holds one expected text per provider through `scope.Provider`, or is split into a PostgreSQL-only and a MySQL-only row. A task that moves rows lists their names in its ledger note and runs them by name on `postgres-18`, `mysql-8.4` and `mysql-9.7` in its Step 4.
 
 **C-7 Servers and grants:** `tools/data/mysql/init-8.4.sql` and `init-9.7.sql` grant the suite user all privileges on databases matching `drt\_%` and on `darkraise_sample` (wildcard grant; if a version refuses it, global privileges on these throwaway servers, recorded in Assumptions). `servers.py native-up --provider mysql --version 8.4 --zip FILE --out FILE` (Task 25) writes the same entry shape as `up`.
 
@@ -82,6 +84,7 @@
 - The spec's MySQL facts marked [K] and its "still unverified" list: unverified — Task 1 verifies them on 8.4, 9.7 and an 8.4 server at `lower_case_table_names=1`; a probe that fails takes the fallback the spec names, and one with no fallback stops the plan for a ruling.
 - `RowReader` exposes no column server type: its members are `GetFieldName`, `GetOrdinal`, `FieldCount` and typed getters (`src/Darkraise/Data/Drivers/RowReader.cs:37-79`, 2026-12-10), so a raw `TIMESTAMP` read carries the session time zone's wall clock (spec §3.9's second branch).
 - `tools/data/servers.py` builds each MySQL entry's `roles` from `mysql_roles(version)` (plan review round 1), so a new role needs `servers.py` as well as the init scripts.
+- Plan review round 2 (the cap) scored coherence 12, borderline: the remaining move-order risk is held by C-6's move rule and each moving task's by-name run; a row that still fails on MySQL after its move goes up the ruling ladder rather than back to a feature task.
 - The 2x benchmark stop: unverified — Task 24 measures; the dispatch runs after the push (Task 27).
 
 ## Task index
@@ -545,7 +548,7 @@ git commit -m "feat(data): add UseCollation for both providers"
 ### Task 10: Store types and model rules
 
 **Files:**
-- Modify: `src/Darkraise/Data/Providers/MySql/MySqlStoreTypeMapping.cs`, `src/Darkraise/Data/Providers/MySql/MySqlSqlDialect.cs` (`DateTimeKindOf`, `Reads`, `ReadType`, `WrittenType`), `src/Darkraise/Data/Sql/StoreTypeMapping.cs` (`keyed`, `MaxIdentifierLength`, `IdentifierLimitText`), `src/Darkraise/Data/Providers/Postgres/PostgresStoreTypeMapping.cs`, the identifier shortening and explicit-name check (`ModelTable.cs`), `src/Darkraise/Data/ModelConventions.cs` (MySQL model failures); move the ORM rows of `Behaviour/Postgres/Model.cs` and `Values.cs` that need no PostgreSQL feature and no `EnsureCreatedAsync` to `Behaviour/Orm/` (C-6 move rule)
+- Modify: `src/Darkraise/Data/Providers/MySql/MySqlStoreTypeMapping.cs`, `src/Darkraise/Data/Providers/MySql/MySqlSqlDialect.cs` (`DateTimeKindOf`, `Reads`, `ReadType`, `WrittenType`), `src/Darkraise/Data/Sql/StoreTypeMapping.cs` (`keyed`, `MaxIdentifierLength`, `IdentifierLimitText`), `src/Darkraise/Data/Providers/Postgres/PostgresStoreTypeMapping.cs`, the identifier shortening and explicit-name check (`ModelTable.cs`), `src/Darkraise/Data/ModelConventions.cs` (MySQL model failures); move the ORM rows of `Behaviour/Postgres/Model.cs` that need no PostgreSQL feature to `Behaviour/Orm/` (C-6 move rule)
 - Create: `tests/Darkraise.Tests/Data/Model/MySqlStoreTypeTests.cs`
 - Create: `tests/Darkraise.Data.Testing/Behaviour/MySql/StoreTypes.cs`
 
@@ -565,6 +568,7 @@ git commit -m "feat(data): add UseCollation for both providers"
 - `MySqlStoreTypeTests::Model_failures` (unit): an identity on a `Guid`, on a composite key column, on two properties; a non-`AUTO_INCREMENT` database-generated key; a `timestamp` column type; and a row version with a refused configuration each fail model building naming the property; `HasColumnName` on a row version is accepted (A7).
 - `MySqlStoreTypeTests::Identifier_limits` (unit): a 65-character convention name is shortened to 64 characters on MySQL; an explicit 65-character name fails before any statement with a message containing `over MySQL's 64 characters`; an explicit 64-byte name on PostgreSQL fails with `over PostgreSQL's 63 bytes` (A28, register 13).
 - `MySqlStoreTypeTests::DateTime_kinds` (unit, offline save): a `Local` and an `Unspecified` `DateTime` on a `datetime(6)` column throw the `timestamptz` rule's exception before any I/O (A10).
+- The moved `Model` rows (integration, neutral) pass on `postgres-18`, `mysql-8.4` and `mysql-9.7` (C-6 move rule).
 - `StoreTypes.Every_kind_round_trips` (integration, `mysql`): every scalar kind round-trips through save, `FindAsync` and a query, `Guid` under both `GuidFormat` values, `decimal` at 28 digits, `DateTimeOffset` with offset zero, every `DateTime` read with `Kind` `Utc`; an `int` property over `int unsigned`, arithmetic over it with a negative difference returning C#'s value, and a `bigint unsigned` above `long.MaxValue` failing the read naming the column (A10, A11).
 
 - [ ] **Step 2: Run test to verify it fails**
@@ -580,7 +584,7 @@ Expected: FAIL
 
 - [ ] **Step 4: Run test to verify it passes**
 
-Run: `tools/test.sh --project core "FullyQualifiedName~MySqlStoreTypeTests|FullyQualifiedName~Darkraise.Tests.Data.Model" && DARKRAISE_DATA_SERVERS="$SCRATCH/servers.json" DARKRAISE_DATA_TESTS=Mysql_store_types tools/test.sh --project core "FullyQualifiedName~BehaviourSuiteTests"`
+Run: `tools/test.sh --project core "FullyQualifiedName~MySqlStoreTypeTests|FullyQualifiedName~Darkraise.Tests.Data.Model" && DARKRAISE_DATA_SERVERS="$SCRATCH/servers.json" DARKRAISE_DATA_TESTS=Mysql_store_types,<the moved Model rows' names> tools/test.sh --project core "FullyQualifiedName~BehaviourSuiteTests"`
 Expected: PASS
 
 - [ ] **Step 5: Commit**
@@ -611,7 +615,7 @@ git commit -m "feat(data): map MySQL store types and model rules"
 - `MySqlExpressionTests::Forms` (unit, C-12): integer `/` writes `DIV`, a decimal `/` writes `/` and its outer select item `CAST(… AS DECIMAL(65,28))`; `a == b` over a nullable writes `<=>`; `string.Concat` writes `CONCAT`; `x.Name.Contains(y)` writes `LOCATE(?, …) > 0`; `Trim()` writes `REGEXP_REPLACE(…, ?, '')` with the pattern parameter; `LIKE` writes an `ESCAPE` clause independent of `NO_BACKSLASH_ESCAPES`; `a = b LIKE c` is parenthesised; date parts and `Date` as §3.4; `Sum` over `int` writes `CAST(COALESCE(SUM(x), 0) AS SIGNED)`; set operations parenthesise each operand; a derived table with two columns of one name gets distinct aliases (Task 1's probe); no `IN (subquery)` is ever written; one test per precedence pair of comparison, `IS`, `LIKE`, `IN`; fails today because the MySQL dialect throws `NotSupportedException` for these members.
 - `MySqlExpressionTests::Json_column_refused` (unit): equality, `GroupBy` and `Distinct` on a `json` column fail translation naming the column (A30).
 - Extend the driver's value tests (`tests/Darkraise.Tests/Data/Drivers/MySql`): `GetBoolean` over `INT` and `BIGINT` returns `false` for 0 and `true` for 2 in the text and binary protocols (A22); fails today because the getter refuses those types.
-- Moved querying rows (integration, `postgres` and `mysql`): every moved row passes on both providers; a new neutral row `QueryingValues.Arithmetic_and_aggregates` asserts integer division, `Sum` and `Average` over integers return C#'s values and types, `Select(p => p.Age > 30)` reads `bool`, and a decimal division and decimal `Average` with a non-terminating result return C#'s values to 28 digits (A21); `QueryingValues.Trim_removes_csharp_whitespace` (A30).
+- Moved querying rows (integration, `postgres` and `mysql`): every row moved under C-6's move rule (no list `Contains`, raw SQL or PostgreSQL function) passes on both providers; a new neutral row `QueryingValues.Arithmetic_and_aggregates` asserts integer division, `Sum` and `Average` over integers return C#'s values and types, `Select(p => p.Age > 30)` reads `bool`, and a decimal division and decimal `Average` with a non-terminating result return C#'s values to 28 digits (A21); `QueryingValues.Trim_removes_csharp_whitespace` (A30).
 
 - [ ] **Step 2: Run test to verify it fails**
 
@@ -1032,7 +1036,7 @@ git commit -m "feat(data): run raw SQL on MySQL"
 
 - [ ] **Step 1: Extend the test `tests/Darkraise.Tests/Data/Behaviour/NeutralInventoryTests.cs::Postgres_orm_rows_are_listed_with_reasons`**
 
-- The test no longer accepts a `"moves in Task <n>"` reason, and asserts the set of row names registered for `postgres` equals the set recorded before Task 7 (`tests/Darkraise.Tests/Data/Behaviour/PostgresRowNames.txt`, written from `git show <Task 7's parent>:tests/Darkraise.Data.Testing/BehaviourSuite.cs` at the start of this task) plus the rows this epic adds by name (A2, A3); fails today because "moves in" reasons remain.
+- The test accepts no `"moves in Task <n>"` reason except `"moves in Task 21"` (the job store rows, which Task 21 moves and whose guard it tightens to none), and asserts the set of row names registered for `postgres` equals the set recorded before Task 7 (`tests/Darkraise.Tests/Data/Behaviour/PostgresRowNames.txt`, written from `git show <Task 7's parent>:tests/Darkraise.Data.Testing/BehaviourSuite.cs` at the start of this task) plus the rows this epic adds by name (A2, A3); fails today because "moves in" reasons remain.
 
 - [ ] **Step 2: Run test to verify it fails**
 
@@ -1044,7 +1048,7 @@ Expected: FAIL — rows still marked "moves in"
 1. Move every remaining ORM row that needs no PostgreSQL feature; give each that stays a permanent reason (`xmin`, `citext`, chain probes, PostgreSQL raw SQL and DDL probes, the driver).
 2. Run the whole behaviour suite against `postgres-14`, `postgres-18`, `mysql-8.4`, `mysql-9.7` under xUnit, then against the case-insensitive 8.4 container once.
 3. Raise the data steps' timeouts in proportion to the measured run time and update `test_workflows.py`'s pins; the `--minimum-expected-tests` counts are set in Task 26, after the last task that adds rows.
-4. Repeat Task 3's capture against `postgres-18` into `$SCRATCH/capture-final.txt`: every line of `capture-baseline.txt` is present, and each line only in the final capture is traced in the ledger to a row this epic added or to a statement the spec changes on PostgreSQL (`COLLATE` only with `UseCollation`).
+4. Repeat Task 3's capture against `postgres-18` into `$SCRATCH/capture-final.txt`; `comm -23 .dforge/sdd/2026-12-10-data-mysql-provider/capture-baseline.txt "$SCRATCH/capture-final.txt"` must print nothing (both files are sorted), and each line `comm -13` prints is traced in the ledger to a row this epic added or to `COLLATE` written for `UseCollation`.
 
 - [ ] **Step 4: Run test to verify it passes**
 
@@ -1091,7 +1095,7 @@ Expected: FAIL
 
 1. The store's code checks only (no statement or table change); `JobStoreGuardTests` still passes.
 2. README: MySQL beside PostgreSQL 14 and 18; the isolation rule; the serialization-failure sentence for PostgreSQL and the deadlock-1213 sentence for MySQL; ids compare under the database collation and the binary-collation advice; the MySQL table shape frozen from this epic.
-3. The four PostgreSQL-only rows stay in `Behaviour/Postgres` with their reasons in `PostgresOnlyRows`. A row failing for any other reason stops the plan for a ruling.
+3. The four PostgreSQL-only rows stay in `Behaviour/Postgres` with their reasons in `PostgresOnlyRows`; `NeutralInventoryTests::Postgres_orm_rows_are_listed_with_reasons` now accepts no `"moves in Task <n>"` reason at all. A row failing for any other reason stops the plan for a ruling.
 
 - [ ] **Step 4: Run test to verify it passes**
 
@@ -1302,7 +1306,7 @@ Expected: FAIL
 - [ ] **Step 3: Implement**
 
 1. README MySQL section (sample held by the `// README:` row, store types, §3.3-§3.9 differences, the `sql_mode` check's limits, padding and the prepared-statement cache); PORTING.md rows; the driver README's `Boolean` row.
-2. Set the four data steps' `--minimum-expected-tests` (two in `portable-tests.yml`, two in `ci.yml`) to the exact counts of a fresh full run against the four servers; raise the `13` of `data-aot-no-server` only if server-less checks were added; update `test_workflows.py`'s pins.
+2. Set the two `portable-tests.yml` data steps' `--minimum-expected-tests` to the exact counts of a fresh full run against the four Linux servers, and the two `ci.yml` (Windows) values to the exact counts of a run announcing one PostgreSQL server and `mysql-8.4` (`DARKRAISE_DATA_REQUIRE=postgres-18,mysql-8.4`), the Windows dispatch's set (PostgreSQL 17 and MySQL 8.4); raise the `13` of `data-aot-no-server` only if server-less checks were added; update `test_workflows.py`'s pins.
 3. `CLAUDE.md`: the provider in the Data module entry and the namespace list, `UseMySql` in the jobs sample comment, the sample's MySQL runs and the Windows MySQL 8.4 server in the CI paragraph, the new suite counts.
 4. Registers: set each row this plan discharged to `done` or `verify` per its acceptance with `scripts/register set`; the hand-over rows of the other registers likewise.
 
