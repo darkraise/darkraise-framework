@@ -33,30 +33,45 @@ public sealed class XmpReaderTests
         + Idq
         + "\"";
 
+    internal const string EveryForm =
+        Head
+        + "<rdf:Description rdf:about=\"uuid:abc\""
+        + Ns
+        + " xmp:Rating=\"4\" xmp:CreatorTool=\"Tool\">"
+        + "<xmp:CreateDate>2024-05-01T10:00:00</xmp:CreateDate>"
+        + "<dc:creator><rdf:Seq><rdf:li>Ann</rdf:li><rdf:li>Bob</rdf:li></rdf:Seq></dc:creator>"
+        + "<dc:subject><rdf:Bag><rdf:li>a</rdf:li><rdf:li>b</rdf:li></rdf:Bag></dc:subject>"
+        + "<dc:title><rdf:Alt><rdf:li xml:lang=\"x-default\">Hello</rdf:li>"
+        + "<rdf:li xml:lang=\"fr-FR\">Bonjour</rdf:li></rdf:Alt></dc:title>"
+        + "<Iptc4xmpCore:CreatorContactInfo rdf:parseType=\"Resource\">"
+        + "<Iptc4xmpCore:CiAdrCity>Paris</Iptc4xmpCore:CiAdrCity></Iptc4xmpCore:CreatorContactInfo>"
+        + "<dc:source rdf:parseType=\"Resource\"><rdf:value>Scan 12</rdf:value>"
+        + "<xmpidq:Scheme>ISBN</xmpidq:Scheme></dc:source>"
+        + "</rdf:Description>"
+        + "<rdf:Description rdf:about=\"uuid:abc\""
+        + Ns
+        + ">"
+        + "<xmpRights:WebStatement rdf:resource=\"https://example.com/rights\"/>"
+        + "</rdf:Description>"
+        + Tail;
+
+    internal const string Rated = Head + "<rdf:Description rdf:about=\"\"" + Ns + " xmp:Rating=\"2\"/>" + Tail;
+
+    // x:xmpmeta, rdf:RDF and rdf:Description plus eight properties: eleven elements.
+    internal const string ElevenElements =
+        Head
+        + "<rdf:Description rdf:about=\"\""
+        + Ns
+        + "><dc:p0>v</dc:p0><dc:p1>v</dc:p1><dc:p2>v</dc:p2><dc:p3>v</dc:p3>"
+        + "<dc:p4>v</dc:p4><dc:p5>v</dc:p5><dc:p6>v</dc:p6><dc:p7>v</dc:p7></rdf:Description>"
+        + Tail;
+
+    public static TheoryData<string> Packets => new() { EveryForm, Rated, ElevenElements };
+
     [Fact]
     public void Reads_every_supported_form()
     {
-        string xml =
-            Head
-            + "<rdf:Description rdf:about=\"uuid:abc\""
-            + Ns
-            + " xmp:Rating=\"4\" xmp:CreatorTool=\"Tool\">"
-            + "<xmp:CreateDate>2024-05-01T10:00:00</xmp:CreateDate>"
-            + "<dc:creator><rdf:Seq><rdf:li>Ann</rdf:li><rdf:li>Bob</rdf:li></rdf:Seq></dc:creator>"
-            + "<dc:subject><rdf:Bag><rdf:li>a</rdf:li><rdf:li>b</rdf:li></rdf:Bag></dc:subject>"
-            + "<dc:title><rdf:Alt><rdf:li xml:lang=\"x-default\">Hello</rdf:li>"
-            + "<rdf:li xml:lang=\"fr-FR\">Bonjour</rdf:li></rdf:Alt></dc:title>"
-            + "<Iptc4xmpCore:CreatorContactInfo rdf:parseType=\"Resource\">"
-            + "<Iptc4xmpCore:CiAdrCity>Paris</Iptc4xmpCore:CiAdrCity></Iptc4xmpCore:CreatorContactInfo>"
-            + "<dc:source rdf:parseType=\"Resource\"><rdf:value>Scan 12</rdf:value>"
-            + "<xmpidq:Scheme>ISBN</xmpidq:Scheme></dc:source>"
-            + "</rdf:Description>"
-            + "<rdf:Description rdf:about=\"uuid:abc\""
-            + Ns
-            + ">"
-            + "<xmpRights:WebStatement rdf:resource=\"https://example.com/rights\"/>"
-            + "</rdf:Description>"
-            + Tail;
+        string xml = EveryForm;
         var warnings = new List<MetadataWarning>();
 
         var packet = Read(xml, new MetadataReadOptions(), warnings);
@@ -165,7 +180,7 @@ public sealed class XmpReaderTests
     [Fact]
     public void Set_and_remove_return_new_packets()
     {
-        string xml = Head + "<rdf:Description rdf:about=\"\"" + Ns + " xmp:Rating=\"2\"/>" + Tail;
+        string xml = Rated;
         var source = Read(xml, new MetadataReadOptions(), [])!;
 
         var titled = source.Set(Dc, "title", XmpProperty.LangAlt("T"));
@@ -192,9 +207,7 @@ public sealed class XmpReaderTests
     [Fact]
     public void Element_cap()
     {
-        // x:xmpmeta, rdf:RDF and rdf:Description plus eight properties: eleven elements.
-        string body = string.Concat(Enumerable.Range(0, 8).Select(i => $"<dc:p{i}>v</dc:p{i}>"));
-        string xml = Head + "<rdf:Description rdf:about=\"\"" + Ns + ">" + body + "</rdf:Description>" + Tail;
+        string xml = ElevenElements;
         var limits = new MetadataLimits { MaxXmpElements = 10 };
         var warnings = new List<MetadataWarning>();
 

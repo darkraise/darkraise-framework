@@ -119,6 +119,53 @@ public sealed class XmpPacket
         return new XmpPacket(Namespaces, Replace(Properties, top, replacement), About, IsIncomplete);
     }
 
+    /// <summary>
+    /// Writes the packet as canonical RDF/XML: one <c>rdf:Description</c>, UTF-8, inside an <c>&lt;?xpacket?&gt;</c>
+    /// wrapper with whitespace padding so the packet can grow in place.
+    /// </summary>
+    /// <param name="padding">The bytes of whitespace before the closing processing instruction.</param>
+    /// <returns>The packet bytes.</returns>
+    /// <exception cref="NotSupportedException">A value holds a character XML cannot represent.</exception>
+    public byte[] ToBytes(int padding = 2048) => Xmp.XmpWriter.Write(this, padding);
+
+    internal static string? CommonPrefix(string ns)
+    {
+        foreach (var (prefix, uri) in WellKnownPrefixes)
+        {
+            if (uri == ns)
+            {
+                return prefix;
+            }
+        }
+
+        return null;
+    }
+
+    internal XmpPacket WithIncomplete() => new(Namespaces, Properties, About, true);
+
+    internal XmpPacket WithProperties(IReadOnlyList<XmpProperty> properties) => new(Namespaces, properties, About, IsIncomplete);
+
+    // The packet with another packet's properties and declarations added; a property this packet holds wins.
+    internal XmpPacket Merge(XmpPacket other)
+    {
+        var namespaces = new Dictionary<string, string>(Namespaces, StringComparer.Ordinal);
+        foreach (var (uri, prefix) in other.Namespaces)
+        {
+            namespaces.TryAdd(uri, prefix);
+        }
+
+        var properties = new List<XmpProperty>(Properties);
+        foreach (var property in other.Properties)
+        {
+            if (Find(properties, property.Namespace, property.Name) is null)
+            {
+                properties.Add(property);
+            }
+        }
+
+        return new XmpPacket(namespaces, properties, About, IsIncomplete);
+    }
+
     private static XmpProperty SetIn(
         XmpProperty? current,
         (string Namespace, string Name)[] steps,
