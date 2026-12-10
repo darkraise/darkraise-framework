@@ -24,7 +24,12 @@ public sealed class FbxConformanceTests
     private static readonly Lazy<Dictionary<string, JsonElement>> Generated = new(LoadGenerated);
 
     public static TheoryData<string> BlenderCases =>
-        [.. Directory.GetDirectories(Path.Combine(Set, "blender")).Select(folder => Path.GetFileName(folder)!).Order(StringComparer.Ordinal)];
+        [
+            .. Directory
+                .GetDirectories(Path.Combine(Set, "blender"))
+                .Select(folder => Path.GetFileName(folder)!)
+                .Order(StringComparer.Ordinal),
+        ];
 
     public static TheoryData<string> GeneratedCases => [.. Generated.Value.Keys.Order(StringComparer.Ordinal)];
 
@@ -57,7 +62,10 @@ public sealed class FbxConformanceTests
             // agree in world space.
             Vector3 origin = glb.WorldTransform(index).Translation;
             Vector3 fbxOrigin = fbx.WorldTransform(fbxNodes[node]).Translation;
-            Assert.True(Vector3.Distance(origin, fbxOrigin) < Tolerance * MathF.Max(1, origin.Length()), $"{name}: '{node}' is at {fbxOrigin}, not {origin}");
+            Assert.True(
+                Vector3.Distance(origin, fbxOrigin) < Tolerance * MathF.Max(1, origin.Length()),
+                $"{name}: '{node}' is at {fbxOrigin}, not {origin}"
+            );
             List<Vertex> expected = Vertices(glb, index);
             List<Vertex> actual = Vertices(fbx, fbxNodes[node]);
             Assert.Equal(expected.Count > 0, actual.Count > 0);
