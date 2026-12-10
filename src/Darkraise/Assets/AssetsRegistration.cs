@@ -6,7 +6,10 @@ namespace Darkraise.Assets;
 /// <summary>Registers the asset services.</summary>
 public static class AssetsRegistration
 {
-    /// <summary>Adds a <see cref="ThumbnailService"/> that previews the images of the default codec registry and the models of the default reader registry.</summary>
+    /// <summary>
+    /// Adds a <see cref="ThumbnailService"/> that previews the images of the default codec registry, SVG files through
+    /// <see cref="ThumbnailServiceOptions.SvgRasterizer"/> and the models of the default reader registry.
+    /// </summary>
     /// <param name="registry">The registry.</param>
     /// <param name="configure">Sets the service's options, such as its cache folder.</param>
     /// <returns>The registry.</returns>
@@ -16,7 +19,11 @@ public static class AssetsRegistration
         var options = new ThumbnailServiceOptions();
         configure?.Invoke(options);
         registry.AddSingleton(_ => new ThumbnailService(
-            [new ImagePreviewProvider(CodecRegistry.CreateDefault()), new ModelPreviewProvider()],
+            [
+                new ImagePreviewProvider(CodecRegistry.CreateDefault()),
+                new SvgPreviewProvider(options.SvgRasterizer),
+                new ModelPreviewProvider(),
+            ],
             options
         ));
         return registry;

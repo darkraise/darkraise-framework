@@ -1,4 +1,5 @@
 using Darkraise.Imaging;
+using Darkraise.Imaging.Svg;
 
 namespace Darkraise.Assets;
 
@@ -23,6 +24,12 @@ public sealed class ThumbnailServiceOptions
 
     /// <summary>The largest size asked for that is kept in <see cref="CacheDirectory"/>; a larger one is rendered each time.</summary>
     public int MaxCachedDimension { get; set; } = 512;
+
+    /// <summary>
+    /// The rasteriser <see cref="AssetsRegistration.AddAssets"/> gives its <see cref="SvgPreviewProvider"/>; without one an
+    /// SVG thumbnail fails with <see cref="SvgPreviewProvider.NoRasterizerMessage"/>.
+    /// </summary>
+    public ISvgRasterizer? SvgRasterizer { get; set; }
 
     /// <summary>The thumbnail folder of an application in the user's profile.</summary>
     /// <param name="applicationName">The application's folder name: ASCII letters, digits and hyphens.</param>
