@@ -12,10 +12,16 @@ public sealed class ChangeDebouncerTests
         private static readonly TimeSpan Step = TimeSpan.FromMilliseconds(10);
         private readonly TimeSpan _debounce;
 
-        public Recorder(TimeSpan debounce, TimeSpan? graceWindow = null)
+        public Recorder(TimeSpan debounce, TimeSpan? graceWindow = null, bool reportFullAfterWrite = true)
         {
             _debounce = debounce;
-            Debouncer = new ChangeDebouncer(debounce, kinds => Reports.Add((kinds, Clock.Elapsed)), graceWindow, Clock);
+            Debouncer = new ChangeDebouncer(
+                debounce,
+                kinds => Reports.Add((kinds, Clock.Elapsed)),
+                graceWindow,
+                Clock,
+                reportFullAfterWrite
+            );
         }
 
         public ManualClock Clock { get; } = new();
@@ -296,7 +302,7 @@ public sealed class ChangeDebouncerTests
         using var reports = new BlockingReports();
         reports.HoldReportInFlight(RepositoryChangeKind.Refs);
 
-        IDisposable? suppression = null;
+        ChangeDebouncer.Suppression? suppression = null;
         var suppressing = new Thread(() => suppression = reports.Debouncer.Suppress()) { IsBackground = true };
         suppressing.Start();
         Thread.Sleep(300);
@@ -418,5 +424,70 @@ public sealed class ChangeDebouncerTests
 
         recorder.Clock.Advance(TimeSpan.FromMilliseconds(100));
         Assert.Empty(recorder.Reports);
+    }
+
+    [Fact]
+    public void A_suppression_observes_what_it_hears()
+    {
+        using var recorder = new Recorder(TimeSpan.FromMilliseconds(50));
+        var suppression = recorder.Debouncer.Suppress();
+
+        recorder.Debouncer.Add(RepositoryChangeKind.Index);
+        recorder.Debouncer.Observe(RepositoryChangeKind.WorkingTree);
+        suppression.Dispose();
+
+        Assert.Equal(RepositoryChangeKind.Index | RepositoryChangeKind.WorkingTree, suppression.Observed);
+    }
+
+    [Fact]
+    public void Without_the_post_write_full_nothing_is_reported_and_late_echoes_drop()
+    {
+        var debounce = TimeSpan.FromMilliseconds(10);
+        using var recorder = new Recorder(debounce, reportFullAfterWrite: false);
+        var suppression = recorder.Debouncer.Suppress();
+        recorder.Debouncer.Add(RepositoryChangeKind.Refs);
+        suppression.Dispose();
+
+        recorder.AssertQuiet(debounce * 10);
+        recorder.Debouncer.Add(RepositoryChangeKind.Refs);
+        recorder.AssertQuiet(debounce * 2);
+        recorder.Debouncer.Add(RepositoryChangeKind.Refs | RepositoryChangeKind.Objects);
+        Assert.Equal(RepositoryChangeKind.Refs | RepositoryChangeKind.Objects, recorder.Next());
+        recorder.Clock.Advance(TimeSpan.FromMilliseconds(300) - recorder.Clock.Elapsed);
+        recorder.Debouncer.Add(RepositoryChangeKind.Refs);
+
+        Assert.Equal(RepositoryChangeKind.Refs, recorder.Next());
+    }
+
+    [Fact]
+    public void Pending_kinds_move_into_the_suppression_but_not_into_the_echo_set()
+    {
+        var debounce = TimeSpan.FromMilliseconds(50);
+        using var recorder = new Recorder(debounce, reportFullAfterWrite: false);
+        recorder.Debouncer.Add(RepositoryChangeKind.WorkingTree);
+
+        var suppression = recorder.Debouncer.Suppress();
+        Assert.Equal(RepositoryChangeKind.WorkingTree, suppression.Observed);
+        suppression.Dispose();
+        recorder.AssertQuiet(TimeSpan.FromMilliseconds(100));
+        recorder.Debouncer.Add(RepositoryChangeKind.WorkingTree);
+
+        Assert.Equal(RepositoryChangeKind.WorkingTree, recorder.Next());
+    }
+
+    [Fact]
+    public void Overlapping_suppressions_each_observe_their_own_span()
+    {
+        using var recorder = new Recorder(TimeSpan.FromMilliseconds(50), reportFullAfterWrite: false);
+        var a = recorder.Debouncer.Suppress();
+        recorder.Debouncer.Add(RepositoryChangeKind.Index);
+        var b = recorder.Debouncer.Suppress();
+        recorder.Debouncer.Add(RepositoryChangeKind.Refs);
+        a.Dispose();
+        recorder.Debouncer.Add(RepositoryChangeKind.Head);
+        b.Dispose();
+
+        Assert.Equal(RepositoryChangeKind.Index | RepositoryChangeKind.Refs, a.Observed);
+        Assert.Equal(RepositoryChangeKind.Refs | RepositoryChangeKind.Head, b.Observed);
     }
 }

@@ -25,6 +25,8 @@ internal sealed class ChangeDebouncer : IDisposable
     private readonly Action<RepositoryChangeKind> _report;
     private readonly TimeProvider _time;
     private readonly ITimer _timer;
+    private readonly bool _reportFullAfterWrite;
+    private readonly List<Suppression> _held = [];
     private RepositoryChangeKind _pending;
     private RepositoryChangeKind _suppressedKinds;
     private RepositoryChangeKind _graceKinds;
@@ -39,7 +41,8 @@ internal sealed class ChangeDebouncer : IDisposable
         TimeSpan debounce,
         Action<RepositoryChangeKind> report,
         TimeSpan? graceWindow = null,
-        TimeProvider? time = null
+        TimeProvider? time = null,
+        bool reportFullAfterWrite = true
     )
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(debounce, TimeSpan.Zero);
@@ -51,6 +54,7 @@ internal sealed class ChangeDebouncer : IDisposable
         _maxDelay = debounce * MaxDelayFactor;
         _graceWindow = grace;
         _report = report;
+        _reportFullAfterWrite = reportFullAfterWrite;
         _time = time ?? TimeProvider.System;
         _timer = _time.CreateTimer(
             static state => ((ChangeDebouncer)state!).OnTimer(),
@@ -70,7 +74,7 @@ internal sealed class ChangeDebouncer : IDisposable
                 return;
             if (_suppressions > 0)
             {
-                _suppressedKinds |= kinds;
+                ObserveHeld(kinds);
                 return;
             }
             if (IsLateEcho(kinds))
@@ -79,11 +83,31 @@ internal sealed class ChangeDebouncer : IDisposable
         }
     }
 
-    // Changes are dropped until every suppression is disposed; then one Full change is reported. For the grace
-    // window after that, a change made only of kinds dropped meanwhile is taken for a late notice of the write
-    // and folds into that Full; an outside edit of such a kind folds too, by design.
-    public IDisposable Suppress()
+    // Kinds a write is known to have produced (an overflow's refresh, say) that no report should carry on their own.
+    internal void Observe(RepositoryChangeKind kinds)
     {
+        lock (_gate)
+        {
+            if (!_disposed && _suppressions > 0)
+                ObserveHeld(kinds);
+        }
+    }
+
+    // Called under _gate.
+    private void ObserveHeld(RepositoryChangeKind kinds)
+    {
+        _suppressedKinds |= kinds;
+        foreach (var held in _held)
+            held.Observed |= kinds;
+    }
+
+    // Changes are dropped until every suppression is disposed; each suppression observes what it heard. Then one Full
+    // change is reported, or with reportFullAfterWrite false nothing, since the writer refreshes what it observed. For
+    // the grace window after that, a change made only of kinds heard meanwhile is taken for a late notice of the write
+    // and folds into that Full (or is dropped); an outside edit of such a kind folds too, by design.
+    public Suppression Suppress()
+    {
+        var suppression = new Suppression(this);
         lock (_dispatch)
         {
             lock (_gate)
@@ -94,11 +118,16 @@ internal sealed class ChangeDebouncer : IDisposable
                     _suppressedKinds = RepositoryChangeKind.None;
                     _graceOpen = false;
                 }
+                // Without the Full, kinds already pending would be lost: the writer refreshes them instead. They are
+                // not the write's echoes, so they stay out of the echo set.
+                if (!_reportFullAfterWrite)
+                    suppression.Observed = _pending;
                 _pending = RepositoryChangeKind.None;
                 _timer.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+                _held.Add(suppression);
             }
         }
-        return new Suppression(this);
+        return suppression;
     }
 
     public void Dispose()
@@ -116,17 +145,19 @@ internal sealed class ChangeDebouncer : IDisposable
         _timer.Dispose();
     }
 
-    private void EndSuppression()
+    private void EndSuppression(Suppression suppression)
     {
         lock (_gate)
         {
+            _held.Remove(suppression);
             _suppressions--;
             if (_disposed || _suppressions > 0)
                 return;
             _graceKinds = _suppressedKinds;
             _graceStart = _time.GetTimestamp();
             _graceOpen = true;
-            Accumulate(RepositoryChangeKind.Full);
+            if (_reportFullAfterWrite)
+                Accumulate(RepositoryChangeKind.Full);
         }
     }
 
@@ -178,14 +209,25 @@ internal sealed class ChangeDebouncer : IDisposable
         }
     }
 
-    private sealed class Suppression(ChangeDebouncer owner) : IDisposable
+    internal sealed class Suppression(ChangeDebouncer owner) : IDisposable
     {
         private int _disposed;
+
+        // Every kind heard while held; final once disposed, because the owner stops adding to it under its lock.
+        public RepositoryChangeKind Observed
+        {
+            get
+            {
+                lock (owner._gate)
+                    return field;
+            }
+            internal set => field = value;
+        }
 
         public void Dispose()
         {
             if (Interlocked.Exchange(ref _disposed, 1) == 0)
-                owner.EndSuppression();
+                owner.EndSuppression(this);
         }
     }
 }
