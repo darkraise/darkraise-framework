@@ -120,6 +120,8 @@ internal sealed class IrbBlock
         return new IrbBlock(resources);
     }
 
+    public IrbBlock Without(ushort id) => new([.. _resources.Where(r => r.Id != id)]);
+
     public byte[] ToBytes()
     {
         var bytes = new byte[_resources.Sum(r => (long)r.Raw.Length)];

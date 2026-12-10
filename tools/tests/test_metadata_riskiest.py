@@ -9,6 +9,7 @@ import math
 import os
 import platform
 import re
+import shutil
 import struct
 import subprocess
 import sys
@@ -65,6 +66,27 @@ def judge(work, source, output, edit, tags=None, pixels="none"):
         command += ["--tags", ",".join(tags)]
     result = run(command, text=True)
     return result.returncode, json.loads(result.stdout)
+
+
+REWRITE_HOST = os.path.join(CONFORMANCE, "metadata-rewrite-host")
+_rewrite_host = []
+
+
+def rewrite_host(test):
+    """The rewrite host's command, built once per run (under the dev host's memory cap outside CI), or a skip when
+    no dotnet is installed."""
+    if not _rewrite_host:
+        if shutil.which("dotnet") is None:
+            test.skipTest("dotnet is not installed")
+        command = ["dotnet", "build", REWRITE_HOST, "-c", "Release", "-m:2", "--disable-build-servers", "-nologo",
+                   "-v:q"]
+        if shutil.which("systemd-run") and os.environ.get("CI") != "true" and not os.environ.get("DARKRAISE_TEST_CAPPED"):
+            command = ["systemd-run", "--scope", "-q", "-p", "MemoryMax=6G", "-p", "CPUQuota=800%", "--", *command]
+        result = subprocess.run(command, capture_output=True, text=True, timeout=900, cwd=ROOT)
+        test.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        _rewrite_host.append(["dotnet", os.path.join(REWRITE_HOST, "bin", "Release", "net10.0",
+                                                     "metadata-rewrite-host.dll")])
+    return _rewrite_host[0]
 
 
 def spike(*args):
@@ -236,6 +258,38 @@ class RiskiestAssumptionTests(unittest.TestCase):
                 with open(output, "rb") as f:
                     after = metadata_spike.exif_segment(f.read())[1]
                 self.assertGreater(after, before)
+
+    def test_module_maker_notes_survive(self):
+        """The module's own JPEG rewrite (Task 19) repeats the exif-grow check: the grown EXIF keeps every maker-note
+        tag where ExifTool reads it, and the result says the note was kept."""
+        tools(self, "exiftool")
+        with open(RAW_SOURCES, encoding="utf-8") as f:
+            sources = {entry["id"]: entry for entry in json.load(f)["files"]}
+        host = rewrite_host(self)
+        artist = "x" * 200
+        edit = {"ops": [{"op": "SetExifEntry",
+                         "args": ["Ifd0", 0x013B, 2, len(artist) + 1, (artist + "\0").encode("ascii").hex()]}]}
+        edit_path = self.path("rewrite.json")
+        with open(edit_path, "w", encoding="utf-8") as f:
+            json.dump(edit, f)
+        for camera in CAMERA_IDS:
+            with self.subTest(camera):
+                try:
+                    source = generate.fetch(sources[camera])
+                except generate.GenerateError as error:
+                    self.skipTest(f"{camera} is neither cached nor reachable: {error}")
+                output = self.path(camera + "-module.jpg")
+                result = run([*host, "--rewrite", source, output, edit_path], text=True)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertEqual(json.loads(result.stdout)["makerNote"], "Kept")
+
+                listed = json.loads(self.exiftool("-j", "-G0:1", source))[0]
+                tags = sorted({key.split(":", 1)[1] for key in listed if key.split(":")[0] == "MakerNotes"})
+                self.assertTrue(tags, f"{camera} has no maker notes")
+                code, report = judge(self.work, source, output, {"set": {"IFD0:Artist": artist}, "remove": []},
+                                     tags + ["IFD0:Artist"])
+                self.assertEqual(report, {"ok": True, "failures": []}, f"{camera}: {len(tags)} maker-note tags")
+                self.assertEqual(code, 0)
 
     def jpeg_with_exif(self):
         """A 64x64 JPEG (through djxl) whose EXIF ExifTool wrote, so IFD0 already holds Artist."""

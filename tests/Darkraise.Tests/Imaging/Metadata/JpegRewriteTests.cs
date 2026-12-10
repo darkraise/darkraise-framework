@@ -1,0 +1,479 @@
+using System.Buffers.Binary;
+using System.Text;
+using Darkraise.Imaging.Codecs;
+using Darkraise.Imaging.Metadata;
+using Darkraise.IO;
+using Xunit;
+using static Darkraise.Imaging.Tests.Metadata.MetadataWriterTests;
+
+namespace Darkraise.Imaging.Tests.Metadata;
+
+// The JPEG rewrite (spec §4): new segments in place of the old ones, the image segments copied byte for byte.
+public sealed class JpegRewriteTests
+{
+    private const string Dc = "http://purl.org/dc/elements/1.1/";
+    private const string XmpBasic = "http://ns.adobe.com/xap/1.0/";
+
+    private static readonly byte[] ExifSignature = "Exif\0\0"u8.ToArray();
+    private static readonly byte[] XmpSignature = "http://ns.adobe.com/xap/1.0/\0"u8.ToArray();
+    private static readonly byte[] PhotoshopSignature = "Photoshop 3.0\0"u8.ToArray();
+
+    [Fact]
+    public void Rewrite_keeps_image_segments()
+    {
+        byte[] source = CaseBytes("jpeg-full");
+        // The source's profile with its creation date's year changed: a valid profile that differs from the source's.
+        byte[] profile = Read(source).Icc!.Bytes.ToArray();
+        profile[25] ^= 0x01;
+        var edit = new MetadataEdit()
+            .SetExifEntry(ExifIfdKind.Ifd0, ExifTags.Artist, 2, 7, "Artist\0"u8.ToArray())
+            .SetXmpProperty(Dc, "description", XmpProperty.LangAlt("A description"))
+            .SetIptc(2, 120, ["A caption"])
+            .SetIccProfile(profile);
+
+        (byte[] output, MetadataWriteResult result) = Rewrite(source, edit);
+
+        Assert.Equal(MetadataKinds.Exif | MetadataKinds.Xmp | MetadataKinds.Iptc | MetadataKinds.Icc, result.BlocksWritten);
+        Assert.True(output.AsSpan(ScanStart(output)).SequenceEqual(source.AsSpan(ScanStart(source))));
+        AssertSamePixels(source, output);
+        MetadataSet set = Read(output);
+        Assert.Empty(set.Warnings);
+        Assert.True(set.Exif!.Ifd0.Find(ExifTags.Artist)!.TryGetAscii(out string artist));
+        Assert.Equal("Artist", artist);
+        Assert.Equal("A description", Assert.Single(set.Xmp!.Get(Dc, "description")!.Items).Value);
+        Assert.Equal("A caption", set.Iptc!.GetString(2, 120));
+        Assert.Equal(profile, set.Icc!.Bytes.ToArray());
+        Assert.Equal(
+            Read(source).Exif!.Ifd0.Find(ExifTags.Make)!.Value.ToArray(),
+            set.Exif.Ifd0.Find(ExifTags.Make)!.Value.ToArray()
+        );
+    }
+
+    [Fact]
+    public void Untouched_blocks_are_copied()
+    {
+        byte[] source = CaseBytes("jpeg-full");
+
+        (byte[] output, _) = Rewrite(source, new MetadataEdit().SetIptc(2, 120, ["x"]));
+
+        foreach (byte[] signature in new[] { ExifSignature, XmpSignature, "ICC_PROFILE\0"u8.ToArray() })
+        {
+            Assert.Equal(SegmentBytes(source, signature), SegmentBytes(output, signature));
+        }
+    }
+
+    [Fact]
+    public void Large_irb_spans_app13()
+    {
+        string[] keywords = Enumerable.Range(0, 1_100).Select(i => $"keyword-{i:D4}-" + new string('k', 75)).ToArray();
+
+        (byte[] output, _) = Rewrite(CaseBytes("jpeg-full"), new MetadataEdit().SetIptc(2, 25, keywords));
+
+        var bodies = Bodies(output, 0xED);
+        Assert.True(bodies.Count >= 2, $"{bodies.Count} APP13 segments");
+        Assert.All(bodies, body => Assert.True(body.AsSpan().StartsWith(PhotoshopSignature)));
+        Assert.All(bodies, body => Assert.InRange(body.Length - PhotoshopSignature.Length, 1, 65_519));
+        Assert.True(bodies.Sum(b => b.Length - PhotoshopSignature.Length) >= 100_000);
+        Assert.Equal(keywords, Read(output).Iptc!.GetStrings(2, 25));
+    }
+
+    [Fact]
+    public void Mpf_entries_follow()
+    {
+        byte[] source = CaseBytes("jpeg-mpf-two-images");
+        var (sourceHeader, sourceEntries) = MpEntries(source);
+        Assert.Equal(2, sourceEntries.Count);
+
+        (byte[] output, _) = Rewrite(
+            source,
+            new MetadataEdit().SetExifEntry(
+                ExifIfdKind.Ifd0,
+                ExifTags.Artist,
+                2,
+                401,
+                Encoding.ASCII.GetBytes(new string('x', 400) + "\0")
+            )
+        );
+
+        var (header, entries) = MpEntries(output);
+        int growth = output.Length - source.Length;
+        Assert.True(growth > 0);
+        Assert.Equal(sourceEntries[0].Size + growth, entries[0].Size);
+        Assert.Equal(0u, entries[0].Offset);
+        long second = header + entries[1].Offset;
+        Assert.Equal(sourceEntries[1].Size, entries[1].Size);
+        Assert.Equal(sourceHeader + sourceEntries[1].Offset + growth, second);
+        byte[] sourceSecond = source.AsSpan((int)(sourceHeader + sourceEntries[1].Offset), (int)sourceEntries[1].Size).ToArray();
+        byte[] outputSecond = output.AsSpan((int)second, (int)entries[1].Size).ToArray();
+        Assert.Equal(sourceSecond, outputSecond);
+        Assert.Equal(0xFF, outputSecond[0]);
+        Assert.Equal(0xD8, outputSecond[1]);
+        AssertSamePixels(sourceSecond, outputSecond);
+        Assert.Equal(entries[0].Size, second);
+    }
+
+    [Fact]
+    public void Oversize_exif_refused()
+    {
+        using var output = new MemoryStream();
+        using IByteSource source = ByteSource.FromMemory(CaseBytes("jpeg-full"));
+        var edit = new MetadataEdit().SetExifEntry(ExifIfdKind.Exif, ExifTags.UserComment, 7, 70_000, new byte[70_000]);
+
+        Assert.Throws<ImageLimitExceededException>(() =>
+            MetadataWriter.Rewrite(source, output, edit, cancellationToken: TestContext.Current.CancellationToken)
+        );
+
+        Assert.Equal(0, output.Length);
+    }
+
+    public static TheoryData<string> UnparsedFiles => new() { "xmp-unparsed", "exif-unparsed", "gps-loop", "extended-xmp-md5" };
+
+    [Theory]
+    [MemberData(nameof(UnparsedFiles))]
+    public void Replace_unreadable_and_remove(string row)
+    {
+        bool xmp = row is "xmp-unparsed" or "extended-xmp-md5";
+        byte[] file = row switch
+        {
+            "xmp-unparsed" => CaseBytes("bad-xmp-xml"),
+            "exif-unparsed" => CaseBytes("bad-exif-not-tiff"),
+            "gps-loop" => GpsPointerToIfd0(CaseBytes("jpeg-full")),
+            _ => CorruptExtendedXmp(CaseBytes("jpeg-extended-xmp")),
+        };
+        var edit = xmp
+            ? new MetadataEdit().SetXmpProperty(XmpBasic, "Rating", XmpProperty.Simple("3"))
+            : new MetadataEdit().SetExifEntry(ExifIfdKind.Ifd0, ExifTags.ImageDescription, 2, 2, "x\0"u8.ToArray());
+
+        (byte[] output, MetadataWriteResult result) = Rewrite(
+            file,
+            edit,
+            new MetadataWriteOptions { ReplaceUnreadableBlocks = true }
+        );
+
+        MetadataSet set = Read(output);
+        if (xmp)
+        {
+            Assert.Equal(MetadataKinds.Xmp, result.ReplacedBlocks);
+            Assert.Equal("3", set.Xmp!.Get(XmpBasic, "Rating")!.Value);
+            Assert.False(set.Xmp.IsIncomplete);
+        }
+        else
+        {
+            Assert.Equal(MetadataKinds.Exif, result.ReplacedBlocks);
+            Assert.True(set.Exif!.Ifd0.Find(ExifTags.ImageDescription)!.TryGetAscii(out string description));
+            Assert.Equal("x", description);
+            Assert.False(set.Exif.IsIncomplete);
+        }
+
+        Assert.DoesNotContain(set.Warnings, w => w.Kind is MetadataWarningKind.Exif or MetadataWarningKind.Xmp);
+        AssertSamePixels(file, output);
+    }
+
+    [Fact]
+    public void Remove_unparsed_xmp()
+    {
+        byte[] file = CaseBytes("bad-xmp-xml");
+        Assert.Contains(Bodies(file, 0xE1), b => b.AsSpan().StartsWith(XmpSignature));
+
+        (byte[] output, MetadataWriteResult result) = Rewrite(file, new MetadataEdit().Remove(MetadataKinds.Xmp));
+
+        Assert.Equal(MetadataKinds.None, result.ReplacedBlocks);
+        Assert.DoesNotContain(Bodies(output, 0xE1), b => b.AsSpan().StartsWith(XmpSignature));
+        MetadataSet set = Read(output);
+        Assert.Null(set.Xmp);
+        Assert.Empty(set.Warnings);
+        Assert.NotNull(set.Exif);
+    }
+
+    [Fact]
+    public void Remove_iptc_keeps_other_resources()
+    {
+        byte[] source = CaseBytes("jpeg-full");
+        Assert.NotNull(Read(source).Iptc);
+
+        (byte[] output, _) = Rewrite(source, new MetadataEdit().Remove(MetadataKinds.Iptc));
+
+        Assert.Null(Read(output).Iptc);
+        AssertSamePixels(source, output);
+    }
+
+    [Fact]
+    public void Iptc_edit_keeps_other_resources()
+    {
+        byte[] resolution = new byte[16];
+        resolution[1] = 72;
+        byte[] irb = [.. "8BIM"u8, 0x03, 0xED, 0, 0, 0, 0, 0, 16, .. resolution];
+        byte[] file = WithIrb(CaseBytes("jpeg-full"), irb);
+        Assert.Null(Read(file).Iptc);
+
+        (byte[] output, _) = Rewrite(file, new MetadataEdit().SetIptc(2, 120, ["x"]));
+
+        byte[] written = [.. Bodies(output, 0xED).SelectMany(b => b.Skip(PhotoshopSignature.Length))];
+        Assert.True(written.AsSpan().StartsWith(irb));
+        Assert.Equal("x", Read(output).Iptc!.GetString(2, 120));
+
+        (byte[] removed, _) = Rewrite(output, new MetadataEdit().Remove(MetadataKinds.Iptc));
+
+        Assert.Equal(irb, Bodies(removed, 0xED).Single().Skip(PhotoshopSignature.Length));
+    }
+
+    [Fact]
+    public void New_blocks_follow_app0()
+    {
+        byte[] source = CaseBytes("iptc-only");
+        Assert.Null(Read(source).Exif);
+
+        (byte[] output, _) = Rewrite(
+            source,
+            new MetadataEdit()
+                .SetExifEntry(ExifIfdKind.Ifd0, ExifTags.Artist, 2, 2, "a\0"u8.ToArray())
+                .SetXmpProperty(XmpBasic, "Rating", XmpProperty.Simple("2"))
+        );
+
+        var markers = Markers(output);
+        int app1 = markers.IndexOf(0xE1);
+        Assert.True(app1 >= 0);
+        Assert.All(markers.Take(app1), m => Assert.Equal(0xE0, m));
+        MetadataSet set = Read(output);
+        Assert.NotNull(set.Exif);
+        Assert.Equal("2", set.Xmp!.Get(XmpBasic, "Rating")!.Value);
+        Assert.NotNull(set.Iptc);
+        AssertSamePixels(source, output);
+    }
+
+    [Fact]
+    public void Large_xmp_is_extended()
+    {
+        string text = string.Concat(Enumerable.Range(0, 9_000).Select(i => $"word{i} "));
+
+        (byte[] output, _) = Rewrite(
+            CaseBytes("jpeg-full"),
+            new MetadataEdit().SetXmpProperty(Dc, "description", XmpProperty.LangAlt(text))
+        );
+
+        Assert.Contains(Bodies(output, 0xE1), b => b.AsSpan().StartsWith("http://ns.adobe.com/xmp/extension/\0"u8));
+        Assert.All(Bodies(output, 0xE1), b => Assert.True(b.Length <= 65_533));
+        MetadataSet set = Read(output);
+        Assert.False(set.Xmp!.IsIncomplete);
+        Assert.Equal(text, Assert.Single(set.Xmp.Get(Dc, "description")!.Items).Value);
+    }
+
+    [Fact]
+    public void Large_icc_is_chunked()
+    {
+        byte[] profile = Read(CaseBytes("jpeg-full")).Icc!.Bytes.ToArray();
+        byte[] large = new byte[150_000];
+        profile.CopyTo(large, 0);
+        BinaryPrimitives.WriteUInt32BigEndian(large, (uint)large.Length);
+
+        (byte[] output, _) = Rewrite(CaseBytes("jpeg-full"), new MetadataEdit().SetIccProfile(large));
+
+        var chunks = Bodies(output, 0xE2).Where(b => b.AsSpan().StartsWith("ICC_PROFILE\0"u8)).ToList();
+        Assert.Equal(3, chunks.Count);
+        Assert.Equal([1, 2, 3], chunks.Select(c => (int)c[12]));
+        Assert.All(chunks, c => Assert.Equal(3, c[13]));
+        Assert.Equal(large, Read(output).Icc!.Bytes.ToArray());
+    }
+
+    [Fact]
+    public void Icc_over_255_chunks_refused()
+    {
+        using var output = new MemoryStream();
+        using IByteSource source = ByteSource.FromMemory(CaseBytes("jpeg-full"));
+
+        Assert.Throws<ImageLimitExceededException>(() =>
+            MetadataWriter.Rewrite(
+                source,
+                output,
+                new MetadataEdit().SetIccProfile(new byte[(255 * 65_519) + 1]),
+                cancellationToken: TestContext.Current.CancellationToken
+            )
+        );
+
+        Assert.Equal(0, output.Length);
+    }
+
+    [Fact]
+    public void Thumbnail_edits()
+    {
+        byte[] source = CaseBytes("jpeg-full");
+        Assert.Null(Read(source).Exif!.Ifd1);
+        byte[] thumbnail = SecondImage(CaseBytes("jpeg-mpf-two-images"));
+
+        (byte[] withThumbnail, _) = Rewrite(source, new MetadataEdit().SetThumbnail(thumbnail));
+
+        MetadataSet set = Read(withThumbnail);
+        Assert.Empty(set.Warnings);
+        EmbeddedThumbnail listed = Assert.Single(set.Thumbnails);
+        Assert.Equal(ThumbnailSource.ExifIfd1, listed.Source);
+        using (IByteSource bytes = ByteSource.FromMemory(withThumbnail))
+        {
+            Assert.Equal(thumbnail, listed.ReadBytes(bytes));
+        }
+
+        Assert.Equal(6UL, Number(set.Exif!.Ifd1!.Find(ExifTags.Compression)!));
+        AssertSamePixels(source, withThumbnail);
+
+        (byte[] without, _) = Rewrite(withThumbnail, new MetadataEdit().RemoveThumbnail());
+
+        MetadataSet removed = Read(without);
+        Assert.Null(removed.Exif!.Ifd1);
+        Assert.Empty(removed.Thumbnails);
+        AssertSamePixels(source, without);
+    }
+
+    [Fact]
+    public void Exif_edit_carries_thumbnail()
+    {
+        byte[] thumbnail = SecondImage(CaseBytes("jpeg-mpf-two-images"));
+        (byte[] withThumbnail, _) = Rewrite(CaseBytes("jpeg-full"), new MetadataEdit().SetThumbnail(thumbnail));
+
+        (byte[] output, _) = Rewrite(
+            withThumbnail,
+            new MetadataEdit().SetExifEntry(ExifIfdKind.Ifd0, ExifTags.Artist, 2, 2, "b\0"u8.ToArray())
+        );
+
+        MetadataSet set = Read(output);
+        using IByteSource bytes = ByteSource.FromMemory(output);
+        Assert.Equal(thumbnail, Assert.Single(set.Thumbnails).ReadBytes(bytes));
+    }
+
+    private static (byte[] Output, MetadataWriteResult Result) Rewrite(
+        byte[] file,
+        MetadataEdit edit,
+        MetadataWriteOptions? options = null
+    )
+    {
+        using IByteSource source = ByteSource.FromMemory(file);
+        using var output = new MemoryStream();
+        var result = MetadataWriter.Rewrite(source, output, edit, options, TestContext.Current.CancellationToken);
+        return (output.ToArray(), result);
+    }
+
+    private static MetadataSet Read(byte[] file)
+    {
+        using IByteSource source = ByteSource.FromMemory(file);
+        return MetadataReader.Read(source, cancellationToken: TestContext.Current.CancellationToken);
+    }
+
+    private static void AssertSamePixels(byte[] expected, byte[] actual)
+    {
+        var registry = CodecRegistry.CreateDefault();
+        using IByteSource expectedSource = ByteSource.FromMemory(expected);
+        using IByteSource actualSource = ByteSource.FromMemory(actual);
+        using var a = registry.DecodeToBuffer(expectedSource, cancellationToken: TestContext.Current.CancellationToken);
+        using var b = registry.DecodeToBuffer(actualSource, cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal((a.Width, a.Height, a.Format), (b.Width, b.Height, b.Format));
+        for (int plane = 0; plane < a.Format.PlaneCount; plane++)
+        {
+            Assert.True(a.GetPlane(plane).Span.SequenceEqual(b.GetPlane(plane).Span), $"plane {plane} differs");
+        }
+    }
+
+    // The segments before the first SOS: marker and body.
+    private static List<(byte Marker, byte[] Body)> Segments(byte[] jpeg)
+    {
+        var segments = new List<(byte, byte[])>();
+        int at = 2;
+        while (at + 4 <= jpeg.Length && jpeg[at] == 0xFF && jpeg[at + 1] != 0xDA)
+        {
+            int length = BinaryPrimitives.ReadUInt16BigEndian(jpeg.AsSpan(at + 2));
+            segments.Add((jpeg[at + 1], jpeg.AsSpan(at + 4, length - 2).ToArray()));
+            at += 2 + length;
+        }
+
+        return segments;
+    }
+
+    private static int ScanStart(byte[] jpeg) => 2 + Segments(jpeg).Sum(s => 4 + s.Body.Length);
+
+    private static List<byte> Markers(byte[] jpeg) => Segments(jpeg).Select(s => s.Marker).ToList();
+
+    private static List<byte[]> Bodies(byte[] jpeg, byte marker) =>
+        Segments(jpeg).Where(s => s.Marker == marker).Select(s => s.Body).ToList();
+
+    private static byte[] SegmentBytes(byte[] jpeg, byte[] signature) =>
+        Segments(jpeg).Select(s => s.Body).First(b => b.AsSpan().StartsWith(signature));
+
+    // The MP header's absolute offset and the MP entries' (size, offset) of the MPF APP2.
+    private static (long Header, List<(uint Size, uint Offset)> Entries) MpEntries(byte[] jpeg)
+    {
+        int at = 2;
+        while (true)
+        {
+            int length = BinaryPrimitives.ReadUInt16BigEndian(jpeg.AsSpan(at + 2));
+            if (jpeg[at + 1] == 0xE2 && jpeg.AsSpan(at + 4).StartsWith("MPF\0"u8))
+            {
+                break;
+            }
+
+            at += 2 + length;
+        }
+
+        int header = at + 8;
+        bool little = jpeg[header] == (byte)'I';
+        uint U32(int i) =>
+            little
+                ? BinaryPrimitives.ReadUInt32LittleEndian(jpeg.AsSpan(i))
+                : BinaryPrimitives.ReadUInt32BigEndian(jpeg.AsSpan(i));
+        int U16(int i) =>
+            little
+                ? BinaryPrimitives.ReadUInt16LittleEndian(jpeg.AsSpan(i))
+                : BinaryPrimitives.ReadUInt16BigEndian(jpeg.AsSpan(i));
+        int ifd = header + (int)U32(header + 4);
+        for (int i = 0; i < U16(ifd); i++)
+        {
+            int entry = ifd + 2 + (12 * i);
+            if (U16(entry) == 0xB002)
+            {
+                int count = (int)U32(entry + 4) / 16;
+                int values = header + (int)U32(entry + 8);
+                return (
+                    header,
+                    Enumerable.Range(0, count).Select(k => (U32(values + (16 * k) + 4), U32(values + (16 * k) + 8))).ToList()
+                );
+            }
+        }
+
+        throw new InvalidOperationException("The MPF segment has no MP entries.");
+    }
+
+    // The JPEG with its APP13 segments replaced by one holding the resource block.
+    private static byte[] WithIrb(byte[] jpeg, byte[] irb)
+    {
+        var output = new List<byte> { 0xFF, 0xD8 };
+        bool placed = false;
+        int at = 2;
+        while (jpeg[at + 1] != 0xDA)
+        {
+            int length = BinaryPrimitives.ReadUInt16BigEndian(jpeg.AsSpan(at + 2));
+            if (jpeg[at + 1] != 0xED)
+            {
+                output.AddRange(jpeg.AsSpan(at, 2 + length));
+            }
+            else if (!placed)
+            {
+                placed = true;
+                int body = 2 + PhotoshopSignature.Length + irb.Length;
+                output.AddRange([0xFF, 0xED, (byte)(body >> 8), (byte)body, .. PhotoshopSignature, .. irb]);
+            }
+
+            at += 2 + length;
+        }
+
+        Assert.True(placed);
+        output.AddRange(jpeg.AsSpan(at));
+        return [.. output];
+    }
+
+    private static byte[] SecondImage(byte[] mpf)
+    {
+        var (header, entries) = MpEntries(mpf);
+        return mpf.AsSpan((int)(header + entries[1].Offset), (int)entries[1].Size).ToArray();
+    }
+
+    private static ulong Number(ExifEntry entry) =>
+        entry.TryGetUInt16s(out ushort[] shorts) ? shorts[0]
+        : entry.TryGetUInt32s(out uint[] longs) ? longs[0]
+        : throw new InvalidOperationException("Not a number.");
+}
