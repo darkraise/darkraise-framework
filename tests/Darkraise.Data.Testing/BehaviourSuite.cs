@@ -475,6 +475,19 @@ public static class BehaviourSuite
         Test(Behaviour.MySql.Resetting.Mysql_resetting_rent_costs, "mysql"),
         Test(Behaviour.MySql.Resetting.Mysql_resetting_documented_carry_over, "mysql"),
         Test(Behaviour.MySql.Readme.Mysql_readme_driver_sample, "mysql"),
+        Test(Behaviour.MySql.ProviderProbes.Mysql_provider_probes_grouping_with_having, "mysql"),
+        Test(Behaviour.MySql.ProviderProbes.Mysql_provider_probes_captured_value_in_group_key, "mysql"),
+        Test(Behaviour.MySql.ProviderProbes.Mysql_provider_probes_collections_and_split_include, "mysql"),
+        Test(Behaviour.MySql.ProviderProbes.Mysql_provider_probes_date_parts, "mysql"),
+        Test(Behaviour.MySql.ProviderProbes.Mysql_provider_probes_duplicate_names_in_derived_table, "mysql"),
+        Test(Behaviour.MySql.ProviderProbes.Mysql_provider_probes_paging_forms, "mysql"),
+        Test(Behaviour.MySql.ProviderProbes.Mysql_provider_probes_date_extremes, "mysql"),
+        Test(Behaviour.MySql.ProviderProbes.Mysql_provider_probes_integer_division_by_zero, "mysql"),
+        Test(Behaviour.MySql.ProviderProbes.Mysql_provider_probes_update_assigns_left_to_right, "mysql"),
+        Test(Behaviour.MySql.ProviderProbes.Mysql_provider_probes_subquery_over_update_target, "mysql"),
+        Test(Behaviour.MySql.ProviderProbes.Mysql_provider_probes_trim_by_regexp, "mysql"),
+        Test(Behaviour.MySql.ProviderProbes.Mysql_provider_probes_decimal_result_scale, "mysql"),
+        Test(Behaviour.MySql.ProviderProbes.Mysql_provider_probes_comparisons_without_a_column, "mysql"),
 #endif
     ];
 
