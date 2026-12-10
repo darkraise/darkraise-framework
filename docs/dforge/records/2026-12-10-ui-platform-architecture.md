@@ -1,7 +1,7 @@
 # UI platform architecture record
 
 **Requirement:** R2 of `docs/dforge/specs/2026-12-06-framework-improvement-design.md` (M1 register row 2).
-**Status: draft, awaiting the owner's approval.** Approved, it binds every epic of M3 and M6 to M11; an epic that needs
+**Status: approved by the owner on 2026-12-10** (rulings in §7). It binds every epic of M3 and M6 to M11; an epic that needs
 a contract changed amends this record in its own spec, and the owner approves the amendment.
 **Measured at** `98e164d71` (branch `auto/architecture-record`, master `03df0f177` merged in). Counts below are
 `rg` counts of `src/Darkraise.Win32UI` at that commit; R5's ratchet replaces them with a test.
@@ -55,7 +55,7 @@ signatures.
 | Contract | Covers | Shaped by | Replaces today | Req. |
 |---|---|---|---|---|
 | **Window** (`IPlatformWindow`, `IWindowEvents`) | create, size, show, minimise and maximise state, title, icon (pixel buffer), close request, scale factor, client-side title bar regions; pointer, wheel, keyboard and focus events in; pointer capture; cursor shape | Wayland: no global position, client-side decorations, cursor set per pointer focus | `NativeWindow`, `WindowClass`, `ControlWindow`, `MessageLoop` window procedure work and the 3,142-line `Window.cs`'s native half; `Control.CreateHandle` and child windows in 8 files (`Control`, `ContainerControl`, `ScrollViewer`, `TextBox`, `NotificationBanner`, `TrayIcon`, `SessionEndWindow`, `MessageLoop`); capture calls in 10 files; `SetCursor`/`LoadCursorW`/`GetCursorPos` in 18; `DwmSafe`; `DpiUtil` | R22, R26 (cursors); M6 |
-| **Popup** (`IPopupHost`) | open a popup surface from a parent window with an anchor rectangle, side, alignment, flip and slide rules, offset; optional grab (dismiss on outside press); keyboard focus or not; the backend reports the placement it chose and later repositions | Wayland `xdg_positioner`: anchored, compositor-placed, no global coordinates | layered popup windows of `Popover` (1,886 lines), `MenuPopup` (1,412) and `NotificationBanner` (804); `PopoverPositioner`, `ScreenArea`, `PopupCaptureArbiter`, `PopupChrome`, the scale-volatile popup interfaces; screen-coordinate calls (`ClientToScreen`, `ScreenToClient`, `MonitorFromPoint`) in 9 files | R23; M6 |
+| **Popup** (`IPopupHost`) | open a popup surface from a parent window with an anchor rectangle, side, alignment, flip and slide rules, offset; optional grab (dismiss on outside press); keyboard focus or not; screen-corner placement as a capability, answered with the owner window's corner where the platform has no screen position (§7 ruling 1); the backend reports the placement it chose and later repositions | Wayland `xdg_positioner`: anchored, compositor-placed, no global coordinates | layered popup windows of `Popover` (1,886 lines), `MenuPopup` (1,412) and `NotificationBanner` (804); `PopoverPositioner`, `ScreenArea`, `PopupCaptureArbiter`, `PopupChrome`, the scale-volatile popup interfaces; screen-coordinate calls (`ClientToScreen`, `ScreenToClient`, `MonitorFromPoint`) in 9 files | R23; M6 |
 | **Text** (`ITextSystem`: font catalog, shaped layout) | resolve and list font families; shape and lay out a run or paragraph with wrapping; measure; hit-test a point; caret and selection rectangles; hand glyph runs to the scene | DirectWrite, Core Text and the managed backend share one model: a layout object queried after shaping | `DWriteTextMeasurer.Instance`, reached through `ThemeRenderer.MeasureText` (109 call sites) and other measure calls in 65 control files; direct DirectWrite use in `CodeDisplay`, `Menu`, `TextBox`, `Textarea`, `MeasuringDrawingContext`, `ThemeRenderer`; `FontRegistry`; `DirectWriteShaper`; `IShapedTextContext` | R24, R33; M6, M7 |
 | **Input method** (`ITextInputClient` served by the window) | enable for the focused editor; composition start, update, commit; caret and candidate rectangle; surrounding text and selection | Wayland `text-input-v3` needs surrounding text; AppKit `NSTextInputClient` asks for ranges | `Imm*` calls in `TextBox.Ime.cs` and `Window.TextInput.cs`; `TextCompositionHost`; the native `EDIT` control inside `TextBox` and `Textarea` (`CreateWindowExW("EDIT")`, `EM_*` messages), which the managed editing model replaces | R25; M6 |
 | **Render** (`ISceneRenderer`, `IRenderSurface`) | replay a scene into a window or popup surface or an offscreen pixel buffer; damage rectangles; present; device loss | Vulkan and Metal: batched, retained resources, no callbacks into the UI | Direct2D contexts, render targets or the factory reached directly from `Window`, `Popover`, `MenuPopup`, `NotificationBanner`, `CustomCursor`, `DarkraiseApplication`, `RetainedBitmap`, `OffscreenRenderer` and `ControlRasterizer`; `PopupRenderTargetResizer`; GDI use (device contexts, DIB sections, `BeginPaint`) in 9 files; `ImageDecoder` (GDI+), replaced by core codecs | R11, R27, R51; M3, M6, M11 |
@@ -75,7 +75,7 @@ At most three per platform (spec §7), plus the accessibility adapter:
 | Platform | Window, popup, input method, services | Renderer | Text | Accessibility |
 |---|---|---|---|---|
 | Windows | Win32 (`Platform/Windows`) | Direct2D; the software renderer for tests and as fallback | DirectWrite | UI Automation |
-| Linux | Wayland with xkbcommon; D-Bus (§7 decision 4) for the settings portal and AT-SPI | software renderer, then Vulkan | managed (R33) | AT-SPI |
+| Linux | Wayland with xkbcommon; D-Bus through a managed client (§7 ruling 4) for the settings portal and AT-SPI | software renderer, then Vulkan | managed (R33) | AT-SPI |
 | macOS | AppKit | software renderer, then Metal | Core Text or managed | NSAccessibility |
 
 The software renderer is the reference: same pixels on every system, and the one headless tests use (R32, R34).
@@ -104,23 +104,23 @@ the spec's epic list, with the demo's captures unchanged and R5's count falling 
 assembly and adds the software renderer and managed text; M8, M9, M10 and M11 implement the other platforms,
 accessibility and the GPU renderers against these contracts.
 
-## 7. Decisions for the owner
+## 7. Owner rulings
 
-1. **`NotificationBanner` is the one screen-scoped surface** (a top-level popup at the screen's bottom-right
-   corner); `Toast` already anchors to a corner of its owner window. Wayland places no surface at a screen position.
-   Options: (a) the banner becomes a popup anchored to its owner window's corner everywhere; (b) the popup contract
-   offers screen-corner placement as a capability, which Windows and macOS honour and Wayland answers with the owner
-   window's corner. Recommendation: (b), because existing apps keep their behaviour on Windows and the fallback is
-   the same placement (a) would give.
-2. **The UI text contract is separate from the engine's `ITextBackend`.** Recommendation: separate, as in §5,
-   because the engine's seam belongs to the media programme and lays out document text layers; the managed UI text
-   backend may share fonts and shaping code underneath.
-3. **Cursors belong to the window contract**, not to a separate service as R26's wording suggests, because Wayland
-   sets the cursor per pointer focus surface. R26 is met because cursors are still reached only through a contract.
-4. **Linux reaches the desktop over D-Bus.** The settings portal (R38), AT-SPI (R49) and a StatusNotifierItem
-   status icon all live on the session bus, and Wayland offers no alternative for any of them. Recommendation: a
-   managed D-Bus client over the session bus's Unix socket in the Linux backend, which bundles nothing and so keeps
-   the spec's §5 rule; the alternative is `libdbus` or `sd-bus` through P/Invoke, also operating-system libraries.
-   Until it exists, the Linux status icon reports unsupported.
-5. **Platform folders** are `Platform/Windows/`, `Automation/`, `AutomationApp/` and `Imaging/` (§2, §5), and R5
-   counts everything else.
+The owner approved this record on 2026-12-10 and took the recommendation on each of the five questions it raised.
+
+1. **Screen-corner placement is a capability of the popup contract.** `NotificationBanner` is the one screen-scoped
+   surface (a top-level popup at the screen's bottom-right corner); `Toast` already anchors to a corner of its owner
+   window. Windows and macOS honour screen-corner placement; Wayland, which places no surface at a screen position,
+   answers it with the owner window's corner. Existing apps keep their behaviour on Windows. Rejected: anchoring the
+   banner to its window on every platform.
+2. **The UI text contract is separate from the engine's `ITextBackend` and `IFontCatalog`** (§5). Those belong to the
+   media programme and lay out document text layers; the managed UI text backend may share fonts and shaping code
+   underneath them.
+3. **Cursors belong to the window contract**, because Wayland sets the cursor per pointer focus surface. R26 is met:
+   cursors are reached only through a contract. Rejected: a separate cursor service.
+4. **Linux reaches the desktop through a managed D-Bus client** over the session bus's Unix socket, in the Linux
+   backend: the settings portal (R38), AT-SPI (R49) and a StatusNotifierItem status icon all live on the session
+   bus, and the client bundles nothing, so the spec's §5 rule holds. Rejected: `libdbus` or `sd-bus` through
+   P/Invoke. Until the client exists, the Linux status icon reports unsupported.
+5. **The platform folders are `Platform/Windows/`, `Automation/`, `AutomationApp/` and `Imaging/`** (§2, §5). R5's
+   ratchet counts native references everywhere else in `src/Darkraise.Win32UI`.
