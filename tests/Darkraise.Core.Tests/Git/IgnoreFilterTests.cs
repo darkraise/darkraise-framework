@@ -48,23 +48,36 @@ public sealed class IgnoreFilterTests : IDisposable
         Assert.Empty(_kept);
         Assert.Equal(1, _filter.BatchesForTest);
         _check.Hold.SetResult();
-        Assert.Equal("src/a.cs", _kept.First());
-        Assert.Contains("src/b.cs", _check.Batches[1]);
+        Assert.Equal(new[] { "src/a.cs", "src/b.cs" }, _kept);
+        Assert.Equal(new[] { "src/", "src/a.cs" }, _check.Batches[0]);
+        Assert.Equal(new[] { "src/b.cs" }, _check.Batches[1]);
+        Assert.Equal(2, _check.Batches.Count);
     }
 
     [Fact]
     public void An_event_held_past_two_seconds_is_kept_without_a_verdict()
     {
-        _check.Hold = new TaskCompletionSource();
+        File.WriteAllText(Path.Combine(_workTree, "x.txt"), "x");
+        _check.Answers["x.txt"] = true;
+        var first = new TaskCompletionSource();
+        _check.Hold = first;
+        Offer("y.txt");
+        Offer("x.txt");
+        _clock.Advance(TimeSpan.FromMilliseconds(1500));
+
+        var second = new TaskCompletionSource();
+        _check.Hold = second;
+        first.SetResult();
+        Assert.Equal(new[] { "y.txt" }, _kept);
+        Assert.Equal(new[] { "x.txt" }, _check.Batches[1]);
+        _clock.Advance(TimeSpan.FromMilliseconds(500));
+        Assert.Equal(new[] { "y.txt", "x.txt" }, _kept);
+
+        second.SetResult();
         Offer("x.txt");
 
-        _clock.Advance(IgnoreFilter.HoldLimit);
-        Assert.Equal(new[] { "x.txt" }, _kept);
-        _check.Hold.SetResult();
-        Offer("x.txt");
-
+        Assert.Equal(new[] { "y.txt", "x.txt" }, _kept);
         Assert.Equal(2, _check.Batches.Count);
-        Assert.Contains("x.txt", _check.Batches[1]);
     }
 
     [Fact]
@@ -174,14 +187,16 @@ public sealed class IgnoreFilterTests : IDisposable
         _check.Delay = TimeSpan.FromMilliseconds(30);
         Offer("src/a.cs");
 
+        // The clears fall at 20 ms, 70 ms and so on, so the first one lands while the first batch is in flight.
         for (var step = 1; step <= 200 && _kept.IsEmpty; step++)
         {
             _clock.Advance(TimeSpan.FromMilliseconds(10));
-            if (step % 5 == 0)
+            if (step % 5 == 2)
                 _filter.Clear("churn");
         }
 
         Assert.Contains("src/a.cs", _kept);
+        Assert.True(_check.Batches.Count > 1, $"{_check.Batches.Count} batches");
         Assert.True(_clock.Elapsed <= IgnoreFilter.HoldLimit, _clock.Elapsed.ToString());
     }
 

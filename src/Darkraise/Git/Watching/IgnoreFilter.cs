@@ -28,6 +28,7 @@ internal sealed class IgnoreFilter : IDisposable
     private readonly List<Parked> _parked = [];
     private readonly List<string> _waiting = [];
     private readonly HashSet<string> _waitingSet = new(PathComparer);
+    private readonly HashSet<string> _inFlight = new(PathComparer);
     private readonly List<IReadOnlyList<string>> _sent = [];
     private readonly Dictionary<string, int> _dropsByDirectory = new(PathComparer);
     private int _drops;
@@ -158,6 +159,7 @@ internal sealed class IgnoreFilter : IDisposable
             _parked.Clear();
             _waiting.Clear();
             _waitingSet.Clear();
+            _inFlight.Clear();
         }
         _lifetime.Cancel();
         _holdTimer.Dispose();
@@ -252,9 +254,10 @@ internal sealed class IgnoreFilter : IDisposable
 
     private string FullPath(string relative) => Path.Combine(_workTree, relative.TrimEnd('/'));
 
+    // A path the running batch carries is not queued again: its answer re-evaluates every parked event.
     private void Wait(string path)
     {
-        if (_waitingSet.Add(path))
+        if (!_inFlight.Contains(path) && _waitingSet.Add(path))
             _waiting.Add(path);
     }
 
@@ -270,6 +273,7 @@ internal sealed class IgnoreFilter : IDisposable
             paths = [.. _waiting];
             _waiting.Clear();
             _waitingSet.Clear();
+            _inFlight.UnionWith(paths);
             _running = true;
             generation = _generation;
             _batches++;
@@ -290,7 +294,7 @@ internal sealed class IgnoreFilter : IDisposable
         }
         catch (Exception)
         {
-            // Failure handling is the caller's concern here: the parked events wait for their hold limit.
+            // A failed batch caches nothing: its parked events wait for their hold limit.
         }
         Complete(paths, generation, verdicts);
     }
@@ -302,6 +306,7 @@ internal sealed class IgnoreFilter : IDisposable
         lock (_gate)
         {
             _running = false;
+            _inFlight.Clear();
             if (_disposed)
                 return;
             Dictionary<string, bool>? answers = null;
