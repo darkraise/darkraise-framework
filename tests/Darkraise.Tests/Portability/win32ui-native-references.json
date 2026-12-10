@@ -1,0 +1,414 @@
+{
+  "schemaVersion": 1,
+  "files": {
+    "Application/DarkraiseApplication.cs": {
+      "constant": 1,
+      "direct2d": 2,
+      "pinvoke": 4
+    },
+    "Application/SessionEndWindow.cs": {
+      "constant": 2
+    },
+    "Controls/AngleSlider.cs": {
+      "pinvoke": 2
+    },
+    "Controls/Animate.cs": {
+      "constant": 1,
+      "pinvoke": 2
+    },
+    "Controls/Border.cs": {
+      "pinvoke": 1
+    },
+    "Controls/Breadcrumb.cs": {
+      "constant": 6
+    },
+    "Controls/ButtonGroup.cs": {
+      "pinvoke": 1
+    },
+    "Controls/Card.cs": {
+      "pinvoke": 1
+    },
+    "Controls/CascadeLevelRows.cs": {
+      "constant": 1
+    },
+    "Controls/CascadeSelect.cs": {
+      "constant": 11
+    },
+    "Controls/CheckBox.cs": {
+      "constant": 1,
+      "pinvoke": 2
+    },
+    "Controls/CodeDisplay.Input.cs": {
+      "constant": 4,
+      "pinvoke": 1
+    },
+    "Controls/CodeDisplay.Selection.cs": {
+      "pinvoke": 2
+    },
+    "Controls/CodeDisplay.cs": {
+      "direct2d": 2,
+      "pinvoke": 1
+    },
+    "Controls/CodeHighlighting/CodeClipboard.cs": {
+      "pinvoke": 15
+    },
+    "Controls/ComboBox.cs": {
+      "constant": 1
+    },
+    "Controls/CommandPaletteOverlay.cs": {
+      "constant": 5
+    },
+    "Controls/ContainerControl.cs": {
+      "pinvoke": 7
+    },
+    "Controls/ContextMenu.cs": {
+      "pinvoke": 3,
+      "type": 4
+    },
+    "Controls/Control.cs": {
+      "constant": 27,
+      "pinvoke": 14,
+      "type": 2
+    },
+    "Controls/CustomCursor.cs": {
+      "constant": 1,
+      "direct2d": 1,
+      "pinvoke": 2
+    },
+    "Controls/DataGrid.ContextMenu.cs": {
+      "pinvoke": 1
+    },
+    "Controls/DataGrid.cs": {
+      "constant": 1
+    },
+    "Controls/DatePicker.cs": {
+      "constant": 3
+    },
+    "Controls/DockPaneResizeGrip.cs": {
+      "pinvoke": 2
+    },
+    "Controls/FilterChip.cs": {
+      "constant": 3
+    },
+    "Controls/FilterChipGroup.cs": {
+      "constant": 3
+    },
+    "Controls/FindReplaceBar.cs": {
+      "constant": 1
+    },
+    "Controls/HotkeyInput.cs": {
+      "constant": 4
+    },
+    "Controls/HotkeyRecorder.cs": {
+      "constant": 1
+    },
+    "Controls/Icon.cs": {
+      "constant": 2
+    },
+    "Controls/IconPainter.cs": {
+      "constant": 2
+    },
+    "Controls/LayoutPrimitives/Grid.cs": {
+      "pinvoke": 1
+    },
+    "Controls/ListBox.ContextMenu.cs": {
+      "pinvoke": 1
+    },
+    "Controls/ListBox.cs": {
+      "constant": 3,
+      "pinvoke": 1
+    },
+    "Controls/LogView.cs": {
+      "constant": 1
+    },
+    "Controls/Menu.cs": {
+      "constant": 5,
+      "direct2d": 2,
+      "pinvoke": 2,
+      "type": 6
+    },
+    "Controls/MenuItemsView.cs": {
+      "constant": 10
+    },
+    "Controls/MenuPopup.cs": {
+      "constant": 44,
+      "direct2d": 11,
+      "pinvoke": 26,
+      "type": 8
+    },
+    "Controls/MenuRendering.cs": {
+      "constant": 2
+    },
+    "Controls/MergePanes.Navigation.cs": {
+      "constant": 12
+    },
+    "Controls/MultiSelect.cs": {
+      "constant": 1
+    },
+    "Controls/NodeGraph/NodeGraph.DragMode.cs": {
+      "constant": 1
+    },
+    "Controls/NodeGraph/NodeGraph.Interaction.cs": {
+      "pinvoke": 1
+    },
+    "Controls/NotificationBanner.cs": {
+      "constant": 40,
+      "direct2d": 11,
+      "pinvoke": 25,
+      "type": 2
+    },
+    "Controls/NotificationCard.cs": {
+      "constant": 2
+    },
+    "Controls/NumberInput.cs": {
+      "constant": 7
+    },
+    "Controls/Pagination.cs": {
+      "constant": 2
+    },
+    "Controls/Panel.cs": {
+      "pinvoke": 1
+    },
+    "Controls/Popover.cs": {
+      "constant": 50,
+      "direct2d": 11,
+      "pinvoke": 32,
+      "type": 14
+    },
+    "Controls/PopoverPositioner.cs": {
+      "constant": 1,
+      "pinvoke": 2,
+      "type": 12
+    },
+    "Controls/RadioButton.cs": {
+      "constant": 1,
+      "pinvoke": 2
+    },
+    "Controls/RangeSlider.cs": {
+      "constant": 10
+    },
+    "Controls/ResizableHandle.cs": {
+      "pinvoke": 1
+    },
+    "Controls/ScrollViewer.cs": {
+      "constant": 18,
+      "pinvoke": 15
+    },
+    "Controls/ScrubField.cs": {
+      "constant": 9
+    },
+    "Controls/SegmentedControl.cs": {
+      "constant": 2
+    },
+    "Controls/SegmentedDateTimeField.cs": {
+      "constant": 8
+    },
+    "Controls/Slider.cs": {
+      "constant": 1,
+      "pinvoke": 4
+    },
+    "Controls/SplitButton.cs": {
+      "constant": 4
+    },
+    "Controls/SystemCaptionButton.cs": {
+      "constant": 4
+    },
+    "Controls/Tabs/Rendering/TabGlyphLayout.cs": {
+      "constant": 2
+    },
+    "Controls/Tabs/TabControl.cs": {
+      "pinvoke": 4,
+      "type": 3
+    },
+    "Controls/TagsInput.cs": {
+      "constant": 4,
+      "pinvoke": 1
+    },
+    "Controls/TextBox.Ime.cs": {
+      "pinvoke": 6,
+      "type": 9
+    },
+    "Controls/TextBox.cs": {
+      "constant": 65,
+      "direct2d": 3,
+      "pinvoke": 44,
+      "type": 1
+    },
+    "Controls/Textarea.cs": {
+      "constant": 29,
+      "direct2d": 2,
+      "pinvoke": 24,
+      "type": 2
+    },
+    "Controls/TimePicker.cs": {
+      "constant": 3
+    },
+    "Controls/TimelineStrip.cs": {
+      "constant": 3
+    },
+    "Controls/ToggleSwitch.cs": {
+      "constant": 1,
+      "pinvoke": 2
+    },
+    "Controls/Tooltip.cs": {
+      "pinvoke": 2,
+      "type": 4
+    },
+    "Controls/TrayIcon.cs": {
+      "constant": 22,
+      "pinvoke": 6,
+      "type": 2
+    },
+    "Controls/TreeView.ContextMenu.cs": {
+      "pinvoke": 1
+    },
+    "Controls/TreeView.cs": {
+      "constant": 6,
+      "pinvoke": 1
+    },
+    "Controls/Window.NativeInput.cs": {
+      "pinvoke": 3,
+      "type": 1
+    },
+    "Controls/Window.TextInput.cs": {
+      "pinvoke": 13,
+      "type": 6
+    },
+    "Controls/Window.cs": {
+      "constant": 179,
+      "direct2d": 32,
+      "pinvoke": 85,
+      "type": 25
+    },
+    "Controls/WindowDialog.cs": {
+      "constant": 9,
+      "pinvoke": 17,
+      "type": 5
+    },
+    "Controls/WindowTitleBar.cs": {
+      "constant": 11
+    },
+    "Core/DpiUtil.cs": {
+      "pinvoke": 1
+    },
+    "Core/DropTargetStateMachine.cs": {
+      "constant": 3
+    },
+    "Core/DwmSafe.cs": {
+      "constant": 2,
+      "pinvoke": 2
+    },
+    "Core/HDropReader.cs": {
+      "pinvoke": 4,
+      "type": 2
+    },
+    "Core/InputRouter.cs": {
+      "constant": 19,
+      "pinvoke": 9
+    },
+    "Core/InputState.cs": {
+      "pinvoke": 1
+    },
+    "Core/MessageLoop.cs": {
+      "constant": 5,
+      "pinvoke": 16,
+      "type": 1
+    },
+    "Core/NativeKeyboardTranslation.cs": {
+      "pinvoke": 8,
+      "type": 2
+    },
+    "Core/NativeWindow.cs": {
+      "constant": 2,
+      "pinvoke": 5,
+      "type": 1
+    },
+    "Core/OleDropTarget.cs": {
+      "type": 8
+    },
+    "Core/PopupChrome.cs": {
+      "constant": 7
+    },
+    "Core/ScreenArea.cs": {
+      "constant": 5,
+      "pinvoke": 8,
+      "type": 13
+    },
+    "Core/SystemDragThreshold.cs": {
+      "constant": 2,
+      "pinvoke": 2
+    },
+    "Core/WindowClass.cs": {
+      "constant": 4,
+      "pinvoke": 6,
+      "type": 4
+    },
+    "Diagnostics/CrashDump.cs": {
+      "pinvoke": 1
+    },
+    "Dialogs/DialogModalHost.cs": {
+      "constant": 1,
+      "pinvoke": 7
+    },
+    "Dialogs/DialogService.cs": {
+      "pinvoke": 1
+    },
+    "Dialogs/FileBrowserView.cs": {
+      "constant": 5
+    },
+    "Git/WindowsJobContainment.cs": {
+      "constant": 2,
+      "pinvoke": 6,
+      "type": 2
+    },
+    "Git/WindowsProcessLauncher.cs": {
+      "constant": 24,
+      "pinvoke": 17,
+      "type": 5
+    },
+    "Graphics/ControlRasterizer.cs": {
+      "direct2d": 22,
+      "pinvoke": 8,
+      "type": 2
+    },
+    "Graphics/FrameScheduler.cs": {
+      "pinvoke": 2
+    },
+    "Graphics/HIconFactory.cs": {
+      "pinvoke": 13,
+      "type": 4
+    },
+    "Graphics/ImageDecoder.cs": {
+      "constant": 1,
+      "pinvoke": 19,
+      "type": 3
+    },
+    "Graphics/MeasuringDrawingContext.cs": {
+      "direct2d": 2
+    },
+    "Graphics/OffscreenRenderScope.cs": {
+      "pinvoke": 1
+    },
+    "Graphics/OffscreenRenderer.cs": {
+      "direct2d": 18,
+      "pinvoke": 8,
+      "type": 2
+    },
+    "Graphics/RetainedBitmap.cs": {
+      "direct2d": 7
+    },
+    "Graphics/ShapedText.cs": {
+      "direct2d": 5
+    },
+    "Graphics/ThemeRenderer.cs": {
+      "direct2d": 6
+    },
+    "Theming/MotionSettings.cs": {
+      "constant": 1,
+      "pinvoke": 1
+    },
+    "Theming/ThemeManager.cs": {
+      "direct2d": 1
+    }
+  }
+}
