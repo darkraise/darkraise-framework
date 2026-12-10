@@ -1,29 +1,29 @@
 using System.Buffers.Binary;
+using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text.Json;
+using Darkraise.AotTests;
 using Darkraise.Imaging.Codecs;
+using Darkraise.Imaging.Codecs.Jpeg;
 using Darkraise.Imaging.Color;
-using Darkraise.Imaging.Pixels;
-using Darkraise.Imaging.Primitives;
-using Darkraise.Imaging.Resampling;
-using Darkraise.Imaging.Testing;
-using Darkraise.IO;
-using System.Collections.Immutable;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Documents.Commands;
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Export;
-using Darkraise.Imaging.Tests.Formats;
 using Darkraise.Imaging.Gpu;
+using Darkraise.Imaging.Pixels;
+using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Resampling;
+using Darkraise.Imaging.Testing;
+using Darkraise.Imaging.Testing.Fuzzing;
+using Darkraise.Imaging.Tests.Architecture;
+using Darkraise.Imaging.Tests.Formats;
 using Darkraise.Imaging.Tiles;
 using Darkraise.Imaging.Transforms;
 using Darkraise.Imaging.Transforms.Commands;
-using Darkraise.Imaging.Codecs.Jpeg;
-using Darkraise.Imaging.Tests.Architecture;
-using Darkraise.Imaging.Testing.Fuzzing;
-using Darkraise.AotTests;
+using Darkraise.IO;
 using Xunit;
 using PixelBuffer = Darkraise.Imaging.Pixels.PixelBuffer;
 using PixelFormat = Darkraise.Imaging.Pixels.PixelFormat;
@@ -40,6 +40,26 @@ namespace Darkraise.Imaging.Tests;
 [Collection("VerificationHooks")]
 public sealed class ResamplingColourQaAcceptanceTests
 {
+    // The conformance corpora are Git LFS objects: an unfetched checkout skips, or fails when a gate is selected, as
+    // IccCorpus.Availability decides for the corpus tests.
+    private static byte[] CorpusBytes(string path)
+    {
+        if (!File.Exists(path))
+            UnfetchedCorpus(path);
+        byte[] bytes = File.ReadAllBytes(path);
+        if (bytes.AsSpan().StartsWith("version https://git-lfs.github.com/spec/v1"u8))
+            UnfetchedCorpus(path);
+        return bytes;
+    }
+
+    private static void UnfetchedCorpus(string path)
+    {
+        string message = $"LFS object not fetched: {path}";
+        if (Environment.GetEnvironmentVariable("DARKRAISE_CONFORMANCE_GATES") is null)
+            Assert.Skip(message);
+        Assert.Fail(message);
+    }
+
     // ---------------------------------------------------------------------------------------------------------
     // Helpers
     // ---------------------------------------------------------------------------------------------------------
@@ -61,7 +81,15 @@ public sealed class ResamplingColourQaAcceptanceTests
         ChannelOrder order = ChannelOrder.None,
         bool alphaFirst = false,
         bool inverted = false
-    ) => new(model, type, alpha, order == ChannelOrder.None && model == ColorModel.Rgb ? ChannelOrder.Rgb : order, alphaFirst, inverted: inverted);
+    ) =>
+        new(
+            model,
+            type,
+            alpha,
+            order == ChannelOrder.None && model == ColorModel.Rgb ? ChannelOrder.Rgb : order,
+            alphaFirst,
+            inverted: inverted
+        );
 
     private static int SampleBytes(SampleType t) =>
         t switch
@@ -517,7 +545,7 @@ public sealed class ResamplingColourQaAcceptanceTests
 
     private static PixelBuffer FromRaw(string path, PixelFormat f, SizeI size)
     {
-        byte[] raw = File.ReadAllBytes(path);
+        byte[] raw = CorpusBytes(path);
         PixelBuffer b = PixelBuffer.Allocate(size.Width, size.Height, f);
         int stride = f.MinStride(0, size.Width);
         Assert.Equal(stride * size.Height, raw.Length);
@@ -981,7 +1009,7 @@ public sealed class ResamplingColourQaAcceptanceTests
 
     private static string IccDir => CorpusDir("icc");
 
-    private static byte[] ProfileBytes(string relative) => File.ReadAllBytes(System.IO.Path.Combine(IccDir, relative));
+    private static byte[] ProfileBytes(string relative) => CorpusBytes(System.IO.Path.Combine(IccDir, relative));
 
     private static byte[] CorpusProfile(string name) => ProfileBytes("cases/profiles/" + name);
 
@@ -989,10 +1017,12 @@ public sealed class ResamplingColourQaAcceptanceTests
 
     private static PixelFormat TokenFormat(string token)
     {
-        SampleType type = token.EndsWith("f32", StringComparison.Ordinal) ? SampleType.Float32
+        SampleType type =
+            token.EndsWith("f32", StringComparison.Ordinal) ? SampleType.Float32
             : token.EndsWith("16", StringComparison.Ordinal) ? SampleType.UInt16
             : SampleType.UInt8;
-        string model = token.StartsWith("gray", StringComparison.Ordinal) ? "gray"
+        string model =
+            token.StartsWith("gray", StringComparison.Ordinal) ? "gray"
             : token.StartsWith("rgb", StringComparison.Ordinal) ? "rgb"
             : token.StartsWith("cmyk", StringComparison.Ordinal) ? "cmyk"
             : "lab";
@@ -1019,7 +1049,12 @@ public sealed class ResamplingColourQaAcceptanceTests
         string Expected
     );
 
-    private static (List<IccCase> Cases, HashSet<string> Excluded, JsonElement Tolerances, List<(string File, string Exception)> Malformed) LoadIcc()
+    private static (
+        List<IccCase> Cases,
+        HashSet<string> Excluded,
+        JsonElement Tolerances,
+        List<(string File, string Exception)> Malformed
+    ) LoadIcc()
     {
         using JsonDocument doc = JsonDocument.Parse(File.ReadAllText(System.IO.Path.Combine(IccDir, "cases.json")));
         JsonElement root = doc.RootElement;
@@ -1041,13 +1076,16 @@ public sealed class ResamplingColourQaAcceptanceTests
                     c.GetProperty("expected").GetString()!
                 )
             );
-        var malformed = root.GetProperty("malformed").EnumerateArray().Select(m => (m.GetProperty("file").GetString()!, m.GetProperty("exception").GetString()!)).ToList();
+        var malformed = root.GetProperty("malformed")
+            .EnumerateArray()
+            .Select(m => (m.GetProperty("file").GetString()!, m.GetProperty("exception").GetString()!))
+            .ToList();
         return (cases, excluded, root.GetProperty("tolerances").Clone(), malformed);
     }
 
     private static byte[] SamplesAs(string file, PixelFormat f)
     {
-        byte[] raw = File.ReadAllBytes(System.IO.Path.Combine(IccDir, file));
+        byte[] raw = CorpusBytes(System.IO.Path.Combine(IccDir, file));
         if (f.SampleType == SampleType.UInt8)
         {
             var words = MemoryMarshal.Cast<byte, ushort>(raw);
@@ -1142,7 +1180,7 @@ public sealed class ResamplingColourQaAcceptanceTests
         int parsed = 0;
         foreach (string file in AllProfileFiles())
         {
-            byte[] b = File.ReadAllBytes(file);
+            byte[] b = CorpusBytes(file);
             string name = System.IO.Path.GetFileName(file);
             ColorProfile p;
             try
@@ -1191,18 +1229,37 @@ public sealed class ResamplingColourQaAcceptanceTests
             var tags = TagTable(b);
             foreach ((string sig, int off, int size) in tags)
             {
-                if (off + 4 > b.Length || !(sig.StartsWith("A2B", StringComparison.Ordinal) || sig.StartsWith("B2A", StringComparison.Ordinal)))
+                if (
+                    off + 4 > b.Length
+                    || !(sig.StartsWith("A2B", StringComparison.Ordinal) || sig.StartsWith("B2A", StringComparison.Ordinal))
+                )
                     continue;
                 tableTypes.Add(Sig(b, off));
             }
             if (space == ColorSpaceClass.Rgb && p.IsMatrixShaper)
                 matrixRgb = true;
-            Assert.Equal(space == ColorSpaceClass.Rgb && tags.Any(t => t.Sig == "rXYZ") && tags.Any(t => t.Sig == "bXYZ"), p.IsMatrixShaper);
+            Assert.Equal(
+                space == ColorSpaceClass.Rgb && tags.Any(t => t.Sig == "rXYZ") && tags.Any(t => t.Sig == "bXYZ"),
+                p.IsMatrixShaper
+            );
         }
         Assert.True(parsed >= 50, $"{parsed} profiles parsed");
         Assert.Equal([2, 4], versions.OrderBy(v => v));
-        Assert.Superset(new HashSet<ProfileClass> { ProfileClass.Input, ProfileClass.Display, ProfileClass.Output, ProfileClass.ColorSpace }, classes);
-        Assert.Superset(new HashSet<ColorSpaceClass> { ColorSpaceClass.Gray, ColorSpaceClass.Rgb, ColorSpaceClass.Cmyk, ColorSpaceClass.Lab, ColorSpaceClass.Xyz }, spaces);
+        Assert.Superset(
+            new HashSet<ProfileClass> { ProfileClass.Input, ProfileClass.Display, ProfileClass.Output, ProfileClass.ColorSpace },
+            classes
+        );
+        Assert.Superset(
+            new HashSet<ColorSpaceClass>
+            {
+                ColorSpaceClass.Gray,
+                ColorSpaceClass.Rgb,
+                ColorSpaceClass.Cmyk,
+                ColorSpaceClass.Lab,
+                ColorSpaceClass.Xyz,
+            },
+            spaces
+        );
         Assert.Superset(new HashSet<string> { "mft1", "mft2", "mAB ", "mBA " }, tableTypes);
         Assert.True(matrixRgb);
     }
@@ -1218,7 +1275,9 @@ public sealed class ResamplingColourQaAcceptanceTests
         foreach (float encoded in new[] { 0f, 0.02f, 0.25f, 0.5f, 0.75f, 1f })
             Assert.True(Math.Abs(Srgb.Decode(encoded) - srgb.Trc.Red.ToLinear(encoded)) < 0.001f);
 
-        foreach ((string name, double gamma) in new[] { ("gamma-1.8.icc", 1.8), ("gamma-2.2.icc", 2.2), ("v2-gamma-2.2.icc", 2.2) })
+        foreach (
+            (string name, double gamma) in new[] { ("gamma-1.8.icc", 1.8), ("gamma-2.2.icc", 2.2), ("v2-gamma-2.2.icc", 2.2) }
+        )
         foreach (float x in new[] { 0.1f, 0.5f, 0.9f })
             Assert.True(Math.Abs(Math.Pow(x, gamma) - ReadFixture(name).Trc.Green.ToLinear(x)) < 0.001);
 
@@ -1248,7 +1307,8 @@ public sealed class ResamplingColourQaAcceptanceTests
     [InlineData("desc-multilang-none.icc", "Profil")]
     [InlineData("desc-empty.icc", "")]
     [InlineData("v2-srgb.icc", "sRGB built-in")]
-    public void a9_reader_tests_hold_with_parse_descriptions(string name, string expected) => Assert.Equal(expected, ReadFixture(name).Description);
+    public void a9_reader_tests_hold_with_parse_descriptions(string name, string expected) =>
+        Assert.Equal(expected, ReadFixture(name).Description);
 
     [Fact]
     public void a9_reader_tests_hold_with_parse_id_and_non_ascii_description()
@@ -1318,7 +1378,10 @@ public sealed class ResamplingColourQaAcceptanceTests
     {
         ToneCurve curve = ReadFixture(name).Trc.Green;
         foreach (float x in new[] { 0.01f, 0.1f, 0.25f, 0.5f, 0.75f, 0.9f, 1f })
-            Assert.True(Math.Abs(expected(x) - curve.ToLinear(x)) < tolerance, $"{name} at {x}: expected {expected(x)}, got {curve.ToLinear(x)}");
+            Assert.True(
+                Math.Abs(expected(x) - curve.ToLinear(x)) < tolerance,
+                $"{name} at {x}: expected {expected(x)}, got {curve.ToLinear(x)}"
+            );
     }
 
     [Fact]
@@ -1354,7 +1417,10 @@ public sealed class ResamplingColourQaAcceptanceTests
         {
             byte[] bytes = ProfileBytes(file);
             Exception? thrown = Record.Exception(() => ColorProfile.Parse(bytes));
-            Assert.True(thrown is not null && thrown.GetType() == ExceptionType(exception), $"{file}: expected {exception}, got {thrown?.GetType().Name ?? "no exception"}");
+            Assert.True(
+                thrown is not null && thrown.GetType() == ExceptionType(exception),
+                $"{file}: expected {exception}, got {thrown?.GetType().Name ?? "no exception"}"
+            );
         }
     }
 
@@ -1390,7 +1456,9 @@ public sealed class ResamplingColourQaAcceptanceTests
         Parse(profile, new ColorProfileLimits { MaxProfileBytes = 100 });
         Parse(profile, new ColorProfileLimits { MaxTags = tagCount - 1 });
         // Within the limits it parses.
-        Assert.NotNull(ColorProfile.Parse(profile, new ColorProfileLimits { MaxProfileBytes = profile.Length, MaxTags = tagCount }));
+        Assert.NotNull(
+            ColorProfile.Parse(profile, new ColorProfileLimits { MaxProfileBytes = profile.Length, MaxTags = tagCount })
+        );
 
         // A tag count of four billion in a small profile: no table is sized from it.
         byte[] hostile = (byte[])CorpusProfile("rgb-v2-gamma.icc").Clone();
@@ -1462,7 +1530,7 @@ public sealed class ResamplingColourQaAcceptanceTests
     {
         var profiles = AllProfileFiles()
             .Where(f => !System.IO.Path.GetFileName(f).StartsWith("builtin-", StringComparison.Ordinal))
-            .Select(f => (Name: System.IO.Path.GetFileName(f), Bytes: File.ReadAllBytes(f)))
+            .Select(f => (Name: System.IO.Path.GetFileName(f), Bytes: CorpusBytes(f)))
             .Where(p => p.Bytes.Length <= 65536)
             .ToList();
         Assert.True(profiles.Count >= 25);
@@ -1614,7 +1682,7 @@ public sealed class ResamplingColourQaAcceptanceTests
         byte[] output = new byte[count * tf.BytesPerPixel(0)];
         t.Transform(input, output, count);
 
-        byte[] raw = File.ReadAllBytes(System.IO.Path.Combine(IccDir, c.Expected));
+        byte[] raw = CorpusBytes(System.IO.Path.Combine(IccDir, c.Expected));
         double worst = 0;
         if (tf.SampleType == SampleType.Float32)
         {
@@ -1741,7 +1809,10 @@ public sealed class ResamplingColourQaAcceptanceTests
         }
         byte[] viaNull = Run(null);
         Assert.Equal(viaNull, Run(new ColorConversionOptions()));
-        Assert.Equal(viaNull, Run(new ColorConversionOptions { Intent = RenderingIntent.RelativeColorimetric, BlackPointCompensation = true }));
+        Assert.Equal(
+            viaNull,
+            Run(new ColorConversionOptions { Intent = RenderingIntent.RelativeColorimetric, BlackPointCompensation = true })
+        );
         Assert.NotEqual(viaNull, Run(new ColorConversionOptions { BlackPointCompensation = false }));
         Assert.NotEqual(viaNull, Run(new ColorConversionOptions { Intent = RenderingIntent.Perceptual }));
         Assert.NotEqual(viaNull, Run(new ColorConversionOptions { Intent = RenderingIntent.AbsoluteColorimetric }));
@@ -1767,7 +1838,12 @@ public sealed class ResamplingColourQaAcceptanceTests
         bool Has(string sf, string tf, Func<ColorProfile, ColorProfile, bool> profiles)
         {
             var map = LoadProfiles(cases);
-            return cases.Any(c => !excluded.Contains(c.Id) && c.SourceFormat.StartsWith(sf, StringComparison.Ordinal) && c.TargetFormat.StartsWith(tf, StringComparison.Ordinal) && profiles(map[c.Source], map[c.Target]));
+            return cases.Any(c =>
+                !excluded.Contains(c.Id)
+                && c.SourceFormat.StartsWith(sf, StringComparison.Ordinal)
+                && c.TargetFormat.StartsWith(tf, StringComparison.Ordinal)
+                && profiles(map[c.Source], map[c.Target])
+            );
         }
         Assert.True(Has("rgb", "cmyk", (s, t) => !t.IsMatrixShaper && t.ColorSpace == ColorSpaceClass.Cmyk));
         Assert.True(Has("cmyk", "rgb", (s, t) => s.ColorSpace == ColorSpaceClass.Cmyk));
@@ -1775,7 +1851,10 @@ public sealed class ResamplingColourQaAcceptanceTests
         // The cases themselves run (and are held to their tolerances) in the a12 tests above; here the cmyk and gray
         // ones are run alone so a failure names this statement.
         List<string> problems = RunIccCorpus(
-            c => c.TargetFormat.StartsWith("cmyk", StringComparison.Ordinal) || c.SourceFormat.StartsWith("cmyk", StringComparison.Ordinal) || c.TargetFormat.StartsWith("gray", StringComparison.Ordinal),
+            c =>
+                c.TargetFormat.StartsWith("cmyk", StringComparison.Ordinal)
+                || c.SourceFormat.StartsWith("cmyk", StringComparison.Ordinal)
+                || c.TargetFormat.StartsWith("gray", StringComparison.Ordinal),
             out int ran
         );
         Assert.True(ran >= 100, $"{ran}");
@@ -1788,12 +1867,15 @@ public sealed class ResamplingColourQaAcceptanceTests
         // The corpus's table-based input-class profiles hold an A2B table but no B2A one, so they cannot be a target.
         PixelFormat Rgb16 = Wide(ColorSpaceClass.Rgb);
         int seen = 0;
-        foreach (string file in AllProfileFiles().Where(f => !System.IO.Path.GetFileName(f).StartsWith("builtin-", StringComparison.Ordinal)))
+        foreach (
+            string file in AllProfileFiles()
+                .Where(f => !System.IO.Path.GetFileName(f).StartsWith("builtin-", StringComparison.Ordinal))
+        )
         {
             ColorProfile p;
             try
             {
-                p = ColorProfile.Parse(File.ReadAllBytes(file));
+                p = ColorProfile.Parse(CorpusBytes(file));
             }
             catch (FileFormatException)
             {
@@ -1803,8 +1885,10 @@ public sealed class ResamplingColourQaAcceptanceTests
             foreach (RenderingIntent intent in Enum.GetValues<RenderingIntent>())
             {
                 var options = new ColorConversionOptions { Intent = intent };
-                bool asSource = Record.Exception(() => ColorTransform.Create(p, device, ColorProfile.SRgb, Rgb16, options)) is null;
-                bool asTarget = Record.Exception(() => ColorTransform.Create(ColorProfile.SRgb, Rgb16, p, device, options)) is null;
+                bool asSource =
+                    Record.Exception(() => ColorTransform.Create(p, device, ColorProfile.SRgb, Rgb16, options)) is null;
+                bool asTarget =
+                    Record.Exception(() => ColorTransform.Create(ColorProfile.SRgb, Rgb16, p, device, options)) is null;
                 Assert.Equal(p.CanBeSource(intent), asSource);
                 Assert.Equal(p.CanBeTarget(intent), asTarget);
                 if (!asTarget)
@@ -1827,7 +1911,13 @@ public sealed class ResamplingColourQaAcceptanceTests
     // A14
     // ---------------------------------------------------------------------------------------------------------
 
-    private static readonly SampleType[] AllSampleTypes = [SampleType.UInt8, SampleType.UInt16, SampleType.Float16, SampleType.Float32];
+    private static readonly SampleType[] AllSampleTypes =
+    [
+        SampleType.UInt8,
+        SampleType.UInt16,
+        SampleType.Float16,
+        SampleType.Float32,
+    ];
 
     private static ColorProfile ProfileOf(ColorModel model) =>
         model switch
@@ -1894,7 +1984,9 @@ public sealed class ResamplingColourQaAcceptanceTests
             case ColorModel.Gray:
                 return ([Unit(0)], alpha);
             case ColorModel.Rgb:
-                double c0 = Unit(first), c1 = Unit(first + 1), c2 = Unit(first + 2);
+                double c0 = Unit(first),
+                    c1 = Unit(first + 1),
+                    c2 = Unit(first + 2);
                 return (f.ChannelOrder == ChannelOrder.Bgr ? [c2, c1, c0] : [c0, c1, c2], alpha);
             case ColorModel.Cmyk:
                 double[] ink = [Unit(0), Unit(1), Unit(2), Unit(3)];
@@ -1981,7 +2073,10 @@ public sealed class ResamplingColourQaAcceptanceTests
     {
         bool half = a == SampleType.Float16 || b == SampleType.Float16;
         bool eight = a == SampleType.UInt8 || b == SampleType.UInt8;
-        double unit = half ? 0.004 : eight ? 0.008 : 0.001;
+        double unit =
+            half ? 0.004
+            : eight ? 0.008
+            : 0.001;
         return model == ColorModel.Lab ? unit * 120 : unit;
     }
 
@@ -2019,7 +2114,10 @@ public sealed class ResamplingColourQaAcceptanceTests
                 double[] got = Logical(rgbRef, outRgb).Colour;
                 double tol = Tolerance(model, type, SampleType.Float32) * (model == ColorModel.Cmyk ? 3 : 1);
                 for (int i = 0; i < 3; i++)
-                    Assert.True(Math.Abs(got[i] - expectedRgb[i]) <= tol + (model == ColorModel.Lab ? 0.01 : 0), $"{f} as source: component {i} is {got[i]}, expected {expectedRgb[i]}");
+                    Assert.True(
+                        Math.Abs(got[i] - expectedRgb[i]) <= tol + (model == ColorModel.Lab ? 0.01 : 0),
+                        $"{f} as source: component {i} is {got[i]}, expected {expectedRgb[i]}"
+                    );
 
                 // Target side: float sRGB to this format, then read back.
                 byte[] dev = new byte[f.BytesPerPixel(0)];
@@ -2027,7 +2125,8 @@ public sealed class ResamplingColourQaAcceptanceTests
                 (double[] colourBack, double alphaBack) = Logical(f, dev);
                 for (int i = 0; i < colourBack.Length; i++)
                     Assert.True(
-                        Math.Abs(colourBack[i] - expectedDevice[i]) <= tol * (model == ColorModel.Lab ? 1 : 1) + (model == ColorModel.Cmyk ? 0.02 : 0),
+                        Math.Abs(colourBack[i] - expectedDevice[i])
+                            <= tol * (model == ColorModel.Lab ? 1 : 1) + (model == ColorModel.Cmyk ? 0.02 : 0),
                         $"{f} as target: component {i} is {colourBack[i]}, expected {expectedDevice[i]}"
                     );
                 // A source without alpha gives the maximum.
@@ -2068,7 +2167,10 @@ public sealed class ResamplingColourQaAcceptanceTests
         (double[] c2, double a2) = Logical(premult16, toPremult);
         Assert.Equal(128 * 257, (int)Math.Round(a2 * 65535));
         for (int i = 0; i < 3; i++)
-            Assert.True(Math.Abs(c2[i] - (refColour[i] * 128.0 / 255)) < 0.002, $"straight to premultiplied: {c2[i]} vs {refColour[i] * 128 / 255}");
+            Assert.True(
+                Math.Abs(c2[i] - (refColour[i] * 128.0 / 255)) < 0.002,
+                $"straight to premultiplied: {c2[i]} vs {refColour[i] * 128 / 255}"
+            );
 
         // Premultiplied source: the colour is divided by the alpha before the conversion.
         byte[] premultIn = Encode(premult8, [colour[0] * 128 / 255, colour[1] * 128 / 255, colour[2] * 128 / 255], 128.0 / 255);
@@ -2115,8 +2217,12 @@ public sealed class ResamplingColourQaAcceptanceTests
         {
             ColorProfile other = profile.ColorSpace == ColorSpaceClass.Rgb ? gray : rgb;
             PixelFormat otherFormat = profile.ColorSpace == ColorSpaceClass.Rgb ? PixelFormat.Gray8 : PixelFormat.Rgb8;
-            ArgumentException asSource = Assert.Throws<ArgumentException>(() => ColorTransform.Create(profile, format, other, otherFormat));
-            ArgumentException asTarget = Assert.Throws<ArgumentException>(() => ColorTransform.Create(other, otherFormat, profile, format));
+            ArgumentException asSource = Assert.Throws<ArgumentException>(() =>
+                ColorTransform.Create(profile, format, other, otherFormat)
+            );
+            ArgumentException asTarget = Assert.Throws<ArgumentException>(() =>
+                ColorTransform.Create(other, otherFormat, profile, format)
+            );
             foreach (ArgumentException e in new[] { asSource, asTarget })
             {
                 Assert.Contains(formatWord, e.Message, StringComparison.OrdinalIgnoreCase);
@@ -2129,7 +2235,7 @@ public sealed class ResamplingColourQaAcceptanceTests
     // A16
     // ---------------------------------------------------------------------------------------------------------
 
-    private static byte[] JpegFile(string name) => File.ReadAllBytes(VerificationAssets.Path("conformance/jpeg/cases/" + name));
+    private static byte[] JpegFile(string name) => CorpusBytes(VerificationAssets.Path("conformance/jpeg/cases/" + name));
 
     private static void AssertSameBuffer(PixelBuffer expected, PixelBuffer actual, string what)
     {
@@ -2145,7 +2251,10 @@ public sealed class ResamplingColourQaAcceptanceTests
     [InlineData("synthetic-huff-base-cmyk-app14-q90.jpg", "cmyk-lut8.icc")]
     [InlineData("synthetic-huff-base-ycck-app14-q90.jpg", "cmyk-lutab.icc")]
     [InlineData("synthetic-huff-base-cmyk-noapp14-q90.jpg", "cmyk-lut16.icc")]
-    public void a16_decode_to_profile_gives_the_pixels_colour_transform_gives_for_the_plain_decode(string jpeg, string profileFile)
+    public void a16_decode_to_profile_gives_the_pixels_colour_transform_gives_for_the_plain_decode(
+        string jpeg,
+        string profileFile
+    )
     {
         byte[] icc = CorpusProfile(profileFile);
         byte[] file = JpegIccFixture.WithProfile(JpegFile(jpeg), icc);
@@ -2166,7 +2275,11 @@ public sealed class ResamplingColourQaAcceptanceTests
         Assert.Null(viaDecode.IccProfile);
         AssertSameBuffer(expected, viaDecode, "DecodeToProfile");
 
-        using PixelBuffer viaConvert = ColorConverter.Convert(plain, ColorProfile.SRgb, out ColorConversionOutcome convertOutcome);
+        using PixelBuffer viaConvert = ColorConverter.Convert(
+            plain,
+            ColorProfile.SRgb,
+            out ColorConversionOutcome convertOutcome
+        );
         Assert.Equal(ColorConversionOutcome.Converted, convertOutcome);
         Assert.Null(viaConvert.IccProfile);
         AssertSameBuffer(expected, viaConvert, "ColorConverter.Convert");
@@ -2251,12 +2364,14 @@ public sealed class ResamplingColourQaAcceptanceTests
 
         // CMYK pixels without a usable profile: FormulaCmyk, whatever the profile problem is.
         PixelBuffer cmyk = Noise(PixelFormat.Cmyk8, 9, 7, 3);
-        foreach ((byte[]? icc, bool reasonExpected) in new[]
-        {
-            ((byte[]?)null, false),
-            (ProfileBytes("cases/malformed/truncated-header.icc"), true),
-            (CorpusProfile("rgb-v2-gamma.icc"), true),
-        })
+        foreach (
+            (byte[]? icc, bool reasonExpected) in new[]
+            {
+                ((byte[]?)null, false),
+                (ProfileBytes("cases/malformed/truncated-header.icc"), true),
+                (CorpusProfile("rgb-v2-gamma.icc"), true),
+            }
+        )
         {
             (PixelBuffer result, ColorConversionOutcome outcome, string? reason, _) = RunSink(cmyk, icc, srgb);
             Assert.Equal(ColorConversionOutcome.FormulaCmyk, outcome);
@@ -2266,32 +2381,60 @@ public sealed class ResamplingColourQaAcceptanceTests
             PixelFormat outFormat = PixelFormat.Rgb8;
             Assert.Equal(outFormat, result.Format);
             byte[] formula = new byte[9 * 7 * 3];
-            PixelConverter.ConvertRows(PixelFormat.Cmyk8, cmyk.GetPlane(0).Span, cmyk.GetStride(0), outFormat, formula, 9 * 3, 9, 7);
+            PixelConverter.ConvertRows(
+                PixelFormat.Cmyk8,
+                cmyk.GetPlane(0).Span,
+                cmyk.GetStride(0),
+                outFormat,
+                formula,
+                9 * 3,
+                9,
+                7
+            );
             Assert.Equal(formula, Bytes(result));
 
             // For another target that output, converted from sRGB.
             (PixelBuffer toAdobe, ColorConversionOutcome o2, _, _) = RunSink(cmyk, icc, ColorProfile.AdobeRgbCompatible);
             Assert.Equal(ColorConversionOutcome.FormulaCmyk, o2);
             byte[] expected = new byte[formula.Length];
-            ColorTransform.Create(srgb, PixelFormat.Rgb8, ColorProfile.AdobeRgbCompatible, PixelFormat.Rgb8).Transform(formula, expected, 9 * 7);
+            ColorTransform
+                .Create(srgb, PixelFormat.Rgb8, ColorProfile.AdobeRgbCompatible, PixelFormat.Rgb8)
+                .Transform(formula, expected, 9 * 7);
             Assert.Equal(expected, Bytes(toAdobe));
         }
 
         // A host's default CMYK profile is a usable profile.
-        (_, ColorConversionOutcome withDefault, _, _) = RunSink(cmyk, null, srgb, new ColorConversionOptions { DefaultCmykProfile = Corpus("cmyk-lut8.icc") });
+        (_, ColorConversionOutcome withDefault, _, _) = RunSink(
+            cmyk,
+            null,
+            srgb,
+            new ColorConversionOptions { DefaultCmykProfile = Corpus("cmyk-lut8.icc") }
+        );
         Assert.Equal(ColorConversionOutcome.AssumedDefault, withDefault);
 
         // The same id: AlreadyInTarget, rows untouched. Any other id converts.
         PixelBuffer p3 = Noise(PixelFormat.Rgba8, 9, 7, 4);
-        (PixelBuffer same, ColorConversionOutcome oSame, string? rSame, ImageHeader? hSame) = RunSink(p3, ColorProfile.DisplayP3.ToIcc().ToArray(), ColorProfile.DisplayP3);
+        (PixelBuffer same, ColorConversionOutcome oSame, string? rSame, ImageHeader? hSame) = RunSink(
+            p3,
+            ColorProfile.DisplayP3.ToIcc().ToArray(),
+            ColorProfile.DisplayP3
+        );
         Assert.Equal(ColorConversionOutcome.AlreadyInTarget, oSame);
         Assert.Null(rSame);
         Assert.Equal(Bytes(p3), Bytes(same));
         Assert.Equal(ColorProfile.DisplayP3.ToIcc().ToArray(), hSame!.IccProfile);
-        (_, ColorConversionOutcome oSrgbSame, _, ImageHeader? hSrgb) = RunSink(p3, ColorProfile.SRgb.ToIcc().ToArray(), ColorProfile.SRgb);
+        (_, ColorConversionOutcome oSrgbSame, _, ImageHeader? hSrgb) = RunSink(
+            p3,
+            ColorProfile.SRgb.ToIcc().ToArray(),
+            ColorProfile.SRgb
+        );
         Assert.Equal(ColorConversionOutcome.AlreadyInTarget, oSrgbSame);
         Assert.Null(hSrgb!.IccProfile);
-        (PixelBuffer sameFile, ColorConversionOutcome oFile, _, _) = RunSink(p3, CorpusProfile("compact-srgb-v4.icc"), Corpus("compact-srgb-v4.icc"));
+        (PixelBuffer sameFile, ColorConversionOutcome oFile, _, _) = RunSink(
+            p3,
+            CorpusProfile("compact-srgb-v4.icc"),
+            Corpus("compact-srgb-v4.icc")
+        );
         Assert.Equal(ColorConversionOutcome.AlreadyInTarget, oFile);
         Assert.Equal(Bytes(p3), Bytes(sameFile));
         foreach (string other in new[] { "icc-srgb2014.icc", "compact-adobe-compat-v2.icc", "rgb-v2-gamma.icc" })
@@ -2309,23 +2452,43 @@ public sealed class ResamplingColourQaAcceptanceTests
         PixelBuffer cmyk = Noise(PixelFormat.Cmyk8, 9, 7, 3);
         var tiny = new ColorConversionOptions { Limits = new ColorProfileLimits { MaxProfileBytes = 100 } };
         var few = new ColorConversionOptions { Limits = new ColorProfileLimits { MaxTags = 2 } };
-        var scenarios = new (PixelBuffer Pixels, byte[]? Icc, ColorConversionOptions? Options, ColorProfile Target, Type? Strict)[]
+        var scenarios = new (
+            PixelBuffer Pixels,
+            byte[]? Icc,
+            ColorConversionOptions? Options,
+            ColorProfile Target,
+            Type? Strict
+        )[]
         {
             (rgb, null, null, ColorProfile.SRgb, null),
             (rgb, ProfileBytes("cases/malformed/truncated-header.icc"), null, ColorProfile.SRgb, typeof(MalformedFileException)),
             (rgb, ProfileBytes("cases/malformed/missing-signature.icc"), null, ColorProfile.SRgb, typeof(MalformedFileException)),
             (rgb, CorpusProfile("rgb-v2-gamma.icc"), tiny, ColorProfile.SRgb, typeof(ImageLimitExceededException)),
             (rgb, CorpusProfile("rgb-v2-gamma.icc"), few, ColorProfile.SRgb, typeof(ImageLimitExceededException)),
-            (rgb, ProfileBytes("cases/malformed/device-link-class.icc"), null, ColorProfile.SRgb, typeof(UnsupportedFormatException)),
+            (
+                rgb,
+                ProfileBytes("cases/malformed/device-link-class.icc"),
+                null,
+                ColorProfile.SRgb,
+                typeof(UnsupportedFormatException)
+            ),
             (rgb, ProfileBytes("cases/malformed/version-5.icc"), null, ColorProfile.SRgb, typeof(UnsupportedFormatException)),
             (rgb, CorpusProfile("gray-v4.icc"), null, ColorProfile.SRgb, typeof(UnsupportedFormatException)),
             (cmyk, CorpusProfile("rgb-v2-gamma.icc"), null, ColorProfile.SRgb, typeof(UnsupportedFormatException)),
-            (cmyk, ProfileBytes("cases/malformed/truncated-header.icc"), null, ColorProfile.AdobeRgbCompatible, typeof(MalformedFileException)),
+            (
+                cmyk,
+                ProfileBytes("cases/malformed/truncated-header.icc"),
+                null,
+                ColorProfile.AdobeRgbCompatible,
+                typeof(MalformedFileException)
+            ),
             (cmyk, null, null, ColorProfile.SRgb, null),
             (rgb, CorpusProfile("compact-adobe-compat-v2.icc"), null, ColorProfile.SRgb, null),
             (rgb, ColorProfile.SRgb.ToIcc().ToArray(), null, ColorProfile.SRgb, null),
         };
-        foreach ((PixelBuffer pixels, byte[]? icc, ColorConversionOptions? options, ColorProfile target, Type? strict) in scenarios)
+        foreach (
+            (PixelBuffer pixels, byte[]? icc, ColorConversionOptions? options, ColorProfile target, Type? strict) in scenarios
+        )
         {
             pixels.IccProfile = icc;
             (_, ColorConversionOutcome expected, _, _) = RunSink(pixels, icc, target, options);
@@ -2336,13 +2499,28 @@ public sealed class ResamplingColourQaAcceptanceTests
             AssertSameBuffer(viaConvert, viaConvertPlain, "Convert overloads");
 
             // DecodeToProfile through a PNG file carrying the same profile.
-            byte[] png = pixels.Format == PixelFormat.Cmyk8
-                ? (icc is null ? JpegFile("synthetic-huff-base-cmyk-app14-q90.jpg") : JpegIccFixture.WithProfile(JpegFile("synthetic-huff-base-cmyk-app14-q90.jpg"), icc))
-                : (icc is null ? PngIccFixture.WithProfile(pixels, ReadOnlySpan<byte>.Empty) : PngIccFixture.WithProfile(pixels, icc));
+            byte[] png =
+                pixels.Format == PixelFormat.Cmyk8
+                    ? (
+                        icc is null
+                            ? JpegFile("synthetic-huff-base-cmyk-app14-q90.jpg")
+                            : JpegIccFixture.WithProfile(JpegFile("synthetic-huff-base-cmyk-app14-q90.jpg"), icc)
+                    )
+                    : (
+                        icc is null
+                            ? PngIccFixture.WithProfile(pixels, ReadOnlySpan<byte>.Empty)
+                            : PngIccFixture.WithProfile(pixels, icc)
+                    );
             CodecRegistry registry = CodecRegistry.CreateDefault();
             IByteSource source = ByteSource.FromMemory(png);
             {
-                using PixelBuffer viaDecode = registry.DecodeToProfile(source, target, out ColorConversionOutcome decodeOutcome, null, options);
+                using PixelBuffer viaDecode = registry.DecodeToProfile(
+                    source,
+                    target,
+                    out ColorConversionOutcome decodeOutcome,
+                    null,
+                    options
+                );
                 Assert.Equal(expected, decodeOutcome);
                 using PixelBuffer viaDecodePlain = registry.DecodeToProfile(source, target, null, options);
                 AssertSameBuffer(viaDecode, viaDecodePlain, "DecodeToProfile overloads");
@@ -2351,13 +2529,21 @@ public sealed class ResamplingColourQaAcceptanceTests
             var strictOptions = (options ?? new ColorConversionOptions()) with { StrictProfiles = true };
             if (strict is null)
             {
-                using PixelBuffer ok = ColorConverter.Convert(pixels, target, out ColorConversionOutcome strictOutcome, strictOptions);
+                using PixelBuffer ok = ColorConverter.Convert(
+                    pixels,
+                    target,
+                    out ColorConversionOutcome strictOutcome,
+                    strictOptions
+                );
                 Assert.Equal(expected, strictOutcome);
             }
             else
             {
                 Exception? e = Record.Exception(() => ColorConverter.Convert(pixels, target, strictOptions));
-                Assert.True(e is not null && e.GetType() == strict, $"strict {expected}: expected {strict.Name}, got {e?.GetType().Name ?? "none"}");
+                Assert.True(
+                    e is not null && e.GetType() == strict,
+                    $"strict {expected}: expected {strict.Name}, got {e?.GetType().Name ?? "none"}"
+                );
             }
         }
     }
@@ -2396,7 +2582,16 @@ public sealed class ResamplingColourQaAcceptanceTests
         Assert.Same(ColorProfile.DisplayP3, ColorProfile.Parse(CorpusProfile("builtin-display-p3.icc").AsMemory()));
 
         // A parsed profile returns its original bytes.
-        foreach (string name in new[] { "rgb-v2-gamma.icc", "cmyk-lut8.icc", "gray-v4.icc", "compact-adobe-compat-v2.icc", "lab-v2.icc" })
+        foreach (
+            string name in new[]
+            {
+                "rgb-v2-gamma.icc",
+                "cmyk-lut8.icc",
+                "gray-v4.icc",
+                "compact-adobe-compat-v2.icc",
+                "lab-v2.icc",
+            }
+        )
         {
             byte[] original = CorpusProfile(name);
             ColorProfile parsed = ColorProfile.Parse(original);
@@ -2421,7 +2616,14 @@ public sealed class ResamplingColourQaAcceptanceTests
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     private static EngineRuntime NewEngine(CodecRegistry? codecs = null) =>
-        TestEngines.Create(new EngineOptions { WorkerThreads = 2, Gpu = GpuMode.Off, Codecs = codecs });
+        TestEngines.Create(
+            new EngineOptions
+            {
+                WorkerThreads = 2,
+                Gpu = GpuMode.Off,
+                Codecs = codecs,
+            }
+        );
 
     private static string TempFile(string extension, byte[] content)
     {
@@ -2451,21 +2653,22 @@ public sealed class ResamplingColourQaAcceptanceTests
                 byte[] uniform = BitConverter.GetBytes(v);
                 for (int py = 0; py < rows; py++)
                 for (int px = 0; px < cols; px++)
-                    for (int k = 0; k < bpp; k++)
-                        outb[((((baseY + py) * w) + baseX + px) * bpp) + k] = uniform[k];
+                for (int k = 0; k < bpp; k++)
+                    outb[((((baseY + py) * w) + baseX + px) * bpp) + k] = uniform[k];
                 continue;
             }
             using var lease = s.ReadTile(ti);
             var pixels = lease.Pixels;
             for (int py = 0; py < rows; py++)
             for (int px = 0; px < cols; px++)
-                for (int k = 0; k < bpp; k++)
-                    outb[((((baseY + py) * w) + baseX + px) * bpp) + k] = pixels[((((py * ts) + px)) * bpp) + k];
+            for (int k = 0; k < bpp; k++)
+                outb[((((baseY + py) * w) + baseX + px) * bpp) + k] = pixels[((((py * ts) + px)) * bpp) + k];
         }
         return outb;
     }
 
-    private static PixelBuffer GrayTestImage(int w, int h) => Build(PixelFormat.Gray8, w, h, (x, y, _) => ((x * 9) + (y * 5)) % 256);
+    private static PixelBuffer GrayTestImage(int w, int h) =>
+        Build(PixelFormat.Gray8, w, h, (x, y, _) => ((x * 9) + (y * 5)) % 256);
 
     private static PixelBuffer RgbTestImage(int w, int h) =>
         Build(PixelFormat.Rgb8, w, h, (x, y, c) => (((x * 7) + (y * 13) + (c * 60)) * 5) % 256);
@@ -2474,7 +2677,14 @@ public sealed class ResamplingColourQaAcceptanceTests
     {
         pixels.IccProfile = icc;
         using var ms = new MemoryStream();
-        CodecRegistry.CreateDefault().Encode("png", [new EncodeFrame(pixels)], ms, new EncoderOptions { Metadata = icc is null ? null : new ImageMetadata(IccProfile: icc) });
+        CodecRegistry
+            .CreateDefault()
+            .Encode(
+                "png",
+                [new EncodeFrame(pixels)],
+                ms,
+                new EncoderOptions { Metadata = icc is null ? null : new ImageMetadata(IccProfile: icc) }
+            );
         return ms.ToArray();
     }
 
@@ -2483,16 +2693,26 @@ public sealed class ResamplingColourQaAcceptanceTests
     // ---------------------------------------------------------------------------------------------------------
 
     private static (string Name, string Extension, byte[] File, byte[] Profile)[] ConvertingFiles() =>
-    [
-        (
-            "CMYK JPEG with a table profile",
-            ".jpg",
-            JpegIccFixture.WithProfile(JpegFile("synthetic-huff-base-cmyk-app14-q90.jpg"), CorpusProfile("cmyk-lut8.icc")),
-            CorpusProfile("cmyk-lut8.icc")
-        ),
-        ("gray PNG with a gray profile", ".png", PngOf(GrayTestImage(33, 21), CorpusProfile("gray-v4.icc")), CorpusProfile("gray-v4.icc")),
-        ("RGB PNG with a table profile", ".png", PngOf(RgbTestImage(33, 21), CorpusProfile("rgb-lut8.icc")), CorpusProfile("rgb-lut8.icc")),
-    ];
+        [
+            (
+                "CMYK JPEG with a table profile",
+                ".jpg",
+                JpegIccFixture.WithProfile(JpegFile("synthetic-huff-base-cmyk-app14-q90.jpg"), CorpusProfile("cmyk-lut8.icc")),
+                CorpusProfile("cmyk-lut8.icc")
+            ),
+            (
+                "gray PNG with a gray profile",
+                ".png",
+                PngOf(GrayTestImage(33, 21), CorpusProfile("gray-v4.icc")),
+                CorpusProfile("gray-v4.icc")
+            ),
+            (
+                "RGB PNG with a table profile",
+                ".png",
+                PngOf(RgbTestImage(33, 21), CorpusProfile("rgb-lut8.icc")),
+                CorpusProfile("rgb-lut8.icc")
+            ),
+        ];
 
     [Fact]
     public async Task a20_open_converts_through_the_profile_into_srgb_and_warns_once()
@@ -2504,7 +2724,10 @@ public sealed class ResamplingColourQaAcceptanceTests
             {
                 await using EngineRuntime engine = NewEngine();
                 OpenResult opened = await engine.Documents.OpenAsync(path, ct: Ct);
-                Assert.True(opened.Document.CurrentRevision.Profile == ColorProfileId.SRgb, $"{name}: tagged {opened.Document.CurrentRevision.Profile}");
+                Assert.True(
+                    opened.Document.CurrentRevision.Profile == ColorProfileId.SRgb,
+                    $"{name}: tagged {opened.Document.CurrentRevision.Profile}"
+                );
                 ImportWarning warning = Assert.Single(opened.Warnings, w => w.Kind == ImportWarningKind.ProfileConverted);
                 Assert.False(string.IsNullOrWhiteSpace(warning.Message));
                 Assert.Single(opened.Warnings);
@@ -2612,12 +2835,26 @@ public sealed class ResamplingColourQaAcceptanceTests
         ("gif", new GifOptions(Dither: false)),
     ];
 
-    private static async Task<byte[]?> ExportedProfile(EngineRuntime engine, DocumentRevision revision, string format, FormatOptions options, MetadataPolicy policy, ExportColorMode mode, List<OperationWarning>? warnings = null)
+    private static async Task<byte[]?> ExportedProfile(
+        EngineRuntime engine,
+        DocumentRevision revision,
+        string format,
+        FormatOptions options,
+        MetadataPolicy policy,
+        ExportColorMode mode,
+        List<OperationWarning>? warnings = null
+    )
     {
         string path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"darkraise-qa-export-{Guid.NewGuid():N}.{format}");
         try
         {
-            ExportResult result = await engine.Export.ExportAsync(revision, path, new ExportSettings(format, options, null, policy, mode), null, Ct);
+            ExportResult result = await engine.Export.ExportAsync(
+                revision,
+                path,
+                new ExportSettings(format, options, null, policy, mode),
+                null,
+                Ct
+            );
             warnings?.AddRange(result.Warnings);
             return engine.Codecs.Identify(ByteSource.FromFile(path)).IccProfile;
         }
@@ -2632,7 +2869,13 @@ public sealed class ResamplingColourQaAcceptanceTests
     {
         await using EngineRuntime engine = NewEngine();
         ColorProfile embedded = engine.Color.RegisterProfile(IccTestProfiles.SRgbPrimariesWithGamma(2.6));
-        foreach ((ColorProfile profile, string label) in new[] { (ColorProfile.DisplayP3, "Display P3"), (embedded, "embedded matrix profile") })
+        foreach (
+            (ColorProfile profile, string label) in new[]
+            {
+                (ColorProfile.DisplayP3, "Display P3"),
+                (embedded, "embedded matrix profile"),
+            }
+        )
         {
             DocumentRevision revision = PatternedRevision(profile.Id);
             try
@@ -2641,7 +2884,15 @@ public sealed class ResamplingColourQaAcceptanceTests
                 foreach (MetadataPolicy policy in new[] { MetadataPolicy.Preserve, MetadataPolicy.StripAll })
                 {
                     var warnings = new List<OperationWarning>();
-                    byte[]? icc = await ExportedProfile(engine, revision, format, options, policy, ExportColorMode.KeepWorkingProfile, warnings);
+                    byte[]? icc = await ExportedProfile(
+                        engine,
+                        revision,
+                        format,
+                        options,
+                        policy,
+                        ExportColorMode.KeepWorkingProfile,
+                        warnings
+                    );
                     Assert.True(icc is not null, $"{label} {format} {policy}: no profile written");
                     ColorProfile back = ColorProfile.Parse(icc);
                     Assert.True(back.Id == profile.Id, $"{label} {format} {policy}: wrote {back.Id}, expected {profile.Id}");
@@ -2665,7 +2916,18 @@ public sealed class ResamplingColourQaAcceptanceTests
         try
         {
             foreach ((string format, FormatOptions options) in CarryingFormats)
-                Assert.True(await ExportedProfile(engine, lost, format, options, MetadataPolicy.Preserve, ExportColorMode.KeepWorkingProfile) is null, format);
+                Assert.True(
+                    await ExportedProfile(
+                        engine,
+                        lost,
+                        format,
+                        options,
+                        MetadataPolicy.Preserve,
+                        ExportColorMode.KeepWorkingProfile
+                    )
+                        is null,
+                    format
+                );
         }
         finally
         {
@@ -2690,13 +2952,22 @@ public sealed class ResamplingColourQaAcceptanceTests
 
         public bool Sniff(ReadOnlySpan<byte> header) => _inner.Sniff(header);
 
-        public ImageInfo Identify(IByteSource source, DecodeLimits limits, CancellationToken cancellationToken) => _inner.Identify(source, limits, cancellationToken);
+        public ImageInfo Identify(IByteSource source, DecodeLimits limits, CancellationToken cancellationToken) =>
+            _inner.Identify(source, limits, cancellationToken);
 
-        public ImageInfo Decode(IByteSource source, DecodeRequest request, IPixelSink sink, CancellationToken cancellationToken) =>
-            _inner.Decode(source, request, sink, cancellationToken);
+        public ImageInfo Decode(
+            IByteSource source,
+            DecodeRequest request,
+            IPixelSink sink,
+            CancellationToken cancellationToken
+        ) => _inner.Decode(source, request, sink, cancellationToken);
 
-        public void Encode(IEnumerable<EncodeFrame> frames, Stream output, EncoderOptions options, CancellationToken cancellationToken) =>
-            _inner.Encode(frames, output, options, cancellationToken);
+        public void Encode(
+            IEnumerable<EncodeFrame> frames,
+            Stream output,
+            EncoderOptions options,
+            CancellationToken cancellationToken
+        ) => _inner.Encode(frames, output, options, cancellationToken);
     }
 
     [Fact]
@@ -2708,7 +2979,15 @@ public sealed class ResamplingColourQaAcceptanceTests
         try
         {
             var warnings = new List<OperationWarning>();
-            byte[]? icc = await ExportedProfile(engine, revision, "jpeg", new JpegOptions(85, ChromaSubsampling.Y444), MetadataPolicy.Preserve, ExportColorMode.KeepWorkingProfile, warnings);
+            byte[]? icc = await ExportedProfile(
+                engine,
+                revision,
+                "jpeg",
+                new JpegOptions(85, ChromaSubsampling.Y444),
+                MetadataPolicy.Preserve,
+                ExportColorMode.KeepWorkingProfile,
+                warnings
+            );
             Assert.Null(icc);
             Assert.Single(warnings);
             // An sRGB export reports nothing.
@@ -2716,7 +2995,15 @@ public sealed class ResamplingColourQaAcceptanceTests
             DocumentRevision srgb = PatternedRevision(ColorProfileId.SRgb);
             try
             {
-                await ExportedProfile(engine, srgb, "jpeg", new JpegOptions(85, ChromaSubsampling.Y444), MetadataPolicy.Preserve, ExportColorMode.KeepWorkingProfile, none);
+                await ExportedProfile(
+                    engine,
+                    srgb,
+                    "jpeg",
+                    new JpegOptions(85, ChromaSubsampling.Y444),
+                    MetadataPolicy.Preserve,
+                    ExportColorMode.KeepWorkingProfile,
+                    none
+                );
             }
             finally
             {
@@ -2765,7 +3052,12 @@ public sealed class ResamplingColourQaAcceptanceTests
     public async Task a24_box_and_mitchell_resize_a_layer_with_the_shared_kernel_weights(ResampleFilter filter)
     {
         const int source = 16;
-        PixelBuffer image = Build(PixelFormat.Rgb8, source, source, (x, y, c) => ((x * 53) + (y * 29) + (c * 71) + ((x * y) % 7 * 11)) % 256);
+        PixelBuffer image = Build(
+            PixelFormat.Rgb8,
+            source,
+            source,
+            (x, y, c) => ((x * 53) + (y * 29) + (c * 71) + ((x * y) % 7 * 11)) % 256
+        );
         byte[] png = PngOf(image, null);
         string path = TempFile(".png", png);
         try
@@ -2790,10 +3082,16 @@ public sealed class ResamplingColourQaAcceptanceTests
             for (int x = lo; x <= hi; x++)
             for (int c = 0; c < 3; c++)
             {
-                int bgra = c == 0 ? 2 : c == 1 ? 1 : 0;
+                int bgra =
+                    c == 0 ? 2
+                    : c == 1 ? 1
+                    : 0;
                 int value = got[(((y * 8) + x) * 4) + bgra];
                 int want = (int)Math.Round(Math.Clamp(expected[y, x, c], 0, 1) * 255);
-                Assert.True(Math.Abs(value - want) <= 1, $"{filter} pixel ({x},{y}) channel {c}: got {value}, shared-kernel weights give {want}");
+                Assert.True(
+                    Math.Abs(value - want) <= 1,
+                    $"{filter} pixel ({x},{y}) channel {c}: got {value}, shared-kernel weights give {want}"
+                );
             }
         }
         finally
@@ -2829,8 +3127,8 @@ public sealed class ResamplingColourQaAcceptanceTests
                 yield return p.ParameterType;
         }
         foreach (var c in type.GetConstructors(all))
-            foreach (var p in c.GetParameters())
-                yield return p.ParameterType;
+        foreach (var p in c.GetParameters())
+            yield return p.ParameterType;
         foreach (var p in type.GetProperties(all))
             yield return p.PropertyType;
     }
@@ -2843,7 +3141,8 @@ public sealed class ResamplingColourQaAcceptanceTests
         return found;
     }
 
-    private static bool InNs(Type t, string ns) => t.Namespace == ns || (t.Namespace?.StartsWith(ns + ".", StringComparison.Ordinal) ?? false);
+    private static bool InNs(Type t, string ns) =>
+        t.Namespace == ns || (t.Namespace?.StartsWith(ns + ".", StringComparison.Ordinal) ?? false);
 
     private static readonly string[] DocumentModelNamespaces =
     [
@@ -2870,8 +3169,19 @@ public sealed class ResamplingColourQaAcceptanceTests
     {
         Type[] resampling = [.. Core.GetTypes().Where(t => InNs(t, "Darkraise.Imaging.Resampling"))];
         Type[] colour = [.. Core.GetTypes().Where(t => InNs(t, "Darkraise.Imaging.Color"))];
-        Type[] module = [.. Core.GetTypes().Where(t => t.Namespace is "Darkraise.IO" or "Darkraise.Imaging.Pixels" || InNs(t, "Darkraise.IO") || InNs(t, "Darkraise.Imaging.Codecs"))];
-        Assert.True(resampling.Length >= 5 && colour.Length >= 15 && module.Length >= 100, $"{resampling.Length} {colour.Length} {module.Length} types");
+        Type[] module =
+        [
+            .. Core.GetTypes()
+                .Where(t =>
+                    t.Namespace is "Darkraise.IO" or "Darkraise.Imaging.Pixels"
+                    || InNs(t, "Darkraise.IO")
+                    || InNs(t, "Darkraise.Imaging.Codecs")
+                ),
+        ];
+        Assert.True(
+            resampling.Length >= 5 && colour.Length >= 15 && module.Length >= 100,
+            $"{resampling.Length} {colour.Length} {module.Length} types"
+        );
 
         var problems = new List<string>();
         foreach (Type type in resampling.Concat(colour))
@@ -2928,7 +3238,10 @@ public sealed class ResamplingColourQaAcceptanceTests
         string? dir = AppContext.BaseDirectory;
         while (dir is not null)
         {
-            if (File.Exists(System.IO.Path.Combine(dir, "CLAUDE.md")) && Directory.Exists(System.IO.Path.Combine(dir, "src", "Darkraise", "Imaging")))
+            if (
+                File.Exists(System.IO.Path.Combine(dir, "CLAUDE.md"))
+                && Directory.Exists(System.IO.Path.Combine(dir, "src", "Darkraise", "Imaging"))
+            )
                 return dir;
             dir = Directory.GetParent(dir)?.FullName;
         }
@@ -3000,8 +3313,16 @@ public sealed class ResamplingColourQaAcceptanceTests
     {
         IReadOnlyList<Check> all = CheckRegistry.All;
         Check[] resampling = [.. all.Where(c => c.Module.Contains("Resampling", StringComparison.Ordinal))];
-        Check[] colour = [.. all.Where(c => c.Module.Contains("Color", StringComparison.Ordinal) && !c.Module.Contains("Resampling", StringComparison.Ordinal))];
-        Assert.Contains(resampling, c => c.Module == "Imaging/Resampling" && !c.Name.StartsWith("simd ", StringComparison.Ordinal));
+        Check[] colour =
+        [
+            .. all.Where(c =>
+                c.Module.Contains("Color", StringComparison.Ordinal) && !c.Module.Contains("Resampling", StringComparison.Ordinal)
+            ),
+        ];
+        Assert.Contains(
+            resampling,
+            c => c.Module == "Imaging/Resampling" && !c.Name.StartsWith("simd ", StringComparison.Ordinal)
+        );
         Assert.Contains(resampling, c => c.Name.Contains("ResamplePasses.Horizontal", StringComparison.Ordinal));
         Assert.Contains(resampling, c => c.Name.Contains("ResamplePasses.Vertical", StringComparison.Ordinal));
         Assert.Contains(colour, c => c.Module == "Imaging/Color");
@@ -3012,7 +3333,17 @@ public sealed class ResamplingColourQaAcceptanceTests
         }
         // "At every width": the horizontal and vertical checks compare scalar, 128-bit and 256-bit on this host.
         string source = File.ReadAllText(RepoFile("tests", "Darkraise.AotTests", "Modules", "SimdChecks.Resampling.cs"));
-        foreach (string width in new[] { "HorizontalScalar", "HorizontalV128", "HorizontalV256", "VerticalScalar", "VerticalV128", "VerticalV256" })
+        foreach (
+            string width in new[]
+            {
+                "HorizontalScalar",
+                "HorizontalV128",
+                "HorizontalV256",
+                "VerticalScalar",
+                "VerticalV128",
+                "VerticalV256",
+            }
+        )
             Assert.Contains(width, source, StringComparison.Ordinal);
     }
 
@@ -3031,8 +3362,8 @@ public sealed class ResamplingColourQaAcceptanceTests
 
         string xmlPath = System.IO.Path.Combine(AppContext.BaseDirectory, "Darkraise.xml");
         Assert.True(File.Exists(xmlPath), "the core assembly's documentation file is next to the tests");
-        var documented = System.Xml.Linq.XDocument
-            .Load(xmlPath)
+        var documented = System
+            .Xml.Linq.XDocument.Load(xmlPath)
             .Descendants("member")
             .Where(m => (m.Attribute("name")?.Value ?? "").Contains("Darkraise.Imaging.", StringComparison.Ordinal))
             .ToDictionary(
@@ -3047,7 +3378,10 @@ public sealed class ResamplingColourQaAcceptanceTests
             | System.Reflection.BindingFlags.Public
             | System.Reflection.BindingFlags.Instance
             | System.Reflection.BindingFlags.Static;
-        foreach (Type type in Core.GetExportedTypes().Where(t => InNs(t, "Darkraise.Imaging.Resampling") || InNs(t, "Darkraise.Imaging.Color")))
+        foreach (
+            Type type in Core.GetExportedTypes()
+                .Where(t => InNs(t, "Darkraise.Imaging.Resampling") || InNs(t, "Darkraise.Imaging.Color"))
+        )
         {
             checkedTypes++;
             string typeId = "T:" + type.FullName!.Replace('+', '.');
@@ -3057,7 +3391,19 @@ public sealed class ResamplingColourQaAcceptanceTests
             {
                 if (member is System.Reflection.MethodInfo { IsSpecialName: true } || member is Type)
                     continue;
-                if (member is System.Reflection.MethodInfo m && (m.Name is "Deconstruct" or "PrintMembers" or "Equals" or "GetHashCode" or "ToString" or "GetType" or "<Clone>$"))
+                if (
+                    member is System.Reflection.MethodInfo m
+                    && (
+                        m.Name
+                        is "Deconstruct"
+                            or "PrintMembers"
+                            or "Equals"
+                            or "GetHashCode"
+                            or "ToString"
+                            or "GetType"
+                            or "<Clone>$"
+                    )
+                )
                     continue;
                 if (member is System.Reflection.ConstructorInfo c && c.IsStatic)
                     continue;
@@ -3072,10 +3418,19 @@ public sealed class ResamplingColourQaAcceptanceTests
                 };
                 string name = member is System.Reflection.ConstructorInfo ? "#ctor" : member.Name;
                 string prefix = $"{kind}:{type.FullName!.Replace('+', '.')}.{name}";
-                bool isRecordCopyMember = type.GetMethod("<Clone>$") is not null && member is System.Reflection.ConstructorInfo { IsPublic: true } rc && rc.GetParameters().Length == 1 && rc.GetParameters()[0].ParameterType == type;
-                if (isRecordCopyMember || (member is System.Reflection.FieldInfo { IsLiteral: false, FieldType: var ft } && type.IsEnum))
+                bool isRecordCopyMember =
+                    type.GetMethod("<Clone>$") is not null
+                    && member is System.Reflection.ConstructorInfo { IsPublic: true } rc
+                    && rc.GetParameters().Length == 1
+                    && rc.GetParameters()[0].ParameterType == type;
+                if (
+                    isRecordCopyMember
+                    || (member is System.Reflection.FieldInfo { IsLiteral: false, FieldType: var ft } && type.IsEnum)
+                )
                     continue;
-                if (!documented.Any(d => (d.Key == prefix || d.Key.StartsWith(prefix + "(", StringComparison.Ordinal)) && d.Value))
+                if (
+                    !documented.Any(d => (d.Key == prefix || d.Key.StartsWith(prefix + "(", StringComparison.Ordinal)) && d.Value)
+                )
                     missing.Add(prefix);
             }
         }
@@ -3103,7 +3458,17 @@ public sealed class ResamplingColourQaAcceptanceTests
         bool equal = false;
         foreach (string file in Directory.GetFiles(RepoFile("tests", "Darkraise.Tests"), "*.cs", SearchOption.AllDirectories))
         {
-            if (file.EndsWith(".acceptance.cs", StringComparison.Ordinal) || file.Contains(System.IO.Path.DirectorySeparatorChar + "bin" + System.IO.Path.DirectorySeparatorChar, StringComparison.Ordinal) || file.Contains(System.IO.Path.DirectorySeparatorChar + "obj" + System.IO.Path.DirectorySeparatorChar, StringComparison.Ordinal))
+            if (
+                file.EndsWith(".acceptance.cs", StringComparison.Ordinal)
+                || file.Contains(
+                    System.IO.Path.DirectorySeparatorChar + "bin" + System.IO.Path.DirectorySeparatorChar,
+                    StringComparison.Ordinal
+                )
+                || file.Contains(
+                    System.IO.Path.DirectorySeparatorChar + "obj" + System.IO.Path.DirectorySeparatorChar,
+                    StringComparison.Ordinal
+                )
+            )
                 continue;
             string[] lines = File.ReadAllLines(file);
             int start = Array.FindIndex(lines, l => l.Trim() == "// README:" + marker);
@@ -3129,7 +3494,11 @@ public sealed class ResamplingColourQaAcceptanceTests
         foreach (string name in new[] { "IccLut.cs", "IccLink.cs", "IccBlackPoint.cs" })
         {
             string[] head = File.ReadLines(System.IO.Path.Combine(folder, name)).Take(5).ToArray();
-            Assert.StartsWith("// Origin: https://github.com/mm2/Little-CMS/blob/lcms2.19.1/src/", head[0], StringComparison.Ordinal);
+            Assert.StartsWith(
+                "// Origin: https://github.com/mm2/Little-CMS/blob/lcms2.19.1/src/",
+                head[0],
+                StringComparison.Ordinal
+            );
             Assert.Contains("Little CMS 2.19.1", head[1], StringComparison.Ordinal);
             Assert.Contains("MIT", head[2], StringComparison.Ordinal);
             Assert.Contains("Owner attestation", head[3], StringComparison.Ordinal);
@@ -3164,10 +3533,24 @@ public sealed class ResamplingColourQaAcceptanceTests
     public async Task a32_assign_and_convert_to_a_table_based_rgb_gray_or_cmyk_profile_are_refused()
     {
         await using EngineRuntime engine = NewEngine();
-        ColorProfile[] refused = [Corpus("rgb-lut8.icc"), Corpus("rgb-lut16.icc"), Corpus("rgb-lutab.icc"), Corpus("gray-v4.icc"), Corpus("cmyk-lut8.icc")];
+        ColorProfile[] refused =
+        [
+            Corpus("rgb-lut8.icc"),
+            Corpus("rgb-lut16.icc"),
+            Corpus("rgb-lutab.icc"),
+            Corpus("gray-v4.icc"),
+            Corpus("cmyk-lut8.icc"),
+        ];
         foreach (ColorProfile profile in refused)
         {
-            Document doc = await engine.Documents.CreateAsync(new SizeI(32, 16), 72, ColorDepth.Bpc8, ColorProfileId.SRgb, BackgroundFill.Color(0xFF336699), Ct);
+            Document doc = await engine.Documents.CreateAsync(
+                new SizeI(32, 16),
+                72,
+                ColorDepth.Bpc8,
+                ColorProfileId.SRgb,
+                BackgroundFill.Color(0xFF336699),
+                Ct
+            );
             CommandResult assign = await doc.ExecuteAsync(new AssignProfileCommand(profile), null, Ct);
             Assert.False(assign.Succeeded, $"Assign accepted {profile.Description}");
             CommandResult convert = await doc.ExecuteAsync(new ConvertToProfileCommand(profile), null, Ct);
@@ -3175,7 +3558,14 @@ public sealed class ResamplingColourQaAcceptanceTests
             Assert.Equal(ColorProfileId.SRgb, doc.CurrentRevision.Profile);
         }
         // A matrix profile is still accepted.
-        Document ok = await engine.Documents.CreateAsync(new SizeI(32, 16), 72, ColorDepth.Bpc8, ColorProfileId.SRgb, BackgroundFill.White, Ct);
+        Document ok = await engine.Documents.CreateAsync(
+            new SizeI(32, 16),
+            72,
+            ColorDepth.Bpc8,
+            ColorProfileId.SRgb,
+            BackgroundFill.White,
+            Ct
+        );
         Assert.True((await ok.ExecuteAsync(new AssignProfileCommand(ColorProfile.AdobeRgbCompatible), null, Ct)).Succeeded);
     }
 
@@ -3183,7 +3573,19 @@ public sealed class ResamplingColourQaAcceptanceTests
     public void a32_the_colour_engine_refuses_to_register_a_table_based_rgb_gray_or_cmyk_profile()
     {
         var engine = new ColorEngine();
-        foreach (string name in new[] { "rgb-lut8.icc", "rgb-lut16.icc", "rgb-lutab.icc", "gray-v4.icc", "gray-v2.icc", "cmyk-lut8.icc", "cmyk-lutab.icc", "lab-v4.icc" })
+        foreach (
+            string name in new[]
+            {
+                "rgb-lut8.icc",
+                "rgb-lut16.icc",
+                "rgb-lutab.icc",
+                "gray-v4.icc",
+                "gray-v2.icc",
+                "cmyk-lut8.icc",
+                "cmyk-lutab.icc",
+                "lab-v4.icc",
+            }
+        )
         {
             byte[] bytes = CorpusProfile(name);
             Assert.Throws<UnsupportedFormatException>(() => engine.RegisterProfile(bytes));
@@ -3196,13 +3598,25 @@ public sealed class ResamplingColourQaAcceptanceTests
     [Fact]
     public void a32_rgb_to_xyz_and_trc_of_a_profile_that_is_not_matrix_tone_curve_rgb_throw_invalid_operation()
     {
-        foreach (ColorProfile profile in new[] { Corpus("rgb-lut8.icc"), Corpus("rgb-lutab.icc"), Corpus("gray-v4.icc"), Corpus("cmyk-lut8.icc"), Corpus("lab-v4.icc"), ColorProfile.LabD50 })
+        foreach (
+            ColorProfile profile in new[]
+            {
+                Corpus("rgb-lut8.icc"),
+                Corpus("rgb-lutab.icc"),
+                Corpus("gray-v4.icc"),
+                Corpus("cmyk-lut8.icc"),
+                Corpus("lab-v4.icc"),
+                ColorProfile.LabD50,
+            }
+        )
         {
             Assert.False(profile.IsMatrixShaper, profile.Description);
             Assert.Throws<InvalidOperationException>(() => profile.RgbToXyz);
             Assert.Throws<InvalidOperationException>(() => profile.Trc);
         }
-        foreach (ColorProfile profile in new[] { ColorProfile.SRgb, ColorProfile.DisplayP3, Corpus("compact-adobe-compat-v2.icc") })
+        foreach (
+            ColorProfile profile in new[] { ColorProfile.SRgb, ColorProfile.DisplayP3, Corpus("compact-adobe-compat-v2.icc") }
+        )
         {
             Assert.True(profile.IsMatrixShaper);
             _ = profile.RgbToXyz;
@@ -3232,7 +3646,14 @@ public sealed class ResamplingColourQaAcceptanceTests
             byte[] raw;
             await using (EngineRuntime engine = NewEngine())
             {
-                Document doc = await engine.Documents.CreateAsync(new SizeI(32, 24), 72, ColorDepth.Bpc8, ColorProfileId.SRgb, BackgroundFill.Color(0xFF3366CC), Ct);
+                Document doc = await engine.Documents.CreateAsync(
+                    new SizeI(32, 24),
+                    72,
+                    ColorDepth.Bpc8,
+                    ColorProfileId.SRgb,
+                    BackgroundFill.Color(0xFF3366CC),
+                    Ct
+                );
                 ColorProfile embedded = engine.Color.RegisterProfile(IccTestProfiles.SRgbPrimariesWithGamma(2.6));
                 Assert.True((await doc.ExecuteAsync(new AssignProfileCommand(embedded), null, Ct)).Succeeded);
                 saved = doc.CurrentRevision.Profile;
@@ -3250,13 +3671,15 @@ public sealed class ResamplingColourQaAcceptanceTests
                 Assert.False(SameAsRaw(flat, raw), "the control's profile has no effect on the flattened pixels");
             }
 
-            foreach ((string name, byte[] replacement) in new (string, byte[])[]
-            {
-                ("table rgb", CorpusProfile("rgb-lut8.icc")),
-                ("gray", CorpusProfile("gray-v4.icc")),
-                ("cmyk", CorpusProfile("cmyk-lut8.icc")),
-                ("unparseable", new byte[300]),
-            })
+            foreach (
+                (string name, byte[] replacement) in new (string, byte[])[]
+                {
+                    ("table rgb", CorpusProfile("rgb-lut8.icc")),
+                    ("gray", CorpusProfile("gray-v4.icc")),
+                    ("cmyk", CorpusProfile("cmyk-lut8.icc")),
+                    ("unparseable", new byte[300]),
+                }
+            )
             {
                 File.WriteAllBytes(path, original);
                 ReplaceProfileEntry(path, replacement);
@@ -3277,7 +3700,12 @@ public sealed class ResamplingColourQaAcceptanceTests
     private static bool SameAsRaw(FlattenedImage flat, byte[] bgra)
     {
         for (int i = 0; i < bgra.Length; i += 4)
-            if (flat.Rgba[i] != bgra[i + 2] || flat.Rgba[i + 1] != bgra[i + 1] || flat.Rgba[i + 2] != bgra[i] || flat.Rgba[i + 3] != bgra[i + 3])
+            if (
+                flat.Rgba[i] != bgra[i + 2]
+                || flat.Rgba[i + 1] != bgra[i + 1]
+                || flat.Rgba[i + 2] != bgra[i]
+                || flat.Rgba[i + 3] != bgra[i + 3]
+            )
                 return false;
         return true;
     }
@@ -3291,8 +3719,13 @@ public sealed class ResamplingColourQaAcceptanceTests
     {
         try
         {
-            using PixelBuffer b = registry.DecodeToBuffer(ByteSource.FromFile(path), extensionHint: System.IO.Path.GetExtension(path));
-            using var sha = System.Security.Cryptography.IncrementalHash.CreateHash(System.Security.Cryptography.HashAlgorithmName.SHA256);
+            using PixelBuffer b = registry.DecodeToBuffer(
+                ByteSource.FromFile(path),
+                extensionHint: System.IO.Path.GetExtension(path)
+            );
+            using var sha = System.Security.Cryptography.IncrementalHash.CreateHash(
+                System.Security.Cryptography.HashAlgorithmName.SHA256
+            );
             sha.AppendData(System.Text.Encoding.ASCII.GetBytes($"{b.Format}|{b.Width}|{b.Height}|{b.Orientation}|"));
             sha.AppendData(b.IccProfile ?? []);
             sha.AppendData([0xFF]);
@@ -3329,7 +3762,7 @@ public sealed class ResamplingColourQaAcceptanceTests
                 byte[] head = new byte[24];
                 int n = s.Read(head, 0, head.Length);
                 if (head.AsSpan(0, n).StartsWith("version https://git"u8))
-                    continue;
+                    UnfetchedCorpus(file);
                 yield return file;
             }
         }
@@ -3340,7 +3773,9 @@ public sealed class ResamplingColourQaAcceptanceTests
     {
         // The digests were recorded by running DecodeDigest over the fixtures at the epic's merge base.
         string root = VerificationAssets.Path("conformance");
-        var baseline = File.ReadAllLines(RepoFile("tests", "Darkraise.Tests", "Imaging", "resampling-colour.qa-acceptance.decode-baseline.txt"))
+        var baseline = File.ReadAllLines(
+                RepoFile("tests", "Darkraise.Tests", "Imaging", "resampling-colour.qa-acceptance.decode-baseline.txt")
+            )
             .Select(l => l.Split(' '))
             .ToDictionary(p => p[0], p => p[1]);
         CodecRegistry registry = CodecRegistry.CreateDefault();
@@ -3351,8 +3786,14 @@ public sealed class ResamplingColourQaAcceptanceTests
         // The merge base had no cases directory for the suite corpora (bmp-suite, jpeg-full, qoi-suite, webp-suite), so
         // only the fixtures it had are compared.
         Assert.Empty(baseline.Keys.Except(current.Keys));
-        var differing = baseline.Where(kv => current[kv.Key] != kv.Value).Select(kv => $"{kv.Key}: {kv.Value} -> {current[kv.Key]}").ToList();
-        Assert.True(differing.Count == 0, string.Join("\n", differing.Take(20)) + $"\n{differing.Count} of {baseline.Count} differ");
+        var differing = baseline
+            .Where(kv => current[kv.Key] != kv.Value)
+            .Select(kv => $"{kv.Key}: {kv.Value} -> {current[kv.Key]}")
+            .ToList();
+        Assert.True(
+            differing.Count == 0,
+            string.Join("\n", differing.Take(20)) + $"\n{differing.Count} of {baseline.Count} differ"
+        );
     }
 
     [Fact]
@@ -3442,8 +3883,16 @@ public sealed class ResamplingColourQaAcceptanceTests
                 string path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"darkraise-qa-{Guid.NewGuid():N}.{format}");
                 try
                 {
-                    ExportResult result = await engine.Export.ExportAsync(revision, path, new ExportSettings(format, options, null, policy, mode), null, Ct);
-                    string actual = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(await File.ReadAllBytesAsync(path, Ct)));
+                    ExportResult result = await engine.Export.ExportAsync(
+                        revision,
+                        path,
+                        new ExportSettings(format, options, null, policy, mode),
+                        null,
+                        Ct
+                    );
+                    string actual = Convert.ToHexStringLower(
+                        System.Security.Cryptography.SHA256.HashData(await File.ReadAllBytesAsync(path, Ct))
+                    );
                     if (actual != sha256)
                         problems.Add($"{name} {policy} {mode}: {actual}");
                     if (result.Warnings.Length != 0)
@@ -3497,7 +3946,10 @@ public sealed class ResamplingColourQaAcceptanceTests
                 await engine.Export.ExportAsync(revision, path, preset.Settings, null, Ct);
                 if (filter == "Lanczos3" && !OperatingSystem.IsLinux())
                     continue;
-                Assert.Equal(sha256, Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(await File.ReadAllBytesAsync(path, Ct))));
+                Assert.Equal(
+                    sha256,
+                    Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(await File.ReadAllBytesAsync(path, Ct)))
+                );
             }
 
             foreach (ResampleFilter filter in new[] { ResampleFilter.Box, ResampleFilter.Mitchell })
@@ -3506,7 +3958,13 @@ public sealed class ResamplingColourQaAcceptanceTests
                 var store = new ExportPresetStore(presets);
                 var preset = new ExportPreset(
                     filter.ToString(),
-                    new ExportSettings("png", new PngOptions(PixelDepthOption.Bpc8, Alpha: true), new ResizeOnExport(ResizeAxis.LongEdge, 40, filter), MetadataPolicy.StripAll, ExportColorMode.KeepWorkingProfile)
+                    new ExportSettings(
+                        "png",
+                        new PngOptions(PixelDepthOption.Bpc8, Alpha: true),
+                        new ResizeOnExport(ResizeAxis.LongEdge, 40, filter),
+                        MetadataPolicy.StripAll,
+                        ExportColorMode.KeepWorkingProfile
+                    )
                 );
                 store.Save([preset]);
                 Assert.Contains($"\"filter\":\"{filter}\"", File.ReadAllText(presets), StringComparison.Ordinal);
@@ -3514,7 +3972,12 @@ public sealed class ResamplingColourQaAcceptanceTests
                 // and a Box or Mitchell export runs and differs from every other filter's
                 string path = System.IO.Path.Combine(dir, $"{filter}.png");
                 await engine.Export.ExportAsync(revision, path, preset.Settings, null, Ct);
-                Assert.DoesNotContain(OldPresetPins, p => p.Sha256 == Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(path))));
+                Assert.DoesNotContain(
+                    OldPresetPins,
+                    p =>
+                        p.Sha256
+                        == Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(path)))
+                );
             }
         }
         finally
