@@ -35,6 +35,7 @@ both supplied by the host.
 | `Darkraise.Imaging.Selections` | `Darkfoto.Engine.Selections` | selections and their commands |
 | `Darkraise.Imaging.Text` | `Darkfoto.Engine.Text` | text layers and the text backend seam |
 | `Darkraise.Imaging.Vector` | `Darkfoto.Engine.Vector` | shapes and their rasterizer |
+| `Darkraise.Imaging.Svg` | new | `SvgDocument` (intrinsic size and element names) and the `ISvgRasterizer` seam |
 | `Darkraise.Imaging.Transforms` | `Darkfoto.Engine.Transforms` | free transform, crop, rotate, resize |
 | `Darkraise.Imaging.Viewports` | `Darkfoto.Engine.Viewports` | render director and viewport rendering |
 | `Darkraise.Imaging.Recovery` | `Darkfoto.Engine.Recovery` | autosave, crash recovery, storage hygiene |
@@ -278,6 +279,32 @@ using IByteSource source = ByteSource.FromMemory(dds);
 DdsTextureInfo texture = DdsCodec.Describe(source, DecodeLimits.Default, CancellationToken.None);
 int frame = texture.Find(item: 0, face: 2, mip: 1, slice: 0)?.Frame ?? 0;
 using PixelBuffer face = CodecRegistry.CreateDefault().DecodeToBuffer(source, frame);
+```
+
+## SVG
+
+The engine reads SVG documents but does not draw them: drawing is a host's `ISvgRasterizer`
+(`Darkraise.Imaging.Svg`). `SvgDocument.Read` returns an `SvgDocumentInfo`: the intrinsic size in CSS pixels (the
+root's width and height in px, pt, pc, mm, cm or in, else its viewBox, else 300 x 150, each held to 1 to 16,384) and
+the names of the SVG-namespace elements in document order; `UnsupportedBy(rasterizer)` lists those the rasteriser does
+not draw, so a host can mark a document as possibly incomplete. Reading is safe on untrusted input: at most
+`SvgDocument.MaxBytes` (32 MB), a document type declaration is skipped and its entities are never expanded (a
+reference to one fails), and malformed XML or a root that is not `svg` is `MalformedFileException`.
+
+`ISvgRasterizer.Rasterize` draws an `SvgRasterRequest`, a region of the document in its intrinsic pixels into a pixel
+size, as premultiplied BGRA8 (`SvgDocument.PixelFormat`); drawing a region at the scale shown is how a viewer keeps a
+zoomed document sharp. `Darkraise.Win32UI.Imaging.Direct2DSvgRasterizer` implements it with Direct2D's SVG renderer
+(Windows 10 version 1703 and later; `TryCreate` returns null before), in software and without a window. Direct2D
+draws a subset of SVG: no text, filters, masks, patterns, markers or `style` elements, and remote images are ignored.
+`Darkraise.Assets.SvgPreviewProvider` previews SVG files through a rasteriser, or fails with "No SVG renderer is
+installed." without one.
+
+```csharp
+using Direct2DSvgRasterizer? rasterizer = Direct2DSvgRasterizer.TryCreate();
+byte[] svg = File.ReadAllBytes("icon.svg");
+SvgDocumentInfo info = SvgDocument.Read(svg);
+IReadOnlyList<string> missing = rasterizer is null ? [] : info.UnsupportedBy(rasterizer);
+using PixelBuffer? pixels = rasterizer?.Rasterize(svg, info, SvgRasterRequest.Whole(info, 512));
 ```
 
 ## Performance floor
