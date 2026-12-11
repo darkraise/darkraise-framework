@@ -332,6 +332,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Don't Starve: DXT3 textures. `KtexDecoder.TryDecode` and `KtexFile.Decode` read them, `KtexEncoder.Encode`,
   `KtexFile.FromLevels` and `KleiAtlasPacker.ToKtex` write them, and `KtexBlockPatch` and `KtexBlockDelta` patch them
   by block.
+- Captures from Linux: the `ci.yml` dispatch input `captures` (with `captures_args`) renders named demo pages, or the
+  showcase with `--showcase`, in dark and light on `windows-latest` and uploads artifact `captures`;
+  `tools/ci-capture.sh` dispatches it on the pushed branch, downloads the PNGs and prints their local paths.
+  `tools/capture.sh` now refuses off Windows and names `tools/ci-capture.sh`.
 
 ### Changed
 

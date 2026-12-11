@@ -35,6 +35,10 @@ while [ $# -gt 0 ]; do
     *) PAGES+=("$1"); shift ;;
   esac
 done
+if [ -z "$ON_WINDOWS" ]; then
+  echo "tools/capture.sh runs the demo and needs Windows; from this host use tools/ci-capture.sh on a pushed feat/** branch"
+  exit 2
+fi
 if [ -n "$SHOWCASE" ]; then
   if [ -n "$ALL" ] || [ ${#PAGES[@]} -gt 0 ]; then echo "--showcase captures every showcase window and takes no pages or --all"; exit 2; fi
   PROJ="$SHOWCASE_PROJ"; IMAGE='Darkraise.Win32UIShowcase'
