@@ -23,7 +23,7 @@ internal static class JxlIccPredictor
     private const int CommandTypeStartFirst = 16;
     private const int FlagBitOffset = 64;
     private const int FlagBitSize = 128;
-    private const long SizeLimit = uint.MaxValue >> 2;
+    internal const long SizeLimit = uint.MaxValue >> 2;
 
     // libjxl 0.11.2 checks the two varints and the command stream within the first min(1024, encoded size) decoded
     // bytes (ICCReader::Init, CheckPreamble), so a longer command stream is refused there although the standard

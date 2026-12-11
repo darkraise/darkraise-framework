@@ -107,7 +107,7 @@ internal sealed class JxlContainer : IMetadataContainer
         if (edit.Exif.Action == BlockAction.Replace)
         {
             byte[] tiff;
-            (tiff, outcome) = ExifBlock(scan, state, edit.Exif.Value!, warnings);
+            (tiff, outcome) = ExifBlock(scan, edit.Exif.Value!, warnings);
             exif = [0, 0, 0, 0, .. tiff];
         }
 
@@ -194,6 +194,19 @@ internal sealed class JxlContainer : IMetadataContainer
             );
         }
 
+        byte[] profile = edit.Icc.Value!;
+        if (profile.Length == 0)
+        {
+            throw new NotSupportedException("A JPEG XL ICC stream cannot hold an empty profile, so the edit is refused.");
+        }
+
+        if (profile.LongLength > JxlIccPredictor.SizeLimit)
+        {
+            throw new ImageLimitExceededException(
+                $"The ICC profile takes {profile.LongLength} bytes, past the {JxlIccPredictor.SizeLimit} a JPEG XL ICC stream can hold."
+            );
+        }
+
         if (state.Header is not { } header)
         {
             throw new MalformedFileException(
@@ -209,17 +222,16 @@ internal sealed class JxlContainer : IMetadataContainer
         }
     }
 
-    // The EXIF block laid out with its base kept. The model came from the last Exif-kind box; a brob one was read from
-    // its decompressed bytes, so the layout reads what it carries over from those rather than from the file.
+    // The EXIF block laid out with its base kept. A model read from a brob box's decompressed bytes has its origin at 0
+    // (a stored Exif box never starts there, after the signature), and ToBlocks carries those same bytes, so the layout
+    // reads what it carries over from them rather than from the file.
     private static (byte[] Tiff, MakerNoteOutcome? Outcome) ExifBlock(
         ContainerScan scan,
-        JxlScan state,
         ExifData exif,
         List<MetadataWarning> warnings
     )
     {
-        var last = state.Boxes.LastOrDefault(b => b.Type == Exif || InnerType(scan.Source, b) == Exif);
-        byte[]? decoded = last.Type == Brob ? scan.Set.ToBlocks().Exif : null;
+        byte[]? decoded = exif.Origin is { Start: 0 } ? scan.Set.ToBlocks().Exif : null;
         using var block = decoded is null ? null : ByteSource.FromMemory(decoded);
         return ExifLayout.Write(exif, ExifLayoutMode.KeepBase, block ?? scan.Source, warnings);
     }
