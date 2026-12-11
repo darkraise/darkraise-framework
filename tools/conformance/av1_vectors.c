@@ -43,6 +43,20 @@
  *                   (signed, scan order, eob of them) and "dest_seed" (the prediction is prediction_block(pattern)
  *                   after seed(dest_seed), row by row at the stride); "out" {"fnv" of the w x h result (uint16 little
  *                   endian, row by row), "head" its first row's first 8 samples}
+ *   quant           av1_quantize_fp_facade and av1_quantize_b_facade (their highbd forms above 8 bits; no quantisation
+ *                   matrix, quant_b_adapt 0) with av1_build_quantizer's tables, on the forward transform of
+ *                   residual_block(pattern) after seed(seed) (av1_fwht4x4_c when "wht" is 1), for every size at qindex 0,
+ *                   1, 60, 128 and 255 and depths 8, 10 and 12: "in" {"size", "type", "wht", "depth", "pattern", "seed",
+ *                   "stride", "qindex", "kind" "fp"|"b"}, "out" {"eob", "qfnv" and "dqfnv" (FNV-1a 64 of the coded
+ *                   qcoeffs and dqcoeffs, int32 little endian), "qhead", "dqhead" (their first 8)}
+ *   optimize-b      av1_optimize_txb on the fp quantisation of a seeded block (as quant), with the coefficient costs
+ *                   av1_fill_coeff_costs derives from the default CDFs of the case's qindex: "in" adds "plane",
+ *                   "sharpness", "chroma_rd_mult" (use_chroma_trellis_rd_mult), "rdmult" (x->rdmult, av1_compute_rd_mult
+ *                   of a key frame), "txb_skip_ctx", "dc_sign_ctx", "tx_type_cost" (the intra tx type cost libaom adds,
+ *                   0 where it adds none), "quant_eob" and "costs" {"txb_skip" [13][2], "base_eob" [4][3], "base" [42][8],
+ *                   "eob_extra" [9][2], "dc_sign" [3][2], "lps" [21][26], "eob" [2][11], each flattened row by row, of
+ *                   the size's entropy context and the plane type}; "out" {"eob", "rate", "entropy_ctx", "qfnv",
+ *                   "dqfnv", "qhead", "dqhead"}
  *
  * Every encoder is all-intra, one thread, end usage Q, tune=psnr, palette and intra block copy off, as
  * avif_reference drives libaom through libavif. av1_vectors_compressor is the accessor avif_build.py adds to
@@ -61,9 +75,12 @@
 #include "av1/common/entropy.h"
 #include "av1/common/entropymode.h"
 #include "av1/common/scan.h"
+#include "av1/encoder/av1_quantize.h"
+#include "av1/encoder/encodemb.h"
 #include "av1/encoder/encoder.h"
 #include "av1/encoder/encodetxb.h"
 #include "av1/encoder/rd.h"
+#include "av1/encoder/txb_rdopt.h"
 #include "av1/common/quant_common.h"
 #include "av1/common/av1_txfm.h"
 #include "av1/common/idct.h"
@@ -914,6 +931,243 @@ static void inv_txfm(void)
     }
 }
 
+/* ---- quant, optimize-b ---- */
+
+static QUANTS quant_tables[3];
+static Dequants dequant_tables[3];
+
+static void build_quant_tables(void)
+{
+    static int built;
+    if (built) return;
+    for (int d = 0; d < 3; ++d) {
+        av1_build_quantizer((aom_bit_depth_t)(8 + 2 * d), 0, 0, 0, 0, 0, &quant_tables[d], &dequant_tables[d], 0);
+    }
+    built = 1;
+}
+
+static void set_quant_plane(MACROBLOCK_PLANE * p, int depth, int qindex)
+{
+    const QUANTS * q = &quant_tables[(depth - 8) / 2];
+    p->quant_fp_QTX = q->y_quant_fp[qindex];
+    p->round_fp_QTX = q->y_round_fp[qindex];
+    p->quant_QTX = q->y_quant[qindex];
+    p->round_QTX = q->y_round[qindex];
+    p->quant_shift_QTX = q->y_quant_shift[qindex];
+    p->zbin_QTX = q->y_zbin[qindex];
+    p->dequant_QTX = dequant_tables[(depth - 8) / 2].y_dequant_QTX[qindex];
+}
+
+/* The facade av1_xform_quant calls: the lowbd functions at 8 bits (libavif codes 8-bit input in lowbd buffers). */
+static int quantize(const int32_t * coeffs, int32_t * qcoeffs, int32_t * dqcoeffs, TX_SIZE size, TX_TYPE type, int depth,
+                    int qindex, int fp)
+{
+    MACROBLOCK_PLANE p;
+    memset(&p, 0, sizeof(p));
+    set_quant_plane(&p, depth, qindex);
+    QUANT_PARAM qparam;
+    av1_setup_quant(size, 0, fp ? AV1_XFORM_QUANT_FP : AV1_XFORM_QUANT_B, 0, &qparam);
+    const SCAN_ORDER * sc = get_scan(size, type);
+    const intptr_t n = av1_get_max_eob(size);
+    uint16_t eob = 0;
+    if (depth > 8) {
+        if (fp)
+            av1_highbd_quantize_fp_facade(coeffs, n, &p, qcoeffs, dqcoeffs, &eob, sc, &qparam);
+        else
+            av1_highbd_quantize_b_facade(coeffs, n, &p, qcoeffs, dqcoeffs, &eob, sc, &qparam);
+    } else if (fp) {
+        av1_quantize_fp_facade(coeffs, n, &p, qcoeffs, dqcoeffs, &eob, sc, &qparam);
+    } else {
+        av1_quantize_b_facade(coeffs, n, &p, qcoeffs, dqcoeffs, &eob, sc, &qparam);
+    }
+    return eob;
+}
+
+static void print_ints(const char * name, const int * values, int count)
+{
+    printf("\"%s\": [", name);
+    for (int i = 0; i < count; ++i) printf(i ? ", %d" : "%d", values[i]);
+    printf("]");
+}
+
+static void print_coefficients(const int32_t * qcoeffs, const int32_t * dqcoeffs, int n)
+{
+    uint64_t qhash = 0xcbf29ce484222325ull, dqhash = 0xcbf29ce484222325ull;
+    for (int j = 0; j < n; ++j) {
+        qhash = fnv_bytes(qhash, (uint32_t)qcoeffs[j], 4);
+        dqhash = fnv_bytes(dqhash, (uint32_t)dqcoeffs[j], 4);
+    }
+    printf("\"qfnv\": \"%016" PRIx64 "\", \"dqfnv\": \"%016" PRIx64 "\", ", qhash, dqhash);
+    print_ints("qhead", qcoeffs, 8);
+    printf(", ");
+    print_ints("dqhead", dqcoeffs, 8);
+}
+
+static int intra_types(TX_SIZE size, int * types)
+{
+    int count = 0;
+    for (int t = 0; t < TX_TYPES; ++t) {
+        if (av1_ext_tx_used[av1_get_ext_tx_set_type(size, 0, 0)][t]) types[count++] = t;
+    }
+    return count;
+}
+
+static void quant_case(int index, const struct txfm_case * c, int qindex, int fp)
+{
+    static int16_t residual[64 * TXFM_MAX_STRIDE];
+    static int32_t coeffs[64 * 64], qcoeffs[64 * 64], dqcoeffs[64 * 64];
+    const int w = tx_size_wide[c->size], h = tx_size_high[c->size], stride = w + 3;
+    const uint64_t case_seed = 70000 + (uint64_t)index;
+    seed(case_seed);
+    residual_block(residual, w, h, stride, c->depth, c->pattern);
+    txfm_forward(c, residual, stride, coeffs);
+    const int eob = quantize(coeffs, qcoeffs, dqcoeffs, c->size, c->type, c->depth, qindex, fp);
+    printf("%s\n{\"in\": {\"size\": %d, \"type\": %d, \"wht\": %d, \"depth\": %d, \"pattern\": %d, \"seed\": %" PRIu64
+           ", \"stride\": %d, \"qindex\": %d, \"kind\": \"%s\"}, \"out\": {\"eob\": %d, ",
+           index ? "," : "", c->size, c->type, c->wht, c->depth, c->pattern, case_seed, stride, qindex, fp ? "fp" : "b",
+           eob);
+    print_coefficients(qcoeffs, dqcoeffs, av1_get_max_eob(c->size));
+    printf("}}");
+}
+
+static void quant(void)
+{
+    static const int qindexes[5] = { 0, 1, 60, 128, 255 };
+    build_quant_tables();
+    int index = 0;
+    for (int s = 0; s < TX_SIZES_ALL; ++s) {
+        int types[TX_TYPES];
+        const int count = intra_types(s, types);
+        for (int q = 0; q < 5; ++q) {
+            for (int d = 8; d <= 12; d += 2) {
+                for (int fp = 0; fp < 2; ++fp, ++index) {
+                    const struct txfm_case c = { s, types[index % count], 0, d, index % 8 };
+                    quant_case(index, &c, qindexes[q], fp);
+                }
+            }
+        }
+    }
+    for (int d = 8; d <= 12; d += 2) {
+        for (int fp = 0; fp < 2; ++fp) {
+            for (int k = 0; k < 2; ++k, ++index) {
+                const struct txfm_case c = { TX_4X4, DCT_DCT, 1, d, 3 + k };
+                quant_case(index, &c, 0, fp);
+            }
+        }
+    }
+}
+
+static void optimize_b_case(int index, TX_SIZE size)
+{
+    static AV1_COMP cpi;
+    static AV1_COMMON cm;
+    static FRAME_CONTEXT fc;
+    static MACROBLOCK x;
+    static int16_t residual[64 * TXFM_MAX_STRIDE];
+    static int32_t coeffs[64 * 64], qcoeffs[64 * 64], dqcoeffs[64 * 64];
+    memset(&cpi, 0, sizeof(cpi));
+    memset(&cm, 0, sizeof(cm));
+    memset(&fc, 0, sizeof(fc));
+    memset(&x, 0, sizeof(x));
+
+    seed(80000 + (uint64_t)index);
+    int types[TX_TYPES];
+    const int type_count = intra_types(size, types);
+    const int type = types[next((uint32_t)type_count)];
+    const int depth = 8 + 2 * (int)next(3);
+    const int plane = (int)next(2);
+    const int qindex = 1 + (int)next(255);
+    const int sharpness = index % 8 == 7 ? 1 + (int)next(7) : 0;
+    const int chroma_rd_mult = (int)next(2);
+    const int txb_skip_ctx = plane == 0 ? (int)next(7) : 7 + (int)next(6);
+    const int dc_sign_ctx = (int)next(3);
+    const int rdmult = av1_compute_rd_mult(qindex, depth, KF_UPDATE, 0, 0, KEY_FRAME, 0, 0, AOM_TUNE_PSNR, ALLINTRA);
+    const int w = tx_size_wide[size], h = tx_size_high[size], stride = w + 3;
+    const TxSetType set_type = av1_get_ext_tx_set_type(size, 0, 0);
+    int tx_type_cost = 0;
+    if (plane == 0 && av1_num_ext_tx_set[set_type] > 1 && ext_tx_set_index[0][set_type] > 0) {
+        tx_type_cost = 1 + (int)next(3000);
+        x.mode_costs.intra_tx_type_costs[ext_tx_set_index[0][set_type]][txsize_sqr_map[size]][DC_PRED][type] =
+            tx_type_cost;
+    }
+
+    int pattern = 0, eob = 0;
+    uint64_t case_seed = 0;
+    for (int attempt = 0; eob == 0; ++attempt) {
+        pattern = attempt < 4 ? 4 + (index + attempt) % 4 : 3;
+        case_seed = 90000 + (uint64_t)index * 16 + (uint64_t)attempt;
+        seed(case_seed);
+        residual_block(residual, w, h, stride, depth, pattern);
+        const struct txfm_case c = { size, type, 0, depth, pattern };
+        txfm_forward(&c, residual, stride, coeffs);
+        eob = quantize(coeffs, qcoeffs, dqcoeffs, size, type, depth, qindex, 1);
+    }
+
+    cm.fc = &fc;
+    cm.quant_params.base_qindex = qindex;
+    av1_init_mode_probs(&fc);
+    av1_default_coef_probs(&cm);
+    av1_fill_coeff_costs(&x.coeff_costs, &fc, 3);
+
+    MB_MODE_INFO mbmi;
+    memset(&mbmi, 0, sizeof(mbmi));
+    mbmi.mode = DC_PRED;
+    mbmi.ref_frame[0] = INTRA_FRAME;
+    mbmi.ref_frame[1] = NONE_FRAME;
+    MB_MODE_INFO * mi = &mbmi;
+    uint16_t eobs[1] = { (uint16_t)eob };
+    uint8_t entropy[1] = { 0 };
+    x.e_mbd.mi = &mi;
+    x.e_mbd.bd = depth;
+    x.rdmult = rdmult;
+    x.plane[plane].coeff = coeffs;
+    x.plane[plane].qcoeff = qcoeffs;
+    x.plane[plane].dqcoeff = dqcoeffs;
+    x.plane[plane].eobs = eobs;
+    x.plane[plane].txb_entropy_ctx = entropy;
+    x.plane[plane].dequant_QTX = dequant_tables[(depth - 8) / 2].y_dequant_QTX[qindex];
+    cpi.oxcf.tune_cfg.dist_metric = AOM_DIST_METRIC_PSNR;
+    cpi.oxcf.tune_cfg.tuning = AOM_TUNE_PSNR;
+    cpi.sf.tx_sf.use_chroma_trellis_rd_mult = chroma_rd_mult;
+
+    const TXB_CTX txb_ctx = { txb_skip_ctx, dc_sign_ctx };
+    int rate = 0;
+    const int optimized = av1_optimize_txb(&cpi, &x, plane, 0, size, type, &txb_ctx, &rate, sharpness);
+
+    const LV_MAP_COEFF_COST * costs = &x.coeff_costs.coeff_costs[get_txsize_entropy_ctx(size)][plane > 0];
+    const LV_MAP_EOB_COST * eob_costs = &x.coeff_costs.eob_costs[txsize_log2_minus4[size]][plane > 0];
+    printf("%s\n{\"in\": {\"size\": %d, \"type\": %d, \"depth\": %d, \"pattern\": %d, \"seed\": %" PRIu64
+           ", \"stride\": %d, \"qindex\": %d, \"plane\": %d, \"sharpness\": %d, \"chroma_rd_mult\": %d, \"rdmult\": %d, "
+           "\"txb_skip_ctx\": %d, \"dc_sign_ctx\": %d, \"tx_type_cost\": %d, \"quant_eob\": %d, \"costs\": {",
+           index ? "," : "", size, type, depth, pattern, case_seed, stride, qindex, plane, sharpness, chroma_rd_mult,
+           rdmult, txb_skip_ctx, dc_sign_ctx, tx_type_cost, eob);
+    print_ints("txb_skip", &costs->txb_skip_cost[0][0], TXB_SKIP_CONTEXTS * 2);
+    printf(", ");
+    print_ints("base_eob", &costs->base_eob_cost[0][0], SIG_COEF_CONTEXTS_EOB * 3);
+    printf(", ");
+    print_ints("base", &costs->base_cost[0][0], SIG_COEF_CONTEXTS * 8);
+    printf(", ");
+    print_ints("eob_extra", &costs->eob_extra_cost[0][0], EOB_COEF_CONTEXTS * 2);
+    printf(", ");
+    print_ints("dc_sign", &costs->dc_sign_cost[0][0], DC_SIGN_CONTEXTS * 2);
+    printf(", ");
+    print_ints("lps", &costs->lps_cost[0][0], LEVEL_CONTEXTS * (COEFF_BASE_RANGE + 1 + COEFF_BASE_RANGE + 1));
+    printf(", ");
+    print_ints("eob", &eob_costs->eob_cost[0][0], 2 * 11);
+    printf("}}, \"out\": {\"eob\": %d, \"rate\": %d, \"entropy_ctx\": %d, ", optimized, rate, entropy[0]);
+    print_coefficients(qcoeffs, dqcoeffs, av1_get_max_eob(size));
+    printf("}}");
+}
+
+static void optimize_b(void)
+{
+    build_quant_tables();
+    int index = 0;
+    for (int s = 0; s < TX_SIZES_ALL; ++s) {
+        for (int k = 0; k < 8; ++k) optimize_b_case(index++, s);
+    }
+}
+
 int main(int argc, char ** argv)
 {
     static const struct {
@@ -921,7 +1175,8 @@ int main(int argc, char ** argv)
         void (*run)(void);
     } kernels[] = { { "entenc", entenc }, { "obu-header", obu_header }, { "speed-features", speed_features },
                     { "txb", txb }, { "rgb2yuv", rgb2yuv }, { "rd-math", rd_math },
-                    { "scan", scan_kernel }, { "fwd-txfm", fwd_txfm }, { "inv-txfm", inv_txfm } };
+                    { "scan", scan_kernel }, { "fwd-txfm", fwd_txfm }, { "inv-txfm", inv_txfm },
+                    { "quant", quant }, { "optimize-b", optimize_b } };
     for (size_t i = 0; argc == 2 && i < sizeof(kernels) / sizeof(kernels[0]); ++i) {
         if (strcmp(argv[1], kernels[i].name) == 0) {
             int version = aom_codec_version();
@@ -932,6 +1187,6 @@ int main(int argc, char ** argv)
             return 0;
         }
     }
-    fprintf(stderr, "usage: av1_vectors entenc|obu-header|speed-features|txb|rgb2yuv|rd-math|scan|fwd-txfm|inv-txfm\n");
+    fprintf(stderr, "usage: av1_vectors entenc|obu-header|speed-features|txb|rgb2yuv|rd-math|scan|fwd-txfm|inv-txfm|quant|optimize-b\n");
     return 2;
 }

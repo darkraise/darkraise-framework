@@ -171,7 +171,7 @@ public sealed class AvifCodec : IImageCodec
         return new AvifEncodeResult(file, [encoded.Reconstruction], null);
     }
 
-    // The base qindex every encode uses until quality mapping replaces it.
+    // The base qindex every lossy encode uses until quality mapping replaces it; a lossless one codes qindex 0.
     internal const int SkeletonQIndex = 128;
 
     // The coding choices spec section 6.2 fixes for an input format and options: 8-bit input codes 8 bits whatever
@@ -193,7 +193,7 @@ public sealed class AvifCodec : IImageCodec
             };
         return new Av1EncodeSettings
         {
-            BaseQIndex = SkeletonQIndex,
+            BaseQIndex = options.Lossless ? 0 : SkeletonQIndex,
             Speed = options.Speed,
             BitDepth = wide ? options.BitDepth ?? 10 : 8,
             Layout = layout,

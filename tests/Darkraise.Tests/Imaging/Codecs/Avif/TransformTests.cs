@@ -127,7 +127,7 @@ public sealed class TransformTests
     }
 
     // residual_block: patterns 0 to 3 are extremes (all +max, all -max, a checkerboard, random signs), 4 to 7 uniform.
-    private static short[] Residual(VectorRandom random, int w, int h, int stride, int depth, int pattern)
+    internal static short[] Residual(VectorRandom random, int w, int h, int stride, int depth, int pattern)
     {
         int max = (1 << depth) - 1;
         var residual = new short[h * stride];
@@ -176,7 +176,7 @@ public sealed class TransformTests
     private static int[] Ints(JsonElement array) => [.. array.EnumerateArray().Select(e => e.GetInt32())];
 
     // av1_vectors.c's seed and next: a xorshift64 seeded by a golden-ratio multiply.
-    private sealed class VectorRandom(ulong seed)
+    internal sealed class VectorRandom(ulong seed)
     {
         private ulong _state = unchecked(seed * 0x9E3779B97F4A7C15UL + 1);
 
@@ -189,7 +189,7 @@ public sealed class TransformTests
         }
     }
 
-    private static class Fnv
+    internal static class Fnv
     {
         internal const ulong Offset = 0xcbf29ce484222325UL;
 
