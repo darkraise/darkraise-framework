@@ -37,7 +37,7 @@ public static class JobStoreSchema
                 Check.True(read is null, "a job that was never created is read as null");
 
             Check.Equal(
-                "JobHistory, Jobs, RecurringJobs",
+                await scope.StoredNamesAsync("JobHistory, Jobs, RecurringJobs", cancellation).ConfigureAwait(false),
                 await TablesAsync(scope, scope.Home, cancellation).ConfigureAwait(false),
                 "the tables after the first operation"
             );
@@ -79,7 +79,7 @@ public static class JobStoreSchema
             "the first operation of a store with a prefix and a schema"
         );
         Check.Equal(
-            "app_JobHistory, app_Jobs, app_RecurringJobs",
+            await named.StoredNamesAsync("app_JobHistory, app_Jobs, app_RecurringJobs", cancellation).ConfigureAwait(false),
             await TablesAsync(named, JobStoreScope.HomeOf(other), cancellation).ConfigureAwait(false),
             "the tables in the schema the options name"
         );
@@ -271,7 +271,7 @@ public static class JobStoreSchema
             .ConfigureAwait(false);
         Check.Equal("kept|Other|3", string.Join(", ", rows), "the rows of the other store's table");
         Check.Equal(
-            "JobHistory, Jobs, RecurringJobs",
+            await scope.StoredNamesAsync("JobHistory, Jobs, RecurringJobs", cancellation).ConfigureAwait(false),
             await TablesAsync(scope, scope.Home, cancellation).ConfigureAwait(false),
             "the tables afterwards"
         );
@@ -383,7 +383,9 @@ public static class JobStoreSchema
         );
         Check.True(await second.GetJobAsync("in-b", cancellation).ConfigureAwait(false) is not null, "b_ reads its own job");
         Check.Equal(
-            "a_JobHistory, a_Jobs, a_RecurringJobs, b_JobHistory, b_Jobs, b_RecurringJobs",
+            await scope
+                .StoredNamesAsync("a_JobHistory, a_Jobs, a_RecurringJobs, b_JobHistory, b_Jobs, b_RecurringJobs", cancellation)
+                .ConfigureAwait(false),
             await TablesAsync(scope, scope.Home, cancellation).ConfigureAwait(false),
             "the tables of two prefixes"
         );
@@ -429,7 +431,7 @@ public static class JobStoreSchema
 
         Check.Equal(1, cancelled[0], "the creation was cancelled");
         Check.Equal(
-            "JobHistory, Jobs, RecurringJobs",
+            await scope.StoredNamesAsync("JobHistory, Jobs, RecurringJobs", cancellation).ConfigureAwait(false),
             await TablesAsync(scope, scope.Home, cancellation).ConfigureAwait(false),
             "the tables after the creation was tried again"
         );
