@@ -3374,6 +3374,11 @@ internal static class QaRepo
 {
     public const string Base = "c1c739a8154aae2327f72518cb7e3238689e9ccd";
 
+    // The epic's end: the feat/png-apng tip, fb6c367da's second parent (Merge branch 'feat/png-apng'). The later
+    // "docs(plans): complete png-apng" sits on master's line after that merge, so a first-parent walk from it never
+    // reaches the epic's commits.
+    public const string End = "fff16c64a19379c743dad27b18dd5a14c8e3e1cd";
+
     public static string Root()
     {
         string? dir = AppContext.BaseDirectory;
@@ -3383,6 +3388,31 @@ internal static class QaRepo
     }
 
     public static string Git(params string[] arguments)
+    {
+        var (exitCode, output, error) = Run(arguments);
+        Assert.True(exitCode == 0, $"git {string.Join(' ', arguments)}: {error}");
+        return output;
+    }
+
+    // A file's content at a commit, or null when the commit has no such file.
+    public static string? Show(string commit, string path)
+    {
+        var (exitCode, output, _) = Run(["show", $"{commit}:{path}"]);
+        return exitCode == 0 ? output : null;
+    }
+
+    // The files under roots that the range's own commits touched: the epic branch's merges of master, and what they
+    // carried, are left out, so later epics that reached the branch through a merge are not judged as this one's.
+    public static string[] OwnPaths(string start, string end, params string[] roots) =>
+        [
+            .. Git("log", "--first-parent", "--no-merges", "--name-only", "--format=", $"{start}..{end}")
+                .Split('\n', StringSplitOptions.RemoveEmptyEntries)
+                .Distinct(StringComparer.Ordinal)
+                .Where(p => roots.Any(r => p == r || p.StartsWith(r + "/", StringComparison.Ordinal)))
+                .Order(StringComparer.Ordinal),
+        ];
+
+    private static (int ExitCode, string Output, string Error) Run(string[] arguments)
     {
         var start = new System.Diagnostics.ProcessStartInfo("git")
         {
@@ -3400,8 +3430,7 @@ internal static class QaRepo
             process.Kill(entireProcessTree: true);
             throw new TimeoutException("git did not finish");
         }
-        Assert.True(process.ExitCode == 0, $"git {string.Join(' ', arguments)}: {error}");
-        return output;
+        return (process.ExitCode, output, error);
     }
 
     public static T Done<T>(Task<T> task) => task.GetAwaiter().GetResult();
@@ -3653,11 +3682,12 @@ public sealed partial class PngApngQaAcceptanceTests
         Assert.DoesNotContain("<NoWarn>", project, StringComparison.Ordinal);
         Assert.DoesNotContain("WarningsNotAsErrors", project, StringComparison.Ordinal);
 
-        // Only the folders this epic changed: a later epic's justified suppression elsewhere in core is its own review's.
+        // Only the files this epic's own commits changed in these folders (its range, QaRepo.Base..QaRepo.End): a later
+        // epic's justified suppression is its own review's.
+        string[] own = QaRepo.OwnPaths(QaRepo.Base, QaRepo.End, "src/Darkraise/Imaging", "src/Darkraise/Games/DontStarve");
         string[] added =
         [
-            .. QaRepo
-                .Git("diff", "-U0", QaRepo.Base, "--", "src/Darkraise/Imaging", "src/Darkraise/Games/DontStarve")
+            .. (own.Length == 0 ? "" : QaRepo.Git(["diff", "-U0", QaRepo.Base, QaRepo.End, "--", .. own]))
                 .Split('\n')
                 .Where(l => l.StartsWith('+') && !l.StartsWith("+++", StringComparison.Ordinal)),
         ];
@@ -3679,22 +3709,28 @@ public sealed partial class PngApngQaAcceptanceTests
 
     // ===== A27 ====================================================================================================
 
-    // Public declarations (types, and members of public top-level types) on the lines the epic added, per file.
+    // Public declarations (types, and members of public top-level types) on the lines a range's own commits added, per
+    // file, read at the range's end. The epic's range is QaRepo.Base..QaRepo.End: diffing the base against the current
+    // tree would judge every later epic's declarations as this one's.
     private static IEnumerable<(string File, int Line, string Text, string[] Lines)> AddedPublicDeclarations(
+        string start,
+        string end,
         params string[] roots
     )
     {
-        string root = QaRepo.Root();
+        string[] own = QaRepo.OwnPaths(start, end, roots);
+        if (own.Length == 0)
+            yield break;
         string[] files =
         [
             .. QaRepo
-                .Git(["diff", "--name-only", "--diff-filter=AM", QaRepo.Base, "--", .. roots])
+                .Git(["diff", "--name-only", "--diff-filter=AM", start, end, "--", .. own])
                 .Split('\n', StringSplitOptions.RemoveEmptyEntries)
                 .Where(p => p.EndsWith(".cs", StringComparison.Ordinal)),
         ];
         foreach (string file in files)
         {
-            string[] lines = File.ReadAllLines(Path.Combine(root, file));
+            string[] lines = QaRepo.Git("show", $"{end}:{file}").Split('\n');
             string? topLevel = lines.FirstOrDefault(l =>
                 l.Length > 0
                 && !char.IsWhiteSpace(l[0])
@@ -3705,15 +3741,15 @@ public sealed partial class PngApngQaAcceptanceTests
             var added = new HashSet<int>();
             foreach (
                 string hunk in QaRepo
-                    .Git("diff", "-U0", QaRepo.Base, "--", file)
+                    .Git("diff", "-U0", start, end, "--", file)
                     .Split('\n')
                     .Where(l => l.StartsWith("@@", StringComparison.Ordinal))
             )
             {
                 var m = System.Text.RegularExpressions.Regex.Match(hunk, @"\+(\d+)(?:,(\d+))?");
-                int start = int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture);
+                int first = int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture);
                 int count = m.Groups[2].Success ? int.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture) : 1;
-                for (int n = start; n < start + count; n++)
+                for (int n = first; n < first + count; n++)
                     added.Add(n);
             }
             for (int i = 0; i < lines.Length; i++)
@@ -3731,41 +3767,63 @@ public sealed partial class PngApngQaAcceptanceTests
         }
     }
 
-    [Fact]
-    public void a27_every_folder_with_an_added_public_declaration_makes_cs1591_an_error()
+    // The files no .editorconfig at the commit, from the file's folder up to src/, raises CS1591 to an error for.
+    private static List<string> FilesWithoutCs1591Error(string commit, IEnumerable<string> files)
     {
-        string root = QaRepo.Root();
-        var declarations = AddedPublicDeclarations("src/Darkraise").ToList();
-        Assert.NotEmpty(declarations);
         var open = new List<string>();
-        foreach (string file in declarations.Select(d => d.File).Distinct())
+        foreach (string file in files.Distinct(StringComparer.Ordinal))
         {
-            string? dir = Path.GetDirectoryName(Path.Combine(root, file));
             bool error = false;
-            while (dir is not null && dir.Length >= Path.Combine(root, "src").Length)
+            for (string dir = file[..file.LastIndexOf('/')]; ; dir = dir[..dir.LastIndexOf('/')])
             {
-                string config = Path.Combine(dir, ".editorconfig");
+                string? config = QaRepo.Show(commit, dir + "/.editorconfig");
                 if (
-                    File.Exists(config)
-                    && File.ReadAllLines(config).Any(l => l.Replace(" ", "") == "dotnet_diagnostic.CS1591.severity=error")
+                    config is not null
+                    && config.Split('\n').Any(l => l.Replace(" ", "").Trim() == "dotnet_diagnostic.CS1591.severity=error")
                 )
                 {
                     error = true;
                     break;
                 }
-                dir = Path.GetDirectoryName(dir);
+                if (dir == "src" || !dir.Contains('/'))
+                    break;
             }
             if (!error)
                 open.Add(file);
         }
+        return open;
+    }
+
+    [Fact]
+    public void a27_every_folder_with_an_added_public_declaration_makes_cs1591_an_error()
+    {
+        var declarations = AddedPublicDeclarations(QaRepo.Base, QaRepo.End, "src/Darkraise").ToList();
+        Assert.NotEmpty(declarations);
+        var open = FilesWithoutCs1591Error(QaRepo.End, declarations.Select(d => d.File));
         Assert.True(open.Count == 0, "no CS1591 error covers: " + string.Join(", ", open));
+    }
+
+    // A range that adds an undocumented public declaration in a folder with no CS1591 rule: 2969d87e9 "feat(git): report
+    // scheduler waits and flow holds" added GitSchedulerSnapshot.cs (git log --diff-filter=A -- <that file>).
+    private const string UndocumentedStart = "d4ea2901f80c9037bd23e6ce590502b3617f78a2";
+    private const string UndocumentedEnd = "2969d87e967240776420f97dafc8ecb4755f43c7";
+
+    [Fact]
+    public void a27_the_range_check_names_an_undocumented_declaration_of_its_range()
+    {
+        const string Snapshot = "src/Darkraise/Git/Execution/GitSchedulerSnapshot.cs";
+        var declarations = AddedPublicDeclarations(UndocumentedStart, UndocumentedEnd, "src/Darkraise").ToList();
+        Assert.Contains(declarations, d => d.File == Snapshot);
+        Assert.Contains(Snapshot, FilesWithoutCs1591Error(UndocumentedEnd, declarations.Select(d => d.File)));
     }
 
     [Fact]
     public void a27_every_added_public_declaration_has_a_doc_comment()
     {
+        var declarations = AddedPublicDeclarations(QaRepo.Base, QaRepo.End, "src/Darkraise").ToList();
+        Assert.NotEmpty(declarations);
         var missing = new List<string>();
-        foreach (var (file, number, text, lines) in AddedPublicDeclarations("src/Darkraise"))
+        foreach (var (file, number, text, lines) in declarations)
         {
             int at = number - 2;
             while (at >= 0 && lines[at].TrimStart().StartsWith('['))
