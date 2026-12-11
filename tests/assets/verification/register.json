@@ -856,6 +856,54 @@
       "gate": "commit"
     },
     {
+      "id": "fuzz.metadata-read",
+      "kind": "corpus",
+      "requirementIds": [
+        "R3",
+        "R11"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/metadata-read/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
+      "id": "fuzz.metadata-rewrite",
+      "kind": "corpus",
+      "requirementIds": [
+        "R3",
+        "R11"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/metadata-rewrite/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
+      "id": "fuzz.xmp",
+      "kind": "corpus",
+      "requirementIds": [
+        "R3",
+        "R11"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/xmp/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
+      "id": "fuzz.jxl-header",
+      "kind": "corpus",
+      "requirementIds": [
+        "R3",
+        "R11"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/jxl-header/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
       "id": "fuzz.data-postgres-messages",
       "kind": "corpus",
       "requirementIds": [

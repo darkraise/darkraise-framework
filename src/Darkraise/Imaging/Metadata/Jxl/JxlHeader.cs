@@ -55,37 +55,41 @@ internal static class JxlHeader
     public static JxlHeaderInfo Read(ReadOnlySpan<byte> codestream, MetadataLimits limits) =>
         Read(new ReadOnlyMemory<byte>(codestream.ToArray()), limits);
 
-    public static JxlHeaderInfo Read(ReadOnlyMemory<byte> codestream, MetadataLimits limits)
+    public static JxlHeaderInfo Read(ReadOnlyMemory<byte> codestream, MetadataLimits limits) =>
+        Read(new JxlBitReader(codestream), limits);
+
+    // The header of a codestream of `length` bytes, read through fetch no further than the header's end.
+    public static JxlHeaderInfo Read(long length, JxlFetch fetch, MetadataLimits limits) =>
+        Read(new JxlBitReader(length, fetch), limits);
+
+    // The headers up to the ICC stream, which is not read.
+    public static JxlHeaderLayout ReadLayout(ReadOnlyMemory<byte> codestream)
+    {
+        var reader = new JxlBitReader(codestream);
+        ReadSignature(reader);
+        return ReadLayout(reader);
+    }
+
+    private static JxlHeaderInfo Read(JxlBitReader reader, MetadataLimits limits)
     {
         ArgumentNullException.ThrowIfNull(limits);
-        var span = codestream.Span;
-        if (span.Length < 2 || span[0] != 0xFF || span[1] != 0x0A)
-        {
-            throw new MalformedFileException("The JPEG XL codestream does not start with its signature FF 0A.");
-        }
-
-        var reader = new JxlBitReader(codestream);
+        ReadSignature(reader);
         var layout = ReadLayout(reader);
         byte[]? icc = layout.WantIcc ? ReadIccStream(reader, limits) : null;
         reader.JumpToByteBoundary();
         return new JxlHeaderInfo(layout.Orientation, layout.WantIcc, icc, reader.Position >> 3, layout.ImageMetadata);
     }
 
-    // The headers up to the ICC stream, which is not read.
-    public static JxlHeaderLayout ReadLayout(ReadOnlyMemory<byte> codestream)
+    private static void ReadSignature(JxlBitReader reader)
     {
-        var span = codestream.Span;
-        if (span.Length < 2 || span[0] != 0xFF || span[1] != 0x0A)
+        if (reader.Length < 16 || reader.ReadBits(16) != 0x0AFF)
         {
             throw new MalformedFileException("The JPEG XL codestream does not start with its signature FF 0A.");
         }
-
-        return ReadLayout(new JxlBitReader(codestream));
     }
 
     private static JxlHeaderLayout ReadLayout(JxlBitReader reader)
     {
-        reader.Skip(16);
         ReadSizeHeader(reader);
 
         long metadataStart = reader.Position;

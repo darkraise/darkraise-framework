@@ -30,7 +30,6 @@ internal sealed class JxlContainer : IMetadataContainer
     private const uint Jbrd = 0x6A627264; // jbrd
     private const uint Jxli = 0x6A786C69; // jxli
     private const uint Ftyp = 0x66747970; // ftyp
-    private const int FirstPrefix = 4096;
 
     private static ReadOnlySpan<byte> Signature =>
         [0, 0, 0, 12, (byte)'J', (byte)'X', (byte)'L', (byte)' ', 0x0D, 0x0A, 0x87, 0x0A];
@@ -589,9 +588,9 @@ internal sealed class JxlContainer : IMetadataContainer
         }
     }
 
-    // The header from a prefix of the codestream: 4 KiB, doubled while decoding runs past its end, up to the whole
-    // codestream or twice MaxBlockBytes (an ICC stream larger than that is refused by its own limit). A header that does
-    // not parse is a failure of the ICC block it carries.
+    // The header, read across the codestream's parts no further than its end, within the whole codestream or twice
+    // MaxBlockBytes (an ICC stream larger than that is refused by its own limit). A header that does not parse is a
+    // failure of the ICC block it carries.
     private static JxlHeaderInfo? ReadHeader(
         BlockCollector collector,
         MetadataLimits limits,
@@ -607,22 +606,10 @@ internal sealed class JxlContainer : IMetadataContainer
         }
 
         long cap = Math.Min(total, (2 * limits.MaxBlockBytes) + 65_536);
-        long size = Math.Min(cap, FirstPrefix);
         JxlHeaderInfo info;
         try
         {
-            while (true)
-            {
-                try
-                {
-                    info = JxlHeader.Read(new ReadOnlyMemory<byte>(Prefix(collector, parts, size)), limits);
-                    break;
-                }
-                catch (MalformedFileException) when (size < cap)
-                {
-                    size = Math.Min(cap, size * 2);
-                }
-            }
+            info = JxlHeader.Read(cap, (at, destination) => Fetch(collector, parts, at, destination), limits);
         }
         catch (Exception e) when (e is MalformedFileException or ImageLimitExceededException)
         {
@@ -643,22 +630,25 @@ internal sealed class JxlContainer : IMetadataContainer
         return info;
     }
 
-    private static byte[] Prefix(BlockCollector collector, List<(long Start, long Length)> parts, long size)
+    private static void Fetch(BlockCollector collector, List<(long Start, long Length)> parts, long at, Span<byte> destination)
     {
-        byte[] prefix = new byte[size];
-        int at = 0;
         foreach (var (start, count) in parts)
         {
-            if (at == prefix.Length)
+            if (destination.IsEmpty)
             {
-                break;
+                return;
             }
 
-            int take = (int)Math.Min(count, prefix.Length - at);
-            collector.Read(start, take).CopyTo(prefix, at);
-            at += take;
-        }
+            if (at >= count)
+            {
+                at -= count;
+                continue;
+            }
 
-        return prefix;
+            int take = (int)Math.Min(count - at, destination.Length);
+            collector.Read(start + at, destination[..take]);
+            destination = destination[take..];
+            at = 0;
+        }
     }
 }

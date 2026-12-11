@@ -76,6 +76,14 @@ public sealed class ExifEntry
             );
         }
 
+        // A damaged count must not size an allocation: the value has to fit in the source first.
+        if (ValueOffset < 0 || Count * size > (ulong)Math.Max(0, source.Length - ValueOffset))
+        {
+            throw new MalformedFileException(
+                $"EXIF tag 0x{Tag:X4}'s value at offset {ValueOffset} runs past the end of the source."
+            );
+        }
+
         var bytes = new byte[(int)(Count * size)];
         int read = 0;
         while (read < bytes.Length)

@@ -268,12 +268,19 @@ internal sealed class BlockCollector(IByteSource source, MetadataReadOptions opt
     {
         cancellationToken.ThrowIfCancellationRequested();
         byte[] bytes = new byte[length];
-        if (source.ReadAt(offset, bytes) != bytes.Length)
-        {
-            throw new MalformedFileException($"The block at {offset} declares {length} bytes, past the end of the source.");
-        }
-
+        Read(offset, bytes);
         return bytes;
+    }
+
+    public void Read(long offset, Span<byte> destination)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (source.ReadAt(offset, destination) != destination.Length)
+        {
+            throw new MalformedFileException(
+                $"The block at {offset} declares {destination.Length} bytes, past the end of the source."
+            );
+        }
     }
 
     public MetadataSet Build(string? containerId)
