@@ -27,6 +27,7 @@ public sealed class ColorConvertingSink : IFormatChoosingSink
     private readonly ColorProfile _target;
     private readonly ColorConversionOptions _options;
     private readonly CancellationToken _cancellationToken;
+    private readonly Func<byte[], ColorProfile>? _parseSource;
 
     private bool _begun;
     private bool _passThrough;
@@ -59,6 +60,17 @@ public sealed class ColorConvertingSink : IFormatChoosingSink
         ColorConversionOptions? options,
         CancellationToken cancellationToken
     )
+        : this(inner, target, options, parseSource: null, cancellationToken) { }
+
+    // parseSource stands in for ColorProfile.Parse of the header's profile, so a caller converting one source through
+    // several sinks parses its profile once; it throws what Parse throws.
+    internal ColorConvertingSink(
+        IPixelSink inner,
+        ColorProfile target,
+        ColorConversionOptions? options,
+        Func<byte[], ColorProfile>? parseSource,
+        CancellationToken cancellationToken
+    )
     {
         ArgumentNullException.ThrowIfNull(inner);
         ArgumentNullException.ThrowIfNull(target);
@@ -71,6 +83,7 @@ public sealed class ColorConvertingSink : IFormatChoosingSink
         _target = target;
         _options = options;
         _cancellationToken = cancellationToken;
+        _parseSource = parseSource;
     }
 
     /// <summary>
@@ -118,7 +131,10 @@ public sealed class ColorConvertingSink : IFormatChoosingSink
         {
             try
             {
-                source = Usable(ColorProfile.Parse(icc, _options.Limits, _cancellationToken), format);
+                ColorProfile parsed = _parseSource is null
+                    ? ColorProfile.Parse(icc, _options.Limits, _cancellationToken)
+                    : _parseSource(icc);
+                source = Usable(parsed, format);
             }
             catch (FileFormatException ex) when (!_options.StrictProfiles)
             {
