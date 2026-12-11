@@ -804,7 +804,7 @@ public partial class Window : ContainerControl
             // sized window so its size renders at the intended physical size.
             UpdateDpiScale();
             float sizeScale = SizeScale;
-            if (sizeScale != 1f && Width != 0 && Height != 0)
+            if (ResizesAfterCreate(sizeScale))
                 NativeMethods.SetWindowPos(
                     Handle,
                     IntPtr.Zero,
@@ -817,7 +817,7 @@ public partial class Window : ContainerControl
 
             // The system cascades a window it places without regard to the growth above, which can then run past the
             // work area's edges; a position the caller chose is the caller's to keep.
-            if (X == 0 && Y == 0)
+            if (KeepsInsideWorkArea)
                 KeepInsideWorkArea();
         }
 
@@ -883,6 +883,14 @@ public partial class Window : ContainerControl
         RegisterShown();
         RegisterLive();
     }
+
+    // CreateWindowEx sends its first WM_GETMINMAXINFO before WM_CREATE binds this object, so the system caps the size
+    // at the screen there; a hidden window takes its requested size again once HandleGetMinMaxInfo answers.
+    internal bool ResizesAfterCreate(float sizeScale) =>
+        Width != 0 && Height != 0 && (sizeScale != 1f || ShowMode == WindowShowMode.Hidden);
+
+    // A hidden window is never seen, so it keeps the size it asked for even where that passes the work area.
+    internal bool KeepsInsideWorkArea => X == 0 && Y == 0 && ShowMode != WindowShowMode.Hidden;
 
     /// <summary>
     /// <paramref name="window"/> shrunk to fit <paramref name="workArea"/>, then moved the least distance that puts
@@ -1570,7 +1578,7 @@ public partial class Window : ContainerControl
 
         // Fires for custom-chrome windows (which need explicit max bounds) and for any window with
         // a minimum size set (so MinWidth/MinHeight are enforced even on a native caption).
-        if (msg == NativeConstants.WM_GETMINMAXINFO && (_titleBar is not null || MinWidth > 0 || MinHeight > 0))
+        if (msg == NativeConstants.WM_GETMINMAXINFO && HandlesMinMaxInfo)
             return HandleGetMinMaxInfo(lParam);
 
         if (msg == NativeConstants.WM_ACTIVATE)
@@ -2382,6 +2390,20 @@ public partial class Window : ContainerControl
         );
     }
 
+    // A hidden window is in the list too: without our handler DefWindowProc caps it at the screen size.
+    internal bool HandlesMinMaxInfo =>
+        _titleBar is not null || MinWidth > 0 || MinHeight > 0 || ShowMode == WindowShowMode.Hidden;
+
+    /// <summary>The largest size the window may take: the work area, except that a hidden window (an offscreen
+    /// capture, never seen) keeps its requested size on a desktop smaller than it.</summary>
+    internal static (int Width, int Height) MaxTrackSize(
+        int workWidth,
+        int workHeight,
+        int requestedWidth,
+        int requestedHeight,
+        bool hidden
+    ) => hidden ? (Math.Max(workWidth, requestedWidth), Math.Max(workHeight, requestedHeight)) : (workWidth, workHeight);
+
     /// <summary>
     /// Constrain the maximized rectangle to the current monitor's work area
     /// so the title bar isn't pushed under the taskbar.
@@ -2404,8 +2426,15 @@ public partial class Window : ContainerControl
             mmi->ptMaxPosition.Y = info.rcWork.Top - info.rcMonitor.Top;
             mmi->ptMaxSize.X = info.rcWork.Width;
             mmi->ptMaxSize.Y = info.rcWork.Height;
-            mmi->ptMaxTrackSize.X = info.rcWork.Width;
-            mmi->ptMaxTrackSize.Y = info.rcWork.Height;
+            var maxTrack = MaxTrackSize(
+                info.rcWork.Width,
+                info.rcWork.Height,
+                DpiUtil.ToPhysical(Width, SizeScale),
+                DpiUtil.ToPhysical(Height, SizeScale),
+                ShowMode == WindowShowMode.Hidden
+            );
+            mmi->ptMaxTrackSize.X = maxTrack.Width;
+            mmi->ptMaxTrackSize.Y = maxTrack.Height;
             if (MinWidth > 0)
                 mmi->ptMinTrackSize.X = DpiUtil.ToPhysical(MinWidth, SizeScale);
             if (MinHeight > 0)

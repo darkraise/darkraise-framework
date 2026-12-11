@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Globalization;
+using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -224,6 +225,11 @@ internal sealed class SpySource(byte[] data, long triggerAt = long.MaxValue, Act
 internal static class GifQa
 {
     public const string BaseSha = "714aa1992d9bb25f7bec2a8064edbb556b98bd4d";
+
+    // The epic's end: "docs(registers): close the GIF and PNG epic rows", the auto/gif-codec tip, second parent of
+    // a9f07b16d (Merge branch 'auto/gif-codec').
+    public const string EndSha = "174ac82656e9ae14c20f895decfca8547e78f09f";
+
     public static readonly CodecRegistry Registry = CodecRegistry.CreateDefault();
     public static readonly GifCodec Codec = new();
     public static CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -3258,6 +3264,7 @@ public sealed partial class GifCodecQaAcceptanceTests
     public void a24_the_worst_case_seed_runs_in_under_two_seconds_and_passes_the_oracle()
     {
         byte[] seed = File.ReadAllBytes(VerificationAssets.Path("fuzz/gif-decode/seeds/fuzz-worst.gif"));
+        var elapsed = new TimeSpan[2];
         foreach (byte selector in new byte[] { 0, 1 })
         {
             using var oracle = new FuzzOracle();
@@ -3266,8 +3273,17 @@ public sealed partial class GifCodecQaAcceptanceTests
             clock.Stop();
             Assert.True(verdict.Kind == FuzzKind.Pass, $"{verdict.Kind}: {verdict.Message}");
             Assert.True(verdict.ExceptionType is null, $"selector {selector}: {verdict.ExceptionType}: {verdict.Message}");
-            Assert.True(clock.Elapsed < TimeSpan.FromSeconds(2), $"selector {selector}: {clock.Elapsed.TotalMilliseconds:F0} ms");
+            elapsed[selector] = clock.Elapsed;
         }
+        Assert.SkipWhen(
+            typeof(GifCodec).Assembly.GetCustomAttribute<DebuggableAttribute>()?.IsJITOptimizerDisabled == true,
+            "The two-second bound holds for a Release build; this is a Debug build."
+        );
+        for (int selector = 0; selector < elapsed.Length; selector++)
+            Assert.True(
+                elapsed[selector] < TimeSpan.FromSeconds(2),
+                $"selector {selector}: {elapsed[selector].TotalMilliseconds:F0} ms"
+            );
     }
 
     private sealed class DisagreeingCodec(GifCodec inner) : IImageCodec
@@ -3388,23 +3404,30 @@ public sealed partial class GifCodecQaAcceptanceTests
         Assert.Contains("libnsgif", natives, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("giflib", natives, StringComparison.OrdinalIgnoreCase);
 
-        // The rows as master last gave them: the latest first-parent merge's second parent, else the fork point. Rows
-        // master changed after the fork (another epic's) are master's, not this epic's.
+        // The rows above are the epic's deliverable and must still be in the current tree. The old rows are judged at the
+        // epic's end (GifQa.EndSha), against the rows as master last gave the branch: the latest first-parent merge's second
+        // parent, else the fork point. Rows master or a later epic changed are theirs, not this epic's.
         string[] parents =
             GitQa
-                .TryRun("log", "--merges", "--first-parent", "-1", "--format=%P", "HEAD")
+                .TryRun("log", "--merges", "--first-parent", "-1", "--format=%P", GifQa.EndSha)
                 ?.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             ?? [];
         string? before = GitQa.TryShow(parents.Length == 2 ? parents[1] : GifQa.BaseSha, "tests/Darkraise.Benchmarks/rows.json");
-        if (before is null)
+        string? atEnd = GitQa.TryShow(GifQa.EndSha, "tests/Darkraise.Benchmarks/rows.json");
+        if (before is null || atEnd is null)
+        {
+            Assert.Skip("the epic's revisions are not in this clone");
             return;
+        }
         using JsonDocument old = JsonDocument.Parse(before);
-        string[] now = [.. rows.EnumerateArray().Select(r => r.GetProperty("id").GetString()!)];
+        using JsonDocument end = JsonDocument.Parse(atEnd);
+        JsonElement endRows = end.RootElement.GetProperty("rows");
+        string[] now = [.. endRows.EnumerateArray().Select(r => r.GetProperty("id").GetString()!)];
         foreach (JsonElement oldRow in old.RootElement.GetProperty("rows").EnumerateArray())
         {
             string id = oldRow.GetProperty("id").GetString()!;
             Assert.Contains(id, now);
-            JsonElement current = rows.EnumerateArray().Single(r => r.GetProperty("id").GetString() == id);
+            JsonElement current = endRows.EnumerateArray().Single(r => r.GetProperty("id").GetString() == id);
             // Structural, not raw text: a Windows checkout's CRLF differs from git show's LF.
             Assert.True(SameRowExceptPendingManaged(oldRow, current), $"{id}: {current.GetRawText()}");
         }
@@ -3464,11 +3487,37 @@ public sealed partial class GifCodecQaAcceptanceTests
                 .Where(l => l.Length > 0)
                 .Order(StringComparer.Ordinal),
         ];
+        // The list matching the projects on disk holds for the whole current tree, so it reads the tree.
         Assert.Equal(recorded, onDisk);
 
-        string? list = GitQa.TryShow(GifQa.BaseSha, "tools/gates/src-projects.txt");
-        if (list is not null)
-            Assert.Empty(recorded.Except(list.Split('\n', StringSplitOptions.RemoveEmptyEntries), StringComparer.Ordinal));
+        // What the epic added is judged over its own range (GifQa.BaseSha..GifQa.EndSha): diffing the base against the
+        // current tree would judge every later epic's projects as this one's.
+        string[]? added = GitQa.AddedSrcProjects(GifQa.BaseSha, GifQa.EndSha);
+        if (added is null)
+        {
+            Assert.Skip("the epic's range is not in this clone");
+            return;
+        }
+        Assert.Empty(added);
+    }
+
+    // A range that adds src projects: 436ef3b04 "feat(testing): add the two framework projects" added Darkraise.Testing and
+    // its generator, and their lines in tools/gates/src-projects.txt (git log --diff-filter=A -- 'src/*.csproj').
+    [Fact]
+    public void a27_the_range_check_names_a_project_its_range_adds()
+    {
+        string[]? added = GitQa.AddedSrcProjects(
+            "f43847c96f3e0dff5f506d2979a45cd2fa33f1c2",
+            "436ef3b04929021c89072cb312c34b58f7b1d750"
+        );
+        if (added is null)
+        {
+            Assert.Skip("the range is not in this clone");
+            return;
+        }
+        // Once from the added file and once from the added list line.
+        Assert.Equal(2, added.Count(p => p == "src/Darkraise.Testing/Darkraise.Testing.csproj"));
+        Assert.Equal(2, added.Count(p => p == "src/Darkraise.Testing.Generators/Darkraise.Testing.Generators.csproj"));
     }
 
     [Fact]
@@ -3807,7 +3856,13 @@ public sealed partial class GifCodecQaAcceptanceTests
             Assert.Skip("the master revision is not in this clone");
             return;
         }
-        string now = File.ReadAllText(Path.Combine(GifQa.RepoRoot(), path));
+        // The goldens are judged at the epic's end (GifQa.EndSha): a later epic may regenerate one for its own change.
+        string? now = GitQa.TryShow(GifQa.EndSha, path);
+        if (now is null)
+        {
+            Assert.Skip("the epic's end revision is not in this clone");
+            return;
+        }
         var pattern = new System.Text.RegularExpressions.Regex("\\[\"(?<name>[a-z0-9-]+)\"\\] = \"(?<hash>[0-9a-f]{64})\"");
         Dictionary<string, string> Goldens(string text) =>
             pattern.Matches(text).ToDictionary(m => m.Groups["name"].Value, m => m.Groups["hash"].Value);
@@ -4287,6 +4342,38 @@ internal static class GitQa
     }
 
     public static string? TryShow(string sha, string path) => TryRun("show", $"{sha}:{path}");
+
+    // The files under roots that the range's own commits touched, or null when the range is not in this clone: the epic
+    // branch's merges of master, and what they carried, are left out, so later epics are not judged as this one's.
+    public static string[]? OwnPaths(string start, string end, params string[] roots) =>
+        TryRun("log", "--first-parent", "--no-merges", "--name-only", "--format=", $"{start}..{end}") is string log
+            ?
+            [
+                .. log.Split('\n', StringSplitOptions.RemoveEmptyEntries)
+                    .Distinct(StringComparer.Ordinal)
+                    .Where(p => roots.Any(r => p == r || p.StartsWith(r + "/", StringComparison.Ordinal)))
+                    .Order(StringComparer.Ordinal),
+            ]
+            : null;
+
+    // The projects a range's own commits added under src, and the lines they added to tools/gates/src-projects.txt; null
+    // when the range is not in this clone. Asserts the range's own commits touched src, so an empty range cannot pass.
+    public static string[]? AddedSrcProjects(string start, string end)
+    {
+        const string List = "tools/gates/src-projects.txt";
+        string[]? own = OwnPaths(start, end, "src", List);
+        if (own is null)
+            return null;
+        Assert.Contains(own, p => p.StartsWith("src/", StringComparison.Ordinal));
+        string? added = TryRun(["diff", "--name-only", "--diff-filter=A", start, end, "--", .. own]);
+        Assert.NotNull(added);
+        string[] projects = [.. added.Split('\n').Where(l => l.EndsWith(".csproj", StringComparison.Ordinal))];
+        if (!own.Contains(List, StringComparer.Ordinal))
+            return projects;
+        string[] atEnd = (TryShow(end, List) ?? "").Split('\n');
+        string[] atStart = (TryShow(start, List) ?? "").Split('\n');
+        return [.. projects, .. atEnd.Except(atStart, StringComparer.Ordinal).Where(l => l.Trim().Length > 0)];
+    }
 }
 
 public sealed partial class GifCodecQaAcceptanceTests

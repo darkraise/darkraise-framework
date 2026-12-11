@@ -38,6 +38,14 @@ BMP_INPUTS = [
     "tests/assets/verification/conformance/jpeg/cases/synthetic-huff-base-444-q90.jpg",
     "tests/assets/verification/conformance/jpeg/references/synthetic-huff-base-444-q90.pam",
 ]
+LFS_SKIP = 'LFS objects not fetched: git lfs pull --include "$(python3 tools/lfs-include.py --gate commit)"'
+
+
+def is_lfs_pointer(path):
+    with open(path, "rb") as handle:
+        return handle.readline().rstrip(b"\r\n") == b"version https://git-lfs.github.com/spec/v1"
+
+
 LIST_ROWS = {"B": "abcdefghijk", "I": "abcdefgh", "T": "abcdefgh", "N": "abcde", "Q": "abc"}
 VERDICTS = ("as expected", "gap", "excluded", "owner")
 
@@ -96,6 +104,9 @@ class BmpGenerateTests(GenerateTestsBase, unittest.TestCase):
         return [f"{case['id']}.pam"]
 
     def test_deterministic_and_covering(self):
+        # The generator reads the inputs' content; their listing and presence are checked below either way.
+        if any(is_lfs_pointer(os.path.join(ROOT, path)) for path in BMP_INPUTS):
+            self.skipTest(LFS_SKIP)
         out, cases = self.generate_twice()
         self.check_covering(out, cases)
 
