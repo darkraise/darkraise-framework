@@ -203,7 +203,7 @@ public sealed class JobStoreGuardTests
                         + "throw new OperationCanceledException();\n"
                         + "_logger?.Information(\"Job tables created\");\n"
                         + "_logger?.Debug($\"A claim call gave up after {lost} lost races\");\n"
-                        + "_logger?.Debug($\"Replaced {replaced} characters that the store's text columns cannot hold\");\n"
+                        + "_logger?.Debug($\"Replaced {replaced} characters that PostgreSQL text cannot store\");\n"
                         + "_logger?.Warning($\"A batch stopped after {changed} rows were changed\");"
                 ),
                 ("Jobs/Server/Y.cs", "_logger.Error($\"Job {job.Id} failed\");"),
@@ -239,7 +239,7 @@ public sealed class JobStoreGuardTests
     private static readonly string[] CountedMessages =
     [
         "A claim call gave up after {n} lost races",
-        "Replaced {n} characters that the store's text columns cannot hold",
+        "Replaced {n} characters that PostgreSQL text cannot store",
         "A batch stopped after {n} rows were changed",
     ];
 

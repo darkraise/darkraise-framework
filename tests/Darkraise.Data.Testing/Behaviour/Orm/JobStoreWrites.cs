@@ -14,7 +14,7 @@ namespace Darkraise.Data.Testing.Behaviour.Orm;
 // caller read, the renewal of a claim, and the advance of a recurring job.
 public static class JobStoreWrites
 {
-    private const string ReplacedOne = "Replaced 1 characters that the store's text columns cannot hold";
+    private const string ReplacedOne = "Replaced 1 characters that PostgreSQL text cannot store";
 
     private static readonly DateTime Now = new(2031, 2, 3, 4, 5, 6, DateTimeKind.Utc);
 

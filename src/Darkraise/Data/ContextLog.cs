@@ -157,6 +157,8 @@ internal sealed class ContextLog(ISimpleLogger logger, bool sensitive)
         // A session the driver found broken: its disposal of a transaction then sends nothing.
         internal override bool IsBroken => inner.IsBroken;
 
+        internal override DatabaseConnection? Inner => inner;
+
         public override DatabaseCommand CreateCommand(string sql)
         {
             DatabaseCommand command = inner.CreateCommand(sql);

@@ -132,7 +132,7 @@ internal sealed class MySqlConnection : DatabaseConnection
         {
             MySqlConnection direct => direct,
             MySqlLease lease => lease.Connection,
-            _ => null,
+            _ => connection.Inner is { } inner ? Of(inner) : null,
         };
 
     // The wrap of the batch whose answers are being read, which watches every OK packet for an implicit commit.

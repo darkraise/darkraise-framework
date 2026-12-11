@@ -1,4 +1,5 @@
 using Darkraise.Data;
+using Darkraise.Data.Drivers;
 using Darkraise.Data.Drivers.MySql;
 using Darkraise.Data.Metadata;
 using Darkraise.Data.Providers;
@@ -204,6 +205,29 @@ public sealed class MySqlDdlTests
         schema.LocksNotReleased(connection);
 
         Assert.True(connection.IsBroken);
+    }
+
+    // A context with a logger hands the schema operation its logging wrapper, not the driver's connection.
+    [Fact]
+    public async Task Unreleased_locks_break_a_logged_connection()
+    {
+        using var context = new GoldenContext(MySqlOffline.Options<GoldenContext>());
+        DatabaseSchema schema = context.Options.Provider!.Schema;
+        await using var connection = MySqlConnection.ForStream(
+            new MySqlScriptedStream([]),
+            new MySqlSourceOptions
+            {
+                Server = "localhost",
+                UserId = "u",
+                SslMode = MySqlSslMode.None,
+            }
+        );
+        DatabaseConnection logged = new ContextLog(new AqLog(), sensitive: false).Wrap(connection);
+
+        schema.LocksNotReleased(logged);
+
+        Assert.True(connection.IsBroken);
+        Assert.True(logged.IsBroken);
     }
 
     // A schema is the same database from any connection: only an unqualified table's lock holds the default database.

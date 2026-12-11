@@ -305,7 +305,7 @@ public static class JobStoreSchema
         Check.Equal(3, stored.MaxRetries, "the retry limit read back");
         Check.Equal(
             1,
-            scope.StoreLog.Count(line => line == ("Debug", "Replaced 1 characters that the store's text columns cannot hold")),
+            scope.StoreLog.Count(line => line == ("Debug", "Replaced 1 characters that PostgreSQL text cannot store")),
             "the replaced-characters log lines"
         );
         Check.Equal(DateTimeKind.Local, job.CreatedAt.Kind, "the record the caller passed keeps its time");
