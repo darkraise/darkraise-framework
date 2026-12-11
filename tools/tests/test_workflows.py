@@ -1758,6 +1758,12 @@ class CapturesJobTests(unittest.TestCase):
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
         result, argv, summary, out = self.run_captures("4", manifest=card)
         self.assertIn("::error::no capture for page 4", result.stdout.splitlines())
+        padded = ["default\tcomfortable\tdark\t017\tCard\tdefault_comfortable_dark_017_Card.png\tcenter=#1B1D21"]
+        for part in ("17", "017"):
+            result, argv, summary, out = self.run_captures(part, manifest=padded)
+            self.assertEqual(0, result.returncode, part + result.stdout + result.stderr)
+        result, argv, summary, out = self.run_captures("18", manifest=padded)
+        self.assertIn("::error::no capture for page 18", result.stdout.splitlines())
 
         result, argv, summary, out = self.run_captures("Card", manifest=card, exit_code=1)
         self.assertEqual(1, result.returncode, result.stdout + result.stderr)
