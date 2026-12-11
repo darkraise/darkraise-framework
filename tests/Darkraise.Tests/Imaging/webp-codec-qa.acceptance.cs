@@ -3181,6 +3181,10 @@ public sealed partial class WebPCodecQaAcceptanceTests
 {
     public const string WebPBase = "5e166392d";
 
+    // The epic's end: "test(imaging): take the gif-decode fix-wave campaign", the auto/webp-codec tip, second parent of
+    // 92f3510b2 (Merge branch 'auto/webp-codec').
+    public const string WebPEnd = "7863eb97279862ff56f56f82cd2327a95e505e23";
+
     // ===== A18: size and SSIM against libwebp on the 24 photographs =====================================================
 
     private static double LumaOf(Col c) => (0.299 * c.R) + (0.587 * c.G) + (0.114 * c.B);
@@ -3517,12 +3521,19 @@ public sealed partial class WebPCodecQaAcceptanceTests
     public void a24_the_ledger_holds_a_clean_campaign_of_61_minutes_for_webp_decode_and_every_target_the_branch_changed_and_the_floor_is_met()
     {
         Assert.True(HasCleanHour("webp-decode"), "no clean ledger line of 61 minutes or more for webp-decode");
-        string? changed = GitQa.TryRun("diff", "--name-only", WebPBase, "HEAD");
-        if (changed is null)
+        // The targets the epic changed are read from its own range (WebPBase..WebPEnd): diffing the base against HEAD
+        // would hold the webp epic to every later epic's targets. The ledger and the floor below read the current tree:
+        // the ledger only grows, and the floor holds for the whole tree.
+        string[] sources = [.. FuzzTargets.All.Where(t => !t.SelfTest).SelectMany(t => t.SourcePaths).Distinct()];
+        string[]? own = GitQa.OwnPaths(WebPBase, WebPEnd, sources);
+        if (own is null)
         {
-            Assert.Skip("the base revision is not in this clone");
+            Assert.Skip("the epic's range is not in this clone");
             return;
         }
+        Assert.NotEmpty(own);
+        string? changed = GitQa.TryRun(["diff", "--name-only", WebPBase, WebPEnd, "--", .. own]);
+        Assert.NotNull(changed);
         string[] paths = changed.Split('\n', StringSplitOptions.RemoveEmptyEntries);
         var touched = new List<string>();
         foreach (FuzzTarget target in FuzzTargets.All.Where(t => !t.SelfTest))
@@ -3610,14 +3621,19 @@ public sealed partial class WebPCodecQaAcceptanceTests
         Assert.Contains("WebPDecodeRow.", bench, StringComparison.Ordinal);
         Assert.Contains("WebPEncodeRow.", bench, StringComparison.Ordinal);
 
+        // The rows above are the epic's deliverable and must still be in the current tree. The old rows are compared at the
+        // epic's end (WebPEnd), not in the current tree: a later epic may change a row.
         string? before = GitQa.TryShow(WebPBase, "tests/Darkraise.Benchmarks/rows.json");
-        if (before is null)
+        string? atEnd = GitQa.TryShow(WebPEnd, "tests/Darkraise.Benchmarks/rows.json");
+        if (before is null || atEnd is null)
             return;
         using JsonDocument old = JsonDocument.Parse(before);
+        using JsonDocument end = JsonDocument.Parse(atEnd);
+        JsonElement endRows = end.RootElement.GetProperty("rows");
         foreach (JsonElement oldRow in old.RootElement.GetProperty("rows").EnumerateArray())
         {
             string id = oldRow.GetProperty("id").GetString()!;
-            JsonElement current = rows.EnumerateArray().Single(r => r.GetProperty("id").GetString() == id);
+            JsonElement current = endRows.EnumerateArray().Single(r => r.GetProperty("id").GetString() == id);
             Assert.True(SameRowExceptPendingManaged(oldRow, current), $"{id}: {current.GetRawText()}");
         }
     }
@@ -3683,26 +3699,24 @@ public sealed partial class WebPCodecQaAcceptanceTests
                 .Where(p => !p.Contains("/obj/", StringComparison.Ordinal) && !p.Contains("/bin/", StringComparison.Ordinal))
                 .Order(StringComparer.Ordinal),
         ];
-        string? baseline = GitQa.TryShow(WebPBase, "tools/gates/src-projects.txt");
         string[] recorded =
         [
             .. File.ReadAllLines(Path.Combine(root, "tools", "gates", "src-projects.txt"))
                 .Where(l => l.Length > 0)
                 .Order(StringComparer.Ordinal),
         ];
+        // The list matching the projects on disk holds for the whole current tree, so it reads the tree.
         Assert.Equal(recorded, onDisk);
-        if (baseline is not null)
-            Assert.Empty(recorded.Except(baseline.Split('\n', StringSplitOptions.RemoveEmptyEntries), StringComparer.Ordinal));
-        string? baseTree = GitQa.TryRun("ls-tree", "-r", "--name-only", WebPBase, "--", "src");
-        if (baseTree is not null)
-            Assert.Empty(
-                onDisk.Except(
-                    baseTree
-                        .Split('\n', StringSplitOptions.RemoveEmptyEntries)
-                        .Where(p => p.EndsWith(".csproj", StringComparison.Ordinal)),
-                    StringComparer.Ordinal
-                )
-            );
+
+        // What the epic added is judged over its own range (WebPBase..WebPEnd): diffing the base against the current tree
+        // would judge every later epic's projects as this one's.
+        string[]? added = GitQa.AddedSrcProjects(WebPBase, WebPEnd);
+        if (added is null)
+        {
+            Assert.Skip("the epic's range is not in this clone");
+            return;
+        }
+        Assert.Empty(added);
     }
 
     private static IEnumerable<string> WebPSources() =>
