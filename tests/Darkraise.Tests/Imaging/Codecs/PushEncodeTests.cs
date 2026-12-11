@@ -1,8 +1,12 @@
+using System.Buffers.Binary;
 using System.Security.Cryptography;
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.Gif;
+using Darkraise.Imaging.Codecs.Png;
 using Darkraise.Imaging.Codecs.WebP;
 using Darkraise.Imaging.Pixels;
+using Darkraise.Imaging.Primitives;
+using Darkraise.IO;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Codecs;
@@ -139,6 +143,163 @@ public sealed class PushEncodeTests
         using var pulled = new MemoryStream();
         CodecRegistry.CreateDefault().Encode(format, Frames(1), pulled, options, Ct);
         Assert.Equal(Hash(pulled), Hash(pushed));
+    }
+
+    public static TheoryData<int, string> PngRows()
+    {
+        var data = new TheoryData<int, string>();
+        foreach (int frames in new[] { 2, 3, 7 })
+        {
+            foreach (string format in new[] { "Rgba8", "Rgb8", "Gray8" })
+                data.Add(frames, format);
+        }
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(PngRows))]
+    public void Png_push_decodes_to_the_same_frames(int frameCount, string formatName)
+    {
+        PixelFormat format = formatName switch
+        {
+            "Rgba8" => PixelFormat.Rgba8,
+            "Rgb8" => PixelFormat.Rgb8,
+            _ => PixelFormat.Gray8,
+        };
+        List<EncodeFrame> frames = [.. Frames(frameCount).Select(f => new EncodeFrame(InFormat(f.Buffer, format), f.Delay))];
+        var options = new PngEncoderOptions { LoopCount = 3 };
+
+        using var pushed = new MemoryStream();
+        using (IPushEncodeSession session = ((IPushEncodingCodec)new PngCodec()).BeginPush(pushed, options, Ct))
+        {
+            foreach (EncodeFrame frame in frames)
+                Assert.Equal(0, session.Add(frame));
+            session.Finish();
+        }
+        using var pulled = new MemoryStream();
+        CodecRegistry.CreateDefault().Encode("png", frames, pulled, options, Ct);
+
+        (List<PixelBuffer> pushedFrames, List<TimeSpan> pushedDelays, ImageInfo pushedInfo) = DecodePng(pushed.ToArray());
+        (List<PixelBuffer> pulledFrames, List<TimeSpan> pulledDelays, ImageInfo pulledInfo) = DecodePng(pulled.ToArray());
+        Assert.Equal(frameCount, pushedFrames.Count);
+        Assert.Equal(pulledDelays, pushedDelays);
+        Assert.Equal(3, pushedInfo.Animation!.LoopCount);
+        Assert.Equal(pulledInfo.Animation!.LoopCount, pushedInfo.Animation.LoopCount);
+        for (int k = 0; k < frameCount; k++)
+            Assert.True(SamePixels(pulledFrames[k], pushedFrames[k]), $"frame {k} decodes differently");
+
+        List<(string Type, byte[] Body)> chunks = PngChunks(pushed.ToArray());
+        Assert.Equal(frameCount, BinaryPrimitives.ReadInt32BigEndian(chunks.Single(c => c.Type == "acTL").Body));
+        byte[][] fctl = [.. chunks.Where(c => c.Type == "fcTL").Select(c => c.Body)];
+        Assert.Equal(frameCount, fctl.Length);
+        for (int k = 1; k < frameCount; k++)
+        {
+            RectI expected = PngFrameBuffer.Changed(frames[k - 1].Buffer, frames[k].Buffer, Ct);
+            byte[] body = fctl[k];
+            var region = new RectI(
+                BinaryPrimitives.ReadInt32BigEndian(body.AsSpan(12)),
+                BinaryPrimitives.ReadInt32BigEndian(body.AsSpan(16)),
+                BinaryPrimitives.ReadInt32BigEndian(body.AsSpan(4)),
+                BinaryPrimitives.ReadInt32BigEndian(body.AsSpan(8))
+            );
+            Assert.Equal(expected, region);
+        }
+    }
+
+    [Fact]
+    public void Png_push_needs_a_seekable_output()
+    {
+        using var output = new ForwardOnly();
+        var codec = (IPushEncodingCodec)new PngCodec();
+        ArgumentException thrown = Assert.Throws<ArgumentException>(() => codec.BeginPush(output, new PngEncoderOptions(), Ct));
+        Assert.Equal("output", thrown.ParamName);
+    }
+
+    private static PixelBuffer InFormat(PixelBuffer rgba, PixelFormat format)
+    {
+        PixelBuffer converted = PixelBuffer.Allocate(rgba.Width, rgba.Height, format);
+        int channels = format.ChannelCount;
+        for (int y = 0; y < rgba.Height; y++)
+        {
+            ReadOnlySpan<byte> source = rgba.GetRow(0, y);
+            Span<byte> target = converted.GetRow(0, y);
+            for (int x = 0; x < rgba.Width; x++)
+            {
+                int o = 4 * x;
+                if (channels == 1)
+                {
+                    target[x] = (byte)((source[o] + source[o + 1] + source[o + 2]) / 3);
+                    continue;
+                }
+                source.Slice(o, channels).CopyTo(target.Slice(channels * x, channels));
+            }
+        }
+        return converted;
+    }
+
+    private static (List<PixelBuffer> Frames, List<TimeSpan> Delays, ImageInfo Info) DecodePng(byte[] file)
+    {
+        var sink = new CollectingFrames();
+        ImageInfo info = new PngCodec().DecodeFrames(ByteSource.FromMemory(file), new DecodeRequest(), sink, Ct);
+        return (sink.Take(), sink.Delays, info);
+    }
+
+    private static bool SamePixels(PixelBuffer a, PixelBuffer b)
+    {
+        if (a.Format != b.Format || a.Width != b.Width || a.Height != b.Height)
+            return false;
+        int rowBytes = a.Format.MinStride(0, a.Width);
+        for (int y = 0; y < a.Height; y++)
+        {
+            if (!a.GetRow(0, y)[..rowBytes].SequenceEqual(b.GetRow(0, y)[..rowBytes]))
+                return false;
+        }
+        return true;
+    }
+
+    private static List<(string Type, byte[] Body)> PngChunks(byte[] file)
+    {
+        var chunks = new List<(string, byte[])>();
+        for (int at = 8; at + 12 <= file.Length; )
+        {
+            int length = BinaryPrimitives.ReadInt32BigEndian(file.AsSpan(at));
+            string type = System.Text.Encoding.ASCII.GetString(file, at + 4, 4);
+            chunks.Add((type, file.AsSpan(at + 8, length).ToArray()));
+            at += 12 + length;
+        }
+        return chunks;
+    }
+
+    private sealed class CollectingFrames : IFrameSink
+    {
+        private readonly List<BufferSink> _sinks = [];
+
+        public List<TimeSpan> Delays { get; } = [];
+
+        public IPixelSink BeginFrame(int index, TimeSpan delay)
+        {
+            Delays.Add(delay);
+            var sink = new BufferSink();
+            _sinks.Add(sink);
+            return sink;
+        }
+
+        public List<PixelBuffer> Take()
+        {
+            var buffers = new List<PixelBuffer>();
+            foreach (BufferSink sink in _sinks)
+            {
+                buffers.Add(sink.TakeBuffer());
+                sink.Dispose();
+            }
+            return buffers;
+        }
+    }
+
+    // A writable stream that cannot seek.
+    private sealed class ForwardOnly : MemoryStream
+    {
+        public override bool CanSeek => false;
     }
 
     private static (string Format, EncoderOptions Options) Options(string kind) =>
