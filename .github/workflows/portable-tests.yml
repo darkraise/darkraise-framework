@@ -248,7 +248,9 @@ jobs:
           dotnet publish tests/Darkraise.Data.AotTests/Darkraise.Data.AotTests.csproj -c Release -r linux-x64 -p:DataDrivers=mysql -o "$RUNNER_TEMP/data-aot-mysql" -m:2
           cp tests/Darkraise.Data.AotTests/obj/Release/net10.0/linux-x64/native/darkraise-data-tests.map.xml "$RUNNER_TEMP/data-aot-mysql.map.xml"
 
-      # The trimmer drops a whole provider when no behaviour test references it, and the default build holds both.
+      # The trimmer drops a whole provider, driver included, when no behaviour test references it: the postgres build
+      # holds nothing of Darkraise.Data.{Drivers,Providers}.MySql, the mysql build nothing of their Postgres
+      # counterparts, and the default build holds both drivers and both providers.
       - name: Data driver selection
         if: ${{ !cancelled() && steps.data-aot-mysql.outcome == 'success' }}
         run: >-
@@ -280,19 +282,19 @@ jobs:
           DARKRAISE_DATA_REQUIRE: postgres-14,postgres-18,mysql-8.4,mysql-9.7,sqlserver-2022
         run: >-
           dotnet tests/Darkraise.Tests/bin/Release/net10.0/Darkraise.Tests.dll
-          --no-ansi --filter-trait "Category=Database" --minimum-expected-tests 741
-          --timeout 900s --report-trx --results-directory "$GITHUB_WORKSPACE/test-results/data"
+          --no-ansi --filter-trait "Category=Database" --minimum-expected-tests 1330
+          --timeout 1500s --report-trx --results-directory "$GITHUB_WORKSPACE/test-results/data"
 
       # The same servers file and the same required ids as the Data tests step, on purpose.
       - name: Data tests (NativeAOT)
         if: ${{ !cancelled() && steps.data-servers.outcome == 'success' && steps.data-aot.outcome == 'success' }}
-        timeout-minutes: 15
+        timeout-minutes: 25
         env:
           DARKRAISE_DATA_SERVERS: ${{ runner.temp }}/data-servers.json
           DARKRAISE_DATA_REQUIRE: postgres-14,postgres-18,mysql-8.4,mysql-9.7,sqlserver-2022
         run: >-
           "$RUNNER_TEMP/data-aot/darkraise-data-tests"
-          --results "$GITHUB_WORKSPACE/test-results/data-aot/data-aot.trx" --minimum-expected-tests 741
+          --results "$GITHUB_WORKSPACE/test-results/data-aot/data-aot.trx" --minimum-expected-tests 1330
 
       # Both hosts of the suite ran the same number of tests and skipped the same number.
       - name: Data runs agree
@@ -300,17 +302,20 @@ jobs:
         run: python3 tools/ci-summary.py --same-counts data=test-results/data data-aot=test-results/data-aot
 
       # The connection string reaches the sample through the environment, never its command line: it holds a password.
-      # Each run must end with every scenario passed and leave no darkraise_sample database behind.
+      # Each run must end with every scenario passed and leave no darkraise_sample database behind. The runner has no
+      # mysql client, so servers.py asks the MySQL server's own container.
       - name: Data sample (linux-x64)
         if: ${{ !cancelled() && steps.data-servers.outcome == 'success' && steps.data-sample.outcome == 'success' }}
-        timeout-minutes: 12
+        timeout-minutes: 20
         shell: bash
         run: |
           servers="$RUNNER_TEMP/data-servers.json"
           status=0
-          for id in postgres-14 postgres-18; do
+          for id in postgres-14 postgres-18 mysql-8.4 mysql-9.7; do
+            provider="${id%%-*}"
             output="$RUNNER_TEMP/data-sample-$id.txt"
             code=0
+            DARKRAISE_SAMPLE_PROVIDER="$provider" \
             DARKRAISE_SAMPLE_CONNECTION="$(python3 tools/data/servers.py connection --out "$servers" --database darkraise_sample "$id")" \
               timeout 300 "$RUNNER_TEMP/data-sample/darkraise-data-sample" > "$output" 2>&1 || code=$?
             cat "$output"
@@ -318,6 +323,13 @@ jobs:
             if [ "$code" -ne 0 ] || [ "$(tail -n 1 "$output")" != "11 scenarios passed" ]; then
               echo "::error::the data sample failed against $id (exit $code)"
               status=1
+              continue
+            fi
+            if [ "$provider" = mysql ]; then
+              if ! python3 tools/data/servers.py database-absent --out "$servers" --database darkraise_sample "$id"; then
+                echo "::error::the data sample left the darkraise_sample database on $id, or it could not be checked"
+                status=1
+              fi
               continue
             fi
             read -r host port user password ca < <(python3 -c 'import json, sys; e = next(s for s in json.load(open(sys.argv[1])) if s["id"] == sys.argv[2]); print(e["host"], e["port"], e["user"], e["password"], e["ca"])' "$servers" "$id")

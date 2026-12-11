@@ -1,6 +1,7 @@
 #if DATA_DRIVER_POSTGRES
 using System.Data;
 using Darkraise.Data.ChangeTracking;
+using Darkraise.Data.Testing.Behaviour.Orm;
 
 namespace Darkraise.Data.Testing.Behaviour.Postgres;
 
@@ -82,62 +83,6 @@ public static class ContextTransactions
                 .ConfigureAwait(false);
             Check.True(ReferenceEquals(open, context.Database.CurrentTransaction), "the first transaction stays current");
         }
-    }
-
-    public static async Task Failed_save_in_transaction_rolls_back_to_savepoint(
-        DatabaseServer server,
-        CancellationToken cancellation
-    )
-    {
-        await using SchemaScope scope = await SchemaScope.CreateAsync(server, cancellation).ConfigureAwait(false);
-        await scope
-            .ExecuteAsync(
-                $"CREATE TABLE {scope.Schema}.\"Coded\" (\"Id\" int PRIMARY KEY, \"Code\" text NOT NULL UNIQUE)",
-                cancellation
-            )
-            .ConfigureAwait(false);
-        await scope.ExecuteAsync("INSERT INTO \"Coded\" VALUES (1, 'taken')", cancellation).ConfigureAwait(false);
-        await using var context = new SavingContext(scope.Options<SavingContext>());
-
-        IDbContextTransaction transaction = await context.Database.BeginTransactionAsync(cancellation).ConfigureAwait(false);
-        await using (transaction.ConfigureAwait(false))
-        {
-            var inserted = new Coded { Id = 10, Code = "p" };
-            var missing = new Coded { Id = 99, Code = "z" };
-            context.Coded.Add(inserted);
-            context.Coded.Attach(missing);
-            missing.Code = "zz";
-            await Check
-                .ThrowsAsync<DbUpdateConcurrencyException>(
-                    () => context.SaveChangesAsync(cancellation),
-                    "an insert plus a zero-row update"
-                )
-                .ConfigureAwait(false);
-            context.Entry(inserted).State = EntityState.Detached;
-            context.Entry(missing).State = EntityState.Detached;
-
-            var clash = new Coded { Id = 11, Code = "taken" };
-            context.Coded.Add(clash);
-            DbUpdateException violation = await Check
-                .ThrowsAsync<DbUpdateException>(() => context.SaveChangesAsync(cancellation), "a unique violation")
-                .ConfigureAwait(false);
-            Check.True(violation is not DbUpdateConcurrencyException, "a unique violation is not a concurrency failure");
-            context.Entry(clash).State = EntityState.Detached;
-
-            context.Coded.AddRange(new Coded { Id = 12, Code = "q" }, new Coded { Id = 13, Code = "r" });
-            Check.Equal(2, await context.SaveChangesAsync(cancellation).ConfigureAwait(false), "the further save");
-            await transaction.CommitAsync(cancellation).ConfigureAwait(false);
-        }
-
-        string rows = await SavingFailures
-            .ScalarAsync(
-                scope,
-                "SELECT string_agg(\"Id\" || ':' || \"Code\", ',' ORDER BY \"Id\") FROM \"Coded\"",
-                r => r.GetString(0),
-                cancellation
-            )
-            .ConfigureAwait(false);
-        Check.Equal("1:taken,12:q,13:r", rows, "the server holds the further save's rows once each");
     }
 
     private enum Outcome

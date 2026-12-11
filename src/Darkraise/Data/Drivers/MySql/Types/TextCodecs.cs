@@ -66,9 +66,11 @@ internal static class TextCodecs
     // FLOAT and DOUBLE as text are at most 23 characters; the bound leaves room.
     private const int MaxFloatText = 64;
 
-    // DECIMAL travels as its digits in both protocols ("-12.50"). Zeros past scale 28 are dropped; false when the value
-    // needs more scale or precision than decimal holds, so nothing is ever rounded.
-    public static bool TryReadDecimal(ReadOnlySpan<byte> data, out decimal value)
+    // DECIMAL travels as its digits in both protocols ("-12.50"). Trailing zeros past scale 28, or past the 29 digits a
+    // decimal holds (a DECIMAL(65,28) value of 42.5 has 30), are dropped; false when the value needs more scale or
+    // precision than decimal holds, so nothing is rounded unless `round` asks for it: then a value of scale 28 or less
+    // with more digits than decimal holds reads as decimal.Parse rounds it, the way C#'s decimal arithmetic rounds.
+    public static bool TryReadDecimal(ReadOnlySpan<byte> data, out decimal value, bool round = false)
     {
         value = 0;
         int start = data.Length > 0 && data[0] == (byte)'-' ? 1 : 0;
@@ -100,28 +102,48 @@ internal static class TextCodecs
             throw Malformed("a DECIMAL");
         }
 
-        int end = data.Length;
-        if (point >= 0)
+        int leadingZeros = 0;
+        for (int i = start; i < data.Length && data[i] is (byte)'0' or (byte)'.'; i++)
         {
-            while (end - point - 1 > 28 && data[end - 1] == (byte)'0')
-            {
-                end--;
-            }
+            leadingZeros += data[i] == (byte)'0' ? 1 : 0;
+        }
 
-            if (end - point - 1 > 28)
+        int significant = digits - leadingZeros;
+        int end = data.Length;
+        while (point >= 0 && end - point - 1 > 0 && data[end - 1] == (byte)'0' && (end - point - 1 > 28 || significant > 29))
+        {
+            end--;
+            significant--;
+        }
+
+        while (true)
+        {
+            int scale = point < 0 ? 0 : end - point - 1;
+            if (scale > 28)
             {
                 return false;
             }
-        }
 
-        int scale = point < 0 ? 0 : end - point - 1;
-        return decimal.TryParse(
-                data[..end],
-                NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,
-                CultureInfo.InvariantCulture,
-                out value
+            if (
+                decimal.TryParse(
+                    data[..end],
+                    NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,
+                    CultureInfo.InvariantCulture,
+                    out value
+                ) && (round || value.Scale == scale)
             )
-            && value.Scale == scale;
+            {
+                return true;
+            }
+
+            // 29 digits above decimal's largest mantissa parse rounded: a trailing zero may still be dropped.
+            if (scale == 0 || data[end - 1] != (byte)'0')
+            {
+                return false;
+            }
+
+            end--;
+        }
     }
 
     public static float ReadSingle(ReadOnlySpan<byte> data) =>

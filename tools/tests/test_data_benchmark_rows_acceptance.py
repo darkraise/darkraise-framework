@@ -37,6 +37,7 @@ MANAGED_ROWS = (
     "data.mysql.driver.bykey",
     "data.mysql.driver.list",
     "data.mysql.driver.insert",
+    *(f"data.mysql.orm.{op}" for op in ("coldstart", "bykey", "list", "list-tracked", "page", "projection", "insert")),
 )
 JPEG_ROWS = ("jpeg.decode", "jpeg.decode.progressive", "jpeg.decode.scaled8", "jpeg.encode", "jpeg.encode.progressive")
 WEBP_ROWS = ("webp.decode.lossy", "webp.decode.lossless", "webp.decode.alpha", "webp.decode.anim", "webp.encode.lossy",
@@ -328,6 +329,19 @@ class RowTable(unittest.TestCase):
             self.assertIn(service, compose)
             self.assertEqual(compose[service]["labels"]["darkraise.provider"], provider)
         self.assertEqual(table["servers"], SERVICES)
+
+    def test_A34_every_managed_data_row_has_a_runner_in_bench_command(self):
+        ids = {}
+        rows_dir = os.path.join(ROOT, "tests", "Darkraise.Benchmarks", "Rows")
+        for name in os.listdir(rows_dir):
+            text = read(os.path.join("tests", "Darkraise.Benchmarks", "Rows", name))
+            owner = re.search(r"^internal static class (\w+)", text, re.M)
+            for const, value in re.findall(r'public const string (\w+) = "(data\.[^"]+)";', text):
+                ids[f"{owner.group(1)}.{const}"] = value
+        command = read("tests/Darkraise.Benchmarks/BenchCommand.cs")
+        registered = {ids[ref] for ref in re.findall(r"new\((\w+\.\w+), \w+\.\w+Async, TakesOptions: true\)", command)
+                      if ref in ids}
+        self.assertEqual(registered, set(MANAGED_ROWS))
 
 
 class Selection(unittest.TestCase):

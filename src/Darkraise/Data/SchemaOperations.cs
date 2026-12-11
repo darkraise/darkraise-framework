@@ -21,12 +21,12 @@ internal static class SchemaOperations
     /// keys, so that no table needs another to exist first.
     /// </summary>
     /// <param name="model">The model.</param>
-    /// <param name="maxIdentifierBytes">The database's identifier limit in UTF-8 bytes.</param>
+    /// <param name="mapping">The provider's mapping, whose identifier limit every name is checked against.</param>
     /// <exception cref="InvalidOperationException">
     /// The tables cannot be created: a generated property has no database default, an identifier is over the limit, or
     /// two tables, keys or indexes share a name in one schema. The message lists every problem.
     /// </exception>
-    public static IReadOnlyList<DdlOperation> Create(RuntimeModel model, int maxIdentifierBytes)
+    public static IReadOnlyList<DdlOperation> Create(RuntimeModel model, StoreTypeMapping mapping)
     {
         ArgumentNullException.ThrowIfNull(model);
         List<string> problems = [];
@@ -43,19 +43,27 @@ internal static class SchemaOperations
             var table = new SqlTable(type.Schema, type.Table);
             if (type.Schema is { } schema && !schemas.Contains(new CreateSchemaOperation(schema)))
             {
-                CheckLength(problems, "schema", schema, maxIdentifierBytes);
+                CheckLength(problems, "schema", schema, mapping);
                 schemas.Add(new CreateSchemaOperation(schema));
             }
 
-            CheckLength(problems, "table", type.Table, maxIdentifierBytes);
+            CheckLength(problems, "table", type.Table, mapping);
             CheckUnique(problems, relations, reported, "table", table.Schema, type.Table);
             List<DdlColumn> columns = [];
-            // A row version is a system column of every table (xmin on PostgreSQL), never created.
-            foreach (RuntimeProperty property in type.Properties.Where(property => !property.IsRowVersion))
+            // A server's row version is a system column of every table (xmin on PostgreSQL), never created; a counter the
+            // save bumps is a column of its own, starting at 0.
+            foreach (
+                RuntimeProperty property in type.Properties.Where(property => !property.IsRowVersion || property.IsClientBumped)
+            )
             {
-                CheckLength(problems, "column", property.Column, maxIdentifierBytes);
+                CheckLength(problems, "column", property.Column, mapping);
                 bool identity = IsIdentity(property);
-                if (property.Generated != ValueGeneration.Never && !identity && property.DefaultValueSql is null)
+                if (
+                    property.Generated != ValueGeneration.Never
+                    && !identity
+                    && property.DefaultValueSql is null
+                    && !property.IsClientBumped
+                )
                 {
                     if (!IsSoleGuidKey(type, property))
                     {
@@ -67,14 +75,21 @@ internal static class SchemaOperations
                 }
 
                 columns.Add(
-                    new DdlColumn(property.Column, property.StoreType, property.IsNullable, identity, property.DefaultValueSql)
+                    new DdlColumn(
+                        property.Column,
+                        property.StoreType,
+                        property.IsNullable,
+                        identity,
+                        property.IsClientBumped ? "0" : property.DefaultValueSql,
+                        property.Collation
+                    )
                 );
             }
 
             DdlKey? key = null;
             if (type.Key is { } runtimeKey)
             {
-                CheckLength(problems, "key", runtimeKey.Name, maxIdentifierBytes);
+                CheckLength(problems, "key", runtimeKey.Name, mapping);
                 CheckUnique(problems, relations, reported, "key", table.Schema, runtimeKey.Name);
                 key = new DdlKey(runtimeKey.Name, [.. runtimeKey.Properties.Select(property => property.Column)]);
             }
@@ -82,7 +97,7 @@ internal static class SchemaOperations
             tables.Add(new CreateTableOperation(table, columns, key));
             foreach (RuntimeIndex index in type.Indexes)
             {
-                CheckLength(problems, "index", index.Name, maxIdentifierBytes);
+                CheckLength(problems, "index", index.Name, mapping);
                 CheckUnique(problems, relations, reported, "index", table.Schema, index.Name);
                 indexes.Add(
                     new CreateIndexOperation(
@@ -97,7 +112,7 @@ internal static class SchemaOperations
             // PostgreSQL names a foreign-key constraint per table, outside the namespace of tables and indexes.
             foreach (RuntimeForeignKey foreignKey in type.ForeignKeys)
             {
-                CheckLength(problems, "foreign key", foreignKey.ConstraintName, maxIdentifierBytes);
+                CheckLength(problems, "foreign key", foreignKey.ConstraintName, mapping);
                 RuntimeEntityType principal = foreignKey.Principal;
                 foreignKeys.Add(
                     new AddForeignKeyOperation(
@@ -145,15 +160,15 @@ internal static class SchemaOperations
         && type.Key is { Properties: [var sole] }
         && ReferenceEquals(sole, property);
 
-    private static void CheckLength(List<string> problems, string kind, string name, int maxIdentifierBytes)
+    private static void CheckLength(List<string> problems, string kind, string name, StoreTypeMapping mapping)
     {
-        int bytes = IdentifierNames.ByteLength(name);
-        if (bytes > maxIdentifierBytes)
+        int length = mapping.IdentifierLength(name);
+        if (length > mapping.MaxIdentifierLength)
         {
             problems.Add(
                 string.Create(
                     CultureInfo.InvariantCulture,
-                    $"the {kind} name {name} is {bytes} bytes, over PostgreSQL's {maxIdentifierBytes}."
+                    $"the {kind} name {name} is {length} {mapping.IdentifierUnit}, over {mapping.IdentifierLimitText}."
                 )
             );
         }

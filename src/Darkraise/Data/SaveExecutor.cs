@@ -64,6 +64,8 @@ internal static class SaveExecutor
         var progress = new Progress();
         long written = 0;
         ContextTransaction? user = context.Connection.Transaction;
+        // A statement read back by a select of its own runs with it in a transaction, so a failed select undoes it.
+        bool alone = commands.Count == 1 && commands[0].ReadBackSql is null;
         if (commands.Count > 0)
         {
             try
@@ -73,7 +75,7 @@ internal static class SaveExecutor
                     .ConfigureAwait(false);
                 progress.Phase =
                     user is not null ? SavePhase.UserTransaction
-                    : commands.Count == 1 ? SavePhase.LoneStatementWritten
+                    : alone ? SavePhase.LoneStatementWritten
                     : SavePhase.BeforeCommit;
                 try
                 {
@@ -93,7 +95,7 @@ internal static class SaveExecutor
                                     cancellationToken
                                 )
                                 .ConfigureAwait(false)
-                        : commands.Count == 1
+                        : alone
                             ? await RunAloneAsync(manager, connection, commands[0], readBack, cancellationToken)
                                 .ConfigureAwait(false)
                         : await RunInTransactionAsync(
@@ -119,19 +121,30 @@ internal static class SaveExecutor
                 SavePhase phase =
                     progress.Phase == SavePhase.CommitAnswered && error.OutcomeUnknown ? SavePhase.CommitWritten : progress.Phase;
                 context.Connection.Log?.FailedOnce(error);
-                throw Failure(manager, error, EntriesOf(error, commands, chainAt, progress), SaveOutcome.Classify(phase, error));
+                throw Failure(
+                    manager,
+                    error,
+                    EntriesOf(error, commands, chainAt, progress),
+                    SaveOutcome.Classify(phase, error),
+                    transactionLost: user?.Transaction.IsLost == true
+                );
             }
         }
 
         // Read-back values reach the entities only now, after the commit (decision 8). A setter that throws fails its
         // entry alone: the phase finishes for every other entry, so none is left to be written twice (spec §3.6).
+        // A bumped counter's value is computed from the values the commands sent, so every one is taken before any reaches
+        // the tracker.
+        var bumps = new (int Property, ScalarValue Value)?[commands.Count];
+        for (int i = 0; i < commands.Count; i++)
+            bumps[i] = commands[i].Bump(readBack);
         List<(InternalEntry Entry, Exception Error)>? failed = null;
         for (int i = 0; i < commands.Count; i++)
         {
-            if (readBack[i] is not { } values)
+            if (readBack[i] is null && bumps[i] is null)
                 continue;
             SaveCommand command = commands[i];
-            if (!TryApply(command, values, out Exception? error))
+            if (!TryApply(command, readBack[i] ?? [], bumps[i], out Exception? error))
                 (failed ??= []).Add((command.Entry, error));
         }
         HashSet<InternalEntry>? detached = failed is null ? null : [.. failed.Select(f => f.Entry)];
@@ -152,12 +165,19 @@ internal static class SaveExecutor
         "CA1031:Do not catch general exception types",
         Justification = "An entity's setter may throw anything; the save has committed and must finish its phase."
     )]
-    private static bool TryApply(SaveCommand command, ScalarValue[] values, [NotNullWhen(false)] out Exception? error)
+    private static bool TryApply(
+        SaveCommand command,
+        ScalarValue[] values,
+        (int Property, ScalarValue Value)? bump,
+        [NotNullWhen(false)] out Exception? error
+    )
     {
         try
         {
             for (int j = 0; j < values.Length; j++)
                 command.Tracker.Set(command.Entry, command.Returning[j], values[j]);
+            if (bump is (int property, ScalarValue value))
+                command.Tracker.Set(command.Entry, property, value);
             error = null;
             return true;
         }
@@ -221,7 +241,7 @@ internal static class SaveExecutor
             long count;
             try
             {
-                if (command.ReturningCount > 0 && await reads.ReadAsync().ConfigureAwait(false))
+                if (command.ReturningCount > 0 && !command.KeyFromInsertId && await reads.ReadAsync().ConfigureAwait(false))
                 {
                     try
                     {
@@ -234,6 +254,17 @@ internal static class SaveExecutor
                 }
                 while (await reads.ReadAsync().ConfigureAwait(false)) { }
                 count = reader.RecordsAffected;
+                if (command.KeyFromInsertId && count == 1)
+                {
+                    try
+                    {
+                        readBack[0] = InsertedKey(manager, reader, command);
+                    }
+                    catch (DbUpdateException error)
+                    {
+                        failure = error;
+                    }
+                }
                 while (await reads.NextResultAsync().ConfigureAwait(false)) { }
             }
             catch (DatabaseException error) when (reads.Held)
@@ -368,6 +399,13 @@ internal static class SaveExecutor
         Exception cause
     )
     {
+        // A transaction the server ended under the statement (MySQL's deadlock) holds no savepoint any more, and its driver
+        // refuses every command until the caller's rollback: nothing is sent, and that refusal is what the next command meets.
+        if (user.Transaction.IsLost)
+        {
+            user.PendingRelease = null;
+            return;
+        }
         try
         {
             await connection
@@ -437,12 +475,18 @@ internal static class SaveExecutor
         if (takeSavepoint is not null)
             batch.Add(takeSavepoint);
         int statements = 0;
-        for (int i = start; i < end; i = chainAt[i]?.End ?? i + 1, statements++)
+        for (int i = start; i < end; i = chainAt[i]?.End ?? i + 1)
         {
             if (chainAt[i] is { } chain)
+            {
                 chain.WriteParameters(commands, batch.Add(chain.Sql), readBack);
-            else
-                commands[i].WriteParameters(batch.Add(commands[i].Sql), readBack);
+                statements++;
+                continue;
+            }
+            commands[i].WriteParameters(batch.Add(commands[i].Sql), readBack);
+            if (commands[i].ReadBackSql is { } select)
+                commands[i].WriteReadBackParameters(batch.Add(select), readBack);
+            statements += commands[i].Statements;
         }
         if (takeSavepoint is not null)
         {
@@ -461,13 +505,14 @@ internal static class SaveExecutor
             }
             long written = 0;
             int answered = 0;
-            for (int i = start; i < end; i = chainAt[i]?.End ?? i + 1, answered++)
+            for (int i = start; i < end; i = chainAt[i]?.End ?? i + 1)
             {
                 if (i > start && !await reader.NextResultAsync(cancellationToken).ConfigureAwait(false))
                     throw new DatabaseProtocolException($"The batch answered {answered} of its {statements} statements.");
                 written += chainAt[i] is { } chain
                     ? await ReadChainAsync(manager, reader, commands, chain, readBack, cancellationToken).ConfigureAwait(false)
                     : await ReadResultAsync(manager, reader, commands[i], readBack, i, cancellationToken).ConfigureAwait(false);
+                answered += chainAt[i] is null ? commands[i].Statements : 1;
             }
             while (await reader.NextResultAsync(cancellationToken).ConfigureAwait(false)) { }
             return written;
@@ -475,7 +520,8 @@ internal static class SaveExecutor
     }
 
     // Reads one statement's result to its end and checks it: its RETURNING row buffered per entry (each value fitting
-    // its property, a read-back key free in the identity map), then a row count of exactly one.
+    // its property, a read-back key free in the identity map), then a row count of exactly one; then the row of its
+    // read-back select, checked as a RETURNING row is.
     private static async Task<long> ReadResultAsync(
         StateManager manager,
         RowReader reader,
@@ -485,12 +531,38 @@ internal static class SaveExecutor
         CancellationToken cancellationToken
     )
     {
-        if (command.ReturningCount > 0 && await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        if (
+            command.ReturningCount > 0
+            && !command.KeyFromInsertId
+            && command.ReadBackSql is null
+            && await reader.ReadAsync(cancellationToken).ConfigureAwait(false)
+        )
             readBack[index] = ReadBack(manager, reader, command);
         while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false)) { }
         long count = reader.RecordsAffected;
         if (count != 1)
             throw ConcurrencyFailure(manager, command, count, readBack);
+        if (command.KeyFromInsertId)
+            readBack[index] = InsertedKey(manager, reader, command);
+        if (command.ReadBackSql is null)
+            return count;
+        if (!await reader.NextResultAsync(cancellationToken).ConfigureAwait(false))
+            throw new DatabaseProtocolException("The batch answered a statement and not the select that reads its values back.");
+        if (!await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            RuntimeEntityType type = command.Entry.EntityType;
+            throw EntryFailure(
+                manager,
+                $"The values generated for {type.DisplayName} were not read back",
+                command.Entry,
+                new InvalidOperationException(
+                    $"The select that reads back the {type.DisplayName} row the statement wrote found no row: a trigger may "
+                        + "have changed its key."
+                )
+            );
+        }
+        readBack[index] = ReadBack(manager, reader, command);
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false)) { }
         return count;
     }
 
@@ -553,24 +625,66 @@ internal static class SaveExecutor
                 );
             }
 
-            if (
-                property.Index == 0
-                && type.RequiredKey.Properties.Count == 1
-                && manager.IsKeyTaken(type, values[j], command.Entry)
-            )
-            {
-                throw EntryFailure(
-                    manager,
-                    $"The key read back for {type.DisplayName} is taken",
-                    command.Entry,
-                    new InvalidOperationException(
-                        $"Another instance of {type.DisplayName} with the same key ({type.RequiredKey.Properties[0].Name}) is "
-                            + "already tracked."
-                    )
-                );
-            }
+            if (property.Index == 0)
+                ThrowIfKeyTaken(manager, command, values[j]);
         }
         return values;
+    }
+
+    // Without RETURNING the generated key is the one the insert's own answer reports, read once its result has ended.
+    private static ScalarValue[] InsertedKey(StateManager manager, RowReader reader, SaveCommand command)
+    {
+        RuntimeEntityType type = command.Entry.EntityType;
+        RuntimeProperty key = type.Properties[0];
+        ScalarValue value;
+        try
+        {
+            long id = reader.LastInsertId;
+            if (id == 0)
+            {
+                throw new InvalidOperationException(
+                    $"{type.DisplayName}.{key.Name}: the insert reported no generated key, so its column generates none."
+                );
+            }
+            value = key.Kind switch
+            {
+                ScalarKind.Int16 => ScalarValue.From(checked((short)id)),
+                ScalarKind.Int32 => ScalarValue.From(checked((int)id)),
+                _ => ScalarValue.From(id),
+            };
+        }
+        catch (Exception exception)
+            when (exception
+                    is (InvalidOperationException and not ObjectDisposedException)
+                        or InvalidCastException
+                        or OverflowException
+            )
+        {
+            throw EntryFailure(
+                manager,
+                $"The key generated for {type.DisplayName}.{key.Name} does not fit it",
+                command.Entry,
+                exception
+            );
+        }
+        ThrowIfKeyTaken(manager, command, value);
+        return [value];
+    }
+
+    private static void ThrowIfKeyTaken(StateManager manager, SaveCommand command, in ScalarValue key)
+    {
+        RuntimeEntityType type = command.Entry.EntityType;
+        if (type.RequiredKey.Properties.Count != 1 || !manager.IsKeyTaken(type, key, command.Entry))
+            return;
+        throw EntryFailure(
+            manager,
+            $"The key read back for {type.DisplayName} is taken",
+            command.Entry,
+            new InvalidOperationException(
+                $"Another instance of {type.DisplayName} with the same key ({type.RequiredKey.Properties[0].Name}) is "
+                    + "already tracked."
+            )
+        );
     }
 
     // The value a property refused, only with sensitive data logging on.
@@ -646,8 +760,8 @@ internal static class SaveExecutor
     }
 
     // Spec §3.7: a statement's index, less the first batch's prefix (a pending RELEASE, the SAVEPOINT), maps to its entry,
-    // or to every entry of a chain (spec §3.5); a lone command to its one entry; an index on the prefix, and anything else,
-    // to every entry.
+    // or to every entry of a chain (spec §3.5), a read-back select to its statement's entry; a lone command to its one
+    // entry; an index on the prefix, and anything else, to every entry.
     private static List<InternalEntry> EntriesOf(
         DatabaseException error,
         List<SaveCommand> commands,
@@ -660,10 +774,12 @@ internal static class SaveExecutor
         if (progress.InBatch && error is DatabaseServerException { StatementIndex: int index })
         {
             int statement = index - (progress.Start == 0 ? progress.Prefix : 0);
-            for (int i = progress.Start; statement >= 0 && i < progress.End; i = chainAt[i]?.End ?? i + 1, statement--)
+            for (int i = progress.Start; statement >= 0 && i < progress.End; i = chainAt[i]?.End ?? i + 1)
             {
-                if (statement == 0)
+                int sent = chainAt[i] is null ? commands[i].Statements : 1;
+                if (statement < sent)
                     return [.. commands[i..(chainAt[i]?.End ?? i + 1)].Select(command => command.Entry)];
+                statement -= sent;
             }
         }
         return [.. commands.Select(command => command.Entry)];
@@ -673,15 +789,20 @@ internal static class SaveExecutor
         StateManager manager,
         DatabaseException cause,
         List<InternalEntry> entries,
-        (bool IsTransient, bool OutcomeUnknown) outcome
+        (bool IsTransient, bool OutcomeUnknown) outcome,
+        bool transactionLost
     )
     {
         string types = string.Join(", ", entries.Select(entry => entry.EntityType.DisplayName).Distinct());
         return new DbUpdateException(
             (
-                outcome.OutcomeUnknown
+                transactionLost
+                    ? $"The save of {Count(entries.Count)} ({types}) failed and the transaction was rolled back with it, or can "
+                        + "only be rolled back: nothing done in it can be committed, and it refuses every command until "
+                        + $"RollbackAsync is called: {cause.Message}"
+                : outcome.OutcomeUnknown
                     ? $"The save of {Count(entries.Count)} ({types}) failed, and whether it was written is unknown: {cause.Message}"
-                    : $"The save of {Count(entries.Count)} ({types}) failed and wrote nothing: {cause.Message}"
+                : $"The save of {Count(entries.Count)} ({types}) failed and wrote nothing: {cause.Message}"
             ) + manager.KeysOf(entries),
             [.. entries.Select(entry => entry.ToEntityEntry())],
             outcome.IsTransient,

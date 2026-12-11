@@ -8,6 +8,10 @@ public abstract class DatabaseTransaction : IAsyncDisposable
 {
     private protected DatabaseTransaction() { }
 
+    // Whether the server ended the transaction under the caller (MySQL after a deadlock, or a statement that ended it): the
+    // driver then refuses every command until a rollback, and a savepoint taken in it no longer exists.
+    internal virtual bool IsLost => false;
+
     /// <summary>Commits the transaction.</summary>
     /// <param name="cancellationToken">Cancels the commit; the outcome is then unknown.</param>
     /// <returns>A task that completes once the server has committed.</returns>

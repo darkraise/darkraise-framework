@@ -14,6 +14,10 @@ public sealed class DriverDocumentationTests
     public void Readme_mysql_sample_equals_the_test_body() =>
         AssertSampleEqualsBody("## MySQL driver", "MySql", "// README:mysql-driver");
 
+    [Fact]
+    public void Readme_mysql_provider_sample_equals_the_test_body() =>
+        AssertSampleEqualsBody("## MySQL provider", "MySql", "// README:mysql-provider");
+
     private static void AssertSampleEqualsBody(string heading, string folder, string marker)
     {
         string root = RepositoryRoot();
