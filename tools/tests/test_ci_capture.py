@@ -175,5 +175,34 @@ class CiCaptureTests(unittest.TestCase):
         self.assertTrue(re.match(r"^\d{8}-\d{6}$", os.path.basename(directory)[len("ci-capture-"):]))
 
 
+@unittest.skipIf(os.name == "nt", "capture.sh runs the demo there")
+class CaptureOffWindowsTests(unittest.TestCase):
+    def test_refuses_before_building(self):
+        import subprocess
+        import tempfile
+
+        bin_dir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, bin_dir)
+        calls = os.path.join(bin_dir, "calls")
+        dotnet = os.path.join(bin_dir, "dotnet")
+        with open(dotnet, "w", encoding="utf-8") as handle:
+            handle.write(f'#!/bin/sh\necho "$@" >> "{calls}"\n')
+        os.chmod(dotnet, 0o755)
+        env = dict(os.environ, PATH=bin_dir + os.pathsep + os.environ["PATH"])
+        script = os.path.join(ROOT, "tools", "capture.sh")
+        result = subprocess.run(["bash", script, "Card"], cwd=ROOT, env=env, capture_output=True, text=True, timeout=60)
+        self.assertEqual(2, result.returncode, result.stdout + result.stderr)
+        self.assertIn(
+            "tools/capture.sh runs the demo and needs Windows; from this host use tools/ci-capture.sh on a pushed"
+            " feat/** branch",
+            (result.stdout + result.stderr).splitlines(),
+        )
+        self.assertFalse(os.path.exists(calls))
+        result = subprocess.run(["bash", script, "--help"], cwd=ROOT, env=env, capture_output=True, text=True, timeout=60)
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertIn("tools/capture.sh Card", result.stdout)
+        self.assertFalse(os.path.exists(calls))
+
+
 if __name__ == "__main__":
     unittest.main()

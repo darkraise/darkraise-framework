@@ -28,6 +28,7 @@ A control change is not done until the demo shows every variant, size and state,
 ```
 tools/capture.sh --mode dark,light "<Page label>"
 ```
+On the Linux host, push the branch to `feat/**` and run `tools/ci-capture.sh "<Page label>"`: it captures dark and light on `windows-latest` and prints the downloaded PNGs' paths.
 Open the PNGs and check both themes before reporting. A page that spills horizontally is a bug: `Stack`/`Inline.Wrap` does not wrap, use `WrapPanel`.
 
 ## Also
