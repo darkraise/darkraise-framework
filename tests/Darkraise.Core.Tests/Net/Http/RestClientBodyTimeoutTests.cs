@@ -435,14 +435,16 @@ public sealed class RestClientBodyTimeoutTests
     {
         await using var server = new LocalServer(stallBody: true, "buffered-timeout-retry");
         var clock = new ManualClock();
-        using var client = new RestClient(
-            new RestClientOptions
-            {
-                Timeout = TimeSpan.FromSeconds(10),
-                Retry = new RetryOptions { MaxRetries = 1, BaseDelay = TimeSpan.Zero },
-            },
-            clock
-        );
+        var options = new RestClientOptions
+        {
+            Timeout = TimeSpan.FromSeconds(10),
+            Retry = new RetryOptions { MaxRetries = 1, BaseDelay = TimeSpan.Zero },
+        };
+        // The handler drains a timed-out response for ResponseDrainTimeout (2 s by default) before closing its
+        // connection, and the server accepts the retry only after that close: 2 s of real time on every run.
+        var handler = RestClient.CreateHandler(options);
+        handler.ResponseDrainTimeout = TimeSpan.Zero;
+        using var client = new RestClient(options, clock, handler);
         var request = client.Get(server.Url).WithTimeout(TimeSpan.FromMilliseconds(250)).Build();
         var read = client.ExecuteAsync(request);
         try
