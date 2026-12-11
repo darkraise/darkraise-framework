@@ -5,6 +5,7 @@ using System.Text.Json;
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Resampling;
+using Darkraise.Imaging.Serving;
 using Darkraise.Imaging.Testing.Memory;
 using Darkraise.IO;
 
@@ -34,7 +35,7 @@ internal static class Program
             "calibrate" => Calibrate(),
             "decode" when options.ContainsKey("frames") => DecodeFrames(options),
             "decode" => Decode(options),
-            "serve" => new Result(0, null, 0, "NotBuilt", null),
+            "serve" => Serve(options),
             _ => throw new ArgumentException($"Unknown verb {args[0]}."),
         };
         Console.WriteLine(result.ToJson());
@@ -140,6 +141,57 @@ internal static class Program
             outcome,
             JsonSerializer.Serialize(detail, ProbeJson.Default.DictionaryStringInt64)
         );
+    }
+
+    // Serves --source as the request --request names: {"outputs": [{"format", "size", "mode", "animate"}], "budget"}, where
+    // size is one number (a square box) or [width, height], into Stream.Null destinations.
+    private static Result Serve(Dictionary<string, string?> options)
+    {
+        string path = options["source"] ?? throw new ArgumentException("--source is required.");
+        string json = options["request"] ?? throw new ArgumentException("--request is required.");
+        IByteSource source = ByteSource.FromMemory(File.ReadAllBytes(path));
+        ServeRequest request = ServeRequestFrom(json, Path.GetExtension(path));
+        GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true);
+        using var meter = new LiveBytesMeter(request.MemoryBudget);
+        string outcome = Run(() => ImageServer.Serve(source, request));
+        if (meter.UnknownPool is not null)
+            outcome = "UnknownPool";
+        return new Result(meter.Peak, request.MemoryBudget, meter.Samples, outcome, null);
+    }
+
+    private static ServeRequest ServeRequestFrom(string json, string extension)
+    {
+        using JsonDocument document = JsonDocument.Parse(json);
+        JsonElement root = document.RootElement;
+        var outputs = new List<ServeOutput>();
+        foreach (JsonElement output in root.GetProperty("outputs").EnumerateArray())
+        {
+            JsonElement size = output.GetProperty("size");
+            SizeI box =
+                size.ValueKind == JsonValueKind.Array
+                    ? new SizeI(size[0].GetInt32(), size[1].GetInt32())
+                    : new SizeI(size.GetInt32(), size.GetInt32());
+            outputs.Add(
+                new ServeOutput
+                {
+                    Destination = Stream.Null,
+                    FormatId = output.GetProperty("format").GetString()!,
+                    Size = box,
+                    Mode = output.TryGetProperty("mode", out JsonElement mode)
+                        ? Enum.Parse<ResizeMode>(mode.GetString()!, ignoreCase: true)
+                        : ResizeMode.Fit,
+                    Animate = output.TryGetProperty("animate", out JsonElement animate) && animate.GetBoolean(),
+                }
+            );
+        }
+
+        var request = new ServeRequest { Outputs = outputs, ExtensionHint = extension };
+        return root.TryGetProperty("budget", out JsonElement budget)
+            ? request with
+            {
+                MemoryBudget = budget.GetInt64(),
+            }
+            : request;
     }
 
     // Reports the frames the decoder began after the sink returned null at --stop-after, and the smallest limit it accepts.

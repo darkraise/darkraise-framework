@@ -272,6 +272,24 @@ public sealed class ColorConvertingSink : IFormatChoosingSink
         return profile;
     }
 
+    // The bytes one image costs this sink converting rows of `width` pixels to an RGB display profile: the target band
+    // and the sRGB staging band, each at most BandRows rows at its pooled length, the transform's tables (the largest,
+    // a four-input fast table, is 17^4 nodes of four floats) and the sink's own objects.
+    internal static long MemoryBound(PixelFormat format, int width)
+    {
+        int sampleBytes = format.SampleType switch
+        {
+            SampleType.UInt8 => 1,
+            SampleType.Float32 => 4,
+            _ => 2,
+        };
+        int rgbBytes = (3 + (format.AlphaMode == AlphaMode.None ? 0 : 1)) * sampleBytes;
+        long band = RentedLength.Of((long)rgbBytes * width * BandRows);
+        return (2 * band) + TransformBytes;
+    }
+
+    private const long TransformBytes = 2 * 1024 * 1024;
+
     private static PixelFormat DefaultTargetFormat(PixelFormat source, ColorProfile target)
     {
         ColorModel model = target.ColorSpace switch

@@ -32,6 +32,42 @@ public static class ImageServer
         codecs ??= CodecRegistry.CreateDefault();
         ServeValidation.Validate(request, codecs);
         cancellationToken.ThrowIfCancellationRequested();
+
+        // Identify runs before the budget exists, so the metadata it may read is capped at the budget itself.
+        DecodeLimits identifyLimits = request.Limits with
+        {
+            MaxMetadataBytes = Math.Min(request.Limits.MaxMetadataBytes, request.MemoryBudget),
+        };
+        ImageInfo info = codecs.Identify(source, identifyLimits, request.ExtensionHint, cancellationToken);
+        ServePlan plan = ServePlanner.Plan(info, request, codecs);
+        BudgetReservation reservation = ServeBudget.Reserve(plan, info, source.Length, request);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        long share = reservation.DecoderShare / ServingDecoderTable.For(info.FormatId).Divisor;
+        bool lowered = share < request.Limits.MaxDecompressedBytes;
+        var decode = new DecodeRequest
+        {
+            TargetSize = plan.TargetSize,
+            Limits = lowered ? request.Limits with { MaxDecompressedBytes = share } : request.Limits,
+        };
+        try
+        {
+            codecs.Decode(source, decode, new DiscardingSink(), request.ExtensionHint, cancellationToken);
+        }
+        catch (ImageLimitExceededException) when (lowered)
+        {
+            throw new ImageLimitExceededException(
+                $"The decoder needs more than its share of {share} bytes: the memory budget is {request.MemoryBudget} bytes and Serving reserved {reservation.Total}."
+            );
+        }
+
         throw new NotImplementedException();
+    }
+
+    private sealed class DiscardingSink : IPixelSink
+    {
+        public void Begin(ImageHeader header) { }
+
+        public void WriteRows(int plane, int y, int rowCount, ReadOnlySpan<byte> rows, int stride) { }
     }
 }
