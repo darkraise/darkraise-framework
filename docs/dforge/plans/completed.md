@@ -75,3 +75,15 @@
 - 2026-12-09 `docs/dforge/plans/2026-12-09-data-job-storage.md` — merged into `feat/data-job-storage` at ac0590bf8
 - 2026-12-10 `docs/dforge/plans/2026-12-09-data-mysql-driver.md` — merged into `feat/data-mysql-driver` at 645fc2c58
 - 2026-12-11 `docs/dforge/plans/2026-12-11-windows-captures-ci.md` — merged into `master` at 18ee0a96f
+- 2026-12-09 `docs/dforge/plans/2026-12-06-jobs-reliability.md` — merged into `master` at 98775d492
+- 2026-12-10 `docs/dforge/plans/2026-12-07-settings-di-utility-defects.md` — merged into `master` at 3066c991a
+- 2026-12-10 `docs/dforge/plans/2026-12-07-text-document-defects.md` — merged into `master` at 3066c991a
+- 2026-12-10 `docs/dforge/plans/2026-12-08-game-format-project-defects.md` — merged into `master` at 3066c991a
+- 2026-12-10 `docs/dforge/plans/2026-12-08-net-mailing-api-defects.md` — merged into `master` at 3066c991a
+- 2026-12-10 `docs/dforge/plans/2026-12-09-frame-counters-fixed-scenes.md` — merged into `master` at 3066c991a
+- 2026-12-10 `docs/dforge/plans/2026-12-10-start-gate.md` — merged into `master` at 3066c991a
+- 2026-12-10 `docs/dforge/plans/2026-12-10-native-reference-ratchet.md` — merged into `master` at 05be44489
+- 2026-12-11 `docs/dforge/plans/2026-12-10-performance-budgets.md` — merged into `master` at 36d500423
+- 2026-12-11 `docs/dforge/plans/2026-12-11-ci-scenes-ratchet.md` — merged into `master` at 5bc2c8263
+- 2026-12-11 `docs/dforge/plans/2026-12-11-programme-gates.md` — merged into `master` at 898419eb0
+- 2026-12-12 `docs/dforge/plans/2026-12-11-master-baseline-green.md` — merged into `master` at ad7ca8e8a
