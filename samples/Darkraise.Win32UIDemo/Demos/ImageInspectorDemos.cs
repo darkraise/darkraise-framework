@@ -55,6 +55,8 @@ internal static class ImageInspectorDemos
         View.ImageInspector().Image(pixels, width, height).Backdrop(ImageBackdrop.Black)
         View.ImageInspector().Image(pixels, width, height).ShowReadout(false)
         View.ImageInspector().Image(pixels, width, height).Regions([new RectI(0, 0, 40, 50), new RectI(40, 0, 40, 50)])
+        View.ImageInspector().Image(pixels, width, height).Regions(cells)
+            .Guides([.. cells.Select(c => new RegionGuide(c) { Pivot = new PointD(c.X + (c.Width / 2.0), c.Bottom), BorderLeft = 8, BorderTop = 8, BorderRight = 8, BorderBottom = 8 })])
         View.ImageInspector().EmptyText("Select an image to inspect.")
         """;
 
@@ -229,6 +231,18 @@ internal static class ImageInspectorDemos
         return cells;
     }
 
+    private static RegionGuide[] SpriteGuides(RectI[] cells) =>
+        [
+            .. cells.Select(cell => new RegionGuide(cell)
+            {
+                Pivot = new PointD(cell.X + (cell.Width / 2.0), cell.Bottom),
+                BorderLeft = 8,
+                BorderTop = 8,
+                BorderRight = 8,
+                BorderBottom = 8,
+            }),
+        ];
+
     private static ImageInspectorBuilder Sample() =>
         View.ImageInspector().Image(Still(160, 100), 160, 100).Width(240).Height(160);
 
@@ -249,6 +263,7 @@ internal static class ImageInspectorDemos
         private readonly SegmentedControl _backdrop = new();
         private readonly CheckBox _hideGrid = new() { Text = "Hide pixel grid" };
         private readonly CheckBox _showCuts = new() { Text = "Show cuts" };
+        private readonly CheckBox _showGuides = new() { Text = "Show guides" };
         private readonly Button _play;
         private readonly Button[] _frameButtons;
         private readonly Label _status = new() { TextColor = ThemeColor.Muted };
@@ -280,6 +295,7 @@ internal static class ImageInspectorDemos
                 };
             _hideGrid.CheckedChanged += hidden => _inspector.ShowPixelGrid = !hidden;
             _showCuts.CheckedChanged += _ => ShowCuts();
+            _showGuides.CheckedChanged += _ => ShowCuts();
 
             Button fit = View.Button("Fit").Variant(ButtonVariant.Outline).OnClick(_inspector.ZoomToFit).Build();
             Button actual = View.Button("100%").Variant(ButtonVariant.Outline).OnClick(_inspector.ZoomToActualSize).Build();
@@ -307,7 +323,7 @@ internal static class ImageInspectorDemos
                     "Playground",
                     PlaygroundCode,
                     Wrap(_image, fit, actual, zoomOut, zoomIn),
-                    Wrap(_channel, _backdrop, _hideGrid, _showCuts),
+                    Wrap(_channel, _backdrop, _hideGrid, _showCuts, _showGuides),
                     Wrap(previous, _play, next),
                     _inspector,
                     _status
@@ -323,6 +339,10 @@ internal static class ImageInspectorDemos
                         LabelOver("Black backdrop", Sample().Backdrop(ImageBackdrop.Black).Build()),
                         LabelOver("No readout", Sample().ShowReadout(false).Build()),
                         LabelOver("Regions", Sample().Regions(Cells(160, 100, 4, 2)).Build()),
+                        LabelOver(
+                            "Guides",
+                            Sample().Regions(Cells(160, 100, 2, 1)).Guides(SpriteGuides(Cells(160, 100, 2, 1))).Build()
+                        ),
                         LabelOver("Empty", View.ImageInspector().EmptyText(EmptyText).Width(240).Height(160).Build())
                     )
                 )
@@ -343,6 +363,7 @@ internal static class ImageInspectorDemos
             "no-readout",
             "animated",
             "regions",
+            "guides",
             "worst-case",
             "vector-detail",
         ];
@@ -351,6 +372,7 @@ internal static class ImageInspectorDemos
         {
             _inspector.ShowReadout = true;
             _showCuts.IsChecked = false;
+            _showGuides.IsChecked = false;
             _channel.SelectedIndex = 0;
             _backdrop.SelectedIndex = 0;
             _image.SelectedIndex = 0;
@@ -389,6 +411,10 @@ internal static class ImageInspectorDemos
                     break;
                 case "regions":
                     _showCuts.IsChecked = true;
+                    break;
+                case "guides":
+                    _showCuts.IsChecked = true;
+                    _showGuides.IsChecked = true;
                     break;
                 case "worst-case":
                     // The widest strip the page has: it fits at a few percent and is one pixel high, cut into
@@ -430,9 +456,12 @@ internal static class ImageInspectorDemos
         }
 
         /// <summary>The image shown cut into 8 by 5 cells: 80 pixels square on the still image.</summary>
-        private void ShowCuts() =>
-            _inspector.Regions =
-                _showCuts.IsChecked && _inspector.HasImage ? Cells(_inspector.ImageWidth, _inspector.ImageHeight, 8, 5) : [];
+        private void ShowCuts()
+        {
+            RectI[] cells = _inspector.HasImage ? Cells(_inspector.ImageWidth, _inspector.ImageHeight, 8, 5) : [];
+            _inspector.Regions = _showCuts.IsChecked ? cells : [];
+            _inspector.Guides = _showGuides.IsChecked ? SpriteGuides(cells) : [];
+        }
 
         private void ShowStatus()
         {

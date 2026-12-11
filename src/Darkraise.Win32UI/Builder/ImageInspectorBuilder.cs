@@ -37,6 +37,13 @@ public class ImageInspectorBuilder : ViewBuilder<ImageInspector, ImageInspectorB
         return this;
     }
 
+    /// <summary>Sets the pivots and nine-slice border lines drawn over the image, in its pixels.</summary>
+    public ImageInspectorBuilder Guides(IReadOnlyList<RegionGuide> guides)
+    {
+        Control.Guides = guides;
+        return this;
+    }
+
     /// <summary>Sets whether the strip with the pixel under the pointer and the zoom is shown.</summary>
     public ImageInspectorBuilder ShowReadout(bool show = true)
     {
