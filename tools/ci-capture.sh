@@ -9,8 +9,8 @@
 #
 # Options: --preset default|flat[,..]  --density compact|comfortable|spacious[,..]  --state <s>[,..]  --size <w>x<h>
 #          --out DIR (absent or empty; default .superpowers/run/ci-capture-<stamp>)
-# Exit: 0 when the run was green and at least one listed PNG was downloaded; 2 on a refused argument or when no run was
-# dispatched; 1 otherwise.
+# Exit: 0 when the run was green and every PNG its manifest lists was downloaded; 2 on a refused argument or when no run
+# was dispatched; 1 otherwise.
 set -uo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 export LC_ALL=C
@@ -91,6 +91,7 @@ shopt -s nullglob
 PNGS=("$OUT"/*.png)
 MANIFEST="$OUT/manifest.tsv"
 GOOD=0
+MISSING=()
 if [ -f "$MANIFEST" ]; then
   ROWS=$(tr -d '\r' <"$MANIFEST")
   ERRORS=()
@@ -100,26 +101,28 @@ if [ -f "$MANIFEST" ]; then
     if [ -n "$SHOWCASE" ]; then
       IFS=$'\t' read -r target mode file _ <<<"$row"
       case "$file" in ERROR:*) ERRORS+=("$row"); continue ;; esac
-      LISTING+=("$(printf '  %s/%s' "$target" "$mode")" "$OUT/$file")
+      line=$(printf '  %s/%s' "$target" "$mode")
     else
       IFS=$'\t' read -r preset density mode idx label file _ <<<"$row"
       case "$file" in ERROR:*) ERRORS+=("$row"); continue ;; esac
-      LISTING+=("$(printf '  %s/%s/%s  #%s  %s' "$preset" "$density" "$mode" "$idx" "$label")" "$OUT/$file")
+      line=$(printf '  %s/%s/%s  #%s  %s' "$preset" "$density" "$mode" "$idx" "$label")
     fi
-    [ -f "$OUT/$file" ] && GOOD=$((GOOD + 1))
+    if [ -f "$OUT/$file" ]; then LISTING+=("$line" "$OUT/$file"); else MISSING+=("$OUT/$file"); fi
   done <<<"$ROWS"
+  GOOD=$((${#LISTING[@]} / 2))
   if [ ${#ERRORS[@]} -gt 0 ]; then echo "capture errors:"; printf '%s\n' "${ERRORS[@]}"; fi
-  if [ ${#LISTING[@]} -eq 0 ]; then
+  if [ ${#LISTING[@]} -eq 0 ] && [ ${#MISSING[@]} -eq 0 ]; then
     if [ -n "$SHOWCASE" ]; then echo "the showcase captured nothing"; else echo "no page matched: $CAPTURES"; fi
-  else
-    echo "captured $((${#LISTING[@]} / 2)) page(s):"
+  elif [ ${#LISTING[@]} -gt 0 ]; then
+    echo "captured $GOOD page(s):"
     printf '%s\n' "${LISTING[@]}"
   fi
+  if [ ${#MISSING[@]} -gt 0 ]; then echo "missing from the artifact:"; printf '%s\n' "${MISSING[@]}"; fi
 elif [ ${#PNGS[@]} -gt 0 ]; then
   echo "no manifest in the artifact"
   printf '%s\n' "${PNGS[@]}"
 fi
 [ ${#PNGS[@]} -gt 0 ] || echo "no captures were downloaded from run $RUN_ID"
 
-[ "$DISPATCH_RC" -eq 0 ] && [ "$GOOD" -gt 0 ] && exit 0
+[ "$DISPATCH_RC" -eq 0 ] && [ "$GOOD" -gt 0 ] && [ ${#MISSING[@]} -eq 0 ] && exit 0
 exit 1
