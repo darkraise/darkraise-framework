@@ -44,7 +44,7 @@ public sealed class WorkerTests
     [InlineData("wav", true)]
     [InlineData("ogg", true)]
     [InlineData("mp3", false)]
-    [InlineData("fbx", false)]
+    [InlineData("fbx", true)]
     [InlineData("nothing", false)]
     public void A_format_has_a_reader_only_when_core_reads_it(string format, bool expected) =>
         Assert.Equal(expected, Readers.For(format) is not null);
