@@ -17,6 +17,12 @@
  *                   with the default CDFs of a seeded base_qindex: "in" {"qindex", "plane", "skip_ctx", "dc_sign_ctx",
  *                   "eob", "coeffs" (64, libaom's column-major order)}, "out" {"bytes" after aom_stop_encode in hex,
  *                   "entropy_ctx" av1_get_txb_entropy_context}
+ *   rgb2yuv         libavif's avifImageRGBToYUV (its built-in path: no libyuv, no libsharpyuv) on seeded 17x9 images:
+ *                   "in" {"matrix" (CICP 6, 1, 9 or 0), "range" "full"|"limited", "depth" 8|10|12, "layout"
+ *                   "420"|"422"|"444"|"mono", "rgb_depth" 8 for depth 8 else 16, "width", "height", "pixels" the
+ *                   samples row by row (RGBA, or gray for mono)}, "out" {"y", "u", "v" (absent for mono), "a" (absent
+ *                   for mono)}: each plane row by row at its own size; identity is coded 4:4:4 and 4:0:0 only, as
+ *                   libavif refuses it subsampled
  *
  * Every encoder is all-intra, one thread, end usage Q, tune=psnr, palette and intra block copy off, as
  * avif_reference drives libaom through libavif. av1_vectors_compressor is the accessor avif_build.py adds to
@@ -28,6 +34,7 @@
 #include <string.h>
 
 #include "aom/aom_encoder.h"
+#include "avif/avif.h"
 #include "aom/aomcx.h"
 #include "aom_dsp/bitwriter.h"
 #include "av1/common/entropy.h"
@@ -493,13 +500,110 @@ static void txb(void)
     for (int i = 0; i < 64; ++i) txb_case(i);
 }
 
+/* ---- rgb2yuv ---- */
+
+static void print_plane(const char * name, const uint8_t * plane, uint32_t row_bytes, uint32_t width, uint32_t height,
+                        int wide)
+{
+    printf(", \"%s\": [", name);
+    for (uint32_t y = 0; y < height; ++y) {
+        for (uint32_t x = 0; x < width; ++x) {
+            const uint8_t * at = plane + (size_t)y * row_bytes;
+            int value = wide ? ((const uint16_t *)at)[x] : at[x];
+            printf(x == 0 && y == 0 ? "%d" : ", %d", value);
+        }
+    }
+    printf("]");
+}
+
+static int rgb2yuv_case(int index, int matrix, int full_range, int depth, int layout)
+{
+    static const avifPixelFormat formats[] = { AVIF_PIXEL_FORMAT_YUV400, AVIF_PIXEL_FORMAT_YUV420,
+                                               AVIF_PIXEL_FORMAT_YUV422, AVIF_PIXEL_FORMAT_YUV444 };
+    const uint32_t width = 17, height = 9;
+    const int rgb_depth = depth == 8 ? 8 : 16;
+    const int max = (1 << rgb_depth) - 1;
+    avifImage * image = avifImageCreate(width, height, (uint32_t)depth, formats[layout]);
+    if (!image) {
+        fprintf(stderr, "av1_vectors: avifImageCreate failed in rgb2yuv case %d\n", index);
+        exit(1);
+    }
+    image->matrixCoefficients = (avifMatrixCoefficients)matrix;
+    image->yuvRange = full_range ? AVIF_RANGE_FULL : AVIF_RANGE_LIMITED;
+    avifRGBImage rgb;
+    avifRGBImageSetDefaults(&rgb, image);
+    rgb.depth = (uint32_t)rgb_depth;
+    rgb.format = layout == MONO ? AVIF_RGB_FORMAT_GRAY : AVIF_RGB_FORMAT_RGBA;
+    rgb.chromaDownsampling = AVIF_CHROMA_DOWNSAMPLING_AVERAGE;
+    rgb.avoidLibYUV = AVIF_TRUE;
+    if (avifRGBImageAllocatePixels(&rgb) != AVIF_RESULT_OK) {
+        fprintf(stderr, "av1_vectors: avifRGBImageAllocatePixels failed in rgb2yuv case %d\n", index);
+        exit(1);
+    }
+    const uint32_t channels = layout == MONO ? 1 : 4;
+    seed(7000 + (uint64_t)index);
+    printf(index ? ",\n{\"in\": " : "\n{\"in\": ");
+    printf("{\"matrix\": %d, \"range\": \"%s\", \"depth\": %d, \"layout\": \"%s\", \"rgb_depth\": %d, \"width\": %u, "
+           "\"height\": %u, \"pixels\": [", matrix, full_range ? "full" : "limited", depth, layout_names[layout],
+           rgb_depth, width, height);
+    for (uint32_t y = 0; y < height; ++y) {
+        for (uint32_t x = 0; x < width * channels; ++x) {
+            uint32_t pick = next(8);
+            int value = pick == 0 ? 0 : pick == 1 ? max : (int)next((uint32_t)max + 1);
+            uint8_t * row = rgb.pixels + (size_t)y * rgb.rowBytes;
+            if (rgb_depth > 8) {
+                ((uint16_t *)row)[x] = (uint16_t)value;
+            } else {
+                row[x] = (uint8_t)value;
+            }
+            printf(x == 0 && y == 0 ? "%d" : ", %d", value);
+        }
+    }
+    printf("]}, \"out\": {\"layout\": \"%s\"", layout_names[layout]);
+    avifResult result = avifImageRGBToYUV(image, &rgb);
+    if (result != AVIF_RESULT_OK) {
+        fprintf(stderr, "av1_vectors: avifImageRGBToYUV failed in rgb2yuv case %d: %s\n", index, avifResultToString(result));
+        exit(1);
+    }
+    const int wide = depth > 8;
+    print_plane("y", image->yuvPlanes[AVIF_CHAN_Y], image->yuvRowBytes[AVIF_CHAN_Y], width, height, wide);
+    if (layout != MONO) {
+        const uint32_t cw = layout == Y444 ? width : (width + 1) / 2;
+        const uint32_t ch = layout == Y420 ? (height + 1) / 2 : height;
+        print_plane("u", image->yuvPlanes[AVIF_CHAN_U], image->yuvRowBytes[AVIF_CHAN_U], cw, ch, wide);
+        print_plane("v", image->yuvPlanes[AVIF_CHAN_V], image->yuvRowBytes[AVIF_CHAN_V], cw, ch, wide);
+        print_plane("a", image->alphaPlane, image->alphaRowBytes, width, height, wide);
+    }
+    printf("}}");
+    avifRGBImageFreePixels(&rgb);
+    avifImageDestroy(image);
+    return index + 1;
+}
+
+static void rgb2yuv(void)
+{
+    static const int matrices[] = { 6, 1, 9, 0 };
+    static const int layouts[] = { Y420, Y422, Y444, MONO };
+    int index = 0;
+    for (int m = 0; m < 4; ++m) {
+        for (int range = 1; range >= 0; --range) {
+            for (int depth = 8; depth <= 12; depth += 2) {
+                for (int l = 0; l < 4; ++l) {
+                    if (matrices[m] == 0 && (layouts[l] == Y420 || layouts[l] == Y422)) continue;
+                    index = rgb2yuv_case(index, matrices[m], range, depth, layouts[l]);
+                }
+            }
+        }
+    }
+}
+
 int main(int argc, char ** argv)
 {
     static const struct {
         const char * name;
         void (*run)(void);
     } kernels[] = { { "entenc", entenc }, { "obu-header", obu_header }, { "speed-features", speed_features },
-                    { "txb", txb } };
+                    { "txb", txb }, { "rgb2yuv", rgb2yuv } };
     for (size_t i = 0; argc == 2 && i < sizeof(kernels) / sizeof(kernels[0]); ++i) {
         if (strcmp(argv[1], kernels[i].name) == 0) {
             int version = aom_codec_version();
@@ -510,6 +614,6 @@ int main(int argc, char ** argv)
             return 0;
         }
     }
-    fprintf(stderr, "usage: av1_vectors entenc|obu-header|speed-features|txb\n");
+    fprintf(stderr, "usage: av1_vectors entenc|obu-header|speed-features|txb|rgb2yuv\n");
     return 2;
 }

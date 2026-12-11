@@ -57,7 +57,8 @@ public sealed record AvifEncoderOptions : EncoderOptions
     }
 
     /// <summary>
-    /// The coded bit depth, 8, 10 or 12, or null (the default): 8 for 8-bit input and 10 for 16-bit input.
+    /// The coded bit depth, 8, 10 or 12, or null (the default): 8 for 8-bit input and 10 for 16-bit input. 8-bit input
+    /// is coded at 8 bits whatever this says.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is not 8, 10 or 12.</exception>
     public int? BitDepth

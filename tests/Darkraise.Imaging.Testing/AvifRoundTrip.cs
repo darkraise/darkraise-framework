@@ -8,35 +8,54 @@ namespace Darkraise.Imaging.Testing;
 public sealed record AvifRoundTripOutput(byte[] File, byte[] Y4m);
 
 /// <summary>
-/// Drives the AVIF encoder's picture seam for tools/conformance/avif-encode-host, which reaches no internals: an
-/// 8-bit picture in the coded layout, whose samples come from a function of plane, x and y.
+/// Drives the AVIF encoder's picture seam for tools/conformance/avif-encode-host, which reaches no internals: a
+/// picture in the coded layout and depth, whose samples come from a function of plane, x and y.
 /// </summary>
 public static class AvifRoundTrip
 {
     /// <summary>Encodes one still and returns the file and its reconstruction in avif_reference's y4m form.</summary>
     /// <param name="width">The picture's width.</param>
     /// <param name="height">The picture's height.</param>
-    /// <param name="layout">"mono", "420" or "444".</param>
+    /// <param name="layout">"mono", "420", "422" or "444".</param>
     /// <param name="qIndex">The base qindex, 1 to 255.</param>
-    /// <param name="sample">The 8-bit sample of a plane (0 Y, 1 Cb, 2 Cr) at x and y in that plane.</param>
-    public static AvifRoundTripOutput Encode(int width, int height, string layout, int qIndex, Func<int, int, int, int> sample)
+    /// <param name="bitDepth">The coded bit depth, 8, 10 or 12.</param>
+    /// <param name="sample">The sample of a plane (0 Y, 1 Cb, 2 Cr) at x and y in that plane, clamped to the depth.</param>
+    public static AvifRoundTripOutput Encode(
+        int width,
+        int height,
+        string layout,
+        int qIndex,
+        int bitDepth,
+        Func<int, int, int, int> sample
+    )
     {
         ArgumentNullException.ThrowIfNull(sample);
-        (Av1ChromaLayout coded, int subX, int subY, string tag) = layout switch
+        (Av1ChromaLayout coded, int subX, int subY) = layout switch
         {
-            "mono" => (Av1ChromaLayout.Mono, 0, 0, "Cmono XYSCSS=400"),
-            "420" => (Av1ChromaLayout.Y420, 1, 1, "C420jpeg XYSCSS=420JPEG"),
-            "444" => (Av1ChromaLayout.Y444, 0, 0, "C444 XYSCSS=444"),
+            "mono" => (Av1ChromaLayout.Mono, 0, 0),
+            "420" => (Av1ChromaLayout.Y420, 1, 1),
+            "422" => (Av1ChromaLayout.Y422, 1, 0),
+            "444" => (Av1ChromaLayout.Y444, 0, 0),
             _ => throw new ArgumentException($"Unknown layout '{layout}'.", nameof(layout)),
         };
+        string tag = (bitDepth, coded) switch
+        {
+            (8, Av1ChromaLayout.Mono) => "Cmono XYSCSS=400",
+            (10 or 12, Av1ChromaLayout.Mono) => $"Cmono{bitDepth} XYSCSS=400",
+            (8, Av1ChromaLayout.Y420) => "C420jpeg XYSCSS=420JPEG",
+            (8, _) => $"C{layout} XYSCSS={layout}",
+            (10 or 12, _) => $"C{layout}p{bitDepth} XYSCSS={layout}P{bitDepth}",
+            _ => throw new ArgumentException($"Unknown bit depth {bitDepth}.", nameof(bitDepth)),
+        };
+        int maximum = (1 << bitDepth) - 1;
 
         Av1Plane Plane(int index, int w, int h)
         {
-            var plane = new Av1Plane(w, h, 8);
+            var plane = new Av1Plane(w, h, bitDepth);
             for (int y = 0; y < h; y++)
             {
                 for (int x = 0; x < w; x++)
-                    plane.Samples[y * w + x] = (ushort)Math.Clamp(sample(index, x, y), 0, 255);
+                    plane.Samples[y * w + x] = (ushort)Math.Clamp(sample(index, x, y), 0, maximum);
             }
 
             return plane;
@@ -48,7 +67,12 @@ public static class AvifRoundTrip
             coded == Av1ChromaLayout.Mono
                 ? new Av1Picture(Plane(0, width, height), null, null, coded)
                 : new Av1Picture(Plane(0, width, height), Plane(1, cw, ch), Plane(2, cw, ch), coded);
-        var settings = new Av1EncodeSettings { BaseQIndex = qIndex, Layout = coded };
+        var settings = new Av1EncodeSettings
+        {
+            BaseQIndex = qIndex,
+            Layout = coded,
+            BitDepth = bitDepth,
+        };
         AvifEncodeResult result = AvifCodec.EncodeForTest(picture, settings, CancellationToken.None);
 
         using var y4m = new MemoryStream();
@@ -61,7 +85,11 @@ public static class AvifRoundTrip
                 if (plane is null)
                     continue;
                 foreach (ushort value in plane.Samples)
+                {
                     y4m.WriteByte((byte)value);
+                    if (bitDepth > 8)
+                        y4m.WriteByte((byte)(value >> 8));
+                }
             }
         }
 
