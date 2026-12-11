@@ -373,6 +373,24 @@ public class ThumbnailGrid : Control, IScrollable, IFrameTickable
         Invalidate();
     }
 
+    /// <summary>
+    /// Asks each realised cell for its label, detail and glyph again, keeping its thumbnail: for text that changed after
+    /// the cells were shown.
+    /// </summary>
+    public void RefreshText()
+    {
+        foreach ((int index, Cell cell) in _cells)
+        {
+            cell.Label = ItemLabel?.Invoke(index) ?? "";
+            cell.Detail = ItemDetail?.Invoke(index);
+            cell.Glyph = ItemGlyph?.Invoke(index);
+            cell.DetailWidth = -1;
+        }
+
+        SyncTooltip();
+        Invalidate();
+    }
+
     /// <summary>Scrolls an item into view.</summary>
     public void EnsureVisible(int index)
     {
@@ -645,10 +663,10 @@ public class ThumbnailGrid : Control, IScrollable, IFrameTickable
 
     private sealed class Cell : IDisposable
     {
-        public string Label { get; init; } = "";
-        public string? Detail { get; init; }
+        public string Label { get; set; } = "";
+        public string? Detail { get; set; }
         public int DetailWidth { get; set; } = -1;
-        public IconKind? Glyph { get; init; }
+        public IconKind? Glyph { get; set; }
         public byte[]? Pixels { get; set; }
         public int PixelWidth { get; set; }
         public int PixelHeight { get; set; }
