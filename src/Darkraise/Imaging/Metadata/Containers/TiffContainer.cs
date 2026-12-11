@@ -1,4 +1,6 @@
+using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Metadata.Exif;
+using Darkraise.Imaging.Metadata.Iptc;
 using Darkraise.IO;
 
 namespace Darkraise.Imaging.Metadata.Containers;
@@ -16,6 +18,21 @@ internal sealed class TiffContainer : IMetadataContainer
     internal const ushort JpgFromRaw = 0x002E;
 
     private const ushort JpegTables = 0x015B;
+
+    private const ushort IptcResource = 0x0404;
+
+    private const ushort IptcDigestResource = 0x0425;
+
+    // IFD0's text tags that Remove(Exif) takes with the Exif IFD.
+    private static readonly ushort[] DescriptiveTags =
+    [
+        ExifTags.ImageDescription,
+        ExifTags.Software,
+        ExifTags.DateTime,
+        ExifTags.Artist,
+        ExifTags.HostComputer,
+        ExifTags.Copyright,
+    ];
 
     // Tags that describe or point at an IFD's image data rather than the photograph: ToBlocks leaves them out.
     private static readonly HashSet<ushort> ImageDataTags =
@@ -87,6 +104,9 @@ internal sealed class TiffContainer : IMetadataContainer
         return collector.Scan(Id, new TiffScan(exif, embedded));
     }
 
+    // Append-only (spec §4, TiffAppendWriter): the edited EXIF directories, and IFD0's block tags for XMP, IPTC and ICC.
+    // An RW2 whose camera EXIF is in its JpgFromRaw JPEG takes an EXIF edit there: the JPEG is rewritten through the
+    // JPEG rewrite and appended as tag 0x002E's new value.
     public MakerNoteOutcome? Rewrite(
         ContainerScan scan,
         ResolvedEdit edit,
@@ -94,7 +114,247 @@ internal sealed class TiffContainer : IMetadataContainer
         MetadataWriteOptions options,
         List<MetadataWarning> warnings,
         CancellationToken cancellationToken
-    ) => throw new NotSupportedException("Rewriting TIFF metadata is not supported yet.");
+    )
+    {
+        var state = (TiffScan)scan.State!;
+        var file =
+            state.FileExif
+            ?? throw new MalformedFileException("The TIFF's IFD0 did not parse, so its metadata is not rewritten.");
+        var source = scan.Source;
+        var target = file;
+        MakerNoteOutcome? outcome = null;
+        bool camera = scan.Set.Exif is { } model && !ReferenceEquals(model, file);
+        if (camera && edit.Exif.Action != BlockAction.Keep)
+        {
+            (target, outcome) = RewriteCamera(scan.Set.Exif!, file, edit.Exif, source, options, warnings, cancellationToken);
+        }
+        else if (edit.Exif.Action == BlockAction.Replace)
+        {
+            target = edit.Exif.Value!;
+            outcome = target.MakerNote is null ? null : MakerNoteOutcome.Kept;
+        }
+        else if (edit.Exif.Action == BlockAction.Remove)
+        {
+            target = Strip(file);
+        }
+
+        target = WithBlocks(target, file, edit, source, options, warnings);
+        TiffAppendWriter.Write(source, file, target, output, options.Limits, warnings, cancellationToken);
+        return outcome;
+    }
+
+    // Removing EXIF from a file whose IFD0 is also the image's directory: the Exif, GPS and Interop IFDs (the maker
+    // note with them) and IFD0's descriptive text tags go; the image-structure, raw and block tags stay.
+    private static ExifData Strip(ExifData exif)
+    {
+        var stripped = exif.Without(ExifIfdKind.Ifd0, ExifTags.ExifIfd).Without(ExifIfdKind.Ifd0, ExifTags.GpsIfd);
+        foreach (ushort tag in DescriptiveTags)
+        {
+            stripped = stripped.Without(ExifIfdKind.Ifd0, tag);
+        }
+
+        return stripped;
+    }
+
+    // The RW2 edit: what the edit changed in the read model (the camera EXIF filled by the raw IFDs) is applied to the
+    // camera EXIF, and its removals to the raw IFDs too, so a removed value is in neither; the rewritten JPEG becomes
+    // the new value of tag 0x002E.
+    private static (ExifData File, MakerNoteOutcome? Outcome) RewriteCamera(
+        ExifData model,
+        ExifData file,
+        BlockChange<ExifData> change,
+        IByteSource source,
+        MetadataWriteOptions options,
+        List<MetadataWarning> warnings,
+        CancellationToken cancellationToken
+    )
+    {
+        var jpg = file.Ifd0.Find(JpgFromRaw)!;
+        var jpeg = MetadataReader.Container("jpeg");
+        using var slice = new SliceSource(source, jpg.ValueOffset, (long)jpg.Count);
+        var inner = jpeg.Read(slice, new MetadataReadOptions { Limits = options.Limits }, cancellationToken);
+        if (inner.HasContainerWarning || inner.Set.Exif is not { } cameraExif)
+        {
+            throw new MalformedFileException(
+                $"The RW2's JpgFromRaw at {jpg.ValueOffset} does not read cleanly, so its camera EXIF is not rewritten."
+            );
+        }
+
+        ExifData? newCamera = null;
+        var newFile = file;
+        if (change.Action == BlockAction.Replace)
+        {
+            newCamera = Apply(model, change.Value!, cameraExif, removalsOnly: false);
+            newFile = Apply(model, change.Value!, file, removalsOnly: true);
+        }
+        else
+        {
+            newFile = Strip(file);
+        }
+
+        var cameraEdit = new ResolvedEdit(
+            new BlockChange<ExifData>(change.Action, newCamera),
+            new BlockChange<XmpPacket>(BlockAction.Keep, null),
+            new BlockChange<IptcData>(BlockAction.Keep, null),
+            new BlockChange<byte[]>(BlockAction.Keep, null),
+            new BlockChange<byte[]>(BlockAction.Keep, null),
+            0,
+            []
+        );
+        using var rewritten = new MemoryStream();
+        var outcome = jpeg.Rewrite(inner, cameraEdit, rewritten, options, warnings, cancellationToken);
+        if (rewritten.Length > uint.MaxValue)
+        {
+            throw new ImageLimitExceededException(
+                $"The rewritten JpgFromRaw takes {rewritten.Length} bytes, more than a TIFF entry counts."
+            );
+        }
+
+        byte[] bytes = rewritten.ToArray();
+        var entry = ExifEntry.Create(JpgFromRaw, jpg.Type, (uint)bytes.Length, bytes, jpg.LittleEndian);
+        return (newFile.With(ExifIfdKind.Ifd0, entry), outcome);
+    }
+
+    // The difference between two read models, entry by entry, applied to another block: every entry after holds that
+    // before did not (unless removalsOnly), and every tag before held that after does not hold.
+    private static ExifData Apply(ExifData before, ExifData after, ExifData onto, bool removalsOnly)
+    {
+        foreach (
+            var kind in (ReadOnlySpan<ExifIfdKind>)
+                [ExifIfdKind.Ifd0, ExifIfdKind.Ifd1, ExifIfdKind.Exif, ExifIfdKind.Gps, ExifIfdKind.Interop]
+        )
+        {
+            var old = Directory(before, kind);
+            var now = Directory(after, kind);
+            if (ReferenceEquals(old, now))
+            {
+                continue;
+            }
+
+            if (!removalsOnly && now is not null)
+            {
+                foreach (var entry in now.Entries)
+                {
+                    if (!ReferenceEquals(entry, old?.Find(entry.Tag)))
+                    {
+                        onto = onto.With(kind, entry);
+                    }
+                }
+            }
+
+            foreach (var entry in old?.Entries ?? [])
+            {
+                if (now?.Find(entry.Tag) is null)
+                {
+                    onto = onto.Without(kind, entry.Tag);
+                }
+            }
+        }
+
+        return onto;
+    }
+
+    private static ExifDirectory? Directory(ExifData exif, ExifIfdKind kind) =>
+        kind switch
+        {
+            ExifIfdKind.Ifd0 => exif.Ifd0,
+            ExifIfdKind.Ifd1 => exif.Ifd1,
+            ExifIfdKind.Exif => exif.ExifIfd,
+            ExifIfdKind.Gps => exif.Gps,
+            _ => exif.Interop,
+        };
+
+    // IFD0's block tags after the edit: XMP (700, BYTE), ICC (34675, UNDEFINED) and IPTC-IIM (33723, LONG, zero-padded as
+    // TIFF writers store it; ExifTool calls any other type non-standard). A
+    // Photoshop IRB (34377) holding the IPTC resource or its digest gets the new IPTC and digest, or loses both; an
+    // IRB that does not read is dropped with a warning when the edit touches IPTC.
+    private static ExifData WithBlocks(
+        ExifData target,
+        ExifData file,
+        ResolvedEdit edit,
+        IByteSource source,
+        MetadataWriteOptions options,
+        List<MetadataWarning> warnings
+    )
+    {
+        bool little = target.ByteOrder == ExifByteOrder.LittleEndian;
+        target = Block(target, ExifTags.Xmp, 1, edit.Xmp.Action, edit.Xmp.Value?.ToBytes(), little);
+        target = Block(target, ExifTags.IccProfile, 7, edit.Icc.Action, edit.Icc.Value, little);
+        if (edit.Iptc.Action == BlockAction.Keep)
+        {
+            return target;
+        }
+
+        byte[]? iim = edit.Iptc.Value?.ToBytes();
+        byte[]? padded = iim is null ? null : [.. iim, .. new byte[(4 - (iim.Length % 4)) % 4]];
+        target = Block(target, ExifTags.Iptc, 4, edit.Iptc.Action, padded, little);
+        if (file.Ifd0.Find(ExifTags.PhotoshopResources) is not { } stored)
+        {
+            return target;
+        }
+
+        IrbBlock irb;
+        try
+        {
+            if (stored.IsDeferred && stored.Count > (ulong)options.Limits.MaxBlockBytes)
+            {
+                throw new ImageLimitExceededException(
+                    $"The Photoshop resources take {stored.Count} bytes, past MaxBlockBytes ({options.Limits.MaxBlockBytes})."
+                );
+            }
+
+            irb = IrbBlock.Parse(stored.ReadValue(source));
+        }
+        catch (Exception e) when (e is MalformedFileException or ImageLimitExceededException)
+        {
+            warnings.Add(
+                new MetadataWarning(
+                    MetadataWarningKind.Iptc,
+                    stored.ValueOffset,
+                    e.GetType().Name,
+                    $"The Photoshop resources (tag 34377) do not read, so the IPTC edit drops them: {e.Message}"
+                )
+            );
+            return target.Without(ExifIfdKind.Ifd0, ExifTags.PhotoshopResources);
+        }
+
+        bool hadIptc = irb.Get(IptcResource) is not null;
+        if (!hadIptc && irb.Get(IptcDigestResource) is null)
+        {
+            return target;
+        }
+
+        irb = irb.Without(IptcResource).Without(IptcDigestResource);
+        if (iim is not null && hadIptc)
+        {
+            irb = irb.With(IptcResource, iim).With(IptcDigestResource, IrbBlock.Digest(iim));
+        }
+
+        byte[] bytes = irb.ToBytes();
+        return bytes.Length == 0
+            ? target.Without(ExifIfdKind.Ifd0, ExifTags.PhotoshopResources)
+            : target.With(
+                ExifIfdKind.Ifd0,
+                ExifEntry.Create(
+                    ExifTags.PhotoshopResources,
+                    stored.Type is 1 or 7 ? stored.Type : (ushort)7,
+                    (uint)bytes.Length,
+                    bytes,
+                    little
+                )
+            );
+    }
+
+    private static ExifData Block(ExifData target, ushort tag, ushort type, BlockAction action, byte[]? bytes, bool little) =>
+        action switch
+        {
+            BlockAction.Replace => target.With(
+                ExifIfdKind.Ifd0,
+                ExifEntry.Create(tag, type, (uint)(bytes!.Length / (type == 4 ? 4 : 1)), bytes, little)
+            ),
+            BlockAction.Remove => target.Without(ExifIfdKind.Ifd0, tag),
+            _ => target,
+        };
 
     // The EXIF block ToBlocks carries for a TIFF-family or CR3 source (spec §2 (b), (c)): IFD0 without the image-data
     // and block tags and the SubIFDs, the Exif, GPS and Interop IFDs, never IFD1, laid out under a new base. A deferred
