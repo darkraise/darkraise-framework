@@ -107,7 +107,8 @@ public sealed class PortingGuideTests
     {
         PortingGuide guide = CommittedGuide();
 
-        string text = File.ReadAllText(Path.Combine(CallSiteCensus.RepositoryRoot(), "src", "Darkraise", "Data", "PORTING.md"));
+        string text = File.ReadAllText(Path.Combine(CallSiteCensus.RepositoryRoot(), "src", "Darkraise", "Data", "PORTING.md"))
+            .ReplaceLineEndings("\n");
         int differs = text.IndexOf("\n## Behaviour that differs\n", StringComparison.Ordinal);
         int tables = text.IndexOf("\n## API tables\n", StringComparison.Ordinal);
         int mysql = differs < 0 ? -1 : text.IndexOf("\n### MySQL\n", differs, StringComparison.Ordinal);
