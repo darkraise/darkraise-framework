@@ -32,9 +32,9 @@ SCENE_STEPS = (
 )
 REFUSAL_IF = (
     "${{ inputs.windows || inputs.macos || inputs.corpus || inputs.references != '' || inputs.bench"
-    " || inputs.fuzz != '' || inputs.aot }}"
+    " || inputs.fuzz != '' || inputs.aot || inputs.captures != '' }}"
 )
-REFUSAL_ERROR = "::error::scenes runs alone: unset windows, macos, corpus, references, bench, fuzz and aot"
+REFUSAL_ERROR = "::error::scenes runs alone: unset windows, macos, corpus, references, bench, fuzz, aot and captures"
 ARGS_ENV = "SCENES_ARGS: ${{ inputs.scenes_args }}"
 ARGS_PATTERN = "^([a-z0-9][a-z0-9-]*(,[a-z0-9][a-z0-9-]*)*)?( ?--frames [0-9]+)?$"
 
@@ -800,10 +800,11 @@ class ScenesWorkflowTests(unittest.TestCase):
         self.assertFalse(eval_condition(condition, "workflow_dispatch", fuzz="decode"))
         self.assertFalse(eval_condition(condition, "workflow_dispatch", references="png"))
         for name in ("windows", "macos", "corpus", "bench", "aot"):
-            self.assertTrue(eval_condition(REFUSAL_IF, "workflow_dispatch", references="", fuzz="", **{name: True}), name)
-        self.assertTrue(eval_condition(REFUSAL_IF, "workflow_dispatch", references="png", fuzz=""))
-        self.assertTrue(eval_condition(REFUSAL_IF, "workflow_dispatch", references="", fuzz="decode"))
-        self.assertFalse(eval_condition(REFUSAL_IF, "workflow_dispatch", references="", fuzz="", scenes=True))
+            self.assertTrue(eval_condition(REFUSAL_IF, "workflow_dispatch", references="", fuzz="", captures="", **{name: True}), name)
+        self.assertTrue(eval_condition(REFUSAL_IF, "workflow_dispatch", references="png", fuzz="", captures=""))
+        self.assertTrue(eval_condition(REFUSAL_IF, "workflow_dispatch", references="", fuzz="decode", captures=""))
+        self.assertTrue(eval_condition(REFUSAL_IF, "workflow_dispatch", references="", fuzz="", captures="Card"))
+        self.assertFalse(eval_condition(REFUSAL_IF, "workflow_dispatch", references="", fuzz="", captures="", scenes=True))
 
     def step_named(self, name):
         named = [step for step in self.steps if step[0].strip() == f"- name: {name}"]
@@ -938,7 +939,7 @@ class ScenesWorkflowTests(unittest.TestCase):
     def test_bench_and_fuzz_refuse_a_scenes_dispatch(self):
         bench = steps(self.ci["bench"])[0]
         refusal = next(line.strip()[len("if: "):] for line in bench if line.strip().startswith("if: "))
-        self.assertTrue(eval_condition(refusal, "workflow_dispatch", references="", fuzz="", scenes=True))
+        self.assertTrue(eval_condition(refusal, "workflow_dispatch", references="", fuzz="", captures="", scenes=True))
         self.assertRegex(step_script(bench), r"::error::bench runs alone: unset .*\bscenes\b")
         fuzz = steps(self.ci["fuzz"])[0]
         combined = next(line for line in fuzz if line.strip().startswith("COMBINED:"))
