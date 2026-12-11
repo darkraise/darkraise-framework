@@ -12,7 +12,7 @@ namespace Darkraise.Imaging.Codecs.WebP;
 /// as straight <see cref="PixelFormat.Rgba8"/> at the canvas size, and writes lossy, lossy with alpha, lossless and
 /// animated files with ICC, EXIF and XMP metadata, byte-identical to libwebp 1.6.0.
 /// </summary>
-public sealed class WebPCodec : IImageCodec
+public sealed class WebPCodec : IImageCodec, IPushEncodingCodec
 {
     private static readonly ImageFormatInfo Info = new("webp", "WebP", ["image/webp"], [".webp"]);
 
@@ -367,162 +367,12 @@ public sealed class WebPCodec : IImageCodec
         ArgumentNullException.ThrowIfNull(frames);
         ArgumentNullException.ThrowIfNull(output);
         ArgumentNullException.ThrowIfNull(options);
-        WebPEncoderOptions webp = options as WebPEncoderOptions ?? new WebPEncoderOptions { Metadata = options.Metadata };
-        List<PulledFrame> pulled = Pull(frames, cancellationToken);
-        // Frame 0's orientation is written into the EXIF (ExifOrientation.Stamp, as PngCodec writes it); ICC, EXIF or
-        // XMP sends the file through libwebpmux's assembly, IPTC has no WebP chunk.
-        ImageMetadata? metadata = webp.Metadata;
-        PulledFrame frame = pulled[0];
-        byte[]? exif = ExifOrientation.Stamp(metadata?.Exif, frame.Orientation) is { Length: > 0 } stamped ? stamped : null;
-        ImageMetadata? chunks =
-            metadata?.IccProfile is not null || metadata?.Xmp is not null || exif is not null
-                ? new ImageMetadata(metadata?.IccProfile, exif, metadata?.Xmp)
-                : null;
-        if (pulled.Count >= 2)
-        {
-            EncodeAnimation(pulled, webp, output, chunks, cancellationToken);
-            return;
-        }
-
-        byte[] image;
-        byte[] alph = [];
-        if (webp.Lossless)
-        {
-            image = Vp8LEncoder.Encode(ToArgb(frame.Rgba), frame.Width, frame.Height, webp, false, cancellationToken);
-        }
-        else
-        {
-            WebPPicture picture = WebPPicture.FromArgb(ToArgb(frame.Rgba), frame.Width, frame.Height, webp.Exact);
-            // VP8EncStartAlpha runs before the coding loops; has_alpha is WebPPictureHasTransparency of the YUVA picture.
-            if (picture.A is not null && picture.HasTransparency())
-                alph = WebPAlphaEncoder.Encode(picture.A, frame.Width, frame.Height, webp, cancellationToken);
-            image = Vp8Encoder.Encode(picture, webp, cancellationToken);
-        }
-        if (chunks is null)
-            output.Write(WebPSimpleWriter.Write(image, webp.Lossless, alph, frame.Width, frame.Height));
-        else
-            WebPMuxWriter.WriteStill(output, image, webp.Lossless, alph, frame.Width, frame.Height, chunks);
-    }
-
-    // The reference's animation: WebPAnimEncoder with WebPAnimEncoderOptionsInit's kmin and kmax (DisableKeyframes)
-    // unless MaxKeyframeDistance sets them, frame k added at the sum of the delays before it and the end at the sum
-    // of all of them, then WebPAnimEncoderAssemble and, with metadata, libwebpmux's reassembly.
-    private static void EncodeAnimation(
-        List<PulledFrame> pulled,
-        WebPEncoderOptions webp,
-        Stream output,
-        ImageMetadata? chunks,
-        CancellationToken cancellationToken
-    )
-    {
-        int kmax = int.MaxValue;
-        int kmin = kmax - 1;
-        int distance = webp.MaxKeyframeDistance;
-        if (distance == 1)
-        {
-            kmax = 1;
-        }
-        else if (distance >= 2)
-        {
-            kmax = distance;
-            kmin = distance - 1;
-        }
-
-        int width = pulled[0].Width,
-            height = pulled[0].Height;
-        var encoder = new WebPAnimEncoder(width, height, kmin, kmax);
-        int timestamp = 0;
-        foreach (PulledFrame frame in pulled)
-        {
-            encoder.Add(ToArgb(frame.Rgba), timestamp, webp, cancellationToken);
-            timestamp = unchecked(timestamp + frame.DelayMs);
-        }
-        encoder.AddEnd(timestamp);
-        IReadOnlyList<WebPEncodedFrame> encoded = encoder.Assemble(cancellationToken);
-        WebPMuxWriter.WriteAnimation(output, encoded, width, height, webp.LoopCount, chunks);
-    }
-
-    // The largest side a VP8 or VP8L bitstream and a VP8X canvas share (14 bits), and the largest ANMF duration.
-    private const int MaxEncodeSide = 16383;
-    private const long MaxDelayMs = 16_777_215;
-
-    // A pulled frame: an owned Rgba8 copy of its pixels, the format it came in, its delay and its orientation.
-    private sealed record PulledFrame(byte[] Rgba, int Width, int Height, PixelFormat Source, int DelayMs, int Orientation);
-
-    // Checks every frame against spec §5 Errors and copies it; the caller's buffer is never kept.
-    private static List<PulledFrame> Pull(IEnumerable<EncodeFrame> frames, CancellationToken ct)
-    {
-        var pulled = new List<PulledFrame>();
+        using var session = new WebPPushSession(output, options, nameof(frames), cancellationToken);
         foreach (EncodeFrame frame in frames)
-        {
-            ct.ThrowIfCancellationRequested();
-            ArgumentNullException.ThrowIfNull(frame, nameof(frames));
-            PixelBuffer buffer = frame.Buffer;
-            PixelFormat format = buffer.Format;
-            if (format != PixelFormat.Rgba8 && format != PixelFormat.Bgra8)
-                throw new ArgumentException($"WebP encodes Bgra8 or Rgba8, not {format}.", nameof(frames));
-            int width = buffer.Width,
-                height = buffer.Height;
-            if (pulled.Count == 0)
-            {
-                if (width > MaxEncodeSide || height > MaxEncodeSide)
-                    throw new ArgumentException(
-                        $"A WebP side must be at most {MaxEncodeSide} pixels, not {width}x{height}.",
-                        nameof(frames)
-                    );
-            }
-            else if (width != pulled[0].Width || height != pulled[0].Height || format != pulled[0].Source)
-            {
-                throw new ArgumentException(
-                    $"Every frame must be {pulled[0].Width}x{pulled[0].Height} {pulled[0].Source}, not {width}x{height} {format}.",
-                    nameof(frames)
-                );
-            }
-
-            if (frame.Delay < TimeSpan.Zero || frame.Delay.Ticks / TimeSpan.TicksPerMillisecond > MaxDelayMs)
-                throw new ArgumentException(
-                    $"A WebP frame delay must be 0 to {MaxDelayMs} ms, not {frame.Delay.TotalMilliseconds} ms.",
-                    nameof(frames)
-                );
-            pulled.Add(Copy(buffer, (int)(frame.Delay.Ticks / TimeSpan.TicksPerMillisecond)));
-        }
-
-        if (pulled.Count == 0)
-            throw new ArgumentException("There is no frame to encode.", nameof(frames));
-        return pulled;
+            session.Add(frame);
+        session.Finish();
     }
 
-    // Copies a frame into an owned Rgba8 buffer, swapping red and blue for Bgra8.
-    private static PulledFrame Copy(PixelBuffer buffer, int delayMs)
-    {
-        int width = buffer.Width,
-            height = buffer.Height;
-        bool bgra = buffer.Format == PixelFormat.Bgra8;
-        var rgba = new byte[(long)width * height * 4];
-        for (int y = 0; y < height; y++)
-        {
-            ReadOnlySpan<byte> row = buffer.GetRow(0, y)[..(width * 4)];
-            Span<byte> target = rgba.AsSpan(y * width * 4, width * 4);
-            row.CopyTo(target);
-            if (bgra)
-            {
-                for (int o = 0; o < target.Length; o += 4)
-                    (target[o], target[o + 2]) = (target[o + 2], target[o]);
-            }
-        }
-
-        return new PulledFrame(rgba, width, height, buffer.Format, delayMs, buffer.Orientation);
-    }
-
-    // WebPPictureImportRGBA into use_argb: one 0xAARRGGBB word per pixel.
-    private static uint[] ToArgb(byte[] rgba)
-    {
-        var argb = new uint[rgba.Length / 4];
-        for (int i = 0; i < argb.Length; i++)
-        {
-            int o = 4 * i;
-            argb[i] = (uint)rgba[o + 3] << 24 | (uint)rgba[o] << 16 | (uint)rgba[o + 1] << 8 | rgba[o + 2];
-        }
-        return argb;
-    }
+    IPushEncodeSession IPushEncodingCodec.BeginPush(Stream output, EncoderOptions options, CancellationToken cancellationToken) =>
+        new WebPPushSession(output, options, "frame", cancellationToken);
 }
