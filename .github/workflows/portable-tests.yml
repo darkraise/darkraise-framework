@@ -248,7 +248,9 @@ jobs:
           dotnet publish tests/Darkraise.Data.AotTests/Darkraise.Data.AotTests.csproj -c Release -r linux-x64 -p:DataDrivers=mysql -o "$RUNNER_TEMP/data-aot-mysql" -m:2
           cp tests/Darkraise.Data.AotTests/obj/Release/net10.0/linux-x64/native/darkraise-data-tests.map.xml "$RUNNER_TEMP/data-aot-mysql.map.xml"
 
-      # The trimmer drops a whole provider when no behaviour test references it, and the default build holds both.
+      # The trimmer drops a whole provider, driver included, when no behaviour test references it: the postgres build
+      # holds nothing of Darkraise.Data.{Drivers,Providers}.MySql, the mysql build nothing of their Postgres
+      # counterparts, and the default build holds both drivers and both providers.
       - name: Data driver selection
         if: ${{ !cancelled() && steps.data-aot-mysql.outcome == 'success' }}
         run: >-
