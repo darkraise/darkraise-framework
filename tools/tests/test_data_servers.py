@@ -1679,6 +1679,32 @@ class NativeMySqlTests(unittest.TestCase):
         self.assertIn("servers: mysql-8.4 reports version 8.4.12, expected 8.4.13", errors)
         self.assertFalse(os.path.exists(self.mysql))
 
+    def test_native_down_ends_no_process_that_reused_the_recorded_pid(self):
+        os.makedirs(self.mysql)
+        stranger = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+        self.addCleanup(stranger.wait)
+        self.addCleanup(stranger.kill)
+        with open(os.path.join(self.mysql, "darkraise-mysql.json"), "w", encoding="utf-8") as f:
+            json.dump({"pid": stranger.pid, "bin": "unused"}, f)
+
+        code, _, errors = self.main("native-down", "--out", self.out)
+
+        self.assertEqual(code, 0, errors)
+        self.assertIn(f"servers: PID {stranger.pid} is no longer the mysqld of {self.mysql}; nothing ended", errors)
+        self.assertIsNone(stranger.poll())
+        self.assertFalse(os.path.exists(self.mysql))
+
+    def test_native_down_keeps_a_directory_whose_record_is_unreadable(self):
+        os.makedirs(self.mysql)
+        with open(os.path.join(self.mysql, "darkraise-mysql.json"), "w", encoding="utf-8") as f:
+            f.write('{"pid": 12')
+
+        code, _, errors = self.main("native-down", "--out", self.out)
+
+        self.assertEqual(code, 1)
+        self.assertIn(f"servers: cannot read darkraise-mysql.json; kept {self.mysql}, whose mysqld may still run", errors)
+        self.assertTrue(os.path.exists(self.mysql))
+
     def test_database_absent_reads_a_native_server(self):
         self.assertEqual(self.native_up()[0], 0)
         self.addCleanup(self.main, "native-down", "--out", self.out)
