@@ -98,6 +98,7 @@ public static class MetadataWriter
         return new MetadataWriteResult
         {
             BlocksWritten = Written(resolved),
+            BlocksMapped = resolved.Mapped,
             UnplacedProperties = resolved.Unplaced,
             MakerNote = makerNote,
             ReplacedBlocks = resolved.Replaced,
@@ -217,6 +218,7 @@ public static class MetadataWriter
     {
         private readonly Dictionary<MetadataKinds, BlockAction> _actions = [];
         private readonly List<string> _unplaced = [];
+        private MetadataKinds _mapped;
         private ExifData? _exif = set.Exif;
         private XmpPacket? _xmp = set.Xmp;
         private IptcData? _iptc = set.Iptc;
@@ -317,7 +319,8 @@ public static class MetadataWriter
                 Changed(MetadataKinds.Icc, _icc),
                 Changed(MetadataKinds.Thumbnail, _thumbnail),
                 _replaced,
-                _unplaced
+                _unplaced,
+                _mapped
             );
 
         private BlockChange<T> Changed<T>(MetadataKinds kind, T? value)
@@ -340,7 +343,8 @@ public static class MetadataWriter
                 );
             }
 
-            var kinds = MwgWriter.Kinds(o.Slot, capabilities, _iptc is not null || unreadable.ContainsKey(MetadataKinds.Iptc));
+            bool hasIptc = _iptc is not null || unreadable.ContainsKey(MetadataKinds.Iptc);
+            var kinds = MwgWriter.Kinds(o.Slot, capabilities, hasIptc);
             if (kinds == 0)
             {
                 if (!_unplaced.Contains(o.Slot.Property))
@@ -350,6 +354,10 @@ public static class MetadataWriter
 
                 return;
             }
+
+            // Kinds the property belongs in that the container cannot hold; IPTC absent from the source is not
+            // written by rule, not for want of a place.
+            _mapped |= MwgWriter.Kinds(o.Slot, ~capabilities, hasIptc);
 
             foreach (var kind in BlockKinds)
             {

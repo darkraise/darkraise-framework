@@ -102,6 +102,8 @@ public sealed class MwgWriteTests
 
         MetadataSet after = Read(output);
         Assert.Empty(result.UnplacedProperties);
+        var held = before.Iptc is null ? ~MetadataKinds.Iptc : ~MetadataKinds.None;
+        Assert.Equal(slot.Kinds & ~capabilities & held, result.BlocksMapped);
         using IByteSource values = ByteSource.FromMemory(output);
         if (slot.Exif.Count > 0 && (capabilities & MetadataKinds.Exif) != 0)
         {

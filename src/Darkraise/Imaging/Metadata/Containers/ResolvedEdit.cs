@@ -11,8 +11,8 @@ internal enum BlockAction
 internal readonly record struct BlockChange<T>(BlockAction Action, T? Value)
     where T : class;
 
-// A MetadataEdit resolved against a scan: one change per block kind, the kinds replaced although unreadable, and the
-// typed properties no block of the target could hold.
+// A MetadataEdit resolved against a scan: one change per block kind, the kinds replaced although unreadable, the
+// typed properties no block of the target could hold, and the kinds whose typed values went to another kind instead.
 internal sealed record ResolvedEdit(
     BlockChange<ExifData> Exif,
     BlockChange<XmpPacket> Xmp,
@@ -20,5 +20,6 @@ internal sealed record ResolvedEdit(
     BlockChange<byte[]> Icc,
     BlockChange<byte[]> Thumbnail,
     MetadataKinds Replaced,
-    IReadOnlyList<string> Unplaced
+    IReadOnlyList<string> Unplaced,
+    MetadataKinds Mapped = MetadataKinds.None
 );
