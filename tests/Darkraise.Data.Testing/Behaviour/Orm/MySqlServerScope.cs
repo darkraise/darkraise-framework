@@ -1,4 +1,5 @@
 #if DATA_DRIVER_MYSQL
+using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
 using System.Security.Cryptography;
 using Darkraise.Data.Drivers;
@@ -14,6 +15,10 @@ namespace Darkraise.Data.Testing.Behaviour.Orm;
 /// </summary>
 public sealed class MySqlServerScope : ServerScope
 {
+    // The drt_ databases this process has created on MySQL and not yet dropped: a leak check skips these, which tests
+    // running beside it still use.
+    private static readonly ConcurrentDictionary<string, byte> Created = new(StringComparer.Ordinal);
+
     private readonly DatabaseServer server;
     private readonly string database;
     private readonly MySqlSource source;
@@ -26,6 +31,13 @@ public sealed class MySqlServerScope : ServerScope
     }
 
     public override string Provider => "mysql";
+
+    internal static IReadOnlyCollection<string> Open => [.. Created.Keys];
+
+    // Called before the CREATE DATABASE, so a check never sees a database of this process it does not know.
+    internal static void Track(string database) => Created.TryAdd(database, 0);
+
+    internal static void Untrack(string database) => Created.TryRemove(database, out _);
 
     public override string DatabaseName => database;
 
@@ -50,12 +62,21 @@ public sealed class MySqlServerScope : ServerScope
         // BehaviourIsolationTests recognises a test database by the literal "drt_" prefix.
         string database = "drt_" + RandomNumberGenerator.GetHexString(16, lowercase: true);
         string collation = serverDefaultCollation ? "" : " COLLATE utf8mb4_0900_bin";
-        await HomeExecuteAsync(
-                server,
-                $"CREATE DATABASE `{database}` DEFAULT CHARACTER SET utf8mb4{collation}",
-                cancellationToken
-            )
-            .ConfigureAwait(false);
+        Track(database);
+        try
+        {
+            await HomeExecuteAsync(
+                    server,
+                    $"CREATE DATABASE `{database}` DEFAULT CHARACTER SET utf8mb4{collation}",
+                    cancellationToken
+                )
+                .ConfigureAwait(false);
+        }
+        catch
+        {
+            Untrack(database);
+            throw;
+        }
         return new MySqlServerScope(server, database);
     }
 
@@ -69,6 +90,7 @@ public sealed class MySqlServerScope : ServerScope
     {
         await source.DisposeAsync().ConfigureAwait(false);
         await HomeExecuteAsync(server, $"DROP DATABASE IF EXISTS `{database}`", CancellationToken.None).ConfigureAwait(false);
+        Untrack(database);
     }
 
     private MySqlSourceOptions SourceOptions(SourceSettings settings)
