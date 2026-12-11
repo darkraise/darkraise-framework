@@ -43,6 +43,28 @@ def ls_files(prefix):
     return [name for name in git("ls-files", "-z", "--", prefix).split("\0") if name]
 
 
+# The migration's own snapshot: later epics add and remove files in both projects, which are not the migration's.
+def ls_migrated(prefix):
+    return [name for name in git("ls-tree", "-r", "-z", "--name-only", MIGRATED, "--", prefix).split("\0") if name]
+
+
+def read_migrated(path):
+    return git("show", f"{MIGRATED}:{path}")
+
+
+# The suppressions the migration's NoWarn clause rules out: trim, AOT, reliability analysis and obsolete-platform ids. A
+# pragma or a SuppressMessage of another rule (CS0618 on an API obsolete by design) is not one. A pragma with no id
+# disables every warning, these included.
+FAMILIES = r"\b(?:IL\d{4}|AOT\d+|CA2\d{3}|SYSLIB\d+)\b"
+SUPPRESSION = re.compile(
+    rf"#pragma warning (?:disable|restore)(?:[ \t]*(?:$|//)|[^\n/]*{FAMILIES})"
+    rf"|(?:Unconditional)?SuppressMessage(?:Attribute)?\s*\([^)]*(?:\"(?:Trimming|AOT)\"|{FAMILIES})"
+    r"|<NoWarn>[^<]*\b(IL\d{4}|AOT\d+|CA2\d{3}|SYSLIB\d+)|TrimmerSingleWarn|<ILLinkTreatWarningsAsErrors>\s*false"
+    r"|TrimmerRootAssembly|IlcTrimMetadata|NoWarn=.*IL\d{4}",
+    re.MULTILINE,
+)
+
+
 def mem_available_kb():
     with open("/proc/meminfo") as handle:
         for line in handle:
@@ -109,7 +131,7 @@ class A4_TheXunitProjectKeepsOnlyWhatTheSpecNames(unittest.TestCase):
     ]  # fmt: skip
 
     def files(self):
-        return [name[len(ORIGIN) + 1 :] for name in ls_files(ORIGIN)]
+        return [name[len(ORIGIN) + 1 :] for name in ls_migrated(ORIGIN)]
 
     def test_A4_moved_areas_are_gone_from_the_xunit_project(self):
         left = [
@@ -122,7 +144,7 @@ class A4_TheXunitProjectKeepsOnlyWhatTheSpecNames(unittest.TestCase):
 
     def test_A4_questmodelcopy_exception_only_when_the_fallback_was_taken(self):
         stays = "Games/SpaceRanger/Quests/QuestModelCopyTests.cs" in self.files()
-        in_host = f"{HOST}/Games/SpaceRanger/Quests/QuestModelCopyTests.cs" in ls_files(HOST)
+        in_host = f"{HOST}/Games/SpaceRanger/Quests/QuestModelCopyTests.cs" in ls_migrated(HOST)
         self.assertNotEqual(stays, in_host, "the file must be on exactly one host")
         ids = [old for old, _ in kept() if "QuestModelCopyTests" in old]
         self.assertEqual(stays, bool(ids), "the kept-on-xunit file lists its ids exactly when the file stays")
@@ -155,7 +177,9 @@ class A4_TheXunitProjectKeepsOnlyWhatTheSpecNames(unittest.TestCase):
 
     def test_A4_a_test_that_checks_it_stays_in_the_suite(self):
         names = [f for f in self.files() if f.endswith(".cs")]
-        guards = [f for f in names if "ManualClockGuardTests.cs" in read(f"{ORIGIN}/{f}") and "Serialization" in read(f"{ORIGIN}/{f}")]
+        guards = [
+            f for f in names if "ManualClockGuardTests.cs" in (text := read_migrated(f"{ORIGIN}/{f}")) and "Serialization" in text
+        ]
         self.assertTrue(guards, "no xUnit test names both the root files and the moved folders")
 
 
@@ -186,18 +210,19 @@ class A7_MovedFilesDifferOnlyByTheNamedEdits(unittest.TestCase):
         self.assertGreater(len({i.split("[")[0].rsplit(".", 1)[0] for i in baseline()}), 200)
         self.assertGreater(len(self.cs_moves), 240)
         by_origin = {old for old, _ in self.moves}
+        at_end = set(ls_migrated(ORIGIN))
         gone = [
             f
             for f in git("ls-tree", "-r", "--name-only", BASE, "--", ORIGIN).splitlines()
             if f.endswith(".cs")
             and f not in by_origin
-            and not os.path.exists(os.path.join(ROOT, f))
+            and f not in at_end
             and not f.endswith("Portability/TimingTraitTests.cs")
         ]
         self.assertEqual([], gone, "a deleted xUnit file was not moved as a rename")
 
     def test_A7_no_moved_file_contains_the_text_xunit(self):
-        offenders = [new for _, new in self.cs_moves if "Xunit" in read(new)]
+        offenders = [new for _, new in self.cs_moves if "Xunit" in read_migrated(new)]
         self.assertEqual([], offenders)
 
     def test_A7_most_moved_files_differ_only_by_the_xunit_usings(self):
@@ -321,13 +346,22 @@ class A9_CiFrameworkSteps(unittest.TestCase):
 
 class A3_NoSuppressionInTheHost(unittest.TestCase):
     def test_A3_host_has_no_suppression(self):
-        pattern = re.compile(r"SuppressMessage|UnconditionalSuppressMessage|#pragma warning (disable|restore)|<NoWarn>[^<]*\b(IL\d{4}|AOT\d+|CA2\d{3}|SYSLIB\d+)|TrimmerSingleWarn|<ILLinkTreatWarningsAsErrors>\s*false|TrimmerRootAssembly|IlcTrimMetadata|NoWarn=.*IL\d{4}")
         offenders = []
         for name in ls_files(HOST):
             if name.endswith((".cs", ".csproj", ".props", ".targets")):
-                if pattern.search(read(name)):
+                if SUPPRESSION.search(read(name)):
                     offenders.append(name)
         self.assertEqual([], offenders)
+
+    def test_A3_the_guard_refuses_trim_aot_and_analysis_suppressions(self):
+        for text in (
+            "#pragma warning disable IL2026",
+            '[UnconditionalSuppressMessage("Trimming", "IL2026")]',
+            '[SuppressMessage("Reliability", "CA2000")]',
+            "#pragma warning disable SYSLIB0011",
+        ):
+            self.assertRegex(text, SUPPRESSION)
+        self.assertNotRegex("#pragma warning disable CS0618", SUPPRESSION)
 
     @unittest.skipUnless(HOSTS, "set ACCEPT_HOSTS=1")
     def test_A3_publish_linux_x64_has_no_trim_or_aot_warning(self):
