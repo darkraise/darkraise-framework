@@ -79,6 +79,29 @@ public static class QueryingValues
                 cancellation
             )
             .ConfigureAwait(false);
+        // Computed arguments take the function form, whose MySQL text writes an argument twice or out of order.
+        string bang = "!";
+        await SameIdsAsync(
+                p => (p.Name + bang).Contains(s, StringComparison.Ordinal),
+                patrons.Where(p => (p.Name + bang).Contains(s)),
+                "Contains over a computed text",
+                cancellation
+            )
+            .ConfigureAwait(false);
+        await SameIdsAsync(
+                p => (p.Name + bang).EndsWith(p.Name.ToLowerInvariant() + bang, StringComparison.Ordinal),
+                patrons.Where(p => (p.Name + bang).EndsWith(p.Name.ToLower() + bang)),
+                "EndsWith of a computed value",
+                cancellation
+            )
+            .ConfigureAwait(false);
+        await SameIdsAsync(
+                p => (bang + p.Name).StartsWith(bang + p.Name.ToUpperInvariant(), StringComparison.Ordinal),
+                patrons.Where(p => (bang + p.Name).StartsWith(bang + p.Name.ToUpper())),
+                "StartsWith of a computed value",
+                cancellation
+            )
+            .ConfigureAwait(false);
 
         QueryOracle.SameRows(
             Rows.Select(p => p.Name.Length),
