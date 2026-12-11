@@ -64,23 +64,33 @@ internal static class ExtendedXmp
             return (whole, [], "");
         }
 
-        // The largest properties move to the extension until the main packet, which names it, fits one segment.
+        // The largest properties move to the extension until the main packet, which names it, fits one segment. Moving
+        // one more never grows the main packet, so a binary search over the count finds the smallest cut that fits
+        // (all of them when none does) in log2(n) serializations.
         var stem = packet.Remove(XmpNoteNs, HasExtendedXmp);
         var order = stem
             .Properties.Select((property, index) => (property, index, size: XmpWriter.MeasureProperty(stem, property)))
             .OrderByDescending(p => p.size)
             .ThenBy(p => p.index)
+            .Select(p => p.property)
             .ToList();
-        var moved = new HashSet<XmpProperty>(ReferenceEqualityComparer.Instance);
         const string Placeholder = "00000000000000000000000000000000";
-        foreach (var (property, _, _) in order)
+        int low = Math.Min(1, order.Count);
+        int high = order.Count;
+        while (low < high)
         {
-            moved.Add(property);
-            if (Main(stem, moved, Placeholder).Length <= MaxMainBytes)
+            int middle = low + ((high - low) / 2);
+            if (Main(stem, First(order, middle), Placeholder).Length <= MaxMainBytes)
             {
-                break;
+                high = middle;
+            }
+            else
+            {
+                low = middle + 1;
             }
         }
+
+        var moved = First(order, low);
 
         var extensionPacket = stem.WithProperties([.. stem.Properties.Where(moved.Contains)]);
         byte[] extension = Encoding.UTF8.GetBytes(XmpWriter.Serialize(extensionPacket, extensionPacket.Properties, 0, false));
@@ -99,6 +109,9 @@ internal static class ExtendedXmp
 
         return (Main(stem, moved, guid), chunks, guid);
     }
+
+    private static HashSet<XmpProperty> First(List<XmpProperty> order, int count) =>
+        new(order.Take(count), ReferenceEqualityComparer.Instance);
 
     private static byte[] Main(XmpPacket stem, HashSet<XmpProperty> moved, string guid) =>
         stem.WithProperties([.. stem.Properties.Where(p => !moved.Contains(p))])
