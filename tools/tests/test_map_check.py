@@ -17,9 +17,11 @@ MAPPING = (
 )
 MYSQL = '<MethodWithGCInfo Name="Darkraise_Data_Drivers_MySql_MySqlSource___ctor" Length="96" />'
 MYSQL_PROTOCOL = '<MethodWithGCInfo Name="Darkraise_Data_Drivers_MySql_Protocol_PacketReader__ReadAsync" Length="40" />'
+MYSQL_PROVIDER = '<MethodWithGCInfo Name="Darkraise_Data_Providers_MySql_MySqlProvider___ctor" Length="48" />'
+MYSQL_DIALECT = '<MethodWithGCInfo Name="Darkraise_Data_Providers_MySql_MySqlSqlDialect__Quote" Length="56" />'
 POSTGRES_BUILD = (SUITE, CONTRACT, DRIVER, PROTOCOL, PROVIDER, MAPPING)
-MYSQL_BUILD = (SUITE, CONTRACT, MYSQL, MYSQL_PROTOCOL)
-DEFAULT_BUILD = POSTGRES_BUILD + (MYSQL, MYSQL_PROTOCOL)
+MYSQL_BUILD = (SUITE, CONTRACT, MYSQL, MYSQL_PROTOCOL, MYSQL_PROVIDER, MYSQL_DIALECT)
+DEFAULT_BUILD = POSTGRES_BUILD + (MYSQL, MYSQL_PROTOCOL, MYSQL_PROVIDER, MYSQL_DIALECT)
 
 
 def map_text(*nodes):
@@ -49,7 +51,11 @@ class MapCheckTests(unittest.TestCase):
         code, output = self.check()
         self.assertEqual(0, code, output)
         self.assertIn("driver selection: each build holds only its own driver", output)
-        self.assertIn("default: 2 PostgreSQL driver symbols, 2 PostgreSQL provider symbols, 2 MySQL driver symbols", output)
+        self.assertIn(
+            "default: 2 PostgreSQL driver symbols, 2 PostgreSQL provider symbols, 2 MySQL driver symbols,"
+            " 2 MySQL provider symbols",
+            output,
+        )
 
     def test_fails_vacuously_matching_maps(self):
         code, output = self.check(default=(SUITE, PROTOCOL, MYSQL_PROTOCOL), postgres=(SUITE,), mysql=(SUITE,))
@@ -69,6 +75,24 @@ class MapCheckTests(unittest.TestCase):
         code, output = self.check(default=(SUITE, DRIVER, MAPPING, MYSQL))
         self.assertEqual(1, code, output)
         self.assertIn("::error::driver selection: the default map holds no PostgresProvider", output)
+
+    def test_fails_when_the_default_build_holds_only_one_provider(self):
+        for default, missing in (
+            (POSTGRES_BUILD + (MYSQL, MYSQL_PROTOCOL), "MySqlProvider"),
+            ((SUITE, CONTRACT, DRIVER, PROTOCOL) + MYSQL_BUILD, "PostgresProvider"),
+        ):
+            with self.subTest(missing=missing):
+                code, output = self.check(default=default)
+                self.assertEqual(1, code, output)
+                self.assertIn(f"::error::driver selection: the default map holds no {missing}", output)
+                self.assertNotIn("each build holds only its own driver", output)
+
+    def test_fails_when_the_postgres_build_holds_the_mysql_provider(self):
+        code, output = self.check(postgres=POSTGRES_BUILD + (MYSQL_PROVIDER, MYSQL_DIALECT))
+        self.assertEqual(1, code, output)
+        self.assertIn("::error::driver selection: the postgres build holds 2 Darkraise_Data_Providers_MySql symbols", output)
+        self.assertIn("Darkraise_Data_Providers_MySql_MySqlProvider___ctor", output)
+        self.assertNotIn("Darkraise_Data_Drivers_MySql symbol", output)
 
     def test_fails_when_the_postgres_build_holds_the_mysql_driver(self):
         code, output = self.check(postgres=POSTGRES_BUILD + (MYSQL_PROTOCOL,))

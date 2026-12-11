@@ -295,11 +295,11 @@ class A16_NativeToolRefusals(unittest.TestCase):
         self.assertIn("postgres-99", result.stdout + result.stderr)
         self.assertEqual(result.stdout.strip(), "")
 
-    def test_A16_connection_exits_1_naming_the_id_for_a_non_postgresql_entry(self):
-        self._write_servers([self._entry("postgres-14", "postgres"), self._entry("mysql-8.4", "mysql")])
-        result = _servers("connection", "--out", self.out, "mysql-8.4")
+    def test_A16_connection_exits_1_naming_the_id_for_an_unsupported_entry(self):
+        self._write_servers([self._entry("postgres-14", "postgres"), self._entry("sqlserver-2022", "sqlserver")])
+        result = _servers("connection", "--out", self.out, "sqlserver-2022")
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-        self.assertIn("mysql-8.4", result.stdout + result.stderr)
+        self.assertIn("sqlserver-2022", result.stdout + result.stderr)
         self.assertEqual(result.stdout.strip(), "")
 
     def test_A16_connection_prints_the_keyword_string_for_a_postgresql_entry(self):

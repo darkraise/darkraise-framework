@@ -1,3 +1,6 @@
+using System.Reflection.Metadata;
+using System.Reflection.Metadata.Ecma335;
+using System.Reflection.PortableExecutable;
 using System.Text.RegularExpressions;
 using Darkraise.Data;
 using Darkraise.Tests.Testing.Census;
@@ -82,6 +85,93 @@ public sealed class SampleUsageTests
         );
 
         Assert.Empty(SampleUsage.Unoffered(SampleUsage.Read(SampleAssembly, typeof(DbContext).Assembly), guide));
+    }
+
+    [Fact]
+    public void Provider_switch()
+    {
+        // Guid Format is a MySQL keyword only: the PostgreSQL provider refuses the string, MySQL's tries the closed port.
+        const string Closed = "Server=127.0.0.1;Port=1;User ID=u;Password=secret-x;Database=d;Guid Format=Char36";
+        const string PostgresFailure = "FAIL schema: ArgumentException: ";
+        const string MySqlFailure = "FAIL schema: DatabaseConnectionException: ";
+        Dictionary<string, string?> clean = new()
+        {
+            ["DARKRAISE_SAMPLE_CONNECTION"] = null,
+            ["DARKRAISE_SAMPLE_PROVIDER"] = null,
+        };
+
+        Assert.StartsWith(PostgresFailure, SchemaFailure(RunSample(["--connection", Closed], clean)), StringComparison.Ordinal);
+        foreach (
+            string[] args in (string[][])
+                [
+                    ["--provider", "mysql", "--connection", Closed],
+                    ["--connection", Closed, "--provider", "mysql"],
+                ]
+        )
+            Assert.StartsWith(MySqlFailure, SchemaFailure(RunSample(args, clean)), StringComparison.Ordinal);
+        Dictionary<string, string?> variables = new(clean)
+        {
+            ["DARKRAISE_SAMPLE_CONNECTION"] = Closed,
+            ["DARKRAISE_SAMPLE_PROVIDER"] = "mysql",
+        };
+        Assert.StartsWith(MySqlFailure, SchemaFailure(RunSample([], variables)), StringComparison.Ordinal);
+        Assert.StartsWith(
+            PostgresFailure,
+            SchemaFailure(RunSample(["--provider", "postgres"], variables)),
+            StringComparison.Ordinal
+        );
+
+        foreach (string provider in (string[])["sqlite", "MySQL", ""])
+        {
+            FixtureResult byOption = RunSample(["--provider", provider, "--connection", Closed], clean);
+            Assert.Equal(2, byOption.ExitCode);
+            Assert.Contains("usage: darkraise-data-sample", byOption.Error, StringComparison.Ordinal);
+            FixtureResult byVariable = RunSample(
+                [],
+                new Dictionary<string, string?>(variables) { ["DARKRAISE_SAMPLE_PROVIDER"] = provider }
+            );
+            Assert.Equal(2, byVariable.ExitCode);
+            Assert.Contains("usage: darkraise-data-sample", byVariable.Error, StringComparison.Ordinal);
+        }
+        Assert.Equal(2, RunSample(["--provider", "mysql", "--provider", "mysql", "--connection", Closed], clean).ExitCode);
+
+        // Each raw SQL text is compiled once with PostgreSQL's double quotes and once with MySQL's backticks.
+        IReadOnlyList<string> sql =
+        [
+            .. UserStrings(SampleAssembly).Where(text => text.Contains(" books", StringComparison.Ordinal)),
+        ];
+        string[] postgres = [.. sql.Where(text => text.Contains('"', StringComparison.Ordinal))];
+        string[] mysql = [.. sql.Where(text => text.Contains('`', StringComparison.Ordinal))];
+        Assert.Equal(3, postgres.Length);
+        Assert.Equal(
+            postgres.Select(text => text.Replace('"', '`')).Order(StringComparer.Ordinal),
+            mysql.Order(StringComparer.Ordinal)
+        );
+    }
+
+    private static FixtureResult RunSample(string[] args, IReadOnlyDictionary<string, string?> environment) =>
+        PlatformFixture.RunProcess("dotnet", [SampleAssembly, .. args], TimeSpan.FromSeconds(60), environment: environment);
+
+    private static string SchemaFailure(FixtureResult result)
+    {
+        Assert.Equal(1, result.ExitCode);
+        string line = Assert.Single(
+            result.Output.Split('\n'),
+            line => line.StartsWith("FAIL schema: ", StringComparison.Ordinal)
+        );
+        Assert.DoesNotContain("secret-x", result.Output + result.Error, StringComparison.Ordinal);
+        return line;
+    }
+
+    private static List<string> UserStrings(string assemblyPath)
+    {
+        using FileStream file = File.OpenRead(assemblyPath);
+        using PEReader pe = new(file);
+        MetadataReader metadata = pe.GetMetadataReader();
+        List<string> strings = [];
+        for (UserStringHandle handle = MetadataTokens.UserStringHandle(1); !handle.IsNil; handle = metadata.GetNextHandle(handle))
+            strings.Add(metadata.GetUserString(handle));
+        return strings;
     }
 
     [Fact]

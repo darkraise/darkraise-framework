@@ -12,6 +12,9 @@ internal enum StatementForm
     Update,
     Delete,
     SelectByKey,
+
+    /// <summary>The select that reads a written row's values back, keyed by the columns it reads.</summary>
+    ReadBack,
 }
 
 /// <summary>
