@@ -23,7 +23,7 @@
 | 16 | SchemaManager's some-tables-exist message lists dialect-quoted names (Existing: "Loan", "Shelf") | - | - | open | - |
 | 17 | SchemaManager throws the database-name refusal alone, before the K15 checks run | - | - | open | - |
 | 18 | SchemaManager's maintenance! and database! depend on an unstated invariant of RunAsync | - | - | open | - |
-| 19 | K15's messages hard-code "over PostgreSQL's 63" in the provider-neutral root | - | - | open | Task 17 parked: correct while PostgreSQL is the only provider; the provider epics 20 to 25 own the rewording |
+| 19 | K15's messages hard-code "over PostgreSQL's 63" in the provider-neutral root | - | - | done | epic data-mysql-provider Task 5/18: the messages name the provider's own limit (PostgreSQL's 63 bytes, MySQL's 64 characters) |
 | 20 | Task 2 parked cv-1: discarded script rows bounded by DatabaseLimits | - | - | deferred | ruling: met, MessageReader.CheckHeader caps before the body is read; no change |
 | 21 | Task 2 parked cv-2: pruning and MinimumSize after ClearIdle | - | - | deferred | ruling: met, nothing reopens connections to the minimum; no change |
 | 22 | Task 2 parked cv-3: no warnings.sh or csharpier run quoted | - | - | deferred | ruling: met, a TreatWarningsAsErrors build has nothing for warnings.sh to report; no change |

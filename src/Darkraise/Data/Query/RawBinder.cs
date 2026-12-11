@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using Darkraise.Data.Drivers;
+using Darkraise.Data.Sql;
 
 namespace Darkraise.Data.Query;
 
@@ -9,10 +10,11 @@ namespace Darkraise.Data.Query;
 /// element's columns to the reader's ordinals by exact, case-sensitive name. Shapers stay ordinal-fixed and shared; the
 /// binder keeps the shaper of the last layout it saw and replaces it, never changes it, when the layout changes.
 /// </summary>
+/// <param name="dialect">The provider's dialect, whose quoting a missing column's advice writes.</param>
 /// <param name="columnNames">The element's columns, in the order its projection reads them (ordinal 0 first).</param>
 /// <param name="createShaper">The shaper reading column <c>i</c> at the reader's ordinal <c>ordinals[i]</c>.</param>
 [Experimental("DRDATA001")]
-internal sealed class RawBinder(string[] columnNames, Func<int[], object> createShaper)
+internal sealed class RawBinder(SqlDialect dialect, string[] columnNames, Func<int[], object> createShaper)
 {
     private Layout? last;
 
@@ -72,7 +74,9 @@ internal sealed class RawBinder(string[] columnNames, Func<int[], object> create
             ordinals[i] = found.TryGetValue(name, out int ordinal)
                 ? ordinal
                 : throw new InvalidOperationException(
-                    $"The result has no column named {name}; PostgreSQL folds an unquoted alias to lower case, so write AS \"{name}\"."
+                    dialect.FoldsUnquotedAliases
+                        ? $"The result has no column named {name}; {dialect.ProductName} folds an unquoted alias to lower case, so write AS {dialect.Quote(name)}."
+                        : $"The result has no column named {name}; select it with AS {dialect.Quote(name)}, in the same case."
                 );
         }
         return ordinals;
