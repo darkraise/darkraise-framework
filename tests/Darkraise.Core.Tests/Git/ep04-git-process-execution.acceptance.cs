@@ -1139,6 +1139,8 @@ public sealed class Ep04GitProcessExecutionAcceptanceTests : IDisposable
         }
         finally
         {
+            // A timed-out outer run would otherwise leave cat-file waiting on its input for the rest of the process.
+            input.Release();
             Trace.Listeners.Remove(listener);
         }
 
