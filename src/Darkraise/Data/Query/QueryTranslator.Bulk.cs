@@ -91,7 +91,7 @@ internal static partial class QueryTranslator
             // A counter the save bumps is bumped by a bulk update too, after every other setter, which reads the old value
             // (spec §3.7).
             if (target.Type.RowVersion is { IsClientBumped: true } version)
-                setters.Add(Bump(version, (SqlColumnRef)target.Columns[version.Index]));
+                setters.Add(Bump(target.Type, version, (SqlColumnRef)target.Columns[version.Index]));
             return translated with
             {
                 Update = new UpdateExpression(table.Table, table.Alias, setters) { Predicate = select.Predicate },
@@ -176,7 +176,13 @@ internal static partial class QueryTranslator
                 }
             }
             var rebinding = new Rebinding(select.Source!, own);
-            SqlSetter[] bound = [.. setters.Select(setter => setter with { Value = rebinding.Value(setter.Value) })];
+            List<SqlSetter> bound = [.. setters.Select(setter => setter with { Value = rebinding.Value(setter.Value) })];
+            // The counter is bumped from the target's own row, as in the direct form (spec §3.7).
+            if (target.Type.RowVersion is { IsClientBumped: true } version)
+            {
+                var column = new SqlColumnRef(KeyedTarget, version.Column, version.Kind, version.StoreType, false);
+                bound.Add(Bump(target.Type, version, column));
+            }
 
             List<SqlProjection> columns = [];
             IReadOnlyList<SqlKeyPair> pairs = Keys(target, columns);
@@ -217,7 +223,7 @@ internal static partial class QueryTranslator
         }
 
         // CASE WHEN v = 4294967295 THEN 0 ELSE v + 1 END: the counter's next value, wrapping as an int unsigned must.
-        private static SqlSetter Bump(RuntimeProperty version, SqlColumnRef column)
+        private static SqlSetter Bump(RuntimeEntityType entity, RuntimeProperty version, SqlColumnRef column)
         {
             string type = version.StoreType;
             var wraps = new SqlBinary(
@@ -231,7 +237,8 @@ internal static partial class QueryTranslator
             var next = new SqlBinary(SqlOperator.Add, column, new SqlLiteral(SqlLiteralKind.One), version.Kind, type, false);
             return new SqlSetter(
                 new SqlColumn(version.Column, type, version.Kind),
-                new SqlCase([new SqlWhen(wraps, new SqlLiteral(SqlLiteralKind.Zero))], next, version.Kind, type, false)
+                new SqlCase([new SqlWhen(wraps, new SqlLiteral(SqlLiteralKind.Zero))], next, version.Kind, type, false),
+                entity.DisplayName + "." + version.Name
             );
         }
 
@@ -255,7 +262,16 @@ internal static partial class QueryTranslator
             RuntimeProperty written = target.Type.Properties[index];
             string qualified = target.Type.DisplayName + "." + written.Name;
             if (written.IsRowVersion)
-                throw new InvalidOperationException(qualified + " is the row version, which the database writes.");
+            {
+                throw new InvalidOperationException(
+                    qualified
+                        + (
+                            written.IsClientBumped
+                                ? " is the row version, which every update bumps."
+                                : " is the row version, which the database writes."
+                        )
+                );
+            }
             if (!set.Add(written))
                 throw new InvalidOperationException("ExecuteUpdateAsync sets " + qualified + " more than once.");
 
@@ -274,7 +290,7 @@ internal static partial class QueryTranslator
                 node => Bind(node, parameter),
                 (node, absent) => EntityTest(node, parameter, absent)
             );
-            return new SqlSetter(new SqlColumn(written.Column, written.StoreType, written.Kind), assigned.Sql);
+            return new SqlSetter(new SqlColumn(written.Column, written.StoreType, written.Kind), assigned.Sql, qualified);
         }
     }
 

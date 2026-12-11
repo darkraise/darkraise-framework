@@ -41,6 +41,9 @@ public static class BehaviourSuite
         Neutral(
             Behaviour.Orm.LinqQueriesServerAcceptance.a21_a_query_in_a_user_transaction_sees_the_rows_the_transaction_inserted
         ),
+        Neutral(Behaviour.Orm.BulkStatements.Chained_setters),
+        Neutral(Behaviour.Orm.BulkStatements.Self_read_beside_others),
+        Neutral(Behaviour.Orm.BulkStatements.Keyed_self_read_and_joined_column),
 #endif
 #if DATA_DRIVER_POSTGRES
         Test(Connecting.Opens_from_options_string_and_uri, "postgres"),

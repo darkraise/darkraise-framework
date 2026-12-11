@@ -18,9 +18,9 @@ public sealed class DialectHookTests
         ];
         SqlSetter[] setters =
         [
-            new(columns[0], new SqlParameter(new ParameterKey(0, 0), ScalarKind.Decimal, "numeric", false)),
-            new(columns[1], new SqlColumnRef("a", columns[2].Name, ScalarKind.Int32, "integer", false)),
-            new(columns[2], new SqlParameter(new ParameterKey(1, 0), ScalarKind.Int32, "integer", false)),
+            new(columns[0], new SqlParameter(new ParameterKey(0, 0), ScalarKind.Decimal, "numeric", false), "Account.Balance"),
+            new(columns[1], new SqlColumnRef("a", columns[2].Name, ScalarKind.Int32, "integer", false), "Account.Note"),
+            new(columns[2], new SqlParameter(new ParameterKey(1, 0), ScalarKind.Int32, "integer", false), "Account.Status"),
         ];
         var update = new UpdateExpression(new SqlTable(null, "Accounts"), "a", setters);
 
