@@ -16,6 +16,8 @@ public sealed class AssetCatalog : IDisposable
     private static readonly TimeSpan MaxWatchDebounce = TimeSpan.FromMilliseconds(int.MaxValue);
 
     private readonly HashSet<string> _ignored;
+    private readonly HashSet<string> _unityIgnored;
+    private readonly Func<string, IByteSource> _open;
     private readonly AssetClassifier _classifier;
 
     // Held by whatever replaces _snapshot, so two scans cannot each build on the same old one.
@@ -47,11 +49,13 @@ public sealed class AssetCatalog : IDisposable
         {
             AssetEntry[]? indexed = AssetIndex.TryRead(_indexPath, root);
             if (indexed is not null)
-                _snapshot = new AssetSnapshot(indexed);
+                _snapshot = Snapshot(indexed);
             _indexIsStale = indexed is null;
         }
 
         _ignored = new HashSet<string>(options.IgnoredFolderNames, StringComparer.OrdinalIgnoreCase);
+        _unityIgnored = new HashSet<string>(options.UnityIgnoredFolderNames, StringComparer.OrdinalIgnoreCase);
+        _open = options.OpenSource;
         _classifier = new AssetClassifier(options.Codecs ?? CodecRegistry.CreateDefault(), options.OpenSource);
     }
 
@@ -59,10 +63,16 @@ public sealed class AssetCatalog : IDisposable
     public string Root { get; }
 
     /// <summary>
-    /// Every file under <see cref="Root"/> outside the ignored folders, ordered by file name and then by
-    /// <see cref="AssetEntry.RelativePath"/>, both without case.
+    /// Every file under <see cref="Root"/> outside the ignored folders, but for the <c>.meta</c> files of Unity projects,
+    /// ordered by file name and then by <see cref="AssetEntry.RelativePath"/>, both without case.
     /// </summary>
     public IReadOnlyList<AssetEntry> Entries => _snapshot.Entries;
+
+    /// <summary>
+    /// The roots of the Unity projects found, as paths below <see cref="Root"/> (empty for <see cref="Root"/> itself), in
+    /// ordinal order: each a folder holding <c>Assets</c> and <c>ProjectSettings/ProjectVersion.txt</c>.
+    /// </summary>
+    public IReadOnlyList<string> UnityProjects => _snapshot.UnityProjects;
 
     /// <summary>
     /// Raised on a thread-pool thread after <see cref="Entries"/> changed, by <see cref="RefreshAsync"/> or by a change
@@ -153,6 +163,16 @@ public sealed class AssetCatalog : IDisposable
     /// <exception cref="UnauthorizedAccessException">The index cannot be written; <see cref="Entries"/> is up to date all the same.</exception>
     public Task RefreshAsync(IProgress<AssetScanProgress>? progress = null, CancellationToken cancellationToken = default) =>
         Task.Run(() => Mutate(() => Refresh(progress, cancellationToken)), cancellationToken);
+
+    /// <summary>
+    /// The asset whose <see cref="AssetEntry.UnityGuid"/> is <paramref name="guid"/>, compared without case; of two assets
+    /// sharing it, the first by relative path. Null when no asset has it. Safe to call on any thread.
+    /// </summary>
+    public AssetEntry? FindByGuid(string guid)
+    {
+        ArgumentNullException.ThrowIfNull(guid);
+        return _snapshot.FindByGuid(guid);
+    }
 
     /// <summary>Lists the entries that pass <paramref name="query"/>'s filters, in its order. Safe to call on any thread.</summary>
     /// <param name="query">The filters and the order.</param>
@@ -458,7 +478,7 @@ public sealed class AssetCatalog : IDisposable
         if (replaced.Count == 0)
             return;
 
-        AssetEntry[] current = _snapshot.Entries;
+        AssetEntry[] current = _snapshot.All;
         var known = new Dictionary<string, AssetEntry>(StringComparer.Ordinal);
         HashSet<string>.AlternateLookup<ReadOnlySpan<char>> inFolders = folders.GetAlternateLookup<ReadOnlySpan<char>>();
         HashSet<string>.AlternateLookup<ReadOnlySpan<char>> inReplaced = replaced.GetAlternateLookup<ReadOnlySpan<char>>();
@@ -479,7 +499,7 @@ public sealed class AssetCatalog : IDisposable
             return;
 
         AssetEntry[] read = Read([.. unread.Values], 0, null, CancellationToken.None);
-        _snapshot = new AssetSnapshot(AssetOrder.Merge(current, stale, read));
+        _snapshot = Snapshot(AssetOrder.Merge(current, stale, read));
         _indexIsStale = true;
 
         void Visit(string folder, string relativeFolder)
@@ -487,7 +507,7 @@ public sealed class AssetCatalog : IDisposable
             bool listsFiles = folders.Contains(relativeFolder);
             foreach ((string name, bool isFolder, long length, DateTime lastWriteTimeUtc) in ListOne(folder))
             {
-                if (isFolder ? ignored.Contains(name) : !listsFiles)
+                if (isFolder ? ignored.Contains(name) || IsUnityIgnored(folder, name) : !listsFiles)
                     continue;
 
                 string path = Path.Join(folder, name);
@@ -528,11 +548,41 @@ public sealed class AssetCatalog : IDisposable
         HashSet<string>.AlternateLookup<ReadOnlySpan<char>> ignored = _ignored.GetAlternateLookup<ReadOnlySpan<char>>();
         foreach (Range part in relativeFolder.AsSpan().Split('/'))
         {
-            if (ignored.Contains(relativeFolder.AsSpan(part)))
+            ReadOnlySpan<char> name = relativeFolder.AsSpan(part);
+            if (ignored.Contains(name))
+                return true;
+            string parent = Path.Join(Root, relativeFolder.AsSpan(0, Math.Max(part.Start.Value - 1, 0)));
+            if (IsUnityIgnored(parent, name))
                 return true;
         }
 
         return false;
+    }
+
+    // One of the Unity folders, directly under a Unity project's root.
+    private bool IsUnityIgnored(ReadOnlySpan<char> parent, ReadOnlySpan<char> name) =>
+        _unityIgnored.GetAlternateLookup<ReadOnlySpan<char>>().Contains(name) && UnityMeta.IsProjectRoot(parent.ToString());
+
+    // The Unity projects are the folders, among those the listing holds a project version for, that still hold Assets.
+    private AssetSnapshot Snapshot(AssetEntry[] all)
+    {
+        const string Marker = "ProjectSettings/ProjectVersion.txt";
+        var projects = new List<string>();
+        foreach (AssetEntry entry in all)
+        {
+            string path = entry.RelativePath;
+            if (!path.EndsWith(Marker, StringComparison.OrdinalIgnoreCase))
+                continue;
+            int length = path.Length - Marker.Length;
+            if (length > 0 && path[length - 1] != '/')
+                continue;
+            string project = path[..Math.Max(length - 1, 0)];
+            if (Directory.Exists(Path.Join(Root, project, "Assets")))
+                projects.Add(project);
+        }
+
+        projects.Sort(StringComparer.Ordinal);
+        return new AssetSnapshot(all, [.. projects]);
     }
 
     private static bool IsAtOrBelow(ReadOnlySpan<char> relativePath, HashSet<string>.AlternateLookup<ReadOnlySpan<char>> paths)
@@ -594,7 +644,7 @@ public sealed class AssetCatalog : IDisposable
         if (!Directory.Exists(Root))
             throw new DirectoryNotFoundException($"The folder '{Root}' does not exist.");
 
-        AssetEntry[] current = _snapshot.Entries;
+        AssetEntry[] current = _snapshot.All;
         var known = new Dictionary<string, AssetEntry>(current.Length, StringComparer.Ordinal);
         foreach (AssetEntry entry in current)
             known[entry.RelativePath] = entry;
@@ -618,7 +668,7 @@ public sealed class AssetCatalog : IDisposable
         AssetEntry[] read = Read(unread, found, progress, cancellationToken);
         if (stale.Count > 0 || read.Length > 0)
         {
-            _snapshot = new AssetSnapshot(AssetOrder.Merge(current, stale, read));
+            _snapshot = Snapshot(AssetOrder.Merge(current, stale, read));
             _indexIsStale = true;
         }
 
@@ -629,7 +679,7 @@ public sealed class AssetCatalog : IDisposable
     {
         if (_indexPath is null || !_indexIsStale)
             return;
-        AssetIndex.Write(_indexPath, Root, _snapshot.Entries);
+        AssetIndex.Write(_indexPath, Root, _snapshot.All);
         _indexIsStale = false;
     }
 
@@ -654,7 +704,8 @@ public sealed class AssetCatalog : IDisposable
         )
         {
             ShouldIncludePredicate = (ref FileSystemEntry entry) => !entry.IsDirectory,
-            ShouldRecursePredicate = (ref FileSystemEntry entry) => !ignored.Contains(entry.FileName),
+            ShouldRecursePredicate = (ref FileSystemEntry entry) =>
+                !ignored.Contains(entry.FileName) && !IsUnityIgnored(entry.Directory, entry.FileName),
         };
     }
 
@@ -682,12 +733,28 @@ public sealed class AssetCatalog : IDisposable
             index =>
             {
                 FoundFile file = files[index];
-                (AssetKind kind, int width, int height) = _classifier.Classify(file.Path, file.Length, cancellationToken);
-                entries[index] = new AssetEntry(file.Path, file.RelativePath, kind, file.Length, file.LastWriteTimeUtc)
+                if (UnityMeta.IsMeta(file.Path))
                 {
-                    Width = width,
-                    Height = height,
-                };
+                    entries[index] = new AssetEntry(
+                        file.Path,
+                        file.RelativePath,
+                        AssetKind.Other,
+                        file.Length,
+                        file.LastWriteTimeUtc
+                    )
+                    {
+                        MetaGuid = UnityMeta.ReadGuid(_open, file.Path),
+                    };
+                }
+                else
+                {
+                    (AssetKind kind, int width, int height) = _classifier.Classify(file.Path, file.Length, cancellationToken);
+                    entries[index] = new AssetEntry(file.Path, file.RelativePath, kind, file.Length, file.LastWriteTimeUtc)
+                    {
+                        Width = width,
+                        Height = height,
+                    };
+                }
                 if (progress is null)
                     return;
 
