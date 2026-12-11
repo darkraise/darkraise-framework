@@ -46,8 +46,15 @@ public static class FileDialogs
         Window owner,
         string? initialDir = null,
         DialogPresentation presentation = DialogPresentation.Window,
-        string? title = null,
         CancellationToken cancellationToken = default
+    ) => OpenFolderAsync(owner, initialDir, presentation, "Select folder", cancellationToken);
+
+    public static Task<string?> OpenFolderAsync(
+        Window owner,
+        string? initialDir,
+        DialogPresentation presentation,
+        string? title,
+        CancellationToken cancellationToken
     ) => Show(owner, FileBrowserMode.Folder, title ?? "Select folder", null, initialDir, null, presentation, cancellationToken);
 
     /// <summary>
