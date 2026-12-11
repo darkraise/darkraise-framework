@@ -57,6 +57,44 @@ public sealed class TiffRewriteTests
         Assert.Equal(before.Xmp!.ToBytes(), after.Xmp!.ToBytes());
     }
 
+    // BigTIFF: 8-byte offsets, a 16-bit-count-free table of 20-byte entries, and the IFD0 pointer at byte 8.
+    [Fact]
+    public void Append_only_bigtiff()
+    {
+        byte[] source = CaseBytes("bigtiff-tile-tables");
+        Assert.Equal(43, U16(source, 2));
+        byte[] artist = Encoding.ASCII.GetBytes("An artist name longer than the eight bytes a BigTIFF entry holds inline\0");
+        var edit = new MetadataEdit().SetExifEntry(ExifIfdKind.Ifd0, ExifTags.Artist, 2, (uint)artist.Length, artist);
+
+        byte[] output = Rewrite(source, edit);
+
+        Assert.Equal(43, U16(output, 2));
+        ulong ifd0 = U64(source, 8);
+        ulong newIfd0 = U64(output, 8);
+        Assert.True(newIfd0 >= (ulong)source.Length, $"The new IFD0 at {newIfd0} is inside the {source.Length}-byte source.");
+        var oldTable = BigTable(source, ifd0);
+        var allowed = new List<(long, long)> { (8, 16), oldTable };
+        if (BigValue(source, ifd0, ExifTags.Artist) is { } oldArtist)
+        {
+            allowed.Add(oldArtist);
+            AssertZeros(output, oldArtist);
+        }
+
+        AssertOnlyZeroedOrAllowed(source, output, allowed);
+        AssertZeros(output, oldTable);
+
+        MetadataSet before = Read(source);
+        MetadataSet after = Read(output);
+        Assert.True(after.Exif!.Ifd0.Find(ExifTags.Artist)!.TryGetAscii(out string text));
+        Assert.Equal("An artist name longer than the eight bytes a BigTIFF entry holds inline", text);
+        using IByteSource sourceBytes = ByteSource.FromMemory(source);
+        using IByteSource outputBytes = ByteSource.FromMemory(output);
+        Assert.Equal(
+            before.Exif!.Ifd0.Find(ExifTags.TileOffsets)!.ReadValue(sourceBytes),
+            after.Exif.Ifd0.Find(ExifTags.TileOffsets)!.ReadValue(outputBytes)
+        );
+    }
+
     [Theory]
     [InlineData("tiff-full")]
     [InlineData("dng-trimmed")]
@@ -380,6 +418,32 @@ public sealed class TiffRewriteTests
         Assert.Equal(0xDA, jpeg[at + 1]);
         return at;
     }
+
+    // A BigTIFF IFD's table: the 8-byte count, the 20-byte entries and the 8-byte next pointer.
+    private static (long Start, long End) BigTable(byte[] file, ulong offset) =>
+        ((long)offset, (long)offset + 8 + (20L * (long)U64(file, (int)offset)) + 8);
+
+    // The out-of-line value range of an ASCII tag in the BigTIFF IFD at offset, or null when it fits in its entry.
+    private static (long Start, long End)? BigValue(byte[] file, ulong offset, ushort tag)
+    {
+        long count = (long)U64(file, (int)offset);
+        for (long i = 0; i < count; i++)
+        {
+            int at = (int)offset + 8 + (int)(20 * i);
+            if (U16(file, at) == tag)
+            {
+                long size = (long)U64(file, at + 4);
+                return size <= 8 ? null : ((long)U64(file, at + 12), (long)U64(file, at + 12) + size);
+            }
+        }
+
+        throw new InvalidDataException($"No tag 0x{tag:X4} in the BigTIFF IFD at {offset}.");
+    }
+
+    private static ulong U64(byte[] file, int at) =>
+        file[0] == 'I'
+            ? BinaryPrimitives.ReadUInt64LittleEndian(file.AsSpan(at))
+            : BinaryPrimitives.ReadUInt64BigEndian(file.AsSpan(at));
 
     private static ushort U16(byte[] file, int at) =>
         file[0] == 'I'
