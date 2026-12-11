@@ -57,6 +57,7 @@ internal static class XmpReader
 
         string about = "";
         var properties = new List<XmpProperty>();
+        var seen = new HashSet<(string, string)>();
         foreach (var description in rdf.Children)
         {
             if (!description.Is(RdfNs, "Description"))
@@ -82,13 +83,13 @@ internal static class XmpReader
                 }
                 else if (attribute.Namespace != XmlNs)
                 {
-                    Add(properties, SimpleOf(attribute));
+                    Add(properties, seen, SimpleOf(attribute));
                 }
             }
 
             foreach (var element in description.Children)
             {
-                Add(properties, Property(element, element.Namespace, element.Local));
+                Add(properties, seen, Property(element, element.Namespace, element.Local));
             }
         }
 
@@ -114,6 +115,7 @@ internal static class XmpReader
         Node? root = null;
         var open = new Stack<Node>();
         long elements = 0;
+        long attributes = 0;
         long nodes = 0;
         try
         {
@@ -145,6 +147,14 @@ internal static class XmpReader
 
                         var node = new Node(reader.NamespaceURI, reader.LocalName);
                         ReadAttributes(reader, node, namespaces);
+                        attributes += node.Attributes.Count;
+                        if (attributes > limits.MaxXmpElements)
+                        {
+                            throw new ImageLimitExceededException(
+                                $"The XMP packet has more than {limits.MaxXmpElements} attributes."
+                            );
+                        }
+
                         if (open.TryPeek(out var parent))
                         {
                             parent.Children.Add(node);
@@ -425,9 +435,9 @@ internal static class XmpReader
     }
 
     // The packet's first rdf:Description wins for a property repeated in a later one.
-    private static void Add(List<XmpProperty> properties, XmpProperty property)
+    private static void Add(List<XmpProperty> properties, HashSet<(string, string)> seen, XmpProperty property)
     {
-        if (!properties.Exists(p => p.Namespace == property.Namespace && p.Name == property.Name))
+        if (seen.Add((property.Namespace, property.Name)))
         {
             properties.Add(property);
         }

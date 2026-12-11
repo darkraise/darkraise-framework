@@ -221,6 +221,23 @@ public sealed class XmpReaderTests
         Assert.NotNull(Read(xml, new MetadataReadOptions { Limits = limits with { MaxXmpElements = 11 } }, []));
     }
 
+    // Property attributes count against the same cap as elements, each on its own count.
+    [Fact]
+    public void Attribute_cap()
+    {
+        string attributes = string.Concat(Enumerable.Range(0, 11).Select(i => $" dc:p{i}=\"v\""));
+        string xml = Head + "<rdf:Description" + Ns + attributes + "/>" + Tail;
+        var limits = new MetadataLimits { MaxXmpElements = 10 };
+
+        Assert.Throws<ImageLimitExceededException>(() =>
+            Read(xml, new MetadataReadOptions { Limits = limits, Strict = true }, [])
+        );
+        Assert.Equal(
+            11,
+            Read(xml, new MetadataReadOptions { Limits = limits with { MaxXmpElements = 11 } }, [])!.Properties.Count
+        );
+    }
+
     [Fact]
     public void Depth_cap()
     {
