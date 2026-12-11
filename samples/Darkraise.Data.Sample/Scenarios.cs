@@ -298,9 +298,11 @@ internal sealed class Scenarios(Contexts contexts, Provider provider)
 
     private async Task ConstraintAsync(CatalogueContext context)
     {
-        // PostgreSQL names the unique violation itself; MySQL reports every integrity violation as 23000.
-        string state = provider == Provider.MySql ? "23000" : "23505";
-        string expected = $"a unique violation (SQLSTATE {state}) for a duplicate ISBN";
+        // PostgreSQL names the unique violation itself; MySQL reports every integrity violation as 23000, and a duplicate
+        // key as error 1062.
+        (string state, int? number) = provider == Provider.MySql ? ("23000", 1062) : ("23505", (int?)null);
+        string expected =
+            $"a unique violation (SQLSTATE {state}{(number is null ? "" : $", error {number}")}) for a duplicate ISBN";
         Book duplicate = Copy(SeedBooks[1]);
         context.Books.Add(duplicate);
         try
@@ -308,12 +310,16 @@ internal sealed class Scenarios(Contexts contexts, Provider provider)
             await context.SaveChangesAsync();
             throw new ScenarioFailure(expected, "the save succeeded");
         }
-        catch (DbUpdateException failure) when ((failure.InnerException as DatabaseServerException)?.SqlState != state)
+        catch (DbUpdateException failure)
+            when (failure.InnerException is not DatabaseServerException found
+                || found.SqlState != state
+                || (number is not null && found.ErrorNumber != number)
+            )
         {
             throw new ScenarioFailure(
                 expected,
                 failure.InnerException is DatabaseServerException server
-                    ? $"SQLSTATE {server.SqlState}"
+                    ? $"SQLSTATE {server.SqlState}, error {server.ErrorNumber?.ToString(CultureInfo.InvariantCulture) ?? "none"}"
                     : failure.InnerException?.GetType().Name ?? "no server error"
             );
         }
