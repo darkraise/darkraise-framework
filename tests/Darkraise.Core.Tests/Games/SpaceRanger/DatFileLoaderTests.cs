@@ -1,6 +1,9 @@
+using System.Buffers.Binary;
+using Darkraise.Games.SpaceRanger.Cryptography;
 using Darkraise.Games.SpaceRanger.Enums;
 using Darkraise.Games.SpaceRanger.Extensions;
 using Darkraise.Games.SpaceRanger.Loaders;
+using Darkraise.Games.SpaceRanger.Res;
 
 namespace Darkraise.Tests.Games.SpaceRanger;
 
@@ -97,6 +100,26 @@ public sealed class DatFileLoaderTests : IDisposable
 
         var result = DatFileLoader.FromDatFile(filePath);
         Assert.Null(result);
+    }
+
+    [Fact]
+    public void FromDatFile_names_the_file_of_a_mismatched_stream()
+    {
+        var datPath = Path.Combine(_tempDir, "mismatched.dat");
+        DatFileLoader.FromText("Player=Hero\nScore=100").SaveToDatFile(datPath);
+        Assert.NotNull(DatFileLoader.FromDatFile(datPath));
+
+        var format = DatCryptor.TryDecrypt(File.ReadAllBytes(datPath), out var zl01);
+        Assert.NotNull(format);
+        var declared = BinaryPrimitives.ReadUInt32LittleEndian(zl01.AsSpan(4));
+        BinaryPrimitives.WriteUInt32LittleEndian(zl01.AsSpan(4), declared + 1);
+        File.WriteAllBytes(datPath, DatCryptor.Encrypt(zl01, format.Value));
+
+        var failure = Assert.Throws<ResFormatException>(() => DatFileLoader.FromDatFile(datPath));
+
+        Assert.StartsWith(datPath, failure.Message);
+        Assert.Equal("zl01", failure.FormatName);
+        Assert.IsType<ResFormatException>(failure.InnerException);
     }
 
     // =========== 4. SaveToDat then FromDatFile Round Trip ===========

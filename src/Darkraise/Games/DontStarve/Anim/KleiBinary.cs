@@ -5,7 +5,8 @@ using System.Buffers.Binary;
 using System.Text;
 
 /// <summary>Raised by every DST format reader on malformed input, and by nothing else.</summary>
-public sealed class DstFormatException(long offset, string reason) : Exception($"{reason} (offset {offset})")
+public sealed class DstFormatException(long offset, string reason)
+    : Darkraise.Imaging.FileFormatException($"{reason} (offset {offset})")
 {
     public long Offset { get; } = offset;
     public string Reason { get; } = reason;

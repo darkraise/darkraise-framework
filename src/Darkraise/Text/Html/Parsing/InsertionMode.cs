@@ -44,7 +44,8 @@ internal enum InsertionMode
     InBody,
 
     /// <summary>
-    /// Processing raw text content (e.g. inside <c>&lt;script&gt;</c> or <c>&lt;style&gt;</c>).
+    /// Processing the text of an element that the tokenizer reads as one text token (e.g. <c>&lt;script&gt;</c>,
+    /// <c>&lt;style&gt;</c>, <c>&lt;title&gt;</c> or <c>&lt;textarea&gt;</c>).
     /// </summary>
     Text,
 

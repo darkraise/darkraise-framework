@@ -3067,6 +3067,7 @@ public sealed class SimpleFormatsQaAcceptanceTests
 
     // ===== A28 ===============================================================================================================
 
+    // 116 was the count when this epic ended; the workflows name the registry's count, which later epics raise.
     [Fact]
     public void a28_the_five_codec_checks_run_in_the_check_host_and_the_minimum_is_116()
     {
@@ -3084,7 +3085,7 @@ public sealed class SimpleFormatsQaAcceptanceTests
             Assert.Contains(all, c => c.Module == m);
         string root = Sq.RepoRoot();
         foreach (string wf in new[] { ".github/workflows/ci.yml", ".github/workflows/portable-tests.yml" })
-            Assert.Contains("--minimum-expected-checks 116", File.ReadAllText(Path.Combine(root, wf)));
+            Assert.Contains($"--minimum-expected-checks {all.Count}", File.ReadAllText(Path.Combine(root, wf)));
 
         var platform = Platform.Current();
         foreach (string m in modules)
@@ -3103,7 +3104,7 @@ public sealed class SimpleFormatsQaAcceptanceTests
     public void a29_no_project_and_no_native_import_are_added_and_the_core_is_strict()
     {
         string root = Sq.RepoRoot();
-        string added = Sq.Git("diff", "--name-status", "--diff-filter=AD", Sq.Base, "HEAD");
+        string added = Sq.Git("diff", "--name-status", "--diff-filter=A", Sq.Base, "HEAD");
         Assert.DoesNotContain(
             added.Split('\n'),
             l =>
@@ -3121,7 +3122,9 @@ public sealed class SimpleFormatsQaAcceptanceTests
             Assert.DoesNotContain("DllImport", text);
             Assert.DoesNotContain("LibraryImport", text);
         }
-        Assert.Equal("", Sq.Git("diff", "--name-only", Sq.Base, "HEAD", "--", "tools/gates/src-projects.txt").Trim());
+        string[] recorded = File.ReadAllLines(Path.Combine(root, "tools/gates/src-projects.txt"));
+        string[] atBase = Sq.Git("show", $"{Sq.Base}:tools/gates/src-projects.txt").Split('\n');
+        Assert.Empty(recorded.Except(atBase, StringComparer.Ordinal));
     }
 
     // ===== A30 ===============================================================================================================

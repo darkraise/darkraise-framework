@@ -3,6 +3,7 @@ using Darkraise.Imaging;
 using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Resampling;
 using Darkraise.Imaging.Selections;
 using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Text;

@@ -3,24 +3,36 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import textwrap
 import unittest
+
+# CapturesJobTests imports its neighbours by bare name, also when this file is run as tools/tests/test_workflows.py.
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 WORKFLOWS = os.path.join(ROOT, ".github", "workflows")
 LINUX_RUNNER = "ubuntu-24.04"
 CONCURRENCY_GROUP = (
     "ci-${{ github.ref }}-${{ github.event_name }}-${{ inputs.references }}-${{ inputs.corpus }}-${{ inputs.bench }}"
-    "-${{ inputs.bench_rows }}-${{ inputs.fuzz }}-${{ inputs.aot }}-${{ inputs.fuzz != '' && github.run_id || '' }}"
+    "-${{ inputs.bench_rows }}-${{ inputs.fuzz }}-${{ inputs.aot }}-${{ inputs.scenes }}-${{ inputs.scenes_args }}"
+    "-${{ inputs.captures }}-${{ inputs.captures_args }}-${{ inputs.fuzz != '' && github.run_id || '' }}"
 )
 REFERENCES_IF = "github.event_name == 'workflow_dispatch' && inputs.references != ''"
 PORTABLE_SKIP = (
-    "github.event_name != 'workflow_dispatch' || (inputs.references == '' && !inputs.bench && inputs.fuzz == '')"
+    "github.event_name != 'workflow_dispatch' || (inputs.references == '' && !inputs.bench && inputs.fuzz == '' && !inputs.scenes"
+    " && (inputs.captures == '' || inputs.windows || inputs.macos || inputs.aot))"
 )
 BENCH_IF = "github.event_name == 'workflow_dispatch' && inputs.bench"
 BENCH_REFUSAL_IF = (
-    "${{ inputs.windows || inputs.macos || inputs.corpus || inputs.references != '' || inputs.fuzz != '' || inputs.aot }}"
+    "${{ inputs.windows || inputs.macos || inputs.corpus || inputs.references != '' || inputs.fuzz != '' || inputs.aot"
+    " || inputs.scenes || inputs.captures != '' }}"
+)
+ICC_SEEDS = (
+    'if [ "$FUZZ" = icc-profile ]; then seeds=(--seeds tests/assets/verification/conformance/icc/cases/profiles'
+    " --seeds tests/assets/verification/conformance/icc/cases/malformed"
+    ' --seeds tests/assets/verification/fuzz/icc-profile/seeds); fi'
 )
 FUZZ_IF = "github.event_name == 'workflow_dispatch' && inputs.fuzz != ''"
 REFERENCES_PATTERN = "^[a-z0-9-]+(:verify)?$"
@@ -305,7 +317,9 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(
             conditions[1:],
             ["- if: contains(fromJSON('[\"bmp-encode\", \"ico-encode\", \"tga-encode\", \"pnm-encode\","
-             " \"qoi-encode\"]'), steps.value.outputs.format)"],
+             " \"qoi-encode\"]'), steps.value.outputs.format)",
+             # The metadata rewrite cases run through tools/conformance/metadata-rewrite-host.
+             "- if: steps.value.outputs.format == 'metadata-rewrite' || steps.value.outputs.format == 'metadata-raw'"],
         )
 
     def test_references_uploads_before_it_verifies(self):
@@ -412,7 +426,8 @@ class WorkflowTests(unittest.TestCase):
         step = texts[names.index("Generate the nightly corpora")]
         self.assertIn("        if: ${{ inputs.corpus }}\n", step)
 
-        # The script, with generate.py stubbed, names every generated asset of the register and no other.
+        # The script, with generate.py stubbed, names every generated conformance asset of the register and no other:
+        # a generated benchmark corpus is the bench job's to write.
         work = os.path.realpath(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, work)
         register = os.path.join(work, "tests", "assets", "verification", "register.json")
@@ -421,6 +436,7 @@ class WorkflowTests(unittest.TestCase):
             json.dump({"schemaVersion": 1, "assets": [
                 {"id": "conformance.jpeg", "storage": "lfs", "pathGlob": "conformance/jpeg/**"},
                 {"id": "conformance.jpeg-full", "storage": "generated", "pathGlob": "conformance/jpeg-full/**"},
+                {"id": "benchmark.resample", "storage": "generated", "pathGlob": "benchmark/resample/**"},
             ]}, f)
         log = os.path.join(work, "calls")
         stub = os.path.join(work, "python3")
@@ -453,7 +469,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn(f"if: {BENCH_REFUSAL_IF}", [line.strip() for line in first])
         script = step_script(first)
         self.assertIsNotNone(script, first)
-        self.assertIn("::error::bench runs alone: unset windows, macos, corpus, references, aot and fuzz", script)
+        self.assertIn("::error::bench runs alone: unset windows, macos, corpus, references, aot, fuzz, scenes and captures", script)
         self.assertIn("exit 1", script.splitlines())
         for line in body:
             if "inputs.references" in line:
@@ -735,6 +751,17 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn("inputs.references == ''", job_value(all_jobs["aot"], "if"))
 
 
+class ReferencesJobTests(unittest.TestCase):
+    def test_cases_json_counts_as_a_corpus(self):
+        # A values corpus (icc, resample) has a cases.json and neither a manifest.json nor an encode.json; each step
+        # that looks for a committed corpus must find it.
+        job_steps = steps(jobs(read("ci.yml"))["references"])
+        for name in ("Committed corpus", "Generate twice", "Verify against the committed corpus"):
+            script = step_script(next(step for step in job_steps if name in step[0]))
+            for manifest in ("manifest.json", "encode.json", "cases.json"):
+                self.assertIn(f'-f "$dir/{manifest}"', script, name)
+
+
 class BenchJobTests(unittest.TestCase):
     def setUp(self):
         self.steps = steps(jobs(read("ci.yml"))["bench"])
@@ -783,6 +810,25 @@ class BenchJobTests(unittest.TestCase):
         self.assertIn('--rows "$BENCH_ROWS"', bench)
         self.assertIn('--servers "$RUNNER_TEMP/servers.json"', bench)
         self.assertNotIn("--compose-project", "\n".join(self.texts))
+
+    def test_generated_corpora_step(self):
+        """benchmark.resample and benchmark.colour are generated after the LFS pull and before the publish, only when
+        the plan names one of them; the plan's one LFS step pulls conformance.icc, the colour corpus's input."""
+        generate = self.step_with("python3 tools/benchmarks/resample_colour_corpus.py --out tests/assets/verification")
+        lines = [line.strip() for line in generate]
+        self.assertIn("- name: Generate the benchmark corpora", lines)
+        self.assertIn("if: contains(steps.plan.outputs.corpora, 'benchmark.resample') || "
+                      "contains(steps.plan.outputs.corpora, 'benchmark.colour')", lines)
+        self.assertIn("timeout-minutes: 10", lines)
+        self.assertNotIn("git lfs", step_script(generate))
+        lfs_script = step_script(self.step_with("- name: LFS objects"))
+        mapping = lfs_script.index('if [ "$asset" = benchmark.colour ]; then asset=conformance.icc; fi')
+        self.assertLess(mapping, lfs_script.index('include="$(python3 tools/lfs-include.py --asset "$asset")"'))
+        position = self.steps.index(generate)
+        lfs = next(i for i, text in enumerate(self.texts) if "- name: LFS objects" in text)
+        publish = next(i for i, text in enumerate(self.texts) if "- name: Publish" in text)
+        self.assertLess(lfs, position)
+        self.assertLess(position, publish)
 
 
 class FuzzJobTests(unittest.TestCase):
@@ -863,7 +909,7 @@ class FuzzJobTests(unittest.TestCase):
         ] + [
             f'if [ "$FUZZ" = {simple}-decode ]; then seeds=(--seeds tests/assets/verification/conformance/{simple}/cases --seeds tests/assets/verification/fuzz/{simple}-decode/seeds); fi'
             for simple in ("bmp", "ico", "tga", "pnm", "qoi")
-        ]
+        ] + [ICC_SEEDS]
         for line in seeds:
             self.assertIn(line, campaign)
         self.assertIn('"${seeds[@]}"', campaign)
@@ -879,6 +925,23 @@ class FuzzJobTests(unittest.TestCase):
         self.assertIn("darkraise-fuzz", check_script)
         self.assertIn("exit 1", [line.strip() for line in check_script.splitlines()])
         self.assertFalse(any("spike.sh" in text for text in texts))
+
+    def test_icc_profile_seeds_and_their_lfs_objects(self):
+        """icc-profile starts from the colour corpus's profiles and malformed list, and the job fetches exactly those."""
+        texts = ["\n".join(step) for step in steps(jobs(read("ci.yml"))["fuzz"])]
+        campaign = next(text for text in texts if "python3 tools/fuzz/run.py --target" in text)
+        self.assertIn(ICC_SEEDS, campaign)
+        named = re.findall(r"--seeds ([^ )]+)", ICC_SEEDS)
+
+        fetch = next(text for text in texts if "git lfs pull --include" in text)
+        line = next(l.strip() for l in fetch.splitlines() if '"$FUZZ" = icc-profile' in l)
+        include = re.fullmatch(r'if \[ "\$FUZZ" = icc-profile \]; then include="([^"$]+)"; fi', line)
+        self.assertIsNotNone(include, line)
+        patterns = include.group(1).split(",")
+        for directory in named[:2]:
+            self.assertIn(f"{directory}/**", patterns)
+        self.assertTrue(all(p.startswith("tests/assets/verification/conformance/icc/cases/") for p in patterns), patterns)
+
 
 class DataFilterTests(unittest.TestCase):
     def test_no_workflow_sets_the_test_filter(self):
@@ -1548,6 +1611,292 @@ class WindowsMySqlTests(unittest.TestCase):
             self.assertIn("--defaults-file", text, name)
             self.assertIn("Get-FileHash", text, name)
         self.assertIn("the installed PostgreSQL or MySQL server changed", self.text(windows, "Installed server unchanged"))
+
+
+CAPTURES_STEPS = (
+    "Refuse combined inputs",
+    "actions/checkout@v4",
+    "Validate the capture inputs",
+    "actions/setup-dotnet@v4",
+    "Captures",
+    "actions/upload-artifact@v4",
+    "Shut down the build server",
+)
+CAPTURES_REFUSAL_IF = (
+    "${{ inputs.references != '' || inputs.corpus || inputs.bench || inputs.fuzz != '' || inputs.scenes }}"
+)
+CAPTURES_REFUSAL = (
+    "::error::captures runs only beside windows, macos and aot: unset references, corpus, bench, fuzz and scenes"
+)
+# Every input a changed condition reads, at its dispatch default; GitHub's empty default is '', never None.
+DISPATCH_DEFAULTS = dict(
+    windows=False, macos=False, references="", corpus=False, bench=False, bench_rows="", fuzz="", aot=False,
+    scenes=False, scenes_args="", captures="", captures_args="",
+)
+
+
+def ci_yaml():
+    import yaml
+
+    with open(os.path.join(WORKFLOWS, "ci.yml"), encoding="utf-8") as f:
+        return yaml.safe_load(f)
+
+
+def step_label(step):
+    return step.get("name") or step.get("uses")
+
+
+class CapturesJobTests(unittest.TestCase):
+    def setUp(self):
+        self.ci = ci_yaml()
+        self.job = self.ci["jobs"].get("captures")
+        self.assertIsNotNone(self.job, "ci.yml has no captures job")
+        self.steps = self.job["steps"]
+
+    def step(self, name):
+        found = [s for s in self.steps if step_label(s) == name]
+        self.assertEqual(1, len(found), name)
+        return found[0]
+
+    @staticmethod
+    def evaluate(expression, event="workflow_dispatch", **inputs):
+        from test_aot_matrix_acceptance import eval_condition
+
+        return eval_condition(str(expression), event, **dict(DISPATCH_DEFAULTS, **inputs))
+
+    def test_inputs_and_job(self):
+        inputs = (self.ci.get("on") or self.ci[True])["workflow_dispatch"]["inputs"]
+        names = list(inputs)
+        self.assertEqual(names.index("scenes_args") + 1, names.index("captures"))
+        self.assertEqual(names.index("captures") + 1, names.index("captures_args"))
+        self.assertEqual(
+            "Capture these demo pages (labels or indexes, comma-separated; or --showcase) in dark and light on windows-latest.",
+            inputs["captures"]["description"],
+        )
+        self.assertEqual(
+            "Capture options (--preset, --density, --state, --size); empty for the defaults.",
+            inputs["captures_args"]["description"],
+        )
+        for name in ("captures", "captures_args"):
+            self.assertEqual("string", inputs[name]["type"])
+            self.assertEqual("", inputs[name]["default"])
+        self.assertEqual("github.event_name == 'workflow_dispatch' && inputs.captures != ''", self.job["if"])
+        self.assertEqual("windows-latest", self.job["runs-on"])
+        self.assertEqual(60, self.job["timeout-minutes"])
+        self.assertEqual(list(CAPTURES_STEPS), [step_label(s) for s in self.steps])
+        for index in (0, 2, 4, 6):
+            self.assertEqual("bash", self.steps[index].get("shell"), step_label(self.steps[index]))
+        refusal = self.steps[0]
+        self.assertEqual(CAPTURES_REFUSAL_IF, refusal["if"])
+        self.assertIn(CAPTURES_REFUSAL, refusal["run"])
+        self.assertIn("exit 1", refusal["run"].splitlines())
+        self.assertFalse(self.steps[1]["with"]["lfs"])
+        self.assertEqual("10.0.x", self.steps[3]["with"]["dotnet-version"])
+        upload = self.steps[5]
+        self.assertEqual("always()", upload["if"])
+        self.assertEqual(
+            {
+                "name": "captures",
+                "path": "${{ runner.temp }}/captures",
+                "retention-days": 30,
+                "if-no-files-found": "warn",
+                "overwrite": True,
+            },
+            upload["with"],
+        )
+        self.assertEqual("always()", self.steps[6]["if"])
+        self.assertEqual("dotnet build-server shutdown || true", self.steps[6]["run"].strip())
+
+    def test_values_only_through_env(self):
+        for step in self.steps:
+            run = step.get("run", "")
+            self.assertNotIn("inputs.", run, step_label(step))
+            self.assertNotIn("${{", run, step_label(step))
+        for name in ("Validate the capture inputs", "Captures"):
+            self.assertEqual(
+                {
+                    "CAPTURES": "${{ inputs.captures }}",
+                    "CAPTURES_ARGS": "${{ inputs.captures_args }}",
+                    "LC_ALL": "C",
+                },
+                self.step(name)["env"],
+            )
+
+    def run_step(self, script, cwd, captures, captures_args, extra=None):
+        env = dict(os.environ, CAPTURES=captures, CAPTURES_ARGS=captures_args, LC_ALL="C", **(extra or {}))
+        return subprocess.run(
+            ["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", script],
+            cwd=cwd, env=env, capture_output=True, text=True, timeout=60,
+        )
+
+    def test_validation_step_runs(self):
+        from capture_values import ACCEPTED, REJECTED, WORKFLOW_REJECTED
+
+        script = self.step("Validate the capture inputs")["run"]
+        work = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, work)
+        for captures, captures_args in ACCEPTED:
+            with self.subTest(captures=captures, captures_args=captures_args):
+                result = self.run_step(script, work, captures, captures_args)
+                self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        for captures, captures_args in REJECTED + WORKFLOW_REJECTED:
+            with self.subTest(captures=captures, captures_args=captures_args):
+                result = self.run_step(script, work, captures, captures_args)
+                self.assertEqual(1, result.returncode, result.stdout + result.stderr)
+                commands = [line for line in result.stdout.splitlines() if line.startswith("::")]
+                self.assertEqual(1, len(commands), result.stdout)
+                self.assertTrue(commands[0].startswith("::error::captures"), result.stdout)
+
+    def captures_checkout(self, manifest, exit_code, logs=True):
+        """A checkout copy whose tools/capture.sh records its argv, writes `manifest` and a PNG, and exits `exit_code`."""
+        work = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, work)
+        os.makedirs(os.path.join(work, "tools"))
+        stub = os.path.join(work, "tools", "capture.sh")
+        with open(stub, "w", encoding="utf-8", newline="\n") as f:
+            f.write(
+                "#!/usr/bin/env bash\n"
+                'printf \'%s\\n\' "$@" > "$STUB_ARGV"\n'
+                'out=""; while [ $# -gt 0 ]; do [ "$1" = --out ] && out=$2; shift; done\n'
+                'mkdir -p "$out"\n'
+                'if [ -f "$STUB_MANIFEST" ]; then cp "$STUB_MANIFEST" "$out/manifest.tsv"; printf png > "$out/x.png"; fi\n'
+                'exit "$STUB_EXIT"\n'
+            )
+        os.chmod(stub, 0o755)
+        if logs:
+            run_dir = os.path.join(work, ".superpowers", "run")
+            os.makedirs(run_dir)
+            for name in ("capture-build.log", "capture-run.log"):
+                with open(os.path.join(run_dir, name), "w", encoding="utf-8") as f:
+                    f.write(name + "\n")
+        temp = os.path.join(work, "runner-temp")
+        os.makedirs(temp)
+        manifest_file = os.path.join(work, "stub-manifest.tsv")
+        if manifest is not None:
+            with open(manifest_file, "w", encoding="utf-8", newline="") as f:
+                f.write("".join(row + "\r\n" for row in manifest))
+        env = {
+            "RUNNER_TEMP": temp,
+            "GITHUB_STEP_SUMMARY": os.path.join(work, "summary.md"),
+            "STUB_ARGV": os.path.join(work, "argv.txt"),
+            "STUB_MANIFEST": manifest_file,
+            "STUB_EXIT": str(exit_code),
+        }
+        return work, env
+
+    def run_captures(self, captures, captures_args="", manifest=None, exit_code=0, logs=True):
+        work, env = self.captures_checkout(manifest, exit_code, logs)
+        result = self.run_step(self.step("Captures")["run"], work, captures, captures_args, env)
+        with open(env["STUB_ARGV"], encoding="utf-8") as f:
+            argv = f.read().splitlines()
+        summary = ""
+        if os.path.exists(env["GITHUB_STEP_SUMMARY"]):
+            with open(env["GITHUB_STEP_SUMMARY"], encoding="utf-8") as f:
+                summary = f.read()
+        return result, argv, summary, os.path.join(env["RUNNER_TEMP"], "captures")
+
+    def test_captures_step_checks_the_manifest(self):
+        card = [
+            "default\tcomfortable\tdark\t3\tCard\tdefault-comfortable-dark-003-card.png\tcenter=#101010",
+            "default\tcomfortable\tlight\t3\tCard\tdefault-comfortable-light-003-card.png\tcenter=#F0F0F0",
+        ]
+        result, argv, summary, out = self.run_captures("Card,Button", "--preset flat --size 1400x900")
+        self.assertEqual(
+            ["--mode", "dark,light", "--preset", "flat", "--size", "1400x900", "--out", out, "Card,Button"], argv
+        )
+        launcher = ["launcher\tdark\tlauncher-dark.png\tcenter=#101010", "launcher\tlight\tlauncher-light.png\tcenter=#F0F0F0"]
+        result, argv, summary, out = self.run_captures("--showcase", manifest=launcher)
+        self.assertEqual(["--showcase", "--out", out], argv)
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertIn("## Captures", summary)
+        self.assertIn("- launcher/dark", summary.splitlines())
+        result, argv, summary, out = self.run_captures("--showcase", manifest=launcher + ["settings\tdark\tERROR: boom"])
+        self.assertEqual(1, result.returncode, result.stdout + result.stderr)
+        self.assertIn("::error::capture error: settings dark ERROR: boom", result.stdout.splitlines())
+        self.assertIn("- ERROR: boom", summary.splitlines())
+        self.assertNotIn("- settings/dark", summary.splitlines())
+
+        for exit_code in (0, 1):
+            with self.subTest(logs_with_exit=exit_code):
+                result, argv, summary, out = self.run_captures("Card", manifest=card, exit_code=exit_code)
+                for name in ("capture-build.log", "capture-run.log"):
+                    self.assertTrue(os.path.isfile(os.path.join(out, name)), name)
+
+        result, argv, summary, out = self.run_captures("Card", manifest=card)
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertNotIn("::error::", result.stdout)
+        self.assertIn("## Captures", summary)
+        self.assertIn("- default/comfortable/dark #3 Card", summary.splitlines())
+        self.assertNotIn("\r", summary)
+
+        failing = card + ["default\tcomfortable\tdark\t4\tButton\tERROR: boom"]
+        result, argv, summary, out = self.run_captures("Card", manifest=failing)
+        self.assertEqual(1, result.returncode, result.stdout + result.stderr)
+        self.assertIn("::error::capture error:", result.stdout)
+        self.assertIn("- ERROR: boom", summary.splitlines())
+
+        result, argv, summary, out = self.run_captures("Card,Nope", manifest=card)
+        self.assertEqual(1, result.returncode, result.stdout + result.stderr)
+        self.assertIn("::error::no capture for page Nope", result.stdout.splitlines())
+        self.assertNotIn("::error::no capture for page Card", result.stdout)
+        self.assertIn("## Captures", summary)
+
+        result, argv, summary, out = self.run_captures("3", manifest=card)
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        result, argv, summary, out = self.run_captures("4", manifest=card)
+        self.assertIn("::error::no capture for page 4", result.stdout.splitlines())
+        padded = [
+            "default\tcomfortable\tdark\t017\tCard\tdefault_comfortable_dark_017_Card.png\tcenter=#1B1D21",
+            "default\tcomfortable\tlight\t017\tCard\tdefault_comfortable_light_017_Card.png\tcenter=#FFFFFF",
+        ]
+        for part in ("17", "017"):
+            result, argv, summary, out = self.run_captures(part, manifest=padded)
+            self.assertEqual(0, result.returncode, part + result.stdout + result.stderr)
+        result, argv, summary, out = self.run_captures("18", manifest=padded)
+        self.assertIn("::error::no capture for page 18", result.stdout.splitlines())
+
+        result, argv, summary, out = self.run_captures("Card", manifest=card, exit_code=1)
+        self.assertEqual(1, result.returncode, result.stdout + result.stderr)
+        self.assertIn("::error::capture.sh exited 1", result.stdout.splitlines())
+        self.assertIn("## Captures", summary)
+
+        state = [
+            "default\tcomfortable\tdark\t40\tImage Editor: Surfaces [dialog-ImageSize]\tx.png\tcenter=#101010",
+            "default\tcomfortable\tlight\t40\tImage Editor: Surfaces [dialog-ImageSize]\ty.png\tcenter=#F0F0F0",
+        ]
+        result, argv, summary, out = self.run_captures("image editor: surfaces", manifest=state)
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        result, argv, summary, out = self.run_captures("image editor", manifest=state)
+        self.assertIn("::error::no capture for page image editor", result.stdout.splitlines())
+
+    def test_combinations(self):
+        job_if = self.job["if"]
+        refusal_if = self.steps[0]["if"]
+        for name in ("windows", "macos", "aot"):
+            with self.subTest(beside=name):
+                self.assertTrue(self.evaluate(job_if, captures="Card", **{name: True}))
+                self.assertFalse(self.evaluate(refusal_if, captures="Card", **{name: True}))
+        for name, value in (("references", "png"), ("corpus", True), ("bench", True), ("fuzz", "x"), ("scenes", True)):
+            with self.subTest(refused=name):
+                self.assertTrue(self.evaluate(job_if, captures="Card", **{name: value}))
+                self.assertTrue(self.evaluate(refusal_if, captures="Card", **{name: value}))
+        # The fuzz refusal is the one that no other test pins with captures set.
+        fuzz = self.ci["jobs"]["fuzz"]["steps"][0]
+        self.assertTrue(self.evaluate(fuzz["env"]["COMBINED"], captures="Card"))
+        self.assertFalse(self.evaluate(fuzz["env"]["COMBINED"]))
+        self.assertIn("fuzz runs alone: unset windows, macos, corpus, references, bench, aot, scenes and captures", fuzz["run"])
+        self.assertFalse(self.evaluate(job_if, "push"))
+        self.assertFalse(self.evaluate(job_if))
+
+    def test_portable_and_concurrency(self):
+        portable_if = self.ci["jobs"]["portable"]["if"]
+        self.assertEqual(PORTABLE_SKIP, portable_if)
+        self.assertEqual(CONCURRENCY_GROUP, self.ci["concurrency"]["group"])
+        self.assertFalse(self.evaluate(portable_if, captures="Card"))
+        for name in ("windows", "macos", "aot"):
+            self.assertTrue(self.evaluate(portable_if, captures="Card", **{name: True}), name)
+        self.assertTrue(self.evaluate(portable_if, "push"))
+        self.assertTrue(self.evaluate(portable_if))
 
 
 if __name__ == "__main__":

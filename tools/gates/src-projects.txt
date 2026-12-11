@@ -13,6 +13,5 @@ src/Darkraise.Testing.Platform/Darkraise.Testing.Platform.csproj
 src/Darkraise.Testing/Darkraise.Testing.csproj
 src/Darkraise.Win32UI.Generators/Darkraise.Win32UI.Generators.csproj
 src/Darkraise.Win32UI/Darkraise.Win32UI.csproj
-src/Darkraise.WpfEx.MaterialDesign/Darkraise.WpfEx.MaterialDesign.csproj
 src/Darkraise.WpfEx/Darkraise.WpfEx.csproj
 src/Darkraise/Darkraise.csproj

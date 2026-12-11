@@ -11,10 +11,17 @@ public class RateLimiter(ITrackingClient client)
 {
     private readonly SemaphoreSlim _lock = new(1, 1);
 
+    /// <summary>
+    /// Adds <paramref name="count"/> to the usage of <paramref name="serviceId"/>. Throws
+    /// <see cref="ArgumentOutOfRangeException"/> for a negative count, before the tracking client is called, and
+    /// <see cref="InvalidOperationException"/> when the service is at its limit or the new usage would pass it;
+    /// the stored usage is then unchanged.
+    /// </summary>
     public async Task UseAsync(string serviceId, int count, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(serviceId);
         ArgumentNullException.ThrowIfNull(client);
+        ArgumentOutOfRangeException.ThrowIfNegative(count);
 
         await _lock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
@@ -23,11 +30,11 @@ public class RateLimiter(ITrackingClient client)
                 throw new InvalidOperationException("Rate limit exceeded");
 
             var trackingData = await client.GetUsageAsync(serviceId, cancellationToken).ConfigureAwait(false);
-            int newUsage = trackingData.CurrentUsage + count;
+            var newUsage = (long)trackingData.CurrentUsage + count;
             if (newUsage > trackingData.Limit)
                 throw new InvalidOperationException("Rate limit exceeded");
 
-            await client.UpdateUsageCountAsync(serviceId, newUsage, cancellationToken).ConfigureAwait(false);
+            await client.UpdateUsageCountAsync(serviceId, (int)newUsage, cancellationToken).ConfigureAwait(false);
         }
         finally
         {

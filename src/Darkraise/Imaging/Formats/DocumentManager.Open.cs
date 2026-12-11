@@ -4,12 +4,15 @@ using Darkraise.Imaging;
 using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Formats;
+using Darkraise.Imaging.Metadata;
+using Darkraise.Imaging.Metadata.Containers;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
 using Darkraise.IO;
 using CodecDecodeLimits = Darkraise.Imaging.Codecs.DecodeLimits;
 using CodecDecodeRequest = Darkraise.Imaging.Codecs.DecodeRequest;
 using CodecImageInfo = Darkraise.Imaging.Codecs.ImageInfo;
+using CodecImageMetadata = Darkraise.Imaging.Codecs.ImageMetadata;
 using KnownSignatures = Darkraise.Imaging.Codecs.KnownSignatures;
 
 namespace Darkraise.Imaging.Formats
@@ -21,12 +24,14 @@ namespace Darkraise.Imaging.Formats
     public sealed record OpenOptions(bool ConvertToWorkingProfile = true, ImmutableArray<Slice>? Slices = null);
 
     // What the one hardened decode step hands back: the decoded pixels, the delta carrying their fresh
-    // tile references (the caller owns it and must never discard it), and what the codec reported about the
-    // source (null for a PSD composite, which reports nothing beyond its pixels).
+    // tile references (the caller owns it and must never discard it), what the codec reported about the
+    // source (null for a PSD composite, which reports nothing beyond its pixels), and the warning for
+    // pixels that were converted through the file's profile into sRGB (null when they were not).
     internal readonly record struct HardenedDecode(
         DecodedImage Image,
         Darkraise.Imaging.Tiles.TileDeltaSet Delta,
-        Darkraise.Imaging.Codecs.ImageInfo? Info
+        Darkraise.Imaging.Codecs.ImageInfo? Info,
+        ImportWarning? ProfileConverted
     );
 }
 
@@ -79,14 +84,17 @@ namespace Darkraise.Imaging.Documents
             ImmutableArray<Slice>? slices = null
         )
         {
-            var (decoded, delta, info) = await DecodeToSurfaceAsync(path, kind, source, progress, ct).ConfigureAwait(false);
+            // Read before the decode, so that a failure or cancellation here leaves no decoded tiles to release.
+            var (blocks, metadataWarnings) = await Task.Run(() => ReadModuleMetadata(source, ct), ct).ConfigureAwait(false);
+            var (decoded, delta, info, converted) = await DecodeToSurfaceAsync(path, kind, source, progress, ct)
+                .ConfigureAwait(false);
 
             DocumentRevision? rev0 = null;
             ImmutableArray<ImportWarning> warnings;
             try
             {
-                warnings = extraWarnings.AddRange(BuildWarnings(path, info));
-                rev0 = BuildInitialRevision(decoded, ResolveEmbeddedProfile(decoded.IccProfile), info);
+                warnings = extraWarnings.AddRange(BuildWarnings(path, info, converted)).AddRange(metadataWarnings);
+                rev0 = BuildInitialRevision(decoded, ResolveEmbeddedProfile(decoded.IccProfile), info, blocks);
                 // Ownership handoff: the revision AddRef'd every ingested tile in its constructor, so drop
                 // the decoder's writer-Rent transient refs — the revision is now sole owner. Mirrors
                 // CommandContext.FinalizeDeltas' ReleaseAfters on the command path.
@@ -218,6 +226,9 @@ namespace Darkraise.Imaging.Documents
         // Open and Place share it precisely so a second, unhardened probing path cannot appear beside it — the
         // failure the ClipboardCodec CF_HDROP comment also guards.
         //
+        // A file whose profile cannot be a working profile (gray, CMYK, Lab, XYZ or lookup-table RGB) is
+        // converted through that profile into sRGB as its rows arrive, and the result carries the warning.
+        //
         // Ownership travels with the result: the returned TileDeltaSet carries the writer's fresh tile
         // references and the caller must adopt or release them, never discard them.
         internal async Task<HardenedDecode> DecodeToSurfaceAsync(
@@ -234,7 +245,7 @@ namespace Darkraise.Imaging.Documents
                 ct.ThrowIfCancellationRequested();
                 progress?.Report(new OperationProgress(null, "Decoding"));
                 var psd = Formats.Psd.PsdCodec.DecodeToSurface(bytes, _runtime.Store, out var psdDelta);
-                return new HardenedDecode(psd, psdDelta, null);
+                return new HardenedDecode(psd, psdDelta, null, null);
             }
 
             IByteSource input = source ?? throw new ArgumentNullException(nameof(source));
@@ -252,19 +263,80 @@ namespace Darkraise.Imaging.Documents
             return await Task.Run(
                     () =>
                     {
+                        string extension = ExtensionOf(path);
+                        var conversion = ConversionOnDecode(input, request.Limits, extension, ct);
                         DecodedImage image;
                         TileDeltaSet delta;
                         CodecImageInfo info;
+                        ImportWarning? converted = null;
                         using (var sink = new Formats.Ingest.TileRasterSink(_runtime.Store))
                         {
-                            info = _runtime.Codecs.Decode(input, request, sink.AsCodecSink(), ExtensionOf(path), ct);
+                            if (conversion is var (profile, options))
+                            {
+                                var colour = new ColorConvertingSink(sink, ColorProfile.SRgb, options, ct);
+                                info = _runtime.Codecs.Decode(input, request, colour, extension, ct);
+                                if (colour.Outcome == ColorConversionOutcome.Converted)
+                                {
+                                    converted = new ImportWarning(
+                                        ImportWarningKind.ProfileConverted,
+                                        $"'{Path.GetFileName(path)}' was converted from its embedded profile "
+                                            + $"'{ProfileText.Printable(profile.Description)}' to sRGB."
+                                    );
+                                }
+                            }
+                            else
+                            {
+                                info = _runtime.Codecs.Decode(input, request, sink.AsCodecSink(), extension, ct);
+                            }
                             image = sink.Complete(out delta);
                         }
-                        return new HardenedDecode(image with { IccProfile = info.IccProfile }, delta, info);
+                        // Converted pixels are sRGB, so the file's profile no longer describes them.
+                        byte[]? icc = converted is null ? info.IccProfile : null;
+                        return new HardenedDecode(image with { IccProfile = icc }, delta, info, converted);
                     },
                     ct
                 )
                 .ConfigureAwait(false);
+        }
+
+        // The profile to convert from while decoding, with the options of that conversion, or null when the
+        // decode runs as it always has: no profile, a matrix RGB profile (it becomes the working profile), or
+        // one the colour-converting sink would set aside (unreadable, for another colour model than the
+        // pixels', or with no conversion from its device values). A file the codec cannot identify is left
+        // to the decode, which reports what is wrong with it.
+        private (ColorProfile Profile, ColorConversionOptions Options)? ConversionOnDecode(
+            IByteSource input,
+            CodecDecodeLimits limits,
+            string extension,
+            CancellationToken ct
+        )
+        {
+            try
+            {
+                CodecImageInfo identified = _runtime.Codecs.Identify(input, limits, extension, ct);
+                if (identified.IccProfile is not { Length: > 0 } icc)
+                    return null;
+                var options = new ColorConversionOptions
+                {
+                    // The depth TileRasterSink.AsCodecSink keeps for an unconverted decode.
+                    TargetFormat =
+                        identified.PixelFormat.SampleType == Pixels.SampleType.UInt16
+                            ? Pixels.PixelFormat.Bgra16
+                            : Pixels.PixelFormat.Bgra8,
+                    Limits = ColorProfileLimits.From(limits),
+                };
+                ColorProfile profile = ColorProfile.Parse(icc, options.Limits, ct);
+                bool converts =
+                    !profile.IsMatrixShaper
+                    && identified.PixelFormat.Layout == Pixels.PixelLayout.Interleaved
+                    && ColorConvertingSink.Describes(profile, identified.PixelFormat)
+                    && profile.CanBeSource(options.Intent);
+                return converts ? (profile, options) : null;
+            }
+            catch (FileFormatException)
+            {
+                return null;
+            }
         }
 
         private static string ExtensionOf(string path) => Path.GetExtension(path).ToLowerInvariant();
@@ -491,7 +563,48 @@ namespace Darkraise.Imaging.Documents
             }
         }
 
-        internal static ImmutableArray<ImportWarning> BuildWarnings(string path, CodecImageInfo? info)
+        // The document's blocks of a source the metadata module reads (spec §7): the module's blocks in place of the
+        // codec's, so that JPEG extended XMP is joined and PNG raw profiles are read, with one warning per block it
+        // could not read. Null blocks keep the codec's: a source the module does not read, or one whose locating
+        // structure it refuses although the codec decoded it, which gets one warning so the fallback is not silent.
+        internal static (CodecImageMetadata? Blocks, ImmutableArray<ImportWarning> Warnings) ReadModuleMetadata(
+            IByteSource? source,
+            CancellationToken ct
+        )
+        {
+            if (source is null)
+                return (null, []);
+            Span<byte> header = stackalloc byte[ContainerSniffer.HeaderLength];
+            if (ContainerSniffer.Identify(header[..source.ReadAt(0, header)]) is null)
+                return (null, []);
+            MetadataSet set;
+            try
+            {
+                set = MetadataReader.Read(source, cancellationToken: ct);
+            }
+            catch (FileFormatException ex)
+            {
+                return (null, [new ImportWarning(ImportWarningKind.MetadataUnreadable, $"Container: {ex.Message}")]);
+            }
+
+            var warnings = ImmutableArray.CreateBuilder<ImportWarning>(set.Warnings.Count);
+            foreach (var warning in set.Warnings)
+            {
+                warnings.Add(
+                    new ImportWarning(
+                        ImportWarningKind.MetadataUnreadable,
+                        $"{warning.Kind} at {warning.Offset}: {warning.Message}"
+                    )
+                );
+            }
+            return (set.ToBlocks(), warnings.MoveToImmutable());
+        }
+
+        internal static ImmutableArray<ImportWarning> BuildWarnings(
+            string path,
+            CodecImageInfo? info,
+            ImportWarning? profileConverted = null
+        )
         {
             var warnings = ImmutableArray.CreateBuilder<ImportWarning>();
             int frameCount = info?.FrameCount ?? 1;
@@ -504,15 +617,17 @@ namespace Darkraise.Imaging.Documents
                 );
             foreach (var warning in info?.Warnings ?? [])
                 warnings.Add(new ImportWarning(ImportWarningKind.RecoveredCorruptData, $"{warning.Code}: {warning.Message}"));
+            if (profileConverted is not null)
+                warnings.Add(profileConverted);
             return warnings.ToImmutable();
         }
 
-        // An embedded RGB profile the colour engine can parse becomes the document's working profile;
-        // anything it refuses (LUT-based, an exotic colour space, corrupt bytes) leaves the document
-        // sRGB rather than failing the open, because a readable image with a suspect profile is
-        // still worth opening. A CMYK or Gray profile parses but is never a document's own profile
-        // (doc 03, ProfileCommandRules), and the decoder has already handed over RGB pixels, so it
-        // leaves the document sRGB too.
+        // An embedded matrix RGB profile becomes the document's working profile; anything the colour
+        // engine refuses (an exotic colour space, corrupt bytes) leaves the document sRGB rather than
+        // failing the open, because a readable image with a suspect profile is still worth opening.
+        // A lookup-table RGB, CMYK or Gray profile parses but is never a document's own profile
+        // (doc 03, ProfileCommandRules): the decode converted the pixels through it into sRGB, or set it
+        // aside and handed over RGB pixels, so it leaves the document sRGB too.
         private ColorProfileId ResolveEmbeddedProfile(byte[]? iccBytes)
         {
             if (iccBytes is null || iccBytes.Length == 0)
@@ -523,7 +638,7 @@ namespace Darkraise.Imaging.Documents
             try
             {
                 var profile = ColorEngine.LoadProfile(iccBytes);
-                if (profile.ColorSpace != ColorSpaceClass.Rgb)
+                if (!profile.IsMatrixShaper)
                 {
                     return ColorProfileId.SRgb;
                 }
@@ -538,7 +653,8 @@ namespace Darkraise.Imaging.Documents
         private static DocumentRevision BuildInitialRevision(
             DecodedImage decoded,
             ColorProfileId? profile = null,
-            CodecImageInfo? info = null
+            CodecImageInfo? info = null,
+            CodecImageMetadata? blocks = null
         )
         {
             var size = decoded.Surface.Size;
@@ -578,9 +694,9 @@ namespace Darkraise.Imaging.Documents
                 new DocumentMetadata
                 {
                     ExifOrientation = decoded.ExifOrientation,
-                    ExifBlock = info?.Exif ?? ReadOnlyMemory<byte>.Empty,
-                    XmpBlock = info?.Xmp ?? ReadOnlyMemory<byte>.Empty,
-                    IptcBlock = info?.Iptc ?? ReadOnlyMemory<byte>.Empty,
+                    ExifBlock = (blocks is null ? info?.Exif : blocks.Exif) ?? ReadOnlyMemory<byte>.Empty,
+                    XmpBlock = (blocks is null ? info?.Xmp : blocks.Xmp) ?? ReadOnlyMemory<byte>.Empty,
+                    IptcBlock = (blocks is null ? info?.Iptc : blocks.Iptc) ?? ReadOnlyMemory<byte>.Empty,
                 }
             );
         }

@@ -7,6 +7,10 @@ namespace Darkraise.Mailing;
 
 public sealed class DefaultSmtpClient(SmtpOptions options) : IEmailClient
 {
+    private const string InvalidHost = "SMTP host contains invalid characters";
+
+    private static readonly UTF8Encoding Utf8NoPreamble = new(encoderShouldEmitUTF8Identifier: false);
+
     private readonly SemaphoreSlim _sendLock = new(1, 1);
     private bool _disposed;
 
@@ -32,12 +36,14 @@ public sealed class DefaultSmtpClient(SmtpOptions options) : IEmailClient
     {
         TcpClient? tcp = null;
         Stream? stream = null;
-        StreamReader? reader = null;
         StreamWriter? writer = null;
 
         try
         {
             var host = options.Host ?? throw new InvalidOperationException("SMTP host is not configured.");
+            if (!IsValidHost(host))
+                return Failure(InvalidHost);
+
             var port = options.Port;
             var socketType = ResolveSocketType();
 
@@ -57,8 +63,8 @@ public sealed class DefaultSmtpClient(SmtpOptions options) : IEmailClient
                 stream = await WrapWithTlsAsync(stream, host, cancellationToken);
             }
 
-            reader = new StreamReader(stream, Encoding.UTF8, leaveOpen: true);
-            writer = new StreamWriter(stream, Encoding.UTF8, leaveOpen: true) { AutoFlush = true, NewLine = "\r\n" };
+            var reader = new SmtpReplyReader(stream);
+            writer = CreateCommandWriter(stream);
 
             var greeting = await ReadResponseAsync(reader, options.ReadWriteTimeout, cancellationToken);
             if (!IsSuccessResponse(greeting.Code))
@@ -96,10 +102,15 @@ public sealed class DefaultSmtpClient(SmtpOptions options) : IEmailClient
                     options.ReadWriteTimeout,
                     cancellationToken
                 );
-                if (!IsSuccessResponse(startTlsResp.Code))
+                if (startTlsResp.Code != 220)
                     return Failure($"STARTTLS failed: {startTlsResp.Text}");
 
-                // Fix #9: upgrade to TLS before disposing the old reader/writer.
+                // Bytes that arrived with the reply were sent before TLS: reading them later would treat
+                // injected plain text as part of the secured session.
+                if (reader.HasBufferedData)
+                    return Failure("STARTTLS failed: the server sent data after its reply");
+
+                // Fix #9: upgrade to TLS before disposing the old writer.
                 // If the upgrade throws we can still use the old pair to send QUIT gracefully.
                 Stream tlsStream;
                 try
@@ -120,12 +131,11 @@ public sealed class DefaultSmtpClient(SmtpOptions options) : IEmailClient
                 }
 
                 // TLS succeeded — safe to swap reader/writer now.
-                reader.Dispose();
                 writer.Dispose();
 
                 stream = tlsStream;
-                reader = new StreamReader(stream, Encoding.UTF8, leaveOpen: true);
-                writer = new StreamWriter(stream, Encoding.UTF8, leaveOpen: true) { AutoFlush = true, NewLine = "\r\n" };
+                reader = new SmtpReplyReader(stream);
+                writer = CreateCommandWriter(stream);
 
                 ehloResp = await SendCommandAsync(
                     writer,
@@ -204,7 +214,14 @@ public sealed class DefaultSmtpClient(SmtpOptions options) : IEmailClient
             if (!IsSuccessResponse(dotResp.Code))
                 return Failure($"Message delivery failed: {dotResp.Text}");
 
-            await SendCommandAsync(writer, reader, "QUIT", options.ReadWriteTimeout, cancellationToken);
+            try
+            {
+                await SendCommandAsync(writer, reader, "QUIT", options.ReadWriteTimeout, cancellationToken);
+            }
+            catch (Exception)
+            {
+                // The server has accepted the message: a failed QUIT must not report it as unsent.
+            }
 
             return new SendResult { Success = true, RawResponse = dotResp.Text };
         }
@@ -214,7 +231,6 @@ public sealed class DefaultSmtpClient(SmtpOptions options) : IEmailClient
         }
         finally
         {
-            reader?.Dispose();
             writer?.Dispose();
             if (stream is SslStream ssl)
                 ssl.Dispose();
@@ -229,6 +245,17 @@ public sealed class DefaultSmtpClient(SmtpOptions options) : IEmailClient
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         cts.CancelAfter(options.ConnectTimeout);
         await tcp.ConnectAsync(host, port, cts.Token);
+    }
+
+    private static bool IsValidHost(string host)
+    {
+        foreach (var c in host)
+        {
+            if (char.IsControl(c) || char.IsWhiteSpace(c) || c is '<' or '>')
+                return false;
+        }
+
+        return true;
     }
 
     /// <summary>
@@ -261,7 +288,7 @@ public sealed class DefaultSmtpClient(SmtpOptions options) : IEmailClient
 
     private async Task<SendResult> AuthenticateAsync(
         StreamWriter writer,
-        StreamReader reader,
+        SmtpReplyReader reader,
         string ehloResponse,
         CancellationToken cancellationToken
     )
@@ -314,9 +341,12 @@ public sealed class DefaultSmtpClient(SmtpOptions options) : IEmailClient
         return new SendResult { Success = true, RawResponse = passResp.Text };
     }
 
+    internal static StreamWriter CreateCommandWriter(Stream stream) =>
+        new(stream, Utf8NoPreamble, leaveOpen: true) { AutoFlush = true, NewLine = "\r\n" };
+
     private static Task<SmtpResponse> SendCommandAsync(
         StreamWriter writer,
-        StreamReader reader,
+        SmtpReplyReader reader,
         string command,
         TimeSpan timeout,
         CancellationToken cancellationToken
@@ -333,7 +363,7 @@ public sealed class DefaultSmtpClient(SmtpOptions options) : IEmailClient
         );
 
     internal static Task<SmtpResponse> ReadResponseAsync(
-        StreamReader reader,
+        SmtpReplyReader reader,
         TimeSpan timeout,
         CancellationToken cancellationToken = default
     ) => WithTimeoutAsync(token => ReadResponseCoreAsync(reader, token), timeout, cancellationToken);
@@ -365,7 +395,7 @@ public sealed class DefaultSmtpClient(SmtpOptions options) : IEmailClient
         }
     }
 
-    private static async Task<SmtpResponse> ReadResponseCoreAsync(StreamReader reader, CancellationToken cancellationToken)
+    private static async Task<SmtpResponse> ReadResponseCoreAsync(SmtpReplyReader reader, CancellationToken cancellationToken)
     {
         var sb = new StringBuilder();
         int code = 0;
@@ -377,9 +407,7 @@ public sealed class DefaultSmtpClient(SmtpOptions options) : IEmailClient
                 throw new InvalidOperationException("SMTP response exceeded maximum line count.");
 
             cancellationToken.ThrowIfCancellationRequested();
-            var line =
-                await reader.ReadLineAsync(cancellationToken)
-                ?? throw new InvalidOperationException("Connection closed unexpectedly.");
+            var line = await reader.ReadLineAsync(cancellationToken);
 
             if (line.Length < 3)
                 throw new InvalidOperationException($"Invalid SMTP response: {line}");
@@ -415,6 +443,9 @@ public sealed class DefaultSmtpClient(SmtpOptions options) : IEmailClient
 
     internal string BuildMimeMessage(EmailMessage message)
     {
+        if (options.Host is { } host && !IsValidHost(host))
+            throw new ArgumentException(InvalidHost);
+
         var sb = new StringBuilder();
         var boundary = $"----=_Part_{Guid.NewGuid():N}";
 

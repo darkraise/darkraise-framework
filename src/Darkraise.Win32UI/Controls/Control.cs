@@ -1,6 +1,7 @@
 ﻿namespace Darkraise.Win32UI.Controls;
 
 using Darkraise.Win32UI.Core;
+using Darkraise.Win32UI.Diagnostics;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
@@ -1823,7 +1824,10 @@ public abstract partial class Control : IDisposable
                 var pending = hosts.ToArray();
                 hosts.Clear();
                 foreach (var host in pending)
-                    host.PerformLayout();
+                {
+                    using (FrameTimer.EnterLayout(host))
+                        host.PerformLayout();
+                }
             }
         }
     }
@@ -1833,7 +1837,8 @@ public abstract partial class Control : IDisposable
     {
         if (_hostLayoutBatchDepth == 0)
         {
-            host.PerformLayout();
+            using (FrameTimer.EnterLayout(host))
+                host.PerformLayout();
             return;
         }
         var hosts = _batchedHosts ??= [];

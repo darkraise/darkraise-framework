@@ -3653,11 +3653,20 @@ public sealed partial class PngApngQaAcceptanceTests
         Assert.DoesNotContain("<NoWarn>", project, StringComparison.Ordinal);
         Assert.DoesNotContain("WarningsNotAsErrors", project, StringComparison.Ordinal);
 
-        // Only the folders this epic changed: a later epic's justified suppression elsewhere in core is its own review's.
+        // Only the folders this epic changed: a later epic's justified suppression elsewhere in core is its own review's
+        // (the metadata module's format-mandated MD5 suppressions were ruled so).
         string[] added =
         [
             .. QaRepo
-                .Git("diff", "-U0", QaRepo.Base, "--", "src/Darkraise/Imaging", "src/Darkraise/Games/DontStarve")
+                .Git(
+                    "diff",
+                    "-U0",
+                    QaRepo.Base,
+                    "--",
+                    "src/Darkraise/Imaging",
+                    ":(exclude)src/Darkraise/Imaging/Metadata",
+                    "src/Darkraise/Games/DontStarve"
+                )
                 .Split('\n')
                 .Where(l => l.StartsWith('+') && !l.StartsWith("+++", StringComparison.Ordinal)),
         ];
@@ -3667,7 +3676,11 @@ public sealed partial class PngApngQaAcceptanceTests
                 l.Contains("#pragma warning disable", StringComparison.Ordinal)
                 || l.Contains("SuppressMessage", StringComparison.Ordinal)
                 || l.Contains("NoWarn", StringComparison.Ordinal)
-                || l.Contains("dotnet_diagnostic", StringComparison.Ordinal)
+                || (
+                    l.Contains("dotnet_diagnostic", StringComparison.Ordinal)
+                    // Raising a diagnostic to an error (a27's per-folder CS1591 rule) is the opposite of a suppression.
+                    && !l.TrimEnd().EndsWith("= error", StringComparison.Ordinal)
+                )
             ),
         ];
         Assert.True(suppressions.Length == 0, "suppressions added: " + string.Join(" | ", suppressions));

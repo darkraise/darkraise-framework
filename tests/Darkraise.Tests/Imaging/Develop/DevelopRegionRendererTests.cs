@@ -1,6 +1,7 @@
 using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Develop;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Resampling;
 using Darkraise.Imaging.Tiles;
 using Darkraise.Imaging.Transforms;
 using Xunit;
@@ -137,7 +138,7 @@ public sealed class DevelopRegionRendererTests
         var region = new RectI(0, 0, 400, 300);
         var actual = Render(h, pyramid, DevelopParameters.Defaults, g, 0, region);
 
-        var expected = Resampler.Resample(
+        var expected = TileResampler.Resample(
             h.BaseSurface,
             TransformModel.Affine(g.ToDocument(new SizeI(512, 384))),
             ResampleFilter.Bicubic,
@@ -167,7 +168,7 @@ public sealed class DevelopRegionRendererTests
         var region = new RectI(0, 0, 400, 300);
         var actual = Render(h, pyramid, DevelopParameters.Defaults, g, 0, region);
 
-        var expected = Resampler.Resample(
+        var expected = TileResampler.Resample(
             h.BaseSurface,
             TransformModel.Affine(g.ToDocument(new SizeI(512, 384))),
             ResampleFilter.Bicubic,

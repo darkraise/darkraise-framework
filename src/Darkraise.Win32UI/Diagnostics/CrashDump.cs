@@ -9,7 +9,11 @@ namespace Darkraise.Win32UI.Diagnostics;
 /// <summary>How much of the target process a minidump carries.</summary>
 public enum DumpKind
 {
+    /// <summary>Thread stacks, the loaded module list and the exception record: enough for a stack trace.</summary>
     Normal = 0x0,
+
+    /// <summary>Everything <see cref="Normal"/> holds plus the data sections of the loaded modules, so global
+    /// and static variables can be read.</summary>
     WithDataSegs = 0x1,
 }
 
@@ -47,6 +51,8 @@ public static partial class CrashDump
     public static bool WriteSelf(string path, DumpKind kind = DumpKind.Normal, string? helperExePath = null) =>
         TryWriteSelf(path, kind, out _, helperExePath);
 
+    /// <summary>Writes a local-only minidump of this process through a helper copy of the executable, as
+    /// <see cref="WriteSelf"/> does, and reports why a failed dump failed.</summary>
     /// <param name="path">Where the dump is written; its folder is created if needed.</param>
     /// <param name="kind">How much of the process the dump carries.</param>
     /// <param name="lastError">0 on success; otherwise the Win32 error, the helper's exit code, or 258 when the

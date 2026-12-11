@@ -396,4 +396,8 @@ tests/assets/verification/conformance/bmp-suite/cases/
 tests/assets/verification/conformance/bmp-suite/references/
 tests/assets/verification/conformance/qoi-suite/cases/
 tests/assets/verification/conformance/qoi-suite/references/
+
+# The nightly metadata raw corpus is fetched by URL and SHA-256 (generate.py metadata-raw --materialize); the raws and
+# camera JPEGs are never committed.
+tests/assets/verification/conformance/metadata-raw/cases/
 !tests/assets/verification/conformance/webp-encode/maths.log
