@@ -344,7 +344,12 @@ public sealed class ExportServiceGifWebPTests
         var (result, info) = await ExportPreservedAsync(SomeExif, xmp);
 
         Assert.Equal(xmp, info.Xmp);
-        var warning = Assert.Single(result.Warnings);
+        var warning = Assert.Single(result.Warnings, w => w.Code != "export.metadata-unreadable");
+        Assert.Contains(
+            "Xmp",
+            Assert.Single(result.Warnings, w => w.Code == "export.metadata-unreadable").Message,
+            StringComparison.Ordinal
+        );
         Assert.Equal("export.metadata-not-carried", warning.Code);
         Assert.Contains("EXIF", warning.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("XMP", warning.Message, StringComparison.Ordinal);
@@ -358,7 +363,12 @@ public sealed class ExportServiceGifWebPTests
         var (result, info) = await ExportPreservedAsync([], xmp);
 
         Assert.Null(info.Xmp);
-        var warning = Assert.Single(result.Warnings);
+        var warning = Assert.Single(result.Warnings, w => w.Code != "export.metadata-unreadable");
+        Assert.Contains(
+            "Xmp",
+            Assert.Single(result.Warnings, w => w.Code == "export.metadata-unreadable").Message,
+            StringComparison.Ordinal
+        );
         Assert.Equal("export.metadata-not-carried", warning.Code);
         Assert.Contains("XMP", warning.Message, StringComparison.Ordinal);
     }

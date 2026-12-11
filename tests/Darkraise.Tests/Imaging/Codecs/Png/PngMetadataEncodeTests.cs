@@ -181,7 +181,12 @@ public sealed class PngMetadataEncodeTests
             Assert.Contains("eXIf", Chunks(file).Select(c => c.Type));
             if (withIptc)
             {
-                var warning = Assert.Single(result.Warnings);
+                var warning = Assert.Single(result.Warnings, w => w.Code != "export.metadata-unreadable");
+                Assert.Contains(
+                    "Xmp",
+                    Assert.Single(result.Warnings, w => w.Code == "export.metadata-unreadable").Message,
+                    StringComparison.Ordinal
+                );
                 Assert.Equal("export.metadata-not-carried", warning.Code);
                 Assert.Contains("IPTC", warning.Message, StringComparison.Ordinal);
                 Assert.DoesNotContain("EXIF", warning.Message, StringComparison.Ordinal);
