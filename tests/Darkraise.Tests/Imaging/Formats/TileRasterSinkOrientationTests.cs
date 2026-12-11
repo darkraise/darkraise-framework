@@ -1,3 +1,4 @@
+using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Ingest;
 using Darkraise.Imaging.Gpu;
@@ -58,7 +59,7 @@ public sealed class TileRasterSinkOrientationTests
             viaSink = sink.Complete(out sinkDelta);
         }
 
-        var (transpose, flipX, flipY) = SurfaceIngest.OrientationTransform(orientation);
+        var (transpose, flipX, flipY) = ExifOrientationTransform.For(orientation);
         var destSize = transpose ? new SizeI(Height, Width) : new SizeI(Width, Height);
         var expected = TileSurface.CreateUniform(destSize, format, 0ul, engine.Store);
         using var writer = new SurfaceWriter(expected, engine.Store);

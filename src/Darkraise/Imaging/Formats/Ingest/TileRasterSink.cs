@@ -45,7 +45,7 @@ internal sealed class TileRasterSink(TileStore store) : IPixelSink, IDisposable
         _format = format;
         _stride = size.Width * format.BytesPerPixel;
         _orientation = exifOrientation;
-        (_transpose, _flipX, _flipY) = SurfaceIngest.OrientationTransform(exifOrientation);
+        (_transpose, _flipX, _flipY) = ExifOrientationTransform.For(exifOrientation);
         _destSize = _transpose ? new SizeI(size.Height, size.Width) : size;
         var surface = TileSurface.CreateUniform(_destSize, format, 0ul, store);
         _writer = new SurfaceWriter(surface, store);
