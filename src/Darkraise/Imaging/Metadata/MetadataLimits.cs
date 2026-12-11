@@ -27,7 +27,7 @@ public sealed record MetadataLimits
     /// <summary>The deepest nesting of directories, boxes or embedded structures.</summary>
     public int MaxNestingDepth { get; init; } = 8;
 
-    /// <summary>The most elements in one XMP packet.</summary>
+    /// <summary>The most elements in one XMP packet, and separately the most attributes.</summary>
     public int MaxXmpElements { get; init; } = 100_000;
 
     /// <summary>The deepest element nesting in one XMP packet.</summary>

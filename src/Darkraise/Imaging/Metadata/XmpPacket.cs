@@ -155,9 +155,10 @@ public sealed class XmpPacket
         }
 
         var properties = new List<XmpProperty>(Properties);
+        var seen = Properties.Select(p => (p.Namespace, p.Name)).ToHashSet();
         foreach (var property in other.Properties)
         {
-            if (Find(properties, property.Namespace, property.Name) is null)
+            if (seen.Add((property.Namespace, property.Name)))
             {
                 properties.Add(property);
             }
