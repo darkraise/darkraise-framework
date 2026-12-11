@@ -177,6 +177,19 @@ public sealed class HeifRewriteTests
         Assert.Equal(0, output.Length);
     }
 
+    // An ipma index of 0 associates nothing: the new profile still goes in, and the empty association is dropped.
+    [Fact]
+    public void Icc_added_past_an_association_with_property_index_zero()
+    {
+        byte[] source = Synthetic(associations: [3, 0x00, 0x81, 0x02]);
+        Assert.Null(Read(source).Icc);
+        byte[] profile = OtherProfile();
+
+        byte[] output = Rewrite(source, new MetadataEdit().SetIccProfile(profile));
+
+        Assert.Equal(profile, Read(output).Icc!.Bytes.ToArray());
+    }
+
     private static byte[] Source(string row) => row == "avif-sequence" ? WithMovie(CaseBytes("avif-full")) : CaseBytes(row);
 
     // The AVIF with a last moov box of size 0 whose stco and co64 point at the file's start and into the image item.
@@ -198,7 +211,7 @@ public sealed class HeifRewriteTests
     // ftyp, meta (iloc v1 with 4-byte offsets and lengths, iinf, iref cdsc, iprp with ispe and nclx), an mdat holding
     // the image item, the Exif item and the XMP item, then the trailing boxes. With shareXmp, a text/plain item 4 is
     // stored in the XMP item's extent.
-    private static byte[] Synthetic(bool shareXmp = false, byte[]? trailing = null)
+    private static byte[] Synthetic(bool shareXmp = false, byte[]? trailing = null, byte[]? associations = null)
     {
         byte[] image = [.. Enumerable.Repeat((byte)0x40, 64)];
         byte[] tiff =
@@ -263,7 +276,7 @@ public sealed class HeifRewriteTests
                         FullBox("ispe", 0, 0, U32(8), U32(8)),
                         Box("colr", Ascii("nclx"), U16(1), U16(13), U16(6), [0x80])
                     ),
-                    FullBox("ipma", 0, 0, U32(1), U16(1), [2, 0x81, 0x02])
+                    FullBox("ipma", 0, 0, U32(1), U16(1), associations ?? [2, 0x81, 0x02])
                 )
             );
         }
