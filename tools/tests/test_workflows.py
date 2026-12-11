@@ -1490,5 +1490,62 @@ class FrameworkTestsStepsTests(unittest.TestCase):
         self.assertIn('--suite core="$GITHUB_WORKSPACE/test-results/core"', self.text(windows, "Summary"))
 
 
+class WindowsMySqlTests(unittest.TestCase):
+    """A35: the Windows dispatch starts MySQL 8.4 from the pinned zip beside the PostgreSQL cluster."""
+
+    SERVERS = "${{ runner.temp }}/data-servers.json"
+    ZIP = "${{ runner.temp }}/mysql-zip/mysql-8.4.zip"
+
+    def windows(self):
+        return DatabaseServersTests.named_steps(jobs(read("ci.yml"))["windows"])
+
+    def text(self, windows, name):
+        self.assertIn(name, windows)
+        return "\n".join(windows[name][1])
+
+    def test_the_pinned_zip_is_cached_downloaded_checked_and_started(self):
+        windows = self.windows()
+        cache = self.text(windows, "Restore the MySQL zip")
+        self.assertIn("uses: actions/cache@v4", cache)
+        self.assertIn("        id: mysql-zip", cache)
+        self.assertIn("hashFiles('tools/data/mysql/windows-8.4.json')", cache)
+        self.assertIn("path: ${{ runner.temp }}/mysql-zip", cache)
+        download = self.text(windows, "Download the MySQL zip")
+        self.assertIn("steps.mysql-zip.outputs.cache-hit != 'true'", download)
+        for text in ("tools/data/mysql/windows-8.4.json", ".url", ".archive_url", self.ZIP):
+            self.assertIn(text, download)
+        start = self.text(windows, "Start MySQL server")
+        self.assertIn("        id: data-mysql", start)
+        self.assertIn("steps.data-server.outcome == 'success'", start)
+        self.assertIn(f'servers.py native-up --provider mysql --version 8.4 --zip "{self.ZIP}" --out "{self.SERVERS}"', start)
+        self.assertNotIn("DARKRAISE_DATA_", start)
+        order = ["Installed server state", "Start database server", "Restore the MySQL zip", "Download the MySQL zip",
+                 "Start MySQL server", "Data tests", "Data tests (NativeAOT)", "Data runs agree", "Data sample (win-x64)",
+                 "Stop database server", "Installed server unchanged"]
+        positions = [windows[name][0] for name in order]
+        self.assertEqual(positions, sorted(positions))
+
+    def test_the_suites_require_mysql_and_the_sample_runs_on_it(self):
+        windows = self.windows()
+        for name in ("Data tests", "Data tests (NativeAOT)"):
+            self.assertIn("          DARKRAISE_DATA_REQUIRE: postgres-17,mysql-8.4", windows[name][1], name)
+            self.assertIn("steps.data-mysql.outcome == 'success'", self.text(windows, name), name)
+        sample = self.text(windows, "Data sample (win-x64)")
+        for text in ("mysql-8.4", "DARKRAISE_SAMPLE_PROVIDER", "database-absent", "--database darkraise_sample", "postgres-17"):
+            self.assertIn(text, sample)
+        stop = self.text(windows, "Stop database server")
+        self.assertIn(f'native-down --out "{self.SERVERS}"', stop)
+
+    def test_the_installed_mysql_service_and_its_configuration_are_compared(self):
+        windows = self.windows()
+        for name in ("Installed server state", "Installed server unchanged"):
+            text = self.text(windows, name)
+            self.assertIn("Get-CimInstance -ClassName Win32_Service", text, name)
+            self.assertIn("mysqld", text, name)
+            self.assertIn("--defaults-file", text, name)
+            self.assertIn("Get-FileHash", text, name)
+        self.assertIn("the installed PostgreSQL or MySQL server changed", self.text(windows, "Installed server unchanged"))
+
+
 if __name__ == "__main__":
     unittest.main()
