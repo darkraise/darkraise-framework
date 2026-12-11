@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.IO.Compression;
 using System.Text;
 using Darkraise.Imaging.Metadata;
 using Darkraise.Imaging.Metadata.Jxl;
@@ -31,6 +32,7 @@ public sealed class JxlRewriteTests
             { "jxli", "icc" },
             { "jxlp-header", "icc" },
             { "lossless-bare", "remove-icc" },
+            { "lossless-bare", "empty-icc" },
             { "xyb-box", "remove-all" },
         };
 
@@ -167,6 +169,7 @@ public sealed class JxlRewriteTests
             "icc" => new MetadataEdit().SetIccProfile(OtherProfile()),
             "remove-xmp" => new MetadataEdit().Remove(MetadataKinds.Xmp),
             "remove-icc" => new MetadataEdit().Remove(MetadataKinds.Icc),
+            "empty-icc" => new MetadataEdit().SetIccProfile([]),
             _ => new MetadataEdit().Remove(MetadataKinds.Exif | MetadataKinds.Xmp | MetadataKinds.Icc),
         };
 
@@ -176,6 +179,75 @@ public sealed class JxlRewriteTests
             MetadataWriter.Rewrite(bytes, output, edit, cancellationToken: TestContext.Current.CancellationToken)
         );
         Assert.Equal(0, output.Length);
+    }
+
+    // The EXIF model comes from the brob box; the plain Exif box after it fails on its TIFF-header offset, so what the
+    // layout carries over (here the IFD1 thumbnail) must be read from the brob box's decompressed bytes, not the file.
+    [Fact]
+    public void Exif_from_brob_kept_past_an_unreadable_exif_box()
+    {
+        byte[] thumbnail = [0xFF, 0xD8, 0x01, 0x02, 0x03, 0x04, 0xFF, 0xD9];
+        byte[] brob = Box("brob", [.. "Exif"u8, .. Brotli([0, 0, 0, 0, .. ThumbnailTiff(thumbnail)])]);
+        byte[] source =
+        [
+            .. AfterFtyp(Wrap(CaseBytes("jxl-bare-lossless")), brob),
+            .. Box("Exif", [0xFF, 0xFF, 0xFF, 0xFF, 0x4D, 0x4D]),
+        ];
+        MetadataSet before = Read(source);
+        Assert.NotNull(before.Exif?.Ifd1);
+        Assert.Contains(before.Warnings, w => w.Kind == MetadataWarningKind.Exif);
+
+        using IByteSource bytes = ByteSource.FromMemory(source);
+        using var stream = new MemoryStream();
+        MetadataWriter.Rewrite(
+            bytes,
+            stream,
+            new MetadataEdit().SetExifEntry(ExifIfdKind.Ifd0, ExifTags.Artist, 2, 2, "B\0"u8.ToArray()),
+            new MetadataWriteOptions { ReplaceUnreadableBlocks = true },
+            TestContext.Current.CancellationToken
+        );
+        byte[] output = stream.ToArray();
+
+        Assert.Single(Boxes(output), b => b.Type == "Exif");
+        MetadataSet after = Read(output);
+        Assert.True(after.Exif!.Ifd0.Find(ExifTags.Artist)!.TryGetAscii(out string artist));
+        Assert.Equal("B", artist);
+        using IByteSource file = ByteSource.FromMemory(output);
+        Assert.Equal(thumbnail, Assert.Single(after.Thumbnails).ReadBytes(file));
+    }
+
+    // A big-endian TIFF: IFD0 with Orientation, IFD1 pointing at the thumbnail right after it.
+    private static byte[] ThumbnailTiff(byte[] thumbnail)
+    {
+        byte[] tiff = new byte[56 + thumbnail.Length];
+        "MM\0*\0\0\0\x08"u8.CopyTo(tiff);
+        BinaryPrimitives.WriteUInt16BigEndian(tiff.AsSpan(8), 1);
+        Entry(tiff, 10, 0x0112, 3, 1, 1 << 16);
+        BinaryPrimitives.WriteUInt32BigEndian(tiff.AsSpan(22), 26);
+        BinaryPrimitives.WriteUInt16BigEndian(tiff.AsSpan(26), 2);
+        Entry(tiff, 28, 0x0201, 4, 1, 56);
+        Entry(tiff, 40, 0x0202, 4, 1, (uint)thumbnail.Length);
+        thumbnail.CopyTo(tiff, 56);
+        return tiff;
+    }
+
+    private static void Entry(byte[] tiff, int at, ushort tag, ushort type, uint count, uint value)
+    {
+        BinaryPrimitives.WriteUInt16BigEndian(tiff.AsSpan(at), tag);
+        BinaryPrimitives.WriteUInt16BigEndian(tiff.AsSpan(at + 2), type);
+        BinaryPrimitives.WriteUInt32BigEndian(tiff.AsSpan(at + 4), count);
+        BinaryPrimitives.WriteUInt32BigEndian(tiff.AsSpan(at + 8), value);
+    }
+
+    private static byte[] Brotli(byte[] data)
+    {
+        using var output = new MemoryStream();
+        using (var brotli = new BrotliStream(output, CompressionLevel.Optimal))
+        {
+            brotli.Write(data);
+        }
+
+        return output.ToArray();
     }
 
     [Fact]
