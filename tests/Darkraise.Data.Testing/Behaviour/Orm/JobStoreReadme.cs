@@ -1,11 +1,11 @@
-#if DATA_DRIVER_POSTGRES
-using Darkraise.Data.Drivers.Postgres;
+#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL
 using Darkraise.DependencyInjection;
 using Darkraise.Jobs;
 using Darkraise.Jobs.Storage;
+using Darkraise.Data.Testing.Jobs;
 using Darkraise.Jobs.Storage.Database;
 
-namespace Darkraise.Data.Testing.Behaviour.Postgres;
+namespace Darkraise.Data.Testing.Behaviour.Orm;
 
 // The sample of src/Darkraise/Jobs/Storage/Database/README.md: JobStoreReadmeTests holds the README's first code block
 // equal to the lines between the two markers, and the row below runs the sample against the server.
@@ -17,12 +17,15 @@ public static class JobStoreReadme
         public Task ExecuteAsync(JobContext context, CancellationToken cancellationToken = default) => Task.CompletedTask;
     }
 
-    public static async Task<JobState> JobStoreSampleAsync(PostgresSource source, CancellationToken cancellation)
+    public static async Task<JobState> JobStoreSampleAsync(
+        Action<DbContextOptionsBuilder<JobStorageContext>> useDatabase, // db => db.UsePostgres(…) or db.UseMySql(…)
+        CancellationToken cancellation
+    )
     {
         await using var container = new ServiceContainer();
         container
             .AddJobs()
-            .UseDatabaseStorage(db => db.UsePostgres(source)) // or a connection string; retries are on
+            .UseDatabaseStorage(useDatabase) // a source or a connection string; retries are on
             .AddJob<ReportJob>();
 
         // Fail fast: a wrong connection or a missing right stops the start-up here, not a worker's first poll.
@@ -52,12 +55,12 @@ public static class JobStoreReadme
 
     public static async Task Jobs_readme_sample_runs(DatabaseServer server, CancellationToken cancellation)
     {
-        await using SchemaScope schema = await SchemaScope.CreateAsync(server, cancellation).ConfigureAwait(false);
+        await using var schema = await ServerScope.OpenAsync(server, cancellation).ConfigureAwait(false);
 
         // Below the 60 seconds the suite gives a row, so that a job that never finishes ends the sample's wait here.
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
         limit.CancelAfter(TimeSpan.FromSeconds(45));
-        JobState state = await JobStoreSampleAsync(schema.Source, limit.Token).ConfigureAwait(false);
+        JobState state = await JobStoreSampleAsync(db => JobStoreScope.Use(db, schema), limit.Token).ConfigureAwait(false);
 
         Check.Equal(JobState.Succeeded, state, "the state of the sample's job");
     }

@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Reflection;
 using System.Text.RegularExpressions;
 using Darkraise.Data.Testing;
@@ -105,24 +104,19 @@ public sealed partial class NeutralInventoryTests
             ["Isolation_level_and_outcomes: PostgresOnlyRows.Reasons gives no reason"],
             ListingProblems([row], ormClasses, new Dictionary<string, string> { ["Isolation_level_and_outcomes"] = " " })
         );
-        Assert.Equal(
-            ["Isolation_level_and_outcomes: moves in Task 20, but only the job store's rows may still wait for a move (Task 21)"],
-            ListingProblems(
-                [row],
-                ormClasses,
-                new Dictionary<string, string> { ["Isolation_level_and_outcomes"] = "moves in Task 20" }
-            )
-        );
+        foreach (string moves in (string[])["moves in Task 20", "moves in Task 21"])
+        {
+            Assert.Equal(
+                [$"Isolation_level_and_outcomes: {moves}, but no row may still wait for a move"],
+                ListingProblems([row], ormClasses, new Dictionary<string, string> { ["Isolation_level_and_outcomes"] = moves })
+            );
+        }
         Assert.Equal(
             ["Gone: PostgresOnlyRows.Reasons names no ORM row of Behaviour/Postgres"],
             ListingProblems(
                 [row],
                 ormClasses,
-                new Dictionary<string, string>
-                {
-                    ["Isolation_level_and_outcomes"] = "moves in Task 21",
-                    ["Gone"] = "moves in Task 21",
-                }
+                new Dictionary<string, string> { ["Isolation_level_and_outcomes"] = "uses xmin", ["Gone"] = "uses xmin" }
             )
         );
         Assert.Empty(
@@ -217,10 +211,9 @@ public sealed partial class NeutralInventoryTests
                 problems.Add($"{row.Name}: PostgresOnlyRows.Reasons gives no reason");
                 continue;
             }
-            Match moves = MovesInTask().Match(reason);
-            // Only the job store's rows, which Task 21 moves, may still wait for a move.
-            if (moves.Success && int.Parse(moves.Groups["task"].Value, CultureInfo.InvariantCulture) != 21)
-                problems.Add($"{row.Name}: {reason}, but only the job store's rows may still wait for a move (Task 21)");
+            // Every row the MySQL provider epic moves has moved: a reason that still promises a move is stale.
+            if (MovesInTask().IsMatch(reason))
+                problems.Add($"{row.Name}: {reason}, but no row may still wait for a move");
         }
         foreach (string name in reasons.Keys.Where(name => !ormRows.Contains(name)).Order(StringComparer.Ordinal))
             problems.Add($"{name}: PostgresOnlyRows.Reasons names no ORM row of Behaviour/Postgres");
@@ -242,6 +235,6 @@ public sealed partial class NeutralInventoryTests
     [GeneratedRegex(@"\bclass\s+(?<name>\w+)")]
     private static partial Regex ClassDeclaration();
 
-    [GeneratedRegex(@"^moves in Task (?<task>\d+)$")]
+    [GeneratedRegex(@"^moves in Task \d+$")]
     private static partial Regex MovesInTask();
 }

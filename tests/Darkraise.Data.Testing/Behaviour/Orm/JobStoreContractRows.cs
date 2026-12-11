@@ -1,7 +1,7 @@
-#if DATA_DRIVER_POSTGRES
+#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL
 using Darkraise.Data.Testing.Jobs;
 
-namespace Darkraise.Data.Testing.Behaviour.Postgres;
+namespace Darkraise.Data.Testing.Behaviour.Orm;
 
 // The storage contract on the database job store (job storage spec §3.9, A1): one row per case of
 // JobStorageContract.Cases, named Jobs_contract_ and the case's name with every character that is not a letter or a

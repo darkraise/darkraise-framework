@@ -1,8 +1,8 @@
-#if DATA_DRIVER_POSTGRES
+#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL
 using Darkraise.Data.Testing.Jobs;
 using Darkraise.Jobs;
 
-namespace Darkraise.Data.Testing.Behaviour.Postgres;
+namespace Darkraise.Data.Testing.Behaviour.Orm;
 
 // The database job store's reads, its history and its recurring jobs (job storage spec §3.5): the orders and the
 // predicates are the file store's, with the id as the last order key.
@@ -282,24 +282,32 @@ public static class JobStoreReads
 
     public static async Task Jobs_an_upsert_gives_up_after_three_rounds(DatabaseServer server, CancellationToken cancellation)
     {
-        await using SchemaScope schema = await SchemaScope.CreateAsync(server, cancellation).ConfigureAwait(false);
+        await using var schema = await ServerScope.OpenAsync(server, cancellation).ConfigureAwait(false);
         await using JobStoreScope scope = await JobStoreScope.CreateAsync(schema, cancellation).ConfigureAwait(false);
-        // Every insert meets the duplicate key's SQLSTATE while no row exists: what a store sees when other writers
+        string home = scope.Home;
+        // Every insert meets the duplicate key's error while no row exists: what a store sees when other writers
         // insert and delete the row between its update and its insert.
         await schema
             .ExecuteAsync(
-                $"CREATE FUNCTION {schema.Schema}.drt_refuse_insert() RETURNS trigger LANGUAGE plpgsql AS "
-                    + "'BEGIN RAISE EXCEPTION ''refused'' USING ERRCODE = ''23505''; END'",
+                schema.Ddl(
+                    $"CREATE FUNCTION {home}.drt_refuse_insert() RETURNS trigger LANGUAGE plpgsql AS "
+                        + "'BEGIN RAISE EXCEPTION ''refused'' USING ERRCODE = ''23505''; END'",
+                    "CREATE TRIGGER drt_refuse BEFORE INSERT ON `RecurringJobs` FOR EACH ROW "
+                        + "SIGNAL SQLSTATE '23000' SET MYSQL_ERRNO = 1062, MESSAGE_TEXT = 'refused'"
+                ),
                 cancellation
             )
             .ConfigureAwait(false);
-        await schema
-            .ExecuteAsync(
-                $"CREATE TRIGGER drt_refuse BEFORE INSERT ON {schema.Schema}.\"RecurringJobs\" "
-                    + $"FOR EACH ROW EXECUTE FUNCTION {schema.Schema}.drt_refuse_insert()",
-                cancellation
-            )
-            .ConfigureAwait(false);
+        if (schema.Provider != "mysql")
+        {
+            await schema
+                .ExecuteAsync(
+                    $"CREATE TRIGGER drt_refuse BEFORE INSERT ON {home}.\"RecurringJobs\" "
+                        + $"FOR EACH ROW EXECUTE FUNCTION {home}.drt_refuse_insert()",
+                    cancellation
+                )
+                .ConfigureAwait(false);
+        }
 
         InvalidOperationException gaveUp = await Check
             .ThrowsAsync<InvalidOperationException>(

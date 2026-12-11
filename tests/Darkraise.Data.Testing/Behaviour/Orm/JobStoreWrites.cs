@@ -1,4 +1,4 @@
-#if DATA_DRIVER_POSTGRES
+#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL
 using System.Data;
 using System.Diagnostics;
 using System.Globalization;
@@ -8,7 +8,7 @@ using Darkraise.Jobs;
 using Darkraise.Jobs.Storage.Database;
 using static Darkraise.Data.Testing.Jobs.JobStoreChecks;
 
-namespace Darkraise.Data.Testing.Behaviour.Postgres;
+namespace Darkraise.Data.Testing.Behaviour.Orm;
 
 // The database job store's conditional writes (job storage spec §3.5): an update under the state and the claim its
 // caller read, the renewal of a claim, and the advance of a recurring job.
@@ -395,7 +395,7 @@ public static class JobStoreWrites
 
     // Starts both calls while another session holds the row of recurring job `id` locked, waits until both wait behind
     // that lock, releases it and returns what the calls returned. The watcher is outside a transaction, so each poll
-    // reads a fresh pg_stat_activity.
+    // reads a fresh pg_stat_activity or PROCESSLIST.
     private static async Task<(bool First, bool Second)> BothWaitingAsync(
         JobStoreScope scope,
         string id,
@@ -404,10 +404,10 @@ public static class JobStoreWrites
         CancellationToken cancellation
     )
     {
-        DatabaseConnection holder = await scope.Schema.Source.OpenConnectionAsync(cancellation).ConfigureAwait(false);
+        DatabaseConnection holder = await scope.Server.Source.OpenConnectionAsync(cancellation).ConfigureAwait(false);
         await using (holder.ConfigureAwait(false))
         {
-            DatabaseConnection watcher = await scope.Schema.Source.OpenConnectionAsync(cancellation).ConfigureAwait(false);
+            DatabaseConnection watcher = await scope.Server.Source.OpenConnectionAsync(cancellation).ConfigureAwait(false);
             await using (watcher.ConfigureAwait(false))
             {
                 Task<bool>? firstCall = null;
@@ -419,28 +419,14 @@ public static class JobStoreWrites
                         .ConfigureAwait(false);
                     await using (holding.ConfigureAwait(false))
                     {
-                        long pid = await ScalarAsync(holder, "SELECT pg_backend_pid()::int8", cancellation).ConfigureAwait(false);
-                        long locked = await ScalarAsync(
-                                holder,
-                                $"SELECT count(*) FROM (SELECT 1 FROM \"RecurringJobs\" WHERE \"Id\" = '{id}' FOR UPDATE) AS held",
-                                cancellation
-                            )
+                        string waiting = await LockWaitersQueryAsync(scope, holder, cancellation, queued: true)
                             .ConfigureAwait(false);
+                        long locked = await LockRowAsync(scope, holder, "RecurringJobs", id, cancellation).ConfigureAwait(false);
                         Check.Equal(1L, locked, "the rows the other session locked");
 
                         firstCall = first();
                         secondCall = second();
 
-                        // A session waits behind the lock when the holder blocks it, or blocks a session that blocks it:
-                        // the second writer of a row queues behind the first, not behind the holder.
-                        string holderPid = pid.ToString(CultureInfo.InvariantCulture);
-                        string waiting =
-                            "SELECT count(*) FROM pg_stat_activity AS a WHERE a.wait_event_type = 'Lock' AND ("
-                            + holderPid
-                            + " = ANY(pg_blocking_pids(a.pid)) OR EXISTS (SELECT 1 FROM pg_stat_activity AS b WHERE "
-                            + "b.wait_event_type = 'Lock' AND "
-                            + holderPid
-                            + " = ANY(pg_blocking_pids(b.pid)) AND b.pid = ANY(pg_blocking_pids(a.pid))))";
                         var waited = Stopwatch.StartNew();
                         bool blocked = false;
                         while (
