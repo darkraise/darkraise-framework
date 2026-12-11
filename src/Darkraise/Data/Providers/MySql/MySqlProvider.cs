@@ -27,7 +27,7 @@ internal sealed class MySqlProvider(MySqlSource source, bool managesDatabase = f
     public override object ModelKey { get; } = (typeof(MySqlProvider), source.Options.GuidFormat);
 
     /// <inheritdoc/>
-    public override DatabaseSchema Schema { get; } = new MySqlSchema(source);
+    public override DatabaseSchema Schema => schema ??= new MySqlSchema(source, () => settings.Settings);
 
     /// <inheritdoc/>
     public override bool ManagesDatabase { get; } = managesDatabase;
@@ -42,6 +42,8 @@ internal sealed class MySqlProvider(MySqlSource source, bool managesDatabase = f
     private static readonly ConditionalWeakTable<MySqlSource, MySqlServerSettings.Cache> Settings = new();
 
     private readonly MySqlServerSettings.Cache settings = Settings.GetValue(source, static _ => new());
+
+    private MySqlSchema? schema;
 
     /// <inheritdoc/>
     // Every rent passes here, so it is also where the rent's DATETIME reads become Utc (owner decision 6).

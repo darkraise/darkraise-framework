@@ -15,9 +15,10 @@ namespace Darkraise.Data;
 /// <summary>
 /// Creates and drops the model's tables (spec §3.9): one transaction of its own on one rented connection, its first
 /// statement the provider's advisory lock on a key of the model's tables, so two ensure operations on one model run one
-/// after the other; a transient failure replays the whole operation under the context's retries. With
-/// <c>ManageDatabase</c> it also creates or drops the database itself, alone on a connection of the maintenance
-/// database, outside any transaction.
+/// after the other; a transient failure replays the whole operation under the context's retries. Where DDL is not
+/// transactional (MySQL), the same locks are session locks taken in the same order and released at the end, and the
+/// statements run without a transaction. With <c>ManageDatabase</c> it also creates or drops the database itself, alone
+/// on a connection of the maintenance database, outside any transaction.
 /// </summary>
 [Experimental("DRDATA001")]
 internal sealed class SchemaManager(DbContext context)
@@ -149,6 +150,17 @@ internal sealed class SchemaManager(DbContext context)
         return Key(Quoted(schema) + ".*");
     }
 
+    /// <summary>
+    /// The lock keys of an ensure operation on <paramref name="tables"/>, in the order they are taken: one per named
+    /// schema in ordinal order, then the tables'. Models with different tables can share a schema and race on its
+    /// creation, so each schema is locked too; one order for every caller means the locks cannot deadlock.
+    /// </summary>
+    public static IReadOnlyList<long> LockKeys(IReadOnlyList<SqlTable> tables)
+    {
+        ArgumentNullException.ThrowIfNull(tables);
+        return [.. Schemas(tables).Select(SchemaLockKey), LockKey(tables)];
+    }
+
     private static long Key(string text) => BinaryPrimitives.ReadInt64BigEndian(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
 
     // Standard SQL quoting, the same in every process whatever the provider, so a key depends on the names alone.
@@ -167,9 +179,9 @@ internal sealed class SchemaManager(DbContext context)
     // The database of ManageDatabase, checked before any I/O; null in tables mode.
     private string? ManagedDatabase(string refusal)
     {
-        if (context.Options.MaintenanceDatabase is null)
-            return null;
         DatabaseProvider provider = context.Options.Provider!;
+        if (!provider.ManagesDatabase)
+            return null;
         if (provider.Schema.DatabaseName is not { Length: > 0 } database)
             throw new InvalidOperationException("ManageDatabase needs a connection string that names a database.");
         int length = provider.Mapping.IdentifierLength(database);
@@ -336,9 +348,9 @@ internal sealed class SchemaManager(DbContext context)
         {
             if (database is null)
                 return await body(null).ConfigureAwait(false);
-            DatabaseSource maintenance = context.Options.Provider!.Schema.CreateMaintenanceSource(
-                context.Options.MaintenanceDatabase!
-            );
+            // A provider that manages databases without a maintenance database connects naming none.
+            DatabaseProvider provider = context.Options.Provider!;
+            DatabaseSource maintenance = provider.Schema.CreateMaintenanceSource(provider.MaintenanceDatabase ?? "");
             await using (maintenance.ConfigureAwait(false))
                 return await body(maintenance).ConfigureAwait(false);
         }
@@ -355,8 +367,18 @@ internal sealed class SchemaManager(DbContext context)
             ? retrying.RetryOperationAsync(attempt, cancellationToken)
             : attempt(cancellationToken);
 
-    // One attempt: the lock, the existence query and the work in one transaction, classified as a save's transaction.
-    private async Task<bool> AttemptAsync(
+    // One attempt: the locks, the existence query and the work, in one transaction where DDL is transactional.
+    private Task<bool> AttemptAsync(
+        string operation,
+        IReadOnlyList<SqlTable> tables,
+        Func<DatabaseConnection, HashSet<string>, string[], CancellationToken, Task<bool>> work,
+        CancellationToken cancellationToken
+    ) =>
+        context.Options.Provider!.Schema.TransactionalDdl
+            ? TransactionalAttemptAsync(operation, tables, work, cancellationToken)
+            : SessionLockedAttemptAsync(operation, tables, work, cancellationToken);
+
+    private async Task<bool> TransactionalAttemptAsync(
         string operation,
         IReadOnlyList<SqlTable> tables,
         Func<DatabaseConnection, HashSet<string>, string[], CancellationToken, Task<bool>> work,
@@ -383,13 +405,10 @@ internal sealed class SchemaManager(DbContext context)
                     bool result;
                     try
                     {
-                        // Models with different tables can share a schema and race on CREATE SCHEMA IF NOT EXISTS
-                        // (23505), so each named schema is locked too; schemas in ordinal order, then the tables, is
-                        // one order for every caller, so the locks cannot deadlock.
-                        foreach (string named in Schemas(tables))
-                            await LockAsync(connection, schema, SchemaLockKey(named), cancellationToken).ConfigureAwait(false);
-                        await LockAsync(connection, schema, LockKey(tables), cancellationToken).ConfigureAwait(false);
-                        HashSet<string> existing = await ExistingAsync(connection, schema, names, cancellationToken)
+                        foreach (long key in LockKeys(tables))
+                            await LockAsync(connection, schema, key, cancellationToken).ConfigureAwait(false);
+                        HashSet<string> existing = await schema
+                            .ExistingTablesAsync(connection, tables, names, null, cancellationToken)
                             .ConfigureAwait(false);
                         result = await work(connection, existing, names, cancellationToken).ConfigureAwait(false);
                         cancellationToken.ThrowIfCancellationRequested();
@@ -420,6 +439,119 @@ internal sealed class SchemaManager(DbContext context)
         }
     }
 
+    // DDL commits implicitly, so there is no transaction: the session locks keep two operations on one model apart, and
+    // every statement after the reads is classified as a lone statement written.
+    private async Task<bool> SessionLockedAttemptAsync(
+        string operation,
+        IReadOnlyList<SqlTable> tables,
+        Func<DatabaseConnection, HashSet<string>, string[], CancellationToken, Task<bool>> work,
+        CancellationToken cancellationToken
+    )
+    {
+        DatabaseProvider provider = context.Options.Provider!;
+        DatabaseSchema schema = provider.Schema;
+        string[] names = [.. tables.Select(provider.Dialect.Table)];
+        SavePhase phase = SavePhase.Renting;
+        try
+        {
+            DatabaseConnection connection = await context
+                .Connection.RentAsync(operation, cancellationToken)
+                .ConfigureAwait(false);
+            try
+            {
+                phase = SavePhase.Find;
+                bool locked = false;
+                try
+                {
+                    string? database = await ReadStringAsync(connection, schema.CurrentDatabaseStatement, cancellationToken)
+                        .ConfigureAwait(false);
+                    foreach (long key in LockKeys(tables))
+                    {
+                        locked = true;
+                        await AcquireAsync(operation, connection, schema, schema.LockName(key, database), cancellationToken)
+                            .ConfigureAwait(false);
+                    }
+                    HashSet<string> existing = await schema
+                        .ExistingTablesAsync(connection, tables, names, database, cancellationToken)
+                        .ConfigureAwait(false);
+                    phase = SavePhase.LoneStatementWritten;
+                    return await work(connection, existing, names, cancellationToken).ConfigureAwait(false);
+                }
+                finally
+                {
+                    if (locked)
+                        await ReleaseQuietlyAsync(connection, schema).ConfigureAwait(false);
+                }
+            }
+            finally
+            {
+                await context.Connection.ReturnAsync().ConfigureAwait(false);
+            }
+        }
+        catch (DatabaseException error)
+        {
+            if (context.QueryProvider.Executor.Classify(error, operation, phase) is { } wrapped)
+                throw wrapped;
+            throw;
+        }
+    }
+
+    private static async Task AcquireAsync(
+        string operation,
+        DatabaseConnection connection,
+        DatabaseSchema schema,
+        string name,
+        CancellationToken cancellationToken
+    )
+    {
+        int wait = schema.LockWaitSeconds;
+        DatabaseCommand command = connection.CreateCommand(schema.AcquireLock(name, wait));
+        RowReader reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        long? answer = null;
+        await using (reader.ConfigureAwait(false))
+        {
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+                answer ??= reader.IsNull(0) ? null : reader.GetInt64(0);
+        }
+        // 0: the wait ran out; NULL: the server gave up on the lock (an error, or the session was killed).
+        if (answer != 1)
+        {
+            throw new DatabaseTimeoutException(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"{operation} could not take the schema lock {name} within {wait} s: another session holds it. No DDL ran."
+                )
+            );
+        }
+    }
+
+    // The session's end, or the pool's reset before the connection's next rent, releases the locks too, so a failed
+    // release loses nothing and must not hide the operation's own outcome or exception.
+    private static async Task ReleaseQuietlyAsync(DatabaseConnection connection, DatabaseSchema schema)
+    {
+        try
+        {
+            await connection.CreateCommand(schema.ReleaseLocks).ExecuteAsync(CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (DatabaseException) { }
+    }
+
+    private static async Task<string?> ReadStringAsync(
+        DatabaseConnection connection,
+        string statement,
+        CancellationToken cancellationToken
+    )
+    {
+        RowReader reader = await connection.CreateCommand(statement).ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        string? value = null;
+        await using (reader.ConfigureAwait(false))
+        {
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+                value ??= reader.IsNull(0) ? null : reader.GetString(0);
+        }
+        return value;
+    }
+
     private static IEnumerable<string> Schemas(IReadOnlyList<SqlTable> tables) =>
         tables.Select(table => table.Schema).OfType<string>().Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal);
 
@@ -433,26 +565,6 @@ internal sealed class SchemaManager(DbContext context)
         DatabaseCommand command = connection.CreateCommand(schema.LockStatement);
         command.Parameters.Add(key);
         await command.ExecuteAsync(cancellationToken).ConfigureAwait(false);
-    }
-
-    // The names of the existence query's answer: those of the given names whose table exists.
-    private static async Task<HashSet<string>> ExistingAsync(
-        DatabaseConnection connection,
-        DatabaseSchema schema,
-        string[] names,
-        CancellationToken cancellationToken
-    )
-    {
-        DatabaseCommand command = connection.CreateCommand(schema.ExistingTablesStatement);
-        command.Parameters.AddArray<string>(names);
-        HashSet<string> existing = new(StringComparer.Ordinal);
-        RowReader reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-        await using (reader.ConfigureAwait(false))
-        {
-            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
-                existing.Add(reader.GetString(0));
-        }
-        return existing;
     }
 
     private sealed class PhaseHolder
