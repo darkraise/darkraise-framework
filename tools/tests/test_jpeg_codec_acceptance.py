@@ -100,14 +100,11 @@ class JpegCodecAcceptance(unittest.TestCase):
             self.skipTest("dotnet is needed")
         command = [
             "dotnet", "build", "src/Darkraise/Darkraise.csproj", "-c", "Debug", "--no-incremental", "-m:2",
-            "-nologo", "-clp:Summary", "-p:TreatWarningsAsErrors=true",
+            "-nologo", "-clp:Summary", "-p:TreatWarningsAsErrors=true", "--disable-build-servers",
         ]
         if shutil.which("systemd-run"):
             command = ["systemd-run", "--scope", "-q", "-p", "MemoryMax=6G", "-p", "CPUQuota=800%", "--", "timeout", "900", *command]
-        try:
-            result = run(command, timeout=1000)
-        finally:
-            run(["dotnet", "build-server", "shutdown"], timeout=120)
+        result = run(command, timeout=1000)
         output = result.stdout + result.stderr
         self.assertEqual(0, result.returncode, output[-3000:])
         self.assertRegex(output, r"\b0 Warning\(s\)")

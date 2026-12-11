@@ -333,9 +333,27 @@ class A9_CiFrameworkSteps(unittest.TestCase):
     def test_A9_tool_tests_step_passes(self):
         step = re.search(r"- name: Tool tests\n\s+run: (.+)", read(".github/workflows/portable-tests.yml")).group(1)
         self.assertEqual("python3 -m unittest discover -s tools/tests -v", step)
+        # CI runs the step after removing the image's .NET, so the tool tests that need dotnet skip; with dotnet on
+        # PATH they build the core and the step overruns its limit.
+        # A folder holding dotnet (often /usr/bin) is replaced by a copy of its links without it.
+        env = {k: v for k, v in os.environ.items() if k != "DOTNET_ROOT"}
+        path = []
+        for folder in env.get("PATH", "").split(os.pathsep):
+            if not os.access(os.path.join(folder, "dotnet"), os.X_OK):
+                path.append(folder)
+                continue
+            shadow = tempfile.mkdtemp(prefix="qa-a9-path-")
+            self.addCleanup(shutil.rmtree, shadow, True)
+            for name in os.listdir(folder):
+                if name != "dotnet":
+                    os.symlink(os.path.join(folder, name), os.path.join(shadow, name))
+            path.append(shadow)
+        env["PATH"] = os.pathsep.join(path)
+        self.assertIsNone(shutil.which("dotnet", path=env["PATH"]))
         done = subprocess.run(
             ["timeout", "900", "python3", "-m", "unittest", "discover", "-s", "tools/tests"],
             cwd=ROOT,
+            env=env,
             capture_output=True,
             encoding="utf-8",
             errors="replace",

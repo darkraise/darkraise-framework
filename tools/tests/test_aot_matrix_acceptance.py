@@ -143,13 +143,11 @@ class ProjectAcceptance(unittest.TestCase):
         """A1: dotnet publish -r linux-x64 exits 0, writes darkraise-aot, and prints no warning."""
         out = tempfile.mkdtemp(prefix="qa-aot-publish-")
         self.addCleanup(shutil.rmtree, out, True)
-        command = ["dotnet", "publish", APP_PROJECT, "-c", "Release", "-r", "linux-x64", "-o", out, "-m:2", "-nologo"]
+        command = ["dotnet", "publish", APP_PROJECT, "-c", "Release", "-r", "linux-x64", "-o", out, "-m:2", "-nologo",
+                   "--disable-build-servers"]
         if shutil.which("systemd-run"):
             command = ["systemd-run", "--scope", "-q", "-p", "MemoryMax=6G", "-p", "CPUQuota=800%", "--"] + command
-        try:
-            result = subprocess.run(["timeout", "1200"] + command, capture_output=True, text=True, cwd=ROOT)
-        finally:
-            subprocess.run(["dotnet", "build-server", "shutdown"], capture_output=True, cwd=ROOT)
+        result = subprocess.run(["timeout", "1200"] + command, capture_output=True, text=True, cwd=ROOT)
         log = result.stdout + result.stderr
         self.assertEqual(0, result.returncode, log[-3000:])
         binary = os.path.join(out, "darkraise-aot")

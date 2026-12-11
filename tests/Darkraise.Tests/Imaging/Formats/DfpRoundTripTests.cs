@@ -981,8 +981,11 @@ public sealed class DfpRoundTripTests
     {
         public long BytesServed { get; private set; }
 
+        // A reader that ignores its cap would otherwise read until memory runs out: past 16 MiB the test fails instead.
         public override int Read(byte[] buffer, int offset, int count)
         {
+            if (BytesServed > 16 * 1024 * 1024)
+                throw new InvalidOperationException("read past the cap");
             Array.Clear(buffer, offset, count);
             BytesServed += count;
             return count;
