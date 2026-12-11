@@ -51,6 +51,21 @@ public static class ImageServer
                 cancellationToken.ThrowIfCancellationRequested();
                 OutputChain chain = decoded.Chains[index];
                 ServeOutput output = request.Outputs[index];
+                if (decoded.Animated[index] is { } animated)
+                {
+                    animated.Finish(cancellationToken);
+                    streams[index] = animated.Stream;
+                    served[index] = Served(
+                        chain,
+                        output,
+                        animated.Stream,
+                        animated.FramesKept,
+                        Dropped(decoded, animated),
+                        animated.Warnings
+                    );
+                    continue;
+                }
+
                 var stream = new CappedBufferStream(decoded.Reservation.EncodedCap(index), $"Output {index}");
                 streams[index] = stream;
                 (ImageMetadata kept, IReadOnlyList<MetadataWarning> warnings) = OutputEncoder.Metadata(
@@ -58,38 +73,9 @@ public static class ImageServer
                     output.Metadata,
                     chain.Plan.Encoder
                 );
-                using (PixelBuffer frame = chain.TakeFrame())
-                {
-                    PixelBuffer encoded = OutputEncoder.Prepare(frame, chain.Plan.Encoder, output);
-                    try
-                    {
-                        chain.Plan.EncodeFormat = encoded.Format;
-                        codecs.Encode(
-                            output.FormatId,
-                            [new EncodeFrame(encoded)],
-                            stream,
-                            OutputEncoder.Options(output, kept, loopCount: null),
-                            cancellationToken
-                        );
-                    }
-                    finally
-                    {
-                        if (!ReferenceEquals(encoded, frame))
-                            encoded.Dispose();
-                    }
-                }
-
-                served[index] = new ServedImage(
-                    chain.Plan.TargetSize,
-                    output.FormatId,
-                    FrameCount: 1,
-                    BytesWritten: stream.Length,
-                    DroppedFrames: decoded.Source.Animation is null ? 0 : null,
-                    chain.Outcome,
-                    chain.IgnoredProfileReason,
-                    chain.LinearLightApplied,
-                    warnings
-                );
+                EncodeStill(codecs, chain, output, kept, stream, cancellationToken);
+                int? dropped = decoded.Source.Animation is null ? 0 : null;
+                served[index] = Served(chain, output, stream, 1, dropped, warnings);
             }
 
             cancellationToken.ThrowIfCancellationRequested();
@@ -101,9 +87,70 @@ public static class ImageServer
         {
             foreach (CappedBufferStream? stream in streams)
                 stream?.Dispose();
+            foreach (AnimatedOutput? animated in decoded.Animated)
+                animated?.Dispose();
             foreach (OutputChain chain in decoded.Chains)
                 chain.Dispose();
         }
+    }
+
+    // Encodes the chain's frame as a one-frame file into stream, through the registry.
+    internal static void EncodeStill(
+        CodecRegistry codecs,
+        OutputChain chain,
+        ServeOutput output,
+        ImageMetadata kept,
+        Stream stream,
+        CancellationToken cancellationToken
+    )
+    {
+        using PixelBuffer frame = chain.TakeFrame();
+        PixelBuffer encoded = OutputEncoder.Prepare(frame, chain.Plan.Encoder, output);
+        try
+        {
+            chain.Plan.EncodeFormat = encoded.Format;
+            codecs.Encode(
+                output.FormatId,
+                [new EncodeFrame(encoded)],
+                stream,
+                OutputEncoder.Options(output, kept, loopCount: null),
+                cancellationToken
+            );
+        }
+        finally
+        {
+            if (!ReferenceEquals(encoded, frame))
+                encoded.Dispose();
+        }
+    }
+
+    private static ServedImage Served(
+        OutputChain chain,
+        ServeOutput output,
+        Stream stream,
+        int frames,
+        int? dropped,
+        IReadOnlyList<MetadataWarning> warnings
+    ) =>
+        new(
+            chain.Plan.TargetSize,
+            output.FormatId,
+            FrameCount: frames,
+            BytesWritten: stream.Length,
+            DroppedFrames: dropped,
+            chain.Outcome,
+            chain.IgnoredProfileReason,
+            chain.LinearLightApplied,
+            warnings
+        );
+
+    // The source's frames past the kept ones: none when the decode ran out of frames first, unknown when it was stopped
+    // and the source does not say how many it has.
+    private static int? Dropped(DecodedOutputs decoded, AnimatedOutput animated)
+    {
+        if (!decoded.StoppedAtFrameLimit)
+            return 0;
+        return decoded.Source.FrameCount is { } count ? Math.Max(0, count - animated.FramesKept) : null;
     }
 
     // Validates, identifies, plans, reserves and decodes once through one chain per output; the chains hold the frame.
@@ -139,8 +186,7 @@ public static class ImageServer
             chains[index] = new OutputChain(output, request.Outputs[index], plan.Orientation, profiles, cancellationToken);
         }
 
-        var fanOut = new FanOutSink(chains);
-        ImageInfo decodedInfo;
+        var animated = new AnimatedOutput?[chains.Length];
         var decode = new DecodeRequest
         {
             TargetSize = plan.TargetSize,
@@ -148,9 +194,37 @@ public static class ImageServer
         };
         try
         {
+            var sourceBlocks = new ImageMetadata(info.IccProfile, info.Exif, info.Xmp, info.Iptc);
+            for (int index = 0; index < chains.Length; index++)
+            {
+                if (plan.Outputs[index].Animated)
+                {
+                    animated[index] = new AnimatedOutput(
+                        codecs,
+                        chains[index],
+                        request.Outputs[index],
+                        sourceBlocks,
+                        info.Animation!.LoopCount,
+                        reservation.EncodedCap(index)
+                    );
+                }
+            }
+
+            FanOutFrameSink? frames = animated.Any(output => output is not null)
+                ? new FanOutFrameSink(chains, [.. animated.OfType<AnimatedOutput>()], request.MaxOutputFrames, cancellationToken)
+                : null;
+            var fanOut = new FanOutSink(chains);
+            ImageInfo decodedInfo;
             try
             {
-                decodedInfo = codecs.Decode(source, decode, fanOut, request.ExtensionHint, cancellationToken);
+                decodedInfo = frames is null
+                    ? codecs.Decode(source, decode, fanOut, request.ExtensionHint, cancellationToken)
+                    : codecs.DecodeFrames(source, decode, frames, request.ExtensionHint, cancellationToken);
+            }
+            catch (Exception) when (frames?.Fault is { } fault)
+            {
+                fault.Throw();
+                throw;
             }
             catch (ImageLimitExceededException refusal) when (lowered && NamesLimit(refusal.Message, share))
             {
@@ -160,15 +234,21 @@ public static class ImageServer
             }
 
             SizeI decoded =
-                fanOut.DecodedSize
+                (frames is null ? fanOut.DecodedSize : frames.DecodedSize)
                 ?? throw new CodecFaultException(
                     info.FormatId,
                     new InvalidOperationException("The codec returned without delivering an image.")
                 );
-            return new DecodedOutputs(decoded, chains, decodedInfo, reservation);
+            return new DecodedOutputs(decoded, chains, decodedInfo, reservation)
+            {
+                Animated = animated,
+                StoppedAtFrameLimit = frames?.Stopped ?? false,
+            };
         }
         catch
         {
+            foreach (AnimatedOutput? output in animated)
+                output?.Dispose();
             foreach (OutputChain chain in chains)
                 chain.Dispose();
             throw;
@@ -202,4 +282,11 @@ internal sealed record DecodedOutputs(
     IReadOnlyList<OutputChain> Chains,
     ImageInfo Source,
     BudgetReservation Reservation
-);
+)
+{
+    // One entry per output: its encode in progress when it animates, else null.
+    public IReadOnlyList<AnimatedOutput?> Animated { get; init; } = new AnimatedOutput?[Chains.Count];
+
+    // Whether the decode was ended at MaxOutputFrames rather than by the source running out of frames.
+    public bool StoppedAtFrameLimit { get; init; }
+}

@@ -1,7 +1,5 @@
 using Darkraise.Imaging.Codecs;
-using Darkraise.Imaging.Codecs.Gif;
 using Darkraise.Imaging.Codecs.Png;
-using Darkraise.Imaging.Codecs.WebP;
 using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
@@ -87,13 +85,9 @@ internal static class ServeBudget
         if (!output.Animated)
             return 1;
         int kept = Math.Min(info.FrameCount ?? request.MaxOutputFrames, request.MaxOutputFrames);
-        return output.Encoder switch
-        {
-            PngCodec => Math.Min(2, kept),
-            WebPCodec => 1,
-            GifCodec when serveOutput.Encoder is not GifEncoderOptions { Palette: GifPaletteMode.Global } => 1,
-            _ => kept,
-        };
+        if (!AnimatedOutput.Pushes(output.Encoder, serveOutput.Encoder))
+            return kept;
+        return output.Encoder is PngCodec ? Math.Min(2, kept) : 1;
     }
 
     private static (long Bytes, long Cap) OutputBytes(
