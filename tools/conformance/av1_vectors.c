@@ -29,6 +29,20 @@
  *                   av1_dc_quant_QTX step; "out" value), "log-dc-q-square" log1pf((float)(dc_q * dc_q) / 256.0f) with
  *                   dc_q shifted to 8 bits, "log-source-variance" log1pf((float)variance) ("out" bits, the float's IEEE
  *                   bits), "lapndz" av1_model_rd_from_var_lapndz ("in" var, n_log2, qstep; "out" rate, dist)
+ *   scan            per transform size ("in" {"size"}, TX_SIZE order): "out" {"default", "mrow", "mcol"} the three scans of
+ *                   av1_scan_orders, "kinds" which of them each TX_TYPE uses (0, 1, 2), "nz_map_ctx_offset" the size's
+ *                   av1_nz_map_ctx_offset row; every array holds the 32-capped coded size's entries
+ *   fwd-txfm        av1_fwd_txfm2d_<size>_c for every size, every type intra allows at it (av1_ext_tx_used of
+ *                   av1_get_ext_tx_set_type, full set) and depths 8, 10 and 12, eight residual patterns each, plus
+ *                   av1_fwht4x4_c ("wht" 1): "in" {"size", "type", "wht", "depth", "pattern", "seed", "stride"}, the
+ *                   residual being residual_block(pattern) after seed(seed), row by row at the stride; "out" {"fnv"
+ *                   FNV-1a 64 of the coded coefficients (the 32-capped count, int32 little endian), "head" the first 8}
+ *   inv-txfm        av1_inv_txfm2d_add_<size>_c (av1_highbd_iwht4x4_add for "wht" 1) over the same grid: the residual's
+ *                   own forward transform, quantised at a seeded qindex (wht: 0) and cut at a seeded eob, dequantised as
+ *                   decodetxb.c does; "in" adds "qindex", "dc_q", "ac_q", "shift" (av1_get_tx_scale), "eob", "levels"
+ *                   (signed, scan order, eob of them) and "dest_seed" (the prediction is prediction_block(pattern)
+ *                   after seed(dest_seed), row by row at the stride); "out" {"fnv" of the w x h result (uint16 little
+ *                   endian, row by row), "head" its first row's first 8 samples}
  *
  * Every encoder is all-intra, one thread, end usage Q, tune=psnr, palette and intra block copy off, as
  * avif_reference drives libaom through libavif. av1_vectors_compressor is the accessor avif_build.py adds to
@@ -51,6 +65,10 @@
 #include "av1/encoder/encodetxb.h"
 #include "av1/encoder/rd.h"
 #include "av1/common/quant_common.h"
+#include "av1/common/av1_txfm.h"
+#include "av1/common/idct.h"
+#include "av1/common/txb_common.h"
+#include "config/av1_rtcd.h"
 #include "config/aom_config.h"
 
 struct AV1_COMP * av1_vectors_compressor(aom_codec_ctx_t * ctx);
@@ -677,13 +695,233 @@ static void rd_math(void)
     }
 }
 
+/* ---- scan, fwd-txfm, inv-txfm ---- */
+
+static int coded_wide(TX_SIZE size) { return AOMMIN(tx_size_wide[size], 32); }
+
+static int coded_high(TX_SIZE size) { return AOMMIN(tx_size_high[size], 32); }
+
+static void print_shorts(const char * name, const int16_t * values, int count)
+{
+    printf("\"%s\": [", name);
+    for (int i = 0; i < count; ++i) printf(i ? ", %d" : "%d", values[i]);
+    printf("]");
+}
+
+static void scan_kernel(void)
+{
+    for (int s = 0; s < TX_SIZES_ALL; ++s) {
+        const int n = coded_wide(s) * coded_high(s);
+        const int16_t * kinds[3] = { av1_scan_orders[s][DCT_DCT].scan, av1_scan_orders[s][V_DCT].scan,
+                                     av1_scan_orders[s][H_DCT].scan };
+        printf(s ? ",\n{\"in\": {\"size\": %d}, \"out\": {" : "\n{\"in\": {\"size\": %d}, \"out\": {", s);
+        print_shorts("default", kinds[0], n);
+        printf(", ");
+        print_shorts("mrow", kinds[1], n);
+        printf(", ");
+        print_shorts("mcol", kinds[2], n);
+        printf(", \"kinds\": [");
+        for (int t = 0; t < TX_TYPES; ++t) {
+            const int16_t * used = av1_scan_orders[s][t].scan;
+            const int kind = used == kinds[0] ? 0 : used == kinds[1] ? 1 : used == kinds[2] ? 2 : -1;
+            printf(t ? ", %d" : "%d", kind);
+        }
+        printf("], \"nz_map_ctx_offset\": [");
+        for (int i = 0; i < n; ++i) printf(i ? ", %d" : "%d", av1_nz_map_ctx_offset[s][i]);
+        printf("]}}");
+    }
+}
+
+typedef void (*fwd_txfm_fn)(const int16_t * input, int32_t * output, int stride, TX_TYPE tx_type, int bd);
+typedef void (*inv_txfm_fn)(const int32_t * input, uint16_t * output, int stride, TX_TYPE tx_type, int bd);
+
+static const fwd_txfm_fn fwd_txfm_fns[TX_SIZES_ALL] = {
+    av1_fwd_txfm2d_4x4_c,   av1_fwd_txfm2d_8x8_c,   av1_fwd_txfm2d_16x16_c, av1_fwd_txfm2d_32x32_c,
+    av1_fwd_txfm2d_64x64_c, av1_fwd_txfm2d_4x8_c,   av1_fwd_txfm2d_8x4_c,   av1_fwd_txfm2d_8x16_c,
+    av1_fwd_txfm2d_16x8_c,  av1_fwd_txfm2d_16x32_c, av1_fwd_txfm2d_32x16_c, av1_fwd_txfm2d_32x64_c,
+    av1_fwd_txfm2d_64x32_c, av1_fwd_txfm2d_4x16_c,  av1_fwd_txfm2d_16x4_c,  av1_fwd_txfm2d_8x32_c,
+    av1_fwd_txfm2d_32x8_c,  av1_fwd_txfm2d_16x64_c, av1_fwd_txfm2d_64x16_c,
+};
+
+static const inv_txfm_fn inv_txfm_fns[TX_SIZES_ALL] = {
+    av1_inv_txfm2d_add_4x4_c,   av1_inv_txfm2d_add_8x8_c,   av1_inv_txfm2d_add_16x16_c, av1_inv_txfm2d_add_32x32_c,
+    av1_inv_txfm2d_add_64x64_c, av1_inv_txfm2d_add_4x8_c,   av1_inv_txfm2d_add_8x4_c,   av1_inv_txfm2d_add_8x16_c,
+    av1_inv_txfm2d_add_16x8_c,  av1_inv_txfm2d_add_16x32_c, av1_inv_txfm2d_add_32x16_c, av1_inv_txfm2d_add_32x64_c,
+    av1_inv_txfm2d_add_64x32_c, av1_inv_txfm2d_add_4x16_c,  av1_inv_txfm2d_add_16x4_c,  av1_inv_txfm2d_add_8x32_c,
+    av1_inv_txfm2d_add_32x8_c,  av1_inv_txfm2d_add_16x64_c, av1_inv_txfm2d_add_64x16_c,
+};
+
+/* Patterns 0 to 3 are extremes (all +max, all -max, a +-max checkerboard, random signs of max), 4 to 7 uniform. */
+static void residual_block(int16_t * residual, int w, int h, int stride, int bd, int pattern)
+{
+    const int max = (1 << bd) - 1;
+    for (int r = 0; r < h; ++r) {
+        for (int c = 0; c < w; ++c) {
+            int v;
+            switch (pattern) {
+                case 0: v = max; break;
+                case 1: v = -max; break;
+                case 2: v = (r + c) & 1 ? max : -max; break;
+                case 3: v = next(2) ? max : -max; break;
+                default: v = (int)next(2u * max + 1) - max; break;
+            }
+            residual[r * stride + c] = (int16_t)v;
+        }
+    }
+}
+
+/* Pattern 0: all 0, 1: all max, else uniform. */
+static void prediction_block(uint16_t * prediction, int w, int h, int stride, int bd, int pattern)
+{
+    const int max = (1 << bd) - 1;
+    for (int r = 0; r < h; ++r) {
+        for (int c = 0; c < w; ++c) {
+            prediction[r * stride + c] = (uint16_t)(pattern == 0 ? 0 : pattern == 1 ? max : (int)next((uint32_t)max + 1));
+        }
+    }
+}
+
+static uint64_t fnv_bytes(uint64_t hash, uint32_t value, int bytes)
+{
+    for (int i = 0; i < bytes; ++i) {
+        hash ^= (value >> (8 * i)) & 0xff;
+        hash *= 0x100000001b3ull;
+    }
+    return hash;
+}
+
+#define TXFM_MAX_STRIDE 72
+
+struct txfm_case {
+    int size, type, wht, depth, pattern;
+};
+
+static int txfm_cases(struct txfm_case * cases)
+{
+    int count = 0;
+    for (int s = 0; s < TX_SIZES_ALL; ++s) {
+        for (int t = 0; t < TX_TYPES; ++t) {
+            if (!av1_ext_tx_used[av1_get_ext_tx_set_type(s, 0, 0)][t]) continue;
+            for (int d = 8; d <= 12; d += 2) {
+                for (int k = 0; k < 8; ++k) cases[count++] = (struct txfm_case){ s, t, 0, d, k };
+            }
+        }
+    }
+    for (int d = 8; d <= 12; d += 2) {
+        for (int k = 0; k < 8; ++k) cases[count++] = (struct txfm_case){ TX_4X4, DCT_DCT, 1, d, k };
+    }
+    return count;
+}
+
+static void txfm_forward(const struct txfm_case * c, const int16_t * residual, int stride, int32_t * coeffs)
+{
+    memset(coeffs, 0, 64 * 64 * sizeof(*coeffs));
+    if (c->wht)
+        av1_fwht4x4_c(residual, coeffs, stride);
+    else
+        fwd_txfm_fns[c->size](residual, coeffs, stride, c->type, c->depth);
+}
+
+static void fwd_txfm(void)
+{
+    static struct txfm_case cases[4096];
+    static int16_t residual[64 * TXFM_MAX_STRIDE];
+    static int32_t coeffs[64 * 64];
+    const int count = txfm_cases(cases);
+    for (int i = 0; i < count; ++i) {
+        const struct txfm_case * c = &cases[i];
+        const int w = tx_size_wide[c->size], h = tx_size_high[c->size], stride = w + 3;
+        const uint64_t case_seed = 20000 + (uint64_t)i;
+        seed(case_seed);
+        residual_block(residual, w, h, stride, c->depth, c->pattern);
+        txfm_forward(c, residual, stride, coeffs);
+        const int n = coded_wide(c->size) * coded_high(c->size);
+        uint64_t hash = 0xcbf29ce484222325ull;
+        for (int j = 0; j < n; ++j) hash = fnv_bytes(hash, (uint32_t)coeffs[j], 4);
+        printf("%s\n{\"in\": {\"size\": %d, \"type\": %d, \"wht\": %d, \"depth\": %d, \"pattern\": %d, \"seed\": %" PRIu64
+               ", \"stride\": %d}, \"out\": {\"fnv\": \"%016" PRIx64 "\", \"head\": [",
+               i ? "," : "", c->size, c->type, c->wht, c->depth, c->pattern, case_seed, stride, hash);
+        for (int j = 0; j < 8; ++j) printf(j ? ", %d" : "%d", coeffs[j]);
+        printf("]}}");
+    }
+}
+
+static void inv_txfm(void)
+{
+    static struct txfm_case cases[4096];
+    static int16_t residual[64 * TXFM_MAX_STRIDE];
+    static int32_t coeffs[64 * 64];
+    static int32_t dqcoeffs[64 * 64];
+    static int levels[32 * 32];
+    static uint16_t dest[64 * TXFM_MAX_STRIDE];
+    const int count = txfm_cases(cases);
+    for (int i = 0; i < count; ++i) {
+        const struct txfm_case * c = &cases[i];
+        const int w = tx_size_wide[c->size], h = tx_size_high[c->size], bd = c->depth;
+        seed(40000 + (uint64_t)i);
+        residual_block(residual, w, h, w, bd, c->pattern);
+        txfm_forward(c, residual, w, coeffs);
+        const int qindex = c->wht ? 0 : 1 + (int)next(255);
+        const int dc_q = av1_dc_quant_QTX(qindex, 0, bd);
+        const int ac_q = av1_ac_quant_QTX(qindex, 0, bd);
+        const int shift = c->wht ? 0 : av1_get_tx_scale(c->size);
+        const int16_t * scan_order = av1_scan_orders[c->size][c->type].scan;
+        const int n = coded_wide(c->size) * coded_high(c->size);
+        const int limit = 1 + (int)next((uint32_t)n);
+        int eob = 0;
+        for (int j = 0; j < limit; ++j) {
+            const int pos = scan_order[j];
+            const int step = pos == 0 ? dc_q : ac_q;
+            const int magnitude = abs(coeffs[pos]);
+            const int level = c->wht ? magnitude / step : ((magnitude << shift) + step / 2) / step;
+            levels[j] = coeffs[pos] < 0 ? -level : level;
+            if (level) eob = j + 1;
+        }
+        if (eob == 0) {
+            levels[0] = 1;
+            eob = 1;
+        }
+        memset(dqcoeffs, 0, sizeof(dqcoeffs));
+        const int32_t max_value = (1 << (7 + bd)) - 1;
+        const int32_t min_value = -(1 << (7 + bd));
+        for (int j = 0; j < eob; ++j) {
+            const int pos = scan_order[j];
+            const int level = abs(levels[j]) & 0xfffff;
+            int32_t dq = (int32_t)((int64_t)level * (pos == 0 ? dc_q : ac_q) & 0xffffff) >> shift;
+            if (levels[j] < 0) dq = -dq;
+            dqcoeffs[pos] = dq < min_value ? min_value : dq > max_value ? max_value : dq;
+        }
+        const int stride = w + 5;
+        const uint64_t dest_seed = 60000 + (uint64_t)i;
+        seed(dest_seed);
+        prediction_block(dest, w, h, stride, bd, c->pattern);
+        if (c->wht)
+            av1_highbd_iwht4x4_add(dqcoeffs, CONVERT_TO_BYTEPTR(dest), stride, eob, bd);
+        else
+            inv_txfm_fns[c->size](dqcoeffs, dest, stride, c->type, bd);
+        uint64_t hash = 0xcbf29ce484222325ull;
+        for (int r = 0; r < h; ++r) {
+            for (int col = 0; col < w; ++col) hash = fnv_bytes(hash, dest[r * stride + col], 2);
+        }
+        printf("%s\n{\"in\": {\"size\": %d, \"type\": %d, \"wht\": %d, \"depth\": %d, \"pattern\": %d, \"qindex\": %d, "
+               "\"dc_q\": %d, \"ac_q\": %d, \"shift\": %d, \"eob\": %d, \"levels\": [",
+               i ? "," : "", c->size, c->type, c->wht, bd, c->pattern, qindex, dc_q, ac_q, shift, eob);
+        for (int j = 0; j < eob; ++j) printf(j ? ", %d" : "%d", levels[j]);
+        printf("], \"dest_seed\": %" PRIu64 ", \"stride\": %d}, \"out\": {\"fnv\": \"%016" PRIx64 "\", \"head\": [",
+               dest_seed, stride, hash);
+        for (int j = 0; j < 8 && j < w; ++j) printf(j ? ", %d" : "%d", dest[j]);
+        printf("]}}");
+    }
+}
+
 int main(int argc, char ** argv)
 {
     static const struct {
         const char * name;
         void (*run)(void);
     } kernels[] = { { "entenc", entenc }, { "obu-header", obu_header }, { "speed-features", speed_features },
-                    { "txb", txb }, { "rgb2yuv", rgb2yuv }, { "rd-math", rd_math } };
+                    { "txb", txb }, { "rgb2yuv", rgb2yuv }, { "rd-math", rd_math },
+                    { "scan", scan_kernel }, { "fwd-txfm", fwd_txfm }, { "inv-txfm", inv_txfm } };
     for (size_t i = 0; argc == 2 && i < sizeof(kernels) / sizeof(kernels[0]); ++i) {
         if (strcmp(argv[1], kernels[i].name) == 0) {
             int version = aom_codec_version();
@@ -694,6 +932,6 @@ int main(int argc, char ** argv)
             return 0;
         }
     }
-    fprintf(stderr, "usage: av1_vectors entenc|obu-header|speed-features|txb|rgb2yuv|rd-math\n");
+    fprintf(stderr, "usage: av1_vectors entenc|obu-header|speed-features|txb|rgb2yuv|rd-math|scan|fwd-txfm|inv-txfm\n");
     return 2;
 }

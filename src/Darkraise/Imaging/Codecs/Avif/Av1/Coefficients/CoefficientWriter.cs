@@ -5,53 +5,9 @@
 // and public NuGet distribution.
 
 using Darkraise.Imaging.Codecs.Avif.Av1.Entropy;
+using Darkraise.Imaging.Codecs.Avif.Av1.Transform;
 
 namespace Darkraise.Imaging.Codecs.Avif.Av1.Coefficients;
-
-// TX_SIZE in libaom's order.
-internal enum TxSize
-{
-    Tx4x4,
-    Tx8x8,
-    Tx16x16,
-    Tx32x32,
-    Tx64x64,
-    Tx4x8,
-    Tx8x4,
-    Tx8x16,
-    Tx16x8,
-    Tx16x32,
-    Tx32x16,
-    Tx32x64,
-    Tx64x32,
-    Tx4x16,
-    Tx16x4,
-    Tx8x32,
-    Tx32x8,
-    Tx16x64,
-    Tx64x16,
-}
-
-// TX_TYPE in libaom's order.
-internal enum TxType
-{
-    DctDct,
-    AdstDct,
-    DctAdst,
-    AdstAdst,
-    FlipAdstDct,
-    DctFlipAdst,
-    FlipAdstFlipAdst,
-    AdstFlipAdst,
-    FlipAdstAdst,
-    Idtx,
-    VDct,
-    HDct,
-    VAdst,
-    HAdst,
-    VFlipAdst,
-    HFlipAdst,
-}
 
 // What av1_write_coeffs_txb reads beside the coefficients (the block's mode, the frame's base_qindex and the
 // TXB_CTX), and Context, which Write sets to av1_get_txb_entropy_context's byte for the above and left arrays.
@@ -81,222 +37,8 @@ internal static class CoefficientWriter
     private const int PadHorizontalLog2 = 2;
     private const int PadBottom = 4;
     private const int PadEnd = 16;
+    private const int SigCoefContexts2D = 26;
     private const int LevelsSize = (32 + PadHorizontal) * (32 + PadBottom) + PadEnd;
-
-    private static readonly byte[] Wide = [4, 8, 16, 32, 64, 4, 8, 8, 16, 16, 32, 32, 64, 4, 16, 8, 32, 16, 64];
-    private static readonly byte[] High = [4, 8, 16, 32, 64, 8, 4, 16, 8, 32, 16, 64, 32, 16, 4, 32, 8, 64, 16];
-
-    private static readonly short[] DefaultScan4x4 = [0, 4, 1, 2, 5, 8, 12, 9, 6, 3, 7, 10, 13, 14, 11, 15];
-
-    private static readonly short[] DefaultScan4x8 =
-    [
-        0,
-        8,
-        1,
-        16,
-        9,
-        2,
-        24,
-        17,
-        10,
-        3,
-        25,
-        18,
-        11,
-        4,
-        26,
-        19,
-        12,
-        5,
-        27,
-        20,
-        13,
-        6,
-        28,
-        21,
-        14,
-        7,
-        29,
-        22,
-        15,
-        30,
-        23,
-        31,
-    ];
-
-    private static readonly short[] DefaultScan8x8 =
-    [
-        0,
-        8,
-        1,
-        2,
-        9,
-        16,
-        24,
-        17,
-        10,
-        3,
-        4,
-        11,
-        18,
-        25,
-        32,
-        40,
-        33,
-        26,
-        19,
-        12,
-        5,
-        6,
-        13,
-        20,
-        27,
-        34,
-        41,
-        48,
-        56,
-        49,
-        42,
-        35,
-        28,
-        21,
-        14,
-        7,
-        15,
-        22,
-        29,
-        36,
-        43,
-        50,
-        57,
-        58,
-        51,
-        44,
-        37,
-        30,
-        23,
-        31,
-        38,
-        45,
-        52,
-        59,
-        60,
-        53,
-        46,
-        39,
-        47,
-        54,
-        61,
-        62,
-        55,
-        63,
-    ];
-
-    private static readonly byte[] NzMapContextOffset4x4 = [0, 1, 6, 6, 1, 6, 6, 21, 6, 6, 21, 21, 6, 21, 21, 21];
-
-    private static readonly byte[] NzMapContextOffset4x8 =
-    [
-        0,
-        11,
-        6,
-        6,
-        21,
-        21,
-        21,
-        21,
-        11,
-        11,
-        6,
-        21,
-        21,
-        21,
-        21,
-        21,
-        11,
-        11,
-        21,
-        21,
-        21,
-        21,
-        21,
-        21,
-        11,
-        11,
-        21,
-        21,
-        21,
-        21,
-        21,
-        21,
-    ];
-
-    private static readonly byte[] NzMapContextOffset8x8 =
-    [
-        0,
-        1,
-        6,
-        6,
-        21,
-        21,
-        21,
-        21,
-        1,
-        6,
-        6,
-        21,
-        21,
-        21,
-        21,
-        21,
-        6,
-        6,
-        21,
-        21,
-        21,
-        21,
-        21,
-        21,
-        6,
-        21,
-        21,
-        21,
-        21,
-        21,
-        21,
-        21,
-        21,
-        21,
-        21,
-        21,
-        21,
-        21,
-        21,
-        21,
-        21,
-        21,
-        21,
-        21,
-        21,
-        21,
-        21,
-        21,
-        21,
-        21,
-        21,
-        21,
-        21,
-        21,
-        21,
-        21,
-        21,
-        21,
-        21,
-        21,
-        21,
-        21,
-        21,
-        21,
-    ];
 
     private static readonly byte[] EobToPosSmall =
     [
@@ -347,21 +89,6 @@ internal static class CoefficientWriter
 
     private static readonly sbyte[] DcSignContexts = BuildDcSignContexts();
 
-    internal static int Width(TxSize txSize) => Wide[(int)txSize];
-
-    internal static int Height(TxSize txSize) => High[(int)txSize];
-
-    // The scan (av1_scan_orders[tx_size][tx_type].scan) into coefficients laid out column by column, as libaom
-    // stores them: index = column * height + row.
-    internal static ReadOnlySpan<short> Scan(TxSize txSize, TxType txType) =>
-        (txSize, txType) switch
-        {
-            (TxSize.Tx4x4, TxType.DctDct) => DefaultScan4x4,
-            (TxSize.Tx8x8, TxType.DctDct) => DefaultScan8x8,
-            (TxSize.Tx4x8, TxType.DctDct) => DefaultScan4x8,
-            _ => throw new NotSupportedException($"The AV1 encoder does not code {txSize} {txType} yet."),
-        };
-
     // get_txb_ctx: the TXB_CTX of a transform block from the above and left entropy bytes it covers.
     // blockLargerThanTx is the plane block holding more pixels than the transform (num_pels_log2_lookup, or for luma
     // the plane block differing from txsize_to_bsize).
@@ -373,8 +100,8 @@ internal static class CoefficientWriter
         ReadOnlySpan<byte> left
     )
     {
-        int wideUnits = Width(txSize) >> 2;
-        int highUnits = Height(txSize) >> 2;
+        int wideUnits = TxSizes.Width(txSize) >> 2;
+        int highUnits = TxSizes.Height(txSize) >> 2;
         int dcSign = 0;
         for (int k = 0; k < wideUnits; k++)
             dcSign += SignOf(above[k] >> CoeffContextBits);
@@ -420,7 +147,8 @@ internal static class CoefficientWriter
     {
         ArgumentNullException.ThrowIfNull(w);
         ArgumentNullException.ThrowIfNull(fc);
-        ReadOnlySpan<short> scan = Scan(txSize, txType);
+        ReadOnlySpan<short> scan = TxSizes.Scan(txSize, txType);
+        TxClass txClass = TxSizes.Class(txType);
         int txsContext = EntropyContext(txSize);
         int planeType = contexts.Plane > 0 ? 1 : 0;
         w.WriteSymbol(eob == 0 ? 1 : 0, fc.TxbSkipCdf(txsContext, contexts.SkipContext), 2);
@@ -432,8 +160,8 @@ internal static class CoefficientWriter
             WriteIntraTxType(w, fc, txSize, txType, contexts.IntraDirection, contexts.BaseQIndex);
 
         int eobPt = EobPosToken(eob, out int eobExtra);
-        const int eobMultiContext = 0; // TX_CLASS_2D: the only class of the types coded here.
-        switch (Log2(Width(txSize) * Height(txSize)) - 4)
+        int eobMultiContext = txClass == TxClass.TwoD ? 0 : 1;
+        switch (Log2(TxSizes.CodedArea(txSize)) - 4)
         {
             case 0:
                 w.WriteSymbol(eobPt - 1, fc.EobFlagCdf16(planeType, eobMultiContext), 5);
@@ -467,8 +195,8 @@ internal static class CoefficientWriter
                 w.WriteLiteral((uint)((eobExtra >> (offsetBits - 1 - i)) & 1), 1);
         }
 
-        int width = Width(txSize);
-        int height = Height(txSize);
+        int width = TxSizes.CodedWidth(txSize);
+        int height = TxSizes.CodedHeight(txSize);
         int bhl = Log2(height);
         Span<byte> levels = stackalloc byte[LevelsSize];
         InitLevels(qcoeffs, width, height, levels);
@@ -484,14 +212,14 @@ internal static class CoefficientWriter
             }
             else
             {
-                int context = NzMapContext(levels, pos, bhl, txSize);
+                int context = NzMapContext(levels, pos, bhl, txSize, txClass);
                 w.WriteSymbol(Math.Min(level, 3), fc.CoeffBaseCdf(txsContext, planeType, context), 4);
             }
 
             if (level > NumBaseLevels)
             {
                 int baseRange = level - 1 - NumBaseLevels;
-                Span<ushort> cdf = fc.CoeffBrCdf(Math.Min(txsContext, 3), planeType, BrContext(levels, pos, bhl));
+                Span<ushort> cdf = fc.CoeffBrCdf(Math.Min(txsContext, 3), planeType, BrContext(levels, pos, bhl, txClass));
                 for (int idx = 0; idx < CoeffBaseRange; idx += BrCdfSize - 1)
                 {
                     int k = Math.Min(baseRange - idx, BrCdfSize - 1);
@@ -544,8 +272,8 @@ internal static class CoefficientWriter
     // get_txsize_entropy_ctx.
     internal static int EntropyContext(TxSize txSize)
     {
-        int square = Log2(Math.Min(Width(txSize), Height(txSize))) - 2;
-        int squareUp = Log2(Math.Max(Width(txSize), Height(txSize))) - 2;
+        int square = Log2(Math.Min(TxSizes.Width(txSize), TxSizes.Height(txSize))) - 2;
+        int squareUp = Log2(Math.Max(TxSizes.Width(txSize), TxSizes.Height(txSize))) - 2;
         return (square + squareUp + 1) >> 1;
     }
 
@@ -559,10 +287,10 @@ internal static class CoefficientWriter
         int baseQIndex
     )
     {
-        int squareUp = Math.Max(Width(txSize), Height(txSize));
+        int squareUp = Math.Max(TxSizes.Width(txSize), TxSizes.Height(txSize));
         if (squareUp >= 32 || baseQIndex == 0)
             return;
-        int square = Math.Min(Width(txSize), Height(txSize));
+        int square = Math.Min(TxSizes.Width(txSize), TxSizes.Height(txSize));
         int squareIndex = Log2(square) - 2;
         if (square == 16)
             w.WriteSymbol(ExtTxIndexDtt4Idtx[(int)txType], fc.IntraExtTxCdf(2, squareIndex, intraDirection), 5);
@@ -603,42 +331,78 @@ internal static class CoefficientWriter
         return 3;
     }
 
-    // get_nz_mag and get_nz_map_ctx_from_stats for TX_CLASS_2D.
-    private static int NzMapContext(ReadOnlySpan<byte> levels, int index, int bhl, TxSize txSize)
+    // get_nz_mag and get_nz_map_ctx_from_stats.
+    private static int NzMapContext(ReadOnlySpan<byte> levels, int index, int bhl, TxSize txSize, TxClass txClass)
     {
-        if (index == 0)
+        if (txClass == TxClass.TwoD && index == 0)
             return 0;
         ReadOnlySpan<byte> l = levels[PaddedIndex(index, bhl)..];
         int mag = ClipMax3(l[(1 << bhl) + PadHorizontal]);
         mag += ClipMax3(l[1]);
-        mag += ClipMax3(l[(1 << bhl) + PadHorizontal + 1]);
-        mag += ClipMax3(l[(2 << bhl) + (2 << PadHorizontalLog2)]);
-        mag += ClipMax3(l[2]);
+        switch (txClass)
+        {
+            case TxClass.TwoD:
+                mag += ClipMax3(l[(1 << bhl) + PadHorizontal + 1]);
+                mag += ClipMax3(l[(2 << bhl) + (2 << PadHorizontalLog2)]);
+                mag += ClipMax3(l[2]);
+                break;
+            case TxClass.Vertical:
+                mag += ClipMax3(l[2]);
+                mag += ClipMax3(l[3]);
+                mag += ClipMax3(l[4]);
+                break;
+            default:
+                mag += ClipMax3(l[(2 << bhl) + (2 << PadHorizontalLog2)]);
+                mag += ClipMax3(l[(3 << bhl) + (3 << PadHorizontalLog2)]);
+                mag += ClipMax3(l[(4 << bhl) + (4 << PadHorizontalLog2)]);
+                break;
+        }
+
         int context = Math.Min((mag + 1) >> 1, 4);
+        int column = index >> bhl;
         return context
-            + txSize switch
+            + txClass switch
             {
-                TxSize.Tx4x4 => NzMapContextOffset4x4[index],
-                TxSize.Tx8x8 => NzMapContextOffset8x8[index],
-                TxSize.Tx4x8 => NzMapContextOffset4x8[index],
-                _ => throw new NotSupportedException($"The AV1 encoder does not code {txSize} yet."),
+                TxClass.TwoD => TxSizes.NzMapContextOffset(txSize)[index],
+                TxClass.Horizontal => NzMapContextOffset1D(column),
+                _ => NzMapContextOffset1D(index - (column << bhl)),
             };
     }
 
-    // get_br_ctx for TX_CLASS_2D.
-    private static int BrContext(ReadOnlySpan<byte> levels, int index, int bhl)
+    // nz_map_ctx_offset_1d: NZ_MAP_CTX_0, _5 and _10 above SIG_COEF_CONTEXTS_2D.
+    private static int NzMapContextOffset1D(int position) =>
+        SigCoefContexts2D
+        + position switch
+        {
+            0 => 0,
+            1 => 5,
+            _ => 10,
+        };
+
+    // get_br_ctx.
+    private static int BrContext(ReadOnlySpan<byte> levels, int index, int bhl, TxClass txClass)
     {
         int col = index >> bhl;
         int row = index - (col << bhl);
         int stride = (1 << bhl) + PadHorizontal;
         int pos = col * stride + row;
-        int mag = levels[pos + 1] + levels[pos + stride] + levels[pos + stride + 1];
+        int mag = levels[pos + 1] + levels[pos + stride];
+        mag += txClass switch
+        {
+            TxClass.TwoD => levels[pos + stride + 1],
+            TxClass.Horizontal => levels[pos + (stride << 1)],
+            _ => levels[pos + 2],
+        };
         mag = Math.Min((mag + 1) >> 1, 6);
         if (index == 0)
             return mag;
-        if (row < 2 && col < 2)
-            return mag + 7;
-        return mag + 14;
+        bool near = txClass switch
+        {
+            TxClass.TwoD => row < 2 && col < 2,
+            TxClass.Horizontal => col == 0,
+            _ => row == 0,
+        };
+        return near ? mag + 7 : mag + 14;
     }
 
     private static void WriteGolomb(RangeEncoder w, int level)

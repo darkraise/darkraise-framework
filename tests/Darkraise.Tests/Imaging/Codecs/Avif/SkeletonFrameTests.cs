@@ -3,6 +3,7 @@ using Darkraise.Imaging.Codecs.Avif;
 using Darkraise.Imaging.Codecs.Avif.Av1;
 using Darkraise.Imaging.Codecs.Avif.Av1.Coefficients;
 using Darkraise.Imaging.Codecs.Avif.Av1.Entropy;
+using Darkraise.Imaging.Codecs.Avif.Av1.Transform;
 using Darkraise.Imaging.Tests.Serving;
 using Darkraise.IO;
 using Xunit;
