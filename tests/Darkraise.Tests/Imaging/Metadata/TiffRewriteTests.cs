@@ -244,6 +244,51 @@ public sealed class TiffRewriteTests
         Assert.Equal(0, output.Length);
     }
 
+    // A pointer tag the reader does not follow (SubIFDs inside the Exif IFD) still bounds the rewrite's zeroing walk:
+    // one naming more IFDs than MaxIfds is refused before a byte is written.
+    [Fact]
+    public void Pointer_naming_too_many_ifds_refused()
+    {
+        const int Named = 300;
+        var file = new List<byte> { (byte)'I', (byte)'I', 42, 0, 8, 0, 0, 0 };
+        void U16At(ushort v) => file.AddRange([(byte)v, (byte)(v >> 8)]);
+        void U32At(uint v) => file.AddRange([(byte)v, (byte)(v >> 8), (byte)(v >> 16), (byte)(v >> 24)]);
+        U16At(2);
+        U16At(ExifTags.ImageDescription);
+        U16At(2);
+        U32At(4);
+        file.AddRange("old\0"u8.ToArray());
+        U16At(0x8769);
+        U16At(4);
+        U32At(1);
+        U32At(38);
+        U32At(0);
+        U16At(1);
+        U16At(ExifTags.SubIfds);
+        U16At(4);
+        U32At(Named);
+        U32At(56);
+        U32At(0);
+        for (int i = 0; i < Named; i++)
+        {
+            U32At((uint)(2000 + (i * 2)));
+        }
+
+        byte[] source = [.. file];
+        Assert.NotNull(Read(source).Exif);
+        byte[] description = "new\0"u8.ToArray();
+        var edit = new MetadataEdit().SetExifEntry(ExifIfdKind.Ifd0, ExifTags.ImageDescription, 2, 4, description);
+
+        using IByteSource bytes = ByteSource.FromMemory(source);
+        using var output = new MemoryStream();
+        var e = Assert.Throws<ImageLimitExceededException>(() =>
+            MetadataWriter.Rewrite(bytes, output, edit, cancellationToken: TestContext.Current.CancellationToken)
+        );
+
+        Assert.Contains("MaxIfds", e.Message);
+        Assert.Equal(0, output.Length);
+    }
+
     [Fact]
     public void Thumbnail_edits_refused()
     {
