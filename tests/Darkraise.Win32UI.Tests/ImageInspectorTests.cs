@@ -440,6 +440,77 @@ public class ImageInspectorTests
         Assert.DoesNotContain(Paint(inspector).Rects, r => r.Op == "DrawRectangle");
     }
 
+    // ── Guides ──
+
+    [Fact]
+    public void Guides_DrawTheirBorderLinesInsideTheirBounds_FollowingTheZoom_AndSkipZeroSides()
+    {
+        // A 10 x 10 image at 400% is 40 x 40, centred at 80, 80.
+        var inspector = WithImage(10, 10);
+        inspector.ShowPixelGrid = false;
+        inspector.Scale = 4f;
+        inspector.Guides =
+        [
+            new RegionGuide(new RectI(1, 2, 8, 6))
+            {
+                BorderLeft = 1,
+                BorderTop = 2,
+                BorderRight = 1.5,
+            },
+        ];
+
+        var lines = Paint(inspector)
+            .Rects.Where(r => r.Op == "DrawLine" && r.Thickness == 1f)
+            .Select(r => (r.X, r.Y, r.W, r.H))
+            .ToList();
+
+        Assert.Equal(3, lines.Count);
+        Assert.Contains((88f, 88f, 0f, 24f), lines);
+        Assert.Contains((110f, 88f, 0f, 24f), lines);
+        Assert.Contains((84f, 96f, 32f, 0f), lines);
+    }
+
+    [Fact]
+    public void Guides_MarkTheirPivotWithARingOverADarkHalo()
+    {
+        var inspector = WithImage(10, 10);
+        inspector.Scale = 4f;
+        inspector.Guides = [new RegionGuide(new RectI(0, 0, 10, 10)) { Pivot = new PointD(5, 2.5) }];
+
+        var rings = Paint(inspector).Rects.Where(r => r.Op == "DrawEllipse").ToList();
+
+        var ring = Assert.Single(rings, r => r.Thickness == 1f);
+        Assert.Equal(100f, ring.X + (ring.W / 2f), 3);
+        Assert.Equal(90f, ring.Y + (ring.H / 2f), 3);
+        Assert.Contains(rings, r => r.Thickness > 1f && r.Color.R < 64 && r.Color.G < 64 && r.Color.B < 64);
+    }
+
+    [Fact]
+    public void Guides_OutsideTheCanvas_AreNotDrawn()
+    {
+        var inspector = WithImage(100, 100);
+        inspector.Scale = 8f;
+        inspector.Guides =
+        [
+            new RegionGuide(new RectI(0, 0, 4, 4)) { Pivot = new PointD(2, 2) },
+            new RegionGuide(new RectI(48, 48, 4, 4)) { Pivot = new PointD(50, 50) },
+        ];
+
+        Assert.Single(Paint(inspector).Rects, r => r.Op == "DrawEllipse" && r.Thickness == 1f);
+    }
+
+    [Fact]
+    public void SettingGuides_Repaints_AndRejectsNull()
+    {
+        var inspector = WithImage(10, 10);
+        int before = inspector.InvalidateCountForTest;
+
+        inspector.Guides = [new RegionGuide(new RectI(0, 0, 2, 2))];
+
+        Assert.True(inspector.InvalidateCountForTest > before);
+        Assert.Throws<ArgumentNullException>(() => inspector.Guides = null!);
+    }
+
     // ── Readout ──
 
     [Fact]

@@ -28,6 +28,9 @@ public class ImageInspector : Control, IFrameTickable
     // A region narrower than this many device pixels has no room for its number.
     private const float MinimumNumberedWidth = 24f;
 
+    [ThemeExempt("The pivot ring marks one point of image content; its size follows the screen, not the theme's radii.")]
+    private const float PivotRadius = 5f;
+
     private const int VkLeft = 0x25;
     private const int VkUp = 0x26;
     private const int VkRight = 0x27;
@@ -70,6 +73,7 @@ public class ImageInspector : Control, IFrameTickable
     private ImageChannel _channel;
     private bool _showPixelGrid = true;
     private IReadOnlyList<RectI> _regions = [];
+    private IReadOnlyList<RegionGuide> _guides = [];
     private bool _showReadout = true;
     private string _emptyText = "";
     private ImageInspectorPixel? _pointerPixel;
@@ -167,6 +171,21 @@ public class ImageInspector : Control, IFrameTickable
         {
             ArgumentNullException.ThrowIfNull(value);
             _regions = value;
+            Invalidate();
+        }
+    }
+
+    /// <summary>
+    /// Pivots and nine-slice border lines drawn over the image, in its pixels: the marks of a sprite sheet's sprites, for
+    /// one. They are drawn over <see cref="Regions"/>.
+    /// </summary>
+    public IReadOnlyList<RegionGuide> Guides
+    {
+        get => _guides;
+        set
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            _guides = value;
             Invalidate();
         }
     }
@@ -842,6 +861,9 @@ public class ImageInspector : Control, IFrameTickable
         if (_regions.Count > 0)
             PaintRegions(ctx, canvas, rect, viewport.Scale / uiScale, uiScale);
 
+        if (_guides.Count > 0)
+            PaintGuides(ctx, canvas, rect, viewport.Scale / uiScale, uiScale);
+
         // Painted after the image and the regions, the strip covers whatever of them reaches below the canvas.
         int strip = contentArea.Height - canvas.Height;
         if (strip > 0)
@@ -927,6 +949,90 @@ public class ImageInspector : Control, IFrameTickable
         }
     }
 
+    private void PaintGuides(
+        IDrawingContext ctx,
+        Rectangle canvas,
+        (float X, float Y, float Width, float Height) rect,
+        float unit,
+        float uiScale
+    )
+    {
+        (Color line, Color halo) = GuideColors();
+        float thin = 1f / uiScale;
+        float radius = PivotRadius / uiScale;
+        foreach (RegionGuide guide in _guides)
+        {
+            RectI bounds = guide.Bounds;
+            float x = rect.X + bounds.X * unit;
+            float y = rect.Y + bounds.Y * unit;
+            float width = bounds.Width * unit;
+            float height = bounds.Height * unit;
+            if (x - radius >= canvas.X + canvas.Width || y - radius >= canvas.Y + canvas.Height)
+                continue;
+            if (x + width + radius <= canvas.X || y + height + radius <= canvas.Y)
+                continue;
+
+            float bottom = y + height;
+            float right = x + width;
+            if (guide.BorderLeft > 0)
+                GuideLine(
+                    ctx,
+                    x + (float)guide.BorderLeft * unit,
+                    y,
+                    x + (float)guide.BorderLeft * unit,
+                    bottom,
+                    line,
+                    halo,
+                    thin
+                );
+            if (guide.BorderRight > 0)
+                GuideLine(
+                    ctx,
+                    right - (float)guide.BorderRight * unit,
+                    y,
+                    right - (float)guide.BorderRight * unit,
+                    bottom,
+                    line,
+                    halo,
+                    thin
+                );
+            if (guide.BorderTop > 0)
+                GuideLine(ctx, x, y + (float)guide.BorderTop * unit, right, y + (float)guide.BorderTop * unit, line, halo, thin);
+            if (guide.BorderBottom > 0)
+                GuideLine(
+                    ctx,
+                    x,
+                    bottom - (float)guide.BorderBottom * unit,
+                    right,
+                    bottom - (float)guide.BorderBottom * unit,
+                    line,
+                    halo,
+                    thin
+                );
+
+            if (guide.Pivot is not { } pivot)
+                continue;
+            float px = rect.X + (float)pivot.X * unit;
+            float py = rect.Y + (float)pivot.Y * unit;
+            if (
+                px + radius <= canvas.X
+                || py + radius <= canvas.Y
+                || px - radius >= canvas.X + canvas.Width
+                || py - radius >= canvas.Y + canvas.Height
+            )
+                continue;
+            ctx.DrawEllipse(px - radius, py - radius, radius * 2f, radius * 2f, halo, 3f * thin);
+            ctx.DrawEllipse(px - radius, py - radius, radius * 2f, radius * 2f, line, thin);
+            ctx.FillEllipse(px - thin, py - thin, thin * 2f, thin * 2f, line);
+        }
+    }
+
+    private static void GuideLine(IDrawingContext ctx, float x1, float y1, float x2, float y2, Color line, Color halo, float thin)
+    {
+        ctx.DrawLine(x1, y1, x2, y2, halo, 3f * thin);
+        ctx.DrawLine(x1, y1, x2, y2, line, thin);
+    }
+
     private void PaintStrip(IDrawingContext ctx, Rectangle strip)
     {
         ctx.FillRectangle(strip.X, strip.Y, strip.Width, strip.Height, Tokens.Surface1);
@@ -984,6 +1090,9 @@ public class ImageInspector : Control, IFrameTickable
 
     [ThemeExempt("The lines between pixels sit on image content, so one mid grey serves every theme and every image.")]
     private static Color GridLine() => new Color(128, 128, 128).WithAlpha(160);
+
+    [ThemeExempt("Guides sit on image content: an amber line over a dark halo reads on any image in any theme.")]
+    private static (Color Line, Color Halo) GuideColors() => (new Color(255, 200, 0), new Color(0, 0, 0).WithAlpha(170));
 
     [ThemeExempt("Region outlines sit on image content: a bright line over a dark halo reads on any image in any theme.")]
     private static (Color Line, Color Halo, Color Label) RegionColors() =>
