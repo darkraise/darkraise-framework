@@ -7,7 +7,9 @@ using Darkraise.Data.Drivers.MySql;
 namespace Darkraise.Data.Testing.Behaviour.MySql;
 
 // The provider's riskiest assumptions, run as hand-written SQL in the forms the translator and the save path write. Each
-// probe creates and drops its own drt_ database; a failing probe's message names the fallback the provider takes.
+// probe creates and drops its own drt_ database; a failing probe's message names the fallback the provider takes. They
+// check the server, not the provider: a probe fails when a MySQL version stops accepting a form, never when the
+// translator stops writing it, which the Behaviour/Orm rows run through the provider catch.
 public static class ProviderProbes
 {
     private const string Shop =

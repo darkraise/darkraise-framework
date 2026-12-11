@@ -1,4 +1,5 @@
 #if DATA_DRIVER_MYSQL
+using System.Globalization;
 using System.Data;
 using Darkraise.Data.Drivers;
 using Darkraise.Data.Drivers.MySql;
@@ -81,7 +82,19 @@ public static class Saving
                 first.Title = "a2";
                 second.Title = "b2";
                 Task<int> save = context.SaveChangesAsync(cancellation);
-                await Task.Delay(TimeSpan.FromSeconds(1), cancellation).ConfigureAwait(false);
+                // The save waits on ticket 2 once an UPDATE of the scope's database has run for a second: an unblocked
+                // one ends at once. A user without PROCESS sees its own sessions in PROCESSLIST.
+                string blocked =
+                    $"SELECT count(*) FROM information_schema.PROCESSLIST WHERE DB = '{scope.DatabaseName}' "
+                    + "AND COMMAND <> 'Sleep' AND ID <> CONNECTION_ID() AND INFO LIKE 'UPDATE %' AND TIME >= 1";
+                for (int poll = 0; ; poll++)
+                {
+                    IReadOnlyList<object?[]> waiting = await scope.ReadAsync(blocked, cancellation).ConfigureAwait(false);
+                    if (Convert.ToInt64(waiting[0][0], CultureInfo.InvariantCulture) > 0)
+                        break;
+                    Check.True(poll < 600 && !save.IsCompleted, "the save waits on the holder's lock of ticket 2");
+                    await Task.Delay(50, cancellation).ConfigureAwait(false);
+                }
                 await other
                     .CreateCommand("UPDATE `Ticket` SET `Title` = 'held' WHERE `Id` = 1")
                     .ExecuteAsync(cancellation)
