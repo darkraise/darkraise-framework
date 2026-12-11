@@ -1,7 +1,7 @@
 # Master baseline green — failures
 
 **Source:** docs/dforge/registers/2026-12-11-windows-captures-ci.md row 3 (owner ruling 2026-12-11: one dedicated epic in ../darkraise-framework-improvement, fixed before the next epic merges)
-**Covers:** -
+**Covers:** docs/dforge/specs/2026-12-11-master-baseline-green-design.md
 
 | # | Item | Assigned | Acceptance | State | Note |
 |---|---|---|---|---|---|
