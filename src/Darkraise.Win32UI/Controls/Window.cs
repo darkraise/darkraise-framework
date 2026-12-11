@@ -804,7 +804,7 @@ public partial class Window : ContainerControl
             // sized window so its size renders at the intended physical size.
             UpdateDpiScale();
             float sizeScale = SizeScale;
-            if (sizeScale != 1f && Width != 0 && Height != 0)
+            if (ResizesAfterCreate(sizeScale))
                 NativeMethods.SetWindowPos(
                     Handle,
                     IntPtr.Zero,
@@ -817,7 +817,7 @@ public partial class Window : ContainerControl
 
             // The system cascades a window it places without regard to the growth above, which can then run past the
             // work area's edges; a position the caller chose is the caller's to keep.
-            if (X == 0 && Y == 0)
+            if (KeepsInsideWorkArea)
                 KeepInsideWorkArea();
         }
 
@@ -883,6 +883,14 @@ public partial class Window : ContainerControl
         RegisterShown();
         RegisterLive();
     }
+
+    // CreateWindowEx sends its first WM_GETMINMAXINFO before WM_CREATE binds this object, so the system caps the size
+    // at the screen there; a hidden window takes its requested size again once HandleGetMinMaxInfo answers.
+    internal bool ResizesAfterCreate(float sizeScale) =>
+        Width != 0 && Height != 0 && (sizeScale != 1f || ShowMode == WindowShowMode.Hidden);
+
+    // A hidden window is never seen, so it keeps the size it asked for even where that passes the work area.
+    internal bool KeepsInsideWorkArea => X == 0 && Y == 0 && ShowMode != WindowShowMode.Hidden;
 
     /// <summary>
     /// <paramref name="window"/> shrunk to fit <paramref name="workArea"/>, then moved the least distance that puts
