@@ -828,5 +828,276 @@ public static class GroupingQueries
 
     private static string LineText(Led.Line l) =>
         $"{l.Id}|{l.OrderId}|{l.Quantity}|{l.Price.ToString("G29", System.Globalization.CultureInfo.InvariantCulture)}";
+
+    // A35: a subquery inside a lambda over groups, read in the Select and in a Where, and a later lambda over the same
+    // groups adding its aggregates.
+    public static async Task Query_grouping_SubqueryOverGroups(DatabaseServer server, CancellationToken cancellation)
+    {
+        await using LedgerOracle oracle = await LedgerOracle.CreateAsync(server, cancellation).ConfigureAwait(false);
+        await using Led.LedgerContext ledger = oracle.Ledger();
+        IReadOnlyList<Led.Order> orders = oracle.Orders;
+        IEnumerable<IGrouping<int, Led.Order>> memory = orders.GroupBy(o => o.PlacedOn.Year);
+        IQueryable<IGrouping<int, Led.Order>> years = ledger.Orders.GroupBy(o => o.PlacedOn.Year);
+        int n = 2;
+
+        await Same(
+                memory.Select(g => new YearCounts(g.Key, g.Count(), orders.Count(o => o.PlacedOn.Year == g.Key))),
+                years.Select(g => new YearCounts(g.Key, g.Count(), ledger.Orders.Count(o => o.PlacedOn.Year == g.Key))),
+                "a subquery beside the group's aggregate",
+                cancellation
+            )
+            .ConfigureAwait(false);
+        await Same(
+                memory.Where(g => orders.Count(o => o.PlacedOn.Year == g.Key) > n).Select(g => g.Key),
+                years.Where(g => ledger.Orders.Count(o => o.PlacedOn.Year == g.Key) > n).Select(g => g.Key),
+                "a subquery in a Where over groups",
+                cancellation
+            )
+            .ConfigureAwait(false);
+        await Same(
+                memory
+                    .Where(g => orders.Count(o => o.PlacedOn.Year == g.Key) > n)
+                    .Select(g => new Counted<int>(g.Key, g.Count())),
+                years
+                    .Where(g => ledger.Orders.Count(o => o.PlacedOn.Year == g.Key) > n)
+                    .Select(g => new Counted<int>(g.Key, g.Count())),
+                "a later lambda over the same groups",
+                cancellation
+            )
+            .ConfigureAwait(false);
+    }
+
+    // A6: the four set operations over scalars with duplicates and NULLs, entities and an anonymous type; a paged operand;
+    // one tracked object per key; Include after a Union; a raw SqlQuery operand tracks nothing.
+    public static async Task Query_sets_Operations(DatabaseServer server, CancellationToken cancellation)
+    {
+        await using LedgerOracle oracle = await LedgerOracle.CreateAsync(server, cancellation).ConfigureAwait(false);
+        IReadOnlyList<Led.Customer> customers = oracle.Customers;
+        IReadOnlyList<Led.Order> orders = oracle.Orders;
+        decimal m = 15m;
+
+        await using (Led.LedgerContext ledger = oracle.Ledger())
+        {
+            IEnumerable<string?> notesIn = orders.Select(o => o.Note);
+            IEnumerable<string?> highIn = orders.Where(o => o.Total > m).Select(o => o.Note);
+            IQueryable<string?> notes = ledger.Orders.Select(o => o.Note);
+            IQueryable<string?> high = ledger.Orders.Where(o => o.Total > m).Select(o => o.Note);
+            await Same(notesIn.Union(highIn), notes.Union(high), "Union of notes", cancellation).ConfigureAwait(false);
+            await Same(notesIn.Concat(highIn), notes.Concat(high), "Concat of notes", cancellation).ConfigureAwait(false);
+            await Same(notesIn.Intersect(highIn), notes.Intersect(high), "Intersect of notes", cancellation)
+                .ConfigureAwait(false);
+            await Same(notesIn.Except(highIn), notes.Except(high), "Except of notes", cancellation).ConfigureAwait(false);
+
+            await Same(
+                    customers.Select(c => new IdName(c.Id, c.Name)).Union(orders.Select(o => new IdName(o.Id, o.Note!))),
+                    ledger
+                        .Customers.Select(c => new IdName(c.Id, c.Name))
+                        .Union(ledger.Orders.Select(o => new IdName(o.Id, o.Note!))),
+                    "Union of an anonymous type",
+                    cancellation
+                )
+                .ConfigureAwait(false);
+
+            int count = 3;
+            string skipped = "Ann";
+            int k = 5;
+            IEnumerable<string> pagedIn = customers.OrderBy(c => c.Name, StringComparer.Ordinal).Take(count).Select(c => c.Name);
+            LedgerOracle.SameOrder(
+                pagedIn
+                    .Union(customers.Select(c => c.Name))
+                    .Where(x => x != skipped)
+                    .OrderBy(x => x, StringComparer.Ordinal)
+                    .Take(k),
+                await ledger
+                    .Customers.OrderBy(c => c.Name)
+                    .Take(count)
+                    .Select(c => c.Name)
+                    .Union(ledger.Customers.OrderBy(c => c.Name).Select(c => c.Name))
+                    .Where(x => x != skipped)
+                    .OrderBy(x => x)
+                    .Take(k)
+                    .ToListAsync(cancellation)
+                    .ConfigureAwait(false),
+                "a paged operand, then operators over the operation"
+            );
+        }
+
+        await using (Led.LedgerContext ledger = oracle.Ledger())
+        {
+            List<Led.Customer> union = await ledger
+                .Customers.Where(c => c.MinTotal > m)
+                .Union(ledger.Customers)
+                .ToListAsync(cancellation)
+                .ConfigureAwait(false);
+            LedgerOracle.SameRows(customers.Select(c => c.Id), union.Select(c => c.Id), "Union of customers");
+            List<Led.Customer> concat = await ledger
+                .Customers.Where(c => c.MinTotal > m)
+                .Concat(ledger.Customers)
+                .ToListAsync(cancellation)
+                .ConfigureAwait(false);
+            LedgerOracle.SameRows(
+                customers.Where(c => c.MinTotal > m).Concat(customers).Select(c => c.Id),
+                concat.Select(c => c.Id),
+                "Concat of customers"
+            );
+            Check.Equal(customers.Count, concat.Distinct().Count(), "Concat yields one object per key");
+            Check.True(union.All(concat.Contains), "a later query yields the objects already tracked");
+            Check.Equal(customers.Count, ledger.StateManager.Entries.Count, "one tracked entry per customer");
+            await Same(
+                    customers.Intersect(customers.Where(c => c.MinTotal > m)).Select(c => c.Id),
+                    ledger.Customers.Intersect(ledger.Customers.Where(c => c.MinTotal > m)).Select(c => c.Id),
+                    "Intersect of customers",
+                    cancellation
+                )
+                .ConfigureAwait(false);
+            await Same(
+                    customers.Except(customers.Where(c => c.MinTotal > m)).Select(c => c.Id),
+                    ledger.Customers.Except(ledger.Customers.Where(c => c.MinTotal > m)).Select(c => c.Id),
+                    "Except of customers",
+                    cancellation
+                )
+                .ConfigureAwait(false);
+        }
+
+        await using (Led.LedgerContext ledger = oracle.Ledger())
+        {
+            List<Led.Customer> loaded = await ledger
+                .Customers.Where(c => c.MinTotal > m)
+                .Union(ledger.Customers)
+                .Include(c => c.Orders)
+                .ToListAsync(cancellation)
+                .ConfigureAwait(false);
+            LedgerOracle.SameRows(customers.Select(OrdersOf), loaded.Select(OrdersOf), "Include after a Union loads the orders");
+        }
+
+        await using (Led.LedgerContext ledger = oracle.Ledger())
+        {
+            List<Led.Customer> mixed = await ledger
+                .Customers.Where(c => c.MinTotal > m)
+                .Union(
+                    ledger.Database.SqlQueryRaw<Led.Customer>(
+                        oracle.Scope.Ddl("SELECT * FROM \"Customer\"", "SELECT * FROM `Customer`")
+                    )
+                )
+                .ToListAsync(cancellation)
+                .ConfigureAwait(false);
+            LedgerOracle.SameRows(customers.Select(c => c.Id), mixed.Select(c => c.Id), "Union with a SqlQuery of customers");
+            await Same(
+                    customers.Select(c => c.Id).Union(orders.Select(o => o.Id)),
+                    ledger
+                        .Customers.Select(c => c.Id)
+                        .Union(
+                            ledger.Database.SqlQueryRaw<int>(
+                                oracle.Scope.Ddl("SELECT \"Id\" AS \"Value\" FROM \"Order\"", "SELECT `Id` AS Value FROM `Order`")
+                            )
+                        ),
+                    "Union with a SqlQuery<int>",
+                    cancellation
+                )
+                .ConfigureAwait(false);
+            Check.Equal(0, ledger.StateManager.Entries.Count, "a set operation with a SqlQuery operand tracks nothing");
+        }
+    }
+
+    // A26: entity equality by key, with a tracked and a detached customer, a null one, two navigations compared, and
+    // Contains of an entity, each equal to LINQ to Objects over the oracle's instances.
+    public static async Task Query_equality_Entities(DatabaseServer server, CancellationToken cancellation)
+    {
+        await using LedgerOracle oracle = await LedgerOracle.CreateAsync(server, cancellation).ConfigureAwait(false);
+        await using Led.LedgerContext ledger = oracle.Ledger();
+        IReadOnlyList<Led.Customer> customers = oracle.Customers;
+        IReadOnlyList<Led.Order> orders = oracle.Orders;
+        Led.Customer known = customers[0];
+
+        Led.Customer tracked = await ledger.Customers.SingleAsync(c => c.Id == known.Id, cancellation).ConfigureAwait(false);
+        foreach (
+            (string kind, Led.Customer customer) in new[]
+            {
+                ("tracked", tracked),
+                ("detached", new Led.Customer { Id = known.Id }),
+            }
+        )
+        {
+            await Same(
+                    orders.Where(o => o.Customer == known).Select(o => o.Id),
+                    ledger.Orders.Where(o => o.Customer == customer).Select(o => o.Id),
+                    $"orders of a {kind} customer",
+                    cancellation
+                )
+                .ConfigureAwait(false);
+            await Same(
+                    orders.Where(o => o.Customer != known).Select(o => o.Id),
+                    ledger.Orders.Where(o => o.Customer != customer).Select(o => o.Id),
+                    $"orders of another customer than a {kind} one",
+                    cancellation
+                )
+                .ConfigureAwait(false);
+            await Same(
+                    orders.Where(o => o.Customer == known).Select(o => o.Id),
+                    ledger.Orders.Where(o => o.Customer!.Equals(customer)).Select(o => o.Id),
+                    $"Equals with a {kind} customer",
+                    cancellation
+                )
+                .ConfigureAwait(false);
+            await Same(
+                    customers.Where(c => c == known).Select(c => c.Id),
+                    ledger.Customers.Where(c => c == customer).Select(c => c.Id),
+                    $"the {kind} customer itself",
+                    cancellation
+                )
+                .ConfigureAwait(false);
+        }
+        Led.Customer? nobody = null;
+        await Same(
+                orders.Where(o => o.Customer == nobody).Select(o => o.Id),
+                ledger.Orders.Where(o => o.Customer == nobody).Select(o => o.Id),
+                "orders of a null customer",
+                cancellation
+            )
+            .ConfigureAwait(false);
+        await Same(
+                orders.Where(o => o.Customer == o.Backup).Select(o => o.Id),
+                ledger.Orders.Where(o => o.Customer == o.Backup).Select(o => o.Id),
+                "orders whose customer is their backup, two absent ones equal",
+                cancellation
+            )
+            .ConfigureAwait(false);
+        await Same(
+                orders.Where(o => o.Customer != o.Backup).Select(o => o.Id),
+                ledger.Orders.Where(o => o.Customer != o.Backup).Select(o => o.Id),
+                "orders whose customer is not their backup",
+                cancellation
+            )
+            .ConfigureAwait(false);
+
+        Led.Order held = orders[1];
+        Led.Order trackedOrder = await ledger.Orders.SingleAsync(o => o.Id == held.Id, cancellation).ConfigureAwait(false);
+        decimal t = 20m;
+        foreach (
+            (string kind, Led.Order order) in new[] { ("tracked", trackedOrder), ("detached", new Led.Order { Id = held.Id }) }
+        )
+        {
+            await Same(
+                    customers.Where(c => c.Orders.Contains(held)).Select(c => c.Id),
+                    ledger.Customers.Where(c => c.Orders.Contains(order)).Select(c => c.Id),
+                    $"customers whose orders contain a {kind} order",
+                    cancellation
+                )
+                .ConfigureAwait(false);
+            await Same(
+                    customers.Where(c => orders.Where(o => o.Total > t).Contains(held)).Select(c => c.Id),
+                    ledger.Customers.Where(c => ledger.Orders.Where(o => o.Total > t).Contains(order)).Select(c => c.Id),
+                    $"a set's Contains of a {kind} order",
+                    cancellation
+                )
+                .ConfigureAwait(false);
+        }
+    }
+
+    private static string OrdersOf(Led.Customer c) => $"{c.Id}:{string.Join(",", c.Orders.Select(o => o.Id).Order())}";
+
+    private sealed record YearCounts(int Key, int N, int Others);
+
+    private sealed record IdName(int Id, string? Name);
 }
 #endif

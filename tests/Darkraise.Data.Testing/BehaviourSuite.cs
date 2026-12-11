@@ -48,8 +48,10 @@ public static class BehaviourSuite
         Neutral(Behaviour.Orm.BulkExecution.Server_refusals),
         Neutral(Behaviour.Orm.BulkExecution.Tokens),
         Neutral(Behaviour.Orm.BulkExecution.Between_savepoints),
+        Neutral(Behaviour.Orm.BulkExecution.Under_a_lock),
         Neutral(Behaviour.Orm.BulkStatements.Direct_forms),
         Neutral(Behaviour.Orm.BulkStatements.Include_and_keyless),
+        Neutral(Behaviour.Orm.BulkStatements.Keyed_forms),
         Neutral(Behaviour.Orm.CollectionQueries.Query_collections_PagedSelectMany),
         Neutral(Behaviour.Orm.CollectionQueries.Query_collections_Projected),
         Neutral(Behaviour.Orm.CollectionQueries.Query_collections_OneElement),
@@ -66,12 +68,16 @@ public static class BehaviourSuite
         Neutral(Behaviour.Orm.ConflictResolution.Database_wins),
         Neutral(Behaviour.Orm.ConflictResolution.Merge),
         Neutral(Behaviour.Orm.ConflictResolution.The_documented_loop),
+        Neutral(Behaviour.Orm.ConflictResolution.Database_values_and_reload),
         Neutral(Behaviour.Orm.GroupingQueries.Ledger_seed_round_trips),
         Neutral(Behaviour.Orm.GroupingQueries.Query_grouping_Aggregates),
         Neutral(Behaviour.Orm.GroupingQueries.Query_grouping_HavingAndPaging),
         Neutral(Behaviour.Orm.GroupingQueries.Query_subqueries_Predicates),
         Neutral(Behaviour.Orm.GroupingQueries.Query_subqueries_OneElement),
         Neutral(Behaviour.Orm.GroupingQueries.Query_captured_Queries),
+        Neutral(Behaviour.Orm.GroupingQueries.Query_grouping_SubqueryOverGroups),
+        Neutral(Behaviour.Orm.GroupingQueries.Query_sets_Operations),
+        Neutral(Behaviour.Orm.GroupingQueries.Query_equality_Entities),
         Neutral(Behaviour.Orm.ReadmeQueries.Query_sample),
         Neutral(Behaviour.Orm.ReadmeQueries.Grouping),
         Neutral(Behaviour.Orm.ReadmeQueries.Subqueries),
@@ -113,6 +119,7 @@ public static class BehaviourSuite
         Neutral(Behaviour.Orm.SchemaCreation.Some_tables_refused),
         Neutral(Behaviour.Orm.SchemaCreation.Deletes_only_model_tables),
         Neutral(Behaviour.Orm.SchemaCreation.Concurrent_creates),
+        Neutral(Behaviour.Orm.SchemaCreation.Creates_then_round_trips),
         Neutral(Behaviour.Orm.RawExecuting.Rows_affected_and_rollback),
         Neutral(Behaviour.Orm.RawExecuting.Script_sums_and_holes_are_one_statement),
         Neutral(Behaviour.Orm.RawExecuting.Token_binds),
@@ -125,7 +132,30 @@ public static class BehaviourSuite
         Neutral(Behaviour.Orm.RawQuerying.SqlQuery_types),
         Neutral(Behaviour.Orm.RawQuerying.Keyless_view),
         Neutral(Behaviour.Orm.UserSavepoints.Rollback_and_release),
+        Neutral(Behaviour.Orm.UserSavepoints.Saves_between_savepoints),
         Neutral(Behaviour.Orm.ContextSavingServerAcceptance.a29_the_readme_sample_runs_against_the_server),
+        Neutral(Behaviour.Orm.ContextSavingServerAcceptance.a1_insert_writes_one_row_per_entity_and_reads_back_the_generated_key),
+        Neutral(
+            Behaviour
+                .Orm
+                .ContextSavingServerAcceptance
+                .a3_defaults_are_omitted_at_the_clr_default_and_generated_columns_are_never_written
+        ),
+        Neutral(
+            Behaviour
+                .Orm
+                .ContextSavingServerAcceptance
+                .a4_an_update_sets_exactly_the_changed_column_and_an_unchanged_entity_sends_nothing
+        ),
+        Neutral(
+            Behaviour.Orm.ContextSavingServerAcceptance.a9_one_save_can_delete_a_row_and_insert_another_with_the_same_unique_value
+        ),
+        Neutral(
+            Behaviour
+                .Orm
+                .ContextSavingServerAcceptance
+                .a21_an_out_of_range_enum_in_a_row_carries_its_value_only_with_sensitive_logging
+        ),
         Neutral(Behaviour.Orm.DataGroupingSubqueriesServerAcceptance.a1_group_by_aggregates_equal_linq_to_objects),
         Neutral(Behaviour.Orm.DataGroupingSubqueriesServerAcceptance.a2_group_key_shapes_equal_linq_to_objects),
         Neutral(Behaviour.Orm.DataGroupingSubqueriesServerAcceptance.a3_filtered_and_distinct_aggregates_equal_linq_to_objects),
@@ -153,6 +183,7 @@ public static class BehaviourSuite
         Neutral(Behaviour.Orm.DataGroupingSubqueriesServerAcceptance.a26_entity_equality_compares_keys),
         Neutral(Behaviour.Orm.DataGroupingSubqueriesServerAcceptance.a29_groups_by_date_parts),
         Neutral(Behaviour.Orm.DataGroupingSubqueriesServerAcceptance.a35_a_subquery_over_the_groups_of_a_grouped_select),
+        Neutral(Behaviour.Orm.DataGroupingSubqueriesServerAcceptance.a6_set_operations_equal_linq_to_objects),
 #endif
 #if DATA_DRIVER_POSTGRES
         Test(SkippedInserts.Save_graph_SkippedInsert, "postgres"),
@@ -194,16 +225,8 @@ public static class BehaviourSuite
         Test(ConcurrencyTokens.Schema_and_round_trip, "postgres"),
         Test(ConcurrencyTokens.Row_version_in_queries, "postgres"),
         Test(ConcurrencyTokens.Repeatable_read_is_a_failed_save, "postgres"),
-        Test(ConflictResolution.Database_values_and_reload, "postgres"),
         Test(UserSavepoints.Recovery_of_an_aborted_transaction, "postgres"),
-        Test(UserSavepoints.Saves_between_savepoints, "postgres"),
-        Test(BulkStatements.Keyed_forms, "postgres"),
-        Test(BulkExecution.Under_a_lock, "postgres"),
-        Test(GroupingQueries.Query_grouping_SubqueryOverGroups, "postgres"),
-        Test(GroupingQueries.Query_sets_Operations, "postgres"),
         Test(GroupingQueries.Query_dates_Members, "postgres"),
-        Test(GroupingQueries.Query_equality_Entities, "postgres"),
-        Test(DataGroupingSubqueriesServerAcceptance.a6_set_operations_equal_linq_to_objects, "postgres"),
         Test(DataGroupingSubqueriesServerAcceptance.a28_date_and_time_members_under_a_non_utc_session_zone, "postgres"),
         Test(Cancelling.Sleep_timeout_and_token, "postgres"),
         Test(Pooling.Idle_rule_cases, "postgres"),
@@ -216,26 +239,9 @@ public static class BehaviourSuite
         Test(Saving.Schemas_are_dropped, "postgres"),
         Test(SavingFailures.Deferred_constraint_fails_a_lone_save, "postgres"),
         Test(ContextTransactions.Isolation_level_and_outcomes, "postgres"),
-        Test(ContextSavingServerAcceptance.a1_insert_writes_one_row_per_entity_and_reads_back_the_generated_key, "postgres"),
-        Test(
-            ContextSavingServerAcceptance.a3_defaults_are_omitted_at_the_clr_default_and_generated_columns_are_never_written,
-            "postgres"
-        ),
-        Test(
-            ContextSavingServerAcceptance.a4_an_update_sets_exactly_the_changed_column_and_an_unchanged_entity_sends_nothing,
-            "postgres"
-        ),
-        Test(
-            ContextSavingServerAcceptance.a9_one_save_can_delete_a_row_and_insert_another_with_the_same_unique_value,
-            "postgres"
-        ),
         Test(ContextSavingServerAcceptance.a16_transactions_run_at_their_level_and_commit_or_roll_back_their_saves, "postgres"),
         Test(
             ContextSavingServerAcceptance.a18_disposing_a_context_in_a_transaction_returns_a_connection_with_none_open,
-            "postgres"
-        ),
-        Test(
-            ContextSavingServerAcceptance.a21_an_out_of_range_enum_in_a_row_carries_its_value_only_with_sensitive_logging,
             "postgres"
         ),
         Test(
@@ -290,10 +296,28 @@ public static class BehaviourSuite
         Neutral(Behaviour.Orm.LinqQueriesServerAcceptance.a30_a_negative_take_returns_no_rows_and_a_negative_skip_skips_none),
         Neutral(Behaviour.Orm.LinqQueriesServerAcceptance.a31_a_decimal_comparison_returns_the_right_rows),
         Neutral(Behaviour.Orm.LinqQueriesServerAcceptance.a35_the_readme_query_sample_returns_the_rows_the_readme_states),
+        Neutral(Behaviour.Orm.RawSqlSchemaServerAcceptance.a3_no_hole_value_appears_in_the_command_text_of_any_raw_api),
+        Neutral(
+            Behaviour
+                .Orm
+                .RawSqlSchemaServerAcceptance
+                .a17_both_ensure_operations_throw_before_any_io_while_the_context_has_a_transaction
+        ),
+        Neutral(
+            Behaviour
+                .Orm
+                .RawSqlSchemaServerAcceptance
+                .a29_a_generated_property_the_database_cannot_fill_makes_ensurecreated_throw_before_any_statement
+        ),
+        Neutral(
+            Behaviour
+                .Orm
+                .RawSqlSchemaServerAcceptance
+                .a30_keyless_reads_keyless_projections_and_sqlquery_over_a_keyed_entity_leave_the_tracker_empty
+        ),
         Test(RawQuerying.Array_hole_with_nulls, "postgres"),
         Test(RawQuerying.Citext_needs_cast_uncomposed, "postgres"),
         Test(RawQuerying.Insert_returning_uncomposed, "postgres"),
-        Test(SchemaCreation.Creates_then_round_trips, "postgres"),
         Test(SchemaCreation.Dependent_view_blocks_delete, "postgres"),
         Test(SchemaCreation.Database_mode, "postgres"),
         Test(SchemaCreation.Database_drop_refused_while_connected, "postgres"),
@@ -305,7 +329,6 @@ public static class BehaviourSuite
             RawSqlSchemaServerAcceptance.a2_fromsqlraw_and_sqlqueryraw_send_each_argument_as_a_parameter_in_placeholder_order,
             "postgres"
         ),
-        Test(RawSqlSchemaServerAcceptance.a3_no_hole_value_appears_in_the_command_text_of_any_raw_api, "postgres"),
         Test(
             RawSqlSchemaServerAcceptance.a4_a_composed_raw_root_is_a_derived_table_and_returns_what_linq_to_objects_returns,
             "postgres"
@@ -346,10 +369,6 @@ public static class BehaviourSuite
             "postgres"
         ),
         Test(
-            RawSqlSchemaServerAcceptance.a17_both_ensure_operations_throw_before_any_io_while_the_context_has_a_transaction,
-            "postgres"
-        ),
-        Test(
             RawSqlSchemaServerAcceptance.a18_golden_ddl_writes_each_column_key_index_and_schema_form_as_the_design_states,
             "postgres"
         ),
@@ -373,14 +392,6 @@ public static class BehaviourSuite
         ),
         Test(
             RawSqlSchemaServerAcceptance.a28_an_alias_that_differs_from_a_mapped_column_only_in_case_fails_naming_the_column,
-            "postgres"
-        ),
-        Test(
-            RawSqlSchemaServerAcceptance.a29_a_generated_property_the_database_cannot_fill_makes_ensurecreated_throw_before_any_statement,
-            "postgres"
-        ),
-        Test(
-            RawSqlSchemaServerAcceptance.a30_keyless_reads_keyless_projections_and_sqlquery_over_a_keyed_entity_leave_the_tracker_empty,
             "postgres"
         ),
         Test(

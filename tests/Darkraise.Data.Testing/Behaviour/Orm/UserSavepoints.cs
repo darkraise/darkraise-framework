@@ -155,5 +155,139 @@ public static class UserSavepoints
         await using Bank.BankContext other = oracle.Bank();
         await HoldersAsync(other, expected, what, cancellation).ConfigureAwait(false);
     }
+
+    public static async Task Saves_between_savepoints(DatabaseServer server, CancellationToken cancellation)
+    {
+        await using BankOracle oracle = await BankOracle.CreateAsync(server, cancellation).ConfigureAwait(false);
+        await using Bank.BankContext bank = oracle.Bank();
+        Bank.Account ann = await FindAsync(bank.Accounts, 1, cancellation).ConfigureAwait(false);
+        Bank.Document charter = await FindAsync(bank.Documents, 1, cancellation).ConfigureAwait(false);
+        uint seededVersion = charter.Version;
+
+        await using (
+            IDbContextTransaction transaction = await bank.Database.BeginTransactionAsync(cancellation).ConfigureAwait(false)
+        )
+        {
+            await transaction.CreateSavepointAsync("a", cancellation).ConfigureAwait(false);
+            var fay = new Bank.Holder { Name = "Fay" };
+            bank.Holders.Add(fay);
+            ann.Balance = 90m;
+            ann.Version++;
+            charter.Title = "Charter, revised";
+            Check.Equal(3, await bank.SaveChangesAsync(cancellation).ConfigureAwait(false), "the save after the savepoint");
+            int key = fay.Id;
+            uint savedVersion = charter.Version;
+            Check.True(key > 0 && savedVersion != seededVersion, "the save read the key and the row version back");
+
+            await transaction.RollbackToSavepointAsync("a", cancellation).ConfigureAwait(false);
+            await HoldersAsync(bank, [], "the rolled back save's row is gone", cancellation).ConfigureAwait(false);
+            Check.Equal(
+                (EntityState.Unchanged, key),
+                (bank.Entry(fay).State, fay.Id),
+                "the entity the rolled back save inserted stays tracked with its key"
+            );
+            Check.Equal(
+                (90m, 1, "Charter, revised", savedVersion),
+                (ann.Balance, ann.Version, charter.Title, charter.Version),
+                "the entities keep the rolled back save's values and tokens"
+            );
+
+            await AddAsync(bank, "Gus", cancellation).ConfigureAwait(false);
+            await HoldersAsync(bank, ["Gus"], "the next save after the rollback", cancellation).ConfigureAwait(false);
+
+            ann.Balance = 80m;
+            ann.Version++;
+            DbUpdateConcurrencyException account = await Check
+                .ThrowsAsync<DbUpdateConcurrencyException>(
+                    () => bank.SaveChangesAsync(cancellation),
+                    "a save of the account the rolled back save updated"
+                )
+                .ConfigureAwait(false);
+            Check.True(
+                account.Entries.Count == 1 && ReferenceEquals(account.Entries[0].Entity, ann),
+                "the conflict names the account"
+            );
+            await bank.Entry(ann).ReloadAsync(cancellation).ConfigureAwait(false);
+            Check.Equal((100m, 0), (ann.Balance, ann.Version), "the reloaded account holds the row the rollback restored");
+            ann.Balance = 80m;
+            ann.Version++;
+            Check.Equal(1, await bank.SaveChangesAsync(cancellation).ConfigureAwait(false), "the reloaded account saves");
+
+            charter.Title = "Charter, again";
+            DbUpdateConcurrencyException document = await Check
+                .ThrowsAsync<DbUpdateConcurrencyException>(
+                    () => bank.SaveChangesAsync(cancellation),
+                    "a save of the document the rolled back save updated"
+                )
+                .ConfigureAwait(false);
+            Check.True(
+                document.Entries.Count == 1 && ReferenceEquals(document.Entries[0].Entity, charter),
+                "the conflict names the document"
+            );
+            await bank.Entry(charter).ReloadAsync(cancellation).ConfigureAwait(false);
+            Check.Equal(
+                ("Charter", seededVersion),
+                (charter.Title, charter.Version),
+                "the reloaded document holds the row the rollback restored"
+            );
+            charter.Title = "Charter, again";
+            Check.Equal(1, await bank.SaveChangesAsync(cancellation).ConfigureAwait(false), "the reloaded document saves");
+
+            await transaction.CreateSavepointAsync("b", cancellation).ConfigureAwait(false);
+            string note = "raw";
+            Check.Equal(
+                1,
+                await bank
+                    .Database.ExecuteSqlAsync(
+                        oracle.Scope.Provider == "mysql"
+                            ? (FormattableString)$"UPDATE `Accounts` SET `Note` = {note} WHERE `Id` = {2}"
+                            : (FormattableString)$"UPDATE \"Accounts\" SET \"Note\" = {note} WHERE \"Id\" = {2}",
+                        cancellation
+                    )
+                    .ConfigureAwait(false),
+                "the statement between the savepoint and the rollback"
+            );
+            Check.Equal("raw", await NoteAsync(bank, 2, cancellation).ConfigureAwait(false), "the statement's row");
+            await transaction.RollbackToSavepointAsync("b", cancellation).ConfigureAwait(false);
+            Check.True(await NoteAsync(bank, 2, cancellation).ConfigureAwait(false) is null, "the statement is undone");
+            Check.Equal(
+                1,
+                await bank
+                    .Database.ExecuteSqlAsync(
+                        oracle.Scope.Provider == "mysql"
+                            ? (FormattableString)$"UPDATE `Accounts` SET `Note` = {note} WHERE `Id` = {4}"
+                            : (FormattableString)$"UPDATE \"Accounts\" SET \"Note\" = {note} WHERE \"Id\" = {4}",
+                        cancellation
+                    )
+                    .ConfigureAwait(false),
+                "a statement after the rollback"
+            );
+            await transaction.CommitAsync(cancellation).ConfigureAwait(false);
+        }
+
+        await CommittedAsync(oracle, ["Gus"], "the committed holders", cancellation).ConfigureAwait(false);
+        List<Bank.Account> accounts = await oracle.ReadAccountsAsync(cancellation).ConfigureAwait(false);
+        BankOracle.SameRows(
+            [
+                ("Ann", 80m, "vip", 1),
+                ("Bob", 250.5m, null, 0),
+                ("Cid", 0m, "dormant", 0),
+                ("Dee", 75m, "raw", 0),
+                ("Eve", 10m, null, 0),
+            ],
+            accounts.Select(a => (a.Owner, a.Balance, a.Note, a.Version)),
+            "the committed accounts"
+        );
+        Bank.Document saved = (await oracle.ReadDocumentsAsync(cancellation).ConfigureAwait(false))[0];
+        Check.Equal(("Charter, again", charter.Version), (saved.Title, saved.Version), "the committed document");
+    }
+
+    private static async Task<string?> NoteAsync(Bank.BankContext bank, int id, CancellationToken cancellation) =>
+        (await bank.Accounts.AsNoTracking().ToListAsync(cancellation).ConfigureAwait(false)).Single(a => a.Id == id).Note;
+
+    private static async Task<TEntity> FindAsync<TEntity>(DbSet<TEntity> set, int id, CancellationToken cancellation)
+        where TEntity : class =>
+        await set.FindAsync([id], cancellation).ConfigureAwait(false)
+        ?? throw new BehaviourFailedException($"{typeof(TEntity).Name} {id} is not found");
 }
 #endif

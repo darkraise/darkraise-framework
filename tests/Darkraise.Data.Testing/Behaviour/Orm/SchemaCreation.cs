@@ -1,5 +1,6 @@
 #if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL
 using Darkraise.Data.Testing.Model;
+using Darkraise.Logging;
 using static Darkraise.Data.Testing.Behaviour.Orm.SavingFailures;
 
 namespace Darkraise.Data.Testing.Behaviour.Orm;
@@ -86,6 +87,9 @@ public static class SchemaCreation
         Check.Equal(3L, await ModelTablesAsync(scope, cancellation).ConfigureAwait(false), "model tables created");
     }
 
+    private static string[] Commands(QsLog log) =>
+        [.. log.Lines(LogLevel.Information).Where(line => line.StartsWith("Executed", StringComparison.Ordinal))];
+
     // The schema on PostgreSQL's search path, or the connection's database on MySQL.
     private static string Current(ServerScope scope) => scope.Ddl("current_schema()", "DATABASE()");
 
@@ -103,6 +107,77 @@ public static class SchemaCreation
     {
         IReadOnlyList<object?[]> rows = await scope.ReadAsync(sql, cancellation).ConfigureAwait(false);
         return (long)rows[0][0]!;
+    }
+
+    public static async Task Creates_then_round_trips(DatabaseServer server, CancellationToken cancellation)
+    {
+        await using ServerScope scope = await ServerScope.OpenAsync(server, cancellation).ConfigureAwait(false);
+        var log = new QsLog();
+        var due = new DateTime(2026, 12, 5, 9, 30, 0, DateTimeKind.Utc);
+        int shelfId;
+        Guid reference;
+        await using (var context = new SchemaContext(scope.Options<SchemaContext>(b => b.UseLogger(log))))
+        {
+            Check.True(await context.Database.EnsureCreatedAsync(cancellation).ConfigureAwait(false), "the first create");
+            Check.True(
+                Commands(log).Any(c => c.Contains("TABLE " + Q(scope, "Shelf"), StringComparison.Ordinal)),
+                "the create logs its DDL"
+            );
+            Check.Equal(3L, await ModelTablesAsync(scope, cancellation).ConfigureAwait(false), "model tables created");
+
+            var shelf = new Shelf { Name = "oak" };
+            context.Shelves.Add(shelf);
+            await context.SaveChangesAsync(cancellation).ConfigureAwait(false);
+            Check.True(shelf.Id > 0, $"the identity key read back: {shelf.Id}");
+            Check.True(shelf.Ref != Guid.Empty, "the Ref column's default read back");
+            context.Loans.Add(
+                new Loan
+                {
+                    ShelfId = shelf.Id,
+                    Copy = 1,
+                    Due = due,
+                }
+            );
+            await context.SaveChangesAsync(cancellation).ConfigureAwait(false);
+            await context
+                .Database.ExecuteSqlAsync(
+                    scope.Provider == "mysql"
+                        ? (FormattableString)$"INSERT INTO `Note` (`Text`) VALUES ({"kept"})"
+                        : (FormattableString)$"INSERT INTO \"Note\" (\"Text\") VALUES ({"kept"})",
+                    cancellation
+                )
+                .ConfigureAwait(false);
+            shelfId = shelf.Id;
+            reference = shelf.Ref;
+
+            context.Shelves.Add(new Shelf { Name = "oak" });
+            await Check
+                .ThrowsAsync<DbUpdateException>(
+                    () => context.SaveChangesAsync(cancellation),
+                    "a second shelf named oak against the unique index"
+                )
+                .ConfigureAwait(false);
+        }
+
+        await using (var context = new SchemaContext(scope.Options<SchemaContext>(b => b.UseLogger(log))))
+        {
+            Shelf shelf = (await context.Shelves.ToListAsync(cancellation).ConfigureAwait(false)).Single();
+            Check.Equal(shelfId, shelf.Id, "the shelf's key read by a query");
+            Check.Equal(reference, shelf.Ref, "the shelf's generated Ref read by a query");
+            Loan loan = (await context.Loans.ToListAsync(cancellation).ConfigureAwait(false)).Single();
+            Check.Equal((shelfId, 1, due), (loan.ShelfId, loan.Copy, loan.Due), "the loan read by a query");
+            var note = (await context.Notes.ToListAsync(cancellation).ConfigureAwait(false)).Single();
+            Check.Equal("kept", note.Text, "the keyless note read by a query");
+
+            int before = Commands(log).Length;
+            Check.True(!await context.Database.EnsureCreatedAsync(cancellation).ConfigureAwait(false), "the second create");
+            string[] second = Commands(log)[before..];
+            Check.True(second.Length > 0, "the second create logs its existence query");
+            Check.True(
+                second.All(c => !c.Contains("CREATE ", StringComparison.Ordinal)),
+                $"the second create runs no DDL: {string.Join(" | ", second)}"
+            );
+        }
     }
 }
 #endif
