@@ -67,6 +67,9 @@ public sealed class LiveBytesMeter : IDisposable
         }
     }
 
+    /// <summary>The largest array, in bytes, a pool of a known element size rented since the last <see cref="Reset"/>.</summary>
+    public long LargestRental => _listener.LargestRental;
+
     /// <summary>A pool id no element size is known for, seen since the meter started; null when none was.</summary>
     public int? UnknownPool => _listener.UnknownPool;
 
@@ -88,6 +91,7 @@ public sealed class LiveBytesMeter : IDisposable
             _lastN = 0;
             _peak = _listener.OutstandingBytes;
             _samples = 0;
+            _listener.LargestRental = 0;
             _nextTickAt = GC.GetTotalAllocatedBytes(false) + _tick;
         }
     }
@@ -158,6 +162,7 @@ public sealed class LiveBytesMeter : IDisposable
         private readonly Dictionary<int, int> _elementSize = [];
         private readonly Dictionary<int, long> _rented = [];
         private readonly Dictionary<int, long> _owned = [];
+
         [ThreadStatic]
         private static int? t_pending;
 
@@ -165,6 +170,7 @@ public sealed class LiveBytesMeter : IDisposable
         private EventSource? _source;
         private int? _learning;
         private int _learnedPool;
+        private long _largestRental;
 
         public PoolListener(LiveBytesMeter meter)
         {
@@ -192,6 +198,20 @@ public sealed class LiveBytesMeter : IDisposable
         }
 
         public int? UnknownPool { get; private set; }
+
+        public long LargestRental
+        {
+            get
+            {
+                lock (_gate)
+                    return _largestRental;
+            }
+            set
+            {
+                lock (_gate)
+                    _largestRental = value;
+            }
+        }
 
         public void LearnPools()
         {
@@ -253,6 +273,8 @@ public sealed class LiveBytesMeter : IDisposable
                     return;
                 }
                 bytes = (long)length * elementSize;
+                if (id is Rented or Allocated)
+                    _largestRental = Math.Max(_largestRental, bytes);
             }
             // A pool raises BufferRented before the BufferAllocated of a fresh array, so a sample at the rental would
             // count the new array as live and as rented. A rental's check waits for the next event on its thread:

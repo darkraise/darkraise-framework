@@ -56,6 +56,10 @@ internal static class JpegEncoder
 {
     private const int MaxDimension = 65500;
 
+    // Tests see each iMCU row the encoder reaches, after its token check.
+    [ThreadStatic]
+    internal static Action<int>? RowHook;
+
     private static ReadOnlySpan<ushort> LuminanceQuant =>
         [
             16,
@@ -258,6 +262,7 @@ internal static class JpegEncoder
             for (int row = 0; row < imcuRows; row++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
+                RowHook?.Invoke(row);
                 source.Fill(row);
                 coefficients.Compute(row, imcuRows, source, divisors);
             }
@@ -300,6 +305,7 @@ internal static class JpegEncoder
         for (int row = 0; row < imcuRows; row++)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            RowHook?.Invoke(row);
             if (!options.OptimizeHuffman)
             {
                 source.Fill(row);

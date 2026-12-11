@@ -70,6 +70,10 @@ internal sealed class PngPalette
 /// </summary>
 internal sealed class PngImageWriter
 {
+    // Tests see each row the writer reaches, after its token check.
+    [ThreadStatic]
+    internal static Action<int>? RowHook;
+
     private readonly PngForm _form;
     private readonly PixelFormat _input;
     private readonly int _sampleDepth;
@@ -224,6 +228,7 @@ internal sealed class PngImageWriter
             for (int r = 0; r < passHeight; r++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
+                RowHook?.Invoke(r);
                 ReadOnlySpan<byte> source = buffer.GetRow(0, y0 + (r * dy));
                 if (direct)
                 {

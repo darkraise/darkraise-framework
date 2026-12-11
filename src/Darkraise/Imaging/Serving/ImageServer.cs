@@ -104,8 +104,11 @@ public static class ImageServer
         CancellationToken cancellationToken
     )
     {
+        cancellationToken.ThrowIfCancellationRequested();
         using PixelBuffer frame = chain.TakeFrame();
         PixelBuffer encoded = OutputEncoder.Prepare(frame, chain.Plan.Encoder, output);
+        if (!ReferenceEquals(encoded, frame))
+            ServingTestSeams.BufferCreated(encoded);
         try
         {
             chain.Plan.EncodeFormat = encoded.Format;
@@ -172,6 +175,8 @@ public static class ImageServer
             MaxMetadataBytes = Math.Min(request.Limits.MaxMetadataBytes, request.MemoryBudget),
         };
         ImageInfo info = codecs.Identify(source, identifyLimits, request.ExtensionHint, cancellationToken);
+        // Some codecs check the declared size only when they decode; refusing here allocates nothing for a bomb.
+        request.Limits.CheckImage(info.Width, info.Height);
         ServePlan plan = ServePlanner.Plan(info, request, codecs);
         BudgetReservation reservation = ServeBudget.Reserve(plan, info, source.Length, request);
         cancellationToken.ThrowIfCancellationRequested();
@@ -213,7 +218,7 @@ public static class ImageServer
             FanOutFrameSink? frames = animated.Any(output => output is not null)
                 ? new FanOutFrameSink(chains, [.. animated.OfType<AnimatedOutput>()], request.MaxOutputFrames, cancellationToken)
                 : null;
-            var fanOut = new FanOutSink(chains);
+            var fanOut = new FanOutSink(chains, cancellationToken);
             ImageInfo decodedInfo;
             try
             {
@@ -221,7 +226,7 @@ public static class ImageServer
                     ? codecs.Decode(source, decode, fanOut, request.ExtensionHint, cancellationToken)
                     : codecs.DecodeFrames(source, decode, frames, request.ExtensionHint, cancellationToken);
             }
-            catch (Exception) when (frames?.Fault is { } fault)
+            catch (Exception) when ((frames?.Fault ?? fanOut.Fault) is { } fault)
             {
                 fault.Throw();
                 throw;
@@ -233,6 +238,8 @@ public static class ImageServer
                 );
             }
 
+            // A codec that caught what a chain threw and returned has not decoded the image.
+            (frames?.Fault ?? fanOut.Fault)?.Throw();
             SizeI decoded =
                 (frames is null ? fanOut.DecodedSize : frames.DecodedSize)
                 ?? throw new CodecFaultException(
