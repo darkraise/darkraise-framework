@@ -22,7 +22,8 @@ while ((frames = stream.Read(buffer)) > 0)
 
 `OpenFile` picks the decoder by signature, then by extension, and closes the file when the stream is disposed. `Open`
 takes an `IByteSource`, which the stream reads until it is disposed and does not dispose. `AddAudio()` registers the
-default registry as a singleton; `With(...)` returns a registry with more decoders asked after these.
+default registry as a singleton; `With(...)` returns a registry with more decoders asked after these. A new decoder implements `IAudioDecoder`;
+[Adding a format](../../../docs/assets/adding-a-format.md) lists what it needs.
 
 ## The stream
 

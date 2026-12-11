@@ -63,7 +63,8 @@ The engine decodes, places and exports through `EngineOptions.Codecs` (null: `Cr
 format wins: a WIC codec is skipped when a codec of its format already does everything it does, so JPEG and GIF decode
 and encode portably on Windows too, and only TIFF goes through WIC. A host that wants WIC for JPEG or GIF adds
 `WicJpegCodec` or `WicGifCodec` itself above `CodecPriority.Default`. Layered formats (`.dfp`, layered PSD) are not codecs: they stay with the document model,
-listed by `DocumentFormats.All`.
+listed by `DocumentFormats.All`. A new codec implements `IImageCodec`; [Adding a format](../../../docs/assets/adding-a-format.md)
+lists what it needs to be catalogued, previewed and verified.
 
 ```csharp
 CodecRegistry registry = CodecRegistry.CreateDefault();
