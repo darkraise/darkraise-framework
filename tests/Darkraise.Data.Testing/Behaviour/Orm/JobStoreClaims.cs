@@ -1,4 +1,4 @@
-#if DATA_DRIVER_POSTGRES
+#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL
 using System.Collections.Concurrent;
 using System.Data;
 using System.Diagnostics;
@@ -9,7 +9,7 @@ using Darkraise.Jobs;
 using Darkraise.Jobs.Storage.Database;
 using static Darkraise.Data.Testing.Jobs.JobStoreChecks;
 
-namespace Darkraise.Data.Testing.Behaviour.Postgres;
+namespace Darkraise.Data.Testing.Behaviour.Orm;
 
 // The database job store's claim (job storage spec §3.6): a candidate read, then one conditional update per candidate
 // until one changes a row.
@@ -99,7 +99,7 @@ public static class JobStoreClaims
         CancellationToken cancellation
     )
     {
-        await using SchemaScope schema = await SchemaScope.CreateAsync(server, cancellation).ConfigureAwait(false);
+        await using var schema = await ServerScope.OpenAsync(server, cancellation).ConfigureAwait(false);
         await using JobStoreScope scope = await JobStoreScope.CreateAsync(schema, cancellation).ConfigureAwait(false);
         for (int i = 0; i < 40; i++)
         {
@@ -110,21 +110,40 @@ public static class JobStoreClaims
                 )
                 .ConfigureAwait(false);
         }
-        // Every update of a job changes no row: what a fetcher sees when another worker takes each candidate first.
-        await schema
-            .ExecuteAsync(
-                $"CREATE FUNCTION {schema.Schema}.drt_skip_update() RETURNS trigger LANGUAGE plpgsql AS "
-                    + "'BEGIN RETURN NULL; END'",
-                cancellation
-            )
-            .ConfigureAwait(false);
-        await schema
-            .ExecuteAsync(
-                $"CREATE TRIGGER drt_skip BEFORE UPDATE ON {schema.Schema}.\"Jobs\" "
-                    + $"FOR EACH ROW EXECUTE FUNCTION {schema.Schema}.drt_skip_update()",
-                cancellation
-            )
-            .ConfigureAwait(false);
+        // Every claim changes no row: what a fetcher sees when another worker takes each candidate first. A MySQL
+        // trigger cannot skip a row, so there each read is followed by a raise of every job's RetryCount, which no
+        // claim of a candidate read before it matches.
+        string home = scope.Home;
+        if (schema.Provider == "mysql")
+        {
+            scope.OnCommandText = text =>
+            {
+                if (text.StartsWith("SELECT ", StringComparison.Ordinal))
+                {
+                    schema
+                        .ExecuteAsync("UPDATE `Jobs` SET `RetryCount` = `RetryCount` + 1", CancellationToken.None)
+                        .ConfigureAwait(false)
+                        .GetAwaiter()
+                        .GetResult();
+                }
+            };
+        }
+        else
+        {
+            await schema
+                .ExecuteAsync(
+                    $"CREATE FUNCTION {home}.drt_skip_update() RETURNS trigger LANGUAGE plpgsql AS " + "'BEGIN RETURN NULL; END'",
+                    cancellation
+                )
+                .ConfigureAwait(false);
+            await schema
+                .ExecuteAsync(
+                    $"CREATE TRIGGER drt_skip BEFORE UPDATE ON {home}.\"Jobs\" "
+                        + $"FOR EACH ROW EXECUTE FUNCTION {home}.drt_skip_update()",
+                    cancellation
+                )
+                .ConfigureAwait(false);
+        }
 
         int sent = scope.CommandTexts.Count;
         int logged = scope.StoreLog.Count;
@@ -147,7 +166,7 @@ public static class JobStoreClaims
 
         // With three jobs left a read returns three candidates, and the line counts the races that were lost.
         await schema
-            .ExecuteAsync($"DELETE FROM {schema.Schema}.\"Jobs\" WHERE \"Id\" > 'job-02'", cancellation)
+            .ExecuteAsync(scope.Q($"DELETE FROM {home}.\"Jobs\" WHERE \"Id\" > 'job-02'"), cancellation)
             .ConfigureAwait(false);
         sent = scope.CommandTexts.Count;
         Check.True(
@@ -172,10 +191,10 @@ public static class JobStoreClaims
         int sent = scope.CommandTexts.Count;
         int logged = scope.StoreLog.Count;
 
-        DatabaseConnection holder = await scope.Schema.Source.OpenConnectionAsync(cancellation).ConfigureAwait(false);
+        DatabaseConnection holder = await scope.Server.Source.OpenConnectionAsync(cancellation).ConfigureAwait(false);
         await using (holder.ConfigureAwait(false))
         {
-            DatabaseConnection watcher = await scope.Schema.Source.OpenConnectionAsync(cancellation).ConfigureAwait(false);
+            DatabaseConnection watcher = await scope.Server.Source.OpenConnectionAsync(cancellation).ConfigureAwait(false);
             await using (watcher.ConfigureAwait(false))
             {
                 Task<JobRecord?>? fetch = null;
@@ -187,21 +206,12 @@ public static class JobStoreClaims
                         .ConfigureAwait(false);
                     await using (holding.ConfigureAwait(false))
                     {
-                        long pid = await ScalarAsync(holder, "SELECT pg_backend_pid()::int8", cancellation).ConfigureAwait(false);
-                        long locked = await ScalarAsync(
-                                holder,
-                                "SELECT count(*) FROM (SELECT 1 FROM \"Jobs\" WHERE \"Id\" = 'retried' FOR UPDATE) AS held",
-                                cancellation
-                            )
-                            .ConfigureAwait(false);
+                        string waiting = await LockWaitersQueryAsync(scope, holder, cancellation).ConfigureAwait(false);
+                        long locked = await LockRowAsync(scope, holder, "Jobs", "retried", cancellation).ConfigureAwait(false);
                         Check.Equal(1L, locked, "the rows the other session locked");
 
                         // The fetch reads the job as a candidate with RetryCount 0, and its claim waits on the row.
                         fetch = scope.Store.FetchNextJobAsync("s1", cancellation);
-                        string waiting =
-                            "SELECT count(*) FROM pg_stat_activity AS a WHERE a.wait_event_type = 'Lock' AND "
-                            + pid.ToString(CultureInfo.InvariantCulture)
-                            + " = ANY(pg_blocking_pids(a.pid))";
                         var waited = Stopwatch.StartNew();
                         bool blocked = false;
                         while (!blocked && !fetch.IsCompleted && waited.Elapsed < TimeSpan.FromSeconds(30))
@@ -215,8 +225,10 @@ public static class JobStoreClaims
                         // What a worker's failure and the retry scan leave: the job enqueued again, one retry counted.
                         await holder
                             .CreateCommand(
-                                "UPDATE \"Jobs\" SET \"RetryCount\" = 1, \"LastError\" = 'the first attempt failed' "
-                                    + "WHERE \"Id\" = 'retried'"
+                                scope.Q(
+                                    "UPDATE \"Jobs\" SET \"RetryCount\" = 1, \"LastError\" = 'the first attempt failed' "
+                                        + "WHERE \"Id\" = 'retried'"
+                                )
                             )
                             .ExecuteAsync(cancellation)
                             .ConfigureAwait(false);

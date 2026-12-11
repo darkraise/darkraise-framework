@@ -1,15 +1,16 @@
-#if DATA_DRIVER_POSTGRES
+#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using Darkraise.Data.Drivers;
 using Darkraise.DependencyInjection;
 using Darkraise.Jobs;
 using Darkraise.Jobs.Storage;
+using Darkraise.Data.Testing.Jobs;
 using Darkraise.Jobs.Storage.Database;
 using Darkraise.Logging;
 using static Darkraise.Data.Testing.Jobs.JobStoreChecks;
 
-namespace Darkraise.Data.Testing.Behaviour.Postgres;
+namespace Darkraise.Data.Testing.Behaviour.Orm;
 
 // The database job store as a host registers it (job storage spec §3.1, §3.7): a job server runs jobs through it, two
 // servers share one database, and the registration gives the store its retries and its two loggers.
@@ -28,7 +29,7 @@ public static class JobStoreEndToEnd
         CancellationToken cancellation
     )
     {
-        await using SchemaScope schema = await SchemaScope.CreateAsync(server, cancellation).ConfigureAwait(false);
+        await using var schema = await ServerScope.OpenAsync(server, cancellation).ConfigureAwait(false);
         ConcurrentBag<string> ran = [];
         await using ServiceContainer container = Host(schema, ran, "one");
         IJobStorage store = container.GetRequiredService<IJobStorage>();
@@ -71,7 +72,7 @@ public static class JobStoreEndToEnd
 
     public static async Task Jobs_two_servers_run_each_of_fifty_jobs_once(DatabaseServer server, CancellationToken cancellation)
     {
-        await using SchemaScope schema = await SchemaScope.CreateAsync(server, cancellation).ConfigureAwait(false);
+        await using var schema = await ServerScope.OpenAsync(server, cancellation).ConfigureAwait(false);
         ConcurrentBag<string> ran = [];
         await using ServiceContainer first = Host(schema, ran, "one");
         await using ServiceContainer second = Host(schema, ran, "two");
@@ -126,7 +127,7 @@ public static class JobStoreEndToEnd
         CancellationToken cancellation
     )
     {
-        await using (SchemaScope schema = await SchemaScope.CreateAsync(server, cancellation).ConfigureAwait(false))
+        await using (ServerScope schema = await ServerScope.OpenAsync(server, cancellation).ConfigureAwait(false))
         {
             using var log = new RecordingSink();
             using var loggers = new SimpleLoggerFactory(LogLevel.Trace, [log]);
@@ -140,7 +141,7 @@ public static class JobStoreEndToEnd
                     db =>
                     {
                         databaseRuns++;
-                        db.UsePostgres(schema.Source);
+                        JobStoreScope.Use(db, schema);
                     },
                     s =>
                     {
@@ -202,7 +203,7 @@ public static class JobStoreEndToEnd
             replaced.AddSingleton<ISimpleLoggerFactory>(hostLoggers);
             replaced
                 .AddJobs()
-                .UseDatabaseStorage(db => db.UsePostgres(schema.Source).UseLogger(other), s => s.AutoCreateTables = true);
+                .UseDatabaseStorage(db => JobStoreScope.Use(db, schema).UseLogger(other), s => s.AutoCreateTables = true);
             IJobStorage second = replaced.GetRequiredService<IJobStorage>();
             Check.True(
                 await second.GetJobAsync("missing", cancellation).ConfigureAwait(false) is null,
@@ -225,9 +226,9 @@ public static class JobStoreEndToEnd
     // committed attempt's, as if the first attempt had never been made.
     private static async Task ReplayedTransactionsAsync(DatabaseServer server, CancellationToken cancellation)
     {
-        await using SchemaScope schema = await SchemaScope.CreateAsync(server, cancellation).ConfigureAwait(false);
+        await using var schema = await ServerScope.OpenAsync(server, cancellation).ConfigureAwait(false);
         await using var container = new ServiceContainer();
-        container.AddJobs().UseDatabaseStorage(db => db.UsePostgres(schema.Source), s => s.AutoCreateTables = true);
+        container.AddJobs().UseDatabaseStorage(db => JobStoreScope.Use(db, schema), s => s.AutoCreateTables = true);
         IJobStorage store = container.GetRequiredService<IJobStorage>();
 
         string[] finished = ["old-1", "old-2", "old-3"];
@@ -271,24 +272,40 @@ public static class JobStoreEndToEnd
         JobRecord? job = await store.FetchNextJobAsync("one", cancellation).ConfigureAwait(false);
         Check.True(job is { Id: "running", State: JobState.Processing }, "the job is claimed");
 
-        // A sequence keeps its value when the statement that advanced it rolls back, so each trigger refuses once.
-        await schema.ExecuteAsync($"CREATE SEQUENCE {schema.Schema}.drt_replays", cancellation).ConfigureAwait(false);
+        // A sequence keeps its value when the statement that advanced it rolls back, so each trigger refuses once; on
+        // MySQL a MyISAM table does, which no transaction covers.
+        string home = JobStoreScope.HomeOf(schema);
+        if (schema.Provider == "mysql")
+        {
+            await schema
+                .ExecuteAsync("CREATE TABLE drt_replays (n bigint NOT NULL) ENGINE = MyISAM", cancellation)
+                .ConfigureAwait(false);
+            await schema.ExecuteAsync("INSERT INTO drt_replays VALUES (0)", cancellation).ConfigureAwait(false);
+        }
+        else
+            await schema.ExecuteAsync($"CREATE SEQUENCE {home}.drt_replays", cancellation).ConfigureAwait(false);
         await schema
             .ExecuteAsync(
-                $"CREATE FUNCTION {schema.Schema}.drt_refuse_first() RETURNS trigger LANGUAGE plpgsql AS "
-                    + $"'BEGIN IF nextval(''{schema.Schema}.drt_replays'') = 1 THEN "
-                    + "RAISE EXCEPTION ''refused'' USING ERRCODE = ''40001''; END IF; "
-                    + "IF TG_OP = ''DELETE'' THEN RETURN OLD; END IF; RETURN NEW; END'",
+                schema.Ddl(
+                    $"CREATE FUNCTION {home}.drt_refuse_first() RETURNS trigger LANGUAGE plpgsql AS "
+                        + $"'BEGIN IF nextval(''{home}.drt_replays'') = 1 THEN "
+                        + "RAISE EXCEPTION ''refused'' USING ERRCODE = ''40001''; END IF; "
+                        + "IF TG_OP = ''DELETE'' THEN RETURN OLD; END IF; RETURN NEW; END'",
+                    "CREATE TRIGGER drt_refuse_update BEFORE UPDATE ON `Jobs` FOR EACH ROW " + RefuseFirst("drt_replays")
+                ),
                 cancellation
             )
             .ConfigureAwait(false);
-        await schema
-            .ExecuteAsync(
-                $"CREATE TRIGGER drt_refuse_update BEFORE UPDATE ON {schema.Schema}.\"Jobs\" "
-                    + $"FOR EACH ROW EXECUTE FUNCTION {schema.Schema}.drt_refuse_first()",
-                cancellation
-            )
-            .ConfigureAwait(false);
+        if (schema.Provider != "mysql")
+        {
+            await schema
+                .ExecuteAsync(
+                    $"CREATE TRIGGER drt_refuse_update BEFORE UPDATE ON {home}.\"Jobs\" "
+                        + $"FOR EACH ROW EXECUTE FUNCTION {home}.drt_refuse_first()",
+                    cancellation
+                )
+                .ConfigureAwait(false);
+        }
 
         // An update that leaves the job Processing is the transaction of two statements.
         DateTime heartbeat = Now.AddYears(60);
@@ -304,18 +321,26 @@ public static class JobStoreEndToEnd
         Check.Equal(job.ClaimId, stored?.ClaimId, "the stored claim after the replay");
         Check.Equal(
             2L,
-            await CountAsync(schema, $"SELECT last_value FROM {schema.Schema}.drt_replays", cancellation).ConfigureAwait(false),
+            await CounterAsync(schema, "drt_replays", cancellation).ConfigureAwait(false),
             "the update attempts the server saw"
         );
 
         await schema
-            .ExecuteAsync($"DROP TRIGGER drt_refuse_update ON {schema.Schema}.\"Jobs\"", cancellation)
+            .ExecuteAsync(
+                schema.Ddl($"DROP TRIGGER drt_refuse_update ON {home}.\"Jobs\"", "DROP TRIGGER drt_refuse_update"),
+                cancellation
+            )
             .ConfigureAwait(false);
-        await schema.ExecuteAsync($"ALTER SEQUENCE {schema.Schema}.drt_replays RESTART", cancellation).ConfigureAwait(false);
+        await schema
+            .ExecuteAsync(schema.Ddl($"ALTER SEQUENCE {home}.drt_replays RESTART", "UPDATE drt_replays SET n = 0"), cancellation)
+            .ConfigureAwait(false);
         await schema
             .ExecuteAsync(
-                $"CREATE TRIGGER drt_refuse_delete BEFORE DELETE ON {schema.Schema}.\"JobHistory\" "
-                    + $"FOR EACH ROW EXECUTE FUNCTION {schema.Schema}.drt_refuse_first()",
+                schema.Ddl(
+                    $"CREATE TRIGGER drt_refuse_delete BEFORE DELETE ON {home}.\"JobHistory\" "
+                        + $"FOR EACH ROW EXECUTE FUNCTION {home}.drt_refuse_first()",
+                    "CREATE TRIGGER drt_refuse_delete BEFORE DELETE ON `JobHistory` FOR EACH ROW " + RefuseFirst("drt_replays")
+                ),
                 cancellation
             )
             .ConfigureAwait(false);
@@ -331,7 +356,7 @@ public static class JobStoreEndToEnd
         Check.Equal(0L, await RowCountAsync(schema, "JobHistory", cancellation).ConfigureAwait(false), "the history left");
         Check.Equal(
             1L + finished.Length,
-            await CountAsync(schema, $"SELECT last_value FROM {schema.Schema}.drt_replays", cancellation).ConfigureAwait(false),
+            await CounterAsync(schema, "drt_replays", cancellation).ConfigureAwait(false),
             "the history rows the server was asked to delete over both attempts"
         );
     }
@@ -340,14 +365,14 @@ public static class JobStoreEndToEnd
     // the provider only writes it at the second attempt, and one whose delegate turned retries off throws.
     private static async Task RetriedOutcomeAsync(DatabaseServer server, bool retries, CancellationToken cancellation)
     {
-        await using SchemaScope schema = await SchemaScope.CreateAsync(server, cancellation).ConfigureAwait(false);
+        await using var schema = await ServerScope.OpenAsync(server, cancellation).ConfigureAwait(false);
         await using var container = new ServiceContainer();
         container
             .AddJobs()
             .UseDatabaseStorage(
                 db =>
                 {
-                    db.UsePostgres(schema.Source);
+                    JobStoreScope.Use(db, schema);
                     if (!retries)
                         db.EnableRetryOnFailure(0);
                 },
@@ -370,23 +395,39 @@ public static class JobStoreEndToEnd
         JobRecord? job = await store.FetchNextJobAsync("one", cancellation).ConfigureAwait(false);
         Check.True(job is { State: JobState.Processing }, "the job is claimed");
 
-        // A sequence keeps its value when the statement that advanced it rolls back, so the trigger refuses once.
-        await schema.ExecuteAsync($"CREATE SEQUENCE {schema.Schema}.drt_attempts", cancellation).ConfigureAwait(false);
+        // A sequence keeps its value when the statement that advanced it rolls back, so the trigger refuses once; on
+        // MySQL a MyISAM table does, which no transaction covers.
+        string home = JobStoreScope.HomeOf(schema);
+        if (schema.Provider == "mysql")
+        {
+            await schema
+                .ExecuteAsync("CREATE TABLE drt_attempts (n bigint NOT NULL) ENGINE = MyISAM", cancellation)
+                .ConfigureAwait(false);
+            await schema.ExecuteAsync("INSERT INTO drt_attempts VALUES (0)", cancellation).ConfigureAwait(false);
+        }
+        else
+            await schema.ExecuteAsync($"CREATE SEQUENCE {home}.drt_attempts", cancellation).ConfigureAwait(false);
         await schema
             .ExecuteAsync(
-                $"CREATE FUNCTION {schema.Schema}.drt_refuse_once() RETURNS trigger LANGUAGE plpgsql AS "
-                    + $"'BEGIN IF nextval(''{schema.Schema}.drt_attempts'') = 1 THEN "
-                    + "RAISE EXCEPTION ''refused'' USING ERRCODE = ''40001''; END IF; RETURN NEW; END'",
+                schema.Ddl(
+                    $"CREATE FUNCTION {home}.drt_refuse_once() RETURNS trigger LANGUAGE plpgsql AS "
+                        + $"'BEGIN IF nextval(''{home}.drt_attempts'') = 1 THEN "
+                        + "RAISE EXCEPTION ''refused'' USING ERRCODE = ''40001''; END IF; RETURN NEW; END'",
+                    "CREATE TRIGGER drt_refuse BEFORE UPDATE ON `Jobs` FOR EACH ROW " + RefuseFirst("drt_attempts")
+                ),
                 cancellation
             )
             .ConfigureAwait(false);
-        await schema
-            .ExecuteAsync(
-                $"CREATE TRIGGER drt_refuse BEFORE UPDATE ON {schema.Schema}.\"Jobs\" "
-                    + $"FOR EACH ROW EXECUTE FUNCTION {schema.Schema}.drt_refuse_once()",
-                cancellation
-            )
-            .ConfigureAwait(false);
+        if (schema.Provider != "mysql")
+        {
+            await schema
+                .ExecuteAsync(
+                    $"CREATE TRIGGER drt_refuse BEFORE UPDATE ON {home}.\"Jobs\" "
+                        + $"FOR EACH ROW EXECUTE FUNCTION {home}.drt_refuse_once()",
+                    cancellation
+                )
+                .ConfigureAwait(false);
+        }
 
         job!.State = JobState.Succeeded;
         job.CompletedAt = Now;
@@ -411,20 +452,15 @@ public static class JobStoreEndToEnd
 
         JobRecord? stored = await store.GetJobAsync("job-1", cancellation).ConfigureAwait(false);
         Check.Equal(retries ? JobState.Succeeded : JobState.Processing, stored?.State, $"{what}: the stored state");
-        DatabaseConnection connection = await schema.Source.OpenConnectionAsync(cancellation).ConfigureAwait(false);
-        await using (connection.ConfigureAwait(false))
-        {
-            Check.Equal(
-                retries ? 2L : 1L,
-                await ScalarAsync(connection, $"SELECT last_value FROM {schema.Schema}.drt_attempts", cancellation)
-                    .ConfigureAwait(false),
-                $"{what}: the attempts the server saw"
-            );
-        }
+        Check.Equal(
+            retries ? 2L : 1L,
+            await CounterAsync(schema, "drt_attempts", cancellation).ConfigureAwait(false),
+            $"{what}: the attempts the server saw"
+        );
     }
 
-    // A container whose job server keeps its jobs in the schema and adds the id of each job it runs to the bag.
-    private static ServiceContainer Host(SchemaScope schema, ConcurrentBag<string> ran, string serverName)
+    // A container whose job server keeps its jobs in the scope and adds the id of each job it runs to the bag.
+    private static ServiceContainer Host(ServerScope schema, ConcurrentBag<string> ran, string serverName)
     {
         var container = new ServiceContainer();
         container.AddSingleton(ran);
@@ -435,7 +471,7 @@ public static class JobStoreEndToEnd
                 o.ServerName = serverName;
                 o.PollingInterval = TimeSpan.FromMilliseconds(50);
             })
-            .UseDatabaseStorage(db => db.UsePostgres(schema.Source), s => s.AutoCreateTables = true)
+            .UseDatabaseStorage(db => JobStoreScope.Use(db, schema), s => s.AutoCreateTables = true)
             .AddJob<CountingJob>();
         return container;
     }
@@ -447,22 +483,40 @@ public static class JobStoreEndToEnd
             await Task.Delay(50, cancellation).ConfigureAwait(false);
     }
 
-    private static Task<long> TableCountAsync(SchemaScope schema, CancellationToken cancellation) =>
+    private static Task<long> TableCountAsync(ServerScope schema, CancellationToken cancellation) =>
         CountAsync(
             schema,
-            $"SELECT count(*) FROM information_schema.tables WHERE table_schema = '{schema.Schema}'",
+            $"SELECT count(*) FROM information_schema.tables WHERE table_schema = '{JobStoreScope.HomeOf(schema)}'",
             cancellation
         );
 
-    private static Task<long> RowCountAsync(SchemaScope schema, string table, CancellationToken cancellation) =>
-        CountAsync(schema, $"SELECT count(*) FROM {schema.Schema}.\"{table}\"", cancellation);
+    private static Task<long> RowCountAsync(ServerScope schema, string table, CancellationToken cancellation) =>
+        CountAsync(
+            schema,
+            JobStoreScope.Q(schema, $"SELECT count(*) FROM {JobStoreScope.HomeOf(schema)}.\"{table}\""),
+            cancellation
+        );
 
-    private static async Task<long> CountAsync(SchemaScope schema, string sql, CancellationToken cancellation)
+    private static async Task<long> CountAsync(ServerScope schema, string sql, CancellationToken cancellation)
     {
         DatabaseConnection connection = await schema.Source.OpenConnectionAsync(cancellation).ConfigureAwait(false);
         await using (connection.ConfigureAwait(false))
             return await ScalarAsync(connection, sql, cancellation).ConfigureAwait(false);
     }
+
+    // The counter's value: the last value the sequence gave, or the MySQL table's.
+    private static Task<long> CounterAsync(ServerScope schema, string name, CancellationToken cancellation) =>
+        CountAsync(
+            schema,
+            schema.Ddl($"SELECT last_value FROM {JobStoreScope.HomeOf(schema)}.{name}", $"SELECT n FROM {name}"),
+            cancellation
+        );
+
+    // A MySQL trigger body that counts its runs in the counter and refuses the first with a deadlock, MySQL's transient
+    // failure (SQLSTATE 40001, error 1213).
+    private static string RefuseFirst(string counter) =>
+        $"BEGIN UPDATE {counter} SET n = n + 1; IF (SELECT n FROM {counter}) = 1 THEN "
+        + "SIGNAL SQLSTATE '40001' SET MYSQL_ERRNO = 1213, MESSAGE_TEXT = 'refused'; END IF; END";
 
     private sealed class CountingJob(ConcurrentBag<string> ran) : IJob
     {

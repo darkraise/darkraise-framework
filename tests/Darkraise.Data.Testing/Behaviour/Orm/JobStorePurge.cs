@@ -1,4 +1,4 @@
-#if DATA_DRIVER_POSTGRES
+#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL
 using System.Data;
 using System.Diagnostics;
 using System.Globalization;
@@ -8,7 +8,7 @@ using Darkraise.Jobs;
 using Darkraise.Jobs.Storage;
 using static Darkraise.Data.Testing.Jobs.JobStoreChecks;
 
-namespace Darkraise.Data.Testing.Behaviour.Postgres;
+namespace Darkraise.Data.Testing.Behaviour.Orm;
 
 // The database job store's purge (job storage spec §3.5, A11 and A31): batches of 1,000 jobs, each one transaction of
 // two deletes, and the store behind the storage interface.
@@ -17,8 +17,8 @@ public static class JobStorePurge
     private static readonly DateTime Now = new(2031, 2, 3, 4, 5, 6, DateTimeKind.Utc);
 
     // The failed threshold is the later one, so a job completed between the two is purged only when it failed.
-    private static readonly DateTime CompletedBefore = Now.AddDays(-1);
-    private static readonly DateTime FailedBefore = Now.AddHours(-1);
+    internal static readonly DateTime CompletedBefore = Now.AddDays(-1);
+    internal static readonly DateTime FailedBefore = Now.AddHours(-1);
 
     public static async Task Jobs_a_purge_deletes_jobs_with_their_history(DatabaseServer server, CancellationToken cancellation)
     {
@@ -88,10 +88,10 @@ public static class JobStorePurge
         int sent = scope.CommandTexts.Count;
         int logged = scope.StoreLog.Count;
 
-        DatabaseConnection holder = await scope.Schema.Source.OpenConnectionAsync(cancellation).ConfigureAwait(false);
+        DatabaseConnection holder = await scope.Server.Source.OpenConnectionAsync(cancellation).ConfigureAwait(false);
         await using (holder.ConfigureAwait(false))
         {
-            DatabaseConnection watcher = await scope.Schema.Source.OpenConnectionAsync(cancellation).ConfigureAwait(false);
+            DatabaseConnection watcher = await scope.Server.Source.OpenConnectionAsync(cancellation).ConfigureAwait(false);
             await using (watcher.ConfigureAwait(false))
             {
                 Task<int>? purge = null;
@@ -103,21 +103,12 @@ public static class JobStorePurge
                         .ConfigureAwait(false);
                     await using (holding.ConfigureAwait(false))
                     {
-                        long pid = await ScalarAsync(holder, "SELECT pg_backend_pid()::int8", cancellation).ConfigureAwait(false);
-                        long locked = await ScalarAsync(
-                                holder,
-                                "SELECT count(*) FROM (SELECT 1 FROM \"Jobs\" WHERE \"Id\" = 'leaving' FOR UPDATE) AS held",
-                                cancellation
-                            )
-                            .ConfigureAwait(false);
+                        string waiting = await LockWaitersQueryAsync(scope, holder, cancellation).ConfigureAwait(false);
+                        long locked = await LockRowAsync(scope, holder, "Jobs", "leaving", cancellation).ConfigureAwait(false);
                         Check.Equal(1L, locked, "the rows the other session locked");
 
                         // The purge reads the job as purgeable, and its delete waits on the row.
                         purge = scope.Store.PurgeJobsAsync(CompletedBefore, FailedBefore, cancellation);
-                        string waiting =
-                            "SELECT count(*) FROM pg_stat_activity AS a WHERE a.wait_event_type = 'Lock' AND "
-                            + pid.ToString(CultureInfo.InvariantCulture)
-                            + " = ANY(pg_blocking_pids(a.pid))";
                         var waited = Stopwatch.StartNew();
                         bool blocked = false;
                         while (!blocked && !purge.IsCompleted && waited.Elapsed < TimeSpan.FromSeconds(30))
@@ -131,9 +122,11 @@ public static class JobStorePurge
                         // What a requeue by hand does: the job is enqueued again while the purge waits.
                         await holder
                             .CreateCommand(
-                                string.Create(
-                                    CultureInfo.InvariantCulture,
-                                    $"UPDATE \"Jobs\" SET \"State\" = {(int)JobState.Enqueued} WHERE \"Id\" = 'leaving'"
+                                scope.Q(
+                                    string.Create(
+                                        CultureInfo.InvariantCulture,
+                                        $"UPDATE \"Jobs\" SET \"State\" = {(int)JobState.Enqueued} WHERE \"Id\" = 'leaving'"
+                                    )
                                 )
                             )
                             .ExecuteAsync(cancellation)
@@ -161,26 +154,6 @@ public static class JobStorePurge
                 Check.Equal(1, await HistoryAsync(scope, "leaving", cancellation).ConfigureAwait(false), "its history");
             }
         }
-    }
-
-    public static async Task Jobs_a_purge_batch_is_one_read_committed_transaction(
-        DatabaseServer server,
-        CancellationToken cancellation
-    )
-    {
-        await using JobStoreScope scope = await JobStoreScope.CreateAsync(server, cancellation).ConfigureAwait(false);
-        await SeedOldAsync(scope, 1500, cancellation).ConfigureAwait(false);
-        int sent = scope.CommandTexts.Count;
-        int logged = scope.StoreLog.Count;
-
-        int purged = await scope.Store.PurgeJobsAsync(CompletedBefore, FailedBefore, cancellation).ConfigureAwait(false);
-
-        Check.Equal(1500, purged, "the jobs the purge returned");
-        // A read of at most 1,000 ids before each batch and one that finds none, all outside the transactions.
-        Check.Equal("R[JH]R[JH]R", Commands(scope, sent), "the commands of the purge");
-        Check.Equal("", Logged(scope, logged), "the lines the store logged");
-        Check.Equal(0L, await CountAsync(scope, "Jobs", cancellation).ConfigureAwait(false), "the jobs after the purge");
-        Check.Equal(0L, await CountAsync(scope, "JobHistory", cancellation).ConfigureAwait(false), "the history after");
     }
 
     public static async Task Jobs_the_store_is_a_job_storage(DatabaseServer server, CancellationToken cancellation)
@@ -257,7 +230,7 @@ public static class JobStorePurge
 
     // The commands a store sent from index `from` on: R for a read, [ and ] for a transaction's BEGIN and COMMIT, J
     // and H for a delete of jobs and of history, ? for anything else.
-    private static string Commands(JobStoreScope scope, int from) =>
+    internal static string Commands(JobStoreScope scope, int from) =>
         string.Concat(
             scope
                 .CommandTexts.Skip(from)
@@ -265,8 +238,8 @@ public static class JobStorePurge
                     text == "BEGIN" ? "["
                     : text == "COMMIT" ? "]"
                     : text.StartsWith("SELECT ", StringComparison.Ordinal) ? "R"
-                    : text.Contains("DELETE FROM \"Jobs\"", StringComparison.Ordinal) ? "J"
-                    : text.Contains("DELETE FROM \"JobHistory\"", StringComparison.Ordinal) ? "H"
+                    : text.Contains(scope.Q("DELETE FROM \"Jobs\""), StringComparison.Ordinal) ? "J"
+                    : text.Contains(scope.Q("DELETE FROM \"JobHistory\""), StringComparison.Ordinal) ? "H"
                     : "?"
                 )
         );
@@ -279,36 +252,53 @@ public static class JobStorePurge
         return string.Join('\n', scope.CommandTexts.Skip(from));
     }
 
-    private static async Task<long> CountAsync(JobStoreScope scope, string table, CancellationToken cancellation)
+    internal static async Task<long> CountAsync(JobStoreScope scope, string table, CancellationToken cancellation)
     {
-        DatabaseConnection connection = await scope.Schema.Source.OpenConnectionAsync(cancellation).ConfigureAwait(false);
+        DatabaseConnection connection = await scope.Server.Source.OpenConnectionAsync(cancellation).ConfigureAwait(false);
         await using (connection.ConfigureAwait(false))
-            return await ScalarAsync(connection, $"SELECT count(*) FROM \"{table}\"", cancellation).ConfigureAwait(false);
+            return await ScalarAsync(connection, scope.Q($"SELECT count(*) FROM \"{table}\""), cancellation)
+                .ConfigureAwait(false);
     }
 
     private static async Task<int> HistoryAsync(JobStoreScope scope, string jobId, CancellationToken cancellation) =>
         (await scope.Store.GetJobHistoryAsync(jobId, cancellation).ConfigureAwait(false)).Count;
 
     // Succeeded jobs completed before the threshold, a second apart, each with one history entry.
-    private static async Task SeedOldAsync(JobStoreScope scope, int count, CancellationToken cancellation)
+    internal static async Task SeedOldAsync(JobStoreScope scope, int count, CancellationToken cancellation)
     {
         string threshold = CompletedBefore.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
+        int succeeded = (int)JobState.Succeeded;
+        // MySQL has no generate_series: the numbers 1 to 10,000 are four digits' cross join.
+        const string digit =
+            "(SELECT 0 AS d UNION ALL SELECT 1 UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL SELECT 4 "
+            + "UNION ALL SELECT 5 UNION ALL SELECT 6 UNION ALL SELECT 7 UNION ALL SELECT 8 UNION ALL SELECT 9)";
         await scope
-            .Schema.ExecuteAsync(
-                string.Create(
-                    CultureInfo.InvariantCulture,
-                    $"INSERT INTO \"Jobs\" (\"Id\", \"JobTypeName\", \"State\", \"CreatedAt\", \"RetryCount\", "
-                        + $"\"MaxRetries\", \"CompletedAt\") SELECT 'old-' || lpad(i::text, 4, '0'), 'Sample', "
-                        + $"{(int)JobState.Succeeded}, TIMESTAMPTZ '{threshold}+00' - interval '1 day', 0, 3, "
-                        + $"TIMESTAMPTZ '{threshold}+00' - i * interval '1 second' FROM generate_series(1, {count}) AS i"
-                ),
+            .Server.ExecuteAsync(
+                scope.Provider == "mysql"
+                    ? string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"INSERT INTO `Jobs` (`Id`, `JobTypeName`, `State`, `CreatedAt`, `RetryCount`, `MaxRetries`, "
+                            + $"`CompletedAt`) SELECT CONCAT('old-', LPAD(i, 4, '0')), 'Sample', {succeeded}, "
+                            + $"TIMESTAMP '{threshold}' - INTERVAL 1 DAY, 0, 3, TIMESTAMP '{threshold}' - INTERVAL i SECOND "
+                            + $"FROM (SELECT a.d + 10 * b.d + 100 * c.d + 1000 * e.d + 1 AS i FROM {digit} AS a, {digit} AS b, "
+                            + $"{digit} AS c, {digit} AS e) AS n WHERE i <= {count}"
+                    )
+                    : string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"INSERT INTO \"Jobs\" (\"Id\", \"JobTypeName\", \"State\", \"CreatedAt\", \"RetryCount\", "
+                            + $"\"MaxRetries\", \"CompletedAt\") SELECT 'old-' || lpad(i::text, 4, '0'), 'Sample', "
+                            + $"{succeeded}, TIMESTAMPTZ '{threshold}+00' - interval '1 day', 0, 3, "
+                            + $"TIMESTAMPTZ '{threshold}+00' - i * interval '1 second' FROM generate_series(1, {count}) AS i"
+                    ),
                 cancellation
             )
             .ConfigureAwait(false);
         await scope
-            .Schema.ExecuteAsync(
-                "INSERT INTO \"JobHistory\" (\"JobId\", \"State\", \"Timestamp\") "
-                    + "SELECT \"Id\", \"State\", \"CompletedAt\" FROM \"Jobs\" WHERE \"Id\" LIKE 'old-%'",
+            .Server.ExecuteAsync(
+                scope.Q(
+                    "INSERT INTO \"JobHistory\" (\"JobId\", \"State\", \"Timestamp\") "
+                        + "SELECT \"Id\", \"State\", \"CompletedAt\" FROM \"Jobs\" WHERE \"Id\" LIKE 'old-%'"
+                ),
                 cancellation
             )
             .ConfigureAwait(false);

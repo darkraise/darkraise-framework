@@ -1,4 +1,4 @@
-#if DATA_DRIVER_POSTGRES
+#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL
 using System.Data;
 using System.Diagnostics;
 using System.Globalization;
@@ -8,7 +8,7 @@ using Darkraise.Jobs;
 using Darkraise.Jobs.Storage.Database;
 using static Darkraise.Data.Testing.Jobs.JobStoreChecks;
 
-namespace Darkraise.Data.Testing.Behaviour.Postgres;
+namespace Darkraise.Data.Testing.Behaviour.Orm;
 
 // The database job store's two batches (job storage spec §3.5): the scheduled transition and the requeue of abandoned
 // jobs, each one bounded read and then one conditional update per row, with no transaction around them.
@@ -158,10 +158,10 @@ public static class JobStoreBatches
         int sent = scope.CommandTexts.Count;
         int logged = scope.StoreLog.Count;
 
-        DatabaseConnection holder = await scope.Schema.Source.OpenConnectionAsync(cancellation).ConfigureAwait(false);
+        DatabaseConnection holder = await scope.Server.Source.OpenConnectionAsync(cancellation).ConfigureAwait(false);
         await using (holder.ConfigureAwait(false))
         {
-            DatabaseConnection watcher = await scope.Schema.Source.OpenConnectionAsync(cancellation).ConfigureAwait(false);
+            DatabaseConnection watcher = await scope.Server.Source.OpenConnectionAsync(cancellation).ConfigureAwait(false);
             await using (watcher.ConfigureAwait(false))
             {
                 Task<IReadOnlyList<JobRecord>>? sweep = null;
@@ -173,21 +173,12 @@ public static class JobStoreBatches
                         .ConfigureAwait(false);
                     await using (holding.ConfigureAwait(false))
                     {
-                        long pid = await ScalarAsync(holder, "SELECT pg_backend_pid()::int8", cancellation).ConfigureAwait(false);
-                        long locked = await ScalarAsync(
-                                holder,
-                                "SELECT count(*) FROM (SELECT 1 FROM \"Jobs\" WHERE \"Id\" = 'abandoned' FOR UPDATE) AS held",
-                                cancellation
-                            )
-                            .ConfigureAwait(false);
+                        string waiting = await LockWaitersQueryAsync(scope, holder, cancellation).ConfigureAwait(false);
+                        long locked = await LockRowAsync(scope, holder, "Jobs", "abandoned", cancellation).ConfigureAwait(false);
                         Check.Equal(1L, locked, "the rows the other session locked");
 
                         // The sweep reads the job as abandoned, and its update waits on the row.
                         sweep = scope.Store.RequeueAbandonedJobsAsync(Now, cancellation);
-                        string waiting =
-                            "SELECT count(*) FROM pg_stat_activity AS a WHERE a.wait_event_type = 'Lock' AND "
-                            + pid.ToString(CultureInfo.InvariantCulture)
-                            + " = ANY(pg_blocking_pids(a.pid))";
                         var waited = Stopwatch.StartNew();
                         bool blocked = false;
                         while (!blocked && !sweep.IsCompleted && waited.Elapsed < TimeSpan.FromSeconds(30))
@@ -201,8 +192,10 @@ public static class JobStoreBatches
                         // What the job's worker does: a renewal that puts the heartbeat past the threshold.
                         await holder
                             .CreateCommand(
-                                "UPDATE \"Jobs\" SET \"HeartbeatAt\" = \"HeartbeatAt\" + interval '2 hours' "
-                                    + "WHERE \"Id\" = 'abandoned'"
+                                scope.Provider == "mysql"
+                                    ? "UPDATE `Jobs` SET `HeartbeatAt` = `HeartbeatAt` + INTERVAL 2 HOUR WHERE `Id` = 'abandoned'"
+                                    : "UPDATE \"Jobs\" SET \"HeartbeatAt\" = \"HeartbeatAt\" + interval '2 hours' "
+                                        + "WHERE \"Id\" = 'abandoned'"
                             )
                             .ExecuteAsync(cancellation)
                             .ConfigureAwait(false);
@@ -315,7 +308,7 @@ public static class JobStoreBatches
     // cancelled when its second update is logged.
     private static async Task BatchOfThreeAsync(DatabaseServer server, bool requeue, int refused, CancellationToken cancellation)
     {
-        await using SchemaScope schema = await SchemaScope.CreateAsync(server, cancellation).ConfigureAwait(false);
+        await using var schema = await ServerScope.OpenAsync(server, cancellation).ConfigureAwait(false);
         await using JobStoreScope scope = await JobStoreScope.CreateAsync(schema, cancellation).ConfigureAwait(false);
         string batch = string.Create(
             CultureInfo.InvariantCulture,
@@ -337,21 +330,29 @@ public static class JobStoreBatches
         }
         if (refused > 0)
         {
+            string home = scope.Home;
             await schema
                 .ExecuteAsync(
-                    $"CREATE FUNCTION {schema.Schema}.drt_refuse_update() RETURNS trigger LANGUAGE plpgsql AS "
-                        + $"'BEGIN IF NEW.\"Id\" = ''{ids[refused - 1]}'' THEN "
-                        + "RAISE EXCEPTION ''refused'' USING ERRCODE = ''23514''; END IF; RETURN NEW; END'",
+                    schema.Ddl(
+                        $"CREATE FUNCTION {home}.drt_refuse_update() RETURNS trigger LANGUAGE plpgsql AS "
+                            + $"'BEGIN IF NEW.\"Id\" = ''{ids[refused - 1]}'' THEN "
+                            + "RAISE EXCEPTION ''refused'' USING ERRCODE = ''23514''; END IF; RETURN NEW; END'",
+                        $"CREATE TRIGGER drt_refuse BEFORE UPDATE ON `Jobs` FOR EACH ROW BEGIN IF NEW.`Id` = '{ids[refused - 1]}' "
+                            + "THEN SIGNAL SQLSTATE '23514' SET MESSAGE_TEXT = 'refused'; END IF; END"
+                    ),
                     cancellation
                 )
                 .ConfigureAwait(false);
-            await schema
-                .ExecuteAsync(
-                    $"CREATE TRIGGER drt_refuse BEFORE UPDATE ON {schema.Schema}.\"Jobs\" "
-                        + $"FOR EACH ROW EXECUTE FUNCTION {schema.Schema}.drt_refuse_update()",
-                    cancellation
-                )
-                .ConfigureAwait(false);
+            if (schema.Provider != "mysql")
+            {
+                await schema
+                    .ExecuteAsync(
+                        $"CREATE TRIGGER drt_refuse BEFORE UPDATE ON {home}.\"Jobs\" "
+                            + $"FOR EACH ROW EXECUTE FUNCTION {home}.drt_refuse_update()",
+                        cancellation
+                    )
+                    .ConfigureAwait(false);
+            }
         }
 
         using var call = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
