@@ -581,6 +581,20 @@ internal static class Sq
 
     public const string Base = "0c4fdfe34e2162260c28e160de98b5b044ecbf64";
 
+    // The epic's end: "docs(plans): complete simple-formats" (git log --grep "complete simple-formats" master).
+    public const string End = "d4a6e7dbf9085c45b8c134a93fa97eb1b9dc6c97";
+
+    // The files under roots that the range's own commits touched: the epic branch's merges of master, and what they
+    // carried, are left out, so later epics that reached the branch through a merge are not judged as this one's.
+    public static string[] OwnPaths(string start, string end, params string[] roots) =>
+        [
+            .. Git("log", "--first-parent", "--no-merges", "--name-only", "--format=", $"{start}..{end}")
+                .Split('\n', StringSplitOptions.RemoveEmptyEntries)
+                .Distinct(StringComparer.Ordinal)
+                .Where(p => roots.Length == 0 || roots.Any(r => p == r || p.StartsWith(r + "/", StringComparison.Ordinal)))
+                .Order(StringComparer.Ordinal),
+        ];
+
     // Decode manifest rows: (corpus, id, file path, extension, outcome, warnings).
     public static IEnumerable<(string Corpus, string Id, string Path, string Outcome, string[] Warnings, JsonElement Row)> Rows(
         params string[] corpora
@@ -3010,13 +3024,16 @@ public sealed class SimpleFormatsQaAcceptanceTests
             Assert.True(rows.ContainsKey(id), $"no row {id}");
             Assert.Equal("exact", rows[id].GetProperty("compare").GetString());
         }
+        // The old rows are compared at the epic's end (Sq.End), not in the current tree: a later epic may change a row.
         string before = Sq.Git("show", $"{Sq.Base}:tests/Darkraise.Benchmarks/rows.json");
         using var old = JsonDocument.Parse(before);
+        using var atEnd = JsonDocument.Parse(Sq.Git("show", $"{Sq.End}:tests/Darkraise.Benchmarks/rows.json"));
+        var endRows = atEnd.RootElement.GetProperty("rows").EnumerateArray().ToDictionary(r => r.GetProperty("id").GetString()!);
         foreach (var oldRow in old.RootElement.GetProperty("rows").EnumerateArray())
         {
             string id = oldRow.GetProperty("id").GetString()!;
-            Assert.True(rows.ContainsKey(id), $"row {id} disappeared");
-            Assert.True(SameRowExceptPendingManaged(oldRow, rows[id]), $"row {id} changed");
+            Assert.True(endRows.ContainsKey(id), $"row {id} disappeared");
+            Assert.True(SameRowExceptPendingManaged(oldRow, endRows[id]), $"row {id} changed");
         }
     }
 
@@ -3052,9 +3069,11 @@ public sealed class SimpleFormatsQaAcceptanceTests
             Assert.Equal(typeof(PaletteQuantizer), t.GetProperty("Quantizer")!.PropertyType);
             Assert.Equal(typeof(PaletteDither), t.GetProperty("Dither")!.PropertyType);
         }
+        // The epic left the gif-encode corpus unchanged over its own range; later epics may regenerate it.
+        string[] gifCorpus = Sq.OwnPaths(Sq.Base, Sq.End, "tests/assets/verification/conformance/gif-encode");
         Assert.Equal(
             "",
-            Sq.Git("diff", "--name-only", Sq.Base, "HEAD", "--", "tests/assets/verification/conformance/gif-encode").Trim()
+            gifCorpus.Length == 0 ? "" : Sq.Git(["diff", "--name-only", Sq.Base, Sq.End, "--", .. gifCorpus]).Trim()
         );
 
         string dir = Sq.Corpus("gif-encode");
@@ -3100,18 +3119,36 @@ public sealed class SimpleFormatsQaAcceptanceTests
 
     // ===== A29 ===============================================================================================================
 
+    // The projects a range's own commits added, and the lines they added to tools/gates/src-projects.txt. The epic's range
+    // is Sq.Base..Sq.End: diffing the base against HEAD would judge every later epic's projects as this one's.
+    private static string[] AddedProjects(string start, string end)
+    {
+        string[] own = Sq.OwnPaths(start, end);
+        if (own.Length == 0)
+            return [];
+        string[] projects =
+        [
+            .. Sq.Git(["diff", "--name-status", "--diff-filter=A", start, end, "--", .. own])
+                .Split('\n')
+                .Where(l =>
+                    l.EndsWith(".csproj", StringComparison.Ordinal)
+                    || l.EndsWith(".slnx", StringComparison.Ordinal)
+                    || l.EndsWith(".sln", StringComparison.Ordinal)
+                ),
+        ];
+        if (!own.Contains("tools/gates/src-projects.txt", StringComparer.Ordinal))
+            return projects;
+        string[] atEnd = Sq.Git("show", $"{end}:tools/gates/src-projects.txt").Split('\n');
+        string[] atStart = Sq.Git("show", $"{start}:tools/gates/src-projects.txt").Split('\n');
+        return [.. projects, .. atEnd.Except(atStart, StringComparer.Ordinal).Where(l => l.Trim().Length > 0)];
+    }
+
     [Fact]
     public void a29_no_project_and_no_native_import_are_added_and_the_core_is_strict()
     {
         string root = Sq.RepoRoot();
-        string added = Sq.Git("diff", "--name-status", "--diff-filter=A", Sq.Base, "HEAD");
-        Assert.DoesNotContain(
-            added.Split('\n'),
-            l =>
-                l.EndsWith(".csproj", StringComparison.Ordinal)
-                || l.EndsWith(".slnx", StringComparison.Ordinal)
-                || l.EndsWith(".sln", StringComparison.Ordinal)
-        );
+        Assert.Empty(AddedProjects(Sq.Base, Sq.End));
+        // The strict analysis and the absence of native imports hold for the whole current core, so they read the tree.
         string proj = File.ReadAllText(Path.Combine(root, "src/Darkraise/Darkraise.csproj"));
         Assert.Matches("<TreatWarningsAsErrors>true</TreatWarningsAsErrors>", proj);
         Assert.Matches("<AnalysisLevel>latest-recommended</AnalysisLevel>", proj);
@@ -3122,9 +3159,18 @@ public sealed class SimpleFormatsQaAcceptanceTests
             Assert.DoesNotContain("DllImport", text);
             Assert.DoesNotContain("LibraryImport", text);
         }
-        string[] recorded = File.ReadAllLines(Path.Combine(root, "tools/gates/src-projects.txt"));
-        string[] atBase = Sq.Git("show", $"{Sq.Base}:tools/gates/src-projects.txt").Split('\n');
-        Assert.Empty(recorded.Except(atBase, StringComparer.Ordinal));
+    }
+
+    // A range that adds a project: f69e86d5e "test(scenes): add the fixed-scene runner project" added the Scenes .csproj
+    // (git log --diff-filter=A -- tests/Darkraise.Win32UI.Scenes/Darkraise.Win32UI.Scenes.csproj).
+    [Fact]
+    public void a29_the_range_check_names_a_project_its_range_adds()
+    {
+        string[] added = AddedProjects("f008ed1c8c1a6616e2f09ec393ac0d9b3139529a", "f69e86d5e25ee1d9e868da41f1420ec3588a260e");
+        Assert.Contains(
+            added,
+            l => l.EndsWith("tests/Darkraise.Win32UI.Scenes/Darkraise.Win32UI.Scenes.csproj", StringComparison.Ordinal)
+        );
     }
 
     // ===== A30 ===============================================================================================================
