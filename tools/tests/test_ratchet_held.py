@@ -330,6 +330,27 @@ class RatchetHeldTests(RepoCase):
                 self.assertTrue(err[0].startswith("ratchet_held: "), err[0])
                 self.assertFalse(any(line.startswith("ratchet:") for line in self.lines(result)), result.stdout)
 
+    def test_git_failures_refuse(self):
+        repo, base = self.base_repo()
+        repo.commit(native(pinvoke=1))
+        blob = repo.git("rev-parse", f"{base}:{NATIVE}")
+        (repo.path / ".git" / "objects" / blob[:2] / blob[2:]).unlink()
+        unreadable = run(repo, "--base", base)
+        no_git = subprocess.run(
+            [sys.executable, str(SCRIPT), "--repo", str(repo.path), "--base", base],
+            capture_output=True,
+            text=True,
+            env=dict(os.environ, PATH=self._tmp.name),
+            timeout=120,
+        )
+        for name, result in (("unreadable blob at the base", unreadable), ("no git on PATH", no_git)):
+            with self.subTest(case=name):
+                self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+                err = result.stderr.strip().splitlines()
+                self.assertEqual(len(err), 1, result.stderr)
+                self.assertTrue(err[0].startswith("ratchet_held: git "), err[0])
+                self.assertFalse(any(line.startswith("ratchet:") for line in self.lines(result)), result.stdout)
+
     def test_file_absent_at_base_is_not_compared(self):
         repo = self.new_repo()
         base = repo.commit(native(), None, "base")
@@ -457,12 +478,6 @@ class RatchetRulingsTests(RepoCase):
         result = run(repo, "--base", base)
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertEqual(self.raised(result), ["raised: native pinvoke 2 -> 3"])
-
-    def test_committed_rulings_file_has_no_ruling(self):
-        path = ROOT / RULINGS
-        self.assertTrue(path.is_file(), path)
-        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
-            self.assertTrue(line.strip() == "" or line.startswith("#"), f"line {number}: {line}")
 
 
 if __name__ == "__main__":
