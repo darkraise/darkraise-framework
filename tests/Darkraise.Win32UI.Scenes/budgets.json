@@ -1,0 +1,145 @@
+{
+  "schema": 1,
+  "machines": {
+    "hosted": {
+      "goals": {
+        "cards-50": {
+          "frame": 16.7,
+          "action": 16.7
+        },
+        "list-scroll": {
+          "frame": 16.7
+        },
+        "animation": {
+          "frame": 16.7
+        },
+        "code-edit-10mb": {
+          "frame": 16.7,
+          "action": 16.7
+        },
+        "grid-sort-100k": {
+          "frame": 16.7,
+          "action": 100
+        }
+      },
+      "processors": {
+        "AMD64 Family 25 Model 1 Stepping 1, AuthenticAMD": {
+          "lines": [
+            4,
+            7,
+            8,
+            9
+          ],
+          "ceilings": {
+            "cards-50": {
+              "frame": 211.9,
+              "action": 197.3
+            },
+            "list-scroll": {
+              "frame": 5.1
+            },
+            "animation": {
+              "frame": 9.1
+            },
+            "code-edit-10mb": {
+              "frame": 36.8,
+              "action": 13.3
+            },
+            "grid-sort-100k": {
+              "frame": 5.1,
+              "action": 61.8
+            }
+          }
+        },
+        "AMD64 Family 25 Model 17 Stepping 1, AuthenticAMD": {
+          "lines": [
+            1,
+            2,
+            6,
+            10
+          ],
+          "ceilings": {
+            "cards-50": {
+              "frame": 150.4,
+              "action": 138.8
+            },
+            "list-scroll": {
+              "frame": 4.4
+            },
+            "animation": {
+              "frame": 7.0
+            },
+            "code-edit-10mb": {
+              "frame": 33.5,
+              "action": 13.0
+            },
+            "grid-sort-100k": {
+              "frame": 3.9,
+              "action": 49.0
+            }
+          }
+        },
+        "AMD64 Family 26 Model 2 Stepping 1, AuthenticAMD": {
+          "lines": [
+            3,
+            5
+          ],
+          "ceilings": {
+            "cards-50": {
+              "frame": 109.8,
+              "action": 100.6
+            },
+            "list-scroll": {
+              "frame": 2.6
+            },
+            "animation": {
+              "frame": 5.4
+            },
+            "code-edit-10mb": {
+              "frame": 24.9,
+              "action": 8.5
+            },
+            "grid-sort-100k": {
+              "frame": 3.3,
+              "action": 36.2
+            }
+          }
+        }
+      },
+      "fallback": {
+        "lines": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10
+        ],
+        "ceilings": {
+          "cards-50": {
+            "frame": 211.9,
+            "action": 197.3
+          },
+          "list-scroll": {
+            "frame": 5.1
+          },
+          "animation": {
+            "frame": 9.1
+          },
+          "code-edit-10mb": {
+            "frame": 36.8,
+            "action": 13.3
+          },
+          "grid-sort-100k": {
+            "frame": 5.1,
+            "action": 61.8
+          }
+        }
+      }
+    }
+  }
+}
