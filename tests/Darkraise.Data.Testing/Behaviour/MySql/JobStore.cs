@@ -90,7 +90,7 @@ public static partial class JobStore
             );
         }
         Check.Equal(
-            "JobHistory, Jobs, RecurringJobs",
+            await scope.StoredNamesAsync("JobHistory, Jobs, RecurringJobs", cancellation).ConfigureAwait(false),
             string.Join(
                 ", ",
                 (

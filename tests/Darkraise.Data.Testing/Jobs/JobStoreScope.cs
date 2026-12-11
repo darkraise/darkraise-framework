@@ -1,4 +1,5 @@
 #if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL
+using System.Globalization;
 using System.Text.RegularExpressions;
 using Darkraise.Data.Testing.Behaviour.Orm;
 using Darkraise.Jobs.Storage.Database;
@@ -170,6 +171,20 @@ public sealed partial class JobStoreScope : IAsyncDisposable
 
     /// <inheritdoc cref="Q(ServerScope, string)"/>
     public string Q(string sql) => Q(Server, sql);
+
+    /// <summary>
+    /// <paramref name="names"/> as information_schema reports table names: in lower case on a MySQL server at
+    /// <c>lower_case_table_names</c> 1 (Windows' default), as written everywhere else.
+    /// </summary>
+    public async Task<string> StoredNamesAsync(string names, CancellationToken cancellation)
+    {
+        if (Provider != "mysql")
+            return names;
+        IReadOnlyList<object?[]> setting = await Server
+            .ReadAsync("SELECT @@lower_case_table_names", cancellation)
+            .ConfigureAwait(false);
+        return Convert.ToInt64(setting[0][0], CultureInfo.InvariantCulture) == 1 ? names.ToLowerInvariant() : names;
+    }
 
     public async ValueTask DisposeAsync()
     {
