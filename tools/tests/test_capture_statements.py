@@ -49,6 +49,19 @@ class CaptureStatementsTests(unittest.TestCase):
             capture(log),
         )
 
+    def test_no_statement_fails(self):
+        with tempfile.TemporaryDirectory() as directory:
+            log = os.path.join(directory, "server.log")
+            out = os.path.join(directory, "statements.txt")
+            with open(log, "w", encoding="utf-8") as handle:
+                handle.write("2026-12-10 10:00:00.000 UTC [43] LOG:  database system is ready to accept connections\n")
+            run = subprocess.run(
+                [sys.executable, SCRIPT, "--log", log, "--out", out], capture_output=True, text=True, timeout=60
+            )
+            self.assertEqual(1, run.returncode)
+            self.assertIn("log_statement", run.stderr)
+            self.assertFalse(os.path.exists(out))
+
 
 if __name__ == "__main__":
     unittest.main()
