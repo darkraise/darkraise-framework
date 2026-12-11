@@ -45,7 +45,8 @@ public sealed class HeifRewriteTests
 
     public static TheoryData<string> Rows => new() { "heic-full", "avif-full", "avif-sequence", "heif-zero-length-extent" };
 
-    public static TheoryData<string> RefusedRows => new() { "moof", "saio", "trak-iloc", "stco-past-4gib" };
+    public static TheoryData<string> RefusedRows =>
+        new() { "moof", "saio", "trak-iloc", "stco-past-4gib", "stco-into-meta", "co64-into-meta" };
 
     [Theory]
     [MemberData(nameof(Rows))]
@@ -159,6 +160,8 @@ public sealed class HeifRewriteTests
             "moof" => Box("moof", FullBox("mfhd", 0, 0, U32(1))),
             "saio" => SampleTable(FullBox("saio", 0, 0, U32(1), U32(100))),
             "trak-iloc" => Box("moov", Box("trak", FullBox("meta", 0, 0, FullBox("iloc", 0, 0, [0x44, 0x00], U16(0))))),
+            "stco-into-meta" => SampleTable(FullBox("stco", 0, 0, U32(1), U32(MetaOffset() + 8))),
+            "co64-into-meta" => SampleTable(FullBox("co64", 0, 0, U32(1), U64(MetaOffset() + 8))),
             _ => SampleTable(FullBox("stco", 0, 0, U32(1), U32(0xFFFF_FFF0))),
         };
         byte[] source = Synthetic(trailing: trailing);
@@ -204,6 +207,9 @@ public sealed class HeifRewriteTests
         BinaryPrimitives.WriteUInt32BigEndian(moov, 0);
         return [.. avif, .. moov];
     }
+
+    // The synthetic file's meta box follows its ftyp box.
+    private static uint MetaOffset() => BinaryPrimitives.ReadUInt32BigEndian(Synthetic());
 
     private static byte[] SampleTable(params byte[][] boxes) =>
         Box("moov", Box("trak", Box("mdia", Box("minf", Box("stbl", boxes)))));

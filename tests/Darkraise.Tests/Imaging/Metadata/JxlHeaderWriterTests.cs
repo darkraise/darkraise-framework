@@ -24,6 +24,11 @@ public sealed class JxlHeaderWriterTests
         from profile in ProfileNames
         select new TheoryDataRow<string, string>(id, profile);
 
+    [Fact]
+    [Trait("Category", "Conformance")]
+    public void Every_loaded_profile_is_named() =>
+        Assert.Equal(ProfileNames.Order(StringComparer.Ordinal), Profiles.Value.Keys.Order(StringComparer.Ordinal));
+
     [Theory]
     [Trait("Category", "Conformance")]
     [MemberData(nameof(CasesAndProfiles))]

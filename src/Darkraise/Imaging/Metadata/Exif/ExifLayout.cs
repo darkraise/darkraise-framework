@@ -378,7 +378,7 @@ internal static class ExifLayout
                 if (
                     entry.ValueOffset < 0
                     || entry.ValueOffset > source!.Length
-                    || entry.Count * (ulong)typeSize > (ulong)(source.Length - entry.ValueOffset)
+                    || entry.Count > (ulong)(source.Length - entry.ValueOffset) / (ulong)typeSize
                 )
                 {
                     throw new MalformedFileException(
