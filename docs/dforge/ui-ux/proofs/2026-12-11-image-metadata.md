@@ -2,6 +2,7 @@
 
 **Contract:** docs/dforge/specs/2026-12-10-image-metadata-design.md
 **Fingerprint:** 18dba4925b3afd70
+**Judge:** fix 18dba4925b3afd70 — docs/dforge/ui-ux/proofs/2026-12-11-image-metadata.judge.md
 **Platform:** Windows desktop (Darkraise.Win32UI); proven from the Linux dev host through the `ci.yml` dispatch `windows=true`
 **Viewports:** the dialog at its default size
 **Themes:** dark, light
