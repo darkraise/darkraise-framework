@@ -318,6 +318,31 @@ public sealed class JxlRewriteTests
         Assert.Equal(source[Signature.Length..], output[^(source.Length - Signature.Length)..]);
     }
 
+    // A brob box that inflates past MaxBlockBytes is a per-block warning, but its inflated bytes still count against
+    // MaxTotalBytes, which throws in a lenient read too.
+    [Fact]
+    public void Inflated_brob_bytes_count_against_the_total()
+    {
+        byte[] bomb = Box("brob", [.. "Exif"u8, .. Brotli(new byte[2000])]);
+        byte[] one = AfterFtyp(Wrap(EnumColourCodestream()), bomb);
+        byte[] two = AfterFtyp(one, bomb);
+        var options = new MetadataReadOptions
+        {
+            Limits = new MetadataLimits { MaxBlockBytes = 1000, MaxTotalBytes = 3000 },
+        };
+
+        using (IByteSource bytes = ByteSource.FromMemory(one))
+        {
+            var set = MetadataReader.Read(bytes, options, TestContext.Current.CancellationToken);
+            Assert.Contains(set.Warnings, w => w.Kind == MetadataWarningKind.Exif);
+        }
+
+        using IByteSource both = ByteSource.FromMemory(two);
+        Assert.Throws<ImageLimitExceededException>(() =>
+            MetadataReader.Read(both, options, TestContext.Current.CancellationToken)
+        );
+    }
+
     private static byte[] Brotli(byte[] data)
     {
         using var output = new MemoryStream();

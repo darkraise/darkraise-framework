@@ -518,14 +518,24 @@ internal sealed class JxlContainer : IMetadataContainer
             return;
         }
 
+        // Every inflated byte counts against MaxTotalBytes, a failed inflate's too, and outside the per-block catch: a
+        // structural cap throws.
+        byte[] payload;
+        long inflated = 0;
         try
         {
-            byte[] payload = Decompress(collector.Read(box.PayloadOffset + 4, compressed), blockKind, box.Offset, limits);
-            if (!collector.Admit(blockKind, payload.Length, box.Offset))
-            {
-                return;
-            }
+            payload = Decompress(collector.Read(box.PayloadOffset + 4, compressed), blockKind, box.Offset, limits, ref inflated);
+        }
+        catch (Exception e) when (e is MalformedFileException or ImageLimitExceededException)
+        {
+            collector.Charge(blockKind, inflated, box.Offset);
+            collector.Fail(blockKind, box.Offset, e);
+            return;
+        }
 
+        collector.Charge(blockKind, inflated, box.Offset);
+        try
+        {
             if (blockKind == MetadataWarningKind.Xmp)
             {
                 collector.AddXmp(payload, box.Offset);
@@ -541,7 +551,13 @@ internal sealed class JxlContainer : IMetadataContainer
         }
     }
 
-    private static byte[] Decompress(byte[] compressed, MetadataWarningKind kind, long offset, MetadataLimits limits)
+    private static byte[] Decompress(
+        byte[] compressed,
+        MetadataWarningKind kind,
+        long offset,
+        MetadataLimits limits,
+        ref long inflated
+    )
     {
         try
         {
@@ -552,6 +568,7 @@ internal sealed class JxlContainer : IMetadataContainer
             int read;
             while ((read = brotli.Read(buffer)) > 0)
             {
+                inflated += read;
                 if (output.Length + read > limits.MaxBlockBytes)
                 {
                     throw new ImageLimitExceededException(
