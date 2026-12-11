@@ -14,6 +14,13 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 GENERATE = ROOT / "tools" / "conformance" / "generate.py"
+LFS_POINTER = b"version https://git-lfs.github.com/spec/v1"
+LFS_SKIP = 'LFS objects not fetched: git lfs pull --include "$(python3 tools/lfs-include.py --gate commit)"'
+
+
+def is_lfs_pointer(path):
+    with open(path, "rb") as handle:
+        return handle.readline().rstrip(b"\r\n") == LFS_POINTER
 
 
 def sha256(data):
@@ -27,7 +34,7 @@ def run(command, **kwargs):
 class JpegCodecAcceptance(unittest.TestCase):
     def test_a1_every_corpus_file_present_matches_its_manifest_hash(self):
         root = ROOT / "tests/assets/verification/conformance"
-        checked, mismatched = 0, []
+        checked, mismatched, pointers = 0, [], 0
         for directory in ("jpeg", "jpeg-full"):
             manifest = json.loads((root / directory / "manifest.json").read_text(encoding="utf-8"))
             for case in manifest["cases"]:
@@ -35,11 +42,17 @@ class JpegCodecAcceptance(unittest.TestCase):
                     path = root / directory / rel if rel else None
                     if path is None or not path.is_file():
                         continue
+                    # An unfetched LFS object counts as absent; a corpus missing outright still fails below.
+                    if is_lfs_pointer(path):
+                        pointers += 1
+                        continue
                     checked += 1
                     if sha256(path.read_bytes()) != digest:
                         mismatched.append(f"{directory}/{rel}")
-        self.assertGreater(checked, 100)
         self.assertEqual([], mismatched)
+        if checked <= 100 and pointers:
+            self.skipTest(LFS_SKIP)
+        self.assertGreater(checked, 100)
 
     def test_a20_fuzz_target_is_registered_with_seeds_and_the_floor_is_met(self):
         register = json.loads((ROOT / "tests/assets/verification/register.json").read_text(encoding="utf-8"))
