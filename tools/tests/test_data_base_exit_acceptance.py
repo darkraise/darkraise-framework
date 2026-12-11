@@ -41,13 +41,6 @@ def _git(*args):
     return subprocess.run(["git", "-C", ROOT, *args], capture_output=True, text=True, timeout=60)
 
 
-def _merge_base():
-    result = _git("merge-base", "master", "HEAD")
-    if result.returncode != 0:
-        raise unittest.SkipTest("no local master to take the merge base from")
-    return result.stdout.strip()
-
-
 def _require_dotnet():
     if not shutil.which("dotnet"):
         # CI's Tool tests step runs before setup-dotnet; its later steps publish the sample, build the core and run
@@ -417,13 +410,18 @@ class A12_InventoryCheck(unittest.TestCase):
         self.assertEqual(result.returncode, 1, result.stdout[-2000:] + result.stderr[-2000:])
 
 
+# The epic's range, read with git show at both ends: comparing master with the working tree would count every later
+# epic's ledger line and package as this one's. START is master just before 4d7466e9e (Merge branch
+# 'feat/data-base-exit'), its first parent; END is c2c17802d (docs(plans): complete data-base-exit), the merged content.
+START = "3779eee8d64bf41fc5d565d4a3795e5da207f046"
+END = "c2c17802d12ba3166dd3375c99061bc1a20db135"
+
+
 class A18_BenchmarkLedger(unittest.TestCase):
     def test_A18_the_branch_adds_one_ledger_line_holding_the_data_postgres_rows(self):
         path = "tests/Darkraise.Benchmarks/results.jsonl"
-        base = _merge_base()
-        old = _git("show", f"{base}:{path}").stdout.splitlines()
-        with open(os.path.join(ROOT, path), encoding="utf-8") as f:
-            new = f.read().splitlines()
+        old = _git("show", f"{START}:{path}").stdout.splitlines()
+        new = _git("show", f"{END}:{path}").stdout.splitlines()
         added = [line for line in new if line not in old]
         self.assertEqual(len(added), 1, "the branch must add exactly one ledger line")
         self.assertIn("data.postgres.", added[0])
@@ -435,9 +433,8 @@ class A19_NoNewPackageReferences(unittest.TestCase):
 
     def test_A19_core_project_gains_no_package_reference(self):
         path = "src/Darkraise/Darkraise.csproj"
-        old = set(self.PACKAGE.findall(_git("show", f"{_merge_base()}:{path}").stdout))
-        with open(os.path.join(ROOT, path), encoding="utf-8") as f:
-            new = set(self.PACKAGE.findall(f.read()))
+        old = set(self.PACKAGE.findall(_git("show", f"{START}:{path}").stdout))
+        new = set(self.PACKAGE.findall(_git("show", f"{END}:{path}").stdout))
         self.assertEqual(new - old, set())
 
     def test_A19_no_project_under_tests_or_samples_references_ef_core_or_npgsql_directly(self):
