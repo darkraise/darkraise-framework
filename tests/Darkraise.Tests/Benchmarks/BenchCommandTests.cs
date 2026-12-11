@@ -1,8 +1,12 @@
+using System.Diagnostics;
 using System.Globalization;
+using System.Reflection;
 using System.Text.Json;
 using Darkraise.Benchmarks;
 using Darkraise.Imaging.Codecs;
+using Darkraise.Imaging.Codecs.Jpeg;
 using Darkraise.Imaging.Codecs.Png;
+using Darkraise.Imaging.Codecs.WebP;
 using Darkraise.Imaging.Pixels;
 
 namespace Darkraise.Tests.Benchmarks;
@@ -10,6 +14,27 @@ namespace Darkraise.Tests.Benchmarks;
 public sealed class BenchCommandTests : IDisposable
 {
     private readonly string _file = Path.Combine(Path.GetTempPath(), $"darkraise-bench-{Guid.NewGuid():N}.png");
+
+    // A sequential and a progressive JPEG: each JPEG row reads the one of its frame type.
+    private readonly string[] _jpegFiles =
+    [
+        Path.Combine(Path.GetTempPath(), $"darkraise-bench-{Guid.NewGuid():N}.jpg"),
+        Path.Combine(Path.GetTempPath(), $"darkraise-bench-{Guid.NewGuid():N}-progressive.jpg"),
+    ];
+
+    // A lossy, a lossless, a lossy-with-alpha still and an animation: each WebP row reads the one of its kind.
+    private readonly string[] _webpFiles =
+    [
+        .. Enumerable.Range(0, 4).Select(k => Path.Combine(Path.GetTempPath(), $"darkraise-bench-{Guid.NewGuid():N}-{k}.webp")),
+    ];
+
+    // A BMP, a TGA, a PPM and a QOI of one image: each simple-format row reads the one of its format.
+    private readonly string[] _simpleFiles =
+    [
+        .. new[] { "bmp", "tga", "ppm", "qoi" }.Select(extension =>
+            Path.Combine(Path.GetTempPath(), $"darkraise-bench-{Guid.NewGuid():N}.{extension}")
+        ),
+    ];
 
     public BenchCommandTests()
     {
@@ -21,11 +46,57 @@ public sealed class BenchCommandTests : IDisposable
                 row[i] = (byte)((y * 40) + (i * 7));
         }
 
-        using var stream = File.Create(_file);
-        CodecRegistry.CreateDefault().Encode("png", [new EncodeFrame(buffer)], stream, new PngEncoderOptions());
+        using (var stream = File.Create(_file))
+            CodecRegistry.CreateDefault().Encode("png", [new EncodeFrame(buffer)], stream, new PngEncoderOptions());
+        for (int i = 0; i < _jpegFiles.Length; i++)
+        {
+            using var stream = File.Create(_jpegFiles[i]);
+            CodecRegistry
+                .CreateDefault()
+                .Encode("jpeg", [new EncodeFrame(buffer)], stream, new JpegEncoderOptions { Progressive = i == 1 });
+        }
+
+        using var opaque = PixelBuffer.Allocate(4, 3, PixelFormat.Rgba8);
+        using var translucent = PixelBuffer.Allocate(4, 3, PixelFormat.Rgba8);
+        for (int y = 0; y < 3; y++)
+        {
+            buffer.GetRow(0, y)[..16].CopyTo(opaque.GetRow(0, y));
+            for (int x = 3; x < 16; x += 4)
+                opaque.GetRow(0, y)[x] = 255;
+            opaque.GetRow(0, y)[..16].CopyTo(translucent.GetRow(0, y));
+        }
+        translucent.GetRow(0, 1)[7] = 0;
+        for (int k = 0; k < _webpFiles.Length; k++)
+        {
+            using var stream = File.Create(_webpFiles[k]);
+            List<EncodeFrame> frames = k switch
+            {
+                2 => [new EncodeFrame(translucent)],
+                3 =>
+                [
+                    new EncodeFrame(opaque, TimeSpan.FromMilliseconds(100)),
+                    new EncodeFrame(translucent, TimeSpan.FromMilliseconds(100)),
+                ],
+                _ => [new EncodeFrame(opaque)],
+            };
+            new WebPCodec().Encode(frames, stream, new WebPEncoderOptions { Lossless = k == 1 }, CancellationToken.None);
+        }
+
+        byte[][] simple = BenchRowsTests.SimpleFiles(opaque);
+        for (int k = 0; k < _simpleFiles.Length; k++)
+            File.WriteAllBytes(_simpleFiles[k], simple[k]);
     }
 
-    public void Dispose() => File.Delete(_file);
+    public void Dispose()
+    {
+        File.Delete(_file);
+        foreach (string file in _jpegFiles)
+            File.Delete(file);
+        foreach (string file in _webpFiles)
+            File.Delete(file);
+        foreach (string file in _simpleFiles)
+            File.Delete(file);
+    }
 
     [Fact]
     public void List_prints_the_row_ids()
@@ -33,7 +104,53 @@ public sealed class BenchCommandTests : IDisposable
         var (exit, output, _) = Run("list");
 
         Assert.Equal(0, exit);
-        Assert.Equal($"png.decode{Environment.NewLine}png.encode{Environment.NewLine}", output);
+        string[] ids =
+        [
+            "png.decode",
+            "png.encode",
+            "png.encode.auto",
+            "jpeg.decode",
+            "jpeg.decode.progressive",
+            "jpeg.decode.scaled8",
+            "jpeg.encode",
+            "jpeg.encode.progressive",
+            "gif.decode",
+            "gif.encode",
+            "webp.decode.lossy",
+            "webp.decode.lossless",
+            "webp.decode.alpha",
+            "webp.decode.anim",
+            "webp.encode.lossy",
+            "webp.encode.lossless",
+            "bmp.decode",
+            "bmp.encode",
+            "tga.decode",
+            "tga.encode",
+            "pnm.decode",
+            "pnm.encode",
+            "qoi.decode",
+            "qoi.encode",
+            "resample.lanczos3.down",
+            "resample.bicubic.down.linear",
+            "resample.mitchell.up",
+            "colour.rgb.matrix",
+            "colour.cmyk.table",
+            "colour.rgb.table16",
+            "data.postgres.driver.bykey",
+            "data.postgres.driver.list",
+            "data.postgres.driver.insert",
+            "data.mysql.driver.bykey",
+            "data.mysql.driver.list",
+            "data.mysql.driver.insert",
+            "data.postgres.orm.coldstart",
+            "data.postgres.orm.bykey",
+            "data.postgres.orm.list",
+            "data.postgres.orm.list-tracked",
+            "data.postgres.orm.page",
+            "data.postgres.orm.projection",
+            "data.postgres.orm.insert",
+        ];
+        Assert.Equal(string.Concat(ids.Select(id => id + Environment.NewLine)), output);
     }
 
     [Fact]
@@ -60,6 +177,57 @@ public sealed class BenchCommandTests : IDisposable
         JsonElement simd = root.GetProperty("simd");
         Assert.True(simd.GetProperty("vector128").ValueKind is JsonValueKind.True or JsonValueKind.False);
         Assert.True(simd.GetProperty("vector256").ValueKind is JsonValueKind.True or JsonValueKind.False);
+    }
+
+    // The built (JIT) bench carries PublishAot's runtimeconfig, which turns IsDynamicCodeSupported off, so only a child
+    // process started from that build shows what the report says off NativeAOT.
+    [Fact]
+    public async Task The_jit_build_reports_aot_false()
+    {
+        string configuration = typeof(BenchCommandTests)
+            .Assembly.GetCustomAttribute<AssemblyConfigurationAttribute>()!
+            .Configuration;
+        string bench = Path.Combine(
+            RepositoryRoot(),
+            "tests",
+            "Darkraise.Benchmarks",
+            "bin",
+            configuration,
+            "net10.0",
+            "darkraise-bench.dll"
+        );
+        Assert.True(File.Exists(bench), bench);
+        var start = new ProcessStartInfo("dotnet") { RedirectStandardOutput = true, RedirectStandardError = true };
+        foreach (
+            string argument in new[] { bench, "run", "png.decode", "--warmup", "0", "--passes", "1", "--options", "{}", _file }
+        )
+            start.ArgumentList.Add(argument);
+        using var process = Process.Start(start)!;
+        Task<string> output = process.StandardOutput.ReadToEndAsync();
+        Task<string> error = process.StandardError.ReadToEndAsync();
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        try
+        {
+            await process.WaitForExitAsync(limit.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            process.Kill(entireProcessTree: true);
+            throw;
+        }
+
+        Assert.True(process.ExitCode == 0, await error);
+        using JsonDocument document = SingleObject(await output);
+        Assert.Equal(JsonValueKind.False, document.RootElement.GetProperty("aot").ValueKind);
+    }
+
+    private static string RepositoryRoot()
+    {
+        string? root = AppContext.BaseDirectory;
+        while (root is not null && !File.Exists(Path.Combine(root, "Darkraise Framework.slnx")))
+            root = Path.GetDirectoryName(root);
+        Assert.NotNull(root);
+        return root;
     }
 
     [Fact]
@@ -129,7 +297,17 @@ public sealed class BenchCommandTests : IDisposable
     {
         Dictionary<string, string> operations = RowOperations();
 
-        var (exit, output, error) = Run("run", id, "--warmup", "0", "--passes", "1", "--options", "{}", _file);
+        string[] files =
+            id.StartsWith("jpeg.", StringComparison.Ordinal) ? _jpegFiles
+            : id.StartsWith("webp.", StringComparison.Ordinal) ? _webpFiles
+            : id[..4] is "bmp." or "tga." or "pnm." or "qoi." ? _simpleFiles
+            : [_file];
+        // The WebP encode, resampling and colour rows take the options rows.json gives them; every other row reached
+        // here takes none.
+        bool resampleOrColour =
+            id.StartsWith("resample.", StringComparison.Ordinal) || id.StartsWith("colour.", StringComparison.Ordinal);
+        string options = id.StartsWith("webp.encode.", StringComparison.Ordinal) || resampleOrColour ? RowOptionsText(id) : "{}";
+        var (exit, output, error) = Run(["run", id, "--warmup", "0", "--passes", "1", "--options", options, .. files]);
 
         if (!operations.TryGetValue(id, out string? operation))
         {
@@ -138,11 +316,36 @@ public sealed class BenchCommandTests : IDisposable
             return;
         }
 
+        if (resampleOrColour)
+        {
+            // A resampling or colour row reads PAM images and ICC profiles, so this PNG reaches only its own search
+            // for the image its options name.
+            Assert.Equal(1, exit);
+            Assert.StartsWith("InvalidDataException: no ", error.TrimEnd(), StringComparison.Ordinal);
+            return;
+        }
+
+        if (operation.StartsWith("driver.", StringComparison.Ordinal) || operation.StartsWith("orm.", StringComparison.Ordinal))
+        {
+            // A data row needs its options and a server's connection file, so an empty object reaches only the
+            // row's own option check, which names one of the options rows.json gives it; the cold start takes no
+            // option and reaches the connection file, which this PNG is not.
+            Assert.Equal(2, exit);
+            if (RowOptionNames(id).Length == 0)
+            {
+                Assert.Equal("the connection file is not JSON", error.TrimEnd());
+                return;
+            }
+
+            Assert.Contains(error.TrimEnd(), RowOptionNames(id).Select(name => $"option {name} must be a positive integer"));
+            return;
+        }
+
         Assert.True(exit == 0, error);
         using JsonDocument document = SingleObject(output);
         Assert.Equal(id, document.RootElement.GetProperty("row").GetString());
         JsonValueKind bytesOut = document.RootElement.GetProperty("bytesOut").ValueKind;
-        Assert.Equal(operation == "decode", bytesOut == JsonValueKind.Null);
+        Assert.Equal(operation.StartsWith("decode", StringComparison.Ordinal), bytesOut == JsonValueKind.Null);
     }
 
     [Fact]
@@ -241,15 +444,38 @@ public sealed class BenchCommandTests : IDisposable
         return [.. args];
     }
 
-    private static Dictionary<string, string> RowOperations()
+    private static string[] RowOptionNames(string id)
+    {
+        using JsonDocument rows = RowsJson();
+        JsonElement row = rows
+            .RootElement.GetProperty("rows")
+            .EnumerateArray()
+            .Single(r => r.GetProperty("id").GetString() == id);
+        return [.. row.GetProperty("options").EnumerateObject().Select(option => option.Name)];
+    }
+
+    private static string RowOptionsText(string id)
+    {
+        using JsonDocument rows = RowsJson();
+        JsonElement row = rows
+            .RootElement.GetProperty("rows")
+            .EnumerateArray()
+            .Single(r => r.GetProperty("id").GetString() == id);
+        return row.GetProperty("options").GetRawText();
+    }
+
+    private static JsonDocument RowsJson()
     {
         string? root = AppContext.BaseDirectory;
         while (root is not null && !File.Exists(Path.Combine(root, "src", "Darkraise", "Darkraise.csproj")))
             root = Path.GetDirectoryName(root);
         Assert.NotNull(root);
-        using JsonDocument rows = JsonDocument.Parse(
-            File.ReadAllBytes(Path.Combine(root, "tests", "Darkraise.Benchmarks", "rows.json"))
-        );
+        return JsonDocument.Parse(File.ReadAllBytes(Path.Combine(root, "tests", "Darkraise.Benchmarks", "rows.json")));
+    }
+
+    private static Dictionary<string, string> RowOperations()
+    {
+        using JsonDocument rows = RowsJson();
         return rows
             .RootElement.GetProperty("rows")
             .EnumerateArray()

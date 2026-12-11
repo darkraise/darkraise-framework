@@ -1,4 +1,7 @@
+using System.Buffers.Binary;
 using Darkraise.Imaging;
+using Darkraise.Imaging.Codecs;
+using Darkraise.Imaging.Codecs.Png;
 using Darkraise.Imaging.Codecs.Tiff;
 using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
@@ -10,6 +13,7 @@ using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Tests.Formats.Png;
 using Darkraise.Imaging.Tiles;
+using Darkraise.IO;
 using Darkraise.Win32UI.Imaging;
 using Xunit;
 
@@ -122,8 +126,8 @@ public sealed class MetadataPreserveTests
     [Fact]
     public async Task OpenAsync_APngSource_CarriesNoBlocks()
     {
-        // PNG has no block grammar in this build (owner decision: warn, wire neither), so the document
-        // must carry nothing rather than empty blocks that look like preserved metadata.
+        // A PNG with no iCCP, eXIf or XMP iTXt chunk gives the document nothing to carry, so it must hold no
+        // blocks rather than empty ones that look like preserved metadata.
         await using var engine = NewEngine();
         var size = new SizeI(8, 8);
         byte[] png = TestPng.Encode(SyntheticImage.Bgra8(size.Width, size.Height, seed: 5), size, TileFormat.Bgra8);
@@ -208,8 +212,8 @@ public sealed class MetadataPreserveTests
     [Fact]
     public async Task Export_Preserve_FromAPngWithRotatedExif_StampsOrientationUpright()
     {
-        // A PNG's eXIf is stored on the document with no carrier, and its pixels are never rotated, so the
-        // block's orientation must not reach the export.
+        // A PNG's eXIf is stored on the document, and its pixels are never rotated by the open, so the
+        // block's orientation must not reach the export: the exported frame is upright, stamped 1.
         await using var engine = NewEngine();
         byte[] exif =
         [
@@ -286,10 +290,10 @@ public sealed class MetadataPreserveTests
     }
 
     [Fact]
-    public async Task Export_ToPngWithPreserve_SaysItCouldNotCarryTheMetadata()
+    public async Task Export_ToPngWithPreserve_CarriesExifAndXmp()
     {
-        // Owner decision: PNG and WebP warn rather than being wired. A policy that silently does nothing
-        // is the "setting wired to a stub" this stage refuses, so the export must report it.
+        // PNG carries ICC, EXIF and XMP (eXIf and an XMP iTXt), so Preserve keeps the EXIF block with no
+        // warning; the export is upright, so its orientation is stamped 1 while the marker tag survives.
         await using var engine = NewEngine();
         string source = await SourceWithOrientation(Jpeg, "jpg");
         var result = await engine.Documents.OpenAsync(source, ct: Ct);
@@ -307,13 +311,41 @@ public sealed class MetadataPreserveTests
                 Ct
             );
 
-            var warning = Assert.Single(export.Warnings);
-            Assert.Equal("export.metadata-not-carried", warning.Code);
+            Assert.DoesNotContain(export.Warnings, w => w.Code == "export.metadata-not-carried");
+            var info = new PngCodec().Identify(
+                ByteSource.FromMemory(await File.ReadAllBytesAsync(destination, Ct)),
+                DecodeLimits.Default,
+                Ct
+            );
+            Assert.NotNull(info.Exif);
+            Assert.Equal(1, info.Orientation);
+            Assert.Equal(MarkerValue, ExifTag(info.Exif, MarkerTag));
         }
         finally
         {
             File.Delete(destination);
         }
+    }
+
+    // A SHORT tag of IFD0 in a TIFF-headed EXIF block, or null.
+    private static int? ExifTag(byte[] exif, ushort tag)
+    {
+        bool little = exif[0] == 0x49;
+        int U16(int at) =>
+            little
+                ? BinaryPrimitives.ReadUInt16LittleEndian(exif.AsSpan(at))
+                : BinaryPrimitives.ReadUInt16BigEndian(exif.AsSpan(at));
+        int ifd = little
+            ? BinaryPrimitives.ReadInt32LittleEndian(exif.AsSpan(4))
+            : BinaryPrimitives.ReadInt32BigEndian(exif.AsSpan(4));
+        int count = U16(ifd);
+        for (int i = 0; i < count; i++)
+        {
+            int entry = ifd + 2 + (i * 12);
+            if (U16(entry) == tag)
+                return U16(entry + 8);
+        }
+        return null;
     }
 
     [Fact]
@@ -391,9 +423,8 @@ public sealed class MetadataPreserveTests
     [Fact]
     public async Task Export_JpegQualityStillApplies_WhenMetadataIsCarried()
     {
-        // The metadata parameters ride the same WIC Encode() call as the quality property bag, and the
-        // seam they were added to passed `default` for the property bag. A wiring that reached
-        // ReencodeWithMetadata directly would silently drop quality and subsampling.
+        // The metadata rides the same encoder options as quality and subsampling (JpegEncoderOptions with
+        // Metadata set), so an export that rebuilt the options to attach the blocks could silently drop them.
         await using var engine = NewEngine();
         string source = await SourceWithOrientation(Tiff, "tif");
         var result = await engine.Documents.OpenAsync(source, ct: Ct);

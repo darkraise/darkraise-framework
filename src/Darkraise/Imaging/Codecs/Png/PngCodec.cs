@@ -7,26 +7,53 @@ using Darkraise.IO;
 namespace Darkraise.Imaging.Codecs.Png;
 
 /// <summary>
-/// The PNG codec: identifies and decodes PNG images into their native pixel format, and encodes one RGBA frame at 8 or 16
-/// bits with no ancillary chunks.
+/// The PNG codec: identifies and decodes PNG images into their native pixel format, and APNG animations as composited
+/// frames; encodes one frame as a PNG and several as an APNG, in the colour type, bit depth and interlace
+/// <see cref="PngEncoderOptions"/> ask for (the smallest lossless form by default), with the ICC profile, EXIF and XMP
+/// of <see cref="EncoderOptions.Metadata"/>.
 /// </summary>
+/// <remarks>
+/// Encoding writes the ICC profile as <c>iCCP</c> (named <c>ICC Profile</c>, deflated), EXIF as <c>eXIf</c> with tag
+/// 0x0112 set to frame 0's orientation, and XMP as an uncompressed <c>iTXt</c> keyed <c>XML:com.adobe.xmp</c>, all
+/// before the palette and the image data. IPTC has no PNG chunk and is not written.
+/// <para>
+/// Decoding keeps the first <c>iCCP</c>, the first <c>eXIf</c> and the first XMP <c>iTXt</c>, and charges them together
+/// to <see cref="DecodeLimits.MaxMetadataBytes"/>: each is charged its stored length before its body is allocated, and a
+/// compressed one again for whatever its inflated size adds, checked before the inflate buffer grows, so a chunk costs
+/// the larger of its stored and inflated size. A text chunk with any other keyword is never allocated. Going over the
+/// limit refuses the file with <see cref="ImageLimitExceededException"/>. The orientation reported is tag 0x0112 of the
+/// <c>eXIf</c> chunk's first IFD, or 1 without one.
+/// </para>
+/// </remarks>
 public sealed class PngCodec : IImageCodec
 {
     /// <summary>Creates the codec; it holds no state.</summary>
     public PngCodec() { }
 
-    private const int BandRows = 256;
+    internal const int BandRows = 256;
 
     private const int IdatChunkBytes = 1024 * 1024;
 
-    private static readonly PixelFormat[] EncodableFormats = [PixelFormat.Rgba8, PixelFormat.Rgba16, PixelFormat.Bgra8, PixelFormat.Bgra16];
+    private static readonly PixelFormat[] EncodableFormats =
+    [
+        PixelFormat.Gray8,
+        PixelFormat.Gray16,
+        PixelFormat.GrayAlpha8,
+        PixelFormat.GrayAlpha16,
+        PixelFormat.Rgb8,
+        PixelFormat.Rgb16,
+        PixelFormat.Rgba8,
+        PixelFormat.Rgba16,
+        PixelFormat.Bgra8,
+        PixelFormat.Bgra16,
+    ];
 
     // Deflate cannot expand by more than 258 bytes per 2 bits, which is 1032 to 1.
-    private const int MaxDeflateRatio = 1032;
+    internal const int MaxDeflateRatio = 1032;
 
     private static readonly ImageFormatInfo Info = new("png", "PNG", ["image/png"], [".png"]);
 
-    private static readonly (int X0, int Y0, int Dx, int Dy)[] Adam7 =
+    internal static readonly (int X0, int Y0, int Dx, int Dy)[] Adam7 =
     [
         (0, 0, 8, 8),
         (4, 0, 8, 8),
@@ -41,20 +68,25 @@ public sealed class PngCodec : IImageCodec
     public ImageFormatInfo Format => Info;
 
     /// <inheritdoc />
-    public CodecCapabilities Capabilities => CodecCapabilities.Decode | CodecCapabilities.Encode;
+    public CodecCapabilities Capabilities =>
+        CodecCapabilities.Decode
+        | CodecCapabilities.Encode
+        | CodecCapabilities.MultiFrameDecode
+        | CodecCapabilities.MultiFrameEncode;
 
     /// <inheritdoc />
     public IReadOnlyList<PixelFormat> EncodeFormats => EncodableFormats;
 
     /// <inheritdoc />
-    public MetadataSupport MetadataSupport => MetadataSupport.None;
+    public MetadataSupport MetadataSupport => MetadataSupport.IccProfile | MetadataSupport.Exif | MetadataSupport.Xmp;
 
     /// <inheritdoc />
     public int SniffLength => 8;
 
     /// <inheritdoc />
     public bool Sniff(ReadOnlySpan<byte> header) =>
-        header.Length >= PngChunkReader.Signature.Length && header[..PngChunkReader.Signature.Length].SequenceEqual(PngChunkReader.Signature);
+        header.Length >= PngChunkReader.Signature.Length
+        && header[..PngChunkReader.Signature.Length].SequenceEqual(PngChunkReader.Signature);
 
     /// <inheritdoc />
     public ImageInfo Identify(IByteSource source, DecodeLimits limits, CancellationToken cancellationToken)
@@ -62,7 +94,7 @@ public sealed class PngCodec : IImageCodec
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(limits);
         cancellationToken.ThrowIfCancellationRequested();
-        var png = PngChunkReader.Read(source, cancellationToken);
+        var png = PngChunkReader.Read(source, limits, cancellationToken);
         limits.CheckImage(png.Header.Width, png.Header.Height);
         return Describe(png);
     }
@@ -73,18 +105,102 @@ public sealed class PngCodec : IImageCodec
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(sink);
-        ArgumentOutOfRangeException.ThrowIfNotEqual(request.Frame, 0);
+        var png = Open(source, request, cancellationToken);
+        if (png.Animation is not null)
+            return PngAnimationDecoder.DecodeFrames(
+                source,
+                png,
+                request,
+                new OneFrameSink(sink),
+                request.Frame,
+                cancellationToken
+            );
+        return DecodeStill(source, png, request, sink, cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public ImageInfo DecodeFrames(IByteSource source, DecodeRequest request, IFrameSink sink, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(sink);
+        var png = Open(source, request, cancellationToken);
+        if (png.Animation is { } animation)
+            return PngAnimationDecoder.DecodeFrames(source, png, request, sink, animation.NumFrames - 1, cancellationToken);
+        var canvas = new RectI(0, 0, png.Header.Width, png.Header.Height);
+        RectI extent = request.Region is { } region ? RectI.Intersect(region, canvas) : canvas;
+        if (extent.IsEmpty)
+            throw new ArgumentOutOfRangeException(
+                nameof(request),
+                $"The region {request.Region} misses the {png.Header.Width}x{png.Header.Height} canvas."
+            );
+        var pixels = sink.BeginFrame(0, TimeSpan.Zero);
+        if (pixels is null)
+            return Describe(png);
+        return DecodeStill(source, png, request, extent == canvas ? pixels : new CroppingSink(pixels, extent), cancellationToken);
+    }
+
+    // Narrows a full-canvas decode to the frame contract's extent: the rows and columns outside it are dropped.
+    private sealed class CroppingSink(IPixelSink inner, RectI extent) : IFormatChoosingSink
+    {
+        private int _pixelBytes;
+
+        public PixelFormat ChooseFormat(PixelFormat native, IReadOnlyList<PixelFormat> available) =>
+            inner is IFormatChoosingSink chooser ? chooser.ChooseFormat(native, available) : native;
+
+        public void Begin(ImageHeader header)
+        {
+            _pixelBytes = header.Format.BytesPerPixel(0);
+            inner.Begin(header with { Extent = extent });
+        }
+
+        public void WriteRows(int plane, int y, int rowCount, ReadOnlySpan<byte> rows, int stride)
+        {
+            int first = Math.Max(y, extent.Y);
+            int end = Math.Min(y + rowCount, extent.Bottom);
+            if (first >= end)
+                return;
+            int offset = ((first - y) * stride) + (extent.X * _pixelBytes);
+            int length = ((end - first - 1) * stride) + (extent.Width * _pixelBytes);
+            inner.WriteRows(plane, first - extent.Y, end - first, rows.Slice(offset, length), stride);
+        }
+    }
+
+    // Reads the chunks and refuses a frame index at or past the frame count: 1 for a still image or a broken animation.
+    private static PngFile Open(IByteSource source, DecodeRequest request, CancellationToken cancellationToken)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(request.Frame, nameof(request));
         cancellationToken.ThrowIfCancellationRequested();
-        var png = PngChunkReader.Read(source, cancellationToken);
+        var png = PngChunkReader.Read(source, request.Limits, cancellationToken);
+        request.Limits.CheckImage(png.Header.Width, png.Header.Height);
+        int frameCount = png.Animation?.NumFrames ?? 1;
+        if (request.Frame >= frameCount)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(request),
+                request.Frame,
+                $"The PNG has {frameCount} frame(s); frame {request.Frame} does not exist."
+            );
+        }
+        return png;
+    }
+
+    private static ImageInfo DecodeStill(
+        IByteSource source,
+        PngFile png,
+        DecodeRequest request,
+        IPixelSink sink,
+        CancellationToken cancellationToken
+    )
+    {
         var header = png.Header;
-        request.Limits.CheckImage(header.Width, header.Height);
         long rawBytes = header.Interlaced ? InterlacedRawBytes(header) : header.Height * (1L + header.RowBytes(header.Width));
         if (rawBytes > request.Limits.MaxDecompressedBytes)
             throw new ImageLimitExceededException(
                 $"The PNG inflates to {rawBytes} bytes; the limit is {request.Limits.MaxDecompressedBytes}."
             );
         // Checked before the sink allocates for the declared size: deflate cannot expand data more than this.
-        long compressedBytes = png.ImageData.Sum(segment => (long)segment.Length);
+        long compressedBytes = PngChunkReader.ImageSegments(png).Sum(segment => (long)segment.Length);
         if (compressedBytes < rawBytes / MaxDeflateRatio)
             throw new MalformedFileException("The PNG image data is too small for its declared size.");
         PngChunkReader.VerifyImageData(source, png, cancellationToken);
@@ -97,14 +213,17 @@ public sealed class PngCodec : IImageCodec
             new ImageHeader(
                 new SizeI(header.Width, header.Height),
                 format,
-                1,
+                Orientation(png),
                 png.IccProfile,
                 new RectI(0, 0, header.Width, header.Height)
             )
         );
         try
         {
-            using var zlib = new ZLibStream(new ImageDataStream(source, png.ImageData), CompressionMode.Decompress);
+            using var zlib = new ZLibStream(
+                new ImageDataStream(source, PngChunkReader.ImageSegments(png)),
+                CompressionMode.Decompress
+            );
             if (header.Interlaced)
                 DecodeInterlaced(zlib, header, rows, format, sink, cancellationToken);
             else
@@ -118,102 +237,236 @@ public sealed class PngCodec : IImageCodec
     }
 
     /// <inheritdoc />
-    public void Encode(IEnumerable<EncodeFrame> frames, Stream output, EncoderOptions options, CancellationToken cancellationToken)
+    public void Encode(
+        IEnumerable<EncodeFrame> frames,
+        Stream output,
+        EncoderOptions options,
+        CancellationToken cancellationToken
+    )
     {
         ArgumentNullException.ThrowIfNull(frames);
         ArgumentNullException.ThrowIfNull(output);
         ArgumentNullException.ThrowIfNull(options);
+        var png = options as PngEncoderOptions ?? new PngEncoderOptions { Metadata = options.Metadata };
+        int? count = frames switch
+        {
+            ICollection<EncodeFrame> collection => collection.Count,
+            IReadOnlyCollection<EncodeFrame> collection => collection.Count,
+            _ => null,
+        };
+        if (count == 1)
+        {
+            EncodeInPlace(frames, output, png, cancellationToken);
+            return;
+        }
+
+        using PngFrameBuffer buffered = PngFrameBuffer.Pull(
+            frames,
+            f => CheckFormat(f, nameof(frames)),
+            nameof(frames),
+            cancellationToken
+        );
+        IReadOnlyList<PixelBuffer> pulled = buffered.Frames;
+        var delays = new (ushort Num, ushort Den)[pulled.Count];
+        for (int i = 0; i < delays.Length; i++)
+            delays[i] = Delay(buffered.Delays[i], i, nameof(frames));
+        EncodeAnimation? animation =
+            pulled.Count > 1 ? new EncodeAnimation(delays, new RectI[pulled.Count], png.LoopCount) : null;
+        PngForm form = PngImageWriter.Select(
+            pulled,
+            png.ColorType,
+            png.BitDepth,
+            out PngPalette? palette,
+            out ushort[]? key,
+            nameof(options),
+            cancellationToken
+        );
+        if (animation is not null)
+        {
+            animation.Regions[0] = new RectI(0, 0, pulled[0].Width, pulled[0].Height);
+            for (int i = 1; i < pulled.Count; i++)
+                animation.Regions[i] = PngFrameBuffer.Changed(pulled[i - 1], pulled[i], cancellationToken);
+        }
+        WriteImage(pulled, animation, png.Metadata, form, palette, key, png.Interlace, output, cancellationToken);
+    }
+
+    // A sequence that says it holds one frame is written from the caller's buffer with no copy, so a second frame can
+    // only be refused after the file is written.
+    private static void EncodeInPlace(
+        IEnumerable<EncodeFrame> frames,
+        Stream output,
+        PngEncoderOptions png,
+        CancellationToken cancellationToken
+    )
+    {
         using IEnumerator<EncodeFrame> frame = frames.GetEnumerator();
         if (!frame.MoveNext())
             throw new ArgumentException("There is no frame to encode.", nameof(frames));
         PixelBuffer buffer = frame.Current.Buffer;
-        if (Array.IndexOf(EncodableFormats, buffer.Format) < 0)
-        {
-            throw new ArgumentException(
-                $"PNG encodes {string.Join(", ", EncodableFormats)}, not {buffer.Format}.",
-                nameof(frames)
-            );
-        }
-
-        WriteImage(buffer, output, cancellationToken);
+        CheckFormat(buffer.Format, nameof(frames));
+        Delay(frame.Current.Delay, 0, nameof(frames));
+        PngForm form = PngImageWriter.Select(
+            [buffer],
+            png.ColorType,
+            png.BitDepth,
+            out PngPalette? palette,
+            out ushort[]? key,
+            "options",
+            cancellationToken
+        );
+        WriteImage([buffer], null, png.Metadata, form, palette, key, png.Interlace, output, cancellationToken);
 
         // Checked only now: the caller may reuse the first frame's buffer once the enumerator advances.
         if (frame.MoveNext())
-            throw new ArgumentException("PNG encodes a single frame.", nameof(frames));
+        {
+            throw new ArgumentException(
+                "The frames reported a count of 1 but held a second frame; the first was written as a still PNG.",
+                nameof(frames)
+            );
+        }
     }
 
-    // Today's encoder's filter choice, deflate level and 1 MiB IDAT split, so the bytes match it exactly.
-    private static void WriteImage(PixelBuffer buffer, Stream output, CancellationToken cancellationToken)
+    private static void CheckFormat(PixelFormat format, string paramName)
     {
-        PixelFormat format = buffer.Format;
-        bool wide = format.SampleType == SampleType.UInt16;
-        bool bgr = format.ChannelOrder == ChannelOrder.Bgr;
-        int width = buffer.Width;
-        int bpp = format.BytesPerPixel(0);
-        int rowBytes = format.MinStride(0, width);
+        if (Array.IndexOf(EncodableFormats, format) < 0)
+        {
+            throw new ArgumentException($"PNG encodes {string.Join(", ", EncodableFormats)}, not {format}.", paramName);
+        }
+    }
 
+    // Whole milliseconds, truncated, over 1000 while they fit in 16 bits, else whole seconds over 1.
+    private static (ushort Num, ushort Den) Delay(TimeSpan delay, int index, string paramName)
+    {
+        if (delay < TimeSpan.Zero)
+            throw new ArgumentException($"Frame {index}'s delay of {delay} is negative.", paramName);
+        long ms = delay.Ticks / TimeSpan.TicksPerMillisecond;
+        if (ms <= ushort.MaxValue)
+            return ((ushort)ms, 1000);
+        long seconds = delay.Ticks / TimeSpan.TicksPerSecond;
+        if (seconds > ushort.MaxValue)
+        {
+            throw new ArgumentException(
+                $"Frame {index}'s delay of {delay} is over the {ushort.MaxValue} seconds an APNG frame can hold.",
+                paramName
+            );
+        }
+        return ((ushort)seconds, 1);
+    }
+
+    // Each frame's delay and its region of the canvas, frame 0's being the whole image.
+    private sealed record EncodeAnimation((ushort Num, ushort Den)[] Delays, RectI[] Regions, int LoopCount);
+
+    // Today's filter choice, deflate level and 1 MiB IDAT split, so the input's own form writes today's bytes exactly.
+    // An animation writes frame 0 as the IDAT image and each later frame's changed region as fdAT, with dispose NONE
+    // and blend SOURCE, so each composited frame equals its input.
+    private static void WriteImage(
+        IReadOnlyList<PixelBuffer> frames,
+        EncodeAnimation? animation,
+        ImageMetadata? metadata,
+        PngForm form,
+        PngPalette? palette,
+        ushort[]? key,
+        bool interlace,
+        Stream output,
+        CancellationToken cancellationToken
+    )
+    {
+        PixelBuffer first = frames[0];
         output.Write(PngChunkReader.Signature);
         Span<byte> ihdr = stackalloc byte[13];
-        BinaryPrimitives.WriteInt32BigEndian(ihdr, width);
-        BinaryPrimitives.WriteInt32BigEndian(ihdr[4..], buffer.Height);
-        ihdr[8] = (byte)(wide ? 16 : 8);
-        ihdr[9] = (byte)PngColorType.Rgba;
+        BinaryPrimitives.WriteInt32BigEndian(ihdr, first.Width);
+        BinaryPrimitives.WriteInt32BigEndian(ihdr[4..], first.Height);
+        ihdr[8] = (byte)form.BitDepth;
+        ihdr[9] = (byte)form.ColorType;
+        ihdr[12] = interlace ? (byte)1 : (byte)0;
         WriteChunk(output, "IHDR"u8, ihdr);
-
-        byte[] rgba = CodecBuffers.Rent(rowBytes);
-        byte[] previous = CodecBuffers.Rent(rowBytes);
-        byte[] filtered = CodecBuffers.Rent(rowBytes + 1);
-        byte[] scratch = CodecBuffers.Rent(rowBytes);
-        try
+        if (animation is not null)
         {
-            Array.Clear(previous, 0, rowBytes);
-            using (var idat = new IdatStream(output))
-            using (var zlib = new ZLibStream(idat, CompressionLevel.Optimal, leaveOpen: true))
+            Span<byte> actl = stackalloc byte[8];
+            BinaryPrimitives.WriteInt32BigEndian(actl, frames.Count);
+            BinaryPrimitives.WriteInt32BigEndian(actl[4..], animation.LoopCount);
+            WriteChunk(output, "acTL"u8, actl);
+        }
+        WriteMetadata(output, metadata, first.Orientation);
+        if (palette is not null)
+        {
+            var plte = new byte[palette.Entries.Length * 3];
+            for (int i = 0; i < palette.Entries.Length; i++)
             {
-                for (int y = 0; y < buffer.Height; y++)
-                {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    ToPngOrder(buffer.GetRow(0, y), rgba.AsSpan(0, rowBytes), wide, bgr);
-                    PngFilters.FilterBest(
-                        rgba.AsSpan(0, rowBytes),
-                        previous.AsSpan(0, rowBytes),
-                        bpp,
-                        filtered.AsSpan(0, rowBytes + 1),
-                        scratch.AsSpan(0, rowBytes)
-                    );
-                    zlib.Write(filtered, 0, rowBytes + 1);
-                    (rgba, previous) = (previous, rgba);
-                }
+                uint entry = palette.Entries[i];
+                plte[i * 3] = (byte)(entry >> 24);
+                plte[(i * 3) + 1] = (byte)(entry >> 16);
+                plte[(i * 3) + 2] = (byte)(entry >> 8);
+            }
+            WriteChunk(output, "PLTE"u8, plte);
+            if (palette.TransparentCount > 0)
+            {
+                var alpha = new byte[palette.TransparentCount];
+                for (int i = 0; i < alpha.Length; i++)
+                    alpha[i] = (byte)palette.Entries[i];
+                WriteChunk(output, "tRNS"u8, alpha);
             }
         }
-        finally
+        if (form.Key)
+            WriteChunk(output, "tRNS"u8, PngImageWriter.KeyChunk(form, key!, PngImageWriter.SampleDepth(first.Format)));
+
+        var writer = new PngImageWriter(form, first.Format, palette);
+        int sequence = 0;
+        for (int i = 0; i < frames.Count; i++)
         {
-            CodecBuffers.Return(rgba);
-            CodecBuffers.Return(previous);
-            CodecBuffers.Return(filtered);
-            CodecBuffers.Return(scratch);
+            if (animation is not null)
+                WriteFctl(output, sequence++, animation.Regions[i], animation.Delays[i]);
+            if (i == 0)
+            {
+                using var idat = new IdatStream(output);
+                using var zlib = new ZLibStream(idat, CompressionLevel.Optimal, leaveOpen: true);
+                writer.Write(first, zlib, interlace, cancellationToken);
+            }
+            else
+            {
+                using PixelBuffer region = PngFrameBuffer.Crop(frames[i], animation!.Regions[i]);
+                using var fdat = new IdatStream(output, () => sequence++);
+                using var zlib = new ZLibStream(fdat, CompressionLevel.Optimal, leaveOpen: true);
+                writer.Write(region, zlib, interlace, cancellationToken);
+            }
         }
         WriteChunk(output, "IEND"u8, []);
     }
 
-    // Host-order samples in R, G, B, A or B, G, R, A; big-endian R, G, B, A out.
-    private static void ToPngOrder(ReadOnlySpan<byte> source, Span<byte> destination, bool wide, bool bgr)
+    // Written in this order: iCCP, eXIf stamped with frame 0's orientation, then the XMP iTXt, uncompressed.
+    private static void WriteMetadata(Stream output, ImageMetadata? metadata, int orientation)
     {
-        int sampleBytes = wide ? 2 : 1;
-        int pixelBytes = 4 * sampleBytes;
-        for (int i = 0; i < source.Length; i += pixelBytes)
+        if (metadata?.IccProfile is { } icc)
         {
-            for (int channel = 0; channel < 4; channel++)
-            {
-                int from = bgr && channel < 3 ? 2 - channel : channel;
-                int s = i + (from * sampleBytes);
-                int d = i + (channel * sampleBytes);
-                if (wide)
-                    BinaryPrimitives.WriteUInt16BigEndian(destination[d..], BitConverter.ToUInt16(source[s..]));
-                else
-                    destination[d] = source[s];
-            }
+            using var body = new MemoryStream();
+            body.Write("ICC Profile\0\0"u8);
+            using (var zlib = new ZLibStream(body, CompressionLevel.Optimal, leaveOpen: true))
+                zlib.Write(icc);
+            WriteChunk(output, "iCCP"u8, body.GetBuffer().AsSpan(0, (int)body.Length));
         }
+        if (ExifOrientation.Stamp(metadata?.Exif, orientation) is { Length: > 0 } exif)
+            WriteChunk(output, "eXIf"u8, exif);
+        if (metadata?.Xmp is { } xmp)
+        {
+            // Keyword, then compression flag and method 0, an empty language tag and an empty translated keyword.
+            WriteChunk(output, "iTXt"u8, [.. XmpKeyword, 0, 0, 0, 0, 0, .. xmp]);
+        }
+    }
+
+    private static ReadOnlySpan<byte> XmpKeyword => "XML:com.adobe.xmp"u8;
+
+    private static void WriteFctl(Stream output, int sequence, RectI region, (ushort Num, ushort Den) delay)
+    {
+        Span<byte> fctl = stackalloc byte[26];
+        BinaryPrimitives.WriteInt32BigEndian(fctl, sequence);
+        BinaryPrimitives.WriteInt32BigEndian(fctl[4..], region.Width);
+        BinaryPrimitives.WriteInt32BigEndian(fctl[8..], region.Height);
+        BinaryPrimitives.WriteInt32BigEndian(fctl[12..], region.X);
+        BinaryPrimitives.WriteInt32BigEndian(fctl[16..], region.Y);
+        BinaryPrimitives.WriteUInt16BigEndian(fctl[20..], delay.Num);
+        BinaryPrimitives.WriteUInt16BigEndian(fctl[22..], delay.Den);
+        // fctl[24] dispose NONE and fctl[25] blend SOURCE are both 0.
+        WriteChunk(output, "fcTL"u8, fctl);
     }
 
     private static void WriteChunk(Stream output, ReadOnlySpan<byte> type, ReadOnlySpan<byte> data)
@@ -248,21 +501,46 @@ public sealed class PngCodec : IImageCodec
     // A region's rows end at its bottom edge, so a non-interlaced decode inflates no band past the one holding it.
     private static int LastRow(RectI? region, int height) => region is { } r ? Math.Clamp(r.Bottom, 0, height) : height;
 
-    private static ImageInfo Describe(PngFile png) =>
+    internal static ImageInfo Describe(PngFile png) =>
         new()
         {
             FormatId = Info.Id,
             Width = png.Header.Width,
             Height = png.Header.Height,
-            PixelFormat = PngNativeRows.NativeFormat(png.Header, png.Transparency),
+            PixelFormat = png.Animation is null
+                ? PngNativeRows.NativeFormat(png.Header, png.Transparency)
+                : CanvasFormat(PngNativeRows.NativeFormat(png.Header, png.Transparency)),
             BitsPerSample = png.Header.BitDepth,
-            FrameCount = 1,
+            FrameCount = png.Animation?.NumFrames ?? 1,
+            Animation = png.Animation is { } animation
+                ? new AnimationInfo
+                {
+                    LoopCount = animation.NumPlays,
+                    FrameDelays =
+                    [
+                        .. animation.Frames.Select(f => TimeSpan.FromTicks(AnimationInfo.TicksFrom(f.DelayNum, f.DelayDen))),
+                    ],
+                }
+                : null,
+            Warnings = png.AnimationWarning is { } warning ? [warning] : [],
+            Orientation = Orientation(png),
             IccProfile = png.IccProfile,
             Exif = png.Exif,
             Xmp = png.Xmp,
         };
 
-    private static void DecodeSequential(
+    internal static int Orientation(PngFile png) => png.Exif is null ? 1 : ExifOrientation.Read(png.Exif);
+
+    // An animation composites onto a canvas with alpha at the file's depth, since a frame's transparent pixels can
+    // leave any canvas pixel transparent.
+    internal static PixelFormat CanvasFormat(PixelFormat native) =>
+        native == PixelFormat.Gray8 ? PixelFormat.GrayAlpha8
+        : native == PixelFormat.Gray16 ? PixelFormat.GrayAlpha16
+        : native == PixelFormat.Rgb8 ? PixelFormat.Rgba8
+        : native == PixelFormat.Rgb16 ? PixelFormat.Rgba16
+        : native;
+
+    internal static void DecodeSequential(
         Stream zlib,
         PngHeader header,
         PngNativeRows rows,
@@ -312,7 +590,7 @@ public sealed class PngCodec : IImageCodec
     // one row tall has no pass 7, and the same loop flushes the even rows on their own. The even-row buffer
     // is allocated whole, so Decode refuses a header that declares far more rows than the compressed data could
     // ever hold before it gets here.
-    private static void DecodeInterlaced(
+    internal static void DecodeInterlaced(
         Stream zlib,
         PngHeader header,
         PngNativeRows rows,
@@ -395,7 +673,7 @@ public sealed class PngCodec : IImageCodec
         }
     }
 
-    private static long InterlacedRawBytes(PngHeader header)
+    internal static long InterlacedRawBytes(PngHeader header)
     {
         long total = 0;
         foreach (var (x0, y0, dx, dy) in Adam7)
@@ -409,9 +687,11 @@ public sealed class PngCodec : IImageCodec
     }
 
     // The IDAT payloads in file order, read through ReadAt as the one zlib stream they form together.
-    private sealed class ImageDataStream(IByteSource source, IReadOnlyList<(long Offset, int Length)> segments) : Stream
+    internal sealed class ImageDataStream(IByteSource source, IEnumerable<(long Offset, int Length)> segments) : Stream
     {
-        private int _segment;
+        private readonly IEnumerator<(long Offset, int Length)> _segments = segments.GetEnumerator();
+        private bool _started;
+        private bool _done;
         private int _offset;
 
         public override bool CanRead => true;
@@ -427,13 +707,19 @@ public sealed class PngCodec : IImageCodec
 
         public override int Read(Span<byte> buffer)
         {
-            while (_segment < segments.Count)
+            while (!_done)
             {
-                var (offset, length) = segments[_segment];
+                if (!_started)
+                {
+                    _started = true;
+                    _done = !_segments.MoveNext();
+                    continue;
+                }
+                var (offset, length) = _segments.Current;
                 int remaining = length - _offset;
                 if (remaining == 0)
                 {
-                    _segment++;
+                    _done = !_segments.MoveNext();
                     _offset = 0;
                     continue;
                 }
@@ -448,6 +734,13 @@ public sealed class PngCodec : IImageCodec
 
         public override int Read(byte[] buffer, int offset, int count) => Read(buffer.AsSpan(offset, count));
 
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+                _segments.Dispose();
+            base.Dispose(disposing);
+        }
+
         public override void Flush() { }
 
         public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
@@ -457,10 +750,18 @@ public sealed class PngCodec : IImageCodec
         public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
 
-    // Gathers the zlib stream into IDAT chunks of IdatChunkBytes, the last one shorter, written as each fills.
-    private sealed class IdatStream(Stream output) : Stream
+    // Decode delivers only the requested frame, the one frame the decoder begins.
+    private sealed class OneFrameSink(IPixelSink sink) : IFrameSink
     {
-        private readonly byte[] _buffer = CodecBuffers.Rent(IdatChunkBytes);
+        public IPixelSink BeginFrame(int index, TimeSpan delay) => sink;
+    }
+
+    // Gathers the zlib stream into IDAT chunks of IdatChunkBytes, the last one shorter, written as each fills; with a
+    // sequence source, into fdAT chunks of as much data, each led by its sequence number.
+    private sealed class IdatStream(Stream output, Func<int>? nextSequence = null) : Stream
+    {
+        private readonly int _prefix = nextSequence is null ? 0 : 4;
+        private readonly byte[] _buffer = CodecBuffers.Rent(IdatChunkBytes + (nextSequence is null ? 0 : 4));
         private int _length;
         private bool _disposed;
 
@@ -480,7 +781,7 @@ public sealed class PngCodec : IImageCodec
             while (!buffer.IsEmpty)
             {
                 int n = Math.Min(IdatChunkBytes - _length, buffer.Length);
-                buffer[..n].CopyTo(_buffer.AsSpan(_length));
+                buffer[..n].CopyTo(_buffer.AsSpan(_prefix + _length));
                 _length += n;
                 buffer = buffer[n..];
                 if (_length == IdatChunkBytes)
@@ -512,7 +813,15 @@ public sealed class PngCodec : IImageCodec
 
         private void Emit()
         {
-            WriteChunk(output, "IDAT"u8, _buffer.AsSpan(0, _length));
+            if (nextSequence is null)
+            {
+                WriteChunk(output, "IDAT"u8, _buffer.AsSpan(0, _length));
+            }
+            else
+            {
+                BinaryPrimitives.WriteInt32BigEndian(_buffer, nextSequence());
+                WriteChunk(output, "fdAT"u8, _buffer.AsSpan(0, _prefix + _length));
+            }
             _length = 0;
         }
     }

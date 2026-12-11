@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using System.Numerics;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Resampling;
 using Darkraise.Imaging.Selections.Commands;
 using Darkraise.Imaging.Tiles;
 using Darkraise.Imaging.Transforms;
@@ -185,7 +186,7 @@ internal sealed class TransformSelectionCommitCommand(Matrix3x2D matrix) : Docum
             );
 
         var canvasRect = new RectI(0, 0, ctx.Revision.CanvasSize.Width, ctx.Revision.CanvasSize.Height);
-        var moved = Resampler.Resample(
+        var moved = TileResampler.Resample(
             active.Mask.Surface,
             TransformModel.Affine(matrix),
             ResampleFilter.Bilinear,

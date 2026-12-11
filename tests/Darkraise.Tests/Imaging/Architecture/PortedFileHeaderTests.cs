@@ -15,7 +15,27 @@ public sealed class PortedFileHeaderTests
 
     private const string Rfc6386 = "https://www.rfc-editor.org/rfc/rfc6386";
 
-    private static readonly (string Path, string Origin, string Version)[] Ported =
+    private const string Apngdis = "https://downloads.sourceforge.net/project/apngdis/2.9/apngdis-2.9-src.zip";
+
+    private const string LibWebPTag = "v1.6.0";
+
+    private const string LibWebP = "https://github.com/webmproject/libwebp/blob/" + LibWebPTag + "/src/";
+
+    private const string OptimizedRoutinesTag = "v26.07";
+
+    private const string OptimizedRoutines =
+        "https://github.com/ARM-software/optimized-routines/blob/" + OptimizedRoutinesTag + "/math/";
+
+    private const string WuQuantizer =
+        "https://github.com/erich666/GraphicsGems/blob/aed3c42de96bb34c6ed5d517040a86c93ff9e5f1/gemsii/quantizer.c";
+
+    private const string QoiCommit = "ffb2d2cb74a1de60819b21b939f7209aa53e91c1";
+
+    private const string Qoi = "https://github.com/phoboslab/qoi/blob/" + QoiCommit + "/qoi.h";
+
+    private const string LittleCms = "https://github.com/mm2/Little-CMS/blob/lcms2.19.1/src/";
+
+    internal static readonly (string Path, string Origin, string Version)[] Ported =
     [
         ("IO/Compression/QmDecoder.cs", LibjpegTurbo + "jdarith.c", LibjpegTurboTag),
         ("Imaging/Codecs/Dct/JpegIdct.cs", LibjpegTurbo + "jidctint.c", LibjpegTurboTag),
@@ -29,6 +49,49 @@ public sealed class PortedFileHeaderTests
         ("Imaging/Pixels/JpegResample.Vector.cs", LibjpegTurbo + "jdsample.c", LibjpegTurboTag),
         ("IO/Compression/BoolDecoder.cs", Rfc6386, "RFC 6386 (November 2011)"),
         ("IO/Compression/BoolEncoder.cs", Rfc6386, "RFC 6386 (November 2011)"),
+        ("IO/Compression/BoolEncoder.LibWebP.cs", LibWebP + "utils/bit_writer_utils.c", "libwebp 1.6.0"),
+        ("IO/Compression/HuffmanCodeBuilder.LibWebP.cs", LibWebP + "utils/huffman_encode_utils.c", "libwebp 1.6.0"),
+        ("Imaging/Codecs/Png/ApngCompositor.cs", Apngdis, "2.9"),
+        ("Imaging/Codecs/Gif/GifWuQuantizer.cs", WuQuantizer, "Wu's quantizer v. 2 (Graphics Gems II, 1991)"),
+        ("Imaging/Codecs/Qoi/QoiCodec.cs", Qoi, QoiCommit),
+        ("Imaging/Codecs/WebP/Vp8LDecoder.cs", LibWebP + "dec/vp8l_dec.c", "libwebp 1.6.0"),
+        ("Imaging/Codecs/WebP/Vp8LBitWriter.cs", LibWebP + "utils/bit_writer_utils.c", "libwebp 1.6.0"),
+        ("Imaging/Codecs/WebP/Vp8LEncoder.cs", LibWebP + "enc/vp8l_enc.c", "libwebp 1.6.0"),
+        ("Imaging/Codecs/WebP/Vp8LBackwardRefs.cs", LibWebP + "enc/backward_references_enc.c", "libwebp 1.6.0"),
+        ("Imaging/Codecs/WebP/Vp8LHistogram.cs", LibWebP + "enc/histogram_enc.c", "libwebp 1.6.0"),
+        ("Imaging/Codecs/WebP/WebPSimpleWriter.cs", LibWebP + "enc/vp8l_enc.c", "libwebp 1.6.0"),
+        ("Imaging/Codecs/WebP/Vp8LPredictorEncoder.cs", LibWebP + "enc/predictor_enc.c", "libwebp 1.6.0"),
+        ("Imaging/Codecs/WebP/Vp8LPalette.cs", LibWebP + "utils/palette.c", "libwebp 1.6.0"),
+        ("Imaging/Codecs/WebP/WebPPicture.cs", LibWebP + "enc/picture_csp_enc.c", "libwebp 1.6.0"),
+        ("Imaging/Codecs/WebP/Vp8EncContext.cs", LibWebP + "enc/webp_enc.c", "libwebp 1.6.0"),
+        ("Imaging/Codecs/WebP/Vp8EncIterator.cs", LibWebP + "enc/iterator_enc.c", "libwebp 1.6.0"),
+        ("Imaging/Codecs/WebP/Vp8EncAnalysis.cs", LibWebP + "enc/analysis_enc.c", "libwebp 1.6.0"),
+        ("Imaging/Codecs/WebP/Vp8EncQuant.cs", LibWebP + "enc/quant_enc.c", "libwebp 1.6.0"),
+        ("Imaging/Codecs/WebP/Vp8EncDsp.cs", LibWebP + "dsp/enc.c", "libwebp 1.6.0"),
+        ("Imaging/Codecs/WebP/Vp8EncFrame.cs", LibWebP + "enc/frame_enc.c", "libwebp 1.6.0"),
+        ("Imaging/Codecs/WebP/Vp8EncTokens.cs", LibWebP + "enc/token_enc.c", "libwebp 1.6.0"),
+        ("Imaging/Codecs/WebP/Vp8EncFilter.cs", LibWebP + "enc/filter_enc.c", "libwebp 1.6.0"),
+        ("Imaging/Codecs/WebP/Vp8Encoder.cs", LibWebP + "enc/syntax_enc.c", "libwebp 1.6.0"),
+        ("Imaging/Codecs/WebP/WebPAlphaEncoder.cs", LibWebP + "enc/alpha_enc.c", "libwebp 1.6.0"),
+        ("Imaging/Codecs/WebP/WebPMuxWriter.cs", LibWebP + "mux/muxedit.c", "libwebp 1.6.0"),
+        ("Imaging/Codecs/WebP/WebPAnimEncoder.cs", LibWebP + "mux/anim_encode.c", "libwebp 1.6.0"),
+        ("Imaging/Codecs/WebP/Vp8LTransforms.cs", LibWebP + "dsp/lossless.c", "libwebp 1.6.0"),
+        ("Imaging/Codecs/WebP/Vp8Decoder.cs", LibWebP + "dec/vp8_dec.c", "libwebp 1.6.0"),
+        ("Imaging/Codecs/WebP/Vp8Tables.cs", LibWebP + "dec/tree_dec.c", "libwebp 1.6.0"),
+        ("Imaging/Codecs/WebP/Vp8Dsp.cs", LibWebP + "dsp/dec.c", "libwebp 1.6.0"),
+        ("Imaging/Codecs/WebP/Vp8Dsp.Vector.cs", LibWebP + "dsp/dec.c", "libwebp 1.6.0"),
+        ("Imaging/Codecs/WebP/Vp8Frame.cs", LibWebP + "dec/frame_dec.c", "libwebp 1.6.0"),
+        ("Imaging/Codecs/WebP/Vp8Upsampler.cs", LibWebP + "dsp/upsampling.c", "libwebp 1.6.0"),
+        ("Imaging/Codecs/WebP/Vp8Upsampler.Vector.cs", LibWebP + "dsp/upsampling.c", "libwebp 1.6.0"),
+        ("Imaging/Codecs/WebP/WebPAlphaDecoder.cs", LibWebP + "dec/alpha_dec.c", "libwebp 1.6.0"),
+        ("Imaging/Codecs/WebP/WebPCompositor.cs", LibWebP + "demux/anim_decode.c", "libwebp 1.6.0"),
+        ("Imaging/Codecs/WebP/WebPMath.cs", OptimizedRoutines + "exp.c", "optimized-routines " + OptimizedRoutinesTag),
+        ("Imaging/Codecs/WebP/WebPMathData.cs", OptimizedRoutines + "exp_data.c", "optimized-routines " + OptimizedRoutinesTag),
+        ("Imaging/Color/Icc/IccLut.cs", LittleCms + "cmsintrp.c", "Little CMS 2.19.1"),
+        ("Imaging/Color/Icc/IccPipeline.cs", LittleCms + "cmslut.c", "Little CMS 2.19.1"),
+        ("Imaging/Color/Icc/IccLink.cs", LittleCms + "cmscnvrt.c", "Little CMS 2.19.1"),
+        ("Imaging/Color/Icc/IccBlackPoint.cs", LittleCms + "cmssamp.c", "Little CMS 2.19.1"),
+        ("Imaging/Color/Icc/IccPcs.cs", LittleCms + "cmspcs.c", "Little CMS 2.19.1"),
     ];
 
     private const string OriginPrefix = "// Origin: ";

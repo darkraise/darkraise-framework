@@ -33,6 +33,7 @@ DATA_OPTIONS = {
     "driver.list": {"rows": 1000, "queries": 20},
     "driver.insert": {"batch": 100, "batches": 10},
 }
+JPEG_ROWS = ["jpeg.decode", "jpeg.decode.progressive", "jpeg.decode.scaled8", "jpeg.encode", "jpeg.encode.progressive"]
 BENCH_PROJECT = os.path.join(ROOT, "tests", "Darkraise.Benchmarks", "Darkraise.Benchmarks.csproj")
 
 SPEC_TABLE = {
@@ -286,14 +287,18 @@ class RowTableTests(unittest.TestCase):
             self.assertIn(service, services)
         self.assertEqual(table["natives"]["efcore"]["source"], "tools/benchmarks/efcore/EfCoreBench.csproj")
         self.assertEqual(table["natives"]["efcore"]["tools"], [])
-        data = table["rows"][2:]
+        self.assertEqual([row["id"] for row in table["rows"] if row["native"] == "jpeg"], JPEG_ROWS)
+        self.assertEqual([row["id"] for row in table["rows"][2:7]], JPEG_ROWS)
+        data = [row for row in table["rows"] if row["id"].startswith("data.")]
         self.assertEqual([row["id"] for row in data], [f"data.{p}.{op}" for p in DATA_PROVIDERS for op in DATA_OPTIONS])
         for row in data:
             provider, operation = row["id"].split(".", 2)[1:]
             self.assertEqual(row, {"id": row["id"], "corpus": None, "native": "efcore", "operation": operation,
                                    "compare": "exact", "options": DATA_OPTIONS[operation],
                                    "bar": 0.5 if operation == "orm.coldstart" else 1.2, "gated": False,
-                                   "provider": provider, "managed": "pending"})
+                                   "provider": provider,
+                                   **({} if row["id"].startswith(("data.postgres.driver.", "data.postgres.orm.", "data.mysql.driver."))
+                                      else {"managed": "pending"})})
 
     def test_table_rejects_bad_data_rows(self):
         module = load_run_module()
@@ -354,7 +359,9 @@ class SelectionTests(unittest.TestCase):
         proc = self.plan()
         self.assertEqual(
             (proc.returncode, proc.stdout),
-            (0, "corpora: benchmark.png\nservices: mysql-8.4 postgres-18 sqlserver-2022\n"),
+            (0, "corpora: benchmark.colour benchmark.gif benchmark.jpeg benchmark.png benchmark.resample "
+                "benchmark.simple benchmark.webp\n"
+                "services: mysql-8.4 postgres-18 sqlserver-2022\n"),
             proc.stderr,
         )
 
@@ -363,7 +370,8 @@ class SelectionTests(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertEqual(
             proc.stdout.strip(),
-            "cc=gcc pkg-config=pkg-config pkg:libpng=libpng-dev clang pkg:zlib=zlib1g-dev python3 git-lfs taskset=util-linux",
+            "cc=gcc pkg-config=pkg-config pkg:libpng=libpng-dev cmake nasm clang pkg:zlib=zlib1g-dev python3 git-lfs "
+            "taskset=util-linux",
         )
         fixture = Fixture(self)
         fixture.table["natives"]["other"] = {"source": "x.c", "build": "true", "tools": ["cc=gcc", "make"]}
@@ -371,6 +379,136 @@ class SelectionTests(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertEqual(proc.stdout.split().count("cc=gcc"), 1, proc.stdout)
         self.assertIn("make", proc.stdout.split())
+
+
+WEBP_ROWS = ["webp.decode.lossy", "webp.decode.lossless", "webp.decode.alpha", "webp.decode.anim", "webp.encode.lossy",
+             "webp.encode.lossless"]
+WEBP_ENCODE_SOURCE = os.path.join(ROOT, "tests", "assets", "verification", "conformance", "webp-encode", "source.json")
+BENCH_README = os.path.join(ROOT, "tests", "Darkraise.Benchmarks", "README.md")
+
+
+class WebPBenchTests(unittest.TestCase):
+    @staticmethod
+    def load():
+        with open(REAL_TABLE, encoding="utf-8") as f:
+            table = json.load(f)
+        with open(WEBP_ENCODE_SOURCE, encoding="utf-8") as f:
+            source = json.load(f)
+        return table, source
+
+    @staticmethod
+    def encode_native(source):
+        return "webp" if source["simdOnMatches"] else "webp-simd-off"
+
+    def test_webp_native_build(self):
+        table, source = self.load()
+        native = table["natives"]["webp"]
+        self.assertEqual(native["source"], "tools/benchmarks/webp_bench.c")
+        build = native["build"]
+        libraries = {entry["name"]: entry for entry in source["sources"] if entry["kind"] == "library"}
+        for name in ("libwebp", "optimized-routines"):
+            with self.subTest(name):
+                self.assertIn(libraries[name]["url"], build)
+                self.assertRegex(build, re.escape(libraries[name]["sha256"]) + r'  [^|]*\| sha256sum -c')
+        for flag in source["notes"]["simdOffFlags"]:
+            self.assertNotIn(flag, build)
+        self.assertNotIn("-march", build)
+        maths = [part for part in re.split(r"&&|;", build) if '"$m/$f"' in part]
+        self.assertEqual(len(maths), 1, build)
+        self.assertIn("-ffp-contract=off", maths[0])
+        self.assertIn("{source}", build)
+        self.assertIn("{out}", build)
+        with open(BENCH_README, encoding="utf-8") as f:
+            readme = f.read()
+        self.assertIn("simdOnMatches", readme)
+        encodes = [row for row in table["rows"] if row["id"].startswith("webp.encode.")]
+        self.assertEqual({row["native"] for row in encodes}, {self.encode_native(source)})
+        if not source["simdOnMatches"]:
+            off = table["natives"]["webp-simd-off"]["build"]
+            for flag in source["notes"]["simdOffFlags"]:
+                self.assertIn(flag, off)
+            self.assertIn("webp-simd-off", readme)
+
+    def test_webp_rows_plan(self):
+        table, source = self.load()
+        module = load_run_module()
+        ids = [row["id"] for row in table["rows"]]
+        self.assertEqual(module.select_rows(ids, "webp.*"), WEBP_ROWS)
+        for row in table["rows"]:
+            if row["id"] in WEBP_ROWS:
+                encode = row["id"].startswith("webp.encode.")
+                self.assertEqual(row["native"], self.encode_native(source) if encode else "webp")
+        proc = subprocess.run([sys.executable, RUN, "--plan", "--rows", "webp.*"], capture_output=True, text=True,
+                              timeout=120)
+        self.assertEqual((proc.returncode, proc.stdout), (0, "corpora: benchmark.webp\nservices: \n"), proc.stderr)
+
+
+SIMPLE_ROWS = ["bmp.decode", "bmp.encode", "tga.decode", "tga.encode", "pnm.decode", "pnm.encode", "qoi.decode",
+               "qoi.encode"]
+CONFORMANCE = os.path.join(ROOT, "tests", "assets", "verification", "conformance")
+
+
+class SimpleBenchTests(unittest.TestCase):
+    @staticmethod
+    def load():
+        with open(REAL_TABLE, encoding="utf-8") as f:
+            return json.load(f)
+
+    def test_simple_native_build(self):
+        native = self.load()["natives"]["simple"]
+        self.assertEqual(native["source"], "tools/benchmarks/simple_bench.c")
+        self.assertEqual(native["tools"], ["cc=gcc"])
+        self.assertNotIn("lossy", native)
+        build = native["build"]
+        pinned = []
+        for corpus in ("bmp", "tga", "pnm", "qoi"):
+            with open(os.path.join(CONFORMANCE, corpus, "source.json"), encoding="utf-8") as f:
+                sources = json.load(f)["sources"]
+            self.assertTrue(sources, corpus)
+            for entry in sources:
+                with self.subTest(entry["name"]):
+                    self.assertIn(entry["url"], build)
+                    self.assertRegex(build, re.escape(entry["sha256"]) + r'  [^|]*\| sha256sum -c')
+                    pinned.append(entry["name"])
+        self.assertEqual(sorted(pinned), ["libnsbmp", "netpbm", "qoi.h", "stb_image.h", "stb_image_write.h"])
+        self.assertNotIn("-march", build)
+        self.assertIn("{source}", build)
+        self.assertIn("{out}", build)
+
+    def test_simple_rows_plan(self):
+        table = self.load()
+        module = load_run_module()
+        ids = [row["id"] for row in table["rows"]]
+        self.assertEqual(module.select_rows(ids, "bmp.*,tga.*,pnm.*,qoi.*"), SIMPLE_ROWS)
+        for row in table["rows"]:
+            if row["id"] in SIMPLE_ROWS:
+                with self.subTest(row["id"]):
+                    self.assertEqual((row["native"], row["corpus"]), ("simple", "benchmark.simple"))
+        proc = subprocess.run([sys.executable, RUN, "--plan", "--rows", "bmp.*,tga.*,pnm.*,qoi.*"], capture_output=True,
+                              text=True, timeout=120)
+        self.assertEqual((proc.returncode, proc.stdout), (0, "corpora: benchmark.simple\nservices: \n"), proc.stderr)
+
+    def test_byte_checksum_rows_skip_the_pixel_check(self):
+        module = load_run_module()
+        table = {"natives": {"n": {"source": "n.c", "build": "true"}}}
+
+        def rows(options):
+            def row(row_id, operation, checksum, row_options):
+                spec = {"id": row_id, "corpus": "c", "native": "n", "operation": operation, "options": row_options}
+                return {"id": row_id, "spec": spec, "error": None, "results": {"managed": [{"checksum": checksum}]}}
+            return [row("x.decode", "decode", "a", {}), row("x.encode", "encode", "b", options)]
+
+        with contextlib.redirect_stdout(io.StringIO()):
+            pixels = rows({})
+            module.check_encodes(table, pixels)
+            bytes_checked = rows({"checksum": "bytes"})
+            module.check_encodes(table, bytes_checked)
+            other = rows({"checksum": "pixels"})
+            module.check_encodes(table, other)
+        self.assertEqual(pixels[1]["error"], "encode checksum b differs from the decode checksum a")
+        self.assertIsNone(pixels[0]["error"])
+        self.assertIsNone(bytes_checked[1]["error"])
+        self.assertEqual(other[1]["error"], "encode checksum b differs from the decode checksum a")
 
 
 class PreflightTests(unittest.TestCase):
@@ -636,8 +774,22 @@ class ChecksTests(unittest.TestCase):
         proc = fixture.run()
         self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
         row = fixture.row(fixture.report(), "png.decode")
-        self.assertEqual(row["error"], "checksum differs: managed 1111111111111111, native 2222222222222222")
+        self.assertEqual(row["error"], "checksum mismatch: managed 1111111111111111, native 2222222222222222")
         self.assertIsNone(row["ratio"])
+
+    def test_exact_rows_compare_timed_checksums(self):
+        # Each side reports the checksum of its last timed pass's own output; an exact row needs the two to agree.
+        for native, error in (("ab", "checksum mismatch: managed aa, native ab"), ("aa", None)):
+            with self.subTest(native=native):
+                fixture = Fixture(self)
+                fixture.config["managed"] = {"png.decode": {"checksum": "aa"}}
+                fixture.config["native"] = {"decode": {"checksum": native}}
+                proc = fixture.run("--rows", "png.decode")
+                self.assertEqual(proc.returncode, 1 if error else 0, proc.stdout + proc.stderr)
+                row = fixture.row(fixture.report(), "png.decode")
+                self.assertEqual(row["error"], error)
+                if error is None:
+                    self.assertEqual(row["checksum"], "aa")
 
     def test_encode_checksum_differs_from_decode(self):
         fixture = Fixture(self)
@@ -650,6 +802,40 @@ class ChecksTests(unittest.TestCase):
         self.assertEqual(encode["error"], "encode checksum 3333333333333333 differs from the decode checksum 1111111111111111")
         self.assertIsNone(encode["ratio"])
         self.assertIsNone(fixture.row(report, "png.decode")["error"])
+
+    def test_lossy_native_skips_the_round_trip_check(self):
+        fixture = Fixture(self)
+        fixture.table["natives"]["png"]["lossy"] = True
+        fixture.config["managed"] = {"png.encode": {"checksum": "3333333333333333"}}
+        fixture.config["native"] = {"encode": {"checksum": "3333333333333333"}}
+        proc = fixture.run()
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIsNone(fixture.row(fixture.report(), "png.encode")["error"])
+        fixture = Fixture(self)
+        fixture.table["natives"]["png"]["lossy"] = "yes"
+        proc = fixture.run()
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        self.assertEqual(fixture.report()["errors"], ["cannot read the table: native png lossy must be true or false"])
+
+    def test_a_dotted_encode_operation_is_an_encode_row(self):
+        def fixture_with_row(sizes):
+            fixture = Fixture(self)
+            fixture.table["rows"].append(dict(fixture.table["rows"][1], id="png.encode.progressive",
+                                              operation="encode.progressive"))
+            fixture.config["list"].append("png.encode.progressive")
+            if sizes:
+                fixture.config["managed"] = {"png.encode.progressive": {"bytesOut": [30, 30]}}
+                fixture.config["native"] = {"encode.progressive": {"bytesOut": [20, 40]}}
+            proc = fixture.run("--rows", "png.encode.progressive")
+            return proc, fixture.row(fixture.report(), "png.encode.progressive")
+
+        proc, row = fixture_with_row(sizes=False)
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        self.assertTrue(row["error"].startswith("managed returned an invalid bytesOut"), row["error"])
+        proc, row = fixture_with_row(sizes=True)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertEqual(row["sizeRatio"], 1.0)
+        self.assertEqual(row["bytesOut"], {"managed": [30, 30], "native": [20, 40]})
 
     def test_malformed_results_and_corpus_fail_the_row_and_keep_the_report(self):
         with self.subTest("no checksum"):
@@ -682,7 +868,8 @@ class ChecksTests(unittest.TestCase):
         proc = fixture.run("--rounds", "2", "--rows", "png.decode")
         self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
         row = fixture.row(fixture.report(), "png.decode")
-        self.assertEqual(row["error"], "managed checksums differ between rounds: 1111111111111111, 2222222222222222")
+        self.assertEqual(row["error"],
+                         "managed checksums differ between rounds 1 and 2: 1111111111111111, 2222222222222222")
         self.assertIsNone(row["ratio"])
 
     def test_not_aot(self):
@@ -725,6 +912,36 @@ class ChecksTests(unittest.TestCase):
                     stdout = proc.stdout.splitlines()
                     self.assertIn("::error::png.decode managed: managed process exited 3", stdout)
                     self.assertIn("::error::line 25", stdout)
+
+
+class CompareModeTests(unittest.TestCase):
+    def run_row(self, compare, managed, native):
+        fixture = Fixture(self)
+        fixture.table["rows"][0]["compare"] = compare
+        fixture.config["managed"] = {"png.decode": {"checksum": managed}}
+        fixture.config["native"] = {"decode": {"checksum": native}}
+        proc = fixture.run("--rounds", "3", "--rows", "png.decode")
+        return proc, fixture.row(fixture.report(), "png.decode")
+
+    def test_self_mode(self):
+        proc, row = self.run_row("self", ["aa", "aa", "aa"], ["bb", "bb", "bb"])
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIsNone(row["error"])
+        self.assertEqual(row["compare"], "self")
+        self.assertIsNotNone(row["ratio"])
+
+        proc, row = self.run_row("self", ["aa", "aa", "cc"], ["bb", "bb", "bb"])
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        self.assertEqual(row["error"], "managed checksums differ between rounds 1 and 3: aa, cc")
+        self.assertIsNone(row["ratio"])
+
+        proc, row = self.run_row("exact", ["aa", "aa", "aa"], ["bb", "bb", "bb"])
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        self.assertEqual(row["error"], "checksum mismatch: managed aa, native bb")
+
+        proc, row = self.run_row("tolerance", ["aa", "aa", "aa"], ["aa", "aa", "aa"])
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        self.assertEqual(row["error"], "compare mode tolerance is not implemented")
 
 
 class GatingTests(unittest.TestCase):
@@ -1214,7 +1431,7 @@ class SummaryTests(unittest.TestCase):
         self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
         decode = next(line for line in self.read(path).splitlines() if line.startswith("| png.decode |"))
         self.assertTrue(
-            decode.startswith("| png.decode | error: checksum differs: managed 1111111111111111, native 2222222222222222 |"),
+            decode.startswith("| png.decode | error: checksum mismatch: managed 1111111111111111, native 2222222222222222 |"),
             decode,
         )
 
@@ -1726,6 +1943,8 @@ class ResultCheckTests(unittest.TestCase):
              "managed result names side 'native'"),
             ("sizes between rounds", "png.encode", {"native": {"encode": {"bytesOut": [[10, 10], [10, 12]]}}},
              ("--rounds", "2"), "native bytesOut differs between rounds for input 1: 10, 12"),
+            ("size counts between rounds", "png.encode", {"native": {"encode": {"bytesOut": [[10, 10], [10]]}}},
+             ("--rounds", "2"), "native bytesOut counts differ between rounds: 2, 1"),
         ]
         for case, row_id, config, extra, message in cases:
             with self.subTest(case):
@@ -1738,7 +1957,12 @@ class ResultCheckTests(unittest.TestCase):
                 self.assertIsNone(row["ratio"])
 
     def test_bytes_out_validation(self):
-        for case, sizes in (("two sizes for three inputs", [10, 10]), ("a zero size", [10, 0, 10])):
+        for case, sizes, error in (
+            ("two sizes against the native's three", [10, 10], "bytesOut counts differ: managed 2, native 3"),
+            ("four sizes for three inputs", [10, 10, 10, 10], "managed returned an invalid bytesOut: expected 1 to 3 positive sizes"),
+            ("no size", [], "managed returned an invalid bytesOut: expected 1 to 3 positive sizes"),
+            ("a zero size", [10, 0, 10], "managed returned an invalid bytesOut: expected 1 to 3 positive sizes"),
+        ):
             with self.subTest(case):
                 fixture = Fixture(self)
                 fixture.files["c.png"] = b"cc-png"
@@ -1748,8 +1972,23 @@ class ResultCheckTests(unittest.TestCase):
                 fixture.config["managed"] = {"png.encode": {"bytesOut": sizes}}
                 proc = fixture.run("--rows", "png.encode")
                 self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
-                self.assertEqual(fixture.row(fixture.report(), "png.encode")["error"],
-                                 "managed returned an invalid bytesOut: expected 3 positive sizes")
+                self.assertEqual(fixture.row(fixture.report(), "png.encode")["error"], error)
+
+    def test_bytes_out_may_cover_a_subset_of_the_inputs(self):
+        # The JPEG encode rows encode only the sequential files of their corpus, on both sides.
+        fixture = Fixture(self)
+        fixture.files["c.png"] = b"cc-png"
+        with open(os.path.join(fixture.images, "c.png"), "wb") as f:
+            f.write(fixture.files["c.png"])
+        fixture.pin()
+        fixture.config["managed"] = {"png.encode": {"bytesOut": [10, 30]}}
+        fixture.config["native"] = {"encode": {"bytesOut": [20, 20]}}
+        proc = fixture.run("--rows", "png.encode")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        row = fixture.row(fixture.report(), "png.encode")
+        self.assertIsNone(row["error"])
+        self.assertEqual(row["bytesOut"], {"managed": [10, 30], "native": [20, 20]})
+        self.assertEqual(row["sizeRatio"], 1.0)
 
     def test_encode_row_alone_skips_cross_check(self):
         fixture = Fixture(self)

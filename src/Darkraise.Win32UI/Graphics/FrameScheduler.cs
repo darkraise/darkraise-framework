@@ -4,21 +4,29 @@ using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Core;
 
 /// <summary>
-/// Single per-Window timer (8ms ~ 120fps) that drives TransitionEngines
-/// and continuous animations. Avoids per-control timer proliferation.
-/// Uses timeBeginPeriod(1) while active so SetTimer actually fires at 8ms
-/// instead of being clamped to the default 15.6ms system timer granularity.
+/// Single per-Window timer (~60fps) that drives TransitionEngines and continuous animations, running
+/// only while something is registered. Avoids per-control timer proliferation. No multimedia timer
+/// period is requested: the interval is 15 ms because a 16 ms <c>SetTimer</c> lands on every second
+/// 15.6 ms system tick (about 31 ms, measured 2026-11-29), while 15 ms fires on every tick.
 /// </summary>
 internal sealed class FrameScheduler
 {
     private const int TimerId = 0x4452; // 'DR' — avoid collision with user timer IDs
-    internal const int FrameIntervalMs = 8;
+    internal const int FrameIntervalMs = 15;
+
+    internal readonly record struct TimerEventForTest(bool Started, int IntervalMs);
 
     private readonly Window _owner;
     private readonly HashSet<Control> _transitionControls = [];
     private readonly HashSet<Control> _continuousControls = [];
     private bool _running;
     private long _lastTickMs;
+    private const int MaxTimerEvents = 64;
+    private readonly List<TimerEventForTest> _timerEvents = [];
+
+    internal IReadOnlyList<TimerEventForTest> TimerEventsForTest => _timerEvents;
+
+    internal bool IsTimerRunningForTest => _running;
 
     public FrameScheduler(Window owner)
     {
@@ -66,12 +74,38 @@ internal sealed class FrameScheduler
 
     /// <summary>
     /// Advances every registered animation by <paramref name="deltaMs"/>, drops the ones that finished, and
-    /// invalidates the window once if any is still running.
+    /// invalidates each control whose tick changed what it paints. While the window is dimmed under a modal,
+    /// the ticks run but repaint nothing: re-enabling repaints the whole window.
     /// </summary>
     internal void Step(float deltaMs)
     {
-        bool ticked = false;
+        bool frozen = _owner.IsDisabledDimmed;
+        bool wasSuppressed = _owner.InvalidationSuppressed;
+        if (frozen)
+            _owner.InvalidationSuppressed = true;
+        try
+        {
+            StepAll(deltaMs);
+        }
+        finally
+        {
+            _owner.InvalidationSuppressed = wasSuppressed;
+        }
 
+        if (!frozen)
+        {
+            foreach (var control in _changedThisStep)
+                control.Invalidate();
+        }
+        _changedThisStep.Clear();
+
+        StopIfIdle();
+    }
+
+    private readonly HashSet<Control> _changedThisStep = [];
+
+    private void StepAll(float deltaMs)
+    {
         // Transition-based controls (finite animations)
         var snapshot = _transitionControls.ToArray();
         foreach (var control in snapshot)
@@ -83,7 +117,7 @@ internal sealed class FrameScheduler
             }
 
             control.BoxTransition.Tick(deltaMs);
-            ticked = true;
+            _changedThisStep.Add(control);
 
             if (!control.BoxTransition.IsAnimating)
                 _transitionControls.Remove(control);
@@ -101,22 +135,17 @@ internal sealed class FrameScheduler
             if (control is IFrameTickable tickable)
             {
                 tickable.OnFrameTick(deltaMs);
+                // A control whose tick settles it unregisters itself in that same tick, after moving or
+                // repainting its content to the final state; it is still invalidated for that one frame.
                 if (tickable is not IQuietFrameTickable { LastTickChangedVisuals: false })
-                    ticked = true;
+                    _changedThisStep.Add(control);
             }
         }
-
-        // A control whose tick settles it unregisters itself in that same tick, after moving or repainting its
-        // content to the final state; testing the registrations afterwards would skip the one frame that shows it.
-        if (ticked)
-            _owner.InvalidateVisual();
-
-        StopIfIdle();
     }
 
     private void EnsureTimer()
     {
-        if (!_running && _owner.Handle != IntPtr.Zero)
+        if (!_running)
         {
             // Reset the clock on a cold start so the first Tick measures one
             // frame interval, not the (possibly multi-second) gap since the
@@ -124,8 +153,9 @@ internal sealed class FrameScheduler
             // one-shot animation jumps ~100ms (the delta clamp) and skips half
             // the tween.
             _lastTickMs = 0;
-            _ = NativeMethods.timeBeginPeriod(1);
-            NativeMethods.SetTimer(_owner.Handle, (IntPtr)TimerId, FrameIntervalMs, IntPtr.Zero);
+            RecordTimerEvent(new TimerEventForTest(true, FrameIntervalMs));
+            if (_owner.Handle != IntPtr.Zero)
+                NativeMethods.SetTimer(_owner.Handle, (IntPtr)TimerId, FrameIntervalMs, IntPtr.Zero);
             _running = true;
         }
     }
@@ -133,27 +163,33 @@ internal sealed class FrameScheduler
     private void StopIfIdle()
     {
         if (_transitionControls.Count == 0 && _continuousControls.Count == 0 && _running)
-        {
+            StopTimer();
+    }
+
+    // Bounded: the scheduler lives as long as its window, and every animation starts and stops it.
+    private void RecordTimerEvent(TimerEventForTest timerEvent)
+    {
+        if (_timerEvents.Count == MaxTimerEvents)
+            _timerEvents.RemoveAt(0);
+        _timerEvents.Add(timerEvent);
+    }
+
+    private void StopTimer()
+    {
+        RecordTimerEvent(new TimerEventForTest(false, 0));
+        if (_owner.Handle != IntPtr.Zero)
             NativeMethods.KillTimer(_owner.Handle, (IntPtr)TimerId);
-            _ = NativeMethods.timeEndPeriod(1);
-            _running = false;
-        }
+        _running = false;
     }
 
     /// <summary>
-    /// Unconditionally stop the timer and release the multimedia timer period, clearing all
-    /// registrations. Call this while the owner HWND is still valid (e.g. on WM_CLOSE before the
-    /// handle is destroyed) so KillTimer and timeEndPeriod actually take effect — otherwise the
-    /// timeBeginPeriod(1) elevation would leak process-wide for any window torn down while animating.
+    /// Unconditionally stop the timer, clearing all registrations. Call this while the owner HWND is
+    /// still valid (e.g. on WM_CLOSE before the handle is destroyed) so KillTimer takes effect.
     /// </summary>
     public void ForceStop()
     {
         if (_running)
-        {
-            NativeMethods.KillTimer(_owner.Handle, (IntPtr)TimerId);
-            _ = NativeMethods.timeEndPeriod(1);
-            _running = false;
-        }
+            StopTimer();
         _transitionControls.Clear();
         _continuousControls.Clear();
     }

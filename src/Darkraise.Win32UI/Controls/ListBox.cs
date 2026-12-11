@@ -81,6 +81,8 @@ public record struct ListBoxItemContext
 
 public partial class ListBox : Control, IScrollable, IFrameTickable
 {
+    internal override bool AllowsPaintCulling => false;
+
     public ListBox()
     {
         Focusable = true;
@@ -479,12 +481,11 @@ public partial class ListBox : Control, IScrollable, IFrameTickable
             BorderColor = border,
             BorderWidth = border.HasValue ? 1f : 0f,
             Radius = new CornerRadius(ShowBorder ? Tokens.RadiusLg : 0),
-            FocusRing =
-                IsFocusVisible && ShowBorder
-                    ? _hasError
-                        ? FocusRing.ForColorSet(Tokens, Tokens.Destructive)
-                        : FocusRing.Default(Tokens)
-                    : null,
+            FocusRing = IsFocusVisible
+                ? _hasError
+                    ? FocusRing.ForColorSet(Tokens, Tokens.Destructive)
+                    : FocusRing.Default(Tokens)
+                : null,
         };
     }
 

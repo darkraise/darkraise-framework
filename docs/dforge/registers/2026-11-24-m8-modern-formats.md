@@ -11,3 +11,4 @@
 | 4 | HEIC encode | HEIC encode | R27 | open | - |
 | 5 | JPEG XL codec | JPEG XL codec | R28 | open | - |
 | 6 | darkcloud HEIC/AVIF without heif-convert | darkcloud HEIC/AVIF without heif-convert | R54 | open | - |
+| 7 | HEIC decode epic, untrusted input: cancellation checks in HeifMeta's iloc, ipma and ReadItemData loops and IsoTrack's stts, stsc and ctts loops (no production caller in M1) | - | gate 7, R2 | open | M1 close gate 7, moved by owner ruling A 2026-11-30 (.dforge/gate7-m1-report.md) |

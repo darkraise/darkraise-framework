@@ -1,0 +1,118 @@
+{
+  "lcms2": {
+    "name": "Little CMS",
+    "version": "2.19.1",
+    "url": "https://github.com/mm2/Little-CMS/releases/download/lcms2.19.1/lcms2-2.19.1.tar.gz",
+    "licence": "MIT",
+    "sha256": "bfc54f7bab59fbc921012014a8032e4cba4abd46db47d46b76416a8c0b2815c8",
+    "createdClasses": {
+      "lab2": "abst",
+      "lab4": "abst",
+      "xyz": "abst"
+    }
+  },
+  "slice": {
+    "profile": "cases/profiles/cmyk-lut16.icc",
+    "blackPoints": {
+      "Perceptual": [
+        0.003375,
+        0.0035,
+        0.002887
+      ],
+      "RelativeColorimetric": [
+        0.006936,
+        0.007194,
+        0.005934
+      ],
+      "Saturation": [
+        0.002611,
+        0.002708,
+        0.002234
+      ],
+      "AbsoluteColorimetric": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    }
+  },
+  "public": [
+    {
+      "file": "cases/profiles/icc-srgb2014.icc",
+      "set": "icc",
+      "url": "https://registry.color.org/rgb-registry/profiles/sRGB2014.icc",
+      "sha256": "384b832de3412066743b52a75ee906b6fb9fb8d9e09e936fc2c43223815c6e0a",
+      "licence": "ICC profile terms (https://registry.color.org/profile-library/#license): may be copied, distributed, embedded, made, used, and sold without restriction"
+    },
+    {
+      "file": "cases/profiles/icc-srgb-v4-preference.icc",
+      "set": "icc",
+      "url": "https://registry.color.org/rgb-registry/profiles/sRGB_v4_ICC_preference.icc",
+      "sha256": "83174717332326ddc198d9df188a4daec27b8979ba152cebbfc470c793d0bb11",
+      "licence": "ICC (https://registry.color.org/rgb-registry/srgbprofiles): permission to use, copy and distribute this file for any purpose is granted without fee, provided that the file is not changed"
+    },
+    {
+      "file": "cases/profiles/compact-srgb-v2-nano.icc",
+      "set": "compact-icc-profiles",
+      "url": "https://raw.githubusercontent.com/saucecontrol/Compact-ICC-Profiles/bdd84663061bc4ae95ca70decff54f581e27f702/profiles/sRGB-v2-nano.icc",
+      "sha256": "72c1355ac9fa7c7e626e1faa30bd4ef89e57a3d039df249f9ca3f0aed98b3c58",
+      "licence": "CC0-1.0"
+    },
+    {
+      "file": "cases/profiles/compact-srgb-v2-magic.icc",
+      "set": "compact-icc-profiles",
+      "url": "https://raw.githubusercontent.com/saucecontrol/Compact-ICC-Profiles/bdd84663061bc4ae95ca70decff54f581e27f702/profiles/sRGB-v2-magic.icc",
+      "sha256": "af4efe28f6d311799865f325ba39184a2e978b113ca74124d60af7de22b105f4",
+      "licence": "CC0-1.0"
+    },
+    {
+      "file": "cases/profiles/compact-srgb-v4.icc",
+      "set": "compact-icc-profiles",
+      "url": "https://raw.githubusercontent.com/saucecontrol/Compact-ICC-Profiles/bdd84663061bc4ae95ca70decff54f581e27f702/profiles/sRGB-v4.icc",
+      "sha256": "c56e1685d888f5edb92fe07f2750f387f8fe8e91b32ff8fb0b56bfbbb9458353",
+      "licence": "CC0-1.0"
+    },
+    {
+      "file": "cases/profiles/compact-display-p3-v4.icc",
+      "set": "compact-icc-profiles",
+      "url": "https://raw.githubusercontent.com/saucecontrol/Compact-ICC-Profiles/bdd84663061bc4ae95ca70decff54f581e27f702/profiles/DisplayP3-v4.icc",
+      "sha256": "cb51de38e482ee974c0c76b9689e16aad04bad16e226fed2f30c842d15ff3a3d",
+      "licence": "CC0-1.0"
+    },
+    {
+      "file": "cases/profiles/compact-rec2020-v2-micro.icc",
+      "set": "compact-icc-profiles",
+      "url": "https://raw.githubusercontent.com/saucecontrol/Compact-ICC-Profiles/bdd84663061bc4ae95ca70decff54f581e27f702/profiles/Rec2020-v2-micro.icc",
+      "sha256": "5fa064e6456b9b719e445f07038442fac6e9c5153e187f36e1ba4bcf23fb975b",
+      "licence": "CC0-1.0"
+    },
+    {
+      "file": "cases/profiles/compact-adobe-compat-v2.icc",
+      "set": "compact-icc-profiles",
+      "url": "https://raw.githubusercontent.com/saucecontrol/Compact-ICC-Profiles/bdd84663061bc4ae95ca70decff54f581e27f702/profiles/AdobeCompat-v2.icc",
+      "sha256": "60fb2adecacf82132db0b1c09b303316f3bbd9e2823e7ba096d01627d12d57c9",
+      "licence": "CC0-1.0"
+    },
+    {
+      "file": "cases/profiles/compact-sgrey-v4.icc",
+      "set": "compact-icc-profiles",
+      "url": "https://raw.githubusercontent.com/saucecontrol/Compact-ICC-Profiles/bdd84663061bc4ae95ca70decff54f581e27f702/profiles/sGrey-v4.icc",
+      "sha256": "00c0f94e09127520a17dc0e1d9264b5702081d96dbdb1549ee88e3631ce42a9d",
+      "licence": "CC0-1.0"
+    },
+    {
+      "file": "cases/profiles/compact-sgrey-v2-nano.icc",
+      "set": "compact-icc-profiles",
+      "url": "https://raw.githubusercontent.com/saucecontrol/Compact-ICC-Profiles/bdd84663061bc4ae95ca70decff54f581e27f702/profiles/sGrey-v2-nano.icc",
+      "sha256": "ac2805b9e07b6fa3ba7406aa48e84d87041097da66220cc2a385e17bb2893cc1",
+      "licence": "CC0-1.0"
+    },
+    {
+      "file": "cases/profiles/compact-cgats001-v2-micro.icc",
+      "set": "compact-icc-profiles",
+      "url": "https://raw.githubusercontent.com/saucecontrol/Compact-ICC-Profiles/bdd84663061bc4ae95ca70decff54f581e27f702/profiles/CGATS001Compat-v2-micro.icc",
+      "sha256": "73e1ba37d2bad5bab2a964f40a9eed96209666efc067c3322626214bbef234a0",
+      "licence": "CC0-1.0"
+    }
+  ]
+}

@@ -16,9 +16,9 @@ public sealed class EpubPackage : IDisposable
     private EpubPackage(Stream stream, bool leaveOpen, Encoding entryNameEncoding, EpubPackageOptions options)
     {
         Options = options;
-        ValidateOptions(options);
         try
         {
+            ValidateOptions(options);
             _archive = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen, entryNameEncoding);
         }
         catch

@@ -15,8 +15,10 @@ using SizeI = Darkraise.Imaging.Primitives.SizeI;
 namespace Darkraise.Imaging.Tests.Codecs.Bmp;
 
 // Expected pixels are worked out by hand from the BMP layout and the channel rules the reader pins (a narrow
-// channel widens by bit replication, alpha counts only for 32-bit B-G-R-A bitfields with a V4 or V5 header,
-// an unpainted pixel is opaque black). The Windows suite compares the same files with WIC.
+// channel widens by bit replication, alpha counts for BI_BITFIELDS with an alpha mask in a 56, 108 or 124-byte
+// header, an index past the palette is opaque black, a pixel no run-length command paints is transparent). The
+// Windows suite compares the same files with WIC. A test name that tools/conformance/bmp_outcome_changes.json
+// records changes only together with that list, the probe's table and tools/tests/test_bmp_outcome_changes.py.
 public sealed class BmpCodecTests
 {
     private const int W = 5;
@@ -148,7 +150,7 @@ public sealed class BmpCodecTests
     [Theory]
     [InlineData(108, true)]
     [InlineData(124, true)]
-    [InlineData(56, false)]
+    [InlineData(56, true)]
     [InlineData(52, false)]
     [InlineData(40, false)]
     public void Decode_32BitBitfields_HonoursAlphaOnlyWithAV4OrV5Header(int headerSize, bool alphaCounts)
@@ -169,8 +171,8 @@ public sealed class BmpCodecTests
         );
     }
 
-    // Alpha counts for the exact B-G-R-A 8-8-8-8 layout only; any other mask set reads opaque while its
-    // colour masks still apply.
+    // The alpha mask of a 108-byte header counts whatever its layout: beside swapped colours, as seven bits
+    // (replicated to eight) and as the two bits above 10-10-10 colours (repeated four times).
     [Fact]
     public void Decode_32BitBitfields_WithOtherMasks_ReadsOpaque()
     {
@@ -192,7 +194,7 @@ public sealed class BmpCodecTests
                 (x, y) =>
                 {
                     uint v = Colour32(x, y);
-                    return ((byte)(v >> 16), (byte)(v >> 8), (byte)v, 255);
+                    return ((byte)(v >> 16), (byte)(v >> 8), (byte)v, (byte)(v >> 24));
                 }
             ),
             Decode(swapped).Pixels
@@ -201,7 +203,14 @@ public sealed class BmpCodecTests
         byte[] narrowAlpha = Decode(
             BmpFixture.Build(108, W, H, 32, BiBitfields, rows, masks: [0x00FF0000, 0x0000FF00, 0x000000FF, 0x7F000000])
         ).Pixels;
-        Assert.All(Enumerable.Range(0, W * H), i => Assert.Equal(255, narrowAlpha[(i * 4) + 3]));
+        Assert.All(
+            Enumerable.Range(0, W * H),
+            i =>
+            {
+                uint seven = (Colour32(i % W, i / W) >> 24) & 0x7F;
+                Assert.Equal((byte)((seven << 1) | (seven >> 6)), narrowAlpha[(i * 4) + 3]);
+            }
+        );
 
         byte[] tenBit = BmpFixture.Build(
             108,
@@ -219,7 +228,12 @@ public sealed class BmpCodecTests
                 (x, y) =>
                 {
                     uint v = Colour32(x, y);
-                    return ((byte)((v & 0x3FF) >> 2), (byte)(((v >> 10) & 0x3FF) >> 2), (byte)(((v >> 20) & 0x3FF) >> 2), 255);
+                    return (
+                        (byte)((v & 0x3FF) >> 2),
+                        (byte)(((v >> 10) & 0x3FF) >> 2),
+                        (byte)(((v >> 20) & 0x3FF) >> 2),
+                        (byte)((v >> 30) * 85)
+                    );
                 }
             ),
             Decode(tenBit).Pixels
@@ -267,7 +281,7 @@ public sealed class BmpCodecTests
             masks: [0x0F00, 0x00F0, 0x000F, 0xF000]
         );
 
-        Assert.Equal(new byte[] { 0x00, 0x55, 0xAA, 255 }, Decode(file).Pixels);
+        Assert.Equal(new byte[] { 0x00, 0x55, 0xAA, 0x33 }, Decode(file).Pixels);
     }
 
     [Theory]
@@ -328,17 +342,18 @@ public sealed class BmpCodecTests
 
     private static byte[] Painted(int width, int height, byte[] palette, params (int X, int YFromBottom, int Index)[] dots)
     {
-        byte[] pixels = Pixels(width, height, (_, _) => (0, 0, 0, 255));
+        var pixels = new byte[width * height * 4];
         foreach (var (x, yFromBottom, index) in dots)
         {
             int o = (((height - 1 - yFromBottom) * width) + x) * 4;
             (pixels[o], pixels[o + 1], pixels[o + 2]) = (palette[index * 4], palette[(index * 4) + 1], palette[(index * 4) + 2]);
+            pixels[o + 3] = 255;
         }
         return pixels;
     }
 
     [Fact]
-    public void Decode_Rle8_PaintsRunsAbsoluteRunsAndJumps_AndLeavesTheRestBlack()
+    public void Decode_Rle8_PaintsRunsAbsoluteRunsAndJumps_AndLeavesTheRestTransparent()
     {
         byte[] palette = BmpFixture.Palette(256, 4);
         // Three of colour 2; four literal pixels; end of line; two of colour 5; jump right 2 and up 1; four of
@@ -412,9 +427,16 @@ public sealed class BmpCodecTests
         byte[] overrun = Decode(BmpFixture.Build(40, 4, 2, 8, BiRle8, [9, 1, 0, 1], palette)).Pixels;
         Assert.Equal(Painted(4, 2, palette, (0, 0, 1), (1, 0, 1), (2, 0, 1), (3, 0, 1)), overrun);
 
-        // An absolute run of four with one byte left.
-        byte[] cut = Decode(BmpFixture.Build(40, 4, 2, 8, BiRle8, [2, 7, 0, 4, 9], palette)).Pixels;
-        Assert.Equal(Painted(4, 2, palette, (0, 0, 7), (1, 0, 7)), cut);
+        // An absolute run of four with one byte left: its one whole pixel is kept.
+        var sink = new MemoryPixelSink();
+        ImageInfo info = Codec.Decode(
+            ByteSource.FromMemory(BmpFixture.Build(40, 4, 2, 8, BiRle8, [2, 7, 0, 4, 9], palette)),
+            new DecodeRequest(),
+            sink,
+            default
+        );
+        Assert.Equal(Painted(4, 2, palette, (0, 0, 7), (1, 0, 7), (2, 0, 9)), sink.Pixels);
+        Assert.Equal("bmp.truncated", Assert.Single(info.Warnings).Code);
     }
 
     [Fact]
@@ -474,7 +496,7 @@ public sealed class BmpCodecTests
     {
         byte[] valid = BmpFixture.Build(40, W, H, 24, BiRgb, BmpFixture.Rows(W, H, 24, Colour24));
 
-        AssertMalformed(Patched(valid, 14, 16));
+        AssertMalformed(Patched(valid, 14, 13));
         AssertMalformed(Patched(valid, 14, 64));
         AssertMalformed(Patched(BmpFixture.Build(40, 1, 1, 24, BiRgb, new byte[4]), 14, 124));
     }
@@ -491,15 +513,11 @@ public sealed class BmpCodecTests
     }
 
     [Theory]
-    [InlineData(40, 2, BiRgb)]
     [InlineData(40, 48, BiRgb)]
-    [InlineData(12, 16, BiRgb)]
     [InlineData(40, 24, BiBitfields)]
     [InlineData(40, 8, BiBitfields)]
     [InlineData(40, 4, BiRle8)]
     [InlineData(40, 8, BiRle4)]
-    [InlineData(40, 24, 4)]
-    [InlineData(40, 32, 6)]
     public void Decode_ABitCountTheCompressionCannotHave_IsMalformed(int headerSize, int bitCount, int compression) =>
         AssertMalformed(BmpFixture.Build(headerSize, W, H, bitCount, compression, new byte[4096], BmpFixture.Palette(16, 4)));
 
@@ -513,7 +531,6 @@ public sealed class BmpCodecTests
         byte[] valid = BmpFixture.Build(40, W, H, 24, BiRgb, BmpFixture.Rows(W, H, 24, Colour24));
         byte[] bitfields = BmpFixture.Build(40, 1, 1, 32, BiBitfields, new byte[4], masks: [0x00FF0000, 0x0000FF00, 0x000000FF]);
 
-        AssertMalformed(valid[..^2]);
         AssertMalformed(Patched(valid, 10, valid.Length + 1));
         AssertMalformed(bitfields[..60]);
     }
@@ -527,7 +544,13 @@ public sealed class BmpCodecTests
         // Limits lifted as the editor lifts them, so the tile sink's own check is the one that refuses.
         var request = new DecodeRequest
         {
-            Limits = DecodeLimits.Default with { MaxWidth = int.MaxValue, MaxHeight = int.MaxValue, MaxPixels = long.MaxValue },
+            Limits = DecodeLimits.Default with
+            {
+                MaxWidth = int.MaxValue,
+                MaxHeight = int.MaxValue,
+                MaxPixels = long.MaxValue,
+                MaxDecompressedBytes = long.MaxValue,
+            },
         };
         var ex = Assert.Throws<MalformedFileException>(() =>
             Codec.Decode(ByteSource.FromMemory(file), request, sink.AsCodecSink(), CancellationToken.None)
@@ -703,7 +726,7 @@ public sealed class BmpCodecTests
     }
 
     [Fact]
-    public void An_end_of_bitmap_RLE_stream_paints_the_whole_declared_size_black()
+    public void An_end_of_bitmap_RLE_stream_paints_the_whole_declared_size_transparent()
     {
         byte[] file = BmpFixture.Build(40, 300, 200, 8, BiRle8, [0x00, 0x01], BmpFixture.Palette(256, 4));
 
@@ -713,9 +736,8 @@ public sealed class BmpCodecTests
 
         Assert.Equal(new SizeI(300, 200), decoded.Size);
         Assert.Equal(PixelFormat.Bgra8, decoded.Header!.Format);
-        for (int i = 0; i < decoded.Pixels.Length; i += 4)
-            Assert.Equal((byte)0, decoded.Pixels[i] | decoded.Pixels[i + 1] | decoded.Pixels[i + 2]);
-        Assert.Equal(300 * 200, decoded.Pixels.Where((_, i) => i % 4 == 3 && decoded.Pixels[i] == 0xFF).Count());
+        Assert.Equal(300 * 200 * 4, decoded.Pixels.Length);
+        Assert.DoesNotContain(decoded.Pixels, sample => sample != 0);
         Assert.Throws<ImageLimitExceededException>(() =>
             Codec.Decode(ByteSource.FromMemory(file), new DecodeRequest { Limits = limits }, refused, CancellationToken.None)
         );

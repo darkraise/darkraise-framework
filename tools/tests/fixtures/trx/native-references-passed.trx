@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TestRun id="cb5799eb-502d-41a4-9f75-6fc67d2822b8" name="@fixture 2026-12-10 18:09:57.3647953" xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">
+  <Times creation="2026-12-10T18:09:34.5103162Z" queuing="2026-12-10T18:09:34.5103162Z" start="2026-12-10T18:09:34.5103162Z" finish="2026-12-10T18:09:57.3651066Z" />
+  <Results>
+    <UnitTestResult executionId="d62b3bca-7249-4b6a-92b1-d82a82310a85" testId="c18d9a88-f82d-134e-c265-35ffafdabe9a" testName="Darkraise.Tests.Portability.Win32UINativeReferenceTests.Win32UI_native_references_match_the_baseline" computerName="fixture" duration="00:00:20.4660000" startTime="2026-12-10T18:09:36.8600275+00:00" endTime="2026-12-10T18:09:57.3268489+00:00" testType="13CDC9D9-DDB5-4fa4-A97D-D965CCFC6D4B" outcome="Passed" testListId="8C84FA94-04C1-424b-9868-57A2D4851A1D" relativeResultsDirectory="d62b3bca-7249-4b6a-92b1-d82a82310a85">
+      <Output>
+        <StdOut>constant: 736
+direct2d: 138
+pinvoke: 530
+type: 155
+files: 111
+elapsed: 20.5 s
+</StdOut>
+      </Output>
+    </UnitTestResult>
+  </Results>
+  <TestDefinitions>
+    <UnitTest name="Darkraise.Tests.Portability.Win32UINativeReferenceTests.Win32UI_native_references_match_the_baseline" storage="/fixture/Darkraise.Tests.dll" id="c18d9a88-f82d-134e-c265-35ffafdabe9a">
+      <Execution id="d62b3bca-7249-4b6a-92b1-d82a82310a85" />
+      <TestMethod codeBase="/fixture/Darkraise.Tests.dll" adapterTypeName="executor://30ea7c6e-dd24-4152-a360-1387158cd41d/4.0.2" className="Darkraise.Tests.Portability.Win32UINativeReferenceTests" name="Win32UI_native_references_match_the_baseline" />
+    </UnitTest>
+  </TestDefinitions>
+</TestRun>

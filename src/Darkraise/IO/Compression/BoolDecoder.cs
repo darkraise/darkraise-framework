@@ -6,8 +6,12 @@
 
 namespace Darkraise.IO.Compression;
 
+// Where a BoolDecoder stands: the bytes loaded (past the end included), the range, the value window, the shifts since
+// the last load and whether a load ran past the end.
+internal readonly record struct BoolDecoderState(int Position, uint Range, uint Value, int BitCount, bool Overrun);
+
 // VP8's boolean entropy decoder. Past the end of the data it shifts in zero bytes and sets Overrun, as libvpx does; it
-// never throws on exhausted input.
+// never throws on exhausted input. A decoder saved with Save and rebuilt over the same data continues identically.
 internal ref struct BoolDecoder
 {
     private readonly ReadOnlySpan<byte> _data;
@@ -22,7 +26,22 @@ internal ref struct BoolDecoder
         _value = ((uint)NextByte() << 8) | NextByte();
     }
 
+    public BoolDecoder(ReadOnlySpan<byte> data, BoolDecoderState state)
+    {
+        _data = data;
+        _position = state.Position;
+        _range = state.Range;
+        _value = state.Value;
+        _bitCount = state.BitCount;
+        Overrun = state.Overrun;
+    }
+
     public bool Overrun { get; private set; }
+
+    // Bits shifted out of the value since construction: the first two bytes are loaded up front, then one per 8 shifts.
+    public readonly long BitsConsumed => 8L * (_position - 2) + _bitCount;
+
+    public readonly BoolDecoderState Save() => new(_position, _range, _value, _bitCount, Overrun);
 
     // probability is the chance of a zero scaled to 256.
     public bool ReadBool(int probability)
@@ -70,6 +89,9 @@ internal ref struct BoolDecoder
     {
         if (_position < _data.Length)
             return _data[_position++];
+        // Past the end the position still counts loads, for BitsConsumed; it saturates rather than wrap.
+        if (_position < int.MaxValue)
+            _position++;
         Overrun = true;
         return 0;
     }

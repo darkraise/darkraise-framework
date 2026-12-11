@@ -3,6 +3,7 @@ namespace Darkraise.Imaging.Editor.Dialogs;
 using System.ComponentModel;
 using Darkraise.Imaging.Editor.Controls;
 using Darkraise.Imaging.Editor.Ports;
+using Darkraise.Imaging.Resampling;
 using Darkraise.Imaging.Transforms;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Layout;

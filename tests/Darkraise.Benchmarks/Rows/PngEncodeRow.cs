@@ -9,6 +9,11 @@ internal static class PngEncodeRow
 {
     public const string Id = "png.encode";
 
+    public const string AutoId = "png.encode.auto";
+
+    // Forced, so the row keeps measuring the RGBA encode now that default options choose the smallest form.
+    internal static readonly PngEncoderOptions Options = new() { ColorType = PngColorType.Rgba, BitDepth = 8 };
+
     public static RowResult Run(CodecRegistry registry, IReadOnlyList<byte[]> inputs, int warmup, int passes)
     {
         ArgumentNullException.ThrowIfNull(registry);
@@ -17,7 +22,21 @@ internal static class PngEncodeRow
             inputs,
             warmup,
             passes,
-            (buffer, stream) => registry.Encode("png", [new EncodeFrame(buffer)], stream, new PngEncoderOptions())
+            (buffer, stream) => registry.Encode("png", [new EncodeFrame(buffer)], stream, Options)
+        );
+    }
+
+    // Default options: the encoder chooses the smallest lossless form, against libpng's RGBA encode of the same input.
+    public static RowResult RunAuto(CodecRegistry registry, IReadOnlyList<byte[]> inputs, int warmup, int passes)
+    {
+        ArgumentNullException.ThrowIfNull(registry);
+        var options = new PngEncoderOptions();
+        return Run(
+            registry,
+            inputs,
+            warmup,
+            passes,
+            (buffer, stream) => registry.Encode("png", [new EncodeFrame(buffer)], stream, options)
         );
     }
 
@@ -40,7 +59,7 @@ internal static class PngEncodeRow
             for (int i = 0; i < inputs.Count; i++)
             {
                 using IByteSource source = ByteSource.FromMemory(inputs[i]);
-                PngDecodeRow.RequireEightBit(registry, source, i);
+                CodecRowHelpers.RequireEightBit(registry, source, i);
                 buffers.Add(registry.DecodeToBuffer(source, target: PixelFormat.Rgba8));
                 streams.Add(new MemoryStream());
             }
@@ -65,24 +84,13 @@ internal static class PngEncodeRow
                 encoded.Add(ByteSource.FromMemory(streams[i].ToArray()));
             }
 
-            return new RowResult(times, PngDecodeRow.DecodedChecksum(registry, encoded), bytesOut);
+            return new RowResult(times, CodecRowHelpers.DecodedChecksum(registry, encoded), bytesOut);
         }
         finally
         {
-            foreach (IByteSource source in encoded)
-            {
-                source.Dispose();
-            }
-
-            foreach (MemoryStream stream in streams)
-            {
-                stream.Dispose();
-            }
-
-            foreach (PixelBuffer buffer in buffers)
-            {
-                buffer.Dispose();
-            }
+            CodecRowHelpers.DisposeAll(encoded);
+            CodecRowHelpers.DisposeAll(streams);
+            CodecRowHelpers.DisposeAll(buffers);
         }
     }
 }

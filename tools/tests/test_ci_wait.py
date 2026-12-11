@@ -22,7 +22,7 @@ GIT_ENV = {
 
 def job(name, conclusion="success", steps=None):
     return {"id": hash(name) & 0xFFFF, "name": name, "status": "completed", "conclusion": conclusion,
-            "runner_name": "ghr-1", "labels": ["self-hosted", "homelab"], "steps": steps or []}
+            "runner_name": "GitHub Actions 1", "labels": ["ubuntu-24.04"], "steps": steps or []}
 
 
 class CiFixture:
@@ -58,9 +58,9 @@ class CiFixture:
         with open(self.scenario, "w", encoding="utf-8") as handle:
             json.dump({"repo": "owner/repo", "runs": list(runs), "dispatch": list(dispatch), "late": list(late)}, handle)
 
-    def run(self, script, *args):
+    def run(self, script, *args, env=None):
         env = {**os.environ, **GIT_ENV, "PATH": FAKE_GH + os.pathsep + os.environ["PATH"],
-               "FAKE_GH_SCENARIO": self.scenario, "FAKE_GH_LOG": self.log}
+               "FAKE_GH_SCENARIO": self.scenario, "FAKE_GH_LOG": self.log, **(env or {})}
         result = subprocess.run(["bash", script, *args], cwd=self.work, capture_output=True, text=True, timeout=120,
                                 env=env)
         return result.returncode, result.stdout, result.stderr
@@ -128,6 +128,27 @@ class CiWaitTests(unittest.TestCase):
         self.assertNotIn("job-20", out)
         self.assertIn(["workflow", "run", "ci.yml", "--ref", BRANCH, "-f", "corpus=true"], f.gh_calls())
 
+    def test_dispatch_branch_override(self):
+        f = self.fixture()
+        f.git(f.work, "switch", "-q", "-c", "auto/x")
+        f.scenario_with([], [f.run_record(22, "workflow_dispatch")])
+        code, out, err = f.run(CI_DISPATCH, "corpus=true")
+        self.assertEqual(2, code, out + err)
+        self.assertFalse([call for call in f.gh_calls() if call[:2] == ["workflow", "run"]])
+
+        code, out, err = f.run(CI_DISPATCH, "corpus=true", env={"CI_DISPATCH_BRANCH": BRANCH})
+        self.assertEqual(0, code, out + err)
+        self.assertIn(["workflow", "run", "ci.yml", "--ref", BRANCH, "-f", "corpus=true"], f.gh_calls())
+
+        with open(os.path.join(f.work, "b.txt"), "w", encoding="utf-8") as handle:
+            handle.write("b\n")
+        f.git(f.work, "add", "-A")
+        f.git(f.work, "commit", "-q", "-m", "b")
+        calls = len(f.gh_calls())
+        code, out, err = f.run(CI_DISPATCH, "corpus=true", env={"CI_DISPATCH_BRANCH": BRANCH})
+        self.assertEqual(2, code, out + err)
+        self.assertFalse([call for call in f.gh_calls()[calls:] if call[:2] == ["workflow", "run"]])
+
     def test_expect_step(self):
         for step, expected in (("skipped", 1), ("success", 0)):
             with self.subTest(step):
@@ -171,6 +192,27 @@ class CiWaitTests(unittest.TestCase):
         self.assertEqual(2, code, out + err)
         self.assertIn("ambiguous dispatch runs: 22 23", err)
         self.assertNotIn("job-22", out)
+
+    def test_run_file_holds_the_run_id(self):
+        f = self.fixture()
+        f.scenario_with([], [f.run_record(101, "workflow_dispatch")])
+        plain = f.run(CI_DISPATCH, "corpus=true")
+        run_file = os.path.join(f.dir, "run-file")
+        f.scenario_with([], [f.run_record(101, "workflow_dispatch")])
+        recorded = f.run(CI_DISPATCH, "corpus=true", env={"CI_DISPATCH_RUN_FILE": run_file})
+        self.assertEqual(plain[:2], recorded[:2])
+        self.assertEqual(0, recorded[0], recorded[1] + recorded[2])
+        with open(run_file, encoding="utf-8") as handle:
+            self.assertEqual("101\n", handle.read())
+
+        os.remove(run_file)
+        skipped = job("corpus", steps=[{"name": "Corpus tests", "conclusion": "skipped"}])
+        f.scenario_with([], [f.run_record(101, "workflow_dispatch", jobs=[skipped])])
+        code, out, err = f.run(CI_DISPATCH, "--expect-step", "Corpus tests", "corpus=true",
+                               env={"CI_DISPATCH_RUN_FILE": run_file})
+        self.assertEqual(1, code, out + err)
+        with open(run_file, encoding="utf-8") as handle:
+            self.assertEqual("101\n", handle.read())
 
     def test_dispatch_refuses_unpushed_head(self):
         def detached(f):

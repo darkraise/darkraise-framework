@@ -1,3 +1,4 @@
+using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.Gif;
 using Darkraise.Imaging.Primitives;
 using Xunit;
@@ -48,9 +49,9 @@ public sealed class GifQuantizerTests
             }
         );
 
-        var q = GifQuantizer.Quantize(source, size, dither: false);
+        var q = GifPaletteBuilderTests.BuildWhole(source, size, PaletteDither.None);
 
-        Assert.Equal(101, q.PaletteRgb.Length / 3);
+        Assert.Equal(101, q.TableEntries);
         Assert.Equal(100, q.TransparentIndex);
         for (int i = 0; i < 110; i++)
         {
@@ -58,9 +59,9 @@ public sealed class GifQuantizerTests
             int index = q.Indices[i];
             if (source[o + 3] >= 128)
             {
-                Assert.Equal(source[o + 2], q.PaletteRgb[(index * 3) + 0]);
-                Assert.Equal(source[o + 1], q.PaletteRgb[(index * 3) + 1]);
-                Assert.Equal(source[o], q.PaletteRgb[(index * 3) + 2]);
+                Assert.Equal(source[o + 2], q.Table[(index * 3) + 0]);
+                Assert.Equal(source[o + 1], q.Table[(index * 3) + 1]);
+                Assert.Equal(source[o], q.Table[(index * 3) + 2]);
             }
             else
             {
@@ -74,10 +75,10 @@ public sealed class GifQuantizerTests
     {
         byte[] source = Bgra(4, 4, (x, y) => Colour((y * 4) + x));
 
-        var q = GifQuantizer.Quantize(source, new SizeI(4, 4), dither: false);
+        var q = GifPaletteBuilderTests.BuildWhole(source, new SizeI(4, 4), PaletteDither.None);
 
         Assert.Equal(-1, q.TransparentIndex);
-        Assert.Equal(16, q.PaletteRgb.Length / 3);
+        Assert.Equal(16, q.TableEntries);
     }
 
     [Fact]
@@ -85,9 +86,9 @@ public sealed class GifQuantizerTests
     {
         byte[] source = Bgra(3, 2, (_, _) => Colour(7, 0));
 
-        var q = GifQuantizer.Quantize(source, new SizeI(3, 2), dither: false);
+        var q = GifPaletteBuilderTests.BuildWhole(source, new SizeI(3, 2), PaletteDither.None);
 
-        Assert.Equal(1, q.PaletteRgb.Length / 3);
+        Assert.Equal(1, q.TableEntries);
         Assert.Equal(0, q.TransparentIndex);
         Assert.All(q.Indices, i => Assert.Equal(0, i));
     }
@@ -101,17 +102,17 @@ public sealed class GifQuantizerTests
             (x, _) => x == 0 ? ((byte)40, (byte)50, (byte)60, (byte)127) : ((byte)40, (byte)50, (byte)60, (byte)128)
         );
 
-        var q = GifQuantizer.Quantize(source, new SizeI(2, 1), dither: false);
+        var q = GifPaletteBuilderTests.BuildWhole(source, new SizeI(2, 1), PaletteDither.None);
 
         Assert.True(q.TransparentIndex >= 0);
         Assert.Equal(q.TransparentIndex, q.Indices[0]);
         Assert.NotEqual(q.TransparentIndex, q.Indices[1]);
         int index = q.Indices[1];
-        Assert.Equal(new byte[] { 60, 50, 40 }, q.PaletteRgb[(index * 3)..((index * 3) + 3)]);
+        Assert.Equal(new byte[] { 60, 50, 40 }, q.Table[(index * 3)..((index * 3) + 3)]);
     }
 
     [Fact]
-    public void MoreThan255Colours_ReduceToAtMost255_WithASmallMeanError()
+    public void MoreThan256Colours_ReduceToAtMost256()
     {
         // A 10 x 10 x 10 colour grid: 1,000 distinct colours.
         byte[] source = Bgra(
@@ -124,19 +125,27 @@ public sealed class GifQuantizerTests
             }
         );
 
-        var q = GifQuantizer.Quantize(source, new SizeI(40, 25), dither: false);
+        var q = GifPaletteBuilderTests.BuildWhole(source, new SizeI(40, 25), PaletteDither.None);
 
-        Assert.True(q.PaletteRgb.Length / 3 <= 255);
+        Assert.True(q.TableEntries <= 256);
         Assert.Equal(-1, q.TransparentIndex);
         double error = 0;
         for (int i = 0; i < 1000; i++)
         {
             int index = q.Indices[i];
-            error += Math.Abs(q.PaletteRgb[index * 3] - source[(i * 4) + 2]);
-            error += Math.Abs(q.PaletteRgb[(index * 3) + 1] - source[(i * 4) + 1]);
-            error += Math.Abs(q.PaletteRgb[(index * 3) + 2] - source[i * 4]);
+            error += Math.Abs(q.Table[index * 3] - source[(i * 4) + 2]);
+            error += Math.Abs(q.Table[(index * 3) + 1] - source[(i * 4) + 1]);
+            error += Math.Abs(q.Table[(index * 3) + 2] - source[i * 4]);
         }
         Assert.True(error / 3000 < 30, $"mean error {error / 3000:0.0} per channel");
+
+        // An opaque image of exactly 256 colours is kept exactly.
+        byte[] exact = Bgra(16, 16, (x, y) => ((byte)x, (byte)y, (byte)(x * y), 255));
+        var kept = GifPaletteBuilderTests.BuildWhole(exact, new SizeI(16, 16), PaletteDither.None);
+        Assert.True(kept.Exact);
+        Assert.Equal(256, kept.TableEntries);
+        for (int i = 0; i < 256; i++)
+            Assert.Equal(exact[(i * 4) + 2], kept.Table[kept.Indices[i] * 3]);
     }
 
     [Fact]
@@ -152,17 +161,17 @@ public sealed class GifQuantizerTests
         );
         var size = new SizeI(64, 64);
 
-        var plain = GifQuantizer.Quantize(source, size, dither: false);
-        var dithered = GifQuantizer.Quantize(source, size, dither: true);
-        var again = GifQuantizer.Quantize(source, size, dither: true);
+        var plain = GifPaletteBuilderTests.BuildWhole(source, size, PaletteDither.None);
+        var dithered = GifPaletteBuilderTests.BuildWhole(source, size, PaletteDither.FloydSteinberg);
+        var again = GifPaletteBuilderTests.BuildWhole(source, size, PaletteDither.FloydSteinberg);
 
         Assert.NotEqual(plain.Indices, dithered.Indices);
         Assert.Equal(dithered.Indices, again.Indices);
-        Assert.Equal(dithered.PaletteRgb, again.PaletteRgb);
+        Assert.Equal(dithered.Table, again.Table);
         Assert.True(dithered.TransparentIndex >= 0);
         Assert.Equal(dithered.TransparentIndex, dithered.Indices[0]);
-        Assert.True(dithered.PaletteRgb.Length / 3 <= 256);
-        Assert.All(dithered.Indices, i => Assert.True(i < dithered.PaletteRgb.Length / 3));
+        Assert.True(dithered.TableEntries <= 256);
+        Assert.All(dithered.Indices, i => Assert.True(i < dithered.TableEntries));
     }
 
     [Fact]
@@ -171,10 +180,10 @@ public sealed class GifQuantizerTests
         byte[] source = Bgra(10, 10, (x, y) => Colour((y * 10) + x));
         var size = new SizeI(10, 10);
 
-        var plain = GifQuantizer.Quantize(source, size, dither: false);
-        var dithered = GifQuantizer.Quantize(source, size, dither: true);
+        var plain = GifPaletteBuilderTests.BuildWhole(source, size, PaletteDither.None);
+        var dithered = GifPaletteBuilderTests.BuildWhole(source, size, PaletteDither.FloydSteinberg);
 
         Assert.Equal(plain.Indices, dithered.Indices);
-        Assert.Equal(plain.PaletteRgb, dithered.PaletteRgb);
+        Assert.Equal(plain.Table, dithered.Table);
     }
 }

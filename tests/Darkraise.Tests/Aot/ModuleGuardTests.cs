@@ -2,6 +2,7 @@ using Darkraise.AotTests;
 using Darkraise.AotTests.Modules;
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.Bmp;
+using Darkraise.Imaging.Codecs.Jpeg;
 using Darkraise.Imaging.Codecs.Png;
 using Xunit;
 
@@ -13,10 +14,9 @@ public sealed class ModuleGuardTests
 
     private static readonly Dictionary<string, string> Allowlist = new()
     {
-        ["Imaging/Codecs/Jpeg"] = CodecOptionsOnly,
         ["Imaging/Codecs/Tiff"] = CodecOptionsOnly,
-        ["Imaging/Codecs/WebP"] = CodecOptionsOnly,
         ["Data"] = "the data module's own app",
+        ["Jobs/Storage/Database"] = "the data module's own app",
     };
 
     [Fact]
@@ -39,6 +39,27 @@ public sealed class ModuleGuardTests
             "Imaging",
         ];
         Assert.All(expected, folder => Assert.Contains(folder, folders));
+    }
+
+    [Fact]
+    public void Fixed_folders_need_a_check()
+    {
+        string[] fixedFolders =
+        [
+            "Business/Cqrs",
+            "Business/Actions",
+            "Jobs",
+            "Net/Http",
+            "Configurations",
+            "Extensions",
+            "Settings",
+        ];
+        IReadOnlyList<string> folders = ModuleGuard.Folders(Path.Combine(RepositoryRoot(), "src", "Darkraise"));
+
+        Assert.All(fixedFolders, folder => Assert.Contains(folder, folders));
+        Assert.DoesNotContain("Jobs/Server", folders);
+        string[] withoutJobs = [.. fixedFolders.Where(folder => folder != "Jobs")];
+        Assert.Equal(["Jobs: no check covers this folder"], ModuleGuard.Problems(fixedFolders, withoutJobs, NoAllowlist()));
     }
 
     [Fact]
@@ -71,9 +92,21 @@ public sealed class ModuleGuardTests
         ];
 
         Assert.Empty(ModuleGuard.UnlistedCodecs(codecs, CodecChecks.Codecs));
+        string[] expected =
+        [
+            "Darkraise.Imaging.Codecs.Gif.GifCodec: no codec check lists this codec",
+            "Darkraise.Imaging.Codecs.Ico.CurCodec: no codec check lists this codec",
+            "Darkraise.Imaging.Codecs.Ico.IcoCodec: no codec check lists this codec",
+            "Darkraise.Imaging.Codecs.Pnm.PnmCodec: no codec check lists this codec",
+            "Darkraise.Imaging.Codecs.Qoi.QoiCodec: no codec check lists this codec",
+            "Darkraise.Imaging.Codecs.Tga.TgaCodec: no codec check lists this codec",
+            "Darkraise.Imaging.Codecs.WebP.WebPCodec: no codec check lists this codec",
+        ];
         Assert.Equal(
-            ["Darkraise.Imaging.Codecs.Gif.GifCodec: no codec check lists this codec"],
-            ModuleGuard.UnlistedCodecs(codecs, [typeof(PngCodec), typeof(BmpCodec)])
+            expected,
+            ModuleGuard
+                .UnlistedCodecs(codecs, [typeof(PngCodec), typeof(BmpCodec), typeof(JpegCodec)])
+                .Order(StringComparer.Ordinal)
         );
     }
 

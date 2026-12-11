@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Text;
 using System.Text.Json;
 using Darkraise.Net.Http.Auth;
@@ -17,6 +16,7 @@ public sealed class RestRequestBuilder
     private string? _bodyContentType;
     private IAuthenticator? _authenticator;
     private TimeSpan? _timeout;
+    private bool? _safeToRetry;
 
     internal RestRequestBuilder(IRestClient client, HttpMethod method, string resource)
     {
@@ -61,15 +61,12 @@ public sealed class RestRequestBuilder
         return this;
     }
 
-    [RequiresUnreferencedCode(
-        "Serializing the JSON body uses reflection over arbitrary types; supply a source-generated JsonTypeInfo/JsonSerializerOptions for trimming/AOT."
-    )]
-    [RequiresDynamicCode(
-        "Serializing the JSON body uses reflection over arbitrary types which requires runtime code generation."
-    )]
     public RestRequestBuilder WithJsonBody<T>(T body, JsonSerializerOptions? options = null)
     {
-        var serializer = new JsonContentSerializer(options ?? _client.Options.JsonSerializerOptions);
+        var serializer = new JsonContentSerializer(
+            options ?? _client.Options.JsonSerializerOptions,
+            _client.Options.TypeInfoResolver
+        );
         _bodyBytes = serializer.SerializeToBytes(body);
         _bodyContentType = ContentType.Json;
         return this;
@@ -123,6 +120,16 @@ public sealed class RestRequestBuilder
         return this;
     }
 
+    /// <summary>
+    /// Marks the request as safe, or with <c>false</c> as unsafe, for the retry policy to send again; see
+    /// <see cref="RestRequest.SafeToRetry"/>.
+    /// </summary>
+    public RestRequestBuilder WithSafeToRetry(bool safe = true)
+    {
+        _safeToRetry = safe;
+        return this;
+    }
+
     public RestRequest Build()
     {
         return new RestRequest(_method, _resource)
@@ -133,6 +140,7 @@ public sealed class RestRequestBuilder
             BodyContentType = _bodyContentType,
             Authenticator = _authenticator,
             Timeout = _timeout,
+            SafeToRetry = _safeToRetry,
         };
     }
 
@@ -141,10 +149,6 @@ public sealed class RestRequestBuilder
         return _client.ExecuteAsync(Build(), cancellationToken);
     }
 
-    [RequiresUnreferencedCode(
-        "Deserializing the response uses reflection-based JSON; supply a source-generated JsonTypeInfo/JsonSerializerOptions for trimming/AOT."
-    )]
-    [RequiresDynamicCode("Deserializing the response uses reflection-based JSON which requires runtime code generation.")]
     public Task<RestResponse<T>> ExecuteAsync<T>(CancellationToken cancellationToken = default)
     {
         return _client.ExecuteAsync<T>(Build(), cancellationToken);

@@ -21,6 +21,7 @@ import signal
 import socket
 import subprocess
 import sys
+import tempfile
 import time
 
 COMPOSE_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "compose.yml")
@@ -29,6 +30,7 @@ DEFAULT_SERVERS_FILE = os.path.join(REPOSITORY_ROOT, "artifacts", "data-servers.
 LABELS = ("darkraise.provider", "darkraise.version", "darkraise.port")
 PROVIDERS = ("postgres", "mysql", "sqlserver")
 TMPFS_DATA_PROVIDERS = ("postgres", "mysql")
+TLS_PROVIDERS = ("postgres", "mysql")
 PINNED_IMAGE = re.compile(r"^[^@\s]+:[^@\s]+@sha256:[0-9a-f]{64}$")
 MEMORY_LIMIT = re.compile(r"^\d+[mg]$")
 DURATION = re.compile(r"^(\d+)([sm])$")
@@ -45,6 +47,33 @@ HEADROOM_MEGABYTES = 512
 COMMAND_SECONDS = 60
 DOWN_SECONDS = 180
 CONNECT_SECONDS = 5
+POSTGRES_FILES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "postgres")
+MYSQL_FILES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "mysql")
+CERTIFICATE_FILES = ("ca.crt", "server.crt", "server.key")
+CERTIFICATE_DAYS = "30"
+OPENSSL_SECONDS = 60
+# The roles darkraise-roles.sql creates; each postgres entry of the servers file announces them.
+ROLES = {
+    "scram": {"user": "darkraise_scram", "password": "Darkraise_scram_1"},
+    "password": {"user": "darkraise_password", "password": "Darkraise_password_1"},
+    "md5": {"user": "darkraise_md5", "password": "Darkraise_md5_1"},
+    "scram_nfkc": {"user": "darkraise_scram_nfkc", "password": "P\u00e4ssw\u00f6rt_1"},
+}
+# The users init-<version>.sql creates; each mysql entry of the servers file announces them.
+MYSQL_ROLES = {
+    "sha2": {"user": "darkraise_sha2", "password": "Darkraise_sha2_1"},
+    "sha2_plain": {"user": "darkraise_sha2_plain", "password": "Darkraise_sha2_plain_1"},
+    "native": {"user": "darkraise_native", "password": "Darkraise_native_1"},
+    "sha2_utf8": {"user": "darkraise_sha2_utf8", "password": "P\u00e4ssw\u00f6rt_1"},
+    "admin": {"user": "darkraise_admin", "password": "Darkraise_admin_1"},
+    "role_user": {"user": "darkraise_role_user", "password": "Darkraise_role_user_1"},
+}
+
+
+def mysql_roles(version):
+    """The users of a MySQL version's init script: MySQL 9 removed mysql_native_password, so the native user is 8.x only."""
+    native = int(version.split(".")[0]) < 9
+    return {key: role for key, role in MYSQL_ROLES.items() if key != "native" or native}
 
 
 def load_compose():
@@ -330,10 +359,101 @@ def _describe(project, service_id):
         print("last health probe: none", file=sys.stderr)
 
 
+def certificate_directory(out):
+    return out + ".certs"
+
+
+def _openssl(*args):
+    code, output, errors = _capture(["openssl", *args], OPENSSL_SECONDS)
+    if code != 0:
+        print(output + errors, file=sys.stderr, end="")
+        raise Failure(f"openssl cannot create the test certificates (exit {code})")
+
+
+def _certificates(out, reuse):
+    """The certificate directory: a test CA and a server certificate for IP 127.0.0.1 only, which a running server holds."""
+    directory = certificate_directory(out)
+    if reuse and all(os.path.exists(os.path.join(directory, name)) for name in CERTIFICATE_FILES):
+        return directory
+    shutil.rmtree(directory, ignore_errors=True)
+    os.makedirs(directory)
+    with tempfile.TemporaryDirectory(dir=directory) as work:
+        ca_key = os.path.join(work, "ca.key")
+        csr = os.path.join(work, "server.csr")
+        extensions = os.path.join(work, "server.ext")
+        with open(extensions, "w", encoding="utf-8") as f:
+            f.write("subjectAltName=IP:127.0.0.1\nbasicConstraints=critical,CA:FALSE\n")
+            f.write("keyUsage=critical,digitalSignature\nextendedKeyUsage=serverAuth\n")
+        ec = ("-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes")
+        _openssl("req", "-x509", *ec, "-keyout", ca_key, "-out", os.path.join(directory, "ca.crt"), "-days", CERTIFICATE_DAYS,
+                 "-subj", "/CN=Darkraise test CA", "-addext", "basicConstraints=critical,CA:TRUE",
+                 "-addext", "keyUsage=critical,keyCertSign,cRLSign")
+        _openssl("req", "-new", *ec, "-keyout", os.path.join(directory, "server.key"), "-out", csr, "-subj", "/CN=127.0.0.1")
+        _openssl("x509", "-req", "-in", csr, "-CA", os.path.join(directory, "ca.crt"), "-CAkey", ca_key,
+                 "-set_serial", "0x" + os.urandom(8).hex(), "-days", CERTIFICATE_DAYS, "-extfile", extensions,
+                 "-out", os.path.join(directory, "server.crt"))
+    os.chmod(os.path.join(directory, "server.key"), 0o600)
+    os.chmod(os.path.join(directory, "server.crt"), 0o644)
+    os.chmod(os.path.join(directory, "ca.crt"), 0o644)
+    return directory
+
+
+def _copy(project, service_id, source, destination):
+    """Copies into a created container; a Compose without `cp` for a container that is not running falls back to docker cp."""
+    code, _, errors = _capture(_compose(project, "cp", source, f"{service_id}:{destination}"))
+    if code == 0:
+        return
+    _, output, _ = _capture(_compose(project, "ps", "-a", "-q", service_id))
+    containers = output.split()
+    if containers:
+        code, _, errors = _capture(["docker", "cp", source, f"{containers[0]}:{destination}"])
+        if code == 0:
+            return
+    print(errors, file=sys.stderr, end="")
+    raise Failure(f"{service_id}: cannot copy {os.path.basename(source.rstrip('/.'))} to {destination}", service_id)
+
+
+def _create(project, service_id):
+    code, output, errors = _capture(_compose(project, "create", service_id))
+    if code != 0:
+        print(output + errors, file=sys.stderr, end="")
+        raise Failure(f"{service_id}: create failed", service_id)
+
+
+def _stage(certificates, name, files):
+    staged = os.path.join(certificates, name)
+    shutil.rmtree(staged, ignore_errors=True)
+    os.makedirs(staged)
+    for file in files:
+        shutil.copy2(os.path.join(certificates, file), staged)
+    return staged
+
+
+def _prepare_postgres(project, service_id, certificates):
+    """Creates the container and copies in the certificate, its key, pg_hba.conf and the roles script before its first start."""
+    _create(project, service_id)
+    staged = _stage(certificates, "etc-darkraise", ("server.crt", "server.key"))
+    shutil.copy(os.path.join(POSTGRES_FILES, "pg_hba.conf"), staged)
+    os.chmod(os.path.join(staged, "pg_hba.conf"), 0o644)
+    # /etc/darkraise does not exist in the image, and docker cp creates a missing directory only from a directory.
+    _copy(project, service_id, staged + "/.", "/etc/darkraise")
+    _copy(project, service_id, os.path.join(POSTGRES_FILES, "darkraise-roles.sql"), "/docker-entrypoint-initdb.d/darkraise-roles.sql")
+
+
+def _prepare_mysql(project, service_id, version, certificates):
+    """Creates the container and copies in the CA, the certificate, its key and the version's init script before its first start."""
+    _create(project, service_id)
+    staged = _stage(certificates, "etc-darkraise-mysql", ("ca.crt", "server.crt", "server.key"))
+    _copy(project, service_id, staged + "/.", "/etc/darkraise")
+    init = f"init-{version}.sql"
+    _copy(project, service_id, os.path.join(MYSQL_FILES, init), f"/docker-entrypoint-initdb.d/{init}")
+
+
 def _remove(project, out):
     code, output, errors = _capture(_compose(project, "down", "-v"), DOWN_SECONDS)
     if os.path.exists(out):
         os.remove(out)
+    shutil.rmtree(certificate_directory(out), ignore_errors=True)
     if code != 0:
         print(output + errors, file=sys.stderr, end="")
         print(f"servers: docker compose down failed for {project}", file=sys.stderr)
@@ -366,9 +486,20 @@ def up(args):
         return 2
     selected = [service_id for service_id in services if not args.services or service_id in args.services]
     out = os.path.abspath(args.out)
+    secured = [service_id for service_id in selected if services[service_id]["labels"]["darkraise.provider"] in TLS_PROVIDERS]
+    if secured and shutil.which("openssl") is None:
+        print("servers: openssl is not installed", file=sys.stderr)
+        return 2
 
     try:
-        _check_memory(services, selected, _running_services(project))
+        already = _running_services(project)
+        directory = certificate_directory(out)
+        running_secured = [service_id for service_id in already if service_id in services
+                           and services[service_id]["labels"]["darkraise.provider"] in TLS_PROVIDERS]
+        if running_secured and not all(os.path.exists(os.path.join(directory, name)) for name in CERTIFICATE_FILES):
+            raise Failure(f"server {running_secured[0]} of project {project} is running with certificates not found in {directory}; "
+                          "run servers.py down with the same --out, or use the original --out")
+        _check_memory(services, selected, already)
     except Failure as failure:
         print(f"servers: {failure}", file=sys.stderr)
         return 1
@@ -378,6 +509,16 @@ def up(args):
         return 1
 
     try:
+        if secured:
+            certificates = _certificates(out, reuse=bool(running_secured))
+            for service_id in secured:
+                if service_id in already:
+                    continue
+                labels = services[service_id]["labels"]
+                if labels["darkraise.provider"] == "postgres":
+                    _prepare_postgres(project, service_id, certificates)
+                else:
+                    _prepare_mysql(project, service_id, labels["darkraise.version"], certificates)
         deadline = time.monotonic() + args.timeout
         seconds = {service_id: _start(project, service_id, services[service_id], deadline, args.timeout) for service_id in selected}
         running = _running_services(project)
@@ -388,6 +529,8 @@ def up(args):
             reported = _reported_version(project, service_id, service)
             port = _host_port(project, service_id, service)
             user, password, database = _credentials(service)
+            provider = service["labels"]["darkraise.provider"]
+            roles = {"postgres": ROLES, "mysql": mysql_roles(service["labels"]["darkraise.version"])}.get(provider, {})
             servers.append(
                 {
                     "id": service_id,
@@ -398,6 +541,8 @@ def up(args):
                     "user": user,
                     "password": password,
                     "database": database,
+                    "ca": os.path.join(certificate_directory(out), "ca.crt") if provider in TLS_PROVIDERS else None,
+                    "roles": roles,
                 }
             )
             start = f"started in {seconds[service_id]:.1f} s" if service_id in seconds else "already running"
@@ -431,9 +576,299 @@ def down(args):
     if shutil.which("docker") is None:
         if os.path.exists(out):
             os.remove(out)
+        shutil.rmtree(certificate_directory(out), ignore_errors=True)
         print("servers: docker is not installed; nothing to stop")
         return 0
     return 0 if _remove(project, out) == 0 else 1
+
+
+NATIVE_TOOLS = ("initdb", "pg_ctl", "pg_isready", "psql", "postgres")
+NATIVE_LOG_LINES = 50
+NATIVE_POLL_SECONDS = 0.5
+# native-down finds pg_ctl through this file, which native-up writes into the cluster it creates.
+NATIVE_BIN_RECORD = "darkraise-bin.txt"
+
+
+def cluster_directory(out):
+    return out + ".cluster"
+
+
+def _native_environment(psql=False):
+    """os.environ without any PG* variable, so no call reaches an installed server through PGDATA, PGHOST, PGPORT or PGUSER."""
+    environment = {name: value for name, value in os.environ.items() if not name.upper().startswith("PG")}
+    if psql:
+        environment["PGCLIENTENCODING"] = "UTF8"
+    return environment
+
+
+def _native_capture(command, seconds=COMMAND_SECONDS, psql=False):
+    try:
+        result = _run(command, seconds, stdout=subprocess.PIPE, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL,
+                      env=_native_environment(psql), encoding="utf-8", errors="replace")
+    except subprocess.TimeoutExpired:
+        return 1, "", f"no answer within {seconds} s\n"
+    return result.returncode, result.stdout, result.stderr
+
+
+def _native_tool(directory, name):
+    return os.path.join(directory, name + (".exe" if os.name == "nt" else ""))
+
+
+def _forward(path):
+    return path.replace("\\", "/")
+
+
+def _setting(path):
+    return "'" + _forward(path).replace("'", "''") + "'"
+
+
+def _conninfo_value(value):
+    return value if re.match(r"^[^\s'\\]+$", value) else "'" + value.replace("\\", "\\\\").replace("'", "\\'") + "'"
+
+
+def _postgres_service():
+    services = load_compose()["services"]
+    return next(service for service in services.values() if service["labels"]["darkraise.provider"] == "postgres")
+
+
+def _wal_settings(service):
+    """The WAL sizes compose.yml gives its PostgreSQL servers, so the throwaway cluster never differs from them."""
+    return re.findall(r"-c ((?:max|min)_wal_size)=(\S+)", " ".join(service["command"]))
+
+
+def _free_port():
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        return listener.getsockname()[1]
+
+
+def _log_tail(cluster):
+    try:
+        with open(os.path.join(cluster, "server.log"), encoding="utf-8", errors="replace") as f:
+            lines = f.readlines()
+    except OSError:
+        return
+    print("".join(lines[-NATIVE_LOG_LINES:]), file=sys.stderr, end="")
+
+
+def _native_refusal(args, out):
+    """Why native-up writes nothing, or None; the binary directory comes back with it."""
+    directory = args.bin or os.environ.get("PGBIN")
+    if not directory:
+        return "no PostgreSQL binaries: pass --bin or set PGBIN", None
+    for name in NATIVE_TOOLS:
+        if not os.path.isfile(_native_tool(directory, name)):
+            return f"{name} not found in {directory}", None
+    if shutil.which("openssl") is None:
+        return "openssl is not installed", None
+    if os.path.lexists(cluster_directory(out)):
+        return f"{args.out}.cluster exists; run servers.py native-down --out {args.out} first", None
+    return None, directory
+
+
+def _passfile_field(value):
+    return value.replace("\\", "\\\\").replace(":", "\\:")
+
+
+def _psql(directory, target, *args):
+    code, output, errors = _native_capture([_native_tool(directory, "psql"), "-X", "-d", target, "-v", "ON_ERROR_STOP=1", *args],
+                                           psql=True)
+    if code != 0:
+        print(output + errors, file=sys.stderr, end="")
+    return code, output
+
+
+def native_up(args):
+    out = os.path.abspath(args.out)
+    refusal, directory = _native_refusal(args, out)
+    if refusal:
+        print(f"servers: {refusal}", file=sys.stderr)
+        return 1
+    code, output, errors = _native_capture([_native_tool(directory, "postgres"), "--version"])
+    version = re.search(r"\(PostgreSQL\) (\d+)", output)
+    if code != 0 or not version:
+        print(output + errors, file=sys.stderr, end="")
+        print(f"servers: cannot read the version of {_native_tool(directory, 'postgres')}", file=sys.stderr)
+        return 1
+    major = version.group(1)
+    service = _postgres_service()
+    user, password, database = _credentials(service)
+    cluster = cluster_directory(out)
+    pg_ctl = _native_tool(directory, "pg_ctl")
+    server_started = False
+    started = time.monotonic()
+    try:
+        handle, password_file = tempfile.mkstemp(prefix="darkraise-pw-")
+        try:
+            with os.fdopen(handle, "w", encoding="utf-8") as f:
+                f.write(password)
+            code, output, errors = _native_capture(
+                [_native_tool(directory, "initdb"), "-D", cluster, "-E", "UTF8", "--locale=C", "-U", user, "--pwfile", password_file],
+                COMMAND_SECONDS * 3,
+            )
+        finally:
+            os.remove(password_file)
+        if code != 0:
+            print(output + errors, file=sys.stderr, end="")
+            raise Failure(f"initdb failed (exit {code})")
+        with open(os.path.join(cluster, NATIVE_BIN_RECORD), "w", encoding="utf-8") as f:
+            f.write(directory)
+
+        certificates = _certificates(out, reuse=False)
+        shutil.copy(os.path.join(POSTGRES_FILES, "pg_hba.native.conf"), os.path.join(certificates, "pg_hba.conf"))
+        port = _free_port()
+        settings = [f"{name} = {value}" for name, value in _wal_settings(service)]
+        settings += [
+            f"port = {port}",
+            "listen_addresses = '127.0.0.1'",
+            "ssl = on",
+            f"ssl_cert_file = {_setting(os.path.join(certificates, 'server.crt'))}",
+            f"ssl_key_file = {_setting(os.path.join(certificates, 'server.key'))}",
+            f"hba_file = {_setting(os.path.join(certificates, 'pg_hba.conf'))}",
+        ]
+        if os.name != "nt":
+            settings.append(f"unix_socket_directories = {_setting(cluster)}")
+        with open(os.path.join(cluster, "postgresql.conf"), "a", encoding="utf-8") as f:
+            f.write("\n# servers.py native-up\n" + "".join(setting + "\n" for setting in settings))
+
+        log = os.path.join(cluster, "server.log")
+        deadline = time.monotonic() + args.timeout
+        server_started = True
+        # No pipes: the server would inherit them, and pg_ctl would never return.
+        try:
+            code = subprocess.run([pg_ctl, "start", "-D", cluster, "-l", log, "-w", "-t", str(args.timeout)],
+                                  stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                  env=_native_environment(), timeout=args.timeout + COMMAND_SECONDS).returncode
+        except subprocess.TimeoutExpired:
+            code = None
+        if code != 0:
+            _log_tail(cluster)
+            raise Failure(f"pg_ctl start failed ({'no answer' if code is None else f'exit {code}'}); server.log ends above")
+        ready = [_native_tool(directory, "pg_isready"), "-h", "127.0.0.1", "-p", str(port), "-U", user]
+        while _native_capture(ready, CONNECT_SECONDS * 2)[0] != 0:
+            if time.monotonic() >= deadline:
+                _log_tail(cluster)
+                raise Failure(f"postgres-{major} is not ready after {args.timeout} s; server.log ends above")
+            time.sleep(NATIVE_POLL_SECONDS)
+
+        # The cluster trusts no connection, and a PG* variable never reaches a tool: psql reads the password from a
+        # passfile its connection string names, deleted once the cluster is set up.
+        handle, passfile = tempfile.mkstemp(prefix="darkraise-pass-")
+        try:
+            with os.fdopen(handle, "w", encoding="utf-8") as f:
+                f.write(f"127.0.0.1:{port}:*:{_passfile_field(user)}:{_passfile_field(password)}\n")
+
+            def target(name):
+                return (f"host=127.0.0.1 port={port} user={user} dbname={name} sslmode=verify-full"
+                        f" sslrootcert={_conninfo_value(_forward(os.path.join(certificates, 'ca.crt')))}"
+                        f" passfile={_conninfo_value(_forward(passfile))}")
+
+            if _psql(directory, target("postgres"), "-c", f"CREATE DATABASE {database} ENCODING 'UTF8' TEMPLATE template0")[0] != 0:
+                raise Failure(f"cannot create {database}")
+            if _psql(directory, target(database), "-f", os.path.join(POSTGRES_FILES, "darkraise-roles.sql"))[0] != 0:
+                raise Failure("darkraise-roles.sql failed")
+            code, output = _psql(directory, target(database), "-Atc", "show server_version")
+        finally:
+            os.remove(passfile)
+        reported = output.strip() if code == 0 else ""
+        if not version_matches("postgres", major, reported):
+            raise Failure(f"postgres-{major} reports version {reported or 'unknown'}, expected {major}")
+        seconds = time.monotonic() - started
+    except (Failure, OSError) as failure:
+        print(f"servers: {failure}", file=sys.stderr)
+        _native_remove(out, pg_ctl if server_started else None)
+        return 1
+    except BaseException:
+        _native_remove(out, pg_ctl if server_started else None)
+        raise
+
+    servers = [
+        {
+            "id": f"postgres-{major}",
+            "provider": "postgres",
+            "version": major,
+            "host": "127.0.0.1",
+            "port": port,
+            "user": user,
+            "password": password,
+            "database": database,
+            "ca": os.path.join(certificates, "ca.crt"),
+            "roles": ROLES,
+        }
+    ]
+    with open(out, "w", encoding="utf-8") as f:
+        json.dump(servers, f, indent=2)
+        f.write("\n")
+    print(out)
+    print(f"postgres-{major} 127.0.0.1:{port} version {reported} started in {seconds:.1f} s")
+    return 0
+
+
+def _native_remove(out, pg_ctl):
+    """Stops the cluster's server, then deletes exactly the cluster and certificate directories; returns the paths left.
+    While the cluster's postmaster.pid says its server may still run, nothing is deleted."""
+    cluster = cluster_directory(out)
+    certificates = certificate_directory(out)
+    pid = os.path.join(cluster, "postmaster.pid")
+    if os.path.exists(pid):
+        reason = f"{cluster} has a postmaster.pid"
+        if pg_ctl:
+            code, output, errors = _native_capture([pg_ctl, "stop", "-D", cluster, "-m", "fast"], DOWN_SECONDS)
+            reason = None if code == 0 or not os.path.exists(pid) else f"pg_ctl stop failed for {cluster} (exit {code})"
+            if reason:
+                print(output + errors, file=sys.stderr, end="")
+        if reason:
+            left = [path for path in (cluster, certificates, out) if os.path.lexists(path)]
+            print(f"servers: {reason}; kept {', '.join(left)}", file=sys.stderr)
+            return left
+    shutil.rmtree(cluster, ignore_errors=True)
+    shutil.rmtree(certificates, ignore_errors=True)
+    left = [path for path in (cluster, certificates) if os.path.lexists(path)]
+    for path in left:
+        print(f"servers: cannot delete {path}", file=sys.stderr)
+    return left
+
+
+def native_down(args):
+    out = os.path.abspath(args.out)
+    cluster = cluster_directory(out)
+    pg_ctl = None
+    if os.path.isdir(cluster):
+        try:
+            with open(os.path.join(cluster, NATIVE_BIN_RECORD), encoding="utf-8") as f:
+                directory = f.read().strip()
+        except OSError:
+            directory = os.environ.get("PGBIN")
+        if directory and os.path.isfile(_native_tool(directory, "pg_ctl")):
+            pg_ctl = _native_tool(directory, "pg_ctl")
+        else:
+            print(f"servers: no pg_ctl to stop {cluster} with: {NATIVE_BIN_RECORD} and PGBIN name none", file=sys.stderr)
+    if _native_remove(out, pg_ctl):
+        return 1
+    if os.path.exists(out):
+        os.remove(out)
+    return 0
+
+
+def connection(args):
+    try:
+        with open(args.out, encoding="utf-8") as f:
+            servers = json.load(f)
+    except (OSError, ValueError) as error:
+        print(f"servers: cannot read {args.out}: {error}", file=sys.stderr)
+        return 1
+    entry = next((server for server in servers if server.get("id") == args.id), None)
+    if entry is None:
+        print(f"servers: no server {args.id} in {args.out}", file=sys.stderr)
+        return 1
+    if entry.get("provider") != "postgres":
+        print(f"servers: {args.id} is not a PostgreSQL server", file=sys.stderr)
+        return 1
+    print(
+        f"Host={entry['host']};Port={entry['port']};Username={entry['user']};Password={entry['password']};"
+        f"Database={args.database or entry['database']};SSL Mode=VerifyFull;Root Certificate={entry['ca']}"
+    )
+    return 0
 
 
 def _interrupt(signum, frame):
@@ -452,14 +887,27 @@ def main(argv=None):
     up_parser.add_argument("--timeout", type=int, default=180, help="seconds all servers have to become healthy (default: 180)")
     up_parser.add_argument("--pull-timeout", type=int, default=600, help="seconds the image pull may take (default: 600)")
     up_parser.add_argument("services", nargs="*", metavar="SERVICE", help="the services to start (default: all)")
+    native_up_parser = commands.add_parser("native-up", help="start a throwaway cluster from installed PostgreSQL binaries")
+    native_down_parser = commands.add_parser("native-down", help="stop and delete the throwaway cluster and the servers file")
+    connection_parser = commands.add_parser("connection", help="print a PostgreSQL server's connection string")
+    for command in (native_up_parser, native_down_parser, connection_parser):
+        command.add_argument("--out", default=DEFAULT_SERVERS_FILE, help="the servers file (default: %(default)s)")
+    native_up_parser.add_argument("--bin", help="the PostgreSQL binary directory (default: PGBIN)")
+    native_up_parser.add_argument("--timeout", type=int, default=180, help="seconds the cluster has to become ready (default: 180)")
+    connection_parser.add_argument("--database", help="the database to name (default: the server's)")
+    connection_parser.add_argument("id", help="the server's id in the servers file")
     args = parser.parse_args(argv)
     try:
-        if args.command == "up":
-            # Only up: a terminated down leaves Compose, in its own session, to finish removing the project.
+        if args.command in ("up", "native-up"):
+            # Only the starts: a terminated down leaves Compose, in its own session, to finish removing the project.
             signal.signal(signal.SIGTERM, _interrupt)
-            return up(args)
+            return up(args) if args.command == "up" else native_up(args)
         if args.command == "down":
             return down(args)
+        if args.command == "native-down":
+            return native_down(args)
+        if args.command == "connection":
+            return connection(args)
         return list_services(load_compose())
     except KeyboardInterrupt:
         print("servers: interrupted", file=sys.stderr)

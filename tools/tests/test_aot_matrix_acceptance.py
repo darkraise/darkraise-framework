@@ -28,6 +28,8 @@ APP_DIR = os.path.join(ROOT, "tests", "Darkraise.AotTests")
 APP_PROJECT = os.path.join(APP_DIR, "Darkraise.AotTests.csproj")
 CORE_DIR = os.path.join(ROOT, "src", "Darkraise")
 CORE_PROJECT = os.path.join(CORE_DIR, "Darkraise.csproj")
+TESTING_DIR = os.path.join(ROOT, "src", "Darkraise.Testing")
+TESTING_PROJECT = os.path.join(TESTING_DIR, "Darkraise.Testing.csproj")
 PUBLISH_FLAG = "DARKRAISE_ACCEPTANCE_PUBLISH"
 
 
@@ -157,11 +159,11 @@ class ProjectAcceptance(unittest.TestCase):
         self.assertEqual([], warnings)
 
     def test_a2_no_package_no_other_project_no_instruction_set(self):
-        """A2: no PackageReference, one ProjectReference (src/Darkraise), no IlcInstructionSet anywhere it imports."""
+        """A2: no PackageReference, two ProjectReferences (src/Darkraise, src/Darkraise.Testing), no IlcInstructionSet anywhere it imports."""
         root = project_xml(APP_PROJECT)
         self.assertEqual([], elements(root, "PackageReference"))
         references = [os.path.normpath(os.path.join(APP_DIR, e.get("Include").replace("\\", "/"))) for e in elements(root, "ProjectReference")]
-        self.assertEqual([os.path.normpath(CORE_PROJECT)], references)
+        self.assertEqual([os.path.normpath(CORE_PROJECT), os.path.normpath(TESTING_PROJECT)], references)
         for file in msbuild_files(APP_PROJECT):
             with open(file, encoding="utf-8") as f:
                 self.assertNotIn("IlcInstructionSet", f.read(), file)
@@ -173,7 +175,7 @@ class ProjectAcceptance(unittest.TestCase):
             "SuppressTrimAnalysisWarnings", "EnableTrimAnalyzer", "EnableAotAnalyzer", "IlcTreatWarningsAsErrors",
             "ILLinkTreatWarningsAsErrors",
         )
-        files = set(msbuild_files(APP_PROJECT)) | set(msbuild_files(CORE_PROJECT))
+        files = set(msbuild_files(APP_PROJECT)) | set(msbuild_files(CORE_PROJECT)) | set(msbuild_files(TESTING_PROJECT))
         self.assertGreaterEqual(len(files), 3, files)
         for file in sorted(files):
             root = project_xml(file)
@@ -186,9 +188,9 @@ class ProjectAcceptance(unittest.TestCase):
                 self.assertNotIn("UnconditionalSuppressMessage", node.get("Include", ""), file)
 
     def test_a2_no_assembly_or_module_level_suppression_in_the_sources(self):
-        """A2: no [assembly: UnconditionalSuppressMessage] or [module: ...] in either project's sources."""
+        """A2: no [assembly: UnconditionalSuppressMessage] or [module: ...] in the sources of the app, src/Darkraise or src/Darkraise.Testing."""
         pattern = re.compile(r"\[\s*(?:assembly|module)\s*:")
-        for directory in (APP_DIR, CORE_DIR):
+        for directory in (APP_DIR, CORE_DIR, TESTING_DIR):
             for path in source_files(directory):
                 with open(path, encoding="utf-8-sig") as f:
                     text = f.read()
@@ -274,6 +276,9 @@ class PoolWorkflowAcceptance(unittest.TestCase):
                 self.assertNotIn("steps.aot", json.dumps(step), step.get("name"))
         self.assertNotIn("continue-on-error", named(self.steps, "Publish the AOT test app"))
         self.assertNotIn("continue-on-error", named(self.steps, "AOT tests (linux-x64)"))
+        rebuild = named(self.steps, "Rebuild reports from journals")
+        self.assertNotIn("steps.aot", json.dumps(rebuild))
+        self.assertIn("steps.core-tests.outcome == 'success'", condition(rebuild))
 
     def test_a14_publish_yml_calls_the_pool_workflow(self):
         """§3.7: publish.yml gets the same two steps through portable-tests.yml."""
@@ -328,11 +333,11 @@ class HostedWorkflowAcceptance(unittest.TestCase):
                 for fuzz in ("", "decode"):
                     for aot in (False, True):
                         for extra in (False, True):
-                            inputs = {"references": references, "bench": bench, "fuzz": fuzz, "aot": aot, "windows": extra, "macos": extra, "corpus": extra}
+                            inputs = {"references": references, "bench": bench, "fuzz": fuzz, "aot": aot, "windows": extra, "macos": extra, "corpus": extra, "captures": ""}
                             expected = aot and eval_condition(portable_if, "workflow_dispatch", **inputs)
                             self.assertEqual(expected, eval_condition(aot_if, "workflow_dispatch", **inputs), inputs)
         self.assertFalse(eval_condition(aot_if, "push"))
-        self.assertTrue(eval_condition(aot_if, "workflow_dispatch", references="", bench=False, fuzz="", aot=True, windows=True, macos=True, corpus=True))
+        self.assertTrue(eval_condition(aot_if, "workflow_dispatch", references="", bench=False, fuzz="", aot=True, windows=True, macos=True, corpus=True, captures=""))
 
     def test_a15_the_three_legs(self):
         """A15: win-x64 on windows-latest, linux-arm64 on ubuntu-24.04-arm, osx-arm64 on macos-latest; 45 minutes."""
@@ -354,7 +359,7 @@ class HostedWorkflowAcceptance(unittest.TestCase):
         """A15: every publish and run uses its own directory, widths, timeouts, results path and summary suite."""
         text = json.dumps(self.job["steps"])
         steps = self.job["steps"]
-        publish = [s for s in steps if "dotnet publish" in s.get("run", "")]
+        publish = [s for s in steps if "dotnet publish tests/Darkraise.AotTests/" in s.get("run", "")]
         self.assertEqual(2, len(publish))
         plain = [s for s in publish if "IlcInstructionSet" not in s["run"]]
         v3 = [s for s in publish if "-p:IlcInstructionSet=x86-64-v3" in s["run"]]
@@ -404,8 +409,8 @@ class HostedWorkflowAcceptance(unittest.TestCase):
         bench = self.ci["jobs"]["bench"]["steps"]
         refuse = next(s for s in bench if "inputs.aot" in json.dumps(s))
         self.assertIn("exit 1", refuse["run"])
-        self.assertTrue(eval_condition(refuse["if"], "workflow_dispatch", aot=True, windows=False, macos=False, corpus=False, references="", fuzz=""))
-        self.assertFalse(eval_condition(refuse["if"], "workflow_dispatch", aot=False, windows=False, macos=False, corpus=False, references="", fuzz=""))
+        self.assertTrue(eval_condition(refuse["if"], "workflow_dispatch", aot=True, windows=False, macos=False, corpus=False, references="", fuzz="", captures=""))
+        self.assertFalse(eval_condition(refuse["if"], "workflow_dispatch", aot=False, windows=False, macos=False, corpus=False, references="", fuzz="", captures=""))
 
         fuzz = self.ci["jobs"]["fuzz"]["steps"]
         guard = next(s for s in fuzz if "COMBINED" in json.dumps(s))

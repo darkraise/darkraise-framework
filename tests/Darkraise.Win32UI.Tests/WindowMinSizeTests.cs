@@ -60,4 +60,53 @@ public class WindowMinSizeTests
         Assert.Equal(0, window.MinWidth);
         Assert.Equal(0, window.MinHeight);
     }
+
+    // A hidden window (an offscreen capture) keeps the size it asked for on a smaller desktop; a window a user can
+    // see stays inside the work area; neither cap ever drops below the work area.
+    [Theory]
+    [InlineData(1024, 728, 1400, 900, true, 1400, 900)]
+    [InlineData(1024, 728, 1400, 900, false, 1024, 728)]
+    [InlineData(1024, 728, 800, 600, true, 1024, 728)]
+    [InlineData(1024, 728, 1400, 600, true, 1400, 728)]
+    public void MaxTrackSize_LiftsTheWorkAreaCapOnlyForAHiddenWindow(
+        int workWidth,
+        int workHeight,
+        int requestedWidth,
+        int requestedHeight,
+        bool hidden,
+        int expectedWidth,
+        int expectedHeight
+    )
+    {
+        var size = Window.MaxTrackSize(workWidth, workHeight, requestedWidth, requestedHeight, hidden);
+
+        Assert.Equal((expectedWidth, expectedHeight), size);
+    }
+
+    [Fact]
+    public void HiddenWindowWithoutTitleBarOrMinimum_HandlesMinMaxInfo()
+    {
+        Assert.True(new Window { ShowMode = WindowShowMode.Hidden }.HandlesMinMaxInfo);
+        Assert.False(new Window().HandlesMinMaxInfo);
+    }
+
+    // CreateWindowEx asks WM_GETMINMAXINFO before the window reaches its managed handler, so the system caps the size
+    // at the screen; a hidden window is sized again once the handler is live, and never shrunk to the work area.
+    [Fact]
+    public void HiddenWindow_IsResizedAfterCreateAndNotFittedToTheWorkArea()
+    {
+        var hidden = new Window
+        {
+            Width = 1400,
+            Height = 900,
+            ShowMode = WindowShowMode.Hidden,
+        };
+        var visible = new Window { Width = 1400, Height = 900 };
+
+        Assert.True(hidden.ResizesAfterCreate(1f));
+        Assert.False(hidden.KeepsInsideWorkArea);
+        Assert.False(visible.ResizesAfterCreate(1f));
+        Assert.True(visible.ResizesAfterCreate(1.5f));
+        Assert.True(visible.KeepsInsideWorkArea);
+    }
 }

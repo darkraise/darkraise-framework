@@ -1,0 +1,1937 @@
+{
+  "schemaVersion": 1,
+  "format": "bmp-encode",
+  "reference": {
+    "library": "libnsbmp",
+    "version": "libnsbmp 0.1.7",
+    "compiler": "cc (Debian 14.2.0-19) 14.2.0",
+    "os": "Debian GNU/Linux 13 (trixie)",
+    "dotnet": "10.0.15"
+  },
+  "sources": [
+    {
+      "name": "alpha",
+      "file": "sources/alpha.pam",
+      "width": 16,
+      "height": 16
+    },
+    {
+      "name": "bits-555",
+      "file": "sources/bits-555.pam",
+      "width": 16,
+      "height": 16
+    },
+    {
+      "name": "bits-565",
+      "file": "sources/bits-565.pam",
+      "width": 16,
+      "height": 16
+    },
+    {
+      "name": "colours-16",
+      "file": "sources/colours-16.pam",
+      "width": 16,
+      "height": 16
+    },
+    {
+      "name": "colours-2",
+      "file": "sources/colours-2.pam",
+      "width": 16,
+      "height": 16
+    },
+    {
+      "name": "colours-256",
+      "file": "sources/colours-256.pam",
+      "width": 16,
+      "height": 16
+    },
+    {
+      "name": "colours-257",
+      "file": "sources/colours-257.pam",
+      "width": 17,
+      "height": 16
+    },
+    {
+      "name": "photo",
+      "file": "sources/photo.pam",
+      "width": 64,
+      "height": 48
+    },
+    {
+      "name": "size-1x1",
+      "file": "sources/size-1x1.pam",
+      "width": 1,
+      "height": 1
+    },
+    {
+      "name": "size-33x65",
+      "file": "sources/size-33x65.pam",
+      "width": 33,
+      "height": 65
+    },
+    {
+      "name": "size-7x3",
+      "file": "sources/size-7x3.pam",
+      "width": 7,
+      "height": 3
+    }
+  ],
+  "cases": [
+    {
+      "id": "alpha-argb32",
+      "sources": [
+        "alpha"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Argb32",
+        "rle": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": null,
+      "sha256": "f07cbc341fa8a62fc4ebe69179d57ab70cdaa456f1ea927495d2c383bc0afcf5",
+      "exact": true
+    },
+    {
+      "id": "alpha-argb32-icc",
+      "sources": [
+        "alpha"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Argb32",
+        "rle": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": "sources/profile.icc",
+      "sha256": "7d48fcc98b22eb95349684f402802e22133c7a40ae97468245140004770bb099",
+      "exact": true
+    },
+    {
+      "id": "alpha-argb32-rgba8",
+      "sources": [
+        "alpha"
+      ],
+      "frameFormat": "Rgba8",
+      "options": {
+        "depth": "Argb32",
+        "rle": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": null,
+      "sha256": "f07cbc341fa8a62fc4ebe69179d57ab70cdaa456f1ea927495d2c383bc0afcf5",
+      "exact": true
+    },
+    {
+      "id": "alpha-auto",
+      "sources": [
+        "alpha"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Auto",
+        "rle": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": null,
+      "sha256": "f07cbc341fa8a62fc4ebe69179d57ab70cdaa456f1ea927495d2c383bc0afcf5",
+      "exact": true
+    },
+    {
+      "id": "alpha-auto-icc",
+      "sources": [
+        "alpha"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Auto",
+        "rle": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": "sources/profile.icc",
+      "sha256": "7d48fcc98b22eb95349684f402802e22133c7a40ae97468245140004770bb099",
+      "exact": true
+    },
+    {
+      "id": "alpha-indexed1",
+      "sources": [
+        "alpha"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Indexed1",
+        "rle": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": null,
+      "sha256": "0e379b4215a3f68065362af551251881f6ea3bf6b8c9e2d0c37032062245d944",
+      "exact": false
+    },
+    {
+      "id": "alpha-indexed4",
+      "sources": [
+        "alpha"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Indexed4",
+        "rle": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": null,
+      "sha256": "34e3825c8237fc51e042ff156d07d31acd0e139cbce8dfcf819b32ccb13236c8",
+      "exact": false
+    },
+    {
+      "id": "alpha-indexed4-icc",
+      "sources": [
+        "alpha"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Indexed4",
+        "rle": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": "sources/profile.icc",
+      "sha256": "ab4de32460246f8a61459ae10570919f0c06ab34d2adf8b8cd1c26d52ad4291d",
+      "exact": false
+    },
+    {
+      "id": "alpha-indexed4-rle",
+      "sources": [
+        "alpha"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Indexed4",
+        "rle": true,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": null,
+      "sha256": "ec280753b4e76cd826bfddf7fa8c12f68040b9c88ab36f38581668f1ecd58f9a",
+      "exact": false
+    },
+    {
+      "id": "alpha-indexed8",
+      "sources": [
+        "alpha"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Indexed8",
+        "rle": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": null,
+      "sha256": "ee7c4edb3fbc0b3cee165311b7288efc14abcf68f8e68426a3e2b47237f6f38d",
+      "exact": false
+    },
+    {
+      "id": "alpha-indexed8-icc",
+      "sources": [
+        "alpha"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Indexed8",
+        "rle": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": "sources/profile.icc",
+      "sha256": "7dc01262baba070c5fcb772d8e5169a2bab689520c808618160c6c3f9ee97d01",
+      "exact": false
+    },
+    {
+      "id": "alpha-indexed8-rle",
+      "sources": [
+        "alpha"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Indexed8",
+        "rle": true,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": null,
+      "sha256": "ec98e85d04379cc1439130e5965c2eca91de51434acae9a12fc5e803b6d7e2c4",
+      "exact": false
+    },
+    {
+      "id": "alpha-rgb24",
+      "sources": [
+        "alpha"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Rgb24",
+        "rle": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": null,
+      "sha256": "717e81f2a43ee842473a2d4169d6f6bddbd876de15bb69241154905ffcd92ad0",
+      "exact": false
+    },
+    {
+      "id": "alpha-rgb24-icc",
+      "sources": [
+        "alpha"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Rgb24",
+        "rle": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": "sources/profile.icc",
+      "sha256": "2dc07e7a3b2b1090cda0493e338c6bdd133cef1609742197a05bcaa083f24733",
+      "exact": false
+    },
+    {
+      "id": "alpha-rgb555",
+      "sources": [
+        "alpha"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Rgb555",
+        "rle": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": null,
+      "sha256": "35e70cddd97b5040c4a4b6b2a04ee4c4ff5d9dad9e9074faa8eed25d2e9759f1",
+      "exact": false
+    },
+    {
+      "id": "alpha-rgb565",
+      "sources": [
+        "alpha"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Rgb565",
+        "rle": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": null,
+      "sha256": "a9526a100c5f6509bb433435a1d6884716d9b807833c75426bba1ca6cfafeeec",
+      "exact": false
+    },
+    {
+      "id": "bits-555-rgb555",
+      "sources": [
+        "bits-555"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Rgb555",
+        "rle": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": null,
+      "sha256": "b508d73760901e45eaded19b0ff4d81ad0d04b070bba68133e215284d147ac10",
+      "exact": true
+    },
+    {
+      "id": "bits-565-rgb565",
+      "sources": [
+        "bits-565"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Rgb565",
+        "rle": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": null,
+      "sha256": "b7c234b691c1725f0c7f867a8f7b14e8bfffdbc06b9a27aff7687b7f230fad30",
+      "exact": true
+    },
+    {
+      "id": "colours-16-argb32",
+      "sources": [
+        "colours-16"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Argb32",
+        "rle": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": null,
+      "sha256": "328619202e4e48d10ce089f95a92350cb3c24a0d31c57caced413d3337b4d3b9",
+      "exact": true
+    },
+    {
+      "id": "colours-16-auto",
+      "sources": [
+        "colours-16"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Auto",
+        "rle": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": null,
+      "sha256": "0adc1b24368f7cadf243e3a4e462c5763ae66ed8164b735505610b47f9f441a2",
+      "exact": true
+    },
+    {
+      "id": "colours-16-indexed1",
+      "sources": [
+        "colours-16"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Indexed1",
+        "rle": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": null,
+      "sha256": "5b43a1103433183d9ec2b213585e0815d608359640253dbe4aac6b12304b6576",
+      "exact": false
+    },
+    {
+      "id": "colours-16-indexed4",
+      "sources": [
+        "colours-16"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Indexed4",
+        "rle": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": null,
+      "sha256": "88b12da6dbab9bdae49235a4f3d27e58fc3a92745fec9088516e8504d30f6733",
+      "exact": true
+    },
+    {
+      "id": "colours-16-indexed4-rgba8",
+      "sources": [
+        "colours-16"
+      ],
+      "frameFormat": "Rgba8",
+      "options": {
+        "depth": "Indexed4",
+        "rle": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": null,
+      "sha256": "88b12da6dbab9bdae49235a4f3d27e58fc3a92745fec9088516e8504d30f6733",
+      "exact": true
+    },
+    {
+      "id": "colours-16-indexed4-rle",
+      "sources": [
+        "colours-16"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Indexed4",
+        "rle": true,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": null,
+      "sha256": "893ff133091ebe100659024e3e26d807251e70f308be98fb815ec088192f6a02",
+      "exact": true
+    },
+    {
+      "id": "colours-16-indexed8",
+      "sources": [
+        "colours-16"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Indexed8",
+        "rle": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": null,
+      "sha256": "7e6ad401c429eb76016e9bcbd6f5706100d6c887aaffe3420f63ab2c476c5d60",
+      "exact": true
+    },
+    {
+      "id": "colours-16-indexed8-rle",
+      "sources": [
+        "colours-16"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Indexed8",
+        "rle": true,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": null,
+      "sha256": "eadc97754ff491f697fbe98ebeb75af0976ec63e63ab73ac9ebb6803e1c74817",
+      "exact": true
+    },
+    {
+      "id": "colours-16-rgb24",
+      "sources": [
+        "colours-16"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Rgb24",
+        "rle": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": null,
+      "sha256": "0adc1b24368f7cadf243e3a4e462c5763ae66ed8164b735505610b47f9f441a2",
+      "exact": true
+    },
+    {
+      "id": "colours-16-rgb555",
+      "sources": [
+        "colours-16"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Rgb555",
+        "rle": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": null,
+      "sha256": "db08ca4ea56ebc0c0884f1bb87875ed067c7727074b4f6b6bfbe0c0c0284c0c2",
+      "exact": false
+    },
+    {
+      "id": "colours-16-rgb565",
+      "sources": [
+        "colours-16"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Rgb565",
+        "rle": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": null,
+      "sha256": "5170a8b805820080caa102d32a251736f40fd95d4b4c5f05c4974f63feb72e8e",
+      "exact": false
+    },
+    {
+      "id": "colours-2-argb32",
+      "sources": [
+        "colours-2"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Argb32",
+        "rle": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": null,
+      "sha256": "d4862fbd35db2efd2e693eee5b000402db41aa0d89c88843d8297a82121915f4",
+      "exact": true
+    },
+    {
+      "id": "colours-2-auto",
+      "sources": [
+        "colours-2"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Auto",
+        "rle": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": null,
+      "sha256": "ec49e27ec518bd2de4768df29190dc0cf524d93e80a5b1b7a7c8260befce2aca",
+      "exact": true
+    },
+    {
+      "id": "colours-2-indexed1",
+      "sources": [
+        "colours-2"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Indexed1",
+        "rle": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": null,
+      "sha256": "4cd42b07d8978f9565a93155a5e81fc1582c4df15cb3f9475bb3bc11299e94aa",
+      "exact": true
+    },
+    {
+      "id": "colours-2-indexed4",
+      "sources": [
+        "colours-2"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Indexed4",
+        "rle": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": null,
+      "sha256": "5b659aa86dfd6d576cf3696d6bcb08dc0ad1d71be357d07cd8137740ee173403",
+      "exact": true
+    },
+    {
+      "id": "colours-2-indexed4-rle",
+      "sources": [
+        "colours-2"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Indexed4",
+        "rle": true,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": null,
+      "sha256": "71f9f23709cf12bd17d2eba8a884de896d3e208197146ac368698b7c4537b1ff",
+      "exact": true
+    },
+    {
+      "id": "colours-2-indexed8",
+      "sources": [
+        "colours-2"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Indexed8",
+        "rle": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": null,
+      "sha256": "d8348b8d75e1aadc643d33e1f441065872431fdf4d6bcaa8cbd741775ec0cc5f",
+      "exact": true
+    },
+    {
+      "id": "colours-2-indexed8-rle",
+      "sources": [
+        "colours-2"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Indexed8",
+        "rle": true,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": null,
+      "sha256": "593018ec55ccfa833ba648b186e05a5ac54dffb278ccc7680ef79cd48737513f",
+      "exact": true
+    },
+    {
+      "id": "colours-2-rgb24",
+      "sources": [
+        "colours-2"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Rgb24",
+        "rle": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": null,
+      "sha256": "ec49e27ec518bd2de4768df29190dc0cf524d93e80a5b1b7a7c8260befce2aca",
+      "exact": true
+    },
+    {
+      "id": "colours-2-rgb555",
+      "sources": [
+        "colours-2"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Rgb555",
+        "rle": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": null,
+      "sha256": "71155b359ea9900e519d07f9ecfe3511ae6d9c8d03a4a5bd7d487868fb07672d",
+      "exact": false
+    },
+    {
+      "id": "colours-2-rgb565",
+      "sources": [
+        "colours-2"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Rgb565",
+        "rle": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": null,
+      "sha256": "f6721ad619b702d832a39c041ac3145d2f388c2bf6f10abcda2831b32cf60f1d",
+      "exact": false
+    },
+    {
+      "id": "colours-256-argb32",
+      "sources": [
+        "colours-256"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Argb32",
+        "rle": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": null,
+      "sha256": "f8ea448b313d626bc14b897baf9564f7394bc469353a8562b61256319c9e3895",
+      "exact": true
+    },
+    {
+      "id": "colours-256-auto",
+      "sources": [
+        "colours-256"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Auto",
+        "rle": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": null,
+      "sha256": "7ca0113cfadbe7ba92ed4ef9ad34c7438f9121f31043c72e7732a5b6207e1007",
+      "exact": true
+    },
+    {
+      "id": "colours-256-indexed1",
+      "sources": [
+        "colours-256"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Indexed1",
+        "rle": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": null,
+      "sha256": "4224b6fe6ef9cfc5e064fdbde787abfc21fa73211c7704d880092a07bac9fc5b",
+      "exact": false
+    },
+    {
+      "id": "colours-256-indexed4",
+      "sources": [
+        "colours-256"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Indexed4",
+        "rle": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": null,
+      "sha256": "b23a9124134a9b7e76a2cea4bad72c59541bd0b80f7bf43ad3105925ffe30f37",
+      "exact": false
+    },
+    {
+      "id": "colours-256-indexed4-rle",
+      "sources": [
+        "colours-256"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Indexed4",
+        "rle": true,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": null,
+      "sha256": "9ff0af4e71cfc20b5e7fc92c5efcaadfec5e924753c67b914f2217e062d70133",
+      "exact": false
+    },
+    {
+      "id": "colours-256-indexed8",
+      "sources": [
+        "colours-256"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Indexed8",
+        "rle": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": null,
+      "sha256": "4fee203bf61046b2fad78d47f5e842b0fe5f14dae3a70db8d6ce1f2b49cd6ad6",
+      "exact": true
+    },
+    {
+      "id": "colours-256-indexed8-rle",
+      "sources": [
+        "colours-256"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Indexed8",
+        "rle": true,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": null,
+      "sha256": "0275c840bea95156ead10c438c2b73f85006fd6011fb51beec10c1ab7a0d1430",
+      "exact": true
+    },
+    {
+      "id": "colours-256-rgb24",
+      "sources": [
+        "colours-256"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Rgb24",
+        "rle": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": null,
+      "sha256": "7ca0113cfadbe7ba92ed4ef9ad34c7438f9121f31043c72e7732a5b6207e1007",
+      "exact": true
+    },
+    {
+      "id": "colours-256-rgb555",
+      "sources": [
+        "colours-256"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Rgb555",
+        "rle": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": null,
+      "sha256": "9df8a68caa53f06a28ccc2f156ccd78abedd094af11f737b04476c5897f308cd",
+      "exact": false
+    },
+    {
+      "id": "colours-256-rgb565",
+      "sources": [
+        "colours-256"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Rgb565",
+        "rle": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": null,
+      "sha256": "100f18064447356f7e5fbc2334a10d8ba1ee926a82cae0b564fb8179246badbe",
+      "exact": false
+    },
+    {
+      "id": "colours-257-argb32",
+      "sources": [
+        "colours-257"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Argb32",
+        "rle": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": null,
+      "sha256": "ef1962275e4ddc43da5a3d4d7f56af65f85708d4841717c9122869ced19cdccd",
+      "exact": true
+    },
+    {
+      "id": "colours-257-auto",
+      "sources": [
+        "colours-257"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Auto",
+        "rle": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": null,
+      "sha256": "d22531fe1ebef1cf032554ed5da5bf41bcda70fadcbea55685c79ec308912356",
+      "exact": true
+    },
+    {
+      "id": "colours-257-indexed1",
+      "sources": [
+        "colours-257"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Indexed1",
+        "rle": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": null,
+      "sha256": "0c5860e47c3c4ca324a2f9d484d3307a097e56b14e212850af9a8368260d55a9",
+      "exact": false
+    },
+    {
+      "id": "colours-257-indexed4",
+      "sources": [
+        "colours-257"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Indexed4",
+        "rle": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": null,
+      "sha256": "47c57cf240d9a401fe1563894e1ab871c88f067c9a8b23c8c92a27aee608506a",
+      "exact": false
+    },
+    {
+      "id": "colours-257-indexed4-rle",
+      "sources": [
+        "colours-257"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Indexed4",
+        "rle": true,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": null,
+      "sha256": "a38caf62735531fc45f0676fe226ec8f5398c3d76a998b14ab313b55716bd0b7",
+      "exact": false
+    },
+    {
+      "id": "colours-257-indexed8",
+      "sources": [
+        "colours-257"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Indexed8",
+        "rle": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": null,
+      "sha256": "6bb3e939f0f07f3a1e946e261f0c846c39e12a61632ea60083257407ed9997f3",
+      "exact": false
+    },
+    {
+      "id": "colours-257-indexed8-mediancut-floydsteinberg",
+      "sources": [
+        "colours-257"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Indexed8",
+        "rle": false,
+        "quantizer": "MedianCut",
+        "dither": "FloydSteinberg"
+      },
+      "icc": null,
+      "sha256": "6bb3e939f0f07f3a1e946e261f0c846c39e12a61632ea60083257407ed9997f3",
+      "exact": false
+    },
+    {
+      "id": "colours-257-indexed8-mediancut-ordered",
+      "sources": [
+        "colours-257"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Indexed8",
+        "rle": false,
+        "quantizer": "MedianCut",
+        "dither": "Ordered"
+      },
+      "icc": null,
+      "sha256": "8c41769be91ba99e237c3ab61cd9b170be4d94ee88901d8e11626bf603bef03d",
+      "exact": false
+    },
+    {
+      "id": "colours-257-indexed8-rle",
+      "sources": [
+        "colours-257"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Indexed8",
+        "rle": true,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": null,
+      "sha256": "2442d96653bd452c63ead0ad5484e2355de739e7d994b37e3dbdbd2732edd905",
+      "exact": false
+    },
+    {
+      "id": "colours-257-indexed8-wu-floydsteinberg",
+      "sources": [
+        "colours-257"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Indexed8",
+        "rle": false,
+        "quantizer": "Wu",
+        "dither": "FloydSteinberg"
+      },
+      "icc": null,
+      "sha256": "a0ba8bc9bd33ab0e06af5ae4b07f909c9fe4f5e3f59eb4d51ab0a717cc4833fb",
+      "exact": false
+    },
+    {
+      "id": "colours-257-indexed8-wu-none",
+      "sources": [
+        "colours-257"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Indexed8",
+        "rle": false,
+        "quantizer": "Wu",
+        "dither": "None"
+      },
+      "icc": null,
+      "sha256": "bbdfdd6e5a8ff7e4b461d7b3c6ed1b038a1da8df159aef3d9588a99f4d281a85",
+      "exact": false
+    },
+    {
+      "id": "colours-257-indexed8-wu-ordered",
+      "sources": [
+        "colours-257"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Indexed8",
+        "rle": false,
+        "quantizer": "Wu",
+        "dither": "Ordered"
+      },
+      "icc": null,
+      "sha256": "a9e7c2fb3a076e1873078ab49dc69ac1bf99067f7a5fc8b628245410d5396786",
+      "exact": false
+    },
+    {
+      "id": "colours-257-rgb24",
+      "sources": [
+        "colours-257"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Rgb24",
+        "rle": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": null,
+      "sha256": "d22531fe1ebef1cf032554ed5da5bf41bcda70fadcbea55685c79ec308912356",
+      "exact": true
+    },
+    {
+      "id": "colours-257-rgb555",
+      "sources": [
+        "colours-257"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Rgb555",
+        "rle": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": null,
+      "sha256": "89c4b6c9be9bb0cc43dcee19bea3110f4d32488ce4cc6d34d436119d8bb4052c",
+      "exact": false
+    },
+    {
+      "id": "colours-257-rgb565",
+      "sources": [
+        "colours-257"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Rgb565",
+        "rle": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": null,
+      "sha256": "e0b860ee9543e86b0be9956b3ddb8974092458672c621768dc81b542841ade07",
+      "exact": false
+    },
+    {
+      "id": "photo-argb32",
+      "sources": [
+        "photo"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Argb32",
+        "rle": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": null,
+      "sha256": "795a5c69dfc93d33dd83403b27f8a5fc20a93b2876683255c51b922adf1882a7",
+      "exact": true
+    },
+    {
+      "id": "photo-argb32-icc",
+      "sources": [
+        "photo"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Argb32",
+        "rle": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": "sources/profile.icc",
+      "sha256": "9d7b390e38e13477b815ef5901b5bd8088b3b72d1d2b0166686d3ffb0f98bcf8",
+      "exact": true
+    },
+    {
+      "id": "photo-auto",
+      "sources": [
+        "photo"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Auto",
+        "rle": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": null,
+      "sha256": "c7d8c6dbb8425f17048d679a5cfdfdea32de42c8651632133c1766e6c7d684b9",
+      "exact": true
+    },
+    {
+      "id": "photo-auto-icc",
+      "sources": [
+        "photo"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Auto",
+        "rle": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": "sources/profile.icc",
+      "sha256": "8550b95934abd561b634f5ed054a34ce8a28f26fd79070ac4e719cc0fbbe956e",
+      "exact": true
+    },
+    {
+      "id": "photo-indexed1",
+      "sources": [
+        "photo"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Indexed1",
+        "rle": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": null,
+      "sha256": "f2440712ac02ad6bb8e72d45fdb4ac3452e10df14de183815a49172d7c2f82c7",
+      "exact": false
+    },
+    {
+      "id": "photo-indexed4",
+      "sources": [
+        "photo"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Indexed4",
+        "rle": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": null,
+      "sha256": "fadad5effd9e660fbe36632f2382dc74c6c9d9973c631a20097d428c599932e6",
+      "exact": false
+    },
+    {
+      "id": "photo-indexed4-icc",
+      "sources": [
+        "photo"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Indexed4",
+        "rle": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": "sources/profile.icc",
+      "sha256": "e2e0881b1bc9e5fdc30891d8dc7c6ec65f84c24f65c564332b9e45aa6baa5a0b",
+      "exact": false
+    },
+    {
+      "id": "photo-indexed4-rle",
+      "sources": [
+        "photo"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Indexed4",
+        "rle": true,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": null,
+      "sha256": "afce4712da33c3525108a71766989d65d345216684b177e7ae0ae3c0daec41b4",
+      "exact": false
+    },
+    {
+      "id": "photo-indexed8",
+      "sources": [
+        "photo"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Indexed8",
+        "rle": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": null,
+      "sha256": "e56b48923d94f47fe59f75a13532cac9de1d71c227288dfab6e763583c786513",
+      "exact": false
+    },
+    {
+      "id": "photo-indexed8-icc",
+      "sources": [
+        "photo"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Indexed8",
+        "rle": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": "sources/profile.icc",
+      "sha256": "2e3a3b68dfc63925d47a72815c4494dc15ed7aca131fb8579103c578414cf59b",
+      "exact": false
+    },
+    {
+      "id": "photo-indexed8-mediancut-floydsteinberg",
+      "sources": [
+        "photo"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Indexed8",
+        "rle": false,
+        "quantizer": "MedianCut",
+        "dither": "FloydSteinberg"
+      },
+      "icc": null,
+      "sha256": "3bdeba1296178177100c1d0538c66b07b2f3955fddb4f8d655657c63f2216735",
+      "exact": false
+    },
+    {
+      "id": "photo-indexed8-mediancut-ordered",
+      "sources": [
+        "photo"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Indexed8",
+        "rle": false,
+        "quantizer": "MedianCut",
+        "dither": "Ordered"
+      },
+      "icc": null,
+      "sha256": "d528288e1a3cb73fafb44e3830c95943cd23a7e3c5b97c5eca19d75b31dcc822",
+      "exact": false
+    },
+    {
+      "id": "photo-indexed8-rle",
+      "sources": [
+        "photo"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Indexed8",
+        "rle": true,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": null,
+      "sha256": "7c4209df8b80dbdffc7d976ec26d1a9d2f1e2075ecde5102592dcf2340a80c8f",
+      "exact": false
+    },
+    {
+      "id": "photo-indexed8-rle-icc",
+      "sources": [
+        "photo"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Indexed8",
+        "rle": true,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": "sources/profile.icc",
+      "sha256": "ec75efa9de898619b15705dceb0f15df2cf54c337a3ba5ec38a0a907c9a62dc7",
+      "exact": false
+    },
+    {
+      "id": "photo-indexed8-wu-floydsteinberg",
+      "sources": [
+        "photo"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Indexed8",
+        "rle": false,
+        "quantizer": "Wu",
+        "dither": "FloydSteinberg"
+      },
+      "icc": null,
+      "sha256": "93fbd6a94d0847683ad8325ca23875d11e097ced353aa6fa2b1f692a62affd8f",
+      "exact": false
+    },
+    {
+      "id": "photo-indexed8-wu-none",
+      "sources": [
+        "photo"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Indexed8",
+        "rle": false,
+        "quantizer": "Wu",
+        "dither": "None"
+      },
+      "icc": null,
+      "sha256": "f8de99a2d87fe5526bdcdf9a41a0c75d0cc7edecdcb53b11363cff1eeb306a0d",
+      "exact": false
+    },
+    {
+      "id": "photo-indexed8-wu-ordered",
+      "sources": [
+        "photo"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Indexed8",
+        "rle": false,
+        "quantizer": "Wu",
+        "dither": "Ordered"
+      },
+      "icc": null,
+      "sha256": "7a0143d67f6781eddeb580e418c43757d974bff4710fe2c1853c6abd637c5906",
+      "exact": false
+    },
+    {
+      "id": "photo-rgb24",
+      "sources": [
+        "photo"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Rgb24",
+        "rle": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": null,
+      "sha256": "c7d8c6dbb8425f17048d679a5cfdfdea32de42c8651632133c1766e6c7d684b9",
+      "exact": true
+    },
+    {
+      "id": "photo-rgb24-icc",
+      "sources": [
+        "photo"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Rgb24",
+        "rle": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": "sources/profile.icc",
+      "sha256": "8550b95934abd561b634f5ed054a34ce8a28f26fd79070ac4e719cc0fbbe956e",
+      "exact": true
+    },
+    {
+      "id": "photo-rgb24-rgba8",
+      "sources": [
+        "photo"
+      ],
+      "frameFormat": "Rgba8",
+      "options": {
+        "depth": "Rgb24",
+        "rle": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": null,
+      "sha256": "c7d8c6dbb8425f17048d679a5cfdfdea32de42c8651632133c1766e6c7d684b9",
+      "exact": true
+    },
+    {
+      "id": "photo-rgb555",
+      "sources": [
+        "photo"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Rgb555",
+        "rle": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": null,
+      "sha256": "f3a5bacb4a2ab5ea8221ea7968a299e3540343c43246cd66ec3671f9c5d67552",
+      "exact": false
+    },
+    {
+      "id": "photo-rgb565",
+      "sources": [
+        "photo"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Rgb565",
+        "rle": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": null,
+      "sha256": "c6d681f229e338e7cc19240059b38826480b4a18e5b07b6560d6f2f994a233e0",
+      "exact": false
+    },
+    {
+      "id": "size-1x1-argb32",
+      "sources": [
+        "size-1x1"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Argb32",
+        "rle": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": null,
+      "sha256": "b7924ad02c3d63b55cd98eddddb9189bbac7c2b8a814e9d7b538e9a9112aa695",
+      "exact": true
+    },
+    {
+      "id": "size-1x1-auto",
+      "sources": [
+        "size-1x1"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Auto",
+        "rle": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": null,
+      "sha256": "b46d419161e1ac166a37808a9d48a0b1aef7775b3dac9544d908632c33a52200",
+      "exact": true
+    },
+    {
+      "id": "size-1x1-indexed1",
+      "sources": [
+        "size-1x1"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Indexed1",
+        "rle": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": null,
+      "sha256": "59086b661fc5c451222d779f25488b6fa509e87da0e1ba68e63b1a2b259d20a7",
+      "exact": true
+    },
+    {
+      "id": "size-1x1-indexed4",
+      "sources": [
+        "size-1x1"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Indexed4",
+        "rle": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": null,
+      "sha256": "be75ca4613de3433d3aa53685c15813078bf0eb8f62de80c9771825fca5d6d76",
+      "exact": true
+    },
+    {
+      "id": "size-1x1-indexed4-rle",
+      "sources": [
+        "size-1x1"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Indexed4",
+        "rle": true,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": null,
+      "sha256": "2a095b3bbb578b2bf97fbe2a53844c7049b6e78a086f94453181dc12a33e312b",
+      "exact": true
+    },
+    {
+      "id": "size-1x1-indexed8",
+      "sources": [
+        "size-1x1"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Indexed8",
+        "rle": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": null,
+      "sha256": "f4da373e0af8a3ed707bfe1fb3de8e00fb0c48287261927795f883ad5457951a",
+      "exact": true
+    },
+    {
+      "id": "size-1x1-indexed8-rle",
+      "sources": [
+        "size-1x1"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Indexed8",
+        "rle": true,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": null,
+      "sha256": "2d6c973b4c5a6803477196ba55b0f412d4b4f324a82e5dd109c4824a0d3d889a",
+      "exact": true
+    },
+    {
+      "id": "size-1x1-rgb24",
+      "sources": [
+        "size-1x1"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Rgb24",
+        "rle": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": null,
+      "sha256": "b46d419161e1ac166a37808a9d48a0b1aef7775b3dac9544d908632c33a52200",
+      "exact": true
+    },
+    {
+      "id": "size-1x1-rgb555",
+      "sources": [
+        "size-1x1"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Rgb555",
+        "rle": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": null,
+      "sha256": "ded7f8a2f25ee61ae675a3fe75f9806e0ae9a3c41114ed8204db993df3f7ac9b",
+      "exact": false
+    },
+    {
+      "id": "size-1x1-rgb565",
+      "sources": [
+        "size-1x1"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Rgb565",
+        "rle": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": null,
+      "sha256": "7bd86ded2cf8c96e7044f80d0a72f7b2ab4e0046250cb23105617e702534ee40",
+      "exact": false
+    },
+    {
+      "id": "size-33x65-argb32",
+      "sources": [
+        "size-33x65"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Argb32",
+        "rle": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": null,
+      "sha256": "d751d2e596f488aa0906ecfcaa3c75bbf35e28f49974421652b0bce2513e3302",
+      "exact": true
+    },
+    {
+      "id": "size-33x65-auto",
+      "sources": [
+        "size-33x65"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Auto",
+        "rle": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": null,
+      "sha256": "b0732c1a04801c7fe1400406a767cf0b85cfad3d1e0050d44ffdd2ea156573de",
+      "exact": true
+    },
+    {
+      "id": "size-33x65-indexed1",
+      "sources": [
+        "size-33x65"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Indexed1",
+        "rle": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": null,
+      "sha256": "9f55debc310d0eb4e80fc41f54f5bf7e913983b7f37c30fa161131b0861fbc4e",
+      "exact": false
+    },
+    {
+      "id": "size-33x65-indexed4",
+      "sources": [
+        "size-33x65"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Indexed4",
+        "rle": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": null,
+      "sha256": "d82977063e450268692a81e8de3b19b64222f71ba8fb330422a6cd6ae69d9b44",
+      "exact": false
+    },
+    {
+      "id": "size-33x65-indexed4-rle",
+      "sources": [
+        "size-33x65"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Indexed4",
+        "rle": true,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": null,
+      "sha256": "3a8c3333609d8142825116cd252213f9920fdc1497a24126048edbfabe0efe08",
+      "exact": false
+    },
+    {
+      "id": "size-33x65-indexed8",
+      "sources": [
+        "size-33x65"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Indexed8",
+        "rle": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": null,
+      "sha256": "31208196311f7ee796da6c67913c0e1949f7626651de8120eab00bebeed4caef",
+      "exact": false
+    },
+    {
+      "id": "size-33x65-indexed8-rle",
+      "sources": [
+        "size-33x65"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Indexed8",
+        "rle": true,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": null,
+      "sha256": "2884c0a637116cde7b4f052ef9ceb8f7bcb98f903ac5ea9d6bdc9a8703684166",
+      "exact": false
+    },
+    {
+      "id": "size-33x65-rgb24",
+      "sources": [
+        "size-33x65"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Rgb24",
+        "rle": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": null,
+      "sha256": "b0732c1a04801c7fe1400406a767cf0b85cfad3d1e0050d44ffdd2ea156573de",
+      "exact": true
+    },
+    {
+      "id": "size-33x65-rgb555",
+      "sources": [
+        "size-33x65"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Rgb555",
+        "rle": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": null,
+      "sha256": "8f632ca8bea804cc03892129a3d596c33e44f998cfa364b4663f2434ba9a555b",
+      "exact": false
+    },
+    {
+      "id": "size-33x65-rgb565",
+      "sources": [
+        "size-33x65"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Rgb565",
+        "rle": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": null,
+      "sha256": "18d33efb937800bdef921b68a6064095eca40d9909e4cc7b655920e55deb5ec2",
+      "exact": false
+    },
+    {
+      "id": "size-7x3-argb32",
+      "sources": [
+        "size-7x3"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Argb32",
+        "rle": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": null,
+      "sha256": "f93c279a4b80f75bff4e7538b92b2782cb2a6155312eee82c148bb341bcfe860",
+      "exact": true
+    },
+    {
+      "id": "size-7x3-auto",
+      "sources": [
+        "size-7x3"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Auto",
+        "rle": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": null,
+      "sha256": "316e8246e408de18f6503983f9a210c9775eac7f4cb1ced821d7ff3e19b6da42",
+      "exact": true
+    },
+    {
+      "id": "size-7x3-indexed1",
+      "sources": [
+        "size-7x3"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Indexed1",
+        "rle": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": null,
+      "sha256": "5b31936c6ff9a8ed8d95f60bba795aa3481010065c58744a5643287a0f141810",
+      "exact": false
+    },
+    {
+      "id": "size-7x3-indexed4",
+      "sources": [
+        "size-7x3"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Indexed4",
+        "rle": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": null,
+      "sha256": "e8d327b7280d82f9fd655b433b3aa247037cac6a2f9d3bbd1539ba9551452271",
+      "exact": false
+    },
+    {
+      "id": "size-7x3-indexed4-rle",
+      "sources": [
+        "size-7x3"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Indexed4",
+        "rle": true,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": null,
+      "sha256": "2b8609295dfdd0060240718794dbceb3ee063280cb0a2f8eb81a6adf76b27ec0",
+      "exact": false
+    },
+    {
+      "id": "size-7x3-indexed8",
+      "sources": [
+        "size-7x3"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Indexed8",
+        "rle": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": null,
+      "sha256": "94847cb96f4f86c66f12d4ef1d5dcd3774b73a27f9c3c387ccc8003edb1a7883",
+      "exact": true
+    },
+    {
+      "id": "size-7x3-indexed8-rle",
+      "sources": [
+        "size-7x3"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Indexed8",
+        "rle": true,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": null,
+      "sha256": "16f7abfa4d2e6f4cb319fa301f99eee6725efdbfe55b1e3ddbb28f4bb72ee49a",
+      "exact": true
+    },
+    {
+      "id": "size-7x3-rgb24",
+      "sources": [
+        "size-7x3"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Rgb24",
+        "rle": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": null,
+      "sha256": "316e8246e408de18f6503983f9a210c9775eac7f4cb1ced821d7ff3e19b6da42",
+      "exact": true
+    },
+    {
+      "id": "size-7x3-rgb555",
+      "sources": [
+        "size-7x3"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Rgb555",
+        "rle": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": null,
+      "sha256": "50310bbaacc059a01245cbc7bb6218d48a0dcf61c9ea91095aa08d88c49f488b",
+      "exact": false
+    },
+    {
+      "id": "size-7x3-rgb565",
+      "sources": [
+        "size-7x3"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "depth": "Rgb565",
+        "rle": false,
+        "quantizer": "MedianCut",
+        "dither": "None"
+      },
+      "icc": null,
+      "sha256": "da25837fe9660fb48870b9a6a369b2d266dcc4a81013e1df43ee2b492ac86755",
+      "exact": false
+    }
+  ]
+}

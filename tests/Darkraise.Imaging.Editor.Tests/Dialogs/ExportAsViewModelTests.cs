@@ -7,6 +7,7 @@ using Darkraise.Imaging.Editor.Testing.Fakes;
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Export;
 using Darkraise.Imaging.Pixels;
+using Darkraise.Imaging.Resampling;
 using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Transforms;
 using Xunit;
@@ -161,6 +162,25 @@ public sealed class ExportAsViewModelTests
         Assert.Null(settings.Resize);
         Assert.Equal(MetadataPolicy.Preserve, settings.Metadata);
         Assert.Equal(ExportColorMode.ConvertToSRgb, settings.ColorMode);
+    }
+
+    [Theory]
+    [InlineData(MetadataPolicy.Preserve)]
+    [InlineData(MetadataPolicy.StripLocation)]
+    [InlineData(MetadataPolicy.CopyrightOnly)]
+    [InlineData(MetadataPolicy.StripAll)]
+    public async Task Choosing_each_policy_sets_metadata(MetadataPolicy policy)
+    {
+        var port = new FakeExportPort();
+        var other = policy == MetadataPolicy.Preserve ? MetadataPolicy.StripAll : MetadataPolicy.Preserve;
+        using var vm = new ExportAsViewModel(port, 1_000_000, (_, _) => Task.CompletedTask, initialMetadata: other);
+
+        vm.Metadata = policy;
+
+        Assert.Equal(policy, vm.Metadata);
+        Assert.Equal(policy, vm.BuildSettings().Metadata);
+        Assert.True(await vm.ExportAsync(@"C:\out.jpg", null, TestContext.Current.CancellationToken));
+        Assert.Equal(policy, Assert.Single(port.Exports).Settings.Metadata);
     }
 
     [Fact]
@@ -483,9 +503,25 @@ public sealed class ExportAsViewModelTests
         Assert.Contains("Stage 7", vm.Message);
     }
 
-    private static global::Darkraise.Imaging.Codecs.CodecRegistry Registry(bool backend, bool webPPlugin = false, bool webPEncoder = false)
+    // The default registry without its WebP codec: the host with no WebP encoder these rows describe.
+    private static global::Darkraise.Imaging.Codecs.CodecRegistryBuilder DefaultWithoutWebP()
     {
-        var builder = global::Darkraise.Imaging.Codecs.CodecRegistry.CreateDefault().ToBuilder();
+        var builder = new global::Darkraise.Imaging.Codecs.CodecRegistryBuilder();
+        foreach (var codec in global::Darkraise.Imaging.Codecs.CodecRegistry.CreateDefault().Codecs)
+        {
+            if (codec.Format.Id != "webp")
+                builder.Add(codec);
+        }
+        return builder;
+    }
+
+    private static global::Darkraise.Imaging.Codecs.CodecRegistry Registry(
+        bool backend,
+        bool webPPlugin = false,
+        bool webPEncoder = false
+    )
+    {
+        var builder = DefaultWithoutWebP();
         if (backend)
             builder.Add(new FakeEncodeCodec("jpeg")).Add(new FakeEncodeCodec("tiff"));
         if (webPPlugin)
@@ -496,7 +532,7 @@ public sealed class ExportAsViewModelTests
     [Fact]
     public void Formats_FollowTheRegistry()
     {
-        var registry = global::Darkraise.Imaging.Codecs.CodecRegistry.CreateDefault().ToBuilder().Add(new FakeEncodeCodec("jpeg")).Build();
+        var registry = DefaultWithoutWebP().Add(new FakeEncodeCodec("jpeg")).Build();
 
         var rows = ExportFormats.For(registry);
 
@@ -511,10 +547,7 @@ public sealed class ExportAsViewModelTests
     {
         var rows = ExportFormats.For(Registry(backend: true));
 
-        Assert.Equal(
-            ["jpeg", "png", "tiff", "gif", "webp"],
-            rows.Select(r => r.FormatId).ToArray()
-        );
+        Assert.Equal(["jpeg", "png", "tiff", "gif", "webp"], rows.Select(r => r.FormatId).ToArray());
         Assert.Equal(["JPEG", "PNG", "TIFF", "GIF", "WebP"], rows.Select(r => r.Label).ToArray());
         Assert.Equal([".jpg", ".png", ".tif", ".gif", ".webp"], rows.Select(r => r.Extension).ToArray());
         Assert.Equal([true, true, true, true, false], rows.Select(r => r.IsSupported).ToArray());
@@ -526,22 +559,16 @@ public sealed class ExportAsViewModelTests
 
     // A27: a host with no system codecs and no WebP encoder.
     [Fact]
-    public void For_WithNoBackendAndNoEncoder_KeepsPngAndGifLive_AndNamesWhatTheOthersNeed()
+    public void For_WithNoBackendAndNoEncoder_KeepsPngGifAndJpegLive_AndNamesWhatTheOthersNeed()
     {
         var rows = ExportFormats.For(Registry(backend: false)).ToDictionary(r => r.FormatId);
 
         Assert.True(rows["png"].IsSupported);
         Assert.True(rows["gif"].IsSupported);
-        Assert.False(rows["jpeg"].IsSupported);
-        Assert.Equal(
-            "JPEG export needs a codec that encodes jpeg (EngineOptions.Codecs).",
-            rows["jpeg"].UnsupportedNote
-        );
+        Assert.True(rows["jpeg"].IsSupported);
+        Assert.Null(rows["jpeg"].UnsupportedNote);
         Assert.False(rows["tiff"].IsSupported);
-        Assert.Equal(
-            "TIFF export needs a codec that encodes tiff (EngineOptions.Codecs).",
-            rows["tiff"].UnsupportedNote
-        );
+        Assert.Equal("TIFF export needs a codec that encodes tiff (EngineOptions.Codecs).", rows["tiff"].UnsupportedNote);
         Assert.False(rows["webp"].IsSupported);
         Assert.Equal("WebP export needs a codec that encodes webp (EngineOptions.Codecs).", rows["webp"].UnsupportedNote);
     }

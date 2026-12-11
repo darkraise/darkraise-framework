@@ -6,6 +6,7 @@ using Darkraise.Imaging.Editor.Controls;
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Export;
 using Darkraise.Imaging.Pixels;
+using Darkraise.Imaging.Resampling;
 using Darkraise.Imaging.Transforms;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Controls.LayoutPrimitives;
@@ -45,6 +46,8 @@ public static partial class ExportAsDialog
     private static readonly (MetadataPolicy Policy, string Label)[] MetadataLabels =
     [
         (MetadataPolicy.Preserve, "Preserve metadata"),
+        (MetadataPolicy.StripLocation, "Remove location"),
+        (MetadataPolicy.CopyrightOnly, "Copyright and creator only"),
         (MetadataPolicy.StripAll, "Strip all metadata"),
     ];
 

@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
 using System.Text;
@@ -12,7 +11,7 @@ internal static class BenchCommand
 {
     private const string Usage = "usage: darkraise-bench list | run <row> --warmup <w> --passes <p> --options <json> <file>...";
 
-    private static readonly BenchRow[] DefaultRows =
+    internal static readonly BenchRow[] DefaultRows =
     [
         new(
             PngDecodeRow.Id,
@@ -24,7 +23,94 @@ internal static class BenchCommand
             (inputs, _, warmup, passes) => PngEncodeRow.Run(CodecRegistry.CreateDefault(), inputs, warmup, passes),
             TakesOptions: false
         ),
+        new(
+            PngEncodeRow.AutoId,
+            (inputs, _, warmup, passes) => PngEncodeRow.RunAuto(CodecRegistry.CreateDefault(), inputs, warmup, passes),
+            TakesOptions: false
+        ),
+        new(JpegDecodeRow.Id, (inputs, _, warmup, passes) => JpegDecodeRow.Run(inputs, warmup, passes), TakesOptions: false),
+        new(
+            JpegDecodeRow.ProgressiveId,
+            (inputs, _, warmup, passes) => JpegDecodeRow.RunProgressive(inputs, warmup, passes),
+            TakesOptions: false
+        ),
+        new(
+            JpegDecodeRow.Scaled8Id,
+            (inputs, _, warmup, passes) => JpegDecodeRow.RunScaled8(inputs, warmup, passes),
+            TakesOptions: false
+        ),
+        new(JpegEncodeRow.Id, (inputs, _, warmup, passes) => JpegEncodeRow.Run(inputs, warmup, passes), TakesOptions: false),
+        new(
+            JpegEncodeRow.ProgressiveId,
+            (inputs, _, warmup, passes) => JpegEncodeRow.RunProgressive(inputs, warmup, passes),
+            TakesOptions: false
+        ),
+        new(
+            GifDecodeRow.Id,
+            (inputs, _, warmup, passes) => GifDecodeRow.Run(CodecRegistry.CreateDefault(), inputs, warmup, passes),
+            TakesOptions: false
+        ),
+        new(
+            GifEncodeRow.Id,
+            (inputs, _, warmup, passes) => GifEncodeRow.Run(CodecRegistry.CreateDefault(), inputs, warmup, passes),
+            TakesOptions: false
+        ),
+        WebPDecode(WebPDecodeRow.LossyId, WebPInputKind.Lossy),
+        WebPDecode(WebPDecodeRow.LosslessId, WebPInputKind.Lossless),
+        WebPDecode(WebPDecodeRow.AlphaId, WebPInputKind.Alpha),
+        WebPDecode(WebPDecodeRow.AnimId, WebPInputKind.Anim),
+        WebPEncode(WebPEncodeRow.LossyId, lossless: false),
+        WebPEncode(WebPEncodeRow.LosslessId, lossless: true),
+        Simple(BmpDecodeRow.Id, BmpDecodeRow.Run),
+        Simple(BmpEncodeRow.Id, BmpEncodeRow.Run),
+        Simple(TgaDecodeRow.Id, TgaDecodeRow.Run),
+        Simple(TgaEncodeRow.Id, TgaEncodeRow.Run),
+        Simple(PnmDecodeRow.Id, PnmDecodeRow.Run),
+        Simple(PnmEncodeRow.Id, PnmEncodeRow.Run),
+        Simple(QoiDecodeRow.Id, QoiDecodeRow.Run),
+        new(
+            QoiEncodeRow.Id,
+            (inputs, options, warmup, passes) => QoiEncodeRow.Run(CodecRegistry.CreateDefault(), inputs, options, warmup, passes),
+            TakesOptions: true
+        ),
+        new(ResampleRows.LanczosDownId, ResampleRows.Run, TakesOptions: true),
+        new(ResampleRows.BicubicDownLinearId, ResampleRows.Run, TakesOptions: true),
+        new(ResampleRows.MitchellUpId, ResampleRows.Run, TakesOptions: true),
+        new(ColourRows.RgbMatrixId, ColourRows.Run, TakesOptions: true),
+        new(ColourRows.CmykTableId, ColourRows.Run, TakesOptions: true),
+        new(ColourRows.RgbTable16Id, ColourRows.Run, TakesOptions: true),
+        new(PostgresDriverRows.ByKeyId, PostgresDriverRows.ByKeyAsync, TakesOptions: true),
+        new(PostgresDriverRows.ListId, PostgresDriverRows.ListAsync, TakesOptions: true),
+        new(PostgresDriverRows.InsertId, PostgresDriverRows.InsertAsync, TakesOptions: true),
+        new(MySqlDriverRows.ByKeyId, MySqlDriverRows.ByKeyAsync, TakesOptions: true),
+        new(MySqlDriverRows.ListId, MySqlDriverRows.ListAsync, TakesOptions: true),
+        new(MySqlDriverRows.InsertId, MySqlDriverRows.InsertAsync, TakesOptions: true),
+        new(PostgresOrmRows.ColdStartId, PostgresOrmRows.ColdStartAsync, TakesOptions: true),
+        new(PostgresOrmRows.ByKeyId, PostgresOrmRows.ByKeyAsync, TakesOptions: true),
+        new(PostgresOrmRows.ListId, PostgresOrmRows.ListAsync, TakesOptions: true),
+        new(PostgresOrmRows.ListTrackedId, PostgresOrmRows.ListTrackedAsync, TakesOptions: true),
+        new(PostgresOrmRows.PageId, PostgresOrmRows.PageAsync, TakesOptions: true),
+        new(PostgresOrmRows.ProjectionId, PostgresOrmRows.ProjectionAsync, TakesOptions: true),
+        new(PostgresOrmRows.InsertId, PostgresOrmRows.InsertAsync, TakesOptions: true),
     ];
+
+    private static BenchRow WebPDecode(string id, WebPInputKind kind) =>
+        new(
+            id,
+            (inputs, _, warmup, passes) => WebPDecodeRow.Run(CodecRegistry.CreateDefault(), inputs, kind, warmup, passes),
+            TakesOptions: false
+        );
+
+    private static BenchRow WebPEncode(string id, bool lossless) =>
+        new(
+            id,
+            (inputs, options, warmup, passes) =>
+                WebPEncodeRow.Run(CodecRegistry.CreateDefault(), inputs, options, lossless, warmup, passes),
+            TakesOptions: true
+        );
+
+    private static BenchRow Simple(string id, Func<CodecRegistry, IReadOnlyList<byte[]>, int, int, RowResult> run) =>
+        new(id, (inputs, _, warmup, passes) => run(CodecRegistry.CreateDefault(), inputs, warmup, passes), TakesOptions: false);
 
     public static int Run(string[] args, TextWriter stdout, TextWriter stderr) => Run(args, stdout, stderr, DefaultRows);
 
@@ -153,6 +239,11 @@ internal static class BenchCommand
 
             result = entry.RunAsync(inputs, options, warmup.Value, passes.Value, stdout).GetAwaiter().GetResult();
         }
+        catch (BenchUsageException e)
+        {
+            stderr.WriteLine(e.Message);
+            return 2;
+        }
         catch (Exception e)
         {
             stderr.WriteLine(e.GetType().Name + ": " + e.Message);
@@ -200,7 +291,7 @@ internal static class BenchCommand
             }
 
             json.WriteString("runtime", RuntimeInformation.FrameworkDescription);
-            json.WriteBoolean("aot", !RuntimeFeature.IsDynamicCodeSupported);
+            json.WriteBoolean("aot", System.Runtime.JitInfo.GetCompiledMethodCount() == 0);
             json.WriteStartObject("simd");
             json.WriteBoolean("vector128", Vector128.IsHardwareAccelerated);
             json.WriteBoolean("vector256", Vector256.IsHardwareAccelerated);
@@ -222,6 +313,9 @@ internal delegate Task<RowResult> AsyncRowRunner(
     int passes,
     TextWriter stdout
 );
+
+// A runner's refusal of its arguments or input file: the process exits 2, as for a bad command line.
+internal sealed class BenchUsageException(string message) : Exception(message);
 
 internal sealed record BenchRow(string Id, AsyncRowRunner RunAsync, bool TakesOptions)
 {

@@ -1,37 +1,17 @@
-namespace Darkraise.Imaging.Transforms;
+using Darkraise.Imaging.Resampling;
 
-public enum ResampleFilter : byte
-{
-    Nearest,
-    Bilinear,
-    Bicubic,
-    Lanczos3,
-}
+namespace Darkraise.Imaging.Transforms;
 
 // Separable resampling kernels shared by every geometric transform (doc 08 §Resampling kernels).
 // Weights are generated for one axis at a time; the sampler multiplies per-axis weights for the
 // 2D tap and accumulates in premultiplied space.
 internal static class ResampleKernels
 {
-    // Half-width of the unscaled filter footprint in source pixels.
-    internal static double Radius(ResampleFilter filter) =>
-        filter switch
-        {
-            ResampleFilter.Nearest => 0.0,
-            ResampleFilter.Bilinear => 1.0,
-            ResampleFilter.Bicubic => 2.0,
-            ResampleFilter.Lanczos3 => 3.0,
-            _ => 1.0,
-        };
+    // Half-width of the unscaled filter footprint in source pixels. Both come from the one kernel table, which
+    // answers Nearest with radius 0 and the triangle's value, as this class always has.
+    internal static double Radius(ResampleFilter filter) => ResampleKernel.Radius(filter);
 
-    internal static double Evaluate(ResampleFilter filter, double t) =>
-        filter switch
-        {
-            ResampleFilter.Bilinear => Triangle(t),
-            ResampleFilter.Bicubic => CatmullRom(t),
-            ResampleFilter.Lanczos3 => Lanczos3(t),
-            _ => Triangle(t),
-        };
+    internal static double Evaluate(ResampleFilter filter, double t) => ResampleKernel.Evaluate(filter, t);
 
     // Builds normalized weights for the taps covering a center-aligned coordinate. `scale` (>= 1)
     // widens the kernel for minification; weights sum to one over the full (unclipped) tap range so
@@ -55,33 +35,5 @@ internal static class ResampleKernels
             for (int i = 0; i < count; i++)
                 weights[i] /= sum;
         return (start, count);
-    }
-
-    private static double Triangle(double t)
-    {
-        t = Math.Abs(t);
-        return t < 1.0 ? 1.0 - t : 0.0;
-    }
-
-    private static double CatmullRom(double t)
-    {
-        const double a = -0.5;
-        t = Math.Abs(t);
-        if (t < 1.0)
-            return (a + 2.0) * t * t * t - (a + 3.0) * t * t + 1.0;
-        if (t < 2.0)
-            return a * t * t * t - 5.0 * a * t * t + 8.0 * a * t - 4.0 * a;
-        return 0.0;
-    }
-
-    private static double Lanczos3(double t)
-    {
-        t = Math.Abs(t);
-        if (t < 1e-9)
-            return 1.0;
-        if (t >= 3.0)
-            return 0.0;
-        double pt = Math.PI * t;
-        return 3.0 * Math.Sin(pt) * Math.Sin(pt / 3.0) / (pt * pt);
     }
 }

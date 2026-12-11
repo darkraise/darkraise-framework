@@ -213,7 +213,7 @@ public sealed class RegisterSweep2AcceptanceTests : IDisposable
             using IByteSource source = ByteSource.FromMemory(inputs[i]);
             using PixelBuffer decoded = registry.DecodeToBuffer(source, target: PixelFormat.Rgba8);
             using var stream = new MemoryStream();
-            registry.Encode("png", [new EncodeFrame(decoded)], stream, new PngEncoderOptions());
+            registry.Encode("png", [new EncodeFrame(decoded)], stream, PngEncodeRow.Options);
             independent[i] = stream.Length;
         }
 
@@ -245,10 +245,59 @@ public sealed class RegisterSweep2AcceptanceTests : IDisposable
         var (listExit, listed, _) = Bench("list");
         Assert.Equal(0, listExit);
         string[] ids = listed.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        Assert.Equal(["png.decode", "png.encode"], ids);
+        Assert.Equal(
+            [
+                "png.decode",
+                "png.encode",
+                "png.encode.auto",
+                "jpeg.decode",
+                "jpeg.decode.progressive",
+                "jpeg.decode.scaled8",
+                "jpeg.encode",
+                "jpeg.encode.progressive",
+                "gif.decode",
+                "gif.encode",
+                "webp.decode.lossy",
+                "webp.decode.lossless",
+                "webp.decode.alpha",
+                "webp.decode.anim",
+                "webp.encode.lossy",
+                "webp.encode.lossless",
+                "bmp.decode",
+                "bmp.encode",
+                "tga.decode",
+                "tga.encode",
+                "pnm.decode",
+                "pnm.encode",
+                "qoi.decode",
+                "qoi.encode",
+                "resample.lanczos3.down",
+                "resample.bicubic.down.linear",
+                "resample.mitchell.up",
+                "colour.rgb.matrix",
+                "colour.cmyk.table",
+                "colour.rgb.table16",
+                "data.postgres.driver.bykey",
+                "data.postgres.driver.list",
+                "data.postgres.driver.insert",
+                "data.mysql.driver.bykey",
+                "data.mysql.driver.list",
+                "data.mysql.driver.insert",
+                "data.postgres.orm.coldstart",
+                "data.postgres.orm.bykey",
+                "data.postgres.orm.list",
+                "data.postgres.orm.list-tracked",
+                "data.postgres.orm.page",
+                "data.postgres.orm.projection",
+                "data.postgres.orm.insert",
+            ],
+            ids
+        );
         string file = WriteInput();
 
-        foreach (string id in ids)
+        // The PostgreSQL driver and orm rows, listed since this sweep, run only against a server's connection file, and the
+        // JPEG rows need JPEG input; BenchCommandTests.Run_EveryListedId_RoutesToItsOwnRow checks both.
+        foreach (string id in ids.Where(id => id.StartsWith("png.", StringComparison.Ordinal)))
         {
             var (exit, stdout, stderr) = Bench("run", id, "--warmup", "0", "--passes", "1", "--options", "{}", file);
 

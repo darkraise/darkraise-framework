@@ -1,4 +1,4 @@
-using System.Diagnostics;
+using Darkraise.Git.Execution;
 using Darkraise.Git.Layout;
 
 namespace Darkraise.Git.Watching;
@@ -217,7 +217,7 @@ public sealed class RepositoryWatcher : IDisposable
                 // that cannot be watched again (the repository was deleted, the share dropped, the system ran
                 // out of watches) is polled from now on; Capture swallows read errors, so nothing escapes here.
                 _watchers.RemoveAt(index);
-                Trace.TraceWarning($"RepositoryWatcher: could not restart the watcher for {root}: {exception}");
+                GitTrace.Warning($"RepositoryWatcher: could not restart the watcher for {root}: {exception}");
                 _snapshot ??= GitDirSnapshot.Capture(_layout);
                 _pollTimer ??= CreatePollTimer();
             }
@@ -277,7 +277,7 @@ public sealed class RepositoryWatcher : IDisposable
             catch (Exception exception)
             {
                 // See the class comment: the watcher must outlive a failing handler.
-                Trace.TraceWarning($"RepositoryWatcher: a Changed handler threw: {exception}");
+                GitTrace.Warning($"RepositoryWatcher: a Changed handler threw: {exception}");
             }
         }
     }

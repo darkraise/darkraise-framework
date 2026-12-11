@@ -4,6 +4,7 @@ using Darkraise.Imaging.Editor.Testing.Fakes;
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Export;
 using Darkraise.Imaging.Pixels;
+using Darkraise.Imaging.Resampling;
 using Darkraise.Imaging.Transforms;
 using Xunit;
 
@@ -252,13 +253,7 @@ public sealed class ExportPresetTests
         using var vm = Create();
         var preset = new ExportPreset(
             "Looping",
-            new ExportSettings(
-                "gif",
-                new GifOptions(true),
-                Resize: null,
-                MetadataPolicy.StripAll,
-                ExportColorMode.ConvertToSRgb
-            )
+            new ExportSettings("gif", new GifOptions(true), Resize: null, MetadataPolicy.StripAll, ExportColorMode.ConvertToSRgb)
         );
 
         vm.ApplyPreset(preset);

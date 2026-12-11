@@ -9,6 +9,9 @@ public static class DatabaseServers
     public const string RequireVariable = "DARKRAISE_DATA_REQUIRE";
     public const string NotAnnounced = "no database server announced (DARKRAISE_DATA_SERVERS)";
 
+    /// <summary>The server of the server-less checks: no host, no credentials, no database.</summary>
+    public static readonly DatabaseServer Local = new(BehaviourRows.LocalServer, "local", "", "", 0, "", "", "");
+
     private static readonly string[] Providers = ["postgres", "mysql", "sqlserver"];
 
     public static DatabaseAnnouncement FromEnvironment() =>
@@ -54,6 +57,39 @@ public static class DatabaseServers
         foreach (string id in required.Where(id => distinct.TrueForAll(server => server.Id != id)))
             problems.Add($"{RequireVariable} names {id}, which {serversPath} does not list");
         return new DatabaseAnnouncement(true, [.. distinct.Where(server => Providers.Contains(server.Provider))], problems);
+    }
+
+    // The optional "ca" (a path or null) and "roles" (role key -> {"user", "password"}) of an entry.
+    private static string? ReadExtras(JsonElement entry, int index, ref DatabaseServer server)
+    {
+        if (entry.TryGetProperty("ca", out JsonElement ca))
+        {
+            if (ca.ValueKind is not (JsonValueKind.String or JsonValueKind.Null))
+                return $"entry {index}: ca is not a string or null";
+            server = server with { Ca = ca.GetString() };
+        }
+
+        if (!entry.TryGetProperty("roles", out JsonElement roles))
+            return null;
+        if (roles.ValueKind != JsonValueKind.Object)
+            return $"entry {index}: roles is not an object";
+        Dictionary<string, DatabaseRole> read = [];
+        foreach (JsonProperty role in roles.EnumerateObject())
+        {
+            if (
+                role.Value.ValueKind != JsonValueKind.Object
+                || !role.Value.TryGetProperty("user", out JsonElement user)
+                || user.ValueKind != JsonValueKind.String
+                || !role.Value.TryGetProperty("password", out JsonElement password)
+                || password.ValueKind != JsonValueKind.String
+            )
+                return $"entry {index}: roles.{role.Name} has no user and password";
+            read[role.Name] = new DatabaseRole(user.GetString()!, password.GetString()!);
+        }
+
+        if (read.Count > 0)
+            server = server with { Roles = read.AsReadOnly() };
+        return null;
     }
 
     // Adds every entry of the file to the list, or returns what makes the text something other than a servers file.
@@ -107,6 +143,9 @@ public static class DatabaseServers
                 );
                 if (missing is not null)
                     return missing;
+                string? extras = ReadExtras(entry, index, ref server);
+                if (extras is not null)
+                    return extras;
                 servers.Add(server);
                 index++;
             }

@@ -1,0 +1,597 @@
+{
+  "schemaVersion": 1,
+  "format": "ico",
+  "toleranceId": "conformance/ico",
+  "reference": {
+    "library": "libnsbmp-libpng",
+    "version": "libnsbmp 0.1.7, libpng 1.6.48",
+    "compiler": "cc (Debian 14.2.0-19) 14.2.0",
+    "os": "Debian GNU/Linux 13 (trixie)",
+    "canonical": "rgba16"
+  },
+  "cases": [
+    {
+      "id": "cur-d1",
+      "input": "cases/cur-d1.cur",
+      "sha256": "e48883f04f7dbcfa110cbe4ab568b4f9ca6404124debca48cb817d02fc886dc3",
+      "outcome": "decode",
+      "frames": [
+        "references/cur-d1-0.pam"
+      ],
+      "frameSizes": [
+        [
+          9,
+          9
+        ]
+      ],
+      "pixelFormat": "Bgra8",
+      "warnings": [],
+      "groups": [
+        "bmp-d1",
+        "cur",
+        "list-i-a"
+      ]
+    },
+    {
+      "id": "cur-d32",
+      "input": "cases/cur-d32.cur",
+      "sha256": "ab8a2a3465026fdfe2769936c527165dd30c6aaa8ccd99384761383b51c54ec7",
+      "outcome": "decode",
+      "frames": [
+        "references/cur-d32-0.pam"
+      ],
+      "frameSizes": [
+        [
+          6,
+          6
+        ]
+      ],
+      "pixelFormat": "Bgra8",
+      "warnings": [],
+      "groups": [
+        "bmp-d32",
+        "cur",
+        "list-i-b"
+      ]
+    },
+    {
+      "id": "cur-hotspot-outside",
+      "input": "cases/cur-hotspot-outside.cur",
+      "sha256": "6d565701cb8a7437c122bfb3c0824293e7cb7aa485f3ff2c199aa43ef81471bc",
+      "outcome": "decode",
+      "frames": [
+        "references/cur-hotspot-outside-0.pam"
+      ],
+      "frameSizes": [
+        [
+          6,
+          6
+        ]
+      ],
+      "pixelFormat": "Bgra8",
+      "warnings": [],
+      "groups": [
+        "bmp-d8",
+        "cur",
+        "list-i-f"
+      ]
+    },
+    {
+      "id": "cur-png",
+      "input": "cases/cur-png.cur",
+      "sha256": "eecfc95037d092a0c47c6ac8575aa5996b2f893b417611da19e0a327dd2f470c",
+      "outcome": "decode",
+      "frames": [
+        "references/cur-png-0.pam"
+      ],
+      "frameSizes": [
+        [
+          8,
+          8
+        ]
+      ],
+      "pixelFormat": "Bgra8",
+      "warnings": [],
+      "groups": [
+        "cur",
+        "list-i-d",
+        "png"
+      ]
+    },
+    {
+      "id": "cur-set",
+      "input": "cases/cur-set.cur",
+      "sha256": "af3209202765f64d16cd61f97c8f3977160878c1996be587d9ba99723285e79f",
+      "outcome": "decode",
+      "frames": [
+        "references/cur-set-0.pam",
+        "references/cur-set-1.pam"
+      ],
+      "frameSizes": [
+        [
+          16,
+          16
+        ],
+        [
+          8,
+          8
+        ]
+      ],
+      "pixelFormat": "Bgra8",
+      "warnings": [],
+      "groups": [
+        "bmp-d32",
+        "bmp-d8",
+        "cur"
+      ]
+    },
+    {
+      "id": "ico-d1",
+      "input": "cases/ico-d1.ico",
+      "sha256": "b9de2fd8b479adbdba5246293c3d82d050a2eba277887d1bcce6050e1fad867c",
+      "outcome": "decode",
+      "frames": [
+        "references/ico-d1-0.pam"
+      ],
+      "frameSizes": [
+        [
+          9,
+          7
+        ]
+      ],
+      "pixelFormat": "Bgra8",
+      "warnings": [],
+      "groups": [
+        "bmp-d1",
+        "ico",
+        "list-i-a"
+      ]
+    },
+    {
+      "id": "ico-d24",
+      "input": "cases/ico-d24.ico",
+      "sha256": "833628e8e9d67eb7d965e7607a40ab067ad186967760291db0ebf2a456e7b826",
+      "outcome": "decode",
+      "frames": [
+        "references/ico-d24-0.pam"
+      ],
+      "frameSizes": [
+        [
+          6,
+          5
+        ]
+      ],
+      "pixelFormat": "Bgra8",
+      "warnings": [],
+      "groups": [
+        "bmp-d24",
+        "ico",
+        "list-i-a"
+      ]
+    },
+    {
+      "id": "ico-d32",
+      "input": "cases/ico-d32.ico",
+      "sha256": "860253469ce8f059229c912ce38e9bc9a901bf2a8d5ca4d64fbb1b357d61c8dc",
+      "outcome": "decode",
+      "frames": [
+        "references/ico-d32-0.pam"
+      ],
+      "frameSizes": [
+        [
+          5,
+          4
+        ]
+      ],
+      "pixelFormat": "Bgra8",
+      "warnings": [],
+      "groups": [
+        "bmp-d32",
+        "ico",
+        "list-i-b"
+      ]
+    },
+    {
+      "id": "ico-d4",
+      "input": "cases/ico-d4.ico",
+      "sha256": "8f4cb3f59e9032745cffe52923e161255f82d680304963344190054488c42a2a",
+      "outcome": "decode",
+      "frames": [
+        "references/ico-d4-0.pam"
+      ],
+      "frameSizes": [
+        [
+          7,
+          5
+        ]
+      ],
+      "pixelFormat": "Bgra8",
+      "warnings": [],
+      "groups": [
+        "bmp-d4",
+        "ico",
+        "list-i-a"
+      ]
+    },
+    {
+      "id": "ico-d8",
+      "input": "cases/ico-d8.ico",
+      "sha256": "2a478a05610c1b280485d540d47a9c15843eed7b17e172cff68a9829779e30df",
+      "outcome": "decode",
+      "frames": [
+        "references/ico-d8-0.pam"
+      ],
+      "frameSizes": [
+        [
+          5,
+          6
+        ]
+      ],
+      "pixelFormat": "Bgra8",
+      "warnings": [],
+      "groups": [
+        "bmp-d8",
+        "ico",
+        "list-i-a"
+      ]
+    },
+    {
+      "id": "ico-directory-size-bmp",
+      "input": "cases/ico-directory-size-bmp.ico",
+      "sha256": "440bb7cf2007158a05a42da4fb0627e707c6331ec9be950d393bcf6a92c7b338",
+      "outcome": "decode",
+      "frames": [
+        "references/ico-directory-size-bmp-0.pam"
+      ],
+      "frameSizes": [
+        [
+          8,
+          6
+        ]
+      ],
+      "pixelFormat": "Bgra8",
+      "warnings": [],
+      "groups": [
+        "bmp-d8",
+        "ico",
+        "list-i-c"
+      ]
+    },
+    {
+      "id": "ico-directory-size-png",
+      "input": "cases/ico-directory-size-png.ico",
+      "sha256": "bcdf66d03e71e789fe2d466f4f67ef4dde6a48461d81e3ce62b740b949705c00",
+      "outcome": "decode",
+      "frames": [
+        "references/ico-directory-size-png-0.pam"
+      ],
+      "frameSizes": [
+        [
+          24,
+          20
+        ]
+      ],
+      "pixelFormat": "Bgra8",
+      "warnings": [],
+      "groups": [
+        "ico",
+        "list-i-g",
+        "png"
+      ]
+    },
+    {
+      "id": "ico-order",
+      "input": "cases/ico-order.ico",
+      "sha256": "c57835e803abc7276ea328dfe0870d1cda9b83ddd50ecb403ca3ce2648919a56",
+      "outcome": "decode",
+      "frames": [
+        "references/ico-order-0.pam",
+        "references/ico-order-1.pam",
+        "references/ico-order-2.pam",
+        "references/ico-order-3.pam",
+        "references/ico-order-4.pam",
+        "references/ico-order-5.pam"
+      ],
+      "frameSizes": [
+        [
+          12,
+          12
+        ],
+        [
+          12,
+          12
+        ],
+        [
+          12,
+          12
+        ],
+        [
+          8,
+          8
+        ],
+        [
+          8,
+          8
+        ],
+        [
+          8,
+          8
+        ]
+      ],
+      "pixelFormat": "Bgra8",
+      "warnings": [],
+      "groups": [
+        "bmp-d24",
+        "bmp-d4",
+        "bmp-d8",
+        "ico",
+        "png"
+      ]
+    },
+    {
+      "id": "ico-png",
+      "input": "cases/ico-png.ico",
+      "sha256": "d123274c6d8819a793304c62457ad8e1976d09e279174acb4e07d51d3fce9129",
+      "outcome": "decode",
+      "frames": [
+        "references/ico-png-0.pam"
+      ],
+      "frameSizes": [
+        [
+          6,
+          5
+        ]
+      ],
+      "pixelFormat": "Bgra8",
+      "warnings": [],
+      "groups": [
+        "ico",
+        "list-i-d",
+        "png"
+      ]
+    },
+    {
+      "id": "ico-set",
+      "input": "cases/ico-set.ico",
+      "sha256": "9e953ea349257e699fd0b497466ccf56a5a3fa7a13da47949ef634ca87b81090",
+      "outcome": "decode",
+      "frames": [
+        "references/ico-set-0.pam",
+        "references/ico-set-1.pam",
+        "references/ico-set-2.pam",
+        "references/ico-set-3.pam"
+      ],
+      "frameSizes": [
+        [
+          256,
+          256
+        ],
+        [
+          48,
+          48
+        ],
+        [
+          32,
+          32
+        ],
+        [
+          16,
+          16
+        ]
+      ],
+      "pixelFormat": "Bgra8",
+      "warnings": [],
+      "groups": [
+        "bmp-d32",
+        "bmp-d4",
+        "bmp-d8",
+        "ico",
+        "list-i-c",
+        "png",
+        "set-16-32-48-256"
+      ]
+    },
+    {
+      "id": "refuse-corrupt-png",
+      "input": "cases/refuse-corrupt-png.ico",
+      "sha256": "fd5857706509b5e8bc157e7037f348ac952b6871538bac8121f4ffba0acb350b",
+      "outcome": "refuse",
+      "referenceMessage": "entry 0: libpng: IDAT: CRC error | no entry decodes",
+      "groups": [
+        "list-i-h",
+        "refuse"
+      ]
+    },
+    {
+      "id": "refuse-cursor-no-usable-entry",
+      "input": "cases/refuse-cursor-no-usable-entry.cur",
+      "sha256": "7d1b70770cc84e82fee71f2428bcc13d94222fbf2011eb1d1e92bf043b48beaf",
+      "outcome": "refuse",
+      "referenceMessage": "entry 0: ico_analyse: BMP_DATA_ERROR | no entry decodes",
+      "groups": [
+        "refuse"
+      ]
+    },
+    {
+      "id": "refuse-cut-directory",
+      "input": "cases/refuse-cut-directory.ico",
+      "sha256": "c7be71d5e88243d7156052b2cd7e4495c9881e4da8ed5f9a3fdbedbf4bf390e9",
+      "outcome": "refuse",
+      "referenceMessage": "the file is shorter than its 2-entry directory",
+      "groups": [
+        "refuse"
+      ]
+    },
+    {
+      "id": "refuse-cut-header",
+      "input": "cases/refuse-cut-header.ico",
+      "sha256": "6b1e73a0094b7b812d3b9e22cffb4f8239319847522c4fa103753b6950020f93",
+      "outcome": "refuse",
+      "referenceMessage": "the file is shorter than the 6-byte header",
+      "groups": [
+        "refuse"
+      ]
+    },
+    {
+      "id": "refuse-no-entries",
+      "input": "cases/refuse-no-entries.ico",
+      "sha256": "025fc246f13759c192cbbae2a68f2b59b6478f21b31a05d77483a87e417906dd",
+      "outcome": "refuse",
+      "referenceMessage": "the directory holds no entry",
+      "groups": [
+        "refuse"
+      ]
+    },
+    {
+      "id": "refuse-no-usable-entry",
+      "input": "cases/refuse-no-usable-entry.ico",
+      "sha256": "c5a08aafa74dec734764469833bdc545883ff61566e6ec33dbe3cc6b4908046b",
+      "outcome": "refuse",
+      "referenceMessage": "entry 0: ico_analyse: BMP_INSUFFICIENT_DATA | no entry decodes",
+      "groups": [
+        "refuse"
+      ]
+    },
+    {
+      "id": "refuse-truncated-png",
+      "input": "cases/refuse-truncated-png.ico",
+      "sha256": "c8002e1f0105d7de31c7ad90b825263cac0f5137dd8eae5217715c712e78e039",
+      "outcome": "refuse",
+      "referenceMessage": "entry 0: libpng: read past the end of the entry | no entry decodes",
+      "groups": [
+        "refuse"
+      ]
+    },
+    {
+      "id": "refuse-type-3",
+      "input": "cases/refuse-type-3.ico",
+      "sha256": "841e40abbbc5cbd56534ec44f71b5d81cbd996e23e0b19e25ca29f710b74851c",
+      "outcome": "refuse",
+      "referenceMessage": "header type 3 is neither 1 (icon) nor 2 (cursor)",
+      "groups": [
+        "refuse"
+      ]
+    },
+    {
+      "id": "warn-entry-outside",
+      "input": "cases/warn-entry-outside.ico",
+      "sha256": "68a8314c6c996fff7a3b1fbc92484933d6403b99cd022e49c8af0dc07e566587",
+      "outcome": "decode",
+      "frames": [
+        "references/warn-entry-outside-0.pam"
+      ],
+      "frameSizes": [
+        [
+          8,
+          8
+        ]
+      ],
+      "pixelFormat": "Bgra8",
+      "warnings": [
+        "ico.truncated"
+      ],
+      "groups": [
+        "bmp-d8",
+        "ico",
+        "warn-truncated"
+      ]
+    },
+    {
+      "id": "warn-missing-mask-d32",
+      "input": "cases/warn-missing-mask-d32.ico",
+      "sha256": "cc7675e19ec2aadae47b027f016041f74f41d43ec9dea5d90317ad399fef417e",
+      "outcome": "decode",
+      "frames": [
+        "references/warn-missing-mask-d32-0.pam"
+      ],
+      "frameSizes": [
+        [
+          5,
+          4
+        ]
+      ],
+      "pixelFormat": "Bgra8",
+      "warnings": [
+        "ico.truncated"
+      ],
+      "groups": [
+        "bmp-d32",
+        "ico",
+        "list-i-e",
+        "warn-truncated"
+      ]
+    },
+    {
+      "id": "warn-not-an-image",
+      "input": "cases/warn-not-an-image.ico",
+      "sha256": "5d8c5b38e1a17fe0616d43ecfe4cf8e31a2b3dfb4c019a800d7eb72036238fa2",
+      "outcome": "decode",
+      "frames": [
+        "references/warn-not-an-image-0.pam"
+      ],
+      "frameSizes": [
+        [
+          8,
+          8
+        ]
+      ],
+      "pixelFormat": "Bgra8",
+      "warnings": [
+        "ico.corrupt-entry"
+      ],
+      "groups": [
+        "bmp-d8",
+        "ico",
+        "warn-corrupt-entry"
+      ]
+    },
+    {
+      "id": "warn-truncated-png",
+      "input": "cases/warn-truncated-png.ico",
+      "sha256": "0ba28db568f45dfce5159b94b22ba8df774f6bccfc6f69abc4679d9884f375e7",
+      "outcome": "decode",
+      "frames": [
+        "references/warn-truncated-png-0.pam"
+      ],
+      "frameSizes": [
+        [
+          8,
+          8
+        ]
+      ],
+      "pixelFormat": "Bgra8",
+      "warnings": [
+        "ico.truncated"
+      ],
+      "groups": [
+        "bmp-d8",
+        "ico",
+        "warn-truncated"
+      ]
+    },
+    {
+      "id": "warn-truncated-rows-d32",
+      "input": "cases/warn-truncated-rows-d32.ico",
+      "sha256": "c0c87198c1d15b88e53437aed09f9a370ab1c62ef7bb2e153be22c17566143c5",
+      "outcome": "decode",
+      "frames": [
+        "references/warn-truncated-rows-d32-0.pam"
+      ],
+      "frameSizes": [
+        [
+          5,
+          6
+        ]
+      ],
+      "pixelFormat": "Bgra8",
+      "warnings": [
+        "ico.truncated"
+      ],
+      "groups": [
+        "bmp-d32",
+        "ico",
+        "warn-truncated"
+      ]
+    }
+  ]
+}

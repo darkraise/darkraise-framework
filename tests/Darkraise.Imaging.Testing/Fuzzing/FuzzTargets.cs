@@ -3,7 +3,40 @@ namespace Darkraise.Imaging.Testing.Fuzzing;
 /// <summary>Every fuzz target, by id.</summary>
 public static class FuzzTargets
 {
-    public static IReadOnlyList<FuzzTarget> All { get; } = [PngDecodeTarget.Target, TiffIfdTarget.Target, RiffTarget.Target, IsoBmffTarget.Target, .. SelfTestTargets.All];
+    public static IReadOnlyList<FuzzTarget> All { get; } =
+    [
+        PngDecodeTarget.Target,
+        JpegDecodeTarget.Target,
+        GifDecodeTarget.Target,
+        WebPDecodeTarget.Target,
+        BmpDecodeTarget.Target,
+        IcoDecodeTarget.Target,
+        TgaDecodeTarget.Target,
+        PnmDecodeTarget.Target,
+        QoiDecodeTarget.Target,
+        IccProfileTarget.Target,
+        TiffIfdTarget.Target,
+        RiffTarget.Target,
+        IsoBmffTarget.Target,
+        PostgresMessagesTarget.Target,
+        PostgresValuesTarget.Target,
+        PostgresScramTarget.Target,
+        PostgresConnectionStringTarget.Target,
+        MySqlConnectionStringTarget.Target,
+        MySqlPacketsTarget.Target,
+        MySqlValuesTarget.Target,
+        MySqlAuthTarget.Target,
+        KtexDecodeTarget.Target,
+        KtexFileTarget.Target,
+        ZlUnpackTarget.Target,
+        Zl01Target.Target,
+        ZlChunksTarget.Target,
+        MetadataReadTarget.Target,
+        MetadataRewriteTarget.Target,
+        XmpTarget.Target,
+        JxlHeaderTarget.Target,
+        .. SelfTestTargets.All,
+    ];
 
     /// <summary>The target with <paramref name="id"/>, or null when there is none.</summary>
     public static FuzzTarget? Find(string id)

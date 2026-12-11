@@ -3,10 +3,8 @@
 **Written 2026-11-24** from a discovery interview with the owner (questions and answers in §11). darkraise-framework
 at `e3cb121d`; darkcloud at `abac08eb1`.
 
-**Execution strategy:** parallel tracks from the one home worktree `../darkraise-framework-imaging`, each epic a
-sub-agent or sub-session in a temporary harness worktree under the primary checkout's `.claude/worktrees/`, on
-`feat/<slug>` moved to local `master` first, merged into `master` in completion order; builds and tests run locally
-under the memory cap, and CI runs once per epic on the ghr runner pool (§7).
+**Execution strategy:** parallel tracks — one framework worktree and branch per epic, built and tested only on the
+ghr runner pool through CI (§7).
 
 ## 1. Problem
 
@@ -245,14 +243,9 @@ Every requirement belongs to exactly one epic (§8).
 - **Layering:** primitives (R12) → codecs and fonts → canvas → PDF and SVG → OCR. The editor engine sits beside the
   codecs and consumes them through R13; the serving pipeline does not use the document model. Video reuses the
   ISOBMFF parser, the AV1 and HEVC intra decoders, the resampler and the SIMD kernels.
-- **Parallel tracks** (imaging parallel tracks design §3): the home worktree `../darkraise-framework-imaging` idles
-  detached at `master` and runs the orchestrating session. Each epic runs in a sub-agent or sub-session with the
-  harness's worktree isolation, on `feat/<slug>` moved to local `master` as its first commands, and pushes its branch
-  for one CI run on ghr. At most three epics are in flight, with builds and tests in the shared
-  `darkraise-build.slice` under its memory cap. Before the merge the epic branch merges `master` and reruns the gates
-  that read changed paths when `master` moved; the home session then merges it into `master` in the primary
-  checkout in completion order and removes the temporary worktree and the local branch. Tracks never share a branch;
-  a track needing an unmerged primitive waits for its merge.
+- **Parallel tracks:** each epic is one worktree `../darkraise-framework-<slug>` on branch `feat/<slug>`, pushed for
+  CI on ghr, merged into `master` in the primary checkout in roadmap order. Tracks never share a branch; a track
+  needing an unmerged primitive waits for its merge.
 - **Reference outputs** come from the native libraries, run once offline on the ghr host; the libraries are never a
   dependency of any project.
 
@@ -365,8 +358,8 @@ in their own epic.
 | M13 | Hardening | every R3 campaign complete; R4 budget met or each miss ruled by the owner; notices audited; documentation complete |
 | M14 | Release | final tagged release; darkcloud on it with every listed dependency removed and its suites green; changelog and handover |
 
-Epics run in parallel as soon as every epic in their Waits for cell (§8) is merged, at most three in flight, and are
-merged in completion order; milestones close in order, through dforge:closing-a-milestone.
+Epics of different milestones may run in parallel tracks; a milestone closes only in order, through
+dforge:closing-a-milestone.
 
 ## 10. Risks
 
@@ -375,7 +368,8 @@ merged in completion order; milestones close in order, through dforge:closing-a-
   before committing to the full build.
 - **CI-only builds lengthen each TDD cycle** to a push and a runner job. Each track batches its red-green steps per
   push; whether a single-project local compile is allowed for iteration is open for M1's CI epic.
-- **ghr capacity:** parallel tracks queue on the pool's two runners; the three-epic width bounds the queue.
+- **ghr capacity:** the pool runs one job at a time today; parallel tracks queue behind each other. M1's CI epic
+  measures queue time and sizes the pool.
 - **Digital signatures need CMS/X.509:** `System.Security.Cryptography.Pkcs` is a Microsoft package outside the
   shared framework; R46's epic decides between it (relaxing constraint 1 for one Microsoft package) and a managed CMS.
 - **Patent pools:** H.264, HEVC (video, beyond HEIC stills) and AAC are covered by patent pools. Their epics (R61,

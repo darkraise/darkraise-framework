@@ -3,6 +3,7 @@ namespace Darkraise.Win32UI.Controls;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.Marshalling;
 using Darkraise.Win32UI.Core;
+using Darkraise.Win32UI.Diagnostics;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Graphics.Direct2D;
 using Darkraise.Win32UI.Layout;
@@ -357,6 +358,16 @@ public partial class Window : ContainerControl
     internal Action? BlockedInteractionHandler { get; set; }
 
     /// <summary>
+    /// The modal dialog that disabled this window, set and cleared with <see cref="BlockedInteractionHandler"/>;
+    /// <see cref="ModalForwarding"/> follows these links to the dialog that receives this window's activation.
+    /// </summary>
+    internal WindowDialog? BlockingDialog { get; set; }
+
+    // Posted, not handled inline: activating the dialog inside WM_ACTIVATE or WM_SIZE would let the default
+    // processing that follows pull activation back to this window.
+    private const uint WM_FORWARD_ACTIVATION = NativeConstants.WM_APP + 0x200;
+
+    /// <summary>
     /// The window chrome configuration — border, shadow, caption colors,
     /// system-button styles, corner radius, resize-grip thickness.
     /// Replace it with a different instance and call <see cref="RefreshChrome"/>
@@ -598,6 +609,33 @@ public partial class Window : ContainerControl
     /// </summary>
     public event Action<int, int>? Resized;
 
+    private Action<FrameTimings>? _frameTimed;
+
+    /// <summary>
+    /// Raised on the UI thread once per painted frame, after the paint has ended, with what the frame cost. The
+    /// counter is on exactly while the event has a subscriber: a window nobody subscribes to reads no timestamp.
+    /// The handler's own time is in no counter, and a handler that invalidates or lays out the window causes the
+    /// next frame. Popup windows report nothing.
+    /// </summary>
+    public event Action<FrameTimings>? FrameTimed
+    {
+        add
+        {
+            bool wasEmpty = _frameTimed is null;
+            _frameTimed += value;
+            if (wasEmpty && _frameTimed is not null)
+                FrameTimer.TurnOn();
+        }
+        remove
+        {
+            _frameTimed -= value;
+            if (_frameTimed is null)
+                FrameTimer.TurnOff();
+        }
+    }
+
+    internal FrameTimer FrameTimer { get; } = new();
+
     /// <summary>Raised when <see cref="State"/> actually changes. Repeated restores or maximizes are collapsed.</summary>
     public event Action<WindowState>? StateChanged;
 
@@ -766,7 +804,7 @@ public partial class Window : ContainerControl
             // sized window so its size renders at the intended physical size.
             UpdateDpiScale();
             float sizeScale = SizeScale;
-            if (sizeScale != 1f && Width != 0 && Height != 0)
+            if (ResizesAfterCreate(sizeScale))
                 NativeMethods.SetWindowPos(
                     Handle,
                     IntPtr.Zero,
@@ -779,7 +817,7 @@ public partial class Window : ContainerControl
 
             // The system cascades a window it places without regard to the growth above, which can then run past the
             // work area's edges; a position the caller chose is the caller's to keep.
-            if (X == 0 && Y == 0)
+            if (KeepsInsideWorkArea)
                 KeepInsideWorkArea();
         }
 
@@ -846,6 +884,14 @@ public partial class Window : ContainerControl
         RegisterLive();
     }
 
+    // CreateWindowEx sends its first WM_GETMINMAXINFO before WM_CREATE binds this object, so the system caps the size
+    // at the screen there; a hidden window takes its requested size again once HandleGetMinMaxInfo answers.
+    internal bool ResizesAfterCreate(float sizeScale) =>
+        Width != 0 && Height != 0 && (sizeScale != 1f || ShowMode == WindowShowMode.Hidden);
+
+    // A hidden window is never seen, so it keeps the size it asked for even where that passes the work area.
+    internal bool KeepsInsideWorkArea => X == 0 && Y == 0 && ShowMode != WindowShowMode.Hidden;
+
     /// <summary>
     /// <paramref name="window"/> shrunk to fit <paramref name="workArea"/>, then moved the least distance that puts
     /// it inside, both in physical screen pixels. An empty work area (a failed lookup) changes nothing.
@@ -885,6 +931,10 @@ public partial class Window : ContainerControl
     {
         ThemeManager.TokensChanged += ApplyWindowTheme;
         MotionSettings.Changed += OnMotionSettingsChanged;
+        // A close retired the timer; showing the window again restores "on exactly while subscribed".
+        FrameTimer.Revive();
+        if (_frameTimed is not null)
+            FrameTimer.TurnOn();
     }
 
     /// <summary>
@@ -897,8 +947,9 @@ public partial class Window : ContainerControl
     /// theme and motion changes for that whole interval, and permanently deaf when there was no HWND to
     /// post to at all.</para>
     /// </summary>
-    private void UnsubscribeFromAmbientChanges()
+    internal void UnsubscribeFromAmbientChanges()
     {
+        FrameTimer.Retire();
         ThemeManager.TokensChanged -= ApplyWindowTheme;
         MotionSettings.Changed -= OnMotionSettingsChanged;
         // Taken by CreateHandle and dropped by DestroyHandle, which a window destroyed by its owner's
@@ -1020,6 +1071,7 @@ public partial class Window : ContainerControl
 
     public override void PerformLayout()
     {
+        InvalidateVisual();
         // The window lays its body out via FillChildren, which accounts for the
         // custom title bar; the layout-manager path only applies when one is
         // explicitly assigned. Routing through here keeps RequestHostLayout
@@ -1032,7 +1084,19 @@ public partial class Window : ContainerControl
 
     private void FillChildren()
     {
-        if (Handle == IntPtr.Zero || Children.Count == 0)
+        if (Handle == IntPtr.Zero)
+            return;
+
+        NativeMethods.GetClientRect(Handle, out var rect);
+        ArrangeClientArea(ToLogical(rect.Width), ToLogical(rect.Height));
+    }
+
+    private void ArrangeClientArea(int clientW, int clientH)
+    {
+        using var layoutScope = FrameTimer.EnterLayout(this);
+        LastLayoutClientSize = (clientW, clientH);
+
+        if (Children.Count == 0)
             return;
 
         // Every window-level relayout (WM_SIZE, Show, theme, zoom, frame change) lands here, so an assigned
@@ -1040,13 +1104,9 @@ public partial class Window : ContainerControl
         // panels and status bar under its Fill child, which then paints over all of them.
         if (Layout is not null)
         {
-            base.PerformLayout();
+            ArrangeWithin(new Rectangle(0, 0, clientW, clientH));
             return;
         }
-
-        NativeMethods.GetClientRect(Handle, out var rect);
-        int clientW = ToLogical(rect.Width),
-            clientH = ToLogical(rect.Height);
 
         // When the window is maximized, our WM_NCCALCSIZE leaves a small
         // top padding so the title bar isn't flush with the offscreen edge.
@@ -1077,12 +1137,83 @@ public partial class Window : ContainerControl
     /// <summary>Test seam: how many times <see cref="InvalidateVisual"/> has run, observable without a live HWND.</summary>
     internal int InvalidateVisualCountForTest { get; private set; }
 
+    private Rectangle? _pendingDirty;
+    private bool _pendingWholeWindow;
+
+    /// <summary>The logical client size the last window-level layout ran at, or null before one ran.</summary>
+    internal (int Width, int Height)? LastLayoutClientSize { get; private set; }
+
+    internal void SetLayoutClientSizeForTest(int width, int height) => LastLayoutClientSize = (width, height);
+
+    /// <summary>While true, invalidations record nothing and reach no <c>InvalidateRect</c>.</summary>
+    internal bool InvalidationSuppressed { get; set; }
+
+    internal Rectangle? PendingDirtyForTest => _pendingDirty;
+
+    internal bool PendingWholeWindowForTest => _pendingWholeWindow;
+
     /// <summary>Invalidate the window's contents. Visual-node children call this to repaint.</summary>
     internal void InvalidateVisual()
     {
+        if (InvalidationSuppressed)
+            return;
         InvalidateVisualCountForTest++;
+        _pendingWholeWindow = true;
         if (Handle != IntPtr.Zero)
             NativeMethods.InvalidateRect(Handle, IntPtr.Zero, false);
+    }
+
+    /// <summary>
+    /// Add <paramref name="logicalRect"/> (window client coordinates) to the pending dirty rectangle,
+    /// cut to the last layout's client size, and ask Windows to repaint it.
+    /// </summary>
+    internal unsafe void InvalidateRegion(Rectangle logicalRect)
+    {
+        if (InvalidationSuppressed)
+            return;
+
+        int left = logicalRect.Left,
+            top = logicalRect.Top,
+            right = logicalRect.Right,
+            bottom = logicalRect.Bottom;
+        if (LastLayoutClientSize is { } size)
+        {
+            left = Math.Max(left, 0);
+            top = Math.Max(top, 0);
+            right = Math.Min(right, size.Width);
+            bottom = Math.Min(bottom, size.Height);
+        }
+        if (right <= left || bottom <= top)
+            return;
+
+        if (_pendingDirty is { } pending)
+        {
+            left = Math.Min(left, pending.Left);
+            top = Math.Min(top, pending.Top);
+            right = Math.Max(right, pending.Right);
+            bottom = Math.Max(bottom, pending.Bottom);
+        }
+        _pendingDirty = new Rectangle(left, top, right - left, bottom - top);
+
+        if (Handle != IntPtr.Zero)
+        {
+            var physical = new RECT(
+                (int)MathF.Floor(logicalRect.Left * _dpiScale),
+                (int)MathF.Floor(logicalRect.Top * _dpiScale),
+                (int)MathF.Ceiling(logicalRect.Right * _dpiScale),
+                (int)MathF.Ceiling(logicalRect.Bottom * _dpiScale)
+            );
+            NativeMethods.InvalidateRect(Handle, (IntPtr)(&physical), false);
+        }
+    }
+
+    /// <summary>The pending dirty rectangle and whole-window flag, reset to nothing pending.</summary>
+    internal (Rectangle? Dirty, bool WholeWindow) TakePendingInvalidation()
+    {
+        var taken = (_pendingDirty, _pendingWholeWindow);
+        _pendingDirty = null;
+        _pendingWholeWindow = false;
+        return taken;
     }
 
     /// <summary>The input router for retained-mode input dispatch.</summary>
@@ -1331,8 +1462,8 @@ public partial class Window : ContainerControl
         // the HWND to still be valid, and this method runs before DestroyHandle.
         RevokeFileDropCore();
 
-        // Release the frame timer (and its multimedia-timer period) while the HWND is still
-        // valid — KillTimer/timeEndPeriod would no-op after DestroyHandle, leaking the period.
+        // Release the frame timer while the HWND is still valid — KillTimer would no-op after
+        // DestroyHandle.
         FrameScheduler?.ForceStop();
         FrameScheduler = null;
         _d2dContext?.Dispose();
@@ -1447,11 +1578,23 @@ public partial class Window : ContainerControl
 
         // Fires for custom-chrome windows (which need explicit max bounds) and for any window with
         // a minimum size set (so MinWidth/MinHeight are enforced even on a native caption).
-        if (msg == NativeConstants.WM_GETMINMAXINFO && (_titleBar is not null || MinWidth > 0 || MinHeight > 0))
+        if (msg == NativeConstants.WM_GETMINMAXINFO && HandlesMinMaxInfo)
             return HandleGetMinMaxInfo(lParam);
 
         if (msg == NativeConstants.WM_ACTIVATE)
-            UpdateActiveState(unchecked((short)(long)wParam) != NativeConstants.WA_INACTIVE);
+        {
+            bool activated = unchecked((short)(long)wParam) != NativeConstants.WA_INACTIVE;
+            UpdateActiveState(activated);
+            if (activated)
+                RequestActivationForward(minimized: (wParam.ToInt64() >> 16 & 0xFFFF) != 0);
+        }
+
+        if (msg == WM_FORWARD_ACTIVATION)
+        {
+            if (ModalForwarding.Target(this, IsMinimized, IsEnabledWindow, NativeMethods.IsWindow) is { } target)
+                NativeMethods.SetForegroundWindow(target.Handle);
+            return IntPtr.Zero;
+        }
 
         if (msg == NativeConstants.WM_ACTIVATEAPP)
         {
@@ -1771,11 +1914,14 @@ public partial class Window : ContainerControl
         {
             int w = LowWord(lParam);
             int h = HighWord(lParam);
+            bool wasMinimized = State == WindowState.Minimized;
             _d2dManager?.ResizeAndRebind(ref _d2dContext, (uint)w, (uint)h);
             _titleBar?.SetMaximizedState(IsMaximized);
             FillChildren();
             InvalidateVisual();
             RaiseSizeNotifications(wParam, w, h);
+            if (wasMinimized && State != WindowState.Minimized)
+                RequestActivationForward(minimized: false);
             return IntPtr.Zero;
         }
 
@@ -2244,6 +2390,20 @@ public partial class Window : ContainerControl
         );
     }
 
+    // A hidden window is in the list too: without our handler DefWindowProc caps it at the screen size.
+    internal bool HandlesMinMaxInfo =>
+        _titleBar is not null || MinWidth > 0 || MinHeight > 0 || ShowMode == WindowShowMode.Hidden;
+
+    /// <summary>The largest size the window may take: the work area, except that a hidden window (an offscreen
+    /// capture, never seen) keeps its requested size on a desktop smaller than it.</summary>
+    internal static (int Width, int Height) MaxTrackSize(
+        int workWidth,
+        int workHeight,
+        int requestedWidth,
+        int requestedHeight,
+        bool hidden
+    ) => hidden ? (Math.Max(workWidth, requestedWidth), Math.Max(workHeight, requestedHeight)) : (workWidth, workHeight);
+
     /// <summary>
     /// Constrain the maximized rectangle to the current monitor's work area
     /// so the title bar isn't pushed under the taskbar.
@@ -2266,8 +2426,15 @@ public partial class Window : ContainerControl
             mmi->ptMaxPosition.Y = info.rcWork.Top - info.rcMonitor.Top;
             mmi->ptMaxSize.X = info.rcWork.Width;
             mmi->ptMaxSize.Y = info.rcWork.Height;
-            mmi->ptMaxTrackSize.X = info.rcWork.Width;
-            mmi->ptMaxTrackSize.Y = info.rcWork.Height;
+            var maxTrack = MaxTrackSize(
+                info.rcWork.Width,
+                info.rcWork.Height,
+                DpiUtil.ToPhysical(Width, SizeScale),
+                DpiUtil.ToPhysical(Height, SizeScale),
+                ShowMode == WindowShowMode.Hidden
+            );
+            mmi->ptMaxTrackSize.X = maxTrack.Width;
+            mmi->ptMaxTrackSize.Y = maxTrack.Height;
             if (MinWidth > 0)
                 mmi->ptMinTrackSize.X = DpiUtil.ToPhysical(MinWidth, SizeScale);
             if (MinHeight > 0)
@@ -2420,6 +2587,20 @@ public partial class Window : ContainerControl
         Resized?.Invoke(width, height);
     }
 
+    private void RequestActivationForward(bool minimized)
+    {
+        if (
+            BlockingDialog is not null
+            && ModalForwarding.Target(this, minimized, IsEnabledWindow, NativeMethods.IsWindow) is not null
+        )
+            NativeMethods.PostMessage(Handle, WM_FORWARD_ACTIVATION, IntPtr.Zero, IntPtr.Zero);
+    }
+
+    private static bool IsEnabledWindow(Window window) =>
+        window.Handle != IntPtr.Zero && NativeMethods.IsWindowEnabled(window.Handle);
+
+    internal bool IsDisabledDimmed => _disabledDimmed;
+
     internal void SetDisabledDimForTest(bool dimmed) => _disabledDimmed = dimmed;
 
     /// <summary>Test seam — overrides <see cref="IsMinimized"/> without a real HWND, so the
@@ -2436,6 +2617,70 @@ public partial class Window : ContainerControl
     /// <summary>Test seam — wires an <see cref="InputRouter"/> without a real HWND's
     /// <c>OnHandleCreated</c>, so keyboard-bubbling tests can drive a Window's routing directly.</summary>
     internal void SetInputRouterForTest(InputRouter router) => _inputRouter = router;
+
+    /// <summary>
+    /// Host-test seam: gives a window that was never shown the input routing <see cref="Show"/> creates, so
+    /// <see cref="SetFocus"/>, <see cref="FocusedControl"/> and <see cref="MoveFocusForHostTest"/> work without an
+    /// HWND. It also marks the content retained-mode, as creating the handle does. Never creates an HWND; a second
+    /// call does nothing.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The window has a handle.</exception>
+    public void AttachInputForHostTest()
+    {
+        if (Handle != IntPtr.Zero)
+            throw new InvalidOperationException("AttachInputForHostTest is for a window that was never shown.");
+        if (_inputRouter is not null)
+            return;
+        OwnerWindow = this;
+        PropagateRetainedMode();
+        _inputRouter = new InputRouter(this);
+    }
+
+    /// <summary>
+    /// Host-test seam: the counterpart of a shown window's resize for a window that was never shown. It arranges the
+    /// title bar and body (or an assigned <c>Layout</c>) in a client area of
+    /// <paramref name="width"/> by <paramref name="height"/> logical pixels exactly as a shown window does, marks the
+    /// content retained-mode as <see cref="AttachInputForHostTest"/> does, then runs every descendant container's layout
+    /// pass, innermost first. Never creates an HWND.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The window has a handle.</exception>
+    public void ArrangeForHostTest(int width, int height)
+    {
+        if (Handle != IntPtr.Zero)
+            throw new InvalidOperationException("ArrangeForHostTest is for a window that was never shown.");
+        OwnerWindow = this;
+        PropagateRetainedMode();
+        ArrangeClientArea(width, height);
+        foreach (var child in Children)
+            LayOutInnermostFirst(child);
+    }
+
+    private static void LayOutInnermostFirst(Control control)
+    {
+        if (control is not ContainerControl container)
+            return;
+        foreach (var child in container.Children)
+            LayOutInnermostFirst(child);
+        container.PerformLayout();
+    }
+
+    /// <summary>A Tab stop <see cref="MoveFocusForHostTest"/> reached, and whether it keeps the key itself.</summary>
+    public readonly record struct FocusStopForHostTest(Control Control, bool KeepsTab);
+
+    /// <summary>
+    /// Host-test seam for a Tab (or, with <paramref name="reverse"/>, Shift+Tab) press: moves focus to the next stop
+    /// in Tab order with its focus ring, as the key does, and returns it. It does not hand the key to a focused
+    /// control that keeps Tab; <see cref="FocusStopForHostTest.KeepsTab"/> reports that instead. Returns null, and
+    /// changes nothing, when the window has no stop. Never creates an HWND.
+    /// </summary>
+    /// <exception cref="InvalidOperationException"><see cref="AttachInputForHostTest"/> was not called.</exception>
+    public FocusStopForHostTest? MoveFocusForHostTest(bool reverse = false)
+    {
+        var router = _inputRouter ?? throw new InvalidOperationException("Call AttachInputForHostTest first.");
+        if (router.MoveFocusInTabOrder(reverse) is not { } stop)
+            return null;
+        return new FocusStopForHostTest(stop, reverse ? stop.WantsShiftTabKey : stop.WantsTabKey);
+    }
 
     /// <summary>lParam bit 30 of a key message: the key was already down, i.e. an auto-repeat (or any release).</summary>
     internal static bool IsKeyRepeat(IntPtr lParam) => ((long)lParam & (1L << 30)) != 0;
@@ -2485,6 +2730,12 @@ public partial class Window : ContainerControl
     /// subscribed state a vetoed close has to leave intact.</summary>
     internal void SubscribeToAmbientChangesForTest() => SubscribeToAmbientChanges();
 
+    /// <summary>Test seam — counts this window as on screen for <see cref="Graphics.OffscreenRenderScope.IsShownTree"/>
+    /// without a real HWND.</summary>
+    internal void MarkShownForTest() => IsMarkedShownForTest = true;
+
+    internal bool IsMarkedShownForTest { get; private set; }
+
     /// <summary>The DWM corner-preference value last resolved from <see cref="ThemeTokens.RadiusAxis"/> and pushed at <c>Handle</c>.</summary>
     internal int PushedCornerPreferenceForTest => _pushedCornerPreference;
 
@@ -2506,29 +2757,44 @@ public partial class Window : ContainerControl
         int w = ToLogical(clientRect.Width),
             h = ToLogical(clientRect.Height);
 
+        var (_, pendingWhole) = TakePendingInvalidation();
+        bool timed = false;
+        bool isPartial = false;
+
         if (w > 0 && h > 0 && _d2dManager is not null && _d2dManager.IsCreated && _d2dContext is not null)
         {
-            var rt = _d2dManager.RenderTarget;
-            rt.BeginDraw();
-
-            var bgColor = D2D1_COLOR_F.FromColor(_chrome.ResolveBackground(Tokens));
-            unsafe
+            var kind = DecidePaint(pendingWhole, _d2dManager.ContentValid, ps.rcPaint, clientRect.Width, clientRect.Height);
+            if (kind == PaintKind.None)
             {
-                rt.Clear((IntPtr)(&bgColor));
+                NativeMethods.EndPaint(Handle, in ps);
+                return;
             }
 
+            timed = _frameTimed is not null;
+            isPartial = kind == PaintKind.Partial;
+            var rt = _d2dManager.RenderTarget;
+            if (timed)
+                FrameTimer.BeginPaint();
+            rt.BeginDraw();
             _d2dContext.BeginFrame();
+            using (Graphics.OffscreenRenderScope.Suspend())
+            {
+                if (kind == PaintKind.Whole)
+                    RenderFrame(_d2dContext, w, h, null, null, WholePaintCauseOf(pendingWhole, _d2dManager.ContentValid));
+                else
+                    RenderFrame(_d2dContext, w, h, PaintClipDip(ps.rcPaint, _dpiScale), CullSeedOf(ps.rcPaint, _dpiScale), null);
+            }
 
-            // Optional gradient wash painted under the visual tree when the
-            // BackgroundStyle axis is set to Gradient — accent-tinted top
-            // fading into the surface base, matching the web template's
-            // <c>data-background-style="gradient"</c> body treatment.
-            if (Tokens.BackgroundStyle == BackgroundStyle.Gradient)
-                PaintGradientBackdrop(_d2dContext, w, h);
-
-            VisualTreeRenderer.Render(this, _d2dContext, w, h);
-
+            if (timed)
+                FrameTimer.EndPaint();
             int hr = rt.EndDraw(out _, out _);
+            if (timed)
+                FrameTimer.EndPresent();
+            if (D2DErrors.RenderFailed(hr))
+                _d2dManager.ContentValid = false;
+            else if (kind == PaintKind.Whole)
+                _d2dManager.ContentValid = true;
+
             if (D2DRenderTargetManager.CheckDeviceLost(hr))
             {
                 _d2dContext.Dispose();
@@ -2538,6 +2804,146 @@ public partial class Window : ContainerControl
             }
         }
         NativeMethods.EndPaint(Handle, in ps);
+        // After EndPaint, so a handler that throws leaves no update region unvalidated.
+        if (timed)
+            ReportFrame(isPartial);
+    }
+
+    private void ReportFrame(bool isPartial)
+    {
+        var timings = FrameTimer.CompleteFrame(isPartial);
+        _frameTimed?.Invoke(timings);
+    }
+
+    internal void TimeFrameForTest(bool isPartial)
+    {
+        if (_frameTimed is null)
+            return;
+        FrameTimer.BeginPaint();
+        FrameTimer.EndPaint();
+        FrameTimer.EndPresent();
+        ReportFrame(isPartial);
+    }
+
+    internal sealed class PaintCountersForTest
+    {
+        public int PartialPaints { get; internal set; }
+        public int WholePaints { get; internal set; }
+        public Dictionary<string, int> WholePaintsByCause { get; } = [];
+        public int BlurEscalations { get; internal set; }
+        public int CulledNodes { get; internal set; }
+        public long PaintedArea { get; internal set; }
+        public long ClientArea { get; internal set; }
+    }
+
+    internal PaintCountersForTest PaintCounters { get; } = new();
+
+    /// <summary>
+    /// The last whole paint drew a backdrop blur. A blur samples pixels outside its own box, so while
+    /// one is on screen no dirty rectangle can bound what a change affects.
+    /// </summary>
+    internal bool LastPaintDrewBlur { get; private set; }
+
+    internal static string WholePaintCauseOf(bool pendingWhole, bool contentValid) =>
+        pendingWhole ? "pending"
+        : !contentValid ? "content-invalid"
+        : "covers-client";
+
+    /// <summary>
+    /// One frame of the visual tree. A partial frame clips to <paramref name="clipDip"/> with aliased
+    /// edges, so the retained pixels just outside it are never half-blended with the redraw.
+    /// </summary>
+    private void RenderFrame(IDrawingContext ctx, int w, int h, RectangleF? clipDip, Rectangle? cullSeed, string? wholeCause)
+    {
+        int blursBefore = ctx.BackdropBlurCount;
+        if (clipDip is { } clip)
+            ctx.SetClip(clip.X, clip.Y, clip.Width, clip.Height, aliased: true);
+        ctx.Clear(_chrome.ResolveBackground(Tokens));
+
+        // Optional gradient wash painted under the visual tree when the
+        // BackgroundStyle axis is set to Gradient — accent-tinted top
+        // fading into the surface base, matching the web template's
+        // <c>data-background-style="gradient"</c> body treatment.
+        if (Tokens.BackgroundStyle == BackgroundStyle.Gradient)
+            PaintGradientBackdrop(ctx, w, h);
+
+        VisualTreeRenderer.Render(this, ctx, w, h, cullSeed);
+        bool drewBlur = ctx.BackdropBlurCount > blursBefore;
+        PaintCounters.CulledNodes += VisualTreeRenderer.CulledNodeCountForTest;
+        PaintCounters.ClientArea = (long)w * h;
+
+        if (clipDip is not { } partial)
+        {
+            LastPaintDrewBlur = drewBlur;
+            PaintCounters.WholePaints++;
+            string cause = wholeCause ?? "pending";
+            PaintCounters.WholePaintsByCause[cause] = PaintCounters.WholePaintsByCause.GetValueOrDefault(cause) + 1;
+            PaintCounters.PaintedArea += (long)w * h;
+            return;
+        }
+
+        PaintCounters.PartialPaints++;
+        if (cullSeed is { } seed)
+            PaintCounters.PaintedArea += (long)seed.Width * seed.Height;
+        // Stroked inside the clip: outside it the outline would land on retained pixels that no later
+        // partial paint covers, and stay on screen.
+        if (PartialRepaint.OutlineDirty)
+            ctx.DrawRectangle(partial.X, partial.Y, partial.Width, partial.Height, Tokens.Primary.Base, 2f);
+        ctx.ResetClip();
+
+        if (drewBlur)
+        {
+            PaintCounters.BlurEscalations++;
+            InvalidateVisual();
+        }
+    }
+
+    internal void RenderRegionForTest(IDrawingContext context, int width, int height, Rectangle? dirty) =>
+        RenderFrame(
+            context,
+            width,
+            height,
+            dirty is { } d ? new RectangleF(d.X, d.Y, d.Width, d.Height) : null,
+            dirty,
+            "pending"
+        );
+
+    internal static PaintKind DecidePaint(
+        bool pendingWhole,
+        bool contentValid,
+        RECT rcPaint,
+        int clientPhysicalWidth,
+        int clientPhysicalHeight
+    )
+    {
+        bool empty = rcPaint.Right <= rcPaint.Left || rcPaint.Bottom <= rcPaint.Top;
+        if (empty && !pendingWhole)
+            return PaintKind.None;
+        if (pendingWhole || !contentValid)
+            return PaintKind.Whole;
+        bool coversClient =
+            rcPaint.Left <= 0
+            && rcPaint.Top <= 0
+            && rcPaint.Right >= clientPhysicalWidth
+            && rcPaint.Bottom >= clientPhysicalHeight;
+        return coversClient ? PaintKind.Whole : PaintKind.Partial;
+    }
+
+    internal static RectangleF PaintClipDip(RECT rcPaint, float scale) =>
+        new(
+            rcPaint.Left / scale,
+            rcPaint.Top / scale,
+            (rcPaint.Right - rcPaint.Left) / scale,
+            (rcPaint.Bottom - rcPaint.Top) / scale
+        );
+
+    internal static Rectangle CullSeedOf(RECT rcPaint, float scale)
+    {
+        int left = (int)MathF.Floor(rcPaint.Left / scale);
+        int top = (int)MathF.Floor(rcPaint.Top / scale);
+        int right = (int)MathF.Ceiling(rcPaint.Right / scale);
+        int bottom = (int)MathF.Ceiling(rcPaint.Bottom / scale);
+        return new Rectangle(left, top, right - left, bottom - top);
     }
 
     /// <summary>Output pixels for a capture: the logical client size times the applied zoom. The monitor scale
@@ -2630,7 +3036,8 @@ public partial class Window : ContainerControl
             ctx.BeginFrame();
             if (Tokens.BackgroundStyle == BackgroundStyle.Gradient)
                 PaintGradientBackdrop(ctx, w, h);
-            VisualTreeRenderer.Render(this, ctx, w, h);
+            using (Graphics.OffscreenRenderScope.Open(this))
+                VisualTreeRenderer.Render(this, ctx, w, h);
             int endHr = dcRt.EndDraw(out _, out _);
             if (D2DErrors.RenderFailed(endHr))
                 return null;
@@ -2754,4 +3161,11 @@ public partial class Window : ContainerControl
     private static int LowWord(IntPtr value) => unchecked((short)(long)value);
 
     private static int HighWord(IntPtr value) => unchecked((short)((long)value >> 16));
+}
+
+internal enum PaintKind
+{
+    None,
+    Whole,
+    Partial,
 }

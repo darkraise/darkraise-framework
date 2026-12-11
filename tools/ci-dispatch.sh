@@ -8,6 +8,11 @@
 # in no job of it; 2 on bad usage, a detached HEAD, a branch whose origin copy is not HEAD, no new run within 300 s, or
 # more than one new run 10 s after the first appeared (a concurrent dispatch of the same commit cannot be told apart
 # from this one).
+#
+# CI_DISPATCH_BRANCH, when set and non-empty, names the branch to dispatch in place of the checked-out one (a local
+# branch pushed under another name); origin's copy of it must still be HEAD.
+#
+# CI_DISPATCH_RUN_FILE, when set and non-empty, receives the chosen run's id and a newline before the wait begins.
 set -euo pipefail
 
 usage() { echo "usage: tools/ci-dispatch.sh [--expect-step <name>]... <input>=<value>..." >&2; exit 2; }
@@ -23,7 +28,11 @@ for input in "$@"; do
     case "$input" in ?*=*) fields+=(-f "$input") ;; *) usage ;; esac
 done
 
-branch=$(git symbolic-ref --quiet --short HEAD) || { echo "HEAD is detached; dispatch runs on a branch" >&2; exit 2; }
+if [ -n "${CI_DISPATCH_BRANCH:-}" ]; then
+    branch=$CI_DISPATCH_BRANCH
+else
+    branch=$(git symbolic-ref --quiet --short HEAD) || { echo "HEAD is detached; dispatch runs on a branch" >&2; exit 2; }
+fi
 sha=$(git rev-parse HEAD)
 pushed=$(git ls-remote origin "refs/heads/$branch" | cut -f1)
 [ "$pushed" = "$sha" ] || { echo "origin's $branch is not HEAD ($sha); push it first" >&2; exit 2; }
@@ -51,6 +60,7 @@ case "$new" in
     '') echo "the dispatch runs of $sha could not be listed again" >&2; exit 2 ;;
     *' '*) echo "ambiguous dispatch runs: $new" >&2; exit 2 ;;
 esac
+if [ -n "${CI_DISPATCH_RUN_FILE:-}" ]; then printf '%s\n' "$new" >"$CI_DISPATCH_RUN_FILE"; fi
 
 rc=0
 "$(dirname "$0")/ci-wait.sh" --run "$new" "$sha" || rc=$?

@@ -118,6 +118,7 @@ internal static partial class SimdChecks
                 "PyramidMath.Downsample8Bgra",
                 "PyramidMath.Downsample8Bgra128",
             ],
+            ["simd ResamplePasses.Horizontal"] = ["ResamplePasses.Lanes", "ResamplePasses.Store"],
             ["simd Sharpening.Apply"] =
             [
                 "ColorRows.Load",
@@ -134,6 +135,29 @@ internal static partial class SimdChecks
             ["simd SpatialKernels.B3Smooth"] = ["SpatialKernels.Load", "SpatialKernels.Load128", "SpatialKernels.Store"],
             ["simd SpatialKernels.Gaussian"] = ["SpatialKernels.Load", "SpatialKernels.Load128", "SpatialKernels.Store"],
             ["simd SpatialKernels.Range3x3"] = ["SpatialKernels.Load", "SpatialKernels.Load128", "SpatialKernels.Store"],
+            ["simd Vp8Dsp.FilterLoop24"] =
+            [
+                "Vp8Dsp.ClampLanes",
+                "Vp8Dsp.Filter2Lanes",
+                "Vp8Dsp.FilterColumns",
+                "Vp8Dsp.FilterLanes",
+            ],
+            ["simd Vp8Dsp.FilterLoop26"] =
+            [
+                "Vp8Dsp.ClampLanes",
+                "Vp8Dsp.Filter2Lanes",
+                "Vp8Dsp.FilterColumns",
+                "Vp8Dsp.FilterLanes",
+            ],
+            ["simd Vp8Dsp.SimpleVFilter16"] = ["Vp8Dsp.ClampLanes", "Vp8Dsp.Filter2Lanes", "Vp8Dsp.SimpleLanes"],
+            ["simd Vp8Dsp.Transform"] = ["Vp8Dsp.AddToRow", "Vp8Dsp.Mul1Lanes", "Vp8Dsp.Mul2Lanes", "Vp8Dsp.Transpose"],
+            ["simd Vp8Upsampler.UpsampleLinePair"] =
+            [
+                "Vp8Upsampler.Chroma",
+                "Vp8Upsampler.Clip8Lanes",
+                "Vp8Upsampler.FourPairs",
+                "Vp8Upsampler.Rgba4",
+            ],
             ["simd YCbCrMatrix.Convert"] =
             [
                 "YCbCrMatrix.Pixels",
@@ -146,11 +170,13 @@ internal static partial class SimdChecks
     internal static void Register(List<Check> checks)
     {
         RegisterPrimitives(checks);
+        RegisterWebP(checks);
         RegisterColorRows(checks);
         RegisterCompositing(checks);
         RegisterDevelopRows(checks);
         RegisterSpatial(checks);
         RegisterDetail(checks);
         RegisterCoarse(checks);
+        RegisterResampling(checks);
     }
 }

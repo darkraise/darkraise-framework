@@ -17,6 +17,9 @@ public enum AssetStorage
 {
     Git,
     Lfs,
+
+    // Only manifest.json and source.json are in git; CI regenerates the files the manifest names.
+    Generated,
 }
 
 public enum AssetGate

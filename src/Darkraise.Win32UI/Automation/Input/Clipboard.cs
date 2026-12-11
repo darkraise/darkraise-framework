@@ -664,22 +664,25 @@ public static class Clipboard
     // Private helpers
     // -------------------------------------------------------------------------
 
-    const int OpenClipboardAttempts = 5;
+    const int OpenClipboardTimeoutMs = 500;
     const int OpenClipboardRetryDelayMs = 10;
 
     // This utility has no owning window, so OpenClipboard(NULL) is its normal mode. The clipboard is a
-    // single machine-global lock that another process (or the shell) can hold for a few milliseconds, so
-    // a failed open is routinely transient rather than a real error — retry briefly before giving up.
+    // single machine-global lock that another process (or the shell, or a clipboard manager answering the
+    // last change) can hold for a moment, so a failed open is routinely transient rather than a real
+    // error. The wait is bounded by time, not attempts: a fixed handful of short sleeps gave up after
+    // ~50 ms, less than one late thread wake on a loaded machine.
     static bool TryOpenClipboard()
     {
-        for (var attempt = 0; attempt < OpenClipboardAttempts; attempt++)
+        var deadline = Environment.TickCount64 + OpenClipboardTimeoutMs;
+        while (true)
         {
             if (NativeMethods.OpenClipboard(0))
                 return true;
-            if (attempt < OpenClipboardAttempts - 1)
-                Thread.Sleep(OpenClipboardRetryDelayMs);
+            if (Environment.TickCount64 >= deadline)
+                return false;
+            Thread.Sleep(OpenClipboardRetryDelayMs);
         }
-        return false;
     }
 
     static string GetText()

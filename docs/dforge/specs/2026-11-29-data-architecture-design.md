@@ -22,6 +22,10 @@ Every clarifying question and approach choice, with the owner's answer (2026-11-
    projection form of R24 is supported; the porting guide names constructor and record projections as the
    zero-warning form and says the other two need IL2026 suppressed on the method that holds them; the test app and
    the sample use constructor projections plus one suppressed anonymous-type case.
+   Note, 2026-12-04 (LINQ queries spec, decision 14): the behaviour suite holds two suppressed cases, one
+   anonymous-type projection and one property-initializer projection, each in its own method carrying the IL2026
+   suppression, because the initializer form raises the same warning and needs a server test too; this amends the
+   decision's last clause.
 4. **Synchronous operations.** Answer: **"Async only (Recommended)"** — the base has no synchronous I/O. A
    synchronous terminal operator or enumeration throws `NotSupportedException` naming the asynchronous method, and
    R20's `Find` is `FindAsync` only.
@@ -153,7 +157,7 @@ public abstract class DatabaseSource : IAsyncDisposable          // one per conf
 public abstract class DatabaseConnection : IAsyncDisposable      // DisposeAsync returns it to the pool (§3.9)
 {
     public abstract DatabaseCommand CreateCommand(string sql);
-    public abstract DatabaseBatch CreateBatch();                 // several statements, one round trip (R14, R21)
+    public abstract DatabaseBatch CreateBatch();                 // several statements, as few round trips as the protocol allows (R14, R21)
     public abstract ValueTask<DatabaseTransaction> BeginTransactionAsync(
         IsolationLevel isolationLevel, CancellationToken cancellationToken = default);
 }
@@ -161,25 +165,30 @@ public abstract class DatabaseConnection : IAsyncDisposable      // DisposeAsync
 public abstract class DatabaseCommand
 {
     public abstract ParameterWriter Parameters { get; }
-    public TimeSpan Timeout { get; set; }
+    public TimeSpan? Timeout { get; set; }                       // null: the source default; TimeSpan.Zero: none
     public abstract ValueTask<long> ExecuteAsync(CancellationToken cancellationToken = default);   // rows affected
     public abstract ValueTask<RowReader> ExecuteReaderAsync(CancellationToken cancellationToken = default);
 }
 
 public abstract class ParameterWriter      // Add(bool), Add(int), … one overload per ScalarKind; AddNull(ScalarKind);
-{ }                                        // AddArray<T>(ReadOnlySpan<T>) for the scalar arrays of R15
+{ }                                        // AddNull(): a NULL whose type the server infers (a raw SQL hole);
+                                           // AddArray<T>(ReadOnlySpan<T>) for the scalar arrays of R15
 
 public abstract class RowReader : IAsyncDisposable
 {
     public abstract ValueTask<bool> ReadAsync(CancellationToken cancellationToken = default);
     public abstract ValueTask<bool> NextResultAsync(CancellationToken cancellationToken = default);
     public abstract int FieldCount { get; }
+    public abstract string GetFieldName(int ordinal);
+    public abstract int GetOrdinal(string name);
+    public abstract long RecordsAffected { get; }                // the current statement's count, once its result is read
+    public abstract long LastInsertId { get; }                   // MySQL's generated key, once its result is read; 0 otherwise
     public abstract bool IsNull(int ordinal);
     public abstract int GetInt32(int ordinal);                   // … one typed getter per ScalarKind
 }
 
 public abstract class DatabaseBatch        // Add(string sql) returns that statement's ParameterWriter;
-{ }                                        // ExecuteAsync and ExecuteReaderAsync send every statement in one round trip
+{ }                                        // ExecuteAsync (the sum of the counts) and ExecuteReaderAsync: as few round trips as the protocol allows
 
 public abstract class DatabaseTransaction : IAsyncDisposable     // CommitAsync, RollbackAsync
 { }
@@ -188,6 +197,10 @@ public abstract class DatabaseTransaction : IAsyncDisposable     // CommitAsync,
 - A batch's results are stepped with `NextResultAsync`, and each statement's affected-row count is readable. A
   `DatabaseServerException` raised by a batch carries the zero-based index of the failing statement, which is what
   lets `SaveChangesAsync` name the failing entry (§3.15).
+- `DatabaseConnection` has an internal `ExecuteScriptAsync(string sql)`: the simple-query protocol, any number of
+  statements, the sum of every statement's count (a tag with no number counts 0); only a hole-less
+  `ExecuteSqlRawAsync` uses it. The pool's internal `ClearIdle()` closes every idle connection, whatever the minimum
+  size, before `EnsureDeletedAsync` drops a database (raw SQL and schema epic, 2026-12-05).
 
 - `ScalarKind` is the closed enum of R15's types: `Boolean`, `Int16`, `Int32`, `Int64`, `Single`, `Double`,
   `Decimal`, `String`, `Bytes`, `Guid`, `DateOnly`, `TimeOnly`, `DateTime`, `DateTimeOffset`, `TimeSpan`.
@@ -203,6 +216,33 @@ public abstract class DatabaseTransaction : IAsyncDisposable     // CommitAsync,
 - The contract is the first driver's to complete and the next three's to amend: each driver epic may change it
   through its own spec while the module is experimental. It freezes at R43.
 - A `System.Data.Common` facade over this contract stays a candidate row.
+- Note, 2026-11-30 (PostgreSQL driver spec §3.1, the first driver's amendments, applied above): `RowReader` gained
+  `GetFieldName(int)`, `GetOrdinal(string)` and `RecordsAffected`; `DatabaseBatch.ExecuteAsync` returns the sum of
+  its statements' counts; `DatabaseCommand.Timeout` is `TimeSpan?` (null uses the source's `Command Timeout`,
+  `TimeSpan.Zero` means none). `DatabaseException` (§3.8) gained `IsTransient` (true only when the server did not
+  apply the work and the cause can clear by itself: a socket-level connect failure, a pool timeout, a write that
+  failed before the command was sent, 40001, 40P01, and at connect 53300, 57P01, 57P03; inside an explicit
+  transaction it means the transaction is lost) and `OutcomeUnknown` (true when the connection broke, or a `FATAL`
+  or `PANIC` error was read, after the command was written). `DatabaseServerException` exposes `SqlState`,
+  `Severity`, `MessageText`, `Detail`, `Hint`, `Position`, `SchemaName`, `TableName`, `ColumnName`,
+  `ConstraintName` and, for a batch, `StatementIndex`.
+- Note, 2026-12-09 (MySQL driver spec §3.1, the second driver's amendments, applied above):
+  `DatabaseServerException.ErrorNumber` (`int?`) is the server's error number (MySQL's error code; null for
+  PostgreSQL); for MySQL, `SqlState` is the ERR packet's SQLSTATE, `Severity` is `ERROR`, and `Detail`, `Hint`,
+  `Position`, `SchemaName`, `TableName`, `ColumnName` and `ConstraintName` are null. `RowReader.LastInsertId`
+  (`long`) is the `last_insert_id` of the current statement's OK packet, 0 when it reported none and 0 before the
+  statement's result is read to its end; for a multi-row `INSERT` the first generated value; a value above
+  `long.MaxValue` makes the getter throw `InvalidCastException` naming `LastInsertId`; PostgreSQL returns 0. A batch
+  takes as few round trips as the protocol allows, and its documentation states each driver's semantics after a failed
+  statement: PostgreSQL skips the statements behind it and aborts the batch's implicit or explicit transaction; MySQL
+  runs them, wrapping a batch of two or more outside an explicit transaction in a transaction of the driver's own
+  that rolls back on a failure, and inside one leaving their undoing to the caller's savepoint or rollback.
+  `StatementIndex` counts only the caller's statements. `MessageText` states each driver's redaction rule
+  (PostgreSQL: SQLSTATE class 22; MySQL: every error but an allowlist whose messages name identifiers only), and
+  `IsTransient`'s "inside an explicit transaction it means the transaction is lost" has one exception: after MySQL's
+  1205 with `innodb_rollback_on_timeout` off the transaction survives and the caller rolls back before a replay.
+  `MySqlSource`'s default `DatabaseLimits` sets `MaxColumns` to 4,096 (MySQL's per-table column limit); limits a
+  caller passes are used as given; `MaxScramIterations` and `MaxArrayLength` do not apply to MySQL.
 
 ### 3.3 Type mapping
 
@@ -405,6 +445,11 @@ nested type has no namespace of its own in metadata, and lambdas, async methods 
 types. The compiler's own types, which it defines in the scanned assembly for nullable annotations, `u8` literals
 and collection expressions, are not rows of the table and are not reported.
 
+- Note, 2026-12-04 (LINQ queries spec §3.12): G3's member list gains `ConstructorInvoker.Invoke`, so its fixture
+  moves from A3's near-neighbour fixtures (not reported) to G3's reported fixtures (A2). G3's list holds the query
+  shapers that call it and `MethodInvoker.Invoke`: `Darkraise.Data.Query.NewShaper`1` and
+  `Darkraise.Data.Query.InvokerBinding`, each with its reason.
+
 Known limit: the scanner selects by namespace and cannot see folders. A type in `src/Darkraise/Data` declared
 outside `Darkraise.Data.*` escapes every rule, and that is left to review.
 
@@ -487,7 +532,7 @@ unit of work). Nothing expensive may therefore hang off the options object.
 | Object | Lives for | Created by | Disposed by |
 |---|---|---|---|
 | `DatabaseSource` and its pool | the application's choice, normally the process | the application, or the provider for `Use<Provider>(string)` | whoever created it |
-| Model with its typed accessors, and beside it its SQL cache | the process | the first operation that needs the model of a context type and provider | nobody |
+| Model with its typed accessors, and beside it its SQL cache and `RowTypes` (the ad hoc row types of `SqlQuery<T>`) | the process | the first operation that needs the model of a context type and provider | nobody |
 | `DbContextOptions` | anything; it is cheap | the application or `AddDbContext` | nobody: it holds a reference to a source and no model, cache or pool |
 | Context, with its sets, identity map and snapshots | one unit of work | the application or a scope | `DisposeAsync`, which also returns a connection it still holds |
 | Connection | one command, or one transaction | rented from the pool | returned when the command or transaction ends (§3.9) |
@@ -501,7 +546,8 @@ unit of work). Nothing expensive may therefore hang off the options object.
 - **Models.** One model per pair of context type (the context's runtime type) and provider model key: the
   provider's type plus any option of it that changes type mapping or SQL text. The table is a static in
   `Darkraise.Data`, bounded by the context types and providers an application uses. Its entry holds the model and
-  its SQL cache side by side; the model type does not refer to the cache. A context type whose model varies
+  its SQL cache side by side, with `RowTypes` (each ad hoc row type `SqlQuery<T>` read, cached on success); the model
+  type refers to neither. A context type whose model varies
   between instances is not supported in the base (EF Core's `IModelCacheKeyFactory`; a candidate row).
 - **A model is built exactly once and is closed when built.** It is built by the first operation that needs it:
   executing a query, tracking an entity, or a `Database` call. Concurrent first uses wait for one build, and a
@@ -526,8 +572,8 @@ What this spec and its critic fix as an obligation of a later epic's spec, in on
 | 9 | the benchmark harness extension of §3.11; whether R8 gains a projection row (§3.6), which is the owner's to add |
 | 10 | the idle-connection rule and its five stress cases (§3.9); what the driver and pool log, and the pool-timeout message (§3.9); the fuzz buffer hook (§3.11); pool counters; how a parameter is typed on the wire when its column's store type is not the kind's default, since `ParameterWriter` has no store-type argument today; the default TLS mode of each driver, since data R5 asks validation on by default whenever TLS is used and R13 lists the modes without a default (Note, 2026-11-29, data gates spec) |
 | 11 | the startup failures of decisions 7 and 11; G3's entry for set discovery (§3.5); the failure for a set whose type is not in the closed model, and discovery reading only `TContext`'s properties (§3.5, §3.14); what one runtime type given options of different `TContext` does; that an operation on the building context from inside `OnModelCreating` or a set getter throws instead of waiting on its own build; the first task runs the named nullable enum binder under NativeAOT |
-| 12 | which entries a `DbUpdateException` carries, and how a failed statement of a batch maps to its entry; the tracker's state and store-generated values after a failed save; how a connection lost during `COMMIT`, whose outcome is unknown, is told apart from one lost before it, so that a caller does not retry it blindly; what a second command does while a streaming reader is open on the context; `OnConfiguring`, given that a context with no `DbContextOptions<TContext>` has no set discovery |
-| 13 | the two-level shape key, parameter delegates cached per shape, and the SQL cache beside the model (§3.6, §3.14); SQL cache counters |
+| 12 | which entries a `DbUpdateException` carries, and how a failed statement of a batch maps to its entry; the tracker's state and store-generated values after a failed save; how a connection lost during `COMMIT`, whose outcome is unknown, is told apart from one lost before it, so that a caller does not retry it blindly; what a second command does while a streaming reader is open on the context; `OnConfiguring`, given that a context with no `DbContextOptions<TContext>` has no set discovery. Note, 2026-11-30 (PostgreSQL driver spec §3.1): the driver reports both with `DatabaseException.IsTransient` (the server did not apply the work and the cause can clear: the one flag a retry may read; inside an explicit transaction it means the whole transaction must be replayed) and `DatabaseException.OutcomeUnknown` (the connection broke, or a `FATAL`/`PANIC` arrived, after the command was written: a lost `COMMIT` among them, never retried blindly) |
+| 13 | the two-level shape key, parameter delegates cached per shape, and the SQL cache beside the model (§3.6, §3.14); SQL cache counters. Note, 2026-11-30 (PostgreSQL driver spec §3.5): the PostgreSQL dialect emits `$n::<store type>` whenever a parameter's column has a store type other than its kind's written type, with unsized type names (`varchar`, never `varchar(50)`), and orders comparisons before `IS NULL` where it generates both; it never casts a `DateTime` parameter, and the ORM rejects before any I/O a `Kind` that does not match the column (`Utc` for `timestamptz`, `Unspecified` for `timestamp`); a selected column whose store type the kind's codec does not read (an enum, `citext`, `numeric` for an integer or floating-point property, `date` for `DateTime`) is cast to the kind's written type; Note, 2026-12-02 (data context saving, spec 2026-12-02-data-context-saving-design §3.12): `SqlDialect` and its PostgreSQL cast rules exist (`src/Darkraise/Data/Sql/SqlDialect.cs`, `Providers/Postgres/PostgresSqlDialect.cs`) and write the statements of saving and `FindAsync`; the query epic builds on them. |
 | 15 | the porting guide: getter sets, named nullable enums, IL2026 on two projection forms, IL2091 on generic callers, the cost of constructor projections |
 | 21, 23 | how a collection parameter is sent where the server has no array parameter, and its element count in the shape key (§3.6) |
 

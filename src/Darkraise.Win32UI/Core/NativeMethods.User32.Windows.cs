@@ -78,6 +78,27 @@ internal static partial class NativeMethods
     [DllImport("user32.dll")]
     internal static extern nint ChildWindowFromPointEx(nint hWndParent, POINT pt, uint uFlags);
 
+    // GetClassLongW, not GetClassLongPtrW: the class style fits in 32 bits and 32-bit user32 lacks the Ptr export.
+    [DllImport("user32.dll", SetLastError = true)]
+    internal static extern uint GetClassLongW(nint hWnd, int nIndex);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool IsHungAppWindow(nint hWnd);
+
+    internal const int GCL_STYLE = -26;
+    internal const uint MDT_EFFECTIVE_DPI = 0;
+    internal const int ERROR_INVALID_WINDOW_HANDLE = 1400;
+    internal const int ERROR_NOT_ENOUGH_QUOTA = 1816;
+    internal const uint WM_XBUTTONDOWN = 0x020B;
+    internal const uint WM_XBUTTONUP = 0x020C;
+    internal const uint WM_XBUTTONDBLCLK = 0x020D;
+    internal const int MK_LBUTTON = 0x0001;
+    internal const int MK_RBUTTON = 0x0002;
+    internal const int MK_MBUTTON = 0x0010;
+    internal const int MK_XBUTTON1 = 0x0020;
+    internal const int MK_XBUTTON2 = 0x0040;
+
     // Input
     [DllImport("user32.dll", SetLastError = true)]
     internal static extern uint SendInput(uint nInputs, INPUT[] pInputs, int cbSize);

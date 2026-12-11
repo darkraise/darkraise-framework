@@ -1,0 +1,19 @@
+<x:xmpmeta xmlns:x='a7'>
+<rdf:RDF xmlns:rdf='http://www.w3.org/1999/02/22-rdf-syntax-ns#'>
+
+ <rdf:Description xmlns:dc='h'>r<dc:description>
+<rdf:Alt>
+ <rdf:li xml:lang='x'>T(cfé</rdf:li>  </rdf:Alt>
+  </dc:description>  <dc:rights>
+<rdf:Alt>
+ <rdf:li xml:lang='t'>s</rdf:li>
+
+  </rdf:Alt>
+  </dc:rights><dc:title>  <rdf:Alt>
+    <rdf:li xml:lang='xaul'>Dan</rdf:li>
+   </rdf:Alt>
+  </dc:title></rdf:Description>
+
+ <rdf:Description rdf:a='ttp'></rdf:Description>
+</rdf:RDF>
+</x:xmpmeta>
