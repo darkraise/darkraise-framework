@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Data;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
+using System.Runtime.ExceptionServices;
 using System.Security.Cryptography;
 using System.Text;
 using Darkraise.Data.ChangeTracking;
@@ -39,9 +40,12 @@ internal sealed class SchemaManager(DbContext context)
         DatabaseProvider provider = context.Options.Provider!;
         IReadOnlyList<SqlTable> tables = SchemaOperations.Tables(model);
         // Every DDL check runs here, before any statement.
-        string[] ddl = [.. SchemaOperations.Create(model, provider.Mapping).Select(provider.Dialect.Generate)];
+        IReadOnlyList<DdlOperation> operations = SchemaOperations.Create(model, provider.Mapping);
+        string[] ddl = [.. operations.Select(provider.Dialect.Generate)];
+        SqlTable?[] creates = [.. operations.Select(operation => (operation as CreateTableOperation)?.Table)];
         if (tables.Count == 0 && database is null)
             return false;
+        var cleanup = new CleanupOutcome();
         return await RunAsync(
                 operation,
                 database,
@@ -64,9 +68,19 @@ internal sealed class SchemaManager(DbContext context)
                                     operation,
                                     tables,
                                     (connection, existing, names, attemptToken) =>
-                                        CreateTablesAsync(connection, existing, names, ddl, attemptToken),
+                                        CreateTablesAsync(
+                                            connection,
+                                            tables,
+                                            existing,
+                                            names,
+                                            ddl,
+                                            creates,
+                                            cleanup,
+                                            attemptToken
+                                        ),
                                     token
                                 ),
+                            () => cleanup.Failed,
                             cancellationToken
                         )
                         .ConfigureAwait(false);
@@ -313,29 +327,91 @@ internal sealed class SchemaManager(DbContext context)
         }
     }
 
-    private static async Task<bool> CreateTablesAsync(
+    private async Task<bool> CreateTablesAsync(
         DatabaseConnection connection,
+        IReadOnlyList<SqlTable> tables,
         HashSet<string> existing,
         string[] names,
         string[] ddl,
+        SqlTable?[] creates,
+        CleanupOutcome cleanup,
         CancellationToken cancellationToken
     )
     {
         if (existing.Count == names.Length)
             return false;
+        DatabaseProvider provider = context.Options.Provider!;
         if (existing.Count > 0)
         {
-            throw new InvalidOperationException(
+            string message =
                 "EnsureCreatedAsync found only some of the model's tables. Existing: "
-                    + string.Join(", ", names.Where(existing.Contains))
-                    + ". Missing: "
-                    + string.Join(", ", names.Where(name => !existing.Contains(name)))
-                    + ". Drop the existing ones or create the missing ones."
-            );
+                + string.Join(", ", names.Where(existing.Contains))
+                + ". Missing: "
+                + string.Join(", ", names.Where(name => !existing.Contains(name)))
+                + ". Drop the existing ones or create the missing ones.";
+            if (!provider.Schema.TransactionalDdl)
+            {
+                // DDL commits implicitly here, so an interrupted EnsureCreatedAsync can leave such a set behind.
+                SqlTable[] present = [.. tables.Where((_, i) => existing.Contains(names[i]))];
+                message +=
+                    " If an interrupted EnsureCreatedAsync left them, drop them with: "
+                    + provider.Dialect.Generate(new DropTableOperation(present));
+            }
+            throw new InvalidOperationException(message);
         }
-        foreach (string statement in ddl)
-            await connection.CreateCommand(statement).ExecuteAsync(cancellationToken).ConfigureAwait(false);
+        if (provider.Schema.TransactionalDdl)
+        {
+            foreach (string statement in ddl)
+                await connection.CreateCommand(statement).ExecuteAsync(cancellationToken).ConfigureAwait(false);
+            return true;
+        }
+        List<SqlTable> created = [];
+        try
+        {
+            for (int i = 0; i < ddl.Length; i++)
+            {
+                await connection.CreateCommand(ddl[i]).ExecuteAsync(cancellationToken).ConfigureAwait(false);
+                if (creates[i] is { } table)
+                    created.Add(table);
+            }
+        }
+        catch (Exception) when (created.Count > 0)
+        {
+            cleanup.Failed = !await DropCreatedAsync(connection, provider.Dialect, created).ConfigureAwait(false);
+            throw;
+        }
         return true;
+    }
+
+    // Each DDL statement committed on its own, so the tables this call created are dropped, in one statement, before the
+    // failure is rethrown; a schema is never dropped. The caller's token may be what failed the call, so the cleanup takes
+    // none and is bounded by the command timeout. False when the cleanup failed too: the tables are left and named in a
+    // Warning, and the caller still throws its own failure.
+    [SuppressMessage(
+        "Design",
+        "CA1031:Do not catch general exception types",
+        Justification = "Whatever the cleanup throws, the operation's own failure is the exception to throw."
+    )]
+    private async Task<bool> DropCreatedAsync(DatabaseConnection connection, SqlDialect dialect, List<SqlTable> created)
+    {
+        string drop = dialect.Generate(new DropTableOperation(created));
+        try
+        {
+            await connection.CreateCommand(drop).ExecuteAsync(CancellationToken.None).ConfigureAwait(false);
+            return true;
+        }
+        catch (Exception error)
+        {
+            context.Connection.Log?.Warning(
+                "EnsureCreatedAsync failed after creating some of the model's tables, and dropping them failed too, so "
+                    + "they are left: "
+                    + string.Join(", ", created.Select(dialect.Table))
+                    + ". The next EnsureCreatedAsync refuses them until they are dropped: "
+                    + drop,
+                error
+            );
+            return false;
+        }
     }
 
     // The detector around the whole operation, and in database mode the maintenance source, used for it alone.
@@ -366,6 +442,36 @@ internal sealed class SchemaManager(DbContext context)
         context.OperationRetries is { } retrying
             ? retrying.RetryOperationAsync(attempt, cancellationToken)
             : attempt(cancellationToken);
+
+    // As RetriedAsync, except that a failure thrown once final() is true is thrown as it is, never replayed: the attempt
+    // hands it to the strategy as a result, which the strategy returns without looking at it.
+    private async Task<bool> RetriedAsync(
+        Func<CancellationToken, Task<bool>> attempt,
+        Func<bool> final,
+        CancellationToken cancellationToken
+    )
+    {
+        if (context.OperationRetries is not { } retrying)
+            return await attempt(cancellationToken).ConfigureAwait(false);
+        (bool result, ExceptionDispatchInfo? failure) = await retrying
+            .RetryOperationAsync<(bool, ExceptionDispatchInfo?)>(
+                async token =>
+                {
+                    try
+                    {
+                        return (await attempt(token).ConfigureAwait(false), null);
+                    }
+                    catch (Exception error) when (final())
+                    {
+                        return (false, ExceptionDispatchInfo.Capture(error));
+                    }
+                },
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+        failure?.Throw();
+        return result;
+    }
 
     // One attempt: the locks, the existence query and the work, in one transaction where DDL is transactional.
     private Task<bool> AttemptAsync(
@@ -570,5 +676,11 @@ internal sealed class SchemaManager(DbContext context)
     private sealed class PhaseHolder
     {
         public SavePhase Value { get; set; } = SavePhase.Renting;
+    }
+
+    // Set by an attempt whose cleanup of the tables it created failed.
+    private sealed class CleanupOutcome
+    {
+        public bool Failed { get; set; }
     }
 }

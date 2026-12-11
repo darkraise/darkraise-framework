@@ -29,7 +29,13 @@ public static class SchemaCreation
             .ConfigureAwait(false);
         Check.Equal(
             $"EnsureCreatedAsync found only some of the model's tables. Existing: {Q(scope, "Loan")}. "
-                + $"Missing: {Q(scope, "Note")}, {Q(scope, "Shelf")}. Drop the existing ones or create the missing ones.",
+                + $"Missing: {Q(scope, "Note")}, {Q(scope, "Shelf")}. Drop the existing ones or create the missing ones."
+                // DDL commits implicitly on MySQL, so an interrupted create can leave such a set: the refusal gives its drop.
+                + (
+                    scope.Provider == "mysql"
+                        ? " If an interrupted EnsureCreatedAsync left them, drop them with: DROP TABLE IF EXISTS `Loan`"
+                        : ""
+                ),
             refusal.Message,
             "the refusal names the existing and the missing tables in model order (by CLR type name)"
         );
