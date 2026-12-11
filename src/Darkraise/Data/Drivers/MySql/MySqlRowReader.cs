@@ -181,7 +181,7 @@ internal sealed class MySqlRowReader : RowReader
         return _lengths[ordinal] < 0;
     }
 
-    // TINYINT (0 false, any other value true) and BIT(1).
+    // Every integer type but YEAR (0 false, any other value true; decision 12 of the provider spec) and BIT(1).
     public override bool GetBoolean(int ordinal)
     {
         ReadOnlySpan<byte> data = Value(ordinal, nameof(GetBoolean));
@@ -193,19 +193,18 @@ internal sealed class MySqlRowReader : RowReader
                 : throw new DatabaseProtocolException($"Column {ColumnName(ordinal)} (BIT(1)) holds {data.Length} bytes, not 1.");
         }
 
-        if (column.Type != ColumnTypes.Tiny)
+        if (column.Type == ColumnTypes.Year || !BinaryCodecs.IsInteger(column.Type))
         {
             throw Mismatch(ordinal, nameof(GetBoolean));
         }
 
         if (_binary)
         {
-            return data[0] != 0;
+            return data.ContainsAnyExcept((byte)0);
         }
 
-        return TextCodecs.TryReadInt64(data, column.IsUnsigned, out long value)
-            ? value != 0
-            : throw OutOfRange(ordinal, nameof(GetBoolean));
+        // An unsigned BIGINT above long.MaxValue is not zero.
+        return !TextCodecs.TryReadInt64(data, column.IsUnsigned, out long value) || value != 0;
     }
 
     public override short GetInt16(int ordinal)
@@ -248,7 +247,9 @@ internal sealed class MySqlRowReader : RowReader
             throw Mismatch(ordinal, nameof(GetDecimal));
         }
 
-        return TextCodecs.TryReadDecimal(data, out decimal value) ? value : throw OutOfRange(ordinal, nameof(GetDecimal));
+        return TextCodecs.TryReadDecimal(data, out decimal value, _connection.RoundsDecimals)
+            ? value
+            : throw OutOfRange(ordinal, nameof(GetDecimal));
     }
 
     public override string GetString(int ordinal)
@@ -305,11 +306,12 @@ internal sealed class MySqlRowReader : RowReader
 
     public override TimeSpan GetTimeSpan(int ordinal) => Time(ordinal, nameof(GetTimeSpan));
 
-    // DATETIME and TIMESTAMP, as Unspecified.
+    // DATETIME and TIMESTAMP, as Unspecified; a DATETIME as the connection's DateTimeReadKind.
     public override DateTime GetDateTime(int ordinal)
     {
         ReadOnlySpan<byte> data = Value(ordinal, nameof(GetDateTime));
-        if (_columns[ordinal].Type is not (ColumnTypes.DateTime or ColumnTypes.Timestamp))
+        byte type = _columns[ordinal].Type;
+        if (type is not (ColumnTypes.DateTime or ColumnTypes.Timestamp))
         {
             throw Mismatch(ordinal, nameof(GetDateTime));
         }
@@ -317,7 +319,12 @@ internal sealed class MySqlRowReader : RowReader
         bool read = _binary
             ? BinaryCodecs.TryReadDateTime(Temporal(ordinal, data), out DateTime value)
             : TextCodecs.TryReadDateTime(data, out value);
-        return read ? value : throw OutOfRange(ordinal, nameof(GetDateTime));
+        if (!read)
+        {
+            throw OutOfRange(ordinal, nameof(GetDateTime));
+        }
+
+        return type == ColumnTypes.DateTime ? DateTime.SpecifyKind(value, _connection.DateTimeReadKind) : value;
     }
 
     // DATETIME only, as the UTC wall clock: a TIMESTAMP passes through the session time_zone (spec §3.6, A38).

@@ -140,7 +140,7 @@ internal sealed class RetryingExecutionStrategy(
     [SuppressMessage(
         "Design",
         "CA1031:Do not catch general exception types",
-        Justification = "The transaction's disposal returned its connection either way, and PostgreSQL rolls back a "
+        Justification = "The transaction's disposal returned its connection either way, and the database rolls back a "
             + "transaction whose connection ends; the replay runs on a new connection."
     )]
     private async Task RollBackOwnTransactionAsync()

@@ -14,6 +14,7 @@ import sys
 import tempfile
 import time
 import unittest
+import zipfile
 from unittest import mock
 
 TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -39,8 +40,8 @@ POSTGRES_COMMAND = [
 ]
 ROLE_KEYS = ["scram", "password", "md5", "scram_nfkc"]
 MYSQL_ROLE_KEYS = {
-    "mysql-8.4": ["sha2", "sha2_plain", "native", "sha2_utf8", "admin", "role_user"],
-    "mysql-9.7": ["sha2", "sha2_plain", "sha2_utf8", "admin", "role_user"],
+    "mysql-8.4": ["sha2", "sha2_plain", "native", "sha2_utf8", "admin", "role_user", "create_only"],
+    "mysql-9.7": ["sha2", "sha2_plain", "sha2_utf8", "admin", "role_user", "create_only"],
 }
 MYSQL_START = (
     "chown mysql:mysql /etc/darkraise/server.key && chmod 0600 /etc/darkraise/server.key"
@@ -296,6 +297,21 @@ class ComposeRulesTests(unittest.TestCase):
                     script,
                 )
                 self.assertEqual(roles["sha2_utf8"], {"user": "darkraise_sha2_utf8", "password": "P\u00e4ssw\u00f6rt_1"})
+
+    def test_the_mysql_entries_announce_a_role_that_cannot_drop(self):
+        servers = load_script()
+
+        for service_id in MYSQL:
+            version = service_id.split("-")[1]
+            with self.subTest(service_id):
+                with open(os.path.join(TOOLS, "data", "mysql", f"init-{version}.sql"), encoding="utf-8") as f:
+                    script = f.read()
+                self.assertEqual(servers.mysql_roles(version)["create_only"],
+                                 {"user": "darkraise_create_only", "password": "Darkraise_create_only_1"})
+                grants = re.findall(r"^GRANT (.*) ON (\S+) TO (.*);$", script, re.M)
+                own = [(privileges, target) for privileges, target, users in grants if "'darkraise_create_only'@'%'" in users]
+                self.assertIn(("SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, INDEX, REFERENCES", "`drt\\_%`.*"), own)
+                self.assertFalse([privileges for privileges, _ in own if "DROP" in privileges or "ALL" in privileges])
 
     def test_each_broken_rule_is_reported(self):
         servers = load_script()
@@ -1331,7 +1347,9 @@ class ConnectionTests(unittest.TestCase):
             {"id": "postgres-18", "provider": "postgres", "version": "18", "host": "127.0.0.1", "port": 54018, "user": "darkraise",
              "password": "Darkraise_test_1", "database": "darkraise_test", "ca": self.ca, "roles": {}},
             {"id": "mysql-8.4", "provider": "mysql", "version": "8.4", "host": "127.0.0.1", "port": 33084, "user": "darkraise",
-             "password": "Darkraise_test_1", "database": "darkraise_test", "ca": None, "roles": {}},
+             "password": "Darkraise_test_1", "database": "darkraise_test", "ca": self.ca, "roles": {}},
+            {"id": "sqlserver-2022", "provider": "sqlserver", "version": "2022", "host": "127.0.0.1", "port": 14330,
+             "user": "darkraise", "password": "Darkraise_test_1", "database": "darkraise_test", "ca": None, "roles": {}},
         ]
         with open(self.out, "w", encoding="utf-8") as f:
             json.dump(servers, f)
@@ -1357,16 +1375,359 @@ class ConnectionTests(unittest.TestCase):
         self.assertEqual(code, 0, errors)
         self.assertIn(";Database=darkraise_test;", output)
 
-    def test_missing_and_non_postgres_entries_fail(self):
+    def test_prints_the_string_for_a_mysql_entry(self):
+        code, output, errors = self.main("connection", "--out", self.out, "--database", "darkraise_sample", "mysql-8.4")
+
+        self.assertEqual(code, 0, errors)
+        self.assertEqual(
+            output,
+            "Server=127.0.0.1;Port=33084;User ID=darkraise;Password=Darkraise_test_1;Database=darkraise_sample;"
+            f"SSL Mode=VerifyFull;SSL CA={self.ca}\n",
+        )
+
+    def test_missing_and_unsupported_entries_fail(self):
         code, output, errors = self.main("connection", "--out", self.out, "postgres-99")
         self.assertEqual(code, 1)
         self.assertEqual(output, "")
         self.assertIn(f"servers: no server postgres-99 in {self.out}", errors)
 
-        code, output, errors = self.main("connection", "--out", self.out, "mysql-8.4")
+        code, output, errors = self.main("connection", "--out", self.out, "sqlserver-2022")
         self.assertEqual(code, 1)
         self.assertEqual(output, "")
-        self.assertIn("servers: mysql-8.4 is not a PostgreSQL server", errors)
+        self.assertIn("servers: sqlserver-2022 is not a PostgreSQL or MySQL server", errors)
+
+
+class DatabaseAbsentTests(unittest.TestCase):
+    def setUp(self):
+        self.dir = os.path.realpath(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.dir)
+        self.out = os.path.join(self.dir, "s.json")
+        servers = [
+            {"id": "mysql-9.7", "provider": "mysql", "version": "9.7", "host": "127.0.0.1", "port": 33097, "user": "darkraise",
+             "password": "Darkraise_test_1", "database": "darkraise_test", "ca": None, "roles": {}},
+            {"id": "postgres-18", "provider": "postgres", "version": "18", "host": "127.0.0.1", "port": 54018, "user": "darkraise",
+             "password": "Darkraise_test_1", "database": "darkraise_test", "ca": None, "roles": {}},
+        ]
+        with open(self.out, "w", encoding="utf-8") as f:
+            json.dump(servers, f)
+        self.commands = []
+
+    def main(self, answer, *args):
+        module = load_script()
+
+        def capture(command, seconds=module.COMMAND_SECONDS):
+            self.commands.append(command)
+            return answer
+
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with mock.patch.object(module, "_capture", capture), contextlib.redirect_stdout(stdout), \
+                contextlib.redirect_stderr(stderr):
+            code = module.main(list(args))
+        return code, stdout.getvalue(), stderr.getvalue()
+
+    def absent(self, answer, identifier="mysql-9.7", database="darkraise_sample"):
+        return self.main(answer, "database-absent", "--project", "drt-test", "--out", self.out, "--database", database, identifier)
+
+    def test_queries_the_container_with_the_entry_user(self):
+        code, output, errors = self.absent((0, "0\n", ""))
+
+        self.assertEqual(code, 0, errors)
+        self.assertIn("servers: mysql-9.7 holds no database darkraise_sample", output)
+        [command] = self.commands
+        self.assertEqual(
+            command[:12],
+            ["docker", "compose", "-p", "drt-test", "-f", load_script().COMPOSE_FILE, "exec", "-T", "-e",
+             "MYSQL_PWD=Darkraise_test_1", "mysql-9.7", "mysql"],
+        )
+        self.assertIn("-udarkraise", command)
+        self.assertNotIn("-pDarkraise_test_1", command)
+        self.assertEqual(
+            command[-1], "select count(*) from information_schema.schemata where schema_name = 'darkraise_sample'"
+        )
+
+    def test_a_left_database_fails(self):
+        code, output, errors = self.absent((0, "1\n", ""))
+
+        self.assertEqual(code, 1)
+        self.assertIn("servers: mysql-9.7 still holds the database darkraise_sample", errors)
+
+    def test_a_failed_query_fails(self):
+        for answer in ((1, "", "ERROR 2003 (HY000): Can't connect\n"), (0, "", "")):
+            with self.subTest(answer=answer):
+                code, output, errors = self.absent(answer)
+                self.assertEqual(code, 1)
+                self.assertIn("servers: cannot tell whether mysql-9.7 holds the database darkraise_sample", errors)
+
+    def test_refuses_without_querying(self):
+        for identifier, database, message, expected in (
+            ("postgres-18", "darkraise_sample", "servers: postgres-18 is not a MySQL server", 1),
+            ("mysql-1", "darkraise_sample", "servers: no server mysql-1 in", 1),
+            ("mysql-9.7", "x'; drop database y; --", "servers: invalid database name", 2),
+        ):
+            with self.subTest(identifier=identifier, database=database):
+                code, output, errors = self.absent((0, "0\n", ""), identifier, database)
+                self.assertEqual(code, expected)
+                self.assertIn(message, errors)
+        self.assertEqual(self.commands, [])
+
+
+FAKE_MYSQL_TOOL = """#!{python}
+import json
+import os
+import sys
+import time
+
+name = os.path.basename(sys.argv[0])
+args = sys.argv[1:]
+entry = {{"tool": name, "args": args, "pwd": os.environ.get("MYSQL_PWD")}}
+if name == "mysql" and "-e" not in args:
+    entry["stdin"] = sys.stdin.read()
+with open(os.environ["FAKE_MYSQL_LOG"], "a", encoding="utf-8") as f:
+    f.write(json.dumps(entry) + "\\n")
+
+
+def option(prefix):
+    return next(arg[len(prefix):] for arg in args if arg.startswith(prefix))
+
+
+if name == "mysqld" and "--initialize-insecure" in args:
+    os.makedirs(option("--datadir="))
+elif name == "mysqld":
+    with open(option("--log-error="), "w", encoding="utf-8") as f:
+        f.writelines(f"mysqld log line {{number}}\\n" for number in range(1, 61))
+    while True:
+        time.sleep(1)
+elif name == "mysqladmin":
+    sys.exit(int(os.environ.get("FAKE_MYSQLADMIN_EXIT", "0")))
+elif name == "mysql" and "-e" in args:
+    query = args[args.index("-e") + 1]
+    print(os.environ.get("FAKE_MYSQL_VERSION", "8.4.13") if "VERSION()" in query else os.environ.get("FAKE_SCHEMATA", "0"))
+"""
+MYSQL_NATIVE_TOOLS = ["mysqld", "mysql", "mysqladmin"]
+NATIVE_POSTGRES_ENTRY = {"id": "postgres-17", "provider": "postgres", "version": "17", "host": "127.0.0.1", "port": 54017,
+                         "user": "darkraise", "password": "Darkraise_test_1", "database": "darkraise_test", "ca": None, "roles": {}}
+
+
+def process_alive(pid):
+    try:
+        if os.waitpid(pid, os.WNOHANG)[0] == pid:
+            return False
+    except ChildProcessError:
+        pass
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    return True
+
+
+class NativeMySqlTests(unittest.TestCase):
+    def setUp(self):
+        self.dir = os.path.realpath(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.dir)
+        self.log = os.path.join(self.dir, "calls.log")
+        self.out = os.path.join(self.dir, "s.json")
+        self.mysql = self.out + ".mysql"
+        self.certificates = self.out + ".certs"
+        self.zip = os.path.join(self.dir, "mysql-8.4.13-winx64.zip")
+        with zipfile.ZipFile(self.zip, "w") as archive:
+            for name in MYSQL_NATIVE_TOOLS:
+                archive.writestr(f"mysql-8.4.13-winx64/bin/{name}", FAKE_MYSQL_TOOL.format(python=sys.executable))
+        with open(self.zip, "rb") as f:
+            digest = hashlib.sha256(f.read()).hexdigest()
+        self.pins = os.path.join(self.dir, "pins")
+        os.mkdir(self.pins)
+        shutil.copy(os.path.join(TOOLS, "data", "mysql", "init-8.4.sql"), self.pins)
+        self.pin({"version": "8.4.13", "url": "https://example.invalid/z.zip", "archive_url": "https://example.invalid/a.zip",
+                  "sha256": digest})
+        self.script = load_script()
+        self.addCleanup(self.end_leftover_server)
+
+    def pin(self, content):
+        with open(os.path.join(self.pins, "windows-8.4.json"), "w", encoding="utf-8") as f:
+            json.dump(content, f)
+
+    def end_leftover_server(self):
+        for call in self.calls("mysqld"):
+            if "--initialize-insecure" not in call["args"] and os.path.exists(os.path.join(self.mysql, "darkraise-mysql.json")):
+                with open(os.path.join(self.mysql, "darkraise-mysql.json"), encoding="utf-8") as f:
+                    pid = json.load(f)["pid"]
+                if process_alive(pid):
+                    os.kill(pid, signal.SIGKILL)
+                    os.waitpid(pid, 0)
+
+    def main(self, *args, **values):
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with mock.patch.dict(os.environ, {"FAKE_MYSQL_LOG": self.log, **values}), mock.patch("signal.signal"), \
+                mock.patch.object(self.script, "MYSQL_FILES", self.pins), contextlib.redirect_stdout(stdout), \
+                contextlib.redirect_stderr(stderr):
+            code = self.script.main(list(args))
+        return code, stdout.getvalue(), stderr.getvalue()
+
+    def native_up(self, *args, **values):
+        return self.main("native-up", "--provider", "mysql", "--version", "8.4", "--zip", self.zip, "--out", self.out, *args,
+                         **values)
+
+    def calls(self, tool=None):
+        if not os.path.exists(self.log):
+            return []
+        with open(self.log, encoding="utf-8") as f:
+            calls = [json.loads(line) for line in f]
+        return [call for call in calls if tool is None or call["tool"] == tool]
+
+    def test_native_up_mysql_arguments(self):
+        with open(self.out, "w", encoding="utf-8") as f:
+            json.dump([NATIVE_POSTGRES_ENTRY], f)
+
+        code, output, errors = self.native_up()
+
+        self.assertEqual(code, 0, errors)
+        with open(self.out, encoding="utf-8") as f:
+            servers = json.load(f)
+        self.assertEqual(servers[0], NATIVE_POSTGRES_ENTRY)
+        entry = servers[1]
+        port = entry["port"]
+        self.assertEqual(entry, {
+            "id": "mysql-8.4", "provider": "mysql", "version": "8.4", "host": "127.0.0.1", "port": port,
+            "user": "darkraise", "password": "Darkraise_test_1", "database": "darkraise_test",
+            "ca": os.path.join(self.certificates, "ca.crt"), "roles": self.script.mysql_roles("8.4")})
+        lines = output.splitlines()
+        self.assertEqual(lines[0], self.out)
+        self.assertRegex(lines[1], rf"^mysql-8\.4 127\.0\.0\.1:{port} version 8\.4\.13 started in \d+\.\d s$")
+
+        initialize, server = self.calls("mysqld")
+        base = os.path.join(self.mysql, "base", "mysql-8.4.13-winx64")
+        data = os.path.join(self.mysql, "data")
+        self.assertEqual(initialize["args"][0], "--no-defaults")
+        self.assertIn("--initialize-insecure", initialize["args"])
+        self.assertIn(f"--basedir={base}", initialize["args"])
+        self.assertIn(f"--datadir={data}", initialize["args"])
+        self.assertEqual(server["args"][0], "--no-defaults")
+        for option in (f"--basedir={base}", f"--datadir={data}", f"--port={port}", "--bind-address=127.0.0.1", "--mysqlx=OFF",
+                       f"--ssl-ca={self.certificates}/ca.crt", f"--ssl-cert={self.certificates}/server.crt",
+                       f"--ssl-key={self.certificates}/server.key", "--mysql-native-password=ON"):
+            self.assertIn(option, server["args"])
+        self.assertFalse([arg for arg in server["args"] + initialize["args"] if arg.startswith(("--install", "--remove"))])
+        self.assertFalse([arg for arg in server["args"] if arg.startswith("--lower")])
+
+        with open(os.path.join(self.mysql, "darkraise-mysql.json"), encoding="utf-8") as f:
+            record = json.load(f)
+        self.assertTrue(process_alive(record["pid"]))
+
+        for call in self.calls("mysqladmin"):
+            self.assertEqual(call["args"][0], "--no-defaults")
+            for option in ("-h127.0.0.1", f"-P{port}", "--protocol=TCP", "-uroot", "ping"):
+                self.assertIn(option, call["args"])
+        setup, version = self.calls("mysql")
+        self.assertEqual(setup["args"][0], "--no-defaults")
+        self.assertIn("-uroot", setup["args"])
+        self.assertIn("--default-character-set=utf8mb4", setup["args"])
+        self.assertIn("CREATE DATABASE darkraise_test", setup["stdin"])
+        self.assertIn("CREATE USER 'darkraise'@'%' IDENTIFIED BY 'Darkraise_test_1'", setup["stdin"])
+        self.assertIn("GRANT ALL PRIVILEGES ON darkraise_test.* TO 'darkraise'@'%'", setup["stdin"])
+        with open(os.path.join(TOOLS, "data", "mysql", "init-8.4.sql"), encoding="utf-8") as f:
+            self.assertIn(f.read(), setup["stdin"])
+        self.assertLess(setup["stdin"].index("CREATE USER 'darkraise'@'%'"), setup["stdin"].index("GRANT ALL PRIVILEGES ON `drt"))
+        self.assertIn("-udarkraise", version["args"])
+        self.assertEqual(version["pwd"], "Darkraise_test_1")
+        self.assertIn("--ssl-mode=VERIFY_IDENTITY", version["args"])
+        self.assertIn(f"--ssl-ca={self.certificates}/ca.crt", version["args"])
+
+        code, _, errors = self.main("native-down", "--out", self.out)
+
+        self.assertEqual(code, 0, errors)
+        self.assertFalse(process_alive(record["pid"]))
+        for path in (self.out, self.mysql, self.certificates):
+            self.assertFalse(os.path.exists(path), path)
+
+    def test_a_zip_whose_hash_differs_is_refused(self):
+        self.pin({"version": "8.4.13", "url": "u", "archive_url": "a", "sha256": "0" * 64})
+
+        code, _, errors = self.native_up()
+
+        self.assertEqual(code, 1)
+        self.assertIn(f"servers: {self.zip} has SHA-256", errors)
+        self.assertIn("windows-8.4.json pins " + "0" * 64, errors)
+        self.assertEqual(self.calls(), [])
+        for path in (self.out, self.mysql, self.certificates):
+            self.assertFalse(os.path.exists(path), path)
+
+    def test_an_existing_directory_or_a_missing_option_is_refused(self):
+        code, _, errors = self.main("native-up", "--provider", "mysql", "--zip", self.zip, "--out", self.out)
+        self.assertEqual(code, 1)
+        self.assertIn("servers: native-up --provider mysql needs --version and --zip", errors)
+
+        os.makedirs(self.mysql)
+        code, _, errors = self.native_up()
+        self.assertEqual(code, 1)
+        self.assertIn(f"servers: {self.out}.mysql exists; run servers.py native-down --out {self.out} first", errors)
+        self.assertEqual(self.calls(), [])
+
+    def test_a_server_that_never_answers_is_ended_and_removed(self):
+        code, _, errors = self.native_up("--timeout", "1", FAKE_MYSQLADMIN_EXIT="1")
+
+        self.assertEqual(code, 1)
+        self.assertIn("mysqld log line 60\n", errors)
+        self.assertIn("servers: mysql-8.4 is not ready after 1 s", errors)
+        self.assertFalse(os.path.exists(self.mysql))
+        self.assertFalse(os.path.exists(self.out))
+
+    def test_a_wrong_server_version_fails(self):
+        code, _, errors = self.native_up(FAKE_MYSQL_VERSION="8.4.12")
+
+        self.assertEqual(code, 1)
+        self.assertIn("servers: mysql-8.4 reports version 8.4.12, expected 8.4.13", errors)
+        self.assertFalse(os.path.exists(self.mysql))
+
+    def test_native_down_ends_no_process_that_reused_the_recorded_pid(self):
+        os.makedirs(self.mysql)
+        stranger = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+        self.addCleanup(stranger.wait)
+        self.addCleanup(stranger.kill)
+        with open(os.path.join(self.mysql, "darkraise-mysql.json"), "w", encoding="utf-8") as f:
+            json.dump({"pid": stranger.pid, "bin": "unused"}, f)
+
+        code, _, errors = self.main("native-down", "--out", self.out)
+
+        self.assertEqual(code, 0, errors)
+        self.assertIn(f"servers: PID {stranger.pid} is no longer the mysqld of {self.mysql}; nothing ended", errors)
+        self.assertIsNone(stranger.poll())
+        self.assertFalse(os.path.exists(self.mysql))
+
+    def test_native_down_keeps_a_directory_whose_record_is_unreadable(self):
+        os.makedirs(self.mysql)
+        with open(os.path.join(self.mysql, "darkraise-mysql.json"), "w", encoding="utf-8") as f:
+            f.write('{"pid": 12')
+
+        code, _, errors = self.main("native-down", "--out", self.out)
+
+        self.assertEqual(code, 1)
+        self.assertIn(f"servers: cannot read darkraise-mysql.json; kept {self.mysql}, whose mysqld may still run", errors)
+        self.assertTrue(os.path.exists(self.mysql))
+
+    def test_database_absent_reads_a_native_server(self):
+        self.assertEqual(self.native_up()[0], 0)
+        self.addCleanup(self.main, "native-down", "--out", self.out)
+        for schemata, expected in (("0", 0), ("1", 1)):
+            with self.subTest(schemata=schemata):
+                code, _, errors = self.main("database-absent", "--out", self.out, "--database", "darkraise_sample", "mysql-8.4",
+                                            FAKE_SCHEMATA=schemata)
+                self.assertEqual(code, expected, errors)
+        query = self.calls("mysql")[-1]
+        self.assertIn("-udarkraise", query["args"])
+        self.assertEqual(query["pwd"], "Darkraise_test_1")
+        self.assertIn("--ssl-mode=VERIFY_IDENTITY", query["args"])
+        self.assertEqual(query["args"][-1],
+                         "select count(*) from information_schema.schemata where schema_name = 'darkraise_sample'")
+
+    def test_the_pin_names_the_linux_image_patch_version(self):
+        with open(os.path.join(TOOLS, "data", "mysql", "windows-8.4.json"), encoding="utf-8") as f:
+            pin = json.load(f)
+        self.assertEqual(set(pin), {"version", "url", "archive_url", "sha256"})
+        self.assertRegex(pin["sha256"], r"^[0-9a-f]{64}$")
+        self.assertRegex(pin["version"], r"^8\.4\.\d+$")
+        for key in ("url", "archive_url"):
+            self.assertTrue(pin[key].startswith("https://") and pin[key].endswith(f"mysql-{pin['version']}-winx64.zip"), key)
 
 
 if __name__ == "__main__":

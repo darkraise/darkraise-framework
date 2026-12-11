@@ -24,6 +24,9 @@ internal sealed class PostgresProvider(
     public override SqlDialect Dialect => PostgresSqlDialect.Instance;
 
     /// <inheritdoc/>
+    public override string UseCall => "UsePostgres";
+
+    /// <inheritdoc/>
     // No option of the provider changes type mapping yet, so every PostgreSQL context of one type shares a model.
     public override object ModelKey => typeof(PostgresProvider);
 

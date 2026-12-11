@@ -212,11 +212,11 @@ await using (connection)
 
 The server's RSA key is bounded by two fixed bounds: its PEM text at 64 KiB and its modulus at 16,384 bits.
 
-**Connection strings.** Keywords and their aliases are MySqlConnector's, matched case-insensitively with spaces ignored; the driver adds five of its own: `Trust Server Certificate`, `Max Auto Prepare` (64), `Include Error Detail`, `Log Parameters` and `Connection Pruning Interval` (10 s). A keyword MySqlConnector has that the driver does not support, or one nobody has, throws `ArgumentException` naming it. Ported strings often carry these, which the driver refuses: `CharSet` (the driver always uses `utf8mb4`), `Allow User Variables` (commands are never rewritten, so `@v` needs no permission), `Convert Zero DateTime` (a zero date always throws), `Treat Tiny As Boolean` (`GetBoolean` and `GetInt16` both read `TINYINT`), and `Load Balance`, `Compress`, `Allow Load Local Infile`, `Connection Protocol`, `Pipe`, `Server SPN` and a server list. No message quotes the string or a value, and `ToString` prints `Password=***`. The driver reads no environment variable and no option file.
+**Connection strings.** Keywords and their aliases are MySqlConnector's, matched case-insensitively with spaces ignored; the driver adds five of its own: `Trust Server Certificate`, `Max Auto Prepare` (64), `Include Error Detail`, `Log Parameters` and `Connection Pruning Interval` (10 s). A keyword MySqlConnector has that the driver does not support, or one nobody has, throws `ArgumentException` naming it. Ported strings often carry these, which the driver refuses: `CharSet` (the driver always uses `utf8mb4`), `Allow User Variables` (commands are never rewritten, so `@v` needs no permission), `Convert Zero DateTime` (a zero date always throws), `Treat Tiny As Boolean` (`GetBoolean` reads every integer type but `YEAR`, 0 false and any other value true, and `BIT(1)`; `GetInt16` reads `TINYINT`), and `Load Balance`, `Compress`, `Allow Load Local Infile`, `Connection Protocol`, `Pipe`, `Server SPN` and a server list. No message quotes the string or a value, and `ToString` prints `Password=***`. The driver reads no environment variable and no option file.
 
 **Errors.** A server error is a `DatabaseServerException` with `ErrorNumber`, `SqlState` and, in a batch, `StatementIndex`. By default (`Include Error Detail=false`) `Message` holds the number, its symbol and the SQLSTATE (`1062 ER_DUP_ENTRY 23000`), followed by the server's text only for the errors whose text quotes identifiers and never a value; `Include Error Detail=true` adds the text to every message and fills `MessageText`. `IsTransient` is true for a deadlock (1213) and a lock wait timeout (1205); `OutcomeUnknown` is true when the server ended the session (1053, 4031) or the connection broke after the command was written. A server's `LOCAL INFILE` request breaks the connection: the driver never opens a file a server names.
 
-**Values.** `DateTimeOffset` belongs in a `DATETIME` column: MySQL has no type for an offset, so a `DateTimeOffset` parameter is stored as its UTC wall clock, `GetDateTimeOffset` reads `DATETIME` with offset zero, and it refuses a `TIMESTAMP` column, which the server converts through the session `time_zone`. The text protocol writes a `FLOAT` with at most six significant digits while the binary protocol sends its four bytes, so a `FLOAT` read from a statement the server refuses to prepare (error 1295), which runs through the text protocol, can differ from the same value read through a prepared command. Zero and partial dates throw `InvalidCastException`.
+**Values.** `GetBoolean` reads a `BIT(1)` or any integer column but `YEAR`, in both protocols, as false for 0 and true for any other value, so a boolean the server computes (`a > b`, `SUM(flag) > 0`) reads as `bool`. `DateTimeOffset` belongs in a `DATETIME` column: MySQL has no type for an offset, so a `DateTimeOffset` parameter is stored as its UTC wall clock, `GetDateTimeOffset` reads `DATETIME` with offset zero, and it refuses a `TIMESTAMP` column, which the server converts through the session `time_zone`. The text protocol writes a `FLOAT` with at most six significant digits while the binary protocol sends its four bytes, so a `FLOAT` read from a statement the server refuses to prepare (error 1295), which runs through the text protocol, can differ from the same value read through a prepared command. Zero and partial dates throw `InvalidCastException`.
 
 **Statements after a failure.** MySQL runs every statement of a batch or a script even after one fails. Outside an explicit transaction a batch of two or more statements, and every script, runs in a transaction of the driver's own (the wrap), committed when every statement succeeded and rolled back otherwise, so it is all-or-nothing for DML. DDL commits implicitly in MySQL, so a batch or script holding DDL is not all-or-nothing: a later failure reports `OutcomeUnknown` true. The wrap's locks are held until the caller has read the results, unlike PostgreSQL's implicit transaction. Inside an explicit transaction there is no wrap: the statements after a failed one still run, where PostgreSQL aborts the whole transaction, and the caller's savepoint or rollback undoes them.
 
@@ -225,6 +225,83 @@ The server's RSA key is bounded by two fixed bounds: its PEM text at 64 KiB and 
 **Prepared statements.** Each connection keeps up to `Max Auto Prepare` (64) prepared statements, least recently used closed first; a parameterless statement the server refuses to prepare runs through the text protocol. Every distinct parameterless query takes a slot too, so size `Max Auto Prepare` times the pool size against the server's `max_prepared_stmt_count` (16,382 by default); on error 1461 the driver closes the older half of its cache and prepares again.
 
 **Pooling and state.** A connection that ran anything is reset with `COM_RESET_CONNECTION` before its next use, in the same write as the next renter's first command, and its session setup runs again. The reset is not narrower because the server does not report four session changes: `SELECT @v := 1`, `HANDLER … OPEN`, the one-shot `SET TRANSACTION ISOLATION LEVEL` and `session_track_state_change=OFF`. Prepared statements therefore last one rent, and `LAST_INSERT_ID()` does not carry over to the next renter. As with PostgreSQL, an idle connection keeps what its last session left until its next use: `GET_LOCK`, `LOCK TABLES` (which blocks every other session's statements on those tables, not only code that asks for a named lock) and `LOCK INSTANCE FOR BACKUP` stay held, so release a backup lock before returning the connection. With no `Database` in the options, a renter that turns `session_track_schema` off and then changes the database leaves that database selected for the next renter. `Connection Reset=false` skips the reset. The design writes several commands in one write throughout, so the driver needs a direct server connection; proxies are untested.
+
+## MySQL provider
+
+`UseMySql` (namespace `Darkraise.Data`) puts a context on MySQL 8.4 or 9.7 through the MySQL driver: a connection string
+(one `MySqlSource` per distinct string, shared process-wide) or a `MySqlSource` the application owns and disposes.
+`m => m.ManageDatabase()` lets `EnsureCreatedAsync` and `EnsureDeletedAsync` create and drop the database itself, and
+`m => m.UseQuerySplittingBehavior(…)` sets the context's default as on PostgreSQL. `Readme.Mysql_readme_provider_sample`
+runs this code against every MySQL server of the behaviour suite, with `Tea` and `ShopDb` a plain entity and context
+(`Name` has `HasMaxLength(64)`, `Version` is `IsRowVersion()`):
+
+```csharp
+DbContextOptions<ShopDb> options = new DbContextOptionsBuilder<ShopDb>().UseMySql(source).Options;
+await using (var db = new ShopDb(options))
+{
+    await db.Database.EnsureCreatedAsync(cancellation); // varchar(64), decimal(65,28), datetime(6), int unsigned
+    sencha = new Tea
+    {
+        Name = "Sencha",
+        Price = 4.50m,
+        AddedAt = DateTime.UtcNow,
+    };
+    db.Teas.Add(sencha);
+    await db.SaveChangesAsync(cancellation); // Id from AUTO_INCREMENT; Version stays 0
+
+    sencha.Price = 4.75m;
+    await db.SaveChangesAsync(cancellation); // UPDATE ... SET Version = 1 WHERE ... AND Version = 0
+}
+
+await using (var db = new ShopDb(options))
+{
+    found = await db.Teas.AsNoTracking().Where(t => t.Price > 4m).ToListAsync(cancellation);
+}
+```
+
+**Store types.** A property with no `HasColumnType` takes:
+
+| Kind | Store type | Notes |
+|---|---|---|
+| `Boolean` | `tinyint(1)` | |
+| `Int16`, `Int32`, `Int64` | `smallint`, `int`, `bigint` | identity: `AUTO_INCREMENT`, on a primary key's sole integer column only |
+| `Single`, `Double` | `float`, `double` | |
+| `Decimal` | `decimal(65,28)` | holds every `decimal`; a computed division or average with more digits than `decimal` holds reads rounded, as C#'s decimal arithmetic rounds (the driver alone refuses such a value) |
+| `String` | `longtext`; `varchar(n)` with `HasMaxLength(n)` up to 16,383 | `varchar(255)` when unbounded and in a key, index or foreign key; `longtext` above 16,383 characters |
+| `Bytes` | `longblob`; `varbinary(n)` with `HasMaxLength(n)` up to 65,535 | `varbinary(255)` when unbounded and in a key, index or foreign key; `longblob` above 65,535 bytes |
+| `Guid` | `char(36)`; `binary(16)` when the source's `GuidFormat` is `Binary16` | the application generates a `Guid` key |
+| `DateOnly` | `date` | |
+| `TimeOnly`, `TimeSpan` | `time(6)` | `TimeSpan` within ±838:59:59 |
+| `DateTime` | `datetime(6)` | `Kind` `Utc` only; a `timestamp` column type is refused |
+| `DateTimeOffset` | `datetime(6)` | the UTC instant, read with offset zero |
+| `uint` row version | `int unsigned NOT NULL DEFAULT 0` | a counter the ORM bumps on each update |
+
+**Server settings.** On the first connection of a source the provider reads `@@SESSION.sql_mode` and
+`@@lower_case_table_names` once. A `sql_mode` without `STRICT_TRANS_TABLES` or `STRICT_ALL_TABLES` makes every
+operation of every context on that source throw `InvalidOperationException` naming the missing flag, before any
+statement; only a passing check is cached, so a corrected server needs no restart. The check cannot see a global
+`sql_mode` changed after it ran, or a session mode the application changed on a source with `Connection Reset=false`.
+`lower_case_table_names` decides whether `EnsureCreatedAsync` matches existing table names case-insensitively.
+
+**Saving.** A save is one transaction; each dependency level is one batch, and an `AUTO_INCREMENT` key comes from the
+statement's own `LAST_INSERT_ID()`. Any other database-generated value is read by a `SELECT` sent in the same batch
+right after its statement. The row version is written by the ORM (`Version = ?` plus `AND Version = ?`), so a write
+outside the ORM that does not bump it goes undetected. Inside a user transaction a deadlock (1213) ends the
+transaction: the save throws `DbUpdateException`, and the transaction refuses every command until `RollbackAsync`.
+
+**Queries.** Every hole is a `?` placeholder in text order, a captured value used twice bound twice. A `Contains` list
+is written as `IN (?, …)` padded to the next power of two with copies of its last value, so lists of any length up
+to 1,024 share at most 11 statement texts in the driver's prepared-statement cache; a list whose padding would pass
+65,535 placeholders is written at its exact length, and a query that still passes it is refused before any I/O.
+`ExecuteUpdateAsync` orders its setters for MySQL's left-to-right assignment and refuses the forms MySQL cannot run
+(PORTING.md §MySQL, Bulk setter order).
+
+**Schema creation.** DDL is not transactional on MySQL: a failed `EnsureCreatedAsync` drops the tables it created
+before rethrowing. A schema is a database, created when missing and never dropped by `EnsureDeletedAsync`. With an
+unqualified table and a connection that selects no database, both operations throw `InvalidOperationException` before
+any DDL. Names are limited to MySQL's 64 characters.
+
+`src/Darkraise/Data/PORTING.md` §MySQL lists every behaviour that differs from PostgreSQL and from Pomelo.
 
 ## Model
 
@@ -585,7 +662,7 @@ public static async Task<List<string>> SavepointSampleAsync(DbContextOptions<App
 }
 ```
 
-`ReadmeSaving.Savepoints` runs this code against PostgreSQL, with the `Note` and `AppDb` of the Saving sample. `IDbContextTransaction.SupportsSavepoints` is true on PostgreSQL.
+`ReadmeSaving.Savepoints` runs this code against PostgreSQL, with the `Note` and `AppDb` of the Saving sample. `IDbContextTransaction.SupportsSavepoints` is true on PostgreSQL and MySQL.
 
 | Call | Sends | The names the transaction holds |
 |---|---|---|
@@ -593,7 +670,7 @@ public static async Task<List<string>> SavepointSampleAsync(DbContextOptions<App
 | `RollbackToSavepointAsync(name)` | `ROLLBACK TO SAVEPOINT "name"` | loses every name created after the newest `name`, and keeps `name` |
 | `ReleaseSavepointAsync(name)` | `RELEASE SAVEPOINT "name"` | loses the newest `name` and every name created after it |
 
-**Names.** A name is sent as a quoted identifier, so any text is one name and nothing in it is SQL. Null throws `ArgumentNullException`; an empty name, one holding a NUL character, one longer than 63 UTF-8 bytes (PostgreSQL would truncate it) and one beginning `darkraise_save_` (the saves' own savepoints) throw `ArgumentException`. The same name may be created twice: the newer shadows the older until it is released.
+**Names.** A name is sent as a quoted identifier, so any text is one name and nothing in it is SQL. Null throws `ArgumentNullException`; an empty name, one holding a NUL character, one longer than the provider's identifier limit (63 UTF-8 bytes on PostgreSQL, which would truncate it; 64 characters on MySQL) and one beginning `darkraise_save_` (the saves' own savepoints) throw `ArgumentException`. The same name may be created twice: on PostgreSQL the newer shadows the older until it is released; on MySQL the newer replaces the older, so once it is released the name is held no more.
 
 **Unknown names.** Rolling back to or releasing a name the transaction does not hold throws `InvalidOperationException` before any I/O, because the server's refusal (SQLSTATE 3B001) would abort the whole transaction. The transaction tracks only the savepoints these methods take: one created by raw SQL text is not held, and raw SQL that rolls back to or releases a held name leaves the bookkeeping wrong, so the next command aborts the transaction with SQLSTATE 3B001. End a savepoint taken through these methods through these methods only.
 
@@ -1244,7 +1321,7 @@ bool gone = await db.Database.EnsureDeletedAsync(cancellation); // false: nothin
 
 **Transactions and concurrency.** Each operation refuses to run inside the context's transaction (`InvalidOperationException`), and runs its statements in one transaction of its own, so a failed `EnsureCreatedAsync` leaves no table behind. It first takes a transaction-scoped advisory lock keyed by each schema the model names, then one keyed by the model's table names, so concurrent calls on one model run one after the other, and models that share a schema do not race on creating it: of two `EnsureCreatedAsync` calls started together, one returns `true` and the other `false`. Under `EnableRetryOnFailure` a transient failure replays the whole operation. In tables mode a model with no table returns `false` from both and runs nothing. Both enter the context's concurrency detector, and every statement is logged through the context's logger.
 
-**Identifier lengths.** PostgreSQL truncates names longer than 63 bytes of UTF-8. A key or index name the conventions generate (`PK_<table>`, `IX_<table>_<columns>`) is shortened when the model is built, to its first bytes, `_` and 8 hex digits of the SHA-256 of the full name, at most 63 bytes. An explicit key or index name, a table, column, schema or database name over the limit, or two names colliding in one schema, fails `EnsureCreatedAsync` before any statement, naming each.
+**Identifier lengths.** PostgreSQL truncates names longer than 63 bytes of UTF-8; MySQL's limit is 64 characters, and the MySQL provider counts characters where this paragraph counts bytes. A key or index name the conventions generate (`PK_<table>`, `IX_<table>_<columns>`) is shortened when the model is built, to its first bytes, `_` and 8 hex digits of the SHA-256 of the full name, at most 63 bytes. An explicit key or index name, a table, column, schema or database name over the limit, or two names colliding in one schema, fails `EnsureCreatedAsync` before any statement, naming each.
 
 **Database mode.** `UsePostgres(…, postgres => postgres.ManageDatabase())` (or `ManageDatabase("template1")` to name the maintenance database, `postgres` by default) needs a connection string that names a database. `EnsureCreatedAsync` then creates that database first when it is missing, from a connection to the maintenance database, and creates the tables in it; the database is created outside any transaction, so when its tables then fail it stays, and the next call creates them. `EnsureDeletedAsync` closes the source's idle pooled connections and drops the database, without `WITH (FORCE)`: while another session is connected to it, the server refuses (SQLSTATE 55006) and the database stays. A database that a concurrent caller created or dropped first counts as present or absent. Without `ManageDatabase()`, no ensure operation creates or drops a database.
 

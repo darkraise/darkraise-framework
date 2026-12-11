@@ -277,7 +277,7 @@ class UpTests(unittest.TestCase):
             elif provider == "mysql":
                 self.assertEqual(h.out + ".certs/ca.crt", entry["ca"])
                 native = ["native"] if version == "8.4" else []
-                self.assertEqual(["sha2", "sha2_plain", *native, "sha2_utf8", "admin", "role_user"], list(entry["roles"]))
+                self.assertEqual(["sha2", "sha2_plain", *native, "sha2_utf8", "admin", "role_user", "create_only"], list(entry["roles"]))
                 self.assertEqual({"user", "password"}, set(entry["roles"]["sha2"]))
             else:
                 self.assertEqual((None, {}), (entry["ca"], entry["roles"]))
@@ -774,7 +774,7 @@ class WorkflowTests(unittest.TestCase):
 
         self.assertEqual("${{ !cancelled() && steps.%s.outcome == 'success' }}" % start_id, step_if(data))
         self.assertIn('--filter-trait "Category=Database"', data)
-        self.assertRegex(data, r"--minimum-expected-tests 741\s")
+        self.assertRegex(data, r"--minimum-expected-tests 1330\s")
         self.assertRegex(data, r"--timeout \d+s")
         self.assertRegex(data, r'--results-directory "\$GITHUB_WORKSPACE/test-results/[a-z]+"')
         data_directory = re.search(r"--results-directory \"\$GITHUB_WORKSPACE/(test-results/[a-z]+)\"", data).group(1)

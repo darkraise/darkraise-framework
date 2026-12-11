@@ -2,8 +2,8 @@ using Darkraise.Data.Drivers;
 
 namespace Darkraise.Tests.Data.Saving.Fakes;
 
-/// <summary>One statement's answer: its row count and the rows it returns.</summary>
-public sealed record StatementResult(long RowsAffected, object?[][]? Returning = null);
+/// <summary>One statement's answer: its row count, the rows it returns and the key it reports generating.</summary>
+public sealed record StatementResult(long RowsAffected, object?[][]? Returning = null, long LastInsertId = 0);
 
 /// <summary>The scripted answer to one round trip, taken from the source's queue in order.</summary>
 public abstract record ScriptStep
@@ -19,6 +19,17 @@ public abstract record ScriptStep
     /// <summary>Answers <paramref name="completedStatements"/> statements (one row affected each), then throws.</summary>
     public static ScriptStep Fail(DatabaseException error, int completedStatements = 0) =>
         new FailStep(error, completedStatements);
+
+    /// <summary>
+    /// As <see cref="Fail"/>, and the open transaction is lost, as MySQL's is after a deadlock: every later command is
+    /// refused and the commit fails until a rollback.
+    /// </summary>
+    public static ScriptStep FailLosingTransaction(DatabaseException error, int completedStatements = 0) =>
+        new FailStep(error, completedStatements) { LosesTransaction = true };
+
+    /// <summary>As <see cref="Fail"/>, and the connection is broken whatever the error's type.</summary>
+    public static ScriptStep FailBreaking(DatabaseException error, int completedStatements = 0) =>
+        new FailStep(error, completedStatements) { Breaks = true };
 
     /// <summary>Every statement of the round trip succeeds and affects no row: COMMIT, ROLLBACK, savepoints.</summary>
     public static ScriptStep Ok() => new OkStep();
@@ -49,7 +60,12 @@ public abstract record ScriptStep
 
     internal sealed record RowsStep(StatementResult[] Results, bool BrokenAfter) : ScriptStep;
 
-    internal sealed record FailStep(DatabaseException Error, int CompletedStatements) : ScriptStep;
+    internal sealed record FailStep(DatabaseException Error, int CompletedStatements) : ScriptStep
+    {
+        public bool LosesTransaction { get; init; }
+
+        public bool Breaks { get; init; }
+    }
 
     internal sealed record OkStep : ScriptStep;
 

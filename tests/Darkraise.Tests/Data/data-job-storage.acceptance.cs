@@ -1805,9 +1805,7 @@ public sealed class DataJobStorageAcceptanceGuards
         int open = Array.FindIndex(readme, l => l.Trim() == "```csharp");
         int close = Array.FindIndex(readme, open + 1, l => l.Trim() == "```");
         Assert.True(open >= 0 && close > open);
-        string[] source = File.ReadAllLines(
-            Path.Combine(Root, "tests/Darkraise.Data.Testing/Behaviour/Postgres/JobStoreReadme.cs")
-        );
+        string[] source = File.ReadAllLines(Path.Combine(Root, "tests/Darkraise.Data.Testing/Behaviour/Orm/JobStoreReadme.cs"));
         int start = Array.FindIndex(source, l => l.Trim() == "// README:job-store");
         int end = Array.FindIndex(source, start + 1, l => l.Trim() == "// README:end");
         Assert.True(start >= 0 && end > start);

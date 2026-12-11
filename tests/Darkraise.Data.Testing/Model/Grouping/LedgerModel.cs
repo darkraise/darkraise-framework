@@ -41,7 +41,10 @@ public sealed class Order
     /// <summary>An instant, stored <c>timestamp with time zone</c>; its <c>Kind</c> is <c>Utc</c>.</summary>
     public DateTime PlacedOn { get; set; }
 
-    /// <summary>A wall-clock time, stored <c>timestamp</c>; its <c>Kind</c> is <c>Unspecified</c>.</summary>
+    /// <summary>
+    /// A wall-clock time, stored <c>timestamp</c> on PostgreSQL (its <c>Kind</c> <c>Unspecified</c>) and MySQL's default
+    /// <c>datetime(6)</c>, which reads <c>Utc</c>.
+    /// </summary>
     public DateTime LocalStamp { get; set; }
 
     public DateTimeOffset Stamped { get; set; }
@@ -99,7 +102,8 @@ public class LedgerContext(DbContextOptions options) : DbContext(options)
         modelBuilder.Entity<Order>().ToTable(nameof(Order));
         modelBuilder.Entity<Order>().HasOne(o => o.Customer).WithMany(c => c.Orders).HasForeignKey(o => o.CustomerId);
         modelBuilder.Entity<Order>().HasOne(o => o.Backup).WithMany().HasForeignKey(o => o.BackupId);
-        modelBuilder.Entity<Order>().Property(o => o.LocalStamp).HasColumnType("timestamp");
+        if (Options.Provider?.ProductName != "MySQL")
+            modelBuilder.Entity<Order>().Property(o => o.LocalStamp).HasColumnType("timestamp");
         modelBuilder.Entity<Line>().ToTable(nameof(Line));
         modelBuilder.Entity<OrderView>().HasNoKey().ToView(nameof(OrderView));
     }

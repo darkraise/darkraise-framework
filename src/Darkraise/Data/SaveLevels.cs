@@ -78,20 +78,31 @@ internal static class SaveLevels
         {
             int end = sortedEnd[start];
             long bytes = Bytes(commands, start, end);
+            int statements = Statements(commands, start, end);
             while (
                 end < commands.Count
-                && sortedEnd[end] - start <= maxStatements
+                && statements + Statements(commands, end, sortedEnd[end]) <= maxStatements
                 && bytes + Bytes(commands, end, sortedEnd[end]) <= maxBytes
                 && level[order[end]] == level[order[start]]
             )
             {
                 bytes += Bytes(commands, end, sortedEnd[end]);
+                statements += Statements(commands, end, sortedEnd[end]);
                 end = sortedEnd[end];
             }
             ends.Add(end);
             start = end;
         }
         return ends;
+    }
+
+    // A command with a read-back select sends two statements.
+    private static int Statements(List<SaveCommand> commands, int start, int end)
+    {
+        int statements = 0;
+        for (int i = start; i < end; i++)
+            statements += commands[i].Statements;
+        return statements;
     }
 
     private static long Bytes(List<SaveCommand> commands, int start, int end)
