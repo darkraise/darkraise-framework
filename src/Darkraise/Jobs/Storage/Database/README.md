@@ -71,7 +71,7 @@ A worker writes its claim's heartbeat with its own machine's clock, and the swee
 
 ## Logging
 
-With an `ISimpleLoggerFactory` in the container, `UseDatabaseStorage` gives the store the `Jobs.Storage` logger and its contexts the `Darkraise.Data.DbContext` logger (unless the delegate calls `UseLogger`). The store writes four lines of its own, none of which carries a job id, an argument or another value: `Job tables created` (Information), `A claim call gave up after <n> lost races` (Debug), `Replaced <n> characters that the store's text columns cannot hold` (Debug) and `A batch stopped after <n> rows were changed` (Warning).
+With an `ISimpleLoggerFactory` in the container, `UseDatabaseStorage` gives the store the `Jobs.Storage` logger and its contexts the `Darkraise.Data.DbContext` logger (unless the delegate calls `UseLogger`). The store writes four lines of its own, none of which carries a job id, an argument or another value: `Job tables created` (Information), `A claim call gave up after <n> lost races` (Debug), `Replaced <n> characters that PostgreSQL text cannot store` (Debug) and `A batch stopped after <n> rows were changed` (Warning).
 
 The public constructor takes no logger. A store built with it writes none of these lines, so a scheduled transition or a requeue that stopped midway shows only as the failed command its context logs at Error, and only when the host set `UseLogger` on the options.
 

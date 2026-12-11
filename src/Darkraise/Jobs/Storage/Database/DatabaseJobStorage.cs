@@ -262,6 +262,6 @@ public sealed partial class DatabaseJobStorage : IJobStorage
     private void LogReplaced(int replaced)
     {
         if (replaced > 0)
-            _logger?.Debug($"Replaced {replaced} characters that the store's text columns cannot hold");
+            _logger?.Debug($"Replaced {replaced} characters that PostgreSQL text cannot store");
     }
 }
