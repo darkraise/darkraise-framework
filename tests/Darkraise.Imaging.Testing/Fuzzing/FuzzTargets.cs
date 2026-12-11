@@ -31,6 +31,10 @@ public static class FuzzTargets
         ZlUnpackTarget.Target,
         Zl01Target.Target,
         ZlChunksTarget.Target,
+        MetadataReadTarget.Target,
+        MetadataRewriteTarget.Target,
+        XmpTarget.Target,
+        JxlHeaderTarget.Target,
         .. SelfTestTargets.All,
     ];
 

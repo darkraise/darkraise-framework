@@ -108,7 +108,12 @@ public sealed class WebPRegistryTests
             Assert.Equal(ExifOrientation.Stamp(exif, 1), info.Exif);
             Assert.Equal(xmp, info.Xmp);
             Assert.Equal(lossless, WebPTestReader.List(file).Chunks.Any(c => c.FourCc == "VP8L"));
-            OperationWarning warning = Assert.Single(result.Warnings);
+            OperationWarning warning = Assert.Single(result.Warnings, w => w.Code != "export.metadata-unreadable");
+            Assert.Contains(
+                "Xmp",
+                Assert.Single(result.Warnings, w => w.Code == "export.metadata-unreadable").Message,
+                StringComparison.Ordinal
+            );
             Assert.Equal("export.metadata-not-carried", warning.Code);
             Assert.Contains("IPTC", warning.Message, StringComparison.Ordinal);
             Assert.DoesNotContain("EXIF", warning.Message, StringComparison.Ordinal);

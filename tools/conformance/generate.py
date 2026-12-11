@@ -15,7 +15,7 @@ generate.py <format> --build-only [--root <dir>]
 --inputs prints the comma-joined repository paths of the committed files of other corpora the format's generator reads
 (empty for most formats): what a references run fetches from Git LFS beside the format's own corpus. For a values
 corpus it prints the Git LFS patterns of the corpus's own cases and references.
-A values corpus (icc, resample; kind "values") is written whole by its own generator script, which builds its pinned
+A values corpus (icc, resample, metadata; kind "values") is written whole by its own generator script, which builds its pinned
 reference itself: no tool option applies, nothing is carried, and --verify compares the two directories byte for byte.
 webp-encode: --reference-tool is the encode reference and --check-tool its SIMD-on build when generating; under
 --verify, --reference-tool is webp_reference and --encoder-tool the webp-encode-host command.
@@ -148,6 +148,13 @@ FORMATS = {
     },
     "icc": {"kind": "values", "generator": "icc_generate.py"},
     "resample": {"kind": "values", "generator": "resample_generate.py"},
+    "metadata": {"kind": "values", "generator": "metadata_generate.py"},
+    # Values corpora: written whole by the generator and compared byte for byte, though the rewrite corpus's
+    # references are the module's judged outputs and the raw corpus's cases are fetched (materialize) rather than
+    # committed.
+    "metadata-rewrite": {"kind": "values", "generator": "metadata_generate.py", "arguments": ["--rewrite"]},
+    "metadata-raw": {"kind": "values", "generator": "metadata_generate.py", "arguments": ["--raw"],
+                     "materialize": ["--materialize-raw"]},
 }
 VALUES_TIMEOUT_SECONDS = 1800
 LFS_POINTER_PREFIX = b"version https://git-lfs.github.com/spec/v1"
@@ -168,6 +175,13 @@ SIMPLE_RECIPES = {
     "qoi": (("qoi.h",), ("qoi_reference",)),
 }
 SIMPLE_BUILD_TIMEOUT_SECONDS = 900
+# The metadata module's references (spec section 8), pinned in metadata_tools.json; metadata_tools builds or unpacks one.
+METADATA_TOOLS = os.path.join(HERE, "metadata_tools.json")
+# ExifTool decodes JPEG XL brob boxes only through this Perl module; without it a reading silently lacks their tags.
+EXIFTOOL_PERL_MODULE = "IO::Uncompress::Brotli"
+EXIFTOOL_PERL_SPEC = f"perl:{EXIFTOOL_PERL_MODULE}=libio-compress-brotli-perl"
+METADATA_RECIPES = ("exiftool", "libheif", "libavif", "libjxl")
+METADATA_BUILD_TIMEOUT_SECONDS = 1800
 # The decode corpora generate_simple writes, each with the register row its pending marks name.
 SIMPLE_DECODE = {"bmp": 1, "ico": 2, "tga": 3, "pnm": 4, "qoi": 5}
 SIMPLE_REGISTER = "docs/dforge/registers/2026-12-07-simple-formats.md"
@@ -340,13 +354,23 @@ def main(argv):
     spec = FORMATS[args.format]
     out_dir = args.out_dir if args.out_dir is not None else args.out_option
     values = spec.get("kind") == "values"
+    if values and args.materialize and "materialize" in spec:
+        try:
+            print(run([sys.executable, os.path.join(HERE, spec["generator"]), *spec["materialize"], args.materialize],
+                      timeout=VALUES_TIMEOUT_SECONDS).stdout, end="")
+        except GenerateError as error:
+            print(f"::error::{error}", file=sys.stderr)
+            return 1
+        return 0
     if values and args.materialize:
         print(f"generate.py: --materialize copies a generated suite; {args.format} is a values corpus, committed whole",
               file=sys.stderr)
         return 2
     if args.tools:
         if values:
-            print("cc=gcc python3 curl git-lfs")
+            # metadata's generator runs the pinned ExifTool, a Perl script.
+            metadata = f" perl {EXIFTOOL_PERL_SPEC}" if args.format.startswith("metadata") else ""
+            print("cc=gcc python3 curl git-lfs" + metadata)
         elif spec.get("build") == "libpng-apng":
             print("cc=gcc c++ python3 curl git-lfs patch")
         elif "pkg_config" not in spec and spec.get("build") in (
@@ -362,6 +386,10 @@ def main(argv):
         if values:
             corpus = os.path.relpath(os.path.join(DEFAULT_ROOT, args.format), REPO_ROOT).replace(os.sep, "/")
             paths = [f"{corpus}/cases/**", f"{corpus}/references/**"]
+            # The rewrite corpus edits the read corpus's files and its own derived sources.
+            if args.format == "metadata-rewrite":
+                read = os.path.relpath(os.path.join(DEFAULT_ROOT, "metadata"), REPO_ROOT).replace(os.sep, "/")
+                paths += [f"{corpus}/sources/**", f"{read}/cases/**"]
         # Only bmp's generator reads another corpus: its nested PNG and JPEG payloads.
         if args.format == "bmp":
             paths = run([sys.executable, os.path.join(HERE, "bmp_generate.py"), "--inputs"]).stdout.split()
@@ -4248,6 +4276,134 @@ def os_name():
     except OSError:
         pass
     return platform.platform()
+
+
+def metadata_pins():
+    with open(METADATA_TOOLS, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def metadata_tools(name, pins=None):
+    """Prepares one metadata reference recipe of metadata_tools.json in the tool cache and returns {tool: command},
+    each command a list ready for subprocess. ExifTool runs with the host's Perl; libavif and libjxl are their
+    releases' static Linux tools; libheif is built static with libde265, x265 and the jpeg corpus's libjpeg-turbo."""
+    if name not in METADATA_RECIPES:
+        raise GenerateError(f"no metadata recipe {name}; the recipes are {', '.join(METADATA_RECIPES)}")
+    pins = pins or metadata_pins()
+    pin = pins[name]
+    keyed = [pin]
+    if name == "libheif":
+        keyed += [pins["cmake"], file_sha256(os.path.join(DEFAULT_ROOT, "jpeg", "source.json"))]
+    key = hashlib.sha256(json.dumps(keyed, sort_keys=True).encode()).hexdigest()[:16]
+    cache = os.environ.get("DARKRAISE_CONFORMANCE_CACHE") or os.path.expanduser("~/.cache/darkraise-conformance")
+    target = os.path.join(cache, f"metadata-{name}-{key}")
+    tools = {tool: os.path.join(target, "bin", tool) for tool in pin.get("tools", ("exiftool",))}
+    commands = {tool: (["perl", path] if tool == "exiftool" else [path]) for tool, path in tools.items()}
+    if name == "exiftool":
+        check_exiftool_perl()
+    if all(os.path.isfile(path) for path in tools.values()):
+        return commands
+    os.makedirs(cache, exist_ok=True)
+    work = tempfile.mkdtemp(prefix=f"metadata-{name}-", dir=cache)
+    try:
+        staged = os.path.join(work, "out")
+        os.makedirs(os.path.join(staged, "bin"))
+        if name == "exiftool":
+            # The script finds its lib directory beside itself, so the whole release tree becomes bin.
+            os.rmdir(os.path.join(staged, "bin"))
+            shutil.move(unpack_library(fetch(pin), os.path.join(work, "src")), os.path.join(staged, "bin"))
+        elif name == "libavif":
+            with zipfile.ZipFile(fetch(pin)) as archive:
+                for tool in pin["tools"]:
+                    with archive.open(tool) as src, open(os.path.join(staged, "bin", tool), "wb") as dst:
+                        shutil.copyfileobj(src, dst)
+        elif name == "libjxl":
+            with zipfile.ZipFile(fetch(pin)) as archive, archive.open("release_file.tar.gz") as inner:
+                with tarfile.open(fileobj=inner, mode="r:gz") as tar:
+                    for tool in pin["tools"]:
+                        try:
+                            member = tar.extractfile(f"tools/{tool}")
+                        except KeyError:
+                            member = None
+                        if member is None:
+                            raise GenerateError(f"the libjxl archive holds no tools/{tool}")
+                        with open(os.path.join(staged, "bin", tool), "wb") as dst:
+                            shutil.copyfileobj(member, dst)
+        else:
+            build_libheif(pins, work, os.path.join(staged, "bin"))
+        for tool in tools:
+            os.chmod(os.path.join(staged, "bin", tool), 0o755)
+        if os.path.isdir(target):
+            shutil.rmtree(target)
+        os.replace(staged, target)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    return commands
+
+
+def check_exiftool_perl():
+    result = subprocess.run(["perl", f"-M{EXIFTOOL_PERL_MODULE}", "-e", "1"], capture_output=True, timeout=60)
+    if result.returncode != 0:
+        raise GenerateError(f"ExifTool reads JPEG XL brob boxes only with the Perl module {EXIFTOOL_PERL_MODULE} "
+                            f"(apt package libio-compress-brotli-perl), which this host lacks")
+
+
+def metadata_source(name, pins=None):
+    """Unpacks a recipe's pinned source tree for reading (libjxl's decoder) and returns its top directory."""
+    pin = (pins or metadata_pins())[name]["source"]
+    cache = os.environ.get("DARKRAISE_CONFORMANCE_CACHE") or os.path.expanduser("~/.cache/darkraise-conformance")
+    target = os.path.join(cache, f"metadata-{name}-source-{pin['sha256'][:16]}")
+    if not os.path.isdir(target):
+        unpack_library(fetch(pin), target)
+    entries = os.listdir(target)
+    if len(entries) != 1:
+        raise GenerateError(f"the {name} source at {target} holds {len(entries)} top entries, not one directory")
+    return os.path.join(target, entries[0])
+
+
+def cmake_command(pins, work):
+    """The pinned Kitware cmake, unpacked into work."""
+    tree = unpack_library(fetch(pins["cmake"]), os.path.join(work, "cmake"))
+    return os.path.join(tree, "bin", "cmake")
+
+
+def build_libheif(pins, work, bin_dir):
+    """Builds libde265, x265, libjpeg-turbo and libheif static into one prefix and copies the examples into bin_dir."""
+    cmake = cmake_command(pins, work)
+    prefix = os.path.join(work, "prefix")
+    sources = {entry["name"]: entry for entry in pins["libheif"]["sources"]}
+    with open(os.path.join(DEFAULT_ROOT, "jpeg", "source.json"), encoding="utf-8") as f:
+        jpeg = [entry for entry in json.load(f)["sources"] if entry["kind"] == "library"]
+    if len(jpeg) != 1:
+        raise GenerateError("conformance/jpeg/source.json must list exactly one library source")
+    common = ["-G", "Unix Makefiles", "-DCMAKE_BUILD_TYPE=Release", f"-DCMAKE_INSTALL_PREFIX={prefix}",
+              f"-DCMAKE_PREFIX_PATH={prefix}", "-DCMAKE_INSTALL_LIBDIR=lib", "-DBUILD_SHARED_LIBS=OFF",
+              "-DCMAKE_POSITION_INDEPENDENT_CODE=ON"]
+    steps = (
+        ("libde265", sources["libde265"], "", ["-DENABLE_SDL=OFF", "-DENABLE_DECODER=OFF", "-DENABLE_ENCODER=OFF"]),
+        ("x265", sources["x265"], "source", ["-DENABLE_SHARED=OFF", "-DENABLE_CLI=OFF", "-DENABLE_ASSEMBLY=OFF",
+                                             "-DENABLE_LIBNUMA=OFF"]),
+        ("libjpeg-turbo", jpeg[0], "", ["-DWITH_SIMD=0", "-DENABLE_SHARED=0", "-DWITH_TURBOJPEG=0"]),
+        ("libheif", sources["libheif"], "", [
+            "-DWITH_EXAMPLES=ON", "-DBUILD_TESTING=OFF", "-DWITH_LIBDE265=ON", "-DWITH_X265=ON",
+            "-DWITH_AOM_DECODER=OFF", "-DWITH_AOM_ENCODER=OFF", "-DWITH_DAV1D=OFF", "-DWITH_RAV1E=OFF",
+            "-DWITH_SvtEnc=OFF", "-DWITH_KVAZAAR=OFF", "-DWITH_OpenJPEG_DECODER=OFF", "-DWITH_OpenJPEG_ENCODER=OFF",
+            "-DWITH_FFMPEG_DECODER=OFF", "-DWITH_JPEG_DECODER=OFF", "-DWITH_JPEG_ENCODER=OFF",
+            "-DWITH_OPENJPH_ENCODER=OFF", "-DWITH_GDK_PIXBUF=OFF", "-DWITH_LIBSHARPYUV=OFF",
+            "-DENABLE_PLUGIN_LOADING=OFF", "-DWITH_HEADER_COMPRESSION=OFF", "-DCMAKE_DISABLE_FIND_PACKAGE_PNG=ON",
+            "-DCMAKE_DISABLE_FIND_PACKAGE_TIFF=ON", "-DCMAKE_DISABLE_FIND_PACKAGE_Doxygen=ON",
+            "-DCMAKE_EXE_LINKER_FLAGS=-static-libstdc++ -static-libgcc"]),
+    )
+    timeout = METADATA_BUILD_TIMEOUT_SECONDS
+    for name, pin, subdir, options in steps:
+        tree = unpack_library(fetch(pin), os.path.join(work, f"{name}-src"))
+        build = os.path.join(work, f"{name}-build")
+        run([cmake, "-S", os.path.join(tree, subdir) if subdir else tree, "-B", build, *common, *options],
+            timeout=timeout)
+        run([cmake, "--build", build, "-j", str(min(os.cpu_count() or 2, 8))], timeout=timeout)
+        run([cmake, "--install", build], timeout=timeout)
+    for tool in pins["libheif"]["tools"]:
+        shutil.copy2(os.path.join(prefix, "bin", tool), os.path.join(bin_dir, tool))
 
 
 def run(command, timeout=300, cwd=None):

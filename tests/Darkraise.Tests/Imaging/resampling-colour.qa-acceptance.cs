@@ -2856,7 +2856,8 @@ public sealed class ResamplingColourQaAcceptanceTests
                 Ct
             );
             warnings?.AddRange(result.Warnings);
-            return engine.Codecs.Identify(ByteSource.FromFile(path)).IccProfile;
+            using IByteSource written = ByteSource.FromFile(path);
+            return engine.Codecs.Identify(written).IccProfile;
         }
         finally
         {
