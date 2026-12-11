@@ -4297,6 +4297,7 @@ def metadata_tools(name, pins=None):
     commands = {tool: (["perl", path] if tool == "exiftool" else [path]) for tool, path in tools.items()}
     if all(os.path.isfile(path) for path in tools.values()):
         return commands
+    os.makedirs(cache, exist_ok=True)
     work = tempfile.mkdtemp(prefix=f"metadata-{name}-", dir=cache)
     try:
         staged = os.path.join(work, "out")

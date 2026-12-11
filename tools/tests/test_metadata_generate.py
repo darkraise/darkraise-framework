@@ -150,3 +150,28 @@ class RewriteCorpus(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ToolCache(unittest.TestCase):
+    def test_metadata_tools_creates_a_missing_cache_directory(self):
+        """A fresh runner has no ~/.cache/darkraise-conformance; the recipe must create it before staging there."""
+        import tempfile
+        from unittest import mock
+        sys.path.insert(0, CONFORMANCE)
+        import generate
+
+        def unpack(_archive, dest):
+            tree = os.path.join(dest, "Image-ExifTool")
+            os.makedirs(tree)
+            with open(os.path.join(tree, "exiftool"), "w", encoding="utf-8") as f:
+                f.write("#!/usr/bin/perl\n")
+            return tree
+
+        with tempfile.TemporaryDirectory(prefix="metadata-cache-test-") as work:
+            cache = os.path.join(work, "absent", "darkraise-conformance")
+            with mock.patch.dict(os.environ, {"DARKRAISE_CONFORMANCE_CACHE": cache}), \
+                    mock.patch.object(generate, "fetch", return_value="archive"), \
+                    mock.patch.object(generate, "unpack_library", side_effect=unpack):
+                commands = generate.metadata_tools("exiftool")
+            self.assertEqual("perl", commands["exiftool"][0])
+            self.assertTrue(os.path.isfile(commands["exiftool"][1]))
