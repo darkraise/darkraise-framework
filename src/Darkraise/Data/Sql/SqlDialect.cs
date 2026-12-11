@@ -382,6 +382,18 @@ internal abstract class SqlDialect
     public virtual bool SavepointReplacesItsName => false;
 
     /// <summary>
+    /// Whether a raw SQL hole may hold an array, sent as one array parameter (PostgreSQL's <c>= ANY({0})</c>); false where
+    /// the server has no array parameter (MySQL), which refuses such a hole before any I/O.
+    /// </summary>
+    public virtual bool SupportsArrayParameters => true;
+
+    /// <summary>
+    /// Whether the server folds an unquoted alias to lower case (PostgreSQL), which a raw text's missing column is then
+    /// most likely to be; false where an alias keeps its case (MySQL).
+    /// </summary>
+    public virtual bool FoldsUnquotedAliases => true;
+
+    /// <summary>
     /// The statement that takes a savepoint. <paramref name="identifier"/> is text already fit for SQL: a name the module
     /// wrote itself, or a user's name through <see cref="Quote"/>.
     /// </summary>

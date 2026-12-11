@@ -309,6 +309,12 @@ internal sealed class MySqlSqlDialect : SqlDialect
     public override bool SavepointReplacesItsName => true;
 
     /// <inheritdoc/>
+    public override bool SupportsArrayParameters => false;
+
+    /// <inheritdoc/>
+    public override bool FoldsUnquotedAliases => false;
+
+    /// <inheritdoc/>
     public override string CreateSavepoint(string identifier) => "SAVEPOINT " + identifier;
 
     /// <inheritdoc/>

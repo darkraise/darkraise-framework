@@ -150,32 +150,6 @@ public sealed class QsDb(DbContextOptions<QsDb> options) : DbContext(options)
     }
 }
 
-internal sealed class QsLog : ISimpleLogger
-{
-    private readonly List<(LogLevel Level, string Message)> entries = [];
-
-    public string CategoryName => "qs";
-
-    public bool IsEnabled(LogLevel level) => true;
-
-    public void Log(LogLevel level, string message, Exception? exception = null)
-    {
-        lock (entries)
-            entries.Add((level, message));
-    }
-
-    public void Log(LogLevel level, string message, IReadOnlyList<LogEventProperty> properties, Exception? exception = null) =>
-        Log(level, message, exception);
-
-    public void Log(LogEvent logEvent) => Log(logEvent.Level, logEvent.RenderedMessage, logEvent.Exception);
-
-    public string[] Lines(LogLevel level)
-    {
-        lock (entries)
-            return [.. entries.Where(entry => entry.Level == level).Select(entry => entry.Message)];
-    }
-}
-
 // Acceptance tests of the data-context-saving spec that need a server, written from its Acceptance section. Each runs in
 // its own schema (SchemaScope) and creates the tables it uses with SQL.
 public static class ContextSavingServerAcceptance

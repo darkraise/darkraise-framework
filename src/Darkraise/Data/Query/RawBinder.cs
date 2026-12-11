@@ -74,7 +74,9 @@ internal sealed class RawBinder(SqlDialect dialect, string[] columnNames, Func<i
             ordinals[i] = found.TryGetValue(name, out int ordinal)
                 ? ordinal
                 : throw new InvalidOperationException(
-                    $"The result has no column named {name}; {dialect.ProductName} folds an unquoted alias to lower case, so write AS {dialect.Quote(name)}."
+                    dialect.FoldsUnquotedAliases
+                        ? $"The result has no column named {name}; {dialect.ProductName} folds an unquoted alias to lower case, so write AS {dialect.Quote(name)}."
+                        : $"The result has no column named {name}; select it with AS {dialect.Quote(name)}, in the same case."
                 );
         }
         return ordinals;
