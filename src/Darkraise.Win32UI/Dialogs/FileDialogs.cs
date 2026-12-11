@@ -46,8 +46,9 @@ public static class FileDialogs
         Window owner,
         string? initialDir = null,
         DialogPresentation presentation = DialogPresentation.Window,
+        string? title = null,
         CancellationToken cancellationToken = default
-    ) => Show(owner, FileBrowserMode.Folder, "Select folder", null, initialDir, null, presentation, cancellationToken);
+    ) => Show(owner, FileBrowserMode.Folder, title ?? "Select folder", null, initialDir, null, presentation, cancellationToken);
 
     /// <summary>
     /// Multi-file counterpart of <see cref="OpenFileAsync"/> — Open mode only. Returns every chosen
