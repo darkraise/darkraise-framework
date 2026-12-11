@@ -569,6 +569,18 @@
       "gate": "commit"
     },
     {
+      "id": "fuzz.unity-meta",
+      "kind": "corpus",
+      "requirementIds": [
+        "R3",
+        "R11"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/unity-meta/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
       "id": "fuzz.wav-decode",
       "kind": "corpus",
       "requirementIds": [

@@ -30,6 +30,7 @@ public sealed class FuzzHarnessAcceptanceTests
         "obj-read",
         "fbx-read",
         "svg-read",
+        "unity-meta",
         "wav-decode",
         "vorbis-decode",
         "data-postgres-messages",
@@ -121,6 +122,14 @@ public sealed class FuzzHarnessAcceptanceTests
             if (id is "svg-read")
             {
                 Assert.Equal(new[] { "Darkraise.Imaging.Svg" }, prefixes);
+                Assert.False(item.GetProperty("selfTest").GetBoolean());
+                continue;
+            }
+
+            // The Unity target instruments the asset module; UnityMetaTargetTests pins the rest.
+            if (id is "unity-meta")
+            {
+                Assert.Equal(new[] { "Darkraise.Assets" }, prefixes);
                 Assert.False(item.GetProperty("selfTest").GetBoolean());
                 continue;
             }

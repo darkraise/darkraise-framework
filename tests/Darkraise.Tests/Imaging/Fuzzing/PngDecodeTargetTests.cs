@@ -33,6 +33,7 @@ public sealed class PngDecodeTargetTests(ITestOutputHelper output)
         "obj-read",
         "fbx-read",
         "svg-read",
+        "unity-meta",
         "wav-decode",
         "vorbis-decode",
         "data-postgres-messages",
