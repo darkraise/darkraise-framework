@@ -1386,5 +1386,137 @@ public static class DataGroupingSubqueriesServerAcceptance
             Log(logEvent.Level, logEvent.RenderedMessage, logEvent.Exception);
         }
     }
+
+    public static async Task a6_set_operations_equal_linq_to_objects(DatabaseServer server, CancellationToken cancellation)
+    {
+        await using LedgerOracle oracle = await LedgerOracle.CreateAsync(server, cancellation).ConfigureAwait(false);
+        await using Led.LedgerContext db = oracle.Ledger();
+        IReadOnlyList<Led.Order> orders = oracle.Orders;
+        IReadOnlyList<Led.Customer> customers = oracle.Customers;
+
+        // Scalars with duplicates and NULLs on both sides.
+        IEnumerable<int?> leftMem = orders.Where(o => o.Total >= 25m).Select(o => o.CustomerId);
+        IEnumerable<int?> rightMem = orders.Where(o => o.Total <= 30m).Select(o => o.CustomerId);
+        IQueryable<int?> left = db.Orders.Where(o => o.Total >= 25m).Select(o => o.CustomerId);
+        IQueryable<int?> right = db.Orders.Where(o => o.Total <= 30m).Select(o => o.CustomerId);
+        await Rows(leftMem.Union(rightMem), left.Union(right), "Union of scalars", cancellation).ConfigureAwait(false);
+        await Rows(leftMem.Concat(rightMem), left.Concat(right), "Concat of scalars", cancellation).ConfigureAwait(false);
+        await Rows(leftMem.Intersect(rightMem), left.Intersect(right), "Intersect of scalars", cancellation)
+            .ConfigureAwait(false);
+        await Rows(leftMem.Except(rightMem), left.Except(right), "Except of scalars", cancellation).ConfigureAwait(false);
+
+        // One constructed type.
+        await Rows(
+                customers
+                    .Where(c => c.Id <= 2)
+                    .Select(c => new IdName(c.Id, c.Name))
+                    .Union(customers.Where(c => c.Id >= 2).Select(c => new IdName(c.Id, c.Name))),
+                db.Customers.Where(c => c.Id <= 2)
+                    .Select(c => new IdName(c.Id, c.Name))
+                    .Union(db.Customers.Where(c => c.Id >= 2).Select(c => new IdName(c.Id, c.Name))),
+                "Union of one constructed type",
+                cancellation
+            )
+            .ConfigureAwait(false);
+
+        // Entities.
+        IEnumerable<int> expectedIds = customers.Where(c => c.Id <= 2).Union(customers.Where(c => c.Id >= 2)).Select(c => c.Id);
+        await Rows(
+                expectedIds,
+                db.Customers.Where(c => c.Id <= 2).Union(db.Customers.Where(c => c.Id >= 2)).Select(c => c.Id),
+                "Union of entities, projected",
+                cancellation
+            )
+            .ConfigureAwait(false);
+        List<Led.Customer> unioned = await db
+            .Customers.Where(c => c.Id <= 2)
+            .Union(db.Customers.Where(c => c.Id >= 2))
+            .ToListAsync(cancellation)
+            .ConfigureAwait(false);
+        LedgerOracle.SameRows(expectedIds, unioned.Select(c => c.Id), "Union of entities");
+        Check.True(unioned.All(c => db.Entry(c).State == EntityState.Unchanged), "entities from a Union are tracked");
+        List<Led.Customer> concatenated = await db
+            .Customers.Where(c => c.Id <= 2)
+            .Concat(db.Customers.Where(c => c.Id >= 2))
+            .ToListAsync(cancellation)
+            .ConfigureAwait(false);
+        Check.Equal(5, concatenated.Count, "Concat keeps the customer in both operands twice");
+        Check.True(
+            ReferenceEquals(concatenated.First(c => c.Id == 2), concatenated.Last(c => c.Id == 2)),
+            "an entity read twice is one tracked object per key"
+        );
+
+        // An operand that pages keeps its own order and limit.
+        await Rows(
+                orders
+                    .OrderBy(o => o.Id)
+                    .Take(2)
+                    .Select(o => o.Id)
+                    .Union(orders.OrderByDescending(o => o.Id).Take(2).Select(o => o.Id)),
+                db.Orders.OrderBy(o => o.Id)
+                    .Take(2)
+                    .Select(o => o.Id)
+                    .Union(db.Orders.OrderByDescending(o => o.Id).Take(2).Select(o => o.Id)),
+                "paged operands",
+                cancellation
+            )
+            .ConfigureAwait(false);
+        await Ordered(
+                orders
+                    .OrderBy(o => o.Id)
+                    .Take(2)
+                    .Select(o => o.Id)
+                    .Union(orders.OrderByDescending(o => o.Id).Take(2).Select(o => o.Id))
+                    .OrderBy(x => x),
+                db.Orders.OrderBy(o => o.Id)
+                    .Take(2)
+                    .Select(o => o.Id)
+                    .Union(db.Orders.OrderByDescending(o => o.Id).Take(2).Select(o => o.Id))
+                    .OrderBy(x => x),
+                "an ordering after the operation reads the result",
+                cancellation
+            )
+            .ConfigureAwait(false);
+
+        // Include after the operation loads the orders of the result's customers.
+        await using Led.LedgerContext included = oracle.Ledger();
+        List<Led.Customer> withOrders = await included
+            .Customers.Where(c => c.Id <= 2)
+            .Union(included.Customers.Where(c => c.Id >= 2 && c.Id <= 3))
+            .Include(c => c.Orders)
+            .ToListAsync(cancellation)
+            .ConfigureAwait(false);
+        LedgerOracle.SameRows(
+            customers.Where(c => c.Id <= 3).Select(c => c.Id + ":" + SortedIds(c.Orders)),
+            withOrders.Select(c => c.Id + ":" + SortedIds(c.Orders)),
+            "Include after a Union loads the orders of the result's customers"
+        );
+
+        // A SqlQuery root as an operand tracks nothing.
+        await using Led.LedgerContext raw = oracle.Ledger();
+        List<Led.Customer> mixed = await raw
+            .Customers.Where(c => c.Id <= 2)
+            .Union(
+                raw.Database.SqlQueryRaw<Led.Customer>(oracle.Scope.Ddl("SELECT * FROM \"Customer\"", "SELECT * FROM `Customer`"))
+            )
+            .ToListAsync(cancellation)
+            .ConfigureAwait(false);
+        LedgerOracle.SameRows(customers.Select(c => c.Id), mixed.Select(c => c.Id), "Union with a SqlQuery of customers");
+        Check.True(mixed.All(c => raw.Entry(c).State == EntityState.Detached), "a SqlQuery operand makes the result untracked");
+        await using Led.LedgerContext rawFirst = oracle.Ledger();
+        List<Led.Customer> reversed = await rawFirst
+            .Database.SqlQueryRaw<Led.Customer>(
+                oracle.Scope.Ddl("SELECT * FROM \"Customer\" WHERE \"Id\" <= 2", "SELECT * FROM `Customer` WHERE `Id` <= 2")
+            )
+            .Union(rawFirst.Customers)
+            .ToListAsync(cancellation)
+            .ConfigureAwait(false);
+        Check.True(
+            reversed.All(c => rawFirst.Entry(c).State == EntityState.Detached),
+            "a SqlQuery as the first operand makes the result untracked"
+        );
+    }
+
+    private sealed record IdName(int Id, string Name);
 }
 #endif

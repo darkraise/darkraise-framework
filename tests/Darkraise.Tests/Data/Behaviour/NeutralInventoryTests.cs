@@ -16,6 +16,24 @@ public sealed partial class NeutralInventoryTests
     private const string OrmNamespace = "Darkraise.Data.Testing.Behaviour.Orm";
     private const string PostgresNamespace = "Darkraise.Data.Testing.Behaviour.Postgres";
 
+    // The rows this epic adds that run on PostgreSQL; PostgresRowNames.txt holds those registered before it.
+    private static readonly string[] AddedRows =
+    [
+        "Arithmetic_and_aggregates",
+        "Captured_value_twice",
+        "Chained_setters",
+        "Constraint_failure_keeps_transaction",
+        "Contains_lists",
+        "Failed_last_statement_commits_nothing",
+        "Graph_with_generated_keys",
+        "Keyed_self_read_and_joined_column",
+        "Round_trip_through_scope",
+        "Save_graph_SkippedInsert",
+        "Save_graph_SkippedInsert_round_trip",
+        "Self_read_beside_others",
+        "Trim_removes_csharp_whitespace",
+    ];
+
     [Fact]
     public void Every_neutral_row_has_every_provider()
     {
@@ -59,6 +77,18 @@ public sealed partial class NeutralInventoryTests
         Assert.NotEmpty(ormClasses);
 
         Assert.Empty(ListingProblems(BehaviourSuite.All, ormClasses, PostgresOnlyRows.Reasons));
+
+        // A2: every row PostgreSQL ran before the move still runs there, under the same name.
+        string recorded = Path.Combine(RepositoryRoot(), "tests", "Darkraise.Tests", "Data", "Behaviour", "PostgresRowNames.txt");
+        string[] expected = [.. File.ReadAllLines(recorded).Concat(AddedRows).Order(StringComparer.Ordinal)];
+        string[] registered =
+        [
+            .. BehaviourSuite
+                .All.Where(row => row.Providers.Count == 0 || row.Providers.Contains("postgres"))
+                .Select(row => row.Name)
+                .Order(StringComparer.Ordinal),
+        ];
+        Assert.Equal(expected, registered);
     }
 
     [Fact]
@@ -76,11 +106,11 @@ public sealed partial class NeutralInventoryTests
             ListingProblems([row], ormClasses, new Dictionary<string, string> { ["Isolation_level_and_outcomes"] = " " })
         );
         Assert.Equal(
-            ["Isolation_level_and_outcomes: moves in Task 9, a task outside 10 to 21"],
+            ["Isolation_level_and_outcomes: moves in Task 20, but only the job store's rows may still wait for a move (Task 21)"],
             ListingProblems(
                 [row],
                 ormClasses,
-                new Dictionary<string, string> { ["Isolation_level_and_outcomes"] = "moves in Task 9" }
+                new Dictionary<string, string> { ["Isolation_level_and_outcomes"] = "moves in Task 20" }
             )
         );
         Assert.Equal(
@@ -90,8 +120,8 @@ public sealed partial class NeutralInventoryTests
                 ormClasses,
                 new Dictionary<string, string>
                 {
-                    ["Isolation_level_and_outcomes"] = "moves in Task 10",
-                    ["Gone"] = "moves in Task 11",
+                    ["Isolation_level_and_outcomes"] = "moves in Task 21",
+                    ["Gone"] = "moves in Task 21",
                 }
             )
         );
@@ -188,8 +218,9 @@ public sealed partial class NeutralInventoryTests
                 continue;
             }
             Match moves = MovesInTask().Match(reason);
-            if (moves.Success && int.Parse(moves.Groups["task"].Value, CultureInfo.InvariantCulture) is < 10 or > 21)
-                problems.Add($"{row.Name}: {reason}, a task outside 10 to 21");
+            // Only the job store's rows, which Task 21 moves, may still wait for a move.
+            if (moves.Success && int.Parse(moves.Groups["task"].Value, CultureInfo.InvariantCulture) != 21)
+                problems.Add($"{row.Name}: {reason}, but only the job store's rows may still wait for a move (Task 21)");
         }
         foreach (string name in reasons.Keys.Where(name => !ormRows.Contains(name)).Order(StringComparer.Ordinal))
             problems.Add($"{name}: PostgresOnlyRows.Reasons names no ORM row of Behaviour/Postgres");

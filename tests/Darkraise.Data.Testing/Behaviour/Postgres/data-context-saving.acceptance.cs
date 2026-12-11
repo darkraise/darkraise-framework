@@ -4,45 +4,10 @@ using System.Diagnostics;
 using Darkraise.Data.ChangeTracking;
 using Darkraise.Data.Drivers;
 using Darkraise.Data.Drivers.Postgres;
+using Darkraise.Data.Testing.Behaviour.Orm;
 using Darkraise.Logging;
 
 namespace Darkraise.Data.Testing.Behaviour.Postgres;
-
-public sealed class QsNote
-{
-    public int Id { get; set; }
-
-    public string Body { get; set; } = "";
-
-    public int Rank { get; set; }
-}
-
-public sealed class QsDefaulted
-{
-    public int Id { get; set; }
-
-    public string Title { get; set; } = "";
-
-    public DateTime Created { get; set; }
-
-    public int Level { get; set; }
-}
-
-public sealed class QsStamp
-{
-    public int Id { get; set; }
-
-    public string Label { get; set; } = "";
-
-    public long Version { get; set; }
-}
-
-public sealed class QsCoded
-{
-    public int Id { get; set; }
-
-    public string Code { get; set; } = "";
-}
 
 public sealed class QsIso
 {
@@ -78,19 +43,6 @@ public sealed class QsOnlyKeys
     public int A { get; set; }
 
     public int B { get; set; }
-}
-
-public enum QsSmall : byte
-{
-    Low = 1,
-    High = 2,
-}
-
-public sealed class QsEnumed
-{
-    public int Id { get; set; }
-
-    public QsSmall Level { get; set; }
 }
 
 public sealed class QsDb(DbContextOptions<QsDb> options) : DbContext(options)
@@ -177,219 +129,11 @@ public static class ContextSavingServerAcceptance
 
     // ---------------------------------------------------------------- A1
 
-    public static async Task a1_insert_writes_one_row_per_entity_and_reads_back_the_generated_key(
-        DatabaseServer server,
-        CancellationToken cancellation
-    )
-    {
-        await using SchemaScope scope = await SchemaScope.CreateAsync(server, cancellation).ConfigureAwait(false);
-        await Sql(scope, $"CREATE TABLE {scope.Schema}.{NotesTable}", cancellation).ConfigureAwait(false);
-        var log = new QsLog();
-        await using var db = new QsDb(Options(scope, log));
-        QsNote[] notes = [new() { Body = "a", Rank = 1 }, new() { Body = "b", Rank = 2 }, new() { Body = "c", Rank = 3 }];
-        db.Notes.AddRange(notes);
-
-        int written = await db.SaveChangesAsync(cancellation).ConfigureAwait(false);
-
-        Check.Equal(3, written, "the rows written");
-        Check.True(notes.All(n => n.Id > 0), "every key is read back");
-        Check.Equal(3, notes.Select(n => n.Id).Distinct().Count(), "the keys are distinct");
-        Check.True(notes.All(n => db.Entry(n).State == EntityState.Unchanged), "every entry is Unchanged");
-        Check.Equal(3L, await CountAsync(scope, "Notes", null, cancellation).ConfigureAwait(false), "rows on the server");
-        string[] inserts =
-        [
-            .. log.Lines(LogLevel.Information).Where(line => line.Contains("INSERT INTO", StringComparison.Ordinal)),
-        ];
-        Check.True(inserts.Length > 0, "the insert is logged");
-        Check.True(
-            inserts.All(line =>
-                !line[..line.IndexOf("VALUES", StringComparison.Ordinal)].Contains("\"Id\"", StringComparison.Ordinal)
-            ),
-            "the generated key is omitted from the INSERT"
-        );
-
-        int logged = log.Lines(LogLevel.Information).Length;
-        QsNote? again = await db.Notes.FindAsync([notes[1].Id], cancellation).ConfigureAwait(false);
-        Check.True(ReferenceEquals(again, notes[1]), "FindAsync returns the same instance");
-        Check.Equal(logged, log.Lines(LogLevel.Information).Length, "FindAsync of a tracked key does no I/O");
-    }
-
     // ---------------------------------------------------------------- A3
-
-    public static async Task a3_defaults_are_omitted_at_the_clr_default_and_generated_columns_are_never_written(
-        DatabaseServer server,
-        CancellationToken cancellation
-    )
-    {
-        await using SchemaScope scope = await SchemaScope.CreateAsync(server, cancellation).ConfigureAwait(false);
-        string schema = scope.Schema;
-        await Sql(
-                scope,
-                $"CREATE TABLE {scope.Schema}.\"Defaulted\" (\"Id\" serial PRIMARY KEY, \"Title\" text NOT NULL, "
-                    + "\"Created\" timestamptz NOT NULL DEFAULT now(), \"Level\" int NOT NULL DEFAULT 5)",
-                cancellation
-            )
-            .ConfigureAwait(false);
-        await Sql(
-                scope,
-                $"CREATE TABLE {scope.Schema}.\"Stamps\" (\"Id\" int PRIMARY KEY, \"Label\" text NOT NULL, \"Version\" bigint NOT NULL DEFAULT 0)",
-                cancellation
-            )
-            .ConfigureAwait(false);
-        await Sql(
-                scope,
-                $"CREATE FUNCTION {schema}.drt_bump() RETURNS trigger LANGUAGE plpgsql AS "
-                    + "'BEGIN IF TG_OP = ''INSERT'' THEN NEW.\"Version\" := 10; ELSE NEW.\"Version\" := OLD.\"Version\" + 1; END IF; RETURN NEW; END'",
-                cancellation
-            )
-            .ConfigureAwait(false);
-        await Sql(
-                scope,
-                $"CREATE TRIGGER drt_bump BEFORE INSERT OR UPDATE ON {schema}.\"Stamps\" FOR EACH ROW EXECUTE FUNCTION {schema}.drt_bump()",
-                cancellation
-            )
-            .ConfigureAwait(false);
-        var log = new QsLog();
-        await using var db = new QsDb(Options(scope, log));
-        var omitted = new QsDefaulted { Title = "a" };
-        var written = new QsDefaulted
-        {
-            Title = "b",
-            Level = 9,
-            Created = new DateTime(2020, 1, 2, 3, 4, 5, DateTimeKind.Utc),
-        };
-        db.Defaulted.Add(omitted);
-        await db.SaveChangesAsync(cancellation).ConfigureAwait(false);
-        db.Defaulted.Add(written);
-        await db.SaveChangesAsync(cancellation).ConfigureAwait(false);
-
-        Check.Equal(5, omitted.Level, "the database default is read back");
-        Check.True(omitted.Created.Year >= 2026, "the database's now() is read back");
-        Check.Equal(9, written.Level, "a value other than the CLR default is written");
-        Check.Equal(2020, written.Created.Year, "a written timestamp is kept");
-        Check.Equal(
-            9,
-            await SavingFailures
-                .ScalarAsync(scope, "SELECT \"Level\" FROM \"Defaulted\" WHERE \"Title\" = 'b'", r => r.GetInt32(0), cancellation)
-                .ConfigureAwait(false),
-            "the stored level of the written row"
-        );
-        string[] defaultedInserts =
-        [
-            .. log.Lines(LogLevel.Information)
-                .Where(line => line.Contains("INSERT INTO \"Defaulted\"", StringComparison.Ordinal)),
-        ];
-        Check.Equal(2, defaultedInserts.Length, "two inserts");
-        string first = defaultedInserts[0][..defaultedInserts[0].IndexOf("VALUES", StringComparison.Ordinal)];
-        string second = defaultedInserts[1][..defaultedInserts[1].IndexOf("VALUES", StringComparison.Ordinal)];
-        Check.True(
-            !first.Contains("\"Level\"", StringComparison.Ordinal) && !first.Contains("\"Created\"", StringComparison.Ordinal),
-            "the defaulted columns holding their CLR defaults are omitted from the INSERT"
-        );
-        Check.True(
-            second.Contains("\"Level\"", StringComparison.Ordinal) && second.Contains("\"Created\"", StringComparison.Ordinal),
-            "the defaulted columns holding other values are in the INSERT"
-        );
-
-        var stamp = new QsStamp { Id = 1, Label = "a" };
-        db.Stamps.Add(stamp);
-        await db.SaveChangesAsync(cancellation).ConfigureAwait(false);
-        Check.Equal(10L, stamp.Version, "the value generated by the INSERT is read back");
-        stamp.Label = "b";
-        await db.SaveChangesAsync(cancellation).ConfigureAwait(false);
-        Check.Equal(11L, stamp.Version, "the value generated by the UPDATE is read back");
-        stamp.Label = "c";
-        await db.SaveChangesAsync(cancellation).ConfigureAwait(false);
-        Check.Equal(12L, stamp.Version, "the value generated by a second UPDATE is read back");
-        string[] statements =
-        [
-            .. log.Lines(LogLevel.Information).Where(line => line.Contains("\"Stamps\"", StringComparison.Ordinal)),
-        ];
-        Check.True(
-            statements.All(line => !line.Contains("\"Version\" = $", StringComparison.Ordinal))
-                && statements
-                    .Where(line => line.Contains("INSERT", StringComparison.Ordinal))
-                    .All(line =>
-                        !line[..line.IndexOf("VALUES", StringComparison.Ordinal)]
-                            .Contains("\"Version\"", StringComparison.Ordinal)
-                    ),
-            "a generated property is never written"
-        );
-    }
 
     // ---------------------------------------------------------------- A4
 
-    public static async Task a4_an_update_sets_exactly_the_changed_column_and_an_unchanged_entity_sends_nothing(
-        DatabaseServer server,
-        CancellationToken cancellation
-    )
-    {
-        await using SchemaScope scope = await SchemaScope.CreateAsync(server, cancellation).ConfigureAwait(false);
-        await Sql(scope, $"CREATE TABLE {scope.Schema}.{NotesTable}", cancellation).ConfigureAwait(false);
-        await Sql(scope, "INSERT INTO \"Notes\" (\"Id\", \"Body\", \"Rank\") VALUES (7, 'old', 4)", cancellation)
-            .ConfigureAwait(false);
-        var log = new QsLog();
-        await using var db = new QsDb(Options(scope, log));
-        QsNote? note = await db.Notes.FindAsync([7], cancellation).ConfigureAwait(false);
-        Check.True(note is not null, "the row is found");
-        Check.Equal(EntityState.Unchanged, db.Entry(note!).State, "the found row is Unchanged");
-
-        int logged = log.Lines(LogLevel.Information).Length;
-        Check.Equal(0, await db.SaveChangesAsync(cancellation).ConfigureAwait(false), "a save with no change returns 0");
-        Check.Equal(logged, log.Lines(LogLevel.Information).Length, "a save with no change sends nothing");
-
-        note!.Body = "new";
-        Check.Equal(EntityState.Modified, db.Entry(note).State, "the changed entity is Modified");
-        Check.Equal(1, await db.SaveChangesAsync(cancellation).ConfigureAwait(false), "the update's rows");
-        string update = log.Lines(LogLevel.Information).Last(line => line.Contains("UPDATE", StringComparison.Ordinal));
-        Check.True(
-            update.Contains("SET \"Body\" = $1 WHERE \"Id\" = $2", StringComparison.Ordinal),
-            "the UPDATE sets only Body: " + update
-        );
-        Check.Equal(
-            "new/4",
-            await SavingFailures
-                .ScalarAsync(
-                    scope,
-                    "SELECT \"Body\" || '/' || \"Rank\" FROM \"Notes\" WHERE \"Id\" = 7",
-                    r => r.GetString(0),
-                    cancellation
-                )
-                .ConfigureAwait(false),
-            "the row on the server"
-        );
-    }
-
     // ---------------------------------------------------------------- A9
-
-    public static async Task a9_one_save_can_delete_a_row_and_insert_another_with_the_same_unique_value(
-        DatabaseServer server,
-        CancellationToken cancellation
-    )
-    {
-        await using SchemaScope scope = await SchemaScope.CreateAsync(server, cancellation).ConfigureAwait(false);
-        await Sql(
-                scope,
-                $"CREATE TABLE {scope.Schema}.\"Coded\" (\"Id\" int PRIMARY KEY, \"Code\" text NOT NULL UNIQUE)",
-                cancellation
-            )
-            .ConfigureAwait(false);
-        await Sql(scope, "INSERT INTO \"Coded\" VALUES (1, 'same')", cancellation).ConfigureAwait(false);
-        await using var db = new QsDb(Options(scope));
-        db.Coded.Add(new QsCoded { Id = 2, Code = "same" });
-        QsCoded? old = await db.Coded.FindAsync([1], cancellation).ConfigureAwait(false);
-        db.Coded.Remove(old!);
-
-        Check.Equal(2, await db.SaveChangesAsync(cancellation).ConfigureAwait(false), "the delete and the insert");
-
-        Check.Equal(
-            "2",
-            await SavingFailures
-                .ScalarAsync(scope, "SELECT string_agg(\"Id\"::text, ',') FROM \"Coded\"", r => r.GetString(0), cancellation)
-                .ConfigureAwait(false),
-            "the row that holds the value now"
-        );
-    }
 
     // ---------------------------------------------------------------- A16, A18
 
@@ -535,39 +279,6 @@ public static class ContextSavingServerAcceptance
     }
 
     // ---------------------------------------------------------------- A21
-
-    public static async Task a21_an_out_of_range_enum_in_a_row_carries_its_value_only_with_sensitive_logging(
-        DatabaseServer server,
-        CancellationToken cancellation
-    )
-    {
-        await using SchemaScope scope = await SchemaScope.CreateAsync(server, cancellation).ConfigureAwait(false);
-        await Sql(
-                scope,
-                $"CREATE TABLE {scope.Schema}.\"Enumed\" (\"Id\" int PRIMARY KEY, \"Level\" smallint NOT NULL)",
-                cancellation
-            )
-            .ConfigureAwait(false);
-        await Sql(scope, "INSERT INTO \"Enumed\" VALUES (1, 31337)", cancellation).ConfigureAwait(false);
-
-        foreach (bool sensitive in new[] { false, true })
-        {
-            await using var db = new QsDb(Options(scope, null, sensitive));
-            Exception error = await Check
-                .ThrowsAsync<Exception>(
-                    async () => await db.Enumed.FindAsync([1], cancellation).ConfigureAwait(false),
-                    "the row holding 31337"
-                )
-                .ConfigureAwait(false);
-            string chain = "";
-            for (Exception? next = error; next is not null; next = next.InnerException)
-                chain += next.Message + " | ";
-            Check.True(
-                chain.Contains("31337", StringComparison.Ordinal) == sensitive,
-                $"sensitive logging {sensitive}: the value in the message ({chain})"
-            );
-        }
-    }
 
     // ---------------------------------------------------------------- A23
 

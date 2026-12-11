@@ -26,6 +26,25 @@ public static class SavingFailures
     }
 
     // The ids of a table in order, joined with commas.
+    internal static async Task<T> ScalarAsync<T>(
+        ServerScope scope,
+        string sql,
+        Func<RowReader, T> read,
+        CancellationToken cancellation
+    )
+    {
+        DatabaseConnection connection = await scope.Source.OpenConnectionAsync(cancellation).ConfigureAwait(false);
+        await using (connection.ConfigureAwait(false))
+        {
+            RowReader reader = await connection.CreateCommand(sql).ExecuteReaderAsync(cancellation).ConfigureAwait(false);
+            await using (reader.ConfigureAwait(false))
+            {
+                Check.True(await reader.ReadAsync(cancellation).ConfigureAwait(false), $"{sql} returns a row");
+                return read(reader);
+            }
+        }
+    }
+
     internal static async Task<string> IdsAsync(ServerScope scope, string table, CancellationToken cancellation)
     {
         IReadOnlyList<object?[]> rows = await scope

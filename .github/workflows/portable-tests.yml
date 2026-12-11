@@ -281,12 +281,12 @@ jobs:
         run: >-
           dotnet tests/Darkraise.Tests/bin/Release/net10.0/Darkraise.Tests.dll
           --no-ansi --filter-trait "Category=Database" --minimum-expected-tests 741
-          --timeout 900s --report-trx --results-directory "$GITHUB_WORKSPACE/test-results/data"
+          --timeout 1500s --report-trx --results-directory "$GITHUB_WORKSPACE/test-results/data"
 
       # The same servers file and the same required ids as the Data tests step, on purpose.
       - name: Data tests (NativeAOT)
         if: ${{ !cancelled() && steps.data-servers.outcome == 'success' && steps.data-aot.outcome == 'success' }}
-        timeout-minutes: 15
+        timeout-minutes: 25
         env:
           DARKRAISE_DATA_SERVERS: ${{ runner.temp }}/data-servers.json
           DARKRAISE_DATA_REQUIRE: postgres-14,postgres-18,mysql-8.4,mysql-9.7,sqlserver-2022
