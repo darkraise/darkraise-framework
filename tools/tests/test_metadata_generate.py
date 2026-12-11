@@ -24,6 +24,18 @@ REQUIRED_IDS = (
     "makernote-canon", "makernote-nikon", "makernote-sony", "makernote-fujifilm", "makernote-olympus",
     "makernote-panasonic", "makernote-pentax")
 SHA256 = re.compile(r"[0-9a-f]{64}")
+CONFORMANCE_ROOT = os.path.dirname(CORPUS)
+REWRITE = os.path.join(CONFORMANCE_ROOT, "metadata-rewrite")
+RAW = os.path.join(CONFORMANCE_ROOT, "metadata-raw")
+REWRITE_IDS = (
+    "jpeg-grow-makernote-canon", "jpeg-grow-makernote-nikon", "jpeg-grow-makernote-sony",
+    "jpeg-grow-makernote-fujifilm", "jpeg-grow-makernote-olympus", "jpeg-grow-makernote-panasonic",
+    "jpeg-grow-makernote-pentax", "tiff-makernote-shift-to-jpeg", "jpeg-extended-xmp-write", "heic-exif-xmp-icc",
+    "avif-still-exif-xmp-icc", "avif-sequence-moov", "heif-zero-length-extent-rewrite", "jxl-lossless-icc-bare",
+    "jxl-lossless-icc-box", "jxl-xyb-icc-bare", "jxl-xyb-icc-box", "jxl-bare-add-exif-xmp", "png-exif-xmp-icc",
+    "webp-vp8-add-exif", "webp-vp8l-alpha-add-exif", "gif-xmp-icc", "tiff-description", "dng-remove-gps",
+    "heic-remove-gps")
+RAW_FORMATS = ("DNG", "CR2", "CR3", "NEF", "ARW", "RAF", "ORF", "RW2", "PEF")
 
 
 def load(name):
@@ -95,6 +107,45 @@ class CommittedCorpus(unittest.TestCase):
         command = [sys.executable, os.path.join(CONFORMANCE, "generate.py"), "metadata", "--tools"]
         result = subprocess.run(command, capture_output=True, text=True, timeout=60)
         self.assertEqual((0, "cc=gcc python3 curl git-lfs perl\n"), (result.returncode, result.stdout))
+
+
+class RewriteCorpus(unittest.TestCase):
+    def test_rewrite_coverage(self):
+        with open(os.path.join(REWRITE, "encode.json"), encoding="utf-8") as f:
+            cases = json.load(f)["cases"]
+        by_id = {case["id"]: case for case in cases}
+        for case_id in REWRITE_IDS:
+            self.assertIn(case_id, by_id)
+        for case in cases:
+            with self.subTest(case=case["id"]):
+                for key in ("edit", "judge", "tags"):
+                    self.assertIn(key, case)
+                self.assertTrue(SHA256.fullmatch(case["hash"]))
+        shift = by_id["tiff-makernote-shift-to-jpeg"]
+        self.assertEqual(("blocks-to-jpeg", "jpeg"), (shift["command"], shift["container"]))
+        self.assertEqual("inflated", by_id["png-exif-xmp-icc"]["hashMode"])
+
+    def test_raw_corpus_text_committed(self):
+        with open(os.path.join(RAW, "source.json"), encoding="utf-8") as f:
+            sources = {entry["id"]: entry for entry in json.load(f)["files"]}
+        with open(os.path.join(RAW, "cases.json"), encoding="utf-8") as f:
+            cases = json.load(f)["cases"]
+        by_id = {case["id"]: case for case in cases}
+        reads = [case for case in cases if "file" in case]
+        for case in reads:
+            with self.subTest(case=case["id"]):
+                self.assertIn(case["id"], sources)
+                self.assertEqual(sources[case["id"]]["sha256"], case["sha256"])
+                self.assertTrue(os.path.isfile(os.path.join(RAW, *case["reference"].split("/"))), case["reference"])
+        self.assertEqual(set(RAW_FORMATS) | {"JPEG"}, {sources[case["id"]]["format"] for case in reads})
+        self.assertLessEqual({"camera-canon-jpeg", "camera-sony-jpeg"}, {case["id"] for case in reads})
+        for case_id in ("camera-canon-grow", "camera-sony-grow"):
+            self.assertTrue(SHA256.fullmatch(by_id[case_id]["hash"]))
+            self.assertTrue(by_id[case_id]["source"].startswith("metadata-raw/cases/"))
+            self.assertIn(by_id[case_id]["source"].rsplit("/", 1)[1].rsplit(".", 1)[0], sources)
+        tracked = subprocess.run(["git", "ls-files", "--", os.path.join(RAW, "cases")], cwd=ROOT, capture_output=True,
+                                 text=True, timeout=60, check=True)
+        self.assertEqual("", tracked.stdout)
 
 
 if __name__ == "__main__":

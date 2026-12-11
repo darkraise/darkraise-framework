@@ -27,18 +27,19 @@ public sealed record MetadataReadCase(
     int? Orientation = null
 );
 
-// The metadata read corpus (conformance/metadata) as its theories read it.
+// A metadata read corpus as its theories read it: conformance/metadata, or conformance/metadata-raw, whose read cases
+// keep ExifTool's reading in a reference file and whose rewrite cases (no file) MetadataRewriteCorpus loads.
 public sealed class MetadataCorpus
 {
-    private const string AssetId = "conformance.metadata";
-
     private static ReadOnlySpan<byte> PointerPrefix => "version https://git-lfs.github.com/spec/v1"u8;
 
+    private readonly string _name;
     private readonly AssetGate _gate;
     private readonly ConformanceGates _gates;
 
-    private MetadataCorpus(IReadOnlyList<MetadataReadCase> cases, AssetGate gate, ConformanceGates gates)
+    private MetadataCorpus(string name, IReadOnlyList<MetadataReadCase> cases, AssetGate gate, ConformanceGates gates)
     {
+        _name = name;
         Cases = cases;
         _gate = gate;
         _gates = gates;
@@ -46,12 +47,20 @@ public sealed class MetadataCorpus
 
     public IReadOnlyList<MetadataReadCase> Cases { get; }
 
-    public static string Path(string relative) =>
-        VerificationAssets.Path(System.IO.Path.Combine("conformance", "metadata", relative));
+    public static string Path(string relative) => ConformancePath(System.IO.Path.Combine("metadata", relative));
 
-    public static MetadataCorpus Load()
+    // A path named from the conformance root, as rewrite cases name their sources ("metadata/cases/jpeg-full.jpg").
+    public static string ConformancePath(string relative) =>
+        VerificationAssets.Path(System.IO.Path.Combine("conformance", relative));
+
+    // A file of this corpus, named from the corpus's own directory as a case's file is.
+    public string FilePath(string relative) => ConformancePath(System.IO.Path.Combine(_name, relative));
+
+    public static MetadataCorpus Load() => Load("metadata");
+
+    public static MetadataCorpus Load(string name)
     {
-        string path = Path("cases.json");
+        string path = ConformancePath(System.IO.Path.Combine(name, "cases.json"));
         using JsonDocument document = JsonDocument.Parse(System.IO.File.ReadAllBytes(path));
         JsonElement root = document.RootElement;
         if (root.GetProperty("schemaVersion").GetInt32() != 1)
@@ -60,7 +69,13 @@ public sealed class MetadataCorpus
         var cases = new List<MetadataReadCase>();
         foreach (JsonElement row in root.GetProperty("cases").EnumerateArray())
         {
+            if (!row.TryGetProperty("file", out _))
+                continue;
             string id = Text(row, "id") ?? throw new InvalidDataException($"{path}: a case has no id");
+            using JsonDocument? reference = Text(row, "reference") is { } file
+                ? JsonDocument.Parse(System.IO.File.ReadAllBytes(ConformancePath(System.IO.Path.Combine(name, file))))
+                : null;
+            JsonElement values = reference?.RootElement ?? row;
             var limits = new Dictionary<string, long>(StringComparer.Ordinal);
             if (row.TryGetProperty("limits", out JsonElement limitsElement))
             {
@@ -69,14 +84,14 @@ public sealed class MetadataCorpus
             }
 
             var expected = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
-            if (row.TryGetProperty("expected", out JsonElement expectedElement))
+            if (values.TryGetProperty("expected", out JsonElement expectedElement))
             {
                 foreach (JsonProperty tag in expectedElement.EnumerateObject())
                     expected[tag.Name] = tag.Value.Clone();
             }
 
             var mwg = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
-            if (row.TryGetProperty("mwg", out JsonElement mwgElement))
+            if (values.TryGetProperty("mwg", out JsonElement mwgElement))
             {
                 foreach (JsonProperty tag in mwgElement.EnumerateObject())
                     mwg[tag.Name] = tag.Value.Clone();
@@ -104,7 +119,7 @@ public sealed class MetadataCorpus
                     Text(row, "container") ?? throw new InvalidDataException($"{path}: case {id} has no container"),
                     limits,
                     Text(row, "mode") == "strict",
-                    [.. row.GetProperty("tags").EnumerateArray().Select(t => t.GetString() ?? "")],
+                    [.. values.GetProperty("tags").EnumerateArray().Select(t => t.GetString() ?? "")],
                     expected,
                     warnings,
                     Text(row, "exception"),
@@ -115,11 +130,7 @@ public sealed class MetadataCorpus
             );
         }
 
-        return new MetadataCorpus(
-            cases,
-            VerificationAssets.Locate().Register.ById(AssetId).Gate,
-            ConformanceGates.Parse(Environment.GetEnvironmentVariable("DARKRAISE_CONFORMANCE_GATES"))
-        );
+        return new MetadataCorpus(name, cases, Gate(name), Gates());
     }
 
     private static MetadataJxlExpectation? Jxl(JsonElement row)
@@ -141,24 +152,49 @@ public sealed class MetadataCorpus
     public ConformanceVerdict? Availability(params string[] files)
     {
         ArgumentNullException.ThrowIfNull(files);
-        if (_gates is ConformanceGates.Unknown unknown)
-            return new ConformanceVerdict.Fail($"unknown gate {unknown.Name} in DARKRAISE_CONFORMANCE_GATES");
-        if (_gates is ConformanceGates.Only only && !only.Gates.Contains(_gate))
-            return new ConformanceVerdict.Skip($"gate {ConformanceGates.GateName(_gate)} not selected");
         foreach (string file in files)
         {
-            string path = Path(file);
-            if (!System.IO.File.Exists(path))
-                return _gates is ConformanceGates.Only
-                    ? new ConformanceVerdict.Fail($"corpus not generated: {file}")
-                    : new ConformanceVerdict.Skip($"corpus not generated: {file}");
-            if (IsPointer(path))
-                return _gates is ConformanceGates.Only
-                    ? new ConformanceVerdict.Fail($"LFS object missing: {file}")
-                    : new ConformanceVerdict.Skip($"LFS object not fetched: {file}");
+            if (Availability(_gate, _gates, FilePath(file), file) is { } verdict)
+                return verdict;
         }
         return null;
     }
+
+    // The same verdict for files named from the conformance root, each judged by the gate of the corpus it is in.
+    public static ConformanceVerdict? SourceAvailability(params string[] files)
+    {
+        ArgumentNullException.ThrowIfNull(files);
+        ConformanceGates gates = Gates();
+        foreach (string file in files)
+        {
+            string corpus = file[..file.IndexOf('/', StringComparison.Ordinal)];
+            if (Availability(Gate(corpus), gates, ConformancePath(file), file) is { } verdict)
+                return verdict;
+        }
+        return null;
+    }
+
+    private static ConformanceVerdict? Availability(AssetGate gate, ConformanceGates gates, string path, string file)
+    {
+        if (gates is ConformanceGates.Unknown unknown)
+            return new ConformanceVerdict.Fail($"unknown gate {unknown.Name} in DARKRAISE_CONFORMANCE_GATES");
+        if (gates is ConformanceGates.Only only && !only.Gates.Contains(gate))
+            return new ConformanceVerdict.Skip($"gate {ConformanceGates.GateName(gate)} not selected");
+        if (!System.IO.File.Exists(path))
+            return gates is ConformanceGates.Only
+                ? new ConformanceVerdict.Fail($"corpus not generated: {file}")
+                : new ConformanceVerdict.Skip($"corpus not generated: {file}");
+        if (IsPointer(path))
+            return gates is ConformanceGates.Only
+                ? new ConformanceVerdict.Fail($"LFS object missing: {file}")
+                : new ConformanceVerdict.Skip($"LFS object not fetched: {file}");
+        return null;
+    }
+
+    private static AssetGate Gate(string corpus) => VerificationAssets.Locate().Register.ById("conformance." + corpus).Gate;
+
+    private static ConformanceGates Gates() =>
+        ConformanceGates.Parse(Environment.GetEnvironmentVariable("DARKRAISE_CONFORMANCE_GATES"));
 
     private static string? Text(JsonElement element, string name) =>
         element.TryGetProperty(name, out JsonElement value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;

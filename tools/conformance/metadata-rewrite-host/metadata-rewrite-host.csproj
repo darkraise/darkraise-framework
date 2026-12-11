@@ -14,5 +14,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../../src/Darkraise/Darkraise.csproj" />
+    <ProjectReference Include="../../../tests/Darkraise.Imaging.Testing/Darkraise.Imaging.Testing.csproj" />
   </ItemGroup>
 </Project>

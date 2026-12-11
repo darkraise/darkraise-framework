@@ -312,7 +312,9 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(
             conditions[1:],
             ["- if: contains(fromJSON('[\"bmp-encode\", \"ico-encode\", \"tga-encode\", \"pnm-encode\","
-             " \"qoi-encode\"]'), steps.value.outputs.format)"],
+             " \"qoi-encode\"]'), steps.value.outputs.format)",
+             # The metadata rewrite cases run through tools/conformance/metadata-rewrite-host.
+             "- if: steps.value.outputs.format == 'metadata-rewrite' || steps.value.outputs.format == 'metadata-raw'"],
         )
 
     def test_references_uploads_before_it_verifies(self):

@@ -269,6 +269,10 @@ jobs:
       - if: contains(fromJSON('["bmp-encode", "ico-encode", "tga-encode", "pnm-encode", "qoi-encode"]'), steps.value.outputs.format)
         uses: ./.github/actions/setup-dotnet
 
+      # The metadata rewrite cases run through tools/conformance/metadata-rewrite-host.
+      - if: steps.value.outputs.format == 'metadata-rewrite' || steps.value.outputs.format == 'metadata-raw'
+        uses: ./.github/actions/setup-dotnet
+
       - name: Tool check
         run: |
           # The tool list is one line of space-separated specs, split into arguments on purpose.

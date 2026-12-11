@@ -1,7 +1,11 @@
 #!/usr/bin/env python3
-"""Generates the metadata read corpus conformance/metadata from the pinned ExifTool.
+"""Generates the metadata read corpus conformance/metadata from the pinned ExifTool, the rewrite corpus
+conformance/metadata-rewrite and the raw corpus conformance/metadata-raw.
 
     metadata_generate.py --out <dir>
+    metadata_generate.py --rewrite --out <dir>
+    metadata_generate.py --raw --out <dir>
+    metadata_generate.py --materialize-raw <dir>
 
 writes the corpus into <dir>, which must not exist: the base images (cases/inputs, pinned in source.json and copied
 from the committed corpus when it holds them), the read cases ExifTool writes metadata into, the synthetic shapes,
@@ -16,6 +20,14 @@ ExifTool, Perl and the raws' cache.
 A read case is {id, file, container, limits?, mode?, tags, expected, mwg, orientation?, jxl?, warnings?, exception?}:
 expected is ExifTool's reading (metadata_tools.json's exiftoolOptions) of the groups EXPECTED_GROUPS names plus the
 ICC profile's SHA-256 and the maker note's vendor group; mwg its MWG composites; tags the keys of expected.
+
+--rewrite writes encode.json, source.json, sources/ (derived sources, built once and carried from the committed corpus
+like the read corpus's inputs) and references/ (every case's output): each case's edit runs through the rewrite host
+over a conformance/metadata file or a derived source, metadata_judge.py judges the output (and the case's own checks:
+the ICC profile written, djxl's reading of a JPEG XL file) and any failure stops the generation; the case records the
+output's hash. --raw writes metadata-raw's cases.json (read cases over each pinned raw and camera JPEG, their ExifTool
+reading in references/<id>.json; rewrite cases judged the same way, hash only) beside its committed source.json;
+--materialize-raw fetches those files by URL and SHA-256 into <dir>/cases.
 """
 
 import argparse
@@ -37,7 +49,12 @@ import metadata_spike  # noqa: E402
 from generate import DEFAULT_ROOT, GenerateError, fetch, file_sha256, metadata_pins, metadata_tools, write_json  # noqa: E402
 
 CORPUS = os.path.join(DEFAULT_ROOT, "metadata")
-RAW_SOURCES = os.path.join(DEFAULT_ROOT, "metadata-raw", "source.json")
+REWRITE_CORPUS = os.path.join(DEFAULT_ROOT, "metadata-rewrite")
+RAW_CORPUS = os.path.join(DEFAULT_ROOT, "metadata-raw")
+RAW_SOURCES = os.path.join(RAW_CORPUS, "source.json")
+REWRITE_HOST = os.path.join(HERE, "metadata-rewrite-host")
+JUDGE = os.path.join(HERE, "metadata_judge.py")
+HOST_BUILD_TIMEOUT_SECONDS = 900
 TOOL_TIMEOUT_SECONDS = 300
 MAX_CORPUS_BYTES = 8 * 1024 * 1024
 BASE_SIZE = 32
@@ -1220,16 +1237,477 @@ def heif_orientation(expected):
     return ROTATION_TO_ORIENTATION[clockwise][0]
 
 
+# The rewrite corpus (spec section 8) ---------------------------------------------------------------------------------
+
+DC = "http://purl.org/dc/elements/1.1/"
+VENDORS = ("canon", "nikon", "sony", "fujifilm", "olympus", "panasonic", "pentax")
+GROW_ARTIST = "x" * 200
+DESCRIPTION = "A description written by the module"
+EXTENDED_DESCRIPTION = "Extended XMP written by the module. " * 3000
+# Values the writer derives from an edit rather than takes from it: the judge is told the output's value.
+DERIVED_TAGS = ("Photoshop:IPTCDigest", "XMP-xmpNote:HasExtendedXMP")
+EXIF_GROUPS = ("IFD0", "IFD1", "ExifIFD", "GPS", "InteropIFD")
+GPS_TAGS = ["-GPS:GPSLatitude=21.0285", "-GPS:GPSLatitudeRef=N", "-GPS:GPSLongitude=105.8542",
+            "-GPS:GPSLongitudeRef=E", "-GPS:GPSAltitude=12.5", "-GPS:GPSAltitudeRef=0"]
+JXL_SIGNATURE = b"\0\0\0\x0cJXL \r\n\x87\n"
+JXL_FTYP = b"\0\0\0\x14ftypjxl \0\0\0\0jxl "
+RAW_EXTENSIONS = {"JPEG": "jpg"}
+
+
+def artist(text):
+    data = text.encode("ascii") + b"\0"
+    return {"op": "SetExifEntry", "args": ["Ifd0", 0x013B, 2, len(data), data.hex()]}
+
+
+def description(text):
+    return {"op": "SetXmpProperty", "args": [DC, "description", {"langAlt": text}]}
+
+
+def icc_op(profile):
+    return {"op": "SetIccProfile", "args": [profile.hex()]}
+
+
+def rewrite_profile():
+    """A matrix profile no corpus file holds: sRGB-like primaries and a gamma of 2.2 as a 256-entry curve."""
+    red, green, blue = primaries_columns(((0.64, 0.33), (0.30, 0.60), (0.15, 0.06)))
+    curve = b"curv" + bytes(4) + struct.pack(">I", 256) + b"".join(
+        struct.pack(">H", round(65535 * (i / 255) ** 2.2)) for i in range(256))
+    return icc_profile([(b"desc", mluc("Corpus rewrite gamma 2.2")), (b"cprt", mluc("No copyright, use freely")),
+                        (b"wtpt", xyz(*D50)), (b"rXYZ", xyz(*red)), (b"gXYZ", xyz(*green)), (b"bXYZ", xyz(*blue)),
+                        (b"rTRC", curve), (b"gTRC", curve), (b"bTRC", curve)])
+
+
+def jxl_wrap(codestream):
+    return JXL_SIGNATURE + JXL_FTYP + struct.pack(">I", 8 + len(codestream)) + b"jxlc" + codestream
+
+
+def output_hash(data, mode):
+    """MetadataRewriteCorpus.Hash: the SHA-256 of the file, or for "inflated" of a PNG's signature and each chunk's type
+    and data with the zlib stream of iCCP, zTXt and compressed iTXt inflated, lengths and CRCs left out."""
+    if mode == "sha256":
+        return hashlib.sha256(data).hexdigest()
+    if not data.startswith(b"\x89PNG\r\n\x1a\n"):
+        raise GenerateError("the inflated hash reads a PNG")
+    digest = hashlib.sha256(data[:8])
+    offset = 8
+    while offset + 12 <= len(data):
+        length, kind = struct.unpack(">I4s", data[offset:offset + 8])
+        payload = data[offset + 8:offset + 8 + length]
+        digest.update(kind)
+        start = compressed_start(kind, payload)
+        if start < 0:
+            digest.update(payload)
+        else:
+            digest.update(payload[:start])
+            digest.update(zlib.decompress(payload[start:]))
+        offset += 12 + length
+    return digest.hexdigest()
+
+
+def compressed_start(kind, payload):
+    keyword = payload.find(b"\0")
+    if keyword < 0:
+        return -1
+    if kind in (b"iCCP", b"zTXt"):
+        return keyword + 2
+    if kind != b"iTXt" or keyword + 2 >= len(payload) or payload[keyword + 1] != 1:
+        return -1
+    language = payload.find(b"\0", keyword + 3)
+    translated = payload.find(b"\0", language + 1) if language >= 0 else -1
+    return -1 if translated < 0 else translated + 1
+
+
+def rewrite_host():
+    """Builds tools/conformance/metadata-rewrite-host (under the dev host's memory cap outside CI) and returns the
+    command that runs it."""
+    command = ["dotnet", "build", REWRITE_HOST, "-c", "Release", "-m:2", "--disable-build-servers", "-nologo", "-v:q"]
+    if shutil.which("systemd-run") and os.environ.get("CI") != "true" and not os.environ.get("DARKRAISE_TEST_CAPPED"):
+        command = ["systemd-run", "--scope", "-q", "-p", "MemoryMax=6G", "-p", "CPUQuota=800%", "--", *command]
+    result = subprocess.run(command, capture_output=True, text=True, timeout=HOST_BUILD_TIMEOUT_SECONDS)
+    if result.returncode != 0:
+        raise GenerateError(f"building the rewrite host failed: {result.stdout}{result.stderr}")
+    return ["dotnet", os.path.join(REWRITE_HOST, "bin", "Release", "net10.0", "metadata-rewrite-host.dll")]
+
+
+class Rewrites:
+    """Runs, judges and records rewrite cases; out is the corpus being written, committed the corpus a derived
+    source is carried from."""
+
+    def __init__(self, out, committed):
+        self.out = out
+        self.committed = committed
+        self.scratch_root = tempfile.mkdtemp(prefix="metadata-rewrite-")
+        self.g = Generation(os.path.join(self.scratch_root, "tools"), None)
+        self.host = rewrite_host()
+        self.judge_options = self.g.pins["exiftoolOptions"]
+        self.cases = []
+        self.sources = {}
+        self.profile = rewrite_profile()
+
+    def close(self):
+        self.g.close()
+        shutil.rmtree(self.scratch_root, ignore_errors=True)
+
+    def work(self, name):
+        return os.path.join(self.scratch_root, name)
+
+    def derived(self, name, build):
+        """sources/<name>: copied from the committed corpus when pinned there, else built and pinned."""
+        target = os.path.join(self.out, "sources", name)
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        pinned = (self.committed or {}).get("sources", {}).get(name)
+        committed_path = os.path.join(REWRITE_CORPUS, "sources", name)
+        if pinned and os.path.isfile(committed_path) and file_sha256(committed_path) == pinned["sha256"]:
+            shutil.copyfile(committed_path, target)
+            record = dict(pinned)
+        else:
+            if pinned:
+                raise GenerateError(f"the committed source {name} is missing or differs from its pin {pinned['sha256']}"
+                                    " (fetch conformance/metadata-rewrite first)")
+            record = {"producer": build(target), "sha256": file_sha256(target)}
+        self.sources[name] = record
+        return f"metadata-rewrite/sources/{name}", target
+
+    def tag_keys(self, path):
+        return set(json.loads(self.g.et(*self.judge_options, path))[0]) - {"SourceFile"}
+
+    def maker_note_tags(self, path):
+        listed = json.loads(self.g.et("-j", "-G0:1", path))[0]
+        tags = sorted({key.split(":", 1)[1] for key in listed if key.split(":")[0] == "MakerNotes"})
+        if not tags:
+            raise GenerateError(f"{os.path.basename(path)} has no maker notes")
+        return tags
+
+    def case(self, case_id, source, container, ops, judge_set, *, remove=(), pixels="none", exclude=(), tags=None,
+             command="rewrite", hash_mode="sha256", check=None, references=True):
+        """source is (path relative to the conformance root, local path). exclude: groups (prefixes) the judge leaves
+        out of its comparison, given as the explicit tag list of every other source tag."""
+        rel, path = source
+        extension = "jpg" if command == "blocks-to-jpeg" else os.path.splitext(path)[1].lstrip(".")
+        output = (os.path.join(self.out, "references", f"{case_id}.{extension}") if references
+                  else self.work(f"{case_id}.{extension}"))
+        os.makedirs(os.path.dirname(output), exist_ok=True)
+        edit = {"ops": ops}
+        if command == "blocks-to-jpeg":
+            result = subprocess.run([*self.host, "--blocks-to-jpeg", path, output], capture_output=True, text=True,
+                                    timeout=TOOL_TIMEOUT_SECONDS)
+        else:
+            edit_path = self.work(f"{case_id}-edit.json")
+            with open(edit_path, "w", encoding="utf-8") as f:
+                json.dump(edit, f)
+            result = subprocess.run([*self.host, "--rewrite", path, output, edit_path], capture_output=True, text=True,
+                                    timeout=TOOL_TIMEOUT_SECONDS)
+        if result.returncode != 0:
+            raise GenerateError(f"{case_id}: the rewrite host failed: {result.stdout}{result.stderr}")
+        written = json.loads(result.stdout)
+
+        judge_set = dict(judge_set)
+        source_tags = json.loads(self.g.et(*self.judge_options, path))[0]
+        output_tags = json.loads(self.g.et(*self.judge_options, output))[0]
+        for key in DERIVED_TAGS:
+            if key in output_tags and output_tags.get(key) != source_tags.get(key):
+                value = output_tags[key]
+                judge_set[key] = value.get("val") if isinstance(value, dict) else value
+        removes = list(remove)
+        if "XMP-x:XMPToolkit" in source_tags and any(op["op"] in ("SetXmpProperty", "SetDescription") for op in ops):
+            removes.append("XMP-x:XMPToolkit")
+        judge = {"set": judge_set, "remove": removes}
+        # A *Start tag is a file position like the *Offset tags the judge leaves out (the Nikon preview's
+        # PreviewImageStart moves with a grown APP1); the data it points at is still compared through its image tag.
+        keys = (set(source_tags) | set(output_tags)) - {"SourceFile"}
+        moved = any(key.endswith("Start") and source_tags.get(key) != output_tags.get(key) for key in keys)
+        if tags is None and (exclude or moved):
+            tags = sorted(key for key in keys
+                          if not key.startswith(exclude or ("\0",)) and key.split(":", 1)[0] not in
+                          ("System", "File", "ExifTool", "Composite")
+                          and not key.split(":", 1)[-1].endswith(("Offset", "Offsets", "Start"))
+                          and key not in ("QuickTime:MediaDataSize",))
+        judge_path = self.work(f"{case_id}-judge.json")
+        with open(judge_path, "w", encoding="utf-8") as f:
+            json.dump(judge, f)
+        judge_command = [sys.executable, JUDGE, "--source", path, "--output", output, "--edit", judge_path,
+                         "--pixels", pixels]
+        if tags:
+            judge_command += ["--tags", ",".join(tags)]
+        verdict = subprocess.run(judge_command, capture_output=True, text=True, timeout=TOOL_TIMEOUT_SECONDS * 4)
+        report = json.loads(verdict.stdout) if verdict.stdout.strip() else {"ok": False, "failures": [verdict.stderr]}
+        # A JPEG built from a TIFF's blocks lacks the JPEG-only tags ToBlocks leaves out as image structure; the
+        # source's validation does not apply to it, so only those lines are accepted, and recorded.
+        accepted = [failure for failure in report["failures"]
+                    if command == "blocks-to-jpeg" and failure.startswith("validate: Missing required JPEG")]
+        failures = [failure for failure in report["failures"] if failure not in accepted]
+        if failures or ("failures" not in report):
+            raise GenerateError(f"{case_id}: the judge failed: {'; '.join(failures or [verdict.stderr])}")
+        if check:
+            check(path, output)
+        with open(output, "rb") as f:
+            data = f.read()
+        case = {"id": case_id, "source": rel, "container": container}
+        if command != "rewrite":
+            case["command"] = command
+        case.update({"edit": edit, "judge": judge, "pixels": pixels, "tags": tags or []})
+        if accepted:
+            case["judgeAccepted"] = accepted
+        if hash_mode != "sha256":
+            case["hashMode"] = hash_mode
+        case["hash"] = output_hash(data, hash_mode)
+        if written.get("makerNote"):
+            case["makerNote"] = written["makerNote"]
+        if references:
+            case["reference"] = os.path.relpath(output, self.out).replace(os.sep, "/")
+        self.cases.append(case)
+        return output
+
+    def icc_written(self, source, output):
+        stored = subprocess.run([*self.g.exiftool, "-b", "-ICC_Profile", output], capture_output=True,
+                                timeout=TOOL_TIMEOUT_SECONDS).stdout
+        if stored != self.profile:
+            raise GenerateError(f"{os.path.basename(output)}: ExifTool reads {len(stored)} ICC bytes, not the "
+                                f"{len(self.profile)}-byte profile written")
+
+    def jxl_lossless_icc(self, source, output):
+        decoded = metadata_spike.decode(output, self.scratch_root, os.path.basename(output) + "-out")
+        if decoded is None or decoded[2] != self.profile:
+            raise GenerateError(f"{os.path.basename(output)}: djxl does not report the profile written")
+
+    def jxl_xyb_icc(self, source, output):
+        info = self.g.run([*metadata_tools("libjxl")["jxlinfo"], output], "jxlinfo").decode()
+        if f"Color space: {len(self.profile)}-byte ICC profile" not in info:
+            raise GenerateError(f"{os.path.basename(output)}: jxlinfo does not report the profile written: {info}")
+
+
+def corpus_file(name):
+    rel = f"metadata/cases/{name}"
+    path = os.path.join(CORPUS, "cases", name)
+    with open(path, "rb") as f:
+        if f.read(len(b"version https://git-lfs")) == b"version https://git-lfs":
+            raise GenerateError(f"conformance/metadata is not fetched from Git LFS ({rel})")
+    return rel, path
+
+
+def generate_rewrite(out):
+    committed = None
+    committed_source = os.path.join(REWRITE_CORPUS, "source.json")
+    if os.path.isfile(committed_source):
+        with open(committed_source, encoding="utf-8") as f:
+            committed = json.load(f)
+    os.makedirs(out)
+    r = Rewrites(out, committed)
+    try:
+        build_rewrites(r)
+    finally:
+        r.close()
+    r.cases.sort(key=lambda case: case["id"])
+    write_json(os.path.join(out, "encode.json"), {
+        "schemaVersion": 1,
+        "exiftool": r.g.pins["exiftool"]["version"],
+        "note": "rewrite cases: the rewrite host's edit over source (relative to the conformance root), judged by "
+                "metadata_judge.py with judge, tags and pixels; hash is the output's SHA-256 (hashMode inflated: of "
+                "the PNG with its zlib streams inflated, MetadataRewriteCorpus.Hash); reference is the judged output.",
+        "cases": r.cases,
+    })
+    write_json(os.path.join(out, "source.json"), {
+        "note": "Derived sources built once and committed under sources/, pinned by SHA-256: a regeneration copies "
+                "them. Every other source is a file of conformance/metadata.",
+        "exiftool": r.g.pins["exiftool"]["version"],
+        "sources": {name: r.sources[name] for name in sorted(r.sources)},
+    })
+
+
+def build_rewrites(r):
+    profile = r.profile
+    for vendor in VENDORS:
+        r.case(f"jpeg-grow-makernote-{vendor}", corpus_file(f"makernote-{vendor}.jpg"), "jpeg", [artist(GROW_ARTIST)],
+               {"IFD0:Artist": GROW_ARTIST})
+    # The CR2's Canon note counts its offsets from the TIFF header and parses as an IFD: carried into a JPEG it moves.
+    cr2 = corpus_file("cr2-trimmed.cr2")
+    r.case("tiff-makernote-shift-to-jpeg", cr2, "jpeg", [], {}, command="blocks-to-jpeg",
+           tags=r.maker_note_tags(cr2[1]))
+    r.case("jpeg-extended-xmp-write", corpus_file("jpeg-full.jpg"), "jpeg", [description(EXTENDED_DESCRIPTION)],
+           {"XMP-dc:Description": EXTENDED_DESCRIPTION})
+
+    full = [artist("Module artist"), description(DESCRIPTION), icc_op(profile)]
+    full_set = {"IFD0:Artist": "Module artist", "XMP-dc:Description": DESCRIPTION}
+    r.case("heic-exif-xmp-icc", corpus_file("heic-full.heic"), "heif", full, full_set, pixels="heif", exclude=("ICC",),
+           check=r.icc_written)
+    r.case("avif-still-exif-xmp-icc", corpus_file("avif-full.avif"), "avif", full, full_set, pixels="avif",
+           exclude=("ICC",), check=r.icc_written)
+
+    def avif_sequence(target):
+        frames = r.work("sequence.y4m")
+        header = f"YUV4MPEG2 W{BASE_SIZE} H{BASE_SIZE} F10:1 Ip A1:1 C444\n".encode()
+        with open(frames, "wb") as f:
+            f.write(header)
+            for index in range(3):
+                plane = bytes((x * 7 + y * 3 + index * 40) & 0xFF for y in range(BASE_SIZE) for x in range(BASE_SIZE))
+                f.write(b"FRAME\n" + plane + bytes([128]) * (2 * BASE_SIZE * BASE_SIZE))
+        r.g.run([*metadata_tools("libavif")["avifenc"], frames, target], "avifenc")
+        return f"avifenc {r.g.pins['libavif']['version']} of a three-frame {BASE_SIZE}x{BASE_SIZE} sequence"
+    r.case("avif-sequence-moov", r.derived("avif-sequence.avif", avif_sequence), "avif", full,
+           {"IFD0:Artist": "Module artist", "XMP-dc:Description": DESCRIPTION}, pixels="avif", exclude=("ICC",),
+           check=r.icc_written)
+    # ExifTool reads no EXIF from the source's zero-length extent, so only the other blocks are compared.
+    r.case("heif-zero-length-extent-rewrite", corpus_file("heif-zero-length-extent.heic"), "heif", full, full_set,
+           pixels="heif", exclude=("ICC",) + EXIF_GROUPS, check=r.icc_written)
+
+    _, lossless_path = corpus_file("jxl-bare-lossless.jxl")
+    _, xyb_path = corpus_file("jxl-box-xyb.jxl")
+    with open(lossless_path, "rb") as f:
+        lossless = f.read()
+    with open(xyb_path, "rb") as f:
+        xyb = f.read()
+
+    def write(data, what):
+        def build(target):
+            with open(target, "wb") as f:
+                f.write(data)
+            return what
+        return build
+    r.case("jxl-lossless-icc-bare", corpus_file("jxl-bare-lossless.jxl"), "jxl", [icc_op(profile)], {}, pixels="jxl",
+           check=r.jxl_lossless_icc)
+    r.case("jxl-lossless-icc-box", r.derived("jxl-lossless-box.jxl", write(jxl_wrap(lossless),
+                                                                          "jxl-bare-lossless.jxl in a container")),
+           "jxl", [icc_op(profile)], {}, pixels="jxl", check=r.jxl_lossless_icc)
+    r.case("jxl-xyb-icc-bare", r.derived("jxl-xyb-bare.jxl", write(jxl_codestream(xyb),
+                                                                   "the codestream of jxl-box-xyb.jxl")),
+           "jxl", [icc_op(profile)], {}, check=r.jxl_xyb_icc)
+    r.case("jxl-xyb-icc-box", corpus_file("jxl-box-xyb.jxl"), "jxl", [icc_op(profile)], {}, check=r.jxl_xyb_icc)
+    r.case("jxl-bare-add-exif-xmp", corpus_file("jxl-bare-lossless.jxl"), "jxl",
+           [artist("Module artist"), description(DESCRIPTION)],
+           # A bare codestream holds no box: the edit wraps it in a container, whose ftyp ExifTool reports.
+           dict(full_set, **{"Jpeg2000:MajorBrand": "JPEG XL Image (.JXL)", "Jpeg2000:MinorVersion": "0.0.0",
+                             "Jpeg2000:CompatibleBrands": ["jxl "]}), pixels="jxl")
+
+    # A replaced profile's iCCP chunk carries the writer's profile name.
+    r.case("png-exif-xmp-icc", corpus_file("png-full.png"), "png", full, dict(full_set, **{"PNG:ProfileName": "ICC Profile"}),
+           exclude=("ICC",),
+           hash_mode="inflated", check=r.icc_written)
+
+    def webp(kind):
+        def build(target):
+            from PIL import Image
+            image = gradient_image(BASE_SIZE)
+            if kind == "vp8":
+                image.save(target, "WEBP", quality=80)
+            else:
+                image.putalpha(Image.linear_gradient("L").resize((BASE_SIZE, BASE_SIZE)))
+                image.save(target, "WEBP", lossless=True)
+            with open(target, "rb") as f:
+                chunk = f.read(16)[12:16]
+            if chunk != {"vp8": b"VP8 ", "vp8l": b"VP8L"}[kind]:
+                raise GenerateError(f"Pillow wrote a {chunk!r} WebP, not a simple {kind} file")
+            return f"Pillow {__import__('PIL').__version__}, {BASE_SIZE}x{BASE_SIZE} gradient, simple {kind.upper()}"
+        return build
+    # A simple file becomes an extended one: its VP8X flags name the EXIF chunk (and the alpha a VP8L holds).
+    r.case("webp-vp8-add-exif", r.derived("webp-vp8.webp", webp("vp8")), "webp", [artist("Module artist")],
+           {"IFD0:Artist": "Module artist", "RIFF:WebP_Flags": "EXIF"})
+    r.case("webp-vp8l-alpha-add-exif", r.derived("webp-vp8l-alpha.webp", webp("vp8l")), "webp",
+           [artist("Module artist")], {"IFD0:Artist": "Module artist", "RIFF:WebP_Flags": "EXIF, Alpha"})
+    r.case("gif-xmp-icc", corpus_file("gif-xmp.gif"), "gif", [description(DESCRIPTION), icc_op(profile)],
+           {"XMP-dc:Description": DESCRIPTION}, exclude=("ICC",), check=r.icc_written)
+
+    r.case("tiff-description", corpus_file("tiff-full.tif"), "tiff",
+           [{"op": "SetDescription", "args": [DESCRIPTION]}],
+           {"IFD0:ImageDescription": DESCRIPTION, "XMP-dc:Description": DESCRIPTION,
+            "IPTC:Caption-Abstract": DESCRIPTION})
+
+    def tagged(name, base):
+        def build(target):
+            shutil.copyfile(base, target)
+            r.g.write_tags(target, *GPS_TAGS)
+            return f"{os.path.basename(base)} with GPS tags written by ExifTool {r.g.pins['exiftool']['version']}"
+        return build
+    r.case("dng-remove-gps", r.derived("dng-gps.dng", tagged("dng-gps.dng", corpus_file("dng-trimmed.dng")[1])),
+           "tiff", [{"op": "RemoveGps"}], {}, remove=("GPS",))
+    r.case("heic-remove-gps", r.derived("heic-gps.heic", tagged("heic-gps.heic", corpus_file("heic-full.heic")[1])),
+           "heif", [{"op": "RemoveGps"}], {}, remove=("GPS",), pixels="heif")
+
+
+# The raw corpus ----------------------------------------------------------------------------------------------------
+
+def raw_name(entry):
+    return f"{entry['id']}.{RAW_EXTENSIONS.get(entry['format'], entry['format'].lower())}"
+
+
+def raw_container(entry):
+    return "jpeg" if entry["format"] == "JPEG" else RAW_CONTAINERS.get(entry["format"].lower(), "tiff")
+
+
+def generate_raw(out):
+    with open(RAW_SOURCES, encoding="utf-8") as f:
+        source = json.load(f)
+    os.makedirs(os.path.join(out, "references"))
+    shutil.copyfile(RAW_SOURCES, os.path.join(out, "source.json"))
+    r = Rewrites(out, None)
+    cases = []
+    try:
+        for entry in source["files"]:
+            path = fetch(entry)
+            container = raw_container(entry)
+            expected, mwg = r.g.read(path, container)
+            reference = f"references/{entry['id']}.json"
+            write_json(os.path.join(out, reference), {"tags": sorted(expected), "expected": expected, "mwg": mwg})
+            case = {"id": entry["id"], "file": f"cases/{raw_name(entry)}", "container": container,
+                    "reference": reference, "sha256": entry["sha256"]}
+            warnings = TRIMMED_WARNINGS.get(entry["format"].lower())
+            if warnings:
+                case["warnings"] = warnings
+            cases.append(case)
+        by_id = {entry["id"]: entry for entry in source["files"]}
+        for camera in ("canon", "sony"):
+            entry = by_id[f"camera-{camera}-jpeg"]
+            r.case(f"camera-{camera}-grow", (f"metadata-raw/cases/{raw_name(entry)}", fetch(entry)), "jpeg",
+                   [artist(GROW_ARTIST)], {"IFD0:Artist": GROW_ARTIST}, references=False)
+    finally:
+        r.close()
+    write_json(os.path.join(out, "cases.json"), {
+        "schemaVersion": 1,
+        "exiftool": r.g.pins["exiftool"]["version"],
+        "exiftoolOptions": r.g.pins["exiftoolOptions"],
+        "note": "read cases over the files of source.json (cases/ is fetched by generate.py metadata-raw "
+                "--materialize, never committed): reference holds ExifTool's reading as conformance/metadata's read "
+                "cases do; rewrite cases as conformance/metadata-rewrite's encode.json, hash only.",
+        "cases": sorted(cases + r.cases, key=lambda case: case["id"]),
+    })
+
+
+def materialize_raw(target):
+    with open(RAW_SOURCES, encoding="utf-8") as f:
+        source = json.load(f)
+    for entry in source["files"]:
+        path = fetch(entry)
+        if file_sha256(path) != entry["sha256"]:
+            raise GenerateError(f"{entry['id']} has sha256 {file_sha256(path)}, source.json says {entry['sha256']}")
+        destination = os.path.join(target, "cases", raw_name(entry))
+        os.makedirs(os.path.dirname(destination), exist_ok=True)
+        shutil.copyfile(path, destination)
+    print(f"::notice::materialized {len(source['files'])} files of metadata-raw into {target}")
+
+
 def main(argv):
     parser = argparse.ArgumentParser(prog="metadata_generate.py")
-    parser.add_argument("--out", required=True)
+    parser.add_argument("--out")
+    parser.add_argument("--rewrite", action="store_true")
+    parser.add_argument("--raw", action="store_true")
+    parser.add_argument("--materialize-raw", metavar="DIR")
     args = parser.parse_args(argv)
-    out = os.path.abspath(args.out)
-    if os.path.lexists(out):
-        print(f"metadata_generate.py: out-dir exists: {out}", file=sys.stderr)
-        return 2
     try:
-        generate(out)
+        if args.materialize_raw:
+            materialize_raw(args.materialize_raw)
+            return 0
+        if not args.out:
+            print("metadata_generate.py: --out is required", file=sys.stderr)
+            return 2
+        out = os.path.abspath(args.out)
+        if os.path.lexists(out):
+            print(f"metadata_generate.py: out-dir exists: {out}", file=sys.stderr)
+            return 2
+        if args.rewrite:
+            generate_rewrite(out)
+        elif args.raw:
+            generate_raw(out)
+        else:
+            generate(out)
     except (GenerateError, OSError, subprocess.TimeoutExpired, metadata_spike.Refusal) as error:
         print(f"::error::metadata_generate.py: {error}", file=sys.stderr)
         return 1
