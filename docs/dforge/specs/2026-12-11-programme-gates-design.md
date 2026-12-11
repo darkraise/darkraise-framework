@@ -89,7 +89,7 @@ Green: a line beginning `ratchet: held`, and the reviewer has matched each `rule
   line
 Evidence: output
 Applies: always
-Why: framework R5 and R6, no merge loosens the native-reference baseline, a scene ceiling or a scene goal without the
+Why: framework R5 and framework R6, no merge loosens the native-reference baseline, a scene ceiling or a scene goal without the
   owner's ruling; the ratchet test and the budget check pass against whatever the branch commits, so only a
   comparison with the base sees a raised number. A milestone close compares every successive version, so a number
   that fell in one epic and rose in a later one is seen too.
@@ -177,7 +177,7 @@ Applies: changes under `src/Darkraise.Win32UI/` outside `src/Darkraise.Win32UI/I
   outside `src/Darkraise/Imaging/` and `src/Darkraise/Data/`, under `src/Darkraise.Win32UI.Generators/`,
   `tests/Darkraise.Win32UI.Scenes/` or `tools/scenes/`, and to `tools/scenes.sh`, `.github/workflows/ci.yml`,
   `Directory.Build.props`, `tests/Directory.Build.props` or `global.json`
-Why: framework R6 and R7, no merge makes a fixed scene slower than its ceiling; a push only reports the verdict
+Why: framework R6 and framework R7, no merge makes a fixed scene slower than its ceiling; a push only reports the verdict
   (gate 5 is green over a ceiling), so the gate dispatches; hosted runners' timings vary, so one over report is
   dispatched once more, and `scene budgets: over twice` is final for that commit: the gate is not run on it again
   without the owner's ruling (`tests/Darkraise.Win32UI.Scenes/README.md` §Budgets). The gate has no `Known-flaky`
