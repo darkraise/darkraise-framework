@@ -193,6 +193,27 @@ class CiWaitTests(unittest.TestCase):
         self.assertIn("ambiguous dispatch runs: 22 23", err)
         self.assertNotIn("job-22", out)
 
+    def test_run_file_holds_the_run_id(self):
+        f = self.fixture()
+        f.scenario_with([], [f.run_record(101, "workflow_dispatch")])
+        plain = f.run(CI_DISPATCH, "corpus=true")
+        run_file = os.path.join(f.dir, "run-file")
+        f.scenario_with([], [f.run_record(101, "workflow_dispatch")])
+        recorded = f.run(CI_DISPATCH, "corpus=true", env={"CI_DISPATCH_RUN_FILE": run_file})
+        self.assertEqual(plain[:2], recorded[:2])
+        self.assertEqual(0, recorded[0], recorded[1] + recorded[2])
+        with open(run_file, encoding="utf-8") as handle:
+            self.assertEqual("101\n", handle.read())
+
+        os.remove(run_file)
+        skipped = job("corpus", steps=[{"name": "Corpus tests", "conclusion": "skipped"}])
+        f.scenario_with([], [f.run_record(101, "workflow_dispatch", jobs=[skipped])])
+        code, out, err = f.run(CI_DISPATCH, "--expect-step", "Corpus tests", "corpus=true",
+                               env={"CI_DISPATCH_RUN_FILE": run_file})
+        self.assertEqual(1, code, out + err)
+        with open(run_file, encoding="utf-8") as handle:
+            self.assertEqual("101\n", handle.read())
+
     def test_dispatch_refuses_unpushed_head(self):
         def detached(f):
             f.git(f.work, "switch", "-q", "--detach")
