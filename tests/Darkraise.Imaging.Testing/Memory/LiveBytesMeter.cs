@@ -246,7 +246,10 @@ public sealed class LiveBytesMeter : IDisposable
                 }
                 if (!_elementSize.TryGetValue(pool, out int elementSize))
                 {
-                    UnknownPool ??= pool;
+                    // A return, trim or drop only frees, so it cannot raise a peak: a Gen2 collection trims every
+                    // pool an earlier test filled, whatever its element type.
+                    if (id is Rented or Allocated)
+                        UnknownPool ??= pool;
                     return;
                 }
                 bytes = (long)length * elementSize;

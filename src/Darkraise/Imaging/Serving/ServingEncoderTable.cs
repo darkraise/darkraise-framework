@@ -14,12 +14,16 @@ internal static class ServingEncoderTable
     // A codec the table does not know: a stated guess (README).
     public static readonly EncoderCost Unknown = new(16, 16);
 
+    private static readonly AsyncLocal<(string FormatId, EncoderCost Cost)?> Override = new();
+
     // Conservative starting rows; the encoder-table measurement sets each from the serving corpus, a noise image and an
     // animated case.
     public static EncoderCost For(string formatId, EncoderOptions options)
     {
         ArgumentNullException.ThrowIfNull(formatId);
         ArgumentNullException.ThrowIfNull(options);
+        if (Override.Value is { } replaced && replaced.FormatId == formatId)
+            return replaced.Cost;
         return formatId switch
         {
             "webp" => options is WebPEncoderOptions { Lossless: true }
@@ -37,6 +41,19 @@ internal static class ServingEncoderTable
             "pnm" => options is PnmEncoderOptions { Plain: true } ? new(4, 24.5) : new(4, 8.1),
             _ => Unknown,
         };
+    }
+
+    // Replaces one format's row for the calling flow until the result is disposed.
+    internal static IDisposable OverrideForTest(string formatId, EncoderCost cost)
+    {
+        (string, EncoderCost)? previous = Override.Value;
+        Override.Value = (formatId, cost);
+        return new Restore(previous);
+    }
+
+    private sealed class Restore((string FormatId, EncoderCost Cost)? previous) : IDisposable
+    {
+        public void Dispose() => Override.Value = previous;
     }
 
     private static EncoderCost Jpeg(JpegEncoderOptions options)

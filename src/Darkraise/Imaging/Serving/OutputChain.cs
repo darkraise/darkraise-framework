@@ -97,21 +97,34 @@ internal sealed class OutputChain : IDisposable
     // The frame's upright pixels at the target size; the chain keeps no reference to them.
     public PixelBuffer TakeFrame() => _target.Take();
 
+    // The frame's upright pixels, still the chain's: the next frame is written into the same buffer.
+    public PixelBuffer CurrentFrame => _target.Current;
+
     public void Dispose() => _resampler?.Dispose();
 
-    // Allocates each frame's buffer at the oriented target size in the format the colour step delivers, then orients
-    // the rows into it.
+    // Allocates a frame's buffer at the oriented target size in the format the colour step delivers, or reuses the
+    // previous frame's when it was not taken, then orients the rows into it.
     private sealed class TargetSink(SizeI size, int orientation) : IPixelSink
     {
         private PixelBuffer? _buffer;
         private OrientingSink? _orienting;
 
+        public PixelBuffer Current => _buffer ?? throw new InvalidOperationException("No frame has begun, or it was taken.");
+
         public void Begin(ImageHeader header)
         {
             PixelFormat format = header.Format;
-            int stride = format.MinStride(0, size.Width);
-            byte[] memory = CodecBuffers.Allocate(checked(stride * size.Height));
-            var buffer = PixelBuffer.Wrap(memory, size.Width, size.Height, format, stride);
+            PixelBuffer buffer;
+            if (_buffer is { } previous && previous.Format == format)
+            {
+                buffer = previous;
+            }
+            else
+            {
+                int stride = format.MinStride(0, size.Width);
+                byte[] memory = CodecBuffers.Allocate(checked(stride * size.Height));
+                buffer = PixelBuffer.Wrap(memory, size.Width, size.Height, format, stride);
+            }
             var orienting = new OrientingSink(buffer, orientation);
             orienting.Begin(header);
             _buffer = buffer;
