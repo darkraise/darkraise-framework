@@ -1,7 +1,7 @@
-#if DATA_DRIVER_POSTGRES
+#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL
 using Darkraise.Data.ChangeTracking;
 
-namespace Darkraise.Data.Testing.Behaviour.Postgres;
+namespace Darkraise.Data.Testing.Behaviour.Orm;
 
 // The Relationships section's sample and the Queries section's Include and explicit loading samples of
 // src/Darkraise/Data/README.md: RelationshipDocumentationTests holds each README code block equal to the lines between
@@ -138,7 +138,7 @@ public static class ReadmeRelationships
 
     public static async Task Relationships_sample(DatabaseServer server, CancellationToken cancellation)
     {
-        await using SchemaScope scope = await SchemaScope.CreateAsync(server, cancellation).ConfigureAwait(false);
+        await using ServerScope scope = await ServerScope.OpenAsync(server, cancellation).ConfigureAwait(false);
 
         (int saved, bool fixedUp, int left) = await RelationshipsAsync(scope.Options<Shelf>(), cancellation)
             .ConfigureAwait(false);
@@ -150,7 +150,7 @@ public static class ReadmeRelationships
 
     public static async Task Include_sample(DatabaseServer server, CancellationToken cancellation)
     {
-        await using SchemaScope scope = await SchemaScope.CreateAsync(server, cancellation).ConfigureAwait(false);
+        await using ServerScope scope = await ServerScope.OpenAsync(server, cancellation).ConfigureAwait(false);
         await SeedAsync(scope.Options<Shelf>(), cancellation).ConfigureAwait(false);
 
         (List<string> first, List<Pairing> genres, List<Pairing> written, List<Novel> split, int fixedUp) = await IncludeAsync(
@@ -181,7 +181,7 @@ public static class ReadmeRelationships
 
     public static async Task Explicit_loading_sample(DatabaseServer server, CancellationToken cancellation)
     {
-        await using SchemaScope scope = await SchemaScope.CreateAsync(server, cancellation).ConfigureAwait(false);
+        await using ServerScope scope = await ServerScope.OpenAsync(server, cancellation).ConfigureAwait(false);
         await SeedAsync(scope.Options<Shelf>(), cancellation).ConfigureAwait(false);
 
         (bool before, int loaded, int matching, List<string> genres) = await ExplicitLoadingAsync(

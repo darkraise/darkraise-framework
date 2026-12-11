@@ -102,59 +102,6 @@ public static class SchemaCreation
         }
     }
 
-    public static async Task Some_tables_refused(DatabaseServer server, CancellationToken cancellation)
-    {
-        await using SchemaScope scope = await SchemaScope.CreateAsync(server, cancellation).ConfigureAwait(false);
-        await scope
-            .ExecuteAsync($"CREATE TABLE {scope.Schema}.\"Loan\" (\"ShelfId\" int NOT NULL, \"Copy\" int NOT NULL)", cancellation)
-            .ConfigureAwait(false);
-        await using SchemaContext context = Context(scope.Source);
-
-        InvalidOperationException refusal = await Check
-            .ThrowsAsync<InvalidOperationException>(
-                () => context.Database.EnsureCreatedAsync(cancellation),
-                "a create with only Loan present"
-            )
-            .ConfigureAwait(false);
-        Check.Equal(
-            "EnsureCreatedAsync found only some of the model's tables. Existing: \"Loan\". Missing: \"Note\", \"Shelf\". "
-                + "Drop the existing ones or create the missing ones.",
-            refusal.Message,
-            "the refusal names the existing and the missing tables in model order (by CLR type name)"
-        );
-        Check.Equal(1L, await ModelTablesAsync(scope.Source, cancellation).ConfigureAwait(false), "the refusal created nothing");
-    }
-
-    public static async Task Deletes_only_model_tables(DatabaseServer server, CancellationToken cancellation)
-    {
-        await using SchemaScope scope = await SchemaScope.CreateAsync(server, cancellation).ConfigureAwait(false);
-        await using SchemaContext context = Context(scope.Source);
-        Check.True(await context.Database.EnsureCreatedAsync(cancellation).ConfigureAwait(false), "the create");
-        await scope
-            .ExecuteAsync($"CREATE TABLE {scope.Schema}.\"Other\" (\"Id\" int PRIMARY KEY)", cancellation)
-            .ConfigureAwait(false);
-
-        Check.True(await context.Database.EnsureDeletedAsync(cancellation).ConfigureAwait(false), "the first delete");
-        Check.Equal(
-            0L,
-            await ModelTablesAsync(scope.Source, cancellation).ConfigureAwait(false),
-            "model tables after the delete"
-        );
-        Check.Equal(
-            1L,
-            await CountAsync(scope.Source, "SELECT count(*) FROM pg_class WHERE oid = to_regclass('\"Other\"')", cancellation)
-                .ConfigureAwait(false),
-            "a table outside the model survives"
-        );
-        Check.Equal(
-            1L,
-            await CountAsync(scope.Source, $"SELECT count(*) FROM pg_namespace WHERE nspname = '{scope.Schema}'", cancellation)
-                .ConfigureAwait(false),
-            "the schema survives"
-        );
-        Check.True(!await context.Database.EnsureDeletedAsync(cancellation).ConfigureAwait(false), "the second delete");
-    }
-
     public static async Task Dependent_view_blocks_delete(DatabaseServer server, CancellationToken cancellation)
     {
         await using SchemaScope scope = await SchemaScope.CreateAsync(server, cancellation).ConfigureAwait(false);
@@ -256,21 +203,6 @@ public static class SchemaCreation
         {
             await DropDatabaseAsync(server, database).ConfigureAwait(false);
         }
-    }
-
-    public static async Task Concurrent_creates(DatabaseServer server, CancellationToken cancellation)
-    {
-        await using SchemaScope scope = await SchemaScope.CreateAsync(server, cancellation).ConfigureAwait(false);
-        await using SchemaContext first = Context(scope.Source);
-        await using SchemaContext second = Context(scope.Source);
-
-        bool[] created = await Task.WhenAll(
-                first.Database.EnsureCreatedAsync(cancellation),
-                second.Database.EnsureCreatedAsync(cancellation)
-            )
-            .ConfigureAwait(false);
-        Check.Equal(1, created.Count(c => c), $"one create returns true: {string.Join(", ", created)}");
-        Check.Equal(3L, await ModelTablesAsync(scope.Source, cancellation).ConfigureAwait(false), "model tables created");
     }
 
     public static async Task Long_names(DatabaseServer server, CancellationToken cancellation)

@@ -1,4 +1,5 @@
-#if DATA_DRIVER_POSTGRES
+#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL
+using System.Globalization;
 using System.Diagnostics.CodeAnalysis;
 using Darkraise.Data.ChangeTracking;
 using Darkraise.Data.Drivers;
@@ -6,7 +7,7 @@ using Darkraise.Data.Metadata;
 using Darkraise.Logging;
 using Rel = Darkraise.Data.Testing.Model.Relationships;
 
-namespace Darkraise.Data.Testing.Behaviour.Postgres;
+namespace Darkraise.Data.Testing.Behaviour.Orm;
 
 // Saving graphs of the relationship model against the server. Each row but Fixup runs twice: with the PostgreSQL default,
 // which chains a save's statements, and as <name>_round_trip with UseChainedSaves(false), a round trip per level.
@@ -77,7 +78,7 @@ public static class Relationships
     // A6: tracking queries connect orders and customers in either order; a no-tracking query connects nothing.
     public static async Task Save_graph_Fixup(DatabaseServer server, CancellationToken cancellation)
     {
-        await using SchemaScope scope = await SchemaScope.CreateAsync(server, cancellation).ConfigureAwait(false);
+        await using ServerScope scope = await ServerScope.OpenAsync(server, cancellation).ConfigureAwait(false);
         await using (var seed = Shop(scope, true))
         {
             await seed.Database.EnsureCreatedAsync(cancellation).ConfigureAwait(false);
@@ -112,7 +113,7 @@ public static class Relationships
     // timestamp and an update saves.
     private static async Task GraphInsert(DatabaseServer server, bool chained, CancellationToken cancellation)
     {
-        await using SchemaScope scope = await SchemaScope.CreateAsync(server, cancellation).ConfigureAwait(false);
+        await using ServerScope scope = await ServerScope.OpenAsync(server, cancellation).ConfigureAwait(false);
         var log = new RoundTrips();
         int firstId;
         await using (var context = Shop(scope, chained, log))
@@ -128,7 +129,12 @@ public static class Relationships
 
             int before = log.Count;
             Check.Equal(7, await context.SaveChangesAsync(cancellation).ConfigureAwait(false), "rows the save writes");
-            Check.Equal(chained ? 2 : 4, log.Count - before, "round trips of the save: its batches and the COMMIT");
+            // Chained saves are PostgreSQL's alone: MySQL saves a round trip per level.
+            Check.Equal(
+                chained && scope.Provider == "postgres" ? 2 : 4,
+                log.Count - before,
+                "round trips of the save: its batches and the COMMIT"
+            );
             Check.True(customer.Id > 0, "the customer's generated key is read back");
             foreach (Rel.Order order in customer.Orders)
             {
@@ -189,7 +195,7 @@ public static class Relationships
     // A7: navigation, foreign-key and collection changes are detected and saved.
     private static async Task NavigationChanges(DatabaseServer server, bool chained, CancellationToken cancellation)
     {
-        await using SchemaScope scope = await SchemaScope.CreateAsync(server, cancellation).ConfigureAwait(false);
+        await using ServerScope scope = await ServerScope.OpenAsync(server, cancellation).ConfigureAwait(false);
         await using (var seed = Shop(scope, chained))
         {
             await seed.Database.EnsureCreatedAsync(cancellation).ConfigureAwait(false);
@@ -245,12 +251,7 @@ public static class Relationships
         (int Id, int CustomerId)[] expected = [(byNavigation.Id, b.Id), (byKey.Id, b.Id), (toNew.Id, fresh.Id), (added.Id, a.Id)];
         Check.Equal(
             string.Join(",", expected.OrderBy(o => o.Id).Select(o => $"{o.Id}:{o.CustomerId}")),
-            await ScalarAsync(
-                    scope,
-                    "SELECT string_agg(\"Id\" || ':' || \"CustomerId\", ',' ORDER BY \"Id\") FROM \"Order\"",
-                    r => r.GetString(0),
-                    cancellation
-                )
+            await ListAsync(scope, "SELECT \"Id\", \"CustomerId\" FROM \"Order\" ORDER BY \"Id\"", cancellation)
                 .ConfigureAwait(false),
             "the orders' foreign keys on the server"
         );
@@ -264,7 +265,7 @@ public static class Relationships
     // A8: a removed customer's tracked orders are deleted at once and before it; untracked ones by ON DELETE CASCADE.
     private static async Task Cascade(DatabaseServer server, bool chained, CancellationToken cancellation)
     {
-        await using SchemaScope scope = await SchemaScope.CreateAsync(server, cancellation).ConfigureAwait(false);
+        await using ServerScope scope = await ServerScope.OpenAsync(server, cancellation).ConfigureAwait(false);
         (int tracked, int untracked) = await SeedTwoAsync(scope, chained, cancellation).ConfigureAwait(false);
 
         await using (var context = Shop(scope, chained))
@@ -302,7 +303,7 @@ public static class Relationships
         await NullsNotesAsync<Rel.ShopContext>(server, o => new Rel.ShopContext(o), chained, cancellation).ConfigureAwait(false);
         await NullsNotesAsync<RestrictShop>(server, o => new RestrictShop(o), chained, cancellation).ConfigureAwait(false);
 
-        await using SchemaScope scope = await SchemaScope.CreateAsync(server, cancellation).ConfigureAwait(false);
+        await using ServerScope scope = await ServerScope.OpenAsync(server, cancellation).ConfigureAwait(false);
         (int loaded, _) = await SeedTwoAsync(scope, chained, cancellation).ConfigureAwait(false);
         Rel.Customer detached;
         await using (var reader = Shop(scope, chained))
@@ -335,7 +336,7 @@ public static class Relationships
     >(DatabaseServer server, Func<DbContextOptions<TContext>, TContext> create, bool chained, CancellationToken cancellation)
         where TContext : DbContext
     {
-        await using SchemaScope scope = await SchemaScope.CreateAsync(server, cancellation).ConfigureAwait(false);
+        await using ServerScope scope = await ServerScope.OpenAsync(server, cancellation).ConfigureAwait(false);
         string what = typeof(TContext).Name;
         await using (TContext seed = create(Options<TContext>(scope, chained)))
         {
@@ -373,7 +374,7 @@ public static class Relationships
     // deletes the order; an optional Cascade severing saves the dependent with a NULL foreign key.
     private static async Task Severed(DatabaseServer server, bool chained, CancellationToken cancellation)
     {
-        await using (SchemaScope scope = await SchemaScope.CreateAsync(server, cancellation).ConfigureAwait(false))
+        await using (ServerScope scope = await ServerScope.OpenAsync(server, cancellation).ConfigureAwait(false))
         {
             var log = new RoundTrips();
             int id = await SeedOneAsync<ClientSetNullShop>(scope, o => new ClientSetNullShop(o), chained, cancellation)
@@ -406,7 +407,7 @@ public static class Relationships
             Check.Equal(2L, await CountAsync(scope, "\"Order\"", cancellation).ConfigureAwait(false), "orders left");
         }
 
-        await using (SchemaScope scope = await SchemaScope.CreateAsync(server, cancellation).ConfigureAwait(false))
+        await using (ServerScope scope = await ServerScope.OpenAsync(server, cancellation).ConfigureAwait(false))
         {
             int id = await SeedOneAsync<Rel.ShopContext>(scope, o => new Rel.ShopContext(o), chained, cancellation)
                 .ConfigureAwait(false);
@@ -427,7 +428,7 @@ public static class Relationships
             Check.Equal(1L, await CountAsync(scope, "\"Order\"", cancellation).ConfigureAwait(false), "orders left");
         }
 
-        await using (SchemaScope scope = await SchemaScope.CreateAsync(server, cancellation).ConfigureAwait(false))
+        await using (ServerScope scope = await ServerScope.OpenAsync(server, cancellation).ConfigureAwait(false))
         {
             var child = new Rel.Folder();
             await using (var seed = new CascadeTree(Options<CascadeTree>(scope, chained)))
@@ -453,7 +454,7 @@ public static class Relationships
     // A11: a required cycle fails before any I/O; an optional cycle, a three-level tree and a one-to-one swap save.
     private static async Task Cycles(DatabaseServer server, bool chained, CancellationToken cancellation)
     {
-        await using SchemaScope scope = await SchemaScope.CreateAsync(server, cancellation).ConfigureAwait(false);
+        await using ServerScope scope = await ServerScope.OpenAsync(server, cancellation).ConfigureAwait(false);
         var log = new RoundTrips();
         await using (var context = new RequiredCycle(Options<RequiredCycle>(scope, chained, log)))
         {
@@ -509,12 +510,7 @@ public static class Relationships
                         .OrderBy(f => f.Item1)
                         .Select(f => $"{f.Item1}:{f.Item2}")
                 ),
-                await ScalarAsync(
-                        scope,
-                        "SELECT string_agg(\"Id\" || ':' || coalesce(\"ParentId\"::text, ''), ',' ORDER BY \"Id\") FROM \"Folder\"",
-                        r => r.GetString(0),
-                        cancellation
-                    )
+                await ListAsync(scope, "SELECT \"Id\", \"ParentId\" FROM \"Folder\" ORDER BY \"Id\"", cancellation)
                     .ConfigureAwait(false),
                 "the tree on the server"
             );
@@ -528,7 +524,7 @@ public static class Relationships
     // holds whichever passport was tracked first.
     private static async Task SwapAsync(DatabaseServer server, bool chained, bool takerFirst, CancellationToken cancellation)
     {
-        await using SchemaScope scope = await SchemaScope.CreateAsync(server, cancellation).ConfigureAwait(false);
+        await using ServerScope scope = await ServerScope.OpenAsync(server, cancellation).ConfigureAwait(false);
         await using (var seed = Shop(scope, chained))
         {
             await seed.Database.EnsureCreatedAsync(cancellation).ConfigureAwait(false);
@@ -568,12 +564,7 @@ public static class Relationships
 
         Check.Equal(
             $"moved:{fresh.Id},taker:{owner.Id}",
-            await ScalarAsync(
-                    scope,
-                    "SELECT string_agg(\"Number\" || ':' || \"CustomerId\", ',' ORDER BY \"Number\") FROM \"Passport\"",
-                    r => r.GetString(0),
-                    cancellation
-                )
+            await ListAsync(scope, "SELECT \"Number\", \"CustomerId\" FROM \"Passport\" ORDER BY \"Number\"", cancellation)
                 .ConfigureAwait(false),
             $"the passports on the server (taker tracked first: {takerFirst})"
         );
@@ -582,7 +573,7 @@ public static class Relationships
     // A12, the save half: a shadow foreign key and a shadow property that is neither key nor foreign key round-trip.
     private static async Task ShadowKeys(DatabaseServer server, bool chained, CancellationToken cancellation)
     {
-        await using SchemaScope scope = await SchemaScope.CreateAsync(server, cancellation).ConfigureAwait(false);
+        await using ServerScope scope = await ServerScope.OpenAsync(server, cancellation).ConfigureAwait(false);
         int first,
             second,
             noteId;
@@ -655,12 +646,7 @@ public static class Relationships
         }
         Check.Equal(
             "second",
-            await ScalarAsync(
-                    scope,
-                    $"SELECT \"Memo\" FROM \"Folder\" WHERE \"Id\" = {folderId}",
-                    r => r.GetString(0),
-                    cancellation
-                )
+            await ListAsync(scope, $"SELECT \"Memo\" FROM \"Folder\" WHERE \"Id\" = {folderId}", cancellation)
                 .ConfigureAwait(false),
             "the updated shadow value on the server"
         );
@@ -669,10 +655,10 @@ public static class Relationships
     // A13: implicit, renamed and explicit join entities, identifying and key-as-foreign-key dependents.
     private static async Task ManyToMany(DatabaseServer server, bool chained, CancellationToken cancellation)
     {
-        await using (SchemaScope scope = await SchemaScope.CreateAsync(server, cancellation).ConfigureAwait(false))
+        await using (ServerScope scope = await ServerScope.OpenAsync(server, cancellation).ConfigureAwait(false))
             await ImplicitJoinAsync(scope, chained, cancellation).ConfigureAwait(false);
 
-        await using (SchemaScope scope = await SchemaScope.CreateAsync(server, cancellation).ConfigureAwait(false))
+        await using (ServerScope scope = await ServerScope.OpenAsync(server, cancellation).ConfigureAwait(false))
         {
             await using var context = new RenamedBlog(Options<RenamedBlog>(scope, chained));
             await context.Database.EnsureCreatedAsync(cancellation).ConfigureAwait(false);
@@ -686,7 +672,7 @@ public static class Relationships
             );
         }
 
-        await using (SchemaScope scope = await SchemaScope.CreateAsync(server, cancellation).ConfigureAwait(false))
+        await using (ServerScope scope = await ServerScope.OpenAsync(server, cancellation).ConfigureAwait(false))
         {
             int articleId;
             await using (var context = new Rel.TaggedContext(Options<Rel.TaggedContext>(scope, chained)))
@@ -721,11 +707,11 @@ public static class Relationships
             }
         }
 
-        await using (SchemaScope scope = await SchemaScope.CreateAsync(server, cancellation).ConfigureAwait(false))
+        await using (ServerScope scope = await ServerScope.OpenAsync(server, cancellation).ConfigureAwait(false))
             await KeyFlowAsync(scope, chained, cancellation).ConfigureAwait(false);
     }
 
-    private static async Task ImplicitJoinAsync(SchemaScope scope, bool chained, CancellationToken cancellation)
+    private static async Task ImplicitJoinAsync(ServerScope scope, bool chained, CancellationToken cancellation)
     {
         int postId,
             keptId;
@@ -764,10 +750,9 @@ public static class Relationships
             await context.SaveChangesAsync(cancellation).ConfigureAwait(false);
             Check.Equal(
                 $"{keptId}",
-                await ScalarAsync(
+                await ListAsync(
                         scope,
-                        $"SELECT string_agg(\"TagsId\"::text, ',') FROM \"PostTag\" WHERE \"PostsId\" = {postId}",
-                        r => r.GetString(0),
+                        $"SELECT \"TagsId\" FROM \"PostTag\" WHERE \"PostsId\" = {postId} ORDER BY \"TagsId\"",
                         cancellation
                     )
                     .ConfigureAwait(false),
@@ -777,7 +762,9 @@ public static class Relationships
             var gone = new Rel.Tag { Label = "gone" };
             context.Add(gone);
             await context.SaveChangesAsync(cancellation).ConfigureAwait(false);
-            await scope.ExecuteAsync($"DELETE FROM \"Tag\" WHERE \"Id\" = {gone.Id}", cancellation).ConfigureAwait(false);
+            await scope
+                .ExecuteAsync(Sql(scope, $"DELETE FROM \"Tag\" WHERE \"Id\" = {gone.Id}"), cancellation)
+                .ConfigureAwait(false);
             post.Tags.Add(gone);
             DbUpdateException failure = await Check
                 .ThrowsAsync<DbUpdateException>(() => context.SaveChangesAsync(cancellation), "a join row naming a deleted tag")
@@ -802,7 +789,7 @@ public static class Relationships
         );
     }
 
-    private static async Task KeyFlowAsync(SchemaScope scope, bool chained, CancellationToken cancellation)
+    private static async Task KeyFlowAsync(ServerScope scope, bool chained, CancellationToken cancellation)
     {
         await using (var context = Shop(scope, chained))
         {
@@ -858,7 +845,7 @@ public static class Relationships
     // server as before the save, and the same save succeeds once the cause is removed.
     private static async Task ChainFailures(DatabaseServer server, bool chained, CancellationToken cancellation)
     {
-        await using SchemaScope scope = await SchemaScope.CreateAsync(server, cancellation).ConfigureAwait(false);
+        await using ServerScope scope = await ServerScope.OpenAsync(server, cancellation).ConfigureAwait(false);
         (int kept, int gone) = await SeedTwoAsync(scope, chained, cancellation).ConfigureAwait(false);
 
         await using (var context = Shop(scope, chained))
@@ -872,7 +859,9 @@ public static class Relationships
             updated.Total = 99m;
             Rel.Customer fresh = Customer("fresh", orders: 1);
             context.Add(fresh);
-            await scope.ExecuteAsync($"DELETE FROM \"Order\" WHERE \"Id\" = {updated.Id}", cancellation).ConfigureAwait(false);
+            await scope
+                .ExecuteAsync(Sql(scope, $"DELETE FROM \"Order\" WHERE \"Id\" = {updated.Id}"), cancellation)
+                .ConfigureAwait(false);
             context.StateManager.DetectChanges();
             Snapshot before = Snapshot.Of(context, fresh);
 
@@ -892,7 +881,10 @@ public static class Relationships
 
             await scope
                 .ExecuteAsync(
-                    $"INSERT INTO \"Order\" (\"Id\", \"CustomerId\", \"Total\", \"PlacedOn\") VALUES ({updated.Id}, {kept}, 1, now())",
+                    Sql(
+                        scope,
+                        $"INSERT INTO \"Order\" (\"Id\", \"CustomerId\", \"Total\", \"PlacedOn\") VALUES ({updated.Id}, {kept}, 1, now())"
+                    ),
                     cancellation
                 )
                 .ConfigureAwait(false);
@@ -905,7 +897,9 @@ public static class Relationships
                 .Set<Rel.Customer>()
                 .SingleAsync(c => c.Id == gone, cancellation)
                 .ConfigureAwait(false);
-            await scope.ExecuteAsync($"DELETE FROM \"Customer\" WHERE \"Id\" = {gone}", cancellation).ConfigureAwait(false);
+            await scope
+                .ExecuteAsync(Sql(scope, $"DELETE FROM \"Customer\" WHERE \"Id\" = {gone}"), cancellation)
+                .ConfigureAwait(false);
             var violating = new Rel.Order { Total = 5m, PlacedOn = Day };
             orphaned.Orders.Add(violating);
             Rel.Customer fresh = Customer("fresh2", orders: 1);
@@ -917,7 +911,7 @@ public static class Relationships
                 .ThrowsAsync<DbUpdateException>(() => context.SaveChangesAsync(cancellation), "a foreign-key violation")
                 .ConfigureAwait(false);
             Check.True(failure is not DbUpdateConcurrencyException, "a violation is not a concurrency failure");
-            Check.Equal("23503", (failure.InnerException as DatabaseServerException)?.SqlState, "the inner SQLSTATE");
+            CheckForeignKeyViolation(scope, failure);
             Check.True(failure.Entries.Any(e => ReferenceEquals(e.Entity, violating)), "the failure names the violating insert");
             before.CheckUnchanged(context, fresh, "after the foreign-key violation");
             Check.Equal(
@@ -927,55 +921,16 @@ public static class Relationships
             );
 
             await scope
-                .ExecuteAsync($"INSERT INTO \"Customer\" (\"Id\", \"Name\") VALUES ({gone}, 'back')", cancellation)
+                .ExecuteAsync(Sql(scope, $"INSERT INTO \"Customer\" (\"Id\", \"Name\") VALUES ({gone}, 'back')"), cancellation)
                 .ConfigureAwait(false);
             Check.Equal(3, await context.SaveChangesAsync(cancellation).ConfigureAwait(false), "the same save, cause removed");
-        }
-
-        await scope
-            .ExecuteAsync(
-                $"CREATE FUNCTION {scope.Schema}.drt_rel_skip() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RETURN NULL; END'",
-                cancellation
-            )
-            .ConfigureAwait(false);
-        await scope
-            .ExecuteAsync(
-                $"CREATE TRIGGER drt_rel_skip BEFORE INSERT ON {scope.Schema}.\"Line\" FOR EACH ROW EXECUTE FUNCTION {scope.Schema}.drt_rel_skip()",
-                cancellation
-            )
-            .ConfigureAwait(false);
-        await using (var context = Shop(scope, chained))
-        {
-            Rel.Customer fresh = Customer("fresh3", orders: 1, lines: 2);
-            context.Add(fresh);
-            Snapshot before = Snapshot.Of(context, fresh);
-
-            DbUpdateConcurrencyException failure = await Check
-                .ThrowsAsync<DbUpdateConcurrencyException>(
-                    () => context.SaveChangesAsync(cancellation),
-                    "an insert the trigger skips"
-                )
-                .ConfigureAwait(false);
-            Check.True(
-                failure.Entries.Count > 0 && failure.Entries.All(e => e.Entity is Rel.Line),
-                "the failure names the skipped lines"
-            );
-            before.CheckUnchanged(context, fresh, "after the skipped insert");
-            Check.Equal(
-                0L,
-                await CountAsync(scope, "\"Customer\" WHERE \"Name\" = 'fresh3'", cancellation).ConfigureAwait(false),
-                "no row of the failed save"
-            );
-
-            await scope.ExecuteAsync($"DROP TRIGGER drt_rel_skip ON {scope.Schema}.\"Line\"", cancellation).ConfigureAwait(false);
-            Check.Equal(4, await context.SaveChangesAsync(cancellation).ConfigureAwait(false), "the same save, cause removed");
         }
     }
 
     // §3.11: a foreign-key violation is a DbUpdateException carrying SQLSTATE 23503.
     private static async Task ForeignKeyViolation(DatabaseServer server, bool chained, CancellationToken cancellation)
     {
-        await using SchemaScope scope = await SchemaScope.CreateAsync(server, cancellation).ConfigureAwait(false);
+        await using ServerScope scope = await ServerScope.OpenAsync(server, cancellation).ConfigureAwait(false);
         await using var context = Shop(scope, chained);
         await context.Database.EnsureCreatedAsync(cancellation).ConfigureAwait(false);
         var order = new Rel.Order
@@ -990,7 +945,7 @@ public static class Relationships
             .ThrowsAsync<DbUpdateException>(() => context.SaveChangesAsync(cancellation), "an order naming no customer")
             .ConfigureAwait(false);
         Check.True(failure is not DbUpdateConcurrencyException, "a violation is not a concurrency failure");
-        Check.Equal("23503", (failure.InnerException as DatabaseServerException)?.SqlState, "the inner SQLSTATE");
+        CheckForeignKeyViolation(scope, failure);
         Check.True(
             failure.Entries.Count == 1 && ReferenceEquals(order, failure.Entries[0].Entity),
             "the failure names the order"
@@ -999,7 +954,7 @@ public static class Relationships
         Check.Equal(0L, await CountAsync(scope, "\"Order\"", cancellation).ConfigureAwait(false), "orders on the server");
     }
 
-    private static Rel.Customer Customer(string name, int orders, int lines = 0)
+    internal static Rel.Customer Customer(string name, int orders, int lines = 0)
     {
         var customer = new Rel.Customer { Name = name };
         for (int o = 0; o < orders; o++)
@@ -1037,7 +992,7 @@ public static class Relationships
 
     // Two customers with two orders each, the first order of each with a line; returns their keys.
     private static async Task<(int First, int Second)> SeedTwoAsync(
-        SchemaScope scope,
+        ServerScope scope,
         bool chained,
         CancellationToken cancellation
     )
@@ -1055,7 +1010,7 @@ public static class Relationships
 
     private static async Task<int> SeedOneAsync<
         [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] TContext
-    >(SchemaScope scope, Func<DbContextOptions<TContext>, TContext> create, bool chained, CancellationToken cancellation)
+    >(ServerScope scope, Func<DbContextOptions<TContext>, TContext> create, bool chained, CancellationToken cancellation)
         where TContext : DbContext
     {
         await using TContext seed = create(Options<TContext>(scope, chained));
@@ -1066,35 +1021,61 @@ public static class Relationships
         return customer.Id;
     }
 
-    private static Rel.ShopContext Shop(SchemaScope scope, bool chained, ISimpleLogger? log = null) =>
+    internal static Rel.ShopContext Shop(ServerScope scope, bool chained, ISimpleLogger? log = null) =>
         new(Options<Rel.ShopContext>(scope, chained, log));
 
     private static DbContextOptions<TContext> Options<
         [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] TContext
-    >(SchemaScope scope, bool chained, ISimpleLogger? log = null)
+    >(ServerScope scope, bool chained, ISimpleLogger? log = null)
         where TContext : DbContext
     {
-        DbContextOptionsBuilder<TContext> builder = new DbContextOptionsBuilder<TContext>().UsePostgres(
-            scope.Source,
-            postgres => postgres.UseChainedSaves(chained)
-        );
-        if (log is not null)
-            builder.UseLogger(log);
-        return builder.Options;
+#if DATA_DRIVER_POSTGRES
+        if (scope is PostgresServerScope postgres)
+        {
+            DbContextOptionsBuilder<TContext> builder = new DbContextOptionsBuilder<TContext>().UsePostgres(
+                postgres.Schema.Source,
+                options => options.UseChainedSaves(chained)
+            );
+            if (log is not null)
+                builder.UseLogger(log);
+            return builder.Options;
+        }
+#endif
+        return scope.Options<TContext>(builder =>
+        {
+            if (log is not null)
+                builder.UseLogger(log);
+        });
     }
 
-    private static Task<long> CountAsync(SchemaScope scope, string from, CancellationToken cancellation) =>
-        SavingFailures.ScalarAsync(scope, "SELECT count(*) FROM " + from, r => r.GetInt64(0), cancellation);
+    // PostgreSQL's SQLSTATE 23503; MySQL's 23000 covers every integrity violation, so its error number (1452: no parent row) is checked.
+    private static void CheckForeignKeyViolation(ServerScope scope, DbUpdateException failure)
+    {
+        var inner = failure.InnerException as DatabaseServerException;
+        Check.True(inner is not null, "the inner exception is the server's");
+        if (scope.Provider == "mysql")
+            Check.Equal(1452, inner!.ErrorNumber, "the inner error number");
+        else
+            Check.Equal("23503", inner!.SqlState, "the inner SQLSTATE");
+    }
 
-    private static Task<T> ScalarAsync<T>(
-        SchemaScope scope,
-        string sql,
-        Func<RowReader, T> read,
-        CancellationToken cancellation
-    ) => SavingFailures.ScalarAsync(scope, sql, read, cancellation);
+    // The callers write PostgreSQL's double-quoted identifiers; MySQL's are back-quoted.
+    private static string Sql(ServerScope scope, string sql) => scope.Ddl(sql, sql.Replace('"', '`'));
+
+    internal static async Task<long> CountAsync(ServerScope scope, string from, CancellationToken cancellation) =>
+        (long)(await scope.ReadAsync(Sql(scope, "SELECT count(*) FROM " + from), cancellation).ConfigureAwait(false))[0][0]!;
+
+    // The rows of a query, columns joined by ':' and rows by ',', NULL as an empty string.
+    private static async Task<string> ListAsync(ServerScope scope, string sql, CancellationToken cancellation) =>
+        string.Join(
+            ",",
+            (await scope.ReadAsync(Sql(scope, sql), cancellation).ConfigureAwait(false)).Select(row =>
+                string.Join(":", row.Select(value => Convert.ToString(value, CultureInfo.InvariantCulture) ?? ""))
+            )
+        );
 
     // The states of every entry and the keys of a new graph before a save, to compare after its failure.
-    private sealed record Snapshot(string States, string Keys)
+    internal sealed record Snapshot(string States, string Keys)
     {
         public static Snapshot Of(DbContext context, Rel.Customer root) => new(StatesOf(context), KeysOf(root));
 

@@ -1,10 +1,10 @@
-#if DATA_DRIVER_POSTGRES
+#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL
 using System.Diagnostics.CodeAnalysis;
 using Darkraise.Data.ChangeTracking;
 using Darkraise.Data.Testing.Query;
 using Rel = Darkraise.Data.Testing.Model.Relationships;
 
-namespace Darkraise.Data.Testing.Behaviour.Postgres;
+namespace Darkraise.Data.Testing.Behaviour.Orm;
 
 // Queries and loads over the relationship model's seeded rows (JoinOracle), each compared with LINQ to Objects over the
 // same rows in memory. The golden SQL of each form is in the core suite's query tests; these rows check what the server
@@ -486,12 +486,7 @@ public static class RelationshipQueries
         }
 
         log = new StatementLog();
-        await using (
-            Rel.ShopContext shop = oracle.Shop(
-                postgres => postgres.UseQuerySplittingBehavior(QuerySplittingBehavior.SplitQuery),
-                log
-            )
-        )
+        await using (Rel.ShopContext shop = oracle.Shop(QuerySplittingBehavior.SplitQuery, log))
         {
             List<Rel.Customer> customers = await Included(shop.Set<Rel.Customer>())
                 .ToListAsync(cancellation)
@@ -501,12 +496,7 @@ public static class RelationshipQueries
         }
 
         log = new StatementLog();
-        await using (
-            Rel.ShopContext shop = oracle.Shop(
-                postgres => postgres.UseQuerySplittingBehavior(QuerySplittingBehavior.SplitQuery),
-                log
-            )
-        )
+        await using (Rel.ShopContext shop = oracle.Shop(QuerySplittingBehavior.SplitQuery, log))
         {
             List<Rel.Customer> customers = await Included(shop.Set<Rel.Customer>())
                 .AsSingleQuery()
