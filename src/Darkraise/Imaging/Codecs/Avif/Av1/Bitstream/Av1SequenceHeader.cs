@@ -14,6 +14,9 @@ namespace Darkraise.Imaging.Codecs.Avif.Av1.Bitstream;
 // inter tools a full header lists left at their defaults.
 internal static class Av1SequenceHeader
 {
+    // enable_intra_edge_filter, which the intra predictors read.
+    internal const bool EnableIntraEdgeFilter = true;
+
     // All-intra mode turns CDEF off by default (av1_cx_iface.c), and its speed features from speed 5 disable both
     // loop restoration filters, which clears enable_restoration.
     internal const bool EnableCdef = false;
@@ -118,7 +121,7 @@ internal static class Av1SequenceHeader
 
         w.WriteBit(false); // use_128x128_superblock
         w.WriteBit(true); // enable_filter_intra
-        w.WriteBit(true); // enable_intra_edge_filter
+        w.WriteBit(EnableIntraEdgeFilter); // enable_intra_edge_filter
         if (!reduced)
         {
             w.WriteBit(true); // enable_interintra_compound

@@ -1,3 +1,4 @@
+using Darkraise.Imaging.Codecs.Avif.Av1.Intra;
 using Darkraise.Imaging.Codecs.Avif.Av1.Transform;
 using Darkraise.IO;
 
@@ -46,4 +47,8 @@ internal sealed record Av1EncodeSettings
 
     // A test seam: every block takes the shape whose largest transform under TX_MODE_LARGEST is this size and type.
     internal (TxSize Size, TxType Type)? ForcedTransform { get; init; }
+
+    // A test seam: every luma block predicts with this mode, coded angle delta (-3 to 3) and filter intra mode
+    // (DC_PRED only).
+    internal (PredictionMode Mode, int AngleDelta, FilterIntraMode? Filter)? ForcedMode { get; init; }
 }

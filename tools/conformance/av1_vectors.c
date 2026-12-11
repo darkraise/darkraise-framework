@@ -49,6 +49,16 @@
  *                   1, 60, 128 and 255 and depths 8, 10 and 12: "in" {"size", "type", "wht", "depth", "pattern", "seed",
  *                   "stride", "qindex", "kind" "fp"|"b"}, "out" {"eob", "qfnv" and "dqfnv" (FNV-1a 64 of the coded
  *                   qcoeffs and dqcoeffs, int32 little endian), "qhead", "dqhead" (their first 8)}
+ *   intra-pred      av1_predict_intra_block on a seeded 160x160 plane (lowbd at 8 bits, highbd at 10 and 12) with the
+ *                   block at row and column 16: "in" {"seed", "depth", "size", "mode", "delta" (coded, -3..3),
+ *                   "filter" (FILTER_INTRA_MODES for none), "bsize", "partition", "mi_row", "mi_col", "mi_rows",
+ *                   "mi_cols", "ss_x", "ss_y", "have_top", "have_left", "wpx", "hpx", "row_off", "col_off",
+ *                   "edge_filter", "edge_type"}; the plane is next(max + 1) row by row after seed(seed); "out" {"fnv"
+ *                   of the w x h prediction (uint16 little endian)}
+ *   intra-edge      "in" {"op": "filter", "sz", "strength", "depth", "seed"} -> {"fnv" of the sz filtered samples};
+ *                   {"op": "upsample", "sz", "depth", "seed"} (p[-1..sz-1] seeded) -> {"fnv" of p[-2..2 sz - 2]};
+ *                   {"op": "choice", "bs0", "bs1", "delta", "type"} -> {"strength" of intra_edge_filter_strength,
+ *                   "upsample" of av1_use_intra_edge_upsample}
  *   optimize-b      av1_optimize_txb on the fp quantisation of a seeded block (as quant), with the coefficient costs
  *                   av1_fill_coeff_costs derives from the default CDFs of the case's qindex: "in" adds "plane",
  *                   "sharpness", "chroma_rd_mult" (use_chroma_trellis_rd_mult), "rdmult" (x->rdmult, av1_compute_rd_mult
@@ -87,6 +97,40 @@
 #include "av1/common/txb_common.h"
 #include "config/av1_rtcd.h"
 #include "config/aom_config.h"
+#include "av1/common/reconintra.h"
+
+/* reconintra.c again under renamed exports, for its file-static intra_edge_filter_strength. */
+#define av1_dr_prediction_z1_c vectors_av1_dr_prediction_z1_c
+#define av1_dr_prediction_z2_c vectors_av1_dr_prediction_z2_c
+#define av1_dr_prediction_z3_c vectors_av1_dr_prediction_z3_c
+#define av1_highbd_dr_prediction_z1_c vectors_av1_highbd_dr_prediction_z1_c
+#define av1_highbd_dr_prediction_z2_c vectors_av1_highbd_dr_prediction_z2_c
+#define av1_highbd_dr_prediction_z3_c vectors_av1_highbd_dr_prediction_z3_c
+#define av1_filter_intra_taps vectors_av1_filter_intra_taps
+#define av1_filter_intra_predictor_c vectors_av1_filter_intra_predictor_c
+#define av1_filter_intra_edge_c vectors_av1_filter_intra_edge_c
+#define av1_upsample_intra_edge_c vectors_av1_upsample_intra_edge_c
+#define av1_highbd_filter_intra_edge_c vectors_av1_highbd_filter_intra_edge_c
+#define av1_highbd_upsample_intra_edge_c vectors_av1_highbd_upsample_intra_edge_c
+#define av1_predict_intra_block vectors_av1_predict_intra_block
+#define av1_predict_intra_block_facade vectors_av1_predict_intra_block_facade
+#define av1_init_intra_predictors vectors_av1_init_intra_predictors
+#include "av1/common/reconintra.c"
+#undef av1_dr_prediction_z1_c
+#undef av1_dr_prediction_z2_c
+#undef av1_dr_prediction_z3_c
+#undef av1_highbd_dr_prediction_z1_c
+#undef av1_highbd_dr_prediction_z2_c
+#undef av1_highbd_dr_prediction_z3_c
+#undef av1_filter_intra_taps
+#undef av1_filter_intra_predictor_c
+#undef av1_filter_intra_edge_c
+#undef av1_upsample_intra_edge_c
+#undef av1_highbd_filter_intra_edge_c
+#undef av1_highbd_upsample_intra_edge_c
+#undef av1_predict_intra_block
+#undef av1_predict_intra_block_facade
+#undef av1_init_intra_predictors
 
 struct AV1_COMP * av1_vectors_compressor(aom_codec_ctx_t * ctx);
 
@@ -1168,6 +1212,208 @@ static void optimize_b(void)
     }
 }
 
+#define INTRA_STRIDE 160
+#define INTRA_ORIGIN 16
+
+static int plane_fits(BLOCK_SIZE bsize, int ss_x, int ss_y, TX_SIZE size)
+{
+    const int pw = AOMMAX(block_size_wide[bsize] >> ss_x, 4);
+    const int ph = AOMMAX(block_size_high[bsize] >> ss_y, 4);
+    return block_size_wide[bsize] <= 64 && block_size_high[bsize] <= 64 && pw >= tx_size_wide[size] &&
+           ph >= tx_size_high[size];
+}
+
+static int vert_ab_allowed(BLOCK_SIZE bsize)
+{
+    return bsize == BLOCK_8X8 || bsize == BLOCK_16X16 || bsize == BLOCK_32X32 || bsize == BLOCK_8X16 ||
+           bsize == BLOCK_16X32 || bsize == BLOCK_32X64;
+}
+
+static void intra_pred_case(int index, TX_SIZE size, int mode, int delta, int filter, int depth)
+{
+    const uint64_t case_seed = (uint64_t)index * 7919u + 17u;
+    seed(case_seed);
+    const int luma = next(3) != 0 || filter != FILTER_INTRA_MODES;
+    int ss_x = 0, ss_y = 0;
+    if (!luma) {
+        const int layout = next(3);
+        ss_x = layout != 2;
+        ss_y = layout == 0;
+        if (!plane_fits(BLOCK_64X64, ss_x, ss_y, size)) ss_x = ss_y = 0;
+    }
+    BLOCK_SIZE bsize;
+    do {
+        bsize = (BLOCK_SIZE)next(BLOCK_SIZES_ALL);
+    } while (bsize == BLOCK_64X128 || bsize == BLOCK_128X64 || bsize == BLOCK_128X128 ||
+             !plane_fits(bsize, ss_x, ss_y, size));
+    const PARTITION_TYPE partition =
+        vert_ab_allowed(bsize) && next(3) == 0 ? (next(2) ? PARTITION_VERT_A : PARTITION_VERT_B) : PARTITION_NONE;
+    const int bw = mi_size_wide[bsize], bh = mi_size_high[bsize];
+    const int mi_row = bh * (int)next(64 / bh * 2), mi_col = bw * (int)next(64 / bw * 2);
+    const int mi_rows = mi_row + 1 + (int)next(2 * bh + 16), mi_cols = mi_col + 1 + (int)next(2 * bw + 16);
+    const int wpx = AOMMAX(block_size_wide[bsize] >> ss_x, 4), hpx = AOMMAX(block_size_high[bsize] >> ss_y, 4);
+    const int txw = tx_size_wide_unit[size], txh = tx_size_high_unit[size];
+    const int col_off = txw * (int)next((wpx >> 2) / txw), row_off = txh * (int)next((hpx >> 2) / txh);
+    const int have_top = (!luma && ss_y && bh < 2) ? mi_row - 1 > 0 : mi_row > 0;
+    const int have_left = (!luma && ss_x && bw < 2) ? mi_col - 1 > 0 : mi_col > 0;
+    const int edge_filter = next(4) != 0;
+    const int above_smooth = next(3) == 0, left_smooth = next(3) == 0;
+    const int edge_type = (have_top && above_smooth) || (have_left && left_smooth);
+
+    MB_MODE_INFO mbmi, above_mbmi, left_mbmi;
+    memset(&mbmi, 0, sizeof(mbmi));
+    mbmi.bsize = bsize;
+    mbmi.partition = partition;
+    mbmi.ref_frame[0] = INTRA_FRAME;
+    mbmi.ref_frame[1] = NONE_FRAME;
+    above_mbmi = mbmi;
+    left_mbmi = mbmi;
+    above_mbmi.mode = above_smooth ? SMOOTH_PRED : DC_PRED;
+    above_mbmi.uv_mode = above_smooth ? UV_SMOOTH_PRED : UV_DC_PRED;
+    left_mbmi.mode = left_smooth ? SMOOTH_PRED : DC_PRED;
+    left_mbmi.uv_mode = left_smooth ? UV_SMOOTH_PRED : UV_DC_PRED;
+    MB_MODE_INFO * mi = &mbmi;
+    MACROBLOCKD xd;
+    memset(&xd, 0, sizeof(xd));
+    YV12_BUFFER_CONFIG buffer;
+    memset(&buffer, 0, sizeof(buffer));
+    buffer.flags = depth > 8 ? YV12_FLAG_HIGHBITDEPTH : 0;
+    xd.cur_buf = &buffer;
+    xd.bd = depth;
+    xd.mi = &mi;
+    const int plane = luma ? 0 : 1;
+    xd.plane[plane].subsampling_x = ss_x;
+    xd.plane[plane].subsampling_y = ss_y;
+    xd.up_available = xd.chroma_up_available = have_top;
+    xd.left_available = xd.chroma_left_available = have_left;
+    xd.above_mbmi = xd.chroma_above_mbmi = have_top ? &above_mbmi : NULL;
+    xd.left_mbmi = xd.chroma_left_mbmi = have_left ? &left_mbmi : NULL;
+    xd.mb_to_top_edge = -(mi_row * 4 * 8);
+    xd.mb_to_left_edge = -(mi_col * 4 * 8);
+    xd.mb_to_bottom_edge = (mi_rows - bh - mi_row) * 4 * 8;
+    xd.mb_to_right_edge = (mi_cols - bw - mi_col) * 4 * 8;
+    xd.tile.mi_row_end = mi_rows;
+    xd.tile.mi_col_end = mi_cols;
+
+    static uint16_t samples[INTRA_STRIDE * INTRA_STRIDE];
+    static uint8_t samples8[INTRA_STRIDE * INTRA_STRIDE];
+    seed(case_seed);
+    for (int i = 0; i < INTRA_STRIDE * INTRA_STRIDE; ++i) {
+        samples[i] = (uint16_t)next((1u << depth));
+        samples8[i] = (uint8_t)samples[i];
+    }
+    const int origin = INTRA_ORIGIN * INTRA_STRIDE + INTRA_ORIGIN;
+    uint8_t * dst = depth > 8 ? CONVERT_TO_BYTEPTR(samples + origin) : samples8 + origin;
+    av1_predict_intra_block(&xd, BLOCK_64X64, edge_filter, wpx, hpx, size, (PREDICTION_MODE)mode, delta * ANGLE_STEP, 0,
+                            (FILTER_INTRA_MODE)filter, dst, INTRA_STRIDE, dst, INTRA_STRIDE, col_off, row_off, plane);
+    uint64_t hash = 0xcbf29ce484222325ull;
+    for (int r = 0; r < tx_size_high[size]; ++r) {
+        for (int c = 0; c < tx_size_wide[size]; ++c) {
+            const int at = origin + r * INTRA_STRIDE + c;
+            hash = fnv_bytes(hash, depth > 8 ? samples[at] : samples8[at], 2);
+        }
+    }
+    printf("%s\n{\"in\": {\"seed\": %" PRIu64 ", \"depth\": %d, \"size\": %d, \"mode\": %d, \"delta\": %d, \"filter\": %d, "
+           "\"bsize\": %d, \"partition\": %d, \"mi_row\": %d, \"mi_col\": %d, \"mi_rows\": %d, \"mi_cols\": %d, "
+           "\"ss_x\": %d, \"ss_y\": %d, \"have_top\": %d, \"have_left\": %d, \"wpx\": %d, \"hpx\": %d, \"row_off\": %d, "
+           "\"col_off\": %d, \"edge_filter\": %d, \"edge_type\": %d}, \"out\": {\"fnv\": \"%016" PRIx64 "\"}}",
+           index ? "," : "", case_seed, depth, size, mode, delta, filter, bsize, partition, mi_row, mi_col, mi_rows,
+           mi_cols, ss_x, ss_y, have_top, have_left, wpx, hpx, row_off, col_off, edge_filter, edge_type, hash);
+}
+
+static void intra_pred(void)
+{
+    av1_init_intra_predictors();
+    int index = 0;
+    for (int s = 0; s < TX_SIZES_ALL; ++s) {
+        for (int mode = 0; mode < INTRA_MODES; ++mode) {
+            const int directional = av1_is_directional_mode((PREDICTION_MODE)mode);
+            for (int delta = directional ? -MAX_ANGLE_DELTA : 0; delta <= (directional ? MAX_ANGLE_DELTA : 0); ++delta) {
+                for (int k = 0; k < 2; ++k) {
+                    intra_pred_case(index, (TX_SIZE)s, mode, delta, FILTER_INTRA_MODES, 8 + 2 * ((index + k) % 3));
+                    ++index;
+                }
+            }
+        }
+        if (tx_size_wide[s] > 32 || tx_size_high[s] > 32) continue;
+        for (int filter = 0; filter < FILTER_INTRA_MODES; ++filter) {
+            for (int depth = 8; depth <= 12; depth += 2) {
+                intra_pred_case(index, (TX_SIZE)s, DC_PRED, 0, filter, depth);
+                ++index;
+            }
+        }
+    }
+}
+
+static void intra_edge(void)
+{
+    int index = 0;
+    static const int sizes[] = { 1, 2, 5, 9, 16, 17, 24, 33, 40, 49, 64, 65, 80, 96, 113, 128, 129 };
+    for (size_t i = 0; i < sizeof(sizes) / sizeof(sizes[0]); ++i) {
+        for (int strength = 0; strength <= 3; ++strength) {
+            for (int depth = 8; depth <= 12; depth += 2, ++index) {
+                const uint64_t case_seed = (uint64_t)index * 104729u + 3u;
+                const int sz = sizes[i];
+                uint16_t p[129];
+                uint8_t p8[129];
+                seed(case_seed);
+                for (int j = 0; j < sz; ++j) p8[j] = (uint8_t)(p[j] = (uint16_t)next(1u << depth));
+                uint64_t hash = 0xcbf29ce484222325ull;
+                if (depth == 8) {
+                    av1_filter_intra_edge_c(p8, sz, strength);
+                    for (int j = 0; j < sz; ++j) hash = fnv_bytes(hash, p8[j], 2);
+                } else {
+                    av1_highbd_filter_intra_edge_c(p, sz, strength);
+                    for (int j = 0; j < sz; ++j) hash = fnv_bytes(hash, p[j], 2);
+                }
+                printf("%s\n{\"in\": {\"op\": \"filter\", \"sz\": %d, \"strength\": %d, \"depth\": %d, \"seed\": %" PRIu64
+                       "}, \"out\": {\"fnv\": \"%016" PRIx64 "\"}}",
+                       index ? "," : "", sz, strength, depth, case_seed, hash);
+            }
+        }
+    }
+    for (int sz = 1; sz <= 16; ++sz) {
+        for (int depth = 8; depth <= 12; depth += 2, ++index) {
+            const uint64_t case_seed = (uint64_t)index * 104729u + 3u;
+            uint16_t buffer[2 + 2 * 16 + 4];
+            uint8_t buffer8[2 + 2 * 16 + 4];
+            seed(case_seed);
+            for (int j = 1; j <= sz + 1; ++j) buffer8[j] = (uint8_t)(buffer[j] = (uint16_t)next(1u << depth));
+            uint64_t hash = 0xcbf29ce484222325ull;
+            if (depth == 8) {
+                av1_upsample_intra_edge_c(buffer8 + 2, sz);
+                for (int j = 0; j <= 2 * sz; ++j) hash = fnv_bytes(hash, buffer8[j], 2);
+            } else {
+                av1_highbd_upsample_intra_edge_c(buffer + 2, sz, depth);
+                for (int j = 0; j <= 2 * sz; ++j) hash = fnv_bytes(hash, buffer[j], 2);
+            }
+            printf(",\n{\"in\": {\"op\": \"upsample\", \"sz\": %d, \"depth\": %d, \"seed\": %" PRIu64
+                   "}, \"out\": {\"fnv\": \"%016" PRIx64 "\"}}",
+                   sz, depth, case_seed, hash);
+        }
+    }
+    static const int bases[] = { 45, 67, 90, 113, 135, 157, 180, 203 };
+    static const int sides[] = { 4, 8, 16, 32, 64 };
+    for (int a = 0; a < 5; ++a) {
+        for (int b = 0; b < 5; ++b) {
+            for (int base = 0; base < 8; ++base) {
+                for (int d = -MAX_ANGLE_DELTA; d <= MAX_ANGLE_DELTA; ++d) {
+                    for (int side = 0; side < 2; ++side) {
+                        const int delta = bases[base] + d * ANGLE_STEP - (side ? 180 : 90);
+                        for (int type = 0; type < 2; ++type) {
+                            printf(",\n{\"in\": {\"op\": \"choice\", \"bs0\": %d, \"bs1\": %d, \"delta\": %d, \"type\": %d}, "
+                                   "\"out\": {\"strength\": %d, \"upsample\": %d}}",
+                                   sides[a], sides[b], delta, type,
+                                   intra_edge_filter_strength(sides[a], sides[b], delta, type),
+                                   av1_use_intra_edge_upsample(sides[a], sides[b], delta, type));
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 int main(int argc, char ** argv)
 {
     static const struct {
@@ -1176,7 +1422,8 @@ int main(int argc, char ** argv)
     } kernels[] = { { "entenc", entenc }, { "obu-header", obu_header }, { "speed-features", speed_features },
                     { "txb", txb }, { "rgb2yuv", rgb2yuv }, { "rd-math", rd_math },
                     { "scan", scan_kernel }, { "fwd-txfm", fwd_txfm }, { "inv-txfm", inv_txfm },
-                    { "quant", quant }, { "optimize-b", optimize_b } };
+                    { "quant", quant }, { "optimize-b", optimize_b },
+                    { "intra-pred", intra_pred }, { "intra-edge", intra_edge } };
     for (size_t i = 0; argc == 2 && i < sizeof(kernels) / sizeof(kernels[0]); ++i) {
         if (strcmp(argv[1], kernels[i].name) == 0) {
             int version = aom_codec_version();
@@ -1187,6 +1434,6 @@ int main(int argc, char ** argv)
             return 0;
         }
     }
-    fprintf(stderr, "usage: av1_vectors entenc|obu-header|speed-features|txb|rgb2yuv|rd-math|scan|fwd-txfm|inv-txfm|quant|optimize-b\n");
+    fprintf(stderr, "usage: av1_vectors entenc|obu-header|speed-features|txb|rgb2yuv|rd-math|scan|fwd-txfm|inv-txfm|quant|optimize-b|intra-pred|intra-edge\n");
     return 2;
 }

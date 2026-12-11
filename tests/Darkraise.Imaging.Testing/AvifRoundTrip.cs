@@ -1,6 +1,7 @@
 using System.Text;
 using Darkraise.Imaging.Codecs.Avif;
 using Darkraise.Imaging.Codecs.Avif.Av1;
+using Darkraise.Imaging.Codecs.Avif.Av1.Intra;
 using Darkraise.Imaging.Codecs.Avif.Av1.Transform;
 
 namespace Darkraise.Imaging.Testing;
@@ -31,7 +32,8 @@ public static class AvifRoundTrip
         int qIndex,
         int bitDepth,
         Func<int, int, int, int> sample,
-        string? transform = null
+        string? transform = null,
+        string? mode = null
     )
     {
         ArgumentNullException.ThrowIfNull(sample);
@@ -79,6 +81,7 @@ public static class AvifRoundTrip
             Layout = coded,
             BitDepth = bitDepth,
             ForcedTransform = transform is null ? null : ParseTransform(transform),
+            ForcedMode = mode is null ? null : ParseMode(mode),
         };
         AvifEncodeResult result = AvifCodec.EncodeForTest(picture, settings, CancellationToken.None);
 
@@ -101,6 +104,22 @@ public static class AvifRoundTrip
         }
 
         return new AvifRoundTripOutput(result.File, y4m.ToArray());
+    }
+
+    // "<PredictionMode>[:<angle delta>]" or "Filter:<FilterIntraMode>".
+    private static (PredictionMode, int, FilterIntraMode?) ParseMode(string mode)
+    {
+        string[] parts = mode.Split(':');
+        if (parts is ["Filter", string name] && Enum.TryParse(name, out FilterIntraMode filter))
+            return (PredictionMode.Dc, 0, filter);
+        if (parts.Length is 1 or 2 && Enum.TryParse(parts[0], out PredictionMode prediction))
+        {
+            int delta = 0;
+            if (parts.Length == 1 || int.TryParse(parts[1], System.Globalization.CultureInfo.InvariantCulture, out delta))
+                return (prediction, delta, null);
+        }
+
+        throw new ArgumentException($"Unknown mode '{mode}'.", nameof(mode));
     }
 
     private static (TxSize, TxType) ParseTransform(string transform)
