@@ -88,6 +88,42 @@ internal static class CoefficientWriter
 
     private static readonly short[] DefaultScan4x4 = [0, 4, 1, 2, 5, 8, 12, 9, 6, 3, 7, 10, 13, 14, 11, 15];
 
+    private static readonly short[] DefaultScan4x8 =
+    [
+        0,
+        8,
+        1,
+        16,
+        9,
+        2,
+        24,
+        17,
+        10,
+        3,
+        25,
+        18,
+        11,
+        4,
+        26,
+        19,
+        12,
+        5,
+        27,
+        20,
+        13,
+        6,
+        28,
+        21,
+        14,
+        7,
+        29,
+        22,
+        15,
+        30,
+        23,
+        31,
+    ];
+
     private static readonly short[] DefaultScan8x8 =
     [
         0,
@@ -157,6 +193,42 @@ internal static class CoefficientWriter
     ];
 
     private static readonly byte[] NzMapContextOffset4x4 = [0, 1, 6, 6, 1, 6, 6, 21, 6, 6, 21, 21, 6, 21, 21, 21];
+
+    private static readonly byte[] NzMapContextOffset4x8 =
+    [
+        0,
+        11,
+        6,
+        6,
+        21,
+        21,
+        21,
+        21,
+        11,
+        11,
+        6,
+        21,
+        21,
+        21,
+        21,
+        21,
+        11,
+        11,
+        21,
+        21,
+        21,
+        21,
+        21,
+        21,
+        11,
+        11,
+        21,
+        21,
+        21,
+        21,
+        21,
+        21,
+    ];
 
     private static readonly byte[] NzMapContextOffset8x8 =
     [
@@ -286,6 +358,7 @@ internal static class CoefficientWriter
         {
             (TxSize.Tx4x4, TxType.DctDct) => DefaultScan4x4,
             (TxSize.Tx8x8, TxType.DctDct) => DefaultScan8x8,
+            (TxSize.Tx4x8, TxType.DctDct) => DefaultScan4x8,
             _ => throw new NotSupportedException($"The AV1 encoder does not code {txSize} {txType} yet."),
         };
 
@@ -547,6 +620,7 @@ internal static class CoefficientWriter
             {
                 TxSize.Tx4x4 => NzMapContextOffset4x4[index],
                 TxSize.Tx8x8 => NzMapContextOffset8x8[index],
+                TxSize.Tx4x8 => NzMapContextOffset4x8[index],
                 _ => throw new NotSupportedException($"The AV1 encoder does not code {txSize} yet."),
             };
     }

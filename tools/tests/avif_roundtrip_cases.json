@@ -2,5 +2,16 @@
   {"id": "skeleton-gray-64x64", "width": 64, "height": 64, "layout": "mono", "qindex": 128},
   {"id": "skeleton-420-64x48", "width": 64, "height": 48, "layout": "420", "qindex": 128},
   {"id": "skeleton-444-1x1", "width": 1, "height": 1, "layout": "444", "qindex": 128},
-  {"id": "skeleton-420-65x33", "width": 65, "height": 33, "layout": "420", "qindex": 128}
+  {"id": "skeleton-420-65x33", "width": 65, "height": 33, "layout": "420", "qindex": 128},
+  {"id": "layout-422-8", "width": 70, "height": 38, "layout": "422", "qindex": 128, "depth": 8},
+  {"id": "layout-422-10", "width": 67, "height": 41, "layout": "422", "qindex": 90, "depth": 10},
+  {"id": "layout-422-12", "width": 72, "height": 40, "layout": "422", "qindex": 200, "depth": 12},
+  {"id": "layout-444-8", "width": 66, "height": 34, "layout": "444", "qindex": 60, "depth": 8},
+  {"id": "layout-444-10", "width": 40, "height": 72, "layout": "444", "qindex": 128, "depth": 10},
+  {"id": "layout-444-12", "width": 33, "height": 17, "layout": "444", "qindex": 30, "depth": 12},
+  {"id": "layout-mono-8", "width": 130, "height": 9, "layout": "mono", "qindex": 200, "depth": 8},
+  {"id": "layout-mono-10", "width": 64, "height": 66, "layout": "mono", "qindex": 128, "depth": 10},
+  {"id": "layout-mono-12", "width": 9, "height": 130, "layout": "mono", "qindex": 1, "depth": 12},
+  {"id": "layout-420-10", "width": 65, "height": 33, "layout": "420", "qindex": 128, "depth": 10},
+  {"id": "layout-420-12", "width": 48, "height": 64, "layout": "420", "qindex": 255, "depth": 12}
 ]

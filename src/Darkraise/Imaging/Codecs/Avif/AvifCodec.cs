@@ -119,8 +119,7 @@ public sealed class AvifCodec : IImageCodec
         output.Write(result.File);
     }
 
-    // Gray8 input is coded as it is, until colour input arrives; neither alpha nor metadata is written yet, and a
-    // second frame is refused.
+    // Neither alpha nor metadata is written yet, and a second frame is refused.
     internal static AvifEncodeResult EncodeForTest(
         IEnumerable<EncodeFrame> frames,
         AvifEncoderOptions options,
@@ -136,25 +135,11 @@ public sealed class AvifCodec : IImageCodec
         if (Array.IndexOf(Encoded, buffer.Format) < 0)
             throw new ArgumentException($"AVIF encodes {string.Join(", ", Encoded)}, not {buffer.Format}.", nameof(frames));
         cancellationToken.ThrowIfCancellationRequested();
-        if (buffer.Format != PixelFormat.Gray8)
-            throw new NotSupportedException($"The AVIF encoder does not convert {buffer.Format} input yet.");
         if (frame.MoveNext())
             throw new NotSupportedException("AVIF sequences are not encoded yet.");
 
-        var y = new Av1Plane(buffer.Width, buffer.Height, 8);
-        for (int row = 0; row < buffer.Height; row++)
-        {
-            ReadOnlySpan<byte> source = buffer.GetRow(0, row);
-            Span<ushort> target = y.Samples.AsSpan(row * buffer.Width, buffer.Width);
-            for (int x = 0; x < buffer.Width; x++)
-                target[x] = source[x];
-        }
-
-        return EncodeForTest(
-            new Av1Picture(y, null, null, Av1ChromaLayout.Mono),
-            Settings(buffer.Format, options),
-            cancellationToken
-        );
+        (Av1Picture colour, _, Av1EncodeSettings settings) = AvifColourInput.ToPicture(buffer, options);
+        return EncodeForTest(colour, settings, cancellationToken);
     }
 
     // Codes a picture already in the coded layout: the seam the round-trip host and the AV1 tests drive.
@@ -189,27 +174,28 @@ public sealed class AvifCodec : IImageCodec
     // The base qindex every encode uses until quality mapping replaces it.
     internal const int SkeletonQIndex = 128;
 
-    // The coding choices spec section 6.2 fixes for an input format and options; with no ICC profile the nclx box names
-    // BT.709 primaries and the sRGB transfer.
+    // The coding choices spec section 6.2 fixes for an input format and options: 8-bit input codes 8 bits whatever
+    // BitDepth says, and the identity matrix codes 4:4:4 (libavif refuses it subsampled). With no ICC profile the nclx
+    // box names BT.709 primaries and the sRGB transfer.
     internal static Av1EncodeSettings Settings(PixelFormat format, AvifEncoderOptions options)
     {
         bool gray = format.ColorModel == ColorModel.Gray;
         bool wide = format.SampleType == SampleType.UInt16;
+        AvifMatrix matrix = options.Lossless && !gray ? AvifMatrix.Identity : options.Matrix;
         Av1ChromaLayout layout =
             gray ? Av1ChromaLayout.Mono
-            : options.Lossless ? Av1ChromaLayout.Y444
+            : options.Lossless || matrix == AvifMatrix.Identity ? Av1ChromaLayout.Y444
             : options.Subsampling switch
             {
                 ChromaSubsampling.Y420 => Av1ChromaLayout.Y420,
                 ChromaSubsampling.Y422 => Av1ChromaLayout.Y422,
                 _ => Av1ChromaLayout.Y444,
             };
-        AvifMatrix matrix = options.Lossless && !gray ? AvifMatrix.Identity : options.Matrix;
         return new Av1EncodeSettings
         {
             BaseQIndex = SkeletonQIndex,
             Speed = options.Speed,
-            BitDepth = options.BitDepth ?? (wide ? 10 : 8),
+            BitDepth = wide ? options.BitDepth ?? 10 : 8,
             Layout = layout,
             Lossless = options.Lossless,
             StillPicture = true,

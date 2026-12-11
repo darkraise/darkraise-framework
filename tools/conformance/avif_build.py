@@ -34,7 +34,7 @@ LIBRARIES = ("libavif.a", "libaom.a", "libdav1d.a")
 # trees (internal headers, config/aom_config.h, the generated RTCD headers).
 TOOLS = {
     "avif_reference": {"source": "avif_reference.c", "libraries": LIBRARIES, "internals": False},
-    "av1_vectors": {"source": "av1_vectors.c", "libraries": ("libaom.a",), "internals": True},
+    "av1_vectors": {"source": "av1_vectors.c", "libraries": LIBRARIES, "internals": True},
 }
 
 
