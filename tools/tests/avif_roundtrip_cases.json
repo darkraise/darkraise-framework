@@ -1,1 +1,6 @@
-[]
+[
+  {"id": "skeleton-gray-64x64", "width": 64, "height": 64, "layout": "mono", "qindex": 128},
+  {"id": "skeleton-420-64x48", "width": 64, "height": 48, "layout": "420", "qindex": 128},
+  {"id": "skeleton-444-1x1", "width": 1, "height": 1, "layout": "444", "qindex": 128},
+  {"id": "skeleton-420-65x33", "width": 65, "height": 33, "layout": "420", "qindex": 128}
+]

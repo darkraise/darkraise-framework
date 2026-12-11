@@ -1,4 +1,16 @@
+using Darkraise.IO;
+
 namespace Darkraise.Imaging.Codecs.Avif.Av1;
+
+// One plane of samples, row-major with stride Width, at every depth; allocated through AllocationHook so Serving's
+// measure sees it.
+internal sealed record Av1Plane(int Width, int Height, int BitDepth)
+{
+    public ushort[] Samples { get; } = AllocationHook.Allocate<ushort>((long)Width * Height);
+}
+
+// A picture as the AV1 encoder takes and reconstructs it: U and V are null for Mono.
+internal sealed record Av1Picture(Av1Plane Y, Av1Plane? U, Av1Plane? V, Av1ChromaLayout Layout);
 
 internal enum Av1ChromaLayout
 {

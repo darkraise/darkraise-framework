@@ -132,9 +132,7 @@ class AvifToolsTests(unittest.TestCase):
                     and case["in"]["cq"] == 10}
         self.assertNotEqual(fields(6), fields(9))
 
-    def test_roundtrip_runner_with_no_cases(self):
-        with open(os.path.join(HERE, "avif_roundtrip_cases.json"), encoding="utf-8") as f:
-            self.assertEqual([], json.load(f))
+    def test_roundtrip_runner_writes_cases(self):
         result = subprocess.run([sys.executable, "-m", "unittest", "tools.tests.test_avif_roundtrip"],
                                 capture_output=True, text=True, timeout=600, cwd=ROOT)
         self.assertEqual(0, result.returncode, result.stderr)
@@ -144,12 +142,15 @@ class AvifToolsTests(unittest.TestCase):
             host = test_avif_roundtrip.build_host(os.path.join(work, "host"))
             cases = os.path.join(work, "cases.json")
             with open(cases, "w", encoding="utf-8") as f:
-                json.dump([{"id": "first"}, {"id": "second"}], f)
+                json.dump([{"id": "first", "width": 9, "height": 7, "layout": "mono", "qindex": 128},
+                           {"id": "second", "width": 16, "height": 8, "layout": "420", "qindex": 60}], f)
             result = subprocess.run(host + ["--cases", cases, "--out", os.path.join(work, "out")],
                                     capture_output=True, text=True, timeout=600)
+            written = sorted(os.listdir(os.path.join(work, "out")))
         self.assertEqual(0, result.returncode, result.stderr)
-        self.assertEqual([{"id": "first", "status": "NotBuilt"}, {"id": "second", "status": "NotBuilt"}],
+        self.assertEqual([{"id": "first", "status": "Written"}, {"id": "second", "status": "Written"}],
                          [json.loads(line) for line in result.stdout.splitlines()])
+        self.assertEqual(["first.avif", "first.y4m", "second.avif", "second.y4m"], written)
 
 
 if __name__ == "__main__":

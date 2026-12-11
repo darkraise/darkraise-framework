@@ -1,0 +1,117 @@
+// Origin: https://aomedia.googlesource.com/aom/+/refs/tags/v3.14.1 av1/encoder/bitstream.c
+// Version: libaom 3.14.1, ported to C#.
+// Licence: BSD 2-Clause with the Alliance for Open Media Patent License 1.0 (THIRD-PARTY-NOTICES.md).
+// Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
+// and public NuGet distribution.
+
+using Darkraise.Imaging.Primitives;
+
+namespace Darkraise.Imaging.Codecs.Avif.Av1.Bitstream;
+
+// The OBU_FRAME of a shown key frame (write_uncompressed_header_obu and the single tile group): no superres, no
+// screen content tools, CDF adaptation on and no frame-end update, no segmentation or delta q, loop filter levels 0,
+// CDEF and restoration off by the sequence header, TX_MODE_LARGEST and the full transform set.
+internal static class FrameHeaderWriter
+{
+    private const int OrderHintBits = 7;
+    private const int MaxTileWidth = 4096;
+    private const int MaxTileArea = 4096 * 2304;
+    private const int MaxTileRows = 64;
+    private const int MaxTileCols = 64;
+
+    internal static byte[] WriteFrameObu(Av1EncodeSettings settings, SizeI size, int baseQIndex, ReadOnlySpan<byte> tileData)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        if (baseQIndex is < 1 or > 255)
+            throw new ArgumentOutOfRangeException(
+                nameof(baseQIndex),
+                baseQIndex,
+                "A lossy key frame has a base_q_idx of 1 to 255."
+            );
+        bool reduced = settings.StillPicture;
+        int miCols = MiUnits(size.Width);
+        int miRows = MiUnits(size.Height);
+
+        var w = new BitWriter();
+        if (!reduced)
+        {
+            w.WriteBit(false); // show_existing_frame
+            w.WriteLiteral(0, 2); // frame_type: KEY_FRAME
+            w.WriteBit(true); // show_frame
+        }
+
+        w.WriteBit(false); // disable_cdf_update
+        w.WriteBit(false); // allow_screen_content_tools (seq_force_screen_content_tools is SELECT)
+        if (!reduced)
+        {
+            w.WriteBit(false); // frame_size_override_flag
+            w.WriteLiteral(0, OrderHintBits); // order_hint
+        }
+
+        w.WriteBit(false); // render_and_frame_size_different
+        if (!reduced)
+            w.WriteBit(true); // disable_frame_end_update_cdf
+
+        WriteTileInfo(w, miCols, miRows);
+
+        w.WriteLiteral(baseQIndex, 8);
+        w.WriteBit(false); // DeltaQYDc delta_coded
+        if (settings.Layout != Av1ChromaLayout.Mono)
+        {
+            w.WriteBit(false); // DeltaQUDc delta_coded (separate_uv_delta_q is 0)
+            w.WriteBit(false); // DeltaQUAc delta_coded
+        }
+
+        w.WriteBit(false); // using_qmatrix
+        w.WriteBit(false); // segmentation_enabled
+        w.WriteBit(false); // delta_q_present
+        w.WriteLiteral(0, 6); // loop_filter_level[0]
+        w.WriteLiteral(0, 6); // loop_filter_level[1]
+        w.WriteLiteral(0, 3); // loop_filter_sharpness
+        w.WriteBit(false); // loop_filter_delta_enabled
+        w.WriteBit(false); // tx_mode_select: TX_MODE_LARGEST
+        w.WriteBit(false); // reduced_tx_set
+
+        // byte_alignment, then the tile group of one tile, whose data carries no size.
+        byte[] header = w.ToArray();
+        var payload = new byte[header.Length + tileData.Length];
+        header.CopyTo(payload, 0);
+        tileData.CopyTo(payload.AsSpan(header.Length));
+        return ObuWriter.Write(ObuType.Frame, payload);
+    }
+
+    // MiCols and MiRows: the frame in 4x4 units, rounded up to 8x8.
+    internal static int MiUnits(int pixels) => 2 * ((pixels + 7) >> 3);
+
+    // tile_info with uniform spacing at the fewest tiles; a frame that needs more than one tile is refused.
+    private static void WriteTileInfo(BitWriter w, int miCols, int miRows)
+    {
+        int sbCols = (miCols + 15) >> 4;
+        int sbRows = (miRows + 15) >> 4;
+        const int sbShift = 4;
+        int maxTileWidthSb = MaxTileWidth >> (sbShift + 2);
+        int maxTileAreaSb = MaxTileArea >> (2 * (sbShift + 2));
+        int minLog2TileCols = TileLog2(maxTileWidthSb, sbCols);
+        int maxLog2TileCols = TileLog2(1, Math.Min(sbCols, MaxTileCols));
+        int maxLog2TileRows = TileLog2(1, Math.Min(sbRows, MaxTileRows));
+        int minLog2Tiles = Math.Max(minLog2TileCols, TileLog2(maxTileAreaSb, sbRows * sbCols));
+        int tileColsLog2 = minLog2TileCols;
+        int tileRowsLog2 = Math.Max(minLog2Tiles - tileColsLog2, 0);
+        if (tileColsLog2 > 0 || tileRowsLog2 > 0)
+            throw new NotSupportedException("The AV1 encoder does not write frames of more than one tile yet.");
+
+        w.WriteBit(true); // uniform_tile_spacing_flag
+        if (tileColsLog2 < maxLog2TileCols)
+            w.WriteBit(false); // increment_tile_cols_log2
+        if (tileRowsLog2 < maxLog2TileRows)
+            w.WriteBit(false); // increment_tile_rows_log2
+    }
+
+    private static int TileLog2(int blockSize, int target)
+    {
+        int k = 0;
+        while ((blockSize << k) < target)
+            k++;
+        return k;
+    }
+}

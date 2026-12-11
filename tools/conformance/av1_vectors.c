@@ -13,6 +13,10 @@
  *   obu-header      aom_codec_get_global_headers after one frame (the sequence header OBU, header included) for a
  *                   grid of sizes, depths, layouts, ranges, CICP values, still/sequence and speeds 6 and 9
  *   speed-features  the all-intra speed-feature fields after one frame at speeds 6 and 9, sizes and quantizers
+ *   txb             av1_write_coeffs_txb on seeded TX_8X8 DCT_DCT blocks of an intra DC_PRED block, luma or chroma,
+ *                   with the default CDFs of a seeded base_qindex: "in" {"qindex", "plane", "skip_ctx", "dc_sign_ctx",
+ *                   "eob", "coeffs" (64, libaom's column-major order)}, "out" {"bytes" after aom_stop_encode in hex,
+ *                   "entropy_ctx" av1_get_txb_entropy_context}
  *
  * Every encoder is all-intra, one thread, end usage Q, tune=psnr, palette and intra block copy off, as
  * avif_reference drives libaom through libavif. av1_vectors_compressor is the accessor avif_build.py adds to
@@ -26,7 +30,11 @@
 #include "aom/aom_encoder.h"
 #include "aom/aomcx.h"
 #include "aom_dsp/bitwriter.h"
+#include "av1/common/entropy.h"
+#include "av1/common/entropymode.h"
+#include "av1/common/scan.h"
 #include "av1/encoder/encoder.h"
+#include "av1/encoder/encodetxb.h"
 #include "config/aom_config.h"
 
 struct AV1_COMP * av1_vectors_compressor(aom_codec_ctx_t * ctx);
@@ -393,12 +401,105 @@ static void speed_features(void)
     }
 }
 
+/* ---- txb ---- */
+
+static int txb_level(void)
+{
+    int r = (int)next(100);
+    if (r < 40) return 0;
+    if (r < 70) return 1;
+    if (r < 85) return 2;
+    if (r < 95) return 3 + (int)next(12);
+    return 15 + (int)next(3000);
+}
+
+static void txb_case(int index)
+{
+    static AV1_COMMON cm;
+    static FRAME_CONTEXT fc;
+    static MACROBLOCK x;
+    static CB_COEFF_BUFFER cb;
+    static tran_low_t tcoeff[64];
+    static uint16_t eobs[1];
+    static uint8_t entropy[1];
+    memset(&cm, 0, sizeof(cm));
+    memset(&fc, 0, sizeof(fc));
+    memset(&x, 0, sizeof(x));
+    memset(&cb, 0, sizeof(cb));
+    memset(tcoeff, 0, sizeof(tcoeff));
+    seed(5000 + (uint64_t)index);
+    const int qindex = 1 + (int)next(255);
+    const int plane = (int)next(2);
+    const int skip_ctx = plane == 0 ? (int)next(7) : 7 + (int)next(6);
+    const int dc_sign_ctx = (int)next(3);
+    cm.fc = &fc;
+    cm.quant_params.base_qindex = qindex;
+    av1_init_mode_probs(&fc);
+    av1_default_coef_probs(&cm);
+
+    MB_MODE_INFO mbmi;
+    memset(&mbmi, 0, sizeof(mbmi));
+    mbmi.mode = DC_PRED;
+    mbmi.uv_mode = UV_DC_PRED;
+    mbmi.ref_frame[0] = INTRA_FRAME;
+    mbmi.ref_frame[1] = NONE_FRAME;
+    mbmi.bsize = BLOCK_8X8;
+    mbmi.tx_size = TX_8X8;
+    MB_MODE_INFO * mi = &mbmi;
+    TX_TYPE tx_type_map[1] = { DCT_DCT };
+    MB_MODE_INFO_EXT_FRAME ext;
+    memset(&ext, 0, sizeof(ext));
+    x.e_mbd.mi = &mi;
+    x.e_mbd.tile_ctx = &fc;
+    x.e_mbd.tx_type_map = tx_type_map;
+    x.e_mbd.tx_type_map_stride = 1;
+    x.cb_coef_buff = &cb;
+    x.mbmi_ext_frame = &ext;
+    cb.tcoeff[plane] = tcoeff;
+    cb.eobs[plane] = eobs;
+    cb.entropy_ctx[plane] = entropy;
+
+    const SCAN_ORDER * scan_order = get_scan(TX_8X8, DCT_DCT);
+    const int eob = index % 8 == 0 ? 0 : 1 + (int)next(64);
+    for (int c = 0; c < eob; ++c) {
+        int level = txb_level();
+        if (c == eob - 1 && level == 0) level = 1 + (int)next(4);
+        tcoeff[scan_order->scan[c]] = next(2) ? -level : level;
+    }
+    eobs[0] = (uint16_t)eob;
+    entropy[0] = (uint8_t)(skip_ctx | (dc_sign_ctx << DC_SIGN_CTX_SHIFT));
+
+    uint8_t buffer[8192];
+    aom_writer writer;
+    memset(&writer, 0, sizeof(writer));
+    writer.allow_update_cdf = 1;
+    aom_start_encode(&writer, buffer);
+    av1_write_coeffs_txb(&cm, &x, &writer, 0, 0, plane, 0, TX_8X8);
+    if (aom_stop_encode(&writer) < 0) {
+        fprintf(stderr, "av1_vectors: aom_stop_encode failed in txb case %d\n", index);
+        exit(1);
+    }
+    printf(index ? ",\n{\"in\": " : "\n{\"in\": ");
+    printf("{\"qindex\": %d, \"plane\": %d, \"skip_ctx\": %d, \"dc_sign_ctx\": %d, \"eob\": %d, \"coeffs\": [", qindex,
+           plane, skip_ctx, dc_sign_ctx, eob);
+    for (int i = 0; i < 64; ++i) printf(i ? ", %d" : "%d", (int)tcoeff[i]);
+    printf("]}, \"out\": {\"bytes\": ");
+    print_hex(buffer, writer.pos);
+    printf(", \"entropy_ctx\": %d}}", av1_get_txb_entropy_context(tcoeff, scan_order, eob));
+}
+
+static void txb(void)
+{
+    for (int i = 0; i < 64; ++i) txb_case(i);
+}
+
 int main(int argc, char ** argv)
 {
     static const struct {
         const char * name;
         void (*run)(void);
-    } kernels[] = { { "entenc", entenc }, { "obu-header", obu_header }, { "speed-features", speed_features } };
+    } kernels[] = { { "entenc", entenc }, { "obu-header", obu_header }, { "speed-features", speed_features },
+                    { "txb", txb } };
     for (size_t i = 0; argc == 2 && i < sizeof(kernels) / sizeof(kernels[0]); ++i) {
         if (strcmp(argv[1], kernels[i].name) == 0) {
             int version = aom_codec_version();
@@ -409,6 +510,6 @@ int main(int argc, char ** argv)
             return 0;
         }
     }
-    fprintf(stderr, "usage: av1_vectors entenc|obu-header|speed-features\n");
+    fprintf(stderr, "usage: av1_vectors entenc|obu-header|speed-features|txb\n");
     return 2;
 }
