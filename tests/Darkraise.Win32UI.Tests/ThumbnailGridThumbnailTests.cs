@@ -300,6 +300,26 @@ public sealed class ThumbnailGridThumbnailTests : IDisposable
     }
 
     [Fact]
+    public void RefreshText_ReadsEachCellsLabelAndDetailAgain_AndKeepsItsThumbnail()
+    {
+        string detail = "old";
+        var loader = new RecordingThumbnailLoader();
+        var grid = GridWith(loader, 2);
+        grid.View = ThumbnailGridView.List;
+        grid.ItemDetail = index => $"{detail} {index}";
+        Settle(grid, _clock);
+
+        detail = "new";
+        int before = grid.InvalidateCountForTest;
+        grid.RefreshText();
+
+        Assert.True(grid.InvalidateCountForTest > before);
+        Assert.All(loader.Calls, c => Assert.False(c.Token.IsCancellationRequested));
+        Assert.Contains("new 1", Settle(grid, _clock).Texts.Select(t => t.Text));
+        Assert.Equal([0, 1], loader.Calls.Select(c => c.Index));
+    }
+
+    [Fact]
     public void WithoutALoader_EveryWellStaysEmpty()
     {
         var grid = MakeGrid(10);
