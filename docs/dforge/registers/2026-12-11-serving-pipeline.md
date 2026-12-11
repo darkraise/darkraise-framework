@@ -5,11 +5,11 @@
 
 | # | Item | Assigned | Acceptance | State | Note |
 |---|---|---|---|---|---|
-| 1 | R33 serving pipeline: decode, orient, resize (fit, cover, exact), colour, encode to several outputs from one decode, first frame or animated, under a memory budget and cancellation, scaled decode where the format allows | docs/dforge/specs/2026-12-11-serving-pipeline-design.md | A1-A18, A33-A36 | doing | - |
-| 2 | R25 AVIF encode via an AV1 intra encoder ported from libaom: stills and sequences, 8/10/12-bit, 4:0:0 to 4:4:4, alpha, lossless, ICC/CICP, EXIF and XMP items | docs/dforge/specs/2026-12-11-serving-pipeline-design.md | A19-A25, A32 | doing | - |
-| 3 | Untrusted input (R2, R3, gate 7): header caps and budget refuse before allocating, cancellation, FileFormatException only, serving and avif-encode fuzz targets with campaigns | docs/dforge/specs/2026-12-11-serving-pipeline-design.md | A6-A8, A10, A11, A26, A33 | doing | - |
-| 4 | R5, R58, R7, R6, R1: serving and avif-encode corpora, NativeAOT checks, README sections, origin headers and notices, layering and portability | docs/dforge/specs/2026-12-11-serving-pipeline-design.md | A2, A19, A24, A27, A29-A31 | doing | - |
-| 5 | R4 benchmark rows recorded: serve.jpeg.tiers, avif.encode.s6, avif.encode.s9 | docs/dforge/specs/2026-12-11-serving-pipeline-design.md | A28 | doing | - |
+| 1 | R33 serving pipeline: decode, orient, resize (fit, cover, exact), colour, encode to several outputs from one decode, first frame or animated, under a memory budget and cancellation, scaled decode where the format allows | docs/dforge/plans/2026-12-11-serving-pipeline.md | A1-A18, A33-A36 | planned | - |
+| 2 | R25 AVIF encode via an AV1 intra encoder ported from libaom: stills and sequences, 8/10/12-bit, 4:0:0 to 4:4:4, alpha, lossless, ICC/CICP, EXIF and XMP items | docs/dforge/plans/2026-12-11-serving-pipeline.md | A19-A25, A32 | planned | - |
+| 3 | Untrusted input (R2, R3, gate 7): header caps and budget refuse before allocating, cancellation, FileFormatException only, serving and avif-encode fuzz targets with campaigns | docs/dforge/plans/2026-12-11-serving-pipeline.md | A6-A8, A10, A11, A26, A33 | planned | - |
+| 4 | R5, R58, R7, R6, R1: serving and avif-encode corpora, NativeAOT checks, README sections, origin headers and notices, layering and portability | docs/dforge/plans/2026-12-11-serving-pipeline.md | A2, A19, A24, A27, A29-A31 | planned | - |
+| 5 | R4 benchmark rows recorded: serve.jpeg.tiers, avif.encode.s6, avif.encode.s9 | docs/dforge/plans/2026-12-11-serving-pipeline.md | A28 | planned | - |
 | 6 | The 2x speed gate for serve.jpeg.tiers and the avif.encode rows | - | - | deferred | Decision 12: judged at M13 Performance budget met |
 | 7 | AVIF decode | - | - | deferred | M8 epic #1 (R24); AvifCodec is encode-only |
 | 8 | A process-wide memory budget shared by concurrent serves | - | - | deferred | Decision 3 |
