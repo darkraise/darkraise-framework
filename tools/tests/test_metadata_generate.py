@@ -106,7 +106,8 @@ class CommittedCorpus(unittest.TestCase):
     def test_format_is_registered(self):
         command = [sys.executable, os.path.join(CONFORMANCE, "generate.py"), "metadata", "--tools"]
         result = subprocess.run(command, capture_output=True, text=True, timeout=60)
-        self.assertEqual((0, "cc=gcc python3 curl git-lfs perl\n"), (result.returncode, result.stdout))
+        self.assertEqual((0, "cc=gcc python3 curl git-lfs perl perl:IO::Uncompress::Brotli=libio-compress-brotli-perl\n"),
+                         (result.returncode, result.stdout))
 
 
 class RewriteCorpus(unittest.TestCase):
@@ -171,7 +172,19 @@ class ToolCache(unittest.TestCase):
             cache = os.path.join(work, "absent", "darkraise-conformance")
             with mock.patch.dict(os.environ, {"DARKRAISE_CONFORMANCE_CACHE": cache}), \
                     mock.patch.object(generate, "fetch", return_value="archive"), \
-                    mock.patch.object(generate, "unpack_library", side_effect=unpack):
+                    mock.patch.object(generate, "unpack_library", side_effect=unpack), \
+                    mock.patch.object(generate, "check_exiftool_perl"):
                 commands = generate.metadata_tools("exiftool")
             self.assertEqual("perl", commands["exiftool"][0])
             self.assertTrue(os.path.isfile(commands["exiftool"][1]))
+
+    def test_metadata_tools_refuses_a_perl_without_brotli(self):
+        """Without IO::Uncompress::Brotli ExifTool reads no brob box, so a generation would differ silently."""
+        from unittest import mock
+        sys.path.insert(0, CONFORMANCE)
+        import generate
+
+        missing = subprocess.CompletedProcess([], 2, b"", b"Can't locate IO/Uncompress/Brotli.pm")
+        with mock.patch.object(generate.subprocess, "run", return_value=missing):
+            with self.assertRaisesRegex(generate.GenerateError, "IO::Uncompress::Brotli"):
+                generate.metadata_tools("exiftool")
