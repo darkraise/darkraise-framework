@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """Proves one data provider of two: the data test app published with -p:DataDrivers=postgres holds no type of
-Darkraise.Data.Drivers.MySql, and with -p:DataDrivers=mysql none of Darkraise.Data.Drivers.Postgres or
-Darkraise.Data.Providers.Postgres.
+Darkraise.Data.Drivers.MySql or Darkraise.Data.Providers.MySql, and with -p:DataDrivers=mysql none of
+Darkraise.Data.Drivers.Postgres or Darkraise.Data.Providers.Postgres.
 
 ILC writes every compiled symbol's mangled name into the map file (IlcGenerateMapFile), with the namespace's dots
 turned into underscores. One matcher per namespace reads every map: the default build's map must hold each matcher's
-control (PostgresSource, PostgresProvider, MySqlSource), else a renamed mangling would let the check pass vacuously;
-each single-provider build's map must hold its own driver's control, else an empty or stale map would pass, and nothing
-of the namespaces it leaves out; the default binary must be larger than each.
+control (PostgresSource, PostgresProvider, MySqlSource, MySqlProvider), else a renamed mangling would let the check
+pass vacuously and a default build missing one provider would pass; each single-provider build's map must hold its own
+driver's control, else an empty or stale map would pass, and nothing of the namespaces it leaves out; the default
+binary must be larger than each.
 
     python3 tools/data/map_check.py --default <map> --default-binary <file> --postgres <map> --postgres-binary <file>
         --mysql <map> --mysql-binary <file>
@@ -25,11 +26,16 @@ MATCHERS = (
     ("Darkraise_Data_Drivers_Postgres", "PostgreSQL driver", "PostgresSource"),
     ("Darkraise_Data_Providers_Postgres", "PostgreSQL provider", "PostgresProvider"),
     ("Darkraise_Data_Drivers_MySql", "MySQL driver", "MySqlSource"),
+    ("Darkraise_Data_Providers_MySql", "MySQL provider", "MySqlProvider"),
 )
 
 # Each single-provider build, its own driver's (namespace prefix, control symbol), and the namespaces it must not hold.
 BUILDS = (
-    ("postgres", ("Darkraise_Data_Drivers_Postgres", "PostgresSource"), ("Darkraise_Data_Drivers_MySql",)),
+    (
+        "postgres",
+        ("Darkraise_Data_Drivers_Postgres", "PostgresSource"),
+        ("Darkraise_Data_Drivers_MySql", "Darkraise_Data_Providers_MySql"),
+    ),
     (
         "mysql",
         ("Darkraise_Data_Drivers_MySql", "MySqlSource"),

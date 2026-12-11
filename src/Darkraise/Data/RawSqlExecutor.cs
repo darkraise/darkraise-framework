@@ -85,6 +85,7 @@ internal sealed class RawSqlExecutor(DbContext context)
         {
             Type type = arguments[i]?.GetType() ?? typeof(object);
             ParameterPlan plan = ParameterPlan.ForRawHole(i, type, $"Hole {i} of the SQL text");
+            ParameterPlan.CheckRawHole(plan, context.Options.Provider!.Dialect);
             plan.Check(arguments, context.Options.SensitiveDataLogging);
             plans[i] = plan;
             holes[i] = new SqlParameter(plan.Key, plan.Kind, plan.StoreType, type == typeof(object));

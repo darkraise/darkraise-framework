@@ -9,6 +9,11 @@ public sealed class ScriptedTransaction : DatabaseTransaction
 
     internal ScriptedTransaction(ScriptedConnection connection) => this.connection = connection;
 
+    internal override bool IsLost => Lost;
+
+    /// <summary>Whether a <see cref="ScriptStep.FailLosingTransaction"/> step ended the transaction on the server.</summary>
+    internal bool Lost { get; set; }
+
     public override ValueTask CommitAsync(CancellationToken cancellationToken = default) =>
         connection.EndTransactionAsync(this, commit: true, cancellationToken);
 

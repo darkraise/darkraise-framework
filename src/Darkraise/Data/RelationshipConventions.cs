@@ -368,7 +368,8 @@ internal sealed class RelationshipConventions
                     + principal.Table
                     + "_"
                     + string.Join("_", properties.Select(property => property.Column)),
-                mapping.MaxIdentifierBytes
+                mapping.MaxIdentifierLength,
+                mapping.IdentifiersCountCharacters
             );
         RuntimeForeignKey foreignKey = new(
             dependent,
@@ -446,7 +447,10 @@ internal sealed class RelationshipConventions
             List<RuntimeProperty> properties = [];
             List<RuntimeProperty> leftProperties = JoinProperties(properties, left, fromRight);
             List<RuntimeProperty> rightProperties = JoinProperties(properties, right, fromLeft);
-            RuntimeKey key = new(IdentifierNames.Shorten("PK_" + name, mapping.MaxIdentifierBytes), properties);
+            RuntimeKey key = new(
+                IdentifierNames.Shorten("PK_" + name, mapping.MaxIdentifierLength, mapping.IdentifiersCountCharacters),
+                properties
+            );
             join = new RuntimeEntityType<JoinRow>(
                 name,
                 null,
@@ -519,7 +523,8 @@ internal sealed class RelationshipConventions
         AddIndex(join, properties, false);
         string constraint = IdentifierNames.Shorten(
             "FK_" + join.Table + "_" + principal.Table + "_" + string.Join("_", properties.Select(property => property.Column)),
-            mapping.MaxIdentifierBytes
+            mapping.MaxIdentifierLength,
+            mapping.IdentifiersCountCharacters
         );
         RuntimeForeignKey foreignKey = new(
             join,
@@ -817,7 +822,8 @@ internal sealed class RelationshipConventions
             return;
         string name = IdentifierNames.Shorten(
             "IX_" + dependent.Table + "_" + string.Join("_", properties.Select(property => property.Column)),
-            mapping.MaxIdentifierBytes
+            mapping.MaxIdentifierLength,
+            mapping.IdentifiersCountCharacters
         );
         dependent.Indexes = [.. dependent.Indexes, new RuntimeIndex(name, properties, unique)];
     }

@@ -11,7 +11,8 @@ namespace Darkraise.Jobs.Storage.Database;
 /// calls and several servers can share one database.
 /// </summary>
 /// <remarks>
-/// The database's default isolation level must be READ COMMITTED (PostgreSQL's default). A database failure propagates
+/// On PostgreSQL the database's default isolation level must be READ COMMITTED, PostgreSQL's own; on MySQL its default,
+/// REPEATABLE READ, is accepted. A database failure propagates
 /// as the data module throws it, and <see cref="OperationCanceledException"/> is never wrapped. Before its first
 /// operation the store checks once that the tables are its own: over tables of the same names without its claim
 /// columns every operation throws <see cref="InvalidOperationException"/> and changes nothing.
@@ -19,10 +20,6 @@ namespace Darkraise.Jobs.Storage.Database;
 [Experimental("DRDATA001")]
 public sealed partial class DatabaseJobStorage : IJobStorage
 {
-    private const string UndefinedColumn = "42703";
-
-    private const string UndefinedTable = "42P01";
-
     private const string NotThisStoresTables =
         "The job tables in this database lack the ClaimId and HeartbeatAt columns, so DatabaseJobStorage did not create "
         + "them (Darkraise.Jobs.EFCore creates tables of the same names). Set DatabaseJobStorageOptions.TablePrefix or "
@@ -211,7 +208,7 @@ public sealed partial class DatabaseJobStorage : IJobStorage
             {
                 await CheckClaimColumnsAsync(db, cancellationToken).ConfigureAwait(false);
             }
-            catch (DatabaseServerException missing) when (missing.SqlState == UndefinedTable)
+            catch (DatabaseServerException missing) when (IsMissingTable(missing))
             {
                 return false;
             }
@@ -248,11 +245,19 @@ public sealed partial class DatabaseJobStorage : IJobStorage
                 .ToListAsync(cancellationToken)
                 .ConfigureAwait(false);
         }
-        catch (DatabaseServerException missing) when (missing.SqlState == UndefinedColumn)
+        catch (DatabaseServerException missing) when (IsMissingColumn(missing))
         {
             throw new InvalidOperationException(NotThisStoresTables, missing);
         }
     }
+
+    // PostgreSQL's SQLSTATE, or MySQL's (whose integrity violations all share 23000, so its error number decides).
+    internal static bool IsMissingTable(DatabaseServerException error) => error.SqlState is "42P01" or "42S02";
+
+    internal static bool IsMissingColumn(DatabaseServerException error) => error.SqlState is "42703" or "42S22";
+
+    internal static bool IsUniqueViolation(DatabaseServerException error) =>
+        error.SqlState == "23505" || (error.SqlState == "23000" && error.ErrorNumber == 1062);
 
     private void LogReplaced(int replaced)
     {

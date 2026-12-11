@@ -130,7 +130,9 @@ public sealed class DdlGenerationTests
         model.Entity<Order>().HasOne(o => o.Customer).WithMany().OnDelete(behavior);
         RuntimeModel built = model.Build(typeof(Ctx), PostgresStoreTypeMapping.Instance, NullabilityReaders.Create());
 
-        AddForeignKeyOperation operation = Assert.Single(SchemaOperations.Create(built, 63).OfType<AddForeignKeyOperation>());
+        AddForeignKeyOperation operation = Assert.Single(
+            SchemaOperations.Create(built, PostgresStoreTypeMapping.Instance).OfType<AddForeignKeyOperation>()
+        );
 
         Assert.Equal(action, operation.OnDelete.ToString());
         Assert.Equal(

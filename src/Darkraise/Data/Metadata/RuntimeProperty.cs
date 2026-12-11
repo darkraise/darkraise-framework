@@ -30,7 +30,11 @@ internal sealed class RuntimeProperty(
 
     public string Column { get; } = column;
 
-    public string StoreType { get; } = storeType;
+    /// <remarks>An unconfigured column in a key, an index or a foreign key takes its keyed store type while the model is built.</remarks>
+    public string StoreType { get; internal set; } = storeType;
+
+    /// <summary>Whether <c>HasColumnType</c> or <c>[Column(TypeName)]</c> set the store type.</summary>
+    public bool StoreTypeConfigured { get; init; }
 
     /// <summary>The kind written, as the property's binder writes it.</summary>
     public ScalarKind Kind { get; } = kind;
@@ -47,6 +51,10 @@ internal sealed class RuntimeProperty(
 
     public string? DefaultValueSql { get; } = defaultValueSql;
 
+    /// <summary>The collation written after the column's type; null for the database's default.</summary>
+    /// <remarks>The property's own while the model is built; the model build then sets the resolved one.</remarks>
+    public string? Collation { get; internal set; }
+
     /// <summary>Whether the property has no CLR member: its value lives in the tracker, not in the entity.</summary>
     public bool IsShadow { get; } = isShadow;
 
@@ -55,6 +63,12 @@ internal sealed class RuntimeProperty(
 
     /// <summary>Whether the property is the row version: a token the database changes on every write.</summary>
     public bool IsRowVersion { get; internal set; }
+
+    /// <summary>
+    /// Whether the row version is a counter the save writes (MySQL), rather than a system column the server changes:
+    /// an insert writes its value, an update writes the next one, and the column is created with the table.
+    /// </summary>
+    public bool IsClientBumped { get; internal set; }
 
     /// <summary>The position of a shadow property's value in its entity's shadow values; -1 for a CLR property.</summary>
     public int ShadowIndex { get; internal set; } = -1;

@@ -92,6 +92,13 @@ internal static class BenchCommand
         new(PostgresOrmRows.PageId, PostgresOrmRows.PageAsync, TakesOptions: true),
         new(PostgresOrmRows.ProjectionId, PostgresOrmRows.ProjectionAsync, TakesOptions: true),
         new(PostgresOrmRows.InsertId, PostgresOrmRows.InsertAsync, TakesOptions: true),
+        new(MySqlOrmRows.ColdStartId, MySqlOrmRows.ColdStartAsync, TakesOptions: true),
+        new(MySqlOrmRows.ByKeyId, MySqlOrmRows.ByKeyAsync, TakesOptions: true),
+        new(MySqlOrmRows.ListId, MySqlOrmRows.ListAsync, TakesOptions: true),
+        new(MySqlOrmRows.ListTrackedId, MySqlOrmRows.ListTrackedAsync, TakesOptions: true),
+        new(MySqlOrmRows.PageId, MySqlOrmRows.PageAsync, TakesOptions: true),
+        new(MySqlOrmRows.ProjectionId, MySqlOrmRows.ProjectionAsync, TakesOptions: true),
+        new(MySqlOrmRows.InsertId, MySqlOrmRows.InsertAsync, TakesOptions: true),
     ];
 
     private static BenchRow WebPDecode(string id, WebPInputKind kind) =>
