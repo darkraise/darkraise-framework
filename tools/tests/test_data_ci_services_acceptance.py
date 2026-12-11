@@ -277,7 +277,7 @@ class UpTests(unittest.TestCase):
             elif provider == "mysql":
                 self.assertEqual(h.out + ".certs/ca.crt", entry["ca"])
                 native = ["native"] if version == "8.4" else []
-                self.assertEqual(["sha2", "sha2_plain", *native, "sha2_utf8", "admin", "role_user"], list(entry["roles"]))
+                self.assertEqual(["sha2", "sha2_plain", *native, "sha2_utf8", "admin", "role_user", "create_only"], list(entry["roles"]))
                 self.assertEqual({"user", "password"}, set(entry["roles"]["sha2"]))
             else:
                 self.assertEqual((None, {}), (entry["ca"], entry["roles"]))
