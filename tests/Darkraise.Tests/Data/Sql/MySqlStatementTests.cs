@@ -32,6 +32,22 @@ public sealed class MySqlStatementTests
         SaveCommand insert = Assert.Single(Commands(context));
         Assert.Equal("INSERT INTO `People` (`Age`, `Name`) VALUES (?, ?)", insert.Sql);
         Assert.DoesNotContain("RETURNING", insert.Sql, StringComparison.Ordinal);
+
+        using var changes = new MySqlPeopleContext(MySqlOffline.Options<MySqlPeopleContext>());
+        var renamed = new MySqlPerson
+        {
+            Id = 7,
+            Name = "Cy",
+            Age = 50,
+        };
+        changes.People.Attach(renamed);
+        renamed.Name = "Cyd";
+        SaveCommand update = Assert.Single(Commands(changes));
+        Assert.Equal("UPDATE `People` SET `Name` = ? WHERE `Id` = ?", update.Sql);
+
+        changes.Entry(renamed).State = EntityState.Deleted;
+        SaveCommand delete = Assert.Single(Commands(changes));
+        Assert.Equal("DELETE FROM `People` WHERE `Id` = ?", delete.Sql);
     }
 
     [Fact]

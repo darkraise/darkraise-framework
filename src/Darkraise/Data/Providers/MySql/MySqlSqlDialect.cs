@@ -48,7 +48,7 @@ internal sealed class MySqlSqlDialect : SqlDialect
     /// <inheritdoc/>
     /// <remarks>Owner decision 6: a <c>datetime</c> column holds UTC; any other store type is Unspecified.</remarks>
     public override DateTimeKind DateTimeKindOf(string storeType) =>
-        MySqlTypeNames.Normalize(storeType) is "datetime" or "timestamp" ? DateTimeKind.Utc : DateTimeKind.Unspecified;
+        MySqlTypeNames.Normalize(storeType) == "datetime" ? DateTimeKind.Utc : DateTimeKind.Unspecified;
 
     /// <inheritdoc/>
     public override bool Reads(ScalarKind kind, string storeType) =>
@@ -304,18 +304,9 @@ internal sealed class MySqlSqlDialect : SqlDialect
         "UPDATE " + target + " INNER JOIN (" + source + ") AS " + alias + " ON " + keys + " SET " + set;
 
     /// <inheritdoc/>
-    // A multi-table DELETE names the table it deletes from by its alias: the text after target's last " AS ".
-    protected override string KeyedDelete(string target, string source, string alias, string keys) =>
-        "DELETE "
-        + target[(target.LastIndexOf(" AS ", StringComparison.Ordinal) + 4)..]
-        + " FROM "
-        + target
-        + " INNER JOIN ("
-        + source
-        + ") AS "
-        + alias
-        + " ON "
-        + keys;
+    // A multi-table DELETE names the table it deletes from by its alias.
+    protected override string KeyedDelete(string target, string targetAlias, string source, string alias, string keys) =>
+        "DELETE " + targetAlias + " FROM " + target + " INNER JOIN (" + source + ") AS " + alias + " ON " + keys;
 
     /// <inheritdoc/>
     public override bool SupportsSavepoints => true;

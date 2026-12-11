@@ -231,6 +231,13 @@ public sealed class MySqlStoreTypeTests
         // An accented name is 64 characters but 128 bytes: MySQL keeps it, PostgreSQL shortens it.
         Assert.Equal(64, IdentifierNames.Shorten(new string('é', 64), 64, characters: true).Length);
         Assert.NotEqual(new string('é', 64), IdentifierNames.Shorten(new string('é', 64), 64, characters: false));
+        // Characters are runes: 64 astral characters (128 UTF-16 units) fit, and a cut never splits a surrogate pair.
+        string faces = string.Concat(Enumerable.Repeat("\U0001F600", 64));
+        Assert.Equal(faces, IdentifierNames.Shorten(faces, 64, characters: true));
+        string cut = IdentifierNames.Shorten(string.Concat(Enumerable.Repeat("\U0001F600", 70)), 64, characters: true);
+        Assert.Equal(64, cut.EnumerateRunes().Count());
+        Assert.DoesNotContain(System.Text.Rune.ReplacementChar, cut.EnumerateRunes());
+        Assert.StartsWith("\U0001F600", cut, StringComparison.Ordinal);
 
         string table = new('t', 65);
         string mysql = Assert
@@ -244,7 +251,10 @@ public sealed class MySqlStoreTypeTests
         string postgres = Assert
             .Throws<InvalidOperationException>(() =>
                 SchemaOperations.Create(
-                    Build(b => b.Entity<Coded>(c => c.ToTable(postgresTable).HasKey(k => k.Code)), PostgresStoreTypeMapping.Instance),
+                    Build(
+                        b => b.Entity<Coded>(c => c.ToTable(postgresTable).HasKey(k => k.Code)),
+                        PostgresStoreTypeMapping.Instance
+                    ),
                     PostgresStoreTypeMapping.Instance
                 )
             )
@@ -258,6 +268,7 @@ public sealed class MySqlStoreTypeTests
     public async Task DateTime_kinds(DateTimeKind kind)
     {
         Assert.Equal(DateTimeKind.Utc, MySqlSqlDialect.Instance.DateTimeKindOf("datetime(6)"));
+        Assert.Equal(DateTimeKind.Unspecified, MySqlSqlDialect.Instance.DateTimeKindOf("timestamp(6)"));
         await using var context = new DatedContext(MySqlOffline.Options<DatedContext>());
         context.Dated.Add(new Dated { At = new DateTime(2026, 12, 10, 8, 0, 0, kind) });
         // The offline source names an unresolvable host: reaching the server would fail differently.

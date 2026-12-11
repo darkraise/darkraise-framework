@@ -112,10 +112,11 @@ internal abstract class SqlDialect
     /// The text of a keyed delete: the rows of <paramref name="target"/> whose key is a row of the derived table.
     /// </summary>
     /// <param name="target">The table and its quoted alias, written <c>&lt;table&gt; AS &lt;alias&gt;</c>.</param>
+    /// <param name="targetAlias">The target's quoted alias.</param>
     /// <param name="source">The derived table's select.</param>
     /// <param name="alias">The derived table's quoted alias.</param>
     /// <param name="keys">The conditions that equate the target's key with the derived table's.</param>
-    protected abstract string KeyedDelete(string target, string source, string alias, string keys);
+    protected abstract string KeyedDelete(string target, string targetAlias, string source, string alias, string keys);
 
     /// <summary>Whether <see cref="KeyedUpdate"/> writes the derived table before the <c>SET</c> list.</summary>
     protected virtual bool KeyedSourceBeforeSet => false;
@@ -705,7 +706,13 @@ internal abstract class SqlDialect
             {
                 string source = Select(delete.Source!, outermost: false);
                 string alias = dialect.Quote(delete.SourceAlias!);
-                return dialect.KeyedDelete(target, source, alias, KeyConditions(delete.Alias, alias, delete.Keys));
+                return dialect.KeyedDelete(
+                    target,
+                    dialect.Quote(delete.Alias),
+                    source,
+                    alias,
+                    KeyConditions(delete.Alias, alias, delete.Keys)
+                );
             }
 
             return "DELETE FROM " + target + Where(delete.Predicate);
