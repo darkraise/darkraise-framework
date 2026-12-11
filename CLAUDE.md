@@ -28,7 +28,7 @@ csharpier format <files>                 # standalone CLI (printWidth 130). NOT 
 tools/ci-dispatch.sh [--expect-step <name>]... <input>=<value>...  # dispatch ci.yml on the pushed branch at HEAD and wait for that run (refuses an unpushed HEAD or an ambiguous run); exits 1 unless every named step succeeded
 export AOT_OUT=$(mktemp -d); systemd-run --scope -q -p MemoryMax=6G -p CPUQuota=800% -- bash -c 'timeout 900 dotnet publish tests/Darkraise.AotTests/Darkraise.AotTests.csproj -c Release -r linux-x64 -o "$AOT_OUT" -m:2'; dotnet build-server shutdown  # NativeAOT publish of the check app
 "$AOT_OUT/darkraise-aot" --expect v128 [--module PREFIX]...  # run it (the default build uses 128-bit paths only; the dev host and the hosted x64 runners have AVX2, which `-p:IlcInstructionSet=x86-64-v3` reaches); tests/Darkraise.AotTests/README.md
-tools/gates/*.py                         # merge-gate checks of docs/dforge/gates.md: conformance_pending.py (gate 3), fuzz_floor.py (gate 4), start_gate.py (gate 11)
+tools/gates/*.py                         # merge-gate checks of docs/dforge/gates.md: conformance_pending.py (gate 3), fuzz_floor.py (gate 4), start_gate.py (gate 11), ratchet_held.py (gate 12, rulings in ratchet-rulings.txt), scene_budgets.py (gate 13)
 ```
 
 Raw equivalents: `dotnet build "Darkraise Framework.slnx"`, `dotnet test --project tests/Darkraise.Tests/Darkraise.Tests.csproj` (portable core), `dotnet test --project tests/Darkraise.Win32UI.Tests/Darkraise.Win32UI.Tests.csproj` (Win32UI, Automation, generators). The root `global.json` selects the Microsoft Testing Platform runner; test options follow a literal `--`, as in `-- --filter "FullyQualifiedName~Html"`.

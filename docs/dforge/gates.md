@@ -1,7 +1,7 @@
 # Gates
 
-When the caller names a base, export `GATES_BASE=<sha|all>` before each `Command`. Gates 5 and 6 are evaluated on a
-pushed `feat/**` branch whose tree is the merge result, which gate 1 enforces: a branch waiting while another merges
+When the caller names a base, export `GATES_BASE=<sha|all>` before each `Command`. Gates 5, 6 and 13 are evaluated on
+a pushed `feat/**` branch whose tree is the merge result, which gate 1 enforces: a branch waiting while another merges
 must merge `master`, push again and re-fuzz any target whose source paths changed. A milestone close runs the gates from
 a `feat/**` branch created at `master`'s commit, with `GATES_BASE=all`.
 
@@ -54,15 +54,18 @@ Why: R2 and R3, each target's current code has had at least one clean hour; sati
 Command: `tools/ci-wait.sh --event push`
 Green: exit 0
 Evidence: exit
-Applies: changes under the programme paths: `src/Darkraise/`, `tests/`, `tools/`, `.github/`,
-  `Directory.Build.props`, `Directory.Packages.props`, `global.json`, `.editorconfig`, `Darkraise Framework.slnx`
+Applies: changes under the programme paths: `src/Darkraise/`, `src/Darkraise.Win32UI/`,
+  `src/Darkraise.Win32UI.Generators/`, `tests/`, `tools/`, `.github/`, `Directory.Build.props`,
+  `Directory.Packages.props`, `global.json`, `.editorconfig`, `Darkraise Framework.slnx`
 Why: the push run enforces the core build at zero warnings with CS1591 an error in the documented folders (R1, R7),
   `CorePortabilityTests` (R1), the fuzz replay rows (R2, R3), the commit-gate conformance rows (R5) and the
   origin-header scan (R6); a push that got no run is remedied by pushing an empty commit; a red run prints its failed
   log. For the data module the run also holds the guard rules and the namespace guard of
   `src/Darkraise/Data/README.md` (data R1, data R2), the origin-header scan over data ports (data R6), and the
   `Category=Database` tests and the NativeAOT data test app against the same servers with matching counts (data R3 on
-  linux-x64).
+  linux-x64). For this programme the run also holds the native-reference ratchet test in the portable core suite
+  (framework R5) and the scenes job's NativeAOT publish and scene checks on `windows-latest` (framework R7), whose
+  budget verdict a push only reports (gate 13 enforces it).
 
 ## 6. Full corpus
 Command: `tools/ci-dispatch.sh --expect-step "Corpus tests" corpus=true`
@@ -138,3 +141,29 @@ Why: framework R1, each epic spec is committed on a branch that held `master`, a
   the media or data programme before the owner confirms that programme finished (`tools/gates/finished-programmes.txt`);
   run on the dev host: it reads `master`'s local reflog, and a spec committed on another machine is not judged
   correctly.
+
+## 12. Ratchet held
+Command: `python3 tools/gates/ratchet_held.py`
+Green: a line beginning `ratchet: held`, and the reviewer has matched each `ruled:` line whose ruling the change adds
+  to `tools/gates/ratchet-rulings.txt` with the owner's words in the epic's register, and accounted for each `note:`
+  line
+Evidence: output
+Applies: always
+Why: framework R5 and framework R6, no merge loosens the native-reference baseline, a scene ceiling or a scene goal without the
+  owner's ruling; the ratchet test and the budget check pass against whatever the branch commits, so only a
+  comparison with the base sees a raised number. A milestone close compares every successive version, so a number
+  that fell in one epic and rose in a later one is seen too.
+
+## 13. Scene budgets
+Command: `python3 tools/gates/scene_budgets.py`
+Green: a line `scene budgets: within` or `scene budgets: within on the rerun (first run over)`
+Evidence: output
+Applies: changes under `src/Darkraise.Win32UI/` outside `src/Darkraise.Win32UI/Imaging/`, under `src/Darkraise/`
+  outside `src/Darkraise/Imaging/` and `src/Darkraise/Data/`, under `src/Darkraise.Win32UI.Generators/`,
+  `tests/Darkraise.Win32UI.Scenes/` or `tools/scenes/`, and to `tools/scenes.sh`, `.github/workflows/ci.yml`,
+  `Directory.Build.props`, `tests/Directory.Build.props` or `global.json`
+Why: framework R6 and framework R7, no merge makes a fixed scene slower than its ceiling; a push only reports the verdict
+  (gate 5 is green over a ceiling), so the gate dispatches; hosted runners' timings vary, so one over report is
+  dispatched once more, and `scene budgets: over twice` is final for that commit: the gate is not run on it again
+  without the owner's ruling (`tests/Darkraise.Win32UI.Scenes/README.md` §Budgets). The gate has no `Known-flaky`
+  line, so the runner adds no rerun of its own.

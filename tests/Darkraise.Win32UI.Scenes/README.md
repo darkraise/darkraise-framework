@@ -64,8 +64,10 @@ known machine's report on a new processor is judged against the fallback.
 
 **A report over its ceiling on unchanged code.** Dispatch the scenes again. An over report is not kept unless the
 owner rules it the new baseline, and only the owner raises a ceiling. A processor whose reports exceed the fallback
-gets its own set from two kept reports and `propose`, approved by the owner. The merge gate's rerun rule is its own
-(R8).
+gets its own set from two kept reports and `propose`, approved by the owner. The merge gate is gate 13 of
+`docs/dforge/gates.md`: after an over report it dispatches once more, and `scene budgets: over twice` is final for the
+commit and goes to the owner. A ceiling or goal the owner raises gets a line in `tools/gates/ratchet-rulings.txt`, which
+gate 12 reads.
 
 **A ceiling coming down.** After a scene gets faster, keep runs of the faster commit, run
 `propose --from-line <the first of them>`, and lower the ceilings it gives in a commit the owner approved.
@@ -89,7 +91,7 @@ log; on a push it adds `report only: a push run does not enforce the ceilings`.
 A push's verdict is reported only. No step and no script reads `Scene budgets`' outcome or conclusion on a push:
 there the step concludes `success` over a ceiling too, the job is green, `tools/ci-wait.sh --event push` exits 0 and
 prints nothing about it, and the verdict is in the warning annotation, the `Scenes summary` log and the job summary
-only. The dispatch is what a gate runs:
+only. The dispatch is what a gate runs (gate 13, through `tools/gates/scene_budgets.py`):
 
 ```bash
 tools/ci-dispatch.sh --expect-step "Fixed scenes" --expect-step "Scene budgets" scenes=true
