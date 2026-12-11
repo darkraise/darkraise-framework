@@ -520,6 +520,13 @@ internal sealed class TiffAppendWriter
             return;
         }
 
+        if (entry.Count > (ulong)_limits.MaxIfds)
+        {
+            throw new ImageLimitExceededException(
+                $"The pointer tag 0x{entry.Tag:X4} at {entry.EntryOffset} names {entry.Count} IFDs, over the MaxIfds cap of {_limits.MaxIfds}."
+            );
+        }
+
         ulong[] offsets;
         try
         {
@@ -546,6 +553,13 @@ internal sealed class TiffAppendWriter
     private TiffIfd? Reference(long offset, int depth)
     {
         _cancellationToken.ThrowIfCancellationRequested();
+        if (_followed.Count > _limits.MaxIfds)
+        {
+            throw new ImageLimitExceededException(
+                $"The TIFF names more than {_limits.MaxIfds} IFDs, over the MaxIfds cap, at {offset}."
+            );
+        }
+
         if (depth > _limits.MaxNestingDepth)
         {
             Unchecked(
@@ -609,19 +623,22 @@ internal sealed class TiffAppendWriter
     // The freed ranges, clamped to the source, with every referenced range taken out.
     private List<(long Start, long End)> Subtract(List<(long Start, long End)> freed, List<(long Start, long End)> kept)
     {
+        // Both lists are sorted and disjoint, so one sweep visits each kept range once.
         var keep = Merge(kept);
         var result = new List<(long Start, long End)>();
+        int first = 0;
         foreach (var (start, end) in Merge(freed))
         {
             long from = Math.Max(start, 0);
             long to = Math.Min(end, _source.Length);
-            foreach (var (keepStart, keepEnd) in keep)
+            while (first < keep.Count && keep[first].End <= from)
             {
-                if (keepEnd <= from || keepStart >= to)
-                {
-                    continue;
-                }
+                first++;
+            }
 
+            for (int k = first; k < keep.Count && keep[k].Start < to; k++)
+            {
+                var (keepStart, keepEnd) = keep[k];
                 if (keepStart > from)
                 {
                     result.Add((from, keepStart));
