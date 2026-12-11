@@ -2,7 +2,7 @@
 
 **Contract:** docs/dforge/specs/2026-12-10-image-metadata-design.md
 **Fingerprint:** 18dba4925b3afd70
-**Judge:** fix 18dba4925b3afd70 — docs/dforge/ui-ux/proofs/2026-12-11-image-metadata.judge.md
+**Judge:** ship 18dba4925b3afd70 — docs/dforge/ui-ux/proofs/2026-12-11-image-metadata.judge.md
 **Platform:** Windows desktop (Darkraise.Win32UI); proven from the Linux dev host through the `ci.yml` dispatch `windows=true`
 **Viewports:** the dialog at its default size
 **Themes:** dark, light
@@ -18,6 +18,12 @@
 | UX-3 | unverifiable | - | Tab order and arrow keys need a real window; the Linux host cannot render Win32UI (A26) |
 | OP-1 | unverifiable | - | behaviour is proven by the editor tests above; the dark and light rendering waits for `tools/capture.sh --mode dark,light --state dialog-ExportAs "Image Editor: Surfaces"` on Windows and the owner's acceptance |
 | OP-2 | pass | spec Decision 11 | no state boards, by decision |
+
+**Accepted by:** UI-1: "Accept unproven (Recommended)"
+**Accepted by:** UX-3: "Accept unproven (Recommended)"
+**Accepted by:** OP-1: "Accept unproven (Recommended)"
+
+The owner chose that option on 2026-12-11 in a dialog asking how to settle UI-1, UX-3 and OP-1 before the final review; its description read: "You accept UI-1, UX-3 and OP-1 as unproven now; Claude records your words as the acceptance line, re-judges the proof and continues the final review."
 
 ## Automated checks
 
