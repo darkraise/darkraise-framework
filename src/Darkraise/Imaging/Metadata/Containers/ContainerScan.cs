@@ -183,6 +183,12 @@ internal sealed class BlockCollector(IByteSource source, MetadataReadOptions opt
         }
         catch (MalformedFileException e)
         {
+            // Spec §2: ToBlocks carries a block that did not parse as stored, here the IIM read whole before the defect.
+            if (IrbBlock.ParseBeforeDefect(irb).Get(IptcResource) is { } stored)
+            {
+                _storedIptc = stored.ToArray();
+            }
+
             Fail(MetadataWarningKind.Iptc, offset, e);
             return;
         }

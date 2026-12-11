@@ -1,8 +1,11 @@
 using System.Buffers.Binary;
 using System.Security.Cryptography;
 using System.Text;
+using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Metadata;
 using Darkraise.Imaging.Metadata.Iptc;
+using Darkraise.Imaging.Pixels;
+using Darkraise.IO;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Metadata;
@@ -221,5 +224,41 @@ public sealed class IptcTests
         int at = haystack.AsSpan().IndexOf(needle);
         Assert.True(at >= 0, "The resource is not in the block byte for byte.");
         return haystack.AsSpan(at, needle.Length).ToArray();
+    }
+
+    // Spec §2: a block that does not parse is carried as stored. An IRB whose 0x0404 resource is whole and whose later
+    // resource is malformed still gives up that IIM, as the JPEG codec's own walk does, while the IPTC stays unparsed.
+    [Fact]
+    public void Irb_defect_after_iptc_keeps_the_iim()
+    {
+        byte[] iim = [0x1C, 2, 120, 0, 7, .. "Caption"u8];
+        byte[] broken = [.. "XXXX"u8, 0x04, 0x0C, 0, 0, 0, 0, 0, 0];
+        byte[] payload = [.. "Photoshop 3.0\0"u8, .. Resource(0x0404, "", iim), .. broken];
+        byte[] app13 = [0xFF, 0xED, (byte)((payload.Length + 2) >> 8), (byte)(payload.Length + 2), .. payload];
+        byte[] encoded = GreyJpeg();
+        byte[] jpeg = [.. encoded.AsSpan(0, 2), .. app13, .. encoded.AsSpan(2)];
+        using IByteSource source = ByteSource.FromMemory(jpeg);
+
+        MetadataSet set = MetadataReader.Read(source, cancellationToken: TestContext.Current.CancellationToken);
+        ImageInfo codec = CodecRegistry
+            .CreateDefault()
+            .Identify(source, cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.Null(set.Iptc);
+        Assert.Single(set.Warnings, w => w.Kind == MetadataWarningKind.Iptc);
+        Assert.Equal(iim, set.ToBlocks().Iptc);
+        Assert.Equal(codec.Iptc, set.ToBlocks().Iptc);
+    }
+
+    private static byte[] GreyJpeg()
+    {
+        using var buffer = PixelBuffer.Allocate(8, 8, PixelFormat.Bgra8);
+        for (int y = 0; y < 8; y++)
+            buffer.GetRow(0, y).Fill(0x80);
+        using var output = new MemoryStream();
+        CodecRegistry
+            .CreateDefault()
+            .Encode("jpeg", [new EncodeFrame(buffer)], output, new EncoderOptions(), TestContext.Current.CancellationToken);
+        return output.ToArray();
     }
 }

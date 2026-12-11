@@ -20,6 +20,29 @@ internal sealed class IrbBlock
     public static IrbBlock Parse(ReadOnlySpan<byte> bytes)
     {
         var resources = new List<Resource>();
+        Walk(bytes, resources);
+        return new IrbBlock(resources);
+    }
+
+    // The resources read whole before the first malformed one, so a block that does not parse still gives up an
+    // intact 0x0404 resource that precedes the defect, as the JPEG codec's own walk does.
+    public static IrbBlock ParseBeforeDefect(ReadOnlySpan<byte> bytes)
+    {
+        var resources = new List<Resource>();
+        try
+        {
+            Walk(bytes, resources);
+        }
+        catch (MalformedFileException)
+        {
+            // The resources before the defect are already in the list.
+        }
+
+        return new IrbBlock(resources);
+    }
+
+    private static void Walk(ReadOnlySpan<byte> bytes, List<Resource> resources)
+    {
         int pos = 0;
         while (pos < bytes.Length)
         {
@@ -61,8 +84,6 @@ internal sealed class IrbBlock
 
             resources.Add(new Resource(id, bytes[start..pos].ToArray(), dataStart, (int)size));
         }
-
-        return new IrbBlock(resources);
     }
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage(
