@@ -80,7 +80,11 @@ static int Guarded(string outputPath, Func<string, string> write)
     catch (Exception e)
 #pragma warning restore CA1031
     {
-        File.Delete(temporary);
+        if (File.Exists(temporary))
+        {
+            File.Delete(temporary);
+        }
+
         Console.WriteLine($"{e.GetType().FullName}: {e.Message}");
         return 1;
     }

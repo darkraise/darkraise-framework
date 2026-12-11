@@ -569,11 +569,12 @@ public sealed class ImageMetadataAcceptanceTests
                     case "MWG:Orientation":
                         // Register row 25: HEIF, AVIF and JPEG XL orientation comes from the image (spec section 5,
                         // A34), not from the EXIF ExifTool's composite reads.
-                        if (strictOrientation && row.GetProperty("container").GetString() is not ("heif" or "avif" or "jxl"))
-                            Assert.True(
-                                kv.Value.GetProperty("num").GetInt32() == props.Orientation,
-                                $"{id}: MWG:Orientation {kv.Value.GetProperty("num").GetInt32()} but Properties.Orientation {props.Orientation}"
-                            );
+                        if (!strictOrientation || row.GetProperty("container").GetString() is "heif" or "avif" or "jxl")
+                            continue;
+                        Assert.True(
+                            kv.Value.GetProperty("num").GetInt32() == props.Orientation,
+                            $"{id}: MWG:Orientation {kv.Value.GetProperty("num").GetInt32()} but Properties.Orientation {props.Orientation}"
+                        );
                         break;
                     default:
                         continue;
