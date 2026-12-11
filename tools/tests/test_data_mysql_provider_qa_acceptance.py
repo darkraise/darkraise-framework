@@ -224,5 +224,88 @@ class Transactions(unittest.TestCase):
         self.assertIn("Behaviour.MySql.Transactions.Mysql_transactions_deadlock_and_lost", suite)
 
 
+class RowNames(unittest.TestCase):
+    """A2 (the names part): the rows PostgreSQL ran at the merge base still run there, by name, plus only added rows."""
+
+    @staticmethod
+    def names(text):
+        postgres = set()
+        flat = re.sub(r"\s+", " ", re.sub(r"//[^\n]*", "", text))
+        for match in re.finditer(r"\b(Test|Neutral)\(([^()]*)\)", flat):
+            kind, arguments = match.groups()
+            parts = [part.strip() for part in arguments.split(",")]
+            if not parts or not re.fullmatch(r"[\w.\s]+", parts[0]) or parts[0] in ("name", "run", "method", "test"):
+                continue
+            name = parts[0].split(".")[-1].strip()
+            listed = [part.strip('" ') for part in parts[1:] if part.startswith('"')]
+            if kind == "Neutral" or not listed or "postgres" in listed:
+                postgres.add(name)
+        return postgres
+
+    def test_A2_postgres_row_names_after_the_move_are_the_names_before_plus_added_rows(self):
+        before_text = subprocess.run(
+            ["git", "show", f"{BASE}:tests/Darkraise.Data.Testing/BehaviourSuite.cs"],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout
+        before = self.names(before_text)
+        after = self.names(read("tests", "Darkraise.Data.Testing", "BehaviourSuite.cs"))
+        self.assertGreater(len(before), 300)
+        self.assertEqual(before - after, set(), "a row PostgreSQL ran at the merge base is gone or renamed")
+        added = after - before
+        self.assertTrue(added)
+        # Every added name is a method of a row file the epic wrote or moved, and none of the old names was reused.
+        for name in sorted(added):
+            found = subprocess.run(
+                ["git", "grep", "-l", "-E", rf"public static (async )?Task {name}\(", "HEAD", "--", "tests/Darkraise.Data.Testing"],
+                cwd=ROOT,
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(found.returncode, 0, f"{name} is registered but defined nowhere")
+            earlier = subprocess.run(
+                ["git", "grep", "-l", "-E", rf"public static (async )?Task {name}\(", BASE, "--", "tests/Darkraise.Data.Testing"],
+                cwd=ROOT,
+                capture_output=True,
+                text=True,
+            )
+            self.assertNotEqual(earlier.returncode, 0, f"{name} already existed at the merge base but was not a PostgreSQL row")
+
+
+class ExpectedTexts(unittest.TestCase):
+    """A4 (the diff check): no expected SQL text of an existing test was edited or removed since the merge base."""
+
+    SQL = re.compile(r'"[^"]*\b(SELECT|INSERT|UPDATE|DELETE|CREATE|ALTER|DROP|FROM|WHERE|SET)\b[^"]*"')
+
+    def test_A4_no_expected_sql_text_of_an_existing_test_was_changed(self):
+        diff = subprocess.run(
+            ["git", "diff", "-U0", BASE, "HEAD", "--", "tests/Darkraise.Tests/Data", ":!tests/Darkraise.Tests/Data/Acceptance"],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout
+        current, changed = None, []
+        for line in diff.splitlines():
+            if line.startswith("diff --git"):
+                current = line.split(" b/")[-1]
+            elif line.startswith("-") and not line.startswith("---") and self.SQL.search(line):
+                changed.append(f"{current}: {line[:140]}")
+        self.assertEqual(changed, [])
+
+    def test_A4_no_golden_text_file_of_the_data_tests_was_modified_or_deleted(self):
+        names = subprocess.run(
+            ["git", "diff", "--name-status", "--diff-filter=MD", BASE, "HEAD", "--", "tests/Darkraise.Tests/Data"],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.splitlines()
+        goldens = [line for line in names if not line.endswith(".cs")]
+        self.assertEqual(goldens, [])
+
+
 if __name__ == "__main__":
     unittest.main()

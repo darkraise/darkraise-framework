@@ -3794,3 +3794,265 @@ public sealed class QaSessionTests
         }
     }
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// A3, A44, A45: the guards
+// ---------------------------------------------------------------------------------------------------------------------
+
+[Collection("DataServers")]
+public sealed class QaGuardTests
+{
+    private static string Root()
+    {
+        string? dir = AppContext.BaseDirectory;
+        while (dir is not null && !File.Exists(Path.Combine(dir, "Darkraise Framework.slnx")))
+            dir = Path.GetDirectoryName(dir);
+        return dir ?? throw new InvalidOperationException("repository root not found");
+    }
+
+    [Fact]
+    public void A3_every_neutral_row_is_registered_for_both_providers_and_the_guard_convicts_a_missing_registration()
+    {
+        // The repository's state, read without the guard's helpers: every public row of Behaviour/Orm is registered once,
+        // for postgres and mysql.
+        System.Reflection.MethodInfo[] neutral =
+        [
+            .. typeof(Darkraise.Data.Testing.Behaviour.Orm.ServerScope)
+                .Assembly.GetTypes()
+                .Where(type => type.Namespace == "Darkraise.Data.Testing.Behaviour.Orm")
+                .SelectMany(type =>
+                    type.GetMethods(
+                        System.Reflection.BindingFlags.Public
+                            | System.Reflection.BindingFlags.Static
+                            | System.Reflection.BindingFlags.DeclaredOnly
+                    )
+                )
+                .Where(method =>
+                    method.ReturnType == typeof(Task)
+                    && method
+                        .GetParameters()
+                        .Select(p => p.ParameterType)
+                        .SequenceEqual([typeof(DatabaseServer), typeof(CancellationToken)])
+                ),
+        ];
+        Assert.True(neutral.Length > 100, $"only {neutral.Length} neutral rows");
+        foreach (System.Reflection.MethodInfo method in neutral)
+        {
+            BehaviourTest[] rows = [.. BehaviourSuite.All.Where(row => row.Run.Method == method)];
+            Assert.True(rows.Length == 1, $"{method.Name} is registered {rows.Length} times");
+            Assert.Contains("postgres", rows[0].Providers);
+            Assert.Contains("mysql", rows[0].Providers);
+        }
+
+        // Every ORM row still under Behaviour/Postgres is listed with a reason that is not a promise of a move.
+        foreach ((string row, string reason) in Darkraise.Data.Testing.Behaviour.Postgres.PostgresOnlyRows.Reasons)
+        {
+            Assert.False(string.IsNullOrWhiteSpace(reason), row);
+            Assert.DoesNotContain("moves in Task", reason, StringComparison.Ordinal);
+            Assert.Contains(BehaviourSuite.All, test => test.Name == row && test.Providers.SequenceEqual(["postgres"]));
+        }
+
+        // The guard fails on a neutral row registered for one provider, on an unregistered one, and on an unlisted PostgreSQL row.
+        System.Reflection.MethodInfo sample = neutral[0];
+        string[] both = ["postgres", "mysql"];
+        Assert.NotEmpty(
+            Behaviour.NeutralInventoryTests.NeutralProblems(
+                [sample],
+                [BehaviourSuite.Test(Darkraise.Data.Testing.Behaviour.Orm.Scope.Round_trip_through_scope, "postgres")],
+                both
+            )
+        );
+        Assert.NotEmpty(
+            Behaviour.NeutralInventoryTests.NeutralProblems(
+                [
+                    typeof(Darkraise.Data.Testing.Behaviour.Orm.Scope).GetMethod(
+                        nameof(Darkraise.Data.Testing.Behaviour.Orm.Scope.Round_trip_through_scope)
+                    )!,
+                ],
+                [],
+                both
+            )
+        );
+        BehaviourTest isolation = BehaviourSuite.Test(
+            Darkraise.Data.Testing.Behaviour.Postgres.ContextTransactions.Isolation_level_and_outcomes,
+            "postgres"
+        );
+        HashSet<string> ormClasses = [nameof(Darkraise.Data.Testing.Behaviour.Postgres.ContextTransactions)];
+        Assert.NotEmpty(
+            Behaviour.NeutralInventoryTests.ListingProblems([isolation], ormClasses, new Dictionary<string, string>())
+        );
+        Assert.NotEmpty(
+            Behaviour.NeutralInventoryTests.ListingProblems(
+                [isolation],
+                ormClasses,
+                new Dictionary<string, string> { [isolation.Name] = "  " }
+            )
+        );
+        Assert.Empty(
+            Behaviour.NeutralInventoryTests.ListingProblems(
+                [isolation],
+                ormClasses,
+                new Dictionary<string, string> { [isolation.Name] = "uses current_setting" }
+            )
+        );
+    }
+
+    private static readonly string[] Products =
+    [
+        "postgres",
+        "mysql",
+        "mariadb",
+        "sql server",
+        "sqlserver",
+        "sqlite",
+        "npgsql",
+        "pomelo",
+    ];
+
+    // The string literals of a C# text outside comments: regular, verbatim, interpolated (their literal parts) and raw.
+    internal static List<string> Literals(string source)
+    {
+        string noComments = System.Text.RegularExpressions.Regex.Replace(
+            source,
+            @"//[^\n]*|/\*.*?\*/|@""(?:[^""]|"""")*""|""""""(?:.|\n)*?""""""|\$?""(?:\\.|[^""\\\n])*""",
+            match =>
+                match.Value.StartsWith("//", StringComparison.Ordinal) || match.Value.StartsWith("/*", StringComparison.Ordinal)
+                    ? ""
+                    : "\u0001" + match.Value + "\u0002",
+            System.Text.RegularExpressions.RegexOptions.Singleline
+        );
+        List<string> found = [];
+        int at = 0;
+        while ((at = noComments.IndexOf('\u0001', at)) >= 0)
+        {
+            int end = noComments.IndexOf('\u0002', at);
+            found.Add(noComments[(at + 1)..end]);
+            at = end + 1;
+        }
+
+        return found;
+    }
+
+    internal static List<string> ProductLiterals(string source) =>
+        [
+            .. Literals(source)
+                .Where(literal => Products.Any(product => literal.Contains(product, StringComparison.OrdinalIgnoreCase))),
+        ];
+
+    [Fact]
+    public void A44_no_string_literal_of_a_provider_neutral_data_file_names_a_database_product()
+    {
+        Assert.NotEmpty(ProductLiterals("var a = \"Npgsql says hi\"; // \"MySQL\""));
+        Assert.Empty(ProductLiterals("var a = \"hello\"; // \"MySQL\"\n/* \"Postgres\" */"));
+        Assert.NotEmpty(ProductLiterals("var a = $\"the {x} PostgreSQL value\";"));
+
+        string data = Path.Combine(Root(), "src", "Darkraise", "Data");
+        string[] providerFolders =
+        [
+            Path.Combine(data, "Providers", "Postgres"),
+            Path.Combine(data, "Providers", "MySql"),
+            Path.Combine(data, "Drivers", "Postgres"),
+            Path.Combine(data, "Drivers", "MySql"),
+        ];
+        string[] providerFiles =
+        [
+            "PostgresDbContextOptionsExtensions.cs",
+            "PostgresContextOptionsBuilder.cs",
+            "MySqlDbContextOptionsExtensions.cs",
+            "MySqlContextOptionsBuilder.cs",
+        ];
+        List<string> faults = [];
+        int scanned = 0;
+        foreach (string file in Directory.EnumerateFiles(data, "*.cs", SearchOption.AllDirectories))
+        {
+            if (providerFolders.Any(folder => file.StartsWith(folder + Path.DirectorySeparatorChar, StringComparison.Ordinal)))
+                continue;
+            if (Path.GetDirectoryName(file) == data && providerFiles.Contains(Path.GetFileName(file)))
+                continue;
+            scanned++;
+            faults.AddRange(
+                ProductLiterals(File.ReadAllText(file)).Select(literal => Path.GetRelativePath(data, file) + ": " + literal)
+            );
+        }
+
+        Assert.True(scanned > 100, $"only {scanned} neutral files scanned");
+        Assert.Empty(faults);
+    }
+
+    [Fact]
+    public void A45_the_isolation_guard_convicts_server_wide_statements_and_unscoped_databases_in_orm_and_mysql_rows()
+    {
+        foreach (
+            Behaviour.BehaviourIsolationTests.Folder folder in new[]
+            {
+                Behaviour.BehaviourIsolationTests.Folder.Orm,
+                Behaviour.BehaviourIsolationTests.Folder.MySql,
+            }
+        )
+        {
+            foreach (
+                string statement in new[]
+                {
+                    "SET GLOBAL max_connections = 10",
+                    "SET PERSIST max_connections = 10",
+                    "CREATE USER 'u'@'%'",
+                    "CREATE DATABASE elsewhere",
+                }
+            )
+            {
+                string row = $$"""
+                    public static async Task Make(DatabaseServer server, CancellationToken cancellation)
+                    {
+                        await Run("{{statement}}");
+                    }
+                    """;
+                Assert.NotEmpty(Behaviour.BehaviourIsolationTests.Problems("T.cs", row, folder));
+            }
+
+            const string scoped = """
+                public static async Task Make(DatabaseServer server, CancellationToken cancellation)
+                {
+                    string database = "drt_" + Hex();
+                    await Run($"CREATE DATABASE `{database}`");
+                    try { await Run("SELECT 1"); }
+                    finally { await Run($"DROP DATABASE IF EXISTS `{database}`"); }
+                }
+                """;
+            Assert.Empty(Behaviour.BehaviourIsolationTests.Problems("T.cs", scoped, folder));
+        }
+
+        // The repository's rows: the only files that run such statements are the documented exceptions.
+        string behaviour = Path.Combine(Root(), "tests", "Darkraise.Data.Testing", "Behaviour");
+        string[] allowed = ["MySqlServerScope.cs", "Connecting.cs", "ResetProbe.cs", "Resetting.cs"];
+        System.Text.RegularExpressions.Regex serverWide = new(
+            @"\b(SET\s+(GLOBAL|PERSIST)|CREATE\s+USER)\b",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase
+        );
+        foreach (
+            string file in new[] { "Orm", "MySql" }.SelectMany(folder =>
+                Directory.EnumerateFiles(Path.Combine(behaviour, folder), "*.cs")
+            )
+        )
+        {
+            if (serverWide.IsMatch(File.ReadAllText(file)))
+                Assert.Contains(Path.GetFileName(file), allowed);
+        }
+    }
+
+    [Fact]
+    public async Task A45_no_drt_database_is_left_on_any_server_after_the_runs_of_this_process()
+    {
+        Assert.SkipUnless(Qa.MySqlServers().Count > 0, DatabaseServers.NotAnnounced);
+        foreach (DatabaseServer server in Qa.MySqlServers())
+        {
+            MySqlSourceOptions options = MySqlServers.Options(server);
+            options.Pooling = false;
+            await using var home = new MySqlSource(options);
+            List<string?[]> left = await QaScope.RowsAsync(
+                home,
+                "SELECT CAST(SCHEMA_NAME AS CHAR) FROM information_schema.SCHEMATA WHERE SCHEMA_NAME LIKE 'drt\\_%'"
+            );
+            Assert.Empty(left);
+        }
+    }
+}
