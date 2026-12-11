@@ -5,9 +5,12 @@ using Darkraise.Data;
 using Darkraise.Data.ChangeTracking;
 using Darkraise.Data.Drivers;
 using Darkraise.Data.Drivers.MySql;
+using Darkraise.Data.Drivers.MySql.Protocol;
 using Darkraise.Data.Metadata;
 using Darkraise.Data.Testing;
 using Darkraise.Data.Testing.Behaviour.MySql;
+using Darkraise.Imaging.Testing;
+using Darkraise.Imaging.Testing.Fuzzing;
 using Darkraise.Logging;
 using Xunit;
 
@@ -2343,4 +2346,398 @@ public sealed class QaQueryTests
         WideDecimalAsync(
             async (set, ct) => Assert.Equal((100m + 1234567890.123456789m + 1m) / 3m, await set.AverageAsync(x => x.Money, ct))
         );
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// A22: the Boolean getter over integer columns
+// ---------------------------------------------------------------------------------------------------------------------
+
+public sealed class QaFlagRow
+{
+    public int Id { get; set; }
+
+    public bool Flag { get; set; }
+}
+
+public sealed class QaFlagDb(DbContextOptions<QaFlagDb> options) : DbContext(options)
+{
+    protected override void OnModelCreating(ModelBuilder modelBuilder) =>
+        modelBuilder.Entity<QaFlagRow>(e =>
+        {
+            e.ToTable("qa_flag");
+            e.Property(x => x.Flag).HasColumnType("int");
+        });
+}
+
+[Collection("DataServers")]
+public sealed class QaBooleanReadTests
+{
+    [Fact]
+    public async Task A22_Boolean_reads_every_integer_column_in_both_protocols_and_the_fuzz_target_has_the_seeds()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        foreach (DatabaseServer server in Qa.RequireMySql())
+        {
+            await using QaScope scope = await QaScope.OpenAsync(server);
+            await scope.ExecAsync("CREATE TABLE qa_ints (n INT NOT NULL, b BIGINT NOT NULL, s SMALLINT NOT NULL)");
+            await scope.ExecAsync(
+                "INSERT INTO qa_ints VALUES (0, 0, 0), (1, 1, 1), (2, 2, 2), (-1, -1, -1), (2147483647, 9223372036854775807, 32767)"
+            );
+
+            foreach (bool text in new[] { false, true })
+            {
+                MySqlSourceOptions options = scope.NewOptions();
+                options.ForceTextProtocolForTest = text;
+                await using var source = new MySqlSource(options);
+                DatabaseConnection connection = await source.OpenConnectionAsync(ct);
+                await using (connection)
+                {
+                    foreach (string column in new[] { "n", "b", "s" })
+                    {
+                        RowReader reader = await connection.CreateCommand($"SELECT {column} FROM qa_ints").ExecuteReaderAsync(ct);
+                        await using (reader)
+                        {
+                            List<bool> read = [];
+                            while (await reader.ReadAsync(ct))
+                                read.Add(reader.GetBoolean(0));
+                            Assert.Equal([false, true, true, true, true], read);
+                        }
+                    }
+                }
+            }
+
+            // A bool property over an integer column holding 2 reads true.
+            await using var db = scope.Open<QaFlagDb>();
+            await db.Database.EnsureCreatedAsync(ct);
+            await scope.ExecAsync("INSERT INTO qa_flag (Id, Flag) VALUES (1, 2), (2, 0), (3, -5)");
+            Assert.Equal(
+                [true, false, true],
+                (await db.Set<QaFlagRow>().AsNoTracking().OrderBy(x => x.Id).ToListAsync(ct)).Select(x => x.Flag)
+            );
+        }
+
+        // The data-mysql-values fuzz target carries seeds that read INT and BIGINT through the Boolean getter, binary and text.
+        string root = VerificationAssets.Path("fuzz/data-mysql-values/seeds");
+        var found = new List<(bool Text, byte Type)>();
+        using var oracle = new FuzzOracle();
+        foreach (string file in Directory.EnumerateFiles(root, "boolean-*"))
+        {
+            byte[] seed = File.ReadAllBytes(file);
+            Assert.Equal(ScalarKind.Boolean, (ScalarKind)(seed[0] % Enum.GetValues<ScalarKind>().Length));
+            byte type = MySqlValuesTarget.Types[seed[1] % MySqlValuesTarget.Types.Length];
+            found.Add(((seed[2] & 1) != 0, type));
+            FuzzVerdict verdict = oracle.Evaluate(MySqlValuesTarget.Target, seed, FuzzOracle.TheoryDeadline);
+            Assert.True(verdict.Kind == FuzzKind.Pass, $"{Path.GetFileName(file)}: {verdict.Kind}: {verdict.Message}");
+        }
+
+        Assert.Contains((false, ColumnTypes.Long), found);
+        Assert.Contains((true, ColumnTypes.Long), found);
+        Assert.Contains((false, ColumnTypes.LongLong), found);
+        Assert.Contains((true, ColumnTypes.LongLong), found);
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// A23: bulk statements
+// ---------------------------------------------------------------------------------------------------------------------
+
+public sealed class QaBranch
+{
+    public int Id { get; set; }
+
+    public string Name { get; set; } = "";
+
+    public List<QaAcct> Accounts { get; set; } = [];
+}
+
+public sealed class QaAcct
+{
+    public int Id { get; set; }
+
+    public int A { get; set; }
+
+    public int B { get; set; }
+
+    public int C { get; set; }
+
+    public string Label { get; set; } = "";
+
+    public int? BranchId { get; set; }
+
+    public QaBranch? Branch { get; set; }
+
+    public uint Version { get; set; }
+}
+
+public sealed class QaBulkDb(DbContextOptions<QaBulkDb> options) : DbContext(options)
+{
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<QaBranch>(e => e.ToTable("qa_branch").Property(x => x.Name).HasMaxLength(50));
+        modelBuilder.Entity<QaAcct>(e =>
+        {
+            e.ToTable("qa_acct");
+            e.Property(x => x.Label).HasMaxLength(50);
+            e.Property(x => x.Version).IsRowVersion();
+            e.HasOne(a => a.Branch).WithMany(b => b.Accounts).HasForeignKey(a => a.BranchId);
+        });
+    }
+}
+
+internal static class QaPg
+{
+    public static Darkraise.Data.Drivers.Postgres.PostgresSourceOptions Options(DatabaseServer server, string? searchPath) =>
+        new()
+        {
+            Host = server.Host,
+            Port = server.Port,
+            Database = server.Database,
+            Username = server.User,
+            Password = server.Password,
+            SslMode = Darkraise.Data.Drivers.Postgres.PostgresSslMode.Disable,
+            SearchPath = searchPath,
+        };
+}
+
+[Collection("DataServers")]
+public sealed class QaBulkTests
+{
+    // The same sequence of bulk statements on any provider: the counts they return and the rows left.
+    private static async Task<List<string>> SequenceAsync(Func<QaBulkDb> open, CancellationToken ct)
+    {
+        List<string> trace = [];
+        await using (QaBulkDb db = open())
+        {
+            await db.Database.EnsureCreatedAsync(ct);
+            db.AddRange(new QaBranch { Name = "north" }, new QaBranch { Name = "south" });
+            await db.SaveChangesAsync(ct);
+            int north = (await db.Set<QaBranch>().AsNoTracking().SingleAsync(b => b.Name == "north", ct)).Id;
+            int south = (await db.Set<QaBranch>().AsNoTracking().SingleAsync(b => b.Name == "south", ct)).Id;
+            for (int i = 1; i <= 6; i++)
+                db.Add(
+                    new QaAcct
+                    {
+                        A = i * 10,
+                        B = i,
+                        C = 0,
+                        Label = "x",
+                        BranchId = i <= 3 ? north : south,
+                    }
+                );
+            await db.SaveChangesAsync(ct);
+        }
+
+        await using (QaBulkDb db = open())
+        {
+            IQueryable<QaAcct> set = db.Set<QaAcct>();
+            trace.Add(
+                "direct "
+                    + await set.Where(x => x.Id > 2)
+                        .ExecuteUpdateAsync(s => s.SetProperty(x => x.A, x => x.A + 1).SetProperty(x => x.Label, "z"), ct)
+            );
+            trace.Add(
+                "keyed "
+                    + await set.Where(x => x.Id > 0)
+                        .OrderBy(x => x.Id)
+                        .Take(3)
+                        .ExecuteUpdateAsync(s => s.SetProperty(x => x.A, x => x.A + 5), ct)
+            );
+            trace.Add(
+                "keyed-join "
+                    + await set.Where(x => x.Id > 0)
+                        .OrderBy(x => x.Id)
+                        .Take(4)
+                        .ExecuteUpdateAsync(
+                            s => s.SetProperty(x => x.A, x => x.A + 1).SetProperty(x => x.Label, x => x.Branch!.Name),
+                            ct
+                        )
+            );
+            trace.Add("delete-none " + await set.Where(x => x.A > 100000).ExecuteDeleteAsync(ct));
+            trace.Add("keyed-delete " + await set.OrderBy(x => x.Id).Take(2).ExecuteDeleteAsync(ct));
+            trace.Add("delete " + await set.Where(x => x.Id > 5).ExecuteDeleteAsync(ct));
+        }
+
+        await using (QaBulkDb db = open())
+        {
+            foreach (QaAcct row in await db.Set<QaAcct>().AsNoTracking().OrderBy(x => x.Id).ToListAsync(ct))
+                trace.Add($"row {row.A} {row.B} {row.Label}");
+        }
+
+        return trace;
+    }
+
+    [Fact]
+    public async Task A23_direct_and_keyed_forms_change_the_rows_and_return_the_counts_postgresql_returns()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        List<DatabaseServer> pg = Qa.PostgresServers();
+        Assert.SkipUnless(pg.Count > 0, "no PostgreSQL server announced");
+        List<string> expected;
+        string schema = "qa_" + Qa.Hex();
+        var home = new Darkraise.Data.Drivers.Postgres.PostgresSource(QaPg.Options(pg[0], null));
+        try
+        {
+            await QaScope.RunAsync(home, $"CREATE SCHEMA {schema}");
+            await using var source = new Darkraise.Data.Drivers.Postgres.PostgresSource(QaPg.Options(pg[0], schema));
+            expected = await SequenceAsync(
+                () => new QaBulkDb(new DbContextOptionsBuilder<QaBulkDb>().UsePostgres(source).Options),
+                ct
+            );
+        }
+        finally
+        {
+            try
+            {
+                await QaScope.RunAsync(home, $"DROP SCHEMA IF EXISTS {schema} CASCADE");
+            }
+            finally
+            {
+                await home.DisposeAsync();
+            }
+        }
+
+        Assert.Equal("direct 4", expected[0]);
+        foreach (DatabaseServer server in Qa.RequireMySql())
+        {
+            await using QaScope scope = await QaScope.OpenAsync(server);
+            List<string> actual = await SequenceAsync(() => scope.Open<QaBulkDb>(), ct);
+            Assert.Equal(expected, actual);
+        }
+    }
+
+    private static async Task SeedAsync(QaScope scope, CancellationToken ct)
+    {
+        await using QaBulkDb db = scope.Open<QaBulkDb>();
+        await db.Database.EnsureCreatedAsync(ct);
+        db.AddRange(
+            Enumerable
+                .Range(1, 3)
+                .Select(i => new QaAcct
+                {
+                    A = i * 10,
+                    B = i * 100,
+                    C = i * 1000,
+                    Label = "x",
+                    Version = 7,
+                })
+        );
+        await db.SaveChangesAsync(ct);
+    }
+
+    private static async Task<List<(int A, int B, int C, string Label, uint Version)>> RowsAsync(
+        QaScope scope,
+        CancellationToken ct
+    )
+    {
+        await using QaBulkDb db = scope.Open<QaBulkDb>();
+        return
+        [
+            .. (await db.Set<QaAcct>().AsNoTracking().OrderBy(x => x.Id).ToListAsync(ct)).Select(x =>
+                (x.A, x.B, x.C, x.Label, x.Version)
+            ),
+        ];
+    }
+
+    [Fact]
+    public async Task A23_mysql_orders_setters_so_every_reader_sees_the_old_value()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        foreach (DatabaseServer server in Qa.RequireMySql())
+        {
+            await using QaScope scope = await QaScope.OpenAsync(server);
+            await SeedAsync(scope, ct);
+
+            // Written assigner first: A = A + 1 before B = A would give B the new A on MySQL's left-to-right assignment.
+            await using (QaBulkDb db = scope.Open<QaBulkDb>())
+                Assert.Equal(
+                    3,
+                    await db.Set<QaAcct>()
+                        .ExecuteUpdateAsync(s => s.SetProperty(x => x.A, x => x.A + 1).SetProperty(x => x.B, x => x.A), ct)
+                );
+            Assert.Equal([(11, 10, 1000, "x", 8u), (21, 20, 2000, "x", 8u), (31, 30, 3000, "x", 8u)], await RowsAsync(scope, ct));
+
+            // A setter that reads its own column beside others, and a three-setter chain written against the dependency order.
+            await using (QaBulkDb db = scope.Open<QaBulkDb>())
+                Assert.Equal(
+                    3,
+                    await db.Set<QaAcct>()
+                        .ExecuteUpdateAsync(
+                            s =>
+                                s.SetProperty(x => x.A, x => x.A + 1)
+                                    .SetProperty(x => x.B, x => x.C)
+                                    .SetProperty(x => x.C, x => x.A * 2),
+                            ct
+                        )
+                );
+            // C = A * 2 reads A, which is assigned: A must be assigned after C; B = C reads C: C after B. Order B, C, A.
+            Assert.Equal([(12, 1000, 22, "x", 9u), (22, 2000, 42, "x", 9u), (32, 3000, 62, "x", 9u)], await RowsAsync(scope, ct));
+
+            // A user setter reading the row version reads the old value; the bump comes last.
+            await using (QaBulkDb db = scope.Open<QaBulkDb>())
+                await db.Set<QaAcct>()
+                    .Where(x => x.Id > 0)
+                    .ExecuteUpdateAsync(s => s.SetProperty(x => x.B, x => x.Version == 9u ? 1 : 0), ct);
+            Assert.Equal([10u, 10u, 10u], (await RowsAsync(scope, ct)).Select(r => r.Version));
+            await using (QaBulkDb db = scope.Open<QaBulkDb>())
+                Assert.Equal(
+                    [1, 1, 1],
+                    (await db.Set<QaAcct>().AsNoTracking().OrderBy(x => x.Id).ToListAsync(ct)).Select(r => r.B)
+                );
+
+            // A keyed update with a self-reading setter and a setter reading the joined table.
+            await using (QaBulkDb db = scope.Open<QaBulkDb>())
+            {
+                db.Add(new QaBranch { Name = "joined" });
+                await db.SaveChangesAsync(ct);
+                int branch = (await db.Set<QaBranch>().AsNoTracking().SingleAsync(ct)).Id;
+                await db.Set<QaAcct>().ExecuteUpdateAsync(s => s.SetProperty(x => x.BranchId, branch), ct);
+                int count = await db.Set<QaAcct>()
+                    .OrderBy(x => x.Id)
+                    .Take(2)
+                    .ExecuteUpdateAsync(
+                        s => s.SetProperty(x => x.A, x => x.A + 1).SetProperty(x => x.Label, x => x.Branch!.Name),
+                        ct
+                    );
+                Assert.Equal(2, count);
+            }
+
+            Assert.Equal([(13, "joined"), (23, "joined"), (32, "x")], (await RowsAsync(scope, ct)).Select(r => (r.A, r.Label)));
+        }
+    }
+
+    [Fact]
+    public async Task A23_mysql_refuses_a_swap_a_rotation_a_keyed_cross_read_and_a_keyed_row_version_read_before_any_io()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        await using MySqlSource dead = QaDead.Source();
+        await using var db = new QaBulkDb(new DbContextOptionsBuilder<QaBulkDb>().UseMySql(dead).Options);
+        IQueryable<QaAcct> set = db.Set<QaAcct>();
+
+        NotSupportedException swap = await Assert.ThrowsAsync<NotSupportedException>(() =>
+            set.ExecuteUpdateAsync(s => s.SetProperty(x => x.A, x => x.B).SetProperty(x => x.B, x => x.A), ct)
+        );
+        Assert.Contains("QaAcct.A", swap.Message, StringComparison.Ordinal);
+        Assert.Contains("QaAcct.B", swap.Message, StringComparison.Ordinal);
+
+        NotSupportedException rotation = await Assert.ThrowsAsync<NotSupportedException>(() =>
+            set.ExecuteUpdateAsync(
+                s => s.SetProperty(x => x.A, x => x.B).SetProperty(x => x.B, x => x.C).SetProperty(x => x.C, x => x.A),
+                ct
+            )
+        );
+        Assert.Contains("QaAcct.", rotation.Message, StringComparison.Ordinal);
+
+        NotSupportedException cross = await Assert.ThrowsAsync<NotSupportedException>(() =>
+            set.OrderBy(x => x.Id)
+                .Take(2)
+                .ExecuteUpdateAsync(s => s.SetProperty(x => x.A, x => x.B).SetProperty(x => x.B, x => x.C), ct)
+        );
+        Assert.Contains("QaAcct.A", cross.Message, StringComparison.Ordinal);
+        Assert.Contains("QaAcct.B", cross.Message, StringComparison.Ordinal);
+
+        NotSupportedException version = await Assert.ThrowsAsync<NotSupportedException>(() =>
+            set.OrderBy(x => x.Id).Take(2).ExecuteUpdateAsync(s => s.SetProperty(x => x.B, x => x.Version == 9u ? 1 : 0), ct)
+        );
+        Assert.Contains("Version", version.Message, StringComparison.Ordinal);
+    }
 }
