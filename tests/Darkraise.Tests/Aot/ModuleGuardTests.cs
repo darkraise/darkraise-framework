@@ -94,6 +94,7 @@ public sealed class ModuleGuardTests
         Assert.Empty(ModuleGuard.UnlistedCodecs(codecs, CodecChecks.Codecs));
         string[] expected =
         [
+            "Darkraise.Imaging.Codecs.Avif.AvifCodec: no codec check lists this codec",
             "Darkraise.Imaging.Codecs.Gif.GifCodec: no codec check lists this codec",
             "Darkraise.Imaging.Codecs.Ico.CurCodec: no codec check lists this codec",
             "Darkraise.Imaging.Codecs.Ico.IcoCodec: no codec check lists this codec",
