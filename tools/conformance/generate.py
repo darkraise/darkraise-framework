@@ -15,7 +15,7 @@ generate.py <format> --build-only [--root <dir>]
 --inputs prints the comma-joined repository paths of the committed files of other corpora the format's generator reads
 (empty for most formats): what a references run fetches from Git LFS beside the format's own corpus. For a values
 corpus it prints the Git LFS patterns of the corpus's own cases and references.
-A values corpus (icc, resample, metadata; kind "values") is written whole by its own generator script, which builds its pinned
+A values corpus (icc, resample, metadata, serving; kind "values") is written whole by its own generator script, which builds its pinned
 reference itself: no tool option applies, nothing is carried, and --verify compares the two directories byte for byte.
 webp-encode: --reference-tool is the encode reference and --check-tool its SIMD-on build when generating; under
 --verify, --reference-tool is webp_reference and --encoder-tool the webp-encode-host command.
@@ -155,6 +155,9 @@ FORMATS = {
     "metadata-rewrite": {"kind": "values", "generator": "metadata_generate.py", "arguments": ["--rewrite"]},
     "metadata-raw": {"kind": "values", "generator": "metadata_generate.py", "arguments": ["--raw"],
                      "materialize": ["--materialize-raw"]},
+    # The serving corpus's references are written by ServingConformanceTests, not by its generator, so --verify
+    # compares everything else.
+    "serving": {"kind": "values", "generator": "serving_generate.py", "test_written": ["references/"]},
 }
 VALUES_TIMEOUT_SECONDS = 1800
 LFS_POINTER_PREFIX = b"version https://git-lfs.github.com/spec/v1"
@@ -387,6 +390,9 @@ def main(argv):
             corpus = os.path.relpath(os.path.join(DEFAULT_ROOT, args.format), REPO_ROOT).replace(os.sep, "/")
             paths = [f"{corpus}/cases/**", f"{corpus}/references/**"]
             # The rewrite corpus edits the read corpus's files and its own derived sources.
+            if args.format == "serving":
+                paths = [f"{corpus}/sources/**", f"{corpus}/references/**"] + run(
+                    [sys.executable, os.path.join(HERE, "serving_generate.py"), "--inputs"]).stdout.split()
             if args.format == "metadata-rewrite":
                 read = os.path.relpath(os.path.join(DEFAULT_ROOT, "metadata"), REPO_ROOT).replace(os.sep, "/")
                 paths += [f"{corpus}/sources/**", f"{read}/cases/**"]
@@ -425,7 +431,7 @@ def main(argv):
             print(f"apngdis={apngdis}")
             return 0
         if args.verify and values:
-            problems = verify_values(args.format, args.verify[1], args.verify[0])
+            problems = verify_values(args.format, args.verify[1], args.verify[0], spec.get("test_written", ()))
             for line in problems:
                 print(line)
             return 1 if problems else 0
@@ -462,11 +468,12 @@ def generate_values(spec, out_dir):
         timeout=VALUES_TIMEOUT_SECONDS)
 
 
-def verify_values(name, committed, generated):
+def verify_values(name, committed, generated, test_written=()):
     """The problems of a values corpus's regeneration: every file of either directory that the other lacks or holds
-    with other bytes, by its path in the corpus."""
+    with other bytes, by its path in the corpus, except under the prefixes a test writes."""
     problems = []
-    a, b = (list_files(root, "") for root in (committed, generated))
+    a, b = ({rel: digest for rel, digest in list_files(root, "").items() if not rel.startswith(tuple(test_written))}
+            for root in (committed, generated))
     for rel in sorted(a.keys() | b.keys()):
         if rel not in b:
             problems.append(f"missing: {rel}")

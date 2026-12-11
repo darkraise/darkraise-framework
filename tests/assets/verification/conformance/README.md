@@ -542,3 +542,47 @@ corpus directory's files with the result. `--carry-from` is accepted and carries
 every file. `references=<name>:verify` compares the regenerated directory with the committed one byte for byte and
 names each file that differs (`differs:`), is not generated any more (`missing:`) or is not committed (`extra:`); a
 committed file still held as a Git LFS pointer is named as such.
+
+## Serving corpus
+
+`serving` checks `ImageServer.Serve` (spec `docs/dforge/specs/2026-12-11-serving-pipeline-design.md` §8, acceptance
+A2, A3, A5 and A8). It is a values corpus in `generate.py`'s `FORMATS`, but its references are written by its test,
+not by its generator: `tools/conformance/serving_generate.py` writes the sources and the case list, and
+`ServingConformanceTests` writes each reference from the composition once Serving's bytes equal it.
+
+```
+conformance/serving/
+  source.json                  the photograph's pin, the ICC profiles of conformance/icc it embeds, the encoder versions,
+                               and every source's SHA-256 (git)
+  cases.json                   the case list (git)
+  sources/**                   the sources, built by Pillow (LFS)
+  references/<case>-<i>.<fmt>  output i of each case, as the composition encodes it (LFS)
+```
+
+The sources are libjpeg-turbo's `testorig.ppm` photograph (pinned as in `png-encode`) resized, and fixed patterns,
+encoded by Pillow 12.3.0 with libjpeg-turbo, libwebp 1.6.0 and zlib 1.3.1: JPEG baseline (with EXIF and XMP),
+progressive, a 2048x1344 one served to a box an eighth of its size, CMYK with and without an ICC profile, gray and
+Display P3; PNG RGBA and gray; APNG; animated GIF; WebP lossy, lossless and animated; BMP, TGA, PNM, QOI and ICO; the
+eight EXIF orientations of JPEG, PNG (eXIf) and WebP; and the largest full-canvas animated case of
+`serving-memory.json`. `cases.json` is `{schemaVersion, cases}`; a case is `{id, source, sha256, outputs}` with,
+where it applies, `decodedSize` (the size the scaled decode must deliver), `orientation`, `uprightSize` and
+`corners` (`tolerance` and the four upright corner colours, top left, top right, bottom left, bottom right). An output
+is `{format, size, mode}` with optional `allowUpscale`, `linearLight`, `animate`, `metadata` (a `MetadataScope`) and
+`profile` (`display-p3`), the request form `darkraise-memory-probe serve` reads.
+
+Three theories read it (trait `Category=Conformance`, gate `commit`): `ServingConformanceTests.Serve_equals_composition`
+serves every case and compares each output with the composition computed in the test (the same decode at the scale
+Serving decoded at, `Resampler.Resize` in stored orientation with Cover's centred region, `ColorConverter`, the EXIF
+orientation applied by hand, then the same encoder and options; an animated output is the push path fed whole
+composed frames) and with the committed reference; `Upright_corners` decodes each orientation case's output and
+compares its corners and aspect ratio with the upright image; `ServingMemoryTests.Peak_within_budget` finds the
+smallest budget that does not refuse each case (halving from 256 MiB, then bisecting to 1 MiB, in process) and runs the
+probe at it, whose peak must not pass it.
+
+To regenerate, run `python3 tools/conformance/generate.py serving --out <new dir>` (the photograph is fetched into the
+conformance cache; the ICC profiles of `conformance/icc` must be fetched from Git LFS), replace the corpus's
+`source.json`, `cases.json` and `sources/` with the result, then write the references with
+`DARKRAISE_WRITE_SERVING_REFERENCES=1 tools/test.sh --project core "FullyQualifiedName~ServingConformanceTests"`. A
+Pillow, libjpeg-turbo, libwebp or zlib version other than the pinned one is reported as a notice and may change the
+sources' bytes. `references=serving:verify` compares the regenerated files with the committed ones, `references/`
+excepted.

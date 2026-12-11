@@ -227,6 +227,11 @@ public sealed class LiveBytesMeter : IDisposable
             Learn<long>(8);
             Learn<ulong>(8);
             Learn<double>(8);
+            // LINQ's ToArray rents from the shared pool of the element type: the still PNG encoder orders its
+            // candidate forms this way.
+            Learn<(Darkraise.Imaging.Codecs.Png.PngColorType Type, int Depth)>(
+                System.Runtime.CompilerServices.Unsafe.SizeOf<(Darkraise.Imaging.Codecs.Png.PngColorType, int)>()
+            );
         }
 
         public override void Dispose()

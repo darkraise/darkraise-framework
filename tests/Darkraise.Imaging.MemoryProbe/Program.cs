@@ -3,6 +3,8 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using Darkraise.Imaging.Codecs;
+using Darkraise.Imaging.Color;
+using Darkraise.Imaging.Metadata;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Resampling;
 using Darkraise.Imaging.Serving;
@@ -143,8 +145,9 @@ internal static class Program
         );
     }
 
-    // Serves --source as the request --request names: {"outputs": [{"format", "size", "mode", "animate"}], "budget"}, where
-    // size is one number (a square box) or [width, height], into Stream.Null destinations.
+    // Serves --source as the request --request names: {"outputs": [{"format", "size", "mode", "animate", "allowUpscale",
+    // "linearLight", "metadata", "profile"}], "budget"}, where size is one number (a square box) or [width, height], into
+    // Stream.Null destinations; the outputs of conformance/serving/cases.json have this form.
     private static Result Serve(Dictionary<string, string?> options)
     {
         string path = options["source"] ?? throw new ArgumentException("--source is required.");
@@ -181,6 +184,19 @@ internal static class Program
                         ? Enum.Parse<ResizeMode>(mode.GetString()!, ignoreCase: true)
                         : ResizeMode.Fit,
                     Animate = output.TryGetProperty("animate", out JsonElement animate) && animate.GetBoolean(),
+                    AllowUpscale = output.TryGetProperty("allowUpscale", out JsonElement upscale) && upscale.GetBoolean(),
+                    LinearLight = output.TryGetProperty("linearLight", out JsonElement linear) && linear.GetBoolean(),
+                    Metadata = output.TryGetProperty("metadata", out JsonElement metadata)
+                        ? Enum.Parse<MetadataScope>(metadata.GetString()!, ignoreCase: true)
+                        : MetadataScope.None,
+                    Profile = output.TryGetProperty("profile", out JsonElement profile)
+                        ? profile.GetString() switch
+                        {
+                            "display-p3" => ColorProfile.DisplayP3,
+                            string other => throw new ArgumentException($"Unknown profile '{other}'."),
+                            null => null,
+                        }
+                        : null,
                 }
             );
         }
