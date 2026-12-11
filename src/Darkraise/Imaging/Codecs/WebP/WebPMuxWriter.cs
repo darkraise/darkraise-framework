@@ -101,14 +101,16 @@ internal static class WebPMuxWriter
     // frames), and, with metadata, what WebPMuxCreate, WebPMuxSetChunk of ICCP, EXIF and XMP and WebPMuxAssemble make
     // of it: RIFF, VP8X, ICCP, ANIM, one ANMF per frame (its header, then ALPH and VP8 or VP8L as WebPEncode wrote
     // them, so a VP8 chunk's size counts its padding byte), EXIF and XMP. MuxCleanup writes a single frame that
-    // covers the canvas as a still, without ANMF and ANIM.
+    // covers the canvas as a still, without ANMF and ANIM. written, when given, hears each ANMF frame's index once its
+    // chunks are out.
     internal static void WriteAnimation(
         Stream output,
         IReadOnlyList<WebPEncodedFrame> frames,
         int canvasWidth,
         int canvasHeight,
         int loopCount,
-        ImageMetadata? metadata
+        ImageMetadata? metadata,
+        Action<int>? written = null
     )
     {
         ArgumentNullException.ThrowIfNull(output);
@@ -178,8 +180,9 @@ internal static class WebPMuxWriter
         Span<byte> anmf = stackalloc byte[AnmfChunkSize];
         Span<byte> anmfHeader = stackalloc byte[ChunkHeaderSize];
         "ANMF"u8.CopyTo(anmfHeader);
-        foreach (WebPEncodedFrame frame in frames)
+        for (int index = 0; index < frames.Count; index++)
         {
+            WebPEncodedFrame frame = frames[index];
             // MuxImageEmit: ChunkEmitSpecial's ANMF size spans the frame's ALPH and image chunks; CreateFrameData's
             // fields.
             WriteUInt24(anmf, frame.X / 2);
@@ -194,6 +197,7 @@ internal static class WebPMuxWriter
             if (frame.Alph is not null)
                 WriteChunk(output, "ALPH"u8, frame.Alph);
             WriteChunk(output, frame.Lossless ? "VP8L"u8 : "VP8 "u8, frame.Image, frame.Lossless ? 0 : frame.Image.Length & 1);
+            written?.Invoke(index);
         }
         if (exif is not null)
             WriteChunk(output, "EXIF"u8, exif);

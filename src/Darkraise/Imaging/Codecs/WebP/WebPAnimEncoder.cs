@@ -258,6 +258,28 @@ internal sealed class WebPAnimEncoder
         return _mux;
     }
 
+    // The encoded payloads held: frames pushed for assembly, and both candidates of each frame still cached.
+    internal long HeldBytes
+    {
+        get
+        {
+            long held = 0;
+            foreach (WebPEncodedFrame frame in _mux)
+                held += frame.Image.Length + (frame.Alph?.Length ?? 0);
+            for (int position = 0; position < _count; position++)
+            {
+                EncodedFrame cached = GetFrame(position);
+                held += Payload(cached.SubFrame) + Payload(cached.KeyFrame);
+            }
+            return held;
+        }
+    }
+
+    private static long Payload(FrameInfo info) => (info.Image?.Length ?? 0) + (info.Alph?.Length ?? 0);
+
+    // Drops an assembled frame's payloads once they are written.
+    internal void ReleaseFrame(int index) => _mux[index] = _mux[index] with { Image = [], Alph = null };
+
     private EncodedFrame GetFrame(int position) => _encodedFrames[_start + position];
 
     // ComparePixelsLossless: true if 'length' pixels in src and dst are equal, with the given steps between pixels.

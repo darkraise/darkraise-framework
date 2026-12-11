@@ -12,7 +12,7 @@ namespace Darkraise.Imaging.Codecs.Gif;
 /// with the disposal that keeps it exact, under one global or one local colour table per frame
 /// (<see cref="GifEncoderOptions.Palette"/>).
 /// </summary>
-public sealed class GifCodec : IImageCodec
+public sealed class GifCodec : IImageCodec, IPushEncodingCodec
 {
     /// <summary>Creates the codec; it holds no state.</summary>
     public GifCodec() { }
@@ -210,6 +210,17 @@ public sealed class GifCodec : IImageCodec
             frames,
             output,
             options as GifEncoderOptions ?? new GifEncoderOptions { Metadata = options.Metadata },
+            cancellationToken
+        );
+    }
+
+    IPushEncodeSession IPushEncodingCodec.BeginPush(Stream output, EncoderOptions options, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        return new GifPushSession(
+            output,
+            options as GifEncoderOptions ?? new GifEncoderOptions { Metadata = options.Metadata },
+            "frame",
             cancellationToken
         );
     }

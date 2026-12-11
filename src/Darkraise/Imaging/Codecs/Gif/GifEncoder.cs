@@ -15,61 +15,26 @@ internal static class GifEncoder
 {
     public static void Encode(IEnumerable<EncodeFrame> frames, Stream output, GifEncoderOptions options, CancellationToken ct)
     {
-        // A raw packet's 0x00 would end the extension early and turn the rest of the packet into blocks.
-        if (options.Metadata?.Xmp is { } xmp && xmp.AsSpan().Contains((byte)0))
-            throw new ArgumentException("GIF writes XMP raw, so the packet cannot contain a 0x00 byte.", nameof(options));
         if (options.Palette == GifPaletteMode.Global)
         {
+            CheckXmp(options);
             EncodeGlobal(frames, output, options, ct);
             return;
         }
-        using IEnumerator<EncodeFrame> pulled = frames.GetEnumerator();
-        if (!pulled.MoveNext())
-            throw new ArgumentException("There is no frame to encode.", nameof(frames));
-        EncodeFrame first = pulled.Current;
-        (int width, int height) = Sides(first, nameof(frames));
-        int pixelCount = width * height;
-
-        // Owned copies of T(k-1) as the decoder holds it (all transparent after a disposal 2), T(k) and T(k+1): the
-        // caller may reuse a buffer once the next frame is pulled.
-        uint[] previousArray = ArrayPool<uint>.Shared.Rent(pixelCount),
-            currentArray = ArrayPool<uint>.Shared.Rent(pixelCount),
-            nextArray = ArrayPool<uint>.Shared.Rent(pixelCount);
-        uint[] currentOwned = currentArray,
-            nextOwned = nextArray;
-        try
-        {
-            Span<uint> previous = previousArray.AsSpan(0, pixelCount);
-            int delay = Pull(first, width, height, currentArray.AsSpan(0, pixelCount), ct);
-            WriteHeader(output, width, height, options, null);
-            previous.Clear();
-            bool firstHasTransparent = currentArray.AsSpan(0, pixelCount).Contains(0u);
-
-            for (int k = 0; ; k++)
-            {
-                Span<uint> current = currentArray.AsSpan(0, pixelCount),
-                    next = nextArray.AsSpan(0, pixelCount);
-                bool more = pulled.MoveNext();
-                int nextDelay = more ? Pull(pulled.Current, width, height, next, ct) : 0;
-                FrameKind kind = Kind(k, more, current, next, firstHasTransparent);
-                int disposal = WriteFrame(output, k, kind, previous, current, width, height, delay, options, ct);
-                if (!more)
-                    break;
-                Advance(previous, current, disposal);
-                (currentArray, nextArray) = (nextArray, currentArray);
-                delay = nextDelay;
-            }
-            output.WriteByte(0x3B);
-        }
-        finally
-        {
-            ArrayPool<uint>.Shared.Return(previousArray);
-            ArrayPool<uint>.Shared.Return(currentOwned);
-            ArrayPool<uint>.Shared.Return(nextOwned);
-        }
+        using var session = new GifPushSession(output, options, nameof(frames), ct);
+        foreach (EncodeFrame frame in frames)
+            session.Add(frame);
+        session.Finish();
     }
 
-    private enum FrameKind
+    // A raw packet's 0x00 would end the extension early and turn the rest of the packet into blocks.
+    internal static void CheckXmp(GifEncoderOptions options)
+    {
+        if (options.Metadata?.Xmp is { } xmp && xmp.AsSpan().Contains((byte)0))
+            throw new ArgumentException("GIF writes XMP raw, so the packet cannot contain a 0x00 byte.", nameof(options));
+    }
+
+    internal enum FrameKind
     {
         Still,
         Plain,
@@ -77,7 +42,7 @@ internal static class GifEncoder
         LoopRestart,
     }
 
-    private static (int Width, int Height) Sides(EncodeFrame first, string paramName)
+    internal static (int Width, int Height) Sides(EncodeFrame first, string paramName)
     {
         int width = first.Buffer.Width,
             height = first.Buffer.Height;
@@ -86,7 +51,7 @@ internal static class GifEncoder
         return (width, height);
     }
 
-    private static FrameKind Kind(
+    internal static FrameKind Kind(
         int index,
         bool more,
         ReadOnlySpan<uint> current,
@@ -99,7 +64,7 @@ internal static class GifEncoder
         : FrameKind.Plain;
 
     // T(k-1) as the decoder holds it after frame k: all transparent after a disposal 2, otherwise frame k.
-    private static void Advance(Span<uint> previous, ReadOnlySpan<uint> current, int disposal)
+    internal static void Advance(Span<uint> previous, ReadOnlySpan<uint> current, int disposal)
     {
         if (disposal == 2)
             previous.Clear();
@@ -346,7 +311,7 @@ internal static class GifEncoder
     }
 
     // Validates a pulled frame and thresholds it into an owned copy; returns its delay in centiseconds.
-    private static int Pull(EncodeFrame frames, int width, int height, Span<uint> into, CancellationToken ct)
+    internal static int Pull(EncodeFrame frames, int width, int height, Span<uint> into, CancellationToken ct)
     {
         PixelBuffer buffer = frames.Buffer;
         bool bgra = buffer.Format == PixelFormat.Bgra8;
@@ -380,7 +345,7 @@ internal static class GifEncoder
 
     // Decision 8: LoopCount counts plays, 0 forever; the NETSCAPE2.0 field counts repeats after the first play, 0
     // forever, so 1 play writes no block and k >= 2 plays write k - 1.
-    private static void WriteHeader(Stream output, int width, int height, GifEncoderOptions options, byte[]? globalTable)
+    internal static void WriteHeader(Stream output, int width, int height, GifEncoderOptions options, byte[]? globalTable)
     {
         int loopCount = options.LoopCount;
         output.Write("GIF89a"u8);
@@ -428,7 +393,7 @@ internal static class GifEncoder
     private readonly record struct Plan(GifRegion Region, bool SkipUnchanged, int Disposal);
 
     // Picks the frame's region, skipping and disposal by spec §5 and writes it; returns the disposal written.
-    private static int WriteFrame(
+    internal static int WriteFrame(
         Stream output,
         int index,
         FrameKind kind,
