@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Formats;
 using Xunit;
 
@@ -18,5 +19,15 @@ public sealed class EditorSettingsMetadataPolicyTests
 
         Assert.Contains($"\"{policy}\"", json, StringComparison.Ordinal);
         Assert.Equal(settings, read);
+    }
+
+    [Fact]
+    public void An_unknown_policy_name_reads_as_preserve()
+    {
+        var read = JsonSerializer.Deserialize<ExportDefaultsSettings>(
+            """{"ColorMode":"KeepWorkingProfile","Metadata":"Watermark"}"""
+        );
+
+        Assert.Equal(new ExportDefaultsSettings(ExportColorMode.KeepWorkingProfile, MetadataPolicy.Preserve), read);
     }
 }
