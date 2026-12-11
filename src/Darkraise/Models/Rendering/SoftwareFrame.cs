@@ -13,7 +13,7 @@ namespace Darkraise.Models.Rendering;
 /// </summary>
 internal sealed class SoftwareFrame
 {
-    private const int TileSize = 64;
+    private const int TileSize = 32;
     private const int Subpixel = 256;
     private const int HalfPixel = Subpixel / 2;
 
@@ -38,6 +38,7 @@ internal sealed class SoftwareFrame
     private readonly SoftwareScene _scene;
     private readonly PixelBuffer _target;
     private readonly RenderOptions _options;
+
     // The frame is drawn at this many samples per target pixel along each axis; tiles hold whole target pixels.
     private readonly int _samples;
     private readonly int _width;
@@ -47,12 +48,14 @@ internal sealed class SoftwareFrame
     private readonly float _guardX;
     private readonly float _guardY;
     private readonly FrameBuffers _buffers;
-    private readonly Vector4[] _clip;
-    private readonly Projected[] _projected;
+    private readonly ImagePoint[] _points;
+    private readonly CornerDepth[] _depths;
+    private readonly ushort[] _outcodes;
     private readonly SceneMaterial[] _materials;
     private readonly LightRig _rig;
     private readonly Vector3 _eye;
     private readonly bool _wireframe;
+
     // Premultiplied linear RGBA.
     private readonly Vector4 _wire;
     private readonly FloorGrid? _grid;
@@ -79,8 +82,9 @@ internal sealed class SoftwareFrame
         _guardX = (float)(1 + (2 * GuardPixels / _width));
         _guardY = (float)(1 + (2 * GuardPixels / _height));
         _buffers = buffers;
-        _clip = buffers.Clip;
-        _projected = buffers.Projected;
+        _points = buffers.Points;
+        _depths = buffers.Depths;
+        _outcodes = buffers.Outcodes;
         _materials = [.. scene.Batches.Select(batch => scene.Materials[batch.Material])];
         ViewProjection = camera.View * camera.Projection((float)_width / _height);
         _rig = rig.Transform(Matrix4x4.Transpose(camera.View));
@@ -107,7 +111,8 @@ internal sealed class SoftwareFrame
         if (target.Width == 0 || target.Height == 0)
             return;
         // A scene keeps one frame's buffers for its next frame; frames drawn at the same time take their own.
-        FrameBuffers buffers = Interlocked.Exchange(ref scene.SpareFrameBuffers, null) ?? new FrameBuffers(scene.Positions.Length);
+        FrameBuffers buffers =
+            Interlocked.Exchange(ref scene.SpareFrameBuffers, null) ?? new FrameBuffers(scene.Positions.Length);
         var frame = new SoftwareFrame(scene, camera, target, options, rig, buffers);
         var parallel = new ParallelOptions { CancellationToken = cancellationToken };
         frame.TransformVertices(parallel);
@@ -116,13 +121,16 @@ internal sealed class SoftwareFrame
         scene.SpareFrameBuffers = buffers;
     }
 
-
     private void TransformVertices(ParallelOptions parallel)
     {
         Vector3[] positions = _scene.Positions;
         if (positions.Length == 0)
             return;
-        Parallel.ForEach(Partitioner.Create(0, positions.Length, 65536), parallel, range => TransformRange(range.Item1, range.Item2));
+        Parallel.ForEach(
+            Partitioner.Create(0, positions.Length, 65536),
+            parallel,
+            range => TransformRange(range.Item1, range.Item2)
+        );
     }
 
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
@@ -133,9 +141,15 @@ internal sealed class SoftwareFrame
         for (int i = first; i < end; i++)
         {
             Vector4 clip = Vector4.Transform(new Vector4(positions[i], 1), transform);
-            _clip[i] = clip;
             int code = Outcode(clip);
-            _projected[i] = (code & ClipPlanes) == 0 ? new Projected(Project(clip), code) : new Projected(default, code);
+            _outcodes[i] = (ushort)code;
+            // A vertex outside a clip plane is never read from these: its triangles are clipped.
+            if ((code & ClipPlanes) == 0)
+            {
+                Corner corner = Project(clip);
+                _points[i] = new ImagePoint(corner.X, corner.Y);
+                _depths[i] = new CornerDepth(corner.Z, corner.InverseW);
+            }
         }
     }
 
@@ -144,7 +158,12 @@ internal sealed class SoftwareFrame
         int triangles = _scene.Indices.Length / 3;
         int size = Math.Max(MinimumChunk, (triangles + (Environment.ProcessorCount * 8) - 1) / (Environment.ProcessorCount * 8));
         _chunks = _buffers.Chunks((triangles + size - 1) / size, _tileCount);
-        Parallel.For(0, _chunks.Length, parallel, index => SetUpChunk(_chunks[index], index * size, Math.Min((index + 1) * size, triangles)));
+        Parallel.For(
+            0,
+            _chunks.Length,
+            parallel,
+            index => SetUpChunk(_chunks[index], index * size, Math.Min((index + 1) * size, triangles))
+        );
     }
 
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
@@ -184,25 +203,45 @@ internal sealed class SoftwareFrame
         int i0 = indices[triangle * 3];
         int i1 = indices[(triangle * 3) + 1];
         int i2 = indices[(triangle * 3) + 2];
-        ref readonly Projected v0 = ref _projected[i0];
-        ref readonly Projected v1 = ref _projected[i1];
-        ref readonly Projected v2 = ref _projected[i2];
-        if ((v0.Outcode & v1.Outcode & v2.Outcode & ViewPlanes) != 0)
+        int o0 = _outcodes[i0];
+        int o1 = _outcodes[i1];
+        int o2 = _outcodes[i2];
+        if ((o0 & o1 & o2 & ViewPlanes) != 0)
             return;
         bool doubleSided = _materials[batch].DoubleSided;
         var source = new SourceTriangle(i0, i1, i2, batch, doubleSided);
-        int crossed = (v0.Outcode | v1.Outcode | v2.Outcode) & ClipPlanes;
+        int crossed = (o0 | o1 | o2) & ClipPlanes;
         if (crossed == 0)
         {
-            Emit(chunk, source, v0.Corner, v1.Corner, v2.Corner, Vector3.UnitX, Vector3.UnitY, Vector3.UnitZ, clipped: false);
+            // Most triangles of a dense model cover no pixel centre: they are turned away on their image points alone,
+            // before the depths are read.
+            ImagePoint a = _points[i0];
+            ImagePoint b = _points[i1];
+            ImagePoint c = _points[i2];
+            if (!MayCover(a, b, c, doubleSided))
+                return;
+            Emit(
+                chunk,
+                source,
+                Corner.Of(a, _depths[i0]),
+                Corner.Of(b, _depths[i1]),
+                Corner.Of(c, _depths[i2]),
+                Vector3.UnitX,
+                Vector3.UnitY,
+                Vector3.UnitZ,
+                clipped: false
+            );
             return;
         }
 
         Span<ClipVertex> polygon = stackalloc ClipVertex[12];
         Span<ClipVertex> scratch = stackalloc ClipVertex[12];
-        polygon[0] = new ClipVertex(_clip[i0], Vector3.UnitX);
-        polygon[1] = new ClipVertex(_clip[i1], Vector3.UnitY);
-        polygon[2] = new ClipVertex(_clip[i2], Vector3.UnitZ);
+        // Clip coordinates are not kept per vertex (most triangles never need them): the same transform again.
+        Vector3[] positions = _scene.Positions;
+        Matrix4x4 transform = ViewProjection;
+        polygon[0] = new ClipVertex(Vector4.Transform(new Vector4(positions[i0], 1), transform), Vector3.UnitX);
+        polygon[1] = new ClipVertex(Vector4.Transform(new Vector4(positions[i1], 1), transform), Vector3.UnitY);
+        polygon[2] = new ClipVertex(Vector4.Transform(new Vector4(positions[i2], 1), transform), Vector3.UnitZ);
         int count = 3;
         for (int plane = OutNear; plane <= OutGuardTop && count >= 3; plane <<= 1)
         {
@@ -286,6 +325,22 @@ internal sealed class SoftwareFrame
         return count;
     }
 
+    // Emit's own tests on the area, the facing and the covered pixels, for a triangle it would turn away.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private bool MayCover(ImagePoint p0, ImagePoint p1, ImagePoint p2, bool doubleSided)
+    {
+        long area = ((long)(p1.X - p0.X) * (p2.Y - p0.Y)) - ((long)(p2.X - p0.X) * (p1.Y - p0.Y));
+        if (area == 0 || (area > 0 && !doubleSided))
+            return false;
+        int minX = Math.Max(0, CeilingPixel(Math.Min(p0.X, Math.Min(p1.X, p2.X))));
+        int maxX = Math.Min(_width - 1, FloorPixel(Math.Max(p0.X, Math.Max(p1.X, p2.X))));
+        if (minX > maxX)
+            return false;
+        int minY = Math.Max(0, CeilingPixel(Math.Min(p0.Y, Math.Min(p1.Y, p2.Y))));
+        int maxY = Math.Min(_height - 1, FloorPixel(Math.Max(p0.Y, Math.Max(p1.Y, p2.Y))));
+        return minY <= maxY;
+    }
+
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private void Emit(
         Chunk chunk,
@@ -365,8 +420,8 @@ internal sealed class SoftwareFrame
         );
         List<int>?[] bins = _materials[source.Batch].AlphaMode == AlphaMode.Blend ? chunk.BlendBins : chunk.Bins;
         for (int ty = minY / TileSize; ty <= maxY / TileSize; ty++)
-            for (int tx = minX / TileSize; tx <= maxX / TileSize; tx++)
-                (bins[(ty * _tilesX) + tx] ??= []).Add(local);
+        for (int tx = minX / TileSize; tx <= maxX / TileSize; tx++)
+            (bins[(ty * _tilesX) + tx] ??= []).Add(local);
     }
 
     private Corner Project(Vector4 clip)
@@ -374,7 +429,12 @@ internal sealed class SoftwareFrame
         double inverseW = 1.0 / clip.W;
         double x = ((clip.X * inverseW * 0.5) + 0.5) * _width;
         double y = (0.5 - (clip.Y * inverseW * 0.5)) * _height;
-        return new Corner((int)Math.Round(x * Subpixel), (int)Math.Round(y * Subpixel), (float)(clip.Z * inverseW), (float)inverseW);
+        return new Corner(
+            (int)Math.Round(x * Subpixel),
+            (int)Math.Round(y * Subpixel),
+            (float)(clip.Z * inverseW),
+            (float)inverseW
+        );
     }
 
     // The first pixel whose centre is at or after the snapped coordinate, and the last at or before it (the arithmetic
@@ -418,7 +478,14 @@ internal sealed class SoftwareFrame
                 foreach (int local in bin)
                 {
                     SceneMaterial material = _materials[chunk.Triangles[local].Batch];
-                    Cover(chunk, c, local, material.AlphaMode == AlphaMode.Mask ? Coverage.Masked : Coverage.Opaque, bounds, buffers);
+                    Cover(
+                        chunk,
+                        c,
+                        local,
+                        material.AlphaMode == AlphaMode.Mask ? Coverage.Masked : Coverage.Opaque,
+                        bounds,
+                        buffers
+                    );
                 }
 
             if (chunk.BlendBins[tile] is { } blendBin)
@@ -443,7 +510,8 @@ internal sealed class SoftwareFrame
                 Chunk chunk = _chunks[(int)(id >> 32)];
                 ref readonly RasterTriangle triangle = ref CollectionsMarshal.AsSpan(chunk.Triangles)[(int)id];
                 Barycentrics at = Interpolate(chunk, in triangle, x, y);
-                Vector4 color = _options.Mode == RenderMode.Wireframe ? backgroundColor : new Vector4(Shade(in triangle, at).AsVector3(), 1);
+                Vector4 color =
+                    _options.Mode == RenderMode.Wireframe ? backgroundColor : new Vector4(Shade(in triangle, at).AsVector3(), 1);
                 buffers.Color[offset] = _wireframe ? WireOver(color, at) : color;
             }
         }
@@ -467,12 +535,12 @@ internal sealed class SoftwareFrame
                 Vector4 color = Vector4.Zero;
                 bool covered = false;
                 for (int sy = 0; sy < samples; sy++)
-                    for (int sx = 0; sx < samples; sx++)
-                    {
-                        int offset = ((y + sy - top) * TileSize) + (x + sx - left);
-                        covered |= buffers.Ids[offset] >= 0 || buffers.Blended[offset];
-                        color += buffers.Color[offset];
-                    }
+                for (int sx = 0; sx < samples; sx++)
+                {
+                    int offset = ((y + sy - top) * TileSize) + (x + sx - left);
+                    covered |= buffers.Ids[offset] >= 0 || buffers.Blended[offset];
+                    color += buffers.Color[offset];
+                }
 
                 if (!covered)
                 {
@@ -526,7 +594,11 @@ internal sealed class SoftwareFrame
                 if (FloorHit(x + 1, y, grid.Height) is not { } across || FloorHit(x, y + 1, grid.Height) is not { } down)
                     continue;
                 var cell = new Vector2(hit.X, hit.Z) * inverseCell;
-                Vector2 width = (Vector2.Abs(new Vector2(across.X - hit.X, across.Z - hit.Z)) + Vector2.Abs(new Vector2(down.X - hit.X, down.Z - hit.Z))) * inverseCell;
+                Vector2 width =
+                    (
+                        Vector2.Abs(new Vector2(across.X - hit.X, across.Z - hit.Z))
+                        + Vector2.Abs(new Vector2(down.X - hit.X, down.Z - hit.Z))
+                    ) * inverseCell;
                 float distance = Vector2.Distance(new Vector2(hit.X, hit.Z), center);
                 float fade = Math.Clamp((grid.Radius - distance) / (0.3f * grid.Radius), 0, 1);
                 if (fade <= 0)
@@ -678,7 +750,10 @@ internal sealed class SoftwareFrame
     {
         float distance = MathF.Min(
             EdgeDistance(at.Weights.X, at.PerPixelX.X, at.PerPixelY.X),
-            MathF.Min(EdgeDistance(at.Weights.Y, at.PerPixelX.Y, at.PerPixelY.Y), EdgeDistance(at.Weights.Z, at.PerPixelX.Z, at.PerPixelY.Z))
+            MathF.Min(
+                EdgeDistance(at.Weights.Y, at.PerPixelX.Y, at.PerPixelY.Y),
+                EdgeDistance(at.Weights.Z, at.PerPixelX.Z, at.PerPixelY.Z)
+            )
         );
         // A line one target pixel wide, its coverage of each frame pixel a box filter's.
         float coverage = Math.Clamp((_samples * 0.5f) + 0.5f - distance, 0, 1);
@@ -858,9 +933,15 @@ internal sealed class SoftwareFrame
         double s0 = scale * t.InverseW0;
         double s1 = scale * t.InverseW1;
         double s2 = scale * t.InverseW2;
-        double a0 = e0.Start * s0, a1 = e1.Start * s1, a2 = e2.Start * s2;
-        double ax0 = e0.StepX * s0, ax1 = e1.StepX * s1, ax2 = e2.StepX * s2;
-        double ay0 = e0.StepY * s0, ay1 = e1.StepY * s1, ay2 = e2.StepY * s2;
+        double a0 = e0.Start * s0,
+            a1 = e1.Start * s1,
+            a2 = e2.Start * s2;
+        double ax0 = e0.StepX * s0,
+            ax1 = e1.StepX * s1,
+            ax2 = e2.StepX * s2;
+        double ay0 = e0.StepY * s0,
+            ay1 = e1.StepY * s1,
+            ay2 = e2.StepY * s2;
         double q = a0 + a1 + a2;
         double qx = ax0 + ax1 + ax2;
         double qy = ay0 + ay1 + ay2;
@@ -891,10 +972,14 @@ internal sealed class SoftwareFrame
 
     private readonly record struct ClipVertex(Vector4 Clip, Vector3 Barycentric);
 
-    internal readonly record struct Corner(int X, int Y, float Z, float InverseW);
+    internal readonly record struct Corner(int X, int Y, float Z, float InverseW)
+    {
+        public static Corner Of(ImagePoint point, CornerDepth depth) => new(point.X, point.Y, depth.Z, depth.InverseW);
+    }
 
-    // A vertex's outcode, and its snapped image position when it is inside every clip plane.
-    internal readonly record struct Projected(Corner Corner, int Outcode);
+    internal readonly record struct ImagePoint(int X, int Y);
+
+    internal readonly record struct CornerDepth(float Z, float InverseW);
 
     internal readonly record struct CornerWeights(Vector3 A, Vector3 B, Vector3 C)
     {
@@ -992,9 +1077,12 @@ internal sealed class SoftwareFrame
         private readonly ConcurrentBag<TileBuffers> _tiles = [];
         private Chunk[] _chunks = [];
 
-        public Vector4[] Clip { get; } = new Vector4[vertices];
+        // Per vertex: its outcode, and its snapped image position and depth when it is inside every clip plane.
+        public ImagePoint[] Points { get; } = new ImagePoint[vertices];
 
-        public Projected[] Projected { get; } = new Projected[vertices];
+        public CornerDepth[] Depths { get; } = new CornerDepth[vertices];
+
+        public ushort[] Outcodes { get; } = new ushort[vertices];
 
         public Chunk[] Chunks(int count, int tiles)
         {
