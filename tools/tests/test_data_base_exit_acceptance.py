@@ -57,13 +57,13 @@ def _publish_sample():
         os.utime(os.path.join(ROOT, "samples", "Darkraise.Data.Sample", "Program.cs"))
         out = _tmp("qa-sample-")
         result = subprocess.run(
-            ["dotnet", "publish", SAMPLE_PROJECT, "-c", "Release", "-r", "linux-x64", "-o", out, "-m:2", "-nologo"],
+            ["dotnet", "publish", SAMPLE_PROJECT, "-c", "Release", "-r", "linux-x64", "-o", out, "-m:2", "-nologo",
+             "--disable-build-servers"],
             capture_output=True,
             text=True,
             timeout=1500,
             cwd=ROOT,
         )
-        subprocess.run(["dotnet", "build-server", "shutdown"], capture_output=True, timeout=120, cwd=ROOT)
         _published["linux-x64"] = (result.returncode, result.stdout + result.stderr, out)
     return _published["linux-x64"]
 
@@ -381,13 +381,12 @@ class A12_InventoryCheck(unittest.TestCase):
     def test_A12_the_inventory_check_exits_0(self):
         _require_dotnet()
         result = subprocess.run(
-            ["dotnet", "run", "--project", INVENTORY_PROJECT, "--", "--check", INVENTORY_FILE],
+            ["dotnet", "run", "--project", INVENTORY_PROJECT, "--disable-build-servers", "--", "--check", INVENTORY_FILE],
             capture_output=True,
             text=True,
             timeout=900,
             cwd=ROOT,
         )
-        subprocess.run(["dotnet", "build-server", "shutdown"], capture_output=True, timeout=120, cwd=ROOT)
         self.assertEqual(result.returncode, 0, result.stdout[-2000:] + result.stderr[-2000:])
 
     def test_A12_the_inventory_check_exits_1_for_a_file_that_differs(self):
@@ -400,13 +399,12 @@ class A12_InventoryCheck(unittest.TestCase):
         with open(changed, "w", encoding="utf-8") as f:
             f.write("\n".join(lines[:-1]) + "\n")
         result = subprocess.run(
-            ["dotnet", "run", "--project", INVENTORY_PROJECT, "--", "--check", changed],
+            ["dotnet", "run", "--project", INVENTORY_PROJECT, "--disable-build-servers", "--", "--check", changed],
             capture_output=True,
             text=True,
             timeout=900,
             cwd=ROOT,
         )
-        subprocess.run(["dotnet", "build-server", "shutdown"], capture_output=True, timeout=120, cwd=ROOT)
         self.assertEqual(result.returncode, 1, result.stdout[-2000:] + result.stderr[-2000:])
 
 
@@ -458,13 +456,12 @@ class A19_NoNewPackageReferences(unittest.TestCase):
         _require_dotnet()
         result = subprocess.run(
             ["dotnet", "build", os.path.join(ROOT, "src", "Darkraise", "Darkraise.csproj"), "-c", "Release", "-nologo",
-             "-p:TreatWarningsAsErrors=false", "-m:2"],
+             "-p:TreatWarningsAsErrors=false", "-m:2", "--disable-build-servers"],
             capture_output=True,
             text=True,
             timeout=900,
             cwd=ROOT,
         )
-        subprocess.run(["dotnet", "build-server", "shutdown"], capture_output=True, timeout=120, cwd=ROOT)
         output = result.stdout + result.stderr
         self.assertEqual(result.returncode, 0, output[-3000:])
         self.assertRegex(output, r"(?m)^\s*0 Warning\(s\)")

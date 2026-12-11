@@ -535,6 +535,8 @@ public sealed class Ep04GitProcessExecutionAcceptanceTests : IDisposable
         var directory = Dir("repo");
         var holder = Hold(runner, directory, "QA7-H");
         await WaitForHolderAsync(scheduler, "QA7-H");
+        // Holding the slot precedes git's first read of its input; a gate released before that read records no entry.
+        await WaitUntilAsync(() => holder.IsEntered, "QA7-H's git to read its input");
 
         var queued = new List<Held>();
         foreach (
@@ -1139,6 +1141,8 @@ public sealed class Ep04GitProcessExecutionAcceptanceTests : IDisposable
         }
         finally
         {
+            // A timed-out outer run would otherwise leave cat-file waiting on its input for the rest of the process.
+            input.Release();
             Trace.Listeners.Remove(listener);
         }
 

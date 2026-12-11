@@ -3685,6 +3685,7 @@ public sealed partial class PngApngQaAcceptanceTests
         // Only the files this epic's own commits changed in these folders (its range, QaRepo.Base..QaRepo.End): a later
         // epic's justified suppression is its own review's.
         string[] own = QaRepo.OwnPaths(QaRepo.Base, QaRepo.End, "src/Darkraise/Imaging", "src/Darkraise/Games/DontStarve");
+        Assert.True(own.Length > 0, $"the range {QaRepo.Base}..{QaRepo.End} changed no file under the scanned folders");
         string[] added =
         [
             .. (own.Length == 0 ? "" : QaRepo.Git(["diff", "-U0", QaRepo.Base, QaRepo.End, "--", .. own]))
