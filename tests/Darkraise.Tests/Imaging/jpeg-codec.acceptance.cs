@@ -2228,7 +2228,12 @@ public sealed class JpegCodecAcceptanceEngineTests
             ImageInfo info = JpegAcc.Codec.Identify(ByteSource.FromMemory(written), DecodeLimits.Default, Ct);
             Assert.Null(info.Xmp);
             Assert.True(written.AsSpan().IndexOf("http://ns.adobe.com/xap/1.0/"u8) < 0, "an XMP segment was written");
-            var warning = Assert.Single(result.Warnings);
+            var warning = Assert.Single(result.Warnings, w => w.Code != "export.metadata-unreadable");
+            Assert.Contains(
+                "Xmp",
+                Assert.Single(result.Warnings, w => w.Code == "export.metadata-unreadable").Message,
+                StringComparison.Ordinal
+            );
             Assert.Equal("export.metadata-not-carried", warning.Code);
             Assert.Contains("XMP", warning.Message, StringComparison.Ordinal);
             Assert.True(

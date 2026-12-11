@@ -52,7 +52,12 @@ public sealed class ExportJpegTests
                 Ct
             );
             Assert.Null(info.Xmp);
-            var warning = Assert.Single(result.Warnings);
+            var warning = Assert.Single(result.Warnings, w => w.Code != "export.metadata-unreadable");
+            Assert.Contains(
+                "Xmp",
+                Assert.Single(result.Warnings, w => w.Code == "export.metadata-unreadable").Message,
+                StringComparison.Ordinal
+            );
             Assert.Equal("export.metadata-not-carried", warning.Code);
             Assert.Contains("XMP", warning.Message, StringComparison.Ordinal);
             Assert.Contains("200000", warning.Message, StringComparison.Ordinal);
