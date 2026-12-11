@@ -105,7 +105,8 @@ internal sealed class ManualClock : TimeProvider
                 if (_timers.Count > 0)
                     break;
             }
-            if (waited.Elapsed > TimeSpan.FromSeconds(3))
+            // A hang bound only: inside a nested suite run under load the other thread can take seconds to arm.
+            if (waited.Elapsed > TimeSpan.FromSeconds(30))
                 throw new TimeoutException("No timer was armed.");
             await Task.Delay(1);
         }
