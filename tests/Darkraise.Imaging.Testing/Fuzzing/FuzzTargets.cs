@@ -35,6 +35,7 @@ public static class FuzzTargets
         MetadataRewriteTarget.Target,
         XmpTarget.Target,
         JxlHeaderTarget.Target,
+        ServingTarget.Target,
         .. SelfTestTargets.All,
     ];
 

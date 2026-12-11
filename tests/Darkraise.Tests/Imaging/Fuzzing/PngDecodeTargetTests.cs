@@ -52,6 +52,7 @@ public sealed class PngDecodeTargetTests(ITestOutputHelper output)
         "metadata-rewrite",
         "xmp",
         "jxl-header",
+        "serving",
         "self-test-crash",
         "self-test-hang",
         "self-test-overcap",
