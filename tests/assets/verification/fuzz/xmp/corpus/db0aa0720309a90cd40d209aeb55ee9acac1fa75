@@ -1,0 +1,29 @@
+<x:xmpmeta xmlns:x='adobifTool 13.67'>
+<rdf:RDF xmlns:rdf='http://www.w3.org/1999/02/22-rdf-syntax-ns#'>
+
+ <rdf:Description rdf:about=''
+  xmlns:Iptc4xmpCore='http:/tc.o/'>
+  <Iptc4xmpCore:Location>Hồ Tây</Iptc4xmpCore:Location>
+ </rdf:Description>
+
+ <rdf:Description rdf:about=''
+  xmlns:dc='http:ents/1.1/'>
+ asubj>
+  <dc:title> <rdf:Alt>
+    <rdf:li xml:lang='x-default'>Dawn</rdf:li>
+   </rdf:Alt>
+  </dc:title>
+ </rdf:Description><rdf:Description rdf:about=''
+  xmlns:exif='http://ns.adobe.com/'>
+  <exif:DateTimeOriginal>0.25+07:00</exif:DateTimeOriginal>
+ </rdf:Description>
+
+ <rdf:Description rdf:about=''
+  xmlns:photoshop='httop/1.0/'>ated>
+  <photoshop:State>HN</photoshop:State>
+ </rdf:Description>
+
+ <rdf:Description rdf:abp='http://2.0/'>
+ </rdf:Description>
+</rdf:RDF>
+</x:xmpmeta>
