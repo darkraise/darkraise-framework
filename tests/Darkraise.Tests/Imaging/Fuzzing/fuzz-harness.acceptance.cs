@@ -29,6 +29,7 @@ public sealed class FuzzHarnessAcceptanceTests
         "gltf-read",
         "obj-read",
         "fbx-read",
+        "svg-read",
         "wav-decode",
         "vorbis-decode",
         "data-postgres-messages",
@@ -112,6 +113,14 @@ public sealed class FuzzHarnessAcceptanceTests
             if (id is "gltf-read" or "obj-read" or "fbx-read")
             {
                 Assert.Equal(new[] { "Darkraise.Models" }, prefixes);
+                Assert.False(item.GetProperty("selfTest").GetBoolean());
+                continue;
+            }
+
+            // The SVG target instruments the SVG module; SvgReadTargetTests pins the rest.
+            if (id is "svg-read")
+            {
+                Assert.Equal(new[] { "Darkraise.Imaging.Svg" }, prefixes);
                 Assert.False(item.GetProperty("selfTest").GetBoolean());
                 continue;
             }
