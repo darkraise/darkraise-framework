@@ -22,14 +22,22 @@ def say(line):
 def dispatch(repo):
     """Runs tools/ci-dispatch.sh, echoing its stdout as it arrives; returns (exit code, whether an over line came)."""
     command = [str(repo / "tools" / "ci-dispatch.sh"), *STEPS]
-    process = subprocess.Popen(command, cwd=repo, stdout=subprocess.PIPE, text=True)
+    # A runner log may hold bytes that are not UTF-8; a decoding error must not pass for a dispatch verdict.
+    process = subprocess.Popen(
+        command, cwd=repo, stdout=subprocess.PIPE, text=True, encoding="utf-8", errors="replace"
+    )
     over = False
-    for line in process.stdout:
-        sys.stdout.write(line)
-        sys.stdout.flush()
-        over = over or bool(OVER.search(line))
-    process.stdout.close()
-    return process.wait(), over
+    try:
+        for line in process.stdout:
+            sys.stdout.write(line)
+            sys.stdout.flush()
+            over = over or bool(OVER.search(line))
+        process.stdout.close()
+        return process.wait(), over
+    finally:
+        if process.poll() is None:
+            process.kill()
+            process.wait()
 
 
 def failed(rc):

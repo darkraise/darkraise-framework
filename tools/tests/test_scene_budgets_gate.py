@@ -83,7 +83,9 @@ class SceneBudgetsGateTests(unittest.TestCase):
         fake.chmod(0o755)
 
     def call(self, k, out=None, err=None, rc=0, sig=False):
-        if out is not None:
+        if isinstance(out, bytes):
+            (self.dir / f"out-{k}.txt").write_bytes(out)
+        elif out is not None:
             (self.dir / f"out-{k}.txt").write_text(out, encoding="utf-8")
         if err is not None:
             (self.dir / f"err-{k}.txt").write_text(err, encoding="utf-8")
@@ -105,6 +107,14 @@ class SceneBudgetsGateTests(unittest.TestCase):
 
     def lines(self, result):
         return result.stdout.splitlines()
+
+    def test_output_that_is_not_utf8_passes_through(self):
+        self.call(1, out=b"log \xff\xfe bytes\n" + OVER.encode(), rc=1)
+        self.call(2, out=b"\xff\n", rc=0)
+        result = self.run_gate()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(len(self.calls()), 2)
+        self.assertEqual(self.lines(result)[-1], "scene budgets: within on the rerun (first run over)")
 
     def test_within(self):
         self.call(1, out="run ok\n", rc=0)
@@ -155,12 +165,21 @@ class SceneBudgetsGateTests(unittest.TestCase):
                 self.assertEqual(self.lines(result)[-1], f"scene budgets: dispatch failed (exit {shown})")
 
     def test_second_dispatch_failure(self):
-        self.call(1, out=OVER, rc=1)
-        self.call(2, rc=2)
-        result = self.run_gate()
-        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
-        self.assertEqual(len(self.calls()), 2)
-        self.assertEqual(self.lines(result)[-1], "scene budgets: dispatch failed (exit 2)")
+        for name, second, code in (
+            ("exit 2", dict(rc=2), 2),
+            ("exit 1 without an over line", dict(out="step 'Fixed scenes' failed\n", rc=1), 1),
+        ):
+            with self.subTest(case=name):
+                for leftover in self.dir.glob("*.txt"):
+                    leftover.unlink()
+                (self.dir / "calls.log").unlink(missing_ok=True)
+                self.call(1, out=OVER, rc=1)
+                self.call(2, **second)
+                self.call(3, rc=0)
+                result = self.run_gate()
+                self.assertEqual(result.returncode, code, result.stdout + result.stderr)
+                self.assertEqual(len(self.calls()), 2)
+                self.assertEqual(self.lines(result)[-1], f"scene budgets: dispatch failed (exit {code})")
 
 
 class ExcludedFoldersGuardTests(unittest.TestCase):
