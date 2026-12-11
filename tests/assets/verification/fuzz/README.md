@@ -97,7 +97,8 @@ gh workflow run ci.yml --ref <branch> -f fuzz=png-decode -f fuzz_minutes=60
    8-bit, 24-bit with a `LIST` chunk, 32-bit float in the extensible header with six channels, 64-bit float with a
    `fact` chunk, A-law and µ-law). `fbx-read` starts from its store's `seeds/` alone (the FBX fixture, the `pivots`,
    `wide-compressed` and `animation` files of `conformance/fbx/generated`, and its embedded-texture and skinned Blender
-   scenes). `run.py` writes each seed of the selector targets (`png-decode`, `gif-decode`, `dds-decode`) three times,
+   scenes). `svg-read` starts from its store's `seeds/` alone (the SVG fixture and a document sized in units, by a
+   `viewBox` alone and without the SVG namespace). `run.py` writes each seed of the selector targets (`png-decode`, `gif-decode`, `dds-decode`) three times,
    behind selector bytes 3, 4 and 5.
 3. Install SharpFuzz 2.3.0 and publish `darkraise-fuzz`.
 4. Run `run.py`, which builds the driver, instruments `Darkraise.dll`, fuzzes, classifies, writes the report and

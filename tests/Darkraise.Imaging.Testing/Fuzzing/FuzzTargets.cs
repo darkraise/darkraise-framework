@@ -15,6 +15,7 @@ public static class FuzzTargets
         GltfReadTarget.Target,
         ObjReadTarget.Target,
         FbxReadTarget.Target,
+        SvgReadTarget.Target,
         AudioDecodeTarget.Wav,
         AudioDecodeTarget.Vorbis,
         PostgresMessagesTarget.Target,
