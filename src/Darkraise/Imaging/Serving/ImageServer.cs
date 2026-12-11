@@ -1,6 +1,8 @@
 using System.Globalization;
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Color;
+using Darkraise.Imaging.Metadata;
+using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
 using Darkraise.IO;
 
@@ -33,8 +35,75 @@ public static class ImageServer
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(request);
         codecs ??= CodecRegistry.CreateDefault();
-        _ = DecodeOutputs(source, request, codecs, cancellationToken);
-        throw new NotImplementedException();
+        DecodedOutputs decoded = DecodeOutputs(source, request, codecs, cancellationToken);
+        var streams = new CappedBufferStream?[decoded.Chains.Count];
+        try
+        {
+            var served = new ServedImage[streams.Length];
+            var blocks = new ImageMetadata(
+                decoded.Source.IccProfile,
+                decoded.Source.Exif,
+                decoded.Source.Xmp,
+                decoded.Source.Iptc
+            );
+            for (int index = 0; index < streams.Length; index++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                OutputChain chain = decoded.Chains[index];
+                ServeOutput output = request.Outputs[index];
+                var stream = new CappedBufferStream(decoded.Reservation.EncodedCap(index), $"Output {index}");
+                streams[index] = stream;
+                (ImageMetadata kept, IReadOnlyList<MetadataWarning> warnings) = OutputEncoder.Metadata(
+                    blocks,
+                    output.Metadata,
+                    chain.Plan.Encoder
+                );
+                using (PixelBuffer frame = chain.TakeFrame())
+                {
+                    PixelBuffer encoded = OutputEncoder.Prepare(frame, chain.Plan.Encoder, output);
+                    try
+                    {
+                        chain.Plan.EncodeFormat = encoded.Format;
+                        codecs.Encode(
+                            output.FormatId,
+                            [new EncodeFrame(encoded)],
+                            stream,
+                            OutputEncoder.Options(output, kept, loopCount: null),
+                            cancellationToken
+                        );
+                    }
+                    finally
+                    {
+                        if (!ReferenceEquals(encoded, frame))
+                            encoded.Dispose();
+                    }
+                }
+
+                served[index] = new ServedImage(
+                    chain.Plan.TargetSize,
+                    output.FormatId,
+                    FrameCount: 1,
+                    BytesWritten: stream.Length,
+                    DroppedFrames: decoded.Source.Animation is null ? 0 : null,
+                    chain.Outcome,
+                    chain.IgnoredProfileReason,
+                    chain.LinearLightApplied,
+                    warnings
+                );
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+            for (int index = 0; index < streams.Length; index++)
+                streams[index]!.CopyTo(request.Outputs[index].Destination, cancellationToken);
+            return new ServeResult(decoded.Source, decoded.DecodedSize, served);
+        }
+        finally
+        {
+            foreach (CappedBufferStream? stream in streams)
+                stream?.Dispose();
+            foreach (OutputChain chain in decoded.Chains)
+                chain.Dispose();
+        }
     }
 
     // Validates, identifies, plans, reserves and decodes once through one chain per output; the chains hold the frame.
@@ -71,6 +140,7 @@ public static class ImageServer
         }
 
         var fanOut = new FanOutSink(chains);
+        ImageInfo decodedInfo;
         var decode = new DecodeRequest
         {
             TargetSize = plan.TargetSize,
@@ -80,7 +150,7 @@ public static class ImageServer
         {
             try
             {
-                codecs.Decode(source, decode, fanOut, request.ExtensionHint, cancellationToken);
+                decodedInfo = codecs.Decode(source, decode, fanOut, request.ExtensionHint, cancellationToken);
             }
             catch (ImageLimitExceededException refusal) when (lowered && NamesLimit(refusal.Message, share))
             {
@@ -95,7 +165,7 @@ public static class ImageServer
                     info.FormatId,
                     new InvalidOperationException("The codec returned without delivering an image.")
                 );
-            return new DecodedOutputs(decoded, chains);
+            return new DecodedOutputs(decoded, chains, decodedInfo, reservation);
         }
         catch
         {
@@ -127,4 +197,9 @@ public static class ImageServer
     }
 }
 
-internal sealed record DecodedOutputs(SizeI DecodedSize, IReadOnlyList<OutputChain> Chains);
+internal sealed record DecodedOutputs(
+    SizeI DecodedSize,
+    IReadOnlyList<OutputChain> Chains,
+    ImageInfo Source,
+    BudgetReservation Reservation
+);
