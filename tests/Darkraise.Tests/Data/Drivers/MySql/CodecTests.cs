@@ -285,6 +285,35 @@ public sealed class CodecTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public async Task Decimals_round_like_csharp_only_while_the_provider_holds_the_connection(bool text)
+    {
+        byte[][] columns = [Column("price", ColumnTypes.NewDecimal)];
+        string third = "33." + new string('3', 28);
+        string quotient = "94966760.7787274453076923076923076923";
+        string nines = "9." + new string('9', 28);
+        Assert.Equal(100m / 3m, await ReadOneAsync(columns, LengthEncoded(third), text, r => r.GetDecimal(0), true));
+        Assert.Equal(
+            1234567890.123456789m / 13m,
+            await ReadOneAsync(columns, LengthEncoded(quotient), text, r => r.GetDecimal(0), true)
+        );
+        Assert.Equal(10m, await ReadOneAsync(columns, LengthEncoded(nines), text, r => r.GetDecimal(0), true));
+        Assert.Equal(1.5m, await ReadOneAsync(columns, LengthEncoded("1.5"), text, r => r.GetDecimal(0), true));
+        await Assert.ThrowsAsync<InvalidCastException>(() =>
+            ReadOneAsync(columns, LengthEncoded(third), text, r => r.GetDecimal(0))
+        );
+
+        // Rounding drops fractional digits only: a scale past 28 and an integer part past decimal's range still refuse.
+        foreach (string refused in new[] { "0." + new string('0', 28) + "1", "1" + new string('0', 29) })
+        {
+            await Assert.ThrowsAsync<InvalidCastException>(() =>
+                ReadOneAsync(columns, LengthEncoded(refused), text, r => r.GetDecimal(0), true)
+            );
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public async Task Guids_are_judged_by_their_value(bool text)
     {
         byte[][] textColumn = [Column("g", ColumnTypes.String, Utf8mb4)];
@@ -453,13 +482,20 @@ public sealed class CodecTests
     }
 
     // Reads one row of one column, its value given as the row's bytes, through the binary or the text protocol.
-    private static async Task<T> ReadOneAsync<T>(byte[][] columns, byte[] value, bool text, Func<RowReader, T> read)
+    private static async Task<T> ReadOneAsync<T>(
+        byte[][] columns,
+        byte[] value,
+        bool text,
+        Func<RowReader, T> read,
+        bool roundDecimals = false
+    )
     {
         byte[] row = text ? value : Join([0], new byte[(columns.Length + 9) / 8], value);
         byte[] script = Join(text ? [] : PrepareAnswer(columns), Header(columns), Packet(3, row), Packet(4, EndOfRows()));
         MySqlSourceOptions options = Options();
         options.ForceTextProtocolForTest = text;
         await using var connection = MySqlConnection.ForStream(new MySqlScriptedStream(script), options);
+        connection.RoundsDecimals = roundDecimals;
         await using RowReader reader = await connection.CreateCommand("SELECT v FROM t").ExecuteReaderAsync();
         Assert.True(await reader.ReadAsync());
         return read(reader);

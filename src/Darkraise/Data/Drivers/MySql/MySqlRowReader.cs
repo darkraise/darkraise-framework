@@ -247,7 +247,9 @@ internal sealed class MySqlRowReader : RowReader
             throw Mismatch(ordinal, nameof(GetDecimal));
         }
 
-        return TextCodecs.TryReadDecimal(data, out decimal value) ? value : throw OutOfRange(ordinal, nameof(GetDecimal));
+        return TextCodecs.TryReadDecimal(data, out decimal value, _connection.RoundsDecimals)
+            ? value
+            : throw OutOfRange(ordinal, nameof(GetDecimal));
     }
 
     public override string GetString(int ordinal)

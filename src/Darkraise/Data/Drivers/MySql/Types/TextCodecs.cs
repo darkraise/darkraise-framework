@@ -68,8 +68,9 @@ internal static class TextCodecs
 
     // DECIMAL travels as its digits in both protocols ("-12.50"). Trailing zeros past scale 28, or past the 29 digits a
     // decimal holds (a DECIMAL(65,28) value of 42.5 has 30), are dropped; false when the value needs more scale or
-    // precision than decimal holds, so nothing is ever rounded.
-    public static bool TryReadDecimal(ReadOnlySpan<byte> data, out decimal value)
+    // precision than decimal holds, so nothing is rounded unless `round` asks for it: then a value of scale 28 or less
+    // with more digits than decimal holds reads as decimal.Parse rounds it, the way C#'s decimal arithmetic rounds.
+    public static bool TryReadDecimal(ReadOnlySpan<byte> data, out decimal value, bool round = false)
     {
         value = 0;
         int start = data.Length > 0 && data[0] == (byte)'-' ? 1 : 0;
@@ -129,8 +130,7 @@ internal static class TextCodecs
                     NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,
                     CultureInfo.InvariantCulture,
                     out value
-                )
-                && value.Scale == scale
+                ) && (round || value.Scale == scale)
             )
             {
                 return true;

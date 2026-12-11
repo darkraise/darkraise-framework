@@ -121,6 +121,11 @@ internal sealed class MySqlConnection : DatabaseConnection
     // connection (owner decision 6: its DATETIME columns hold UTC). A TIMESTAMP keeps Unspecified.
     internal DateTimeKind DateTimeReadKind { get; set; }
 
+    // Whether a DECIMAL with more significant digits than decimal holds reads rounded, as C#'s decimal arithmetic
+    // rounds: false for every rent, true while the ORM's MySQL provider holds the connection, whose computed divisions
+    // and averages are cast to DECIMAL(65,28) and can carry 30 or more digits. A scale past 28 still refuses.
+    internal bool RoundsDecimals { get; set; }
+
     // The physical connection behind what OpenConnectionAsync returned: the connection itself, or a pooled rent's.
     internal static MySqlConnection? Of(DatabaseConnection connection) =>
         connection switch
