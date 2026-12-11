@@ -29,9 +29,13 @@ internal static class GuardScanner
         "System.Reflection.MethodBase.Invoke",
         "System.Reflection.ConstructorInfo.Invoke",
         "System.Reflection.MethodInvoker.Invoke",
+        "System.Reflection.ConstructorInvoker.Invoke",
         "System.Delegate.DynamicInvoke",
         "System.Type.InvokeMember",
     ];
+
+    // G3's members, for the test that pins the list.
+    internal static IReadOnlySet<string> InvokeMemberNames => InvokeMembers;
 
     public static IReadOnlyList<GuardViolation> Scan(Assembly assembly, GuardRules rules)
     {

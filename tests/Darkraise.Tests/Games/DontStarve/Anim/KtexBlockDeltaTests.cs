@@ -117,4 +117,18 @@ public class KtexBlockDeltaTests
         Assert.Throws<InvalidOperationException>(() => delta.Apply(after, reverse: false));
         Assert.Throws<InvalidOperationException>(() => delta.Apply(before, reverse: true));
     }
+
+    [Fact]
+    public void Dxt3_block_diff_equals_the_whole_diff()
+    {
+        var (page, edit) = KtexBlockPatchTests.Dxt3PageAndEdit();
+        var patched = KtexBlockPatch.Apply(page, edit, [KtexBlockPatchTests.Dxt3EditRect], out int[]? changedBlocks);
+
+        byte[] fromBlocks = KtexBlockDelta.Diff(page, patched, changedBlocks!).Apply(page, reverse: false).ToBytes();
+        byte[] fromWhole = KtexBlockDelta.Diff(page, patched).Apply(page, reverse: false).ToBytes();
+
+        Assert.Equal(fromWhole, fromBlocks);
+        Assert.Equal(patched.ToBytes(), fromBlocks);
+        Assert.NotEqual(page.ToBytes(), fromBlocks);
+    }
 }

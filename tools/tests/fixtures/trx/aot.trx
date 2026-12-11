@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <TestRun xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">
-  <Times start="2026-11-29T12:00:00.0000000Z" finish="2026-11-29T12:00:01.5000000Z" />
+  <Times start="2026-11-29T12:00:00.0000000Z" finish="2026-11-29T12:00:01.7500000Z" />
   <Results>
     <UnitTestResult testName="Fake/A passes" outcome="Passed" duration="00:00:00.2500000" />
     <UnitTestResult testName="Fake/A fails" outcome="Failed" duration="00:00:00.2500000">

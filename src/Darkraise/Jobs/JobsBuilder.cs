@@ -1,8 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
-using System.Reflection;
 using Darkraise.DependencyInjection;
-using Darkraise.Extensions;
 using Darkraise.Jobs.Storage;
+using Darkraise.Logging;
 
 namespace Darkraise.Jobs;
 
@@ -16,13 +15,17 @@ public sealed class JobsBuilder
     internal JobsBuilder(IServiceRegistry registry)
     {
         _registry = registry;
+        Registry = RegistryOf(registry);
     }
 
+    internal JobRegistry Registry { get; }
+
     /// <summary>
-    /// Registers a specific job type with the DI container.
+    /// Registers a job type that takes no arguments with the DI container and the job registry.
     /// </summary>
     /// <typeparam name="TJob">The job type to register.</typeparam>
     /// <returns>The builder for chaining.</returns>
+    /// <exception cref="InvalidOperationException"><typeparamref name="TJob"/> implements <see cref="IJob{TArgs}"/>.</exception>
     public JobsBuilder AddJob<
         [DynamicallyAccessedMembers(
             DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.Interfaces
@@ -31,45 +34,29 @@ public sealed class JobsBuilder
     >()
         where TJob : class, IJob
     {
-        if (!_registry.IsRegistered(typeof(TJob)))
-        {
-            _registry.Register(typeof(TJob), typeof(TJob), ServiceLifetime.Scoped);
-        }
-
-        // Also register by IJob interface for resolution
-        RegisterJobInterfaces(typeof(TJob));
-
+        Registry.Add<TJob>();
+        RegisterJob(typeof(TJob));
         return this;
     }
 
     /// <summary>
-    /// Scans the specified assembly for all job types and registers them.
+    /// Registers a job type that takes <typeparamref name="TArgs"/> with the DI container and the job registry.
     /// </summary>
-    /// <param name="assembly">The assembly to scan.</param>
+    /// <typeparam name="TJob">The job type to register.</typeparam>
+    /// <typeparam name="TArgs">The job's arguments type.</typeparam>
     /// <returns>The builder for chaining.</returns>
-    [RequiresUnreferencedCode(
-        "Scans the assembly for job types via reflection; the discovered types and their members may be trimmed."
-    )]
-    public JobsBuilder AddJobs(Assembly assembly)
+    /// <exception cref="InvalidOperationException"><typeparamref name="TJob"/> is already registered with other arguments.</exception>
+    public JobsBuilder AddJob<
+        [DynamicallyAccessedMembers(
+            DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.Interfaces
+        )]
+            TJob,
+        TArgs
+    >()
+        where TJob : class, IJob<TArgs>
     {
-        var jobTypes = assembly
-            .GetLoadableTypes()
-            .Where(t => t is { IsAbstract: false, IsClass: true })
-            .Where(t =>
-                t.GetInterfaces()
-                    .Any(i => i == typeof(IJob) || (i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IJob<>)))
-            );
-
-        foreach (var jobType in jobTypes)
-        {
-            if (!_registry.IsRegistered(jobType))
-            {
-                _registry.Register(jobType, jobType, ServiceLifetime.Scoped);
-            }
-
-            RegisterJobInterfaces(jobType);
-        }
-
+        Registry.Add<TJob, TArgs>();
+        RegisterJob(typeof(TJob));
         return this;
     }
 
@@ -93,7 +80,7 @@ public sealed class JobsBuilder
                 r =>
                 {
                     var fileOptions = r.GetService<FileStorageOptions>() ?? new FileStorageOptions();
-                    return new FileJobStorage(fileOptions);
+                    return new FileJobStorage(fileOptions, r.GetService<ISimpleLoggerFactory>()?.CreateLogger("Jobs.Storage"));
                 },
                 ServiceLifetime.Singleton
             );
@@ -125,8 +112,49 @@ public sealed class JobsBuilder
         return this;
     }
 
-    private void RegisterJobInterfaces([DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.Interfaces)] Type jobType)
+    /// <summary>
+    /// Registers a factory as the singleton storage, in place of any storage registered before. The factory runs
+    /// when the storage is first resolved.
+    /// </summary>
+    /// <param name="factory">Builds the storage from the container.</param>
+    /// <returns>The builder for chaining.</returns>
+    internal JobsBuilder UseStorage(Func<IServiceResolver, IJobStorage> factory)
     {
+        _registry.Register(typeof(IJobStorage), factory, ServiceLifetime.Singleton);
+        return this;
+    }
+
+    private static JobRegistry RegistryOf(IServiceRegistry registry)
+    {
+        ArgumentNullException.ThrowIfNull(registry);
+        if (registry is not IServiceResolver resolver)
+        {
+            throw new NotSupportedException(
+                $"Job registration needs a registry that is also an {nameof(IServiceResolver)}; {registry.GetType().FullName} is not."
+            );
+        }
+
+        if (resolver.GetService<JobRegistry>() is not { } jobs)
+        {
+            jobs = new JobRegistry();
+            registry.RegisterInstance(typeof(JobRegistry), jobs);
+        }
+
+        return jobs;
+    }
+
+    private void RegisterJob(
+        [DynamicallyAccessedMembers(
+            DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.Interfaces
+        )]
+            Type jobType
+    )
+    {
+        if (!_registry.IsRegistered(jobType))
+        {
+            _registry.Register(jobType, jobType, ServiceLifetime.Scoped);
+        }
+
         foreach (
             var iface in jobType
                 .GetInterfaces()

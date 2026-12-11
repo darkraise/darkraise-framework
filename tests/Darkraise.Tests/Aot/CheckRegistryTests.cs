@@ -16,8 +16,20 @@ public sealed class CheckRegistryTests
         "Imaging/Codecs/Png",
         "Imaging/Codecs/Bmp",
         "Imaging/Codecs/Gif",
+        "Imaging/Codecs/Ico",
+        "Imaging/Codecs/Jpeg",
+        "Imaging/Codecs/Pnm",
+        "Imaging/Codecs/Qoi",
+        "Imaging/Codecs/Tga",
         "Imaging/Pixels",
         "Imaging",
+        "Settings",
+        "Configurations",
+        "Net/Http",
+        "Extensions",
+        "Business/Cqrs",
+        "Business/Actions",
+        "Jobs",
     ];
 
     private static readonly (string Module, string Name)[] PrimitiveSimdChecks =
@@ -25,6 +37,11 @@ public sealed class CheckRegistryTests
         ("Imaging/Codecs/Dct", "simd JpegIdct.Islow8x8"),
         ("Imaging/Codecs/Dct", "simd JpegFdct.Islow8x8"),
         ("Imaging/Codecs/Dct", "simd JpegFdct.Quantize"),
+        ("Imaging/Codecs/WebP", "simd Vp8Dsp.Transform"),
+        ("Imaging/Codecs/WebP", "simd Vp8Dsp.SimpleVFilter16"),
+        ("Imaging/Codecs/WebP", "simd Vp8Dsp.FilterLoop26"),
+        ("Imaging/Codecs/WebP", "simd Vp8Dsp.FilterLoop24"),
+        ("Imaging/Codecs/WebP", "simd Vp8Upsampler.UpsampleLinePair"),
         ("Imaging/Pixels", "simd JpegColor.YCbCrToRgb"),
         ("Imaging/Pixels", "simd JpegColor.RgbToYCbCr"),
         ("Imaging/Pixels", "simd JpegResample.UpsampleH2V1Fancy"),
@@ -62,11 +79,78 @@ public sealed class CheckRegistryTests
         ("Imaging/Develop/Pipeline/Spatial", "simd DehazeOp.ApplyRow"),
     ];
 
+    private static readonly string[] JpegChecks =
+    [
+        "baseline decode matches its checksum",
+        "progressive decode matches its checksum",
+        "arithmetic decode matches its checksum",
+        "lossless decode matches its checksum",
+        "12-bit decode matches its checksum",
+        "baseline encode matches its checksum",
+        "progressive encode matches its checksum",
+    ];
+
+    private static readonly string[] PngChecks =
+    [
+        "APNG frames decode composited",
+        "automatic encode writes a palette",
+        "PNG encode hashes match the corpus",
+    ];
+
+    private static readonly string[] GifChecks = ["GIF frames decode composited", "GIF encode round-trips every option"];
+
+    private static readonly string[] WebPChecks =
+    [
+        "WebP identify reads a still and an animation",
+        "WebP lossy, alpha, lossless and animated decode",
+        "WebP encodes give pinned hashes",
+    ];
+
+    internal static readonly (string Module, string Name)[] SimpleChecks =
+    [
+        ("Imaging/Codecs/Bmp", "BMP variants decode and round-trip"),
+        ("Imaging/Codecs/Ico", "icons decode and round-trip"),
+        ("Imaging/Codecs/Tga", "TGA variants decode and round-trip"),
+        ("Imaging/Codecs/Pnm", "PNM variants decode and round-trip"),
+        ("Imaging/Codecs/Qoi", "QOI decodes and round-trips"),
+    ];
+
+    internal static readonly (string Module, string Name)[] ResamplingColourChecks =
+    [
+        ("Imaging/Resampling", "resizes match pinned bytes"),
+        ("Imaging/Color", "profiles parse, convert and write"),
+        ("Imaging/Color/Icc", "table profiles link and interpolate"),
+    ];
+
+    private static readonly string[] BmpFileChecks = ["24-bit file decodes", "32-bit BI_BITFIELDS file decodes"];
+
+    // The PNG, GIF, WebP, simple format, resampling and colour checks are listed by name too, so a missing one fails
+    // under its own name.
     public static TheoryData<string, string> Checks()
     {
         TheoryData<string, string> data = [];
         foreach (Check check in CheckRegistry.All)
             data.Add(check.Module, check.Name);
+        foreach (string name in PngChecks)
+        {
+            if (!CheckRegistry.All.Any(c => c.Module == "Imaging/Codecs/Png" && c.Name == name))
+                data.Add("Imaging/Codecs/Png", name);
+        }
+        foreach (string name in GifChecks)
+        {
+            if (!CheckRegistry.All.Any(c => c.Module == "Imaging/Codecs/Gif" && c.Name == name))
+                data.Add("Imaging/Codecs/Gif", name);
+        }
+        foreach (string name in WebPChecks)
+        {
+            if (!CheckRegistry.All.Any(c => c.Module == "Imaging/Codecs/WebP" && c.Name == name))
+                data.Add("Imaging/Codecs/WebP", name);
+        }
+        foreach ((string module, string name) in SimpleChecks.Concat(ResamplingColourChecks))
+        {
+            if (!CheckRegistry.All.Any(c => c.Module == module && c.Name == name))
+                data.Add(module, name);
+        }
         return data;
     }
 
@@ -92,6 +176,22 @@ public sealed class CheckRegistryTests
         foreach ((string module, string name) in PrimitiveSimdChecks)
             Assert.True(CheckRegistry.All.Any(c => c.Module == module && c.Name == name), $"no check {module} {name}");
 
+        foreach (string name in JpegChecks)
+            Assert.True(CheckRegistry.All.Any(c => c.Module == "Imaging/Codecs/Jpeg" && c.Name == name), $"no jpeg check {name}");
+
+        foreach ((string module, string name) in SimpleChecks)
+        {
+            string[] expected = module == "Imaging/Codecs/Bmp" ? [.. BmpFileChecks, name] : [name];
+            Assert.Equal(expected, CheckRegistry.All.Where(c => c.Module == module).Select(c => c.Name));
+        }
+
+        foreach (string name in (string[])["simd ResamplePasses.Horizontal", "simd ResamplePasses.Vertical"])
+            Assert.True(CheckRegistry.All.Any(c => c.Module == "Imaging/Resampling" && c.Name == name), $"no check {name}");
+
+        foreach ((string module, string name) in ResamplingColourChecks)
+            Assert.True(CheckRegistry.All.Any(c => c.Module == module && c.Name == name), $"no check {module} {name}");
+
+        Assert.Equal(127, CheckRegistry.All.Count);
         Assert.Equal(CheckRegistry.All.Count, CheckRegistry.All.Select(c => (c.Module, c.Name)).Distinct().Count());
 
         string source = Path.Combine(RepositoryRoot(), "src", "Darkraise");

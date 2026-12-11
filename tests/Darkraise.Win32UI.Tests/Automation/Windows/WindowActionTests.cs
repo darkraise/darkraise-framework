@@ -1,6 +1,7 @@
 using Darkraise.Win32UI.Automation.Os;
 using Darkraise.Win32UI.Automation.Types;
 using Darkraise.Win32UI.Automation.Windows;
+using Darkraise.Win32UI.Core;
 
 namespace Darkraise.Win32UI.Tests.Automation.Windows;
 
@@ -85,5 +86,25 @@ public sealed class WindowActionTests : IDisposable
     public void IsElevated_OwnWindow_MatchesThisProcess()
     {
         Assert.Equal(UacInfo.IsElevated, Live.IsElevated);
+    }
+
+    [Fact]
+    public void MinimizeAndRestoreNoActivate_LeaveTheForegroundAlone()
+    {
+        // The test window is a no-activate tool window, so showing it without activation leaves the foreground alone.
+        NativeMethods.ShowWindow(_window.Handle, NativeConstants.SW_SHOWNOACTIVATE);
+        var before = NativeMethods.GetForegroundWindow();
+
+        Live.MinimizeNoActivate();
+        var minimized = Live.IsMinimized;
+        var between = NativeMethods.GetForegroundWindow();
+        Live.RestoreNoActivate();
+        var after = NativeMethods.GetForegroundWindow();
+
+        Assert.True(minimized);
+        Assert.False(Live.IsMinimized);
+        Assert.Equal(before, between);
+        Assert.Equal(before, after);
+        Assert.NotEqual(_window.Handle, after);
     }
 }

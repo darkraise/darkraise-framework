@@ -1,7 +1,7 @@
 name: Setup .NET SDK
 description: >-
   Installs the .NET 10 SDK line into the runner's DOTNET_INSTALL_DIR when it exists and is writable, and into the
-  job's temp directory otherwise: the ghr pool's shared tool cache is read-only to jobs.
+  job's temp directory otherwise.
 runs:
   using: composite
   steps:

@@ -1,5 +1,4 @@
-using System.Globalization;
-using Darkraise.Testing.Trx;
+using Darkraise.Testing.Running;
 
 namespace Darkraise.AotTests;
 
@@ -12,6 +11,16 @@ internal static class CheckHost
         TextWriter output,
         TextWriter error,
         Func<DateTimeOffset> clock
+    ) => Run(arguments, checks, platform, output, error, clock, default);
+
+    internal static int Run(
+        IReadOnlyList<string> arguments,
+        IReadOnlyList<Check> checks,
+        Platform platform,
+        TextWriter output,
+        TextWriter error,
+        Func<DateTimeOffset> clock,
+        CancellationToken cancellationToken
     )
     {
         CheckArguments? parsed = CheckArguments.Parse(arguments);
@@ -26,62 +35,64 @@ internal static class CheckHost
                 ? [.. checks]
                 : [.. checks.Where(c => parsed.Modules.Any(m => c.Module.StartsWith(m, StringComparison.Ordinal)))];
 
-        DateTimeOffset start = clock();
-        List<TrxResult> results = [];
-        if (parsed.ResultsPath is { } path && !TryWrite(path, start, start, results, error))
-            return 1;
-
-        output.Write(platform.Describe(selected.Count) + "\n");
-
         if (parsed.Expect is { } expected)
         {
             ExpectedWidths found = new(platform.Vector128, platform.Vector256);
             if (found != expected)
             {
+                output.Write(platform.Describe(selected.Count) + "\n");
                 error.Write($"darkraise-aot: expected widths {expected}, found {found}\n");
                 return 1;
             }
         }
 
-        int passed = 0;
-        int failed = 0;
-        bool writeFailed = false;
-        foreach (Check check in selected)
+        TestCase[] cases = [.. selected.Select(ToCase)];
+        TestRunOptions options = new()
         {
-            string label = check.Module + " " + check.Name;
-            error.Write("start " + label + "\n");
-            error.Flush();
+            Workers = 1,
+            Verbose = true,
+            DefaultTimeout = TimeSpan.Zero,
+            ProgramName = "darkraise-aot",
+            Banner = platform.Describe(selected.Count),
+            ResultsPath = parsed.ResultsPath,
+            JournalPath = parsed.ResultsPath is { } path ? path + ".journal" : null,
+        };
 
-            DateTimeOffset before = clock();
-            string? message = RunOne(check);
-            DateTimeOffset after = clock();
-            TimeSpan duration = after - before;
-            string seconds = duration.TotalSeconds.ToString("0.00", CultureInfo.InvariantCulture);
-
-            if (message is null)
-            {
-                passed++;
-                output.Write($"pass {label} {seconds} s\n");
-            }
-            else
-            {
-                failed++;
-                output.Write($"FAIL {label} {seconds} s\n");
-                foreach (string line in message.Split('\n'))
-                    output.Write("  " + line.TrimEnd('\r') + "\n");
-            }
-
-            results.Add(new TrxResult(label, message is null ? TrxOutcome.Passed : TrxOutcome.Failed, duration, message));
-            if (parsed.ResultsPath is { } resultsPath && !writeFailed)
-                writeFailed = !TryWrite(resultsPath, start, after, results, error);
+        TestRunSummary summary;
+        try
+        {
+            summary = TestRunner
+                .RunAsync(cases, options, output, error, new ClockTimeProvider(clock), cancellationToken)
+                .GetAwaiter()
+                .GetResult();
+        }
+        catch (ArgumentException e)
+        {
+            error.Write($"darkraise-aot: {e.Message}\n");
+            return 1;
         }
 
-        output.Write($"result: {passed} passed, {failed} failed\n");
         bool tooFew = selected.Count < parsed.MinimumExpectedChecks;
         if (tooFew)
             output.Write($"ran {selected.Count} checks, expected at least {parsed.MinimumExpectedChecks}\n");
 
-        return failed > 0 || tooFew || writeFailed ? 1 : 0;
+        return summary.Failed > 0 || summary.EndedEarly || summary.NotRun > 0 || tooFew || summary.WriteFailed ? 1 : 0;
+    }
+
+    private static TestCase ToCase(Check check)
+    {
+        string label = check.Module + " " + check.Name;
+        return new TestCase
+        {
+            Id = label,
+            DisplayName = label,
+            Body = _ =>
+            {
+                if (RunOne(check) is { } message)
+                    throw new TestFailedException(message);
+                return ValueTask.CompletedTask;
+            },
+        };
     }
 
     private static string? RunOne(Check check)
@@ -102,23 +113,13 @@ internal static class CheckHost
         }
     }
 
-    private static bool TryWrite(
-        string path,
-        DateTimeOffset start,
-        DateTimeOffset finish,
-        IReadOnlyList<TrxResult> results,
-        TextWriter error
-    )
+    // Timestamps are the clock's ticks, so a duration is the difference of two clock readings.
+    private sealed class ClockTimeProvider(Func<DateTimeOffset> clock) : TimeProvider
     {
-        try
-        {
-            TrxReport.Write(path, start, finish, results);
-            return true;
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException)
-        {
-            error.Write($"darkraise-aot: cannot write {path}: {e.Message}\n");
-            return false;
-        }
+        public override DateTimeOffset GetUtcNow() => clock();
+
+        public override long GetTimestamp() => clock().UtcTicks;
+
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
     }
 }

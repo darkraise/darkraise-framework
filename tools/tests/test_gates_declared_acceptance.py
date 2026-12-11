@@ -125,10 +125,10 @@ class GatesManifestAcceptance(unittest.TestCase):
 
         why = " ".join(g["fields"].get("Why", "") for g in gates)
         for requirement in ("R1", "R2", "R3", "R5", "R6", "R7"):
-            self.assertRegex(why, rf"(?<!data )(?<![A-Za-z0-9-]){requirement}(?![0-9])", f"{requirement} is named in no gate's Why")
+            self.assertRegex(why, rf"(?<!data )(?<!framework )(?<![A-Za-z0-9-]){requirement}(?![0-9])", f"{requirement} is named in no gate's Why")
         # R6 and R7 must be named by a Why that is not just the range "R1-R7".
         for requirement in ("R6", "R7"):
-            holders = [g for g in gates if re.search(rf"(?<!data )(?<![A-Za-z0-9-]){requirement}(?![0-9])", g["fields"].get("Why", ""))]
+            holders = [g for g in gates if re.search(rf"(?<!data )(?<!framework )(?<![A-Za-z0-9-]){requirement}(?![0-9])", g["fields"].get("Why", ""))]
             self.assertTrue(holders, requirement)
 
     def test_a18_src_projects_lists_every_tracked_src_csproj_sorted(self):
@@ -617,7 +617,7 @@ BRANCH = "feat/qa"
 
 def job(name, conclusion="success", steps=None):
     return {"id": abs(hash(name)) % 100000, "name": name, "status": "completed", "conclusion": conclusion,
-            "runner_name": "ghr-1", "labels": ["self-hosted", "homelab"], "steps": steps or []}
+            "runner_name": "GitHub Actions 1", "labels": ["ubuntu-24.04"], "steps": steps or []}
 
 
 class CiRepo:

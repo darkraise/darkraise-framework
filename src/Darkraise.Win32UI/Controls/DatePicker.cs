@@ -52,6 +52,7 @@ public class DatePicker : Panel
         _field.SegmentsChanged += OnFieldSegmentsChanged;
         _field.FocusGained += OnFieldFocusChanged;
         _field.FocusLost += OnFieldFocusChanged;
+        _field.FocusVisibleChanged += OnFieldFocusChanged;
         _field.MouseEntered += OnFieldHoverChanged;
         _field.MouseExited += OnFieldHoverChanged;
         Add(_field);

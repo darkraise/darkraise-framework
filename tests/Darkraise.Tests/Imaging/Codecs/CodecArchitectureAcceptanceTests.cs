@@ -384,7 +384,7 @@ public sealed class CodecArchitectureAcceptanceTests
             Assert.Equal(PixelFormat.Gray8, info.PixelFormat);
             Assert.Equal(1, info.BitsPerSample);
             Assert.Equal(1, info.FrameCount);
-            Assert.Equal(1, info.Orientation);
+            Assert.Equal(6, info.Orientation);
             Assert.Equal(icc, info.IccProfile);
             Assert.Equal(exif, info.Exif);
             Assert.Equal(xmp, info.Xmp);
@@ -856,6 +856,12 @@ public sealed class CodecArchitectureAcceptanceTests
 
     private static readonly HashSet<Type> AllowedFailures = [typeof(MalformedFileException), typeof(ImageLimitExceededException)];
 
+    // A corrupted depth or compression byte can declare 64 bits per pixel or OS/2 Huffman 1D, which the BMP reader
+    // refuses as unsupported.
+    private static bool IsAllowedFailure(IImageCodec codec, Exception thrown) =>
+        AllowedFailures.Contains(thrown.GetType())
+        || (codec is BmpCodec && thrown.GetType() == typeof(UnsupportedFormatException));
+
     private static string? Probe(IImageCodec codec, byte[] bytes)
     {
         foreach (string operation in new[] { "Identify", "Decode" })
@@ -883,7 +889,7 @@ public sealed class CodecArchitectureAcceptanceTests
             }
             if (watch.Elapsed > TimeSpan.FromSeconds(10))
                 return $"{operation} took {watch.Elapsed.TotalSeconds:F1} s";
-            if (thrown is not null && !AllowedFailures.Contains(thrown.GetType()))
+            if (thrown is not null && !IsAllowedFailure(codec, thrown))
                 return $"{operation} threw {thrown.GetType().Name}: {thrown.Message}";
         }
         return null;
@@ -1110,7 +1116,7 @@ public sealed class CodecArchitectureAcceptanceTests
                     "gif",
                     frames.Select((f, i) => new EncodeFrame(f, TimeSpan.FromMilliseconds(delaysMs[i]))),
                     output,
-                    new GifEncoderOptions { LoopForever = loop },
+                    new GifEncoderOptions { LoopCount = loop ? 0 : 1 },
                     Ct
                 );
 
@@ -1151,7 +1157,7 @@ public sealed class CodecArchitectureAcceptanceTests
             || ns.StartsWith("Darkraise.Imaging.Codecs.", StringComparison.Ordinal)
         )
             return false;
-        if (type == typeof(SizeI) || type == typeof(RectI))
+        if (type == typeof(SizeI) || type == typeof(RectI) || type == typeof(PointI))
             return false;
         return !typeof(FileFormatException).IsAssignableFrom(type);
     }
@@ -1372,6 +1378,92 @@ public sealed class CodecArchitectureAcceptanceTests
         Assert.True(Unresolved == 0, $"{Unresolved} IL tokens could not be resolved, so the scan has a blind spot");
     }
 
+    // ---------------------------------------------------------------- resampling and colour layering
+
+    // The modules that sit above the codec module and below the document model.
+    internal static readonly string[] LayeredNamespaces = ["Darkraise.Imaging.Resampling", "Darkraise.Imaging.Color"];
+
+    private static bool Within(string? ns, string root) =>
+        ns == root || (ns is not null && ns.StartsWith(root + ".", StringComparison.Ordinal));
+
+    private static string? LayerOf(Type type) => LayeredNamespaces.FirstOrDefault(root => Within(type.Namespace, root));
+
+    // The namespaces a layered module may use whole: its own, Darkraise.IO, the codec module and Primitives. Every
+    // other namespace of the framework is refused, the document model and the engine's runtime types with it.
+    private static bool LayerMayUseNamespace(string layer, string? ns) =>
+        !Within(ns, "Darkraise")
+        || Within(ns, layer)
+        || ns == "Darkraise.IO"
+        || ns == "Darkraise.Imaging.Pixels"
+        || Within(ns, "Darkraise.Imaging.Codecs")
+        || ns == "Darkraise.Imaging.Primitives";
+
+    private static Type TopLevel(Type type) => type.DeclaringType is { } outer ? TopLevel(outer) : type;
+
+    private static bool LayerMayUse(Type owner, string layer, Type referenced)
+    {
+        if (LayerMayUseNamespace(layer, referenced.Namespace) || typeof(FileFormatException).IsAssignableFrom(referenced))
+            return true;
+        if (layer == "Darkraise.Imaging.Resampling")
+            return referenced == typeof(Srgb) || referenced == typeof(SrgbTransfer);
+        // The import policy of the colour module reports a discarded profile as an import warning.
+        return (referenced == typeof(ImportWarning) || referenced == typeof(ImportWarningKind))
+            && (TopLevel(owner) == typeof(ColorPolicies) || TopLevel(owner) == typeof(ImportColorDecision));
+    }
+
+    [Fact]
+    public void The_colour_and_resampling_modules_keep_their_layer()
+    {
+        Assert.Contains("Darkraise.Imaging.Resampling", LayeredNamespaces);
+        Assert.Contains("Darkraise.Imaging.Color", LayeredNamespaces);
+
+        var violations = new SortedSet<string>(StringComparer.Ordinal);
+        int colourTypes = 0;
+        foreach (Type type in typeof(IByteSource).Assembly.GetTypes())
+        {
+            if (LayerOf(type) is { } layer)
+            {
+                if (layer == "Darkraise.Imaging.Color")
+                    colourTypes++;
+                foreach (Type referenced in ReferencedTypes(type))
+                    if (!LayerMayUse(type, layer, referenced))
+                        violations.Add($"{type.FullName} -> {referenced.FullName}");
+            }
+            else if (InModule(type))
+            {
+                foreach (Type referenced in ReferencedTypes(type))
+                    if (LayerOf(referenced) is not null)
+                        violations.Add($"{type.FullName} -> {referenced.FullName} (the codec module is below it)");
+            }
+        }
+
+        // Positive controls: the scan sees the colour module, a reference a method body makes into the codec module
+        // and one a signature makes.
+        Assert.True(colourTypes > 30, $"only {colourTypes} colour types found");
+        Assert.Contains(typeof(PixelConverter), ReferencedTypes(typeof(ColorConvertingSink)));
+        Assert.Contains(typeof(DecodeLimits), ReferencedTypes(typeof(ColorProfileLimits)));
+
+        // The rule refuses what the layering forbids.
+        foreach (string layer in LayeredNamespaces)
+        {
+            foreach (
+                string forbidden in new[] { "Documents", "Tiles", "Compositing", "History", "Formats", "Transforms", "Develop" }
+            )
+                Assert.False(LayerMayUseNamespace(layer, "Darkraise.Imaging." + forbidden), $"{layer} may use {forbidden}");
+            Assert.False(LayerMayUse(typeof(ColorProfile), layer, typeof(EngineRuntime)));
+            Assert.False(LayerMayUse(typeof(ColorProfile), layer, typeof(Document)));
+            Assert.False(LayerMayUse(typeof(ColorProfile), layer, typeof(ImportWarning)));
+        }
+        Assert.False(LayerMayUseNamespace("Darkraise.Imaging.Color", "Darkraise.Imaging.Resampling"));
+        Assert.False(LayerMayUseNamespace("Darkraise.Imaging.Resampling", "Darkraise.Imaging.Color"));
+        Assert.False(LayerMayUse(typeof(ColorProfile), "Darkraise.Imaging.Resampling", typeof(ColorProfile)));
+        Assert.True(LayerMayUse(typeof(ColorProfile), "Darkraise.Imaging.Resampling", typeof(Srgb)));
+        Assert.True(LayerMayUse(typeof(ColorProfile), "Darkraise.Imaging.Resampling", typeof(SrgbTransfer)));
+
+        Assert.True(violations.Count == 0, $"{violations.Count} forbidden references:\n{string.Join("\n", violations.Take(40))}");
+        Assert.True(Unresolved == 0, $"{Unresolved} IL tokens could not be resolved, so the scan has a blind spot");
+    }
+
     // ---------------------------------------------------------------- A13
 
     public static TheoryData<string> RemovedPublicNames() =>
@@ -1490,7 +1582,7 @@ public sealed class CodecArchitectureAcceptanceTests
             {
                 WorkerThreads = 2,
                 Gpu = GpuMode.Off,
-                Codecs = CodecRegistry.CreateDefault().ToBuilder().Add(host).Build(),
+                Codecs = CodecRegistry.CreateDefault().ToBuilder().Add(host, CodecPriority.Default + 1).Build(),
             }
         );
     }
@@ -2289,7 +2381,7 @@ public sealed class CodecArchitectureAcceptanceTests
             Assert.Equal(new WebPOptions(false, 80), loaded[3].Settings.Options);
             Assert.Equal(new GifOptions(true), loaded[4].Settings.Options);
             Assert.Equal(
-                new ResizeOnExport(ResizeAxis.LongEdge, 2048, Darkraise.Imaging.Transforms.ResampleFilter.Bicubic),
+                new ResizeOnExport(ResizeAxis.LongEdge, 2048, Darkraise.Imaging.Resampling.ResampleFilter.Bicubic),
                 loaded[0].Settings.Resize
             );
 

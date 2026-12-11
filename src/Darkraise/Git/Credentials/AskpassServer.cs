@@ -1,11 +1,11 @@
-using System.Diagnostics;
 using Darkraise.Git.Execution;
 
 namespace Darkraise.Git.Credentials;
 
 // Listens on a named pipe for AskpassClient helpers that git and ssh start, and answers each through the host's
 // IGitCredentialPrompt. Every connection is served on its own task, so prompts from parallel operations do not wait
-// for each other. The pipe accepts the current user only.
+// for each other. The pipe accepts the current user only. A prompt that runs git uses a runner with Scheduler = null,
+// since the requesting git holds its scheduler slot while it waits.
 public sealed class AskpassServer : IAsyncDisposable
 {
     private readonly IGitCredentialPrompt _prompt;
@@ -62,7 +62,7 @@ public sealed class AskpassServer : IAsyncDisposable
             // Timeout, shutdown or a failing prompt all mean the helper reports a cancel. Only the last is a host bug,
             // and the helper's exit code carries no reason, so that one is traced.
             if (!(exception is OperationCanceledException && timeout.IsCancellationRequested))
-                Trace.TraceWarning(
+                GitTrace.Warning(
                     $"AskpassServer: the host's IGitCredentialPrompt failed (operation {request.OperationId}): {exception}"
                 );
             answer = null;

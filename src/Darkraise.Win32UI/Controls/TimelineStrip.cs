@@ -168,6 +168,14 @@ public sealed class TimelineStrip : Control
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
     {
+        // With no item there is nothing of its own to ring, so the control's whole box shows the ring.
+        if (_items.Count == 0 && IsFocusVisible)
+            VisualTreeRenderer.PaintFocusRing(
+                ctx,
+                Width,
+                Height,
+                new BoxStyle { FocusRing = FocusRing.Default(Tokens), Radius = new CornerRadius(Tokens.RadiusSm) }
+            );
         if (CurrentAxis() is not { } axis)
             return;
         int axisY = AxisY;

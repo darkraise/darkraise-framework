@@ -8,6 +8,7 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <AnalysisLevel>latest-recommended</AnalysisLevel>
+    <NoWarn>$(NoWarn);DRDATA001</NoWarn>
     <!-- darkfoto's dfverify publishes AOT and references this through Darkfoto.Verification.Core. -->
     <IsAotCompatible>true</IsAotCompatible>
   </PropertyGroup>

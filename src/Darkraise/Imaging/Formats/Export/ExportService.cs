@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Globalization;
 using System.Runtime.CompilerServices;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Codecs;
@@ -12,10 +13,13 @@ using Darkraise.Imaging.Compositing;
 using Darkraise.Imaging.Diagnostics;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Memory;
+using Darkraise.Imaging.Metadata;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Resampling;
 using Darkraise.Imaging.Text;
 using Darkraise.Imaging.Tiles;
 using Darkraise.Imaging.Transforms;
+using Darkraise.IO;
 using PixelBuffer = Darkraise.Imaging.Pixels.PixelBuffer;
 using PixelFormat = Darkraise.Imaging.Pixels.PixelFormat;
 
@@ -35,7 +39,12 @@ public sealed class ExportService
     private readonly ITextBackend? _text;
     private readonly string? _webPUnavailableNote;
 
-    internal ExportService(global::Darkraise.Imaging.Codecs.CodecRegistry codecs, ColorEngine color, ITextBackend? text, string? webPUnavailableNote = null)
+    internal ExportService(
+        global::Darkraise.Imaging.Codecs.CodecRegistry codecs,
+        ColorEngine color,
+        ITextBackend? text,
+        string? webPUnavailableNote = null
+    )
     {
         ArgumentNullException.ThrowIfNull(codecs);
         ArgumentNullException.ThrowIfNull(color);
@@ -185,10 +194,20 @@ public sealed class ExportService
         var (options, dstWide) = s.Options switch
         {
             JpegOptions j => ((EncoderOptions)new JpegEncoderOptions { Quality = j.Quality, Subsampling = j.Subsampling }, false),
-            PngOptions p => (new PngEncoderOptions(), p.Depth == PixelDepthOption.Bpc16),
+            PngOptions p => (
+                new PngEncoderOptions
+                {
+                    ColorType = p.Alpha ? PngColorType.Rgba : PngColorType.Rgb,
+                    BitDepth = p.Depth == PixelDepthOption.Bpc16 ? 16 : 8,
+                },
+                p.Depth == PixelDepthOption.Bpc16
+            ),
             TiffOptions t => (new TiffEncoderOptions { Compression = t.Compression }, t.Depth == PixelDepthOption.Bpc16),
             WebPOptions w => (new WebPEncoderOptions { Lossless = w.Lossless, Quality = w.Quality }, false),
-            GifOptions g => (new GifEncoderOptions { LoopForever = false, Dither = g.Dither }, false),
+            GifOptions g => (
+                new GifEncoderOptions { Dither = g.Dither ? PaletteDither.FloydSteinberg : PaletteDither.None, LoopCount = 1 },
+                false
+            ),
             _ => throw new CodecUnavailableException($"{formatId} export is not implemented in this stage."),
         };
         IImageCodec codec =
@@ -199,34 +218,125 @@ public sealed class ExportService
                     : $"Export needs a codec that encodes {formatId} (EngineOptions.Codecs)."
             );
 
-        if (s.Metadata == MetadataPolicy.Preserve)
+        // The profile says what the pixels mean, so it is written under StripAll too; the policy decides the
+        // other three blocks.
+        var metadata = revision.Metadata;
+        var unreadable = new List<MetadataWarning>();
+        var carried = MetadataFilter.Filter(
+            new ImageMetadata(
+                ExportedProfile(revision, s),
+                metadata.ExifBlock.IsEmpty ? null : metadata.ExifBlock.ToArray(),
+                metadata.XmpBlock.IsEmpty ? null : metadata.XmpBlock.ToArray(),
+                metadata.IptcBlock.IsEmpty ? null : metadata.IptcBlock.ToArray()
+            ),
+            Scope(s.Metadata),
+            unreadable
+        );
+        WarnUnreadable(unreadable, s.Metadata, warnings);
+        WarnIfMetadataCannotBeCarried(codec, carried, warnings);
+        if (!codec.MetadataSupport.HasFlag(MetadataSupport.IccProfile))
+            carried = carried with { IccProfile = null };
+        // Decision 21: a JPEG holds a packet over one segment as extended XMP, which the metadata writer lays out
+        // over the encoded file. A packet that did not parse cannot be split, so it meets the size check below.
+        byte[]? extendedXmp = null;
+        if (
+            formatId == "jpeg"
+            && carried.Xmp is { } xmp
+            && xmp.Length > MetadataBlockLimits.For(formatId, MetadataBlock.Xmp)
+            && !unreadable.Exists(w => w.Kind == MetadataWarningKind.Xmp)
+        )
         {
-            var metadata = revision.Metadata;
-            var carried = new ImageMetadata(
-                Exif: metadata.ExifBlock.IsEmpty ? null : metadata.ExifBlock.ToArray(),
-                Xmp: metadata.XmpBlock.IsEmpty ? null : metadata.XmpBlock.ToArray(),
-                Iptc: metadata.IptcBlock.IsEmpty ? null : metadata.IptcBlock.ToArray()
-            );
-            WarnIfMetadataCannotBeCarried(codec, carried, warnings);
-            if (carried is not { Exif: null, Xmp: null, Iptc: null })
-                options = options with { Metadata = carried };
+            extendedXmp = xmp;
+            carried = carried with { Xmp = null };
         }
+        carried = DropOversizeMetadata(codec, carried, warnings);
+        if (carried is not { IccProfile: null, Exif: null, Xmp: null, Iptc: null })
+            options = options with { Metadata = carried };
 
         byte[] converted = ConvertDepth(pixels, pixelCount, srcWide, dstWide);
         if (s.Options is PngOptions { Alpha: false })
             converted = ForceOpaque(converted, pixelCount, dstWide);
         var pixelFormat = dstWide ? PixelFormat.Bgra16 : PixelFormat.Bgra8;
-        using var buffer = PixelBuffer.Wrap(converted, size.Width, size.Height, pixelFormat, pixelFormat.MinStride(0, size.Width));
+        using var buffer = PixelBuffer.Wrap(
+            converted,
+            size.Width,
+            size.Height,
+            pixelFormat,
+            pixelFormat.MinStride(0, size.Width)
+        );
         buffer.Orientation = 1;
         using var output = new MemoryStream();
         _codecs.Encode(formatId, [new EncodeFrame(buffer)], output, options, ct);
-        return output.ToArray();
+        return extendedXmp is null ? output.ToArray() : WithExtendedXmp(output, extendedXmp, codec, warnings, ct);
+    }
+
+    private static MetadataScope Scope(MetadataPolicy policy) =>
+        policy switch
+        {
+            MetadataPolicy.Preserve => MetadataScope.All,
+            MetadataPolicy.StripLocation => MetadataScope.NoLocation,
+            MetadataPolicy.CopyrightOnly => MetadataScope.RightsOnly,
+            MetadataPolicy.StripAll => MetadataScope.None,
+            _ => throw new ArgumentOutOfRangeException(nameof(policy), policy, "Unknown metadata policy."),
+        };
+
+    // A block that did not parse or is incomplete is written as stored under Preserve; any other policy cannot
+    // filter it, so it was left out.
+    private static void WarnUnreadable(List<MetadataWarning> unreadable, MetadataPolicy policy, List<OperationWarning>? warnings)
+    {
+        if (warnings is null)
+            return;
+        foreach (var block in unreadable)
+        {
+            warnings.Add(
+                policy == MetadataPolicy.Preserve
+                    ? new OperationWarning(
+                        "export.metadata-unreadable",
+                        $"The document's {block.Kind} block could not be read ({block.Message}), so it was written as stored."
+                    )
+                    : new OperationWarning(
+                        "export.metadata-not-carried",
+                        $"The document's {block.Kind} block could not be read ({block.Message}), so the {policy} policy "
+                            + "could not be applied to it and it was not written to the exported file."
+                    )
+            );
+        }
+    }
+
+    // The encoded JPEG, rewritten in place with the packet as extended XMP; a packet the writer refuses is left out,
+    // because a metadata failure never fails an export.
+    private static byte[] WithExtendedXmp(
+        MemoryStream encoded,
+        byte[] xmp,
+        IImageCodec codec,
+        List<OperationWarning>? warnings,
+        CancellationToken ct
+    )
+    {
+        using var source = ByteSource.FromMemory(encoded.GetBuffer().AsMemory(0, (int)encoded.Length));
+        using var rewritten = new MemoryStream((int)encoded.Length + xmp.Length + (xmp.Length / 8));
+        try
+        {
+            MetadataWriter.Rewrite(source, rewritten, new MetadataEdit().SetXmpPacket(xmp), cancellationToken: ct);
+            return rewritten.ToArray();
+        }
+        catch (Exception e) when (e is FileFormatException or NotSupportedException)
+        {
+            warnings?.Add(
+                new OperationWarning(
+                    "export.metadata-not-carried",
+                    $"{codec.Format.DisplayName} could not carry this document's XMP as extended XMP ({e.Message}), so that "
+                        + "metadata was not written to the exported file."
+                )
+            );
+            return encoded.ToArray();
+        }
     }
 
     private byte[] ConvertToSRgb(byte[] pixels, SizeI size, TileFormat format, ColorProfileId source)
     {
-        var layout = format.Depth == PixelDepth.Unorm16 ? PixelLayout.Bgra16Straight : PixelLayout.Bgra8Straight;
-        var transform = _color.GetTransform(new ColorTransformKey(source, ColorProfile.SRgb.Id, layout));
+        var pixelFormat = format.Depth == PixelDepth.Unorm16 ? PixelFormat.Bgra16 : PixelFormat.Bgra8;
+        var transform = _color.GetTransform(new ColorTransformKey(source, ColorProfile.SRgb.Id, pixelFormat));
         if (transform.IsIdentity)
             return pixels;
         var converted = new byte[pixels.Length];
@@ -234,15 +344,26 @@ public sealed class ExportService
         return converted;
     }
 
-    // Preserve is the only policy that can go unmet — StripAll is trivially satisfied by a container that
-    // writes nothing — so this warns on Preserve alone, and only for a block the document holds and the
-    // codec cannot write.
+    // The profile of the pixels as they are written, or null where a file without a profile says the same: after a
+    // conversion to sRGB, for an sRGB document, and for a profile id the engine cannot resolve, whose transforms
+    // already take the document for sRGB.
+    private byte[]? ExportedProfile(DocumentRevision revision, ExportSettings s)
+    {
+        if (s.ColorMode == ExportColorMode.ConvertToSRgb || revision.Profile == ColorProfile.SRgb.Id)
+            return null;
+        return _color.TryGetProfile(revision.Profile, out var profile) ? profile.ToIcc().ToArray() : null;
+    }
+
+    // One warning naming every block the export holds and the codec cannot write. Under StripAll the only block
+    // is the profile of a document that is not sRGB.
     private static void WarnIfMetadataCannotBeCarried(IImageCodec codec, ImageMetadata carried, List<OperationWarning>? warnings)
     {
         if (warnings is null)
             return;
         MetadataSupport support = codec.MetadataSupport;
         List<string> dropped = [];
+        if (carried.IccProfile is not null && !support.HasFlag(MetadataSupport.IccProfile))
+            dropped.Add("an ICC profile");
         if (carried.Exif is not null && !support.HasFlag(MetadataSupport.Exif))
             dropped.Add("EXIF");
         if (carried.Xmp is not null && !support.HasFlag(MetadataSupport.Xmp))
@@ -258,6 +379,66 @@ public sealed class ExportService
                     + "not written to the exported file."
             )
         );
+    }
+
+    // A block larger than the format's encoder writes would make the encode fail, so it is left out of the
+    // export instead. EXIF is measured as the encoder will write it, after the orientation-1 stamp; the frame
+    // handed to the encoder is always upright.
+    private static ImageMetadata DropOversizeMetadata(IImageCodec codec, ImageMetadata carried, List<OperationWarning>? warnings)
+    {
+        string formatId = codec.Format.Id;
+        byte[]? icc = carried.IccProfile;
+        if (icc is not null && TooLarge(formatId, MetadataBlock.IccProfile, icc.Length, "an ICC profile", codec, warnings))
+            icc = null;
+        byte[]? exif = carried.Exif;
+        if (
+            exif is not null
+            && MetadataBlockLimits.For(formatId, MetadataBlock.Exif) is not null
+            && TooLarge(formatId, MetadataBlock.Exif, ExifOrientation.Stamp(exif, 1)!.Length, "EXIF", codec, warnings)
+        )
+            exif = null;
+        byte[]? xmp = carried.Xmp;
+        if (xmp is not null && TooLarge(formatId, MetadataBlock.Xmp, xmp.Length, "XMP", codec, warnings))
+            xmp = null;
+        // GIF writes the packet raw, where a 0x00 byte would end the block (GifCodec refuses it).
+        if (xmp is not null && formatId == "gif" && xmp.AsSpan().Contains((byte)0))
+        {
+            warnings?.Add(
+                new OperationWarning(
+                    "export.metadata-not-carried",
+                    $"{codec.Format.DisplayName} writes XMP as raw bytes and this document's XMP holds a 0x00 byte, so that "
+                        + "metadata was not written to the exported file."
+                )
+            );
+            xmp = null;
+        }
+        byte[]? iptc = carried.Iptc;
+        if (iptc is not null && TooLarge(formatId, MetadataBlock.Iptc, iptc.Length, "IPTC", codec, warnings))
+            iptc = null;
+        return carried with { IccProfile = icc, Exif = exif, Xmp = xmp, Iptc = iptc };
+    }
+
+    private static bool TooLarge(
+        string formatId,
+        MetadataBlock block,
+        long size,
+        string name,
+        IImageCodec codec,
+        List<OperationWarning>? warnings
+    )
+    {
+        if (MetadataBlockLimits.For(formatId, block) is not { } limit || size <= limit)
+            return false;
+        warnings?.Add(
+            new OperationWarning(
+                "export.metadata-not-carried",
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"{codec.Format.DisplayName} carries {name} of at most {limit} bytes and this document's is {size} bytes, so that metadata was not written to the exported file."
+                )
+            )
+        );
+        return true;
     }
 
     // The flattened composite always reads out at the document's own bit depth (revision.Format); PNG and
@@ -298,8 +479,7 @@ public sealed class ExportService
         }
     }
 
-    // PNG's "Alpha: false" still writes an RGBA file (the encoder has no 24bpp true-color path), so
-    // "no alpha" means the export carries no transparency rather than a narrower pixel format.
+    // PNG's "Alpha: false" writes an RGB file, which holds only opaque pixels, so the alpha is dropped first.
     private static byte[] ForceOpaque(byte[] pixels, int pixelCount, bool wide)
     {
         var dst = (byte[])pixels.Clone();
@@ -382,10 +562,10 @@ public sealed class ExportService
     }
 
     // Resize-on-export (doc 08 kernels, same quality as Image Size): always a pure axis-aligned scale, so
-    // it takes the same nearest-vs-weighted split ResizeImageCommand's Resampler takes for a scale-only
-    // affine, reusing the identical kernel math (ResampleKernels.BuildWeights, Resampler.MaxCount/Resolve)
+    // it takes the same nearest-vs-weighted split ResizeImageCommand's TileResampler takes for a scale-only
+    // affine, reusing the identical kernel math (ResampleKernels.BuildWeights, TileResampler.MaxCount/Resolve)
     // directly against the flat composite buffer instead of through a TileSurface — the composite is
-    // already one flat plane, so the tile/undo machinery Resampler needs for a live document has nothing
+    // already one flat plane, so the tile/undo machinery TileResampler needs for a live document has nothing
     // to attach to here.
     private static (byte[] Pixels, SizeI Size) ResizeExport(
         byte[] src,
@@ -461,8 +641,8 @@ public sealed class ExportService
         int maxVal = wide ? 65535 : 255;
         double invMax = 1.0 / maxVal;
 
-        int maxCountX = Resampler.MaxCount(filter, scaleX);
-        int maxCountY = Resampler.MaxCount(filter, scaleY);
+        int maxCountX = TileResampler.MaxCount(filter, scaleX);
+        int maxCountY = TileResampler.MaxCount(filter, scaleY);
 
         var wxFlat = new double[dstSize.Width * maxCountX];
         var sxStart = new int[dstSize.Width];
@@ -554,7 +734,7 @@ public sealed class ExportService
                     accB += w * inter[p + 2];
                     accA += w * inter[p + 3];
                 }
-                var (r, g, b, a) = Resampler.Resolve(accR, accG, accB, accA, maxVal);
+                var (r, g, b, a) = TileResampler.Resolve(accR, accG, accB, accA, maxVal);
                 WritePixel(dst, dstRow + (dx * bpp), wide, r, g, b, a);
             }
         }

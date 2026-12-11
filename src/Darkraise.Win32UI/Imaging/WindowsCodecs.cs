@@ -9,7 +9,10 @@ public static class WindowsCodecs
     /// <summary>
     /// Adds the WIC JPEG and TIFF codecs (decode and encode) and the GIF decoder at <see cref="CodecPriority.SystemFallback"/>, so a portable codec for
     /// the same format wins. A WIC codec is skipped only when the builder already holds a codec of its format id that
-    /// can do everything it can.
+    /// can do everything it can, so on a builder from <see cref="CodecRegistry.CreateDefault"/> the WIC JPEG and GIF
+    /// codecs are skipped: the managed JPEG codec and the portable GIF codec decode and encode, and only TIFF goes
+    /// through WIC. A host that wants WIC for JPEG or GIF adds <c>new WicJpegCodec()</c> or <c>new WicGifCodec()</c>
+    /// itself at a priority above <see cref="CodecPriority.Default"/>.
     /// </summary>
     /// <param name="builder">The builder to add to.</param>
     /// <returns><paramref name="builder"/>.</returns>

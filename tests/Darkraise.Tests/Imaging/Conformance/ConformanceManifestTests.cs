@@ -28,6 +28,14 @@ public sealed class ConformanceManifestTests : IDisposable
         Assert.Empty(ConformanceManifestCheck.Check(root, repository));
     }
 
+    [Fact]
+    public void Png_manifest_has_no_pending_mark()
+    {
+        var manifest = ConformanceManifest.Load(VerificationAssets.Path(Path.Combine("conformance", "png", "manifest.json")));
+
+        Assert.All(manifest.Cases, row => Assert.Null(row.Pending));
+    }
+
     [Theory]
     [InlineData("schema", "schemaVersion")]
     [InlineData("duplicate", "duplicate id a")]
@@ -46,6 +54,17 @@ public sealed class ConformanceManifestTests : IDisposable
     [InlineData("pending-row-not-a-number", "bad pending docs/dforge/registers/r.md#x")]
     [InlineData("unparseable", "conformance/fmt/manifest.json: ")]
     [InlineData("missing-field", "missing cases[].sha256")]
+    [InlineData("decode-with-frames-and-reference", "decode row a has both reference and frames")]
+    [InlineData("missing-frame", "missing file conformance/fmt/references/a-1.pam")]
+    [InlineData("refuse-with-frames", "refuse row b has a reference")]
+    [InlineData("frames-without-delays", "frames row a lacks loopCount or delayTicks matching its frames")]
+    [InlineData("oracle", "oracle must be \"generator\"")]
+    [InlineData("generator-unlisted", "generatorOracle does not list a")]
+    [InlineData("generator-stray", "generatorOracle lists zz, which is no generator-oracle case")]
+    [InlineData("pixel-format", "pixelFormat Foo names no pixel format")]
+    [InlineData("frame-sizes-count", "frameSizes of a has 1 entries for 2 frames")]
+    [InlineData("exception-type", "case b: exception InvalidDataException is not a refusal's type")]
+    [InlineData("exception-on-decode", "case a: exception MalformedFileException is not a refusal's type")]
     public void Manifest_guard_catches(string violation, string expected)
     {
         var manifest = Build();
@@ -104,6 +123,48 @@ public sealed class ConformanceManifestTests : IDisposable
                 Write(Path.Combine(Repository, "docs", "dforge", "registers", "r.md"), "| 1 | row |\n| x | row |\n");
                 b["pending"] = $"{Register}#x";
                 break;
+            case "decode-with-frames-and-reference":
+                a["frames"] = new JsonArray("references/a.pam");
+                a["loopCount"] = 0;
+                a["delayTicks"] = new JsonArray(0);
+                break;
+            case "missing-frame":
+                a.Remove("reference");
+                a["frames"] = new JsonArray("references/a.pam", "references/a-1.pam");
+                a["loopCount"] = 0;
+                a["delayTicks"] = new JsonArray(0, 0);
+                break;
+            case "refuse-with-frames":
+                b["frames"] = new JsonArray("references/a.pam");
+                break;
+            case "frames-without-delays":
+                a.Remove("reference");
+                a["frames"] = new JsonArray("references/a.pam");
+                break;
+            case "oracle":
+                a["oracle"] = "reference";
+                break;
+            case "generator-unlisted":
+                a["oracle"] = "generator";
+                break;
+            case "generator-stray":
+                Write(Path.Combine(Format, "source.json"), """{ "generatorOracle": [ { "id": "zz" } ] }""");
+                break;
+            case "exception-type":
+                b["exception"] = "InvalidDataException";
+                break;
+            case "exception-on-decode":
+                a["exception"] = "MalformedFileException";
+                break;
+            case "pixel-format":
+                a["pixelFormat"] = "Foo";
+                break;
+            case "frame-sizes-count":
+                a.Remove("reference");
+                a["frames"] = new JsonArray("references/a.pam", "references/a-1.pam");
+                a["frameSizes"] = new JsonArray(new JsonArray(1, 1));
+                Write(Path.Combine(Format, "references", "a-1.pam"), "1");
+                break;
             case "unparseable":
             case "missing-field":
                 a.Remove("sha256");
@@ -120,6 +181,105 @@ public sealed class ConformanceManifestTests : IDisposable
 
         Assert.NotEmpty(problems);
         Assert.All(problems, p => Assert.Contains(expected, p, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Frames_name_their_references()
+    {
+        var manifest = Build();
+        var a = manifest["cases"]!.AsArray()[0]!.AsObject();
+        a.Remove("reference");
+        a["frames"] = new JsonArray("references/a-0.pam", "references/a-1.pam");
+        a["loopCount"] = 0;
+        a["delayTicks"] = new JsonArray(1, 2);
+        File.Delete(Path.Combine(Format, "references", "a.pam"));
+        Write(Path.Combine(Format, "references", "a-0.pam"), "0");
+        Write(Path.Combine(Format, "references", "a-1.pam"), "1");
+        Write(Path.Combine(Format, "manifest.json"), manifest.ToJsonString());
+
+        Assert.Empty(ConformanceManifestCheck.Check(Verification, Repository));
+    }
+
+    // An icon row: frames with their sizes and no animation, a generator-oracle case source.json lists.
+    [Fact]
+    public void Simple_format_fields_pass_when_well_formed()
+    {
+        var manifest = Build();
+        var a = manifest["cases"]!.AsArray()[0]!.AsObject();
+        a.Remove("reference");
+        a["frames"] = new JsonArray("references/a.pam", "references/a-1.pam");
+        a["frameSizes"] = new JsonArray(new JsonArray(2, 2), new JsonArray(1, 1));
+        a["pixelFormat"] = "GrayFloat32";
+        a["groups"] = new JsonArray("ico", "png");
+        a["oracle"] = "generator";
+        a["oracleCheck"] = "libpng";
+        Write(Path.Combine(Format, "references", "a-1.pam"), "1");
+        Write(Path.Combine(Format, "source.json"), """{ "generatorOracle": [ { "id": "a", "refusal": "x" } ] }""");
+        Write(Path.Combine(Format, "manifest.json"), manifest.ToJsonString());
+
+        Assert.Empty(ConformanceManifestCheck.Check(Verification, Repository));
+    }
+
+    [Fact]
+    public void Generated_asset_allows_absent_files()
+    {
+        WriteAbsentFilesTree(storage: "generated");
+
+        Assert.Empty(ConformanceManifestCheck.Check(Verification, Repository));
+    }
+
+    [Fact]
+    public void Lfs_asset_still_requires_files()
+    {
+        WriteAbsentFilesTree(storage: "lfs");
+
+        var problems = ConformanceManifestCheck.Check(Verification, Repository);
+
+        Assert.Contains(problems, p => p.Contains("missing file conformance/x-full/cases/a.jpg", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Register_accepts_generated_storage()
+    {
+        WriteRegister("conformance.x-full", storage: "generated", format: "x-full");
+
+        var asset = AssetRegister.Load(Path.Combine(Verification, "register.json")).ById("conformance.x-full");
+
+        Assert.Equal(AssetStorage.Generated, asset.Storage);
+    }
+
+    // A generated corpus keeps only manifest.json and source.json in git: the files it names are absent.
+    private void WriteAbsentFilesTree(string storage)
+    {
+        WriteTolerances(depth: "16", id: "conformance/x-full");
+        WriteRegister("conformance.x-full", storage, format: "x-full");
+        string format = Path.Combine(Verification, "conformance", "x-full");
+        Write(Path.Combine(format, "source.json"), "{}");
+        var manifest = new JsonObject
+        {
+            ["schemaVersion"] = 1,
+            ["format"] = "x-full",
+            ["toleranceId"] = "conformance/x-full",
+            ["reference"] = new JsonObject
+            {
+                ["library"] = "lib",
+                ["version"] = "1",
+                ["compiler"] = "cc",
+                ["os"] = "os",
+                ["canonical"] = "rgba16",
+            },
+            ["cases"] = new JsonArray(
+                new JsonObject
+                {
+                    ["id"] = "a",
+                    ["input"] = "cases/a.jpg",
+                    ["sha256"] = "0",
+                    ["outcome"] = "decode",
+                    ["reference"] = "references/a.pam",
+                }
+            ),
+        };
+        Write(Path.Combine(format, "manifest.json"), manifest.ToJsonString());
     }
 
     // A tree the check accepts: one decode row with its reference, one refuse row with a valid pending mark.
@@ -166,15 +326,15 @@ public sealed class ConformanceManifestTests : IDisposable
         };
     }
 
-    private void WriteTolerances(string depth) =>
+    private void WriteTolerances(string depth, string id = "conformance/fmt") =>
         Write(
             Path.Combine(Verification, "tolerances.json"),
             $$"""
-            { "schemaVersion": 1, "rows": [ { "id": "conformance/fmt", "depth": {{depth}}, "basis": "native", "maxPerChannelDelta": 0 } ] }
+            { "schemaVersion": 1, "rows": [ { "id": "{{id}}", "depth": {{depth}}, "basis": "native", "maxPerChannelDelta": 0 } ] }
             """
         );
 
-    private void WriteRegister(string assetId) =>
+    private void WriteRegister(string assetId, string storage = "lfs", string format = "fmt") =>
         Write(
             Path.Combine(Verification, "register.json"),
             $$"""
@@ -183,7 +343,7 @@ public sealed class ConformanceManifestTests : IDisposable
               "assets": [
                 {
                   "id": "{{assetId}}", "kind": "corpus", "requirementIds": ["R9"], "owningDoc": "conformance/README.md",
-                  "pathGlob": "conformance/fmt/**", "storage": "lfs", "gate": "commit"
+                  "pathGlob": "conformance/{{format}}/**", "storage": "{{storage}}", "gate": "commit"
                 }
               ]
             }

@@ -50,6 +50,9 @@ through reflection that NativeAOT supports.
   owner.
 - **Coverage of everyday use:** the EF Core porting guide (R28) lists every API in the base scope as supported, and
   the sample app uses only those.
+  Note, 2026-12-06 (owner, base exit spec docs/dforge/specs/2026-12-06-data-base-exit-design.md Decision 8):
+  "supported" here reads as offered, a `supported` or `different` row of the guide; the sample uses no `unsupported`
+  member.
 
 ## 4. Non-goals
 
@@ -152,8 +155,10 @@ Every requirement belongs to exactly one epic (§8).
 - **R15** Round-trips, including NULL: `bool`, `short`, `int`, `long`, `float`, `double`, `decimal`, `string`,
   `byte[]`, `Guid`, `DateOnly`, `TimeOnly`, `DateTime`, `DateTimeOffset`, `TimeSpan`, JSON as text, enums as
   integer or text, and arrays of those scalars as parameters.
-- **R16** A connection pool behind a data-source object: minimum and maximum size, idle lifetime, state reset on
-  return, eviction of broken connections, correct under concurrent rent and return (stress test).
+- **R16** A connection pool behind a data-source object: minimum and maximum size, idle lifetime, state reset
+  before the next use, eviction of broken connections, correct under concurrent rent and return (stress test).
+  (Amended 2026-11-30 by the owner at the PostgreSQL driver spec review, from "state reset on return": the reset is
+  pipelined with the next command, as in Npgsql.)
 
 ### Entity model and typed accessors (D2)
 
@@ -219,7 +224,7 @@ Every requirement belongs to exactly one epic (§8).
   savepoints.
 - **R32** A database-backed `IJobStorage` in core on this module, passing the existing job-storage behaviour tests
   on PostgreSQL.
-- **R33** A MySQL driver (MySQL 8.0 and 8.4: handshake, `caching_sha2_password` and `mysql_native_password`, TLS,
+- **R33** A MySQL driver (MySQL 8.4 and 9.7: handshake, `caching_sha2_password` and `mysql_native_password`, TLS,
   binary protocol with prepared statements, pooling) meeting R4, R5 and the type list of R15 where MySQL has the
   type.
 - **R34** The MySQL dialect and provider pass the provider behaviour suite.
@@ -325,7 +330,7 @@ caller-supplied Entra access tokens, MariaDB.
 | D1 | Foundations | architecture recorded; the spike's result recorded; database servers reachable from CI and the behaviour suite's skeleton running; the NativeAOT data test app in CI; gates and benchmark rows declared |
 | D2 | PostgreSQL and the base ORM | R13 to R28 met; the sample app passes published with NativeAOT on win-x64 and linux-x64; the module ships marked experimental in the next tagged release |
 | D3 | Relationships and query depth | R29 to R32 met on PostgreSQL |
-| D4 | MySQL | the behaviour suite passes on MySQL 8.0 and 8.4 |
+| D4 | MySQL | the behaviour suite passes on MySQL 8.4 and 9.7 |
 | D5 | SQL Server | the behaviour suite passes on SQL Server 2019 and 2022 |
 | D6 | SQLite | the behaviour suite passes on the managed engine; files interchange with the reference `sqlite3` tool |
 | D7 | Migrations | R40 met on every provider merged so far |

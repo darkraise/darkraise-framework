@@ -30,11 +30,24 @@ def git(repo, *args):
 def formats(repo):
     root = repo / CONFORMANCE
     found = sorted(d.name for d in root.iterdir() if (d / "manifest.json").is_file()) if root.is_dir() else []
-    codec_folders = {d.name.lower() for d in (repo / CODECS).iterdir() if d.is_dir()} if (repo / CODECS).is_dir() else set()
-    for fmt in found:
-        if fmt.lower() not in codec_folders:
-            raise GateError(f"format {fmt} has no folder of that name under {CODECS}/")
-    return found
+    folders = {}
+    if (repo / CODECS).is_dir():
+        folders = {d.name.replace("-", "").lower(): d.name for d in (repo / CODECS).iterdir() if d.is_dir()}
+    return {fmt: codec_folder(fmt, folders) for fmt in found}
+
+
+def codec_folder(fmt, folders):
+    # The folder of the directory's own name wins, so a jpeg-xl directory beside a JpegXl folder is not JPEG's; else
+    # the part before the first hyphen (jpeg-full is JPEG's). Names compare case-insensitively without hyphens.
+    own = fmt.replace("-", "").lower()
+    if own in folders:
+        return folders[own]
+    prefix = fmt.split("-", 1)[0].lower()
+    if "-" in fmt and prefix in folders:
+        return folders[prefix]
+    if "-" in fmt:
+        raise GateError(f"format {fmt} has no folder named {own} or {prefix} under {CODECS}/")
+    raise GateError(f"format {fmt} has no folder of that name under {CODECS}/")
 
 
 def pending_cases(repo, fmt):
@@ -62,8 +75,8 @@ def changed_paths(repo, base):
     return {p for p in paths if p}
 
 
-def touched(fmt, paths):
-    prefixes = (f"{CONFORMANCE}/{fmt}/".lower(), f"{CODECS}/{fmt}/".lower())
+def touched(fmt, folder, paths):
+    prefixes = (f"{CONFORMANCE}/{fmt}/".lower(), f"{CODECS}/{folder}/".lower())
     return any(p.lower().startswith(prefixes) for p in paths)
 
 
@@ -80,17 +93,18 @@ def main(argv):
         cases = {fmt: pending_cases(repo, fmt) for fmt in every}
         base = args.base or (None if args.all else os.environ.get("GATES_BASE") or None)
         if args.all or base == "all":
-            checked = every
+            checked = list(every)
         elif base:
-            checked = [fmt for fmt in every if touched(fmt, changed_paths(repo, base))]
+            paths = changed_paths(repo, base)
+            checked = [fmt for fmt in every if touched(fmt, every[fmt], paths)]
         else:
             base = git(repo, "merge-base", "master", "HEAD").strip()
             # An empty change set (HEAD is master) must not pass unchecked, so it checks every format.
             if base == git(repo, "rev-parse", "HEAD").strip():
-                checked = every
+                checked = list(every)
             else:
                 paths = changed_paths(repo, base)
-                checked = [fmt for fmt in every if touched(fmt, paths)]
+                checked = [fmt for fmt in every if touched(fmt, every[fmt], paths)]
     except GateError as error:
         print(f"conformance_pending: {error}", file=sys.stderr)
         return 2

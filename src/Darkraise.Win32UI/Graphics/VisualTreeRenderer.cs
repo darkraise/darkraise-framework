@@ -20,14 +20,83 @@ internal static class VisualTreeRenderer
     [ThreadStatic]
     private static int _pendingOverlayDecorations;
 
+    /// <summary>Nodes whose own paint the last outermost <see cref="Render"/> on this thread skipped.</summary>
+    [ThreadStatic]
+    internal static int CulledNodeCountForTest;
+
+    /// <summary>
+    /// The paint rectangle in the current node's coordinates: <c>Dirty</c> is the seed, only ever
+    /// translated; <c>Clip</c> is the seed cut by every clipping ancestor.
+    /// </summary>
+    private readonly record struct Cull(RectangleF Dirty, RectangleF Clip)
+    {
+        public Cull Offset(float dx, float dy) =>
+            new(
+                new RectangleF(Dirty.X - dx, Dirty.Y - dy, Dirty.Width, Dirty.Height),
+                new RectangleF(Clip.X - dx, Clip.Y - dy, Clip.Width, Clip.Height)
+            );
+    }
+
+    private static bool Misses(Control node, Cull cull)
+    {
+        // Its box and overscan do not bound what it paints, so a dirty rectangle on its overflow must reach it.
+        if (node.PaintsBeyondOverscan)
+            return false;
+        var o = PartialRepaint.OverscanOf(node.CurrentBoxStyle);
+        var area = node.AllowsPaintCulling ? cull.Clip : cull.Dirty;
+        return node.X + node.Width + o.Right <= area.X
+            || node.X - o.Left >= area.X + area.Width
+            || node.Y + node.Height + o.Bottom <= area.Y
+            || node.Y - o.Top >= area.Y + area.Height;
+    }
+
+    private static int CountVisualDescendants(Control node)
+    {
+        if (node is not ContainerControl container)
+            return 0;
+        int count = 0;
+        foreach (var child in container.Children)
+            if (child.IsVisualNode && child.Visible)
+                count += 1 + CountVisualDescendants(child);
+        return count;
+    }
+
     /// <summary>
     /// Render the visual tree starting from the root Window.
     /// clientWidth/clientHeight override root dimensions (Window outer size includes chrome).
     /// </summary>
-    public static void Render(Control root, IDrawingContext ctx, int clientWidth, int clientHeight)
+    public static void Render(Control root, IDrawingContext ctx, int clientWidth, int clientHeight, Rectangle? cullRect = null)
     {
+        // Controls such as Toggle and Swap render subtrees from inside an outer render, which must
+        // not wipe the outer frame's count.
+        if (s_renderDepth == 0)
+            CulledNodeCountForTest = 0;
         if (!root.Visible)
             return;
+
+        s_renderDepth++;
+        try
+        {
+            RenderRoot(root, ctx, clientWidth, clientHeight, cullRect);
+        }
+        finally
+        {
+            s_renderDepth--;
+        }
+    }
+
+    [ThreadStatic]
+    private static int s_renderDepth;
+
+    private static void RenderRoot(Control root, IDrawingContext ctx, int clientWidth, int clientHeight, Rectangle? cullRect)
+    {
+        Cull? cull = null;
+        if (PartialRepaint.CullingEnabled)
+        {
+            var seed = cullRect ?? new Rectangle(0, 0, clientWidth, clientHeight);
+            var seedF = new RectangleF(seed.X, seed.Y, seed.Width, seed.Height);
+            cull = new Cull(seedF, seedF);
+        }
 
         var state = ctx.SaveState();
         // Root runs the full 7-step pipeline at the current origin (no Translate —
@@ -35,17 +104,37 @@ internal static class VisualTreeRenderer
         // and the focus ring apply to the root just like every other node.
         // hoisted: false — a root has no parent to own its overlay layer, so it hosts one itself and
         // paints its own foreground in place.
-        RenderBoxModel(root, ctx, clientWidth, clientHeight);
+        RenderBoxModel(root, ctx, clientWidth, clientHeight, cull: cull);
         ctx.RestoreState(state);
     }
 
     // hoisted: false when the caller will NOT host this child's overlay decoration, so the child paints
     // it in place and owns the layer for its own subtree. Defaults to true — a child normally has an
     // enclosing scope (the nearest clipping/effect ancestor, or the render root) owning the layer for it.
-    private static void RenderNode(Control node, IDrawingContext ctx, bool inEffectSpace = false, bool hoisted = true)
+    private static void RenderNode(
+        Control node,
+        IDrawingContext ctx,
+        bool inEffectSpace = false,
+        bool hoisted = true,
+        Cull? cull = null
+    )
     {
         if (!node.Visible || node.Width <= 0 || node.Height <= 0)
             return;
+
+        bool paintSelf = true;
+        if (cull is { } c && Misses(node, c))
+        {
+            bool isContainer = node is ContainerControl { Children.Count: > 0 };
+            bool isEffect = node is IVisualEffect || node.GetChildRenderTransform() is not null;
+            if (!isContainer || (node.CurrentBoxStyle.ClipChildren && !isEffect))
+            {
+                CulledNodeCountForTest += 1 + CountVisualDescendants(node);
+                return;
+            }
+            CulledNodeCountForTest++;
+            paintSelf = false;
+        }
 
         // NodeGraph clips its children to the canvas. Retained node hosts keep their logical
         // visibility while panned off-screen so selection and reconnecting remain model-correct,
@@ -57,7 +146,7 @@ internal static class VisualTreeRenderer
         var state = ctx.SaveState();
         TranslateToNode(node, ctx, inEffectSpace);
 
-        RenderBoxModel(node, ctx, node.Width, node.Height, inEffectSpace, hoisted);
+        RenderBoxModel(node, ctx, node.Width, node.Height, inEffectSpace, hoisted, cull?.Offset(node.X, node.Y), paintSelf);
 
         ctx.RestoreState(state);
     }
@@ -153,14 +242,16 @@ internal static class VisualTreeRenderer
     /// own layer. Decoration-versus-decoration is a genuine tie and resolves by child-list position, the
     /// CSS document-order rule.
     /// </summary>
-    private static void PaintOverlayLayer(ContainerControl container, IDrawingContext ctx, bool inEffectSpace)
+    private static void PaintOverlayLayer(ContainerControl container, IDrawingContext ctx, bool inEffectSpace, Cull? cull)
     {
         foreach (var child in container.Children)
         {
             if (!child.IsVisualNode || !child.Visible || child.Width <= 0 || child.Height <= 0)
                 continue;
 
-            bool decorates = child.PaintsOverlayDecoration;
+            // The same test RenderNode applied: a decoration whose body was culled was never owed.
+            bool missed = cull is { } c && Misses(child, c);
+            bool decorates = child.PaintsOverlayDecoration && !missed;
             var nested = child as ContainerControl;
             if (!decorates && nested is null or { Children.Count: 0 })
                 continue;
@@ -182,7 +273,7 @@ internal static class VisualTreeRenderer
             if (decorates)
                 child.OnPaintForeground(ctx, ComputeContentArea(style, child.Padding, (int)child.Width, (int)child.Height));
             if (reachThrough)
-                PaintOverlayLayer(nested!, ctx, inEffectSpace);
+                PaintOverlayLayer(nested!, ctx, inEffectSpace, cull?.Offset(child.X, child.Y));
 
             if (hasOpacity)
                 ctx.PopOpacity();
@@ -197,10 +288,18 @@ internal static class VisualTreeRenderer
         float w,
         float h,
         bool inEffectSpace = false,
-        bool hoisted = false
+        bool hoisted = false,
+        Cull? cull = null,
+        bool paintSelf = true
     )
     {
+        node.SyncBoxStyleToState();
         var style = node.CurrentBoxStyle;
+        if (paintSelf && !OffscreenRenderScope.IsGating)
+        {
+            node.LastPaintedOverscan = PartialRepaint.OverscanOf(style);
+            node.RecordPaintedBox(new Rectangle(node.X, node.Y, (int)w, (int)h));
+        }
 
         // Step 0: Opacity layer
         float effectiveOpacity = EffectiveOpacity(node, style);
@@ -209,11 +308,13 @@ internal static class VisualTreeRenderer
             ctx.PushOpacity(effectiveOpacity);
 
         // Steps 1-3: shadows, background, inset shadows, border
-        PaintBoxChrome(ctx, style, w, h);
+        if (paintSelf)
+            PaintBoxChrome(ctx, style, w, h);
 
         // Step 4: Content
         var contentArea = ComputeContentArea(style, node.Padding, (int)w, (int)h);
-        PaintNodeContent(node, ctx, style, contentArea);
+        if (paintSelf)
+            PaintNodeContent(node, ctx, style, contentArea);
 
         // Step 5: Children (clipped to inner box)
         bool clipped = false;
@@ -321,6 +422,21 @@ internal static class VisualTreeRenderer
             // offset would itself be scaled and fling the content off-screen
             // (mirrors Animate's pivot transform). Applied AFTER the clip so the
             // clip stays in this node's own space and trims overflow to the node.
+            // Effect space drops culling: a transformed child's pixels are not where its box says.
+            Cull? childCull = childEffectSpace ? null : cull;
+            if (childCull is { } cc && style.ClipChildren)
+            {
+                var border = style.EffectiveBorderThickness;
+                float left = MathF.Max(cc.Clip.X, border.Left),
+                    top = MathF.Max(cc.Clip.Y, border.Top),
+                    right = MathF.Min(cc.Clip.X + cc.Clip.Width, w - border.Right),
+                    bottom = MathF.Min(cc.Clip.Y + cc.Clip.Height, h - border.Bottom);
+                childCull = cc with
+                {
+                    Clip = new RectangleF(left, top, MathF.Max(0f, right - left), MathF.Max(0f, bottom - top)),
+                };
+            }
+
             if (node.GetChildRenderTransform() is { } childXf)
             {
                 var (ox, oy) = ctx.TransformPoint(0f, 0f);
@@ -328,6 +444,7 @@ internal static class VisualTreeRenderer
                 ctx.Scale(childXf.ScaleX, childXf.ScaleY);
                 ctx.Translate(ox + childXf.OffsetX, oy + childXf.OffsetY);
                 childEffectSpace = true;
+                childCull = null;
             }
 
             // Pass 2 (or only pass for non-Ping): render children with animation transform.
@@ -336,12 +453,12 @@ internal static class VisualTreeRenderer
             foreach (var child in container.Children)
             {
                 if (child.IsVisualNode && !child.PaintOnTop)
-                    RenderNode(child, ctx, childEffectSpace, hoistChildren);
+                    RenderNode(child, ctx, childEffectSpace, hoistChildren, childCull);
             }
             foreach (var child in container.Children)
             {
                 if (child.IsVisualNode && child.PaintOnTop)
-                    RenderNode(child, ctx, childEffectSpace, hoistChildren);
+                    RenderNode(child, ctx, childEffectSpace, hoistChildren, childCull);
             }
 
             // Sub-pass 3 — the overlay layer, above BOTH body sub-passes. PaintOnTop ranks whole
@@ -356,7 +473,7 @@ internal static class VisualTreeRenderer
             // leaving nothing above overlayMark here, and the walk never runs.
             if ((!hoisted || IsOverlayScopeBoundary(node, style, effectiveOpacity)) && _pendingOverlayDecorations > overlayMark)
             {
-                PaintOverlayLayer(container, ctx, childEffectSpace);
+                PaintOverlayLayer(container, ctx, childEffectSpace, childCull);
                 _pendingOverlayDecorations = overlayMark;
             }
 
@@ -376,13 +493,14 @@ internal static class VisualTreeRenderer
         // padding-inset content area. An overlay DECORATION is the exception:
         // painting it here would leave it under every sibling body arranged
         // later, so it is owed to the enclosing scope's overlay layer instead.
-        if (hoisted && node.PaintsOverlayDecoration)
+        if (paintSelf && hoisted && node.PaintsOverlayDecoration)
             _pendingOverlayDecorations++;
-        else
+        else if (paintSelf)
             node.OnPaintForeground(ctx, contentArea);
 
         // Step 6: Focus ring (outside border, no layout impact)
-        PaintFocusRing(ctx, w, h, style);
+        if (paintSelf)
+            PaintFocusRing(ctx, w, h, style);
 
         // Step 7: Pop opacity
         if (hasOpacity)

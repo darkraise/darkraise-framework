@@ -28,6 +28,7 @@ typedef struct {
 typedef struct {
     png_uint_32 width;
     png_uint_32 height;
+    int channels;
     unsigned char *pixels;
 } image_t;
 
@@ -141,7 +142,9 @@ static void decode_body(png_structp png, png_infop info, reader_t *reader, int r
     png_uint_32 width = png_get_image_width(png, info);
     png_uint_32 height = png_get_image_height(png, info);
     size_t row_bytes = png_get_rowbytes(png, info);
-    if (rgba && row_bytes != (size_t)width * 4) fail(file, "the checksum decode did not produce RGBA 8-bit");
+    int channels = png_get_channels(png, info);
+    if (rgba && (channels != 4 || row_bytes != (size_t)width * 4)) fail(file, "the RGBA decode did not produce RGBA 8-bit");
+    if (row_bytes != (size_t)width * (size_t)channels) fail(file, "the decode did not produce 8-bit samples");
     unsigned char *pixels = allocate(file, row_bytes * height);
     png_bytep *rows = allocate(file, sizeof(png_bytep) * height);
     for (png_uint_32 y = 0; y < height; y++) rows[y] = pixels + (size_t)y * row_bytes;
@@ -150,10 +153,12 @@ static void decode_body(png_structp png, png_infop info, reader_t *reader, int r
     free(rows);
     image->width = width;
     image->height = height;
+    image->channels = channels;
     image->pixels = pixels;
 }
 
-/* rgba 0: libpng's own output, no transforms (the timed decode); rgba 1: RGBA 8-bit for the checksum.
+/* rgba 0: libpng's own output, no transforms (the timed decode); rgba 1: RGBA 8-bit (the encode row's input and the
+   decode of its output).
    refuse 1: fail on an input whose timed decode would skip an expansion the managed decode does. */
 static void decode(const char *file, const unsigned char *data, size_t size, int rgba, int refuse, image_t *image) {
     /* Static, not a local: on_error writes it after setjmp, and a changed non-volatile local is indeterminate after
@@ -216,7 +221,9 @@ static uint64_t fnv_mix(uint64_t hash, const unsigned char *bytes, size_t count)
     return hash;
 }
 
-/* The same FNV-1a 64 as the managed Checksum: width and height as 4-byte big-endian, then the RGBA 8-bit rows. */
+/* The same FNV-1a 64 as the managed Checksum: width and height as 4-byte big-endian, then the rows as RGBA 8-bit.
+   Grey and grey-alpha pixels expand as png_set_gray_to_rgb does and a missing alpha is 0xFF, as png_set_add_alpha
+   gives; the decode refuses the palette, sub-8-bit and tRNS inputs that would need more. */
 static uint64_t checksum_add(uint64_t hash, const image_t *image) {
     unsigned char size[8];
     for (int i = 0; i < 4; i++) {
@@ -224,7 +231,19 @@ static uint64_t checksum_add(uint64_t hash, const image_t *image) {
         size[4 + i] = (unsigned char)(image->height >> (24 - 8 * i));
     }
     hash = fnv_mix(hash, size, sizeof size);
-    return fnv_mix(hash, image->pixels, (size_t)image->width * 4 * image->height);
+    size_t count = (size_t)image->width * image->height;
+    for (size_t i = 0; i < count; i++) {
+        const unsigned char *p = image->pixels + i * (size_t)image->channels;
+        unsigned char rgba[4];
+        switch (image->channels) {
+        case 1: rgba[0] = rgba[1] = rgba[2] = p[0]; rgba[3] = 0xFF; break;
+        case 2: rgba[0] = rgba[1] = rgba[2] = p[0]; rgba[3] = p[1]; break;
+        case 3: rgba[0] = p[0]; rgba[1] = p[1]; rgba[2] = p[2]; rgba[3] = 0xFF; break;
+        default: memcpy(rgba, p, 4); break;
+        }
+        hash = fnv_mix(hash, rgba, sizeof rgba);
+    }
+    return hash;
 }
 
 static double now_ms(void) {
@@ -299,6 +318,7 @@ int main(int argc, char **argv) {
 
     image_t *images = NULL;
     buffer_t *outputs = NULL;
+    image_t *decoded = NULL;
     uint64_t hash = UINT64_C(0xcbf29ce484222325);
     if (encoding) {
         images = allocate("png_bench", sizeof(image_t) * (size_t)count);
@@ -308,11 +328,11 @@ int main(int argc, char **argv) {
             outputs[i] = (buffer_t){NULL, 0, 0};
         }
     } else {
+        decoded = allocate("png_bench", sizeof(image_t) * (size_t)count);
         for (int i = 0; i < count; i++) {
-            image_t image;
-            decode(files[i], inputs[i].data, inputs[i].size, 1, 1, &image);
-            hash = checksum_add(hash, &image);
-            free(image.pixels);
+            decode(files[i], inputs[i].data, inputs[i].size, 0, 1, &decoded[i]);
+            free(decoded[i].pixels);
+            decoded[i].pixels = NULL;
         }
     }
 
@@ -324,9 +344,12 @@ int main(int argc, char **argv) {
             if (encoding) {
                 encode(files[i], &images[i], &outputs[i]);
             } else {
+                /* The previous pass's image is freed here, so after the last pass each slot holds that pass's own
+                   output, which the checksum covers. */
                 image_t image;
                 decode(files[i], inputs[i].data, inputs[i].size, 0, 0, &image);
-                free(image.pixels);
+                free(decoded[i].pixels);
+                decoded[i] = image;
             }
         }
         double elapsed = now_ms() - start;
@@ -335,12 +358,15 @@ int main(int argc, char **argv) {
     quiet_warnings = 0;
     if (quiet_count > 0) fprintf(stderr, "libpng warning: %s (%ld during the timed passes)\n", quiet_last, quiet_count);
 
-    if (encoding) {
-        for (int i = 0; i < count; i++) {
+    for (int i = 0; i < count; i++) {
+        if (encoding) {
             image_t image;
             decode(files[i], outputs[i].data, outputs[i].size, 1, 0, &image);
             hash = checksum_add(hash, &image);
             free(image.pixels);
+        } else {
+            hash = checksum_add(hash, &decoded[i]);
+            free(decoded[i].pixels);
         }
     }
 

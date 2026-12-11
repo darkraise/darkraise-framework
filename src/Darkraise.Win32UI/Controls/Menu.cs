@@ -185,8 +185,11 @@ public class Menu : Control
     private const int PillInsetYMax = 4;
     private const float GhostUnderlineHeight = 2f;
 
-    protected override BoxStyle ComputeBoxStyle() =>
-        _showChrome
+    // With items, the keyboard title carries the ring; with none there is no title, so the bar itself does.
+    protected override BoxStyle ComputeBoxStyle()
+    {
+        _styledEmpty = Items.Count == 0;
+        return _showChrome
             ? new()
             {
                 Background = BackgroundColor ?? Tokens.SurfaceHeader,
@@ -194,8 +197,21 @@ public class Menu : Control
                 // hand-painted DrawLine — the renderer draws it under the menu bar.
                 BorderColor = Tokens.BorderSubtle,
                 BorderThickness = new BorderThickness(0, 0, 0, 1),
+                FocusRing = EmptyBarRing,
             }
-            : new();
+            : new() { FocusRing = EmptyBarRing };
+    }
+
+    // Items is a plain list that raises nothing when it fills or empties, so the bar's ring is re-checked here.
+    private bool? _styledEmpty;
+
+    internal override void SyncBoxStyleToState()
+    {
+        if (_styledEmpty is { } empty && empty != (Items.Count == 0))
+            InvalidateBoxStyle(animate: false);
+    }
+
+    private FocusRing? EmptyBarRing => IsFocusVisible && Items.Count == 0 ? FocusRing.Default(Tokens) : null;
 
     // ── Painting ──
 
@@ -753,8 +769,9 @@ public class Menu : Control
             IsFocusVisible = true;
             Invalidate();
         }
-        // Any other dismissal (a command ran, an outside click) ends Alt/F10 menu mode here, before the
-        // command executes, so focus is back where it was and a command that moves focus keeps its move.
+        // Any other dismissal (a command ran, an outside click, or the single Esc that closes a click-opened
+        // menu) ends Alt/F10 menu mode here, before the command executes, so focus is back where it was and a
+        // command that moves focus keeps its move.
         else if ((OwnerWindow ?? FindOwnerWindow())?.InputRouter is { IsMenuBarActive: true } router)
         {
             router.ExitMenuBar();

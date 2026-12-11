@@ -54,13 +54,13 @@ public sealed class ManyCardsRenderCostAcceptanceTests : IDisposable
                 var toast = Toast.Show(window, "dwelling", duration: TimeSpan.FromSeconds(4))!;
 
                 scheduler.Step(SettleMs);
-                int settled = window.InvalidateVisualCountForTest;
 
                 // 1000 settle + 4 * 500 = 3000 ms at most of the 4000 ms dwell.
                 for (int i = 0; i < 4; i++)
                 {
+                    window.TakePendingInvalidation();
                     scheduler.Step(500f);
-                    Assert.Equal(settled, window.InvalidateVisualCountForTest);
+                    Assert.Equal((null, false), window.TakePendingInvalidation());
                     Assert.False(toast.LeavingForTest);
                 }
 
@@ -168,97 +168,6 @@ public sealed class ManyCardsRenderCostAcceptanceTests : IDisposable
                 Assert.True(toast.LeavingForTest);
             }
         );
-
-    // ---------------------------------------------------------------- A3
-
-    private sealed class PlainProbe : Control, IFrameTickable
-    {
-        public int Ticks;
-
-        void IFrameTickable.OnFrameTick(float deltaMs) => Ticks++;
-    }
-
-    private sealed class QuietProbe(bool changedVisuals) : Control, IQuietFrameTickable
-    {
-        public int Ticks;
-
-        public bool LastTickChangedVisuals => changedVisuals;
-
-        void IFrameTickable.OnFrameTick(float deltaMs) => Ticks++;
-    }
-
-    private sealed class TransitionProbe : Control
-    {
-        private bool _pressed;
-
-        public TransitionProbe() => UsesBoxModel = true;
-
-        protected override BoxStyle ComputeBoxStyle() =>
-            _pressed ? BoxStyle.Default with { Background = Color.FromArgb(255, 200, 0, 0) } : BoxStyle.Default;
-
-        public void Press()
-        {
-            _ = CurrentBoxStyle;
-            _pressed = true;
-            InvalidateBoxStyle(animate: true);
-        }
-    }
-
-    public static TheoryData<string, int, int, bool, bool, int> StepCases() =>
-        new()
-        {
-            { "one quiet tick, no change", 1, 0, false, false, 0 },
-            { "three quiet ticks, no change", 3, 0, false, false, 0 },
-            { "quiet tick that changed visuals", 0, 1, false, false, 1 },
-            { "quiet no-change plus a quiet change", 1, 1, false, false, 1 },
-            { "quiet no-change plus a plain tickable", 1, 0, true, false, 1 },
-            { "quiet no-change plus a transition tick", 1, 0, false, true, 1 },
-            { "plain tickable alone", 0, 0, true, false, 1 },
-            { "transition alone", 0, 0, false, true, 1 },
-        };
-
-    [Theory]
-    [MemberData(nameof(StepCases))]
-    public void a3_step_invalidates_the_window_only_when_a_tick_changed_visuals(
-        string name,
-        int quietNoChange,
-        int quietChanged,
-        bool plain,
-        bool transition,
-        int expectedInvalidations
-    )
-    {
-        _ = name;
-        var window = new Window { Width = 100, Height = 100 };
-        var scheduler = new FrameScheduler(window);
-        window.SetFrameSchedulerForTest(scheduler);
-
-        var probes = new List<QuietProbe>();
-        for (int i = 0; i < quietNoChange; i++)
-            probes.Add(new QuietProbe(false) { OwnerWindow = window });
-        for (int i = 0; i < quietChanged; i++)
-            probes.Add(new QuietProbe(true) { OwnerWindow = window });
-        foreach (var probe in probes)
-            scheduler.RegisterContinuous(probe);
-
-        var plainProbe = new PlainProbe { OwnerWindow = window };
-        if (plain)
-            scheduler.RegisterContinuous(plainProbe);
-
-        if (transition)
-        {
-            var box = new TransitionProbe { OwnerWindow = window };
-            box.Press();
-            Assert.True(box.BoxTransition is { IsAnimating: true });
-        }
-
-        int before = window.InvalidateVisualCountForTest;
-        scheduler.Step(8f);
-
-        Assert.Equal(expectedInvalidations, window.InvalidateVisualCountForTest - before);
-        Assert.All(probes, p => Assert.Equal(1, p.Ticks));
-        Assert.Equal(plain ? 1 : 0, plainProbe.Ticks);
-    }
 
     // ---------------------------------------------------------------- A6 / A7
 

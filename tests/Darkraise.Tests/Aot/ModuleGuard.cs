@@ -4,9 +4,21 @@ internal static class ModuleGuard
 {
     private const string Engine = "Imaging";
 
+    private static readonly string[] Fixed =
+    [
+        "Business/Cqrs",
+        "Business/Actions",
+        "Jobs",
+        "Net/Http",
+        "Configurations",
+        "Extensions",
+        "Settings",
+    ];
+
     internal static IReadOnlyList<string> Folders(string sourceRoot)
     {
         var folders = new SortedSet<string>(StringComparer.Ordinal) { Engine };
+        folders.UnionWith(Fixed.Where(folder => Directory.Exists(Path.Combine(sourceRoot, folder))));
         foreach (string config in Directory.EnumerateFiles(sourceRoot, ".editorconfig", SearchOption.AllDirectories))
         {
             if (!DocumentsEveryMember(config))

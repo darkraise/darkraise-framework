@@ -45,8 +45,39 @@ internal class NativeLru<TKey, THandle>
         }
 
         THandle handle = factory();
-        _map[key] = _order.AddFirst((key, handle));
+        Add(key, handle);
         wasNew = true;
+        return handle;
+    }
+
+    /// <summary>The cached handle for <paramref name="key"/>; a hit moves the entry to the front.</summary>
+    public bool TryGet(TKey key, out THandle value)
+    {
+        if (_map.TryGetValue(key, out var node))
+        {
+            _order.Remove(node);
+            _order.AddFirst(node);
+            value = node.Value.Handle;
+            return true;
+        }
+
+        value = default!;
+        return false;
+    }
+
+    /// <summary>
+    /// Store <paramref name="value"/> at the front, evicting the least recently used entry when the
+    /// cache is full. A key already present is replaced, its old handle released.
+    /// </summary>
+    public void Add(TKey key, THandle value)
+    {
+        if (_map.TryGetValue(key, out var existing))
+        {
+            _order.Remove(existing);
+            _release?.Invoke(existing.Value.Handle);
+        }
+
+        _map[key] = _order.AddFirst((key, value));
 
         while (_map.Count > _capacity)
         {
@@ -55,8 +86,6 @@ internal class NativeLru<TKey, THandle>
             _map.Remove(last.Value.Key);
             _release?.Invoke(last.Value.Handle);
         }
-
-        return handle;
     }
 
     /// <summary>Release every cached entry through <c>release</c> and empty the cache. Call on owner disposal.</summary>

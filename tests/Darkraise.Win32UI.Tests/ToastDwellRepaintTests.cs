@@ -34,6 +34,14 @@ public class ToastDwellRepaintTests
             window.FrameScheduler!.Step(FrameMs);
     }
 
+    /// <summary>One frame, returning only what that frame left pending.</summary>
+    private static (Rectangle? Dirty, bool WholeWindow) StepFrame(Window window)
+    {
+        window.TakePendingInvalidation();
+        window.FrameScheduler!.Step(FrameMs);
+        return window.TakePendingInvalidation();
+    }
+
     // Opacity ignores changes under 0.001, so it can rest just short of 1 once the enter tween is done.
     private static void Settle(Window window, params Toast[] toasts)
     {
@@ -56,10 +64,9 @@ public class ToastDwellRepaintTests
             var toast = Toast.Show(window, "Connected", duration: TimeSpan.FromSeconds(4))!;
             Settle(window, toast);
 
-            int before = window.InvalidateVisualCountForTest;
-            Step(window, 3_000f);
+            for (int i = 0; i < (int)MathF.Ceiling(3_000f / FrameMs); i++)
+                Assert.Equal((null, false), StepFrame(window));
 
-            Assert.Equal(before, window.InvalidateVisualCountForTest);
             Assert.False(toast.LeavingForTest);
         }
         finally
@@ -79,9 +86,8 @@ public class ToastDwellRepaintTests
             int frames = 0;
             for (; frames < 1_000 && toast.Opacity < 0.999f; frames++)
             {
-                int before = window.InvalidateVisualCountForTest;
-                window.FrameScheduler!.Step(FrameMs);
-                Assert.True(window.InvalidateVisualCountForTest > before, $"enter frame {frames} did not repaint");
+                var pending = StepFrame(window);
+                Assert.True(pending.Dirty is not null || pending.WholeWindow, $"enter frame {frames} did not repaint");
             }
             Assert.True(frames > 1);
         }
@@ -104,13 +110,14 @@ public class ToastDwellRepaintTests
                 window.FrameScheduler!.Step(FrameMs);
             Assert.True(toast.LeavingForTest);
 
+            (Rectangle? Dirty, bool WholeWindow) last = default;
             for (int i = 0; i < 1_000 && window.Children.Contains(toast); i++)
             {
-                int before = window.InvalidateVisualCountForTest;
-                window.FrameScheduler!.Step(FrameMs);
-                Assert.True(window.InvalidateVisualCountForTest > before);
+                last = StepFrame(window);
+                Assert.True(last.Dirty is not null || last.WholeWindow, $"leave frame {i} did not repaint");
             }
             Assert.DoesNotContain(toast, window.Children);
+            Assert.True(last.WholeWindow);
         }
         finally
         {

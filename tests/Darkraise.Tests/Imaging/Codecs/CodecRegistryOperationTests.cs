@@ -5,6 +5,7 @@ using Darkraise.IO;
 using Xunit;
 using PixelBuffer = Darkraise.Imaging.Pixels.PixelBuffer;
 using RectI = Darkraise.Imaging.Primitives.RectI;
+using SizeI = Darkraise.Imaging.Primitives.SizeI;
 
 namespace Darkraise.Imaging.Tests.Codecs;
 
@@ -15,10 +16,7 @@ public sealed class CodecRegistryOperationTests
     public static TheoryData<string, byte[]> KnownButUnclaimed() =>
         new()
         {
-            { "jpeg", Padded(0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, (byte)'J', (byte)'F', (byte)'I', (byte)'F', 0) },
             { "tiff", Padded((byte)'I', (byte)'I', 0x2A, 0x00, 0x08, 0x00, 0x00, 0x00) },
-            { "gif", Padded("GIF89a\u0001\u0000\u0001\u0000"u8.ToArray()) },
-            { "webp", Padded([.. "RIFF"u8, 0x24, 0, 0, 0, .. "WEBPVP8 "u8]) },
             { "heif", Padded([0, 0, 0, 0x18, .. "ftypheic"u8, 0, 0, 0, 0, .. "mif1heic"u8]) },
             { "avif", Padded([0, 0, 0, 0x1C, .. "ftypavif"u8, 0, 0, 0, 0, .. "avifmif1"u8]) },
             { "jxl", Padded(0xFF, 0x0A, 0xFA, 0x00) },
@@ -31,12 +29,22 @@ public sealed class CodecRegistryOperationTests
     {
         var registry = CodecRegistry.CreateDefault();
 
-        Assert.Contains(id, Assert.Throws<CodecUnavailableException>(() => registry.Identify(ByteSource.FromMemory(file))).Message);
         Assert.Contains(
             id,
-            Assert.Throws<CodecUnavailableException>(() => registry.Decode(ByteSource.FromMemory(file), new DecodeRequest(), new MemoryPixelSink())).Message
+            Assert.Throws<CodecUnavailableException>(() => registry.Identify(ByteSource.FromMemory(file))).Message
         );
-        Assert.Contains(id, Assert.Throws<CodecUnavailableException>(() => registry.DecodeToBuffer(ByteSource.FromMemory(file))).Message);
+        Assert.Contains(
+            id,
+            Assert
+                .Throws<CodecUnavailableException>(() =>
+                    registry.Decode(ByteSource.FromMemory(file), new DecodeRequest(), new MemoryPixelSink())
+                )
+                .Message
+        );
+        Assert.Contains(
+            id,
+            Assert.Throws<CodecUnavailableException>(() => registry.DecodeToBuffer(ByteSource.FromMemory(file))).Message
+        );
         Assert.Null(registry.Detect(ByteSource.FromMemory(file)));
     }
 
@@ -49,7 +57,9 @@ public sealed class CodecRegistryOperationTests
         random[0] = 0x00;
 
         Assert.Throws<UnsupportedFormatException>(() => registry.Identify(ByteSource.FromMemory(random)));
-        Assert.Throws<UnsupportedFormatException>(() => registry.Decode(ByteSource.FromMemory(random), new DecodeRequest(), new MemoryPixelSink()));
+        Assert.Throws<UnsupportedFormatException>(() =>
+            registry.Decode(ByteSource.FromMemory(random), new DecodeRequest(), new MemoryPixelSink())
+        );
         Assert.Throws<UnsupportedFormatException>(() => registry.DecodeToBuffer(ByteSource.FromMemory(random)));
         Assert.Null(registry.Detect(ByteSource.FromMemory(random)));
     }
@@ -117,11 +127,15 @@ public sealed class CodecRegistryOperationTests
         IByteSource Source() => ByteSource.FromMemory(FakeHeader);
 
         var tooBig = new DecodeLimits { MaxInputBytes = FakeHeader.Length - 1 };
-        Assert.Throws<ImageLimitExceededException>(() => registry.Decode(Source(), new DecodeRequest { Limits = tooBig }, new MemoryPixelSink()));
+        Assert.Throws<ImageLimitExceededException>(() =>
+            registry.Decode(Source(), new DecodeRequest { Limits = tooBig }, new MemoryPixelSink())
+        );
         Assert.Throws<ImageLimitExceededException>(() => registry.DecodeToBuffer(Source(), limits: tooBig));
         Assert.Throws<ImageLimitExceededException>(() => registry.Identify(Source(), tooBig));
         Assert.Throws<ArgumentException>(() => registry.Decode(Source(), new DecodeRequest { Frame = 1 }, new MemoryPixelSink()));
-        Assert.Throws<ArgumentOutOfRangeException>(() => registry.Decode(Source(), new DecodeRequest { Frame = -1 }, new MemoryPixelSink()));
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            registry.Decode(Source(), new DecodeRequest { Frame = -1 }, new MemoryPixelSink())
+        );
         var oneFrame = new DecodeLimits { MaxFrames = 1 };
         Assert.Throws<ImageLimitExceededException>(() =>
             registry.Decode(Source(), new DecodeRequest { Frame = 1, Limits = oneFrame }, new MemoryPixelSink())
@@ -130,7 +144,14 @@ public sealed class CodecRegistryOperationTests
         Assert.Throws<ArgumentException>(() => registry.DecodeRegion(Source(), 0, new RectI(2, 2, 0, 3)));
         Assert.Equal(0, codec.Decodes);
 
-        Assert.Contains("nope", Assert.Throws<CodecUnavailableException>(() => registry.Encode("nope", OneFrame(), new MemoryStream(), new EncoderOptions())).Message);
+        Assert.Contains(
+            "nope",
+            Assert
+                .Throws<CodecUnavailableException>(() =>
+                    registry.Encode("nope", OneFrame(), new MemoryStream(), new EncoderOptions())
+                )
+                .Message
+        );
         Assert.Equal(0, codec.Encodes);
 
         using var a = PixelBuffer.Allocate(1, 1, PixelFormat.Rgba8);
@@ -142,12 +163,58 @@ public sealed class CodecRegistryOperationTests
     }
 
     [Fact]
+    public void TargetSize_below_one_throws()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => new DecodeRequest { TargetSize = new SizeI(0, 5) });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new DecodeRequest { TargetSize = new SizeI(5, 0) });
+    }
+
+    [Fact]
+    public void Region_and_TargetSize_together_throw()
+    {
+        byte[] file = PngFixture.Encode(4, 4, 8, 2, false, PngFixture.Samples(4, 4, 8, 2));
+        var request = new DecodeRequest { Region = new RectI(0, 0, 2, 2), TargetSize = new SizeI(2, 2) };
+        var sink = new MemoryPixelSink();
+
+        var ex = Assert.Throws<ArgumentException>(() =>
+            CodecRegistry.CreateDefault().Decode(ByteSource.FromMemory(file), request, sink, cancellationToken: default)
+        );
+
+        Assert.Contains(nameof(DecodeRequest.Region), ex.Message, StringComparison.Ordinal);
+        Assert.Contains(nameof(DecodeRequest.TargetSize), ex.Message, StringComparison.Ordinal);
+        Assert.Null(sink.Header);
+    }
+
+    [Fact]
+    public void Png_ignores_TargetSize()
+    {
+        byte[] file = PngFixture.Encode(16, 16, 8, 2, false, PngFixture.Samples(16, 16, 8, 2));
+        var registry = CodecRegistry.CreateDefault();
+        var plain = new MemoryPixelSink();
+        var targeted = new MemoryPixelSink();
+
+        registry.Decode(ByteSource.FromMemory(file), new DecodeRequest(), plain);
+        registry.Decode(ByteSource.FromMemory(file), new DecodeRequest { TargetSize = new SizeI(2, 2) }, targeted);
+
+        Assert.Equal(new SizeI(16, 16), targeted.Header!.Size);
+        Assert.Equal(plain.Pixels, targeted.Pixels);
+    }
+
+    [Fact]
     public void DecodeToBuffer_ConvertsToTheTarget()
     {
         const int width = 7;
         const int height = 5;
         byte[] profile = [1, 2, 3, 4, 5, 6, 7, 8, 9];
-        byte[] file = PngFixture.Encode(width, height, 16, 2, false, PngFixture.Samples(width, height, 16, 2), extra: [PngFixture.Iccp(profile)]);
+        byte[] file = PngFixture.Encode(
+            width,
+            height,
+            16,
+            2,
+            false,
+            PngFixture.Samples(width, height, 16, 2),
+            extra: [PngFixture.Iccp(profile)]
+        );
         var registry = CodecRegistry.CreateDefault();
         var native = new MemoryPixelSink();
         registry.Decode(ByteSource.FromMemory(file), new DecodeRequest(), native);
@@ -233,7 +300,12 @@ public sealed class CodecRegistryOperationTests
             return Info();
         }
 
-        public void Encode(IEnumerable<EncodeFrame> frames, Stream output, EncoderOptions options, CancellationToken cancellationToken)
+        public void Encode(
+            IEnumerable<EncodeFrame> frames,
+            Stream output,
+            EncoderOptions options,
+            CancellationToken cancellationToken
+        )
         {
             Encodes++;
             ThrowIf("Encode");

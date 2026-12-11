@@ -14,6 +14,52 @@
       "source": "tools/benchmarks/efcore/EfCoreBench.csproj",
       "build": "dotnet publish {source} -c Release -r linux-x64 --disable-build-servers -o {out}.d && ln -sf {out}.d/efcore-bench {out}",
       "tools": []
+    },
+    "jpeg": {
+      "source": "tools/benchmarks/jpeg_bench.c",
+      "build": "d={out}.d && mkdir -p \"$d\" && curl -fsSL --retry 3 -o \"$d/libjpeg-turbo.tar.gz\" https://github.com/libjpeg-turbo/libjpeg-turbo/releases/download/3.1.4.1/libjpeg-turbo-3.1.4.1.tar.gz && echo \"ecae8008e2cc9ade2f2c1bb9d5e6d4fb73e7c433866a056bd82980741571a022  $d/libjpeg-turbo.tar.gz\" | sha256sum -c --quiet - && tar -xzf \"$d/libjpeg-turbo.tar.gz\" -C \"$d\" && cmake -S \"$d/libjpeg-turbo-3.1.4.1\" -B \"$d/build\" -G \"Unix Makefiles\" -DCMAKE_BUILD_TYPE=Release -DWITH_SIMD=1 -DREQUIRE_SIMD=1 -DENABLE_SHARED=0 -DWITH_TURBOJPEG=0 >/dev/null && cmake --build \"$d/build\" -j 2 >/dev/null && cc -O2 -o {out} {source} -I\"$d/libjpeg-turbo-3.1.4.1/src\" -I\"$d/build\" \"$d/build/libjpeg.a\" -lm",
+      "tools": [
+        "cc=gcc",
+        "cmake",
+        "nasm"
+      ],
+      "lossy": true
+    },
+    "gif": {
+      "source": "tools/benchmarks/gif_bench.c",
+      "build": "d={out}.d && mkdir -p \"$d\" && curl -fsSL --retry 3 -o \"$d/libnsgif.tar.gz\" https://download.netsurf-browser.org/libs/releases/libnsgif-1.0.0-src.tar.gz && echo \"6014c842f61454d2f5a0f8243d7a8d7bde9b7da3ccfdca2d346c7c0b2c4c061b  $d/libnsgif.tar.gz\" | sha256sum -c --quiet - && curl -fsSL --retry 3 -o \"$d/giflib.tar.gz\" https://downloads.sourceforge.net/project/giflib/giflib-5.x/giflib-5.2.2.tar.gz && echo \"be7ffbd057cadebe2aa144542fd90c6838c6a083b5e8a9048b8ee3b66b29d5fb  $d/giflib.tar.gz\" | sha256sum -c --quiet - && tar -xzf \"$d/libnsgif.tar.gz\" -C \"$d\" && tar -xzf \"$d/giflib.tar.gz\" -C \"$d\" && cc -O2 -o {out} {source} -I\"$d/libnsgif-1.0.0/include\" -I\"$d/libnsgif-1.0.0/src\" -I\"$d/giflib-5.2.2\" \"$d\"/libnsgif-1.0.0/src/*.c \"$d/giflib-5.2.2/dgif_lib.c\" \"$d/giflib-5.2.2/egif_lib.c\" \"$d/giflib-5.2.2/gifalloc.c\" \"$d/giflib-5.2.2/gif_err.c\" \"$d/giflib-5.2.2/gif_hash.c\" \"$d/giflib-5.2.2/openbsd-reallocarray.c\"",
+      "tools": [
+        "cc=gcc"
+      ]
+    },
+    "webp": {
+      "source": "tools/benchmarks/webp_bench.c",
+      "build": "d={out}.d && mkdir -p \"$d/obj\" && curl -fsSL --retry 3 -o \"$d/libwebp.tar.gz\" https://storage.googleapis.com/downloads.webmproject.org/releases/webp/libwebp-1.6.0.tar.gz && echo \"e4ab7009bf0629fd11982d4c2aa83964cf244cffba7347ecd39019a9e38c4564  $d/libwebp.tar.gz\" | sha256sum -c --quiet - && curl -fsSL --retry 3 -o \"$d/optimized-routines.tar.gz\" https://github.com/ARM-software/optimized-routines/archive/refs/tags/v26.07.tar.gz && echo \"0db974d39531e1e922cd1b31da2c3118881c4ce86b3323daf2c13830ef2b229c  $d/optimized-routines.tar.gz\" | sha256sum -c --quiet - && tar -xzf \"$d/libwebp.tar.gz\" -C \"$d\" && tar -xzf \"$d/optimized-routines.tar.gz\" -C \"$d\" && w=\"$d/libwebp-1.6.0\" && m=\"$d/optimized-routines-26.07/math\" && for f in \"$w\"/src/dec/*.c \"$w\"/src/demux/*.c \"$w\"/src/dsp/*.c \"$w\"/src/utils/*.c \"$w\"/src/enc/*.c \"$w\"/src/mux/*.c \"$w\"/sharpyuv/*.c; do case \"$f\" in *_sse41.c) x=-msse4.1;; *_avx2.c) x=-mavx2;; *) x=;; esac; cc -O2 $x -DWEBP_HAVE_SSE2 -DWEBP_HAVE_SSE41 -DWEBP_HAVE_AVX2 -I\"$w\" -I\"$w/src\" -c \"$f\" -o \"$d/obj/$(basename \"$(dirname \"$f\")\")-$(basename \"$f\").o\" || exit 1; done && for f in exp.c log.c pow.c exp_data.c log_data.c pow_log_data.c math_err.c; do cc -O2 -ffp-contract=off -U__FP_FAST_FMA -I\"$m\" -I\"$m/include\" -c \"$m/$f\" -o \"$d/obj/optroutines-$f.o\" || exit 1; done && cc -O2 -o {out} {source} -I\"$w/src\" \"$d\"/obj/*.o -lm",
+      "tools": [
+        "cc=gcc"
+      ],
+      "lossy": true
+    },
+    "simple": {
+      "source": "tools/benchmarks/simple_bench.c",
+      "build": "d={out}.d && mkdir -p \"$d/include/netpbm\" \"$d/obj\" && curl -fsSL --retry 3 -o \"$d/libnsbmp.tar.gz\" https://download.netsurf-browser.org/libs/releases/libnsbmp-0.1.7-src.tar.gz && echo \"5407a7682a122baaaa5a15b505290e2d37df54c13c5edef4b09d12c862d82293  $d/libnsbmp.tar.gz\" | sha256sum -c --quiet - && curl -fsSL --retry 3 -o \"$d/stb_image.h\" https://raw.githubusercontent.com/nothings/stb/6b5799bae8a1fe3792691ef4b72ae26434c3e799/stb_image.h && echo \"dfc2aadda6295f67f677587773f25e5bf8c8ad427ed0db7c518525c91e72e020  $d/stb_image.h\" | sha256sum -c --quiet - && curl -fsSL --retry 3 -o \"$d/stb_image_write.h\" https://raw.githubusercontent.com/nothings/stb/6b5799bae8a1fe3792691ef4b72ae26434c3e799/stb_image_write.h && echo \"5d89edc8bffd848f3e138b2a1dbec67aadbed591894bde16ade7c83dc233af9b  $d/stb_image_write.h\" | sha256sum -c --quiet - && { curl -fsSL --retry 3 -o \"$d/netpbm.tgz\" https://downloads.sourceforge.net/project/netpbm/super_stable/10.86.51/netpbm-10.86.51.tgz || curl -fsSL --retry 3 -o \"$d/netpbm.tgz\" 'https://master.dl.sourceforge.net/project/netpbm/super_stable/10.86.51/netpbm-10.86.51.tgz?viasf=1'; } && echo \"17d41387e7343da10925690b813ba91c6bd901b417e51500ba4272556a4e5302  $d/netpbm.tgz\" | sha256sum -c --quiet - && curl -fsSL --retry 3 -o \"$d/qoi.h\" https://raw.githubusercontent.com/phoboslab/qoi/ffb2d2cb74a1de60819b21b939f7209aa53e91c1/qoi.h && echo \"7de6fca1a285b1c20d38f2723dec8b774eb9f144edb9710800a95feeea09375a  $d/qoi.h\" | sha256sum -c --quiet - && tar -xzf \"$d/libnsbmp.tar.gz\" -C \"$d\" && tar -xzf \"$d/netpbm.tgz\" -C \"$d\" && b=\"$d/libnsbmp-0.1.7\" && n=\"$d/netpbm-10.86.51\" && g=\"$d/include\" && cc -O2 -o \"$d/endiangen\" \"$n/buildtools/endiangen.c\" && { printf '#ifndef PM_CONFIG_H\\n#define PM_CONFIG_H\\n#include <inttypes.h>\\n#define HAVE_INT64 1\\n#define WANT_SSE 0\\n#define HAVE_FORK 1\\n#define RGB_DB_PATH \"\"\\n' && cat \"$n/pm_config.in.h\" && \"$d/endiangen\" && printf '#endif\\n'; } > \"$g/pm_config.h\" && printf '#define NETPBM_VERSION \"Netpbm 10.86.51\"\\n' > \"$g/version.h\" && : > \"$g/compile.h\" && cp \"$g\"/*.h \"$n\"/lib/*.h \"$n\"/lib/util/*.h \"$g/netpbm/\" && for f in libpm.c pmfileio.c fileio.c colorname.c libpamd.c libpbm1.c libpbm2.c libpbm3.c libpbmfont0.c libpbmfont1.c libpbmfont2.c pbmfontdata0.c pbmfontdata1.c pbmfontdata2.c libpbmfontdump.c libpgm1.c libpgm2.c libppm1.c libppm2.c libppmcmap.c libppmcolor.c libppmfuzzy.c libppmd.c ppmdfont.c standardppmdfont.c path.c libppmfloyd.c libpnm1.c libpnm2.c libpnm3.c libpam.c libpamread.c libpamwrite.c libpamn.c libpammap.c libpamcolor.c libsystem.c util/bitio.c util/filename.c util/io.c util/mallocvar.c util/matrix.c util/nsleep.c util/nstring.c util/runlength.c util/shhopt.c util/token.c util/vasprintf.c; do cc -O2 -I\"$g\" -I\"$g/netpbm\" -I\"$n/lib\" -I\"$n/lib/util\" -c \"$n/lib/$f\" -o \"$d/obj/$(echo \"$f\" | tr / -).o\" || exit 1; done && cc -O2 -o {out} {source} -I\"$d\" -I\"$b/include\" -I\"$b/src\" -I\"$g\" -I\"$g/netpbm\" -I\"$n/lib\" -I\"$n/lib/util\" -DLIBNSBMP_VERSION='\"0.1.7\"' -DSTB_COMMIT='\"6b5799bae8a1fe3792691ef4b72ae26434c3e799\"' -DNETPBM_RELEASE='\"10.86.51\"' -DQOI_COMMIT='\"ffb2d2cb74a1de60819b21b939f7209aa53e91c1\"' \"$b/src/libnsbmp.c\" \"$d\"/obj/*.o -lm",
+      "tools": [
+        "cc=gcc"
+      ]
+    },
+    "stb-resize": {
+      "source": "tools/benchmarks/resample_bench.c",
+      "build": "d={out}.d && mkdir -p \"$d\" && h=\"$(python3 -c 'import sys; sys.path.insert(0, \"tools/conformance\"); import resample_generate; print(resample_generate.fetch_header())')\" && cp \"$h\" \"$d/stb_image_resize2.h\" && cc -O2 -march=x86-64-v3 -I\"$d\" -DSTB_VERSION='\"2.51\"' -DSTB_COMMIT='\"a4f303e34a92d1410d510cbe85a1781ce4b8c9fd\"' -o {out} {source} -lm",
+      "tools": [
+        "cc=gcc"
+      ]
+    },
+    "lcms2": {
+      "source": "tools/benchmarks/colour_bench.c",
+      "build": "t=\"$(python3 -c 'import sys; sys.path.insert(0, \"tools/conformance\"); import generate, icc_generate; print(generate.unpack_library(icc_generate.fetch_archive(icc_generate.load_source()[\"lcms2\"]), sys.argv[1]))' {out}.d)\" && cc -O2 -march=x86-64-v3 -I\"$t/include\" -DLCMS_RELEASE='\"2.19.1\"' -o {out} {source} \"$t\"/src/*.c -lm",
+      "tools": [
+        "cc=gcc"
+      ]
     }
   },
   "rows": [
@@ -38,6 +84,327 @@
       "gated": false
     },
     {
+      "id": "jpeg.decode",
+      "corpus": "benchmark.jpeg",
+      "native": "jpeg",
+      "operation": "decode",
+      "compare": "exact",
+      "options": {},
+      "bar": 2.0,
+      "gated": false
+    },
+    {
+      "id": "jpeg.decode.progressive",
+      "corpus": "benchmark.jpeg",
+      "native": "jpeg",
+      "operation": "decode.progressive",
+      "compare": "exact",
+      "options": {},
+      "bar": 2.0,
+      "gated": false
+    },
+    {
+      "id": "jpeg.decode.scaled8",
+      "corpus": "benchmark.jpeg",
+      "native": "jpeg",
+      "operation": "decode.scaled8",
+      "compare": "exact",
+      "options": {},
+      "bar": 2.0,
+      "gated": false
+    },
+    {
+      "id": "jpeg.encode",
+      "corpus": "benchmark.jpeg",
+      "native": "jpeg",
+      "operation": "encode",
+      "compare": "exact",
+      "options": {},
+      "bar": 2.0,
+      "gated": false
+    },
+    {
+      "id": "jpeg.encode.progressive",
+      "corpus": "benchmark.jpeg",
+      "native": "jpeg",
+      "operation": "encode.progressive",
+      "compare": "exact",
+      "options": {},
+      "bar": 2.0,
+      "gated": false
+    },
+    {
+      "id": "png.encode.auto",
+      "corpus": "benchmark.png",
+      "native": "png",
+      "operation": "encode",
+      "compare": "exact",
+      "options": {},
+      "bar": 2.0,
+      "gated": false
+    },
+    {
+      "id": "gif.decode",
+      "corpus": "benchmark.gif",
+      "native": "gif",
+      "operation": "decode",
+      "compare": "exact",
+      "options": {},
+      "bar": 2.0,
+      "gated": false
+    },
+    {
+      "id": "gif.encode",
+      "corpus": "benchmark.gif",
+      "native": "gif",
+      "operation": "encode",
+      "compare": "exact",
+      "options": {},
+      "bar": 2.0,
+      "gated": false
+    },
+    {
+      "id": "webp.decode.lossy",
+      "corpus": "benchmark.webp",
+      "native": "webp",
+      "operation": "decode.lossy",
+      "compare": "exact",
+      "options": {},
+      "bar": 2.0,
+      "gated": false
+    },
+    {
+      "id": "webp.decode.lossless",
+      "corpus": "benchmark.webp",
+      "native": "webp",
+      "operation": "decode.lossless",
+      "compare": "exact",
+      "options": {},
+      "bar": 2.0,
+      "gated": false
+    },
+    {
+      "id": "webp.decode.alpha",
+      "corpus": "benchmark.webp",
+      "native": "webp",
+      "operation": "decode.alpha",
+      "compare": "exact",
+      "options": {},
+      "bar": 2.0,
+      "gated": false
+    },
+    {
+      "id": "webp.decode.anim",
+      "corpus": "benchmark.webp",
+      "native": "webp",
+      "operation": "decode.anim",
+      "compare": "exact",
+      "options": {},
+      "bar": 2.0,
+      "gated": false
+    },
+    {
+      "id": "webp.encode.lossy",
+      "corpus": "benchmark.webp",
+      "native": "webp",
+      "operation": "encode.lossy",
+      "compare": "exact",
+      "options": {
+        "quality": 75,
+        "effort": 4
+      },
+      "bar": 2.0,
+      "gated": false
+    },
+    {
+      "id": "webp.encode.lossless",
+      "corpus": "benchmark.webp",
+      "native": "webp",
+      "operation": "encode.lossless",
+      "compare": "exact",
+      "options": {
+        "quality": 75,
+        "effort": 4
+      },
+      "bar": 2.0,
+      "gated": false
+    },
+    {
+      "id": "bmp.decode",
+      "corpus": "benchmark.simple",
+      "native": "simple",
+      "operation": "decode.bmp",
+      "compare": "exact",
+      "options": {},
+      "bar": 2.0,
+      "gated": false
+    },
+    {
+      "id": "bmp.encode",
+      "corpus": "benchmark.simple",
+      "native": "simple",
+      "operation": "encode.bmp",
+      "compare": "exact",
+      "options": {},
+      "bar": 2.0,
+      "gated": false
+    },
+    {
+      "id": "tga.decode",
+      "corpus": "benchmark.simple",
+      "native": "simple",
+      "operation": "decode.tga",
+      "compare": "exact",
+      "options": {},
+      "bar": 2.0,
+      "gated": false
+    },
+    {
+      "id": "tga.encode",
+      "corpus": "benchmark.simple",
+      "native": "simple",
+      "operation": "encode.tga",
+      "compare": "exact",
+      "options": {},
+      "bar": 2.0,
+      "gated": false
+    },
+    {
+      "id": "pnm.decode",
+      "corpus": "benchmark.simple",
+      "native": "simple",
+      "operation": "decode.pnm",
+      "compare": "exact",
+      "options": {},
+      "bar": 2.0,
+      "gated": false
+    },
+    {
+      "id": "pnm.encode",
+      "corpus": "benchmark.simple",
+      "native": "simple",
+      "operation": "encode.pnm",
+      "compare": "exact",
+      "options": {},
+      "bar": 2.0,
+      "gated": false
+    },
+    {
+      "id": "qoi.decode",
+      "corpus": "benchmark.simple",
+      "native": "simple",
+      "operation": "decode.qoi",
+      "compare": "exact",
+      "options": {},
+      "bar": 2.0,
+      "gated": false
+    },
+    {
+      "id": "qoi.encode",
+      "corpus": "benchmark.simple",
+      "native": "simple",
+      "operation": "encode.qoi",
+      "compare": "exact",
+      "options": {
+        "checksum": "bytes"
+      },
+      "bar": 2.0,
+      "gated": false
+    },
+    {
+      "id": "resample.lanczos3.down",
+      "corpus": "benchmark.resample",
+      "native": "stb-resize",
+      "operation": "lanczos3.down",
+      "compare": "self",
+      "options": {
+        "filter": "Lanczos3",
+        "format": "Rgba8",
+        "source": "4000x3000",
+        "target": "800x600",
+        "linearLight": false
+      },
+      "bar": 2.0,
+      "gated": false
+    },
+    {
+      "id": "resample.bicubic.down.linear",
+      "corpus": "benchmark.resample",
+      "native": "stb-resize",
+      "operation": "bicubic.down.linear",
+      "compare": "self",
+      "options": {
+        "filter": "Bicubic",
+        "format": "Rgba8",
+        "source": "4000x3000",
+        "target": "800x600",
+        "linearLight": true
+      },
+      "bar": 2.0,
+      "gated": false
+    },
+    {
+      "id": "resample.mitchell.up",
+      "corpus": "benchmark.resample",
+      "native": "stb-resize",
+      "operation": "mitchell.up",
+      "compare": "self",
+      "options": {
+        "filter": "Mitchell",
+        "format": "Rgba8",
+        "source": "800x600",
+        "target": "2000x1500",
+        "linearLight": false
+      },
+      "bar": 2.0,
+      "gated": false
+    },
+    {
+      "id": "colour.rgb.matrix",
+      "corpus": "benchmark.colour",
+      "native": "lcms2",
+      "operation": "rgb.matrix",
+      "compare": "self",
+      "options": {
+        "profile": "matrix",
+        "source": "Rgb8",
+        "target": "Rgb8",
+        "size": "4000x3000"
+      },
+      "bar": 2.0,
+      "gated": false
+    },
+    {
+      "id": "colour.cmyk.table",
+      "corpus": "benchmark.colour",
+      "native": "lcms2",
+      "operation": "cmyk.table",
+      "compare": "self",
+      "options": {
+        "profile": "table",
+        "source": "Cmyk8",
+        "target": "Rgb8",
+        "size": "4000x3000"
+      },
+      "bar": 2.0,
+      "gated": false
+    },
+    {
+      "id": "colour.rgb.table16",
+      "corpus": "benchmark.colour",
+      "native": "lcms2",
+      "operation": "rgb.table16",
+      "compare": "self",
+      "options": {
+        "profile": "table",
+        "source": "Rgb16",
+        "target": "Rgb16",
+        "size": "4000x3000"
+      },
+      "bar": 2.0,
+      "gated": false
+    },
+    {
       "id": "data.postgres.orm.coldstart",
       "corpus": null,
       "native": "efcore",
@@ -46,8 +413,7 @@
       "options": {},
       "bar": 0.5,
       "gated": false,
-      "provider": "postgres",
-      "managed": "pending"
+      "provider": "postgres"
     },
     {
       "id": "data.postgres.orm.bykey",
@@ -60,8 +426,7 @@
       },
       "bar": 1.2,
       "gated": false,
-      "provider": "postgres",
-      "managed": "pending"
+      "provider": "postgres"
     },
     {
       "id": "data.postgres.orm.list",
@@ -75,8 +440,7 @@
       },
       "bar": 1.2,
       "gated": false,
-      "provider": "postgres",
-      "managed": "pending"
+      "provider": "postgres"
     },
     {
       "id": "data.postgres.orm.list-tracked",
@@ -90,8 +454,7 @@
       },
       "bar": 1.2,
       "gated": false,
-      "provider": "postgres",
-      "managed": "pending"
+      "provider": "postgres"
     },
     {
       "id": "data.postgres.orm.page",
@@ -105,8 +468,7 @@
       },
       "bar": 1.2,
       "gated": false,
-      "provider": "postgres",
-      "managed": "pending"
+      "provider": "postgres"
     },
     {
       "id": "data.postgres.orm.projection",
@@ -120,8 +482,7 @@
       },
       "bar": 1.2,
       "gated": false,
-      "provider": "postgres",
-      "managed": "pending"
+      "provider": "postgres"
     },
     {
       "id": "data.postgres.orm.insert",
@@ -135,8 +496,7 @@
       },
       "bar": 1.2,
       "gated": false,
-      "provider": "postgres",
-      "managed": "pending"
+      "provider": "postgres"
     },
     {
       "id": "data.postgres.driver.bykey",
@@ -149,8 +509,7 @@
       },
       "bar": 1.2,
       "gated": false,
-      "provider": "postgres",
-      "managed": "pending"
+      "provider": "postgres"
     },
     {
       "id": "data.postgres.driver.list",
@@ -164,8 +523,7 @@
       },
       "bar": 1.2,
       "gated": false,
-      "provider": "postgres",
-      "managed": "pending"
+      "provider": "postgres"
     },
     {
       "id": "data.postgres.driver.insert",
@@ -179,8 +537,7 @@
       },
       "bar": 1.2,
       "gated": false,
-      "provider": "postgres",
-      "managed": "pending"
+      "provider": "postgres"
     },
     {
       "id": "data.mysql.orm.coldstart",
@@ -294,8 +651,7 @@
       },
       "bar": 1.2,
       "gated": false,
-      "provider": "mysql",
-      "managed": "pending"
+      "provider": "mysql"
     },
     {
       "id": "data.mysql.driver.list",
@@ -309,8 +665,7 @@
       },
       "bar": 1.2,
       "gated": false,
-      "provider": "mysql",
-      "managed": "pending"
+      "provider": "mysql"
     },
     {
       "id": "data.mysql.driver.insert",
@@ -324,8 +679,7 @@
       },
       "bar": 1.2,
       "gated": false,
-      "provider": "mysql",
-      "managed": "pending"
+      "provider": "mysql"
     },
     {
       "id": "data.sqlserver.orm.coldstart",

@@ -6,8 +6,10 @@ namespace Darkraise.Imaging.Testing;
 // compression, with the palette and colour masks placed where each header version keeps them.
 public static class BmpFixture
 {
-    // A 12-byte header is the OS/2 core header (16-bit size fields, no compression field). Masks follow a
-    // 40-byte header as extra bytes; a larger header holds as many of them as fit from header offset 40.
+    // A 12-byte header is the OS/2 core header (16-bit size fields, no compression field). A header under 40
+    // bytes holds only the fields that fit in it whole. Masks follow a 40-byte header as extra bytes (three for
+    // compression 3, four for compression 6: as many as are given); a larger header holds as many of them as fit
+    // from header offset 40.
     public static byte[] Build(
         int headerSize,
         int width,
@@ -41,9 +43,12 @@ public static class BmpFixture
             BinaryPrimitives.WriteInt32LittleEndian(file.AsSpan(22), height);
             BinaryPrimitives.WriteUInt16LittleEndian(file.AsSpan(26), 1);
             BinaryPrimitives.WriteUInt16LittleEndian(file.AsSpan(28), (ushort)bitCount);
-            BinaryPrimitives.WriteInt32LittleEndian(file.AsSpan(30), compression);
-            BinaryPrimitives.WriteInt32LittleEndian(file.AsSpan(34), pixels.Length);
-            BinaryPrimitives.WriteInt32LittleEndian(file.AsSpan(46), colorsUsed);
+            if (headerSize >= 20)
+                BinaryPrimitives.WriteInt32LittleEndian(file.AsSpan(30), compression);
+            if (headerSize >= 24)
+                BinaryPrimitives.WriteInt32LittleEndian(file.AsSpan(34), pixels.Length);
+            if (headerSize >= 36)
+                BinaryPrimitives.WriteInt32LittleEndian(file.AsSpan(46), colorsUsed);
             if (masks is not null)
             {
                 int fit = headerSize == 40 ? masks.Length : Math.Min(masks.Length, (headerSize - 40) / 4);
@@ -72,6 +77,7 @@ public static class BmpFixture
                 switch (bitCount)
                 {
                     case 1:
+                    case 2:
                     case 4:
                     case 8:
                         int bit = x * bitCount;

@@ -27,6 +27,10 @@ public sealed class WicDecodeCodecTests
 
     private static CodecRegistry Registry() => CodecRegistry.CreateDefault().ToBuilder().AddWindowsCodecs().Build();
 
+    // The WIC codecs alone: in Registry() the managed JPEG codec outranks WicJpegCodec, so a test of WIC's own JPEG
+    // decoding resolves through this one.
+    private static CodecRegistry WicRegistry() => new CodecRegistryBuilder().AddWindowsCodecs().Build();
+
     private static IByteSource Source(byte[] file) => ByteSource.FromMemory(file);
 
     public static TheoryData<string, int, int, int, int> Regions()
@@ -48,7 +52,12 @@ public sealed class WicDecodeCodecTests
     public void Detect_NamesEveryWicFormatFromContent()
     {
         CodecRegistry registry = Registry();
-        (byte[] File, string Id)[] cases = [(WicEncoded(Wic.ContainerFormatJpeg), "jpeg"), (WicEncoded(Wic.ContainerFormatTiff), "tiff"), (Gif(1), "gif")];
+        (byte[] File, string Id)[] cases =
+        [
+            (WicEncoded(Wic.ContainerFormatJpeg), "jpeg"),
+            (WicEncoded(Wic.ContainerFormatTiff), "tiff"),
+            (Gif(1), "gif"),
+        ];
         foreach (var (file, id) in cases)
         {
             Assert.Equal(id, registry.Detect(Source(file))?.Id);
@@ -64,7 +73,7 @@ public sealed class WicDecodeCodecTests
     public void Region_EqualsTheSameRectangleOfAFullDecode(string image, int x, int y, int width, int height)
     {
         byte[] file = Fixture(image);
-        CodecRegistry registry = Registry();
+        CodecRegistry registry = WicRegistry();
         using var full = new BufferSink();
         ImageInfo info = registry.Decode(Source(file), new DecodeRequest(), full, cancellationToken: Ct);
         using PixelBuffer whole = full.TakeBuffer();
@@ -87,10 +96,14 @@ public sealed class WicDecodeCodecTests
     [Fact]
     public void Identify_ReportsTheConvertedFormatAndBlocks()
     {
-        CodecRegistry registry = Registry();
+        CodecRegistry registry = WicRegistry();
         AssertFormat(registry.Identify(Source(WicEncoded(Wic.ContainerFormatJpeg)), cancellationToken: Ct), PixelFormat.Bgra8, 8);
         AssertFormat(registry.Identify(Source(WicEncoded(Wic.ContainerFormatTiff)), cancellationToken: Ct), PixelFormat.Bgra8, 8);
-        AssertFormat(registry.Identify(Source(WicEncoded(Wic.ContainerFormatTiff, deep: true)), cancellationToken: Ct), PixelFormat.Rgba16, 16);
+        AssertFormat(
+            registry.Identify(Source(WicEncoded(Wic.ContainerFormatTiff, deep: true)), cancellationToken: Ct),
+            PixelFormat.Rgba16,
+            16
+        );
 
         byte[] cmyk = CmykJpeg();
         AssertFormat(registry.Identify(Source(cmyk), cancellationToken: Ct), PixelFormat.Bgra8, 8);
@@ -121,8 +134,19 @@ public sealed class WicDecodeCodecTests
             new WicGifCodec().Decode(Source(gif), new DecodeRequest { Frame = 1 }, direct, Ct)
         );
 
+        // The registry routes GIF to the portable codec, which decodes every frame; a frame past the count still throws.
         using var routed = new BufferSink();
-        Assert.Throws<ArgumentException>(() => Registry().Decode(Source(gif), new DecodeRequest { Frame = 1 }, routed, cancellationToken: Ct));
+        ImageInfo info = Registry().Decode(Source(gif), new DecodeRequest { Frame = 1 }, routed, cancellationToken: Ct);
+        Assert.Equal(3, info.FrameCount);
+        using (PixelBuffer frame = routed.TakeBuffer())
+        {
+            Assert.Equal(W, frame.Width);
+            Assert.Equal(H, frame.Height);
+        }
+        using var past = new BufferSink();
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            Registry().Decode(Source(gif), new DecodeRequest { Frame = 3 }, past, cancellationToken: Ct)
+        );
     }
 
     [Fact]
@@ -144,8 +168,11 @@ public sealed class WicDecodeCodecTests
         CodecRegistryBuilder withGif = new CodecRegistryBuilder().Add(portableGif).AddWindowsCodecs();
         Assert.DoesNotContain(withGif.Codecs, codec => codec is WicGifCodec);
 
-        CodecRegistry standard = Registry();
-        Assert.IsType<WicGifCodec>(standard.Find("gif", CodecCapabilities.Decode));
+        // GifCodec decodes and encodes, so AddWindowsCodecs skips WicGifCodec on a builder from the default registry.
+        CodecRegistryBuilder standardBuilder = CodecRegistry.CreateDefault().ToBuilder().AddWindowsCodecs();
+        Assert.DoesNotContain(standardBuilder.Codecs, codec => codec is WicGifCodec);
+        CodecRegistry standard = standardBuilder.Build();
+        Assert.IsType<GifCodec>(standard.Find("gif", CodecCapabilities.Decode));
         Assert.IsType<GifCodec>(standard.Find("gif", CodecCapabilities.Encode));
     }
 
@@ -213,7 +240,35 @@ public sealed class WicDecodeCodecTests
         if (jpeg[2] == 0xFF && jpeg[3] == 0xE0)
             at = 4 + BinaryPrimitives.ReadUInt16BigEndian(jpeg.AsSpan(4));
 
-        byte[] tiff = [0x49, 0x49, 0x2A, 0x00, 0x08, 0x00, 0x00, 0x00, 0x01, 0x00, 0x12, 0x01, 0x03, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00];
+        byte[] tiff =
+        [
+            0x49,
+            0x49,
+            0x2A,
+            0x00,
+            0x08,
+            0x00,
+            0x00,
+            0x00,
+            0x01,
+            0x00,
+            0x12,
+            0x01,
+            0x03,
+            0x00,
+            0x01,
+            0x00,
+            0x00,
+            0x00,
+            0x01,
+            0x00,
+            0x00,
+            0x00,
+            0x00,
+            0x00,
+            0x00,
+            0x00,
+        ];
         byte[] exif = Segment(0xE1, [.. "Exif\0\0"u8, .. tiff]);
 
         string packet =
@@ -226,7 +281,10 @@ public sealed class WicDecodeCodecTests
         var resourceLength = new byte[4];
         BinaryPrimitives.WriteUInt32BigEndian(resourceLength, (uint)IptcCaption.Length);
         byte[] pad = IptcCaption.Length % 2 == 0 ? [] : [0];
-        byte[] app13 = Segment(0xED, [.. "Photoshop 3.0\0"u8, .. "8BIM"u8, 0x04, 0x04, 0x00, 0x00, .. resourceLength, .. IptcCaption, .. pad]);
+        byte[] app13 = Segment(
+            0xED,
+            [.. "Photoshop 3.0\0"u8, .. "8BIM"u8, 0x04, 0x04, 0x00, 0x00, .. resourceLength, .. IptcCaption, .. pad]
+        );
 
         return [.. jpeg.AsSpan(0, at), .. exif, .. xmp, .. app13, .. jpeg.AsSpan(at)];
     }
@@ -272,10 +330,18 @@ public sealed class WicDecodeCodecTests
         public ImageInfo Identify(IByteSource source, DecodeLimits limits, CancellationToken cancellationToken) =>
             throw new NotSupportedException();
 
-        public ImageInfo Decode(IByteSource source, DecodeRequest request, IPixelSink sink, CancellationToken cancellationToken) =>
-            throw new NotSupportedException();
+        public ImageInfo Decode(
+            IByteSource source,
+            DecodeRequest request,
+            IPixelSink sink,
+            CancellationToken cancellationToken
+        ) => throw new NotSupportedException();
 
-        public void Encode(IEnumerable<EncodeFrame> frames, Stream output, EncoderOptions options, CancellationToken cancellationToken) =>
-            throw new NotSupportedException();
+        public void Encode(
+            IEnumerable<EncodeFrame> frames,
+            Stream output,
+            EncoderOptions options,
+            CancellationToken cancellationToken
+        ) => throw new NotSupportedException();
     }
 }

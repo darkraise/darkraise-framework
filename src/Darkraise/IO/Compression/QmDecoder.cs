@@ -139,6 +139,9 @@ internal ref struct QmDecoder(ReadOnlySpan<byte> data)
 
     public bool Overrun { get; private set; }
 
+    // The offset in the data of the next byte to read; past a marker, the offset after its second byte.
+    public readonly int Position => _position;
+
     public int Marker { get; private set; } = -1;
 
     // state is the caller's context byte in arith_decode's layout: the MPS in bit 7, the table index in bits 0-6.

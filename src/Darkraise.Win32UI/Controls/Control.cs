@@ -1,6 +1,7 @@
 ﻿namespace Darkraise.Win32UI.Controls;
 
 using Darkraise.Win32UI.Core;
+using Darkraise.Win32UI.Diagnostics;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
@@ -22,9 +23,19 @@ public abstract partial class Control : IDisposable
     private bool _visible = true;
     private bool _enabled = true;
 
+    /// <summary>
+    /// Test hook for hosts in other assemblies: raised once per control at the end of <see cref="Control"/>'s own
+    /// constructor, synchronously on the constructing thread, with the control being constructed. A derived
+    /// constructor body has not run yet; derived field initializers, and any controls they create, have. A handler
+    /// should read only the instance's identity and type. A handler's
+    /// exception propagates out of the constructor.
+    /// </summary>
+    public static event Action<Control>? ConstructedForHostTest;
+
     protected Control()
     {
         _nativeWindow = new ControlWindow(this);
+        ConstructedForHostTest?.Invoke(this);
     }
 
     // ── Identity ──
@@ -395,7 +406,7 @@ public abstract partial class Control : IDisposable
             return false;
         _visible = value;
         if (IsVisualNode)
-            InvalidateRenderHost();
+            InvalidateHostWhole();
         else if (Handle != IntPtr.Zero)
             NativeMethods.ShowWindow(Handle, value ? NativeConstants.SW_SHOW : NativeConstants.SW_HIDE);
         return true;
@@ -416,7 +427,7 @@ public abstract partial class Control : IDisposable
             // on Enabled hit the target-unchanged early return.
             InvalidateBoxStyle(animate: false);
             if (IsVisualNode)
-                InvalidateRenderHost();
+                InvalidateVisualNode();
             else if (Handle != IntPtr.Zero)
                 NativeMethods.EnableWindow(Handle, value);
             if (!value)
@@ -696,6 +707,12 @@ public abstract partial class Control : IDisposable
     internal virtual bool PaintsOverlayDecoration => false;
 
     /// <summary>
+    /// False for a control that must paint even where a clipping ancestor hides it (it virtualises or
+    /// caches against its own paint); it is still skipped outside the dirty rectangle.
+    /// </summary>
+    internal virtual bool AllowsPaintCulling => true;
+
+    /// <summary>
     /// When true, this control is a window-level overlay — a <c>ModalDialog</c>, <c>Drawer</c>,
     /// <c>Sheet</c> or <c>Toast</c> — that attaches to its parent as a TOPMOST child and must stay above
     /// everything its siblings paint. Nothing may be composited over it from a sibling subtree, so while
@@ -787,9 +804,10 @@ public abstract partial class Control : IDisposable
 
     /// <summary>
     /// When true, the renderer handles bg/border/shadow/focus-ring/clip via BoxStyle.
-    /// When false (default), the legacy OnPaint path is used.
+    /// When false (default), the legacy OnPaint path is used. A control sets it in its constructor, before
+    /// <see cref="ComputeBoxStyle"/> is first read; until it does, that override is never painted.
     /// </summary>
-    internal bool UsesBoxModel { get; set; }
+    protected internal bool UsesBoxModel { get; set; }
 
     // Initialize to BoxStyle.Default (which runs the struct ctor and field
     // initializers — Opacity = 1f, ClipChildren = true). Plain field
@@ -1013,18 +1031,17 @@ public abstract partial class Control : IDisposable
         if (!UsesBoxModel)
             return;
 
-        // Read the resting style BEFORE marking the cache initialized. Flipping the flag first makes
-        // the getter skip its lazy build, so a first-ever animated call would transition out of a
-        // never-populated BoxStyle.Default — the control's chrome fading up from transparent instead
-        // of from the style it is actually wearing.
-        var previous = CurrentBoxStyle;
-        _boxStyleInitialized = true;
+        // A style never built has nothing on screen to animate from, and its lazy build would already see the new
+        // state and match the target, skipping the repaint: the first change swaps and invalidates instead.
+        var built = _boxStyleInitialized;
+        var previous = built ? CurrentBoxStyle : default;
         var target = BuildBoxStyle();
-        if (_currentBoxStyle == target)
+        _boxStyleInitialized = true;
+        if (built && _currentBoxStyle == target)
             return;
 
         var window = OwnerWindow ?? FindOwnerWindow();
-        var scheduler = animate ? window?.FrameScheduler : null;
+        var scheduler = animate && built ? window?.FrameScheduler : null;
 
         if (scheduler is not null)
         {
@@ -1043,7 +1060,7 @@ public abstract partial class Control : IDisposable
         }
 
         if (IsVisualNode)
-            InvalidateRenderHost();
+            InvalidateVisualNode();
         else
             Invalidate();
     }
@@ -1537,6 +1554,12 @@ public abstract partial class Control : IDisposable
     }
 
     /// <summary>
+    /// Test hook for hosts in other assemblies: routes a key-down as the window's router routes one from a focused
+    /// control, running <c>InputRouter.BubbleKeyDown</c>. Returns whether a control consumed the key.
+    /// </summary>
+    public bool KeyDownForHostTest(int keyCode) => InputRouter.BubbleKeyDown(this, keyCode);
+
+    /// <summary>
     /// A key was released while this control had focus (Win32 <c>WM_KEYUP</c>). Fires
     /// <see cref="OnClick"/> and disarms when this settles an <see cref="ActivatesOnSpace"/> press
     /// armed by <see cref="OnKeyDown"/>.
@@ -1708,6 +1731,28 @@ public abstract partial class Control : IDisposable
         }
     }
 
+    /// <summary>
+    /// Test hook for hosts in other assemblies: lays this tree out with no window, as retained mode does. Marks it
+    /// visual (<c>ContainerControl.PropagateVisualMode</c> for a container), then runs
+    /// <see cref="Measure"/> and <see cref="ArrangeOverride"/> over <c>width</c> by <c>height</c>.
+    /// </summary>
+    public void LayOutForHostTest(int width, int height)
+    {
+        IsVisualNode = true;
+        if (this is ContainerControl container)
+            ContainerControl.PropagateVisualMode(container);
+        Measure(new Size(width, height));
+        ArrangeOverride(new Rectangle(0, 0, width, height));
+    }
+
+    /// <summary>
+    /// Test hook for hosts in other assemblies: paints this detached tree, laid out by
+    /// <see cref="LayOutForHostTest"/>, into <paramref name="context"/> as the window's
+    /// <c>VisualTreeRenderer</c> does.
+    /// </summary>
+    public void RenderForHostTest(IDrawingContext context, int width, int height) =>
+        VisualTreeRenderer.Render(this, context, width, height);
+
     // ── Rendering helpers ──
 
     /// <summary>
@@ -1721,7 +1766,7 @@ public abstract partial class Control : IDisposable
         InvalidateCountForTest++;
         if (IsVisualNode)
         {
-            InvalidateRenderHost();
+            InvalidateVisualNode();
         }
         else if (Handle != IntPtr.Zero)
         {
@@ -1779,7 +1824,10 @@ public abstract partial class Control : IDisposable
                 var pending = hosts.ToArray();
                 hosts.Clear();
                 foreach (var host in pending)
-                    host.PerformLayout();
+                {
+                    using (FrameTimer.EnterLayout(host))
+                        host.PerformLayout();
+                }
             }
         }
     }
@@ -1789,7 +1837,8 @@ public abstract partial class Control : IDisposable
     {
         if (_hostLayoutBatchDepth == 0)
         {
-            host.PerformLayout();
+            using (FrameTimer.EnterLayout(host))
+                host.PerformLayout();
             return;
         }
         var hosts = _batchedHosts ??= [];
@@ -1911,7 +1960,7 @@ public abstract partial class Control : IDisposable
             return;
 
         if (IsVisualNode)
-            InvalidateRenderHost();
+            InvalidateHostWhole();
         else if (Handle != IntPtr.Zero)
         {
             var (x, y, w, h) = DpiUtil.ToPhysicalBounds(_x, _y, _width, _height, BoundsScale);
@@ -1929,6 +1978,166 @@ public abstract partial class Control : IDisposable
     {
         _width = width;
         _height = height;
+    }
+
+    /// <summary>What a control's last invalidation dirtied, in window client coordinates.</summary>
+    public readonly record struct InvalidationForHostTest(int X, int Y, int Width, int Height, bool WholeWindow);
+
+    /// <summary>
+    /// Host test seam: the rectangle this control's last invalidation dirtied in window client
+    /// coordinates, or <see cref="InvalidationForHostTest.WholeWindow"/> when it repainted the whole
+    /// window; null before any invalidation reached a window.
+    /// </summary>
+    public InvalidationForHostTest? LastInvalidationForHostTest { get; private set; }
+
+    /// <summary>The overscan the renderer last painted this node's box model with.</summary>
+    internal PartialRepaint.Overscan LastPaintedOverscan { get; set; }
+
+    /// <summary>The box, in the parent's coordinates, the renderer last painted this node's box model at.</summary>
+    internal Rectangle? LastPaintedBox { get; private set; }
+
+    internal void RecordPaintedBox(Rectangle box)
+    {
+        LastPaintedBox = box;
+        // The paint covered every pending dirty rectangle, the last dirtied box included.
+        _lastDirtiedBox = null;
+    }
+
+    private PartialRepaint.Overscan _lastDirtiedOverscan;
+    private Rectangle? _lastDirtiedBox;
+
+    /// <summary>
+    /// When true, any invalidation of this control or a descendant repaints the whole window: for a
+    /// control whose painting reaches where its box and overscan cannot say.
+    /// </summary>
+    protected virtual bool InvalidatesWholeWindow => false;
+
+    internal bool PaintsBeyondOverscan => InvalidatesWholeWindow;
+
+    /// <summary>
+    /// Repaint the whole window hosting this control (its nearest non-visual ancestor, the walk
+    /// starting here); any other HWND host repaints itself whole.
+    /// </summary>
+    private protected void InvalidateHostWhole()
+    {
+        Control? host = this;
+        while (host is { IsVisualNode: true })
+            host = host.Parent;
+
+        if (host is Window window)
+            window.InvalidateVisual();
+        else
+            InvalidateRenderHost();
+        if (host is not null)
+            LastInvalidationForHostTest = new InvalidationForHostTest(0, 0, 0, 0, WholeWindow: true);
+    }
+
+    /// <summary>
+    /// Rebuilds the cached box style when state <see cref="ComputeBoxStyle"/> read has changed without a
+    /// notification (a plain list's contents). Runs before an invalidation and before each paint reads the style.
+    /// </summary>
+    internal virtual void SyncBoxStyleToState() { }
+
+    private void InvalidateVisualNode()
+    {
+        SyncBoxStyleToState();
+        bool wholeWindow = false;
+        Control? host = this;
+        while (host is { IsVisualNode: true })
+        {
+            // Effect space: a transform or effect moves pixels where the box geometry cannot follow.
+            if (host is IVisualEffect || host.GetChildRenderTransform() is not null || host.InvalidatesWholeWindow)
+                wholeWindow = true;
+            host = host.Parent;
+        }
+
+        if (host is not Window window)
+        {
+            InvalidateRenderHost();
+            if (host is not null)
+                LastInvalidationForHostTest = new InvalidationForHostTest(0, 0, 0, 0, WholeWindow: true);
+            return;
+        }
+
+        if (wholeWindow || !PartialRepaint.Enabled || window.LastPaintDrewBlur)
+        {
+            window.InvalidateVisual();
+            LastInvalidationForHostTest = new InvalidationForHostTest(0, 0, 0, 0, WholeWindow: true);
+            return;
+        }
+
+        if (ComputeDirtyExtent(window) is { } extent)
+        {
+            window.InvalidateRegion(extent);
+            LastInvalidationForHostTest = new InvalidationForHostTest(extent.X, extent.Y, extent.Width, extent.Height, false);
+        }
+    }
+
+    /// <summary>
+    /// The union of this node's current, last dirtied and last painted box, inflated by the larger of
+    /// its current, last dirtied and last painted overscan, in <paramref name="window"/>'s coordinates
+    /// and cut to every clipping ancestor; null when nothing of it can be on screen.
+    /// </summary>
+    private Rectangle? ComputeDirtyExtent(Window window)
+    {
+        var current = PartialRepaint.OverscanOf(CurrentBoxStyle);
+        var overscan = PartialRepaint.Overscan.Max(
+            PartialRepaint.Overscan.Max(current, _lastDirtiedOverscan),
+            LastPaintedOverscan
+        );
+        // What this repaint leaves on screen is the current style's reach, not the maximum.
+        _lastDirtiedOverscan = current;
+
+        // A silent mover (SetPositionOnly) leaves the old box's pixels behind, so they are dirtied too.
+        int left = X,
+            top = Y,
+            right = X + Width,
+            bottom = Y + Height;
+        foreach (var box in (ReadOnlySpan<Rectangle?>)[_lastDirtiedBox, LastPaintedBox])
+        {
+            if (box is not { } b)
+                continue;
+            left = Math.Min(left, b.X);
+            top = Math.Min(top, b.Y);
+            right = Math.Max(right, b.X + b.Width);
+            bottom = Math.Max(bottom, b.Y + b.Height);
+        }
+        _lastDirtiedBox = new Rectangle(X, Y, Width, Height);
+
+        left -= overscan.Left;
+        top -= overscan.Top;
+        right += overscan.Right;
+        bottom += overscan.Bottom;
+        Control node = this;
+        while (true)
+        {
+            var parent = node.Parent;
+            if (parent is null)
+                return null;
+            if (ReferenceEquals(parent, window))
+                break;
+            if (!parent.Visible)
+                return null;
+
+            var style = parent.CurrentBoxStyle;
+            if (style.ClipChildren)
+            {
+                var border = style.EffectiveBorderThickness;
+                left = Math.Max(left, (int)MathF.Floor(border.Left));
+                top = Math.Max(top, (int)MathF.Floor(border.Top));
+                right = Math.Min(right, parent.Width - (int)MathF.Floor(border.Right));
+                bottom = Math.Min(bottom, parent.Height - (int)MathF.Floor(border.Bottom));
+            }
+            left += parent.X;
+            right += parent.X;
+            top += parent.Y;
+            bottom += parent.Y;
+            node = parent;
+        }
+
+        if (right <= left || bottom <= top)
+            return null;
+        return new Rectangle(left, top, right - left, bottom - top);
     }
 
     private void InvalidateRenderHost()

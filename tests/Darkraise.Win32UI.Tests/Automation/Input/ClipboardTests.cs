@@ -20,7 +20,7 @@ public class ClipboardTests
     /// clipboard manager or history service (ShareX, Win+V, an RDP session) answers the change
     /// notification a write raises by opening the clipboard to inspect it. Land in that window and the
     /// read-back finds the format gone or the clipboard locked past
-    /// <c>Clipboard.TryOpenClipboard</c>'s ~50 ms budget — which is what made
+    /// <c>Clipboard.TryOpenClipboard</c>'s retry budget — which is what made
     /// <see cref="SetHtml_ReturnsTrue_AndRoundTripsThroughRealClipboard"/> fail perhaps one full-suite
     /// run in three while passing every time it was run alone.</para>
     /// <para>This tolerates that interference and nothing else: a genuinely broken write fails all
@@ -162,32 +162,49 @@ public class ClipboardTests
             Assert.Null(Clipboard.GetData(format));
         });
 
-    [Fact]
-    public void SetText_UnderTransientContention_RetriesAndSucceeds()
+    [Theory]
+    [InlineData(15)]
+    [InlineData(150)]
+    public void SetText_UnderTransientContention_RetriesAndSucceeds(int holdMs)
     {
-        // Simulates another process briefly holding the clipboard lock: open it on a dedicated
-        // thread, hold it for slightly longer than a single OpenClipboard attempt, then release.
-        // This exercises the retry loop in TryOpenClipboard -- before the fix, a single contended
-        // OpenClipboard failed immediately and the write silently no-opped without ever retrying.
+        // Another clipboard user holds the lock for a moment, then releases it; the write must wait it out. The
+        // contender opens the clipboard with a message-only window (owner-approved exception to the no-HWND rule):
+        // OpenClipboard(NULL) excludes nothing inside one process, so a NULL-owner contender never contended and
+        // its close could land in the middle of the write.
         using var contenderReady = new ManualResetEventSlim(false);
+        using var release = new ManualResetEventSlim(false);
         string holder = "nobody seen";
         var contender = new Thread(() =>
         {
-            // Another clipboard user can hold the clipboard for a moment; wait for it as a contending process
-            // would, then hold it ourselves.
-            long deadline = Environment.TickCount64 + 2000;
-            while (!RawOpenClipboard(0))
+            nint window = CreateWindowExW(0, "Static", null, 0, 0, 0, 0, 0, HwndMessage, 0, 0, 0);
+            if (window == 0)
             {
-                if (Environment.TickCount64 > deadline)
-                {
-                    holder = DescribeClipboardHolder();
-                    return;
-                }
-                Thread.Sleep(5);
+                holder = $"no message-only window (error {Marshal.GetLastPInvokeError()})";
+                return;
             }
-            contenderReady.Set();
-            Thread.Sleep(15); // well under the ~40ms retry budget (5 attempts, 10ms apart)
-            RawCloseClipboard();
+            try
+            {
+                // Another clipboard user can hold the clipboard for a moment; wait for it as a contending process
+                // would, then hold it ourselves.
+                long deadline = Environment.TickCount64 + 2000;
+                while (!RawOpenClipboard(window))
+                {
+                    if (Environment.TickCount64 > deadline)
+                    {
+                        holder = DescribeClipboardHolder();
+                        return;
+                    }
+                    Thread.Sleep(5);
+                }
+                contenderReady.Set();
+                release.Wait(TimeSpan.FromSeconds(5));
+                Thread.Sleep(holdMs);
+                RawCloseClipboard();
+            }
+            finally
+            {
+                DestroyWindow(window);
+            }
         });
         contender.Start();
 
@@ -195,6 +212,11 @@ public class ClipboardTests
             contenderReady.Wait(TimeSpan.FromSeconds(5)),
             $"contender thread never acquired the clipboard (held by {holder})"
         );
+        bool openedWhileHeld = RawOpenClipboard(0);
+        if (openedWhileHeld)
+            RawCloseClipboard();
+        release.Set();
+        Assert.False(openedWhileHeld, "the contender's hold did not exclude this thread");
 
         var value = "contended write " + Guid.NewGuid();
         Clipboard.Text = value;
@@ -227,6 +249,28 @@ public class ClipboardTests
                 child.Kill();
         }
     }
+
+    private static readonly nint HwndMessage = -3;
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern nint CreateWindowExW(
+        uint dwExStyle,
+        string lpClassName,
+        string? lpWindowName,
+        uint dwStyle,
+        int x,
+        int y,
+        int nWidth,
+        int nHeight,
+        nint hWndParent,
+        nint hMenu,
+        nint hInstance,
+        nint lpParam
+    );
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool DestroyWindow(nint hWnd);
 
     [DllImport("user32.dll", EntryPoint = "OpenClipboard", SetLastError = true)]
     private static extern bool RawOpenClipboard(nint hWndNewOwner);

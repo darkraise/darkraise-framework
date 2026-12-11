@@ -5,8 +5,7 @@ using Xunit;
 
 namespace Darkraise.Imaging.Tests.Formats;
 
-// The GIF half of OpenAsyncTests: a multi-frame GIF opens through the system codec backend, so it runs where
-// one is registered.
+// The GIF half of OpenAsyncTests: a multi-frame GIF opens through the portable GIF codec, which reports every frame.
 public sealed class OpenAsyncGifTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -32,7 +31,7 @@ public sealed class OpenAsyncGifTests
     }
 }
 
-// Minimal two-frame GIF89a (two 1x1 image blocks) — WIC reports GetFrameCount == 2, exercising the
+// Minimal two-frame GIF89a (two 1x1 image blocks) — the decoder reports a frame count of 2, exercising the
 // FR-FILE-14 first-frame-only import warning. Each frame's LZW payload is the canonical single-pixel
 // (Clear, index 0, End) sequence.
 internal static class GifBuilder

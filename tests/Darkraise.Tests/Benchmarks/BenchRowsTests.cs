@@ -1,10 +1,17 @@
 using System.Buffers.Binary;
 using System.Diagnostics;
 using System.Globalization;
+using System.Text.Json;
 using Darkraise.Benchmarks;
 using Darkraise.Benchmarks.Data;
 using Darkraise.Imaging.Codecs;
+using Darkraise.Imaging.Codecs.Bmp;
+using Darkraise.Imaging.Codecs.Gif;
 using Darkraise.Imaging.Codecs.Png;
+using Darkraise.Imaging.Codecs.Pnm;
+using Darkraise.Imaging.Codecs.Qoi;
+using Darkraise.Imaging.Codecs.Tga;
+using Darkraise.Imaging.Codecs.WebP;
 using Darkraise.Imaging.Pixels;
 using Darkraise.IO;
 using PngFixture = Darkraise.Imaging.Testing.PngFixture;
@@ -93,6 +100,372 @@ public sealed class BenchRowsTests
     }
 
     [Fact]
+    public async Task Png_encode_auto_row_is_declared_and_runs()
+    {
+        using (JsonDocument table = JsonDocument.Parse(File.ReadAllBytes(RowsJsonPath())))
+        {
+            JsonElement row = Assert.Single(
+                table.RootElement.GetProperty("rows").EnumerateArray(),
+                r => r.GetProperty("id").GetString() == "png.encode.auto"
+            );
+            Assert.Equal("benchmark.png", row.GetProperty("corpus").GetString());
+            Assert.Equal("png", row.GetProperty("native").GetString());
+            Assert.Equal("encode", row.GetProperty("operation").GetString());
+            Assert.Equal("exact", row.GetProperty("compare").GetString());
+            Assert.Empty(row.GetProperty("options").EnumerateObject());
+            Assert.Equal(2.0, row.GetProperty("bar").GetDouble());
+            Assert.False(row.GetProperty("gated").GetBoolean());
+        }
+
+        var registry = CodecRegistry.CreateDefault();
+        List<byte[]> inputs = [Inputs(registry)[0]];
+        BenchRow registered = Assert.Single(BenchCommand.DefaultRows, r => r.Id == "png.encode.auto");
+        Assert.False(registered.TakesOptions);
+
+        RowResult result = await registered.RunAsync(inputs, "{}", 0, 1, TextWriter.Null);
+
+        Assert.Single(result.PassesMs);
+        Assert.Equal(PngDecodeRow.Run(registry, inputs, 0, 1).Checksum, result.Checksum);
+        Assert.NotNull(result.BytesOut);
+        long automatic = EncodedLength(registry, inputs[0], new PngEncoderOptions());
+        Assert.Equal([automatic], result.BytesOut);
+        Assert.NotEqual(EncodedLength(registry, inputs[0], PngEncodeRow.Options), automatic);
+    }
+
+    [Fact]
+    public async Task Gif_rows_are_declared_and_run()
+    {
+        using (JsonDocument table = JsonDocument.Parse(File.ReadAllBytes(RowsJsonPath())))
+        {
+            foreach (string id in new[] { "gif.decode", "gif.encode" })
+            {
+                JsonElement row = Assert.Single(
+                    table.RootElement.GetProperty("rows").EnumerateArray(),
+                    r => r.GetProperty("id").GetString() == id
+                );
+                Assert.Equal("benchmark.gif", row.GetProperty("corpus").GetString());
+                Assert.Equal("gif", row.GetProperty("native").GetString());
+                Assert.Equal(id[4..], row.GetProperty("operation").GetString());
+                Assert.Equal("exact", row.GetProperty("compare").GetString());
+                Assert.Empty(row.GetProperty("options").EnumerateObject());
+                Assert.Equal(2.0, row.GetProperty("bar").GetDouble());
+                Assert.False(row.GetProperty("gated").GetBoolean());
+            }
+            Assert.True(table.RootElement.GetProperty("natives").TryGetProperty("gif", out _));
+        }
+
+        // Three different frames of 64 colours, the last with a transparent pixel, so the encode is exact.
+        var frames = new List<PixelBuffer>();
+        try
+        {
+            for (int k = 0; k < 3; k++)
+            {
+                var frame = PixelBuffer.Allocate(32, 24, PixelFormat.Rgba8);
+                for (int y = 0; y < 24; y++)
+                {
+                    Span<byte> line = frame.GetRow(0, y);
+                    for (int x = 0; x < 32; x++)
+                    {
+                        line[x * 4] = (byte)(x % 8 * 32);
+                        line[(x * 4) + 1] = (byte)(y % 8 * 32);
+                        line[(x * 4) + 2] = (byte)(k * 100);
+                        line[(x * 4) + 3] = (byte)(k == 2 && x == 5 && y == 7 ? 0 : 255);
+                    }
+                }
+                if (k == 2)
+                    frame.GetRow(0, 7).Slice(5 * 4, 3).Clear();
+                frames.Add(frame);
+            }
+            byte[] gif;
+            using (var stream = new MemoryStream())
+            {
+                new GifCodec().Encode(
+                    frames.Select(f => new EncodeFrame(f, TimeSpan.FromMilliseconds(50))).ToList(),
+                    stream,
+                    new GifEncoderOptions(),
+                    CancellationToken.None
+                );
+                gif = stream.ToArray();
+            }
+            List<byte[]> inputs = [gif];
+            string expected = Checksum.Of(frames);
+            Assert.NotEqual(Checksum.Of([frames[0]]), expected);
+
+            BenchRow decode = Assert.Single(BenchCommand.DefaultRows, r => r.Id == "gif.decode");
+            BenchRow encode = Assert.Single(BenchCommand.DefaultRows, r => r.Id == "gif.encode");
+            Assert.False(decode.TakesOptions);
+            Assert.False(encode.TakesOptions);
+            RowResult decoded = await decode.RunAsync(inputs, "{}", 0, 1, TextWriter.Null);
+            RowResult encoded = await encode.RunAsync(inputs, "{}", 0, 1, TextWriter.Null);
+
+            Assert.Single(decoded.PassesMs);
+            Assert.Equal(expected, decoded.Checksum);
+            Assert.Null(decoded.BytesOut);
+            Assert.Single(encoded.PassesMs);
+            Assert.Equal(expected, encoded.Checksum);
+            Assert.NotNull(encoded.BytesOut);
+            Assert.True(Assert.Single(encoded.BytesOut) > 0);
+        }
+        finally
+        {
+            foreach (PixelBuffer frame in frames)
+                frame.Dispose();
+        }
+    }
+
+    [Fact]
+    public async Task WebP_rows_are_declared_and_run()
+    {
+        string[] ids =
+        [
+            "webp.decode.lossy",
+            "webp.decode.lossless",
+            "webp.decode.alpha",
+            "webp.decode.anim",
+            "webp.encode.lossy",
+            "webp.encode.lossless",
+        ];
+        using (JsonDocument table = JsonDocument.Parse(File.ReadAllBytes(RowsJsonPath())))
+        {
+            JsonElement[] rows = [.. table.RootElement.GetProperty("rows").EnumerateArray()];
+            foreach (string id in ids)
+            {
+                JsonElement row = Assert.Single(rows, r => r.GetProperty("id").GetString() == id);
+                Assert.Equal("benchmark.webp", row.GetProperty("corpus").GetString());
+                Assert.Equal("webp", row.GetProperty("native").GetString());
+                Assert.Equal(id[5..], row.GetProperty("operation").GetString());
+                Assert.Equal("exact", row.GetProperty("compare").GetString());
+                string[] options =
+                [
+                    .. row.GetProperty("options").EnumerateObject().Select(o => $"{o.Name}={o.Value.GetInt32()}"),
+                ];
+                string[] wanted = id.Contains(".encode.", StringComparison.Ordinal) ? ["quality=75", "effort=4"] : [];
+                Assert.Equal(wanted, options);
+                Assert.Equal(2.0, row.GetProperty("bar").GetDouble());
+                Assert.False(row.GetProperty("gated").GetBoolean());
+            }
+            JsonElement native = table.RootElement.GetProperty("natives").GetProperty("webp");
+            Assert.Equal("tools/benchmarks/webp_bench.c", native.GetProperty("source").GetString());
+            Assert.True(native.GetProperty("lossy").GetBoolean());
+        }
+
+        // One file of each kind; every row must read only its own.
+        using PixelBuffer opaque = WebPFrame(0, alpha: false);
+        using PixelBuffer translucent = WebPFrame(1, alpha: true);
+        using PixelBuffer second = WebPFrame(2, alpha: false);
+        byte[] lossy = WebPEncode([opaque], lossless: false);
+        byte[] lossless = WebPEncode([opaque], lossless: true);
+        byte[] alpha = WebPEncode([translucent], lossless: false);
+        byte[] anim = WebPEncode([opaque, second], lossless: true);
+        Assert.Equal(
+            [WebPInputKind.Lossy, WebPInputKind.Lossless, WebPInputKind.Alpha, WebPInputKind.Anim],
+            new[] { lossy, lossless, alpha, anim }.Select(WebPInputs.KindOf)
+        );
+        List<byte[]> inputs = [anim, alpha, lossless, lossy];
+
+        var registry = CodecRegistry.CreateDefault();
+        string Decoded(byte[] file)
+        {
+            using PixelBuffer buffer = registry.DecodeToBuffer(ByteSource.FromMemory(file), target: PixelFormat.Rgba8);
+            return Checksum.Of([buffer]);
+        }
+
+        string[] expected =
+        [
+            Decoded(lossy),
+            Checksum.Of([opaque]),
+            Decoded(alpha),
+            Checksum.Of([opaque, second]),
+            Decoded(lossy),
+            Checksum.Of([opaque]),
+        ];
+        Assert.Equal(Checksum.Of([opaque]), Decoded(lossless));
+        Assert.Equal(4, expected[..4].Distinct().Count());
+
+        for (int i = 0; i < ids.Length; i++)
+        {
+            BenchRow row = Assert.Single(BenchCommand.DefaultRows, r => r.Id == ids[i]);
+            bool encode = ids[i].Contains(".encode.", StringComparison.Ordinal);
+            Assert.Equal(encode, row.TakesOptions);
+            RowResult result = await row.RunAsync(inputs, encode ? """{"quality":75,"effort":4}""" : "{}", 0, 1, TextWriter.Null);
+            Assert.Single(result.PassesMs);
+            Assert.Equal(expected[i], result.Checksum);
+            if (encode)
+            {
+                Assert.NotNull(result.BytesOut);
+                Assert.Equal(
+                    [(long)(ids[i].EndsWith("lossy", StringComparison.Ordinal) ? lossy : lossless).Length],
+                    result.BytesOut
+                );
+            }
+            else
+            {
+                Assert.Null(result.BytesOut);
+            }
+        }
+
+        Assert.Throws<BenchUsageException>(() => WebPEncodeRow.Options("{}", lossless: false));
+        Assert.Throws<BenchUsageException>(() => WebPEncodeRow.Options("""{"quality":75,"effort":7}""", lossless: false));
+    }
+
+    [Fact]
+    public async Task Simple_rows_are_declared_and_run()
+    {
+        string[] ids =
+        [
+            "bmp.decode",
+            "bmp.encode",
+            "tga.decode",
+            "tga.encode",
+            "pnm.decode",
+            "pnm.encode",
+            "qoi.decode",
+            "qoi.encode",
+        ];
+        using (JsonDocument table = JsonDocument.Parse(File.ReadAllBytes(RowsJsonPath())))
+        {
+            JsonElement[] rows = [.. table.RootElement.GetProperty("rows").EnumerateArray()];
+            foreach (string id in ids)
+            {
+                JsonElement row = Assert.Single(rows, r => r.GetProperty("id").GetString() == id);
+                Assert.Equal("benchmark.simple", row.GetProperty("corpus").GetString());
+                Assert.Equal("simple", row.GetProperty("native").GetString());
+                // run.py starts a native with the operation and wants its row named simple.<operation>.
+                Assert.Equal($"{id[4..]}.{id[..3]}", row.GetProperty("operation").GetString());
+                Assert.Equal("exact", row.GetProperty("compare").GetString());
+                string[] options =
+                [
+                    .. row.GetProperty("options").EnumerateObject().Select(o => $"{o.Name}={o.Value.GetString()}"),
+                ];
+                Assert.Equal(id == "qoi.encode" ? ["checksum=bytes"] : [], options);
+                Assert.Equal(2.0, row.GetProperty("bar").GetDouble());
+                Assert.False(row.GetProperty("gated").GetBoolean());
+            }
+            Assert.Equal(62, rows.Count(r => !ids.Contains(r.GetProperty("id").GetString())));
+            JsonElement native = table.RootElement.GetProperty("natives").GetProperty("simple");
+            Assert.Equal("tools/benchmarks/simple_bench.c", native.GetProperty("source").GetString());
+            Assert.False(native.TryGetProperty("lossy", out _));
+        }
+
+        // One image in the four formats; every row must read only its own file.
+        using PixelBuffer image = WebPFrame(0, alpha: false);
+        byte[][] files = SimpleFiles(image);
+        Assert.Equal(
+            [SimpleFormat.Bmp, SimpleFormat.Tga, SimpleFormat.Pnm, SimpleFormat.Qoi],
+            files.Select(SimpleInputs.FormatOf)
+        );
+        Assert.Equal(4, files.Select(file => file.Length).Distinct().Count());
+        List<byte[]> inputs = [files[3], files[2], files[1], files[0]];
+        string expected = Checksum.Of([image]);
+        string[] formats = ["bmp", "tga", "pnm", "qoi"];
+
+        foreach (string id in ids)
+        {
+            BenchRow row = Assert.Single(BenchCommand.DefaultRows, r => r.Id == id);
+            Assert.Equal(id == "qoi.encode", row.TakesOptions);
+            RowResult result = await row.RunAsync(inputs, "{}", 0, 1, TextWriter.Null);
+            Assert.Single(result.PassesMs);
+            Assert.Equal(expected, result.Checksum);
+            if (id.EndsWith(".encode", StringComparison.Ordinal))
+            {
+                Assert.NotNull(result.BytesOut);
+                Assert.Equal([(long)files[Array.IndexOf(formats, id[..3])].Length], result.BytesOut);
+            }
+            else
+            {
+                Assert.Null(result.BytesOut);
+            }
+        }
+
+        BenchRow qoi = Assert.Single(BenchCommand.DefaultRows, r => r.Id == "qoi.encode");
+        RowResult bytes = await qoi.RunAsync(inputs, """{"checksum":"bytes"}""", 0, 1, TextWriter.Null);
+        ulong hash = 0xcbf29ce484222325;
+        foreach (byte b in files[3])
+            hash = unchecked((hash ^ b) * 0x100000001b3);
+        Assert.Equal(hash.ToString("x16", CultureInfo.InvariantCulture), bytes.Checksum);
+        Assert.NotEqual(expected, bytes.Checksum);
+        Assert.NotNull(bytes.BytesOut);
+        Assert.Equal([(long)files[3].Length], bytes.BytesOut);
+        Assert.False(QoiEncodeRow.ChecksumsBytes("{}"));
+        Assert.Throws<BenchUsageException>(() => QoiEncodeRow.ChecksumsBytes("""{"checksum":"pixels"}"""));
+        Assert.Throws<BenchUsageException>(() => QoiEncodeRow.ChecksumsBytes("""{"checksum":"bytes","more":1}"""));
+
+        foreach (SimpleFormat format in Enum.GetValues<SimpleFormat>())
+            Assert.Same(files[(int)format], Assert.Single(SimpleInputs.Select(inputs, format)));
+        InvalidDataException none = Assert.Throws<InvalidDataException>(() =>
+            SimpleInputs.Select([files[0], files[2], files[3]], SimpleFormat.Tga)
+        );
+        Assert.Equal("no tga input", none.Message);
+    }
+
+    // One image as benchmark.simple holds a photograph: a 24-bit BMP, a 24-bit run-length TGA with a top-left origin,
+    // a raw PPM and a 3-channel sRGB QOI, in that order.
+    internal static byte[][] SimpleFiles(PixelBuffer rgba)
+    {
+        using var rgb = PixelBuffer.Allocate(rgba.Width, rgba.Height, PixelFormat.Rgb8);
+        PixelConverter.ConvertRows(
+            PixelFormat.Rgba8,
+            rgba.GetPlane(0).Span,
+            rgba.GetStride(0),
+            PixelFormat.Rgb8,
+            rgb.GetPlane(0).Span,
+            rgb.GetStride(0),
+            rgba.Width,
+            rgba.Height
+        );
+        var registry = CodecRegistry.CreateDefault();
+        byte[] Encode(string id, PixelBuffer frame, EncoderOptions options)
+        {
+            using var stream = new MemoryStream();
+            registry.Encode(id, [new EncodeFrame(frame)], stream, options);
+            return stream.ToArray();
+        }
+
+        return
+        [
+            Encode("bmp", rgba, new BmpEncoderOptions { Depth = BmpDepth.Rgb24 }),
+            Encode("tga", rgba, new TgaEncoderOptions { Kind = TgaKind.TrueColor24, Rle = true }),
+            Encode("pnm", rgb, new PnmEncoderOptions { Format = PnmFormat.Ppm }),
+            Encode("qoi", rgb, new QoiEncoderOptions()),
+        ];
+    }
+
+    // A 24x16 opaque gradient, or one with a transparent pixel; seed varies the colours.
+    private static PixelBuffer WebPFrame(int seed, bool alpha)
+    {
+        var frame = PixelBuffer.Allocate(24, 16, PixelFormat.Rgba8);
+        for (int y = 0; y < 16; y++)
+        {
+            Span<byte> line = frame.GetRow(0, y);
+            for (int x = 0; x < 24; x++)
+            {
+                line[x * 4] = (byte)((x * 10) + (seed * 40));
+                line[(x * 4) + 1] = (byte)(y * 15);
+                line[(x * 4) + 2] = (byte)((x + y) * 5);
+                line[(x * 4) + 3] = (byte)(alpha && x == 3 && y == 5 ? 0 : 255);
+            }
+        }
+        return frame;
+    }
+
+    private static byte[] WebPEncode(IEnumerable<PixelBuffer> frames, bool lossless)
+    {
+        using var stream = new MemoryStream();
+        new WebPCodec().Encode(
+            [.. frames.Select(f => new EncodeFrame(f, TimeSpan.FromMilliseconds(100)))],
+            stream,
+            new WebPEncoderOptions
+            {
+                Lossless = lossless,
+                Quality = 75,
+                Effort = 4,
+            },
+            CancellationToken.None
+        );
+        return stream.ToArray();
+    }
+
+    [Fact]
     public void Rows_refuse_a_16_bit_input()
     {
         var registry = CodecRegistry.CreateDefault();
@@ -125,7 +498,7 @@ public sealed class BenchRowsTests
             {
                 using PixelBuffer copy = Copy(buffer);
                 copy.GetRow(0, 0)[0] ^= 0xFF;
-                registry.Encode("png", [new EncodeFrame(copy)], stream, new PngEncoderOptions());
+                registry.Encode("png", [new EncodeFrame(copy)], stream, PngEncodeRow.Options);
             }
         );
 
@@ -162,14 +535,91 @@ public sealed class BenchRowsTests
         return copy;
     }
 
-    private static long IndependentEncodeLength(CodecRegistry registry, byte[] input)
+    private static long EncodedLength(CodecRegistry registry, byte[] input, PngEncoderOptions options)
     {
         using var source = ByteSource.FromMemory(input);
         using PixelBuffer decoded = registry.DecodeToBuffer(source, target: PixelFormat.Rgba8);
         using var stream = new MemoryStream();
-        registry.Encode("png", [new EncodeFrame(decoded)], stream, new PngEncoderOptions());
+        registry.Encode("png", [new EncodeFrame(decoded)], stream, options);
         return stream.Length;
     }
+
+    [Fact]
+    public async Task Orm_rows_are_declared_and_managed()
+    {
+        string[] ids =
+        [
+            .. new[] { "coldstart", "bykey", "list", "list-tracked", "page", "projection", "insert" }.Select(op =>
+                "data.postgres.orm." + op
+            ),
+        ];
+        using (JsonDocument table = JsonDocument.Parse(File.ReadAllBytes(RowsJsonPath())))
+        {
+            JsonElement[] rows = [.. table.RootElement.GetProperty("rows").EnumerateArray()];
+            foreach (string id in ids)
+            {
+                JsonElement row = Assert.Single(rows, r => r.GetProperty("id").GetString() == id);
+                Assert.False(row.TryGetProperty("managed", out _), id);
+            }
+        }
+
+        var listed = new StringWriter();
+        Assert.Equal(0, BenchCommand.Run(["list"], listed, TextWriter.Null));
+        string[] lines = listed.ToString().Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        Assert.All(ids, id => Assert.Contains(id, lines));
+
+        // The bykey runner's check, fed by a cache tagged with a context type of this test only: a miss in a warm-up pass
+        // passes, a miss in a timed pass fails the row naming it.
+        string context = "Darkraise.Tests.Benchmarks.Orm" + Guid.NewGuid().ToString("N");
+        var cache = new Darkraise.Data.Query.QueryCache(context);
+        using Darkraise.Data.Testing.Query.QueryShop shop = Darkraise.Data.Testing.Query.QueryShop.Offline();
+        using var counters = new QueryCacheCounters(context);
+        int age = 0;
+        Func<Task> Lookup(Darkraise.Data.Query.TerminalOperator terminal) =>
+            () =>
+            {
+                age++;
+                cache.GetOrAdd(
+                    shop.Patrons.Where(p => p.Age > age).Expression,
+                    terminal,
+                    static (_, _) => new Darkraise.Data.Query.QueryText("SELECT 1", [], new object(), null),
+                    out _
+                );
+                return Task.CompletedTask;
+            };
+
+        TimedPasses timed = await counters.TimeAsync(
+            1,
+            2,
+            () => Task.CompletedTask,
+            Lookup(Darkraise.Data.Query.TerminalOperator.ToList)
+        );
+        Assert.Equal(2, timed.PassesMs.Length);
+        Assert.Equal((2L, 1L), counters.Read());
+
+        int pass = 0;
+        Func<Task> missesOnTheSecondTimedPass = () =>
+            Lookup(++pass == 3 ? Darkraise.Data.Query.TerminalOperator.Count : Darkraise.Data.Query.TerminalOperator.ToList)();
+        var failure = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            counters.TimeAsync(1, 2, () => Task.CompletedTask, missesOnTheSecondTimedPass)
+        );
+        Assert.Equal(
+            "timed pass 2 recorded 1 query cache miss(es): every timed lookup must find its SQL text in the cache",
+            failure.Message
+        );
+    }
+
+    private static string RowsJsonPath()
+    {
+        string? root = AppContext.BaseDirectory;
+        while (root is not null && !File.Exists(Path.Combine(root, "src", "Darkraise", "Darkraise.csproj")))
+            root = Path.GetDirectoryName(root);
+        Assert.NotNull(root);
+        return Path.Combine(root, "tests", "Darkraise.Benchmarks", "rows.json");
+    }
+
+    private static long IndependentEncodeLength(CodecRegistry registry, byte[] input) =>
+        EncodedLength(registry, input, PngEncodeRow.Options);
 
     private static string Fnv1a(params (int Width, int Height, byte[] Rgba)[] images)
     {
@@ -417,7 +867,13 @@ public sealed class BenchRowsTests
         using (buffer)
         {
             using var stream = new MemoryStream();
-            registry.Encode("png", [new EncodeFrame(buffer)], stream, new PngEncoderOptions());
+            // Forced, so a fixture keeps its RGBA form and depth now that default options choose the smallest form.
+            var options = new PngEncoderOptions
+            {
+                ColorType = PngColorType.Rgba,
+                BitDepth = buffer.Format.SampleType == SampleType.UInt16 ? 16 : 8,
+            };
+            registry.Encode("png", [new EncodeFrame(buffer)], stream, options);
             return stream.ToArray();
         }
     }

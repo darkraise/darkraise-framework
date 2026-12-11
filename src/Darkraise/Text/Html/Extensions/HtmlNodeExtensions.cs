@@ -318,14 +318,20 @@ public static class HtmlNodeExtensions
     // -------------------------------------------------------------------------
 
     /// <summary>
-    /// Removes <paramref name="node"/> from its parent node.
-    /// If <paramref name="node"/> has no parent this call is a no-op.
+    /// Removes <paramref name="node"/> from its parent node, or an <see cref="HtmlAttribute"/> from its owner
+    /// element. If <paramref name="node"/> has no parent (an attribute: no owner element) this call is a no-op.
     /// </summary>
     /// <param name="node">The node to remove.</param>
     /// <exception cref="ArgumentNullException">When <paramref name="node"/> is <see langword="null"/>.</exception>
     public static void Remove(this HtmlNode node)
     {
         ArgumentNullException.ThrowIfNull(node);
+
+        if (node is HtmlAttribute attribute)
+        {
+            attribute.OwnerElement?.RemoveAttribute(attribute.Name);
+            return;
+        }
 
         node.ParentNode?.RemoveChild(node);
     }

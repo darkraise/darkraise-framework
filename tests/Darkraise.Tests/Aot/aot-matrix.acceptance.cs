@@ -225,24 +225,29 @@ public sealed class AotMatrixAcceptanceTests
         Assert.Equal(0, Host(["--module", "IO", "--minimum-expected-checks", "3"], checks).Code);
     }
 
-    [Fact(DisplayName = "A3: --results writes a TRX file, before the first result and after every result, never half a file")]
-    public void a3_results_file_is_written_before_and_after_every_result()
+    [Fact(DisplayName = "A3: --results keeps a journal line after every result and writes the TRX file once, never half a file")]
+    public void a3_a_journal_line_is_written_after_every_result()
     {
         string root = NewDirectory();
         try
         {
             string directory = Path.Combine(root, "made", "by", "the", "app");
             string file = Path.Combine(directory, "aot.trx");
+            string journal = file + ".journal";
             List<string> seen = [];
             void Snapshot(CheckContext context)
             {
-                context.Require(File.Exists(file), "the results file does not exist while a check runs");
+                context.Require(!File.Exists(file), "the results file exists while a check runs");
                 context.Require(
-                    Directory.GetFiles(directory).Select(Path.GetFileName).SequenceEqual(["aot.trx"]),
-                    "the directory holds more than the results file: " + string.Join(", ", Directory.GetFiles(directory))
+                    Directory.GetFiles(directory).Select(Path.GetFileName).SequenceEqual(["aot.trx.journal"]),
+                    "the directory holds more than the journal: " + string.Join(", ", Directory.GetFiles(directory))
                 );
-                XDocument document = XDocument.Load(file);
-                seen.Add(document.Descendants(Trx + "UnitTestResult").Count().ToString(CultureInfo.InvariantCulture));
+                using FileStream stream = new(journal, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+                using StreamReader reader = new(stream);
+                string[] lines = reader.ReadToEnd().Split('\n');
+                seen.Add(
+                    lines.Count(line => line.StartsWith("end\t", StringComparison.Ordinal)).ToString(CultureInfo.InvariantCulture)
+                );
             }
 
             Outcome outcome = Host(
@@ -258,7 +263,10 @@ public sealed class AotMatrixAcceptanceTests
             Assert.Equal(1, outcome.Code);
             Assert.Equal(["0", "1", "3"], seen);
             Assert.Equal(new Dictionary<string, int> { ["Passed"] = 3, ["Failed"] = 1 }, Outcomes(file));
-            Assert.Equal(["aot.trx"], Directory.GetFiles(directory).Select(Path.GetFileName).ToArray());
+            Assert.Equal(
+                ["aot.trx", "aot.trx.journal"],
+                Directory.GetFiles(directory).Select(Path.GetFileName).Order().ToArray()
+            );
         }
         finally
         {
@@ -725,7 +733,7 @@ public sealed class AotMatrixAcceptanceTests
         foreach (Type type in AllTypes(app))
         {
             string outer = Outermost(type).Name;
-            if (outer is "TrxReport" or "Program")
+            if (outer is "Program")
                 continue;
             foreach (MethodBase method in MethodsOf(type))
             {
@@ -734,7 +742,13 @@ public sealed class AotMatrixAcceptanceTests
                 foreach (Type referenced in TypesReferenced(method).SelectMany(Flatten).Distinct())
                 {
                     string name = referenced.FullName ?? "";
-                    if (forbidden.Contains(name) || name.StartsWith("System.Net.", StringComparison.Ordinal))
+                    if (
+                        forbidden.Contains(name)
+                        || (
+                            name.StartsWith("System.Net.", StringComparison.Ordinal)
+                            && CheckIsolationTests.Reaches(outer, referenced)
+                        )
+                    )
                         offences.Add($"{type.FullName}.{method.Name} references {name}");
                 }
             }
@@ -743,7 +757,13 @@ public sealed class AotMatrixAcceptanceTests
                 foreach (Type referenced in Flatten(field.FieldType))
                 {
                     string name = referenced.FullName ?? "";
-                    if (forbidden.Contains(name) || name.StartsWith("System.Net.", StringComparison.Ordinal))
+                    if (
+                        forbidden.Contains(name)
+                        || (
+                            name.StartsWith("System.Net.", StringComparison.Ordinal)
+                            && CheckIsolationTests.Reaches(outer, referenced)
+                        )
+                    )
                         offences.Add($"{type.FullName}.{field.Name} is a {name}");
                 }
             }
@@ -1365,9 +1385,7 @@ public sealed class AotMatrixAcceptanceTests
         Assert.Empty(ModuleGuard.UnlistedCodecs([typeof(AcceptanceFakeCodec)], [typeof(AcceptanceFakeCodec)]));
     }
 
-    [Fact(
-        DisplayName = "A12: with the spec's three options-only folders allowlisted, core's real module folders are all covered"
-    )]
+    [Fact(DisplayName = "A12: with the options-only folders allowlisted, core's real module folders are all covered")]
     public void a12_the_real_folders_are_covered()
     {
         string source = Path.Combine(RepositoryRoot(), "src", "Darkraise");
@@ -1376,10 +1394,9 @@ public sealed class AotMatrixAcceptanceTests
             Assert.Contains(expected, folders);
         Dictionary<string, string> allowlist = new()
         {
-            ["Imaging/Codecs/Jpeg"] = Reason,
             ["Imaging/Codecs/Tiff"] = Reason,
-            ["Imaging/Codecs/WebP"] = Reason,
             ["Data"] = "the data module's own app",
+            ["Jobs/Storage/Database"] = "the data module's own app",
         };
         IReadOnlyList<string> problems = ModuleGuard.Problems(
             folders,

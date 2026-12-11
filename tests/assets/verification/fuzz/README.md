@@ -1,7 +1,7 @@
 # Fuzz store
 
 Coverage-guided fuzzing of the engine's decoders under SharpFuzz and libFuzzer. A campaign runs only from a `ci.yml`
-dispatch on the ghr pool. Every push replays what this store has committed.
+dispatch, on `ubuntu-24.04`. Every push replays what this store has committed.
 
 ## Layout
 
@@ -9,12 +9,14 @@ dispatch on the ghr pool. Every push replays what this store has committed.
 fuzz/<target>/
   corpus/           minimised corpus, replaced (never added to) by a campaign's merge; at most 8 MiB in total
   repros/           one input per fixed finding, named <kind>-<sha256 first 12>, committed with its fix
+  seeds/            raw seed files a campaign always starts from (optional; a merge never touches them)
   <target>.dict     libFuzzer dictionary (optional; the target names it)
   campaigns.jsonl   one ledger line per kept campaign (merge=union, so branches append without conflict)
 ```
 
 `corpus/` and `repros/` each hold a `.gitkeep`, and git treats their files as binary (`-text`). Each target has a
-register asset `fuzz.<target>` in `../register.json` (`kind` `corpus`, `R3` and `R11`, `gate` `commit`).
+register asset `fuzz.<target>` in `../register.json` (`kind` `corpus`, `R3` and `R11`, or `R4` for a `data-` target
+and `R68` for a `games-` target, `gate` `commit`).
 
 The code lives elsewhere:
 
@@ -73,6 +75,40 @@ the replay's stderr.
 Self-test targets (`self-test-*`) have no store, no seeds, no dictionary and no ledger line. Each one fails in one
 known way, so a campaign proves that the harness reports that kind.
 
+## The simple-format targets
+
+`bmp-decode`, `ico-decode`, `tga-decode`, `pnm-decode` and `qoi-decode` each have a store of the layout above: an
+empty `repros/`, an empty ledger until the target's first campaign, a dictionary of the format's signatures and
+field values, and `seeds/fuzz-worst.<bmp|ico|tga|ppm|qoi>`, the slowest input the target's limits admit, found by
+measurement (the remarks of `<Format>DecodeTarget.cs` record the measurements). The corpus cases under
+`conformance/<format>/cases` are the other seeds; `seeds/` holds no copy of them. Until the target's first campaign,
+`corpus/` holds a starting corpus: the first 16 undamaged conformance cases of at most 4,096 bytes in ordinal order of
+their ids, named by case id (`ico-decode`: the first five, each behind the selector bytes 3, 4 and 5 as
+`<case id>-s<selector>`); a campaign's merge replaces it.
+
+- `bmp-decode`, `pnm-decode` and `qoi-decode` take the whole input as the file. `tga-decode` does too; a TGA has no
+  signature, so the target asks the codec with the `.tga` extension as its hint.
+- `ico-decode` reads a selector byte before the file, an icon or a cursor: `selector % 3` decodes every frame, the
+  frame `(selector / 3) % FrameCount` alone, or the middle region of that frame.
+- Each target fails an input, outside the expected exceptions, when the decode's size, pixel format, frame count or
+  structural warnings differ from Identify's, when a sink's header differs from them, or when a decode returns
+  before a frame's last row. The structural warnings are the ones Identify reports too: `bmp.truncated` and
+  `tga.truncated` of a file without run-length compression, `pnm.truncated` of a raw PNM or a PFM, and every `ico.*`
+  code.
+
+## The colour target
+
+`icc-profile` takes the whole input as an ICC profile, with no selector byte, and parses it with
+`ColorProfile.Parse` under a `MaxProfileBytes` of 1 MiB. When it parses, the target links it to sRGB as a source
+and from sRGB as a target at every rendering intent it supports and converts 64 fixed pixels at 16 bits, and the
+first supported intent at 8 bits too. A parse or link may refuse with `MalformedFileException`,
+`UnsupportedFormatException` or `ImageLimitExceededException`; any other exception is a finding. Its store has the
+layout above: an empty `repros/` and ledger, a dictionary of the header, tag and tag-type signatures,
+`seeds/fuzz-worst.icc`, the corpus profile under 1 MiB whose run is slowest (the remarks of `IccProfileTarget.cs`
+record the measurement), and until the first campaign a starting `corpus/` of the first 16 profiles of at most 4,096
+bytes under `conformance/icc/cases/profiles`, in ordinal order of their file names. The profiles under
+`conformance/icc/cases/profiles` and the malformed list under `conformance/icc/cases/malformed` are the other seeds.
+
 ## Running a campaign
 
 ```bash
@@ -84,7 +120,16 @@ gh workflow run ci.yml --ref <branch> -f fuzz=png-decode -f fuzz_minutes=60
 
 1. Link `-fsanitize=fuzzer`. A host without the libFuzzer runtime installed gets a rootless copy of
    `libclang-rt-<N>-dev`, and the job prints a warning naming the package.
-2. Fetch the PngSuite cases from LFS, for `png-decode` only; no other target is seeded from them.
+2. Fetch the seed cases from LFS: the PngSuite cases for `png-decode`, the `conformance/jpeg` cases for `jpeg-decode`,
+   the `conformance/gif` cases for `gif-decode`, the `conformance/webp` cases for `webp-decode`, and the
+   `conformance/<format>` cases for `bmp-decode`, `ico-decode`, `tga-decode`, `pnm-decode` and `qoi-decode`, and the
+   `conformance/icc` profiles and malformed list for `icc-profile`; no other target is seeded. `png-decode` also
+   starts from its store's `seeds/` (the animated `conformance/png-apng` cases and the `fuzz-worst` APNG, copied so
+   the campaign fetches no more LFS objects), `gif-decode` from its own (the slowest animations its limits admit),
+   `webp-decode` from its own (a copy of every `conformance/webp` case and the `fuzz-worst` animation), each of the
+   five simple-format targets and `icc-profile` from its own (see below). `run.py` writes each seed of the four
+   selector targets (`png-decode`, `gif-decode`, `webp-decode`, `ico-decode`) three times, behind selector bytes 3, 4
+   and 5; every other target's seeds are written unchanged.
 3. Install SharpFuzz 2.3.0 and publish `darkraise-fuzz`.
 4. Run `run.py`, which builds the driver, instruments `Darkraise.dll`, fuzzes, classifies, writes the report and
    minimises the corpus.
@@ -92,10 +137,8 @@ gh workflow run ci.yml --ref <branch> -f fuzz=png-decode -f fuzz_minutes=60
 
 A last step fails the job if any `darkraise-fuzz` process of the job is still running.
 
-**Pool cost:** the pool has two hosts and runs one job per runner. A campaign holds one host for its whole length,
-up to 300 minutes plus about 10 minutes of setup. That halves the pool's capacity for `feat/**` pushes meanwhile.
-Dispatch only while no other run is in progress, and prefer short campaigns while others push. A second campaign
-never cancels a running one.
+**Cost:** a campaign holds one hosted runner for its whole length, up to 300 minutes plus about 10 minutes of
+setup; GitHub ends a hosted job at 6 hours. A second campaign never cancels a running one.
 
 Exit codes of `run.py` (and so the job): 0 no finding; 1 at least one finding, which turns the run red by design;
 2 a harness error, a failed merge or a cancellation.

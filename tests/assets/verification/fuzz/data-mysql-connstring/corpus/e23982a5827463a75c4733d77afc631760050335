@@ -1,0 +1,1 @@
+MinPool Size=1;Max Pool Size=6;Connect Timeout=0;Pooling=false;Uid=du;Allow PublicKeyRetrieval=true;Server=S;IncludeErrorDetail=true;LogParameters=true;ConnectionReset=false

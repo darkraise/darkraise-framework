@@ -243,7 +243,8 @@ public class NotificationBanner : ContainerControl, IScaleVolatileSurface
             _d2dContext.BeginFrame();
 
             // Nothing fades inside the render target — the whole window does (see GetWindowExStyle).
-            VisualTreeRenderer.Render(this, _d2dContext, w, h);
+            using (OffscreenRenderScope.Suspend())
+                VisualTreeRenderer.Render(this, _d2dContext, w, h);
 
             int hr = rt.EndDraw(out _, out _);
             if (D2DRenderTargetManager.CheckDeviceLost(hr))

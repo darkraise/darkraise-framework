@@ -10,13 +10,14 @@
     <UseMicrosoftTestingPlatformRunner>true</UseMicrosoftTestingPlatformRunner>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <AnalysisLevel>latest-recommended</AnalysisLevel>
-    <!-- CA1707: xUnit's Method_Scenario_Result names; CA1861: literal arrays in assertions. -->
-    <NoWarn>$(NoWarn);CA1707;CA1861</NoWarn>
+    <!-- CA1707: xUnit's Method_Scenario_Result names; CA1861: literal arrays in assertions; DRDATA001: the experimental data module. -->
+    <NoWarn>$(NoWarn);CA1707;CA1861;DRDATA001</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
     <PackageReference Include="xunit.v3" Version="$(XunitV3Version)" />
     <PackageReference Include="Microsoft.Testing.Extensions.TrxReport" Version="$(TestingPlatformVersion)" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="$(RoslynTestVersion)" />
   </ItemGroup>
 
   <ItemGroup>
@@ -25,17 +26,33 @@
 
   <ItemGroup>
     <ProjectReference Include="../../src/Darkraise/Darkraise.csproj" />
-    <ProjectReference Include="../Darkraise.Tests.AskpassHost/Darkraise.Tests.AskpassHost.csproj" />
+    <ProjectReference Include="../../src/Darkraise.Api/Darkraise.Api.csproj" />
+    <ProjectReference Include="../../src/Darkraise.Testing/Darkraise.Testing.csproj" />
+    <ProjectReference Include="../../src/Darkraise.Testing.Generators/Darkraise.Testing.Generators.csproj" />
+    <ProjectReference Include="../../src/Darkraise.Testing.Platform/Darkraise.Testing.Platform.csproj" />
+    <ProjectReference Include="../Darkraise.Testing.Fixture/Darkraise.Testing.Fixture.csproj" />
+    <!-- Built, never referenced: the adapter's tests start darkraise-testing-platform-fixture as a process. -->
+    <ProjectReference Include="../Darkraise.Testing.Platform.Fixture/Darkraise.Testing.Platform.Fixture.csproj" ReferenceOutputAssembly="false" />
+    <!-- Built, never referenced: the testing framework's acceptance tests start darkraise-core-tests as a process. -->
+    <ProjectReference Include="../Darkraise.Core.Tests/Darkraise.Core.Tests.csproj" ReferenceOutputAssembly="false" />
+    <!-- Built, never referenced: the porting guide's guard reads darkraise-data-sample's metadata and runs it as a process. -->
+    <ProjectReference Include="../../samples/Darkraise.Data.Sample/Darkraise.Data.Sample.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../Darkraise.Benchmarks/Darkraise.Benchmarks.csproj" />
     <ProjectReference Include="../Darkraise.AotTests/Darkraise.AotTests.csproj" />
     <ProjectReference Include="../Darkraise.Imaging.Testing/Darkraise.Imaging.Testing.csproj" />
     <ProjectReference Include="../Darkraise.Data.Testing/Darkraise.Data.Testing.csproj" />
     <ProjectReference Include="../Darkraise.Data.AotTests/Darkraise.Data.AotTests.csproj" />
   </ItemGroup>
+  <!-- Files of the framework host that tests here still use. -->
+  <ItemGroup>
+    <Compile Include="../Darkraise.Core.Tests/ManualClock.cs" Link="ManualClock.cs" />
+    <Compile Include="../Darkraise.Core.Tests/Games/SpaceRanger/Quests/QuestFixtures.cs" Link="Games/SpaceRanger/Quests/QuestFixtures.cs" />
+  </ItemGroup>
 
   <ItemGroup>
-    <EmbeddedResource Include="Games/SpaceRanger/Quests/Fixtures/*.qmm" LogicalName="Darkraise.Tests.Quests.%(Filename)%(Extension)" />
-    <EmbeddedResource Include="Games/SpaceRanger/Quests/Fixtures/*.qm" LogicalName="Darkraise.Tests.Quests.%(Filename)%(Extension)" />
+    <!-- QuestModelCopyTests, which stays here, reads the quest fixtures of the framework host. -->
+    <EmbeddedResource Include="../Darkraise.Core.Tests/Games/SpaceRanger/Quests/Fixtures/*.qmm" LogicalName="Darkraise.Tests.Quests.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../Darkraise.Core.Tests/Games/SpaceRanger/Quests/Fixtures/*.qm" LogicalName="Darkraise.Tests.Quests.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Games/DontStarve/Anim/Fixtures/*.json" LogicalName="Darkraise.Tests.DstAnim.%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

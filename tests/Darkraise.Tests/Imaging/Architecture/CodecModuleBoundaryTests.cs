@@ -126,6 +126,7 @@ public sealed class CodecModuleBoundaryTests
             outermost = declaring;
         return type == typeof(SizeI)
             || type == typeof(RectI)
+            || type == typeof(PointI)
             || typeof(FileFormatException).IsAssignableFrom(type)
             || outermost.IsDefined(typeof(CompilerGeneratedAttribute), inherit: false);
     }

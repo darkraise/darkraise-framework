@@ -3,6 +3,7 @@ using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.Gif;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Testing;
+using Darkraise.IO;
 using Xunit;
 using PixelBuffer = Darkraise.Imaging.Pixels.PixelBuffer;
 using SizeI = Darkraise.Imaging.Primitives.SizeI;
@@ -29,7 +30,7 @@ public sealed class GifCodecTests
         Codec.Encode(
             buffers.Select((b, i) => new EncodeFrame(b, delays[i])),
             output,
-            new GifEncoderOptions { LoopForever = loopForever },
+            new GifEncoderOptions { LoopCount = loopForever ? 0 : 1 },
             CancellationToken.None
         );
 
@@ -47,7 +48,7 @@ public sealed class GifCodecTests
     // The oracle is the quantiser itself: each pixel reads back as its palette entry, a transparent one by alpha 0.
     private static void AssertQuantised(byte[] source, SizeI size, byte[] decoded)
     {
-        GifIndexed indexed = GifQuantizer.Quantize(source, size, dither: false);
+        GifIndexedFrame indexed = GifPaletteBuilderTests.BuildWhole(source, size, PaletteDither.None);
         for (int p = 0; p < size.Width * size.Height; p++)
         {
             int index = indexed.Indices[p];
@@ -56,13 +57,7 @@ public sealed class GifCodecTests
                 Assert.Equal(0, decoded[(p * 4) + 3]);
                 continue;
             }
-            byte[] expected =
-            [
-                indexed.PaletteRgb[(index * 3) + 2],
-                indexed.PaletteRgb[(index * 3) + 1],
-                indexed.PaletteRgb[index * 3],
-                255,
-            ];
+            byte[] expected = [indexed.Table[(index * 3) + 2], indexed.Table[(index * 3) + 1], indexed.Table[index * 3], 255];
             Assert.Equal(expected, decoded[(p * 4)..((p * 4) + 4)]);
         }
     }
@@ -80,12 +75,12 @@ public sealed class GifCodecTests
     [Fact]
     public void Encode_RefusesOtherFormats()
     {
-        using PixelBuffer rgba = PixelBuffer.Allocate(W, H, PixelFormat.Rgba8);
+        using PixelBuffer rgb = PixelBuffer.Allocate(W, H, PixelFormat.Rgb8);
 
         var ex = Assert.Throws<ArgumentException>(() =>
-            Codec.Encode([new EncodeFrame(rgba)], new MemoryStream(), new GifEncoderOptions(), CancellationToken.None)
+            Codec.Encode([new EncodeFrame(rgb)], new MemoryStream(), new GifEncoderOptions(), CancellationToken.None)
         );
-        Assert.Contains("Bgra8", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("Bgra8 or Rgba8", ex.Message, StringComparison.Ordinal);
     }
 
     internal static byte[] Bgra(int w, int h, Func<int, int, (byte B, byte G, byte R, byte A)> pixel)
@@ -134,7 +129,11 @@ public sealed class GifCodecTests
                 TimeSpan.FromMilliseconds(f.DelayCs * 10)
             )),
             output,
-            new GifEncoderOptions { LoopForever = loopForever, Dither = dither },
+            new GifEncoderOptions
+            {
+                LoopCount = loopForever ? 0 : 1,
+                Dither = dither ? PaletteDither.FloydSteinberg : PaletteDither.None,
+            },
             CancellationToken.None
         );
         return output.ToArray();
@@ -162,18 +161,32 @@ public sealed class GifCodecTests
         Assert.Equal(Expected(second), image.Frames[1].BgraStraight);
     }
 
-    [Fact]
-    public void LoopForever_WritesANetscapeBlockWithCountZero_AndOnceWritesNone()
+    // Decision 8: LoopCount counts plays (0 forever); the NETSCAPE2.0 field counts repeats (0 forever).
+    [Theory]
+    [InlineData(1, null)]
+    [InlineData(0, 0)]
+    [InlineData(3, 2)]
+    [InlineData(65_536, 65_535)]
+    public void LoopCount_writes_the_netscape_count(int loopCount, int? netscapeCount)
     {
         byte[] pixels = Bgra(2, 2, (x, y) => Colour(x + y));
+        using var output = new MemoryStream();
+        Codec.Encode(
+            [
+                new EncodeFrame(PixelBuffer.Wrap(pixels, 2, 2, PixelFormat.Bgra8, 8), TimeSpan.FromMilliseconds(50)),
+                new EncodeFrame(PixelBuffer.Wrap(pixels, 2, 2, PixelFormat.Bgra8, 8), TimeSpan.FromMilliseconds(50)),
+            ],
+            output,
+            new GifEncoderOptions { LoopCount = loopCount },
+            CancellationToken.None
+        );
+        byte[] file = output.ToArray();
 
-        byte[] forever = Write(new SizeI(2, 2), true, false, (pixels, 5));
-        byte[] once = Write(new SizeI(2, 2), false, false, (pixels, 5));
-
-        Assert.Equal(0, GifTestReader.Read(forever).LoopCount);
-        Assert.Contains("NETSCAPE2.0", Encoding.ASCII.GetString(forever), StringComparison.Ordinal);
-        Assert.Null(GifTestReader.Read(once).LoopCount);
-        Assert.DoesNotContain("NETSCAPE", Encoding.ASCII.GetString(once), StringComparison.Ordinal);
+        Assert.Equal(netscapeCount, GifTestReader.Read(file).LoopCount);
+        Assert.Equal(netscapeCount is not null, Encoding.ASCII.GetString(file).Contains("NETSCAPE2.0", StringComparison.Ordinal));
+        using var source = ByteSource.FromMemory(file);
+        ImageInfo info = Codec.Identify(source, DecodeLimits.Default, CancellationToken.None);
+        Assert.Equal(loopCount, info.Animation!.LoopCount);
     }
 
     [Fact]
@@ -260,6 +273,24 @@ public sealed class GifCodecTests
                 CancellationToken.None
             )
         );
+    }
+
+    // Decision 9: the delay is truncated to whole centiseconds, so 59 ms writes 5 and 655,359 ms the largest, 65,535.
+    [Theory]
+    [InlineData(59, 5)]
+    [InlineData(5, 0)]
+    [InlineData(655_359, 65_535)]
+    public void Encode_TruncatesTheDelayToWholeCentiseconds(int milliseconds, int centiseconds)
+    {
+        using var output = new MemoryStream();
+        Codec.Encode(
+            [FrameOf(1, 1, TimeSpan.FromMilliseconds(milliseconds)), FrameOf(1, 1, TimeSpan.FromMilliseconds(milliseconds))],
+            output,
+            new GifEncoderOptions(),
+            CancellationToken.None
+        );
+
+        Assert.All(GifTestReader.Read(output.ToArray()).Frames, f => Assert.Equal(centiseconds, f.DelayCs));
     }
 
     [Fact]

@@ -1,8 +1,8 @@
 using System.ComponentModel;
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
-using Darkraise.Extensions;
 using Darkraise.Win32UI.AutomationApp.Attributes;
+using Darkraise.Win32UI.Mvvm;
 
 namespace Darkraise.Win32UI.AutomationApp.Script;
 

@@ -1,0 +1,41 @@
+{
+  "set": "commit",
+  "byteCap": 2097152,
+  "excluded": [],
+  "sources": [
+    {
+      "name": "libpng",
+      "kind": "library",
+      "url": "https://download.sourceforge.net/libpng/libpng-1.6.48.tar.xz",
+      "mirror": "https://master.dl.sourceforge.net/project/libpng/libpng16/1.6.48/libpng-1.6.48.tar.xz?viasf=1",
+      "sha256": "46fd06ff37db1db64c0dc288d78a3f5efd23ad9ac41561193f983e20937ece03",
+      "size": 1054968,
+      "version": "1.6.48",
+      "origin": "libpng 1.6.48 release source archive",
+      "licence": "libpng-2.0"
+    },
+    {
+      "name": "apng-patch",
+      "kind": "patch",
+      "url": "https://downloads.sourceforge.net/project/apng/libpng/libpng16/libpng-1.6.48-apng.patch.gz",
+      "mirror": "https://master.dl.sourceforge.net/project/apng/libpng/libpng16/libpng-1.6.48-apng.patch.gz?viasf=1",
+      "sha256": "d4f4a64c480ba4185718fbbd8d9d27139f5be868335b7898a358b881d7d503f9",
+      "size": 10352,
+      "version": "1.6.48 (2025-05-04)",
+      "origin": "APNG patch for libpng 1.6.48, SourceForge project apng, files/libpng/libpng16 (applied with patch -p0)",
+      "licence": "libpng-2.0"
+    },
+    {
+      "name": "apngdis",
+      "kind": "archive",
+      "url": "https://downloads.sourceforge.net/project/apngdis/2.9/apngdis-2.9-src.zip",
+      "mirror": "https://master.dl.sourceforge.net/project/apngdis/2.9/apngdis-2.9-src.zip?viasf=1",
+      "sha256": "9d20082e770ab94b28ff5b989c5d8b7e723a23e32bc804e1638953bf5ba943f2",
+      "size": 470989,
+      "version": "2.9",
+      "origin": "APNG Disassembler 2.9 source, Max Stepin; only apngdis.cpp is built, against the patched libpng above instead of its bundled copies of libpng and zlib",
+      "licence": "Zlib",
+      "member": "apngdis.cpp"
+    }
+  ]
+}

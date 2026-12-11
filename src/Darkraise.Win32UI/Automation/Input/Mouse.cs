@@ -80,6 +80,7 @@ public static class Mouse
     public static void Move(int x, int y, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        InputSink.ThrowIfRefused();
         var speed = AutomationSettings.Mouse.MoveSpeed;
         if (speed <= 0)
         {
@@ -246,6 +247,7 @@ public static class Mouse
 
     static void SendMouseEvent(uint flags, uint data)
     {
+        InputSink.ThrowIfRefused();
         var input = new INPUT
         {
             Type = NativeConstants.INPUT_MOUSE,

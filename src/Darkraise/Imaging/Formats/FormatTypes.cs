@@ -8,6 +8,8 @@ public enum MetadataPolicy
 {
     Preserve,
     StripAll,
+    StripLocation,
+    CopyrightOnly,
 }
 
 public readonly record struct SaveResult(long BytesWritten, int TilesWritten, bool WasIncremental);

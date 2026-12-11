@@ -508,7 +508,12 @@ public static class SpineExport
                 path = FormattableString.Invariant($"{stem}_{n}");
             using var png = new MemoryStream();
             using (var buffer = PixelBuffer.Wrap(bgra, image.Width, image.Height, PixelFormat.Bgra8, image.Width * 4))
-                new PngCodec().Encode([new EncodeFrame(buffer)], png, new PngEncoderOptions(), ct);
+                new PngCodec().Encode(
+                    [new EncodeFrame(buffer)],
+                    png,
+                    new PngEncoderOptions { ColorType = PngColorType.Rgba, BitDepth = 8 },
+                    ct
+                );
             using (var file = sink.Create($"images/{path}.png"))
                 png.WriteTo(file);
             Written++;

@@ -25,4 +25,16 @@ public sealed record JpegEncoderOptions : EncoderOptions
 
     /// <summary>The chroma subsampling; <see cref="ChromaSubsampling.Y420"/> by default.</summary>
     public ChromaSubsampling Subsampling { get; init; } = ChromaSubsampling.Y420;
+
+    /// <summary>
+    /// Whether to write Huffman tables computed for this image (libjpeg's <c>optimize_coding</c>) instead of the standard
+    /// tables; a smaller file for a second pass over the coefficients. False by default.
+    /// </summary>
+    public bool OptimizeHuffman { get; init; }
+
+    /// <summary>
+    /// Whether to write a progressive JPEG with libjpeg's <c>jpeg_simple_progression</c> scan script. A progressive file
+    /// always carries Huffman tables computed for the image, whatever <see cref="OptimizeHuffman"/> says. False by default.
+    /// </summary>
+    public bool Progressive { get; init; }
 }

@@ -55,8 +55,7 @@ public class DarkraiseApplication : Application
         {
             try
             {
-                var appSettings = Container.GetService<IApplicationSettings>();
-                appSettings?.Save();
+                Container.GetService<SettingsStore>()?.Save();
                 SaveConfiguration();
             }
             catch { }

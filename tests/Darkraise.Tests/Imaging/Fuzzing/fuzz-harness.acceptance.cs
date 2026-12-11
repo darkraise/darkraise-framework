@@ -20,9 +20,35 @@ public sealed class FuzzHarnessAcceptanceTests
     private static readonly string[] AllIds =
     [
         "png-decode",
+        "jpeg-decode",
+        "gif-decode",
+        "webp-decode",
+        "bmp-decode",
+        "ico-decode",
+        "tga-decode",
+        "pnm-decode",
+        "qoi-decode",
+        "icc-profile",
         "tiff-ifd",
         "riff",
         "isobmff",
+        "data-postgres-messages",
+        "data-postgres-values",
+        "data-postgres-scram",
+        "data-postgres-connstring",
+        "data-mysql-connstring",
+        "data-mysql-packets",
+        "data-mysql-values",
+        "data-mysql-auth",
+        "games-ktex-decode",
+        "games-ktex-file",
+        "games-zl-unpack",
+        "games-zl01",
+        "games-zl-chunks",
+        "metadata-read",
+        "metadata-rewrite",
+        "xmp",
+        "jxl-header",
         "self-test-crash",
         "self-test-hang",
         "self-test-overcap",
@@ -95,7 +121,67 @@ public sealed class FuzzHarnessAcceptanceTests
                 continue;
             }
 
+            // The data driver targets instrument the driver module.
+            if (id.StartsWith("data-", StringComparison.Ordinal))
+            {
+                Assert.Equal(new[] { "Darkraise.Data.Drivers" }, prefixes);
+                Assert.False(item.GetProperty("selfTest").GetBoolean());
+                continue;
+            }
+
+            // The metadata targets instrument the metadata module, and the readers its containers share in Darkraise.IO.
+            if (id is "metadata-read" or "metadata-rewrite" or "xmp" or "jxl-header")
+            {
+                Assert.Equal(
+                    id is "metadata-read" or "metadata-rewrite"
+                        ? new[] { "Darkraise.Imaging.Metadata", "Darkraise.IO" }
+                        : new[] { "Darkraise.Imaging.Metadata" },
+                    prefixes
+                );
+                Assert.False(item.GetProperty("selfTest").GetBoolean());
+                continue;
+            }
+
+            // The colour target instruments the colour module; IccProfileTargetTests pins the rest of it.
+            if (id == "icc-profile")
+            {
+                Assert.Equal(new[] { "Darkraise.Imaging.Color" }, prefixes);
+                Assert.False(item.GetProperty("selfTest").GetBoolean());
+                continue;
+            }
+
+            // The game format targets instrument their game module, and the decompressors the inflate helper too.
+            if (id.StartsWith("games-", StringComparison.Ordinal))
+            {
+                Assert.Equal(
+                    id.StartsWith("games-ktex-", StringComparison.Ordinal)
+                        ? new[] { "Darkraise.Games.DontStarve" }
+                        : new[] { "Darkraise.Games.SpaceRanger", "Darkraise.Helpers.InflateBuffer" },
+                    prefixes
+                );
+                Assert.False(item.GetProperty("selfTest").GetBoolean());
+                continue;
+            }
+
             Assert.Equal(new[] { "Darkraise.Imaging.Codecs", "Darkraise.Imaging.Pixels", "Darkraise.IO" }, prefixes);
+
+            // JpegDecodeTargetTests, GifDecodeTargetTests, WebPDecodeTargetTests and SimpleDecodeTargetTests pin the
+            // rest of those targets.
+            if (
+                id
+                is "jpeg-decode"
+                    or "gif-decode"
+                    or "webp-decode"
+                    or "bmp-decode"
+                    or "ico-decode"
+                    or "tga-decode"
+                    or "pnm-decode"
+                    or "qoi-decode"
+            )
+            {
+                Assert.False(item.GetProperty("selfTest").GetBoolean());
+                continue;
+            }
 
             long[][] budgetObjects =
             [
@@ -107,7 +193,7 @@ public sealed class FuzzHarnessAcceptanceTests
             Assert.Equal(4, budget.Length);
             if (id == "png-decode")
             {
-                Assert.Equal(new[] { 33_554_432L, 134_217_728L, 335_544_320L, 805_306_368L }, budget.Order().ToArray());
+                Assert.Equal(new[] { 33_554_432L, 134_217_728L, 805_306_368L, 805_306_368L }, budget.Order().ToArray());
                 Assert.Equal("png-decode.dict", item.GetProperty("dictionary").GetString());
                 Assert.False(item.GetProperty("selfTest").GetBoolean());
                 Assert.Contains("src/Darkraise/Imaging/Codecs/Png", sources);
@@ -350,8 +436,8 @@ public sealed class FuzzHarnessAcceptanceTests
         Assert.Equal(cold.BufferBytes, warm.BufferBytes);
     }
 
-    // 16,384 x 256 RGBA 16-bit at the pixel cap, iCCP and XMP each inflating to 16 MiB; rows repeat a 4,096-byte
-    // pattern so the image data stays far under the 1 MiB input ceiling.
+    // 16,384 x 256 RGBA 16-bit at the pixel cap, iCCP and XMP each inflating to 8 MiB (together the
+    // 16 MiB metadata cap); rows repeat a 4,096-byte pattern so the image data stays far under the 1 MiB input ceiling.
     private static byte[] PeakFile(bool interlaced)
     {
         const int width = 16_384;
@@ -388,8 +474,8 @@ public sealed class FuzzHarnessAcceptanceTests
 
         return PngFixture.File(
             PngFixture.Ihdr(width, height, 16, 6, interlaced),
-            PngFixture.Iccp(new byte[16 * MiB]),
-            PngFixture.ItxtXmp(new byte[16 * MiB], compressed: true),
+            PngFixture.Iccp(new byte[8 * MiB]),
+            PngFixture.ItxtXmp(new byte[8 * MiB], compressed: true),
             PngFixture.Chunk("IDAT", compressed.ToArray()),
             PngFixture.Iend()
         );

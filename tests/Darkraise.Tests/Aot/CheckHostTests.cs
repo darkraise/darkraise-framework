@@ -1,5 +1,6 @@
 using System.Xml.Linq;
 using Darkraise.AotTests;
+using Darkraise.Testing.Running;
 
 namespace Darkraise.Tests.Aot;
 
@@ -104,28 +105,119 @@ public sealed class CheckHostTests : IDisposable
     }
 
     [Fact]
-    public void The_results_file_is_rewritten_after_every_check_and_a_later_failure_exits_1()
+    public void A_journal_line_follows_every_check_and_the_results_file_is_written_once()
     {
-        string directory = Path.Combine(_temp, "out");
-        string results = Path.Combine(directory, "aot.trx");
-        int seen = -1;
-        Check reads = new("Fake/C", "reads", _ => seen = XDocument.Load(results).Descendants().Count(IsResult));
-        Check breaks = new(
+        string results = Path.Combine(_temp, "out", "aot.trx");
+        string? journal = null;
+        bool resultsExisted = true;
+        Check reads = new(
             "Fake/C",
-            "breaks",
+            "reads",
             _ =>
             {
-                Directory.Delete(directory, recursive: true);
-                File.WriteAllText(directory, "x");
+                journal = ReadShared(results + ".journal");
+                resultsExisted = File.Exists(results);
             }
         );
 
-        (int exit, string output, string error) = Run(["--results", results], [Passes, reads, breaks, Passes]);
+        (int exit, _, _) = Run(["--results", results], [Passes, Fails, reads]);
 
-        Assert.Equal(1, seen);
+        Assert.NotNull(journal);
+        Assert.EndsWith("\n", journal, StringComparison.Ordinal);
+        string[][] ends =
+        [
+            .. journal
+                .Split('\n')
+                .Where(line => line.StartsWith("end\t", StringComparison.Ordinal))
+                .Select(line => line.Split('\t')),
+        ];
+        Assert.Equal(2, ends.Length);
+        Assert.Equal(["end", "Fake/A passes", "Passed"], ends[0][..3]);
+        Assert.Equal(["end", "Fake/A fails", "Failed"], ends[1][..3]);
+        Assert.All(ends, fields => Assert.Equal(6, fields.Length));
+        Assert.False(resultsExisted);
         Assert.Equal(1, exit);
-        Assert.Single(error.Split('\n'), line => line.StartsWith("darkraise-aot: cannot write ", StringComparison.Ordinal));
-        Assert.Equal("result: 4 passed, 0 failed", LastLine(output));
+        Assert.Equal(3, XDocument.Load(results).Descendants().Count(IsResult));
+    }
+
+    [Fact]
+    public async Task A_torn_run_rebuilds_through_a_framework_host()
+    {
+        string results = Path.Combine(_temp, "aot.trx");
+        string torn = Path.Combine(_temp, "torn.journal");
+        string rebuilt = Path.Combine(_temp, "rebuilt.trx");
+        Check copies = new("Fake/C", "copies", _ => File.WriteAllText(torn, ReadShared(results + ".journal")));
+        Check later = new("Fake/C", "later", _ => { });
+
+        Run(["--results", results], [Passes, copies, later]);
+        Assert.Equal("start\tFake/C copies", File.ReadAllText(torn).TrimEnd('\n').Split('\n')[^1]);
+
+        using StringWriter output = new();
+        using StringWriter error = new();
+        int code = await TestHost.RunAsync(
+            ["--report-from", torn, "--results", rebuilt],
+            [],
+            output,
+            error,
+            TimeProvider.System,
+            CancellationToken.None
+        );
+
+        Assert.Equal(1, code);
+        Dictionary<string, string> outcomes = XDocument
+            .Load(rebuilt)
+            .Descendants()
+            .Where(IsResult)
+            .ToDictionary(r => (string)r.Attribute("testName")!, r => (string)r.Attribute("outcome")!);
+        Assert.Equal(
+            new Dictionary<string, string>
+            {
+                ["Fake/A passes"] = "Passed",
+                ["Fake/C copies"] = "Failed",
+                ["Fake/C later"] = "NotExecuted",
+            },
+            outcomes
+        );
+    }
+
+    [Fact]
+    public void A_cancelled_run_returns_1_with_the_later_checks_not_run()
+    {
+        using CancellationTokenSource cancel = new();
+        bool laterRan = false;
+        Check cancels = new("Fake/D", "cancels", _ => cancel.Cancel());
+        Check later = new("Fake/D", "later", _ => laterRan = true);
+
+        (int exit, string output, _) = Run([], [Passes, cancels, later], cancel.Token);
+
+        Assert.Equal(1, exit);
+        Assert.False(laterRan);
+        Assert.Equal("result: 2 passed, 0 failed, 1 not run", LastLine(output));
+    }
+
+    [Fact]
+    public void The_app_registers_no_signal_handler()
+    {
+        string app = Path.Combine(RepositoryRoot(), "tests", "Darkraise.AotTests");
+        string[] sources =
+        [
+            .. Directory
+                .EnumerateFiles(app, "*.cs", SearchOption.AllDirectories)
+                .Where(f => Path.GetRelativePath(app, f).Split(Path.DirectorySeparatorChar)[0] is not ("bin" or "obj")),
+        ];
+
+        Assert.NotEmpty(sources);
+        Assert.DoesNotContain(
+            sources,
+            f => File.ReadAllText(f) is var text && (text.Contains("PosixSignalRegistration") || text.Contains("CancelKeyPress"))
+        );
+    }
+
+    private static string ReadShared(string path)
+    {
+        using FileStream stream = new(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+        using StreamReader reader = new(stream);
+        return reader.ReadToEnd();
     }
 
     private static bool IsResult(XElement element) => element.Name.LocalName == "UnitTestResult";
@@ -145,13 +237,25 @@ public sealed class CheckHostTests : IDisposable
         Assert.StartsWith("darkraise-aot: cannot write ", lines[0], StringComparison.Ordinal);
     }
 
-    private static (int Exit, string Output, string Error) Run(string[] arguments, IReadOnlyList<Check> checks)
+    private static (int Exit, string Output, string Error) Run(
+        string[] arguments,
+        IReadOnlyList<Check> checks,
+        CancellationToken cancellationToken = default
+    )
     {
         DateTimeOffset origin = new(2026, 11, 29, 12, 0, 0, TimeSpan.Zero);
         int readings = 0;
         using StringWriter output = new();
         using StringWriter error = new();
-        int exit = CheckHost.Run(arguments, checks, Linux, output, error, () => origin.AddSeconds(0.25 * readings++));
+        int exit = CheckHost.Run(
+            arguments,
+            checks,
+            Linux,
+            output,
+            error,
+            () => origin.AddSeconds(0.25 * readings++),
+            cancellationToken
+        );
         return (exit, output.ToString(), error.ToString());
     }
 

@@ -17,8 +17,5 @@ internal static class NearNeighbours
 
     internal static object? CreateDelegate(MethodInfo method) => method.CreateDelegate<Func<string, string?>>();
 
-    internal static object? ConstructorInvokerInvoke(ConstructorInfo constructor) =>
-        ConstructorInvoker.Create(constructor).Invoke();
-
     internal static object? ObjectGetType() => new object().GetType();
 }

@@ -17,7 +17,7 @@ public static class KtexBlockPatch
             throw new ArgumentException($"Level 0 is {w} x {h}; got {newLevel0.Length} bytes.", nameof(newLevel0));
         int bs = format switch
         {
-            KtexPixelFormat.Dxt1 or KtexPixelFormat.Dxt5 => 4,
+            KtexPixelFormat.Dxt1 or KtexPixelFormat.Dxt3 or KtexPixelFormat.Dxt5 => 4,
             KtexPixelFormat.Rgba or KtexPixelFormat.Rgb => 1,
             _ => throw new NotSupportedException($"KTEX pixel format {format} cannot be patched."),
         };
@@ -87,13 +87,12 @@ public static class KtexBlockPatch
             h = m0.Height;
         if (newLevel0.Length != w * h * 4)
             throw new ArgumentException($"Level 0 is {w} x {h}; got {newLevel0.Length} bytes.", nameof(newLevel0));
-        if (format is not (KtexPixelFormat.Dxt1 or KtexPixelFormat.Dxt5) || !IsPow2(w) || !IsPow2(h) || w < 4 || h < 4)
+        if (!IsBlockFormat(format) || !IsPow2(w) || !IsPow2(h) || w < 4 || h < 4)
         {
             changedBlocks = null;
             return Apply(original, newLevel0);
         }
-        bool dxt1 = format == KtexPixelFormat.Dxt1;
-        int unit = dxt1 ? 8 : 16,
+        int unit = BlockBytes(format),
             bw = w / 4,
             bh = h / 4;
         if (m0.Data.Length < bw * bh * unit)
@@ -121,20 +120,14 @@ public static class KtexBlockPatch
                     continue;
                 seen[b] = true;
                 var src = m0.Data.AsSpan(b * unit, unit);
-                if (dxt1)
-                    BlockCompression.DecodeBc1Block(src, oldBlock);
-                else
-                    BlockCompression.DecodeBc3Block(src, oldBlock);
+                DecodeBlock(format, src, oldBlock);
                 for (int py = 0; py < 4; py++)
                     newLevel0.AsSpan(((h - 1 - (by * 4 + py)) * w + bx * 4) * 4, 16).CopyTo(newBlock.Slice(py * 16, 16));
                 if (oldBlock.SequenceEqual(newBlock))
                     continue;
                 changed.Add(b);
                 var dst = data0.AsSpan(b * unit, unit);
-                if (dxt1)
-                    BlockCompression.EncodeBc1Block(newBlock, dst);
-                else
-                    BlockCompression.EncodeBc3Block(newBlock, dst);
+                EncodeBlock(format, newBlock, dst);
             }
         }
         changed.Sort();
@@ -164,10 +157,7 @@ public static class KtexBlockPatch
                 foreach (int b in BlocksAbove(changed, bw, l, lbw))
                 {
                     var dst = data.AsSpan(b * unit, unit);
-                    if (dxt1)
-                        BlockCompression.EncodeBc1Block(level, lw, lh, b % lbw, b / lbw, dst);
-                    else
-                        BlockCompression.EncodeBc3Block(level, lw, lh, b % lbw, b / lbw, dst);
+                    EncodeBlock(format, level, lw, lh, b % lbw, b / lbw, dst);
                 }
             }
             result.Mips.Add(new KtexMip(lw, lh, m.Pitch, data));
@@ -187,34 +177,65 @@ public static class KtexBlockPatch
 
     /// <summary>Decodes the given level-0 blocks (stored indices, as <see cref="Apply(KtexFile, byte[], IReadOnlyList{AtlasRect}, out int[])"/>
     /// reports them) of a power-of-two DXT page into <paramref name="topDownLevel0"/>, the page's level 0 as
-    /// <see cref="KtexFile.Decode"/> returns it with premultiplied alpha.</summary>
+    /// <see cref="KtexFile.Decode(int, KtexAlpha)"/> returns it with premultiplied alpha.</summary>
     public static void DecodeBlocks(KtexFile file, IEnumerable<int> blocks, byte[] topDownLevel0)
     {
         var m0 = file.Mips[0];
         int w = m0.Width,
             h = m0.Height,
             bw = w / 4;
-        bool dxt1 = file.Format == KtexPixelFormat.Dxt1;
-        if (file.Format is not (KtexPixelFormat.Dxt1 or KtexPixelFormat.Dxt5) || w % 4 != 0 || h % 4 != 0)
+        if (!IsBlockFormat(file.Format) || w % 4 != 0 || h % 4 != 0)
             throw new NotSupportedException(
                 $"Only DXT pages with sides a multiple of 4 decode by block; this one is {file.Format} {w} x {h}."
             );
         if (topDownLevel0.Length != w * h * 4)
             throw new ArgumentException($"Level 0 is {w} x {h}; got {topDownLevel0.Length} bytes.", nameof(topDownLevel0));
-        int unit = dxt1 ? 8 : 16;
+        int unit = BlockBytes(file.Format);
         Span<byte> block = stackalloc byte[64];
         foreach (int b in blocks)
         {
             var src = m0.Data.AsSpan(b * unit, unit);
-            if (dxt1)
-                BlockCompression.DecodeBc1Block(src, block);
-            else
-                BlockCompression.DecodeBc3Block(src, block);
+            DecodeBlock(file.Format, src, block);
             int bx = b % bw,
                 by = b / bw;
             for (int py = 0; py < 4; py++)
                 block.Slice(py * 16, 16).CopyTo(topDownLevel0.AsSpan(((h - 1 - (by * 4 + py)) * w + bx * 4) * 4, 16));
         }
+    }
+
+    private static bool IsBlockFormat(KtexPixelFormat format) =>
+        format is KtexPixelFormat.Dxt1 or KtexPixelFormat.Dxt3 or KtexPixelFormat.Dxt5;
+
+    private static int BlockBytes(KtexPixelFormat format) => format == KtexPixelFormat.Dxt1 ? 8 : 16;
+
+    private static void DecodeBlock(KtexPixelFormat format, ReadOnlySpan<byte> src, Span<byte> rgba64)
+    {
+        if (format == KtexPixelFormat.Dxt1)
+            BlockCompression.DecodeBc1Block(src, rgba64);
+        else if (format == KtexPixelFormat.Dxt3)
+            BlockCompression.DecodeBc2Block(src, rgba64);
+        else
+            BlockCompression.DecodeBc3Block(src, rgba64);
+    }
+
+    private static void EncodeBlock(KtexPixelFormat format, ReadOnlySpan<byte> block64, Span<byte> dst)
+    {
+        if (format == KtexPixelFormat.Dxt1)
+            BlockCompression.EncodeBc1Block(block64, dst);
+        else if (format == KtexPixelFormat.Dxt3)
+            BlockCompression.EncodeBc2Block(block64, dst);
+        else
+            BlockCompression.EncodeBc3Block(block64, dst);
+    }
+
+    private static void EncodeBlock(KtexPixelFormat format, byte[] rgba, int width, int height, int gx, int gy, Span<byte> dst)
+    {
+        if (format == KtexPixelFormat.Dxt1)
+            BlockCompression.EncodeBc1Block(rgba, width, height, gx, gy, dst);
+        else if (format == KtexPixelFormat.Dxt3)
+            BlockCompression.EncodeBc2Block(rgba, width, height, gx, gy, dst);
+        else
+            BlockCompression.EncodeBc3Block(rgba, width, height, gx, gy, dst);
     }
 
     private static byte[] PatchLevel(
@@ -232,7 +253,7 @@ public static class KtexBlockPatch
         {
             int bw = (lw + 3) / 4,
                 bh = (lh + 3) / 4,
-                unit = format == KtexPixelFormat.Dxt1 ? 8 : 16;
+                unit = BlockBytes(format);
             if (data.Length < bw * bh * unit)
                 throw new NotSupportedException($"A {lw} x {lh} mip holds {data.Length} bytes, fewer than its blocks.");
             for (int by = 0; by < bh; by++)
@@ -241,10 +262,7 @@ public static class KtexBlockPatch
                 if (!isChanged(bx, by))
                     continue;
                 var dst = data.AsSpan((by * bw + bx) * unit, unit);
-                if (format == KtexPixelFormat.Dxt1)
-                    BlockCompression.EncodeBc1Block(stored, lw, lh, bx, by, dst);
-                else
-                    BlockCompression.EncodeBc3Block(stored, lw, lh, bx, by, dst);
+                EncodeBlock(format, stored, lw, lh, bx, by, dst);
             }
             return data;
         }

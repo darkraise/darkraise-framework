@@ -5,7 +5,7 @@
 
 | # | Item | Assigned | Acceptance | State | Note |
 |---|---|---|---|---|---|
-| 1 | R11 A fuzz harness runs any decoder target on the ghr pool and keeps a corpus and crash repro per target. | docs/dforge/plans/2026-11-27-fuzz-harness.md | A1-A20 | done | - |
+| 1 | R11 A fuzz harness runs any decoder target on the ghr pool and keeps a corpus and crash repro per target. | docs/dforge/plans/2026-11-27-fuzz-harness.md | A1-A20 | done | M1 audit 2026-11-30, owner accepted as observed: A16 self-test dispatches at 29c6f74cb, runs 46062106179 crash, 46062424199 hang, 46062828196 overcap, 46063207191 contract, 46063497230 crash (abort); each report findings=1, each Process check step success |
 | 2 | Wall-clock tests flake on the ghr pool since the peak-input tests landed (AskpassServerTests.A_failing_pipe_creation_is_retried_rather_than_ending_the_server, RestClientBodyTimeoutTests streaming and header-stall cases); cause unmeasured | - | - | done | Category=Timing, feat/gates-declared Task 3 |
 | 3 | run.py's coverage-growth condition withholds the ledger line from a valid campaign whose corpus already reaches every feature, so R3 can under-count | docs/dforge/plans/2026-11-29-register-sweep-2.md | A3-A5, A26 | done | U2 (70f0bb881): the ledger line is written for every clean ended campaign with a finding, and for a finding-free one with Done, execs and featuresFinal above zero; flat features print a no new coverage warning |
 | 4 | Acceptance test a7_mode_1_reaches_the_bgra_unpack_and_mode_2_the_region_decode checks only the sink's chosen format for BGRA | docs/dforge/plans/2026-11-29-register-sweep-2.md | A6 | done | U3 (f53bb35b5): A7 asserts Pass, BeginSeen and four rows for selectors 1 and 4 |

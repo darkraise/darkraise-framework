@@ -157,7 +157,9 @@ consequence first, remedy second if one exists. The confirm button restates the 
 never "Yes", "OK", or "Confirm". Cancel is "Cancel". No exclamation marks.
 
 ### Keyboard & accessibility
-Initial focus lands on **Cancel**, so a reflexive Enter is safe; Tab reaches the destructive button deliberately. Esc
+Initial focus lands on **Cancel**, so a reflexive Enter is safe; Tab reaches the destructive button deliberately. A
+type-to-confirm field takes the initial focus by intent: the destructive button stays disabled until the typed value
+matches, so Enter cannot confirm by reflex. Esc
 always cancels. Scrim click does nothing (an irreversible choice must be explicit — this is the one modal where
 `Dismissible` defaults off). Space/Enter activate the focused button. The destructive fill must hold ≥ 4.5:1 with its
 on-color text; the badge glyph vs its 14% tint must hold ≥ 3:1 (the token palette does).
@@ -394,10 +396,22 @@ repeated bold heading in the body.
 The focused control gets Enter and Esc first, so Enter activates the focused button and Esc closes an open dropdown
 before it closes the dialog. An Enter nothing claims activates the default (visually primary) button, or a custom
 footer's `DefaultButton`; an Esc nothing claims triggers Cancel/No/close (maps to `DialogResult.Cancel`), or clicks a
-custom footer's `CancelButton`. Tab cycles the dialog's controls; initial focus on the safest button (Cancel where
-present, else the default), shown with the focus ring, so a reflexive Enter cancels an OK/Cancel dialog. Focus
+custom footer's `CancelButton`. Tab cycles the dialog's controls. Initial focus, shown with the focus ring, goes to
+the first of: `InitialFocusButton` when it is enabled and visible; the current preset's button for
+`InitialFocusResult` when it is enabled and visible; the first enabled, visible, writable text field
+(`TextBox` or `Textarea`) in Tab order, so typing straight after opening lands in it; the safest button (Cancel where
+present, else the default), so a reflexive Enter cancels an OK/Cancel dialog without a field. Check boxes, combo boxes,
+radio groups and lists never take it. A prefilled single-line field opens with all its text selected, so typing
+replaces it; a multi-line one opens with the caret at the start and nothing selected. Tool windows follow the same
+rule, and a focus call in the `onShown` callback still wins over all of it. Focus
 returns to the owner's previously focused control on close. Stacked dialogs: only the topmost accepts input; closing
 returns control to the one below. Alt+F4 equals the close button.
+
+A preset's footer buttons are private and rebuilt with the content, so `InitialFocusButton` cannot name one.
+`InitialFocusResult` is how a preset dialog nominates its own button by its `DialogResult`: a Push dialog sets
+`DialogResult.OK` so it opens on Push even beside a text field, and a Settings dialog sets `DialogResult.Cancel`. It is
+looked up in the footer the latest rebuild made, so it survives a `ConfirmText` change, and is skipped when that
+footer has no such button (a custom `Footer`, or a preset without it) or the button is disabled or hidden.
 
 ### Do / Don't
 - **Do** stack a `WindowDialog` above another when a dialog must spawn a dialog. **Don't** stack two in-tree `ModalDialog`s.

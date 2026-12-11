@@ -54,7 +54,7 @@ SOFTWARE.
 
 The text quest reader, formula language and random generator under
 `src/Darkraise/Games/SpaceRanger/Quests/` are ported from, and the test quests in
-`tests/Darkraise.Tests/Games/SpaceRanger/Quests/Fixtures/` are copied from,
+`tests/Darkraise.Core.Tests/Games/SpaceRanger/Quests/Fixtures/` are copied from,
 [space-rangers-quest](https://github.com/roginvs/space-rangers-quest) at commit
 `8d9a321365b3a462965dd089283cb18b2089253c`.
 
@@ -95,6 +95,9 @@ The PNG benchmark corpus in `tests/assets/verification/benchmark/png/images/`
 is the Kodak Lossless True Color Image Suite (`kodim01.png` to `kodim24.png`),
 taken unchanged from `https://r0k.us/graphics/kodak/`; each file's URL, size and
 SHA-256 are pinned in `tests/assets/verification/benchmark/png/source.json`.
+The JPEG benchmark corpus in `tests/assets/verification/benchmark/jpeg/images/` is
+made from those files (quality 90 JPEGs, baseline and progressive); its
+`source.json` names the file each one is derived from.
 
 The suite was released by the Eastman Kodak Company for unrestricted usage. This
 wording comes from secondary citation: the source page refused scripted reads
@@ -185,11 +188,23 @@ SOFTWARE.
 
 ## libjpeg-turbo
 
-The JPEG entropy coding, DCT, colour conversion and resampling code under `src/Darkraise/IO/Compression`,
-`src/Darkraise/Imaging/Codecs/Dct` and `src/Darkraise/Imaging/Pixels` that carries an origin header naming
-[libjpeg-turbo](https://github.com/libjpeg-turbo/libjpeg-turbo) is ported to C# from release `3.1.4.1`
-(commit `9217719d3a58633923b096af4c1d50d304768a64`). This software is based in part on the work of the Independent
-JPEG Group.
+The JPEG code that carries an origin header naming [libjpeg-turbo](https://github.com/libjpeg-turbo/libjpeg-turbo)
+is ported to C# from release `3.1.4.1` (commit `9217719d3a58633923b096af4c1d50d304768a64`):
+
+- the entropy coding, DCT, colour conversion and resampling code under `src/Darkraise/IO/Compression`,
+  `src/Darkraise/Imaging/Codecs/Dct` and `src/Darkraise/Imaging/Pixels`;
+- the decoder under `src/Darkraise/Imaging/Codecs/Jpeg`: `JpegMarkerReader.cs` and `JpegMetadataCollector.cs`
+  (from `jdmarker.c`), `JpegFrame.cs` (the frame, component and scan structures of `jpeglib.h`),
+  `JpegColorSpaceRules.cs` (`jdapimin.c`), `HuffmanScanDecoder.cs` and
+  `JpegHuffmanDerivedTable.cs` (`jdhuff.c`), `HuffmanScanDecoder.Progressive.cs` (`jdphuff.c`),
+  `ArithmeticScanDecoder.cs` (`jdarith.c`), `LosslessScanDecoder.cs` (`jdlossls.c`, `jddiffct.c`, `jdlhuff.c`),
+  `JpegCoefficientStore.cs` (`jdcoefct.c`), `JpegOutputStage.cs` (`jdmainct.c`, `jdsample.c`), `JpegScalePlan.cs`
+  (`jdmaster.c`) and `JpegStandardHuffmanTables.cs` (`jstdhuff.c`);
+- the encoder in the same folder: `JpegEncoder.cs` (`jcparam.c`, `jcmaster.c`, `jcprepct.c`, `jcsample.c`,
+  `jccoefct.c`, `jcdctmgr.c`), `HuffmanScanEncoder.cs` and `JpegGenOptimalTable.cs` (`jchuff.c`),
+  `HuffmanScanEncoder.Progressive.cs` (`jcphuff.c`) and `JpegMarkerWriter.cs` (`jcmarker.c`, `jcicc.c`).
+
+This software is based in part on the work of the Independent JPEG Group.
 
 ### IJG License
 
@@ -285,6 +300,46 @@ freely, subject to the following restrictions:
    misrepresented as being the original software.
 3. This notice may not be removed or altered from any source distribution.
 
+## libjpeg-turbo testimages
+
+The JPEG conformance corpus `tests/assets/verification/conformance/jpeg-full` takes the `testimages/*.jpg` files
+unchanged from the libjpeg-turbo 3.1.4.1 release source archive
+`https://github.com/libjpeg-turbo/libjpeg-turbo/releases/download/3.1.4.1/libjpeg-turbo-3.1.4.1.tar.gz`
+(SHA-256 `ecae8008e2cc9ade2f2c1bb9d5e6d4fb73e7c433866a056bd82980741571a022`), under the IJG License above and
+libjpeg-turbo's Modified (3-clause) BSD License. The cases are regenerated in CI from the pinned archive
+(`source.json`) and are not committed.
+
+## image-rs jpeg-decoder reftests
+
+The same corpus takes the `tests/reftest/images/**/*.jpg` files unchanged from the image-rs
+[jpeg-decoder](https://github.com/image-rs/jpeg-decoder) repository at commit
+`eb2d7c0f6a2d0298aba7a7f8b9ca1440353e8f8c`, licensed MIT OR Apache-2.0 (the MIT terms are reproduced here). The
+files under `lossless/1/` come from JPEGLosslessDecoderJS under their own MIT licence (Copyright (c) 2015
+RII-UTHSCSA, Copyright (c) 2021 Victor Saase, same terms). Files whose licence the repository does not state
+(`ycck.jpg` and its derivative `rgb.jpg`, `mjpeg.jpg`, `lossless/2/`) are excluded in `source.json`.
+
+MIT License
+
+Copyright (c) 2016 The jpeg-decoder Developers
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
 ## RFC 6386 reference code
 
 `src/Darkraise/IO/Compression/BoolDecoder.cs` and `BoolEncoder.cs` are ported to C# from the boolean entropy coder
@@ -327,3 +382,284 @@ AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
 LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY
 WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 POSSIBILITY OF SUCH DAMAGE.
+
+## libwebp
+
+The WebP codec's files under `src/Darkraise/Imaging/Codecs/WebP/` that open with an origin header, and the encoder
+partials `src/Darkraise/IO/Compression/BoolEncoder.LibWebP.cs` and `HuffmanCodeBuilder.LibWebP.cs`, are ported to C#
+from [libwebp](https://github.com/webmproject/libwebp) 1.6.0, the WebM Project's WebP library. libwebp is
+distributed under this licence (its `COPYING` file):
+
+Copyright (c) 2010, Google Inc. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+  * Redistributions of source code must retain the above copyright
+    notice, this list of conditions and the following disclaimer.
+
+  * Redistributions in binary form must reproduce the above copyright
+    notice, this list of conditions and the following disclaimer in
+    the documentation and/or other materials provided with the
+    distribution.
+
+  * Neither the name of Google nor the names of its contributors may
+    be used to endorse or promote products derived from this software
+    without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+and with this additional intellectual property rights grant (its `PATENTS` file):
+
+Additional IP Rights Grant (Patents)
+------------------------------------
+
+"These implementations" means the copyrightable works that implement the WebM
+codecs distributed by Google as part of the WebM Project.
+
+Google hereby grants to you a perpetual, worldwide, non-exclusive, no-charge,
+royalty-free, irrevocable (except as stated in this section) patent license to
+make, have made, use, offer to sell, sell, import, transfer, and otherwise
+run, modify and propagate the contents of these implementations of WebM, where
+such license applies only to those patent claims, both currently owned by
+Google and acquired in the future, licensable by Google that are necessarily
+infringed by these implementations of WebM. This grant does not include claims
+that would be infringed only as a consequence of further modification of these
+implementations. If you or your agent or exclusive licensee institute or order
+or agree to the institution of patent litigation or any other patent
+enforcement activity against any entity (including a cross-claim or
+counterclaim in a lawsuit) alleging that any of these implementations of WebM
+or any code incorporated within any of these implementations of WebM
+constitute direct or contributory patent infringement, or inducement of
+patent infringement, then any patent rights granted to you under this License
+for these implementations of WebM shall terminate as of the date such
+litigation is filed.
+
+## Arm optimized-routines
+
+`src/Darkraise/Imaging/Codecs/WebP/WebPMath.cs` and `WebPMathData.cs` port `math/exp.c`, `log.c`, `pow.c`, their data
+files and `math_err.c` to C# from [optimized-routines](https://github.com/ARM-software/optimized-routines) v26.07, Arm's
+library of optimized routines, so the WebP encoder's maths match its reference bit for bit. optimized-routines is
+distributed under MIT OR Apache-2.0 WITH LLVM-exception; this port is used under the MIT licence (its `LICENSE` file):
+
+MIT License
+
+Copyright (c) 1999-2022, Arm Limited.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+## APNG Disassembler (apngdis)
+
+`src/Darkraise/Imaging/Codecs/Png/ApngCompositor.cs` ports the frame blend (`compose_frame` in `apngdis.cpp`) of
+[apngdis 2.9](https://downloads.sourceforge.net/project/apngdis/2.9/apngdis-2.9-src.zip) to C#, extended from 8-bit
+RGBA to every APNG canvas depth and channel count. The conformance tools also build `apngdis.cpp` from that archive
+as a reference; it is not shipped.
+
+zlib License
+
+Copyright (c) 2010-2017 Max Stepin
+maxst at users.sourceforge.net
+
+This software is provided 'as-is', without any express or implied
+warranty.  In no event will the authors be held liable for any damages
+arising from the use of this software.
+
+Permission is granted to anyone to use this software for any purpose,
+including commercial applications, and to alter it and redistribute it
+freely, subject to the following restrictions:
+
+1. The origin of this software must not be misrepresented; you must not
+   claim that you wrote the original software. If you use this software
+   in a product, an acknowledgment in the product documentation would be
+   appreciated but is not required.
+2. Altered source versions must be plainly marked as such, and must not be
+   misrepresented as being the original software.
+3. This notice may not be removed or altered from any source distribution.
+
+## Graphics Gems: Wu's colour quantizer
+
+`src/Darkraise/Imaging/Codecs/Gif/GifWuQuantizer.cs` ports Xiaolin Wu's "C Implementation of Wu's Color Quantizer
+(v. 2)" (`gemsii/quantizer.c` in the [Graphics Gems](https://github.com/erich666/GraphicsGems) repository at commit
+`aed3c42de96bb34c6ed5d517040a86c93ff9e5f1`) to C#. The code accompanies Wu's gem "Efficient Statistical Computations
+for Optimal Color Quantization", Graphics Gems II (James Arvo, ed., Academic Press, 1991), pp. 126-133; the file's own
+notice reads "Free to distribute, comments and suggestions are appreciated."
+
+Graphics Gems licence (LICENSE.md of the repository)
+
+EULA: The Graphics Gems code is copyright-protected. In other words, you cannot claim the text of the code as your own
+and resell it. Using the code is permitted in any program, product, or library, non-commercial or commercial. Giving
+credit is not required, though is a nice gesture. The code comes as-is, and if there are any flaws or problems with
+any Gems code, nobody involved with Gems - authors, editors, publishers, or webmasters - are to be held responsible.
+Basically, don't be a jerk, and remember that anything free comes with no guarantee.
+
+## QOI: the reference implementation
+
+`src/Darkraise/Imaging/Codecs/Qoi/QoiCodec.cs` ports the decoder and the encoder of `qoi.h`, the reference
+implementation of the Quite OK Image format, from the [qoi](https://github.com/phoboslab/qoi) repository at commit
+`ffb2d2cb74a1de60819b21b939f7209aa53e91c1`, to C#.
+
+MIT License
+
+Copyright (c) 2022 Dominic Szablewski
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+## Little CMS
+
+The files of `src/Darkraise/Imaging/Color/Icc` that open with an Origin header port numerics of
+[Little CMS](https://github.com/mm2/Little-CMS) 2.19.1 to C#: lookup-table interpolation (`src/cmsintrp.c`), pipeline
+stages and the connection-space conversions (`src/cmslut.c`, `src/cmspcs.c`), the linking of two profiles under a
+rendering intent (`src/cmscnvrt.c`) and black point detection (`src/cmssamp.c`).
+
+MIT License
+
+Copyright (c) 2023 Marti Maria Saguer
+
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of this software and associated documentation files (the
+"Software"), to deal in the Software without restriction, including
+without limitation the rights to use, copy, modify, merge, publish,
+distribute, sublicense, and/or sell copies of the Software, and to
+permit persons to whom the Software is furnished to do so, subject
+to the following conditions:
+
+The above copyright notice and this permission notice shall be
+included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
+TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
+SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+## MySqlConnector
+
+Source: https://github.com/mysql-net/MySqlConnector, release 3.0.0 (2026-11-12). Adapted into
+`src/Darkraise/Data/Drivers/MySql`: the connection-string keyword and alias table (`ConnectionStrings/KeywordTable.cs`),
+the authentication scrambles (`Authentication/CachingSha2.cs`, `Authentication/NativePassword.cs`), the RSA password
+exchange (`Authentication/RsaPublicKey.cs`) and the error-number-to-symbol table (`ErrorCodes.cs`).
+Each adapted file names its origin in a three-line header.
+
+```
+MIT License
+
+Copyright (c) 2016-2026 Bradley Grainger
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+## Npgsql
+
+Files under `src/Darkraise/Data/Drivers/Postgres/` that open with an `// Origin:` header naming Npgsql are adapted
+from [Npgsql](https://github.com/npgsql/npgsql) 10.0.4 (release tag `v10.0.4`). Nothing in this repository
+references or ships Npgsql itself.
+
+PostgreSQL License
+
+Copyright (c) 2002-2025, Npgsql
+
+Permission to use, copy, modify, and distribute this software and its
+documentation for any purpose, without fee, and without a written agreement
+is hereby granted, provided that the above copyright notice and this
+paragraph and the following two paragraphs appear in all copies.
+
+IN NO EVENT SHALL NPGSQL BE LIABLE TO ANY PARTY FOR DIRECT, INDIRECT,
+SPECIAL, INCIDENTAL, OR CONSEQUENTIAL DAMAGES, INCLUDING LOST PROFITS,
+ARISING OUT OF THE USE OF THIS SOFTWARE AND ITS DOCUMENTATION, EVEN IF
+Npgsql HAS BEEN ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+NPGSQL SPECIFICALLY DISCLAIMS ANY WARRANTIES, INCLUDING, BUT NOT LIMITED
+TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
+PURPOSE. THE SOFTWARE PROVIDED HEREUNDER IS ON AN "AS IS" BASIS, AND Npgsql
+HAS NO OBLIGATIONS TO PROVIDE MAINTENANCE, SUPPORT, UPDATES, ENHANCEMENTS,
+OR MODIFICATIONS.
+
+## PostgreSQL
+
+`src/Darkraise/Data/Drivers/Postgres/ErrorCodes.cs` takes the SQLSTATE codes Npgsql 10.0.4 lacks, and some condition
+names, from [PostgreSQL](https://github.com/postgres/postgres)'s `src/backend/utils/errcodes.txt` (branch
+`REL_18_STABLE`, read 2026-12-01).
+
+PostgreSQL License
+
+Portions Copyright (c) 1996-2025, PostgreSQL Global Development Group
+
+Portions Copyright (c) 1994, The Regents of the University of California
+
+Permission to use, copy, modify, and distribute this software and its
+documentation for any purpose, without fee, and without a written agreement
+is hereby granted, provided that the above copyright notice and this
+paragraph and the following two paragraphs appear in all copies.
+
+IN NO EVENT SHALL THE UNIVERSITY OF CALIFORNIA BE LIABLE TO ANY PARTY FOR
+DIRECT, INDIRECT, SPECIAL, INCIDENTAL, OR CONSEQUENTIAL DAMAGES, INCLUDING
+LOST PROFITS, ARISING OUT OF THE USE OF THIS SOFTWARE AND ITS
+DOCUMENTATION, EVEN IF THE UNIVERSITY OF CALIFORNIA HAS BEEN ADVISED OF THE
+POSSIBILITY OF SUCH DAMAGE.
+
+THE UNIVERSITY OF CALIFORNIA SPECIFICALLY DISCLAIMS ANY WARRANTIES,
+INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY
+AND FITNESS FOR A PARTICULAR PURPOSE.  THE SOFTWARE PROVIDED HEREUNDER IS
+ON AN "AS IS" BASIS, AND THE UNIVERSITY OF CALIFORNIA HAS NO OBLIGATIONS TO
+PROVIDE MAINTENANCE, SUPPORT, UPDATES, ENHANCEMENTS, OR MODIFICATIONS.

@@ -221,6 +221,14 @@ public sealed class Breadcrumb : Control
     /// <inheritdoc />
     protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
     {
+        // With no item there is nothing of its own to ring, so the control's whole box shows the ring.
+        if (_items.Count == 0 && IsFocusVisible)
+            VisualTreeRenderer.PaintFocusRing(
+                ctx,
+                Width,
+                Height,
+                new BoxStyle { FocusRing = FocusRing.Default(Tokens), Radius = new CornerRadius(Tokens.RadiusSm) }
+            );
         var slots = ComputeSlots(contentArea.Width);
         int focusSlot = FocusSlot(slots);
         float glyphY = contentArea.Y + (contentArea.Height - GlyphSize) / 2f;

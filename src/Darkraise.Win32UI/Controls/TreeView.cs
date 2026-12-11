@@ -186,7 +186,7 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
     /// The pixel height of one row: the explicit <see cref="NodeHeight"/>, else the theme's list row height when
     /// <see cref="UseListRowHeight"/> is set, else the theme control height.
     /// </summary>
-    private int ItemHeight =>
+    public int ItemHeight =>
         NodeHeight > 0 ? NodeHeight
         : UseListRowHeight ? Tokens.ListRowHeight
         : Tokens.ControlHeight;

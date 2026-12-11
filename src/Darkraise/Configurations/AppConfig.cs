@@ -1,5 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace Darkraise.Configurations;
 
 public class AppConfig<T> : IAppConfig<T>
@@ -21,10 +19,6 @@ public class AppConfig<T> : IAppConfig<T>
     /// <summary>
     /// Creates a new AppConfig instance asynchronously.
     /// </summary>
-    [RequiresUnreferencedCode(
-        "AppConfig uses reflection-based System.Text.Json over the open generic config type; supply a source-generated JsonTypeInfo/JsonSerializerOptions for trimming/AOT."
-    )]
-    [RequiresDynamicCode("AppConfig uses reflection-based System.Text.Json which requires runtime code generation.")]
     public static async Task<AppConfig<T>> CreateAsync(
         IConfigFileProvider fileProvider,
         string? filePath = null,
@@ -51,10 +45,6 @@ public class AppConfig<T> : IAppConfig<T>
     /// Creates a new AppConfig instance synchronously by reading on the current thread.
     /// Prefer <see cref="CreateAsync"/> to avoid blocking.
     /// </summary>
-    [RequiresUnreferencedCode(
-        "AppConfig uses reflection-based System.Text.Json over the open generic config type; supply a source-generated JsonTypeInfo/JsonSerializerOptions for trimming/AOT."
-    )]
-    [RequiresDynamicCode("AppConfig uses reflection-based System.Text.Json which requires runtime code generation.")]
     public AppConfig(IConfigFileProvider fileProvider, string? filePath = null)
     {
         _fileProvider = fileProvider;
@@ -71,16 +61,8 @@ public class AppConfig<T> : IAppConfig<T>
         }
     }
 
-    [RequiresUnreferencedCode(
-        "AppConfig uses reflection-based System.Text.Json over the open generic config type; supply a source-generated JsonTypeInfo/JsonSerializerOptions for trimming/AOT."
-    )]
-    [RequiresDynamicCode("AppConfig uses reflection-based System.Text.Json which requires runtime code generation.")]
     private T ReadViaProvider() => _fileProvider.ReadConfig<T>(_filePath);
 
-    [RequiresUnreferencedCode(
-        "AppConfig uses reflection-based System.Text.Json over the open generic config type; supply a source-generated JsonTypeInfo/JsonSerializerOptions for trimming/AOT."
-    )]
-    [RequiresDynamicCode("AppConfig uses reflection-based System.Text.Json which requires runtime code generation.")]
     public void Save()
     {
         // Route through the provider — writing JSON directly here would corrupt
@@ -88,10 +70,6 @@ public class AppConfig<T> : IAppConfig<T>
         _fileProvider.WriteConfig(_filePath, _value);
     }
 
-    [RequiresUnreferencedCode(
-        "AppConfig uses reflection-based System.Text.Json over the open generic config type; supply a source-generated JsonTypeInfo/JsonSerializerOptions for trimming/AOT."
-    )]
-    [RequiresDynamicCode("AppConfig uses reflection-based System.Text.Json which requires runtime code generation.")]
     public Task SaveAsync()
     {
         return _fileProvider.WriteConfigAsync(_filePath, _value);

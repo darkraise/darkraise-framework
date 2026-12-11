@@ -29,6 +29,9 @@ public sealed record ImageInfo
     /// <summary>The number of frames, or null when only a full scan could tell.</summary>
     public int? FrameCount { get; init; }
 
+    /// <summary>The loop count and frame delays of an animated image, or null for a still image or when not known.</summary>
+    public AnimationInfo? Animation { get; init; }
+
     /// <summary>The EXIF orientation, 1-8.</summary>
     public int Orientation { get; init; } = 1;
 
@@ -43,4 +46,7 @@ public sealed record ImageInfo
 
     /// <summary>The raw IPTC-IIM block, or null.</summary>
     public byte[]? Iptc { get; init; }
+
+    /// <summary>The recoveries the decode made, in the order made; <see cref="IImageCodec.Identify"/> returns none.</summary>
+    public IReadOnlyList<DecodeWarning> Warnings { get; init; } = [];
 }

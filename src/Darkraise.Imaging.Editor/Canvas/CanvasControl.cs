@@ -2144,7 +2144,7 @@ public sealed partial class CanvasControl : Control, IFrameTickable
     /// <summary>
     /// Re-projects the ants for the arriving frame's selection and starts or stops the FX-06 continuous
     /// tick with it. The tick is gated on there being geometry at all: a document with no selection must
-    /// not repaint at the scheduler's 8 ms cadence for an animation with nothing to animate.
+    /// not repaint at the scheduler's frame cadence for an animation with nothing to animate.
     /// </summary>
     private void SyncAnts(SelectionOutline? outline)
     {

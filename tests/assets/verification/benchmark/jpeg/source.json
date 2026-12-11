@@ -1,0 +1,296 @@
+{
+  "schemaVersion": 1,
+  "origin": "Kodak Lossless True Color Image Suite (the benchmark.png photographs)",
+  "licence": "released by the Eastman Kodak Company for unrestricted usage",
+  "encoder": "Darkraise JpegCodec (byte-identical to libjpeg-turbo 3.1.4.1, spec acceptance A10): each PNG decoded to RGB 8-bit, encoded with JpegEncoderOptions { Quality = 90, Subsampling = Y420 } as <name>.jpg and with Progressive = true as <name>-progressive.jpg",
+  "files": [
+    {
+      "name": "kodim01-progressive.jpg",
+      "derivedFrom": "benchmark/png/images/kodim01.png",
+      "size": 144020,
+      "sha256": "2d5636854eca399d65c385e6725410dfd2d57e96e7f93fa9f41f5e4460f93c56"
+    },
+    {
+      "name": "kodim01.jpg",
+      "derivedFrom": "benchmark/png/images/kodim01.png",
+      "size": 154983,
+      "sha256": "5c9769d91e5e098e41d4fc16d3fca8763a78ffe72b5d5258021d60a9465906e4"
+    },
+    {
+      "name": "kodim02-progressive.jpg",
+      "derivedFrom": "benchmark/png/images/kodim02.png",
+      "size": 95183,
+      "sha256": "5e084b7340ddad681ac9a544dfb41c7468013d6f66689311262cff88a1a985f3"
+    },
+    {
+      "name": "kodim02.jpg",
+      "derivedFrom": "benchmark/png/images/kodim02.png",
+      "size": 99568,
+      "sha256": "2bc5d2ae30a034e9909f3f8aa4b917ab26802b9914bf8bd70016283fdef42653"
+    },
+    {
+      "name": "kodim03-progressive.jpg",
+      "derivedFrom": "benchmark/png/images/kodim03.png",
+      "size": 76639,
+      "sha256": "5952b02ab50578db96e7c1185b478f1466185fb1850506f2dbefb9dd90d3cbe8"
+    },
+    {
+      "name": "kodim03.jpg",
+      "derivedFrom": "benchmark/png/images/kodim03.png",
+      "size": 79222,
+      "sha256": "32b48597549d521fc17f0d4a0ae16d88adb30893c4f32ecd5a19fb8fb14badd9"
+    },
+    {
+      "name": "kodim04-progressive.jpg",
+      "derivedFrom": "benchmark/png/images/kodim04.png",
+      "size": 96625,
+      "sha256": "c5cb8a0d44e165234bebad855f589e3a1fad2fcd3ba94ee581d8f86d8b17b6ea"
+    },
+    {
+      "name": "kodim04.jpg",
+      "derivedFrom": "benchmark/png/images/kodim04.png",
+      "size": 101804,
+      "sha256": "79109b47dedbef7869fc1de8cc3d5bccc6364d74a466e43c03b1e1540a38e7e1"
+    },
+    {
+      "name": "kodim05-progressive.jpg",
+      "derivedFrom": "benchmark/png/images/kodim05.png",
+      "size": 151446,
+      "sha256": "fac2ef7c6c5959c6b70c1af7acfaa9e49e526c441210ca59b73d4395b5dbe3fd"
+    },
+    {
+      "name": "kodim05.jpg",
+      "derivedFrom": "benchmark/png/images/kodim05.png",
+      "size": 163546,
+      "sha256": "81057b583bc2676dea1b52327cda5d49cd9b28f6a6c6064ebf21c2e105b1723c"
+    },
+    {
+      "name": "kodim06-progressive.jpg",
+      "derivedFrom": "benchmark/png/images/kodim06.png",
+      "size": 117601,
+      "sha256": "3b9a890958df59462582898d9c011e32775b7ca8fc6bc3eb9fc8f18a141c9aca"
+    },
+    {
+      "name": "kodim06.jpg",
+      "derivedFrom": "benchmark/png/images/kodim06.png",
+      "size": 124141,
+      "sha256": "b98c1a393911a51f4d31640064635ee17abbe0212a9a6aa6450b6228cd54fb42"
+    },
+    {
+      "name": "kodim07-progressive.jpg",
+      "derivedFrom": "benchmark/png/images/kodim07.png",
+      "size": 87255,
+      "sha256": "644bef645e572292355b8f5df9d14addec34b03a8e6b734603d1e10257e96d1a"
+    },
+    {
+      "name": "kodim07.jpg",
+      "derivedFrom": "benchmark/png/images/kodim07.png",
+      "size": 91886,
+      "sha256": "28a460aaba439f08e606910d5acd1627f9db4be3b25e9774272a9184f148cafb"
+    },
+    {
+      "name": "kodim08-progressive.jpg",
+      "derivedFrom": "benchmark/png/images/kodim08.png",
+      "size": 153347,
+      "sha256": "ec5d6b95f1a94177fad01091c79019e27b8a3ead4ce706dfc5253f61bc62c51a"
+    },
+    {
+      "name": "kodim08.jpg",
+      "derivedFrom": "benchmark/png/images/kodim08.png",
+      "size": 165527,
+      "sha256": "80bda1cf8dbfc19fc4bc8dd203bf8e485e0ee14744898998863c3b8ba4127a80"
+    },
+    {
+      "name": "kodim09-progressive.jpg",
+      "derivedFrom": "benchmark/png/images/kodim09.png",
+      "size": 81326,
+      "sha256": "ee10b8771109f6ecc86692023da22109ef45bd3cadb06fea55f4f2d1e58c381a"
+    },
+    {
+      "name": "kodim09.jpg",
+      "derivedFrom": "benchmark/png/images/kodim09.png",
+      "size": 86201,
+      "sha256": "a14b3bd5f377ecd5635a122701d5c18686723e3d739f134e6a5ec4057446c433"
+    },
+    {
+      "name": "kodim10-progressive.jpg",
+      "derivedFrom": "benchmark/png/images/kodim10.png",
+      "size": 88915,
+      "sha256": "ddce79ec58f86f0d8cf77fc222244b4041e671a40759665aeb4cfa5a1d802c57"
+    },
+    {
+      "name": "kodim10.jpg",
+      "derivedFrom": "benchmark/png/images/kodim10.png",
+      "size": 93249,
+      "sha256": "09ddd87e29e7a666e5211ad75ed586aba467da1a509c3fe7b849c6d2324a6f12"
+    },
+    {
+      "name": "kodim11-progressive.jpg",
+      "derivedFrom": "benchmark/png/images/kodim11.png",
+      "size": 111776,
+      "sha256": "33a79d7034cf9681e0a20316034fb36ccd47bb913f4bb9a3673dd57909e6f01b"
+    },
+    {
+      "name": "kodim11.jpg",
+      "derivedFrom": "benchmark/png/images/kodim11.png",
+      "size": 117359,
+      "sha256": "6a159b7a680692cd03d98cbadcb36e284af558319682dc40e3099e387959a03f"
+    },
+    {
+      "name": "kodim12-progressive.jpg",
+      "derivedFrom": "benchmark/png/images/kodim12.png",
+      "size": 84194,
+      "sha256": "0b5531e2d5537c54b9a1aba6f392f4a915c2a10a8ffc5de6360e709b08e3d4ef"
+    },
+    {
+      "name": "kodim12.jpg",
+      "derivedFrom": "benchmark/png/images/kodim12.png",
+      "size": 87612,
+      "sha256": "64c7561e73d2a313a7d20abac66889e1457d72113f4d33b59200fcc079b28460"
+    },
+    {
+      "name": "kodim13-progressive.jpg",
+      "derivedFrom": "benchmark/png/images/kodim13.png",
+      "size": 172411,
+      "sha256": "3ead80d4a1fdf9d913b31a9937e40e4cf51fb0277f3a927ee7686b6100ddb51b"
+    },
+    {
+      "name": "kodim13.jpg",
+      "derivedFrom": "benchmark/png/images/kodim13.png",
+      "size": 188024,
+      "sha256": "c1ddb3da876a190498c08275e0218a3731e1e8fecfc643674c3c6c0457d34395"
+    },
+    {
+      "name": "kodim14-progressive.jpg",
+      "derivedFrom": "benchmark/png/images/kodim14.png",
+      "size": 133692,
+      "sha256": "813bf7d110a94aa71f6b757158060fa44aafc14c916edfed0492365272d46e49"
+    },
+    {
+      "name": "kodim14.jpg",
+      "derivedFrom": "benchmark/png/images/kodim14.png",
+      "size": 142857,
+      "sha256": "5a6c8dd7dd31b162c92fe4cd614d2e2df7e49f08d611233d6689570cc96550e5"
+    },
+    {
+      "name": "kodim15-progressive.jpg",
+      "derivedFrom": "benchmark/png/images/kodim15.png",
+      "size": 88414,
+      "sha256": "bd057b44ee73e5656b2bdc62d2a8f64a2998f767c02afcf0bbbd2d19ecf74c6f"
+    },
+    {
+      "name": "kodim15.jpg",
+      "derivedFrom": "benchmark/png/images/kodim15.png",
+      "size": 93367,
+      "sha256": "83608ae7b17bf67f5944222c6435c48916d3a3e962afb55f5e1b717282a262ad"
+    },
+    {
+      "name": "kodim16-progressive.jpg",
+      "derivedFrom": "benchmark/png/images/kodim16.png",
+      "size": 94933,
+      "sha256": "46c96c7521e206d34a8dae00e77a74f3812faf995a79163b73c47133388b1bd3"
+    },
+    {
+      "name": "kodim16.jpg",
+      "derivedFrom": "benchmark/png/images/kodim16.png",
+      "size": 98872,
+      "sha256": "76d1882de57e37a91c3331dba0b5608524f39466d9e25d852812b42640c588e8"
+    },
+    {
+      "name": "kodim17-progressive.jpg",
+      "derivedFrom": "benchmark/png/images/kodim17.png",
+      "size": 93836,
+      "sha256": "9242e79bb589c54a0160a2689f3863db43b3561ca2302cc9c885f5474ee206dc"
+    },
+    {
+      "name": "kodim17.jpg",
+      "derivedFrom": "benchmark/png/images/kodim17.png",
+      "size": 99218,
+      "sha256": "11c8b3b57dc3facc8907f66e68f3edb04af62815a9495f333a45971bb934e15a"
+    },
+    {
+      "name": "kodim18-progressive.jpg",
+      "derivedFrom": "benchmark/png/images/kodim18.png",
+      "size": 131097,
+      "sha256": "eb12e90eb089e01e43584ca3e0ef1e8ed29528c2fd7e60c29aec0cb6b901edab"
+    },
+    {
+      "name": "kodim18.jpg",
+      "derivedFrom": "benchmark/png/images/kodim18.png",
+      "size": 141109,
+      "sha256": "06463a1870a90b52cde79fa6e737fb386363952edbf2a02f9b0a5dc0a1ec4c15"
+    },
+    {
+      "name": "kodim19-progressive.jpg",
+      "derivedFrom": "benchmark/png/images/kodim19.png",
+      "size": 107470,
+      "sha256": "b1354f72b314ce5ba5ea36f490d90799309452eb147b0808695331807659578d"
+    },
+    {
+      "name": "kodim19.jpg",
+      "derivedFrom": "benchmark/png/images/kodim19.png",
+      "size": 113540,
+      "sha256": "081f80203191208f2c3da836e9daa6f5645821839df956c26e903ef69c8da769"
+    },
+    {
+      "name": "kodim20-progressive.jpg",
+      "derivedFrom": "benchmark/png/images/kodim20.png",
+      "size": 73874,
+      "sha256": "d2bfad82260aef3f7140fe465c7f1a97d753f2cc3b46dc819b826a7681f2820c"
+    },
+    {
+      "name": "kodim20.jpg",
+      "derivedFrom": "benchmark/png/images/kodim20.png",
+      "size": 78614,
+      "sha256": "ce24beb6c4e36f6f4a35cd3d604c03b383306bfaf8013f40aa2069338bf82eab"
+    },
+    {
+      "name": "kodim21-progressive.jpg",
+      "derivedFrom": "benchmark/png/images/kodim21.png",
+      "size": 107570,
+      "sha256": "235177ed1439782bdc735a3e15f56e53b10d18316818746c02a653ac1327c96a"
+    },
+    {
+      "name": "kodim21.jpg",
+      "derivedFrom": "benchmark/png/images/kodim21.png",
+      "size": 115664,
+      "sha256": "2ee078616aa785b05f4ff04d2918a380f9e03d48472b4b2e990e8acf97794079"
+    },
+    {
+      "name": "kodim22-progressive.jpg",
+      "derivedFrom": "benchmark/png/images/kodim22.png",
+      "size": 111887,
+      "sha256": "2bc6b73198691c1e3653e82afef2e5b0264cf168914cdd72ff5016a588dbcfbe"
+    },
+    {
+      "name": "kodim22.jpg",
+      "derivedFrom": "benchmark/png/images/kodim22.png",
+      "size": 119043,
+      "sha256": "2edc7ff836598788be9c0cc0e90795b04e83b911eef0d1d90f0a2f928523c599"
+    },
+    {
+      "name": "kodim23-progressive.jpg",
+      "derivedFrom": "benchmark/png/images/kodim23.png",
+      "size": 73310,
+      "sha256": "9ebdebf5a18efb1d2c90c54b5f80d5c77612e7d4f5716e9c15749ab4a5cacbb0"
+    },
+    {
+      "name": "kodim23.jpg",
+      "derivedFrom": "benchmark/png/images/kodim23.png",
+      "size": 77329,
+      "sha256": "5c4d69fe5bde1f13fed7bfc345813660ed413a3497f8ff1c4989b0b97e12fa8f"
+    },
+    {
+      "name": "kodim24-progressive.jpg",
+      "derivedFrom": "benchmark/png/images/kodim24.png",
+      "size": 126623,
+      "sha256": "afd1b59a29f40314b8038c78b313b71aa4825ba60e295b47e18adfa22d1184ee"
+    },
+    {
+      "name": "kodim24.jpg",
+      "derivedFrom": "benchmark/png/images/kodim24.png",
+      "size": 135100,
+      "sha256": "be0a5fea6bb0319ee471ca05a57c4e57ab6a4de5e4ead51e653030d6119bcab3"
+    }
+  ]
+}

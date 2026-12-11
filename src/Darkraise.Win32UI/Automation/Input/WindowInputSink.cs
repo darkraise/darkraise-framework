@@ -1,0 +1,165 @@
+using System.Globalization;
+using System.Runtime.InteropServices;
+using Darkraise.Win32UI.Automation.Capture;
+using Darkraise.Win32UI.Automation.Types;
+using Darkraise.Win32UI.Automation.Windows;
+using Darkraise.Win32UI.Core;
+
+namespace Darkraise.Win32UI.Automation.Input;
+
+/// <summary>
+/// The single point through which <see cref="WindowInput"/> posts messages and reads window state.
+/// </summary>
+/// <remarks>
+/// Tests replace <see cref="Current"/> with a recorder so posted input runs without a real window. The instance is
+/// process-wide, so a test that replaces it must run with parallelization disabled.
+/// </remarks>
+internal class WindowInputSink
+{
+    internal static WindowInputSink Current { get; set; } = new();
+
+    /// <summary>Posts a message; returns the Win32 error, or 0 on success.</summary>
+    public virtual int Post(nint hwnd, uint message, nint wParam, nint lParam) =>
+        NativeMethods.PostMessage(hwnd, message, wParam, lParam) ? 0 : Marshal.GetLastWin32Error();
+
+    /// <summary>
+    /// One <c>ChildWindowFromPointEx</c> step: the visible, enabled child of <paramref name="parent"/> at a point in
+    /// its client coordinates, <paramref name="parent"/> itself when no child is there, or 0 outside it.
+    /// </summary>
+    public virtual nint ChildAt(nint parent, AutoPoint clientPoint) =>
+        NativeMethods.ChildWindowFromPointEx(
+            parent,
+            new POINT(clientPoint.X, clientPoint.Y),
+            NativeMethods.CWP_SKIPINVISIBLE | NativeMethods.CWP_SKIPDISABLED
+        );
+
+    public virtual uint ClassStyle(nint hwnd) => NativeMethods.GetClassLongW(hwnd, NativeMethods.GCL_STYLE);
+
+    public virtual bool Exists(nint hwnd) => NativeMethods.IsWindow(hwnd);
+
+    public virtual bool IsMinimized(nint hwnd) => NativeMethods.IsIconic(hwnd);
+
+    public virtual bool IsHung(nint hwnd) => NativeMethods.IsHungAppWindow(hwnd);
+
+    public virtual bool IsScaled(nint hwnd) => new WindowHandle(hwnd).IsDpiScaled;
+
+    public virtual AutoRect ClientRectOnScreen(nint hwnd) => new WindowHandle(hwnd).ClientRectInScreen;
+
+    /// <summary>The focus window of <paramref name="top"/>'s thread, or 0 when it has none.</summary>
+    public virtual nint FocusWindow(nint top)
+    {
+        var info = new GUITHREADINFO { CbSize = (uint)Marshal.SizeOf<GUITHREADINFO>() };
+        var thread = NativeMethods.GetWindowThreadProcessId(top, out _);
+        return NativeMethods.GetGUIThreadInfo(thread, ref info) ? info.HwndFocus : 0;
+    }
+
+    /// <summary>The parent of a child window, or the desktop or 0 for a top-level one (never its owner).</summary>
+    public virtual nint Parent(nint hwnd) => NativeMethods.GetAncestor(hwnd, NativeMethods.GA_PARENT);
+
+    [ThreadStatic]
+    static uint _attachedThread;
+
+    /// <summary>
+    /// Attaches the calling thread's input to <paramref name="top"/>'s thread, or detaches it from the thread it last
+    /// attached to.
+    /// </summary>
+    public virtual bool Attach(nint top, bool attach)
+    {
+        var current = NativeMethods.GetCurrentThreadId();
+        if (!attach)
+        {
+            // The window may be gone by now (the keys can close it), so detach by the remembered thread, not the handle.
+            var attached = _attachedThread != 0 ? _attachedThread : ThreadOf(top);
+            _attachedThread = 0;
+            return CaptureNative.AttachThreadInput(current, attached, false);
+        }
+
+        // A thread has no message queue until it calls a USER function, and AttachThreadInput fails without one.
+        NativeMethods.PeekMessageW(out _, 0, 0, 0, NativeConstants.PM_NOREMOVE);
+        var thread = ThreadOf(top);
+        if (!CaptureNative.AttachThreadInput(current, thread, true))
+            return false;
+        _attachedThread = thread;
+        return true;
+    }
+
+    /// <summary>
+    /// The calling thread's 256-byte key state, shared with an attached thread, or null when it cannot be read.
+    /// </summary>
+    public virtual unsafe byte[]? GetKeyState()
+    {
+        var state = new byte[256];
+        fixed (byte* pointer = state)
+            return NativeMethods.GetKeyboardState(pointer) ? state : null;
+    }
+
+    public virtual unsafe bool SetKeyState(byte[] state)
+    {
+        fixed (byte* pointer = state)
+            return NativeMethods.SetKeyboardState(pointer);
+    }
+
+    /// <summary>The thread of the foreground window, or 0 when there is none.</summary>
+    public virtual uint ForegroundThread()
+    {
+        var foreground = NativeMethods.GetForegroundWindow();
+        return foreground == 0 ? 0 : NativeMethods.GetWindowThreadProcessId(foreground, out _);
+    }
+
+    public virtual uint ThreadOf(nint hwnd) => NativeMethods.GetWindowThreadProcessId(hwnd, out _);
+
+    /// <summary>Sends <c>WM_NULL</c> and waits for the window's thread to answer; false on a timeout or a hung window.</summary>
+    public virtual bool RoundTrip(nint hwnd, int timeoutMs) =>
+        NativeMethods.SendMessageTimeoutW(
+            hwnd,
+            NativeConstants.WM_NULL,
+            0,
+            0,
+            NativeConstants.SMTO_ABORTIFHUNG,
+            (uint)timeoutMs,
+            out _
+        ) != 0;
+
+    public virtual void Wait(int ms, CancellationToken cancellationToken) => AutomationWait.Ms(ms, cancellationToken);
+
+    /// <summary>
+    /// Takes the session-wide lock on <paramref name="thread"/>'s key state, so two senders, in this process or another,
+    /// never mark and restore it at once. Dispose the result on the calling thread to release it.
+    /// </summary>
+    public virtual IDisposable LockKeyState(uint thread, CancellationToken cancellationToken)
+    {
+        var mutex = new Mutex(false, @"Local\Darkraise.WindowInput.KeyState." + thread.ToString(CultureInfo.InvariantCulture));
+        try
+        {
+            while (true)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                try
+                {
+                    if (mutex.WaitOne(50))
+                        break;
+                }
+                // A sender that ended while holding it gives the lock to the next waiter.
+                catch (AbandonedMutexException)
+                {
+                    break;
+                }
+            }
+        }
+        catch
+        {
+            mutex.Dispose();
+            throw;
+        }
+        return new KeyStateLock(mutex);
+    }
+
+    sealed class KeyStateLock(Mutex mutex) : IDisposable
+    {
+        public void Dispose()
+        {
+            mutex.ReleaseMutex();
+            mutex.Dispose();
+        }
+    }
+}

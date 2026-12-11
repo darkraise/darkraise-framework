@@ -64,6 +64,8 @@ public sealed class SettingsOptions
     /// (e.g. <c>JsonTypeInfoResolver.Combine(MyContext.Default, OtherContext.Default)</c>).
     /// When null and reflection is enabled (normal desktop apps), the store falls back to reflection. The
     /// Win32UI bootstrap always supplies a context for the theme section when <c>PersistTheme</c> is on.
+    /// With reflection the store writes enums as names; without it the context decides, so give it
+    /// <c>[JsonSourceGenerationOptions(UseStringEnumConverter = true)]</c> to read and write the same file.
     /// </summary>
     public IJsonTypeInfoResolver? TypeInfoResolver { get; set; }
 }

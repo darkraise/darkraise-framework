@@ -66,7 +66,7 @@ public class WindowDialogButtonOrderTests
     {
         var dialog = new WindowDialog { Buttons = DialogButtons.OKCancel, ButtonOrder = DialogButtonOrder.CancelLast };
 
-        Assert.Equal("Cancel", dialog.InitialFocusTarget()?.Text);
+        Assert.Equal("Cancel", (dialog.InitialFocusTarget() as Button)?.Text);
     }
 
     [Fact]

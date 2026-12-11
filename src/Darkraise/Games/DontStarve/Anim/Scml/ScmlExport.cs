@@ -201,7 +201,12 @@ public static class ScmlExport
             (bgra[i], bgra[i + 2]) = (bgra[i + 2], bgra[i]);
         using var buffer = PixelBuffer.Wrap(bgra, pixels.Width, pixels.Height, PixelFormat.Bgra8, pixels.Width * 4);
         using var output = new MemoryStream();
-        new PngCodec().Encode([new EncodeFrame(buffer)], output, new PngEncoderOptions(), ct);
+        new PngCodec().Encode(
+            [new EncodeFrame(buffer)],
+            output,
+            new PngEncoderOptions { ColorType = PngColorType.Rgba, BitDepth = 8 },
+            ct
+        );
         return output.ToArray();
     }
 

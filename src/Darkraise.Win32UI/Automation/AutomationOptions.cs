@@ -30,6 +30,22 @@ public static class AutomationSettings
         set => _waitOptions.Value = value;
     }
 
+    /// <summary>
+    /// Refuses every real mouse, keyboard and foreground injection for the rest of the process: such calls on
+    /// <see cref="Input.Mouse"/>, <see cref="Input.Keyboard"/> and <see cref="Windows.WindowHandle.Activate"/> or
+    /// <see cref="Windows.WindowHandle.SetForeground"/> throw <see cref="InvalidOperationException"/> with
+    /// <paramref name="message"/>. Reading the cursor or key state stays allowed. It cannot be undone.
+    /// </summary>
+    /// <exception cref="ArgumentException"><paramref name="message"/> is null or empty.</exception>
+    public static void RefuseRealInput(string message)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(message);
+        RealInputRefusal = message;
+    }
+
+    /// <summary>The refusal message while real input is refused, else null. Process-wide, not per context.</summary>
+    internal static string? RealInputRefusal { get; set; }
+
     /// <summary>Reset all options to defaults for the current context.</summary>
     public static void Reset()
     {

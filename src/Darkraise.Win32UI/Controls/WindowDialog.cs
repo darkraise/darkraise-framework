@@ -442,6 +442,13 @@ public class WindowDialog : Window, IFrameTickable
     /// its own Enter, so without it Enter would activate Cancel.</summary>
     public Button? InitialFocusButton { get; set; }
 
+    /// <summary>A preset footer button, named by its result, that takes the initial focus ahead of the text field
+    /// and the safest button: how a preset dialog nominates its own button, which <see cref="InitialFocusButton"/>
+    /// cannot reach. Skipped when the current preset has no such button or it is disabled or hidden;
+    /// <see cref="InitialFocusButton"/> wins over it. Setting it does not rebuild the dialog.</summary>
+    public DialogResult? InitialFocusResult { get; set; }
+
+    private readonly Dictionary<DialogResult, Button> _presetButtons = [];
     private bool _isBusy;
     private Button? _defaultButton;
     private Button? _cancelButton;
@@ -553,6 +560,7 @@ public class WindowDialog : Window, IFrameTickable
         // A preset built before Footer was assigned is gone; its buttons must not stay nominated.
         if (Footer is not null)
             _defaultButton = _cancelButton = null;
+        _presetButtons.Clear();
         var footer = Footer ?? BuildPresetFooter();
         _footerBand = null;
         _statusSlot = null;
@@ -828,24 +836,52 @@ public class WindowDialog : Window, IFrameTickable
         return row; // spacing/padding come from the footer band in BuildContent
     }
 
-    /// <summary>modals.md: initial focus on the safest button — Cancel where present, else the
-    /// default — unless <see cref="InitialFocusButton"/> names one. A nominated footer button wins
-    /// over a preset's own.</summary>
-    internal Button? InitialFocusTarget()
+    /// <summary>modals.md: initial focus on <see cref="InitialFocusButton"/> when it is enabled and visible; else
+    /// on the current preset's button for <see cref="InitialFocusResult"/> when it is enabled and visible; else on
+    /// the first enabled, visible, writable text field in Tab order; else on the safest button — Cancel where
+    /// present, else the default. A nominated footer button wins over a preset's own.</summary>
+    internal Control? InitialFocusTarget()
     {
-        Button?[] candidates = [InitialFocusButton, CancelButton, _cancelButton, DefaultButton, _defaultButton];
+        if (InitialFocusButton is { Enabled: true, Visible: true } nominated)
+            return nominated;
+        if (
+            InitialFocusResult is { } result
+            && _presetButtons.TryGetValue(result, out var preset)
+            && preset is { Enabled: true, Visible: true }
+        )
+            return preset;
+        foreach (var control in FocusManager.GetFocusableControls(this))
+            if (control is TextBox { IsReadOnly: false } field)
+                return field;
+        Button?[] candidates = [CancelButton, _cancelButton, DefaultButton, _defaultButton];
         foreach (var candidate in candidates)
             if (candidate is { Enabled: true, Visible: true })
                 return candidate;
         return null;
     }
 
+    /// <summary>
+    /// Host-test seam for opening the dialog: builds its content, attaches input routing
+    /// (<see cref="Window.AttachInputForHostTest"/>) and places the initial focus, as showing it does. It skips the
+    /// HWND, sizing and positioning, disabling the owner and the opening callbacks.
+    /// </summary>
+    public void OpenForHostTest()
+    {
+        BuildContent();
+        AttachInputForHostTest();
+        PlaceInitialFocus();
+    }
+
     /// <summary>Focuses <see cref="InitialFocusTarget"/> with the ring shown, so it is visible which
-    /// button Enter activates.</summary>
+    /// control Enter reaches. A prefilled single-line field opens with all its text selected, so typing replaces
+    /// it; a multi-line one with the caret at the start. Only the opening focus selects.</summary>
     internal void PlaceInitialFocus()
     {
-        if (InitialFocusTarget() is { } target)
-            SetFocus(target, focusVisible: true);
+        if (InitialFocusTarget() is not { } target)
+            return;
+        SetFocus(target, focusVisible: true);
+        if (target is TextBox { Text.Length: > 0 } field)
+            field.Select(0, field.IsMultilineField ? 0 : field.Text.Length);
     }
 
     private Button MakeButton(string text, DialogResult result, ButtonVariant variant)
@@ -858,6 +894,7 @@ public class WindowDialog : Window, IFrameTickable
             Height = ThemeManager.Current.ControlHeight,
             Command = new RelayCommand(() => RequestClose(result)),
         };
+        _presetButtons[result] = button;
         if (result == DefaultResult)
         {
             _defaultButton = button; // the Enter-default carries the busy spinner (modals.md Busy row)
@@ -1194,9 +1231,9 @@ public class WindowDialog : Window, IFrameTickable
     // attention hook can be wired onto it; null when shown by bare HWND.
     private Window? _ownerWindow;
 
-    // The windows this dialog disabled, each with the BlockedInteractionHandler it replaced, so restore
-    // re-enables exactly these and puts each handler back. Empty on the bare-HWND owner path.
-    private readonly List<(Window Window, Action? Previous)> _disabledWindows = [];
+    // The handles this dialog blocks in ModalBlocks, each with its Window (null for a bare-HWND owner), so restore
+    // releases exactly these and re-enables the ones no other dialog still blocks.
+    private readonly List<(Window? Window, IntPtr Handle)> _blocked = [];
 
     /// <summary>
     /// Whether showing over an owner disables (and so dims) the owner until this dialog closes (default
@@ -1211,22 +1248,23 @@ public class WindowDialog : Window, IFrameTickable
 
     /// <summary>
     /// The windows a modal shown over <paramref name="owner"/> disables: under <see cref="DialogModalScope.Owner"/>
-    /// the owner whenever there is one, enabled or not; under <see cref="DialogModalScope.Application"/> every
-    /// enabled live window except <paramref name="self"/>, so a stacked modal leaves alone what the one below
-    /// already disabled.
+    /// the owner whenever there is one, enabled or not; under <see cref="DialogModalScope.Application"/> every live
+    /// window except <paramref name="self"/> that <paramref name="isTargetable"/> accepts. The caller accepts a window
+    /// that is enabled or that another dialog blocks, so a window stays disabled until the last dialog blocking it
+    /// closes, and one disabled for any other reason is left alone.
     /// </summary>
     internal static IReadOnlyList<Window> ModalTargets(
         IReadOnlyList<Window> live,
         Window self,
         Window? owner,
         DialogModalScope scope,
-        Func<Window, bool> isEnabled
+        Func<Window, bool> isTargetable
     ) =>
         scope == DialogModalScope.Owner
             ? owner is null
                 ? []
                 : [owner]
-            : [.. live.Where(w => !ReferenceEquals(w, self) && isEnabled(w))];
+            : [.. live.Where(w => !ReferenceEquals(w, self) && isTargetable(w))];
 
     public void Show(Window owner)
     {
@@ -1301,7 +1339,9 @@ public class WindowDialog : Window, IFrameTickable
             // Shown over a bare HWND with no Window object: disable that handle alone.
             if (DisablesOwner(ownerExists))
             {
+                ModalBlocks.Block(null, OwnerHandle, this);
                 NativeMethods.EnableWindow(OwnerHandle, false);
+                _blocked.Add((null, OwnerHandle));
                 _ownerDisabled = true;
             }
         }
@@ -1312,44 +1352,45 @@ public class WindowDialog : Window, IFrameTickable
                 this,
                 ownerExists ? _ownerWindow : null,
                 ModalScope,
-                w => w.Handle != IntPtr.Zero && NativeMethods.IsWindowEnabled(w.Handle)
+                w => w.Handle != IntPtr.Zero && (NativeMethods.IsWindowEnabled(w.Handle) || ModalBlocks.IsBlocked(w.Handle))
             );
             foreach (var target in targets)
             {
                 if (target.Handle == IntPtr.Zero || !NativeMethods.IsWindow(target.Handle))
                     continue;
-                NativeMethods.EnableWindow(target.Handle, false);
-                // Arm the blocked-window cue: while disabled, a click on the window surfaces as a
+                // Arms the blocked-window cue: while disabled, a click on the window surfaces as a
                 // WM_NCACTIVATE it forwards here, flashing this dialog for attention.
-                _disabledWindows.Add((target, target.BlockedInteractionHandler));
-                target.BlockedInteractionHandler = FlashAttention;
+                ModalBlocks.Block(target, target.Handle, this);
+                NativeMethods.EnableWindow(target.Handle, false);
+                _blocked.Add((target, target.Handle));
             }
-            _ownerDisabled = _disabledWindows.Count > 0;
+            _ownerDisabled = _blocked.Count > 0;
         }
     }
 
     // Re-enable + reactivate the owner. Must run BEFORE this dialog's HWND is destroyed
-    // so activation returns to the owner (not to another app's window). Idempotent.
-    private void RestoreOwner()
+    // so activation returns to the owner (not to another app's window). Idempotent. A window
+    // another dialog still blocks stays disabled, and activation goes to that dialog instead.
+    private void RestoreOwner(bool activate = true)
     {
         if (!_ownerDisabled)
             return;
         _ownerDisabled = false;
-        // Disarm the blocked-window cue BEFORE re-enabling + reactivating, so the WM_NCACTIVATE the
-        // owner receives when SetForegroundWindow reactivates it does not fire a stale flash.
-        foreach (var (window, previous) in _disabledWindows)
-            window.BlockedInteractionHandler = previous;
-        bool handleOnly = _disabledWindows.Count == 0;
-        foreach (var (window, _) in _disabledWindows)
-            if (window.Handle != IntPtr.Zero && NativeMethods.IsWindow(window.Handle))
-                NativeMethods.EnableWindow(window.Handle, true);
-        _disabledWindows.Clear();
-        if (OwnerHandle != IntPtr.Zero && NativeMethods.IsWindow(OwnerHandle))
-        {
-            if (handleOnly)
-                NativeMethods.EnableWindow(OwnerHandle, true);
-            NativeMethods.SetForegroundWindow(OwnerHandle);
-        }
+        // Release hands the blocked-window cue to the next blocker, or disarms it, BEFORE re-enabling +
+        // reactivating, so the WM_NCACTIVATE the owner receives on reactivation does not fire a stale flash.
+        var released = new List<IntPtr>(_blocked.Count);
+        foreach (var (window, handle) in _blocked)
+            if (ModalBlocks.Release(window, handle, this))
+                released.Add(handle);
+        _blocked.Clear();
+        foreach (var handle in released)
+            if (handle != IntPtr.Zero && NativeMethods.IsWindow(handle))
+                NativeMethods.EnableWindow(handle, true);
+        if (!activate || OwnerHandle == IntPtr.Zero || !NativeMethods.IsWindow(OwnerHandle))
+            return;
+        var activation = ModalBlocks.Top(OwnerHandle)?.Handle ?? OwnerHandle;
+        if (activation != IntPtr.Zero && NativeMethods.IsWindow(activation))
+            NativeMethods.SetForegroundWindow(activation);
     }
 
     private void OnDialogTokensChanged()
@@ -1568,6 +1609,9 @@ public class WindowDialog : Window, IFrameTickable
 
         if (msg == NativeConstants.WM_DESTROY)
         {
+            // The owner-cascade path skips WM_CLOSE: release this dialog's blocks so no later window reusing
+            // a handle inherits it, without activating an owner that is being destroyed.
+            RestoreOwner(activate: false);
             CompleteClose(Result); // owner-cascade path also lands here
             // Base teardown disposes the content tree and render resources; with
             // ParticipatesInShutdown=false it never posts WM_QUIT, so the app loop survives.

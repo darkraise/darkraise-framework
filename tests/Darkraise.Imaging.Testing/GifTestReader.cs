@@ -7,6 +7,34 @@ public sealed record GifTestFrame(int DelayCs, int Disposal, byte[] BgraStraight
 
 public sealed record GifTestImage(SizeI Size, int? LoopCount, IReadOnlyList<GifTestFrame> Frames);
 
+// One image as written: its descriptor, local table, graphic control fields and raw (not deinterlaced) indices.
+public sealed record GifListedFrame(
+    int X,
+    int Y,
+    int Width,
+    int Height,
+    bool Interlaced,
+    byte[]? LocalTable,
+    int Disposal,
+    int TransparentIndex,
+    int DelayCs,
+    int MinimumCodeSize,
+    byte[] Indices
+);
+
+// An application extension: the 11-byte identifier and authentication code, then every byte up to the block
+// terminator, sub-block length bytes included.
+public sealed record GifListedBlock(string Identifier, byte[] Payload);
+
+public sealed record GifListing(
+    SizeI Screen,
+    byte[]? GlobalTable,
+    int BackgroundIndex,
+    int? NetscapeCount,
+    IReadOnlyList<GifListedBlock> Applications,
+    IReadOnlyList<GifListedFrame> Frames
+);
+
 /// <summary>
 /// A small, portable GIF decoder for tests. Each returned frame is the whole canvas after that image is drawn,
 /// honouring the previous frame's disposal method; transparent pixels are (0, 0, 0, 0).
@@ -129,6 +157,113 @@ public static class GifTestReader
             transparent = -1;
         }
         return new GifTestImage(new SizeI(width, height), loop, frames);
+    }
+
+    /// <summary>Lists a GIF's blocks as written, without compositing.</summary>
+    public static GifListing List(ReadOnlySpan<byte> file)
+    {
+        byte[] d = file.ToArray();
+        string signature = d.Length >= 6 ? Encoding.ASCII.GetString(d, 0, 6) : "";
+        if (signature is not ("GIF89a" or "GIF87a"))
+            throw new InvalidDataException("Not a GIF.");
+        var screen = new SizeI(U16(d, 6), U16(d, 8));
+        byte packed = d[10];
+        int background = d[11];
+        int pos = 13;
+        byte[]? global = null;
+        if ((packed & 0x80) != 0)
+        {
+            int n = 3 << ((packed & 7) + 1);
+            global = d[pos..(pos + n)];
+            pos += n;
+        }
+
+        var applications = new List<GifListedBlock>();
+        var frames = new List<GifListedFrame>();
+        int? netscape = null;
+        int delay = 0,
+            disposal = 0,
+            transparent = -1;
+        while (pos < d.Length)
+        {
+            byte block = d[pos++];
+            if (block == 0x3B)
+                break;
+            if (block == 0x21)
+            {
+                byte label = d[pos++];
+                if (label == 0xF9)
+                {
+                    int size = d[pos++];
+                    byte flags = d[pos];
+                    disposal = (flags >> 2) & 7;
+                    delay = U16(d, pos + 1);
+                    transparent = (flags & 1) != 0 ? d[pos + 3] : -1;
+                    pos += size + 1;
+                    continue;
+                }
+                int first = d[pos++];
+                string? identifier = label == 0xFF && first == 11 ? Encoding.ASCII.GetString(d, pos, 11) : null;
+                pos += first;
+                int payloadStart = pos;
+                while (d[pos] != 0)
+                {
+                    int len = d[pos];
+                    if (identifier == "NETSCAPE2.0" && len >= 3 && d[pos + 1] == 1)
+                        netscape = U16(d, pos + 2);
+                    pos += len + 1;
+                }
+                if (identifier is not null)
+                    applications.Add(new GifListedBlock(identifier, d[payloadStart..pos]));
+                pos++;
+                continue;
+            }
+            if (block != 0x2C)
+                throw new InvalidDataException($"Unexpected block 0x{block:X2}.");
+
+            int left = U16(d, pos),
+                top = U16(d, pos + 2),
+                w = U16(d, pos + 4),
+                h = U16(d, pos + 6);
+            byte imagePacked = d[pos + 8];
+            pos += 9;
+            byte[]? local = null;
+            if ((imagePacked & 0x80) != 0)
+            {
+                int n = 3 << ((imagePacked & 7) + 1);
+                local = d[pos..(pos + n)];
+                pos += n;
+            }
+            int minCode = d[pos++];
+            var compressed = new List<byte>();
+            while (d[pos] != 0)
+            {
+                int len = d[pos];
+                compressed.AddRange(d[(pos + 1)..(pos + 1 + len)]);
+                pos += len + 1;
+            }
+            pos++;
+            byte[] indices = Lzw(compressed.ToArray(), minCode, w * h);
+            frames.Add(
+                new GifListedFrame(
+                    left,
+                    top,
+                    w,
+                    h,
+                    (imagePacked & 0x40) != 0,
+                    local,
+                    disposal,
+                    transparent,
+                    delay,
+                    minCode,
+                    indices
+                )
+            );
+            delay = 0;
+            disposal = 0;
+            transparent = -1;
+        }
+        return new GifListing(screen, global, background, netscape, applications, frames);
     }
 
     private static int U16(byte[] d, int at) => d[at] | (d[at + 1] << 8);

@@ -2,6 +2,8 @@ using System;
 using System.Buffers.Binary;
 using System.IO;
 using System.IO.Compression;
+using Darkraise.Imaging;
+using Darkraise.Imaging.Codecs;
 
 namespace Darkraise.Games.SpaceRanger.Res.Compression;
 
@@ -15,42 +17,59 @@ public static class Zl01Stream
     internal const uint Magic = 0x31304C5Au; // "ZL01"
     internal const int HeaderSize = 8;
 
-    public static byte[] Decompress(ReadOnlySpan<byte> input)
+    private const string FormatName = "zl01";
+
+    /// <summary>
+    /// Inflates a ZL01 payload under <see cref="DecodeLimits.Default"/>.
+    /// </summary>
+    /// <param name="input">The packed bytes: the magic "ZL01", the unpacked size and a zlib stream.</param>
+    /// <returns>The unpacked bytes.</returns>
+    /// <exception cref="ResFormatException">
+    /// The header is cut short, the magic is not "ZL01", the header declares more bytes than one array holds, or the
+    /// stream is corrupt or does not inflate to exactly the declared size.
+    /// </exception>
+    /// <exception cref="ImageLimitExceededException">
+    /// The declared size passes <see cref="DecodeLimits.MaxDecompressedBytes"/>.
+    /// </exception>
+    public static byte[] Decompress(ReadOnlySpan<byte> input) => Decompress(input, DecodeLimits.Default, CancellationToken.None);
+
+    /// <summary>
+    /// Inflates a ZL01 payload. The size the header declares is checked against
+    /// <see cref="DecodeLimits.MaxDecompressedBytes"/> before anything is allocated for it, and the stream must
+    /// inflate to exactly that size.
+    /// </summary>
+    /// <param name="input">The packed bytes: the magic "ZL01", the unpacked size and a zlib stream.</param>
+    /// <param name="limits">The limits of the call; only <see cref="DecodeLimits.MaxDecompressedBytes"/> is read.</param>
+    /// <param name="cancellationToken">Checked before anything is allocated and as the stream is read.</param>
+    /// <returns>The unpacked bytes.</returns>
+    /// <exception cref="ResFormatException">
+    /// The header is cut short, the magic is not "ZL01", the header declares more bytes than one array holds, or the
+    /// stream is corrupt or does not inflate to exactly the declared size.
+    /// </exception>
+    /// <exception cref="ImageLimitExceededException">
+    /// The declared size passes <see cref="DecodeLimits.MaxDecompressedBytes"/>.
+    /// </exception>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
+    public static byte[] Decompress(ReadOnlySpan<byte> input, DecodeLimits limits, CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(limits);
+        cancellationToken.ThrowIfCancellationRequested();
+
         if (input.Length < HeaderSize)
-        {
-            throw new InvalidDataException("ZL01 stream shorter than 8-byte header.");
-        }
-        uint magic = BinaryPrimitives.ReadUInt32LittleEndian(input[..4]);
+            throw new ResFormatException(FormatName, 0, $"The zl01 header is cut short: {input.Length} of 8 bytes.");
+        var magic = BinaryPrimitives.ReadUInt32LittleEndian(input);
         if (magic != Magic)
-        {
-            throw new InvalidDataException($"ZL01 magic mismatch: got {magic:X8}.");
-        }
+            throw new ResFormatException(FormatName, 0, $"The zl01 magic does not match: got {magic:X8}.");
 
-        uint expectedSize = BinaryPrimitives.ReadUInt32LittleEndian(input.Slice(4, 4));
-        byte[] output = new byte[expectedSize];
-
-        if (expectedSize == 0)
-        {
-            return output;
-        }
-
-        byte[] compressed = input[HeaderSize..].ToArray();
-        using var ms = new MemoryStream(compressed, writable: false);
-        using var zl = new ZLibStream(ms, CompressionMode.Decompress);
-
-        int total = 0;
-        while (total < output.Length)
-        {
-            int n = zl.Read(output, total, output.Length - total);
-            if (n == 0)
-            {
-                break;
-            }
-            total += n;
-        }
-
-        return output;
+        var declared = BinaryPrimitives.ReadUInt32LittleEndian(input[4..]);
+        return TokenCheckedStream.InflateDeclared(
+            input[HeaderSize..].ToArray(),
+            0,
+            declared,
+            FormatName,
+            limits,
+            cancellationToken
+        );
     }
 
     public static byte[] Compress(ReadOnlySpan<byte> input)

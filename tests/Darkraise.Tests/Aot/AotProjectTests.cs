@@ -27,8 +27,12 @@ public sealed class AotProjectTests
             Assert.Equal("true", element.Value.Trim());
         }
 
-        XElement reference = Assert.Single(Elements(project, "ProjectReference"));
-        Assert.Equal("Darkraise.csproj", Path.GetFileName(reference.Attribute("Include")!.Value.Replace('\\', '/')));
+        Assert.Equal(
+            ["Darkraise.csproj", "Darkraise.Testing.csproj"],
+            Elements(project, "ProjectReference")
+                .Select(e => Path.GetFileName(e.Attribute("Include")!.Value.Replace('\\', '/')))
+                .ToArray()
+        );
         Assert.Contains(Elements(project, "TrimmerRootAssembly"), e => e.Attribute("Include")?.Value == "Darkraise");
 
         Assert.DoesNotContain(
@@ -109,6 +113,9 @@ public sealed class AotProjectTests
         [
             AppProjectPath(),
             Path.Combine(root, "src", "Darkraise", "Darkraise.csproj"),
+            Path.Combine(root, "src", "Darkraise.Testing", "Darkraise.Testing.csproj"),
+            Path.Combine(root, "src", "Darkraise.Testing.Platform", "Darkraise.Testing.Platform.csproj"),
+            Path.Combine(root, "tests", "Darkraise.Core.Tests", "Darkraise.Core.Tests.csproj"),
             Path.Combine(root, "tests", "Directory.Build.props"),
             Path.Combine(root, "Directory.Build.props"),
         ];
@@ -120,6 +127,9 @@ public sealed class AotProjectTests
             {
                 Path.Combine(root, "tests", "Darkraise.AotTests"),
                 Path.Combine(root, "src", "Darkraise"),
+                Path.Combine(root, "src", "Darkraise.Testing"),
+                Path.Combine(root, "src", "Darkraise.Testing.Platform"),
+                Path.Combine(root, "tests", "Darkraise.Core.Tests"),
             }
         )
         {

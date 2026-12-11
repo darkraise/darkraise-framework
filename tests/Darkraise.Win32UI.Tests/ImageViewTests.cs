@@ -351,4 +351,69 @@ public class ImageViewTests
         Assert.Equal(0f, panXAfter);
         Assert.Equal(0f, panYAfter);
     }
+
+    [Fact]
+    public void An_offscreen_render_of_a_shown_view_keeps_its_hit_test_cache()
+    {
+        var window = WindowTreeFixture.Create();
+        window.MarkShownForTest();
+        using var view = new ImageView();
+        window.Add(view);
+        (view.X, view.Y, view.Width, view.Height) = (0, 0, 400, 300);
+        view.SetImage(new byte[100 * 75 * 4], 100, 75);
+        D2DOffscreenHarness.Render(512, ctx => VisualTreeRenderer.Render(window, ctx, 800, 600));
+        bool mapped = view.TryViewToImage(300f, 200f, out float px, out float py);
+        Assert.True(mapped);
+
+        using (var renderer = new OffscreenRenderer(100, 75))
+            renderer.Render(view);
+
+        Assert.True(view.TryViewToImage(300f, 200f, out float afterX, out float afterY));
+        Assert.Equal(px, afterX, 3);
+        Assert.Equal(py, afterY, 3);
+    }
+
+    [Fact]
+    public void An_offscreen_render_of_a_shown_view_leaves_its_pixel_update_for_the_screen()
+    {
+        var window = WindowTreeFixture.Create();
+        window.MarkShownForTest();
+        using var view = new ImageView();
+        window.Add(view);
+        (view.X, view.Y, view.Width, view.Height) = (0, 0, 400, 300);
+        view.SetImage(new byte[100 * 75 * 4], 100, 75);
+        view.UpdatePixels(0, 0, 10, 10);
+
+        using (var renderer = new OffscreenRenderer(100, 75))
+            renderer.Render(view);
+
+        Assert.True(view.HasPendingPixelsForTest);
+    }
+
+    [Fact]
+    public void A_detached_view_rendered_offscreen_takes_its_pixel_update()
+    {
+        using var view = new ImageView { Width = 400, Height = 300 };
+        view.SetImage(new byte[100 * 75 * 4], 100, 75);
+        view.UpdatePixels(0, 0, 10, 10);
+
+        using (var renderer = new OffscreenRenderer(400, 300))
+            renderer.Render(view);
+
+        Assert.False(view.HasPendingPixelsForTest);
+    }
+
+    [Fact]
+    public void A_detached_view_rendered_offscreen_fills_its_hit_test_cache()
+    {
+        using var view = new ImageView { Width = 400, Height = 300 };
+        view.SetImage(new byte[100 * 75 * 4], 100, 75);
+
+        using (var renderer = new OffscreenRenderer(400, 300))
+            renderer.Render(view);
+
+        Assert.True(view.TryViewToImage(200f, 150f, out float px, out float py));
+        Assert.Equal(50f, px, 3);
+        Assert.Equal(37.5f, py, 3);
+    }
 }

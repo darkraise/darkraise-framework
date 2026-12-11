@@ -3,7 +3,6 @@ using Darkraise.AotTests;
 using Darkraise.AotTests.Modules;
 using Darkraise.Imaging;
 using Darkraise.Imaging.Tests.Architecture;
-using Darkraise.Testing.Trx;
 
 namespace Darkraise.Tests.Aot;
 
@@ -26,7 +25,6 @@ public sealed class CheckIsolationTests
     {
         string[] allowed =
         [
-            nameof(TrxReport) + ".*",
             nameof(Program) + ".*",
             nameof(CheckContext) + "." + nameof(CheckContext.CreateTempDirectory),
             nameof(CheckContext) + "." + nameof(CheckContext.Dispose),
@@ -40,13 +38,8 @@ public sealed class CheckIsolationTests
             foreach (MemberInfo member in IlTypeReferences.Members(method))
             {
                 Type? type = member as Type ?? member.DeclaringType;
-                bool reaches =
-                    type is not null
-                    && (
-                        FileSystemTypes.Contains(type)
-                        || (type.Namespace ?? "").StartsWith("System.Net", StringComparison.Ordinal)
-                    );
                 string ownerType = owner.Split('.')[0];
+                bool reaches = type is not null && (Reaches(ownerType, type) || OpensItsOwnSocket(member));
                 if (reaches && !allowed.Contains(owner) && !allowed.Contains(ownerType + ".*"))
                     problems.Add($"{owner} references {type!.FullName}.{member.Name}");
                 if (member is MethodInfo called && called == create)
@@ -56,6 +49,28 @@ public sealed class CheckIsolationTests
 
         Assert.Empty(problems);
         Assert.Equal([nameof(EngineChecks) + "." + nameof(EngineChecks.CreateRuntime)], creators);
+    }
+
+    [Theory]
+    [InlineData("NetChecks", typeof(HttpClient), false)]
+    [InlineData("ExtensionsChecks", typeof(System.Net.Http.Headers.MediaTypeHeaderValue), false)]
+    [InlineData("NetChecks", typeof(System.Net.HttpStatusCode), false)]
+    [InlineData("NetChecks", typeof(SocketsHttpHandler), true)]
+    [InlineData("ExtensionsChecks", typeof(HttpClientHandler), true)]
+    [InlineData("IoChecks", typeof(HttpClient), true)]
+    [InlineData("NetChecks", typeof(System.Net.Sockets.Socket), true)]
+    [InlineData("NetChecks", typeof(File), true)]
+    public void Net_types_are_allowed_only_in_the_http_checks(string ownerType, Type type, bool expected)
+    {
+        Assert.Equal(expected, Reaches(ownerType, type));
+    }
+
+    [Fact]
+    public void An_http_client_takes_a_handler()
+    {
+        Assert.True(OpensItsOwnSocket(typeof(HttpClient).GetConstructor(Type.EmptyTypes)!));
+        Assert.False(OpensItsOwnSocket(typeof(HttpClient).GetConstructor([typeof(HttpMessageHandler)])!));
+        Assert.False(OpensItsOwnSocket(typeof(HttpClient).GetConstructor([typeof(HttpMessageHandler), typeof(bool)])!));
     }
 
     [Fact]
@@ -82,6 +97,26 @@ public sealed class CheckIsolationTests
             Directory.Delete(directory, recursive: true);
         }
     }
+
+    internal static bool Reaches(string ownerType, Type type)
+    {
+        if (FileSystemTypes.Contains(type))
+            return true;
+        if (!(type.Namespace ?? "").StartsWith("System.Net", StringComparison.Ordinal))
+            return false;
+        if (ownerType is not (nameof(NetChecks) or nameof(ExtensionsChecks)))
+            return true;
+        if (type == typeof(HttpClientHandler) || type == typeof(SocketsHttpHandler))
+            return true;
+        return type.Namespace is not ("System.Net.Http" or "System.Net.Http.Headers")
+            && type != typeof(System.Net.HttpStatusCode);
+    }
+
+    // HttpClient() builds its SocketsHttpHandler inside the BCL, so the handler type never shows in the check's IL.
+    internal static bool OpensItsOwnSocket(MemberInfo member) =>
+        member is ConstructorInfo constructor
+        && constructor.DeclaringType == typeof(HttpClient)
+        && !constructor.GetParameters().Any(p => typeof(HttpMessageHandler).IsAssignableFrom(p.ParameterType));
 
     private static IEnumerable<(string Owner, MethodBase Method)> Methods()
     {

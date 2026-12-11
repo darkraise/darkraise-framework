@@ -10,10 +10,12 @@ namespace Darkraise.Text;
 /// The key is derived using PBKDF2 (SHA-256, 100,000 iterations) with a random per-encryption salt.
 /// Output format: [version (1 byte)][salt (16 bytes)][nonce (12 bytes)][tag (16 bytes)][ciphertext].
 /// <para>
-/// Authentication matters: the previous AES-CBC format was unauthenticated, so modified ciphertext
-/// either decrypted to attacker-influenced garbage or surfaced padding errors that leak plaintext
-/// information (a padding oracle). Data written in that format still decrypts, so existing values
-/// keep working; re-encrypting them upgrades them.
+/// <see cref="Decrypt"/> reads only that authenticated format. Values written in the older unauthenticated
+/// AES-CBC format ([salt (16 bytes)][IV (16 bytes)][ciphertext]) are read with the obsolete
+/// <see cref="DecryptUnauthenticated"/> and upgraded with the obsolete <see cref="MigrateUnauthenticated"/>.
+/// Modified CBC ciphertext either decrypts to attacker-influenced garbage or surfaces padding errors that leak
+/// plaintext (a padding oracle), so the values to read or migrate that way are chosen by where they came from,
+/// never by a failure of <see cref="Decrypt"/>.
 /// </para>
 /// </summary>
 public static class TextEncryptor
@@ -25,7 +27,21 @@ public static class TextEncryptor
     private const int NonceSizeBytes = 12; // AES-GCM standard nonce
     private const int TagSizeBytes = 16; // AES-GCM full-strength tag
     private const byte AuthenticatedVersion = 2;
+    private const int AuthenticatedHeaderBytes = 1 + SaltSizeBytes + NonceSizeBytes + TagSizeBytes;
 
+    private const string NotAuthenticatedMessage = "The value is not in the authenticated format.";
+    private const string AuthenticatedMessage = "The value is in the authenticated format; read it with Decrypt.";
+    private const string CouldNotDecryptMessage = "The value could not be decrypted.";
+
+    private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
+
+    /// <summary>
+    /// Encrypts <paramref name="toEncrypt"/> with AES-256-GCM under a key derived from <paramref name="key"/>, and
+    /// returns the authenticated format as Base64.
+    /// </summary>
+    /// <param name="toEncrypt">The text to encrypt; it is encoded as UTF-8.</param>
+    /// <param name="key">The password the key is derived from.</param>
+    /// <returns>The Base64 of [version 2][salt][nonce][tag][ciphertext].</returns>
     public static string Encrypt(string toEncrypt, string key)
     {
         byte[] salt = RandomNumberGenerator.GetBytes(SaltSizeBytes);
@@ -42,12 +58,12 @@ public static class TextEncryptor
                 aes.Encrypt(nonce, plaintext, ciphertext, tag);
             }
 
-            byte[] result = new byte[1 + SaltSizeBytes + NonceSizeBytes + TagSizeBytes + ciphertext.Length];
+            byte[] result = new byte[AuthenticatedHeaderBytes + ciphertext.Length];
             result[0] = AuthenticatedVersion;
             salt.CopyTo(result, 1);
             nonce.CopyTo(result, 1 + SaltSizeBytes);
             tag.CopyTo(result, 1 + SaltSizeBytes + NonceSizeBytes);
-            ciphertext.CopyTo(result, 1 + SaltSizeBytes + NonceSizeBytes + TagSizeBytes);
+            ciphertext.CopyTo(result, AuthenticatedHeaderBytes);
 
             return Convert.ToBase64String(result);
         }
@@ -58,32 +74,91 @@ public static class TextEncryptor
         }
     }
 
+    /// <summary>
+    /// Decrypts a value written by <see cref="Encrypt"/>. Only the authenticated format is read; a value in the old
+    /// unauthenticated format is refused, never decrypted.
+    /// </summary>
+    /// <param name="toDecrypt">The Base64 value.</param>
+    /// <param name="key">The password the key is derived from.</param>
+    /// <returns>The decrypted text.</returns>
+    /// <exception cref="FormatException"><paramref name="toDecrypt"/> is not Base64.</exception>
+    /// <exception cref="CryptographicException">
+    /// The value is shorter than the authenticated format or does not start with its version byte (message
+    /// <c>The value is not in the authenticated format.</c>), or it does not authenticate under
+    /// <paramref name="key"/>: a wrong key or modified data (the platform's exception, which can be a subclass).
+    /// </exception>
     public static string Decrypt(string toDecrypt, string key)
     {
         byte[] combined = Convert.FromBase64String(toDecrypt);
 
-        // The authenticated format is tried first. A value written in the older unauthenticated
-        // format cannot forge a valid tag, so falling through on failure is safe.
-        if (combined.Length >= 1 + SaltSizeBytes + NonceSizeBytes + TagSizeBytes && combined[0] == AuthenticatedVersion)
-        {
-            if (TryDecryptAuthenticated(combined, key, out var authenticated))
-                return authenticated;
-        }
+        if (!IsAuthenticatedFormat(combined))
+            throw new CryptographicException(NotAuthenticatedMessage);
 
-        if (combined.Length < SaltSizeBytes + IvSizeBytes)
-            throw new CryptographicException("Invalid ciphertext: too short.");
-
-        return DecryptUnauthenticated(combined, key);
+        return DecryptAuthenticated(combined, key);
     }
 
-    private static bool TryDecryptAuthenticated(byte[] combined, string key, out string plaintext)
+    /// <summary>
+    /// Decrypts a value written in the old unauthenticated AES-256-CBC format. A value that authenticates in the
+    /// current format is refused: read it with <see cref="Decrypt"/>.
+    /// </summary>
+    /// <param name="toDecrypt">The Base64 value, [salt (16 bytes)][IV (16 bytes)][ciphertext].</param>
+    /// <param name="key">The password the key is derived from.</param>
+    /// <returns>The decrypted text.</returns>
+    /// <exception cref="FormatException"><paramref name="toDecrypt"/> is not Base64.</exception>
+    /// <exception cref="CryptographicException">
+    /// The value authenticates in the current format (message
+    /// <c>The value is in the authenticated format; read it with Decrypt.</c>); it is shorter than 32 bytes
+    /// (message <c>Invalid ciphertext: too short.</c>); or it cannot be decrypted: a ciphertext that is not a whole
+    /// number of blocks, invalid padding, or bytes that are not UTF-8 (message
+    /// <c>The value could not be decrypted.</c>, with no inner exception).
+    /// </exception>
+    [Obsolete(
+        "Reads the old unauthenticated AES-CBC format. Call it only on values from a store the application controls, never on input an outside party can submit: its failures can reveal plaintext. Choose the values to read this way by where they came from, never by a failure of Decrypt."
+    )]
+    public static string DecryptUnauthenticated(string toDecrypt, string key)
     {
-        plaintext = string.Empty;
+        byte[] combined = Convert.FromBase64String(toDecrypt);
 
+        if (IsAuthenticatedFormat(combined) && TryDecryptAuthenticated(combined, key, out _))
+            throw new CryptographicException(AuthenticatedMessage);
+
+        return DecryptCbc(combined, key);
+    }
+
+    /// <summary>
+    /// Returns <paramref name="value"/> unchanged when <see cref="Decrypt"/> reads it, and otherwise reads it with
+    /// <see cref="DecryptUnauthenticated"/> and returns it re-encrypted with <see cref="Encrypt"/>.
+    /// </summary>
+    /// <param name="value">The Base64 value, in either format.</param>
+    /// <param name="key">The password the key is derived from.</param>
+    /// <returns>A value in the authenticated format.</returns>
+    /// <exception cref="FormatException"><paramref name="value"/> is not Base64.</exception>
+    /// <exception cref="CryptographicException">
+    /// The value is in neither format under <paramref name="key"/>: the exceptions of
+    /// <see cref="DecryptUnauthenticated"/>.
+    /// </exception>
+    [Obsolete(
+        "Use this once to re-encrypt values written in the old unauthenticated AES-CBC format, chosen by where they came from and never by a failure of Decrypt, then remove the call."
+    )]
+    public static string MigrateUnauthenticated(string value, string key)
+    {
+        byte[] combined = Convert.FromBase64String(value);
+
+        if (IsAuthenticatedFormat(combined) && TryDecryptAuthenticated(combined, key, out _))
+            return value;
+
+        return Encrypt(DecryptCbc(combined, key), key);
+    }
+
+    private static bool IsAuthenticatedFormat(byte[] combined) =>
+        combined.Length >= AuthenticatedHeaderBytes && combined[0] == AuthenticatedVersion;
+
+    private static string DecryptAuthenticated(byte[] combined, string key)
+    {
         byte[] salt = combined[1..(1 + SaltSizeBytes)];
         byte[] nonce = combined[(1 + SaltSizeBytes)..(1 + SaltSizeBytes + NonceSizeBytes)];
-        byte[] tag = combined[(1 + SaltSizeBytes + NonceSizeBytes)..(1 + SaltSizeBytes + NonceSizeBytes + TagSizeBytes)];
-        byte[] ciphertext = combined[(1 + SaltSizeBytes + NonceSizeBytes + TagSizeBytes)..];
+        byte[] tag = combined[(1 + SaltSizeBytes + NonceSizeBytes)..AuthenticatedHeaderBytes];
+        byte[] ciphertext = combined[AuthenticatedHeaderBytes..];
 
         byte[] keyBytes = DeriveKey(key, salt);
         try
@@ -95,13 +170,7 @@ public static class TextEncryptor
                 aes.Decrypt(nonce, ciphertext, tag, buffer);
             }
 
-            plaintext = Encoding.UTF8.GetString(buffer);
-            return true;
-        }
-        catch (CryptographicException)
-        {
-            // Wrong key, tampered data, or a legacy blob that merely starts with the version byte.
-            return false;
+            return Encoding.UTF8.GetString(buffer);
         }
         finally
         {
@@ -109,25 +178,59 @@ public static class TextEncryptor
         }
     }
 
-    private static string DecryptUnauthenticated(byte[] combined, string key)
+    private static bool TryDecryptAuthenticated(byte[] combined, string key, out string plaintext)
     {
+        try
+        {
+            plaintext = DecryptAuthenticated(combined, key);
+            return true;
+        }
+        catch (CryptographicException)
+        {
+            plaintext = string.Empty;
+            return false;
+        }
+    }
+
+    private static string DecryptCbc(byte[] combined, string key)
+    {
+        if (combined.Length < SaltSizeBytes + IvSizeBytes)
+            throw new CryptographicException("Invalid ciphertext: too short.");
+
         byte[] salt = combined[..SaltSizeBytes];
         byte[] iv = combined[SaltSizeBytes..(SaltSizeBytes + IvSizeBytes)];
         byte[] ciphertext = combined[(SaltSizeBytes + IvSizeBytes)..];
+
+        // PKCS7 padding is at least one byte, so an empty ciphertext is never a valid value.
+        if (ciphertext.Length == 0 || ciphertext.Length % IvSizeBytes != 0)
+            throw new CryptographicException(CouldNotDecryptMessage);
 
         byte[] keyBytes = DeriveKey(key, salt);
         try
         {
             using var aes = Aes.Create();
             aes.Key = keyBytes;
-            aes.IV = iv;
-            aes.Mode = CipherMode.CBC;
-            aes.Padding = PaddingMode.PKCS7;
 
-            using var decryptor = aes.CreateDecryptor();
-            byte[] plaintext = decryptor.TransformFinalBlock(ciphertext, 0, ciphertext.Length);
+            byte[] plaintext;
+            try
+            {
+                plaintext = aes.DecryptCbc(ciphertext, iv, PaddingMode.PKCS7);
+            }
+            catch (CryptographicException)
+            {
+                // One message for every failure, with no inner exception: telling padding failures apart from
+                // other failures is what a padding oracle needs.
+                throw new CryptographicException(CouldNotDecryptMessage);
+            }
 
-            return Encoding.UTF8.GetString(plaintext);
+            try
+            {
+                return StrictUtf8.GetString(plaintext);
+            }
+            catch (ArgumentException)
+            {
+                throw new CryptographicException(CouldNotDecryptMessage);
+            }
         }
         finally
         {

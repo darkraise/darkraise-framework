@@ -1,0 +1,241 @@
+{
+  "schemaVersion": 1,
+  "origin": "Kodak Lossless True Color Image Suite (the benchmark.png photographs), and one generated sprite animation",
+  "licence": "released by the Eastman Kodak Company for unrestricted usage",
+  "licenceSource": "secondary citation; https://r0k.us/graphics/kodak/ refused scripted reads on 2026-11-27",
+  "encoder": "Darkraise GifCodec through gif-encode-host benchmark: GifEncoderOptions { Quantizer = Wu, MaxColors = 256, Dither = None, Palette = Local } (Wu, 256 colours, no dither)",
+  "files": [
+    {
+      "name": "kodim01.gif",
+      "derivedFrom": "benchmark/png/images/kodim01.png",
+      "encoder": "Wu, 256 colours, no dither",
+      "frames": 1,
+      "size": 313557,
+      "sha256": "6eb832f74d0c4d296b1a9a628b2f948ca28fad6b62e30b6e65390ab2a817961d"
+    },
+    {
+      "name": "kodim02.gif",
+      "derivedFrom": "benchmark/png/images/kodim02.png",
+      "encoder": "Wu, 256 colours, no dither",
+      "frames": 1,
+      "size": 245087,
+      "sha256": "7ddad8398351c8c8fad698209b3a899a22a310a64a4c50418033a2328c2e63da"
+    },
+    {
+      "name": "kodim03.gif",
+      "derivedFrom": "benchmark/png/images/kodim03.png",
+      "encoder": "Wu, 256 colours, no dither",
+      "frames": 1,
+      "size": 162289,
+      "sha256": "c3dda2d4416224fadfa01b64bb1676304d131fad06c7c99946476e7e21763578"
+    },
+    {
+      "name": "kodim04.gif",
+      "derivedFrom": "benchmark/png/images/kodim04.png",
+      "encoder": "Wu, 256 colours, no dither",
+      "frames": 1,
+      "size": 240497,
+      "sha256": "ba4cbe80d623f97f8bc846eaa15d319ea37f617f85b635dc4472a59400a75f13"
+    },
+    {
+      "name": "kodim05.gif",
+      "derivedFrom": "benchmark/png/images/kodim05.png",
+      "encoder": "Wu, 256 colours, no dither",
+      "frames": 1,
+      "size": 304725,
+      "sha256": "0b778a8ac139177531093c3b412299337b2aee18eb84cb29eda78ca34652e9ec"
+    },
+    {
+      "name": "kodim06.gif",
+      "derivedFrom": "benchmark/png/images/kodim06.png",
+      "encoder": "Wu, 256 colours, no dither",
+      "frames": 1,
+      "size": 260272,
+      "sha256": "860ec53831b5b7c7d02d2ca5441204b982577efb30ad7d59bac33992809f3b95"
+    },
+    {
+      "name": "kodim07.gif",
+      "derivedFrom": "benchmark/png/images/kodim07.png",
+      "encoder": "Wu, 256 colours, no dither",
+      "frames": 1,
+      "size": 216222,
+      "sha256": "4a7ebed07b052808ff318181b712d82148eb233a926528045d079911860d98df"
+    },
+    {
+      "name": "kodim08.gif",
+      "derivedFrom": "benchmark/png/images/kodim08.png",
+      "encoder": "Wu, 256 colours, no dither",
+      "frames": 1,
+      "size": 332151,
+      "sha256": "568acc16b16b5bd99a1046b1b8111c4e94ccc3ecbb5a86290fb3343540b33a03"
+    },
+    {
+      "name": "kodim09.gif",
+      "derivedFrom": "benchmark/png/images/kodim09.png",
+      "encoder": "Wu, 256 colours, no dither",
+      "frames": 1,
+      "size": 210413,
+      "sha256": "c552acb89a51aaaa8bac1cebd3def2a06ffaed95a4701703237cc72d33fa9076"
+    },
+    {
+      "name": "kodim10.gif",
+      "derivedFrom": "benchmark/png/images/kodim10.png",
+      "encoder": "Wu, 256 colours, no dither",
+      "frames": 1,
+      "size": 239173,
+      "sha256": "395806680d1e40fad81d8bf28c4c7d0175e903c4117c15e68ba6755ca3ad2c4a"
+    },
+    {
+      "name": "kodim11.gif",
+      "derivedFrom": "benchmark/png/images/kodim11.png",
+      "encoder": "Wu, 256 colours, no dither",
+      "frames": 1,
+      "size": 235857,
+      "sha256": "acc9f02441e246aaba59b0c308c8ca4f415f8cb2e4a2e0a88dae828e53763be2"
+    },
+    {
+      "name": "kodim12.gif",
+      "derivedFrom": "benchmark/png/images/kodim12.png",
+      "encoder": "Wu, 256 colours, no dither",
+      "frames": 1,
+      "size": 200117,
+      "sha256": "aa0a68b1079def87c7de6b2b0065b266f2e66eabeb27b189922d2466d961794d"
+    },
+    {
+      "name": "kodim13.gif",
+      "derivedFrom": "benchmark/png/images/kodim13.png",
+      "encoder": "Wu, 256 colours, no dither",
+      "frames": 1,
+      "size": 351241,
+      "sha256": "c0dc58286332f8c658327a20d0a2518ed658ef0370f29a200fd5537e64d99590"
+    },
+    {
+      "name": "kodim14.gif",
+      "derivedFrom": "benchmark/png/images/kodim14.png",
+      "encoder": "Wu, 256 colours, no dither",
+      "frames": 1,
+      "size": 274685,
+      "sha256": "7169a974e3c280d23e1d2ab6567051464ea65667c2008ff30568029b094810b9"
+    },
+    {
+      "name": "kodim15.gif",
+      "derivedFrom": "benchmark/png/images/kodim15.png",
+      "encoder": "Wu, 256 colours, no dither",
+      "frames": 1,
+      "size": 223660,
+      "sha256": "1223ff376b4a4354801f4f81f17d94f91d77a0816c870aac7ffc7cf3fbc050e7"
+    },
+    {
+      "name": "kodim16.gif",
+      "derivedFrom": "benchmark/png/images/kodim16.png",
+      "encoder": "Wu, 256 colours, no dither",
+      "frames": 1,
+      "size": 212185,
+      "sha256": "4d760ea8a712f15a41bf79d88934eb0002ca026df870b45433e409ed39e8634c"
+    },
+    {
+      "name": "kodim17.gif",
+      "derivedFrom": "benchmark/png/images/kodim17.png",
+      "encoder": "Wu, 256 colours, no dither",
+      "frames": 1,
+      "size": 248946,
+      "sha256": "cf4da2f45fd7266029d35846295e53cfb2f906723f0d6ffeaf14136524841418"
+    },
+    {
+      "name": "kodim18.gif",
+      "derivedFrom": "benchmark/png/images/kodim18.png",
+      "encoder": "Wu, 256 colours, no dither",
+      "frames": 1,
+      "size": 303327,
+      "sha256": "1892f24421bae396713d5d395f68fcf05c214c4c02d9cab6361369d4cbe8b500"
+    },
+    {
+      "name": "kodim19.gif",
+      "derivedFrom": "benchmark/png/images/kodim19.png",
+      "encoder": "Wu, 256 colours, no dither",
+      "frames": 1,
+      "size": 255007,
+      "sha256": "926c2e8ca97680c16f5075bb44b10838ae89a61d3c5057e27ba17a702d7b5168"
+    },
+    {
+      "name": "kodim20.gif",
+      "derivedFrom": "benchmark/png/images/kodim20.png",
+      "encoder": "Wu, 256 colours, no dither",
+      "frames": 1,
+      "size": 172405,
+      "sha256": "745a30852088229a02cc9bca23ab06f08f9972921e6992a5ac6cd25d0a78750b"
+    },
+    {
+      "name": "kodim21.gif",
+      "derivedFrom": "benchmark/png/images/kodim21.png",
+      "encoder": "Wu, 256 colours, no dither",
+      "frames": 1,
+      "size": 236897,
+      "sha256": "c200d0d3f3fc267616ad4cf3ccb7c88f2bf8ad9412bdece344f7fc7f9dbac5a7"
+    },
+    {
+      "name": "kodim22.gif",
+      "derivedFrom": "benchmark/png/images/kodim22.png",
+      "encoder": "Wu, 256 colours, no dither",
+      "frames": 1,
+      "size": 269896,
+      "sha256": "f5cd1cdaaed4196b1f1bf81d51f4fc2d49b5f7b6beda49df30d1625a86bd2b58"
+    },
+    {
+      "name": "kodim23.gif",
+      "derivedFrom": "benchmark/png/images/kodim23.png",
+      "encoder": "Wu, 256 colours, no dither",
+      "frames": 1,
+      "size": 179525,
+      "sha256": "b5ba2731a48a06a89ed11547061fe08bc80281620bd414a4d872afdc73dda4c6"
+    },
+    {
+      "name": "kodim24.gif",
+      "derivedFrom": "benchmark/png/images/kodim24.png",
+      "encoder": "Wu, 256 colours, no dither",
+      "frames": 1,
+      "size": 287963,
+      "sha256": "f5af2d31f2ea058a6b79e70f794bb8056444ae2613ef4c422ee2164467221ed6"
+    },
+    {
+      "name": "pan-kodim03.gif",
+      "derivedFrom": "benchmark/png/images/kodim03.png",
+      "encoder": "Wu, 256 colours, no dither",
+      "frames": 8,
+      "description": "each frame a 384x384 window moving diagonally across the centre 512x512 crop of the photograph, the crop first reduced to 256 colours (Wu, no dither, written as a still GIF and decoded back); 8 frames of 100 ms, looping",
+      "size": 527690,
+      "sha256": "3ba5b6b164d448f41177d494853b1a363a6ab73d283d523bfdeebb84e55d6ece"
+    },
+    {
+      "name": "pan-kodim13.gif",
+      "derivedFrom": "benchmark/png/images/kodim13.png",
+      "encoder": "Wu, 256 colours, no dither",
+      "frames": 8,
+      "description": "each frame a 384x384 window moving diagonally across the centre 512x512 crop of the photograph, the crop first reduced to 256 colours (Wu, no dither, written as a still GIF and decoded back); 8 frames of 100 ms, looping",
+      "size": 1068406,
+      "sha256": "6723f36e335379040b163a5017e9857a8f1296e071b3c7956e4ade0cd20d901d"
+    },
+    {
+      "name": "pan-kodim23.gif",
+      "derivedFrom": "benchmark/png/images/kodim23.png",
+      "encoder": "Wu, 256 colours, no dither",
+      "frames": 8,
+      "description": "each frame a 384x384 window moving diagonally across the centre 512x512 crop of the photograph, the crop first reduced to 256 colours (Wu, no dither, written as a still GIF and decoded back); 8 frames of 100 ms, looping",
+      "size": 605021,
+      "sha256": "0d34ec40720f8e18755a25589de2e3ea1853afce9b0ead56e422494ebcf73e91"
+    },
+    {
+      "name": "sprite.gif",
+      "derivedFrom": "generated",
+      "encoder": "Wu, 256 colours, no dither",
+      "frames": 60,
+      "description": "a 16x16 sprite of 8 colours crossing a 192x128 background of seeded 8x8 tiles with a transparent 64x64 hole; 60 frames of 40 ms, looping; sub-region frames with disposal 1, clearing frames with disposal 2",
+      "disposals": [
+        1,
+        2
+      ],
+      "size": 115552,
+      "sha256": "fa400f4fe1299e4efc726b3361c64d131ed67ad16b4fee127a496c727b50ccbd"
+    }
+  ]
+}

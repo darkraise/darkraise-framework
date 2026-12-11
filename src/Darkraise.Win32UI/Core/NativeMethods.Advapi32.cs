@@ -15,6 +15,17 @@ internal static partial class NativeMethods
         out uint ReturnLength
     );
 
+    internal const uint SDDL_REVISION_1 = 1;
+
+    [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool ConvertStringSecurityDescriptorToSecurityDescriptorW(
+        string StringSecurityDescriptor,
+        uint StringSDRevision,
+        out nint SecurityDescriptor,
+        nint SecurityDescriptorSize
+    );
+
     // TokenInformationClass values
     internal const int TokenElevation = 20;
     internal const int TokenIntegrityLevel = 25;

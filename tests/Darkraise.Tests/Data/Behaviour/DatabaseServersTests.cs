@@ -21,6 +21,45 @@ public sealed class DatabaseServersTests
 
     private static string Unread(string path) => throw new InvalidOperationException($"{path} was read");
 
+    [Fact]
+    public void Reads_ca_and_roles()
+    {
+        const string roles = """
+            {"scram": {"user": "darkraise_scram", "password": "s1"}, "password": {"user": "darkraise_password", "password": "p1"},
+             "md5": {"user": "darkraise_md5", "password": "m1"}, "scram_nfkc": {"user": "darkraise_scram_nfkc", "password": "Pässwört_1"}}
+            """;
+        string withCa = Postgres[..^1] + $$""", "ca": "/x/servers.json.certs/ca.crt", "roles": {{roles}}}""";
+        string nulls = MySql[..^1] + """, "ca": null, "roles": {}}""";
+
+        DatabaseAnnouncement announcement = DatabaseServers.Read(P, null, _ => ServersFile(withCa, nulls, SqlServer));
+
+        Assert.Empty(announcement.Problems);
+        DatabaseServer postgres = announcement.Servers[0];
+        Assert.Equal("/x/servers.json.certs/ca.crt", postgres.Ca);
+        Assert.Equal(["scram", "password", "md5", "scram_nfkc"], postgres.Roles.Keys);
+        Assert.Equal(new DatabaseRole("darkraise_md5", "m1"), postgres.Roles["md5"]);
+        Assert.Equal(new DatabaseRole("darkraise_scram_nfkc", "Pässwört_1"), postgres.Roles["scram_nfkc"]);
+        foreach (DatabaseServer server in announcement.Servers.Skip(1))
+        {
+            Assert.Null(server.Ca);
+            Assert.Empty(server.Roles);
+        }
+
+        foreach (
+            (string entry, string problem) in new[]
+            {
+                (Postgres[..^1] + """, "ca": 3}""", "entry 0: ca is not a string or null"),
+                (Postgres[..^1] + """, "roles": []}""", "entry 0: roles is not an object"),
+                (Postgres[..^1] + """, "roles": {"md5": {"user": "u"}}}""", "entry 0: roles.md5 has no user and password"),
+            }
+        )
+        {
+            DatabaseAnnouncement bad = DatabaseServers.Read(P, null, _ => ServersFile(entry));
+            Assert.Equal([NotAServersFile + problem], bad.Problems);
+            Assert.Empty(bad.Servers);
+        }
+    }
+
     [Theory]
     [InlineData(null, null)]
     [InlineData("", "")]

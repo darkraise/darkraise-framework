@@ -597,6 +597,7 @@ public partial class TabControl : ContainerControl, IScrollable
 
     private void OnItemAdded(TabItem tab)
     {
+        InvalidateBoxStyle(animate: false);
         _hoverIndex = -1;
         _pressedCloseIndex = -1;
         _closeHoverIndex = -1;
@@ -610,6 +611,7 @@ public partial class TabControl : ContainerControl, IScrollable
 
     private void OnItemRemoved(TabItem tab, int index)
     {
+        InvalidateBoxStyle(animate: false);
         // Before the factory page below is detached, which already drops the focus inside it.
         var handOff = CaptureFocusHandOff();
 
@@ -973,8 +975,15 @@ public partial class TabControl : ContainerControl, IScrollable
     // Rounded, not square. Every strip renderer already rounds its own top corners with the theme
     // radius, but they paint onto THIS box — a square SurfaceBase rectangle showed through at the two
     // top corners, so the strip read as square however the theme was set.
+    // With tabs, the focused header carries the ring (TabStripRenderContext.HasKeyboardFocus); with none there is no
+    // header, so the control itself does.
     protected override BoxStyle ComputeBoxStyle() =>
-        new() { Background = Tokens.SurfaceBase, Radius = new CornerRadius(Tokens.RadiusMd) };
+        new()
+        {
+            Background = Tokens.SurfaceBase,
+            Radius = new CornerRadius(Tokens.RadiusMd),
+            FocusRing = IsFocusVisible && _tabs.Count == 0 ? FocusRing.Default(Tokens) : null,
+        };
 
     public override Color GetPaintedBackground() => Tokens.SurfaceBase;
 

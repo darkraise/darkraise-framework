@@ -75,6 +75,11 @@ internal static class UsesMethodInvokerInvoke
     internal static object? Run(MethodInvoker invoker, object target) => invoker.Invoke(target);
 }
 
+internal static class UsesConstructorInvokerInvoke
+{
+    internal static object? Run(ConstructorInfo constructor) => ConstructorInvoker.Create(constructor).Invoke();
+}
+
 internal static class UsesDelegateDynamicInvoke
 {
     internal static object? Run(Delegate target) => target.DynamicInvoke();
