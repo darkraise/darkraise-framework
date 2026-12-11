@@ -25,7 +25,7 @@ namespace Darkraise.Imaging.Codecs.Png;
 /// <c>eXIf</c> chunk's first IFD, or 1 without one.
 /// </para>
 /// </remarks>
-public sealed class PngCodec : IImageCodec
+public sealed class PngCodec : IImageCodec, IPushEncodingCodec
 {
     /// <summary>Creates the codec; it holds no state.</summary>
     public PngCodec() { }
@@ -290,6 +290,16 @@ public sealed class PngCodec : IImageCodec
         WriteImage(pulled, animation, png.Metadata, form, palette, key, png.Interlace, output, cancellationToken);
     }
 
+    IPushEncodeSession IPushEncodingCodec.BeginPush(Stream output, EncoderOptions options, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        return new PngPushSession(
+            output,
+            options as PngEncoderOptions ?? new PngEncoderOptions { Metadata = options.Metadata },
+            cancellationToken
+        );
+    }
+
     // A sequence that says it holds one frame is written from the caller's buffer with no copy, so a second frame can
     // only be refused after the file is written.
     private static void EncodeInPlace(
@@ -326,7 +336,7 @@ public sealed class PngCodec : IImageCodec
         }
     }
 
-    private static void CheckFormat(PixelFormat format, string paramName)
+    internal static void CheckFormat(PixelFormat format, string paramName)
     {
         if (Array.IndexOf(EncodableFormats, format) < 0)
         {
@@ -335,7 +345,7 @@ public sealed class PngCodec : IImageCodec
     }
 
     // Whole milliseconds, truncated, over 1000 while they fit in 16 bits, else whole seconds over 1.
-    private static (ushort Num, ushort Den) Delay(TimeSpan delay, int index, string paramName)
+    internal static (ushort Num, ushort Den) Delay(TimeSpan delay, int index, string paramName)
     {
         if (delay < TimeSpan.Zero)
             throw new ArgumentException($"Frame {index}'s delay of {delay} is negative.", paramName);
@@ -372,6 +382,50 @@ public sealed class PngCodec : IImageCodec
     )
     {
         PixelBuffer first = frames[0];
+        WriteHead(
+            output,
+            first,
+            form,
+            interlace,
+            animation is null ? null : (frames.Count, animation.LoopCount),
+            metadata,
+            palette,
+            key
+        );
+        var writer = new PngImageWriter(form, first.Format, palette);
+        int sequence = 0;
+        for (int i = 0; i < frames.Count; i++)
+        {
+            if (animation is not null)
+                WriteFctl(output, sequence++, animation.Regions[i], animation.Delays[i]);
+            if (i == 0)
+            {
+                WriteIdat(output, writer, first, interlace, cancellationToken);
+            }
+            else
+            {
+                using PixelBuffer region = PngFrameBuffer.Crop(frames[i], animation!.Regions[i]);
+                sequence = WriteFdat(output, writer, region, interlace, sequence, cancellationToken);
+            }
+        }
+        WriteChunk(output, "IEND"u8, []);
+    }
+
+    // The acTL chunk's offset from the signature's first byte: it follows the signature and IHDR.
+    internal const int ActlOffset = 8 + 12 + 13;
+
+    // The signature, IHDR, an acTL of (Frames, Loops) when animation is set, the metadata and the palette or key.
+    internal static void WriteHead(
+        Stream output,
+        PixelBuffer first,
+        PngForm form,
+        bool interlace,
+        (int Frames, int Loops)? animation,
+        ImageMetadata? metadata,
+        PngPalette? palette,
+        ushort[]? key
+    )
+    {
         output.Write(PngChunkReader.Signature);
         Span<byte> ihdr = stackalloc byte[13];
         BinaryPrimitives.WriteInt32BigEndian(ihdr, first.Width);
@@ -380,11 +434,11 @@ public sealed class PngCodec : IImageCodec
         ihdr[9] = (byte)form.ColorType;
         ihdr[12] = interlace ? (byte)1 : (byte)0;
         WriteChunk(output, "IHDR"u8, ihdr);
-        if (animation is not null)
+        if (animation is { } sequence)
         {
             Span<byte> actl = stackalloc byte[8];
-            BinaryPrimitives.WriteInt32BigEndian(actl, frames.Count);
-            BinaryPrimitives.WriteInt32BigEndian(actl[4..], animation.LoopCount);
+            BinaryPrimitives.WriteInt32BigEndian(actl, sequence.Frames);
+            BinaryPrimitives.WriteInt32BigEndian(actl[4..], sequence.Loops);
             WriteChunk(output, "acTL"u8, actl);
         }
         WriteMetadata(output, metadata, first.Orientation);
@@ -409,28 +463,36 @@ public sealed class PngCodec : IImageCodec
         }
         if (form.Key)
             WriteChunk(output, "tRNS"u8, PngImageWriter.KeyChunk(form, key!, PngImageWriter.SampleDepth(first.Format)));
+    }
 
-        var writer = new PngImageWriter(form, first.Format, palette);
-        int sequence = 0;
-        for (int i = 0; i < frames.Count; i++)
-        {
-            if (animation is not null)
-                WriteFctl(output, sequence++, animation.Regions[i], animation.Delays[i]);
-            if (i == 0)
-            {
-                using var idat = new IdatStream(output);
-                using var zlib = new ZLibStream(idat, CompressionLevel.Optimal, leaveOpen: true);
-                writer.Write(first, zlib, interlace, cancellationToken);
-            }
-            else
-            {
-                using PixelBuffer region = PngFrameBuffer.Crop(frames[i], animation!.Regions[i]);
-                using var fdat = new IdatStream(output, () => sequence++);
-                using var zlib = new ZLibStream(fdat, CompressionLevel.Optimal, leaveOpen: true);
-                writer.Write(region, zlib, interlace, cancellationToken);
-            }
-        }
-        WriteChunk(output, "IEND"u8, []);
+    internal static void WriteIdat(
+        Stream output,
+        PngImageWriter writer,
+        PixelBuffer image,
+        bool interlace,
+        CancellationToken cancellationToken
+    )
+    {
+        using var idat = new IdatStream(output);
+        using var zlib = new ZLibStream(idat, CompressionLevel.Optimal, leaveOpen: true);
+        writer.Write(image, zlib, interlace, cancellationToken);
+    }
+
+    // Writes a frame's region as fdAT chunks numbered from sequence; returns the next sequence number.
+    internal static int WriteFdat(
+        Stream output,
+        PngImageWriter writer,
+        PixelBuffer region,
+        bool interlace,
+        int sequence,
+        CancellationToken cancellationToken
+    )
+    {
+        int next = sequence;
+        using (var fdat = new IdatStream(output, () => next++))
+        using (var zlib = new ZLibStream(fdat, CompressionLevel.Optimal, leaveOpen: true))
+            writer.Write(region, zlib, interlace, cancellationToken);
+        return next;
     }
 
     // Written in this order: iCCP, eXIf stamped with frame 0's orientation, then the XMP iTXt, uncompressed.
@@ -455,7 +517,7 @@ public sealed class PngCodec : IImageCodec
 
     private static ReadOnlySpan<byte> XmpKeyword => "XML:com.adobe.xmp"u8;
 
-    private static void WriteFctl(Stream output, int sequence, RectI region, (ushort Num, ushort Den) delay)
+    internal static void WriteFctl(Stream output, int sequence, RectI region, (ushort Num, ushort Den) delay)
     {
         Span<byte> fctl = stackalloc byte[26];
         BinaryPrimitives.WriteInt32BigEndian(fctl, sequence);
@@ -469,7 +531,7 @@ public sealed class PngCodec : IImageCodec
         WriteChunk(output, "fcTL"u8, fctl);
     }
 
-    private static void WriteChunk(Stream output, ReadOnlySpan<byte> type, ReadOnlySpan<byte> data)
+    internal static void WriteChunk(Stream output, ReadOnlySpan<byte> type, ReadOnlySpan<byte> data)
     {
         Span<byte> word = stackalloc byte[4];
         BinaryPrimitives.WriteInt32BigEndian(word, data.Length);
