@@ -45,6 +45,10 @@ public sealed class FuzzHarnessAcceptanceTests
         "games-zl-unpack",
         "games-zl01",
         "games-zl-chunks",
+        "metadata-read",
+        "metadata-rewrite",
+        "xmp",
+        "jxl-header",
         "self-test-crash",
         "self-test-hang",
         "self-test-overcap",
@@ -121,6 +125,19 @@ public sealed class FuzzHarnessAcceptanceTests
             if (id.StartsWith("data-", StringComparison.Ordinal))
             {
                 Assert.Equal(new[] { "Darkraise.Data.Drivers" }, prefixes);
+                Assert.False(item.GetProperty("selfTest").GetBoolean());
+                continue;
+            }
+
+            // The metadata targets instrument the metadata module, and the readers its containers share in Darkraise.IO.
+            if (id is "metadata-read" or "metadata-rewrite" or "xmp" or "jxl-header")
+            {
+                Assert.Equal(
+                    id is "metadata-read" or "metadata-rewrite"
+                        ? new[] { "Darkraise.Imaging.Metadata", "Darkraise.IO" }
+                        : new[] { "Darkraise.Imaging.Metadata" },
+                    prefixes
+                );
                 Assert.False(item.GetProperty("selfTest").GetBoolean());
                 continue;
             }
