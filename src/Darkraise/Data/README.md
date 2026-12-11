@@ -585,7 +585,7 @@ public static async Task<List<string>> SavepointSampleAsync(DbContextOptions<App
 }
 ```
 
-`ReadmeSaving.Savepoints` runs this code against PostgreSQL, with the `Note` and `AppDb` of the Saving sample. `IDbContextTransaction.SupportsSavepoints` is true on PostgreSQL.
+`ReadmeSaving.Savepoints` runs this code against PostgreSQL, with the `Note` and `AppDb` of the Saving sample. `IDbContextTransaction.SupportsSavepoints` is true on PostgreSQL and MySQL.
 
 | Call | Sends | The names the transaction holds |
 |---|---|---|
