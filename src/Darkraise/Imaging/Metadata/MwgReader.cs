@@ -167,22 +167,23 @@ internal static partial class MwgReader
             : null;
     }
 
+    // ASCII digits only ([0-9], not \d, which also matches digits the integer parse rejects).
     // An XMP date (ISO 8601 subset, as XMP and ExifTool accept it: "-" or ":" between date parts, "T" or " " before the
     // time) with an optional Z or +hh:mm.
     [GeneratedRegex(
-        @"^(\d{4})(?:[-:](\d{2})(?:[-:](\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?)?)?)?\s*(Z|[+-]\d{2}:?\d{2})?$",
+        @"^([0-9]{4})(?:[-:]([0-9]{2})(?:[-:]([0-9]{2})(?:[T ]([0-9]{2}):([0-9]{2})(?::([0-9]{2})(?:\.([0-9]+))?)?)?)?)?\s*(Z|[+-][0-9]{2}:?[0-9]{2})?$",
         RegexOptions.CultureInvariant
     )]
     private static partial Regex XmpDatePattern();
 
-    [GeneratedRegex(@"^(\d{4}):(\d{2}):(\d{2}) (\d{2}):(\d{2}):(\d{2})$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^([0-9]{4}):([0-9]{2}):([0-9]{2}) ([0-9]{2}):([0-9]{2}):([0-9]{2})$", RegexOptions.CultureInvariant)]
     private static partial Regex ExifDatePattern();
 
     // IPTC 2:55/2:62 CCYYMMDD; 2:60/2:63 HHMMSS with an optional ±HHMM.
-    [GeneratedRegex(@"^(\d{4})(\d{2})(\d{2})$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^([0-9]{4})([0-9]{2})([0-9]{2})$", RegexOptions.CultureInvariant)]
     private static partial Regex IptcDatePattern();
 
-    [GeneratedRegex(@"^(\d{2}):?(\d{2}):?(\d{2})([+-]\d{2}:?\d{2})?$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^([0-9]{2}):?([0-9]{2}):?([0-9]{2})([+-][0-9]{2}:?[0-9]{2})?$", RegexOptions.CultureInvariant)]
     private static partial Regex IptcTimePattern();
 
     private static MetadataDateTime? XmpDate(string? text)

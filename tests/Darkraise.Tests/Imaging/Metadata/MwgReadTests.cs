@@ -1,3 +1,4 @@
+using System.Text;
 using Darkraise.Imaging.Metadata;
 using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Tests.Conformance;
@@ -115,6 +116,25 @@ public sealed class MwgReadTests
 
         MetadataSet parsed = MetadataReader.Parse(new Darkraise.Imaging.Codecs.ImageMetadata(Iptc: iim));
         Assert.Equal(["kept"], parsed.Properties.Keywords);
+    }
+
+    // Dates are ASCII digits only: Arabic-Indic digits match \\d but do not parse, so they read as no date.
+    [Fact]
+    public void Non_ascii_digits_read_as_no_date()
+    {
+        byte[] xmp = Encoding.UTF8.GetBytes(
+            "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\">"
+                + "<rdf:Description rdf:about=\"\" xmlns:xmp=\"http://ns.adobe.com/xap/1.0/\">"
+                + "<xmp:CreateDate>\u0662\u0660\u0662\u0664-01-01T10:00:00</xmp:CreateDate>"
+                + "</rdf:Description></rdf:RDF></x:xmpmeta>"
+        );
+        byte[] date = Encoding.UTF8.GetBytes("\u0662\u0660\u0662\u0664");
+        byte[] iim = [0x1C, 0x02, 0x37, 0x00, (byte)date.Length, .. date];
+
+        MetadataSet set = MetadataReader.Parse(new Darkraise.Imaging.Codecs.ImageMetadata(Xmp: xmp, Iptc: iim));
+
+        Assert.Null(set.Properties.CreateDate);
+        Assert.Null(set.Properties.CaptureDate);
     }
 
     // A little-endian TIFF whose IFD0 holds one UNDEFINED entry with the block as its value.
