@@ -27,6 +27,7 @@ public sealed class CheckIsolationTests
         [
             nameof(Program) + ".*",
             nameof(CheckContext) + "." + nameof(CheckContext.CreateTempDirectory),
+            nameof(CheckContext) + "." + nameof(CheckContext.WriteFile),
             nameof(CheckContext) + "." + nameof(CheckContext.Dispose),
         ];
         MethodInfo create = typeof(EngineRuntime).GetMethod(nameof(EngineRuntime.Create))!;

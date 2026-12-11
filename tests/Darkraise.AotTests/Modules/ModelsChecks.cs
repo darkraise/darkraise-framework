@@ -1,8 +1,12 @@
 using System.Numerics;
+using System.Text;
+using Darkraise.Imaging.Pixels;
 using Darkraise.IO;
 using Darkraise.Models;
 using Darkraise.Models.Fbx;
 using Darkraise.Models.Gltf;
+using Darkraise.Models.Rendering;
+using Darkraise.Models.Wavefront;
 
 namespace Darkraise.AotTests.Modules;
 
@@ -155,6 +159,64 @@ internal static class ModelsChecks
         checks.Add(new("Models/Fbx", "FbxReader reads a 64-bit, compressed file and composes its node worlds", Fbx));
         checks.Add(new("Models/Fbx", "FbxReader samples a layered stack of cubic keys into a clip", FbxAnimation));
         checks.Add(new("Models/Gltf", "GlbWriter writes an animated FBX as GLB that GltfReader reads back equal", GlbRoundTrip));
+        checks.Add(new("Models/Wavefront", "ObjReader triangulates a quad and takes its material from the MTL it names", Obj));
+        checks.Add(
+            new("Models/Rendering", "SoftwareRenderer draws a framed, half-transparent quad unlit in its base colour", Render)
+        );
+    }
+
+    private const string RedQuadObj = "mtllib red.mtl\nv -1 -1 0\nv 1 -1 0\nv 1 1 0\nv -1 1 0\nusemtl red\nf 1 2 3 4\n";
+
+    private const string RedMtl = "newmtl red\nKd 1 0 0\nd 0.5\n";
+
+    private static Model ReadRedQuad()
+    {
+        using IByteSource source = ByteSource.FromMemory(Encoding.ASCII.GetBytes(RedQuadObj));
+        var options = new ModelReadOptions
+        {
+            ResolveFile = path => path == "red.mtl" ? ByteSource.FromMemory(Encoding.ASCII.GetBytes(RedMtl)) : null,
+        };
+        return new ObjReader().Read(source, options);
+    }
+
+    private static void Obj(CheckContext context)
+    {
+        Model model = ReadRedQuad();
+        context.Require(model.Meshes.Count == 1 && model.Meshes[0].Primitives.Count == 1, $"{model.Meshes.Count} meshes");
+        MeshPrimitive primitive = model.Meshes[0].Primitives[0];
+        context.Require(
+            primitive.Indices.Span.SequenceEqual([0u, 1u, 2u, 0u, 2u, 3u]),
+            $"the quad's indices are {string.Join(' ', primitive.Indices.ToArray())}"
+        );
+        context.Require(primitive.Material is { } index && model.Materials[index].Name == "red", "the quad has no material red");
+        ModelMaterial red = model.Materials[primitive.Material!.Value];
+        context.Require(red.BaseColorFactor == new Vector4(1, 0, 0, 0.5f), $"red's base colour is {red.BaseColorFactor}");
+        context.Require(model.Report.Notes.Count == 0, $"{model.Report.Notes.Count} load notes");
+    }
+
+    private static void Render(CheckContext context)
+    {
+        Model model = ReadRedQuad();
+        var renderer = new SoftwareRenderer();
+        using IPreparedModel prepared = renderer.Prepare(model);
+        ModelCamera camera = ModelCamera.Frame(prepared.Bounds, 1);
+        using PixelBuffer image = PixelBuffer.Allocate(32, 32, PixelFormat.Bgra8);
+        renderer.Render(prepared, camera, image, new RenderOptions { Mode = RenderMode.Unlit });
+        ReadOnlySpan<byte> centre = image.GetRow(0, 16).Slice(16 * 4, 4);
+        context.Require(
+            centre[0] == 0 && centre[1] == 0 && centre[2] == 255,
+            $"the centre is BGRA {Convert.ToHexString(centre)}"
+        );
+        context.Require(centre[3] is 127 or 128, $"the centre's alpha is {centre[3]}");
+        int covered = 0;
+        for (int y = 0; y < image.Height; y++)
+        {
+            ReadOnlySpan<byte> row = image.GetRow(0, y);
+            for (int x = 0; x < image.Width; x++)
+                covered += row[x * 4 + 3] != 0 ? 1 : 0;
+        }
+
+        context.Require(covered is > 64 and < 32 * 32, $"{covered} pixels are covered");
     }
 
     private static void GlbRoundTrip(CheckContext context)
