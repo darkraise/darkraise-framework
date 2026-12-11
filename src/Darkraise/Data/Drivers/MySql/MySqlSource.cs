@@ -93,6 +93,7 @@ public sealed class MySqlSource : DatabaseSource
 
         MySqlConnection connection = await _pool.RentAsync(cancellationToken).ConfigureAwait(false);
         connection.DateTimeReadKind = DateTimeKind.Unspecified;
+        connection.RoundsDecimals = false;
         return new MySqlLease(connection, _pool);
     }
 

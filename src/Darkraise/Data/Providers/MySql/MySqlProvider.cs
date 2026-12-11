@@ -46,11 +46,16 @@ internal sealed class MySqlProvider(MySqlSource source, bool managesDatabase = f
     private MySqlSchema? schema;
 
     /// <inheritdoc/>
-    // Every rent passes here, so it is also where the rent's DATETIME reads become Utc (owner decision 6).
+    // Every rent passes here, so it is also where the rent's DATETIME reads become Utc (owner decision 6) and its
+    // DECIMAL reads round to the digits C#'s decimal arithmetic keeps.
     public override ValueTask CheckServerAsync(DatabaseConnection connection, CancellationToken cancellationToken)
     {
         if (MySqlConnection.Of(connection) is { } physical)
+        {
             physical.DateTimeReadKind = DateTimeKind.Utc;
+            physical.RoundsDecimals = true;
+        }
+
         return settings.CheckAsync(connection, cancellationToken);
     }
 }
