@@ -17,6 +17,13 @@ sys.path.insert(0, CONFORMANCE)
 
 import avif_build  # noqa: E402
 
+VECTORS = os.path.join(CONFORMANCE, "av1_vectors.py")
+ROOT = os.path.dirname(os.path.dirname(HERE))
+
+
+def references_built():
+    return subprocess.run([sys.executable, BUILD, "--check"], capture_output=True, timeout=120).returncode == 0
+
 
 def write_png(path, width, height):
     """An 8-bit RGB PNG with gradients in each channel and a hard edge, so every plane carries detail."""
@@ -55,8 +62,7 @@ class AvifToolsTests(unittest.TestCase):
         self.assertEqual(tags["dav1d"], pins["dav1d"]["version"])
 
     def test_reference_roundtrip_of_avifenc(self):
-        check = subprocess.run([sys.executable, BUILD, "--check"], capture_output=True, text=True, timeout=120)
-        if check.returncode != 0:
+        if not references_built():
             self.skipTest("the AV1 references are not built (python3 tools/conformance/avif_build.py)")
         tool = avif_build.reference_path()
 
@@ -88,6 +94,62 @@ class AvifToolsTests(unittest.TestCase):
             self.assertRegex(header, r"^YUV4MPEG2 W64 H48 F25:1 Ip A0:0 C420jpeg XYSCSS=420JPEG XCOLORRANGE=FULL$")
             self.assertEqual(len(header) + 1 + len(b"FRAME\n") + 64 * 48 + 2 * 32 * 24, len(decoded["dav1d"]))
             self.assertEqual(decoded["dav1d"], decoded["aom"])
+
+    def vectors(self, kernel, work):
+        result = subprocess.run([sys.executable, VECTORS, kernel, "--out", work], capture_output=True, text=True,
+                                timeout=3600)
+        self.assertEqual(0, result.returncode, result.stderr)
+        with open(os.path.join(work, f"{kernel}.json"), encoding="utf-8") as f:
+            vectors = json.load(f)
+        self.assertEqual(kernel, vectors["kernel"])
+        self.assertEqual(avif_build.load_pins()["libaom"]["version"], vectors["libaom"])
+        return vectors["cases"]
+
+    def test_vectors_entenc(self):
+        if not references_built():
+            self.skipTest("the AV1 references are not built (python3 tools/conformance/avif_build.py)")
+        with tempfile.TemporaryDirectory() as work:
+            for kernel, minimum in (("entenc", 64), ("obu-header", 24)):
+                with self.subTest(kernel=kernel):
+                    cases = self.vectors(kernel, work)
+                    self.assertGreaterEqual(len(cases), minimum)
+                    for case in cases:
+                        self.assertRegex(case["out"], r"^([0-9a-f]{2})*$")
+                    self.assertGreater(len({case["out"] for case in cases}), minimum // 2, "the outputs barely vary")
+
+    def test_vectors_speed_features(self):
+        if not references_built():
+            self.skipTest("the AV1 references are not built (python3 tools/conformance/avif_build.py)")
+        with tempfile.TemporaryDirectory() as work:
+            cases = self.vectors("speed-features", work)
+        for speed in (6, 9):
+            self.assertTrue(any(case["in"]["speed"] == speed for case in cases), speed)
+        for case in cases:
+            self.assertEqual(0, case["out"]["allow_screen_content_tools"], "the screen-content edit is not applied")
+        def fields(speed):
+            return {json.dumps({k: v for k, v in case["out"].items() if k != "base_qindex"}, sort_keys=True)
+                    for case in cases if case["in"]["speed"] == speed and case["in"]["width"] == 1280
+                    and case["in"]["cq"] == 10}
+        self.assertNotEqual(fields(6), fields(9))
+
+    def test_roundtrip_runner_with_no_cases(self):
+        with open(os.path.join(HERE, "avif_roundtrip_cases.json"), encoding="utf-8") as f:
+            self.assertEqual([], json.load(f))
+        result = subprocess.run([sys.executable, "-m", "unittest", "tools.tests.test_avif_roundtrip"],
+                                capture_output=True, text=True, timeout=600, cwd=ROOT)
+        self.assertEqual(0, result.returncode, result.stderr)
+        sys.path.insert(0, HERE)
+        import test_avif_roundtrip
+        with tempfile.TemporaryDirectory() as work:
+            host = test_avif_roundtrip.build_host(os.path.join(work, "host"))
+            cases = os.path.join(work, "cases.json")
+            with open(cases, "w", encoding="utf-8") as f:
+                json.dump([{"id": "first"}, {"id": "second"}], f)
+            result = subprocess.run(host + ["--cases", cases, "--out", os.path.join(work, "out")],
+                                    capture_output=True, text=True, timeout=600)
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual([{"id": "first", "status": "NotBuilt"}, {"id": "second", "status": "NotBuilt"}],
+                         [json.loads(line) for line in result.stdout.splitlines()])
 
 
 if __name__ == "__main__":
