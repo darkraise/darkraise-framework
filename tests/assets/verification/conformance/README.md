@@ -595,6 +595,8 @@ libaom 3.14.1's own functions on seeded inputs, for the AVIF encoder's ported ke
 of `avif_tools.json` (its header lists each kernel's input and output fields), and
 `python3 tools/conformance/av1_vectors.py <kernel>...` writes them, one case per line, refusing a file above 2 MiB.
 `entenc` drives the range encoder through `aom_writer`; its `cdfs` are the CDFs after the last operation.
+`obu-header` is the sequence header OBU libaom writes after one all-intra frame, over depths, layouts, ranges, CICP
+values (sRGB identity included), still and sequence headers, speeds 6 and 9 and sizes up to level 6.0.
 
 The encoder's default CDFs (`Codecs/Avif/Av1/Entropy/DefaultCdfs.cs`) are generated from the same build by
 `python3 tools/conformance/av1_cdf_tables.py`, which prints the digest `RangeEncoderTests` holds; `--digest` prints it
