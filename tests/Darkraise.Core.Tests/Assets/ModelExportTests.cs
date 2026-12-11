@@ -190,6 +190,43 @@ public sealed class ModelExportTests : IDisposable
         Assert.Equal(JpegSignature, File.ReadAllBytes(Path.Combine(folder, "b.jpg")));
     }
 
+    [Fact]
+    public void WriteGlb_ReplacesTheTarget_LeavingNoPartialFile()
+    {
+        string target = _folder.PathOf("out/square.glb");
+        Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+        File.WriteAllBytes(target, [1, 2, 3]);
+
+        ModelExport.WriteGlb(Square(), target);
+
+        Model back = ModelReaderRegistry.CreateDefault().ReadFile(target);
+        Assert.Equal(Square().Meshes[0].Primitives[0].Positions.ToArray(), back.Meshes[0].Primitives[0].Positions.ToArray());
+        Assert.False(File.Exists(target + ".partial"));
+    }
+
+    [Fact]
+    public void WriteGlb_ThatFails_LeavesTheTargetAsItWas_AndNoPartialFile()
+    {
+        string target = _folder.PathOf("square.glb");
+        File.WriteAllBytes(target, [1, 2, 3]);
+        var model = new Model
+        {
+            Meshes =
+            [
+                new ModelMesh
+                {
+                    Primitives = [new MeshPrimitive { Positions = new[] { Vector3.Zero }, Indices = new uint[] { 0, 0, 1 } }],
+                },
+            ],
+            Nodes = [new ModelNode { Mesh = 0 }],
+        };
+
+        Assert.Throws<ArgumentException>(() => ModelExport.WriteGlb(model, target));
+
+        Assert.Equal([1, 2, 3], File.ReadAllBytes(target));
+        Assert.False(File.Exists(target + ".partial"));
+    }
+
     private static Model Square() =>
         new()
         {
