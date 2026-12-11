@@ -23,5 +23,6 @@
     <InternalsVisibleTo Include="darkraise-aot" />
     <InternalsVisibleTo Include="Darkraise.Data.Testing" />
     <InternalsVisibleTo Include="darkraise-core-tests" />
+    <InternalsVisibleTo Include="darkraise-memory-probe" />
   </ItemGroup>
 </Project>

@@ -325,6 +325,17 @@ within 1/32 of the budget. If a GC allocation-tick listener fails the calibratio
 polling `GC.GetTotalAllocatedBytes`. Arrays idle in the pools and native zlib state are outside the measure, as they
 are outside the budget.
 
+**Measured** (the plan's first task, 2026-12-11, `tests/assets/verification/serving-memory.json`, Debug build, each
+decode streamed into a `ResamplingSink` to a 512-pixel box at the smallest limit it accepts plus 4 MiB). JPEG
+(progressive and baseline): divisor 1, allowance 64 KiB plus 64 decoded rows; its whole-image check is the floor and
+a progressive file's coefficient store is the one checked buffer it holds. PNG (plain and interlaced): divisor 1,
+allowance 40 KiB; an APNG stops decoding and charging at a null frame. WebP (lossy and lossless): divisor 1, no
+allowance beyond the share; an animated WebP stops at a null frame. GIF: divisor 1, no allowance beyond the share;
+it charges 0.95 bytes per frame-rectangle pixel and stops at a null frame. ICO and CUR: divisor 1, allowance 910 rows
+(the resampler's bands dominate at icon sizes). BMP, TGA, PNM and QOI: divisor 1, no allowance beyond the share. The
+largest full-canvas animated case the default budget admits is a 1024×576 GIF of 180 frames served at the
+1024-pixel tier (estimated with 48 MiB reserved for one push-encoded output; A12 serves it).
+
 ## 5. The orienting sink
 
 `OrientingSink` (internal, codec module) receives rows in stored orientation and writes them into a `PixelBuffer`
