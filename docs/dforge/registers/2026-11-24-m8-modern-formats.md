@@ -6,7 +6,7 @@
 | # | Item | Assigned | Acceptance | State | Note |
 |---|---|---|---|---|---|
 | 1 | AVIF decode | AVIF decode | R24 | open | - |
-| 2 | AVIF encode | AVIF encode | R25 | open | - |
+| 2 | AVIF encode | docs/dforge/specs/2026-12-11-serving-pipeline-design.md | R25 | doing | pulled into M2 epic #8 by the owner 2026-12-11 (Decisions 6-8 of the spec) |
 | 3 | HEIC decode | HEIC decode | R26 | open | - |
 | 4 | HEIC encode | HEIC encode | R27 | open | - |
 | 5 | JPEG XL codec | JPEG XL codec | R28 | open | - |
