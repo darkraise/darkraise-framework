@@ -2741,3 +2741,533 @@ public sealed class QaBulkTests
         Assert.Contains("Version", version.Message, StringComparison.Ordinal);
     }
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// A24 to A28: schema creation
+// ---------------------------------------------------------------------------------------------------------------------
+
+public sealed class QaSchOwner
+{
+    public int Id { get; set; }
+
+    public string Name { get; set; } = "";
+
+    public List<QaSchPet> Pets { get; set; } = [];
+}
+
+public sealed class QaSchPet
+{
+    public int Id { get; set; }
+
+    public int OwnerId { get; set; }
+
+    public QaSchOwner? Owner { get; set; }
+}
+
+public sealed class QaSchemaDb(DbContextOptions<QaSchemaDb> options) : DbContext(options)
+{
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<QaSchOwner>(e =>
+        {
+            e.ToTable("qa_sch_owner");
+            e.Property(x => x.Name).HasMaxLength(50);
+            e.HasIndex(x => x.Name).HasDatabaseName("IX_qa_sch_owner_name");
+        });
+        modelBuilder.Entity<QaSchPet>(e =>
+        {
+            e.ToTable("qa_sch_pet");
+            e.HasOne(p => p.Owner).WithMany(o => o.Pets).HasForeignKey(p => p.OwnerId);
+        });
+    }
+}
+
+public sealed class QaCrA
+{
+    public int Id { get; set; }
+}
+
+public sealed class QaCrB
+{
+    public int Id { get; set; }
+
+    public int Score { get; set; }
+}
+
+public sealed class QaCrBadDb(DbContextOptions<QaCrBadDb> options) : DbContext(options)
+{
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<QaCrA>(e => e.ToTable("qa_cr_1"));
+        modelBuilder.Entity<QaCrB>(e =>
+        {
+            e.ToTable("qa_cr_2");
+            e.Property(x => x.Score).HasDefaultValueSql("'oops'");
+        });
+    }
+}
+
+public sealed class QaCrGoodDb(DbContextOptions<QaCrGoodDb> options) : DbContext(options)
+{
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<QaCrA>(e => e.ToTable("qa_cr_1"));
+        modelBuilder.Entity<QaCrB>(e => e.ToTable("qa_cr_2"));
+    }
+}
+
+public sealed class QaMgmt
+{
+    public int Id { get; set; }
+}
+
+public sealed class QaMgmtDb(DbContextOptions<QaMgmtDb> options) : DbContext(options)
+{
+    protected override void OnModelCreating(ModelBuilder modelBuilder) => modelBuilder.Entity<QaMgmt>(e => e.ToTable("qa_mgmt"));
+}
+
+public sealed class QaSchemed
+{
+    public int Id { get; set; }
+}
+
+public sealed class QaSchemedDb(DbContextOptions<QaSchemedDb> options) : DbContext(options)
+{
+    public const string Schema = "drt_qaschema_a";
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder) =>
+        modelBuilder.Entity<QaSchemed>(e => e.ToTable("qa_schemed", Schema));
+}
+
+public sealed class QaLongNames
+{
+    public int Id { get; set; }
+
+    public string ALongPropertyNameThatPushesTheIndexNameOverTheLimit { get; set; } = "";
+}
+
+public sealed class QaLongNameDb(DbContextOptions<QaLongNameDb> options) : DbContext(options)
+{
+    protected override void OnModelCreating(ModelBuilder modelBuilder) =>
+        modelBuilder.Entity<QaLongNames>(e =>
+        {
+            e.ToTable("qa_a_table_with_a_rather_long_name_to_push_names_over_the_limit");
+            e.Property(x => x.ALongPropertyNameThatPushesTheIndexNameOverTheLimit).HasMaxLength(50);
+            e.HasIndex(x => x.ALongPropertyNameThatPushesTheIndexNameOverTheLimit);
+        });
+}
+
+public sealed class QaExplicitNameDb(DbContextOptions<QaExplicitNameDb> options) : DbContext(options)
+{
+    public static readonly string IndexName = new('x', 70);
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder) =>
+        modelBuilder.Entity<QaLongNames>(e =>
+        {
+            e.ToTable("qa_explicit_name");
+            e.Property(x => x.ALongPropertyNameThatPushesTheIndexNameOverTheLimit).HasMaxLength(50);
+            e.HasIndex(x => x.ALongPropertyNameThatPushesTheIndexNameOverTheLimit).HasDatabaseName(IndexName);
+        });
+}
+
+[Collection("DataServers")]
+public sealed class QaSchemaTests
+{
+    private static string LockName(QaLog log)
+    {
+        System.Text.RegularExpressions.Match match = System.Text.RegularExpressions.Regex.Match(
+            log.All(),
+            @"GET_LOCK\('(?<name>[^']+)'"
+        );
+        Assert.True(match.Success, "no schema lock in the log: " + log.All());
+        return match.Groups["name"].Value;
+    }
+
+    private static bool Ddl(string statement) =>
+        statement.Contains("CREATE ", StringComparison.Ordinal)
+        || statement.Contains("ALTER ", StringComparison.Ordinal)
+        || statement.Contains("DROP ", StringComparison.Ordinal);
+
+    [Fact]
+    public async Task A24_EnsureCreated_creates_tables_indexes_and_foreign_keys_a_second_call_runs_no_ddl_and_two_concurrent_calls_complete()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        foreach (DatabaseServer server in Qa.RequireMySql())
+        {
+            await using (QaScope scope = await QaScope.OpenAsync(server))
+            {
+                var log = new QaLog();
+                await using var db = scope.Open<QaSchemaDb>(log);
+                Assert.True(await db.Database.EnsureCreatedAsync(ct));
+                Assert.Equal(
+                    ["qa_sch_owner", "qa_sch_pet"],
+                    (
+                        await scope.RowsAsync(
+                            "SELECT CAST(TABLE_NAME AS CHAR) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() ORDER BY 1"
+                        )
+                    ).Select(r => r[0])
+                );
+                Assert.Contains(
+                    await scope.RowsAsync(
+                        "SELECT CAST(INDEX_NAME AS CHAR) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'qa_sch_owner'"
+                    ),
+                    r => r[0] == "IX_qa_sch_owner_name"
+                );
+                Assert.Single(
+                    await scope.RowsAsync(
+                        "SELECT CAST(CONSTRAINT_NAME AS CHAR) FROM information_schema.TABLE_CONSTRAINTS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'qa_sch_pet' AND CONSTRAINT_TYPE = 'FOREIGN KEY'"
+                    )
+                );
+
+                int mark = log.Statements().Count;
+                Assert.False(await db.Database.EnsureCreatedAsync(ct));
+                Assert.DoesNotContain(log.Statements().Skip(mark), Ddl);
+            }
+
+            await using (QaScope scope = await QaScope.OpenAsync(server))
+            {
+                await using var a = scope.Open<QaSchemaDb>();
+                await using var b = scope.Open<QaSchemaDb>();
+                bool[] results = await Task.WhenAll(a.Database.EnsureCreatedAsync(ct), b.Database.EnsureCreatedAsync(ct));
+                Assert.Equal([false, true], results.Order());
+            }
+        }
+    }
+
+    [Fact]
+    public async Task A24_a_schema_lock_held_past_the_command_timeout_throws_DatabaseTimeoutException_naming_it_and_runs_no_ddl()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        foreach (DatabaseServer server in Qa.RequireMySql())
+        {
+            await using QaScope scope = await QaScope.OpenAsync(
+                server,
+                tune: o => o.DefaultCommandTimeout = TimeSpan.FromSeconds(3)
+            );
+            var learn = new QaLog();
+            await using (var first = scope.Open<QaSchemaDb>(learn))
+            {
+                await first.Database.EnsureCreatedAsync(ct);
+                await first.Database.EnsureDeletedAsync(ct);
+            }
+
+            string name = LockName(learn);
+            Assert.StartsWith("darkraise_schema_", name, StringComparison.Ordinal);
+            Assert.True(name.Length <= 64);
+
+            DatabaseConnection holder = await scope.Source.OpenConnectionAsync(ct);
+            await using (holder)
+            {
+                Assert.Equal("1", (await QaScope.RowsAsync(scope.Source, $"SELECT CAST(1 AS CHAR)")).Single()[0]);
+                await holder.CreateCommand($"SELECT GET_LOCK('{name}', 0)").ExecuteAsync(ct);
+                var log = new QaLog();
+                await using var db = scope.Open<QaSchemaDb>(log);
+                DatabaseTimeoutException timeout = await Assert.ThrowsAsync<DatabaseTimeoutException>(() =>
+                    db.Database.EnsureCreatedAsync(ct)
+                );
+                Assert.Contains(name, timeout.Message, StringComparison.Ordinal);
+                Assert.DoesNotContain(log.Statements(), Ddl);
+                Assert.Equal(
+                    "0",
+                    await scope.ScalarAsync(
+                        "SELECT CAST(COUNT(*) AS CHAR) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE()"
+                    )
+                );
+                await holder.CreateCommand("SELECT RELEASE_ALL_LOCKS()").ExecuteAsync(ct);
+            }
+
+            await using var after = scope.Open<QaSchemaDb>();
+            Assert.True(await after.Database.EnsureCreatedAsync(ct));
+        }
+    }
+
+    [Fact]
+    public async Task A46_concurrent_EnsureCreated_calls_in_two_databases_do_not_wait_on_each_others_schema_lock()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        foreach (DatabaseServer server in Qa.RequireMySql())
+        {
+            await using QaScope one = await QaScope.OpenAsync(
+                server,
+                tune: o => o.DefaultCommandTimeout = TimeSpan.FromSeconds(4)
+            );
+            await using QaScope two = await QaScope.OpenAsync(
+                server,
+                tune: o => o.DefaultCommandTimeout = TimeSpan.FromSeconds(4)
+            );
+            var learnOne = new QaLog();
+            var learnTwo = new QaLog();
+            foreach ((QaScope scope, QaLog log) in new[] { (one, learnOne), (two, learnTwo) })
+            {
+                await using var db = scope.Open<QaSchemaDb>(log);
+                await db.Database.EnsureCreatedAsync(ct);
+                await db.Database.EnsureDeletedAsync(ct);
+            }
+
+            string lockOne = LockName(learnOne);
+            string lockTwo = LockName(learnTwo);
+            Assert.NotEqual(lockOne, lockTwo);
+
+            DatabaseConnection holder = await one.Source.OpenConnectionAsync(ct);
+            await using (holder)
+            {
+                await holder.CreateCommand($"SELECT GET_LOCK('{lockOne}', 0)").ExecuteAsync(ct);
+                await using var blocked = one.Open<QaSchemaDb>();
+                await using var free = two.Open<QaSchemaDb>();
+                var watch = System.Diagnostics.Stopwatch.StartNew();
+                Task<bool> blockedRun = blocked.Database.EnsureCreatedAsync(ct);
+                Assert.True(await free.Database.EnsureCreatedAsync(ct));
+                Assert.True(
+                    watch.Elapsed < TimeSpan.FromSeconds(2),
+                    "the second database waited on the first one's lock: " + watch.Elapsed
+                );
+                await Assert.ThrowsAsync<DatabaseTimeoutException>(() => blockedRun);
+                await holder.CreateCommand("SELECT RELEASE_ALL_LOCKS()").ExecuteAsync(ct);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task A25_a_failed_create_drops_the_tables_it_made_and_keeps_those_that_existed()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        foreach (DatabaseServer server in Qa.RequireMySql())
+        {
+            await using QaScope scope = await QaScope.OpenAsync(server);
+            await scope.ExecAsync("CREATE TABLE qa_other (Id int NOT NULL PRIMARY KEY)");
+            var log = new QaLog();
+            await using var db = scope.Open<QaCrBadDb>(log);
+            await Assert.ThrowsAsync<DatabaseServerException>(() => db.Database.EnsureCreatedAsync(ct));
+
+            Assert.Contains(log.Statements(), s => s.Contains("CREATE TABLE `qa_cr_1`", StringComparison.Ordinal));
+            Assert.Contains(
+                log.Statements(),
+                s =>
+                    s.Contains("DROP TABLE IF EXISTS", StringComparison.Ordinal)
+                    && s.Contains("qa_cr_1", StringComparison.Ordinal)
+            );
+            Assert.Equal(
+                ["qa_other"],
+                (
+                    await scope.RowsAsync(
+                        "SELECT CAST(TABLE_NAME AS CHAR) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() ORDER BY 1"
+                    )
+                ).Select(r => r[0])
+            );
+        }
+    }
+
+    [Fact]
+    public async Task A25_when_the_cleanup_is_denied_the_original_error_is_thrown_a_warning_names_the_tables_and_the_next_call_refuses_the_partial_set()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        foreach (DatabaseServer server in Qa.RequireMySql())
+        {
+            await using QaScope scope = await QaScope.OpenAsync(server);
+            MySqlSourceOptions limitedOptions = MySqlServers.Options(server, "create_only");
+            limitedOptions.Database = scope.Database;
+            await using var limited = new MySqlSource(limitedOptions);
+
+            var log = new QaLog();
+            await using (
+                var db = new QaCrBadDb(new DbContextOptionsBuilder<QaCrBadDb>().UseMySql(limited).UseLogger(log).Options)
+            )
+            {
+                DatabaseServerException original = await Assert.ThrowsAsync<DatabaseServerException>(() =>
+                    db.Database.EnsureCreatedAsync(ct)
+                );
+                Assert.Equal(1067, original.ErrorNumber); // the bad default, not the denied DROP
+            }
+
+            Assert.Contains(
+                log.Entries,
+                e => e.Level == LogLevel.Warning && e.Message.Contains("qa_cr_1", StringComparison.Ordinal)
+            );
+            Assert.Equal(
+                "1",
+                await scope.ScalarAsync(
+                    "SELECT CAST(COUNT(*) AS CHAR) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'qa_cr_1'"
+                )
+            );
+
+            var next = new QaLog();
+            await using (
+                var db = new QaCrBadDb(new DbContextOptionsBuilder<QaCrBadDb>().UseMySql(limited).UseLogger(next).Options)
+            )
+            {
+                Exception refusal = await Assert.ThrowsAnyAsync<Exception>(() => db.Database.EnsureCreatedAsync(ct));
+                Assert.IsNotType<DatabaseServerException>(refusal);
+                Assert.Contains("DROP TABLE IF EXISTS", refusal.Message, StringComparison.Ordinal);
+                Assert.Contains("qa_cr_1", refusal.Message, StringComparison.Ordinal);
+                Assert.DoesNotContain(next.Statements(), Ddl);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task A25_a_partial_set_made_by_hand_is_refused_the_same_way()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        foreach (DatabaseServer server in Qa.RequireMySql())
+        {
+            await using QaScope scope = await QaScope.OpenAsync(server);
+            await scope.ExecAsync("CREATE TABLE qa_cr_1 (Id int NOT NULL AUTO_INCREMENT PRIMARY KEY)");
+            var log = new QaLog();
+            await using var db = scope.Open<QaCrGoodDb>(log);
+            Exception refusal = await Assert.ThrowsAnyAsync<Exception>(() => db.Database.EnsureCreatedAsync(ct));
+            Assert.IsNotType<DatabaseServerException>(refusal);
+            Assert.Contains("DROP TABLE IF EXISTS", refusal.Message, StringComparison.Ordinal);
+            Assert.Contains("qa_cr_1", refusal.Message, StringComparison.Ordinal);
+            Assert.DoesNotContain(log.Statements(), Ddl);
+        }
+    }
+
+    private static async Task<bool> DatabaseExistsAsync(DatabaseServer server, string name)
+    {
+        MySqlSourceOptions options = MySqlServers.Options(server);
+        options.Pooling = false;
+        await using var home = new MySqlSource(options);
+        return (
+                await QaScope.RowsAsync(
+                    home,
+                    $"SELECT CAST(COUNT(*) AS CHAR) FROM information_schema.SCHEMATA WHERE SCHEMA_NAME = '{name}'"
+                )
+            ).Single()[0] == "1";
+    }
+
+    [Fact]
+    public async Task A26_ManageDatabase_creates_and_drops_the_database_and_without_it_neither_call_does()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        foreach (DatabaseServer server in Qa.RequireMySql())
+        {
+            string managed = "drt_qamg" + Qa.Hex()[..10];
+            string unmanaged = "drt_qaum" + Qa.Hex()[..10];
+            try
+            {
+                var options = new DbContextOptionsBuilder<QaMgmtDb>()
+                    .UseMySql(Qa.ConnectionString(server, managed), m => m.ManageDatabase())
+                    .Options;
+                await using (var db = new QaMgmtDb(options))
+                {
+                    Assert.False(await DatabaseExistsAsync(server, managed));
+                    Assert.True(await db.Database.EnsureCreatedAsync(ct));
+                    Assert.True(await DatabaseExistsAsync(server, managed));
+                    db.Add(new QaMgmt());
+                    await db.SaveChangesAsync(ct);
+                    await db.Database.EnsureDeletedAsync(ct);
+                    Assert.False(await DatabaseExistsAsync(server, managed));
+                }
+
+                // Without ManageDatabase a missing database is not created, ...
+                var plain = new DbContextOptionsBuilder<QaMgmtDb>().UseMySql(Qa.ConnectionString(server, unmanaged)).Options;
+                await using (var db = new QaMgmtDb(plain))
+                {
+                    await Assert.ThrowsAnyAsync<Exception>(() => db.Database.EnsureCreatedAsync(ct));
+                    Assert.False(await DatabaseExistsAsync(server, unmanaged));
+                }
+
+                // ... and an existing one is not dropped.
+                await QaScope.HomeAsync(server, $"CREATE DATABASE `{unmanaged}`");
+                await using (var db = new QaMgmtDb(plain))
+                {
+                    Assert.True(await db.Database.EnsureCreatedAsync(ct));
+                    await db.Database.EnsureDeletedAsync(ct);
+                    Assert.True(await DatabaseExistsAsync(server, unmanaged));
+                }
+            }
+            finally
+            {
+                await QaScope.HomeAsync(server, $"DROP DATABASE IF EXISTS `{managed}`");
+                await QaScope.HomeAsync(server, $"DROP DATABASE IF EXISTS `{unmanaged}`");
+            }
+        }
+    }
+
+    [Fact]
+    public async Task A27_a_table_mapped_with_a_schema_is_created_in_that_database_and_EnsureDeleted_never_drops_it()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        foreach (DatabaseServer server in Qa.RequireMySql())
+        {
+            await QaScope.HomeAsync(server, $"DROP DATABASE IF EXISTS `{QaSchemedDb.Schema}`");
+            try
+            {
+                await using QaScope scope = await QaScope.OpenAsync(server);
+                await using var db = scope.Open<QaSchemedDb>();
+                Assert.False(await DatabaseExistsAsync(server, QaSchemedDb.Schema));
+                Assert.True(await db.Database.EnsureCreatedAsync(ct));
+                Assert.True(await DatabaseExistsAsync(server, QaSchemedDb.Schema));
+                Assert.Equal(
+                    "1",
+                    await scope.ScalarAsync(
+                        $"SELECT CAST(COUNT(*) AS CHAR) FROM information_schema.TABLES WHERE TABLE_SCHEMA = '{QaSchemedDb.Schema}' AND TABLE_NAME = 'qa_schemed'"
+                    )
+                );
+                Assert.Equal(
+                    "0",
+                    await scope.ScalarAsync(
+                        "SELECT CAST(COUNT(*) AS CHAR) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE()"
+                    )
+                );
+
+                await db.Database.EnsureDeletedAsync(ct);
+                Assert.True(await DatabaseExistsAsync(server, QaSchemedDb.Schema));
+                Assert.Equal(
+                    "0",
+                    await scope.ScalarAsync(
+                        $"SELECT CAST(COUNT(*) AS CHAR) FROM information_schema.TABLES WHERE TABLE_SCHEMA = '{QaSchemedDb.Schema}'"
+                    )
+                );
+            }
+            finally
+            {
+                await QaScope.HomeAsync(server, $"DROP DATABASE IF EXISTS `{QaSchemedDb.Schema}`");
+            }
+        }
+    }
+
+    [Fact]
+    public async Task A28_a_long_convention_name_is_shortened_and_an_explicit_one_fails_naming_each_providers_limit()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        foreach (DatabaseServer server in Qa.RequireMySql())
+        {
+            await using QaScope scope = await QaScope.OpenAsync(server);
+            await using (var db = scope.Open<QaLongNameDb>())
+            {
+                Assert.True(await db.Database.EnsureCreatedAsync(ct));
+                List<string?[]> indexes = await scope.RowsAsync(
+                    "SELECT CAST(INDEX_NAME AS CHAR) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND INDEX_NAME <> 'PRIMARY'"
+                );
+                string index = indexes.Single()[0]!;
+                Assert.True(index.Length <= 64, index);
+                Assert.StartsWith("IX_", index, StringComparison.Ordinal);
+            }
+
+            var log = new QaLog();
+            await using (var db = scope.Open<QaExplicitNameDb>(log))
+            {
+                Exception error = await Assert.ThrowsAnyAsync<Exception>(() => db.Database.EnsureCreatedAsync(ct));
+                Assert.False(error is DatabaseException, error.ToString());
+                Assert.Contains("MySQL's 64 characters", error.Message, StringComparison.Ordinal);
+                Assert.Empty(log.Statements());
+            }
+        }
+
+        List<DatabaseServer> pg = Qa.PostgresServers();
+        Assert.SkipUnless(pg.Count > 0, "no PostgreSQL server announced");
+        foreach (DatabaseServer server in pg)
+        {
+            await using var source = new Darkraise.Data.Drivers.Postgres.PostgresSource(QaPg.Options(server, null));
+            var log = new QaLog();
+            await using var db = new QaExplicitNameDb(
+                new DbContextOptionsBuilder<QaExplicitNameDb>().UsePostgres(source).UseLogger(log).Options
+            );
+            Exception error = await Assert.ThrowsAnyAsync<Exception>(() => db.Database.EnsureCreatedAsync(ct));
+            Assert.False(error is DatabaseException, error.ToString());
+            Assert.Contains("PostgreSQL's 63 bytes", error.Message, StringComparison.Ordinal);
+            Assert.Empty(log.Statements());
+        }
+    }
+}
