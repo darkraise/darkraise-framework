@@ -684,12 +684,21 @@ public static class ProviderProbes
         DatabaseConnection admin = await homeSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         await using (admin.ConfigureAwait(false))
         {
-            await RunAsync(
-                    admin,
-                    $"CREATE DATABASE `{database}` DEFAULT CHARACTER SET utf8mb4 COLLATE {collation}",
-                    cancellationToken
-                )
-                .ConfigureAwait(false);
+            Orm.MySqlServerScope.Track(database);
+            try
+            {
+                await RunAsync(
+                        admin,
+                        $"CREATE DATABASE `{database}` DEFAULT CHARACTER SET utf8mb4 COLLATE {collation}",
+                        cancellationToken
+                    )
+                    .ConfigureAwait(false);
+            }
+            catch
+            {
+                Orm.MySqlServerScope.Untrack(database);
+                throw;
+            }
             try
             {
                 MySqlSourceOptions options = MySqlServers.Options(server);
@@ -703,6 +712,7 @@ public static class ProviderProbes
             finally
             {
                 await RunAsync(admin, $"DROP DATABASE IF EXISTS `{database}`", CancellationToken.None).ConfigureAwait(false);
+                Orm.MySqlServerScope.Untrack(database);
             }
         }
     }

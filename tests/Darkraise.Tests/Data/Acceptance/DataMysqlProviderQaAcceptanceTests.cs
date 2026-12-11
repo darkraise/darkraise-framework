@@ -9,6 +9,7 @@ using Darkraise.Data.Drivers.MySql.Protocol;
 using Darkraise.Data.Metadata;
 using Darkraise.Data.Testing;
 using Darkraise.Data.Testing.Behaviour.MySql;
+using Darkraise.Data.Testing.Behaviour.Orm;
 using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Testing.Fuzzing;
 using Darkraise.Logging;
@@ -99,10 +100,20 @@ internal sealed class QaScope : IAsyncDisposable
     )
     {
         string database = "drt_qa" + Qa.Hex()[..12];
+        // Tracked even when the test creates the database itself, so A45 never takes it for a leak.
+        MySqlServerScope.Track(database);
         if (create)
         {
             string clause = collation is null ? "" : " COLLATE " + collation;
-            await HomeAsync(server, $"CREATE DATABASE `{database}` DEFAULT CHARACTER SET utf8mb4{clause}");
+            try
+            {
+                await HomeAsync(server, $"CREATE DATABASE `{database}` DEFAULT CHARACTER SET utf8mb4{clause}");
+            }
+            catch
+            {
+                MySqlServerScope.Untrack(database);
+                throw;
+            }
         }
 
         MySqlSourceOptions options = MySqlServers.Options(server);
@@ -194,6 +205,7 @@ internal sealed class QaScope : IAsyncDisposable
     {
         await Source.DisposeAsync();
         await HomeAsync(Server, $"DROP DATABASE IF EXISTS `{Database}`");
+        MySqlServerScope.Untrack(Database);
     }
 }
 
@@ -4043,16 +4055,27 @@ public sealed class QaGuardTests
     public async Task A45_no_drt_database_is_left_on_any_server_after_the_runs_of_this_process()
     {
         Assert.SkipUnless(Qa.MySqlServers().Count > 0, DatabaseServers.NotAnnounced);
+        const string Schemata =
+            "SELECT CAST(SCHEMA_NAME AS CHAR) FROM information_schema.SCHEMATA WHERE SCHEMA_NAME LIKE 'drt\\_%'";
         foreach (DatabaseServer server in Qa.MySqlServers())
         {
             MySqlSourceOptions options = MySqlServers.Options(server);
             options.Pooling = false;
             await using var home = new MySqlSource(options);
-            List<string?[]> left = await QaScope.RowsAsync(
-                home,
-                "SELECT CAST(SCHEMA_NAME AS CHAR) FROM information_schema.SCHEMATA WHERE SCHEMA_NAME LIKE 'drt\\_%'"
-            );
-            Assert.Empty(left);
+
+            // The drop every row relies on, checked on a scope of this test's own.
+            string own;
+            await using (ServerScope scope = await ServerScope.OpenAsync(server, CancellationToken.None))
+            {
+                own = scope.DatabaseName;
+                Assert.Contains(own, (await QaScope.RowsAsync(home, Schemata)).Select(row => row[0]));
+            }
+            Assert.DoesNotContain(own, (await QaScope.RowsAsync(home, Schemata)).Select(row => row[0]));
+
+            // Read the live set after the server: a database created between the two reads is in the set.
+            List<string?[]> left = await QaScope.RowsAsync(home, Schemata);
+            IReadOnlyCollection<string> open = MySqlServerScope.Open;
+            Assert.DoesNotContain(left.Select(row => row[0]), name => !open.Contains(name!));
         }
     }
 }
