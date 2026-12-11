@@ -8,8 +8,8 @@
  *   entenc          the range encoder through aom_writer: "in" {"adapt": 0|1, "cdfs": [[icdf..., count]], "ops":
  *                   [[0, cdf, symbol] aom_write_symbol (adapting when adapt is 1, else aom_write_cdf) | [1, bit]
  *                   aom_write_bit | [2, value, bits] aom_write_literal]}, "out" the bytes after aom_stop_encode in
- *                   lowercase hex; CDFs are libaom's stored form (32768 minus the cumulative probability, then 0,
- *                   then the adaptation counter)
+ *                   lowercase hex, "cdfs" the CDFs after the last op; CDFs are libaom's stored form (32768 minus the
+ *                   cumulative probability, then 0, then the adaptation counter)
  *   obu-header      aom_codec_get_global_headers after one frame (the sequence header OBU, header included) for a
  *                   grid of sizes, depths, layouts, ranges, CICP values and still/sequence
  *   speed-features  the all-intra speed-feature fields after one frame at speeds 6 and 9, sizes and quantizers
@@ -158,7 +158,15 @@ static void entenc_case(int index)
         exit(1);
     }
     print_hex(buffer, writer.pos);
-    printf("}");
+    printf(", \"cdfs\": [");
+    for (int c = 0; c < cdf_count; ++c) {
+        printf(c ? ", [" : "[");
+        for (int i = 0; i <= sizes[c]; ++i) {
+            printf(i ? ", %u" : "%u", cdfs[c][i]);
+        }
+        printf("]");
+    }
+    printf("]}");
 }
 
 static void entenc(void)

@@ -930,6 +930,20 @@
       "gate": "commit"
     },
     {
+      "id": "verification.av1-vectors",
+      "kind": "golden",
+      "requirementIds": [
+        "R5",
+        "R6"
+      ],
+      "owningDoc": "conformance/README.md",
+      "pathGlob": "av1-vectors/**",
+      "storage": "git",
+      "gate": "commit",
+      "provenance": "av1_vectors.py: kernel vectors from libaom 3.14.1's own functions on seeded inputs (tools/conformance/av1_vectors.c, built by avif_build.py against the pins of avif_tools.json); one <kernel>.json per kernel, at most 2 MiB each",
+      "passCriteriaRef": "av1-vectors"
+    },
+    {
       "id": "fuzz.data-postgres-messages",
       "kind": "corpus",
       "requirementIds": [

@@ -229,17 +229,23 @@ def build_tool(name, pins):
     shutil.copyfile(generate.fetch(pins["stb_image"]), os.path.join(include, "stb_image.h"))
     os.makedirs(os.path.join(root, "bin"), exist_ok=True)
     path = tool_path(name, pins)
-    lib = os.path.join(prefix_dir(pins), "lib")
     spec = TOOLS[name]
-    # libaom's Release flags: its structs hold fields under #ifndef NDEBUG, so a program reading them compiles alike.
-    internals = [f"-I{source_dir('libaom', pins)}", f"-I{build_dir('libaom', pins)}", "-DNDEBUG",
-                 "-D_LARGEFILE_SOURCE", "-D_FILE_OFFSET_BITS=64"] if spec["internals"] else []
-    run(["cc", "-O2", "-std=gnu11", "-Wall", "-o", path + ".partial", os.path.join(HERE, spec["source"]),
-         f"-I{os.path.join(prefix_dir(pins), 'include')}", f"-I{include}", *internals,
-         *(os.path.join(lib, library) for library in spec["libraries"]), "-lm", "-lpthread", "-ldl"])
+    compile_program(os.path.join(HERE, spec["source"]), path + ".partial", spec["libraries"], spec["internals"], pins)
     os.replace(path + ".partial", path)
     with open(path + ".key", "w", encoding="utf-8") as f:
         f.write(tool_key(name, pins) + "\n")
+
+
+def compile_program(source, output, libraries, internals, pins):
+    """Compiles one C program against the built references (and libaom's own trees when internals is true)."""
+    include = os.path.join(tool_dir(pins), "include")
+    lib = os.path.join(prefix_dir(pins), "lib")
+    # libaom's Release flags: its structs hold fields under #ifndef NDEBUG, so a program reading them compiles alike.
+    flags = [f"-I{source_dir('libaom', pins)}", f"-I{build_dir('libaom', pins)}", "-DNDEBUG",
+             "-D_LARGEFILE_SOURCE", "-D_FILE_OFFSET_BITS=64"] if internals else []
+    run(["cc", "-O2", "-std=gnu11", "-Wall", "-o", output, source,
+         f"-I{os.path.join(prefix_dir(pins), 'include')}", f"-I{include}", *flags,
+         *(os.path.join(lib, library) for library in libraries), "-lm", "-lpthread", "-ldl"])
 
 
 def check(pins):
