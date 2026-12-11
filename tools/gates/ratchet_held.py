@@ -57,18 +57,23 @@ def fmt(value):
     return "none" if value is None else str(value)
 
 
+def run_git(repo, *args):
+    try:
+        return subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, timeout=120)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        raise GateError(f"git {' '.join(args)}: {error}") from error
+
+
 def git(repo, *args):
-    result = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, timeout=120)
+    result = run_git(repo, *args)
     if result.returncode != 0:
         raise GateError(f"git {' '.join(args)}: {result.stderr.strip()}")
     return result.stdout
 
 
 def exists_at(repo, commit, path):
-    result = subprocess.run(
-        ["git", "-C", str(repo), "cat-file", "-e", f"{commit}:{path}"], capture_output=True, text=True, timeout=120
-    )
-    return result.returncode == 0
+    # ls-tree tells an absent path (no output) from a git failure (an exception); cat-file -e answers both with 128.
+    return bool(git(repo, "ls-tree", "--name-only", commit, "--", path).strip())
 
 
 def read_at(repo, commit, path):
@@ -157,7 +162,8 @@ def native_rises(older, newer, commit, notes):
     for kind in new:
         if kind not in old:
             notes.add(f"note: new kind {kind}")
-    return [Rise("native", (kind,), old[kind], new.get(kind, 0), commit) for kind in old if new.get(kind, 0) > old[kind]]
+    rising = [kind for kind in old if new.get(kind, 0) > old[kind]]
+    return [Rise("native", (kind,), old[kind], new.get(kind, 0), commit) for kind in rising]
 
 
 def effective(machine, set_name):
@@ -211,12 +217,7 @@ def resolve_mode(repo, args):
     if args.all or base == "all":
         return "all", None, head
     if base:
-        result = subprocess.run(
-            ["git", "-C", str(repo), "rev-parse", "--verify", "--quiet", f"{base}^{{commit}}"],
-            capture_output=True,
-            text=True,
-            timeout=120,
-        )
+        result = run_git(repo, "rev-parse", "--verify", "--quiet", f"{base}^{{commit}}")
         if result.returncode != 0:
             raise GateError(f"unknown base {base}")
         sha = result.stdout.strip()
@@ -322,12 +323,7 @@ def ruling_date(rise, rulings):
 def rule_notes(repo, base):
     notes = set()
     for path in RULE_FILES:
-        result = subprocess.run(
-            ["git", "-C", str(repo), "diff", "--quiet", base, "HEAD", "--", path],
-            capture_output=True,
-            text=True,
-            timeout=120,
-        )
+        result = run_git(repo, "diff", "--quiet", base, "HEAD", "--", path)
         if result.returncode == 1:
             notes.add(f"note: counting rules changed: {path}")
         elif result.returncode != 0:
