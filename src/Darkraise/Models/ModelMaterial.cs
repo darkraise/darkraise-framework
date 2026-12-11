@@ -49,6 +49,12 @@ public sealed record ModelMaterial
 
     /// <summary>Whether back faces are drawn.</summary>
     public bool DoubleSided { get; init; }
+
+    /// <summary>
+    /// Where the material was read from when not from the model's own file, such as a Unity <c>.mat</c> file's path
+    /// below its project, or a description such as "Unity default material"; null for the model's own.
+    /// </summary>
+    public string? Source { get; init; }
 }
 
 /// <summary>A material's use of a texture.</summary>

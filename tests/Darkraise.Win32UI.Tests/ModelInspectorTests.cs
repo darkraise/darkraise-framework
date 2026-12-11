@@ -158,12 +158,12 @@ public class ModelInspectorTests
     }
 
     [Fact]
-    public void Materials_ShowTheirAlphaMode_AndASlotPerTextureSet()
+    public void Materials_ShowTheirAlphaMode_AfterAnyFileTheyCameFrom_AndASlotPerTextureSet()
     {
         TreeNode materials = Section(Make(Crate()), "Materials");
 
         Assert.Equal(
-            [("Wood", "Opaque"), ("Material 1", "Blend")],
+            [("Wood", "Opaque"), ("Material 1", "glass.mat · Blend")],
             materials.Children.Select(child => (child.Text, child.Description))
         );
         Assert.Equal(
@@ -309,7 +309,7 @@ public class ModelInspectorTests
                     NormalTexture = new TextureSlot(1, 0),
                     EmissiveTexture = new TextureSlot(2, 0),
                 },
-                new ModelMaterial { AlphaMode = AlphaMode.Blend },
+                new ModelMaterial { AlphaMode = AlphaMode.Blend, Source = "Assets/Materials/glass.mat" },
             ],
             Textures =
             [

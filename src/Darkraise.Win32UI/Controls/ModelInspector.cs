@@ -135,7 +135,11 @@ public class ModelInspector : TreeView
         for (int i = 0; i < model.Materials.Count; i++)
         {
             ModelMaterial material = model.Materials[i];
-            TreeNode row = Row(Named(material.Name, "Material", i), material.AlphaMode.ToString());
+            string alpha = material.AlphaMode.ToString();
+            TreeNode row = Row(
+                Named(material.Name, "Material", i),
+                material.Source is { } source ? $"{source[(source.LastIndexOf('/') + 1)..]} · {alpha}" : alpha
+            );
             AddSlot(row, model, "Base colour", material.BaseColorTexture, muted);
             AddSlot(row, model, "Metallic-roughness", material.MetallicRoughnessTexture, muted);
             AddSlot(row, model, "Normal", material.NormalTexture, muted);

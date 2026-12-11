@@ -51,4 +51,7 @@ public enum ModelLoadNoteKind
 
     /// <summary>A material's texture that the metallic-roughness material has no slot for, such as a roughness map.</summary>
     SkippedTexture,
+
+    /// <summary>A material an engine project gives the model that could not be found, read or wholly applied.</summary>
+    UnresolvedMaterial,
 }
