@@ -63,8 +63,11 @@ public sealed class MasterBaselineGreenAcceptance
 
         public int LargestRequest { get; private set; }
 
+        // A reader that ignores its cap would otherwise read until memory runs out: past 16 MiB the test fails instead.
         public override int Read(byte[] buffer, int offset, int count)
         {
+            if (Produced > 16 * 1024 * 1024)
+                throw new InvalidOperationException("read past the cap");
             LargestRequest = Math.Max(LargestRequest, count);
             int n = Math.Min(count, chunk);
             Array.Fill(buffer, (byte)1, offset, n);
