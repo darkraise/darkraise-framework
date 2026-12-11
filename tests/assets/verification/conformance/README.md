@@ -586,3 +586,16 @@ conformance cache; the ICC profiles of `conformance/icc` must be fetched from Gi
 Pillow, libjpeg-turbo, libwebp or zlib version other than the pinned one is reported as a notice and may change the
 sources' bytes. `references=serving:verify` compares the regenerated files with the committed ones, `references/`
 excepted.
+
+## AV1 vectors
+
+`av1-vectors/<kernel>.json` (asset `verification.av1-vectors`, plain git, gate `commit`) holds the results of
+libaom 3.14.1's own functions on seeded inputs, for the AVIF encoder's ported kernels; C# tests read them through
+`Av1Vectors.Load(kernel)`. `tools/conformance/av1_vectors.c` computes them, built by `avif_build.py` against the pins
+of `avif_tools.json` (its header lists each kernel's input and output fields), and
+`python3 tools/conformance/av1_vectors.py <kernel>...` writes them, one case per line, refusing a file above 2 MiB.
+`entenc` drives the range encoder through `aom_writer`; its `cdfs` are the CDFs after the last operation.
+
+The encoder's default CDFs (`Codecs/Avif/Av1/Entropy/DefaultCdfs.cs`) are generated from the same build by
+`python3 tools/conformance/av1_cdf_tables.py`, which prints the digest `RangeEncoderTests` holds; `--digest` prints it
+alone.
