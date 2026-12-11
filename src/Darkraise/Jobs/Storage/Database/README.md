@@ -49,7 +49,7 @@ public static async Task<JobState> JobStoreSampleAsync(
 
 ## Tables
 
-The store owns three tables: `Jobs`, `RecurringJobs` and `JobHistory`. `DatabaseJobStorageOptions.TablePrefix` is put before each name, and `Schema` qualifies them (table creation creates a named schema that is missing). On MySQL a schema is a database: `Schema` names another database on the same server, which must exist.
+The store owns three tables: `Jobs`, `RecurringJobs` and `JobHistory`. `DatabaseJobStorageOptions.TablePrefix` is put before each name, and `Schema` qualifies them (table creation creates a named schema that is missing). On MySQL a schema is a database: `Schema` names another database on the same server, created when missing (`CREATE SCHEMA IF NOT EXISTS`, which needs the CREATE right on it).
 
 Nothing creates the tables by default. Either set `AutoCreateTables`, which creates them on the store's first operation, or call `EnsureCreatedAsync` before the job server starts, as the sample does. The call is the fail-fast choice: a wrong connection or a missing right then fails the host's start-up, where with `AutoCreateTables` alone it fails inside the server's loops, which log the failure and try again. `EnsureCreatedAsync` returns true when it created the tables and false when all three existed, and it throws when only some of them exist. A store that neither creates its tables nor had `EnsureCreatedAsync` called sends one read by key before its first operation, to check that the tables are its own (next but one paragraph); it runs no DDL, and while the tables are missing every operation fails on the missing table.
 
@@ -71,7 +71,7 @@ A worker writes its claim's heartbeat with its own machine's clock, and the swee
 
 ## Logging
 
-With an `ISimpleLoggerFactory` in the container, `UseDatabaseStorage` gives the store the `Jobs.Storage` logger and its contexts the `Darkraise.Data.DbContext` logger (unless the delegate calls `UseLogger`). The store writes four lines of its own, none of which carries a job id, an argument or another value: `Job tables created` (Information), `A claim call gave up after <n> lost races` (Debug), `Replaced <n> characters that PostgreSQL text cannot store` (Debug) and `A batch stopped after <n> rows were changed` (Warning).
+With an `ISimpleLoggerFactory` in the container, `UseDatabaseStorage` gives the store the `Jobs.Storage` logger and its contexts the `Darkraise.Data.DbContext` logger (unless the delegate calls `UseLogger`). The store writes four lines of its own, none of which carries a job id, an argument or another value: `Job tables created` (Information), `A claim call gave up after <n> lost races` (Debug), `Replaced <n> characters that the store's text columns cannot hold` (Debug) and `A batch stopped after <n> rows were changed` (Warning).
 
 The public constructor takes no logger. A store built with it writes none of these lines, so a scheduled transition or a requeue that stopped midway shows only as the failed command its context logs at Error, and only when the host set `UseLogger` on the options.
 
