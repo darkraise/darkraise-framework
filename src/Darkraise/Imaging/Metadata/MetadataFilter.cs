@@ -71,13 +71,48 @@ public static class MetadataFilter
             throw new ArgumentOutOfRangeException(nameof(scope), scope, "Unknown metadata scope.");
         }
 
-        var set = MetadataReader.Parse(blocks);
+        MetadataSet set;
+        try
+        {
+            set = MetadataReader.Parse(blocks);
+        }
+        catch (FileFormatException)
+        {
+            set = ParseEach(blocks);
+        }
+
         return new ImageMetadata(
             blocks.IccProfile,
             Exif(blocks.Exif, set, scope, unreadable),
             Xmp(blocks.Xmp, set, scope, unreadable),
             Iptc(blocks.Iptc, set, scope, unreadable)
         );
+    }
+
+    // A structural cap throws even in a lenient read. Parsed alone, only the block that trips it is unreadable, and an
+    // export never fails on it.
+    private static MetadataSet ParseEach(ImageMetadata blocks)
+    {
+        var warnings = new List<MetadataWarning>();
+        var exif = Alone(new ImageMetadata(Exif: blocks.Exif), MetadataWarningKind.Exif, warnings)?.Exif;
+        var xmp = Alone(new ImageMetadata(Xmp: blocks.Xmp), MetadataWarningKind.Xmp, warnings)?.Xmp;
+        var iptc = Alone(new ImageMetadata(Iptc: blocks.Iptc), MetadataWarningKind.Iptc, warnings)?.Iptc;
+        return new MetadataSet(null, exif, xmp, iptc, null, [], warnings, blocks, MetadataProperties.Empty);
+    }
+
+    private static MetadataSet? Alone(ImageMetadata block, MetadataWarningKind kind, List<MetadataWarning> warnings)
+    {
+        try
+        {
+            var set = MetadataReader.Parse(block);
+            warnings.AddRange(set.Warnings);
+            return set;
+        }
+        catch (FileFormatException e)
+        {
+            warnings.Add(new MetadataWarning(kind, 0, e.GetType().Name, e.Message));
+            return null;
+        }
     }
 
     private static byte[]? Exif(byte[]? stored, MetadataSet set, MetadataScope scope, List<MetadataWarning>? unreadable)

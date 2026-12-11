@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Collections.Immutable;
 using System.Security.Cryptography;
 using Darkraise.Imaging.Codecs;
@@ -274,6 +275,46 @@ public sealed class ExportMetadataTests
         }
 
         throw new InvalidOperationException("The JPEG has no SOS marker.");
+    }
+
+    [Fact]
+    public async Task An_exif_over_a_structural_cap_is_unreadable_and_the_export_succeeds()
+    {
+        byte[] exif = ExifWithSubIfds(257);
+        var blocks = new ImageMetadata(Exif: exif);
+        Assert.Throws<ImageLimitExceededException>(() => MetadataReader.Parse(blocks));
+
+        var (kept, keptWarnings) = await ExportAsync(Document(blocks), "jpeg", Jpeg, MetadataPolicy.Preserve);
+        var (dropped, droppedWarnings) = await ExportAsync(Document(blocks), "jpeg", Jpeg, MetadataPolicy.StripLocation);
+
+        // The module refuses to read the kept block, so the bytes are found in the file instead.
+        Assert.True(kept.AsSpan().IndexOf(ExifOrientation.Stamp(exif, 1)) > 0);
+        OperationWarning unreadable = Assert.Single(keptWarnings, w => w.Code == "export.metadata-unreadable");
+        Assert.Contains("Exif", unreadable.Message, StringComparison.Ordinal);
+        Assert.True(dropped.AsSpan().IndexOf("Exif\0\0"u8) < 0);
+        Assert.Contains(
+            droppedWarnings,
+            w => w.Code == "export.metadata-not-carried" && w.Message.Contains("Exif", StringComparison.Ordinal)
+        );
+    }
+
+    // A little-endian EXIF whose IFD0 holds one SubIFDs entry naming count IFDs, every offset pointing at IFD0.
+    private static byte[] ExifWithSubIfds(int count)
+    {
+        var bytes = new byte[8 + 2 + 12 + 4 + (4 * count)];
+        "II*\0"u8.CopyTo(bytes);
+        BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(4), 8);
+        BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(8), 1);
+        BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(10), ExifTags.SubIfds);
+        BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(12), 4);
+        BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(14), (uint)count);
+        BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(18), 26);
+        for (int i = 0; i < count; i++)
+        {
+            BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(26 + (4 * i)), 8);
+        }
+
+        return bytes;
     }
 
     private static DocumentMetadata Document(ImageMetadata blocks) =>
