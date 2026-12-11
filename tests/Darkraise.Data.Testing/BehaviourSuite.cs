@@ -488,6 +488,7 @@ public static class BehaviourSuite
         Test(Behaviour.MySql.JobStore.Mysql_job_store_golden_ddl, "mysql"),
         Test(Behaviour.MySql.JobStore.Mysql_job_store_bounded_reads_use_indexes, "mysql"),
         Test(Behaviour.MySql.JobStore.Mysql_job_store_ids_follow_collation, "mysql"),
+        Test(Behaviour.MySql.JobStore.Mysql_job_store_purge_batches_are_transactions, "mysql"),
         Test(Behaviour.MySql.JobStore.Mysql_job_store_cancelled_creation_leaves_a_drop_text, "mysql"),
         Test(Behaviour.MySql.SchemaCreation.Mysql_schema_creation_create_twice_and_concurrently, "mysql"),
         Test(Behaviour.MySql.SchemaCreation.Mysql_schema_creation_two_databases_do_not_wait, "mysql"),

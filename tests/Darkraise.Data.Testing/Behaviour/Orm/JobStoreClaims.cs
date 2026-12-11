@@ -121,7 +121,7 @@ public static class JobStoreClaims
                 if (text.StartsWith("SELECT ", StringComparison.Ordinal))
                 {
                     schema
-                        .ExecuteAsync("UPDATE `Jobs` SET `RetryCount` = `RetryCount` + 1", CancellationToken.None)
+                        .ExecuteAsync("UPDATE `Jobs` SET `RetryCount` = `RetryCount` + 1", cancellation)
                         .ConfigureAwait(false)
                         .GetAwaiter()
                         .GetResult();

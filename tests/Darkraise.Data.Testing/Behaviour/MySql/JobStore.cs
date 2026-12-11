@@ -1,5 +1,6 @@
 #if DATA_DRIVER_MYSQL
 using System.Globalization;
+using System.Text.RegularExpressions;
 using Darkraise.Data.Drivers;
 using Darkraise.Data.Testing.Behaviour.Orm;
 using Darkraise.Data.Testing.Jobs;
@@ -10,7 +11,7 @@ namespace Darkraise.Data.Testing.Behaviour.MySql;
 
 // The database job store on MySQL alone (MySQL provider spec §3.11, A31): the tables it creates, the indexes its bounded
 // reads use, and ids that compare under the database's collation.
-public static class JobStore
+public static partial class JobStore
 {
     private static readonly DateTime Now = new(2031, 2, 3, 4, 5, 6, DateTimeKind.Utc);
 
@@ -77,12 +78,12 @@ public static class JobStore
         }
         catch (InvalidOperationException refused)
         {
-            const string drop = "If an interrupted EnsureCreatedAsync left them, drop them with: DROP TABLE IF EXISTS ";
-            int at = refused.Message.IndexOf(drop, StringComparison.Ordinal);
+            const string advice = "If an interrupted EnsureCreatedAsync left them, drop them with: ";
+            int at = refused.Message.IndexOf(advice, StringComparison.Ordinal);
             Check.True(at >= 0, $"the refusal of the partial set names its DROP: {refused.Message}");
-            await scope
-                .Server.ExecuteAsync(refused.Message[(at + drop.Length - "DROP TABLE IF EXISTS ".Length)..], cancellation)
-                .ConfigureAwait(false);
+            string drop = refused.Message[(at + advice.Length)..];
+            Check.True(DropOfTables().IsMatch(drop), $"the refusal ends on one DROP of the tables left: {drop}");
+            await scope.Server.ExecuteAsync(drop, cancellation).ConfigureAwait(false);
             Check.True(
                 await scope.Store.GetJobAsync("missing", cancellation).ConfigureAwait(false) is null,
                 "the next operation once the DROP ran"
@@ -104,6 +105,32 @@ public static class JobStore
                     .Order(StringComparer.Ordinal)
             ),
             "the tables in the end"
+        );
+    }
+
+    // The purge's batches on MySQL (job storage spec §3.5, A11): each is one transaction of two deletes, and the reads
+    // of at most 1,000 ids before each batch, and the last that finds none, run outside them.
+    public static async Task Mysql_job_store_purge_batches_are_transactions(DatabaseServer server, CancellationToken cancellation)
+    {
+        await using JobStoreScope scope = await JobStoreScope.CreateAsync(server, cancellation).ConfigureAwait(false);
+        await JobStorePurge.SeedOldAsync(scope, 1500, cancellation).ConfigureAwait(false);
+        int sent = scope.CommandTexts.Count;
+
+        int purged = await scope
+            .Store.PurgeJobsAsync(JobStorePurge.CompletedBefore, JobStorePurge.FailedBefore, cancellation)
+            .ConfigureAwait(false);
+
+        Check.Equal(1500, purged, "the jobs the purge returned");
+        Check.Equal("R[JH]R[JH]R", JobStorePurge.Commands(scope, sent), "the commands of the purge");
+        Check.Equal(
+            0L,
+            await JobStorePurge.CountAsync(scope, "Jobs", cancellation).ConfigureAwait(false),
+            "the jobs after the purge"
+        );
+        Check.Equal(
+            0L,
+            await JobStorePurge.CountAsync(scope, "JobHistory", cancellation).ConfigureAwait(false),
+            "the history after"
         );
     }
 
@@ -135,34 +162,41 @@ public static class JobStore
         await using JobStorageContext db = scope.CreateContext();
         DateTime hourAgo = Now.AddHours(-1);
         DateTime monthAgo = Now.AddDays(-30);
-        (string Read, Func<Task<int>> Run, object[] Parameters, string Index)[] reads =
+        (string Read, Func<Task<int>> Run, object[] Parameters, string[] Indexes)[] reads =
         [
             (
                 "OldestEnqueued",
                 async () => (await JobStatements.OldestEnqueued(db, 8).ToListAsync(cancellation).ConfigureAwait(false)).Count,
                 [(int)JobState.Enqueued, 8],
-                "IX_Jobs_State_CreatedAt_Id"
+                ["IX_Jobs_State_CreatedAt_Id"]
             ),
             (
                 "DueScheduled",
                 async () =>
                     (await JobStatements.DueScheduled(db, Now).Take(1000).ToListAsync(cancellation).ConfigureAwait(false)).Count,
                 [(int)JobState.Scheduled, Now, 1000],
-                "IX_Jobs_State_ScheduledAt"
+                ["IX_Jobs_State_ScheduledAt"]
             ),
             (
                 "ReadyForRetry",
                 async () =>
                     (await JobStatements.ReadyForRetry(db, Now).Take(1000).ToListAsync(cancellation).ConfigureAwait(false)).Count,
                 [(int)JobState.Failed, Now, 1000],
-                "IX_Jobs_State_NextRetryAt"
+                ["IX_Jobs_State_NextRetryAt"]
             ),
             (
                 "Abandoned",
                 async () =>
                     (await JobStatements.Abandoned(db, hourAgo).Take(1000).ToListAsync(cancellation).ConfigureAwait(false)).Count,
                 [(int)JobState.Processing, hourAgo, 1000],
-                "IX_Jobs_State_"
+                // A range on State = Processing: every index that leads with State serves it, and the planner's pick among
+                // them follows the statistics.
+                [
+                    "IX_Jobs_State_CreatedAt_Id",
+                    "IX_Jobs_State_ScheduledAt",
+                    "IX_Jobs_State_NextRetryAt",
+                    "IX_Jobs_State_CompletedAt",
+                ]
             ),
             (
                 "PurgeCandidates",
@@ -184,19 +218,23 @@ public static class JobStore
                     (int)JobState.Deleted,
                     1000,
                 ],
-                ""
+                // A disjunction over four states ordered by Id: (State, CompletedAt) and the primary key both serve it.
+                ["IX_Jobs_State_CompletedAt", "PRIMARY"]
             ),
         ];
         int[] counts = [8, 750, 750, 251, 1000];
         for (int i = 0; i < reads.Length; i++)
         {
-            (string read, Func<Task<int>> run, object[] parameters, string index) = reads[i];
+            (string read, Func<Task<int>> run, object[] parameters, string[] indexes) = reads[i];
             Check.Equal(counts[i], await run().ConfigureAwait(false), $"{read}: the rows read");
             string sql = scope.CommandTexts[^1];
             Check.Equal(parameters.Length, sql.Count(c => c == '?'), $"{read}: the parameters of {sql}");
             (string type, string? key) = await PlanAsync(scope, sql, parameters, cancellation).ConfigureAwait(false);
             Check.True(type != "ALL", $"{read} scans the whole table: {sql}");
-            Check.True(key is not null && key.StartsWith(index, StringComparison.Ordinal), $"{read} uses {key}, not {index}");
+            Check.True(
+                key is not null && indexes.Contains(key, StringComparer.Ordinal),
+                $"{read} uses {key ?? "no index"}, not one of {string.Join(", ", indexes)}"
+            );
         }
     }
 
@@ -246,6 +284,9 @@ public static class JobStore
                 .ConfigureAwait(false);
         }
     }
+
+    [GeneratedRegex(@"^DROP TABLE IF EXISTS `(?:JobHistory|Jobs|RecurringJobs)`(?:, `(?:JobHistory|Jobs|RecurringJobs)`)*$")]
+    private static partial Regex DropOfTables();
 
     private static string Ids(IEnumerable<RecurringJobRecord> jobs) =>
         string.Join(", ", jobs.Select(job => job.Id).Order(StringComparer.Ordinal));
