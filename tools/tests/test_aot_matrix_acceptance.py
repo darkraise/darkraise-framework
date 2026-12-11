@@ -333,11 +333,11 @@ class HostedWorkflowAcceptance(unittest.TestCase):
                 for fuzz in ("", "decode"):
                     for aot in (False, True):
                         for extra in (False, True):
-                            inputs = {"references": references, "bench": bench, "fuzz": fuzz, "aot": aot, "windows": extra, "macos": extra, "corpus": extra}
+                            inputs = {"references": references, "bench": bench, "fuzz": fuzz, "aot": aot, "windows": extra, "macos": extra, "corpus": extra, "captures": ""}
                             expected = aot and eval_condition(portable_if, "workflow_dispatch", **inputs)
                             self.assertEqual(expected, eval_condition(aot_if, "workflow_dispatch", **inputs), inputs)
         self.assertFalse(eval_condition(aot_if, "push"))
-        self.assertTrue(eval_condition(aot_if, "workflow_dispatch", references="", bench=False, fuzz="", aot=True, windows=True, macos=True, corpus=True))
+        self.assertTrue(eval_condition(aot_if, "workflow_dispatch", references="", bench=False, fuzz="", aot=True, windows=True, macos=True, corpus=True, captures=""))
 
     def test_a15_the_three_legs(self):
         """A15: win-x64 on windows-latest, linux-arm64 on ubuntu-24.04-arm, osx-arm64 on macos-latest; 45 minutes."""
@@ -409,8 +409,8 @@ class HostedWorkflowAcceptance(unittest.TestCase):
         bench = self.ci["jobs"]["bench"]["steps"]
         refuse = next(s for s in bench if "inputs.aot" in json.dumps(s))
         self.assertIn("exit 1", refuse["run"])
-        self.assertTrue(eval_condition(refuse["if"], "workflow_dispatch", aot=True, windows=False, macos=False, corpus=False, references="", fuzz=""))
-        self.assertFalse(eval_condition(refuse["if"], "workflow_dispatch", aot=False, windows=False, macos=False, corpus=False, references="", fuzz=""))
+        self.assertTrue(eval_condition(refuse["if"], "workflow_dispatch", aot=True, windows=False, macos=False, corpus=False, references="", fuzz="", captures=""))
+        self.assertFalse(eval_condition(refuse["if"], "workflow_dispatch", aot=False, windows=False, macos=False, corpus=False, references="", fuzz="", captures=""))
 
         fuzz = self.ci["jobs"]["fuzz"]["steps"]
         guard = next(s for s in fuzz if "COMBINED" in json.dumps(s))
