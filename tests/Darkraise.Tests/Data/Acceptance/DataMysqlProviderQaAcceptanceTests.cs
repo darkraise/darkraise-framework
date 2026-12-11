@@ -2,6 +2,7 @@
 using System.Globalization;
 using System.Text;
 using Darkraise.Data;
+using Darkraise.Data.ChangeTracking;
 using Darkraise.Data.Drivers;
 using Darkraise.Data.Drivers.MySql;
 using Darkraise.Data.Metadata;
@@ -1546,5 +1547,359 @@ public sealed class QaRowVersionTests
         while (dir is not null && !File.Exists(Path.Combine(dir, "Darkraise Framework.slnx")))
             dir = Path.GetDirectoryName(dir);
         return dir ?? throw new InvalidOperationException("repository root not found");
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// A14 to A17: saving, failures, transactions and retries
+// ---------------------------------------------------------------------------------------------------------------------
+
+public sealed class QaCustomer
+{
+    public int Id { get; set; }
+
+    public string Name { get; set; } = "";
+
+    public List<QaOrder> Orders { get; set; } = [];
+}
+
+public sealed class QaOrder
+{
+    public int Id { get; set; }
+
+    public int CustomerId { get; set; }
+
+    public QaCustomer? Customer { get; set; }
+
+    public DateTime CreatedAt { get; set; }
+
+    public List<QaLine> Lines { get; set; } = [];
+}
+
+public sealed class QaLine
+{
+    public int Id { get; set; }
+
+    public int OrderId { get; set; }
+
+    public QaOrder? Order { get; set; }
+
+    public int Qty { get; set; }
+
+    public string? Note { get; set; }
+}
+
+public sealed class QaUniq
+{
+    public int Id { get; set; }
+
+    public string Code { get; set; } = "";
+}
+
+public sealed class QaGen
+{
+    public int Id { get; set; }
+
+    public string Name { get; set; } = "";
+
+    public string? Remark { get; set; }
+}
+
+public sealed class QaSaveDb(DbContextOptions<QaSaveDb> options) : DbContext(options)
+{
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<QaCustomer>(e => e.ToTable("qa_customer").Property(x => x.Name).HasMaxLength(50));
+        modelBuilder.Entity<QaOrder>(e =>
+        {
+            e.ToTable("qa_order");
+            e.Property(x => x.CreatedAt).HasDefaultValueSql("CURRENT_TIMESTAMP(6)");
+            e.HasOne(o => o.Customer).WithMany(c => c.Orders).HasForeignKey(o => o.CustomerId);
+        });
+        modelBuilder.Entity<QaLine>(e =>
+        {
+            e.ToTable("qa_line");
+            e.Property(x => x.Note).HasDefaultValueSql("'n/a'");
+            e.HasOne(l => l.Order).WithMany(o => o.Lines).HasForeignKey(l => l.OrderId);
+        });
+        modelBuilder.Entity<QaUniq>(e =>
+        {
+            e.ToTable("qa_uniq");
+            e.Property(x => x.Code).HasMaxLength(50);
+            e.HasIndex(x => x.Code).IsUnique();
+        });
+        modelBuilder.Entity<QaGen>(e =>
+        {
+            e.ToTable("qa_gen");
+            e.Property(x => x.Name).HasMaxLength(50);
+            e.Property(x => x.Remark).HasMaxLength(50).HasDefaultValueSql("'x'");
+        });
+        modelBuilder.Entity<QaTea>(e =>
+        {
+            e.ToTable("qa_tea");
+            e.Property(x => x.Name).HasMaxLength(50);
+            e.Property(x => x.Version).IsRowVersion();
+        });
+    }
+}
+
+[Collection("DataServers")]
+public sealed class QaSavingTests
+{
+    private static List<string> RoundTrips(QaLog log, int mark) =>
+        [
+            .. log.Statements()
+                .Skip(mark)
+                .Select(s => s[(s.IndexOf("): ", StringComparison.Ordinal) + 3)..])
+                .Where(s =>
+                    !s.StartsWith("BEGIN", StringComparison.Ordinal) && !s.StartsWith("COMMIT", StringComparison.Ordinal)
+                ),
+        ];
+
+    [Fact]
+    public async Task A14_a_graph_saves_in_one_round_trip_per_level_with_generated_keys_and_database_defaults()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        foreach (DatabaseServer server in Qa.RequireMySql())
+        {
+            await using QaScope scope = await QaScope.OpenAsync(server);
+            var log = new QaLog();
+            await using var db = scope.Open<QaSaveDb>(log);
+            await db.Database.EnsureCreatedAsync(ct);
+            Assert.Equal("longtext", (await scope.ColumnsAsync("qa_line"))["Note"].Type);
+
+            QaCustomer[] customers =
+            [
+                .. Enumerable
+                    .Range(0, 2)
+                    .Select(c => new QaCustomer
+                    {
+                        Name = "c" + c,
+                        Orders =
+                        [
+                            .. Enumerable
+                                .Range(0, 2)
+                                .Select(o => new QaOrder
+                                {
+                                    Lines = [.. Enumerable.Range(0, 2).Select(l => new QaLine { Qty = l + 1 })],
+                                }),
+                        ],
+                    }),
+            ];
+            db.AddRange(customers);
+            int mark = log.Statements().Count;
+            Assert.Equal(2 + 4 + 8, await db.SaveChangesAsync(ct));
+
+            List<string> trips = RoundTrips(log, mark);
+            Assert.Equal(3, trips.Count); // customers, orders, lines: one round trip per dependency level
+
+            Assert.All(customers, c => Assert.True(c.Id > 0));
+            Assert.Equal(2, customers.Select(c => c.Id).Distinct().Count());
+            foreach (QaCustomer customer in customers)
+            foreach (QaOrder order in customer.Orders)
+            {
+                Assert.Equal(customer.Id, order.CustomerId);
+                Assert.True(order.Id > 0);
+                Assert.Equal(DateTimeKind.Utc, order.CreatedAt.Kind);
+                Assert.True(
+                    DateTime.UtcNow - order.CreatedAt < TimeSpan.FromMinutes(5),
+                    "the database's default was not read back"
+                );
+                foreach (QaLine line in order.Lines)
+                {
+                    Assert.Equal(order.Id, line.OrderId);
+                    Assert.Equal("n/a", line.Note);
+                }
+            }
+
+            Assert.Equal(
+                "8",
+                await scope.ScalarAsync("SELECT CAST(COUNT(*) AS CHAR) FROM qa_line WHERE OrderId > 0 AND Note = 'n/a'")
+            );
+        }
+    }
+
+    [Fact]
+    public async Task A14_a_lone_insert_whose_read_back_select_fails_commits_no_row()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        foreach (DatabaseServer server in Qa.RequireMySql())
+        {
+            await using QaScope scope = await QaScope.OpenAsync(server);
+            await using (var setup = scope.Open<QaSaveDb>())
+                await setup.Database.EnsureCreatedAsync(ct);
+            await scope.ExecAsync("ALTER TABLE qa_gen DROP COLUMN Remark");
+
+            await using var db = scope.Open<QaSaveDb>();
+            db.Add(new QaGen { Name = "lonely" });
+            await Assert.ThrowsAnyAsync<DatabaseException>(() => db.SaveChangesAsync(ct));
+            Assert.Equal("0", await scope.ScalarAsync("SELECT CAST(COUNT(*) AS CHAR) FROM qa_gen"));
+        }
+    }
+
+    [Fact]
+    public async Task A15_a_failure_on_the_last_statement_commits_none_of_the_rows_and_keeps_the_original_version()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        foreach (DatabaseServer server in Qa.RequireMySql())
+        {
+            await using QaScope scope = await QaScope.OpenAsync(server);
+            await using var db = scope.Open<QaSaveDb>();
+            await db.Database.EnsureCreatedAsync(ct);
+            var tea = new QaTea { Name = "before", Version = 3 };
+            db.Add(tea);
+            await db.SaveChangesAsync(ct);
+            Assert.Equal(3u, tea.Version);
+
+            tea.Name = "after";
+            db.AddRange(new QaUniq { Code = "a" }, new QaUniq { Code = "b" }, new QaUniq { Code = "a" });
+            await Assert.ThrowsAnyAsync<DatabaseException>(() => db.SaveChangesAsync(ct));
+
+            Assert.Equal("0", await scope.ScalarAsync("SELECT CAST(COUNT(*) AS CHAR) FROM qa_uniq"));
+            Assert.Equal("before", await scope.ScalarAsync("SELECT Name FROM qa_tea"));
+            Assert.Equal("3", await scope.ScalarAsync("SELECT CAST(Version AS CHAR) FROM qa_tea"));
+            Assert.Equal(3u, tea.Version);
+        }
+    }
+
+    [Fact]
+    public async Task A16_inside_a_user_transaction_a_constraint_failure_leaves_it_usable()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        foreach (DatabaseServer server in Qa.RequireMySql())
+        {
+            await using QaScope scope = await QaScope.OpenAsync(server);
+            await using var db = scope.Open<QaSaveDb>();
+            await db.Database.EnsureCreatedAsync(ct);
+            await using IDbContextTransaction transaction = await db.Database.BeginTransactionAsync(ct);
+            db.Add(new QaUniq { Code = "one" });
+            await db.SaveChangesAsync(ct);
+
+            var duplicate = new QaUniq { Code = "one" };
+            db.Add(duplicate);
+            await Assert.ThrowsAnyAsync<DbUpdateException>(() => db.SaveChangesAsync(ct));
+            db.Entry(duplicate).State = EntityState.Detached;
+
+            db.Add(new QaUniq { Code = "two" });
+            await db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
+
+            Assert.Equal(["one", "two"], (await scope.RowsAsync("SELECT Code FROM qa_uniq ORDER BY Code")).Select(r => r[0]));
+        }
+    }
+
+    private static async Task<(Exception? Error, T Value)> TryAsync<T>(Func<Task<T>> run)
+    {
+        try
+        {
+            return (null, await run());
+        }
+        catch (Exception error)
+        {
+            return (error, default!);
+        }
+    }
+
+    [Fact]
+    public async Task A16_a_deadlock_in_a_user_transaction_throws_DbUpdateException_and_the_transaction_refuses_commands_until_rollback()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        foreach (DatabaseServer server in Qa.RequireMySql())
+        {
+            await using QaScope scope = await QaScope.OpenAsync(server);
+            await using (var setup = scope.Open<QaSaveDb>())
+            {
+                await setup.Database.EnsureCreatedAsync(ct);
+                setup.AddRange(new QaTea { Name = "one" }, new QaTea { Name = "two" });
+                await setup.SaveChangesAsync(ct);
+            }
+
+            await using var a = scope.Open<QaSaveDb>();
+            await using var b = scope.Open<QaSaveDb>();
+            await using IDbContextTransaction ta = await a.Database.BeginTransactionAsync(ct);
+            await using IDbContextTransaction tb = await b.Database.BeginTransactionAsync(ct);
+            List<QaTea> teasA = await a.Set<QaTea>().OrderBy(t => t.Id).ToListAsync(ct);
+            List<QaTea> teasB = await b.Set<QaTea>().OrderBy(t => t.Id).ToListAsync(ct);
+
+            teasA[0].Name = "a1";
+            await a.SaveChangesAsync(ct); // A holds row one
+            teasB[1].Name = "b2";
+            await b.SaveChangesAsync(ct); // B holds row two
+
+            teasA[1].Name = "a2";
+            Task<(Exception? Error, int Value)> waitA = TryAsync(() => a.SaveChangesAsync(ct)); // A waits for B's row
+            await Task.Delay(1000, ct);
+            teasB[0].Name = "b1";
+            Task<(Exception? Error, int Value)> waitB = TryAsync(() => b.SaveChangesAsync(ct)); // B waits for A's row: deadlock
+            (Exception? errorA, _) = await waitA;
+            (Exception? errorB, _) = await waitB;
+
+            Assert.True((errorA is null) != (errorB is null), $"exactly one save is the deadlock victim: {errorA} / {errorB}");
+            DbContext victim = errorA is not null ? a : b;
+            Exception error = (errorA ?? errorB)!;
+            IDbContextTransaction victimTransaction = errorA is not null ? ta : tb;
+            Assert.IsType<DbUpdateException>(error);
+
+            await Assert.ThrowsAsync<InvalidOperationException>(() => victim.Set<QaTea>().CountAsync(ct));
+            await victimTransaction.RollbackAsync(ct);
+            Assert.True(await victim.Set<QaTea>().CountAsync(ct) >= 2);
+
+            IDbContextTransaction survivor = errorA is null ? ta : tb;
+            await survivor.CommitAsync(ct);
+        }
+    }
+
+    [Fact]
+    public async Task A17_the_retrying_strategy_replays_a_deadlocked_save_also_for_a_row_versioned_entity()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        foreach (DatabaseServer server in Qa.RequireMySql())
+        {
+            await using QaScope scope = await QaScope.OpenAsync(server);
+            await using (var setup = scope.Open<QaSaveDb>())
+            {
+                await setup.Database.EnsureCreatedAsync(ct);
+                setup.AddRange(Enumerable.Range(1, 5).Select(i => new QaTea { Name = "t" + i, Version = 10 }));
+                await setup.SaveChangesAsync(ct);
+            }
+
+            var log = new QaLog();
+            DbContextOptions<QaSaveDb> options = scope
+                .Builder<QaSaveDb>(log)
+                .EnableRetryOnFailure(3, TimeSpan.FromMilliseconds(50))
+                .Options;
+            await using var db = new QaSaveDb(options);
+            List<QaTea> teas = await db.Set<QaTea>().OrderBy(t => t.Id).Take(2).ToListAsync(ct);
+            Assert.Equal(10u, teas[0].Version);
+
+            // The other session holds row two and three more (the heavier transaction, so the save is the deadlock victim),
+            // then asks for row one.
+            DatabaseConnection raw = await scope.Source.OpenConnectionAsync(ct);
+            await using (raw)
+            {
+                DatabaseTransaction rawTransaction = await raw.BeginTransactionAsync(System.Data.IsolationLevel.Unspecified, ct);
+                await raw.CreateCommand("UPDATE qa_tea SET Name = 'raw' WHERE Id IN (2, 3, 4, 5)").ExecuteAsync(ct);
+
+                teas[0].Name = "one";
+                teas[1].Name = "two";
+                Task<int> save = db.SaveChangesAsync(ct); // locks row one, then waits for row two
+                await Task.Delay(1500, ct);
+                Task<long> rawRowOne = raw.CreateCommand("UPDATE qa_tea SET Name = 'raw' WHERE Id = 1").ExecuteAsync(ct).AsTask(); // deadlock
+                await rawRowOne.WaitAsync(TimeSpan.FromSeconds(20), ct).ContinueWith(_ => { }, CancellationToken.None);
+                await rawTransaction.CommitAsync(ct);
+                Assert.Equal(2, await save.WaitAsync(TimeSpan.FromSeconds(30), ct));
+                await rawTransaction.DisposeAsync();
+            }
+
+            Assert.Contains(log.Entries, e => e.Message.StartsWith("Retry 1 of 3", StringComparison.Ordinal));
+            Assert.Equal(11u, teas[0].Version);
+            Assert.Equal(11u, teas[1].Version);
+            Assert.Equal(
+                ["11", "11"],
+                (await scope.RowsAsync("SELECT CAST(Version AS CHAR) FROM qa_tea WHERE Id IN (1, 2) ORDER BY Id")).Select(r =>
+                    r[0]
+                )
+            );
+        }
     }
 }
