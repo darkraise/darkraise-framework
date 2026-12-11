@@ -7,6 +7,7 @@ using Darkraise.Data.Metadata;
 using Darkraise.Data.Providers.MySql;
 using Darkraise.Data.Query;
 using Darkraise.Tests.Data.Saving.Fakes;
+using Bank = Darkraise.Data.Testing.Model.Concurrency;
 
 namespace Darkraise.Tests.Data.Saving;
 
@@ -158,6 +159,39 @@ public sealed class RowVersionCounterTests
         );
         Assert.Equal((8u, 4u), (first.Version, second.Version));
         Assert.Equal(EntityState.Unchanged, context.Entry(first).State);
+    }
+
+    // A fix-up after its row's own insert has no original values: it checks the version the insert wrote and bumps it.
+    [Fact]
+    public async Task Fix_up_after_an_insert_bumps_the_version_the_insert_wrote()
+    {
+        var source = new ScriptedSource(Affected(1, lastInsertId: 1), Affected(1, lastInsertId: 2), Affected(1), ScriptStep.Ok());
+        await using var context = new Bank.BankContext(Scripted.Options<Bank.BankContext>(source, mySql: true));
+        var first = new Bank.Document
+        {
+            Title = "a",
+            Tag = "x",
+            Version = 3,
+        };
+        var second = new Bank.Document
+        {
+            Title = "b",
+            Tag = "y",
+            Version = 5,
+            Replaces = first,
+        };
+        first.Replaces = second;
+        context.Add(first);
+        context.Add(second);
+
+        await context.SaveChangesAsync();
+
+        Assert.Equal(
+            "UPDATE `Documents` SET `ReplacesId` = ?, `Version` = ? WHERE `Id` = ? AND `Version` = ? AND `Tag` <=> ?",
+            Assert.Single(source.Sent[2])
+        );
+        Assert.Equal([2, 6L, 1, 5L, "y"], source.Parameters[2].Select(p => p.Value));
+        Assert.Equal((6u, 3u), (second.Version, first.Version));
     }
 
     private static ScriptStep Affected(long rows, long lastInsertId = 0) =>

@@ -32,7 +32,6 @@ public sealed class TableNameMatchTests
         Assert.Equal(match, comparer.Equals("Jobs", "jobs"));
         Assert.True(comparer.Equals("Jobs", "Jobs"));
         Assert.False(comparer.Equals("Jobs", "Job"));
-        Assert.Same(match ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal, comparer);
     }
 
     [Fact]

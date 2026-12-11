@@ -343,7 +343,7 @@ internal sealed class PostgresSqlDialect : SqlDialect
         "UPDATE " + target + " SET " + set + " FROM (" + source + ") AS " + alias + " WHERE " + keys;
 
     /// <inheritdoc/>
-    protected override string KeyedDelete(string target, string source, string alias, string keys) =>
+    protected override string KeyedDelete(string target, string targetAlias, string source, string alias, string keys) =>
         "DELETE FROM " + target + " USING (" + source + ") AS " + alias + " WHERE " + keys;
 
     /// <inheritdoc/>

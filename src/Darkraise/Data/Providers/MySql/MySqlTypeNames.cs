@@ -5,8 +5,9 @@ using Darkraise.Data.Drivers;
 namespace Darkraise.Data.Providers.MySql;
 
 // The cast rule's name table for MySQL: store type names are compared after removing size and precision and mapping
-// MySQL's synonyms to one name; "unsigned" stays, since an unsigned column is not its kind's written type. Reads mirrors
-// the driver's getters (MySqlRowReader); a change there must change it too.
+// MySQL's synonyms to one name; "unsigned" stays, since an unsigned column is not its kind's written type. Reads follows
+// the driver's getters (MySqlRowReader) and is never wider than them: narrower only costs a cast (Boolean names tinyint
+// alone, since a normalized "bit" has lost the width GetBoolean needs), wider fails the read.
 [Experimental("DRDATA001")]
 internal static class MySqlTypeNames
 {

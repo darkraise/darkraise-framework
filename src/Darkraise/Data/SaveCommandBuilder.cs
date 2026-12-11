@@ -55,7 +55,15 @@ internal sealed class SaveCommand(
     /// Whether the statement returns no row and its one read-back value is the key it generated, which the driver
     /// reports as <see cref="RowReader.LastInsertId"/>.
     /// </summary>
-    public bool KeyFromInsertId { get; } = keyFromInsertId;
+    // The three read-back arguments describe one of three forms (nothing read back or a RETURNING list, the insert id,
+    // a select with its key parameters): a mix the executor would misread is refused here.
+    public bool KeyFromInsertId { get; } =
+        (keyFromInsertId && readBackSql is not null) || (readBackParameters is not null && readBackSql is null)
+            ? throw new ArgumentException(
+                "A command reads back through the insert id or through a select with its key parameters, not both.",
+                nameof(readBackSql)
+            )
+            : keyFromInsertId;
 
     public SaveKind Kind { get; } = kind;
 
