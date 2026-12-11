@@ -89,6 +89,27 @@ def rewrite_host(test):
     return _rewrite_host[0]
 
 
+def jxl_box(kind, payload):
+    return struct.pack(">I", 8 + len(payload)) + kind + payload
+
+
+def jxl_wrap(codestream):
+    """A bare codestream in a container: signature, ftyp and one jxlc box."""
+    return (b"\x00\x00\x00\x0cJXL \r\n\x87\n" + jxl_box(b"ftyp", b"jxl \x00\x00\x00\x00jxl ")
+            + jxl_box(b"jxlc", codestream))
+
+
+def jxl_codestream(container):
+    """The payload of a container's jxlc box (32-bit box sizes only, as the corpus files have)."""
+    at = 12
+    while at < len(container):
+        size, kind = struct.unpack(">I4s", container[at:at + 8])
+        if kind == b"jxlc":
+            return container[at + 8:at + size]
+        at += size
+    raise AssertionError("no jxlc box")
+
+
 def spike(*args):
     return run([sys.executable, SPIKE, *args], text=True)
 
@@ -356,6 +377,43 @@ class RiskiestAssumptionTests(unittest.TestCase):
                                       "remove": ["XMP-x:XMPToolkit"]}, pixels=kind)
                 self.assertEqual(report, {"ok": True, "failures": []}, f"owner stop: the module's {kind} rewrite")
                 self.assertEqual(code, 0)
+
+    def test_module_jxl_icc(self):
+        """The module's own JPEG XL ICC rewrite (Task 23) on lossless and XYB files, bare and in a container: libjxl
+        reads the module's ICC encoding, the file decodes, and a lossless file keeps the source's samples. For an XYB
+        file djxl writes the decoded data's profile, not the stored one, so jxlinfo's profile size is the check."""
+        jxl = tools(self, "libjxl")
+        host = rewrite_host(self)
+        icc = matrix_profile()
+        edit_path = self.path("jxl-icc.json")
+        with open(edit_path, "w", encoding="utf-8") as f:
+            json.dump({"ops": [{"op": "SetIccProfile", "args": [icc.hex()]}]}, f)
+        cases = os.path.join(ROOT, "tests", "assets", "verification", "conformance", "metadata", "cases")
+        with open(os.path.join(cases, "jxl-bare-lossless.jxl"), "rb") as f:
+            lossless = f.read()
+        with open(os.path.join(cases, "jxl-box-xyb.jxl"), "rb") as f:
+            xyb = f.read()
+        sources = {"lossless-bare": lossless, "lossless-box": jxl_wrap(lossless), "xyb-box": xyb,
+                   "xyb-bare": jxl_codestream(xyb)}
+        for label, data in sources.items():
+            with self.subTest(label):
+                source, output = self.path(label + ".jxl"), self.path(label + "-icc.jxl")
+                with open(source, "wb") as f:
+                    f.write(data)
+                result = run([*host, "--rewrite", source, output, edit_path], text=True)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                decoded = metadata_spike.decode(output, self.work, label + "-out")
+                self.assertIsNotNone(decoded, f"owner stop: djxl cannot decode the module's {label} ICC rewrite")
+                if label.startswith("lossless"):
+                    original = metadata_spike.decode(source, self.work, label + "-in")
+                    self.assertIsNotNone(original, f"djxl cannot decode the {label} source")
+                    self.assertEqual(decoded[2], icc, f"owner stop: djxl reports another profile for {label}")
+                    self.assertEqual(decoded[1], original[1], f"owner stop: {label}'s samples changed")
+                else:
+                    info = run([*jxl["jxlinfo"], output], text=True)
+                    self.assertEqual(info.returncode, 0, info.stderr)
+                    self.assertIn(f"Color space: {len(icc)}-byte ICC profile", info.stdout,
+                                  f"owner stop: jxlinfo does not report the new profile for {label}")
 
     def test_spike_jxl_splice(self):
         jxl = tools(self, "libjxl")
