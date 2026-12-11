@@ -1,5 +1,7 @@
 using Darkraise.Imaging.Codecs;
+using Darkraise.Imaging.Codecs.Gif;
 using Darkraise.Imaging.Codecs.Jpeg;
+using Darkraise.Imaging.Codecs.Png;
 using Darkraise.Imaging.Codecs.Pnm;
 using Darkraise.Imaging.Codecs.WebP;
 using Darkraise.Imaging.Pixels;
@@ -9,6 +11,9 @@ namespace Darkraise.Imaging.Serving;
 // An encoder's working bytes and its output's bytes, each per target pixel of one frame.
 internal readonly record struct EncoderCost(double WorkingBytesPerPixel, double EncodedBytesPerPixel);
 
+// A measured row of the table: its format and the options it is measured at, the top of its quality band.
+internal sealed record EncoderRow(string Name, string FormatId, EncoderOptions Options);
+
 internal static class ServingEncoderTable
 {
     // A codec the table does not know: a stated guess (README).
@@ -16,8 +21,27 @@ internal static class ServingEncoderTable
 
     private static readonly AsyncLocal<(string FormatId, EncoderCost Cost)?> Override = new();
 
-    // Conservative starting rows; the encoder-table measurement sets each from the serving corpus, a noise image and an
-    // animated case.
+    // The WebP, JPEG, PNG and GIF rows are measured, and EncoderTableTests pins them: each entry is the largest of its
+    // photograph, noise and animation measures over two runs of
+    // tools/test.sh --project core "FullyQualifiedName~EncoderTableTests" sampling at 1/1024 of the warm-up encode's
+    // allocated bytes, times 1.05 for the in-process meter's jitter, rounded up to 0.25 (2026-12-12). WebP and GIF
+    // working bytes grow with the target's pixels and with its detail: noise needs several times what a photograph does.
+    public static IReadOnlyList<EncoderRow> MeasuredRows { get; } =
+    [
+        new("webp-lossless", "webp", new WebPEncoderOptions { Lossless = true }),
+        new("webp-q0-49", "webp", new WebPEncoderOptions { Quality = 49 }),
+        new("webp-q50-89", "webp", new WebPEncoderOptions { Quality = 89 }),
+        new("webp-q90-100", "webp", new WebPEncoderOptions { Quality = 100 }),
+        new("jpeg-q0-49-420", "jpeg", new JpegEncoderOptions { Quality = 49 }),
+        new("jpeg-q50-89-420", "jpeg", new JpegEncoderOptions { Quality = 89 }),
+        new("jpeg-q90-100-420", "jpeg", new JpegEncoderOptions { Quality = 100 }),
+        new("jpeg-q0-49-444", "jpeg", new JpegEncoderOptions { Quality = 49, Subsampling = ChromaSubsampling.Y444 }),
+        new("jpeg-q50-89-444", "jpeg", new JpegEncoderOptions { Quality = 89, Subsampling = ChromaSubsampling.Y444 }),
+        new("jpeg-q90-100-444", "jpeg", new JpegEncoderOptions { Quality = 100, Subsampling = ChromaSubsampling.Y444 }),
+        new("png", "png", new PngEncoderOptions()),
+        new("gif", "gif", new GifEncoderOptions()),
+    ];
+
     public static EncoderCost For(string formatId, EncoderOptions options)
     {
         ArgumentNullException.ThrowIfNull(formatId);
@@ -26,12 +50,10 @@ internal static class ServingEncoderTable
             return replaced.Cost;
         return formatId switch
         {
-            "webp" => options is WebPEncoderOptions { Lossless: true }
-                ? new(24, 4.5)
-                : new(12, QualityBand((options as WebPEncoderOptions)?.Quality ?? 75)),
+            "webp" => WebP(options as WebPEncoderOptions ?? new WebPEncoderOptions()),
             "jpeg" => Jpeg(options as JpegEncoderOptions ?? new JpegEncoderOptions()),
-            "png" => new(8, 4.5),
-            "gif" => new(6, 1.5),
+            "png" => new(38.25, 4.25),
+            "gif" => new(112.5, 1),
             "avif" => new(40, 4.0),
             "bmp" => new(4, 4.2),
             "ico" or "cur" => new(8, 4.5),
@@ -56,14 +78,19 @@ internal static class ServingEncoderTable
         public void Dispose() => Override.Value = previous;
     }
 
+    private static EncoderCost WebP(WebPEncoderOptions options) =>
+        options.Lossless ? new(337.75, 4.25)
+        : options.Quality >= 90 ? new(71.5, 2.25)
+        : options.Quality >= 50 ? new(74.25, 2)
+        : new(68.25, 1.75);
+
+    // 4:2:2 takes the 4:4:4 rows: its chroma is between the two.
     private static EncoderCost Jpeg(JpegEncoderOptions options)
     {
-        double encoded = QualityBand(options.Quality);
-        return new(8, options.Subsampling == ChromaSubsampling.Y444 ? encoded * 1.5 : encoded);
+        bool full = options.Subsampling != ChromaSubsampling.Y420;
+        return options.Quality >= 90 ? (full ? new(13, 4.5) : new(3.5, 2.25))
+            : options.Quality >= 50 ? (full ? new(3.5, 2) : new(2, 1))
+            : full ? new(2, 1)
+            : new(1, 0.5);
     }
-
-    private static double QualityBand(int quality) =>
-        quality >= 90 ? 3.0
-        : quality >= 75 ? 1.5
-        : 1.0;
 }

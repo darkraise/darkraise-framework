@@ -206,9 +206,15 @@ public sealed class ServeRobustnessTests
         // share the decoder's whole-image check needs.
         byte[] file = Jpeg(8000, 6000, smooth: true);
         using IByteSource source = ByteSource.FromMemory(file);
-        int[] boxes = [256, 1024, 2048];
-        var destinations = boxes.Select(_ => new MemoryStream(capacity: 4 << 20)).ToArray();
-        var request = new ServeRequest { Outputs = [.. boxes.Select((box, i) => Output("webp", box, destinations[i]))] };
+        // A WebP output's encoder takes about 74 bytes per target pixel (ServingEncoderTable): a WebP output at 1024
+        // already leaves the JPEG decoder's whole-image check, 144,000,000 bytes here, less than it needs, so only the
+        // smallest output is WebP.
+        (string Format, int Box)[] outputs = [("webp", 256), ("jpeg", 1024), ("jpeg", 2048)];
+        var destinations = outputs.Select(_ => new MemoryStream(capacity: 4 << 20)).ToArray();
+        var request = new ServeRequest
+        {
+            Outputs = [.. outputs.Select((output, i) => Output(output.Format, output.Box, destinations[i]))],
+        };
         GC.Collect();
         GC.WaitForPendingFinalizers();
 

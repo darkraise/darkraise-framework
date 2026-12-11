@@ -333,7 +333,7 @@ allowance 40 KiB; an APNG stops decoding and charging at a null frame. WebP (los
 allowance beyond the share; an animated WebP stops at a null frame. GIF: divisor 1, no allowance beyond the share;
 it charges 0.95 bytes per frame-rectangle pixel and stops at a null frame. ICO and CUR: divisor 1, allowance 910 rows
 (the resampler's bands dominate at icon sizes). BMP, TGA, PNM and QOI: divisor 1, no allowance beyond the share. The
-largest full-canvas animated case the default budget admits is a 1024×576 GIF of 118 frames served to animated WebP
+largest full-canvas animated case the default budget admits is a 1024×576 GIF of 87 frames served to animated WebP
 at the 1024-pixel tier (from Serving's reservation, the encoded cap counted per kept frame, and the GIF decoder's
 charge measured at 1024×576; A12 serves it).
 
