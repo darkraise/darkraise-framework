@@ -167,6 +167,16 @@ the quality for a frame: 2×2 supersampling when the camera is still; in motion 
 2,000,000 triangles. The images of `golden/models` hold the renderer (`RenderGoldenTests`);
 `DARKRAISE_MODEL_GOLDENS=record` rewrites them.
 
+`RenderScene.Of(prepared)` exposes what a model the software renderer prepared draws, for another renderer to draw the
+same scene: every drawn instance of every primitive in model space, its vertices in parallel arrays, its triangles in
+batches sharing a material, and the materials with their decoded textures. On Windows,
+`Darkraise.Win32UI.Rendering.Direct3DRenderer` draws it with Direct3D 11 into an offscreen target read back into the
+caller's buffer. It prepares through the software renderer, so bounds, triangle count, limits and report are the same,
+and its frames agree with the software renderer's within the tolerance row `models/direct3d` (`Direct3DRendererTests`,
+on Windows' WARP rasteriser). `TryCreate` returns null without a Direct3D 11 device or shader compiler, and
+`ModelRenderers.CreateDefault()` picks it when it can and the software renderer otherwise. It draws one frame at a time
+while preparing may run alongside; dispose it after the models it prepared.
+
 ## Animating a model
 
 ```csharp
@@ -206,3 +216,7 @@ positions, texture coordinates and normals against the vertex limit and the corn
 as it reads them. A glTF URI resolves only as a relative path: a scheme, a drive or a leading slash is refused before
 the resolver is called. A read checks its `CancellationToken` in every loop. Readers are stateless and safe to call from
 several threads at once.
+
+A new format's reader implements `IModelReader` and joins a registry passed to the `ModelReaderRegistry`
+constructor (`[.. ModelReaderRegistry.CreateDefault().Readers, reader]`); the steps,
+tests and checks it needs are in [Adding a format](../../../docs/assets/adding-a-format.md).
