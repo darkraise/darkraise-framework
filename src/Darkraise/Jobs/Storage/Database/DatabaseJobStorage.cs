@@ -11,7 +11,8 @@ namespace Darkraise.Jobs.Storage.Database;
 /// calls and several servers can share one database.
 /// </summary>
 /// <remarks>
-/// The database's default isolation level must be READ COMMITTED (PostgreSQL's default). A database failure propagates
+/// On PostgreSQL the database's default isolation level must be READ COMMITTED, PostgreSQL's own; on MySQL its default,
+/// REPEATABLE READ, is accepted. A database failure propagates
 /// as the data module throws it, and <see cref="OperationCanceledException"/> is never wrapped. Before its first
 /// operation the store checks once that the tables are its own: over tables of the same names without its claim
 /// columns every operation throws <see cref="InvalidOperationException"/> and changes nothing.
@@ -261,6 +262,6 @@ public sealed partial class DatabaseJobStorage : IJobStorage
     private void LogReplaced(int replaced)
     {
         if (replaced > 0)
-            _logger?.Debug($"Replaced {replaced} characters that PostgreSQL text cannot store");
+            _logger?.Debug($"Replaced {replaced} characters that the store's text columns cannot hold");
     }
 }

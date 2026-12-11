@@ -19,8 +19,8 @@ internal static class StoreValues
     public static DateTime? ToStored(DateTime? value) => value is { } time ? ToStored(time) : null;
 
     /// <summary>
-    /// <paramref name="text"/> with U+FFFD in place of each U+0000 and each lone surrogate, which PostgreSQL text
-    /// cannot store; the same instance when it holds neither.
+    /// <paramref name="text"/> with U+FFFD in place of each U+0000 and each lone surrogate: PostgreSQL text
+    /// cannot store either, and MySQL's utf8mb4 cannot store a lone surrogate; the same instance when it holds neither.
     /// </summary>
     /// <param name="text">The text; null gives null.</param>
     /// <param name="replaced">Raised by the number of characters replaced.</param>

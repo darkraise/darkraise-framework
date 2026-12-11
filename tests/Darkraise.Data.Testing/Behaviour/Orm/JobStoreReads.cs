@@ -104,7 +104,7 @@ public static class JobStoreReads
         Check.Equal("bad\uD800reason", entries[1].Reason, "the entry the caller passed keeps its text");
         Check.Equal(
             1,
-            scope.StoreLog.Count(line => line == ("Debug", "Replaced 1 characters that PostgreSQL text cannot store")),
+            scope.StoreLog.Count(line => line == ("Debug", "Replaced 1 characters that the store's text columns cannot hold")),
             "the replaced-characters log lines"
         );
         Check.Equal(
