@@ -177,6 +177,9 @@ SIMPLE_RECIPES = {
 SIMPLE_BUILD_TIMEOUT_SECONDS = 900
 # The metadata module's references (spec section 8), pinned in metadata_tools.json; metadata_tools builds or unpacks one.
 METADATA_TOOLS = os.path.join(HERE, "metadata_tools.json")
+# ExifTool decodes JPEG XL brob boxes only through this Perl module; without it a reading silently lacks their tags.
+EXIFTOOL_PERL_MODULE = "IO::Uncompress::Brotli"
+EXIFTOOL_PERL_SPEC = f"perl:{EXIFTOOL_PERL_MODULE}=libio-compress-brotli-perl"
 METADATA_RECIPES = ("exiftool", "libheif", "libavif", "libjxl")
 METADATA_BUILD_TIMEOUT_SECONDS = 1800
 # The decode corpora generate_simple writes, each with the register row its pending marks name.
@@ -366,7 +369,8 @@ def main(argv):
     if args.tools:
         if values:
             # metadata's generator runs the pinned ExifTool, a Perl script.
-            print("cc=gcc python3 curl git-lfs" + (" perl" if args.format.startswith("metadata") else ""))
+            metadata = f" perl {EXIFTOOL_PERL_SPEC}" if args.format.startswith("metadata") else ""
+            print("cc=gcc python3 curl git-lfs" + metadata)
         elif spec.get("build") == "libpng-apng":
             print("cc=gcc c++ python3 curl git-lfs patch")
         elif "pkg_config" not in spec and spec.get("build") in (
@@ -4295,6 +4299,8 @@ def metadata_tools(name, pins=None):
     target = os.path.join(cache, f"metadata-{name}-{key}")
     tools = {tool: os.path.join(target, "bin", tool) for tool in pin.get("tools", ("exiftool",))}
     commands = {tool: (["perl", path] if tool == "exiftool" else [path]) for tool, path in tools.items()}
+    if name == "exiftool":
+        check_exiftool_perl()
     if all(os.path.isfile(path) for path in tools.values()):
         return commands
     os.makedirs(cache, exist_ok=True)
@@ -4330,6 +4336,13 @@ def metadata_tools(name, pins=None):
     finally:
         shutil.rmtree(work, ignore_errors=True)
     return commands
+
+
+def check_exiftool_perl():
+    result = subprocess.run(["perl", f"-M{EXIFTOOL_PERL_MODULE}", "-e", "1"], capture_output=True, timeout=60)
+    if result.returncode != 0:
+        raise GenerateError(f"ExifTool reads JPEG XL brob boxes only with the Perl module {EXIFTOOL_PERL_MODULE} "
+                            f"(apt package libio-compress-brotli-perl), which this host lacks")
 
 
 def metadata_source(name, pins=None):

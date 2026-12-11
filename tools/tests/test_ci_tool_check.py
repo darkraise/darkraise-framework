@@ -50,6 +50,29 @@ class CiToolCheckTests(unittest.TestCase):
         with open(log, encoding="utf-8") as f:
             self.assertIn("apt-get install -y --no-install-recommends zz-pkg", f.read())
 
+    def test_present_perl_module_exits_zero(self):
+        self.stub("perl", '[ "$1" = -MIO::Uncompress::Brotli ] && [ "$2" = -e ]')
+        result = self.run_check("perl:IO::Uncompress::Brotli=libio-compress-brotli-perl")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("present: IO::Uncompress::Brotli", result.stdout.splitlines())
+
+    def test_missing_perl_module_with_sudo_installs_its_package(self):
+        log = os.path.join(self.dir, "sudo.log")
+        marker = os.path.join(self.dir, "installed")
+        self.stub("perl", f'[ -f "{marker}" ]')
+        self.stub("sudo", f'echo "$*" >> "{log}"\ncase "$*" in *libio-compress-brotli-perl) touch "{marker}";; esac\nexit 0')
+        result = self.run_check("perl:IO::Uncompress::Brotli=libio-compress-brotli-perl")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("installed: IO::Uncompress::Brotli (libio-compress-brotli-perl)", result.stdout.splitlines())
+        with open(log, encoding="utf-8") as f:
+            self.assertIn("apt-get install -y --no-install-recommends libio-compress-brotli-perl", f.read())
+
+    def test_bad_perl_specs_exit_two(self):
+        for spec in ("perl:IO::X", "perl:-x=y", "perl:IO;rm=y", "perl:IO::X=-y", "perl:1X=y"):
+            with self.subTest(spec):
+                result = self.run_check(spec)
+                self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+
     def test_bad_spec_parts_exit_two_before_any_install(self):
         log = os.path.join(self.dir, "sudo.log")
         self.stub("sudo", f'echo "$*" >> "{log}"\nexit 0')
