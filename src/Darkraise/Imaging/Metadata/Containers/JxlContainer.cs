@@ -128,10 +128,13 @@ internal sealed class JxlContainer : IMetadataContainer
 
         output.Write(Signature);
         bool placed = false;
+        // Without a codestream box the blocks go before the last box: it may run to the end of the file (size 0), and
+        // boxes appended after it would be read as its payload.
+        JxlBox? anchor = codestream ?? (state.Boxes.Count > 0 ? state.Boxes[^1] : null);
         foreach (var box in state.Boxes)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (!placed && IsCodestream(box))
+            if (!placed && box.Offset == anchor?.Offset)
             {
                 WriteBlocks(exif, xmp, output);
                 placed = true;

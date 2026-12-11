@@ -267,6 +267,21 @@ public sealed class JxlRewriteTests
         Assert.Equal(nameof(MalformedFileException), warning.ExceptionType);
     }
 
+    // With no codestream box the new boxes go before the last box, which may run to the end of the file (size 0) and
+    // would otherwise swallow them (a metadata-rewrite fuzz finding).
+    [Fact]
+    public void Blocks_placed_before_a_last_box_that_runs_to_the_end()
+    {
+        byte[] source = [.. Signature, 0, 0, 0, 0, .. "junk"u8, .. "payload bytes"u8];
+
+        byte[] output = Rewrite(source, new MetadataEdit().SetDescription("placed"));
+
+        MetadataSet back = Read(output);
+        Assert.Equal("placed", back.Properties.Description);
+        Assert.Equal("junk", Boxes(output)[^1].Type);
+        Assert.Equal(source[Signature.Length..], output[^(source.Length - Signature.Length)..]);
+    }
+
     private static byte[] Brotli(byte[] data)
     {
         using var output = new MemoryStream();
