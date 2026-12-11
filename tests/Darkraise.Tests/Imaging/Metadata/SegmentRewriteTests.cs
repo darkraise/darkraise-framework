@@ -85,6 +85,21 @@ public sealed class SegmentRewriteTests
         Assert.Null(Read(output).Exif);
     }
 
+    [Theory]
+    [InlineData(MetadataKinds.Iptc)]
+    [InlineData(MetadataKinds.Exif | MetadataKinds.Xmp | MetadataKinds.Iptc | MetadataKinds.Icc)]
+    public void Png_remove_iptc_drops_a_raw_iptc_profile(MetadataKinds kinds)
+    {
+        byte[] iim = [0x1C, 0x02, 0x78, 0x00, 0x05, .. "Paris"u8];
+        byte[] source = PalettePng(("tEXt", RawProfile("iptc", iim)));
+        Assert.NotNull(Read(source).Iptc);
+
+        (byte[] output, _) = Rewrite(source, new MetadataEdit().Remove(kinds));
+
+        Assert.Equal(["IHDR", "PLTE", "IDAT", "IEND"], PngChunks(output).Select(c => c.Type));
+        Assert.Null(Read(output).Iptc);
+    }
+
     // A zlib header with the preset-dictionary flag (78 7D) makes zlib raise ZLibException, not InvalidDataException;
     // the raw profile is still only a damaged EXIF block (a metadata-read fuzz finding).
     [Fact]
