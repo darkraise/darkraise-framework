@@ -476,6 +476,23 @@ internal sealed record ParameterPlan(ParameterKey Key, ValueTransform Transform,
         };
     }
 
+    /// <summary>Refuses a raw hole holding an array where <paramref name="dialect"/> has no array parameter, before any I/O.</summary>
+    /// <param name="plan">The hole's plan, from <see cref="ForRawHole"/>.</param>
+    /// <param name="dialect">The provider's dialect.</param>
+    /// <exception cref="NotSupportedException">The hole holds an array and the dialect cannot send one.</exception>
+    public static void CheckRawHole(ParameterPlan plan, SqlDialect dialect)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+        ArgumentNullException.ThrowIfNull(dialect);
+        if (plan.IsCollection && !dialect.SupportsArrayParameters)
+        {
+            throw new NotSupportedException(
+                $"{plan.Source} is an array, which {dialect.ProductName} cannot send as one parameter: write IN (?, ?, …) "
+                    + "with one hole per element, or compose the query with Contains, which sends a padded IN list."
+            );
+        }
+    }
+
     private static NotSupportedException UnsupportedHole(string source, Type type) =>
         new(
             $"{source} is a {QueryPrinter.TypeName(type)}, which is not a supported parameter type; pass a scalar, an enum or an array of them (a List<T> as .ToArray())."
