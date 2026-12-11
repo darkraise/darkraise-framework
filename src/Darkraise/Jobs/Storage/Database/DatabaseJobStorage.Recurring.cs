@@ -8,8 +8,6 @@ public sealed partial class DatabaseJobStorage
 {
     private const int UpsertRounds = 3;
 
-    private const string UniqueViolation = "23505";
-
     private const string UpsertGaveUp =
         "The recurring job could not be stored: other writers inserted and deleted its row on three attempts.";
 
@@ -44,7 +42,7 @@ public sealed partial class DatabaseJobStorage
                     return;
                 }
                 catch (DbUpdateException failure)
-                    when (failure.InnerException is DatabaseServerException { SqlState: UniqueViolation }) { }
+                    when (failure.InnerException is DatabaseServerException unique && IsUniqueViolation(unique)) { }
             }
         }
         throw new InvalidOperationException(UpsertGaveUp);

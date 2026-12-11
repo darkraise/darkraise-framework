@@ -366,6 +366,7 @@ internal static partial class QueryTranslator
             {
                 var slot = (SlotExpression)raw.Holes[i];
                 ParameterPlan plan = ParameterPlan.ForRawHole(slot.Index, slot.Type, $"Hole {i} of the SQL text");
+                ParameterPlan.CheckRawHole(plan, dialect);
                 expressions.Plan(plan);
                 holes[i] = new SqlParameter(plan.Key, plan.Kind, plan.StoreType, slot.Type == typeof(object));
             }
@@ -515,6 +516,8 @@ internal static partial class QueryTranslator
                 case nameof(Queryable.Distinct):
                     if (call.Arguments.Count != 1)
                         throw Overload(call);
+                    foreach (SqlExpression item in Expressions(element))
+                        expressions.Comparable(call, item);
                     if (Paged)
                         Wrap(keepOrderings: false);
                     else

@@ -35,7 +35,10 @@ internal sealed class ContextTransaction(ContextConnection owner, DatabaseConnec
 
     public bool Committed { get; private set; }
 
-    /// <summary>The names of the live user savepoints, in creation order; a name may be held more than once.</summary>
+    /// <summary>
+    /// The names of the live user savepoints, in creation order; a name may be held more than once unless the dialect's
+    /// savepoint replaces its name.
+    /// </summary>
     public IReadOnlyList<string> Savepoints => savepoints;
 
     public bool SupportsSavepoints => Dialect.SupportsSavepoints;
@@ -133,6 +136,8 @@ internal sealed class ContextTransaction(ContextConnection owner, DatabaseConnec
             await view.CreateCommand(Dialect.CreateSavepoint(Dialect.Quote(name)))
                 .ExecuteAsync(cancellationToken)
                 .ConfigureAwait(false);
+            if (Dialect.SavepointReplacesItsName)
+                savepoints.Remove(name);
             savepoints.Add(name);
         }
         finally
@@ -216,9 +221,14 @@ internal sealed class ContextTransaction(ContextConnection owner, DatabaseConnec
             throw new ArgumentException("A savepoint name cannot hold a NUL character.", nameof(name));
         if (name.StartsWith(ReservedPrefix, StringComparison.Ordinal))
             throw new ArgumentException($"Savepoint names beginning '{ReservedPrefix}' are reserved.", nameof(name));
-        int limit = owner.Context.Options.Provider!.Mapping.MaxIdentifierBytes;
-        if (Encoding.UTF8.GetByteCount(name) > limit)
-            throw new ArgumentException($"A savepoint name is at most {limit} UTF-8 bytes on this provider.", nameof(name));
+        StoreTypeMapping mapping = owner.Context.Options.Provider!.Mapping;
+        if (mapping.IdentifierLength(name) > mapping.MaxIdentifierLength)
+            throw new ArgumentException(
+                $"A savepoint name is at most {mapping.MaxIdentifierLength} "
+                    + (mapping.IdentifiersCountCharacters ? "characters" : "UTF-8 bytes")
+                    + " on this provider.",
+                nameof(name)
+            );
     }
 
     // The driver's disposal rolls an open transaction back, or forgets one its broken connection already ended.
@@ -261,7 +271,7 @@ internal sealed class ContextTransaction(ContextConnection owner, DatabaseConnec
         {
             owner.Context.Options.Logger?.Warning(
                 $"Disposing the transaction after the stream that held its connection ended rolled it back, and the rollback "
-                    + $"failed ({error.GetType().Name}); the connection was returned, and PostgreSQL rolls back a transaction "
+                    + $"failed ({error.GetType().Name}); the connection was returned, and the database rolls back a transaction "
                     + "whose connection ends.",
                 error
             );

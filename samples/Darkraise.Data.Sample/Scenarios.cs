@@ -5,7 +5,7 @@ using Darkraise.Data.Drivers;
 namespace Darkraise.Data.Sample;
 
 /// <summary>The sample's scenarios, in order; each checks its own result and throws <see cref="ScenarioFailure"/>.</summary>
-internal sealed class Scenarios(Contexts contexts)
+internal sealed class Scenarios(Contexts contexts, Provider provider)
 {
     public const string Cleanup = "cleanup";
 
@@ -200,13 +200,19 @@ internal sealed class Scenarios(Contexts contexts)
         Equal(false, await context.Books.AnyAsync(book => book.Isbn == DeletedIsbn), "AnyAsync after Remove");
     }
 
-    private static async Task RawSqlAsync(CatalogueContext context)
+    // Raw SQL is the provider's own text: PostgreSQL quotes identifiers with double quotes, MySQL with backticks.
+    private async Task RawSqlAsync(CatalogueContext context)
     {
         Book[] remaining = [.. SeedBooks.Where(book => book.Isbn != DeletedIsbn)];
+        bool mysql = provider == Provider.MySql;
 
         var since = new DateOnly(2018, 1, 1);
         List<Book> recent = await context
-            .Books.FromSql($"SELECT * FROM books WHERE \"Published\" >= {since}")
+            .Books.FromSql(
+                mysql
+                    ? (FormattableString)$"SELECT * FROM books WHERE `Published` >= {since}"
+                    : $"SELECT * FROM books WHERE \"Published\" >= {since}"
+            )
             .Where(book => book.InStock)
             .OrderBy(book => book.Published)
             .ToListAsync();
@@ -217,7 +223,11 @@ internal sealed class Scenarios(Contexts contexts)
         );
 
         List<GenreCount> counts = await context
-            .Database.SqlQuery<GenreCount>($"SELECT \"Genre\", count(*) AS \"Count\" FROM books GROUP BY \"Genre\"")
+            .Database.SqlQuery<GenreCount>(
+                mysql
+                    ? (FormattableString)$"SELECT `Genre`, count(*) AS `Count` FROM books GROUP BY `Genre`"
+                    : $"SELECT \"Genre\", count(*) AS \"Count\" FROM books GROUP BY \"Genre\""
+            )
             .ToListAsync();
         Equal(
             CountsText(remaining.GroupBy(book => book.Genre.ToString()).Select(group => (group.Key, (long)group.Count()))),
@@ -226,7 +236,11 @@ internal sealed class Scenarios(Contexts contexts)
         );
 
         string genre = nameof(Genre.History);
-        int changed = await context.Database.ExecuteSqlAsync($"UPDATE books SET \"InStock\" = false WHERE \"Genre\" = {genre}");
+        int changed = await context.Database.ExecuteSqlAsync(
+            mysql
+                ? (FormattableString)$"UPDATE books SET `InStock` = false WHERE `Genre` = {genre}"
+                : $"UPDATE books SET \"InStock\" = false WHERE \"Genre\" = {genre}"
+        );
         Equal(remaining.Count(book => book.Genre == Genre.History), changed, "rows ExecuteSqlAsync changed");
     }
 
@@ -284,19 +298,28 @@ internal sealed class Scenarios(Contexts contexts)
 
     private async Task ConstraintAsync(CatalogueContext context)
     {
+        // PostgreSQL names the unique violation itself; MySQL reports every integrity violation as 23000, and a duplicate
+        // key as error 1062.
+        (string state, int? number) = provider == Provider.MySql ? ("23000", 1062) : ("23505", (int?)null);
+        string expected =
+            $"a unique violation (SQLSTATE {state}{(number is null ? "" : $", error {number}")}) for a duplicate ISBN";
         Book duplicate = Copy(SeedBooks[1]);
         context.Books.Add(duplicate);
         try
         {
             await context.SaveChangesAsync();
-            throw new ScenarioFailure("a unique violation (SQLSTATE 23505) for a duplicate ISBN", "the save succeeded");
+            throw new ScenarioFailure(expected, "the save succeeded");
         }
-        catch (DbUpdateException failure) when (failure.InnerException is not DatabaseServerException { SqlState: "23505" })
+        catch (DbUpdateException failure)
+            when (failure.InnerException is not DatabaseServerException found
+                || found.SqlState != state
+                || (number is not null && found.ErrorNumber != number)
+            )
         {
             throw new ScenarioFailure(
-                "a unique violation (SQLSTATE 23505) for a duplicate ISBN",
+                expected,
                 failure.InnerException is DatabaseServerException server
-                    ? $"SQLSTATE {server.SqlState}"
+                    ? $"SQLSTATE {server.SqlState}, error {server.ErrorNumber?.ToString(CultureInfo.InvariantCulture) ?? "none"}"
                     : failure.InnerException?.GetType().Name ?? "no server error"
             );
         }

@@ -15,7 +15,13 @@ internal sealed class PostgresStoreTypeMapping : StoreTypeMapping
 
     /// <inheritdoc/>
     /// <remarks>NAMEDATALEN - 1: PostgreSQL silently truncates a longer identifier.</remarks>
-    public override int MaxIdentifierBytes => 63;
+    public override int MaxIdentifierLength => 63;
+
+    /// <inheritdoc/>
+    public override bool IdentifiersCountCharacters => false;
+
+    /// <inheritdoc/>
+    public override string IdentifierLimitText => "PostgreSQL's 63 bytes";
 
     /// <inheritdoc/>
     public override string RowVersionRequirement => "a row version on PostgreSQL is a uint mapped to the system column xmin.";
@@ -55,7 +61,8 @@ internal sealed class PostgresStoreTypeMapping : StoreTypeMapping
     }
 
     /// <inheritdoc/>
-    public override string StoreType(ScalarKind kind, int? maxLength) =>
+    /// <remarks>PostgreSQL indexes <c>text</c> and <c>bytea</c> whole, so <paramref name="keyed"/> changes nothing.</remarks>
+    public override string StoreType(ScalarKind kind, int? maxLength, bool keyed) =>
         kind switch
         {
             ScalarKind.Boolean => "boolean",

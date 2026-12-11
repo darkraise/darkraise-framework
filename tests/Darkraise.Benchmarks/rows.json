@@ -548,8 +548,7 @@
       "options": {},
       "bar": 0.5,
       "gated": false,
-      "provider": "mysql",
-      "managed": "pending"
+      "provider": "mysql"
     },
     {
       "id": "data.mysql.orm.bykey",
@@ -562,8 +561,7 @@
       },
       "bar": 1.2,
       "gated": false,
-      "provider": "mysql",
-      "managed": "pending"
+      "provider": "mysql"
     },
     {
       "id": "data.mysql.orm.list",
@@ -577,8 +575,7 @@
       },
       "bar": 1.2,
       "gated": false,
-      "provider": "mysql",
-      "managed": "pending"
+      "provider": "mysql"
     },
     {
       "id": "data.mysql.orm.list-tracked",
@@ -592,8 +589,7 @@
       },
       "bar": 1.2,
       "gated": false,
-      "provider": "mysql",
-      "managed": "pending"
+      "provider": "mysql"
     },
     {
       "id": "data.mysql.orm.page",
@@ -607,8 +603,7 @@
       },
       "bar": 1.2,
       "gated": false,
-      "provider": "mysql",
-      "managed": "pending"
+      "provider": "mysql"
     },
     {
       "id": "data.mysql.orm.projection",
@@ -622,8 +617,7 @@
       },
       "bar": 1.2,
       "gated": false,
-      "provider": "mysql",
-      "managed": "pending"
+      "provider": "mysql"
     },
     {
       "id": "data.mysql.orm.insert",
@@ -637,8 +631,7 @@
       },
       "bar": 1.2,
       "gated": false,
-      "provider": "mysql",
-      "managed": "pending"
+      "provider": "mysql"
     },
     {
       "id": "data.mysql.driver.bykey",

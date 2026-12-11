@@ -33,10 +33,11 @@ public static class DatabaseJobStorageRegistration
     /// <c>Jobs.Storage</c> logger.
     /// </para>
     /// <para>
-    /// The database's default isolation level must be READ COMMITTED (PostgreSQL's default). Under a raised default
-    /// no job is claimed twice, but a lost race is the server's serialization failure instead of a row count of
+    /// On PostgreSQL the database's default isolation level must be READ COMMITTED, PostgreSQL's own. Under a raised
+    /// default no job is claimed twice, but a lost race is the server's serialization failure instead of a row count of
     /// zero: with retries on the statement is sent again and changes no row, and with retries off the failure is
-    /// thrown from the storage call.
+    /// thrown from the storage call. On MySQL the default, REPEATABLE READ, is accepted: each conditional write reads
+    /// the row's newest version, so a lost race is a row count of zero there too.
     /// </para>
     /// </remarks>
     /// <param name="builder">The jobs builder.</param>

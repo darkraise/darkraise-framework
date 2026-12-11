@@ -48,6 +48,19 @@ internal sealed record DeleteStatement(SqlTable Table, IReadOnlyList<SqlColumn> 
 internal sealed record SelectByKeyStatement(SqlTable Table, IReadOnlyList<SqlColumn> Columns, IReadOnlyList<SqlColumn> Key);
 
 /// <summary>
+/// A select of <see cref="Columns"/> from the row a save's statement just wrote, for a database that reads nothing back in
+/// the writing statement: the row of <see cref="Key"/>'s parameters, or, with <see cref="InsertedKey"/>, the row whose sole
+/// key column holds the key the session's last insert generated.
+/// </summary>
+[Experimental("DRDATA001")]
+internal sealed record ReadBackStatement(
+    SqlTable Table,
+    IReadOnlyList<SqlColumn> Columns,
+    IReadOnlyList<SqlColumn> Key,
+    bool InsertedKey
+);
+
+/// <summary>
 /// One statement of a chained save (spec §3.5): its own text with placeholders <c>$1</c>…, the parameter of each, the
 /// parameters that take an earlier member's read-back value in place of their own, and the columns it reads back.
 /// </summary>

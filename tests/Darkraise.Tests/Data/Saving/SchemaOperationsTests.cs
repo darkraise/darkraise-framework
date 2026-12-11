@@ -10,7 +10,6 @@ namespace Darkraise.Tests.Data.Saving;
 public sealed class SchemaOperationsTests
 {
     private const string OfflineConnection = "Host=localhost;Username=none;Database=none";
-    private const int Limit = 63;
     private static readonly string Long = new('n', 64);
 
     public sealed class Context;
@@ -79,7 +78,7 @@ public sealed class SchemaOperationsTests
     }
 
     private static List<string> Texts(RuntimeModel model) =>
-        [.. SchemaOperations.Create(model, Limit).Select(PostgresSqlDialect.Instance.Generate)];
+        [.. SchemaOperations.Create(model, PostgresStoreTypeMapping.Instance).Select(PostgresSqlDialect.Instance.Generate)];
 
     private static RuntimeModel Build(ModelBuilder model) =>
         model.Build(typeof(Context), PostgresStoreTypeMapping.Instance, NullabilityReaders.Create());
@@ -128,7 +127,7 @@ public sealed class SchemaOperationsTests
         RuntimeModel shop = new Rel.ShopContext(
             new DbContextOptionsBuilder<Rel.ShopContext>().UsePostgres(OfflineConnection).Options
         ).GetModel();
-        IReadOnlyList<DdlOperation> operations = SchemaOperations.Create(shop, Limit);
+        IReadOnlyList<DdlOperation> operations = SchemaOperations.Create(shop, PostgresStoreTypeMapping.Instance);
         int tables = operations.Count(operation => operation is CreateTableOperation);
         int indexes = operations.Count(operation => operation is CreateIndexOperation);
         Assert.Equal(shop.EntityTypes.Count, tables);
@@ -186,7 +185,7 @@ public sealed class SchemaOperationsTests
 
         // A model without relationships writes no foreign key.
         Assert.DoesNotContain(
-            SchemaOperations.Create(Model(options => new SchemaContext(options)), Limit),
+            SchemaOperations.Create(Model(options => new SchemaContext(options)), PostgresStoreTypeMapping.Instance),
             operation => operation is AddForeignKeyOperation
         );
     }
@@ -217,7 +216,9 @@ public sealed class SchemaOperationsTests
         RuntimeModel model = Build(builder);
 
         // xmin is a system column of every PostgreSQL table, so the table lists every other mapped column.
-        CreateTableOperation table = Assert.IsType<CreateTableOperation>(Assert.Single(SchemaOperations.Create(model, Limit)));
+        CreateTableOperation table = Assert.IsType<CreateTableOperation>(
+            Assert.Single(SchemaOperations.Create(model, PostgresStoreTypeMapping.Instance))
+        );
         Assert.Equal(["Id", "Name"], table.Columns.Select(column => column.Name));
         Assert.Equal(
             [
@@ -263,23 +264,23 @@ public sealed class SchemaOperationsTests
                 break;
             case "long table":
                 builder.Entity<Tag>().ToTable(Long);
-                problem = $"the table name {Long} is 64 bytes, over PostgreSQL's 63.";
+                problem = $"the table name {Long} is 64 bytes, over PostgreSQL's 63 bytes.";
                 break;
             case "long column":
                 builder.Entity<Tag>().Property(t => t.Code).HasColumnName(Long);
-                problem = $"the column name {Long} is 64 bytes, over PostgreSQL's 63.";
+                problem = $"the column name {Long} is 64 bytes, over PostgreSQL's 63 bytes.";
                 break;
             case "long schema":
                 builder.Entity<Tag>().ToTable("Tag", Long);
-                problem = $"the schema name {Long} is 64 bytes, over PostgreSQL's 63.";
+                problem = $"the schema name {Long} is 64 bytes, over PostgreSQL's 63 bytes.";
                 break;
             case "long index name":
                 builder.Entity<Tag>().HasIndex(t => t.Code).HasDatabaseName(Long);
-                problem = $"the index name {Long} is 64 bytes, over PostgreSQL's 63.";
+                problem = $"the index name {Long} is 64 bytes, over PostgreSQL's 63 bytes.";
                 break;
             case "long key name":
                 builder.Entity<Tag>().HasKey(t => t.Id).HasName(Long);
-                problem = $"the key name {Long} is 64 bytes, over PostgreSQL's 63.";
+                problem = $"the key name {Long} is 64 bytes, over PostgreSQL's 63 bytes.";
                 break;
             default:
                 builder.Entity<Tag>().HasIndex(t => t.Code).HasDatabaseName("IX_same");
@@ -289,7 +290,9 @@ public sealed class SchemaOperationsTests
         }
         RuntimeModel model = Build(builder);
 
-        InvalidOperationException error = Assert.Throws<InvalidOperationException>(() => SchemaOperations.Create(model, Limit));
+        InvalidOperationException error = Assert.Throws<InvalidOperationException>(() =>
+            SchemaOperations.Create(model, PostgresStoreTypeMapping.Instance)
+        );
 
         Assert.Equal("EnsureCreatedAsync cannot create the model's tables:\n" + problem, error.Message);
     }
@@ -307,7 +310,7 @@ public sealed class SchemaOperationsTests
         builder.Entity<Note>().HasNoKey();
 
         InvalidOperationException error = Assert.Throws<InvalidOperationException>(() =>
-            SchemaOperations.Create(Build(builder), Limit)
+            SchemaOperations.Create(Build(builder), PostgresStoreTypeMapping.Instance)
         );
 
         // Tables, keys and indexes share one namespace per schema.
@@ -326,7 +329,7 @@ public sealed class SchemaOperationsTests
     {
         RuntimeModel model = Build(new ModelBuilder());
 
-        Assert.Empty(SchemaOperations.Create(model, Limit));
+        Assert.Empty(SchemaOperations.Create(model, PostgresStoreTypeMapping.Instance));
         Assert.Empty(SchemaOperations.Tables(model));
     }
 }

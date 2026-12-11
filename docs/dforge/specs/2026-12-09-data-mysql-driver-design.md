@@ -473,7 +473,7 @@ server types:
 
 | Kind | Writes | Reads |
 |---|---|---|
-| `Boolean` | `TINYINT` 1 or 0 | `TINYINT` (0 false, any other value true), `BIT(1)` |
+| `Boolean` | `TINYINT` 1 or 0 | any integer type but `YEAR` (0 false, any other value true; amended by the provider spec §3.10), `BIT(1)` |
 | `Int16`, `Int32`, `Int64` | `SMALLINT`, `INT`, `BIGINT` | any integer type, signed or unsigned, and `YEAR`, range-checked |
 | `Single`, `Double` | `FLOAT`, `DOUBLE` | `FLOAT`, `DOUBLE` (widening only) |
 | `Decimal` | `DECIMAL` (its invariant text) | `DECIMAL`; trailing zeros past scale 28 dropped; a value needing more precision or scale than `decimal` throws `InvalidCastException`, never rounded |

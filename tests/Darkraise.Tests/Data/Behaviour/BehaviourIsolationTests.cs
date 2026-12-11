@@ -17,6 +17,58 @@ public sealed partial class BehaviourIsolationTests
     }
 
     [Fact]
+    public void Orm_and_mysql_tests_change_nothing_server_wide()
+    {
+        string behaviour = Path.Combine(RepositoryRoot(), "tests", "Darkraise.Data.Testing", "Behaviour");
+        string[] orm = Directory.GetFiles(Path.Combine(behaviour, "Orm"), "*.cs");
+        string[] mysql = Directory.GetFiles(Path.Combine(behaviour, "MySql"), "*.cs");
+        Assert.NotEmpty(orm);
+        Assert.NotEmpty(mysql);
+
+        string[] problems =
+        [
+            .. orm.SelectMany(file => Problems(Path.GetFileName(file), File.ReadAllText(file), Folder.Orm)),
+            .. mysql.SelectMany(file => Problems(Path.GetFileName(file), File.ReadAllText(file), Folder.MySql)),
+        ];
+        string[] unexcepted = [.. problems.Where(problem => !MySqlExceptions.Keys.Any(key => Excepts(key, problem)))];
+        Assert.Empty(unexcepted);
+        string[] unused = [.. MySqlExceptions.Keys.Where(key => !problems.Any(problem => Excepts(key, problem)))];
+        Assert.Empty(unused);
+    }
+
+    [Fact]
+    public void The_mysql_scan_convicts_server_wide_statements()
+    {
+        Assert.Equal(["T.cs: Make SET GLOBAL"], Problems("T.cs", Method("SET GLOBAL x = 1"), Folder.MySql));
+        Assert.Equal(["T.cs: Make SET PERSIST"], Problems("T.cs", Method("set persist max_connections = 10"), Folder.MySql));
+        Assert.Equal(["T.cs: Make CREATE USER"], Problems("T.cs", Method("CREATE USER u"), Folder.MySql));
+        Assert.Equal(["T.cs: Make CREATE DATABASE"], Problems("T.cs", Method("CREATE DATABASE {schema}", "drt_"), Folder.MySql));
+        Assert.Equal(["T.cs: Make SET GLOBAL"], Problems("T.cs", Scoped("SET GLOBAL x = 1"), Folder.Orm));
+        Assert.Empty(Problems("T.cs", Method("CREATE TABLE items (id int)"), Folder.MySql));
+        Assert.Empty(
+            Problems(
+                "T.cs",
+                """
+                public static async Task Make(DatabaseServer server, CancellationToken cancellation)
+                {
+                    string database = "drt_" + Hex();
+                    await E($"CREATE DATABASE `{database}`");
+                    try { await E($"CREATE TABLE `{database}`.items (id int)"); }
+                    finally { await E($"DROP DATABASE IF EXISTS `{database}`"); }
+                }
+                """,
+                Folder.MySql
+            )
+        );
+
+        Assert.Empty(Problems("T.cs", Scoped("CREATE TABLE items (id int)"), Folder.Orm));
+        Assert.Equal(
+            ["T.cs: Make creates the permanent table items"],
+            Problems("T.cs", Method("CREATE TABLE items (id int)"), Folder.Orm)
+        );
+    }
+
+    [Fact]
     public void The_scan_convicts_permanent_objects()
     {
         Assert.Equal(["T.cs: Make creates the permanent table items"], Problems("T.cs", Method("CREATE TABLE items (id int)")));
@@ -40,6 +92,11 @@ public sealed partial class BehaviourIsolationTests
         Assert.Equal(["T.cs: CREATE TYPE"], Problems("T.cs", Method("CREATE TYPE {schema}.t AS (a int)", "drt_")));
 
         Assert.Empty(Problems("T.cs", Method("CREATE TEMP TABLE drt_items (id int)")));
+        Assert.Empty(Problems("T.cs", Scoped("CREATE FUNCTION {schema}.f() RETURNS int AS 'SELECT 1' LANGUAGE sql")));
+        Assert.Equal(
+            ["T.cs: CREATE FUNCTION"],
+            Problems("T.cs", Method("CREATE FUNCTION {schema}.f() RETURNS int AS 'SELECT 1' LANGUAGE sql", "drt_"))
+        );
         Assert.Empty(
             Problems(
                 "T.cs",
@@ -106,19 +163,75 @@ public sealed partial class BehaviourIsolationTests
             }
             """;
 
-    // One problem per object a file's behaviour methods would leave on the server.
-    internal static IReadOnlyList<string> Problems(string file, string source)
+    private static string Scoped(string sql) =>
+        $$"""
+            public static async Task Make(DatabaseServer server, CancellationToken cancellation)
+            {
+                await using var scope = await ServerScope.OpenAsync(server, cancellation);
+                await scope.ExecuteAsync($"{{sql}}", cancellation);
+            }
+            """;
+
+    internal enum Folder
+    {
+        Postgres,
+        Orm,
+        MySql,
+    }
+
+    // The MySQL scan's exceptions: a file, or a file and a method ("File.cs: Method"), and why it may do what it does.
+    private static readonly Dictionary<string, string> MySqlExceptions = new(StringComparer.Ordinal)
+    {
+        ["MySqlServerScope.cs"] = "the scope itself: it creates its drt_ database and drops it in DisposeAsync",
+        ["Connecting.cs: Mysql_connecting_init_connect_autocommit_is_overridden"] =
+            "the driver's admin row sets init_connect and restores the saved value in finally",
+        ["ResetProbe.cs: Mysql_reset_probe_preconditions"] =
+            "proves the admin privilege by setting each global to its own value: nothing changes",
+        ["Resetting.cs: Mysql_resetting_documented_carry_over"] =
+            "passes its SET GLOBAL to WithGlobalsAsync, which restores the saved values in finally",
+        ["Resetting.cs: RolesAsync"] = "passes its SET GLOBAL to WithGlobalsAsync, which restores the saved values in finally",
+        ["Resetting.cs: CharacterSetsAsync"] =
+            "passes its SET GLOBAL to WithGlobalsAsync, which restores the saved values in finally",
+        ["Resetting.cs: WithGlobalsAsync"] = "saves each global, sets it, and restores the saved values in finally",
+    };
+
+    private static bool Excepts(string key, string problem) =>
+        problem.StartsWith(key.EndsWith(".cs", StringComparison.Ordinal) ? key + ":" : key + " ", StringComparison.Ordinal);
+
+    // One problem per object a file's behaviour methods would leave on the server. Behaviour/Postgres is judged by file
+    // for server-wide statements; Behaviour/Orm and Behaviour/MySql by method, with MySQL's SET GLOBAL and SET PERSIST
+    // as well. The driver's rows in Behaviour/MySql create tables in the server's own test database and drop them in
+    // finally, which the schema rule cannot judge, so there only server-wide statements are judged.
+    internal static IReadOnlyList<string> Problems(string file, string source, Folder folder = Folder.Postgres)
     {
         List<string> problems = [];
-        foreach (Match forbidden in Forbidden().Matches(source))
-            problems.Add($"{file}: {Regex.Replace(forbidden.Value.ToUpperInvariant(), @"\s+", " ")}");
-
         MatchCollection methods = MethodStart().Matches(source);
+        if (folder == Folder.Postgres)
+        {
+            foreach (Match forbidden in Forbidden().Matches(source))
+                problems.Add($"{file}: {Statement(forbidden)}");
+        }
+        else
+        {
+            int first = methods.Count > 0 ? methods[0].Index : source.Length;
+            problems.AddRange(ServerWideProblems(file, "<fields>", source[..first]));
+            for (int i = 0; i < methods.Count; i++)
+            {
+                int end = i + 1 < methods.Count ? methods[i + 1].Index : source.Length;
+                problems.AddRange(ServerWideProblems(file, methods[i].Groups["name"].Value, source[methods[i].Index..end]));
+            }
+        }
+        if (folder == Folder.MySql)
+            return problems;
+
         for (int i = 0; i < methods.Count; i++)
         {
             int end = i + 1 < methods.Count ? methods[i + 1].Index : source.Length;
             string body = source[methods[i].Index..end];
             string name = methods[i].Groups["name"].Value;
+            // Everything a ServerScope's row creates lands in the scope's schema or database, which it drops.
+            if (folder == Folder.Orm && InServerScope().IsMatch(body))
+                continue;
             foreach (Match created in CreateObject().Matches(body))
             {
                 if (created.Groups["temp"].Success)
@@ -142,11 +255,32 @@ public sealed partial class BehaviourIsolationTests
         return problems;
     }
 
+    private static IEnumerable<string> ServerWideProblems(string file, string method, string body)
+    {
+        foreach (Match statement in ServerWide().Matches(body))
+        {
+            string text = Statement(statement);
+            // A drt_ database the method drops in a finally, as a drt_ schema is (the leftover rule).
+            if (text == "CREATE DATABASE" && DropsItsDatabase(body))
+                continue;
+            yield return $"{file}: {method} {text}";
+        }
+    }
+
+    private static string Statement(Match match) => Regex.Replace(match.Value.ToUpperInvariant(), @"\s+", " ");
+
+    private static bool DropsItsDatabase(string body)
+    {
+        int @finally = body.LastIndexOf("finally", StringComparison.Ordinal);
+        return body.Contains("\"drt_\"", StringComparison.Ordinal) && @finally >= 0 && DropDatabase().IsMatch(body[@finally..]);
+    }
+
     // The method names its schema "drt_" + ..., creates it, and drops it with CASCADE in a finally block; or it takes its
-    // schema from a SchemaScope it disposes with await using, which names, creates and drops the schema that way.
+    // schema from a SchemaScope or a ServerScope it disposes with await using, which names, creates and drops the schema
+    // that way.
     private static bool DropsItsSchema(string body)
     {
-        if (ScopedSchema().IsMatch(body))
+        if (ScopedSchema().IsMatch(body) || InServerScope().IsMatch(body))
             return true;
         int @finally = body.LastIndexOf("finally", StringComparison.Ordinal);
         return body.Contains("\"drt_\"", StringComparison.Ordinal)
@@ -169,6 +303,18 @@ public sealed partial class BehaviourIsolationTests
         RegexOptions.IgnoreCase
     )]
     private static partial Regex Forbidden();
+
+    [GeneratedRegex(
+        @"\b(?:CREATE\s+(?:ROLE|USER|GROUP|DATABASE|TABLESPACE|EXTENSION|PUBLICATION|SUBSCRIPTION)|ALTER\s+(?:SYSTEM|ROLE|USER|DATABASE)|SET\s+(?:GLOBAL|PERSIST(?:_ONLY)?))\b",
+        RegexOptions.IgnoreCase
+    )]
+    private static partial Regex ServerWide();
+
+    [GeneratedRegex(@"\bDROP\s+DATABASE\b", RegexOptions.IgnoreCase)]
+    private static partial Regex DropDatabase();
+
+    [GeneratedRegex(@"\bawait\s+using\s+(?:var|ServerScope)\s+\w+\s*=\s*await\s+ServerScope\.OpenAsync\(")]
+    private static partial Regex InServerScope();
 
     [GeneratedRegex(@"static\s+(?:async\s+)?(?:Value)?Task(?:<[^>]*>)?\s+(?<name>\w+)\s*\(")]
     private static partial Regex MethodStart();

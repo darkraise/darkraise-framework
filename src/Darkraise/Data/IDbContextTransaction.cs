@@ -19,15 +19,15 @@ public interface IDbContextTransaction : IAsyncDisposable
     /// <exception cref="InvalidOperationException">The transaction has already ended.</exception>
     Task RollbackAsync(CancellationToken cancellationToken = default);
 
-    /// <summary>Whether the provider's transactions take savepoints; true on PostgreSQL.</summary>
+    /// <summary>Whether the provider's transactions take savepoints; true on PostgreSQL and MySQL.</summary>
     bool SupportsSavepoints { get; }
 
     /// <summary>
     /// Takes a savepoint inside the transaction. The name is written as one quoted identifier, so any text is one name
-    /// and nothing in it is SQL; the same name may be taken again, and the newer one shadows the older until it is
-    /// released. A savepoint taken through this method is ended through <see cref="RollbackToSavepointAsync"/> and
-    /// <see cref="ReleaseSavepointAsync"/> only, never by raw SQL. The context's tracked entities are not changed. EF
-    /// Core's <c>CreateSavepointAsync</c>.
+    /// and nothing in it is SQL; the same name may be taken again: on PostgreSQL the newer one shadows the older until
+    /// it is released, on MySQL it replaces the older. A savepoint taken through this method is ended through
+    /// <see cref="RollbackToSavepointAsync"/> and <see cref="ReleaseSavepointAsync"/> only, never by raw SQL. The
+    /// context's tracked entities are not changed. EF Core's <c>CreateSavepointAsync</c>.
     /// </summary>
     /// <param name="name">The savepoint's name; names beginning <c>darkraise_save_</c> are reserved for the saves' own savepoints.</param>
     /// <param name="cancellationToken">Cancels the call; a savepoint whose call was cancelled is not held.</param>
