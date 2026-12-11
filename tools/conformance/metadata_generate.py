@@ -1041,11 +1041,13 @@ TINY_JPEG = bytes.fromhex(
 def trim_jpeg(jpeg):
     """A JPEG's segments before its frame (APPn, COM: its EXIF and maker notes) before a tiny 8x8 grey image."""
     if jpeg[:2] != b"\xff\xd8":
+        print("::warning::an embedded image is not a JPEG; it is replaced by the tiny grey JPEG", file=sys.stderr)
         return TINY_JPEG
     kept = b"\xff\xd8"
     try:
         segments = metadata_spike.jpeg_segments(jpeg)
-    except metadata_spike.Refusal:
+    except metadata_spike.Refusal as e:
+        print(f"::warning::an embedded JPEG does not walk ({e}); it is replaced by the tiny grey JPEG", file=sys.stderr)
         return TINY_JPEG
     for marker, start, length in segments:
         if 0xE0 <= marker <= 0xEF or marker == 0xFE:

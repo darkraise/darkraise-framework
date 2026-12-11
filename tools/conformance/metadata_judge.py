@@ -57,6 +57,8 @@ def read_tags(exiftool, options, path):
 def validation_warnings(exiftool, path):
     result = subprocess.run([*exiftool, "-validate", "-warning", "-a", "-s3", path], capture_output=True,
                             timeout=TOOL_TIMEOUT_SECONDS)
+    if result.returncode != 0:
+        raise JudgeError(f"exiftool could not validate {path}: {result.stderr.decode(errors='replace').strip()}")
     return {line.strip() for line in result.stdout.decode("utf-8", errors="replace").splitlines() if line.strip()}
 
 

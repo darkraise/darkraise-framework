@@ -4321,7 +4321,10 @@ def metadata_tools(name, pins=None):
             with zipfile.ZipFile(fetch(pin)) as archive, archive.open("release_file.tar.gz") as inner:
                 with tarfile.open(fileobj=inner, mode="r:gz") as tar:
                     for tool in pin["tools"]:
-                        member = tar.extractfile(f"tools/{tool}")
+                        try:
+                            member = tar.extractfile(f"tools/{tool}")
+                        except KeyError:
+                            member = None
                         if member is None:
                             raise GenerateError(f"the libjxl archive holds no tools/{tool}")
                         with open(os.path.join(staged, "bin", tool), "wb") as dst:
@@ -4352,7 +4355,10 @@ def metadata_source(name, pins=None):
     target = os.path.join(cache, f"metadata-{name}-source-{pin['sha256'][:16]}")
     if not os.path.isdir(target):
         unpack_library(fetch(pin), target)
-    return os.path.join(target, os.listdir(target)[0])
+    entries = os.listdir(target)
+    if len(entries) != 1:
+        raise GenerateError(f"the {name} source at {target} holds {len(entries)} top entries, not one directory")
+    return os.path.join(target, entries[0])
 
 
 def cmake_command(pins, work):
