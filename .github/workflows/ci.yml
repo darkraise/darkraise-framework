@@ -909,7 +909,8 @@ jobs:
 
       # CAPTURES_ARGS is unquoted on purpose: the validated value splits into options. The pages stay one argument, the
       # comma-separated list the harness splits; it drops a part that matches no page without a word, so each part is
-      # checked against the manifest here. The manifest is CRLF and its columns are read by position.
+      # checked against the manifest here. The manifest is CRLF, its columns are read by position, and its index column
+      # is zero-padded (017), so an index is compared as a number.
       - name: Captures
         env:
           CAPTURES: ${{ inputs.captures }}
@@ -972,7 +973,7 @@ jobs:
               for n in "${!labels[@]}"; do
                 label=${labels[n],,}
                 if [[ "$part" =~ ^[0-9]+$ ]]; then
-                  if [ "${indexes[n]}" = "$part" ]; then found=1; fi
+                  if [[ "${indexes[n]}" =~ ^[0-9]+$ ]] && [ "$((10#${indexes[n]}))" -eq "$((10#$part))" ]; then found=1; fi
                 elif [ "$label" = "$wanted" ] || [[ "$label" == "$wanted ["* ]]; then
                   found=1
                 fi
