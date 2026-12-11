@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using Darkraise.Imaging.Metadata.Exif;
 using Darkraise.IO;
 using Darkraise.IO.Containers;
 
@@ -27,18 +28,7 @@ internal sealed class HeifContainer(string id) : IMetadataContainer
     public ContainerScan Read(IByteSource source, MetadataReadOptions options, CancellationToken cancellationToken)
     {
         var collector = new BlockCollector(source, options, cancellationToken);
-        var limits = options.Limits;
-        var reader = IsoBmffReader.Open(
-            source,
-            new ContainerLimits(
-                MaxNestingDepth: limits.MaxNestingDepth,
-                MaxChainLength: limits.MaxItems,
-                MaxValueBytes: limits.MaxBlockBytes,
-                MaxTotalBytes: limits.MaxTotalBytes,
-                MaxEntries: limits.MaxBoxes
-            ),
-            cancellationToken
-        );
+        var reader = Open(source, options.Limits, cancellationToken);
         var top = reader.TopLevel();
         var meta = top.FirstOrDefault(b => b.Type == Meta);
         if (meta.Type != Meta)
@@ -77,6 +67,8 @@ internal sealed class HeifContainer(string id) : IMetadataContainer
         return collector.Scan(Id, new HeifScan(top, meta, model, rotation, mirror));
     }
 
+    // Every item of a rewritten kind goes; a replaced kind keeps the id of the item the read reported and moves its data
+    // to the new mdat, or adds an item that describes the primary one (HeifMetaWriter).
     public MakerNoteOutcome? Rewrite(
         ContainerScan scan,
         ResolvedEdit edit,
@@ -84,7 +76,102 @@ internal sealed class HeifContainer(string id) : IMetadataContainer
         MetadataWriteOptions options,
         List<MetadataWarning> warnings,
         CancellationToken cancellationToken
-    ) => throw new NotSupportedException($"Rewriting {Id.ToUpperInvariant()} metadata is not supported yet.");
+    )
+    {
+        var source = scan.Source;
+        if (scan.State is not HeifScan state)
+        {
+            if (
+                edit.Exif.Action == BlockAction.Replace
+                || edit.Xmp.Action == BlockAction.Replace
+                || edit.Icc.Action == BlockAction.Replace
+            )
+            {
+                throw new UnsupportedFormatException(
+                    $"The {Id.ToUpperInvariant()} file has no meta box to hold metadata items, so its metadata is not rewritten."
+                );
+            }
+
+            RewriteCopy.Copy(source, 0, source.Length, output, cancellationToken);
+            return null;
+        }
+
+        var model = state.Model;
+        MakerNoteOutcome? outcome = null;
+        byte[]? exif = null;
+        if (edit.Exif.Action == BlockAction.Replace)
+        {
+            // A multi-extent Exif item was read from a copy, so its deferred values are in that copy's coordinates.
+            byte[]? copied = Describing(model, "Exif", null) is { Extents.Count: not 1 } ? scan.Set.ToBlocks().Exif : null;
+            using var block = copied is null ? null : ByteSource.FromMemory(copied);
+            (byte[] tiff, outcome) = ExifLayout.Write(edit.Exif.Value!, ExifLayoutMode.KeepBase, block ?? source, warnings);
+            exif = [0, 0, 0, 0, .. tiff];
+        }
+
+        byte[]? xmp = edit.Xmp.Action == BlockAction.Replace ? edit.Xmp.Value!.ToBytes() : null;
+        var removed = new HashSet<uint>();
+        var replaced = new Dictionary<uint, byte[]>();
+        var added = new List<HeifNewItem>();
+        Change(model, "Exif", null, edit.Exif.Action, exif, removed, replaced, added);
+        Change(model, "mime", XmpContentType, edit.Xmp.Action, xmp, removed, replaced, added);
+        var changes = new HeifItemChanges(removed, replaced, added, edit.Icc);
+        var reader = Open(source, options.Limits, cancellationToken);
+        HeifMetaWriter.Plan(reader, state, changes, cancellationToken).Write(output, cancellationToken);
+        return outcome;
+    }
+
+    private static IsoBmffReader Open(IByteSource source, MetadataLimits limits, CancellationToken cancellationToken) =>
+        IsoBmffReader.Open(
+            source,
+            new ContainerLimits(
+                MaxNestingDepth: limits.MaxNestingDepth,
+                MaxChainLength: limits.MaxItems,
+                MaxValueBytes: limits.MaxBlockBytes,
+                MaxTotalBytes: limits.MaxTotalBytes,
+                MaxEntries: limits.MaxBoxes
+            ),
+            cancellationToken
+        );
+
+    private static void Change(
+        HeifMeta model,
+        string type,
+        string? contentType,
+        BlockAction action,
+        byte[]? data,
+        HashSet<uint> removed,
+        Dictionary<uint, byte[]> replaced,
+        List<HeifNewItem> added
+    )
+    {
+        if (action == BlockAction.Keep)
+        {
+            return;
+        }
+
+        var kept = data is null ? null : Describing(model, type, contentType);
+        foreach (var item in model.Items.Where(i => Is(i, type, contentType) && i.Id != kept?.Id))
+        {
+            removed.Add(item.Id);
+        }
+
+        if (data is null)
+        {
+            return;
+        }
+
+        if (kept is null)
+        {
+            added.Add(new HeifNewItem(type, contentType, data));
+        }
+        else
+        {
+            replaced[kept.Id] = data;
+        }
+    }
+
+    private static bool Is(HeifItem item, string type, string? contentType) =>
+        item.Type == type && (contentType is null || string.Equals(item.ContentType, contentType, StringComparison.Ordinal));
 
     // An iloc whose declared item count cannot fit in the box, even with the shortest entries, is truncated: refused as
     // malformed before HeifMeta weighs the count against MaxItems.
@@ -117,11 +204,7 @@ internal sealed class HeifContainer(string id) : IMetadataContainer
     // The item of this type (and content type) that describes the primary item through cdsc, else the first one.
     private static HeifItem? Describing(HeifMeta model, string type, string? contentType)
     {
-        var items = model
-            .Items.Where(i =>
-                i.Type == type && (contentType is null || string.Equals(i.ContentType, contentType, StringComparison.Ordinal))
-            )
-            .ToList();
+        var items = model.Items.Where(i => Is(i, type, contentType)).ToList();
         return items.FirstOrDefault(i => i.References.Any(r => r.Type == "cdsc" && r.To.Contains(model.PrimaryItemId)))
             ?? items.FirstOrDefault();
     }

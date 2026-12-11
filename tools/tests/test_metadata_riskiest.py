@@ -326,6 +326,37 @@ class RiskiestAssumptionTests(unittest.TestCase):
                 self.assertEqual(report, {"ok": True, "failures": []}, kind)
                 self.assertEqual(code, 0)
 
+    def test_module_heif_rewrite(self):
+        """The module's own HEIF and AVIF rewrite (Task 22) repeats the heif-shift check on the corpus files: the meta
+        box grows, the new EXIF and XMP land in an appended mdat, the decoders give the source's pixels and ExifTool
+        reads the new values."""
+        tools(self, "exiftool")
+        tools(self, "libheif")
+        tools(self, "libavif")
+        host = rewrite_host(self)
+        description = "A description written by the module"
+        edit = {"ops": [{"op": "SetExifEntry", "args": ["Ifd0", 0x013B, 2, 2, b"B\0".hex()]},
+                        {"op": "SetXmpProperty",
+                         "args": ["http://purl.org/dc/elements/1.1/", "description", {"langAlt": description}]}]}
+        edit_path = self.path("heif-rewrite.json")
+        with open(edit_path, "w", encoding="utf-8") as f:
+            json.dump(edit, f)
+        cases = os.path.join(ROOT, "tests", "assets", "verification", "conformance", "metadata", "cases")
+        for kind, name in (("heif", "heic-full.heic"), ("avif", "avif-full.avif")):
+            with self.subTest(kind):
+                source = os.path.join(cases, name)
+                output = self.path("module-" + name)
+                result = run([*host, "--rewrite", source, output, edit_path], text=True)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertGreater(os.path.getsize(output), os.path.getsize(source))
+
+                # The XMP writer leaves out x:xmptk (Task 20's ruling), so the toolkit tag is declared removed.
+                code, report = judge(self.work, source, output,
+                                     {"set": {"IFD0:Artist": "B", "XMP-dc:Description": description},
+                                      "remove": ["XMP-x:XMPToolkit"]}, pixels=kind)
+                self.assertEqual(report, {"ok": True, "failures": []}, f"owner stop: the module's {kind} rewrite")
+                self.assertEqual(code, 0)
+
     def test_spike_jxl_splice(self):
         jxl = tools(self, "libjxl")
         settings = generate.metadata_pins()["jxlSplice"]
