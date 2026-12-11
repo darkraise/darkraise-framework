@@ -222,17 +222,32 @@ internal sealed class MySqlSqlDialect : SqlDialect
     protected override string SetColumn(string alias, string column, bool keyed) =>
         keyed ? alias + "." + Quote(column) : Quote(column);
 
+    private static readonly int[] NeedleFirst = [1, 0];
+
+    private static readonly int[] AffixTwice = [0, 1, 1];
+
     /// <inheritdoc/>
+    // Contains gets [needle, text], StartsWith and EndsWith [text, affix, affix] (StringFunctionOccurrences).
     protected override string StringFunction(SqlStringOperation operation, IReadOnlyList<string> arguments) =>
         operation switch
         {
-            SqlStringOperation.Contains => "LOCATE(" + arguments[1] + ", " + arguments[0] + ") > 0",
-            SqlStringOperation.StartsWith => "LEFT(" + arguments[0] + ", CHAR_LENGTH(" + arguments[1] + ")) = " + arguments[1],
-            SqlStringOperation.EndsWith => "RIGHT(" + arguments[0] + ", CHAR_LENGTH(" + arguments[1] + ")) = " + arguments[1],
+            SqlStringOperation.Contains => "LOCATE(" + arguments[0] + ", " + arguments[1] + ") > 0",
+            SqlStringOperation.StartsWith => "LEFT(" + arguments[0] + ", CHAR_LENGTH(" + arguments[1] + ")) = " + arguments[2],
+            SqlStringOperation.EndsWith => "RIGHT(" + arguments[0] + ", CHAR_LENGTH(" + arguments[1] + ")) = " + arguments[2],
             SqlStringOperation.Length => "CHAR_LENGTH(" + arguments[0] + ")",
             SqlStringOperation.Lower => "LOWER(" + arguments[0] + ")",
             SqlStringOperation.Upper => "UPPER(" + arguments[0] + ")",
             _ => "REGEXP_REPLACE(" + arguments[0] + ", " + arguments[1] + ", '')",
+        };
+
+    /// <inheritdoc/>
+    // `?` placeholders bind in text order: LOCATE writes the needle first, and LEFT and RIGHT write the affix twice.
+    protected override IReadOnlyList<int>? StringFunctionOccurrences(SqlStringOperation operation) =>
+        operation switch
+        {
+            SqlStringOperation.Contains => NeedleFirst,
+            SqlStringOperation.StartsWith or SqlStringOperation.EndsWith => AffixTwice,
+            _ => null,
         };
 
     /// <inheritdoc/>

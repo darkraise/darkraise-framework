@@ -49,8 +49,21 @@ internal abstract class SqlDialect
     /// </summary>
     protected virtual string? CastThrough(string storeType) => null;
 
-    /// <summary>A string method's text over its arguments' text.</summary>
+    /// <summary>
+    /// A string method's text over its arguments' text: one string per entry of
+    /// <see cref="StringFunctionOccurrences"/> when it lists any, else one per argument, in order.
+    /// </summary>
     protected abstract string StringFunction(SqlStringOperation operation, IReadOnlyList<string> arguments);
+
+    /// <summary>
+    /// The argument each operand of <see cref="StringFunction"/>'s text stands for, in the order the text writes them, or
+    /// null when the text writes each argument once, in order.
+    /// </summary>
+    /// <remarks>
+    /// A dialect whose placeholders are numbered per occurrence lists every occurrence, so the writer renders, and binds,
+    /// one operand per occurrence in text order.
+    /// </remarks>
+    protected virtual IReadOnlyList<int>? StringFunctionOccurrences(SqlStringOperation operation) => null;
 
     /// <summary>Whether <see cref="StringFunction"/> writes <paramref name="operation"/> as a comparison.</summary>
     protected abstract bool StringFunctionCompares(SqlStringOperation operation);
@@ -849,9 +862,10 @@ internal abstract class SqlDialect
                     return Unary(unary, out precedence);
                 case SqlStringFunction function:
                 {
-                    var arguments = new string[function.Arguments.Count];
+                    IReadOnlyList<int>? occurrences = dialect.StringFunctionOccurrences(function.Operation);
+                    var arguments = new string[occurrences?.Count ?? function.Arguments.Count];
                     for (int i = 0; i < arguments.Length; i++)
-                        arguments[i] = Operand(function.Arguments[i], SqlOperatorKind.None);
+                        arguments[i] = Operand(function.Arguments[occurrences?[i] ?? i], SqlOperatorKind.None);
                     precedence = dialect.StringFunctionCompares(function.Operation)
                         ? SqlOperatorKind.Comparison
                         : SqlOperatorKind.Primary;

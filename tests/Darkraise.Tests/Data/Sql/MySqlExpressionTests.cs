@@ -235,6 +235,35 @@ public sealed class MySqlExpressionTests
         string storeType = "longtext"
     ) => new(table, name, kind, storeType, false);
 
+    [Fact]
+    public void String_tests_bind_each_occurrence_in_text_order()
+    {
+        using var context = new MySqlExpressionContext(MySqlOffline.Options<MySqlExpressionContext>());
+        IQueryable<MySqlExpressionRow> rows = context.Rows;
+        string s = "x";
+        string t = "y";
+
+        (string starts, IReadOnlyList<object?> startsValues) = Statement(context, rows.Where(r => r.Name.StartsWith(r.Name + s)));
+        Assert.EndsWith(
+            "WHERE LEFT(`t0`.`Name`, CHAR_LENGTH(CONCAT(`t0`.`Name`, ?))) = CONCAT(`t0`.`Name`, ?)",
+            starts,
+            StringComparison.Ordinal
+        );
+        Assert.Equal(["x", "x"], startsValues);
+
+        (string ends, IReadOnlyList<object?> endsValues) = Statement(context, rows.Where(r => (r.Name + t).EndsWith(r.Name + s)));
+        Assert.EndsWith(
+            "WHERE RIGHT(CONCAT(`t0`.`Name`, ?), CHAR_LENGTH(CONCAT(`t0`.`Name`, ?))) = CONCAT(`t0`.`Name`, ?)",
+            ends,
+            StringComparison.Ordinal
+        );
+        Assert.Equal(["y", "x", "x"], endsValues);
+
+        (string contains, IReadOnlyList<object?> containsValues) = Statement(context, rows.Where(r => (r.Name + t).Contains(s)));
+        Assert.EndsWith("WHERE LOCATE(?, CONCAT(`t0`.`Name`, ?)) > 0", contains, StringComparison.Ordinal);
+        Assert.Equal(["x", "y"], containsValues);
+    }
+
     private static string Sql(DbContext context, IQueryable query, TerminalOperator terminal = TerminalOperator.ToList) =>
         Statement(context, query, terminal).Sql;
 
