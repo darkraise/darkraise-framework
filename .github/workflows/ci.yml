@@ -166,12 +166,12 @@ jobs:
           $pin = Get-Content tools/data/mysql/windows-8.4.json -Raw | ConvertFrom-Json
           $zip = "${{ runner.temp }}/mysql-zip/mysql-8.4.zip"
           New-Item -ItemType Directory -Force -Path (Split-Path $zip) | Out-Null
-          $ProgressPreference = 'SilentlyContinue'
-          try {
-            Invoke-WebRequest -Uri $pin.url -OutFile $zip
-          } catch {
-            Write-Output "the download URL failed ($($_.Exception.Message)); trying the archive URL"
-            Invoke-WebRequest -Uri $pin.archive_url -OutFile $zip
+          # curl, not Invoke-WebRequest: MySQL's download servers answer PowerShell's default User-Agent with 403.
+          curl.exe --fail --location --silent --show-error --retry 3 --output $zip $pin.url
+          if ($LASTEXITCODE -ne 0) {
+            Write-Output "the download URL failed (curl exit $LASTEXITCODE); trying the archive URL"
+            curl.exe --fail --location --silent --show-error --retry 3 --output $zip $pin.archive_url
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
 
       # Beside the PostgreSQL cluster, in the same servers file; lower_case_table_names stays at Windows' default of 1.

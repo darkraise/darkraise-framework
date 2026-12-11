@@ -1514,6 +1514,9 @@ class WindowsMySqlTests(unittest.TestCase):
         self.assertIn("steps.mysql-zip.outputs.cache-hit != 'true'", download)
         for text in ("tools/data/mysql/windows-8.4.json", ".url", ".archive_url", self.ZIP):
             self.assertIn(text, download)
+        # MySQL's download servers answer PowerShell's default User-Agent with 403 (hosted runner, 2026-12-11).
+        self.assertIn("curl.exe --fail", download)
+        self.assertNotIn("Invoke-WebRequest -Uri", download)
         start = self.text(windows, "Start MySQL server")
         self.assertIn("        id: data-mysql", start)
         self.assertIn("steps.data-server.outcome == 'success'", start)
