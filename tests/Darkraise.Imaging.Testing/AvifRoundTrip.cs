@@ -1,6 +1,7 @@
 using System.Text;
 using Darkraise.Imaging.Codecs.Avif;
 using Darkraise.Imaging.Codecs.Avif.Av1;
+using Darkraise.Imaging.Codecs.Avif.Av1.Transform;
 
 namespace Darkraise.Imaging.Testing;
 
@@ -20,13 +21,17 @@ public static class AvifRoundTrip
     /// <param name="qIndex">The base qindex, 1 to 255.</param>
     /// <param name="bitDepth">The coded bit depth, 8, 10 or 12.</param>
     /// <param name="sample">The sample of a plane (0 Y, 1 Cb, 2 Cr) at x and y in that plane, clamped to the depth.</param>
+    /// <param name="transform">
+    /// A transform every block is forced to, as "&lt;size&gt;:&lt;type&gt;" in the encoder's names (Tx16x8:AdstDct), or null.
+    /// </param>
     public static AvifRoundTripOutput Encode(
         int width,
         int height,
         string layout,
         int qIndex,
         int bitDepth,
-        Func<int, int, int, int> sample
+        Func<int, int, int, int> sample,
+        string? transform = null
     )
     {
         ArgumentNullException.ThrowIfNull(sample);
@@ -72,6 +77,7 @@ public static class AvifRoundTrip
             BaseQIndex = qIndex,
             Layout = coded,
             BitDepth = bitDepth,
+            ForcedTransform = transform is null ? null : ParseTransform(transform),
         };
         AvifEncodeResult result = AvifCodec.EncodeForTest(picture, settings, CancellationToken.None);
 
@@ -94,5 +100,13 @@ public static class AvifRoundTrip
         }
 
         return new AvifRoundTripOutput(result.File, y4m.ToArray());
+    }
+
+    private static (TxSize, TxType) ParseTransform(string transform)
+    {
+        string[] parts = transform.Split(':');
+        if (parts.Length != 2 || !Enum.TryParse(parts[0], out TxSize size) || !Enum.TryParse(parts[1], out TxType type))
+            throw new ArgumentException($"Unknown transform '{transform}'.", nameof(transform));
+        return (size, type);
     }
 }

@@ -1,3 +1,4 @@
+using Darkraise.Imaging.Codecs.Avif.Av1.Transform;
 using Darkraise.IO;
 
 namespace Darkraise.Imaging.Codecs.Avif.Av1;
@@ -42,4 +43,7 @@ internal sealed record Av1EncodeSettings
     public int TransferCharacteristics { get; init; } = 13;
 
     public bool FullRange { get; init; } = true;
+
+    // A test seam: every block takes the shape whose largest transform under TX_MODE_LARGEST is this size and type.
+    internal (TxSize Size, TxType Type)? ForcedTransform { get; init; }
 }

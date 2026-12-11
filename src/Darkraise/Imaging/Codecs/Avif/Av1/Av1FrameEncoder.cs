@@ -1,4 +1,4 @@
-// Origin: https://aomedia.googlesource.com/aom/+/refs/tags/v3.14.1 av1/encoder/bitstream.c, av1/encoder/av1_fwd_txfm1d.c, av1/encoder/av1_fwd_txfm2d.c, av1/common/av1_inv_txfm1d.c, av1/common/av1_inv_txfm2d.c, av1/common/av1_txfm.c, av1/common/av1_txfm.h, av1/common/quant_common.c, av1/common/av1_common_int.h
+// Origin: https://aomedia.googlesource.com/aom/+/refs/tags/v3.14.1 av1/encoder/bitstream.c, av1/common/quant_common.c, av1/common/av1_common_int.h, av1/common/common_data.h, av1/decoder/decodetxb.c
 // Version: libaom 3.14.1, ported to C#.
 // Licence: BSD 2-Clause with the Alliance for Open Media Patent License 1.0 (THIRD-PARTY-NOTICES.md).
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
@@ -7,6 +7,7 @@
 using Darkraise.Imaging.Codecs.Avif.Av1.Bitstream;
 using Darkraise.Imaging.Codecs.Avif.Av1.Coefficients;
 using Darkraise.Imaging.Codecs.Avif.Av1.Entropy;
+using Darkraise.Imaging.Codecs.Avif.Av1.Transform;
 using Darkraise.Imaging.Primitives;
 using Darkraise.IO;
 
@@ -39,13 +40,9 @@ internal sealed class Av1FrameEncoder
     // partition_context_lookup[BLOCK_8X8]: the above and left partition context a coded 8x8 block leaves.
     private const byte PartitionContext8x8 = 30;
 
-    private const int ForwardCosBit = 13;
-    private const int InverseCosBit = 12;
-
-    // NewSqrt2 and NewInvSqrt2 at NewSqrt2Bits: the scaling of a transform whose sides differ by a factor of 2.
-    private const int NewSqrt2 = 5793;
-    private const int NewInvSqrt2 = 2896;
-    private const int NewSqrt2Bits = 12;
+    // partition_context_lookup's rule: the above context of a block is 32 less its width in 4x4 units, the left one 32
+    // less its height.
+    private const int PartitionContextBase = 32;
 
     private readonly Av1EncodeSettings _settings;
     private readonly CancellationToken _cancellationToken;
@@ -139,6 +136,16 @@ internal sealed class Av1FrameEncoder
             throw new NotSupportedException("The AV1 encoder does not code lossless frames yet.");
         if (settings.BaseQIndex is < 1 or > 255)
             throw new NotSupportedException($"The AV1 encoder codes a base qindex of 1 to 255, not {settings.BaseQIndex}.");
+        if (settings.ForcedTransform is (TxSize size, TxType type))
+        {
+            if (source.Layout != Av1ChromaLayout.Mono || source.Y.Width % 64 != 0 || source.Y.Height % 64 != 0)
+                throw new ArgumentException(
+                    "A forced transform codes Mono pictures of whole 64x64 superblocks.",
+                    nameof(settings)
+                );
+            if (!TxSizes.Allows(TxSizes.IntraSet(size), type))
+                throw new ArgumentException($"An intra {size} block cannot use {type}.", nameof(settings));
+        }
     }
 
     // The plane extended to the coded size (MiCols and MiRows in 4x4 units) by repeating its last column and row.
@@ -186,7 +193,10 @@ internal sealed class Av1FrameEncoder
             for (int sbCol = 0; sbCol < _miCols; sbCol += SuperblockMi)
             {
                 _cancellationToken.ThrowIfCancellationRequested();
-                Partition(sbRow, sbCol, SuperblockMi);
+                if (_settings.ForcedTransform is (TxSize size, TxType type))
+                    ForcedPartition(sbRow, sbCol, SuperblockMi, size, type);
+                else
+                    Partition(sbRow, sbCol, SuperblockMi);
             }
         }
 
@@ -228,6 +238,95 @@ internal sealed class Av1FrameEncoder
         Partition(r + half, c + half, half);
     }
 
+    // write_modes_sb under TX_MODE_LARGEST for a test that forces one transform: every block takes the shape whose
+    // largest transform is that size (PARTITION_SPLIT down to it, PARTITION_HORZ or _VERT for 2:1, PARTITION_HORZ_4 or
+    // _VERT_4 for 4:1, PARTITION_SPLIT of an 8x8 block for 4x4), then update_ext_partition_context.
+    private void ForcedPartition(int r, int c, int n4, TxSize size, TxType type)
+    {
+        int bw4 = TxSizes.Width(size) >> 2;
+        int bh4 = TxSizes.Height(size) >> 2;
+        int bsl = System.Numerics.BitOperations.Log2((uint)n4) - 1;
+        int above = (_abovePartition[c] >> bsl) & 1;
+        int left = (_leftPartition[r & (SuperblockMi - 1)] >> bsl) & 1;
+        Span<ushort> cdf = _fc.PartitionCdf(left * 2 + above + bsl * 4);
+        int symbols = n4 == 2 ? 4 : 10;
+        int longSide = Math.Max(bw4, bh4);
+        int quarter = n4 / 4;
+        int half = n4 / 2;
+        if (longSide < n4 && n4 > 2)
+        {
+            _writer.WriteSymbol(PartitionSplit, cdf, symbols);
+            ForcedPartition(r, c, half, size, type);
+            ForcedPartition(r, c + half, half, size, type);
+            ForcedPartition(r + half, c, half, size, type);
+            ForcedPartition(r + half, c + half, half, size, type);
+            return;
+        }
+
+        if (bw4 == 1 && bh4 == 1)
+        {
+            _writer.WriteSymbol(PartitionSplit, cdf, symbols);
+            for (int i = 0; i < 4; i++)
+                EncodeForcedBlock(r + (i >> 1), c + (i & 1), size, type);
+        }
+        else if (bw4 == bh4)
+        {
+            _writer.WriteSymbol(PartitionNone, cdf, symbols);
+            EncodeForcedBlock(r, c, size, type);
+        }
+        else if (bw4 == 2 * bh4 || bh4 == 2 * bw4)
+        {
+            _writer.WriteSymbol(bw4 > bh4 ? PartitionHorz : PartitionVert, cdf, symbols);
+            EncodeForcedBlock(r, c, size, type);
+            EncodeForcedBlock(bw4 > bh4 ? r + half : r, bw4 > bh4 ? c : c + half, size, type);
+        }
+        else
+        {
+            _writer.WriteSymbol(bw4 > bh4 ? PartitionHorz4 : PartitionVert4, cdf, symbols);
+            for (int i = 0; i < 4; i++)
+                EncodeForcedBlock(bw4 > bh4 ? r + i * quarter : r, bw4 > bh4 ? c : c + i * quarter, size, type);
+        }
+
+        _abovePartition.AsSpan(c, n4).Fill((byte)(PartitionContextBase - bw4));
+        _leftPartition.AsSpan(r & (SuperblockMi - 1), n4).Fill((byte)(PartitionContextBase - bh4));
+    }
+
+    // write_intra_frame_mode_info of a Mono block whose transform covers it: skip_txfm 0, DC_PRED, use_filter_intra 0
+    // where av1_filter_intra_allowed_bsize allows it (both sides at most 32).
+    private void EncodeForcedBlock(int r, int c, TxSize size, TxType type)
+    {
+        _writer.WriteSymbol(0, _fc.SkipTxfmCdfs(0), 2);
+        _writer.WriteSymbol(DcPred, _fc.KfYCdf(0, 0), 13);
+        if (TxSizes.Width(size) <= 32 && TxSizes.Height(size) <= 32)
+            _writer.WriteSymbol(0, _fc.FilterIntraCdfs(BlockSizeOf(size)), 2);
+        TransformBlock(0, c * 4, r * 4, size, type, r > 0, c > 0);
+    }
+
+    // The BLOCK_SIZE of a block whose sides are the transform's, in libaom's order.
+    private static int BlockSizeOf(TxSize size) =>
+        size switch
+        {
+            TxSize.Tx4x4 => 0,
+            TxSize.Tx4x8 => 1,
+            TxSize.Tx8x4 => 2,
+            TxSize.Tx8x8 => 3,
+            TxSize.Tx8x16 => 4,
+            TxSize.Tx16x8 => 5,
+            TxSize.Tx16x16 => 6,
+            TxSize.Tx16x32 => 7,
+            TxSize.Tx32x16 => 8,
+            TxSize.Tx32x32 => 9,
+            TxSize.Tx32x64 => 10,
+            TxSize.Tx64x32 => 11,
+            TxSize.Tx64x64 => 12,
+            TxSize.Tx4x16 => 16,
+            TxSize.Tx16x4 => 17,
+            TxSize.Tx8x32 => 18,
+            TxSize.Tx32x8 => 19,
+            TxSize.Tx16x64 => 20,
+            _ => 21,
+        };
+
     // partition_gather_vert_alike and partition_gather_horz_alike, then aom_write_cdf of PARTITION_SPLIT: the
     // gathered two-symbol CDF does not adapt.
     private void WriteSplitOrNot(ReadOnlySpan<ushort> cdf, ReadOnlySpan<int> gathered)
@@ -251,43 +350,46 @@ internal sealed class Av1FrameEncoder
             _writer.WriteSymbol(UvDcPred, _fc.UvModeCdf(1, DcPred), 14);
         _writer.WriteSymbol(0, _fc.FilterIntraCdfs(Block8x8), 2);
 
-        TransformBlock(0, c * 4, r * 4, TxSize.Tx8x8, haveAbove, haveLeft);
+        TransformBlock(0, c * 4, r * 4, TxSize.Tx8x8, TxType.DctDct, haveAbove, haveLeft);
         TxSize chroma =
             _subX == 0 ? TxSize.Tx8x8
             : _subY == 0 ? TxSize.Tx4x8
             : TxSize.Tx4x4;
         for (int p = 1; p < _planes; p++)
-            TransformBlock(p, (c * 4) >> _subX, (r * 4) >> _subY, chroma, haveAbove, haveLeft);
+            TransformBlock(p, (c * 4) >> _subX, (r * 4) >> _subY, chroma, TxType.DctDct, haveAbove, haveLeft);
     }
 
-    private void TransformBlock(int plane, int x, int y, TxSize txSize, bool haveAbove, bool haveLeft)
+    // One transform block: DC prediction, the forward transform, a rounding quantiser, the coefficients, then the
+    // decoder's reconstruction (decodetxb.c's dequantisation with the size's scale shift, the inverse transform).
+    private void TransformBlock(int plane, int x, int y, TxSize txSize, TxType txType, bool haveAbove, bool haveLeft)
     {
-        int w = CoefficientWriter.Width(txSize);
-        int h = CoefficientWriter.Height(txSize);
-        int area = w * h;
+        int w = TxSizes.Width(txSize);
+        int h = TxSizes.Height(txSize);
+        int area = TxSizes.CodedArea(txSize);
+        int scale = TxSizes.Scale(txSize);
         Av1Plane source = _source[plane];
         Av1Plane reconstruction = _reconstruction[plane];
         int stride = reconstruction.Width;
         ushort[] recon = reconstruction.Samples;
 
         int prediction = DcPrediction(recon, stride, x, y, w, h, haveAbove, haveLeft);
-        Span<int> residual = stackalloc int[area];
+        Span<short> residual = stackalloc short[w * h];
         for (int i = 0; i < h; i++)
         {
             for (int j = 0; j < w; j++)
-                residual[i * w + j] = source.Samples[(y + i) * stride + x + j] - prediction;
+                residual[i * w + j] = (short)(source.Samples[(y + i) * stride + x + j] - prediction);
         }
 
         Span<int> coeffs = stackalloc int[area];
-        Forward(residual, coeffs, txSize);
+        ForwardTransform.Apply(residual, w, coeffs, txSize, txType, _settings.BitDepth);
         Span<int> qcoeffs = stackalloc int[area];
-        ReadOnlySpan<short> scan = CoefficientWriter.Scan(txSize, TxType.DctDct);
+        ReadOnlySpan<short> scan = TxSizes.Scan(txSize, txType);
         int eob = 0;
         for (int c = 0; c < area; c++)
         {
             int pos = scan[c];
             int step = pos == 0 ? _dcQ : _acQ;
-            int level = (Math.Abs(coeffs[pos]) + (step >> 1)) / step;
+            int level = ((Math.Abs(coeffs[pos]) << scale) + (step >> 1)) / step;
             qcoeffs[pos] = coeffs[pos] < 0 ? -level : level;
             if (level != 0)
                 eob = c + 1;
@@ -305,7 +407,7 @@ internal sealed class Av1FrameEncoder
             IntraDirection = DcPred,
             BaseQIndex = _settings.BaseQIndex,
         };
-        CoefficientWriter.Write(_writer, _fc, txSize, TxType.DctDct, qcoeffs, eob, ref contexts);
+        CoefficientWriter.Write(_writer, _fc, txSize, txType, qcoeffs, eob, ref contexts);
         above.Fill(contexts.Context);
         left.Fill(contexts.Context);
 
@@ -318,12 +420,12 @@ internal sealed class Av1FrameEncoder
         int minimum = -(1 << (7 + _settings.BitDepth));
         for (int pos = 0; pos < area; pos++)
         {
-            int level = Math.Abs(qcoeffs[pos]);
-            int value = (int)((long)level * (pos == 0 ? _dcQ : _acQ) & 0xFFFFFF);
+            int level = Math.Abs(qcoeffs[pos]) & 0xFFFFF;
+            int value = (int)((long)level * (pos == 0 ? _dcQ : _acQ) & 0xFFFFFF) >> scale;
             dequantized[pos] = Math.Clamp(qcoeffs[pos] < 0 ? -value : value, minimum, maximum);
         }
 
-        InverseAdd(dequantized, recon.AsSpan(y * stride + x), stride, txSize, _settings.BitDepth);
+        InverseTransform.AddTo(dequantized, recon.AsSpan(y * stride + x), stride, txSize, txType, _settings.BitDepth, eob);
     }
 
     // The DC_PRED of spec section 7.11.2.4 from the reconstructed neighbours, inside the coded frame.
@@ -350,253 +452,6 @@ internal sealed class Av1FrameEncoder
             return (sum + (h >> 1)) >> System.Numerics.BitOperations.Log2((uint)h);
         return 1 << (_settings.BitDepth - 1);
     }
-
-    // fwd_txfm2d_c for DCT_DCT at 4x4, 8x8 and 4x8 (fwd_shift_4x4, _8x8 and _4x8; cos bit 13 throughout): columns,
-    // then rows scaled by NewSqrt2 when the sides differ by 2, the output column by column.
-    private static void Forward(ReadOnlySpan<int> input, Span<int> output, TxSize txSize)
-    {
-        int w = CoefficientWriter.Width(txSize);
-        int h = CoefficientWriter.Height(txSize);
-        int shift1 = txSize == TxSize.Tx4x4 ? 0 : -1;
-        Span<int> buffer = stackalloc int[w * h];
-        Span<int> tempIn = stackalloc int[Math.Max(w, h)];
-        Span<int> tempOut = stackalloc int[Math.Max(w, h)];
-        for (int c = 0; c < w; c++)
-        {
-            for (int r = 0; r < h; r++)
-                tempIn[r] = input[r * w + c];
-            RoundShift(tempIn[..h], -2);
-            ForwardDct(tempIn[..h], tempOut[..h], h);
-            RoundShift(tempOut[..h], -shift1);
-            for (int r = 0; r < h; r++)
-                buffer[r * w + c] = tempOut[r];
-        }
-
-        for (int r = 0; r < h; r++)
-        {
-            ForwardDct(buffer.Slice(r * w, w), tempOut[..w], w);
-            for (int c = 0; c < w; c++)
-            {
-                int value = w == h ? tempOut[c] : RoundShift((long)tempOut[c] * NewSqrt2, NewSqrt2Bits);
-                output[c * h + r] = value;
-            }
-        }
-    }
-
-    // inv_txfm2d_add_c for DCT_DCT at 4x4, 8x8 and 4x8 (inv_shift_4x4, _8x8 and _4x8), with av1_gen_inv_stage_range's
-    // ranges for the bit depth, adding to the prediction in place with clipping.
-    private static void InverseAdd(ReadOnlySpan<int> input, Span<ushort> output, int stride, TxSize txSize, int bitDepth)
-    {
-        int w = CoefficientWriter.Width(txSize);
-        int h = CoefficientWriter.Height(txSize);
-        int shift0 = txSize == TxSize.Tx8x8 ? -1 : 0;
-        const int shift1 = -4;
-        (int rowRange, int columnRange) = bitDepth switch
-        {
-            8 => (16, 16),
-            10 => (18, 16),
-            _ => (20, 18),
-        };
-        Span<int> buffer = stackalloc int[w * h];
-        Span<int> tempIn = stackalloc int[Math.Max(w, h)];
-        Span<int> tempOut = stackalloc int[Math.Max(w, h)];
-        for (int r = 0; r < h; r++)
-        {
-            for (int c = 0; c < w; c++)
-            {
-                int value = w == h ? input[c * h + r] : RoundShift((long)input[c * h + r] * NewInvSqrt2, NewSqrt2Bits);
-                tempIn[c] = ClampValue(value, bitDepth + 8);
-            }
-
-            InverseDct(tempIn[..w], buffer.Slice(r * w, w), w, rowRange);
-            RoundShift(buffer.Slice(r * w, w), -shift0);
-        }
-
-        int maximum = (1 << bitDepth) - 1;
-        for (int c = 0; c < w; c++)
-        {
-            for (int r = 0; r < h; r++)
-                tempIn[r] = ClampValue(buffer[r * w + c], Math.Max(bitDepth + 6, 16));
-            InverseDct(tempIn[..h], tempOut[..h], h, columnRange);
-            RoundShift(tempOut[..h], -shift1);
-            for (int r = 0; r < h; r++)
-                output[r * stride + c] = (ushort)Math.Clamp(output[r * stride + c] + tempOut[r], 0, maximum);
-        }
-    }
-
-    private static void ForwardDct(ReadOnlySpan<int> input, Span<int> output, int n)
-    {
-        if (n == 4)
-            ForwardDct4(input, output);
-        else
-            ForwardDct8(input, output);
-    }
-
-    private static void InverseDct(ReadOnlySpan<int> input, Span<int> output, int n, int stageRange)
-    {
-        if (n == 4)
-            InverseDct4(input, output, stageRange);
-        else
-            InverseDct8(input, output, stageRange);
-    }
-
-    // av1_fdct4.
-    private static void ForwardDct4(ReadOnlySpan<int> input, Span<int> output)
-    {
-        const int bit = ForwardCosBit;
-        int s0 = input[0] + input[3];
-        int s1 = input[1] + input[2];
-        int s2 = -input[2] + input[1];
-        int s3 = -input[3] + input[0];
-        output[0] = HalfBtf(Cos13[3], s0, Cos13[3], s1, bit);
-        output[2] = HalfBtf(-Cos13[3], s1, Cos13[3], s0, bit);
-        output[1] = HalfBtf(Cos13[5], s2, Cos13[1], s3, bit);
-        output[3] = HalfBtf(Cos13[5], s3, -Cos13[1], s2, bit);
-    }
-
-    // av1_fdct8.
-    private static void ForwardDct8(ReadOnlySpan<int> input, Span<int> output)
-    {
-        const int bit = ForwardCosBit;
-        Span<int> a = stackalloc int[8];
-        Span<int> b = stackalloc int[8];
-        a[0] = input[0] + input[7];
-        a[1] = input[1] + input[6];
-        a[2] = input[2] + input[5];
-        a[3] = input[3] + input[4];
-        a[4] = -input[4] + input[3];
-        a[5] = -input[5] + input[2];
-        a[6] = -input[6] + input[1];
-        a[7] = -input[7] + input[0];
-
-        b[0] = a[0] + a[3];
-        b[1] = a[1] + a[2];
-        b[2] = -a[2] + a[1];
-        b[3] = -a[3] + a[0];
-        b[4] = a[4];
-        b[5] = HalfBtf(-Cos13[3], a[5], Cos13[3], a[6], bit);
-        b[6] = HalfBtf(Cos13[3], a[6], Cos13[3], a[5], bit);
-        b[7] = a[7];
-
-        a[0] = HalfBtf(Cos13[3], b[0], Cos13[3], b[1], bit);
-        a[1] = HalfBtf(-Cos13[3], b[1], Cos13[3], b[0], bit);
-        a[2] = HalfBtf(Cos13[5], b[2], Cos13[1], b[3], bit);
-        a[3] = HalfBtf(Cos13[5], b[3], -Cos13[1], b[2], bit);
-        a[4] = b[4] + b[5];
-        a[5] = -b[5] + b[4];
-        a[6] = -b[6] + b[7];
-        a[7] = b[7] + b[6];
-
-        b[0] = a[0];
-        b[1] = a[1];
-        b[2] = a[2];
-        b[3] = a[3];
-        b[4] = HalfBtf(Cos13[6], a[4], Cos13[0], a[7], bit);
-        b[5] = HalfBtf(Cos13[2], a[5], Cos13[4], a[6], bit);
-        b[6] = HalfBtf(Cos13[2], a[6], -Cos13[4], a[5], bit);
-        b[7] = HalfBtf(Cos13[6], a[7], -Cos13[0], a[4], bit);
-
-        output[0] = b[0];
-        output[1] = b[4];
-        output[2] = b[2];
-        output[3] = b[6];
-        output[4] = b[1];
-        output[5] = b[5];
-        output[6] = b[3];
-        output[7] = b[7];
-    }
-
-    // av1_idct4.
-    private static void InverseDct4(ReadOnlySpan<int> input, Span<int> output, int range)
-    {
-        const int bit = InverseCosBit;
-        int a0 = input[0];
-        int a1 = input[2];
-        int a2 = input[1];
-        int a3 = input[3];
-        int b0 = HalfBtf(Cos12[3], a0, Cos12[3], a1, bit);
-        int b1 = HalfBtf(Cos12[3], a0, -Cos12[3], a1, bit);
-        int b2 = HalfBtf(Cos12[5], a2, -Cos12[1], a3, bit);
-        int b3 = HalfBtf(Cos12[1], a2, Cos12[5], a3, bit);
-        output[0] = ClampValue(b0 + b3, range);
-        output[1] = ClampValue(b1 + b2, range);
-        output[2] = ClampValue(b1 - b2, range);
-        output[3] = ClampValue(b0 - b3, range);
-    }
-
-    // av1_idct8.
-    private static void InverseDct8(ReadOnlySpan<int> input, Span<int> output, int range)
-    {
-        const int bit = InverseCosBit;
-        Span<int> a = [input[0], input[4], input[2], input[6], input[1], input[5], input[3], input[7]];
-        Span<int> b = stackalloc int[8];
-        b[0] = a[0];
-        b[1] = a[1];
-        b[2] = a[2];
-        b[3] = a[3];
-        b[4] = HalfBtf(Cos12[6], a[4], -Cos12[0], a[7], bit);
-        b[5] = HalfBtf(Cos12[2], a[5], -Cos12[4], a[6], bit);
-        b[6] = HalfBtf(Cos12[4], a[5], Cos12[2], a[6], bit);
-        b[7] = HalfBtf(Cos12[0], a[4], Cos12[6], a[7], bit);
-
-        a[0] = HalfBtf(Cos12[3], b[0], Cos12[3], b[1], bit);
-        a[1] = HalfBtf(Cos12[3], b[0], -Cos12[3], b[1], bit);
-        a[2] = HalfBtf(Cos12[5], b[2], -Cos12[1], b[3], bit);
-        a[3] = HalfBtf(Cos12[1], b[2], Cos12[5], b[3], bit);
-        a[4] = ClampValue(b[4] + b[5], range);
-        a[5] = ClampValue(b[4] - b[5], range);
-        a[6] = ClampValue(-b[6] + b[7], range);
-        a[7] = ClampValue(b[6] + b[7], range);
-
-        b[0] = ClampValue(a[0] + a[3], range);
-        b[1] = ClampValue(a[1] + a[2], range);
-        b[2] = ClampValue(a[1] - a[2], range);
-        b[3] = ClampValue(a[0] - a[3], range);
-        b[4] = a[4];
-        b[5] = HalfBtf(-Cos12[3], a[5], Cos12[3], a[6], bit);
-        b[6] = HalfBtf(Cos12[3], a[5], Cos12[3], a[6], bit);
-        b[7] = a[7];
-
-        output[0] = ClampValue(b[0] + b[7], range);
-        output[1] = ClampValue(b[1] + b[6], range);
-        output[2] = ClampValue(b[2] + b[5], range);
-        output[3] = ClampValue(b[3] + b[4], range);
-        output[4] = ClampValue(b[3] - b[4], range);
-        output[5] = ClampValue(b[2] - b[5], range);
-        output[6] = ClampValue(b[1] - b[6], range);
-        output[7] = ClampValue(b[0] - b[7], range);
-    }
-
-    // half_btf: the 32-bit products wrap as libaom's do before the 64-bit sum.
-    private static int HalfBtf(int w0, int in0, int w1, int in1, int bit)
-    {
-        long result = (long)unchecked(w0 * in0) + unchecked(w1 * in1);
-        return (int)((result + (1L << (bit - 1))) >> bit);
-    }
-
-    // av1_round_shift_array: a positive bit rounds right, a negative one scales left within int32.
-    private static void RoundShift(Span<int> values, int bit)
-    {
-        if (bit == 0)
-            return;
-        for (int i = 0; i < values.Length; i++)
-        {
-            values[i] =
-                bit > 0
-                    ? (int)(((long)values[i] + (1L << (bit - 1))) >> bit)
-                    : (int)Math.Clamp((long)values[i] << -bit, int.MinValue, int.MaxValue);
-        }
-    }
-
-    // round_shift.
-    private static int RoundShift(long value, int bit) => (int)((value + (1L << (bit - 1))) >> bit);
-
-    private static int ClampValue(int value, int bit) => Math.Clamp(value, -(1 << (bit - 1)), (1 << (bit - 1)) - 1);
-
-    // cospi[8], [16], [24], [32], [40], [48] and [56] of av1_cospi_arr_data at cos_bit 12 and 13.
-    private static ReadOnlySpan<int> Cos12 => [4017, 3784, 3406, 2896, 2276, 1567, 799];
-
-    private static ReadOnlySpan<int> Cos13 => [8035, 7568, 6811, 5793, 4551, 3135, 1598];
 
     // dc_qlookup_QTX and ac_qlookup_QTX: the 8-bit quantiser steps by qindex.
     // csharpier-ignore-start
