@@ -1,0 +1,7 @@
+bare="\xFF\x0A"
+box="\x00\x00\x00\x0CJXL \x0D\x0A\x87\x0A"
+jxlc="jxlc"
+jxlp="jxlp"
+icc_acsp="acsp"
+icc_desc="desc"
+icc_rgb="RGB XYZ "

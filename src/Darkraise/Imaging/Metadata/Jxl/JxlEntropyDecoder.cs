@@ -684,9 +684,7 @@ internal sealed class JxlEntropyDecoder
         int omitAt = -1;
         for (int i = 0; i < length; i++)
         {
-            int index = (int)reader.Peek(7);
-            reader.Skip(LogCountCode[2 * index]);
-            logCounts[i] = LogCountCode[(2 * index) + 1];
+            logCounts[i] = reader.ReadTableCode(LogCountCode, 7);
             if (logCounts[i] == RleLogCount)
             {
                 int run = ReadVarLenUint8(reader);
@@ -854,9 +852,7 @@ internal sealed class JxlEntropyDecoder
         int codes = 0;
         for (int i = (int)kind; i < CodeLengthCodeOrder.Length && space > 0; i++)
         {
-            int index = (int)reader.Peek(4);
-            reader.Skip(CodeLengthCodeLengthCode[2 * index]);
-            byte length = CodeLengthCodeLengthCode[(2 * index) + 1];
+            byte length = reader.ReadTableCode(CodeLengthCodeLengthCode, 4);
             lengthCodeLengths[CodeLengthCodeOrder[i]] = length;
             if (length != 0)
             {

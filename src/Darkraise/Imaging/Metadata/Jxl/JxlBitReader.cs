@@ -2,15 +2,33 @@ using System.Numerics;
 
 namespace Darkraise.Imaging.Metadata.Jxl;
 
-// A JPEG XL bit reader (ISO/IEC 18181-1 §B): bits are read least significant first. A peek past the end of the data
-// sees zeros; consuming a bit past the end is a truncated stream.
-internal sealed class JxlBitReader(ReadOnlyMemory<byte> data)
+// A JPEG XL bit reader (ISO/IEC 18181-1 §B): bits are read least significant first. A peek past the bytes read so far
+// sees zeros; consuming a bit past the end is a truncated stream. Over a fetch, bytes are read only as far as the bits
+// consumed reach, so a header read never touches the frame that follows it.
+internal sealed class JxlBitReader
 {
-    private readonly ReadOnlyMemory<byte> _data = data;
+    private readonly JxlFetch? _fetch;
+    private readonly long _total;
+    private byte[]? _buffer;
+    private ReadOnlyMemory<byte> _data;
+
+    public JxlBitReader(ReadOnlyMemory<byte> data)
+    {
+        _data = data;
+        _total = data.Length;
+    }
+
+    public JxlBitReader(long length, JxlFetch fetch)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(length);
+        ArgumentNullException.ThrowIfNull(fetch);
+        _total = Math.Min(length, Array.MaxLength);
+        _fetch = fetch;
+    }
 
     public long Position { get; private set; }
 
-    public long Length => (long)_data.Length * 8;
+    public long Length => _total * 8;
 
     public uint Peek(int count)
     {
@@ -45,8 +63,29 @@ internal sealed class JxlBitReader(ReadOnlyMemory<byte> data)
         Position += count;
     }
 
+    // A code of a fixed prefix-code table laid out as (length, value) pairs and indexed by the next `bits` bits. The
+    // lookup is repeated with more bytes while the code reaches past those read: a code no longer than the bits read
+    // depends on them alone.
+    public byte ReadTableCode(ReadOnlySpan<byte> table, int bits)
+    {
+        while (true)
+        {
+            int index = (int)Peek(bits);
+            int length = table[2 * index];
+            long end = Position + length;
+            if (end <= (long)_data.Length * 8 || _data.Length == _total)
+            {
+                Skip(length);
+                return table[(2 * index) + 1];
+            }
+
+            Need(end);
+        }
+    }
+
     public uint ReadBits(int count)
     {
+        Need(Position + count);
         uint value = Peek(count);
         Skip(count);
         return value;
@@ -103,8 +142,32 @@ internal sealed class JxlBitReader(ReadOnlyMemory<byte> data)
         }
     }
 
+    // Reads the bytes that hold bits up to `end`, within the stream.
+    private void Need(long end)
+    {
+        long bytes = Math.Min(_total, (end + 7) >> 3);
+        if (_fetch is null || bytes <= _data.Length)
+        {
+            return;
+        }
+
+        int have = _data.Length;
+        if (_buffer is null || bytes > _buffer.Length)
+        {
+            var grown = new byte[Math.Min(_total, Math.Max(bytes, Math.Max(64L, (long)have * 2)))];
+            _data.Span.CopyTo(grown);
+            _buffer = grown;
+        }
+
+        _fetch(have, _buffer.AsSpan(have, (int)bytes - have));
+        _data = _buffer.AsMemory(0, (int)bytes);
+    }
+
     public static int CeilLog2Nonzero(uint value) => value == 1 ? 0 : 32 - BitOperations.LeadingZeroCount(value - 1);
 }
+
+// Fills destination with the codestream's bytes from offset on.
+internal delegate void JxlFetch(long offset, Span<byte> destination);
 
 // One distribution of a U32 field: a fixed value, or Bits bits added to Offset.
 internal readonly record struct JxlU32(uint Offset, int Bits)

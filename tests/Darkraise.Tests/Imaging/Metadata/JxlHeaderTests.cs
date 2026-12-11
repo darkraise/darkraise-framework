@@ -5,6 +5,7 @@ using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Metadata;
 using Darkraise.Imaging.Metadata.Jxl;
 using Darkraise.Imaging.Testing;
+using Darkraise.IO;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Metadata;
@@ -111,6 +112,33 @@ public sealed class JxlHeaderTests
         Assert.Equal(codestream.Length, info.FirstFrameOffset);
     }
 
+    public static IEnumerable<TheoryDataRow<string>> FramedCases() =>
+        Cases
+            .Value.Where(c => c.Value.GetProperty("jxl").GetProperty("firstFrameOffset").ValueKind != JsonValueKind.Null)
+            .Select(c => c.Key)
+            .Order(StringComparer.Ordinal)
+            .Select(id => new TheoryDataRow<string>(id));
+
+    [Theory]
+    [MemberData(nameof(FramedCases))]
+    public void Read_stops_before_the_first_frame(string id)
+    {
+        JsonElement row = Cases.Value[id];
+        byte[] file = File.ReadAllBytes(
+            VerificationAssets.Path(Path.Combine("conformance", "metadata", row.GetProperty("file").GetString()!))
+        );
+        var (frameStart, frameEnd) = FrameBytes(file, row.GetProperty("jxl").GetProperty("firstFrameOffset").GetInt64());
+        using var source = new RecordingByteSource(ByteSource.FromMemory(file));
+
+        MetadataReader.Read(source, new MetadataReadOptions(), TestContext.Current.CancellationToken);
+
+        var late = source.Reads.Where(r => r.Offset < frameEnd && r.Offset + r.Count > frameStart).ToList();
+        Assert.True(
+            late.Count == 0,
+            $"{id}: reads over the frame bytes {frameStart}..{frameEnd}: {string.Join(", ", late.Select(r => $"{r.Offset}+{r.Count}"))}"
+        );
+    }
+
     [Fact]
     public void Missing_signature_is_malformed() =>
         Assert.Throws<MalformedFileException>(() =>
@@ -156,14 +184,18 @@ public sealed class JxlHeaderTests
     }
 
     // A bare codestream as is; a container's jxlc payload, or its jxlp payloads (after each 4-byte index) joined.
-    internal static byte[] Codestream(byte[] file)
+    internal static byte[] Codestream(byte[] file) =>
+        [.. Parts(file).SelectMany(part => file.AsSpan((int)part.Start, (int)part.Length).ToArray())];
+
+    // Where the codestream's bytes are in the file: the whole of a bare codestream, else its jxlc or jxlp payloads.
+    private static List<(long Start, long Length)> Parts(byte[] file)
     {
         if (file is [0xFF, 0x0A, ..])
         {
-            return file;
+            return [(0, file.Length)];
         }
 
-        var joined = new List<byte>();
+        var parts = new List<(long Start, long Length)>();
         long pos = 0;
         while (pos + 8 <= file.Length)
         {
@@ -180,21 +212,37 @@ public sealed class JxlHeaderTests
                 size = file.Length - pos;
             }
 
-            var payload = file.AsSpan((int)pos + header, (int)(size - header));
             if (type == "jxlc")
             {
-                return payload.ToArray();
+                return [(pos + header, size - header)];
             }
 
             if (type == "jxlp")
             {
-                joined.AddRange(payload[4..]);
+                parts.Add((pos + header + 4, size - header - 4));
             }
 
             pos += size;
         }
 
-        return [.. joined];
+        return parts;
+    }
+
+    // The file bytes from the first frame to the end of the codestream part that holds it.
+    private static (long Start, long End) FrameBytes(byte[] file, long firstFrameOffset)
+    {
+        long skipped = 0;
+        foreach (var (start, length) in Parts(file))
+        {
+            if (firstFrameOffset < skipped + length)
+            {
+                return (start + firstFrameOffset - skipped, start + length);
+            }
+
+            skipped += length;
+        }
+
+        throw new InvalidOperationException($"The first frame at {firstFrameOffset} is past the codestream.");
     }
 
     private static Dictionary<string, JsonElement> LoadCases()

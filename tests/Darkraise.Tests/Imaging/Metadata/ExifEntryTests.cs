@@ -55,6 +55,17 @@ public sealed class ExifEntryTests
         Assert.Equal(count, entry.Count);
     }
 
+    // A count damaged far above the source's length allocates nothing before the read fails (A18).
+    [Fact]
+    public void Deferred_value_past_the_source_allocates_nothing()
+    {
+        ExifEntry entry = ExifEntry.Deferred(0x010F, 2, 5_898_250, 224, littleEndian: true);
+        using IByteSource source = ByteSource.FromMemory(new byte[986]);
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Throws<MalformedFileException>(() => entry.ReadValue(source));
+        Assert.True(GC.GetAllocatedBytesForCurrentThread() - before < 65_536);
+    }
+
     [Fact]
     public void Ascii_that_is_not_utf8_reads_as_latin1()
     {
