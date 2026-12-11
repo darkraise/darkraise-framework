@@ -23,12 +23,19 @@
  *                   samples row by row (RGBA, or gray for mono)}, "out" {"y", "u", "v" (absent for mono), "a" (absent
  *                   for mono)}: each plane row by row at its own size; identity is coded 4:4:4 and 4:0:0 only, as
  *                   libavif refuses it subsampled
+ *   rd-math         the RD arithmetic the all-intra speed-6 and speed-9 paths reach, one "site" per case (av1_vectors.py
+ *                   holds the site table, every libaom transcendental call with why it is or is not reached):
+ *                   "rd-mult" av1_compute_rd_mult for a key frame at tune=psnr ("in" qindex, depth and dc_q, the
+ *                   av1_dc_quant_QTX step; "out" value), "log-dc-q-square" log1pf((float)(dc_q * dc_q) / 256.0f) with
+ *                   dc_q shifted to 8 bits, "log-source-variance" log1pf((float)variance) ("out" bits, the float's IEEE
+ *                   bits), "lapndz" av1_model_rd_from_var_lapndz ("in" var, n_log2, qstep; "out" rate, dist)
  *
  * Every encoder is all-intra, one thread, end usage Q, tune=psnr, palette and intra block copy off, as
  * avif_reference drives libaom through libavif. av1_vectors_compressor is the accessor avif_build.py adds to
  * av1_cx_iface.c, because the codec's private context is defined only there.
  */
 #include <inttypes.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -42,6 +49,8 @@
 #include "av1/common/scan.h"
 #include "av1/encoder/encoder.h"
 #include "av1/encoder/encodetxb.h"
+#include "av1/encoder/rd.h"
+#include "av1/common/quant_common.h"
 #include "config/aom_config.h"
 
 struct AV1_COMP * av1_vectors_compressor(aom_codec_ctx_t * ctx);
@@ -597,13 +606,84 @@ static void rgb2yuv(void)
     }
 }
 
+/* ---- rd-math ---- */
+
+static int rd_math_count;
+
+static void rd_math_open(const char * site)
+{
+    printf("%s\n{\"in\": {\"site\": \"%s\", ", rd_math_count++ ? "," : "", site);
+}
+
+/* A float as its IEEE bits, so a tolerance in units in the last place is read exactly. */
+static uint32_t float_bits(float value)
+{
+    uint32_t bits;
+    memcpy(&bits, &value, sizeof(bits));
+    return bits;
+}
+
+/* A seeded value spread over [0, 2^max_log2): a random bit length, then random bits below it. */
+static uint64_t spread(int max_log2)
+{
+    const int length = (int)next((uint32_t)max_log2 + 1);
+    if (length == 0) return 0;
+    const uint64_t high = (uint64_t)next(1u << 16) << 32 | next(1u << 16) << 16 | next(1u << 16);
+    return (high & ((1ull << length) - 1)) | 1ull << (length - 1);
+}
+
+static void rd_math(void)
+{
+    static const aom_bit_depth_t depths[] = { AOM_BITS_8, AOM_BITS_10, AOM_BITS_12 };
+    for (int d = 0; d < 3; ++d) {
+        for (int qindex = 0; qindex < 256; ++qindex) {
+            const int dc_q = av1_dc_quant_QTX(qindex, 0, depths[d]);
+            rd_math_open("rd-mult");
+            printf("\"qindex\": %d, \"depth\": %d, \"dc_q\": %d}, \"out\": {\"value\": %d}}", qindex, (int)depths[d],
+                   dc_q,
+                   av1_compute_rd_mult(qindex, depths[d], KF_UPDATE, 0, 0, KEY_FRAME, 0, 0, AOM_TUNE_PSNR, ALLINTRA));
+        }
+    }
+    /* intra_mode_cnn_partition and ml_predict_intra_tx_depth_prune: the whole domain, every qindex at every depth. */
+    for (int d = 0; d < 3; ++d) {
+        for (int qindex = 0; qindex < 256; ++qindex) {
+            const int dc_q = av1_dc_quant_QTX(qindex, 0, depths[d]) >> (depths[d] - 8);
+            rd_math_open("log-dc-q-square");
+            printf("\"qindex\": %d, \"depth\": %d, \"dc_q\": %d}, \"out\": {\"bits\": %" PRIu32 "}}", qindex,
+                   (int)depths[d], dc_q, float_bits(log1pf((float)(dc_q * dc_q) / 256.0f)));
+        }
+    }
+    /* ml_predict_intra_tx_depth_prune: x->source_variance, at most 2047.5^2 for 12-bit sources, sampled 256 times. */
+    seed(9100);
+    for (int i = 0; i < 256; ++i) {
+        const unsigned int variance = i < 4 ? (unsigned int)i : (unsigned int)spread(23);
+        rd_math_open("log-source-variance");
+        printf("\"variance\": %u}, \"out\": {\"bits\": %" PRIu32 "}}", variance,
+               float_bits(log1pf((float)variance)));
+    }
+    /* av1_model_rd_from_var_lapndz (av1_model_rd_for_sb_uv at speed 9): variances up to a 64x64 12-bit block's,
+       num_pels_log2 4 (4x4) to 12 (64x64), steps up to the 12-bit ac step >> 3. */
+    seed(9200);
+    for (int i = 0; i < 256; ++i) {
+        const int64_t var = i < 2 ? i : (int64_t)spread(37);
+        const unsigned int n_log2 = 4 + next(9);
+        const unsigned int qstep = next(3657);
+        int rate;
+        int64_t dist;
+        av1_model_rd_from_var_lapndz(var, n_log2, qstep, &rate, &dist);
+        rd_math_open("lapndz");
+        printf("\"var\": %" PRId64 ", \"n_log2\": %u, \"qstep\": %u}, \"out\": {\"rate\": %d, \"dist\": %" PRId64 "}}",
+               var, n_log2, qstep, rate, dist);
+    }
+}
+
 int main(int argc, char ** argv)
 {
     static const struct {
         const char * name;
         void (*run)(void);
     } kernels[] = { { "entenc", entenc }, { "obu-header", obu_header }, { "speed-features", speed_features },
-                    { "txb", txb }, { "rgb2yuv", rgb2yuv } };
+                    { "txb", txb }, { "rgb2yuv", rgb2yuv }, { "rd-math", rd_math } };
     for (size_t i = 0; argc == 2 && i < sizeof(kernels) / sizeof(kernels[0]); ++i) {
         if (strcmp(argv[1], kernels[i].name) == 0) {
             int version = aom_codec_version();
@@ -614,6 +694,6 @@ int main(int argc, char ** argv)
             return 0;
         }
     }
-    fprintf(stderr, "usage: av1_vectors entenc|obu-header|speed-features|txb|rgb2yuv\n");
+    fprintf(stderr, "usage: av1_vectors entenc|obu-header|speed-features|txb|rgb2yuv|rd-math\n");
     return 2;
 }
