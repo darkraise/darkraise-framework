@@ -49,6 +49,7 @@ public sealed class FuzzHarnessAcceptanceTests
         "metadata-rewrite",
         "xmp",
         "jxl-header",
+        "serving",
         "self-test-crash",
         "self-test-hang",
         "self-test-overcap",
@@ -136,6 +137,25 @@ public sealed class FuzzHarnessAcceptanceTests
                     id is "metadata-read" or "metadata-rewrite"
                         ? new[] { "Darkraise.Imaging.Metadata", "Darkraise.IO" }
                         : new[] { "Darkraise.Imaging.Metadata" },
+                    prefixes
+                );
+                Assert.False(item.GetProperty("selfTest").GetBoolean());
+                continue;
+            }
+
+            // The serving target instruments Serving and the modules it drives; ServingTargetTests pins the rest of it.
+            if (id == "serving")
+            {
+                Assert.Equal(
+                    new[]
+                    {
+                        "Darkraise.Imaging.Serving",
+                        "Darkraise.Imaging.Codecs",
+                        "Darkraise.Imaging.Pixels",
+                        "Darkraise.Imaging.Resampling",
+                        "Darkraise.Imaging.Color",
+                        "Darkraise.IO",
+                    },
                     prefixes
                 );
                 Assert.False(item.GetProperty("selfTest").GetBoolean());
