@@ -68,6 +68,7 @@ static int Rewrite(string sourcePath, string outputPath, string editPath, bool r
 static int Guarded(string outputPath, Func<string, string> write)
 {
     string temporary = outputPath + ".partial";
+    File.Delete(outputPath);
     try
     {
         string json = write(temporary);

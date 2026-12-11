@@ -149,10 +149,6 @@ class RewriteCorpus(unittest.TestCase):
         self.assertEqual("", tracked.stdout)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class ToolCache(unittest.TestCase):
     def test_metadata_tools_creates_a_missing_cache_directory(self):
         """A fresh runner has no ~/.cache/darkraise-conformance; the recipe must create it before staging there."""
@@ -188,3 +184,7 @@ class ToolCache(unittest.TestCase):
         with mock.patch.object(generate.subprocess, "run", return_value=missing):
             with self.assertRaisesRegex(generate.GenerateError, "IO::Uncompress::Brotli"):
                 generate.metadata_tools("exiftool")
+
+
+if __name__ == "__main__":
+    unittest.main()
