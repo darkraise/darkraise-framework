@@ -143,7 +143,27 @@ public sealed class MetadataWriterTests
         return MetadataReader.Read(source, cancellationToken: TestContext.Current.CancellationToken);
     }
 
-    internal static byte[] CaseBytes(string id) => File.ReadAllBytes(MetadataCorpus.Path(Corpus.Value.Case(id).File));
+    internal static byte[] CaseBytes(string id)
+    {
+        string file = Corpus.Value.Case(id).File;
+        RequireCorpus(file);
+        return File.ReadAllBytes(MetadataCorpus.Path(file));
+    }
+
+    // A corpus file a row reads: skipped when it is not generated or its LFS object is not fetched, failed when the
+    // selected conformance gate lacks it, as the conformance rows do.
+    internal static void RequireCorpus(string file)
+    {
+        switch (Corpus.Value.Availability(file))
+        {
+            case ConformanceVerdict.Skip skip:
+                Assert.Skip(skip.Reason);
+                break;
+            case ConformanceVerdict.Fail fail:
+                Assert.Fail(fail.Message);
+                break;
+        }
+    }
 
     // The first APPn segment before SOS whose body starts with the signature: its marker offset and body offset.
     internal static (long Offset, int Body) Segment(byte[] jpeg, byte[] signature)

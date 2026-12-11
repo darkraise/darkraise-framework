@@ -231,7 +231,11 @@ public sealed class MetadataRobustnessTests
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
-    private static byte[] Load(string file) => File.ReadAllBytes(MetadataCorpus.Path(file));
+    private static byte[] Load(string file)
+    {
+        MetadataWriterTests.RequireCorpus(file);
+        return File.ReadAllBytes(MetadataCorpus.Path(file));
+    }
 
     private static void Survive(string file, ReadOnlyMemory<byte> input)
     {
