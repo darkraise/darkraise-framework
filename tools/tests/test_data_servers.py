@@ -39,8 +39,8 @@ POSTGRES_COMMAND = [
 ]
 ROLE_KEYS = ["scram", "password", "md5", "scram_nfkc"]
 MYSQL_ROLE_KEYS = {
-    "mysql-8.4": ["sha2", "sha2_plain", "native", "sha2_utf8", "admin", "role_user"],
-    "mysql-9.7": ["sha2", "sha2_plain", "sha2_utf8", "admin", "role_user"],
+    "mysql-8.4": ["sha2", "sha2_plain", "native", "sha2_utf8", "admin", "role_user", "create_only"],
+    "mysql-9.7": ["sha2", "sha2_plain", "sha2_utf8", "admin", "role_user", "create_only"],
 }
 MYSQL_START = (
     "chown mysql:mysql /etc/darkraise/server.key && chmod 0600 /etc/darkraise/server.key"
@@ -296,6 +296,21 @@ class ComposeRulesTests(unittest.TestCase):
                     script,
                 )
                 self.assertEqual(roles["sha2_utf8"], {"user": "darkraise_sha2_utf8", "password": "P\u00e4ssw\u00f6rt_1"})
+
+    def test_the_mysql_entries_announce_a_role_that_cannot_drop(self):
+        servers = load_script()
+
+        for service_id in MYSQL:
+            version = service_id.split("-")[1]
+            with self.subTest(service_id):
+                with open(os.path.join(TOOLS, "data", "mysql", f"init-{version}.sql"), encoding="utf-8") as f:
+                    script = f.read()
+                self.assertEqual(servers.mysql_roles(version)["create_only"],
+                                 {"user": "darkraise_create_only", "password": "Darkraise_create_only_1"})
+                grants = re.findall(r"^GRANT (.*) ON (\S+) TO (.*);$", script, re.M)
+                own = [(privileges, target) for privileges, target, users in grants if "'darkraise_create_only'@'%'" in users]
+                self.assertIn(("SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, INDEX, REFERENCES", "`drt\\_%`.*"), own)
+                self.assertFalse([privileges for privileges, _ in own if "DROP" in privileges or "ALL" in privileges])
 
     def test_each_broken_rule_is_reported(self):
         servers = load_script()

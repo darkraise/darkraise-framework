@@ -477,6 +477,8 @@ public static class BehaviourSuite
         Test(Behaviour.MySql.SchemaCreation.Mysql_schema_creation_create_twice_and_concurrently, "mysql"),
         Test(Behaviour.MySql.SchemaCreation.Mysql_schema_creation_two_databases_do_not_wait, "mysql"),
         Test(Behaviour.MySql.SchemaCreation.Mysql_schema_creation_managed_database_and_schemas, "mysql"),
+        Test(Behaviour.MySql.SchemaCreation.Mysql_schema_creation_failed_create_cleans_up, "mysql"),
+        Test(Behaviour.MySql.SchemaCreation.Mysql_schema_creation_case_insensitive_server, "mysql"),
         Test(Behaviour.MySql.Connecting.Mysql_connecting_init_connect_autocommit_is_overridden, "mysql"),
         Test(Behaviour.MySql.Executing.Mysql_executing_select_and_parameters, "mysql"),
         Test(Behaviour.MySql.Preparing.Mysql_preparing_every_statement_is_prepared, "mysql"),

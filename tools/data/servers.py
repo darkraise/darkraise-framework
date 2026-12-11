@@ -67,6 +67,7 @@ MYSQL_ROLES = {
     "sha2_utf8": {"user": "darkraise_sha2_utf8", "password": "P\u00e4ssw\u00f6rt_1"},
     "admin": {"user": "darkraise_admin", "password": "Darkraise_admin_1"},
     "role_user": {"user": "darkraise_role_user", "password": "Darkraise_role_user_1"},
+    "create_only": {"user": "darkraise_create_only", "password": "Darkraise_create_only_1"},
 }
 
 
