@@ -8,8 +8,8 @@ using Darkraise.IO;
 
 namespace Darkraise.Imaging.Codecs.Avif;
 
-// What an encode produced: the file, as the test seam reads it.
-internal sealed record AvifEncodeResult(byte[] File);
+// What an encode produced, as the test seam reads it: the file and each frame's reconstruction, colour and alpha.
+internal sealed record AvifEncodeResult(byte[] File, IReadOnlyList<Av1Picture> Colour, IReadOnlyList<Av1Picture>? Alpha);
 
 /// <summary>
 /// The AVIF codec: encodes stills and sequences with an AV1 intra encoder ported from libaom, in the container layout
@@ -119,8 +119,8 @@ public sealed class AvifCodec : IImageCodec
         output.Write(result.File);
     }
 
-    // Until the frame encoder exists the colour item's sample is the sequence header alone; neither alpha nor metadata
-    // is written, and a second frame is refused.
+    // Gray8 input is coded as it is, until colour input arrives; neither alpha nor metadata is written yet, and a
+    // second frame is refused.
     internal static AvifEncodeResult EncodeForTest(
         IEnumerable<EncodeFrame> frames,
         AvifEncoderOptions options,
@@ -136,16 +136,41 @@ public sealed class AvifCodec : IImageCodec
         if (Array.IndexOf(Encoded, buffer.Format) < 0)
             throw new ArgumentException($"AVIF encodes {string.Join(", ", Encoded)}, not {buffer.Format}.", nameof(frames));
         cancellationToken.ThrowIfCancellationRequested();
-
-        Av1EncodeSettings settings = Settings(buffer.Format, options);
-        var size = new SizeI(buffer.Width, buffer.Height);
-        byte[] sequenceHeader = Av1SequenceHeader.Write(settings, size);
-        byte[] config = Av1SequenceHeader.ConfigRecord(settings, size)[..4];
+        if (buffer.Format != PixelFormat.Gray8)
+            throw new NotSupportedException($"The AVIF encoder does not convert {buffer.Format} input yet.");
         if (frame.MoveNext())
             throw new NotSupportedException("AVIF sequences are not encoded yet.");
 
+        var y = new Av1Plane(buffer.Width, buffer.Height, 8);
+        for (int row = 0; row < buffer.Height; row++)
+        {
+            ReadOnlySpan<byte> source = buffer.GetRow(0, row);
+            Span<ushort> target = y.Samples.AsSpan(row * buffer.Width, buffer.Width);
+            for (int x = 0; x < buffer.Width; x++)
+                target[x] = source[x];
+        }
+
+        return EncodeForTest(
+            new Av1Picture(y, null, null, Av1ChromaLayout.Mono),
+            Settings(buffer.Format, options),
+            cancellationToken
+        );
+    }
+
+    // Codes a picture already in the coded layout: the seam the round-trip host and the AV1 tests drive.
+    internal static AvifEncodeResult EncodeForTest(
+        Av1Picture picture,
+        Av1EncodeSettings settings,
+        CancellationToken cancellationToken
+    )
+    {
+        ArgumentNullException.ThrowIfNull(picture);
+        ArgumentNullException.ThrowIfNull(settings);
+        Av1EncodedFrame encoded = Av1FrameEncoder.Encode(picture, settings, cancellationToken);
+        var size = new SizeI(picture.Y.Width, picture.Y.Height);
+        byte[] config = Av1SequenceHeader.ConfigRecord(settings, size)[..4];
         var colour = new AvifItem(
-            sequenceHeader,
+            [.. encoded.SequenceHeaderObu, .. encoded.FrameObus],
             config,
             size,
             settings.BitDepth,
@@ -157,8 +182,12 @@ public sealed class AvifCodec : IImageCodec
             settings.MatrixCoefficients,
             settings.FullRange
         );
-        return new AvifEncodeResult(AvifStillWriter.Build(colour, null, null, null, null, nclx).ToArray());
+        byte[] file = AvifStillWriter.Build(colour, null, null, null, null, nclx).ToArray();
+        return new AvifEncodeResult(file, [encoded.Reconstruction], null);
     }
+
+    // The base qindex every encode uses until quality mapping replaces it.
+    internal const int SkeletonQIndex = 128;
 
     // The coding choices spec section 6.2 fixes for an input format and options; with no ICC profile the nclx box names
     // BT.709 primaries and the sRGB transfer.
@@ -178,7 +207,7 @@ public sealed class AvifCodec : IImageCodec
         AvifMatrix matrix = options.Lossless && !gray ? AvifMatrix.Identity : options.Matrix;
         return new Av1EncodeSettings
         {
-            BaseQIndex = 0,
+            BaseQIndex = SkeletonQIndex,
             Speed = options.Speed,
             BitDepth = options.BitDepth ?? (wide ? 10 : 8),
             Layout = layout,
