@@ -1,8 +1,10 @@
 using Darkraise.Data;
+using Darkraise.Data.Drivers.MySql;
 using Darkraise.Data.Metadata;
 using Darkraise.Data.Providers;
 using Darkraise.Data.Providers.MySql;
 using Darkraise.Data.Sql;
+using Darkraise.Tests.Data.Drivers.MySql;
 
 namespace Darkraise.Tests.Data.Sql;
 
@@ -154,6 +156,77 @@ public sealed class MySqlDdlTests
         Assert.Equal(inOne[2], schema.LockName(SchemaManager.LockKey([.. tables.Reverse()]), "tenant_one"));
         Assert.Equal($"SELECT GET_LOCK('{inOne[0]}', 29)", schema.AcquireLock(inOne[0], schema.LockWaitSeconds));
         Assert.Equal("SELECT RELEASE_ALL_LOCKS()", schema.ReleaseLocks);
+    }
+
+    [Fact]
+    public void Expression_defaults()
+    {
+        // MySQL refuses a bare default on a TEXT, BLOB or JSON column: those take an expression default.
+        Assert.Equal(
+            "CREATE TABLE `Memo` (`Remark` longtext NOT NULL DEFAULT ('none'), `Notes` mediumblob DEFAULT (0x00), "
+                + "`Doc` json DEFAULT ('{}'), `Level` int NOT NULL DEFAULT 5, `Name` varchar(20) DEFAULT 'x', "
+                + "`Stamp` datetime(6) NOT NULL DEFAULT (UTC_TIMESTAMP(6)), `Ref` char(36) DEFAULT (UUID()))",
+            MySqlSqlDialect.Instance.Generate(
+                new CreateTableOperation(
+                    new SqlTable(null, "Memo"),
+                    [
+                        new DdlColumn("Remark", "longtext", Nullable: false, Identity: false, DefaultSql: "'none'"),
+                        new DdlColumn("Notes", "mediumblob", Nullable: true, Identity: false, DefaultSql: "0x00"),
+                        new DdlColumn("Doc", "json", Nullable: true, Identity: false, DefaultSql: "'{}'"),
+                        new DdlColumn("Level", "int", Nullable: false, Identity: false, DefaultSql: "5"),
+                        new DdlColumn("Name", "varchar(20)", Nullable: true, Identity: false, DefaultSql: "'x'"),
+                        new DdlColumn("Stamp", "datetime(6)", Nullable: false, Identity: false, DefaultSql: "UTC_TIMESTAMP(6)"),
+                        new DdlColumn("Ref", "char(36)", Nullable: true, Identity: false, DefaultSql: "UUID()"),
+                    ],
+                    null
+                )
+            )
+        );
+    }
+
+    // A connection whose locks may still be held is broken, so the pool closes it on return instead of renting it out.
+    [Fact]
+    public async Task Unreleased_locks_break_the_connection()
+    {
+        using var context = new GoldenContext(MySqlOffline.Options<GoldenContext>());
+        DatabaseSchema schema = context.Options.Provider!.Schema;
+        await using var connection = MySqlConnection.ForStream(
+            new MySqlScriptedStream([]),
+            new MySqlSourceOptions
+            {
+                Server = "localhost",
+                UserId = "u",
+                SslMode = MySqlSslMode.None,
+            }
+        );
+        Assert.False(connection.IsBroken);
+
+        schema.LocksNotReleased(connection);
+
+        Assert.True(connection.IsBroken);
+    }
+
+    // A schema is the same database from any connection: only an unqualified table's lock holds the default database.
+    [Fact]
+    public void Session_lock_names_hold_the_database_only_for_unqualified_tables()
+    {
+        using var context = new GoldenContext(MySqlOffline.Options<GoldenContext>());
+        DatabaseSchema schema = context.Options.Provider!.Schema;
+        SqlTable[] mixed = [new("s1", "B"), new(null, "A")];
+        SqlTable[] qualified = [new("s1", "B"), new("s2", "A")];
+
+        IReadOnlyList<string> mixedOne = SchemaManager.SessionLockNames(schema, mixed, "tenant_one");
+        IReadOnlyList<string> mixedTwo = SchemaManager.SessionLockNames(schema, mixed, "tenant_two");
+        Assert.Equal(mixedOne[0], mixedTwo[0]);
+        Assert.Equal(schema.LockName(SchemaManager.SchemaLockKey("s1"), null), mixedOne[0]);
+        Assert.NotEqual(mixedOne[^1], mixedTwo[^1]);
+        Assert.Equal(schema.LockName(SchemaManager.LockKey(mixed), "tenant_one"), mixedOne[^1]);
+
+        Assert.Equal(
+            SchemaManager.SessionLockNames(schema, qualified, "tenant_one"),
+            SchemaManager.SessionLockNames(schema, qualified, "tenant_two")
+        );
+        Assert.Equal(3, SchemaManager.SessionLockNames(schema, qualified, null).Count);
     }
 
     [Theory]

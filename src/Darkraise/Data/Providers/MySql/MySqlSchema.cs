@@ -51,6 +51,11 @@ internal sealed class MySqlSchema(MySqlSource source, Func<MySqlServerSettings?>
     public override string ReleaseLocks => "SELECT RELEASE_ALL_LOCKS()";
 
     /// <inheritdoc/>
+    /// <remarks>A broken connection is closed when it is returned, which ends its session and its locks.</remarks>
+    public override void LocksNotReleased(DatabaseConnection connection) =>
+        MySqlConnection.Of(connection)?.Break("the schema locks could not be released");
+
+    /// <inheritdoc/>
     public override string CurrentDatabaseStatement => "SELECT DATABASE()";
 
     /// <inheritdoc/>
