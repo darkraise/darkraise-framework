@@ -89,4 +89,24 @@ public class WindowMinSizeTests
         Assert.True(new Window { ShowMode = WindowShowMode.Hidden }.HandlesMinMaxInfo);
         Assert.False(new Window().HandlesMinMaxInfo);
     }
+
+    // CreateWindowEx asks WM_GETMINMAXINFO before the window reaches its managed handler, so the system caps the size
+    // at the screen; a hidden window is sized again once the handler is live, and never shrunk to the work area.
+    [Fact]
+    public void HiddenWindow_IsResizedAfterCreateAndNotFittedToTheWorkArea()
+    {
+        var hidden = new Window
+        {
+            Width = 1400,
+            Height = 900,
+            ShowMode = WindowShowMode.Hidden,
+        };
+        var visible = new Window { Width = 1400, Height = 900 };
+
+        Assert.True(hidden.ResizesAfterCreate(1f));
+        Assert.False(hidden.KeepsInsideWorkArea);
+        Assert.False(visible.ResizesAfterCreate(1f));
+        Assert.True(visible.ResizesAfterCreate(1.5f));
+        Assert.True(visible.KeepsInsideWorkArea);
+    }
 }
