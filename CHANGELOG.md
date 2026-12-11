@@ -920,6 +920,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Win32UI: a window shown `Hidden` keeps its requested size on a desktop smaller than it instead of being clamped to
+  the work area, so an offscreen capture (`DRUI_WINDOW_SIZE`, `tools/ci-capture.sh --size`) is no longer limited to
+  the hosted runner's 1024x768 desktop. A window a user can see keeps the work-area limit.
 - The SMTP client no longer sends a UTF-8 byte-order mark before its first command on a connection and before its
   first command after `STARTTLS`.
 - `CommitGraph` hit-testing, hover and the scrollbar now work inside `Padding` and a border instead of an outer box;

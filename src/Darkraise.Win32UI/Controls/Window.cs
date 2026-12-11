@@ -1570,7 +1570,7 @@ public partial class Window : ContainerControl
 
         // Fires for custom-chrome windows (which need explicit max bounds) and for any window with
         // a minimum size set (so MinWidth/MinHeight are enforced even on a native caption).
-        if (msg == NativeConstants.WM_GETMINMAXINFO && (_titleBar is not null || MinWidth > 0 || MinHeight > 0))
+        if (msg == NativeConstants.WM_GETMINMAXINFO && HandlesMinMaxInfo)
             return HandleGetMinMaxInfo(lParam);
 
         if (msg == NativeConstants.WM_ACTIVATE)
@@ -2382,6 +2382,20 @@ public partial class Window : ContainerControl
         );
     }
 
+    // A hidden window is in the list too: without our handler DefWindowProc caps it at the screen size.
+    internal bool HandlesMinMaxInfo =>
+        _titleBar is not null || MinWidth > 0 || MinHeight > 0 || ShowMode == WindowShowMode.Hidden;
+
+    /// <summary>The largest size the window may take: the work area, except that a hidden window (an offscreen
+    /// capture, never seen) keeps its requested size on a desktop smaller than it.</summary>
+    internal static (int Width, int Height) MaxTrackSize(
+        int workWidth,
+        int workHeight,
+        int requestedWidth,
+        int requestedHeight,
+        bool hidden
+    ) => hidden ? (Math.Max(workWidth, requestedWidth), Math.Max(workHeight, requestedHeight)) : (workWidth, workHeight);
+
     /// <summary>
     /// Constrain the maximized rectangle to the current monitor's work area
     /// so the title bar isn't pushed under the taskbar.
@@ -2404,8 +2418,15 @@ public partial class Window : ContainerControl
             mmi->ptMaxPosition.Y = info.rcWork.Top - info.rcMonitor.Top;
             mmi->ptMaxSize.X = info.rcWork.Width;
             mmi->ptMaxSize.Y = info.rcWork.Height;
-            mmi->ptMaxTrackSize.X = info.rcWork.Width;
-            mmi->ptMaxTrackSize.Y = info.rcWork.Height;
+            var maxTrack = MaxTrackSize(
+                info.rcWork.Width,
+                info.rcWork.Height,
+                DpiUtil.ToPhysical(Width, SizeScale),
+                DpiUtil.ToPhysical(Height, SizeScale),
+                ShowMode == WindowShowMode.Hidden
+            );
+            mmi->ptMaxTrackSize.X = maxTrack.Width;
+            mmi->ptMaxTrackSize.Y = maxTrack.Height;
             if (MinWidth > 0)
                 mmi->ptMinTrackSize.X = DpiUtil.ToPhysical(MinWidth, SizeScale);
             if (MinHeight > 0)
