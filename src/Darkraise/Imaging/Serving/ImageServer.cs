@@ -1,5 +1,7 @@
 using System.Globalization;
 using Darkraise.Imaging.Codecs;
+using Darkraise.Imaging.Color;
+using Darkraise.Imaging.Primitives;
 using Darkraise.IO;
 
 namespace Darkraise.Imaging.Serving;
@@ -31,6 +33,20 @@ public static class ImageServer
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(request);
         codecs ??= CodecRegistry.CreateDefault();
+        _ = DecodeOutputs(source, request, codecs, cancellationToken);
+        throw new NotImplementedException();
+    }
+
+    // Validates, identifies, plans, reserves and decodes once through one chain per output; the chains hold the frame.
+    internal static DecodedOutputs DecodeOutputs(
+        IByteSource source,
+        ServeRequest request,
+        CodecRegistry codecs,
+        CancellationToken cancellationToken
+    )
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(request);
         ServeValidation.Validate(request, codecs);
         cancellationToken.ThrowIfCancellationRequested();
 
@@ -46,6 +62,15 @@ public static class ImageServer
 
         long share = reservation.DecoderShare / ServingDecoderTable.For(info.FormatId).Divisor;
         bool lowered = share < request.Limits.MaxDecompressedBytes;
+        var profiles = new SourceProfile(ColorConversionOptions.Default.Limits, cancellationToken);
+        var chains = new OutputChain[plan.Outputs.Count];
+        for (int index = 0; index < chains.Length; index++)
+        {
+            OutputPlan output = plan.Outputs[index];
+            chains[index] = new OutputChain(output, request.Outputs[index], plan.Orientation, profiles, cancellationToken);
+        }
+
+        var fanOut = new FanOutSink(chains);
         var decode = new DecodeRequest
         {
             TargetSize = plan.TargetSize,
@@ -53,16 +78,31 @@ public static class ImageServer
         };
         try
         {
-            codecs.Decode(source, decode, new DiscardingSink(), request.ExtensionHint, cancellationToken);
-        }
-        catch (ImageLimitExceededException refusal) when (lowered && NamesLimit(refusal.Message, share))
-        {
-            throw new ImageLimitExceededException(
-                $"The decoder needs more than its share of {share} bytes: the memory budget is {request.MemoryBudget} bytes and Serving reserved {reservation.Total}."
-            );
-        }
+            try
+            {
+                codecs.Decode(source, decode, fanOut, request.ExtensionHint, cancellationToken);
+            }
+            catch (ImageLimitExceededException refusal) when (lowered && NamesLimit(refusal.Message, share))
+            {
+                throw new ImageLimitExceededException(
+                    $"The decoder needs more than its share of {share} bytes: the memory budget is {request.MemoryBudget} bytes and Serving reserved {reservation.Total}."
+                );
+            }
 
-        throw new NotImplementedException();
+            SizeI decoded =
+                fanOut.DecodedSize
+                ?? throw new CodecFaultException(
+                    info.FormatId,
+                    new InvalidOperationException("The codec returned without delivering an image.")
+                );
+            return new DecodedOutputs(decoded, chains);
+        }
+        catch
+        {
+            foreach (OutputChain chain in chains)
+                chain.Dispose();
+            throw;
+        }
     }
 
     // A codec names the limit it refused against ("…; the limit is N."), so a refusal that names the share is the
@@ -85,11 +125,6 @@ public static class ImageServer
 
         return false;
     }
-
-    private sealed class DiscardingSink : IPixelSink
-    {
-        public void Begin(ImageHeader header) { }
-
-        public void WriteRows(int plane, int y, int rowCount, ReadOnlySpan<byte> rows, int stride) { }
-    }
 }
+
+internal sealed record DecodedOutputs(SizeI DecodedSize, IReadOnlyList<OutputChain> Chains);
