@@ -1,0 +1,24 @@
+<x:xmpmeta xmlns:x='adobe:ns:meta/' mptk='ool 12.67'>
+<rdf:RDF xmlns:rdf='http://www.w3.org/1999/02/22-rdf-syntax-ns#'>f:Descrpti
+
+ <rdf:Description rdf:about=''
+xmlns:photoshop='ht//'>
+  <photoshop:City>Hà Nội</photoshop:City>
+  <photoshop:Country>Việt Nam</photoshop:Country>
+  <photoshop:DateCreated>20:00+07:00</photoshop:DateCreated>
+ photo </rdf:Description>
+
+ <rdf:Description rdf:about=''
+  xmlns:dc='h1/'>
+  <dc:creator> </dc:creator>
+  <dc:rights>
+   <rdf:Alt>
+    <rdf:li xml:lang='xd-efault'>© 7484 Darkrs</rdf:li></rdf:Alt>
+  </dc:rights>
+  <dc:subject>
+   <rdf:Bag>   </rdf:Bag>
+  </dc:subject>
+ itle>
+ </rdf:Description>
+</rdf:RDF>
+</x:xmpmeta>
