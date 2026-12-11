@@ -1,8 +1,10 @@
 name: CI
 
-# Pushes to feat/** run the portable suite on ubuntu-24.04. Windows and macOS run only from the
-# workflow_dispatch inputs. Pushes to master and v* tags are built, tested and published by
-# publish.yml instead, which gates on Linux and macOS. The Linux run is the gate for every change.
+# Pushes to feat/** run the portable suite on ubuntu-24.04, and also run the fixed scenes on
+# windows-latest, reporting their budget verdict. The Windows and macOS suites run only from the
+# workflow_dispatch inputs; the fixed scenes are the one Windows job a push runs. Pushes to master
+# and v* tags are built, tested and published by publish.yml instead, which gates on Linux and
+# macOS. The Linux run is the gate for every change.
 on:
   push:
     branches:
@@ -763,12 +765,13 @@ jobs:
         run: dotnet build-server shutdown || true
 
   scenes:
-    if: github.event_name == 'workflow_dispatch' && inputs.scenes
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.scenes)
     runs-on: windows-latest
     timeout-minutes: 60
     steps:
       # Frame times taken while other jobs share the run are not comparable, and the dispatch script reads the whole
-      # run's result, so the scenes dispatch runs nothing else.
+      # run's result, so a scenes dispatch runs nothing else. A push runs the scenes in their own job beside the
+      # others, and their budget verdict is reported only.
       - name: Refuse combined inputs
         if: ${{ inputs.windows || inputs.macos || inputs.corpus || inputs.references != '' || inputs.bench || inputs.fuzz != '' || inputs.aot }}
         shell: bash
@@ -800,6 +803,20 @@ jobs:
           SCENES_ARGS: ${{ inputs.scenes_args }}
         run: tools/scenes.sh $SCENES_ARGS --out "$RUNNER_TEMP/scenes"
 
+      # Exit 1 is the verdict "over a ceiling": a push reports it, a dispatch fails on it. Any other failure
+      # (a refusal, a missing tool) fails the job on both.
+      - name: Scene budgets
+        if: ${{ inputs.scenes_args == '' }}
+        shell: bash
+        run: |
+          code=0
+          python tools/scenes/budget.py check "$RUNNER_TEMP/scenes/scenes.json" || code=$?
+          if [ "$code" -eq 1 ] && [ "$GITHUB_EVENT_NAME" != workflow_dispatch ]; then
+            echo "::warning::scene budgets: a median is over its ceiling (reported only on a push)"
+            exit 0
+          fi
+          exit "$code"
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -807,6 +824,15 @@ jobs:
           path: ${{ runner.temp }}/scenes
           retention-days: 90
           if-no-files-found: warn
+
+      - name: Scenes summary
+        if: always()
+        continue-on-error: true
+        shell: bash
+        run: |
+          mode=()
+          if [ "$GITHUB_EVENT_NAME" != workflow_dispatch ]; then mode=(--report-only); fi
+          python tools/scenes/summary.py "$RUNNER_TEMP/scenes/scenes.json" "${mode[@]}"
 
       - name: Shut down the build server
         if: always()

@@ -18,6 +18,8 @@ TITLES = [
     "Data review",
     "NativeAOT matrix",
     "Start gate",
+    "Ratchet held",
+    "Scene budgets",
 ]
 FRAMEWORK_PREFIX = (
     "`framework R<n>` are the framework improvement spec's "
@@ -28,6 +30,21 @@ AOT_COMMAND = (
     ' --expect-step "AOT tests (win-x64, x86-64-v3)" --expect-step "AOT tests (linux-arm64)"'
     ' --expect-step "AOT tests (osx-arm64)" aot=true'
 )
+SCENE_PATHS = [
+    "src/Darkraise.Win32UI/",
+    "src/Darkraise.Win32UI/Imaging/",
+    "src/Darkraise/",
+    "src/Darkraise/Imaging/",
+    "src/Darkraise/Data/",
+    "src/Darkraise.Win32UI.Generators/",
+    "tests/Darkraise.Win32UI.Scenes/",
+    "tools/scenes/",
+    "tools/scenes.sh",
+    ".github/workflows/ci.yml",
+    "Directory.Build.props",
+    "tests/Directory.Build.props",
+    "global.json",
+]
 FIELDS = {"Command", "Green", "Applies", "Evidence", "Repo", "Setup", "Teardown", "Known-flaky", "Why", "Tier", "Budget"}
 
 
@@ -124,6 +141,48 @@ class GatesManifestTests(unittest.TestCase):
         self.assertRegex(fields["Why"], r"\bframework R1\b")
         head = re.sub(r"\s+", " ", text[: text.index("\n## 1.")])
         self.assertIn("(`docs/dforge/specs/2026-11-28-data-module-design.md`). " + FRAMEWORK_PREFIX, head)
+
+    def gates(self):
+        with open(MANIFEST, encoding="utf-8") as handle:
+            text = handle.read()
+        return text, {number: (title, fields) for number, title, fields in parse(text)}
+
+    def test_gate_12_holds_the_ratchet(self):
+        _, gates = self.gates()
+        self.assertIn(12, gates)
+        title, fields = gates[12]
+        self.assertEqual("Ratchet held", title)
+        self.assertEqual("python3 tools/gates/ratchet_held.py", fields["Command"])
+        self.assertEqual("always", fields["Applies"])
+        self.assertEqual("output", fields["Evidence"])
+        self.assertIn("ratchet: held", fields["Green"])
+        self.assertIn("tools/gates/ratchet-rulings.txt", fields["Green"])
+        self.assertIn("framework R5", fields["Why"])
+        self.assertIn("framework R6", fields["Why"])
+
+    def test_gate_13_dispatches_the_scene_budgets(self):
+        _, gates = self.gates()
+        self.assertIn(13, gates)
+        title, fields = gates[13]
+        self.assertEqual("Scene budgets", title)
+        self.assertEqual("python3 tools/gates/scene_budgets.py", fields["Command"])
+        self.assertEqual("output", fields["Evidence"])
+        self.assertNotIn("Known-flaky", fields)
+        self.assertIn("scene budgets: within", fields["Green"])
+        self.assertIn("scene budgets: within on the rerun (first run over)", fields["Green"])
+        self.assertEqual(SCENE_PATHS, re.findall(r"`([^`]*)`", fields["Applies"]))
+        for words in ("over twice", "framework R6", "framework R7"):
+            self.assertIn(words, fields["Why"])
+
+    def test_gate_5_covers_win32ui(self):
+        text, gates = self.gates()
+        head = re.sub(r"\s+", " ", text[: text.index("\n## 1.")])
+        self.assertIn("Gates 5, 6 and 13 are evaluated on a pushed", head)
+        _, fields = gates[5]
+        self.assertIn("src/Darkraise.Win32UI/", fields["Applies"])
+        self.assertIn("src/Darkraise.Win32UI.Generators/", fields["Applies"])
+        for words in ("framework R5", "framework R7", "gate 13"):
+            self.assertIn(words, fields["Why"])
 
     def test_manifest_is_tracked(self):
         result = git("ls-files", "--error-unmatch", "docs/dforge/gates.md")
