@@ -1,5 +1,6 @@
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Pixels;
+using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Svg;
 using Darkraise.IO;
 
@@ -53,56 +54,6 @@ public sealed class ImagePreviewProvider(CodecRegistry codecs, DecodeLimits? lim
             return decoded;
 
         using (decoded)
-        {
-            int width = Math.Max(1, (int)Math.Round((double)decoded.Width * maxDimension / longer));
-            int height = Math.Max(1, (int)Math.Round((double)decoded.Height * maxDimension / longer));
-            return Downscale(decoded, width, height, cancellationToken);
-        }
-    }
-
-    // A box filter: each output pixel is the mean of the source pixels it covers. The colours are premultiplied, so a
-    // transparent pixel adds nothing to the mean.
-    private static PixelBuffer Downscale(PixelBuffer source, int width, int height, CancellationToken cancellationToken)
-    {
-        PixelBuffer result = PixelBuffer.Allocate(width, height, AssetPreview.Format);
-        try
-        {
-            Span<int> sums = stackalloc int[4];
-            for (int y = 0; y < height; y++)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                (int top, int bottom) = Cover(y, height, source.Height);
-                Span<byte> output = result.GetRow(0, y);
-                for (int x = 0; x < width; x++)
-                {
-                    (int left, int right) = Cover(x, width, source.Width);
-                    sums.Clear();
-                    for (int sourceY = top; sourceY < bottom; sourceY++)
-                    {
-                        ReadOnlySpan<byte> row = source.GetRow(0, sourceY)[(left * 4)..(right * 4)];
-                        for (int i = 0; i < row.Length; i++)
-                            sums[i & 3] += row[i];
-                    }
-
-                    int count = (bottom - top) * (right - left);
-                    for (int channel = 0; channel < 4; channel++)
-                        output[(x * 4) + channel] = (byte)((sums[channel] + (count / 2)) / count);
-                }
-            }
-
-            return result;
-        }
-        catch
-        {
-            result.Dispose();
-            throw;
-        }
-    }
-
-    private static (int Start, int End) Cover(int index, int count, int sourceCount)
-    {
-        int start = (int)((long)index * sourceCount / count);
-        int end = (int)((((long)index + 1) * sourceCount + count - 1) / count);
-        return (start, Math.Min(end, sourceCount));
+            return AssetPreview.Scale(decoded, new RectI(0, 0, decoded.Width, decoded.Height), maxDimension, cancellationToken);
     }
 }
