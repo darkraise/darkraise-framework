@@ -1210,7 +1210,11 @@ internal sealed class HeifMetaWriter
                 {
                     int raw = wide ? c.U16() : c.U8();
                     int essential = wide ? 0x8000 : 0x80;
-                    associations[at].List.Add((raw & (essential - 1), (raw & essential) != 0));
+                    // Index 0 associates no property (ISO/IEC 23008-12 9.3.3), and the reader skips it too.
+                    if ((raw & (essential - 1)) != 0)
+                    {
+                        associations[at].List.Add((raw & (essential - 1), (raw & essential) != 0));
+                    }
                 }
             }
         }
