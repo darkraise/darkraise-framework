@@ -342,8 +342,9 @@ public static class MetadataWriter
 
         private void Change(MetadataKinds kind, BlockAction action) => _actions[kind] = action;
 
-        // Spec §5's writing rules through MwgWriter. Every kind the property is written to is touched first (Ruling
-        // 19); IPTC counts as present when the source has the block, readable or not.
+        // Spec §5's writing rules through MwgWriter. Every kind the property is written to is touched first, so an
+        // unreadable block it would change is refused; IPTC counts as present when the source has the block, readable
+        // or not.
         private void ApplyTyped(MetadataEdit.TypedOperation o)
         {
             if (o.Slot == MwgSlots.Orientation && MwgWriter.HasOwnOrientation(formatId))
