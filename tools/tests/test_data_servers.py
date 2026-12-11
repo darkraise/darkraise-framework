@@ -1346,7 +1346,9 @@ class ConnectionTests(unittest.TestCase):
             {"id": "postgres-18", "provider": "postgres", "version": "18", "host": "127.0.0.1", "port": 54018, "user": "darkraise",
              "password": "Darkraise_test_1", "database": "darkraise_test", "ca": self.ca, "roles": {}},
             {"id": "mysql-8.4", "provider": "mysql", "version": "8.4", "host": "127.0.0.1", "port": 33084, "user": "darkraise",
-             "password": "Darkraise_test_1", "database": "darkraise_test", "ca": None, "roles": {}},
+             "password": "Darkraise_test_1", "database": "darkraise_test", "ca": self.ca, "roles": {}},
+            {"id": "sqlserver-2022", "provider": "sqlserver", "version": "2022", "host": "127.0.0.1", "port": 14330,
+             "user": "darkraise", "password": "Darkraise_test_1", "database": "darkraise_test", "ca": None, "roles": {}},
         ]
         with open(self.out, "w", encoding="utf-8") as f:
             json.dump(servers, f)
@@ -1372,16 +1374,100 @@ class ConnectionTests(unittest.TestCase):
         self.assertEqual(code, 0, errors)
         self.assertIn(";Database=darkraise_test;", output)
 
-    def test_missing_and_non_postgres_entries_fail(self):
+    def test_prints_the_string_for_a_mysql_entry(self):
+        code, output, errors = self.main("connection", "--out", self.out, "--database", "darkraise_sample", "mysql-8.4")
+
+        self.assertEqual(code, 0, errors)
+        self.assertEqual(
+            output,
+            "Server=127.0.0.1;Port=33084;User ID=darkraise;Password=Darkraise_test_1;Database=darkraise_sample;"
+            f"SSL Mode=VerifyFull;SSL CA={self.ca}\n",
+        )
+
+    def test_missing_and_unsupported_entries_fail(self):
         code, output, errors = self.main("connection", "--out", self.out, "postgres-99")
         self.assertEqual(code, 1)
         self.assertEqual(output, "")
         self.assertIn(f"servers: no server postgres-99 in {self.out}", errors)
 
-        code, output, errors = self.main("connection", "--out", self.out, "mysql-8.4")
+        code, output, errors = self.main("connection", "--out", self.out, "sqlserver-2022")
         self.assertEqual(code, 1)
         self.assertEqual(output, "")
-        self.assertIn("servers: mysql-8.4 is not a PostgreSQL server", errors)
+        self.assertIn("servers: sqlserver-2022 is not a PostgreSQL or MySQL server", errors)
+
+
+class DatabaseAbsentTests(unittest.TestCase):
+    def setUp(self):
+        self.dir = os.path.realpath(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.dir)
+        self.out = os.path.join(self.dir, "s.json")
+        servers = [
+            {"id": "mysql-9.7", "provider": "mysql", "version": "9.7", "host": "127.0.0.1", "port": 33097, "user": "darkraise",
+             "password": "Darkraise_test_1", "database": "darkraise_test", "ca": None, "roles": {}},
+            {"id": "postgres-18", "provider": "postgres", "version": "18", "host": "127.0.0.1", "port": 54018, "user": "darkraise",
+             "password": "Darkraise_test_1", "database": "darkraise_test", "ca": None, "roles": {}},
+        ]
+        with open(self.out, "w", encoding="utf-8") as f:
+            json.dump(servers, f)
+        self.commands = []
+
+    def main(self, answer, *args):
+        module = load_script()
+
+        def capture(command, seconds=module.COMMAND_SECONDS):
+            self.commands.append(command)
+            return answer
+
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with mock.patch.object(module, "_capture", capture), contextlib.redirect_stdout(stdout), \
+                contextlib.redirect_stderr(stderr):
+            code = module.main(list(args))
+        return code, stdout.getvalue(), stderr.getvalue()
+
+    def absent(self, answer, identifier="mysql-9.7", database="darkraise_sample"):
+        return self.main(answer, "database-absent", "--project", "drt-test", "--out", self.out, "--database", database, identifier)
+
+    def test_queries_the_container_with_the_entry_user(self):
+        code, output, errors = self.absent((0, "0\n", ""))
+
+        self.assertEqual(code, 0, errors)
+        self.assertIn("servers: mysql-9.7 holds no database darkraise_sample", output)
+        [command] = self.commands
+        self.assertEqual(
+            command[:12],
+            ["docker", "compose", "-p", "drt-test", "-f", load_script().COMPOSE_FILE, "exec", "-T", "-e",
+             "MYSQL_PWD=Darkraise_test_1", "mysql-9.7", "mysql"],
+        )
+        self.assertIn("-udarkraise", command)
+        self.assertNotIn("-pDarkraise_test_1", command)
+        self.assertEqual(
+            command[-1], "select count(*) from information_schema.schemata where schema_name = 'darkraise_sample'"
+        )
+
+    def test_a_left_database_fails(self):
+        code, output, errors = self.absent((0, "1\n", ""))
+
+        self.assertEqual(code, 1)
+        self.assertIn("servers: mysql-9.7 still holds the database darkraise_sample", errors)
+
+    def test_a_failed_query_fails(self):
+        for answer in ((1, "", "ERROR 2003 (HY000): Can't connect\n"), (0, "", "")):
+            with self.subTest(answer=answer):
+                code, output, errors = self.absent(answer)
+                self.assertEqual(code, 1)
+                self.assertIn("servers: cannot tell whether mysql-9.7 holds the database darkraise_sample", errors)
+
+    def test_refuses_without_querying(self):
+        for identifier, database, message, expected in (
+            ("postgres-18", "darkraise_sample", "servers: postgres-18 is not a MySQL server", 1),
+            ("mysql-1", "darkraise_sample", "servers: no server mysql-1 in", 1),
+            ("mysql-9.7", "x'; drop database y; --", "servers: invalid database name", 2),
+        ):
+            with self.subTest(identifier=identifier, database=database):
+                code, output, errors = self.absent((0, "0\n", ""), identifier, database)
+                self.assertEqual(code, expected)
+                self.assertIn(message, errors)
+        self.assertEqual(self.commands, [])
 
 
 if __name__ == "__main__":

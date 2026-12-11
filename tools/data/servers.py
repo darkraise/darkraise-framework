@@ -851,24 +851,75 @@ def native_down(args):
     return 0
 
 
-def connection(args):
+def _server_entry(out, identifier):
+    """The servers file's entry for the id, or None after naming why on stderr."""
     try:
-        with open(args.out, encoding="utf-8") as f:
+        with open(out, encoding="utf-8") as f:
             servers = json.load(f)
     except (OSError, ValueError) as error:
-        print(f"servers: cannot read {args.out}: {error}", file=sys.stderr)
-        return 1
-    entry = next((server for server in servers if server.get("id") == args.id), None)
+        print(f"servers: cannot read {out}: {error}", file=sys.stderr)
+        return None
+    entry = next((server for server in servers if server.get("id") == identifier), None)
     if entry is None:
-        print(f"servers: no server {args.id} in {args.out}", file=sys.stderr)
+        print(f"servers: no server {identifier} in {out}", file=sys.stderr)
+    return entry
+
+
+def connection(args):
+    entry = _server_entry(args.out, args.id)
+    if entry is None:
         return 1
-    if entry.get("provider") != "postgres":
-        print(f"servers: {args.id} is not a PostgreSQL server", file=sys.stderr)
+    database = args.database or entry["database"]
+    if entry.get("provider") == "postgres":
+        print(
+            f"Host={entry['host']};Port={entry['port']};Username={entry['user']};Password={entry['password']};"
+            f"Database={database};SSL Mode=VerifyFull;Root Certificate={entry['ca']}"
+        )
+        return 0
+    if entry.get("provider") == "mysql":
+        print(
+            f"Server={entry['host']};Port={entry['port']};User ID={entry['user']};Password={entry['password']};"
+            f"Database={database};SSL Mode=VerifyFull;SSL CA={entry['ca']}"
+        )
+        return 0
+    print(f"servers: {args.id} is not a PostgreSQL or MySQL server", file=sys.stderr)
+    return 1
+
+
+# A database name the absence query embeds as a literal, so nothing in it can end the literal.
+DATABASE_NAME = re.compile(r"^[A-Za-z0-9_]{1,64}$")
+
+
+def database_absent(args):
+    """Exit 0 when the MySQL server of a Compose project holds no database of the name. The query runs in the server's
+    own container, because the runner may have no mysql client."""
+    if not DATABASE_NAME.match(args.database):
+        print(f"servers: invalid database name {args.database!r}", file=sys.stderr)
+        return 2
+    project = args.project or default_project(os.environ, REPOSITORY_ROOT)
+    if not PROJECT_NAME.match(project):
+        print(f"servers: invalid project name {project}", file=sys.stderr)
+        return 2
+    entry = _server_entry(args.out, args.id)
+    if entry is None:
         return 1
-    print(
-        f"Host={entry['host']};Port={entry['port']};Username={entry['user']};Password={entry['password']};"
-        f"Database={args.database or entry['database']};SSL Mode=VerifyFull;Root Certificate={entry['ca']}"
-    )
+    if entry.get("provider") != "mysql":
+        print(f"servers: {args.id} is not a MySQL server", file=sys.stderr)
+        return 1
+    query = f"select count(*) from information_schema.schemata where schema_name = '{args.database}'"
+    # MYSQL_PWD keeps the password off the client's command line, where it would print a warning.
+    command = _compose(project, "exec", "-T", "-e", f"MYSQL_PWD={entry['password']}", args.id, "mysql", "-h", "127.0.0.1",
+                       "--protocol=TCP", f"-u{entry['user']}", "-N", "-e", query)
+    code, output, errors = _capture(command)
+    count = output.strip()
+    if code != 0 or count not in ("0", "1"):
+        print(output + errors, file=sys.stderr, end="")
+        print(f"servers: cannot tell whether {args.id} holds the database {args.database}", file=sys.stderr)
+        return 1
+    if count == "1":
+        print(f"servers: {args.id} still holds the database {args.database}", file=sys.stderr)
+        return 1
+    print(f"servers: {args.id} holds no database {args.database}")
     return 0
 
 
@@ -890,9 +941,13 @@ def main(argv=None):
     up_parser.add_argument("services", nargs="*", metavar="SERVICE", help="the services to start (default: all)")
     native_up_parser = commands.add_parser("native-up", help="start a throwaway cluster from installed PostgreSQL binaries")
     native_down_parser = commands.add_parser("native-down", help="stop and delete the throwaway cluster and the servers file")
-    connection_parser = commands.add_parser("connection", help="print a PostgreSQL server's connection string")
-    for command in (native_up_parser, native_down_parser, connection_parser):
+    connection_parser = commands.add_parser("connection", help="print a PostgreSQL or MySQL server's connection string")
+    absent_parser = commands.add_parser("database-absent", help="exit 0 when a MySQL server holds no database of a name")
+    for command in (native_up_parser, native_down_parser, connection_parser, absent_parser):
         command.add_argument("--out", default=DEFAULT_SERVERS_FILE, help="the servers file (default: %(default)s)")
+    absent_parser.add_argument("--project", help="the Compose project (default: as up and down choose it)")
+    absent_parser.add_argument("--database", required=True, help="the database that must be absent")
+    absent_parser.add_argument("id", help="the server's id in the servers file")
     native_up_parser.add_argument("--bin", help="the PostgreSQL binary directory (default: PGBIN)")
     native_up_parser.add_argument("--timeout", type=int, default=180, help="seconds the cluster has to become ready (default: 180)")
     connection_parser.add_argument("--database", help="the database to name (default: the server's)")
@@ -909,6 +964,8 @@ def main(argv=None):
             return native_down(args)
         if args.command == "connection":
             return connection(args)
+        if args.command == "database-absent":
+            return database_absent(args)
         return list_services(load_compose())
     except KeyboardInterrupt:
         print("servers: interrupted", file=sys.stderr)
