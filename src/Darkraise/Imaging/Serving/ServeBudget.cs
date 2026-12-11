@@ -1,0 +1,166 @@
+using Darkraise.Imaging.Codecs;
+using Darkraise.Imaging.Codecs.Gif;
+using Darkraise.Imaging.Codecs.Png;
+using Darkraise.Imaging.Codecs.WebP;
+using Darkraise.Imaging.Color;
+using Darkraise.Imaging.Pixels;
+using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Resampling;
+
+namespace Darkraise.Imaging.Serving;
+
+internal sealed class BudgetReservation
+{
+    public required long Total { get; init; }
+
+    // MemoryBudget − Total: what the decoder may charge, before its divisor.
+    public required long DecoderShare { get; init; }
+    public required IReadOnlyList<long> PerOutput { get; init; }
+    public required IReadOnlyList<long> EncodedCaps { get; init; }
+
+    public long EncodedCap(int output) => EncodedCaps[output];
+}
+
+// Spec section 4: every buffer a serve will hold, counted at the length actually allocated, before anything decodes.
+internal static class ServeBudget
+{
+    // Serving's own objects: the plan, the chains' headers, the results. Not measured by the probe; a stated allowance.
+    public const long ServingFixedBytes = 262_144;
+
+    // Headers, chunk tables and trailers an encoded file carries beyond its pixels.
+    public const long EncodedOverheadBytes = 65_536;
+
+    public static BudgetReservation Reserve(ServePlan plan, ImageInfo info, long sourceLength, ServeRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+        ArgumentNullException.ThrowIfNull(info);
+        ArgumentNullException.ThrowIfNull(request);
+        PixelFormat decoded = Interleaved(info.PixelFormat);
+        long metadataBlocks = Length(info.Exif) + Length(info.Xmp) + Length(info.Iptc) + Length(info.IccProfile);
+
+        var perOutput = new long[plan.Outputs.Count];
+        var caps = new long[plan.Outputs.Count];
+        long outputs = 0;
+        foreach (OutputPlan output in plan.Outputs)
+        {
+            ServeOutput request0 = request.Outputs[output.Index];
+            (perOutput[output.Index], caps[output.Index]) = OutputBytes(output, request0, info, decoded, request, metadataBlocks);
+            outputs += perOutput[output.Index];
+        }
+
+        DecoderAllowance allowance = ServingDecoderTable.For(info.FormatId);
+        long decoderRows = (long)allowance.RowMultiple * info.Width * decoded.BytesPerPixel(0);
+        long total = outputs + (2 * metadataBlocks) + sourceLength + allowance.FixedBytes + decoderRows + ServingFixedBytes;
+        if (total > request.MemoryBudget)
+        {
+            throw new ImageLimitExceededException(
+                $"Serving needs {total} bytes before decoding, above the memory budget of {request.MemoryBudget} bytes."
+            );
+        }
+
+        return new BudgetReservation
+        {
+            Total = total,
+            DecoderShare = request.MemoryBudget - total,
+            PerOutput = perOutput,
+            EncodedCaps = caps,
+        };
+    }
+
+    // The working format after the colour step: the decoded format, or RGB of its sample type and alpha, whichever is
+    // wider, since whether a gray source stays gray is known only once its profile is parsed.
+    public static int WorkingBytesPerPixel(PixelFormat decoded)
+    {
+        int sampleBytes = SampleBytes(decoded);
+        int rgb = (3 + (decoded.AlphaMode == AlphaMode.None ? 0 : 1)) * sampleBytes;
+        return Math.Max(decoded.BytesPerPixel(0), rgb);
+    }
+
+    // The rows a decoder delivers, as the chain sees them: a planar format counted as its interleaved equivalent.
+    public static PixelFormat Interleaved(PixelFormat format) =>
+        format.PlaneCount == 1 ? format : new PixelFormat(format.ColorModel, format.SampleType, format.AlphaMode);
+
+    // Frame buffers an output holds at once: one for a push encoder (PNG two, the previous frame's copy), else every
+    // frame it keeps.
+    public static int FramesHeld(OutputPlan output, ServeOutput serveOutput, ImageInfo info, ServeRequest request)
+    {
+        if (!output.Animated)
+            return 1;
+        int kept = Math.Min(info.FrameCount ?? request.MaxOutputFrames, request.MaxOutputFrames);
+        return output.Encoder switch
+        {
+            PngCodec => Math.Min(2, kept),
+            WebPCodec => 1,
+            GifCodec when serveOutput.Encoder is not GifEncoderOptions { Palette: GifPaletteMode.Global } => 1,
+            _ => kept,
+        };
+    }
+
+    private static (long Bytes, long Cap) OutputBytes(
+        OutputPlan output,
+        ServeOutput serveOutput,
+        ImageInfo info,
+        PixelFormat decoded,
+        ServeRequest request,
+        long metadataBlocks
+    )
+    {
+        long pixels = (long)output.TargetSize.Width * output.TargetSize.Height;
+        int working = WorkingBytesPerPixel(decoded);
+        int framesHeld = FramesHeld(output, serveOutput, info, request);
+        int framesKept = output.Animated ? Math.Min(info.FrameCount ?? request.MaxOutputFrames, request.MaxOutputFrames) : 1;
+
+        // Target buffers are allocated exactly; the conversion copies are pooled.
+        long targets = pixels * working * framesHeld;
+        long conversion = RentedLength.Of(pixels * WidestEncodeFormat(output.Encoder));
+        long flattened = decoded.AlphaMode != AlphaMode.None ? RentedLength.Of(pixels * working) : 0;
+
+        RectI stored = new(0, 0, info.Width, info.Height);
+        RectI? region =
+            serveOutput.Mode == ResizeMode.Cover
+                ? ServePlanner.CoverRegion(new SizeI(info.Width, info.Height), output.PreOrientationSize)
+                : null;
+        var resample = new ResampleOptions
+        {
+            Filter = serveOutput.Filter,
+            LinearLight = serveOutput.LinearLight,
+            SourceRegion = region ?? stored,
+        };
+        long resampler = ResamplingSink.MemoryBound(
+            new SizeI(info.Width, info.Height),
+            output.PreOrientationSize,
+            decoded,
+            resample
+        );
+        long colour = ColorConvertingSink.MemoryBound(decoded, output.PreOrientationSize.Width);
+
+        EncoderCost cost = ServingEncoderTable.For(serveOutput.FormatId, serveOutput.Encoder ?? new EncoderOptions());
+        long encoderWorking = (long)Math.Ceiling(cost.WorkingBytesPerPixel * pixels);
+        long profile = serveOutput.Profile is { } target ? target.ToIcc().Length : 0;
+        long kept = serveOutput.Metadata == Metadata.MetadataScope.None ? 0 : metadataBlocks;
+        long cap = (long)Math.Ceiling(cost.EncodedBytesPerPixel * pixels * framesKept) + EncodedOverheadBytes + kept + profile;
+        // The stream allocates whole chunks, so its last one may run past the cap.
+        long capped = (cap + CappedBufferStream.ChunkBytes - 1) / CappedBufferStream.ChunkBytes * CappedBufferStream.ChunkBytes;
+
+        long bytes = targets + conversion + flattened + resampler + colour + encoderWorking + capped + kept + profile;
+        return (bytes, cap);
+    }
+
+    private static int WidestEncodeFormat(IImageCodec codec)
+    {
+        int widest = 0;
+        foreach (PixelFormat format in codec.EncodeFormats)
+            widest = Math.Max(widest, format.PlaneCount == 1 ? format.BytesPerPixel(0) : Interleaved(format).BytesPerPixel(0));
+        return widest == 0 ? 16 : widest;
+    }
+
+    private static int SampleBytes(PixelFormat format) =>
+        format.SampleType switch
+        {
+            SampleType.UInt8 => 1,
+            SampleType.Float32 => 4,
+            _ => 2,
+        };
+
+    private static long Length(byte[]? block) => block?.Length ?? 0;
+}
