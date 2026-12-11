@@ -26,6 +26,7 @@ public sealed class JxlHeaderTests
     {
         JsonElement row = Cases.Value[id];
         JsonElement expected = row.GetProperty("jxl");
+        MetadataWriterTests.RequireCorpus(row.GetProperty("file").GetString()!);
         byte[] file = File.ReadAllBytes(
             VerificationAssets.Path(Path.Combine("conformance", "metadata", row.GetProperty("file").GetString()!))
         );
@@ -124,6 +125,7 @@ public sealed class JxlHeaderTests
     public void Read_stops_before_the_first_frame(string id)
     {
         JsonElement row = Cases.Value[id];
+        MetadataWriterTests.RequireCorpus(row.GetProperty("file").GetString()!);
         byte[] file = File.ReadAllBytes(
             VerificationAssets.Path(Path.Combine("conformance", "metadata", row.GetProperty("file").GetString()!))
         );
@@ -148,6 +150,7 @@ public sealed class JxlHeaderTests
     [Fact]
     public void Truncated_icc_stream_is_malformed()
     {
+        MetadataWriterTests.RequireCorpus("cases/jxl-bare-lossless.jxl");
         byte[] file = File.ReadAllBytes(
             VerificationAssets.Path(Path.Combine("conformance", "metadata", "cases", "jxl-bare-lossless.jxl"))
         );
@@ -159,6 +162,7 @@ public sealed class JxlHeaderTests
     [Fact]
     public void Icc_over_the_block_limit_is_refused()
     {
+        MetadataWriterTests.RequireCorpus("cases/jxl-lz77-icc.jxl");
         byte[] file = File.ReadAllBytes(
             VerificationAssets.Path(Path.Combine("conformance", "metadata", "cases", "jxl-lz77-icc.jxl"))
         );

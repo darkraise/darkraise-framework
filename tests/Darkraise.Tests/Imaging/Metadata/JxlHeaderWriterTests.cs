@@ -16,9 +16,12 @@ public sealed class JxlHeaderWriterTests
     private static readonly Lazy<Dictionary<string, string>> CaseFiles = new(LoadCaseFiles);
     private static readonly Lazy<Dictionary<string, byte[]>> Profiles = new(LoadProfiles);
 
+    // Named here so discovery reads no corpus file; lut-300k is read from the corpus inside a row.
+    private static readonly string[] ProfileNames = ["cmyk", "display-p3", "gray", "lut-300k", "rgb-lut-ab", "short", "srgb"];
+
     public static IEnumerable<TheoryDataRow<string, string>> CasesAndProfiles() =>
         from id in CaseFiles.Value.Keys.Order(StringComparer.Ordinal)
-        from profile in Profiles.Value.Keys.Order(StringComparer.Ordinal)
+        from profile in ProfileNames
         select new TheoryDataRow<string, string>(id, profile);
 
     [Theory]
@@ -200,8 +203,13 @@ public sealed class JxlHeaderWriterTests
         return icc;
     }
 
-    private static byte[] CorpusCodestream(string file) =>
-        JxlHeaderTests.Codestream(File.ReadAllBytes(VerificationAssets.Path(Path.Combine("conformance", "metadata", file))));
+    private static byte[] CorpusCodestream(string file)
+    {
+        MetadataWriterTests.RequireCorpus(file.Replace('\\', '/'));
+        return JxlHeaderTests.Codestream(
+            File.ReadAllBytes(VerificationAssets.Path(Path.Combine("conformance", "metadata", file)))
+        );
+    }
 
     // One case per JPEG XL file of the corpus.
     private static Dictionary<string, string> LoadCaseFiles()
