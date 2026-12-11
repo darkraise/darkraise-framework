@@ -1,144 +1,87 @@
-using System.Globalization;
 using System.Text.Json;
 using Darkraise.Imaging.Metadata;
+using Darkraise.Imaging.Testing;
 using Darkraise.IO;
 
 // metadata-rewrite-host --rewrite SRC OUT EDIT.json [--replace-unreadable]: rewrites SRC's metadata into OUT through
-// MetadataWriter.Rewrite. EDIT.json is {"ops": [{"op": "<MetadataEdit member name>", "args": [...]}]}: strings,
-// numbers and arrays as JSON, byte[] as a hex string, ExifIfdKind and MetadataKinds by name, XmpProperty as
-// {"simple": "..."}, {"uri": "..."}, {"langAlt": "..."} or {"bag"|"seq": [...]}, MetadataDateTime as an ISO 8601 string
-// (its offset kept when it has one). Exit 0 prints the MetadataWriteResult as one JSON object; exit 1 prints
-// "<exception type>: <message>" and leaves no OUT.
-if (
-    args is not ["--rewrite", var sourcePath, var outputPath, var editPath, .. var rest]
-    || rest is not ([] or ["--replace-unreadable"])
-)
+// MetadataWriter.Rewrite. EDIT.json is MetadataEditJson's form (tests/Darkraise.Imaging.Testing/MetadataRewriteCorpus.cs).
+// Exit 0 prints the MetadataWriteResult as one JSON object; exit 1 prints "<exception type>: <message>" and leaves no
+// OUT.
+// metadata-rewrite-host --cases DIR: runs every rewrite case of DIR/encode.json (sources relative to DIR's parent, the
+// conformance root) and prints "<id> <sha256>" lines, the hash in the case's mode.
+// metadata-rewrite-host --blocks-to-jpeg SRC OUT: writes MetadataRewriteCorpus.BlocksToJpeg of SRC's ToBlocks() to OUT.
+switch (args)
 {
-    Console.Error.WriteLine("usage: metadata-rewrite-host --rewrite SRC OUT EDIT.json [--replace-unreadable]");
-    return 2;
-}
-
-string temporary = outputPath + ".partial";
-try
-{
-    MetadataEdit edit;
-    using (var document = JsonDocument.Parse(File.ReadAllBytes(editPath)))
-    {
-        edit = EditParser.Parse(document.RootElement);
-    }
-
-    MetadataWriteResult result;
-    using (IByteSource source = ByteSource.FromFile(sourcePath))
-    using (var output = File.Create(temporary))
-    {
-        result = MetadataWriter.Rewrite(
-            source,
-            output,
-            edit,
-            new MetadataWriteOptions { ReplaceUnreadableBlocks = rest.Length == 1 }
-        );
-    }
-
-    File.Move(temporary, outputPath, overwrite: true);
-    Console.WriteLine(ResultJson.Write(result));
-    return 0;
-}
-#pragma warning disable CA1031 // Every failure is reported as the host's exit 1.
-catch (Exception e)
-#pragma warning restore CA1031
-{
-    File.Delete(temporary);
-    Console.WriteLine($"{e.GetType().FullName}: {e.Message}");
-    return 1;
-}
-
-internal static class EditParser
-{
-    public static MetadataEdit Parse(JsonElement root)
-    {
-        var edit = new MetadataEdit();
-        foreach (var op in root.GetProperty("ops").EnumerateArray())
+    case ["--rewrite", var sourcePath, var outputPath, var editPath, .. var rest] when rest is [] or ["--replace-unreadable"]:
+        return Rewrite(sourcePath, outputPath, editPath, rest.Length == 1);
+    case ["--cases", var directory]:
+        foreach (MetadataRewriteCase row in MetadataRewriteCorpus.Load(Path.Combine(directory, "encode.json")))
         {
-            string name = op.GetProperty("op").GetString()!;
-            JsonElement[] a = op.TryGetProperty("args", out var list) ? [.. list.EnumerateArray()] : [];
-            _ = name switch
+            string root = Path.GetDirectoryName(Path.GetFullPath(directory))!;
+            byte[] output = MetadataRewriteCorpus.Run(row, Path.Combine(root, row.Source)).Output;
+            Console.WriteLine($"{row.Id} {MetadataRewriteCorpus.Hash(output, row.HashMode)}");
+        }
+
+        return 0;
+    case ["--blocks-to-jpeg", var sourcePath, var outputPath]:
+        return Guarded(
+            outputPath,
+            temporary =>
             {
-                "SetExifEntry" => edit.SetExifEntry(
-                    Enum.Parse<ExifIfdKind>(a[0].GetString()!),
-                    a[1].GetUInt16(),
-                    a[2].GetUInt16(),
-                    a[3].GetUInt32(),
-                    Hex(a[4])
-                ),
-                "RemoveExifEntry" => edit.RemoveExifEntry(Enum.Parse<ExifIfdKind>(a[0].GetString()!), a[1].GetUInt16()),
-                "SetXmpProperty" => edit.SetXmpProperty(a[0].GetString()!, a[1].GetString()!, Xmp(a[2])),
-                "RemoveXmpProperty" => edit.RemoveXmpProperty(a[0].GetString()!, a[1].GetString()!),
-                "SetXmpPacket" => edit.SetXmpPacket(Hex(a[0])),
-                "SetIptc" => edit.SetIptc(a[0].GetByte(), a[1].GetByte(), Strings(a[2])),
-                "RemoveIptc" => edit.RemoveIptc(a[0].GetByte(), a[1].GetByte()),
-                "SetIccProfile" => edit.SetIccProfile(Hex(a[0])),
-                "Remove" => edit.Remove(Enum.Parse<MetadataKinds>(a[0].GetString()!)),
-                "RemoveThumbnail" => edit.RemoveThumbnail(),
-                "SetThumbnail" => edit.SetThumbnail(Hex(a[0])),
-                "SetDescription" => edit.SetDescription(a[0].GetString()!),
-                "SetTitle" => edit.SetTitle(a[0].GetString()!),
-                "SetCreators" => edit.SetCreators(Strings(a[0])),
-                "SetCopyright" => edit.SetCopyright(a[0].GetString()!),
-                "SetKeywords" => edit.SetKeywords(Strings(a[0])),
-                "SetCaptureDate" => edit.SetCaptureDate(Date(a[0].GetString()!)),
-                "SetLocation" => edit.SetLocation(
-                    new MetadataLocation(a[0].GetString(), a[1].GetString(), a[2].GetString(), a[3].GetString())
-                ),
-                "SetGps" => edit.SetGps(
-                    a[0].GetDouble(),
-                    a[1].GetDouble(),
-                    a.Length > 2 && a[2].ValueKind != JsonValueKind.Null ? a[2].GetDouble() : null
-                ),
-                "RemoveGps" => edit.RemoveGps(),
-                "SetRating" => edit.SetRating(a[0].GetInt32()),
-                "SetOrientation" => edit.SetOrientation(a[0].GetInt32()),
-                _ => throw new ArgumentException($"Unknown edit operation '{name}'."),
-            };
+                using IByteSource source = ByteSource.FromFile(sourcePath);
+                File.WriteAllBytes(temporary, MetadataRewriteCorpus.BlocksToJpeg(MetadataReader.Read(source).ToBlocks()));
+                return "{}";
+            }
+        );
+    default:
+        Console.Error.WriteLine(
+            "usage: metadata-rewrite-host --rewrite SRC OUT EDIT.json [--replace-unreadable] | --cases DIR | --blocks-to-jpeg SRC OUT"
+        );
+        return 2;
+}
+
+static int Rewrite(string sourcePath, string outputPath, string editPath, bool replaceUnreadable) =>
+    Guarded(
+        outputPath,
+        temporary =>
+        {
+            MetadataEdit edit;
+            using (var document = JsonDocument.Parse(File.ReadAllBytes(editPath)))
+            {
+                edit = MetadataEditJson.Parse(document.RootElement);
+            }
+
+            using IByteSource source = ByteSource.FromFile(sourcePath);
+            using var output = File.Create(temporary);
+            return ResultJson.Write(
+                MetadataWriter.Rewrite(
+                    source,
+                    output,
+                    edit,
+                    new MetadataWriteOptions { ReplaceUnreadableBlocks = replaceUnreadable }
+                )
+            );
         }
+    );
 
-        return edit;
-    }
-
-    private static byte[] Hex(JsonElement value) => Convert.FromHexString(value.GetString()!);
-
-    private static string[] Strings(JsonElement value) => [.. value.EnumerateArray().Select(v => v.GetString()!)];
-
-    private static XmpProperty Xmp(JsonElement value)
+// Writes OUT through a temporary file: exit 0 prints write's JSON, exit 1 prints the failure and leaves no OUT.
+static int Guarded(string outputPath, Func<string, string> write)
+{
+    string temporary = outputPath + ".partial";
+    try
     {
-        if (value.ValueKind == JsonValueKind.String)
-        {
-            return XmpProperty.Simple(value.GetString()!);
-        }
-
-        var property = value.EnumerateObject().Single();
-        return property.Name switch
-        {
-            "simple" => XmpProperty.Simple(property.Value.GetString()!),
-            "uri" => XmpProperty.Uri(property.Value.GetString()!),
-            "langAlt" => XmpProperty.LangAlt(property.Value.GetString()!),
-            "bag" => XmpProperty.Array(XmpPropertyKind.Bag, [.. property.Value.EnumerateArray().Select(Xmp)]),
-            "seq" => XmpProperty.Array(XmpPropertyKind.Seq, [.. property.Value.EnumerateArray().Select(Xmp)]),
-            _ => throw new ArgumentException($"Unknown XMP property form '{property.Name}'."),
-        };
+        string json = write(temporary);
+        File.Move(temporary, outputPath, overwrite: true);
+        Console.WriteLine(json);
+        return 0;
     }
-
-    // An ISO 8601 date and time; a trailing Z or offset becomes the MetadataDateTime's offset.
-    private static MetadataDateTime Date(string text)
+#pragma warning disable CA1031 // Every failure is reported as the host's exit 1.
+    catch (Exception e)
+#pragma warning restore CA1031
     {
-        int time = text.IndexOf('T', StringComparison.Ordinal);
-        bool hasOffset = text.EndsWith('Z') || (time >= 0 && text.LastIndexOfAny(['+', '-']) > time);
-        if (hasOffset)
-        {
-            var value = DateTimeOffset.Parse(text, CultureInfo.InvariantCulture);
-            return new MetadataDateTime(value.DateTime, value.Offset);
-        }
-
-        return new MetadataDateTime(DateTime.Parse(text, CultureInfo.InvariantCulture), null);
+        File.Delete(temporary);
+        Console.WriteLine($"{e.GetType().FullName}: {e.Message}");
+        return 1;
     }
 }
 

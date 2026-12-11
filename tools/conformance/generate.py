@@ -149,6 +149,12 @@ FORMATS = {
     "icc": {"kind": "values", "generator": "icc_generate.py"},
     "resample": {"kind": "values", "generator": "resample_generate.py"},
     "metadata": {"kind": "values", "generator": "metadata_generate.py"},
+    # Values corpora: written whole by the generator and compared byte for byte, though the rewrite corpus's
+    # references are the module's judged outputs and the raw corpus's cases are fetched (materialize) rather than
+    # committed.
+    "metadata-rewrite": {"kind": "values", "generator": "metadata_generate.py", "arguments": ["--rewrite"]},
+    "metadata-raw": {"kind": "values", "generator": "metadata_generate.py", "arguments": ["--raw"],
+                     "materialize": ["--materialize-raw"]},
 }
 VALUES_TIMEOUT_SECONDS = 1800
 LFS_POINTER_PREFIX = b"version https://git-lfs.github.com/spec/v1"
@@ -345,6 +351,14 @@ def main(argv):
     spec = FORMATS[args.format]
     out_dir = args.out_dir if args.out_dir is not None else args.out_option
     values = spec.get("kind") == "values"
+    if values and args.materialize and "materialize" in spec:
+        try:
+            print(run([sys.executable, os.path.join(HERE, spec["generator"]), *spec["materialize"], args.materialize],
+                      timeout=VALUES_TIMEOUT_SECONDS).stdout, end="")
+        except GenerateError as error:
+            print(f"::error::{error}", file=sys.stderr)
+            return 1
+        return 0
     if values and args.materialize:
         print(f"generate.py: --materialize copies a generated suite; {args.format} is a values corpus, committed whole",
               file=sys.stderr)
@@ -352,7 +366,7 @@ def main(argv):
     if args.tools:
         if values:
             # metadata's generator runs the pinned ExifTool, a Perl script.
-            print("cc=gcc python3 curl git-lfs" + (" perl" if args.format == "metadata" else ""))
+            print("cc=gcc python3 curl git-lfs" + (" perl" if args.format.startswith("metadata") else ""))
         elif spec.get("build") == "libpng-apng":
             print("cc=gcc c++ python3 curl git-lfs patch")
         elif "pkg_config" not in spec and spec.get("build") in (
@@ -368,6 +382,10 @@ def main(argv):
         if values:
             corpus = os.path.relpath(os.path.join(DEFAULT_ROOT, args.format), REPO_ROOT).replace(os.sep, "/")
             paths = [f"{corpus}/cases/**", f"{corpus}/references/**"]
+            # The rewrite corpus edits the read corpus's files and its own derived sources.
+            if args.format == "metadata-rewrite":
+                read = os.path.relpath(os.path.join(DEFAULT_ROOT, "metadata"), REPO_ROOT).replace(os.sep, "/")
+                paths += [f"{corpus}/sources/**", f"{read}/cases/**"]
         # Only bmp's generator reads another corpus: its nested PNG and JPEG payloads.
         if args.format == "bmp":
             paths = run([sys.executable, os.path.join(HERE, "bmp_generate.py"), "--inputs"]).stdout.split()

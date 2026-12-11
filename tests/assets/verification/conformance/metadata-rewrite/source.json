@@ -1,0 +1,34 @@
+{
+  "note": "Derived sources built once and committed under sources/, pinned by SHA-256: a regeneration copies them. Every other source is a file of conformance/metadata.",
+  "exiftool": "13.67",
+  "sources": {
+    "avif-sequence.avif": {
+      "producer": "avifenc 1.4.2 of a three-frame 32x32 sequence",
+      "sha256": "40c8c3ef0e161f9eb2f9d65eb82f6b2e4fa0678e3f77b54e3ef57001b700a4ac"
+    },
+    "dng-gps.dng": {
+      "producer": "dng-trimmed.dng with GPS tags written by ExifTool 13.67",
+      "sha256": "0f1521e77e2702e94ec760277b54296be1d2357fbcae96965110244db37a3211"
+    },
+    "heic-gps.heic": {
+      "producer": "heic-full.heic with GPS tags written by ExifTool 13.67",
+      "sha256": "64818747b5bb02d6110248514f020dde1b201b5881129ef0a36fd54754ffa79c"
+    },
+    "jxl-lossless-box.jxl": {
+      "producer": "jxl-bare-lossless.jxl in a container",
+      "sha256": "e540db7ba68d86a5a6830d46d039e580051c7236c5fb72a2969273e37f7575bd"
+    },
+    "jxl-xyb-bare.jxl": {
+      "producer": "the codestream of jxl-box-xyb.jxl",
+      "sha256": "7c4b32ef64b12e743b7e9e23b5acf3bf63ec04e63e2d55441803e53f978160db"
+    },
+    "webp-vp8.webp": {
+      "producer": "Pillow 12.3.0, 32x32 gradient, simple VP8",
+      "sha256": "6b7703a329f01b423b506f56054b5462fe48218b75d9a213fd6bd9c275776456"
+    },
+    "webp-vp8l-alpha.webp": {
+      "producer": "Pillow 12.3.0, 32x32 gradient, simple VP8L",
+      "sha256": "dfd47cc38a0ca45cee96423e9d4055b0beb57cdd338c62ee90441490b81abca6"
+    }
+  }
+}

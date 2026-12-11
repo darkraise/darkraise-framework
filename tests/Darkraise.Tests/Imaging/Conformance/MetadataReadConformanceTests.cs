@@ -96,6 +96,12 @@ public sealed class MetadataReadConformanceTests
         MetadataReadCase row = Corpus.Value.Case(id);
         Apply(Corpus.Value.Availability(row.File));
         using IByteSource source = ByteSource.FromFile(MetadataCorpus.Path(row.File));
+        CheckRead(row, source);
+    }
+
+    // A read case against its source: the outcome, the warnings, every tag of ExifTool's reading and the properties.
+    internal static void CheckRead(MetadataReadCase row, IByteSource source)
+    {
         var options = Options(row);
 
         if (row.Exception is not null)
@@ -263,7 +269,7 @@ public sealed class MetadataReadConformanceTests
 
     // Properties against ExifTool's MWG composites (A9); orientation in HEIF, AVIF and JPEG XL comes from irot/imir and
     // the codestream header instead (A31, A34), so it is checked against the case's own orientation there.
-    private static void CheckProperties(MetadataReadCase row, MetadataProperties properties)
+    internal static void CheckProperties(MetadataReadCase row, MetadataProperties properties)
     {
         int? ownOrientation = row.Container switch
         {
@@ -612,7 +618,7 @@ public sealed class MetadataReadConformanceTests
             _ => value.GetString() ?? "",
         };
 
-    private static string Json(XmpProperty property) =>
+    internal static string Json(XmpProperty property) =>
         property.Kind switch
         {
             XmpPropertyKind.Bag or XmpPropertyKind.Seq => "[" + string.Join(",", property.Items.Select(Json)) + "]",
