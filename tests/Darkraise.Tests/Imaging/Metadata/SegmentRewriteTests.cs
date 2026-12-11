@@ -85,6 +85,22 @@ public sealed class SegmentRewriteTests
         Assert.Null(Read(output).Exif);
     }
 
+    // A zlib header with the preset-dictionary flag (78 7D) makes zlib raise ZLibException, not InvalidDataException;
+    // the raw profile is still only a damaged EXIF block (a metadata-read fuzz finding).
+    [Fact]
+    public void Png_raw_profile_needing_a_zlib_dictionary_is_a_damaged_block()
+    {
+        byte[] ztxt = [.. "Raw profile type exif\0\0"u8, 0x78, 0x7D, 0, 0, 0, 1, 0x4B, 0x04, 0x00];
+        byte[] source = PalettePng(("zTXt", ztxt));
+
+        MetadataSet set = Read(source);
+
+        Assert.Null(set.Exif);
+        MetadataWarning warning = Assert.Single(set.Warnings);
+        Assert.Equal(MetadataWarningKind.Exif, warning.Kind);
+        Assert.Equal(nameof(MalformedFileException), warning.ExceptionType);
+    }
+
     [Fact]
     public void Png_cicp_refuses_icc()
     {
