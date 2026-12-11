@@ -378,10 +378,11 @@ internal sealed record SqlOrdering(SqlExpression Expression, bool Descending);
 internal sealed record SqlProjection(SqlExpression Expression, string? Alias);
 
 /// <summary>One assignment of a bulk update's <c>SET</c> list.</summary>
-/// <param name="Column">The target's column written, named without its alias in the text.</param>
+/// <param name="Column">The target's column written, named in the text as the dialect's <c>SetColumn</c> writes it.</param>
 /// <param name="Value">The value written, over the target's alias and, in the keyed form, the derived table's.</param>
+/// <param name="Property">The property written, as <c>Type.Property</c>, which a refusal of the setter names.</param>
 [Experimental("DRDATA001")]
-internal sealed record SqlSetter(SqlColumn Column, SqlExpression Value);
+internal sealed record SqlSetter(SqlColumn Column, SqlExpression Value, string Property);
 
 /// <summary>One key column of a keyed bulk statement: the target's column and the derived table's column it equals.</summary>
 /// <param name="Target">The target's key column.</param>

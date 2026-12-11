@@ -211,12 +211,16 @@ internal sealed class MySqlSqlDialect : SqlDialect
             : throw new ArgumentException("A MySQL collation name has only letters, digits and underscores.", nameof(collation));
 
     /// <inheritdoc/>
-    /// <remarks>The direct form keeps the setters' order; the keyed form is not translated yet.</remarks>
     public override IReadOnlyList<SqlSetter> OrderSetters(UpdateExpression update, bool keyed)
     {
         ArgumentNullException.ThrowIfNull(update);
-        return keyed ? throw Unsupported("keyed bulk updates") : update.Setters;
+        return MySqlSetterOrder.Order(update, keyed);
     }
+
+    /// <inheritdoc/>
+    // A multi-table UPDATE names the target's column with its alias, so that no column of the derived table matches it.
+    protected override string SetColumn(string alias, string column, bool keyed) =>
+        keyed ? alias + "." + Quote(column) : Quote(column);
 
     /// <inheritdoc/>
     protected override string StringFunction(SqlStringOperation operation, IReadOnlyList<string> arguments) =>
@@ -278,12 +282,25 @@ internal sealed class MySqlSqlDialect : SqlDialect
     protected override string SetOperand(string select) => "(" + select + ")";
 
     /// <inheritdoc/>
-    protected override string KeyedUpdate(string target, string set, string source, string alias, string keys) =>
-        throw Unsupported("keyed bulk updates");
+    protected override bool KeyedSourceBeforeSet => true;
 
     /// <inheritdoc/>
+    protected override string KeyedUpdate(string target, string set, string source, string alias, string keys) =>
+        "UPDATE " + target + " INNER JOIN (" + source + ") AS " + alias + " ON " + keys + " SET " + set;
+
+    /// <inheritdoc/>
+    // A multi-table DELETE names the table it deletes from by its alias: the text after target's last " AS ".
     protected override string KeyedDelete(string target, string source, string alias, string keys) =>
-        throw Unsupported("keyed bulk deletes");
+        "DELETE "
+        + target[(target.LastIndexOf(" AS ", StringComparison.Ordinal) + 4)..]
+        + " FROM "
+        + target
+        + " INNER JOIN ("
+        + source
+        + ") AS "
+        + alias
+        + " ON "
+        + keys;
 
     /// <inheritdoc/>
     public override bool SupportsSavepoints => true;
@@ -296,6 +313,4 @@ internal sealed class MySqlSqlDialect : SqlDialect
 
     /// <inheritdoc/>
     public override string ReleaseSavepoint(string identifier) => "RELEASE SAVEPOINT " + identifier;
-
-    private static NotSupportedException Unsupported(string form) => new($"The MySQL provider does not translate {form} yet.");
 }

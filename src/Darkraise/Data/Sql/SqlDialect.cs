@@ -88,7 +88,7 @@ internal abstract class SqlDialect
     /// <summary>
     /// The text of a keyed update: the rows of <paramref name="target"/> whose key is a row of the derived table.
     /// </summary>
-    /// <param name="target">The table and its alias.</param>
+    /// <param name="target">The table and its quoted alias, written <c>&lt;table&gt; AS &lt;alias&gt;</c>.</param>
     /// <param name="set">The <c>SET</c> list.</param>
     /// <param name="source">The derived table's select.</param>
     /// <param name="alias">The derived table's quoted alias.</param>
@@ -98,11 +98,20 @@ internal abstract class SqlDialect
     /// <summary>
     /// The text of a keyed delete: the rows of <paramref name="target"/> whose key is a row of the derived table.
     /// </summary>
-    /// <param name="target">The table and its alias.</param>
+    /// <param name="target">The table and its quoted alias, written <c>&lt;table&gt; AS &lt;alias&gt;</c>.</param>
     /// <param name="source">The derived table's select.</param>
     /// <param name="alias">The derived table's quoted alias.</param>
     /// <param name="keys">The conditions that equate the target's key with the derived table's.</param>
     protected abstract string KeyedDelete(string target, string source, string alias, string keys);
+
+    /// <summary>Whether <see cref="KeyedUpdate"/> writes the derived table before the <c>SET</c> list.</summary>
+    protected virtual bool KeyedSourceBeforeSet => false;
+
+    /// <summary>The column a bulk update's <c>SET</c> item assigns: its quoted name, which PostgreSQL requires.</summary>
+    /// <param name="alias">The target's quoted alias.</param>
+    /// <param name="column">The column's name.</param>
+    /// <param name="keyed">Whether the update is keyed.</param>
+    protected virtual string SetColumn(string alias, string column, bool keyed) => Quote(column);
 
     /// <summary>How placeholders are numbered: one per distinct parameter, or one per occurrence.</summary>
     public abstract SqlPlaceholderMode PlaceholderMode { get; }
@@ -629,20 +638,22 @@ internal abstract class SqlDialect
                 throw new InvalidOperationException("A bulk update sets at least one column.");
 
             string target = Target(update.Table, update.Alias);
+            // Placeholders are numbered as they are generated, so the parts are generated in the order of the text.
+            string? source = keyed && dialect.KeyedSourceBeforeSet ? Select(update.Source!, outermost: false) : null;
             var set = new StringBuilder();
             IReadOnlyList<SqlSetter> setters = dialect.OrderSetters(update, keyed);
             for (int i = 0; i < setters.Count; i++)
             {
                 SqlSetter setter = setters[i];
                 set.Append(i == 0 ? "" : ", ")
-                    .Append(dialect.Quote(setter.Column.Name))
+                    .Append(dialect.SetColumn(dialect.Quote(update.Alias), setter.Column.Name, keyed))
                     .Append(" = ")
                     .Append(Operand(setter.Value, SqlOperatorKind.None));
             }
 
             if (keyed)
             {
-                string source = Select(update.Source!, outermost: false);
+                source ??= Select(update.Source!, outermost: false);
                 string alias = dialect.Quote(update.SourceAlias!);
                 return dialect.KeyedUpdate(
                     target,

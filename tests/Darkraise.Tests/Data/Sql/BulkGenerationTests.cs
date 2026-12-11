@@ -23,7 +23,11 @@ public sealed class BulkGenerationTests
     [Fact]
     public void Direct_forms()
     {
-        var update = new UpdateExpression(Accounts, "a", [new(Balance, Multiply(Ref("a", Balance), Rate)), new(Note, Text)])
+        var update = new UpdateExpression(
+            Accounts,
+            "a",
+            [new(Balance, Multiply(Ref("a", Balance), Rate), "Account.Balance"), new(Note, Text, "Account.Note")]
+        )
         {
             Predicate = Equal(Ref("a", new SqlColumn("Status", "integer", ScalarKind.Int32)), Status),
         };
@@ -44,7 +48,7 @@ public sealed class BulkGenerationTests
         var cast = new UpdateExpression(
             new SqlTable("app", "Accounts"),
             "a",
-            [new(new SqlColumn("Payload", "jsonb", ScalarKind.String), json)]
+            [new(new SqlColumn("Payload", "jsonb", ScalarKind.String), json, "Account.Payload")]
         )
         {
             Predicate = Equal(Ref("a", new SqlColumn("Code", "smallint", ScalarKind.Int32)), code),
@@ -93,7 +97,13 @@ public sealed class BulkGenerationTests
         var update = new UpdateExpression(
             Accounts,
             "u",
-            [new(Balance, Multiply(Ref("u", Balance), new SqlColumnRef("s", "v0", ScalarKind.Decimal, "numeric", true)))]
+            [
+                new(
+                    Balance,
+                    Multiply(Ref("u", Balance), new SqlColumnRef("s", "v0", ScalarKind.Decimal, "numeric", true)),
+                    "Account.Balance"
+                ),
+            ]
         )
         {
             Source = rates,
@@ -121,7 +131,7 @@ public sealed class BulkGenerationTests
             [new(Ref("a", Id), "k0")]
         );
         GeneratedQuery numbered = PostgresSqlDialect.Instance.Generate(
-            new UpdateExpression(Accounts, "u", [new(Balance, Multiply(Ref("u", Balance), Rate))])
+            new UpdateExpression(Accounts, "u", [new(Balance, Multiply(Ref("u", Balance), Rate), "Account.Balance")])
             {
                 Source = paged,
                 SourceAlias = "s",
@@ -212,7 +222,7 @@ public sealed class BulkGenerationTests
         var update = new UpdateExpression(
             Accounts,
             "u",
-            [new(Note, new SqlColumnRef("s", "v0", ScalarKind.String, "text", false))]
+            [new(Note, new SqlColumnRef("s", "v0", ScalarKind.String, "text", false), "Account.Note")]
         )
         {
             Source = versions,
@@ -258,7 +268,7 @@ public sealed class BulkGenerationTests
         foreach (DeleteExpression delete in malformed)
         {
             Assert.Throws<InvalidOperationException>(() => PostgresSqlDialect.Instance.Generate(delete));
-            var update = new UpdateExpression(delete.Table, delete.Alias, [new(Note, Text)])
+            var update = new UpdateExpression(delete.Table, delete.Alias, [new(Note, Text, "Account.Note")])
             {
                 Predicate = delete.Predicate,
                 Source = delete.Source,
