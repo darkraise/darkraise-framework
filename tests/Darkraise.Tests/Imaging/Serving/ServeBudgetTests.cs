@@ -8,9 +8,9 @@ using Darkraise.Imaging.Resampling;
 using Darkraise.Imaging.Serving;
 using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Testing.Memory;
-using RectI = Darkraise.Imaging.Primitives.RectI;
 using Darkraise.IO;
 using Xunit;
+using RectI = Darkraise.Imaging.Primitives.RectI;
 
 namespace Darkraise.Imaging.Tests.Serving;
 
@@ -134,8 +134,20 @@ public sealed class ServeBudgetTests
 
         var error = Assert.Throws<ImageLimitExceededException>(() => ImageServer.Serve(source, request, codec.Registry()));
 
-        Assert.Equal(FakeCodec.RefusalMessage, error.Message);
+        Assert.Equal(FakeCodec.Refusal(1024), error.Message);
         Assert.Equal(1024, codec.SeenDecompressedBytes);
+    }
+
+    [Fact]
+    public void A_refusal_of_another_cap_keeps_its_message_under_the_lowered_limit()
+    {
+        var codec = new FakeCodec(1000, 800) { Need = long.MaxValue, RefuseOtherCap = true };
+        using IByteSource source = FakeCodec.Source();
+        var request = new ServeRequest { Outputs = [WebP(256)], MemoryBudget = 64L * 1024 * 1024 };
+
+        var error = Assert.Throws<ImageLimitExceededException>(() => ImageServer.Serve(source, request, codec.Registry()));
+
+        Assert.Equal(FakeCodec.FramesMessage, error.Message);
     }
 
     [Fact]
@@ -261,10 +273,13 @@ public sealed class ServeBudgetTests
 
     private sealed class FakeCodec(int width, int height) : IImageCodec
     {
-        public const string RefusalMessage = "The fake decoder needs more than its limit.";
+        public static string Refusal(long limit) => $"The fake decoder needs more bytes; the limit is {limit}.";
+
+        public const string FramesMessage = "The fake file has more frames than the limit of 10000.";
         private static readonly byte[] Header = "FAKE"u8.ToArray();
 
         public long Need { get; init; }
+        public bool RefuseOtherCap { get; init; }
         public int Identifies { get; private set; }
         public int Decodes { get; private set; }
         public long SeenDecompressedBytes { get; private set; }
@@ -298,8 +313,13 @@ public sealed class ServeBudgetTests
         {
             Decodes++;
             SeenDecompressedBytes = request.Limits.MaxDecompressedBytes;
+            if (RefuseOtherCap)
+                throw new ImageLimitExceededException(FramesMessage);
             if (request.Limits.MaxDecompressedBytes < Need)
-                throw new ImageLimitExceededException(RefusalMessage);
+            {
+                // As the engine's codecs word it: the need, then the limit it was checked against.
+                throw new ImageLimitExceededException(Refusal(request.Limits.MaxDecompressedBytes));
+            }
             return Info();
         }
 
