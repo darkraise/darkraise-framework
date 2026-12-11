@@ -3404,7 +3404,10 @@ public sealed partial class GifCodecQaAcceptanceTests
         string? before = GitQa.TryShow(parents.Length == 2 ? parents[1] : GifQa.BaseSha, "tests/Darkraise.Benchmarks/rows.json");
         string? atEnd = GitQa.TryShow(GifQa.EndSha, "tests/Darkraise.Benchmarks/rows.json");
         if (before is null || atEnd is null)
+        {
+            Assert.Skip("the epic's revisions are not in this clone");
             return;
+        }
         using JsonDocument old = JsonDocument.Parse(before);
         using JsonDocument end = JsonDocument.Parse(atEnd);
         JsonElement endRows = end.RootElement.GetProperty("rows");
