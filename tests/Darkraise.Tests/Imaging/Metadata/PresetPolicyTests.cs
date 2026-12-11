@@ -71,6 +71,33 @@ public sealed class PresetPolicyTests
         }
     }
 
+    [Fact]
+    public void A_preset_naming_an_unknown_policy_is_skipped_and_the_rest_load()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), $"darkraise-preset-policy-{Guid.NewGuid():N}");
+        string path = Path.Combine(dir, "export-presets.json");
+        try
+        {
+            Directory.CreateDirectory(dir);
+            File.WriteAllText(
+                path,
+                OlderFile.Replace("\"metadata\":\"StripAll\"", "\"metadata\":\"Watermark\"", StringComparison.Ordinal)
+            );
+
+            ExportPreset only = Assert.Single(new ExportPresetStore(path).Load());
+
+            Assert.Equal("Keep", only.Name);
+            Assert.Equal(MetadataPolicy.Preserve, only.Settings.Metadata);
+        }
+        finally
+        {
+            if (Directory.Exists(dir))
+            {
+                Directory.Delete(dir, recursive: true);
+            }
+        }
+    }
+
     private static ExportPreset Preset(string name, MetadataPolicy policy) =>
         new(
             name,
