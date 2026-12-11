@@ -6,14 +6,24 @@ Exit 0 when nothing rose, 1 when something rose, 2 on a refusal (absent or malfo
 """
 
 import argparse
+import datetime
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
 
 NATIVE = "tests/Darkraise.Tests/Portability/win32ui-native-references.json"
 BUDGETS = "tests/Darkraise.Win32UI.Scenes/budgets.json"
+RULINGS = "tools/gates/ratchet-rulings.txt"
+RULE_FILES = (
+    "tests/Darkraise.Tests/Portability/Win32UINativeReferences.cs",
+    "tests/Darkraise.Tests/Portability/Win32UINativeReferenceTests.cs",
+    "tests/Darkraise.Tests/Portability/NativeReferenceBaseline.cs",
+)
+RULING_FIELDS = {"native": 5, "ceiling": 8, "goal": 7}
+DATE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
 KIND_ORDER = {"native": 0, "ceiling": 1, "goal": 2}
 
 
@@ -221,17 +231,19 @@ def resolve_mode(repo, args):
 
 
 def collect(repo, args):
-    """The notes, the rises and the held verdict's text, or raise GateError."""
+    """The notes, the rises, the rulings and the held verdict's text, or raise GateError."""
     mode, base, head = resolve_mode(repo, args)
     for path in (NATIVE, BUDGETS):
         if not exists_at(repo, head, path):
             raise GateError(f"{path} is absent at HEAD")
+    rulings = read_rulings(repo)
     notes = set()
     rises = []
     if mode == "base":
         for path in (NATIVE, BUDGETS):
             rises += compare(path, read_at(repo, base, path), read_at(repo, head, path), None, notes)
-        return notes, rises, f"base {base[:7]}", {}
+        notes |= rule_notes(repo, base)
+        return notes, rises, rulings, f"base {base[:7]}", {}
     order = {sha: i for i, sha in enumerate(reversed(git(repo, "rev-list", "--first-parent", "HEAD").split()))}
     steps = []
     for path in (NATIVE, BUDGETS):
@@ -242,7 +254,85 @@ def collect(repo, args):
             older = read_at(repo, parents[0], path) if parents else None
             rises += compare(path, older, read_at(repo, commit, path), commit, notes)
     oldest = min(steps, key=lambda sha: order.get(sha, -1))
-    return notes, rises, f"{len(steps)} versions since {oldest[:7]}", order
+    return notes, rises, rulings, f"{len(steps)} versions since {oldest[:7]}", order
+
+
+def ruling_value(kind, text):
+    if text == "none" and kind != "native":
+        return None
+    try:
+        value = float(text)
+    except ValueError:
+        raise ValueError(f"value {text} is not a number" + ("" if kind == "native" else " or none")) from None
+    if value != value or value in (float("inf"), float("-inf")):
+        raise ValueError(f"value {text} is not a number")
+    return value
+
+
+def parse_ruling(line):
+    """((kind, subject), value, date) for one rulings line, or raise ValueError with the reason."""
+    kind = line.split("\t", 1)[0]
+    if kind not in RULING_FIELDS:
+        raise ValueError(f"unknown kind {kind}")
+    count = RULING_FIELDS[kind]
+    fields = line.split("\t", count - 1)
+    if len(fields) != count:
+        raise ValueError(f"{kind} needs {count} tab-separated fields, found {len(fields)}")
+    subject = tuple(fields[1 : count - 3])
+    value_text, date, words = fields[count - 3 :]
+    if any(not part for part in subject):
+        raise ValueError("an empty subject field")
+    value = ruling_value(kind, value_text)
+    if not DATE.match(date):
+        raise ValueError(f"date {date} is not YYYY-MM-DD")
+    try:
+        datetime.date.fromisoformat(date)
+    except ValueError:
+        raise ValueError(f"date {date} is not a calendar date") from None
+    if not words.strip():
+        raise ValueError("the owner's words are empty")
+    return (kind, subject), value, date
+
+
+def read_rulings(repo):
+    """{(kind, subject): [(value, date), ...]} from the rulings file at HEAD; empty when it is absent there."""
+    if not exists_at(repo, "HEAD", RULINGS):
+        return {}
+    rulings = {}
+    for number, line in enumerate(git(repo, "show", f"HEAD:{RULINGS}").split("\n"), 1):
+        line = line.rstrip("\r")
+        if not line.strip() or line.startswith("#"):
+            continue
+        try:
+            key, value, date = parse_ruling(line)
+        except ValueError as error:
+            raise GateError(f"{RULINGS} line {number}: {error}") from None
+        rulings.setdefault(key, []).append((value, date))
+    return rulings
+
+
+def ruling_date(rise, rulings):
+    """The date of the ruling that covers the rise, or None."""
+    for value, date in rulings.get((rise.kind, rise.subject), []):
+        if value == rise.newer:
+            return date
+    return None
+
+
+def rule_notes(repo, base):
+    notes = set()
+    for path in RULE_FILES:
+        result = subprocess.run(
+            ["git", "-C", str(repo), "diff", "--quiet", base, "HEAD", "--", path],
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+        if result.returncode == 1:
+            notes.add(f"note: counting rules changed: {path}")
+        elif result.returncode != 0:
+            raise GateError(f"git diff --quiet {base} HEAD -- {path}: {result.stderr.strip()}")
+    return notes
 
 
 def sort_rises(rises, order):
@@ -258,17 +348,22 @@ def main(argv):
     args = parser.parse_args(argv)
     repo = Path(args.repo).resolve()
     try:
-        notes, rises, held, order = collect(repo, args)
+        notes, rises, rulings, held, order = collect(repo, args)
     except GateError as error:
         print(f"ratchet_held: {error}", file=sys.stderr)
         return 2
     for note in sorted(notes):
         print(note)
-    rises = sort_rises(rises, order)
-    for rise in rises:
-        print(f"raised: {rise.text()}")
-    if rises:
-        print(f"ratchet: raised {len(rises)}")
+    uncovered = 0
+    for rise in sort_rises(rises, order):
+        date = ruling_date(rise, rulings)
+        if date:
+            print(f"ruled: {rise.text()} ({date})")
+        else:
+            print(f"raised: {rise.text()}")
+            uncovered += 1
+    if uncovered:
+        print(f"ratchet: raised {uncovered}")
         return 1
     print(f"ratchet: held ({held})")
     return 0

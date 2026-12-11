@@ -11,6 +11,8 @@ ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "tools" / "gates" / "ratchet_held.py"
 NATIVE = "tests/Darkraise.Tests/Portability/win32ui-native-references.json"
 BUDGETS = "tests/Darkraise.Win32UI.Scenes/budgets.json"
+RULINGS = "tools/gates/ratchet-rulings.txt"
+RULE_FILE = "tests/Darkraise.Tests/Portability/Win32UINativeReferences.cs"
 
 NATIVE_BASE = {"schemaVersion": 1, "files": {"A.cs": {"pinvoke": 2, "constant": 1}}}
 BUDGETS_BASE = {
@@ -60,7 +62,15 @@ class Repo:
             raise AssertionError(f"git {args} failed: {result.stderr}")
         return result.stdout.strip()
 
-    def commit(self, native_doc=None, budgets_doc=None, message="change"):
+    def write(self, rel, text):
+        target = self.path / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text, encoding="utf-8")
+
+    def commit(self, native_doc=None, budgets_doc=None, message="change", files=None):
+        for rel, text in (files or {}).items():
+            self.write(rel, text)
+            self.git("add", rel)
         for rel, doc in ((NATIVE, native_doc), (BUDGETS, budgets_doc)):
             target = self.path / rel
             if doc is ABSENT:
@@ -87,7 +97,7 @@ def run(repo, *args, gates_base=None):
     )
 
 
-class RatchetHeldTests(unittest.TestCase):
+class RepoCase(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self._tmp.cleanup)
@@ -110,6 +120,8 @@ class RatchetHeldTests(unittest.TestCase):
     def raised(self, result):
         return [line for line in self.lines(result) if line.startswith("raised:")]
 
+
+class RatchetHeldTests(RepoCase):
     def test_lower_or_equal_is_held(self):
         repo, base = self.base_repo()
         doc = budgets()
@@ -325,6 +337,132 @@ class RatchetHeldTests(unittest.TestCase):
         result = run(repo, "--base", base)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(self.lines(result)[-1], f"ratchet: held (base {base[:7]})")
+
+
+class RatchetRulingsTests(RepoCase):
+    def ruled(self, result):
+        return [line for line in self.lines(result) if line.startswith("ruled:")]
+
+    def test_ruling_covers_a_rise(self):
+        def ceiling(doc):
+            doc["machines"]["hosted"]["processors"]["P 1"]["ceilings"]["s"]["frame"] = 6.0
+
+        def goal(doc):
+            del doc["machines"]["hosted"]["goals"]["s"]
+
+        cases = [
+            (
+                "native\tpinvoke\t3\t2026-12-11\tOwner: allowed\n",
+                native(pinvoke=3),
+                None,
+                "ruled: native pinvoke 2 -> 3 (2026-12-11)",
+            ),
+            (
+                "ceiling\thosted\tP 1\ts\tframe\t6\t2026-12-11\tok\n",
+                None,
+                ceiling,
+                'ruled: ceiling hosted "P 1" s frame 5.0 -> 6.0 (2026-12-11)',
+            ),
+            (
+                "goal\thosted\ts\tframe\tnone\t2026-12-11\tok\n",
+                None,
+                goal,
+                "ruled: goal hosted s frame 16.7 -> none (2026-12-11)",
+            ),
+        ]
+        for ruling, native_doc, change, expected in cases:
+            with self.subTest(expected=expected):
+                repo, base = self.base_repo()
+                doc = None
+                if change is not None:
+                    doc = budgets()
+                    change(doc)
+                repo.commit(native_doc, doc, files={RULINGS: ruling})
+                result = run(repo, "--base", base)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertEqual(self.ruled(result), [expected])
+                self.assertEqual(self.raised(result), [])
+                self.assertEqual(self.lines(result)[-1], f"ratchet: held (base {base[:7]})")
+
+    def test_ruling_with_another_value_does_not_cover(self):
+        repo, base = self.base_repo()
+        repo.commit(native(pinvoke=3), files={RULINGS: "native\tpinvoke\t4\t2026-12-11\tok\n"})
+        result = run(repo, "--base", base)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertEqual(self.raised(result), ["raised: native pinvoke 2 -> 3"])
+        self.assertEqual(self.ruled(result), [])
+
+    def test_ruling_under_all(self):
+        repo = self.new_repo()
+        repo.commit(native(), budgets(), "c1")
+        repo.commit(native(pinvoke=1), message="c2")
+        c3 = repo.commit(
+            native(pinvoke=2), message="c3", files={RULINGS: "native\tpinvoke\t2\t2026-12-11\tOwner: fine\n"}
+        )
+        result = run(repo, "--all")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.ruled(result), [f"ruled: native pinvoke 1 -> 2 at {c3[:7]} (2026-12-11)"])
+        self.assertTrue(self.lines(result)[-1].startswith("ratchet: held ("), result.stdout)
+
+    def test_comments_blank_and_absent_file(self):
+        for files in ({RULINGS: "# a comment\n\n#native\tpinvoke\t3\t2026-12-11\tno\n"}, None):
+            with self.subTest(files=files):
+                repo, base = self.base_repo()
+                repo.commit(native(pinvoke=3), files=files)
+                result = run(repo, "--base", base)
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertEqual(self.raised(result), ["raised: native pinvoke 2 -> 3"])
+
+    def test_malformed_rulings(self):
+        cases = [
+            ("three fields", "native\tpinvoke\t3"),
+            ("unknown kind", "width\tpinvoke\t3\t2026-12-11\tok"),
+            ("day first date", "native\tpinvoke\t3\t11-12-2026\tok"),
+            ("basic date", "native\tpinvoke\t3\t20261211\tok"),
+            ("value not a number", "native\tpinvoke\tabc\t2026-12-11\tok"),
+            ("native value none", "native\tpinvoke\tnone\t2026-12-11\tok"),
+            ("empty words", "native\tpinvoke\t3\t2026-12-11\t"),
+        ]
+        for name, line in cases:
+            with self.subTest(case=name):
+                repo, base = self.base_repo()
+                repo.commit(native(pinvoke=3), files={RULINGS: f"# header\n{line}\n"})
+                result = run(repo, "--base", base)
+                self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+                err = result.stderr.strip().splitlines()
+                self.assertEqual(len(err), 1, result.stderr)
+                prefix = f"ratchet_held: {RULINGS} line 2: "
+                self.assertTrue(err[0].startswith(prefix) and len(err[0]) > len(prefix), err[0])
+                self.assertFalse(any(line.startswith("ratchet:") for line in self.lines(result)), result.stdout)
+
+    def test_counting_rules_note(self):
+        note = f"note: counting rules changed: {RULE_FILE}"
+        for native_doc, code in ((None, 0), (native(pinvoke=3), 1)):
+            with self.subTest(code=code):
+                repo = self.new_repo()
+                base = repo.commit(native(), budgets(), "base", files={RULE_FILE: "class A {}\n"})
+                repo.commit(native_doc, files={RULE_FILE: "class A { int b; }\n"})
+                result = run(repo, "--base", base)
+                self.assertEqual(result.returncode, code, result.stdout + result.stderr)
+                self.assertIn(note, self.lines(result))
+                self.assertLess(self.lines(result).index(note), len(self.lines(result)) - 1)
+                every = run(repo, "--all")
+                self.assertEqual(every.returncode, code, every.stdout + every.stderr)
+                self.assertFalse(any(line.startswith("note: counting rules changed") for line in self.lines(every)))
+
+    def test_uncommitted_ruling_does_not_cover(self):
+        repo, base = self.base_repo()
+        repo.commit(native(pinvoke=3))
+        repo.write(RULINGS, "native\tpinvoke\t3\t2026-12-11\tOwner: allowed\n")
+        result = run(repo, "--base", base)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertEqual(self.raised(result), ["raised: native pinvoke 2 -> 3"])
+
+    def test_committed_rulings_file_has_no_ruling(self):
+        path = ROOT / RULINGS
+        self.assertTrue(path.is_file(), path)
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            self.assertTrue(line.strip() == "" or line.startswith("#"), f"line {number}: {line}")
 
 
 if __name__ == "__main__":
