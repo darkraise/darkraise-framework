@@ -54,6 +54,18 @@ Every clarifying question and approach choice, with the owner's answer (2026-12-
     dav1d/libavif (Recommended)"**: Serving's output equals composing the modules by hand, byte for byte; every AVIF
     the encoder writes decodes with libavif (dav1d) bit-exactly to the encoder's own reconstruction and meets a
     quality floor. Unlike the JPEG and WebP encoders, the AV1 encoder is not compared to libaom byte for byte.
+14. **Encoder push paths** (Fable round 1, undecided). Asked whether Decision 3's "no codec change" also forbids the
+    frame-by-frame push encode paths in the WebP, PNG and GIF encoders. Answer: **"Permitted (Recommended)"**:
+    Decision 3 is about decoders and their limit accounting; the push paths are added as section 3 step 7 states.
+15. **A8's measure** (Fable round 1, undecided). Asked whether A8 may add hooks in `Codecs/CodecBuffers.cs` or
+    `IO/AllocationHook.cs`. Answer: **"No hook edits (Recommended)"**: neither file changes; the test process watches
+    pool rentals through `ArrayPoolEventSource` and live managed bytes, as section 4 states.
+
+Early CI: none
+
+Finish: keep
+
+Worktree: in-place
 
 ## 1. Scope
 
@@ -136,7 +148,8 @@ public sealed record ServedImage(
 `ColorRgba` is the existing `Darkraise.Imaging.Primitives` record. Request validation throws `ArgumentException` (no output, more than 16, a size below 1, a budget below
 1 MiB, `Animate` for a format whose codec lacks `MultiFrameEncode`, a format with no encoding codec, an `Encoder` record
 of another format's type, an `Encoder` whose `Metadata` is set, since Serving writes the metadata, a `Profile` that is
-not an RGB display profile, `Animate` to ICO or CUR) before the source is read.
+not an RGB display profile, `Animate` to ICO or CUR, `Animate` to PNG with `PngEncoderOptions.ColorType` or
+`BitDepth` set, since the push path cannot check a form over every frame) before the source is read.
 
 ```csharp
 namespace Darkraise.Imaging.Codecs.Avif;
@@ -214,8 +227,15 @@ One `Serve` call runs these steps on the calling thread; no step starts a thread
    AVIF) implement, so each frame's target buffer is released as soon as it is encoded; an animated output to a
    third-party codec with no push interface, or to GIF in `GifPaletteMode.Global`, buffers its frames and reserves
    them. Per format: WebP pushes each frame as its pull path writes it; PNG writes the buffer's own format with no
-   reduction across frames and patches the `acTL` frame count at finish; GIF pushes in `Local` mode; AVIF decides its
-   alpha track from the pixel format, not the content. A push encoder's fault is wrapped as `CodecFaultException`
+   reduction across frames, keeps a copy of the previous frame (reserved, section 4) so that each later frame is
+   written as its changed region exactly as `codecs.Encode` crops it, and patches the `acTL` frame count at finish;
+   GIF pushes in `Local` mode; AVIF decides its alpha track from the pixel format, not the content. Serving begins a
+   push encoder when frame 1 begins, adding frame 0 from the target buffer before frame 1 is written into it; an
+   animated output that ends with one kept frame (a one-frame source, or `MaxOutputFrames` 1) is encoded as a still
+   through `codecs.Encode`. `add frame` reports the encoded bytes the encoder retains (WebP and AVIF hold their
+   encoded frames until finish, since their containers put the frame index first; PNG and GIF write as they go);
+   Serving checks the running sum of retained and written bytes against the output's cap after each frame, and finish
+   releases each held frame as it writes it, so an output's peak is its cap plus one encoded frame. A push encoder's fault is wrapped as `CodecFaultException`
    with its format id, as `CodecRegistry.Encode` wraps a pull encoder's. The encoder options are the
    caller's `Encoder` (or the format's defaults) with, through `with`, the output's metadata and loop count
    (`ServeOutput.LoopCount ?? the source's`), and the source's loop count and frame delays are clamped to the output
@@ -250,33 +270,60 @@ return are outside it (the README says so). Every count is the size actually all
 existing `PixelBuffer.Wrap` over `CodecBuffers.Allocate`. Serving computes its reservation before decoding:
 
 - per output: the target buffer (target width × height × the working format's bytes per pixel, section 3 step 7);
-  for an animated output to a push encoder one frame buffer, else `min(FrameCount ?? MaxOutputFrames,
+  for an animated output to a push encoder one frame buffer (PNG two: the previous frame's copy), else `min(FrameCount ?? MaxOutputFrames,
   MaxOutputFrames)` buffers; the conversion copy for the encode format (and the flattened copy when alpha is dropped);
   `ResamplingSink`'s bound (a new internal static `ResamplingSink.MemoryBound`); `ColorConvertingSink`'s bands and
   the colour transform's tables (a new internal bound); the encoder's working bytes; and the encoded output's cap;
 - per output, one copy of each kept metadata block; once, the blocks `Identify` and `Decode` each return;
 - the source's length, once, since a codec may copy it whole (JPEG does); `MaxInputBytes` stays the caller's;
-- a decoder allowance per codec (fixed bytes plus bytes per decoded row) and a fixed Serving term, each measured by
-  the plan's first task and kept in an internal table.
+- a decoder allowance per codec (fixed bytes plus a multiple of one decoded row's byte length, stored width × bytes
+  per pixel) and a fixed Serving term, each measured by the plan's first task and kept in an internal table.
 
-The encoder figures come from an internal per-format table (working bytes and encoded bytes, each per target pixel,
-for the first-party encoders), each pinned by a test that measures it on the serving corpus and on a noise image
-(A13). Each output encodes into a capped in-memory stream whose cap is its encoded-bytes reservation (bytes per pixel
-× target pixels × frames kept); passing the cap throws `ImageLimitExceededException` naming the output. A codec the
-table does not know gets 16 bytes per pixel for each figure, a stated guess (README).
+The encoder figures come from an internal table keyed by format and by the encoder options that move the bound
+(WebP and AVIF lossless, or lossy by quality band; JPEG by quality band and chroma subsampling; PNG and GIF per
+format), each row giving working bytes and encoded bytes per target pixel and pinned by a test that measures it at
+its own options on the serving corpus, on a noise image and, for the push encoders, on an animated case (A13). Each
+output encodes into a capped in-memory stream whose cap is its encoded-bytes reservation (the row's bytes per pixel
+× target pixels × frames kept), growing in fixed chunks up to the cap so that a growth never holds two copies; an
+animated WebP or AVIF output's retained frames count against the same cap from each `add frame` (section 3 step 7);
+passing the cap throws `ImageLimitExceededException` naming the output. A codec the table does not know gets 16 bytes
+per pixel for each figure, a stated guess (README). The AVIF encoder allocates its frame-sized buffers through
+`CodecBuffers` or `AllocationHook.Allocate<T>`. The PNG encoder's native zlib state is outside the budget (README).
+
+**Animated sources.** Decision 3 leaves the decoders as they are, and they charge kept frames cumulatively against
+the share for the whole decode: animated WebP the canvas plus every frame rectangle at 4 bytes per pixel, APNG each
+frame's inflated bytes, GIF one byte per frame-rectangle pixel. Their sum must fit the decoder's share, and a stop at
+`MaxOutputFrames` lowers it only where the decoder stops there, which the plan's first task records per decoder. A
+300-frame animated WebP or APNG of full 1024×576 frames charges about 710,000,000 bytes and is refused at the default
+256 MiB budget, whatever the reservation. The plan's first task records here and in the README the largest
+full-canvas animated case the default budget admits (source format, canvas, frame count, tier in pixels), from its
+measured figures; A12 serves that case.
 
 The decoder's share, `budget − reservation`, lowers `MaxDecompressedBytes`, so a source whose decoder needs more is
 refused by that codec before it allocates (R2). `Identify` runs before the budget exists, under the caller's limits
-with `MaxMetadataBytes` lowered to the budget. Where a codec checks k buffers each against the whole limit instead of
-a running total (JPEG checks its decoded size and its coefficient store separately), Serving divides that codec's
-share by k, from the same internal table; no codec changes. If the plan's first task shows that a divisor cannot hold
-a codec within its share, the session stops and asks the owner.
+with `MaxMetadataBytes` lowered to the budget. Where a codec holds at once k whole-image buffers that it checks each
+against the whole limit instead of a running total, Serving divides that codec's share by k, from the same internal
+table; a size a codec checks but does not allocate counts for nothing, and no codec changes. JPEG's k is 1: it checks
+its stored decoded size, which a streaming decode never allocates, and holds at most one checked whole-image buffer
+(the coefficient store of a multi-scan file, or a lossless file's sample store). That check is still a floor, stated
+in the README: a JPEG decoded at 1/8 needs its full decoded size to fit the share. If the plan's first task shows
+that a divisor cannot hold a codec within its share, or that a divisor above 1 refuses A1's or A9's case under the
+default budget, the session stops and asks the owner.
 
-**The measure** (A8), kept in the test process with no product change: bytes rented and not yet returned, at rented
-length, over every pool the serve uses (`ArrayPool<byte>`, `ArrayPool<uint>` and any other, through the runtime's
-`ArrayPoolEventSource`), plus managed bytes still live after a forced full collection at sample points (taken
-whenever the thread has allocated more than 1/32 of the budget since the last sample, through a GC allocation-tick
-listener), less the baseline taken before `Serve`. The peak over the serve is at most `MemoryBudget`.
+**The measure** (A8), kept in a child test process that runs the serve and the measure together, with no product
+change. At a sample, N is the managed bytes live after a forced full collection, less the bytes of arrays the pools
+own (allocated by a pool and neither trimmed nor dropped, whether rented or idle), less the baseline taken before
+`Serve`. At any moment the measure is the last N plus the bytes rented and not yet returned, at rented length in
+elements × element size, over every pool the serve uses (`ArrayPool<byte>`, `ArrayPool<uint>`, `ArrayPool<bool>`
+and any other, read through the runtime's `ArrayPoolEventSource` with a pool-id to element-size map; an unknown pool
+id fails the test). Its peak over the serve is at most `MemoryBudget`. Samples are taken at every pool event that
+raises the running peak, at every `AllocationHook.Requested` call (the existing hook, set by the test), and at least
+once per 1/32 of the budget allocated, by a mechanism the plan's first task proves with a calibration test: a pooled
+rental held and returned is counted once and not after its return; a `uint` rental is counted in bytes; a plain
+array held across 1/32 of the budget of further allocation with no pool or hook call, then dropped, is reported
+within 1/32 of the budget. If a GC allocation-tick listener fails the calibration, the trigger is a sampler thread
+polling `GC.GetTotalAllocatedBytes`. Arrays idle in the pools and native zlib state are outside the measure, as they
+are outside the budget.
 
 ## 5. The orienting sink
 
@@ -423,16 +470,16 @@ A4. [test, high] `Cover` produces exactly the box size, the centred crop of the 
 A5. [test, high] A JPEG served to a box at most 1/8 of its size is decoded at scale 1/8 (the header the sink receives is the 1/8 size), and the output still equals A2's composition.
 A6. [test, neg, high] A source declaring dimensions or a pixel count above `ServeRequest.Limits` (the 54-byte BMP declaring 60000×40000, and a PNG, GIF and WebP header likewise) throws `ImageLimitExceededException` within 1 second, and no pixel buffer is allocated (no `AllocationHook` request above 1 MiB).
 A7. [test, neg, high] A request whose outputs' reservation exceeds `MemoryBudget` throws `ImageLimitExceededException` naming the reservation and the budget, without calling the codec's `Decode`.
-A8. [test, neg, high] For every case of the `serving` corpus served under the smallest budget that does not refuse it, the peak of section 4's measure (pool bytes rented and not returned plus live managed bytes after forced collections, less the baseline, in a separate process) is at most `MemoryBudget`.
-A9. [test, high] Three outputs of an 8000×6000 baseline JPEG make no single allocation or rental of 48,000,000 bytes or more (seen through `AllocationHook`, the pool events and the GC allocation-tick listener).
+A8. [test, neg, high] For every case of the `serving` corpus served under the smallest budget that does not refuse it, the peak of section 4's measure (the last sample's live managed bytes less pool-owned arrays and the baseline, plus pool bytes rented and not returned, in a child process that runs the serve and the measure together) is at most `MemoryBudget`; the measure's calibration test passes (a pooled rental counted once and not after its return, a `uint` rental counted in bytes, a dropped plain array held across 1/32 of the budget reported within 1/32 of the budget).
+A9. [test, high] Three outputs of an 8000×6000 baseline JPEG, served under the default 256 MiB budget, succeed and make no single allocation or rental of 48,000,000 bytes or more (seen through `AllocationHook`, the pool events and the GC allocation-tick listener).
 A10. [test, neg, high] A cancellation requested during decoding, resizing or encoding ends `Serve` with `OperationCanceledException` after at most one further row (one superblock for AVIF) of the step that observed it, every target and encode buffer is disposed, and no destination is written; and, as a `Category=Timing` test run on the programme's reference machine through `tools/test.sh`, within 100 ms of the request for outputs up to 2048 pixels a side (AVIF at speed 6).
 A11. [test, neg, high] A malformed source makes `Serve` throw only a `FileFormatException` subclass (or `OperationCanceledException`), and when any step before the write step fails, decode or encode, no destination stream has been written.
-A12. [test, high] An animated GIF, APNG or animated WebP served with `Animate` to WebP, PNG, GIF or AVIF keeps every frame's delay to the output format's precision (WebP and AVIF milliseconds, PNG as its encoder writes delays, GIF centiseconds) and the source's loop count, both clamped to the format's range, also when `Encoder` is a non-null options record; `LoopCount` overrides it; with `MaxOutputFrames` 2 it writes two frames and reports the rest in `DroppedFrames` (null when the source's frame count is unknown); a still output of the same call gets frame 0; a 300-frame source served to a 1024-pixel animated WebP tier passes under the default 256 MiB budget.
-A13. [test, high] Each first-party encoder's measured working and encoded bytes per target pixel, on the serving corpus and on a noise image, are at most its entries in Serving's encoder table, and an output whose encoded bytes would pass its cap throws `ImageLimitExceededException` naming the output.
+A12. [test, high] An animated GIF, APNG or animated WebP served with `Animate` to WebP, PNG, GIF or AVIF keeps every frame's delay to the output format's precision (WebP and AVIF milliseconds, PNG as its encoder writes delays, GIF centiseconds) and the source's loop count, both clamped to the format's range, also when `Encoder` is a non-null options record; `LoopCount` overrides it; with `MaxOutputFrames` 2 it writes two frames and reports the rest in `DroppedFrames` (null when the source's frame count is unknown); a still output of the same call gets frame 0; an animated output that ends with one kept frame (a one-frame source, or `MaxOutputFrames` 1) is written as a still, byte-equal to `codecs.Encode` of that frame; the largest full-canvas animated case section 4 records (source format, canvas, frame count, tier in pixels) passes under the default 256 MiB budget, and a 300-frame animated WebP of full 1024×576 frames is refused with `ImageLimitExceededException`.
+A13. [test, high] For each row of Serving's encoder table (format and options), the working and encoded bytes per target pixel measured at that row's options on the serving corpus, on a noise image and, for the push encoders, on an animated case are at most the row's entries; an output whose encoded bytes would pass its cap throws `ImageLimitExceededException` naming the output, and for an animated WebP or AVIF output the retained bytes are checked after each frame, before finish.
 A14. [test, high] A source with a Display P3 profile served with the default `Profile` gives sRGB pixels equal to `ColorTransform` from that profile to `ColorProfile.SRgb` and writes no ICC; served with `Profile = DisplayP3` it embeds that profile's bytes.
 A15. [test, neg, high] With the default `Metadata` (`None`) no output carries EXIF, XMP or IPTC (`MetadataReader` finds none), GPS included; with `All`, the kept EXIF and XMP read orientation 1 (`tiff:Orientation` included), and a source whose EXIF block cannot be rewritten gets an output with no EXIF and a metadata warning.
 A16. [test, high] A source with alpha served to JPEG is flattened over `Background`; served to WebP, PNG or AVIF it keeps its alpha; a gray JPEG or PNG with no profile is served as a gray file (an AVIF output is 4:0:0).
-A17. [test, neg, high] Invalid requests (no output, 17 outputs, a size below 1, a budget below 1 MiB, `Animate` to JPEG, an unknown format id, a `JpegEncoderOptions` on a WebP output) throw `ArgumentException` before the source is read.
+A17. [test, neg, high] Invalid requests (no output, 17 outputs, a size below 1, a budget below 1 MiB, `Animate` to JPEG, `Animate` to PNG with `ColorType` set, an unknown format id, a `JpegEncoderOptions` on a WebP output) throw `ArgumentException` before the source is read.
 A18. [test, high] An AVIF source, and a TIFF source on the portable registry, make `Serve` throw `CodecUnavailableException`; bytes no codec recognises throw `UnsupportedFormatException`.
 A19. [test, high] For every case of the `avif-encode` corpus, libavif with dav1d and libavif with libaom's decoder both decode our file without error, and both decodes equal the encoder's reconstruction bit for bit.
 A20. [test, high] `AvifCodec` encodes 8, 10 and 12-bit images in 4:0:0, 4:2:0, 4:2:2 and 4:4:4 with the profile section 6.2 names; `Lossless` round-trips 8-bit RGB and RGBA sources exactly (dav1d's decode converted back to RGB with the identity matrix equals the source).
@@ -450,7 +497,7 @@ A31. [test, neg, high] Nothing in the engine outside `Imaging/Serving` reference
 A32. [test, high] `AvifCodec` is in `CodecRegistry.CreateDefault()` with `Encode | MultiFrameEncode` only, so `CodecRegistry.Detect` of an AVIF file does not name it and `Decode` of one still throws `CodecUnavailableException`.
 A33. [test, neg, high] An exception raised by Serving's own sinks during a decode reaches the caller as itself, never as `CodecFaultException`; a codec's refusal against the share Serving lowered throws `ImageLimitExceededException` whose message names the budget, the reservation and the share.
 A34. [test, high] Each `ServedImage` reports the decoded size (the JPEG scale chosen), the colour outcome and any ignored-profile reason, whether linear light was applied (false for a CMYK source with `LinearLight`), and the metadata warnings; `ServeResult.Source` carries the decode's warnings.
-A35. [test, high] For each push encoder (WebP, PNG, GIF in `Local` mode, AVIF), a file written through the push path decodes to the same frames, delays and loop count as `codecs.Encode`'s file from the same frames and options; A2's reference for an animated output is the push path fed the whole composed frames.
+A35. [test, high] On sequences of two or more frames, a file written through the push path is byte-equal to `codecs.Encode`'s file from the same frames and options for WebP, GIF in `Local` mode and AVIF (whose pull path is the push path in a loop), and for PNG decodes to the same frames, delays and loop count; A2's reference for an animated output is the push path fed the whole composed frames.
 A36. [test, neg, high] A source whose loop count or frame delay exceeds the output format's range is served with the value clamped, not refused, and a planned side above the format's maximum (WebP 16,383) throws `ImageLimitExceededException` before decoding.
 
 ## Riskiest assumption
@@ -463,12 +510,15 @@ canvas (`Codecs/Png/PngAnimationDecoder.cs:115`), WebP its canvas, planes, cache
 (`Codecs/WebP/WebPCodec.cs:145`, `Vp8Decoder.cs:246`, `Vp8LDecoder.cs:262`), GIF, BMP, PNM and QOI their buffers
 (`Codecs/Gif/GifCodec.cs:133`, `Bmp/BmpCodec.cs:81`, `Pnm/PnmCodec.cs:119`, `Qoi/QoiCodec.cs:129`), TGA and ICO/CUR theirs
 (`Codecs/Tga/TgaCodec.cs:121`, `Codecs/Ico/IconFile.cs:248`). Encoders charge nothing (TGA's allocates a full index
-plane, `Codecs/Tga/TgaEncoder.cs:138`), which is why section 4 reserves each encoder's working bytes. Not every charge is a running total: JPEG checks its decoded rows (`Codecs/Jpeg/JpegDecoder.cs:34`) and its coefficient
-store each against the whole limit, so a share bounds each buffer, not their sum. Whether each codec's peak stays within
+plane, `Codecs/Tga/TgaEncoder.cs:138`), which is why section 4 reserves each encoder's working bytes. Not every charge
+is a running total: JPEG checks its stored decoded size (`Codecs/Jpeg/JpegDecoder.cs:34`), which it never allocates
+when streaming, and its coefficient store each against the whole limit, so a share bounds each buffer, not their sum;
+JPEG holds one such buffer at most (section 4). Whether each codec's peak stays within
 its share, and whether its uncharged remainder stays small, is unverified — the plan's first task verifies it, measuring
 A8's peak (section 4's measure) for a progressive 24-megapixel JPEG, an interlaced PNG, a lossless WebP, an animated GIF
 and one file of every other decodable format streamed into `ResamplingSink` under a computed share, before the pipeline
-is built on the assumption; a codec over its share gets a running total (section 4).
+is built on the assumption; a codec over its share gets a divisor, and when no divisor holds it the session stops
+and asks the owner (section 4).
 
 ## Critic findings
 
@@ -525,9 +575,8 @@ is built on the assumption; a codec over its share gets a running total (section
 - The source is charged once — reserved, `MaxInputBytes` left as the caller's.
 - Resize before orient — the answer stands.
 - A10 — split into a CI check (one row or superblock) and a `Category=Timing` check.
-- Undecided, for the owner at the spec review: (1) whether Decision 3's "no codec change" permits the encoder push
-  paths — the spec is written as option (a), permitted; (2) whether A8's measure may edit `CodecBuffers.cs` or
-  `AllocationHook.cs` — the spec is written as option (a), no edit, the test process watches the pools.
+- Undecided, answered by the owner on 2026-12-11: (1) the encoder push paths are permitted (Decision 14); (2) A8's
+  measure edits neither `CodecBuffers.cs` nor `AllocationHook.cs` (Decision 15).
 - Mediums and Nits applied: working format and encode-format rule, clamped loop counts and delays and a per-format
   size maximum (A36), push faults wrapped as `CodecFaultException`, metadata blocks counted per holder, `Identify`
   under a lowered `MaxMetadataBytes`, Cover region sides at least 1 (A4), our AVIF file's hash and size classes and a
@@ -536,3 +585,20 @@ is built on the assumption; a codec over its share gets a running total (section
   explicit `Profile` embedded, timescale 1000, layering rule widened, `DecodedSize` on `ServeResult`, `LinearLight`
   README note, no move into `IO.Containers`.
 
+`dforge:judge-fable`, round 2, 2026-12-11 (`.dforge/spec-review-2026-12-11-serving-pipeline-design-2-report.md`),
+checking only round 1's four open Highs: 4 rulings, 0 undecided, 2 High open; every change applied, which closes both.
+
+- High 1 (encoded cap, decoder allowance) — completed: `add frame` reports retained bytes and the cap is checked per
+  frame (WebP and AVIF hold frames until finish); the encoder table is keyed by format and options and measured per
+  row, animated cases included (A13); decoders' cumulative frame charges stated, A12's 300-frame clause replaced by
+  the largest admitted full-canvas case the first task records, and the 1024×576 300-frame WebP refused.
+- Push encoders, A2's reference, A35 — the answer stands; tightened: PNG keeps the previous frame (reserved) and
+  writes changed regions, `Animate` to PNG with `ColorType` or `BitDepth` refused; one kept frame encodes as a still
+  (A12); A35 is byte equality for WebP, GIF `Local` and AVIF on two or more frames.
+- High 3 (A8 measure) — completed: N after a forced collection less pool-owned arrays and the baseline, plus rented
+  bytes in elements × element size; samples at pool events, `AllocationHook.Requested` and every 1/32 of the budget,
+  proven by a calibration test (A8); child process; native zlib state outside the budget.
+- High 4 (divisor) — the answer stands; k counts allocated whole-image buffers (JPEG 1), the decoded-size floor in
+  the README, the stop extended to a divisor that refuses A1's or A9's case, A9 under the default budget, and the
+  Riskiest assumption's last sentence corrected.
+- Nit: the capped stream grows in fixed chunks up to its cap.
