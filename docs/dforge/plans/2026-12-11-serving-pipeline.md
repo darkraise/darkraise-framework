@@ -22,6 +22,8 @@
 
 **Worktree setup:** none
 
+**Plan review:** 2026-12-11 — dforge:judge-opus — executability 11 / coherence 12 / coverage 14 / assumptions 11 (round 1)
+
 ## Global Constraints
 
 - Core (`Darkraise`) references only the .NET BCL and has no native import (`CorePortabilityTests`); no project is added under `src/` (gate 2). New test-side projects live under `tests/` or `tools/`.
@@ -46,7 +48,7 @@
 
 ## Contracts
 
-- **Memory probe (Task 1):** console project `tests/Darkraise.Imaging.MemoryProbe` (`net10.0`, executable `darkraise-memory-probe`, `ReferenceOutputAssembly="false"` from `Darkraise.Tests` and copied beside its binary as `Darkraise.Core.Tests` copies `Darkraise.Tests.AskpassHost`). `darkraise-memory-probe calibrate` and `darkraise-memory-probe decode --source FILE --share BYTES [--frames]` and `darkraise-memory-probe serve --source FILE --request JSON` each print one JSON line `{"peak": long, "budget": long?, "samples": int, "outcome": "ok"|"<exception type>", "detail": string?}` and exit 0 (an `outcome` other than `ok` is data, not an exit code). `tests/Darkraise.Imaging.Testing/Memory/MemoryProbeRunner.Run(string verb, params string[] args)` → `MemoryProbeResult(long Peak, long? Budget, int Samples, string Outcome, string? Detail)` starts it and parses the line. The measure is spec §4's, implemented in `tests/Darkraise.Imaging.MemoryProbe/LiveBytesMeter.cs`.
+- **Memory probe (Task 1):** console project `tests/Darkraise.Imaging.MemoryProbe` (`net10.0`, executable `darkraise-memory-probe`, `ReferenceOutputAssembly="false"` from `Darkraise.Tests` and copied beside its binary as `Darkraise.Core.Tests` copies `Darkraise.Tests.AskpassHost`). `darkraise-memory-probe calibrate` and `darkraise-memory-probe decode --source FILE --share BYTES [--frames] [--stop-after N]` (with `--frames`, `detail` is `{"framesDecoded": int, "charged": long}`) and `darkraise-memory-probe serve --source FILE --request JSON` each print one JSON line `{"peak": long, "budget": long?, "samples": int, "outcome": "ok"|"<exception type>", "detail": string?}` and exit 0 (an `outcome` other than `ok` is data, not an exit code). `tests/Darkraise.Imaging.Testing/Memory/MemoryProbeRunner.Run(string verb, params string[] args)` → `MemoryProbeResult(long Peak, long? Budget, int Samples, string Outcome, string? Detail)` starts it and parses the line. The measure is spec §4's, implemented in `tests/Darkraise.Imaging.Testing/Memory/LiveBytesMeter.cs` (usable in-process by `Darkraise.Tests` and used by the probe). Task 1's measurements are committed in `tests/assets/verification/serving-memory.json`: `{"decoders": {"<format id>": {"fixedBytes": long, "rowMultiple": int, "divisor": int, "stopsAtNullFrame": bool}}, "largestAnimated": {"format": string, "width": int, "height": int, "frames": int, "tier": int}}`; Task 4 copies the decoder rows into `ServingDecoderTable` (a test compares the two), and Tasks 9 and 12 read `largestAnimated` from it.
 - **Orientation (Task 2):** internal `ExifOrientationTransform.For(int exif)` → `(bool Transpose, bool FlipX, bool FlipY)` in `src/Darkraise/Imaging/Codecs/ExifOrientationTransform.cs` (moved from `SurfaceIngest.OrientationTransform`, which is deleted, its callers repointed); internal `OrientingSink(PixelBuffer target, int orientation) : IPixelSink` in `src/Darkraise/Imaging/Codecs/OrientingSink.cs`, whose target is allocated at the oriented size by the caller, and whose `Begin` refuses a header whose oriented size differs from the target's with `ArgumentException`.
 - **Plan (Task 3):** internal `ServePlanner.Plan(ImageInfo info, ServeRequest request, CodecRegistry codecs)` → `ServePlan { SizeI OrientedSize; int Orientation; IReadOnlyList<OutputPlan> Outputs; SizeI? TargetSize }`; `OutputPlan { int Index; SizeI TargetSize; SizeI PreOrientationSize; RectI? StoredRegion (null until decoded; Cover only); IImageCodec Encoder; bool Animated; PixelFormat? EncodeFormat (null until the working format is known) }`; internal `ServePlanner.CoverRegion(SizeI decoded, SizeI preOrientationTarget)` → `RectI` (spec §3 step 6 formula, each side at least 1); internal `ServingFormatLimits.MaxSide(string formatId)` → `int?` (`webp` 16,383, `gif` 65,535, `avif` 65,536, `jpeg` 65,535, `png` 2,147,483,647, others null) and `ServingFormatLimits.CarriesAlpha(string formatId, PixelFormat format)` → `bool` (false for `jpeg`, 24-bit `bmp`, `pnm` P5/P6).
 - **Validation (Task 3):** internal `ServeValidation.Validate(ServeRequest request, CodecRegistry codecs)` throws `ArgumentException` whose `ParamName` is `request` and whose message names the failing output index for each case of spec §2.
@@ -74,7 +76,9 @@
 - The runtime's `ArrayPoolEventSource` (`System.Buffers.ArrayPoolEventSource`) raises `BufferRented`, `BufferAllocated`, `BufferReturned` and `BufferTrimmed` with a buffer id, a length in elements and a pool id, readable by an in-process `EventListener` — unverified (from memory) — Task 1 verifies it with its calibration test, and falls back as spec §4 says.
 - libavif 1.4.2 is already the pinned `avifenc` of `conformance/metadata` — `tests/assets/verification/register.json:582`, checked 2026-12-11; the libaom and dav1d versions it names are read from its `ext/aom.cmd` and `ext/dav1d.cmd` by Task 14.
 - `Codecs/Avif` does not exist and no codec of the default registry encodes `avif` — unverified — Task 18 verifies it (`rg -n '"avif"' src/Darkraise/Imaging/Codecs`).
+- libaom's search entry points the vector harness calls (`av1_rd_pick_intra_sby_mode`, `av1_rd_pick_partition`, `av1_set_speed_features_*`, `av1_pick_filter_level`, `av1_cdef_search`, `av1_pick_filter_restoration`) can be reached from a C program linked against the pinned static libaom with an encoder context initialised through `aom_codec_enc_init` — unverified — Task 15 verifies it with its `speed-features` spike; where a function is file-static or needs state the harness cannot build, the fallback is a patch file `tools/conformance/av1_dump_hooks.patch` applied by `avif_build.py` that makes libaom print the decision at the call site during a normal `aomenc --allintra` run.
 - The `webp-encode-host` pattern (a .NET host built by the generator, references from a C program) is the model for the AVIF corpus — `tests/assets/verification/conformance/README.md:64-95`, `.github/workflows/ci.yml:274-276`, checked 2026-12-11.
+- Plan review round 1 scored borderline (11-14) with no Critical finding and no score of 8 or below, so no round 2 runs: all 12 Important findings were fixed in place (measurements moved to `serving-memory.json`, the meter moved to `Darkraise.Imaging.Testing`, Cover's no-upscale rule made literal, pinned pre-change hashes for the push paths, tolerances for searches through `Av1Math`, the harness spike, AOT hash checks for A24), decided 2026-12-11.
 
 ## Task index
 
@@ -127,15 +131,17 @@
 **Files:**
 - Create: `tests/Darkraise.Imaging.MemoryProbe/Darkraise.Imaging.MemoryProbe.csproj`
 - Create: `tests/Darkraise.Imaging.MemoryProbe/Program.cs`
-- Create: `tests/Darkraise.Imaging.MemoryProbe/LiveBytesMeter.cs`
+- Create: `tests/Darkraise.Imaging.Testing/Memory/LiveBytesMeter.cs`
 - Create: `tests/Darkraise.Imaging.Testing/Memory/MemoryProbeRunner.cs`
+- Create: `tests/assets/verification/serving-memory.json`
+- Modify: `src/Darkraise/Darkraise.csproj` (`InternalsVisibleTo` `darkraise-memory-probe`)
 - Modify: `tests/Darkraise.Tests/Darkraise.Tests.csproj` (reference and copy the probe)
 - Modify: `Darkraise Framework.slnx`
 - Test: `tests/Darkraise.Tests/Imaging/Serving/MemoryProbeTests.cs`
 
 **Interfaces:**
 - Consumes: nothing.
-- Produces: the Memory probe entry of Contracts; the measured decoder allowances, divisors and the largest full-canvas animated case, written into spec §4's table note and this plan's Assumptions, which Task 4 copies into `ServingDecoderTable`.
+- Produces: the Memory probe entry of Contracts, including `serving-memory.json` (decoder allowances, divisors, stop behaviour, the largest full-canvas animated case), also summarised in spec §4.
 
 **Items:** 1, 3
 
@@ -146,8 +152,8 @@
 - [ ] **Step 1: Write the failing test**
 
 - `MemoryProbeTests::Calibration_counts_rentals_once_and_sees_plain_arrays` (integration): `MemoryProbeRunner.Run("calibrate")` runs three scripted phases in the child and reports each in `detail` as JSON; asserts (a) a held 1,000,000-byte `ArrayPool<byte>.Shared` rental raises the peak by 1,048,576 ± 65,536 bytes once and the measure after its return is within 65,536 of the baseline, (b) a held 250,000-element `ArrayPool<uint>` rental raises it by 1,048,576 ± 65,536 bytes, (c) a plain `new byte[8 MiB]` held while 1/32 of a 64 MiB budget of further garbage is allocated with no pool or hook call, then dropped, is in the reported peak (peak ≥ 8,388,608); fails today because the probe does not exist.
-- `MemoryProbeTests::Decode_peaks_fit_the_share` (integration, theory over a progressive 6000×4000 JPEG, an interlaced PNG, a lossless WebP, an animated GIF and one file of every other decodable format, built in the test's temp directory from the existing generators or `PixelBuffer` encodes): `decode --source F --share S`, with S the decoded size × bytes per pixel ÷ 4 + 4 MiB, streams the decode into a `ResamplingSink` to a 512-pixel box; asserts `outcome` is `ok` or `ImageLimitExceededException` and, when `ok`, `peak ≤ S + allowance(format)` where `allowance` is this task's measured table row; fails today because the probe does not exist.
-- `MemoryProbeTests::Decoders_stop_at_a_null_frame` (integration, theory over animated GIF, APNG, animated WebP of 20 frames): `decode --frames --stop-after 2` reports `detail.framesDecoded` and `detail.charged`; asserts whether each decoder stops (records the per-decoder answer the Assumptions bullet needs); fails today because the probe does not exist.
+- `MemoryProbeTests::Decode_peaks_fit_the_share` (integration, theory over a progressive 6000×4000 JPEG, an interlaced PNG, a lossless WebP, an animated GIF and one file of every other decodable format, built in the test's temp directory from the existing generators or `PixelBuffer` encodes): `decode --source F --share S`, with S the decoded size × bytes per pixel ÷ 4 + 4 MiB, streams the decode into a `ResamplingSink` to a 512-pixel box; the allowance is fitted on three sizes (step 3.4) and this test runs a fourth, held-out size per format: asserts `outcome` is `ok` (every row must decode within its share) and `peak ≤ S + allowance(format)` from `serving-memory.json`; fails today because the probe does not exist.
+- `MemoryProbeTests::Decoders_stop_at_a_null_frame` (integration, theory over animated GIF, APNG, animated WebP of 20 frames of 64×64): `decode --frames --stop-after 2` reports `detail.framesDecoded` and `detail.charged`; asserts, per decoder, the outcome recorded in `serving-memory.json`'s `stopsAtNullFrame`: when true, `framesDecoded` is 2 and `charged` is at most 3 frames' worth; when false, `framesDecoded` is 20; and asserts the JSON's value was set by this task's measurement (the file carries the probe's own output line beside it); fails today because the probe does not exist.
 
 - [ ] **Step 2: Run test to verify it fails**
 
@@ -157,9 +163,9 @@ Expected: FAIL (`MemoryProbeRunner` not found)
 - [ ] **Step 3: Implement**
 
 1. The probe project (`net10.0`, `OutputType` Exe, `AssemblyName` `darkraise-memory-probe`, `InternalsVisibleTo` granted by `Darkraise` the way `Darkraise.Tests` is granted, so it can set `AllocationHook.Requested`), wired into `Darkraise.Tests.csproj` exactly as `Darkraise.Core.Tests.csproj` wires `Darkraise.Tests.AskpassHost` (`ReferenceOutputAssembly="false"`, the `GetTargetPath` copy).
-2. `LiveBytesMeter` implements spec §4's measure: an `EventListener` on `System.Buffers.ArrayPoolEventSource` keeps rented-not-returned bytes per buffer id (pool id → element size map: `ArrayPool<byte>.Shared`, `<uint>`, `<bool>`, `<int>`, `<ushort>`, learned by renting one array of each type at start-up and reading its pool id; an unknown id sets `outcome` to `UnknownPool`) and the pool-owned array set (allocated, not trimmed or dropped); a sample (`GC.Collect(2, Forced, blocking: true, compacting: false)`, `GC.GetTotalMemory(false)`) at every pool event that raises the running peak, at every `AllocationHook.Requested` call and every 1/32 of the budget allocated. The 1/32 trigger is a GC allocation-tick listener; if calibration (c) fails with it, replace it with a sampler thread polling `GC.GetTotalAllocatedBytes(false)` every 1 ms and re-run (spec §4).
+2. `LiveBytesMeter` (in `Darkraise.Imaging.Testing`, so both the probe and in-process tests use it) implements spec §4's measure: an `EventListener` on `System.Buffers.ArrayPoolEventSource` keeps rented-not-returned bytes per buffer id (pool id → element size map: `ArrayPool<byte>.Shared`, `<uint>`, `<bool>`, `<int>`, `<ushort>`, learned by renting one array of each type at start-up and reading its pool id; an unknown id sets `outcome` to `UnknownPool`) and the pool-owned array set (allocated, not trimmed or dropped); a sample (`GC.Collect(2, Forced, blocking: true, compacting: false)`, `GC.GetTotalMemory(false)`) at every pool event that raises the running peak, at every `AllocationHook.Requested` call and every 1/32 of the budget allocated. The 1/32 trigger is a GC allocation-tick listener; if calibration (c) fails with it, replace it with a sampler thread polling `GC.GetTotalAllocatedBytes(false)` every 1 ms and re-run (spec §4).
 3. `decode` streams `CodecRegistry.CreateDefault()` decodes with `MaxDecompressedBytes = share`; `serve` is a placeholder verb that prints `{"outcome":"NotBuilt"}` until Task 4 fills it (Task 4's tests exercise it).
-4. Measure, for each format in the theory, the peak minus the codec's charged bytes as `FixedBytes + RowMultiple × (stored width × bytes per pixel)` (fit the two numbers over three sizes, round up to the next 4 KiB and next integer), and each codec's divisor k (the most separately checked whole-image buffers held at once: JPEG 1 per the spec; confirm). Write the table into this plan's Assumptions as a new bullet with the command and date, and into spec §4 under "the decoder allowance" as one sentence per codec, and record the largest full-canvas animated case the default budget admits (source format, canvas, frame count, 1024-pixel tier) in spec §4 and as A12's case.
+4. Measure, for each format in the theory, the peak minus the codec's charged bytes as `FixedBytes + RowMultiple × (stored width × bytes per pixel)` (fit the two numbers over three sizes, round up to the next 4 KiB and next integer), and each codec's divisor k (the most separately checked whole-image buffers held at once: JPEG 1 per the spec; confirm). Write the table and the largest full-canvas animated case the default budget admits (source format, canvas, frame count, 1024-pixel tier) into `serving-memory.json` (Contracts), and summarise both in spec §4 as one sentence per codec.
 5. Stop for the owner (spec §4) when a divisor cannot hold a codec within its share, or a divisor above 1 would refuse A1's three-WebP JPEG case or A9's 8000×6000 baseline JPEG under 256 MiB.
 
 - [ ] **Step 4: Run test to verify it passes**
@@ -169,7 +175,7 @@ Expected: PASS (calibration green; every decode theory row `ok` within its share
 
 - [ ] **Step 5: Commit**
 
-`git add tests/Darkraise.Imaging.MemoryProbe tests/Darkraise.Imaging.Testing/Memory tests/Darkraise.Tests "Darkraise Framework.slnx" && git add -f docs/dforge/plans/2026-12-11-serving-pipeline.md docs/dforge/specs/2026-12-11-serving-pipeline-design.md && git commit -m "test(serving): measure live bytes and codec peaks"`
+`git add src/Darkraise/Darkraise.csproj tests/Darkraise.Imaging.MemoryProbe tests/Darkraise.Imaging.Testing/Memory tests/assets/verification/serving-memory.json tests/Darkraise.Tests "Darkraise Framework.slnx" && git add -f docs/dforge/plans/2026-12-11-serving-pipeline.md docs/dforge/specs/2026-12-11-serving-pipeline-design.md && git commit -m "test(serving): measure live bytes and codec peaks"`
 
 ### Task 2: Shared orientation transform and OrientingSink
 
@@ -244,7 +250,7 @@ Expected: PASS
 - [ ] **Step 1: Write the failing test**
 
 - `ServeValidationTests::Refuses_invalid_requests` (unit, theory, A17): each of no output, 17 outputs, `Size` 0×10, `MemoryBudget` 1,048,575, `Animate` to `jpeg`, `Animate` to `ico`, `Animate` to `png` with `PngEncoderOptions { ColorType = … }`, format id `nope`, a `JpegEncoderOptions` on a `webp` output, an `Encoder` with `Metadata` set, a `Profile` of class CMYK, throws `ArgumentException` with `ParamName` `request`, and the source (`IByteSource` that throws on any read) is never read; fails today because `ImageServer` does not exist.
-- `ServePlannerTests::Fit_cover_exact_sizes` (unit, theory, A4): (source 4000×3000, box 1024×1024) → Fit 1024×768, Cover 1024×1024 region 3000×3000 at (500, 0); (400×300, 1024×1024, no upscale) → Fit 400×300, Cover 300×300; with `AllowUpscale` Fit 1024×768; Exact 50×70 → 50×70; (1000×10, Cover 1×1000, `AllowUpscale`) → 1×1000 with region width ≥ 1; orientation 6 swaps the oriented size before planning.
+- `ServePlannerTests::Fit_cover_exact_sizes` (unit, theory, A4): (source 4000×3000, box 1024×1024) → Fit 1024×768, Cover 1024×1024 region 3000×3000 at (500, 0); (400×300, 1024×1024, no upscale) → Fit 400×300, Cover 400×300 with no crop (spec §3: each side where the source is smaller than the box keeps the source's extent; the region is then the centred crop of the source with the output's aspect ratio); (2000×300, 1024×1024, no upscale) → Cover 1024×300 from the centred 1024×300 region; with `AllowUpscale` Fit 1024×768; Exact 50×70 → 50×70; (1000×10, Cover 1×1000, `AllowUpscale`) → 1×1000 with region width ≥ 1; orientation 6 swaps the oriented size before planning.
 - `ServePlannerTests::Target_size_covers_every_output` (unit): a 8000×6000 JPEG `ImageInfo` and outputs Fit 256, 512, 1024 → `TargetSize` 1024×768 (spec §3 step 5 formula); with a Cover 1024×1024 output → `TargetSize` 1366×1024.
 - `ServePlannerTests::Refuses_a_side_above_the_format_maximum` (unit, A36): a 20000×100 source, Fit `webp` 20000×20000 with `AllowUpscale` throws `ImageLimitExceededException` whose message names `webp` and 16,383.
 
@@ -298,6 +304,7 @@ Expected: PASS
 - `ServeBudgetTests::Identify_runs_under_the_lowered_metadata_limit` (unit): the test codec's `Identify` records `limits.MaxMetadataBytes == min(Limits.MaxMetadataBytes, MemoryBudget)`.
 - `CappedBufferStreamTests::Write_past_cap_throws` (unit): cap 100,000; writing 100,000 bytes succeeds, one more byte throws `ImageLimitExceededException` naming the output; `Charge(50,000)` after 60,000 written throws at the charge; `Release` lowers it; growth reports `AllocationHook.Requested` in 65,536-byte chunks only.
 - `CappedBufferStreamTests::Seek_and_patch` (unit): write 10 bytes, seek to 4, overwrite 2, `CopyTo` a `MemoryStream` gives the patched bytes.
+- `ServeBudgetTests::Decoder_table_matches_measurements` (unit): for every format id of `serving-memory.json`'s `decoders`, `ServingDecoderTable.For(id)` equals the JSON row (fixed bytes, row multiple, divisor), and the table has no row the JSON lacks.
 
 - [ ] **Step 2: Run test to verify it fails**
 
@@ -307,7 +314,7 @@ Expected: FAIL (types not found)
 - [ ] **Step 3: Implement**
 
 1. `ServeBudget.Reserve` sums spec §4's bullets (counts at allocated length: pooled buffers at the next power of two; exact buffers through `PixelBuffer.Wrap` over `CodecBuffers.Allocate`); add an internal static `ResamplingSink.MemoryBound(SizeI source, SizeI target, PixelFormat, ResampleOptions)` and an internal `ColorConvertingSink.MemoryBound(PixelFormat, int width)` computed from their own allocations (each pinned by a test that compares it with `AllocationHook` reports of one run).
-2. `ServingDecoderTable` holds Task 1's measured rows (format id → allowance and divisor); `ServingEncoderTable` starts with conservative rows per format and option class (WebP lossless 4.5 encoded, lossy by quality band, JPEG by quality band and subsampling, PNG 4.5, GIF 1.5, AVIF placeholder 4.0 working 40.0 until Task 32 measures it; Task 11 pins every row by measurement and may only lower or confirm them).
+2. `ServingDecoderTable` holds the rows of `serving-memory.json` (format id → allowance and divisor), and `ServeBudgetTests::Decoder_table_matches_measurements` asserts every row equals the JSON's; `ServingEncoderTable` starts with conservative rows per format and option class (WebP lossless 4.5 encoded, lossy by quality band, JPEG by quality band and subsampling, PNG 4.5, GIF 1.5, AVIF placeholder 4.0 working 40.0 until Task 32 measures it; Task 11 pins every row by measurement and may only lower or confirm them).
 3. `ImageServer` after planning: `Identify` with `MaxMetadataBytes` lowered, `Reserve`, refuse, then the decoder's limits `with { MaxDecompressedBytes = share / divisor }`; a codec's `ImageLimitExceededException` raised while the lowered limit applied is rethrown with the share message (the caller's own header caps keep their original message: compare against `request.Limits` first).
 4. `CappedBufferStream` per Contracts; the probe's `serve` verb runs `ImageServer.Serve` from a JSON request (`{outputs: [{format, size, mode, animate}], budget}`) into `Stream.Null` destinations.
 
@@ -436,7 +443,7 @@ Expected: PASS
 
 - [ ] **Step 1: Write the failing test**
 
-- `PushEncodeTests::Push_equals_pull_bytes` (unit, theory over WebP lossy, WebP lossless, GIF `Local`; sequences of 2, 3 and 7 frames of 64×48 with differing delays and loop count 3, A35): `BeginPush` + `Add` per frame + `Finish` writes bytes equal to `codecs.Encode` of the same frames and options; fails today because `IPushEncodingCodec` does not exist.
+- `PushEncodeTests::Push_equals_pull_bytes` (unit, theory over WebP lossy, WebP lossless, GIF `Local`; sequences of 2, 3 and 7 seeded frames of 64×48 with differing delays and loop count 3, A35): the SHA-256 of `BeginPush` + `Add` per frame + `Finish` equals a literal hash per row captured from `codecs.Encode` before this task changes the encoders (step 3.0), and `codecs.Encode` after the change gives the same hash; fails today because `IPushEncodingCodec` does not exist.
 - `PushEncodeTests::Webp_reports_retained_bytes` (unit): after each `Add` the returned value is the sum of the encoded frame sizes held (strictly increasing, nothing written to the output until `Finish`); GIF returns at most one frame's encoded bytes (its lookahead) and has written the earlier frames.
 - `PushEncodeTests::Gif_global_is_not_pushable` (unit): `BeginPush` with `GifPaletteMode.Global` throws `NotSupportedException`.
 - The existing conformance theories of `webp-encode` and `gif-encode` stay green (they now run through the shared path).
@@ -448,6 +455,7 @@ Expected: FAIL (types not found)
 
 - [ ] **Step 3: Implement**
 
+0. Before touching the encoders, run the theory's frame sequences through today's `codecs.Encode` and write each SHA-256 into the test as a literal.
 1. `IPushEncodingCodec` and `IPushEncodeSession` per Contracts.
 2. WebP: the session wraps `WebPAnimEncoder` (`Add` per frame, `AddEnd` + `Assemble` + `WebPMuxWriter.WriteAnimation` at `Finish`); `Add` returns the encoder's held bytes; `Finish` writes and drops each frame's bytes as it goes. The pull `Encode` of an animation becomes a loop over the session.
 3. GIF `Local`: the session holds one frame of lookahead as `GifEncoder` does now and writes each completed frame; the pull path loops over it; `Global` keeps its pull path and is refused by `BeginPush`.
@@ -478,7 +486,7 @@ Expected: PASS
 
 **Evaluation:** files 1 - spec 2 - coupling 1 - risk 2 = 6
 
-- [ ] **Step 1: Extend the test `PushEncodeTests::Push_equals_pull_bytes`**
+- [ ] **Step 1: Write the failing test**
 
 - `PushEncodeTests::Png_push_decodes_to_the_same_frames` (unit, theory over 2, 3 and 7 frames of `Rgba32`, `Rgb24` and `Gray8`, A35): the pushed file decodes (through `PngCodec.DecodeFrames`) to the same frames, delays (as the encoder writes them) and loop count as `codecs.Encode`'s file; the `acTL` frame count is the number added; each later frame's `fcTL` region equals `PngFrameBuffer.Changed(previous, current)`; fails today because `PngCodec` has no push session.
 - `PushEncodeTests::Png_push_needs_a_seekable_output` (unit): a non-seekable stream throws `ArgumentException`.
@@ -527,7 +535,7 @@ Expected: PASS
 - `AnimatedServeTests::One_kept_frame_is_a_still` (integration): a one-frame APNG and `MaxOutputFrames` 1 on a GIF each give an output byte-equal to `codecs.Encode` of that single frame.
 - `AnimatedServeTests::Clamps_out_of_range_values` (integration, A36): an APNG with loop count 70,000 to WebP → 65,535; a frame delay of 700 s to GIF → 65,535 cs.
 - `AnimatedServeTests::Retained_bytes_hit_the_cap` (integration, A13 part): an animated WebP output whose encoder table row is lowered through an internal test seam to 0.01 bytes per pixel throws `ImageLimitExceededException` naming the output after the frame that passes the cap, before `Finish`.
-- `AnimatedServeTests::Largest_case_fits_and_the_big_one_is_refused` (integration, A12): Task 1's recorded largest full-canvas case passes under the default budget (through the probe's `serve` verb: `outcome` ok and `peak ≤ budget`); a 300-frame animated WebP of full 1024×576 frames throws `ImageLimitExceededException`.
+- `AnimatedServeTests::Largest_case_fits_and_the_big_one_is_refused` (integration, A12): the largest full-canvas case of `serving-memory.json` (`largestAnimated`) passes under the default budget (through the probe's `serve` verb: `outcome` ok and `peak ≤ budget`); a 300-frame animated WebP of full 1024×576 frames throws `ImageLimitExceededException`.
 
 - [ ] **Step 2: Run test to verify it fails**
 
@@ -575,7 +583,7 @@ Expected: PASS
 - `ServeRobustnessTests::Own_sink_faults_are_not_wrapped` (unit, A33): an `OutputChain` forced to throw `InvalidOperationException("x")` during `WriteRows` (internal test seam) surfaces as that exception, not `CodecFaultException`.
 - `ServeRobustnessTests::Unsupported_sources` (unit, A18): an AVIF file and a TIFF file on `CodecRegistry.CreateDefault()` throw `CodecUnavailableException`; 64 random bytes throw `UnsupportedFormatException`.
 - `ServeRobustnessTests::Bombs_refused_by_header` (unit, A6): the 54-byte BMP declaring 60000×40000, and PNG, GIF and WebP headers declaring the same, throw `ImageLimitExceededException` within 1 s and `AllocationHook.Requested` sees no request above 1 MiB.
-- `ServeRobustnessTests::Large_jpeg_has_no_huge_allocation` (unit, A9): three outputs (256, 1024, 2048 Fit WebP) of an 8000×6000 baseline JPEG under the default budget succeed, and no `AllocationHook` request, pool rental (Task 1's listener in-process) or allocation tick is 48,000,000 bytes or more.
+- `ServeRobustnessTests::Large_jpeg_has_no_huge_allocation` (unit, A9): three outputs (256, 1024, 2048 Fit WebP) of an 8000×6000 baseline JPEG under the default budget succeed, and no `AllocationHook` request, pool rental (`LiveBytesMeter` in-process) or allocation tick is 48,000,000 bytes or more.
 
 - [ ] **Step 2: Run test to verify it fails**
 
@@ -615,7 +623,7 @@ Expected: PASS
 
 - [ ] **Step 1: Write the failing test**
 
-- `EncoderTableTests::Rows_cover_their_measurements` (integration, theory over every row of `ServingEncoderTable` except AVIF: WebP lossless, WebP lossy quality bands 0-49, 50-89, 90-100, JPEG quality bands × subsampling 4:2:0/4:4:4, PNG, GIF; A13): for each row, at that row's options, on a 512×512 photograph, a 512×512 uniform-noise image and, for WebP, PNG and GIF, a 10-frame 256×256 noise animation, the working bytes (peak of `AllocationHook` and pool rentals during the encode, Task 1's in-process listener) ÷ target pixels and the encoded bytes ÷ (target pixels × frames) are at most the row's entries; fails today because the conservative rows of Task 4 are above or below the measures (the test also fails when a row is more than 2× its noise measure, so the table stays tight).
+- `EncoderTableTests::Rows_cover_their_measurements` (integration, theory over every row of `ServingEncoderTable` except AVIF: WebP lossless, WebP lossy quality bands 0-49, 50-89, 90-100, JPEG quality bands × subsampling 4:2:0/4:4:4, PNG, GIF; A13): for each row, at that row's options, on a 512×512 photograph, a 512×512 uniform-noise image and, for WebP, PNG and GIF, a 10-frame 256×256 noise animation, the working bytes (peak of `AllocationHook` and pool rentals during the encode, `LiveBytesMeter` in-process) ÷ target pixels and the encoded bytes ÷ (target pixels × frames) are at most the row's entries; fails today because the conservative rows of Task 4 are above or below the measures (the test also fails when a row is more than 2× its noise measure, so the table stays tight).
 
 - [ ] **Step 2: Run test to verify it fails**
 
@@ -669,7 +677,7 @@ Expected: FAIL (corpus missing)
 
 - [ ] **Step 3: Implement**
 
-1. `serving_generate.py` writes sources (spec §8's list: JPEG baseline, progressive, CMYK with and without ICC, gray JPEG and PNG, PNG and APNG, animated GIF, WebP lossy, lossless and animated, BMP, TGA, PNM, QOI, ICO, all eight orientations, a Display P3 photo, Task 1's largest animated case) from existing corpora sources and fixed seeds, and `cases.json` naming outputs (formats, sizes, modes, `Animate`, `Metadata`, `Profile`) with per-case corner tolerances; references are written by the test project's own composition through a small `--write-references` switch of the test helper (the Serving and composition bytes must agree before writing), at most 48 MiB total, LFS, gate `commit`.
+1. `serving_generate.py` writes sources (spec §8's list: JPEG baseline, progressive, CMYK with and without ICC, gray JPEG and PNG, PNG and APNG, animated GIF, WebP lossy, lossless and animated, BMP, TGA, PNM, QOI, ICO, all eight orientations, a Display P3 photo, the `largestAnimated` case of `serving-memory.json`) from existing corpora sources and fixed seeds, and `cases.json` naming outputs (formats, sizes, modes, `Animate`, `Metadata`, `Profile`) with per-case corner tolerances; references are written by `ServingConformanceTests` itself when the environment variable `DARKRAISE_WRITE_SERVING_REFERENCES=1` is set (run once with `DARKRAISE_WRITE_SERVING_REFERENCES=1 tools/test.sh --project core "FullyQualifiedName~ServingConformanceTests"`; the Serving and composition bytes must agree before a reference is written), at most 48 MiB total, LFS, gate `commit`.
 2. Register the asset; document the corpus in the conformance README (how to regenerate).
 
 - [ ] **Step 4: Run test to verify it passes**
@@ -790,9 +798,10 @@ Expected: PASS (2 tests, no skip on the dev host)
 
 **Evaluation:** files 1 - spec 2 - coupling 2 - risk 0 = 5
 
-- [ ] **Step 1: Extend the test `tools/tests/test_avif_tools.py::test_tools_pinned`**
+- [ ] **Step 1: Write the failing test**
 
 - `…::test_vectors_entenc` (integration, skipped when `avif_build.py --check` exits nonzero): `av1_vectors.py entenc --out <tmp>` writes `entenc.json` with `"kernel": "entenc"`, the pinned libaom version and at least 64 cases whose `out` is a hex string; `av1_vectors.py obu-header` likewise with at least 24 cases; fails today because `av1_vectors.py` does not exist.
+- `…::test_vectors_speed_features` (integration, skipped likewise): `av1_vectors.py speed-features` writes a JSON whose cases for speeds 6 and 9 differ in at least one field.
 - `…::test_roundtrip_runner_with_no_cases` (unit): `python3 -m unittest tools.tests.test_avif_roundtrip` with an empty case list exits 0, and the host project builds (`$CAP timeout 900 dotnet build tools/conformance/avif-encode-host -c Release -m:2 --disable-build-servers` exits 0).
 
 - [ ] **Step 2: Run test to verify it fails**
@@ -802,7 +811,7 @@ Expected: FAIL (the two new tests)
 
 - [ ] **Step 3: Implement**
 
-1. `av1_vectors.c`: one function per kernel name of Contracts, each calling libaom's own function on seeded inputs and printing `{"in", "out"}` JSON; this task implements `entenc` (symbol sequences with CDFs, adaptation on and off) and `obu-header` (sequence header OBUs for the settings grid of Task 17); later tasks add their kernels as new cases of the C dispatch and of `av1_vectors.py`.
+1. `av1_vectors.c`: one function per kernel name of Contracts, each calling libaom's own function on seeded inputs and printing `{"in", "out"}` JSON; this task implements `entenc` (symbol sequences with CDFs, adaptation on and off), `obu-header` (sequence header OBUs for the settings grid of Task 17) and, as the spike for the search kernels, `speed-features` (the all-intra speed-feature fields at speeds 6 and 9 read through an encoder initialised with `aom_codec_enc_init`); if `speed-features` cannot be built that way, add `av1_dump_hooks.patch` (header Assumptions) and build it through the patched library; later tasks add their kernels as new cases of the C dispatch and of `av1_vectors.py`.
 2. The host (`net10.0`, references `Darkraise`, `InternalsVisibleTo` as `webp-encode-host` has it) and `test_avif_roundtrip.py` per Contracts.
 
 - [ ] **Step 4: Run test to verify it passes**
@@ -1370,7 +1379,7 @@ Expected: PASS
 - [ ] **Step 1: Write the failing test**
 
 - `DeblockTests::Filters_match_libaom` (unit, theory over `loopfilter.json`: 4/6/8/14-tap luma and chroma filters, every level and sharpness, depths 8-12): outputs equal libaom's.
-- `DeblockTests::Level_search_matches_libaom` (unit, kernel `lpf-search` on 4 frames per speed): chosen filter levels equal libaom's for the same reconstruction.
+- `DeblockTests::Level_search_matches_libaom` (unit, kernel `lpf-search` on 4 frames per speed): chosen filter levels equal libaom's for the same reconstruction, except where a choice depends on an `Av1Math` site (Task 21's site table marks them): there the chosen level is within 1 of libaom's and the frame's SSE within 0.5% of libaom's.
 - `DeblockTests::Search_checks_the_token` (unit): a token cancelled from a hook inside the level loop throws before the next level is tried.
 - Round-trip cases `deblock-s6`, `deblock-s9` added.
 
@@ -1416,7 +1425,7 @@ Expected: PASS
 - [ ] **Step 1: Write the failing test**
 
 - `CdefTests::Filter_matches_libaom` (unit, theory over `cdef.json`: direction finding, every primary/secondary strength, 8×8 and 4×8/8×4 chroma blocks, depths 8-12, frame edges): outputs equal libaom's.
-- `CdefTests::Strength_search_matches_libaom` (unit, kernel `cdef-search`, 4 frames per speed): chosen strengths and per-64×64 indices equal libaom's.
+- `CdefTests::Strength_search_matches_libaom` (unit, kernel `cdef-search`, 4 frames per speed): chosen strengths and per-64×64 indices equal libaom's, except where a choice depends on an `Av1Math` site: there at least 90% of indices agree and the frame's SSE is within 0.5% of libaom's.
 - `CdefTests::Search_checks_the_token` (unit): cancellation inside the strength loop throws before the next strength.
 - Round-trip cases `cdef-s6`, `cdef-s9` added.
 
@@ -1503,7 +1512,7 @@ Expected: PASS
 - [ ] **Step 1: Write the failing test**
 
 - `SelfGuidedTests::Filter_matches_libaom` (unit, theory over `sgrproj.json`: every parameter set, radius 1 and 2 passes, depths 8-12): equal to libaom's.
-- `SelfGuidedTests::Restoration_search_matches_libaom` (unit, kernel `lr-search`, 4 frames per speed): per-unit type and coefficients equal libaom's (speed 9 disables restoration if libaom's speed features do; then the test asserts it is off).
+- `SelfGuidedTests::Restoration_search_matches_libaom` (unit, kernel `lr-search`, 4 frames per speed): per-unit types agree for at least 90% of units and the frame's SSE after restoration is within 0.5% of libaom's (`pickrst.c` is double-based and goes through `Av1Math`); speed 9 disables restoration if libaom's speed features do, and then the test asserts it is off.
 - `SelfGuidedTests::Search_checks_the_token` (unit): cancellation inside the unit loop throws before the next unit.
 - Round-trip cases `lr-s6-<photo|graphic>` added; both decoders equal the reconstruction.
 
@@ -1546,7 +1555,7 @@ Expected: PASS
 - [ ] **Step 1: Write the failing test**
 
 - `AvifQualityTests::Quality_maps_like_libavif` (unit, kernel `quality-map` from libavif 1.4.2's quality-to-quantizer function and libaom's `qindex` mapping, quality 0-100): `base_q_idx` equals the reference for every quality; the origin header names the function and file.
-- `AvifQualityTests::Lossless_rgb_and_rgba_exact` (integration, A20): 8-bit RGB 64×48 photo and (with Task 33) RGBA: dav1d's decode converted back with the identity matrix equals the source exactly (through `avif_reference decode` and the y4m→RGB conversion in the test helper; skipped without references; the core-suite half compares the reconstruction with the source).
+- `AvifQualityTests::Lossless_rgb_and_rgba_exact` (integration, A20): 8-bit RGB 64×48 photo: dav1d's decode converted back with the identity matrix equals the source exactly (through `avif_reference decode` and the y4m→RGB conversion in the test helper; skipped without references; the core-suite half compares the reconstruction with the source).
 - `AvifQualityTests::High_bit_depth` (integration): 16-bit RGB 64×48 at `BitDepth` 10 and 12, every layout: round-trip cases `hbd-<10|12>-<layout>` added; both decoders equal the reconstruction.
 - `EncoderTableTests::Rows_cover_their_measurements` gains AVIF rows (lossless, lossy quality bands, speeds 6 and 9).
 
@@ -1588,6 +1597,7 @@ Expected: PASS
 - [ ] **Step 1: Write the failing test**
 
 - `AvifItemsTests::Alpha_item_is_exact_at_100` (integration, A21): an RGBA 64×48 source with varied alpha at `AlphaQuality` 100: the alpha item is `auxl` 4:0:0 with the alpha `auxC`; libavif with dav1d decodes alpha equal to the source alpha (skipped without references); the alpha reconstruction equals the source alpha in the core suite.
+- `AvifItemsTests::Lossless_rgba_exact` (integration, A20): an 8-bit RGBA 64×48 source with `Lossless`: colour and alpha reconstructions equal the source exactly, and dav1d's decode converted back with the identity matrix equals it (skipped without references).
 - `AvifItemsTests::Metadata_items_read_back` (unit, A25): EXIF and XMP in `EncoderOptions.Metadata` are `Exif` (with the 4-byte offset prefix) and `mime` items linked by `cdsc`; `MetadataReader.Read` of the file returns the same blocks; an ICC profile gives `colr` `prof` with the profile's bytes and `nclx` 2/2/matrix.
 - `AvifItemsTests::Untagged_srgb_by_default` (unit): no ICC gives one `colr` `nclx` with primaries 1, transfer 13 and the chosen matrix.
 
@@ -1907,7 +1917,7 @@ Expected: FAIL
 
 - [ ] **Step 3: Implement**
 
-README sections (the budget and its measure, idle pool arrays and native zlib state outside it, the JPEG decoded-size floor, the 16-bytes-per-pixel guess for unknown encoders, `LinearLight`'s sRGB curve, stale EXIF dimension tags, the largest admitted animated case, AVIF options and determinism); the AOT checks run a small serve and a small AVIF encode; the notices entries; the layering rules.
+README sections (the budget and its measure, idle pool arrays and native zlib state outside it, the JPEG decoded-size floor, the 16-bytes-per-pixel guess for unknown encoders, `LinearLight`'s sRGB curve, stale EXIF dimension tags, the largest admitted animated case, AVIF options and determinism); the AOT checks run a small serve, and `AvifChecks` encodes four `avif-encode` corpus cases (an 8-bit 4:2:0 still at speed 6 and 9, a 10-bit 4:4:4 still, a lossless RGBA still) at the scalar, 128-bit and 256-bit widths and compares each SHA-256 with the case's `file_sha256` (A24 on every `aot=true` leg); the notices entries; the layering rules.
 
 - [ ] **Step 4: Run test to verify it passes**
 
