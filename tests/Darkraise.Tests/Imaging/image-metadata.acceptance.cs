@@ -43,8 +43,24 @@ public sealed class ImageMetadataAcceptanceTests
 
     private static JsonElement ReadCase(string id) => Reads.First(c => c.GetProperty("id").GetString() == id);
 
-    private static byte[] CaseBytes(string id) =>
-        File.ReadAllBytes(Conf("metadata/" + ReadCase(id).GetProperty("file").GetString()));
+    private static byte[] CaseBytes(string id) => CorpusBytes("metadata/" + ReadCase(id).GetProperty("file").GetString());
+
+    // A corpus file named from the conformance root: skipped when it is not generated or its LFS object is not
+    // fetched, failed when the selected conformance gate lacks it.
+    private static byte[] CorpusBytes(string relative)
+    {
+        switch (MetadataCorpus.SourceAvailability(relative))
+        {
+            case ConformanceVerdict.Skip skip:
+                Assert.Skip(skip.Reason);
+                break;
+            case ConformanceVerdict.Fail fail:
+                Assert.Fail(fail.Message);
+                break;
+        }
+
+        return File.ReadAllBytes(Conf(relative));
+    }
 
     private static IByteSource Mem(byte[] data) => ByteSource.FromMemory(data);
 
@@ -186,8 +202,7 @@ public sealed class ImageMetadataAcceptanceTests
                 continue;
             if (id == "orf-trimmed")
                 continue;
-            string file = Conf("metadata/" + row.GetProperty("file").GetString());
-            byte[] data = File.ReadAllBytes(file);
+            byte[] data = CorpusBytes("metadata/" + row.GetProperty("file").GetString());
             using var source = Mem(data);
             var set = MetadataReader.Read(source, null, Ct);
             Assert.Equal(row.GetProperty("container").GetString(), set.ContainerId);
@@ -391,9 +406,9 @@ public sealed class ImageMetadataAcceptanceTests
     public void a3_rewrite_produces_recorded_hash_and_reads_back(string id)
     {
         var row = RewriteCases.Value.EnumerateArray().First(c => c.GetProperty("id").GetString() == id);
-        byte[] source = File.ReadAllBytes(Conf(row.GetProperty("source").GetString()!));
+        byte[] source = CorpusBytes(row.GetProperty("source").GetString()!);
         byte[] output = Rewrite(source, BuildEdit(row.GetProperty("edit").GetProperty("ops")));
-        byte[] reference = File.ReadAllBytes(Conf("metadata-rewrite/" + row.GetProperty("reference").GetString()));
+        byte[] reference = CorpusBytes("metadata-rewrite/" + row.GetProperty("reference").GetString());
         if (row.TryGetProperty("hashMode", out _))
         {
             Assert.Equal(reference.Length > 0, output.Length > 0);
@@ -513,7 +528,7 @@ public sealed class ImageMetadataAcceptanceTests
             )
                 continue;
             string id = row.GetProperty("id").GetString()!;
-            var props = Read(File.ReadAllBytes(Conf("metadata/" + row.GetProperty("file").GetString()))).Properties;
+            var props = Read(CorpusBytes("metadata/" + row.GetProperty("file").GetString())).Properties;
             foreach (var kv in mwg.EnumerateObject())
             {
                 var v = kv.Value.GetProperty("val");
@@ -552,7 +567,9 @@ public sealed class ImageMetadataAcceptanceTests
                         Assert.Equal(v.GetString(), props.Location?.Sublocation);
                         break;
                     case "MWG:Orientation":
-                        if (strictOrientation)
+                        // Register row 25: HEIF, AVIF and JPEG XL orientation comes from the image (spec section 5,
+                        // A34), not from the EXIF ExifTool's composite reads.
+                        if (strictOrientation && row.GetProperty("container").GetString() is not ("heif" or "avif" or "jxl"))
                             Assert.True(
                                 kv.Value.GetProperty("num").GetInt32() == props.Orientation,
                                 $"{id}: MWG:Orientation {kv.Value.GetProperty("num").GetInt32()} but Properties.Orientation {props.Orientation}"
@@ -852,7 +869,7 @@ public sealed class ImageMetadataAcceptanceTests
         var row = RewriteCases
             .Value.EnumerateArray()
             .First(c => c.GetProperty("id").GetString() == "jpeg-grow-makernote-" + vendor);
-        byte[] source = File.ReadAllBytes(Conf(row.GetProperty("source").GetString()!));
+        byte[] source = CorpusBytes(row.GetProperty("source").GetString()!);
         byte[] output = Rewrite(source, BuildEdit(row.GetProperty("edit").GetProperty("ops")), out var result);
         var before = Read(source).Exif!.MakerNote;
         var after = Read(output).Exif!.MakerNote;
@@ -868,7 +885,7 @@ public sealed class ImageMetadataAcceptanceTests
     [Fact]
     public void a5_tiff_maker_note_shifted_into_jpeg_reads_back()
     {
-        var reference = Read(File.ReadAllBytes(Conf("metadata-rewrite/references/tiff-makernote-shift-to-jpeg.jpg")));
+        var reference = Read(CorpusBytes("metadata-rewrite/references/tiff-makernote-shift-to-jpeg.jpg"));
         var tiff = Read(CaseBytes("cr2-trimmed"));
         Assert.NotNull(tiff.Exif!.MakerNote);
         Assert.NotNull(reference.Exif!.MakerNote);
@@ -1032,7 +1049,7 @@ public sealed class ImageMetadataAcceptanceTests
     [InlineData("webp-vp8l-alpha.webp", true)]
     public void a11_simple_webp_gains_vp8x_with_canvas_and_alpha(string name, bool alpha)
     {
-        byte[] source = File.ReadAllBytes(Conf("metadata-rewrite/sources/" + name));
+        byte[] source = CorpusBytes("metadata-rewrite/sources/" + name);
         Assert.NotEqual("VP8X", Encoding.ASCII.GetString(source, 12, 4));
         byte[] output = Rewrite(source, new MetadataEdit().SetDescription("a description"));
         Assert.Equal("VP8X", Encoding.ASCII.GetString(output, 12, 4));
@@ -1459,7 +1476,7 @@ public sealed class ImageMetadataAcceptanceTests
     [InlineData("metadata/cases/tiff-full.tif", true)]
     public void a32_remove_gps_leaves_no_gps_value_bytes(string file, bool checkZeroed)
     {
-        byte[] source = File.ReadAllBytes(Conf(file));
+        byte[] source = CorpusBytes(file);
         var set = Read(source);
         Assert.NotNull(set.Exif!.Gps);
         using var src = Mem(source);
@@ -1478,7 +1495,7 @@ public sealed class ImageMetadataAcceptanceTests
     [InlineData("metadata/cases/heic-full.heic")]
     public void a32_remove_xmp_leaves_no_packet(string file)
     {
-        byte[] source = File.ReadAllBytes(Conf(file));
+        byte[] source = CorpusBytes(file);
         var set = Read(source);
         byte[] packet = set.ToBlocks().Xmp!;
         Assert.NotEmpty(packet);

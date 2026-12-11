@@ -29,3 +29,4 @@
 | 22 | WIC metadata path (Darkraise.Win32UI/Imaging/Wic) | - | - | deferred | out of scope, spec section 1: unchanged |
 | 23 | A jxll level box when a bare JPEG XL codestream is wrapped | - | - | deferred | critic Nit: the level needs codestream header fields |
 | 24 | SetOrientation on JPEG XL through the codestream header | - | - | deferred | spec section 5: refused; the header encoder could write it later |
+| 25 | A9: Properties.Orientation of a HEIF, AVIF or JPEG XL case equals ExifTool's MWG:Orientation | - | - | deferred | final review (re-review upheld): spec section 5 and A34 take HEIF/AVIF orientation from irot/imir and JPEG XL orientation from the codestream header, while ExifTool's MWG composite reads EXIF; a9_orientation_equals_the_mwg_composite skips those containers |

@@ -748,11 +748,7 @@ internal sealed class HeifMetaWriter
             var events = new List<Event>();
             foreach (var table in tables)
             {
-                if (table.Width == 4)
-                {
-                    CheckTable(table, delta);
-                }
-
+                CheckTable(table, delta);
                 events.Add(table);
                 referenced.Add((table.Start, table.End));
             }
@@ -791,15 +787,13 @@ internal sealed class HeifMetaWriter
             return _source.ReadAt(box.Offset, size) == 4 ? BinaryPrimitives.ReadUInt32BigEndian(size) : -1;
         }
 
-        // An stco entry that would pass 4 GiB is refused before the first byte is written.
+        // An entry inside the old meta box points at bytes the rewrite rearranges, and an stco entry that would pass
+        // 4 GiB cannot be stored: both are refused before the first byte is written.
         private void CheckTable(Event table, long delta)
         {
-            if (delta <= 0)
-            {
-                return;
-            }
-
-            byte[] buffer = new byte[(int)Math.Min((table.End - table.Start) / 4, TableChunk) * 4];
+            int width = table.Width;
+            string name = width == 4 ? "stco" : "co64";
+            byte[] buffer = new byte[(int)Math.Min((table.End - table.Start) / width, TableChunk) * width];
             for (long at = table.Start; at < table.End; )
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -809,10 +803,20 @@ internal sealed class HeifMetaWriter
                     throw new MalformedFileException($"The source ends inside the chunk-offset table at {at}.");
                 }
 
-                for (int i = 0; i < chunk.Length; i += 4)
+                for (int i = 0; i < chunk.Length; i += width)
                 {
-                    uint value = BinaryPrimitives.ReadUInt32BigEndian(chunk[i..]);
-                    if (value >= MetaEnd && value + delta > uint.MaxValue)
+                    ulong value =
+                        width == 4
+                            ? BinaryPrimitives.ReadUInt32BigEndian(chunk[i..])
+                            : BinaryPrimitives.ReadUInt64BigEndian(chunk[i..]);
+                    if (value >= (ulong)_meta.Offset && value < (ulong)MetaEnd)
+                    {
+                        throw new UnsupportedFormatException(
+                            $"The {name} entry {value} at {at + i} points into the meta box at {_meta.Offset}, whose bytes the rewrite moves."
+                        );
+                    }
+
+                    if (width == 4 && delta > 0 && value >= (ulong)MetaEnd && value + (ulong)delta > uint.MaxValue)
                     {
                         throw new UnsupportedFormatException(
                             $"The stco entry {value} at {at + i} would pass 4 GiB after the meta box grows by {delta} bytes."
