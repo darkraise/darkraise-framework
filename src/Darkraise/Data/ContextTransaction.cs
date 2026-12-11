@@ -35,7 +35,10 @@ internal sealed class ContextTransaction(ContextConnection owner, DatabaseConnec
 
     public bool Committed { get; private set; }
 
-    /// <summary>The names of the live user savepoints, in creation order; a name may be held more than once.</summary>
+    /// <summary>
+    /// The names of the live user savepoints, in creation order; a name may be held more than once unless the dialect's
+    /// savepoint replaces its name.
+    /// </summary>
     public IReadOnlyList<string> Savepoints => savepoints;
 
     public bool SupportsSavepoints => Dialect.SupportsSavepoints;
@@ -133,6 +136,8 @@ internal sealed class ContextTransaction(ContextConnection owner, DatabaseConnec
             await view.CreateCommand(Dialect.CreateSavepoint(Dialect.Quote(name)))
                 .ExecuteAsync(cancellationToken)
                 .ConfigureAwait(false);
+            if (Dialect.SavepointReplacesItsName)
+                savepoints.Remove(name);
             savepoints.Add(name);
         }
         finally

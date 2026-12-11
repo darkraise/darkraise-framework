@@ -376,6 +376,12 @@ internal abstract class SqlDialect
     public virtual bool SupportsSavepoints => false;
 
     /// <summary>
+    /// Whether a savepoint deletes an older savepoint of its name (MySQL) instead of shadowing it until it is released
+    /// (PostgreSQL).
+    /// </summary>
+    public virtual bool SavepointReplacesItsName => false;
+
+    /// <summary>
     /// The statement that takes a savepoint. <paramref name="identifier"/> is text already fit for SQL: a name the module
     /// wrote itself, or a user's name through <see cref="Quote"/>.
     /// </summary>
