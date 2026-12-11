@@ -68,6 +68,13 @@
         "find": "void av1_set_screen_content_options(AV1_COMP *cpi, FeatureFlags *features) {\n",
         "insert": "  features->allow_screen_content_tools = features->allow_intrabc = 0;\n  return;\n",
         "why": "spec section 6.3 and A23 turn screen-content detection and its tools off; libaom 3.14.1 has no setting for it (force_screen_content_tools is always 2 and tune-content only forces it on), so the reference build returns before the estimate"
+      },
+      {
+        "file": "av1/av1_cx_iface.c",
+        "find": "static aom_codec_err_t encoder_destroy(aom_codec_alg_priv_t *ctx) {\n",
+        "place": "before",
+        "insert": "struct AV1_COMP *av1_vectors_compressor(aom_codec_ctx_t *ctx);\nstruct AV1_COMP *av1_vectors_compressor(aom_codec_ctx_t *ctx) {\n  aom_codec_alg_priv_t *priv = (aom_codec_alg_priv_t *)ctx->priv;\n  return priv->ppi ? priv->ppi->cpi : NULL;\n}\n\n",
+        "why": "av1_vectors reads an initialised encoder's compressor (speed features, and the state later search kernels run on); the codec's private context is defined only in this file, so the build adds an accessor and changes no behaviour"
       }
     ]
   }

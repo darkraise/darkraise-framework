@@ -30,7 +30,12 @@ PINS = os.path.join(HERE, "avif_tools.json")
 BUILD_TIMEOUT_SECONDS = 3600
 STAMP = "libraries.json"
 LIBRARIES = ("libavif.a", "libaom.a", "libdav1d.a")
-TOOLS = {"avif_reference": "avif_reference.c"}
+# Each program: its source, the libraries it links, and whether it compiles against libaom's own source and build
+# trees (internal headers, config/aom_config.h, the generated RTCD headers).
+TOOLS = {
+    "avif_reference": {"source": "avif_reference.c", "libraries": LIBRARIES, "internals": False},
+    "av1_vectors": {"source": "av1_vectors.c", "libraries": ("libaom.a",), "internals": True},
+}
 
 
 class BuildError(Exception):
@@ -127,7 +132,8 @@ def unpack(pin, target):
 
 
 def apply_edits(tree, edits):
-    """Applies each edit (insert after the one line it finds) and refuses a find text that does not occur exactly once."""
+    """Applies each edit (insert after the text it finds, or before it when "place" is "before") and refuses a find text
+    that does not occur exactly once."""
     for edit in edits:
         path = os.path.join(tree, edit["file"])
         with open(path, encoding="utf-8") as f:
@@ -135,7 +141,8 @@ def apply_edits(tree, edits):
         if text.count(edit["find"]) != 1:
             raise BuildError(f"{edit['file']}: the edit's find text occurs {text.count(edit['find'])} times, not once")
         with open(path, "w", encoding="utf-8") as f:
-            f.write(text.replace(edit["find"], edit["find"] + edit["insert"]))
+            before = edit.get("place") == "before"
+            f.write(text.replace(edit["find"], edit["insert"] + edit["find"] if before else edit["find"] + edit["insert"]))
 
 
 def libraries_built(pins):
@@ -200,8 +207,9 @@ def build_libraries(pins):
 
 
 def tool_key(name, pins):
-    digest = hashlib.sha256(generate.file_sha256(os.path.join(HERE, TOOLS[name])).encode())
+    digest = hashlib.sha256(generate.file_sha256(os.path.join(HERE, TOOLS[name]["source"])).encode())
     digest.update(pins["stb_image"]["sha256"].encode())
+    digest.update(generate.file_sha256(__file__).encode())
     return digest.hexdigest()
 
 
@@ -222,9 +230,13 @@ def build_tool(name, pins):
     os.makedirs(os.path.join(root, "bin"), exist_ok=True)
     path = tool_path(name, pins)
     lib = os.path.join(prefix_dir(pins), "lib")
-    run(["cc", "-O2", "-std=c11", "-Wall", "-o", path + ".partial", os.path.join(HERE, TOOLS[name]),
-         f"-I{os.path.join(prefix_dir(pins), 'include')}", f"-I{include}",
-         *(os.path.join(lib, library) for library in LIBRARIES), "-lm", "-lpthread", "-ldl"])
+    spec = TOOLS[name]
+    # libaom's Release flags: its structs hold fields under #ifndef NDEBUG, so a program reading them compiles alike.
+    internals = [f"-I{source_dir('libaom', pins)}", f"-I{build_dir('libaom', pins)}", "-DNDEBUG",
+                 "-D_LARGEFILE_SOURCE", "-D_FILE_OFFSET_BITS=64"] if spec["internals"] else []
+    run(["cc", "-O2", "-std=gnu11", "-Wall", "-o", path + ".partial", os.path.join(HERE, spec["source"]),
+         f"-I{os.path.join(prefix_dir(pins), 'include')}", f"-I{include}", *internals,
+         *(os.path.join(lib, library) for library in spec["libraries"]), "-lm", "-lpthread", "-ldl"])
     os.replace(path + ".partial", path)
     with open(path + ".key", "w", encoding="utf-8") as f:
         f.write(tool_key(name, pins) + "\n")

@@ -1,0 +1,400 @@
+/*
+ * av1_vectors: libaom 3.14.1's own functions on seeded inputs, printed as JSON test vectors for the AV1 port
+ * (built by avif_build.py against the pinned libaom's sources; av1_vectors.py writes the files).
+ *
+ *   av1_vectors <kernel>   print {"kernel": k, "libaom": version, "cases": [{"in": ..., "out": ...}, ...]}
+ *
+ * Kernels:
+ *   entenc          the range encoder through aom_writer: "in" {"adapt": 0|1, "cdfs": [[icdf..., count]], "ops":
+ *                   [[0, cdf, symbol] aom_write_symbol (adapting when adapt is 1, else aom_write_cdf) | [1, bit]
+ *                   aom_write_bit | [2, value, bits] aom_write_literal]}, "out" the bytes after aom_stop_encode in
+ *                   lowercase hex; CDFs are libaom's stored form (32768 minus the cumulative probability, then 0,
+ *                   then the adaptation counter)
+ *   obu-header      aom_codec_get_global_headers after one frame (the sequence header OBU, header included) for a
+ *                   grid of sizes, depths, layouts, ranges, CICP values and still/sequence
+ *   speed-features  the all-intra speed-feature fields after one frame at speeds 6 and 9, sizes and quantizers
+ *
+ * Every encoder is all-intra, one thread, end usage Q, tune=psnr, palette and intra block copy off, as
+ * avif_reference drives libaom through libavif. av1_vectors_compressor is the accessor avif_build.py adds to
+ * av1_cx_iface.c, because the codec's private context is defined only there.
+ */
+#include <inttypes.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "aom/aom_encoder.h"
+#include "aom/aomcx.h"
+#include "aom_dsp/bitwriter.h"
+#include "av1/encoder/encoder.h"
+#include "config/aom_config.h"
+
+struct AV1_COMP * av1_vectors_compressor(aom_codec_ctx_t * ctx);
+
+static uint64_t rng_state;
+
+static void seed(uint64_t value)
+{
+    rng_state = value * 0x9E3779B97F4A7C15ull + 1;
+}
+
+static uint32_t next(uint32_t bound)
+{
+    rng_state ^= rng_state << 13;
+    rng_state ^= rng_state >> 7;
+    rng_state ^= rng_state << 17;
+    return (uint32_t)((rng_state >> 11) % bound);
+}
+
+static void print_hex(const uint8_t * data, size_t size)
+{
+    putchar('"');
+    for (size_t i = 0; i < size; ++i) {
+        printf("%02x", data[i]);
+    }
+    putchar('"');
+}
+
+/* ---- entenc ---- */
+
+#define MAX_CDFS 4
+#define MAX_OPS 400
+
+static void random_cdf(aom_cdf_prob * cdf, int nsymbs)
+{
+    /* nsymbs - 1 distinct cut points in [1, 32767], sorted. */
+    int cuts[16];
+    int count = 0;
+    while (count < nsymbs - 1) {
+        int value = 1 + (int)next(32767);
+        int seen = 0;
+        for (int i = 0; i < count; ++i) {
+            seen |= cuts[i] == value;
+        }
+        if (!seen) {
+            cuts[count++] = value;
+        }
+    }
+    for (int i = 1; i < count; ++i) {
+        for (int j = i; j > 0 && cuts[j - 1] > cuts[j]; --j) {
+            int t = cuts[j];
+            cuts[j] = cuts[j - 1];
+            cuts[j - 1] = t;
+        }
+    }
+    for (int i = 0; i < nsymbs - 1; ++i) {
+        cdf[i] = (aom_cdf_prob)(CDF_PROB_TOP - cuts[i]);
+    }
+    cdf[nsymbs - 1] = 0;
+    cdf[nsymbs] = 0;
+}
+
+static void entenc_case(int index)
+{
+    seed(1000 + (uint64_t)index);
+    int adapt = index % 2;
+    int cdf_count = 1 + (int)next(MAX_CDFS);
+    int sizes[MAX_CDFS];
+    aom_cdf_prob cdfs[MAX_CDFS][17];
+    for (int c = 0; c < cdf_count; ++c) {
+        sizes[c] = 2 + (int)next(15);
+        random_cdf(cdfs[c], sizes[c]);
+    }
+    int op_count = index < 4 ? index * 3 : 1 + (int)next(MAX_OPS);
+    int ops[MAX_OPS][3];
+    for (int i = 0; i < op_count; ++i) {
+        int kind = next(10) < 7 ? 0 : (int)next(2) + 1;
+        ops[i][0] = kind;
+        if (kind == 0) {
+            ops[i][1] = (int)next((uint32_t)cdf_count);
+            ops[i][2] = (int)next((uint32_t)sizes[ops[i][1]]);
+        } else if (kind == 1) {
+            ops[i][1] = (int)next(2);
+            ops[i][2] = 0;
+        } else {
+            ops[i][2] = 1 + (int)next(16);
+            ops[i][1] = (int)next(1u << ops[i][2]);
+        }
+    }
+
+    printf("{\"in\": {\"adapt\": %d, \"cdfs\": [", adapt);
+    for (int c = 0; c < cdf_count; ++c) {
+        printf(c ? ", [" : "[");
+        for (int i = 0; i <= sizes[c]; ++i) {
+            printf(i ? ", %u" : "%u", cdfs[c][i]);
+        }
+        printf("]");
+    }
+    printf("], \"ops\": [");
+    for (int i = 0; i < op_count; ++i) {
+        if (ops[i][0] == 1) {
+            printf(i ? ", [1, %d]" : "[1, %d]", ops[i][1]);
+        } else {
+            printf(i ? ", [%d, %d, %d]" : "[%d, %d, %d]", ops[i][0], ops[i][1], ops[i][2]);
+        }
+    }
+    printf("]}, \"out\": ");
+
+    static uint8_t buffer[1 << 16];
+    aom_writer writer;
+    memset(&writer, 0, sizeof(writer));
+    writer.allow_update_cdf = (uint8_t)adapt;
+    aom_start_encode(&writer, buffer);
+    for (int i = 0; i < op_count; ++i) {
+        if (ops[i][0] == 0) {
+            if (adapt) {
+                aom_write_symbol(&writer, ops[i][2], cdfs[ops[i][1]], sizes[ops[i][1]]);
+            } else {
+                aom_write_cdf(&writer, ops[i][2], cdfs[ops[i][1]], sizes[ops[i][1]]);
+            }
+        } else if (ops[i][0] == 1) {
+            aom_write_bit(&writer, ops[i][1]);
+        } else {
+            aom_write_literal(&writer, ops[i][1], ops[i][2]);
+        }
+    }
+    if (aom_stop_encode(&writer) < 0) {
+        fprintf(stderr, "av1_vectors: aom_stop_encode failed in case %d\n", index);
+        exit(1);
+    }
+    print_hex(buffer, writer.pos);
+    printf("}");
+}
+
+static void entenc(void)
+{
+    for (int i = 0; i < 96; ++i) {
+        printf(i ? ",\n" : "\n");
+        entenc_case(i);
+    }
+}
+
+/* ---- encoder cases ---- */
+
+enum layout { MONO, Y420, Y422, Y444 };
+static const char * layout_names[] = { "mono", "420", "422", "444" };
+
+struct settings {
+    int width, height, depth, layout, full_range, matrix, primaries, transfer, still, speed, cq;
+};
+
+static void fail_codec(aom_codec_ctx_t * codec, const char * what)
+{
+    fprintf(stderr, "av1_vectors: %s: %s (%s)\n", what, aom_codec_error(codec),
+            aom_codec_error_detail(codec) ? aom_codec_error_detail(codec) : "");
+    exit(1);
+}
+
+/* Opens an encoder as avif_reference drives libaom and encodes one frame of a seeded pattern. */
+static void encode_one(aom_codec_ctx_t * codec, const struct settings * s)
+{
+    aom_codec_iface_t * iface = aom_codec_av1_cx();
+    aom_codec_enc_cfg_t cfg;
+    if (aom_codec_enc_config_default(iface, &cfg, AOM_USAGE_ALL_INTRA) != AOM_CODEC_OK) {
+        fprintf(stderr, "av1_vectors: no all-intra configuration\n");
+        exit(1);
+    }
+    cfg.g_w = (unsigned)s->width;
+    cfg.g_h = (unsigned)s->height;
+    cfg.g_threads = 1;
+    cfg.g_bit_depth = (aom_bit_depth_t)s->depth;
+    cfg.g_input_bit_depth = (unsigned)s->depth;
+    cfg.g_profile = s->depth == 12 || s->layout == Y422 ? 2 : s->layout == Y444 ? 1 : 0;
+    cfg.monochrome = s->layout == MONO;
+    cfg.g_limit = s->still ? 1 : 0;
+    cfg.rc_end_usage = AOM_Q;
+    cfg.rc_min_quantizer = (unsigned)s->cq;
+    cfg.rc_max_quantizer = (unsigned)s->cq;
+    if (aom_codec_enc_init(codec, iface, &cfg, s->depth > 8 ? AOM_CODEC_USE_HIGHBITDEPTH : 0) != AOM_CODEC_OK) {
+        fail_codec(codec, "aom_codec_enc_init");
+    }
+    if (aom_codec_control(codec, AOME_SET_CPUUSED, s->speed) != AOM_CODEC_OK ||
+        aom_codec_control(codec, AOME_SET_CQ_LEVEL, s->cq) != AOM_CODEC_OK ||
+        aom_codec_control(codec, AOME_SET_TUNING, AOM_TUNE_PSNR) != AOM_CODEC_OK ||
+        aom_codec_control(codec, AV1E_SET_COLOR_RANGE, s->full_range) != AOM_CODEC_OK ||
+        aom_codec_control(codec, AV1E_SET_MATRIX_COEFFICIENTS, s->matrix) != AOM_CODEC_OK ||
+        aom_codec_control(codec, AV1E_SET_COLOR_PRIMARIES, s->primaries) != AOM_CODEC_OK ||
+        aom_codec_control(codec, AV1E_SET_TRANSFER_CHARACTERISTICS, s->transfer) != AOM_CODEC_OK ||
+        aom_codec_set_option(codec, "enable-palette", "0") != AOM_CODEC_OK ||
+        aom_codec_set_option(codec, "enable-intrabc", "0") != AOM_CODEC_OK) {
+        fail_codec(codec, "aom_codec_control");
+    }
+
+    aom_img_fmt_t format = s->layout == Y444 ? AOM_IMG_FMT_I444 : s->layout == Y422 ? AOM_IMG_FMT_I422 : AOM_IMG_FMT_I420;
+    if (s->depth > 8) {
+        format |= AOM_IMG_FMT_HIGHBITDEPTH;
+    }
+    aom_image_t * image = aom_img_alloc(NULL, format, (unsigned)s->width, (unsigned)s->height, 1);
+    if (!image) {
+        fprintf(stderr, "av1_vectors: aom_img_alloc failed\n");
+        exit(1);
+    }
+    image->bit_depth = (unsigned)s->depth;
+    image->monochrome = s->layout == MONO;
+    image->range = s->full_range ? AOM_CR_FULL_RANGE : AOM_CR_STUDIO_RANGE;
+    seed((uint64_t)s->width * 31 + (uint64_t)s->height);
+    int maximum = (1 << s->depth) - 1;
+    for (int plane = 0; plane < 3; ++plane) {
+        int plane_width = plane ? (s->width + (int)image->x_chroma_shift) >> image->x_chroma_shift : s->width;
+        int plane_height = plane ? (s->height + (int)image->y_chroma_shift) >> image->y_chroma_shift : s->height;
+        for (int y = 0; y < plane_height; ++y) {
+            uint8_t * row = image->planes[plane] + (size_t)y * (size_t)image->stride[plane];
+            for (int x = 0; x < plane_width; ++x) {
+                int value = plane && s->layout == MONO
+                                ? (maximum + 1) / 2
+                                : ((x * 3 + y * 5 + plane * 40) * maximum / 255 + (int)next(16)) % (maximum + 1);
+                if (s->depth > 8) {
+                    ((uint16_t *)row)[x] = (uint16_t)value;
+                } else {
+                    row[x] = (uint8_t)value;
+                }
+            }
+        }
+    }
+    if (aom_codec_encode(codec, image, 0, 1, 0) != AOM_CODEC_OK) {
+        fail_codec(codec, "aom_codec_encode");
+    }
+    aom_codec_iter_t iter = NULL;
+    while (aom_codec_get_cx_data(codec, &iter) != NULL) {
+    }
+    aom_img_free(image);
+}
+
+static void print_settings(const struct settings * s)
+{
+    printf("{\"width\": %d, \"height\": %d, \"depth\": %d, \"layout\": \"%s\", \"fullRange\": %d, \"matrix\": %d, "
+           "\"primaries\": %d, \"transfer\": %d, \"still\": %d, \"speed\": %d, \"cq\": %d}",
+           s->width, s->height, s->depth, layout_names[s->layout], s->full_range, s->matrix, s->primaries,
+           s->transfer, s->still, s->speed, s->cq);
+}
+
+static void obu_header(void)
+{
+    static const int sizes[][2] = { { 64, 48 }, { 1, 1 }, { 300, 17 }, { 2049, 9 } };
+    int index = 0;
+    for (int depth = 8; depth <= 12; depth += 2) {
+        for (int layout = MONO; layout <= Y444; ++layout) {
+            for (int variant = 0; variant < 4; ++variant) {
+                struct settings s = {
+                    sizes[variant][0], sizes[variant][1], depth, layout, variant % 2, 6, 1, 13, variant < 2, 6, 32,
+                };
+                if (variant == 3) {
+                    /* An ICC beside the CICP: primaries and transfer unspecified; identity where the layout allows. */
+                    s.primaries = 2;
+                    s.transfer = 2;
+                    s.matrix = layout == Y444 ? 0 : 1;
+                }
+                aom_codec_ctx_t codec;
+                encode_one(&codec, &s);
+                aom_fixed_buf_t * headers = aom_codec_get_global_headers(&codec);
+                if (!headers) {
+                    fail_codec(&codec, "aom_codec_get_global_headers");
+                }
+                printf(index++ ? ",\n{\"in\": " : "\n{\"in\": ");
+                print_settings(&s);
+                printf(", \"out\": ");
+                print_hex((const uint8_t *)headers->buf, headers->sz);
+                printf("}");
+                free(headers->buf);
+                free(headers);
+                aom_codec_destroy(&codec);
+            }
+        }
+    }
+}
+
+#define SPEED_FEATURE_FIELDS(X)                                                                                          \
+    X(part_sf, partition_search_type) X(part_sf, fixed_partition_size) X(part_sf, prune_ext_partition_types_search_level) \
+    X(part_sf, prune_part4_search) X(part_sf, ml_prune_partition) X(part_sf, ml_early_term_after_part_split_level)       \
+    X(part_sf, less_rectangular_check_level) X(part_sf, use_square_partition_only_threshold)                            \
+    X(part_sf, auto_max_partition_based_on_simple_motion) X(part_sf, default_min_partition_size)                         \
+    X(part_sf, default_max_partition_size) X(part_sf, adjust_var_based_rd_partitioning)                                 \
+    X(part_sf, partition_search_breakout_rate_thr) X(part_sf, ml_partition_search_breakout_model_index)                 \
+    X(part_sf, ml_4_partition_search_level_index) X(part_sf, simple_motion_search_prune_agg)                            \
+    X(part_sf, simple_motion_search_prune_rect) X(part_sf, simple_motion_search_split)                                  \
+    X(part_sf, simple_motion_search_early_term_none) X(part_sf, simple_motion_search_reduce_search_steps)               \
+    X(part_sf, max_intra_bsize) X(part_sf, intra_cnn_based_part_prune_level) X(part_sf, ext_partition_eval_thresh)      \
+    X(part_sf, ext_part_eval_based_on_cur_best) X(part_sf, rect_partition_eval_thresh)                                  \
+    X(part_sf, prune_ext_part_using_split_info) X(part_sf, prune_rectangular_split_based_on_qidx)                       \
+    X(part_sf, prune_rect_part_using_4x4_var_deviation) X(part_sf, prune_rect_part_using_none_pred_mode)                \
+    X(part_sf, early_term_after_none_split) X(part_sf, ml_predict_breakout_level)                                       \
+    X(part_sf, prune_sub_8x8_partition_level) X(part_sf, simple_motion_search_rect_split)                               \
+    X(part_sf, reuse_prev_rd_results_for_part_ab) X(part_sf, reuse_best_prediction_for_part_ab)                         \
+    X(part_sf, use_best_rd_for_pruning) X(part_sf, skip_non_sq_part_based_on_none)                                      \
+    X(part_sf, disable_8x8_part_based_on_qidx) X(part_sf, prune_h_or_v_4part_using_sms_info)                            \
+    X(part_sf, split_partition_penalty_level) X(intra_sf, intra_pruning_with_hog)                                       \
+    X(intra_sf, chroma_intra_pruning_with_hog) X(intra_sf, disable_smooth_intra)                                        \
+    X(intra_sf, prune_smooth_intra_mode_for_chroma) X(intra_sf, prune_filter_intra_level)                               \
+    X(intra_sf, prune_palette_search_level) X(intra_sf, prune_luma_palette_size_search_level)                           \
+    X(intra_sf, prune_chroma_modes_using_luma_winner) X(intra_sf, cfl_search_range)                                     \
+    X(intra_sf, top_intra_model_count_allowed) X(intra_sf, adapt_top_model_rd_count_using_neighbors)                    \
+    X(intra_sf, prune_luma_odd_delta_angles_in_intra) X(intra_sf, early_term_chroma_palette_size_search)                \
+    X(tx_sf, intra_tx_size_search_init_depth_sqr) X(tx_sf, intra_tx_size_search_init_depth_rect)                        \
+    X(tx_sf, tx_size_search_lgr_block) X(tx_sf, txb_split_cap) X(tx_sf, adaptive_txb_search_level)                      \
+    X(tx_sf, model_based_prune_tx_search_level) X(tx_sf, refine_fast_tx_search_results) X(tx_sf, prune_tx_size_level)   \
+    X(tx_sf, prune_intra_tx_depths_using_nn) X(tx_sf, use_rd_based_breakout_for_intra_tx_search)                        \
+    X(tx_sf, use_chroma_trellis_rd_mult) X(rd_sf, simple_model_rd_from_var) X(rd_sf, tx_domain_dist_level)              \
+    X(rd_sf, tx_domain_dist_thres_level) X(rd_sf, optimize_coefficients) X(rd_sf, use_mb_rd_hash)                       \
+    X(rd_sf, perform_coeff_opt) X(winner_mode_sf, enable_winner_mode_for_coeff_opt)                                     \
+    X(winner_mode_sf, enable_winner_mode_for_tx_size_srch) X(winner_mode_sf, tx_size_search_level)                      \
+    X(winner_mode_sf, enable_winner_mode_for_use_tx_domain_dist) X(winner_mode_sf, multi_winner_mode_type)              \
+    X(winner_mode_sf, dc_blk_pred_level) X(winner_mode_sf, prune_winner_mode_eval_level) X(lpf_sf, lpf_pick)            \
+    X(lpf_sf, use_coarse_filter_level_search) X(lpf_sf, adaptive_luma_loop_filter_skip)                                 \
+    X(lpf_sf, skip_loop_filter_using_filt_error) X(lpf_sf, cdef_pick_method) X(lpf_sf, zero_low_cdef_strengths)         \
+    X(lpf_sf, adaptive_cdef_mode) X(lpf_sf, dual_sgr_penalty_level) X(lpf_sf, switchable_lr_with_bias_level)            \
+    X(lpf_sf, enable_sgr_ep_pruning) X(lpf_sf, disable_loop_restoration_chroma)                                         \
+    X(lpf_sf, disable_loop_restoration_luma) X(lpf_sf, min_lr_unit_size) X(lpf_sf, max_lr_unit_size)                    \
+    X(lpf_sf, prune_wiener_based_on_src_var) X(lpf_sf, prune_sgr_based_on_wiener) X(lpf_sf, reduce_wiener_window_size)  \
+    X(lpf_sf, disable_wiener_filter) X(lpf_sf, disable_sgr_filter) X(lpf_sf, disable_wiener_coeff_refine_search)        \
+    X(lpf_sf, use_downsampled_wiener_stats)
+
+static void speed_features(void)
+{
+    static const int sizes[][2] = { { 64, 64 }, { 352, 288 }, { 1280, 720 } };
+    int index = 0;
+    for (int speed = 6; speed <= 9; speed += 3) {
+        for (int size = 0; size < 3; ++size) {
+            for (int cq = 10; cq <= 50; cq += 40) {
+                struct settings s = { sizes[size][0], sizes[size][1], 8, Y420, 1, 6, 1, 13, 1, speed, cq };
+                aom_codec_ctx_t codec;
+                encode_one(&codec, &s);
+                const struct AV1_COMP * cpi = av1_vectors_compressor(&codec);
+                if (!cpi) {
+                    fprintf(stderr, "av1_vectors: the encoder has no compressor\n");
+                    exit(1);
+                }
+                const SPEED_FEATURES * sf = &cpi->sf;
+                printf(index++ ? ",\n{\"in\": " : "\n{\"in\": ");
+                print_settings(&s);
+                printf(", \"out\": {\"base_qindex\": %d, \"allow_screen_content_tools\": %d, \"cdef_control\": %d",
+                       cpi->common.quant_params.base_qindex, cpi->common.features.allow_screen_content_tools,
+                       cpi->oxcf.tool_cfg.cdef_control);
+#define PRINT_FIELD(group, name) printf(", \"" #group "." #name "\": %d", (int)sf->group.name);
+                SPEED_FEATURE_FIELDS(PRINT_FIELD)
+#undef PRINT_FIELD
+                printf("}}");
+                aom_codec_destroy(&codec);
+            }
+        }
+    }
+}
+
+int main(int argc, char ** argv)
+{
+    static const struct {
+        const char * name;
+        void (*run)(void);
+    } kernels[] = { { "entenc", entenc }, { "obu-header", obu_header }, { "speed-features", speed_features } };
+    for (size_t i = 0; argc == 2 && i < sizeof(kernels) / sizeof(kernels[0]); ++i) {
+        if (strcmp(argv[1], kernels[i].name) == 0) {
+            int version = aom_codec_version();
+            printf("{\"kernel\": \"%s\", \"libaom\": \"%d.%d.%d\", \"cases\": [", kernels[i].name, (version >> 16) & 0xff,
+                   (version >> 8) & 0xff, version & 0xff);
+            kernels[i].run();
+            printf("\n]}\n");
+            return 0;
+        }
+    }
+    fprintf(stderr, "usage: av1_vectors entenc|obu-header|speed-features\n");
+    return 2;
+}
