@@ -527,6 +527,7 @@ public static class BehaviourSuite
         Test(Behaviour.MySql.Resetting.Mysql_resetting_rent_costs, "mysql"),
         Test(Behaviour.MySql.Resetting.Mysql_resetting_documented_carry_over, "mysql"),
         Test(Behaviour.MySql.Readme.Mysql_readme_driver_sample, "mysql"),
+        Test(Behaviour.MySql.Readme.Mysql_readme_provider_sample, "mysql"),
         Test(Behaviour.MySql.ProviderProbes.Mysql_provider_probes_grouping_with_having, "mysql"),
         Test(Behaviour.MySql.ProviderProbes.Mysql_provider_probes_captured_value_in_group_key, "mysql"),
         Test(Behaviour.MySql.ProviderProbes.Mysql_provider_probes_collections_and_split_include, "mysql"),
