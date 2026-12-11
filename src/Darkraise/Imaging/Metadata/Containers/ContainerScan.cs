@@ -245,7 +245,9 @@ internal sealed class BlockCollector(IByteSource source, MetadataReadOptions opt
 
             return output.ToArray();
         }
-        catch (InvalidDataException e)
+        // zlib's own errors (a preset dictionary, an unexpected return code) arrive as ZLibException, an IOException;
+        // the input is a MemoryStream, so no other IOException can occur.
+        catch (Exception e) when (e is InvalidDataException or IOException)
         {
             Fail(
                 kind,
