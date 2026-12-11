@@ -17,6 +17,7 @@ and text from its DirectWrite backend. Raw decoding reaches the engine through `
 | `Darkraise.Imaging.Tiles` | `Darkfoto.Engine.Tiles` | tiles, tile surfaces, the tile store and pool, masks |
 | `Darkraise.Imaging.Color` (internals in `.Icc`) | `Darkfoto.Engine.Color` | ICC v2 and v4 profiles, transforms between them at four intents, `ColorConvertingSink`, tone curves, white balance |
 | `Darkraise.Imaging.Resampling` | new | `Resampler`, `ResamplingSink`, `ResampleOptions`, `ResampleFilter` |
+| `Darkraise.Imaging.Metadata` | new | `MetadataReader`, `MetadataWriter`, `MetadataEdit`, `MetadataFilter`: EXIF, XMP, IPTC-IIM and ICC read and rewritten in place |
 | `Darkraise.Imaging.Kernels` | `Darkfoto.Engine.Kernels` | SIMD kernels and their dispatch |
 | `Darkraise.Imaging.Scheduling` | `Darkfoto.Engine.Scheduling` | the worker pool and its job lanes |
 | `Darkraise.Imaging.Rendering` | `Darkfoto.Engine.Rendering` | parametric content seams |
@@ -567,6 +568,67 @@ using PixelBuffer srgb = registry.DecodeToProfile(
 
 Not in this module: device-link, abstract and named-colour profiles, `multiProcessElementsType` pipelines, ICC v5,
 gamut checks and proofing, and profiles synthesised from PNG `gAMA`, `cHRM`, `sRGB` and `cICP` chunks or from EXIF.
+
+## Metadata
+
+`Darkraise.Imaging.Metadata` reads and rewrites EXIF, XMP, IPTC-IIM and ICC in place, without decoding pixels, in
+JPEG, PNG and APNG, WebP, GIF, TIFF, BigTIFF, DNG and the TIFF-based raws, HEIF, HEIC and AVIF, and JPEG XL (in a
+container or as a bare codestream); Canon CR3 and Fujifilm RAF are read only. It sits beside Resampling and colour
+management above the codec module, which references none of them.
+
+- **Reading:** `MetadataReader.Read` sniffs the container and returns a `MetadataSet`: the parsed blocks (`Exif`,
+  `Xmp`, `Iptc`, `Icc`), the embedded `Thumbnails`, and `Properties`, the common properties (description, title,
+  creators, copyright, keywords, dates, location, GPS, orientation, rating, camera facts) reconciled by the MWG
+  guidelines. `MetadataReader.Parse` does the same for the blocks of an `ImageMetadata`, and `ToBlocks` returns a
+  set's blocks for an encoder.
+- **Lenient reading:** a block that does not parse or passes its own cap (`MetadataLimits`) becomes one
+  `MetadataWarning` (kind, offset, exception type, message) and is absent from the set, so a damaged file still gives
+  what it holds. The structural caps, a broken locating structure (a signature, a TIFF-family IFD0, the HEIF `meta`
+  model) and cancellation throw in both modes; `MetadataReadOptions.Strict` throws for every failure.
+- **Bounded work:** a read touches only metadata and structure bytes: no byte from a JPEG's first SOS on, no strip or
+  tile of a TIFF, no `IDAT`, no image item of a HEIF or AVIF, no byte from a JPEG XL's first frame on. A rewrite
+  rents the read's structure plus twice the metadata it writes plus 1 MiB, whatever the size of the image data.
+- **Rewriting:** `MetadataWriter.Rewrite` copies the source to a stream with a `MetadataEdit` applied: raw edits
+  (`SetExifEntry`, `SetXmpProperty`, `SetIptc`, `SetIccProfile`, `Remove`, thumbnails) and typed ones (`SetDescription`,
+  `SetKeywords`, `SetGps`, `SetRating`, …) written to every block that holds the property. The whole edit and the
+  source's structure are checked before the first byte; untouched blocks and image data are copied, never decoded;
+  nothing stamps the current time or a tool name. `MetadataWriteResult` says which blocks were written and which
+  properties had no place in the container.
+- **Unreadable blocks:** an edit that touches a kind whose block did not parse, or is incomplete (an extended XMP
+  whose digest fails, an EXIF with a looping pointer), throws `MalformedFileException` naming the block and its offset
+  before any byte is written. `Remove` of that kind is allowed, and `MetadataWriteOptions.ReplaceUnreadableBlocks`
+  replaces the block instead, recorded in `MetadataWriteResult.ReplacedBlocks`.
+- **Growth:** TIFF and HEIF rewrites append. A TIFF rewrite writes its changed IFDs and values after the source's end
+  and zeroes the ranges it no longer references; a HEIF or AVIF rewrite rebuilds `meta` and puts the new items in an
+  `mdat` at the end, zeroing the old extents. Zeroed ranges are not reused, so each rewrite grows the file by what it
+  writes.
+- **Orientation:** `Properties.Orientation` is the transform from the stored image to the displayed one, as the EXIF
+  values 1 to 8. In HEIF and AVIF it comes from the primary item's `irot` and `imir`, which decoders apply themselves,
+  and in JPEG XL from the codestream header; an EXIF `Orientation` that disagrees there is a warning, and
+  `SetOrientation` is refused.
+- **Raws:** rewrites of the TIFF-based raws are judged by ExifTool only, not by the vendors' software. A maker note
+  keeps its offset where it can; `MetadataWriteResult.MakerNote` says whether it was kept, moved, shifted or left out.
+- **Replacing a file:** `Rewrite` never writes to its source, and after a failure or cancellation the output is
+  incomplete. To replace a file, rewrite into a temporary file beside it and rename that over the original.
+- **Export:** `MetadataFilter.Apply` keeps a scope of the blocks (`All`, `NoLocation`, `RightsOnly`, `None`); the
+  engine's export maps `MetadataPolicy` `Preserve`, `StripLocation`, `CopyrightOnly` and `StripAll` to those scopes.
+
+```csharp
+using IByteSource source = ByteSource.FromMemory(jpeg);
+MetadataSet set = MetadataReader.Read(source);
+string? title = set.Properties.Title;
+GpsPosition? gps = set.Properties.Gps;
+string[] notes = [.. set.Warnings.Select(warning => $"{warning.Kind} at {warning.Offset}: {warning.Message}")];
+
+var edit = new MetadataEdit().SetDescription("Harbour at dawn").SetKeywords(["harbour", "dawn"]).RemoveGps();
+using var output = new MemoryStream();
+MetadataWriteResult result = MetadataWriter.Rewrite(source, output, edit);
+
+ImageMetadata shared = MetadataFilter.Apply(set.ToBlocks(), MetadataScope.NoLocation);
+```
+
+Not in this module: per-vendor maker-note tag decoding, XMP sidecar files, rewriting CR3 or RAF, and writing the JPEG
+XL header's orientation.
 
 ## Performance floor
 

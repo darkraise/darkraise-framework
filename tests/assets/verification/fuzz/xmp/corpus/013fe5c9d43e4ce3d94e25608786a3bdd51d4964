@@ -1,0 +1,29 @@
+<x:xmpmeta xmlns:x='mae::Ex7'>
+<rdf:RDF xmlns:rdf='http://www.w3.org/1999/02/22-rdf-syntax-ns#'>
+
+ption>
+<rdf:Description rdf:about=''
+  xmlns:photoshop='ht/'>
+  <photoshop:City>Hà N</photoshop:City>
+  <photoshop:Country>Việt </photoshop:Country>
+  <photoshop:DateCreated>00+07:00</photoshop:DateCreated>
+  <photoshop:State>HN</photoshop:State>
+ </rdf:Description>
+
+ <rdf:Description
+  xmlns:dc='htt/e'> <dc:creator>
+ </dc:creator>
+ <dc:rights>
+   <rdf:Alt>
+    <rdf:li xml:lang='lt'>© 2026 Drkraise cpus</rdf:li>
+ </rdf:Alt>
+  </dc:rights>
+  <dc:subject>
+  /rdf:Bag>
+  </dc:subject>
+  <dc:title>
+l%t>
+  </dc:title>
+ </rdf:Description>
+</rdf:RDF>
+</x:xmpmeta>

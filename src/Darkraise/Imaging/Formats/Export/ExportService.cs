@@ -13,11 +13,13 @@ using Darkraise.Imaging.Compositing;
 using Darkraise.Imaging.Diagnostics;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Memory;
+using Darkraise.Imaging.Metadata;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Resampling;
 using Darkraise.Imaging.Text;
 using Darkraise.Imaging.Tiles;
 using Darkraise.Imaging.Transforms;
+using Darkraise.IO;
 using PixelBuffer = Darkraise.Imaging.Pixels.PixelBuffer;
 using PixelFormat = Darkraise.Imaging.Pixels.PixelFormat;
 
@@ -218,20 +220,35 @@ public sealed class ExportService
 
         // The profile says what the pixels mean, so it is written under StripAll too; the policy decides the
         // other three blocks.
-        var carried = new ImageMetadata(IccProfile: ExportedProfile(revision, s));
-        if (s.Metadata == MetadataPolicy.Preserve)
-        {
-            var metadata = revision.Metadata;
-            carried = carried with
-            {
-                Exif = metadata.ExifBlock.IsEmpty ? null : metadata.ExifBlock.ToArray(),
-                Xmp = metadata.XmpBlock.IsEmpty ? null : metadata.XmpBlock.ToArray(),
-                Iptc = metadata.IptcBlock.IsEmpty ? null : metadata.IptcBlock.ToArray(),
-            };
-        }
+        var metadata = revision.Metadata;
+        var unreadable = new List<MetadataWarning>();
+        var carried = MetadataFilter.Filter(
+            new ImageMetadata(
+                ExportedProfile(revision, s),
+                metadata.ExifBlock.IsEmpty ? null : metadata.ExifBlock.ToArray(),
+                metadata.XmpBlock.IsEmpty ? null : metadata.XmpBlock.ToArray(),
+                metadata.IptcBlock.IsEmpty ? null : metadata.IptcBlock.ToArray()
+            ),
+            Scope(s.Metadata),
+            unreadable
+        );
+        WarnUnreadable(unreadable, s.Metadata, warnings);
         WarnIfMetadataCannotBeCarried(codec, carried, warnings);
         if (!codec.MetadataSupport.HasFlag(MetadataSupport.IccProfile))
             carried = carried with { IccProfile = null };
+        // Decision 21: a JPEG holds a packet over one segment as extended XMP, which the metadata writer lays out
+        // over the encoded file. A packet that did not parse cannot be split, so it meets the size check below.
+        byte[]? extendedXmp = null;
+        if (
+            formatId == "jpeg"
+            && carried.Xmp is { } xmp
+            && xmp.Length > MetadataBlockLimits.For(formatId, MetadataBlock.Xmp)
+            && !unreadable.Exists(w => w.Kind == MetadataWarningKind.Xmp)
+        )
+        {
+            extendedXmp = xmp;
+            carried = carried with { Xmp = null };
+        }
         carried = DropOversizeMetadata(codec, carried, warnings);
         if (carried is not { IccProfile: null, Exif: null, Xmp: null, Iptc: null })
             options = options with { Metadata = carried };
@@ -250,7 +267,70 @@ public sealed class ExportService
         buffer.Orientation = 1;
         using var output = new MemoryStream();
         _codecs.Encode(formatId, [new EncodeFrame(buffer)], output, options, ct);
-        return output.ToArray();
+        return extendedXmp is null ? output.ToArray() : WithExtendedXmp(output, extendedXmp, codec, warnings, ct);
+    }
+
+    private static MetadataScope Scope(MetadataPolicy policy) =>
+        policy switch
+        {
+            MetadataPolicy.Preserve => MetadataScope.All,
+            MetadataPolicy.StripLocation => MetadataScope.NoLocation,
+            MetadataPolicy.CopyrightOnly => MetadataScope.RightsOnly,
+            MetadataPolicy.StripAll => MetadataScope.None,
+            _ => throw new ArgumentOutOfRangeException(nameof(policy), policy, "Unknown metadata policy."),
+        };
+
+    // A block that did not parse or is incomplete is written as stored under Preserve; any other policy cannot
+    // filter it, so it was left out.
+    private static void WarnUnreadable(List<MetadataWarning> unreadable, MetadataPolicy policy, List<OperationWarning>? warnings)
+    {
+        if (warnings is null)
+            return;
+        foreach (var block in unreadable)
+        {
+            warnings.Add(
+                policy == MetadataPolicy.Preserve
+                    ? new OperationWarning(
+                        "export.metadata-unreadable",
+                        $"The document's {block.Kind} block could not be read ({block.Message}), so it was written as stored."
+                    )
+                    : new OperationWarning(
+                        "export.metadata-not-carried",
+                        $"The document's {block.Kind} block could not be read ({block.Message}), so the {policy} policy "
+                            + "could not be applied to it and it was not written to the exported file."
+                    )
+            );
+        }
+    }
+
+    // The encoded JPEG, rewritten in place with the packet as extended XMP; a packet the writer refuses is left out,
+    // because a metadata failure never fails an export.
+    private static byte[] WithExtendedXmp(
+        MemoryStream encoded,
+        byte[] xmp,
+        IImageCodec codec,
+        List<OperationWarning>? warnings,
+        CancellationToken ct
+    )
+    {
+        using var source = ByteSource.FromMemory(encoded.GetBuffer().AsMemory(0, (int)encoded.Length));
+        using var rewritten = new MemoryStream((int)encoded.Length + xmp.Length + (xmp.Length / 8));
+        try
+        {
+            MetadataWriter.Rewrite(source, rewritten, new MetadataEdit().SetXmpPacket(xmp), cancellationToken: ct);
+            return rewritten.ToArray();
+        }
+        catch (Exception e) when (e is FileFormatException or NotSupportedException)
+        {
+            warnings?.Add(
+                new OperationWarning(
+                    "export.metadata-not-carried",
+                    $"{codec.Format.DisplayName} could not carry this document's XMP as extended XMP ({e.Message}), so that "
+                        + "metadata was not written to the exported file."
+                )
+            );
+            return encoded.ToArray();
+        }
     }
 
     private byte[] ConvertToSRgb(byte[] pixels, SizeI size, TileFormat format, ColorProfileId source)
