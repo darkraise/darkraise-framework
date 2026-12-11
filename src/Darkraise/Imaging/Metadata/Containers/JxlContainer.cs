@@ -556,7 +556,9 @@ internal sealed class JxlContainer : IMetadataContainer
 
             return output.ToArray();
         }
-        catch (InvalidDataException e)
+        // BrotliStream reports invalid data with InvalidOperationException ("Decoder ran into invalid data") and a
+        // truncated stream with InvalidDataException.
+        catch (Exception e) when (e is InvalidDataException or InvalidOperationException)
         {
             throw new MalformedFileException($"The brob-wrapped {kind} block at {offset} is not a valid Brotli stream.", e);
         }
