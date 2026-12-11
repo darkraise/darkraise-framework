@@ -1,6 +1,9 @@
 namespace Darkraise.Imaging.Metadata;
 
-/// <summary>Which metadata <see cref="MetadataFilter.Apply"/> keeps. Under every scope the EXIF thumbnail is removed.</summary>
+/// <summary>
+/// Which metadata <see cref="MetadataFilter.Apply"/> keeps. Under every scope an EXIF block that parses loses IFD1 and its
+/// thumbnail; one kept as stored under <see cref="All"/> (it does not parse, or is incomplete) keeps them.
+/// </summary>
 public enum MetadataScope
 {
     /// <summary>Every block.</summary>

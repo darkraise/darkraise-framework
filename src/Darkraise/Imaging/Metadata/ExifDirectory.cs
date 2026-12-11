@@ -7,7 +7,7 @@ public sealed class ExifDirectory
 
     internal ExifDirectory(IReadOnlyList<ExifEntry> entries)
     {
-        Entries = entries;
+        Entries = ReadOnlyViews.Of(entries);
     }
 
     /// <summary>The directory's entries, in the order they were stored.</summary>

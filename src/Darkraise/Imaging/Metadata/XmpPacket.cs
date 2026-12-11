@@ -38,8 +38,8 @@ public sealed class XmpPacket
         bool isIncomplete
     )
     {
-        Namespaces = namespaces;
-        Properties = properties;
+        Namespaces = ReadOnlyViews.Of(namespaces);
+        Properties = ReadOnlyViews.Of(properties);
         About = about;
         IsIncomplete = isIncomplete;
     }
@@ -278,6 +278,15 @@ public sealed class XmpPacket
         if (Array.Exists(steps, s => s.Item2.Length == 0))
         {
             throw new ArgumentException($"The path '{path}' has an empty step.", nameof(path));
+        }
+
+        // The writer emits each step as an element name, so a step that is no XML name would break the packet.
+        foreach (var (_, name) in steps)
+        {
+            if (!System.Xml.XmlConvert.IsStartNCNameChar(name[0]) || !name.All(System.Xml.XmlConvert.IsNCNameChar))
+            {
+                throw new ArgumentException($"The step '{name}' in '{path}' is not an XML name.", nameof(path));
+            }
         }
 
         return steps;

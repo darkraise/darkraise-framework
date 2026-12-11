@@ -1,7 +1,7 @@
 namespace Darkraise.Imaging.Metadata.Exif;
 
 // Recognises a maker note's vendor from its header bytes and the camera's Make, and whether its offsets count from the
-// note itself or from the TIFF header (spec §3, Decision 5). A note that is not known to be self-relative is treated
+// note itself or from the TIFF header (spec §3). A note that is not known to be self-relative is treated
 // as absolute, because keeping an absolute note's offset is safe and moving it is not.
 internal static class MakerNotes
 {

@@ -69,6 +69,15 @@ public sealed class XmpWriterTests
         Assert.Equal(Describe(again), Describe(Read(again.ToBytes(padding: 0))!));
     }
 
+    [Theory]
+    [InlineData("a b")]
+    [InlineData("1title")]
+    [InlineData("title/dc:x<y")]
+    public void A_path_step_that_is_no_xml_name_is_refused(string path)
+    {
+        Assert.Throws<ArgumentException>(() => XmpPacket.Empty.Set(Dc, path, XmpProperty.Simple("v")));
+    }
+
     [Fact]
     public void Splits_over_65502()
     {

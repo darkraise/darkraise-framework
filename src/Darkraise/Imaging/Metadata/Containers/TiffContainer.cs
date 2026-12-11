@@ -136,6 +136,7 @@ internal sealed class TiffContainer : IMetadataContainer
         else if (edit.Exif.Action == BlockAction.Remove)
         {
             target = Strip(file);
+            outcome = target.ExifIfd?.Find(ExifTags.MakerNote) is null ? null : MakerNoteOutcome.Kept;
         }
 
         target = WithBlocks(target, file, edit, source, options, warnings);
@@ -326,7 +327,7 @@ internal sealed class TiffContainer : IMetadataContainer
         {
             // With tag 33723 present the IRB is not the IPTC block, so it is kept as stored. Without it the IRB is
             // the IPTC block that did not read, which the writer lets an edit only remove or, with
-            // ReplaceUnreadableBlocks, replace (Ruling 19): it goes, IPTC now being tag 33723.
+            // ReplaceUnreadableBlocks, replace: it goes, IPTC now being tag 33723.
             bool isIptcBlock = file.Ifd0.Find(ExifTags.Iptc) is null;
             warnings.Add(
                 new MetadataWarning(

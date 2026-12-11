@@ -25,9 +25,9 @@ public sealed class XmpProperty
         Value = value;
         IsUri = isUri;
         Language = language;
-        Items = items;
-        Fields = fields;
-        Qualifiers = qualifiers;
+        Items = ReadOnlyViews.Of(items);
+        Fields = ReadOnlyViews.Of(fields);
+        Qualifiers = ReadOnlyViews.Of(qualifiers);
     }
 
     /// <summary>The namespace URI of the property, field or qualifier; empty for an array item.</summary>

@@ -70,7 +70,9 @@ public sealed class JpegRewriteTests
         (byte[] output, _) = Rewrite(CaseBytes("jpeg-full"), new MetadataEdit().SetIptc(2, 25, keywords));
 
         var bodies = Bodies(output, 0xED);
-        Assert.True(bodies.Count >= 2, $"{bodies.Count} APP13 segments");
+        int stored = bodies.Sum(b => b.Length - PhotoshopSignature.Length);
+        Assert.Equal((stored + 65_518) / 65_519, bodies.Count);
+        Assert.Equal(2, bodies.Count);
         Assert.All(bodies, body => Assert.True(body.AsSpan().StartsWith(PhotoshopSignature)));
         Assert.All(bodies, body => Assert.InRange(body.Length - PhotoshopSignature.Length, 1, 65_519));
         Assert.True(bodies.Sum(b => b.Length - PhotoshopSignature.Length) >= 100_000);
@@ -218,6 +220,58 @@ public sealed class JpegRewriteTests
     }
 
     [Fact]
+    public void An_unreadable_resource_block_dropped_by_an_iptc_remove_is_warned()
+    {
+        byte[] file = WithIrb(CaseBytes("jpeg-full"), [.. "8BIMx"u8]);
+
+        (byte[] output, MetadataWriteResult result) = Rewrite(file, new MetadataEdit().Remove(MetadataKinds.Iptc));
+
+        Assert.Empty(Bodies(output, 0xED));
+        Assert.Single(
+            result.Warnings,
+            w => w.Kind == MetadataWarningKind.Iptc && w.Message.Contains("drops them", StringComparison.Ordinal)
+        );
+    }
+
+    [Fact]
+    public void A_malformed_mpf_segment_is_kept_with_a_warning()
+    {
+        byte[] source = CaseBytes("jpeg-mpf-two-images");
+        int header = source.AsSpan().IndexOf("MPF\0"u8) + 4;
+        source[header] = (byte)'X';
+        source[header + 1] = (byte)'X';
+        byte[] stored = SegmentBytes(source, "MPF\0"u8.ToArray());
+
+        (byte[] output, MetadataWriteResult result) = Rewrite(
+            source,
+            new MetadataEdit().SetExifEntry(ExifIfdKind.Ifd0, ExifTags.Artist, 2, 2, "a\0"u8.ToArray())
+        );
+
+        Assert.Equal(stored, SegmentBytes(output, "MPF\0"u8.ToArray()));
+        Assert.Contains(
+            result.Warnings,
+            w => w.Kind == MetadataWarningKind.Container && w.Message.Contains("MPF", StringComparison.Ordinal)
+        );
+        Assert.True(Read(output).Exif!.Ifd0.Find(ExifTags.Artist)!.TryGetAscii(out string artist));
+        Assert.Equal("a", artist);
+    }
+
+    [Fact]
+    public void Model_collections_cannot_be_changed_through_a_cast()
+    {
+        MetadataSet set = Read(CaseBytes("jpeg-full"));
+
+        Refused(set.Exif!.Ifd0.Entries);
+        Refused(set.Xmp!.Properties);
+        Refused(set.Xmp.Properties.First(p => p.Items.Count > 0).Items);
+        Refused(set.Iptc!.DataSets);
+        Assert.Throws<NotSupportedException>(() => ((IDictionary<string, string>)set.Xmp.Namespaces)["x"] = "y");
+
+        static void Refused<T>(IReadOnlyList<T> items) =>
+            Assert.Throws<NotSupportedException>(() => ((IList<T>)items)[0] = items[0]);
+    }
+
+    [Fact]
     public void Duplicate_exif_and_xmp_segments_are_replaced()
     {
         byte[] source = WithDuplicates(CaseBytes("jpeg-full"));
@@ -324,7 +378,8 @@ public sealed class JpegRewriteTests
         Assert.Null(Read(source).Exif!.Ifd1);
         byte[] thumbnail = SecondImage(CaseBytes("jpeg-mpf-two-images"));
 
-        (byte[] withThumbnail, _) = Rewrite(source, new MetadataEdit().SetThumbnail(thumbnail));
+        (byte[] withThumbnail, MetadataWriteResult added) = Rewrite(source, new MetadataEdit().SetThumbnail(thumbnail));
+        Assert.Equal(MetadataKinds.Exif | MetadataKinds.Thumbnail, added.BlocksWritten);
 
         MetadataSet set = Read(withThumbnail);
         Assert.Empty(set.Warnings);
@@ -338,7 +393,8 @@ public sealed class JpegRewriteTests
         Assert.Equal(6UL, Number(set.Exif!.Ifd1!.Find(ExifTags.Compression)!));
         AssertSamePixels(source, withThumbnail);
 
-        (byte[] without, _) = Rewrite(withThumbnail, new MetadataEdit().RemoveThumbnail());
+        (byte[] without, MetadataWriteResult dropped) = Rewrite(withThumbnail, new MetadataEdit().RemoveThumbnail());
+        Assert.Equal(MetadataKinds.Exif, dropped.BlocksWritten);
 
         MetadataSet removed = Read(without);
         Assert.Null(removed.Exif!.Ifd1);

@@ -16,7 +16,7 @@ public sealed class IptcData
 
     internal IptcData(IReadOnlyList<IptcDataSet> dataSets)
     {
-        DataSets = dataSets;
+        DataSets = ReadOnlyViews.Of(dataSets);
         _isUtf8 = IimCodec.DeclaresUtf8(dataSets);
     }
 

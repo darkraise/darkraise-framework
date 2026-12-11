@@ -111,6 +111,21 @@ public sealed class IptcTests
     }
 
     [Fact]
+    public void A_resource_appended_after_an_unpadded_odd_last_resource_stays_aligned()
+    {
+        byte[] odd = [1, 2, 3];
+        byte[] last = Resource(0x03ED, "", odd);
+        byte[] irb = last[..^1];
+        byte[] iim = DataSet(2, 120, "caption"u8);
+
+        byte[] written = IrbBlock.Parse(irb).With(0x0404, iim).ToBytes();
+
+        var back = IrbBlock.Parse(written);
+        Assert.Equal(odd, back.Get(0x03ED)!.Value.ToArray());
+        Assert.Equal(iim, back.Get(0x0404)!.Value.ToArray());
+    }
+
+    [Fact]
     public void Dataset_cap()
     {
         byte[] iim = [.. Enumerable.Range(0, 11).SelectMany(i => DataSet(2, 25, [(byte)('a' + i)]))];

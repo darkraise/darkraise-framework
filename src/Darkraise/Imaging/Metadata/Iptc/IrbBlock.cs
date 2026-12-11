@@ -143,17 +143,31 @@ internal sealed class IrbBlock
 
     public IrbBlock Without(ushort id) => new([.. _resources.Where(r => r.Id != id)]);
 
+    // A stored last resource may end on its odd data without the pad byte; it gets one only when a resource now
+    // follows it, so an unchanged block writes back byte for byte.
     public byte[] ToBytes()
     {
-        var bytes = new byte[_resources.Sum(r => (long)r.Raw.Length)];
-        int at = 0;
-        foreach (var resource in _resources)
+        long length = 0;
+        for (int i = 0; i < _resources.Count; i++)
         {
-            resource.Raw.Span.CopyTo(bytes.AsSpan(at));
-            at += resource.Raw.Length;
+            length += Padded(i);
+        }
+
+        var bytes = new byte[length];
+        int at = 0;
+        for (int i = 0; i < _resources.Count; i++)
+        {
+            _resources[i].Raw.Span.CopyTo(bytes.AsSpan(at));
+            at += Padded(i);
         }
 
         return bytes;
+    }
+
+    private int Padded(int index)
+    {
+        int length = _resources[index].Raw.Length;
+        return length + (length & 1 & (index < _resources.Count - 1 ? 1 : 0));
     }
 
     private static bool IsSignature(ReadOnlySpan<byte> signature) =>

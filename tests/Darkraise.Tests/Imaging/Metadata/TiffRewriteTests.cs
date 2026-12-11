@@ -222,6 +222,49 @@ public sealed class TiffRewriteTests
     }
 
     [Fact]
+    public void Remove_exif_reports_the_maker_note_it_keeps()
+    {
+        byte[] file = CaseBytes("nef-trimmed");
+        Assert.NotNull(Read(file).Exif!.ExifIfd!.Find(ExifTags.MakerNote));
+        using IByteSource source = ByteSource.FromMemory(file);
+        using var output = new MemoryStream();
+
+        var result = MetadataWriter.Rewrite(
+            source,
+            output,
+            new MetadataEdit().Remove(MetadataKinds.Exif),
+            cancellationToken: TestContext.Current.CancellationToken
+        );
+
+        Assert.Equal(MakerNoteOutcome.Kept, result.MakerNote);
+        Assert.NotNull(Read(output.ToArray()).Exif!.ExifIfd!.Find(ExifTags.MakerNote));
+        using IByteSource plain = ByteSource.FromMemory(CaseBytes("tiff-full"));
+        var plainResult = MetadataWriter.Rewrite(
+            plain,
+            Stream.Null,
+            new MetadataEdit().Remove(MetadataKinds.Exif),
+            cancellationToken: TestContext.Current.CancellationToken
+        );
+        Assert.Null(plainResult.MakerNote);
+    }
+
+    [Fact]
+    public void An_unknown_type_value_past_the_field_is_cut_with_a_warning()
+    {
+        using IByteSource source = ByteSource.FromMemory(CaseBytes("tiff-full"));
+        using var output = new MemoryStream();
+
+        var result = MetadataWriter.Rewrite(
+            source,
+            output,
+            new MetadataEdit().SetExifEntry(ExifIfdKind.Ifd0, 0xC7FF, 99, 1, new byte[16]),
+            cancellationToken: TestContext.Current.CancellationToken
+        );
+
+        Assert.Single(result.Warnings, w => w.Kind == MetadataWarningKind.Exif && w.Message.Contains("unknown type 99"));
+    }
+
+    [Fact]
     public void Classic_4gib_refused()
     {
         byte[] file = CaseBytes("tiff-full");

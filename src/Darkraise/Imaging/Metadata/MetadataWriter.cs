@@ -14,7 +14,7 @@ public static class MetadataWriter
     private const MetadataKinds ExifXmpIcc = MetadataKinds.Exif | MetadataKinds.Xmp | MetadataKinds.Icc;
 
     // The kinds each container's rewrite writes. Thumbnail edits go to EXIF's IFD1, which only the JPEG rewrite
-    // writes; a TIFF's IFD1 is a page, not a thumbnail. CR3 and RAF are read only (Ruling 13).
+    // writes; a TIFF's IFD1 is a page, not a thumbnail. CR3 and RAF are read only: neither has a writer.
     private static readonly Dictionary<string, MetadataKinds> Capabilities = new(StringComparer.Ordinal)
     {
         ["jpeg"] = ExifXmpIcc | MetadataKinds.Iptc | MetadataKinds.Thumbnail,
@@ -97,7 +97,7 @@ public static class MetadataWriter
         var makerNote = MetadataReader.Container(id).Rewrite(scan, resolved, output, options, warnings, cancellationToken);
         return new MetadataWriteResult
         {
-            BlocksWritten = Written(resolved),
+            BlocksWritten = Written(resolved, scan.Set.Exif is not null),
             BlocksMapped = resolved.Mapped,
             UnplacedProperties = resolved.Unplaced,
             MakerNote = makerNote,
@@ -176,8 +176,17 @@ public static class MetadataWriter
         : change.Action == BlockAction.Remove ? null
         : write(change.Value!);
 
-    private static MetadataKinds Written(ResolvedEdit edit) =>
-        (edit.Exif.Action == BlockAction.Replace ? MetadataKinds.Exif : 0)
+    // A thumbnail edit writes the EXIF block anew, IFD1 being part of it, unless the EXIF block is being removed.
+    private static MetadataKinds Written(ResolvedEdit edit, bool storedExif) =>
+        (
+            edit.Exif.Action == BlockAction.Replace
+            || (
+                edit.Exif.Action == BlockAction.Keep
+                && (edit.Thumbnail.Action == BlockAction.Replace || (edit.Thumbnail.Action == BlockAction.Remove && storedExif))
+            )
+                ? MetadataKinds.Exif
+                : 0
+        )
         | (edit.Xmp.Action == BlockAction.Replace ? MetadataKinds.Xmp : 0)
         | (edit.Iptc.Action == BlockAction.Replace ? MetadataKinds.Iptc : 0)
         | (edit.Icc.Action == BlockAction.Replace ? MetadataKinds.Icc : 0)
@@ -204,9 +213,10 @@ public static class MetadataWriter
         return resolution.ToResolvedEdit();
     }
 
-    // The blocks as the edit's operations leave them, in order. An unreadable block an operation touches is refused
-    // (Ruling 19), or with ReplaceUnreadableBlocks replaced: what was read of it (nothing for a block that did not
-    // parse, the readable part of an incomplete one) is the base the edit applies to.
+    // The blocks as the edit's operations leave them, in order. An unreadable block an operation touches is refused,
+    // so stored bytes the read could not model are never lost silently, or with ReplaceUnreadableBlocks replaced: what
+    // was read of it (nothing for a block that did not parse, the readable part of an incomplete one) is the base the
+    // edit applies to.
     private sealed class Resolution(
         MetadataSet set,
         Dictionary<MetadataKinds, long> unreadable,
@@ -458,7 +468,7 @@ public static class MetadataWriter
             return held;
         }
 
-        // Removing a block needs no reading of it, so an unreadable one may be removed (Ruling 19).
+        // Removing a block needs no reading of it, so an unreadable one may be removed.
         private void Remove(MetadataKinds kinds)
         {
             if ((kinds & MetadataKinds.Thumbnail) != 0 && (kinds & MetadataKinds.Exif) == 0)
