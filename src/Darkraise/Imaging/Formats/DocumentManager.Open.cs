@@ -4,12 +4,15 @@ using Darkraise.Imaging;
 using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Formats;
+using Darkraise.Imaging.Metadata;
+using Darkraise.Imaging.Metadata.Containers;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Tiles;
 using Darkraise.IO;
 using CodecDecodeLimits = Darkraise.Imaging.Codecs.DecodeLimits;
 using CodecDecodeRequest = Darkraise.Imaging.Codecs.DecodeRequest;
 using CodecImageInfo = Darkraise.Imaging.Codecs.ImageInfo;
+using CodecImageMetadata = Darkraise.Imaging.Codecs.ImageMetadata;
 using KnownSignatures = Darkraise.Imaging.Codecs.KnownSignatures;
 
 namespace Darkraise.Imaging.Formats
@@ -81,6 +84,8 @@ namespace Darkraise.Imaging.Documents
             ImmutableArray<Slice>? slices = null
         )
         {
+            // Read before the decode, so that a failure or cancellation here leaves no decoded tiles to release.
+            var (blocks, metadataWarnings) = await Task.Run(() => ReadModuleMetadata(source, ct), ct).ConfigureAwait(false);
             var (decoded, delta, info, converted) = await DecodeToSurfaceAsync(path, kind, source, progress, ct)
                 .ConfigureAwait(false);
 
@@ -88,8 +93,8 @@ namespace Darkraise.Imaging.Documents
             ImmutableArray<ImportWarning> warnings;
             try
             {
-                warnings = extraWarnings.AddRange(BuildWarnings(path, info, converted));
-                rev0 = BuildInitialRevision(decoded, ResolveEmbeddedProfile(decoded.IccProfile), info);
+                warnings = extraWarnings.AddRange(BuildWarnings(path, info, converted)).AddRange(metadataWarnings);
+                rev0 = BuildInitialRevision(decoded, ResolveEmbeddedProfile(decoded.IccProfile), info, blocks);
                 // Ownership handoff: the revision AddRef'd every ingested tile in its constructor, so drop
                 // the decoder's writer-Rent transient refs — the revision is now sole owner. Mirrors
                 // CommandContext.FinalizeDeltas' ReleaseAfters on the command path.
@@ -558,6 +563,43 @@ namespace Darkraise.Imaging.Documents
             }
         }
 
+        // The document's blocks of a source the metadata module reads (spec §7): the module's blocks in place of the
+        // codec's, so that JPEG extended XMP is joined and PNG raw profiles are read, with one warning per block it
+        // could not read. Null blocks keep the codec's: a source the module does not read, or one whose locating
+        // structure it refuses although the codec decoded it, which gets one warning so the fallback is not silent.
+        internal static (CodecImageMetadata? Blocks, ImmutableArray<ImportWarning> Warnings) ReadModuleMetadata(
+            IByteSource? source,
+            CancellationToken ct
+        )
+        {
+            if (source is null)
+                return (null, []);
+            Span<byte> header = stackalloc byte[ContainerSniffer.HeaderLength];
+            if (ContainerSniffer.Identify(header[..source.ReadAt(0, header)]) is null)
+                return (null, []);
+            MetadataSet set;
+            try
+            {
+                set = MetadataReader.Read(source, cancellationToken: ct);
+            }
+            catch (FileFormatException ex)
+            {
+                return (null, [new ImportWarning(ImportWarningKind.MetadataUnreadable, $"Container: {ex.Message}")]);
+            }
+
+            var warnings = ImmutableArray.CreateBuilder<ImportWarning>(set.Warnings.Count);
+            foreach (var warning in set.Warnings)
+            {
+                warnings.Add(
+                    new ImportWarning(
+                        ImportWarningKind.MetadataUnreadable,
+                        $"{warning.Kind} at {warning.Offset}: {warning.Message}"
+                    )
+                );
+            }
+            return (set.ToBlocks(), warnings.MoveToImmutable());
+        }
+
         internal static ImmutableArray<ImportWarning> BuildWarnings(
             string path,
             CodecImageInfo? info,
@@ -611,7 +653,8 @@ namespace Darkraise.Imaging.Documents
         private static DocumentRevision BuildInitialRevision(
             DecodedImage decoded,
             ColorProfileId? profile = null,
-            CodecImageInfo? info = null
+            CodecImageInfo? info = null,
+            CodecImageMetadata? blocks = null
         )
         {
             var size = decoded.Surface.Size;
@@ -651,9 +694,9 @@ namespace Darkraise.Imaging.Documents
                 new DocumentMetadata
                 {
                     ExifOrientation = decoded.ExifOrientation,
-                    ExifBlock = info?.Exif ?? ReadOnlyMemory<byte>.Empty,
-                    XmpBlock = info?.Xmp ?? ReadOnlyMemory<byte>.Empty,
-                    IptcBlock = info?.Iptc ?? ReadOnlyMemory<byte>.Empty,
+                    ExifBlock = (blocks is null ? info?.Exif : blocks.Exif) ?? ReadOnlyMemory<byte>.Empty,
+                    XmpBlock = (blocks is null ? info?.Xmp : blocks.Xmp) ?? ReadOnlyMemory<byte>.Empty,
+                    IptcBlock = (blocks is null ? info?.Iptc : blocks.Iptc) ?? ReadOnlyMemory<byte>.Empty,
                 }
             );
         }
