@@ -99,7 +99,7 @@ internal sealed class JxlContainer : IMetadataContainer
         var state = (JxlScan)scan.State!;
         var source = scan.Source;
         JxlBox? codestream = state.Boxes.Where(IsCodestream).Select(b => (JxlBox?)b).FirstOrDefault();
-        Refuse(state, codestream, edit);
+        Refuse(source, state, codestream, edit);
 
         MakerNoteOutcome? outcome = null;
         byte[]? exif = null;
@@ -166,17 +166,22 @@ internal sealed class JxlContainer : IMetadataContainer
     // Spec §4's refusals, before any byte: a codestream must describe its colour space, JPEG reconstruction data
     // (jbrd) describes the source's own metadata, a frame index (jxli) counts codestream offsets, and the header is
     // re-encoded inside one box only.
-    private static void Refuse(JxlScan state, JxlBox? codestream, ResolvedEdit edit)
+    private static void Refuse(IByteSource source, JxlScan state, JxlBox? codestream, ResolvedEdit edit)
     {
-        if (edit.Icc.Action == BlockAction.Remove)
+        // Only a profile the codestream holds is refused: removing one it does not hold changes nothing.
+        if (edit.Icc.Action == BlockAction.Remove && state.Header is not { WantIcc: false })
         {
             throw new NotSupportedException(
                 "A JPEG XL codestream must describe its colour space, so its ICC profile cannot be removed."
             );
         }
 
+        // A Remove changes the file only where a box of that kind exists.
         bool changes =
-            edit.Exif.Action != BlockAction.Keep || edit.Xmp.Action != BlockAction.Keep || edit.Icc.Action != BlockAction.Keep;
+            edit.Exif.Action == BlockAction.Replace
+            || edit.Xmp.Action == BlockAction.Replace
+            || edit.Icc.Action == BlockAction.Replace
+            || state.Boxes.Any(b => Rewritten(source, b, edit));
         if (changes && state.Boxes.FirstOrDefault(b => b.Type == Jbrd) is { Type: Jbrd } jbrd)
         {
             throw new NotSupportedException(

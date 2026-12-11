@@ -181,6 +181,42 @@ public sealed class JxlRewriteTests
         Assert.Equal(0, output.Length);
     }
 
+    // Removing a profile the codestream does not hold changes nothing, so it is not refused.
+    [Fact]
+    public void Remove_icc_without_a_stored_profile_is_not_refused()
+    {
+        byte[] source = Wrap(EnumColourCodestream());
+        Assert.False(JxlHeader.Read(Codestream(source), MetadataLimits.Default).WantIcc);
+
+        byte[] output = Rewrite(source, new MetadataEdit().Remove(MetadataKinds.Exif | MetadataKinds.Xmp | MetadataKinds.Icc));
+
+        Assert.Equal(source, output);
+    }
+
+    // jbrd describes the source's own metadata; removing kinds the file does not hold leaves it true.
+    [Fact]
+    public void Jbrd_kept_when_a_remove_finds_no_block()
+    {
+        byte[] source = AfterFtyp(Wrap(EnumColourCodestream()), Box("jbrd", [1, 2, 3, 4]));
+
+        byte[] output = Rewrite(source, new MetadataEdit().Remove(MetadataKinds.Exif | MetadataKinds.Xmp));
+
+        Assert.Equal(source, output);
+    }
+
+    // SizeHeader small 8x8; ImageMetadata all_default (sRGB, no ICC stream); CustomTransformData all_default; then
+    // frame bytes the rewrite copies untouched.
+    private static byte[] EnumColourCodestream()
+    {
+        var bits = new JxlHeaderTests.BitWriter();
+        bits.Write(1, 1);
+        bits.Write(5, 0);
+        bits.Write(3, 1);
+        bits.Write(1, 1);
+        bits.Write(1, 1);
+        return [0xFF, 0x0A, .. bits.ToBytes(), .. Enumerable.Repeat((byte)0xEE, 64)];
+    }
+
     // The EXIF model comes from the brob box; the plain Exif box after it fails on its TIFF-header offset, so what the
     // layout carries over (here the IFD1 thumbnail) must be read from the brob box's decompressed bytes, not the file.
     [Fact]
