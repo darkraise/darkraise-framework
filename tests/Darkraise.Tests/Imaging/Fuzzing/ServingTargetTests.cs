@@ -136,7 +136,8 @@ public sealed class ServingTargetTests(ITestOutputHelper output)
     [InlineData(typeof(UnsupportedFormatException), null, FuzzKind.Pass)]
     [InlineData(typeof(CodecUnavailableException), null, FuzzKind.Pass)]
     [InlineData(typeof(FileFormatException), null, FuzzKind.Pass)]
-    [InlineData(typeof(IOException), null, FuzzKind.Pass)]
+    [InlineData(typeof(IOException), null, FuzzKind.Crash)]
+    [InlineData(typeof(EndOfStreamException), null, FuzzKind.Crash)]
     [InlineData(typeof(OperationCanceledException), null, FuzzKind.Pass)]
     public void Only_section_three_exceptions_pass(Type type, string? parameter, FuzzKind kind)
     {

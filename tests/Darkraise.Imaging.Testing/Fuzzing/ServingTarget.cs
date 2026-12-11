@@ -80,8 +80,10 @@ public static class ServingTarget
 
     // Spec section 3: what Serve lets out. CodecFaultException is a FileFormatException, and section 3 lists it; an
     // ArgumentException is the request's, and this target's request is valid, so only one naming the request passes.
+    // Section 3's IOException comes from the source or a destination, which are all in memory here: one that escapes
+    // is a decoder's untyped EndOfStreamException, so it fails.
     internal static bool Expected(Exception e) =>
-        e is FileFormatException or OperationCanceledException or IOException
+        e is FileFormatException or OperationCanceledException
         || (e.GetType() == typeof(ArgumentException) && ((ArgumentException)e).ParamName == "request");
 
     private static void Serve(IByteSource source, ServeRequest request, CancellationToken cancellationToken) =>
