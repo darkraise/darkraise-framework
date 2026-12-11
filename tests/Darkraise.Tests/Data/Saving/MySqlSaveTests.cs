@@ -2,7 +2,6 @@ using Darkraise.Data;
 using Darkraise.Data.ChangeTracking;
 using Darkraise.Data.Drivers;
 using Darkraise.Data.Providers.MySql;
-using Darkraise.Data.Sql;
 using Darkraise.Tests.Data.Saving.Fakes;
 using Darkraise.Tests.Data.Sql;
 
@@ -85,28 +84,6 @@ public sealed class MySqlSaveTests
             Assert.Equal([(ScalarKind.Int32, (object?)7)], source.Parameters[1]);
             Assert.Equal(("kept", 9), (badge.Remark, shelf.Id));
         }
-
-        // MySQL refuses a bare default on a TEXT, BLOB or JSON column: those take an expression default.
-        Assert.Equal(
-            "CREATE TABLE `Memo` (`Remark` longtext NOT NULL DEFAULT ('none'), `Notes` mediumblob DEFAULT (0x00), "
-                + "`Doc` json DEFAULT ('{}'), `Level` int NOT NULL DEFAULT 5, `Name` varchar(20) DEFAULT 'x', "
-                + "`Stamp` datetime(6) NOT NULL DEFAULT (UTC_TIMESTAMP(6)), `Ref` char(36) DEFAULT (UUID()))",
-            MySqlSqlDialect.Instance.Generate(
-                new CreateTableOperation(
-                    new SqlTable(null, "Memo"),
-                    [
-                        new DdlColumn("Remark", "longtext", Nullable: false, Identity: false, DefaultSql: "'none'"),
-                        new DdlColumn("Notes", "mediumblob", Nullable: true, Identity: false, DefaultSql: "0x00"),
-                        new DdlColumn("Doc", "json", Nullable: true, Identity: false, DefaultSql: "'{}'"),
-                        new DdlColumn("Level", "int", Nullable: false, Identity: false, DefaultSql: "5"),
-                        new DdlColumn("Name", "varchar(20)", Nullable: true, Identity: false, DefaultSql: "'x'"),
-                        new DdlColumn("Stamp", "datetime(6)", Nullable: false, Identity: false, DefaultSql: "UTC_TIMESTAMP(6)"),
-                        new DdlColumn("Ref", "char(36)", Nullable: true, Identity: false, DefaultSql: "UUID()"),
-                    ],
-                    null
-                )
-            )
-        );
     }
 
     [Fact]

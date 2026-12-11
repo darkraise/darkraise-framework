@@ -236,6 +236,31 @@ public static class SchemaCreation
                 Check.True(await DatabaseExistsAsync(scope, named, cancellation).ConfigureAwait(false), "the schema stays");
                 Check.Equal(0, await TableCountAsync(scope, named, cancellation).ConfigureAwait(false), "its table dropped");
             }
+
+            // A connection with no database has nowhere for an unqualified table: both operations refuse alike.
+            MySqlSourceOptions bare = MySqlServers.Options(server);
+            bare.Database = null;
+            await using var bareSource = new MySqlSource(bare);
+            await using (
+                var context = new SchemaCreationContext(
+                    new DbContextOptionsBuilder<SchemaCreationContext>().UseMySql(bareSource).Options
+                )
+            )
+            {
+                InvalidOperationException create = await Check
+                    .ThrowsAsync<InvalidOperationException>(
+                        () => context.Database.EnsureCreatedAsync(cancellation),
+                        "a create with no database"
+                    )
+                    .ConfigureAwait(false);
+                Check.True(create.Message.Contains("needs a database", StringComparison.Ordinal), "the create names it");
+                await Check
+                    .ThrowsAsync<InvalidOperationException>(
+                        () => context.Database.EnsureDeletedAsync(cancellation),
+                        "a delete with no database"
+                    )
+                    .ConfigureAwait(false);
+            }
         }
         finally
         {

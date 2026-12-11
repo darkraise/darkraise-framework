@@ -175,6 +175,23 @@ internal sealed class SchemaManager(DbContext context)
         return [.. Schemas(tables).Select(SchemaLockKey), LockKey(tables)];
     }
 
+    /// <summary>
+    /// The session lock names of an ensure operation on <paramref name="tables"/>, in <see cref="LockKeys"/>' order. A
+    /// schema names the same database from any connection, so only the tables' lock holds <paramref name="database"/>,
+    /// and only when some table is unqualified: two hosts whose connections name different default databases then
+    /// still share every lock of a fully qualified model.
+    /// </summary>
+    public static IReadOnlyList<string> SessionLockNames(DatabaseSchema schema, IReadOnlyList<SqlTable> tables, string? database)
+    {
+        ArgumentNullException.ThrowIfNull(schema);
+        IReadOnlyList<long> keys = LockKeys(tables);
+        string? tablesDatabase = tables.Any(table => table.Schema is null) ? database : null;
+        var names = new string[keys.Count];
+        for (int i = 0; i < names.Length; i++)
+            names[i] = schema.LockName(keys[i], i == names.Length - 1 ? tablesDatabase : null);
+        return names;
+    }
+
     private static long Key(string text) => BinaryPrimitives.ReadInt64BigEndian(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
 
     // Standard SQL quoting, the same in every process whatever the provider, so a key depends on the names alone.
@@ -571,11 +588,19 @@ internal sealed class SchemaManager(DbContext context)
                 {
                     string? database = await ReadStringAsync(connection, schema.CurrentDatabaseStatement, cancellationToken)
                         .ConfigureAwait(false);
-                    foreach (long key in LockKeys(tables))
+                    // Unqualified tables of a connection with no database exist nowhere: a delete would find nothing
+                    // and a create would fail on its first statement.
+                    if (database is null && tables.Any(table => table.Schema is null))
+                    {
+                        throw new InvalidOperationException(
+                            $"{operation} needs a database: the connection selects none, so name one in the connection "
+                                + "string or map every table with a schema. No DDL ran."
+                        );
+                    }
+                    foreach (string name in SessionLockNames(schema, tables, database))
                     {
                         locked = true;
-                        await AcquireAsync(operation, connection, schema, schema.LockName(key, database), cancellationToken)
-                            .ConfigureAwait(false);
+                        await AcquireAsync(operation, connection, schema, name, cancellationToken).ConfigureAwait(false);
                     }
                     HashSet<string> existing = await schema
                         .ExistingTablesAsync(connection, tables, names, database, cancellationToken)
@@ -631,15 +656,18 @@ internal sealed class SchemaManager(DbContext context)
         }
     }
 
-    // The session's end, or the pool's reset before the connection's next rent, releases the locks too, so a failed
-    // release loses nothing and must not hide the operation's own outcome or exception.
+    // A failed release must not hide the operation's own outcome or exception. The connection is kept out of the pool
+    // instead: a pool without reset (Connection Reset=false) would hand the locks to its next rent.
     private static async Task ReleaseQuietlyAsync(DatabaseConnection connection, DatabaseSchema schema)
     {
         try
         {
             await connection.CreateCommand(schema.ReleaseLocks).ExecuteAsync(CancellationToken.None).ConfigureAwait(false);
         }
-        catch (DatabaseException) { }
+        catch (DatabaseException)
+        {
+            schema.LocksNotReleased(connection);
+        }
     }
 
     private static async Task<string?> ReadStringAsync(

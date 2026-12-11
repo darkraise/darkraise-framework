@@ -33,6 +33,13 @@ internal abstract class DatabaseSchema
     /// <remarks>Used only where <see cref="TransactionalDdl"/> is false.</remarks>
     public virtual string ReleaseLocks => throw Transactional(nameof(ReleaseLocks));
 
+    /// <summary>
+    /// Keeps <paramref name="connection"/>, whose <see cref="ReleaseLocks"/> failed, out of the pool, so that no later
+    /// rent holds the session locks it may still hold.
+    /// </summary>
+    /// <remarks>Used only where <see cref="TransactionalDdl"/> is false.</remarks>
+    public virtual void LocksNotReleased(DatabaseConnection connection) => throw Transactional(nameof(LocksNotReleased));
+
     /// <summary>Returns one row holding the database unqualified table names resolve to on the connection.</summary>
     /// <remarks>Used only where <see cref="TransactionalDdl"/> is false.</remarks>
     public virtual string CurrentDatabaseStatement => throw Transactional(nameof(CurrentDatabaseStatement));
