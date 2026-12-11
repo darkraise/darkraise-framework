@@ -569,6 +569,20 @@
       "passCriteriaRef": "conformance/resample"
     },
     {
+      "id": "conformance.serving",
+      "kind": "corpus",
+      "requirementIds": [
+        "R5",
+        "R4"
+      ],
+      "owningDoc": "conformance/README.md",
+      "pathGlob": "conformance/serving/**",
+      "storage": "lfs",
+      "gate": "commit",
+      "provenance": "serving_generate.py: 44 sources built by Pillow 12.3.0 (libjpeg-turbo, libwebp 1.6.0, zlib 1.3.1) from libjpeg-turbo 3.1.4.1's testorig.ppm photograph and fixed patterns (JPEG baseline, progressive, scaled, CMYK with and without ICC, gray, Display P3; PNG RGBA and gray; APNG; animated GIF; WebP lossy, lossless and animated; BMP, TGA, PNM, QOI, ICO; the eight EXIF orientations of JPEG, PNG and WebP; serving-memory.json's largest animated case) and cases.json naming the outputs; references written by ServingConformanceTests from the composition (decode, Resampler.Resize, ColorConverter, orientation, the same encoder and options) once Serving's bytes equal it",
+      "passCriteriaRef": "conformance/serving"
+    },
+    {
       "id": "conformance.metadata",
       "kind": "corpus",
       "requirementIds": [
