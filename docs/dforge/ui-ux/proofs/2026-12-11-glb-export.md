@@ -44,4 +44,22 @@ mesh of points and lines only (`MeshPrimitiveModes`), a target that is a folder,
 
 ## Results
 
-UI proof: pending — the walk and the judge round run at M8 (profile decision 2026-12-09).
+Walked 2026-12-11 on app commit `ba78ddb` (framework `db1b9dad8`, test `34e2bac6b`). The board state `fbx-textured`
+(the textured FBX inspected, its bar showing) at both sizes and themes under `.dforge/ui-ux/app-shell/<size>-<theme>/`
+(4 pictures, hidden captures; opened: 1280x800 dark and 800x600 light), `scripts/test.ps1 --filter ModelCommandsTests`
+(20 passed), the framework's `GlbWriterTests` (13) and `ModelExportTests` (10), `GlbRoundTripTests` (59, every
+conformance and fixture model) with `tools/assets/glb_validate.py` (58 files, 0 errors), and a local round trip of the
+40-file FBX corpus sample (`artifacts/fbx-sample-manifest.tsv`: 40 equal within `ModelRoundTrip`'s tolerance, no
+note). No live walk (owner rule: no visible app run without asking); the save dialog was not opened.
+
+| ID | Verdict | Evidence | Note |
+|---|---|---|---|
+| UI-1 | pass | .dforge/ui-ux/app-shell/1280x800-dark/fbx-textured.png, .dforge/ui-ux/app-shell/800x600-light/fbx-textured.png | the `FileBox` button is last, after "Extract textures"; at 800x600 the bar wraps it onto a third row; the tip is read from the code (`ShellView.Model.cs`) |
+| UX-1 | pass | GlbName_IsTheModelsName_AsGlb | read from the code: `FileDialogs.SaveFileAsync` with the filter `GLB model (*.glb)`, the entry's folder and `GlbName`; a name without `.glb` gets it before the export |
+| UX-2 | pass | ExportGlb_OverAFile_AsksFirst_AndLeavesItWhenRefused | |
+| UX-3 | pass | ExportGlb_WritesAModelThatReadsBack_AndSaysSo, GlbExported_NamesTheFile_TheConvertedImages_AndWhatWasLeftOut, Write_AnImageNeitherPngNorJpeg_IsWrittenAsPng_WithItsPixels | |
+| UX-4 | pass | GlbExported_NamesTheFile_TheConvertedImages_AndWhatWasLeftOut, Write_ATextureWithoutAUsableImage_LeavesItsSlotsOut, Write_ANodeGivenAsAMatrix_IsWrittenAsAMatrix_AndAShearedOneIsReported | |
+| UX-5 | pass | ExportGlb_ThatCannotBeWritten_SaysWhy, WriteGlb_ThatFails_LeavesTheTargetAsItWas_AndNoPartialFile | a target that is a folder fails with its reason; a refused model leaves an existing target's bytes |
+| OP-1 | pass | WriteGlb_ReplacesTheTarget_LeavingNoPartialFile, WriteGlb_ThatFails_LeavesTheTargetAsItWas_AndNoPartialFile | read from the code: `ExportGlbAsync` writes inside `Task.Run`; `ModelExport.WriteGlb` writes `<target>.partial` and moves it into place |
+
+UI proof: pending — the judge round is deferred to M8 (profile decision 2026-12-09).
