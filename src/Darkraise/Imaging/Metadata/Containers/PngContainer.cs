@@ -143,6 +143,11 @@ internal sealed class PngContainer : IMetadataContainer
             replacements[MetadataKinds.Icc] = edit.Icc.Value is { Length: > 0 } profile ? IccChunk(profile) : null;
         }
 
+        if (edit.Iptc.Action == BlockAction.Remove)
+        {
+            replacements[MetadataKinds.Iptc] = null;
+        }
+
         // Each written kind takes the place of its first old chunk where that place is allowed (iCCP before PLTE and
         // IDAT, eXIf and iTXt before IDAT), else goes right after IHDR. Every old chunk of a rewritten kind, raw
         // profiles included, is dropped, and sRGB with it when a profile is set.

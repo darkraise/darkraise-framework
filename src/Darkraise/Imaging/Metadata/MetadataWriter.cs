@@ -287,7 +287,9 @@ public static class MetadataWriter
                     Change(MetadataKinds.Icc, BlockAction.Replace);
                     break;
                 case MetadataEdit.RemoveOperation o:
-                    Remove(o.Kinds & capabilities);
+                    // A kind the file holds is removed even when the container cannot write it: a PNG's raw IPTC
+                    // profile is read as IPTC, so a strip must not leave it behind.
+                    Remove(o.Kinds & (capabilities | Held()));
                     break;
                 case MetadataEdit.RemoveThumbnailOperation:
                     TouchThumbnail();
@@ -432,6 +434,20 @@ public static class MetadataWriter
         {
             Touch(MetadataKinds.Thumbnail);
             Touch(MetadataKinds.Exif);
+        }
+
+        private MetadataKinds Held()
+        {
+            var held = MetadataKinds.None;
+            held |= set.Exif is null ? MetadataKinds.None : MetadataKinds.Exif;
+            held |= set.Xmp is null ? MetadataKinds.None : MetadataKinds.Xmp;
+            held |= set.Iptc is null ? MetadataKinds.None : MetadataKinds.Iptc;
+            foreach (var kind in unreadable.Keys)
+            {
+                held |= kind;
+            }
+
+            return held;
         }
 
         // Removing a block needs no reading of it, so an unreadable one may be removed (Ruling 19).
