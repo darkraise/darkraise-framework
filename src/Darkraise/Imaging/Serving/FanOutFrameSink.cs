@@ -13,6 +13,7 @@ internal sealed class FanOutFrameSink : IFrameSink
     private readonly IReadOnlyList<AnimatedOutput> _animated;
     private readonly int _maxFrames;
     private readonly CancellationToken _cancellationToken;
+    private ExceptionDispatchInfo? _fault;
 
     public FanOutFrameSink(
         IReadOnlyList<OutputChain> chains,
@@ -24,9 +25,9 @@ internal sealed class FanOutFrameSink : IFrameSink
         ArgumentNullException.ThrowIfNull(chains);
         _animated = animated ?? throw new ArgumentNullException(nameof(animated));
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxFrames);
-        _first = new FanOutSink(chains);
+        _first = new FanOutSink(chains, cancellationToken);
         var animatedChains = new HashSet<OutputChain>(animated.Select(output => output.Chain));
-        _later = new FanOutSink([.. chains.Where(animatedChains.Contains)]);
+        _later = new FanOutSink([.. chains.Where(animatedChains.Contains)], cancellationToken);
         _maxFrames = maxFrames;
         _cancellationToken = cancellationToken;
     }
@@ -36,8 +37,8 @@ internal sealed class FanOutFrameSink : IFrameSink
     // Whether the sink ended the decode at the frame limit, so frames may have been left.
     public bool Stopped { get; private set; }
 
-    // What this sink threw inside the codec, rethrown as it was once the codec returns.
-    public ExceptionDispatchInfo? Fault { get; private set; }
+    // What this sink or a frame's sink threw inside the codec, rethrown as it was once the codec returns.
+    public ExceptionDispatchInfo? Fault => _fault ?? _first.Fault ?? _later.Fault;
 
     public IPixelSink? BeginFrame(int index, TimeSpan delay)
     {
@@ -56,7 +57,7 @@ internal sealed class FanOutFrameSink : IFrameSink
         }
         catch (Exception ex)
         {
-            Fault = ExceptionDispatchInfo.Capture(ex);
+            _fault ??= ExceptionDispatchInfo.Capture(ex);
             throw;
         }
     }

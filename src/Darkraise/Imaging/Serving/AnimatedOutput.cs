@@ -68,6 +68,7 @@ internal sealed class AnimatedOutput : IDisposable
     public void Finish(CancellationToken cancellationToken)
     {
         ObjectDisposedException.ThrowIf(_finished, this);
+        cancellationToken.ThrowIfCancellationRequested();
         _finished = true;
         if (FramesKept == 1)
         {
@@ -107,7 +108,10 @@ internal sealed class AnimatedOutput : IDisposable
             PixelBuffer taken = _chain.TakeFrame();
             PixelBuffer prepared = OutputEncoder.Prepare(taken, codec, _output);
             if (!ReferenceEquals(prepared, taken))
+            {
+                ServingTestSeams.BufferCreated(prepared);
                 taken.Dispose();
+            }
             _chain.Plan.EncodeFormat = prepared.Format;
             _buffered.Add(new EncodeFrame(prepared, _delay));
             return;
@@ -115,6 +119,8 @@ internal sealed class AnimatedOutput : IDisposable
 
         PixelBuffer frame = _chain.CurrentFrame;
         PixelBuffer encoded = OutputEncoder.Prepare(frame, codec, _output);
+        if (!ReferenceEquals(encoded, frame))
+            ServingTestSeams.BufferCreated(encoded);
         try
         {
             _chain.Plan.EncodeFormat = encoded.Format;

@@ -32,7 +32,7 @@ internal sealed class OutputChain : IDisposable
         _orientation = orientation;
         _sourceProfile = sourceProfile ?? throw new ArgumentNullException(nameof(sourceProfile));
         _cancellationToken = cancellationToken;
-        _target = new TargetSink(plan.TargetSize, orientation);
+        _target = new TargetSink(plan.Index, plan.TargetSize, orientation);
     }
 
     public OutputPlan Plan => _plan;
@@ -100,11 +100,16 @@ internal sealed class OutputChain : IDisposable
     // The frame's upright pixels, still the chain's: the next frame is written into the same buffer.
     public PixelBuffer CurrentFrame => _target.Current;
 
-    public void Dispose() => _resampler?.Dispose();
+    // Disposes the resampler and the frame the chain still holds, if one was not taken.
+    public void Dispose()
+    {
+        _resampler?.Dispose();
+        _target.Dispose();
+    }
 
     // Allocates a frame's buffer at the oriented target size in the format the colour step delivers, or reuses the
     // previous frame's when it was not taken, then orients the rows into it.
-    private sealed class TargetSink(SizeI size, int orientation) : IPixelSink
+    private sealed class TargetSink(int index, SizeI size, int orientation) : IPixelSink, IDisposable
     {
         private PixelBuffer? _buffer;
         private OrientingSink? _orienting;
@@ -123,7 +128,9 @@ internal sealed class OutputChain : IDisposable
             {
                 int stride = format.MinStride(0, size.Width);
                 byte[] memory = CodecBuffers.Allocate(checked(stride * size.Height));
+                _buffer?.Dispose();
                 buffer = PixelBuffer.Wrap(memory, size.Width, size.Height, format, stride);
+                ServingTestSeams.BufferCreated(buffer);
             }
             var orienting = new OrientingSink(buffer, orientation);
             orienting.Begin(header);
@@ -136,6 +143,7 @@ internal sealed class OutputChain : IDisposable
             if (_orienting is null)
                 throw new InvalidOperationException("Begin has not been called.");
             _orienting.WriteRows(plane, y, rowCount, rows, stride);
+            ServingTestSeams.ResizedRows(index, y, rowCount);
         }
 
         public PixelBuffer Take()
@@ -144,6 +152,13 @@ internal sealed class OutputChain : IDisposable
             _buffer = null;
             _orienting = null;
             return buffer;
+        }
+
+        public void Dispose()
+        {
+            _buffer?.Dispose();
+            _buffer = null;
+            _orienting = null;
         }
     }
 }
