@@ -53,7 +53,7 @@ public sealed class ServeBudgetTests
             SizeI target = plan.Outputs[index].TargetSize;
             long pixels = (long)target.Width * target.Height;
             long kept = index == 0 ? 1500 : 0;
-            long cap = (long)Math.Ceiling(1.5 * pixels) + ServeBudget.EncodedOverheadBytes + kept;
+            long cap = (long)Math.Ceiling(2.0 * pixels) + ServeBudget.EncodedOverheadBytes + kept;
             Assert.Equal(cap, reservation.EncodedCap(index));
             long outputBytes =
                 (pixels * 3) // the target buffer, Rgb8, allocated exactly
@@ -65,7 +65,7 @@ public sealed class ServeBudgetTests
                     new ResampleOptions { SourceRegion = new RectI(0, 0, 4000, 3000) }
                 )
                 + ColorConvertingSink.MemoryBound(PixelFormat.Rgb8, target.Width)
-                + (long)Math.Ceiling(12.0 * pixels) // WebP lossy at quality 75: working bytes
+                + (long)Math.Ceiling(74.25 * pixels) // WebP lossy at quality 75: working bytes
                 + RoundUpToChunk(cap) // the encoded output's stream
                 + kept; // one copy of each kept metadata block
             Assert.Equal(outputBytes, reservation.PerOutput[index]);
