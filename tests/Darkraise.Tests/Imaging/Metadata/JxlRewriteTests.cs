@@ -239,6 +239,34 @@ public sealed class JxlRewriteTests
         BinaryPrimitives.WriteUInt32BigEndian(tiff.AsSpan(at + 8), value);
     }
 
+    // BrotliStream reports these bytes (from a metadata-read fuzz finding) with InvalidOperationException, not
+    // InvalidDataException; the block is still only a damaged EXIF block.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Corrupt_brotli_in_brob_is_a_damaged_exif_block(bool strict)
+    {
+        byte[] corrupt = Convert.FromHexString(
+            "1b35000004c46dfb5f049b21990c866ab3bd549b201cc4206cc0253141203aca0070216921f74e62952286ac0068889249e3ce1befecbae203"
+        );
+        byte[] source = AfterFtyp(Wrap(CaseBytes("jxl-bare-lossless")), Box("brob", [.. "Exif"u8, .. corrupt]));
+        using IByteSource bytes = ByteSource.FromMemory(source);
+
+        if (strict)
+        {
+            Assert.Throws<MalformedFileException>(() =>
+                MetadataReader.Read(bytes, new MetadataReadOptions { Strict = true }, TestContext.Current.CancellationToken)
+            );
+            return;
+        }
+
+        MetadataSet set = MetadataReader.Read(bytes, null, TestContext.Current.CancellationToken);
+        Assert.Null(set.Exif);
+        MetadataWarning warning = Assert.Single(set.Warnings);
+        Assert.Equal(MetadataWarningKind.Exif, warning.Kind);
+        Assert.Equal(nameof(MalformedFileException), warning.ExceptionType);
+    }
+
     private static byte[] Brotli(byte[] data)
     {
         using var output = new MemoryStream();
