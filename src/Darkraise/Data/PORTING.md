@@ -284,8 +284,8 @@ next save
 
 **Savepoints.** The transaction tracks the names of its savepoints: rolling back to or releasing a name it does not
 hold throws `InvalidOperationException` before any I/O, where the server's refusal (SQLSTATE 3B001) would abort the
-transaction. A name is a quoted identifier of at most 63 UTF-8 bytes, names beginning `darkraise_save_` are reserved,
-and a savepoint created by raw SQL text is not tracked
+transaction. A name is a quoted identifier of at most 63 UTF-8 bytes on PostgreSQL and 64 characters on MySQL,
+names beginning `darkraise_save_` are reserved, and a savepoint created by raw SQL text is not tracked
 ([`IDbContextTransaction`](#microsoftentityframeworkcorestorageidbcontexttransaction)).
 
 **Out of scope.** Owned and complex types, inheritance mapping, lazy loading, `HasPrincipalKey` and alternate keys,
@@ -932,7 +932,7 @@ a regular expression.
 | `HasValueGeneratorFactory` | unsupported | - | |
 | `IsConcurrencyToken` | supported | `PropertyBuilder<TProperty>.IsConcurrencyToken` | |
 | `IsRequired` | supported | `PropertyBuilder<TProperty>.IsRequired` | |
-| `IsRowVersion` | different | `PropertyBuilder<TProperty>.IsRowVersion` | only on a `uint` property, mapped to PostgreSQL's `xmin` |
+| `IsRowVersion` | different | `PropertyBuilder<TProperty>.IsRowVersion` | only on a `uint` property, mapped to PostgreSQL's `xmin`; on MySQL a counter the module bumps (§MySQL) |
 | `IsUnicode` | unsupported | - | PostgreSQL text is Unicode in a UTF-8 database |
 | `UsePropertyAccessMode` | unsupported | - | |
 | `ValueGeneratedNever` | supported | `PropertyBuilder<TProperty>.ValueGeneratedNever` | |
@@ -1249,7 +1249,7 @@ a regular expression.
 
 | EF Core | Status | Darkraise | Note |
 |---|---|---|---|
-| `[Timestamp]` | different | same attribute | on a `uint` property, mapped to PostgreSQL's system column `xmin`; a `byte[]` fails the model build |
+| `[Timestamp]` | different | same attribute | on a `uint` property, mapped to PostgreSQL's system column `xmin` (on MySQL a counter the module bumps, §MySQL); a `byte[]` fails the model build |
 
 
 ## Darkraise only
@@ -1257,6 +1257,7 @@ a regular expression.
 | EF Core | Status | Darkraise | Note |
 |---|---|---|---|
 | - | darkraise-only | `DatabaseServerException.SqlState` | Npgsql's `PostgresException.SqlState` |
+| - | darkraise-only | `DatabaseServerException.ErrorNumber` | MySqlConnector's `MySqlException.Number`: the MySQL server's error number, null on PostgreSQL |
 | - | darkraise-only | `DatabaseException.IsTransient` | Npgsql's `NpgsqlException.IsTransient` |
 | - | darkraise-only | `PostgresSource..ctor` | Npgsql's `NpgsqlDataSource`; pass it to `UsePostgres(source)` |
 | - | darkraise-only | `CollectionCollectionBuilder<TLeft, TRight>.UsingEntity` | EF Core: `CollectionCollectionBuilder<TLeftEntity, TRightEntity>.UsingEntity`; `UsingEntity(string)` returns the `CollectionCollectionBuilder`, not an `EntityTypeBuilder`, and `UsingEntity<TJoin>()` returns `EntityTypeBuilder<TJoin>`; no overloads taking configuration actions, the join type's two relationships or a `Type` |

@@ -266,7 +266,7 @@ await using (var db = new ShopDb(options))
 | `Boolean` | `tinyint(1)` | |
 | `Int16`, `Int32`, `Int64` | `smallint`, `int`, `bigint` | identity: `AUTO_INCREMENT`, on a primary key's sole integer column only |
 | `Single`, `Double` | `float`, `double` | |
-| `Decimal` | `decimal(65,28)` | holds every `decimal` |
+| `Decimal` | `decimal(65,28)` | holds every `decimal`; a computed division or average with more digits than `decimal` holds reads rounded, as C#'s decimal arithmetic rounds (the driver alone refuses such a value) |
 | `String` | `longtext`; `varchar(n)` with `HasMaxLength(n)` up to 16,383 | `varchar(255)` when unbounded and in a key, index or foreign key; `longtext` above 16,383 characters |
 | `Bytes` | `longblob`; `varbinary(n)` with `HasMaxLength(n)` up to 65,535 | `varbinary(255)` when unbounded and in a key, index or foreign key; `longblob` above 65,535 bytes |
 | `Guid` | `char(36)`; `binary(16)` when the source's `GuidFormat` is `Binary16` | the application generates a `Guid` key |
@@ -297,8 +297,9 @@ to 1,024 share at most 11 statement texts in the driver's prepared-statement cac
 (PORTING.md §MySQL, Bulk setter order).
 
 **Schema creation.** DDL is not transactional on MySQL: a failed `EnsureCreatedAsync` drops the tables it created
-before rethrowing. A schema is a database, created when missing and never dropped by `EnsureDeletedAsync`. Names are
-limited to MySQL's 64 characters.
+before rethrowing. A schema is a database, created when missing and never dropped by `EnsureDeletedAsync`. With an
+unqualified table and a connection that selects no database, both operations throw `InvalidOperationException` before
+any DDL. Names are limited to MySQL's 64 characters.
 
 `src/Darkraise/Data/PORTING.md` §MySQL lists every behaviour that differs from PostgreSQL and from Pomelo.
 
@@ -669,7 +670,7 @@ public static async Task<List<string>> SavepointSampleAsync(DbContextOptions<App
 | `RollbackToSavepointAsync(name)` | `ROLLBACK TO SAVEPOINT "name"` | loses every name created after the newest `name`, and keeps `name` |
 | `ReleaseSavepointAsync(name)` | `RELEASE SAVEPOINT "name"` | loses the newest `name` and every name created after it |
 
-**Names.** A name is sent as a quoted identifier, so any text is one name and nothing in it is SQL. Null throws `ArgumentNullException`; an empty name, one holding a NUL character, one longer than 63 UTF-8 bytes (PostgreSQL would truncate it) and one beginning `darkraise_save_` (the saves' own savepoints) throw `ArgumentException`. The same name may be created twice: on PostgreSQL the newer shadows the older until it is released; on MySQL the newer replaces the older, so once it is released the name is held no more.
+**Names.** A name is sent as a quoted identifier, so any text is one name and nothing in it is SQL. Null throws `ArgumentNullException`; an empty name, one holding a NUL character, one longer than the provider's identifier limit (63 UTF-8 bytes on PostgreSQL, which would truncate it; 64 characters on MySQL) and one beginning `darkraise_save_` (the saves' own savepoints) throw `ArgumentException`. The same name may be created twice: on PostgreSQL the newer shadows the older until it is released; on MySQL the newer replaces the older, so once it is released the name is held no more.
 
 **Unknown names.** Rolling back to or releasing a name the transaction does not hold throws `InvalidOperationException` before any I/O, because the server's refusal (SQLSTATE 3B001) would abort the whole transaction. The transaction tracks only the savepoints these methods take: one created by raw SQL text is not held, and raw SQL that rolls back to or releases a held name leaves the bookkeeping wrong, so the next command aborts the transaction with SQLSTATE 3B001. End a savepoint taken through these methods through these methods only.
 
@@ -1320,7 +1321,7 @@ bool gone = await db.Database.EnsureDeletedAsync(cancellation); // false: nothin
 
 **Transactions and concurrency.** Each operation refuses to run inside the context's transaction (`InvalidOperationException`), and runs its statements in one transaction of its own, so a failed `EnsureCreatedAsync` leaves no table behind. It first takes a transaction-scoped advisory lock keyed by each schema the model names, then one keyed by the model's table names, so concurrent calls on one model run one after the other, and models that share a schema do not race on creating it: of two `EnsureCreatedAsync` calls started together, one returns `true` and the other `false`. Under `EnableRetryOnFailure` a transient failure replays the whole operation. In tables mode a model with no table returns `false` from both and runs nothing. Both enter the context's concurrency detector, and every statement is logged through the context's logger.
 
-**Identifier lengths.** PostgreSQL truncates names longer than 63 bytes of UTF-8. A key or index name the conventions generate (`PK_<table>`, `IX_<table>_<columns>`) is shortened when the model is built, to its first bytes, `_` and 8 hex digits of the SHA-256 of the full name, at most 63 bytes. An explicit key or index name, a table, column, schema or database name over the limit, or two names colliding in one schema, fails `EnsureCreatedAsync` before any statement, naming each.
+**Identifier lengths.** PostgreSQL truncates names longer than 63 bytes of UTF-8; MySQL's limit is 64 characters, and the MySQL provider counts characters where this paragraph counts bytes. A key or index name the conventions generate (`PK_<table>`, `IX_<table>_<columns>`) is shortened when the model is built, to its first bytes, `_` and 8 hex digits of the SHA-256 of the full name, at most 63 bytes. An explicit key or index name, a table, column, schema or database name over the limit, or two names colliding in one schema, fails `EnsureCreatedAsync` before any statement, naming each.
 
 **Database mode.** `UsePostgres(…, postgres => postgres.ManageDatabase())` (or `ManageDatabase("template1")` to name the maintenance database, `postgres` by default) needs a connection string that names a database. `EnsureCreatedAsync` then creates that database first when it is missing, from a connection to the maintenance database, and creates the tables in it; the database is created outside any transaction, so when its tables then fail it stays, and the next call creates them. `EnsureDeletedAsync` closes the source's idle pooled connections and drops the database, without `WITH (FORCE)`: while another session is connected to it, the server refuses (SQLSTATE 55006) and the database stays. A database that a concurrent caller created or dropped first counts as present or absent. Without `ManageDatabase()`, no ensure operation creates or drops a database.
 
