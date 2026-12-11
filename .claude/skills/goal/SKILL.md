@@ -19,6 +19,6 @@ argument-hint: "<what you want>"
 
 ## Always in scope for a goal in this repo
 
-- Visual changes end with `tools/capture.sh` evidence.
+- Visual changes end with `tools/capture.sh` evidence (on Linux, `tools/ci-capture.sh` on a pushed `feat/**` branch).
 - Control work ends with the `demo-entry` skill.
 - Commits are local, by concern (`commit-split`); the owner pushes.
