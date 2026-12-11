@@ -7,6 +7,7 @@
 using Darkraise.Imaging.Codecs.Avif.Av1.Bitstream;
 using Darkraise.Imaging.Codecs.Avif.Av1.Coefficients;
 using Darkraise.Imaging.Codecs.Avif.Av1.Entropy;
+using Darkraise.Imaging.Codecs.Avif.Av1.Intra;
 using Darkraise.Imaging.Codecs.Avif.Av1.Quant;
 using Darkraise.Imaging.Codecs.Avif.Av1.Transform;
 using Darkraise.Imaging.Primitives;
@@ -17,7 +18,8 @@ namespace Darkraise.Imaging.Codecs.Avif.Av1;
 // One coded frame: the sequence header OBU, the frame's OBUs and the picture a decoder reconstructs from them.
 internal sealed record Av1EncodedFrame(byte[] SequenceHeaderObu, byte[] FrameObus, Av1Picture Reconstruction);
 
-// The AV1 key-frame encoder. Every superblock splits down to 8x8 blocks coded PARTITION_NONE with DC_PRED, one
+// The AV1 key-frame encoder. Every superblock splits down to 8x8 blocks coded PARTITION_NONE with DC_PRED (or the
+// forced mode of the test seam, UV_DC_PRED for chroma) through the ported intra predictors, one
 // DCT_DCT transform per plane block (8x8 luma; 4x4, 4x8 or 8x8 chroma for 4:2:0, 4:2:2 or 4:4:4), quantised by
 // quantize_b at the base qindex, and no loop filter, at 8, 10 or 12 bits; base qindex 0 codes a lossless frame, whose
 // blocks take 4x4 Walsh-Hadamard transforms. The reconstruction is the decoder's (dequantise, inverse transform, add,
@@ -34,7 +36,6 @@ internal sealed class Av1FrameEncoder
     private const int PartitionVertB = 7;
     private const int PartitionHorz4 = 8;
     private const int PartitionVert4 = 9;
-    private const int DcPred = 0;
     private const int UvDcPred = 0;
     private const int Block8x8 = 3;
     private const int SuperblockMi = 16;
@@ -59,6 +60,8 @@ internal sealed class Av1FrameEncoder
     private readonly Av1Plane[] _reconstruction;
     private readonly byte[] _abovePartition;
     private readonly byte[] _leftPartition = new byte[SuperblockMi];
+    private readonly PredictionMode[] _aboveMode;
+    private readonly PredictionMode[] _leftMode = new PredictionMode[SuperblockMi];
     private readonly byte[][] _aboveEntropy;
     private readonly byte[][] _leftEntropy;
     private readonly FrameContext _fc;
@@ -92,6 +95,7 @@ internal sealed class Av1FrameEncoder
         }
 
         _abovePartition = AllocationHook.Allocate<byte>(_miCols);
+        _aboveMode = AllocationHook.Allocate<PredictionMode>(_miCols);
     }
 
     // Codes source as one shown key frame. The encoder runs on the calling thread and checks the token once per
@@ -146,6 +150,18 @@ internal sealed class Av1FrameEncoder
             if (!TxSizes.Allows(TxSizes.IntraSet(size), type))
                 throw new ArgumentException($"An intra {size} block cannot use {type}.", nameof(settings));
         }
+
+        if (settings.ForcedMode is var (mode, angleDelta, filter))
+        {
+            if (settings.ForcedTransform is not null)
+                throw new ArgumentException("A forced mode codes no forced transform.", nameof(settings));
+            if (angleDelta is < -IntraPredictor.MaxAngleDelta or > IntraPredictor.MaxAngleDelta)
+                throw new ArgumentException($"An angle delta is -3 to 3, not {angleDelta}.", nameof(settings));
+            if (angleDelta != 0 && !IntraPredictor.IsDirectional(mode))
+                throw new ArgumentException($"{mode} takes no angle delta.", nameof(settings));
+            if (filter is not null && mode != PredictionMode.Dc)
+                throw new ArgumentException("Filter intra applies to DC_PRED blocks only.", nameof(settings));
+        }
     }
 
     // The plane extended to the coded size (MiCols and MiRows in 4x4 units) by repeating its last column and row.
@@ -188,6 +204,7 @@ internal sealed class Av1FrameEncoder
         for (int sbRow = 0; sbRow < _miRows; sbRow += SuperblockMi)
         {
             Array.Clear(_leftPartition);
+            Array.Clear(_leftMode);
             foreach (byte[] left in _leftEntropy)
                 Array.Clear(left);
             for (int sbCol = 0; sbCol < _miCols; sbCol += SuperblockMi)
@@ -296,10 +313,11 @@ internal sealed class Av1FrameEncoder
     private void EncodeForcedBlock(int r, int c, TxSize size, TxType type)
     {
         _writer.WriteSymbol(0, _fc.SkipTxfmCdfs(0), 2);
-        _writer.WriteSymbol(DcPred, _fc.KfYCdf(0, 0), 13);
+        _writer.WriteSymbol((int)PredictionMode.Dc, _fc.KfYCdf(0, 0), 13);
         if (TxSizes.Width(size) <= 32 && TxSizes.Height(size) <= 32)
             _writer.WriteSymbol(0, _fc.FilterIntraCdfs(BlockSizeOf(size)), 2);
-        TransformBlock(0, c * 4, r * 4, size, type, false);
+        IntraBlock block = Geometry(0, r, c, (BlockSize)BlockSizeOf(size), 0);
+        TransformBlock(0, c * 4, r * 4, size, type, false, block, 0, 0, PredictionMode.Dc, 0, null);
     }
 
     // The BLOCK_SIZE of a block whose sides are the transform's, in libaom's order.
@@ -339,20 +357,35 @@ internal sealed class Av1FrameEncoder
     }
 
     // write_intra_frame_mode_info and the block's coefficients. Every block codes skip_txfm 0, so the skip context
-    // is 0; DC_PRED everywhere makes the y mode contexts 0. CfL is allowed for an 8x8 block, and in a lossless frame
-    // only where the chroma block is 4x4 (is_cfl_allowed). A lossless block codes each plane as 4x4 transforms in
-    // raster order (TX_MODE ONLY_4X4).
+    // is 0; the y mode contexts come from the above and left blocks' modes (intra_mode_context, DC_PRED where a
+    // neighbour is outside the frame). CfL is allowed for an 8x8 block, and in a lossless frame only where the chroma
+    // block is 4x4 (is_cfl_allowed). A lossless block codes each plane as 4x4 transforms in raster order (TX_MODE
+    // ONLY_4X4).
     private void EncodeBlock(int r, int c)
     {
+        (PredictionMode mode, int angleDelta, FilterIntraMode? filter) = _settings.ForcedMode ?? (PredictionMode.Dc, 0, null);
+        PredictionMode aboveMode = r > 0 ? _aboveMode[c] : PredictionMode.Dc;
+        PredictionMode leftMode = c > 0 ? _leftMode[r & (SuperblockMi - 1)] : PredictionMode.Dc;
         _writer.WriteSymbol(0, _fc.SkipTxfmCdfs(0), 2);
-        _writer.WriteSymbol(DcPred, _fc.KfYCdf(0, 0), 13);
+        _writer.WriteSymbol((int)mode, _fc.KfYCdf(ModeContext[(int)aboveMode], ModeContext[(int)leftMode]), 13);
+        if (IntraPredictor.IsDirectional(mode))
+            _writer.WriteSymbol(angleDelta + IntraPredictor.MaxAngleDelta, _fc.AngleDeltaCdf(mode - PredictionMode.V), 7);
         if (_planes > 1)
         {
             bool cflAllowed = !_lossless || (_subX == 1 && _subY == 1);
-            _writer.WriteSymbol(UvDcPred, _fc.UvModeCdf(cflAllowed ? 1 : 0, DcPred), cflAllowed ? 14 : 13);
+            _writer.WriteSymbol(UvDcPred, _fc.UvModeCdf(cflAllowed ? 1 : 0, (int)mode), cflAllowed ? 14 : 13);
         }
 
-        _writer.WriteSymbol(0, _fc.FilterIntraCdfs(Block8x8), 2);
+        if (mode == PredictionMode.Dc)
+        {
+            _writer.WriteSymbol(filter is null ? 0 : 1, _fc.FilterIntraCdfs(Block8x8), 2);
+            if (filter is FilterIntraMode filterMode)
+                _writer.WriteSymbol((int)filterMode, _fc.FilterIntraModeCdf(), 5);
+        }
+
+        _aboveMode.AsSpan(c, 2).Fill(mode);
+        _leftMode.AsSpan(r & (SuperblockMi - 1), 2).Fill(mode);
+        int edgeType = (r > 0 && IsSmooth(aboveMode)) || (c > 0 && IsSmooth(leftMode)) ? 1 : 0;
 
         for (int p = 0; p < _planes; p++)
         {
@@ -364,12 +397,76 @@ internal sealed class Av1FrameEncoder
             int txWidth = TxSizes.Width(txSize);
             int txHeight = TxSizes.Height(txSize);
             bool blockLargerThanTx = blockWidth * blockHeight > txWidth * txHeight;
+            IntraBlock block = Geometry(p, r, c, BlockSize.Block8x8, p == 0 ? edgeType : 0);
             for (int ty = 0; ty < blockHeight; ty += txHeight)
             {
                 for (int tx = 0; tx < blockWidth; tx += txWidth)
-                    TransformBlock(p, x + tx, y + ty, txSize, TxType.DctDct, blockLargerThanTx);
+                {
+                    if (p == 0)
+                        TransformBlock(
+                            p,
+                            x + tx,
+                            y + ty,
+                            txSize,
+                            TxType.DctDct,
+                            blockLargerThanTx,
+                            block,
+                            ty >> 2,
+                            tx >> 2,
+                            mode,
+                            angleDelta,
+                            filter
+                        );
+                    else
+                        TransformBlock(
+                            p,
+                            x + tx,
+                            y + ty,
+                            txSize,
+                            TxType.DctDct,
+                            blockLargerThanTx,
+                            block,
+                            ty >> 2,
+                            tx >> 2,
+                            PredictionMode.Dc,
+                            0,
+                            null
+                        );
+                }
             }
         }
+    }
+
+    // intra_mode_context, by PREDICTION_MODE.
+    private static ReadOnlySpan<byte> ModeContext => [0, 1, 2, 3, 4, 4, 4, 4, 3, 0, 1, 2, 0];
+
+    private static bool IsSmooth(PredictionMode mode) =>
+        mode is PredictionMode.Smooth or PredictionMode.SmoothV or PredictionMode.SmoothH;
+
+    // The MACROBLOCKD state av1_predict_intra_block reads for one plane of the block at (r, c) in 4x4 units. Every
+    // block is at least 8x8, so chroma_up_available and chroma_left_available are up_available and left_available.
+    private IntraBlock Geometry(int plane, int r, int c, BlockSize size, int edgeFilterType)
+    {
+        int sx = plane == 0 ? 0 : _subX;
+        int sy = plane == 0 ? 0 : _subY;
+        return new IntraBlock
+        {
+            SuperblockSize = BlockSize.Block64x64,
+            Size = size,
+            Partition = PartitionType.None,
+            MiRow = r,
+            MiCol = c,
+            MiRows = _miRows,
+            MiCols = _miCols,
+            SubX = sx,
+            SubY = sy,
+            HaveTop = r > 0,
+            HaveLeft = c > 0,
+            PlaneWidth = Math.Max(BlockSizes.Width(size) >> sx, 4),
+            PlaneHeight = Math.Max(BlockSizes.Height(size) >> sy, 4),
+            EnableEdgeFilter = Av1SequenceHeader.EnableIntraEdgeFilter,
+            EdgeFilterType = edgeFilterType,
+        };
     }
 
     // The largest transform of an 8x8 block's plane block: 8x8, 4x8 or 4x4.
@@ -381,11 +478,24 @@ internal sealed class Av1FrameEncoder
             _ => TxSize.Tx4x4,
         };
 
-    // One transform block: DC prediction from the neighbours inside the frame, the forward transform (the 4x4
+    // One transform block: the intra prediction at (rowOff, colOff) of its plane block, the forward transform (the 4x4
     // Walsh-Hadamard in a lossless frame), quantize_b, the coefficients, then the decoder's reconstruction
     // (decodetxb.c's dequantisation with the size's scale shift, the inverse transform). blockLargerThanTx is the
     // plane block holding more pixels than the transform, which the coefficient contexts read.
-    private void TransformBlock(int plane, int x, int y, TxSize txSize, TxType txType, bool blockLargerThanTx)
+    private void TransformBlock(
+        int plane,
+        int x,
+        int y,
+        TxSize txSize,
+        TxType txType,
+        bool blockLargerThanTx,
+        in IntraBlock block,
+        int rowOff,
+        int colOff,
+        PredictionMode mode,
+        int angleDelta,
+        FilterIntraMode? filter
+    )
     {
         int w = TxSizes.Width(txSize);
         int h = TxSizes.Height(txSize);
@@ -396,12 +506,13 @@ internal sealed class Av1FrameEncoder
         int stride = reconstruction.Width;
         ushort[] recon = reconstruction.Samples;
 
-        int prediction = DcPrediction(recon, stride, x, y, w, h, y > 0, x > 0);
+        IntraEdges edges = IntraEdge.Availability(block, txSize, rowOff, colOff, mode, angleDelta, filter is not null);
+        IntraPredictor.Predict(mode, angleDelta, filter, txSize, edges, recon, y * stride + x, stride, _settings.BitDepth);
         Span<short> residual = stackalloc short[w * h];
         for (int i = 0; i < h; i++)
         {
             for (int j = 0; j < w; j++)
-                residual[i * w + j] = (short)(source.Samples[(y + i) * stride + x + j] - prediction);
+                residual[i * w + j] = (short)(source.Samples[(y + i) * stride + x + j] - recon[(y + i) * stride + x + j]);
         }
 
         Span<int> coeffs = stackalloc int[area];
@@ -422,15 +533,13 @@ internal sealed class Av1FrameEncoder
             Plane = plane,
             SkipContext = skipContext,
             DcSignContext = dcSignContext,
-            IntraDirection = DcPred,
+            IntraDirection = (int)(filter is FilterIntraMode filterMode ? FilterIntra.Direction(filterMode) : mode),
             BaseQIndex = _settings.BaseQIndex,
         };
         CoefficientWriter.Write(_writer, _fc, txSize, txType, qcoeffs, eob, ref contexts);
         above.Fill(contexts.Context);
         left.Fill(contexts.Context);
 
-        for (int i = 0; i < h; i++)
-            recon.AsSpan((y + i) * stride + x, w).Fill((ushort)prediction);
         if (eob == 0)
             return;
         Span<int> dequantized = dqcoeffs;
@@ -447,30 +556,5 @@ internal sealed class Av1FrameEncoder
             InverseTransform.WhtAddTo(dequantized, recon.AsSpan(y * stride + x), stride, _settings.BitDepth, eob);
         else
             InverseTransform.AddTo(dequantized, recon.AsSpan(y * stride + x), stride, txSize, txType, _settings.BitDepth, eob);
-    }
-
-    // The DC_PRED of spec section 7.11.2.4 from the reconstructed neighbours, inside the coded frame.
-    private int DcPrediction(ushort[] recon, int stride, int x, int y, int w, int h, bool haveAbove, bool haveLeft)
-    {
-        int sum = 0;
-        if (haveAbove)
-        {
-            for (int i = 0; i < w; i++)
-                sum += recon[(y - 1) * stride + x + i];
-        }
-
-        if (haveLeft)
-        {
-            for (int i = 0; i < h; i++)
-                sum += recon[(y + i) * stride + x - 1];
-        }
-
-        if (haveAbove && haveLeft)
-            return (sum + ((w + h) >> 1)) / (w + h);
-        if (haveAbove)
-            return (sum + (w >> 1)) >> System.Numerics.BitOperations.Log2((uint)w);
-        if (haveLeft)
-            return (sum + (h >> 1)) >> System.Numerics.BitOperations.Log2((uint)h);
-        return 1 << (_settings.BitDepth - 1);
     }
 }
