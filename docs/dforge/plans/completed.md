@@ -88,3 +88,4 @@
 - 2026-12-11 `docs/dforge/plans/2026-12-11-programme-gates.md` — merged into `master` at 898419eb0
 - 2026-12-12 `docs/dforge/plans/2026-12-11-master-baseline-green.md` — merged into `master` at ad7ca8e8a
 - 2026-12-12 `docs/dforge/plans/2026-11-30-imaging-parallel-tracks.md` — merged into `master` at fd8f4dc26
+- 2026-12-12 `docs/dforge/plans/2026-12-10-data-mysql-provider.md` — merged into `master` at 4ddef35a2
