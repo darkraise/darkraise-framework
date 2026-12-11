@@ -126,7 +126,7 @@ public sealed class CliTests
         using TempTree tree = new();
         string good = tree.WritePng("project/art/good.png");
         string bad = tree.Write("project/art/bad.png", [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
-        tree.Write("project/model.fbx", 40);
+        tree.Write("project/song.mp3", 40);
         string manifest = WriteManifest(tree);
         string failures = Path.Combine(tree.Root, "reports", "failures.tsv");
 
@@ -205,7 +205,7 @@ public sealed class CliTests
     }
 
     [Theory]
-    [InlineData("--formats", "fbx", "no reader")]
+    [InlineData("--formats", "mp3", "no reader")]
     [InlineData("--formats", "nope", "nope")]
     [InlineData("--formats", "png,,jpg", "format")]
     [InlineData("--timeout", "0", "--timeout")]
