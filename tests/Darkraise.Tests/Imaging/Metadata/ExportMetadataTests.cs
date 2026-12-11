@@ -52,13 +52,14 @@ public sealed class ExportMetadataTests
         (2, 101),
     ];
 
-    // Recorded from the export before MetadataFilter replaced its block selection.
+    // Recorded from the export before MetadataFilter replaced its block selection (PNG re-expressed as its inflated hash
+    // of the same bytes).
     private static readonly string[] Pinned =
     [
         "jpeg Preserve 9dfe341eaae9cf4d945d807b544259546058bae74c56102398ad1781d605da84",
         "jpeg StripAll 8f84ebce87544c093b0322a072920fef51f1110912ca4e6beb3bc3ba2df3c040",
-        "png Preserve 56bb3c8155f413d3e8abfc212d39535fadb5081c8c3d6b1a13c1ea01501cad04",
-        "png StripAll 871420710ccbd7291b359537340c8738ddf51465099691c864fc4e927f219dc1",
+        "png Preserve 1da8c1cdbcd41457484dbfd705902cc9f942de05c435f126076a97eb76e01f73",
+        "png StripAll c1276e71a6033adcc198fae96c86d115407d9318162810161a963bde78e3afe9",
         "webp Preserve 828515f5df5f97b8ae485661fa5b33e7cb62e4427f740b08a8338898e123a063",
         "webp StripAll 1aa31109cd00431b990de184e5fef3ac408829c56a443393365129d4f5a16574",
     ];
@@ -220,7 +221,9 @@ public sealed class ExportMetadataTests
             foreach (var policy in new[] { MetadataPolicy.Preserve, MetadataPolicy.StripAll })
             {
                 var (bytes, _) = await ExportAsync(metadata, format, options, policy);
-                actual.Add($"{format} {policy} {Convert.ToHexStringLower(SHA256.HashData(bytes))}");
+                // A PNG is hashed inflated: the deflate bytes the runtime's zlib chooses are not the metadata's.
+                string hash = MetadataRewriteCorpus.Hash(bytes, format == "png" ? "inflated" : "sha256");
+                actual.Add($"{format} {policy} {hash}");
             }
         }
 
