@@ -238,6 +238,47 @@ public sealed class Ep04GitProcessExecutionAcceptanceTests : IDisposable
         }
     }
 
+    // A stdin source that yields one line, then nothing until Release, then reports end of input.
+    private sealed class LineThenGate(string line) : Stream
+    {
+        private readonly TaskCompletionSource _release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private byte[]? _pending = Encoding.UTF8.GetBytes(line);
+
+        public void Release() => _release.TrySetResult();
+
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            if (Interlocked.Exchange(ref _pending, null) is { } bytes)
+            {
+                bytes.CopyTo(buffer);
+                return bytes.Length;
+            }
+            await _release.Task.WaitAsync(cancellationToken);
+            return 0;
+        }
+
+        public override int Read(byte[] buffer, int offset, int count) =>
+            ReadAsync(buffer.AsMemory(offset, count)).AsTask().GetAwaiter().GetResult();
+
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        public override void Flush() { }
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
+
     // A stdin source that yields nothing until Release, then reports end of input. Entering marks the run as launched.
     private sealed class Gate(Tracker tracker, string id) : Stream
     {
@@ -1053,27 +1094,42 @@ public sealed class Ep04GitProcessExecutionAcceptanceTests : IDisposable
         Assert.All(loops, count => Assert.Equal(3000, count));
         await WaitUntilAsync(() => scheduler.Snapshot().Holders.Count == 0, "all slots to be free after the loops");
 
-        // A run asked for from a RunStreamingAsync consumer while every slot is held.
+        // A run asked for from a RunStreamingAsync consumer while every slot is held. The outer git must still be
+        // running when the consumer starts the nested run: its slot is freed the moment git exits, and a run started
+        // after that is outside the flow by contract. cat-file --batch answers the first line and then waits for
+        // more input, which the gate holds back until the nested run has returned.
         var tight = new GitProcessScheduler(globalLimit: 1, repositoryLimit: 1);
         var tightRunner = Runner(tight);
         var listener = new WarningListener();
         Trace.Listeners.Add(listener);
+        using var input = new LineThenGate("HEAD\n");
         try
         {
             var nestedDone = false;
             var outer = await tightRunner
                 .RunStreamingAsync(
-                    new GitInvocation(repository, ["rev-parse", "HEAD"]) { OperationId = "QA12-outer" },
+                    new GitInvocation(repository, ["cat-file", "--batch"])
+                    {
+                        OperationId = "QA12-outer",
+                        StandardInputStream = input,
+                    },
                     _ =>
                     {
                         if (nestedDone)
                             return true;
                         nestedDone = true;
-                        var nested = tightRunner
-                            .RunAsync(new GitInvocation(repository, ["rev-parse", "HEAD"]) { OperationId = "QA12-nested" })
-                            .GetAwaiter()
-                            .GetResult();
-                        Assert.True(nested.Success, nested.StandardError);
+                        try
+                        {
+                            var nested = tightRunner
+                                .RunAsync(new GitInvocation(repository, ["rev-parse", "HEAD"]) { OperationId = "QA12-nested" })
+                                .GetAwaiter()
+                                .GetResult();
+                            Assert.True(nested.Success, nested.StandardError);
+                        }
+                        finally
+                        {
+                            input.Release();
+                        }
                         return true;
                     }
                 )
