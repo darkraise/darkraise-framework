@@ -381,6 +381,8 @@ public sealed class MetadataReadConformanceTests
         return new MetadataReadOptions { Limits = limits, Strict = row.Strict };
     }
 
+    // A tag outside the four models (NotModelled, OtherGroups, a later TIFF IFD) passes uncompared: the read has no
+    // value to hold it against.
     private static void CheckTag(MetadataSet set, IByteSource source, string tag, JsonElement expected)
     {
         string group = tag[..tag.IndexOf(':', StringComparison.Ordinal)];

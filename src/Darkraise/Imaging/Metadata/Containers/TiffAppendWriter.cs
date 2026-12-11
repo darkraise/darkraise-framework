@@ -291,6 +291,19 @@ internal sealed class TiffAppendWriter
             byte[] value = entry.ReadValue(_source);
             if (TiffEntry.TypeSize(entry.Type) == 0 || value.Length <= FieldSize)
             {
+                if (value.Length > FieldSize)
+                {
+                    // A type the reader does not size has no out-of-line form a reader of it could find.
+                    _warnings.Add(
+                        new MetadataWarning(
+                            MetadataWarningKind.Exif,
+                            entry.ValueOffset,
+                            nameof(UnsupportedFormatException),
+                            $"EXIF tag 0x{entry.Tag:X4} has the unknown type {entry.Type}, so only the first {FieldSize} of its {value.Length} bytes are written."
+                        )
+                    );
+                }
+
                 byte[] field = new byte[FieldSize];
                 value.AsSpan(0, Math.Min(value.Length, FieldSize)).CopyTo(field);
                 fields.Add(new Field(entry.Tag, entry.Type, entry.Count, field, null, 0, null, null));

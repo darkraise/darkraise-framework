@@ -373,6 +373,18 @@ internal static class ExifLayout
                     source,
                     $"EXIF tag 0x{entry.Tag:X4}'s value is deferred, so the source is needed to lay the block out."
                 );
+
+                // Checked before the size feeds the layout, which allocates the block from it.
+                if (
+                    entry.ValueOffset < 0
+                    || entry.ValueOffset > source!.Length
+                    || entry.Count * (ulong)typeSize > (ulong)(source.Length - entry.ValueOffset)
+                )
+                {
+                    throw new MalformedFileException(
+                        $"EXIF tag 0x{entry.Tag:X4}'s {entry.Count} values at {entry.ValueOffset} lie past the end of the source."
+                    );
+                }
             }
 
             return new Field

@@ -141,6 +141,27 @@ public sealed class MwgWriteTests
         AssertHolds(property, after.Properties, iptc: false);
     }
 
+    [Theory]
+    [InlineData(14 * 60 + 1)]
+    [InlineData(-14 * 60 - 30)]
+    public void A_capture_date_offset_past_fourteen_hours_is_refused(int minutes)
+    {
+        var date = new MetadataDateTime(CaptureDate.Value, TimeSpan.FromMinutes(minutes));
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => new MetadataEdit().SetCaptureDate(date));
+    }
+
+    [Fact]
+    public void Edit_arguments_are_checked()
+    {
+        var withSeconds = new MetadataDateTime(CaptureDate.Value, TimeSpan.FromSeconds(3600 + 30));
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => new MetadataEdit().SetCaptureDate(withSeconds));
+        Assert.Throws<ArgumentNullException>(() => new MetadataEdit().SetLocation(null!));
+        Assert.Throws<ArgumentException>(() => new MetadataEdit().SetIptc(2, 25, ["a", null!]));
+        new MetadataEdit().SetCaptureDate(new MetadataDateTime(CaptureDate.Value, TimeSpan.FromHours(-14)));
+    }
+
     [Fact]
     public void Property_without_a_slot_is_unplaced()
     {

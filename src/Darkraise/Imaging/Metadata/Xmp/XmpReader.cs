@@ -4,8 +4,8 @@ using System.Xml;
 namespace Darkraise.Imaging.Metadata.Xmp;
 
 // Reads an XMP packet's RDF/XML (spec §3): element and attribute properties, rdf:parseType="Resource", rdf:Bag, Seq
-// and Alt, xml:lang, qualifiers through rdf:value, several rdf:Description elements and rdf:resource. The forms
-// Ruling 19 lists make the packet unparsed. The XML is read into a small tree first, every element counted against
+// and Alt, xml:lang, qualifiers through rdf:value, several rdf:Description elements and rdf:resource. Any other form
+// (a property without a namespace, mixed value forms, a non-rdf:li array item) makes the packet unparsed. The XML is read into a small tree first, every element counted against
 // MaxXmpElements and MaxXmpDepth, with DTDs prohibited and no resolver, so no entity or external file is ever read.
 internal static class XmpReader
 {

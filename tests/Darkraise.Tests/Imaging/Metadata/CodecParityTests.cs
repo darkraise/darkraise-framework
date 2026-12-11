@@ -57,7 +57,7 @@ public sealed class CodecParityTests
                     cancellationToken: TestContext.Current.CancellationToken
                 );
         }
-        catch (FileFormatException e)
+        catch (FileFormatException e) when (row.Id.StartsWith("bad-", StringComparison.Ordinal))
         {
             Assert.Skip($"no codec decodes it: {e.GetType().Name}: {e.Message}");
             return;

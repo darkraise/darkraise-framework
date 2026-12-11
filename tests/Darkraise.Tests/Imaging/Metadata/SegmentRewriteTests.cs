@@ -160,6 +160,19 @@ public sealed class SegmentRewriteTests
     }
 
     [Fact]
+    public void WebP_bytes_after_the_riff_data_are_dropped_with_a_warning()
+    {
+        byte[] riff = CaseBytes("webp-full");
+        byte[] source = [.. riff, 1, 2, 3, 4];
+
+        (byte[] output, MetadataWriteResult result) = Rewrite(source, new MetadataEdit().Remove(MetadataKinds.Exif));
+
+        Assert.Equal(output.Length - 8, (int)BinaryPrimitives.ReadUInt32LittleEndian(output.AsSpan(4)));
+        var warning = Assert.Single(result.Warnings, w => w.Kind == MetadataWarningKind.Container);
+        Assert.Equal(riff.Length, warning.Offset);
+    }
+
+    [Fact]
     public void WebP_extended_orders_chunks()
     {
         byte[] source = CaseBytes("webp-full");

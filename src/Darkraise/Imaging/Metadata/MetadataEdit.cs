@@ -69,7 +69,13 @@ public sealed class MetadataEdit
     public MetadataEdit SetIptc(byte record, byte number, IReadOnlyList<string> values)
     {
         ArgumentNullException.ThrowIfNull(values);
-        return Add(new SetIptcOperation(record, number, [.. values]));
+        string[] copy = [.. values];
+        if (Array.Exists(copy, v => v is null))
+        {
+            throw new ArgumentException("A value is null.", nameof(values));
+        }
+
+        return Add(new SetIptcOperation(record, number, copy));
     }
 
     /// <summary>Removes every IPTC-IIM dataset with the record and number.</summary>
@@ -165,12 +171,34 @@ public sealed class MetadataEdit
     /// <summary>Sets <see cref="MetadataProperties.CaptureDate"/>.</summary>
     /// <param name="captureDate">The date and time the picture was taken, with its offset when known.</param>
     /// <returns>This edit.</returns>
-    public MetadataEdit SetCaptureDate(MetadataDateTime captureDate) => Typed(MwgSlots.CaptureDate, captureDate);
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// The offset is not a whole number of minutes from -14:00 to +14:00, the range EXIF and XMP can record.
+    /// </exception>
+    public MetadataEdit SetCaptureDate(MetadataDateTime captureDate)
+    {
+        if (
+            captureDate.Offset is { } offset
+            && (offset.Ticks % TimeSpan.TicksPerMinute != 0 || offset.Duration() > TimeSpan.FromHours(14))
+        )
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(captureDate),
+                offset,
+                "The offset is a whole number of minutes from -14:00 to +14:00."
+            );
+        }
+
+        return Typed(MwgSlots.CaptureDate, captureDate);
+    }
 
     /// <summary>Sets <see cref="MetadataProperties.Location"/>.</summary>
     /// <param name="location">The location shown.</param>
     /// <returns>This edit.</returns>
-    public MetadataEdit SetLocation(MetadataLocation location) => Typed(MwgSlots.Location, location);
+    public MetadataEdit SetLocation(MetadataLocation location)
+    {
+        ArgumentNullException.ThrowIfNull(location);
+        return Typed(MwgSlots.Location, location);
+    }
 
     /// <summary>Sets <see cref="MetadataProperties.Gps"/>.</summary>
     /// <param name="latitude">Degrees, south negative, from -90 to 90.</param>

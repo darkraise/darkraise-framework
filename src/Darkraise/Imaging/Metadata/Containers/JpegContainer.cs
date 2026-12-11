@@ -218,7 +218,7 @@ internal sealed class JpegContainer : IMetadataContainer
         if (edit.Iptc.Action != BlockAction.Keep)
         {
             var photoshop = walk.Segments.Where(s => kinds.GetValueOrDefault(s.Offset) == MetadataKinds.Iptc).ToList();
-            replacements[MetadataKinds.Iptc] = IptcSegments(source, photoshop, edit.Iptc, options, cancellationToken);
+            replacements[MetadataKinds.Iptc] = IptcSegments(source, photoshop, edit.Iptc, options, warnings, cancellationToken);
         }
 
         var pieces = Assemble(walk, kinds, replacements, source.Length, out int mpfPiece, out long mpfAt);
@@ -228,7 +228,26 @@ internal sealed class JpegContainer : IMetadataContainer
             var piece = pieces[mpfPiece];
             long gap = walk.Mpf!.Value.Offset - piece.From;
             byte[] bytes = ReadRange(source, piece.From, piece.Length, cancellationToken);
-            UpdateMpf(bytes.AsSpan((int)gap), walk.Mpf.Value.Offset, delta, mpfAt + gap - walk.Mpf.Value.Offset);
+            byte[] patched = (byte[])bytes.Clone();
+            try
+            {
+                UpdateMpf(patched.AsSpan((int)gap), walk.Mpf.Value.Offset, delta, mpfAt + gap - walk.Mpf.Value.Offset);
+                bytes = patched;
+            }
+            catch (MalformedFileException e)
+            {
+                // A malformed MPF segment points at nothing the edit can follow: it is kept as stored, as the read
+                // keeps it, rather than failing every edit of the file.
+                warnings.Add(
+                    new MetadataWarning(
+                        MetadataWarningKind.Container,
+                        walk.Mpf.Value.Offset,
+                        e.GetType().Name,
+                        $"The MPF segment is kept as stored, its entries not moved: {e.Message}"
+                    )
+                );
+            }
+
             pieces[mpfPiece] = new Piece(-1, bytes.Length, bytes);
         }
 
@@ -513,18 +532,26 @@ internal sealed class JpegContainer : IMetadataContainer
 
     // The source's image resource block with the IPTC resource (0x0404) and its digest (0x0425) replaced or removed,
     // every other resource kept, split across APP13 segments; none when no resource is left. A resource block that
-    // does not parse (only replaced or removed, Ruling 19) is not carried.
+    // does not parse (an edit may only replace or remove it) is not carried, with a warning.
     private static List<byte[]> IptcSegments(
         IByteSource source,
         List<JpegSegment> photoshop,
         BlockChange<IptcData> change,
         MetadataWriteOptions options,
+        List<MetadataWarning> warnings,
         CancellationToken cancellationToken
     )
     {
         var irb = IrbBlock.Parse([]);
         long total = photoshop.Sum(s => (long)(s.BodyLength - PhotoshopSignature.Length));
-        if (photoshop.Count > 0 && total <= options.Limits.MaxBlockBytes)
+        if (photoshop.Count > 0 && total > options.Limits.MaxBlockBytes)
+        {
+            Dropped(
+                $"they take {total} bytes, past MaxBlockBytes ({options.Limits.MaxBlockBytes})",
+                nameof(ImageLimitExceededException)
+            );
+        }
+        else if (photoshop.Count > 0)
         {
             byte[] joined = new byte[total];
             int at = 0;
@@ -539,7 +566,10 @@ internal sealed class JpegContainer : IMetadataContainer
             {
                 irb = IrbBlock.Parse(joined);
             }
-            catch (MalformedFileException) { }
+            catch (MalformedFileException e)
+            {
+                Dropped(e.Message, nameof(MalformedFileException));
+            }
         }
 
         irb = irb.Without(IptcResource).Without(IptcDigestResource);
@@ -557,6 +587,16 @@ internal sealed class JpegContainer : IMetadataContainer
         }
 
         return segments;
+
+        void Dropped(string reason, string cause) =>
+            warnings.Add(
+                new MetadataWarning(
+                    MetadataWarningKind.Iptc,
+                    photoshop[0].Offset,
+                    cause,
+                    $"The Photoshop resources (APP13) hold the IPTC block and do not read, so the edit replacing or removing IPTC drops them: {reason}"
+                )
+            );
     }
 
     // The MPF segment's MP entries after the primary image changed by delta bytes and the MP header moved by moved:

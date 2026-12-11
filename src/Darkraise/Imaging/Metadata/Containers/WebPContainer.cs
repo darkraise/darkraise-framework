@@ -122,6 +122,20 @@ internal sealed class WebPContainer : IMetadataContainer
     {
         var source = scan.Source;
         var chunks = ((WebPScan)scan.State!).Chunks;
+        Span<byte> declared = stackalloc byte[4];
+        source.ReadAt(4, declared);
+        long riffEnd = 8 + (long)BinaryPrimitives.ReadUInt32LittleEndian(declared);
+        if (source.Length > riffEnd)
+        {
+            warnings.Add(
+                new MetadataWarning(
+                    MetadataWarningKind.Container,
+                    riffEnd,
+                    nameof(MalformedFileException),
+                    $"The {source.Length - riffEnd} bytes after the RIFF data are not part of the WebP and are not carried."
+                )
+            );
+        }
 
         // Every chunk is built before the first byte is written.
         MakerNoteOutcome? outcome = null;
