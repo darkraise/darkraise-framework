@@ -1,0 +1,162 @@
+{
+  "schemaVersion": 1,
+  "exiftool": "13.67",
+  "exiftoolOptions": [
+    "-j",
+    "-G1",
+    "-struct",
+    "-b",
+    "-D",
+    "-l",
+    "-api",
+    "SaveFormat=1",
+    "-api",
+    "SaveBin=1",
+    "-api",
+    "LimitLongValues=1000000"
+  ],
+  "note": "read cases over the files of source.json (cases/ is fetched by generate.py metadata-raw --materialize, never committed): reference holds ExifTool's reading as conformance/metadata's read cases do; rewrite cases as conformance/metadata-rewrite's encode.json, hash only.",
+  "cases": [
+    {
+      "id": "camera-canon-grow",
+      "source": "metadata-raw/cases/camera-canon-jpeg.jpg",
+      "container": "jpeg",
+      "edit": {
+        "ops": [
+          {
+            "op": "SetExifEntry",
+            "args": [
+              "Ifd0",
+              315,
+              2,
+              201,
+              "787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787800"
+            ]
+          }
+        ]
+      },
+      "judge": {
+        "set": {
+          "IFD0:Artist": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+        },
+        "remove": []
+      },
+      "pixels": "none",
+      "tags": [],
+      "hash": "621bb044d11d7aa10a0bbeda377b15227737ab698f279fa99992f9840fdcd9a9",
+      "makerNote": "Kept"
+    },
+    {
+      "id": "camera-canon-jpeg",
+      "file": "cases/camera-canon-jpeg.jpg",
+      "container": "jpeg",
+      "reference": "references/camera-canon-jpeg.json",
+      "sha256": "0ba63cfabd1dd62a65974f45451f30bc11fa7e336c78e480c526413efc146607"
+    },
+    {
+      "id": "camera-sony-grow",
+      "source": "metadata-raw/cases/camera-sony-jpeg.jpg",
+      "container": "jpeg",
+      "edit": {
+        "ops": [
+          {
+            "op": "SetExifEntry",
+            "args": [
+              "Ifd0",
+              315,
+              2,
+              201,
+              "787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787800"
+            ]
+          }
+        ]
+      },
+      "judge": {
+        "set": {
+          "IFD0:Artist": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+        },
+        "remove": []
+      },
+      "pixels": "none",
+      "tags": [],
+      "hash": "8a114ae55a622b883a92b829e17e3c76334cb45dc8d130abf0bd18d0be61b611",
+      "makerNote": "Kept"
+    },
+    {
+      "id": "camera-sony-jpeg",
+      "file": "cases/camera-sony-jpeg.jpg",
+      "container": "jpeg",
+      "reference": "references/camera-sony-jpeg.json",
+      "sha256": "91f8401f599dfd7fcdf0d34fd9d8e19df0eca45cd1ceec62688618320860e30c"
+    },
+    {
+      "id": "raw-arw",
+      "file": "cases/raw-arw.arw",
+      "container": "tiff",
+      "reference": "references/raw-arw.json",
+      "sha256": "a35ebb2fbec929daa5beb20d1ce5c15a8aac7b1a7a231455387f3df8a7442e07"
+    },
+    {
+      "id": "raw-cr2",
+      "file": "cases/raw-cr2.cr2",
+      "container": "tiff",
+      "reference": "references/raw-cr2.json",
+      "sha256": "ba644e7dd2abe74eca260e67f0206ff113bf0f62e710f8130611e964d6be5bf1"
+    },
+    {
+      "id": "raw-cr3",
+      "file": "cases/raw-cr3.cr3",
+      "container": "cr3",
+      "reference": "references/raw-cr3.json",
+      "sha256": "74abb0a113d075ad9887a058082f40dd2a938c4813a08474d82356f11a027778"
+    },
+    {
+      "id": "raw-dng",
+      "file": "cases/raw-dng.dng",
+      "container": "tiff",
+      "reference": "references/raw-dng.json",
+      "sha256": "4c9aac2ce2720154616ad7678385d1ec1f626d6464a1d5c6a5a4d821a78a608d"
+    },
+    {
+      "id": "raw-nef",
+      "file": "cases/raw-nef.nef",
+      "container": "tiff",
+      "reference": "references/raw-nef.json",
+      "sha256": "155edb938f884ea7372ce98d4ff5f965c3e413b43b95bc9923da6e92082cf914"
+    },
+    {
+      "id": "raw-orf",
+      "file": "cases/raw-orf.orf",
+      "container": "tiff",
+      "reference": "references/raw-orf.json",
+      "sha256": "2bfdade72439017a60a47aad1e5bbcb1aca36f2be7a21e94a4257a678fb6f4da",
+      "warnings": [
+        {
+          "kind": "Exif",
+          "exceptionType": "MalformedFileException"
+        }
+      ]
+    },
+    {
+      "id": "raw-pef",
+      "file": "cases/raw-pef.pef",
+      "container": "tiff",
+      "reference": "references/raw-pef.json",
+      "sha256": "e35ae4154a468be3154f5f462e884ba5941f010d3e8f23d347fbec14809f44d3"
+    },
+    {
+      "id": "raw-raf",
+      "file": "cases/raw-raf.raf",
+      "container": "raf",
+      "reference": "references/raw-raf.json",
+      "sha256": "dabd5e74521a6980156be9fd4b88d0c37b0fe4d0e0e6f5c12db8cffff1b76297"
+    },
+    {
+      "id": "raw-rw2",
+      "file": "cases/raw-rw2.rw2",
+      "container": "tiff",
+      "reference": "references/raw-rw2.json",
+      "sha256": "d142a23aca836053ed53e9ce3cb3ed2d434541d734d71a94a6eefadcd08bd31b"
+    }
+  ]
+}

@@ -211,8 +211,14 @@ public sealed class WebPConformanceTests
         Assert.Equal([.. clear, .. clear, .. green, .. green, .. clear, .. clear, .. green, .. green], pixels);
 
         (warnings, pixels, size) = await OpenAsync(CorpusFile("warn-truncated-lossy"));
-        ImportWarning warning = Assert.Single(warnings);
-        Assert.Equal(ImportWarningKind.RecoveredCorruptData, warning.Kind);
+        // The metadata module's read of the same chunk sequence stops at the truncated chunk too (spec §7).
+        Assert.Equal(2, warnings.Length);
+        Assert.StartsWith(
+            "Container at ",
+            Assert.Single(warnings, w => w.Kind == ImportWarningKind.MetadataUnreadable).Message,
+            StringComparison.Ordinal
+        );
+        ImportWarning warning = Assert.Single(warnings, w => w.Kind == ImportWarningKind.RecoveredCorruptData);
         Assert.Contains(WebPChunkWalker.TruncatedCode, warning.Message, StringComparison.Ordinal);
         Assert.Equal(ReferenceBgra("warn-truncated-lossy", size), pixels);
         Assert.Contains(pixels, b => b != 0);

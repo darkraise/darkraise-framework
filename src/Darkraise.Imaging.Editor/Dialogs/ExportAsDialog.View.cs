@@ -46,6 +46,8 @@ public static partial class ExportAsDialog
     private static readonly (MetadataPolicy Policy, string Label)[] MetadataLabels =
     [
         (MetadataPolicy.Preserve, "Preserve metadata"),
+        (MetadataPolicy.StripLocation, "Remove location"),
+        (MetadataPolicy.CopyrightOnly, "Copyright and creator only"),
         (MetadataPolicy.StripAll, "Strip all metadata"),
     ];
 

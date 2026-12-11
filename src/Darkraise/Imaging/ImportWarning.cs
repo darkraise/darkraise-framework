@@ -25,6 +25,14 @@ public enum ImportWarningKind
     /// profile), so its pixels were converted through it into sRGB; the message names the profile.
     /// </summary>
     ProfileConverted,
+
+    /// <summary>
+    /// The metadata module dropped or doubted a block of the file (it did not parse, passed a limit, or disagreed with
+    /// another source of the same value), so the document carries that block as stored or not at all; the message is
+    /// <c>&lt;kind&gt; at &lt;offset&gt;: &lt;cause&gt;</c>. When the module could not read the file's metadata at all,
+    /// the document keeps the decoder's blocks and the message is <c>Container: &lt;cause&gt;</c>.
+    /// </summary>
+    MetadataUnreadable,
 }
 
 public sealed record ImportWarning(ImportWarningKind Kind, string Message, string? LayerName = null);
