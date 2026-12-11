@@ -143,11 +143,28 @@ internal sealed class TiffContainer : IMetadataContainer
         return outcome;
     }
 
-    // Removing EXIF from a file whose IFD0 is also the image's directory: the Exif, GPS and Interop IFDs (the maker
-    // note with them) and IFD0's descriptive text tags go; the image-structure, raw and block tags stay.
+    // Removing EXIF from a file whose IFD0 is also the image's directory: the GPS and Interop IFDs, the Exif IFD (all
+    // but its maker note, when it holds one) and IFD0's descriptive text tags go; the image-structure, raw and block
+    // tags stay.
     private static ExifData Strip(ExifData exif)
     {
-        var stripped = exif.Without(ExifIfdKind.Ifd0, ExifTags.ExifIfd).Without(ExifIfdKind.Ifd0, ExifTags.GpsIfd);
+        var stripped = exif.Without(ExifIfdKind.Ifd0, ExifTags.GpsIfd);
+        if (exif.MakerNote is null || exif.ExifIfd?.Find(ExifTags.MakerNote) is null)
+        {
+            stripped = stripped.Without(ExifIfdKind.Ifd0, ExifTags.ExifIfd);
+        }
+        else
+        {
+            // A raw decoder may need the maker note (a NEF's linearization table), so the Exif IFD keeps it alone.
+            foreach (var entry in exif.ExifIfd.Entries)
+            {
+                if (entry.Tag != ExifTags.MakerNote)
+                {
+                    stripped = stripped.Without(ExifIfdKind.Exif, entry.Tag);
+                }
+            }
+        }
+
         foreach (ushort tag in DescriptiveTags)
         {
             stripped = stripped.Without(ExifIfdKind.Ifd0, tag);
@@ -307,15 +324,21 @@ internal sealed class TiffContainer : IMetadataContainer
         }
         catch (Exception e) when (e is MalformedFileException or ImageLimitExceededException)
         {
+            // With tag 33723 present the IRB is not the IPTC block, so it is kept as stored. Without it the IRB is
+            // the IPTC block that did not read, which the writer lets an edit only remove or, with
+            // ReplaceUnreadableBlocks, replace (Ruling 19): it goes, IPTC now being tag 33723.
+            bool isIptcBlock = file.Ifd0.Find(ExifTags.Iptc) is null;
             warnings.Add(
                 new MetadataWarning(
                     MetadataWarningKind.Iptc,
                     stored.ValueOffset,
                     e.GetType().Name,
-                    $"The Photoshop resources (tag 34377) do not read, so the IPTC edit drops them: {e.Message}"
+                    isIptcBlock
+                        ? $"The Photoshop resources (tag 34377) hold the IPTC block and do not read, so the edit replacing or removing IPTC drops them: {e.Message}"
+                        : $"The Photoshop resources (tag 34377) do not read, so they are kept as stored and their IPTC resource, if any, is unchanged: {e.Message}"
                 )
             );
-            return target.Without(ExifIfdKind.Ifd0, ExifTags.PhotoshopResources);
+            return isIptcBlock ? target.Without(ExifIfdKind.Ifd0, ExifTags.PhotoshopResources) : target;
         }
 
         bool hadIptc = irb.Get(IptcResource) is not null;
