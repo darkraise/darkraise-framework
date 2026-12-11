@@ -417,11 +417,18 @@ START = "3779eee8d64bf41fc5d565d4a3795e5da207f046"
 END = "c2c17802d12ba3166dd3375c99061bc1a20db135"
 
 
+def _show(commit, path):
+    result = _git("show", f"{commit}:{path}")
+    if result.returncode != 0:
+        raise AssertionError(f"git show {commit}:{path}: {result.stderr}")
+    return result.stdout
+
+
 class A18_BenchmarkLedger(unittest.TestCase):
     def test_A18_the_branch_adds_one_ledger_line_holding_the_data_postgres_rows(self):
         path = "tests/Darkraise.Benchmarks/results.jsonl"
-        old = _git("show", f"{START}:{path}").stdout.splitlines()
-        new = _git("show", f"{END}:{path}").stdout.splitlines()
+        old = _show(START, path).splitlines()
+        new = _show(END, path).splitlines()
         added = [line for line in new if line not in old]
         self.assertEqual(len(added), 1, "the branch must add exactly one ledger line")
         self.assertIn("data.postgres.", added[0])
@@ -433,8 +440,8 @@ class A19_NoNewPackageReferences(unittest.TestCase):
 
     def test_A19_core_project_gains_no_package_reference(self):
         path = "src/Darkraise/Darkraise.csproj"
-        old = set(self.PACKAGE.findall(_git("show", f"{START}:{path}").stdout))
-        new = set(self.PACKAGE.findall(_git("show", f"{END}:{path}").stdout))
+        old = set(self.PACKAGE.findall(_show(START, path)))
+        new = set(self.PACKAGE.findall(_show(END, path)))
         self.assertEqual(new - old, set())
 
     def test_A19_no_project_under_tests_or_samples_references_ef_core_or_npgsql_directly(self):

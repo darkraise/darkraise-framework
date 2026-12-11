@@ -575,7 +575,10 @@ internal static class Sq
             psi.ArgumentList.Add(a);
         using var p = Process.Start(psi)!;
         string o = p.StandardOutput.ReadToEnd();
+        string e = p.StandardError.ReadToEnd();
         p.WaitForExit(60_000);
+        // A failed git (a commit missing from the clone) must not read as an empty, passing answer.
+        Assert.True(p.ExitCode == 0, $"git {string.Join(' ', args)}: {e}");
         return o;
     }
 
@@ -3124,8 +3127,7 @@ public sealed class SimpleFormatsQaAcceptanceTests
     private static string[] AddedProjects(string start, string end)
     {
         string[] own = Sq.OwnPaths(start, end);
-        if (own.Length == 0)
-            return [];
+        Assert.NotEmpty(own);
         string[] projects =
         [
             .. Sq.Git(["diff", "--name-status", "--diff-filter=A", start, end, "--", .. own])

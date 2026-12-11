@@ -3626,7 +3626,10 @@ public sealed partial class WebPCodecQaAcceptanceTests
         string? before = GitQa.TryShow(WebPBase, "tests/Darkraise.Benchmarks/rows.json");
         string? atEnd = GitQa.TryShow(WebPEnd, "tests/Darkraise.Benchmarks/rows.json");
         if (before is null || atEnd is null)
+        {
+            Assert.Skip("the epic's revisions are not in this clone");
             return;
+        }
         using JsonDocument old = JsonDocument.Parse(before);
         using JsonDocument end = JsonDocument.Parse(atEnd);
         JsonElement endRows = end.RootElement.GetProperty("rows");

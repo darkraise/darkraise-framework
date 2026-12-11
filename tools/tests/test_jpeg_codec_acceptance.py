@@ -49,10 +49,10 @@ class JpegCodecAcceptance(unittest.TestCase):
                     checked += 1
                     if sha256(path.read_bytes()) != digest:
                         mismatched.append(f"{directory}/{rel}")
+        self.assertEqual([], mismatched)
         if checked <= 100 and pointers:
             self.skipTest(LFS_SKIP)
         self.assertGreater(checked, 100)
-        self.assertEqual([], mismatched)
 
     def test_a20_fuzz_target_is_registered_with_seeds_and_the_floor_is_met(self):
         register = json.loads((ROOT / "tests/assets/verification/register.json").read_text(encoding="utf-8"))
