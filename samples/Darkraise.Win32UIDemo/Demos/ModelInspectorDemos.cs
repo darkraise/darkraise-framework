@@ -81,7 +81,12 @@ internal static class ModelInspectorDemos
                     NormalTexture = new TextureSlot(1, 0),
                     MetallicRoughnessTexture = new TextureSlot(2, 0),
                 },
-                new ModelMaterial { Name = "Painted metal", AlphaMode = AlphaMode.Mask },
+                new ModelMaterial
+                {
+                    Name = "Painted metal",
+                    AlphaMode = AlphaMode.Mask,
+                    Source = "Assets/Materials/painted-metal.mat",
+                },
             ],
             Textures = [Texture(0), Texture(1), Texture(2)],
             Images =
