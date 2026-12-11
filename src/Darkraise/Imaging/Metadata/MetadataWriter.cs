@@ -92,7 +92,7 @@ public static class MetadataWriter
             }
         }
 
-        var resolved = Resolve(scan.Set, unreadable, capabilities, $"{id} container", edit, options, cancellationToken);
+        var resolved = Resolve(scan.Set, unreadable, capabilities, id, $"{id} container", edit, options, cancellationToken);
         var warnings = new List<MetadataWarning>(scan.Set.Warnings);
         var makerNote = MetadataReader.Container(id).Rewrite(scan, resolved, output, options, warnings, cancellationToken);
         return new MetadataWriteResult
@@ -147,6 +147,7 @@ public static class MetadataWriter
             set,
             unreadable,
             capabilities,
+            targetFormatId,
             $"{targetFormatId} file",
             edit,
             MetadataWriteOptions.Default,
@@ -185,13 +186,14 @@ public static class MetadataWriter
         MetadataSet set,
         Dictionary<MetadataKinds, long> unreadable,
         MetadataKinds capabilities,
+        string formatId,
         string target,
         MetadataEdit edit,
         MetadataWriteOptions options,
         CancellationToken cancellationToken
     )
     {
-        var resolution = new Resolution(set, unreadable, capabilities, target, options);
+        var resolution = new Resolution(set, unreadable, capabilities, formatId, target, options);
         foreach (var operation in edit.Operations)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -208,11 +210,13 @@ public static class MetadataWriter
         MetadataSet set,
         Dictionary<MetadataKinds, long> unreadable,
         MetadataKinds capabilities,
+        string formatId,
         string target,
         MetadataWriteOptions options
     )
     {
         private readonly Dictionary<MetadataKinds, BlockAction> _actions = [];
+        private readonly List<string> _unplaced = [];
         private ExifData? _exif = set.Exif;
         private XmpPacket? _xmp = set.Xmp;
         private IptcData? _iptc = set.Iptc;
@@ -296,16 +300,7 @@ public static class MetadataWriter
                     Change(MetadataKinds.Thumbnail, BlockAction.Replace);
                     break;
                 case MetadataEdit.TypedOperation o:
-                    // Every kind with a slot for the property that the target holds (Ruling 19); the typed write
-                    // itself is MwgWriter's.
-                    foreach (var kind in BlockKinds)
-                    {
-                        if ((o.Slot.Kinds & capabilities & kind) != 0)
-                        {
-                            Touch(kind);
-                        }
-                    }
-
+                    ApplyTyped(o);
                     break;
                 default:
                     throw new InvalidOperationException($"Unknown edit operation {operation.GetType().Name}.");
@@ -320,7 +315,7 @@ public static class MetadataWriter
                 Changed(MetadataKinds.Icc, _icc),
                 Changed(MetadataKinds.Thumbnail, _thumbnail),
                 _replaced,
-                []
+                _unplaced
             );
 
         private BlockChange<T> Changed<T>(MetadataKinds kind, T? value)
@@ -331,6 +326,70 @@ public static class MetadataWriter
         }
 
         private void Change(MetadataKinds kind, BlockAction action) => _actions[kind] = action;
+
+        // Spec §5's writing rules through MwgWriter. Every kind the property is written to is touched first (Ruling
+        // 19); IPTC counts as present when the source has the block, readable or not.
+        private void ApplyTyped(MetadataEdit.TypedOperation o)
+        {
+            if (o.Slot == MwgSlots.Orientation && MwgWriter.HasOwnOrientation(formatId))
+            {
+                throw new NotSupportedException(
+                    $"A {target}'s orientation is its own, not EXIF's, so SetOrientation is refused."
+                );
+            }
+
+            var kinds = MwgWriter.Kinds(o.Slot, capabilities, _iptc is not null || unreadable.ContainsKey(MetadataKinds.Iptc));
+            if (kinds == 0)
+            {
+                if (!_unplaced.Contains(o.Slot.Property))
+                {
+                    _unplaced.Add(o.Slot.Property);
+                }
+
+                return;
+            }
+
+            foreach (var kind in BlockKinds)
+            {
+                if ((kinds & kind) != 0)
+                {
+                    Touch(kind);
+                }
+            }
+
+            if ((kinds & MetadataKinds.Exif) != 0)
+            {
+                var exif = _exif ?? new ExifData(ExifByteOrder.BigEndian, ExifDirectory.Empty);
+                var written = MwgWriter.WriteExif(exif, o.Slot, o.Value);
+                if (!ReferenceEquals(written, exif))
+                {
+                    _exif = written;
+                    Change(MetadataKinds.Exif, BlockAction.Replace);
+                }
+            }
+
+            if ((kinds & MetadataKinds.Xmp) != 0)
+            {
+                var xmp = _xmp ?? XmpPacket.Empty;
+                var written = MwgWriter.WriteXmp(xmp, o.Slot, o.Value);
+                if (!ReferenceEquals(written, xmp))
+                {
+                    _xmp = written;
+                    Change(MetadataKinds.Xmp, BlockAction.Replace);
+                }
+            }
+
+            if ((kinds & MetadataKinds.Iptc) != 0)
+            {
+                var iptc = _iptc ?? new IptcData([]);
+                var written = MwgWriter.WriteIptc(iptc, o.Slot, o.Value);
+                if (!ReferenceEquals(written, iptc))
+                {
+                    _iptc = written;
+                    Change(MetadataKinds.Iptc, BlockAction.Replace);
+                }
+            }
+        }
 
         private void Touch(MetadataKinds kind)
         {
@@ -349,8 +408,24 @@ public static class MetadataWriter
                 }
 
                 _replaced |= kind;
+                // The block is replaced even when no operation changes what was read of it; with nothing read, the
+                // replacement is no block.
+                if (!_actions.ContainsKey(kind))
+                {
+                    Change(kind, Current(kind) is null ? BlockAction.Remove : BlockAction.Replace);
+                }
             }
         }
+
+        private object? Current(MetadataKinds kind) =>
+            kind switch
+            {
+                MetadataKinds.Exif => _exif,
+                MetadataKinds.Xmp => _xmp,
+                MetadataKinds.Iptc => _iptc,
+                MetadataKinds.Icc => _icc,
+                _ => _thumbnail,
+            };
 
         // The thumbnail is EXIF's IFD1, so editing it touches the EXIF block too.
         private void TouchThumbnail()
