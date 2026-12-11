@@ -26,7 +26,8 @@ public static class PostgresOnlyRows
                 "reads PostgreSQL's EXPLAIN plans; MySQL's is Mysql_job_store_bounded_reads_use_indexes",
             ["Jobs_transactions_take_at_most_two_savepoints"] =
                 "probes the job store's PostgreSQL statements (JobStatementProbes)",
-            ["Jobs_a_purge_batch_is_one_read_committed_transaction"] = "reads PostgreSQL's isolation setting (current_setting)",
+            ["Jobs_a_purge_batch_is_one_read_committed_transaction"] =
+                "the MySQL provider spec (§3.11) keeps it PostgreSQL's; MySQL's batches are Mysql_job_store_purge_batches_are_transactions",
             ["Array_hole_with_nulls"] =
                 "sends an array hole, which MySQL has no parameter for (MySqlRawSqlTests holds the refusal)",
             ["Citext_needs_cast_uncomposed"] = "reads PostgreSQL's citext type uncomposed",
