@@ -3,6 +3,7 @@ using System.Runtime.CompilerServices;
 using Darkraise.DependencyInjection;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Models;
+using Darkraise.Models.Gltf;
 using Darkraise.Models.Rendering;
 using static Darkraise.Tests.Models.GltfTestFiles;
 
@@ -16,6 +17,7 @@ public sealed class ModelsDocumentationTests : IDisposable
 
     [Theory]
     [InlineData("## Reading a model", "models")]
+    [InlineData("## Writing GLB", "glb")]
     [InlineData("## Rendering a model", "render")]
     [InlineData("## Animating a model", "animate")]
     public void ReadmeSample_IsTheRunnableMethod(string heading, string marker)
@@ -36,6 +38,40 @@ public sealed class ModelsDocumentationTests : IDisposable
         string[] method = [.. source[(start + 1)..end].Select(line => line.Trim())];
 
         Assert.Equal(method, sample);
+    }
+
+    [Fact]
+    public void ReadmeGlbSample()
+    {
+        Model model = ModelReaderRegistry.CreateDefault().ReadFile(WriteTriangle());
+        string target = Path.Combine(_folder.FullName, "triangle.glb");
+
+        // README:glb
+        using var output = File.Create(target);
+        GlbWriteResult result = GlbWriter.Write(model, output);
+        string[] changed = [.. result.Notes.Select(note => $"{note.Kind}: {note.Message}")];
+        // README:end
+
+        output.Dispose();
+        Assert.Empty(changed);
+        Assert.Single(ModelReaderRegistry.CreateDefault().ReadFile(target).Meshes);
+    }
+
+    private string WriteTriangle()
+    {
+        string path = Path.Combine(_folder.FullName, "source.gltf");
+        File.WriteAllBytes(
+            path,
+            OnePrimitive(
+                Floats(0, 0, 0, 1, 0, 0, 0, 1, 0),
+                """
+                "meshes": [ { "primitives": [ { "attributes": { "POSITION": 0 } } ] } ],
+                "accessors": [ { "bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3" } ],
+                "bufferViews": [ { "buffer": 0, "byteLength": 36 } ]
+                """
+            )
+        );
+        return path;
     }
 
     [Fact]

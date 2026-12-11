@@ -43,6 +43,7 @@ reported missing. `AddModels()` registers the default registry as a singleton.
 
 `GltfReader` reads glTF 2.0 from `.gltf` (buffers and images as base64 data URIs or external files) and `.glb`. It
 reads every accessor component type, normalised or not, strides and sparse accessors. `KHR_mesh_quantization` is
+and `KHR_materials_emissive_strength` (multiplied into the emissive factor) are
 supported; any other required extension fails with `UnsupportedModelExtensionException`, which names it.
 
 ## OBJ
@@ -99,6 +100,32 @@ slopes from tension, continuity and bias. Each animated node is sampled through 
 post-rotation, rotation order) at its keys' times and every 1/30 s where a curve is cubic, and each sample is
 decomposed into translation, rotation and scale, which linear channels join; animation of any other property is
 reported.
+
+## Writing GLB
+
+```csharp
+using var output = File.Create(target);
+GlbWriteResult result = GlbWriter.Write(model, output);
+string[] changed = [.. result.Notes.Select(note => $"{note.Kind}: {note.Message}")];
+```
+
+`GlbWriter` (namespace `Darkraise.Models.Gltf`) writes any `Model` as one self-contained GLB: the scene, nodes (a
+`Rest` transform as translation, rotation and scale, any other as a matrix), meshes (16-bit indices up to 65,535
+vertices, 32-bit past it), materials, textures with deduplicated samplers, every image embedded, skins and clips. Floats
+are written so that `GltfReader` reads each back bit for bit; a node with a `Rest` reads back with `Rest.ToMatrix()` as
+its local transform, and skin weights within 1e-6, because the reader divides them by their sum. An emissive colour
+above 1 is written through `KHR_materials_emissive_strength` with a power-of-two strength, which keeps it exact.
+`ModelExport.WriteGlb` writes a file through a temporary one, so a failed or cancelled write leaves the target as it
+was.
+
+What glTF cannot hold is left out and listed in `GlbWriteResult.Notes`: an image neither PNG nor JPEG is converted to
+PNG when a codec of `GlbWriteOptions.Codecs` decodes it (`ConvertedImage`), and otherwise its textures' material slots
+are left out (`LeftOutImage`), as are those of an image without data and of a texture without an image
+(`LeftOutTexture`); a primitive without a triangle, and a mesh left with none (`LeftOutPrimitive`); the channels of a
+node given as a matrix, and a clip left with none (`LeftOutAnimation`). A matrix with shear, which glTF forbids, is
+written as it is and reported (`NonTrsMatrix`). A normal scale or occlusion strength without its texture, and an
+alpha cutoff outside `Mask` mode, are not written: glTF keeps them only where they apply. A model that refers to a part it does not hold, holds NaN or infinity
+where JSON needs a number, or needs more than GLB's 4 GiB, is refused with `ArgumentException`.
 
 ## Rendering a model
 

@@ -37,7 +37,7 @@ COMMIT = "e124e8d8d7330a5372bc2b4d00d39a4a9d7997ea"
 RAW = f"https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/{COMMIT}/Models"
 
 # Extensions the reader supports; any other in extensionsRequired refuses the file, and in extensionsUsed is noted.
-SUPPORTED = {"KHR_mesh_quantization"}
+SUPPORTED = {"KHR_mesh_quantization", "KHR_materials_emissive_strength"}
 
 # (model, variant): every variant of the committed set.
 CASES = [

@@ -2,6 +2,7 @@ using System.Numerics;
 using Darkraise.IO;
 using Darkraise.Models;
 using Darkraise.Models.Fbx;
+using Darkraise.Models.Gltf;
 
 namespace Darkraise.AotTests.Modules;
 
@@ -153,6 +154,33 @@ internal static class ModelsChecks
     {
         checks.Add(new("Models/Fbx", "FbxReader reads a 64-bit, compressed file and composes its node worlds", Fbx));
         checks.Add(new("Models/Fbx", "FbxReader samples a layered stack of cubic keys into a clip", FbxAnimation));
+        checks.Add(new("Models/Gltf", "GlbWriter writes an animated FBX as GLB that GltfReader reads back equal", GlbRoundTrip));
+    }
+
+    private static void GlbRoundTrip(CheckContext context)
+    {
+        using IByteSource source = ByteSource.FromMemory(Convert.FromBase64String(AnimationFbx));
+        Model model = new FbxReader().Read(source, ModelReadOptions.Default);
+        using var output = new MemoryStream();
+        GlbWriteResult result = GlbWriter.Write(model, output);
+        context.Require(result.Notes.Count == 0, $"{result.Notes.Count} write notes");
+        using IByteSource glb = ByteSource.FromMemory(output.ToArray());
+        Model back = new GltfReader().Read(glb, ModelReadOptions.Default);
+        context.Require(
+            back.Nodes.Count == model.Nodes.Count && back.Animations.Count == model.Animations.Count,
+            $"{back.Nodes.Count} nodes and {back.Animations.Count} clips read back"
+        );
+        AnimationChannel written = model.Animations[0].Channels[0];
+        AnimationChannel read = back.Animations[0].Channels[0];
+        context.Require(
+            written.Times.Span.SequenceEqual(read.Times.Span) && written.Values.Span.SequenceEqual(read.Values.Span),
+            "the first channel's keys differ"
+        );
+        var local = new Matrix4x4[back.Nodes.Count];
+        ModelPose.Sample(back, back.Animations[0], 0.5f, local);
+        // expected.json: the Slider's translation at 0.5 s, as FbxAnimation checks it before the round trip.
+        Vector3 slider = local[0].Translation;
+        context.Require(Vector3.Distance(slider, new Vector3(1.0625f, 0.125f, 1.5f)) < 1e-3f, $"the Slider is at {slider}");
     }
 
     private static void Fbx(CheckContext context)
