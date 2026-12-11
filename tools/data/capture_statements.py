@@ -59,6 +59,13 @@ def main(argv):
     else:
         text = read_container_log(arguments.container)
     lines = statements(text)
+    if not lines:
+        print(
+            "no statement in the log: set log_statement to 'all' first (ALTER SYSTEM SET log_statement = 'all'; "
+            "SELECT pg_reload_conf()) and check the container",
+            file=sys.stderr,
+        )
+        return 1
     with open(arguments.out, "w", encoding="utf-8", newline="\n") as handle:
         handle.writelines(line + "\n" for line in lines)
     print(f"{len(lines)} statements written to {arguments.out}")
