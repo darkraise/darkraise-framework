@@ -7,6 +7,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Image metadata (`Darkraise.Imaging.Metadata`): `MetadataReader.Read` reads EXIF, XMP, IPTC-IIM and ICC from
+  JPEG, PNG, WebP, GIF, TIFF and the TIFF-based raws, HEIF, AVIF, JPEG XL, CR3 and RAF into a `MetadataSet` with
+  MWG-reconciled `MetadataProperties`, leniently under `MetadataLimits`; `MetadataWriter.Rewrite` applies a
+  `MetadataEdit` (raw and typed edits) in place without decoding pixels; `MetadataFilter.Apply` keeps a
+  `MetadataScope`. `MetadataPolicy` gains `StripLocation` and `CopyrightOnly`, offered by the editor's Export As
+  dialog, and opening a file whose metadata does not parse reports `ImportWarningKind.MetadataUnreadable`. Checked
+  against ExifTool, libheif, libavif and libjxl by the `conformance/metadata` and `conformance/metadata-rewrite`
+  corpora, fuzzed as `metadata-read`, `metadata-rewrite`, `xmp` and `jxl-header`, and checked under NativeAOT
+  (`src/Darkraise/Imaging/README.md` § Metadata).
 - Resampling (`Darkraise.Imaging.Resampling`): `Resampler` resizes a `PixelBuffer` and `ResamplingSink` the rows a
   decode streams, with the same bytes, under `ResampleOptions` (`Filter`, default `Lanczos3`; `LinearLight`;
   `SourceRegion`): `Nearest`, `Box`, `Bilinear`, `Bicubic`, `Mitchell` and `Lanczos3` over every interleaved gray, RGB,

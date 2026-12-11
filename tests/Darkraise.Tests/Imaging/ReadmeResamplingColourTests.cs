@@ -119,8 +119,8 @@ public sealed class ReadmeResamplingColourTests
     }
 
     // The fenced C# block under the heading equals, line by line with the indentation trimmed, the lines between the
-    // marker and "// README:end" in this file.
-    private static void AssertTheReadmeShows(string heading, string marker)
+    // marker and "// README:end" in the test file of that name under tests/Darkraise.Tests/Imaging.
+    internal static void AssertTheReadmeShows(string heading, string marker, string testFile = "ReadmeResamplingColourTests.cs")
     {
         string root = ResamplingColourDocumentationTests.RepositoryRoot();
         string[] readme = File.ReadAllLines(Path.Combine(root, "src", "Darkraise", "Imaging", "README.md"));
@@ -130,9 +130,7 @@ public sealed class ReadmeResamplingColourTests
         int close = Array.FindIndex(readme, open + 1, line => line.TrimStart().StartsWith("```", StringComparison.Ordinal));
         string[] sample = [.. readme[(open + 1)..close].Select(line => line.Trim())];
 
-        string[] source = File.ReadAllLines(
-            Path.Combine(root, "tests", "Darkraise.Tests", "Imaging", "ReadmeResamplingColourTests.cs")
-        );
+        string[] source = File.ReadAllLines(Path.Combine(root, "tests", "Darkraise.Tests", "Imaging", testFile));
         int start = Array.FindIndex(source, line => line.Trim() == $"// README:{marker}");
         int end = Array.FindIndex(source, start + 1, line => line.Trim() == "// README:end");
         string[] method = [.. source[(start + 1)..end].Select(line => line.Trim())];
