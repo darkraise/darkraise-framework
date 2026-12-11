@@ -14,6 +14,8 @@ dotnet add package Darkraise.Win32UI
   toasts, charts, calendars, color picker, and a full syntax-highlighting code editor with completion, diagnostics,
   folding, multi-caret and find/replace.
 - **The image engine's Windows backends** — WIC codecs for JPEG, TIFF and GIF and DirectWrite text for the engine in `Darkraise`, enabled with `EngineOptions.UseWindowsImaging()`.
+- **Asset controls** — a virtualised thumbnail grid, an image inspector, a 3D model view drawn with Direct3D 11 and its
+  inspector tree, and an audio waveform with playback, over the asset catalogue, thumbnails and readers in `Darkraise`.
 - **Fluent builder API** — compose views in C# through the static `View` factory, or write them in `.draml` markup and
   let [`Darkraise.Win32UI.Generators`](https://www.nuget.org/packages/Darkraise.Win32UI.Generators) compile them.
 - **Convention-based MVVM** — `FooViewModel` resolves to `FooView`; screens get lifecycle hooks, DI resolution, logging
@@ -91,6 +93,50 @@ public class ShellView : ViewBase<ShellViewModel>
 
 `Run()` builds the DI container, scans the configured assemblies for view models, resolves the `[RootViewModel]` and its
 view, then pumps the message loop until shutdown.
+
+## Asset controls
+
+```csharp
+var services = new ServiceContainer();
+services.AddAssets(options =>
+{
+    options.SvgRasterizer = Direct2DSvgRasterizer.TryCreate();
+    options.AudioDecoders = AudioDecoderRegistry.CreateDefault().WithWindowsAudio();
+});
+ThumbnailService thumbnails = services.GetRequiredService<ThumbnailService>();
+
+ThumbnailGrid grid = View.ThumbnailGrid()
+    .ItemCount(entries.Count)
+    .ItemLabel(index => Path.GetFileName(entries[index].Path))
+    .ThumbnailLoader(
+        (index, size, cancellationToken) => thumbnails.GetThumbnailAsync(entries[index], size, cancellationToken)
+    )
+    .Build();
+```
+
+These controls show what `Darkraise.Assets` catalogues (`entries` above is an `AssetCatalog` query); each has a builder
+on `View`.
+
+- **`ThumbnailGrid`** is a virtualised grid (or list, `ThumbnailGridView.List`) over any number of items: the host gives
+  the count, a label, a detail line and a glyph per index, and a loader. Only the cells near the viewport ask for their
+  thumbnails, at `ThumbnailSize` (32 to 512), and a cell that scrolls away cancels its request. It selects one item or
+  many, raises `ItemActivated` on a double click or Enter, and takes a context menu per item.
+- **`ImageInspector`** shows one premultiplied BGRA8 image fitted or zoomed up to 6400%, panned by a drag or the arrows,
+  over a checkerboard or a solid backdrop, with a pixel grid at a high zoom, one channel at a time, a readout of the
+  pixel under the pointer and, for a sprite sheet, its `Regions`. An animated image plays and steps frame by frame.
+- **`ModelView`** shows a model under a turntable camera (drag to orbit, Shift or the middle button to pan, the wheel to
+  zoom, a double click to frame it), prepared and drawn off the UI thread, at a lower resolution while the camera
+  moves. It draws shaded, as a wireframe or both, with a floor grid, an axes gizmo and the skeleton, and plays the
+  model's clips. `ModelRenderers.CreateDefault()` gives it `Direct3DRenderer`, which draws with Direct3D 11 into an
+  offscreen target, or the software renderer where no hardware device can be created.
+- **`ModelInspector`** is a tree of what a model holds: counts, nodes, meshes, materials with their texture slots,
+  clips and the load report; activating a loaded texture raises `TextureActivated`.
+- **`WaveformView`** shows an audio file's `WaveformPeaks`, a lane per channel, with a playhead and a caption. Given an
+  `AudioPlayer`, which plays an `AudioStream` through WASAPI, it follows the player and seeks it.
+
+`Direct2DSvgRasterizer` draws SVG through Direct2D (Windows 10 version 1703 and later), which knows a subset of SVG; its
+`TryCreate` returns null where Direct2D has none. `WithWindowsAudio()` adds MP3 through Media Foundation to an
+`AudioDecoderRegistry`, and `AddWindowsAudio()` registers that registry.
 
 ## Requirements
 
