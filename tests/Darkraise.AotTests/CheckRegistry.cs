@@ -22,6 +22,7 @@ internal static class CheckRegistry
         JobsChecks.Register(checks);
         AudioChecks.Register(checks);
         ModelsChecks.Register(checks);
+        AssetsChecks.Register(checks);
         return checks;
     }
 }
