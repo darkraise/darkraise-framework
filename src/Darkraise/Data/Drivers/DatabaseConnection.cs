@@ -43,6 +43,9 @@ public abstract class DatabaseConnection : IAsyncDisposable
     // nothing is sent to end it. The context's log reads this instead of a failure's severity, which MySQL does not report.
     internal virtual bool IsBroken => false;
 
+    // The connection a wrapper such as the context's log forwards to; a driver's own connection wraps none.
+    internal virtual DatabaseConnection? Inner => null;
+
     // Runs a script of any number of statements without parameters through the server's simple protocol, discarding
     // every row, and returns the sum of the statements' affected counts (a statement whose tag has no count adds 0).
     internal abstract ValueTask<long> ExecuteScriptAsync(string sql, CancellationToken cancellationToken);
