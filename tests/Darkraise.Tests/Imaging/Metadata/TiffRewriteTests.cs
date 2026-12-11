@@ -142,6 +142,48 @@ public sealed class TiffRewriteTests
     }
 
     [Fact]
+    public void Unreadable_irb_beside_iim_kept()
+    {
+        byte[] garbage = "not a Photoshop resource block"u8.ToArray();
+        byte[] source = Rewrite(
+            CaseBytes("tiff-full"),
+            new MetadataEdit().SetExifEntry(ExifIfdKind.Ifd0, ExifTags.PhotoshopResources, 7, (uint)garbage.Length, garbage)
+        );
+        using IByteSource bytes = ByteSource.FromMemory(source);
+        using var output = new MemoryStream();
+
+        MetadataWriteResult result = MetadataWriter.Rewrite(
+            bytes,
+            output,
+            new MetadataEdit().SetIptc(2, 120, ["A caption"]),
+            cancellationToken: TestContext.Current.CancellationToken
+        );
+
+        Assert.Contains(result.Warnings, w => w.Kind == MetadataWarningKind.Iptc && w.Message.Contains("kept as stored"));
+        MetadataSet after = Read(output.ToArray());
+        Assert.Equal(garbage, after.Exif!.Ifd0.Find(ExifTags.PhotoshopResources)!.Value.ToArray());
+        Assert.Equal(["A caption"], after.Iptc!.GetStrings(2, 120));
+    }
+
+    [Fact]
+    public void Remove_exif_keeps_image_tags()
+    {
+        byte[] source = CaseBytes("tiff-full");
+
+        byte[] output = Rewrite(source, new MetadataEdit().Remove(MetadataKinds.Exif));
+
+        ExifData before = Read(source).Exif!;
+        ExifData after = Read(output).Exif!;
+        Assert.Null(after.ExifIfd);
+        Assert.Null(after.Gps);
+        Assert.Null(after.Interop);
+        Assert.Null(after.Ifd0.Find(ExifTags.Artist));
+        Assert.Equal(before.Ifd0.Find(ExifTags.Make)!.Value.ToArray(), after.Ifd0.Find(ExifTags.Make)!.Value.ToArray());
+        Assert.NotNull(after.Ifd0.Find(ExifTags.StripOffsets));
+        Assert.NotNull(after.Ifd0.Find(ExifTags.Xmp));
+    }
+
+    [Fact]
     public void Classic_4gib_refused()
     {
         byte[] file = CaseBytes("tiff-full");
