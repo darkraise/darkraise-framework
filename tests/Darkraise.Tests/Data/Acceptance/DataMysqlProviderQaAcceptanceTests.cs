@@ -1903,3 +1903,444 @@ public sealed class QaSavingTests
         }
     }
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// A18 to A21: queries
+// ---------------------------------------------------------------------------------------------------------------------
+
+public sealed class QaItem
+{
+    public int Id { get; set; }
+
+    public int Value { get; set; }
+
+    public int? Opt { get; set; }
+}
+
+public sealed class QaItemDb(DbContextOptions<QaItemDb> options) : DbContext(options)
+{
+    protected override void OnModelCreating(ModelBuilder modelBuilder) => modelBuilder.Entity<QaItem>(e => e.ToTable("qa_item"));
+}
+
+public sealed class QaMath
+{
+    public int Id { get; set; }
+
+    public int Age { get; set; }
+
+    public int Divisor { get; set; }
+
+    public long Big { get; set; }
+
+    public decimal Money { get; set; }
+
+    public decimal Share { get; set; }
+}
+
+public sealed class QaMathDb(DbContextOptions<QaMathDb> options) : DbContext(options)
+{
+    protected override void OnModelCreating(ModelBuilder modelBuilder) => modelBuilder.Entity<QaMath>(e => e.ToTable("qa_math"));
+}
+
+internal static class QaList
+{
+    public static List<T> Of<T>(IEnumerable<T> source) => [.. source];
+}
+
+internal static class QaDead
+{
+    // A source on a port nothing listens on: any I/O is a DatabaseException.
+    public static MySqlSource Source()
+    {
+        var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        listener.Start();
+        int port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
+        listener.Stop();
+        return new MySqlSource(
+            new MySqlSourceOptions
+            {
+                Server = "127.0.0.1",
+                Port = port,
+                UserId = "u",
+                Password = "p",
+                Database = "d",
+                SslMode = MySqlSslMode.None,
+            }
+        );
+    }
+}
+
+[Collection("DataServers")]
+public sealed class QaQueryTests
+{
+    private static List<T> L<T>(IEnumerable<T> source) => QaList.Of(source);
+
+    private static List<QaItem> Rows(int count) =>
+        [
+            .. Enumerable
+                .Range(1, count)
+                .Select(i => new QaItem
+                {
+                    Id = i,
+                    Value = i,
+                    Opt = i % 3 == 0 ? null : i,
+                }),
+        ];
+
+    private static async Task<QaScope> SeededAsync(DatabaseServer server, int count, CancellationToken ct)
+    {
+        QaScope scope = await QaScope.OpenAsync(server);
+        await using var db = scope.Open<QaItemDb>();
+        await db.Database.EnsureCreatedAsync(ct);
+        foreach (QaItem[] chunk in Rows(count).Chunk(1000))
+        {
+            db.AddRange(chunk.Select(r => new QaItem { Value = r.Value, Opt = r.Opt }));
+            await db.SaveChangesAsync(ct);
+        }
+
+        return scope;
+    }
+
+    private static int[] ListOf(int length) => [.. Enumerable.Range(0, length).Select(i => 1 + (i * 7) % 450)];
+
+    private static List<int?> NullableListOf(int length, bool withNull)
+    {
+        List<int?> list = [.. ListOf(length).Select(i => (int?)i)];
+        if (withNull && list.Count > 0)
+            list[list.Count / 2] = null;
+        return list;
+    }
+
+    [Fact]
+    public async Task A18_Contains_returns_what_linq_to_objects_returns_for_lists_of_every_length()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        List<QaItem> expectedRows = Rows(300);
+        int[] sampled = [.. Enumerable.Range(0, 70), 127, 128, 129, 255, 256, 257, 511, 512, 513, 1000, 1023, 1024];
+        foreach (DatabaseServer server in Qa.RequireMySql())
+        {
+            await using QaScope scope = await SeededAsync(server, 300, ct);
+            await using var db = scope.Open<QaItemDb>();
+            IQueryable<QaItem> set = db.Set<QaItem>().AsNoTracking();
+
+            for (int length = 0; length <= 1024; length++)
+            {
+                int[] list = ListOf(length);
+                List<int> actual = [.. (await set.Where(x => list.Contains(x.Value)).Select(x => x.Id).ToListAsync(ct)).Order()];
+                Assert.Equal([.. expectedRows.Where(r => list.Contains(r.Value)).Select(r => r.Id)], actual);
+            }
+
+            foreach (int length in sampled)
+            foreach (bool withNull in new[] { false, true })
+            {
+                List<int?> list = NullableListOf(length, withNull);
+
+                // A nullable column against a list that may hold null: null matches null, as in LINQ to Objects.
+                List<int> optActual = [.. (await set.Where(x => list.Contains(x.Opt)).Select(x => x.Id).ToListAsync(ct)).Order()];
+                Assert.Equal([.. expectedRows.Where(r => list.Contains(r.Opt)).Select(r => r.Id)], optActual);
+
+                // A non-nullable column against the same list.
+                List<int> valueActual =
+                [
+                    .. (await set.Where(x => list.Contains(x.Value)).Select(x => x.Id).ToListAsync(ct)).Order(),
+                ];
+                Assert.Equal([.. expectedRows.Where(r => list.Contains(r.Value)).Select(r => r.Id)], valueActual);
+
+                // The negation keeps three-valued logic out of the result.
+                List<int> notActual =
+                [
+                    .. (await set.Where(x => !list.Contains(x.Opt)).Select(x => x.Id).ToListAsync(ct)).Order(),
+                ];
+                Assert.Equal([.. expectedRows.Where(r => !list.Contains(r.Opt)).Select(r => r.Id)], notActual);
+            }
+
+            // Two lists in one query.
+            int[] first = ListOf(3);
+            int[] second = ListOf(70);
+            Assert.Equal(
+                L(expectedRows.Where(r => first.Contains(r.Value) || second.Contains(r.Id)).Select(r => r.Id)),
+                L(
+                    (
+                        await set.Where(x => first.Contains(x.Value) || second.Contains(x.Id)).Select(x => x.Id).ToListAsync(ct)
+                    ).Order()
+                )
+            );
+        }
+    }
+
+    [Fact]
+    public async Task A18_lengths_1_to_1024_produce_at_most_11_statement_texts()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        foreach (DatabaseServer server in Qa.RequireMySql())
+        {
+            await using QaScope scope = await SeededAsync(server, 20, ct);
+            var log = new QaLog();
+            await using var db = scope.Open<QaItemDb>(log);
+            int mark = log.Statements().Count;
+            for (int length = 1; length <= 1024; length++)
+            {
+                int[] list = ListOf(length);
+                await db.Set<QaItem>().AsNoTracking().Where(x => list.Contains(x.Value)).Select(x => x.Id).ToListAsync(ct);
+            }
+
+            List<string> texts =
+            [
+                .. log.Statements().Skip(mark).Select(s => s[(s.IndexOf("): ", StringComparison.Ordinal) + 3)..]).Distinct(),
+            ];
+            Assert.InRange(texts.Count, 1, 11);
+        }
+    }
+
+    [Fact]
+    public async Task A18_a_list_whose_padding_would_pass_65535_placeholders_is_written_at_its_exact_length_and_a_delete_matches()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        foreach (DatabaseServer server in Qa.RequireMySql())
+        {
+            await using QaScope scope = await SeededAsync(server, 3000, ct);
+            var log = new QaLog();
+            await using var db = scope.Open<QaItemDb>(log);
+
+            // 65,000 values would pad to 65,536 (one multiple of 1,024 up), over the server's limit: the exact length is sent.
+            int[] big = [.. Enumerable.Range(1, 65000).Select(i => i % 2 == 0 ? i : i + 100000)];
+            int mark = log.Statements().Count;
+            List<int> hits = await db.Set<QaItem>()
+                .AsNoTracking()
+                .Where(x => big.Contains(x.Value))
+                .Select(x => x.Id)
+                .ToListAsync(ct);
+            Assert.Equal([.. Enumerable.Range(1, 3000).Where(i => big.Contains(i))], [.. hits.Order()]);
+            string statement = log.Statements().Skip(mark).Single();
+            string bracket = statement[statement.IndexOf("[Parameters: ", StringComparison.Ordinal)..];
+            Assert.Equal(65000, bracket.Split(", ").Length);
+
+            // Exactly 65,535 is the most the server takes.
+            int[] limit = [.. Enumerable.Range(1, 65535)];
+            Assert.Equal(3000, (await db.Set<QaItem>().AsNoTracking().Where(x => limit.Contains(x.Value)).ToListAsync(ct)).Count);
+
+            // A Contains inside ExecuteDeleteAsync deletes what LINQ to Objects selects, for a list that needs padding.
+            int[] doomed = [.. Enumerable.Range(0, 1500).Select(i => 1 + (i * 7) % 3500)];
+            int expectedDeleted = Enumerable.Range(1, 3000).Count(i => doomed.Contains(i));
+            Assert.Equal(expectedDeleted, await db.Set<QaItem>().Where(x => doomed.Contains(x.Id)).ExecuteDeleteAsync(ct));
+            Assert.Equal(
+                L(Enumerable.Range(1, 3000).Where(i => !doomed.Contains(i))),
+                L(
+                    (await scope.RowsAsync("SELECT CAST(Id AS CHAR) FROM qa_item"))
+                        .Select(r => int.Parse(r[0]!, CultureInfo.InvariantCulture))
+                        .Order()
+                )
+            );
+        }
+    }
+
+    [Fact]
+    public async Task A19_lists_needing_more_than_65535_placeholders_are_refused_before_any_io()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        await using MySqlSource dead = QaDead.Source();
+        await using var db = new QaItemDb(new DbContextOptionsBuilder<QaItemDb>().UseMySql(dead).Options);
+        int[] oneList = [.. Enumerable.Range(1, 65536)];
+        int[] a = [.. Enumerable.Range(1, 40000)];
+        int[] b = [.. Enumerable.Range(1, 30000)];
+
+        foreach (
+            Func<Task> run in new Func<Task>[]
+            {
+                () => db.Set<QaItem>().Where(x => oneList.Contains(x.Value)).ToListAsync(ct),
+                () => db.Set<QaItem>().Where(x => a.Contains(x.Value) || b.Contains(x.Id)).ToListAsync(ct),
+            }
+        )
+        {
+            NotSupportedException error = await Assert.ThrowsAsync<NotSupportedException>(run);
+            Assert.True(
+                error.Message.Contains("65535", StringComparison.Ordinal)
+                    || error.Message.Contains("65,535", StringComparison.Ordinal),
+                error.Message
+            );
+        }
+    }
+
+    [Fact]
+    public async Task A20_a_captured_value_used_twice_is_bound_at_each_occurrence()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        List<QaItem> expectedRows = Rows(40);
+        foreach (DatabaseServer server in Qa.RequireMySql())
+        {
+            await using QaScope scope = await SeededAsync(server, 40, ct);
+            var log = new QaLog();
+            await using var db = scope.Open<QaItemDb>(log);
+            int captured = 9;
+            int mark = log.Statements().Count;
+            List<int> actual = await db.Set<QaItem>()
+                .AsNoTracking()
+                .Where(x => x.Value == captured || x.Opt == captured || x.Id > captured + 25)
+                .Select(x => x.Id)
+                .ToListAsync(ct);
+            Assert.Equal(
+                [.. expectedRows.Where(r => r.Value == captured || r.Opt == captured || r.Id > captured + 25).Select(r => r.Id)],
+                [.. actual.Order()]
+            );
+            string statement = log.Statements().Skip(mark).Single();
+            string bracket = statement[statement.IndexOf("[Parameters: ", StringComparison.Ordinal)..];
+            Assert.Equal(3, bracket.Split(", ").Length); // captured twice and captured + 25: one parameter per occurrence
+
+            int[] list = [3, 4];
+            Assert.Equal(
+                L(expectedRows.Where(r => list.Contains(r.Value) && list.Contains(r.Id)).Select(r => r.Id)),
+                L(
+                    (
+                        await db.Set<QaItem>()
+                            .AsNoTracking()
+                            .Where(x => list.Contains(x.Value) && list.Contains(x.Id))
+                            .Select(x => x.Id)
+                            .ToListAsync(ct)
+                    ).Order()
+                )
+            );
+        }
+    }
+
+    [Fact]
+    public async Task A21_arithmetic_aggregates_comparisons_and_decimal_division_return_csharp_values()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        QaMath[] seed =
+        [
+            new()
+            {
+                Age = -10,
+                Divisor = 3,
+                Big = 5_000_000_000,
+                Money = 10m,
+                Share = 3m,
+            },
+            new()
+            {
+                Age = 31,
+                Divisor = 7,
+                Big = 7,
+                Money = 1m,
+                Share = 3m,
+            },
+            new()
+            {
+                Age = 7,
+                Divisor = 2,
+                Big = 1,
+                Money = 2m,
+                Share = 7m,
+            },
+            new()
+            {
+                Age = 0,
+                Divisor = 5,
+                Big = 3,
+                Money = 22m,
+                Share = 3m,
+            },
+            new()
+            {
+                Age = 100,
+                Divisor = 9,
+                Big = 11,
+                Money = 5m,
+                Share = 13m,
+            },
+        ];
+        foreach (DatabaseServer server in Qa.RequireMySql())
+        {
+            await using QaScope scope = await QaScope.OpenAsync(server);
+            await using var db = scope.Open<QaMathDb>();
+            await db.Database.EnsureCreatedAsync(ct);
+            db.AddRange(
+                seed.Select(s => new QaMath
+                {
+                    Age = s.Age,
+                    Divisor = s.Divisor,
+                    Big = s.Big,
+                    Money = s.Money,
+                    Share = s.Share,
+                })
+            );
+            await db.SaveChangesAsync(ct);
+            IQueryable<QaMath> set = db.Set<QaMath>().AsNoTracking();
+
+            Assert.Equal(
+                L(seed.Select(s => s.Age / s.Divisor)),
+                L(await set.OrderBy(x => x.Id).Select(x => x.Age / x.Divisor).ToListAsync(ct))
+            );
+            Assert.Equal(L(seed.Select(s => s.Age / 7)), L(await set.OrderBy(x => x.Id).Select(x => x.Age / 7).ToListAsync(ct)));
+
+            int sum = await set.SumAsync(x => x.Age, ct);
+            Assert.Equal(seed.Sum(s => s.Age), sum);
+            long bigSum = await set.SumAsync(x => x.Big, ct);
+            Assert.Equal(seed.Sum(s => s.Big), bigSum);
+            double average = await set.AverageAsync(x => x.Age, ct);
+            Assert.Equal(seed.Average(s => s.Age), average, 9);
+            double bigAverage = await set.AverageAsync(x => x.Big, ct);
+            Assert.Equal(seed.Average(s => s.Big), bigAverage, 3);
+
+            List<bool> flags = await set.OrderBy(x => x.Id).Select(x => x.Age > 30).ToListAsync(ct);
+            Assert.Equal([.. seed.Select(s => s.Age > 30)], flags);
+
+            Assert.Equal(
+                L(seed.Select(s => s.Money / s.Share)),
+                L(await set.OrderBy(x => x.Id).Select(x => x.Money / x.Share).ToListAsync(ct))
+            );
+            Assert.Equal(
+                L(seed.Select(s => s.Money / 3m)),
+                L(await set.OrderBy(x => x.Id).Select(x => x.Money / 3m).ToListAsync(ct))
+            );
+
+            decimal averageMoney = await set.AverageAsync(x => x.Money, ct);
+            Assert.Equal(seed.Average(s => s.Money), averageMoney);
+            decimal third = await set.Where(x => x.Money < 3m).AverageAsync(x => x.Money, ct); // (1 + 2) / 2 is exact; add a non-terminating one
+            Assert.Equal(seed.Where(s => s.Money < 3m).Average(s => s.Money), third);
+            decimal nonTerminating = await set.Where(x => x.Money <= 2m || x.Money == 10m).AverageAsync(x => x.Money, ct); // 13 / 3
+            Assert.Equal(seed.Where(s => s.Money <= 2m || s.Money == 10m).Average(s => s.Money), nonTerminating);
+        }
+    }
+
+    private static async Task WideDecimalAsync(Func<IQueryable<QaMath>, CancellationToken, Task> check)
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        foreach (DatabaseServer server in Qa.RequireMySql())
+        {
+            await using QaScope scope = await QaScope.OpenAsync(server);
+            await using var db = scope.Open<QaMathDb>();
+            await db.Database.EnsureCreatedAsync(ct);
+            db.AddRange(
+                new QaMath { Money = 100m, Share = 3m },
+                new QaMath { Money = 1234567890.123456789m, Share = 13m },
+                new QaMath { Money = 1m, Share = 1m }
+            );
+            await db.SaveChangesAsync(ct);
+            await check(db.Set<QaMath>().AsNoTracking(), ct);
+        }
+    }
+
+    [Fact]
+    public Task A21_decimal_division_with_a_two_digit_quotient_returns_csharps_value() =>
+        WideDecimalAsync(
+            async (set, ct) =>
+                Assert.Equal(100m / 3m, await set.Where(x => x.Money == 100m).Select(x => x.Money / x.Share).SingleAsync(ct))
+        );
+
+    [Fact]
+    public Task A21_decimal_division_with_a_nine_digit_quotient_returns_csharps_value() =>
+        WideDecimalAsync(
+            async (set, ct) =>
+                Assert.Equal(
+                    1234567890.123456789m / 13m,
+                    await set.Where(x => x.Money > 1000m).Select(x => x.Money / x.Share).SingleAsync(ct)
+                )
+        );
+
+    [Fact]
+    public Task A21_decimal_average_with_a_wide_non_terminating_result_returns_csharps_value() =>
+        WideDecimalAsync(
+            async (set, ct) => Assert.Equal((100m + 1234567890.123456789m + 1m) / 3m, await set.AverageAsync(x => x.Money, ct))
+        );
+}
