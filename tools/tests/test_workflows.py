@@ -970,6 +970,25 @@ class DatabaseServersTests(unittest.TestCase):
         self.assertNotIn("Category=Database", "\n".join(macos["Test"][1]))
 
 
+class DataSampleStepTests(unittest.TestCase):
+    def test_the_sample_runs_on_mysql_after_postgresql_and_leaves_no_database(self):
+        linux = DatabaseServersTests.named_steps(jobs(read("portable-tests.yml"))["linux"])
+        script = step_script(linux["Data sample (linux-x64)"][1])
+
+        loops = re.findall(r"(?m)^for id in (.+); do$", script)
+        self.assertEqual(loops, ["postgres-14 postgres-18 mysql-8.4 mysql-9.7"])
+        self.assertIn('provider="${id%%-*}"', script)
+        self.assertIn('DARKRAISE_SAMPLE_PROVIDER="$provider"', script)
+        self.assertIn('servers.py connection --out "$servers" --database darkraise_sample "$id"', script)
+        self.assertIn('"11 scenarios passed"', script)
+        self.assertNotIn("--connection", script)
+        self.assertNotIn("--provider", script)
+
+        mysql = script[script.index('if [ "$provider" = mysql ]; then') :]
+        self.assertIn('python3 tools/data/servers.py database-absent --out "$servers" --database darkraise_sample "$id"', mysql)
+        self.assertLess(mysql.index("database-absent"), mysql.index("pg_database"))
+
+
 class DataAotStepsTests(unittest.TestCase):
     AOT_IF = "${{ !cancelled() && steps.data-servers.outcome == 'success' && steps.data-aot.outcome == 'success' }}"
     PUBLISH = (

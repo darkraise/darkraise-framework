@@ -6,23 +6,28 @@ namespace Darkraise.Data.Sample;
 internal static class Program
 {
     private const string ConnectionVariable = "DARKRAISE_SAMPLE_CONNECTION";
+    private const string ProviderVariable = "DARKRAISE_SAMPLE_PROVIDER";
 
     private static async Task<int> Main(string[] args)
     {
-        string? connection = ReadConnection(args);
-        if (connection is null)
+        if (ReadArguments(args) is not ({ } provider, { } connection))
         {
-            await Console.Error.WriteLineAsync("usage: darkraise-data-sample [--connection <string>]");
-            await Console.Error.WriteLineAsync($"       or set {ConnectionVariable}");
+            await Console.Error.WriteLineAsync(
+                "usage: darkraise-data-sample [--provider postgres|mysql] [--connection <string>]"
+            );
+            await Console.Error.WriteLineAsync($"       or set {ProviderVariable} and {ConnectionVariable}");
             return 2;
         }
 
         await using var services = new ServiceContainer();
-        services.AddDbContext<CatalogueContext>(options =>
-            options.UsePostgres(connection, postgres => postgres.ManageDatabase())
-        );
+        if (provider == Provider.MySql)
+            services.AddDbContext<CatalogueContext>(options => options.UseMySql(connection, mysql => mysql.ManageDatabase()));
+        else
+            services.AddDbContext<CatalogueContext>(options =>
+                options.UsePostgres(connection, postgres => postgres.ManageDatabase())
+            );
         var contexts = new Contexts(services);
-        var scenarios = new Scenarios(contexts);
+        var scenarios = new Scenarios(contexts, provider);
 
         bool failed = false;
         int passed = 0;
@@ -42,15 +47,34 @@ internal static class Program
         return 0;
     }
 
-    private static string? ReadConnection(string[] args)
+    /// <summary>The provider and the connection string, or nulls for a usage error.</summary>
+    private static (Provider? Provider, string? Connection) ReadArguments(string[] args)
     {
-        string? connection = args switch
+        string? provider = null;
+        string? connection = null;
+        for (int i = 0; i < args.Length; i += 2)
         {
-            [] => Environment.GetEnvironmentVariable(ConnectionVariable),
-            ["--connection", string value] => value,
+            switch (args[i..])
+            {
+                case ["--provider", string value, ..] when provider is null:
+                    provider = value;
+                    break;
+                case ["--connection", string value, ..] when connection is null:
+                    connection = value;
+                    break;
+                default:
+                    return (null, null);
+            }
+        }
+        provider ??= Environment.GetEnvironmentVariable(ProviderVariable) ?? "postgres";
+        connection ??= Environment.GetEnvironmentVariable(ConnectionVariable);
+        Provider? chosen = provider switch
+        {
+            "postgres" => Provider.Postgres,
+            "mysql" => Provider.MySql,
             _ => null,
         };
-        return string.IsNullOrWhiteSpace(connection) ? null : connection;
+        return (chosen, string.IsNullOrWhiteSpace(connection) ? null : connection);
     }
 
     private static async Task<bool> RunAsync(Contexts contexts, string name, Func<CatalogueContext, Task> run)
@@ -76,6 +100,13 @@ internal static class Program
     }
 
     private static string OneLine(string text) => text.ReplaceLineEndings(" ");
+}
+
+/// <summary>The database the sample runs against.</summary>
+internal enum Provider
+{
+    Postgres,
+    MySql,
 }
 
 /// <summary>Gives each use a new context in a new scope, as a request-scoped application does.</summary>
