@@ -1,0 +1,262 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Darkraise.Imaging.Codecs;
+using Darkraise.Imaging.Codecs.Bmp;
+using Darkraise.Imaging.Codecs.Gif;
+using Darkraise.Imaging.Codecs.Ico;
+using Darkraise.Imaging.Codecs.Jpeg;
+using Darkraise.Imaging.Codecs.Png;
+using Darkraise.Imaging.Codecs.Pnm;
+using Darkraise.Imaging.Codecs.Qoi;
+using Darkraise.Imaging.Codecs.Tga;
+using Darkraise.Imaging.Codecs.WebP;
+using Darkraise.Imaging.Pixels;
+using Darkraise.Imaging.Testing;
+using PixelBuffer = Darkraise.Imaging.Pixels.PixelBuffer;
+using Darkraise.Imaging.Testing.Memory;
+
+namespace Darkraise.Imaging.Tests.Serving;
+
+// Spec section 4's measure (A8) and the decoder table it fills: serving-memory.json holds each format's allowance,
+// divisor and null-frame behaviour, measured by Measure_serving_memory and checked here against fresh probe runs.
+public sealed class MemoryProbeTests
+{
+    private const long Mib = 1024 * 1024;
+    private const long Slack = 64 * 1024;
+    private const long ShareSlack = 4 * Mib;
+
+    [Fact]
+    public void Calibration_counts_rentals_once_and_sees_plain_arrays()
+    {
+        MemoryProbeResult result = MemoryProbeRunner.Run("calibrate");
+
+        Assert.Equal("ok", result.Outcome);
+        Assert.InRange(result.DetailNumber("byteRentPeak"), Mib - Slack, Mib + Slack);
+        Assert.InRange(result.DetailNumber("byteAfterReturn"), -Slack, Slack);
+        Assert.InRange(result.DetailNumber("uintRentPeak"), Mib - Slack, Mib + Slack);
+        Assert.InRange(result.DetailNumber("uintAfterReturn"), -Slack, Slack);
+        Assert.True(result.DetailNumber("plainPeak") >= 8 * Mib, $"plain array peak {result.DetailNumber("plainPeak")}");
+    }
+
+    public static TheoryData<string> DecodeVariants => [.. Variants.Keys];
+
+    private static readonly string[] AnimatedIds = ["gif", "png", "webp"];
+
+    public static TheoryData<string> AnimatedFormats => [.. AnimatedIds];
+
+    [Theory]
+    [MemberData(nameof(DecodeVariants))]
+    public void Decode_peaks_fit_the_share(string variant)
+    {
+        Variant v = Variants[variant];
+        JsonObject row = DecoderRow(v.FormatId);
+        long divisor = (long)row["divisor"]!;
+        using var temp = new TempDirectory();
+        string file = v.Write(temp.Path, v.Width, v.Height);
+
+        MemoryProbeResult result = MemoryProbeRunner.Run("decode", "--source", file, "--divisor", divisor.ToString(Culture));
+
+        Assert.Equal("ok", result.Outcome);
+        long required = result.DetailNumber("required");
+        long share = divisor * required + ShareSlack;
+        Assert.Equal(share, result.DetailNumber("share"));
+        long rowBytes = result.DetailNumber("storedWidth") * result.DetailNumber("bytesPerPixel");
+        long allowance = (long)row["fixedBytes"]! + (long)row["rowMultiple"]! * rowBytes;
+        long bound = share + allowance + result.DetailNumber("sourceBytes");
+        Assert.True(result.Peak <= bound, $"{variant}: peak {result.Peak} above share {share} + allowance {allowance} + source");
+    }
+
+    [Theory]
+    [MemberData(nameof(AnimatedFormats))]
+    public void Decoders_stop_at_a_null_frame(string formatId)
+    {
+        JsonObject row = DecoderRow(formatId);
+        JsonObject recorded = row["nullFrame"]!.AsObject();
+        using var temp = new TempDirectory();
+        string file = WriteAnimation(temp.Path, formatId, frames: 20, side: 64);
+
+        NullFrameRun run = NullFrame(file);
+
+        Assert.Equal((long)recorded["framesDecoded"]!, run.FramesDecoded);
+        Assert.Equal((long)recorded["charged"]!, run.ChargedAtTwo);
+        if ((bool)row["stopsAtNullFrame"]!)
+        {
+            Assert.Equal(2, run.FramesDecoded);
+            Assert.True(run.ChargedAtTwo <= run.ChargedAtOne + 2 * run.PerFrame + 4096, $"{formatId} charged {run.ChargedAtTwo}");
+        }
+        else
+        {
+            Assert.Equal(20, run.FramesDecoded);
+        }
+    }
+
+    // Writes tests/assets/verification/serving-memory.json from fresh probe runs (Task 1, step 3.4). Opt-in: it runs
+    // every fit size of every variant.
+    [Fact]
+    public void Measure_serving_memory()
+    {
+        string? output = Environment.GetEnvironmentVariable("DARKRAISE_SERVING_MEMORY_OUT");
+        Assert.SkipUnless(output is not null, "Set DARKRAISE_SERVING_MEMORY_OUT to the file to write.");
+        using var temp = new TempDirectory();
+        var decoders = new JsonObject();
+        foreach (IGrouping<string, KeyValuePair<string, Variant>> format in Variants.GroupBy(p => p.Value.FormatId))
+        {
+            long fixedBytes = 0;
+            long rowMultiple = 0;
+            var measured = new JsonObject();
+            foreach ((string name, Variant v) in format)
+            {
+                var points = new List<(long RowBytes, long Excess)>();
+                var sizes = new JsonArray();
+                foreach (int quarter in (int[])[1, 2, 3])
+                {
+                    string file = v.Write(temp.Path, v.Width * quarter / 4, v.Height * quarter / 4);
+                    MemoryProbeResult r = MemoryProbeRunner.Run("decode", "--source", file);
+                    Assert.Equal("ok", r.Outcome);
+                    long rowBytes = r.DetailNumber("storedWidth") * r.DetailNumber("bytesPerPixel");
+                    long excess = r.Peak - r.DetailNumber("required") - r.DetailNumber("sourceBytes");
+                    points.Add((rowBytes, excess));
+                    sizes.Add(new JsonObject { ["width"] = r.DetailNumber("storedWidth"), ["required"] = r.DetailNumber("required"), ["peak"] = r.Peak });
+                }
+                long slope = 0;
+                for (int i = 1; i < points.Count; i++)
+                {
+                    double s = (double)(points[i].Excess - points[i - 1].Excess) / (points[i].RowBytes - points[i - 1].RowBytes);
+                    slope = Math.Max(slope, (long)Math.Ceiling(s));
+                }
+                long fixedHere = points.Max(p => p.Excess - slope * p.RowBytes);
+                rowMultiple = Math.Max(rowMultiple, slope);
+                fixedBytes = Math.Max(fixedBytes, fixedHere);
+                measured[name] = sizes;
+            }
+            var row = new JsonObject
+            {
+                ["fixedBytes"] = (Math.Max(0, fixedBytes) + 4095) / 4096 * 4096,
+                ["rowMultiple"] = rowMultiple,
+                ["divisor"] = 1,
+                ["measured"] = measured,
+            };
+            if (AnimatedIds.Contains(format.Key))
+            {
+                NullFrameRun run = NullFrame(WriteAnimation(temp.Path, format.Key, frames: 20, side: 64));
+                row["stopsAtNullFrame"] = run.FramesDecoded == 2;
+                row["nullFrame"] = new JsonObject
+                {
+                    ["framesDecoded"] = run.FramesDecoded,
+                    ["charged"] = run.ChargedAtTwo,
+                    ["chargedAtOne"] = run.ChargedAtOne,
+                    ["chargedAtTwenty"] = run.ChargedAtTwenty,
+                };
+            }
+            else
+            {
+                row["stopsAtNullFrame"] = false;
+            }
+            decoders[format.Key] = row;
+        }
+        var document = new JsonObject { ["decoders"] = decoders };
+        File.WriteAllText(output!, document.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n");
+    }
+
+    private static readonly IFormatProvider Culture = System.Globalization.CultureInfo.InvariantCulture;
+
+    private static readonly Dictionary<string, Variant> Variants = new()
+    {
+        ["jpeg-progressive"] = new("jpeg", 6000, 4000, PixelFormat.Rgb8, new JpegEncoderOptions { Progressive = true }),
+        ["jpeg-baseline"] = new("jpeg", 4000, 3000, PixelFormat.Rgb8, new JpegEncoderOptions()),
+        ["png-interlaced"] = new("png", 2048, 1536, PixelFormat.Rgba8, new PngEncoderOptions { Interlace = true }),
+        ["png"] = new("png", 2048, 1536, PixelFormat.Rgb8, new PngEncoderOptions()),
+        ["webp-lossless"] = new("webp", 1024, 768, PixelFormat.Rgba8, new WebPEncoderOptions { Lossless = true }),
+        ["webp-lossy"] = new("webp", 2048, 1536, PixelFormat.Rgba8, new WebPEncoderOptions()),
+        ["gif-animated"] = new("gif", 1024, 768, PixelFormat.Rgba8, new GifEncoderOptions(), Frames: 4),
+        ["bmp"] = new("bmp", 2048, 1536, PixelFormat.Rgba8, new BmpEncoderOptions()),
+        ["ico"] = new("ico", 256, 256, PixelFormat.Rgba8, new IcoEncoderOptions()),
+        ["cur"] = new("cur", 256, 256, PixelFormat.Rgba8, new CurEncoderOptions()),
+        ["tga"] = new("tga", 2048, 1536, PixelFormat.Rgba8, new TgaEncoderOptions()),
+        ["pnm"] = new("pnm", 2048, 1536, PixelFormat.Rgb8, new PnmEncoderOptions()),
+        ["qoi"] = new("qoi", 2048, 1536, PixelFormat.Rgba8, new QoiEncoderOptions()),
+    };
+
+    private static JsonObject DecoderRow(string formatId)
+    {
+        JsonNode table = JsonNode.Parse(File.ReadAllText(VerificationAssets.Path("serving-memory.json")))!;
+        return table["decoders"]![formatId]!.AsObject();
+    }
+
+    private static NullFrameRun NullFrame(string file)
+    {
+        MemoryProbeResult one = MemoryProbeRunner.Run("decode", "--source", file, "--frames", "--stop-after", "1");
+        MemoryProbeResult two = MemoryProbeRunner.Run("decode", "--source", file, "--frames", "--stop-after", "2");
+        MemoryProbeResult all = MemoryProbeRunner.Run("decode", "--source", file, "--frames", "--stop-after", "20");
+        Assert.Equal("ok", two.Outcome);
+        long c1 = one.DetailNumber("charged");
+        long c20 = all.DetailNumber("charged");
+        return new NullFrameRun(two.DetailNumber("framesDecoded"), c1, two.DetailNumber("charged"), c20, (c20 - c1) / 19);
+    }
+
+    private static string WriteAnimation(string directory, string formatId, int frames, int side)
+    {
+        EncoderOptions options = formatId switch
+        {
+            "gif" => new GifEncoderOptions(),
+            "png" => new PngEncoderOptions(),
+            _ => new WebPEncoderOptions { Lossless = true },
+        };
+        return new Variant(formatId, side, side, PixelFormat.Rgba8, options, frames).Write(directory, side, side);
+    }
+
+    private sealed record NullFrameRun(long FramesDecoded, long ChargedAtOne, long ChargedAtTwo, long ChargedAtTwenty, long PerFrame);
+
+    private sealed record Variant(string FormatId, int Width, int Height, PixelFormat Format, EncoderOptions Options, int Frames = 1)
+    {
+        private static readonly string[] Extensions = ["jpeg:jpg", "pnm:ppm"];
+
+        public string Write(string directory, int width, int height)
+        {
+            string extension = Extensions.FirstOrDefault(e => e.StartsWith(FormatId + ":", StringComparison.Ordinal))?[(FormatId.Length + 1)..] ?? FormatId;
+            string path = System.IO.Path.Combine(directory, $"{FormatId}-{Options.GetHashCode():x8}-{width}x{height}-{Frames}.{extension}");
+            var frames = new List<EncodeFrame>();
+            for (int f = 0; f < Frames; f++)
+                frames.Add(new EncodeFrame(Fill(width, height, Format, f), TimeSpan.FromMilliseconds(100)));
+            using (FileStream stream = File.Create(path))
+                CodecRegistry.CreateDefault().Encode(FormatId, frames, stream, Options);
+            foreach (EncodeFrame frame in frames)
+                frame.Buffer.Dispose();
+            return path;
+        }
+
+        // A smooth gradient with a little deterministic texture, shifted per frame.
+        private static PixelBuffer Fill(int width, int height, PixelFormat format, int frame)
+        {
+            var buffer = PixelBuffer.Allocate(width, height, format);
+            int channels = format.BytesPerPixel(0);
+            for (int y = 0; y < height; y++)
+            {
+                Span<byte> row = buffer.GetRow(0, y);
+                for (int x = 0; x < width; x++)
+                {
+                    int texture = (int)(unchecked((uint)(x * 7 + y * 13 + frame * 5) * 2654435761u) >> 28);
+                    row[x * channels] = (byte)(x * 255 / Math.Max(1, width - 1) + texture);
+                    row[x * channels + 1] = (byte)(y * 255 / Math.Max(1, height - 1) + frame * 9);
+                    row[x * channels + 2] = (byte)((x + y) * 255 / Math.Max(1, width + height - 2) ^ texture);
+                    if (channels == 4)
+                        row[x * channels + 3] = (byte)(255 - (x + frame) % 64);
+                }
+            }
+            return buffer;
+        }
+    }
+
+    private sealed class TempDirectory : IDisposable
+    {
+        public TempDirectory()
+        {
+            Path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "darkraise-memory-probe-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(Path);
+        }
+
+        public string Path { get; }
+
+        public void Dispose() => Directory.Delete(Path, recursive: true);
+    }
+}
