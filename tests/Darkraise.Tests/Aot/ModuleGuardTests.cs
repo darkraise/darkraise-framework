@@ -17,7 +17,6 @@ public sealed class ModuleGuardTests
         ["Imaging/Codecs/Tiff"] = CodecOptionsOnly,
         ["Data"] = "the data module's own app",
         ["Jobs/Storage/Database"] = "the data module's own app",
-        ["Imaging/Metadata"] = "the metadata module's checks land with its NativeAOT task",
     };
 
     [Fact]

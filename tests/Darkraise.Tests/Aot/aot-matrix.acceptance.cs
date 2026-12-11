@@ -1397,7 +1397,6 @@ public sealed class AotMatrixAcceptanceTests
             ["Imaging/Codecs/Tiff"] = Reason,
             ["Data"] = "the data module's own app",
             ["Jobs/Storage/Database"] = "the data module's own app",
-            ["Imaging/Metadata"] = "the metadata module's checks land with its NativeAOT task",
         };
         IReadOnlyList<string> problems = ModuleGuard.Problems(
             folders,
