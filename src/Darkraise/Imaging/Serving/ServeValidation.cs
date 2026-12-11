@@ -1,4 +1,5 @@
 using Darkraise.Imaging.Codecs;
+using Darkraise.Imaging.Codecs.Avif;
 using Darkraise.Imaging.Codecs.Bmp;
 using Darkraise.Imaging.Codecs.Gif;
 using Darkraise.Imaging.Codecs.Ico;
@@ -22,6 +23,7 @@ internal static class ServeValidation
     // of these types on another format would be ignored by that format's encoder.
     private static readonly Dictionary<string, Type> FirstPartyOptions = new(StringComparer.Ordinal)
     {
+        ["avif"] = typeof(AvifEncoderOptions),
         ["bmp"] = typeof(BmpEncoderOptions),
         ["cur"] = typeof(CurEncoderOptions),
         ["gif"] = typeof(GifEncoderOptions),

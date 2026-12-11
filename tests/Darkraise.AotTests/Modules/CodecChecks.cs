@@ -4,6 +4,7 @@ using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using Darkraise.Imaging.Codecs;
+using Darkraise.Imaging.Codecs.Avif;
 using Darkraise.Imaging.Codecs.Bmp;
 using Darkraise.Imaging.Codecs.Gif;
 using Darkraise.Imaging.Codecs.Ico;
@@ -39,6 +40,7 @@ internal static class CodecChecks
         typeof(TgaCodec),
         typeof(PnmCodec),
         typeof(QoiCodec),
+        typeof(AvifCodec),
     ];
 
     private static readonly (string Name, PixelFormat Format)[] PngFormats =
@@ -787,6 +789,7 @@ internal static class CodecChecks
             typeof(TgaCodec),
             typeof(PnmCodec),
             typeof(QoiCodec),
+            typeof(AvifCodec),
         ];
         context.Require(
             types.All(Codecs.Contains) && builtIn.All(types.Contains),
