@@ -72,6 +72,13 @@ internal sealed class BlockCollector(IByteSource source, MetadataReadOptions opt
             return false;
         }
 
+        Charge(kind, length, offset);
+        return true;
+    }
+
+    // Counts bytes against MaxTotalBytes alone, such as those a decompression produced; throws past it in either mode.
+    public void Charge(MetadataWarningKind kind, long length, long offset)
+    {
         if (length > _limits.MaxTotalBytes - _total)
         {
             throw new ImageLimitExceededException(
@@ -80,7 +87,6 @@ internal sealed class BlockCollector(IByteSource source, MetadataReadOptions opt
         }
 
         _total += length;
-        return true;
     }
 
     // A per-block failure: a warning in a lenient read, the exception in a strict one.
