@@ -16,6 +16,19 @@ public sealed class AssetCatalogOptions
     public IReadOnlyCollection<string> IgnoredFolderNames { get; set; } = DefaultIgnoredFolderNames;
 
     /// <summary>
+    /// The folder names skipped directly under a Unity project's root when <see cref="UnityIgnoredFolderNames"/> is not
+    /// set: the editor's caches, logs and per-user settings.
+    /// </summary>
+    public static IReadOnlyList<string> DefaultUnityIgnoredFolderNames { get; } = ["Library", "Temp", "Logs", "UserSettings"];
+
+    /// <summary>
+    /// The names of the folders the scan does not enter directly under the root of a Unity project (a folder holding
+    /// <c>Assets</c> and <c>ProjectSettings/ProjectVersion.txt</c>), compared without case; a folder of the same name
+    /// anywhere else is scanned. Setting it replaces <see cref="DefaultUnityIgnoredFolderNames"/>.
+    /// </summary>
+    public IReadOnlyCollection<string> UnityIgnoredFolderNames { get; set; } = DefaultUnityIgnoredFolderNames;
+
+    /// <summary>
     /// The codecs that recognise an image by its content and read its dimensions; <see cref="CodecRegistry.CreateDefault"/>
     /// when null.
     /// </summary>

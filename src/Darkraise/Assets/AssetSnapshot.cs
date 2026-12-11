@@ -1,18 +1,98 @@
 namespace Darkraise.Assets;
 
 // One state of a catalogue. It never changes, so a query needs no lock; a scan replaces the whole snapshot.
-internal sealed class AssetSnapshot(AssetEntry[] entries)
+//
+// All holds every file the scan found, the .meta files of Unity projects among them, and is what scans merge into and
+// the index keeps. Entries is All without those .meta files, each asset of a Unity project carrying the GUID of its own.
+internal sealed class AssetSnapshot
 {
+    private readonly Dictionary<string, AssetEntry>? _byGuid;
+
     // For each key other than the name, the positions in Entries in that key's order, built when first asked for. A
     // query then walks one of them and never sorts.
     private int[]? _bySize;
     private int[]? _byDate;
     private int[]? _byDimensions;
 
-    public static AssetSnapshot Empty { get; } = new([]);
+    /// <param name="all">Every file found, in the catalogue's order.</param>
+    /// <param name="unityProjects">The relative paths of the Unity projects' roots, in ordinal order.</param>
+    public AssetSnapshot(AssetEntry[] all, string[] unityProjects)
+    {
+        All = all;
+        UnityProjects = unityProjects;
+        if (unityProjects.Length == 0)
+        {
+            Entries = all;
+            return;
+        }
+
+        var guids = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (AssetEntry entry in all)
+        {
+            if (entry.MetaGuid is { } guid && IsInAProject(entry.RelativePath))
+                guids[entry.RelativePath] = guid;
+        }
+
+        var entries = new List<AssetEntry>(all.Length - guids.Count);
+        _byGuid = new Dictionary<string, AssetEntry>(StringComparer.OrdinalIgnoreCase);
+        foreach (AssetEntry entry in all)
+        {
+            if (!IsInAProject(entry.RelativePath))
+            {
+                entries.Add(entry);
+                continue;
+            }
+
+            if (UnityMeta.IsMeta(entry.RelativePath))
+                continue;
+            if (!guids.TryGetValue(entry.RelativePath + UnityMeta.Extension, out string? guid))
+            {
+                entries.Add(entry);
+                continue;
+            }
+
+            AssetEntry withGuid = entry with { UnityGuid = guid };
+            entries.Add(withGuid);
+            if (
+                !_byGuid.TryGetValue(guid, out AssetEntry? first)
+                || string.Compare(withGuid.RelativePath, first.RelativePath, StringComparison.OrdinalIgnoreCase) < 0
+            )
+                _byGuid[guid] = withGuid;
+        }
+
+        Entries = [.. entries];
+    }
+
+    public static AssetSnapshot Empty { get; } = new([], []);
+
+    /// <summary>Every file found, in the catalogue's order.</summary>
+    public AssetEntry[] All { get; }
 
     /// <summary>The entries in the catalogue's order.</summary>
-    public AssetEntry[] Entries { get; } = entries;
+    public AssetEntry[] Entries { get; }
+
+    public string[] UnityProjects { get; }
+
+    public AssetEntry? FindByGuid(string guid) =>
+        _byGuid is not null && _byGuid.TryGetValue(guid, out AssetEntry? entry) ? entry : null;
+
+    private bool IsInAProject(string relativePath)
+    {
+        foreach (string root in UnityProjects)
+        {
+            if (
+                root.Length == 0
+                || (
+                    relativePath.Length > root.Length
+                    && relativePath[root.Length] == '/'
+                    && relativePath.StartsWith(root, StringComparison.Ordinal)
+                )
+            )
+                return true;
+        }
+
+        return false;
+    }
 
     public IReadOnlyList<AssetEntry> Query(AssetQuery query)
     {
@@ -95,7 +175,11 @@ internal sealed class AssetSnapshot(AssetEntry[] entries)
                 return false;
 
             ReadOnlySpan<char> name = Path.GetFileName(path);
-            if (_name is not null && !name.Contains(_name, StringComparison.OrdinalIgnoreCase))
+            if (
+                _name is not null
+                && !name.Contains(_name, StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(entry.UnityGuid, _name, StringComparison.OrdinalIgnoreCase)
+            )
                 return false;
 
             return _extensions.Length == 0 || HasOneOf(_extensions, Path.GetExtension(name));

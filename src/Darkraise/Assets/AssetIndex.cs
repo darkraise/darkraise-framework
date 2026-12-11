@@ -5,11 +5,11 @@ namespace Darkraise.Assets;
 // The catalogue's entries in one file, so that opening a scanned root lists it without reading the disk.
 //
 // The file: the magic, an int32 version, the root's path, an int32 count, then per entry its relative path, a kind
-// byte, an int64 length, the modification time's int64 ticks and the int32 width and height. Integers are little
-// endian and strings are as BinaryWriter writes them.
+// byte, an int64 length, the modification time's int64 ticks, the int32 width and height, and the GUID a .meta file
+// holds (empty for none). Integers are little endian and strings are as BinaryWriter writes them.
 internal static class AssetIndex
 {
-    private const int Version = 1;
+    private const int Version = 2;
     private const int MaxPreallocatedEntries = 1 << 20;
 
     private static ReadOnlySpan<byte> Magic => "DRAI"u8;
@@ -58,6 +58,7 @@ internal static class AssetIndex
                 writer.Write(entry.LastWriteTimeUtc.Ticks);
                 writer.Write(entry.Width);
                 writer.Write(entry.Height);
+                writer.Write(entry.MetaGuid ?? "");
             }
         }
 
@@ -95,6 +96,7 @@ internal static class AssetIndex
         long ticks = reader.ReadInt64();
         int width = reader.ReadInt32();
         int height = reader.ReadInt32();
+        string metaGuid = reader.ReadString();
         if (
             !IsBelowTheRoot(relativePath)
             || kind > AssetKind.Audio
@@ -103,6 +105,7 @@ internal static class AssetIndex
             || ticks > DateTime.MaxValue.Ticks
             || width < 0
             || height < 0
+            || (metaGuid.Length > 0 && (!UnityMeta.IsGuid(metaGuid) || !UnityMeta.IsMeta(relativePath)))
         )
             throw new InvalidDataException("An entry is not one a scan writes.");
 
@@ -111,6 +114,7 @@ internal static class AssetIndex
         {
             Width = width,
             Height = height,
+            MetaGuid = metaGuid.Length > 0 ? metaGuid : null,
         };
     }
 
