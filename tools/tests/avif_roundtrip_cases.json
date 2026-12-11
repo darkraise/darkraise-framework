@@ -84,5 +84,10 @@
   {"id": "tx-8x32-DctDct", "width": 64, "height": 64, "layout": "mono", "qindex": 96, "transform": "Tx8x32:DctDct"},
   {"id": "tx-32x8-DctDct", "width": 64, "height": 64, "layout": "mono", "qindex": 96, "transform": "Tx32x8:DctDct"},
   {"id": "tx-16x64-DctDct", "width": 64, "height": 64, "layout": "mono", "qindex": 96, "transform": "Tx16x64:DctDct"},
-  {"id": "tx-64x16-DctDct", "width": 64, "height": 64, "layout": "mono", "qindex": 96, "transform": "Tx64x16:DctDct"}
+  {"id": "tx-64x16-DctDct", "width": 64, "height": 64, "layout": "mono", "qindex": 96, "transform": "Tx64x16:DctDct"},
+  {"id": "lossless-rgb-33x17", "width": 33, "height": 17, "layout": "444", "qindex": 0},
+  {"id": "lossless-444-33x17-10", "width": 33, "height": 17, "layout": "444", "qindex": 0, "depth": 10},
+  {"id": "lossless-gray-33x17", "width": 33, "height": 17, "layout": "mono", "qindex": 0},
+  {"id": "lossless-420-33x17", "width": 33, "height": 17, "layout": "420", "qindex": 0},
+  {"id": "lossless-422-33x17", "width": 33, "height": 17, "layout": "422", "qindex": 0}
 ]

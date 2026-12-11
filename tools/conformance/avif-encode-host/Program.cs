@@ -4,7 +4,7 @@ using Darkraise.Imaging.Testing;
 // avif-encode-host --cases CASES.json --out DIR: for each case of the list (an object with an "id"), writes
 // <id>.avif, <id>.y4m (the encoder's colour reconstruction, frames in order, avif_reference's y4m form) and
 // <id>.alpha.y4m when the case has alpha, and prints one line {"id": id, "status": "Written"}. A case is
-// {"id", "width", "height", "layout": "mono" | "420" | "422" | "444", "qindex", "depth" (8, 10 or 12; 8 when absent),
+// {"id", "width", "height", "layout": "mono" | "420" | "422" | "444", "qindex" (0 codes a lossless frame), "depth" (8, 10 or 12; 8 when absent),
 // "transform" (optional, "<size>:<type>" in the encoder's names: every block forced to that transform)};
 // its samples are a gradient with hashed noise at the case's depth.
 // avif-encode-host --version: prints the .NET runtime version.

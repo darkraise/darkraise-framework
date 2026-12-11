@@ -18,7 +18,7 @@ public static class AvifRoundTrip
     /// <param name="width">The picture's width.</param>
     /// <param name="height">The picture's height.</param>
     /// <param name="layout">"mono", "420", "422" or "444".</param>
-    /// <param name="qIndex">The base qindex, 1 to 255.</param>
+    /// <param name="qIndex">The base qindex, 1 to 255, or 0 for a lossless frame.</param>
     /// <param name="bitDepth">The coded bit depth, 8, 10 or 12.</param>
     /// <param name="sample">The sample of a plane (0 Y, 1 Cb, 2 Cr) at x and y in that plane, clamped to the depth.</param>
     /// <param name="transform">
@@ -75,6 +75,7 @@ public static class AvifRoundTrip
         var settings = new Av1EncodeSettings
         {
             BaseQIndex = qIndex,
+            Lossless = qIndex == 0,
             Layout = coded,
             BitDepth = bitDepth,
             ForcedTransform = transform is null ? null : ParseTransform(transform),

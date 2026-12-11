@@ -38,7 +38,7 @@ internal static class CoefficientWriter
     private const int PadBottom = 4;
     private const int PadEnd = 16;
     private const int SigCoefContexts2D = 26;
-    private const int LevelsSize = (32 + PadHorizontal) * (32 + PadBottom) + PadEnd;
+    internal const int LevelsSize = (32 + PadHorizontal) * (32 + PadBottom) + PadEnd;
 
     private static readonly byte[] EobToPosSmall =
     [
@@ -81,7 +81,7 @@ internal static class CoefficientWriter
 
     private static readonly short[] EobGroupStart = [0, 1, 2, 3, 5, 9, 17, 33, 65, 129, 257, 513];
 
-    private static readonly byte[] EobOffsetBits = [0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
+    internal static readonly byte[] EobOffsetBits = [0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
 
     // av1_ext_tx_ind for the intra sets this encoder codes (EXT_TX_SET_DTT4_IDTX and EXT_TX_SET_DTT4_IDTX_1DDCT).
     private static readonly byte[] ExtTxIndexDtt4Idtx = [1, 3, 4, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
@@ -298,7 +298,7 @@ internal static class CoefficientWriter
             w.WriteSymbol(ExtTxIndexDtt4Idtx1DDct[(int)txType], fc.IntraExtTxCdf(1, squareIndex, intraDirection), 7);
     }
 
-    private static int EobPosToken(int eob, out int extra)
+    internal static int EobPosToken(int eob, out int extra)
     {
         int t = eob < 33 ? EobToPosSmall[eob] : EobToPosLarge[Math.Min((eob - 1) >> 5, 16)];
         extra = eob - EobGroupStart[t];
@@ -306,7 +306,7 @@ internal static class CoefficientWriter
     }
 
     // av1_txb_init_levels: |coefficient| capped at 127, each column padded by TX_PAD_HOR zeros, then zero rows below.
-    private static void InitLevels(ReadOnlySpan<int> coeffs, int width, int height, Span<byte> levels)
+    internal static void InitLevels(ReadOnlySpan<int> coeffs, int width, int height, Span<byte> levels)
     {
         levels.Clear();
         int stride = height + PadHorizontal;
@@ -317,10 +317,10 @@ internal static class CoefficientWriter
         }
     }
 
-    private static int PaddedIndex(int index, int bhl) => index + ((index >> bhl) << PadHorizontalLog2);
+    internal static int PaddedIndex(int index, int bhl) => index + ((index >> bhl) << PadHorizontalLog2);
 
     // get_lower_levels_ctx_eob.
-    private static int EobContext(int scanIndex, int width, int bhl)
+    internal static int EobContext(int scanIndex, int width, int bhl)
     {
         if (scanIndex == 0)
             return 0;
@@ -332,7 +332,7 @@ internal static class CoefficientWriter
     }
 
     // get_nz_mag and get_nz_map_ctx_from_stats.
-    private static int NzMapContext(ReadOnlySpan<byte> levels, int index, int bhl, TxSize txSize, TxClass txClass)
+    internal static int NzMapContext(ReadOnlySpan<byte> levels, int index, int bhl, TxSize txSize, TxClass txClass)
     {
         if (txClass == TxClass.TwoD && index == 0)
             return 0;
@@ -380,7 +380,7 @@ internal static class CoefficientWriter
         };
 
     // get_br_ctx.
-    private static int BrContext(ReadOnlySpan<byte> levels, int index, int bhl, TxClass txClass)
+    internal static int BrContext(ReadOnlySpan<byte> levels, int index, int bhl, TxClass txClass)
     {
         int col = index >> bhl;
         int row = index - (col << bhl);

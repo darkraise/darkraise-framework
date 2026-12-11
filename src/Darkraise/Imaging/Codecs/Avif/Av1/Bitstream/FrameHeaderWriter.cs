@@ -22,12 +22,12 @@ internal static class FrameHeaderWriter
     internal static byte[] WriteFrameObu(Av1EncodeSettings settings, SizeI size, int baseQIndex, ReadOnlySpan<byte> tileData)
     {
         ArgumentNullException.ThrowIfNull(settings);
-        if (baseQIndex is < 1 or > 255)
-            throw new ArgumentOutOfRangeException(
-                nameof(baseQIndex),
-                baseQIndex,
-                "A lossy key frame has a base_q_idx of 1 to 255."
-            );
+        if (baseQIndex is < 0 or > 255)
+            throw new ArgumentOutOfRangeException(nameof(baseQIndex), baseQIndex, "A key frame has a base_q_idx of 0 to 255.");
+
+        // base_q_idx 0 with no delta makes the frame CodedLossless: no delta_q_present, no loop filter parameters and
+        // TxMode ONLY_4X4 without a tx_mode_select bit.
+        bool lossless = baseQIndex == 0;
         bool reduced = settings.StillPicture;
         int miCols = MiUnits(size.Width);
         int miRows = MiUnits(size.Height);
@@ -64,12 +64,16 @@ internal static class FrameHeaderWriter
 
         w.WriteBit(false); // using_qmatrix
         w.WriteBit(false); // segmentation_enabled
-        w.WriteBit(false); // delta_q_present
-        w.WriteLiteral(0, 6); // loop_filter_level[0]
-        w.WriteLiteral(0, 6); // loop_filter_level[1]
-        w.WriteLiteral(0, 3); // loop_filter_sharpness
-        w.WriteBit(false); // loop_filter_delta_enabled
-        w.WriteBit(false); // tx_mode_select: TX_MODE_LARGEST
+        if (!lossless)
+        {
+            w.WriteBit(false); // delta_q_present
+            w.WriteLiteral(0, 6); // loop_filter_level[0]
+            w.WriteLiteral(0, 6); // loop_filter_level[1]
+            w.WriteLiteral(0, 3); // loop_filter_sharpness
+            w.WriteBit(false); // loop_filter_delta_enabled
+            w.WriteBit(false); // tx_mode_select: TX_MODE_LARGEST
+        }
+
         w.WriteBit(false); // reduced_tx_set
 
         // byte_alignment, then the tile group of one tile, whose data carries no size.
