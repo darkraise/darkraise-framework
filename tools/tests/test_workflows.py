@@ -1723,11 +1723,17 @@ class CapturesJobTests(unittest.TestCase):
         self.assertEqual(
             ["--mode", "dark,light", "--preset", "flat", "--size", "1400x900", "--out", out, "Card,Button"], argv
         )
-        result, argv, summary, out = self.run_captures("--showcase", manifest=["launcher\tdark\tlauncher-dark.png\tcenter=#101010"])
+        launcher = ["launcher\tdark\tlauncher-dark.png\tcenter=#101010", "launcher\tlight\tlauncher-light.png\tcenter=#F0F0F0"]
+        result, argv, summary, out = self.run_captures("--showcase", manifest=launcher)
         self.assertEqual(["--showcase", "--out", out], argv)
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
         self.assertIn("## Captures", summary)
         self.assertIn("- launcher/dark", summary.splitlines())
+        result, argv, summary, out = self.run_captures("--showcase", manifest=launcher + ["settings\tdark\tERROR: boom"])
+        self.assertEqual(1, result.returncode, result.stdout + result.stderr)
+        self.assertIn("::error::capture error: settings dark ERROR: boom", result.stdout.splitlines())
+        self.assertIn("- ERROR: boom", summary.splitlines())
+        self.assertNotIn("- settings/dark", summary.splitlines())
 
         for exit_code in (0, 1):
             with self.subTest(logs_with_exit=exit_code):
@@ -1758,7 +1764,10 @@ class CapturesJobTests(unittest.TestCase):
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
         result, argv, summary, out = self.run_captures("4", manifest=card)
         self.assertIn("::error::no capture for page 4", result.stdout.splitlines())
-        padded = ["default\tcomfortable\tdark\t017\tCard\tdefault_comfortable_dark_017_Card.png\tcenter=#1B1D21"]
+        padded = [
+            "default\tcomfortable\tdark\t017\tCard\tdefault_comfortable_dark_017_Card.png\tcenter=#1B1D21",
+            "default\tcomfortable\tlight\t017\tCard\tdefault_comfortable_light_017_Card.png\tcenter=#FFFFFF",
+        ]
         for part in ("17", "017"):
             result, argv, summary, out = self.run_captures(part, manifest=padded)
             self.assertEqual(0, result.returncode, part + result.stdout + result.stderr)
@@ -1770,7 +1779,10 @@ class CapturesJobTests(unittest.TestCase):
         self.assertIn("::error::capture.sh exited 1", result.stdout.splitlines())
         self.assertIn("## Captures", summary)
 
-        state = ["default\tcomfortable\tdark\t40\tImage Editor: Surfaces [dialog-ImageSize]\tx.png\tcenter=#101010"]
+        state = [
+            "default\tcomfortable\tdark\t40\tImage Editor: Surfaces [dialog-ImageSize]\tx.png\tcenter=#101010",
+            "default\tcomfortable\tlight\t40\tImage Editor: Surfaces [dialog-ImageSize]\ty.png\tcenter=#F0F0F0",
+        ]
         result, argv, summary, out = self.run_captures("image editor: surfaces", manifest=state)
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
         result, argv, summary, out = self.run_captures("image editor", manifest=state)
@@ -1787,18 +1799,11 @@ class CapturesJobTests(unittest.TestCase):
             with self.subTest(refused=name):
                 self.assertTrue(self.evaluate(job_if, captures="Card", **{name: value}))
                 self.assertTrue(self.evaluate(refusal_if, captures="Card", **{name: value}))
-        bench = self.ci["jobs"]["bench"]["steps"][0]
-        self.assertTrue(self.evaluate(bench["if"], captures="Card"))
-        self.assertFalse(self.evaluate(bench["if"]))
-        self.assertIn("bench runs alone: unset windows, macos, corpus, references, aot, fuzz, scenes and captures", bench["run"])
+        # The fuzz refusal is the one that no other test pins with captures set.
         fuzz = self.ci["jobs"]["fuzz"]["steps"][0]
         self.assertTrue(self.evaluate(fuzz["env"]["COMBINED"], captures="Card"))
         self.assertFalse(self.evaluate(fuzz["env"]["COMBINED"]))
         self.assertIn("fuzz runs alone: unset windows, macos, corpus, references, bench, aot, scenes and captures", fuzz["run"])
-        scenes = self.ci["jobs"]["scenes"]["steps"][0]
-        self.assertTrue(self.evaluate(scenes["if"], captures="Card"))
-        self.assertFalse(self.evaluate(scenes["if"]))
-        self.assertIn("scenes runs alone: unset windows, macos, corpus, references, bench, fuzz, aot and captures", scenes["run"])
         self.assertFalse(self.evaluate(job_if, "push"))
         self.assertFalse(self.evaluate(job_if))
 

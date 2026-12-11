@@ -140,6 +140,44 @@ class CiCaptureTests(unittest.TestCase):
                     for name in ("a.png", "b.png"):
                         self.assertIn(os.path.join(os.path.realpath(out_dir), name), out.splitlines())
 
+    def test_showcase_listing(self):
+        rows = "launcher\tdark\tlauncher_dark.png\tcenter=#141518\r\nlauncher\tlight\tlauncher_light.png\tcenter=#F7F8FA\r\n"
+        artifact = {"manifest.tsv": rows, "launcher_dark.png": "png", "launcher_light.png": "png"}
+        f = self.fixture(artifact=artifact)
+        out_dir = os.path.join(f.dir, "out")
+        code, out, err = self.capture(f, "--out", out_dir, "--showcase")
+        self.assertEqual(0, code, out + err)
+        lines = out.splitlines()
+        self.assertIn("captured 2 page(s):", lines)
+        for mode in ("dark", "light"):
+            row = lines.index(f"  launcher/{mode}")
+            self.assertEqual(os.path.join(os.path.realpath(out_dir), f"launcher_{mode}.png"), lines[row + 1])
+
+        artifact = {**artifact, "manifest.tsv": rows + "settings\tdark\tERROR: boom\r\n"}
+        f = self.fixture("failure", artifact)
+        code, out, err = self.capture(f, "--out", os.path.join(f.dir, "out"), "--showcase")
+        self.assertEqual(1, code, out + err)
+        self.assertIn("capture errors:", out.splitlines())
+        self.assertIn("settings\tdark\tERROR: boom", out.splitlines())
+        self.assertNotIn("  settings/dark", out.splitlines())
+
+        f = self.fixture(artifact={"manifest.tsv": "launcher\tdark\tERROR: boom\r\n"})
+        code, out, err = self.capture(f, "--out", os.path.join(f.dir, "out"), "--showcase")
+        self.assertEqual(1, code, out + err)
+        self.assertIn("the showcase captured nothing", out.splitlines())
+
+    def test_a_listed_png_missing_from_the_artifact(self):
+        artifact = {k: v for k, v in CARD_ARTIFACT.items() if "light" not in k}
+        f = self.fixture(artifact=artifact)
+        out_dir = os.path.realpath(os.path.join(f.dir, "out"))
+        code, out, err = self.capture(f, "--out", out_dir, "Card")
+        self.assertEqual(1, code, out + err)
+        lines = out.splitlines()
+        self.assertIn("captured 1 page(s):", lines)
+        self.assertNotIn("  default/comfortable/light  #3  Card", lines)
+        missing = lines.index("missing from the artifact:")
+        self.assertEqual(os.path.join(out_dir, "default_comfortable_light_003_Card.png"), lines[missing + 1])
+
     def test_stale_run_file_and_branch(self):
         f = self.fixture(artifact=CARD_ARTIFACT, refuse="could not create workflow dispatch event: HTTP 422")
         out_dir = os.path.join(f.dir, "out")
