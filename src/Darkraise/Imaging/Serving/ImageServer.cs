@@ -1,3 +1,4 @@
+using System.Globalization;
 using Darkraise.Imaging.Codecs;
 using Darkraise.IO;
 
@@ -54,7 +55,7 @@ public static class ImageServer
         {
             codecs.Decode(source, decode, new DiscardingSink(), request.ExtensionHint, cancellationToken);
         }
-        catch (ImageLimitExceededException) when (lowered)
+        catch (ImageLimitExceededException refusal) when (lowered && NamesLimit(refusal.Message, share))
         {
             throw new ImageLimitExceededException(
                 $"The decoder needs more than its share of {share} bytes: the memory budget is {request.MemoryBudget} bytes and Serving reserved {reservation.Total}."
@@ -62,6 +63,27 @@ public static class ImageServer
         }
 
         throw new NotImplementedException();
+    }
+
+    // A codec names the limit it refused against ("…; the limit is N."), so a refusal that names the share is the
+    // lowered MaxDecompressedBytes; any other cap of the caller's keeps the codec's own message.
+    private static bool NamesLimit(string message, long limit)
+    {
+        string number = limit.ToString(CultureInfo.InvariantCulture);
+        for (
+            int at = message.IndexOf(number, StringComparison.Ordinal);
+            at >= 0;
+            at = message.IndexOf(number, at + 1, StringComparison.Ordinal)
+        )
+        {
+            bool digitBefore = at > 0 && char.IsAsciiDigit(message[at - 1]);
+            int end = at + number.Length;
+            bool digitAfter = end < message.Length && char.IsAsciiDigit(message[end]);
+            if (!digitBefore && !digitAfter)
+                return true;
+        }
+
+        return false;
     }
 
     private sealed class DiscardingSink : IPixelSink
