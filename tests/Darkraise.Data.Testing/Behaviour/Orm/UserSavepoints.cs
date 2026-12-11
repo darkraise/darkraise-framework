@@ -23,7 +23,7 @@ public static class UserSavepoints
             await using IDbContextTransaction transaction = await bank
                 .Database.BeginTransactionAsync(cancellation)
                 .ConfigureAwait(false);
-            Check.True(transaction.SupportsSavepoints, "a PostgreSQL transaction supports savepoints");
+            Check.True(transaction.SupportsSavepoints, "the transaction supports savepoints");
             await AddAsync(bank, "Fay", cancellation).ConfigureAwait(false);
             await transaction.CreateSavepointAsync("a", cancellation).ConfigureAwait(false);
             await AddAsync(bank, "Gus", cancellation).ConfigureAwait(false);
