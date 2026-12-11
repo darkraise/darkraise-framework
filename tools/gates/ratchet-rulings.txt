@@ -1,0 +1,9 @@
+# Owner rulings for gate 12, Ratchet held (docs/dforge/gates.md), read by tools/gates/ratchet_held.py at HEAD.
+# A rise of a native-reference total, a scene ceiling or a scene goal is covered by a line naming its subject
+# and the value it rose to. Add a line only with the owner's words quoted from the epic's register.
+#
+# One ruling per line, fields separated by a tab; lines beginning # and blank lines are ignored:
+#   native<TAB><kind><TAB><value><TAB><YYYY-MM-DD><TAB><the owner's words>
+#   ceiling<TAB><machine><TAB><set><TAB><scene><TAB><counter><TAB><value|none><TAB><YYYY-MM-DD><TAB><the owner's words>
+#   goal<TAB><machine><TAB><scene><TAB><counter><TAB><value|none><TAB><YYYY-MM-DD><TAB><the owner's words>
+# <set> is the processor string or fallback; none allows a removed ceiling or goal.
