@@ -92,6 +92,11 @@ public sealed partial class BehaviourIsolationTests
         Assert.Equal(["T.cs: CREATE TYPE"], Problems("T.cs", Method("CREATE TYPE {schema}.t AS (a int)", "drt_")));
 
         Assert.Empty(Problems("T.cs", Method("CREATE TEMP TABLE drt_items (id int)")));
+        Assert.Empty(Problems("T.cs", Scoped("CREATE FUNCTION {schema}.f() RETURNS int AS 'SELECT 1' LANGUAGE sql")));
+        Assert.Equal(
+            ["T.cs: CREATE FUNCTION"],
+            Problems("T.cs", Method("CREATE FUNCTION {schema}.f() RETURNS int AS 'SELECT 1' LANGUAGE sql", "drt_"))
+        );
         Assert.Empty(
             Problems(
                 "T.cs",
@@ -271,10 +276,11 @@ public sealed partial class BehaviourIsolationTests
     }
 
     // The method names its schema "drt_" + ..., creates it, and drops it with CASCADE in a finally block; or it takes its
-    // schema from a SchemaScope it disposes with await using, which names, creates and drops the schema that way.
+    // schema from a SchemaScope or a ServerScope it disposes with await using, which names, creates and drops the schema
+    // that way.
     private static bool DropsItsSchema(string body)
     {
-        if (ScopedSchema().IsMatch(body))
+        if (ScopedSchema().IsMatch(body) || InServerScope().IsMatch(body))
             return true;
         int @finally = body.LastIndexOf("finally", StringComparison.Ordinal);
         return body.Contains("\"drt_\"", StringComparison.Ordinal)

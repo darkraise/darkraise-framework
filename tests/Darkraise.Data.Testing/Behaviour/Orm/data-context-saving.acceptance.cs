@@ -175,5 +175,27 @@ public static class ContextSavingServerAcceptance
             "the rows after the commit: each of the successful saves once, nothing of the failed ones"
         );
     }
+
+    public static async Task a29_the_readme_sample_runs_against_the_server(DatabaseServer server, CancellationToken cancellation)
+    {
+        await using ServerScope scope = await ServerScope.OpenAsync(server, cancellation).ConfigureAwait(false);
+        await scope
+            .ExecuteAsync(
+                scope.Ddl(
+                    "CREATE TABLE \"Notes\" (\"Id\" serial PRIMARY KEY, \"Body\" text NOT NULL)",
+                    "CREATE TABLE `Notes` (`Id` int AUTO_INCREMENT PRIMARY KEY, `Body` longtext NOT NULL)"
+                ),
+                cancellation
+            )
+            .ConfigureAwait(false);
+
+        (int written, int updated, EntityState state, ReadmeSaving.Note note, ReadmeSaving.Note? found) = await ReadmeSaving
+            .SampleAsync(scope.Options<ReadmeSaving.AppDb>(), cancellation)
+            .ConfigureAwait(false);
+
+        Check.Equal((1, 1, EntityState.Modified), (written, updated, state), "the sample's results");
+        Check.True(note.Id > 0 && ReferenceEquals(note, found), "the sample's note is found by its key");
+        Check.Equal(0L, await CountAsync(scope, "Notes", cancellation).ConfigureAwait(false), "the sample's committed delete");
+    }
 }
 #endif

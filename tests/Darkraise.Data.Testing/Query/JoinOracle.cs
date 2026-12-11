@@ -1,7 +1,10 @@
-#if DATA_DRIVER_POSTGRES
+#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
-using Darkraise.Data.Testing.Behaviour.Postgres;
+#if DATA_DRIVER_MYSQL
+using Darkraise.Data.Drivers.MySql;
+#endif
+using Darkraise.Data.Testing.Behaviour.Orm;
 using Darkraise.Logging;
 using Rel = Darkraise.Data.Testing.Model.Relationships;
 
@@ -54,7 +57,7 @@ public sealed class JoinOracle : IAsyncDisposable
 {
     private static readonly DateTimeOffset Day = new(2026, 12, 1, 0, 0, 0, TimeSpan.Zero);
 
-    private JoinOracle(SchemaScope scope)
+    private JoinOracle(ServerScope scope)
     {
         Scope = scope;
         string[] names = ["Ann", "Bob", "Cid", "Dee", "Eve", "Fay", "Gus"];
@@ -160,8 +163,8 @@ public sealed class JoinOracle : IAsyncDisposable
         ];
     }
 
-    /// <summary>The schema the tables are in.</summary>
-    public SchemaScope Scope { get; }
+    /// <summary>The scope the tables are in.</summary>
+    public ServerScope Scope { get; }
 
     /// <summary>The seeded customers, with their orders, lines and profiles.</summary>
     public IReadOnlyList<Rel.Customer> Customers { get; }
@@ -187,7 +190,7 @@ public sealed class JoinOracle : IAsyncDisposable
     /// <summary>Creates the schema and the tables of the three models, and inserts every seeded row.</summary>
     public static async Task<JoinOracle> CreateAsync(DatabaseServer server, CancellationToken cancellationToken)
     {
-        var oracle = new JoinOracle(await SchemaScope.CreateAsync(server, cancellationToken).ConfigureAwait(false));
+        var oracle = new JoinOracle(await ServerScope.OpenAsync(server, cancellationToken).ConfigureAwait(false));
         try
         {
             await oracle.SeedAsync(cancellationToken).ConfigureAwait(false);
@@ -200,9 +203,9 @@ public sealed class JoinOracle : IAsyncDisposable
         return oracle;
     }
 
-    /// <summary>A new shop context over the schema, with the provider's options and a log when given.</summary>
-    public Rel.ShopContext Shop(Action<PostgresContextOptionsBuilder>? postgres = null, ISimpleLogger? log = null) =>
-        new(Options<Rel.ShopContext>(postgres, log));
+    /// <summary>A new shop context over the scope, with the provider's splitting behaviour and a log when given.</summary>
+    public Rel.ShopContext Shop(QuerySplittingBehavior? splitting = null, ISimpleLogger? log = null) =>
+        new(Options<Rel.ShopContext>(splitting, log));
 
     /// <summary>A new blog context over the schema.</summary>
     public Rel.BlogContext Blog(ISimpleLogger? log = null) => new(Options<Rel.BlogContext>(null, log));
@@ -235,13 +238,32 @@ public sealed class JoinOracle : IAsyncDisposable
 
     private DbContextOptions<TContext> Options<
         [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] TContext
-    >(Action<PostgresContextOptionsBuilder>? postgres, ISimpleLogger? log)
+    >(QuerySplittingBehavior? splitting, ISimpleLogger? log)
         where TContext : DbContext
     {
-        DbContextOptionsBuilder<TContext> builder = new DbContextOptionsBuilder<TContext>().UsePostgres(
-            Scope.Source,
-            options => postgres?.Invoke(options)
-        );
+        var builder = new DbContextOptionsBuilder<TContext>();
+#if DATA_DRIVER_POSTGRES
+        if (Scope is PostgresServerScope postgres)
+            builder.UsePostgres(
+                postgres.Schema.Source,
+                options =>
+                {
+                    if (splitting is { } behavior)
+                        options.UseQuerySplittingBehavior(behavior);
+                }
+            );
+#endif
+#if DATA_DRIVER_MYSQL
+        if (Scope is MySqlServerScope)
+            builder.UseMySql(
+                (MySqlSource)Scope.Source,
+                options =>
+                {
+                    if (splitting is { } behavior)
+                        options.UseQuerySplittingBehavior(behavior);
+                }
+            );
+#endif
         if (log is not null)
             builder.UseLogger(log);
         return builder.Options;
@@ -262,7 +284,7 @@ public sealed class JoinOracle : IAsyncDisposable
         await InsertAsync(
                 "\"Order\" (\"Id\", \"CustomerId\", \"Total\", \"PlacedOn\")",
                 Orders.Select(o =>
-                    $"{o.Id}, {o.CustomerId}, {o.Total.ToString(CultureInfo.InvariantCulture)}, {Text(o.PlacedOn.ToString("O", CultureInfo.InvariantCulture))}"
+                    $"{o.Id}, {o.CustomerId}, {o.Total.ToString(CultureInfo.InvariantCulture)}, {Text(Instant(o.PlacedOn))}"
                 ),
                 cancellation
             )
@@ -311,8 +333,15 @@ public sealed class JoinOracle : IAsyncDisposable
 
     private Task InsertAsync(string into, IEnumerable<string> rows, CancellationToken cancellation) =>
         Scope.ExecuteAsync(
-            $"INSERT INTO {Scope.Schema}.{into} VALUES {string.Join(", ", rows.Select(row => $"({row})"))}",
+            $"INSERT INTO {Scope.Ddl(into, into.Replace('"', '`'))} VALUES {string.Join(", ", rows.Select(row => $"({row})"))}",
             cancellation
+        );
+
+    // MySQL's datetime(6) takes no ISO 8601 'T' with an offset; it holds the UTC wall clock.
+    private string Instant(DateTimeOffset value) =>
+        Scope.Ddl(
+            value.ToString("O", CultureInfo.InvariantCulture),
+            value.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss.ffffff", CultureInfo.InvariantCulture)
         );
 
     private static string Text(string value) => "'" + value.Replace("'", "''", StringComparison.Ordinal) + "'";

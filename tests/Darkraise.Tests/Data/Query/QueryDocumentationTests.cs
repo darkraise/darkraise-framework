@@ -8,25 +8,26 @@ namespace Darkraise.Tests.Data.Query;
 public sealed class QueryDocumentationTests
 {
     [Fact]
-    public void Readme_queries_sample_equals_the_check() => SampleEqualsTheCheck("## Queries", "ReadmeQueries.cs", "queries");
+    public void Readme_queries_sample_equals_the_check() => SampleEqualsTheCheck("## Queries", "Orm/ReadmeQueries.cs", "queries");
 
     [Fact]
     public void Readme_grouping_sample_equals_the_check() =>
-        SampleEqualsTheCheck("### Grouping and aggregates", "ReadmeQueries.cs", "grouping");
+        SampleEqualsTheCheck("### Grouping and aggregates", "Orm/ReadmeQueries.cs", "grouping");
 
     [Fact]
     public void Readme_subqueries_sample_equals_the_check() =>
-        SampleEqualsTheCheck("### Subqueries, collections and captured queries", "ReadmeQueries.cs", "subqueries");
+        SampleEqualsTheCheck("### Subqueries, collections and captured queries", "Orm/ReadmeQueries.cs", "subqueries");
 
     [Fact]
     public void Readme_bulk_sample_equals_the_check() =>
-        SampleEqualsTheCheck("### Bulk updates and deletes", "ReadmeQueries.cs", "bulk");
+        SampleEqualsTheCheck("### Bulk updates and deletes", "Orm/ReadmeQueries.cs", "bulk");
 
     [Fact]
-    public void Readme_raw_sql_sample_equals_the_check() => SampleEqualsTheCheck("## Raw SQL", "Readme.cs", "raw-sql");
+    public void Readme_raw_sql_sample_equals_the_check() => SampleEqualsTheCheck("## Raw SQL", "Postgres/Readme.cs", "raw-sql");
 
     [Fact]
-    public void Readme_schema_sample_equals_the_check() => SampleEqualsTheCheck("## Schema creation", "Readme.cs", "schema");
+    public void Readme_schema_sample_equals_the_check() =>
+        SampleEqualsTheCheck("## Schema creation", "Postgres/Readme.cs", "schema");
 
     private static void SampleEqualsTheCheck(string heading, string file, string marker)
     {
@@ -39,7 +40,8 @@ public sealed class QueryDocumentationTests
         int close = Array.FindIndex(readme, open + 1, line => line.TrimStart().StartsWith("```", StringComparison.Ordinal));
         string[] sample = Unindent(readme[(open + 1)..close]);
 
-        string[] source = File.ReadAllLines(Path.Combine(root, "tests", "Darkraise.Data.Testing", "Behaviour", "Postgres", file));
+        // file is relative to Behaviour: Orm/ for the provider-neutral samples, Postgres/ for the PostgreSQL-only ones.
+        string[] source = File.ReadAllLines(Path.Combine(root, "tests", "Darkraise.Data.Testing", "Behaviour", file));
         int start = Array.FindIndex(source, line => line.Trim() == $"// README:{marker}");
         int end = start < 0 ? -1 : Array.FindIndex(source, start + 1, line => line.Trim() == "// README:end");
         Assert.True(start >= 0 && end > start, $"{file} has no README:{marker} ... README:end block");

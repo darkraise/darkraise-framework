@@ -1313,7 +1313,7 @@ public sealed class DataGroupingSubqueriesAcceptance
             int close = Array.FindIndex(readme, i + 1, line => line.TrimStart().StartsWith("```", StringComparison.Ordinal));
             fences.Add(Unindent(readme[(i + 1)..close]));
         }
-        string folder = Path.Combine(root, "tests", "Darkraise.Data.Testing", "Behaviour", "Postgres");
+        string folder = Path.Combine(root, "tests", "Darkraise.Data.Testing", "Behaviour", "Orm");
         foreach (string name in new[] { "grouping", "subqueries" })
         {
             string[]? body = null;

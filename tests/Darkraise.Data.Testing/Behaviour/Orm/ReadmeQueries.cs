@@ -1,8 +1,8 @@
-#if DATA_DRIVER_POSTGRES
+#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL
 using System.Globalization;
 using Darkraise.Data.ChangeTracking;
 
-namespace Darkraise.Data.Testing.Behaviour.Postgres;
+namespace Darkraise.Data.Testing.Behaviour.Orm;
 
 // The Queries section's samples of src/Darkraise/Data/README.md: QueryDocumentationTests holds each README code block
 // equal to the lines between its two markers, and a row of this class runs each sample against the server.
@@ -77,11 +77,15 @@ public static class ReadmeQueries
 
     public static async Task Query_sample(DatabaseServer server, CancellationToken cancellation)
     {
-        await using SchemaScope scope = await SchemaScope.CreateAsync(server, cancellation).ConfigureAwait(false);
+        await using ServerScope scope = await ServerScope.OpenAsync(server, cancellation).ConfigureAwait(false);
         await scope
             .ExecuteAsync(
-                $"CREATE TABLE {scope.Schema}.\"Books\" (\"Id\" serial PRIMARY KEY, \"Title\" text NOT NULL, "
-                    + "\"Year\" integer NOT NULL, \"Price\" numeric(12,2))",
+                scope.Ddl(
+                    "CREATE TABLE \"Books\" (\"Id\" serial PRIMARY KEY, \"Title\" text NOT NULL, "
+                        + "\"Year\" integer NOT NULL, \"Price\" numeric(12,2))",
+                    "CREATE TABLE `Books` (`Id` int AUTO_INCREMENT PRIMARY KEY, `Title` longtext NOT NULL, "
+                        + "`Year` int NOT NULL, `Price` decimal(12,2))"
+                ),
                 cancellation
             )
             .ConfigureAwait(false);
@@ -315,7 +319,7 @@ public static class ReadmeQueries
 
     public static async Task Grouping(DatabaseServer server, CancellationToken cancellation)
     {
-        await using SchemaScope scope = await SchemaScope.CreateAsync(server, cancellation).ConfigureAwait(false);
+        await using ServerScope scope = await ServerScope.OpenAsync(server, cancellation).ConfigureAwait(false);
         DbContextOptions<Sales> options = scope.Options<Sales>();
         await using (var db = new Sales(options))
             await db.Database.EnsureCreatedAsync(cancellation).ConfigureAwait(false);
@@ -340,7 +344,7 @@ public static class ReadmeQueries
 
     public static async Task Subqueries(DatabaseServer server, CancellationToken cancellation)
     {
-        await using SchemaScope scope = await SchemaScope.CreateAsync(server, cancellation).ConfigureAwait(false);
+        await using ServerScope scope = await ServerScope.OpenAsync(server, cancellation).ConfigureAwait(false);
         DbContextOptions<Shelf> options = scope.Options<Shelf>();
         await using (var db = new Shelf(options))
             await db.Database.EnsureCreatedAsync(cancellation).ConfigureAwait(false);
@@ -361,7 +365,7 @@ public static class ReadmeQueries
 
     public static async Task Bulk(DatabaseServer server, CancellationToken cancellation)
     {
-        await using SchemaScope scope = await SchemaScope.CreateAsync(server, cancellation).ConfigureAwait(false);
+        await using ServerScope scope = await ServerScope.OpenAsync(server, cancellation).ConfigureAwait(false);
         DbContextOptions<Desk> options = scope.Options<Desk>();
         await using (var db = new Desk(options))
             await db.Database.EnsureCreatedAsync(cancellation).ConfigureAwait(false);

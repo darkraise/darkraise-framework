@@ -1,12 +1,12 @@
-#if DATA_DRIVER_POSTGRES
-using Darkraise.Data.Testing.Behaviour.Postgres;
+#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL
+using Darkraise.Data.Testing.Behaviour.Orm;
 using Darkraise.Logging;
 using Led = Darkraise.Data.Testing.Model.Grouping;
 
 namespace Darkraise.Data.Testing.Query;
 
 /// <summary>
-/// A schema holding the ledger model's tables and the view <c>OrderView</c>, seeded through a context with the same rows
+/// A server scope holding the ledger model's tables and the view <c>OrderView</c>, seeded through a context with the same rows
 /// this oracle holds in memory with their navigations set, for the grouping, set operation and subquery rows to compare
 /// with LINQ to Objects. The rows hold a customer with no order, one with exactly one and one with four; orders with no
 /// customer; duplicate and NULL notes; a total held twice by one customer; instants 30 minutes either side of a UTC
@@ -15,9 +15,11 @@ namespace Darkraise.Data.Testing.Query;
 /// </summary>
 public sealed class LedgerOracle : IAsyncDisposable
 {
+#if DATA_DRIVER_POSTGRES
     private const string OfflineConnection = "Host=localhost;Username=none;Database=none";
+#endif
 
-    private LedgerOracle(SchemaScope scope)
+    private LedgerOracle(ServerScope scope)
     {
         Scope = scope;
         Customers =
@@ -60,6 +62,8 @@ public sealed class LedgerOracle : IAsyncDisposable
             (4, null, 60m, Utc(2026, 3, 10, 12, 0), Led.OrderStatus.Paid, "late"),
             (4, 1, 45m, Utc(2026, 3, 11, 23, 59).AddTicks(599_999_990), Led.OrderStatus.Void, null),
         ];
+        // A MySQL datetime(6) column holds UTC (decision 6): the wall clock goes in as the same value of Kind Utc.
+        DateTimeKind wallClockKind = scope.Provider == "mysql" ? DateTimeKind.Utc : DateTimeKind.Unspecified;
         Orders =
         [
             .. orders.Select(
@@ -73,7 +77,7 @@ public sealed class LedgerOracle : IAsyncDisposable
                         Backup = o.Backup is { } b ? Customers[b - 1] : null,
                         Total = o.Total,
                         PlacedOn = o.PlacedOn,
-                        LocalStamp = DateTime.SpecifyKind(o.PlacedOn.AddHours(7), DateTimeKind.Unspecified),
+                        LocalStamp = DateTime.SpecifyKind(o.PlacedOn.AddHours(7), wallClockKind),
                         Stamped = new DateTimeOffset(o.PlacedOn),
                         Day = DateOnly.FromDateTime(o.PlacedOn),
                         At = TimeOnly.FromDateTime(o.PlacedOn),
@@ -116,8 +120,8 @@ public sealed class LedgerOracle : IAsyncDisposable
             line.Order.Lines.Add(line);
     }
 
-    /// <summary>The schema the tables are in.</summary>
-    public SchemaScope Scope { get; }
+    /// <summary>The scope the tables are in.</summary>
+    public ServerScope Scope { get; }
 
     /// <summary>The seeded customers, with their orders.</summary>
     public IReadOnlyList<Led.Customer> Customers { get; }
@@ -128,10 +132,10 @@ public sealed class LedgerOracle : IAsyncDisposable
     /// <summary>The seeded lines, with their orders.</summary>
     public IReadOnlyList<Led.Line> Lines { get; }
 
-    /// <summary>Creates the schema, its tables and the view, and saves every seeded row.</summary>
+    /// <summary>Creates the scope, its tables and the view, and saves every seeded row.</summary>
     public static async Task<LedgerOracle> CreateAsync(DatabaseServer server, CancellationToken cancellationToken)
     {
-        var oracle = new LedgerOracle(await SchemaScope.CreateAsync(server, cancellationToken).ConfigureAwait(false));
+        var oracle = new LedgerOracle(await ServerScope.OpenAsync(server, cancellationToken).ConfigureAwait(false));
         try
         {
             await oracle.SeedAsync(cancellationToken).ConfigureAwait(false);
@@ -144,20 +148,21 @@ public sealed class LedgerOracle : IAsyncDisposable
         return oracle;
     }
 
-    /// <summary>A new ledger context over the schema, with a log when given.</summary>
-    public Led.LedgerContext Ledger(ISimpleLogger? log = null)
-    {
-        DbContextOptionsBuilder<Led.LedgerContext> builder = new DbContextOptionsBuilder<Led.LedgerContext>().UsePostgres(
-            Scope.Source
+    /// <summary>A new ledger context over the scope, with a log when given.</summary>
+    public Led.LedgerContext Ledger(ISimpleLogger? log = null) =>
+        new(
+            Scope.Options<Led.LedgerContext>(builder =>
+            {
+                if (log is not null)
+                    builder.UseLogger(log);
+            })
         );
-        if (log is not null)
-            builder.UseLogger(log);
-        return new(builder.Options);
-    }
 
-    /// <summary>A ledger context that never connects, for the golden tests.</summary>
+#if DATA_DRIVER_POSTGRES
+    /// <summary>A PostgreSQL ledger context that never connects, for the golden tests.</summary>
     public static Led.LedgerContext Offline() =>
         new(new DbContextOptionsBuilder<Led.LedgerContext>().UsePostgres(OfflineConnection).Options);
+#endif
 
     /// <summary>The same elements, each as many times, in any order.</summary>
     public static void SameRows<T>(IEnumerable<T> expected, IEnumerable<T> actual, string what) =>
@@ -184,7 +189,10 @@ public sealed class LedgerOracle : IAsyncDisposable
         }
         await Scope
             .ExecuteAsync(
-                $"CREATE VIEW {Scope.Schema}.\"OrderView\" AS SELECT \"Id\", \"Total\" FROM {Scope.Schema}.\"Order\"",
+                Scope.Ddl(
+                    "CREATE VIEW \"OrderView\" AS SELECT \"Id\", \"Total\" FROM \"Order\"",
+                    "CREATE VIEW `OrderView` AS SELECT `Id`, `Total` FROM `Order`"
+                ),
                 cancellation
             )
             .ConfigureAwait(false);

@@ -709,7 +709,7 @@ public static class ContextSavingServerAcceptance
             typeof(ContextTransactions),
             typeof(Orm.SavingFailures),
             typeof(Orm.ContextTransactions),
-            typeof(ReadmeSaving),
+            typeof(Orm.ReadmeSaving),
         ];
         BehaviourTest[] tests =
         [
@@ -722,31 +722,6 @@ public static class ContextSavingServerAcceptance
                 await test.Run(server, cancellation).ConfigureAwait(false);
             Check.Equal(before, await SchemasAsync().ConfigureAwait(false), $"the schemas left after run {run + 1}");
         }
-    }
-
-    // ---------------------------------------------------------------- A29
-
-    public static async Task a29_the_readme_sample_runs_against_the_server(DatabaseServer server, CancellationToken cancellation)
-    {
-        await using SchemaScope scope = await SchemaScope.CreateAsync(server, cancellation).ConfigureAwait(false);
-        await Sql(
-                scope,
-                $"CREATE TABLE {scope.Schema}.\"Notes\" (\"Id\" serial PRIMARY KEY, \"Body\" text NOT NULL)",
-                cancellation
-            )
-            .ConfigureAwait(false);
-
-        (int written, int updated, EntityState state, ReadmeSaving.Note note, ReadmeSaving.Note? found) = await ReadmeSaving
-            .SampleAsync(scope.Options<ReadmeSaving.AppDb>(), cancellation)
-            .ConfigureAwait(false);
-
-        Check.Equal((1, 1, EntityState.Modified), (written, updated, state), "the sample's results");
-        Check.True(note.Id > 0 && ReferenceEquals(note, found), "the sample's note is found by its key");
-        Check.Equal(
-            0L,
-            await CountAsync(scope, "Notes", null, cancellation).ConfigureAwait(false),
-            "the sample's committed delete"
-        );
     }
 
     // ---------------------------------------------------------------- A35

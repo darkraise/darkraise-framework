@@ -1,12 +1,15 @@
-#if DATA_DRIVER_POSTGRES
+#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL
 using Darkraise.Data.Drivers;
+using Darkraise.Data.Testing.Behaviour.Orm;
+#if DATA_DRIVER_POSTGRES
 using Darkraise.Data.Testing.Behaviour.Postgres;
+#endif
 using Concurrency = Darkraise.Data.Testing.Model.Concurrency;
 
 namespace Darkraise.Data.Testing.Query;
 
 /// <summary>
-/// A schema holding the bank model's tables and the view <c>AccountView</c>, seeded through a context with the same rows
+/// A server scope holding the bank model's tables and the view <c>AccountView</c>, seeded through a context with the same rows
 /// this oracle holds in memory with their navigations set, for the concurrency, property-value, savepoint and bulk rows.
 /// The rows hold two branches with different rates; accounts with and without a branch, with and without entries, in each
 /// status, with NULL and non-NULL notes, three of them in one branch; entries on both sides of <see cref="CutOff"/>;
@@ -14,7 +17,7 @@ namespace Darkraise.Data.Testing.Query;
 /// </summary>
 public sealed class BankOracle : IAsyncDisposable
 {
-    private BankOracle(SchemaScope scope)
+    private BankOracle(ServerScope scope)
     {
         Scope = scope;
         Branches =
@@ -127,9 +130,13 @@ public sealed class BankOracle : IAsyncDisposable
     /// <summary>The instant the entries are seeded on both sides of.</summary>
     public static DateTime CutOff { get; } = Utc(2026, 4, 1);
 
-    /// <summary>The schema the tables are in.</summary>
-    public SchemaScope Scope { get; }
+    /// <summary>The scope the tables are in.</summary>
+    public ServerScope Scope { get; }
 
+#if DATA_DRIVER_POSTGRES
+    /// <summary>The PostgreSQL schema behind the scope, for rows that stay PostgreSQL's alone.</summary>
+    public SchemaScope PostgresScope => ((PostgresServerScope)Scope).Schema;
+#endif
     /// <summary>The seeded branches, with their accounts.</summary>
     public IReadOnlyList<Concurrency.Branch> Branches { get; }
 
@@ -148,10 +155,10 @@ public sealed class BankOracle : IAsyncDisposable
     /// <summary>The seeded audit lines, inserted with SQL because a keyless type is never saved.</summary>
     public IReadOnlyList<Concurrency.AuditLine> AuditLines { get; }
 
-    /// <summary>Creates the schema, its tables and the view, and saves every seeded row.</summary>
+    /// <summary>Creates the scope, its tables and the view, and saves every seeded row.</summary>
     public static async Task<BankOracle> CreateAsync(DatabaseServer server, CancellationToken cancellationToken)
     {
-        var oracle = new BankOracle(await SchemaScope.CreateAsync(server, cancellationToken).ConfigureAwait(false));
+        var oracle = new BankOracle(await ServerScope.OpenAsync(server, cancellationToken).ConfigureAwait(false));
         try
         {
             await oracle.SeedAsync(cancellationToken).ConfigureAwait(false);
@@ -164,15 +171,24 @@ public sealed class BankOracle : IAsyncDisposable
         return oracle;
     }
 
-    /// <summary>A new bank context over the schema; <paramref name="chained"/> false sends a round trip per save level.</summary>
-    public Concurrency.BankContext Bank(bool chained = true) =>
-        new(
-            new DbContextOptionsBuilder<Concurrency.BankContext>()
-                .UsePostgres(Scope.Source, postgres => postgres.UseChainedSaves(chained))
-                .Options
-        );
+    /// <summary>
+    /// A new bank context over the scope; on PostgreSQL <paramref name="chained"/> false sends a round trip per save
+    /// level, and MySQL, which never chains, ignores it.
+    /// </summary>
+    public Concurrency.BankContext Bank(bool chained = true)
+    {
+#if DATA_DRIVER_POSTGRES
+        if (Scope is PostgresServerScope postgres)
+            return new(
+                new DbContextOptionsBuilder<Concurrency.BankContext>()
+                    .UsePostgres(postgres.Schema.Source, options => options.UseChainedSaves(chained))
+                    .Options
+            );
+#endif
+        return new(Scope.Options<Concurrency.BankContext>());
+    }
 
-    /// <summary>A second driver connection on the schema, for a row that needs two sessions.</summary>
+    /// <summary>A second driver connection on the scope, for a row that needs two sessions.</summary>
     public ValueTask<DatabaseConnection> Connection(CancellationToken cancellationToken) =>
         Scope.Source.OpenConnectionAsync(cancellationToken);
 
@@ -231,13 +247,19 @@ public sealed class BankOracle : IAsyncDisposable
         }
         await Scope
             .ExecuteAsync(
-                $"INSERT INTO {Scope.Schema}.\"AuditLines\" (\"Text\", \"Level\") VALUES ('open', 1), ('move', 2), ('close', 3)",
+                Scope.Ddl(
+                    "INSERT INTO \"AuditLines\" (\"Text\", \"Level\") VALUES ('open', 1), ('move', 2), ('close', 3)",
+                    "INSERT INTO `AuditLines` (`Text`, `Level`) VALUES ('open', 1), ('move', 2), ('close', 3)"
+                ),
                 cancellation
             )
             .ConfigureAwait(false);
         await Scope
             .ExecuteAsync(
-                $"CREATE VIEW {Scope.Schema}.\"AccountView\" AS SELECT \"Id\", \"Balance\" FROM {Scope.Schema}.\"Accounts\"",
+                Scope.Ddl(
+                    "CREATE VIEW \"AccountView\" AS SELECT \"Id\", \"Balance\" FROM \"Accounts\"",
+                    "CREATE VIEW `AccountView` AS SELECT `Id`, `Balance` FROM `Accounts`"
+                ),
                 cancellation
             )
             .ConfigureAwait(false);

@@ -1,4 +1,4 @@
-#if DATA_DRIVER_POSTGRES
+#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL
 #pragma warning disable CA1304, CA1311 // the translated side calls the culture member the module maps
 using System.Globalization;
 using Darkraise.Data.Drivers;
@@ -7,7 +7,7 @@ using Darkraise.Logging;
 using Led = Darkraise.Data.Testing.Model.Grouping;
 using Rel = Darkraise.Data.Testing.Model.Relationships;
 
-namespace Darkraise.Data.Testing.Behaviour.Postgres;
+namespace Darkraise.Data.Testing.Behaviour.Orm;
 
 // Paged SelectMany inners, collections and one element in a projection, operators after such a Select and per-group
 // elements over the ledger model's seeded rows (LedgerOracle) and the blog's posts and tags (JoinOracle), each compared
@@ -19,9 +19,10 @@ public static class CollectionQueries
     private const string SideBySide =
         "The query projects the collections Orders, Totals side by side, which multiplies rows; load one collection per query.";
 
-    // The warning is claimed once per text in the process, so the rows of two servers take turns and the first logs it.
+    // The warning is claimed once per text in the process and each provider's model has texts of its own, so the rows of
+    // one provider's servers take turns and the first logs it.
     private static readonly SemaphoreSlim WarningTurn = new(1, 1);
-    private static bool warned;
+    private static readonly HashSet<string> Warned = [];
 
     // A16: the numbered join of a paged inner, over a navigation and a skip navigation.
     public static async Task Query_collections_PagedSelectMany(DatabaseServer server, CancellationToken cancellation)
@@ -101,6 +102,7 @@ public static class CollectionQueries
         await WarningTurn.WaitAsync(cancellation).ConfigureAwait(false);
         try
         {
+            bool warned = Warned.Contains(oracle.Scope.Provider);
             int before = log.Statements;
             List<NameOrdersTotals> listed = await projected.ToListAsync(cancellation).ConfigureAwait(false);
             Check.Equal(before + 1, log.Statements, "the two collections are read in one statement");
@@ -113,7 +115,7 @@ public static class CollectionQueries
             )
                 streamed.Add(result);
             Check.Equal(warned ? 0 : 2, log.Warnings(SideBySide), "the side-by-side Warning once more for the stream");
-            warned = true;
+            Warned.Add(oracle.Scope.Provider);
 
             LedgerOracle.SameOrder(expected, listed.Select(ProjectedText), "one result per customer in name order");
             LedgerOracle.SameOrder(expected, again.Select(ProjectedText), "the same results the second time");

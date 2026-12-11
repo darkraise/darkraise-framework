@@ -1,6 +1,8 @@
 #if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL
 using System.Globalization;
+using Darkraise.Data.Testing.Query;
 using static Darkraise.Data.Testing.Behaviour.Orm.SavingFailures;
+using Bank = Darkraise.Data.Testing.Model.Concurrency;
 
 namespace Darkraise.Data.Testing.Behaviour.Orm;
 
@@ -224,6 +226,493 @@ public static class BulkStatements
 
         static string? Text(object? value) => Convert.ToString(value, CultureInfo.InvariantCulture);
     }
+
+    public static async Task Direct_forms(DatabaseServer server, CancellationToken cancellation)
+    {
+        await using BankOracle oracle = await BankOracle.CreateAsync(server, cancellation).ConfigureAwait(false);
+        Bank.AccountStatus open = Bank.AccountStatus.Open;
+        decimal rate = 1.5m;
+        string note = "bulk";
+
+        await UpdatedAsync(
+                oracle,
+                "an update under a filter",
+                bank =>
+                    bank.Accounts.Where(a => a.Status == open)
+                        .ExecuteUpdateAsync(
+                            set => set.SetProperty(a => a.Balance, a => a.Balance * rate).SetProperty(a => a.Note, note),
+                            cancellation
+                        ),
+                oracle.Accounts.Where(a => a.Status == open),
+                (a, row) => row with { Balance = a.Balance * rate, Note = note },
+                cancellation
+            )
+            .ConfigureAwait(false);
+        await UpdatedAsync(
+                oracle,
+                "an update with no filter",
+                bank =>
+                    bank.Accounts.ExecuteUpdateAsync(
+                        set => set.SetProperty(a => a.Balance, a => a.Balance * rate).SetProperty(a => a.Note, note),
+                        cancellation
+                    ),
+                oracle.Accounts,
+                (a, row) => row with { Balance = a.Balance * rate, Note = note },
+                cancellation
+            )
+            .ConfigureAwait(false);
+        decimal none = -1m;
+        await UpdatedAsync(
+                oracle,
+                "an update that matches no row",
+                bank =>
+                    bank.Accounts.Where(a => a.Balance < none)
+                        .ExecuteUpdateAsync(set => set.SetProperty(a => a.Note, note), cancellation),
+                oracle.Accounts.Where(a => a.Balance < none),
+                (_, row) => row with { Note = note },
+                cancellation
+            )
+            .ConfigureAwait(false);
+
+        DateTime cutOff = BankOracle.CutOff;
+        await EntriesDeletedAsync(
+                oracle,
+                "a delete under a filter",
+                bank => bank.Entries.Where(e => e.At < cutOff).ExecuteDeleteAsync(cancellation),
+                oracle.Entries.Where(e => e.At < cutOff),
+                cancellation
+            )
+            .ConfigureAwait(false);
+        await EntriesDeletedAsync(
+                oracle,
+                "a delete with no filter",
+                bank => bank.Entries.ExecuteDeleteAsync(cancellation),
+                oracle.Entries,
+                cancellation
+            )
+            .ConfigureAwait(false);
+        decimal huge = 1_000_000m;
+        await EntriesDeletedAsync(
+                oracle,
+                "a delete that matches no row",
+                bank => bank.Entries.Where(e => e.Amount > huge).ExecuteDeleteAsync(cancellation),
+                oracle.Entries.Where(e => e.Amount > huge),
+                cancellation
+            )
+            .ConfigureAwait(false);
+
+        decimal x = 60m;
+        Check.True(
+            oracle.Accounts.Any(a => a.Entries.Count == 0) && oracle.Accounts.Any(a => a.Entries.Any(e => e.Amount <= x)),
+            "the seed holds accounts with no entry and with only small entries"
+        );
+        await UpdatedAsync(
+                oracle,
+                "an update under a collection subquery",
+                bank =>
+                    bank.Accounts.Where(a => a.Entries.Any(e => e.Amount > x))
+                        .ExecuteUpdateAsync(set => set.SetProperty(a => a.Note, note), cancellation),
+                oracle.Accounts.Where(a => a.Entries.Any(e => e.Amount > x)),
+                (_, row) => row with { Note = note },
+                cancellation
+            )
+            .ConfigureAwait(false);
+        decimal bonus = 1m;
+        await UpdatedAsync(
+                oracle,
+                "a set value that sums a collection",
+                bank =>
+                    bank.Accounts.ExecuteUpdateAsync(
+                        set => set.SetProperty(a => a.Balance, a => a.Entries.Sum(e => e.Amount) + bonus),
+                        cancellation
+                    ),
+                oracle.Accounts,
+                (a, row) => row with { Balance = a.Entries.Sum(e => e.Amount) + bonus },
+                cancellation
+            )
+            .ConfigureAwait(false);
+        await UpdatedAsync(
+                oracle,
+                "a sum as the set value under a collection subquery",
+                bank =>
+                    bank.Accounts.Where(a => !a.Entries.Any(e => e.Amount > x))
+                        .ExecuteUpdateAsync(
+                            set => set.SetProperty(a => a.Balance, a => a.Balance + a.Entries.Sum(e => e.Amount)),
+                            cancellation
+                        ),
+                oracle.Accounts.Where(a => !a.Entries.Any(e => e.Amount > x)),
+                (a, row) => row with { Balance = a.Balance + a.Entries.Sum(e => e.Amount) },
+                cancellation
+            )
+            .ConfigureAwait(false);
+        await DeletedAsync(
+                oracle,
+                "a delete under a collection subquery",
+                bank => bank.Accounts.Where(a => a.Entries.Any(e => e.Amount > x)).ExecuteDeleteAsync(cancellation),
+                oracle.Accounts.Where(a => a.Entries.Any(e => e.Amount > x)),
+                cancellation
+            )
+            .ConfigureAwait(false);
+
+        string region = "west";
+        Bank.AccountStatus frozen = Bank.AccountStatus.Frozen;
+        await UpdatedAsync(
+                oracle,
+                "a shadow property as the target",
+                bank =>
+                    bank.Accounts.Where(a => a.Status != frozen)
+                        .ExecuteUpdateAsync(set => set.SetProperty(a => EF.Property<string?>(a, "Region"), region), cancellation),
+                oracle.Accounts.Where(a => a.Status != frozen),
+                (_, row) => row with { Region = region },
+                cancellation
+            )
+            .ConfigureAwait(false);
+        await UpdatedAsync(
+                oracle,
+                "a shadow property read by a set value",
+                async bank =>
+                {
+                    await bank
+                        .Accounts.Where(a => a.Status != frozen)
+                        .ExecuteUpdateAsync(set => set.SetProperty(a => EF.Property<string?>(a, "Region"), region), cancellation)
+                        .ConfigureAwait(false);
+                    return await bank
+                        .Accounts.Where(a => EF.Property<string?>(a, "Region") == region)
+                        .ExecuteUpdateAsync(
+                            set =>
+                                set.SetProperty(a => a.Note, a => EF.Property<string?>(a, "Region"))
+                                    .SetProperty(a => EF.Property<string?>(a, "Region"), a => a.Owner),
+                            cancellation
+                        )
+                        .ConfigureAwait(false);
+                },
+                oracle.Accounts.Where(a => a.Status != frozen),
+                (a, row) => row with { Note = region, Region = a.Owner },
+                cancellation
+            )
+            .ConfigureAwait(false);
+        Bank.AccountStatus closed = Bank.AccountStatus.Closed;
+        await UpdatedAsync(
+                oracle,
+                "an enum as the set value",
+                bank =>
+                    bank.Accounts.Where(a => a.Status == open)
+                        .ExecuteUpdateAsync(set => set.SetProperty(a => a.Status, closed), cancellation),
+                oracle.Accounts.Where(a => a.Status == open),
+                (_, row) => row with { Status = closed },
+                cancellation
+            )
+            .ConfigureAwait(false);
+        await UpdatedAsync(
+                oracle,
+                "an enum computed from the row",
+                bank =>
+                    bank.Accounts.ExecuteUpdateAsync(
+                        set => set.SetProperty(a => a.Status, a => a.Status == open ? frozen : a.Status),
+                        cancellation
+                    ),
+                oracle.Accounts,
+                (a, row) => row with { Status = a.Status == open ? frozen : a.Status },
+                cancellation
+            )
+            .ConfigureAwait(false);
+        Check.True(
+            oracle.Accounts.Any(a => a.Note is not null) && oracle.Accounts.Any(a => a.Note is null),
+            "the seed holds NULL and non-NULL notes"
+        );
+        await UpdatedAsync(
+                oracle,
+                "a nullable property set to null",
+                bank => bank.Accounts.ExecuteUpdateAsync(set => set.SetProperty(a => a.Note, (string?)null), cancellation),
+                oracle.Accounts,
+                (_, row) => row with { Note = null },
+                cancellation
+            )
+            .ConfigureAwait(false);
+        await UpdatedAsync(
+                oracle,
+                "a nullable foreign key set to null under a filter on NULL",
+                bank =>
+                    bank.Accounts.Where(a => a.Note == null)
+                        .ExecuteUpdateAsync(set => set.SetProperty(a => a.BranchId, (int?)null), cancellation),
+                oracle.Accounts.Where(a => a.Note == null),
+                (_, row) => row with { BranchId = null },
+                cancellation
+            )
+            .ConfigureAwait(false);
+
+        Bank.Account free = oracle.Accounts.Last(a => a.Entries.Count == 0);
+        int id = free.Id;
+        int moved = oracle.Accounts.Max(a => a.Id) + 45;
+        await UpdatedAsync(
+                oracle,
+                "a key property set to a new value",
+                bank =>
+                    bank.Accounts.Where(a => a.Id == id)
+                        .ExecuteUpdateAsync(set => set.SetProperty(a => a.Id, moved), cancellation),
+                oracle.Accounts.Where(a => a.Id == id),
+                (_, row) => row with { Id = moved },
+                cancellation
+            )
+            .ConfigureAwait(false);
+        int step = 100;
+        await UpdatedAsync(
+                oracle,
+                "a key property computed from the row",
+                bank =>
+                    bank.Accounts.Where(a => !a.Entries.Any())
+                        .ExecuteUpdateAsync(set => set.SetProperty(a => a.Id, a => a.Id + step), cancellation),
+                oracle.Accounts.Where(a => a.Entries.Count == 0),
+                (a, row) => row with { Id = a.Id + step },
+                cancellation
+            )
+            .ConfigureAwait(false);
+    }
+
+    public static async Task Include_and_keyless(DatabaseServer server, CancellationToken cancellation)
+    {
+        await using BankOracle oracle = await BankOracle.CreateAsync(server, cancellation).ConfigureAwait(false);
+        decimal ceiling = 50m;
+        decimal x = 60m;
+        IEnumerable<Bank.Account> small = oracle.Accounts.Where(a => a.Balance < ceiling);
+        Check.True(small.Any() && small.All(a => a.Entries.Count == 0), "the accounts the deletes select hold no entries");
+
+        await DeletedAsync(
+                oracle,
+                "a delete over a source with an Include",
+                bank => bank.Accounts.Include(a => a.Entries).Where(a => a.Balance < ceiling).ExecuteDeleteAsync(cancellation),
+                small,
+                cancellation
+            )
+            .ConfigureAwait(false);
+        await DeletedAsync(
+                oracle,
+                "a delete over a source with a filtered Include",
+                bank =>
+                    bank.Accounts.Include(a => a.Entries.Where(e => e.Amount > x))
+                        .Where(a => a.Balance < ceiling)
+                        .ExecuteDeleteAsync(cancellation),
+                small,
+                cancellation
+            )
+            .ConfigureAwait(false);
+        await DeletedAsync(
+                oracle,
+                "a delete over a source with two Includes",
+                bank =>
+                    bank.Accounts.Include(a => a.Branch)
+                        .Include(a => a.Entries)
+                        .Where(a => a.Balance < ceiling)
+                        .ExecuteDeleteAsync(cancellation),
+                small,
+                cancellation
+            )
+            .ConfigureAwait(false);
+        string note = "seen";
+        await UpdatedAsync(
+                oracle,
+                "an update over a source with an Include",
+                bank =>
+                    bank.Accounts.Include(a => a.Entries)
+                        .Where(a => a.Balance < ceiling)
+                        .ExecuteUpdateAsync(set => set.SetProperty(a => a.Note, note), cancellation),
+                small,
+                (_, row) => row with { Note = note },
+                cancellation
+            )
+            .ConfigureAwait(false);
+
+        int level = 1;
+        string suffix = "!";
+        await AuditLinesAsync(
+                oracle,
+                "an update of the keyless type under a filter",
+                bank =>
+                    bank.AuditLines.Where(l => l.Level > level)
+                        .ExecuteUpdateAsync(
+                            set =>
+                                set.SetProperty(l => l.Text, l => l.Text + suffix).SetProperty(l => l.Level, l => l.Level * 10),
+                            cancellation
+                        ),
+                oracle.AuditLines.Where(l => l.Level > level),
+                l => new AuditRow(l.Text + suffix, l.Level * 10),
+                cancellation
+            )
+            .ConfigureAwait(false);
+        await AuditLinesAsync(
+                oracle,
+                "an update of the keyless type with no filter",
+                bank => bank.AuditLines.ExecuteUpdateAsync(set => set.SetProperty(l => l.Text, suffix), cancellation),
+                oracle.AuditLines,
+                l => new AuditRow(suffix, l.Level),
+                cancellation
+            )
+            .ConfigureAwait(false);
+        await AuditLinesAsync(
+                oracle,
+                "a delete of the keyless type under a filter",
+                bank => bank.AuditLines.Where(l => l.Level > level).ExecuteDeleteAsync(cancellation),
+                oracle.AuditLines.Where(l => l.Level > level),
+                null,
+                cancellation
+            )
+            .ConfigureAwait(false);
+        await AuditLinesAsync(
+                oracle,
+                "a delete of the keyless type with no filter",
+                bank => bank.AuditLines.ExecuteDeleteAsync(cancellation),
+                oracle.AuditLines,
+                null,
+                cancellation
+            )
+            .ConfigureAwait(false);
+    }
+
+    // An update of accounts: the rows `hit` selects in memory take `change`, every other row and every entry stays.
+    private static Task UpdatedAsync(
+        BankOracle oracle,
+        string what,
+        Func<Bank.BankContext, Task<int>> statement,
+        IEnumerable<Bank.Account> hit,
+        Func<Bank.Account, AccountRow, AccountRow> change,
+        CancellationToken cancellation
+    )
+    {
+        HashSet<Bank.Account> touched = [.. hit];
+        return RunAsync(
+            oracle,
+            what,
+            statement,
+            touched.Count,
+            oracle.Accounts.Select(a => touched.Contains(a) ? change(a, AccountRow.Of(a)) : AccountRow.Of(a)),
+            oracle.Entries.Select(EntryRow.Of),
+            cancellation
+        );
+    }
+
+    // A delete of accounts: the rows `hit` selects in memory go, and their entries with them (the foreign key cascades).
+    private static Task DeletedAsync(
+        BankOracle oracle,
+        string what,
+        Func<Bank.BankContext, Task<int>> statement,
+        IEnumerable<Bank.Account> hit,
+        CancellationToken cancellation
+    )
+    {
+        HashSet<Bank.Account> touched = [.. hit];
+        return RunAsync(
+            oracle,
+            what,
+            statement,
+            touched.Count,
+            oracle.Accounts.Where(a => !touched.Contains(a)).Select(a => AccountRow.Of(a)),
+            oracle.Entries.Where(e => !touched.Contains(e.Account)).Select(EntryRow.Of),
+            cancellation
+        );
+    }
+
+    private static Task EntriesDeletedAsync(
+        BankOracle oracle,
+        string what,
+        Func<Bank.BankContext, Task<int>> statement,
+        IEnumerable<Bank.Entry> hit,
+        CancellationToken cancellation
+    )
+    {
+        HashSet<Bank.Entry> touched = [.. hit];
+        return RunAsync(
+            oracle,
+            what,
+            statement,
+            touched.Count,
+            oracle.Accounts.Select(a => AccountRow.Of(a)),
+            oracle.Entries.Where(e => !touched.Contains(e)).Select(EntryRow.Of),
+            cancellation
+        );
+    }
+
+    private static async Task RunAsync(
+        BankOracle oracle,
+        string what,
+        Func<Bank.BankContext, Task<int>> statement,
+        int count,
+        IEnumerable<AccountRow> accounts,
+        IEnumerable<EntryRow> entries,
+        CancellationToken cancellation
+    )
+    {
+        await using Bank.BankContext bank = oracle.Bank();
+        await using IDbContextTransaction transaction = await bank
+            .Database.BeginTransactionAsync(cancellation)
+            .ConfigureAwait(false);
+        Check.Equal(count, await statement(bank).ConfigureAwait(false), $"{what}: the returned count");
+        // Two queries in key order: a projection into a new object is not available under NativeAOT trimming.
+        List<Bank.Account> read = await bank
+            .Accounts.AsNoTracking()
+            .OrderBy(a => a.Id)
+            .ToListAsync(cancellation)
+            .ConfigureAwait(false);
+        List<string?> regions = await bank
+            .Accounts.OrderBy(a => a.Id)
+            .Select(a => EF.Property<string?>(a, "Region"))
+            .ToListAsync(cancellation)
+            .ConfigureAwait(false);
+        BankOracle.SameRows(
+            accounts,
+            read.Zip(regions, (a, region) => AccountRow.Of(a) with { Region = region }),
+            $"{what}: the accounts"
+        );
+        List<Bank.Entry> kept = await bank.Entries.AsNoTracking().ToListAsync(cancellation).ConfigureAwait(false);
+        BankOracle.SameRows(entries, kept.Select(EntryRow.Of), $"{what}: the entries");
+        await transaction.RollbackAsync(cancellation).ConfigureAwait(false);
+    }
+
+    // `change` null deletes the audit lines `hit` selects.
+    private static async Task AuditLinesAsync(
+        BankOracle oracle,
+        string what,
+        Func<Bank.BankContext, Task<int>> statement,
+        IEnumerable<Bank.AuditLine> hit,
+        Func<Bank.AuditLine, AuditRow>? change,
+        CancellationToken cancellation
+    )
+    {
+        HashSet<Bank.AuditLine> touched = [.. hit];
+        IEnumerable<AuditRow> expected = oracle
+            .AuditLines.Where(l => change is not null || !touched.Contains(l))
+            .Select(l => touched.Contains(l) ? change!(l) : new AuditRow(l.Text, l.Level));
+        await using Bank.BankContext bank = oracle.Bank();
+        await using IDbContextTransaction transaction = await bank
+            .Database.BeginTransactionAsync(cancellation)
+            .ConfigureAwait(false);
+        Check.Equal(touched.Count, await statement(bank).ConfigureAwait(false), $"{what}: the returned count");
+        List<Bank.AuditLine> read = await bank.AuditLines.AsNoTracking().ToListAsync(cancellation).ConfigureAwait(false);
+        BankOracle.SameRows(expected, read.Select(l => new AuditRow(l.Text, l.Level)), $"{what}: the audit lines");
+        await transaction.RollbackAsync(cancellation).ConfigureAwait(false);
+    }
+
+    private sealed record AccountRow(
+        int Id,
+        string Owner,
+        decimal Balance,
+        Bank.AccountStatus Status,
+        string? Note,
+        int? BranchId,
+        int Version,
+        string? Region
+    )
+    {
+        // Every seeded Region is NULL: the shadow property has no member to read it from.
+        public static AccountRow Of(Bank.Account a) =>
+            new(a.Id, a.Owner, a.Balance, a.Status, a.Note, a.BranchId, a.Version, null);
+    }
+
+    private sealed record EntryRow(int Id, int AccountId, decimal Amount, DateTime At)
+    {
+        public static EntryRow Of(Bank.Entry e) => new(e.Id, e.AccountId, e.Amount, e.At);
+    }
+
+    private sealed record AuditRow(string Text, int Level);
 }
 
 public sealed class BulkGroup

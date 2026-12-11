@@ -1,10 +1,10 @@
-#if DATA_DRIVER_POSTGRES
+#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL
 using System.ComponentModel.DataAnnotations;
 using System.Data;
 using Darkraise.Data.ChangeTracking;
 using Darkraise.DependencyInjection;
 
-namespace Darkraise.Data.Testing.Behaviour.Postgres;
+namespace Darkraise.Data.Testing.Behaviour.Orm;
 
 // The Saving section's samples of src/Darkraise/Data/README.md: SavingDocumentationTests holds each README code block
 // equal to the lines between its two markers, and a row of this class runs each sample against the server.
@@ -150,10 +150,13 @@ public static class ReadmeSaving
 
     public static async Task Saving_sample(DatabaseServer server, CancellationToken cancellation)
     {
-        await using SchemaScope scope = await SchemaScope.CreateAsync(server, cancellation).ConfigureAwait(false);
+        await using ServerScope scope = await ServerScope.OpenAsync(server, cancellation).ConfigureAwait(false);
         await scope
             .ExecuteAsync(
-                $"CREATE TABLE {scope.Schema}.\"Notes\" (\"Id\" serial PRIMARY KEY, \"Body\" text NOT NULL)",
+                scope.Ddl(
+                    "CREATE TABLE \"Notes\" (\"Id\" serial PRIMARY KEY, \"Body\" text NOT NULL)",
+                    "CREATE TABLE `Notes` (`Id` int AUTO_INCREMENT PRIMARY KEY, `Body` longtext NOT NULL)"
+                ),
                 cancellation
             )
             .ConfigureAwait(false);
@@ -170,16 +173,14 @@ public static class ReadmeSaving
         Check.True(ReferenceEquals(note, found), "FindAsync returns the added instance");
         Check.Equal(
             0L,
-            await SavingFailures
-                .ScalarAsync(scope, "SELECT count(*) FROM \"Notes\"", r => r.GetInt64(0), cancellation)
-                .ConfigureAwait(false),
+            await SavingFailures.CountAsync(scope, "Notes", cancellation).ConfigureAwait(false),
             "the row is gone after the commit"
         );
     }
 
     public static async Task Concurrency(DatabaseServer server, CancellationToken cancellation)
     {
-        await using SchemaScope scope = await SchemaScope.CreateAsync(server, cancellation).ConfigureAwait(false);
+        await using ServerScope scope = await ServerScope.OpenAsync(server, cancellation).ConfigureAwait(false);
         DbContextOptions<Wiki> options = scope.Options<Wiki>();
         await using (var db = new Wiki(options))
             await db.Database.EnsureCreatedAsync(cancellation).ConfigureAwait(false);
@@ -195,7 +196,7 @@ public static class ReadmeSaving
 
     public static async Task Savepoints(DatabaseServer server, CancellationToken cancellation)
     {
-        await using SchemaScope scope = await SchemaScope.CreateAsync(server, cancellation).ConfigureAwait(false);
+        await using ServerScope scope = await ServerScope.OpenAsync(server, cancellation).ConfigureAwait(false);
         DbContextOptions<AppDb> options = scope.Options<AppDb>();
         await using (var db = new AppDb(options))
             await db.Database.EnsureCreatedAsync(cancellation).ConfigureAwait(false);
