@@ -1,6 +1,7 @@
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Models;
+using Darkraise.Models.Gltf;
 using Darkraise.Models.Rendering;
 
 namespace Darkraise.Assets;
@@ -10,7 +11,7 @@ namespace Darkraise.Assets;
 /// <param name="FileName">The file name, unique within the model's textures (letter case ignored).</param>
 public readonly record struct EmbeddedTexture(int Image, string FileName);
 
-/// <summary>Saves a view of a model as PNG and extracts the textures a model file holds.</summary>
+/// <summary>Saves a view of a model as PNG, extracts the textures a model file holds and writes a model as GLB.</summary>
 public static class ModelExport
 {
     /// <summary>The longest side <see cref="RenderView"/> accepts.</summary>
@@ -181,5 +182,42 @@ public static class ModelExport
                     ? '_'
                     : stem[i];
         return characters.ToString();
+    }
+
+    /// <summary>
+    /// Writes <paramref name="model"/> as a GLB file at <paramref name="target"/>, replacing it only once the whole file is
+    /// written.
+    /// </summary>
+    /// <param name="model">The model.</param>
+    /// <param name="target">The file to write.</param>
+    /// <param name="codecs">The codecs that convert images neither PNG nor JPEG to PNG; the default registry when null.</param>
+    /// <param name="cancellationToken">Stops the write; <paramref name="target"/> is then left as it was.</param>
+    /// <returns>What was converted or left out.</returns>
+    public static GlbWriteResult WriteGlb(
+        Model model,
+        string target,
+        CodecRegistry? codecs = null,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        ArgumentNullException.ThrowIfNull(target);
+        string? folder = Path.GetDirectoryName(Path.GetFullPath(target));
+        if (folder is not null)
+            Directory.CreateDirectory(folder);
+
+        string partial = target + ".partial";
+        try
+        {
+            GlbWriteResult result;
+            using (var output = new FileStream(partial, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 16))
+                result = GlbWriter.Write(model, output, new GlbWriteOptions { Codecs = codecs }, cancellationToken);
+            File.Move(partial, target, overwrite: true);
+            return result;
+        }
+        finally
+        {
+            File.Delete(partial);
+        }
     }
 }

@@ -69,7 +69,7 @@ public sealed class GltfReader : IModelReader
         // Each set is one more array per vertex: the cap bounds what one accessor named by many attributes can allocate.
         private const int MaxTexCoordSets = 8;
 
-        private static readonly string[] SupportedExtensions = ["KHR_mesh_quantization"];
+        private static readonly string[] SupportedExtensions = ["KHR_mesh_quantization", "KHR_materials_emissive_strength"];
 
         private readonly List<ModelLoadNote> _notes = [];
         private readonly ModelBudget _budget = new(options.Limits);
@@ -301,7 +301,9 @@ public sealed class GltfReader : IModelReader
                         OcclusionTexture = Slot(material, "occlusionTexture", textureCount),
                         OcclusionStrength = occlusion is { } o ? Float(o, "strength", 1) : 1,
                         EmissiveTexture = Slot(material, "emissiveTexture", textureCount),
-                        EmissiveFactor = GltfJson.Vector3(material, "emissiveFactor", System.Numerics.Vector3.Zero),
+                        EmissiveFactor =
+                            GltfJson.Vector3(material, "emissiveFactor", System.Numerics.Vector3.Zero)
+                            * EmissiveStrength(material),
                         AlphaMode = String(material, "alphaMode") switch
                         {
                             null or "OPAQUE" => AlphaMode.Opaque,
@@ -316,6 +318,15 @@ public sealed class GltfReader : IModelReader
             }
 
             return [.. materials];
+        }
+
+        private static float EmissiveStrength(JsonElement material)
+        {
+            if (OptionalObject(material, "extensions") is not { } extensions)
+                return 1;
+            return OptionalObject(extensions, "KHR_materials_emissive_strength") is { } strength
+                ? Float(strength, "emissiveStrength", 1)
+                : 1;
         }
 
         private static TextureSlot? Slot(JsonElement owner, string name, int textureCount)
