@@ -3653,11 +3653,20 @@ public sealed partial class PngApngQaAcceptanceTests
         Assert.DoesNotContain("<NoWarn>", project, StringComparison.Ordinal);
         Assert.DoesNotContain("WarningsNotAsErrors", project, StringComparison.Ordinal);
 
-        // Only the folders this epic changed: a later epic's justified suppression elsewhere in core is its own review's.
+        // Only the folders this epic changed: a later epic's justified suppression elsewhere in core is its own review's
+        // (the metadata module's format-mandated MD5 suppressions were ruled so).
         string[] added =
         [
             .. QaRepo
-                .Git("diff", "-U0", QaRepo.Base, "--", "src/Darkraise/Imaging", "src/Darkraise/Games/DontStarve")
+                .Git(
+                    "diff",
+                    "-U0",
+                    QaRepo.Base,
+                    "--",
+                    "src/Darkraise/Imaging",
+                    ":(exclude)src/Darkraise/Imaging/Metadata",
+                    "src/Darkraise/Games/DontStarve"
+                )
                 .Split('\n')
                 .Where(l => l.StartsWith('+') && !l.StartsWith("+++", StringComparison.Ordinal)),
         ];
