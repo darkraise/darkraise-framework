@@ -6,6 +6,7 @@ using Darkraise.Imaging.Editor.Mvvm;
 using Darkraise.Imaging.Editor.Ports;
 using Darkraise.Imaging.Formats;
 using Darkraise.Imaging.Formats.Export;
+using Darkraise.Imaging.Resampling;
 using Darkraise.Imaging.Transforms;
 
 namespace Darkraise.Imaging.Editor.Dialogs;

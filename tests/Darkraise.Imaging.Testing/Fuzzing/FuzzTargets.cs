@@ -14,6 +14,7 @@ public static class FuzzTargets
         TgaDecodeTarget.Target,
         PnmDecodeTarget.Target,
         QoiDecodeTarget.Target,
+        IccProfileTarget.Target,
         TiffIfdTarget.Target,
         RiffTarget.Target,
         IsoBmffTarget.Target,
@@ -25,6 +26,15 @@ public static class FuzzTargets
         MySqlPacketsTarget.Target,
         MySqlValuesTarget.Target,
         MySqlAuthTarget.Target,
+        KtexDecodeTarget.Target,
+        KtexFileTarget.Target,
+        ZlUnpackTarget.Target,
+        Zl01Target.Target,
+        ZlChunksTarget.Target,
+        MetadataReadTarget.Target,
+        MetadataRewriteTarget.Target,
+        XmpTarget.Target,
+        JxlHeaderTarget.Target,
         .. SelfTestTargets.All,
     ];
 

@@ -76,6 +76,22 @@ def main(args):
     elif args[:2] == ["run", "view"] and "--log-failed" in args:
         sys.stdout.write(next(r for r in runs if r["databaseId"] == int(args[2])).get("log", ""))
         return 0
+    elif args[:2] == ["run", "download"]:
+        # gh run download <id> -n <name> -D <dir>: the scenario's artifacts[id][name] maps relative paths to contents.
+        files = scenario.get("artifacts", {}).get(args[2], {}).get(option(args, "-n"))
+        if files is None:
+            sys.stderr.write("no valid artifacts found to download\n")
+            return 1
+        target = option(args, "-D")
+        for relative, content in files.items():
+            path = os.path.join(target, relative)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w", encoding="utf-8", newline="") as handle:
+                handle.write(content)
+        return 0
+    elif args[:2] == ["workflow", "run"] and "refuse_dispatch" in scenario:
+        sys.stderr.write(scenario["refuse_dispatch"] + "\n")
+        return 1
     elif args[:2] == ["workflow", "run"]:
         runs.extend(scenario.pop("dispatch", []))
         scenario["lists_after_dispatch"] = 0

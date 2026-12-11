@@ -115,9 +115,17 @@ public sealed class CheckRegistryTests
         ("Imaging/Codecs/Qoi", "QOI decodes and round-trips"),
     ];
 
+    internal static readonly (string Module, string Name)[] ResamplingColourChecks =
+    [
+        ("Imaging/Resampling", "resizes match pinned bytes"),
+        ("Imaging/Color", "profiles parse, convert and write"),
+        ("Imaging/Color/Icc", "table profiles link and interpolate"),
+    ];
+
     private static readonly string[] BmpFileChecks = ["24-bit file decodes", "32-bit BI_BITFIELDS file decodes"];
 
-    // The PNG, GIF, WebP and simple format checks are listed by name too, so a missing one fails under its own name.
+    // The PNG, GIF, WebP, simple format, resampling and colour checks are listed by name too, so a missing one fails
+    // under its own name.
     public static TheoryData<string, string> Checks()
     {
         TheoryData<string, string> data = [];
@@ -138,7 +146,7 @@ public sealed class CheckRegistryTests
             if (!CheckRegistry.All.Any(c => c.Module == "Imaging/Codecs/WebP" && c.Name == name))
                 data.Add("Imaging/Codecs/WebP", name);
         }
-        foreach ((string module, string name) in SimpleChecks)
+        foreach ((string module, string name) in SimpleChecks.Concat(ResamplingColourChecks))
         {
             if (!CheckRegistry.All.Any(c => c.Module == module && c.Name == name))
                 data.Add(module, name);
@@ -177,7 +185,13 @@ public sealed class CheckRegistryTests
             Assert.Equal(expected, CheckRegistry.All.Where(c => c.Module == module).Select(c => c.Name));
         }
 
-        Assert.Equal(116, CheckRegistry.All.Count);
+        foreach (string name in (string[])["simd ResamplePasses.Horizontal", "simd ResamplePasses.Vertical"])
+            Assert.True(CheckRegistry.All.Any(c => c.Module == "Imaging/Resampling" && c.Name == name), $"no check {name}");
+
+        foreach ((string module, string name) in ResamplingColourChecks)
+            Assert.True(CheckRegistry.All.Any(c => c.Module == module && c.Name == name), $"no check {module} {name}");
+
+        Assert.Equal(127, CheckRegistry.All.Count);
         Assert.Equal(CheckRegistry.All.Count, CheckRegistry.All.Select(c => (c.Module, c.Name)).Distinct().Count());
 
         string source = Path.Combine(RepositoryRoot(), "src", "Darkraise");

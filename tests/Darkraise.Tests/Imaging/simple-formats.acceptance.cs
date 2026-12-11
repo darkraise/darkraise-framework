@@ -737,7 +737,9 @@ public sealed class SimpleFormatsAcceptanceTests
         var workflows = new AotWorkflowTests();
         workflows.Every_leg_expects_every_registered_check("portable-tests.yml", 2);
         workflows.Every_leg_expects_every_registered_check("ci.yml", 2);
-        Assert.Equal(116, Darkraise.AotTests.CheckRegistry.All.Count);
+        // 116 when this epic ended; later epics add checks, and the workflow facts above hold the exact count.
+        int count = Darkraise.AotTests.CheckRegistry.All.Count;
+        Assert.True(count >= 116, $"{count} checks");
     }
 
     [Fact]

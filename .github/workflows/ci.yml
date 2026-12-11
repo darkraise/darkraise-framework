@@ -1,8 +1,11 @@
 name: CI
 
-# Pushes to feat/** run the portable suite on ubuntu-24.04. Windows and macOS run only from the
-# workflow_dispatch inputs. Pushes to master and v* tags are built, tested and published by
-# publish.yml instead, which gates on Linux and macOS. The Linux run is the gate for every change.
+# Pushes to feat/** run the portable suite on ubuntu-24.04, and also run the fixed scenes on
+# windows-latest, reporting their budget verdict. The Windows and macOS suites run only from the
+# workflow_dispatch inputs; the fixed scenes are the one Windows job a push runs, and a captures
+# dispatch renders named demo pages on windows-latest. Pushes to master and v* tags are built,
+# tested and published by publish.yml instead, which gates on Linux and macOS. The Linux run is
+# the gate for every change.
 on:
   push:
     branches:
@@ -45,6 +48,22 @@ on:
         description: Also publish and run the NativeAOT test app on win-x64, linux-arm64 and osx-arm64
         type: boolean
         default: false
+      scenes:
+        description: Run the fixed scenes alone on windows-latest.
+        type: boolean
+        default: false
+      scenes_args:
+        description: The scenes to run (ids, comma-separated; empty runs every scene) and an optional --frames N.
+        type: string
+        default: ''
+      captures:
+        description: Capture these demo pages (labels or indexes, comma-separated; or --showcase) in dark and light on windows-latest.
+        type: string
+        default: ''
+      captures_args:
+        description: Capture options (--preset, --density, --state, --size); empty for the defaults.
+        type: string
+        default: ''
 
 # Summary steps read their own job's queue time from the Actions API; a called workflow cannot widen this token.
 permissions:
@@ -53,9 +72,10 @@ permissions:
 
 # The event name keeps a push from cancelling a dispatched run of the same ref, and the dispatch inputs keep a
 # generator dispatch and a corpus dispatch of one branch from cancelling each other. A fuzz dispatch adds its run id,
-# so a second campaign never cancels a running one.
+# so a second campaign never cancels a running one. A scenes or captures dispatch names its input and its arguments, so
+# it has a group of its own.
 concurrency:
-  group: "ci-${{ github.ref }}-${{ github.event_name }}-${{ inputs.references }}-${{ inputs.corpus }}-${{ inputs.bench }}-${{ inputs.bench_rows }}-${{ inputs.fuzz }}-${{ inputs.aot }}-${{ inputs.fuzz != '' && github.run_id || '' }}"
+  group: "ci-${{ github.ref }}-${{ github.event_name }}-${{ inputs.references }}-${{ inputs.corpus }}-${{ inputs.bench }}-${{ inputs.bench_rows }}-${{ inputs.fuzz }}-${{ inputs.aot }}-${{ inputs.scenes }}-${{ inputs.scenes_args }}-${{ inputs.captures }}-${{ inputs.captures_args }}-${{ inputs.fuzz != '' && github.run_id || '' }}"
   cancel-in-progress: true
 
 jobs:
@@ -324,6 +344,10 @@ jobs:
       - if: contains(fromJSON('["bmp-encode", "ico-encode", "tga-encode", "pnm-encode", "qoi-encode"]'), steps.value.outputs.format)
         uses: ./.github/actions/setup-dotnet
 
+      # The metadata rewrite cases run through tools/conformance/metadata-rewrite-host.
+      - if: steps.value.outputs.format == 'metadata-rewrite' || steps.value.outputs.format == 'metadata-raw'
+        uses: ./.github/actions/setup-dotnet
+
       - name: Tool check
         run: |
           # The tool list is one line of space-separated specs, split into arguments on purpose.
@@ -335,7 +359,7 @@ jobs:
           format="${REFERENCES%:verify}"
           dir="tests/assets/verification/conformance/$format"
           include="$(python3 tools/conformance/generate.py "$format" --inputs)"
-          if [ -f "$dir/manifest.json" ] || [ -f "$dir/encode.json" ]; then
+          if [ -f "$dir/manifest.json" ] || [ -f "$dir/encode.json" ] || [ -f "$dir/cases.json" ]; then
             include="$dir/**${include:+,$include}"
           else
             echo "no committed corpus: first generation"
@@ -352,7 +376,9 @@ jobs:
           format="${REFERENCES%:verify}"
           dir="tests/assets/verification/conformance/$format"
           carry=()
-          if [ -f "$dir/manifest.json" ] || [ -f "$dir/encode.json" ]; then carry=(--carry-from "$dir"); fi
+          if [ -f "$dir/manifest.json" ] || [ -f "$dir/encode.json" ] || [ -f "$dir/cases.json" ]; then
+            carry=(--carry-from "$dir")
+          fi
           rm -rf "$RUNNER_TEMP/gen1" "$RUNNER_TEMP/gen2"
           python3 tools/conformance/generate.py "$format" "$RUNNER_TEMP/gen1" "${carry[@]}"
           python3 tools/conformance/generate.py "$format" "$RUNNER_TEMP/gen2" "${carry[@]}"
@@ -370,7 +396,7 @@ jobs:
         run: |
           format="${REFERENCES%:verify}"
           dir="tests/assets/verification/conformance/$format"
-          if [ ! -f "$dir/manifest.json" ] && [ ! -f "$dir/encode.json" ]; then
+          if [ ! -f "$dir/manifest.json" ] && [ ! -f "$dir/encode.json" ] && [ ! -f "$dir/cases.json" ]; then
             case "$REFERENCES" in
               *:verify) echo "::error::no committed corpus to verify"; exit 1 ;;
             esac
@@ -391,9 +417,9 @@ jobs:
     steps:
       # Timings taken while other jobs share the host are not comparable, so the bench dispatch runs nothing else.
       - name: Refuse combined inputs
-        if: ${{ inputs.windows || inputs.macos || inputs.corpus || inputs.references != '' || inputs.fuzz != '' || inputs.aot }}
+        if: ${{ inputs.windows || inputs.macos || inputs.corpus || inputs.references != '' || inputs.fuzz != '' || inputs.aot || inputs.scenes || inputs.captures != '' }}
         run: |
-          echo "::error::bench runs alone: unset windows, macos, corpus, references, aot and fuzz"
+          echo "::error::bench runs alone: unset windows, macos, corpus, references, aot, fuzz, scenes and captures"
           exit 1
 
       - uses: actions/checkout@v4
@@ -443,12 +469,23 @@ jobs:
           git config lfs.storage "$cache"
           before=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
           for asset in $CORPORA; do
+            # benchmark.colour is generated; its LFS input is the three conformance.icc profiles it copies.
+            if [ "$asset" = benchmark.colour ]; then asset=conformance.icc; fi
             include="$(python3 tools/lfs-include.py --asset "$asset")"
             if [ -n "$include" ]; then git lfs pull --include "$include"; fi
           done
           after=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
           downloaded=$((after - before))
           echo "lfs: $downloaded objects downloaded into $cache on $(hostname)"
+
+      # benchmark.resample and benchmark.colour are generated, never committed: their committed source.json files pin
+      # every file the generator writes, which run.py checks. The colour corpus copies three conformance.icc profiles,
+      # which the LFS step pulls.
+      - name: Generate the benchmark corpora
+        if: contains(steps.plan.outputs.corpora, 'benchmark.resample') || contains(steps.plan.outputs.corpora, 'benchmark.colour')
+        timeout-minutes: 10
+        run: |
+          python3 tools/benchmarks/resample_colour_corpus.py --out tests/assets/verification
 
       - uses: ./.github/actions/setup-dotnet
 
@@ -499,10 +536,10 @@ jobs:
       # A campaign holds its runner for its whole length, so it runs nothing else.
       - name: Inputs
         env:
-          COMBINED: ${{ inputs.windows || inputs.macos || inputs.corpus || inputs.references != '' || inputs.bench || inputs.aot }}
+          COMBINED: ${{ inputs.windows || inputs.macos || inputs.corpus || inputs.references != '' || inputs.bench || inputs.aot || inputs.scenes || inputs.captures != '' }}
         run: |
           if [ "$COMBINED" = true ]; then
-            echo "::error::fuzz runs alone: unset windows, macos, corpus, references, bench and aot"
+            echo "::error::fuzz runs alone: unset windows, macos, corpus, references, bench, aot, scenes and captures"
             exit 1
           fi
           if ! [[ "$FUZZ" =~ ^[a-z0-9-]+$ ]]; then
@@ -593,6 +630,7 @@ jobs:
           if [ "$FUZZ" = tga-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.tga)"; fi
           if [ "$FUZZ" = pnm-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.pnm)"; fi
           if [ "$FUZZ" = qoi-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.qoi)"; fi
+          if [ "$FUZZ" = icc-profile ]; then include="tests/assets/verification/conformance/icc/cases/profiles/**,tests/assets/verification/conformance/icc/cases/malformed/**"; fi
           if [ -n "$include" ]; then git lfs pull --include "$include"; fi
           after=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
           downloaded=$((after - before))
@@ -618,6 +656,7 @@ jobs:
           if [ "$FUZZ" = tga-decode ]; then seeds=(--seeds tests/assets/verification/conformance/tga/cases --seeds tests/assets/verification/fuzz/tga-decode/seeds); fi
           if [ "$FUZZ" = pnm-decode ]; then seeds=(--seeds tests/assets/verification/conformance/pnm/cases --seeds tests/assets/verification/fuzz/pnm-decode/seeds); fi
           if [ "$FUZZ" = qoi-decode ]; then seeds=(--seeds tests/assets/verification/conformance/qoi/cases --seeds tests/assets/verification/fuzz/qoi-decode/seeds); fi
+          if [ "$FUZZ" = icc-profile ]; then seeds=(--seeds tests/assets/verification/conformance/icc/cases/profiles --seeds tests/assets/verification/conformance/icc/cases/malformed --seeds tests/assets/verification/fuzz/icc-profile/seeds); fi
           python3 tools/fuzz/run.py --target "$FUZZ" --minutes "$FUZZ_MINUTES" --published "$RUNNER_TEMP/fuzz" \
             --sharpfuzz "$RUNNER_TEMP/tools/sharpfuzz" "${seeds[@]}" \
             --out "$RUNNER_TEMP/fuzz-out" --summary "$GITHUB_STEP_SUMMARY"
@@ -700,7 +739,7 @@ jobs:
         timeout-minutes: 10
         shell: bash
         run: >-
-          "$RUNNER_TEMP/aot-${{ matrix.rid }}/${{ matrix.exe }}" --expect v128 --minimum-expected-checks 116
+          "$RUNNER_TEMP/aot-${{ matrix.rid }}/${{ matrix.exe }}" --expect v128 --minimum-expected-checks 127
           --results "$GITHUB_WORKSPACE/test-results/aot/${{ matrix.rid }}/aot.trx"
 
       # Runs whatever the first publish did, so one red leg does not hide the other's result.
@@ -716,7 +755,7 @@ jobs:
         timeout-minutes: 10
         shell: bash
         run: >-
-          "$RUNNER_TEMP/aot-win-x64-v3/darkraise-aot.exe" --expect v128,v256 --minimum-expected-checks 116
+          "$RUNNER_TEMP/aot-win-x64-v3/darkraise-aot.exe" --expect v128,v256 --minimum-expected-checks 127
           --results "$GITHUB_WORKSPACE/test-results/aot/win-x64-v3/aot.trx"
 
       # Runs whatever the check app's publishes did, so a red check app does not hide the framework tests.
@@ -798,8 +837,236 @@ jobs:
         shell: bash
         run: dotnet build-server shutdown || true
 
+  scenes:
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.scenes)
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      # Frame times taken while other jobs share the run are not comparable, and the dispatch script reads the whole
+      # run's result, so a scenes dispatch runs nothing else. A push runs the scenes in their own job beside the
+      # others, and their budget verdict is reported only.
+      - name: Refuse combined inputs
+        if: ${{ inputs.windows || inputs.macos || inputs.corpus || inputs.references != '' || inputs.bench || inputs.fuzz != '' || inputs.aot || inputs.captures != '' }}
+        shell: bash
+        run: |
+          echo "::error::scenes runs alone: unset windows, macos, corpus, references, bench, fuzz, aot and captures"
+          exit 1
+
+      - uses: actions/checkout@v4
+        with:
+          lfs: false
+
+      # The value reaches the shell only through the environment, never as interpolated script text.
+      - name: Validate the scenes arguments
+        env:
+          SCENES_ARGS: ${{ inputs.scenes_args }}
+        shell: bash
+        run: |
+          pattern='^([a-z0-9][a-z0-9-]*(,[a-z0-9][a-z0-9-]*)*)?( ?--frames [0-9]+)?$'
+          [[ "$SCENES_ARGS" =~ $pattern ]] || { echo "::error::scenes_args must be scene ids and an optional --frames N"; exit 1; }
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      # Unquoted on purpose: the validated value splits into the script's arguments.
+      - name: Fixed scenes
+        shell: bash
+        env:
+          SCENES_ARGS: ${{ inputs.scenes_args }}
+        run: tools/scenes.sh $SCENES_ARGS --out "$RUNNER_TEMP/scenes"
+
+      # Exit 1 is the verdict "over a ceiling": a push reports it, a dispatch fails on it. Any other failure
+      # (a refusal, a missing tool) fails the job on both.
+      - name: Scene budgets
+        if: ${{ inputs.scenes_args == '' }}
+        shell: bash
+        run: |
+          code=0
+          python tools/scenes/budget.py check "$RUNNER_TEMP/scenes/scenes.json" || code=$?
+          if [ "$code" -eq 1 ] && [ "$GITHUB_EVENT_NAME" != workflow_dispatch ]; then
+            echo "::warning::scene budgets: a median is over its ceiling (reported only on a push)"
+            exit 0
+          fi
+          exit "$code"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: scenes-report
+          path: ${{ runner.temp }}/scenes
+          retention-days: 90
+          if-no-files-found: warn
+
+      - name: Scenes summary
+        if: always()
+        continue-on-error: true
+        shell: bash
+        run: |
+          mode=()
+          if [ "$GITHUB_EVENT_NAME" != workflow_dispatch ]; then mode=(--report-only); fi
+          python tools/scenes/summary.py "$RUNNER_TEMP/scenes/scenes.json" "${mode[@]}"
+
+      - name: Shut down the build server
+        if: always()
+        shell: bash
+        run: dotnet build-server shutdown || true
+
+  captures:
+    if: github.event_name == 'workflow_dispatch' && inputs.captures != ''
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      # The Windows, macOS and NativeAOT suites may run beside the captures; every other dispatch runs alone.
+      - name: Refuse combined inputs
+        if: ${{ inputs.references != '' || inputs.corpus || inputs.bench || inputs.fuzz != '' || inputs.scenes }}
+        shell: bash
+        run: |
+          echo "::error::captures runs only beside windows, macos and aot: unset references, corpus, bench, fuzz and scenes"
+          exit 1
+
+      - uses: actions/checkout@v4
+        with:
+          lfs: false
+
+      # The values reach the shell only through the environment, never as interpolated script text. A rejected value
+      # is printed through printf %q, because one holding a newline would otherwise start a second workflow command.
+      - name: Validate the capture inputs
+        env:
+          CAPTURES: ${{ inputs.captures }}
+          CAPTURES_ARGS: ${{ inputs.captures_args }}
+          LC_ALL: C
+        shell: bash
+        run: |
+          reject() { printf '::error::%s: rejected %s\n' "$1" "$(printf '%q' "$2")"; exit 1; }
+          if [ "$CAPTURES" = --showcase ]; then
+            if [ -n "$CAPTURES_ARGS" ]; then echo "::error::captures: --showcase takes no captures_args"; exit 1; fi
+            exit 0
+          fi
+          printable='^[ -~]+$'
+          rest="$CAPTURES,"
+          while [ -n "$rest" ]; do
+            part=${rest%%,*}
+            rest=${rest#*,}
+            part=${part#"${part%%[! ]*}"}
+            part=${part%"${part##*[! ]}"}
+            if [ -z "$part" ] || [[ "$part" == -* ]] || ! [[ "$part" =~ $printable ]]; then reject captures "$part"; fi
+          done
+          IFS=' ' read -r -d '' -a tokens < <(printf '%s' "$CAPTURES_ARGS") || true
+          seen=' '
+          i=0
+          while [ "$i" -lt "${#tokens[@]}" ]; do
+            option=${tokens[i]}
+            case "$option" in
+              --preset) pattern='^(default|flat)(,(default|flat))*$' ;;
+              --density) pattern='^(compact|comfortable|spacious)(,(compact|comfortable|spacious))*$' ;;
+              --state) pattern='^[A-Za-z0-9][A-Za-z0-9_.-]*(,[A-Za-z0-9][A-Za-z0-9_.-]*)*$' ;;
+              --size) pattern='^[0-9]{1,4}x[0-9]{1,4}$' ;;
+              *) reject captures_args "$option" ;;
+            esac
+            if [[ "$seen" == *" $option "* ]] || [ $((i + 1)) -ge "${#tokens[@]}" ]; then reject captures_args "$option"; fi
+            seen="$seen$option "
+            value=${tokens[i + 1]}
+            [[ "$value" =~ $pattern ]] || reject captures_args "$value"
+            i=$((i + 2))
+          done
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      # CAPTURES_ARGS is unquoted on purpose: the validated value splits into options. The pages stay one argument, the
+      # comma-separated list the harness splits; it drops a part that matches no page without a word, so each part is
+      # checked against the manifest here. The manifest is CRLF, its columns are read by position, and its index column
+      # is zero-padded (017), so an index is compared as a number.
+      - name: Captures
+        env:
+          CAPTURES: ${{ inputs.captures }}
+          CAPTURES_ARGS: ${{ inputs.captures_args }}
+          LC_ALL: C
+        shell: bash
+        run: |
+          out="$RUNNER_TEMP/captures"
+          rc=0
+          if [ "$CAPTURES" = --showcase ]; then
+            tools/capture.sh --showcase --out "$out" || rc=$?
+          else
+            tools/capture.sh --mode dark,light $CAPTURES_ARGS --out "$out" "$CAPTURES" || rc=$?
+          fi
+          mkdir -p "$out"
+          for log in capture-build.log capture-run.log; do
+            if [ -f ".superpowers/run/$log" ]; then cp ".superpowers/run/$log" "$out/"; fi
+          done
+          split_row() {
+            local rest=$1 n=1
+            fields=()
+            while :; do
+              fields[n]=${rest%%$'\t'*}
+              case "$rest" in *$'\t'*) rest=${rest#*$'\t'}; n=$((n + 1)) ;; *) break ;; esac
+            done
+          }
+          rows=(); error_files=(); error_rows=(); indexes=(); labels=()
+          if [ -f "$out/manifest.tsv" ]; then
+            while IFS= read -r row || [ -n "$row" ]; do
+              [ -n "$row" ] || continue
+              split_row "$row"
+              if [ "$CAPTURES" = --showcase ]; then file=${fields[3]-}; else file=${fields[6]-}; fi
+              case "$file" in ERROR:*) error_files+=("$file"); error_rows+=("${row//$'\t'/ }"); continue ;; esac
+              if [ "$CAPTURES" = --showcase ]; then
+                rows+=("- ${fields[1]-}/${fields[2]-}")
+              else
+                rows+=("- ${fields[1]-}/${fields[2]-}/${fields[3]-} #${fields[4]-} ${fields[5]-}")
+                indexes+=("${fields[4]-}")
+                labels+=("${fields[5]-}")
+              fi
+            done < <(tr -d '\r' <"$out/manifest.tsv")
+            {
+              echo "## Captures"
+              for line in "${rows[@]}"; do echo "$line"; done
+              for file in "${error_files[@]}"; do echo "- $file"; done
+            } >>"$GITHUB_STEP_SUMMARY"
+          fi
+          failed=0
+          if [ "$rc" -ne 0 ]; then echo "::error::capture.sh exited $rc"; failed=1; fi
+          for row in "${error_rows[@]}"; do echo "::error::capture error: $row"; failed=1; done
+          if [ "$CAPTURES" != --showcase ]; then
+            rest="$CAPTURES,"
+            while [ -n "$rest" ]; do
+              part=${rest%%,*}
+              rest=${rest#*,}
+              part=${part#"${part%%[! ]*}"}
+              part=${part%"${part##*[! ]}"}
+              wanted=${part,,}
+              found=0
+              for n in "${!labels[@]}"; do
+                label=${labels[n],,}
+                if [[ "$part" =~ ^[0-9]+$ ]]; then
+                  if [[ "${indexes[n]}" =~ ^[0-9]+$ ]] && [ "$((10#${indexes[n]}))" -eq "$((10#$part))" ]; then found=1; fi
+                elif [ "$label" = "$wanted" ] || [[ "$label" == "$wanted ["* ]]; then
+                  found=1
+                fi
+              done
+              if [ "$found" -eq 0 ]; then echo "::error::no capture for page $part"; failed=1; fi
+            done
+          fi
+          exit "$failed"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: captures
+          path: ${{ runner.temp }}/captures
+          retention-days: 30
+          if-no-files-found: warn
+          overwrite: true
+
+      - name: Shut down the build server
+        if: always()
+        shell: bash
+        run: dotnet build-server shutdown || true
+
   portable:
-    if: github.event_name != 'workflow_dispatch' || (inputs.references == '' && !inputs.bench && inputs.fuzz == '')
+    if: github.event_name != 'workflow_dispatch' || (inputs.references == '' && !inputs.bench && inputs.fuzz == '' && !inputs.scenes && (inputs.captures == '' || inputs.windows || inputs.macos || inputs.aot))
     uses: ./.github/workflows/portable-tests.yml
     with:
       macos: ${{ github.event_name == 'workflow_dispatch' && inputs.macos }}

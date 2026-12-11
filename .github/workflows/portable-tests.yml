@@ -92,7 +92,7 @@ jobs:
         if: ${{ inputs.corpus }}
         timeout-minutes: 30
         run: |
-          names="$(python3 -c 'import json; print("\n".join(a["pathGlob"].removeprefix("conformance/").removesuffix("/**") for a in json.load(open("tests/assets/verification/register.json"))["assets"] if a.get("storage") == "generated"))')"
+          names="$(python3 -c 'import json; print("\n".join(a["pathGlob"].removeprefix("conformance/").removesuffix("/**") for a in json.load(open("tests/assets/verification/register.json"))["assets"] if a.get("storage") == "generated" and a["pathGlob"].startswith("conformance/")))')"
           for name in $names; do
             python3 tools/conformance/generate.py "$name" --materialize "tests/assets/verification/conformance/$name"
           done
@@ -142,7 +142,7 @@ jobs:
         if: ${{ !cancelled() && steps.aot.outcome == 'success' }}
         timeout-minutes: 10
         run: >-
-          "$RUNNER_TEMP/aot/darkraise-aot" --expect v128 --minimum-expected-checks 116
+          "$RUNNER_TEMP/aot/darkraise-aot" --expect v128 --minimum-expected-checks 127
           --results "$GITHUB_WORKSPACE/test-results/aot/aot.trx"
 
       # Gated on the build alone, not on the default publish, so one red leg does not hide the other.
@@ -158,7 +158,7 @@ jobs:
         if: ${{ !cancelled() && steps.aot-v3.outcome == 'success' }}
         timeout-minutes: 10
         run: >-
-          "$RUNNER_TEMP/aot-v3/darkraise-aot" --expect v128,v256 --minimum-expected-checks 116
+          "$RUNNER_TEMP/aot-v3/darkraise-aot" --expect v128,v256 --minimum-expected-checks 127
           --results "$GITHUB_WORKSPACE/test-results/aot-v3/aot.trx"
 
       - name: Build the framework tests

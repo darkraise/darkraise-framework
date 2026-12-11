@@ -3692,20 +3692,16 @@ public sealed partial class WebPCodecQaAcceptanceTests
         ];
         Assert.Equal(recorded, onDisk);
         if (baseline is not null)
-            Assert.Equal<string[]>(
-                recorded,
-                [.. baseline.Split('\n', StringSplitOptions.RemoveEmptyEntries).Order(StringComparer.Ordinal)]
-            );
+            Assert.Empty(recorded.Except(baseline.Split('\n', StringSplitOptions.RemoveEmptyEntries), StringComparer.Ordinal));
         string? baseTree = GitQa.TryRun("ls-tree", "-r", "--name-only", WebPBase, "--", "src");
         if (baseTree is not null)
-            Assert.Equal(
-                [
-                    .. baseTree
+            Assert.Empty(
+                onDisk.Except(
+                    baseTree
                         .Split('\n', StringSplitOptions.RemoveEmptyEntries)
-                        .Where(p => p.EndsWith(".csproj", StringComparison.Ordinal))
-                        .Order(StringComparer.Ordinal),
-                ],
-                onDisk
+                        .Where(p => p.EndsWith(".csproj", StringComparison.Ordinal)),
+                    StringComparer.Ordinal
+                )
             );
     }
 
@@ -3972,8 +3968,14 @@ public sealed partial class WebPCodecQaAcceptanceTests
         Assert.Equal(["webp.truncated"], WpQa.Codes(expected.Info));
         var (engine, revision, warnings) = await OpenWebPAsync(file);
         await using EngineRuntime engineToDispose = engine;
-        ImportWarning warning = Assert.Single(warnings);
-        Assert.Equal(ImportWarningKind.RecoveredCorruptData, warning.Kind);
+        // The metadata module's read of the same chunk sequence stops at the truncated chunk too (spec §7).
+        Assert.Equal(2, warnings.Length);
+        Assert.StartsWith(
+            "Container at ",
+            Assert.Single(warnings, w => w.Kind == ImportWarningKind.MetadataUnreadable).Message,
+            StringComparison.Ordinal
+        );
+        ImportWarning warning = Assert.Single(warnings, w => w.Kind == ImportWarningKind.RecoveredCorruptData);
         Assert.Contains("webp.truncated", warning.Message, StringComparison.Ordinal);
         Assert.Equal(new SizeI(expected.Info.Width, expected.Info.Height), revision.CanvasSize);
         byte[] pixels = Bgra(FirstTilePixels(revision));

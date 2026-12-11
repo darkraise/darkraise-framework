@@ -92,6 +92,65 @@ public sealed class ExportAsDialogTests
         Assert.Contains("The disk is full.", reported[0]);
     }
 
+    [Theory]
+    [InlineData(MetadataPolicy.Preserve, 0)]
+    [InlineData(MetadataPolicy.StripLocation, 1)]
+    [InlineData(MetadataPolicy.CopyrightOnly, 2)]
+    [InlineData(MetadataPolicy.StripAll, 3)]
+    public async Task Metadata_combo_lists_four_policies(MetadataPolicy policy, int index)
+    {
+        using var opened = new Window();
+        var chosen = new ExportAsViewModel(
+            new FakeExportPort(),
+            1_000_000,
+            (_, _) => Task.CompletedTask,
+            initialMetadata: policy
+        );
+        var dialog = Show(opened, chosen);
+        var metadata = Combo(dialog, "Metadata");
+
+        Assert.Equal(
+            ["Preserve metadata", "Remove location", "Copyright and creator only", "Strip all metadata"],
+            metadata.Items
+        );
+        Assert.Equal(index, metadata.SelectedIndex);
+
+        metadata.SelectedIndex = (index + 1) % 4;
+        Assert.NotEqual(policy, chosen.Metadata);
+        metadata.SelectedIndex = index;
+        Assert.Equal(policy, chosen.BuildSettings().Metadata);
+
+        var other = policy == MetadataPolicy.Preserve ? MetadataPolicy.StripAll : MetadataPolicy.Preserve;
+        var vm = new ExportAsViewModel(new FakeExportPort(), 1_000_000, (_, _) => Task.CompletedTask, initialMetadata: policy);
+        await vm.SavePresetAsync("Kept policy");
+        vm.SelectedPreset = null;
+        vm.Metadata = other;
+        using var window = new Window();
+        dialog = Show(window, vm);
+        metadata = Combo(dialog, "Metadata");
+        Assert.NotEqual(index, metadata.SelectedIndex);
+
+        Combo(dialog, "Preset").SelectedIndex = 1;
+
+        Assert.Equal(policy, vm.Metadata);
+        Assert.Equal(index, metadata.SelectedIndex);
+    }
+
+    private static ModalDialog Show(Window window, ExportAsViewModel vm)
+    {
+        _ = ExportAsDialog.ShowAsync(
+            window,
+            vm,
+            (_, _) => Task.FromResult<string?>(null),
+            _ => { },
+            ct: TestContext.Current.CancellationToken
+        );
+        return Assert.IsType<ModalDialog>(window.Children[^1]);
+    }
+
+    private static ComboBox Combo(ModalDialog dialog, string label) =>
+        (ComboBox)Descendants(dialog.Content!).OfType<Field>().Single(f => f.Label == label).Input!;
+
     private static ModalDialog OpenExport(Window window)
     {
         _ = ExportAsDialog.ShowAsync(

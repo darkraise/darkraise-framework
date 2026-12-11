@@ -28,6 +28,7 @@ public sealed class FuzzHarnessAcceptanceTests
         "tga-decode",
         "pnm-decode",
         "qoi-decode",
+        "icc-profile",
         "tiff-ifd",
         "riff",
         "isobmff",
@@ -39,6 +40,15 @@ public sealed class FuzzHarnessAcceptanceTests
         "data-mysql-packets",
         "data-mysql-values",
         "data-mysql-auth",
+        "games-ktex-decode",
+        "games-ktex-file",
+        "games-zl-unpack",
+        "games-zl01",
+        "games-zl-chunks",
+        "metadata-read",
+        "metadata-rewrite",
+        "xmp",
+        "jxl-header",
         "self-test-crash",
         "self-test-hang",
         "self-test-overcap",
@@ -115,6 +125,40 @@ public sealed class FuzzHarnessAcceptanceTests
             if (id.StartsWith("data-", StringComparison.Ordinal))
             {
                 Assert.Equal(new[] { "Darkraise.Data.Drivers" }, prefixes);
+                Assert.False(item.GetProperty("selfTest").GetBoolean());
+                continue;
+            }
+
+            // The metadata targets instrument the metadata module, and the readers its containers share in Darkraise.IO.
+            if (id is "metadata-read" or "metadata-rewrite" or "xmp" or "jxl-header")
+            {
+                Assert.Equal(
+                    id is "metadata-read" or "metadata-rewrite"
+                        ? new[] { "Darkraise.Imaging.Metadata", "Darkraise.IO" }
+                        : new[] { "Darkraise.Imaging.Metadata" },
+                    prefixes
+                );
+                Assert.False(item.GetProperty("selfTest").GetBoolean());
+                continue;
+            }
+
+            // The colour target instruments the colour module; IccProfileTargetTests pins the rest of it.
+            if (id == "icc-profile")
+            {
+                Assert.Equal(new[] { "Darkraise.Imaging.Color" }, prefixes);
+                Assert.False(item.GetProperty("selfTest").GetBoolean());
+                continue;
+            }
+
+            // The game format targets instrument their game module, and the decompressors the inflate helper too.
+            if (id.StartsWith("games-", StringComparison.Ordinal))
+            {
+                Assert.Equal(
+                    id.StartsWith("games-ktex-", StringComparison.Ordinal)
+                        ? new[] { "Darkraise.Games.DontStarve" }
+                        : new[] { "Darkraise.Games.SpaceRanger", "Darkraise.Helpers.InflateBuffer" },
+                    prefixes
+                );
                 Assert.False(item.GetProperty("selfTest").GetBoolean());
                 continue;
             }

@@ -113,8 +113,13 @@ public sealed class MigrationBaselineTests
         "Portability/CoreAotGuardTests.cs",
         "Portability/CorePortabilityTests.cs",
         "Portability/JobRecordSurfaceTests.cs",
+        "Portability/NativeReferenceBaseline.cs",
+        "Portability/NativeReferenceBaselineTests.cs",
         "Portability/ReflectionFallbackTests.cs",
         "Portability/TimingTraitTests.cs",
+        "Portability/Win32UINativeReferenceCounterTests.cs",
+        "Portability/Win32UINativeReferenceTests.cs",
+        "Portability/Win32UINativeReferences.cs",
     ];
 
     private static readonly string[] RootFiles =

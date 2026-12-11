@@ -3011,7 +3011,7 @@ public sealed class SharedCodecPrimitivesAcceptanceStructure
         string[] lines = File.ReadAllLines(Path.Combine(Acc.Repo(), ".github", "workflows", "ci.yml"));
         string[] seeded = [.. lines.Where(l => l.Contains("--seeds", StringComparison.Ordinal))];
         Assert.NotEmpty(seeded);
-        // Each decode target is seeded from its own format's conformance cases.
+        // Each decode target is seeded from its own format's conformance cases, and icc-profile from the colour corpus.
         string[] formats = ["png", "jpeg", "gif", "webp", "bmp", "ico", "tga", "pnm", "qoi"];
         Assert.All(
             seeded,
@@ -3020,7 +3020,11 @@ public sealed class SharedCodecPrimitivesAcceptanceStructure
                     formats.Any(format =>
                         l.Contains($"{format}-decode", StringComparison.Ordinal)
                         && l.Contains($"conformance/{format}/cases", StringComparison.Ordinal)
-                    ),
+                    )
+                        || (
+                            l.Contains("icc-profile", StringComparison.Ordinal)
+                            && l.Contains("conformance/icc/cases", StringComparison.Ordinal)
+                        ),
                     l
                 )
         );

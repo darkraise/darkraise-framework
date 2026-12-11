@@ -102,7 +102,6 @@ public class KtexEncoderTests
     }
 
     [Theory]
-    [InlineData(KtexPixelFormat.Dxt3)]
     [InlineData(KtexPixelFormat.Rgb)]
     [InlineData(KtexPixelFormat.Unknown)]
     public void FormatsTheDecoderCannotOpen_AreRefused(KtexPixelFormat format)

@@ -24,8 +24,8 @@ public sealed class StartTagToken(string tagName, IReadOnlyDictionary<string, st
 
     /// <summary>
     /// Gets a dictionary of attribute name/value pairs present on this tag.
-    /// Attribute names are in lower-case. Values have been unquoted; character
-    /// references are decoded if <see cref="HtmlParserOptions.DecodeEntities"/> is enabled.
+    /// Attribute names are in lower-case. Values have been unquoted and their character
+    /// references decoded.
     /// </summary>
     public IReadOnlyDictionary<string, string> Attributes { get; } = attributes;
 

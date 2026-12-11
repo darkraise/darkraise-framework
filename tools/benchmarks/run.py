@@ -22,7 +22,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 DEFAULT_TABLE = os.path.join(ROOT, "tests", "Darkraise.Benchmarks", "rows.json")
 DEFAULT_ASSETS = os.path.join(ROOT, "tests", "assets", "verification")
 HARNESS_TOOLS = ["clang", "pkg:zlib=zlib1g-dev", "python3", "git-lfs", "taskset=util-linux"]
-COMPARE_MODES = ("exact",)
+COMPARE_MODES = ("exact", "self")
 KEPT_STDERR = 20
 ROW_KEYS = ("id", "corpus", "native", "operation", "compare", "options", "bar", "gated")
 BUILD_TIMEOUT = 600
@@ -637,7 +637,7 @@ def checksum_problem(row, side, checksum):
     results = row["results"]
     own = results[side][0]["checksum"]
     if checksum != own:
-        return f"{side} checksums differ between rounds: {own}, {checksum}"
+        return f"{side} checksums differ between rounds 1 and {len(results[side])}: {own}, {checksum}"
     if row["spec"]["compare"] != "exact" or not results["managed"] or not results["native"]:
         return None
     managed, native = results["managed"][0]["checksum"], results["native"][0]["checksum"]

@@ -1,6 +1,8 @@
 namespace Darkraise.Games.DontStarve.Formats;
 
 using Darkraise.Games.DontStarve.Anim;
+using Darkraise.Imaging;
+using Darkraise.Imaging.Codecs;
 
 public enum KtexAlpha
 {
@@ -60,15 +62,60 @@ public sealed class KtexFile
         return w.ToArray();
     }
 
-    public byte[] Decode(int level, KtexAlpha alpha)
+    /// <summary>
+    /// Decodes one mip level to top-down RGBA8 under <see cref="DecodeLimits.Default"/>, as
+    /// <see cref="Decode(int, KtexAlpha, DecodeLimits, CancellationToken)"/> does.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="level"/> is outside <see cref="Mips"/>.</exception>
+    /// <exception cref="DstFormatException">The level is refused as malformed.</exception>
+    /// <exception cref="ImageLimitExceededException">The level is over a default limit.</exception>
+    public byte[] Decode(int level, KtexAlpha alpha) => Decode(level, alpha, DecodeLimits.Default, CancellationToken.None);
+
+    /// <summary>
+    /// Decodes one mip level to top-down RGBA8. The level is checked before its pixel buffer is allocated, and a level
+    /// holding at least half of the bytes it needs decodes the pixels its data covers and leaves the rest transparent.
+    /// </summary>
+    /// <param name="level">The index into <see cref="Mips"/>.</param>
+    /// <param name="alpha">Straight divides the stored, premultiplied colour by alpha; premultiplied returns it as stored.</param>
+    /// <param name="limits">
+    /// The level is refused when it is wider than <see cref="DecodeLimits.MaxWidth"/>, taller than
+    /// <see cref="DecodeLimits.MaxHeight"/> or has more pixels than <see cref="DecodeLimits.MaxPixels"/>.
+    /// </param>
+    /// <param name="cancellationToken">Checked before anything is allocated, then once per row while decoding.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="limits"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="level"/> is outside <see cref="Mips"/>.</exception>
+    /// <exception cref="DstFormatException">
+    /// The pixel format does not decode, a dimension is negative, no array holds the level, or the level holds fewer than
+    /// half of the bytes it needs.
+    /// </exception>
+    /// <exception cref="ImageLimitExceededException">The level is over one of <paramref name="limits"/>.</exception>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
+    public byte[] Decode(int level, KtexAlpha alpha, DecodeLimits limits, CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(limits);
+        cancellationToken.ThrowIfCancellationRequested();
         var m = Mips[level];
-        byte[] stored =
-            KtexPixels.DecodeStored(Format, m.Data, m.Width, m.Height, m.Pitch)
-            ?? throw new NotSupportedException($"KTEX pixel format {Format} does not decode.");
-        byte[] rgba = KtexPixels.Flip(stored, m.Width, m.Height);
+        var format = Format;
+        var admission = KtexPixels.Admit(format, m.Width, m.Height, m.Pitch, m.Data.Length, limits);
+        if (admission == KtexAdmission.UnknownFormat)
+            throw new DstFormatException(4, $"KTEX pixel format {(int)format} does not decode");
+        if (admission == KtexAdmission.OverLimit)
+            limits.CheckImage(m.Width, m.Height);
+        if (admission != KtexAdmission.Admitted)
+        {
+            long needed = KtexPixels.BytesNeeded(format, m.Width, m.Height, m.Pitch);
+            throw new DstFormatException(
+                0,
+                admission == KtexAdmission.Short
+                    ? $"KTEX level {level} is {m.Width} x {m.Height} and holds {m.Data.Length} bytes, fewer than half of the {needed} it needs"
+                    : $"KTEX level {level} is {m.Width} x {m.Height}, which no array can hold; it holds {m.Data.Length} bytes of the {needed} it needs"
+            );
+        }
+
+        byte[] rgba = KtexPixels.DecodeStored(format, m.Data, m.Width, m.Height, m.Pitch, cancellationToken)!;
+        KtexPixels.FlipInPlace(rgba, m.Width, m.Height, cancellationToken);
         if (alpha == KtexAlpha.Straight)
-            KtexPixels.Demultiply(rgba);
+            KtexPixels.Demultiply(rgba, cancellationToken);
         return rgba;
     }
 
@@ -98,16 +145,109 @@ public sealed class KtexFile
     }
 }
 
+internal enum KtexAdmission
+{
+    Admitted,
+    UnknownFormat,
+    Malformed,
+    OverLimit,
+    Short,
+}
+
 /// <summary>Pixel conversions in stored orientation (rows bottom-up, as in the file).</summary>
 internal static class KtexPixels
 {
-    public static byte[]? DecodeStored(KtexPixelFormat format, ReadOnlySpan<byte> data, int width, int height, int pitch) =>
+    internal static bool Decodes(KtexPixelFormat format) =>
+        format
+            is KtexPixelFormat.Dxt1
+                or KtexPixelFormat.Dxt3
+                or KtexPixelFormat.Dxt5
+                or KtexPixelFormat.Rgba
+                or KtexPixelFormat.Rgb;
+
+    /// <summary>The stored bytes a complete level holds; 0 for a level without pixels or a format that does not decode.</summary>
+    internal static long BytesNeeded(KtexPixelFormat format, int width, int height, int pitch)
+    {
+        if (width <= 0 || height <= 0)
+            return 0;
+        long blocks = (((long)width + 3) / 4) * (((long)height + 3) / 4);
+        return format switch
+        {
+            KtexPixelFormat.Dxt1 => blocks * 8,
+            KtexPixelFormat.Dxt3 or KtexPixelFormat.Dxt5 => blocks * 16,
+            KtexPixelFormat.Rgba => RawBytesNeeded(width, height, pitch, 4),
+            KtexPixelFormat.Rgb => RawBytesNeeded(width, height, pitch, 3),
+            _ => 0,
+        };
+    }
+
+    private static long RawBytesNeeded(int width, int height, int pitch, int bpp)
+    {
+        long row = (long)width * bpp;
+        long stride = Math.Max(pitch, row);
+        long rowsBefore = height - 1;
+        return rowsBefore > (long.MaxValue - row) / stride ? long.MaxValue : rowsBefore * stride + row;
+    }
+
+    /// <summary>
+    /// Decides, before any pixel buffer exists, whether a level decodes: <paramref name="present"/> is the stored bytes
+    /// the caller holds for it.
+    /// </summary>
+    internal static KtexAdmission Admit(
+        KtexPixelFormat format,
+        int width,
+        int height,
+        int pitch,
+        long present,
+        DecodeLimits limits
+    )
+    {
+        if (!Decodes(format))
+            return KtexAdmission.UnknownFormat;
+        if (width < 0 || height < 0 || (long)width * height > Array.MaxLength / 4)
+            return KtexAdmission.Malformed;
+        long needed = BytesNeeded(format, width, height, pitch);
+        if (needed > Array.MaxLength)
+            return KtexAdmission.Malformed;
+        if (width > limits.MaxWidth || height > limits.MaxHeight || (long)width * height > limits.MaxPixels)
+            return KtexAdmission.OverLimit;
+        return 2 * present < needed ? KtexAdmission.Short : KtexAdmission.Admitted;
+    }
+
+    internal static void FlipInPlace(byte[] rgba, int width, int height, CancellationToken cancellationToken = default)
+    {
+        int stride = width * 4;
+        Span<byte> held = stackalloc byte[1024];
+        for (int top = 0, bottom = height - 1; top < bottom; top++, bottom--)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var upper = rgba.AsSpan(top * stride, stride);
+            var lower = rgba.AsSpan(bottom * stride, stride);
+            for (int x = 0; x < stride; x += held.Length)
+            {
+                int count = Math.Min(held.Length, stride - x);
+                upper.Slice(x, count).CopyTo(held);
+                lower.Slice(x, count).CopyTo(upper.Slice(x, count));
+                held[..count].CopyTo(lower.Slice(x, count));
+            }
+        }
+    }
+
+    public static byte[]? DecodeStored(
+        KtexPixelFormat format,
+        ReadOnlySpan<byte> data,
+        int width,
+        int height,
+        int pitch,
+        CancellationToken cancellationToken = default
+    ) =>
         format switch
         {
-            KtexPixelFormat.Dxt1 => BlockCompression.DecodeBc1(data, width, height),
-            KtexPixelFormat.Dxt5 => BlockCompression.DecodeBc3(data, width, height),
-            KtexPixelFormat.Rgba => DecodeRaw(data, width, height, pitch, 4),
-            KtexPixelFormat.Rgb => DecodeRaw(data, width, height, pitch, 3),
+            KtexPixelFormat.Dxt1 => BlockCompression.DecodeBc1(data, width, height, cancellationToken),
+            KtexPixelFormat.Dxt3 => BlockCompression.DecodeBc2(data, width, height, cancellationToken),
+            KtexPixelFormat.Dxt5 => BlockCompression.DecodeBc3(data, width, height, cancellationToken),
+            KtexPixelFormat.Rgba => DecodeRaw(data, width, height, pitch, 4, cancellationToken),
+            KtexPixelFormat.Rgb => DecodeRaw(data, width, height, pitch, 3, cancellationToken),
             _ => null,
         };
 
@@ -115,6 +255,7 @@ internal static class KtexPixels
         format switch
         {
             KtexPixelFormat.Dxt1 => BlockCompression.EncodeBc1(stored, width, height),
+            KtexPixelFormat.Dxt3 => BlockCompression.EncodeBc2(stored, width, height),
             KtexPixelFormat.Dxt5 => BlockCompression.EncodeBc3(stored, width, height),
             KtexPixelFormat.Rgba => EncodeRaw(stored, width, height, 4),
             KtexPixelFormat.Rgb => EncodeRaw(stored, width, height, 3),
@@ -132,21 +273,31 @@ internal static class KtexPixels
 
     // Klei raw textures store red first, 3 or 4 bytes a pixel: ktech decodes the 4-byte sample to the same colours, and
     // read blue-first the colour cubes (every vanilla RGB texture) give blue dusks and orange nights.
-    private static byte[] DecodeRaw(ReadOnlySpan<byte> data, int width, int height, int pitch, int bpp)
+    private static byte[] DecodeRaw(
+        ReadOnlySpan<byte> data,
+        int width,
+        int height,
+        int pitch,
+        int bpp,
+        CancellationToken cancellationToken
+    )
     {
         var rgba = new byte[width * height * 4];
         int stride = pitch >= width * bpp ? pitch : width * bpp;
         for (int y = 0; y < height; y++)
-        for (int x = 0; x < width; x++)
         {
-            int s = y * stride + x * bpp,
-                d = (y * width + x) * 4;
-            if (s + bpp > data.Length)
-                return rgba;
-            rgba[d] = data[s];
-            rgba[d + 1] = data[s + 1];
-            rgba[d + 2] = data[s + 2];
-            rgba[d + 3] = bpp == 4 ? data[s + 3] : (byte)255;
+            cancellationToken.ThrowIfCancellationRequested();
+            for (int x = 0; x < width; x++)
+            {
+                int s = y * stride + x * bpp,
+                    d = (y * width + x) * 4;
+                if (s + bpp > data.Length)
+                    return rgba;
+                rgba[d] = data[s];
+                rgba[d + 1] = data[s + 1];
+                rgba[d + 2] = data[s + 2];
+                rgba[d + 3] = bpp == 4 ? data[s + 3] : (byte)255;
+            }
         }
         return rgba;
     }
@@ -175,15 +326,22 @@ internal static class KtexPixels
     }
 
     // Klei's compiler and ktech premultiply colour by alpha on write; a straight-alpha reader divides it back out.
-    public static void Demultiply(byte[] rgba)
+    public static void Demultiply(byte[] rgba, CancellationToken cancellationToken = default)
     {
-        for (int i = 0; i + 3 < rgba.Length; i += 4)
+        const int BandBytes = 65_536 * 4;
+        for (int start = 0; start + 3 < rgba.Length; )
         {
-            int a = rgba[i + 3];
-            if (a is 0 or 255)
-                continue;
-            for (int c = 0; c < 3; c++)
-                rgba[i + c] = (byte)Math.Min(255, (rgba[i + c] * 255 + a / 2) / a);
+            cancellationToken.ThrowIfCancellationRequested();
+            int end = rgba.Length - start > BandBytes ? start + BandBytes : rgba.Length;
+            for (int i = start; i + 3 < end; i += 4)
+            {
+                int a = rgba[i + 3];
+                if (a is 0 or 255)
+                    continue;
+                for (int c = 0; c < 3; c++)
+                    rgba[i + c] = (byte)Math.Min(255, (rgba[i + c] * 255 + a / 2) / a);
+            }
+            start = end;
         }
     }
 

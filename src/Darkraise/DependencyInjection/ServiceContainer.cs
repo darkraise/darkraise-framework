@@ -22,7 +22,8 @@ public sealed class ServiceContainer : IServiceRegistry, IServiceResolver, IServ
     [ThreadStatic]
     private static HashSet<object>? t_resolutionStack;
 
-    private static readonly ConcurrentDictionary<Type, ConstructorInfo> _constructorCache = new();
+    private readonly ConcurrentDictionary<Type, (ConstructorInfo Constructor, int Version)> _constructorCache = new();
+    private int _registrationVersion;
     private ISimpleLogger? _logger;
     private int _disposed;
 
@@ -63,6 +64,7 @@ public sealed class ServiceContainer : IServiceRegistry, IServiceResolver, IServ
 
         var key = new ServiceKey(serviceType, null);
         _descriptors[key] = ServiceRegistration.FromFactory(serviceType, factory, lifetime);
+        Interlocked.Increment(ref _registrationVersion);
         if (_singletons.TryRemove(key, out var removedSingleton))
             DisposeSafe(removedSingleton);
         _logger?.Trace($"Registered {serviceType.Name} with factory ({lifetime})");
@@ -87,6 +89,7 @@ public sealed class ServiceContainer : IServiceRegistry, IServiceResolver, IServ
 
         var key = new ServiceKey(serviceType, null);
         _descriptors[key] = ServiceRegistration.FromType(serviceType, implementationType, lifetime);
+        Interlocked.Increment(ref _registrationVersion);
         if (_singletons.TryRemove(key, out var removedSingleton))
             DisposeSafe(removedSingleton);
         _logger?.Trace($"Registered {serviceType.Name} -> {implementationType.Name} ({lifetime})");
@@ -107,6 +110,7 @@ public sealed class ServiceContainer : IServiceRegistry, IServiceResolver, IServ
 
         var key = new ServiceKey(serviceType, null);
         _descriptors[key] = ServiceRegistration.FromInstance(serviceType, instance);
+        Interlocked.Increment(ref _registrationVersion);
         _singletons[key] = instance;
         TrackDisposable(instance);
         _logger?.Trace($"Registered {serviceType.Name} with instance");
@@ -134,6 +138,7 @@ public sealed class ServiceContainer : IServiceRegistry, IServiceResolver, IServ
 
         var svcKey = new ServiceKey(serviceType, key);
         _descriptors[svcKey] = ServiceRegistration.FromFactory(serviceType, factory, lifetime, key);
+        Interlocked.Increment(ref _registrationVersion);
         if (_singletons.TryRemove(svcKey, out var removedSingleton1))
             DisposeSafe(removedSingleton1);
         _logger?.Trace($"Registered {svcKey} with factory ({lifetime})");
@@ -160,6 +165,7 @@ public sealed class ServiceContainer : IServiceRegistry, IServiceResolver, IServ
 
         var svcKey = new ServiceKey(serviceType, key);
         _descriptors[svcKey] = ServiceRegistration.FromType(serviceType, implementationType, lifetime, key);
+        Interlocked.Increment(ref _registrationVersion);
         if (_singletons.TryRemove(svcKey, out var removedSingleton2))
             DisposeSafe(removedSingleton2);
         _logger?.Trace($"Registered {svcKey} -> {implementationType.Name} ({lifetime})");
@@ -181,6 +187,7 @@ public sealed class ServiceContainer : IServiceRegistry, IServiceResolver, IServ
 
         var svcKey = new ServiceKey(serviceType, key);
         _descriptors[svcKey] = ServiceRegistration.FromInstance(serviceType, instance, key);
+        Interlocked.Increment(ref _registrationVersion);
         _singletons[svcKey] = instance;
         TrackDisposable(instance);
         _logger?.Trace($"Registered {svcKey} with instance");
@@ -443,15 +450,17 @@ public sealed class ServiceContainer : IServiceRegistry, IServiceResolver, IServ
 
     /// <summary>
     /// Picks the greediest constructor whose parameters the container can satisfy. The choice
-    /// depends only on the type and the registration set, so it is cached — reflecting over
-    /// every constructor on each resolution shows up badly on transient-heavy graphs.
+    /// depends only on the type and this container's registration set, so it is cached per
+    /// container — reflecting over every constructor on each resolution shows up badly on
+    /// transient-heavy graphs — and is made again after any registration.
     /// </summary>
     private ConstructorInfo SelectConstructor(
         [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] Type type
     )
     {
-        if (_constructorCache.TryGetValue(type, out var cached))
-            return cached;
+        var version = Volatile.Read(ref _registrationVersion);
+        if (_constructorCache.TryGetValue(type, out var cached) && cached.Version == version)
+            return cached.Constructor;
 
         var constructors = type.GetConstructors(BindingFlags.Public | BindingFlags.Instance);
 
@@ -473,7 +482,7 @@ public sealed class ServiceContainer : IServiceRegistry, IServiceResolver, IServ
             throw new InvalidOperationException($"No suitable constructor found for {type.Name}");
         }
 
-        _constructorCache[type] = constructor;
+        _constructorCache[type] = (constructor, version);
         return constructor;
     }
 
@@ -550,7 +559,7 @@ internal sealed class ServiceScope : IServiceScope, IServiceResolver, IAsyncDisp
     private readonly ISimpleLogger? _logger;
     private readonly ConcurrentDictionary<ServiceKey, object> _scopedInstances = new();
     private readonly DisposableTracker _tracked = new();
-    private readonly object _lock = new();
+    private readonly ConcurrentDictionary<ServiceKey, object> _scopedLocks = new();
     private int _disposed;
 
     public ServiceScope(ServiceContainer container, ISimpleLogger? logger = null)
@@ -619,7 +628,9 @@ internal sealed class ServiceScope : IServiceScope, IServiceResolver, IAsyncDisp
             return cached;
         }
 
-        lock (_lock)
+        // Per service key, as for singletons: a constructor runs user code, and one scope-wide lock across it
+        // deadlocks a factory that waits for another thread resolving a different scoped service.
+        lock (_scopedLocks.GetOrAdd(svcKey, static _ => new object()))
         {
             if (_scopedInstances.TryGetValue(svcKey, out cached))
             {
@@ -649,6 +660,7 @@ internal sealed class ServiceScope : IServiceScope, IServiceResolver, IAsyncDisp
         _tracked.DisposeAll(ex => _logger?.Warning($"Error disposing scoped service: {ex.Message}"));
 
         _scopedInstances.Clear();
+        _scopedLocks.Clear();
     }
 
     public async ValueTask DisposeAsync()
@@ -661,5 +673,6 @@ internal sealed class ServiceScope : IServiceScope, IServiceResolver, IAsyncDisp
         await _tracked.DisposeAllAsync(ex => _logger?.Warning($"Error disposing scoped service: {ex.Message}"));
 
         _scopedInstances.Clear();
+        _scopedLocks.Clear();
     }
 }
