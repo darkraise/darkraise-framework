@@ -3271,3 +3271,526 @@ public sealed class QaSchemaTests
         }
     }
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// A29, A30: raw SQL, json and Trim
+// ---------------------------------------------------------------------------------------------------------------------
+
+public sealed class QaPat
+{
+    public int Id { get; set; }
+
+    public string Name { get; set; } = "";
+
+    public int Age { get; set; }
+
+    public DateTime At { get; set; }
+}
+
+public sealed class QaPatDb(DbContextOptions<QaPatDb> options) : DbContext(options)
+{
+    protected override void OnModelCreating(ModelBuilder modelBuilder) =>
+        modelBuilder.Entity<QaPat>(e =>
+        {
+            e.ToTable("qa_pat");
+            e.Property(x => x.Name).HasMaxLength(50);
+        });
+}
+
+public sealed class QaRawStamp
+{
+    public DateTime At { get; set; }
+}
+
+public sealed class QaRawTimestamp
+{
+    public DateTime T { get; set; }
+}
+
+public sealed class QaDoc
+{
+    public int Id { get; set; }
+
+    public string Payload { get; set; } = "";
+}
+
+public sealed class QaDocDb(DbContextOptions<QaDocDb> options) : DbContext(options)
+{
+    protected override void OnModelCreating(ModelBuilder modelBuilder) =>
+        modelBuilder.Entity<QaDoc>(e =>
+        {
+            e.ToTable("qa_doc");
+            e.Property(x => x.Payload).HasColumnType("json");
+        });
+}
+
+public sealed class QaTrim
+{
+    public int Id { get; set; }
+
+    public string Text { get; set; } = "";
+}
+
+public sealed class QaTrimDb(DbContextOptions<QaTrimDb> options) : DbContext(options)
+{
+    protected override void OnModelCreating(ModelBuilder modelBuilder) => modelBuilder.Entity<QaTrim>(e => e.ToTable("qa_trim"));
+}
+
+[Collection("DataServers")]
+public sealed class QaRawSqlTests
+{
+    private static async Task<(QaScope Scope, QaLog Log, QaPatDb Db)> OpenAsync(DatabaseServer server, CancellationToken ct)
+    {
+        QaScope scope = await QaScope.OpenAsync(server);
+        var log = new QaLog();
+        var db = new QaPatDb(scope.Builder<QaPatDb>(log).EnableSensitiveDataLogging().Options);
+        await db.Database.EnsureCreatedAsync(ct);
+        db.AddRange(
+            new QaPat
+            {
+                Name = "ann",
+                Age = 20,
+                At = new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc),
+            },
+            new QaPat
+            {
+                Name = "bob",
+                Age = 30,
+                At = new DateTime(2026, 2, 3, 4, 5, 6, DateTimeKind.Utc),
+            },
+            new QaPat
+            {
+                Name = "cy",
+                Age = 40,
+                At = new DateTime(2026, 3, 4, 5, 6, 7, DateTimeKind.Utc),
+            },
+            new QaPat
+            {
+                Name = "di",
+                Age = 50,
+                At = new DateTime(2026, 4, 5, 6, 7, 8, DateTimeKind.Utc),
+            }
+        );
+        await db.SaveChangesAsync(ct);
+        return (scope, log, db);
+    }
+
+    private static string Last(QaLog log) => log.Statements()[^1];
+
+    [Fact]
+    public async Task A29_every_raw_form_sends_each_hole_as_a_question_mark_parameter_in_text_order()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        foreach (DatabaseServer server in Qa.RequireMySql())
+        {
+            (QaScope scope, QaLog log, QaPatDb db) = await OpenAsync(server, ct);
+            await using (scope)
+            await using (db)
+            {
+                int age = 25;
+                string name = "cy";
+                List<QaPat> a = await db.Set<QaPat>()
+                    .FromSql($"SELECT * FROM qa_pat WHERE Age > {age} AND Name <> {name} ORDER BY Id")
+                    .AsNoTracking()
+                    .ToListAsync(ct);
+                Assert.Equal(["bob", "di"], a.Select(p => p.Name));
+                Assert.Contains("Age > ? AND Name <> ?", Last(log), StringComparison.Ordinal);
+                Assert.Contains("[Parameters: $1=25, $2='cy']", Last(log), StringComparison.Ordinal);
+
+                // The values follow the holes' text order, not their numbers.
+                List<QaPat> b = await db.Set<QaPat>()
+                    .FromSqlRaw("SELECT * FROM qa_pat WHERE Name = {1} OR Age = {0}", 20, "di")
+                    .AsNoTracking()
+                    .OrderBy(p => p.Id)
+                    .ToListAsync(ct);
+                Assert.Equal(["ann", "di"], b.Select(p => p.Name));
+                Assert.Contains("[Parameters: $1='di', $2=20]", Last(log), StringComparison.Ordinal);
+
+                int id = 2;
+                Assert.Equal(
+                    [30],
+                    await db
+                        .Database.SqlQuery<int>($"SELECT Age AS Value FROM qa_pat WHERE Id = {id} AND Age < {99}")
+                        .ToListAsync(ct)
+                );
+                Assert.Contains("Id = ? AND Age < ?", Last(log), StringComparison.Ordinal);
+                Assert.Equal(
+                    [40],
+                    await db
+                        .Database.SqlQueryRaw<int>("SELECT Age AS Value FROM qa_pat WHERE Name = {1} AND Id = {0}", 3, "cy")
+                        .ToListAsync(ct)
+                );
+                Assert.Contains("[Parameters: $1='cy', $2=3]", Last(log), StringComparison.Ordinal);
+
+                string renamed = "zed";
+                Assert.Equal(1, await db.Database.ExecuteSqlAsync($"UPDATE qa_pat SET Name = {renamed} WHERE Id = {id}", ct));
+                Assert.Contains("[Parameters: $1='zed', $2=2]", Last(log), StringComparison.Ordinal);
+                Assert.Equal(1, await db.Database.ExecuteSqlRawAsync("UPDATE qa_pat SET Name = {1} WHERE Id = {0}", [1, "amy"]));
+                Assert.Contains("[Parameters: $1='amy', $2=1]", Last(log), StringComparison.Ordinal);
+
+                // A composed raw root is a derived table, and returns what LINQ to Objects returns.
+                List<QaPat> all = await db.Set<QaPat>().AsNoTracking().OrderBy(p => p.Id).ToListAsync(ct);
+                List<string> composed = await db.Set<QaPat>()
+                    .FromSql($"SELECT * FROM qa_pat WHERE Age >= {20}")
+                    .Where(p => p.Age > 25)
+                    .OrderByDescending(p => p.Id)
+                    .Select(p => p.Name)
+                    .ToListAsync(ct);
+                Assert.Equal([.. all.Where(p => p.Age > 25).OrderByDescending(p => p.Id).Select(p => p.Name)], composed);
+
+                // No argument: the text is a script.
+                Assert.True(
+                    await db.Database.ExecuteSqlRawAsync(
+                        "INSERT INTO qa_pat (Name, Age, At) VALUES ('s1', 1, '2026-01-01 00:00:00'); INSERT INTO qa_pat (Name, Age, At) VALUES ('s2', 2, '2026-01-01 00:00:00')",
+                        ct
+                    ) >= 0
+                );
+                Assert.Equal(
+                    "2",
+                    await scope.ScalarAsync("SELECT CAST(COUNT(*) AS CHAR) FROM qa_pat WHERE Name IN ('s1', 's2')")
+                );
+            }
+        }
+    }
+
+    [Fact]
+    public async Task A29_an_array_hole_is_refused_before_any_io_naming_the_in_list_form()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        await using MySqlSource dead = QaDead.Source();
+        await using var db = new QaPatDb(new DbContextOptionsBuilder<QaPatDb>().UseMySql(dead).Options);
+        int[] ids = [1, 2];
+        Exception error = await Assert.ThrowsAnyAsync<Exception>(() =>
+            db.Set<QaPat>().FromSql($"SELECT * FROM qa_pat WHERE Id IN {ids}").ToListAsync(ct)
+        );
+        Assert.False(error is DatabaseException, error.ToString());
+        Assert.Contains("IN (?", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A29_a_raw_datetime_read_is_utc_and_a_raw_timestamp_read_follows_the_porting_guide()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        foreach (DatabaseServer server in Qa.RequireMySql())
+        {
+            (QaScope scope, QaLog log, QaPatDb db) = await OpenAsync(server, ct);
+            await using (scope)
+            await using (db)
+            {
+                await scope.ExecAsync("CREATE TABLE qa_ts (Id int NOT NULL PRIMARY KEY, T timestamp(6) NOT NULL)");
+                await scope.ExecAsync("INSERT INTO qa_ts VALUES (1, '2026-12-11 08:30:00.500000')");
+                List<QaRawStamp> stamps = await db
+                    .Database.SqlQuery<QaRawStamp>($"SELECT At FROM qa_pat ORDER BY Id")
+                    .ToListAsync(ct);
+                Assert.Equal(4, stamps.Count);
+                Assert.All(stamps, s => Assert.Equal(DateTimeKind.Utc, s.At.Kind));
+                Assert.Equal(new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc), stamps[0].At);
+
+                // §3.9 and the porting guide: a TIMESTAMP read raw is the session zone's wall clock, Kind Unspecified.
+                QaRawTimestamp stamp = (
+                    await db.Database.SqlQuery<QaRawTimestamp>($"SELECT T FROM qa_ts").ToListAsync(ct)
+                ).Single();
+                Assert.Equal(DateTimeKind.Unspecified, stamp.T.Kind);
+                Assert.Equal(new DateTime(2026, 12, 11, 8, 30, 0, 500, DateTimeKind.Unspecified), stamp.T);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task A30_equality_grouping_and_distinct_on_a_json_column_fail_translation_naming_the_column_before_any_io()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        await using MySqlSource dead = QaDead.Source();
+        await using var db = new QaDocDb(new DbContextOptionsBuilder<QaDocDb>().UseMySql(dead).Options);
+        string payload = "{}";
+        foreach (
+            Func<Task> run in new Func<Task>[]
+            {
+                () => db.Set<QaDoc>().Where(d => d.Payload == payload).ToListAsync(ct),
+                () => db.Set<QaDoc>().GroupBy(d => d.Payload).Select(g => g.Key).ToListAsync(ct),
+                () => db.Set<QaDoc>().Select(d => d.Payload).Distinct().ToListAsync(ct),
+            }
+        )
+        {
+            Exception error = await Assert.ThrowsAnyAsync<Exception>(run);
+            Assert.False(error is DatabaseException, error.ToString());
+            Assert.Contains("Payload", error.Message, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public async Task A30_Trim_removes_the_characters_csharps_Trim_removes()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        List<string> texts = ["\t x \n", "　y　", " z", "plain", "  ", "", " nb ", "a b"];
+        for (int c = 0; c <= 0xFFFF; c++)
+        {
+            if (char.IsWhiteSpace((char)c))
+                texts.Add($"{(char)c}w{(char)c}v{(char)c}");
+        }
+
+        foreach (DatabaseServer server in Qa.RequireMySql())
+        {
+            await using QaScope scope = await QaScope.OpenAsync(server);
+            await using var db = scope.Open<QaTrimDb>();
+            await db.Database.EnsureCreatedAsync(ct);
+            db.AddRange(texts.Select(t => new QaTrim { Text = t }));
+            await db.SaveChangesAsync(ct);
+
+            List<QaTrim> rows = await db.Set<QaTrim>().AsNoTracking().OrderBy(x => x.Id).ToListAsync(ct);
+            List<string> trimmed = await db.Set<QaTrim>().OrderBy(x => x.Id).Select(x => x.Text.Trim()).ToListAsync(ct);
+            Assert.Equal(rows.Count, trimmed.Count);
+            for (int i = 0; i < rows.Count; i++)
+                Assert.True(
+                    rows[i].Text.Trim() == trimmed[i],
+                    $"row {i}: expected [{Escape(rows[i].Text.Trim())}], server gave [{Escape(trimmed[i])}] for [{Escape(rows[i].Text)}]"
+                );
+
+            Assert.Equal(
+                [.. rows.Where(r => r.Text.Trim() == "x").Select(r => r.Id)],
+                await db.Set<QaTrim>().Where(x => x.Text.Trim() == "x").OrderBy(x => x.Id).Select(x => x.Id).ToListAsync(ct)
+            );
+        }
+    }
+
+    private static string Escape(string text) =>
+        string.Concat(text.Select(c => c is >= ' ' and < '\u007f' ? c.ToString() : $"\\u{(int)c:x4}"));
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// A38, A40 to A43: sensitive logging, refused settings and the snapshot
+// ---------------------------------------------------------------------------------------------------------------------
+
+public sealed class QaCapital
+{
+    public int Id { get; set; }
+}
+
+public sealed class QaCapitalDb(DbContextOptions<QaCapitalDb> options) : DbContext(options)
+{
+    protected override void OnModelCreating(ModelBuilder modelBuilder) =>
+        modelBuilder.Entity<QaCapital>(e => e.ToTable("QaCapitalTable"));
+}
+
+[Collection("DataServers")]
+public sealed class QaSessionTests
+{
+    private const string Secret = "SECRET-VALUE-4242";
+
+    [Fact]
+    public async Task A38_a_failed_save_carries_no_parameter_value_unless_sensitive_logging_is_on()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        foreach (DatabaseServer server in Qa.RequireMySql())
+        foreach (bool sensitive in new[] { false, true })
+        {
+            await using QaScope scope = await QaScope.OpenAsync(server);
+            var log = new QaLog();
+            DbContextOptionsBuilder<QaSaveDb> builder = scope.Builder<QaSaveDb>(log);
+            if (sensitive)
+                builder.EnableSensitiveDataLogging();
+            await using var db = new QaSaveDb(builder.Options);
+            await db.Database.EnsureCreatedAsync(ct);
+            db.Add(new QaUniq { Code = Secret });
+            await db.SaveChangesAsync(ct);
+
+            await using var second = new QaSaveDb(builder.Options);
+            second.Add(new QaUniq { Code = Secret });
+            Exception error = await Assert.ThrowsAnyAsync<Exception>(() => second.SaveChangesAsync(ct));
+            string everything = error + "\n" + log.All();
+            if (sensitive)
+                Assert.Contains(Secret, everything, StringComparison.Ordinal);
+            else
+                Assert.DoesNotContain(Secret, everything, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public async Task A38_a_session_ended_by_the_server_inside_a_context_transaction_disposes_quietly_and_logs_no_unsent_rollback()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        foreach (DatabaseServer server in Qa.RequireMySql())
+        {
+            await using QaScope scope = await QaScope.OpenAsync(server);
+            var log = new QaLog();
+            var db = new QaSaveDb(scope.Builder<QaSaveDb>(log).EnableSensitiveDataLogging().Options);
+            await db.Database.EnsureCreatedAsync(ct);
+            IDbContextTransaction transaction = await db.Database.BeginTransactionAsync(ct);
+            db.Add(new QaUniq { Code = "before-kill" });
+            await db.SaveChangesAsync(ct);
+            long session = (await db.Database.SqlQuery<long>($"SELECT CONNECTION_ID() AS Value").ToListAsync(ct)).Single();
+
+            await scope.ExecAsync($"KILL {session}");
+            await Task.Delay(300, ct);
+            db.Add(new QaUniq { Code = "after-kill" });
+            await Assert.ThrowsAnyAsync<DatabaseException>(() => db.SaveChangesAsync(ct));
+
+            Exception? disposal = await Record.ExceptionAsync(async () =>
+            {
+                await transaction.DisposeAsync();
+                await db.DisposeAsync();
+            });
+            Assert.Null(disposal);
+            Assert.DoesNotContain(log.Statements(), s => s.Contains("ROLLBACK", StringComparison.Ordinal));
+        }
+    }
+
+    [Fact]
+    public async Task A40_Use_Affected_Rows_is_refused_naming_the_keyword_by_both_UseMySql_forms()
+    {
+        ArgumentException text = Assert.ThrowsAny<ArgumentException>(() =>
+            new DbContextOptionsBuilder<QaNoteDb>().UseMySql(
+                "Server=127.0.0.1;Port=1;User ID=u;Password=p;Use Affected Rows=true"
+            )
+        );
+        Assert.Contains("Use Affected Rows", text.Message, StringComparison.Ordinal);
+
+        await using var source = new MySqlSource(
+            new MySqlSourceOptions
+            {
+                Server = "127.0.0.1",
+                Port = 1,
+                UserId = "u",
+                Password = "p",
+                SslMode = MySqlSslMode.None,
+                UseAffectedRows = true,
+            }
+        );
+        ArgumentException fromSource = Assert.ThrowsAny<ArgumentException>(() =>
+            new DbContextOptionsBuilder<QaNoteDb>().UseMySql(source)
+        );
+        Assert.Contains("Use Affected Rows", fromSource.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A41_a_source_whose_session_lost_strict_mode_refuses_every_operation_naming_sql_mode_and_is_checked_again()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        foreach (DatabaseServer server in Qa.RequireMySql())
+        {
+            await using QaScope scope = await QaScope.OpenAsync(server);
+            await using (var setup = scope.Open<QaTeaDb>())
+                await setup.Database.EnsureCreatedAsync(ct);
+            string globalBefore = (await scope.ScalarAsync("SELECT @@GLOBAL.sql_mode"))!;
+
+            MySqlSourceOptions options = scope.NewOptions();
+            options.MaximumPoolSize = 1;
+            options.ConnectionReset = false;
+            await using var fouled = new MySqlSource(options);
+
+            async Task SetMode(string mode)
+            {
+                DatabaseConnection connection = await fouled.OpenConnectionAsync(ct);
+                await using (connection)
+                    await connection.CreateCommand($"SET SESSION sql_mode = {mode}").ExecuteAsync(ct);
+            }
+
+            await SetMode("''");
+            await using (var db = new QaTeaDb(new DbContextOptionsBuilder<QaTeaDb>().UseMySql(fouled).Options))
+            {
+                db.Add(new QaTea { Name = "refused" });
+                InvalidOperationException refusal = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                    db.SaveChangesAsync(ct)
+                );
+                Assert.Contains("sql_mode", refusal.Message, StringComparison.Ordinal);
+                Assert.Equal("0", await scope.ScalarAsync("SELECT CAST(COUNT(*) AS CHAR) FROM qa_tea"));
+                Assert.Equal(globalBefore, await scope.ScalarAsync("SELECT @@GLOBAL.sql_mode"));
+
+                // The refusal is not cached: the next operation reads the session again, and still refuses.
+                await Assert.ThrowsAsync<InvalidOperationException>(() => db.Set<QaTea>().ToListAsync(ct));
+
+                // A mode with neither strict flag is refused; STRICT_ALL_TABLES alone is enough.
+                await SetMode("'NO_ZERO_DATE,NO_ENGINE_SUBSTITUTION'");
+                await Assert.ThrowsAsync<InvalidOperationException>(() => db.Set<QaTea>().ToListAsync(ct));
+                await SetMode("'STRICT_ALL_TABLES'");
+                Assert.Empty(await db.Set<QaTea>().ToListAsync(ct));
+                await db.SaveChangesAsync(ct);
+                Assert.Equal("1", await scope.ScalarAsync("SELECT CAST(COUNT(*) AS CHAR) FROM qa_tea"));
+            }
+
+            await scope.ExecAsync("DELETE FROM qa_tea");
+            await SetMode("'STRICT_TRANS_TABLES'");
+            await using (var db = new QaTeaDb(new DbContextOptionsBuilder<QaTeaDb>().UseMySql(fouled).Options))
+                Assert.Empty(await db.Set<QaTea>().ToListAsync(ct));
+        }
+    }
+
+    [Fact]
+    public async Task A42_where_the_server_folds_case_a_second_EnsureCreated_with_capitals_in_table_names_returns_false_without_ddl()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        foreach (DatabaseServer server in Qa.RequireMySql())
+        {
+            await using QaScope scope = await QaScope.OpenAsync(server);
+            long folding = long.Parse(
+                (await scope.ScalarAsync("SELECT CAST(@@lower_case_table_names AS CHAR)"))!,
+                CultureInfo.InvariantCulture
+            );
+            var log = new QaLog();
+            await using var db = scope.Open<QaCapitalDb>(log);
+            Assert.True(await db.Database.EnsureCreatedAsync(ct));
+            int mark = log.Statements().Count;
+            if (folding != 0)
+            {
+                Assert.False(await db.Database.EnsureCreatedAsync(ct));
+                Assert.DoesNotContain(
+                    log.Statements().Skip(mark),
+                    s => s.Contains("CREATE ", StringComparison.Ordinal) || s.Contains("DROP ", StringComparison.Ordinal)
+                );
+            }
+        }
+    }
+
+    [Fact]
+    public async Task A43_inside_a_default_level_transaction_ReloadAsync_returns_the_snapshot_and_at_read_committed_it_sees_the_other_session()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        foreach (DatabaseServer server in Qa.RequireMySql())
+        foreach (bool readCommitted in new[] { false, true })
+        {
+            await using QaScope scope = await QaScope.OpenAsync(server);
+            await using (var setup = scope.Open<QaTeaDb>())
+            {
+                await setup.Database.EnsureCreatedAsync(ct);
+                setup.Add(new QaTea { Name = "start" });
+                await setup.SaveChangesAsync(ct);
+            }
+
+            await using var mine = scope.Open<QaTeaDb>();
+            await using IDbContextTransaction transaction = await mine.Database.BeginTransactionAsync(
+                readCommitted ? System.Data.IsolationLevel.ReadCommitted : System.Data.IsolationLevel.Unspecified,
+                ct
+            );
+            QaTea tea = await mine.Set<QaTea>().SingleAsync(ct);
+
+            await using (var other = scope.Open<QaTeaDb>())
+            {
+                QaTea theirs = await other.Set<QaTea>().SingleAsync(ct);
+                theirs.Name = "theirs";
+                await other.SaveChangesAsync(ct);
+            }
+
+            tea.Name = "mine";
+            await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => mine.SaveChangesAsync(ct));
+            await mine.Entry(tea).ReloadAsync(ct);
+            if (readCommitted)
+            {
+                Assert.Equal("theirs", tea.Name);
+                Assert.Equal(1u, tea.Version);
+                tea.Name = "mine again";
+                await mine.SaveChangesAsync(ct);
+                await transaction.CommitAsync(ct);
+                Assert.Equal("mine again", await scope.ScalarAsync("SELECT Name FROM qa_tea"));
+            }
+            else
+            {
+                Assert.Equal("start", tea.Name); // the transaction's snapshot
+                Assert.Equal(0u, tea.Version);
+                tea.Name = "mine again";
+                await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => mine.SaveChangesAsync(ct));
+                await transaction.RollbackAsync(ct);
+                Assert.Equal("theirs", await scope.ScalarAsync("SELECT Name FROM qa_tea"));
+            }
+        }
+    }
+}
