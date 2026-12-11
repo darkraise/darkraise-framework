@@ -11,7 +11,7 @@
  *                   lowercase hex, "cdfs" the CDFs after the last op; CDFs are libaom's stored form (32768 minus the
  *                   cumulative probability, then 0, then the adaptation counter)
  *   obu-header      aom_codec_get_global_headers after one frame (the sequence header OBU, header included) for a
- *                   grid of sizes, depths, layouts, ranges, CICP values and still/sequence
+ *                   grid of sizes, depths, layouts, ranges, CICP values, still/sequence and speeds 6 and 9
  *   speed-features  the all-intra speed-feature fields after one frame at speeds 6 and 9, sizes and quantizers
  *
  * Every encoder is all-intra, one thread, end usage Q, tune=psnr, palette and intra block copy off, as
@@ -278,19 +278,25 @@ static void print_settings(const struct settings * s)
 
 static void obu_header(void)
 {
-    static const int sizes[][2] = { { 64, 48 }, { 1, 1 }, { 300, 17 }, { 2049, 9 } };
+    /* width, height, still, full range, colour (0 CICP 1/13 with BT.601, 1 an ICC beside the CICP, 2 sRGB with the
+     * identity matrix where the layout allows), speed; 8448 wide is above level 5.1 (level 6.0 at 30 fps). */
+    static const int variants[][6] = {
+        { 64, 48, 1, 0, 0, 6 },  { 1, 1, 1, 1, 0, 6 },   { 300, 17, 0, 0, 0, 6 }, { 2049, 9, 0, 1, 1, 6 },
+        { 8448, 16, 1, 1, 0, 6 }, { 300, 17, 0, 1, 2, 9 }, { 64, 48, 1, 0, 2, 9 },
+    };
     int index = 0;
     for (int depth = 8; depth <= 12; depth += 2) {
         for (int layout = MONO; layout <= Y444; ++layout) {
-            for (int variant = 0; variant < 4; ++variant) {
-                struct settings s = {
-                    sizes[variant][0], sizes[variant][1], depth, layout, variant % 2, 6, 1, 13, variant < 2, 6, 32,
-                };
-                if (variant == 3) {
+            for (int variant = 0; variant < (int)(sizeof(variants) / sizeof(variants[0])); ++variant) {
+                const int * v = variants[variant];
+                struct settings s = { v[0], v[1], depth, layout, v[3], 6, 1, 13, v[2], v[5], 32 };
+                if (v[4] == 1) {
                     /* An ICC beside the CICP: primaries and transfer unspecified; identity where the layout allows. */
                     s.primaries = 2;
                     s.transfer = 2;
                     s.matrix = layout == Y444 ? 0 : 1;
+                } else if (v[4] == 2 && layout == Y444) {
+                    s.matrix = 0;
                 }
                 aom_codec_ctx_t codec;
                 encode_one(&codec, &s);
