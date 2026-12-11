@@ -13,7 +13,6 @@ and write the image as <name>:<tag>@<digest>.
 
 import argparse
 import hashlib
-import hashlib
 import json
 import os
 import re
@@ -915,16 +914,39 @@ def _end_process_tree(pid):
     return True
 
 
-def _mysql_remove(out):
-    """Ends the recorded server, then deletes the MySQL directory; returns the paths left."""
+def _is_directory_server(pid, directory):
+    """Whether the process holding a recorded PID is still the mysqld of this directory: a PID is reused once it ends."""
+    if os.name == "nt":
+        code, output, _ = _native_capture(["tasklist", "/FI", f"PID eq {pid}", "/NH", "/FO", "CSV"])
+        return code == 0 and output.lower().startswith('"mysqld.exe"')
+    try:
+        code, output, _ = _native_capture(["ps", "-o", "command=", "-p", str(pid)])
+    except OSError:
+        return False
+    return code == 0 and directory in output
+
+
+def _mysql_remove(out, started=None):
+    """Ends the server, then deletes the MySQL directory; returns the paths left.
+
+    started is the PID of a server native-up started itself; without it the record names the server, which is ended
+    only while it is still this directory's mysqld."""
     directory = mysql_directory(out)
     if not os.path.lexists(directory):
         return []
-    try:
-        with open(os.path.join(directory, MYSQL_RECORD), encoding="utf-8") as f:
-            pid = json.load(f).get("pid")
-    except (OSError, ValueError):
-        pid = None
+    pid = started
+    if pid is None:
+        try:
+            with open(os.path.join(directory, MYSQL_RECORD), encoding="utf-8") as f:
+                pid = json.load(f).get("pid")
+        except FileNotFoundError:
+            pid = None
+        except (OSError, ValueError, AttributeError):
+            print(f"servers: cannot read {MYSQL_RECORD}; kept {directory}, whose mysqld may still run", file=sys.stderr)
+            return [directory]
+        if pid and _alive(pid) and not _is_directory_server(pid, directory):
+            print(f"servers: PID {pid} is no longer the mysqld of {directory}; nothing ended", file=sys.stderr)
+            pid = None
     if pid and not _end_process_tree(pid):
         print(f"servers: mysqld {pid} did not end; kept {directory}", file=sys.stderr)
         return [directory]
@@ -983,6 +1005,7 @@ def native_up_mysql(args):
     identifier = f"mysql-{args.version}"
     directory = mysql_directory(out)
     started = time.monotonic()
+    process = None
     try:
         os.makedirs(directory)
         with zipfile.ZipFile(args.zip) as archive:
@@ -1070,10 +1093,10 @@ def native_up_mysql(args):
         seconds = time.monotonic() - started
     except (Failure, OSError, zipfile.BadZipFile) as failure:
         print(f"servers: {failure}", file=sys.stderr)
-        _mysql_remove(out)
+        _mysql_remove(out, process.pid if process is not None else None)
         return 1
     except BaseException:
-        _mysql_remove(out)
+        _mysql_remove(out, process.pid if process is not None else None)
         raise
 
     # The PostgreSQL cluster's native-up wrote this file first; the MySQL entry joins it.
