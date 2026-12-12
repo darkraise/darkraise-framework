@@ -129,6 +129,11 @@ internal sealed class TokenReader : IDisposable
     // Steps past the token read last, which must end the current message, and starts reading the next message.
     public void StartMessage(byte type)
     {
+        if (!TokenEndsMessage)
+        {
+            throw new DatabaseProtocolException("The server sent more after the final token of its answer.");
+        }
+
         if (_pending > 0)
         {
             _packets.Advance(_pending);

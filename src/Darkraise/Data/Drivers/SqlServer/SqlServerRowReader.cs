@@ -573,7 +573,7 @@ internal sealed class SqlServerRowReader : RowReader
                 DoneToken done = _tokens.Done;
                 if ((done.Status & DoneStatus.Attention) != 0)
                 {
-                    _connection.Attention.Acknowledge();
+                    _connection.AcknowledgeAttention();
                     return Step.End;
                 }
 

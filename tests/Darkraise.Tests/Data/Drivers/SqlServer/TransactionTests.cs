@@ -278,6 +278,69 @@ public sealed class TransactionTests
         );
     }
 
+    [Fact]
+    public async Task Answers_out_of_step_fail_as_protocol_errors()
+    {
+        const ushort Attention = 0x0020;
+
+        // An attention acknowledgement the driver never asked for, ending the begin request's answer.
+        await RunAsync(
+            async (session, cancellation) =>
+            {
+                await session.ReadMessageAsync(cancellation);
+                await session.SendAsync(
+                    new TdsTokenBuilder()
+                        .Done(More, 0)
+                        .EnvChange(EnvChangeType.BeginTransaction, Bytes(First), [])
+                        .Done(More, 0)
+                        .Done(Attention, 0),
+                    cancellation
+                );
+            },
+            async connection =>
+            {
+                await Assert.ThrowsAsync<DatabaseProtocolException>(() =>
+                    connection.BeginTransactionAsync(IsolationLevel.ReadCommitted, Token).AsTask()
+                );
+                Assert.True(connection.IsBroken);
+            }
+        );
+
+        // The same in a command's answer.
+        await RunAsync(
+            async (session, cancellation) =>
+            {
+                await session.ReadMessageAsync(cancellation);
+                await session.SendAsync(new TdsTokenBuilder().Done(Attention, 0), cancellation);
+            },
+            async connection =>
+            {
+                await Assert.ThrowsAsync<DatabaseProtocolException>(() =>
+                    connection.CreateCommand("UPDATE t SET v = 1").ExecuteAsync(Token).AsTask()
+                );
+                Assert.True(connection.IsBroken);
+            }
+        );
+
+        // A token after the final DONE of an answer: the next request finds the message unfinished.
+        await RunAsync(
+            async (session, cancellation) =>
+            {
+                await session.ReadMessageAsync(cancellation);
+                await session.SendAsync(new TdsTokenBuilder().Done(Count, 1, InsertCommand).Done(0, 0), cancellation);
+                await session.ReadMessageAsync(cancellation);
+            },
+            async connection =>
+            {
+                Assert.Equal(1, await connection.CreateCommand("INSERT INTO t VALUES (1)").ExecuteAsync(Token));
+                await Assert.ThrowsAsync<DatabaseProtocolException>(() =>
+                    connection.CreateCommand("INSERT INTO t VALUES (2)").ExecuteAsync(Token).AsTask()
+                );
+                Assert.True(connection.IsBroken);
+            }
+        );
+    }
+
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     // The begin request's answer: a DONE per statement, the BEGIN TRANSACTION's carrying the begin ENVCHANGE before it.
