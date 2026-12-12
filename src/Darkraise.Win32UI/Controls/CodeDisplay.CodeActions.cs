@@ -36,6 +36,7 @@ public partial class CodeDisplay
         _secondaryCarets.Clear();
         var ordered = new List<CodeTextEdit>(edits);
         ordered.Sort((a, b) => -ComparePos(a.StartLine, a.StartColumn, b.StartLine, b.StartColumn));
+        using var unit = OpenEditUnit();
         BeginEditGroup();
         int caretL = _caretLine,
             caretC = _caretCol;

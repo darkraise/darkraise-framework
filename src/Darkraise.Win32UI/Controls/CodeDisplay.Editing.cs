@@ -101,6 +101,33 @@ public partial class CodeDisplay
         _grpCaretCol;
     private bool _grpHadSelection;
 
+    private int _unitDepth;
+    private readonly List<TextChange> _unitChanges = [];
+
+    internal int UndoLimitForTest { get; set; } = MaxUndo;
+
+    private readonly struct EditUnit(CodeDisplay owner) : IDisposable
+    {
+        public void Dispose() => owner.CloseEditUnit();
+    }
+
+    // Holds EditApplied back until the edit has placed its caret. An edit group's caret is written after EndEditGroup,
+    // so the group's callers open the unit, not the group. Nested units raise once, at the outermost close.
+    private EditUnit OpenEditUnit()
+    {
+        _unitDepth++;
+        return new EditUnit(this);
+    }
+
+    private void CloseEditUnit()
+    {
+        if (--_unitDepth > 0 || _unitChanges.Count == 0)
+            return;
+        TextChange[] changes = [.. _unitChanges];
+        _unitChanges.Clear();
+        EditApplied?.Invoke(changes);
+    }
+
     private void BeginEditGroup()
     {
         _group = [];
@@ -129,7 +156,7 @@ public partial class CodeDisplay
                 Kind = EditKind.Other,
             }
         );
-        if (_undo.Count > MaxUndo)
+        if (_undo.Count > UndoLimitForTest)
             _undo.RemoveAt(0);
         _redo.Clear();
         _coalesceBroken = true;
@@ -177,6 +204,7 @@ public partial class CodeDisplay
             }
         );
 
+        using var unit = OpenEditUnit();
         BeginEditGroup();
         foreach (var caret in ordered)
         {
@@ -205,6 +233,7 @@ public partial class CodeDisplay
             }
         );
 
+        using var unit = OpenEditUnit();
         BeginEditGroup();
         foreach (var caret in ordered)
         {
@@ -306,6 +335,7 @@ public partial class CodeDisplay
         }
 
         EnsureInputLayout();
+        using var unit = OpenEditUnit();
         _coalesceBroken = true;
         _deferStateChanged = true;
         try
@@ -332,6 +362,7 @@ public partial class CodeDisplay
 
         EnsureMetrics();
         EnsureTokens();
+        using var unit = OpenEditUnit();
 
         // Snapshot pre-edit selection so undo can restore the caret/selection exactly.
         var record = new EditRecord
@@ -383,7 +414,7 @@ public partial class CodeDisplay
         }
 
         _undo.Add(record);
-        if (_undo.Count > MaxUndo)
+        if (_undo.Count > UndoLimitForTest)
             _undo.RemoveAt(0);
     }
 
@@ -444,6 +475,7 @@ public partial class CodeDisplay
             return;
         var r = _undo[^1];
         _undo.RemoveAt(_undo.Count - 1);
+        using var unit = OpenEditUnit();
 
         _editing = true;
         if (r.Children is { } children)
@@ -486,6 +518,7 @@ public partial class CodeDisplay
             return;
         var r = _redo[^1];
         _redo.RemoveAt(_redo.Count - 1);
+        using var unit = OpenEditUnit();
 
         int l,
             c;

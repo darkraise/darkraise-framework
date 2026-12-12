@@ -218,6 +218,7 @@ public partial class CodeDisplay
         // Bottom-to-top so an edit never shifts a not-yet-edited mirror's recorded position.
         mirrors.Sort((a, b) => a.Line != b.Line ? b.Line.CompareTo(a.Line) : b.Col.CompareTo(a.Col));
 
+        using var unit = OpenEditUnit();
         BeginEditGroup();
         foreach (var m in mirrors)
         {

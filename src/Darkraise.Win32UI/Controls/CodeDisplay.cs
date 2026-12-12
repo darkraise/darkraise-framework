@@ -1113,12 +1113,29 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
         // path (Code/SetText, _editing == false) notifies from here.
         if (!_editing)
             RaiseStateChanged();
+        if (_unitDepth > 0)
+            _unitChanges.Add(change);
         TextChanged?.Invoke(change);
+        if (_unitDepth == 0)
+            EditApplied?.Invoke([change]);
     }
 
     /// <summary>Raised after each change to the document — typing, paste, each edit of a multi-caret group, undo,
     /// redo, <see cref="ReplaceLines"/> — and as a reset when <see cref="Code"/> is set.</summary>
     public event Action<TextChange>? TextChanged;
+
+    /// <summary>
+    /// Raised once per undo unit — a single edit, a multi-caret group, <see cref="ReplaceLines"/>, an undo, a redo —
+    /// after its last <see cref="TextChanged"/> and once the edit has placed its caret. The list holds the unit's
+    /// changes in the order the document applied them, each in the coordinates of the document just before it. Setting
+    /// <see cref="Code"/> raises it with one reset. A command that moves the caret again after its edit (an auto-closed
+    /// pair, a wrapped selection, a reindent, a search replace) does so after this event; <see cref="StateChanged"/>
+    /// reports the caret's last position.
+    /// </summary>
+    public event Action<IReadOnlyList<TextChange>>? EditApplied;
+
+    /// <summary>The control's document, for reading lines without joining the whole text.</summary>
+    internal CodeDocument TextDocument => _document;
 
     protected internal override void OnResize()
     {
