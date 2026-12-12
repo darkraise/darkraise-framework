@@ -27,6 +27,8 @@ public static class FuzzTargets
         MySqlValuesTarget.Target,
         MySqlAuthTarget.Target,
         SqlServerConnectionStringTarget.Target,
+        SqlServerTokensTarget.Target,
+        SqlServerValuesTarget.Target,
         KtexDecodeTarget.Target,
         KtexFileTarget.Target,
         ZlUnpackTarget.Target,
