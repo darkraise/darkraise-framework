@@ -157,7 +157,7 @@ public abstract class DatabaseSource : IAsyncDisposable          // one per conf
 public abstract class DatabaseConnection : IAsyncDisposable      // DisposeAsync returns it to the pool (§3.9)
 {
     public abstract DatabaseCommand CreateCommand(string sql);
-    public abstract DatabaseBatch CreateBatch();                 // several statements, one round trip (R14, R21)
+    public abstract DatabaseBatch CreateBatch();                 // several statements, as few round trips as the protocol allows (R14, R21)
     public abstract ValueTask<DatabaseTransaction> BeginTransactionAsync(
         IsolationLevel isolationLevel, CancellationToken cancellationToken = default);
 }
@@ -182,12 +182,13 @@ public abstract class RowReader : IAsyncDisposable
     public abstract string GetFieldName(int ordinal);
     public abstract int GetOrdinal(string name);
     public abstract long RecordsAffected { get; }                // the current statement's count, once its result is read
+    public abstract long LastInsertId { get; }                   // MySQL's generated key, once its result is read; 0 otherwise
     public abstract bool IsNull(int ordinal);
     public abstract int GetInt32(int ordinal);                   // … one typed getter per ScalarKind
 }
 
 public abstract class DatabaseBatch        // Add(string sql) returns that statement's ParameterWriter;
-{ }                                        // ExecuteAsync (the sum of the counts) and ExecuteReaderAsync: one round trip
+{ }                                        // ExecuteAsync (the sum of the counts) and ExecuteReaderAsync: as few round trips as the protocol allows
 
 public abstract class DatabaseTransaction : IAsyncDisposable     // CommitAsync, RollbackAsync
 { }
@@ -225,6 +226,23 @@ public abstract class DatabaseTransaction : IAsyncDisposable     // CommitAsync,
   or `PANIC` error was read, after the command was written). `DatabaseServerException` exposes `SqlState`,
   `Severity`, `MessageText`, `Detail`, `Hint`, `Position`, `SchemaName`, `TableName`, `ColumnName`,
   `ConstraintName` and, for a batch, `StatementIndex`.
+- Note, 2026-12-09 (MySQL driver spec §3.1, the second driver's amendments, applied above):
+  `DatabaseServerException.ErrorNumber` (`int?`) is the server's error number (MySQL's error code; null for
+  PostgreSQL); for MySQL, `SqlState` is the ERR packet's SQLSTATE, `Severity` is `ERROR`, and `Detail`, `Hint`,
+  `Position`, `SchemaName`, `TableName`, `ColumnName` and `ConstraintName` are null. `RowReader.LastInsertId`
+  (`long`) is the `last_insert_id` of the current statement's OK packet, 0 when it reported none and 0 before the
+  statement's result is read to its end; for a multi-row `INSERT` the first generated value; a value above
+  `long.MaxValue` makes the getter throw `InvalidCastException` naming `LastInsertId`; PostgreSQL returns 0. A batch
+  takes as few round trips as the protocol allows, and its documentation states each driver's semantics after a failed
+  statement: PostgreSQL skips the statements behind it and aborts the batch's implicit or explicit transaction; MySQL
+  runs them, wrapping a batch of two or more outside an explicit transaction in a transaction of the driver's own
+  that rolls back on a failure, and inside one leaving their undoing to the caller's savepoint or rollback.
+  `StatementIndex` counts only the caller's statements. `MessageText` states each driver's redaction rule
+  (PostgreSQL: SQLSTATE class 22; MySQL: every error but an allowlist whose messages name identifiers only), and
+  `IsTransient`'s "inside an explicit transaction it means the transaction is lost" has one exception: after MySQL's
+  1205 with `innodb_rollback_on_timeout` off the transaction survives and the caller rolls back before a replay.
+  `MySqlSource`'s default `DatabaseLimits` sets `MaxColumns` to 4,096 (MySQL's per-table column limit); limits a
+  caller passes are used as given; `MaxScramIterations` and `MaxArrayLength` do not apply to MySQL.
 
 ### 3.3 Type mapping
 

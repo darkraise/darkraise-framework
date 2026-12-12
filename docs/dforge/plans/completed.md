@@ -67,3 +67,10 @@
 - 2026-12-05 `docs/dforge/plans/2026-12-03-data-linq-queries.md` — merged into `feat/data-linq-queries` at 7241baea3
 - 2026-12-06 `docs/dforge/plans/2026-12-05-data-raw-sql-schema.md` — merged into `master` at 52de34b18
 - 2026-12-06 `docs/dforge/plans/2026-12-06-data-base-exit.md` — merged into `master` at 4d7466e9e
+- 2026-12-07 `docs/dforge/plans/2026-12-05-webp-codec.md` — merged into `master` at 92f3510b2
+- 2026-12-07 `docs/dforge/plans/2026-12-06-data-relationships.md` — merged into `master` at 16e44a91a
+- 2026-12-07 `docs/dforge/plans/2026-12-07-data-grouping-subqueries.md` — merged into `feat/data-grouping-subqueries` at b5ebdf418
+- 2026-12-08 `docs/dforge/plans/2026-12-08-data-bulk-concurrency.md` — merged into `feat/data-bulk-concurrency` at b83016414
+- 2026-12-09 `docs/dforge/plans/2026-12-07-simple-formats.md` — merged into `master` at abf1bb1a2
+- 2026-12-09 `docs/dforge/plans/2026-12-09-data-job-storage.md` — merged into `feat/data-job-storage` at ac0590bf8
+- 2026-12-10 `docs/dforge/plans/2026-12-09-data-mysql-driver.md` — merged into `feat/data-mysql-driver` at 645fc2c58

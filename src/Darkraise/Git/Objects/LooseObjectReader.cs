@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.IO.Compression;
 using System.Text;
+using Darkraise.Helpers;
 
 namespace Darkraise.Git.Objects;
 

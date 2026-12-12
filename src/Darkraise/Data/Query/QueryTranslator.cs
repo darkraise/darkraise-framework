@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq.Expressions;
 using System.Reflection;
@@ -26,8 +25,41 @@ internal sealed record TranslatedQuery(
     bool Composed
 )
 {
+    /// <summary>
+    /// The Warning logged when one level of the includes holds several collections and no split behaviour is set, whose
+    /// rows repeat for each combination (spec §3.7); otherwise null.
+    /// </summary>
+    public string? IncludeWarning { get; init; }
+
+    /// <summary>
+    /// The Warning logged when the projection joins two or more collections side by side, whose rows multiply (spec
+    /// §3.8); otherwise null. A query may carry it beside <see cref="IncludeWarning"/>.
+    /// </summary>
+    public string? CollectionWarning { get; init; }
+
+    /// <summary>
+    /// For a split query (spec §3.8), its include tree and the statements after <see cref="Select"/>, one per collection
+    /// include in tree order; null for a query of one statement.
+    /// </summary>
+    public SplitTranslation? Split { get; init; }
+
+    /// <summary>
+    /// Whether the result's rows come from a <c>Database.SqlQuery</c> root, as the query's source or as an operand of a
+    /// set operation: they are never tracked (spec §3.5, A30).
+    /// </summary>
+    public bool Untracked { get; init; }
+
+    /// <summary>
+    /// For <see cref="TerminalOperator.ExecuteUpdate"/>, the statement, which is the translation's text;
+    /// <see cref="Select"/> then holds the translated source. Otherwise null.
+    /// </summary>
+    public UpdateExpression? Update { get; init; }
+
+    /// <summary>For <see cref="TerminalOperator.ExecuteDelete"/>, the statement, as <see cref="Update"/>. Otherwise null.</summary>
+    public DeleteExpression? Delete { get; init; }
+
     /// <summary>The plans in the order of <paramref name="generated"/>'s placeholders.</summary>
-    /// <param name="generated">The text generated from <see cref="Select"/>.</param>
+    /// <param name="generated">The text generated from <see cref="Select"/>, or from the bulk statement.</param>
     /// <returns>Plan <c>i</c> writes placeholder <c>$i+1</c>.</returns>
     public IReadOnlyList<ParameterPlan> InPlaceholderOrder(GeneratedQuery generated)
     {
@@ -37,15 +69,42 @@ internal sealed record TranslatedQuery(
     }
 }
 
+/// <summary>The statements of a split query after its first: each select with the plan its rows are shaped by.</summary>
+/// <param name="Root">The include tree of the entities the first statement returns.</param>
+/// <param name="Statements">One per collection include, in tree order.</param>
+[Experimental("DRDATA001")]
+internal sealed record SplitTranslation(IncludeNode Root, IReadOnlyList<(SelectExpression Select, SplitPlan Plan)> Statements);
+
 /// <summary>
 /// Translates a query's shape into one select (spec §3.5): the operators are applied from the root outwards, each
 /// wrapping the select built so far into a derived table first when its place in the chain needs it.
 /// </summary>
 [Experimental("DRDATA001")]
-internal static class QueryTranslator
+internal static partial class QueryTranslator
 {
-    // DataQueryableExtensions lives in the root namespace, which the Query layer does not reference (G5).
+    // DataQueryableExtensions and EF live in the root namespace, which the Query layer does not reference (G5).
     private const string ExtensionsType = "Darkraise.Data.DataQueryableExtensions";
+
+    private const string FunctionsType = "Darkraise.Data.EF";
+
+    // A collection navigation read where neither a reduction nor a projection's member takes it.
+    private const string CollectionPosition =
+        "a collection navigation is read as a sequence reduced to a value, or as a member of a Select's result.";
+
+    private const string CollectionShape =
+        "a collection in a projection holds entities or scalars, and is a direct member of the result.";
+
+    private const string OrderAfterSelectMany = "order the result after the SelectMany.";
+
+    // A carried collection is joined only when the result is produced: nothing after its Select reads it as rows.
+    private const string FilterBeforeSelect = "filter on the navigation before the Select.";
+
+    private const string CarriedOperator = " cannot follow a Select whose result holds a collection or a joined element.";
+
+    private const string CarriedOperand = "an operand of a set operation cannot hold a collection or a joined element.";
+
+    private const string NeedsLateral =
+        "a paged sequence that reads the outer row needs LATERAL, which this module does not write.";
 
     /// <summary>Translates <paramref name="key"/>'s tree and terminal operator.</summary>
     /// <param name="key">The query's shape.</param>
@@ -74,7 +133,11 @@ internal static class QueryTranslator
         ArgumentNullException.ThrowIfNull(rowTypes);
         ArgumentNullException.ThrowIfNull(dialect);
         var expressions = new ExpressionTranslator(dialect, key.Slots, nullPattern, sensitive);
-        return new Translation(model, rowTypes, dialect, expressions, sensitive).Run(key.Tree, key.Terminal);
+        return new Translation(model, rowTypes, dialect, expressions, sensitive)
+        {
+            SplitQuery = key.SplitQuery,
+            SplitDefaulted = key.SplitDefault is not null,
+        }.Run(key.Tree, key.Terminal);
     }
 
     /// <summary>A NotSupportedException naming <paramref name="node"/> and the reason.</summary>
@@ -84,9 +147,36 @@ internal static class QueryTranslator
     // The current result of the query: an entity's columns in model order, or one scalar.
     private abstract record Element;
 
-    private sealed record EntityElement(RuntimeEntityType Type, SqlExpression[] Columns) : Element;
+    // Optional: read through a LEFT JOIN, so a row may hold no entity and every column may be NULL.
+    private sealed record EntityElement(RuntimeEntityType Type, SqlExpression[] Columns, bool Optional = false) : Element
+    {
+        // The navigations the query includes with this entity (spec §3.7); null when it includes none.
+        public IncludeNode? Includes { get; init; }
+
+        // The includes joined into the result's select, read after the entity's own columns; null until then.
+        public IReadOnlyList<IncludedElement>? Included { get; init; }
+    }
+
+    // An include joined into the select: its node, its target and, for a skip navigation, the join row it crosses.
+    private sealed record IncludedElement(IncludeNode Node, EntityElement Target, EntityElement? Row);
 
     private sealed record ScalarElement(Mapped Value, Type ClrType, string Source) : Element;
+
+    // The groups of a GroupJoin (spec §3.6): the call, whose inner sequence each read of a group translates again under
+    // aliases of its own, and the outer key's expressions, read from the outer row when the GroupJoin was applied.
+    private sealed record GroupElement(MethodCallExpression Call, SqlExpression[] OuterKey) : Element;
+
+    // The groups of a GroupBy (spec §3.2): the key's element, whose expressions are the select's GROUP BY, the element
+    // of each group's rows, and the GroupBy call.
+    private sealed record GroupingElement(Element Key, Element Rows, MethodCallExpression Source) : Element
+    {
+        // Once the grouped select is a derived table (spec §3.4 "A subquery in a lambda over groups"): the column of
+        // each group aggregate read since, by the call that reads it. Null while the select is grouped.
+        public Dictionary<Expression, Mapped>? Columns { get; init; }
+    }
+
+    // An inner sequence of a join: its source, its element and the predicate its Where operators make.
+    private sealed record Inner(SqlSource Source, Element Element, SqlExpression? Predicate);
 
     // An anonymous type, a record or a DTO: constructor arguments, then member assignments, each an element.
     private sealed record NewElement(
@@ -98,7 +188,7 @@ internal static class QueryTranslator
         string Source
     ) : Element;
 
-    private sealed class Translation(
+    private sealed partial class Translation(
         RuntimeModel model,
         RowTypes rowTypes,
         SqlDialect dialect,
@@ -116,10 +206,44 @@ internal static class QueryTranslator
         private SqlExpression? limit;
         private SqlExpression? offset;
         private bool distinct;
+        private List<SqlExpression> groupBy = [];
+        private SqlExpression? having;
+        private SqlColumnRef? occurrence;
         private int aliases;
         private string? pagingWarning;
 
+        // The elements of lambda parameters other than an operator's own: a join's two sides, a correlated inner.
+        private Dictionary<ParameterExpression, Element> scope = [];
+
+        // The scalar and bulk terminals ignore includes (spec §3.7, A29): a Select may then drop an included entity.
+        private bool ignoreIncludes;
+
+        // The node the last Include or ThenInclude returned, from which a ThenInclude continues.
+        private IncludeNode? lastInclude;
+
+        // Whether AsSplitQuery or AsSingleQuery is written: only an unset behaviour warns of multiplied rows.
+        private bool splitSet;
+
+        private string? includeWarning;
+        private string? collectionWarning;
+
+        // Whether this translation reads a sequence inside a lambda, where a raw SQL root is refused (M8).
+        private bool inLambda;
+
+        // Whether the rows come from a Database.SqlQuery root.
+        private bool untracked;
+
+        // The effective splitting behaviour, and whether the context sets a default: either way the Warning is not due.
+        internal bool SplitQuery { private get; init; }
+
+        internal bool SplitDefaulted { private get; init; }
+
+        // The join each reference navigation of an entity element added to the current select, by the element's columns.
+        private Dictionary<(SqlExpression[] Owner, RuntimeNavigation Navigation), EntityElement> joins = [];
+
         private bool Paged => limit is not null || offset is not null;
+
+        private bool Grouped => groupBy.Count > 0;
 
         public TranslatedQuery Run(Expression tree, TerminalOperator terminal)
         {
@@ -133,14 +257,29 @@ internal static class QueryTranslator
                 tree = where.Arguments[0];
             }
 
+            ignoreIncludes =
+                terminal
+                    is TerminalOperator.Any
+                        or TerminalOperator.All
+                        or TerminalOperator.Count
+                        or TerminalOperator.LongCount
+                        or TerminalOperator.Sum
+                        or TerminalOperator.Average
+                        or TerminalOperator.Min
+                        or TerminalOperator.Max
+                        or TerminalOperator.ExecuteUpdate
+                        or TerminalOperator.ExecuteDelete;
+            if (terminal is TerminalOperator.ExecuteUpdate or TerminalOperator.ExecuteDelete)
+                return Bulk(tree, terminal);
             Apply(tree);
+            bool tested = element is GroupingElement grouping && OverGroups(grouping, terminal, all);
             composed |= terminal is not (TerminalOperator.ToList or TerminalOperator.ToArray or TerminalOperator.Stream);
             return terminal switch
             {
                 TerminalOperator.ToList or TerminalOperator.ToArray or TerminalOperator.Stream => Result(),
                 TerminalOperator.First or TerminalOperator.FirstOrDefault => Limited(terminal, SqlLiteralKind.One),
                 TerminalOperator.Single or TerminalOperator.SingleOrDefault => Limited(terminal, SqlLiteralKind.Two),
-                TerminalOperator.Any or TerminalOperator.All => Test(all),
+                TerminalOperator.Any or TerminalOperator.All => Test(all, tested),
                 _ => Aggregate(tree, terminal),
             };
         }
@@ -152,8 +291,17 @@ internal static class QueryTranslator
                 case QueryRootExpression root:
                     Start(root);
                     break;
-                case MethodCallExpression call when IsNoTracking(call):
+                case SlotExpression slot when SlotWalker.SetEntityType(slot.ValueType) is { } set:
+                    rootType = set;
+                    Start(set);
+                    break;
+                case MethodCallExpression call when IsNoTracking(call) || IsSplitting(call):
+                    splitSet |= IsSplitting(call);
                     Apply(call.Arguments[0]);
+                    break;
+                case MethodCallExpression call when IncludeTree.IsInclude(call):
+                    Apply(call.Arguments[0]);
+                    Include(call);
                     break;
                 case UnaryExpression cast when IsQueryCast(cast):
                     Apply(cast.Operand);
@@ -177,32 +325,42 @@ internal static class QueryTranslator
                 StartRaw(raw);
                 return;
             }
-            entityType =
-                model.FindEntityType(root.EntityType)
-                ?? throw new InvalidOperationException($"The entity type {root.EntityType.Name} is not in the model.");
-            SqlTable table;
-            if (!entityType.HasView)
-                table = new SqlTable(entityType.Schema, entityType.Table);
-            else if (entityType.View is { } view)
-                table = new SqlTable(entityType.ViewSchema, view);
-            else
-                throw new InvalidOperationException(
-                    $"The entity type {entityType.ClrType.Name} has no table or view (ToView(null)); read it with FromSql or Database.SqlQuery."
-                );
-            const string alias = "t0";
-            source = new SqlTableSource(table, alias);
-            element = new EntityElement(
-                entityType,
-                [.. entityType.Properties.Select(p => new SqlColumnRef(alias, p.Column, p.Kind, p.StoreType, p.IsNullable))]
-            );
+            Start(root.EntityType);
         }
+
+        private void Start(Type type)
+        {
+            entityType =
+                model.FindEntityType(type)
+                ?? throw new InvalidOperationException($"The entity type {type.Name} is not in the model.");
+            string alias = "t" + aliases;
+            source = new SqlTableSource(TableOf(entityType), alias);
+            element = TableElement(entityType, alias, optional: false);
+        }
+
+        // A table's columns, every one of which may be NULL when the table is optional (read through a LEFT JOIN).
+        private static EntityElement TableElement(RuntimeEntityType type, string alias, bool optional) =>
+            new(
+                type,
+                [
+                    .. type.Properties.Select(p => new SqlColumnRef(
+                        alias,
+                        p.Column,
+                        p.Kind,
+                        p.StoreType,
+                        p.IsNullable || optional
+                    )),
+                ],
+                optional
+            );
 
         // The text is a derived table "t0" whose holes are parameters; its columns are read by name: an entity's mapped
         // columns, a scalar's "Value", or an ad hoc row type's properties. The text may return NULL in any column a
         // reference or nullable type can hold.
         private void StartRaw(RawQueryRootExpression raw)
         {
-            const string alias = "t0";
+            untracked |= raw.Origin == RawOrigin.SqlQuery;
+            string alias = "t" + aliases;
             var holes = new SqlParameter[raw.Holes.Count];
             for (int i = 0; i < holes.Length; i++)
             {
@@ -274,22 +432,58 @@ internal static class QueryTranslator
 
         private static bool MayHoldNull(Type type) => !type.IsValueType || Nullable.GetUnderlyingType(type) is not null;
 
+        private static SqlTable TableOf(RuntimeEntityType type)
+        {
+            if (!type.HasView)
+                return new SqlTable(type.Schema, type.Table);
+            if (type.View is { } view)
+                return new SqlTable(type.ViewSchema, view);
+            throw new InvalidOperationException(
+                $"The entity type {type.DisplayName} has no table or view (ToView(null)); read it with FromSql or Database.SqlQuery."
+            );
+        }
+
         private void Operator(MethodCallExpression call)
         {
             composed = true;
             string name = call.Method.Name;
+            if (
+                element is GroupingElement grouping
+                && name
+                    is not (
+                        nameof(Queryable.Where)
+                        or nameof(Queryable.OrderBy)
+                        or nameof(Queryable.OrderByDescending)
+                        or nameof(Queryable.ThenBy)
+                        or nameof(Queryable.ThenByDescending)
+                        or nameof(Queryable.Select)
+                    )
+            )
+            {
+                throw Refused(grouping.Source, GroupNeedsSelect);
+            }
+            if (
+                name
+                    is nameof(Queryable.Distinct)
+                        or nameof(Queryable.GroupBy)
+                        or nameof(Queryable.Join)
+                        or nameof(Queryable.GroupJoin)
+                        or nameof(Queryable.SelectMany)
+                && Carries(element)
+            )
+            {
+                throw Refused(call, name + CarriedOperator);
+            }
             switch (name)
             {
                 case nameof(Queryable.Where):
-                    LambdaExpression filter = Lambda(call, 1);
-                    if (Paged || distinct)
-                        Wrap(keepOrderings: true);
-                    predicate = And(predicate, Predicate(filter));
+                    Where(Lambda(call, 1));
                     break;
                 case nameof(Queryable.OrderBy) or nameof(Queryable.OrderByDescending):
                     LambdaExpression first = Lambda(call, 1);
                     if (Paged || distinct)
                         Wrap(keepOrderings: false);
+                    WrapForSubquery(first);
                     orderings = [new SqlOrdering(Body(first).Sql, name == nameof(Queryable.OrderByDescending))];
                     break;
                 case nameof(Queryable.ThenBy) or nameof(Queryable.ThenByDescending):
@@ -301,6 +495,7 @@ internal static class QueryTranslator
                             name + " applies only directly after OrderBy, OrderByDescending, ThenBy or ThenByDescending."
                         );
                     }
+                    WrapForSubquery(next);
                     orderings.Add(new SqlOrdering(Body(next).Sql, name == nameof(Queryable.ThenByDescending)));
                     break;
                 case nameof(Queryable.Skip):
@@ -330,205 +525,49 @@ internal static class QueryTranslator
                     LambdaExpression selector = Lambda(call, 1);
                     if (distinct)
                         Wrap(keepOrderings: true);
-                    element = Selected(selector);
+                    WrapForSubquery(selector);
+                    Element selected =
+                        element is GroupingElement
+                            ? ReadingGroups(() => Selected(selector, result: true))
+                            : Selected(selector, result: true);
+                    KeepIncluded([element], selected, name);
+                    element = selected;
+                    break;
+                case nameof(Queryable.Join) or nameof(Queryable.GroupJoin):
+                    JoinOperator(call);
+                    break;
+                case nameof(Queryable.SelectMany):
+                    SelectMany(call);
+                    break;
+                case nameof(Queryable.GroupBy):
+                    GroupBy(call);
+                    break;
+                case nameof(Queryable.Union)
+                or nameof(Queryable.Concat)
+                or nameof(Queryable.Intersect)
+                or nameof(Queryable.Except):
+                    SetOperation(call);
                     break;
                 default:
                     throw Refused(call, name + " is not supported by Darkraise.Data queries.");
             }
         }
 
-        // The select built so far becomes a derived table read by a new, empty select. Its orderings stay inside when
-        // it pages, and are repeated outside when keepOrderings says so; one not in the inner list becomes a hidden
-        // column the outer select list does not read (R3).
-        private void Wrap(bool keepOrderings)
+        private T Scoped<T>(Func<T> body, params (ParameterExpression Parameter, Element Element)[] bindings)
         {
-            SqlExpression[] items = Expressions(element);
-            string alias = "t" + ++aliases;
-            List<SqlProjection> projection = [];
-            Dictionary<SqlExpression, SqlColumnRef> columns = [];
-            SqlColumnRef Column(SqlExpression expression)
+            Dictionary<ParameterExpression, Element> saved = scope;
+            scope = new(scope);
+            foreach ((ParameterExpression parameter, Element bound) in bindings)
+                scope[parameter] = bound;
+            try
             {
-                string name = "c" + projection.Count;
-                projection.Add(new SqlProjection(expression, name));
-                var column = new SqlColumnRef(alias, name, expression.Kind, expression.StoreType, expression.MayBeNull);
-                columns.TryAdd(expression, column);
-                return column;
+                return body();
             }
-
-            SqlExpression[] mapped = [.. items.Select(Column)];
-            List<SqlOrdering> outer = [];
-            if (keepOrderings)
+            finally
             {
-                foreach (SqlOrdering ordering in orderings)
-                {
-                    SqlColumnRef column = columns.TryGetValue(ordering.Expression, out SqlColumnRef? known)
-                        ? known
-                        : Column(ordering.Expression);
-                    outer.Add(new SqlOrdering(column, ordering.Descending));
-                }
-            }
-
-            var inner = new SelectExpression(source, predicate, Paged ? orderings : [], limit, offset, distinct, projection);
-            source = new SqlDerivedSource(inner, alias);
-            predicate = null;
-            orderings = outer;
-            limit = null;
-            offset = null;
-            distinct = false;
-            int next = 0;
-            element = Remap(element, mapped, ref next);
-        }
-
-        // The element read back from a derived table's columns, which are its expressions in flattening order.
-        private static Element Remap(Element element, SqlExpression[] columns, ref int next)
-        {
-            switch (element)
-            {
-                case EntityElement entity:
-                    SqlExpression[] own = columns[next..(next + entity.Columns.Length)];
-                    next += own.Length;
-                    return entity with { Columns = own };
-                case ScalarElement scalar:
-                    return scalar with { Value = scalar.Value with { Sql = columns[next++] } };
-                case NewElement creation:
-                    var arguments = new Element[creation.Arguments.Length];
-                    for (int i = 0; i < arguments.Length; i++)
-                        arguments[i] = Remap(creation.Arguments[i], columns, ref next);
-                    var bindings = new (PropertyInfo, Element)[creation.Bindings.Length];
-                    for (int i = 0; i < bindings.Length; i++)
-                        bindings[i] = (creation.Bindings[i].Property, Remap(creation.Bindings[i].Value, columns, ref next));
-                    return creation with { Arguments = arguments, Bindings = bindings };
-                default:
-                    throw new UnreachableException();
+                scope = saved;
             }
         }
-
-        private TranslatedQuery Result()
-        {
-            SqlExpression[] items = Expressions(element);
-            int next = 0;
-            ProjectionPlan plan = Plan(element, ref next);
-            return Done(Current([.. items.Select(item => new SqlProjection(item, null))]), plan);
-        }
-
-        // The shaper reads by ordinal only: each element's plan names the columns it reads in the outermost select list.
-        private static ProjectionPlan Plan(Element element, ref int next)
-        {
-            switch (element)
-            {
-                case EntityElement entity:
-                    int[] ordinals = [.. Enumerable.Range(next, entity.Columns.Length)];
-                    next += ordinals.Length;
-                    return new EntityProjection(entity.Type, ordinals, entity.Type.ClrType.Name);
-                case ScalarElement scalar:
-                    return new ScalarProjection(scalar.Value.Sql.Kind, next++, scalar.ClrType, scalar.Source);
-                case NewElement creation:
-                    var arguments = new ProjectionPlan[creation.Arguments.Length];
-                    for (int i = 0; i < arguments.Length; i++)
-                        arguments[i] = Plan(creation.Arguments[i], ref next);
-                    var bindings = new (PropertyInfo, ProjectionPlan)[creation.Bindings.Length];
-                    for (int i = 0; i < bindings.Length; i++)
-                        bindings[i] = (creation.Bindings[i].Property, Plan(creation.Bindings[i].Value, ref next));
-                    return new NewProjection(creation.Constructor, arguments, bindings, creation.ClrType, creation.Source);
-                default:
-                    throw new UnreachableException();
-            }
-        }
-
-        private TranslatedQuery Limited(TerminalOperator terminal, SqlLiteralKind rows)
-        {
-            if (terminal is TerminalOperator.First or TerminalOperator.FirstOrDefault && predicate is null)
-                Warn(terminal.ToString());
-            if (limit is not null)
-                Wrap(keepOrderings: true);
-            limit = new SqlLiteral(rows);
-            return Result();
-        }
-
-        // Any and All test whether a row exists; neither needs the select's orderings.
-        private TranslatedQuery Test(LambdaExpression? all)
-        {
-            Unordered();
-            if (all is not null)
-                predicate = And(predicate, ExpressionTranslator.Not(Predicate(all)));
-            SqlExpression exists = new SqlExists(Current([new SqlProjection(new SqlLiteral(SqlLiteralKind.One), null)]));
-            if (all is not null)
-                exists = ExpressionTranslator.Not(exists);
-            var select = new SelectExpression(null, null, [], null, null, false, [new SqlProjection(exists, null)]);
-            string name = all is null ? nameof(Queryable.Any) : nameof(Queryable.All);
-            return Done(select, new ScalarProjection(ScalarKind.Boolean, 0, typeof(bool), name));
-        }
-
-        private TranslatedQuery Aggregate(Expression tree, TerminalOperator terminal)
-        {
-            Unordered();
-            string name = terminal.ToString();
-            SqlAggregate aggregate;
-            Type result;
-            if (terminal is TerminalOperator.Count or TerminalOperator.LongCount)
-            {
-                aggregate = new SqlAggregate(
-                    SqlAggregateKind.Count,
-                    null,
-                    ScalarKind.Int64,
-                    dialect.WrittenType(ScalarKind.Int64),
-                    false
-                );
-                result = terminal == TerminalOperator.Count ? typeof(int) : typeof(long);
-            }
-            else
-            {
-                if (element is not ScalarElement scalar)
-                    throw Refused(tree, name + " needs a scalar: select one first.");
-                if (terminal is TerminalOperator.Min or TerminalOperator.Max && scalar.Value.EnumType is not null)
-                    throw Refused(tree, name + " of an enum is not supported.");
-                SqlExpression operand = scalar.Value.Sql;
-                result = scalar.ClrType;
-                switch (terminal)
-                {
-                    case TerminalOperator.Sum:
-                        aggregate = new SqlAggregate(
-                            SqlAggregateKind.Sum,
-                            operand,
-                            operand.Kind,
-                            dialect.WrittenType(operand.Kind),
-                            false
-                        );
-                        break;
-                    case TerminalOperator.Average:
-                        Type underlying = Nullable.GetUnderlyingType(result) ?? result;
-                        bool integer = underlying == typeof(int) || underlying == typeof(long);
-                        ScalarKind kind = integer ? ScalarKind.Double : operand.Kind;
-                        if (integer)
-                            result = underlying == result ? typeof(double) : typeof(double?);
-                        aggregate = new SqlAggregate(SqlAggregateKind.Average, operand, kind, dialect.WrittenType(kind), true);
-                        break;
-                    default:
-                        SqlAggregateKind extreme = terminal == TerminalOperator.Min ? SqlAggregateKind.Min : SqlAggregateKind.Max;
-                        aggregate = new SqlAggregate(extreme, operand, operand.Kind, operand.StoreType, true);
-                        break;
-                }
-            }
-
-            SelectExpression select = Current([new SqlProjection(aggregate, null)]);
-            return Done(select, new ScalarProjection(aggregate.Kind, 0, result, name));
-        }
-
-        // An aggregate or test removes the select's orderings; a paged or distinct select keeps its own inside a
-        // derived table (R4).
-        private void Unordered()
-        {
-            if (Paged || distinct)
-                Wrap(keepOrderings: false);
-            else
-                orderings = [];
-        }
-
-        private SelectExpression Current(IReadOnlyList<SqlProjection> projection) =>
-            new(source, predicate, orderings, limit, offset, distinct, projection);
-
-        private TranslatedQuery Done(SelectExpression select, ProjectionPlan projection) =>
-            new(NullSemantics.Rewrite(select), projection, [.. expressions.Plans], pagingWarning, composed);
 
         private void Warn(string op)
         {
@@ -539,98 +578,11 @@ internal static class QueryTranslator
             }
         }
 
-        private Element Selected(LambdaExpression selector) => Build(selector.Body, selector.Parameters[0]);
-
-        // A selector's body becomes the new element: an object creation keeps its parts, a path into the current
-        // element keeps what it reaches, and anything else is one translated value.
-        private Element Build(Expression body, ParameterExpression parameter)
+        private static bool IsPropertyCall(Expression node, [NotNullWhen(true)] out MethodCallExpression? call)
         {
-            string printed = QueryPrinter.Print(body, sensitive);
-            if (Resolve(body, parameter) is { } reached)
-                return reached is ScalarElement scalar ? scalar with { Source = printed } : reached;
-            switch (body)
-            {
-                case NewExpression creation:
-                    return New(creation, [], parameter, printed);
-                case MemberInitExpression init:
-                    var bindings = new (PropertyInfo, Element)[init.Bindings.Count];
-                    for (int i = 0; i < bindings.Length; i++)
-                    {
-                        if (init.Bindings[i] is not MemberAssignment { Member: PropertyInfo property } assignment)
-                            throw Refused(init, "an initializer translates only property assignments.");
-                        bindings[i] = (property, Build(assignment.Expression, parameter));
-                    }
-                    return New(init.NewExpression, bindings, parameter, printed);
-                default:
-                    Mapped value = expressions.Translate(body, node => Bind(node, parameter));
-                    return new ScalarElement(value, body.Type, printed);
-            }
-        }
-
-        private NewElement New(
-            NewExpression creation,
-            (PropertyInfo, Element)[] bindings,
-            ParameterExpression parameter,
-            string printed
-        )
-        {
-            ConstructorInfo constructor =
-                creation.Constructor
-                ?? throw Refused(creation, "a value type created without a constructor cannot be projected.");
-            Element[] arguments = [.. creation.Arguments.Select(argument => Build(argument, parameter))];
-            return new NewElement(constructor, arguments, creation.Members, bindings, creation.Type, printed);
-        }
-
-        // The element a path from the lambda's parameter reaches: the current element, a part of a projection made
-        // earlier, or an entity's column; null for any other node.
-        private Element? Resolve(Expression node, ParameterExpression parameter)
-        {
-            if (node == parameter)
-                return element;
-            if (node is not MemberExpression { Expression: { } owner } member || Resolve(owner, parameter) is not { } reached)
-                return null;
-            switch (reached)
-            {
-                case EntityElement entity:
-                    int index = IndexOf(entity.Type, member.Member.Name);
-                    if (index < 0)
-                        throw Refused(node, "the property is not mapped.");
-                    RuntimeProperty property = entity.Type.Properties[index];
-                    Type clrType = Nullable.GetUnderlyingType(property.ClrType) ?? property.ClrType;
-                    string column = entity.Type.ClrType.Name + "." + property.Name;
-                    var mapped = new Mapped(entity.Columns[index], clrType.IsEnum ? clrType : null, column);
-                    return new ScalarElement(mapped, property.ClrType, column);
-                case NewElement creation:
-                    return Part(creation, member.Member) ?? throw Refused(node, "the member is not set by the projection.");
-                default:
-                    return null;
-            }
-        }
-
-        // An anonymous type's member is its constructor argument; a record's or DTO's property is the constructor
-        // parameter of the same name (case ignored) or its assignment.
-        private static Element? Part(NewElement creation, MemberInfo member)
-        {
-            if (creation.Members is { } members)
-            {
-                for (int i = 0; i < members.Count; i++)
-                {
-                    if (members[i].Name == member.Name)
-                        return creation.Arguments[i];
-                }
-            }
-            foreach ((PropertyInfo property, Element value) in creation.Bindings)
-            {
-                if (property.Name == member.Name)
-                    return value;
-            }
-            ParameterInfo[] parameters = creation.Constructor.GetParameters();
-            for (int i = 0; i < parameters.Length; i++)
-            {
-                if (string.Equals(parameters[i].Name, member.Name, StringComparison.OrdinalIgnoreCase))
-                    return creation.Arguments[i];
-            }
-            return null;
+            call = node as MethodCallExpression;
+            return call is { Method.Name: "Property", Arguments.Count: 2 }
+                && call.Method.DeclaringType?.FullName == FunctionsType;
         }
 
         private SqlParameter Count(Expression argument)
@@ -660,19 +612,20 @@ internal static class QueryTranslator
         private Mapped Body(LambdaExpression lambda)
         {
             ParameterExpression parameter = lambda.Parameters[0];
-            return expressions.Translate(lambda, node => Bind(node, parameter));
+            return expressions.Translate(
+                lambda.Body,
+                node => Bind(node, parameter),
+                (node, absent) => EntityTest(node, parameter, absent)
+            );
         }
 
-        // The lambda's parameter is the current element: a scalar is its value; an entity or an object is read through
-        // its members.
-        private Mapped? Bind(Expression node, ParameterExpression parameter) =>
-            Resolve(node, parameter) switch
-            {
-                null => null,
-                ScalarElement scalar => scalar.Value,
-                EntityElement => throw Refused(node, "an entity cannot be used as a value."),
-                _ => throw Refused(node, "an object cannot be used as a value."),
-            };
+        // One part of a lambda's body, such as a member of a composite key.
+        private SqlExpression Value(Expression body, ParameterExpression parameter)
+        {
+            return expressions
+                .Translate(body, node => Bind(node, parameter), (node, absent) => EntityTest(node, parameter, absent))
+                .Sql;
+        }
 
         private NotSupportedException Refused(Expression node, string reason) => QueryTranslator.Refused(node, reason, sensitive);
 
@@ -692,6 +645,11 @@ internal static class QueryTranslator
             }
             return lambda;
         }
+
+        private LambdaExpression ArgumentLambda(MethodCallExpression call, int index, int parameters) =>
+            StripQuotes(call.Arguments[index]) is LambdaExpression lambda && lambda.Parameters.Count == parameters
+                ? lambda
+                : throw Overload(call);
 
         private Expression CountArgument(MethodCallExpression call) =>
             call.Arguments.Count == 2 && call.Arguments[1].Type == typeof(int) ? call.Arguments[1] : throw Overload(call);
@@ -730,8 +688,16 @@ internal static class QueryTranslator
 
         private static bool IsQueryable(MethodCallExpression call) => call.Method.DeclaringType == typeof(Queryable);
 
+        // An operator over a set or over a navigation's collection.
+        private static bool IsSequence(MethodCallExpression call) =>
+            call.Method.DeclaringType == typeof(Queryable) || call.Method.DeclaringType == typeof(Enumerable);
+
         private static bool IsNoTracking(MethodCallExpression call) =>
             call.Method.Name == "AsNoTracking" && call.Method.DeclaringType?.FullName == ExtensionsType;
+
+        // The splitting behaviour is read into the shape (ShapeKey.SplitQuery); the operator adds nothing to the select.
+        private static bool IsSplitting(MethodCallExpression call) =>
+            call.Method.Name is "AsSplitQuery" or "AsSingleQuery" && call.Method.DeclaringType?.FullName == ExtensionsType;
 
         private static int IndexOf(RuntimeEntityType type, string member)
         {
@@ -743,20 +709,25 @@ internal static class QueryTranslator
             return -1;
         }
 
-        private static SqlExpression[] Expressions(Element element) =>
-            element switch
-            {
-                EntityElement entity => entity.Columns,
-                ScalarElement scalar => [scalar.Value.Sql],
-                NewElement creation =>
-                [
-                    .. creation.Arguments.SelectMany(Expressions),
-                    .. creation.Bindings.SelectMany(binding => Expressions(binding.Value)),
-                ],
-                _ => throw new UnreachableException(),
-            };
-
         private static SqlExpression And(SqlExpression? left, SqlExpression right) =>
             left is null ? right : ExpressionTranslator.Logical(SqlOperator.And, left, right);
+    }
+
+    // Whether a tree reads one of the given lambda parameters.
+    private sealed class ParameterFinder(IReadOnlyCollection<ParameterExpression> parameters) : ExpressionVisitor
+    {
+        private bool found;
+
+        public bool Finds(Expression tree)
+        {
+            Visit(tree);
+            return found;
+        }
+
+        protected override Expression VisitParameter(ParameterExpression node)
+        {
+            found |= parameters.Contains(node);
+            return node;
+        }
     }
 }

@@ -55,6 +55,7 @@ string[] typeNames =
     "Microsoft.EntityFrameworkCore.Metadata.Builders.KeyBuilder",
     "Microsoft.EntityFrameworkCore.Metadata.Builders.IndexBuilder",
     "Microsoft.EntityFrameworkCore.Metadata.Builders.IndexBuilder`1",
+    "Microsoft.EntityFrameworkCore.Query.UpdateSettersBuilder`1",
     "Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction",
     "Microsoft.EntityFrameworkCore.Storage.IExecutionStrategy",
     "Microsoft.Extensions.DependencyInjection.EntityFrameworkServiceCollectionExtensions",

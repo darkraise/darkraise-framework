@@ -185,7 +185,7 @@ internal static class GifEncoder
                 GifColorCount[] histogram = plannedColours.Histogram();
                 int entries = options.MaxColors - (plannedTransparent ? 1 : 0);
                 shared =
-                    options.Quantizer == GifQuantizerKind.Wu
+                    options.Quantizer == PaletteQuantizer.Wu
                         ? GifWuQuantizer.Reduce(histogram, entries, ct)
                         : GifQuantizer.Reduce(histogram, entries, ct);
             }

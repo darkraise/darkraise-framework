@@ -12,15 +12,17 @@ WORKFLOWS = os.path.join(ROOT, ".github", "workflows")
 LINUX_RUNNER = "ubuntu-24.04"
 CONCURRENCY_GROUP = (
     "ci-${{ github.ref }}-${{ github.event_name }}-${{ inputs.references }}-${{ inputs.corpus }}-${{ inputs.bench }}"
-    "-${{ inputs.bench_rows }}-${{ inputs.fuzz }}-${{ inputs.aot }}-${{ inputs.fuzz != '' && github.run_id || '' }}"
+    "-${{ inputs.bench_rows }}-${{ inputs.fuzz }}-${{ inputs.aot }}-${{ inputs.scenes }}-${{ inputs.scenes_args }}"
+    "-${{ inputs.fuzz != '' && github.run_id || '' }}"
 )
 REFERENCES_IF = "github.event_name == 'workflow_dispatch' && inputs.references != ''"
 PORTABLE_SKIP = (
-    "github.event_name != 'workflow_dispatch' || (inputs.references == '' && !inputs.bench && inputs.fuzz == '')"
+    "github.event_name != 'workflow_dispatch' || (inputs.references == '' && !inputs.bench && inputs.fuzz == '' && !inputs.scenes)"
 )
 BENCH_IF = "github.event_name == 'workflow_dispatch' && inputs.bench"
 BENCH_REFUSAL_IF = (
-    "${{ inputs.windows || inputs.macos || inputs.corpus || inputs.references != '' || inputs.fuzz != '' || inputs.aot }}"
+    "${{ inputs.windows || inputs.macos || inputs.corpus || inputs.references != '' || inputs.fuzz != '' || inputs.aot"
+    " || inputs.scenes }}"
 )
 FUZZ_IF = "github.event_name == 'workflow_dispatch' && inputs.fuzz != ''"
 REFERENCES_PATTERN = "^[a-z0-9-]+(:verify)?$"
@@ -201,6 +203,34 @@ class WorkflowTests(unittest.TestCase):
                     self.assertEqual(written, "")
                     self.assertIn(message, result.stdout)
 
+    def test_webp_suite_fetch_is_cached(self):
+        # gitiles builds the suite's archive anew on each request; a corpus run restores the pinned files instead.
+        # conformance/webp-suite/source.json's suite name and commit; a re-pin changes both.
+        name = "libwebp-test-data-06ddd96e276c2c638a72d39d3c0f340afd61978c"
+        job_steps = steps(jobs(read("portable-tests.yml"))["linux"])
+        materialize = next(i for i, step in enumerate(job_steps) if "Generate the nightly corpora" in step[0])
+        caches = [step for step in job_steps[:materialize] if any("uses: actions/cache@" in line for line in step)]
+        self.assertEqual(len(caches), 1, "no actions/cache step precedes the materialize step")
+        text = "\n".join(caches[0])
+        self.assertRegex(text, rf"(?m)^\s+key: {re.escape(name)}$")
+        self.assertRegex(text, rf"(?m)^\s+path: ~/\.cache/darkraise-conformance/{re.escape(name)}$")
+        self.assertRegex(text, r"(?m)^\s+(- )?if: \$\{\{ inputs\.corpus \}\}$")
+
+    def test_encode_artifacts_uploaded(self):
+        job_steps = steps(jobs(read("portable-tests.yml"))["linux"])
+        test = next(i for i, step in enumerate(job_steps) if re.match(r"^\s+- name: Test$", step[0]))
+        exported = [m.group(1) for line in job_steps[test] if (m := re.match(r"^\s+DARKRAISE_ENCODE_ARTIFACTS: (.+)$", line))]
+        self.assertEqual(len(exported), 1, "the Test step does not export DARKRAISE_ENCODE_ARTIFACTS")
+        uploads = [
+            "\n".join(step) for step in job_steps[test + 1 :]
+            if any("uses: actions/upload-artifact@" in line for line in step)
+            and any(re.match(r"^\s+(- )?if: failure\(\)$", line) for line in step)
+        ]
+        self.assertTrue(
+            any(re.search(rf"(?m)^\s+path: {re.escape(exported[0])}$", text) for text in uploads),
+            f"no later if: failure() step uploads {exported[0]}",
+        )
+
     def test_references_job_accepts_encode_json(self):
         # An encode corpus's manifest is encode.json, never manifest.json; each step that looks for a committed corpus
         # must find either.
@@ -210,14 +240,74 @@ class WorkflowTests(unittest.TestCase):
             for manifest in ("manifest.json", "encode.json"):
                 self.assertIn(f'-f "$dir/{manifest}"', script, name)
 
+    def test_references_job_fetches_what_the_generator_reads(self):
+        # A generator may read committed cases of another corpus (bmp's nested PNG and JPEG payloads); the job fetches
+        # them with the format's own corpus, and fetches them alone on a first generation.
+        job_steps = steps(jobs(read("ci.yml"))["references"])
+        script = step_script(next(step for step in job_steps if "Committed corpus" in step[0]))
+        own = "tests/assets/verification/conformance/bmp/**"
+        for committed, inputs, include in [
+            (True, "a/b.png,c/d.pam", f"{own},a/b.png,c/d.pam"),
+            (True, "", own),
+            (False, "a/b.png,c/d.pam", "a/b.png,c/d.pam"),
+            (False, "", None),
+        ]:
+            with self.subTest(committed=committed, inputs=inputs):
+                result, calls = self.run_committed_corpus_step(script, committed, inputs)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertIn("generate.py bmp --inputs", calls)
+                pulls = [line for line in calls if line.startswith("git lfs pull")]
+                self.assertEqual(pulls, [] if include is None else [f"git lfs pull --include {include}"])
+                self.assertEqual("no committed corpus: first generation" in result.stdout, not committed)
+
+    def run_committed_corpus_step(self, script, committed, inputs):
+        work = os.path.realpath(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, work)
+        stubs, log = os.path.join(work, "stubs"), os.path.join(work, "calls.log")
+        os.makedirs(stubs)
+        os.makedirs(os.path.join(work, "tools"))
+        for path, body in [
+            (os.path.join(stubs, "python3"), f'echo "$(basename "$1") $2 $3" >> "{log}"; echo "{inputs}"\n'),
+            (os.path.join(stubs, "git"), f'echo "git $*" >> "{log}"\n'),
+            (os.path.join(work, "tools", "ci-tool-check.sh"), "exit 0\n"),
+        ]:
+            with open(path, "w", encoding="utf-8") as f:
+                f.write("#!/bin/sh\n" + body)
+            os.chmod(path, 0o755)
+        corpus = os.path.join(work, "tests", "assets", "verification", "conformance", "bmp")
+        os.makedirs(corpus)
+        if committed:
+            with open(os.path.join(corpus, "manifest.json"), "w", encoding="utf-8") as f:
+                f.write("{}\n")
+        env = dict(os.environ, PATH=f"{stubs}:/usr/bin:/bin", REFERENCES="bmp:verify", HOME=work)
+        env.pop("DARKRAISE_LFS_CACHE", None)
+        result = subprocess.run(["bash", "-e", "-c", script], cwd=work, env=env, capture_output=True, text=True, timeout=60)
+        calls = []
+        if os.path.exists(log):
+            with open(log, encoding="utf-8") as f:
+                calls = f.read().splitlines()
+        return result, calls
+
     def test_references_sets_up_dotnet_for_the_encode_hosts(self):
-        # png-encode and gif-encode record the managed encoder's output, built by a .NET host.
+        # png-encode, gif-encode and webp-encode build a .NET host in their generators.
         job_steps = steps(jobs(read("ci.yml"))["references"])
         dotnet = next(step for step in job_steps if any("uses: ./.github/actions/setup-dotnet" in line for line in step))
         condition = next(line.strip() for line in dotnet if line.strip().startswith(("- if:", "if:")))
         self.assertEqual(
             condition,
-            "- if: steps.value.outputs.format == 'png-encode' || steps.value.outputs.format == 'gif-encode'",
+            "- if: steps.value.outputs.format == 'png-encode' || steps.value.outputs.format == 'gif-encode'"
+            " || steps.value.outputs.format == 'webp-encode'",
+        )
+
+    def test_simple_encode_formats_get_a_dotnet_host(self):
+        # The five simple encode corpora write their outputs through tools/conformance/simple-encode-host.
+        job_steps = steps(jobs(read("ci.yml"))["references"])
+        dotnet = [step for step in job_steps if any("uses: ./.github/actions/setup-dotnet" in line for line in step)]
+        conditions = [line.strip() for step in dotnet for line in step if line.strip().startswith(("- if:", "if:"))]
+        self.assertEqual(
+            conditions[1:],
+            ["- if: contains(fromJSON('[\"bmp-encode\", \"ico-encode\", \"tga-encode\", \"pnm-encode\","
+             " \"qoi-encode\"]'), steps.value.outputs.format)"],
         )
 
     def test_references_uploads_before_it_verifies(self):
@@ -365,7 +455,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn(f"if: {BENCH_REFUSAL_IF}", [line.strip() for line in first])
         script = step_script(first)
         self.assertIsNotNone(script, first)
-        self.assertIn("::error::bench runs alone: unset windows, macos, corpus, references, aot and fuzz", script)
+        self.assertIn("::error::bench runs alone: unset windows, macos, corpus, references, aot, fuzz and scenes", script)
         self.assertIn("exit 1", script.splitlines())
         for line in body:
             if "inputs.references" in line:
@@ -764,6 +854,14 @@ class FuzzJobTests(unittest.TestCase):
             'if [ "$FUZZ" = vorbis-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.vorbis)"; fi',
             fetch,
         )
+        self.assertIn(
+            'if [ "$FUZZ" = webp-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.webp)"; fi', fetch
+        )
+        for simple in ("bmp", "ico", "tga", "pnm", "qoi"):
+            self.assertIn(
+                f'if [ "$FUZZ" = {simple}-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.{simple})"; fi',
+                fetch,
+            )
         self.assertNotIn('\n          include="$(python3 tools/lfs-include.py', fetch)
         campaign = texts[positions[5]]
         seeds = [
@@ -778,6 +876,10 @@ class FuzzJobTests(unittest.TestCase):
             'if [ "$FUZZ" = svg-read ]; then seeds=(--seeds tests/assets/verification/fuzz/svg-read/seeds); fi',
             'if [ "$FUZZ" = unity-meta ]; then seeds=(--seeds tests/assets/verification/fuzz/unity-meta/seeds); fi',
             'if [ "$FUZZ" = vorbis-decode ]; then seeds=(--seeds tests/assets/verification/conformance/vorbis/cases --seeds tests/assets/verification/fuzz/vorbis-decode/seeds); fi',
+            'if [ "$FUZZ" = webp-decode ]; then seeds=(--seeds tests/assets/verification/conformance/webp/cases --seeds tests/assets/verification/fuzz/webp-decode/seeds); fi',
+        ] + [
+            f'if [ "$FUZZ" = {simple}-decode ]; then seeds=(--seeds tests/assets/verification/conformance/{simple}/cases --seeds tests/assets/verification/fuzz/{simple}-decode/seeds); fi'
+            for simple in ("bmp", "ico", "tga", "pnm", "qoi")
         ]
         for line in seeds:
             self.assertIn(line, campaign)
@@ -863,8 +965,8 @@ class DatabaseServersTests(unittest.TestCase):
         self.assertGreater(data_at, linux["Start database servers"][0])
         self.assertLess(data_at, linux["Stop database servers"][0])
         self.assertIn('--filter-trait "Category=Database"', data)
-        self.assertRegex(data, r"--minimum-expected-tests 238\s")
-        self.assertIn("--timeout 600s", data)
+        self.assertRegex(data, r"--minimum-expected-tests 741\s")
+        self.assertIn("--timeout 900s", data)
         self.assertIn('--results-directory "$GITHUB_WORKSPACE/test-results/data"', data)
         self.assertIn("          DARKRAISE_DATA_SERVERS: ${{ runner.temp }}/data-servers.json", data_lines)
         required = [m.group(1) for line in data_lines if (m := re.match(r"^          DARKRAISE_DATA_REQUIRE: (\S+)$", line))]
@@ -891,14 +993,15 @@ class DataAotStepsTests(unittest.TestCase):
         "dotnet publish tests/Darkraise.Data.AotTests/Darkraise.Data.AotTests.csproj"
         ' -c Release -r linux-x64 -o "$RUNNER_TEMP/data-aot" -m:2'
     )
-    PUBLISH_NONE = (
+    PUBLISH_ONE = (
         "dotnet publish tests/Darkraise.Data.AotTests/Darkraise.Data.AotTests.csproj"
-        ' -c Release -r linux-x64 -p:DataDrivers=none -o "$RUNNER_TEMP/data-aot-none" -m:2'
+        ' -c Release -r linux-x64 -p:DataDrivers={0} -o "$RUNNER_TEMP/data-aot-{0}" -m:2'
     )
     MAP = "tests/Darkraise.Data.AotTests/obj/Release/net10.0/linux-x64/native/darkraise-data-tests.map.xml"
     NAMES = (
         "Publish the data test app",
-        "Publish the data test app without a driver",
+        "Publish the data test app with PostgreSQL only",
+        "Publish the data test app with MySQL only",
         "Data driver selection",
         "Data tests (NativeAOT)",
         "Data runs agree",
@@ -924,33 +1027,40 @@ class DataAotStepsTests(unittest.TestCase):
             ["tools/ci-tool-check.sh clang pkg:zlib=zlib1g-dev", self.PUBLISH],
         )
 
-    def test_linux_publishes_without_a_driver_and_checks_the_maps_before_the_servers_start(self):
+    def test_linux_publishes_each_provider_alone_and_checks_the_maps_before_the_servers_start(self):
         linux = self.linux()
-        self.assertIn("Publish the data test app without a driver", linux)
-        self.assertIn("Data driver selection", linux)
+        self.assertNotIn("Publish the data test app without a driver", linux)
+        for name in self.NAMES[1:4]:
+            self.assertIn(name, linux)
         default_at, default = linux["Publish the data test app"]
-        none_at, none = linux["Publish the data test app without a driver"]
+        postgres_at, postgres = linux["Publish the data test app with PostgreSQL only"]
+        mysql_at, mysql = linux["Publish the data test app with MySQL only"]
         check_at, check = linux["Data driver selection"]
         self.assertEqual(
             [line for line in step_script(default).splitlines() if line][2:],
             [f'cp {self.MAP} "$RUNNER_TEMP/data-aot.map.xml"'],
         )
-        self.assertIn("        id: data-aot-none", none)
-        self.assertIn("        if: ${{ !cancelled() && steps.data-aot.outcome == 'success' }}", none)
-        self.assertEqual(
-            [line for line in step_script(none).splitlines() if line],
-            [self.PUBLISH_NONE, f'cp {self.MAP} "$RUNNER_TEMP/data-aot-none.map.xml"'],
-        )
-        self.assertIn("        if: ${{ !cancelled() && steps.data-aot-none.outcome == 'success' }}", check)
+        for build, step, after in (("postgres", postgres, "data-aot"), ("mysql", mysql, "data-aot-postgres")):
+            with self.subTest(build=build):
+                self.assertIn(f"        id: data-aot-{build}", step)
+                self.assertIn(f"        if: ${{{{ !cancelled() && steps.{after}.outcome == 'success' }}}}", step)
+                self.assertEqual(
+                    [line for line in step_script(step).splitlines() if line],
+                    [self.PUBLISH_ONE.format(build), f'cp {self.MAP} "$RUNNER_TEMP/data-aot-{build}.map.xml"'],
+                )
+        self.assertIn("        if: ${{ !cancelled() && steps.data-aot-mysql.outcome == 'success' }}", check)
         self.assertEqual(
             " ".join(" ".join(check[check.index("        run: >-") + 1 :]).split()),
-            'python3 tools/data/map_check.py --default "$RUNNER_TEMP/data-aot.map.xml"'
-            ' --none "$RUNNER_TEMP/data-aot-none.map.xml"'
-            ' --default-binary "$RUNNER_TEMP/data-aot/darkraise-data-tests"'
-            ' --none-binary "$RUNNER_TEMP/data-aot-none/darkraise-data-tests"',
+            "python3 tools/data/map_check.py"
+            ' --default "$RUNNER_TEMP/data-aot.map.xml" --default-binary "$RUNNER_TEMP/data-aot/darkraise-data-tests"'
+            ' --postgres "$RUNNER_TEMP/data-aot-postgres.map.xml"'
+            ' --postgres-binary "$RUNNER_TEMP/data-aot-postgres/darkraise-data-tests"'
+            ' --mysql "$RUNNER_TEMP/data-aot-mysql.map.xml" --mysql-binary "$RUNNER_TEMP/data-aot-mysql/darkraise-data-tests"',
         )
-        self.assertEqual([default_at + 1, default_at + 2], [none_at, check_at])
+        self.assertEqual([default_at + 1, default_at + 2, default_at + 3], [postgres_at, mysql_at, check_at])
         self.assertLess(check_at, linux["Start database servers"][0])
+        for body in jobs(read("portable-tests.yml")).values():
+            self.assertNotIn("DataDrivers=none", "\n".join("\n".join(step) for step in steps(body)))
 
     def test_openssl_is_checked_before_every_server_start(self):
         found = 0
@@ -972,8 +1082,8 @@ class DataAotStepsTests(unittest.TestCase):
         self.assertGreater(at, linux["Data tests"][0])
         self.assertLess(at, linux["Stop database servers"][0])
         self.assertIn(f"        if: {self.AOT_IF}", step)
-        self.assertIn("        timeout-minutes: 10", step)
-        self.assertRegex(text, r"--minimum-expected-tests 238(\s|$)")
+        self.assertIn("        timeout-minutes: 15", step)
+        self.assertRegex(text, r"--minimum-expected-tests 741(\s|$)")
         self.assertIn('--results "$GITHUB_WORKSPACE/test-results/data-aot/data-aot.trx"', text)
         for body in jobs(read("portable-tests.yml")).values():
             for other in steps(body):
@@ -1033,7 +1143,7 @@ class DataAotStepsTests(unittest.TestCase):
         self.assertEqual(len(run_lines), 1)
         self.assertIn("darkraise-data-tests.exe", run_lines[0])
         self.assertIn("--results", run_lines[0])
-        self.assertRegex(run_lines[0], r"--minimum-expected-tests 11(\s|'|$)")
+        self.assertRegex(run_lines[0], r"--minimum-expected-tests 13(\s|'|$)")
         for step in steps(body):
             self.assertNotIn("DARKRAISE_DATA_", "\n".join(step))
             if step[0] == "      - name: Data test app (no server)":

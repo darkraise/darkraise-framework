@@ -24,6 +24,18 @@ public static class ZipArchiveExt
         stream.Write(data, 0, data.Length);
     }
 
+    /// <summary>Creates the entry <paramref name="file"/> compressed at <paramref name="level"/> and writes <paramref name="data"/> to it.</summary>
+    /// <param name="archive">The archive to add the entry to.</param>
+    /// <param name="file">The entry's path in the archive.</param>
+    /// <param name="data">The entry's content.</param>
+    /// <param name="level">The compression level; <see cref="CompressionLevel.NoCompression"/> stores the data.</param>
+    public static void CreateEntry(this ZipArchive archive, string file, byte[] data, CompressionLevel level)
+    {
+        var entry = archive.CreateEntry(file, level);
+        using var stream = entry.Open();
+        stream.Write(data, 0, data.Length);
+    }
+
     /// <summary>
     /// ZIP's are slash-side sensitive and ZIP's created on Windows and Linux can contain their own variation.
     /// </summary>

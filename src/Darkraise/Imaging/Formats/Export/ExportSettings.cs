@@ -30,8 +30,8 @@ public sealed record PngOptions(PixelDepthOption Depth, bool Alpha) : FormatOpti
 
 public sealed record TiffOptions(TiffCompression Compression, PixelDepthOption Depth) : FormatOptions;
 
-// The engine ships no WebP codec: the host registers one in EngineOptions.Codecs, and without it
-// ExportService refuses a WebP export.
+// The default registry's WebPCodec encodes it (WebPEncoderOptions { Lossless, Quality }); a host whose
+// EngineOptions.Codecs holds no codec that encodes webp has ExportService refuse a WebP export.
 public sealed record WebPOptions(bool Lossless, int Quality) : FormatOptions;
 
 public sealed record GifOptions(bool Dither) : FormatOptions;
@@ -50,7 +50,11 @@ public sealed record ExportSettings(
     ExportColorMode ColorMode
 )
 {
-    public string Format { get; init => field = Normalise(value); } = Normalise(Format);
+    public string Format
+    {
+        get;
+        init => field = Normalise(value);
+    } = Normalise(Format);
 
     // A record's copy constructor skips field initializers, so a `with` that breaks the pair is caught by
     // ExportService.Export calling CheckFormatMatchesOptions again.
@@ -73,7 +77,10 @@ public sealed record ExportSettings(
     {
         string expected = FormatIdOf(options);
         if (!string.Equals(format, expected, StringComparison.Ordinal))
-            throw new ArgumentException($"Export format '{format}' does not match {options.GetType().Name}, which is for '{expected}'.", nameof(format));
+            throw new ArgumentException(
+                $"Export format '{format}' does not match {options.GetType().Name}, which is for '{expected}'.",
+                nameof(format)
+            );
         return true;
     }
 

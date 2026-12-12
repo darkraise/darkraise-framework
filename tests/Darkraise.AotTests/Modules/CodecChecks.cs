@@ -7,8 +7,13 @@ using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.Bmp;
 using Darkraise.Imaging.Codecs.Dds;
 using Darkraise.Imaging.Codecs.Gif;
+using Darkraise.Imaging.Codecs.Ico;
 using Darkraise.Imaging.Codecs.Jpeg;
 using Darkraise.Imaging.Codecs.Png;
+using Darkraise.Imaging.Codecs.Pnm;
+using Darkraise.Imaging.Codecs.Qoi;
+using Darkraise.Imaging.Codecs.Tga;
+using Darkraise.Imaging.Codecs.WebP;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
 using Darkraise.IO;
@@ -24,7 +29,19 @@ internal static class CodecChecks
     private static readonly RectI Region = new(5, 3, 17, 11);
 
     internal static IReadOnlyList<Type> Codecs { get; } =
-    [typeof(PngCodec), typeof(BmpCodec), typeof(GifCodec), typeof(JpegCodec), typeof(DdsCodec)];
+    [
+        typeof(PngCodec),
+        typeof(BmpCodec),
+        typeof(GifCodec),
+        typeof(JpegCodec),
+        typeof(WebPCodec),
+        typeof(IcoCodec),
+        typeof(CurCodec),
+        typeof(TgaCodec),
+        typeof(PnmCodec),
+        typeof(QoiCodec),
+        typeof(DdsCodec),
+    ];
 
     private static readonly (string Name, PixelFormat Format)[] PngFormats =
     [
@@ -62,10 +79,18 @@ internal static class CodecChecks
         checks.Add(new("Imaging/Codecs/Png", "PNG encode hashes match the corpus", EncodeHashes));
         checks.Add(new("Imaging/Codecs/Bmp", "24-bit file decodes", c => Bmp(c, bitsPerPixel: 24)));
         checks.Add(new("Imaging/Codecs/Bmp", "32-bit BI_BITFIELDS file decodes", c => Bmp(c, bitsPerPixel: 32)));
+        checks.Add(new("Imaging/Codecs/Bmp", "BMP variants decode and round-trip", BmpVariants));
+        checks.Add(new("Imaging/Codecs/Ico", "icons decode and round-trip", Icons));
+        checks.Add(new("Imaging/Codecs/Tga", "TGA variants decode and round-trip", TgaVariants));
+        checks.Add(new("Imaging/Codecs/Pnm", "PNM variants decode and round-trip", PnmVariants));
+        checks.Add(new("Imaging/Codecs/Qoi", "QOI decodes and round-trips", Qoi));
         checks.Add(new("Imaging/Codecs/Gif", "opaque palette image encodes", Gif));
         checks.Add(new("Imaging/Codecs/Gif", "GIF frames decode composited", GifFrames));
         checks.Add(new("Imaging/Codecs/Gif", "GIF encode round-trips every option", GifEncodeOptions));
         checks.Add(new("Imaging/Codecs/Jpeg", "baseline header identifies", JpegIdentify));
+        checks.Add(new("Imaging/Codecs/WebP", "WebP identify reads a still and an animation", WebPIdentify));
+        checks.Add(new("Imaging/Codecs/WebP", "WebP lossy, alpha, lossless and animated decode", WebPDecode));
+        checks.Add(new("Imaging/Codecs/WebP", "WebP encodes give pinned hashes", WebPEncode));
         checks.Add(
             new(
                 "Imaging/Codecs/Jpeg",
@@ -326,6 +351,461 @@ internal static class CodecChecks
         RequireRegion(context, full, region);
     }
 
+    private static void BmpVariants(CheckContext context)
+    {
+        BmpCodec codec = new();
+
+        // 4x2 at 8 bits, run-length: the bottom row is one run of index 1, the top row three literal indices, their
+        // padding byte and a run of one.
+        byte[] palette = [10, 20, 30, 0, 40, 50, 60, 0, 70, 80, 90, 0, 100, 110, 120, 0];
+        byte[] runs = BmpFile(40, 4, 2, 8, compression: 1, colours: 4, palette, [4, 1, 0, 0, 0, 3, 0, 1, 2, 0, 1, 3, 0, 1]);
+        using (PixelBuffer decoded = Decoded(context, "the RLE8 file", codec, runs, 4, 2, PixelFormat.Bgra8))
+        {
+            RequireRows(
+                context,
+                "the RLE8 file",
+                decoded,
+                [10, 20, 30, 255, 40, 50, 60, 255, 70, 80, 90, 255, 100, 110, 120, 255],
+                [40, 50, 60, 255, 40, 50, 60, 255, 40, 50, 60, 255, 40, 50, 60, 255]
+            );
+        }
+
+        // 2x1 at 5-6-5: full red, then red 17, green 33 and blue 5, which widen by bit replication to 140, 134 and 41.
+        byte[] masks = [0x00, 0xF8, 0, 0, 0xE0, 0x07, 0, 0, 0x1F, 0, 0, 0];
+        byte[] packed = BmpFile(40, 2, 1, 16, compression: 3, colours: 0, masks, [0x00, 0xF8, 0x25, 0x8C]);
+        using (PixelBuffer decoded = Decoded(context, "the 5-6-5 file", codec, packed, 2, 1, PixelFormat.Bgra8))
+            RequireRows(context, "the 5-6-5 file", decoded, [0, 0, 255, 255, 41, 134, 140, 255]);
+
+        // 1x2 at 32 bits without masks, the top row first: the fourth byte is not alpha.
+        byte[] topDown = BmpFile(40, 1, -2, 32, compression: 0, colours: 0, [], [1, 2, 3, 0x77, 4, 5, 6, 0]);
+        using (PixelBuffer decoded = Decoded(context, "the top-down file", codec, topDown, 1, 2, PixelFormat.Bgra8))
+            RequireRows(context, "the top-down file", decoded, [1, 2, 3, 255], [4, 5, 6, 255]);
+
+        // 2x1 under a 124-byte header whose masks name the fourth byte as alpha.
+        byte[] v5 = BmpFile(124, 2, 1, 32, compression: 3, colours: 0, [], [9, 8, 7, 6, 200, 150, 100, 50]);
+        Span<byte> info = v5.AsSpan(14);
+        BinaryPrimitives.WriteUInt32LittleEndian(info[40..], 0x00FF0000);
+        BinaryPrimitives.WriteUInt32LittleEndian(info[44..], 0x0000FF00);
+        BinaryPrimitives.WriteUInt32LittleEndian(info[48..], 0x000000FF);
+        BinaryPrimitives.WriteUInt32LittleEndian(info[52..], 0xFF000000);
+        BinaryPrimitives.WriteUInt32LittleEndian(info[56..], 0x73524742);
+        using (PixelBuffer decoded = Decoded(context, "the 124-byte header file", codec, v5, 2, 1, PixelFormat.Bgra8))
+            RequireRows(context, "the 124-byte header file", decoded, [9, 8, 7, 6, 200, 150, 100, 50]);
+
+        using PixelBuffer translucent = RunsImage(opaque: false);
+        RoundTrips(context, "the Argb32 encode", codec, translucent, new BmpEncoderOptions { Depth = BmpDepth.Argb32 });
+        using PixelBuffer opaque = RunsImage(opaque: true);
+        BmpEncoderOptions indexed = new() { Depth = BmpDepth.Indexed8, Rle = true };
+        byte[] file = RoundTrips(context, "the run-length Indexed8 encode", codec, opaque, indexed);
+        context.Require(file[28] == 8 && file[30] == 1, "the Indexed8 encode is not 8-bit BI_RLE8");
+    }
+
+    private static void TgaVariants(CheckContext context)
+    {
+        TgaCodec codec = new();
+
+        // Type 1, 2x1 from the top left: a map of two 24-bit colours, then the indices 1 and 0.
+        byte[] mapped = [0, 1, 1, 0, 0, 2, 0, 24, 0, 0, 0, 0, 2, 0, 1, 0, 8, 0x20, 1, 2, 3, 4, 5, 6, 1, 0];
+        using (PixelBuffer decoded = Decoded(context, "the type 1 file", codec, mapped, 2, 1, PixelFormat.Bgra8))
+            RequireRows(context, "the type 1 file", decoded, [4, 5, 6, 255, 1, 2, 3, 255]);
+
+        // Type 2, 2x2 at 24 bits: the same four pixels stored from the bottom left, then from the top right.
+        byte[] pixels = [10, 11, 12, 20, 21, 22, 30, 31, 32, 40, 41, 42];
+        byte[] bottomLeft = [0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 2, 0, 24, 0x00, .. pixels];
+        using (PixelBuffer decoded = Decoded(context, "the bottom-left file", codec, bottomLeft, 2, 2, PixelFormat.Bgra8))
+        {
+            RequireRows(
+                context,
+                "the bottom-left file",
+                decoded,
+                [30, 31, 32, 255, 40, 41, 42, 255],
+                [10, 11, 12, 255, 20, 21, 22, 255]
+            );
+        }
+
+        byte[] topRight = [0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 2, 0, 24, 0x30, .. pixels];
+        using (PixelBuffer decoded = Decoded(context, "the top-right file", codec, topRight, 2, 2, PixelFormat.Bgra8))
+        {
+            RequireRows(
+                context,
+                "the top-right file",
+                decoded,
+                [20, 21, 22, 255, 10, 11, 12, 255],
+                [40, 41, 42, 255, 30, 31, 32, 255]
+            );
+        }
+
+        // Type 3, 3x1 of 8-bit gray.
+        byte[] gray = [0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 1, 0, 8, 0x20, 7, 128, 255];
+        using (PixelBuffer decoded = Decoded(context, "the type 3 file", codec, gray, 3, 1, PixelFormat.Gray8))
+            RequireRows(context, "the type 3 file", decoded, [7, 128, 255]);
+
+        // Type 10, 2x2 stored bottom-up: a run of three pixels that crosses the row end, then one raw pixel, which is
+        // the top row's second.
+        byte[] packets = [0, 0, 10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 2, 0, 24, 0, 0x82, 1, 2, 3, 0x00, 4, 5, 6];
+        using (PixelBuffer decoded = Decoded(context, "the type 10 file", codec, packets, 2, 2, PixelFormat.Bgra8))
+            RequireRows(context, "the type 10 file", decoded, [1, 2, 3, 255, 4, 5, 6, 255], [1, 2, 3, 255, 1, 2, 3, 255]);
+
+        using PixelBuffer source = RunsImage(opaque: false);
+        TgaEncoderOptions options = new() { Kind = TgaKind.TrueColor32, Rle = true };
+        byte[] file = RoundTrips(context, "the run-length TrueColor32 encode", codec, source, options);
+        context.Require(file[2] == 10 && file[16] == 32, "the TrueColor32 encode is not type 10 at 32 bits");
+    }
+
+    private static void PnmVariants(CheckContext context)
+    {
+        PnmCodec codec = new();
+
+        // A plain 3x2 PBM, where 1 is black.
+        byte[] bits = [.. "P1\n3 2\n1 0 1\n0 1 0\n"u8];
+        using (PixelBuffer decoded = Decoded(context, "the plain PBM", codec, bits, 3, 2, PixelFormat.Gray8))
+            RequireRows(context, "the plain PBM", decoded, [0, 255, 0], [255, 0, 255]);
+
+        // A 2x1 PGM of 16-bit samples, stored high byte first.
+        byte[] wide = [.. "P5\n2 1\n65535\n"u8, 0x12, 0x34, 0xAB, 0xCD];
+        using (PixelBuffer decoded = Decoded(context, "the 16-bit PGM", codec, wide, 2, 1, PixelFormat.Gray16))
+        {
+            ReadOnlySpan<ushort> samples = MemoryMarshal.Cast<byte, ushort>(decoded.GetRow(0, 0))[..2];
+            context.Require(samples.SequenceEqual<ushort>([0x1234, 0xABCD]), $"the 16-bit PGM is {samples[0]}, {samples[1]}");
+        }
+
+        // A 2x1 PPM at maxval 15, whose samples scale by 17.
+        byte[] ppm = [.. "P6\n2 1\n15\n"u8, 0, 1, 2, 13, 14, 15];
+        using (PixelBuffer decoded = Decoded(context, "the PPM", codec, ppm, 2, 1, PixelFormat.Rgb8))
+            RequireRows(context, "the PPM", decoded, [0, 17, 34, 221, 238, 255]);
+
+        // A 1x2 PAM of depth 4.
+        byte[] pam =
+        [
+            .. "P7\nWIDTH 1\nHEIGHT 2\nDEPTH 4\nMAXVAL 255\nTUPLTYPE RGB_ALPHA\nENDHDR\n"u8,
+            .. new byte[] { 1, 2, 3, 4, 5, 6, 7, 8 },
+        ];
+        using (PixelBuffer decoded = Decoded(context, "the PAM", codec, pam, 1, 2, PixelFormat.Rgba8))
+            RequireRows(context, "the PAM", decoded, [1, 2, 3, 4], [5, 6, 7, 8]);
+
+        // A 1x2 gray PFM, whose first stored float is the bottom row.
+        byte[] floats = new byte[8];
+        BinaryPrimitives.WriteSingleLittleEndian(floats, 0.25f);
+        BinaryPrimitives.WriteSingleLittleEndian(floats.AsSpan(4), 0.75f);
+        byte[] pfm = [.. "Pf\n1 2\n-1.0\n"u8, .. floats];
+        PixelFormat grayFloat = new(ColorModel.Gray, SampleType.Float32);
+        using (PixelBuffer decoded = Decoded(context, "the PFM", codec, pfm, 1, 2, grayFloat))
+        {
+            float top = MemoryMarshal.Read<float>(decoded.GetRow(0, 0));
+            float bottom = MemoryMarshal.Read<float>(decoded.GetRow(0, 1));
+            context.Require(top == 0.75f && bottom == 0.25f, $"the PFM's rows are {top} and {bottom}");
+        }
+
+        using PixelBuffer colour = PixelBuffer.Allocate(5, 3, PixelFormat.Rgb8);
+        for (int y = 0; y < 3; y++)
+        for (int i = 0; i < 15; i++)
+            colour.GetRow(0, y)[i] = (byte)((y * 75) + (i * 13));
+        PnmEncoderOptions plain = new() { Format = PnmFormat.Ppm, Plain = true };
+        byte[] plainFile = RoundTrips(context, "the plain PPM encode", codec, colour, plain);
+        context.Require(plainFile.AsSpan(0, 3).SequenceEqual("P3\n"u8), "the plain PPM encode is not a P3 file");
+
+        PixelFormat rgbFloat = new(ColorModel.Rgb, SampleType.Float32, channelOrder: ChannelOrder.Rgb);
+        using PixelBuffer linear = PixelBuffer.Allocate(2, 2, rgbFloat);
+        for (int y = 0; y < 2; y++)
+        {
+            Span<float> row = MemoryMarshal.Cast<byte, float>(linear.GetRow(0, y))[..6];
+            for (int i = 0; i < 6; i++)
+                row[i] = (((y * 6) + i) * 0.375f) - 1f;
+        }
+
+        byte[] floatFile = RoundTrips(context, "the PFM encode", codec, linear, new PnmEncoderOptions { Format = PnmFormat.Pfm });
+        context.Require(floatFile.AsSpan(0, 3).SequenceEqual("PF\n"u8), "the PFM encode is not a PF file");
+    }
+
+    private static void Qoi(CheckContext context)
+    {
+        QoiCodec codec = new();
+
+        // Every chunk type on one row of eight pixels: a colour, a colour with alpha, a difference, a luma
+        // difference, a run of two and the two index entries the colours were stored at.
+        byte[] qoi =
+        [
+            .. "qoif"u8,
+            .. new byte[] { 0, 0, 0, 8, 0, 0, 0, 1, 4, 0 },
+            .. new byte[] { 0xFE, 0x10, 0x20, 0x30, 0xFF, 0x01, 0x02, 0x03, 0x80, 0x79, 0xA5, 0x7A, 0xC1, 0x15, 0x22 },
+            .. new byte[] { 0, 0, 0, 0, 0, 0, 0, 1 },
+        ];
+        using (PixelBuffer decoded = Decoded(context, "the QOI", codec, qoi, 8, 1, PixelFormat.Rgba8))
+        {
+            RequireRows(
+                context,
+                "the QOI",
+                decoded,
+                [
+                    .. new byte[] { 16, 32, 48, 255, 1, 2, 3, 128, 2, 2, 2, 128, 6, 7, 9, 128 },
+                    .. new byte[] { 6, 7, 9, 128, 6, 7, 9, 128, 16, 32, 48, 255, 1, 2, 3, 128 },
+                ]
+            );
+        }
+
+        // Four pixels that encode as a colour, a run of one, a difference of one in each channel and a colour with
+        // alpha.
+        byte[] pixels = [16, 32, 48, 255, 16, 32, 48, 255, 17, 33, 49, 255, 1, 2, 3, 128];
+        byte[] expected =
+        [
+            .. "qoif"u8,
+            .. new byte[] { 0, 0, 0, 4, 0, 0, 0, 1, 4, 0 },
+            .. new byte[] { 0xFE, 0x10, 0x20, 0x30, 0xC0, 0x7F, 0xFF, 0x01, 0x02, 0x03, 0x80 },
+            .. new byte[] { 0, 0, 0, 0, 0, 0, 0, 1 },
+        ];
+        using PixelBuffer source = PixelBuffer.Wrap(pixels, 4, 1, PixelFormat.Rgba8, 16);
+        byte[] file = RoundTrips(context, "the QOI encode", codec, source, new QoiEncoderOptions());
+        context.Require(file.AsSpan().SequenceEqual(expected), $"the QOI encode is {Convert.ToHexString(file)}");
+    }
+
+    private static void Icons(CheckContext context)
+    {
+        // A 4x4 32-bit bitmap entry, then an 8x8 PNG entry: the larger one is frame 0.
+        using PixelBuffer larger = IconPixels(8);
+        using MemoryStream png = new();
+        new PngCodec().Encode([new EncodeFrame(larger)], png, new PngEncoderOptions(), CancellationToken.None);
+        byte[] icon = IconFileOf(cursor: false, default, (4, IconBitmap(4)), (8, png.ToArray()));
+        using IByteSource bytes = ByteSource.FromMemory(icon);
+        ImageInfo info = new IcoCodec().Identify(bytes, DecodeLimits.Default, CancellationToken.None);
+        context.Require(
+            info is { FormatId: "ico", FrameCount: 2, Width: 8, Height: 8 } && info.Warnings.Count == 0,
+            $"the icon identifies as {info.FrameCount} frames, the first {info.Width}x{info.Height}"
+        );
+
+        IconDirectory directory = IconDirectory.Read(bytes, DecodeLimits.Default, CancellationToken.None);
+        context.Require(
+            directory
+                is { IsCursor: false, Entries: [{ Width: 4, IsPng: false, Frame: 1 }, { Width: 8, IsPng: true, Frame: 0 }] },
+            "the directory lists other entries than the file holds"
+        );
+
+        using (FrameCollector frames = new())
+        {
+            ImageInfo decoded = new IcoCodec().DecodeFrames(bytes, new DecodeRequest(), frames, CancellationToken.None);
+            context.Require(
+                decoded.FrameCount == 2 && frames.Sinks.Count == 2,
+                $"{frames.Sinks.Count} frames of {decoded.FrameCount}"
+            );
+            context.Require(frames.Delays.All(delay => delay == TimeSpan.Zero), "an icon frame has a delay");
+            int[] sizes = [8, 4];
+            for (int i = 0; i < 2; i++)
+            {
+                using PixelBuffer frame = frames.Sinks[i].TakeBuffer();
+                using PixelBuffer want = IconPixels(sizes[i]);
+                RequireSameRows(context, $"frame {i}", want, frame, new RectI(0, 0, sizes[i], sizes[i]));
+            }
+        }
+
+        // A cursor of one bitmap entry, whose directory fields are its hotspot.
+        byte[] cursor = IconFileOf(cursor: true, new PointI(2, 3), (8, IconBitmap(8)));
+        using IByteSource cursorBytes = ByteSource.FromMemory(cursor);
+        ImageInfo identified = new CurCodec().Identify(cursorBytes, DecodeLimits.Default, CancellationToken.None);
+        context.Require(identified is { FormatId: "cur", FrameCount: 1, Width: 8 }, "the cursor identifies as another image");
+        IconDirectory cursorDirectory = IconDirectory.Read(cursorBytes, DecodeLimits.Default, CancellationToken.None);
+        context.Require(
+            cursorDirectory is { IsCursor: true, Entries: [{ Width: 8, Hotspot: { X: 2, Y: 3 }, Frame: 0 }] },
+            "the cursor's directory does not give its hotspot"
+        );
+        using (FrameCollector cursorFrames = new())
+        {
+            new CurCodec().DecodeFrames(cursorBytes, new DecodeRequest(), cursorFrames, CancellationToken.None);
+            context.Require(cursorFrames.Sinks.Count == 1, $"the cursor decodes to {cursorFrames.Sinks.Count} frames");
+            using PixelBuffer frame = cursorFrames.Sinks[0].TakeBuffer();
+            using PixelBuffer want = IconPixels(8);
+            RequireSameRows(context, "cursor", want, frame, new RectI(0, 0, 8, 8));
+        }
+
+        // Two frames encoded with a PNG threshold of 32: the 16x16 one is a bitmap entry and the 32x32 one a PNG.
+        int[] encodedSizes = [16, 32];
+        using PixelBuffer small = SeededSquare(context, 16, seed: 21);
+        using PixelBuffer large = SeededSquare(context, 32, seed: 22);
+        PixelBuffer[] sources = [small, large];
+        using MemoryStream stream = new();
+        IcoEncoderOptions options = new() { PngThreshold = 32 };
+        new IcoCodec().Encode(sources.Select(s => new EncodeFrame(s)), stream, options, CancellationToken.None);
+        using IByteSource written = ByteSource.FromMemory(stream.ToArray());
+        IconDirectory entries = IconDirectory.Read(written, DecodeLimits.Default, CancellationToken.None);
+        context.Require(
+            entries is { IsCursor: false, Entries: [{ Width: 16, IsPng: false }, { Width: 32, IsPng: true }] },
+            "the encode wrote other entries than its frames"
+        );
+        using FrameCollector collected = new();
+        new IcoCodec().DecodeFrames(written, new DecodeRequest(), collected, CancellationToken.None);
+        context.Require(collected.Sinks.Count == 2, $"the encode decodes to {collected.Sinks.Count} frames");
+        for (int i = 0; i < 2; i++)
+        {
+            using PixelBuffer frame = collected.Sinks[entries.Entries[i].Frame].TakeBuffer();
+            RequireSameRows(context, $"entry {i}", sources[i], frame, new RectI(0, 0, encodedSizes[i], encodedSizes[i]));
+        }
+    }
+
+    // A square Bgra8 image whose pixel (x, y) holds the bytes 16x, 16y, the size and 255 - x.
+    private static PixelBuffer IconPixels(int size)
+    {
+        PixelBuffer buffer = PixelBuffer.Allocate(size, size, PixelFormat.Bgra8);
+        for (int y = 0; y < size; y++)
+        for (int x = 0; x < size; x++)
+        {
+            Span<byte> pixel = buffer.GetRow(0, y).Slice(x * 4, 4);
+            pixel[0] = (byte)(x * 16);
+            pixel[1] = (byte)(y * 16);
+            pixel[2] = (byte)size;
+            pixel[3] = (byte)(255 - x);
+        }
+
+        return buffer;
+    }
+
+    // IconPixels as a 32-bit bitmap entry: a 40-byte header whose height counts the colour rows and the mask rows,
+    // the colour rows, stored bottom-up, and the 1-bit mask rows.
+    private static byte[] IconBitmap(int size)
+    {
+        using PixelBuffer pixels = IconPixels(size);
+        byte[] payload = new byte[40 + (size * size * 4) + (size * 4)];
+        BinaryPrimitives.WriteInt32LittleEndian(payload, 40);
+        BinaryPrimitives.WriteInt32LittleEndian(payload.AsSpan(4), size);
+        BinaryPrimitives.WriteInt32LittleEndian(payload.AsSpan(8), size * 2);
+        BinaryPrimitives.WriteUInt16LittleEndian(payload.AsSpan(12), 1);
+        BinaryPrimitives.WriteUInt16LittleEndian(payload.AsSpan(14), 32);
+        for (int y = 0; y < size; y++)
+            pixels.GetRow(0, y)[..(size * 4)].CopyTo(payload.AsSpan(40 + ((size - 1 - y) * size * 4)));
+        return payload;
+    }
+
+    // An icon or cursor of square entries: the directory, then each payload. The two 16-bit fields after an entry's
+    // reserved byte are the hotspot in a cursor, and the plane count and the bit depth in an icon.
+    private static byte[] IconFileOf(bool cursor, PointI hotspot, params (int Size, byte[] Payload)[] images)
+    {
+        using MemoryStream file = new();
+        using MemoryStream payloads = new();
+        Span<byte> entry = stackalloc byte[16];
+        BinaryPrimitives.WriteUInt16LittleEndian(entry[2..], (ushort)(cursor ? 2 : 1));
+        BinaryPrimitives.WriteUInt16LittleEndian(entry[4..], (ushort)images.Length);
+        file.Write(entry[..6]);
+        foreach ((int size, byte[] payload) in images)
+        {
+            entry.Clear();
+            entry[0] = (byte)size;
+            entry[1] = (byte)size;
+            BinaryPrimitives.WriteUInt16LittleEndian(entry[4..], (ushort)(cursor ? hotspot.X : 1));
+            BinaryPrimitives.WriteUInt16LittleEndian(entry[6..], (ushort)(cursor ? hotspot.Y : 32));
+            BinaryPrimitives.WriteUInt32LittleEndian(entry[8..], (uint)payload.Length);
+            BinaryPrimitives.WriteUInt32LittleEndian(entry[12..], (uint)(6 + (16 * images.Length) + payloads.Length));
+            file.Write(entry);
+            payloads.Write(payload);
+        }
+        payloads.WriteTo(file);
+        return file.ToArray();
+    }
+
+    // Decodes a file with one codec and requires its size, its format and no warning.
+    private static PixelBuffer Decoded(
+        CheckContext context,
+        string what,
+        IImageCodec codec,
+        byte[] file,
+        int width,
+        int height,
+        PixelFormat format
+    )
+    {
+        using IByteSource bytes = ByteSource.FromMemory(file);
+        using BufferSink sink = new();
+        ImageInfo info = codec.Decode(bytes, new DecodeRequest(), sink, CancellationToken.None);
+        context.Require(
+            info.FormatId == codec.Format.Id && info.Width == width && info.Height == height && info.FrameCount == 1,
+            $"{what} decodes as {info.FormatId}, {info.Width}x{info.Height}, {info.FrameCount} frames"
+        );
+        context.Require(info.Warnings.Count == 0, $"{what} decodes with {info.Warnings.Count} warnings");
+        PixelBuffer decoded = sink.TakeBuffer();
+        context.Require(decoded.Format == format, $"{what} decodes as {decoded.Format}");
+        return decoded;
+    }
+
+    private static void RequireRows(CheckContext context, string what, PixelBuffer decoded, params byte[][] rows)
+    {
+        context.Require(decoded.Height == rows.Length, $"{what} has {decoded.Height} rows");
+        for (int y = 0; y < rows.Length; y++)
+        {
+            ReadOnlySpan<byte> row = decoded.GetRow(0, y)[..rows[y].Length];
+            context.Require(row.SequenceEqual(rows[y]), $"{what}: row {y} is {string.Join(",", row.ToArray())}");
+        }
+    }
+
+    // Encodes one frame, decodes the file with the same codec and requires the frame's rows; returns the file.
+    private static byte[] RoundTrips(
+        CheckContext context,
+        string what,
+        IImageCodec codec,
+        PixelBuffer source,
+        EncoderOptions options
+    )
+    {
+        using MemoryStream stream = new();
+        codec.Encode([new EncodeFrame(source)], stream, options, CancellationToken.None);
+        byte[] file = stream.ToArray();
+        using PixelBuffer decoded = Decoded(context, what, codec, file, source.Width, source.Height, source.Format);
+        RequireSameRows(context, what, source, decoded, new RectI(0, 0, source.Width, source.Height));
+        return file;
+    }
+
+    // A 5x3 Bgra8 image whose rows each start with a run of three equal pixels.
+    private static PixelBuffer RunsImage(bool opaque)
+    {
+        PixelBuffer buffer = PixelBuffer.Allocate(5, 3, PixelFormat.Bgra8);
+        for (int y = 0; y < 3; y++)
+        for (int x = 0; x < 5; x++)
+        {
+            int step = (40 * y) + (x < 3 ? 0 : 9 * x);
+            Span<byte> pixel = buffer.GetRow(0, y).Slice(x * 4, 4);
+            pixel[0] = (byte)step;
+            pixel[1] = (byte)(step ^ 0x5A);
+            pixel[2] = (byte)(255 - step);
+            pixel[3] = opaque ? (byte)255 : (byte)(64 + step);
+        }
+
+        return buffer;
+    }
+
+    private static PixelBuffer SeededSquare(CheckContext context, int size, int seed)
+    {
+        Random random = context.Random(seed);
+        PixelBuffer buffer = PixelBuffer.Allocate(size, size, PixelFormat.Bgra8);
+        for (int y = 0; y < size; y++)
+            random.NextBytes(buffer.GetRow(0, y));
+        return buffer;
+    }
+
+    // A BMP file: the file header, an info header of headerSize bytes, what follows it (masks or a palette) and the
+    // pixel data. A negative height stores the top row first.
+    private static byte[] BmpFile(
+        int headerSize,
+        int width,
+        int height,
+        int bits,
+        int compression,
+        int colours,
+        ReadOnlySpan<byte> afterHeader,
+        ReadOnlySpan<byte> pixels
+    )
+    {
+        int offset = 14 + headerSize + afterHeader.Length;
+        byte[] file = new byte[offset + pixels.Length];
+        FileHeader(file, offset);
+        Span<byte> info = file.AsSpan(14);
+        BinaryPrimitives.WriteInt32LittleEndian(info, headerSize);
+        BinaryPrimitives.WriteInt32LittleEndian(info[4..], width);
+        BinaryPrimitives.WriteInt32LittleEndian(info[8..], height);
+        BinaryPrimitives.WriteUInt16LittleEndian(info[12..], 1);
+        BinaryPrimitives.WriteUInt16LittleEndian(info[14..], (ushort)bits);
+        BinaryPrimitives.WriteInt32LittleEndian(info[16..], compression);
+        BinaryPrimitives.WriteInt32LittleEndian(info[20..], pixels.Length);
+        BinaryPrimitives.WriteInt32LittleEndian(info[32..], colours);
+        afterHeader.CopyTo(info[headerSize..]);
+        pixels.CopyTo(file.AsSpan(offset));
+        return file;
+    }
+
     private static void Gif(CheckContext context)
     {
         Random random = context.Random(12);
@@ -408,8 +888,22 @@ internal static class CodecChecks
     {
         CodecRegistry registry = CodecRegistry.CreateDefault();
         Type[] types = [.. registry.Codecs.Select(c => c.GetType())];
+        // Every default codec has its checks, and the built-ins are there; a codec can have checks before it joins.
+        Type[] builtIn =
+        [
+            typeof(PngCodec),
+            typeof(BmpCodec),
+            typeof(GifCodec),
+            typeof(JpegCodec),
+            typeof(WebPCodec),
+            typeof(IcoCodec),
+            typeof(CurCodec),
+            typeof(TgaCodec),
+            typeof(PnmCodec),
+            typeof(QoiCodec),
+        ];
         context.Require(
-            types.Length == Codecs.Count && Codecs.All(types.Contains),
+            types.All(Codecs.Contains) && builtIn.All(types.Contains),
             "the default codecs are " + string.Join(", ", types.Select(t => t.Name))
         );
 
@@ -435,6 +929,12 @@ internal static class CodecChecks
         context.Require(registry.Find("dds", CodecCapabilities.Decode) is DdsCodec, "dds does not resolve to DdsCodec");
         using IByteSource dds = ByteSource.FromMemory(Dds(61, 1, [7]));
         context.Require(registry.Detect(dds)?.Id == "dds", "a dds file was not detected");
+        context.Require(registry.Find("webp", CodecCapabilities.Encode) is WebPCodec, "webp does not resolve to WebPCodec");
+        context.Require(registry.Find("ico", CodecCapabilities.Decode) is IcoCodec, "ico does not resolve to IcoCodec");
+        context.Require(registry.Find("cur", CodecCapabilities.Decode) is CurCodec, "cur does not resolve to CurCodec");
+        context.Require(registry.Find("tga", CodecCapabilities.Decode) is TgaCodec, "tga does not resolve to TgaCodec");
+        context.Require(registry.Find("pnm", CodecCapabilities.Decode) is PnmCodec, "pnm does not resolve to PnmCodec");
+        context.Require(registry.Find("qoi", CodecCapabilities.Decode) is QoiCodec, "qoi does not resolve to QoiCodec");
     }
 
     // A 4x4 GIF of four frames over the global table D (10,20,30), R (200,0,0), G (0,200,0), B (0,0,200), loop field 2 and
@@ -453,6 +953,190 @@ internal static class CodecChecks
     ];
 
     private static readonly int[] FourFrameDelaysMs = [100, 200, 300, 400];
+
+    // A 5x3 VP8 key frame header (version 0, shown, a 1-byte first partition) and filler: the walk reads no further.
+    private static readonly byte[] Vp8KeyFrame = [0x30, 0x00, 0x00, 0x9d, 0x01, 0x2a, 5, 0, 3, 0, 0, 0, 0, 0, 0, 0];
+
+    private static void WebPIdentify(CheckContext context)
+    {
+        byte[] still = WebPFile(WebPChunk("VP8 ", Vp8KeyFrame));
+        byte[] animation = WebPFile(
+            WebPChunk("VP8X", [0x02, 0, 0, 0, 4, 0, 0, 2, 0, 0]),
+            WebPChunk("ANIM", [0, 0, 0, 0, 2, 0]),
+            WebPChunk("ANMF", [0, 0, 0, 0, 0, 0, 4, 0, 0, 2, 0, 0, 100, 0, 0, 0, .. WebPChunk("VP8 ", Vp8KeyFrame)]),
+            WebPChunk("ANMF", [0, 0, 0, 0, 0, 0, 4, 0, 0, 2, 0, 0, 200, 0, 0, 0, .. WebPChunk("VP8 ", Vp8KeyFrame)])
+        );
+        var codec = new WebPCodec();
+
+        using (IByteSource source = ByteSource.FromMemory(still))
+        {
+            ImageInfo info = codec.Identify(source, DecodeLimits.Default, CancellationToken.None);
+            context.Require(info is { FrameCount: 1, Animation: null, Width: 5, Height: 3 }, "the still identifies wrongly");
+        }
+
+        using (IByteSource source = ByteSource.FromMemory(animation))
+        {
+            ImageInfo info = codec.Identify(source, DecodeLimits.Default, CancellationToken.None);
+            TimeSpan[] delays = [TimeSpan.FromMilliseconds(100), TimeSpan.FromMilliseconds(200)];
+            context.Require(info is { FrameCount: 2, Width: 5, Height: 3 }, $"the animation has {info.FrameCount} frames");
+            context.Require(
+                info.Animation is { LoopCount: 2 } a && a.FrameDelays.SequenceEqual(delays),
+                "the animation's loop count or delays differ"
+            );
+        }
+    }
+
+    private static byte[] WebPChunk(string fourCc, byte[] payload)
+    {
+        var chunk = new byte[8 + payload.Length + (payload.Length & 1)];
+        Encoding.ASCII.GetBytes(fourCc).CopyTo(chunk, 0);
+        BinaryPrimitives.WriteUInt32LittleEndian(chunk.AsSpan(4), (uint)payload.Length);
+        payload.CopyTo(chunk, 8);
+        return chunk;
+    }
+
+    private static byte[] WebPFile(params byte[][] chunks)
+    {
+        byte[] body = [.. "WEBP"u8, .. chunks.SelectMany(c => c)];
+        var file = new byte[8 + body.Length];
+        "RIFF"u8.CopyTo(file);
+        BinaryPrimitives.WriteUInt32LittleEndian(file.AsSpan(4), (uint)body.Length);
+        body.CopyTo(file, 8);
+        return file;
+    }
+
+    private static readonly WebPEncoderOptions WebPLossy = new();
+    private static readonly WebPEncoderOptions WebPLossless = new() { Lossless = true };
+    private static readonly WebPEncoderOptions WebPAnimated = new() { LoopCount = 3 };
+    private static readonly int[] WebPDelaysMs = [50, 120, 70];
+
+    // SHA-256 of WebPCodec's lossy, lossless and 3-frame lossy animated encodes of WebPSource, recorded under the JIT and
+    // equal to webp_encode_reference's (libwebp 1.6.0) encodes of the same pixels.
+    private static readonly string[] WebPEncodeHashes =
+    [
+        "aee50b622daeb145228aaf64fa83bd76b2d804c1e078bde7bb20415bfdfacfb4",
+        "b13cf515d6a9c5cae4bb240069ac43e9a5e2d3edd43130652538b2572c2a38b5",
+        "aa48fbd5578b1e0d9761ed0de48be0edd95a29d4a26b48cb42d40f5ac7603cbc",
+    ];
+
+    // SHA-256 of the decoded Rgba8 rows of the lossy, lossy-with-alpha and lossless stills, then of each animation frame;
+    // libwebp 1.6.0's decoder gives the same rows for libwebp's encodes of the same pixels. The animation's first frame
+    // decodes to the lossy still's rows.
+    private static readonly string[] WebPDecodeHashes =
+    [
+        "32b25cdf7c3cfc9c96c246442762c81174a5930bb1e470620cb73b164a6c3697",
+        "884db20d516a3fabb9457add1e28527d4ae125329c19cb31137f5a133e1340ac",
+        "95bc4d4d30a1778d5d936078ead6b20832667f52954442fd4753950739222cdb",
+        "32b25cdf7c3cfc9c96c246442762c81174a5930bb1e470620cb73b164a6c3697",
+        "2a2c33f4642d0a1d06009afab028aa04ef82b9b219953246daa44de7c7ab535f",
+        "7600d9fa684b3ccff09443bbeb45b0555c40fa627b1fd5b82692a16cfc080f90",
+    ];
+
+    // A 37x23 Rgba8 frame of gradients and an XOR pattern; frames 1 and 2 shift the red ramp and move a yellow block, and
+    // the alpha variant ramps alpha from 0 at the top left corner to 255.
+    private static PixelBuffer WebPSource(int frame, bool alpha)
+    {
+        PixelBuffer buffer = PixelBuffer.Allocate(Width, Height, PixelFormat.Rgba8);
+        for (int y = 0; y < Height; y++)
+        for (int x = 0; x < Width; x++)
+        {
+            Span<byte> pixel = buffer.GetRow(0, y).Slice(x * 4, 4);
+            bool block = frame > 0 && x >= 4 + frame * 5 && x < 12 + frame * 5 && y >= 6 && y < 14;
+            pixel[0] = block ? (byte)250 : (byte)(x * 6 + frame * 16);
+            pixel[1] = block ? (byte)250 : (byte)(y * 11 + x);
+            pixel[2] = block ? (byte)20 : (byte)((x ^ y) * 9);
+            pixel[3] = alpha ? (byte)Math.Min(255, (x + y) * 8) : (byte)255;
+        }
+        return buffer;
+    }
+
+    private static byte[] WebPEncodeOf(bool alpha, int frames, WebPEncoderOptions options)
+    {
+        List<EncodeFrame> list = [];
+        try
+        {
+            for (int i = 0; i < frames; i++)
+            {
+                TimeSpan delay = frames > 1 ? TimeSpan.FromMilliseconds(WebPDelaysMs[i]) : TimeSpan.Zero;
+                list.Add(new EncodeFrame(WebPSource(i, alpha), delay));
+            }
+            using MemoryStream output = new();
+            new WebPCodec().Encode(list, output, options, CancellationToken.None);
+            return output.ToArray();
+        }
+        finally
+        {
+            foreach (EncodeFrame frame in list)
+                frame.Buffer.Dispose();
+        }
+    }
+
+    private static string RowsHash(PixelBuffer buffer)
+    {
+        using IncrementalHash hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        for (int y = 0; y < buffer.Height; y++)
+            hash.AppendData(buffer.GetRow(0, y));
+        return Convert.ToHexStringLower(hash.GetHashAndReset());
+    }
+
+    // Decodes every frame of file, checks its header against the frame count and delays, and returns each frame's hash.
+    private static List<string> WebPFrames(CheckContext context, string label, byte[] file, int frameCount, int loopCount)
+    {
+        using IByteSource source = ByteSource.FromMemory(file);
+        using FrameCollector frames = new();
+        ImageInfo info = new WebPCodec().DecodeFrames(source, new DecodeRequest(), frames, CancellationToken.None);
+        context.Require(
+            info.FrameCount == frameCount && frames.Sinks.Count == frameCount,
+            $"{label}: {frames.Sinks.Count} frames"
+        );
+        if (frameCount > 1)
+        {
+            TimeSpan[] delays = [.. WebPDelaysMs.Select(ms => TimeSpan.FromMilliseconds(ms))];
+            context.Require(
+                info.Animation is { } a && a.LoopCount == loopCount && a.FrameDelays.SequenceEqual(delays),
+                $"{label}: the animation differs"
+            );
+        }
+        List<string> hashes = [];
+        foreach (BufferSink sink in frames.Sinks)
+        {
+            using PixelBuffer frame = sink.TakeBuffer();
+            context.Require(
+                frame.Format == PixelFormat.Rgba8 && frame.Width == Width && frame.Height == Height,
+                $"{label}: frame {hashes.Count} is {frame.Format} {frame.Width}x{frame.Height}"
+            );
+            hashes.Add(RowsHash(frame));
+        }
+        return hashes;
+    }
+
+    private static void WebPDecode(CheckContext context)
+    {
+        List<string> hashes =
+        [
+            .. WebPFrames(context, "lossy", WebPEncodeOf(false, 1, WebPLossy), 1, 0),
+            .. WebPFrames(context, "alpha", WebPEncodeOf(true, 1, WebPLossy), 1, 0),
+            .. WebPFrames(context, "lossless", WebPEncodeOf(false, 1, WebPLossless), 1, 0),
+            .. WebPFrames(context, "animation", WebPEncodeOf(false, 3, WebPAnimated), 3, 3),
+        ];
+        context.Require(hashes.SequenceEqual(WebPDecodeHashes), $"the decodes hash {string.Join(", ", hashes)}");
+    }
+
+    private static void WebPEncode(CheckContext context)
+    {
+        byte[] lossy = WebPEncodeOf(false, 1, WebPLossy);
+        byte[] lossless = WebPEncodeOf(false, 1, WebPLossless);
+        byte[] animation = WebPEncodeOf(false, 3, WebPAnimated);
+        string[] hashes = [.. new[] { lossy, lossless, animation }.Select(f => Convert.ToHexStringLower(SHA256.HashData(f)))];
+        context.Require(hashes.SequenceEqual(WebPEncodeHashes), $"the encodes hash {string.Join(", ", hashes)}");
+
+        WebPFrames(context, "lossy", lossy, 1, 0);
+        WebPFrames(context, "animation", animation, 3, 3);
+        using PixelBuffer source = WebPSource(0, alpha: false);
+        using IByteSource stream = ByteSource.FromMemory(lossless);
+        using PixelBuffer decoded = CodecRegistry.CreateDefault().DecodeToBuffer(stream, target: PixelFormat.Rgba8);
+        RequireSameRows(context, "the lossless round trip", source, decoded, new RectI(0, 0, Width, Height));
+    }
 
     private static void GifFrames(CheckContext context)
     {
@@ -505,8 +1189,8 @@ internal static class CodecChecks
         "162286d5c57f1b736389cd5c4e5ed6030a7541d6e7b6c0ec6ffaac3574a7804f",
     ];
 
-    private static readonly GifQuantizerKind[] Quantizers = [GifQuantizerKind.MedianCut, GifQuantizerKind.Wu];
-    private static readonly GifDither[] Dithers = [GifDither.None, GifDither.FloydSteinberg, GifDither.Ordered];
+    private static readonly PaletteQuantizer[] Quantizers = [PaletteQuantizer.MedianCut, PaletteQuantizer.Wu];
+    private static readonly PaletteDither[] Dithers = [PaletteDither.None, PaletteDither.FloydSteinberg, PaletteDither.Ordered];
     private static readonly GifPaletteMode[] PaletteModes = [GifPaletteMode.Local, GifPaletteMode.Global];
     private static readonly int[] ExactDelaysMs = [50, 120, 70];
 
@@ -515,8 +1199,8 @@ internal static class CodecChecks
         CodecRegistry registry = CodecRegistry.CreateDefault();
         int[] delaysMs = ExactDelaysMs;
         List<string> hashes = [];
-        foreach (GifQuantizerKind quantizer in Quantizers)
-        foreach (GifDither dither in Dithers)
+        foreach (PaletteQuantizer quantizer in Quantizers)
+        foreach (PaletteDither dither in Dithers)
         foreach (GifPaletteMode palette in PaletteModes)
         {
             string label = $"{quantizer}/{dither}/{palette}";

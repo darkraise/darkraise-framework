@@ -116,6 +116,24 @@ public class KleiAtlasPackerTests
     }
 
     [Fact]
+    public void ToKtex_writes_dxt3_both_decoders_read()
+    {
+        var page = KleiAtlasPacker
+            .Pack([
+                new PackImage("a", 13, 9, KtexFileTests.Noise(13, 9, 5)),
+                new PackImage("b", 16, 16, KtexFileTests.Noise(16, 16, 4)),
+            ])
+            .Pages[0];
+
+        var file = KleiAtlasPacker.ToKtex(page, KtexPixelFormat.Dxt3);
+
+        Assert.Equal(KtexPixelFormat.Dxt3, file.Format);
+        Assert.Equal(page.Width * page.Height * 4, file.Decode(0, KtexAlpha.Straight).Length);
+        Assert.True(KtexDecoder.TryDecode(file.ToBytes(), out var image));
+        Assert.Equal((page.Width, page.Height), (image!.Width, image.Height));
+    }
+
+    [Fact]
     public void ToKtex_MipCount_KeepsTheFirstLevelsOnly_AndNeverInventsMore()
     {
         var page = KleiAtlasPacker

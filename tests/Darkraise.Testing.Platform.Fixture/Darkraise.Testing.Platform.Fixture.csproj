@@ -27,7 +27,8 @@
       OutputItemType="Analyzer"
       ReferenceOutputAssembly="false"
     />
-    <PackageReference Include="Microsoft.Testing.Platform.MSBuild" Version="$(TestingPlatformVersion)" PrivateAssets="all" />
-    <PackageReference Include="Microsoft.Testing.Extensions.TrxReport" Version="$(TestingPlatformVersion)" PrivateAssets="all" />
+    <!-- SelfRegisteredExtensions calls both assemblies at startup, including in a native publish. -->
+    <PackageReference Include="Microsoft.Testing.Platform.MSBuild" Version="$(TestingPlatformVersion)" />
+    <PackageReference Include="Microsoft.Testing.Extensions.TrxReport" Version="$(TestingPlatformVersion)" />
   </ItemGroup>
 </Project>

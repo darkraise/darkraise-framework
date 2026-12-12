@@ -13,6 +13,7 @@ internal enum ReturnKind
 // the parameters as generated code names them; Source is where the method is declared, named for the concrete class.
 internal sealed record TestMethodModel(
     string Name,
+    string DeclaringType,
     string Id,
     bool IsStatic,
     ReturnKind Return,

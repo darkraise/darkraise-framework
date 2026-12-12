@@ -112,6 +112,7 @@ public sealed class MigrationBaselineTests
     [
         "Portability/CoreAotGuardTests.cs",
         "Portability/CorePortabilityTests.cs",
+        "Portability/JobRecordSurfaceTests.cs",
         "Portability/ReflectionFallbackTests.cs",
         "Portability/TimingTraitTests.cs",
     ];

@@ -45,6 +45,14 @@ on:
         description: Also publish and run the NativeAOT test app on win-x64, linux-arm64 and osx-arm64
         type: boolean
         default: false
+      scenes:
+        description: Run the fixed scenes alone on windows-latest.
+        type: boolean
+        default: false
+      scenes_args:
+        description: The scenes to run (ids, comma-separated; empty runs every scene) and an optional --frames N.
+        type: string
+        default: ''
 
 # Summary steps read their own job's queue time from the Actions API; a called workflow cannot widen this token.
 permissions:
@@ -53,9 +61,10 @@ permissions:
 
 # The event name keeps a push from cancelling a dispatched run of the same ref, and the dispatch inputs keep a
 # generator dispatch and a corpus dispatch of one branch from cancelling each other. A fuzz dispatch adds its run id,
-# so a second campaign never cancels a running one.
+# so a second campaign never cancels a running one. A scenes dispatch names its input and its arguments, so it has a
+# group of its own.
 concurrency:
-  group: "ci-${{ github.ref }}-${{ github.event_name }}-${{ inputs.references }}-${{ inputs.corpus }}-${{ inputs.bench }}-${{ inputs.bench_rows }}-${{ inputs.fuzz }}-${{ inputs.aot }}-${{ inputs.fuzz != '' && github.run_id || '' }}"
+  group: "ci-${{ github.ref }}-${{ github.event_name }}-${{ inputs.references }}-${{ inputs.corpus }}-${{ inputs.bench }}-${{ inputs.bench_rows }}-${{ inputs.fuzz }}-${{ inputs.aot }}-${{ inputs.scenes }}-${{ inputs.scenes_args }}-${{ inputs.fuzz != '' && github.run_id || '' }}"
   cancel-in-progress: true
 
 jobs:
@@ -108,11 +117,11 @@ jobs:
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: dotnet publish samples/Darkraise.Data.Sample/Darkraise.Data.Sample.csproj -c Release -r win-x64 -o "${{ runner.temp }}/data-sample"
 
-      # No database server is announced to this step, so the app runs its 11 server-less rows and reports two skipped results.
+      # No database server is announced to this step, so the app runs its 13 server-less rows and reports two skipped results.
       - name: Data test app (no server)
         if: ${{ !cancelled() && steps.data-aot.outcome == 'success' }}
         timeout-minutes: 10
-        run: '& "${{ runner.temp }}/data-aot/darkraise-data-tests.exe" --results "${{ github.workspace }}/test-results/data-aot-no-server/data-aot-no-server.trx" --minimum-expected-tests 11'
+        run: '& "${{ runner.temp }}/data-aot/darkraise-data-tests.exe" --results "${{ github.workspace }}/test-results/data-aot-no-server/data-aot-no-server.trx" --minimum-expected-tests 13'
 
       # The image's own PostgreSQL 17 stays as it was: the server the data steps use is a throwaway cluster built from its
       # binaries (servers.py native-up), and this state is compared again after the cluster is gone.
@@ -143,7 +152,7 @@ jobs:
         env:
           DARKRAISE_DATA_SERVERS: ${{ runner.temp }}/data-servers.json
           DARKRAISE_DATA_REQUIRE: postgres-17
-        run: dotnet tests/Darkraise.Tests/bin/Release/net10.0/Darkraise.Tests.dll --no-ansi --filter-trait "Category=Database" --minimum-expected-tests 152 --timeout 600s --report-trx --results-directory "${{ github.workspace }}/test-results/data"
+        run: dotnet tests/Darkraise.Tests/bin/Release/net10.0/Darkraise.Tests.dll --no-ansi --filter-trait "Category=Database" --minimum-expected-tests 343 --timeout 600s --report-trx --results-directory "${{ github.workspace }}/test-results/data"
 
       # The same servers file and the same required id as the Data tests step, on purpose.
       - name: Data tests (NativeAOT)
@@ -152,7 +161,7 @@ jobs:
         env:
           DARKRAISE_DATA_SERVERS: ${{ runner.temp }}/data-servers.json
           DARKRAISE_DATA_REQUIRE: postgres-17
-        run: '& "${{ runner.temp }}/data-aot/darkraise-data-tests.exe" --results "${{ github.workspace }}/test-results/data-aot/data-aot.trx" --minimum-expected-tests 152'
+        run: '& "${{ runner.temp }}/data-aot/darkraise-data-tests.exe" --results "${{ github.workspace }}/test-results/data-aot/data-aot.trx" --minimum-expected-tests 343'
 
       - name: Data runs agree
         if: ${{ !cancelled() && steps.data-server.outcome == 'success' && steps.data-aot.outcome == 'success' }}
@@ -251,9 +260,13 @@ jobs:
             || { echo "::error::no tests/assets/verification/conformance/$format/source.json"; exit 1; }
           echo "format=$format" >> "$GITHUB_OUTPUT"
 
-      # png-encode and gif-encode record the managed encoder's output, so their generators build a .NET host
-      # (tools/conformance/png-encode-host, tools/conformance/gif-encode-host).
-      - if: steps.value.outputs.format == 'png-encode' || steps.value.outputs.format == 'gif-encode'
+      # png-encode, gif-encode and webp-encode build a .NET host in their generators (tools/conformance/png-encode-host,
+      # tools/conformance/gif-encode-host, tools/conformance/webp-encode-host).
+      - if: steps.value.outputs.format == 'png-encode' || steps.value.outputs.format == 'gif-encode' || steps.value.outputs.format == 'webp-encode'
+        uses: ./.github/actions/setup-dotnet
+
+      # The five simple encode corpora write their outputs through tools/conformance/simple-encode-host.
+      - if: contains(fromJSON('["bmp-encode", "ico-encode", "tga-encode", "pnm-encode", "qoi-encode"]'), steps.value.outputs.format)
         uses: ./.github/actions/setup-dotnet
 
       - name: Tool check
@@ -261,16 +274,22 @@ jobs:
           # The tool list is one line of space-separated specs, split into arguments on purpose.
           tools/ci-tool-check.sh $(python3 tools/conformance/generate.py "${REFERENCES%:verify}" --tools)
 
+      # A generator may read committed cases of another corpus (bmp nests a PNG and a JPEG case): --inputs names them.
       - name: Committed corpus
         run: |
-          dir="tests/assets/verification/conformance/${REFERENCES%:verify}"
+          format="${REFERENCES%:verify}"
+          dir="tests/assets/verification/conformance/$format"
+          include="$(python3 tools/conformance/generate.py "$format" --inputs)"
           if [ -f "$dir/manifest.json" ] || [ -f "$dir/encode.json" ]; then
+            include="$dir/**${include:+,$include}"
+          else
+            echo "no committed corpus: first generation"
+          fi
+          if [ -n "$include" ]; then
             tools/ci-tool-check.sh git-lfs
             git lfs install --local --skip-smudge
             git config lfs.storage "${DARKRAISE_LFS_CACHE:-$HOME/.cache/darkraise-framework-lfs}"
-            git lfs pull --include "$dir/**"
-          else
-            echo "no committed corpus: first generation"
+            git lfs pull --include "$include"
           fi
 
       - name: Generate twice
@@ -317,9 +336,9 @@ jobs:
     steps:
       # Timings taken while other jobs share the host are not comparable, so the bench dispatch runs nothing else.
       - name: Refuse combined inputs
-        if: ${{ inputs.windows || inputs.macos || inputs.corpus || inputs.references != '' || inputs.fuzz != '' || inputs.aot }}
+        if: ${{ inputs.windows || inputs.macos || inputs.corpus || inputs.references != '' || inputs.fuzz != '' || inputs.aot || inputs.scenes }}
         run: |
-          echo "::error::bench runs alone: unset windows, macos, corpus, references, aot and fuzz"
+          echo "::error::bench runs alone: unset windows, macos, corpus, references, aot, fuzz and scenes"
           exit 1
 
       - uses: actions/checkout@v4
@@ -425,10 +444,10 @@ jobs:
       # A campaign holds its runner for its whole length, so it runs nothing else.
       - name: Inputs
         env:
-          COMBINED: ${{ inputs.windows || inputs.macos || inputs.corpus || inputs.references != '' || inputs.bench || inputs.aot }}
+          COMBINED: ${{ inputs.windows || inputs.macos || inputs.corpus || inputs.references != '' || inputs.bench || inputs.aot || inputs.scenes }}
         run: |
           if [ "$COMBINED" = true ]; then
-            echo "::error::fuzz runs alone: unset windows, macos, corpus, references, bench and aot"
+            echo "::error::fuzz runs alone: unset windows, macos, corpus, references, bench, aot and scenes"
             exit 1
           fi
           if ! [[ "$FUZZ" =~ ^[a-z0-9-]+$ ]]; then
@@ -515,6 +534,12 @@ jobs:
           if [ "$FUZZ" = gif-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.gif)"; fi
           if [ "$FUZZ" = dds-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.dds)"; fi
           if [ "$FUZZ" = vorbis-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.vorbis)"; fi
+          if [ "$FUZZ" = webp-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.webp)"; fi
+          if [ "$FUZZ" = bmp-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.bmp)"; fi
+          if [ "$FUZZ" = ico-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.ico)"; fi
+          if [ "$FUZZ" = tga-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.tga)"; fi
+          if [ "$FUZZ" = pnm-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.pnm)"; fi
+          if [ "$FUZZ" = qoi-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.qoi)"; fi
           if [ -n "$include" ]; then git lfs pull --include "$include"; fi
           after=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
           downloaded=$((after - before))
@@ -542,6 +567,12 @@ jobs:
           if [ "$FUZZ" = svg-read ]; then seeds=(--seeds tests/assets/verification/fuzz/svg-read/seeds); fi
           if [ "$FUZZ" = unity-meta ]; then seeds=(--seeds tests/assets/verification/fuzz/unity-meta/seeds); fi
           if [ "$FUZZ" = vorbis-decode ]; then seeds=(--seeds tests/assets/verification/conformance/vorbis/cases --seeds tests/assets/verification/fuzz/vorbis-decode/seeds); fi
+          if [ "$FUZZ" = webp-decode ]; then seeds=(--seeds tests/assets/verification/conformance/webp/cases --seeds tests/assets/verification/fuzz/webp-decode/seeds); fi
+          if [ "$FUZZ" = bmp-decode ]; then seeds=(--seeds tests/assets/verification/conformance/bmp/cases --seeds tests/assets/verification/fuzz/bmp-decode/seeds); fi
+          if [ "$FUZZ" = ico-decode ]; then seeds=(--seeds tests/assets/verification/conformance/ico/cases --seeds tests/assets/verification/fuzz/ico-decode/seeds); fi
+          if [ "$FUZZ" = tga-decode ]; then seeds=(--seeds tests/assets/verification/conformance/tga/cases --seeds tests/assets/verification/fuzz/tga-decode/seeds); fi
+          if [ "$FUZZ" = pnm-decode ]; then seeds=(--seeds tests/assets/verification/conformance/pnm/cases --seeds tests/assets/verification/fuzz/pnm-decode/seeds); fi
+          if [ "$FUZZ" = qoi-decode ]; then seeds=(--seeds tests/assets/verification/conformance/qoi/cases --seeds tests/assets/verification/fuzz/qoi-decode/seeds); fi
           python3 tools/fuzz/run.py --target "$FUZZ" --minutes "$FUZZ_MINUTES" --published "$RUNNER_TEMP/fuzz" \
             --sharpfuzz "$RUNNER_TEMP/tools/sharpfuzz" "${seeds[@]}" \
             --out "$RUNNER_TEMP/fuzz-out" --summary "$GITHUB_STEP_SUMMARY"
@@ -624,7 +655,7 @@ jobs:
         timeout-minutes: 10
         shell: bash
         run: >-
-          "$RUNNER_TEMP/aot-${{ matrix.rid }}/${{ matrix.exe }}" --expect v128 --minimum-expected-checks 117
+          "$RUNNER_TEMP/aot-${{ matrix.rid }}/${{ matrix.exe }}" --expect v128 --minimum-expected-checks 130
           --results "$GITHUB_WORKSPACE/test-results/aot/${{ matrix.rid }}/aot.trx"
 
       # Runs whatever the first publish did, so one red leg does not hide the other's result.
@@ -640,7 +671,7 @@ jobs:
         timeout-minutes: 10
         shell: bash
         run: >-
-          "$RUNNER_TEMP/aot-win-x64-v3/darkraise-aot.exe" --expect v128,v256 --minimum-expected-checks 117
+          "$RUNNER_TEMP/aot-win-x64-v3/darkraise-aot.exe" --expect v128,v256 --minimum-expected-checks 130
           --results "$GITHUB_WORKSPACE/test-results/aot/win-x64-v3/aot.trx"
 
       # Runs whatever the check app's publishes did, so a red check app does not hide the framework tests.
@@ -722,8 +753,59 @@ jobs:
         shell: bash
         run: dotnet build-server shutdown || true
 
+  scenes:
+    if: github.event_name == 'workflow_dispatch' && inputs.scenes
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      # Frame times taken while other jobs share the run are not comparable, and the dispatch script reads the whole
+      # run's result, so the scenes dispatch runs nothing else.
+      - name: Refuse combined inputs
+        if: ${{ inputs.windows || inputs.macos || inputs.corpus || inputs.references != '' || inputs.bench || inputs.fuzz != '' || inputs.aot }}
+        shell: bash
+        run: |
+          echo "::error::scenes runs alone: unset windows, macos, corpus, references, bench, fuzz and aot"
+          exit 1
+
+      - uses: actions/checkout@v4
+        with:
+          lfs: false
+
+      # The value reaches the shell only through the environment, never as interpolated script text.
+      - name: Validate the scenes arguments
+        env:
+          SCENES_ARGS: ${{ inputs.scenes_args }}
+        shell: bash
+        run: |
+          pattern='^([a-z0-9][a-z0-9-]*(,[a-z0-9][a-z0-9-]*)*)?( ?--frames [0-9]+)?$'
+          [[ "$SCENES_ARGS" =~ $pattern ]] || { echo "::error::scenes_args must be scene ids and an optional --frames N"; exit 1; }
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      # Unquoted on purpose: the validated value splits into the script's arguments.
+      - name: Fixed scenes
+        shell: bash
+        env:
+          SCENES_ARGS: ${{ inputs.scenes_args }}
+        run: tools/scenes.sh $SCENES_ARGS --out "$RUNNER_TEMP/scenes"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: scenes-report
+          path: ${{ runner.temp }}/scenes
+          retention-days: 90
+          if-no-files-found: warn
+
+      - name: Shut down the build server
+        if: always()
+        shell: bash
+        run: dotnet build-server shutdown || true
+
   portable:
-    if: github.event_name != 'workflow_dispatch' || (inputs.references == '' && !inputs.bench && inputs.fuzz == '')
+    if: github.event_name != 'workflow_dispatch' || (inputs.references == '' && !inputs.bench && inputs.fuzz == '' && !inputs.scenes)
     uses: ./.github/workflows/portable-tests.yml
     with:
       macos: ${{ github.event_name == 'workflow_dispatch' && inputs.macos }}

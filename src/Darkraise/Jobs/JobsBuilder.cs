@@ -1,6 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using Darkraise.DependencyInjection;
 using Darkraise.Jobs.Storage;
+using Darkraise.Logging;
 
 namespace Darkraise.Jobs;
 
@@ -79,7 +80,7 @@ public sealed class JobsBuilder
                 r =>
                 {
                     var fileOptions = r.GetService<FileStorageOptions>() ?? new FileStorageOptions();
-                    return new FileJobStorage(fileOptions);
+                    return new FileJobStorage(fileOptions, r.GetService<ISimpleLoggerFactory>()?.CreateLogger("Jobs.Storage"));
                 },
                 ServiceLifetime.Singleton
             );
@@ -108,6 +109,18 @@ public sealed class JobsBuilder
     public JobsBuilder UseStorage(IJobStorage storage)
     {
         _registry.RegisterInstance(typeof(IJobStorage), storage);
+        return this;
+    }
+
+    /// <summary>
+    /// Registers a factory as the singleton storage, in place of any storage registered before. The factory runs
+    /// when the storage is first resolved.
+    /// </summary>
+    /// <param name="factory">Builds the storage from the container.</param>
+    /// <returns>The builder for chaining.</returns>
+    internal JobsBuilder UseStorage(Func<IServiceResolver, IJobStorage> factory)
+    {
+        _registry.Register(typeof(IJobStorage), factory, ServiceLifetime.Singleton);
         return this;
     }
 

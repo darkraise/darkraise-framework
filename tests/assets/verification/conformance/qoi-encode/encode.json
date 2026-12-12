@@ -1,0 +1,381 @@
+{
+  "schemaVersion": 1,
+  "format": "qoi-encode",
+  "reference": {
+    "library": "qoi",
+    "version": "qoi.h ffb2d2cb74a1de60819b21b939f7209aa53e91c1",
+    "compiler": "cc (Debian 14.2.0-19) 14.2.0",
+    "os": "Debian GNU/Linux 13 (trixie)",
+    "dotnet": "10.0.15"
+  },
+  "sources": [
+    {
+      "name": "alpha",
+      "file": "sources/alpha.pam",
+      "width": 16,
+      "height": 16
+    },
+    {
+      "name": "colours-16",
+      "file": "sources/colours-16.pam",
+      "width": 16,
+      "height": 16
+    },
+    {
+      "name": "colours-2",
+      "file": "sources/colours-2.pam",
+      "width": 16,
+      "height": 16
+    },
+    {
+      "name": "colours-256",
+      "file": "sources/colours-256.pam",
+      "width": 16,
+      "height": 16
+    },
+    {
+      "name": "colours-257",
+      "file": "sources/colours-257.pam",
+      "width": 17,
+      "height": 16
+    },
+    {
+      "name": "photo",
+      "file": "sources/photo.pam",
+      "width": 64,
+      "height": 48
+    },
+    {
+      "name": "size-1x1",
+      "file": "sources/size-1x1.pam",
+      "width": 1,
+      "height": 1
+    },
+    {
+      "name": "size-33x65",
+      "file": "sources/size-33x65.pam",
+      "width": 33,
+      "height": 65
+    },
+    {
+      "name": "size-7x3",
+      "file": "sources/size-7x3.pam",
+      "width": 7,
+      "height": 3
+    }
+  ],
+  "cases": [
+    {
+      "id": "alpha-bgra8",
+      "sources": [
+        "alpha"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "linearColorspace": false
+      },
+      "sha256": "86c169245f4db6c8a072d95478e2f602eb301ffc5e5b16d9f4bf5e8525fa8516",
+      "exact": true
+    },
+    {
+      "id": "alpha-bgra8-linear",
+      "sources": [
+        "alpha"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "linearColorspace": true
+      },
+      "sha256": "d5242d10de881425c61602fc4203f1d9b11cae24c1a71a0c4635f235e45443b6",
+      "exact": true
+    },
+    {
+      "id": "alpha-rgb8",
+      "sources": [
+        "alpha"
+      ],
+      "frameFormat": "Rgb8",
+      "options": {
+        "linearColorspace": false
+      },
+      "sha256": "60957a3fa5a4324635dcf2cd3051efd2d454212483791a8332ed66fce03e9b42",
+      "exact": true
+    },
+    {
+      "id": "alpha-rgb8-linear",
+      "sources": [
+        "alpha"
+      ],
+      "frameFormat": "Rgb8",
+      "options": {
+        "linearColorspace": true
+      },
+      "sha256": "023045de67da0247ca184f0da32b851568704ad312d753a279a425995a3b7953",
+      "exact": true
+    },
+    {
+      "id": "alpha-rgba8",
+      "sources": [
+        "alpha"
+      ],
+      "frameFormat": "Rgba8",
+      "options": {
+        "linearColorspace": false
+      },
+      "sha256": "86c169245f4db6c8a072d95478e2f602eb301ffc5e5b16d9f4bf5e8525fa8516",
+      "exact": true
+    },
+    {
+      "id": "alpha-rgba8-linear",
+      "sources": [
+        "alpha"
+      ],
+      "frameFormat": "Rgba8",
+      "options": {
+        "linearColorspace": true
+      },
+      "sha256": "d5242d10de881425c61602fc4203f1d9b11cae24c1a71a0c4635f235e45443b6",
+      "exact": true
+    },
+    {
+      "id": "colours-16-rgb8",
+      "sources": [
+        "colours-16"
+      ],
+      "frameFormat": "Rgb8",
+      "options": {
+        "linearColorspace": false
+      },
+      "sha256": "947c7759a6c1dbcbc164d02d7bf5dbdceba571d2b6e5ca95eefec706c539e2e0",
+      "exact": true
+    },
+    {
+      "id": "colours-16-rgba8",
+      "sources": [
+        "colours-16"
+      ],
+      "frameFormat": "Rgba8",
+      "options": {
+        "linearColorspace": false
+      },
+      "sha256": "aeb80a467c4d81281174bc412db92d5c2a0e3b6d3ff332d6e8d0bf2f770c7f3f",
+      "exact": true
+    },
+    {
+      "id": "colours-2-rgb8",
+      "sources": [
+        "colours-2"
+      ],
+      "frameFormat": "Rgb8",
+      "options": {
+        "linearColorspace": false
+      },
+      "sha256": "a577fe03b69cb4f36ffde3b3422dfefc11d5f1399b83214d4edba2aa504336e7",
+      "exact": true
+    },
+    {
+      "id": "colours-2-rgba8",
+      "sources": [
+        "colours-2"
+      ],
+      "frameFormat": "Rgba8",
+      "options": {
+        "linearColorspace": false
+      },
+      "sha256": "fd245ccecd51515ea02056c60e7ea15c6f182a1ced18950c702f4ef1073921cd",
+      "exact": true
+    },
+    {
+      "id": "colours-256-rgb8",
+      "sources": [
+        "colours-256"
+      ],
+      "frameFormat": "Rgb8",
+      "options": {
+        "linearColorspace": false
+      },
+      "sha256": "050b201129be14c69e68b3fcf1808c8013953ad5fbc2af959c0cdedd45a0ecd1",
+      "exact": true
+    },
+    {
+      "id": "colours-256-rgba8",
+      "sources": [
+        "colours-256"
+      ],
+      "frameFormat": "Rgba8",
+      "options": {
+        "linearColorspace": false
+      },
+      "sha256": "38fbad7174d4e295b550e35c6af3b2f54fed1abf97b8b4afd5b111a37c4dc19d",
+      "exact": true
+    },
+    {
+      "id": "colours-257-rgb8",
+      "sources": [
+        "colours-257"
+      ],
+      "frameFormat": "Rgb8",
+      "options": {
+        "linearColorspace": false
+      },
+      "sha256": "b0820fc38d39002bc4da7770996d6a9784eb62d582cf509706f6a02f37d5bc31",
+      "exact": true
+    },
+    {
+      "id": "colours-257-rgba8",
+      "sources": [
+        "colours-257"
+      ],
+      "frameFormat": "Rgba8",
+      "options": {
+        "linearColorspace": false
+      },
+      "sha256": "16061afe4ccede9c7407c9344a678bec8711527de6aef7e0ebc582ac7737fd15",
+      "exact": true
+    },
+    {
+      "id": "photo-bgra8",
+      "sources": [
+        "photo"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "linearColorspace": false
+      },
+      "sha256": "50dbf5de3972a699ff5d9e2732006b7123886307f3491e2c497a6b276683c6ae",
+      "exact": true
+    },
+    {
+      "id": "photo-bgra8-linear",
+      "sources": [
+        "photo"
+      ],
+      "frameFormat": "Bgra8",
+      "options": {
+        "linearColorspace": true
+      },
+      "sha256": "234e5a0c9c915ec625c1a8b325d99197e0da0a7bb11f90409d561fda90f4f04b",
+      "exact": true
+    },
+    {
+      "id": "photo-rgb8",
+      "sources": [
+        "photo"
+      ],
+      "frameFormat": "Rgb8",
+      "options": {
+        "linearColorspace": false
+      },
+      "sha256": "7ca480766e6bb2b56e1307330f9a51bda3162eae7dbac16435e912489bfc68ed",
+      "exact": true
+    },
+    {
+      "id": "photo-rgb8-linear",
+      "sources": [
+        "photo"
+      ],
+      "frameFormat": "Rgb8",
+      "options": {
+        "linearColorspace": true
+      },
+      "sha256": "a81d42f958c491a458fa571f35ac5ab254b67d95059416537a8ee42737e9d0a8",
+      "exact": true
+    },
+    {
+      "id": "photo-rgba8",
+      "sources": [
+        "photo"
+      ],
+      "frameFormat": "Rgba8",
+      "options": {
+        "linearColorspace": false
+      },
+      "sha256": "50dbf5de3972a699ff5d9e2732006b7123886307f3491e2c497a6b276683c6ae",
+      "exact": true
+    },
+    {
+      "id": "photo-rgba8-linear",
+      "sources": [
+        "photo"
+      ],
+      "frameFormat": "Rgba8",
+      "options": {
+        "linearColorspace": true
+      },
+      "sha256": "234e5a0c9c915ec625c1a8b325d99197e0da0a7bb11f90409d561fda90f4f04b",
+      "exact": true
+    },
+    {
+      "id": "size-1x1-rgb8",
+      "sources": [
+        "size-1x1"
+      ],
+      "frameFormat": "Rgb8",
+      "options": {
+        "linearColorspace": false
+      },
+      "sha256": "a88b0909e00e1e2c416667e6dae84fa2226458e0145d31f07ab18df37ffbf822",
+      "exact": true
+    },
+    {
+      "id": "size-1x1-rgba8",
+      "sources": [
+        "size-1x1"
+      ],
+      "frameFormat": "Rgba8",
+      "options": {
+        "linearColorspace": false
+      },
+      "sha256": "6290263974b6a1d7cd6d02f6683e49a867c7a94b63374190937b56b25514a30b",
+      "exact": true
+    },
+    {
+      "id": "size-33x65-rgb8",
+      "sources": [
+        "size-33x65"
+      ],
+      "frameFormat": "Rgb8",
+      "options": {
+        "linearColorspace": false
+      },
+      "sha256": "500c636667d9b26c82ccf79818af27a5ba62a384e0d155fd96de36b76ff62be4",
+      "exact": true
+    },
+    {
+      "id": "size-33x65-rgba8",
+      "sources": [
+        "size-33x65"
+      ],
+      "frameFormat": "Rgba8",
+      "options": {
+        "linearColorspace": false
+      },
+      "sha256": "bd79f639ff8c7be991bc3b504dd030366d79936d790996d9fef4cb68d76cb781",
+      "exact": true
+    },
+    {
+      "id": "size-7x3-rgb8",
+      "sources": [
+        "size-7x3"
+      ],
+      "frameFormat": "Rgb8",
+      "options": {
+        "linearColorspace": false
+      },
+      "sha256": "1d18020a833b721c316aac80c4b92ecef8ea9a4197cbf99d7315f322300310a2",
+      "exact": true
+    },
+    {
+      "id": "size-7x3-rgba8",
+      "sources": [
+        "size-7x3"
+      ],
+      "frameFormat": "Rgba8",
+      "options": {
+        "linearColorspace": false
+      },
+      "sha256": "15ed4433bffa5534414868a4cd9fc03912c47467a7991ebc0ac499dca3b7f572",
+      "exact": true
+    }
+  ]
+}

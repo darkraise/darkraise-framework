@@ -64,7 +64,7 @@ and the app shows that report.
 
 Add the format and its extensions to `SweepFormats` and its loader to `Readers.For` in `tests/Darkraise.Assets.Sweep`
 (tests in `tests/Darkraise.Tests/Assets/Sweep`). Then `tools/assets-sweep.sh manifest` and
-`tools/assets-sweep.sh sweep --formats <id>` run it over the owner's project folders; gate 11 needs exit 0, no file
+`tools/assets-sweep.sh sweep --formats <id>` run it over the owner's project folders; gate 12 needs exit 0, no file
 crashed or hung. The manifest and failure list name third-party files and are never committed.
 
 ## 7. NativeAOT

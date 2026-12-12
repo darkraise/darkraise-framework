@@ -16,8 +16,8 @@ public sealed class ModuleGuardTests
     private static readonly Dictionary<string, string> Allowlist = new()
     {
         ["Imaging/Codecs/Tiff"] = CodecOptionsOnly,
-        ["Imaging/Codecs/WebP"] = CodecOptionsOnly,
         ["Data"] = "the data module's own app",
+        ["Jobs/Storage/Database"] = "the data module's own app",
     };
 
     [Fact]
@@ -93,9 +93,21 @@ public sealed class ModuleGuardTests
         ];
 
         Assert.Empty(ModuleGuard.UnlistedCodecs(codecs, CodecChecks.Codecs));
+        string[] expected =
+        [
+            "Darkraise.Imaging.Codecs.Gif.GifCodec: no codec check lists this codec",
+            "Darkraise.Imaging.Codecs.Ico.CurCodec: no codec check lists this codec",
+            "Darkraise.Imaging.Codecs.Ico.IcoCodec: no codec check lists this codec",
+            "Darkraise.Imaging.Codecs.Pnm.PnmCodec: no codec check lists this codec",
+            "Darkraise.Imaging.Codecs.Qoi.QoiCodec: no codec check lists this codec",
+            "Darkraise.Imaging.Codecs.Tga.TgaCodec: no codec check lists this codec",
+            "Darkraise.Imaging.Codecs.WebP.WebPCodec: no codec check lists this codec",
+        ];
         Assert.Equal(
-            ["Darkraise.Imaging.Codecs.Gif.GifCodec: no codec check lists this codec"],
-            ModuleGuard.UnlistedCodecs(codecs, [typeof(PngCodec), typeof(BmpCodec), typeof(JpegCodec), typeof(DdsCodec)])
+            expected,
+            ModuleGuard
+                .UnlistedCodecs(codecs, [typeof(PngCodec), typeof(BmpCodec), typeof(JpegCodec), typeof(DdsCodec)])
+                .Order(StringComparer.Ordinal)
         );
     }
 

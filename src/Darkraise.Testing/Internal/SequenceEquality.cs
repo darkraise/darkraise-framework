@@ -4,7 +4,7 @@ using System.Runtime.InteropServices;
 namespace Darkraise.Testing.Internal;
 
 // xUnit's AssertEqualityComparer order, without its reflective steps: a set is compared as a set only where its
-// element type is known statically, and a key-value pair falls through to its own Equals.
+// element type is known statically. Direct key-value pairs have typed assertion overloads.
 internal static class SequenceEquality
 {
     public const int Same = -1;

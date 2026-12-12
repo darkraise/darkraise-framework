@@ -72,7 +72,7 @@ internal sealed class EntityTracker<
     public override EntityEntry Track(object entity, TrackOperation operation) => manager.Track(type, (TEntity)entity, operation);
 
     public override void Compare(InternalEntry entry, Span<ulong> changed) =>
-        type.Compare((TEntity)entry.Entity, entry.Snapshot!, changed);
+        type.Compare((TEntity)entry.Entity, entry.Shadow, entry.Snapshot!, changed);
 
     public override bool IsUnassigned(InternalEntry entry) => StateManager.IsUnassigned(type, (TEntity)entry.Entity);
 
@@ -80,16 +80,29 @@ internal sealed class EntityTracker<
 
     public override CompositeKey GetCompositeKey(InternalEntry entry) => type.GetCompositeKey((TEntity)entry.Entity);
 
-    public override ScalarValue[] Snapshot(InternalEntry entry) => type.Snapshot((TEntity)entry.Entity);
+    public override ScalarValue[] Snapshot(InternalEntry entry) => type.Snapshot((TEntity)entry.Entity, entry.Shadow);
 
-    public override ScalarValue Get(InternalEntry entry, int property) => type.Binders[property].Snapshot((TEntity)entry.Entity);
+    public override ScalarValue Get(InternalEntry entry, int property) =>
+        type.Binders[property] is ShadowBinder<TEntity> shadow
+            ? shadow.Snapshot(entry.Shadow)
+            : type.Binders[property].Snapshot((TEntity)entry.Entity);
 
-    public override void Write(InternalEntry entry, int property, ParameterWriter writer) =>
-        type.Binders[property].Write((TEntity)entry.Entity, writer);
+    public override void Write(InternalEntry entry, int property, ParameterWriter writer)
+    {
+        if (type.Binders[property] is ShadowBinder<TEntity> shadow)
+            shadow.Write(entry.Shadow, writer);
+        else
+            type.Binders[property].Write((TEntity)entry.Entity, writer);
+    }
 
     public override ScalarValue Read(int property, RowReader reader, int ordinal) =>
         type.Binders[property].ReadValue(reader, ordinal);
 
-    public override void Set(InternalEntry entry, int property, in ScalarValue value) =>
-        type.Binders[property].Set((TEntity)entry.Entity, value);
+    public override void Set(InternalEntry entry, int property, in ScalarValue value)
+    {
+        if (type.Binders[property] is ShadowBinder<TEntity> shadow)
+            shadow.Set(entry.Shadow, value);
+        else
+            type.Binders[property].Set((TEntity)entry.Entity, value);
+    }
 }

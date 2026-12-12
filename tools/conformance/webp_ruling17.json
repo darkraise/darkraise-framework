@@ -1,0 +1,606 @@
+{
+  "a": {
+    "expected": "the RIFF size odd: decodes; larger than the file: a truncation (a still decodes what WebPIDecode outputs); smaller than the file: the bytes past it ignored",
+    "libwebp": "an odd RIFF size equal to the file decodes; a RIFF size 100 bytes past the file is VP8_STATUS_NOT_ENOUGH_DATA for WebPDecode, and WebPIDecode decodes every row (last_y 48) because the image chunk is complete; 8 bytes past the RIFF size are ignored by a still and by an animation",
+    "source": "src/dec/webp_dec.c:ParseRIFF; src/dec/idec_dec.c:WebPIDecGetRGB; src/demux/demux.c:ReadHeader",
+    "probes": [
+      "r17-a-anim-riff-smaller",
+      "r17-a-riff-larger",
+      "r17-a-riff-odd",
+      "r17-a-riff-smaller"
+    ],
+    "verdict": "as expected",
+    "outcomes": {
+      "r17-a-anim-riff-smaller": {
+        "exit": 0,
+        "frames": 3,
+        "lastY": null
+      },
+      "r17-a-riff-larger": {
+        "exit": 0,
+        "frames": 1,
+        "lastY": 48
+      },
+      "r17-a-riff-odd": {
+        "exit": 0,
+        "frames": 1,
+        "lastY": null
+      },
+      "r17-a-riff-smaller": {
+        "exit": 0,
+        "frames": 1,
+        "lastY": null
+      }
+    }
+  },
+  "b": {
+    "expected": "an odd chunk is followed by its pad byte; a missing final pad byte is tolerated",
+    "libwebp": "an odd XMP chunk with its pad decodes and keeps the XMP; the last chunk odd with its pad byte missing (RIFF size without it) decodes",
+    "source": "src/demux/demux.c:StoreChunk; src/dec/webp_dec.c:ParseOptionalChunks",
+    "probes": [
+      "r17-b-missing-final-pad",
+      "r17-b-odd-pad"
+    ],
+    "verdict": "as expected",
+    "outcomes": {
+      "r17-b-missing-final-pad": {
+        "exit": 0,
+        "frames": 1,
+        "lastY": null
+      },
+      "r17-b-odd-pad": {
+        "exit": 0,
+        "frames": 1,
+        "lastY": null
+      }
+    }
+  },
+  "c": {
+    "expected": "an unknown chunk at the top level, or inside an ANMF after its bitstream: skipped; inside an ANMF before its bitstream: the file refused, as libwebp refuses it (owner ruling 2026-12-06)",
+    "libwebp": "an unknown top-level chunk is skipped; inside an ANMF, an unknown chunk after the bitstream (RFC 9649's place) is skipped, but one before the bitstream ends StoreFrame's loop with no image stored and the demuxer then refuses the file (demux failed)",
+    "source": "src/demux/demux.c:StoreFrame; src/demux/demux.c:IsValidExtendedFormat",
+    "probes": [
+      "r17-c-unknown-anmf-after",
+      "r17-c-unknown-anmf-before",
+      "r17-c-unknown-top"
+    ],
+    "verdict": "as expected",
+    "outcomes": {
+      "r17-c-unknown-anmf-after": {
+        "exit": 0,
+        "frames": 3,
+        "lastY": null
+      },
+      "r17-c-unknown-anmf-before": {
+        "exit": 2,
+        "message": "libwebp: demux failed"
+      },
+      "r17-c-unknown-top": {
+        "exit": 0,
+        "frames": 1,
+        "lastY": null
+      }
+    }
+  },
+  "d": {
+    "expected": "libwebp's demuxer's verdict",
+    "libwebp": "alpha flag without ALPH, ALPH without the alpha flag and ICC flag without ICCP: the still decodes; animation flag without ANIM or ANMF (an image chunk at the top level): demux failed; ANMF without the animation flag: the file is a still with no image chunk, VP8_STATUS_NOT_ENOUGH_DATA",
+    "source": "src/demux/demux.c:ParseVP8XChunks; src/demux/demux.c:IsValidExtendedFormat; src/dec/webp_dec.c:ParseHeadersInternal",
+    "probes": [
+      "r17-d-alph-no-flag",
+      "r17-d-alpha-flag-no-alph",
+      "r17-d-anim-flag-no-anim",
+      "r17-d-anmf-no-flag",
+      "r17-d-icc-flag-no-iccp"
+    ],
+    "verdict": "as expected",
+    "outcomes": {
+      "r17-d-alph-no-flag": {
+        "exit": 0,
+        "frames": 1,
+        "lastY": null
+      },
+      "r17-d-alpha-flag-no-alph": {
+        "exit": 0,
+        "frames": 1,
+        "lastY": null
+      },
+      "r17-d-anim-flag-no-anim": {
+        "exit": 2,
+        "message": "libwebp: demux failed"
+      },
+      "r17-d-anmf-no-flag": {
+        "exit": 2,
+        "message": "libwebp: VP8_STATUS_NOT_ENOUGH_DATA"
+      },
+      "r17-d-icc-flag-no-iccp": {
+        "exit": 0,
+        "frames": 1,
+        "lastY": null
+      }
+    }
+  },
+  "e": {
+    "expected": "refused",
+    "libwebp": "VP8_STATUS_BITSTREAM_ERROR: the VP8X canvas must equal the image's size",
+    "source": "src/dec/webp_dec.c:ParseHeadersInternal",
+    "probes": [
+      "r17-e-canvas-mismatch"
+    ],
+    "verdict": "as expected",
+    "outcomes": {
+      "r17-e-canvas-mismatch": {
+        "exit": 2,
+        "message": "libwebp: VP8_STATUS_BITSTREAM_ERROR"
+      }
+    }
+  },
+  "f": {
+    "expected": "libwebp's verdict",
+    "libwebp": "a frame partly or wholly outside the canvas: demux failed; a zero side cannot be written (ANMF sides are stored minus one, bitstream sides likewise), so no probe exists for it",
+    "source": "src/demux/demux.c:CheckFrameBounds; src/demux/demux.c:IsValidExtendedFormat",
+    "probes": [
+      "r17-f-frame-partly-outside",
+      "r17-f-frame-wholly-outside"
+    ],
+    "verdict": "as expected",
+    "outcomes": {
+      "r17-f-frame-partly-outside": {
+        "exit": 2,
+        "message": "libwebp: demux failed"
+      },
+      "r17-f-frame-wholly-outside": {
+        "exit": 2,
+        "message": "libwebp: demux failed"
+      }
+    }
+  },
+  "g": {
+    "expected": "ALPH with a VP8L image: ignored; an unknown compression or filter value: libwebp's verdict",
+    "libwebp": "ALPH beside VP8L is ignored and the VP8L alpha decodes; an ALPH header with method 2 or 3, pre-processing 3 or reserved bits 3 makes ALPHInit fail, which VP8 decoding reports as VP8_STATUS_OUT_OF_MEMORY ('Could not decode alpha data.'): the file is refused; the filter field's four values are all defined",
+    "source": "src/dec/alpha_dec.c:ALPHInit; src/dec/frame_dec.c:FinishRow; src/dec/webp_dec.c:ParseHeadersInternal",
+    "probes": [
+      "r17-g-alph-method-2",
+      "r17-g-alph-method-3",
+      "r17-g-alph-preprocessing-3",
+      "r17-g-alph-reserved-3",
+      "r17-g-alph-vp8l"
+    ],
+    "verdict": "as expected",
+    "outcomes": {
+      "r17-g-alph-method-2": {
+        "exit": 2,
+        "message": "libwebp: VP8_STATUS_OUT_OF_MEMORY"
+      },
+      "r17-g-alph-method-3": {
+        "exit": 2,
+        "message": "libwebp: VP8_STATUS_OUT_OF_MEMORY"
+      },
+      "r17-g-alph-preprocessing-3": {
+        "exit": 2,
+        "message": "libwebp: VP8_STATUS_OUT_OF_MEMORY"
+      },
+      "r17-g-alph-reserved-3": {
+        "exit": 2,
+        "message": "libwebp: VP8_STATUS_OUT_OF_MEMORY"
+      },
+      "r17-g-alph-vp8l": {
+        "exit": 0,
+        "frames": 1,
+        "lastY": null
+      }
+    }
+  },
+  "h": {
+    "expected": "UnsupportedFormatException for a VP8 inter frame, a VP8 version above 3 and a VP8L version other than 0",
+    "libwebp": "all three are refused with VP8_STATUS_BITSTREAM_ERROR (VP8GetInfo returns 0 for a non-key frame or a profile above 3; VP8LCheckSignature/ReadImageInfo reject a version other than 0): libwebp refuses each file, and the exception class is the decoder's classification of that refusal",
+    "source": "src/dec/vp8_dec.c:VP8GetInfo; src/dec/vp8l_dec.c:ReadImageInfo",
+    "probes": [
+      "r17-h-vp8-inter",
+      "r17-h-vp8-version-4",
+      "r17-h-vp8l-version-1"
+    ],
+    "verdict": "as expected",
+    "outcomes": {
+      "r17-h-vp8-inter": {
+        "exit": 2,
+        "message": "libwebp: VP8_STATUS_BITSTREAM_ERROR"
+      },
+      "r17-h-vp8-version-4": {
+        "exit": 2,
+        "message": "libwebp: VP8_STATUS_BITSTREAM_ERROR"
+      },
+      "r17-h-vp8l-version-1": {
+        "exit": 2,
+        "message": "libwebp: VP8_STATUS_BITSTREAM_ERROR"
+      }
+    }
+  },
+  "i": {
+    "expected": "the first ICCP, EXIF, XMP or ANIM kept",
+    "libwebp": "WebPDemuxGetChunk(\u2026, 1) returns the first of duplicate ICCP, EXIF and XMP chunks; of two ANIM chunks the first sets the loop count (3, not 5) and the second is stored as an unknown chunk",
+    "source": "src/demux/demux.c:ParseVP8XChunks; src/demux/demux.c:WebPDemuxGetChunk",
+    "probes": [
+      "r17-i-dup-anim",
+      "r17-i-dup-exif",
+      "r17-i-dup-iccp",
+      "r17-i-dup-xmp"
+    ],
+    "verdict": "as expected",
+    "outcomes": {
+      "r17-i-dup-anim": {
+        "exit": 0,
+        "frames": 3,
+        "lastY": null
+      },
+      "r17-i-dup-exif": {
+        "exit": 0,
+        "frames": 1,
+        "lastY": null
+      },
+      "r17-i-dup-iccp": {
+        "exit": 0,
+        "frames": 1,
+        "lastY": null
+      },
+      "r17-i-dup-xmp": {
+        "exit": 0,
+        "frames": 1,
+        "lastY": null
+      }
+    }
+  },
+  "j": {
+    "expected": "an EXIF chunk starting Exif\\0\\0 loses those six bytes in ImageInfo.Exif",
+    "libwebp": "the demuxer returns the EXIF payload unchanged, prefix included, and decodes the pixels; libwebp never parses EXIF, so the stripping is the decoder's own rule and no pixel differs",
+    "source": "src/demux/demux.c:WebPDemuxGetChunk",
+    "probes": [
+      "r17-j-exif-prefix"
+    ],
+    "verdict": "as expected",
+    "outcomes": {
+      "r17-j-exif-prefix": {
+        "exit": 0,
+        "frames": 1,
+        "lastY": null
+      }
+    }
+  },
+  "k": {
+    "expected": "the first frame's blend and dispose flags apply as stored; a duration of 0 is reported as 0",
+    "libwebp": "a first frame with blend and dispose set decodes all three frames (blending onto the transparent canvas, disposing before frame 2); a duration of 0 is reported as 0",
+    "source": "src/demux/anim_decode.c:WebPAnimDecoderGetNext",
+    "probes": [
+      "r17-k-first-blend-dispose",
+      "r17-k-zero-duration"
+    ],
+    "verdict": "as expected",
+    "outcomes": {
+      "r17-k-first-blend-dispose": {
+        "exit": 0,
+        "frames": 3,
+        "lastY": null
+      },
+      "r17-k-zero-duration": {
+        "exit": 0,
+        "frames": 3,
+        "lastY": null
+      }
+    }
+  },
+  "l": {
+    "expected": "a still decodes the rows WebPIDecode reports at the cut, or is refused when its headers are incomplete; an animation keeps its complete frames (Decision 6)",
+    "libwebp": "a still cut inside the RIFF header, VP8X, ICCP, ALPH or the VP8 frame header gives no output (VP8_STATUS_SUSPENDED with no picture: refused); cut inside VP8 or VP8L data WebPIDecGetRGB reports last_y as recorded under lastY; every cut animation is refused by WebPDemux (demux failed), so those cases are excluded with hand-computed tests (Ruling 17's closing paragraph: every damaged animation)",
+    "source": "src/dec/idec_dec.c:WebPIDecGetRGB; src/demux/demux.c:IsValidExtendedFormat; src/demux/anim_decode.c:WebPAnimDecoderNew",
+    "probes": [
+      "r17-l-anim-anmf-header",
+      "r17-l-anim-between",
+      "r17-l-anim-frame0-data",
+      "r17-l-anim-frame1-data",
+      "r17-l-anim-frame2-data",
+      "r17-l-still-alph",
+      "r17-l-still-meta",
+      "r17-l-still-riff-header",
+      "r17-l-still-vp8-half",
+      "r17-l-still-vp8-header",
+      "r17-l-still-vp8-last",
+      "r17-l-still-vp8-quarter",
+      "r17-l-still-vp8l-half",
+      "r17-l-still-vp8l-last",
+      "r17-l-still-vp8l-quarter",
+      "r17-l-still-vp8x"
+    ],
+    "verdict": "excluded",
+    "outcomes": {
+      "r17-l-anim-anmf-header": {
+        "exit": 2,
+        "message": "libwebp: demux failed"
+      },
+      "r17-l-anim-between": {
+        "exit": 2,
+        "message": "libwebp: demux failed"
+      },
+      "r17-l-anim-frame0-data": {
+        "exit": 2,
+        "message": "libwebp: demux failed"
+      },
+      "r17-l-anim-frame1-data": {
+        "exit": 2,
+        "message": "libwebp: demux failed"
+      },
+      "r17-l-anim-frame2-data": {
+        "exit": 2,
+        "message": "libwebp: demux failed"
+      },
+      "r17-l-still-alph": {
+        "exit": 2,
+        "message": "libwebp: VP8_STATUS_SUSPENDED"
+      },
+      "r17-l-still-meta": {
+        "exit": 2,
+        "message": "libwebp: VP8_STATUS_SUSPENDED"
+      },
+      "r17-l-still-riff-header": {
+        "exit": 2,
+        "message": "libwebp: VP8_STATUS_SUSPENDED"
+      },
+      "r17-l-still-vp8-half": {
+        "exit": 0,
+        "frames": 1,
+        "lastY": 7
+      },
+      "r17-l-still-vp8-header": {
+        "exit": 2,
+        "message": "libwebp: VP8_STATUS_SUSPENDED"
+      },
+      "r17-l-still-vp8-last": {
+        "exit": 0,
+        "frames": 1,
+        "lastY": 48
+      },
+      "r17-l-still-vp8-quarter": {
+        "exit": 0,
+        "frames": 1,
+        "lastY": 0
+      },
+      "r17-l-still-vp8l-half": {
+        "exit": 0,
+        "frames": 1,
+        "lastY": 16
+      },
+      "r17-l-still-vp8l-last": {
+        "exit": 0,
+        "frames": 1,
+        "lastY": 48
+      },
+      "r17-l-still-vp8l-quarter": {
+        "exit": 0,
+        "frames": 1,
+        "lastY": 0
+      },
+      "r17-l-still-vp8x": {
+        "exit": 2,
+        "message": "libwebp: VP8_STATUS_SUSPENDED"
+      }
+    },
+    "lastY": {
+      "r17-l-still-vp8-half": 7,
+      "r17-l-still-vp8-last": 48,
+      "r17-l-still-vp8-quarter": 0,
+      "r17-l-still-vp8l-half": 16,
+      "r17-l-still-vp8l-last": 48,
+      "r17-l-still-vp8l-quarter": 0
+    }
+  },
+  "m": {
+    "expected": "a still whose complete chunk holds a short bitstream or an invalid code is refused; a VP8 partition whose last boolean needs its final byte decodes as libwebp's VP8BitReader reads it",
+    "libwebp": "a short VP8L, an invalid VP8L code-length code, a short VP8 and a partition 0 size past the chunk are refused (BITSTREAM_ERROR or NOT_ENOUGH_DATA); the token partition of the probe still decodes with its last 1, 2 or 3 bytes removed and is refused (NOT_ENOUGH_DATA, 'Premature end-of-file') from 4 removed bytes: VP8LoadFinalBytes feeds one zero byte past the end before eof_ is set; an animation whose frame 1 holds an invalid VP8L code is refused as a whole (BITSTREAM_ERROR), where Ruling 18 delivers the frame with webp.corrupt-frame-data, so that case is excluded",
+    "source": "src/utils/bit_reader_utils.c:VP8LoadFinalBytes; src/dec/vp8_dec.c:ParseFrame; src/dec/vp8l_dec.c:ReadHuffmanCodes; src/demux/anim_decode.c:WebPAnimDecoderGetNext",
+    "probes": [
+      "r17-m-anim-vp8l-invalid",
+      "r17-m-vp8-partition0-overrun",
+      "r17-m-vp8-short",
+      "r17-m-vp8-trim1",
+      "r17-m-vp8-trim2",
+      "r17-m-vp8-trim3",
+      "r17-m-vp8-trim4",
+      "r17-m-vp8-trim5",
+      "r17-m-vp8-trim6",
+      "r17-m-vp8-trim7",
+      "r17-m-vp8-trim8",
+      "r17-m-vp8l-invalid-code",
+      "r17-m-vp8l-short"
+    ],
+    "verdict": "excluded",
+    "outcomes": {
+      "r17-m-anim-vp8l-invalid": {
+        "exit": 2,
+        "message": "libwebp: VP8_STATUS_BITSTREAM_ERROR"
+      },
+      "r17-m-vp8-partition0-overrun": {
+        "exit": 2,
+        "message": "libwebp: VP8_STATUS_BITSTREAM_ERROR"
+      },
+      "r17-m-vp8-short": {
+        "exit": 2,
+        "message": "libwebp: VP8_STATUS_NOT_ENOUGH_DATA"
+      },
+      "r17-m-vp8-trim1": {
+        "exit": 0,
+        "frames": 1,
+        "lastY": null
+      },
+      "r17-m-vp8-trim2": {
+        "exit": 0,
+        "frames": 1,
+        "lastY": null
+      },
+      "r17-m-vp8-trim3": {
+        "exit": 0,
+        "frames": 1,
+        "lastY": null
+      },
+      "r17-m-vp8-trim4": {
+        "exit": 2,
+        "message": "libwebp: VP8_STATUS_NOT_ENOUGH_DATA"
+      },
+      "r17-m-vp8-trim5": {
+        "exit": 2,
+        "message": "libwebp: VP8_STATUS_NOT_ENOUGH_DATA"
+      },
+      "r17-m-vp8-trim6": {
+        "exit": 2,
+        "message": "libwebp: VP8_STATUS_NOT_ENOUGH_DATA"
+      },
+      "r17-m-vp8-trim7": {
+        "exit": 2,
+        "message": "libwebp: VP8_STATUS_NOT_ENOUGH_DATA"
+      },
+      "r17-m-vp8-trim8": {
+        "exit": 2,
+        "message": "libwebp: VP8_STATUS_NOT_ENOUGH_DATA"
+      },
+      "r17-m-vp8l-invalid-code": {
+        "exit": 2,
+        "message": "libwebp: VP8_STATUS_BITSTREAM_ERROR"
+      },
+      "r17-m-vp8l-short": {
+        "exit": 2,
+        "message": "libwebp: VP8_STATUS_BITSTREAM_ERROR"
+      }
+    }
+  },
+  "n-still": {
+    "expected": "the pixels decode; the chunk after the image and everything after it are dropped; metadata before it kept",
+    "libwebp": "a still followed by an overrunning EXIF chunk, 3 stray bytes or a malformed chunk header decodes; metadata before the image is kept (WebPDecode never reads past the image chunk)",
+    "source": "src/dec/webp_dec.c:ParseHeadersInternal",
+    "probes": [
+      "r17-n-still-malformed",
+      "r17-n-still-meta-kept",
+      "r17-n-still-overrun",
+      "r17-n-still-stray"
+    ],
+    "verdict": "as expected",
+    "outcomes": {
+      "r17-n-still-malformed": {
+        "exit": 0,
+        "frames": 1,
+        "lastY": null
+      },
+      "r17-n-still-meta-kept": {
+        "exit": 0,
+        "frames": 1,
+        "lastY": null
+      },
+      "r17-n-still-overrun": {
+        "exit": 0,
+        "frames": 1,
+        "lastY": null
+      },
+      "r17-n-still-stray": {
+        "exit": 0,
+        "frames": 1,
+        "lastY": null
+      }
+    }
+  },
+  "n-anim": {
+    "expected": "an ANMF overrunning the RIFF size is a cut frame; an overrunning or stray chunk after the last frame is dropped (pre-ruled excluded if libwebp refuses)",
+    "libwebp": "an overrunning last ANMF, an overrunning XMP chunk after the last frame and 3 stray bytes after it are all refused by WebPDemux (demux failed)",
+    "source": "src/demux/demux.c:ParseVP8XChunks; src/demux/demux.c:IsValidExtendedFormat",
+    "probes": [
+      "r17-n-anim-anmf-overrun",
+      "r17-n-anim-chunk-overrun",
+      "r17-n-anim-stray"
+    ],
+    "verdict": "excluded",
+    "outcomes": {
+      "r17-n-anim-anmf-overrun": {
+        "exit": 2,
+        "message": "libwebp: demux failed"
+      },
+      "r17-n-anim-chunk-overrun": {
+        "exit": 2,
+        "message": "libwebp: demux failed"
+      },
+      "r17-n-anim-stray": {
+        "exit": 2,
+        "message": "libwebp: demux failed"
+      }
+    }
+  },
+  "o": {
+    "expected": "refused: a later frame whose complete ANMF chunk has a payload under 16 bytes, a sub-chunk overrunning the ANMF or a bitstream header that does not parse; an ANMF holding no VP8/VP8L sub-chunk: that frame dropped silently, the other frames decoded; an ANMF whose sides differ from its bitstream's: the frame decoded at the bitstream's size (owner ruling 2026-12-06: libwebp's answers)",
+    "libwebp": "refused (demux failed): a 10-byte ANMF payload, a sub-chunk overrunning the ANMF, a VP8L signature that does not parse; NOT refused: an ANMF holding no bitstream is dropped silently (StoreFrame stores nothing, frame_num stays 0, ParseAnimationFrame adds no frame and reports no error; 2 frames), and an ANMF whose sides differ from its bitstream's decodes at the bitstream's size (SetFrameInfo overwrites the ANMF's width and height with WebPGetFeatures' answer; 3 frames)",
+    "source": "src/demux/demux.c:ParseAnimationFrame; src/demux/demux.c:StoreFrame; src/demux/demux.c:SetFrameInfo",
+    "probes": [
+      "r17-o-header-bad",
+      "r17-o-no-bitstream",
+      "r17-o-short-payload",
+      "r17-o-size-differs",
+      "r17-o-sub-overrun"
+    ],
+    "verdict": "as expected",
+    "outcomes": {
+      "r17-o-header-bad": {
+        "exit": 2,
+        "message": "libwebp: demux failed"
+      },
+      "r17-o-no-bitstream": {
+        "exit": 0,
+        "frames": 2,
+        "lastY": null
+      },
+      "r17-o-short-payload": {
+        "exit": 2,
+        "message": "libwebp: demux failed"
+      },
+      "r17-o-size-differs": {
+        "exit": 0,
+        "frames": 3,
+        "lastY": null
+      },
+      "r17-o-sub-overrun": {
+        "exit": 2,
+        "message": "libwebp: demux failed"
+      }
+    }
+  },
+  "p": {
+    "expected": "libwebp's verdict, recorded as the per-side limits",
+    "libwebp": "a VP8L image 16,384 wide decodes (14 bits plus 1); VP8 sides are 14-bit fields (& 0x3fff), so at most 16,383; an animation canvas 16,384 wide decodes: the VP8X canvas is limited only by its 24-bit fields and an area below 2^32",
+    "source": "src/dec/vp8l_dec.c:ReadImageInfo; src/dec/vp8_dec.c:VP8GetInfo; src/demux/demux.c:ParseVP8X; src/dec/webp_dec.c:ParseHeadersInternal",
+    "probes": [
+      "r17-p-canvas-16383",
+      "r17-p-canvas-16384",
+      "r17-p-vp8l-16384"
+    ],
+    "verdict": "as expected",
+    "outcomes": {
+      "r17-p-canvas-16383": {
+        "exit": 0,
+        "frames": 3,
+        "lastY": null
+      },
+      "r17-p-canvas-16384": {
+        "exit": 0,
+        "frames": 3,
+        "lastY": null
+      },
+      "r17-p-vp8l-16384": {
+        "exit": 0,
+        "frames": 1,
+        "lastY": null
+      }
+    },
+    "maxSide": {
+      "vp8": 16383,
+      "vp8l": 16384,
+      "canvas": 16777216
+    }
+  },
+  "ruling14": {
+    "gif2webpLines": "examples/gif2webp.c:486-504: if (frame_number == 1) { loop_count = 0; } else if (!loop_compatibility) { if (!stored_loop_count) { /* if no loop-count element is seen, the default is '1' (loop-once) */ if (frame_number > 1) { stored_loop_count = 1; loop_count = 1; } } else if (loop_count > 0 && loop_count < 65535) { /* adapt GIF's semantic to WebP's (except in the infinite-loop case) */ loop_count += 1; } } /* loop_count of 0 is the default (infinite) */ \u2014 a GIF repeat count r (0 < r < 65535) becomes r + 1 plays, 0 stays forever, and 65535 is kept as 65535: WebP's ANIM loop count is the number of plays",
+    "verdict": "as expected"
+  }
+}

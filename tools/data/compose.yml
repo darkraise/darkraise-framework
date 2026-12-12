@@ -84,10 +84,52 @@
     },
     "mysql-8.4": {
       "image": "mysql:8.4@sha256:8c233bad33d520a7aae1c1e619c3a9775f4a1ba2d463d692fada04ec7f40be00",
-      "command": ["--disable-log-bin"],
+      "command": ["sh", "-c", "chown mysql:mysql /etc/darkraise/server.key && chmod 0600 /etc/darkraise/server.key && exec docker-entrypoint.sh mysqld --ssl-ca=/etc/darkraise/ca.crt --ssl-cert=/etc/darkraise/server.crt --ssl-key=/etc/darkraise/server.key --disable-log-bin --mysql-native-password=ON"],
       "labels": {
         "darkraise.provider": "mysql",
         "darkraise.version": "8.4",
+        "darkraise.port": "3306"
+      },
+      "environment": {
+        "MYSQL_USER": "darkraise",
+        "MYSQL_PASSWORD": "Darkraise_test_1",
+        "MYSQL_DATABASE": "darkraise_test",
+        "MYSQL_ROOT_PASSWORD": "Darkraise_test_1"
+      },
+      "ports": [
+        {
+          "target": 3306,
+          "host_ip": "127.0.0.1",
+          "protocol": "tcp"
+        }
+      ],
+      "mem_limit": "1536m",
+      "volumes": [
+        {
+          "type": "tmpfs",
+          "target": "/var/lib/mysql",
+          "tmpfs": {
+            "size": 536870912
+          }
+        }
+      ],
+      "healthcheck": {
+        "test": [
+          "CMD-SHELL",
+          "mysql -h 127.0.0.1 --protocol=TCP -u\"$$MYSQL_USER\" -p\"$$MYSQL_PASSWORD\" \"$$MYSQL_DATABASE\" -e 'select 1'"
+        ],
+        "interval": "2s",
+        "timeout": "5s",
+        "retries": 5,
+        "start_period": "180s"
+      }
+    },
+    "mysql-9.7": {
+      "image": "mysql:9.7@sha256:b0007ee20ed1ad58819dda860ec0c5959bb649f2bcfaf5f772ba568a7b950afb",
+      "command": ["sh", "-c", "chown mysql:mysql /etc/darkraise/server.key && chmod 0600 /etc/darkraise/server.key && exec docker-entrypoint.sh mysqld --ssl-ca=/etc/darkraise/ca.crt --ssl-cert=/etc/darkraise/server.crt --ssl-key=/etc/darkraise/server.key --disable-log-bin"],
+      "labels": {
+        "darkraise.provider": "mysql",
+        "darkraise.version": "9.7",
         "darkraise.port": "3306"
       },
       "environment": {

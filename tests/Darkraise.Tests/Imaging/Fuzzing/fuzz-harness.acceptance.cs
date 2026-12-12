@@ -23,6 +23,12 @@ public sealed class FuzzHarnessAcceptanceTests
         "jpeg-decode",
         "gif-decode",
         "dds-decode",
+        "webp-decode",
+        "bmp-decode",
+        "ico-decode",
+        "tga-decode",
+        "pnm-decode",
+        "qoi-decode",
         "tiff-ifd",
         "riff",
         "isobmff",
@@ -37,6 +43,15 @@ public sealed class FuzzHarnessAcceptanceTests
         "data-postgres-values",
         "data-postgres-scram",
         "data-postgres-connstring",
+        "data-mysql-connstring",
+        "data-mysql-packets",
+        "data-mysql-values",
+        "data-mysql-auth",
+        "games-ktex-decode",
+        "games-ktex-file",
+        "games-zl-unpack",
+        "games-zl01",
+        "games-zl-chunks",
         "self-test-crash",
         "self-test-hang",
         "self-test-overcap",
@@ -150,10 +165,36 @@ public sealed class FuzzHarnessAcceptanceTests
                 continue;
             }
 
+            // The game format targets instrument their game module, and the decompressors the inflate helper too.
+            if (id.StartsWith("games-", StringComparison.Ordinal))
+            {
+                Assert.Equal(
+                    id.StartsWith("games-ktex-", StringComparison.Ordinal)
+                        ? new[] { "Darkraise.Games.DontStarve" }
+                        : new[] { "Darkraise.Games.SpaceRanger", "Darkraise.Helpers.InflateBuffer" },
+                    prefixes
+                );
+                Assert.False(item.GetProperty("selfTest").GetBoolean());
+                continue;
+            }
+
             Assert.Equal(new[] { "Darkraise.Imaging.Codecs", "Darkraise.Imaging.Pixels", "Darkraise.IO" }, prefixes);
 
-            // JpegDecodeTargetTests, GifDecodeTargetTests and DdsDecodeTargetTests pin the rest of their targets.
-            if (id is "jpeg-decode" or "gif-decode" or "dds-decode")
+            // JpegDecodeTargetTests, GifDecodeTargetTests, WebPDecodeTargetTests, SimpleDecodeTargetTests and
+            // DdsDecodeTargetTests pin the
+            // rest of those targets.
+            if (
+                id
+                is "jpeg-decode"
+                    or "gif-decode"
+                    or "webp-decode"
+                    or "bmp-decode"
+                    or "ico-decode"
+                    or "tga-decode"
+                    or "pnm-decode"
+                    or "qoi-decode"
+                    or "dds-decode"
+            )
             {
                 Assert.False(item.GetProperty("selfTest").GetBoolean());
                 continue;

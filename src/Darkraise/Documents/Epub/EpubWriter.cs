@@ -418,7 +418,11 @@ public class EpubWriter
     public void Write(Stream stream)
     {
         using var archive = new ZipArchive(stream, ZipArchiveMode.Create, true);
-        archive.CreateEntry("mimetype", MimeTypeWriter.Format());
+        archive.CreateEntry(
+            "mimetype",
+            Format.Constants.DefaultEncoding.GetBytes(MimeTypeWriter.Format()),
+            CompressionLevel.NoCompression
+        );
         archive.CreateEntry(Format.Constants.OcfPath, OcfWriter.Format(opfPath));
         archive.CreateEntry(opfPath, OpfWriter.Format(Opf));
 

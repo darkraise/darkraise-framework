@@ -64,7 +64,7 @@ public sealed class JobShutdownWriteTests : IDisposable
         using var cts = new CancellationTokenSource();
         var worker = new JobWorker(0, new CancelAfterFetchStorage(_storage, cts), _executor, _options, null);
 
-        worker.Start(cts.Token);
+        worker.Start(cts.Token, CancellationToken.None);
         await worker.WaitAsync();
 
         var updated = await _storage.GetJobAsync("shutdown-2");
@@ -97,6 +97,20 @@ public sealed class JobShutdownWriteTests : IDisposable
             shutdown.Cancel();
             return job;
         }
+
+        public Task<bool> RenewClaimAsync(JobRecord job, DateTime now, CancellationToken cancellationToken = default) =>
+            inner.RenewClaimAsync(job, now, cancellationToken);
+
+        public Task<IReadOnlyList<JobRecord>> RequeueAbandonedJobsAsync(
+            DateTime abandonedBefore,
+            CancellationToken cancellationToken = default
+        ) => inner.RequeueAbandonedJobsAsync(abandonedBefore, cancellationToken);
+
+        public Task<bool> TryAdvanceRecurringJobAsync(
+            RecurringJobRecord recurringJob,
+            DateTime? expectedNextExecutionAt,
+            CancellationToken cancellationToken = default
+        ) => inner.TryAdvanceRecurringJobAsync(recurringJob, expectedNextExecutionAt, cancellationToken);
 
         public Task CreateJobAsync(JobRecord job, CancellationToken cancellationToken = default) =>
             inner.CreateJobAsync(job, cancellationToken);

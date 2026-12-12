@@ -1,3 +1,5 @@
+using Darkraise.Data;
+using Darkraise.Data.Metadata;
 using Darkraise.Data.Providers.Postgres;
 using Darkraise.Data.Sql;
 
@@ -62,6 +64,17 @@ public sealed class DdlGenerationTests
             new DropTableOperation([new SqlTable(null, "a"), new SqlTable("s", "b")]),
             "DROP TABLE IF EXISTS \"a\", \"s\".\"b\""
         ),
+        ["composite foreign key"] = (
+            new AddForeignKeyOperation(
+                T,
+                "FK_T_L_A_B",
+                ["A", "B"],
+                new SqlTable(null, "L"),
+                ["A", "B"],
+                ReferentialAction.Cascade
+            ),
+            "ALTER TABLE \"s\".\"T\" ADD CONSTRAINT \"FK_T_L_A_B\" FOREIGN KEY (\"A\", \"B\") REFERENCES \"L\" (\"A\", \"B\") ON DELETE CASCADE"
+        ),
         ["create database"] = (new CreateDatabaseOperation("d"), "CREATE DATABASE \"d\""),
         ["drop database"] = (new DropDatabaseOperation("d"), "DROP DATABASE \"d\""),
         ["quoted identifier"] = (
@@ -83,5 +96,47 @@ public sealed class DdlGenerationTests
         (DdlOperation operation, string expected) = Cases[form];
 
         Assert.Equal(expected, PostgresSqlDialect.Instance.Generate(operation));
+    }
+
+    public sealed class Ctx;
+
+    public sealed class Customer
+    {
+        public int Id { get; set; }
+    }
+
+    public sealed class Order
+    {
+        public int Id { get; set; }
+
+        public int? CustomerId { get; set; }
+
+        public Customer? Customer { get; set; }
+    }
+
+    // R25: EF Core 10.0.15 with Npgsql 10.0.4 writes a clause for the three database behaviours only.
+    [Theory]
+    [InlineData(DeleteBehavior.Cascade, "Cascade", " ON DELETE CASCADE")]
+    [InlineData(DeleteBehavior.SetNull, "SetNull", " ON DELETE SET NULL")]
+    [InlineData(DeleteBehavior.Restrict, "Restrict", " ON DELETE RESTRICT")]
+    [InlineData(DeleteBehavior.ClientSetNull, "NoAction", "")]
+    [InlineData(DeleteBehavior.ClientCascade, "NoAction", "")]
+    [InlineData(DeleteBehavior.NoAction, "NoAction", "")]
+    [InlineData(DeleteBehavior.ClientNoAction, "NoAction", "")]
+    public void Foreign_key_operations(DeleteBehavior behavior, string action, string clause)
+    {
+        ModelBuilder model = new();
+        model.Entity<Customer>();
+        model.Entity<Order>().HasOne(o => o.Customer).WithMany().OnDelete(behavior);
+        RuntimeModel built = model.Build(typeof(Ctx), PostgresStoreTypeMapping.Instance, NullabilityReaders.Create());
+
+        AddForeignKeyOperation operation = Assert.Single(SchemaOperations.Create(built, 63).OfType<AddForeignKeyOperation>());
+
+        Assert.Equal(action, operation.OnDelete.ToString());
+        Assert.Equal(
+            "ALTER TABLE \"Order\" ADD CONSTRAINT \"FK_Order_Customer_CustomerId\" FOREIGN KEY (\"CustomerId\") REFERENCES \"Customer\" (\"Id\")"
+                + clause,
+            PostgresSqlDialect.Instance.Generate(operation)
+        );
     }
 }

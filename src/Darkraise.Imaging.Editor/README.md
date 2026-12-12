@@ -364,8 +364,11 @@ var engine = EngineRuntime.Create(
 );
 ```
 
-A WebP codec registered the same way also serves Export As: the WebP row is offered when the registry holds a codec
-that encodes `"webp"`; when none does, the row shows `EngineOptions.WebPUnavailableNote`, or a default note without one.
+`CodecRegistry.CreateDefault()` holds `WebPCodec`, so Export As offers the WebP row with no host codec. A host that
+keeps its own WebP codec adds it above `CodecPriority.Default` (`ToBuilder().Add(codec, CodecPriority.Default + 1)`,
+say): added at `CodecPriority.Default` as above, it loses to `WebPCodec`, because codecs of equal priority resolve in
+the order they were added. A host whose registry has no codec that encodes `"webp"` gets the row as unsupported, with
+`EngineOptions.WebPUnavailableNote` or a default note without one.
 
 ## Flattened pixels, and a save that writes a flattened copy
 

@@ -366,7 +366,6 @@ public sealed class ExpressionGoldenTests
     {
         Status s = Status.Gold;
         long someLong = 30;
-        Patron entity = new();
         double one = 1;
         float half = 0.5f;
         const string floatRemainder =
@@ -452,7 +451,6 @@ public sealed class ExpressionGoldenTests
                 "c.Name",
                 "the member is not set by the projection."
             ),
-            ["entity-as-value"] = Refused(q => q.Patrons.Where(p => p == entity), "p", "an entity cannot be used as a value."),
             ["collection-over-the-row"] = Refused(
                 q => q.Patrons.Where(p => Enumerable.Contains(new[] { p.Id, 1 }, p.Age)),
                 "new[] { p.Id, <Int32> }.Contains(p.Age)",

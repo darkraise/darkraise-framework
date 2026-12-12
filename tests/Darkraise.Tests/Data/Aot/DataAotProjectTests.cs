@@ -156,12 +156,14 @@ public sealed partial class DataAotProjectTests
                 );
         }
 
-        // The model epic's anonymous HasKey case keeps its own suppression; queries add one per projection form.
+        // The model epic's anonymous HasKey case keeps its own suppression; queries add one per projection form, and the
+        // relationship rows one for the anonymous composite join key and GroupJoin carrier.
         Assert.Equal(
             [
                 "ModelChecks.cs: IL2026 on Anonymous_key",
                 "QueryingProjections.cs: IL2026 on Anonymous_projections_match_linq",
                 "QueryingProjections.cs: IL2026 on Initializer_projections_match_linq",
+                "RelationshipQueries.cs: IL2026 on Query_graph_JoinForms",
             ],
             found.Order(StringComparer.Ordinal)
         );
