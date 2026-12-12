@@ -30,6 +30,8 @@ public sealed class FileJobStorage : IJobStorage, IDisposable
 
     internal Action<string>? DeleteFileForTest { get; set; }
 
+    internal Func<string, string, IEnumerable<string>>? EnumerateFilesForTest { get; set; }
+
     /// <summary>
     /// Creates a new file-based job storage.
     /// </summary>
@@ -568,11 +570,24 @@ public sealed class FileJobStorage : IJobStorage, IDisposable
         IEnumerable<string> files;
         try
         {
-            files = System.IO.Directory.EnumerateFiles(HistoryDirectory, "*" + marker + "*").ToList();
+            var pattern = "*" + marker + "*";
+            files = (
+                EnumerateFilesForTest is { } list
+                    ? list(HistoryDirectory, pattern)
+                    : System.IO.Directory.EnumerateFiles(HistoryDirectory, pattern)
+            ).ToList();
+        }
+        catch (DirectoryNotFoundException)
+        {
+            return copies;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            // An unlistable directory purges without its corrupted copies; the per-file deletes still report failures.
+            // The purge goes on without the copies, so a broken directory costs them rather than every purge; a
+            // missing directory, above, holds no copies to lose and is not warned about.
+            _logger?.Warning(
+                $"History directory '{HistoryDirectory}' could not be listed ({ex.Message}); jobs purged now keep their .corrupted-* copies."
+            );
             return copies;
         }
 
