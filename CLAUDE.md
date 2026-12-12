@@ -449,7 +449,8 @@ under the JIT, where reflection-based JSON is off too.
   `IJobServer.StartAsync`. Servers sharing a database keep `AbandonedJobTimeout` equal and well above their clocks'
   skew (`src/Darkraise/Jobs/Storage/Database/README.md`).
 - **A body that never returns** keeps its claim renewed, its job `Processing` and its worker busy until the process
-  ends; the sweep does not run it again while the process lives.
+  ends; the sweep does not run it again while its server runs. A `StopAsync` that times out stops renewing its
+  claim, so a server started again in the same process may run it again once the sweep re-enqueues it.
 - **A shared directory:** every process runs the same version (an older build drops every claim when it writes, so
   the newer servers' running jobs are cancelled and run again), the same `AbandonedJobTimeout`, and clocks that
   agree. Stop an older process before a newer one starts on the directory.
@@ -457,7 +458,8 @@ under the JIT, where reflection-based JSON is off too.
   `recurring.json` is restored from it (the unreadable copy kept as `<file>.corrupted-<hash>`, a warning on the
   `Jobs.Storage` logger), or every operation throws `JobStorageCorruptedException` until both files are repaired or
   deleted; an unreadable history file with no readable backup restarts empty. Deleting `jobs.json` by hand restores
-  it from `jobs.json.bak`: delete both to empty the queue.
+  it from `jobs.json.bak`: delete both to empty the queue. A restore loses the last write: a job whose completion was
+  that write runs again, and an enqueue it acknowledged is gone.
 - **Recurring jobs** advance with `TryAdvanceRecurringJobAsync` (compare-and-swap on `NextExecutionAt`), so an
   occurrence fires once across servers sharing a store, and one removed while firing stays removed.
 - A store decorator forwards `RenewClaimAsync`, `RequeueAbandonedJobsAsync` and `TryAdvanceRecurringJobAsync`: their
@@ -472,13 +474,15 @@ under the JIT, where reflection-based JSON is off too.
 - `IJobCancellationSignal` is **process-local**. Cancelling a job running on another server records
   `CancellationRequestedAt` but does not interrupt it. Add a storage-polling signal when a
   multi-server deployment actually needs one.
-- `DeleteAsync` on a running job stops it on any server (file store and database store): the next claim renewal finds the claim gone and
-  cancels the body.
+- `DeleteAsync` on a running job stops it on any server (file store and database store): on this server at once,
+  through its token; on another, at the next claim renewal, which finds the claim gone and cancels the body. A body
+  on another server, or one that ignores its token, can still overlap a `RequeueAsync`.
 - A cancelled, deleted or permanently failed parent fails its **whole continuation chain** (`Failed`, reason
   `Parent job '<id>' permanently failed`); `RequeueAsync` on the parent does not bring them back.
 - `JobsOptions.ShutdownTimeout` (default 30 s) bounds `StopAsync`. A job still running at the timeout is named in a
   warning, loses its claim renewal and stays `Processing` until the sweep re-enqueues it after `AbandonedJobTimeout`;
-  its late outcome is refused. `Timeout.InfiniteTimeSpan` waits without a bound.
+  its late outcome is refused once the sweep has re-enqueued it (one written before then is kept).
+  `Timeout.InfiniteTimeSpan` waits without a bound.
 
 ### Job timeouts and retries
 
