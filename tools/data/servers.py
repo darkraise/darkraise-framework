@@ -1241,6 +1241,22 @@ def _setup_summary_tail():
     print("".join(lines[-NATIVE_LOG_LINES:]), file=sys.stderr, end="")
 
 
+def _sqlserver_errorlog(major):
+    program_files = os.environ.get("ProgramFiles", r"C:\Program Files")
+    return os.path.join(program_files, "Microsoft SQL Server", f"MSSQL{major}.{SQLSERVER_INSTANCE}", "MSSQL", "Log", "ERRORLOG")
+
+
+def _errorlog_tail(path):
+    """The instance's ERRORLOG (UTF-16) ends here: the only record of why the server refused or closed a connection."""
+    try:
+        with open(path, encoding="utf-16", errors="replace") as f:
+            lines = f.readlines()
+    except (OSError, UnicodeError):
+        return
+    print(f"servers: {path} ends:", file=sys.stderr)
+    print("".join(lines[-NATIVE_LOG_LINES:]), file=sys.stderr, end="")
+
+
 def _sqlserver_remove(out):
     """Uninstalls the instance native-up installed, then deletes its directory; returns the paths left."""
     directory = sqlserver_directory(out)
@@ -1248,12 +1264,15 @@ def _sqlserver_remove(out):
         return []
     try:
         with open(os.path.join(directory, SQLSERVER_RECORD), encoding="utf-8") as f:
-            setup = json.load(f).get("setup")
+            record = json.load(f)
+        setup, errorlog = record.get("setup"), record.get("errorlog")
     except FileNotFoundError:
-        setup = None
+        setup, errorlog = None, None
     except (OSError, ValueError, AttributeError):
         print(f"servers: cannot read {SQLSERVER_RECORD}; kept {directory}, whose instance may still be installed", file=sys.stderr)
         return [directory]
+    if errorlog:
+        _errorlog_tail(errorlog)
     if setup:
         code, output, errors = _native_capture([setup, "/Q", "/ACTION=Uninstall", "/FEATURES=SQLEngine",
                                                 f"/INSTANCENAME={SQLSERVER_INSTANCE}"], SQLSERVER_SETUP_SECONDS)
@@ -1295,8 +1314,9 @@ def native_up_sqlserver(args):
         with open(os.path.join(directory, "sa-password.txt"), "w", encoding="utf-8") as f:
             f.write(password)
         # Written before setup runs, so that a failed or interrupted install is still uninstalled.
+        major = pin["version"].split(".")[0]
         with open(os.path.join(directory, SQLSERVER_RECORD), "w", encoding="utf-8") as f:
-            json.dump({"setup": setup}, f)
+            json.dump({"setup": setup, "errorlog": _sqlserver_errorlog(major)}, f)
         code, output, errors = _native_capture(
             [setup, "/Q", "/IACCEPTSQLSERVERLICENSETERMS", "/ACTION=Install", "/FEATURES=SQLEngine",
              f"/INSTANCENAME={SQLSERVER_INSTANCE}", "/SECURITYMODE=SQL", f"/SAPWD={password}", "/TCPENABLED=1",
@@ -1308,7 +1328,6 @@ def native_up_sqlserver(args):
             raise Failure(f"SQL Server setup failed (exit {code})")
 
         # Express listens on a dynamic port; the tests and the entry name 1433.
-        major = pin["version"].split(".")[0]
         key = (f"HKLM\\SOFTWARE\\Microsoft\\Microsoft SQL Server\\MSSQL{major}.{SQLSERVER_INSTANCE}\\MSSQLServer"
                "\\SuperSocketNetLib\\Tcp\\IPAll")
         for name, value in (("TcpPort", str(SQLSERVER_EXPRESS_PORT)), ("TcpDynamicPorts", "")):

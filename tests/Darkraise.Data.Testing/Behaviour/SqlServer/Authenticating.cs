@@ -1,6 +1,8 @@
 #if DATA_DRIVER_SQLSERVER
+using System.Net.Security;
 using Darkraise.Data.Drivers;
 using Darkraise.Data.Drivers.SqlServer;
+using Darkraise.Data.Drivers.SqlServer.Authentication;
 
 namespace Darkraise.Data.Testing.Behaviour.SqlServer;
 
@@ -18,8 +20,24 @@ public static class Authenticating
         options.Pooling = false;
         Check.True(options.IntegratedSecurity && options.UserId is null, "the integrated options carry no User ID");
         string expected = Environment.UserDomainName + "\\" + Environment.UserName;
+        // The exchange's shape (packet headers, authenticator lengths and statuses, never a token) names where a failed
+        // login broke, since the Windows dispatch is the only place this row runs.
+        List<string> trace = [];
+        options.WriteObserver = packet => trace.Add($"client {packet.Span[0]:X2}/{packet.Span[1]:X2} {packet.Length}");
+        options.AuthenticatorFactory = spn => new RecordingAuthenticator(NegotiateAuthenticator.Create(spn), trace);
         await using var source = new SqlServerSource(options);
-        DatabaseConnection connection = await source.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        DatabaseConnection connection;
+        try
+        {
+            connection = await source.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (DatabaseException exception)
+        {
+            throw new BehaviourFailedException(
+                $"the integrated login failed: {exception.GetType().Name}: {exception.Message} [{string.Join("; ", trace)}]"
+            );
+        }
+
         await using (connection.ConfigureAwait(false))
         {
             RowReader reader = await connection
@@ -37,6 +55,18 @@ public static class Authenticating
                 );
             }
         }
+    }
+
+    private sealed class RecordingAuthenticator(IIntegratedAuthenticator inner, List<string> trace) : IIntegratedAuthenticator
+    {
+        public ReadOnlyMemory<byte> Next(ReadOnlySpan<byte> serverToken, out NegotiateAuthenticationStatusCode status)
+        {
+            ReadOnlyMemory<byte> token = inner.Next(serverToken, out status);
+            trace.Add($"sspi in {serverToken.Length} out {token.Length} {status}");
+            return token;
+        }
+
+        public void Dispose() => inner.Dispose();
     }
 }
 #endif
