@@ -1,7 +1,8 @@
 # UI proof: Animation playback (Darkraise and darkraise-asset-viewer)
 
 **Contract:** docs/dforge/ui-ux/proofs/2026-12-10-animation-playback.md
-**Fingerprint:** 68c78d27d6fa2d7f
+**Fingerprint:** b6e4e8c976f35d13
+**Judge:** fix b6e4e8c976f35d13 — docs/dforge/ui-ux/proofs/2026-12-10-animation-playback.judge.md
 **Platform:** windows
 **Viewports:** 1280x800, 800x600
 **Themes:** dark, light

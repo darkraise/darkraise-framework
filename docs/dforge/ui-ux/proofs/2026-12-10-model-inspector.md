@@ -1,7 +1,8 @@
 # UI proof: Model inspector, thumbnails and export (Darkraise and darkraise-asset-viewer)
 
 **Contract:** docs/dforge/ui-ux/proofs/2026-12-10-model-inspector.md
-**Fingerprint:** d8d61d009e0989f0
+**Fingerprint:** b6e4e8c976f35d13
+**Judge:** fix b6e4e8c976f35d13 — docs/dforge/ui-ux/proofs/2026-12-10-model-inspector.judge.md
 **Platform:** windows
 **Viewports:** 1280x800, 800x600
 **Themes:** dark, light

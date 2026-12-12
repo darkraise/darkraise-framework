@@ -1,7 +1,8 @@
 # UI proof: Image inspector (Darkraise.Win32UI and darkraise-asset-viewer)
 
 **Contract:** docs/dforge/ui-ux/proofs/2026-12-09-image-inspector.md
-**Fingerprint:** b032ff3d37149641
+**Fingerprint:** b6e4e8c976f35d13
+**Judge:** fix b6e4e8c976f35d13 — docs/dforge/ui-ux/proofs/2026-12-09-image-inspector.judge.md
 **Platform:** windows
 **Viewports:** 1280x800, 800x600
 **Themes:** dark, light

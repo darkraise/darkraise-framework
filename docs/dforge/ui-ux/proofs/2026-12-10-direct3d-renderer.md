@@ -1,7 +1,8 @@
 # UI proof: Direct3D 11 renderer (Darkraise and darkraise-asset-viewer)
 
 **Contract:** docs/dforge/ui-ux/proofs/2026-12-10-direct3d-renderer.md
-**Fingerprint:** 2e35e647838bcd87
+**Fingerprint:** b6e4e8c976f35d13
+**Judge:** fix b6e4e8c976f35d13 — docs/dforge/ui-ux/proofs/2026-12-10-direct3d-renderer.judge.md
 **Platform:** windows
 **Viewports:** 1280x800, 800x600
 **Themes:** dark, light
