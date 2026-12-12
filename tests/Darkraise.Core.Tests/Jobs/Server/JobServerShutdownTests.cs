@@ -236,12 +236,18 @@ public sealed class JobServerShutdownTests : IDisposable
     public async Task Start_returns_while_a_fetch_blocks_and_a_stop_completes_after_it()
     {
         using var gate = new ManualResetEventSlim();
-        _probe.OnFetch = () => gate.Wait();
+        var fetching = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _probe.OnFetch = () =>
+        {
+            fetching.TrySetResult();
+            gate.Wait();
+        };
         var server = Server();
         var start = Task.Run(() => server.StartAsync());
         try
         {
             await start.WaitAsync(Bound);
+            await fetching.Task.WaitAsync(Bound);
 
             var stop = await Task.Run<Task>(() => server.StopAsync()).WaitAsync(Bound);
             Assert.False(stop.IsCompleted);
