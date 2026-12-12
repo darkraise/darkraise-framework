@@ -308,24 +308,30 @@ internal static class ModelViewDemos
             TextColor = ThemeColor.Muted,
             Wrap = true,
         };
-        private readonly SegmentedControl _model = new();
-        private readonly SegmentedControl _mode = new();
+
+        // Boxes, not segments: four models and six modes in a row are wider than the page's column at 800 by 600.
+        private readonly ComboBox _model = new();
+        private readonly ComboBox _mode = new();
         private readonly SegmentedControl _background = new();
         private readonly CheckBox _grid = new() { Text = "Show grid", IsChecked = true };
         private readonly CheckBox _axes = new() { Text = "Show axes", IsChecked = true };
-        private readonly Label _status = new() { TextColor = ThemeColor.Muted };
+        private readonly Label _status = new() { TextColor = ThemeColor.Muted, Wrap = true };
 
         private static readonly float[] Speeds = [0.25f, 0.5f, 1f, 2f];
         private readonly Model _tentacle = AnimatedModels.Tentacle();
         private readonly Model _worstAnimated = AnimatedModels.WorstCase();
         private readonly ModelView _playback;
         private readonly SegmentedControl _animatedModel = new();
-        private readonly ComboBox _clip = new() { Width = 280 };
+
+        // Each control of the playback rows fits the page's narrowest column, at 800 by 600: the clip box at the
+        // ComboBox's own width (at most 200), and the small speeds and the time slider at 200.
+        private readonly ComboBox _clip = new();
         private readonly Button _play;
         private readonly Tooltip _playTip;
+        private readonly Tooltip _clipTip;
         private readonly Toggle _loop = new() { Icon = IconKind.Repeat, IsOn = true };
-        private readonly SegmentedControl _speed = new();
-        private readonly Slider _timeSlider = new() { Width = 240, Step = 1.0 / ModelView.StepsPerSecond };
+        private readonly SegmentedControl _speed = new() { SizeVariant = FontSize.Sm, Width = 200 };
+        private readonly Slider _timeSlider = new() { Width = 200, Step = 1.0 / ModelView.StepsPerSecond };
         private readonly Label _time = new() { TextColor = ThemeColor.Muted };
         private readonly CheckBox _skeleton = new() { Text = "Show skeleton" };
         private Model? _clipsOf;
@@ -380,9 +386,8 @@ internal static class ModelViewDemos
                 Section(
                     "Playground",
                     PlaygroundCode,
-                    Wrap(_renderer, _model, frame, reset),
-                    _rendererNote,
-                    Wrap(_mode),
+                    // The note sits beside the switch, and the row wraps where the page is narrow.
+                    Wrap(_renderer, _rendererNote, _model, _mode, frame, reset),
                     Wrap(_background, _grid, _axes, _status),
                     _view
                 )
@@ -402,6 +407,8 @@ internal static class ModelViewDemos
             Button previous = TipButton(IconKind.StepBack, "Previous frame (,)", () => _playback.StepFrame(-1));
             _play = TipButton(IconKind.Pause, "", () => _playback.IsPlaying = !_playback.IsPlaying);
             _playTip = View.Tooltip(_play, "Pause (Space)");
+            // The clip box cuts a long name at its width: the tip says the whole of it.
+            _clipTip = View.Tooltip(_clip, "Clip");
             Button next = TipButton(IconKind.StepForward, "Next frame (.)", () => _playback.StepFrame(1));
             View.Tooltip(_loop, "Loop");
             _loop.IsOnChanged += on =>
@@ -500,6 +507,7 @@ internal static class ModelViewDemos
                 }
 
                 _clip.SelectedIndex = _playback.ClipIndex;
+                _clipTip.Text = _clip.SelectedItem is { } clipName ? clipName : "Clip";
                 _play.Icon = _playback.IsPlaying ? IconKind.Pause : IconKind.Play;
                 _playTip.Text = _playback.IsPlaying ? "Pause (Space)" : "Play (Space)";
                 _loop.IsOn = _playback.Loop;
@@ -537,7 +545,10 @@ internal static class ModelViewDemos
         {
             bool playback = state is "animated" or "skeleton" or "direct3d-skeleton" or "animated-worst-case";
             ModelView watched = playback ? _playback : _view;
-            // Settled when a full frame is shown, or when the view shows a message instead.
+            // Settled when a full frame is shown, or when the view shows a message instead. Empty counts only for the
+            // empty state: the playback view passes through it while EnterPlayback swaps its model, and settling there
+            // captured the first pass before its frame arrived.
+            bool emptyExpected = state == "empty";
             var settled = new TaskCompletionSource();
             void OnFrame(object? sender, EventArgs e)
             {
@@ -547,7 +558,7 @@ internal static class ModelViewDemos
 
             void OnState(object? sender, EventArgs e)
             {
-                if (watched.State is ModelViewState.Empty or ModelViewState.Failed)
+                if (watched.State is ModelViewState.Failed || (emptyExpected && watched.State is ModelViewState.Empty))
                     settled.TrySetResult();
             }
 
@@ -614,9 +625,12 @@ internal static class ModelViewDemos
                             : playback ? _playback
                             : _view
                         );
-                        // The playback controls stay in view above the model, also where they wrap.
+                        // The playback controls stay in view above the model, also where they wrap, and so does the
+                        // playground's status line above its view.
                         if (playback)
                             page.ScrollIntoView(_animatedModel);
+                        else if (state != "no-direct3d")
+                            page.ScrollIntoView(_status);
                         break;
                     }
                 }

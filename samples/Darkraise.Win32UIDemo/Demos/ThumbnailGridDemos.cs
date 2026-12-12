@@ -156,14 +156,14 @@ internal static class ThumbnailGridDemos
 
             _grid = View.ThumbnailGrid()
                 .ItemCount(SampleAssets.Count)
-                .ItemLabel(Name)
+                .ItemLabel(ItemName)
                 .ItemDetail(Detail)
                 .ItemGlyph(Glyph)
                 .ThumbnailLoader(Load)
                 .EmptyText(EmptyText)
                 .ItemContextMenu(index => index < 0 ? null : ItemMenu())
                 .OnSelectionChanged(ShowStatus)
-                .OnItemActivated(index => _status.Text = $"Opened {Name(index)}")
+                .OnItemActivated(index => _status.Text = $"Opened {ItemName(index)}")
                 .OnThumbnailSizeChanged(size => _sizeSlider.Value = size)
                 .Height(PlaygroundHeight)
                 .Build();
@@ -302,11 +302,11 @@ internal static class ThumbnailGridDemos
 
         private void ShowStatus()
         {
-            string current = _grid.CurrentIndex >= 0 ? $", current {Name(_grid.CurrentIndex)}" : "";
+            string current = _grid.CurrentIndex >= 0 ? $", current {ItemName(_grid.CurrentIndex)}" : "";
             _status.Text = $"{_grid.ItemCount:N0} items, {_grid.SelectedCount:N0} selected{current}";
         }
 
-        private string Name(int index) =>
+        private string ItemName(int index) =>
             _dataset switch
             {
                 Dataset.WorstCase => WorstCaseAssets.Name(index),
