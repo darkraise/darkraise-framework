@@ -29,6 +29,8 @@ public sealed class ServiceContainer : IServiceRegistry, IServiceResolver, IServ
 
     internal Action? BeforeTrackForTest { get; set; }
 
+    internal Action? BeforeCacheForTest { get; set; }
+
     /// <summary>
     /// Creates a new service container.
     /// </summary>
@@ -316,7 +318,17 @@ public sealed class ServiceContainer : IServiceRegistry, IServiceResolver, IServ
                     ObjectDisposedException.ThrowIf(true, this);
                 }
 
+                BeforeCacheForTest?.Invoke();
                 _singletons[svcKey] = instance;
+
+                // A Dispose between the track and the store has drained the instance and may already have cleared
+                // the cache; _disposed is set before the drain, so this read sees it whenever the instance is drained.
+                if (Volatile.Read(ref _disposed) != 0)
+                {
+                    _singletons.TryRemove(svcKey, out _);
+                    ObjectDisposedException.ThrowIf(true, this);
+                }
+
                 return instance;
             }
         }
