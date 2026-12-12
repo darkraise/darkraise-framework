@@ -53,6 +53,7 @@ public sealed class PngDecodeTargetTests(ITestOutputHelper output)
         "xmp",
         "jxl-header",
         "serving",
+        "avif-encode",
         "self-test-crash",
         "self-test-hang",
         "self-test-overcap",

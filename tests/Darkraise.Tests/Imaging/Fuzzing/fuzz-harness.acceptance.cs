@@ -50,6 +50,7 @@ public sealed class FuzzHarnessAcceptanceTests
         "xmp",
         "jxl-header",
         "serving",
+        "avif-encode",
         "self-test-crash",
         "self-test-hang",
         "self-test-overcap",
@@ -185,8 +186,8 @@ public sealed class FuzzHarnessAcceptanceTests
 
             Assert.Equal(new[] { "Darkraise.Imaging.Codecs", "Darkraise.Imaging.Pixels", "Darkraise.IO" }, prefixes);
 
-            // JpegDecodeTargetTests, GifDecodeTargetTests, WebPDecodeTargetTests and SimpleDecodeTargetTests pin the
-            // rest of those targets.
+            // JpegDecodeTargetTests, GifDecodeTargetTests, WebPDecodeTargetTests, SimpleDecodeTargetTests and
+            // AvifEncodeTargetTests pin the rest of those targets.
             if (
                 id
                 is "jpeg-decode"
@@ -197,6 +198,7 @@ public sealed class FuzzHarnessAcceptanceTests
                     or "tga-decode"
                     or "pnm-decode"
                     or "qoi-decode"
+                    or "avif-encode"
             )
             {
                 Assert.False(item.GetProperty("selfTest").GetBoolean());
