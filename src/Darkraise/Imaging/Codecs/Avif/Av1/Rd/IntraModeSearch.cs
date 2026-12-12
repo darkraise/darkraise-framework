@@ -154,10 +154,13 @@ internal static class IntraModeSearch
         SpeedFeatures sf = inputs.Features;
         TxSize txSize = ModeInfoWriter.MaxTxSize(block.Size);
         // av1_block_yrd takes AOMMIN(tx_size, TX_16X16) by enum value: a rectangular transform with a side below 16
-        // becomes a 16x16 Hadamard wider or taller than its residual, which libaom reads from stale memory.
-        if (TxSizes.Width(txSize) != TxSizes.Height(txSize) && Math.Min(TxSizes.Width(txSize), TxSizes.Height(txSize)) < 16)
-            throw new NotSupportedException($"The non-RD intra search does not take {txSize}.");
-        BlockSize txBlockSize = BlockSizes.FromSides(TxSizes.Width(txSize), TxSizes.Height(txSize));
+        // becomes a 16x16 Hadamard wider or taller than its residual, which libaom reads from stale memory. There the
+        // port estimates over the square transforms of the shorter side, and the block still codes txSize.
+        TxSize estimateSize = txSize;
+        int shorter = Math.Min(TxSizes.Width(txSize), TxSizes.Height(txSize));
+        if (TxSizes.Width(txSize) != TxSizes.Height(txSize) && shorter < 16)
+            estimateSize = shorter == 4 ? TxSize.Tx4x4 : TxSize.Tx8x8;
+        BlockSize txBlockSize = BlockSizes.FromSides(TxSizes.Width(estimateSize), TxSizes.Height(estimateSize));
         var state = new NonRdState
         {
             PruneOnSad = sf.PruneIntraModeUsingBestSadSoFar && block.Size == txBlockSize,
@@ -185,7 +188,7 @@ internal static class IntraModeSearch
                     continue;
             }
 
-            if (!EstimateLuma(block, source, reconstruction, stride, inputs, mode, txSize, txBlockSize, ref state))
+            if (!EstimateLuma(block, source, reconstruction, stride, inputs, mode, estimateSize, txBlockSize, ref state))
                 continue;
             int rate = state.Skippable
                 ? inputs.Costs.SkipTxfm[inputs.SkipContext * 2 + 1]

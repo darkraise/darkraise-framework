@@ -118,7 +118,7 @@ public sealed class SkeletonFrameTests
     }
 
     private static Av1EncodeSettings Settings(Av1ChromaLayout layout) =>
-        new() { BaseQIndex = AvifCodec.SkeletonQIndex, Layout = layout };
+        new() { BaseQIndex = 128, Layout = layout };
 
     private static Av1Picture Flat(int width, int height, Av1ChromaLayout layout, ushort value)
     {

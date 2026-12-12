@@ -266,5 +266,15 @@
   {"id": "cdef-s6-photo-444-10bit-96x72", "width": 96, "height": 72, "layout": "444", "qindex": 150, "speed": 6, "content": "photo", "depth": 10},
   {"id": "cdef-s6-graphic-420-12bit-128x64", "width": 128, "height": 64, "layout": "420", "qindex": 220, "speed": 6, "content": "graphic", "depth": 12},
   {"id": "cdef-s9-photo-420-160x96", "width": 160, "height": 96, "layout": "420", "qindex": 200, "speed": 9, "content": "photo"},
-  {"id": "cdef-s9-graphic-444-10bit-96x64", "width": 96, "height": 64, "layout": "444", "qindex": 100, "speed": 9, "content": "graphic", "depth": 10}
+  {"id": "cdef-s9-graphic-444-10bit-96x64", "width": 96, "height": 64, "layout": "444", "qindex": 100, "speed": 9, "content": "graphic", "depth": 10},
+  {"id": "hbd-10-420", "width": 64, "height": 48, "layout": "420", "input": "rgb16", "quality": 70, "depth": 10, "speed": 6},
+  {"id": "hbd-10-422", "width": 64, "height": 48, "layout": "422", "input": "rgb16", "quality": 70, "depth": 10, "speed": 6},
+  {"id": "hbd-10-444", "width": 64, "height": 48, "layout": "444", "input": "rgb16", "quality": 70, "depth": 10, "speed": 6},
+  {"id": "hbd-10-mono", "width": 64, "height": 48, "layout": "420", "input": "gray16", "quality": 70, "depth": 10, "speed": 6},
+  {"id": "hbd-12-420", "width": 64, "height": 48, "layout": "420", "input": "rgb16", "quality": 70, "depth": 12, "speed": 6},
+  {"id": "hbd-12-422", "width": 64, "height": 48, "layout": "422", "input": "rgb16", "quality": 70, "depth": 12, "speed": 6},
+  {"id": "hbd-12-444", "width": 64, "height": 48, "layout": "444", "input": "rgb16", "quality": 70, "depth": 12, "speed": 6},
+  {"id": "hbd-12-mono", "width": 64, "height": 48, "layout": "420", "input": "gray16", "quality": 70, "depth": 12, "speed": 6},
+  {"id": "lossless-rgb-64x48-s6", "width": 64, "height": 48, "layout": "444", "input": "rgb8", "quality": 100, "lossless": true, "speed": 6},
+  {"id": "lossless-rgb-64x48-s9", "width": 64, "height": 48, "layout": "444", "input": "rgb8", "quality": 100, "lossless": true, "speed": 9}
 ]

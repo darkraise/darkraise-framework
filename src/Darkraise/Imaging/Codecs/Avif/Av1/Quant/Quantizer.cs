@@ -60,6 +60,78 @@ internal sealed class Quantizer
     // The dequantiser step of every other coefficient (av1_ac_quant_QTX).
     internal int AcDequant => _dequant[1];
 
+    // quantizer_to_qindex: the 0-63 quantizer an application passes (cq-level) as libaom's qindex.
+    private static ReadOnlySpan<byte> QuantizerToQIndex =>
+        [
+            0,
+            4,
+            8,
+            12,
+            16,
+            20,
+            24,
+            28,
+            32,
+            36,
+            40,
+            44,
+            48,
+            52,
+            56,
+            60,
+            64,
+            68,
+            72,
+            76,
+            80,
+            84,
+            88,
+            92,
+            96,
+            100,
+            104,
+            108,
+            112,
+            116,
+            120,
+            124,
+            128,
+            132,
+            136,
+            140,
+            144,
+            148,
+            152,
+            156,
+            160,
+            164,
+            168,
+            172,
+            176,
+            180,
+            184,
+            188,
+            192,
+            196,
+            200,
+            204,
+            208,
+            212,
+            216,
+            220,
+            224,
+            228,
+            232,
+            236,
+            240,
+            244,
+            249,
+            255,
+        ];
+
+    // av1_quantizer_to_qindex.
+    internal static int QIndexFromQuantizer(int quantizer) => QuantizerToQIndex[quantizer];
+
     internal static Quantizer For(int qindex, int bitDepth)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(qindex, 0);

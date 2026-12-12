@@ -1,4 +1,5 @@
 using Darkraise.Imaging.Codecs;
+using Darkraise.Imaging.Codecs.Avif;
 using Darkraise.Imaging.Codecs.Gif;
 using Darkraise.Imaging.Codecs.Jpeg;
 using Darkraise.Imaging.Codecs.Png;
@@ -21,7 +22,7 @@ internal static class ServingEncoderTable
 
     private static readonly AsyncLocal<(string FormatId, EncoderCost Cost)?> Override = new();
 
-    // The WebP, JPEG, PNG and GIF rows are measured, and EncoderTableTests pins them: each entry is the largest of its
+    // The WebP, JPEG, PNG, GIF and AVIF rows are measured, and EncoderTableTests pins them: each entry is the largest of its
     // photograph, noise and animation measures over two runs of
     // tools/test.sh --project core "FullyQualifiedName~EncoderTableTests" sampling at 1/1024 of the warm-up encode's
     // allocated bytes, times 1.05 for the in-process meter's jitter, rounded up to 0.25 (2026-12-12). WebP and GIF
@@ -40,6 +41,14 @@ internal static class ServingEncoderTable
         new("jpeg-q90-100-444", "jpeg", new JpegEncoderOptions { Quality = 100, Subsampling = ChromaSubsampling.Y444 }),
         new("png", "png", new PngEncoderOptions()),
         new("gif", "gif", new GifEncoderOptions()),
+        new("avif-lossless-s6", "avif", new AvifEncoderOptions { Lossless = true }),
+        new("avif-q0-49-s6", "avif", new AvifEncoderOptions { Quality = 49 }),
+        new("avif-q50-89-s6", "avif", new AvifEncoderOptions { Quality = 89 }),
+        new("avif-q90-100-s6", "avif", new AvifEncoderOptions { Quality = 100 }),
+        new("avif-lossless-s9", "avif", new AvifEncoderOptions { Lossless = true, Speed = 9 }),
+        new("avif-q0-49-s9", "avif", new AvifEncoderOptions { Quality = 49, Speed = 9 }),
+        new("avif-q50-89-s9", "avif", new AvifEncoderOptions { Quality = 89, Speed = 9 }),
+        new("avif-q90-100-s9", "avif", new AvifEncoderOptions { Quality = 100, Speed = 9 }),
     ];
 
     public static EncoderCost For(string formatId, EncoderOptions options)
@@ -54,7 +63,7 @@ internal static class ServingEncoderTable
             "jpeg" => Jpeg(options as JpegEncoderOptions ?? new JpegEncoderOptions()),
             "png" => new(38.25, 4.25),
             "gif" => new(112.5, 1),
-            "avif" => new(40, 4.0),
+            "avif" => Avif(options as AvifEncoderOptions ?? new AvifEncoderOptions()),
             "bmp" => new(4, 4.2),
             "ico" or "cur" => new(8, 4.5),
             "tga" => new(4, 4.2),
@@ -83,6 +92,22 @@ internal static class ServingEncoderTable
         : options.Quality >= 90 ? new(71.5, 2.25)
         : options.Quality >= 50 ? new(74.25, 2)
         : new(68.25, 1.75);
+
+    // Lossless codes RGB through the identity matrix at 4:4:4, above any quality band; each band is measured at its
+    // top, quality 100 coding qindex 0 in the requested layout. Speed 6's RD search holds more than speed 9's non-RD
+    // pick in the middle band. The RGBA noise measure codes no alpha until alpha items are written.
+    private static EncoderCost Avif(AvifEncoderOptions options) =>
+        (options.Speed, options.Lossless, options.Quality) switch
+        {
+            (6, true, _) => new(46.5, 4.5),
+            (6, _, >= 90) => new(22.25, 2),
+            (6, _, >= 50) => new(63, 1.25),
+            (6, _, _) => new(42.25, 0.75),
+            (_, true, _) => new(46.5, 4.5),
+            (_, _, >= 90) => new(22.25, 2),
+            (_, _, >= 50) => new(24.5, 1.25),
+            _ => new(19.25, 0.75),
+        };
 
     // 4:2:2 takes the 4:4:4 rows: its chroma is between the two.
     private static EncoderCost Jpeg(JpegEncoderOptions options)

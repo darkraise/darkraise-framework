@@ -1,8 +1,11 @@
+using System.Runtime.InteropServices;
 using System.Text;
+using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.Avif;
 using Darkraise.Imaging.Codecs.Avif.Av1;
 using Darkraise.Imaging.Codecs.Avif.Av1.Intra;
 using Darkraise.Imaging.Codecs.Avif.Av1.Transform;
+using Darkraise.Imaging.Pixels;
 
 namespace Darkraise.Imaging.Testing;
 
@@ -110,10 +113,103 @@ public static class AvifRoundTrip
             Speed = speed,
         };
         AvifEncodeResult result = AvifCodec.EncodeForTest(picture, settings, CancellationToken.None);
+        return new AvifRoundTripOutput(result.File, Y4m(result.Colour, width, height, bitDepth, tag, fullRange: true));
+    }
 
+    /// <summary>
+    /// Encodes one still from RGB or gray input through the codec's options, as an application encodes, and returns the
+    /// file and its reconstruction in avif_reference's y4m form.
+    /// </summary>
+    /// <param name="width">The image's width.</param>
+    /// <param name="height">The image's height.</param>
+    /// <param name="input">"rgb8", "rgb16" or "gray16".</param>
+    /// <param name="sample">The sample of a channel (0 R or gray, 1 G, 2 B) at x and y, at the input's depth.</param>
+    /// <param name="quality">The quality, 0 to 100.</param>
+    /// <param name="lossless">Whether the encode is lossless.</param>
+    /// <param name="bitDepth">The coded depth of 16-bit input, 10 or 12.</param>
+    /// <param name="subsampling">"420", "422" or "444".</param>
+    /// <param name="speed">The encoder speed, 6 or 9.</param>
+    public static AvifRoundTripOutput EncodeRgb(
+        int width,
+        int height,
+        string input,
+        Func<int, int, int, int> sample,
+        int quality,
+        bool lossless = false,
+        int? bitDepth = null,
+        string subsampling = "420",
+        int speed = 6
+    )
+    {
+        ArgumentNullException.ThrowIfNull(sample);
+        PixelFormat format = input switch
+        {
+            "rgb8" => PixelFormat.Rgb8,
+            "rgb16" => PixelFormat.Rgb16,
+            "gray16" => PixelFormat.Gray16,
+            _ => throw new ArgumentException($"Unknown input '{input}'.", nameof(input)),
+        };
+        using Pixels.PixelBuffer buffer = Pixels.PixelBuffer.Allocate(width, height, format);
+        int channels = format.ChannelCount;
+        int maximum = format.SampleType == SampleType.UInt16 ? ushort.MaxValue : byte.MaxValue;
+        for (int y = 0; y < height; y++)
+        {
+            Span<byte> row = buffer.GetRow(0, y);
+            Span<ushort> wide = MemoryMarshal.Cast<byte, ushort>(row);
+            for (int x = 0; x < width; x++)
+            {
+                for (int c = 0; c < channels; c++)
+                {
+                    int value = Math.Clamp(sample(c, x, y), 0, maximum);
+                    if (maximum == ushort.MaxValue)
+                        wide[x * channels + c] = (ushort)value;
+                    else
+                        row[x * channels + c] = (byte)value;
+                }
+            }
+        }
+
+        var options = new AvifEncoderOptions
+        {
+            Quality = quality,
+            Lossless = lossless,
+            BitDepth = bitDepth,
+            Subsampling = subsampling switch
+            {
+                "420" => ChromaSubsampling.Y420,
+                "422" => ChromaSubsampling.Y422,
+                "444" => ChromaSubsampling.Y444,
+                _ => throw new ArgumentException($"Unknown subsampling '{subsampling}'.", nameof(subsampling)),
+            },
+            Speed = speed,
+        };
+        AvifEncodeResult result = AvifCodec.EncodeForTest([new EncodeFrame(buffer)], options, CancellationToken.None);
+        Av1Picture colour = result.Colour[0];
+        int depth = colour.Y.BitDepth;
+        string layout = colour.Layout switch
+        {
+            Av1ChromaLayout.Mono => "mono",
+            Av1ChromaLayout.Y420 => "420",
+            Av1ChromaLayout.Y422 => "422",
+            _ => "444",
+        };
+        string tag = (depth, layout) switch
+        {
+            (8, "mono") => "Cmono XYSCSS=400",
+            (_, "mono") => $"Cmono{depth} XYSCSS=400",
+            (8, "420") => "C420jpeg XYSCSS=420JPEG",
+            (8, _) => $"C{layout} XYSCSS={layout}",
+            _ => $"C{layout}p{depth} XYSCSS={layout}P{depth}",
+        };
+        return new AvifRoundTripOutput(result.File, Y4m(result.Colour, width, height, depth, tag, options.FullRange));
+    }
+
+    private static byte[] Y4m(IReadOnlyList<Av1Picture> frames, int width, int height, int bitDepth, string tag, bool fullRange)
+    {
         using var y4m = new MemoryStream();
-        y4m.Write(Encoding.ASCII.GetBytes($"YUV4MPEG2 W{width} H{height} F25:1 Ip A0:0 {tag} XCOLORRANGE=FULL\n"));
-        foreach (Av1Picture frame in result.Colour)
+        string range = fullRange ? "FULL" : "LIMITED";
+        y4m.Write(Encoding.ASCII.GetBytes($"YUV4MPEG2 W{width} H{height} F25:1 Ip A0:0 {tag} XCOLORRANGE={range}\n"));
+        foreach (Av1Picture frame in frames)
         {
             y4m.Write("FRAME\n"u8);
             foreach (Av1Plane? plane in new[] { frame.Y, frame.U, frame.V })
@@ -129,7 +225,7 @@ public static class AvifRoundTrip
             }
         }
 
-        return new AvifRoundTripOutput(result.File, y4m.ToArray());
+        return y4m.ToArray();
     }
 
     // "<PredictionMode>[:<angle delta>]" or "Filter:<FilterIntraMode>".
