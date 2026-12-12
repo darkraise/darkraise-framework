@@ -36,6 +36,7 @@ public static class FuzzTargets
         XmpTarget.Target,
         JxlHeaderTarget.Target,
         ServingTarget.Target,
+        AvifEncodeTarget.Target,
         .. SelfTestTargets.All,
     ];
 
