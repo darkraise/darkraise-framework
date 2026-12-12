@@ -381,7 +381,7 @@ internal sealed class ModeInfoWriter
     }
 
     // tx_size_to_depth.
-    private static int TxDepth(TxSize txSize, BlockSize size)
+    internal static int TxDepth(TxSize txSize, BlockSize size)
     {
         TxSize current = MaxTxSize(size);
         int depth = 0;
@@ -397,7 +397,7 @@ internal sealed class ModeInfoWriter
     }
 
     // bsize_to_tx_size_cat.
-    private static int TxSizeCategory(BlockSize size) => TxSizeDepths[(int)size] - 1;
+    internal static int TxSizeCategory(BlockSize size) => TxSizeDepths[(int)size] - 1;
 
     // bsize_to_tx_size_cat's table.
     private static ReadOnlySpan<byte> TxSizeDepths => [0, 1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4, 4, 4, 4, 2, 2, 3, 3, 4, 4];

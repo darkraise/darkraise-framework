@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using Darkraise.Imaging.Codecs.Avif.Av1;
+using Darkraise.Imaging.Codecs.Avif.Av1.Bitstream;
 using Darkraise.Imaging.Codecs.Avif.Av1.Entropy;
 using Darkraise.Imaging.Codecs.Avif.Av1.Intra;
 using Darkraise.Imaging.Codecs.Avif.Av1.Quant;
@@ -262,6 +263,143 @@ public sealed class IntraSearchTests
         Assert.Equal(32, cases.Count);
         Assert.True(mismatches.Count <= 1, string.Join(Environment.NewLine, mismatches));
     }
+
+    [Fact]
+    public void Rd_luma_search_matches_libaom()
+    {
+        var cases = Av1Vectors.Load("intra-search").Where(v => v.GetProperty("in").GetProperty("speed").GetInt32() == 6).ToList();
+        var mismatches = new List<string>();
+        foreach (JsonElement vector in cases)
+        {
+            JsonElement input = vector.GetProperty("in");
+            JsonElement o = vector.GetProperty("out");
+            int qindex = o.GetProperty("base_qindex").GetInt32();
+            var size = (BlockSize)o.GetProperty("bsize").GetInt32();
+            int side = BlockSizes.Width(size);
+            int miRow = o.GetProperty("mi_row").GetInt32();
+            int miCol = o.GetProperty("mi_col").GetInt32();
+            var above = (PredictionMode)o.GetProperty("above_mode").GetInt32();
+            var left = (PredictionMode)o.GetProperty("left_mode").GetInt32();
+            ushort[] source = Samples(input.GetProperty("y").GetString()!);
+            var reconstruction = new ushort[Frame * Frame];
+            JsonElement luma = o.GetProperty("planes")[0];
+            ushort[] aboveEdge = Samples(luma.GetProperty("above").GetString()!);
+            ushort[] leftEdge = Samples(luma.GetProperty("left").GetString()!);
+            int origin = miRow * 4 * Frame + miCol * 4;
+            for (int i = 0; i < aboveEdge.Length; i++)
+                reconstruction[origin - Frame - 1 + i] = aboveEdge[i];
+            for (int i = 0; i < leftEdge.Length; i++)
+                reconstruction[origin + i * Frame - 1] = leftEdge[i];
+            var block = new IntraBlock
+            {
+                SuperblockSize = BlockSize.Block64x64,
+                Size = size,
+                Partition = (PartitionType)o.GetProperty("partition").GetInt32(),
+                MiRow = miRow,
+                MiCol = miCol,
+                MiRows = Frame / 4,
+                MiCols = Frame / 4,
+                HaveTop = miRow > 0,
+                HaveLeft = miCol > 0,
+                PlaneWidth = side,
+                PlaneHeight = side,
+                EnableEdgeFilter = true,
+                EdgeFilterType = IsSmooth(above) || IsSmooth(left) ? 1 : 0,
+            };
+            int rdmult = Av1Math.RdMult(Quantizer.DcStep(qindex, 8), 8);
+            uint variance = IntraModeSearch.SourceVariance(source.AsSpan(origin), Frame, side, side, 8);
+            var features = new SpeedFeatures
+            {
+                IntraPruningWithHog = Int(o, "intra_sf.intra_pruning_with_hog"),
+                DisableSmoothIntra = Flag(o, "intra_sf.disable_smooth_intra"),
+                PruneFilterIntraLevel = Int(o, "intra_sf.prune_filter_intra_level"),
+                TopIntraModelCountAllowed = Int(o, "intra_sf.top_intra_model_count_allowed"),
+                AdaptTopModelRdCountUsingNeighbors = Flag(o, "intra_sf.adapt_top_model_rd_count_using_neighbors"),
+                PruneLumaOddDeltaAnglesInIntra = Flag(o, "intra_sf.prune_luma_odd_delta_angles_in_intra"),
+                IntraTxSizeSearchInitDepthSqr = Int(o, "tx_sf.intra_tx_size_search_init_depth_sqr"),
+                IntraTxSizeSearchInitDepthRect = Int(o, "tx_sf.intra_tx_size_search_init_depth_rect"),
+                AdaptiveTxbSearchLevel = Int(o, "tx_sf.adaptive_txb_search_level"),
+                PruneIntraTxDepthsUsingNn = Flag(o, "tx_sf.prune_intra_tx_depths_using_nn"),
+                UseRdBasedBreakoutForIntraTxSearch = Flag(o, "tx_sf.use_rd_based_breakout_for_intra_tx_search"),
+                UseChromaTrellisRdMult = Flag(o, "tx_sf.use_chroma_trellis_rd_mult"),
+                FastIntraTxTypeSearch = Int(o, "tx_sf.tx_type_search.fast_intra_tx_type_search"),
+                UseReducedIntraTxset = Int(o, "tx_sf.tx_type_search.use_reduced_intra_txset"),
+                SkipTxSearch = Flag(o, "tx_sf.tx_type_search.skip_tx_search"),
+                TxDomainDistLevel = Int(o, "rd_sf.tx_domain_dist_level"),
+                TxDomainDistThresLevel = Int(o, "rd_sf.tx_domain_dist_thres_level"),
+                OptimizeCoefficients = Int(o, "rd_sf.optimize_coefficients"),
+                PerformCoeffOpt = Int(o, "rd_sf.perform_coeff_opt"),
+                EnableWinnerModeForCoeffOpt = Flag(o, "winner_mode_sf.enable_winner_mode_for_coeff_opt"),
+                EnableWinnerModeForTxSizeSrch = Flag(o, "winner_mode_sf.enable_winner_mode_for_tx_size_srch"),
+                TxSizeSearchLevel = Int(o, "winner_mode_sf.tx_size_search_level"),
+                EnableWinnerModeForUseTxDomainDist = Flag(o, "winner_mode_sf.enable_winner_mode_for_use_tx_domain_dist"),
+                MultiWinnerModeType = Int(o, "winner_mode_sf.multi_winner_mode_type"),
+                DcBlkPredLevel = Int(o, "winner_mode_sf.dc_blk_pred_level"),
+                PruneWinnerModeEvalLevel = Int(o, "winner_mode_sf.prune_winner_mode_eval_level"),
+                IntraYModeMask = Ints(o, "intra_y_mode_mask"),
+            };
+            FrameContext fc = DefaultCdfs.Create(qindex);
+            var inputs = new IntraSearchInputs(
+                8,
+                Quantizer.For(qindex, 8),
+                rdmult,
+                CostTables.FillModeRates(fc),
+                above,
+                left,
+                o.GetProperty("above_skip").GetInt32() + o.GetProperty("left_skip").GetInt32(),
+                variance,
+                features
+            );
+            int maxSide = TxSizes.Width(ModeInfoWriter.MaxTxSize(size));
+            int txContext =
+                (miRow > 0 && Ints(o, "above_txfm")[0] >= maxSide ? 1 : 0)
+                + (miCol > 0 && Ints(o, "left_txfm")[0] >= maxSide ? 1 : 0);
+            var context = new LumaRdContext(
+                qindex,
+                CostTables.FillCoeffCosts(fc),
+                txContext,
+                [.. Ints(luma, "above_ctx").Select(v => (byte)v)],
+                [.. Ints(luma, "left_ctx").Select(v => (byte)v)]
+            );
+
+            IntraSearchResult result = IntraModeSearch.PickLuma(
+                block,
+                source,
+                reconstruction,
+                Frame,
+                inputs,
+                context,
+                o.GetProperty("best_rd_in").GetInt64(),
+                out int tokenOnly
+            );
+
+            string expected = Describe(
+                o.GetProperty("mode").GetInt32(),
+                o.GetProperty("angle_y").GetInt32(),
+                o.GetProperty("tx_size").GetInt32(),
+                o.GetProperty("tx_type").GetInt32(),
+                o.GetProperty("rate_y").GetInt64(),
+                o.GetProperty("rate_y_tokenonly").GetInt64(),
+                o.GetProperty("dist_y").GetInt64()
+            );
+            string actual = Describe(
+                (int)result.Mode,
+                result.AngleDelta,
+                (int)result.TxSize,
+                (int)result.TxType,
+                result.Rate,
+                tokenOnly,
+                result.Distortion
+            );
+            if (expected != actual)
+                mismatches.Add($"seed {input.GetProperty("seed").GetInt64()} {size}: libaom {expected}, ours {actual}");
+        }
+
+        Assert.Equal(32, cases.Count);
+        Assert.True(mismatches.Count <= 0, string.Join(Environment.NewLine, mismatches));
+    }
+
+    private static int Int(JsonElement output, string name) => output.GetProperty(name).GetInt32();
 
     private const int Frame = 64;
 
