@@ -29,6 +29,7 @@ internal sealed class SqlServerConnection : DatabaseConnection
     private readonly TdsPacketWriter _writer;
     private readonly TdsPacketReader _packets;
     private readonly TokenReader _tokens;
+    private readonly Attention _attention;
     private SslStream? _tls;
     private Stream _stream;
     private int _disposed;
@@ -48,6 +49,7 @@ internal sealed class SqlServerConnection : DatabaseConnection
         _writer = new TdsPacketWriter(TlsPreLoginStream.HandshakePacketSize);
         _packets = new TdsPacketReader(_network, TlsPreLoginStream.HandshakePacketSize);
         _tokens = new TokenReader(_packets, options.Limits);
+        _attention = new Attention(this);
     }
 
     internal LoginAck LoginAck { get; private set; }
@@ -66,6 +68,11 @@ internal sealed class SqlServerConnection : DatabaseConnection
     internal IPEndPoint? RemoteEndPoint => _socket.RemoteEndPoint as IPEndPoint;
 
     internal SqlServerSourceOptions Options => _options;
+
+    internal Attention Attention => _attention;
+
+    // A timeout or the token fired for the request in flight; the reader checks it after every token it waited for.
+    internal bool AttentionFired => _attention.Fired;
 
     // The descriptor of the transaction the latest ENVCHANGE began, 0 after a commit, rollback or end; every request's
     // ALL_HEADERS carries it.
@@ -208,16 +215,18 @@ internal sealed class SqlServerConnection : DatabaseConnection
     {
         DriverResult result = await RunDriverRequestAsync(SqlServerTransaction.BeginRequest(level), cancellationToken)
             .ConfigureAwait(false);
-        if (result.Error is not null || _transactionDescriptor == 0)
+        if (result.Interrupted is not null || result.Error is not null || _transactionDescriptor == 0)
         {
-            await SettleEndAsync(SqlServerTransaction.RollbackRequest(level is not null), cancellationToken, force: true)
-                .ConfigureAwait(false);
-            throw result.Error is { } error
-                ? ServerErrors.ToException(error, _options, statementIndex: null)
-                : new DatabaseException(
-                    "The server ran the begin request without beginning a transaction.",
-                    isTransient: false,
-                    outcomeUnknown: false
+            await SettleEndAsync(SqlServerTransaction.RollbackRequest(level is not null), force: true).ConfigureAwait(false);
+            throw result.Interrupted
+                ?? (Exception)(
+                    result.Error is { } error
+                        ? ServerErrors.ToException(error, _options, statementIndex: null)
+                        : new DatabaseException(
+                            "The server ran the begin request without beginning a transaction.",
+                            isTransient: false,
+                            outcomeUnknown: false
+                        )
                 );
         }
     }
@@ -233,13 +242,29 @@ internal sealed class SqlServerConnection : DatabaseConnection
     }
 
     // One of the driver's own requests (a begin, commit or rollback request) as a SQL batch, read to its final DONE.
-    // Its transaction ENVCHANGEs are the ones it asked for, so they mark no transaction lost.
+    // Its transaction ENVCHANGEs are the ones it asked for, so they mark no transaction lost. Bounded by Command Timeout
+    // and the token: an acknowledged attention returns the timeout or cancellation in Interrupted, and the caller sends
+    // the follow-up rollback request (spec §3.4 Transactions).
     internal async ValueTask<DriverResult> RunDriverRequestAsync(string sql, CancellationToken cancellationToken)
     {
         CheckReady();
+        cancellationToken.ThrowIfCancellationRequested();
         DriverLog.Executing(_options, sql, parameters: null);
         RequestWriter.WriteSqlBatch(_writer, _transactionDescriptor, sql);
-        await WriteAsync(_writer.Complete(), cancellationToken).ConfigureAwait(false);
+        BeginRequest(timeout: null);
+        try
+        {
+            await WriteRequestAsync(cancellationToken).ConfigureAwait(false);
+            return await ReadDriverResponseAsync(cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            EndRequest();
+        }
+    }
+
+    private async ValueTask<DriverResult> ReadDriverResponseAsync(CancellationToken cancellationToken)
+    {
         ErrorToken? error = null;
         bool committed = false;
         _tokens.StartMessage(PacketType.TabularResult);
@@ -264,14 +289,28 @@ internal sealed class SqlServerConnection : DatabaseConnection
                     case TokenType.Done:
                     case TokenType.DoneProc:
                     case TokenType.DoneInProc:
-                        if (token != TokenType.DoneInProc && (_tokens.Done.Status & DoneStatus.More) == 0)
+                        ushort status = _tokens.Done.Status;
+                        if ((status & DoneStatus.Attention) != 0)
+                        {
+                            _attention.Acknowledge();
+                            return new DriverResult(error, committed, _attention.Outcome(outcomeUnknown: false));
+                        }
+
+                        if (token != TokenType.DoneInProc && (status & DoneStatus.More) == 0)
                         {
                             if (error is not null && ServerErrors.EndsSession(error))
                             {
                                 Break();
+                                return new DriverResult(error, committed, null);
                             }
 
-                            return new DriverResult(error, committed);
+                            if (_attention.Fired)
+                            {
+                                await ReadAttentionAckAsync().ConfigureAwait(false);
+                                return new DriverResult(error, committed, _attention.Outcome(outcomeUnknown: false));
+                            }
+
+                            return new DriverResult(error, committed, null);
                         }
 
                         break;
@@ -282,21 +321,32 @@ internal sealed class SqlServerConnection : DatabaseConnection
                 }
             }
         }
-        catch
+        catch (Exception e)
         {
+            Exception? failure = _attention.Failed(e, messageCompleted: true);
             Break();
-            throw;
+            if (failure is null)
+            {
+                throw;
+            }
+
+            throw failure;
         }
     }
 
     // After an end request, and after a begin request that stopped early (force): one rollback request when forced or
     // when the descriptor is not 0, then the connection breaks if the descriptor is still not 0, since a transaction
-    // the driver cannot end would reach the next renter. The rollback request's own error is not the caller's.
-    internal async ValueTask SettleEndAsync(string rollback, CancellationToken cancellationToken, bool force = false)
+    // the driver cannot end would reach the next renter. The rollback request's own error is not the caller's, and a
+    // timeout or cancellation of the caller's never reaches it; one that times out itself breaks the connection.
+    internal async ValueTask SettleEndAsync(string rollback, bool force = false)
     {
         if ((force || _transactionDescriptor != 0) && !IsBroken)
         {
-            await RunDriverRequestAsync(rollback, cancellationToken).ConfigureAwait(false);
+            DriverResult result = await RunDriverRequestAsync(rollback, CancellationToken.None).ConfigureAwait(false);
+            if (result.Interrupted is not null)
+            {
+                Break();
+            }
         }
 
         if (_transactionDescriptor != 0)
@@ -318,11 +368,17 @@ internal sealed class SqlServerConnection : DatabaseConnection
         {
             DriverLog.Executing(_options, sql, parameters: null);
             RequestWriter.WriteSqlBatch(_writer, _transactionDescriptor, sql);
-            await WriteAsync(_writer.Complete(), cancellationToken).ConfigureAwait(false);
+            BeginRequest(timeout: null);
+            await WriteRequestAsync(cancellationToken).ConfigureAwait(false);
         }
-        catch when (wrap is not null)
+        catch
         {
-            await wrap.AbandonAsync().ConfigureAwait(false);
+            EndRequest();
+            if (wrap is not null)
+            {
+                await wrap.AbandonAsync().ConfigureAwait(false);
+            }
+
             throw;
         }
 
@@ -347,11 +403,13 @@ internal sealed class SqlServerConnection : DatabaseConnection
     internal async ValueTask<SqlServerRowReader> ExecuteAsync(
         string sql,
         SqlServerParameterWriter parameters,
+        TimeSpan? timeout,
         CancellationToken cancellationToken
     )
     {
         CheckReady();
         _transaction?.State.Check();
+        cancellationToken.ThrowIfCancellationRequested();
         DriverLog.Executing(_options, sql, parameters);
         if (parameters.Count == 0)
         {
@@ -362,7 +420,17 @@ internal sealed class SqlServerConnection : DatabaseConnection
             RequestWriter.WriteRpc(_writer, _transactionDescriptor, Collation, sql, parameters);
         }
 
-        await WriteAsync(_writer.Complete(), cancellationToken).ConfigureAwait(false);
+        BeginRequest(timeout);
+        try
+        {
+            await WriteRequestAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            EndRequest();
+            throw;
+        }
+
         var reader = new SqlServerRowReader(this, _tokens);
         _reader = reader;
         _tokens.StartMessage(PacketType.TabularResult);
@@ -402,11 +470,17 @@ internal sealed class SqlServerConnection : DatabaseConnection
             }
 
             RequestWriter.WriteRpcBatch(_writer, _transactionDescriptor, Collation, statements);
-            await WriteAsync(_writer.Complete(), cancellationToken).ConfigureAwait(false);
+            BeginRequest(timeout: null);
+            await WriteRequestAsync(cancellationToken).ConfigureAwait(false);
         }
-        catch when (wrap is not null)
+        catch
         {
-            await wrap.AbandonAsync().ConfigureAwait(false);
+            EndRequest();
+            if (wrap is not null)
+            {
+                await wrap.AbandonAsync().ConfigureAwait(false);
+            }
+
             throw;
         }
 
@@ -422,6 +496,7 @@ internal sealed class SqlServerConnection : DatabaseConnection
         if (ReferenceEquals(_reader, reader))
         {
             _reader = null;
+            EndRequest();
         }
     }
 
@@ -430,6 +505,91 @@ internal sealed class SqlServerConnection : DatabaseConnection
     {
         _broken = true;
         _reader = null;
+        EndRequest();
+    }
+
+    // Closes the socket under a read or write that a fired attention can no longer end in time: the pending call fails
+    // and the connection is broken.
+    internal void Abort()
+    {
+        _broken = true;
+        try
+        {
+            _socket.Shutdown(SocketShutdown.Both);
+        }
+        catch (Exception e) when (e is SocketException or ObjectDisposedException)
+        {
+            // Already closed.
+        }
+
+        _network.Dispose();
+    }
+
+    // A timeout or a cancellation of the request in flight, a read being pending: one ATTENTION packet on the same
+    // connection. A write that fails closes the socket, so the read waiting for the acknowledgement fails too.
+    internal async Task SendAttentionAsync()
+    {
+        try
+        {
+            ReadOnlyMemory<byte> packet = PacketHeader(PacketType.Attention, PacketStatus.EndOfMessage, 0, 1);
+            _options.WriteObserver?.Invoke(packet);
+            await _stream.WriteAsync(packet).ConfigureAwait(false);
+            await _stream.FlushAsync().ConfigureAwait(false);
+        }
+        catch (Exception e) when (e is IOException or SocketException or ObjectDisposedException or InvalidOperationException)
+        {
+            Abort();
+        }
+    }
+
+    // Reads the messages after a request's response up to the DONE that carries Attention, applying their ENVCHANGEs
+    // and dropping everything else: the request ended before the attention reached the server, which still answers it.
+    internal async ValueTask ReadAttentionAckAsync()
+    {
+        while (true)
+        {
+            _tokens.StartMessage(PacketType.TabularResult);
+            while (true)
+            {
+                byte token = await _tokens.NextTokenAsync(long.MaxValue, CancellationToken.None).ConfigureAwait(false);
+                if (token == TokenType.EnvChange)
+                {
+                    KeepEnvChange(_tokens.EnvChange, PacketSize);
+                }
+                else if (token is TokenType.Done or TokenType.DoneProc or TokenType.DoneInProc)
+                {
+                    ushort status = _tokens.Done.Status;
+                    if ((status & DoneStatus.Attention) != 0)
+                    {
+                        _attention.Acknowledge();
+                        return;
+                    }
+
+                    if (token != TokenType.DoneInProc && (status & DoneStatus.More) == 0)
+                    {
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    // Marks the driver transaction (an explicit one or the wrap) interrupted by an acknowledged attention.
+    internal void Interrupt(int statementIndex) => (_transaction?.State ?? WrapState)?.Interrupt(statementIndex);
+
+    // A request is about to be written: its timeout (Command Timeout when null; zero means none) and the token bound
+    // every wait until its response has been read to its end.
+    private void BeginRequest(TimeSpan? timeout)
+    {
+        TimeSpan bound = timeout ?? _options.CommandTimeout;
+        _attention.Begin(bound > TimeSpan.Zero ? bound : Timeout.InfiniteTimeSpan);
+        _packets.Wait = _attention;
+    }
+
+    private void EndRequest()
+    {
+        _attention.End();
+        _packets.Wait = null;
     }
 
     // The state of the wrap in progress, observed as a driver transaction's is.
@@ -475,6 +635,7 @@ internal sealed class SqlServerConnection : DatabaseConnection
             return;
         }
 
+        _attention.Dispose();
         _tls?.Dispose();
         _network.Dispose();
         _tokens.Dispose();
@@ -969,6 +1130,70 @@ internal sealed class SqlServerConnection : DatabaseConnection
 
     // SQL Server decrypts each TLS record into a buffer of one packet and closes the connection on a record holding
     // more, so every packet goes out in a write of its own, as SqlClient writes them.
+    // Writes the request _writer framed, one packet per write, each write bounded by the request's timeout and token.
+    // An attention that fires while the message is being written ends it at the next packet, which goes out with
+    // EndOfMessage|Ignore, so the server drops the whole message (spec §3.4); ATTENTION follows the message's end. A
+    // packet write that stays blocked past Cancellation Timeout after that closes the socket. The server runs a request
+    // only once its last packet arrives, so a failed write applied nothing.
+    private async ValueTask WriteRequestAsync(CancellationToken cancellationToken)
+    {
+        ReadOnlyMemory<byte> packets = _writer.Complete();
+        try
+        {
+            int offset = 0;
+            while (offset < packets.Length)
+            {
+                int length = (packets.Span[offset + 2] << 8) | packets.Span[offset + 3];
+                bool last = offset + length == packets.Length;
+                _attention.ArmWrite(cancellationToken);
+                try
+                {
+                    if (_attention.Fired && !last)
+                    {
+                        _writer.EndIgnored(offset);
+                        last = true;
+                    }
+
+                    ReadOnlyMemory<byte> packet = packets.Slice(offset, length);
+                    _options.WriteObserver?.Invoke(packet);
+                    await _stream.WriteAsync(packet, CancellationToken.None).ConfigureAwait(false);
+                    if (last)
+                    {
+                        await _stream.FlushAsync(CancellationToken.None).ConfigureAwait(false);
+                    }
+                }
+                finally
+                {
+                    _attention.Disarm();
+                }
+
+                offset = last ? packets.Length : offset + length;
+            }
+        }
+        catch (Exception e) when (e is IOException or SocketException or ObjectDisposedException)
+        {
+            Exception? failure = _attention.Failed(e, messageCompleted: false);
+            Break();
+            throw failure
+                ?? new DatabaseConnectionException(
+                    "The connection to the server broke while sending a request.",
+                    isTransient: true,
+                    outcomeUnknown: false,
+                    e
+                );
+        }
+        catch
+        {
+            Break();
+            throw;
+        }
+
+        if (_attention.TakeUnsent())
+        {
+            await SendAttentionAsync().ConfigureAwait(false);
+        }
+    }
+
     private async ValueTask WriteAsync(ReadOnlyMemory<byte> packets, CancellationToken cancellationToken)
     {
         try
@@ -1077,4 +1302,6 @@ internal readonly record struct ProbeToken(byte Type, ReadOnlyMemory<byte> Bytes
 
 // The outcome of one of the driver's own requests: the first server error, and whether a commit ENVCHANGE arrived.
 [Experimental("DRDATA001")]
-internal readonly record struct DriverResult(ErrorToken? Error, bool Committed);
+// Interrupted: the timeout or cancellation an acknowledged attention ended the request with, which the caller throws
+// once its follow-up rollback request has run.
+internal readonly record struct DriverResult(ErrorToken? Error, bool Committed, Exception? Interrupted);

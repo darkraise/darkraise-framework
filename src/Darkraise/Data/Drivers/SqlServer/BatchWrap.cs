@@ -32,7 +32,7 @@ internal sealed class BatchWrap
     internal async ValueTask AbandonAsync()
     {
         _connection.WrapState = null;
-        await _connection.SettleEndAsync(Rollback, CancellationToken.None, force: true).ConfigureAwait(false);
+        await _connection.SettleEndAsync(Rollback, force: true).ConfigureAwait(false);
     }
 
     // Ends the wrap once the batch's response has been read to its end and returns what the batch throws, or null.
@@ -40,7 +40,7 @@ internal sealed class BatchWrap
     // false for a reader disposed early, whose abandoned statements' errors are not thrown. The rollback request is sent
     // after any failure even when a server rollback already set the descriptor to 0, because it is what turns implicit
     // transactions off.
-    internal async ValueTask<DatabaseException?> EndAsync(
+    internal async ValueTask<Exception?> EndAsync(
         ErrorToken? error,
         int? errorIndex,
         bool reportError,
@@ -63,11 +63,16 @@ internal sealed class BatchWrap
             DriverResult result = await _connection.RunDriverRequestAsync(Commit, cancellationToken).ConfigureAwait(false);
             if (result.Committed)
             {
-                await _connection.SettleEndAsync(Rollback, cancellationToken).ConfigureAwait(false);
+                await _connection.SettleEndAsync(Rollback).ConfigureAwait(false);
                 return null;
             }
 
-            await _connection.SettleEndAsync(Rollback, cancellationToken, force: true).ConfigureAwait(false);
+            await _connection.SettleEndAsync(Rollback, force: true).ConfigureAwait(false);
+            if (result.Interrupted is { } interrupted)
+            {
+                return interrupted;
+            }
+
             DatabaseServerException? commitError = result.Error is { } commitToken
                 ? ServerErrors.ToException(commitToken, _connection.Options, statementIndex: null)
                 : null;
@@ -81,7 +86,7 @@ internal sealed class BatchWrap
             );
         }
 
-        await _connection.SettleEndAsync(Rollback, cancellationToken, force: true).ConfigureAwait(false);
+        await _connection.SettleEndAsync(Rollback, force: true).ConfigureAwait(false);
         switch (lost)
         {
             case TransactionState.Lost.CommittedByCaller:

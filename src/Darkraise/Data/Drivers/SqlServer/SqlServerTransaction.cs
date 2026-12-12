@@ -59,11 +59,17 @@ internal sealed class SqlServerTransaction : DatabaseTransaction
         DriverResult result = await _connection.RunDriverRequestAsync(_commit, cancellationToken).ConfigureAwait(false);
         if (result.Committed)
         {
-            await _connection.SettleEndAsync(_rollback, cancellationToken).ConfigureAwait(false);
+            // Committed even when a timeout or the token raced the commit (spec §3.4 Commit).
+            await _connection.SettleEndAsync(_rollback).ConfigureAwait(false);
             return;
         }
 
-        await _connection.SettleEndAsync(_rollback, cancellationToken, force: true).ConfigureAwait(false);
+        await _connection.SettleEndAsync(_rollback, force: true).ConfigureAwait(false);
+        if (result.Interrupted is { } interrupted)
+        {
+            throw interrupted;
+        }
+
         DatabaseServerException? error = result.Error is { } token
             ? ServerErrors.ToException(token, _connection.Options, null)
             : null;
@@ -104,7 +110,12 @@ internal sealed class SqlServerTransaction : DatabaseTransaction
     {
         _connection.EndTransaction(this);
         DriverResult result = await _connection.RunDriverRequestAsync(_rollback, cancellationToken).ConfigureAwait(false);
-        await _connection.SettleEndAsync(_rollback, cancellationToken).ConfigureAwait(false);
+        await _connection.SettleEndAsync(_rollback, force: result.Interrupted is not null).ConfigureAwait(false);
+        if (result.Interrupted is { } interrupted)
+        {
+            throw interrupted;
+        }
+
         if (result.Error is { } error)
         {
             throw ServerErrors.ToException(error, _connection.Options, null);

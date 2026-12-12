@@ -103,11 +103,17 @@ internal sealed class SqlServerRowReader : RowReader
     // sends none, whose result has no columns.
     private async ValueTask ReadCallHeadAsync(CancellationToken cancellationToken)
     {
+        byte token;
         try
         {
             while (true)
             {
-                byte token = await _tokens.NextTokenAsync(long.MaxValue, cancellationToken).ConfigureAwait(false);
+                token = await _tokens.NextTokenAsync(long.MaxValue, cancellationToken).ConfigureAwait(false);
+                if (_connection.AttentionFired)
+                {
+                    break;
+                }
+
                 switch (OnToken(token))
                 {
                     case Step.Row:
@@ -125,11 +131,17 @@ internal sealed class SqlServerRowReader : RowReader
                 }
             }
         }
-        catch (Exception e) when (Breaks(e))
+        catch (Exception e) when (Breaks(e) && !_connection.AttentionFired)
         {
             Broke();
             throw;
         }
+        catch (Exception e) when (Breaks(e))
+        {
+            throw Broken(e);
+        }
+
+        throw await InterruptedAsync(token).ConfigureAwait(false);
     }
 
     public override ValueTask<bool> ReadAsync(CancellationToken cancellationToken = default)
@@ -145,7 +157,7 @@ internal sealed class SqlServerRowReader : RowReader
             while (true)
             {
                 ValueTask<byte> next = _tokens.NextTokenAsync(long.MaxValue, cancellationToken);
-                if (!next.IsCompletedSuccessfully)
+                if (!next.IsCompletedSuccessfully || _connection.AttentionFired)
                 {
                     return ReadSlowAsync(next, cancellationToken);
                 }
@@ -156,10 +168,14 @@ internal sealed class SqlServerRowReader : RowReader
                 }
             }
         }
-        catch (Exception e) when (Breaks(e))
+        catch (Exception e) when (Breaks(e) && !_connection.AttentionFired)
         {
             Broke();
             throw;
+        }
+        catch (Exception e) when (Breaks(e))
+        {
+            throw Broken(e);
         }
     }
 
@@ -428,10 +444,11 @@ internal sealed class SqlServerRowReader : RowReader
 
     private async ValueTask<bool> ReadSlowAsync(ValueTask<byte> pending, CancellationToken cancellationToken)
     {
+        byte token;
         try
         {
-            byte token = await pending.ConfigureAwait(false);
-            while (true)
+            token = await pending.ConfigureAwait(false);
+            while (!_connection.AttentionFired)
             {
                 if (TryEndRead(token, out bool row))
                 {
@@ -441,11 +458,59 @@ internal sealed class SqlServerRowReader : RowReader
                 token = await _tokens.NextTokenAsync(long.MaxValue, cancellationToken).ConfigureAwait(false);
             }
         }
-        catch (Exception e) when (Breaks(e))
+        catch (Exception e) when (Breaks(e) && !_connection.AttentionFired)
         {
             Broke();
             throw;
         }
+        catch (Exception e) when (Breaks(e))
+        {
+            throw Broken(e);
+        }
+
+        throw await InterruptedAsync(token).ConfigureAwait(false);
+    }
+
+    // The attention is out (spec §3.4 Timeout and cancellation): the rest of the response is read and dropped up to the
+    // DONE that carries Attention, from `token` on, and the timeout or cancellation is returned, with OutcomeUnknown when
+    // a caller statement finished outside any transaction. The wrap rolls back and an explicit transaction is marked
+    // interrupted; a server error the response carried is not the caller's, who asked for the cancellation.
+    private async ValueTask<Exception> InterruptedAsync(byte token)
+    {
+        try
+        {
+            while (OnToken(token) != Step.End)
+            {
+                token = await _tokens.NextTokenAsync(long.MaxValue, CancellationToken.None).ConfigureAwait(false);
+            }
+
+            if (!_connection.Attention.Acknowledged)
+            {
+                await _connection.ReadAttentionAckAsync().ConfigureAwait(false);
+            }
+        }
+        catch (Exception e) when (Breaks(e))
+        {
+            return Broken(e);
+        }
+
+        Exception outcome = _connection.Attention.Outcome(outcomeUnknown: _autocommit && _counted);
+        ErrorToken? error = _error;
+        _error = null;
+        _state = State.Finished;
+        _connection.ReaderEnded(this);
+        if (error is not null && ServerErrors.EndsSession(error))
+        {
+            _connection.Break();
+        }
+
+        _connection.Interrupt(_batch ? _calls : _statements);
+        if (_wrap is not null)
+        {
+            await _wrap.EndAsync(null, null, reportError: false, CancellationToken.None).ConfigureAwait(false);
+        }
+
+        return outcome;
     }
 
     // Whether the token ends the read: a row (true), the end of the current result, or the end of the response.
@@ -489,6 +554,12 @@ internal sealed class SqlServerRowReader : RowReader
             case TokenType.DoneProc:
             case TokenType.DoneInProc:
                 DoneToken done = _tokens.Done;
+                if ((done.Status & DoneStatus.Attention) != 0)
+                {
+                    _connection.Attention.Acknowledge();
+                    return Step.End;
+                }
+
                 if (token != TokenType.DoneProc && (done.Status & DoneStatus.Count) != 0 && done.CurrentCommand != SelectCommand)
                 {
                     _recordsAffected = Math.Max(_recordsAffected, 0) + done.RowCount;
@@ -585,7 +656,7 @@ internal sealed class SqlServerRowReader : RowReader
             _connection.Break();
         }
 
-        DatabaseException? failure = await _wrap!
+        Exception? failure = await _wrap!
             .EndAsync(error, _batch ? _errorCall : null, reportError, cancellationToken)
             .ConfigureAwait(false);
         if (failure is not null)
@@ -623,6 +694,14 @@ internal sealed class SqlServerRowReader : RowReader
     {
         _state = State.Finished;
         _connection.Break();
+    }
+
+    // A read failed and broke the connection; after an attention, the failure is the timeout or cancellation's.
+    private Exception Broken(Exception failure)
+    {
+        Exception? attention = _connection.Attention.Failed(failure, messageCompleted: true);
+        Broke();
+        return attention ?? failure;
     }
 
     private int CheckOrdinal(int ordinal)

@@ -78,6 +78,14 @@ internal sealed class TdsPacketWriter : IDisposable
         return _buffer.AsMemory(0, _end);
     }
 
+    // Ends the message early at the packet framed at packetOffset, which goes out next as its last packet with
+    // EndOfMessage|Ignore: the server drops the whole message (MS-TDS 2.2.3.1.2). A first packet keeps its reset bit.
+    public void EndIgnored(int packetOffset)
+    {
+        byte reset = (byte)(_buffer[packetOffset + 1] & PacketStatus.ResetConnection);
+        _buffer[packetOffset + 1] = (byte)(PacketStatus.EndOfMessage | PacketStatus.Ignore | reset);
+    }
+
     public void Dispose()
     {
         if (_buffer.Length != 0)

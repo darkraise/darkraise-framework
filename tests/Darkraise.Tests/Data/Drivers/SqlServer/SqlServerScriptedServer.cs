@@ -394,6 +394,15 @@ internal sealed class SqlServerScriptedSession : IDisposable
     public Task SendAsync(TdsTokenBuilder tokens, CancellationToken cancellationToken = default) =>
         SendMessageAsync(0x04, tokens.ToArray(), cancellationToken);
 
+    // One tabular-result packet with the given status: 0 leaves the message open, so a response can stop before its end.
+    public async Task SendPacketAsync(byte status, TdsTokenBuilder tokens, CancellationToken cancellationToken = default)
+    {
+        byte[] packet = SqlServerScriptedStream.Packet(0x04, status, tokens.ToArray());
+        packet[6] = ++_packetId;
+        await _stream.WriteAsync(packet, cancellationToken);
+        await _stream.FlushAsync(cancellationToken);
+    }
+
     public async Task SendMessageAsync(byte type, byte[] payload, CancellationToken cancellationToken = default)
     {
         int chunk = PacketSize - 8;
