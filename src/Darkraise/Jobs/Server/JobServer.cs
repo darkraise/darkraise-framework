@@ -223,6 +223,12 @@ public sealed class JobServer : IJobServer
         {
             await StopLoopsAsync();
         }
+        catch
+        {
+            // The reference is dropped below: abandon the old workers' claims while it can still be reached.
+            _abandonCts?.Cancel();
+            throw;
+        }
         finally
         {
             lock (_stateGate)

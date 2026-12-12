@@ -351,6 +351,24 @@ public sealed class JobServerShutdownTests : IDisposable
         await server.StopAsync().WaitAsync(Bound);
     }
 
+    [Fact]
+    public async Task A_stop_that_throws_stops_renewing_the_running_claim()
+    {
+        var server = Server();
+        await server.StartAsync();
+        await _client.EnqueueAsync<IgnoringJob>();
+        await _gates.Started(1).WaitAsync(Bound);
+        await WaitForArmedAsync(1);
+        _logger.ThrowOnce = "Job server stopping...";
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => server.StopAsync().WaitAsync(Bound));
+
+        var waited = Stopwatch.StartNew();
+        while (_clock.Armed > 0 && waited.Elapsed < TimeSpan.FromSeconds(3))
+            await Task.Delay(1);
+        Assert.Equal(0, _clock.Armed);
+    }
+
     private sealed class FailingOnceScopeFactory(IServiceScopeFactory inner) : IServiceScopeFactory
     {
         public const string Message = "The first scope cannot be created.";
