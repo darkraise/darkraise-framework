@@ -51,7 +51,7 @@ public partial class CodeDisplay
         }
 
         EnsureInputLayout();
-        RecomputeMatches();
+        SearchWholeDocument();
         if (_matches.Count > 0)
         {
             _currentMatch = MatchIndexAtOrAfter(_caretLine, _caretCol);
@@ -174,55 +174,59 @@ public partial class CodeDisplay
         return count;
     }
 
+    internal IReadOnlyList<(int Line, int Col, int Length)> MatchesForTest => _matches;
+
+    private void SearchWholeDocument()
+    {
+        _searchPattern = null;
+        if (_searchRegex)
+            try
+            {
+                _searchPattern = new Regex(_searchQuery, _searchCaseSensitive ? RegexOptions.None : RegexOptions.IgnoreCase);
+            }
+            catch (ArgumentException) { }
+
+        _matches.Clear();
+        _matchChanges.Clear();
+        _matchChanges.Add(new TextChange(0, _document.LineCount, _document.LineCount, false));
+        RecomputeMatches();
+    }
+
+    // Applies _matchChanges: drops the matches of the lines each change replaced, moves the ones below it, then searches
+    // the lines the changes left behind, once each.
     private void RecomputeMatches()
     {
         using var pass = PassTimingsForTest?.Measure("SearchMatches");
-        _matches.Clear();
         if (_searchQuery.Length == 0)
         {
+            _matchChanges.Clear();
+            _matches.Clear();
             _currentMatch = -1;
             return;
         }
 
-        PassTimingsForTest?.Visited("SearchMatches", _document.LineCount);
-        if (_searchRegex)
+        List<(int Start, int End)> edited = [];
+        foreach (var change in _matchChanges)
         {
-            Regex rx;
-            try
-            {
-                rx = new Regex(_searchQuery, _searchCaseSensitive ? RegexOptions.None : RegexOptions.IgnoreCase);
-            }
-            catch (ArgumentException)
-            {
-                _currentMatch = -1; // invalid pattern → no matches
-                return;
-            }
-            for (int line = 0; line < _document.LineCount; line++)
-            {
-                string text = _document.GetLine(line);
-                foreach (Match m in rx.Matches(text))
-                    if (m.Length > 0) // skip zero-width matches (avoids overlap / non-advance)
-                        _matches.Add((line, m.Index, m.Length));
-            }
+            int oldEnd = change.StartLine + change.OldLineCount;
+            int delta = change.NewLineCount - change.OldLineCount;
+            int from = FirstMatchInLine(change.StartLine);
+            _matches.RemoveRange(from, FirstMatchInLine(oldEnd) - from);
+            if (delta != 0)
+                for (int i = from; i < _matches.Count; i++)
+                    _matches[i] = _matches[i] with { Line = _matches[i].Line + delta };
+            AddEditedLines(edited, change.StartLine, oldEnd, delta);
         }
-        else
+        _matchChanges.Clear();
+
+        List<(int Line, int Col, int Length)> found = [];
+        foreach (var (start, end) in edited)
         {
-            var comparison = _searchCaseSensitive ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
-            int qlen = _searchQuery.Length;
-            for (int line = 0; line < _document.LineCount; line++)
-            {
-                string text = _document.GetLine(line);
-                int from = 0;
-                while (from <= text.Length - qlen)
-                {
-                    int idx = text.IndexOf(_searchQuery, from, comparison);
-                    if (idx < 0)
-                        break;
-                    if (!_searchWholeWord || IsWholeWord(text, idx, qlen))
-                        _matches.Add((line, idx, qlen));
-                    from = idx + qlen;
-                }
-            }
+            found.Clear();
+            PassTimingsForTest?.Visited("SearchMatches", end - start);
+            for (int line = start; line < end; line++)
+                FindInLine(line, found);
+            _matches.InsertRange(FirstMatchInLine(start), found);
         }
 
         // Re-anchor the active match to the caret when the old index is no longer valid (an edit may
@@ -231,6 +235,52 @@ public partial class CodeDisplay
             _currentMatch = -1;
         else if (_currentMatch < 0 || _currentMatch >= _matches.Count)
             _currentMatch = MatchIndexAtOrAfter(_caretLine, _caretCol);
+    }
+
+    // Adds the lines a change left behind to the sorted, disjoint ranges of the changes before it, all in the
+    // coordinates of the document after the change. Ranges it overlaps or touches become one with it.
+    private static void AddEditedLines(List<(int Start, int End)> edited, int start, int oldEnd, int delta)
+    {
+        int first = 0;
+        while (first < edited.Count && edited[first].End < start)
+            first++;
+        int next = first;
+        for (; next < edited.Count && edited[next].Start <= oldEnd; next++)
+        {
+            start = Math.Min(start, edited[next].Start);
+            oldEnd = Math.Max(oldEnd, edited[next].End);
+        }
+        edited.RemoveRange(first, next - first);
+        for (int i = first; i < edited.Count; i++)
+            edited[i] = (edited[i].Start + delta, edited[i].End + delta);
+        edited.Insert(first, (start, oldEnd + delta));
+    }
+
+    private void FindInLine(int line, List<(int Line, int Col, int Length)> found)
+    {
+        string text = _document.GetLine(line);
+        if (_searchRegex)
+        {
+            if (_searchPattern is null)
+                return;
+            foreach (Match m in _searchPattern.Matches(text))
+                if (m.Length > 0) // skip zero-width matches (avoids overlap / non-advance)
+                    found.Add((line, m.Index, m.Length));
+            return;
+        }
+
+        var comparison = _searchCaseSensitive ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
+        int qlen = _searchQuery.Length;
+        int from = 0;
+        while (from <= text.Length - qlen)
+        {
+            int idx = text.IndexOf(_searchQuery, from, comparison);
+            if (idx < 0)
+                break;
+            if (!_searchWholeWord || IsWholeWord(text, idx, qlen))
+                found.Add((line, idx, qlen));
+            from = idx + qlen;
+        }
     }
 
     private static bool IsWholeWord(string text, int start, int length)

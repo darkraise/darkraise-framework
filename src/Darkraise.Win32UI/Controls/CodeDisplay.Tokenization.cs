@@ -88,7 +88,7 @@ public partial class CodeDisplay
     {
         if (_tokensDirty || change.IsReset || _lineEndStates.Count == 0)
         {
-            ResetBracketDepths();
+            ResetLines(_lineStartDepth, 0);
             _tokensDirty = true;
             FullRetokenize();
             return;
@@ -98,7 +98,6 @@ public partial class CodeDisplay
         int removeCount = Math.Min(change.OldLineCount, _lineTokens.Count - start);
         if (removeCount != change.NewLineCount)
         {
-            ResetBracketDepths();
             SpliceLines(_lineTokens, start, removeCount, change.NewLineCount);
             SpliceLines(_lineEndStates, start, removeCount, change.NewLineCount);
             SpliceLines(_lineCols, start, removeCount, change.NewLineCount);
@@ -110,7 +109,6 @@ public partial class CodeDisplay
         int n = _document.LineCount;
         int previousMax = _maxLineCols;
         bool lostMax = removeCount != change.NewLineCount;
-        _depthStart = Math.Min(_depthStart, start);
         for (int i = start; i < n; i++)
         {
             TokenizerState? prevEnd = i >= firstStable ? _lineEndStates[i] : null;
@@ -120,7 +118,6 @@ public partial class CodeDisplay
             lostMax |= _lineCols[i] == previousMax && cols < previousMax;
             _maxLineCols = Math.Max(_maxLineCols, cols);
             _lineCols[i] = cols;
-            _depthThrough = Math.Max(_depthThrough, i);
             if (i >= firstStable && prevEnd is { } pe && state == pe)
                 break; // carry-state converged — following lines are unaffected
         }

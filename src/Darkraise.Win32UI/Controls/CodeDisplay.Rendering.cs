@@ -71,7 +71,7 @@ public partial class CodeDisplay
 
             bool bracketColors = _bracketColorization && Palette.BracketColors is { Length: > 0 };
             if (bracketColors)
-                EnsureBracketDepths();
+                EnsureBracketDepths(lastLine);
 
             // Host line tints go first, so the current-line band and the selection paint over them.
             if (_lineBackground is { } lineBackground)
@@ -265,34 +265,21 @@ public partial class CodeDisplay
 
     private static bool IsCloseBracket(char c) => c is ')' or ']' or '}';
 
-    private void ResetBracketDepths()
+    // Brings _lineStartDepth up to lastLine, which paint passes as the last line it draws: the depths below it wait until
+    // something reads them.
+    private void EnsureBracketDepths(int lastLine)
     {
-        _depthStart = 0;
-        _depthThrough = int.MaxValue;
-    }
-
-    private void EnsureBracketDepths()
-    {
-        if (_depthThrough < 0)
+        if (_lineStartDepth.Count > lastLine)
             return;
         EnsureTokens();
         using var pass = PassTimingsForTest?.Measure("BracketDepths");
-        int n = _document.LineCount;
-        if (_lineStartDepth.Count != n)
+        if (_lineStartDepth.Count == 0)
+            _lineStartDepth.Add(0);
+        int first = _lineStartDepth.Count - 1;
+        int depth = _lineStartDepth[first];
+        PassTimingsForTest?.Visited("BracketDepths", lastLine - first);
+        for (int line = first; line < lastLine; line++)
         {
-            ResetLines(_lineStartDepth, n);
-            _depthStart = 0;
-        }
-        int depth = _depthStart == 0 ? 0 : _lineStartDepth[_depthStart];
-        for (int line = _depthStart; line < n; line++)
-        {
-            if (line == _lineStartDepth.Count)
-                _lineStartDepth.Add(depth);
-            else if (line > _depthThrough && _lineStartDepth[line] == depth)
-                break;
-            else
-                _lineStartDepth[line] = depth;
-            PassTimingsForTest?.Visited("BracketDepths", 1);
             string s = _document.GetLine(line);
             for (int i = 0; i < s.Length; i++)
             {
@@ -302,9 +289,15 @@ public partial class CodeDisplay
                 else if (IsCloseBracket(c) && IsCodePosition(line, i))
                     depth = Math.Max(0, depth - 1);
             }
+            _lineStartDepth.Add(depth);
         }
-        _depthStart = n;
-        _depthThrough = -1;
+    }
+
+    // A line's own text does not change the depth at its start, so an edit keeps the depths down to its first line.
+    private void DropBracketDepthsBelow(int line)
+    {
+        if (_lineStartDepth.Count > line + 1)
+            _lineStartDepth.RemoveRange(line + 1, _lineStartDepth.Count - line - 1);
     }
 
     // Overdraw each code-position bracket on the line in its nesting-depth colour (matching opener/closer
@@ -365,7 +358,7 @@ public partial class CodeDisplay
     /// <summary>Bracket nesting depth at the start of each line (test hook for colorization).</summary>
     internal IReadOnlyList<int> DebugLineStartDepths()
     {
-        EnsureBracketDepths();
+        EnsureBracketDepths(_document.LineCount - 1);
         return _lineStartDepth;
     }
 
