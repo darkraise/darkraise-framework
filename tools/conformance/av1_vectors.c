@@ -76,6 +76,22 @@
  *                   "out" {"q3" fnv of the padded subsampled luma (chroma_tx's w x h, uint16), "ac" fnv of the average-
  *                   subtracted buffer (int16), "pred" the fnv of the U prediction (uint16) for alpha_q3 -16..16}
  *
+ *   costs           av1_fill_mode_rates (key frame, filter intra on) and av1_fill_coeff_costs over the default CDFs of
+ *                   qindex 10, 40, 100 and 200 (one per coefficient CDF context): "in" {"qindex"}, "out" the ModeCosts
+ *                   tables a key frame reads, each flattened row by row (y_mode over the five kf contexts, tx_size
+ *                   MAX_TX_DEPTH + 1 entries a row) ("partition", "skip_txfm", "y_mode", "uv_mode",
+ *                   "filter_intra_mode", "filter_intra", "cfl", "tx_size", "intra_tx_type", "angle_delta"), "coeff" one
+ *                   object per TX_SIZES entropy context and plane type (as optimize-b's "costs") and "eob" one per eob
+ *                   group (txsize_log2_minus4) and plane type
+ *   dist            on seeded blocks at depths 8, 10 and 12: "op" "pixels" (every block size up to 64x64; "a" is
+ *                   next(max + 1) and "b" centre + next(2 spread + 1) - spread clamped, both h rows at the stride after
+ *                   seed(seed), a then b per sample) -> aom_sse/aom_highbd_sse and aom_variance<W>x<H> (lowbd at 8,
+ *                   highbd_<depth> above) with its sse; "op" "hadamard" (TX_4X4 to TX_32X32, k 0 to 2: range 1 + next(max) below
+ *                   k 2, else max; the residual next(2 range + 1) - range at the stride) -> av1_quick_txfm with use_hadamard, its fnv (int32) and aom_satd, plus at
+ *                   8 bits aom_hadamard_lp_8x8/16x16 ("lp_fnv" int16, "lp_satd"); "op" "block-error" (count
+ *                   coefficients next(2 range + 1) - range, each dequantised value the coefficient plus next(129) - 64)
+ *                   -> av1_block_error (8) or av1_highbd_block_error with ssz
+ *
  * Every encoder is all-intra, one thread, end usage Q, tune=psnr, palette and intra block copy off, as
  * avif_reference drives libaom through libavif. av1_vectors_compressor is the accessor avif_build.py adds to
  * av1_cx_iface.c, because the codec's private context is defined only there.
@@ -97,6 +113,8 @@
 #include "av1/encoder/encodemb.h"
 #include "av1/encoder/encoder.h"
 #include "av1/encoder/encodetxb.h"
+#include "av1/encoder/hybrid_fwd_txfm.h"
+#include "config/aom_dsp_rtcd.h"
 #include "av1/encoder/rd.h"
 #include "av1/encoder/txb_rdopt.h"
 #include "av1/common/quant_common.h"
@@ -1518,6 +1536,201 @@ static void cfl_kernel(void)
     }
 }
 
+/* ---- costs ---- */
+
+static void costs_kernel(void)
+{
+    static const int qindexes[] = { 10, 40, 100, 200 };
+    for (int q = 0; q < 4; ++q) {
+        static AV1_COMMON cm;
+        static SequenceHeader seq;
+        static FRAME_CONTEXT fc;
+        static ModeCosts mode;
+        static CoeffCosts coeff;
+        memset(&cm, 0, sizeof(cm));
+        memset(&seq, 0, sizeof(seq));
+        memset(&fc, 0, sizeof(fc));
+        memset(&mode, 0, sizeof(mode));
+        memset(&coeff, 0, sizeof(coeff));
+        seq.enable_filter_intra = 1;
+        cm.seq_params = &seq;
+        cm.fc = &fc;
+        cm.current_frame.frame_type = KEY_FRAME;
+        cm.quant_params.base_qindex = qindexes[q];
+        av1_init_mode_probs(&fc);
+        av1_default_coef_probs(&cm);
+        av1_fill_mode_rates(&cm, &mode, &fc);
+        av1_fill_coeff_costs(&coeff, &fc, 3);
+        printf("%s\n{\"in\": {\"qindex\": %d}, \"out\": {", q ? "," : "", qindexes[q]);
+        print_ints("partition", &mode.partition_cost[0][0], PARTITION_CONTEXTS * EXT_PARTITION_TYPES);
+        printf(", ");
+        print_ints("skip_txfm", &mode.skip_txfm_cost[0][0], SKIP_CONTEXTS * 2);
+        printf(", ");
+        {
+            static int y_mode[KF_MODE_CONTEXTS * KF_MODE_CONTEXTS * INTRA_MODES];
+            for (int a = 0; a < KF_MODE_CONTEXTS; ++a)
+                for (int l = 0; l < KF_MODE_CONTEXTS; ++l)
+                    memcpy(&y_mode[(a * KF_MODE_CONTEXTS + l) * INTRA_MODES], mode.y_mode_costs[a][l],
+                           sizeof(int) * INTRA_MODES);
+            print_ints("y_mode", y_mode, KF_MODE_CONTEXTS * KF_MODE_CONTEXTS * INTRA_MODES);
+        }
+        printf(", ");
+        print_ints("uv_mode", &mode.intra_uv_mode_cost[0][0][0], CFL_ALLOWED_TYPES * INTRA_MODES * UV_INTRA_MODES);
+        printf(", ");
+        print_ints("filter_intra_mode", mode.filter_intra_mode_cost, FILTER_INTRA_MODES);
+        printf(", ");
+        print_ints("filter_intra", &mode.filter_intra_cost[0][0], BLOCK_SIZES_ALL * 2);
+        printf(", ");
+        print_ints("cfl", &mode.cfl_cost[0][0][0], CFL_JOINT_SIGNS * CFL_PRED_PLANES * CFL_ALPHABET_SIZE);
+        printf(", ");
+        {
+            static int tx_size[MAX_TX_CATS * TX_SIZE_CONTEXTS * (MAX_TX_DEPTH + 1)];
+            for (int c = 0; c < MAX_TX_CATS; ++c)
+                for (int x = 0; x < TX_SIZE_CONTEXTS; ++x)
+                    memcpy(&tx_size[(c * TX_SIZE_CONTEXTS + x) * (MAX_TX_DEPTH + 1)], mode.tx_size_cost[c][x],
+                           sizeof(int) * (MAX_TX_DEPTH + 1));
+            print_ints("tx_size", tx_size, MAX_TX_CATS * TX_SIZE_CONTEXTS * (MAX_TX_DEPTH + 1));
+        }
+        printf(", ");
+        print_ints("intra_tx_type", &mode.intra_tx_type_costs[0][0][0][0],
+                   EXT_TX_SETS_INTRA * EXT_TX_SIZES * INTRA_MODES * TX_TYPES);
+        printf(", ");
+        print_ints("angle_delta", &mode.angle_delta_cost[0][0], DIRECTIONAL_MODES * (2 * MAX_ANGLE_DELTA + 1));
+        printf(", \"coeff\": [");
+        for (int t = 0; t < TX_SIZES; ++t) {
+            for (int p = 0; p < PLANE_TYPES; ++p) {
+                const LV_MAP_COEFF_COST * c = &coeff.coeff_costs[t][p];
+                printf("%s{", t || p ? ", " : "");
+                print_ints("txb_skip", &c->txb_skip_cost[0][0], TXB_SKIP_CONTEXTS * 2);
+                printf(", ");
+                print_ints("base_eob", &c->base_eob_cost[0][0], SIG_COEF_CONTEXTS_EOB * 3);
+                printf(", ");
+                print_ints("base", &c->base_cost[0][0], SIG_COEF_CONTEXTS * 8);
+                printf(", ");
+                print_ints("eob_extra", &c->eob_extra_cost[0][0], EOB_COEF_CONTEXTS * 2);
+                printf(", ");
+                print_ints("dc_sign", &c->dc_sign_cost[0][0], DC_SIGN_CONTEXTS * 2);
+                printf(", ");
+                print_ints("lps", &c->lps_cost[0][0], LEVEL_CONTEXTS * (COEFF_BASE_RANGE + 1 + COEFF_BASE_RANGE + 1));
+                printf("}");
+            }
+        }
+        printf("], \"eob\": [");
+        for (int e = 0; e < 7; ++e) {
+            for (int p = 0; p < PLANE_TYPES; ++p) {
+                printf("%s{", e || p ? ", " : "");
+                print_ints("eob", &coeff.eob_costs[e][p].eob_cost[0][0], 2 * 11);
+                printf("}");
+            }
+        }
+        printf("]}}");
+    }
+}
+
+/* ---- dist ---- */
+
+typedef unsigned int (*variance_fn)(const uint8_t *, int, const uint8_t *, int, unsigned int *);
+
+#define DIST_SIZES(X)                                                                                                    \
+    X(4, 4) X(4, 8) X(8, 4) X(8, 8) X(8, 16) X(16, 8) X(16, 16) X(16, 32) X(32, 16) X(32, 32) X(32, 64) X(64, 32)      \
+    X(64, 64) X(4, 16) X(16, 4) X(8, 32) X(32, 8) X(16, 64) X(64, 16)
+
+static const struct {
+    int w, h;
+    variance_fn lowbd, hbd10, hbd12;
+} dist_sizes[] = {
+#define DIST_ROW(W, H) { W, H, aom_variance##W##x##H##_c, aom_highbd_10_variance##W##x##H##_c,                          \
+                         aom_highbd_12_variance##W##x##H##_c },
+    DIST_SIZES(DIST_ROW)
+#undef DIST_ROW
+};
+
+static void dist_kernel(void)
+{
+    static uint16_t a16[64 * 72], b16[64 * 72];
+    static uint8_t a8[64 * 72], b8[64 * 72];
+    static int16_t diff[32 * 40];
+    static tran_low_t coeff[1024], dqcoeff[1024];
+    static int16_t lp[256];
+    int index = 0;
+    for (int depth = 8; depth <= 12; depth += 2) {
+        const int maximum = (1 << depth) - 1;
+        for (size_t s = 0; s < sizeof(dist_sizes) / sizeof(dist_sizes[0]); ++s) {
+            const int w = dist_sizes[s].w, h = dist_sizes[s].h, stride = 72;
+            for (int k = 0; k < 2; ++k, ++index) {
+                const uint64_t case_seed = 110000 + (uint64_t)index;
+                seed(case_seed);
+                const int spread = k == 0 ? maximum : 1 + (int)next(64);
+                const int centre = (int)next((uint32_t)maximum + 1);
+                for (int i = 0; i < h * stride; ++i) {
+                    a16[i] = (uint16_t)next((uint32_t)maximum + 1);
+                    int v = centre + (int)next((uint32_t)(2 * spread + 1)) - spread;
+                    b16[i] = (uint16_t)(v < 0 ? 0 : v > maximum ? maximum : v);
+                    a8[i] = (uint8_t)a16[i];
+                    b8[i] = (uint8_t)b16[i];
+                }
+                unsigned int sse = 0, variance;
+                int64_t sse64;
+                if (depth == 8) {
+                    variance = dist_sizes[s].lowbd(a8, stride, b8, stride, &sse);
+                    sse64 = aom_sse_c(a8, stride, b8, stride, w, h);
+                } else {
+                    variance = (depth == 10 ? dist_sizes[s].hbd10 : dist_sizes[s].hbd12)(
+                        CONVERT_TO_BYTEPTR(a16), stride, CONVERT_TO_BYTEPTR(b16), stride, &sse);
+                    sse64 = aom_highbd_sse_c(CONVERT_TO_BYTEPTR(a16), stride, CONVERT_TO_BYTEPTR(b16), stride, w, h);
+                }
+                printf("%s\n{\"in\": {\"op\": \"pixels\", \"seed\": %" PRIu64 ", \"depth\": %d, \"w\": %d, \"h\": %d, "
+                       "\"stride\": %d, \"spread\": %d, \"centre\": %d}, \"out\": {\"sse\": %" PRId64
+                       ", \"variance\": %u, \"variance_sse\": %u}}",
+                       index ? "," : "", case_seed, depth, w, h, stride, spread, centre, sse64, variance, sse);
+            }
+        }
+        for (int t = 0; t <= TX_32X32; ++t) {
+            const int n = tx_size_wide[t], stride = n + 5;
+            for (int k = 0; k < 3; ++k, ++index) {
+                const uint64_t case_seed = 120000 + (uint64_t)index;
+                seed(case_seed);
+                const int range = k == 2 ? maximum : 1 + (int)next((uint32_t)maximum);
+                for (int i = 0; i < n * stride; ++i) diff[i] = (int16_t)((int)next((uint32_t)(2 * range + 1)) - range);
+                BitDepthInfo bd_info = { depth, depth > 8 };
+                av1_quick_txfm(1, (TX_SIZE)t, bd_info, diff, stride, coeff);
+                uint64_t hash = 0xcbf29ce484222325ull;
+                for (int i = 0; i < n * n; ++i) hash = fnv_bytes(hash, (uint32_t)coeff[i], 4);
+                printf(",\n{\"in\": {\"op\": \"hadamard\", \"seed\": %" PRIu64 ", \"depth\": %d, \"size\": %d, "
+                       "\"stride\": %d, \"k\": %d, \"range\": %d}, \"out\": {\"fnv\": \"%016" PRIx64 "\", \"satd\": %d",
+                       case_seed, depth, t, stride, k, range, hash, aom_satd_c(coeff, n * n));
+                if (depth == 8 && (t == TX_8X8 || t == TX_16X16)) {
+                    if (t == TX_8X8) {
+                        aom_hadamard_lp_8x8_c(diff, stride, lp);
+                    } else {
+                        aom_hadamard_lp_16x16_c(diff, stride, lp);
+                    }
+                    uint64_t lp_hash = 0xcbf29ce484222325ull;
+                    for (int i = 0; i < n * n; ++i) lp_hash = fnv_bytes(lp_hash, (uint16_t)lp[i], 2);
+                    printf(", \"lp_fnv\": \"%016" PRIx64 "\", \"lp_satd\": %d", lp_hash, aom_satd_lp_c(lp, n * n));
+                }
+                printf("}}");
+            }
+        }
+        for (int k = 0; k < 6; ++k, ++index) {
+            const uint64_t case_seed = 130000 + (uint64_t)index;
+            seed(case_seed);
+            const int count = 16 << (2 * (k % 3));
+            const int range = 1 << (depth + 6 - (int)next(6));
+            for (int i = 0; i < count; ++i) {
+                coeff[i] = (int)next((uint32_t)(2 * range + 1)) - range;
+                dqcoeff[i] = coeff[i] + (int)next(129) - 64;
+            }
+            int64_t ssz = 0;
+            const int64_t error = depth == 8 ? av1_block_error_c(coeff, dqcoeff, count, &ssz)
+                                             : av1_highbd_block_error_c(coeff, dqcoeff, count, &ssz, depth);
+            printf(",\n{\"in\": {\"op\": \"block-error\", \"seed\": %" PRIu64 ", \"depth\": %d, \"count\": %d, "
+                   "\"range\": %d}, \"out\": {\"error\": %" PRId64 ", \"ssz\": %" PRId64 "}}",
+                   case_seed, depth, count, range, error, ssz);
+        }
+    }
+}
+
 int main(int argc, char ** argv)
 {
     static const struct {
@@ -1527,7 +1740,8 @@ int main(int argc, char ** argv)
                     { "txb", txb }, { "rgb2yuv", rgb2yuv }, { "rd-math", rd_math },
                     { "scan", scan_kernel }, { "fwd-txfm", fwd_txfm }, { "inv-txfm", inv_txfm },
                     { "quant", quant }, { "optimize-b", optimize_b },
-                    { "intra-pred", intra_pred }, { "intra-edge", intra_edge }, { "cfl", cfl_kernel } };
+                    { "intra-pred", intra_pred }, { "intra-edge", intra_edge }, { "cfl", cfl_kernel },
+                    { "costs", costs_kernel }, { "dist", dist_kernel } };
     for (size_t i = 0; argc == 2 && i < sizeof(kernels) / sizeof(kernels[0]); ++i) {
         if (strcmp(argv[1], kernels[i].name) == 0) {
             int version = aom_codec_version();
@@ -1538,6 +1752,6 @@ int main(int argc, char ** argv)
             return 0;
         }
     }
-    fprintf(stderr, "usage: av1_vectors entenc|obu-header|speed-features|txb|rgb2yuv|rd-math|scan|fwd-txfm|inv-txfm|quant|optimize-b|intra-pred|intra-edge|cfl\n");
+    fprintf(stderr, "usage: av1_vectors entenc|obu-header|speed-features|txb|rgb2yuv|rd-math|scan|fwd-txfm|inv-txfm|quant|optimize-b|intra-pred|intra-edge|cfl|costs|dist\n");
     return 2;
 }
