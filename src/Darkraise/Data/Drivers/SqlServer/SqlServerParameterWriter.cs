@@ -3,22 +3,52 @@ using Darkraise.Data.Drivers.SqlServer.Protocol;
 
 namespace Darkraise.Data.Drivers.SqlServer;
 
-// The SQL Server type a parameter is declared and sent as.
+// The SQL Server type a parameter is declared and sent as (spec §3.6).
 [Experimental("DRDATA001")]
 internal enum ParameterType : byte
 {
+    Bit,
+    SmallInt,
     Int,
     BigInt,
+    Real,
+    Float,
+    Decimal,
     NVarChar,
     NVarCharMax,
+    VarBinary,
+    VarBinaryMax,
+    UniqueIdentifier,
+    Date,
+    Time,
+    DateTime2,
+    DateTimeOffset,
 }
 
-// One parameter as added: its type, and its value held as added (an integer, or the string itself).
+// One parameter as added, its value held as added: an integer (also a date's day number, a time's or a date and time's
+// ticks, UTC for a datetimeoffset), a floating-point number, a decimal, a string, bytes or a Guid.
 [Experimental("DRDATA001")]
-internal readonly record struct ParameterSlot(ParameterType Type, long Integer, string? Text, bool IsNull);
+internal readonly record struct ParameterSlot(ParameterType Type, bool IsNull)
+{
+    public long Integer { get; init; }
+
+    public double Real { get; init; }
+
+    public decimal Decimal { get; init; }
+
+    public string? Text { get; init; }
+
+    public byte[]? Bytes { get; init; }
+
+    public Guid Guid { get; init; }
+
+    // A datetimeoffset's offset in minutes.
+    public short OffsetMinutes { get; init; }
+}
 
 // Collects a command's parameters, positional @p0, @p1, … in the order they were added (decision 7), for the request
-// writer to declare and send. Values are kept as added and encoded only when the request is written.
+// writer to declare and send. Values are kept as added and encoded only when the request is written; a value SQL
+// Server cannot hold is refused here, before any write.
 [Experimental("DRDATA001")]
 internal sealed class SqlServerParameterWriter : ParameterWriter
 {
@@ -29,64 +59,113 @@ internal sealed class SqlServerParameterWriter : ParameterWriter
 
     internal ReadOnlySpan<ParameterSlot> Slots => _slots.AsSpan(0, _count);
 
-    public override void Add(int value) => Append(new ParameterSlot(ParameterType.Int, value, null, IsNull: false));
+    public override void Add(bool value) => Append(new ParameterSlot(ParameterType.Bit, false) { Integer = value ? 1 : 0 });
 
-    public override void Add(long value) => Append(new ParameterSlot(ParameterType.BigInt, value, null, IsNull: false));
+    public override void Add(short value) => Append(new ParameterSlot(ParameterType.SmallInt, false) { Integer = value });
+
+    public override void Add(int value) => Append(new ParameterSlot(ParameterType.Int, false) { Integer = value });
+
+    public override void Add(long value) => Append(new ParameterSlot(ParameterType.BigInt, false) { Integer = value });
+
+    public override void Add(float value) => Append(new ParameterSlot(ParameterType.Real, false) { Real = value });
+
+    public override void Add(double value) => Append(new ParameterSlot(ParameterType.Float, false) { Real = value });
+
+    // decimal(29, s), s the value's own scale.
+    public override void Add(decimal value) => Append(new ParameterSlot(ParameterType.Decimal, false) { Decimal = value });
 
     // nvarchar(4000), or nvarchar(max) above 4,000 characters.
     public override void Add(string value)
     {
         ArgumentNullException.ThrowIfNull(value);
         ParameterType type = value.Length > RequestWriter.MaxInlineChars ? ParameterType.NVarCharMax : ParameterType.NVarChar;
-        Append(new ParameterSlot(type, 0, value, IsNull: false));
+        Append(new ParameterSlot(type, false) { Text = value });
     }
 
-    public override void AddNull(ScalarKind kind)
+    // varbinary(8000), or varbinary(max) above 8,000 bytes.
+    public override void Add(byte[] value)
     {
-        ParameterType type = kind switch
-        {
-            ScalarKind.Int32 => ParameterType.Int,
-            ScalarKind.Int64 => ParameterType.BigInt,
-            ScalarKind.String => ParameterType.NVarChar,
-            _ => throw Unsupported(kind.ToString()),
-        };
-        Append(new ParameterSlot(type, 0, null, IsNull: true));
+        ArgumentNullException.ThrowIfNull(value);
+        ParameterType type = value.Length > RequestWriter.MaxInlineBytes ? ParameterType.VarBinaryMax : ParameterType.VarBinary;
+        Append(new ParameterSlot(type, false) { Bytes = value });
     }
+
+    public override void Add(Guid value) => Append(new ParameterSlot(ParameterType.UniqueIdentifier, false) { Guid = value });
+
+    public override void Add(DateOnly value) =>
+        Append(new ParameterSlot(ParameterType.Date, false) { Integer = value.DayNumber });
+
+    public override void Add(TimeOnly value) => Append(new ParameterSlot(ParameterType.Time, false) { Integer = value.Ticks });
+
+    // time(7), EF Core's mapping: only a time of day fits.
+    public override void Add(TimeSpan value)
+    {
+        if (value < TimeSpan.Zero || value.Ticks >= TimeSpan.TicksPerDay)
+        {
+            throw new ArgumentException(
+                "SQL Server sends a TimeSpan as time(7), which holds only values from 00:00:00 up to, but not including, one day.",
+                nameof(value)
+            );
+        }
+
+        Append(new ParameterSlot(ParameterType.Time, false) { Integer = value.Ticks });
+    }
+
+    // datetime2(7) holding the wall clock: a Local value would be stored without the offset that gives it meaning.
+    public override void Add(DateTime value)
+    {
+        if (value.Kind == DateTimeKind.Local)
+        {
+            throw new ArgumentException(
+                "SQL Server's datetime2 holds no time zone, so a DateTime of DateTimeKind.Local is refused; convert it to Utc or Unspecified, or send a DateTimeOffset.",
+                nameof(value)
+            );
+        }
+
+        Append(new ParameterSlot(ParameterType.DateTime2, false) { Integer = value.Ticks });
+    }
+
+    public override void Add(DateTimeOffset value) =>
+        Append(
+            new ParameterSlot(ParameterType.DateTimeOffset, false)
+            {
+                Integer = value.UtcTicks,
+                OffsetMinutes = (short)(value.Offset.Ticks / TimeSpan.TicksPerMinute),
+            }
+        );
+
+    public override void AddNull(ScalarKind kind) =>
+        Append(
+            new ParameterSlot(
+                kind switch
+                {
+                    ScalarKind.Boolean => ParameterType.Bit,
+                    ScalarKind.Int16 => ParameterType.SmallInt,
+                    ScalarKind.Int32 => ParameterType.Int,
+                    ScalarKind.Int64 => ParameterType.BigInt,
+                    ScalarKind.Single => ParameterType.Real,
+                    ScalarKind.Double => ParameterType.Float,
+                    ScalarKind.Decimal => ParameterType.Decimal,
+                    ScalarKind.String => ParameterType.NVarChar,
+                    ScalarKind.Bytes => ParameterType.VarBinary,
+                    ScalarKind.Guid => ParameterType.UniqueIdentifier,
+                    ScalarKind.DateOnly => ParameterType.Date,
+                    ScalarKind.TimeOnly or ScalarKind.TimeSpan => ParameterType.Time,
+                    ScalarKind.DateTime => ParameterType.DateTime2,
+                    ScalarKind.DateTimeOffset => ParameterType.DateTimeOffset,
+                    _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "The value is not a ScalarKind."),
+                },
+                true
+            )
+        );
 
     // Declared nvarchar(4000): no single type converts implicitly to more column types (spec §3.6).
-    public override void AddNull() => Append(new ParameterSlot(ParameterType.NVarChar, 0, null, IsNull: true));
+    public override void AddNull() => Append(new ParameterSlot(ParameterType.NVarChar, true));
 
     public override void AddArray<T>(ReadOnlySpan<T> values) =>
         throw new NotSupportedException(
             "SQL Server has no array type, and the SQL Server driver does not send table-valued parameters, the type an array would need."
         );
-
-    public override void Add(bool value) => throw Unsupported(nameof(Boolean));
-
-    public override void Add(short value) => throw Unsupported(nameof(Int16));
-
-    public override void Add(float value) => throw Unsupported(nameof(Single));
-
-    public override void Add(double value) => throw Unsupported(nameof(Double));
-
-    public override void Add(decimal value) => throw Unsupported(nameof(Decimal));
-
-    public override void Add(byte[] value) => throw Unsupported("Bytes");
-
-    public override void Add(Guid value) => throw Unsupported(nameof(Guid));
-
-    public override void Add(DateOnly value) => throw Unsupported(nameof(DateOnly));
-
-    public override void Add(TimeOnly value) => throw Unsupported(nameof(TimeOnly));
-
-    public override void Add(DateTime value) => throw Unsupported(nameof(DateTime));
-
-    public override void Add(DateTimeOffset value) => throw Unsupported(nameof(DateTimeOffset));
-
-    public override void Add(TimeSpan value) => throw Unsupported(nameof(TimeSpan));
-
-    private static NotSupportedException Unsupported(string kind) =>
-        new($"The SQL Server driver does not send a {kind} parameter.");
 
     private void Append(in ParameterSlot slot)
     {

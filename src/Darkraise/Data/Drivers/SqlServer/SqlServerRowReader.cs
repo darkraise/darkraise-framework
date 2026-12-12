@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.Text;
 using Darkraise.Data.Drivers.SqlServer.Protocol;
 using Darkraise.Data.Drivers.SqlServer.Types;
@@ -185,40 +186,166 @@ internal sealed class SqlServerRowReader : RowReader
     public override string GetString(int ordinal)
     {
         ReadOnlySpan<byte> data = Value(ordinal, nameof(GetString));
-        if (!Codecs.IsUtf16Text(_columns[ordinal]))
+        ColumnMetadata column = _columns[ordinal];
+        if (Codecs.IsUtf16Text(column))
+        {
+            return Codecs.TryReadUtf16(data, out string? value) ? value : throw Malformed(ordinal, data.Length, "UTF-16 text");
+        }
+
+        if (!Codecs.IsAnsiText(column))
         {
             throw Mismatch(ordinal, nameof(GetString));
         }
 
-        return Codecs.TryReadUtf16(data, out string? value)
-            ? value
-            : throw new DatabaseProtocolException(
-                $"Column {ColumnName(ordinal)} ({Codecs.Describe(_columns[ordinal])}) holds {data.Length} bytes, which is not UTF-16 text."
+        Collation collation = column.Collation ?? default;
+        Encoding encoding =
+            Collations.Encoding(collation)
+            ?? throw new InvalidCastException(
+                $"Column {ColumnName(ordinal)} ({Codecs.Describe(column)}) has collation {Describe(collation)}, whose code page the driver does not decode."
             );
+        try
+        {
+            return encoding.GetString(data);
+        }
+        catch (DecoderFallbackException)
+        {
+            throw new InvalidCastException(
+                $"Column {ColumnName(ordinal)} ({Codecs.Describe(column)}) holds bytes that are not valid in the code page of its collation {Describe(collation)}."
+            );
+        }
     }
 
-    public override bool GetBoolean(int ordinal) => throw Mismatch(CheckOrdinal(ordinal), nameof(GetBoolean));
+    public override bool GetBoolean(int ordinal)
+    {
+        ReadOnlySpan<byte> data = Value(ordinal, nameof(GetBoolean));
+        if (!Codecs.IsBit(_columns[ordinal]))
+        {
+            throw Mismatch(ordinal, nameof(GetBoolean));
+        }
 
-    public override float GetSingle(int ordinal) => throw Mismatch(CheckOrdinal(ordinal), nameof(GetSingle));
+        return data.Length == 1 ? data[0] != 0 : throw Malformed(ordinal, data.Length, "a bit");
+    }
 
-    public override double GetDouble(int ordinal) => throw Mismatch(CheckOrdinal(ordinal), nameof(GetDouble));
+    public override float GetSingle(int ordinal)
+    {
+        ReadOnlySpan<byte> data = Value(ordinal, nameof(GetSingle));
+        if (Codecs.FloatWidth(_columns[ordinal]) != 4)
+        {
+            throw Mismatch(ordinal, nameof(GetSingle));
+        }
 
-    public override decimal GetDecimal(int ordinal) => throw Mismatch(CheckOrdinal(ordinal), nameof(GetDecimal));
+        return Codecs.TryReadSingle(data, out float value) ? value : throw Malformed(ordinal, data.Length, "a real");
+    }
 
-    public override byte[] GetBytes(int ordinal) => throw Mismatch(CheckOrdinal(ordinal), nameof(GetBytes));
+    public override double GetDouble(int ordinal)
+    {
+        ReadOnlySpan<byte> data = Value(ordinal, nameof(GetDouble));
+        int width = Codecs.FloatWidth(_columns[ordinal]);
+        if (width == 0)
+        {
+            throw Mismatch(ordinal, nameof(GetDouble));
+        }
 
-    public override Guid GetGuid(int ordinal) => throw Mismatch(CheckOrdinal(ordinal), nameof(GetGuid));
+        return data.Length == width && Codecs.TryReadDouble(data, out double value)
+            ? value
+            : throw Malformed(ordinal, data.Length, "a float");
+    }
 
-    public override DateOnly GetDateOnly(int ordinal) => throw Mismatch(CheckOrdinal(ordinal), nameof(GetDateOnly));
+    public override decimal GetDecimal(int ordinal)
+    {
+        ReadOnlySpan<byte> data = Value(ordinal, nameof(GetDecimal));
+        ColumnMetadata column = _columns[ordinal];
+        if (Codecs.IsMoney(column))
+        {
+            return Codecs.TryReadMoney(data, out decimal money) ? money : throw Malformed(ordinal, data.Length, "a money value");
+        }
 
-    public override TimeOnly GetTimeOnly(int ordinal) => throw Mismatch(CheckOrdinal(ordinal), nameof(GetTimeOnly));
+        if (!Codecs.IsDecimal(column))
+        {
+            throw Mismatch(ordinal, nameof(GetDecimal));
+        }
 
-    public override DateTime GetDateTime(int ordinal) => throw Mismatch(CheckOrdinal(ordinal), nameof(GetDateTime));
+        return Codecs.TryReadDecimal(data, column.Scale, out decimal value) switch
+        {
+            Codecs.DecimalRead.Ok => value,
+            Codecs.DecimalRead.OutOfRange => throw new InvalidCastException(
+                $"Column {ColumnName(ordinal)} ({Codecs.Describe(column)}) holds a value with more digits than System.Decimal holds; it is not rounded."
+            ),
+            _ => throw Malformed(ordinal, data.Length, "a decimal"),
+        };
+    }
 
-    public override DateTimeOffset GetDateTimeOffset(int ordinal) =>
-        throw Mismatch(CheckOrdinal(ordinal), nameof(GetDateTimeOffset));
+    public override byte[] GetBytes(int ordinal)
+    {
+        ReadOnlySpan<byte> data = Value(ordinal, nameof(GetBytes));
+        return Codecs.IsBinary(_columns[ordinal]) ? data.ToArray() : throw Mismatch(ordinal, nameof(GetBytes));
+    }
 
-    public override TimeSpan GetTimeSpan(int ordinal) => throw Mismatch(CheckOrdinal(ordinal), nameof(GetTimeSpan));
+    public override Guid GetGuid(int ordinal)
+    {
+        ReadOnlySpan<byte> data = Value(ordinal, nameof(GetGuid));
+        if (_columns[ordinal].Type != ColumnMetadata.Guid)
+        {
+            throw Mismatch(ordinal, nameof(GetGuid));
+        }
+
+        return data.Length == 16 ? new Guid(data) : throw Malformed(ordinal, data.Length, "a uniqueidentifier");
+    }
+
+    public override DateOnly GetDateOnly(int ordinal)
+    {
+        ReadOnlySpan<byte> data = Value(ordinal, nameof(GetDateOnly));
+        if (_columns[ordinal].Type != ColumnMetadata.DateN)
+        {
+            throw Mismatch(ordinal, nameof(GetDateOnly));
+        }
+
+        return Codecs.TryReadDate(data, out DateOnly value) ? value : throw Malformed(ordinal, data.Length, "a date");
+    }
+
+    public override TimeOnly GetTimeOnly(int ordinal) => new(Time(ordinal, nameof(GetTimeOnly)));
+
+    public override TimeSpan GetTimeSpan(int ordinal) => new(Time(ordinal, nameof(GetTimeSpan)));
+
+    // Unspecified: SQL Server stores a wall clock (spec §3.6).
+    public override DateTime GetDateTime(int ordinal)
+    {
+        ReadOnlySpan<byte> data = Value(ordinal, nameof(GetDateTime));
+        ColumnMetadata column = _columns[ordinal];
+        bool read;
+        DateTime value;
+        switch (column.Type)
+        {
+            case ColumnMetadata.DateTime2N:
+                read = Codecs.TryReadDateTime2(data, column.Scale, out value);
+                break;
+            case ColumnMetadata.DateN:
+                read = Codecs.TryReadDate(data, out DateOnly date);
+                value = date.ToDateTime(TimeOnly.MinValue, DateTimeKind.Unspecified);
+                break;
+            case ColumnMetadata.DateTime or ColumnMetadata.DateTim4 or ColumnMetadata.DateTimN:
+                read = Codecs.TryReadLegacyDateTime(data, out value);
+                break;
+            default:
+                throw Mismatch(ordinal, nameof(GetDateTime));
+        }
+
+        return read ? value : throw Malformed(ordinal, data.Length, "a date and time");
+    }
+
+    public override DateTimeOffset GetDateTimeOffset(int ordinal)
+    {
+        ReadOnlySpan<byte> data = Value(ordinal, nameof(GetDateTimeOffset));
+        ColumnMetadata column = _columns[ordinal];
+        if (column.Type != ColumnMetadata.DateTimeOffsetN)
+        {
+            throw Mismatch(ordinal, nameof(GetDateTimeOffset));
+        }
+
+        return Codecs.TryReadDateTimeOffset(data, column.Scale, out DateTimeOffset value)
+            ? value
+            : throw Malformed(ordinal, data.Length, "a datetimeoffset");
+    }
 
     // Reads what remains of the response, so the connection is idle for its next request. An error read here belongs
     // to a result the caller abandoned and is not rethrown; a read that fails otherwise has broken the connection.
@@ -405,6 +532,24 @@ internal sealed class SqlServerRowReader : RowReader
                 $"Column {ColumnName(ordinal)} ({Codecs.Describe(_columns[ordinal])}) holds {data.Length} bytes; it has {columnWidth}."
             );
     }
+
+    private long Time(int ordinal, string getter)
+    {
+        ReadOnlySpan<byte> data = Value(ordinal, getter);
+        ColumnMetadata column = _columns[ordinal];
+        if (column.Type != ColumnMetadata.TimeN)
+        {
+            throw Mismatch(ordinal, getter);
+        }
+
+        return Codecs.TryReadTime(data, column.Scale, out long ticks) ? ticks : throw Malformed(ordinal, data.Length, "a time");
+    }
+
+    private DatabaseProtocolException Malformed(int ordinal, int length, string what) =>
+        new($"Column {ColumnName(ordinal)} ({Codecs.Describe(_columns[ordinal])}) holds {length} bytes, which is not {what}.");
+
+    private static string Describe(Collation collation) =>
+        string.Create(CultureInfo.InvariantCulture, $"LCID {collation.Lcid}, sort id {collation.SortId}");
 
     private InvalidCastException Mismatch(int ordinal, string getter) =>
         new(

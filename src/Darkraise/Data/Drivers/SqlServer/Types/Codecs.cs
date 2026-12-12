@@ -61,6 +61,272 @@ internal static class Codecs
         return true;
     }
 
+    // The most a System.Decimal's 96-bit integer holds.
+    private static readonly UInt128 MaxDecimalMagnitude = ((UInt128)1 << 96) - 1;
+
+    // DateTime ticks of 1900-01-01, the epoch of datetime and smalldatetime.
+    private static readonly long SqlEpochTicks = new DateTime(1900, 1, 1).Ticks;
+
+    public static bool IsBit(ColumnMetadata column) => column.Type is ColumnMetadata.Bit or ColumnMetadata.BitN;
+
+    // 4 for real, 8 for float, 0 for any other type.
+    public static int FloatWidth(ColumnMetadata column) =>
+        column.Type switch
+        {
+            ColumnMetadata.Flt4 => 4,
+            ColumnMetadata.Flt8 => 8,
+            ColumnMetadata.FltN when column.Length is 4 or 8 => column.Length,
+            _ => 0,
+        };
+
+    public static bool IsDecimal(ColumnMetadata column) =>
+        column.Type is ColumnMetadata.Decimal or ColumnMetadata.DecimalN or ColumnMetadata.Numeric or ColumnMetadata.NumericN;
+
+    public static bool IsMoney(ColumnMetadata column) =>
+        column.Type is ColumnMetadata.Money or ColumnMetadata.Money4 or ColumnMetadata.MoneyN;
+
+    public static bool IsAnsiText(ColumnMetadata column) =>
+        column.Type is ColumnMetadata.BigVarChar or ColumnMetadata.VarChar or ColumnMetadata.BigChar or ColumnMetadata.Char;
+
+    public static bool IsBinary(ColumnMetadata column) =>
+        column.Type
+            is ColumnMetadata.BigVarBinary
+                or ColumnMetadata.VarBinary
+                or ColumnMetadata.BigBinary
+                or ColumnMetadata.Binary;
+
+    public static bool IsDateTimeFamily(ColumnMetadata column) =>
+        column.Type
+            is ColumnMetadata.DateTime2N
+                or ColumnMetadata.DateTime
+                or ColumnMetadata.DateTim4
+                or ColumnMetadata.DateTimN
+                or ColumnMetadata.DateN;
+
+    public static bool TryReadSingle(ReadOnlySpan<byte> data, out float value)
+    {
+        value = data.Length == 4 ? BinaryPrimitives.ReadSingleLittleEndian(data) : 0;
+        return data.Length == 4;
+    }
+
+    // A float, or a real widened.
+    public static bool TryReadDouble(ReadOnlySpan<byte> data, out double value)
+    {
+        switch (data.Length)
+        {
+            case 4:
+                value = BinaryPrimitives.ReadSingleLittleEndian(data);
+                return true;
+            case 8:
+                value = BinaryPrimitives.ReadDoubleLittleEndian(data);
+                return true;
+            default:
+                value = 0;
+                return false;
+        }
+    }
+
+    public enum DecimalRead
+    {
+        Ok,
+        Malformed,
+        OutOfRange,
+    }
+
+    // A decimal or numeric value: a sign byte (1 positive), then a little-endian magnitude of 4, 8, 12 or 16 bytes.
+    // Trailing zeros are dropped only while the value does not fit System.Decimal; it is never rounded.
+    public static DecimalRead TryReadDecimal(ReadOnlySpan<byte> data, byte scale, out decimal value)
+    {
+        value = 0;
+        if (data.Length is not (5 or 9 or 13 or 17) || data[0] > 1 || scale > 38)
+        {
+            return DecimalRead.Malformed;
+        }
+
+        Span<byte> bytes = stackalloc byte[16];
+        bytes.Clear();
+        data[1..].CopyTo(bytes);
+        UInt128 magnitude = new(
+            BinaryPrimitives.ReadUInt64LittleEndian(bytes[8..]),
+            BinaryPrimitives.ReadUInt64LittleEndian(bytes)
+        );
+        int digitsAfterPoint = scale;
+        while ((digitsAfterPoint > 28 || magnitude > MaxDecimalMagnitude) && digitsAfterPoint > 0 && magnitude % 10 == 0)
+        {
+            magnitude /= 10;
+            digitsAfterPoint--;
+        }
+
+        if (digitsAfterPoint > 28 || magnitude > MaxDecimalMagnitude)
+        {
+            return DecimalRead.OutOfRange;
+        }
+
+        ulong low = (ulong)magnitude;
+        value = new decimal((int)low, (int)(low >> 32), (int)(ulong)(magnitude >> 64), data[0] == 0, (byte)digitsAfterPoint);
+        return DecimalRead.Ok;
+    }
+
+    // money: the high then the low 32 bits of a count of ten-thousandths; smallmoney: a 32-bit count.
+    public static bool TryReadMoney(ReadOnlySpan<byte> data, out decimal value)
+    {
+        switch (data.Length)
+        {
+            case 4:
+                value = BinaryPrimitives.ReadInt32LittleEndian(data) / 10_000m;
+                return true;
+            case 8:
+                long units =
+                    ((long)BinaryPrimitives.ReadInt32LittleEndian(data) << 32)
+                    | BinaryPrimitives.ReadUInt32LittleEndian(data[4..]);
+                value = units / 10_000m;
+                return true;
+            default:
+                value = 0;
+                return false;
+        }
+    }
+
+    // Days since 0001-01-01 in 3 little-endian bytes.
+    public static bool TryReadDate(ReadOnlySpan<byte> data, out DateOnly value)
+    {
+        value = default;
+        if (data.Length != 3)
+        {
+            return false;
+        }
+
+        int days = data[0] | (data[1] << 8) | (data[2] << 16);
+        if (days > DateOnly.MaxValue.DayNumber)
+        {
+            return false;
+        }
+
+        value = DateOnly.FromDayNumber(days);
+        return true;
+    }
+
+    // The byte width of a time value at a scale: 3 for 0 to 2, 4 for 3 and 4, 5 for 5 to 7.
+    public static int TimeWidth(byte scale) =>
+        scale switch
+        {
+            <= 2 => 3,
+            <= 4 => 4,
+            _ => 5,
+        };
+
+    // A count of 10^-scale seconds since midnight, as ticks; false past the end of the day.
+    public static bool TryReadTime(ReadOnlySpan<byte> data, byte scale, out long ticks)
+    {
+        ticks = 0;
+        if (scale > 7 || data.Length != TimeWidth(scale))
+        {
+            return false;
+        }
+
+        long units = 0;
+        for (int i = data.Length - 1; i >= 0; i--)
+        {
+            units = (units << 8) | data[i];
+        }
+
+        for (int i = scale; i < 7; i++)
+        {
+            units *= 10;
+        }
+
+        ticks = units;
+        return ticks < TimeSpan.TicksPerDay;
+    }
+
+    // datetime2: a time at the column's scale, then a date.
+    public static bool TryReadDateTime2(ReadOnlySpan<byte> data, byte scale, out DateTime value)
+    {
+        value = default;
+        int width = TimeWidth(scale);
+        if (
+            data.Length != width + 3
+            || !TryReadTime(data[..width], scale, out long ticks)
+            || !TryReadDate(data[width..], out DateOnly date)
+        )
+        {
+            return false;
+        }
+
+        value = new DateTime(date.DayNumber * TimeSpan.TicksPerDay + ticks, DateTimeKind.Unspecified);
+        return true;
+    }
+
+    // datetimeoffset: the UTC time and date of a datetime2, then the offset in minutes.
+    public static bool TryReadDateTimeOffset(ReadOnlySpan<byte> data, byte scale, out DateTimeOffset value)
+    {
+        value = default;
+        int width = TimeWidth(scale);
+        if (data.Length != width + 5 || !TryReadDateTime2(data[..(width + 3)], scale, out DateTime utc))
+        {
+            return false;
+        }
+
+        short minutes = BinaryPrimitives.ReadInt16LittleEndian(data[(width + 3)..]);
+        if (minutes is < -840 or > 840)
+        {
+            return false;
+        }
+
+        TimeSpan offset = TimeSpan.FromMinutes(minutes);
+        long local = utc.Ticks + offset.Ticks;
+        if (local < DateTime.MinValue.Ticks || local > DateTime.MaxValue.Ticks)
+        {
+            return false;
+        }
+
+        value = new DateTimeOffset(local, offset);
+        return true;
+    }
+
+    // datetime: signed days since 1900-01-01 and three-hundredths of a second, rounded to milliseconds as SQL Server
+    // converts; smalldatetime: unsigned days and minutes.
+    public static bool TryReadLegacyDateTime(ReadOnlySpan<byte> data, out DateTime value)
+    {
+        value = default;
+        long ticks;
+        if (data.Length == 8)
+        {
+            int days = BinaryPrimitives.ReadInt32LittleEndian(data);
+            uint time = BinaryPrimitives.ReadUInt32LittleEndian(data[4..]);
+            if (time > 25_919_999)
+            {
+                return false;
+            }
+
+            long milliseconds = ((long)time * 20 + 3) / 6;
+            ticks = SqlEpochTicks + days * TimeSpan.TicksPerDay + milliseconds * TimeSpan.TicksPerMillisecond;
+        }
+        else if (data.Length == 4)
+        {
+            ushort days = BinaryPrimitives.ReadUInt16LittleEndian(data);
+            ushort minutes = BinaryPrimitives.ReadUInt16LittleEndian(data[2..]);
+            if (minutes >= 1440)
+            {
+                return false;
+            }
+
+            ticks = SqlEpochTicks + days * TimeSpan.TicksPerDay + minutes * TimeSpan.TicksPerMinute;
+        }
+        else
+        {
+            return false;
+        }
+
+        if (ticks < DateTime.MinValue.Ticks || ticks > DateTime.MaxValue.Ticks)
+        {
+            return false;
+        }
+
+        value = new DateTime(ticks, DateTimeKind.Unspecified);
+        return true;
+    }
+
     // The column's type as SQL Server writes it, such as int, nvarchar(50) or varbinary(max).
     public static string Describe(ColumnMetadata column) =>
         column.Type switch

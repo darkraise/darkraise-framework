@@ -21,14 +21,19 @@ internal static class RequestWriter
     public const int AllHeadersLength = 22;
 
     private const byte ExecuteSql = 10;
-    private const ushort MaxInlineBytes = 2 * MaxInlineChars;
+
+    // The most bytes an nvarchar(4000) or a varbinary(8000) holds; longer bytes go as varbinary(max).
+    public const ushort MaxInlineBytes = 2 * MaxInlineChars;
     private const ushort PlpLength = 0xFFFF;
     private const byte NullLength = 0;
     private const ushort NullInlineLength = 0xFFFF;
-    private const string IntName = "int";
-    private const string BigIntName = "bigint";
-    private const string NVarCharName = "nvarchar(4000)";
-    private const string NVarCharMaxName = "nvarchar(max)";
+
+    // decimal(29, s): 29 digits is the most System.Decimal holds; its value takes a sign byte and 16 bytes.
+    private const byte DecimalPrecision = 29;
+    private const byte DecimalLength = 17;
+    private const byte TimeScale = 7;
+
+    private static readonly string[] DecimalNames = CreateDecimalNames();
 
     public static void WriteSqlBatch(TdsPacketWriter writer, long transactionDescriptor, string sql, bool resetConnection = false)
     {
@@ -80,7 +85,7 @@ internal static class RequestWriter
 
             WriteParameterName(writer, i, lengthPrefix: false);
             WriteChars(writer, " ");
-            WriteChars(writer, TypeName(slots[i].Type));
+            WriteChars(writer, TypeName(slots[i]));
         }
 
         if (plp)
@@ -113,21 +118,44 @@ internal static class RequestWriter
         writer.Write(headers);
     }
 
-    private static string TypeName(ParameterType type) =>
-        type switch
+    private static string TypeName(in ParameterSlot slot) =>
+        slot.Type switch
         {
-            ParameterType.Int => IntName,
-            ParameterType.BigInt => BigIntName,
-            ParameterType.NVarChar => NVarCharName,
-            _ => NVarCharMaxName,
+            ParameterType.Bit => "bit",
+            ParameterType.SmallInt => "smallint",
+            ParameterType.Int => "int",
+            ParameterType.BigInt => "bigint",
+            ParameterType.Real => "real",
+            ParameterType.Float => "float",
+            ParameterType.Decimal => DecimalNames[slot.Decimal.Scale],
+            ParameterType.NVarChar => "nvarchar(4000)",
+            ParameterType.NVarCharMax => "nvarchar(max)",
+            ParameterType.VarBinary => "varbinary(8000)",
+            ParameterType.VarBinaryMax => "varbinary(max)",
+            ParameterType.UniqueIdentifier => "uniqueidentifier",
+            ParameterType.Date => "date",
+            ParameterType.Time => "time(7)",
+            ParameterType.DateTime2 => "datetime2(7)",
+            _ => "datetimeoffset(7)",
         };
+
+    private static string[] CreateDecimalNames()
+    {
+        var names = new string[29];
+        for (int scale = 0; scale < names.Length; scale++)
+        {
+            names[scale] = string.Create(CultureInfo.InvariantCulture, $"decimal(29,{scale})");
+        }
+
+        return names;
+    }
 
     private static int DeclarationLength(ReadOnlySpan<ParameterSlot> slots)
     {
         int length = Math.Max(slots.Length - 1, 0);
         for (int i = 0; i < slots.Length; i++)
         {
-            length += 2 + Digits(i) + 1 + TypeName(slots[i].Type).Length;
+            length += 2 + Digits(i) + 1 + TypeName(slots[i]).Length;
         }
 
         return length;
@@ -221,40 +249,189 @@ internal static class RequestWriter
         writer.Write(terminator);
     }
 
+    // The parameter's TYPE_INFO, then its value (MS-TDS 2.2.6.6): fixed-length types as their nullable form with a
+    // 1-byte length (0 for NULL), text and bytes with a 2-byte length (0xFFFF for NULL) or as PLP.
     private static void WriteValue(TdsPacketWriter writer, Collation? collation, in ParameterSlot slot)
     {
+        Span<byte> buffer = stackalloc byte[24];
         switch (slot.Type)
         {
+            case ParameterType.Bit:
+                WriteFixed(writer, buffer, ColumnMetadata.BitN, 1, slot.IsNull, slot.Integer);
+                return;
+            case ParameterType.SmallInt:
+                WriteFixed(writer, buffer, ColumnMetadata.IntN, 2, slot.IsNull, slot.Integer);
+                return;
             case ParameterType.Int:
+                WriteFixed(writer, buffer, ColumnMetadata.IntN, 4, slot.IsNull, slot.Integer);
+                return;
             case ParameterType.BigInt:
-                byte size = slot.Type == ParameterType.Int ? (byte)4 : (byte)8;
-                Span<byte> integer = stackalloc byte[11];
-                integer[0] = ColumnMetadata.IntN;
-                integer[1] = size;
-                if (slot.IsNull)
+                WriteFixed(writer, buffer, ColumnMetadata.IntN, 8, slot.IsNull, slot.Integer);
+                return;
+            case ParameterType.Real:
+                WriteFixed(writer, buffer, ColumnMetadata.FltN, 4, slot.IsNull, BitConverter.SingleToInt32Bits((float)slot.Real));
+                return;
+            case ParameterType.Float:
+                WriteFixed(writer, buffer, ColumnMetadata.FltN, 8, slot.IsNull, BitConverter.DoubleToInt64Bits(slot.Real));
+                return;
+            case ParameterType.Decimal:
+                WriteDecimal(writer, buffer, slot);
+                return;
+            case ParameterType.UniqueIdentifier:
+                buffer[0] = ColumnMetadata.Guid;
+                buffer[1] = 16;
+                buffer[2] = slot.IsNull ? NullLength : (byte)16;
+                if (!slot.IsNull)
                 {
-                    integer[2] = NullLength;
-                    writer.Write(integer[..3]);
-                    return;
+                    slot.Guid.TryWriteBytes(buffer[3..]);
                 }
 
-                integer[2] = size;
-                BinaryPrimitives.WriteInt64LittleEndian(integer[3..], slot.Integer);
-                writer.Write(integer[..(3 + size)]);
+                writer.Write(buffer[..(slot.IsNull ? 3 : 19)]);
+                return;
+            case ParameterType.Date:
+                buffer[0] = ColumnMetadata.DateN;
+                buffer[1] = slot.IsNull ? NullLength : (byte)3;
+                WriteDate(buffer[2..], slot.Integer);
+                writer.Write(buffer[..(slot.IsNull ? 2 : 5)]);
+                return;
+            case ParameterType.Time:
+            case ParameterType.DateTime2:
+            case ParameterType.DateTimeOffset:
+                WriteTimeFamily(writer, buffer, slot);
+                return;
+            case ParameterType.VarBinary:
+            case ParameterType.VarBinaryMax:
+                WriteBinary(writer, buffer, slot);
                 return;
             default:
                 if (slot.IsNull)
                 {
                     WriteNVarCharType(writer, collation, plp: false);
-                    Span<byte> nullLength = stackalloc byte[2];
-                    BinaryPrimitives.WriteUInt16LittleEndian(nullLength, NullInlineLength);
-                    writer.Write(nullLength);
+                    BinaryPrimitives.WriteUInt16LittleEndian(buffer, NullInlineLength);
+                    writer.Write(buffer[..2]);
                     return;
                 }
 
                 WriteText(writer, collation, slot.Text!);
                 return;
         }
+    }
+
+    // A nullable fixed-length type of `size` bytes: its type and size, then the length and the little-endian value.
+    private static void WriteFixed(TdsPacketWriter writer, Span<byte> buffer, byte type, byte size, bool isNull, long value)
+    {
+        buffer[0] = type;
+        buffer[1] = size;
+        if (isNull)
+        {
+            buffer[2] = NullLength;
+            writer.Write(buffer[..3]);
+            return;
+        }
+
+        buffer[2] = size;
+        BinaryPrimitives.WriteInt64LittleEndian(buffer[3..], value);
+        writer.Write(buffer[..(3 + size)]);
+    }
+
+    private static void WriteDecimal(TdsPacketWriter writer, Span<byte> buffer, in ParameterSlot slot)
+    {
+        buffer[0] = ColumnMetadata.DecimalN;
+        buffer[1] = DecimalLength;
+        buffer[2] = DecimalPrecision;
+        buffer[3] = slot.Decimal.Scale;
+        if (slot.IsNull)
+        {
+            buffer[4] = NullLength;
+            writer.Write(buffer[..5]);
+            return;
+        }
+
+        Span<int> bits = stackalloc int[4];
+        decimal.GetBits(slot.Decimal, bits);
+        buffer[4] = DecimalLength;
+        buffer[5] = slot.Decimal < 0 ? (byte)0 : (byte)1;
+        BinaryPrimitives.WriteInt32LittleEndian(buffer[6..], bits[0]);
+        BinaryPrimitives.WriteInt32LittleEndian(buffer[10..], bits[1]);
+        BinaryPrimitives.WriteInt32LittleEndian(buffer[14..], bits[2]);
+        BinaryPrimitives.WriteInt32LittleEndian(buffer[18..], 0);
+        writer.Write(buffer[..22]);
+    }
+
+    // time(7), datetime2(7) and datetimeoffset(7): a 5-byte count of 100 ns since midnight, then a 3-byte day number,
+    // then the offset in minutes; a datetimeoffset's time and date are UTC.
+    private static void WriteTimeFamily(TdsPacketWriter writer, Span<byte> buffer, in ParameterSlot slot)
+    {
+        (byte type, byte length) = slot.Type switch
+        {
+            ParameterType.Time => (ColumnMetadata.TimeN, (byte)5),
+            ParameterType.DateTime2 => (ColumnMetadata.DateTime2N, (byte)8),
+            _ => (ColumnMetadata.DateTimeOffsetN, (byte)10),
+        };
+        buffer[0] = type;
+        buffer[1] = TimeScale;
+        if (slot.IsNull)
+        {
+            buffer[2] = NullLength;
+            writer.Write(buffer[..3]);
+            return;
+        }
+
+        buffer[2] = length;
+        long ticks = slot.Integer;
+        long time = ticks % TimeSpan.TicksPerDay;
+        for (int i = 0; i < 5; i++)
+        {
+            buffer[3 + i] = (byte)(time >> (8 * i));
+        }
+
+        if (slot.Type != ParameterType.Time)
+        {
+            WriteDate(buffer[8..], ticks / TimeSpan.TicksPerDay);
+        }
+
+        if (slot.Type == ParameterType.DateTimeOffset)
+        {
+            BinaryPrimitives.WriteInt16LittleEndian(buffer[11..], slot.OffsetMinutes);
+        }
+
+        writer.Write(buffer[..(3 + length)]);
+    }
+
+    private static void WriteDate(Span<byte> destination, long dayNumber)
+    {
+        destination[0] = (byte)dayNumber;
+        destination[1] = (byte)(dayNumber >> 8);
+        destination[2] = (byte)(dayNumber >> 16);
+    }
+
+    // varbinary(8000) with a 2-byte length, or varbinary(max) as PLP: the total, one chunk and the terminator.
+    private static void WriteBinary(TdsPacketWriter writer, Span<byte> buffer, in ParameterSlot slot)
+    {
+        bool plp = slot.Type == ParameterType.VarBinaryMax;
+        buffer[0] = ColumnMetadata.BigVarBinary;
+        BinaryPrimitives.WriteUInt16LittleEndian(buffer[1..], plp ? PlpLength : MaxInlineBytes);
+        if (slot.IsNull)
+        {
+            BinaryPrimitives.WriteUInt16LittleEndian(buffer[3..], NullInlineLength);
+            writer.Write(buffer[..5]);
+            return;
+        }
+
+        byte[] bytes = slot.Bytes!;
+        if (!plp)
+        {
+            BinaryPrimitives.WriteUInt16LittleEndian(buffer[3..], (ushort)bytes.Length);
+            writer.Write(buffer[..5]);
+            writer.Write(bytes);
+            return;
+        }
+
+        BinaryPrimitives.WriteUInt64LittleEndian(buffer[3..], (ulong)bytes.Length);
+        BinaryPrimitives.WriteUInt32LittleEndian(buffer[11..], (uint)bytes.Length);
+        writer.Write(buffer[..15]);
+        writer.Write(bytes);
+        WritePlpTerminator(writer);
     }
 
     // UTF-16LE, TDS's byte order: the characters' own bytes on a little-endian machine.
