@@ -118,6 +118,113 @@ public static class GitDiff
         return files;
     }
 
+    // One page of a commit's patch. Name in changes the files not returned yet, from GitCommitDetails, and read pages until
+    // Complete; null reads the whole commit up to the budget. Every page holds a file or is complete. A change git prints
+    // nothing for (whitespace only, with IgnoreWhitespace) is in no page.
+    public static Task<DiffPage> ReadCommitPageAsync(
+        GitRunner runner,
+        RepositoryLayout layout,
+        CommitInfo commit,
+        DiffOptions options,
+        DiffPageBudget budget,
+        IReadOnlyList<FileChange>? changes,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ArgumentNullException.ThrowIfNull(runner);
+        ArgumentNullException.ThrowIfNull(layout);
+        ArgumentNullException.ThrowIfNull(commit);
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(budget);
+
+        return ReadPageAsync(runner, layout, CommitRange(commit), options, budget, changes, cancellationToken);
+    }
+
+    // ReadCommitPageAsync between two revisions.
+    public static Task<DiffPage> ReadRangePageAsync(
+        GitRunner runner,
+        RepositoryLayout layout,
+        string fromRevision,
+        string toRevision,
+        DiffOptions options,
+        DiffPageBudget budget,
+        IReadOnlyList<FileChange>? changes,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ArgumentNullException.ThrowIfNull(runner);
+        ArgumentNullException.ThrowIfNull(layout);
+        ArgumentNullException.ThrowIfNull(fromRevision);
+        ArgumentNullException.ThrowIfNull(toRevision);
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(budget);
+
+        string[] range = ["--end-of-options", fromRevision, toRevision];
+        return ReadPageAsync(runner, layout, range, options, budget, changes, cancellationToken);
+    }
+
+    private static async Task<DiffPage> ReadPageAsync(
+        GitRunner runner,
+        RepositoryLayout layout,
+        IReadOnlyList<string> range,
+        DiffOptions options,
+        DiffPageBudget budget,
+        IReadOnlyList<FileChange>? changes,
+        CancellationToken cancellationToken
+    )
+    {
+        string[] patch = PatchArguments(options);
+        var (runs, allPlanned) = changes is null
+            ? ([new DiffRun(false, [], [])], true)
+            : DiffPageRuns.Plan(changes, [.. patch, "--no-renames", .. range]);
+        var tally = new DiffPageTally(budget);
+        var files = new List<FileDiff>();
+        string? stop = null;
+        try
+        {
+            var stopped = false;
+            foreach (var run in runs)
+            {
+                var reader = new UnifiedDiffReader(options, tally, TextDecoding.DefaultFallbackCodePage);
+                string[] renames = run.NoRenames ? ["--no-renames"] : [];
+                var result = await runner
+                    .RunStreamingAsync(
+                        new GitInvocation(layout.CommandDirectory, [.. patch, .. renames, .. range, "--", .. run.Pathspecs]),
+                        chunk => reader.Write(chunk.Span),
+                        cancellationToken
+                    )
+                    .ConfigureAwait(false);
+                PatchRunForTest.Value?.Invoke(result);
+                if (!result.Success)
+                    throw new GitCommandException(result);
+                files.AddRange(reader.Complete());
+                stopped = reader.PageStopped;
+                if (stopped)
+                    break;
+            }
+            var complete = !stopped && allPlanned;
+            stop = complete ? "complete" : "budget";
+            return new DiffPage(files, complete);
+        }
+        catch (OperationCanceledException)
+        {
+            stop = "cancelled";
+            files.Clear();
+            throw;
+        }
+        finally
+        {
+            // A failed run returns no page, and its own completion reports the failure.
+            if (stop is not null)
+                GitTrace.Information(
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"diff page: requested {(changes is null ? "all" : changes.Count)} files, returned {files.Count}, kept {tally.KeptLines} lines and {tally.KeptBytes} bytes, stop {stop}"
+                    )
+                );
+        }
+    }
+
     // Unstaged: index against work tree (diff-files). Staged: HEAD, or the empty tree on an unborn branch, against
     // the index (diff-index --cached), with rename detection. Both are plumbing, so the user's diff.* settings do not
     // change the patch. Null for a path without changes and for a conflicted path.
