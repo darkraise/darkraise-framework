@@ -329,6 +329,39 @@ public sealed class TokenReaderTests
         Assert.DoesNotContain(requested, length => length > cap);
     }
 
+    // A long text-pointer field is copied out in slices: neither the packet buffer nor the side buffer is ever asked
+    // for more than MaxRowBytes, whether the field comes first or follows a PLP field that spilled the row.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_long_field_rents_at_most_MaxRowBytes(bool afterSpill)
+    {
+        const int cap = 100_000;
+        ColumnSpec image = new("i", T.Image, Length: int.MaxValue);
+        ColumnSpec plp = new("p", T.BigVarBinary, Length: 0xFFFF);
+        byte[] head = [1, 2, 3, 4];
+        byte[] value = [.. Enumerable.Range(0, cap - head.Length).Select(i => (byte)(i * 7))];
+        TdsTokenBuilder tokens = afterSpill
+            ? new TdsTokenBuilder().ColMetadata(plp, image).Row(TdsTokenBuilder.Plp(head), value).Done(0, 0)
+            : new TdsTokenBuilder().ColMetadata(new ColumnSpec("a", T.Int4), image).Row(head, value).Done(0, 0);
+        TokenReader reader = Reader(tokens, new DatabaseLimits { MaxRowBytes = cap });
+        var requested = new List<long>();
+        DatabaseBuffers.RequestedForTests = requested.Add;
+        try
+        {
+            Assert.Equal(TokenType.ColMetadata, await reader.NextTokenAsync());
+            Assert.True(await reader.NextRowAsync());
+            Assert.True(reader.Field(0).SequenceEqual(head));
+            Assert.True(reader.Field(1).SequenceEqual(value));
+        }
+        finally
+        {
+            DatabaseBuffers.RequestedForTests = null;
+        }
+
+        Assert.DoesNotContain(requested, length => length > cap);
+    }
+
     [Fact]
     public async Task Largest_sspi_token_reads_and_unknown_tokens_fail()
     {
