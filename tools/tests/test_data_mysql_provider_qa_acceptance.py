@@ -12,6 +12,9 @@ import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 BASE = "03df0f17738d3bfb8ab950d000d521a4e103b673"
+# The MySQL provider epic's head (the second parent of its merge, 4ddef35a2): A31 judges that epic's own Jobs changes,
+# and later epics change src/Darkraise/Jobs freely (owner 2026-12-12).
+EPIC_HEAD = "40bf5e98953d541100cff3f98b7ccd6c397f9bd9"
 MAP_CHECK = os.path.join(ROOT, "tools", "data", "map_check.py")
 
 
@@ -179,7 +182,7 @@ class JobStore(unittest.TestCase):
 
     def test_A31_the_store_changes_are_confined_to_error_code_checks_and_the_readme(self):
         diff = subprocess.run(
-            ["git", "diff", "-U0", BASE, "HEAD", "--", "src/Darkraise/Jobs"],
+            ["git", "diff", "-U0", BASE, EPIC_HEAD, "--", "src/Darkraise/Jobs"],
             cwd=ROOT,
             capture_output=True,
             text=True,
