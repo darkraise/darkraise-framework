@@ -13,6 +13,11 @@ public sealed class TlsTests
     private const ushort Tls12 = 0x0303;
     private const ushort Tls13 = 0x0304;
 
+    // .NET's TLS stack on macOS may not offer TLS 1.3, so there the Strict cases accept 1.2.
+    private static readonly bool Tls13Available = !OperatingSystem.IsMacOS();
+
+    private static readonly SslProtocols StrictNegotiates = Tls13Available ? SslProtocols.Tls13 : SslProtocols.Tls12;
+
     [Theory]
     [InlineData((byte)EncryptionOption.Off)]
     [InlineData((byte)EncryptionOption.NotSupported)]
@@ -167,7 +172,7 @@ public sealed class TlsTests
             await server.WhenScriptsCompleteAsync();
             SqlServerScriptedSession scripted = server.Sessions[0];
             Assert.Equal(SqlServerScriptedSession.Tds80, scripted.ApplicationProtocol);
-            Assert.Equal(SslProtocols.Tls13, scripted.TlsProtocol);
+            Assert.Equal(StrictNegotiates, scripted.TlsProtocol);
             Assert.Equal(PacketType.PreLogin, scripted.Received[0].Type);
             Assert.Equal((byte)EncryptionOption.Off, EncryptionOffer(scripted.Received[0].Payload.Span));
             Assert.Equal(0x08000000u, BinaryPrimitives.ReadUInt32LittleEndian(scripted.Login.Span[4..]));
@@ -212,8 +217,16 @@ public sealed class TlsTests
         Assert.Contains(Tls13, widened.SupportedVersions);
 
         ClientHello strict = await StrictClientHelloAsync();
-        Assert.Contains(Tls12, strict.SupportedVersions);
-        Assert.Contains(Tls13, strict.SupportedVersions);
+        if (Tls13Available)
+        {
+            Assert.Contains(Tls12, strict.SupportedVersions);
+            Assert.Contains(Tls13, strict.SupportedVersions);
+        }
+        else
+        {
+            Assert.Equal(Tls12, strict.LegacyVersion);
+        }
+
         Assert.Equal(["tds/8.0"], strict.ApplicationProtocols);
     }
 
