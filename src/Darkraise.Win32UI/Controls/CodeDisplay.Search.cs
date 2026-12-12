@@ -176,6 +176,7 @@ public partial class CodeDisplay
 
     private void RecomputeMatches()
     {
+        using var pass = PassTimingsForTest?.Measure("SearchMatches");
         _matches.Clear();
         if (_searchQuery.Length == 0)
         {
@@ -183,6 +184,7 @@ public partial class CodeDisplay
             return;
         }
 
+        PassTimingsForTest?.Visited("SearchMatches", _document.LineCount);
         if (_searchRegex)
         {
             Regex rx;
@@ -425,7 +427,7 @@ public partial class CodeDisplay
     {
         EnsureTokens(); // the backward scan is token-aware (skips brackets in strings/comments)
         // Treat the caret as the (not-yet-typed) closer position and scan back for its opener.
-        if (!TryMatchBracket((_caretLine, _caretCol), closer, out var openPos))
+        if (!MatchBracket((_caretLine, _caretCol), closer, out var openPos))
             return false;
         string openerLine = _document.GetLine(openPos.Line);
         string targetIndent = openerLine[..LeadingWhitespace(openerLine)];

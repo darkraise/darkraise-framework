@@ -181,6 +181,8 @@ public partial class CodeDisplay
 
     private void RecomputeMaxCols()
     {
+        using var pass = PassTimingsForTest?.Measure("MaxCols");
+        PassTimingsForTest?.Visited("MaxCols", _lineCols.Count);
         int max = 1;
         for (int i = 0; i < _lineCols.Count; i++)
             if (_lineCols[i] > max)

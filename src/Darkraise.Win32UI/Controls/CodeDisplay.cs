@@ -1103,7 +1103,10 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
             RecomputeMatches();
 
         if (!HasExplicitWidth || !HasExplicitHeight)
+        {
+            using var pass = PassTimingsForTest?.Measure("HostLayout");
             RequestHostLayout();
+        }
         Invalidate();
         // During an edit the caret hasn't moved yet; the terminal MoveCaret / ReselectBlock / Undo
         // raises StateChanged once, after all state is consistent. Only the external-replacement
@@ -1240,6 +1243,9 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
         DismissSignature();
         DismissHover();
     }
+
+    /// <summary>Records what each whole-document pass costs; null, the default, records nothing.</summary>
+    internal CodePassTimings? PassTimingsForTest { get; set; }
 
     internal bool IsScrollAnimatingForTest => _vScroller.IsAnimating || _hScroller.IsAnimating;
 

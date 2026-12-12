@@ -119,8 +119,11 @@ public partial class CodeDisplay
 
     // The end line of the indentation-based foldable region starting at `start` — the last non-blank line
     // more indented than `start`. Returns `start` itself when the line isn't a foldable header.
-    private int FoldableRegionEnd(int start)
+    private int FoldableRegionEnd(int start) => FoldableRegionEnd(start, out _);
+
+    private int FoldableRegionEnd(int start, out int visited)
     {
+        visited = 1;
         int n = _document.LineCount;
         if ((uint)start >= (uint)n)
             return start;
@@ -131,6 +134,7 @@ public partial class CodeDisplay
         int end = start;
         for (int i = start + 1; i < n; i++)
         {
+            visited++;
             string t = _document.GetLine(i);
             if (IsLeadingWhitespaceOnly(t, t.Length))
                 continue; // blank lines stay with the region only if a deeper line follows
@@ -225,7 +229,9 @@ public partial class CodeDisplay
         EnsureCodeLenses(); // may flag _visibleDirty when the set of reserved annotation rows changed
         if (!_visibleDirty)
             return;
+        using var pass = PassTimingsForTest?.Measure("VisibleRows");
         int n = _document.LineCount;
+        PassTimingsForTest?.Visited("VisibleRows", n);
         // Wrapped rows can legitimately outnumber lines by a large factor.
         int capacity = _wordWrap ? Math.Max(n, _visibleLines.Count) : n;
         ResetLines(_visibleLines, capacity);

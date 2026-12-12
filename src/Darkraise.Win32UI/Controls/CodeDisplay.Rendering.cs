@@ -205,7 +205,7 @@ public partial class CodeDisplay
                 {
                     PaintGutterMarker(ctx, marker, _gutterMarkers!(line));
                 }
-                else if (IsFoldable(line))
+                else if (PaintsFoldChevron(line))
                 {
                     const int chev = 14;
                     float fx = contentArea.X + _gutterW - GutterRightPad + (GutterRightPad - chev) / 2f;
@@ -251,6 +251,14 @@ public partial class CodeDisplay
             PaintBreadcrumbs(ctx, contentArea);
     }
 
+    private bool PaintsFoldChevron(int line)
+    {
+        using var pass = PassTimingsForTest?.Measure("FoldTest");
+        int end = FoldableRegionEnd(line, out int visited);
+        PassTimingsForTest?.Visited("FoldTest", visited);
+        return end > line;
+    }
+
     // ── Bracket-pair colorization ──
 
     private static bool IsOpenBracket(char c) => c is '(' or '[' or '{';
@@ -268,6 +276,7 @@ public partial class CodeDisplay
         if (_depthThrough < 0)
             return;
         EnsureTokens();
+        using var pass = PassTimingsForTest?.Measure("BracketDepths");
         int n = _document.LineCount;
         if (_lineStartDepth.Count != n)
         {
@@ -283,6 +292,7 @@ public partial class CodeDisplay
                 break;
             else
                 _lineStartDepth[line] = depth;
+            PassTimingsForTest?.Visited("BracketDepths", 1);
             string s = _document.GetLine(line);
             for (int i = 0; i < s.Length; i++)
             {
@@ -798,6 +808,7 @@ public partial class CodeDisplay
 
     private void ComputeOccurrences(int first, int last)
     {
+        using var pass = PassTimingsForTest?.Measure("Occurrences");
         _occurrences.Clear();
         if (_occurrenceRepeats == false)
             return;
@@ -832,6 +843,7 @@ public partial class CodeDisplay
         bool Scan(int line, bool collect)
         {
             OccurrenceLinesScannedForTest++;
+            PassTimingsForTest?.Visited("Occurrences", 1);
             string s = _document.GetLine(line);
             int from = 0;
             while (from <= s.Length - text.Length)
@@ -963,6 +975,7 @@ public partial class CodeDisplay
     /// </summary>
     private bool TryGetBracketMatch(out (int Line, int Col) a, out (int Line, int Col) b)
     {
+        using var pass = PassTimingsForTest?.Measure("BracketMatch");
         a = default;
         b = default;
         string line = _document.GetLine(_caretLine);
@@ -970,19 +983,27 @@ public partial class CodeDisplay
         if (_caretCol > 0 && IsBracketChar(line[_caretCol - 1]) && IsCodePosition(_caretLine, _caretCol - 1))
         {
             a = (_caretLine, _caretCol - 1);
-            return TryMatchBracket(a, line[_caretCol - 1], out b);
+            return MatchBracket(a, line[_caretCol - 1], out b);
         }
         if (_caretCol < line.Length && IsBracketChar(line[_caretCol]) && IsCodePosition(_caretLine, _caretCol))
         {
             a = (_caretLine, _caretCol);
-            return TryMatchBracket(a, line[_caretCol], out b);
+            return MatchBracket(a, line[_caretCol], out b);
         }
         return false;
     }
 
-    private bool TryMatchBracket((int Line, int Col) start, char bracket, out (int Line, int Col) match)
+    private bool MatchBracket((int Line, int Col) start, char bracket, out (int Line, int Col) match)
+    {
+        bool found = TryMatchBracket(start, bracket, out match, out int visited);
+        PassTimingsForTest?.Visited("BracketMatch", visited);
+        return found;
+    }
+
+    private bool TryMatchBracket((int Line, int Col) start, char bracket, out (int Line, int Col) match, out int visited)
     {
         match = default;
+        visited = 0;
         (char open, char close, int dir) = bracket switch
         {
             '(' => ('(', ')', 1),
@@ -1002,6 +1023,7 @@ public partial class CodeDisplay
             int limit = Math.Min(_document.LineCount, start.Line + BracketScanMaxLines);
             for (int ln = start.Line; ln < limit; ln++)
             {
+                visited++;
                 string s = _document.GetLine(ln);
                 for (int c = ln == start.Line ? start.Col + 1 : 0; c < s.Length; c++)
                 {
@@ -1023,6 +1045,7 @@ public partial class CodeDisplay
             int limit = Math.Max(-1, start.Line - BracketScanMaxLines);
             for (int ln = start.Line; ln > limit; ln--)
             {
+                visited++;
                 string s = _document.GetLine(ln);
                 for (int c = ln == start.Line ? start.Col - 1 : s.Length - 1; c >= 0; c--)
                 {
