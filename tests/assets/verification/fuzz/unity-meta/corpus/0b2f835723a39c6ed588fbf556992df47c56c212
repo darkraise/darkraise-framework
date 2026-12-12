@@ -1,0 +1,14 @@
+fileFo0000
+Material:
+  serializedVersion  m_Name: crate
+ LMA- _EMISSION
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs:
+    - _Baseguid: Map:
+        m_Texture: {fileID: 2800000, guid: bb000000000000000000000000000001, |ype: 3}
+        mriseMap:
+        m_Texture: {fileID: 2800000,{fileID: 2100000, guid: 000000000000000, type: 3}
+        utline: []
+    outline: []
+ 1: 1

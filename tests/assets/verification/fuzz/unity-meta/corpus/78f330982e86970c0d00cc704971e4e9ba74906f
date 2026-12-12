@@ -1,0 +1,27 @@
+%YAML 1.1
+%TAG !u!0
+Material:
+  serialder: {fileID: 4800000, g}MAP
+  - _EMISSION
+  m_SavedProperties:
+    serializ: 0.3
+        m_Offset: {: 0}
+       oothness: 0.8
+    m_Colors:
+    - _BaseCo    m_TexGnvs:
+    - _BaseMap:
+        z: {x: D: 0}
+       oothness: 0.8
+    m_Colors:
+    - _BaseCo#    m_TexEnvs:
+    - _BaseMap:
+       _EmissionCedV
+    m_Colors:
+    - _BaseCg    m_TexEnv&:
+    - _BaseMap:
+        - _Emi- _EmissionCedVersion: 3
+    m_T  -  0.8
+    m_Colors:
+    - _BaseCo    m_TexEnvs:
+    - _BaseMap:
+        - _EmissionC 1, g: 0.5, b[]

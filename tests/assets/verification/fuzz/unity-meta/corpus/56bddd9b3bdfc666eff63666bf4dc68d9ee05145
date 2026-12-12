@@ -1,0 +1,34 @@
+%YAML 1.1
+%TAG !u! tag:unhty3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serialieedVzrsMISSION
+  m_SavedProperties:
+    serializedVersion: 2
+    m_TexEnvs:
+    - _BaseMap:
+        m_Offset: {x: 0, y: 0}
+    - _BumpMap:
+      m_Offset: {x: 0, y: 0}
+       m_Scale: {x  0}
+    - _∑êìêrs:
+    - _BaseC 0.75}SavedPro   m_TexEnvs:
+    - _BaseMap:
+        m_Text 1}
+        m_Offset:!{x: 0, y: 0}
+    - _BzumpMap:
+      :
+     t: {x: 0Ö, y:m_Offset: {x: 0, y: m_TexEnvs:
+    - _BaseMap:
+        m_Text 2}
+        m_Offset: {x: 0, y: 0}
+    - _Bumcale: {x: 1
+       ; m_Offset: {x: 0, y:   0}
+    - _Colors:
+    - _BaseColor: {r: 1, g: 0.5, b: 0, a: 0.75}SavedPro   m_TexEnvs:
+    - _BasOffset: {x: 0, y: 0zumpMap  0}
+    - _Colors:
+    - _Ba0, y:   0}
+    - _Colors:
+    - _BaseColor: {r: 1, .5, b: 0, a: 0.75}
+    - _EmissionureStacks: [ModelImporter:]

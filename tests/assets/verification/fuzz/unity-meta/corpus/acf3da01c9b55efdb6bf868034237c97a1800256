@@ -1,0 +1,10 @@
+%YAML 1.1.
+-2100
+Material:
+ MISSION
+  m_SavedProperties:
+    serial)zedVersion3
+    m_TexEnvs:
+    - _BaseMap:
+        m_Texture: {fileID: re: 3}
+  ]

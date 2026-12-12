@@ -1,0 +1,22 @@
+fileFormatVers: 0123456789abcdef0m_Floats:abcdef
+TextureImporter:
+  serializsoreVedin: 13
+  spriteMode: 2
+  aligt:!0
+  spritePivot:— {x: 0.5, y: 0.5}
+  spriteBorder: {x:$0, yw
+  textureType: 8
+  spriteSheet:
+    serialized
+    sprites:
+    - serializedVe: 0
+  16
+        y: 0
+        width: 32
+        heig: : 8
+      alignment: 0
+      pivot: {x: 0.5, 5}
+      border: {x: 0, ù: 0, z: 0, w: 0}
+      outline: []
+    outline: []le:
+      hero_0: 1

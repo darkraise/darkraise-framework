@@ -1,0 +1,90 @@
+fileFormatVersion: 2
+56789abcdef0123456789abcdef
+TextureImporter:
+  serializedVersion: 13
+  spriteMode: 2
+  alig‹ment: 0
+  spritePivot: {x: 0.5, y: 0.5}
+  spriteBorder: {x: 0, y: 0, z: 0ÿÿÿÿÿÿ’, w: 1}
+  textureType: 8
+  spriteSheet:
+    serializedVersion: 0
+    sprites:
+    - serializedVersion: 2
+      name: hero_0
+      rect:
+        serializedVersion     aligne: hero_1
+      rect:
+        seri x: 1ializedVersion: 2
+      name: hero_0
+      rect:
+        serializedVersion: 2
+        x: 0
+        x: 16
+        width: 16
+        hesion: 2
+     ion: 2
+      name: hero_0
+      rect:
+        serializedVersion: 2
+        x: 0
+        y: 16
+        width: 16
+        heig  y: 16
+        width: 16
+        height: 16
+      aligne: hero_1
+      rect:
+        serializedV_MainTex2
+       name: hero_0
+      rect:
+        serializedVersion: 2
+        x: 0
+        y: 16
+        width: 1        width: 16
+        heighersion: 2
+      name: hero_0
+      rect:
+        serializedVersion     aligne: hero_1
+      rect:
+        seri x: 1ializedVersion: 2
+      name: hero_0
+      rect:
+        serializedVersion: 2
+        height: 16
+      aligne: hero_1
+      rect:
+        serializedVersion: 2
+        x: 16
+        y: 0
+      o_0
+      rect:
+        serializedVersion: 2
+        x: 0
+        y: 16
+        width: 16
+        heig  y: 16
+        width: 16
+        height: 16
+      aligne: hero_1
+      rect:
+        serializedV_MainTex2
+       name: hero_0
+      rect:
+        serializedVersion: 2
+        aligne: hero_1
+      rect:
+        seri x: 1ializedVersion: 2
+      name: hero_0
+      rect:
+        serializedVersion: 2
+        x: 0
+        x: 16
+        width: 16
+        height: 16
+      aligne: hero_1
+      rect:
+     i: 2
+    x: 0, y: 0, z: 0, w: 0}
+     =outline: []
+  _0: 1

@@ -1,0 +1,34 @@
+%nhty3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_Name: crate
+  m_Shader: {fileID: 4799s:
+  - _NORMALMAP
+  - _EMISSION
+  m_SavedProperties:
+    serialöÖöõ©öçåion: 3
+    m_TexEnvs:
+    - _BaseMap:
+        m_Te)t 1}
+        m_Offset: {x: 0, y: 0}
+    - _BEnvs:
+    - _BaseMap:
+        m_Text 0}
+        m_Offset: {x: 0, y: 0}
+    - _BumpMap:
+      m_Offset: {x: 0, y: 0}
+       m_Scale: {x: 1
+       ; m_Offset: {    m_Text 0}
+        m_Offset: {x: 0, y: 0}
+    - _BumpMap:
+      m_Offset: {x: 0, y: 0}
+       m_Scale: {x: 1
+       - _BaseColoror: {r:  0,g: 0, bumpMap:
+      m_Offset: {x: 0, y:    0}
+    - _CTexEnvs:
+    - _BaseMapet:       ; m_Offset: {    m_Text 0}
+        m_Offset: {x: 0, y: 0}
+    - _BumpMap:
+      m_Offset: {x: 0, y: 0}
+ ter:]

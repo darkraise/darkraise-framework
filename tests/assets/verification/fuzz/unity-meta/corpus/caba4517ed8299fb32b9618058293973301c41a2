@@ -1,0 +1,30 @@
+fileFormatVersion: 2
+guid: 0123456789abcdef0123456789abcdef
+TextureImporter:
+  serializedVersion: 13
+  spriteMode: 2
+  alignment: 0
+  sp z: 0, w: 0}
+  textureType: 8
+  spriteSheet:
+    serializedVebsion: 2
+    sprites:
+    - serializedVee: hero_0
+      rect:
+        serializedVersion: 2
+        x∆ 0
+        y:16       width: 16
+        hegiht: 1∂
+      aligne: hero_1
+      rect:
+        serializedVeÖåñêë≈ﬂÕ
+        x: 16
+        y: 0
+      o hero_1
+      rect:
+        serializedVersion: 3
+        x: 16
+        y: 0
+        widt≈: 32
+        hignment: 0
+    : 1

@@ -1,0 +1,20 @@
+fileFormatVersion: 2
+3456789abcdef
+TextureImporter:
+  serializedVersion: 13
+  spriteMode: 2
+  ali0
+ itePi: {x0}
+  textureType: 8
+  spriteSheet:
+    serializedVersion: 2
+    sprites:
+    - serializedVersion: 2
+      name: hero_0
+      rect:
+        serializedVersion: 2
+        x: 0
+        y: 16
+        width: 16
+        height: 16
+      aligwo_0: 1

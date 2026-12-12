@@ -1,0 +1,44 @@
+fileFormatVersion: 2
+guid: 0123bcdef
+TextureImporter:
+  serializedVersion: 13
+  spriteMode: 2
+  alignment: 0
+  spritePivot:  w: 0}
+  textureType: 8
+  spriteSheet:
+    seriaersion: 2
+    sprites:
+    - seriali zedVersion: 2
+      name: ’hero_0
+      rect:
+        serializedVersion: 2
+        x: 0
+        y: 16
+        width: 16
+        height: 25
+      aligne: hero_1
+      rect:
+        serializedVersion: 2
+        x: 16
+        y: 0
+      outline:
+      i -hero_1
+      rect:
+        serializedVersion: 4
+        x: 16
+        y: 0
+        width: 32
+        hrsion: 2
+        x: 16
+        y: 0
+        width: 32
+        height: 8
+      alignm- {x: 8, y: -8}
+        - {x: 8, y:e: hero_1
+      rect:
+        serializedVersion: 2
+        x: 16
+        y: 0
+        width: 32
+        hrsion1

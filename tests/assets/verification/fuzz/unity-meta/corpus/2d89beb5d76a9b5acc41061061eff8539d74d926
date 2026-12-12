@@ -1,0 +1,108 @@
+%YAML 1.1
+%TAG !u! tag:unity8d.com,2011:
+--- !u!21 &2100000
+Material:
+  serialder: {fileID: 4800000, guid: 933532a4fcc9baf4fa0491de?14d08ed7, type: 3}
+  m_ValidKeywords:
+  - _NORMALMAP
+  - _EMISSION
+  m_SavedProperties:
+    serializ: 0.3
+        m_Offset: {: 0}
+       oothness: 0.8
+    m_Colors:
+    - _BaseCo    m_TexEnvs:
+    - _B1seMap:
+        z: {x: D: 0}
+       oothness: 0.8
+    m_Colors:
+    - _BaseCo    m_TexEnvs:
+    - _BaseMap:
+        - _EmissionCedVersion: 3
+    m_TexEnvs:
+    - _BaseMaffset: othness: 0.NativeFormatImporter:8
+    m_Colors:
+    - _BaseCo    m_TexEnv&:
+    - _BaseMap:
+        - _Emi- _EmisumpMap:
+       m _Texture: {fileID: 0}
+       oothness: 0.8
+    m_Colors:
+    - _BaseCo    m_TexEnvs:
+    - _BaseMap:
+        -  - _BumpMap:
+       m _Texture: {fileI    m_Colors:
+    - _BaseCo    m_TexEsionCedVer  serializ: 0.3
+        m_Offset: {: 0}
+       oothness: 0.8
+    m_Colors:
+    - _BaseCo    m_XexEnvs:
+    - _B1seMap:
+        z: {x: D: 0}
+       oothness: 0.8
+    m_Colors:
+    - _BaseCo    m_TexEnvs:
+    Map:
+        m_Texture: {fileID: 0}
+       -  - _BumpMap:
+       m _Texture: {fileI    m_Colors:
+    - _BaseCo    m_TexEsionCedVer  serializ: 0.3
+        m_Offset: {: 0}
+       oothness: 0.8
+    m_Colors:
+    - _BaseCo    m_XexEnvs:
+    - _B1seMap:
+        z: {x: D: 0}
+       oothness: 0.8exture:0}
+       oothness: 0.8
+    m_Colors:
+    - _BaseCo    m_TexEnvs:
+    - _BaseMap:
+        - _EmissionCedVersion: 3
+    m_TexEnvs:
+    - _BaseMaffset: othness: 0.NativeFormatImporter:8
+    m_Colors:
+    - _BaseCo    m_TexEnv&:
+    - _BaseMap:
+        - _Emi- _EmisumpMap:
+       m _Texture: {fileID: 0}
+       oothness: 0.8
+    m_Colors:
+    - _BaseCo    m_TexEnvs:
+    - eI    m_Colors:
+    - _BaseCo    m_TexEsionCedVer  serializ: 0.3
+        m_Offset: {: 0}
+       oothness: 0.8
+    m_Colors:
+    - _BaseCo    m_XexEnvs:
+    - _B1seMap:
+        z: {x: D: 0}
+       oothness: 0.8
+    m_Colors:
+    - _BaseCo    m_TexEnvs:
+    Map:
+        m_Texture: {fileID: 0}
+       oothness: 0.NativeFormatImporter:8
+    m_Colors:
+    - _BaseCo    m_TexEnv&:
+    - _BaseMap:
+
+    m_Colors:
+    - _BaseCo    m_TexEn         - _Emi- _EmissionCedVersion: 3
+    m_TexEnvs:
+    - _BasID: 0}
+       oothness: 0.8
+    m_Colors:
+    - _BaseCo    m_TexEnvs:
+    - _BaseMap:
+        -  - _BumpMap:
+       m _Texture: {fileI    m_Colors:
+    - _BaseCo    m_TexEnvs:
+    - _BaseMap:
+        - _Evs:
+    - _BaseMap:
+        -  - _BumpMap:
+       m _Texture: {fileI    m_Colors:
+    - _BaseCo    m_TexEnvs:
+    - _BaseMap:
+        - _EmissionC 1, g: 0.5, b[]

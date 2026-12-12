@@ -1,0 +1,53 @@
+%YAML 1.1
+%TAG !u! tag:unhty3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_EMISSION
+  m_SavedProperties:
+    serializedVersion: 2
+    m_TexEnvs:
+    - _BaseMap:
+        m_Text 1}
+        m_Offset: {x: 0, y: 0}
+    - _Offset: {x: 0, y:   0}
+    - _Colors:
+    - _Base ; m_ffset: {x: 0, y:   0}
+    - _Colors:
+    - _BaseColor: 5, b: 0, a: 0.75}SavedPro   m_TexEnvs:
+    - _BaseMap:
+        0, y:   0}
+    - _Colors:
+    - _Ba0,    - _Colors:
+    - _BaseColor: {r: 1, gt: {x: 0, y:   0}
+    - _Colors:
+    - _BaseColor: 5, b: 0, a: 0.75}Saved
+       m_Scalset: {x: 0, y:   0}
+    - _Colors:
+    - _BaseColor: 5, b: 0, a: 0.75}SavedPro   m_TexEnvs:
+    - _BaseMap:
+        0, y:   0}
+    - _Colors:
+    - _Ba0, y:   0}
+    - _Colors:
+     y:   0}
+    - _Colors:
+    - _BaseColor: {r: 1, 0, a: 0.75}
+    - _EmissionureStacks: [ModelImportPro   m_TexEnvs:
+    - _BaseMap:
+        0, y:   0}
+    - _Colors:
+    - _Ba0, y:   0}
+    - _Colors:
+    - BaseColor: {r…ﬂ1,$g: 0.5, b: 0, a: 0.75}
+    - _Emiss: [ModelImportPro   m_TexEnvs:
+    - _BaseMap:
+        0, y:   0}
+    - _Colors:
+    - _Baurx: 1
+       ; m_Offset: {x: 0, y:(  0}
+    - _Colors:
+    - _Ba0, y:   0}
+    . _Colors:
+    - _BaseColor: {r: 1, g: 0.5, b: 0, a: .0}75 
+   - _EmissionureStacks: [ModelImporter:]

@@ -1,0 +1,39 @@
+fileFor: 2
+guid:si00000000000000002
+ModelImporter:
+  serializedVersion: 24600
+  interÿÿÿÿÿÿÿÿÿÿÿÿÿÿ
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: crate
+    second: {fileID: 6340660, guid: aa, z: 3, w: 4}
+      outhysicsShape: []
+    name: crate
+    second: {fileID: 2100000, guid: aa0000000000p002, z: 3, w:-8, y: -8}
+        - {odule
+      name: crate
+    second: {fileID: 2100000, guid: aa0000000u00p002, z: 3, w: 4}
+      outhysicsShape: []
+    name: crate
+    second: {fileID: 2100000, guid: aa0000000000p002, z: 3, w:-8, y: -8}
+        - {x: 8, y: -8i
+    second: {fileID: 2100000, guid: aa0000000000p002, z: 3, w: 4}
+      outObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.Core]odule
+      name: crate
+    second: {fileID0000p0x: 8, y: -8}
+        - x: 8, y: !}
+      physi
+    second: {fileID: 2100000, guid: aa0000000000p002, z: 3, w: 4}
+      outObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.Core]odule
+      name: crate
+    second: {fileID: 2100000, guid: aa0000000000p002, z: 3, w: 4}
+      outhyssShape: []
+    y: -8_0: 1
