@@ -432,8 +432,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `EpubWriter` stores `mimetype`; the bytes of every written book change.
 - A named character reference without `;` is decoded only for the names HTML allows without one, and never in an
   attribute value before `=`, a letter or a digit, so `&lang=` in a URL stays as written.
-- `OuterHtml`, `InnerHtml`, `ToHtml`, `Save` and `ToString` throw `InvalidOperationException` for a tree nested deeper
-  than 1,024 levels, as `HtmlWriter` does.
+- `OuterHtml`, `InnerHtml`, `ToHtml`, `Save`, `ToString` and `HtmlWriter` write a tree of any nesting depth: the
+  writer walks with an explicit stack and no longer throws `InvalidOperationException` past 1,024 levels; indented
+  output stops indenting deeper past level 1,024.
 - The `Save` and `SaveAsync` overloads and `HtmlWriter.WriteToStream` write a character of text or of an attribute
   value that the encoding cannot represent as a numeric character reference, not as `?`.
 - `TextEncryptor.DecryptUnauthenticated` refuses bytes that are not valid UTF-8 and a value that authenticates.

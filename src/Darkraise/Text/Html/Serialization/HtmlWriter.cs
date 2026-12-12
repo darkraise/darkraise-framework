@@ -305,7 +305,6 @@ public sealed class HtmlWriter
     /// not a Unicode encoding, a character of escaped text or of an attribute value that it cannot represent is
     /// written as a numeric character reference.
     /// </summary>
-    /// <exception cref="InvalidOperationException">The tree is nested deeper than 1,024 levels.</exception>
     internal static string OuterMarkup(HtmlNode node, Encoding? encoding = null)
     {
         using var writer = new StringWriter();
@@ -317,7 +316,6 @@ public sealed class HtmlWriter
     /// Writes each child of <paramref name="node"/> with <see cref="HtmlWriterOptions.Default"/> at depth 0; for a
     /// text node, the same as <see cref="OuterMarkup"/>.
     /// </summary>
-    /// <exception cref="InvalidOperationException">The tree is nested deeper than 1,024 levels.</exception>
     internal static string InnerMarkup(HtmlNode node)
     {
         if (node is HtmlTextNode)
@@ -380,7 +378,23 @@ public sealed class HtmlWriter
     // Core node dispatch
     // -------------------------------------------------------------------------
 
-    private const int MaxDepth = 1024;
+    private enum ElementPhase
+    {
+        StartTagDue,
+        ChildrenInProgress,
+        EndTagDue,
+    }
+
+    private struct ElementFrame(HtmlElement element, int depth, bool parentIsRaw)
+    {
+        internal readonly HtmlElement Element = element;
+        internal readonly int Depth = depth;
+        internal readonly bool ParentIsRaw = parentIsRaw;
+        internal ElementPhase Phase = ElementPhase.StartTagDue;
+        internal bool IsRaw;
+        internal bool HasBlockChildren;
+        internal HtmlNode? NextChild;
+    }
 
     private static void WriteNodeTo(
         HtmlNode node,
@@ -391,9 +405,79 @@ public sealed class HtmlWriter
         RepresentabilityProbe? probe
     )
     {
-        if (depth > MaxDepth)
-            throw new InvalidOperationException($"HTML serialization exceeded maximum nesting depth of {MaxDepth}.");
+        if (node is not HtmlElement root)
+        {
+            WriteNonElement(node, writer, options, depth, parentIsRaw, probe);
+            return;
+        }
 
+        var frames = new Stack<ElementFrame>();
+        frames.Push(new ElementFrame(root, depth, parentIsRaw));
+
+        while (frames.Count > 0)
+        {
+            var frame = frames.Pop();
+            var element = frame.Element;
+
+            switch (frame.Phase)
+            {
+                case ElementPhase.StartTagDue:
+                    if (!WriteStartTag(element, writer, options, frame.Depth, frame.ParentIsRaw, probe))
+                    {
+                        break;
+                    }
+
+                    frame.IsRaw = HtmlConstants.IsRawTextElement(element.LocalName);
+                    frame.HasBlockChildren = !frame.IsRaw && HasBlockChildren(element);
+                    frame.NextChild = element.FirstChild;
+                    frame.Phase = ElementPhase.ChildrenInProgress;
+                    frames.Push(frame);
+                    break;
+
+                case ElementPhase.ChildrenInProgress:
+                    if (frame.NextChild is not { } child)
+                    {
+                        frame.Phase = ElementPhase.EndTagDue;
+                        frames.Push(frame);
+                        break;
+                    }
+
+                    if (options.Indent && frame.HasBlockChildren)
+                    {
+                        // Separate block-level children with newlines.
+                        writer.Write(options.NewLine);
+                    }
+
+                    frame.NextChild = child.NextSibling;
+                    frames.Push(frame);
+
+                    if (child is HtmlElement childElement)
+                    {
+                        frames.Push(new ElementFrame(childElement, frame.Depth + 1, frame.IsRaw));
+                    }
+                    else
+                    {
+                        WriteNonElement(child, writer, options, frame.Depth + 1, frame.IsRaw, probe);
+                    }
+
+                    break;
+
+                case ElementPhase.EndTagDue:
+                    WriteEndTag(element, writer, options, frame.Depth, frame.HasBlockChildren);
+                    break;
+            }
+        }
+    }
+
+    private static void WriteNonElement(
+        HtmlNode node,
+        TextWriter writer,
+        HtmlWriterOptions options,
+        int depth,
+        bool parentIsRaw,
+        RepresentabilityProbe? probe
+    )
+    {
         switch (node.NodeType)
         {
             case HtmlNodeType.Document:
@@ -402,10 +486,6 @@ public sealed class HtmlWriter
 
             case HtmlNodeType.DocumentType:
                 WriteDocumentType((HtmlDocumentType)node, writer, options, depth);
-                break;
-
-            case HtmlNodeType.Element:
-                WriteElement((HtmlElement)node, writer, options, depth, parentIsRaw, probe);
                 break;
 
             case HtmlNodeType.Text:
@@ -474,7 +554,8 @@ public sealed class HtmlWriter
     // Element
     // -------------------------------------------------------------------------
 
-    private static void WriteElement(
+    /// <summary>Writes an element's start tag; returns <see langword="false"/> for a void element, which has no more.</summary>
+    private static bool WriteStartTag(
         HtmlElement element,
         TextWriter writer,
         HtmlWriterOptions options,
@@ -483,40 +564,40 @@ public sealed class HtmlWriter
         RepresentabilityProbe? probe
     )
     {
-        var isRaw = HtmlConstants.IsRawTextElement(element.LocalName);
-        var isVoid = element.IsVoidElement;
-
         // Indent the opening tag only when the parent is not a raw-text element.
         if (!parentIsRaw)
         {
             WriteIndent(writer, options, depth);
         }
 
-        // Opening tag
         writer.Write('<');
         writer.Write(element.LocalName);
         WriteAttributes(element, writer, options, probe);
 
-        if (isVoid)
+        if (element.IsVoidElement)
         {
             writer.Write(options.SelfCloseVoidElements ? " />" : ">");
-            return;
+            return false;
         }
 
         writer.Write('>');
+        return true;
+    }
 
-        // Children
-        if (element.HasChildNodes)
-        {
-            WriteChildren(element, writer, options, depth, isRaw, probe);
-        }
-
+    private static void WriteEndTag(
+        HtmlElement element,
+        TextWriter writer,
+        HtmlWriterOptions options,
+        int depth,
+        bool hasBlockChildren
+    )
+    {
         // Closing tag — check optional-tag omission
         if (!options.OmitOptionalTags || !CanOmitClosingTag(element))
         {
             // When indented and the element has block-level children, place the
             // closing tag on its own line at the original depth.
-            if (options.Indent && !isRaw && HasBlockChildren(element))
+            if (options.Indent && hasBlockChildren)
             {
                 writer.Write(options.NewLine);
                 WriteIndent(writer, options, depth);
@@ -526,45 +607,6 @@ public sealed class HtmlWriter
             writer.Write(element.LocalName);
             writer.Write('>');
         }
-    }
-
-    // -------------------------------------------------------------------------
-    // Children of an element
-    // -------------------------------------------------------------------------
-
-    private static void WriteChildren(
-        HtmlElement parent,
-        TextWriter writer,
-        HtmlWriterOptions options,
-        int depth,
-        bool isRaw,
-        RepresentabilityProbe? probe
-    )
-    {
-        var childDepth = depth + 1;
-        var hasBlockChildren = !isRaw && HasBlockChildren(parent);
-
-        var child = parent.FirstChild;
-        var first = true;
-
-        while (child is not null)
-        {
-            if (options.Indent && hasBlockChildren)
-            {
-                // Separate block-level children with newlines.
-                writer.Write(options.NewLine);
-            }
-
-            WriteNodeTo(child, writer, options, childDepth, parentIsRaw: isRaw, probe);
-
-            first = false;
-            child = child.NextSibling;
-        }
-
-        // Suppress "first used but never assigned" warning — it is used as a
-        // safeguard for future extensions; the compiler warning is a false positive
-        // because the loop body always assigns it.
-        _ = first;
     }
 
     // -------------------------------------------------------------------------
@@ -857,6 +899,8 @@ public sealed class HtmlWriter
     // Indentation helpers
     // -------------------------------------------------------------------------
 
+    private const int MaxIndentDepth = 1024;
+
     private static void WriteIndent(TextWriter writer, HtmlWriterOptions options, int depth)
     {
         if (!options.Indent || depth <= 0)
@@ -864,7 +908,7 @@ public sealed class HtmlWriter
             return;
         }
 
-        var totalChars = depth * options.IndentSize;
+        var totalChars = Math.Min(depth, MaxIndentDepth) * options.IndentSize;
 
         // Use a stack-allocated span for small indents to avoid string allocations.
         if (totalChars <= 64)
