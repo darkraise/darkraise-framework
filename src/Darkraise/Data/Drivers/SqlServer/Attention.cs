@@ -28,6 +28,9 @@ internal sealed class Attention : IReadWait, IDisposable
     private bool _sent;
     private bool _byToken;
     private bool _acknowledged;
+
+    // The ATTENTION write Fire started on a thread of its own, kept across Begin until a request sees it finished.
+    private Task? _send;
     private CancellationToken _token;
     private CancellationTokenRegistration _registration;
 
@@ -266,7 +269,6 @@ internal sealed class Attention : IReadWait, IDisposable
 
     private void Fire(bool byToken)
     {
-        bool send;
         lock (_gate)
         {
             if (!_active || _fired || !(_waiting || _writing))
@@ -290,14 +292,29 @@ internal sealed class Attention : IReadWait, IDisposable
                 _timer?.Change(Timeout.Infinite, Timeout.Infinite);
             }
 
-            // During a write the request's writer sends ATTENTION once the packet in flight is out.
-            send = _waiting;
-            _sent = send;
+            // During a write the request's writer sends ATTENTION once the packet in flight is out. The send is
+            // published under the gate: the acknowledgement can be read, and the next request start, before the
+            // send's own completion runs, and that request must not miss it.
+            _sent = _waiting;
+            if (_waiting)
+            {
+                _send = Task.Run(_connection.SendAttentionAsync);
+            }
         }
+    }
 
-        if (send)
+    // The send Fire started, or null once a request has seen it finished: the stream takes one write at a time.
+    public Task? PendingSend()
+    {
+        lock (_gate)
         {
-            _ = Task.Run(_connection.SendAttentionAsync);
+            Task? send = _send;
+            if (send is { IsCompleted: true })
+            {
+                _send = null;
+            }
+
+            return send;
         }
     }
 
