@@ -434,6 +434,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `EpubReader.Read`, `EpubPackage.Open`, `ZipArchiveExt.LoadXml` and `ZipArchiveExt.LoadHtml` throw
   `EpubParseException` for a container, OPF, nav or NCX document whose elements nest deeper than 256 levels (the root
   element is level 1), where a deep table of contents ended the process with a stack overflow.
+- `EpubReader.Read` and `EpubPackage.Open` throw `EpubParseException`, with the original exception as
+  `InnerException`, for a file that is not a zip archive, a corrupt entry, malformed XML and malformed values, where
+  `InvalidDataException`, `XmlException`, `FormatException`, `OverflowException`, `ArgumentException` or
+  `InvalidOperationException` escaped. `EpubReader.Read` refuses two manifest items with one path only where a reading
+  order item or the cover image resolves to it. Invalid `EpubPackageOptions` still throw `ArgumentOutOfRangeException`
+  and a disposed package `ObjectDisposedException`.
 - `EpubWriter` stores `mimetype`; the bytes of every written book change.
 - A named character reference without `;` is decoded only for the names HTML allows without one, and never in an
   attribute value before `=`, a letter or a digit, so `&lang=` in a URL stays as written.
