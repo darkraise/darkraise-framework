@@ -40,10 +40,14 @@ public sealed partial class MergePanes : ContainerControl
     private (int Start, int Count)[] _theirsLines = [];
     private (int Start, int Count)[] _oursLines = [];
     private ConflictChoice?[] _reported = [];
-    private string _loadedText = "";
+    private string[] _loadedLines = [];
     private int _currentConflict = -1;
     private bool _refreshingTicks;
     private bool _settingDocument;
+
+    // The result's changes since its last EditApplied, each with its lines as the document held them right after it.
+    private readonly List<(TextChange Change, IReadOnlyList<string> NewLines)> _pending = [];
+    private bool _resultScrolledWhilePending;
 
     public MergePanes()
     {
@@ -77,9 +81,10 @@ public sealed partial class MergePanes : ContainerControl
         _theirs.GutterMarkerClicked += line => TickFromGutter(_theirsLines, line, theirs: true);
         _ours.GutterMarkerClicked += line => TickFromGutter(_oursLines, line, theirs: false);
         _result.TextChanged += OnResultChanged;
+        _result.EditApplied += OnResultEdited;
         _theirs.ScrollChanged += () => SyncScroll(_theirs);
         _ours.ScrollChanged += () => SyncScroll(_ours);
-        _result.ScrollChanged += () => SyncScroll(_result);
+        _result.ScrollChanged += OnResultScrolled;
         _theirsTick.CheckedChanged += _ => OnHeaderTick(theirs: true);
         _oursTick.CheckedChanged += _ => OnHeaderTick(theirs: false);
     }
@@ -139,7 +144,9 @@ public sealed partial class MergePanes : ContainerControl
                 _settingDocument = false;
             }
             _reported = [.. Choices];
-            _loadedText = ResultText;
+            _loadedLines = new string[ResultLineCount];
+            for (var i = 0; i < _loadedLines.Length; i++)
+                _loadedLines[i] = _result.TextDocument.GetLine(i);
             CurrentConflict = ConflictCount > 0 ? 0 : -1;
             RefreshTicks();
             UpdateCounter();
@@ -250,18 +257,40 @@ public sealed partial class MergePanes : ContainerControl
     {
         get
         {
-            var lines = _result.Code.Split('\n');
-            int count = lines[^1].Length == 0 ? lines.Length - 1 : lines.Length;
+            var document = _result.TextDocument;
+            int count = ResultLineCount;
             string ending = _document?.LineEnding ?? "\n";
             var text = new System.Text.StringBuilder();
             for (var i = 0; i < count; i++)
-                text.Append(lines[i]).Append(ending);
+                text.Append(document.GetLine(i)).Append(ending);
             return text.ToString();
         }
     }
 
+    private int ResultLineCount
+    {
+        get
+        {
+            int count = _result.TextDocument.LineCount;
+            return _result.TextDocument.GetLine(count - 1).Length == 0 ? count - 1 : count;
+        }
+    }
+
     /// <summary>Whether the result differs from the text the document produced when it was loaded.</summary>
-    public bool HasEdits => ResultText != _loadedText;
+    public bool HasEdits
+    {
+        get
+        {
+            if (ResultLineCount != _loadedLines.Length)
+                return true;
+            for (var i = 0; i < _loadedLines.Length; i++)
+            {
+                if (_result.TextDocument.GetLine(i) != _loadedLines[i])
+                    return true;
+            }
+            return false;
+        }
+    }
 
     public void Choose(int conflict, ConflictChoice choice) => Rewrite(conflict, choice);
 
@@ -283,6 +312,8 @@ public sealed partial class MergePanes : ContainerControl
     internal CodeDisplay OursPane => _ours;
 
     internal CodeDisplay ResultPane => _result;
+
+    internal MergeRegionTracker? TrackerForTest => _tracker;
 
     internal IReadOnlyList<(int Start, int Count)> TheirsLines => _theirsLines;
 
@@ -334,14 +365,23 @@ public sealed partial class MergePanes : ContainerControl
             return;
         }
         foreach (var conflict in affected)
-            Rewrite(conflict, Toggled(Choices[conflict], theirs));
+            _tracker.SetChoice(conflict, Toggled(Choices[conflict], theirs));
+        _result.ReplaceLinesBatch([
+            .. affected.Select(conflict =>
+            {
+                var (start, count) = _tracker.ConflictLines[conflict];
+                return new LineReplacement(start, count, _tracker.LinesFor(conflict, Choices[conflict]));
+            }),
+        ]);
+        // A side with no lines changes a choice but no text, so it raises no EditApplied.
+        ReportChoices();
         RefreshTicks();
     }
 
     private void TickFromGutter((int Start, int Count)[] lines, int line, bool theirs)
     {
-        int conflict = Array.FindIndex(lines, l => l.Start == line);
-        if (conflict >= 0)
+        int conflict = FirstStartingFrom(lines, line);
+        if (conflict < lines.Length && lines[conflict].Start == line)
             _ = ToggleTickAsync(conflict, theirs);
     }
 
@@ -353,39 +393,82 @@ public sealed partial class MergePanes : ContainerControl
 
     private GutterMarker MarkerAt(int line, bool theirs)
     {
-        int conflict = Array.FindIndex(theirs ? _theirsLines : _oursLines, l => l.Start == line);
-        if (conflict < 0 || conflict >= ConflictCount)
+        var lines = theirs ? _theirsLines : _oursLines;
+        int conflict = FirstStartingFrom(lines, line);
+        if (conflict >= lines.Length || lines[conflict].Start != line || conflict >= ConflictCount)
             return GutterMarker.None;
         return Includes(Choices[conflict], theirs) ? GutterMarker.Ticked : GutterMarker.Unticked;
     }
 
-    private static bool InSide((int Start, int Count)[] lines, int line) =>
-        Array.Exists(lines, l => line >= l.Start && line < l.Start + l.Count);
+    private static bool InSide((int Start, int Count)[] lines, int line)
+    {
+        // Of the conflicts starting on one line only the last can hold lines.
+        int conflict = FirstStartingFrom(lines, line + 1) - 1;
+        return conflict >= 0 && line < lines[conflict].Start + lines[conflict].Count;
+    }
+
+    // The first conflict that starts at the line or after it, or the conflict count.
+    private static int FirstStartingFrom((int Start, int Count)[] lines, int line)
+    {
+        int low = 0;
+        int high = lines.Length;
+        while (low < high)
+        {
+            int middle = (low + high) / 2;
+            if (lines[middle].Start < line)
+                low = middle + 1;
+            else
+                high = middle;
+        }
+        return low;
+    }
 
     private Color? ResultTint(int line)
     {
-        if (_tracker is null)
+        int conflict = _tracker?.ConflictAt(line) ?? -1;
+        if (conflict < 0)
             return null;
-        for (var c = 0; c < _tracker.ConflictLines.Count; c++)
-        {
-            var (start, count) = _tracker.ConflictLines[c];
-            if (line >= start && line < start + count)
-                return Choices[c] is null ? Colors().Base : Colors().Resolved;
-        }
-        return null;
+        return Choices[conflict] is null ? Colors().Base : Colors().Resolved;
     }
 
     private MergeViewColors Colors() => Palette?.Invoke() ?? MergeView.DefaultColors(Tokens);
 
     private void OnResultChanged(TextChange change)
     {
+        if (change.IsReset)
+        {
+            _pending.Clear();
+            return;
+        }
+        var lines = new string[change.NewLineCount];
+        for (var i = 0; i < lines.Length; i++)
+            lines[i] = _result.TextDocument.GetLine(change.StartLine + i);
+        _pending.Add((change, lines));
+    }
+
+    private void OnResultEdited(IReadOnlyList<TextChange> changes)
+    {
+        (TextChange, IReadOnlyList<string>)[] pending = [.. _pending];
+        bool scrolled = _resultScrolledWhilePending;
+        _pending.Clear();
+        _resultScrolledWhilePending = false;
         if (_tracker is null)
             return;
-        var lines = _result.Code.Split('\n');
-        _tracker.Apply(change, line => line < lines.Length ? lines[line] : "");
+        _tracker.ApplyBatch(pending);
+        if (scrolled)
+            SyncScroll(_result);
         ReportChoices();
         if (!_settingDocument)
             ResultChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    // An edit scrolls to its caret before the tracker has moved the conflicts, so the other panes follow once it has.
+    private void OnResultScrolled()
+    {
+        if (_pending.Count > 0)
+            _resultScrolledWhilePending = true;
+        else
+            SyncScroll(_result);
     }
 
     private void ReportChoices()
