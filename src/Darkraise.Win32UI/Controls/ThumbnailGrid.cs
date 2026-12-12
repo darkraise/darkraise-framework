@@ -6,6 +6,7 @@ using Darkraise.Win32UI.Controls.Scrolling;
 using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
 
 /// <summary>How a <see cref="ThumbnailGrid"/> lays its items out.</summary>
 public enum ThumbnailGridView
@@ -29,12 +30,36 @@ public class ThumbnailGrid : Control, IScrollable, IFrameTickable
     /// <summary>The largest <see cref="ThumbnailSize"/>.</summary>
     public const int MaxThumbnailSize = 512;
 
+    [ThemeExempt(
+        "design-system §13.1: unbounded available space is a first-class state, so a grid with no size and no bound "
+            + "reports this box (about four 64px tiles across, three rows down); a bounded slot takes the smaller of it"
+    )]
     private const int DefaultWidth = 400;
+
+    [ThemeExempt("design-system §13.1: the height of the unbounded default box; see DefaultWidth")]
     private const int DefaultHeight = 300;
+
+    [ThemeExempt(
+        "the thumbnail well's inset inside a compact list row (profile 2026-12-09 'Fixed small rows'): half of "
+            + "SpacingXs, so the default 22px ListRowHeight keeps an 18px well, the 16px §8 glyph with a 1px margin"
+    )]
     private const int ListInset = 2;
+
     private const int RequestDelayMs = 60;
+
+    [ThemeExempt(
+        "a wheel distance, not a paint size: one notch scrolls a row of tiles, but never less than the 60px the "
+            + "framework's other lists move per notch (ListBox and DataGrid: three 20px lines)"
+    )]
     private const int MinWheelNotch = 60;
+
+    [ThemeExempt(
+        "the failed glyph is half its well, clamped: 12px keeps it legible in the 18px list well (§3.2's floor for a "
+            + "functional glyph scaled to the compact row), and 48px is §3.2's ceiling for large illustrative art"
+    )]
     private const int MinGlyphSide = 12;
+
+    [ThemeExempt("design-system §3.2: 48px, the ceiling of large (32–48px) illustrative glyph art; see MinGlyphSide")]
     private const int MaxGlyphSide = 48;
 
     private const int VkControl = 0x11;
