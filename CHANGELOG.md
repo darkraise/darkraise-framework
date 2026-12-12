@@ -508,6 +508,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   writes that content with `&`, `<` and `>` escaped.
 - The `Save` and `SaveAsync` overloads and `HtmlWriter.WriteToStream` write a character of text or of an attribute
   value that the encoding cannot represent as a numeric character reference, not as `?`.
+- `HtmlParser.Parse` of input that ends before the body (an empty or whitespace string, a lone doctype, comment or
+  head, or an unclosed `title`, `template` or `noscript` in the head) builds `html` with `head` and `body`, so `Body`
+  is no longer null; input that reaches the body, a frameset document and a null string parse as before.
 - `TextEncryptor.DecryptUnauthenticated` refuses bytes that are not valid UTF-8 and a value that authenticates.
 - `HtmlWriter` writes `xmp` text verbatim (escaped before) and no longer escapes `title` and `textarea` text a second
   time.
