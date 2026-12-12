@@ -223,6 +223,26 @@ public class ServiceScopeConcurrencyTests
     }
 
     [Fact]
+    public void A_singleton_stored_after_the_drain_is_not_handed_out()
+    {
+        var container = new ServiceContainer();
+        Tracked? instance = null;
+        container.AddSingleton(_ => instance = new Tracked());
+        container.BeforeCacheForTest = () =>
+        {
+            container.BeforeCacheForTest = null;
+            container.Dispose();
+        };
+
+        Assert.Throws<ObjectDisposedException>(() =>
+        {
+            _ = container.GetRequiredService<Tracked>();
+        });
+
+        Assert.True(instance!.IsDisposed);
+    }
+
+    [Fact]
     public void RegisterInstance_after_Dispose_throws_and_leaves_the_instance()
     {
         var container = new ServiceContainer();
