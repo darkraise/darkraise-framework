@@ -359,6 +359,18 @@ public class HtmlTextModelTests
         Assert.Contains("&lt;/script&gt;", comment.ToString());
     }
 
+    [Fact]
+    public void OuterHtml_of_a_comment_holding_its_raw_parents_end_tag_throws()
+    {
+        var (doc, element) = RawElementInBody("script");
+        var refused = (HtmlComment)element.AppendChild(doc.CreateComment("</script>"));
+        var accepted = (HtmlComment)doc.Body!.AppendChild(doc.CreateComment("</script>"));
+
+        var thrown = Assert.Throws<HtmlDomException>(() => refused.OuterHtml);
+        Assert.Equal(OwnEndTagMessage("script"), thrown.Message);
+        Assert.Equal("<!--</script>-->", accepted.OuterHtml);
+    }
+
     private static (HtmlDocument Doc, HtmlElement Element) RawElementInBody(string name)
     {
         var doc = HtmlParser.Parse("<body></body>");
