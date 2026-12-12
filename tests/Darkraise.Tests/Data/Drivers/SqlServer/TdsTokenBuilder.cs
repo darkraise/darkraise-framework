@@ -461,14 +461,9 @@ internal sealed class TdsTokenBuilder
             or Types.Flt8
             or Types.Money4
             or Types.Int8 => LengthKind.Fixed,
-            Types.BigVarBinary
-            or Types.BigVarChar
-            or Types.BigBinary
-            or Types.BigChar
-            or Types.NVarChar
-            or Types.NChar
-            or Types.Udt => column.Length == 0xFFFF ? LengthKind.Plp : LengthKind.UShort,
-            Types.Xml => LengthKind.Plp,
+            Types.BigVarBinary or Types.BigVarChar or Types.BigBinary or Types.BigChar or Types.NVarChar or Types.NChar =>
+                column.Length == 0xFFFF ? LengthKind.Plp : LengthKind.UShort,
+            Types.Xml or Types.Udt => LengthKind.Plp,
             Types.Text or Types.NText or Types.Image => LengthKind.Text,
             Types.Variant => LengthKind.Variant,
             _ => LengthKind.Byte,

@@ -136,10 +136,10 @@ internal sealed record ColumnMetadata(
         type switch
         {
             _ when FixedSizeOf(type) >= 0 => ValueFraming.Fixed,
-            BigVarBinary or BigVarChar or BigBinary or BigChar or NVarChar or NChar or Udt => length == MaxLength
+            BigVarBinary or BigVarChar or BigBinary or BigChar or NVarChar or NChar => length == MaxLength
                 ? ValueFraming.Plp
                 : ValueFraming.UShortLength,
-            Xml => ValueFraming.Plp,
+            Xml or Udt => ValueFraming.Plp,
             Text or Image or NText => ValueFraming.Text,
             Variant => ValueFraming.Variant,
             _ => ValueFraming.ByteLength,

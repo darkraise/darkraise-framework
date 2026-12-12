@@ -177,7 +177,7 @@ public sealed class TokenReaderTests
         Assert.Equal((38, 2), (reader.Columns[16].Precision, reader.Columns[16].Scale));
         Assert.Equal(7, reader.Columns[20].Scale);
         Assert.Equal(ValueFraming.Plp, reader.Columns[26].Framing);
-        Assert.Equal(ValueFraming.UShortLength, reader.Columns[36].Framing);
+        Assert.Equal(ValueFraming.Plp, reader.Columns[36].Framing);
         Assert.Equal(ValueFraming.Plp, reader.Columns[37].Framing);
 
         Assert.True(await reader.NextRowAsync());
