@@ -15,7 +15,8 @@ public sealed class PartitionSearchTests
 
     public static TheoryData<int> SpeedFeatureCases => Av1Vectors.Indexes("speed-features");
 
-    // The speed 9 cases of partition.json (speed 6's partition search is not ported yet).
+    // The speed 9 cases of partition.json: speed 6's search codes but does not yet meet the bar (156 to 252 of 256
+    // blocks, bytes within 5%, without the intra CNN prune and the AB and 4-way shapes).
     public static TheoryData<int> PartitionCases
     {
         get

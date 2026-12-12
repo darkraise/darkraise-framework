@@ -36,6 +36,15 @@ public sealed class Av1MathTests
             case "log-source-variance":
                 AssertUlps(output, Av1Math.Log1P((float)input.GetProperty("variance").GetUInt32()), tolerance);
                 break;
+            case "log-sub-block-variance":
+                double actual = Av1Math.Log1P(input.GetProperty("variance").GetUInt32() / 16.0);
+                ulong expected = output.GetProperty("bits").GetUInt64();
+                long ulps = Math.Abs((long)(expected - BitConverter.DoubleToUInt64Bits(actual)));
+                Assert.True(
+                    ulps <= tolerance,
+                    $"libaom {BitConverter.UInt64BitsToDouble(expected):R}, Av1Math {actual:R}: {ulps} ulps"
+                );
+                break;
             case "lapndz":
                 (int rate, long distortion) = Av1Math.ModelRdFromVarLapndz(
                     input.GetProperty("var").GetInt64(),
@@ -59,7 +68,7 @@ public sealed class Av1MathTests
             .. Av1Vectors.Load("rd-math").Select(v => v.GetProperty("in").GetProperty("site").GetString()!).Distinct(),
         ];
 
-        Assert.Equal(["rd-mult", "log-dc-q-square", "log-source-variance", "lapndz"], sites);
+        Assert.Equal(["rd-mult", "log-dc-q-square", "log-source-variance", "log-sub-block-variance", "lapndz"], sites);
     }
 
     private static void AssertWithin(long expected, long actual, int tolerance) =>
