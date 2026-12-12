@@ -92,6 +92,84 @@ public sealed class ProxyFetchTests
         Assert.Equal(0, handler.Calls);
     }
 
+    [Theory]
+    [InlineData(16 * 1024 * 1024 + 1)]
+    [InlineData(16 * 1024 * 1024)]
+    public async Task A_body_over_16_MiB_is_a_failed_fetch(int length)
+    {
+        var handler = new ScriptedHandler(ScriptedHandler.Respond(HttpStatusCode.OK, new ByteArrayContent(Bytes(length))));
+        using var client = new HttpClient(handler);
+
+        var body = await HttpProxyProviderBase.FetchStringAsync(client, ListUrl, CancellationToken.None).WaitAsync(Guard);
+
+        if (length > HttpProxyProviderBase.MaxFetchBytes)
+            Assert.Null(body);
+        else
+            Assert.Equal(16_777_216, body!.Length);
+    }
+
+    [Fact]
+    public async Task A_stalled_body_ends_at_the_client_timeout()
+    {
+        var handler = new ScriptedHandler(StalledBody(), StalledBody());
+        using var client = new HttpClient(handler) { Timeout = TimeSpan.FromMilliseconds(200) };
+
+        var body = await HttpProxyProviderBase
+            .FetchStringAsync(client, ListUrl, CancellationToken.None)
+            .WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.Null(body);
+
+        using var caller = new CancellationTokenSource(TimeSpan.FromMilliseconds(50));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            HttpProxyProviderBase.FetchStringAsync(client, ListUrl, caller.Token).WaitAsync(TimeSpan.FromSeconds(10))
+        );
+    }
+
+    private static byte[] Bytes(int length)
+    {
+        var bytes = new byte[length];
+        Array.Fill(bytes, (byte)'a');
+        return bytes;
+    }
+
+    private static Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> StalledBody() =>
+        (_, _) =>
+            Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new StalledStream()) });
+
+    private sealed class StalledStream : Stream
+    {
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken).ConfigureAwait(false);
+            return 0;
+        }
+
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) =>
+            ReadAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
+
+        public override void Flush() { }
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
+
     private sealed class CountingContent(string text) : StringContent(text)
     {
         private int _disposals;

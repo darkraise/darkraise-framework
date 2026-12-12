@@ -7,6 +7,8 @@ namespace Darkraise.Net.ProxyProviders;
 /// </summary>
 public abstract class HttpProxyProviderBase : IProxyProvider
 {
+    internal const long MaxFetchBytes = 16 * 1024 * 1024;
+
     private static readonly HttpClient _sharedClient;
 
     static HttpProxyProviderBase()
@@ -36,7 +38,8 @@ public abstract class HttpProxyProviderBase : IProxyProvider
 
     /// <summary>
     /// Fetches string content from a URL with the shared client. Returns null when the request fails, the server
-    /// answers with a status outside 200 to 299, or the client's timeout runs out. A cancellation of
+    /// answers with a status outside 200 to 299, the body is over 16 MiB, or the client's timeout runs out before
+    /// the whole body is read. A cancellation of
     /// <paramref name="cancellationToken"/> and any other failure are thrown.
     /// </summary>
     /// <param name="url">The URL to fetch.</param>
@@ -46,16 +49,22 @@ public abstract class HttpProxyProviderBase : IProxyProvider
 
     /// <summary>
     /// Fetches string content from a URL with <paramref name="client"/> and disposes the response. Returns null
-    /// for an <see cref="HttpRequestException"/> (a status outside 200 to 299 included) and for the client's own
-    /// timeout. A cancellation of <paramref name="cancellationToken"/> and any other failure are thrown.
+    /// for an <see cref="HttpRequestException"/> (a status outside 200 to 299 and a body over
+    /// <see cref="MaxFetchBytes"/> included) and when the client's timeout runs out before the whole body is read.
+    /// A cancellation of <paramref name="cancellationToken"/> and any other failure are thrown.
     /// </summary>
     internal static async Task<string?> FetchStringAsync(HttpClient client, string url, CancellationToken cancellationToken)
     {
+        // ResponseHeadersRead takes the body out of HttpClient.Timeout, so the linked source bounds the whole fetch.
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        if (client.Timeout != Timeout.InfiniteTimeSpan)
+            linked.CancelAfter(client.Timeout);
         try
         {
-            using var response = await client.GetAsync(url, cancellationToken);
+            using var response = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, linked.Token);
             response.EnsureSuccessStatusCode();
-            return await response.Content.ReadAsStringAsync(cancellationToken);
+            await response.Content.LoadIntoBufferAsync(MaxFetchBytes, linked.Token);
+            return await response.Content.ReadAsStringAsync(linked.Token);
         }
         catch (HttpRequestException)
         {

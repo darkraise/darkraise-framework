@@ -21,6 +21,13 @@ public sealed class RestClient : IRestClient
     private readonly long _maxResponseBytes;
     private bool _disposed;
 
+    /// <summary>
+    /// The options the client was built with. <see cref="RestClientOptions.Authenticator"/>,
+    /// <see cref="RestClientOptions.BaseUrl"/> and, for a request body built by <c>WithJsonBody</c>,
+    /// <see cref="RestClientOptions.JsonSerializerOptions"/> and <see cref="RestClientOptions.TypeInfoResolver"/>
+    /// are read on every request; every other option, and those two for response bodies, is read once when the
+    /// client is constructed, so changing it afterwards has no effect.
+    /// </summary>
     public RestClientOptions Options { get; }
     public MiddlewarePipeline Middleware { get; } = new();
 

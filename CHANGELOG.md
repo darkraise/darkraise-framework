@@ -466,6 +466,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   transient resolved in a scope) disposes the new instance and throws `ObjectDisposedException`, where the instance
   was cached or returned and never disposed; a resolve already past the disposed check throws before running the
   factory again. `RegisterInstance` on a disposed container throws without disposing the caller's instance.
+- The proxy providers' list fetch reads at most 16 MiB of a response body and treats a larger one as a failed fetch
+  (null), where the whole body was buffered first; the client's timeout now bounds the whole fetch, the body
+  included, and a cancellation of the caller's token still throws.
+- `ProxyService` treats a provider whose list holds only `0.0.0.0` hosts as a failed provider, logging that it
+  returned only `0.0.0.0` hosts, so `GetNewProxyAsync` moves on to the next provider or throws
+  `InvalidOperationException`, where it threw `ArgumentOutOfRangeException`.
 - `EpubWriter` stores `mimetype`; the bytes of every written book change.
 - A named character reference without `;` is decoded only for the names HTML allows without one, and never in an
   attribute value before `=`, a letter or a digit, so `&lang=` in a URL stays as written.
