@@ -601,16 +601,23 @@ owner's git config.
 Browsing readers are static classes over the same runner and layout: `GitDiff` + `UnifiedDiffParser`
 (`FileDiff`/`DiffHunk`/`DiffLine`, truncated at `DiffOptions.MaxLines`/`MaxBytes`), `GitBlame`, `GitTree`,
 `GitListing` (branches, remotes, tags, stashes, submodules, worktrees), `OperationStateReader` (files only) and
-`RepositoryScanner`. `RepositoryWatcher` raises debounced `RepositoryChangeKind` flags on a thread-pool thread. It
-watches the work tree and the git directory as separate roots: a work-tree overflow reports `WorkingTree` (with a
-back-off), a git root's `Full`. With `RepositoryWatcherOptions.IgnoreCheck` (`GitIgnoreCheck.Create`) events under
-ignored paths are dropped. Wrap the host's own writes in `SuppressDuringWrite()`: by default one `Full` change follows,
-and with `ReportFullAfterWrite = false` none does and the host refreshes what the `WriteSuppression`'s `Observed`
-names (trusting it for the work tree only when `IsWorkTreeObserved`). `PollingPaused` stops a polling watcher's
-captures while nothing needs them. The `CommitGraph`,
-`DiffView` and `MergeView` controls live in `Darkraise.Win32UI.Controls`; `DiffView` paints one `FileDiff` and
-reports selected lines as `DiffLineRef`s for `PartialPatchBuilder`, and `MergeView` resolves one
-`ConflictDocument` into the text `GitConflicts.ResolveAsync` writes.
+`RepositoryScanner`. `GitDiff.ReadCommitPageAsync` and `ReadRangePageAsync` read many files under one
+`DiffPageBudget`: the `DiffPage` holds at least one file unless it is `Complete`, and the host passes the changes it
+did not get as the next page's list. `WriteCommitFilePatchAsync` and `WriteWorkTreePatchAsync` copy one file's raw
+patch, uncapped, to a stream. `GitBlame.StreamAsync` yields `BlameBlock`s in git's order, not line order, counting the
+raw blob's lines; `ReadAsync` reads that blob and fills its lines from the stream. `RepositoryWatcher` raises
+debounced `RepositoryChangeKind` flags on a thread-pool thread. It watches the work tree and the git directory as
+separate roots: a work-tree overflow reports `WorkingTree` (with a back-off), a git root's `Full`. With
+`RepositoryWatcherOptions.IgnoreCheck` (`GitIgnoreCheck.Create`) events under ignored paths are dropped. Wrap the
+host's own writes in `SuppressDuringWrite()`: by default one `Full` change follows, and with `ReportFullAfterWrite =
+false` none does and the host refreshes what the `WriteSuppression`'s `Observed` names (trusting it for the work tree
+only when `IsWorkTreeObserved`). `PollingPaused` stops a polling watcher's captures while nothing needs them. The
+`CommitGraph`, `DiffView` and `MergeView` controls live in `Darkraise.Win32UI.Controls`; `DiffView` paints one
+`FileDiff` and reports selected lines as `DiffLineRef`s for `PartialPatchBuilder`. It lays out a diff over 20,000
+lines or 1,000,000 characters on the thread pool, so a host that needs the layout (its changes, its height) waits for
+`LayoutChanged`. A truncated diff offers "Show anyway" (`ShowFullDiffRequested`) or, with `TooLargeAction =
+OpenExternally`, the host's `OpenExternally` task, whose token is cancelled when the diff is replaced. `MergeView`
+resolves one `ConflictDocument` into the text `GitConflicts.ResolveAsync` writes.
 
 Writes return `GitOperationResult` (`Run` plus a `GitErrorKind` from `GitErrorClassifier`): `GitStaging` (paths,
 `ApplyPatchAsync` with a `PartialPatchBuilder` patch for hunks and lines, `CreateSnapshotAsync` for discard

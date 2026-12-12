@@ -95,6 +95,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   profile a 124-byte header embeds. Fuzzed as `bmp-decode` and benchmarked by the `bmp.*` rows.
 - `PaletteQuantizer` and `PaletteDither` (`Darkraise.Imaging.Codecs`): the quantizer and dither choices every
   palette-writing encoder shares (GIF, BMP, ICO, CUR and TGA).
+- `GitDiff.ReadCommitPageAsync` and `ReadRangePageAsync` (`Darkraise.Git.Diff`): read the diffs of a list of changes, or
+  of the whole commit or range, until a `DiffPageBudget` (lines and bytes over all files) is reached, and stop git
+  there. `DiffPage` holds whole files in the order read, always at least one when there is one, and says whether the list
+  is `Complete`; the host passes the changes left over for the next page.
+- `GitDiff.WriteCommitFilePatchAsync` and `WriteWorkTreePatchAsync`: copy the patch git prints for one file to a stream,
+  unparsed and uncapped.
+- `GitRunCompleted.StopReason` (`GitRunStopReason`): tells a run its consumer stopped (`Budget`) from a cancelled one.
+- `GitBlame.StreamAsync`: yields each `BlameBlock` as `git blame --incremental` finds it, the blocks of one commit
+  sharing one `BlameCommit`.
+- `DiffView.TooLargeAction`, `TooLargeText`, `OpenExternallyText`, `BusyText` and `OpenExternally`: a too-large diff can
+  offer a host action, busy until its task ends, in place of "Show anyway". `LayoutFailedText` shows when a diff cannot
+  be laid out, and `LayoutChanged` reports each finished or failed layout.
+- `CodeDisplay.EditApplied`: raised once per undo unit (an edit, a multi-caret edit, a batch, an undo, a redo) with all of
+  its changes. `CodeDisplay.ReplaceLinesBatch` replaces several line ranges (`LineReplacement`) as one undo step.
+- `ContainerControl.ReplaceChildren`: makes the children exactly the given sequence with one layout, keeping the controls
+  that stay.
+
 - `GitIgnoreCheck.Create` (`Darkraise.Git.Watching`): answers, per work-tree-relative path, whether events under it may
   be dropped, through one `git check-ignore` run per batch that takes no scheduler slot.
   `RepositoryWatcherOptions.IgnoreCheck` takes it: the watcher then drops events under ignored paths through a verdict
@@ -627,6 +644,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `LoopForever` is replaced by `LoopCount` (plays, 0 forever). `CodecRegistryBuilder.AddWindowsCodecs()` skips
   `WicGifCodec` on a builder from `CodecRegistry.CreateDefault()`, whose `GifCodec` now decodes too; a host adds
   `new WicGifCodec()` above `CodecPriority.Default` to keep WIC for GIF.
+- `GitBlame.ReadAsync` resolves its revision once and returns the lines of the file as committed; a path with a textconv
+  driver (Git for Windows sets one for `.docx` and `.pdf`) used to return the converted text.
+- `GitDiff.ReadUntrackedAsync` reports a file over `DiffOptions.MaxBytes` as binary when its first 8,000 bytes hold a NUL;
+  it used to report every such file as truncated.
+- `MergePanes`: ticking every conflict of one side is one edit, so one undo reverts it.
+- `DiffView` lays out a diff of more than 20,000 lines or 1,000,000 characters on the thread pool, showing "Preparing
+  diff…" meanwhile, and draws, highlights and measures only the visible part of a line over 1,000 cells.
+- `CodeDisplay` joins its whole text only when `Code` is read after an edit, and an edit recomputes search matches and
+  bracket depths only for the lines it touched and the lines painted.
+
 - `RepositoryWatcher` watches the work tree and the git directory as separate roots: the work-tree root drops paths
   under its own `.git/`, and its buffer overflow is reported as `WorkingTree` rather than `Full`, with a back-off
   between such reports (3 s doubling to 30 s, reset after a quiet minute). A git root's overflow is still `Full`.
