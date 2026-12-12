@@ -5,6 +5,7 @@
 // and public NuGet distribution.
 
 using Darkraise.Imaging.Codecs.Avif.Av1.Bitstream;
+using Darkraise.Imaging.Codecs.Avif.Av1.Simd;
 using Darkraise.Imaging.Codecs.Avif.Av1.Transform;
 using Darkraise.IO;
 
@@ -133,40 +134,145 @@ internal static class Deblock
         private readonly int _planeMiRows = (grid.MiRows + subY) >> subY;
         private readonly int _planeMiCols = (grid.MiCols + subX) >> subX;
 
+        // Lines of different 4-row units never meet across a vertical edge, so two units are walked together: an edge
+        // both have at one column with one length is filtered over their 8 lines at once (the _dual filters), and each
+        // unit's edges keep their left-to-right order.
         internal void Vertical(int miRow, int miCol, int mblim, int lim, int hevThr)
         {
             int yRange = Math.Min(_planeMiRows - (miRow >> subY), SuperblockMi >> subY);
             int xRange = Math.Min(_planeMiCols - (miCol >> subX), SuperblockMi >> subX);
             int stride = plane.Width;
-            for (int y = 0; y < yRange; y++)
+            Span<int> first = stackalloc int[2 * SuperblockMi];
+            Span<int> second = stackalloc int[2 * SuperblockMi];
+            for (int y = 0; y < yRange; y += 2)
             {
                 int currY = ((miRow * 4) >> subY) + y * 4;
-                for (int x = 0; x < xRange; )
-                {
-                    int currX = ((miCol * 4) >> subX) + x * 4;
-                    (TxSize txSize, int length) = Parameters(currX, currY, vertical: true);
-                    if (length != 0)
-                        Filter(plane.Samples, currY * stride + currX, 1, stride, length, mblim, lim, hevThr, plane.BitDepth);
-                    x += TxSizes.Width(txSize) >> 2;
-                }
+                int a = RowEdges(miCol, currY, xRange, first);
+                int b = y + 1 < yRange ? RowEdges(miCol, currY + 4, xRange, second) : 0;
+                Walk(first[..(2 * a)], second[..(2 * b)], currY * stride, 4 * stride, 1, 1, mblim, lim, hevThr);
             }
         }
 
+        // Columns of different 4-column units never meet across a horizontal edge: as Vertical, two units at once.
         internal void Horizontal(int miRow, int miCol, int mblim, int lim, int hevThr)
         {
             int yRange = Math.Min(_planeMiRows - (miRow >> subY), SuperblockMi >> subY);
             int xRange = Math.Min(_planeMiCols - (miCol >> subX), SuperblockMi >> subX);
             int stride = plane.Width;
-            for (int x = 0; x < xRange; x++)
+            Span<int> first = stackalloc int[2 * SuperblockMi];
+            Span<int> second = stackalloc int[2 * SuperblockMi];
+            for (int x = 0; x < xRange; x += 2)
             {
                 int currX = ((miCol * 4) >> subX) + x * 4;
-                for (int y = 0; y < yRange; )
+                int a = ColumnEdges(miRow, currX, yRange, first);
+                int b = x + 1 < xRange ? ColumnEdges(miRow, currX + 4, yRange, second) : 0;
+                Walk(first[..(2 * a)], second[..(2 * b)], currX, 4, stride, stride, mblim, lim, hevThr);
+            }
+        }
+
+        // The (column, length) pairs of the vertical edges in the 4-row unit at currY, left to right.
+        private int RowEdges(int miCol, int currY, int xRange, Span<int> edges)
+        {
+            int count = 0;
+            for (int x = 0; x < xRange; )
+            {
+                int currX = ((miCol * 4) >> subX) + x * 4;
+                (TxSize txSize, int length) = Parameters(currX, currY, vertical: true);
+                if (length != 0)
                 {
-                    int currY = ((miRow * 4) >> subY) + y * 4;
-                    (TxSize txSize, int length) = Parameters(currX, currY, vertical: false);
-                    if (length != 0)
-                        Filter(plane.Samples, currY * stride + currX, stride, 1, length, mblim, lim, hevThr, plane.BitDepth);
-                    y += TxSizes.Height(txSize) >> 2;
+                    edges[2 * count] = currX;
+                    edges[2 * count++ + 1] = length;
+                }
+                x += TxSizes.Width(txSize) >> 2;
+            }
+            return count;
+        }
+
+        // The (row, length) pairs of the horizontal edges in the 4-column unit at currX, top to bottom.
+        private int ColumnEdges(int miRow, int currX, int yRange, Span<int> edges)
+        {
+            int count = 0;
+            for (int y = 0; y < yRange; )
+            {
+                int currY = ((miRow * 4) >> subY) + y * 4;
+                (TxSize txSize, int length) = Parameters(currX, currY, vertical: false);
+                if (length != 0)
+                {
+                    edges[2 * count] = currY;
+                    edges[2 * count++ + 1] = length;
+                }
+                y += TxSizes.Height(txSize) >> 2;
+            }
+            return count;
+        }
+
+        // Filters two units' edges (coordinate, length pairs) in their own order. start is the first unit's sample
+        // offset without the edge coordinate, next the step to the second unit, scale the edge coordinate's step.
+        private void Walk(
+            ReadOnlySpan<int> first,
+            ReadOnlySpan<int> second,
+            int start,
+            int next,
+            int scale,
+            int across,
+            int mblim,
+            int lim,
+            int hevThr
+        )
+        {
+            int along = across == 1 ? plane.Width : 1;
+            int i = 0;
+            int j = 0;
+            while (i < first.Length || j < second.Length)
+            {
+                if (i < first.Length && j < second.Length && first[i] == second[j] && first[i + 1] == second[j + 1])
+                {
+                    LoopFilterSimd.Filter(
+                        plane.Samples,
+                        start + first[i] * scale,
+                        across,
+                        along,
+                        8,
+                        first[i + 1],
+                        mblim,
+                        lim,
+                        hevThr,
+                        plane.BitDepth
+                    );
+                    i += 2;
+                    j += 2;
+                }
+                else if (j >= second.Length || (i < first.Length && first[i] <= second[j]))
+                {
+                    LoopFilterSimd.Filter(
+                        plane.Samples,
+                        start + first[i] * scale,
+                        across,
+                        along,
+                        4,
+                        first[i + 1],
+                        mblim,
+                        lim,
+                        hevThr,
+                        plane.BitDepth
+                    );
+                    i += 2;
+                }
+                else
+                {
+                    LoopFilterSimd.Filter(
+                        plane.Samples,
+                        start + next + second[j] * scale,
+                        across,
+                        along,
+                        4,
+                        second[j + 1],
+                        mblim,
+                        lim,
+                        hevThr,
+                        plane.BitDepth
+                    );
+                    j += 2;
                 }
             }
         }
@@ -204,8 +310,8 @@ internal static class Deblock
         private static int Log2Units(int side) => System.Numerics.BitOperations.Log2((uint)side >> 2);
     }
 
-    // aom_highbd_lpf_{vertical,horizontal}_{4,6,8,14}_c (equal to the 8-bit filters at depth 8) over the 4 lines of an
-    // edge: position is q0 of the first line, across steps from p0 to q0, along steps to the next line.
+    // aom_highbd_lpf_{vertical,horizontal}_{4,6,8,14} over the 4 lines of an edge: position is q0 of the first line,
+    // across steps from p0 to q0, along steps to the next line.
     internal static void Filter(
         ushort[] s,
         int position,
@@ -216,180 +322,5 @@ internal static class Deblock
         int lim,
         int hevThr,
         int bitDepth
-    )
-    {
-        int shift = bitDepth - 8;
-        int limit = lim << shift;
-        int blimit = mblim << shift;
-        int thresh = hevThr << shift;
-        int flatThresh = 1 << shift;
-        for (int i = 0; i < 4; i++, position += along)
-        {
-            int p0 = s[position - across];
-            int p1 = s[position - 2 * across];
-            int q0 = s[position];
-            int q1 = s[position + across];
-            switch (length)
-            {
-                case 4:
-                {
-                    bool mask = Within(limit, p1, p0) && Within(limit, q1, q0) && EdgeWithin(blimit, p1, p0, q0, q1);
-                    Filter4(s, position, across, mask, thresh, bitDepth);
-                    break;
-                }
-                case 6:
-                {
-                    int p2 = s[position - 3 * across];
-                    int q2 = s[position + 2 * across];
-                    bool mask =
-                        Within(limit, p2, p1)
-                        && Within(limit, p1, p0)
-                        && Within(limit, q1, q0)
-                        && Within(limit, q2, q1)
-                        && EdgeWithin(blimit, p1, p0, q0, q1);
-                    bool flat =
-                        Within(flatThresh, p1, p0)
-                        && Within(flatThresh, q1, q0)
-                        && Within(flatThresh, p2, p0)
-                        && Within(flatThresh, q2, q0);
-                    if (flat && mask)
-                    {
-                        s[position - 2 * across] = Round(p2 * 3 + p1 * 2 + p0 * 2 + q0, 3);
-                        s[position - across] = Round(p2 + p1 * 2 + p0 * 2 + q0 * 2 + q1, 3);
-                        s[position] = Round(p1 + p0 * 2 + q0 * 2 + q1 * 2 + q2, 3);
-                        s[position + across] = Round(p0 + q0 * 2 + q1 * 2 + q2 * 3, 3);
-                    }
-                    else
-                    {
-                        Filter4(s, position, across, mask, thresh, bitDepth);
-                    }
-
-                    break;
-                }
-                default:
-                {
-                    int p2 = s[position - 3 * across];
-                    int p3 = s[position - 4 * across];
-                    int q2 = s[position + 2 * across];
-                    int q3 = s[position + 3 * across];
-                    bool mask =
-                        Within(limit, p3, p2)
-                        && Within(limit, p2, p1)
-                        && Within(limit, p1, p0)
-                        && Within(limit, q1, q0)
-                        && Within(limit, q2, q1)
-                        && Within(limit, q3, q2)
-                        && EdgeWithin(blimit, p1, p0, q0, q1);
-                    bool flat =
-                        Within(flatThresh, p1, p0)
-                        && Within(flatThresh, q1, q0)
-                        && Within(flatThresh, p2, p0)
-                        && Within(flatThresh, q2, q0)
-                        && Within(flatThresh, p3, p0)
-                        && Within(flatThresh, q3, q0);
-                    bool flat2 =
-                        length == 14
-                        && Within(flatThresh, s[position - 7 * across], p0)
-                        && Within(flatThresh, s[position + 6 * across], q0)
-                        && Within(flatThresh, s[position - 6 * across], p0)
-                        && Within(flatThresh, s[position + 5 * across], q0)
-                        && Within(flatThresh, s[position - 5 * across], p0)
-                        && Within(flatThresh, s[position + 4 * across], q0);
-                    if (flat2 && flat && mask)
-                        Filter14(s, position, across);
-                    else if (flat && mask)
-                        Filter8(s, position, across, p3, p2, p1, p0, q0, q1, q2, q3);
-                    else
-                        Filter4(s, position, across, mask, thresh, bitDepth);
-                    break;
-                }
-            }
-        }
-    }
-
-    private static bool Within(int limit, int a, int b) => Math.Abs(a - b) <= limit;
-
-    private static bool EdgeWithin(int blimit, int p1, int p0, int q0, int q1) =>
-        Math.Abs(p0 - q0) * 2 + Math.Abs(p1 - q1) / 2 <= blimit;
-
-    private static ushort Round(int value, int bits) => (ushort)((value + (1 << (bits - 1))) >> bits);
-
-    // signed_char_clamp_high.
-    private static int SignedClamp(int value, int bitDepth)
-    {
-        int half = 128 << (bitDepth - 8);
-        return Math.Clamp(value, -half, half - 1);
-    }
-
-    // highbd_filter4: the 4-tap filter, also the fallback of the longer ones.
-    private static void Filter4(ushort[] s, int position, int across, bool mask, int thresh, int bitDepth)
-    {
-        int offset = 0x80 << (bitDepth - 8);
-        int ps1 = s[position - 2 * across] - offset;
-        int ps0 = s[position - across] - offset;
-        int qs0 = s[position] - offset;
-        int qs1 = s[position + across] - offset;
-        bool hev = Math.Abs(ps1 - ps0) > thresh || Math.Abs(qs1 - qs0) > thresh;
-        int filter = hev ? SignedClamp(ps1 - qs1, bitDepth) : 0;
-        filter = mask ? SignedClamp(filter + 3 * (qs0 - ps0), bitDepth) : 0;
-        int filter1 = SignedClamp(filter + 4, bitDepth) >> 3;
-        int filter2 = SignedClamp(filter + 3, bitDepth) >> 3;
-        s[position] = (ushort)(SignedClamp(qs0 - filter1, bitDepth) + offset);
-        s[position - across] = (ushort)(SignedClamp(ps0 + filter2, bitDepth) + offset);
-        filter = hev ? 0 : (filter1 + 1) >> 1;
-        s[position + across] = (ushort)(SignedClamp(qs1 - filter, bitDepth) + offset);
-        s[position - 2 * across] = (ushort)(SignedClamp(ps1 + filter, bitDepth) + offset);
-    }
-
-    private static void Filter8(
-        ushort[] s,
-        int position,
-        int across,
-        int p3,
-        int p2,
-        int p1,
-        int p0,
-        int q0,
-        int q1,
-        int q2,
-        int q3
-    )
-    {
-        s[position - 3 * across] = Round(p3 + p3 + p3 + 2 * p2 + p1 + p0 + q0, 3);
-        s[position - 2 * across] = Round(p3 + p3 + p2 + 2 * p1 + p0 + q0 + q1, 3);
-        s[position - across] = Round(p3 + p2 + p1 + 2 * p0 + q0 + q1 + q2, 3);
-        s[position] = Round(p2 + p1 + p0 + 2 * q0 + q1 + q2 + q3, 3);
-        s[position + across] = Round(p1 + p0 + q0 + 2 * q1 + q2 + q3 + q3, 3);
-        s[position + 2 * across] = Round(p0 + q0 + q1 + 2 * q2 + q3 + q3 + q3, 3);
-    }
-
-    private static void Filter14(ushort[] s, int position, int across)
-    {
-        int p6 = s[position - 7 * across];
-        int p5 = s[position - 6 * across];
-        int p4 = s[position - 5 * across];
-        int p3 = s[position - 4 * across];
-        int p2 = s[position - 3 * across];
-        int p1 = s[position - 2 * across];
-        int p0 = s[position - across];
-        int q0 = s[position];
-        int q1 = s[position + across];
-        int q2 = s[position + 2 * across];
-        int q3 = s[position + 3 * across];
-        int q4 = s[position + 4 * across];
-        int q5 = s[position + 5 * across];
-        int q6 = s[position + 6 * across];
-        s[position - 6 * across] = Round(p6 * 7 + p5 * 2 + p4 * 2 + p3 + p2 + p1 + p0 + q0, 4);
-        s[position - 5 * across] = Round(p6 * 5 + p5 * 2 + p4 * 2 + p3 * 2 + p2 + p1 + p0 + q0 + q1, 4);
-        s[position - 4 * across] = Round(p6 * 4 + p5 + p4 * 2 + p3 * 2 + p2 * 2 + p1 + p0 + q0 + q1 + q2, 4);
-        s[position - 3 * across] = Round(p6 * 3 + p5 + p4 + p3 * 2 + p2 * 2 + p1 * 2 + p0 + q0 + q1 + q2 + q3, 4);
-        s[position - 2 * across] = Round(p6 * 2 + p5 + p4 + p3 + p2 * 2 + p1 * 2 + p0 * 2 + q0 + q1 + q2 + q3 + q4, 4);
-        s[position - across] = Round(p6 + p5 + p4 + p3 + p2 + p1 * 2 + p0 * 2 + q0 * 2 + q1 + q2 + q3 + q4 + q5, 4);
-        s[position] = Round(p5 + p4 + p3 + p2 + p1 + p0 * 2 + q0 * 2 + q1 * 2 + q2 + q3 + q4 + q5 + q6, 4);
-        s[position + across] = Round(p4 + p3 + p2 + p1 + p0 + q0 * 2 + q1 * 2 + q2 * 2 + q3 + q4 + q5 + q6 * 2, 4);
-        s[position + 2 * across] = Round(p3 + p2 + p1 + p0 + q0 + q1 * 2 + q2 * 2 + q3 * 2 + q4 + q5 + q6 * 3, 4);
-        s[position + 3 * across] = Round(p2 + p1 + p0 + q0 + q1 + q2 * 2 + q3 * 2 + q4 * 2 + q5 + q6 * 4, 4);
-        s[position + 4 * across] = Round(p1 + p0 + q0 + q1 + q2 + q3 * 2 + q4 * 2 + q5 * 2 + q6 * 5, 4);
-        s[position + 5 * across] = Round(p0 + q0 + q1 + q2 + q3 + q4 * 2 + q5 * 2 + q6 * 7, 4);
-    }
+    ) => LoopFilterSimd.Filter(s, position, across, along, 4, length, mblim, lim, hevThr, bitDepth);
 }
