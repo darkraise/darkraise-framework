@@ -992,6 +992,17 @@
       "gate": "commit"
     },
     {
+      "id": "fuzz.data-sqlserver-connstring",
+      "kind": "corpus",
+      "requirementIds": [
+        "R4"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/data-sqlserver-connstring/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
       "id": "fuzz.games-ktex-decode",
       "kind": "corpus",
       "requirementIds": [
