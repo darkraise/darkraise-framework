@@ -2012,6 +2012,21 @@ class NativeSqlServerTests(unittest.TestCase):
         self.assertIn("servers: sqlserver-express reports version 16.0.4135.4, expected 16.0.1000.6", errors)
         self.assertFalse(os.path.exists(self.directory))
 
+    def test_native_down_prints_the_errorlog_tail_before_the_uninstall(self):
+        program_files = os.path.join(self.dir, "Program Files")
+        log = os.path.join(program_files, "Microsoft SQL Server", "MSSQL16.SQLEXPRESS", "MSSQL", "Log", "ERRORLOG")
+        os.makedirs(os.path.dirname(log))
+        with open(log, "w", encoding="utf-16") as f:
+            f.writelines(f"errorlog line {number}\n" for number in range(1, 81))
+        with mock.patch.dict(os.environ, {"ProgramFiles": program_files}):
+            self.assertEqual(self.native_up()[0], 0)
+            code, _, errors = self.main("native-down", "--out", self.out)
+
+        self.assertEqual(code, 0, errors)
+        self.assertIn(f"servers: {log} ends:\nerrorlog line 31\n", errors)
+        self.assertIn("errorlog line 80\n", errors)
+        self.assertNotIn("errorlog line 30\n", errors)
+
     def test_native_down_keeps_the_directory_when_the_uninstall_fails(self):
         self.assertEqual(self.native_up()[0], 0)
         self.answers["/ACTION=Uninstall"] = (1, "", "")
