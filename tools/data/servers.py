@@ -485,12 +485,13 @@ def _prepare_mysql(project, service_id, version, certificates):
 
 def _prepare_sqlserver(project, service_id, version, certificates):
     """Creates the container and copies in the certificate, its key and mssql.conf before its first start. The image runs as
-    the unprivileged mssql user, which cannot chown, and docker cp keeps the mode with root as the owner, so the staged key is
-    world-readable: it is the throwaway test key."""
+    the unprivileged mssql user, which cannot chown, and docker cp keeps the mode with root as the owner, so the key is staged
+    world-readable for the copy and made the owner's alone again on the host once it is in the container."""
     _create(project, service_id)
     staged = _stage(certificates, "etc-darkraise-sqlserver", ("server.crt", "server.key"))
     os.chmod(os.path.join(staged, "server.key"), 0o644)
     _copy(project, service_id, staged + "/.", "/etc/darkraise")
+    os.chmod(os.path.join(staged, "server.key"), 0o600)
     conf = os.path.join(certificates, f"mssql-{version}.conf")
     with open(conf, "w", encoding="utf-8") as f:
         f.write(mssql_conf(version))
