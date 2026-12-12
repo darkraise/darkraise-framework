@@ -23,6 +23,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import zipfile
 
 COMPOSE_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "compose.yml")
 REPOSITORY_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -67,6 +68,7 @@ MYSQL_ROLES = {
     "sha2_utf8": {"user": "darkraise_sha2_utf8", "password": "P\u00e4ssw\u00f6rt_1"},
     "admin": {"user": "darkraise_admin", "password": "Darkraise_admin_1"},
     "role_user": {"user": "darkraise_role_user", "password": "Darkraise_role_user_1"},
+    "create_only": {"user": "darkraise_create_only", "password": "Darkraise_create_only_1"},
 }
 
 
@@ -186,11 +188,13 @@ def version_matches(provider, label, reported):
     return leading_digits == str(SQLSERVER_MAJOR_VERSIONS.get(label))
 
 
-def _run(command, seconds, **options):
+def _run(command, seconds, input=None, **options):
     # Docker runs Compose as a child process in a session of its own, so a timeout or an interrupt has to kill the group.
+    if input is not None:
+        options["stdin"] = subprocess.PIPE
     process = subprocess.Popen(command, start_new_session=True, **options)
     try:
-        stdout, stderr = process.communicate(timeout=seconds)
+        stdout, stderr = process.communicate(input=input, timeout=seconds)
     except BaseException:
         try:
             os.killpg(process.pid, signal.SIGKILL)
@@ -829,8 +833,288 @@ def _native_remove(out, pg_ctl):
     return left
 
 
+# The record native-up --provider mysql keeps in its directory: the server's PID and the zip's bin directory.
+MYSQL_RECORD = "darkraise-mysql.json"
+MYSQL_TOOLS = ("mysqld", "mysql", "mysqladmin")
+
+
+def mysql_directory(out):
+    return out + ".mysql"
+
+
+def _mysql_pin(version):
+    with open(os.path.join(MYSQL_FILES, f"windows-{version}.json"), encoding="utf-8") as f:
+        return json.load(f)
+
+
+def _sha256(path):
+    digest = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def _mysql_refusal(args, out):
+    """Why native-up --provider mysql starts nothing, or None; the version's pin comes back with it."""
+    if not args.version or not args.zip:
+        return "native-up --provider mysql needs --version and --zip", None
+    try:
+        pin = _mysql_pin(args.version)
+    except (OSError, ValueError) as error:
+        return f"no pin for MySQL {args.version}: {error}", None
+    if shutil.which("openssl") is None:
+        return "openssl is not installed", None
+    if os.path.lexists(mysql_directory(out)):
+        return f"{args.out}.mysql exists; run servers.py native-down --out {args.out} first", None
+    try:
+        actual = _sha256(args.zip)
+    except OSError as error:
+        return f"cannot read {args.zip}: {error}", None
+    if actual != pin["sha256"]:
+        return f"{args.zip} has SHA-256 {actual}; windows-{args.version}.json pins {pin['sha256']}", None
+    return None, pin
+
+
+def _alive(pid):
+    if os.name == "nt":
+        code, output, _ = _native_capture(["tasklist", "/FI", f"PID eq {pid}", "/NH", "/FO", "CSV"])
+        return code == 0 and f'"{pid}"' in output
+    try:
+        # A server this process started (native-up's own failure path) is its child: reap it once it ends.
+        if os.waitpid(pid, os.WNOHANG)[0] == pid:
+            return False
+    except ChildProcessError:
+        pass
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    return True
+
+
+def _end_process_tree(pid):
+    """Ends the server and anything it started; True once it is gone."""
+    if os.name == "nt":
+        _native_capture(["taskkill", "/F", "/T", "/PID", str(pid)], DOWN_SECONDS)
+    else:
+        for kill in (os.killpg, os.kill):
+            try:
+                kill(pid, signal.SIGKILL)
+                break
+            except ProcessLookupError:
+                break
+            except PermissionError:
+                continue
+    deadline = time.monotonic() + DOWN_SECONDS
+    while _alive(pid):
+        if time.monotonic() >= deadline:
+            return False
+        time.sleep(NATIVE_POLL_SECONDS)
+    return True
+
+
+def _is_directory_server(pid, directory):
+    """Whether the process holding a recorded PID is still the mysqld of this directory: a PID is reused once it ends."""
+    if os.name == "nt":
+        code, output, _ = _native_capture(["tasklist", "/FI", f"PID eq {pid}", "/NH", "/FO", "CSV"])
+        return code == 0 and output.lower().startswith('"mysqld.exe"')
+    try:
+        code, output, _ = _native_capture(["ps", "-o", "command=", "-p", str(pid)])
+    except OSError:
+        return False
+    return code == 0 and directory in output
+
+
+def _mysql_remove(out, started=None):
+    """Ends the server, then deletes the MySQL directory; returns the paths left.
+
+    started is the PID of a server native-up started itself; without it the record names the server, which is ended
+    only while it is still this directory's mysqld."""
+    directory = mysql_directory(out)
+    if not os.path.lexists(directory):
+        return []
+    pid = started
+    if pid is None:
+        try:
+            with open(os.path.join(directory, MYSQL_RECORD), encoding="utf-8") as f:
+                pid = json.load(f).get("pid")
+        except FileNotFoundError:
+            pid = None
+        except (OSError, ValueError, AttributeError):
+            print(f"servers: cannot read {MYSQL_RECORD}; kept {directory}, whose mysqld may still run", file=sys.stderr)
+            return [directory]
+        if pid and _alive(pid) and not _is_directory_server(pid, directory):
+            print(f"servers: PID {pid} is no longer the mysqld of {directory}; nothing ended", file=sys.stderr)
+            pid = None
+    if pid and not _end_process_tree(pid):
+        print(f"servers: mysqld {pid} did not end; kept {directory}", file=sys.stderr)
+        return [directory]
+    # A server that just ended may hold its files for a moment on Windows.
+    deadline = time.monotonic() + COMMAND_SECONDS
+    while True:
+        shutil.rmtree(directory, ignore_errors=True)
+        if not os.path.lexists(directory) or time.monotonic() >= deadline:
+            break
+        time.sleep(NATIVE_POLL_SECONDS)
+    if os.path.lexists(directory):
+        print(f"servers: cannot delete {directory}", file=sys.stderr)
+        return [directory]
+    return []
+
+
+def _mysql_client(bin_directory, entry_or_root, *args, stdin=None):
+    """Runs the zip's mysql client against the native server; the password travels in MYSQL_PWD, never the command line."""
+    environment = _native_environment()
+    environment.pop("MYSQL_PWD", None)
+    user, port = entry_or_root["user"], entry_or_root["port"]
+    command = [_native_tool(bin_directory, "mysql"), "--no-defaults", "-h127.0.0.1", f"-P{port}", "--protocol=TCP", f"-u{user}",
+               "--default-character-set=utf8mb4"]
+    if entry_or_root.get("password"):
+        environment["MYSQL_PWD"] = entry_or_root["password"]
+        command += ["--ssl-mode=VERIFY_IDENTITY", f"--ssl-ca={entry_or_root['ca']}"]
+    try:
+        result = _run(command + list(args), COMMAND_SECONDS * 3, input=stdin, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                      env=environment, encoding="utf-8", errors="replace")
+    except subprocess.TimeoutExpired:
+        return 1, "", f"no answer within {COMMAND_SECONDS * 3} s\n"
+    return result.returncode, result.stdout, result.stderr
+
+
+def _mysql_service(version):
+    services = load_compose()["services"]
+    return next(service for service in services.values()
+                if service["labels"]["darkraise.provider"] == "mysql" and service["labels"]["darkraise.version"] == version)
+
+
+def _mysql_log_tail(path):
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            lines = f.readlines()
+    except OSError:
+        return
+    print("".join(lines[-NATIVE_LOG_LINES:]), file=sys.stderr, end="")
+
+
+def native_up_mysql(args):
+    out = os.path.abspath(args.out)
+    refusal, pin = _mysql_refusal(args, out)
+    if refusal:
+        print(f"servers: {refusal}", file=sys.stderr)
+        return 1
+    identifier = f"mysql-{args.version}"
+    directory = mysql_directory(out)
+    started = time.monotonic()
+    process = None
+    try:
+        os.makedirs(directory)
+        with zipfile.ZipFile(args.zip) as archive:
+            archive.extractall(os.path.join(directory, "base"))
+        tops = [name for name in os.listdir(os.path.join(directory, "base"))
+                if os.path.isfile(_native_tool(os.path.join(directory, "base", name, "bin"), "mysqld"))]
+        if len(tops) != 1:
+            raise Failure(f"{args.zip} holds no single folder with bin/mysqld")
+        base = os.path.join(directory, "base", tops[0])
+        bin_directory = os.path.join(base, "bin")
+        if os.name != "nt":
+            for name in MYSQL_TOOLS:
+                os.chmod(_native_tool(bin_directory, name), 0o755)
+        data = os.path.join(directory, "data")
+        mysqld = _native_tool(bin_directory, "mysqld")
+        # --no-defaults: the runner image has its own MySQL and option files, which must not reach this server.
+        common = ["--no-defaults", f"--basedir={base}", f"--datadir={data}"]
+        init_log = os.path.join(directory, "initialize.log")
+        code, output, errors = _native_capture([mysqld, *common, "--initialize-insecure", f"--log-error={init_log}"],
+                                               COMMAND_SECONDS * 3)
+        if code != 0:
+            _mysql_log_tail(init_log)
+            print(output + errors, file=sys.stderr, end="")
+            raise Failure(f"mysqld --initialize-insecure failed (exit {code})")
+
+        certificates = _certificates(out, reuse=True)
+        port = _free_port()
+        log = os.path.join(directory, "server.log")
+        server = [mysqld, *common, f"--port={port}", "--bind-address=127.0.0.1", "--mysqlx=OFF",
+                  f"--ssl-ca={_forward(os.path.join(certificates, 'ca.crt'))}",
+                  f"--ssl-cert={_forward(os.path.join(certificates, 'server.crt'))}",
+                  f"--ssl-key={_forward(os.path.join(certificates, 'server.key'))}", f"--log-error={log}", "--disable-log-bin"]
+        if int(args.version.split(".")[0]) < 9:
+            server.append("--mysql-native-password=ON")
+        # A process of its own, never a service; lower_case_table_names stays at the platform's default (1 on Windows).
+        detached = {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.DETACHED_PROCESS} if os.name == "nt" \
+            else {"start_new_session": True}
+        process = subprocess.Popen(server, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                   env=_native_environment(), **detached)
+        with open(os.path.join(directory, MYSQL_RECORD), "w", encoding="utf-8") as f:
+            json.dump({"pid": process.pid, "bin": bin_directory}, f)
+
+        deadline = time.monotonic() + args.timeout
+        ping = [_native_tool(bin_directory, "mysqladmin"), "--no-defaults", "-h127.0.0.1", f"-P{port}", "--protocol=TCP",
+                "-uroot", "ping"]
+        while _native_capture(ping, CONNECT_SECONDS * 2)[0] != 0:
+            if process.poll() is not None or time.monotonic() >= deadline:
+                _mysql_log_tail(log)
+                state = f"ended (exit {process.returncode})" if process.returncode is not None else f"not ready after {args.timeout} s"
+                raise Failure(f"{identifier} is {state}; server.log ends above")
+            time.sleep(NATIVE_POLL_SECONDS)
+
+        service = _mysql_service(args.version)
+        user, password, database = _credentials(service)
+        root_password = service["environment"]["MYSQL_ROOT_PASSWORD"]
+        with open(os.path.join(MYSQL_FILES, f"init-{args.version}.sql"), encoding="utf-8") as f:
+            init = f.read()
+        # What the image's entrypoint does before it runs the init script, then the root password it sets.
+        setup = (f"CREATE DATABASE {database};\n"
+                 f"CREATE USER '{user}'@'%' IDENTIFIED BY '{password}';\n"
+                 f"GRANT ALL PRIVILEGES ON {database}.* TO '{user}'@'%';\n"
+                 f"{init}\n"
+                 f"ALTER USER 'root'@'localhost' IDENTIFIED BY '{root_password}';\n")
+        code, output, errors = _mysql_client(bin_directory, {"user": "root", "port": port}, stdin=setup)
+        if code != 0:
+            print(output + errors, file=sys.stderr, end="")
+            raise Failure(f"{identifier}: the init script failed (exit {code})")
+        entry = {
+            "id": identifier,
+            "provider": "mysql",
+            "version": args.version,
+            "host": "127.0.0.1",
+            "port": port,
+            "user": user,
+            "password": password,
+            "database": database,
+            "ca": os.path.join(certificates, "ca.crt"),
+            "roles": mysql_roles(args.version),
+        }
+        code, output, errors = _mysql_client(bin_directory, entry, "-N", "-B", "-e", "SELECT VERSION()")
+        reported = output.strip() if code == 0 else ""
+        if reported != pin["version"]:
+            print(errors, file=sys.stderr, end="")
+            raise Failure(f"{identifier} reports version {reported or 'unknown'}, expected {pin['version']}")
+        seconds = time.monotonic() - started
+    except (Failure, OSError, zipfile.BadZipFile) as failure:
+        print(f"servers: {failure}", file=sys.stderr)
+        _mysql_remove(out, process.pid if process is not None else None)
+        return 1
+    except BaseException:
+        _mysql_remove(out, process.pid if process is not None else None)
+        raise
+
+    # The PostgreSQL cluster's native-up wrote this file first; the MySQL entry joins it.
+    servers = []
+    if os.path.exists(out):
+        with open(out, encoding="utf-8") as f:
+            servers = [server for server in json.load(f) if server.get("id") != identifier]
+    with open(out, "w", encoding="utf-8") as f:
+        json.dump(servers + [entry], f, indent=2)
+        f.write("\n")
+    print(out)
+    print(f"{identifier} 127.0.0.1:{port} version {reported} started in {seconds:.1f} s")
+    return 0
+
+
 def native_down(args):
     out = os.path.abspath(args.out)
+    mysql_left = _mysql_remove(out)
     cluster = cluster_directory(out)
     pg_ctl = None
     if os.path.isdir(cluster):
@@ -843,31 +1127,93 @@ def native_down(args):
             pg_ctl = _native_tool(directory, "pg_ctl")
         else:
             print(f"servers: no pg_ctl to stop {cluster} with: {NATIVE_BIN_RECORD} and PGBIN name none", file=sys.stderr)
-    if _native_remove(out, pg_ctl):
+    if _native_remove(out, pg_ctl) or mysql_left:
         return 1
     if os.path.exists(out):
         os.remove(out)
     return 0
 
 
-def connection(args):
+def _server_entry(out, identifier):
+    """The servers file's entry for the id, or None after naming why on stderr."""
     try:
-        with open(args.out, encoding="utf-8") as f:
+        with open(out, encoding="utf-8") as f:
             servers = json.load(f)
     except (OSError, ValueError) as error:
-        print(f"servers: cannot read {args.out}: {error}", file=sys.stderr)
-        return 1
-    entry = next((server for server in servers if server.get("id") == args.id), None)
+        print(f"servers: cannot read {out}: {error}", file=sys.stderr)
+        return None
+    entry = next((server for server in servers if server.get("id") == identifier), None)
     if entry is None:
-        print(f"servers: no server {args.id} in {args.out}", file=sys.stderr)
+        print(f"servers: no server {identifier} in {out}", file=sys.stderr)
+    return entry
+
+
+def connection(args):
+    entry = _server_entry(args.out, args.id)
+    if entry is None:
         return 1
-    if entry.get("provider") != "postgres":
-        print(f"servers: {args.id} is not a PostgreSQL server", file=sys.stderr)
+    database = args.database or entry["database"]
+    if entry.get("provider") == "postgres":
+        print(
+            f"Host={entry['host']};Port={entry['port']};Username={entry['user']};Password={entry['password']};"
+            f"Database={database};SSL Mode=VerifyFull;Root Certificate={entry['ca']}"
+        )
+        return 0
+    if entry.get("provider") == "mysql":
+        print(
+            f"Server={entry['host']};Port={entry['port']};User ID={entry['user']};Password={entry['password']};"
+            f"Database={database};SSL Mode=VerifyFull;SSL CA={entry['ca']}"
+        )
+        return 0
+    print(f"servers: {args.id} is not a PostgreSQL or MySQL server", file=sys.stderr)
+    return 1
+
+
+# A database name the absence query embeds as a literal, so nothing in it can end the literal.
+DATABASE_NAME = re.compile(r"^[A-Za-z0-9_]{1,64}$")
+
+
+def database_absent(args):
+    """Exit 0 when the MySQL server holds no database of the name. For a Compose server the query runs in the server's
+    own container, because the runner may have no mysql client; for native-up's server, through the zip's client."""
+    if not DATABASE_NAME.match(args.database):
+        print(f"servers: invalid database name {args.database!r}", file=sys.stderr)
+        return 2
+    project = args.project or default_project(os.environ, REPOSITORY_ROOT)
+    if not PROJECT_NAME.match(project):
+        print(f"servers: invalid project name {project}", file=sys.stderr)
+        return 2
+    entry = _server_entry(args.out, args.id)
+    if entry is None:
         return 1
-    print(
-        f"Host={entry['host']};Port={entry['port']};Username={entry['user']};Password={entry['password']};"
-        f"Database={args.database or entry['database']};SSL Mode=VerifyFull;Root Certificate={entry['ca']}"
-    )
+    if entry.get("provider") != "mysql":
+        print(f"servers: {args.id} is not a MySQL server", file=sys.stderr)
+        return 1
+    query = f"select count(*) from information_schema.schemata where schema_name = '{args.database}'"
+    record = os.path.join(mysql_directory(os.path.abspath(args.out)), MYSQL_RECORD)
+    if os.path.exists(record):
+        # native-up's server: the zip's own client asks it over TLS.
+        with open(record, encoding="utf-8") as f:
+            bin_directory = json.load(f)["bin"]
+        code, output, errors = _mysql_client(bin_directory, entry, "-N", "-B", "-e", query)
+        return _absence(args, code, output, errors)
+    # MYSQL_PWD keeps the password off the client's command line, where it would print a warning.
+    command = _compose(project, "exec", "-T", "-e", f"MYSQL_PWD={entry['password']}", args.id, "mysql", "-h", "127.0.0.1",
+                       "--protocol=TCP", f"-u{entry['user']}", "-N", "-e", query)
+    code, output, errors = _capture(command)
+    return _absence(args, code, output, errors)
+
+
+def _absence(args, code, output, errors):
+    count = output.strip()
+    if code != 0 or count not in ("0", "1"):
+        print(output + errors, file=sys.stderr, end="")
+        print(f"servers: cannot tell whether {args.id} holds the database {args.database}", file=sys.stderr)
+        return 1
+    if count == "1":
+        print(f"servers: {args.id} still holds the database {args.database}", file=sys.stderr)
+        return 1
+    print(f"servers: {args.id} holds no database {args.database}")
     return 0
 
 
@@ -887,12 +1233,20 @@ def main(argv=None):
     up_parser.add_argument("--timeout", type=int, default=180, help="seconds all servers have to become healthy (default: 180)")
     up_parser.add_argument("--pull-timeout", type=int, default=600, help="seconds the image pull may take (default: 600)")
     up_parser.add_argument("services", nargs="*", metavar="SERVICE", help="the services to start (default: all)")
-    native_up_parser = commands.add_parser("native-up", help="start a throwaway cluster from installed PostgreSQL binaries")
-    native_down_parser = commands.add_parser("native-down", help="stop and delete the throwaway cluster and the servers file")
-    connection_parser = commands.add_parser("connection", help="print a PostgreSQL server's connection string")
-    for command in (native_up_parser, native_down_parser, connection_parser):
+    native_up_parser = commands.add_parser("native-up", help="start a throwaway PostgreSQL cluster or MySQL server")
+    native_down_parser = commands.add_parser("native-down", help="stop and delete the throwaway servers and the servers file")
+    connection_parser = commands.add_parser("connection", help="print a PostgreSQL or MySQL server's connection string")
+    absent_parser = commands.add_parser("database-absent", help="exit 0 when a MySQL server holds no database of a name")
+    for command in (native_up_parser, native_down_parser, connection_parser, absent_parser):
         command.add_argument("--out", default=DEFAULT_SERVERS_FILE, help="the servers file (default: %(default)s)")
+    absent_parser.add_argument("--project", help="the Compose project (default: as up and down choose it)")
+    absent_parser.add_argument("--database", required=True, help="the database that must be absent")
+    absent_parser.add_argument("id", help="the server's id in the servers file")
+    native_up_parser.add_argument("--provider", choices=("postgres", "mysql"), default="postgres",
+                                  help="postgres: a cluster from installed binaries; mysql: a server from a pinned zip")
     native_up_parser.add_argument("--bin", help="the PostgreSQL binary directory (default: PGBIN)")
+    native_up_parser.add_argument("--version", help="the MySQL version whose windows-<version>.json pins the zip")
+    native_up_parser.add_argument("--zip", help="the MySQL noinstall zip")
     native_up_parser.add_argument("--timeout", type=int, default=180, help="seconds the cluster has to become ready (default: 180)")
     connection_parser.add_argument("--database", help="the database to name (default: the server's)")
     connection_parser.add_argument("id", help="the server's id in the servers file")
@@ -901,13 +1255,17 @@ def main(argv=None):
         if args.command in ("up", "native-up"):
             # Only the starts: a terminated down leaves Compose, in its own session, to finish removing the project.
             signal.signal(signal.SIGTERM, _interrupt)
-            return up(args) if args.command == "up" else native_up(args)
+            if args.command == "up":
+                return up(args)
+            return native_up_mysql(args) if args.provider == "mysql" else native_up(args)
         if args.command == "down":
             return down(args)
         if args.command == "native-down":
             return native_down(args)
         if args.command == "connection":
             return connection(args)
+        if args.command == "database-absent":
+            return database_absent(args)
         return list_services(load_compose())
     except KeyboardInterrupt:
         print("servers: interrupted", file=sys.stderr)

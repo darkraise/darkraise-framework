@@ -134,8 +134,9 @@ jobs:
         timeout-minutes: 10
         run: '& "${{ runner.temp }}/data-aot/darkraise-data-tests.exe" --results "${{ github.workspace }}/test-results/data-aot-no-server/data-aot-no-server.trx" --minimum-expected-tests 13'
 
-      # The image's own PostgreSQL 17 stays as it was: the server the data steps use is a throwaway cluster built from its
-      # binaries (servers.py native-up), and this state is compared again after the cluster is gone.
+      # The image's own PostgreSQL 17, and any MySQL installed as a service, stay as they were: the servers the data steps use
+      # are a throwaway cluster built from PostgreSQL's binaries and a MySQL started from a pinned zip (servers.py native-up),
+      # and this state is compared again after both are gone.
       - name: Installed server state
         id: installed-server
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
@@ -147,6 +148,17 @@ jobs:
             $files = 'postgresql.conf', 'postgresql.auto.conf', 'pg_hba.conf', 'pg_ident.conf' | Where-Object { Test-Path (Join-Path $env:PGDATA $_) }
             if (-not $files) { throw "no configuration file in $env:PGDATA" }
             foreach ($file in $files) { $lines += "$file=$((Get-FileHash -Algorithm SHA256 (Join-Path $env:PGDATA $file)).Hash)" }
+            # Any MySQL installed as a service, and the option file its command line names.
+            $mysql = @(Get-CimInstance -ClassName Win32_Service | Where-Object { $_.PathName -match 'mysqld' })
+            if (-not $mysql) { $lines += 'mysql.services=none' }
+            foreach ($service in $mysql) {
+              $lines += "mysql.$($service.Name)=$($service.State)/$($service.StartMode)"
+              if ($service.PathName -match '--defaults-file=(?:"([^"]+)"|(\S+))') {
+                $file = if ($Matches[1]) { $Matches[1] } else { $Matches[2] }
+                $hash = if (Test-Path $file) { (Get-FileHash -Algorithm SHA256 $file).Hash } else { 'missing' }
+                $lines += "mysql.$($service.Name).defaults-file=${file}:$hash"
+              }
+            }
             $lines
           }
           Get-InstalledServerState | Set-Content -Path "${{ runner.temp }}/installed-server.txt"
@@ -158,21 +170,52 @@ jobs:
         timeout-minutes: 10
         run: python tools/data/servers.py native-up --out "${{ runner.temp }}/data-servers.json"
 
-      - name: Data tests
+      # The noinstall zip tools/data/mysql/windows-8.4.json pins; servers.py refuses it unless its SHA-256 matches the pin.
+      - name: Restore the MySQL zip
+        id: mysql-zip
         if: ${{ !cancelled() && steps.data-server.outcome == 'success' }}
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/mysql-zip
+          key: mysql-zip-${{ hashFiles('tools/data/mysql/windows-8.4.json') }}
+
+      - name: Download the MySQL zip
+        if: ${{ !cancelled() && steps.data-server.outcome == 'success' && steps.mysql-zip.outputs.cache-hit != 'true' }}
+        timeout-minutes: 10
+        run: |
+          $pin = Get-Content tools/data/mysql/windows-8.4.json -Raw | ConvertFrom-Json
+          $zip = "${{ runner.temp }}/mysql-zip/mysql-8.4.zip"
+          New-Item -ItemType Directory -Force -Path (Split-Path $zip) | Out-Null
+          # curl, not Invoke-WebRequest: MySQL's download servers answer PowerShell's default User-Agent with 403.
+          curl.exe --fail --location --silent --show-error --retry 3 --output $zip $pin.url
+          if ($LASTEXITCODE -ne 0) {
+            Write-Output "the download URL failed (curl exit $LASTEXITCODE); trying the archive URL"
+            curl.exe --fail --location --silent --show-error --retry 3 --output $zip $pin.archive_url
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+
+      # Beside the PostgreSQL cluster, in the same servers file; lower_case_table_names stays at Windows' default of 1.
+      - name: Start MySQL server
+        id: data-mysql
+        if: ${{ !cancelled() && steps.data-server.outcome == 'success' }}
+        timeout-minutes: 10
+        run: python tools/data/servers.py native-up --provider mysql --version 8.4 --zip "${{ runner.temp }}/mysql-zip/mysql-8.4.zip" --out "${{ runner.temp }}/data-servers.json"
+
+      - name: Data tests
+        if: ${{ !cancelled() && steps.data-server.outcome == 'success' && steps.data-mysql.outcome == 'success' }}
         env:
           DARKRAISE_DATA_SERVERS: ${{ runner.temp }}/data-servers.json
-          DARKRAISE_DATA_REQUIRE: postgres-17
-        run: dotnet tests/Darkraise.Tests/bin/Release/net10.0/Darkraise.Tests.dll --no-ansi --filter-trait "Category=Database" --minimum-expected-tests 343 --timeout 600s --report-trx --results-directory "${{ github.workspace }}/test-results/data"
+          DARKRAISE_DATA_REQUIRE: postgres-17,mysql-8.4
+        run: dotnet tests/Darkraise.Tests/bin/Release/net10.0/Darkraise.Tests.dll --no-ansi --filter-trait "Category=Database" --minimum-expected-tests 672 --timeout 600s --report-trx --results-directory "${{ github.workspace }}/test-results/data"
 
       # The same servers file and the same required id as the Data tests step, on purpose.
       - name: Data tests (NativeAOT)
-        if: ${{ !cancelled() && steps.data-server.outcome == 'success' && steps.data-aot.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.data-server.outcome == 'success' && steps.data-mysql.outcome == 'success' && steps.data-aot.outcome == 'success' }}
         timeout-minutes: 10
         env:
           DARKRAISE_DATA_SERVERS: ${{ runner.temp }}/data-servers.json
-          DARKRAISE_DATA_REQUIRE: postgres-17
-        run: '& "${{ runner.temp }}/data-aot/darkraise-data-tests.exe" --results "${{ github.workspace }}/test-results/data-aot/data-aot.trx" --minimum-expected-tests 343'
+          DARKRAISE_DATA_REQUIRE: postgres-17,mysql-8.4
+        run: '& "${{ runner.temp }}/data-aot/darkraise-data-tests.exe" --results "${{ github.workspace }}/test-results/data-aot/data-aot.trx" --minimum-expected-tests 672'
 
       - name: Data runs agree
         if: ${{ !cancelled() && steps.data-server.outcome == 'success' && steps.data-aot.outcome == 'success' }}
@@ -180,28 +223,38 @@ jobs:
 
       # The connection string reaches the sample through the environment, never its command line: it holds a password.
       - name: Data sample (win-x64)
-        if: ${{ !cancelled() && steps.data-server.outcome == 'success' && steps.data-sample.outcome == 'success' }}
-        timeout-minutes: 8
+        if: ${{ !cancelled() && steps.data-server.outcome == 'success' && steps.data-mysql.outcome == 'success' && steps.data-sample.outcome == 'success' }}
+        timeout-minutes: 15
         run: |
           $servers = "${{ runner.temp }}/data-servers.json"
-          $env:DARKRAISE_SAMPLE_CONNECTION = python tools/data/servers.py connection --out $servers --database darkraise_sample postgres-17
-          if ($LASTEXITCODE -ne 0) { throw "servers.py connection failed for postgres-17" }
-          $output = @(& "${{ runner.temp }}/data-sample/darkraise-data-sample.exe" 2>&1 | ForEach-Object { "$_" })
-          $code = $LASTEXITCODE
-          Remove-Item Env:DARKRAISE_SAMPLE_CONNECTION
-          $output | Write-Output
-          $summary = @("### Data sample (postgres-17)", "", '```') + @($output | Where-Object { $_ -match '^(ok|FAIL) ' }) + @('```')
-          $summary | Add-Content -Path $env:GITHUB_STEP_SUMMARY -Encoding utf8
-          if ($code -ne 0 -or $output.Count -eq 0 -or $output[-1] -ne '11 scenarios passed') {
-            throw "the data sample failed against postgres-17 (exit $code)"
+          foreach ($id in 'postgres-17', 'mysql-8.4') {
+            $provider = $id.Split('-')[0]
+            $env:DARKRAISE_SAMPLE_PROVIDER = $provider
+            $env:DARKRAISE_SAMPLE_CONNECTION = python tools/data/servers.py connection --out $servers --database darkraise_sample $id
+            if ($LASTEXITCODE -ne 0) { throw "servers.py connection failed for $id" }
+            $output = @(& "${{ runner.temp }}/data-sample/darkraise-data-sample.exe" 2>&1 | ForEach-Object { "$_" })
+            $code = $LASTEXITCODE
+            Remove-Item Env:DARKRAISE_SAMPLE_CONNECTION
+            $output | Write-Output
+            $summary = @("### Data sample ($id)", "", '```') + @($output | Where-Object { $_ -match '^(ok|FAIL) ' }) + @('```')
+            $summary | Add-Content -Path $env:GITHUB_STEP_SUMMARY -Encoding utf8
+            if ($code -ne 0 -or $output.Count -eq 0 -or $output[-1] -ne '11 scenarios passed') {
+              throw "the data sample failed against $id (exit $code)"
+            }
+            if ($provider -eq 'mysql') {
+              python tools/data/servers.py database-absent --out $servers --database darkraise_sample $id
+              if ($LASTEXITCODE -ne 0) { throw "the data sample left the darkraise_sample database on $id" }
+              continue
+            }
+            $entry = Get-Content $servers -Raw | ConvertFrom-Json | Where-Object { $_.id -eq $id }
+            $env:PGPASSWORD = $entry.password
+            # libpq reads a backslash in a connection string value as an escape; Windows accepts forward slashes.
+            $ca = $entry.ca -replace '\\', '/'
+            $left = & "$env:PGBIN\psql.exe" -X -A -t -d "host=$($entry.host) port=$($entry.port) user=$($entry.user) dbname=darkraise_test sslmode=verify-full sslrootcert=$ca" -c "select 1 from pg_database where datname = 'darkraise_sample'"
+            if ($LASTEXITCODE -ne 0) { throw "could not query pg_database on $id" }
+            if ("$left".Trim()) { throw "the data sample left the darkraise_sample database on $id" }
+            Remove-Item Env:PGPASSWORD
           }
-          $entry = Get-Content $servers -Raw | ConvertFrom-Json | Where-Object { $_.id -eq 'postgres-17' }
-          $env:PGPASSWORD = $entry.password
-          # libpq reads a backslash in a connection string value as an escape; Windows accepts forward slashes.
-          $ca = $entry.ca -replace '\\', '/'
-          $left = & "$env:PGBIN\psql.exe" -X -A -t -d "host=$($entry.host) port=$($entry.port) user=$($entry.user) dbname=darkraise_test sslmode=verify-full sslrootcert=$ca" -c "select 1 from pg_database where datname = 'darkraise_sample'"
-          if ($LASTEXITCODE -ne 0) { throw "could not query pg_database on postgres-17" }
-          if ("$left".Trim()) { throw "the data sample left the darkraise_sample database on postgres-17" }
 
       - name: Stop database server
         if: always()
@@ -217,10 +270,21 @@ jobs:
             $path = Join-Path $env:PGDATA $file
             if (Test-Path $path) { $after += "${file}=$((Get-FileHash -Algorithm SHA256 $path).Hash)" }
           }
+          # Any MySQL installed as a service, and the option file its command line names.
+          $mysql = @(Get-CimInstance -ClassName Win32_Service | Where-Object { $_.PathName -match 'mysqld' })
+          if (-not $mysql) { $after += 'mysql.services=none' }
+          foreach ($service in $mysql) {
+            $after += "mysql.$($service.Name)=$($service.State)/$($service.StartMode)"
+            if ($service.PathName -match '--defaults-file=(?:"([^"]+)"|(\S+))') {
+              $file = if ($Matches[1]) { $Matches[1] } else { $Matches[2] }
+              $hash = if (Test-Path $file) { (Get-FileHash -Algorithm SHA256 $file).Hash } else { 'missing' }
+              $after += "mysql.$($service.Name).defaults-file=${file}:$hash"
+            }
+          }
           if (Compare-Object $before $after) {
             Write-Output 'before:'; $before
             Write-Output 'after:'; $after
-            throw 'the installed PostgreSQL server changed'
+            throw 'the installed PostgreSQL or MySQL server changed'
           }
           $after
 

@@ -41,13 +41,6 @@ def _git(*args):
     return subprocess.run(["git", "-C", ROOT, *args], capture_output=True, text=True, timeout=60)
 
 
-def _merge_base():
-    result = _git("merge-base", "master", "HEAD")
-    if result.returncode != 0:
-        raise unittest.SkipTest("no local master to take the merge base from")
-    return result.stdout.strip()
-
-
 def _require_dotnet():
     if not shutil.which("dotnet"):
         # CI's Tool tests step runs before setup-dotnet; its later steps publish the sample, build the core and run
@@ -64,13 +57,13 @@ def _publish_sample():
         os.utime(os.path.join(ROOT, "samples", "Darkraise.Data.Sample", "Program.cs"))
         out = _tmp("qa-sample-")
         result = subprocess.run(
-            ["dotnet", "publish", SAMPLE_PROJECT, "-c", "Release", "-r", "linux-x64", "-o", out, "-m:2", "-nologo"],
+            ["dotnet", "publish", SAMPLE_PROJECT, "-c", "Release", "-r", "linux-x64", "-o", out, "-m:2", "-nologo",
+             "--disable-build-servers"],
             capture_output=True,
             text=True,
             timeout=1500,
             cwd=ROOT,
         )
-        subprocess.run(["dotnet", "build-server", "shutdown"], capture_output=True, timeout=120, cwd=ROOT)
         _published["linux-x64"] = (result.returncode, result.stdout + result.stderr, out)
     return _published["linux-x64"]
 
@@ -302,11 +295,11 @@ class A16_NativeToolRefusals(unittest.TestCase):
         self.assertIn("postgres-99", result.stdout + result.stderr)
         self.assertEqual(result.stdout.strip(), "")
 
-    def test_A16_connection_exits_1_naming_the_id_for_a_non_postgresql_entry(self):
-        self._write_servers([self._entry("postgres-14", "postgres"), self._entry("mysql-8.4", "mysql")])
-        result = _servers("connection", "--out", self.out, "mysql-8.4")
+    def test_A16_connection_exits_1_naming_the_id_for_an_unsupported_entry(self):
+        self._write_servers([self._entry("postgres-14", "postgres"), self._entry("sqlserver-2022", "sqlserver")])
+        result = _servers("connection", "--out", self.out, "sqlserver-2022")
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-        self.assertIn("mysql-8.4", result.stdout + result.stderr)
+        self.assertIn("sqlserver-2022", result.stdout + result.stderr)
         self.assertEqual(result.stdout.strip(), "")
 
     def test_A16_connection_prints_the_keyword_string_for_a_postgresql_entry(self):
@@ -388,13 +381,12 @@ class A12_InventoryCheck(unittest.TestCase):
     def test_A12_the_inventory_check_exits_0(self):
         _require_dotnet()
         result = subprocess.run(
-            ["dotnet", "run", "--project", INVENTORY_PROJECT, "--", "--check", INVENTORY_FILE],
+            ["dotnet", "run", "--project", INVENTORY_PROJECT, "--disable-build-servers", "--", "--check", INVENTORY_FILE],
             capture_output=True,
             text=True,
             timeout=900,
             cwd=ROOT,
         )
-        subprocess.run(["dotnet", "build-server", "shutdown"], capture_output=True, timeout=120, cwd=ROOT)
         self.assertEqual(result.returncode, 0, result.stdout[-2000:] + result.stderr[-2000:])
 
     def test_A12_the_inventory_check_exits_1_for_a_file_that_differs(self):
@@ -407,23 +399,34 @@ class A12_InventoryCheck(unittest.TestCase):
         with open(changed, "w", encoding="utf-8") as f:
             f.write("\n".join(lines[:-1]) + "\n")
         result = subprocess.run(
-            ["dotnet", "run", "--project", INVENTORY_PROJECT, "--", "--check", changed],
+            ["dotnet", "run", "--project", INVENTORY_PROJECT, "--disable-build-servers", "--", "--check", changed],
             capture_output=True,
             text=True,
             timeout=900,
             cwd=ROOT,
         )
-        subprocess.run(["dotnet", "build-server", "shutdown"], capture_output=True, timeout=120, cwd=ROOT)
         self.assertEqual(result.returncode, 1, result.stdout[-2000:] + result.stderr[-2000:])
+
+
+# The epic's range, read with git show at both ends: comparing master with the working tree would count every later
+# epic's ledger line and package as this one's. START is master just before 4d7466e9e (Merge branch
+# 'feat/data-base-exit'), its first parent; END is c2c17802d (docs(plans): complete data-base-exit), the merged content.
+START = "3779eee8d64bf41fc5d565d4a3795e5da207f046"
+END = "c2c17802d12ba3166dd3375c99061bc1a20db135"
+
+
+def _show(commit, path):
+    result = _git("show", f"{commit}:{path}")
+    if result.returncode != 0:
+        raise AssertionError(f"git show {commit}:{path}: {result.stderr}")
+    return result.stdout
 
 
 class A18_BenchmarkLedger(unittest.TestCase):
     def test_A18_the_branch_adds_one_ledger_line_holding_the_data_postgres_rows(self):
         path = "tests/Darkraise.Benchmarks/results.jsonl"
-        base = _merge_base()
-        old = _git("show", f"{base}:{path}").stdout.splitlines()
-        with open(os.path.join(ROOT, path), encoding="utf-8") as f:
-            new = f.read().splitlines()
+        old = _show(START, path).splitlines()
+        new = _show(END, path).splitlines()
         added = [line for line in new if line not in old]
         self.assertEqual(len(added), 1, "the branch must add exactly one ledger line")
         self.assertIn("data.postgres.", added[0])
@@ -435,9 +438,8 @@ class A19_NoNewPackageReferences(unittest.TestCase):
 
     def test_A19_core_project_gains_no_package_reference(self):
         path = "src/Darkraise/Darkraise.csproj"
-        old = set(self.PACKAGE.findall(_git("show", f"{_merge_base()}:{path}").stdout))
-        with open(os.path.join(ROOT, path), encoding="utf-8") as f:
-            new = set(self.PACKAGE.findall(f.read()))
+        old = set(self.PACKAGE.findall(_show(START, path)))
+        new = set(self.PACKAGE.findall(_show(END, path)))
         self.assertEqual(new - old, set())
 
     def test_A19_no_project_under_tests_or_samples_references_ef_core_or_npgsql_directly(self):
@@ -454,13 +456,12 @@ class A19_NoNewPackageReferences(unittest.TestCase):
         _require_dotnet()
         result = subprocess.run(
             ["dotnet", "build", os.path.join(ROOT, "src", "Darkraise", "Darkraise.csproj"), "-c", "Release", "-nologo",
-             "-p:TreatWarningsAsErrors=false", "-m:2"],
+             "-p:TreatWarningsAsErrors=false", "-m:2", "--disable-build-servers"],
             capture_output=True,
             text=True,
             timeout=900,
             cwd=ROOT,
         )
-        subprocess.run(["dotnet", "build-server", "shutdown"], capture_output=True, timeout=120, cwd=ROOT)
         output = result.stdout + result.stderr
         self.assertEqual(result.returncode, 0, output[-3000:])
         self.assertRegex(output, r"(?m)^\s*0 Warning\(s\)")

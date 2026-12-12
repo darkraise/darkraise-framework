@@ -14,6 +14,8 @@ internal sealed class PostgresLease(PostgresConnection connection, ConnectionPoo
 
     internal PostgresConnection Connection => connection;
 
+    internal override bool IsBroken => connection.IsBroken;
+
     public override DatabaseCommand CreateCommand(string sql)
     {
         CheckOpen();

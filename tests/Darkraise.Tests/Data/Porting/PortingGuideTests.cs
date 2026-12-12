@@ -107,6 +107,16 @@ public sealed class PortingGuideTests
     {
         PortingGuide guide = CommittedGuide();
 
+        string text = File.ReadAllText(Path.Combine(CallSiteCensus.RepositoryRoot(), "src", "Darkraise", "Data", "PORTING.md"))
+            .ReplaceLineEndings("\n");
+        int differs = text.IndexOf("\n## Behaviour that differs\n", StringComparison.Ordinal);
+        int tables = text.IndexOf("\n## API tables\n", StringComparison.Ordinal);
+        int mysql = differs < 0 ? -1 : text.IndexOf("\n### MySQL\n", differs, StringComparison.Ordinal);
+        Assert.True(mysql > differs && mysql < tables, "## Behaviour that differs has no ### MySQL part before ## API tables");
+        string part = text[mysql..tables];
+        foreach (string lead in PortingRules.MySqlDifferences)
+            Assert.True(part.Contains($"**{lead}**", StringComparison.Ordinal), $"the MySQL part does not name {lead}");
+
         AssertRow(guide, "Microsoft.EntityFrameworkCore.DbContext", "OnModelCreating", "supported", "DbContext.OnModelCreating");
         const string Npgsql = "Npgsql.EntityFrameworkCore.PostgreSQL.Infrastructure.NpgsqlDbContextOptionsBuilder";
         AssertRow(guide, Npgsql, "UseAdminDatabase", "different", "PostgresContextOptionsBuilder.ManageDatabase");

@@ -1,6 +1,7 @@
-#if DATA_DRIVER_POSTGRES
+#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL
+using System.Globalization;
 using System.Text.RegularExpressions;
-using Darkraise.Data.Testing.Behaviour.Postgres;
+using Darkraise.Data.Testing.Behaviour.Orm;
 using Darkraise.Jobs.Storage.Database;
 using Darkraise.Logging;
 
@@ -21,9 +22,9 @@ public sealed class ContractClock : TimeProvider
 }
 
 /// <summary>
-/// A database job store in a schema of its own. It records every command text its stores' contexts executed and every
+/// A database job store in a server scope of its own (a PostgreSQL schema or a MySQL database). It records every command text its stores' contexts executed and every
 /// line the stores log, and disposing it fails when one of those texts is a conditional write in the keyed form, then
-/// drops the schema.
+/// drops the scope.
 /// </summary>
 public sealed partial class JobStoreScope : IAsyncDisposable
 {
@@ -31,22 +32,25 @@ public sealed partial class JobStoreScope : IAsyncDisposable
     private readonly DbContextOptions<JobStorageContext> options;
     private readonly List<string> commandTexts = [];
     private readonly StoreLogger storeLog = new();
-    private readonly bool ownsSchema;
+    private readonly bool ownsServer;
 
-    private JobStoreScope(SchemaScope schema, Action<DatabaseJobStorageOptions>? configure, bool ownsSchema)
+    private JobStoreScope(ServerScope server, Action<DatabaseJobStorageOptions>? configure, bool ownsServer)
     {
-        Schema = schema;
+        Server = server;
         this.configure = configure;
-        this.ownsSchema = ownsSchema;
-        options = new DbContextOptionsBuilder<JobStorageContext>()
-            .UsePostgres(schema.Source)
-            .UseLogger(new CommandLogger(this))
-            .Options;
+        this.ownsServer = ownsServer;
+        options = Use(new DbContextOptionsBuilder<JobStorageContext>(), server).UseLogger(new CommandLogger(this)).Options;
         Store = NewStore();
     }
 
-    /// <summary>The schema the store's connections search first; the store's own options name it only when a test's delegate does.</summary>
-    public SchemaScope Schema { get; }
+    /// <summary>The scope the store's connections work in; the store's own options name it only when a test's delegate does.</summary>
+    public ServerScope Server { get; }
+
+    /// <summary>The scope's home: the schema the connections search first on PostgreSQL, the database on MySQL.</summary>
+    public string Home => HomeOf(Server);
+
+    /// <summary>The provider of the scope's server: <c>postgres</c> or <c>mysql</c>.</summary>
+    public string Provider => Server.Provider;
 
     public DatabaseJobStorage Store { get; }
 
@@ -78,33 +82,33 @@ public sealed partial class JobStoreScope : IAsyncDisposable
         bool createTables = true
     )
     {
-        SchemaScope schema = await SchemaScope.CreateAsync(server, cancellation).ConfigureAwait(false);
+        ServerScope home = await ServerScope.OpenAsync(server, cancellation).ConfigureAwait(false);
         try
         {
-            var scope = new JobStoreScope(schema, configure, ownsSchema: true);
+            var scope = new JobStoreScope(home, configure, ownsServer: true);
             if (createTables)
                 await scope.Store.EnsureCreatedAsync(cancellation).ConfigureAwait(false);
             return scope;
         }
         catch
         {
-            await schema.DisposeAsync().ConfigureAwait(false);
+            await home.DisposeAsync().ConfigureAwait(false);
             throw;
         }
     }
 
     /// <summary>
-    /// A scope on a schema the caller created and disposes, for a test that makes its own objects in that schema:
-    /// disposing this scope checks the logged texts and leaves the schema to the caller.
+    /// A scope on a server scope the caller opened and disposes, for a test that makes its own objects in it: disposing
+    /// this scope checks the logged texts and leaves the server scope to the caller.
     /// </summary>
     public static async Task<JobStoreScope> CreateAsync(
-        SchemaScope schema,
+        ServerScope server,
         CancellationToken cancellation,
         Action<DatabaseJobStorageOptions>? configure = null,
         bool createTables = true
     )
     {
-        var scope = new JobStoreScope(schema, configure, ownsSchema: false);
+        var scope = new JobStoreScope(server, configure, ownsServer: false);
         if (createTables)
             await scope.Store.EnsureCreatedAsync(cancellation).ConfigureAwait(false);
         return scope;
@@ -120,6 +124,68 @@ public sealed partial class JobStoreScope : IAsyncDisposable
         return new DatabaseJobStorage(options, storageOptions, storeLog, Clock);
     }
 
+    /// <summary>A context on the store's default tables whose commands the scope records, as the store's are.</summary>
+    public JobStorageContext CreateContext() => new(options, "", null);
+
+    /// <summary>Names the scope's provider and source on a job store's options builder.</summary>
+    public static DbContextOptionsBuilder<JobStorageContext> Use(
+        DbContextOptionsBuilder<JobStorageContext> builder,
+        ServerScope server
+    )
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentNullException.ThrowIfNull(server);
+        return server.Source switch
+        {
+#if DATA_DRIVER_POSTGRES
+            Darkraise.Data.Drivers.Postgres.PostgresSource postgres => builder.UsePostgres(postgres),
+#endif
+#if DATA_DRIVER_MYSQL
+            Darkraise.Data.Drivers.MySql.MySqlSource mysql => builder.UseMySql(mysql),
+#endif
+            _ => throw new ArgumentException($"No job store options for the provider {server.Provider}.", nameof(server)),
+        };
+    }
+
+    /// <summary>The home of a server scope: its schema on PostgreSQL, its database on MySQL.</summary>
+    public static string HomeOf(ServerScope server)
+    {
+        ArgumentNullException.ThrowIfNull(server);
+#if DATA_DRIVER_POSTGRES
+        if (server is PostgresServerScope postgres)
+            return postgres.Schema.Schema;
+#endif
+        return server.DatabaseName;
+    }
+
+    /// <summary>
+    /// <paramref name="sql"/> for the scope's provider: on MySQL every double quote becomes a backtick, so a hand-written
+    /// text quotes its identifiers once for both.
+    /// </summary>
+    public static string Q(ServerScope server, string sql)
+    {
+        ArgumentNullException.ThrowIfNull(server);
+        ArgumentNullException.ThrowIfNull(sql);
+        return server.Provider == "mysql" ? sql.Replace('"', '`') : sql;
+    }
+
+    /// <inheritdoc cref="Q(ServerScope, string)"/>
+    public string Q(string sql) => Q(Server, sql);
+
+    /// <summary>
+    /// <paramref name="names"/> as information_schema reports table names: in lower case on a MySQL server at
+    /// <c>lower_case_table_names</c> 1 (Windows' default), as written everywhere else.
+    /// </summary>
+    public async Task<string> StoredNamesAsync(string names, CancellationToken cancellation)
+    {
+        if (Provider != "mysql")
+            return names;
+        IReadOnlyList<object?[]> setting = await Server
+            .ReadAsync("SELECT @@lower_case_table_names", cancellation)
+            .ConfigureAwait(false);
+        return Convert.ToInt64(setting[0][0], CultureInfo.InvariantCulture) == 1 ? names.ToLowerInvariant() : names;
+    }
+
     public async ValueTask DisposeAsync()
     {
         try
@@ -129,15 +195,15 @@ public sealed partial class JobStoreScope : IAsyncDisposable
         }
         finally
         {
-            if (ownsSchema)
-                await Schema.DisposeAsync().ConfigureAwait(false);
+            if (ownsServer)
+                await Server.DisposeAsync().ConfigureAwait(false);
         }
     }
 
     // The two keyed forms of src/Darkraise/Data/README.md §Bulk updates and deletes, as a text's first statement or
-    // after the savepoint a transaction puts before it.
+    // after the savepoint a transaction puts before it: PostgreSQL's FROM or USING a subquery, MySQL's join to one.
     [GeneratedRegex(
-        @"(?:^|; )(?:UPDATE|DELETE)\b.*\b(?:FROM|USING) \(SELECT",
+        @"(?:^|; )(?:UPDATE|DELETE)\b.*\b(?:FROM|USING|INNER JOIN) \(SELECT",
         RegexOptions.Singleline | RegexOptions.CultureInvariant
     )]
     private static partial Regex KeyedWrite();
