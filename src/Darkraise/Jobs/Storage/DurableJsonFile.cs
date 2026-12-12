@@ -66,7 +66,7 @@ internal static class DurableJsonFile
         {
             await RestoreAsync(path, backupBytes, cancellationToken);
             options.Logger?.Warning(
-                $"Job storage file '{path}' was missing and was restored from '{backupPath}': a write was interrupted or the file was removed. Nothing acknowledged is lost."
+                $"Job storage file '{path}' was missing and was restored from '{backupPath}': a write was interrupted or the file was removed. The last change to the file may be lost."
             );
             return restored;
         }
