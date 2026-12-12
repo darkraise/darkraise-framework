@@ -93,19 +93,19 @@ public sealed class ProxyFetchTests
     }
 
     [Theory]
-    [InlineData(16 * 1024 * 1024 + 1)]
-    [InlineData(16 * 1024 * 1024)]
-    public async Task A_body_over_16_MiB_is_a_failed_fetch(int length)
+    [InlineData(16 * 1024 * 1024 + 1, false)]
+    [InlineData(16 * 1024 * 1024, true)]
+    public async Task A_body_over_16_MiB_is_a_failed_fetch(int length, bool returned)
     {
         var handler = new ScriptedHandler(ScriptedHandler.Respond(HttpStatusCode.OK, new ByteArrayContent(Bytes(length))));
         using var client = new HttpClient(handler);
 
         var body = await HttpProxyProviderBase.FetchStringAsync(client, ListUrl, CancellationToken.None).WaitAsync(Guard);
 
-        if (length > HttpProxyProviderBase.MaxFetchBytes)
-            Assert.Null(body);
+        if (returned)
+            Assert.Equal(length, body!.Length);
         else
-            Assert.Equal(16_777_216, body!.Length);
+            Assert.Null(body);
     }
 
     [Fact]

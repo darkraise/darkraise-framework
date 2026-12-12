@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Darkraise.Jobs;
 using Darkraise.Jobs.Server;
 using Darkraise.Jobs.Storage;
@@ -197,20 +198,31 @@ public class MaintenanceTaskTests : IDisposable
     [Fact]
     public async Task Infinite_intervals_run_no_maintenance()
     {
+        var shortInterval = TimeSpan.FromMilliseconds(1);
+        var control = new RenewalProbeStorage(_clockedStorage);
+        await RunMaintenanceAsync(control, shortInterval, () => control.Calls > 0);
+        Assert.True(control.Calls > 0);
+
         var probe = new RenewalProbeStorage(_clockedStorage);
-        var options = new JobsOptions
-        {
-            MaintenanceInterval = Timeout.InfiniteTimeSpan,
-            AbandonedJobSweepInterval = Timeout.InfiniteTimeSpan,
-        };
+        var observed = Stopwatch.StartNew();
+        await RunMaintenanceAsync(probe, Timeout.InfiniteTimeSpan, () => observed.Elapsed >= TimeSpan.FromMilliseconds(200));
+
+        Assert.Equal(0, probe.Calls);
+    }
+
+    // Runs both maintenance loops at one interval until the condition holds (at most 30 seconds), then stops them.
+    private async Task RunMaintenanceAsync(RenewalProbeStorage probe, TimeSpan interval, Func<bool> until)
+    {
+        var options = new JobsOptions { MaintenanceInterval = interval, AbandonedJobSweepInterval = interval };
         var task = new MaintenanceTask(probe, options, null, _clock);
         using var cts = new CancellationTokenSource();
 
         task.Start(cts.Token);
+        var waited = Stopwatch.StartNew();
+        while (!until() && waited.Elapsed < TimeSpan.FromSeconds(30))
+            await Task.Delay(1);
         await cts.CancelAsync();
         await task.WaitAsync();
-
-        Assert.Equal(0, probe.Calls);
     }
 
     [Fact]
