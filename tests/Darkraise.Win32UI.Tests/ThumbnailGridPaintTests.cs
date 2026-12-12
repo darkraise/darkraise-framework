@@ -271,12 +271,7 @@ public sealed class ThumbnailGridPaintTests : IDisposable
         }
 
         times.Sort();
-        // DARKRAISE_BUDGETS_OUT names the file the asset viewer's scripts/budgets.ps1 reads the measured median from.
-        if (Environment.GetEnvironmentVariable("DARKRAISE_BUDGETS_OUT") is { Length: > 0 } budgets)
-            File.AppendAllText(
-                budgets,
-                FormattableString.Invariant($"r18-median-ms\t{times[times.Count / 2]:F2}\nr18-worst-ms\t{times[^1]:F2}\n")
-            );
+        // The control's own share only; R18's rasterised frame is ThumbnailGridFrameTimeTests, which budgets.ps1 reads.
         Assert.True(times[times.Count / 2] <= 16, $"median {times[times.Count / 2]:F2} ms, worst {times[^1]:F2} ms");
     }
 }
