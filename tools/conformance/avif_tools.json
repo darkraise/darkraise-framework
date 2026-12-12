@@ -75,6 +75,32 @@
         "place": "before",
         "insert": "struct AV1_COMP *av1_vectors_compressor(aom_codec_ctx_t *ctx);\nstruct AV1_COMP *av1_vectors_compressor(aom_codec_ctx_t *ctx) {\n  aom_codec_alg_priv_t *priv = (aom_codec_alg_priv_t *)ctx->priv;\n  return priv->ppi ? priv->ppi->cpi : NULL;\n}\n\n",
         "why": "av1_vectors reads an initialised encoder's compressor (speed features, and the state later search kernels run on); the codec's private context is defined only in this file, so the build adds an accessor and changes no behaviour"
+      },
+      {
+        "file": "av1/encoder/rdopt.c",
+        "find": "void av1_rd_pick_intra_mode_sb(const struct AV1_COMP *cpi, struct macroblock *x,\n",
+        "place": "before",
+        "insert": "extern void (*av1_vectors_intra_hook)(const struct AV1_COMP *, struct macroblock *, const struct RD_STATS *, int, int);\nvoid (*av1_vectors_intra_hook)(const struct AV1_COMP *, struct macroblock *, const struct RD_STATS *, int, int) = 0;\n\n",
+        "why": "av1_vectors' intra-search kernel observes the mode each intra superblock search picks on a real encoder; a null hook changes no behaviour"
+      },
+      {
+        "file": "av1/encoder/rdopt.c",
+        "find": "  ctx->mic = *mbmi;\n  av1_copy_mbmi_ext_to_mbmi_ext_frame(&ctx->mbmi_ext_best, &x->mbmi_ext,\n                                      av1_ref_frame_type(xd->mi[0]->ref_frame));\n  av1_copy_array(ctx->tx_type_map, xd->tx_type_map, ctx->num_4x4_blk);\n",
+        "insert": "  if (av1_vectors_intra_hook) av1_vectors_intra_hook(cpi, x, rd_cost, bsize, 0);\n",
+        "why": "the RD intra search's result (speed 6), reported to the hook above"
+      },
+      {
+        "file": "av1/encoder/nonrd_pickmode.c",
+        "find": "void av1_nonrd_pick_intra_mode(AV1_COMP *cpi, MACROBLOCK *x, RD_STATS *rd_cost,\n",
+        "place": "before",
+        "insert": "extern void (*av1_vectors_intra_hook)(const struct AV1_COMP *, struct macroblock *, const struct RD_STATS *, int, int);\n\n",
+        "why": "declares the hook rdopt.c defines"
+      },
+      {
+        "file": "av1/encoder/nonrd_pickmode.c",
+        "find": "  // Keep DC for UV since mode test is based on Y channel only.\n  mi->uv_mode = UV_DC_PRED;\n  *rd_cost = best_rdc;\n",
+        "insert": "  if (av1_vectors_intra_hook) av1_vectors_intra_hook(cpi, x, rd_cost, bsize, 1);\n",
+        "why": "the nonrd intra search's result (speed 9), reported to the hook"
       }
     ]
   }
