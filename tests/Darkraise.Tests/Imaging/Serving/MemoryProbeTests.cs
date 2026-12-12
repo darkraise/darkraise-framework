@@ -19,6 +19,9 @@ namespace Darkraise.Imaging.Tests.Serving;
 
 // Spec section 4's measure (A8) and the decoder table it fills: serving-memory.json holds each format's allowance,
 // divisor and null-frame behaviour, measured by Measure_serving_memory and checked here against fresh probe runs.
+// Each probe is a child process of up to about 1.5 GB; run beside the suite's parallel classes, two of them took the
+// capped core run past its 6 GB.
+[Collection(ServingMemoryGroup.Name)]
 public sealed class MemoryProbeTests
 {
     private const long Mib = 1024 * 1024;

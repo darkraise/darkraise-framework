@@ -338,7 +338,7 @@ jobs:
 
       # png-encode, gif-encode, webp-encode and avif-encode build a .NET host in their generators
       # (tools/conformance/<format>-host); avif-encode's generator also checks a seeded random batch it does not keep.
-      - if: contains(fromJSON('["png-encode", "gif-encode", "webp-encode", "avif-encode"]'), steps.value.outputs.format)
+      - if: steps.value.outputs.format == 'png-encode' || steps.value.outputs.format == 'gif-encode' || steps.value.outputs.format == 'webp-encode' || steps.value.outputs.format == 'avif-encode'
         uses: ./.github/actions/setup-dotnet
 
       # The five simple encode corpora write their outputs through tools/conformance/simple-encode-host.

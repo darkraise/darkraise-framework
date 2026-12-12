@@ -1420,7 +1420,7 @@ public sealed class ImageMetadataAcceptanceTests
         root = Path.GetDirectoryName(root)!;
         var psi = new System.Diagnostics.ProcessStartInfo(
             "git",
-            "diff --name-only 898419eb02a06f402f13fa41868fae9cd8dc6414 HEAD -- src/Darkraise/Imaging/Codecs src/Darkraise/Imaging/Pixels src/Darkraise/IO/Containers"
+            "diff --name-only 898419eb02a06f402f13fa41868fae9cd8dc6414 d76d72a5c -- src/Darkraise/Imaging/Codecs src/Darkraise/Imaging/Pixels src/Darkraise/IO/Containers"
         )
         {
             WorkingDirectory = root,

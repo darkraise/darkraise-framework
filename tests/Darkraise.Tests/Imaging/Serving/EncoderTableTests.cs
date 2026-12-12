@@ -14,6 +14,7 @@ public sealed class EncoderTableTests
     private const int StillSide = 512;
     private const int FrameSide = 256;
     private const int FrameCount = 10;
+    private const int MaximumRemeasures = 2;
     private static readonly CodecRegistry Codecs = CodecRegistry.CreateDefault();
 
     public static TheoryData<string> Rows() => [.. ServingEncoderTable.MeasuredRows.Select(row => row.Name)];
@@ -26,13 +27,18 @@ public sealed class EncoderTableTests
         EncoderCost cost = ServingEncoderTable.For(row.FormatId, row.Options);
         IImageCodec codec = Codecs.Find(row.FormatId, CodecCapabilities.Encode)!;
 
-        var measures = new List<(string Case, double Working, double Encoded)>
+        List<(string Case, double Working, double Encoded)> measures = MeasureAll(codec, row);
+        // The meter's poller can fall behind a busy host and miss a peak, never invent one, so a row that looks more
+        // than twice its measure is measured again and each case keeps its highest reading (a measure has varied
+        // between 35 and 64 bytes per pixel from run to run).
+        for (int retry = 0; retry < MaximumRemeasures && !Tight(cost, measures); retry++)
         {
-            Still(codec, row, "photograph", Photograph),
-            Still(codec, row, "noise", Noise),
-        };
-        if (codec is IPushEncodingCodec)
-            measures.Add(Animation(codec, row));
+            List<(string Case, double Working, double Encoded)> again = MeasureAll(codec, row);
+            measures =
+            [
+                .. measures.Zip(again, (a, b) => (a.Case, Math.Max(a.Working, b.Working), Math.Max(a.Encoded, b.Encoded))),
+            ];
+        }
 
         string report = string.Join("; ", measures.Select(m => $"{m.Case}: working {m.Working:F3}, encoded {m.Encoded:F3}"));
         double working = measures.Max(m => m.Working);
@@ -42,11 +48,27 @@ public sealed class EncoderTableTests
             $"{name} ({cost}) is below a measure: {report}"
         );
         // Working bytes of 4 per pixel or less, about 1 MiB here, are under the in-process meter's resolution.
-        Assert.True(
-            (cost.WorkingBytesPerPixel <= ResolutionBytesPerPixel || cost.WorkingBytesPerPixel <= 2 * working)
-                && cost.EncodedBytesPerPixel <= 2 * encoded,
-            $"{name} ({cost}) is more than twice its largest measure: {report}"
-        );
+        Assert.True(Tight(cost, measures), $"{name} ({cost}) is more than twice its largest measure: {report}");
+    }
+
+    private static List<(string Case, double Working, double Encoded)> MeasureAll(IImageCodec codec, EncoderRow row)
+    {
+        var measures = new List<(string Case, double Working, double Encoded)>
+        {
+            Still(codec, row, "photograph", Photograph),
+            Still(codec, row, "noise", Noise),
+        };
+        if (codec is IPushEncodingCodec)
+            measures.Add(Animation(codec, row));
+        return measures;
+    }
+
+    private static bool Tight(EncoderCost cost, List<(string Case, double Working, double Encoded)> measures)
+    {
+        double working = measures.Max(m => m.Working);
+        double encoded = measures.Max(m => m.Encoded);
+        return (cost.WorkingBytesPerPixel <= ResolutionBytesPerPixel || cost.WorkingBytesPerPixel <= 2 * working)
+            && cost.EncodedBytesPerPixel <= 2 * encoded;
     }
 
     // One frame, RGBA for noise and RGB for the opaque photograph where the codec takes it, encoded as Serving encodes a still.

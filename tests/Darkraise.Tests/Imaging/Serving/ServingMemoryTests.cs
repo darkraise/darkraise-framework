@@ -9,6 +9,8 @@ using Xunit;
 namespace Darkraise.Imaging.Tests.Serving;
 
 // A8: every case of the serving corpus, served under the smallest budget that does not refuse it, peaks within it.
+// Its probe child processes run alone, as MemoryProbeTests' do, to keep the capped core run within its memory.
+[Collection(ServingMemoryGroup.Name)]
 [Trait("Category", "Conformance")]
 public sealed class ServingMemoryTests
 {
