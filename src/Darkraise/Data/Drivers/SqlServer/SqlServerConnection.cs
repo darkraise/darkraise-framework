@@ -305,8 +305,36 @@ internal sealed class SqlServerConnection : DatabaseConnection
         }
     }
 
-    internal override ValueTask<long> ExecuteScriptAsync(string sql, CancellationToken cancellationToken) =>
-        throw new NotSupportedException();
+    // A caller's script as one SQL batch at session scope (spec §3.4 Scripts). Outside any transaction it runs in the
+    // wrap whatever its statement count, so its DML is all-or-nothing; a statement SQL Server refuses inside a
+    // transaction (CREATE DATABASE, BACKUP, RECONFIGURE) therefore fails with 226. Rows are read and dropped.
+    internal override async ValueTask<long> ExecuteScriptAsync(string sql, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(sql);
+        CheckReady();
+        _transaction?.State.Check();
+        BatchWrap? wrap = InTransaction ? null : await BatchWrap.BeginAsync(this, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            DriverLog.Executing(_options, sql, parameters: null);
+            RequestWriter.WriteSqlBatch(_writer, _transactionDescriptor, sql);
+            await WriteAsync(_writer.Complete(), cancellationToken).ConfigureAwait(false);
+        }
+        catch when (wrap is not null)
+        {
+            await wrap.AbandonAsync().ConfigureAwait(false);
+            throw;
+        }
+
+        var reader = new SqlServerRowReader(this, _tokens, batch: false, wrap);
+        _reader = reader;
+        _tokens.StartMessage(PacketType.TabularResult);
+        await reader.StartAsync(cancellationToken).ConfigureAwait(false);
+        return await SqlServerCommand.SumAffectedAsync(reader, cancellationToken).ConfigureAwait(false);
+    }
+
+    // A driver transaction, or a caller's raw BEGIN TRANSACTION, is open.
+    internal bool InTransaction => _transaction is not null || _transactionDescriptor != 0;
 
     public override ValueTask DisposeAsync()
     {
@@ -363,7 +391,7 @@ internal sealed class SqlServerConnection : DatabaseConnection
         }
 
         BatchWrap? wrap =
-            statements.Count > 1 && _transaction is null && _transactionDescriptor == 0
+            statements.Count > 1 && !InTransaction
                 ? await BatchWrap.BeginAsync(this, cancellationToken).ConfigureAwait(false)
                 : null;
         try

@@ -36,12 +36,13 @@ internal sealed class BatchWrap
     }
 
     // Ends the wrap once the batch's response has been read to its end and returns what the batch throws, or null.
-    // `error` is the response's first server error and `errorIndex` its call; `reportError` is false for a reader
-    // disposed early, whose abandoned statements' errors are not thrown. The rollback request is sent after any failure
-    // even when a server rollback already set the descriptor to 0, because it is what turns implicit transactions off.
+    // `error` is the response's first server error and `errorIndex` its call (null for a script); `reportError` is
+    // false for a reader disposed early, whose abandoned statements' errors are not thrown. The rollback request is sent
+    // after any failure even when a server rollback already set the descriptor to 0, because it is what turns implicit
+    // transactions off.
     internal async ValueTask<DatabaseException?> EndAsync(
         ErrorToken? error,
-        int errorIndex,
+        int? errorIndex,
         bool reportError,
         CancellationToken cancellationToken
     )

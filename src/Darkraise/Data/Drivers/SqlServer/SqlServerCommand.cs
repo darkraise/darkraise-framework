@@ -10,10 +10,19 @@ internal sealed class SqlServerCommand(SqlServerConnection connection, string sq
 
     public override ParameterWriter Parameters => _parameters;
 
-    // The sum of every result's RecordsAffected, a result without a count adding 0.
     public override async ValueTask<long> ExecuteAsync(CancellationToken cancellationToken = default)
     {
         SqlServerRowReader reader = await connection.ExecuteAsync(sql, _parameters, cancellationToken).ConfigureAwait(false);
+        return await SumAffectedAsync(reader, cancellationToken).ConfigureAwait(false);
+    }
+
+    public override async ValueTask<RowReader> ExecuteReaderAsync(CancellationToken cancellationToken = default) =>
+        await connection.ExecuteAsync(sql, _parameters, cancellationToken).ConfigureAwait(false);
+
+    // Reads the response to its end, dropping rows, and disposes the reader: the sum of every result's RecordsAffected,
+    // a result without a count adding 0.
+    internal static async ValueTask<long> SumAffectedAsync(SqlServerRowReader reader, CancellationToken cancellationToken)
+    {
         await using (reader.ConfigureAwait(false))
         {
             long affected = 0;
@@ -27,7 +36,4 @@ internal sealed class SqlServerCommand(SqlServerConnection connection, string sq
             return affected;
         }
     }
-
-    public override async ValueTask<RowReader> ExecuteReaderAsync(CancellationToken cancellationToken = default) =>
-        await connection.ExecuteAsync(sql, _parameters, cancellationToken).ConfigureAwait(false);
 }

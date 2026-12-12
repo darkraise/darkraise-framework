@@ -11,8 +11,9 @@ namespace Darkraise.Data.Drivers.SqlServer;
 // COLMETADATA starts a result; a call that sends none is one result with no columns; a result's RecordsAffected sums
 // the counts of the DONE and DONEINPROC tokens in its span whose command is not SELECT, counts before the first
 // COLMETADATA belonging to the first result, and is -1 when none arrived. A server error is thrown once the response
-// has been read to its end, so the connection is idle again. A getter's failure names the column and its server
-// type, never the value.
+// has been read to its end, so the connection is idle again. Outside any transaction SQL Server commits each statement
+// by itself, so an error read after a statement finished with a count carries OutcomeUnknown. A getter's failure names
+// the column and its server type, never the value.
 //
 // A batch's response holds one call per statement, each ending in a DONEPROC, the last without More. A call is at least
 // one result, so the end of a call ends the current result and the next result starts with the next call's tokens; its
@@ -32,6 +33,9 @@ internal sealed class SqlServerRowReader : RowReader
     private readonly TokenReader _tokens;
     private readonly bool _batch;
     private readonly BatchWrap? _wrap;
+
+    // Neither a transaction nor the wrap holds the response's statements: each one that finishes is committed.
+    private readonly bool _autocommit;
     private IReadOnlyList<ColumnMetadata> _columns = [];
 
     // The columns of the result a COLMETADATA started after the current one ended.
@@ -41,6 +45,10 @@ internal sealed class SqlServerRowReader : RowReader
     private long _recordsAffected = -1;
     private ErrorToken? _error;
     private bool _disposed;
+
+    // A statement finished with a count (a DONE or DONEINPROC with Count and without Error), and did so before _error.
+    private bool _counted;
+    private bool _errorAfterCount;
 
     // The statements the response has finished (DONE and DONEINPROC tokens), the index a lost transaction names.
     private int _statements;
@@ -56,6 +64,7 @@ internal sealed class SqlServerRowReader : RowReader
         _tokens = tokens;
         _batch = batch;
         _wrap = wrap;
+        _autocommit = wrap is null && !connection.InTransaction;
     }
 
     private enum State
@@ -488,6 +497,7 @@ internal sealed class SqlServerRowReader : RowReader
                 if (token != TokenType.DoneProc)
                 {
                     _statements++;
+                    _counted |= (done.Status & (DoneStatus.Count | DoneStatus.Error)) == DoneStatus.Count;
                 }
 
                 if (token != TokenType.DoneInProc && (done.Status & DoneStatus.More) == 0)
@@ -510,6 +520,7 @@ internal sealed class SqlServerRowReader : RowReader
                 {
                     _error = _tokens.Message;
                     _errorCall = _calls;
+                    _errorAfterCount = _counted;
                 }
 
                 return Step.Continue;
@@ -575,7 +586,7 @@ internal sealed class SqlServerRowReader : RowReader
         }
 
         DatabaseException? failure = await _wrap!
-            .EndAsync(error, _errorCall, reportError, cancellationToken)
+            .EndAsync(error, _batch ? _errorCall : null, reportError, cancellationToken)
             .ConfigureAwait(false);
         if (failure is not null)
         {
@@ -596,7 +607,12 @@ internal sealed class SqlServerRowReader : RowReader
                 _connection.Break();
             }
 
-            throw ServerErrors.ToException(error, _connection.Options, _batch ? _errorCall : null);
+            throw ServerErrors.ToException(
+                error,
+                _connection.Options,
+                _batch ? _errorCall : null,
+                afterCountedStatement: _autocommit && _errorAfterCount
+            );
         }
     }
 
