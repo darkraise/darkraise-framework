@@ -8,7 +8,8 @@ using Xunit;
 
 namespace Darkraise.Imaging.Tests.Codecs.Avif;
 
-// A24 (widths): every AV1 kernel and a whole encode give the scalar path's result at 128 and 256 bits.
+// A24 (widths): every AV1 kernel and a whole encode give the scalar path's result at 128 and 256 bits. The Wiener and
+// self-guided filters have no kernel: restoration is not ported.
 public sealed class AvifSimdTests
 {
     public static TheoryData<string> Kernels => new(KernelNames());
@@ -30,10 +31,13 @@ public sealed class AvifSimdTests
     {
         string[] names = KernelNames();
 
-        Assert.Equal(12, names.Length);
+        Assert.Equal(15, names.Length);
         Assert.Contains("simd TransformSimd.RoundShiftArray", names);
         Assert.Contains("simd IntraSimd.Paeth", names);
         Assert.Contains("simd DistortionSimd.Differences", names);
+        Assert.Contains("simd CdefSimd.FindDirection", names);
+        Assert.Contains("simd CdefSimd.FilterBlock", names);
+        Assert.Contains("simd LoopFilterSimd.Filter", names);
     }
 
     [Theory]

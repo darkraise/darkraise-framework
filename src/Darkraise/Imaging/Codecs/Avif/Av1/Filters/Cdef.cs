@@ -5,6 +5,7 @@
 // and public NuGet distribution.
 
 using System.Numerics;
+using Darkraise.Imaging.Codecs.Avif.Av1.Simd;
 using Darkraise.IO;
 
 namespace Darkraise.Imaging.Codecs.Avif.Av1.Filters;
@@ -71,189 +72,19 @@ internal static class Cdef
         -1 * Stride + 2,
     ];
 
-    private static ReadOnlySpan<int> DivTable => [0, 840, 420, 280, 210, 168, 140, 120, 105];
-
     private static ReadOnlySpan<int> Conv422 => [7, 0, 2, 4, 5, 6, 6, 6];
 
     private static ReadOnlySpan<int> Conv440 => [1, 2, 2, 2, 3, 4, 6, 0];
 
-    private static int Direction(int dir, int k) => s_directions[(dir + 2) * 2 + k];
+    internal static int Direction(int dir, int k) => s_directions[(dir + 2) * 2 + k];
 
-    // cdef_find_dir_c: the direction (0 is 45 degrees up-right, 2 horizontal) whose lines best explain the 8x8 block,
-    // and the difference between its cost and the orthogonal direction's, over 1024.
-    internal static int FindDirection(ReadOnlySpan<ushort> image, int offset, int stride, out int variance, int coeffShift)
-    {
-        Span<int> cost = stackalloc int[8];
-        Span<int> partial = stackalloc int[8 * 15];
-        cost.Clear();
-        partial.Clear();
-        for (int i = 0; i < 8; i++)
-        {
-            for (int j = 0; j < 8; j++)
-            {
-                int x = (image[offset + i * stride + j] >> coeffShift) - 128;
-                partial[0 * 15 + i + j] += x;
-                partial[1 * 15 + i + j / 2] += x;
-                partial[2 * 15 + i] += x;
-                partial[3 * 15 + 3 + i - j / 2] += x;
-                partial[4 * 15 + 7 + i - j] += x;
-                partial[5 * 15 + 3 - i / 2 + j] += x;
-                partial[6 * 15 + j] += x;
-                partial[7 * 15 + i / 2 + j] += x;
-            }
-        }
-
-        for (int i = 0; i < 8; i++)
-        {
-            cost[2] += partial[2 * 15 + i] * partial[2 * 15 + i];
-            cost[6] += partial[6 * 15 + i] * partial[6 * 15 + i];
-        }
-
-        cost[2] *= DivTable[8];
-        cost[6] *= DivTable[8];
-        for (int i = 0; i < 7; i++)
-        {
-            cost[0] += (partial[i] * partial[i] + partial[14 - i] * partial[14 - i]) * DivTable[i + 1];
-            cost[4] +=
-                (partial[4 * 15 + i] * partial[4 * 15 + i] + partial[4 * 15 + 14 - i] * partial[4 * 15 + 14 - i])
-                * DivTable[i + 1];
-        }
-
-        cost[0] += partial[7] * partial[7] * DivTable[8];
-        cost[4] += partial[4 * 15 + 7] * partial[4 * 15 + 7] * DivTable[8];
-        for (int i = 1; i < 8; i += 2)
-        {
-            for (int j = 0; j < 5; j++)
-                cost[i] += partial[i * 15 + 3 + j] * partial[i * 15 + 3 + j];
-            cost[i] *= DivTable[8];
-            for (int j = 0; j < 3; j++)
-            {
-                cost[i] +=
-                    (partial[i * 15 + j] * partial[i * 15 + j] + partial[i * 15 + 10 - j] * partial[i * 15 + 10 - j])
-                    * DivTable[2 * j + 2];
-            }
-        }
-
-        int bestCost = 0;
-        int bestDir = 0;
-        for (int i = 0; i < 8; i++)
-        {
-            if (cost[i] > bestCost)
-            {
-                bestCost = cost[i];
-                bestDir = i;
-            }
-        }
-
-        variance = (bestCost - cost[(bestDir + 4) & 7]) >> 10;
-        return bestDir;
-    }
-
-    private static int Msb(int value) => 31 - BitOperations.LeadingZeroCount((uint)value);
-
-    // constrain
-    private static int Constrain(int diff, int threshold, int damping)
-    {
-        if (threshold == 0)
-            return 0;
-        int shift = Math.Max(0, damping - Msb(threshold));
-        int magnitude = Math.Abs(diff);
-        int value = Math.Clamp(threshold - (magnitude >> shift), 0, magnitude);
-        return diff < 0 ? -value : value;
-    }
+    internal static int Msb(int value) => 31 - BitOperations.LeadingZeroCount((uint)value);
 
     // adjust_strength: the luma primary strength scaled by the block's directional variance.
     private static int AdjustStrength(int strength, int variance)
     {
         int i = (variance >> 6) != 0 ? Math.Min(Msb(variance >> 6), 12) : 0;
         return variance != 0 ? (strength * (4 + i) + 8) >> 4 : 0;
-    }
-
-    // cdef_filter_block_internal: the block of bw x bh samples at input[at], smoothed along dir.
-    private static void FilterBlock(
-        Span<ushort> dst,
-        int dstOffset,
-        int dstride,
-        ReadOnlySpan<ushort> input,
-        int at,
-        int priStrength,
-        int secStrength,
-        int dir,
-        int damping,
-        int coeffShift,
-        int bw,
-        int bh
-    )
-    {
-        bool primary = priStrength != 0;
-        bool secondary = secStrength != 0;
-        bool clip = primary && secondary;
-        int tap0 = ((priStrength >> coeffShift) & 1) == 0 ? 4 : 3;
-        int tap1 = ((priStrength >> coeffShift) & 1) == 0 ? 2 : 3;
-        for (int i = 0; i < bh; i++)
-        {
-            for (int j = 0; j < bw; j++)
-            {
-                int position = at + i * Stride + j;
-                int x = input[position];
-                int sum = 0;
-                int max = x;
-                int min = x;
-                for (int k = 0; k < 2; k++)
-                {
-                    if (primary)
-                    {
-                        int offset = Direction(dir, k);
-                        int p0 = input[position + offset];
-                        int p1 = input[position - offset];
-                        int tap = k == 0 ? tap0 : tap1;
-                        sum += tap * Constrain(p0 - x, priStrength, damping);
-                        sum += tap * Constrain(p1 - x, priStrength, damping);
-                        if (clip)
-                        {
-                            if (p0 != VeryLarge)
-                                max = Math.Max(p0, max);
-                            if (p1 != VeryLarge)
-                                max = Math.Max(p1, max);
-                            min = Math.Min(Math.Min(p0, min), p1);
-                        }
-                    }
-
-                    if (secondary)
-                    {
-                        int plus = Direction(dir + 2, k);
-                        int minus = Direction(dir - 2, k);
-                        int s0 = input[position + plus];
-                        int s1 = input[position - plus];
-                        int s2 = input[position + minus];
-                        int s3 = input[position - minus];
-                        if (clip)
-                        {
-                            if (s0 != VeryLarge)
-                                max = Math.Max(s0, max);
-                            if (s1 != VeryLarge)
-                                max = Math.Max(s1, max);
-                            if (s2 != VeryLarge)
-                                max = Math.Max(s2, max);
-                            if (s3 != VeryLarge)
-                                max = Math.Max(s3, max);
-                            min = Math.Min(Math.Min(Math.Min(Math.Min(s0, min), s1), s2), s3);
-                        }
-
-                        int tap = k == 0 ? 2 : 1;
-                        sum += tap * Constrain(s0 - x, secStrength, damping);
-                        sum += tap * Constrain(s1 - x, secStrength, damping);
-                        sum += tap * Constrain(s2 - x, secStrength, damping);
-                        sum += tap * Constrain(s3 - x, secStrength, damping);
-                    }
-                }
-
-                int y = x + ((8 + sum - (sum < 0 ? 1 : 0)) >> 4);
-                if (clip)
-                    y = Math.Clamp(y, min, max);
-                dst[dstOffset + i * dstride + j] = (ushort)y;
-            }
-        }
     }
 
     // av1_cdef_filter_fb: filters the listed blocks of one plane of a unit whose samples start at input[Origin].
@@ -304,7 +135,7 @@ internal static class Cdef
         {
             foreach (CdefBlock b in list)
             {
-                dir[b.By * Blocks + b.Bx] = FindDirection(
+                dir[b.By * Blocks + b.Bx] = CdefSimd.FindDirection(
                     input,
                     Origin + 8 * b.By * Stride + 8 * b.Bx,
                     Stride,
@@ -331,7 +162,7 @@ internal static class Cdef
             int bx = list[bi].Bx;
             int t = plane != 0 ? priStrength : AdjustStrength(priStrength, variance[by * Blocks + bx]);
             int at = search ? dstOffset + (bi << (bwLog2 + bhLog2)) : dstOffset + (by << bhLog2) * dstride + (bx << bwLog2);
-            FilterBlock(
+            CdefSimd.FilterBlock(
                 dst,
                 at,
                 search ? 1 << bwLog2 : dstride,
