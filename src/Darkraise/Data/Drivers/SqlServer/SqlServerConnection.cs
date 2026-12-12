@@ -77,6 +77,26 @@ internal sealed class SqlServerConnection : DatabaseConnection
         CancellationToken cancellationToken
     )
     {
+        SqlServerConnection connection;
+        try
+        {
+            connection = await OpenCoreAsync(options, cancellationToken).ConfigureAwait(false);
+        }
+        catch (DatabaseException e)
+        {
+            DriverLog.OpenFailed(options, e);
+            throw;
+        }
+
+        DriverLog.Opened(options, connection.EncryptsSession);
+        return connection;
+    }
+
+    private static async ValueTask<SqlServerConnection> OpenCoreAsync(
+        SqlServerSourceOptions options,
+        CancellationToken cancellationToken
+    )
+    {
         ServerAddress address = options.Address;
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         if (options.ConnectTimeout > TimeSpan.Zero)
@@ -175,6 +195,7 @@ internal sealed class SqlServerConnection : DatabaseConnection
             );
         }
 
+        DriverLog.Executing(_options, sql, parameters);
         if (parameters.Count == 0)
         {
             RequestWriter.WriteSqlBatch(_writer, _transactionDescriptor, sql);
@@ -221,6 +242,7 @@ internal sealed class SqlServerConnection : DatabaseConnection
         _tokens.Dispose();
         _packets.Dispose();
         _writer.Dispose();
+        DriverLog.Closed(_options);
     }
 
     private async ValueTask StartAsync(ServerAddress address, CancellationToken cancellationToken)
@@ -380,13 +402,7 @@ internal sealed class SqlServerConnection : DatabaseConnection
 
                     if (error is not null)
                     {
-                        DatabaseServerException inner = ServerErrors.ToException(error, _options, statementIndex: null);
-                        throw new DatabaseConnectionException(
-                            "The server refused the login: " + inner.Message,
-                            isTransient: false,
-                            outcomeUnknown: false,
-                            inner
-                        );
+                        throw ServerErrors.LoginFailure(error, _options, "The server refused the login");
                     }
 
                     return acknowledged
@@ -414,6 +430,8 @@ internal sealed class SqlServerConnection : DatabaseConnection
                     _tokens.StartMessage(PacketType.TabularResult);
                     break;
                 case TokenType.Info:
+                    DriverLog.Info(_options, _tokens.Message);
+                    break;
                 case TokenType.FeatureExtAck:
                     break;
                 default:
@@ -530,13 +548,7 @@ internal sealed class SqlServerConnection : DatabaseConnection
 
         if (error is not null)
         {
-            DatabaseServerException inner = ServerErrors.ToException(error, _options, statementIndex: null);
-            throw new DatabaseConnectionException(
-                "The session check after login failed: " + inner.Message,
-                isTransient: false,
-                outcomeUnknown: false,
-                inner
-            );
+            throw ServerErrors.LoginFailure(error, _options, "The session check after login failed");
         }
 
         int value = options ?? throw new DatabaseProtocolException("The server answered @@OPTIONS without a row.");
@@ -728,6 +740,17 @@ internal sealed class SqlServerConnection : DatabaseConnection
             }
 
             await _stream.FlushAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception e) when (e is IOException or SocketException)
+        {
+            // The server runs a request only once its last packet arrives, so a failed write applied nothing.
+            _broken = true;
+            throw new DatabaseConnectionException(
+                "The connection to the server broke while sending a request.",
+                isTransient: true,
+                outcomeUnknown: false,
+                e
+            );
         }
         catch
         {

@@ -447,6 +447,8 @@ internal sealed class SqlServerRowReader : RowReader
                 _error ??= _tokens.Message;
                 return Step.Continue;
             case TokenType.Info:
+                DriverLog.Info(_connection.Options, _tokens.Message);
+                return Step.Continue;
             case TokenType.Order:
             case TokenType.ReturnStatus:
             case TokenType.ReturnValue:
@@ -474,6 +476,11 @@ internal sealed class SqlServerRowReader : RowReader
         if (_error is { } error)
         {
             _error = null;
+            if (ServerErrors.EndsSession(error))
+            {
+                _connection.Break();
+            }
+
             throw ServerErrors.ToException(error, _connection.Options, statementIndex: null);
         }
     }
