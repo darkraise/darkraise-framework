@@ -783,6 +783,24 @@ public sealed class M2MergeReviewAcceptanceJobExecutorTests : IDisposable
     [Fact]
     public async Task a11_maintenance_with_both_intervals_infinite_calls_no_store_method()
     {
+        var control = new RenewalProbeStorage(_storage);
+        var controlOptions = new JobsOptions
+        {
+            MaintenanceInterval = TimeSpan.FromMilliseconds(1),
+            AbandonedJobSweepInterval = TimeSpan.FromMilliseconds(1),
+        };
+        var controlTask = new MaintenanceTask(control, controlOptions, _logger, _clock);
+        using (var controlCts = new CancellationTokenSource())
+        {
+            controlTask.Start(controlCts.Token);
+            var waited = System.Diagnostics.Stopwatch.StartNew();
+            while (control.Calls == 0 && waited.Elapsed < TimeSpan.FromSeconds(30))
+                await Task.Delay(1);
+            await controlCts.CancelAsync();
+            await controlTask.WaitAsync().WaitAsync(M2MergeReviewSupport.Bound);
+        }
+        Assert.True(control.Calls > 0);
+
         var probe = new RenewalProbeStorage(_storage);
         var options = new JobsOptions
         {
@@ -793,6 +811,7 @@ public sealed class M2MergeReviewAcceptanceJobExecutorTests : IDisposable
         using var cts = new CancellationTokenSource();
 
         task.Start(cts.Token);
+        await Task.Delay(200);
         await cts.CancelAsync();
         await task.WaitAsync().WaitAsync(M2MergeReviewSupport.Bound);
 

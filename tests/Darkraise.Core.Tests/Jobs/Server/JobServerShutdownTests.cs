@@ -286,7 +286,6 @@ public sealed class JobServerShutdownTests : IDisposable
         var server = await CancelledStartAsync();
 
         var stop = server.StopAsync();
-        Assert.False(stop.IsCompleted);
         await WaitForArmedAsync(2);
         Assert.False(stop.IsCompleted);
         _clock.Advance(_options.ShutdownTimeout);
@@ -307,8 +306,8 @@ public sealed class JobServerShutdownTests : IDisposable
         var first = server.StopAsync();
         var second = server.StopAsync();
         Assert.Same(first, second);
-        Assert.False(first.IsCompleted);
         await WaitForArmedAsync(2);
+        Assert.False(first.IsCompleted);
         _clock.Advance(_options.ShutdownTimeout);
         await first.WaitAsync(Bound);
         await second.WaitAsync(Bound);
