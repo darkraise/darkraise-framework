@@ -7,6 +7,7 @@
 using Darkraise.Imaging.Codecs.Avif.Av1.Bitstream;
 using Darkraise.Imaging.Codecs.Avif.Av1.Coefficients;
 using Darkraise.Imaging.Codecs.Avif.Av1.Entropy;
+using Darkraise.Imaging.Codecs.Avif.Av1.Filters;
 using Darkraise.Imaging.Codecs.Avif.Av1.Intra;
 using Darkraise.Imaging.Codecs.Avif.Av1.Quant;
 using Darkraise.Imaging.Codecs.Avif.Av1.Rd;
@@ -53,6 +54,7 @@ internal sealed partial class Av1FrameEncoder
     private readonly RangeEncoder _writer = new();
     private readonly ModeInfoWriter _modeInfo;
     private readonly ChromaFromLuma? _cfl;
+    private readonly DeblockGrid? _deblockGrid;
     private readonly BlockSize _target;
     private readonly int _targetDepth;
     private readonly TxType? _forcedTxType;
@@ -99,6 +101,8 @@ internal sealed partial class Av1FrameEncoder
         _modeInfo = new ModeInfoWriter(_writer, _fc, _miRows, _miCols, source.Layout, _lossless, cdefBits: 0);
         _cfl = _planes > 1 ? new ChromaFromLuma(_subX, _subY) : null;
         (_target, _targetDepth, _forcedTxType) = Target(settings);
+        if (!_lossless)
+            _deblockGrid = new DeblockGrid(_miRows, _miCols);
         if (Searches(settings))
         {
             _features = SpeedFeatures.ForAllIntra(settings.Speed, source.Y.Width, source.Y.Height);
@@ -123,7 +127,7 @@ internal sealed partial class Av1FrameEncoder
     }
 
     // Codes source as one shown key frame. The encoder runs on the calling thread and checks the token once per
-    // superblock.
+    // superblock, then once per superblock row while deblocking.
     internal static Av1EncodedFrame Encode(Av1Picture source, Av1EncodeSettings settings, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(source);
@@ -134,7 +138,12 @@ internal sealed partial class Av1FrameEncoder
         byte[] sequenceHeader = Av1SequenceHeader.Write(settings, size);
         var encoder = new Av1FrameEncoder(source, settings, cancellationToken);
         byte[] tile = encoder.EncodeTile();
-        byte[] frame = FrameHeaderWriter.WriteFrameObu(settings, size, settings.BaseQIndex, tile);
+        LoopFilterLevels loopFilter =
+            settings.BaseQIndex == 0 || settings.LoopFilterOff
+                ? default
+                : DeblockSearch.Pick(settings.BaseQIndex, settings.BitDepth);
+        encoder.Deblock(source, loopFilter);
+        byte[] frame = FrameHeaderWriter.WriteFrameObu(settings, size, settings.BaseQIndex, loopFilter, tile);
         return new Av1EncodedFrame(sequenceHeader, frame, encoder.Reconstruction(source));
     }
 
@@ -290,6 +299,22 @@ internal sealed partial class Av1FrameEncoder
         }
 
         return padded;
+    }
+
+    private void Deblock(Av1Picture source, in LoopFilterLevels loopFilter)
+    {
+        if (_deblockGrid is null)
+            return;
+        Av1Plane?[] planes = [source.Y, source.U, source.V];
+        Span<int> widths = stackalloc int[_planes];
+        Span<int> heights = stackalloc int[_planes];
+        for (int p = 0; p < _planes; p++)
+        {
+            widths[p] = planes[p]!.Width;
+            heights[p] = planes[p]!.Height;
+        }
+
+        Filters.Deblock.Apply(_reconstruction, widths, heights, _deblockGrid, loopFilter, _subX, _subY, _cancellationToken);
     }
 
     private Av1Picture Reconstruction(Av1Picture source)
@@ -474,6 +499,7 @@ internal sealed partial class Av1FrameEncoder
         if (_features is null)
         {
             _modeInfo.WriteBlock(r, c, mi);
+            _deblockGrid?.Record(r, c, mi.Size, mi.TxSize);
             BlockHook?.Invoke(r, c, mi);
         }
         bool chroma = _planes > 1 && ModeInfoWriter.IsChromaReference(r, c, size, _subX, _subY);
@@ -538,6 +564,7 @@ internal sealed partial class Av1FrameEncoder
             else
             {
                 _modeInfo.WriteBlock(r, c, mi);
+                _deblockGrid?.Record(r, c, mi.Size, mi.TxSize);
                 BlockHook?.Invoke(r, c, mi);
             }
         }
