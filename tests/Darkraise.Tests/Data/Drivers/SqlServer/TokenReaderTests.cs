@@ -263,7 +263,7 @@ public sealed class TokenReaderTests
         }
     }
 
-    public static TheoryData<string> Malformations => new() { "PlpOver", "PlpShort", "TimeScale", "CutShort" };
+    public static TheoryData<string> Malformations => new() { "PlpOver", "PlpShort", "TimeScale", "CollationLength", "CutShort" };
 
     // Each malformation fails as a protocol error naming its fault, not as a misread value.
     [Theory]
@@ -276,6 +276,11 @@ public sealed class TokenReaderTests
             "PlpOver" => (new TdsTokenBuilder().ColMetadata(plp).Raw(PlpRow(total: 4, chunk: 10)), "PLP chunks exceed"),
             "PlpShort" => (new TdsTokenBuilder().ColMetadata(plp).Raw(PlpRow(total: 8, chunk: 3)), "PLP chunks fall short"),
             "TimeScale" => (new TdsTokenBuilder().ColMetadata(new ColumnSpec("t", T.TimeN, Scale: 8)), "a time scale of 8"),
+            // A collation change whose new value is 4 bytes, not the 5 of a TDS collation.
+            "CollationLength" => (
+                new TdsTokenBuilder().Raw(TokenType.EnvChange, 7, 0, 7, 4, 1, 2, 3, 4, 0),
+                "a collation is not 5 bytes"
+            ),
             // An ENVCHANGE of one byte: a database change whose names are missing.
             _ => (new TdsTokenBuilder().Raw(TokenType.EnvChange, 1, 0, 1), "it is cut short"),
         };

@@ -9,7 +9,7 @@ using Xunit;
 
 namespace Darkraise.Tests.Data.Drivers.SqlServer;
 
-// The protocol probes of spec S26 (Riskiest assumption): caller-built messages sent through the C-13 hooks to every
+// The protocol probes of spec S26 (Riskiest assumption): caller-built messages sent through the probe hooks (`SqlServerConnection.SendRawForTestAsync`) to every
 // announced SQL Server, each response's token sequence written to standard error for the task notes. Opt-in
 // (DARKRAISE_DATA_PROBES=1): the driver's own tests pin what spec §3.4 relies on.
 public sealed class ProbeTests

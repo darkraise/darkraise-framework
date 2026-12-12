@@ -287,9 +287,6 @@ public sealed class PoolDriverTests
             configure: options =>
             {
                 options.Limits = new DatabaseLimits { MaxColumns = 4096, MaxDrainBytes = DrainLimit };
-                // The scripted server shares a loaded test process: the default 2 s bound on the attention's
-                // acknowledgement closed the connection on a busy runner, and no row here leaves one unanswered.
-                options.CancellationTimeout = TimeSpan.FromSeconds(30);
             }
         );
 
@@ -586,6 +583,10 @@ public sealed class PoolDriverTests
             RootCertificate = SqlServerScriptedServer.RootPath,
             ConnectTimeout = TimeSpan.FromSeconds(10),
             MaxPoolSize = 1,
+            // The scripted server shares a loaded test process: the default 2 s bound on the attention's
+            // acknowledgement closed the connection on a busy runner. A case that needs an unanswered attention to
+            // close the connection sets its own bound in configure.
+            CancellationTimeout = TimeSpan.FromSeconds(30),
             WriteObserver = bytes =>
             {
                 lock (writes)
