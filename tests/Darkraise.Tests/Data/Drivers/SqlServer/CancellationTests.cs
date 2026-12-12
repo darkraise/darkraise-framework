@@ -66,6 +66,44 @@ public sealed class CancellationTests
     }
 
     [Fact]
+    public async Task Cancelled_before_write()
+    {
+        // A token cancelled before the request is written refuses the command, the batch and the script before any I/O,
+        // so an explicit transaction stays usable.
+        var writes = new List<ReadOnlyMemory<byte>>();
+        await RunAsync(
+            async (session, cancellation) =>
+            {
+                await session.ReadMessageAsync(cancellation);
+                await session.SendAsync(BeginAnswer(First), cancellation);
+                await session.ReadMessageAsync(cancellation);
+                await session.SendAsync(RollbackAnswer(First), cancellation);
+            },
+            async connection =>
+            {
+                DatabaseTransaction transaction = await connection.BeginTransactionAsync(IsolationLevel.Unspecified, Token);
+                using var cancel = new CancellationTokenSource();
+                await cancel.CancelAsync();
+                writes.Clear();
+                await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+                    connection.CreateCommand("SELECT 1").ExecuteAsync(cancel.Token).AsTask()
+                );
+                DatabaseBatch batch = connection.CreateBatch();
+                batch.Add("SELECT 1");
+                batch.Add("SELECT 2");
+                await Assert.ThrowsAnyAsync<OperationCanceledException>(() => batch.ExecuteAsync(cancel.Token).AsTask());
+                await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+                    connection.ExecuteScriptAsync("SELECT 1", cancel.Token).AsTask()
+                );
+                Assert.Empty(writes);
+                Assert.False(transaction.IsLost);
+                await transaction.RollbackAsync(Token);
+            },
+            writes
+        );
+    }
+
+    [Fact]
     public async Task No_acknowledgement()
     {
         foreach (bool byToken in new[] { false, true })
