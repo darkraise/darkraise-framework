@@ -17,16 +17,12 @@ internal sealed class SqlServerTransaction : DatabaseTransaction
     private readonly string _commit;
     private readonly string _rollback;
 
-    internal SqlServerTransaction(SqlServerConnection connection, long descriptor, bool levelSet)
+    internal SqlServerTransaction(SqlServerConnection connection, bool levelSet)
     {
         _connection = connection;
-        Descriptor = descriptor;
         _commit = CommitRequest(levelSet);
         _rollback = RollbackRequest(levelSet);
     }
-
-    // The descriptor the begin request's ENVCHANGE gave.
-    internal long Descriptor { get; }
 
     // The rollback request this transaction ends with: it restores READ COMMITTED when the begin request set a level.
     internal string RollbackSql => _rollback;
@@ -58,6 +54,8 @@ internal sealed class SqlServerTransaction : DatabaseTransaction
             throw State.CommitFailure(_connection.Options);
         }
 
+        // A request refused before it is sent (an open reader, a cancelled token) leaves the transaction open.
+        _connection.CheckRequestReady(cancellationToken);
         _connection.EndTransaction(this);
         DriverResult result = await _connection.RunDriverRequestAsync(_commit, cancellationToken).ConfigureAwait(false);
         if (result.Committed)
@@ -111,6 +109,7 @@ internal sealed class SqlServerTransaction : DatabaseTransaction
 
     private async ValueTask RollbackCoreAsync(CancellationToken cancellationToken)
     {
+        _connection.CheckRequestReady(cancellationToken);
         _connection.EndTransaction(this);
         DriverResult result = await _connection.RunDriverRequestAsync(_rollback, cancellationToken).ConfigureAwait(false);
         await _connection.SettleEndAsync(_rollback, force: result.Interrupted is not null).ConfigureAwait(false);

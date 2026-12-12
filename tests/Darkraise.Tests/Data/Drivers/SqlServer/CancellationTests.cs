@@ -65,6 +65,39 @@ public sealed class CancellationTests
         Assert.Equal(2, Messages(writes).Count(m => m.Type == PacketType.Attention));
     }
 
+    // A timer refuses a delay above uint.MaxValue - 1 milliseconds (about 49.7 days): a longer bound means none.
+    [Fact]
+    public async Task Timeout_past_the_timer_limit_is_none()
+    {
+        var writes = new List<ReadOnlyMemory<byte>>();
+        await RunAsync(
+            async (session, cancellation) =>
+            {
+                for (int i = 0; i < 2; i++)
+                {
+                    await session.ReadMessageAsync(cancellation);
+                    await session.SendAsync(SelectOne(), cancellation);
+                }
+            },
+            async connection =>
+            {
+                Assert.Equal(1, await ScalarAsync(connection));
+                DatabaseCommand command = connection.CreateCommand("SELECT 1");
+                command.Timeout = TimeSpan.FromDays(60);
+                RowReader reader = await command.ExecuteReaderAsync(Token);
+                await using (reader)
+                {
+                    Assert.True(await reader.ReadAsync(Token));
+                    Assert.Equal(1, reader.GetInt32(0));
+                }
+
+                Assert.False(connection.IsBroken);
+            },
+            writes,
+            options => options.CommandTimeout = TimeSpan.FromDays(60)
+        );
+    }
+
     [Fact]
     public async Task Cancelled_before_write()
     {
@@ -564,6 +597,9 @@ public sealed class CancellationTests
             InitialCatalog = "darkraise",
             RootCertificate = SqlServerScriptedServer.RootPath,
             ConnectTimeout = TimeSpan.FromSeconds(10),
+            // A busy runner can delay the scripted acknowledgement past the 2 s default and break the connection; the
+            // tests of the bound itself set Short.
+            CancellationTimeout = TimeSpan.FromSeconds(30),
             Pooling = false,
             WriteObserver = bytes =>
             {

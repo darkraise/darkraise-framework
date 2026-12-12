@@ -17,7 +17,7 @@ internal static class SqlServerTls
     internal const uint TdsVersion80 = 0x08000000;
 
     // TLS 1.3's post-handshake records would land in the plaintext stream of login-only encryption, and offering 1.3
-    // inside pre-login hung TDS 7 logins against SQL Server 2022 (ruling strict-2022).
+    // inside pre-login hung TDS 7 logins against SQL Server 2022.
     private const SslProtocols FramedProtocols = SslProtocols.Tls12;
     private const SslProtocols StrictProtocols = SslProtocols.Tls12 | SslProtocols.Tls13;
 
@@ -129,7 +129,7 @@ internal static class SqlServerTls
         {
             await tls.DisposeAsync().ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
-            Exception failure = Failure(e, rejected);
+            Exception failure = Failure(e, rejected, strict);
             if (ReferenceEquals(failure, e))
             {
                 throw;
@@ -144,7 +144,7 @@ internal static class SqlServerTls
         }
     }
 
-    private static Exception Failure(Exception e, string? rejected)
+    private static Exception Failure(Exception e, string? rejected, bool strict)
     {
         if (rejected is not null)
         {
@@ -166,8 +166,12 @@ internal static class SqlServerTls
                 outcomeUnknown: false,
                 e
             ),
+            // A server that refuses TDS 8.0 (SQL Server 2022 on Linux) closes the socket the same way a network break
+            // does, so the failure stays transient and the message names the likelier cause.
             IOException => new DatabaseConnectionException(
-                "The connection to the server broke during the TLS handshake.",
+                strict
+                    ? "The connection to the server broke during the TLS handshake; under Encrypt=Strict, a server that does not support TDS 8.0 closes it this way."
+                    : "The connection to the server broke during the TLS handshake.",
                 isTransient: true,
                 outcomeUnknown: false,
                 e

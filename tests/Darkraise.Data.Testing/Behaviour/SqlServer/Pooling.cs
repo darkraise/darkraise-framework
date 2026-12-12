@@ -57,7 +57,7 @@ public static class Pooling
             Check.Equal(login.Language, restored.Language, "the language after the reset");
             Check.Equal(login.Database, restored.Database, "the database after the reset");
             Check.Equal(login.Options, restored.Options, "@@OPTIONS after the reset");
-            // SQL Server's RESETCONNECTION keeps a raw session-scope isolation level (ruling reset-isolation): the row pins
+            // SQL Server's RESETCONNECTION keeps a raw session-scope isolation level (seen on 2022 and 2025): the row pins
             // it, so a server that starts restoring the level turns the row red.
             Check.Equal(4, restored.Isolation, "the isolation level after the reset (kept: serializable)");
             Check.True(

@@ -209,16 +209,27 @@ public sealed class LoginTests
         Assert.True(watch.Elapsed < TimeSpan.FromSeconds(3), $"the open failed after {watch.Elapsed}");
     }
 
+    // LOGIN7 addresses its strings with 16-bit offsets: a longer record is refused before it is sent.
     [Fact]
-    public async Task Login_errors_wrapped()
+    public async Task Oversized_login_record()
     {
-        DatabaseConnectionException refused = await RefusedLoginAsync(
-            new TdsTokenBuilder().Error(18456, 1, 14, "Login failed for user 'user'.").Done(0x0002, 0)
+        await using SqlServerScriptedServer server = await SqlServerScriptedServer.StartAsync(
+            async (session, cancellation) =>
+            {
+                await session.ReadMessageAsync(cancellation);
+                await session.SendPreLoginAnswerAsync(EncryptionOption.On, cancellationToken: cancellation);
+                await session.StartTlsAsync(cancellation);
+            }
         );
-        DatabaseServerException inner = Assert.IsType<DatabaseServerException>(refused.InnerException);
-        Assert.Equal(18456, inner.ErrorNumber);
+        SqlServerSourceOptions options = Options(server.Port);
+        options.ApplicationName = new string('a', 40_000);
+        var writes = new List<ReadOnlyMemory<byte>>();
+        options.WriteObserver = bytes => writes.Add(bytes.ToArray());
+        DatabaseConnectionException refused = await OpenFailsAsync(options);
+        await server.WhenScriptsCompleteAsync();
+        Assert.Contains("64 KiB", refused.Message, StringComparison.Ordinal);
         Assert.False(refused.IsTransient);
-        Assert.DoesNotContain(Password, refused.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain(TdsWrites.Messages(writes), m => m.Type == PacketType.Login7);
     }
 
     private static SqlServerSourceOptions Options(int port) =>

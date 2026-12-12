@@ -212,7 +212,7 @@ internal sealed class SqlServerConnection : DatabaseConnection
         }
 
         await BeginDriverTransactionAsync(level, cancellationToken).ConfigureAwait(false);
-        var transaction = new SqlServerTransaction(this, _transactionDescriptor, level is not null);
+        var transaction = new SqlServerTransaction(this, level is not null);
         _transaction = transaction;
         return transaction;
     }
@@ -255,8 +255,7 @@ internal sealed class SqlServerConnection : DatabaseConnection
     // the follow-up rollback request (spec §3.4 Transactions).
     internal async ValueTask<DriverResult> RunDriverRequestAsync(string sql, CancellationToken cancellationToken)
     {
-        CheckReady();
-        cancellationToken.ThrowIfCancellationRequested();
+        CheckRequestReady(cancellationToken);
         DriverLog.Executing(_options, sql, parameters: null);
         RequestWriter.WriteSqlBatch(_writer, _transactionDescriptor, sql, _reset.Bit);
         BeginRequest(timeout: null);
@@ -372,7 +371,9 @@ internal sealed class SqlServerConnection : DatabaseConnection
         CheckReady();
         _transaction?.State.Check();
         cancellationToken.ThrowIfCancellationRequested();
-        BatchWrap? wrap = InTransaction ? null : await BatchWrap.BeginAsync(this, cancellationToken).ConfigureAwait(false);
+        BatchWrap? wrap = InTransaction
+            ? null
+            : await BatchWrap.BeginAsync(this, "script", cancellationToken).ConfigureAwait(false);
         try
         {
             DriverLog.Executing(_options, sql, parameters: null);
@@ -426,13 +427,14 @@ internal sealed class SqlServerConnection : DatabaseConnection
                 catch (Exception e) when (e is DatabaseException or OperationCanceledException)
                 {
                     // The unread batch's commit request failed; the wrap's end still rolled back or broke the connection.
+                    DriverLog.AbandonedReaderFailed(_options, e);
                 }
             }
 
             if (!IsBroken && InTransaction)
             {
                 // A driver transaction's own rollback request restores the level its begin request set, which the next
-                // rent's reset keeps (ruling reset-isolation); a raw BEGIN TRANSACTION set none.
+                // rent's reset keeps (SQL Server 2022 and 2025 keep a session-scope level across RESETCONNECTION); a raw BEGIN TRANSACTION set none.
                 string rollback = _transaction?.RollbackSql ?? SqlServerTransaction.RollbackRequest(levelSet: false);
                 _transaction = null;
                 WrapState = null;
@@ -607,6 +609,7 @@ internal sealed class SqlServerConnection : DatabaseConnection
         CheckReady();
         _transaction?.State.Check();
         cancellationToken.ThrowIfCancellationRequested();
+        // WriteRpcBatch checks the parameters again; checking first keeps a refused batch from beginning the wrap.
         for (int i = 0; i < statements.Count; i++)
         {
             RequestWriter.CheckParameters(statements[i].Parameters);
@@ -614,7 +617,7 @@ internal sealed class SqlServerConnection : DatabaseConnection
 
         BatchWrap? wrap =
             statements.Count > 1 && !InTransaction
-                ? await BatchWrap.BeginAsync(this, cancellationToken).ConfigureAwait(false)
+                ? await BatchWrap.BeginAsync(this, "batch", cancellationToken).ConfigureAwait(false)
                 : null;
         try
         {
@@ -748,7 +751,8 @@ internal sealed class SqlServerConnection : DatabaseConnection
     private void BeginRequest(TimeSpan? timeout)
     {
         TimeSpan bound = timeout ?? _options.CommandTimeout;
-        _attention.Begin(bound > TimeSpan.Zero ? bound : Timeout.InfiniteTimeSpan);
+        // Zero means none, and so does a bound past what a timer accepts (uint.MaxValue - 1 milliseconds, about 49.7 days).
+        _attention.Begin(bound > TimeSpan.Zero && bound.TotalMilliseconds < uint.MaxValue - 1 ? bound : Timeout.InfiniteTimeSpan);
         _packets.Wait = _attention;
     }
 
@@ -776,6 +780,12 @@ internal sealed class SqlServerConnection : DatabaseConnection
         {
             state.Observe(change.Type, statementIndex, cause);
         }
+    }
+
+    internal void CheckRequestReady(CancellationToken cancellationToken)
+    {
+        CheckReady();
+        cancellationToken.ThrowIfCancellationRequested();
     }
 
     private void CheckReady()
@@ -844,7 +854,7 @@ internal sealed class SqlServerConnection : DatabaseConnection
             if (_options.IntegratedSecurity)
             {
                 string spn = await ServicePrincipalName.ForAsync(_options, address, cancellationToken).ConfigureAwait(false);
-                authenticator = (_options.AuthenticatorFactory ?? NegotiateAuthenticator.Create)(spn);
+                authenticator = Negotiate(() => (_options.AuthenticatorFactory ?? NegotiateAuthenticator.Create)(spn));
             }
 
             await LoginAsync(address, authenticator, loginOnly, cancellationToken).ConfigureAwait(false);
@@ -902,7 +912,9 @@ internal sealed class SqlServerConnection : DatabaseConnection
     // No token reaches a message or a log line: the status code alone names the failure.
     private static ReadOnlyMemory<byte> NextToken(IIntegratedAuthenticator authenticator, ReadOnlySpan<byte> serverToken)
     {
-        ReadOnlyMemory<byte> token = authenticator.Next(serverToken, out NegotiateAuthenticationStatusCode status);
+        NegotiateAuthenticationStatusCode status = default;
+        byte[] server = serverToken.ToArray();
+        ReadOnlyMemory<byte> token = Negotiate(() => authenticator.Next(server, out status));
         return status is NegotiateAuthenticationStatusCode.Completed or NegotiateAuthenticationStatusCode.ContinueNeeded
             ? token
             : throw new DatabaseConnectionException(
@@ -910,6 +922,25 @@ internal sealed class SqlServerConnection : DatabaseConnection
                 isTransient: false,
                 outcomeUnknown: false
             );
+    }
+
+    // The Negotiate package throws for a missing library, an unusable credential or a call on a finished context; the
+    // exception type alone is named, as no token or credential may reach a message.
+    private static T Negotiate<T>(Func<T> step)
+    {
+        try
+        {
+            return step();
+        }
+        catch (Exception e) when (e is not (DatabaseException or OperationCanceledException))
+        {
+            throw new DatabaseConnectionException(
+                $"Integrated Security failed: the Negotiate package threw {e.GetType().Name}.",
+                isTransient: false,
+                outcomeUnknown: false,
+                e
+            );
+        }
     }
 
     private async ValueTask<PreLoginAnswer> PreLoginAsync(ServerAddress address, bool strict, CancellationToken cancellationToken)
@@ -1173,7 +1204,7 @@ internal sealed class SqlServerConnection : DatabaseConnection
         }
     }
 
-    // C-13: test-only hooks for the protocol probes. They write caller-built messages and return every token of the
+    // Test-only hooks for the protocol probes (ProbeTests). They write caller-built messages and return every token of the
     // response as the server sent it; ENVCHANGEs among them still update the session's state.
     internal static ReadOnlyMemory<byte> AllHeadersForTest(long descriptor)
     {

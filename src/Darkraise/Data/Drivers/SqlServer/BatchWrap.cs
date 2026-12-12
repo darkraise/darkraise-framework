@@ -16,14 +16,25 @@ internal sealed class BatchWrap
 
     private readonly SqlServerConnection _connection;
 
-    private BatchWrap(SqlServerConnection connection) => _connection = connection;
+    // "batch" or "script": what the wrap's failure messages call the request.
+    private readonly string _unit;
+
+    private BatchWrap(SqlServerConnection connection, string unit)
+    {
+        _connection = connection;
+        _unit = unit;
+    }
 
     internal TransactionState State { get; } = new();
 
-    internal static async ValueTask<BatchWrap> BeginAsync(SqlServerConnection connection, CancellationToken cancellationToken)
+    internal static async ValueTask<BatchWrap> BeginAsync(
+        SqlServerConnection connection,
+        string unit,
+        CancellationToken cancellationToken
+    )
     {
         await connection.BeginDriverTransactionAsync(level: null, cancellationToken).ConfigureAwait(false);
-        var wrap = new BatchWrap(connection);
+        var wrap = new BatchWrap(connection, unit);
         connection.WrapState = wrap.State;
         return wrap;
     }
@@ -78,8 +89,8 @@ internal sealed class BatchWrap
                 : null;
             return new DatabaseException(
                 commitError is null
-                    ? "Nothing of the batch was committed: the COMMIT did not end the driver's transaction, because a BEGIN TRANSACTION of the caller's left @@TRANCOUNT above 1; the transaction was rolled back."
-                    : $"Nothing of the batch was committed: the COMMIT failed ({commitError.Message}); the transaction was rolled back.",
+                    ? $"Nothing of the {_unit} was committed: the COMMIT did not end the driver's transaction, because a BEGIN TRANSACTION of the caller's left @@TRANCOUNT above 1; the transaction was rolled back."
+                    : $"Nothing of the {_unit} was committed: the COMMIT failed ({commitError.Message}); the transaction was rolled back.",
                 isTransient: false,
                 outcomeUnknown: false,
                 commitError
@@ -93,7 +104,7 @@ internal sealed class BatchWrap
                 return new DatabaseException(
                     string.Create(
                         CultureInfo.InvariantCulture,
-                        $"The batch's statement {State.Index} committed the driver's transaction (a COMMIT), so the statements before it may have been committed and the rest were rolled back."
+                        $"The {_unit}'s statement {State.Index} committed the driver's transaction (a COMMIT), so the statements before it may have been committed and the rest were rolled back."
                     ),
                     isTransient: false,
                     outcomeUnknown: true,
@@ -103,7 +114,7 @@ internal sealed class BatchWrap
                 return new DatabaseException(
                     string.Create(
                         CultureInfo.InvariantCulture,
-                        $"The server ended the driver's transaction at the batch's statement {State.Index}, so part of the batch may have been committed."
+                        $"The server ended the driver's transaction at the {_unit}'s statement {State.Index}, so part of the {_unit} may have been committed."
                     ),
                     isTransient: false,
                     outcomeUnknown: true,
@@ -120,7 +131,7 @@ internal sealed class BatchWrap
             ?? new DatabaseException(
                 string.Create(
                     CultureInfo.InvariantCulture,
-                    $"The server rolled back the driver's transaction at the batch's statement {State.Index}, so nothing of the batch was committed."
+                    $"The server rolled back the driver's transaction at the {_unit}'s statement {State.Index}, so nothing of the {_unit} was committed."
                 ),
                 isTransient: false,
                 outcomeUnknown: false
