@@ -251,6 +251,13 @@ public sealed class SqlServerSourceOptions
             );
         }
 
+        if (ServerCertificate is not null && TrustServerCertificate)
+        {
+            throw Invalid(
+                "Server Certificate pins the server's certificate and cannot be combined with Trust Server Certificate=true, which would accept any certificate."
+            );
+        }
+
         if (PacketSize is < 512 or > 32768)
         {
             throw Invalid($"{KeywordTable.Name(SqlServerKeyword.PacketSize)} is outside 512 to 32768.");

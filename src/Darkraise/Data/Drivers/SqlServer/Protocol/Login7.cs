@@ -157,8 +157,17 @@ internal static class Login7
 
     private static void Entry(Span<byte> message, ref int entry, int offset, int length)
     {
-        BinaryPrimitives.WriteUInt16LittleEndian(message[entry..], checked((ushort)offset));
-        BinaryPrimitives.WriteUInt16LittleEndian(message[(entry + 2)..], checked((ushort)length));
+        if (offset > ushort.MaxValue || length > ushort.MaxValue)
+        {
+            throw new DatabaseConnectionException(
+                "The login record is longer than LOGIN7's 64 KiB of offsets: shorten the user name, password, application name, workstation ID, language or database.",
+                isTransient: false,
+                outcomeUnknown: false
+            );
+        }
+
+        BinaryPrimitives.WriteUInt16LittleEndian(message[entry..], (ushort)offset);
+        BinaryPrimitives.WriteUInt16LittleEndian(message[(entry + 2)..], (ushort)length);
         entry += 4;
     }
 }

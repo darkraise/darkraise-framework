@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.ComponentModel;
 using System.Net;
 using System.Net.Security;
 using Darkraise.Data.Drivers;
@@ -177,6 +178,49 @@ public sealed class IntegratedAuthenticationTests
         }
     }
 
+    // The Negotiate package throws for a missing library or a call on a finished context: the failure is the driver's
+    // DatabaseConnectionException naming only the exception type.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Package_exceptions_wrapped(bool onChallenge)
+    {
+        await using SqlServerScriptedServer server = await SqlServerScriptedServer.StartAsync(
+            async (session, cancellation) =>
+            {
+                await session.ReadMessageAsync(cancellation);
+                await session.SendPreLoginAnswerAsync(EncryptionOption.On, cancellationToken: cancellation);
+                await session.StartTlsAsync(cancellation);
+                if (onChallenge)
+                {
+                    await session.ReadMessageAsync(cancellation);
+                    await session.SendAsync(new TdsTokenBuilder().Sspi(Challenge1), cancellation);
+                }
+            }
+        );
+        SqlServerSourceOptions options = Options(server.Port);
+        options.AuthenticatorFactory = onChallenge
+            ? _ => new ThrowingAuthenticator()
+            : _ => throw new Win32Exception(5, "the Negotiate library is missing");
+
+        DatabaseConnectionException failed;
+        await using (var source = new SqlServerSource(options))
+        {
+            failed = await Assert.ThrowsAsync<DatabaseConnectionException>(async () =>
+                await source.OpenConnectionAsync(TestContext.Current.CancellationToken)
+            );
+        }
+
+        await server.WhenScriptsCompleteAsync();
+        Assert.Contains(
+            onChallenge ? nameof(InvalidOperationException) : nameof(Win32Exception),
+            failed.Message,
+            StringComparison.Ordinal
+        );
+        Assert.Contains("Integrated Security", failed.Message, StringComparison.Ordinal);
+        Assert.False(failed.IsTransient);
+    }
+
     [Fact]
     public async Task Sspi_not_ending_its_message()
     {
@@ -334,6 +378,26 @@ public sealed class IntegratedAuthenticationTests
         }
 
         public void Dispose() => Disposed = true;
+    }
+
+    // Returns its first token, then throws as a finished Negotiate context does.
+    private sealed class ThrowingAuthenticator : IIntegratedAuthenticator
+    {
+        private bool _started;
+
+        public ReadOnlyMemory<byte> Next(ReadOnlySpan<byte> serverToken, out NegotiateAuthenticationStatusCode status)
+        {
+            if (_started)
+            {
+                throw new InvalidOperationException("the context already completed");
+            }
+
+            _started = true;
+            status = NegotiateAuthenticationStatusCode.ContinueNeeded;
+            return FirstToken;
+        }
+
+        public void Dispose() { }
     }
 
     private sealed class RecordingLogger : ISimpleLogger

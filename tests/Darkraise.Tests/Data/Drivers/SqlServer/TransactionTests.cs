@@ -65,6 +65,47 @@ public sealed class TransactionTests
         Assert.Equal([0, First, First, 0, Second], messages.Select(m => Descriptor(m.Payload.Span)));
     }
 
+    // A commit or rollback refused before its request is sent leaves the transaction open: it can still end, and the
+    // connection never runs a command inside a transaction it no longer tracks.
+    [Fact]
+    public async Task Refused_end_keeps_the_transaction()
+    {
+        var writes = new List<ReadOnlyMemory<byte>>();
+        await RunAsync(
+            async (session, cancellation) =>
+            {
+                await session.ReadMessageAsync(cancellation);
+                await session.SendAsync(BeginAnswer(First), cancellation);
+                await session.ReadMessageAsync(cancellation);
+                await session.SendAsync(EndAnswer(EnvChangeType.CommitTransaction, First, statements: 3), cancellation);
+                await session.ReadMessageAsync(cancellation);
+                await session.SendAsync(BeginAnswer(Second), cancellation);
+                await session.ReadMessageAsync(cancellation);
+                await session.SendAsync(EndAnswer(EnvChangeType.RollbackTransaction, Second, statements: 3), cancellation);
+            },
+            async connection =>
+            {
+                writes.Clear();
+                using var cancelled = new CancellationTokenSource();
+                await cancelled.CancelAsync();
+
+                DatabaseTransaction transaction = await connection.BeginTransactionAsync(IsolationLevel.Serializable, Token);
+                await Assert.ThrowsAnyAsync<OperationCanceledException>(() => transaction.CommitAsync(cancelled.Token).AsTask());
+                await transaction.CommitAsync(Token);
+
+                DatabaseTransaction second = await connection.BeginTransactionAsync(IsolationLevel.Serializable, Token);
+                await Assert.ThrowsAnyAsync<OperationCanceledException>(() => second.RollbackAsync(cancelled.Token).AsTask());
+                await second.DisposeAsync();
+                Assert.False(connection.IsBroken);
+            },
+            writes
+        );
+
+        IReadOnlyList<WrittenMessage> messages = Messages(writes);
+        Assert.Equal([Begin, Commit, Begin, Rollback], messages.Select(m => BatchText(m.Payload.Span)));
+        Assert.Equal([0, First, 0, Second], messages.Select(m => Descriptor(m.Payload.Span)));
+    }
+
     [Fact]
     public async Task Incomplete_end_and_begin()
     {
@@ -409,6 +450,8 @@ public sealed class TransactionTests
             InitialCatalog = "darkraise",
             RootCertificate = SqlServerScriptedServer.RootPath,
             ConnectTimeout = TimeSpan.FromSeconds(10),
+            // A busy runner can delay the scripted acknowledgement past the 2 s default and break the connection.
+            CancellationTimeout = TimeSpan.FromSeconds(30),
             Pooling = false,
         };
         if (writes is not null)

@@ -188,20 +188,27 @@ public sealed class TlsTests
         Assert.Contains("TDS 8.0", refused.Message, StringComparison.Ordinal);
     }
 
+    // The constructor refuses the options, so nothing is ever opened.
     [Fact]
-    public async Task Strict_with_trust_throws()
+    public void Trust_combinations_throw()
     {
-        await using SqlServerScriptedServer server = await SqlServerScriptedServer.StartAsync((_, _) => Task.CompletedTask);
-        SqlServerSourceOptions options = Options(server.Port, SqlServerEncrypt.Strict);
-        options.TrustServerCertificate = true;
-        Assert.Throws<ArgumentException>(() => new SqlServerSource(options));
+        SqlServerSourceOptions strict = Options(1433, SqlServerEncrypt.Strict);
+        strict.TrustServerCertificate = true;
+        Assert.Throws<ArgumentException>(() => new SqlServerSource(strict));
+        Assert.Throws<ArgumentException>(() =>
+            new SqlServerSource("Data Source=127.0.0.1,1433;User ID=user;Password=x;Encrypt=Strict;TrustServerCertificate=true")
+        );
+
+        SqlServerSourceOptions pinned = Options(1433, SqlServerEncrypt.Mandatory);
+        pinned.ServerCertificate = SqlServerScriptedServer.RootPath;
+        pinned.TrustServerCertificate = true;
+        ArgumentException refused = Assert.Throws<ArgumentException>(() => new SqlServerSource(pinned));
+        Assert.Contains("Server Certificate", refused.Message, StringComparison.Ordinal);
         Assert.Throws<ArgumentException>(() =>
             new SqlServerSource(
-                $"Data Source=127.0.0.1,{server.Port};User ID=user;Password=x;Encrypt=Strict;TrustServerCertificate=true"
+                "Data Source=127.0.0.1,1433;User ID=user;Password=x;Server Certificate=pin.crt;TrustServerCertificate=true"
             )
         );
-        await Task.Delay(100, TestContext.Current.CancellationToken);
-        Assert.Empty(server.Sessions);
     }
 
     [Fact]

@@ -33,6 +33,20 @@ internal static class DriverLog
         }
     }
 
+    // A reader left open on a returned connection ended its batch's wrap in a failure no caller sees: the batch's work
+    // was rolled back or its outcome is unknown.
+    internal static void AbandonedReaderFailed(SqlServerSourceOptions options, Exception exception)
+    {
+        if (Enabled(options, LogLevel.Warning, out ISimpleLogger? logger))
+        {
+            logger.Log(
+                LogLevel.Warning,
+                $"A reader left open on a connection to {Target(options)} returned to the pool failed as it closed: {exception.Message}",
+                exception
+            );
+        }
+    }
+
     internal static void Closed(SqlServerSourceOptions options)
     {
         if (Enabled(options, LogLevel.Debug, out ISimpleLogger? logger))
