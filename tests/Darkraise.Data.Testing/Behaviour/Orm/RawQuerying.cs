@@ -1,3 +1,4 @@
+#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using Darkraise.Data.Drivers;
@@ -518,3 +519,4 @@ public static class RawQuerying
 
     private sealed record StatCopies(BookStat Stat, int Copies);
 }
+#endif
