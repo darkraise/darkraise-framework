@@ -1126,7 +1126,10 @@ internal sealed class SqlServerConnection : DatabaseConnection
             byte token = await _tokens.NextTokenAsync(long.MaxValue, cancellationToken).ConfigureAwait(false);
             if (token is TokenType.Row or TokenType.NbcRow)
             {
-                ReadOnlySpan<byte> field = _tokens.Field(0);
+                ReadOnlySpan<byte> field =
+                    _tokens.Columns.Count == 1
+                        ? _tokens.Field(0)
+                        : throw new DatabaseProtocolException("The server answered @@OPTIONS with a row that is not one column.");
                 options =
                     field.Length == 4
                         ? BinaryPrimitives.ReadInt32LittleEndian(field)
