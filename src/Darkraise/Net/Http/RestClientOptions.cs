@@ -6,6 +6,12 @@ using Darkraise.Net.Http.Retry;
 
 namespace Darkraise.Net.Http;
 
+/// <summary>
+/// Settings for a <see cref="RestClient"/>. Only <see cref="Authenticator"/>, <see cref="BaseUrl"/> and, for a
+/// request body built by <c>WithJsonBody</c>, <see cref="JsonSerializerOptions"/> and <see cref="TypeInfoResolver"/>
+/// are read on every request; every other setting, and those two for response bodies, is read when the client is
+/// constructed.
+/// </summary>
 public sealed class RestClientOptions
 {
     public Uri? BaseUrl { get; set; }
