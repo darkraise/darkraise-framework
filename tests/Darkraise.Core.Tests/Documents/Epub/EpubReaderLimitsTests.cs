@@ -77,6 +77,19 @@ public sealed class EpubReaderLimitsTests : IDisposable
         File.Open(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None).Dispose();
     }
 
+    [Fact]
+    public void The_default_size_limits_are_pinned()
+    {
+        Assert.Equal(64L << 20, new EpubPackageOptions().MaxEntryBytes);
+        Assert.Equal(512L << 20, new EpubPackageOptions().MaxExpandedBytes);
+
+        var exception = Assert.Throws<EpubParseException>(() => EpubReader.Read(ZerosOf((64L << 20) + 1)));
+        Assert.Contains("per-entry size limit", exception.Message);
+
+        var book = EpubReader.Read(ZerosOf(64L << 20), options: new EpubPackageOptions(MaxCompressionRatio: double.MaxValue));
+        Assert.Equal("Lazy Book", book.Title);
+    }
+
     private Func<EpubBook>[] EachOverload(byte[] package)
     {
         var path = WriteFile(package);
@@ -109,5 +122,16 @@ public sealed class EpubReaderLimitsTests : IDisposable
         {
             using var stream = archive.CreateEntry("OEBPS/zeros.bin").Open();
             stream.Write(new byte[1024 * 1024]);
+        });
+
+    private static byte[] ZerosOf(long length) =>
+        EpubPackageFixture.Create(archive =>
+        {
+            using var stream = archive.CreateEntry("OEBPS/zeros.bin").Open();
+            var block = new byte[1024 * 1024];
+            for (var written = 0L; written < length; written += block.Length)
+            {
+                stream.Write(block, 0, (int)Math.Min(block.Length, length - written));
+            }
         });
 }

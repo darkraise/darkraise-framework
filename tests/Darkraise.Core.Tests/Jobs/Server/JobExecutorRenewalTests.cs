@@ -6,6 +6,7 @@ using Darkraise.Jobs;
 using Darkraise.Jobs.Client;
 using Darkraise.Jobs.Server;
 using Darkraise.Jobs.Storage;
+using Darkraise.Logging;
 
 namespace Darkraise.Tests.Jobs.Server;
 
@@ -235,9 +236,9 @@ public sealed class JobExecutorRenewalTests : IDisposable
     }
 
     [Fact]
-    public async Task No_renewal_runs_when_the_timeout_is_not_positive()
+    public async Task No_renewal_runs_when_the_timeout_is_infinite()
     {
-        _options.AbandonedJobTimeout = TimeSpan.Zero;
+        _options.AbandonedJobTimeout = Timeout.InfiniteTimeSpan;
         var body = _bodies.Add(observesToken: true);
         var job = await EnqueueAndFetchAsync();
         var run = Executor().ExecuteAsync(job, CancellationToken.None);
@@ -249,6 +250,32 @@ public sealed class JobExecutorRenewalTests : IDisposable
 
         Assert.Equal(JobState.Succeeded, (await StoredAsync(job.Id)).State);
         Assert.False(_probe.RenewalCompleted(1).IsCompleted);
+    }
+
+    [Fact]
+    public async Task A_one_tick_timeout_renews_at_most_every_millisecond()
+    {
+        _options.AbandonedJobTimeout = TimeSpan.FromTicks(1);
+        var body = _bodies.Add(observesToken: true);
+        var job = await EnqueueAndFetchAsync();
+        var run = Executor().ExecuteAsync(job, CancellationToken.None);
+        try
+        {
+            await body.Started.Task;
+            var firstRenewal = _probe.RenewalCompleted(1);
+
+            await Task.WhenAny(firstRenewal, _clock.AdvanceWhenArmedAsync(TimeSpan.Zero)).WaitAsync(TimeSpan.FromSeconds(5));
+
+            Assert.False(firstRenewal.IsCompleted);
+            _clock.Advance(TimeSpan.FromMilliseconds(1));
+            await firstRenewal.WaitAsync(TimeSpan.FromSeconds(5));
+        }
+        finally
+        {
+            body.Release.TrySetResult();
+            await run.WaitAsync(TimeSpan.FromSeconds(5));
+        }
+        Assert.Equal(JobState.Succeeded, (await StoredAsync(job.Id)).State);
     }
 
     [Fact]
@@ -265,6 +292,49 @@ public sealed class JobExecutorRenewalTests : IDisposable
         Assert.True(cancelled);
         Assert.Equal(JobState.Cancelled, (await StoredAsync(job.Id)).State);
         Assert.Equal("Cancelled by request", (await _storage.GetJobHistoryAsync(job.Id))[^1].Reason);
+    }
+
+    [Fact]
+    public async Task Deleting_a_running_job_cancels_its_local_body()
+    {
+        var body = _bodies.Add(observesToken: true);
+        var job = await EnqueueAndFetchAsync();
+        var run = Executor().ExecuteAsync(job, CancellationToken.None);
+        await body.Started.Task;
+
+        Assert.True(await _client.DeleteAsync(job.Id));
+        Assert.True(body.Token.IsCancellationRequested);
+        await run.WaitAsync(TimeSpan.FromSeconds(30));
+
+        Assert.Equal(JobState.Deleted, (await StoredAsync(job.Id)).State);
+        Assert.Contains((LogLevel.Information, $"Job {job.Id} stopped after being deleted"), _logger.Entries);
+        Assert.Empty(_logger.Warnings);
+        Assert.DoesNotContain(_logger.Entries, entry => entry.Message == $"Job {job.Id} cancelled by request");
+    }
+
+    [Fact]
+    public async Task A_lost_claim_is_warned_when_the_describing_read_throws()
+    {
+        _probe.OnRenew = (_, _, _) => Task.FromResult(false);
+        var body = _bodies.Add(observesToken: true);
+        var job = await EnqueueAndFetchAsync();
+        var run = Executor().ExecuteAsync(job, CancellationToken.None);
+        await body.Started.Task;
+        _probe.OnGet = _ => throw new IOException("disk");
+
+        await AdvanceOneIntervalAsync();
+        await run.WaitAsync(TimeSpan.FromSeconds(30));
+
+        Assert.Single(
+            _logger.Warnings,
+            warning =>
+                warning.StartsWith(LostClaim(job.Id), StringComparison.Ordinal)
+                && warning.EndsWith(" Reading the job to describe it failed: disk", StringComparison.Ordinal)
+        );
+        Assert.DoesNotContain(
+            _logger.Entries,
+            entry => entry.Level == LogLevel.Error && entry.Message.StartsWith($"Job {job.Id} failed", StringComparison.Ordinal)
+        );
     }
 
     [Fact]

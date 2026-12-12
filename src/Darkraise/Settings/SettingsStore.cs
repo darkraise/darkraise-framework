@@ -233,7 +233,10 @@ public sealed class SettingsStore
                     continue;
                 }
 
-                _logger?.Warning($"Settings file unreadable ({_resolvedPath}); using defaults.", ex);
+                _logger?.Warning(
+                    $"Settings file unreadable ({_resolvedPath}); using defaults, and every save is refused until the next start.",
+                    ex
+                );
                 _firstReadFailed = true;
                 return new JsonObject();
             }

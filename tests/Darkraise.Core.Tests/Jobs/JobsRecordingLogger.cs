@@ -51,6 +51,9 @@ internal sealed class JobsRecordingLogger : ISimpleLogger
         }
     }
 
+    // The next entry with this message throws instead of being recorded, once.
+    public string? ThrowOnce { get; set; }
+
     public bool IsEnabled(LogLevel level) => true;
 
     public void Log(LogLevel level, string message, Exception? exception = null) => Record(level, message);
@@ -62,6 +65,12 @@ internal sealed class JobsRecordingLogger : ISimpleLogger
 
     private void Record(LogLevel level, string message)
     {
+        if (ThrowOnce is { } failing && failing == message)
+        {
+            ThrowOnce = null;
+            throw new InvalidOperationException("The log sink failed.");
+        }
+
         TaskCompletionSource? waiter = null;
         lock (_gate)
         {
