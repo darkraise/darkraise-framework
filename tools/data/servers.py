@@ -12,10 +12,13 @@ and write the image as <name>:<tag>@<digest>.
 """
 
 import argparse
+import getpass
+import glob
 import hashlib
 import json
 import os
 import re
+import secrets
 import shutil
 import signal
 import socket
@@ -50,6 +53,7 @@ DOWN_SECONDS = 180
 CONNECT_SECONDS = 5
 POSTGRES_FILES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "postgres")
 MYSQL_FILES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "mysql")
+SQLSERVER_FILES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "sqlserver")
 CERTIFICATE_FILES = ("ca.crt", "server.crt", "server.key")
 CERTIFICATE_DAYS = "30"
 OPENSSL_SECONDS = 60
@@ -1156,8 +1160,226 @@ def native_up_mysql(args):
     return 0
 
 
+# native-up --provider sqlserver: SQL Server 2022 Express installed from the pinned offline media as the instance
+# SQLEXPRESS on port 1433, beside the PostgreSQL cluster and the MySQL server. Unlike those it is a Windows service, so
+# native-down uninstalls it; the record names the extracted setup that does.
+SQLSERVER_RECORD = "darkraise-sqlserver.json"
+SQLSERVER_EXPRESS_ID = "sqlserver-express"
+SQLSERVER_INSTANCE = "SQLEXPRESS"
+SQLSERVER_SERVICE = "MSSQL$" + SQLSERVER_INSTANCE
+SQLSERVER_EXPRESS_PORT = 1433
+# Setup takes minutes on a hosted runner; its exit 3010 is success with a restart pending, which no test needs.
+SQLSERVER_SETUP_SECONDS = 1800
+SQLSERVER_SETUP_SUCCESS = (0, 3010)
+
+
+def sqlserver_directory(out):
+    return out + ".sqlserver"
+
+
+def _sqlserver_pin():
+    with open(os.path.join(SQLSERVER_FILES, "windows-2022-express.json"), encoding="utf-8") as f:
+        return json.load(f)
+
+
+def _sqlserver_service():
+    """The sqlserver-2022 service of compose.yml: the Express instance gets the same database, logins and grants."""
+    return load_compose()["services"]["sqlserver-2022"]
+
+
+def _runner_account():
+    domain = os.environ.get("USERDOMAIN") or socket.gethostname()
+    user = os.environ.get("USERNAME") or getpass.getuser()
+    return f"{domain}\\{user}"
+
+
+def _sqlcmd():
+    """The sqlcmd setup installs with the engine, which is not on this process's PATH until a new shell starts."""
+    found = shutil.which("sqlcmd")
+    if found:
+        return found
+    program_files = os.environ.get("ProgramFiles", r"C:\Program Files")
+    candidates = sorted(glob.glob(os.path.join(program_files, "Microsoft SQL Server", "Client SDK", "ODBC", "*", "Tools", "Binn",
+                                               "SQLCMD.EXE")))
+    return candidates[-1] if candidates else "sqlcmd"
+
+
+def _sqlserver_query(query, seconds=COMMAND_SECONDS):
+    """Runs a query as the runner's own Windows login (a sysadmin of the instance), so no password is on a command line."""
+    return _native_capture([_sqlcmd(), "-S", f"tcp:127.0.0.1,{SQLSERVER_EXPRESS_PORT}", "-E", "-C", "-b", "-h", "-1", "-W",
+                            "-Q", query], seconds)
+
+
+def _sqlserver_refusal(args, out):
+    """Why native-up --provider sqlserver installs nothing, or None; the pin comes back with it."""
+    if not args.installer:
+        return "native-up --provider sqlserver needs --installer", None
+    try:
+        pin = _sqlserver_pin()
+    except (OSError, ValueError) as error:
+        return f"no pin for SQL Server Express: {error}", None
+    if os.path.lexists(sqlserver_directory(out)):
+        return f"{args.out}.sqlserver exists; run servers.py native-down --out {args.out} first", None
+    try:
+        actual = _sha256(args.installer)
+    except OSError as error:
+        return f"cannot read {args.installer}: {error}", None
+    if actual != pin["sha256"]:
+        return f"{args.installer} has SHA-256 {actual}; windows-2022-express.json pins {pin['sha256']}", None
+    return None, pin
+
+
+def _setup_summary_tail():
+    """The tail of setup's Summary.txt: setup itself prints nothing under /Q."""
+    program_files = os.environ.get("ProgramFiles", r"C:\Program Files")
+    path = os.path.join(program_files, "Microsoft SQL Server", "160", "Setup Bootstrap", "Log", "Summary.txt")
+    try:
+        with open(path, encoding="utf-8-sig", errors="replace") as f:
+            lines = f.readlines()
+    except OSError:
+        return
+    print("".join(lines[-NATIVE_LOG_LINES:]), file=sys.stderr, end="")
+
+
+def _sqlserver_remove(out):
+    """Uninstalls the instance native-up installed, then deletes its directory; returns the paths left."""
+    directory = sqlserver_directory(out)
+    if not os.path.lexists(directory):
+        return []
+    try:
+        with open(os.path.join(directory, SQLSERVER_RECORD), encoding="utf-8") as f:
+            setup = json.load(f).get("setup")
+    except FileNotFoundError:
+        setup = None
+    except (OSError, ValueError, AttributeError):
+        print(f"servers: cannot read {SQLSERVER_RECORD}; kept {directory}, whose instance may still be installed", file=sys.stderr)
+        return [directory]
+    if setup:
+        code, output, errors = _native_capture([setup, "/Q", "/ACTION=Uninstall", "/FEATURES=SQLEngine",
+                                                f"/INSTANCENAME={SQLSERVER_INSTANCE}"], SQLSERVER_SETUP_SECONDS)
+        if code not in SQLSERVER_SETUP_SUCCESS:
+            print(output + errors, file=sys.stderr, end="")
+            _setup_summary_tail()
+            print(f"servers: SQL Server uninstall failed (exit {code}); kept {directory}", file=sys.stderr)
+            return [directory]
+    shutil.rmtree(directory, ignore_errors=True)
+    if os.path.lexists(directory):
+        print(f"servers: cannot delete {directory}", file=sys.stderr)
+        return [directory]
+    return []
+
+
+def native_up_sqlserver(args):
+    out = os.path.abspath(args.out)
+    refusal, pin = _sqlserver_refusal(args, out)
+    if refusal:
+        print(f"servers: {refusal}", file=sys.stderr)
+        return 1
+    code, _, _ = _native_capture(["sc", "query", SQLSERVER_SERVICE])
+    if code == 0:
+        print(f"servers: the service {SQLSERVER_SERVICE} is already installed; native-up installs only its own", file=sys.stderr)
+        return 1
+    identifier = SQLSERVER_EXPRESS_ID
+    directory = sqlserver_directory(out)
+    account = _runner_account()
+    started = time.monotonic()
+    try:
+        os.makedirs(directory)
+        media = os.path.join(directory, "media")
+        code, output, errors = _native_capture([os.path.abspath(args.installer), "/q", f"/x:{media}"], SQLSERVER_SETUP_SECONDS)
+        setup = os.path.join(media, "SETUP.EXE")
+        if code != 0 or not os.path.isfile(setup):
+            print(output + errors, file=sys.stderr, end="")
+            raise Failure(f"{args.installer} did not extract (exit {code})")
+        password = "Dr1!" + secrets.token_urlsafe(24)
+        with open(os.path.join(directory, "sa-password.txt"), "w", encoding="utf-8") as f:
+            f.write(password)
+        # Written before setup runs, so that a failed or interrupted install is still uninstalled.
+        with open(os.path.join(directory, SQLSERVER_RECORD), "w", encoding="utf-8") as f:
+            json.dump({"setup": setup}, f)
+        code, output, errors = _native_capture(
+            [setup, "/Q", "/IACCEPTSQLSERVERLICENSETERMS", "/ACTION=Install", "/FEATURES=SQLEngine",
+             f"/INSTANCENAME={SQLSERVER_INSTANCE}", "/SECURITYMODE=SQL", f"/SAPWD={password}", "/TCPENABLED=1",
+             f"/SQLSYSADMINACCOUNTS={account}", "/UPDATEENABLED=False"],
+            SQLSERVER_SETUP_SECONDS)
+        if code not in SQLSERVER_SETUP_SUCCESS:
+            print((output + errors).replace(password, "***"), file=sys.stderr, end="")
+            _setup_summary_tail()
+            raise Failure(f"SQL Server setup failed (exit {code})")
+
+        # Express listens on a dynamic port; the tests and the entry name 1433.
+        major = pin["version"].split(".")[0]
+        key = (f"HKLM\\SOFTWARE\\Microsoft\\Microsoft SQL Server\\MSSQL{major}.{SQLSERVER_INSTANCE}\\MSSQLServer"
+               "\\SuperSocketNetLib\\Tcp\\IPAll")
+        for name, value in (("TcpPort", str(SQLSERVER_EXPRESS_PORT)), ("TcpDynamicPorts", "")):
+            code, output, errors = _native_capture(["reg", "add", key, "/v", name, "/t", "REG_SZ", "/d", value, "/f"])
+            if code != 0:
+                print(output + errors, file=sys.stderr, end="")
+                raise Failure(f"cannot set {name} of {SQLSERVER_INSTANCE} (exit {code})")
+        for verb in ("stop", "start"):
+            code, output, errors = _native_capture(["net", verb, SQLSERVER_SERVICE], COMMAND_SECONDS * 3)
+            if code != 0:
+                print(output + errors, file=sys.stderr, end="")
+                raise Failure(f"net {verb} {SQLSERVER_SERVICE} failed (exit {code})")
+
+        deadline = time.monotonic() + args.timeout
+        while True:
+            code, output, errors = _sqlserver_query("select 1", CONNECT_SECONDS * 2)
+            if code == 0:
+                break
+            if time.monotonic() >= deadline:
+                print(output + errors, file=sys.stderr, end="")
+                raise Failure(f"{identifier} is not ready on port {SQLSERVER_EXPRESS_PORT} after {args.timeout} s")
+            time.sleep(NATIVE_POLL_SECONDS)
+
+        service = _sqlserver_service()
+        code, output, errors = _sqlserver_query(_sqlserver_setup(service))
+        if code != 0:
+            print(output + errors, file=sys.stderr, end="")
+            raise Failure(f"{identifier}: setup failed (exit {code})")
+        code, output, errors = _sqlserver_query("set nocount on; select serverproperty('ProductVersion')")
+        reported = output.strip() if code == 0 else ""
+        if reported != pin["version"]:
+            print(errors, file=sys.stderr, end="")
+            raise Failure(f"{identifier} reports version {reported or 'unknown'}, expected {pin['version']}")
+        user, password_of_user, database = _credentials(service)
+        entry = {
+            "id": identifier,
+            "provider": "sqlserver",
+            "version": "2022",
+            "host": "127.0.0.1",
+            "port": SQLSERVER_EXPRESS_PORT,
+            "user": user,
+            "password": password_of_user,
+            "database": database,
+            "integrated": True,
+            "account": account,
+            "roles": SQLSERVER_ROLES,
+        }
+        seconds = time.monotonic() - started
+    except (Failure, OSError) as failure:
+        print(f"servers: {failure}", file=sys.stderr)
+        _sqlserver_remove(out)
+        return 1
+    except BaseException:
+        _sqlserver_remove(out)
+        raise
+
+    servers = []
+    if os.path.exists(out):
+        with open(out, encoding="utf-8") as f:
+            servers = [server for server in json.load(f) if server.get("id") != identifier]
+    with open(out, "w", encoding="utf-8") as f:
+        json.dump(servers + [entry], f, indent=2)
+        f.write("\n")
+    print(out)
+    print(f"{identifier} 127.0.0.1:{SQLSERVER_EXPRESS_PORT} version {reported} started in {seconds:.1f} s")
+    return 0
+
+
 def native_down(args):
     out = os.path.abspath(args.out)
+    sqlserver_left = _sqlserver_remove(out)
     mysql_left = _mysql_remove(out)
     cluster = cluster_directory(out)
     pg_ctl = None
@@ -1171,7 +1393,7 @@ def native_down(args):
             pg_ctl = _native_tool(directory, "pg_ctl")
         else:
             print(f"servers: no pg_ctl to stop {cluster} with: {NATIVE_BIN_RECORD} and PGBIN name none", file=sys.stderr)
-    if _native_remove(out, pg_ctl) or mysql_left:
+    if _native_remove(out, pg_ctl) or mysql_left or sqlserver_left:
         return 1
     if os.path.exists(out):
         os.remove(out)
@@ -1210,9 +1432,11 @@ def connection(args):
         )
         return 0
     if entry.get("provider") == "sqlserver":
+        # The Express entry has no test CA: its certificate is the self-signed one SQL Server makes at start.
+        trust = f"Root Certificate={entry['ca']}" if entry.get("ca") else "TrustServerCertificate=true"
         print(
             f"Data Source={entry['host']},{entry['port']};Initial Catalog={database};User ID={entry['user']};"
-            f"Password={entry['password']};Root Certificate={entry['ca']}"
+            f"Password={entry['password']};{trust}"
         )
         return 0
     print(f"servers: {args.id} is not a PostgreSQL, MySQL or SQL Server server", file=sys.stderr)
@@ -1283,7 +1507,7 @@ def main(argv=None):
     up_parser.add_argument("--timeout", type=int, default=180, help="seconds all servers have to become healthy (default: 180)")
     up_parser.add_argument("--pull-timeout", type=int, default=600, help="seconds the image pull may take (default: 600)")
     up_parser.add_argument("services", nargs="*", metavar="SERVICE", help="the services to start (default: all)")
-    native_up_parser = commands.add_parser("native-up", help="start a throwaway PostgreSQL cluster or MySQL server")
+    native_up_parser = commands.add_parser("native-up", help="start a throwaway PostgreSQL cluster, MySQL or SQL Server")
     native_down_parser = commands.add_parser("native-down", help="stop and delete the throwaway servers and the servers file")
     connection_parser = commands.add_parser("connection", help="print a PostgreSQL, MySQL or SQL Server server's connection string")
     absent_parser = commands.add_parser("database-absent", help="exit 0 when a MySQL server holds no database of a name")
@@ -1292,11 +1516,13 @@ def main(argv=None):
     absent_parser.add_argument("--project", help="the Compose project (default: as up and down choose it)")
     absent_parser.add_argument("--database", required=True, help="the database that must be absent")
     absent_parser.add_argument("id", help="the server's id in the servers file")
-    native_up_parser.add_argument("--provider", choices=("postgres", "mysql"), default="postgres",
-                                  help="postgres: a cluster from installed binaries; mysql: a server from a pinned zip")
+    native_up_parser.add_argument("--provider", choices=("postgres", "mysql", "sqlserver"), default="postgres",
+                                  help="postgres: a cluster from installed binaries; mysql: a server from a pinned zip; "
+                                       "sqlserver: SQL Server Express from the pinned offline media (Windows)")
     native_up_parser.add_argument("--bin", help="the PostgreSQL binary directory (default: PGBIN)")
     native_up_parser.add_argument("--version", help="the MySQL version whose windows-<version>.json pins the zip")
     native_up_parser.add_argument("--zip", help="the MySQL noinstall zip")
+    native_up_parser.add_argument("--installer", help="the SQL Server Express offline media SQLEXPR_x64_ENU.exe")
     native_up_parser.add_argument("--timeout", type=int, default=180, help="seconds the cluster has to become ready (default: 180)")
     connection_parser.add_argument("--database", help="the database to name (default: the server's)")
     connection_parser.add_argument("id", help="the server's id in the servers file")
@@ -1307,6 +1533,8 @@ def main(argv=None):
             signal.signal(signal.SIGTERM, _interrupt)
             if args.command == "up":
                 return up(args)
+            if args.provider == "sqlserver":
+                return native_up_sqlserver(args)
             return native_up_mysql(args) if args.provider == "mysql" else native_up(args)
         if args.command == "down":
             return down(args)

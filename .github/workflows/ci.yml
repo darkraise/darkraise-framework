@@ -134,9 +134,9 @@ jobs:
         timeout-minutes: 10
         run: '& "${{ runner.temp }}/data-aot/darkraise-data-tests.exe" --results "${{ github.workspace }}/test-results/data-aot-no-server/data-aot-no-server.trx" --minimum-expected-tests 13'
 
-      # The image's own PostgreSQL 17, and any MySQL installed as a service, stay as they were: the servers the data steps use
-      # are a throwaway cluster built from PostgreSQL's binaries and a MySQL started from a pinned zip (servers.py native-up),
-      # and this state is compared again after both are gone.
+      # The image's own PostgreSQL 17, and any MySQL or SQL Server installed as a service, stay as they were: the servers the
+      # data steps use are a throwaway cluster built from PostgreSQL's binaries, a MySQL started from a pinned zip and an
+      # Express instance installed and uninstalled by servers.py, and this state is compared again after all are gone.
       - name: Installed server state
         id: installed-server
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
@@ -159,6 +159,10 @@ jobs:
                 $lines += "mysql.$($service.Name).defaults-file=${file}:$hash"
               }
             }
+            # Every SQL Server engine service: native-down removes the Express instance native-up adds.
+            $sqlserver = @(Get-CimInstance -ClassName Win32_Service | Where-Object { $_.PathName -match 'sqlservr' } | Sort-Object Name)
+            if (-not $sqlserver) { $lines += 'sqlserver.services=none' }
+            foreach ($service in $sqlserver) { $lines += "sqlserver.$($service.Name)=$($service.State)/$($service.StartMode)" }
             $lines
           }
           Get-InstalledServerState | Set-Content -Path "${{ runner.temp }}/installed-server.txt"
@@ -201,20 +205,48 @@ jobs:
         timeout-minutes: 10
         run: python tools/data/servers.py native-up --provider mysql --version 8.4 --zip "${{ runner.temp }}/mysql-zip/mysql-8.4.zip" --out "${{ runner.temp }}/data-servers.json"
 
+      # The full offline media tools/data/sqlserver/windows-2022-express.json pins (not the download bootstrapper);
+      # servers.py refuses it unless its SHA-256 matches the pin.
+      - name: Restore the SQL Server Express media
+        id: sqlserver-media
+        if: ${{ !cancelled() && steps.data-server.outcome == 'success' }}
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/sqlserver-media
+          key: sqlserver-media-${{ hashFiles('tools/data/sqlserver/windows-2022-express.json') }}
+
+      - name: Download the SQL Server Express media
+        if: ${{ !cancelled() && steps.data-server.outcome == 'success' && steps.sqlserver-media.outputs.cache-hit != 'true' }}
+        timeout-minutes: 15
+        run: |
+          $pin = Get-Content tools/data/sqlserver/windows-2022-express.json -Raw | ConvertFrom-Json
+          $installer = "${{ runner.temp }}/sqlserver-media/SQLEXPR_x64_ENU.exe"
+          New-Item -ItemType Directory -Force -Path (Split-Path $installer) | Out-Null
+          curl.exe --fail --location --silent --show-error --retry 3 --output $installer $pin.url
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      # The instance SQLEXPRESS on port 1433 with mixed authentication and the runner's account a sysadmin: its entry is
+      # integrated and has no test CA, so the rows needing the CA skip there. native-down uninstalls it.
+      - name: Start SQL Server Express
+        id: data-sqlserver
+        if: ${{ !cancelled() && steps.data-server.outcome == 'success' }}
+        timeout-minutes: 40
+        run: python tools/data/servers.py native-up --provider sqlserver --installer "${{ runner.temp }}/sqlserver-media/SQLEXPR_x64_ENU.exe" --out "${{ runner.temp }}/data-servers.json"
+
       - name: Data tests
-        if: ${{ !cancelled() && steps.data-server.outcome == 'success' && steps.data-mysql.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.data-server.outcome == 'success' && steps.data-mysql.outcome == 'success' && steps.data-sqlserver.outcome == 'success' }}
         env:
           DARKRAISE_DATA_SERVERS: ${{ runner.temp }}/data-servers.json
-          DARKRAISE_DATA_REQUIRE: postgres-17,mysql-8.4
+          DARKRAISE_DATA_REQUIRE: postgres-17,mysql-8.4,sqlserver-express
         run: dotnet tests/Darkraise.Tests/bin/Release/net10.0/Darkraise.Tests.dll --no-ansi --filter-trait "Category=Database" --minimum-expected-tests 672 --timeout 600s --report-trx --results-directory "${{ github.workspace }}/test-results/data"
 
       # The same servers file and the same required id as the Data tests step, on purpose.
       - name: Data tests (NativeAOT)
-        if: ${{ !cancelled() && steps.data-server.outcome == 'success' && steps.data-mysql.outcome == 'success' && steps.data-aot.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.data-server.outcome == 'success' && steps.data-mysql.outcome == 'success' && steps.data-sqlserver.outcome == 'success' && steps.data-aot.outcome == 'success' }}
         timeout-minutes: 10
         env:
           DARKRAISE_DATA_SERVERS: ${{ runner.temp }}/data-servers.json
-          DARKRAISE_DATA_REQUIRE: postgres-17,mysql-8.4
+          DARKRAISE_DATA_REQUIRE: postgres-17,mysql-8.4,sqlserver-express
         run: '& "${{ runner.temp }}/data-aot/darkraise-data-tests.exe" --results "${{ github.workspace }}/test-results/data-aot/data-aot.trx" --minimum-expected-tests 672'
 
       - name: Data runs agree
@@ -281,10 +313,14 @@ jobs:
               $after += "mysql.$($service.Name).defaults-file=${file}:$hash"
             }
           }
+          # Every SQL Server engine service: native-down removes the Express instance native-up adds.
+          $sqlserver = @(Get-CimInstance -ClassName Win32_Service | Where-Object { $_.PathName -match 'sqlservr' } | Sort-Object Name)
+          if (-not $sqlserver) { $after += 'sqlserver.services=none' }
+          foreach ($service in $sqlserver) { $after += "sqlserver.$($service.Name)=$($service.State)/$($service.StartMode)" }
           if (Compare-Object $before $after) {
             Write-Output 'before:'; $before
             Write-Output 'after:'; $after
-            throw 'the installed PostgreSQL or MySQL server changed'
+            throw 'the installed PostgreSQL, MySQL or SQL Server server changed'
           }
           $after
 

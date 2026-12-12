@@ -1594,7 +1594,7 @@ class WindowsMySqlTests(unittest.TestCase):
     def test_the_suites_require_mysql_and_the_sample_runs_on_it(self):
         windows = self.windows()
         for name in ("Data tests", "Data tests (NativeAOT)"):
-            self.assertIn("          DARKRAISE_DATA_REQUIRE: postgres-17,mysql-8.4", windows[name][1], name)
+            self.assertIn("          DARKRAISE_DATA_REQUIRE: postgres-17,mysql-8.4,sqlserver-express", windows[name][1], name)
             self.assertIn("steps.data-mysql.outcome == 'success'", self.text(windows, name), name)
         sample = self.text(windows, "Data sample (win-x64)")
         for text in ("mysql-8.4", "DARKRAISE_SAMPLE_PROVIDER", "database-absent", "--database darkraise_sample", "postgres-17"):
@@ -1610,7 +1610,51 @@ class WindowsMySqlTests(unittest.TestCase):
             self.assertIn("mysqld", text, name)
             self.assertIn("--defaults-file", text, name)
             self.assertIn("Get-FileHash", text, name)
-        self.assertIn("the installed PostgreSQL or MySQL server changed", self.text(windows, "Installed server unchanged"))
+        self.assertIn("the installed PostgreSQL, MySQL or SQL Server server changed", self.text(windows, "Installed server unchanged"))
+
+
+class WindowsDispatchTests(unittest.TestCase):
+    """A8, A33: the Windows dispatch installs SQL Server 2022 Express from the pinned offline media beside MySQL."""
+
+    SERVERS = "${{ runner.temp }}/data-servers.json"
+    INSTALLER = "${{ runner.temp }}/sqlserver-media/SQLEXPR_x64_ENU.exe"
+
+    def windows(self):
+        return DatabaseServersTests.named_steps(jobs(read("ci.yml"))["windows"])
+
+    def text(self, windows, name):
+        self.assertIn(name, windows)
+        return "\n".join(windows[name][1])
+
+    def test_express_step(self):
+        windows = self.windows()
+        cache = self.text(windows, "Restore the SQL Server Express media")
+        self.assertIn("uses: actions/cache@v4", cache)
+        self.assertIn("        id: sqlserver-media", cache)
+        self.assertIn("hashFiles('tools/data/sqlserver/windows-2022-express.json')", cache)
+        self.assertIn("path: ${{ runner.temp }}/sqlserver-media", cache)
+        download = self.text(windows, "Download the SQL Server Express media")
+        self.assertIn("steps.sqlserver-media.outputs.cache-hit != 'true'", download)
+        for text in ("tools/data/sqlserver/windows-2022-express.json", "$pin.url", self.INSTALLER, "curl.exe --fail"):
+            self.assertIn(text, download)
+        start = self.text(windows, "Start SQL Server Express")
+        self.assertIn("        id: data-sqlserver", start)
+        self.assertIn("steps.data-server.outcome == 'success'", start)
+        self.assertIn(
+            f'servers.py native-up --provider sqlserver --installer "{self.INSTALLER}" --out "{self.SERVERS}"', start)
+        self.assertNotIn("DARKRAISE_DATA_", start)
+        for name in ("Data tests", "Data tests (NativeAOT)"):
+            self.assertIn("          DARKRAISE_DATA_REQUIRE: postgres-17,mysql-8.4,sqlserver-express", windows[name][1], name)
+            self.assertIn("steps.data-sqlserver.outcome == 'success'", self.text(windows, name), name)
+        order = ["Installed server state", "Start database server", "Start MySQL server",
+                 "Restore the SQL Server Express media", "Download the SQL Server Express media", "Start SQL Server Express",
+                 "Data tests", "Data tests (NativeAOT)", "Data runs agree", "Stop database server", "Installed server unchanged"]
+        positions = [windows[name][0] for name in order]
+        self.assertEqual(positions, sorted(positions))
+        for name in ("Installed server state", "Installed server unchanged"):
+            self.assertIn("sqlservr", self.text(windows, name), name)
+        self.assertIn("the installed PostgreSQL, MySQL or SQL Server server changed",
+                      self.text(windows, "Installed server unchanged"))
 
 
 CAPTURES_STEPS = (
