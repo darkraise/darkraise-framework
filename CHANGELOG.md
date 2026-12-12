@@ -431,6 +431,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   total, a compression ratio of 200); a caller passes `EpubPackageOptions` for a larger one.
 - `EpubWriter.MakeCopy` reads back the book it has written without package limits, so a book read with raised
   `EpubPackageOptions` is copied.
+- `EpubWriter.AddFile(string, byte[], string)` adds a file under any media type, filed by its known type when the
+  media type names one in any ASCII case and written to the manifest as given. `AddFile` with `EpubContentType.Other`
+  or `EpubContentType.DtbookNcx`, or with the NCX media type, throws `ArgumentException` (`Other` used to throw
+  `KeyNotFoundException`); `Dtbook`, `Oeb1Document` and `Oeb1Css` are accepted and filed among the other resources.
 - `EpubReader.Read`, `EpubPackage.Open`, `ZipArchiveExt.LoadXml` and `ZipArchiveExt.LoadHtml` throw
   `EpubParseException` for a container, OPF, nav or NCX document whose elements nest deeper than 256 levels (the root
   element is level 1), where a deep table of contents ended the process with a stack overflow.
