@@ -31,7 +31,10 @@ internal sealed class MaintenanceTask
     /// <param name="cancellationToken">Cancellation token.</param>
     public void Start(CancellationToken cancellationToken)
     {
-        _maintenanceTask = Task.WhenAll(RunPurgeAsync(cancellationToken), RunSweepAsync(cancellationToken));
+        _maintenanceTask = Task.WhenAll(
+            Task.Run(() => RunPurgeAsync(cancellationToken), CancellationToken.None),
+            Task.Run(() => RunSweepAsync(cancellationToken), CancellationToken.None)
+        );
     }
 
     /// <summary>
