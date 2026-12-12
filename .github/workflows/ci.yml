@@ -253,7 +253,8 @@ jobs:
   references:
     if: github.event_name == 'workflow_dispatch' && inputs.references != ''
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    # avif-encode builds libavif, libaom and dav1d from source (avif_build.py) before it generates.
+    timeout-minutes: 60
     # The value reaches the shell only through the environment, never as interpolated script text.
     env:
       REFERENCES: ${{ inputs.references }}
@@ -271,9 +272,9 @@ jobs:
             || { echo "::error::no tests/assets/verification/conformance/$format/source.json"; exit 1; }
           echo "format=$format" >> "$GITHUB_OUTPUT"
 
-      # png-encode, gif-encode and webp-encode build a .NET host in their generators (tools/conformance/png-encode-host,
-      # tools/conformance/gif-encode-host, tools/conformance/webp-encode-host).
-      - if: steps.value.outputs.format == 'png-encode' || steps.value.outputs.format == 'gif-encode' || steps.value.outputs.format == 'webp-encode'
+      # png-encode, gif-encode, webp-encode and avif-encode build a .NET host in their generators
+      # (tools/conformance/<format>-host); avif-encode's generator also checks a seeded random batch it does not keep.
+      - if: contains(fromJSON('["png-encode", "gif-encode", "webp-encode", "avif-encode"]'), steps.value.outputs.format)
         uses: ./.github/actions/setup-dotnet
 
       # The five simple encode corpora write their outputs through tools/conformance/simple-encode-host.

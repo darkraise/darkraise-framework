@@ -587,6 +587,47 @@ Pillow, libjpeg-turbo, libwebp or zlib version other than the pinned one is repo
 sources' bytes. `references=serving:verify` compares the regenerated files with the committed ones, `references/`
 excepted.
 
+## AVIF encode corpus
+
+`avif-encode` checks `AvifCodec`'s encoder (spec `docs/dforge/specs/2026-12-11-serving-pipeline-design.md` §8,
+acceptance A19, A23 and A24). It is a values corpus in `generate.py`'s `FORMATS`, written whole by
+`tools/conformance/avif_generate.py`.
+
+```
+conformance/avif-encode/
+  source.json            the generator, the photograph it reads and the avifenc configuration (git)
+  encode.json            the pinned libavif, libaom and dav1d versions, each source's SHA-256 and the cases (git)
+  sources/<name>.png     the sources, PNG with stored deflate blocks so every zlib writes the same bytes (LFS)
+  references/<case>.json our file's size and SHA-256, the reconstruction's and both decoders' SHA-256 and the
+                         avifenc size and PSNR (LFS)
+```
+
+The sources are gradients and a graphic from fixed seeds, `webp-encode`'s photograph as RGB, 1x1, one row, odd sides,
+a 2056-pixel-wide strip above level 2.0's width, gray at 8 and 16 bits, an alpha gradient, 16-bit RGB and three
+animation frames. A case is `{id, files}` with the options `AvifRoundTrip.CaseOptions` reads: `quality`,
+`alpha_quality`, `lossless`, `speed`, `depth`, `layout` (`420`, `422`, `444`), `matrix` (`bt601`, `bt709`,
+`bt2020ncl`, `identity`), `range` (`full`, `limited`) and, for the animation, `delay_ms`. The `floor-*` cases encode
+the photograph, a gradient and the graphic at qualities 30, 50, 70 and 90 and speeds 6 and 9; the others cover sizes,
+gray, alpha, depths, layouts, matrices, ranges, quality 100, lossless and the sequence.
+
+The generator builds the references of `avif_tools.json` (`avif_build.py`) and `tools/conformance/avif-encode-host`,
+encodes every case with the host (`--sources`), decodes each file with dav1d and with libaom's decoder
+(`avif_reference decode`) and fails unless both decodes equal the encoder's colour and alpha reconstructions byte for
+byte. For each still case it runs `avif_reference avifenc` with the case's settings (libavif driving libaom,
+`tune=psnr`, palette and intra block copy off, one thread) and records libaom's file size and per-plane PSNR against
+the source as libavif converts it. It then encodes 32 random cases from seed 20261211 the same way, checks them and
+keeps nothing of them.
+
+Two theories read it (trait `Category=Conformance`, gate `commit`): `AvifEncodeConformanceTests.File_and_reconstruction_hashes`
+encodes every case and compares our file's SHA-256 and the reconstruction's with the recorded file and decode hashes;
+`Quality_floor` computes, per source and speed, the Bjontegaard rate difference of our sizes and 6:1:1 weighted PSNRs
+(our reconstruction against `AvifColourInput`'s planes, which are libavif's) against the recorded avifenc numbers, and
+fails above +5% as the mean over the three sources or above +10% for one.
+
+To regenerate, run `python3 tools/conformance/generate.py avif-encode <new dir>` (`webp-encode`'s photograph must be
+fetched from Git LFS) and replace the corpus's files with the result. `references=avif-encode:verify` compares the
+regeneration with the committed corpus byte for byte.
+
 ## AV1 vectors
 
 `av1-vectors/<kernel>.json` (asset `verification.av1-vectors`, plain git, gate `commit`) holds the results of

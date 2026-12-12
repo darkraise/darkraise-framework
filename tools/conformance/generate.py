@@ -158,6 +158,10 @@ FORMATS = {
     # The serving corpus's references are written by ServingConformanceTests, not by its generator, so --verify
     # compares everything else.
     "serving": {"kind": "values", "generator": "serving_generate.py", "test_written": ["references/"]},
+    # The AVIF encoder's corpus: avif_generate.py builds the pinned libavif, libaom and dav1d (avif_build.py) and
+    # avif-encode-host, and checks a seeded random batch it does not commit.
+    "avif-encode": {"kind": "values", "generator": "avif_generate.py", "arguments": ["--random", "32", "--seed", "20261211"],
+                    "timeout": 7200},
 }
 VALUES_TIMEOUT_SECONDS = 1800
 LFS_POINTER_PREFIX = b"version https://git-lfs.github.com/spec/v1"
@@ -373,7 +377,9 @@ def main(argv):
         if values:
             # metadata's generator runs the pinned ExifTool, a Perl script.
             metadata = f" perl {EXIFTOOL_PERL_SPEC}" if args.format.startswith("metadata") else ""
-            print("cc=gcc python3 curl git-lfs" + metadata)
+            # avif_build.py builds libaom (Perl, make) and its own cmake, meson and ninja.
+            avif = " perl make" if args.format == "avif-encode" else ""
+            print("cc=gcc python3 curl git-lfs" + metadata + avif)
         elif spec.get("build") == "libpng-apng":
             print("cc=gcc c++ python3 curl git-lfs patch")
         elif "pkg_config" not in spec and spec.get("build") in (
@@ -393,6 +399,9 @@ def main(argv):
             if args.format == "serving":
                 paths = [f"{corpus}/sources/**", f"{corpus}/references/**"] + run(
                     [sys.executable, os.path.join(HERE, "serving_generate.py"), "--inputs"]).stdout.split()
+            if args.format == "avif-encode":
+                paths = [f"{corpus}/sources/**", f"{corpus}/references/**"] + run(
+                    [sys.executable, os.path.join(HERE, "avif_generate.py"), "--inputs"]).stdout.split()
             if args.format == "metadata-rewrite":
                 read = os.path.relpath(os.path.join(DEFAULT_ROOT, "metadata"), REPO_ROOT).replace(os.sep, "/")
                 paths += [f"{corpus}/sources/**", f"{read}/cases/**"]
@@ -465,7 +474,7 @@ def generate_values(spec, out_dir):
     if os.path.lexists(out_dir):
         raise GenerateError(f"out-dir exists: {out_dir}")
     run([sys.executable, os.path.join(HERE, spec["generator"]), *spec.get("arguments", ()), "--out", out_dir],
-        timeout=VALUES_TIMEOUT_SECONDS)
+        timeout=spec.get("timeout", VALUES_TIMEOUT_SECONDS))
 
 
 def verify_values(name, committed, generated, test_written=()):

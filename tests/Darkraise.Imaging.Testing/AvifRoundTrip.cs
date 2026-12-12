@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.Json;
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Codecs.Avif;
 using Darkraise.Imaging.Codecs.Avif.Av1;
@@ -9,8 +10,11 @@ using Darkraise.Imaging.Pixels;
 
 namespace Darkraise.Imaging.Testing;
 
-/// <summary>What one round-trip case encodes to: the AVIF file and the encoder's colour reconstruction as y4m.</summary>
-public sealed record AvifRoundTripOutput(byte[] File, byte[] Y4m);
+/// <summary>
+/// What one round-trip case encodes to: the AVIF file, the encoder's colour reconstruction as y4m and, when the file
+/// has alpha, its alpha reconstruction as a 4:0:0 y4m.
+/// </summary>
+public sealed record AvifRoundTripOutput(byte[] File, byte[] Y4m, byte[]? AlphaY4m = null);
 
 /// <summary>
 /// Drives the AVIF encoder's picture seam for tools/conformance/avif-encode-host, which reaches no internals: a
@@ -183,25 +187,155 @@ public static class AvifRoundTrip
             },
             Speed = speed,
         };
-        AvifEncodeResult result = AvifCodec.EncodeForTest([new EncodeFrame(buffer)], options, CancellationToken.None);
+        return EncodeFrames([new EncodeFrame(buffer)], options);
+    }
+
+    /// <summary>
+    /// Encodes frames through the codec's options and returns the file with its colour and alpha reconstructions in
+    /// avif_reference's y4m forms.
+    /// </summary>
+    /// <param name="frames">The frames: one makes a still, more an image sequence.</param>
+    /// <param name="options">The encoder options.</param>
+    public static AvifRoundTripOutput EncodeFrames(IReadOnlyList<EncodeFrame> frames, AvifEncoderOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(frames);
+        ArgumentNullException.ThrowIfNull(options);
+        AvifEncodeResult result = AvifCodec.EncodeForTest(frames, options, CancellationToken.None);
+        int width = frames[0].Buffer.Width;
+        int height = frames[0].Buffer.Height;
         Av1Picture colour = result.Colour[0];
         int depth = colour.Y.BitDepth;
-        string layout = colour.Layout switch
+        byte[] y4m = Y4m(result.Colour, width, height, depth, Tag(depth, colour.Layout), options.FullRange);
+        byte[]? alpha = result.Alpha is { Count: > 0 } planes
+            ? Y4m(planes, width, height, planes[0].Y.BitDepth, Tag(planes[0].Y.BitDepth, Av1ChromaLayout.Mono), fullRange: true)
+            : null;
+        return new AvifRoundTripOutput(result.File, y4m, alpha);
+    }
+
+    /// <summary>
+    /// Encodes one case of the avif-encode corpus: its "files" (PNG paths under root, one per frame, "delay_ms" apart)
+    /// with "quality", "alpha_quality", "lossless", "speed", "depth", "layout" ("420", "422" or "444"), "matrix"
+    /// ("bt601", "bt709", "bt2020ncl" or "identity") and "range" ("full" or "limited"), each optional.
+    /// </summary>
+    /// <param name="row">The case.</param>
+    /// <param name="root">The corpus directory its file paths are relative to.</param>
+    public static AvifRoundTripOutput EncodeCase(JsonElement row, string root)
+    {
+        var frames = new List<EncodeFrame>();
+        TimeSpan delay = TimeSpan.FromMilliseconds(Optional(row, "delay_ms") ?? 0);
+        try
+        {
+            foreach (JsonElement file in row.GetProperty("files").EnumerateArray())
+                frames.Add(new EncodeFrame(ReadSource(Path.Combine(root, file.GetString() ?? "")), delay));
+            return EncodeFrames(frames, CaseOptions(row));
+        }
+        finally
+        {
+            foreach (EncodeFrame frame in frames)
+                frame.Buffer.Dispose();
+        }
+    }
+
+    /// <summary>Reads a corpus source PNG as the engine buffer <see cref="EncodeCase"/> encodes; the caller disposes it.</summary>
+    /// <param name="path">The PNG file.</param>
+    public static Pixels.PixelBuffer ReadSource(string path) => Engine(Png.Decode(path));
+
+    // The PNG helper's gray or RGBA samples as an engine buffer: Gray, Rgb when every alpha sample is opaque (an RGB
+    // source, as avifenc reads it), else Rgba, at 8 or 16 bits.
+    private static Pixels.PixelBuffer Engine(PixelBuffer source)
+    {
+        bool wide = source.Depth == BitDepth.Sixteen;
+        int maximum = wide ? ushort.MaxValue : byte.MaxValue;
+        bool opaque = true;
+        for (int y = 0; y < source.Height && opaque && source.Channels == 4; y++)
+        {
+            for (int x = 0; x < source.Width && opaque; x++)
+                opaque = source.SampleAt(x, y, 3) == maximum;
+        }
+        int channels =
+            source.Channels == 1 ? 1
+            : opaque ? 3
+            : 4;
+        PixelFormat format = (channels, wide) switch
+        {
+            (1, false) => PixelFormat.Gray8,
+            (1, true) => PixelFormat.Gray16,
+            (3, false) => PixelFormat.Rgb8,
+            (3, true) => PixelFormat.Rgb16,
+            (_, false) => PixelFormat.Rgba8,
+            _ => PixelFormat.Rgba16,
+        };
+        var buffer = Pixels.PixelBuffer.Allocate(source.Width, source.Height, format);
+        for (int y = 0; y < source.Height; y++)
+        {
+            Span<byte> row = buffer.GetRow(0, y);
+            Span<ushort> samples = MemoryMarshal.Cast<byte, ushort>(row);
+            for (int x = 0; x < source.Width; x++)
+            {
+                for (int c = 0; c < channels; c++)
+                {
+                    int value = source.SampleAt(x, y, c);
+                    if (wide)
+                        samples[x * channels + c] = (ushort)value;
+                    else
+                        row[x * channels + c] = (byte)value;
+                }
+            }
+        }
+        return buffer;
+    }
+
+    /// <summary>The encoder options of an avif-encode corpus case (see <see cref="EncodeCase"/>).</summary>
+    /// <param name="row">The case.</param>
+    public static AvifEncoderOptions CaseOptions(JsonElement row) =>
+        new()
+        {
+            Quality = Optional(row, "quality") ?? 60,
+            AlphaQuality = Optional(row, "alpha_quality"),
+            Lossless = row.TryGetProperty("lossless", out JsonElement lossless) && lossless.GetBoolean(),
+            Speed = Optional(row, "speed") ?? 6,
+            BitDepth = Optional(row, "depth"),
+            Subsampling = Text(row, "layout") switch
+            {
+                null or "420" => ChromaSubsampling.Y420,
+                "422" => ChromaSubsampling.Y422,
+                "444" => ChromaSubsampling.Y444,
+                string other => throw new ArgumentException($"Unknown layout '{other}'.", nameof(row)),
+            },
+            Matrix = Text(row, "matrix") switch
+            {
+                null or "bt601" => AvifMatrix.Bt601,
+                "bt709" => AvifMatrix.Bt709,
+                "bt2020ncl" => AvifMatrix.Bt2020Ncl,
+                "identity" => AvifMatrix.Identity,
+                string other => throw new ArgumentException($"Unknown matrix '{other}'.", nameof(row)),
+            },
+            FullRange = Text(row, "range") != "limited",
+        };
+
+    private static int? Optional(JsonElement row, string name) =>
+        row.TryGetProperty(name, out JsonElement value) && value.ValueKind == JsonValueKind.Number ? value.GetInt32() : null;
+
+    private static string? Text(JsonElement row, string name) =>
+        row.TryGetProperty(name, out JsonElement value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+
+    private static string Tag(int depth, Av1ChromaLayout layout)
+    {
+        string name = layout switch
         {
             Av1ChromaLayout.Mono => "mono",
             Av1ChromaLayout.Y420 => "420",
             Av1ChromaLayout.Y422 => "422",
             _ => "444",
         };
-        string tag = (depth, layout) switch
+        return (depth, name) switch
         {
             (8, "mono") => "Cmono XYSCSS=400",
             (_, "mono") => $"Cmono{depth} XYSCSS=400",
             (8, "420") => "C420jpeg XYSCSS=420JPEG",
-            (8, _) => $"C{layout} XYSCSS={layout}",
-            _ => $"C{layout}p{depth} XYSCSS={layout}P{depth}",
+            (8, _) => $"C{name} XYSCSS={name}",
+            _ => $"C{name}p{depth} XYSCSS={name}P{depth}",
         };
-        return new AvifRoundTripOutput(result.File, Y4m(result.Colour, width, height, depth, tag, options.FullRange));
     }
 
     private static byte[] Y4m(IReadOnlyList<Av1Picture> frames, int width, int height, int bitDepth, string tag, bool fullRange)
