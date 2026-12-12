@@ -565,8 +565,9 @@ internal sealed partial class Av1FrameEncoder
             BlockSize planeSize = p == 0 ? size : BlockSizes.PlaneSize(size, sx, sy)!.Value;
             int blockWidth = BlockSizes.Width(planeSize);
             int blockHeight = BlockSizes.Height(planeSize);
-            int x = (c * 4) >> sx;
-            int y = (r * 4) >> sy;
+            // A sub-8x8 chroma reference at an odd mi position codes the chroma of its whole 8x8 group.
+            int x = (c >> sx) * 4;
+            int y = (r >> sy) * 4;
             if (mi.Skip)
             {
                 _aboveEntropy[p].AsSpan(x >> 2, Math.Min(blockWidth >> 2, _aboveEntropy[p].Length - (x >> 2))).Clear();

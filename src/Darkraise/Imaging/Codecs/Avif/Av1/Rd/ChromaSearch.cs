@@ -46,7 +46,7 @@ internal sealed class ChromaSearch
         _p = TxEvalParams.For(inputs.Features, winner: false, defaultEval: true);
         _u = new TransformSearch(block, c.SourceU, c.ReconstructionU, c.Stride, inputs, coefficients, 0, c.AboveU, c.LeftU, 1);
         _v = new TransformSearch(block, c.SourceV, c.ReconstructionV, c.Stride, inputs, coefficients, 0, c.AboveV, c.LeftV, 2);
-        _origin = ((block.MiRow * 4) >> block.SubY) * c.Stride + ((block.MiCol * 4) >> block.SubX);
+        _origin = (block.MiRow >> block.SubY) * 4 * c.Stride + (block.MiCol >> block.SubX) * 4;
     }
 
     // av1_get_tx_size of the chroma planes.
