@@ -569,6 +569,9 @@ public static class BehaviourSuite
         Test(Behaviour.SqlServer.Batches.Sqlserver_batches_results, "sqlserver"),
         Test(Behaviour.SqlServer.Batches.Sqlserver_batches_reader_disposed_early, "sqlserver"),
         Test(Behaviour.SqlServer.Batches.Sqlserver_batches_user_options, "sqlserver"),
+        Test(Behaviour.SqlServer.Scripts.Sqlserver_scripts_all_or_nothing, "sqlserver"),
+        Test(Behaviour.SqlServer.Scripts.Sqlserver_scripts_scopes, "sqlserver"),
+        Test(Behaviour.SqlServer.Scripts.Sqlserver_scripts_parameter_limit, "sqlserver"),
 #endif
     ];
 
