@@ -20,7 +20,7 @@ internal readonly record struct AvifColourBox(int Primaries, int Transfer, int M
 // Item ids are 1 for colour, 2 for alpha when present, then EXIF and XMP, in the order libavif creates them.
 internal static class AvifStillWriter
 {
-    private const string AlphaUrn = "urn:mpeg:mpegB:cicp:systems:auxiliary:alpha";
+    internal const string AlphaUrn = "urn:mpeg:mpegB:cicp:systems:auxiliary:alpha";
     private const string XmpContentType = "application/rdf+xml";
 
     internal static void Write(
@@ -46,6 +46,17 @@ internal static class AvifStillWriter
         AvifColourBox nclx
     )
     {
+        List<Entry> items = Entries(colour, alpha, exif, xmp);
+        var w = new AvifBoxWriter();
+        WriteFileType(w, colour, sequence: false);
+        WriteMeta(w, items, icc, nclx);
+        WriteMediaData(w, items);
+        return w;
+    }
+
+    // The items in libavif's order: colour, alpha when present, then EXIF and XMP, numbered from 1.
+    internal static List<Entry> Entries(AvifItem colour, AvifItem? alpha, byte[]? exif, byte[]? xmp)
+    {
         ArgumentNullException.ThrowIfNull(colour);
         Check(colour, nameof(colour));
         if (alpha is not null)
@@ -58,19 +69,14 @@ internal static class AvifStillWriter
             items.Add(new Entry(items.Count + 1, "Exif", "Exif", ExifPayload(exif), null, IsAlpha: false) { RefType = "cdsc" });
         if (xmp is { Length: > 0 })
             items.Add(new Entry(items.Count + 1, "mime", "XMP", xmp, null, IsAlpha: false) { RefType = "cdsc" });
+        return items;
+    }
 
-        var w = new AvifBoxWriter();
-        WriteFileType(w, colour);
-
+    // The meta box; each item's iloc offset is left at 0 at its OffsetFixup for the caller to patch.
+    internal static void WriteMeta(AvifBoxWriter w, List<Entry> items, byte[]? icc, AvifColourBox nclx)
+    {
         int meta = w.BeginFullBox("meta", 0, 0);
-        int hdlr = w.BeginFullBox("hdlr", 0, 0);
-        w.WriteU32(0); // pre_defined
-        w.WriteFourCc("pict");
-        w.WriteU32(0);
-        w.WriteU32(0);
-        w.WriteU32(0);
-        w.WriteString("");
-        w.FinishBox(hdlr);
+        WriteHandler(w, "pict");
 
         int pitm = w.BeginFullBox("pitm", 0, 0);
         w.WriteU16(1);
@@ -124,17 +130,35 @@ internal static class AvifStillWriter
 
         WriteProperties(w, items, icc, nclx);
         w.FinishBox(meta);
-
-        WriteMediaData(w, items);
-        return w;
     }
 
-    private static void WriteFileType(AvifBoxWriter w, AvifItem colour)
+    // avifRWStreamWriteHandlerBox.
+    internal static void WriteHandler(AvifBoxWriter w, string handler)
+    {
+        int hdlr = w.BeginFullBox("hdlr", 0, 0);
+        w.WriteU32(0); // pre_defined
+        w.WriteFourCc(handler);
+        w.WriteU32(0);
+        w.WriteU32(0);
+        w.WriteU32(0);
+        w.WriteString("");
+        w.FinishBox(hdlr);
+    }
+
+    // A sequence made only of sync samples adds avio, then avis, msf1 and iso8.
+    internal static void WriteFileType(AvifBoxWriter w, AvifItem colour, bool sequence)
     {
         int ftyp = w.BeginBox("ftyp");
-        w.WriteFourCc("avif");
+        w.WriteFourCc(sequence ? "avis" : "avif");
         w.WriteU32(0); // minor_version
         w.WriteFourCc("avif");
+        if (sequence)
+        {
+            w.WriteFourCc("avio");
+            w.WriteFourCc("avis");
+            w.WriteFourCc("msf1");
+            w.WriteFourCc("iso8");
+        }
         w.WriteFourCc("mif1");
         w.WriteFourCc("miaf");
         // libavif decides the AVIF baseline and advanced profile brands from the image's depth and YUV format alone.
@@ -227,13 +251,7 @@ internal static class AvifStillWriter
                     written,
                     item,
                     essential: false,
-                    p =>
-                    {
-                        int colr = p.BeginBox("colr");
-                        p.WriteFourCc("prof");
-                        p.WriteBytes(icc);
-                        p.FinishBox(colr);
-                    }
+                    p => WriteIcc(p, icc)
                 );
             }
 
@@ -242,16 +260,7 @@ internal static class AvifStillWriter
                 written,
                 item,
                 essential: false,
-                p =>
-                {
-                    int colr = p.BeginBox("colr");
-                    p.WriteFourCc("nclx");
-                    p.WriteU16(nclx.Primaries);
-                    p.WriteU16(nclx.Transfer);
-                    p.WriteU16(nclx.Matrix);
-                    p.WriteU8(nclx.FullRange ? 0x80 : 0x00);
-                    p.FinishBox(colr);
-                }
+                p => WriteNclx(p, nclx)
             );
         }
         w.FinishBox(ipco);
@@ -268,6 +277,25 @@ internal static class AvifStillWriter
         }
         w.FinishBox(ipma);
         w.FinishBox(iprp);
+    }
+
+    internal static void WriteIcc(AvifBoxWriter w, byte[] icc)
+    {
+        int colr = w.BeginBox("colr");
+        w.WriteFourCc("prof");
+        w.WriteBytes(icc);
+        w.FinishBox(colr);
+    }
+
+    internal static void WriteNclx(AvifBoxWriter w, AvifColourBox nclx)
+    {
+        int colr = w.BeginBox("colr");
+        w.WriteFourCc("nclx");
+        w.WriteU16(nclx.Primaries);
+        w.WriteU16(nclx.Transfer);
+        w.WriteU16(nclx.Matrix);
+        w.WriteU8(nclx.FullRange ? 0x80 : 0x00);
+        w.FinishBox(colr);
     }
 
     // avifItemPropertyDedupFinish: a property whose bytes equal one already in ipco reuses its index.
@@ -362,7 +390,7 @@ internal static class AvifStillWriter
             throw new ArgumentException($"An AV1 item has 1 or 3 channels, not {item.Channels}.", paramName);
     }
 
-    private sealed record Entry(int Id, string Type, string Name, byte[] Payload, AvifItem? Image, bool IsAlpha)
+    internal sealed record Entry(int Id, string Type, string Name, byte[] Payload, AvifItem? Image, bool IsAlpha)
     {
         public string? RefType { get; init; }
 

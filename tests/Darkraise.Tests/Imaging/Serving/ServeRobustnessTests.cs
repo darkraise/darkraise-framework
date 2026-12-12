@@ -2,6 +2,8 @@ using System.Buffers.Binary;
 using System.Diagnostics;
 using System.Diagnostics.Tracing;
 using Darkraise.Imaging.Codecs;
+using Darkraise.Imaging.Codecs.Avif;
+using Darkraise.Imaging.Codecs.Avif.Av1;
 using Darkraise.Imaging.Codecs.Jpeg;
 using Darkraise.Imaging.Codecs.Png;
 using Darkraise.Imaging.Codecs.WebP;
@@ -42,6 +44,7 @@ public sealed class ServeRobustnessTests
     [InlineData(ServeStep.Encode, "jpeg")]
     [InlineData(ServeStep.Encode, "webp")]
     [InlineData(ServeStep.Encode, "png")]
+    [InlineData(ServeStep.Encode, "avif")]
     public void Cancel_within_one_row(ServeStep step, string format)
     {
         using var cts = new CancellationTokenSource();
@@ -65,7 +68,10 @@ public sealed class ServeRobustnessTests
         CodecRegistry codecs = step == ServeStep.Decode ? decoding.Registry() : Codecs;
         Action<int, int, int>? resized = step == ServeStep.Resize ? (output, _, rows) => Row(output == 0 ? rows : 0, 50) : null;
         using IDisposable seams = ServingTestSeams.Observe(buffers.Add, resized);
-        using IDisposable encoderHook = step == ServeStep.Encode ? EncoderRows(format, () => Row(1, 30)) : Nothing.Instance;
+        // AVIF counts superblocks: the hook is told each one before its token check, so cancelling when superblock 4 is
+        // announced stops the encoder after superblock 3, before superblock 5 begins.
+        int encodeAt = format == "avif" ? 5 : 30;
+        using IDisposable encoderHook = step == ServeStep.Encode ? EncoderRows(format, () => Row(1, encodeAt)) : Nothing.Instance;
         using IByteSource source = ByteSource.FromMemory(Photo.Value);
         var destinations = new[] { new MemoryStream(), new MemoryStream() };
         var request = new ServeRequest { Outputs = [Output(format, 1024, destinations[0]), Output("qoi", 128, destinations[1])] };
@@ -73,7 +79,7 @@ public sealed class ServeRobustnessTests
         Assert.ThrowsAny<OperationCanceledException>(() => ImageServer.Serve(source, request, codecs, cts.Token));
 
         Assert.True(cts.IsCancellationRequested, "The serve ended before the step reached its row.");
-        Assert.InRange(afterCancel, 0, 1);
+        Assert.InRange(afterCancel, 0, format == "avif" ? 0 : 1);
         Assert.NotEmpty(buffers);
         foreach (PixelBuffer buffer in buffers)
             Assert.Throws<ObjectDisposedException>(() => buffer.GetStride(0));
@@ -85,13 +91,22 @@ public sealed class ServeRobustnessTests
     public void Cancel_within_100ms()
     {
         using IByteSource source = ByteSource.FromMemory(Jpeg(4096, 3072));
-        string[] formats = ["jpeg", "webp", "png", "gif"];
+        string[] formats = ["jpeg", "webp", "png", "gif", "avif"];
         var destinations = formats.Select(_ => new MemoryStream()).ToArray();
-        // The budget is not what this test is about: four 2048-pixel outputs need more than the default.
+        // The budget is not what this test is about: five 2048-pixel outputs need more than the default.
         var request = new ServeRequest
         {
-            Outputs = [.. formats.Select((format, i) => Output(format, 2048, destinations[i]))],
-            MemoryBudget = 1L << 30,
+            Outputs =
+            [
+                .. formats.Select(
+                    (format, i) =>
+                        Output(format, 2048, destinations[i]) with
+                        {
+                            Encoder = format == "avif" ? new AvifEncoderOptions { Speed = 6 } : null,
+                        }
+                ),
+            ],
+            MemoryBudget = 3L << 29,
         };
         using var cts = new CancellationTokenSource();
         var clock = Stopwatch.StartNew();
@@ -278,6 +293,9 @@ public sealed class ServeRobustnessTests
                         row();
                 };
                 return new Restore(() => WebPCheckpoints.Hook = null);
+            case "avif":
+                Av1FrameEncoder.SuperblockHook = _ => row();
+                return new Restore(() => Av1FrameEncoder.SuperblockHook = null);
             default:
                 throw new ArgumentOutOfRangeException(nameof(format), format, null);
         }
