@@ -5,15 +5,14 @@ using System.Globalization;
 using System.Net;
 using System.Net.Security;
 using System.Net.Sockets;
-using System.Security.Authentication;
-using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using Darkraise.Data.Drivers.SqlServer.Protocol;
 
 namespace Darkraise.Data.Drivers.SqlServer;
 
-// One TDS session (spec §3.2): TCP, pre-login, TLS inside pre-login packets, LOGIN7, then the session check. No login
-// leaves without TLS: under Optional a server answering ENCRYPT_OFF gets a TLS handshake for LOGIN7 alone.
+// One TDS session (spec §3.2): TCP, pre-login and TLS (TLS inside pre-login packets, or TLS first under Strict), LOGIN7,
+// then the session check. No login leaves without TLS: under Optional a server answering ENCRYPT_OFF gets a TLS handshake
+// for LOGIN7 alone.
 [Experimental("DRDATA001")]
 internal sealed class SqlServerConnection : DatabaseConnection
 {
@@ -23,7 +22,6 @@ internal sealed class SqlServerConnection : DatabaseConnection
     private const string SessionCheckSql = "SELECT @@OPTIONS";
     private const int ImplicitTransactionsOption = 2;
     private const int NoCountOption = 512;
-    private const SslProtocols FramedTlsProtocols = SslProtocols.Tls12;
 
     private readonly SqlServerSourceOptions _options;
     private readonly Socket _socket;
@@ -157,18 +155,30 @@ internal sealed class SqlServerConnection : DatabaseConnection
 
     private async ValueTask StartAsync(ServerAddress address, CancellationToken cancellationToken)
     {
+        bool loginOnly = false;
         if (_options.Encrypt == SqlServerEncrypt.Strict)
         {
-            throw new DatabaseConnectionException(
-                "Encrypt=Strict is not supported by this build of the driver; use Encrypt=Mandatory.",
-                isTransient: false,
-                outcomeUnknown: false
+            // TDS 8.0: TLS first; the pre-login answer's ENCRYPTION value is not a negotiation and is ignored.
+            UseTls(
+                await SqlServerTls
+                    .AuthenticateAsync(_network, _options, address, strict: true, cancellationToken)
+                    .ConfigureAwait(false)
             );
+            await PreLoginAsync(address, strict: true, cancellationToken).ConfigureAwait(false);
+        }
+        else
+        {
+            PreLoginAnswer answer = await PreLoginAsync(address, strict: false, cancellationToken).ConfigureAwait(false);
+            loginOnly = SqlServerTls.IsLoginOnly(_options.Encrypt, answer.Encryption!.Value, address);
+            var framing = new TlsPreLoginStream(_network);
+            UseTls(
+                await SqlServerTls
+                    .AuthenticateAsync(framing, _options, address, strict: false, cancellationToken)
+                    .ConfigureAwait(false)
+            );
+            framing.Framing = false;
         }
 
-        PreLoginAnswer answer = await PreLoginAsync(address, cancellationToken).ConfigureAwait(false);
-        bool loginOnly = Encryption(answer.Encryption!.Value, address);
-        await StartTlsAsync(address, cancellationToken).ConfigureAwait(false);
         EncryptsSession = !loginOnly;
 
         _writer.Begin(PacketType.Login7);
@@ -187,16 +197,22 @@ internal sealed class SqlServerConnection : DatabaseConnection
         await CheckSessionAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    private async ValueTask<PreLoginAnswer> PreLoginAsync(ServerAddress address, CancellationToken cancellationToken)
+    private async ValueTask<PreLoginAnswer> PreLoginAsync(ServerAddress address, bool strict, CancellationToken cancellationToken)
     {
-        EncryptionOption offer = _options.Encrypt == SqlServerEncrypt.Mandatory ? EncryptionOption.On : EncryptionOption.Off;
         _writer.Begin(PacketType.PreLogin);
-        PreLoginMessage.Write(_writer, offer, address.Instance ?? "", 0, Guid.NewGuid(), Guid.NewGuid());
+        PreLoginMessage.Write(
+            _writer,
+            SqlServerTls.Offer(_options.Encrypt),
+            address.Instance ?? "",
+            0,
+            Guid.NewGuid(),
+            Guid.NewGuid()
+        );
         await WriteAsync(_writer.Complete(), cancellationToken).ConfigureAwait(false);
         ReadOnlyMemory<byte> message = await _packets
             .ReadMessageAsync(PacketType.TabularResult, TlsPreLoginStream.HandshakePacketSize, long.MaxValue, cancellationToken)
             .ConfigureAwait(false);
-        PreLoginAnswer answer = PreLoginMessage.Parse(message.Span, strict: false);
+        PreLoginAnswer answer = PreLoginMessage.Parse(message.Span, strict);
         if (address.Instance is { } instance && !answer.InstanceAcknowledged)
         {
             throw new DatabaseConnectionException(
@@ -209,124 +225,8 @@ internal sealed class SqlServerConnection : DatabaseConnection
         return answer;
     }
 
-    // Whether only LOGIN7 is encrypted; throws when the answer leaves the login without TLS or breaks the mode.
-    private bool Encryption(EncryptionOption answer, ServerAddress address)
+    private void UseTls(SslStream tls)
     {
-        if (answer is EncryptionOption.On or EncryptionOption.Required)
-        {
-            return false;
-        }
-
-        if (answer == EncryptionOption.Off && _options.Encrypt == SqlServerEncrypt.Optional)
-        {
-            return true;
-        }
-
-        string why =
-            answer == EncryptionOption.NotSupported
-                ? "does not support encryption, and the driver never sends a login without TLS"
-                : "answered that it will not encrypt the session";
-        throw new DatabaseConnectionException(
-            string.Create(
-                CultureInfo.InvariantCulture,
-                $"The server at {address.Host}:{address.Port} {why}, which Encrypt={_options.Encrypt.ToString()} refuses."
-            ),
-            isTransient: false,
-            outcomeUnknown: false
-        );
-    }
-
-    private async ValueTask StartTlsAsync(ServerAddress address, CancellationToken cancellationToken)
-    {
-        var framing = new TlsPreLoginStream(_network);
-        X509Certificate2Collection? roots = _options.TrustServerCertificate
-            ? null
-            : CertificateValidation.LoadRoots(_options.RootCertificate, "Root Certificate");
-        SslPolicyErrors rejected = SslPolicyErrors.None;
-        bool wasRejected = false;
-        var authentication = new SslClientAuthenticationOptions
-        {
-            TargetHost = _options.HostNameInCertificate ?? address.Host,
-            EnabledSslProtocols = _options.TlsProtocolsForTest ?? FramedTlsProtocols,
-            CertificateRevocationCheckMode = X509RevocationMode.NoCheck,
-            RemoteCertificateValidationCallback = (_, _, _, errors) =>
-            {
-                if (_options.TrustServerCertificate || CertificateValidation.Validate(errors, checkHostName: true, out _))
-                {
-                    return true;
-                }
-
-                rejected = errors;
-                wasRejected = true;
-                return false;
-            },
-        };
-        if (roots is not null)
-        {
-            authentication.CertificateChainPolicy = CertificateValidation.ChainPolicy(roots);
-        }
-
-        // The network stream outlives the TLS stream under login-only encryption, so Close disposes both.
-        var tls = new SslStream(framing, leaveInnerStreamOpen: true);
-        try
-        {
-            await tls.AuthenticateAsClientAsync(authentication, cancellationToken).ConfigureAwait(false);
-        }
-        catch (Exception e)
-        {
-            await tls.DisposeAsync().ConfigureAwait(false);
-            cancellationToken.ThrowIfCancellationRequested();
-            if (wasRejected)
-            {
-                throw new DatabaseConnectionException(
-                    $"The server's certificate failed validation: {rejected.ToString()}. Set Root Certificate to the PEM file "
-                        + "of the CA that issued it, or TrustServerCertificate=true to accept it without validation. "
-                        + "SqlClient's Encrypt=Optional does not validate the certificate; this driver validates it under "
-                        + "every mode, so the self-signed certificate of a stock server fails here.",
-                    isTransient: false,
-                    outcomeUnknown: false,
-                    e
-                );
-            }
-
-            if (e is DatabaseProtocolException)
-            {
-                throw;
-            }
-
-            if (e is AuthenticationException)
-            {
-                throw new DatabaseConnectionException(
-                    "The TLS handshake with the server failed.",
-                    isTransient: false,
-                    outcomeUnknown: false,
-                    e
-                );
-            }
-
-            if (e is IOException { InnerException: DatabaseProtocolException protocol })
-            {
-                throw new DatabaseConnectionException(protocol.Message, isTransient: false, outcomeUnknown: false, e);
-            }
-
-            if (e is IOException)
-            {
-                throw new DatabaseConnectionException(
-                    "The connection to the server broke during the TLS handshake.",
-                    isTransient: true,
-                    outcomeUnknown: false,
-                    e
-                );
-            }
-
-            throw;
-        }
-        finally
-        {
-            CertificateValidation.DisposeRoots(roots);
-        }
-
-        framing.Framing = false;
         _tls = tls;
         _stream = tls;
         _packets.UseStream(tls);
@@ -334,7 +234,7 @@ internal sealed class SqlServerConnection : DatabaseConnection
 
     private Login7Request LoginRequest(ServerAddress address) =>
         new(
-            Login7.TdsVersion74,
+            SqlServerTls.LoginVersion(_options.Encrypt),
             _options.PacketSize,
             _options.WorkstationId ?? "",
             _options.UserId ?? "",
@@ -359,7 +259,7 @@ internal sealed class SqlServerConnection : DatabaseConnection
             switch (token)
             {
                 case TokenType.LoginAck:
-                    CheckLoginAck(_tokens.LoginAck);
+                    CheckLoginAck(_tokens.LoginAck, SqlServerTls.LoginVersion(_options.Encrypt));
                     LoginAck = _tokens.LoginAck;
                     acknowledged = true;
                     break;
@@ -402,14 +302,14 @@ internal sealed class SqlServerConnection : DatabaseConnection
         }
     }
 
-    private static void CheckLoginAck(LoginAck ack)
+    private static void CheckLoginAck(LoginAck ack, uint requested)
     {
-        if (ack.TdsVersion != Login7.TdsVersion74)
+        if (ack.TdsVersion != requested)
         {
             throw new DatabaseConnectionException(
                 string.Create(
                     CultureInfo.InvariantCulture,
-                    $"The server answered with TDS version 0x{ack.TdsVersion:X8}; the driver asked for 0x{Login7.TdsVersion74:X8} (TDS 7.4)."
+                    $"The server answered with TDS version 0x{ack.TdsVersion:X8}; the driver asked for 0x{requested:X8} ({SqlServerTls.VersionName(requested)})."
                 ),
                 isTransient: false,
                 outcomeUnknown: false

@@ -216,8 +216,13 @@ internal sealed class SqlServerScriptedSession : IDisposable
 
     public int PacketSize { get; set; } = 4096;
 
-    // The LOGIN7 payload AcceptLoginAsync read.
+    // The LOGIN7 payload AcceptLoginAsync or AcceptStrictLoginAsync read.
     public ReadOnlyMemory<byte> Login { get; private set; }
+
+    // The TLS version and ALPN protocol the last handshake negotiated.
+    public SslProtocols TlsProtocol { get; private set; }
+
+    public SslApplicationProtocol ApplicationProtocol { get; private set; }
 
     public async Task<ScriptedMessage> ReadMessageAsync(CancellationToken cancellationToken = default)
     {
@@ -296,7 +301,40 @@ internal sealed class SqlServerScriptedSession : IDisposable
             cancellationToken
         );
         framing.Framing = false;
+        TlsProtocol = tls.SslProtocol;
+        ApplicationProtocol = tls.NegotiatedApplicationProtocol;
         _stream = tls;
+    }
+
+    // The server side of Encrypt=Strict (TDS 8.0): TLS first on the raw socket, ALPN tds/8.0 selected when offered.
+    public async Task StartStrictTlsAsync(CancellationToken cancellationToken = default)
+    {
+        var tls = new SslStream(_network, leaveInnerStreamOpen: true);
+        await tls.AuthenticateAsServerAsync(
+            new SslServerAuthenticationOptions
+            {
+                ServerCertificate = SqlServerScriptedServer.Certificate,
+                EnabledSslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13,
+                ApplicationProtocols = [Tds80],
+            },
+            cancellationToken
+        );
+        TlsProtocol = tls.SslProtocol;
+        ApplicationProtocol = tls.NegotiatedApplicationProtocol;
+        _stream = tls;
+    }
+
+    public static SslApplicationProtocol Tds80 { get; } = new("tds/8.0");
+
+    // One TLS record read from the socket as it arrives (the client's ClientHello under Strict), never answered.
+    public async Task<byte[]> ReadTlsRecordAsync(CancellationToken cancellationToken = default)
+    {
+        byte[] header = new byte[5];
+        await _network.ReadExactlyAsync(header, cancellationToken);
+        byte[] record = new byte[5 + BinaryPrimitives.ReadUInt16BigEndian(header.AsSpan(3))];
+        header.CopyTo(record, 0);
+        await _network.ReadExactlyAsync(record.AsMemory(5), cancellationToken);
+        return record;
     }
 
     // Returns to the socket after login-only encryption.
@@ -316,6 +354,22 @@ internal sealed class SqlServerScriptedSession : IDisposable
         Login = (await ReadMessageAsync(cancellationToken)).Payload;
         await SendAsync(LoginAnswer(tdsVersion, major), cancellationToken);
         await AnswerSessionCheckAsync(options, cancellationToken);
+    }
+
+    // Encrypt=Strict: TLS first, then pre-login (answered with the given encryption value), LOGIN7, the login's answer
+    // and the session check, all under TLS.
+    public async Task AcceptStrictLoginAsync(
+        EncryptionOption answer = EncryptionOption.On,
+        uint tdsVersion = 0x08000000,
+        CancellationToken cancellationToken = default
+    )
+    {
+        await StartStrictTlsAsync(cancellationToken);
+        await ReadMessageAsync(cancellationToken);
+        await SendPreLoginAnswerAsync(answer, cancellationToken: cancellationToken);
+        Login = (await ReadMessageAsync(cancellationToken)).Payload;
+        await SendAsync(LoginAnswer(tdsVersion), cancellationToken);
+        await AnswerSessionCheckAsync(cancellationToken: cancellationToken);
     }
 
     public static TdsTokenBuilder LoginAnswer(uint tdsVersion = 0x74000004, byte major = 16) =>

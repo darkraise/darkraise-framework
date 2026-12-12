@@ -549,6 +549,9 @@ public static class BehaviourSuite
 #if DATA_DRIVER_SQLSERVER
         Test(Behaviour.SqlServer.Connecting.Sqlserver_connecting_opens_from_options_and_string, "sqlserver"),
         Test(Behaviour.SqlServer.Connecting.Sqlserver_connecting_wrong_password_and_database, "sqlserver"),
+        Test(Behaviour.SqlServer.Tls.Sqlserver_tls_validation, "sqlserver"),
+        Test(Behaviour.SqlServer.Tls.Sqlserver_tls_strict_connects, "sqlserver"),
+        Test(Behaviour.SqlServer.Tls.Sqlserver_tls_server_certificate_pinning, "sqlserver"),
 #endif
     ];
 

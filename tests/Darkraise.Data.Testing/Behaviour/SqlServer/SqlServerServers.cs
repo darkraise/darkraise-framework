@@ -7,7 +7,8 @@ namespace Darkraise.Data.Testing.Behaviour.SqlServer;
 public static class SqlServerServers
 {
     // Options for the server's default user, a named role, or (role "integrated" on an integrated entry) the runner's
-    // own login. The server's certificate is trusted without validation; a test of validation sets Root Certificate.
+    // own login. The certificate is validated against the entry's CA; an entry without one (Windows Express) trusts it
+    // without validation, so a Strict test checks RequiresCa first.
     public static SqlServerSourceOptions Options(
         DatabaseServer server,
         string? role = null,
@@ -20,7 +21,8 @@ public static class SqlServerServers
             DataSource = $"{server.Host},{server.Port}",
             InitialCatalog = server.Database,
             Encrypt = encrypt,
-            TrustServerCertificate = true,
+            RootCertificate = server.Ca,
+            TrustServerCertificate = server.Ca is null,
         };
         if (role == "integrated" && server.Integrated)
         {
