@@ -5,6 +5,18 @@ namespace Darkraise.Tests.Testing.Assertions;
 
 public sealed class DifferentialTests
 {
+    [Theory]
+    [InlineData("k", 1)]
+    [InlineData("k", 2)]
+    [InlineData("other", 1)]
+    public void Pair_equality_compares_sequence_contents(string key, int value)
+    {
+        KeyValuePair<string, int[]> left = new("k", [1]);
+        KeyValuePair<string, int[]> right = new(key, [value]);
+        X.Equal(Differential.Outcome(() => X.Equal(left, right)), Differential.Outcome(() => D.Equal(left, right)));
+        X.Equal(Differential.Outcome(() => X.NotEqual(left, right)), Differential.Outcome(() => D.NotEqual(left, right)));
+    }
+
     public static TheoryData<int> Indexes()
     {
         TheoryData<int> indexes = [];

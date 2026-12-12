@@ -317,6 +317,45 @@ public sealed class TestHostTests : IDisposable
             },
         };
 
+    [Theory]
+    [InlineData("--journal", "--results")]
+    [InlineData("--journal", "--junit")]
+    [InlineData("--results", "--junit")]
+    [InlineData("--report-from", "--results")]
+    [InlineData("--report-from", "--junit")]
+    public async Task Colliding_paths_are_rejected_before_writing(string first, string second)
+    {
+        Directory.CreateDirectory(root);
+        string file = Path.Combine(root, "shared");
+        const string header = "darkraise-journal\t1\t0\n";
+        File.WriteAllText(file, header);
+        (int code, _, _) = await HostAsync([first, file, second, Path.Combine(root, ".", "shared")]);
+        Assert.Equal(2, code);
+        Assert.Equal(0, bodies);
+        Assert.Equal(header, File.ReadAllText(file));
+    }
+
+    [Fact]
+    public async Task A_cancelled_run_with_explicit_not_run_events_cannot_replay_as_success()
+    {
+        string journal = Path.Combine(root, "cancelled");
+        (int code, _, _) = await HostAsync(["--journal", journal], token: new CancellationToken(true));
+        Assert.Equal(4, code);
+        (int replay, _, _) = await HostAsync(["--report-from", journal]);
+        Assert.Equal(1, replay);
+    }
+
+    [Fact]
+    public async Task Writing_a_report_preserves_an_unrelated_temporary_file()
+    {
+        Directory.CreateDirectory(root);
+        string path = Path.Combine(root, "results.trx");
+        File.WriteAllText(path + ".tmp", "unrelated");
+        (int code, _, _) = await HostAsync(["--results", path, "--filter", "ns.A"]);
+        Assert.Equal(0, code);
+        Assert.Equal("unrelated", File.ReadAllText(path + ".tmp"));
+    }
+
     private async Task<(int Code, string Output, string Error)> HostAsync(
         string[] args,
         IReadOnlyList<TestCase>? cases = null,

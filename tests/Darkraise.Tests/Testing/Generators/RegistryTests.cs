@@ -307,7 +307,7 @@ public sealed class RegistryTests
 
         AwaitExpressionSyntax awaited = Assert.Single(main.DescendantNodes().OfType<AwaitExpressionSyntax>());
         Assert.Equal(
-            "Darkraise.Testing.Running.TestHost.RunAsync(args, DarkraiseTestRegistry.Build())",
+            "Darkraise.Testing.Running.TestHost.RunAsync(args, DarkraiseTestRegistry.BuildForRun(args))",
             Plain(awaited.Expression)
         );
 
@@ -353,14 +353,14 @@ public sealed class RegistryTests
 
         Assert.Empty(registered.Errors);
         Assert.Equal(
-            "global::Darkraise.Testing.Platform.DarkraisePlatform.RunAsync(args, global::DarkraiseTestRegistry.Build(), "
+            "global::Darkraise.Testing.Platform.DarkraisePlatform.RunAsync(args, global::DarkraiseTestRegistry.BuildForRun(args), "
                 + "global::App.SelfRegisteredExtensions.AddSelfRegisteredExtensions)",
             PlatformMain(registered)
         );
         Assert.Equal("DarkraiseTestProgram", registered.Compilation.GetEntryPoint(CancellationToken.None)?.ContainingType.Name);
         Assert.Empty(bare.Errors);
         Assert.Equal(
-            "global::Darkraise.Testing.Platform.DarkraisePlatform.RunAsync(args, global::DarkraiseTestRegistry.Build(), null)",
+            "global::Darkraise.Testing.Platform.DarkraisePlatform.RunAsync(args, global::DarkraiseTestRegistry.BuildForRun(args), null)",
             PlatformMain(bare)
         );
         Diagnostic diagnostic = Assert.Single(entryPoint.GeneratorDiagnostics);
@@ -641,6 +641,153 @@ public sealed class RegistryTests
         Assert.Equal(["N.C.M[0]", "N.C.M[1]"], cases.Select(c => c.Id));
         TestRunSummary summary = await GeneratorHarness.Execute(cases);
         Assert.Equal([TestOutcome.Passed, TestOutcome.Passed], summary.Results.Select(r => r.Outcome));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Generic_and_concrete_classes_with_the_same_name_are_distinct(bool first)
+    {
+        const string parent = "public abstract class Contract<T> { [Fact] public void Inherited() { } }";
+        const string child = "public class Contract : Contract<int> { [Fact] public void Own() { } }";
+        GeneratorRun run = GeneratorHarness.Run(OutputKind.DynamicallyLinkedLibrary, first ? parent + child : child + parent);
+        Assert.Equal(["Contract.Inherited", "Contract.Own"], Loaded(run).Select(c => c.Id));
+    }
+
+    [Fact]
+    public async Task Inherited_calls_preserve_the_declaring_type_and_virtual_dispatch()
+    {
+        GeneratorRun run = GeneratorHarness.Run(
+            OutputKind.DynamicallyLinkedLibrary,
+            """
+            public abstract class Base<T>
+            {
+                [Fact] public void Check() => Log.Add("base");
+                [Fact] public static void StaticCheck() => Log.Add(typeof(T).Name);
+                [Fact] public virtual void Virtual() => Log.Add("wrong");
+            }
+            public sealed class Derived : Base<int>
+            {
+                public new void Check() => Log.Add("wrong");
+                public static new void StaticCheck() => Log.Add("wrong");
+                public override void Virtual() => Log.Add("override");
+            }
+            """
+        );
+        await GeneratorHarness.Execute(Loaded(run));
+        Assert.Equal(["base", "Int32", "override"], run.Log);
+    }
+
+    [Fact]
+    public void Inherited_metadata_respects_attribute_usage_and_nearest_collection()
+    {
+        GeneratorRun run = GeneratorHarness.Run(
+            OutputKind.DynamicallyLinkedLibrary,
+            """
+            using System;
+            using System.Collections.Generic;
+            [CollectionDefinition("db", DisableParallelization = true)] public class Def { }
+            [AttributeUsage(AttributeTargets.Class, Inherited = false)]
+            public class LocalAttribute : Attribute, ITraitAttribute
+            {
+                public IReadOnlyCollection<KeyValuePair<string, string>> GetTraits() => [new("Local", "y")];
+            }
+            [Collection("db"), Trait("Category", "Database"), Local]
+            public abstract class Base { [Fact] public void F() { } }
+            public class A : Base { }
+            [Collection("other"), Trait("Category", "Other")] public class B : Base { }
+            """
+        );
+        List<TestCase> cases = Loaded(run);
+        Assert.Equal(["db", "other"], cases.Select(c => Assert.Single(c.Resources)));
+        Assert.Equal([true, false], cases.Select(c => c.RunsAlone));
+        Assert.Equal("Database", Assert.Single(cases[0].Traits).Value);
+        Assert.Equal(["Database", "Other"], cases[1].Traits.Select(t => t.Value).Order());
+    }
+
+    [Fact]
+    public async Task Member_rows_capture_slots_without_consuming_lazy_arguments()
+    {
+        GeneratorRun run = GeneratorHarness.Run(
+            OutputKind.DynamicallyLinkedLibrary,
+            """
+            using System.Collections.Generic;
+            public class C
+            {
+                public static IEnumerable<int> Values() { Log.Add("read"); yield return 7; }
+                public static IEnumerable<object[]> Rows()
+                {
+                    object[] row = { 1, Values() };
+                    yield return row;
+                    row[0] = 2;
+                    yield return row;
+                }
+                [Theory, MemberData(nameof(Rows))]
+                public void Check(int number, IEnumerable<int> values)
+                {
+                    Log.Add(number.ToString());
+                    foreach (int i in values) Log.Add(i.ToString());
+                }
+            }
+            """
+        );
+        List<TestCase> cases = Loaded(run);
+        Assert.Empty(run.Log);
+        await GeneratorHarness.Execute(cases);
+        Assert.Equal(["1", "read", "7", "2", "read", "7"], run.Log);
+    }
+
+    [Fact]
+    public async Task An_explicitly_skipped_member_theory_never_opens_its_provider()
+    {
+        GeneratorRun run = GeneratorHarness.Run(
+            OutputKind.DynamicallyLinkedLibrary,
+            """
+            public class C
+            {
+                public static object[][] Rows() { Log.Add("read"); throw new System.Exception(); }
+                [Theory(Skip = "offline"), MemberData(nameof(Rows))]
+                public void Check(int value) => Log.Add("body");
+            }
+            """
+        );
+        TestRunSummary summary = await GeneratorHarness.Execute(Loaded(run));
+        Assert.Equal(TestOutcome.Skipped, Assert.Single(summary.Results).Outcome);
+        Assert.Empty(run.Log);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Rebuilding_reports_bypasses_registry_construction(bool platform)
+    {
+        GeneratorRun run = GeneratorHarness.Run(
+            OutputKind.ConsoleApplication,
+            platform,
+            """
+            public class C
+            {
+                public static object[][] Rows() { Log.Add("read"); return [[1]]; }
+                [Theory, MemberData(nameof(Rows))] public void F(int x) { }
+            }
+            """
+        );
+        Assert.Empty(run.Errors);
+        Assert.Equal(["read"], run.Log); // The harness loads the registry once before invoking Main.
+        string file = Path.GetTempFileName();
+        try
+        {
+            File.WriteAllText(file, "darkraise-journal\t1\t0\n");
+            var main = run.Assembly!.GetType("DarkraiseTestProgram")!
+                .GetMethod("Main", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
+            var result = (Task<int>)main.Invoke(null, [new[] { "--report-from", file }])!;
+            Assert.Equal(0, await result);
+            Assert.Equal(["read"], run.Log);
+        }
+        finally
+        {
+            File.Delete(file);
+        }
     }
 
     private static List<TestCase> Loaded(GeneratorRun run)

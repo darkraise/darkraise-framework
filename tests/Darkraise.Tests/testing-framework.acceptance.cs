@@ -1063,7 +1063,11 @@ public sealed class TestingFrameworkProcessAcceptanceTests : IDisposable
         );
         Assert.Equal(4, code);
 
-        ProcessStartInfo start = new("python3") { RedirectStandardOutput = true, UseShellExecute = false };
+        ProcessStartInfo start = new(OperatingSystem.IsWindows() ? "python" : "python3")
+        {
+            RedirectStandardOutput = true,
+            UseShellExecute = false,
+        };
         start.ArgumentList.Add(Path.Combine(QaFramework.Root(), "tools/ci-summary.py"));
         start.ArgumentList.Add("--suite");
         start.ArgumentList.Add("qa=" + suite);

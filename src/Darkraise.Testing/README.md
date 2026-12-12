@@ -41,6 +41,8 @@ The generator writes `DarkraiseTestRegistry.Build()` and, for an executable with
 
 A test is a public or internal method of a public or internal class. A class's tests run one at a time, in a new instance each, and classes run side by side up to the worker cap; `[Collection("name")]` keeps the classes of one collection from running at the same time, and `[CollectionDefinition("name", DisableParallelization = true)]` runs the collection's tests with nothing else. A test's id is `Namespace.Class.Method`, and `Namespace.Class.Method[<row>]` for a theory row, rows numbered from 0 across the method's data attributes; a row's display name ends with its arguments. The runner never sets the culture: a test sees the culture its process started with.
 
+An inherited test keeps the concrete class's ID and calls the method declared on the base class. Virtual overrides still run. Classes inherit the nearest collection and any traits whose attribute usage permits inheritance. A member-data provider can reuse its row array. The registry takes a shallow copy of each row. Sequence arguments appear as `<sequence>` to avoid consuming them during discovery. An explicitly skipped theory with member data registers one skipped method without reading any providers.
+
 A fact:
 
 <!-- sample: fact -->
@@ -132,7 +134,14 @@ Namespace `Darkraise.Testing`, with xUnit's names so that moving a file is a `us
 | Helpers | `Record.Exception`, `Record.ExceptionAsync`, `TheoryData<T1..T8>`, `TestContext.Current` (`CancellationToken`, `TestOutputHelper`), `ITestOutputHelper` (`WriteLine`), `IAsyncLifetime` |
 | Exceptions | `AssertionFailedException`, `SkipException` |
 
-Every overload passes or fails for the same inputs as xUnit 4.0.2's, which the differential tests of `tests/Darkraise.Tests/Testing/Assertions` hold against `Xunit.Assert`, and binds where xUnit's binds (`SliceBindingTests`), with one exception: comparison uses no reflection, so a set is compared as a set only where its element type is static (`Equal<T>(IEnumerable<T>, IEnumerable<T>)`); a set reached through `Equal<T>(T, T)`, as `Assert.Equal(new HashSet<int> { 1, 2 }, new HashSet<int> { 2, 1 })` binds, or nested in another collection is compared in its enumeration order, where xUnit compares it as a set (cast to `IEnumerable<T>` to compare it as one). A sequence is compared by its contents before its own `IEquatable<T>`, and other values by `IEquatable<T>`, `IComparable<T>` and `Equals`; a failure's first line is `Assert.<Name>() Failure: <reason>`, values formatted in the invariant culture. The layer below, `Darkraise.Testing.Running` (`TestCase`, `TestRunner`, `TestHost`) and `Darkraise.Testing.Reporting`, runs any list of cases, which is how `darkraise-aot` runs its checks without the generator. `TestClassCases` and `TestCaseNames` in that namespace are public only because the generated registry calls them: `TestClassCases` is hidden from IntelliSense, and a hand-built list creates each `TestCase` itself.
+The differential tests in `tests/Darkraise.Tests/Testing/Assertions` compare results with xUnit 4.0.2. `SliceBindingTests` checks the overloads selected by the compiler. Two limits of reflection-free comparison matter when moving tests.
+
+- A set is compared as a set when the element type is known through `Equal<T>(IEnumerable<T>, IEnumerable<T>)`. Cast to `IEnumerable<T>` to select this overload. The generic value overload and nested sets use enumeration order.
+- Direct calls to `Equal` and `NotEqual` with two typed `KeyValuePair<TKey, TValue>` arguments compare the contents of both keys and values, including sequences. A boxed pair, a pair nested inside another value or a pair passed through an explicitly selected generic value overload uses the pair's own equality. Compare the keys and values separately when you need sequence comparison there.
+
+A sequence is compared by its contents before its own `IEquatable<T>`, and other values by `IEquatable<T>`, `IComparable<T>` and `Equals`. A failure's first line is `Assert.<Name>() Failure: <reason>`, with values formatted in the invariant culture.
+
+The lower layers `Darkraise.Testing.Running` (`TestCase`, `TestRunner`, `TestHost`) and `Darkraise.Testing.Reporting` run any list of cases. This is how `darkraise-aot` runs its checks without the generator. The generated registry uses `TestClassCases` and `TestCaseNames`. A hand-built list creates each `TestCase` directly.
 
 ## Assertion census
 
@@ -260,7 +269,11 @@ The error stream gets `start <id>` before each test, so a crash names the test t
 | a test starts | `start`, id |
 | a test ends | `end`, id, outcome (`Passed`, `Failed`, `Skipped`, `NotRun`), duration in ticks, message, output |
 
-A skipped test and a test that never started have an `end` line and no `start` line. When a host crashed, its TRX and JUnit reports were never written; `--report-from JOURNAL --results FILE [--junit FILE]` writes them from the journal: a test with `start` and no `end` is `Failed` with `the process ended while this test was running`, a test with neither is `NotRun` with `the process ended before this test started`, and a last line with no line end is ignored. It exits 5 when the journal cannot be read, else 1 when the journal holds a failed or unfinished test, else 5 when a report cannot be written, else 0. Any host can rebuild any journal of the runner, `darkraise-aot`'s included (`<results>.journal`).
+An attribute skip and an unstarted test have an `end` line without a `start` line. A runtime skip can have both. Replay rejects repeated starts, repeated ends, a start after an end, and a pass or failure without a start.
+
+`--report-from JOURNAL --results FILE [--junit FILE]` rebuilds reports without constructing the generated registry or evaluating data providers. A test with a start and no end becomes `Failed` with `the process ended while this test was running`. A test with neither event becomes `NotRun` with `the process ended before this test started`. A final line without a line ending is ignored.
+
+Use distinct paths for the journal, TRX and JUnit files, including during replay. A conflicting path is a usage error. An unreadable or malformed journal exits 5. A failed or unfinished case, including an explicit `NotRun` after cancellation, exits 1. Otherwise a report write failure exits 5 and success exits 0. Any host can rebuild any runner journal, including `darkraise-aot`'s `<results>.journal`.
 
 ## Platform
 
@@ -289,7 +302,7 @@ A project opts in with this whole set (`tests/Darkraise.Core.Tests/Darkraise.Cor
 </ItemGroup>
 ```
 
-- When the compilation references `Darkraise.Testing.Platform`, the generator writes a `Main` that calls `DarkraisePlatform.RunAsync(args, DarkraiseTestRegistry.Build(), <the platform's SelfRegisteredExtensions>)`. The platform's own entry point would leave no `Main` for the registry, so `GenerateTestingPlatformEntryPoint` stays `false`, and `DRTEST014` reports it otherwise.
+- When the compilation references `Darkraise.Testing.Platform`, the generator writes a `Main` that calls `DarkraisePlatform.RunAsync(args, DarkraiseTestRegistry.BuildForRun(args), <the platform's SelfRegisteredExtensions>)`. The platform's own entry point would leave no `Main` for the registry, so `GenerateTestingPlatformEntryPoint` stays `false`, and `DRTEST014` reports it otherwise.
 - The two platform packages carry no `PrivateAssets`. With it, neither assembly reaches the NativeAOT compile and the native binary dies at start.
 - Coverage is referenced only under the JIT condition, so no NativeAOT publish references it. A `PublishAot` project also keeps dynamic code under that condition: otherwise `PublishAot` writes `IsDynamicCodeSupported=false` into the JIT build's runtimeconfig, the coverage provider then runs in process, and the report has no module.
 
@@ -369,7 +382,7 @@ To check the IDE path on Linux:
 3. Run one test: its result shows beside it.
 4. "Go to test" opens the test method's line.
 
-The platform fixture `tests/Darkraise.Testing.Platform.Fixture` sets `IsTestingPlatformApplication` and `IsTestProject` to `false`, so neither Test Explorer nor a solution-wide `dotnet test` runs its failing and blocking tests.
+Both fixture projects set `IsTestingPlatformApplication` and `IsTestProject` to `false`. The framework's containment tests launch them explicitly. The crash case exits the fixture with code 42 on Windows to leave an incomplete journal without opening a system warning dialog. On other systems it calls `Environment.FailFast`. Run `tools/testing/check-windows-fixtures.ps1` after building `Darkraise.Tests` to check recovery, Windows popup events and leftover fixture processes.
 
 ## Diagnostics
 
