@@ -169,6 +169,51 @@ public class MaintenanceTaskTests : IDisposable
     }
 
     [Fact]
+    public async Task An_infinite_timeout_sweeps_nothing()
+    {
+        var fetched = await FetchAsync("claimed");
+        _clock.Advance(TimeSpan.FromHours(1));
+        var options = new JobsOptions { AbandonedJobTimeout = Timeout.InfiniteTimeSpan };
+
+        await new MaintenanceTask(_clockedStorage, options, null, _clock).SweepAbandonedJobsAsync(Now, CancellationToken.None);
+
+        var stored = await _clockedStorage.GetJobAsync("claimed");
+        Assert.Equal(JobState.Processing, stored!.State);
+        Assert.Equal(fetched.ClaimId, stored.ClaimId);
+        Assert.NotNull(stored.ClaimId);
+    }
+
+    [Fact]
+    public async Task A_maximal_timeout_calls_no_store_method()
+    {
+        var probe = new RenewalProbeStorage(_clockedStorage);
+        var options = new JobsOptions { AbandonedJobTimeout = TimeSpan.MaxValue };
+
+        await new MaintenanceTask(probe, options, null, _clock).SweepAbandonedJobsAsync(Now, CancellationToken.None);
+
+        Assert.Equal(0, probe.Calls);
+    }
+
+    [Fact]
+    public async Task Infinite_intervals_run_no_maintenance()
+    {
+        var probe = new RenewalProbeStorage(_clockedStorage);
+        var options = new JobsOptions
+        {
+            MaintenanceInterval = Timeout.InfiniteTimeSpan,
+            AbandonedJobSweepInterval = Timeout.InfiniteTimeSpan,
+        };
+        var task = new MaintenanceTask(probe, options, null, _clock);
+        using var cts = new CancellationTokenSource();
+
+        task.Start(cts.Token);
+        await cts.CancelAsync();
+        await task.WaitAsync();
+
+        Assert.Equal(0, probe.Calls);
+    }
+
+    [Fact]
     public async Task Sweep_writes_each_history_entry_on_its_own()
     {
         await FetchAsync("one");

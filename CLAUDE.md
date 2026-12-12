@@ -490,6 +490,12 @@ under the JIT, where reflection-based JSON is off too.
   `JobsOptions.RetryBaseDelay` applies.
 - Recovery of a job whose server died is bounded by `AbandonedJobSweepInterval` plus
   `AbandonedJobTimeout` after its last claim renewal, not by `MaintenanceInterval`.
+- `AbandonedJobTimeout` takes a positive value or `Timeout.InfiniteTimeSpan`; `MaintenanceInterval` and
+  `AbandonedJobSweepInterval` take 1 ms to 4,294,967,294 ms or Infinite (that loop never runs); a setter refuses any
+  other value with `ArgumentOutOfRangeException`. Claims renew every quarter of the timeout, at least 1 ms apart. An
+  Infinite timeout never re-enqueues and renews no claim: every server sharing the store must set it (a finite
+  server's sweep runs an Infinite server's bodies again), a delete or cancel on another server no longer stops a
+  body, and a lost claim is not detected.
 
 ### HTML Parsing + XPath
 
