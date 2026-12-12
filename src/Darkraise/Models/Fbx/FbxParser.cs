@@ -13,6 +13,7 @@ namespace Darkraise.Models.Fbx;
 internal sealed class FbxParser
 {
     public const int HeaderLength = 27;
+    private const byte PresetDictionaryFlag = 0x20;
 
     private static readonly byte[] Magic = "Kaydara FBX Binary  \0"u8.ToArray();
 
@@ -222,6 +223,10 @@ internal sealed class FbxParser
 
     private static byte[] Inflate(ReadOnlySpan<byte> compressed, int length, string record)
     {
+        // FDICT in the zlib header asks for a preset dictionary, which FBX never defines; zlib reports it as no data
+        // error, so the stream would throw ZLibException instead (fbx-read crash-d75d06b81d9d).
+        if (compressed.Length >= 2 && (compressed[1] & PresetDictionaryFlag) != 0)
+            throw FbxNode.Malformed($"a compressed array of '{record}' asks for a preset zlib dictionary");
         var output = new byte[length];
         try
         {
