@@ -728,6 +728,18 @@
       "provenance": "tools/benchmarks/resample_colour_corpus.py (random.Random(20261209)): an Rgb8, a Cmyk8 and an Rgb16 4000x3000 PAM image of smooth gradients with noise in their low bits, and builtin-adobe-rgb.icc, cmyk-lut16.icc and rgb-lut16.icc copied from conformance.icc; generated, never committed, each file pinned by size and SHA-256 in source.json"
     },
     {
+      "id": "benchmark.serve",
+      "kind": "corpus",
+      "requirementIds": [
+        "R4"
+      ],
+      "owningDoc": "tests/Darkraise.Benchmarks/README.md",
+      "pathGlob": "benchmark/serve/**",
+      "storage": "lfs",
+      "gate": "milestone",
+      "provenance": "Kodak Lossless True Color Image Suite (benchmark.png) as one 6000x4000 JPEG, an 8x8 mosaic of 750x500 centre crops, encoded by Pillow 12.3.0 at quality 90 with 4:2:0 chroma and the Display P3 profile of conformance.icc embedded; built by tools/benchmarks/serve_corpus.py"
+    },
+    {
       "id": "fuzz.png-decode",
       "kind": "corpus",
       "requirementIds": [

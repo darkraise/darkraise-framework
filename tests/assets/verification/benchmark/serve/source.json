@@ -1,0 +1,45 @@
+{
+  "schemaVersion": 1,
+  "generator": "tools/benchmarks/serve_corpus.py",
+  "origin": "Kodak Lossless True Color Image Suite (the benchmark.png photographs)",
+  "licence": "released by the Eastman Kodak Company for unrestricted usage",
+  "encoder": "Pillow 12.3.0: baseline JPEG, quality 90, 4:2:0, the profile embedded as ICC_PROFILE, no EXIF",
+  "files": [
+    {
+      "name": "mosaic-6000x4000.jpg",
+      "width": 6000,
+      "height": 4000,
+      "derivedFrom": [
+        "benchmark/png/images/kodim01.png",
+        "benchmark/png/images/kodim02.png",
+        "benchmark/png/images/kodim03.png",
+        "benchmark/png/images/kodim04.png",
+        "benchmark/png/images/kodim05.png",
+        "benchmark/png/images/kodim06.png",
+        "benchmark/png/images/kodim07.png",
+        "benchmark/png/images/kodim08.png",
+        "benchmark/png/images/kodim09.png",
+        "benchmark/png/images/kodim10.png",
+        "benchmark/png/images/kodim11.png",
+        "benchmark/png/images/kodim12.png",
+        "benchmark/png/images/kodim13.png",
+        "benchmark/png/images/kodim14.png",
+        "benchmark/png/images/kodim15.png",
+        "benchmark/png/images/kodim16.png",
+        "benchmark/png/images/kodim17.png",
+        "benchmark/png/images/kodim18.png",
+        "benchmark/png/images/kodim19.png",
+        "benchmark/png/images/kodim20.png",
+        "benchmark/png/images/kodim21.png",
+        "benchmark/png/images/kodim22.png",
+        "benchmark/png/images/kodim23.png",
+        "benchmark/png/images/kodim24.png"
+      ],
+      "layout": "8x8 tiles of 750x500, tile k the centre crop of photograph k mod 24, a portrait photograph turned 90 degrees anticlockwise first",
+      "profile": "conformance/icc/cases/profiles/builtin-display-p3.icc",
+      "profileSha256": "c2a7bea8249a0792b09079618453af6dc5508deffd7cb9c10a6fd8f36873aa01",
+      "size": 7070599,
+      "sha256": "4d69a5f1375291203e74c9c0391aad9b5591b2af8c23bea1615838343055b363"
+    }
+  ]
+}
