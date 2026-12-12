@@ -17,8 +17,9 @@ internal readonly record struct OggPage(long Offset, int HeaderLength, int BodyL
     public bool IsEndOfStream => (Flags & EndOfStream) != 0;
 }
 
-// The pages of the first Vorbis logical stream, each with a valid CRC, in file order. A damaged page, or bytes between
-// pages, is skipped by looking for the next capture pattern; pages of other logical streams are left out, and the
+// The pages of the first Vorbis logical stream, each with a valid CRC, in file order, their sequence numbers increasing
+// and their granules never going back. A damaged page, or bytes between pages, is skipped by looking for the next
+// capture pattern, and a page that does not advance the stream is skipped too; pages of other logical streams are left out, and the
 // index ends at the stream's last page or at the start of the next link of a chained file.
 internal static class OggPages
 {
@@ -38,6 +39,7 @@ internal static class OggPages
         long chosen = -1;
         long offset = 0;
         bool audioStarted = false;
+        long lastGranule = -1;
         while (true)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -79,6 +81,17 @@ internal static class OggPages
 
             if (pageSerial == chosen)
             {
+                // A page that does not advance the stream (a repeated or stray page: its sequence number not past the
+                // last page's, or its granule before the last granule) is skipped like a damaged one; kept, it would
+                // decode frames already read again (vorbis-decode crash-8ebdd04847e5).
+                if (pages.Count > 0 && (sequence <= pages[^1].Sequence || (granule != -1 && granule < lastGranule)))
+                {
+                    offset += length;
+                    continue;
+                }
+
+                if (granule != -1)
+                    lastGranule = granule;
                 if (pages.Count >= limits.MaxPages)
                     throw new AudioLimitExceededException($"the stream has more than {limits.MaxPages} pages, the MaxPages cap.");
                 pages.Add(new OggPage(offset, headerLength, length - headerLength, granule, flags, sequence));
