@@ -148,6 +148,56 @@ public class MergeKeystrokeMeasurementTests(ITestOutputHelper output)
         Assert.True(timings.Passes["BracketDepths"].LinesVisited >= 1);
     }
 
+    // The bound on a keystroke in the result pane: it allocates nothing that grows with the line count, joins no whole
+    // text, and each reworked pass visits the edited and painted lines only.
+    [Fact]
+    public void Typing_in_the_merge_result_stays_bounded()
+    {
+        double small = BytesPerKeystroke(3_000);
+        double large = BytesPerKeystroke(30_000);
+        output.WriteLine($"bytes per keystroke: {small:F0} at 3,000 lines, {large:F0} at 30,000");
+
+        Assert.True(large <= small * 1.1, $"{large:F0} bytes a keystroke at 30,000 lines, {small:F0} at 3,000");
+    }
+
+    private static double BytesPerKeystroke(int lines)
+    {
+        const int WarmUp = 20;
+        const int Keystrokes = 100;
+        var panes = Panes(lines);
+        var pane = panes.ResultPane;
+        var text = pane.Code.Split('\n');
+        int line = Array.FindIndex(text, l => l.Contains(MergeScaleFixture.MostFrequentWord, StringComparison.Ordinal));
+        pane.SetCaretForTest(0, 0); // the panes open at the first conflict
+        pane.SetCaretForTest(line, text[line].IndexOf(MergeScaleFixture.MostFrequentWord, StringComparison.Ordinal) + 3);
+        for (int i = 0; i < WarmUp; i++)
+        {
+            pane.TypeText("x");
+            Paint(pane);
+        }
+        Assert.Equal(0, pane.ScrollYForTest);
+        var frame = new RecordingDrawingContext();
+        pane.OnPaintContent(frame, Viewport);
+        int painted = frame.Texts.Where(t => t.HAlign == 2 && int.TryParse(t.Text, out _)).Select(t => t.Text).Distinct().Count();
+        Assert.InRange(painted, 20, 100);
+        var timings = new CodePassTimings();
+        pane.PassTimingsForTest = timings;
+
+        long allocated = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < Keystrokes; i++)
+        {
+            pane.TypeText("x");
+            Paint(pane);
+        }
+        allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
+
+        CodeDisplay[] all = [panes.TheirsPane, pane, panes.OursPane];
+        Assert.All(all, code => Assert.Equal(0, code.TextDocument.WholeTextJoinsForTest));
+        Assert.InRange(timings.Passes["BracketDepths"].LinesVisited, 1, (1 + painted) * Keystrokes);
+        Assert.Equal(0, timings.Passes.GetValueOrDefault("SearchMatches").LinesVisited);
+        return allocated / (double)Keystrokes;
+    }
+
     [Fact]
     [Trait("Category", "Timing")]
     public void Measure_every_pass()
