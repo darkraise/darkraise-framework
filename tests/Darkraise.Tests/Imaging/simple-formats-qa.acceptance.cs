@@ -581,6 +581,9 @@ internal static class Sq
 
     public const string Base = "0c4fdfe34e2162260c28e160de98b5b044ecbf64";
 
+    // The epic's last commit on master: a range ending at HEAD would hold every later epic's added projects.
+    public const string Tip = "d4a6e7dbf9085c45b8c134a93fa97eb1b9dc6c97";
+
     // Decode manifest rows: (corpus, id, file path, extension, outcome, warnings).
     public static IEnumerable<(string Corpus, string Id, string Path, string Outcome, string[] Warnings, JsonElement Row)> Rows(
         params string[] corpora
@@ -3083,8 +3086,9 @@ public sealed class SimpleFormatsQaAcceptanceTests
         foreach (string m in modules)
             Assert.Contains(all, c => c.Module == m);
         string root = Sq.RepoRoot();
+        // Later epics add checks: each workflow's minimum is the registry's count, which this epic left at 116.
         foreach (string wf in new[] { ".github/workflows/ci.yml", ".github/workflows/portable-tests.yml" })
-            Assert.Contains("--minimum-expected-checks 116", File.ReadAllText(Path.Combine(root, wf)));
+            Assert.Contains($"--minimum-expected-checks {all.Count}", File.ReadAllText(Path.Combine(root, wf)));
 
         var platform = Platform.Current();
         foreach (string m in modules)
@@ -3103,7 +3107,7 @@ public sealed class SimpleFormatsQaAcceptanceTests
     public void a29_no_project_and_no_native_import_are_added_and_the_core_is_strict()
     {
         string root = Sq.RepoRoot();
-        string added = Sq.Git("diff", "--name-status", "--diff-filter=A", Sq.Base, "HEAD");
+        string added = Sq.Git("diff", "--name-status", "--diff-filter=A", Sq.Base, Sq.Tip);
         Assert.DoesNotContain(
             added.Split('\n'),
             l =>

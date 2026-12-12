@@ -3181,6 +3181,10 @@ public sealed partial class WebPCodecQaAcceptanceTests
 {
     public const string WebPBase = "5e166392d";
 
+    // The epic's tip as merged into master (92f3510b2): A24 judges the targets this epic changed, and a later epic's
+    // targets are held by its own campaigns and gate 4's floor.
+    public const string WebPTip = "7863eb97279862ff56f56f82cd2327a95e505e23";
+
     // ===== A18: size and SSIM against libwebp on the 24 photographs =====================================================
 
     private static double LumaOf(Col c) => (0.299 * c.R) + (0.587 * c.G) + (0.114 * c.B);
@@ -3517,7 +3521,7 @@ public sealed partial class WebPCodecQaAcceptanceTests
     public void a24_the_ledger_holds_a_clean_campaign_of_61_minutes_for_webp_decode_and_every_target_the_branch_changed_and_the_floor_is_met()
     {
         Assert.True(HasCleanHour("webp-decode"), "no clean ledger line of 61 minutes or more for webp-decode");
-        string? changed = GitQa.TryRun("diff", "--name-only", WebPBase, "HEAD");
+        string? changed = GitQa.TryRun("diff", "--name-only", WebPBase, WebPTip);
         if (changed is null)
         {
             Assert.Skip("the base revision is not in this clone");
@@ -3532,7 +3536,7 @@ public sealed partial class WebPCodecQaAcceptanceTests
         foreach (string id in touched)
             Assert.True(
                 HasCleanHour(id),
-                $"no clean ledger line of 61 minutes or more for {id}, whose listed code the branch changed"
+                $"no clean ledger line of 61 minutes or more for {id}, whose listed code the epic changed"
             );
 
         var start = new ProcessStartInfo("python3")

@@ -1,5 +1,4 @@
 using System.Numerics;
-using System.Runtime.CompilerServices;
 using Darkraise.DependencyInjection;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Models;
@@ -22,9 +21,7 @@ public sealed class ModelsDocumentationTests : IDisposable
     [InlineData("## Animating a model", "animate")]
     public void ReadmeSample_IsTheRunnableMethod(string heading, string marker)
     {
-        string root = Path.GetDirectoryName(ThisFile())!;
-        while (!File.Exists(Path.Combine(root, "Darkraise Framework.slnx")))
-            root = Path.GetDirectoryName(root)!;
+        string root = RepositoryFiles.Root;
         string[] readme = File.ReadAllLines(Path.Combine(root, "src", "Darkraise", "Models", "README.md"));
         int section = Array.FindIndex(readme, line => line.Trim() == heading);
         Assert.True(section >= 0, $"the README has no '{heading}' section");
@@ -32,7 +29,9 @@ public sealed class ModelsDocumentationTests : IDisposable
         int close = Array.FindIndex(readme, open + 1, line => line.TrimStart().StartsWith("```", StringComparison.Ordinal));
         string[] sample = [.. readme[(open + 1)..close].Select(line => line.Trim())];
 
-        string[] source = File.ReadAllLines(ThisFile());
+        string[] source = File.ReadAllLines(
+            RepositoryFiles.Path("tests/Darkraise.Core.Tests/Models/ModelsDocumentationTests.cs")
+        );
         int start = Array.FindIndex(source, line => line.Trim() == $"// README:{marker}");
         int end = Array.FindIndex(source, start + 1, line => line.Trim() == "// README:end");
         string[] method = [.. source[(start + 1)..end].Select(line => line.Trim())];
@@ -212,6 +211,4 @@ public sealed class ModelsDocumentationTests : IDisposable
         Assert.Equal(["gltf", "fbx", "obj"], registry.Readers.Select(reader => reader.Format.Id));
         Assert.Same(registry, container.GetRequiredService<ModelReaderRegistry>());
     }
-
-    private static string ThisFile([CallerFilePath] string path = "") => path;
 }

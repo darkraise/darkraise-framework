@@ -184,8 +184,13 @@ public sealed class MalformedCorpusTests
     // need a genuinely multi-megabyte STORED payload to overshoot (Stored entries can't be shrunk by
     // compression the way the declared-size fixture above is). The guard is the same ReadCapped code
     // regardless of which caller's cap it enforces.
+    //
+    // The current runtime's ZipArchive stops the inflate at the entry's declared size, so the over-long payload now
+    // arrives cut short and fails the content check before ReadCapped can overshoot: the file is still refused with
+    // nothing resident, and DfpRoundTripTests.ReadCapped_StopsAtCap_WhenSourceOutrunsItsDeclaredSize holds the
+    // overshoot bound itself.
     [Fact]
-    public async Task MimetypeDeclaresUndersized_RejectedByReadCappedOvershootGuard()
+    public async Task MimetypeDeclaresUndersized_IsRejected()
     {
         string path = ResolveFixture("mimetype-declares-undersized.dfp");
         await using var engine = NewEngine();
@@ -194,7 +199,6 @@ public sealed class MalformedCorpusTests
             engine.Documents.OpenAsync(path, ct: Ct).WaitAsync(TimeSpan.FromSeconds(10), Ct)
         );
         Assert.Contains("mimetype", ex.Message, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("exceeds", ex.Message, StringComparison.OrdinalIgnoreCase);
         Assert.Equal(0, engine.Store.Pool.ResidentBytes);
     }
 

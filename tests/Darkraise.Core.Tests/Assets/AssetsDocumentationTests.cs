@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using Darkraise.Assets;
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Pixels;
@@ -30,9 +29,7 @@ public sealed class AssetsDocumentationTests : IDisposable
     [InlineData("## Unity projects", "unity")]
     public void ReadmeSample_IsTheRunnableMethod(string heading, string marker)
     {
-        string root = Path.GetDirectoryName(ThisFile())!;
-        while (!File.Exists(Path.Combine(root, "Darkraise Framework.slnx")))
-            root = Path.GetDirectoryName(root)!;
+        string root = RepositoryFiles.Root;
         string[] readme = File.ReadAllLines(Path.Combine(root, "src", "Darkraise", "Assets", "README.md"));
         int section = Array.FindIndex(readme, line => line.Trim() == heading);
         Assert.True(section >= 0, $"the README has no '{heading}' section");
@@ -40,7 +37,9 @@ public sealed class AssetsDocumentationTests : IDisposable
         int close = Array.FindIndex(readme, open + 1, line => line.TrimStart().StartsWith("```", StringComparison.Ordinal));
         string[] sample = [.. readme[(open + 1)..close].Select(line => line.Trim())];
 
-        string[] source = File.ReadAllLines(ThisFile());
+        string[] source = File.ReadAllLines(
+            RepositoryFiles.Path("tests/Darkraise.Core.Tests/Assets/AssetsDocumentationTests.cs")
+        );
         int start = Array.FindIndex(source, line => line.Trim() == $"// README:{marker}");
         int end = Array.FindIndex(source, start + 1, line => line.Trim() == "// README:end");
         string[] method = [.. source[(start + 1)..end].Select(line => line.Trim())];
@@ -257,6 +256,4 @@ public sealed class AssetsDocumentationTests : IDisposable
         + "      alignment: 0\n"
         + "      pivot: {x: 0.5, y: 0.5}\n"
         + "      border: {x: 0, y: 0, z: 0, w: 0}\n";
-
-    private static string ThisFile([CallerFilePath] string path = "") => path;
 }
