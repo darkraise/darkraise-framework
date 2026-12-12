@@ -140,6 +140,47 @@ public class MergePanesModelTests
         Assert.Equal((1, 0), (choicesChanged, edits));
     }
 
+    // Ticking ours empties the first conflict; with the common line below it deleted, the second one, unresolved, empty
+    // or with lines of its own, starts on the same line.
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    public async Task Tick_all_keeps_an_empty_conflict_apart_from_the_one_below(bool tickBelow, bool belowIsEmpty)
+    {
+        static ConflictRegion Common(string line) => new(ConflictRegionKind.Common, [line], [line], [line]);
+        var document = new ConflictDocument(
+            "file.txt",
+            [
+                Common("a"),
+                new(ConflictRegionKind.Conflict, [], ["base 0"], ["theirs 0"]),
+                Common("c"),
+                new(ConflictRegionKind.Conflict, belowIsEmpty ? [] : ["ours 1"], ["base 1"], ["theirs 1"]),
+                Common("e"),
+            ],
+            "\n"
+        );
+        var panes = MergePanesTests.Panes(document);
+        var model = new LegacyMergeModel(document);
+        for (int conflict = 0; conflict < (tickBelow ? 2 : 1); conflict++)
+        {
+            await panes.ToggleTickAsync(conflict, theirs: false);
+            model.ToggleTick(conflict, theirs: false);
+        }
+        panes.ResultPane.ReplaceLines(1, 1, []);
+        model.Result.ReplaceLines(1, 1, []);
+        Assert.Equal([(1, 0), (1, belowIsEmpty ? 0 : 1)], panes.TrackerForTest!.ConflictLines);
+
+        await panes.ToggleAllAsync(theirs: true);
+        model.ToggleAll(theirs: true);
+
+        ConflictChoice below = tickBelow ? ConflictChoice.OursThenTheirs : ConflictChoice.Theirs;
+        Assert.Equal([ConflictChoice.OursThenTheirs, below], panes.Choices);
+        Assert.Equal(model.Choices, panes.Choices);
+        Assert.Equal(model.ConflictLines, panes.TrackerForTest.ConflictLines);
+        Assert.Equal(model.ResultText, panes.ResultText);
+    }
+
     [Fact]
     public async Task Tick_all_is_one_edit()
     {

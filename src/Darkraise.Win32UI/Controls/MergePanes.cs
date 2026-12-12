@@ -364,6 +364,13 @@ public sealed partial class MergePanes : ContainerControl
             RefreshTicks();
             return;
         }
+        if (AnEmptyConflictSharesItsLine(_tracker.ConflictLines))
+        {
+            foreach (var conflict in affected)
+                Rewrite(conflict, Toggled(Choices[conflict], theirs));
+            RefreshTicks();
+            return;
+        }
         foreach (var conflict in affected)
             _tracker.SetChoice(conflict, Toggled(Choices[conflict], theirs));
         _result.ReplaceLinesBatch([
@@ -376,6 +383,20 @@ public sealed partial class MergePanes : ContainerControl
         // A side with no lines changes a choice but no text, so it raises no EditApplied.
         ReportChoices();
         RefreshTicks();
+    }
+
+    // Whether an empty conflict starts on the line of the conflict below it, as when the common lines between them were
+    // deleted. The tracker cannot tell whose lines a change there writes, and a batch, which runs from the bottom up,
+    // would give the lower conflict's to the empty one. Rewritten from the top down, one edit each, the upper conflict
+    // has its lines before the lower one changes.
+    private static bool AnEmptyConflictSharesItsLine(IReadOnlyList<(int Start, int Count)> lines)
+    {
+        for (var c = 1; c < lines.Count; c++)
+        {
+            if (lines[c - 1].Count == 0 && lines[c - 1].Start == lines[c].Start)
+                return true;
+        }
+        return false;
     }
 
     private void TickFromGutter((int Start, int Count)[] lines, int line, bool theirs)

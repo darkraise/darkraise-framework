@@ -194,6 +194,8 @@ internal sealed class LegacyMergeModel
 
     public IReadOnlyList<ConflictChoice?> Choices => _tracker.Choices;
 
+    public IReadOnlyList<(int Start, int Count)> ConflictLines => _tracker.ConflictLines;
+
     public string ResultText
     {
         get
