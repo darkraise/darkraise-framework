@@ -46,6 +46,35 @@ public sealed class PartitionSearchTests
         ("winner_mode_sf.multi_winner_mode_type", f => f.MultiWinnerModeType),
         ("winner_mode_sf.dc_blk_pred_level", f => f.DcBlkPredLevel),
         ("winner_mode_sf.prune_winner_mode_eval_level", f => f.PruneWinnerModeEvalLevel),
+        ("part_sf.partition_search_type", f => (int)f.PartitionSearchType),
+        ("part_sf.default_min_partition_size", f => (int)f.DefaultMinPartitionSize),
+        ("part_sf.default_max_partition_size", f => (int)f.DefaultMaxPartitionSize),
+        ("part_sf.max_intra_bsize", f => (int)f.MaxIntraBsize),
+        ("part_sf.use_square_partition_only_threshold", f => (int)f.UseSquarePartitionOnlyThreshold),
+        ("part_sf.prune_ext_partition_types_search_level", f => f.PruneExtPartitionTypesSearchLevel),
+        ("part_sf.prune_part4_search", f => f.PrunePart4Search),
+        ("part_sf.ml_prune_partition", f => B(f.MlPrunePartition)),
+        ("part_sf.ml_early_term_after_part_split_level", f => f.MlEarlyTermAfterPartSplitLevel),
+        ("part_sf.less_rectangular_check_level", f => f.LessRectangularCheckLevel),
+        ("part_sf.partition_search_breakout_rate_thr", f => f.PartitionSearchBreakoutRateThr),
+        ("part_sf.partition_search_breakout_dist_thr", f => (int)f.PartitionSearchBreakoutDistThr),
+        ("part_sf.ml_partition_search_breakout_model_index", f => f.MlPartitionSearchBreakoutModelIndex),
+        ("part_sf.ml_4_partition_search_level_index", f => f.Ml4PartitionSearchLevelIndex),
+        ("part_sf.intra_cnn_based_part_prune_level", f => f.IntraCnnBasedPartPruneLevel),
+        ("part_sf.ext_partition_eval_thresh", f => (int)f.ExtPartitionEvalThresh),
+        ("part_sf.ext_part_eval_based_on_cur_best", f => B(f.ExtPartEvalBasedOnCurBest)),
+        ("part_sf.rect_partition_eval_thresh", f => (int)f.RectPartitionEvalThresh),
+        ("part_sf.prune_ext_part_using_split_info", f => f.PruneExtPartUsingSplitInfo),
+        ("part_sf.prune_rectangular_split_based_on_qidx", f => f.PruneRectangularSplitBasedOnQidx),
+        ("part_sf.prune_rect_part_using_4x4_var_deviation", f => B(f.PruneRectPartUsing4x4VarDeviation)),
+        ("part_sf.prune_rect_part_using_none_pred_mode", f => B(f.PruneRectPartUsingNonePredMode)),
+        ("part_sf.early_term_after_none_split", f => B(f.EarlyTermAfterNoneSplit)),
+        ("part_sf.ml_predict_breakout_level", f => f.MlPredictBreakoutLevel),
+        ("part_sf.prune_sub_8x8_partition_level", f => f.PruneSub8x8PartitionLevel),
+        ("part_sf.reuse_best_prediction_for_part_ab", f => B(f.ReuseBestPredictionForPartAb)),
+        ("part_sf.use_best_rd_for_pruning", f => B(f.UseBestRdForPruning)),
+        ("part_sf.skip_non_sq_part_based_on_none", f => f.SkipNonSqPartBasedOnNone),
+        ("part_sf.split_partition_penalty_level", f => f.SplitPartitionPenaltyLevel),
     ];
 
     [Theory]
@@ -54,7 +83,12 @@ public sealed class PartitionSearchTests
     {
         JsonElement vector = Av1Vectors.Load("speed-features")[index];
         JsonElement output = vector.GetProperty("out");
-        SpeedFeatures features = SpeedFeatures.ForAllIntra(vector.GetProperty("in").GetProperty("speed").GetInt32());
+        JsonElement input = vector.GetProperty("in");
+        SpeedFeatures features = SpeedFeatures.ForAllIntra(
+            input.GetProperty("speed").GetInt32(),
+            input.GetProperty("width").GetInt32(),
+            input.GetProperty("height").GetInt32()
+        );
 
         var expected = Fields.Select(f => $"{f.Name}={output.GetProperty(f.Name).GetInt32()}").ToList();
         var actual = Fields.Select(f => $"{f.Name}={f.Read(features)}").ToList();

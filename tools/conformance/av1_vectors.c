@@ -471,7 +471,8 @@ static void obu_header(void)
     X(part_sf, less_rectangular_check_level) X(part_sf, use_square_partition_only_threshold)                            \
     X(part_sf, auto_max_partition_based_on_simple_motion) X(part_sf, default_min_partition_size)                         \
     X(part_sf, default_max_partition_size) X(part_sf, adjust_var_based_rd_partitioning)                                 \
-    X(part_sf, partition_search_breakout_rate_thr) X(part_sf, ml_partition_search_breakout_model_index)                 \
+    X(part_sf, partition_search_breakout_rate_thr) X(part_sf, partition_search_breakout_dist_thr)                       \
+    X(part_sf, ml_partition_search_breakout_model_index)                                                                \
     X(part_sf, ml_4_partition_search_level_index) X(part_sf, simple_motion_search_prune_agg)                            \
     X(part_sf, simple_motion_search_prune_rect) X(part_sf, simple_motion_search_split)                                  \
     X(part_sf, simple_motion_search_early_term_none) X(part_sf, simple_motion_search_reduce_search_steps)               \
