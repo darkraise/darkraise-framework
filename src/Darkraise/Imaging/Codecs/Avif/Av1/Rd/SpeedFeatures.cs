@@ -118,14 +118,132 @@ internal sealed class SpeedFeatures
     // intra_sf.cfl_search_range: CFL_MAGS_SIZE (33) at speed 0.
     internal int CflSearchRange { get; init; } = 33;
 
-    // set_allintra_speed_features_framesize_independent's search fields for speed 6 or 9 (the encoder codes no other
-    // speed): the all-intra base, then each level's changes up to the speed.
-    internal static SpeedFeatures ForAllIntra(int speed)
+    // part_sf.partition_search_type: SEARCH_PARTITION (av1_rd_pick_partition) or VAR_BASED_PARTITION.
+    internal PartitionSearchType PartitionSearchType { get; init; }
+
+    // part_sf.default_min_partition_size.
+    internal BlockSize DefaultMinPartitionSize { get; init; }
+
+    // part_sf.default_max_partition_size: BLOCK_LARGEST at speed 0.
+    internal BlockSize DefaultMaxPartitionSize { get; init; } = BlockSize.Block128x128;
+
+    // part_sf.max_intra_bsize: BLOCK_LARGEST at speed 0.
+    internal BlockSize MaxIntraBsize { get; init; } = BlockSize.Block128x128;
+
+    // part_sf.use_square_partition_only_threshold.
+    internal BlockSize UseSquarePartitionOnlyThreshold { get; init; } = BlockSize.Block128x128;
+
+    // part_sf.prune_ext_partition_types_search_level.
+    internal int PruneExtPartitionTypesSearchLevel { get; init; }
+
+    // part_sf.prune_part4_search.
+    internal int PrunePart4Search { get; init; }
+
+    // part_sf.ml_prune_partition.
+    internal bool MlPrunePartition { get; init; }
+
+    // part_sf.ml_early_term_after_part_split_level.
+    internal int MlEarlyTermAfterPartSplitLevel { get; init; }
+
+    // part_sf.less_rectangular_check_level.
+    internal int LessRectangularCheckLevel { get; init; }
+
+    // part_sf.partition_search_breakout_rate_thr.
+    internal int PartitionSearchBreakoutRateThr { get; init; }
+
+    // part_sf.partition_search_breakout_dist_thr.
+    internal long PartitionSearchBreakoutDistThr { get; init; }
+
+    // part_sf.ml_partition_search_breakout_model_index.
+    internal int MlPartitionSearchBreakoutModelIndex { get; init; }
+
+    // part_sf.ml_4_partition_search_level_index.
+    internal int Ml4PartitionSearchLevelIndex { get; init; }
+
+    // part_sf.intra_cnn_based_part_prune_level.
+    internal int IntraCnnBasedPartPruneLevel { get; init; }
+
+    // part_sf.ext_partition_eval_thresh.
+    internal BlockSize ExtPartitionEvalThresh { get; init; } = BlockSize.Block8x8;
+
+    // part_sf.ext_part_eval_based_on_cur_best.
+    internal bool ExtPartEvalBasedOnCurBest { get; init; }
+
+    // part_sf.rect_partition_eval_thresh.
+    internal BlockSize RectPartitionEvalThresh { get; init; } = BlockSize.Block128x128;
+
+    // part_sf.prune_ext_part_using_split_info.
+    internal int PruneExtPartUsingSplitInfo { get; init; }
+
+    // part_sf.prune_rectangular_split_based_on_qidx.
+    internal int PruneRectangularSplitBasedOnQidx { get; init; }
+
+    // part_sf.prune_rect_part_using_4x4_var_deviation.
+    internal bool PruneRectPartUsing4x4VarDeviation { get; init; }
+
+    // part_sf.prune_rect_part_using_none_pred_mode.
+    internal bool PruneRectPartUsingNonePredMode { get; init; }
+
+    // part_sf.early_term_after_none_split.
+    internal bool EarlyTermAfterNoneSplit { get; init; }
+
+    // part_sf.ml_predict_breakout_level.
+    internal int MlPredictBreakoutLevel { get; init; }
+
+    // part_sf.prune_sub_8x8_partition_level.
+    internal int PruneSub8x8PartitionLevel { get; init; }
+
+    // part_sf.reuse_best_prediction_for_part_ab.
+    internal bool ReuseBestPredictionForPartAb { get; init; }
+
+    // part_sf.use_best_rd_for_pruning.
+    internal bool UseBestRdForPruning { get; init; }
+
+    // part_sf.skip_non_sq_part_based_on_none.
+    internal int SkipNonSqPartBasedOnNone { get; init; }
+
+    // part_sf.split_partition_penalty_level.
+    internal int SplitPartitionPenaltyLevel { get; init; }
+
+    // set_allintra_speed_features_framesize_independent's and _framesize_dependent's search fields for speed 6 or 9
+    // (the encoder codes no other speed) and a frame of width x height: the all-intra base, then each level's changes
+    // up to the speed.
+    internal static SpeedFeatures ForAllIntra(int speed, int width, int height)
     {
         if (speed is not (6 or 9))
             throw new NotSupportedException($"Speed {speed} is not ported.");
+        bool is720pOrLarger = Math.Min(width, height) >= 720;
         return new SpeedFeatures
         {
+            PartitionSearchType = speed >= 9 ? PartitionSearchType.VarBased : PartitionSearchType.Search,
+            DefaultMinPartitionSize = speed >= 9 ? BlockSize.Block8x8 : BlockSize.Block4x4,
+            DefaultMaxPartitionSize = BlockSize.Block32x32,
+            MaxIntraBsize = is720pOrLarger ? BlockSize.Block128x128 : BlockSize.Block32x32,
+            UseSquarePartitionOnlyThreshold = BlockSize.Block16x16,
+            PruneExtPartitionTypesSearchLevel = 1,
+            PrunePart4Search = 3,
+            MlPrunePartition = true,
+            MlEarlyTermAfterPartSplitLevel = 0,
+            LessRectangularCheckLevel = 2,
+            PartitionSearchBreakoutRateThr = is720pOrLarger ? 200 : 120,
+            PartitionSearchBreakoutDistThr = is720pOrLarger ? 1L << 26 : 1L << 24,
+            MlPartitionSearchBreakoutModelIndex = 0,
+            Ml4PartitionSearchLevelIndex = 3,
+            IntraCnnBasedPartPruneLevel = 2,
+            ExtPartitionEvalThresh = BlockSize.Block128x128,
+            ExtPartEvalBasedOnCurBest = false,
+            RectPartitionEvalThresh = BlockSize.Block128x128,
+            PruneExtPartUsingSplitInfo = 2,
+            PruneRectangularSplitBasedOnQidx = 2,
+            PruneRectPartUsing4x4VarDeviation = true,
+            PruneRectPartUsingNonePredMode = true,
+            EarlyTermAfterNoneSplit = true,
+            MlPredictBreakoutLevel = 3,
+            PruneSub8x8PartitionLevel = 1,
+            ReuseBestPredictionForPartAb = true,
+            UseBestRdForPruning = true,
+            SkipNonSqPartBasedOnNone = 0,
+            SplitPartitionPenaltyLevel = 0,
             IntraPruningWithHog = 4,
             ChromaIntraPruningWithHog = 0,
             DisableSmoothIntra = true,
@@ -161,4 +279,11 @@ internal sealed class SpeedFeatures
             PruneIntraModeUsingBestSadSoFar = speed >= 9,
         };
     }
+}
+
+// PARTITION_SEARCH_TYPE values the all-intra speeds 6 and 9 use.
+internal enum PartitionSearchType
+{
+    Search = 0,
+    VarBased = 2,
 }
