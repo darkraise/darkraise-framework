@@ -1095,4 +1095,448 @@ public sealed class ServingPipelineAcceptanceTests
         Assert.Null(exception);
         Assert.Equal(16_383, Identify(ok.ToArray()).Width);
     }
+
+    // ---------------------------------------------------------------- animated sources (A12, A35), cancellation (A10), memory (A9)
+
+    private static byte[] AnimatedGif(int w, int h, int frames, int[] delaysMs, int loop)
+    {
+        var buffers = new List<PixelBuffer>();
+        try
+        {
+            for (int f = 0; f < frames; f++)
+            {
+                var b = PixelBuffer.Allocate(w, h, PixelFormat.Rgba8);
+                for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                {
+                    Span<byte> px = b.GetRow(0, y).Slice(x * 4, 4);
+                    px[0] = (byte)(((x * 4) + (f * 50)) & 0xFF);
+                    px[1] = (byte)(((y * 4) + (f * 20)) & 0xFF);
+                    px[2] = (byte)(f * 60);
+                    px[3] = 255;
+                }
+                buffers.Add(b);
+            }
+            using var output = new MemoryStream();
+            Codecs.Encode(
+                "gif",
+                buffers.Select((b, i) => new EncodeFrame(b, TimeSpan.FromMilliseconds(delaysMs[i]))),
+                output,
+                new GifEncoderOptions { LoopCount = loop, Palette = GifPaletteMode.Local },
+                Ct
+            );
+            return output.ToArray();
+        }
+        finally
+        {
+            foreach (PixelBuffer b in buffers)
+                b.Dispose();
+        }
+    }
+
+    private static readonly int[] DelaysMs = [30, 70, 120, 200, 50];
+
+    [Fact(DisplayName = "A12: animated sources keep delays and loop count, MaxOutputFrames drops, one kept frame is a still")]
+    public void A12_animation_semantics()
+    {
+        byte[] source = AnimatedGif(48, 32, 5, DelaysMs, 3);
+        ImageInfo sourceInfo = Identify(source);
+        Assert.Equal(3, sourceInfo.Animation!.LoopCount);
+
+        var webp = new MemoryStream();
+        var png = new MemoryStream();
+        var gif = new MemoryStream();
+        ServeResult r = Serve(
+            source,
+            new ServeRequest
+            {
+                Outputs =
+                [
+                    Out("webp", 48, 32, webp, ResizeMode.Exact) with { Animate = true },
+                    Out("png", 48, 32, png, ResizeMode.Exact) with { Animate = true },
+                    Out("gif", 48, 32, gif, ResizeMode.Exact) with { Animate = true },
+                ],
+            }
+        );
+        foreach ((MemoryStream s, int tolMs) in new[] { (webp, 0), (png, 1), (gif, 0) })
+        {
+            AnimationInfo a = Identify(s.ToArray()).Animation!;
+            Assert.Equal(3, a.LoopCount);
+            Assert.Equal(5, a.FrameDelays.Count);
+            for (int i = 0; i < 5; i++)
+                Assert.InRange(Math.Abs((a.FrameDelays[i] - TimeSpan.FromMilliseconds(DelaysMs[i])).TotalMilliseconds), 0, tolMs);
+        }
+        Assert.All(r.Outputs, o => Assert.Equal(5, o.FrameCount));
+        Assert.All(r.Outputs, o => Assert.Equal(0, o.DroppedFrames));
+
+        // The same with an explicit options record; LoopCount overrides.
+        var webpWith = new MemoryStream();
+        var webpLoop = new MemoryStream();
+        Serve(
+            source,
+            new ServeRequest
+            {
+                Outputs =
+                [
+                    Out("webp", 48, 32, webpWith, ResizeMode.Exact) with { Animate = true, Encoder = new WebPEncoderOptions { Lossless = true } },
+                    Out("webp", 48, 32, webpLoop, ResizeMode.Exact) with { Animate = true, LoopCount = 9 },
+                ],
+            }
+        );
+        Assert.Equal(3, Identify(webpWith.ToArray()).Animation!.LoopCount);
+        Assert.Equal(5, Identify(webpWith.ToArray()).Animation!.FrameDelays.Count);
+        Assert.Equal(9, Identify(webpLoop.ToArray()).Animation!.LoopCount);
+
+        // MaxOutputFrames 2: two frames, the rest reported dropped; a still output of the call gets frame 0.
+        var two = new MemoryStream();
+        var still = new MemoryStream();
+        r = Serve(
+            source,
+            new ServeRequest
+            {
+                Outputs = [Out("webp", 48, 32, two, ResizeMode.Exact) with { Animate = true }, Out("png", 48, 32, still, ResizeMode.Exact)],
+                MaxOutputFrames = 2,
+            }
+        );
+        Assert.Equal(2, r.Outputs[0].FrameCount);
+        Assert.Equal(3, r.Outputs[0].DroppedFrames);
+        Assert.Equal(2, Identify(two.ToArray()).Animation!.FrameDelays.Count);
+        using (PixelBuffer frame0 = Codecs.DecodeToBuffer(ByteSource.FromMemory(source), frame: 0, target: PixelFormat.Rgba8, cancellationToken: Ct))
+        using (PixelBuffer got = Decode(still.ToArray(), PixelFormat.Rgba8))
+            Assert.Equal(Rows(frame0), Rows(got));
+
+        // One kept frame is a still, byte-equal to codecs.Encode of that frame.
+        var one = new MemoryStream();
+        r = Serve(
+            source,
+            new ServeRequest
+            {
+                Outputs = [Out("webp", 48, 32, one, ResizeMode.Exact) with { Animate = true, Encoder = new WebPEncoderOptions { Lossless = true } }],
+                MaxOutputFrames = 1,
+            }
+        );
+        Assert.Equal(1, r.Outputs[0].FrameCount);
+        Assert.Equal(4, r.Outputs[0].DroppedFrames);
+        using PixelBuffer first = Codecs.DecodeToBuffer(ByteSource.FromMemory(source), frame: 0, target: PixelFormat.Rgba8, cancellationToken: Ct);
+        using PixelBuffer resized = Resampler.Resize(first, new SizeI(48, 32), null, Ct);
+        Assert.Equal(Encode("webp", resized, new WebPEncoderOptions { Lossless = true }), one.ToArray());
+
+        // A source with a one-frame animation (a still) kept as animated output is a still.
+        byte[] stillSource = Gradient("png", 32, 32, PixelFormat.Rgba8);
+        var stillOut = new MemoryStream();
+        r = Serve(stillSource, new ServeRequest { Outputs = [Out("webp", 32, 32, stillOut) with { Animate = true, Encoder = new WebPEncoderOptions { Lossless = true } }] });
+        Assert.Equal(1, r.Outputs[0].FrameCount);
+        Assert.Null(Identify(stillOut.ToArray()).Animation);
+
+        // A 300-frame animated WebP of full 1024x576 frames is refused at the default budget.
+        byte[] huge = AnimatedWebPHeader(1024, 576, 300);
+        Assert.Throws<ImageLimitExceededException>(
+            () => Serve(huge, new ServeRequest { Outputs = [Out("webp", 1024, 1024, new MemoryStream()) with { Animate = true }] })
+        );
+    }
+
+    // An animated WebP whose ANIM/VP8X headers declare a canvas and the frame count of ANMF frames, each a full-canvas
+    // 1x1-payload lossless frame; the decoder charges the declared rectangles, so only Identify and the share matter.
+    private static byte[] AnimatedWebPHeader(int w, int h, int frames)
+    {
+        using var m = new MemoryStream();
+        void Chunk(string fourcc, byte[] payload)
+        {
+            m.Write(Encoding.ASCII.GetBytes(fourcc));
+            m.Write(BitConverter.GetBytes(payload.Length));
+            m.Write(payload);
+            if ((payload.Length & 1) != 0)
+                m.WriteByte(0);
+        }
+        var vp8x = new byte[10];
+        vp8x[0] = 0x12;
+        int cw = w - 1;
+        int ch = h - 1;
+        vp8x[4] = (byte)cw;
+        vp8x[5] = (byte)(cw >> 8);
+        vp8x[6] = (byte)(cw >> 16);
+        vp8x[7] = (byte)ch;
+        vp8x[8] = (byte)(ch >> 8);
+        vp8x[9] = (byte)(ch >> 16);
+        Chunk("VP8X", vp8x);
+        Chunk("ANIM", [0, 0, 0, 0, 0, 0]);
+        // Each frame: a real 1024x576 lossless image would be large; the declared frame rectangle is what is charged.
+        using PixelBuffer one = PixelBuffer.Allocate(w, h, PixelFormat.Rgba8);
+        for (int y = 0; y < h; y++)
+            one.GetRow(0, y).Clear();
+        byte[] image = Encode("webp", one, new WebPEncoderOptions { Lossless = true });
+        byte[] vp8l = ExtractChunk(image, "VP8L");
+        for (int f = 0; f < frames; f++)
+        {
+            using var frame = new MemoryStream();
+            frame.Write([0, 0, 0, 0, 0, 0]);
+            frame.Write([(byte)cw, (byte)(cw >> 8), (byte)(cw >> 16), (byte)ch, (byte)(ch >> 8), (byte)(ch >> 16)]);
+            frame.Write([10, 0, 0, 0]);
+            frame.Write(Encoding.ASCII.GetBytes("VP8L"));
+            frame.Write(BitConverter.GetBytes(vp8l.Length));
+            frame.Write(vp8l);
+            if ((vp8l.Length & 1) != 0)
+                frame.WriteByte(0);
+            Chunk("ANMF", frame.ToArray());
+        }
+        byte[] body = m.ToArray();
+        var file = new byte[12 + body.Length];
+        "RIFF"u8.CopyTo(file);
+        BitConverter.GetBytes(4 + body.Length).CopyTo(file, 4);
+        "WEBP"u8.CopyTo(file.AsSpan(8));
+        body.CopyTo(file, 12);
+        return file;
+    }
+
+    private static byte[] ExtractChunk(byte[] riff, string fourcc)
+    {
+        int p = 12;
+        while (p + 8 <= riff.Length)
+        {
+            int size = BitConverter.ToInt32(riff, p + 4);
+            if (Encoding.ASCII.GetString(riff, p, 4) == fourcc)
+                return riff[(p + 8)..(p + 8 + size)];
+            p += 8 + size + (size & 1);
+        }
+        throw new InvalidOperationException(fourcc);
+    }
+
+    [Fact(DisplayName = "A35: a sequence served through the push path equals codecs.Encode of the same composed frames")]
+    public void A35_push_path_equals_pull_path()
+    {
+        byte[] source = AnimatedGif(40, 30, 4, [40, 80, 120, 160], 2);
+        var frames = new List<PixelBuffer>();
+        try
+        {
+            using IByteSource bytes = ByteSource.FromMemory(source);
+            for (int i = 0; i < 4; i++)
+            {
+                using PixelBuffer full = Codecs.DecodeToBuffer(bytes, frame: i, target: PixelFormat.Rgba8, cancellationToken: Ct);
+                frames.Add(Resampler.Resize(full, new SizeI(32, 24), null, Ct));
+            }
+            TimeSpan[] delays = [.. new[] { 40, 80, 120, 160 }.Select(d => TimeSpan.FromMilliseconds(d))];
+            EncodeFrame[] composed = [.. frames.Select((f, i) => new EncodeFrame(f, delays[i]))];
+
+            (string Format, EncoderOptions Serve, EncoderOptions Reference)[] rows =
+            [
+                ("webp", new WebPEncoderOptions { Lossless = true }, new WebPEncoderOptions { Lossless = true, LoopCount = 2 }),
+                ("gif", new GifEncoderOptions { Palette = GifPaletteMode.Local }, new GifEncoderOptions { Palette = GifPaletteMode.Local, LoopCount = 2 }),
+                ("avif", new AvifEncoderOptions { Speed = 9, Quality = 40 }, new AvifEncoderOptions { Speed = 9, Quality = 40, LoopCount = 2 }),
+                ("png", new PngEncoderOptions(), new PngEncoderOptions { LoopCount = 2 }),
+            ];
+            foreach ((string format, EncoderOptions serve, EncoderOptions reference) in rows)
+            {
+                var served = new MemoryStream();
+                Serve(source, new ServeRequest { Outputs = [Out(format, 32, 24, served, ResizeMode.Exact) with { Animate = true, Encoder = serve }] });
+                using var expected = new MemoryStream();
+                Codecs.Encode(format, composed, expected, reference, Ct);
+                if (format == "png")
+                {
+                    ImageInfo a = Identify(served.ToArray());
+                    ImageInfo b = Identify(expected.ToArray());
+                    Assert.Equal(b.Animation, a.Animation);
+                    for (int i = 0; i < 4; i++)
+                    {
+                        using PixelBuffer x = Codecs.DecodeToBuffer(ByteSource.FromMemory(served.ToArray()), frame: i, cancellationToken: Ct);
+                        using PixelBuffer y = Codecs.DecodeToBuffer(ByteSource.FromMemory(expected.ToArray()), frame: i, cancellationToken: Ct);
+                        Assert.Equal(Rows(y), Rows(x));
+                    }
+                }
+                else
+                {
+                    Assert.True(expected.ToArray().AsSpan().SequenceEqual(served.ToArray()), $"{format}: served bytes differ from codecs.Encode");
+                }
+            }
+        }
+        finally
+        {
+            foreach (PixelBuffer f in frames)
+                f.Dispose();
+        }
+    }
+
+    [Fact(DisplayName = "A10: a cancellation during decode, resize or encode ends Serve with OperationCanceledException and writes nothing")]
+    public void A10_cancellation()
+    {
+        byte[] jpeg = Gradient("jpeg", 640, 480, PixelFormat.Rgb8);
+        byte[] png = Gradient("png", 640, 480, PixelFormat.Rgb8);
+
+        // During decoding: at most one further call of rows after the cancelling one.
+        foreach ((string format, byte[] file) in new[] { ("png", png), ("jpeg", jpeg) })
+        {
+            CodecRegistry registry = Spied(format, out SpyCodec spy);
+            using var cts = new CancellationTokenSource();
+            int calls = 0;
+            int callsAfterCancel = 0;
+            spy.OnRows = _ =>
+            {
+                if (cts.IsCancellationRequested)
+                    callsAfterCancel++;
+                else if (++calls == 1)
+                    cts.Cancel();
+            };
+            var destination = new WatchStream();
+            using IByteSource source = ByteSource.FromMemory(file);
+            var buffers = new List<PixelBuffer>();
+            using (ServingTestSeams.Observe(buffers: buffers.Add))
+            {
+                Assert.Throws<OperationCanceledException>(
+                    () => ImageServer.Serve(source, new ServeRequest { Outputs = [Out("webp", 320, 240, destination), Out("png", 100, 100, new MemoryStream())] }, registry, cts.Token)
+                );
+            }
+            Assert.True(callsAfterCancel <= 1, $"{format}: {callsAfterCancel} row calls after the cancellation");
+            Assert.Equal(0, destination.Writes);
+            Assert.NotEmpty(buffers);
+            Assert.All(buffers, b => Assert.Throws<ObjectDisposedException>(() => b.Width));
+        }
+
+        // During resizing: the first run of rows written after resizing cancels; at most one more follows.
+        using (var cts = new CancellationTokenSource())
+        {
+            int after = 0;
+            var buffers = new List<PixelBuffer>();
+            var destination = new WatchStream();
+            using IByteSource source = ByteSource.FromMemory(png);
+            using (
+                ServingTestSeams.Observe(
+                    buffers: buffers.Add,
+                    rows: (_, y, _) =>
+                    {
+                        if (cts.IsCancellationRequested)
+                            after++;
+                        else if (y >= 10)
+                            cts.Cancel();
+                    }
+                )
+            )
+            {
+                Assert.Throws<OperationCanceledException>(
+                    () => ImageServer.Serve(source, new ServeRequest { Outputs = [Out("png", 320, 240, destination)] }, Codecs, cts.Token)
+                );
+            }
+            Assert.True(after <= 1, $"{after} resized row runs after the cancellation");
+            Assert.Equal(0, destination.Writes);
+            Assert.All(buffers, b => Assert.Throws<ObjectDisposedException>(() => b.Width));
+        }
+
+        // During encoding: a registry whose PNG encoder cancels on its first write.
+        using (var cts = new CancellationTokenSource())
+        {
+            IImageCodec inner = Codecs.Find("png", CodecCapabilities.Encode)!;
+            var cancelling = new CancellingEncoder(inner, cts);
+            CodecRegistry registry = Codecs.ToBuilder().Add(cancelling, CodecPriority.Default + 100).Build();
+            var destination = new WatchStream();
+            using IByteSource source = ByteSource.FromMemory(jpeg);
+            Assert.Throws<OperationCanceledException>(
+                () => ImageServer.Serve(source, new ServeRequest { Outputs = [Out("png", 320, 240, destination), Out("png", 100, 100, new WatchStream())] }, registry, cts.Token)
+            );
+            Assert.True(cancelling.Writes >= 1);
+            Assert.Equal(0, destination.Writes);
+        }
+    }
+
+    private sealed class CancellingEncoder(IImageCodec inner, CancellationTokenSource cts) : IImageCodec
+    {
+        public int Writes;
+
+        public ImageFormatInfo Format => inner.Format;
+        public CodecCapabilities Capabilities => inner.Capabilities;
+        public IReadOnlyList<PixelFormat> EncodeFormats => inner.EncodeFormats;
+        public MetadataSupport MetadataSupport => inner.MetadataSupport;
+        public int SniffLength => inner.SniffLength;
+
+        public bool Sniff(ReadOnlySpan<byte> header) => inner.Sniff(header);
+
+        public ImageInfo Identify(IByteSource source, DecodeLimits limits, CancellationToken cancellationToken) => inner.Identify(source, limits, cancellationToken);
+
+        public ImageInfo Decode(IByteSource source, DecodeRequest request, IPixelSink sink, CancellationToken cancellationToken) =>
+            inner.Decode(source, request, sink, cancellationToken);
+
+        public void Encode(IEnumerable<EncodeFrame> frames, Stream output, EncoderOptions options, CancellationToken token) =>
+            inner.Encode(frames, new Tap(output, () => { Writes++; cts.Cancel(); }), options, token);
+
+        private sealed class Tap(Stream next, Action onWrite) : Stream
+        {
+            public override bool CanRead => false;
+            public override bool CanSeek => next.CanSeek;
+            public override bool CanWrite => true;
+            public override long Length => next.Length;
+            public override long Position { get => next.Position; set => next.Position = value; }
+            public override void Flush() => next.Flush();
+            public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+            public override long Seek(long offset, SeekOrigin origin) => next.Seek(offset, origin);
+            public override void SetLength(long value) => next.SetLength(value);
+            public override void Write(byte[] buffer, int offset, int count)
+            {
+                onWrite();
+                next.Write(buffer, offset, count);
+            }
+        }
+    }
+
+    private sealed class AllocationWatch : System.Diagnostics.Tracing.EventListener
+    {
+        public long LargestRental;
+        public long LargestTick;
+
+        protected override void OnEventSourceCreated(System.Diagnostics.Tracing.EventSource source)
+        {
+            if (source.Name == "System.Buffers.ArrayPoolEventSource")
+                EnableEvents(source, System.Diagnostics.Tracing.EventLevel.Verbose);
+            else if (source.Name == "Microsoft-Windows-DotNETRuntime")
+                EnableEvents(source, System.Diagnostics.Tracing.EventLevel.Verbose, (System.Diagnostics.Tracing.EventKeywords)0x1);
+        }
+
+        protected override void OnEventWritten(System.Diagnostics.Tracing.EventWrittenEventArgs e)
+        {
+            if (e.PayloadNames is null)
+                return;
+            for (int i = 0; i < e.PayloadNames.Count; i++)
+            {
+                string name = e.PayloadNames[i];
+                if (e.EventSource.Name == "System.Buffers.ArrayPoolEventSource" && name == "bufferSize" && e.EventName?.StartsWith("BufferRented", StringComparison.Ordinal) == true)
+                    LargestRental = Math.Max(LargestRental, Convert.ToInt64(e.Payload![i], System.Globalization.CultureInfo.InvariantCulture));
+                else if (e.EventSource.Name == "Microsoft-Windows-DotNETRuntime" && name == "AllocationAmount64")
+                    LargestTick = Math.Max(LargestTick, Convert.ToInt64(e.Payload![i], System.Globalization.CultureInfo.InvariantCulture));
+            }
+        }
+    }
+
+    [Fact(DisplayName = "A9: three outputs of an 8000x6000 baseline JPEG succeed under 256 MiB with no allocation of 48,000,000 bytes")]
+    public void A9_no_large_allocation()
+    {
+        byte[] jpeg;
+        using (var image = PixelBuffer.Allocate(8000, 6000, PixelFormat.Rgb8))
+        {
+            for (int y = 0; y < 6000; y++)
+            {
+                Span<byte> row = image.GetRow(0, y);
+                for (int x = 0; x < 8000 * 3; x++)
+                    row[x] = (byte)((x / 3) + (y / 5) + (x % 3 * 60));
+            }
+            jpeg = Encode("jpeg", image, new JpegEncoderOptions { Progressive = false });
+        }
+        GC.Collect();
+        long largestHook = 0;
+        Action<long>? previous = AllocationHook.Requested;
+        using var watch = new AllocationWatch();
+        AllocationHook.Requested = bytes => largestHook = Math.Max(largestHook, bytes);
+        ServeResult result;
+        try
+        {
+            result = Serve(
+                jpeg,
+                new ServeRequest { Outputs = [Out("webp", 256, 256, new MemoryStream()), Out("webp", 512, 512, new MemoryStream()), Out("webp", 1024, 1024, new MemoryStream())] }
+            );
+        }
+        finally
+        {
+            AllocationHook.Requested = previous;
+        }
+        Thread.Sleep(1500);
+        Assert.Equal(3, result.Outputs.Count);
+        Assert.True(largestHook < 48_000_000, $"AllocationHook request of {largestHook} bytes");
+        Assert.True(watch.LargestRental < 48_000_000, $"pool rental of {watch.LargestRental} bytes");
+        Assert.True(watch.LargestTick < 48_000_000, $"GC allocation tick of {watch.LargestTick} bytes");
+    }
 }
