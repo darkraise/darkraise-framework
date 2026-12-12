@@ -1,5 +1,6 @@
 using Darkraise.Imaging;
 using Darkraise.Imaging.Pixels;
+using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Svg;
 
 namespace Darkraise.Assets;
@@ -29,7 +30,20 @@ public sealed class SvgPreviewProvider(ISvgRasterizer? rasterizer) : IAssetPrevi
 
         byte[] document = ReadDocument(entry.Path);
         SvgDocumentInfo info = SvgDocument.Read(document, cancellationToken);
-        return rasterizer.Rasterize(document, info, SvgRasterRequest.Whole(info, maxDimension), cancellationToken);
+        return rasterizer.Rasterize(document, info, Fill(info, maxDimension), cancellationToken);
+    }
+
+    /// <summary>
+    /// The whole document drawn so its longer side is <paramref name="maxDimension"/>. A vector scales without loss, so a
+    /// small document (a 16 x 16 icon) is drawn at the thumbnail's size rather than left small: unlike
+    /// <see cref="SvgRasterRequest.Whole"/>, a preview is enlarged as well as reduced.
+    /// </summary>
+    internal static SvgRasterRequest Fill(SvgDocumentInfo info, int maxDimension)
+    {
+        double scale = maxDimension / Math.Max(info.Width, info.Height);
+        int width = Math.Clamp((int)Math.Round(info.Width * scale), 1, maxDimension);
+        int height = Math.Clamp((int)Math.Round(info.Height * scale), 1, maxDimension);
+        return new SvgRasterRequest(new RectD(0, 0, info.Width, info.Height), width, height);
     }
 
     /// <summary>The bytes of the SVG file at <paramref name="path"/>, refused past <see cref="SvgDocument.MaxBytes"/>.</summary>
