@@ -72,6 +72,7 @@ public sealed class ServerProbeTests
     [Theory]
     [InlineData("postgres", "18", "18.1 (Debian 18.1-1)", true)]
     [InlineData("mysql", "8.4", "8.4.7", true)]
+    [InlineData("sqlserver", "2025", "17.0", true)]
     [InlineData("sqlserver", "2022", "16.0", true)]
     [InlineData("sqlserver", "2019", "15.0", true)]
     [InlineData("postgres", "18", "17.6", false)]
