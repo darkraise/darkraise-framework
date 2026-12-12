@@ -263,6 +263,133 @@ public sealed class DiffViewTests
         Assert.Equal(1, requests);
     }
 
+    private static FileDiff TooLarge() => Sample() with { IsTruncated = true, Hunks = [] };
+
+    [Fact]
+    public void The_too_large_placeholder_uses_the_host_text()
+    {
+        var view = Arranged(TooLarge());
+        var requests = 0;
+        view.ShowFullDiffRequested += (_, _) => requests++;
+
+        var defaults = Painted(view);
+        view.ClickTooLargeButtonForTest();
+
+        Assert.Equal(new[] { "This diff is too large to show.", "Show anyway" }, defaults);
+        Assert.Equal(1, requests);
+
+        var opens = 0;
+        view.TooLargeText = "Too big here.";
+        view.TooLargeAction = DiffTooLargeAction.OpenExternally;
+        view.OpenExternallyText = "Open as patch";
+        view.OpenExternally = _ =>
+        {
+            opens++;
+            return Task.CompletedTask;
+        };
+        var external = Painted(view);
+        view.ClickTooLargeButtonForTest();
+
+        Assert.Equal(new[] { "Too big here.", "Open as patch" }, external);
+        Assert.Equal((1, 1), (requests, opens));
+
+        view.OpenExternally = null;
+        // The button painted before is still the click target until the next paint.
+        view.ClickTooLargeButtonForTest();
+
+        Assert.Equal(new[] { "Too big here." }, Painted(view));
+        Assert.Equal((1, 1), (requests, opens));
+    }
+
+    // An open ends where its handler completes: without a context its continuation runs inside SetResult.
+    private static void WithoutSynchronizationContext(Action body)
+    {
+        var context = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(null);
+        try
+        {
+            body();
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(context);
+        }
+    }
+
+    private static DiffView Openable(List<(TaskCompletionSource Task, CancellationToken Token)> opens)
+    {
+        var view = Arranged(TooLarge());
+        view.TooLargeAction = DiffTooLargeAction.OpenExternally;
+        view.OpenExternally = token =>
+        {
+            var open = new TaskCompletionSource();
+            opens.Add((open, token));
+            return open.Task;
+        };
+        return view;
+    }
+
+    private static (string Text, Color Color) TooLargeButton(DiffView view)
+    {
+        var call = PaintRecorded(view).Calls.Last(call => call.Method == nameof(IDrawingContext.DrawText));
+        return ((string)call.Arguments[0]!, (Color)call.Arguments[4]!);
+    }
+
+    [Fact]
+    public void The_open_button_is_busy_while_its_task_runs() =>
+        WithoutSynchronizationContext(() =>
+        {
+            var opens = new List<(TaskCompletionSource Task, CancellationToken Token)>();
+            var view = Openable(opens);
+            var tokens = ThemeManager.Current;
+            Assert.Equal(("Open", tokens.Foreground), TooLargeButton(view));
+
+            view.ClickTooLargeButtonForTest();
+            Assert.Equal(("Opening…", tokens.ForegroundMuted), TooLargeButton(view));
+            view.ClickTooLargeButtonForTest();
+            Assert.Single(opens);
+
+            opens[0].Task.SetResult();
+            Assert.Equal(("Open", tokens.Foreground), TooLargeButton(view));
+
+            view.BusyText = "Wait";
+            view.ClickTooLargeButtonForTest();
+            Assert.Equal(2, opens.Count);
+            Assert.Equal("Wait", TooLargeButton(view).Text);
+            opens[1].Task.SetException(new IOException("no editor"));
+            Assert.Equal("Open", TooLargeButton(view).Text);
+
+            view.OpenExternally = _ => throw new IOException("no editor");
+            view.ClickTooLargeButtonForTest();
+            Assert.Equal("Open", TooLargeButton(view).Text);
+        });
+
+    [Fact]
+    public void Replacing_the_diff_cancels_the_open() =>
+        WithoutSynchronizationContext(() =>
+        {
+            var opens = new List<(TaskCompletionSource Task, CancellationToken Token)>();
+            var view = Openable(opens);
+            Painted(view);
+            view.ClickTooLargeButtonForTest();
+            Assert.False(opens[0].Token.IsCancellationRequested);
+
+            view.Diff = TooLarge();
+            Assert.True(opens[0].Token.IsCancellationRequested);
+            Assert.Equal("Open", TooLargeButton(view).Text);
+
+            view.ClickTooLargeButtonForTest();
+            Assert.Equal(2, opens.Count);
+            opens[0].Task.SetResult();
+            Assert.Equal("Opening…", TooLargeButton(view).Text);
+            opens[1].Task.SetResult();
+            Assert.Equal("Open", TooLargeButton(view).Text);
+
+            view.ClickTooLargeButtonForTest();
+            view.Dispose();
+            Assert.True(opens[2].Token.IsCancellationRequested);
+        });
+
     [Fact]
     public void Hunk_buttons_raise_their_action()
     {

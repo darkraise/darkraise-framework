@@ -15,6 +15,13 @@ public sealed record DiffViewColors(Color AddedLine, Color DeletedLine, Color Ad
     public Color? Selection { get; init; }
 }
 
+// What the button of a too-large (truncated) diff does.
+public enum DiffTooLargeAction
+{
+    ShowAnyway,
+    OpenExternally,
+}
+
 // A row-virtualized diff of one file: unified or side by side, with hunk headers, line numbers, added/deleted
 // backgrounds, intra-line highlights, hunk action buttons and, when allowed, line selection for partial staging.
 public sealed class DiffView : Control
@@ -47,7 +54,13 @@ public sealed class DiffView : Control
     private DiffLayoutResult? _measuredLayout;
     private float _measuredFontSize;
     private float _measuredWidth;
-    private (float X, float Y, float Width, float Height)? _showAnyway;
+    private (float X, float Y, float Width, float Height)? _tooLargeButton;
+    private DiffTooLargeAction _tooLargeAction;
+    private string _tooLargeText = "This diff is too large to show.";
+    private string _openExternallyText = "Open";
+    private string _busyText = "Opening…";
+    private Func<CancellationToken, Task>? _openExternally;
+    private CancellationTokenSource? _open;
     private readonly DiffSelection _selection = new();
     private bool _allowLineSelection;
     private bool _selecting;
@@ -60,6 +73,7 @@ public sealed class DiffView : Control
 
     public event EventHandler<DiffHunkActionEventArgs>? HunkActionRequested;
 
+    // Raised by the too-large button under DiffTooLargeAction.ShowAnyway.
     public event EventHandler? ShowFullDiffRequested;
 
     // Raised when SelectedLines changes, by the mouse, ClearSelection or a new Diff.
@@ -75,6 +89,7 @@ public sealed class DiffView : Control
             _offset = 0;
             _horizontal = 0;
             _currentChange = -1;
+            CancelOpen();
             EndSelecting();
             var cleared = _selection.Clear();
             Rebuild();
@@ -157,6 +172,65 @@ public sealed class DiffView : Control
         }
     }
 
+    // Whether a too-large diff offers to show it anyway or to open it outside the view.
+    public DiffTooLargeAction TooLargeAction
+    {
+        get => _tooLargeAction;
+        set
+        {
+            _tooLargeAction = value;
+            Invalidate();
+        }
+    }
+
+    // Shown for a truncated diff, above its button.
+    public string TooLargeText
+    {
+        get => _tooLargeText;
+        set
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            _tooLargeText = value;
+            Invalidate();
+        }
+    }
+
+    // The button's caption under DiffTooLargeAction.OpenExternally.
+    public string OpenExternallyText
+    {
+        get => _openExternallyText;
+        set
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            _openExternallyText = value;
+            Invalidate();
+        }
+    }
+
+    // The button's caption while OpenExternally's task runs.
+    public string BusyText
+    {
+        get => _busyText;
+        set
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            _busyText = value;
+            Invalidate();
+        }
+    }
+
+    // Opens the diff outside the view. The button is busy until the task ends; the token is cancelled when the diff is
+    // replaced or the view disposed. A failure is dropped here, so the handler reports its own. Null shows no button.
+    public Func<CancellationToken, Task>? OpenExternally
+    {
+        get => _openExternally;
+        set
+        {
+            _openExternally = value;
+            Invalidate();
+        }
+    }
+
     // Read on every paint, so a palette derived from the theme follows theme changes.
     public Func<DiffViewColors>? Palette
     {
@@ -175,9 +249,9 @@ public sealed class DiffView : Control
         {
             ArgumentOutOfRangeException.ThrowIfNegativeOrZero(value);
             _rowHeight = value;
-            // The button and Show-anyway targets were placed at the old row height; the next paint places them again.
+            // The button targets were placed at the old row height; the next paint places them again.
             _buttons.Clear();
-            _showAnyway = null;
+            _tooLargeButton = null;
             RequestHostLayout();
             Invalidate();
         }
@@ -259,7 +333,7 @@ public sealed class DiffView : Control
         ctx.SetClip(contentArea.X, contentArea.Y, contentArea.Width, contentArea.Height);
         ctx.FillRectangle(contentArea.X, contentArea.Y, contentArea.Width, contentArea.Height, tokens.SurfaceBase);
         _buttons.Clear();
-        _showAnyway = null;
+        _tooLargeButton = null;
 
         var fontSize = tokens.FontSizeSmall;
         _charWidth = ctx.MeasureText("0000000000", ThemeTokens.FontFamilyMono, fontSize, 0).Width / 10f;
@@ -542,7 +616,7 @@ public sealed class DiffView : Control
         {
             DiffPlaceholder.Empty => _emptyText ?? "",
             DiffPlaceholder.Binary => "Binary file not shown.",
-            DiffPlaceholder.Truncated => "This diff is too large to show.",
+            DiffPlaceholder.Truncated => _tooLargeText,
             _ => DiffLayout.NoContentText(_diff!),
         };
         var top = area.Y + _rowHeight;
@@ -559,14 +633,19 @@ public sealed class DiffView : Control
             hAlign: 1,
             vAlign: 1
         );
-        if (placeholder != DiffPlaceholder.Truncated)
+        var external = _tooLargeAction == DiffTooLargeAction.OpenExternally;
+        if (placeholder != DiffPlaceholder.Truncated || (external && _openExternally is null))
             return;
 
-        const string label = "Show anyway";
+        var busy = external && _open is not null;
+        var label =
+            busy ? _busyText
+            : external ? _openExternallyText
+            : "Show anyway";
         var width = ctx.MeasureText(label, tokens.FontFamily, fontSize, 0).Width + DiffLayout.ActionPadding * 2f;
         var x = area.X + (area.Width - width) / 2f;
         var y = top + _rowHeight + 4f;
-#pragma warning disable DRUI020 // Show-anyway button corner radius is button-shape geometry at the fixed 20 px button height
+#pragma warning disable DRUI020 // too-large button corner radius is button-shape geometry at the fixed 20 px button height
         ctx.FillRoundedRectWithBorder(x, y, width, ButtonHeight + 4f, 3f, tokens.SurfaceRaised, tokens.Border, 1f);
 #pragma warning restore DRUI020
         ctx.DrawText(
@@ -574,7 +653,7 @@ public sealed class DiffView : Control
             tokens.FontFamily,
             fontSize,
             0,
-            tokens.Foreground,
+            busy ? tokens.ForegroundMuted : tokens.Foreground,
             x,
             y,
             width,
@@ -582,7 +661,53 @@ public sealed class DiffView : Control
             hAlign: 1,
             vAlign: 1
         );
-        _showAnyway = (x, y, width, ButtonHeight + 4f);
+        _tooLargeButton = (x, y, width, ButtonHeight + 4f);
+    }
+
+    private void ClickTooLargeButton()
+    {
+        if (_tooLargeAction == DiffTooLargeAction.ShowAnyway)
+        {
+            ShowFullDiffRequested?.Invoke(this, EventArgs.Empty);
+            return;
+        }
+        if (_open is not null || _openExternally is not { } handler)
+            return;
+        _open = new CancellationTokenSource();
+        Invalidate();
+        _ = RunOpenAsync(handler, _open);
+    }
+
+    // The button belongs to the newest open: an older one that ignored its cancellation ends without a trace.
+    private async Task RunOpenAsync(Func<CancellationToken, Task> handler, CancellationTokenSource open)
+    {
+        try
+        {
+            await handler(open.Token);
+        }
+        catch (Exception)
+        {
+            // The handler reports its own failure.
+        }
+        if (!ReferenceEquals(_open, open))
+            return;
+        _open = null;
+        Invalidate();
+    }
+
+    // Cleared before the cancel, which can run the handler's continuation here. The source is not disposed: the handler may
+    // still hold its token.
+    private void CancelOpen()
+    {
+        var open = _open;
+        _open = null;
+        open?.Cancel();
+    }
+
+    protected override void OnDisposing()
+    {
+        CancelOpen();
+        base.OnDisposing();
     }
 
     protected internal override void OnMouseDown(MouseButton button, int x, int y)
@@ -590,9 +715,9 @@ public sealed class DiffView : Control
         base.OnMouseDown(button, x, y);
         if (button != MouseButton.Left)
             return;
-        if (_showAnyway is { } show && Inside(x, y, show.X, show.Y, show.Width, show.Height))
+        if (_tooLargeButton is { } target && Inside(x, y, target.X, target.Y, target.Width, target.Height))
         {
-            ShowFullDiffRequested?.Invoke(this, EventArgs.Empty);
+            ClickTooLargeButton();
             return;
         }
         foreach (var (hunk, action, bx, by, width) in _buttons)
@@ -723,6 +848,14 @@ public sealed class DiffView : Control
 
     internal void MouseDownForTest(MouseButton button, int x, int y) => OnMouseDown(button, x, y);
 
+    // Clicks the button where the last paint placed it.
+    internal void ClickTooLargeButtonForTest()
+    {
+        var (x, y, width, height) = _tooLargeButton
+            ?? throw new InvalidOperationException("The last paint placed no too-large button.");
+        OnMouseDown(MouseButton.Left, (int)(x + width / 2f), (int)(y + height / 2f));
+    }
+
     internal void MouseMoveForTest(int x, int y) => OnMouseMove(x, y);
 
     internal void MouseUpForTest(MouseButton button, int x, int y) => OnMouseUp(button, x, y);
@@ -740,7 +873,7 @@ public sealed class DiffView : Control
                 : new DiffLayoutResult([], 3, 0);
         _offset = DiffLayout.ClampOffset(_offset, ContentHeight, ViewportHeight);
         _buttons.Clear();
-        _showAnyway = null;
+        _tooLargeButton = null;
         RequestHostLayout();
         Invalidate();
     }
