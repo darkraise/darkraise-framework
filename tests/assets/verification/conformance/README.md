@@ -597,6 +597,10 @@ of `avif_tools.json` (its header lists each kernel's input and output fields), a
 `entenc` drives the range encoder through `aom_writer`; its `cdfs` are the CDFs after the last operation.
 `obu-header` is the sequence header OBU libaom writes after one all-intra frame, over depths, layouts, ranges, CICP
 values (sRGB identity included), still and sequence headers, speeds 6 and 9 and sizes up to level 6.0.
+Every kernel that encodes runs libaom with deltaq-mode=0 and enable-cdef=1, as the encoder codes, unless it turns
+the loop filters off. `cdef` runs `av1_cdef_filter_fb` on seeded windows; `cdef-search` encodes each frame twice,
+CDEF off then on, and keeps the first decode (the deblocked frame the search reads), the skip map, libaom's CDEF
+parameters and unit indices, and a hash of the second decode.
 
 The encoder's default CDFs (`Codecs/Avif/Av1/Entropy/DefaultCdfs.cs`) are generated from the same build by
 `python3 tools/conformance/av1_cdf_tables.py`, which prints the digest `RangeEncoderTests` holds; `--digest` prints it

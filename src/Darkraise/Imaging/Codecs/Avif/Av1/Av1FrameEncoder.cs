@@ -27,8 +27,9 @@ internal sealed record Av1EncodedFrame(byte[] SequenceHeaderObu, byte[] FrameObu
 // transform, unless a test seam forces or draws other modes, CfL alphas, transform depths, luma transform types or
 // skip. ModeInfoWriter codes the mode info. Each plane block is predicted and coded one
 // transform block at a time in raster order through the ported intra predictors and CfL, quantised by quantize_b at
-// the base qindex, with no loop filter, at 8, 10 or 12 bits; base qindex 0 codes a lossless frame, whose blocks take
-// 4x4 Walsh-Hadamard transforms. The reconstruction is the decoder's (dequantise, inverse transform, add, clip).
+// the base qindex, at 8, 10 or 12 bits, then deblocked and CDEF-filtered; base qindex 0 codes a lossless frame, whose
+// blocks take 4x4 Walsh-Hadamard transforms and no loop filter. The reconstruction is the decoder's (dequantise,
+// inverse transform, add, clip, then the loop filters).
 internal sealed partial class Av1FrameEncoder
 {
     private const int SuperblockMi = 16;
@@ -58,6 +59,10 @@ internal sealed partial class Av1FrameEncoder
     private readonly BlockSize _target;
     private readonly int _targetDepth;
     private readonly TxType? _forcedTxType;
+
+    // Whether the CDEF strengths come from speed 6's search, so that the range encoder records the tile and its
+    // CDEF indices are coded after the search (every other lossy frame takes the from-Q pick, whose cdef_bits is 0).
+    private readonly bool _cdefSearch;
 
     // The search mode (speed 6 or 9 with no test seam): its speed features, the variance partition's block sizes by 4x4
     // unit (0 where none was chosen, else the size plus 1), and each block's transform blocks held until its skip flag is known.
@@ -98,7 +103,10 @@ internal sealed partial class Av1FrameEncoder
         _frameArea = source.Y.Width * source.Y.Height;
         _rdMult = Av1Math.RdMult(Quantizer.DcStep(settings.BaseQIndex, settings.BitDepth), settings.BitDepth);
         _blockRdMult = _rdMult;
-        _modeInfo = new ModeInfoWriter(_writer, _fc, _miRows, _miCols, source.Layout, _lossless, cdefBits: 0);
+        _cdefSearch = !_lossless && Av1SequenceHeader.EnableCdef(settings) && settings.Speed == 6 && Searches(settings);
+        if (_cdefSearch)
+            _writer.StartRecording();
+        _modeInfo = new ModeInfoWriter(_writer, _fc, _miRows, _miCols, source.Layout, _lossless, _cdefSearch);
         _cfl = _planes > 1 ? new ChromaFromLuma(_subX, _subY) : null;
         (_target, _targetDepth, _forcedTxType) = Target(settings);
         if (!_lossless)
@@ -127,7 +135,8 @@ internal sealed partial class Av1FrameEncoder
     }
 
     // Codes source as one shown key frame. The encoder runs on the calling thread and checks the token once per
-    // superblock, then once per superblock row while deblocking.
+    // superblock, once per superblock row while deblocking and CDEF-filtering, and before each strength of the CDEF
+    // search.
     internal static Av1EncodedFrame Encode(Av1Picture source, Av1EncodeSettings settings, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(source);
@@ -137,13 +146,15 @@ internal sealed partial class Av1FrameEncoder
         var size = new SizeI(source.Y.Width, source.Y.Height);
         byte[] sequenceHeader = Av1SequenceHeader.Write(settings, size);
         var encoder = new Av1FrameEncoder(source, settings, cancellationToken);
-        byte[] tile = encoder.EncodeTile();
+        encoder.EncodeTile();
         LoopFilterLevels loopFilter =
             settings.BaseQIndex == 0 || settings.LoopFilterOff
                 ? default
                 : DeblockSearch.Pick(settings.BaseQIndex, settings.BitDepth);
         encoder.Deblock(source, loopFilter);
-        byte[] frame = FrameHeaderWriter.WriteFrameObu(settings, size, settings.BaseQIndex, loopFilter, tile);
+        CdefParams? cdef = encoder.Cdef();
+        byte[] tile = encoder.FinishTile(cdef);
+        byte[] frame = FrameHeaderWriter.WriteFrameObu(settings, size, settings.BaseQIndex, loopFilter, cdef, tile);
         return new Av1EncodedFrame(sequenceHeader, frame, encoder.Reconstruction(source));
     }
 
@@ -317,6 +328,50 @@ internal sealed partial class Av1FrameEncoder
         Filters.Deblock.Apply(_reconstruction, widths, heights, _deblockGrid, loopFilter, _subX, _subY, _cancellationToken);
     }
 
+    // av1_cdef_search and av1_cdef_frame: the frame's CDEF parameters, applied to the deblocked reconstruction; null
+    // where the frame codes none (lossless, or CDEF off).
+    private CdefParams? Cdef()
+    {
+        if (_lossless || !Av1SequenceHeader.EnableCdef(_settings))
+            return null;
+        int units = ((_miRows + SuperblockMi - 1) / SuperblockMi) * ((_miCols + SuperblockMi - 1) / SuperblockMi);
+        CdefParams cdef = _cdefSearch
+            ? CdefSearch.Search(
+                _source,
+                _reconstruction,
+                _subX,
+                _subY,
+                _modeInfo.IsSkip,
+                _miRows,
+                _miCols,
+                _settings.BitDepth,
+                _settings.BaseQIndex,
+                _rdMult,
+                _cancellationToken
+            )
+            : CdefSearch.FromQ(_settings.BaseQIndex, _settings.BitDepth, units);
+        Filters.Cdef.Apply(
+            _reconstruction,
+            _subX,
+            _subY,
+            cdef,
+            _modeInfo.IsSkip,
+            _miRows,
+            _miCols,
+            _settings.BitDepth,
+            _cancellationToken
+        );
+        return cdef;
+    }
+
+    // The tile's bytes: a recorded tile is replayed with each unit's CDEF index at cdef_bits.
+    private byte[] FinishTile(CdefParams? cdef)
+    {
+        if (_cdefSearch)
+            _writer.Replay(unit => ((uint)cdef!.Units[unit], cdef.Bits));
+        return _writer.Finish();
+    }
+
     private Av1Picture Reconstruction(Av1Picture source)
     {
         Av1Plane Crop(int p, Av1Plane like)
@@ -337,7 +392,7 @@ internal sealed partial class Av1FrameEncoder
             : new Av1Picture(Crop(0, source.Y), Crop(1, source.U!), Crop(2, source.V!), source.Layout);
     }
 
-    private byte[] EncodeTile()
+    private void EncodeTile()
     {
         int superblock = 0;
         for (int sbRow = 0; sbRow < _miRows; sbRow += SuperblockMi)
@@ -383,8 +438,6 @@ internal sealed partial class Av1FrameEncoder
                 Partition(sbRow, sbCol, BlockSize.Block64x64);
             }
         }
-
-        return _writer.Finish();
     }
 
     // write_modes_sb: the partition toward the target block (PARTITION_SPLIT where the block lies partly outside the

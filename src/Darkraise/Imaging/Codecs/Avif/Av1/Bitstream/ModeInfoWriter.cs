@@ -11,8 +11,7 @@ using Darkraise.IO;
 
 namespace Darkraise.Imaging.Codecs.Avif.Av1.Bitstream;
 
-// MB_MODE_INFO's fields of an intra block in a key frame. TxSize is the luma transform (TX_4X4 in a lossless frame);
-// CdefStrength is the strength of the 64x64 CDEF unit the block lies in, which every block of the unit carries.
+// MB_MODE_INFO's fields of an intra block in a key frame. TxSize is the luma transform (TX_4X4 in a lossless frame).
 internal struct BlockModeInfo
 {
     internal BlockSize Size;
@@ -25,7 +24,6 @@ internal struct BlockModeInfo
     internal int CflAlphaSigns;
     internal FilterIntraMode? Filter;
     internal TxSize TxSize;
-    internal int CdefStrength;
 }
 
 // The mode info of one tile of a key frame (write_partition, write_mb_modes_kf and write_selected_tx_size) with the
@@ -53,7 +51,8 @@ internal sealed class ModeInfoWriter
     private readonly int _subX;
     private readonly int _subY;
     private readonly bool _lossless;
-    private readonly int _cdefBits;
+    private readonly bool _deferredCdef;
+    private readonly int _units;
     private readonly Cell[] _grid;
     private readonly byte[] _abovePartition;
     private readonly byte[] _leftPartition = new byte[SuperblockMi];
@@ -68,10 +67,11 @@ internal sealed class ModeInfoWriter
         internal PredictionMode Mode;
         internal UvPredictionMode UvMode;
         internal bool Skip;
-        internal int CdefStrength;
     }
 
-    // cdefBits is cdef_bits of the frame header (0 while CDEF is off).
+    // deferredCdef: each 64x64 unit's CDEF index is a marker of the range encoder (its unit in raster order), which
+    // the encoder replays once the search has picked cdef_bits and the indices; otherwise cdef_bits is 0 and no index
+    // is coded.
     internal ModeInfoWriter(
         RangeEncoder writer,
         FrameContext fc,
@@ -79,7 +79,7 @@ internal sealed class ModeInfoWriter
         int miCols,
         Av1ChromaLayout layout,
         bool lossless,
-        int cdefBits
+        bool deferredCdef
     )
     {
         _writer = writer;
@@ -89,13 +89,17 @@ internal sealed class ModeInfoWriter
         _monochrome = layout == Av1ChromaLayout.Mono;
         (_subX, _subY) = Av1SequenceHeader.Subsampling(layout);
         _lossless = lossless;
-        _cdefBits = cdefBits;
+        _deferredCdef = deferredCdef;
+        _units = (miCols + SuperblockMi - 1) / SuperblockMi;
         int alignedCols = (miCols + SuperblockMi - 1) & ~(SuperblockMi - 1);
         _grid = AllocationHook.Allocate<Cell>((long)miRows * miCols);
         _abovePartition = AllocationHook.Allocate<byte>(alignedCols);
         _aboveTxfm = AllocationHook.Allocate<byte>(alignedCols);
         _aboveTxfm.AsSpan().Fill(LargestTxSide);
     }
+
+    // skip_txfm of the block covering the 4x4 unit at (r, c).
+    internal bool IsSkip(int r, int c) => _grid[r * _miCols + c].Skip;
 
     // av1_zero_left_context, at the start of each superblock row.
     internal void StartSuperblockRow()
@@ -249,7 +253,6 @@ internal sealed class ModeInfoWriter
             Mode = mi.YMode,
             UvMode = mi.UvMode,
             Skip = mi.Skip,
-            CdefStrength = mi.CdefStrength,
         };
         for (int y = r; y < Math.Min(r + bh, _miRows); y++)
             _grid.AsSpan(y * _miCols + c, Math.Min(bw, _miCols - c)).Fill(cell);
@@ -513,8 +516,8 @@ internal sealed class ModeInfoWriter
             _cdefTransmitted = false;
         if (_cdefTransmitted || skip)
             return;
-        int strength = _grid[(r & ~(SuperblockMi - 1)) * _miCols + (c & ~(SuperblockMi - 1))].CdefStrength;
-        _writer.WriteLiteral((uint)strength, _cdefBits);
+        if (_deferredCdef)
+            _writer.WriteMarker((r / SuperblockMi) * _units + c / SuperblockMi);
         _cdefTransmitted = true;
     }
 

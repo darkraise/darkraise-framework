@@ -17,9 +17,9 @@ internal static class Av1SequenceHeader
     // enable_intra_edge_filter, which the intra predictors read.
     internal const bool EnableIntraEdgeFilter = true;
 
-    // All-intra mode turns CDEF off by default (av1_cx_iface.c), and its speed features from speed 5 disable both
-    // loop restoration filters, which clears enable_restoration.
-    internal const bool EnableCdef = false;
+    // The encoder runs libaom with enable-cdef=1 (all-intra mode's default is 0), unless a test seam turns CDEF off.
+    // Its speed features from speed 5 disable both loop restoration filters, which clears enable_restoration.
+    internal static bool EnableCdef(Av1EncodeSettings settings) => !settings.LoopFilterOff && !settings.CdefOff;
 
     internal const bool EnableRestoration = false;
 
@@ -53,7 +53,7 @@ internal static class Av1SequenceHeader
                 w.WriteBit(false); // seq_tier[0]: Main
         }
 
-        WriteFrameSizeAndTools(w, size, reduced);
+        WriteFrameSizeAndTools(w, size, reduced, EnableCdef(settings));
         WriteColorConfig(w, settings, profile);
         w.WriteBit(false); // film_grain_params_present
         w.AddTrailingBits();
@@ -108,7 +108,7 @@ internal static class Av1SequenceHeader
     }
 
     // write_sequence_header: frame size fields, then the tool flags.
-    private static void WriteFrameSizeAndTools(BitWriter w, SizeI size, bool reduced)
+    private static void WriteFrameSizeAndTools(BitWriter w, SizeI size, bool reduced, bool enableCdef)
     {
         int widthBits = size.Width > 1 ? BitOperations.Log2((uint)(size.Width - 1)) + 1 : 1;
         int heightBits = size.Height > 1 ? BitOperations.Log2((uint)(size.Height - 1)) + 1 : 1;
@@ -137,7 +137,7 @@ internal static class Av1SequenceHeader
         }
 
         w.WriteBit(false); // enable_superres
-        w.WriteBit(EnableCdef);
+        w.WriteBit(enableCdef);
         w.WriteBit(EnableRestoration);
     }
 

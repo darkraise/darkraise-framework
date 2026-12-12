@@ -259,5 +259,12 @@
   {"id": "deblock-s6-photo-420-136x100", "width": 136, "height": 100, "layout": "420", "qindex": 200, "speed": 6, "content": "photo"},
   {"id": "deblock-s6-graphic-444-72x90", "width": 72, "height": 90, "layout": "444", "qindex": 250, "speed": 6, "content": "graphic"},
   {"id": "deblock-s9-photo-420-144x80", "width": 144, "height": 80, "layout": "420", "qindex": 230, "speed": 9, "content": "photo"},
-  {"id": "deblock-s9-graphic-mono-192x48", "width": 192, "height": 48, "layout": "mono", "qindex": 180, "speed": 9, "content": "graphic"}
+  {"id": "deblock-s9-graphic-mono-192x48", "width": 192, "height": 48, "layout": "mono", "qindex": 180, "speed": 9, "content": "graphic"},
+  {"id": "cdef-s6-photo-420-200x136", "width": 200, "height": 136, "layout": "420", "qindex": 120, "speed": 6, "content": "photo"},
+  {"id": "cdef-s6-graphic-422-136x100", "width": 136, "height": 100, "layout": "422", "qindex": 180, "speed": 6, "content": "graphic"},
+  {"id": "cdef-s6-photo-mono-130x70", "width": 130, "height": 70, "layout": "mono", "qindex": 60, "speed": 6, "content": "photo"},
+  {"id": "cdef-s6-photo-444-10bit-96x72", "width": 96, "height": 72, "layout": "444", "qindex": 150, "speed": 6, "content": "photo", "depth": 10},
+  {"id": "cdef-s6-graphic-420-12bit-128x64", "width": 128, "height": 64, "layout": "420", "qindex": 220, "speed": 6, "content": "graphic", "depth": 12},
+  {"id": "cdef-s9-photo-420-160x96", "width": 160, "height": 96, "layout": "420", "qindex": 200, "speed": 9, "content": "photo"},
+  {"id": "cdef-s9-graphic-444-10bit-96x64", "width": 96, "height": 64, "layout": "444", "qindex": 100, "speed": 9, "content": "graphic", "depth": 10}
 ]

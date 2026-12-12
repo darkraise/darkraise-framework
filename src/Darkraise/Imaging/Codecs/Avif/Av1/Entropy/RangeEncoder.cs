@@ -4,6 +4,8 @@
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
 // and public NuGet distribution.
 
+using Darkraise.IO;
+
 namespace Darkraise.Imaging.Codecs.Avif.Av1.Entropy;
 
 // libaom's od_ec_enc behind its aom_writer: a range encoder whose low end is a 64-bit window, flushed in whole bytes
@@ -27,6 +29,15 @@ internal sealed class RangeEncoder
 
     private bool _finished;
 
+    // While recording, the coding operations kept in order (in chunks of RecordChunk) instead of coded.
+    private const int RecordChunk = 4096;
+    private const int OperationShift = 62;
+    private const ulong SymbolOperation = 0;
+    private const ulong BoolOperation = 1;
+    private const ulong MarkerOperation = 2;
+    private List<ulong[]>? _recorded;
+    private int _recordedCount;
+
     // aom_writer.allow_update_cdf: WriteSymbol adapts the CDF after coding the symbol.
     internal bool AllowUpdateCdf { get; init; } = true;
 
@@ -41,6 +52,12 @@ internal sealed class RangeEncoder
     // aom_write: probability is the 8-bit chance of a zero, out of 256.
     internal void WriteBool(bool bit, int probability)
     {
+        if (_recorded is not null)
+        {
+            Record((BoolOperation << OperationShift) | (bit ? 0x100UL : 0) | (uint)probability);
+            return;
+        }
+
         uint f = (uint)((0x7FFFFF - (probability << 15) + probability) >> 8);
         uint r = _range;
         uint v = ((r >> 8) * (f >> ProbabilityShift) >> (7 - ProbabilityShift)) + MinimumProbability;
@@ -57,11 +74,70 @@ internal sealed class RangeEncoder
             WriteBool(((value >> bit) & 1) != 0, 128);
     }
 
+    // Starts keeping every operation instead of coding it, so that a marker's value can be decided after the
+    // operations that follow it (write_cdef's index, which the CDEF search picks once the tile is coded). CDFs adapt as
+    // the symbols are recorded.
+    internal void StartRecording()
+    {
+        if (_recordedCount != 0 || _offset != 0 || _count != -9)
+            throw new InvalidOperationException("Recording starts before anything is coded.");
+        _recorded = [];
+    }
+
+    // A literal whose value and width Replay's resolver gives for this marker's value.
+    internal void WriteMarker(int marker)
+    {
+        if (_recorded is null)
+            throw new InvalidOperationException("A marker is written only while recording.");
+        Record((MarkerOperation << OperationShift) | (uint)marker);
+    }
+
+    // Codes the recorded operations in order, each marker as the literal resolve gives for it, and stops recording.
+    internal void Replay(Func<int, (uint Value, int Bits)> resolve)
+    {
+        List<ulong[]> recorded = _recorded ?? throw new InvalidOperationException("Nothing was recorded.");
+        int count = _recordedCount;
+        _recorded = null;
+        _recordedCount = 0;
+        for (int i = 0; i < count; i++)
+        {
+            ulong operation = recorded[i / RecordChunk][i % RecordChunk];
+            switch (operation >> OperationShift)
+            {
+                case SymbolOperation:
+                    EncodeQ15(
+                        (uint)(operation >> 32) & 0xFFFF,
+                        (uint)(operation >> 16) & 0xFFFF,
+                        (int)(operation >> 8) & 0xFF,
+                        (int)operation & 0xFF
+                    );
+                    break;
+                case BoolOperation:
+                    WriteBool((operation & 0x100) != 0, (int)operation & 0xFF);
+                    break;
+                default:
+                    (uint value, int bits) = resolve((int)(uint)operation);
+                    WriteLiteral(value, bits);
+                    break;
+            }
+        }
+    }
+
+    private void Record(ulong operation)
+    {
+        if (_recordedCount % RecordChunk == 0)
+            _recorded!.Add(AllocationHook.Allocate<ulong>(RecordChunk));
+        _recorded![_recordedCount / RecordChunk][_recordedCount % RecordChunk] = operation;
+        _recordedCount++;
+    }
+
     // od_ec_enc_done: the fewest bytes that decode every symbol written, whatever bits follow them.
     internal byte[] Finish()
     {
         if (_finished)
             throw new InvalidOperationException("The range encoder has already finished.");
+        if (_recorded is not null)
+            throw new InvalidOperationException("The recorded operations are replayed before the encoder finishes.");
         _finished = true;
         ulong l = _low;
         int c = _count;
@@ -94,6 +170,12 @@ internal sealed class RangeEncoder
     // od_ec_encode_q15: fl and fh are 32768 minus the cumulative probability before and through the symbol.
     private void EncodeQ15(uint fl, uint fh, int symbol, int count)
     {
+        if (_recorded is not null)
+        {
+            Record(((ulong)fl << 32) | ((ulong)fh << 16) | ((ulong)symbol << 8) | (uint)count);
+            return;
+        }
+
         ulong l = _low;
         uint r = _range;
         int n = count - 1;
