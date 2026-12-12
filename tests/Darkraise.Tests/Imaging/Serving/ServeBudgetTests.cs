@@ -216,16 +216,18 @@ public sealed class ServeBudgetTests
         byte[] row = new byte[width * 4];
         using var sink = new ResamplingSink(new Discard(), target, options);
         var header = new ImageHeader(source, format, 1, null, new RectI(0, 0, width, height));
-        using var meter = new LiveBytesMeter(Budget);
+        long bound = ResamplingSink.MemoryBound(source, target, format, options);
+        // A tick of bound / 32 samples while the sink's buffers are live; the suite's 256 MiB budget ticked every
+        // 8 MiB, coarser than the buffers checked, so whether a sample landed depended on timing.
+        using var meter = new LiveBytesMeter(Math.Max(32L * 4096, bound));
 
         meter.Reset();
         sink.Begin(header);
         for (int y = 0; y < height; y++)
             sink.WriteRows(0, y, 1, row, row.Length);
-        long peak = meter.Peak;
+        long peak = Math.Max(meter.Peak, meter.Current());
 
         Assert.Null(meter.UnknownPool);
-        long bound = ResamplingSink.MemoryBound(source, target, format, options);
         Assert.True(bound >= peak, $"bound {bound} is below the measured {peak}");
         Assert.True(peak > 0, "the meter saw nothing");
     }
@@ -240,15 +242,15 @@ public sealed class ServeBudgetTests
         new Random(5).NextBytes(rows);
         var sink = new ColorConvertingSink(new Discard(), ColorProfile.SRgb);
         var header = new ImageHeader(new SizeI(width, height), PixelFormat.Cmyk8, 1, cmyk, new RectI(0, 0, width, height));
-        using var meter = new LiveBytesMeter(Budget);
+        long bound = ColorConvertingSink.MemoryBound(PixelFormat.Cmyk8, width);
+        using var meter = new LiveBytesMeter(Math.Max(32L * 4096, bound));
 
         meter.Reset();
         sink.Begin(header);
         sink.WriteRows(0, 0, height, rows, width * 4);
-        long peak = meter.Peak;
+        long peak = Math.Max(meter.Peak, meter.Current());
 
         Assert.Null(meter.UnknownPool);
-        long bound = ColorConvertingSink.MemoryBound(PixelFormat.Cmyk8, width);
         Assert.True(bound >= peak, $"bound {bound} is below the measured {peak}");
         Assert.True(peak > 0, "the meter saw nothing");
     }
