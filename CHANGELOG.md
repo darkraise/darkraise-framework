@@ -434,7 +434,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `EpubWriter.AddFile(string, byte[], string)` adds a file under any media type, filed by its known type when the
   media type names one in any ASCII case and written to the manifest as given. `AddFile` with `EpubContentType.Other`
   or `EpubContentType.DtbookNcx`, or with the NCX media type, throws `ArgumentException` (`Other` used to throw
-  `KeyNotFoundException`); `Dtbook`, `Oeb1Document` and `Oeb1Css` are accepted and filed among the other resources.
+  `KeyNotFoundException`), and an undefined `EpubContentType` value throws `ArgumentOutOfRangeException` (it also
+  threw `KeyNotFoundException`); `Dtbook`, `Oeb1Document` and `Oeb1Css` are accepted and filed among the other
+  resources.
 - An EPUB 3 `<meta name="…" content="…"/>` (such as the legacy `cover` and `fixed-layout` metas) is read from its
   `content` attribute, so it names the cover and the layout, and is written back with that attribute; a `property`
   meta keeps its value in the element body.
