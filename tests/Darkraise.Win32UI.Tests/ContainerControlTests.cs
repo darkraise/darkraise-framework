@@ -220,4 +220,120 @@ public class ContainerControlTests
         Assert.Equal(50, pane.Height);
         Assert.Equal(before + 1, host.LayoutCount);
     }
+
+    private sealed class CountingPanel : Panel
+    {
+        public int LayoutCount { get; private set; }
+
+        public override void PerformLayout()
+        {
+            LayoutCount++;
+            base.PerformLayout();
+        }
+    }
+
+    private static Panel Block(int height) =>
+        new()
+        {
+            IsVisualNode = true,
+            Width = 100,
+            Height = height,
+        };
+
+    private static (FakeHost Host, CountingPanel Panel) HostedPanel(int children)
+    {
+        var host = new FakeHost
+        {
+            ClientBounds = new Rectangle(0, 0, 200, 100_000),
+            Layout = new StackLayout(Orientation.Vertical),
+        };
+        var panel = new CountingPanel { IsVisualNode = true, Layout = new StackLayout(Orientation.Vertical) };
+        host.Add(panel);
+        for (var i = 0; i < children; i++)
+            panel.Add(Block(10));
+        return (host, panel);
+    }
+
+    [Fact]
+    public void ReplaceChildren_lays_out_once()
+    {
+        var (host, panel) = HostedPanel(300);
+        var (twinHost, twin) = HostedPanel(300);
+        Assert.Equal(3000, panel.Height);
+        var next = Enumerable.Range(0, 300).Select(_ => Block(20)).ToArray();
+        var (hostBefore, panelBefore) = (host.LayoutCount, panel.LayoutCount);
+        var (twinHostBefore, twinBefore) = (twinHost.LayoutCount, twin.LayoutCount);
+
+        panel.ReplaceChildren(next);
+        twin.Add(Block(20));
+
+        Assert.Equal(next, panel.Children);
+        Assert.Equal(6000, panel.Height);
+        Assert.Equal(1, host.LayoutCount - hostBefore);
+        Assert.Equal(1, twinHost.LayoutCount - twinHostBefore);
+        Assert.Equal(twin.LayoutCount - twinBefore, panel.LayoutCount - panelBefore);
+        Assert.Equal(2, panel.LayoutCount - panelBefore);
+    }
+
+    private sealed class RecordingLayout : ILayoutManager
+    {
+        public List<Control> Removed { get; } = [];
+
+        public Size Measure(IReadOnlyList<Control> children, Size available, Padding padding) => Size.Empty;
+
+        public void Arrange(IReadOnlyList<Control> children, Rectangle bounds, Padding padding) { }
+
+        public void OnChildRemoved(Control child) => Removed.Add(child);
+    }
+
+    [Fact]
+    public void ReplaceChildren_keeps_shared_children()
+    {
+        var layout = new RecordingLayout();
+        var parent = new Panel { IsVisualNode = true, Layout = layout };
+        var (a, b, c) = (new Panel(), new Panel(), new Panel());
+        parent.Add(a);
+        parent.Add(b);
+        parent.Add(c);
+        var nested = new Panel();
+        var d = new Panel();
+        d.Add(nested);
+        Assert.False(d.IsVisualNode);
+
+        // A query over the live children: it must be read before the first of them goes.
+        parent.ReplaceChildren(parent.Children.Where(child => child == c).Append(d).Append(a));
+
+        Assert.Equal([c, d, a], parent.Children);
+        Assert.False(a.IsDisposed);
+        Assert.False(c.IsDisposed);
+        Assert.Same(parent, a.Parent);
+        Assert.Same(parent, c.Parent);
+        Assert.True(b.IsDisposed);
+        Assert.Null(b.Parent);
+        Assert.Equal([b], layout.Removed);
+        Assert.Same(parent, d.Parent);
+        Assert.True(d.IsVisualNode);
+        Assert.True(nested.IsVisualNode);
+        Assert.Same(parent.OwnerWindow, d.OwnerWindow);
+
+        parent.ReplaceChildren([]);
+        Assert.Empty(parent.Children);
+        Assert.All(new[] { a, c, d, nested }, child => Assert.True(child.IsDisposed));
+    }
+
+    [Fact]
+    public void ReplaceChildren_refuses_nulls_and_duplicates()
+    {
+        var parent = new Panel { IsVisualNode = true };
+        var (a, b) = (new Panel(), new Panel());
+        parent.Add(a);
+        parent.Add(b);
+
+        Assert.Throws<ArgumentException>(() => parent.ReplaceChildren([a, null!]));
+        Assert.Throws<ArgumentException>(() => parent.ReplaceChildren([a, a]));
+        Assert.Throws<ArgumentNullException>(() => parent.ReplaceChildren(null!));
+
+        Assert.Equal([a, b], parent.Children);
+        Assert.False(b.IsDisposed);
+    }
 }
