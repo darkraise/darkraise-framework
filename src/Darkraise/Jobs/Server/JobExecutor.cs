@@ -162,8 +162,7 @@ internal sealed class JobExecutor
         }
         catch (OperationCanceledException) when (jobCts.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
         {
-            _logger?.Information($"Job {job.Id} cancelled by request");
-            await MarkCancelled(job, startedAt);
+            await MarkCancelled(job, startedAt, requested: true, logRequest: true);
         }
         catch (Exception ex)
         {
@@ -337,14 +336,19 @@ internal sealed class JobExecutor
     {
         if (jobCts.IsCancellationRequested && !shutdownToken.IsCancellationRequested)
         {
-            await MarkCancelled(job, startedAt);
+            await MarkCancelled(job, startedAt, requested: true);
             return;
         }
 
         await MarkSucceeded(job, startedAt);
     }
 
-    private async Task MarkCancelled(JobRecord job, DateTime startedAt)
+    /// <param name="job">The executing job.</param>
+    /// <param name="startedAt">When this execution started.</param>
+    /// <param name="requested">This execution's token was cancelled by a request, so a refusal from a store that holds
+    /// the job deleted is the delete stopping the body, not another party's claim.</param>
+    /// <param name="logRequest">Logs the request once the transition is written.</param>
+    private async Task MarkCancelled(JobRecord job, DateTime startedAt, bool requested = false, bool logRequest = false)
     {
         var now = DateTime.UtcNow;
         var expectedState = job.State;
@@ -352,8 +356,20 @@ internal sealed class JobExecutor
         job.CompletedAt = now;
         job.NextRetryAt = null;
         job.CancellationRequestedAt ??= now;
-        if (!await TryTransitionAsync(job, expectedState))
+        if (!await _storage.UpdateJobAsync(job, expectedState))
+        {
+            if (_logger is null)
+                return;
+            var (stored, readFailure) = await ReadToDescribeAsync(job.Id, CancellationToken.None);
+            if (requested && stored?.State == JobState.Deleted)
+                _logger.Information($"Job {job.Id} stopped after being deleted");
+            else
+                _logger.Warning(Describe(RefusedMessage(job), stored, readFailure));
             return;
+        }
+
+        if (logRequest)
+            _logger?.Information($"Job {job.Id} cancelled by request");
 
         await _storage.AddHistoryEntryAsync(
             job.Id,
@@ -469,27 +485,48 @@ internal sealed class JobExecutor
         if (await _storage.UpdateJobAsync(job, expectedState, cancellationToken))
             return true;
 
-        await WarnAsync(
-            job.Id,
-            $"Job {job.Id}: the store refused the transition to {job.State}; another party owns the job.",
-            cancellationToken
-        );
+        await WarnAsync(job.Id, RefusedMessage(job), cancellationToken);
         return false;
     }
+
+    private static string RefusedMessage(JobRecord job) =>
+        $"Job {job.Id}: the store refused the transition to {job.State}; another party owns the job.";
 
     private async Task WarnAsync(string jobId, string message, CancellationToken cancellationToken = default)
     {
         if (_logger is null)
             return;
 
-        var stored = await _storage.GetJobAsync(jobId, cancellationToken);
+        var (stored, readFailure) = await ReadToDescribeAsync(jobId, cancellationToken);
+        _logger.Warning(Describe(message, stored, readFailure));
+    }
+
+    private async Task<(JobRecord? Stored, Exception? Failure)> ReadToDescribeAsync(
+        string jobId,
+        CancellationToken cancellationToken
+    )
+    {
+        try
+        {
+            return (await _storage.GetJobAsync(jobId, cancellationToken), null);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            return (null, ex);
+        }
+    }
+
+    private static string Describe(string message, JobRecord? stored, Exception? readFailure)
+    {
+        if (readFailure is not null)
+            return message + $" Reading the job to describe it failed: {readFailure.Message}";
         // The hint is worded for the file store, whose directory a server older than the claim change can share.
         // The database store keeps claims too and every claim of it writes one, so there this state means a record
         // that was stored as Processing without being claimed.
         if (stored is { State: JobState.Processing, ClaimId: null })
-            message +=
-                " The stored record is Processing with no claim: a server older than the claim change is probably writing this directory.";
-        _logger.Warning(message);
+            return message
+                + " The stored record is Processing with no claim: a server older than the claim change is probably writing this directory.";
+        return message;
     }
 
     private async Task TriggerContinuationsAsync(string parentJobId)

@@ -16,6 +16,8 @@ internal sealed class RenewalProbeStorage(IJobStorage inner) : IJobStorage
 
     public Func<JobRecord, DateTime, CancellationToken, Task<bool>>? OnRenew { get; set; }
 
+    public Func<string, Task>? OnGet { get; set; }
+
     public Task RenewalCompleted(int count)
     {
         lock (_gate)
@@ -98,8 +100,13 @@ internal sealed class RenewalProbeStorage(IJobStorage inner) : IJobStorage
     public Task CreateJobAsync(JobRecord job, CancellationToken cancellationToken = default) =>
         Count(inner.CreateJobAsync(job, cancellationToken));
 
-    public Task<JobRecord?> GetJobAsync(string jobId, CancellationToken cancellationToken = default) =>
-        Count(inner.GetJobAsync(jobId, cancellationToken));
+    public async Task<JobRecord?> GetJobAsync(string jobId, CancellationToken cancellationToken = default)
+    {
+        Interlocked.Increment(ref _calls);
+        if (OnGet is { } onGet)
+            await onGet(jobId);
+        return await inner.GetJobAsync(jobId, cancellationToken);
+    }
 
     public Task DeleteJobAsync(string jobId, CancellationToken cancellationToken = default) =>
         Count(inner.DeleteJobAsync(jobId, cancellationToken));
