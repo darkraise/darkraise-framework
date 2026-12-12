@@ -555,6 +555,7 @@ public static class BehaviourSuite
         Test(Behaviour.SqlServer.Executing.Sqlserver_executing_results_by_statement, "sqlserver"),
         Test(Behaviour.SqlServer.Executing.Sqlserver_executing_first_codecs, "sqlserver"),
         Test(Behaviour.SqlServer.Executing.Sqlserver_executing_select_one_from_options_and_string, "sqlserver"),
+        Test(Behaviour.SqlServer.Authenticating.Sqlserver_authenticating_integrated_login, "sqlserver"),
 #endif
     ];
 

@@ -1840,5 +1840,197 @@ class NativeMySqlTests(unittest.TestCase):
             self.assertTrue(pin[key].startswith("https://") and pin[key].endswith(f"mysql-{pin['version']}-winx64.zip"), key)
 
 
+class NativeSqlServerTests(unittest.TestCase):
+    """native-up --provider sqlserver over a fake runner: every command it runs is recorded and answered here."""
+
+    def setUp(self):
+        self.dir = os.path.realpath(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.dir)
+        self.out = os.path.join(self.dir, "s.json")
+        self.directory = self.out + ".sqlserver"
+        self.installer = os.path.join(self.dir, "SQLEXPR_x64_ENU.exe")
+        with open(self.installer, "wb") as f:
+            f.write(b"offline media")
+        self.pins = os.path.join(self.dir, "pins")
+        os.mkdir(self.pins)
+        self.pin({"version": "16.0.1000.6", "url": "https://example.invalid/SQLEXPR_x64_ENU.exe",
+                  "sha256": hashlib.sha256(b"offline media").hexdigest()})
+        self.script = load_script()
+        self.commands = []
+        self.answers = {}
+
+    def pin(self, content):
+        with open(os.path.join(self.pins, "windows-2022-express.json"), "w", encoding="utf-8") as f:
+            json.dump(content, f)
+
+    def run_command(self, command, seconds=60, psql=False):
+        self.commands.append(list(command))
+        name = os.path.basename(command[0]).lower()
+        if command[0] == self.installer:
+            media = next(arg[len("/x:"):] for arg in command if arg.lower().startswith("/x:"))
+            os.makedirs(media)
+            with open(os.path.join(media, "SETUP.EXE"), "w", encoding="utf-8") as f:
+                f.write("setup")
+            return 0, "", ""
+        if name == "setup.exe":
+            action = next(arg for arg in command if arg.startswith("/ACTION="))
+            return self.answers.get(action, (0, "", ""))
+        if name == "sc":
+            return self.answers.get("sc", (1060, "The specified service does not exist as an installed service.\n", ""))
+        if name == "sqlcmd" and "ProductVersion" in command[-1]:
+            return self.answers.get("version", (0, "16.0.1000.6\n", ""))
+        return 0, "", ""
+
+    def main(self, *args):
+        stdout, stderr = io.StringIO(), io.StringIO()
+        environment = {"USERDOMAIN": "RUNNERHOST", "USERNAME": "runneradmin"}
+        with mock.patch.dict(os.environ, environment), mock.patch("signal.signal"), \
+                mock.patch.object(self.script, "SQLSERVER_FILES", self.pins), \
+                mock.patch.object(self.script, "_native_capture", self.run_command), \
+                mock.patch.object(self.script, "_sqlcmd", lambda: "sqlcmd"), \
+                contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+            code = self.script.main(list(args))
+        return code, stdout.getvalue(), stderr.getvalue()
+
+    def native_up(self):
+        return self.main("native-up", "--provider", "sqlserver", "--installer", self.installer, "--out", self.out)
+
+    def named(self, name):
+        return [command for command in self.commands if os.path.basename(command[0]).lower() == name]
+
+    def test_express_entry(self):
+        with open(self.out, "w", encoding="utf-8") as f:
+            json.dump([NATIVE_POSTGRES_ENTRY], f)
+
+        code, output, errors = self.native_up()
+
+        self.assertEqual(code, 0, errors)
+        with open(self.out, encoding="utf-8") as f:
+            servers = json.load(f)
+        self.assertEqual(servers[0], NATIVE_POSTGRES_ENTRY)
+        self.assertEqual(servers[1], {
+            "id": "sqlserver-express", "provider": "sqlserver", "version": "2022", "host": "127.0.0.1", "port": 1433,
+            "user": "darkraise", "password": "Darkraise_test_1", "database": "darkraise_test", "integrated": True,
+            "account": "RUNNERHOST\\runneradmin", "roles": self.script.SQLSERVER_ROLES})
+        self.assertIn("admin", servers[1]["roles"])
+        self.assertNotIn("ca", servers[1])
+        lines = output.splitlines()
+        self.assertEqual(lines[0], self.out)
+        self.assertRegex(lines[1], r"^sqlserver-express 127\.0\.0\.1:1433 version 16\.0\.1000\.6 started in \d+\.\d s$")
+
+        extract = self.commands[1]
+        self.assertEqual(extract[0], self.installer)
+        self.assertIn("/q", extract)
+        (install,) = self.named("setup.exe")
+        for argument in ("/Q", "/IACCEPTSQLSERVERLICENSETERMS", "/ACTION=Install", "/FEATURES=SQLEngine",
+                         "/INSTANCENAME=SQLEXPRESS", "/SECURITYMODE=SQL", "/TCPENABLED=1",
+                         "/SQLSYSADMINACCOUNTS=RUNNERHOST\\runneradmin"):
+            self.assertIn(argument, install)
+        (sapwd,) = [arg[len("/SAPWD="):] for arg in install if arg.startswith("/SAPWD=")]
+        self.assertGreaterEqual(len(sapwd), 16)
+        with open(os.path.join(self.directory, "sa-password.txt"), encoding="utf-8") as f:
+            self.assertEqual(f.read(), sapwd)
+        self.assertNotIn(sapwd, output + errors)
+
+        port = [command for command in self.named("reg") if "TcpPort" in command]
+        self.assertEqual(len(port), 1)
+        self.assertIn("HKLM\\SOFTWARE\\Microsoft\\Microsoft SQL Server\\MSSQL16.SQLEXPRESS\\MSSQLServer\\SuperSocketNetLib\\Tcp\\IPAll",
+                      port[0])
+        self.assertEqual(port[0][port[0].index("/d") + 1], "1433")
+        self.assertTrue([command for command in self.named("reg") if "TcpDynamicPorts" in command])
+        self.assertEqual([command[1:] for command in self.named("net")],
+                         [["stop", "MSSQL$SQLEXPRESS"], ["start", "MSSQL$SQLEXPRESS"]])
+        sqlcmd = self.named("sqlcmd")
+        for command in sqlcmd:
+            self.assertIn("-E", command)
+            self.assertIn("tcp:127.0.0.1,1433", command)
+            self.assertNotIn("-P", command)
+        setup_sql = next(command[-1] for command in sqlcmd if "create login" in command[-1])
+        self.assertIn("ALLOW_SNAPSHOT_ISOLATION ON", setup_sql)
+        self.assertIn("GRANT ALTER SETTINGS TO darkraise_admin", setup_sql)
+        self.assertIn("GRANT VIEW SERVER STATE TO darkraise_admin", setup_sql)
+        self.assertEqual(setup_sql, self.script._sqlserver_setup(self.script._sqlserver_service()))
+
+        code, output, errors = self.main("connection", "--out", self.out, "sqlserver-express")
+        self.assertEqual(code, 0, errors)
+        self.assertIn("Data Source=127.0.0.1,1433;", output)
+        self.assertIn("TrustServerCertificate=true", output)
+        self.assertNotIn("Root Certificate", output)
+
+        self.commands.clear()
+        code, _, errors = self.main("native-down", "--out", self.out)
+
+        self.assertEqual(code, 0, errors)
+        (uninstall,) = self.named("setup.exe")
+        for argument in ("/Q", "/ACTION=Uninstall", "/FEATURES=SQLEngine", "/INSTANCENAME=SQLEXPRESS"):
+            self.assertIn(argument, uninstall)
+        for path in (self.out, self.directory):
+            self.assertFalse(os.path.exists(path), path)
+
+    def test_media_whose_hash_differs_is_refused(self):
+        self.pin({"version": "16.0.1000.6", "url": "u", "sha256": "0" * 64})
+
+        code, _, errors = self.native_up()
+
+        self.assertEqual(code, 1)
+        self.assertIn(f"servers: {self.installer} has SHA-256", errors)
+        self.assertIn("windows-2022-express.json pins " + "0" * 64, errors)
+        self.assertEqual(self.commands, [])
+        for path in (self.out, self.directory):
+            self.assertFalse(os.path.exists(path), path)
+
+    def test_an_installed_instance_or_a_missing_option_is_refused(self):
+        code, _, errors = self.main("native-up", "--provider", "sqlserver", "--out", self.out)
+        self.assertEqual(code, 1)
+        self.assertIn("servers: native-up --provider sqlserver needs --installer", errors)
+
+        self.answers["sc"] = (0, "SERVICE_NAME: MSSQL$SQLEXPRESS\n", "")
+        code, _, errors = self.native_up()
+        self.assertEqual(code, 1)
+        self.assertIn("servers: the service MSSQL$SQLEXPRESS is already installed; native-up installs only its own", errors)
+        self.assertEqual(self.named("setup.exe"), [])
+        self.assertFalse(os.path.exists(self.directory))
+
+    def test_a_failed_setup_is_uninstalled_and_removed(self):
+        self.answers["/ACTION=Install"] = (2061893607, "", "")
+
+        code, output, errors = self.native_up()
+
+        self.assertEqual(code, 1)
+        self.assertIn("servers: SQL Server setup failed (exit 2061893607)", errors)
+        self.assertEqual([next(arg for arg in command if arg.startswith("/ACTION=")) for command in self.named("setup.exe")],
+                         ["/ACTION=Install", "/ACTION=Uninstall"])
+        for path in (self.out, self.directory):
+            self.assertFalse(os.path.exists(path), path)
+
+    def test_a_wrong_server_version_fails(self):
+        self.answers["version"] = (0, "16.0.4135.4\n", "")
+
+        code, _, errors = self.native_up()
+
+        self.assertEqual(code, 1)
+        self.assertIn("servers: sqlserver-express reports version 16.0.4135.4, expected 16.0.1000.6", errors)
+        self.assertFalse(os.path.exists(self.directory))
+
+    def test_native_down_keeps_the_directory_when_the_uninstall_fails(self):
+        self.assertEqual(self.native_up()[0], 0)
+        self.answers["/ACTION=Uninstall"] = (1, "", "")
+
+        code, _, errors = self.main("native-down", "--out", self.out)
+
+        self.assertEqual(code, 1)
+        self.assertIn(f"servers: SQL Server uninstall failed (exit 1); kept {self.directory}", errors)
+        self.assertTrue(os.path.exists(self.directory))
+
+    def test_the_pin_names_the_offline_media(self):
+        with open(os.path.join(TOOLS, "data", "sqlserver", "windows-2022-express.json"), encoding="utf-8") as f:
+            pin = json.load(f)
+        self.assertEqual(set(pin), {"version", "url", "sha256"})
+        self.assertRegex(pin["sha256"], r"^[0-9a-f]{64}$")
+        self.assertRegex(pin["version"], r"^16\.0\.\d+\.\d+$")
+        self.assertTrue(pin["url"].startswith("https://download.microsoft.com/"))
+        self.assertTrue(pin["url"].endswith("/SQLEXPR_x64_ENU.exe"))
+
+
 if __name__ == "__main__":
     unittest.main()
