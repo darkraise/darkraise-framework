@@ -363,6 +363,7 @@ internal sealed class SqlServerConnection : DatabaseConnection
         ArgumentNullException.ThrowIfNull(sql);
         CheckReady();
         _transaction?.State.Check();
+        cancellationToken.ThrowIfCancellationRequested();
         BatchWrap? wrap = InTransaction ? null : await BatchWrap.BeginAsync(this, cancellationToken).ConfigureAwait(false);
         try
         {
@@ -453,6 +454,7 @@ internal sealed class SqlServerConnection : DatabaseConnection
 
         CheckReady();
         _transaction?.State.Check();
+        cancellationToken.ThrowIfCancellationRequested();
         for (int i = 0; i < statements.Count; i++)
         {
             RequestWriter.CheckParameters(statements[i].Parameters);
