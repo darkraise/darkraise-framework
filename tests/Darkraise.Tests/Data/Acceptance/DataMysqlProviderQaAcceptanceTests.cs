@@ -3965,6 +3965,7 @@ public sealed class QaGuardTests
             Path.Combine(data, "Providers", "MySql"),
             Path.Combine(data, "Drivers", "Postgres"),
             Path.Combine(data, "Drivers", "MySql"),
+            Path.Combine(data, "Drivers", "SqlServer"),
         ];
         string[] providerFiles =
         [
