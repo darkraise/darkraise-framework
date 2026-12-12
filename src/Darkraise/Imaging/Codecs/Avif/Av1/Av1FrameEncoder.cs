@@ -9,6 +9,7 @@ using Darkraise.Imaging.Codecs.Avif.Av1.Coefficients;
 using Darkraise.Imaging.Codecs.Avif.Av1.Entropy;
 using Darkraise.Imaging.Codecs.Avif.Av1.Intra;
 using Darkraise.Imaging.Codecs.Avif.Av1.Quant;
+using Darkraise.Imaging.Codecs.Avif.Av1.Rd;
 using Darkraise.Imaging.Codecs.Avif.Av1.Transform;
 using Darkraise.Imaging.Primitives;
 using Darkraise.IO;
@@ -42,6 +43,9 @@ internal sealed class Av1FrameEncoder
     private readonly byte[][] _aboveEntropy;
     private readonly byte[][] _leftEntropy;
     private readonly FrameContext _fc;
+    private readonly ModeCosts _modeCosts;
+    private readonly CoefficientCosts _coefficientCosts;
+    private readonly int _rdMult;
     private readonly RangeEncoder _writer = new();
     private readonly ModeInfoWriter _modeInfo;
     private readonly ChromaFromLuma? _cfl;
@@ -60,6 +64,9 @@ internal sealed class Av1FrameEncoder
         _lossless = settings.BaseQIndex == 0;
         _quantizer = Quantizer.For(settings.BaseQIndex, settings.BitDepth);
         _fc = DefaultCdfs.Create(settings.BaseQIndex);
+        _modeCosts = CostTables.FillModeRates(_fc);
+        _coefficientCosts = CostTables.FillCoeffCosts(_fc);
+        _rdMult = Av1Math.RdMult(Quantizer.DcStep(settings.BaseQIndex, settings.BitDepth), settings.BitDepth);
         _modeInfo = new ModeInfoWriter(_writer, _fc, _miRows, _miCols, source.Layout, _lossless, cdefBits: 0);
         _cfl = _planes > 1 ? new ChromaFromLuma(_subX, _subY) : null;
         (_target, _targetDepth, _forcedTxType) = Target(settings);
@@ -588,12 +595,32 @@ internal sealed class Av1FrameEncoder
             ForwardTransform.Apply(residual, w, coeffs, txSize, txType, _settings.BitDepth);
         Span<int> qcoeffs = stackalloc int[area];
         Span<int> dqcoeffs = stackalloc int[area];
-        int eob = _quantizer.Quantize(coeffs, qcoeffs, dqcoeffs, txSize, txType, QuantizerKind.B);
-
         int sy = plane == 0 ? 0 : _subY;
         Span<byte> above = _aboveEntropy[plane].AsSpan(x >> 2, w >> 2);
         Span<byte> left = _leftEntropy[plane].AsSpan((y >> 2) & ((SuperblockMi >> sy) - 1), h >> 2);
         (int skipContext, int dcSignContext) = CoefficientWriter.Contexts(plane, txSize, t.BlockLargerThanTx, above, left);
+        // The output run's trellis (optimize_coefficients at its speed-0 default, none in a lossless frame) on the
+        // frame's initial CDF costs.
+        int eob = IntraEncode.Quantize(
+            coeffs,
+            qcoeffs,
+            dqcoeffs,
+            txSize,
+            txType,
+            _quantizer,
+            !_lossless,
+            _coefficientCosts.For(txSize, plane > 0 ? 1 : 0),
+            skipContext,
+            dcSignContext,
+            Trellis.RdMult(_rdMult, 0, plane, _settings.BitDepth, chromaTrellisRdMult: false),
+            IntraEncode.TxTypeCost(
+                _modeCosts,
+                plane,
+                txSize,
+                filter is FilterIntraMode direction ? FilterIntra.Direction(direction) : mode,
+                txType
+            )
+        );
         var contexts = new EntropyContexts
         {
             Plane = plane,
