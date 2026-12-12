@@ -59,9 +59,18 @@ internal static class ClassEmitter
             .Append(");\n");
         if (model.Registrations.Count > 0)
             text.Append("            owner.SetFixtures(").Append(string.Join(", ", model.Registrations)).Append(");\n");
+        StringBuilder bodies = new();
         for (int i = 0; i < model.Methods.Count; i++)
         {
             var method = model.Methods[i];
+            int count = BatchSize(model, i);
+            if (count >= 4)
+            {
+                AppendBatch(text, bodies, model, i, count);
+                i += count - 1;
+                continue;
+            }
+            AppendBody(bodies, model, method, i);
             if (method.Resources.Count > 0)
                 text.Append("            owner.SetMethodResources(")
                     .Append(string.Join(", ", method.Resources.Select(Literals.String)))
@@ -71,11 +80,78 @@ internal static class ClassEmitter
                 text.Append("            owner.SetMethodResources();\n");
         }
         text.Append("        }\n");
-        for (int i = 0; i < model.Methods.Count; i++)
-            AppendBody(text, model, model.Methods[i], i);
+        text.Append(bodies);
         text.Append("    }\n}\n");
         return text.ToString();
     }
+
+    // Share one registration call and one dispatcher for adjacent simple facts. Bound the
+    // switch so selecting one method never requires compiling an arbitrarily large class.
+    private static int BatchSize(TestClassModel model, int start)
+    {
+        int count = 0;
+        while (count < 64 && start + count < model.Methods.Count)
+        {
+            var method = model.Methods[start + count];
+            if (
+                !method.Plain
+                || method.Return != ReturnKind.Void
+                || method.Traits.Count != 0
+                || method.Resources.Count != 0
+                || method.Source.Path != model.Methods[start].Source.Path
+                || (!method.IsStatic && (model.IsAsyncLifetime || model.IsDisposable || model.IsAsyncDisposable))
+            )
+                break;
+            count++;
+        }
+        return count;
+    }
+
+    private static void AppendBatch(StringBuilder text, StringBuilder bodies, TestClassModel model, int start, int count)
+    {
+        var methods = Enumerable.Range(start, count).Select(i => model.Methods[i]).ToArray();
+        string dispatcher = "Dispatch" + Number(start);
+        text.Append("            owner.AddPlainFacts(cases, filter, ")
+            .Append(Literals.String(string.Join("\n", methods.Select(m => m.Name.TrimStart('@')))))
+            .Append(", ")
+            .Append(Literals.String(methods[0].Source.Path))
+            .Append(", [")
+            .Append(string.Join(", ", methods.Select(m => Number(m.Source.Line))))
+            // An explicit delegate avoids the compiler's cached field and initialization check per batch.
+            .Append("], new global::System.Action<int, ")
+            .Append(ContextType)
+            .Append(">(")
+            .Append(dispatcher)
+            .Append("));\n");
+        bodies
+            .Append("\n        private static void ")
+            .Append(dispatcher)
+            .Append("(int index, ")
+            .Append(ContextType)
+            .Append(" context)\n        {\n            switch (index)\n            {\n");
+        string instance = "new " + model.TypeName + "(" + model.ConstructorArguments + ")";
+        for (int i = 0; i < count; i++)
+        {
+            var method = methods[i];
+            bodies
+                .Append("                case ")
+                .Append(Number(i))
+                .Append(": ")
+                .Append(Receiver(model, method, instance))
+                .Append('.')
+                .Append(method.Name)
+                .Append("(); return;\n");
+        }
+        bodies
+            .Append("                default: throw new global::System.ArgumentOutOfRangeException(nameof(index));\n")
+            .Append("            }\n        }\n");
+    }
+
+    // Bind to the declaring type even when a subclass hides a method. Virtual calls still dispatch to overrides.
+    private static string Receiver(TestClassModel model, TestMethodModel method, string instance) =>
+        method.IsStatic ? method.DeclaringType
+        : method.DeclaringType == model.TypeName ? instance
+        : "((" + method.DeclaringType + ")" + instance + ")";
 
     private static void AppendRegistration(StringBuilder text, TestMethodModel method, int index)
     {
@@ -329,12 +405,7 @@ internal static class ClassEmitter
             text.Append(indent).Append("await ((global::Darkraise.Testing.IAsyncLifetime)instance).InitializeAsync();\n");
 
         string parameters = string.Join(", ", Enumerable.Range(0, method.ParameterTypes.Count).Select(i => "p" + Number(i)));
-        // Use the declaring type for overload resolution even when the subclass
-        // hides the attributed method. A virtual call still dispatches to overrides.
-        string receiver =
-            !constructs ? method.DeclaringType
-            : method.DeclaringType == model.TypeName ? "instance"
-            : "((" + method.DeclaringType + ")instance)";
+        string receiver = Receiver(model, method, "instance");
         string call = receiver + "." + method.Name + "(" + parameters + ")";
         text.Append(indent).Append(method.Return == ReturnKind.Void ? "" : "await ").Append(call).Append(";\n");
 

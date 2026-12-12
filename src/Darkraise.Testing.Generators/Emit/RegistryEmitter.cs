@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Linq;
 using System.Text;
 using Darkraise.Testing.Generators.Model;
 
@@ -27,8 +29,42 @@ internal static class RegistryEmitter
         text.Append(
             "        var cases = new global::System.Collections.Generic.List<global::Darkraise.Testing.Running.TestCase>();\n"
         );
-        foreach (string fullName in classes)
+        // Keep a filtered start from JIT-compiling every per-class registration check.
+        // The block order is the registry order, even for noncontiguous filter matches.
+        const int blockSize = 32;
+        StringBuilder blocks = new();
+        if (classes.Count <= blockSize)
+            AppendClasses(text, classes, 0, classes.Count);
+        else
         {
+            for (int start = 0; start < classes.Count; start += blockSize)
+            {
+                int count = System.Math.Min(blockSize, classes.Count - start);
+                string names = string.Join("\n", Enumerable.Range(start, count).Select(i => classes[i]));
+                string method = "RegisterBlock" + start.ToString(CultureInfo.InvariantCulture);
+                text.Append("        if (filter is null || filter.MatchesGroup(")
+                    .Append(Literals.String(names))
+                    .Append("))\n            ")
+                    .Append(method)
+                    .Append("(cases, filter);\n");
+                blocks
+                    .Append("\n    private static void ")
+                    .Append(method)
+                    .Append("(global::System.Collections.Generic.List<global::Darkraise.Testing.Running.TestCase> cases, ")
+                    .Append("global::Darkraise.Testing.Running.DiscoveryFilter? filter)\n    {\n");
+                AppendClasses(blocks, classes, start, count);
+                blocks.Append("    }\n");
+            }
+        }
+        text.Append("        return cases;\n    }\n").Append(blocks).Append("}\n");
+        return text.ToString();
+    }
+
+    private static void AppendClasses(StringBuilder text, EquatableArray<string> classes, int start, int count)
+    {
+        for (int i = start; i < start + count; i++)
+        {
+            string fullName = classes[i];
             string type = Names.ClassType(fullName);
             text.Append("        if (filter is null || filter.MatchesClass(")
                 .Append(Literals.String(fullName))
@@ -41,8 +77,6 @@ internal static class RegistryEmitter
                 .Append(type)
                 .Append(".Register(cases, filter);\n");
         }
-        text.Append("        return cases;\n    }\n}\n");
-        return text.ToString();
     }
 
     public static string EmitProgram() =>

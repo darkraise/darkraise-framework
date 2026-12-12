@@ -2,6 +2,26 @@
 
 The [feature review](testing-feature-review.md) describes the starting commit `5572dfddb`. The [authoring guide](../src/Darkraise.Testing/README.md) covers the current APIs.
 
+## Follow-up performance pass
+
+This pass compares against `63f93b508`, the implementation measured in the original report below. It keeps the Windows x64 Release setup and the same workload sources. It times process launch through exit, with one warm-up per host and alternating execution order. The full suites and listings use 15 measured rounds per host. The single filtered case uses 41 rounds because these processes are so short. All times are medians. Positive changes are slower.
+
+| Workload | JIT before → after | JIT change | NativeAOT before → after | NativeAOT change |
+|---|---:|---:|---:|---:|
+| Run 20,000 synthetic tests | 741.10 → 408.55 ms | −44.87% | 138.84 → 118.14 ms | −14.90% |
+| Run one qualified synthetic test | 86.24 → 78.53 ms | −8.94% | 24.87 → 25.27 ms | +1.64% |
+| Run 1,094 IO and Text tests | 1,250.10 → 1,182.22 ms | −5.43% | 1,010.90 → 1,007.90 ms | −0.30% |
+| List 20,000 synthetic tests | 279.23 → 92.94 ms | −66.72% | 33.60 → 30.68 ms | −8.70% |
+| List 1,094 IO and Text tests | 103.48 → 96.00 ms | −7.23% | 23.65 → 23.16 ms | −2.05% |
+
+**The strict elapsed-time gate flagged the filtered NativeAOT run** at +0.41 ms. Its paired differences favored the branch in 24 of 41 rounds. A separate 101-pair run of just those two native executables, with the same filter and alternating order, favored the branch in 69 pairs. The baseline median was 17.59 ms and the branch median was 16.75 ms (−4.77%). Startup times varied between runs. Treat the native single-test and IO and Text differences as small relative to the full synthetic gains. The benchmark still uses a zero-percent default tolerance.
+
+The generator combines runs of 4 to 64 simple synchronous facts from the same file into a shared dispatcher. Each invocation still creates a fresh instance for instance methods. Methods with lifecycle hooks, custom execution metadata or data rows keep their individual paths. Large registries also check qualified filters against blocks of 32 classes before compiling their registration code. The runner reuses callbacks within each worker, creates output buffers only when needed and builds ID listings in one string.
+
+- The 20,000-case native executable went from 7,370,240 to 3,141,120 bytes (−57.4%). The 1,094-case IO and Text executable went from 6,914,560 to 6,637,568 bytes (−4.0%). Both sizes exclude debug symbols.
+- A separate JIT allocation probe recorded the difference in `GC.GetTotalAllocatedBytes(true)` between startup and process exit. The median across three runs of 20,000 tests dropped from 21.92 MB to 19.87 MB. Listing the IO and Text cases dropped from 3.21 MB to 2.70 MB. Only this probe enabled a startup hook. These numbers measure cumulative managed allocation and do not measure peak memory.
+- All four benchmark hosts listed the same ordered IDs for each workload. Separate journal runs verified a passing terminal outcome for each ID. The qualified single-test filter started only the expected test. The Release build was clean and 843 of 847 framework and acceptance tests passed. Three signal tests and the opt-in census skipped on this run. The portable JIT host also produced a byte-for-byte identical discovery listing for all 5,140 IDs. This follow-up executed the two benchmark workloads on both engines. The full portable execution results below belong to the original pass.
+
 ## Delivered scope
 
 | Phase | Changes | Main checks |
@@ -14,7 +34,7 @@ The [feature review](testing-feature-review.md) describes the starting commit `5
 | Developer tools | Editor fix, local project template, exact ID and exclusion filters, diagnostics and per-ID CI comparison. | [Editor tests](../tests/Darkraise.Testing.CodeFixes.Tests), [template smoke check](../tools/testing/smoke.py) and both command-line hosts |
 | Generated examples and snapshots | Bounded combinations, seeded property checks with optional shrinking and read-only text snapshots. | Failure replay, bounded diagnostics and native smoke tests |
 
-## Performance
+## Original performance comparison against `5572dfddb`
 
 Windows x64, .NET SDK 11.0.101, .NET 10.0.16, Release, `DOTNET_PROCESSOR_COUNT=8`. The [comparison harness](../tools/testing/compare.py) builds both versions of the runtime and generator with the same test sources. It verifies that listings contain the same unique IDs and that all selected cases pass. Timing starts at process launch and includes discovery, execution and output to disk. Each host gets a warm-up before alternating execution order.
 
@@ -51,7 +71,7 @@ These figures apply to these two hosts on this machine. The smaller suite pays m
 python tools/testing/compare.py --baseline <checkout-at-5572dfddb> --runs 11 --keep <output-folder>
 ```
 
-## Verification
+## Original verification
 
 - The Release build of `Darkraise.Tests` reported zero warnings and errors. Framework and acceptance selection ran 844 cases with 840 passes, four skips and no failures. Three skips require Unix signals. The fourth is the opt-in assertion census, which passed separately with 84 signatures. The census uses the same linked sources and experimental-module diagnostic setting as the test project.
 - All five code-fix tests and 42 Python checks passed. The local Windows checks used Git Bash for shell syntax. CSharpier checked 49 changed C# files.

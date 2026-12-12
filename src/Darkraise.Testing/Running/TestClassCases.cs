@@ -41,6 +41,37 @@ public sealed class TestClassCases(
         return attribute;
     }
 
+    /// <summary>Register adjacent synchronous facts with a shared generated dispatcher.</summary>
+    public void AddPlainFacts(
+        List<TestCase> cases,
+        DiscoveryFilter? filter,
+        string methods,
+        string path,
+        ReadOnlySpan<int> lines,
+        Action<int, TestContext> dispatch
+    )
+    {
+        ArgumentNullException.ThrowIfNull(cases);
+        ArgumentNullException.ThrowIfNull(methods);
+        ArgumentNullException.ThrowIfNull(dispatch);
+        int index = 0;
+        foreach (var range in methods.AsSpan().Split('\n'))
+        {
+            string method = methods[range];
+            string id = group + "." + method;
+            int slot = index++;
+            if (filter is null || filter.Matches(id))
+                AddPlainFact(cases, id, method, "System.Void", path, lines[slot], Bind(dispatch, slot));
+        }
+
+        static Func<TestContext, ValueTask> Bind(Action<int, TestContext> invoke, int slot) =>
+            context =>
+            {
+                invoke(slot, context);
+                return default;
+            };
+    }
+
     // Keep source construction and List.Add in one shared method even under NativeAOT.
     /// <summary>Register a plain fact without allocating an attribute.</summary>
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
