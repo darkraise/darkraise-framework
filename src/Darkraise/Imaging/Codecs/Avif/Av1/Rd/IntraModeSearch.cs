@@ -26,7 +26,8 @@ internal readonly record struct IntraSearchResult(
     TxType TxType,
     int Rate,
     long Distortion,
-    long RdCost
+    long RdCost,
+    TxType[]? TxTypes = null
 );
 
 // What the RD luma search reads beside IntraSearchInputs: the block's qindex, the coefficient costs of the frame's
@@ -37,6 +38,37 @@ internal readonly record struct LumaRdContext(
     int TxSizeContext,
     byte[] AboveEntropy,
     byte[] LeftEntropy
+);
+
+// What the chroma RD search reads: the chroma block's geometry (plane 1's, which plane 2 shares), both planes' sources
+// and reconstructions at one stride, their entropy bytes above and left of the block, whether CfL is allowed, and the
+// CfL context the luma dry run stores into (null when CfL is not allowed).
+internal readonly record struct ChromaRdContext(
+    IntraBlock Block,
+    ushort[] SourceU,
+    ushort[] SourceV,
+    ushort[] ReconstructionU,
+    ushort[] ReconstructionV,
+    int Stride,
+    byte[] AboveU,
+    byte[] LeftU,
+    byte[] AboveV,
+    byte[] LeftV,
+    bool CflAllowed,
+    ChromaFromLuma? Cfl
+);
+
+// The chroma search's winner: the uv mode, its coded angle delta, the CfL alpha index and joint signs, and its rate
+// (mode info included), token-only rate, distortion and RD cost; Rate is int.MaxValue when no mode was valid.
+internal readonly record struct ChromaSearchResult(
+    UvPredictionMode Mode,
+    int AngleDelta,
+    int CflAlphaIndex,
+    int CflAlphaSigns,
+    int Rate,
+    int TokenOnlyRate,
+    long Distortion,
+    long RdCost
 );
 
 // What a search reads beside the block's pixels: the bit depth, the frame's quantiser, rdmult, the mode costs of the
@@ -61,6 +93,29 @@ internal static class IntraModeSearch
     private const int ProbCostShift = 9;
     private const int RdDivBits = 7;
     private const int IntraModes = 13;
+
+    // uv_rd_search_mode_order.
+    private static readonly UvPredictionMode[] UvRdModeOrder =
+    [
+        UvPredictionMode.Dc,
+        UvPredictionMode.Cfl,
+        UvPredictionMode.H,
+        UvPredictionMode.V,
+        UvPredictionMode.Smooth,
+        UvPredictionMode.Paeth,
+        UvPredictionMode.SmoothV,
+        UvPredictionMode.SmoothH,
+        UvPredictionMode.D135,
+        UvPredictionMode.D203,
+        UvPredictionMode.D157,
+        UvPredictionMode.D67,
+        UvPredictionMode.D113,
+        UvPredictionMode.D45,
+    ];
+
+    // av1_derived_chroma_intra_mode_used_flag, by luma mode: the uv modes the luma winner prune keeps.
+    private static ReadOnlySpan<ushort> DerivedChromaModeUsed =>
+        [0x2201, 0x2203, 0x2205, 0x2209, 0x2211, 0x2221, 0x2241, 0x2281, 0x2301, 0x2201, 0x2601, 0x2a01, 0x3201];
 
     // intra_mode_list.
     private static readonly PredictionMode[] NonRdModes =
@@ -277,8 +332,132 @@ internal static class IntraModeSearch
             best.Stats.TxType,
             beat ? best.Rate : int.MaxValue,
             beat ? best.Stats.Distortion : long.MaxValue,
-            beat ? bestRd : long.MaxValue
+            beat ? bestRd : long.MaxValue,
+            beat ? best.Stats.Types : null
         );
+    }
+
+    // av1_rd_pick_intra_mode_sb for a key frame block: the luma search, then where it beat bestRdIn the luma dry run
+    // that stores CfL's luma and the chroma search; Rate, Distortion and RdCost are the block's totals with the
+    // non-skip flag's rate (int.MaxValue, long.MaxValue when luma did not beat bestRdIn).
+    internal static IntraSearchResult PickRd(
+        in IntraBlock block,
+        ushort[] source,
+        ushort[] reconstruction,
+        int stride,
+        in IntraSearchInputs inputs,
+        in LumaRdContext context,
+        in ChromaRdContext? chroma,
+        long bestRdIn
+    )
+    {
+        IntraSearchResult luma = PickLuma(block, source, reconstruction, stride, inputs, context, bestRdIn, out _);
+        if (luma.RdCost >= bestRdIn)
+            return luma with { Rate = int.MaxValue, Distortion = long.MaxValue, RdCost = long.MaxValue };
+        var uv = new ChromaSearchResult(UvPredictionMode.Dc, 0, 0, 0, 0, 0, 0, 0);
+        if (chroma is ChromaRdContext c)
+        {
+            if (c.CflAllowed)
+            {
+                IntraEncode.Luma(
+                    block,
+                    source,
+                    reconstruction,
+                    stride,
+                    luma.Mode,
+                    luma.AngleDelta,
+                    luma.Filter,
+                    luma.TxSize,
+                    luma.TxTypes!,
+                    inputs,
+                    context.Coefficients,
+                    context.AboveEntropy,
+                    context.LeftEntropy,
+                    c.Cfl
+                );
+            }
+
+            uv = PickChroma(c, inputs, context.Coefficients, luma.Mode, block.Size);
+        }
+
+        int rate = luma.Rate + uv.Rate + inputs.Costs.SkipTxfmCost(inputs.SkipContext, false);
+        long distortion = luma.Distortion + uv.Distortion;
+        return luma with
+        {
+            UvMode = uv.Mode,
+            UvAngleDelta = uv.AngleDelta,
+            CflAlphaIndex = uv.CflAlphaIndex,
+            CflAlphaSigns = uv.CflAlphaSigns,
+            Rate = rate,
+            Distortion = distortion,
+            RdCost = RdCost(inputs.RdMult, rate, distortion),
+        };
+    }
+
+    // av1_rd_pick_intra_sbuv_mode without palette (screen content tools off) and without the chroma HOG prune:
+    // UV modes in uv_rd_search_mode_order under the uv mode mask and the luma winner prune, CfL through
+    // cfl_rd_pick_alpha, directional modes through rd_pick_intra_angle_sbuv, the others through av1_txfm_uvrd, all
+    // at DEFAULT_EVAL's transform parameters.
+    internal static ChromaSearchResult PickChroma(
+        in ChromaRdContext c,
+        in IntraSearchInputs inputs,
+        CoefficientCosts coefficients,
+        PredictionMode yMode,
+        BlockSize size
+    )
+    {
+        SpeedFeatures sf = inputs.Features;
+        if (sf.ChromaIntraPruningWithHog != 0)
+            throw new NotSupportedException("The chroma HOG prune is not ported.");
+        var search = new ChromaSearch(c, inputs, coefficients, yMode, size);
+        long bestRd = long.MaxValue;
+        var best = new ChromaSearchResult(UvPredictionMode.Dc, 0, 0, 0, int.MaxValue, int.MaxValue, long.MaxValue, long.MaxValue);
+        int maskIndex =
+            System.Numerics.BitOperations.Log2((uint)Math.Max(TxSizes.Width(search.TxSize), TxSizes.Height(search.TxSize))) - 2;
+        foreach (UvPredictionMode uv in UvRdModeOrder)
+        {
+            int modeRate = inputs.Costs.UvModeCost(c.CflAllowed, yMode, uv);
+            if (RdCost(inputs.RdMult, modeRate, 0) > bestRd)
+                continue;
+            PredictionMode mode = ModeInfoWriter.UvIntraMode(uv);
+            bool directional = mode is >= PredictionMode.V and <= PredictionMode.D67;
+            if ((sf.IntraUvModeMask[maskIndex] & (1 << (int)uv)) == 0)
+                continue;
+            if (sf.PruneChromaModesUsingLumaWinner && (DerivedChromaModeUsed[(int)yMode] >> (int)uv & 1) == 0)
+                continue;
+
+            int angle = 0;
+            int alphaIndex = 0;
+            int alphaSigns = 0;
+            TxRdStats stats;
+            if (uv == UvPredictionMode.Cfl)
+            {
+                if (!c.CflAllowed || !search.PickCflAlpha(bestRd, sf.CflSearchRange, out stats, out alphaIndex, out alphaSigns))
+                    continue;
+            }
+            else if (directional && ModeInfoWriter.UsesAngleDelta(size))
+            {
+                if (!search.PickAngle(uv, modeRate, bestRd, out stats, out angle))
+                    continue;
+            }
+            else
+            {
+                if (uv == UvPredictionMode.Smooth && sf.PruneSmoothIntraModeForChroma && search.SmoothPruned())
+                    continue;
+                if (!search.TxfmUvrd(uv, 0, bestRd, out stats))
+                    continue;
+            }
+
+            int rate = stats.Rate + search.ModeInfoCost(uv, modeRate, angle);
+            long rd = RdCost(inputs.RdMult, rate, stats.Distortion);
+            if (rd < bestRd)
+            {
+                bestRd = rd;
+                best = new ChromaSearchResult(uv, angle, alphaIndex, alphaSigns, rate, stats.Rate, stats.Distortion, rd);
+            }
+        }
+
+        return best;
     }
 
     // is_winner_mode_processing_enabled for an intra luma winner, with bypass_winner_mode_processing's level 1.

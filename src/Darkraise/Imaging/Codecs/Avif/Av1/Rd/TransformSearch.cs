@@ -33,11 +33,13 @@ internal readonly record struct TxEvalParams(
 {
     internal bool TxModeSelect => Method != TxSizeSearchMethod.LargestAll;
 
-    // set_mode_eval_params for MODE_EVAL (winner false) or WINNER_MODE_EVAL (winner true).
-    internal static TxEvalParams For(SpeedFeatures sf, bool winner)
+    // set_mode_eval_params for MODE_EVAL (winner false), WINNER_MODE_EVAL (winner true) or DEFAULT_EVAL
+    // (defaultEval true: index 0 of every table, as the chroma search runs).
+    internal static TxEvalParams For(SpeedFeatures sf, bool winner, bool defaultEval = false)
     {
         int Index(bool flag) =>
             winner ? 2
+            : defaultEval ? 0
             : flag ? 1
             : 0;
         uint[] coeffOpt = sf.PerformCoeffOpt switch
@@ -49,8 +51,15 @@ internal readonly record struct TxEvalParams(
         int coeff = Index(sf.EnableWinnerModeForCoeffOpt);
         int domain = Index(sf.EnableWinnerModeForUseTxDomainDist);
         return new TxEvalParams(
-            !winner && sf.FastIntraTxTypeSearch == 2,
-            PredictDcLevels[sf.DcBlkPredLevel * 3 + (winner ? 2 : 1)],
+            !winner && !defaultEval && sf.FastIntraTxTypeSearch == 2,
+            PredictDcLevels[
+                sf.DcBlkPredLevel * 3
+                    + (
+                        winner ? 2
+                        : defaultEval ? 0
+                        : 1
+                    )
+            ],
             TxDomainDistTypes[sf.TxDomainDistLevel * 3 + domain],
             TxDomainDistThresholds[sf.TxDomainDistThresLevel],
             coeffOpt[coeff * 2],
@@ -83,8 +92,9 @@ internal readonly record struct TxEvalParams(
     ];
 }
 
-// A luma transform search's result (RD_STATS with the chosen size and the first transform block's type); Rate is
-// int.MaxValue when the search found nothing under its reference cost.
+// A luma transform search's result (RD_STATS with the chosen size, the first transform block's type and, for luma,
+// tx_type_map: each transform block's type at its 4x4 units, stride PlaneWidth / 4); Rate is int.MaxValue when the
+// search found nothing under its reference cost.
 internal struct TxRdStats
 {
     internal int Rate;
@@ -92,6 +102,7 @@ internal struct TxRdStats
     internal TxSize TxSize;
     internal TxType TxType;
     internal long Sse;
+    internal TxType[]? Types;
 
     internal readonly bool Valid => Rate != int.MaxValue;
 
@@ -173,15 +184,17 @@ internal sealed class TransformSearch(
     }
 
     // av1_txfm_rd_in_plane for a chroma plane (current_rd 0): every transform block at txSize with the type the uv
-    // mode derives.
+    // mode derives; with cfl, each DC prediction becomes CfL's at alphaQ3 over the stored luma.
     internal TxRdStats ChromaPlane(
         PredictionMode mode,
         int angleDelta,
         TxSize txSize,
         TxType type,
         long refBestRd,
-        in TxEvalParams p
-    ) => InPlane(mode, angleDelta, null, txSize, refBestRd, 0, p, type);
+        in TxEvalParams p,
+        ChromaFromLuma? cfl = null,
+        int alphaQ3 = 0
+    ) => InPlane(mode, angleDelta, null, txSize, refBestRd, 0, p, type, cfl, alphaQ3);
 
     // tx_size_cost: the luma transform size's rate under TX_MODE_SELECT, 0 otherwise.
     internal int TxSizeCost(TxSize txSize, in TxEvalParams p) =>
@@ -224,7 +237,9 @@ internal sealed class TransformSearch(
         long refBestRd,
         long currentRd,
         in TxEvalParams p,
-        TxType? fixedType = null
+        TxType? fixedType = null,
+        ChromaFromLuma? cfl = null,
+        int alphaQ3 = 0
     )
     {
         if (currentRd > refBestRd)
@@ -243,7 +258,7 @@ internal sealed class TransformSearch(
         int stepC = TxSizes.Width(txSize) >> 2;
         int stepR = TxSizes.Height(txSize) >> 2;
         bool largerThanTx = TxSizes.Width(txSize) != block.PlaneWidth || TxSizes.Height(txSize) != block.PlaneHeight;
-        var total = new TxRdStats { TxSize = txSize };
+        var total = new TxRdStats { TxSize = txSize, Types = plane == 0 ? new TxType[miWidth * miHeight] : null };
         bool first = true;
         bool exitEarly = false;
         for (int row = 0; row < maxHigh && !exitEarly; row += stepR)
@@ -253,6 +268,7 @@ internal sealed class TransformSearch(
                 int offset = _origin + 4 * (row * stride + col);
                 IntraEdges edges = IntraEdge.Availability(block, txSize, row, col, mode, angleDelta, filter is not null);
                 IntraPredictor.Predict(mode, angleDelta, filter, txSize, edges, reconstruction, offset, stride, _inputs.BitDepth);
+                cfl?.Predict(reconstruction, offset, stride, txSize, alphaQ3, _inputs.BitDepth);
                 (int skipContext, int dcSignContext) = CoefficientWriter.Contexts(
                     plane,
                     txSize,
@@ -279,6 +295,12 @@ internal sealed class TransformSearch(
                 left.Slice(row, stepR).Fill(context);
                 if (first)
                     total.TxType = type;
+                if (total.Types is { } types)
+                {
+                    for (int r = row; r < Math.Min(row + stepR, miHeight); r++)
+                        types.AsSpan(r * miWidth + col, Math.Min(stepC, miWidth - col)).Fill(type);
+                }
+
                 first = false;
                 total.Rate = (int)Math.Min((long)total.Rate + rate, int.MaxValue);
                 total.Distortion += dist;
@@ -396,18 +418,7 @@ internal sealed class TransformSearch(
         Span<int> bestDq = stackalloc int[area];
         TxbCosts costs = coefficients.For(txSize, _planeType);
         long trellisRdMult = Trellis.RdMult(_inputs.RdMult, 0, plane, bd, _inputs.Features.UseChromaTrellisRdMult);
-        // get_tx_type_cost: none for chroma.
-        int setIndex =
-            plane > 0
-                ? 0
-                : TxSizes.IntraSet(txSize) switch
-                {
-                    ExtTxSet.Dtt4Idtx1DDct => 1,
-                    ExtTxSet.Dtt4Idtx => 2,
-                    _ => 0,
-                };
         PredictionMode direction = filter is FilterIntraMode f ? FilterIntra.Direction(f) : mode;
-        int squareSize = System.Numerics.BitOperations.Log2((uint)Math.Min(w, h)) - 2;
 
         long bestRd = long.MaxValue;
         (int Rate, long Dist, long Sse, TxType Type, byte Context, int Eob) best = (
@@ -433,7 +444,7 @@ internal sealed class TransformSearch(
             }
 
             int eob = q.Quantize(coeffs, qcoeffs, dqcoeffs, txSize, type, skipThis ? QuantizerKind.B : QuantizerKind.Fp);
-            int txTypeCost = setIndex == 0 ? 0 : _inputs.Costs.IntraTxTypeCost(setIndex, squareSize, direction, type);
+            int txTypeCost = IntraEncode.TxTypeCost(_inputs.Costs, plane, txSize, direction, type);
             int rate;
             if (!skipThis)
             {
