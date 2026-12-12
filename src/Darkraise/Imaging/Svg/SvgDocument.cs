@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Runtime.InteropServices;
+using System.Text;
 using System.Xml;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
@@ -77,8 +78,16 @@ public static class SvgDocument
         };
         try
         {
-            using var stream = new MemoryStream(array, offset, document.Length, writable: false);
-            using var reader = XmlReader.Create(stream, settings);
+            // XmlReader is given text, never bytes: its own byte decoding switches encoding at the XML declaration and
+            // throws ArgumentOutOfRangeException on invalid bytes there (svg-read crash-36e17195d4da). A byte-order mark
+            // still selects UTF-16 or UTF-32; anything else is read as UTF-8, invalid bytes as U+FFFD, which changes no
+            // element name or size attribute, all of which are ASCII.
+            using var text = new StreamReader(
+                new MemoryStream(array, offset, document.Length, writable: false),
+                Encoding.UTF8,
+                detectEncodingFromByteOrderMarks: true
+            );
+            using var reader = XmlReader.Create(text, settings);
             return ReadElements(reader, cancellationToken);
         }
         catch (XmlException exception)

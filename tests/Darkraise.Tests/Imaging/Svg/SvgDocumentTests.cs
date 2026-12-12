@@ -34,6 +34,28 @@ public sealed class SvgDocumentTests
         Assert.Equal(height, info.Height, 6);
     }
 
+    [Theory]
+    [InlineData("utf-8-bom")]
+    [InlineData("utf-16le-bom")]
+    [InlineData("latin-1-declared")]
+    [InlineData("unknown-declared")]
+    public void TheSize_IsRead_WhateverTheDocumentsEncoding(string encoding)
+    {
+        const string svg = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"40\" height=\"20\"><!-- café --><rect/></svg>";
+        byte[] bytes = encoding switch
+        {
+            "utf-8-bom" => [.. Encoding.UTF8.GetPreamble(), .. Encoding.UTF8.GetBytes(svg)],
+            "utf-16le-bom" => [.. Encoding.Unicode.GetPreamble(), .. Encoding.Unicode.GetBytes(svg)],
+            "latin-1-declared" => Encoding.Latin1.GetBytes("<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?>" + svg),
+            _ => Encoding.UTF8.GetBytes("<?xml version=\"1.0\" encoding=\"x-no-such-encoding\"?>" + svg),
+        };
+
+        SvgDocumentInfo info = SvgDocument.Read(bytes);
+
+        Assert.Equal((40.0, 20.0), (info.Width, info.Height));
+        Assert.Equal(["svg", "rect"], info.ElementNames);
+    }
+
     [Fact]
     public void TheViewBox_IsKept()
     {
