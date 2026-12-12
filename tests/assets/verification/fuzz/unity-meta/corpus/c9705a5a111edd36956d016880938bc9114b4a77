@@ -1,0 +1,11 @@
+%YAML.1
+Material:
+  ORM  - _EMISSIN
+  m_SavedProperties:
+    s   - _
+    m_Colors:
+    - _BaseColor: {r: 2, g 0.5, b: }
+    - _EmissionColor: {g 0.5, b: 0, a: 0.75}
+    - _E.isnColor: {: 0, a 1}
+  m_BuildT
+extureStacks: []

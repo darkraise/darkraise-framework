@@ -81,10 +81,14 @@ internal static class UnityYaml
                             CultureInfo.InvariantCulture,
                             out int code
                         )
-                        && code <= 0x10FFFF
+                        && (digits <= 4 || Rune.IsValid(code))
                     )
                     {
-                        builder.Append(char.ConvertFromUtf32(code));
+                        // \x and \u are UTF-16 code units (a pair of \u escapes is one character); \U is a scalar value.
+                        if (digits <= 4)
+                            builder.Append((char)code);
+                        else
+                            builder.Append(char.ConvertFromUtf32(code));
                         i += digits;
                     }
                     else

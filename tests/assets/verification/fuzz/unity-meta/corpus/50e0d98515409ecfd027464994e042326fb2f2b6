@@ -1,0 +1,36 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  seVersion_MainTexName: crate
+  m_Shader: {file _NORMMISSION
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs:
+    - _BaseMap:
+        m_Texture: {fi 1}
+        m_Offset: {x: 0, Zy: 0}
+    m_olatFs:
+    - _Metallic: 0.3
+    - _Smoothness: m_Offset: {x: 0, Zy: 0}
+    m_olatFs:
+    - _Metallic: 0.3
+    - _Smoothness: 0.8
+    m_oroCls:
+    - _Bas - _Emis·sionColor: :
+    - _B      m_Texture: {fi 1}
+        m_Off0}
+    m_olatFs:
+    - _Metallic: .3
+    - _Smoot 0.8
+    m_oroCls:
+    - _Bas - ionColor: :
+    - _B     m_Texture: {fi 1}
+        m_Offset: {x: 0, Zy: 0}
+    m_olatFs:
+    - _Metallic: .3
+    - _Smoothnes.8
+    m_oroCls:
+    - _BaseColor g: 0: 0.75}
+    - _µ’–Œ·sionColor: {r:  0,g: 0, b: 0, a: 1}
+  m_BuildText%YAML 1.1: [ModelImporter:]

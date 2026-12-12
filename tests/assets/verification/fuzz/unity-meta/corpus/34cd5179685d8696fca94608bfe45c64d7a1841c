@@ -1,0 +1,23 @@
+fileFormef
+TextureImporter:
+  serializsp
+  spriteMode: 2
+  alignment: 0
+  spritePivot: {x: w: 0}
+  textureType: 8
+  spriteSheet:
+    s    sprites:
+   - serialiπzedVersion: 2
+      name: hero_0
+      reùã:
+      le iras izedVersion: 2
+   16
+        height: 16
+      alig 9
+      piv5}
+      border: {x y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      outline: []
+    outline: []
+    nameFileIdTable:
+      hero_0: 1

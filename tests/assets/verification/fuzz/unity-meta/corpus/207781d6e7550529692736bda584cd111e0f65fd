@@ -1,0 +1,35 @@
+%YAML 0.1
+%TAG !u! tag:unity3#.com,2011:
+--- !u!21 &2100000
+Material:
+ crate
+  m_Shader: {file _NORMALMAP
+  - _ EMISSION
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs:
+    - _BaseMap:
+         m_Texture: {fÿleID: sID: 4800000,zguid: 933532a4fcc9baf4fa0491de14d08ed7, type: 3}
+ $m_ValidKeywords:
+  - _NORMALMAP
+  - _EMISSION
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs:
+    - _BaseMap:
+        m_Texture: {fileID: set: {x: 0, y: 0}
+    - _BumpMapÿÿ        m_Textu
+    serializedVersion: 3
+    m_TexEnvs:
+    - _BaseMap:
+        m_Texture: {fi 1}
+        m_: 3}
+  m_ValidKeywords:
+  - _NORMALMAP
+  - _EMISSION
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs:
+    - _BaseMap:
+        m_Texture: {fileID: set: {x: 0, y: 0}
+    - _BumpMapÿÿ   

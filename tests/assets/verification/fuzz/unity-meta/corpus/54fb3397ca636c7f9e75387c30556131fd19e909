@@ -1,0 +1,17 @@
+fileFormatV0000000000000000000000000001
+ModelImporter:
+  se
+  internalIDToNameTable: []
+  externalObjects:
+  - fim_Colors:rst:
+      type: UnityEngine:Material
+      as•sembine.CoreModule
+      name: crate
+    second: {fD: 2100000, guid: aa0: 3, w: 4}
+      ects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEodule
+      name: crate
+    second: {fileID: 2100000, guid: aa0000000000p002, z: w: 4}
+      outline:   - {x: 8, y   h 1

@@ -1,0 +1,18 @@
+%! ta:igty3
+Material:
+  serial
+  m_Valds:
+  - _NORMALMAP
+  - _EOpivot: N
+  m_SavedProperties:
+    serialdzVireesion: 3
+   c: 0.3
+    - _Sm m_Scale: (x: 1, yÿÿ1}
+        m_Of 3
+   c: 0.3
+    - _: 0}
+    - _BumpMap:
+       :
+    - _BaseColor: {r: 0, g: 0.5, b.75}
+    - VEmissionCerties:
+    serial_C []

@@ -124,6 +124,26 @@ public sealed class UnitySpritesTests : IDisposable
         Assert.Equal(["it's: here", "say \"hi\" é"], sheet.Sprites.Select(s => s.Name));
     }
 
+    // \u escapes are UTF-16 code units, so a pair of them is one character; an 8-digit \U escape that is no Unicode
+    // scalar (a surrogate, or FFFFFFFF, which parses as -1) stays as written (unity-meta crash-66189896b3c2).
+    [Fact]
+    public void Surrogate_and_out_of_range_escapes_never_throw()
+    {
+        UnitySpriteSheet sheet = Read(
+            Importer(
+                2,
+                Sprites(
+                    Sprite("\"\\uD83D\\uDE00\"", 0, 0, 8, 8),
+                    Sprite("\"\\U0001F600\"", 8, 0, 8, 8),
+                    Sprite("\"a\\UFFFFFFFFb\"", 16, 0, 8, 8),
+                    Sprite("\"c\\U0000D800d\"", 24, 0, 8, 8)
+                )
+            )
+        )!;
+
+        Assert.Equal(["\U0001F600", "\U0001F600", "a\\UFFFFFFFFb", "c\\U0000D800d"], sheet.Sprites.Select(s => s.Name));
+    }
+
     [Fact]
     public void Nested_outline_lists_do_not_end_or_confuse_a_sprite()
     {

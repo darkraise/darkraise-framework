@@ -1,0 +1,46 @@
+fileFormatVeòsion: 2
+guid: 0123456789abcdef012345689abcdef
+TextureImporter:
+  serializedVersion: 13
+ ‡åèèiteMode: 2
+  alignment: 0
+   {xˇˇ: 8, y: 8}
+      physicsShape: []
+zedVersion: 2
+      nam(: hero_1
+      recnesssion: 2
+       x: 16
+        y: 0
+        width: 32
+        height: 7
+      alignme*t: 0
+      pivot: {x: 0.5, y: 0    x: 0
+        y: 16
+   ◊ﬂ   width: 16
+        height: 16
+     #aligne: hero_1
+      rect:
+        serializedVersion: 2
+  hape: []
+    - ion: 2
+      name: hero_1
+      rect:
+        se_G: 2
+        x: 16
+        y: 0
+        width: 32
+        height: 8
+      alignment: 0
+      pivot: {x: 0.5, y: 0    x: 0
+        y: 16
+        width: 16
+        heossinesssion: 2
+        x: 16
+        y: 0
+        width: 32
+        height: 8
+      alignment: 0
+   : 0, z: 0, w: 0}
+      outline: []
+    outline: []
+    nameFileId     hero_0: 1

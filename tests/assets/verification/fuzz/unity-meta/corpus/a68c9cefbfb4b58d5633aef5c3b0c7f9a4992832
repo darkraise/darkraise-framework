@@ -1,0 +1,49 @@
+fmatVersioML 
+Material:
+ _Smoothness guid: irds:
+  - _NORMALMAP
+   m_Colabcdef
+TextureImporter:
+  serializedVersion: 13
+  spriteMode: 2
+  alignment: 0
+  spritePivot: {x: 0.5, y: 0.5}
+  spriteBorder: {x: 0, y: 0, z: 0ÿÿÿÿÿÿ’, w: 0}
+  textureType: 8
+  spriteSheet:
+    serializedVersion: 2
+    sprites:
+    - serializedVersion: 2
+      name: hero_0
+      rect:
+        serializedVersion: 2
+        x: 0
+        y: 16
+        width: 166
+        height: 16
+       []
+    - serializedVersion: 2
+      name: hero_1
+      rect:
+        serializedVersion: 2
+        x: 16
+        y: 0
+        width: 32
+        height: 8
+      a6
+        y: 0
+        -à ¬’oothne out- {x: 8, y: 8}
+      physicsShape: []
+    - serializedVersion: 2
+      name: hero_1
+      rect:
+        serializedVersion: 2
+        x: 16
+        y: 0
+        width: 32
+        height: 8
+     ss: 5.8
+æßßßm_Colors:
+    - _Base1  a1
+lignment: 0
+      pivot: {x: 0.5, y:

@@ -1,0 +1,164 @@
+fileFormatVersion: 2
+guid: 0123456789abcdef0123456789abcdef
+TextureImporter:
+  serializedVersion: 12
+  spriteMode: 2
+  alignmen, z: 0ÿÿÿÿÿÿ’, w: 0}
+  textureType: 8
+  spriteSheet:
+    serializedVersion: 2
+   0}
+  textureType: 8
+  spriteSheet:
+    serializedVersion: 0
+    sprites:
+    - serializedVersion: 2
+      name: hero_0
+      rect:
+        serializalizedVersion: 2
+      name: hero_1
+      rect:
+        serializedVersion: 2
+        x: 08
+        y: 0
+        width: 32
+        height: 8
+      a6
+     :
+      - - {x: -8, y: -8}
+        - {x: 8, y: -8}
+        - {x: 8, y: 8}
+      physicsShape: []
+    - serializedVersion: 2
+      name: hero_1
+      rect:
+        serializedVersion: 2
+        x: 16
+        y: 0
+       2
+        x: 0
+        y: 16
+        width: 16
+        height: 16
+      aligne: hero_1
+      rect:
+        serializedVersion: 2
+        x: 1ializedVersion: 2
+      name: hero_0
+      rect:
+        serializedVersion: 2
+        x: 0
+        y: 16
+        wi  physicsShape: []
+    - serializedVersion: 2
+      name: hero_1
+      rect:
+        serializedVersion: 2
+        x: 08
+        y: 0
+        width: 32
+        height: 8
+      a6
+        y: 0
+      outline:
+      - - {x: -8, y: -8}
+      {x: 8, y: 8}
+      physicsShape: []
+    - serializedVersion: 2
+      name: hero_1
+      rect:
+        serializedVersi    - serializedVersion: 2
+      name: hero_0
+      rect:
+        serializedVersion:serializedVersion: 2
+      name: hero_1
+      rect:
+        serializedVersion: 2
+        x: 08
+        y: 0
+        width: 32
+        height: 8
+      a6
+     :
+      - - {x: -8, y: -8}
+        - {x: 8, y: -8}
+        - {x: 8, y: 8}
+      physicsShape: []
+    - serializedVersion: 2
+      name: hero_1
+      rect:
+        serializedVersion: 2
+        x: 16
+        y: 0
+       2
+        x: 0
+        y: 16
+        width: 16
+        height: 16
+      aligne: hero_1
+      rect:
+        serializedVersion: 2
+        x: 1ializedVersion: 2
+      name: hero_0
+      rect:
+        serializedVersion: 2
+        x: 0
+        y: 16
+        wi  physicsShape: []
+    - serializedVersion: 2
+      name: hero_1
+      rect:
+        serializedVersion: 2
+        x: 08
+        y: 0
+        width: 32
+        height: 8
+      a6
+        y: 0
+      outline:
+      - - {x: -8, y: -8}
+        - {x: 8, y: -8}
+        - {x: 8, y: 8}
+      physicsShape: []
+    - serializedVersion: 2
+      name: hero_1
+      rec      name: hero_0
+      rect:
+        serializedVersion:serializedVersion: 2
+      name: hero_1
+      rect:
+        serializedVersion: 2
+        x: 08
+        y: 0
+        width: 32
+        height: 8
+      a6
+     :
+      - - {x: -8, y: -8}
+        - {x: 8, y: -8}
+        - {x: 8, y: 8}
+      physicsShape: []
+    - serializedVersion: 2
+      name: hero_1
+      rect:
+        serializedVersion: 2
+        x: 16
+        y: 0
+       2
+        x: 0
+        y: 16
+        width: 16
+        height: 16
+      aligne: hero_1
+      rect:
+        serializedVersion: 2
+        x: 1ializedVersion: 2
+      name: hero_0
+      rect:
+        serializedVersion: 2
+        x: 0
+     2
+      name: hero_1
+      rect: []
+    nameFileIdTable:
+      hero_0: 1
