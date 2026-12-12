@@ -1,0 +1,99 @@
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+RUN = os.path.join(ROOT, "tools", "benchmarks", "run.py")
+TABLE = os.path.join(ROOT, "tests", "Darkraise.Benchmarks", "rows.json")
+# The row, its native and its corpus.
+NEW_ROWS = {
+    "serve.jpeg.tiers": ("serve", "benchmark.serve"),
+    "avif.encode.s6": ("avif", "benchmark.png"),
+    "avif.encode.s9": ("avif", "benchmark.png"),
+}
+# A published darkraise-bench (NativeAOT); without it, or on a host run.py refuses, the local run is skipped.
+BENCH = os.environ.get("DARKRAISE_BENCH")
+
+
+def load_table():
+    with open(TABLE, encoding="utf-8") as f:
+        return json.load(f)
+
+
+class NewRowsTests(unittest.TestCase):
+    def test_new_rows_declared(self):
+        table = load_table()
+        rows = {row["id"]: row for row in table["rows"]}
+        for row_id, (native, corpus) in NEW_ROWS.items():
+            with self.subTest(row_id):
+                self.assertIn(row_id, rows)
+                row = rows[row_id]
+                self.assertIs(row["gated"], False)
+                self.assertEqual(row["bar"], 2.0)
+                self.assertEqual(row["native"], native)
+                self.assertEqual(row["corpus"], corpus)
+                self.assertEqual(row["compare"], "self")
+        self.assertEqual(rows["serve.jpeg.tiers"]["operation"], "tiers")
+        self.assertEqual(rows["serve.jpeg.tiers"]["options"], {"tiers": [2048, 1024, 320], "quality": 75, "effort": 4})
+        for speed in (6, 9):
+            row = rows[f"avif.encode.s{speed}"]
+            self.assertEqual(row["operation"], f"encode.s{speed}")
+            self.assertEqual(row["options"], {"quality": 60, "speed": speed, "photos": 8})
+        for native, source in (("serve", "tools/benchmarks/serve_bench.c"), ("avif", "tools/benchmarks/avif_bench.c")):
+            with self.subTest(native):
+                self.assertEqual(table["natives"][native]["source"], source)
+                self.assertIs(table["natives"][native]["lossy"], True)
+                self.assertTrue(os.path.isfile(os.path.join(ROOT, source)), source)
+        proc = subprocess.run([sys.executable, RUN, "--list"], capture_output=True, text=True, timeout=120)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        listed = proc.stdout.split()
+        self.assertEqual(listed, [row["id"] for row in table["rows"]])
+        for row_id in NEW_ROWS:
+            self.assertIn(row_id, listed)
+
+    def test_avif_native_builds_libaom_with_its_simd(self):
+        build = load_table()["natives"]["avif"]["build"]
+        self.assertNotIn("AOM_TARGET_CPU=generic", build)
+        self.assertIn("apply_edits", build)
+        self.assertIn('"libaom"', build)
+        self.assertIn('"libavif"', build)
+
+    def test_plan_names_the_corpora(self):
+        proc = subprocess.run([sys.executable, RUN, "--plan", "--rows", "serve.*,avif.*"], capture_output=True,
+                              text=True, timeout=120)
+        self.assertEqual((proc.returncode, proc.stdout), (0, "corpora: benchmark.png benchmark.serve\nservices: \n"),
+                         proc.stderr)
+
+    @unittest.skipUnless(BENCH and os.access(BENCH, os.X_OK), "DARKRAISE_BENCH names no published darkraise-bench")
+    def test_rows_run_locally(self):
+        preflight = subprocess.run([sys.executable, RUN, "--preflight"], capture_output=True, text=True, timeout=120)
+        if preflight.returncode != 0:
+            self.skipTest(preflight.stdout.strip())
+        directory = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, directory, True)
+        out = os.path.join(directory, "report.json")
+        rows = ["serve.jpeg.tiers", "avif.encode.s9"]
+        proc = subprocess.run(
+            [sys.executable, RUN, "--managed", BENCH, "--out", out, "--rows", ",".join(rows), "--rounds", "1",
+             "--passes", "1", "--warmup", "0", "--timeout", "1800"],
+            capture_output=True, text=True, timeout=3600,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        with open(out, encoding="utf-8") as f:
+            report = json.load(f)
+        self.assertEqual([row["id"] for row in report["rows"]], rows)
+        for row in report["rows"]:
+            with self.subTest(row["id"]):
+                self.assertIsNone(row["error"])
+                self.assertGreater(row["ratio"], 0)
+        avif = report["rows"][1]
+        self.assertEqual(len(avif["bytesOut"]["managed"]), len(avif["bytesOut"]["native"]))
+        self.assertGreater(avif["sizeRatio"], 0)
+
+
+if __name__ == "__main__":
+    unittest.main()
