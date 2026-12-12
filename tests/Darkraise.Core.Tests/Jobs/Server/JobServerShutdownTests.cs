@@ -232,22 +232,26 @@ public sealed class JobServerShutdownTests : IDisposable
         Assert.Equal(JobState.Succeeded, await StateAsync(id));
     }
 
-    [Fact]
-    public async Task Start_returns_while_a_fetch_blocks_and_a_stop_completes_after_it()
+    [Theory]
+    [InlineData(nameof(IJobStorage.FetchNextJobAsync))]
+    [InlineData(nameof(IJobStorage.FetchAndEnqueueDueScheduledJobsAsync))]
+    [InlineData(nameof(IJobStorage.GetAllRecurringJobsAsync))]
+    public async Task Start_returns_while_a_loop_store_call_blocks_and_a_stop_completes_after_it(string blockedCall)
     {
         using var gate = new ManualResetEventSlim();
-        var fetching = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        _probe.OnFetch = () =>
+        var blocking = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Action block = () =>
         {
-            fetching.TrySetResult();
+            blocking.TrySetResult();
             gate.Wait();
         };
+        SetBlockingHook(blockedCall, block);
         var server = Server();
         var start = Task.Run(() => server.StartAsync());
         try
         {
             await start.WaitAsync(Bound);
-            await fetching.Task.WaitAsync(Bound);
+            await blocking.Task.WaitAsync(Bound);
 
             var stop = await Task.Run<Task>(() => server.StopAsync()).WaitAsync(Bound);
             Assert.False(stop.IsCompleted);
@@ -257,10 +261,33 @@ public sealed class JobServerShutdownTests : IDisposable
         }
         finally
         {
-            _probe.OnFetch = null;
+            SetBlockingHook(blockedCall, null);
             gate.Set();
-            await start.WaitAsync(Bound);
-            await server.StopAsync().WaitAsync(Bound);
+            // Cleanup failures must not replace the assertion that ended the try.
+            try
+            {
+                await start.WaitAsync(Bound);
+                await server.StopAsync().WaitAsync(Bound);
+            }
+            catch (Exception) { }
+        }
+    }
+
+    private void SetBlockingHook(string blockedCall, Action? hook)
+    {
+        switch (blockedCall)
+        {
+            case nameof(IJobStorage.FetchNextJobAsync):
+                _probe.OnFetch = hook;
+                break;
+            case nameof(IJobStorage.FetchAndEnqueueDueScheduledJobsAsync):
+                _probe.OnScheduledFetch = hook;
+                break;
+            case nameof(IJobStorage.GetAllRecurringJobsAsync):
+                _probe.OnRecurringRead = hook;
+                break;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(blockedCall), blockedCall, null);
         }
     }
 
