@@ -274,6 +274,35 @@ internal sealed class TdsTokenBuilder
     private void AddTypeInfo(ColumnSpec column)
     {
         _bytes.Add(column.Type);
+        if (column.Type == Types.Xml)
+        {
+            if (column.XmlSchema is { } schema)
+            {
+                _bytes.Add(1);
+                AddBVarChar(_bytes, schema.Database);
+                AddBVarChar(_bytes, schema.Owner);
+                AddUsVarChar(_bytes, schema.Collection);
+            }
+            else
+            {
+                _bytes.Add(0);
+            }
+
+            return;
+        }
+
+        if (column.Type == Types.Udt)
+        {
+            (string database, string owner, string type, string assembly) =
+                column.Udt ?? ("db", "dbo", "udt", "Udt, Version=1.0");
+            AddUInt16(_bytes, (ushort)column.Length);
+            AddBVarChar(_bytes, database);
+            AddBVarChar(_bytes, owner);
+            AddBVarChar(_bytes, type);
+            AddUsVarChar(_bytes, assembly);
+            return;
+        }
+
         switch (Kind(column))
         {
             case LengthKind.Fixed:
@@ -296,36 +325,13 @@ internal sealed class TdsTokenBuilder
 
                 break;
             case LengthKind.UShort:
-            case LengthKind.Plp when column.Type is not (Types.Xml or Types.Udt):
+            case LengthKind.Plp:
                 AddUInt16(_bytes, (ushort)column.Length);
                 if (column.Type is Types.BigVarChar or Types.BigChar or Types.NVarChar or Types.NChar)
                 {
                     _bytes.AddRange(column.Collation ?? DefaultCollation);
                 }
 
-                break;
-            case LengthKind.Plp when column.Type == Types.Xml:
-                if (column.XmlSchema is { } schema)
-                {
-                    _bytes.Add(1);
-                    AddBVarChar(_bytes, schema.Database);
-                    AddBVarChar(_bytes, schema.Owner);
-                    AddUsVarChar(_bytes, schema.Collection);
-                }
-                else
-                {
-                    _bytes.Add(0);
-                }
-
-                break;
-            case LengthKind.Plp:
-                (string database, string owner, string type, string assembly) =
-                    column.Udt ?? ("db", "dbo", "udt", "Udt, Version=1.0");
-                AddUInt16(_bytes, (ushort)column.Length);
-                AddBVarChar(_bytes, database);
-                AddBVarChar(_bytes, owner);
-                AddBVarChar(_bytes, type);
-                AddUsVarChar(_bytes, assembly);
                 break;
             case LengthKind.Text:
             case LengthKind.Variant:
@@ -455,9 +461,14 @@ internal sealed class TdsTokenBuilder
             or Types.Flt8
             or Types.Money4
             or Types.Int8 => LengthKind.Fixed,
-            Types.BigVarBinary or Types.BigVarChar or Types.BigBinary or Types.BigChar or Types.NVarChar or Types.NChar =>
-                column.Length == 0xFFFF ? LengthKind.Plp : LengthKind.UShort,
-            Types.Xml or Types.Udt => LengthKind.Plp,
+            Types.BigVarBinary
+            or Types.BigVarChar
+            or Types.BigBinary
+            or Types.BigChar
+            or Types.NVarChar
+            or Types.NChar
+            or Types.Udt => column.Length == 0xFFFF ? LengthKind.Plp : LengthKind.UShort,
+            Types.Xml => LengthKind.Plp,
             Types.Text or Types.NText or Types.Image => LengthKind.Text,
             Types.Variant => LengthKind.Variant,
             _ => LengthKind.Byte,
