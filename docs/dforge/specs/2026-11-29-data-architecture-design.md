@@ -243,6 +243,23 @@ public abstract class DatabaseTransaction : IAsyncDisposable     // CommitAsync,
   1205 with `innodb_rollback_on_timeout` off the transaction survives and the caller rolls back before a replay.
   `MySqlSource`'s default `DatabaseLimits` sets `MaxColumns` to 4,096 (MySQL's per-table column limit); limits a
   caller passes are used as given; `MaxScramIterations` and `MaxArrayLength` do not apply to MySQL.
+- Note, 2026-12-12 (SQL Server driver spec §3.1, the third driver's amendments, applied above): `ParameterWriter`'s
+  documentation states each driver's placeholder: PostgreSQL `$1`…, MySQL `?`, SQL Server `@p0`, `@p1`, … in the
+  order the values were added. `AddNull()` on SQL Server declares `nvarchar(4000)` (the server cannot infer a type
+  from a null) and fails with error 257 against `binary`, `varbinary` and `rowversion` columns; `AddArray` throws
+  `NotSupportedException` on MySQL and SQL Server. For SQL Server, `DatabaseServerException.ErrorNumber` is the error
+  number, `SqlState` comes from a short table (2627, 2601, 547, 515 → `23000`; 1205, 3960 → `40001`; 2628, 8152 →
+  `22001`; 8115 → `22003`; 245 → `22018`; 8134 → `22012`; any other number `HY000`; TDS carries no SQLSTATE),
+  `Severity` is `FATAL` for class 20 and above and `ERROR` otherwise, and `Detail`, `Hint`, `Position`,
+  `SchemaName`, `TableName`, `ColumnName` and `ConstraintName` are null; `MessageText` is null for every SQL Server
+  error but an allowlist whose message arguments are identifiers only. `RowReader.LastInsertId` returns 0 for SQL
+  Server (generated keys come back through `OUTPUT`), and `RowReader.RecordsAffected` is -1 for a result without a
+  count. `BeginTransactionAsync` documents `Snapshot` as supported by SQL Server. `DatabaseBatch`'s remarks gain SQL
+  Server's semantics: later calls run after one fails; outside a transaction the driver's own transaction makes the
+  batch all-or-nothing; inside one the caller undoes them. `IsTransient` gains a second exception beside MySQL's
+  1205: after SQL Server's 1222 (lock request timeout) the transaction survives unless `XACT_ABORT` is on, and the
+  caller rolls back before a replay. `SqlServerSource`'s default `DatabaseLimits` sets `MaxColumns` to 4,096;
+  `MaxScramIterations`, `MaxArrayLength` and `MaxMessageBytes` do not apply to SQL Server.
 
 ### 3.3 Type mapping
 

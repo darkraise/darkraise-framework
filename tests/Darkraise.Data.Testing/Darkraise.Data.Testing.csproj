@@ -11,9 +11,10 @@
     <!-- A behaviour test's method name is the sentence a run reports, as in the xUnit suites. -->
     <NoWarn>$(NoWarn);CA1707;DRDATA001</NoWarn>
     <!-- The drivers whose behaviour tests are built in; -p:DataDrivers=none builds the suite with no driver at all. -->
-    <DataDrivers Condition="'$(DataDrivers)' == ''">postgres,mysql</DataDrivers>
+    <DataDrivers Condition="'$(DataDrivers)' == ''">postgres,mysql,sqlserver</DataDrivers>
     <DefineConstants Condition="$(DataDrivers.Contains('postgres'))">$(DefineConstants);DATA_DRIVER_POSTGRES</DefineConstants>
     <DefineConstants Condition="$(DataDrivers.Contains('mysql'))">$(DefineConstants);DATA_DRIVER_MYSQL</DefineConstants>
+    <DefineConstants Condition="$(DataDrivers.Contains('sqlserver'))">$(DefineConstants);DATA_DRIVER_SQLSERVER</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Darkraise/Darkraise.csproj" />

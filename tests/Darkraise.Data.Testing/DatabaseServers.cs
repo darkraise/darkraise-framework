@@ -69,6 +69,20 @@ public static class DatabaseServers
             server = server with { Ca = ca.GetString() };
         }
 
+        if (entry.TryGetProperty("certificate", out JsonElement certificate))
+        {
+            if (certificate.ValueKind is not (JsonValueKind.String or JsonValueKind.Null))
+                return $"entry {index}: certificate is not a string or null";
+            server = server with { Certificate = certificate.GetString() };
+        }
+
+        if (entry.TryGetProperty("integrated", out JsonElement integrated))
+        {
+            if (integrated.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+                return $"entry {index}: integrated is not a boolean";
+            server = server with { Integrated = integrated.GetBoolean() };
+        }
+
         if (!entry.TryGetProperty("roles", out JsonElement roles))
             return null;
         if (roles.ValueKind != JsonValueKind.Object)

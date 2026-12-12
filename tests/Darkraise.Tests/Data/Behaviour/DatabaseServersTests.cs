@@ -30,8 +30,9 @@ public sealed class DatabaseServersTests
             """;
         string withCa = Postgres[..^1] + $$""", "ca": "/x/servers.json.certs/ca.crt", "roles": {{roles}}}""";
         string nulls = MySql[..^1] + """, "ca": null, "roles": {}}""";
+        string withCertificate = SqlServer[..^1] + """, "certificate": "/x/server.crt", "integrated": true}""";
 
-        DatabaseAnnouncement announcement = DatabaseServers.Read(P, null, _ => ServersFile(withCa, nulls, SqlServer));
+        DatabaseAnnouncement announcement = DatabaseServers.Read(P, null, _ => ServersFile(withCa, nulls, withCertificate));
 
         Assert.Empty(announcement.Problems);
         DatabaseServer postgres = announcement.Servers[0];
@@ -44,6 +45,14 @@ public sealed class DatabaseServersTests
             Assert.Null(server.Ca);
             Assert.Empty(server.Roles);
         }
+        foreach (DatabaseServer server in announcement.Servers.Take(2))
+        {
+            Assert.Null(server.Certificate);
+            Assert.False(server.Integrated);
+        }
+        DatabaseServer sqlServer = announcement.Servers[2];
+        Assert.Equal("/x/server.crt", sqlServer.Certificate);
+        Assert.True(sqlServer.Integrated);
 
         foreach (
             (string entry, string problem) in new[]
@@ -51,6 +60,8 @@ public sealed class DatabaseServersTests
                 (Postgres[..^1] + """, "ca": 3}""", "entry 0: ca is not a string or null"),
                 (Postgres[..^1] + """, "roles": []}""", "entry 0: roles is not an object"),
                 (Postgres[..^1] + """, "roles": {"md5": {"user": "u"}}}""", "entry 0: roles.md5 has no user and password"),
+                (SqlServer[..^1] + """, "certificate": 3}""", "entry 0: certificate is not a string or null"),
+                (SqlServer[..^1] + """, "integrated": "yes"}""", "entry 0: integrated is not a boolean"),
             }
         )
         {

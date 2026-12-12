@@ -6,6 +6,10 @@ namespace Darkraise.Data.Drivers;
 /// Appends a statement's parameter values in placeholder order. Each value is sent as its kind's default server type;
 /// there is no store-type argument.
 /// </summary>
+/// <remarks>
+/// Each driver names its placeholders: PostgreSQL <c>$1</c>, <c>$2</c>, …; MySQL <c>?</c>; SQL Server <c>@p0</c>,
+/// <c>@p1</c>, … in the order the values were added.
+/// </remarks>
 [Experimental("DRDATA001")]
 public abstract class ParameterWriter
 {
@@ -81,6 +85,10 @@ public abstract class ParameterWriter
     public abstract void AddNull(ScalarKind kind);
 
     /// <summary>Appends a NULL whose type the server infers from where the parameter is used.</summary>
+    /// <remarks>
+    /// SQL Server cannot infer a type from a NULL: the parameter is declared <c>nvarchar(4000)</c>, and the server fails
+    /// with error 257 where it meets a <c>binary</c>, <c>varbinary</c> or <c>rowversion</c> column.
+    /// </remarks>
     public abstract void AddNull();
 
     /// <summary>
@@ -93,6 +101,9 @@ public abstract class ParameterWriter
     /// </summary>
     /// <typeparam name="T">The element type.</typeparam>
     /// <param name="values">The elements, in order.</param>
-    /// <exception cref="NotSupportedException"><typeparamref name="T"/> is not one of the accepted element types.</exception>
+    /// <exception cref="NotSupportedException">
+    /// <typeparamref name="T"/> is not one of the accepted element types, or the server has no array parameters (MySQL
+    /// and SQL Server throw for every element type).
+    /// </exception>
     public abstract void AddArray<T>(ReadOnlySpan<T> values);
 }

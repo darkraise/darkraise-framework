@@ -19,6 +19,11 @@ namespace Darkraise.Data.Drivers;
 /// it is all-or-nothing for data changes (a DDL statement commits implicitly). Inside an explicit transaction the
 /// statements behind the failed one still run, and the caller's savepoint or rollback undoes them.
 /// </para>
+/// <para>
+/// SQL Server also runs every statement behind a failed one. Outside an explicit transaction the batch runs in a
+/// transaction of the driver's own, so it is all-or-nothing; inside an explicit transaction the statements behind the
+/// failed one still run, and the caller undoes them.
+/// </para>
 /// </remarks>
 [Experimental("DRDATA001")]
 public abstract class DatabaseBatch
