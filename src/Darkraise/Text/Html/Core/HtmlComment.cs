@@ -1,3 +1,5 @@
+using Darkraise.Text.Html.Serialization;
+
 namespace Darkraise.Text.Html.Core;
 
 /// <summary>
@@ -44,5 +46,9 @@ public sealed class HtmlComment : HtmlNode
     public override HtmlNode Clone(bool deep = true) => new HtmlComment(Data);
 
     /// <summary>Returns the full comment markup.</summary>
-    public override string ToString() => OuterHtml;
+    /// <remarks>
+    /// Never throws: under a <c>script</c>, <c>style</c> or <c>xmp</c> element, a comment holding that element's end
+    /// tag is written with <c>&amp;</c>, <c>&lt;</c> and <c>&gt;</c> escaped.
+    /// </remarks>
+    public override string ToString() => HtmlWriter.OuterMarkup(this, escapeRefusedRawText: true);
 }

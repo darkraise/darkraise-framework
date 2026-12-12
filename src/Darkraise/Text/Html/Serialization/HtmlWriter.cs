@@ -72,7 +72,7 @@ public sealed class HtmlWriter
 
         var sb = new StringBuilder(4096);
         using var writer = new StringWriter(sb);
-        WriteDocumentTo(doc, writer, resolvedOptions, probe: null);
+        WriteDocumentTo(doc, writer, resolvedOptions, probe: null, escapeRefused: false);
         return sb.ToString();
     }
 
@@ -94,7 +94,7 @@ public sealed class HtmlWriter
 
         var sb = new StringBuilder(512);
         using var writer = new StringWriter(sb);
-        WriteNodeTo(node, writer, resolvedOptions, depth: 0, ParentIsRaw(node), probe: null);
+        WriteOwnNode(node, writer, resolvedOptions, probe: null, escapeRefused: false);
         return sb.ToString();
     }
 
@@ -121,7 +121,7 @@ public sealed class HtmlWriter
 
         var resolvedOptions = options ?? HtmlWriterOptions.Default;
         resolvedOptions.Validate();
-        WriteDocumentTo(doc, writer, resolvedOptions, probe: null);
+        WriteDocumentTo(doc, writer, resolvedOptions, probe: null, escapeRefused: false);
     }
 
     /// <summary>
@@ -144,7 +144,7 @@ public sealed class HtmlWriter
 
         var resolvedOptions = options ?? HtmlWriterOptions.Default;
         resolvedOptions.Validate();
-        WriteNodeTo(node, writer, resolvedOptions, depth: 0, ParentIsRaw(node), probe: null);
+        WriteOwnNode(node, writer, resolvedOptions, probe: null, escapeRefused: false);
     }
 
     // -------------------------------------------------------------------------
@@ -186,7 +186,7 @@ public sealed class HtmlWriter
 
         var effectiveEncoding = encoding ?? doc.Encoding ?? Encoding.UTF8;
         using var textWriter = new StreamWriter(stream, effectiveEncoding, leaveOpen: true);
-        WriteDocumentTo(doc, textWriter, resolvedOptions, RepresentabilityProbe.For(effectiveEncoding));
+        WriteDocumentTo(doc, textWriter, resolvedOptions, RepresentabilityProbe.For(effectiveEncoding), escapeRefused: false);
     }
 
     // -------------------------------------------------------------------------
@@ -303,12 +303,17 @@ public sealed class HtmlWriter
     /// Writes <paramref name="node"/> and its descendants with <see cref="HtmlWriterOptions.Default"/> at depth 0.
     /// Text is escaped unless its parent element is a raw-text element. With an <paramref name="encoding"/> that is
     /// not a Unicode encoding, a character of escaped text or of an attribute value that it cannot represent is
-    /// written as a numeric character reference.
+    /// written as a numeric character reference. With <paramref name="escapeRefusedRawText"/>, raw text that holds
+    /// its element's own end tag is written escaped instead of refused.
     /// </summary>
-    internal static string OuterMarkup(HtmlNode node, Encoding? encoding = null)
+    /// <exception cref="HtmlDomException">
+    /// Without <paramref name="escapeRefusedRawText"/>, the content of a <c>script</c>, <c>style</c> or <c>xmp</c>
+    /// element holds its own end tag.
+    /// </exception>
+    internal static string OuterMarkup(HtmlNode node, Encoding? encoding = null, bool escapeRefusedRawText = false)
     {
         using var writer = new StringWriter();
-        WriteNodeTo(node, writer, HtmlWriterOptions.Default, depth: 0, ParentIsRaw(node), RepresentabilityProbe.For(encoding));
+        WriteOwnNode(node, writer, HtmlWriterOptions.Default, RepresentabilityProbe.For(encoding), escapeRefusedRawText);
         return writer.ToString();
     }
 
@@ -323,14 +328,28 @@ public sealed class HtmlWriter
             return OuterMarkup(node);
         }
 
-        var isRaw = node is HtmlElement element && HtmlConstants.IsRawTextElement(element.LocalName);
+        var rawElement = node is HtmlElement element && HtmlConstants.IsRawTextElement(element.LocalName) ? element : null;
         using var writer = new StringWriter();
         for (var child = node.FirstChild; child is not null; child = child.NextSibling)
         {
-            WriteNodeTo(child, writer, HtmlWriterOptions.Default, depth: 0, isRaw, probe: null);
+            WriteNodeTo(
+                child,
+                writer,
+                HtmlWriterOptions.Default,
+                depth: 0,
+                rawElement is not null,
+                probe: null,
+                escapeRefused: false
+            );
         }
 
-        return writer.ToString();
+        var markup = writer.ToString();
+        if (rawElement is not null && ContainsOwnEndTag(markup, rawElement.LocalName))
+        {
+            throw OwnEndTag(rawElement);
+        }
+
+        return markup;
     }
 
     /// <summary>
@@ -344,8 +363,82 @@ public sealed class HtmlWriter
         return writer.ToString();
     }
 
-    private static bool ParentIsRaw(HtmlNode node) =>
-        node.ParentNode is HtmlElement parent && HtmlConstants.IsRawTextElement(parent.LocalName);
+    private static void WriteOwnNode(
+        HtmlNode node,
+        TextWriter writer,
+        HtmlWriterOptions options,
+        RepresentabilityProbe? probe,
+        bool escapeRefused
+    )
+    {
+        if (node.ParentNode is not HtmlElement parent || !HtmlConstants.IsRawTextElement(parent.LocalName))
+        {
+            WriteNodeTo(node, writer, options, depth: 0, parentIsRaw: false, probe, escapeRefused);
+            return;
+        }
+
+        using var buffer = new StringWriter();
+        WriteNodeTo(node, buffer, options, depth: 0, parentIsRaw: true, probe, escapeRefused);
+        WriteRawContent(parent, buffer.ToString(), writer, escapeRefused);
+    }
+
+    private static void WriteRawContent(HtmlElement rawElement, string content, TextWriter writer, bool escapeRefused)
+    {
+        if (!ContainsOwnEndTag(content, rawElement.LocalName))
+        {
+            writer.Write(content);
+            return;
+        }
+
+        if (!escapeRefused)
+        {
+            throw OwnEndTag(rawElement);
+        }
+
+        foreach (var c in content)
+        {
+            switch (c)
+            {
+                case '&':
+                    writer.Write("&amp;");
+                    break;
+                case '<':
+                    writer.Write("&lt;");
+                    break;
+                case '>':
+                    writer.Write("&gt;");
+                    break;
+                default:
+                    writer.Write(c);
+                    break;
+            }
+        }
+    }
+
+    private static bool ContainsOwnEndTag(string content, string name)
+    {
+        for (
+            var at = content.IndexOf("</", StringComparison.Ordinal);
+            at >= 0;
+            at = content.IndexOf("</", at + 2, StringComparison.Ordinal)
+        )
+        {
+            var after = at + 2 + name.Length;
+            if (
+                after < content.Length
+                && string.Compare(content, at + 2, name, 0, name.Length, StringComparison.OrdinalIgnoreCase) == 0
+                && content[after] is '\t' or '\n' or '\f' or '\r' or ' ' or '/' or '>'
+            )
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static HtmlDomException OwnEndTag(HtmlElement rawElement) =>
+        new($"The content of a <{rawElement.LocalName}> element contains its own end tag and cannot be written as raw text.");
 
     // -------------------------------------------------------------------------
     // Core document serialization
@@ -355,7 +448,8 @@ public sealed class HtmlWriter
         HtmlDocument doc,
         TextWriter writer,
         HtmlWriterOptions options,
-        RepresentabilityProbe? probe
+        RepresentabilityProbe? probe,
+        bool escapeRefused
     )
     {
         var node = doc.FirstChild;
@@ -368,7 +462,7 @@ public sealed class HtmlWriter
                 writer.Write(options.NewLine);
             }
 
-            WriteNodeTo(node, writer, options, depth: 0, parentIsRaw: false, probe);
+            WriteNodeTo(node, writer, options, depth: 0, parentIsRaw: false, probe, escapeRefused);
             first = false;
             node = node.NextSibling;
         }
@@ -394,6 +488,7 @@ public sealed class HtmlWriter
         internal bool IsRaw;
         internal bool HasBlockChildren;
         internal HtmlNode? NextChild;
+        internal TextWriter? Outer;
     }
 
     private static void WriteNodeTo(
@@ -402,12 +497,13 @@ public sealed class HtmlWriter
         HtmlWriterOptions options,
         int depth,
         bool parentIsRaw,
-        RepresentabilityProbe? probe
+        RepresentabilityProbe? probe,
+        bool escapeRefused
     )
     {
         if (node is not HtmlElement root)
         {
-            WriteNonElement(node, writer, options, depth, parentIsRaw, probe);
+            WriteNonElement(node, writer, options, depth, parentIsRaw, probe, escapeRefused);
             return;
         }
 
@@ -429,6 +525,12 @@ public sealed class HtmlWriter
 
                     frame.IsRaw = HtmlConstants.IsRawTextElement(element.LocalName);
                     frame.HasBlockChildren = !frame.IsRaw && HasBlockChildren(element);
+                    if (frame.IsRaw)
+                    {
+                        frame.Outer = writer;
+                        writer = new StringWriter();
+                    }
+
                     frame.NextChild = element.FirstChild;
                     frame.Phase = ElementPhase.ChildrenInProgress;
                     frames.Push(frame);
@@ -457,12 +559,20 @@ public sealed class HtmlWriter
                     }
                     else
                     {
-                        WriteNonElement(child, writer, options, frame.Depth + 1, frame.IsRaw, probe);
+                        WriteNonElement(child, writer, options, frame.Depth + 1, frame.IsRaw, probe, escapeRefused);
                     }
 
                     break;
 
                 case ElementPhase.EndTagDue:
+                    if (frame.Outer is { } outer)
+                    {
+                        var content = writer.ToString()!;
+                        writer.Dispose();
+                        writer = outer;
+                        WriteRawContent(element, content, writer, escapeRefused);
+                    }
+
                     WriteEndTag(element, writer, options, frame.Depth, frame.HasBlockChildren);
                     break;
             }
@@ -475,13 +585,14 @@ public sealed class HtmlWriter
         HtmlWriterOptions options,
         int depth,
         bool parentIsRaw,
-        RepresentabilityProbe? probe
+        RepresentabilityProbe? probe,
+        bool escapeRefused
     )
     {
         switch (node.NodeType)
         {
             case HtmlNodeType.Document:
-                WriteDocumentTo((HtmlDocument)node, writer, options, probe);
+                WriteDocumentTo((HtmlDocument)node, writer, options, probe, escapeRefused);
                 break;
 
             case HtmlNodeType.DocumentType:
