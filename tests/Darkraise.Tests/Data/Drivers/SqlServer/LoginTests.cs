@@ -152,6 +152,29 @@ public sealed class LoginTests
     }
 
     [Fact]
+    public async Task Session_check_row_without_a_column_fails()
+    {
+        await using SqlServerScriptedServer server = await SqlServerScriptedServer.StartAsync(
+            async (session, cancellation) =>
+            {
+                await session.ReadMessageAsync(cancellation);
+                await session.SendPreLoginAnswerAsync(EncryptionOption.On, cancellationToken: cancellation);
+                await session.StartTlsAsync(cancellation);
+                await session.ReadMessageAsync(cancellation);
+                await session.SendAsync(SqlServerScriptedSession.LoginAnswer(), cancellation);
+                session.PacketSize = 8000;
+                await session.ReadMessageAsync(cancellation);
+                await session.SendAsync(new TdsTokenBuilder().ColMetadata().Row().Done(0x0010, 1), cancellation);
+            }
+        );
+
+        DatabaseException failure = await Assert.ThrowsAnyAsync<DatabaseException>(async () =>
+            await OpenAsync(Options(server.Port))
+        );
+        Assert.Contains("@@OPTIONS", failure.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Connect_timeout_across_addresses()
     {
         int closed = ClosedPort();
