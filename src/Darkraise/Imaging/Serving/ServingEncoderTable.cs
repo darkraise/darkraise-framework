@@ -95,18 +95,19 @@ internal static class ServingEncoderTable
 
     // Lossless codes RGB through the identity matrix at 4:4:4, above any quality band; each band is measured at its
     // top, quality 100 coding qindex 0 in the requested layout. Speed 6's RD search holds more than speed 9's non-RD
-    // pick in the middle band. The RGBA noise measure codes no alpha until alpha items are written.
+    // pick in the middle band. The RGBA noise measure codes its alpha as a second stream at the same quality, which
+    // sets every encoded size.
     private static EncoderCost Avif(AvifEncoderOptions options) =>
         (options.Speed, options.Lossless, options.Quality) switch
         {
-            (6, true, _) => new(46.5, 4.5),
-            (6, _, >= 90) => new(22.25, 2),
-            (6, _, >= 50) => new(63, 1.25),
-            (6, _, _) => new(42.25, 0.75),
-            (_, true, _) => new(46.5, 4.5),
-            (_, _, >= 90) => new(22.25, 2),
-            (_, _, >= 50) => new(24.5, 1.25),
-            _ => new(19.25, 0.75),
+            (6, true, _) => new(48.5, 6.25),
+            (6, _, >= 90) => new(26.25, 3.5),
+            (6, _, >= 50) => new(72, 2),
+            (6, _, _) => new(44.25, 1.25),
+            (_, true, _) => new(48.5, 6.25),
+            (_, _, >= 90) => new(26.25, 3.5),
+            (_, _, >= 50) => new(24.5, 2),
+            _ => new(19.25, 1.25),
         };
 
     // 4:2:2 takes the 4:4:4 rows: its chroma is between the two.
