@@ -262,7 +262,8 @@ class AotApp(unittest.TestCase):
                 file,
             )
         check = read("tests/Darkraise.AotTests/Check.cs")
-        self.assertEqual(2, len(re.findall(r"\bDirectory\.", check)))
+        # CreateTempDirectory, WriteFile's parent folder (a fixture file below a directory the context made) and Dispose.
+        self.assertEqual(3, len(re.findall(r"\bDirectory\.", check)))
 
     def test_a31_darkraise_aot_registers_no_signal_handler(self):
         for file in source_files("tests/Darkraise.AotTests", (".cs",)):
