@@ -435,6 +435,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `OuterHtml`, `InnerHtml`, `ToHtml`, `Save`, `ToString` and `HtmlWriter` write a tree of any nesting depth: the
   writer walks with an explicit stack and no longer throws `InvalidOperationException` past 1,024 levels; indented
   output stops indenting deeper past level 1,024.
+- Writing a `script`, `style` or `xmp` element whose content holds its own end tag (`</script` followed by a space,
+  `/` or `>`, in any case; built through the DOM, since a parsed document cannot hold it) throws `HtmlDomException`
+  from `OuterHtml`, `InnerHtml`, `ToHtml`, `Save` and `HtmlWriter`, where the text was written as markup. `ToString()`
+  of a document, element or comment never throws for it and writes that content with `&`, `<` and `>` escaped.
 - The `Save` and `SaveAsync` overloads and `HtmlWriter.WriteToStream` write a character of text or of an attribute
   value that the encoding cannot represent as a numeric character reference, not as `?`.
 - `TextEncryptor.DecryptUnauthenticated` refuses bytes that are not valid UTF-8 and a value that authenticates.

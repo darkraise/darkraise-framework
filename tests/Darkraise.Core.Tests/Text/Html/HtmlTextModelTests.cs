@@ -253,6 +253,123 @@ public class HtmlTextModelTests
         }
     }
 
+    public static TheoryData<string, string, bool> OwnEndTags()
+    {
+        var data = new TheoryData<string, string, bool>();
+        foreach (var name in RawElements)
+        {
+            foreach (var terminator in new[] { "\t", "\n", "\f", "\r", " ", "/", ">" })
+            {
+                data.Add(name, terminator, false);
+                data.Add(name, terminator, true);
+            }
+        }
+
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(OwnEndTags))]
+    public void Raw_text_holding_its_own_end_tag_is_refused(string name, string terminator, bool upper)
+    {
+        var (doc, element) = RawElementInBody(name);
+        element.AppendChild(doc.CreateTextNode($"x</{(upper ? name.ToUpperInvariant() : name)}{terminator}<b>y</b>"));
+
+        foreach (var path in HtmlSerialisationPaths.Deferred(doc, element).Where(p => !p.IsToString))
+        {
+            var exception = Assert.Throws<HtmlDomException>(() => path.Write());
+            Assert.Equal(OwnEndTagMessage(name), exception.Message);
+        }
+    }
+
+    public static TheoryData<string, string> SplitEndTags()
+    {
+        var data = new TheoryData<string, string>();
+        foreach (var name in RawElements)
+        {
+            data.Add(name, "split text");
+            data.Add(name, "comment");
+            data.Add(name, "nested element");
+        }
+
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(SplitEndTags))]
+    public void A_split_end_tag_is_refused(string name, string shape)
+    {
+        var (doc, element) = RawElementInBody(name);
+        switch (shape)
+        {
+            case "split text":
+                element.AppendChild(doc.CreateTextNode("</" + name[..2]));
+                element.AppendChild(doc.CreateTextNode(name[2..] + ">"));
+                break;
+            case "comment":
+                element.AppendChild(doc.CreateComment($"</{name}>"));
+                break;
+            default:
+                element.AppendChild(doc.CreateElement(name));
+                break;
+        }
+
+        foreach (var path in HtmlSerialisationPaths.Deferred(doc, element).Where(p => p.IsWholeElement && !p.IsToString))
+        {
+            var exception = Assert.Throws<HtmlDomException>(() => path.Write());
+            Assert.Equal(OwnEndTagMessage(name), exception.Message);
+        }
+    }
+
+    [Fact]
+    public void Raw_text_with_another_character_after_the_name_is_written()
+    {
+        const string source = "a = \"</scriptx>\";";
+        var (doc, element) = RawElementInBody("script");
+        element.AppendChild(doc.CreateTextNode(source));
+
+        foreach (var result in HtmlSerialisationPaths.All(element))
+        {
+            if (result.Kind is MarkupKind.Document or MarkupKind.Element)
+            {
+                Assert.Contains($"<script>{source}</script>", result.Markup);
+            }
+            else
+            {
+                Assert.Equal(source, result.Markup);
+            }
+
+            var reparsed = HtmlParser.Parse(HtmlSerialisationPaths.Wrap(result, "script")).GetElementsByTagName("script");
+            Assert.Single(reparsed);
+            Assert.Equal(source, SingleText(reparsed[0]).Text);
+        }
+    }
+
+    [Fact]
+    public void ToString_of_refused_raw_text_does_not_throw()
+    {
+        var (doc, element) = RawElementInBody("script");
+        element.AppendChild(doc.CreateTextNode("</script><b>"));
+
+        Assert.Contains("&lt;/script&gt;&lt;b&gt;", doc.ToString());
+        Assert.Contains("&lt;/script&gt;&lt;b&gt;", element.ToString());
+
+        var (_, withComment) = RawElementInBody("script");
+        var comment = (HtmlComment)withComment.AppendChild(withComment.OwnerDocument!.CreateComment("</script>"));
+        Assert.Contains("&lt;/script&gt;", comment.ToString());
+    }
+
+    private static (HtmlDocument Doc, HtmlElement Element) RawElementInBody(string name)
+    {
+        var doc = HtmlParser.Parse("<body></body>");
+        var element = doc.CreateElement(name);
+        doc.Body!.AppendChild(element);
+        return (doc, element);
+    }
+
+    private static string OwnEndTagMessage(string name) =>
+        $"The content of a <{name}> element contains its own end tag and cannot be written as raw text.";
+
     [Fact]
     public void Reserialising_a_parsed_document_is_stable()
     {
