@@ -83,13 +83,69 @@ public sealed class HtmlParserTests
         Assert.NotNull(doc.Body);
     }
 
-    [Fact]
-    public void Parse_EmptyString_ReturnsEmptyDocument()
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("<!DOCTYPE html>")]
+    [InlineData("<!-- c -->")]
+    [InlineData("<title>x</title>")]
+    [InlineData("<head></head>")]
+    public void Parse_input_ending_before_the_body_gets_html_head_and_body(string html)
     {
-        var doc = HtmlParser.Parse(string.Empty);
+        var doc = HtmlParser.Parse(html);
 
-        Assert.NotNull(doc);
-        Assert.Equal(HtmlNodeType.Document, doc.NodeType);
+        var root = Assert.IsType<HtmlElement>(doc.DocumentElement);
+        Assert.Equal(new[] { "head", "body" }, root.Children.Select(e => e.LocalName).ToArray());
+        Assert.NotNull(doc.Body);
+        if (html.StartsWith("<!DOCTYPE", StringComparison.Ordinal))
+        {
+            var children = doc.ChildNodes.ToList();
+            Assert.IsType<HtmlDocumentType>(children[0]);
+            Assert.Same(root, children[1]);
+        }
+
+        if (html.StartsWith("<!--", StringComparison.Ordinal))
+        {
+            var comment = Assert.IsType<HtmlComment>(root.ChildNodes.First());
+            Assert.Equal(" c ", comment.Data);
+        }
+
+        if (html.StartsWith("<title>", StringComparison.Ordinal))
+        {
+            var title = Assert.Single(doc.Head!.Children);
+            Assert.Equal("title", title.LocalName);
+        }
+    }
+
+    [Theory]
+    [InlineData("<title>x", "title")]
+    [InlineData("<head><template>", "template")]
+    [InlineData("<head><noscript>", "noscript")]
+    [InlineData("<head></head><template>", "template")]
+    public void Parse_unclosed_head_content_puts_the_body_under_html(string html, string headChild)
+    {
+        var doc = HtmlParser.Parse(html);
+
+        Assert.NotNull(doc.Body);
+        Assert.Same(doc.DocumentElement, doc.Body.ParentNode);
+        var child = Assert.Single(doc.Head!.Children);
+        Assert.Equal(headChild, child.LocalName);
+        if (headChild == "title")
+        {
+            Assert.Equal("x", child.InnerText);
+        }
+    }
+
+    [Fact]
+    public void Parse_input_reaching_the_body_is_unchanged()
+    {
+        Assert.Equal("<html><head></head><body><p>a</p></body></html>", HtmlParser.Parse("<p>a</p>").ToHtml());
+        Assert.Equal(
+            "<html><head></head><body><table><tr><td>a</td></tr></table></body></html>",
+            HtmlParser.Parse("<table><tr><td>a").ToHtml()
+        );
+        Assert.Null(HtmlParser.Parse("<frameset></frameset>").Body);
+        Assert.False(HtmlParser.Parse((string)null!).HasChildNodes);
     }
 
     [Fact]
