@@ -177,6 +177,7 @@ internal sealed class SqlServerScriptedServer : IAsyncDisposable
         );
         string path = Path.Combine(Path.GetTempPath(), $"darkraise-sqlserver-root-{Guid.NewGuid():N}.pem");
         File.WriteAllText(path, created.ExportCertificatePem());
+        AppDomain.CurrentDomain.ProcessExit += (_, _) => File.Delete(path);
         // Windows' TLS stack needs a key it can find again, which an ephemeral key is not.
         return (X509CertificateLoader.LoadPkcs12(created.Export(X509ContentType.Pfx), null), path);
     }
