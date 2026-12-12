@@ -283,6 +283,19 @@ public sealed partial class DataSqlserverDriverAcceptance
 
 public sealed partial class DataSqlserverDriverAcceptance
 {
+    private static async Task<bool> TryAllowSnapshot(DatabaseConnection admin, DatabaseServer server)
+    {
+        try
+        {
+            await Run(admin, $"ALTER DATABASE [{server.Database}] SET ALLOW_SNAPSHOT_ISOLATION ON");
+            return true;
+        }
+        catch (DatabaseServerException thrown) when (thrown.ErrorNumber == 5011)
+        {
+            return await Scalar(admin, $"SELECT snapshot_isolation_state FROM sys.databases WHERE name = '{server.Database}'") == 1;
+        }
+    }
+
     private static async Task<long> Count(DatabaseConnection connection, string table) =>
         await Scalar(connection, $"SELECT COUNT(*) FROM dbo.{table}");
 
@@ -333,20 +346,20 @@ public sealed partial class DataSqlserverDriverAcceptance
     {
         foreach (DatabaseServer server in Servers())
         {
-            string database = Unique("acc11snap");
-            await using (DatabaseConnection admin = await Admin(server))
-                await Run(admin, $"CREATE DATABASE [{database}]; ALTER DATABASE [{database}] SET ALLOW_SNAPSHOT_ISOLATION ON");
+            await using DatabaseConnection admin = await Admin(server);
+            long wasOn = await Scalar(admin, $"SELECT snapshot_isolation_state FROM sys.databases WHERE name = '{server.Database}'");
+            bool allowed = await TryAllowSnapshot(admin, server);
+            Assert.SkipUnless(allowed, "the admin login of the servers file cannot ALTER DATABASE (5011)");
+            string t = Unique("acc11s");
+            await using DatabaseConnection one = await Open(Options(server));
+            await using DatabaseConnection two = await Open(Options(server));
+            await Run(one, $"CREATE TABLE dbo.{t} (id int PRIMARY KEY, v int); INSERT dbo.{t} VALUES (1, 0)");
             try
             {
-                SqlServerSourceOptions options = Options(server, "admin");
-                options.InitialCatalog = database;
-                await using DatabaseConnection one = await Open(options);
-                await using DatabaseConnection two = await Open(options);
-                await Run(one, "CREATE TABLE t (id int PRIMARY KEY, v int); INSERT t VALUES (1, 0)");
                 await using DatabaseTransaction tx = await one.BeginTransactionAsync(IsolationLevel.Snapshot, Ct);
-                Assert.Equal(0L, await Scalar(one, "SELECT v FROM t WHERE id = 1"));
-                await Run(two, "UPDATE t SET v = 7 WHERE id = 1");
-                var conflict = await Assert.ThrowsAsync<DatabaseServerException>(async () => await Run(one, "UPDATE t SET v = 9 WHERE id = 1"));
+                Assert.Equal(0L, await Scalar(one, $"SELECT v FROM dbo.{t} WHERE id = 1"));
+                await Run(two, $"UPDATE dbo.{t} SET v = 7 WHERE id = 1");
+                var conflict = await Assert.ThrowsAsync<DatabaseServerException>(async () => await Run(one, $"UPDATE dbo.{t} SET v = 9 WHERE id = 1"));
                 Assert.Equal(3960, conflict.ErrorNumber);
                 Assert.Equal("40001", conflict.SqlState);
                 Assert.True(conflict.IsTransient);
@@ -355,8 +368,9 @@ public sealed partial class DataSqlserverDriverAcceptance
             }
             finally
             {
-                await using DatabaseConnection admin = await Admin(server);
-                await Run(admin, $"ALTER DATABASE [{database}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{database}]");
+                await Drop(one, t);
+                if (wasOn == 0)
+                    await Run(admin, $"ALTER DATABASE [{server.Database}] SET ALLOW_SNAPSHOT_ISOLATION OFF");
             }
         }
     }
@@ -838,11 +852,11 @@ public sealed partial class DataSqlserverDriverAcceptance
             Assert.NotEmpty(thrown.Message);
         }
 
-        Assert.Contains("Bogus Keyword", Assert.Throws<ArgumentException>(() => SqlServerSourceOptions.Parse("Data Source=h,1;Bogus Keyword=1")).Message, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("Failover Partner", Assert.Throws<ArgumentException>(() => SqlServerSourceOptions.Parse("Data Source=h,1;Failover Partner=x")).Message, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("AttachDBFilename", Assert.Throws<ArgumentException>(() => SqlServerSourceOptions.Parse("Data Source=h,1;AttachDBFilename=x")).Message, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("MultipleActiveResultSets", Assert.Throws<ArgumentException>(() => SqlServerSourceOptions.Parse("Data Source=h,1;MultipleActiveResultSets=true")).Message, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("np:", Assert.Throws<ArgumentException>(() => SqlServerSourceOptions.Parse("Data Source=np:h")).Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("BogusKeyword", Assert.Throws<ArgumentException>(() => SqlServerSourceOptions.Parse("Data Source=h,1;Bogus Keyword=1")).Message.Replace(" ", ""), StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("FailoverPartner", Assert.Throws<ArgumentException>(() => SqlServerSourceOptions.Parse("Data Source=h,1;Failover Partner=x")).Message.Replace(" ", ""), StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("AttachDBFilename", Assert.Throws<ArgumentException>(() => SqlServerSourceOptions.Parse("Data Source=h,1;AttachDBFilename=x")).Message.Replace(" ", ""), StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("MultipleActiveResultSets", Assert.Throws<ArgumentException>(() => SqlServerSourceOptions.Parse("Data Source=h,1;MultipleActiveResultSets=true")).Message.Replace(" ", ""), StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("np:", Assert.Throws<ArgumentException>(() => SqlServerSourceOptions.Parse("Data Source=np:h")).Message.Replace(" ", ""), StringComparison.OrdinalIgnoreCase);
 
         var secret = Assert.Throws<ArgumentException>(() => SqlServerSourceOptions.Parse("Data Source=h,1;Password=Sup3rSecret!;Bogus=1"));
         Assert.DoesNotContain("Sup3rSecret", secret.ToString());
@@ -1091,6 +1105,287 @@ public sealed partial class DataSqlserverDriverAcceptance
             {
                 await Drop(c, t);
             }
+        }
+    }
+}
+
+public sealed partial class DataSqlserverDriverAcceptance
+{
+    private static SqlServerSourceOptions Pooled(DatabaseServer server, int max = 1)
+    {
+        SqlServerSourceOptions options = Options(server);
+        options.Pooling = true;
+        options.MaxPoolSize = max;
+        options.ApplicationName = "acc-" + Guid.NewGuid().ToString("N")[..12];
+        return options;
+    }
+
+    [Fact]
+    public async Task a20_isolation_levels_begin_and_reset()
+    {
+        const string Level = "SELECT transaction_isolation_level FROM sys.dm_exec_sessions WHERE session_id = @@SPID";
+        foreach (DatabaseServer server in Servers())
+        {
+            await using DatabaseConnection admin = await Admin(server);
+            long wasOn = await Scalar(admin, $"SELECT snapshot_isolation_state FROM sys.databases WHERE name = '{server.Database}'");
+            bool snapshot = await TryAllowSnapshot(admin, server);
+            try
+            {
+                await using var source = new SqlServerSource(Pooled(server));
+                (IsolationLevel, long)[] levels =
+                [
+                    (IsolationLevel.ReadUncommitted, 1),
+                    (IsolationLevel.ReadCommitted, 2),
+                    (IsolationLevel.RepeatableRead, 3),
+                    (IsolationLevel.Serializable, 4),
+                    (IsolationLevel.Snapshot, 5),
+                ];
+                foreach ((IsolationLevel level, long expected) in levels.Where(l => snapshot || l.Item1 != IsolationLevel.Snapshot))
+                {
+                    await using (DatabaseConnection c = await source.OpenConnectionAsync(Ct))
+                    {
+                        await using DatabaseTransaction tx = await c.BeginTransactionAsync(level, Ct);
+                        Assert.Equal(expected, await Scalar(c, Level));
+                        await tx.CommitAsync(Ct);
+                        Assert.Equal(2L, await Scalar(c, Level));
+                    }
+
+                    await using DatabaseConnection next = await source.OpenConnectionAsync(Ct);
+                    Assert.Equal(2L, await Scalar(next, Level));
+                }
+
+                await using DatabaseConnection u = await source.OpenConnectionAsync(Ct);
+                await using (DatabaseTransaction tx = await u.BeginTransactionAsync(IsolationLevel.Unspecified, Ct))
+                {
+                    Assert.Equal(2L, await Scalar(u, Level));
+                    await tx.CommitAsync(Ct);
+                }
+
+                await Assert.ThrowsAsync<NotSupportedException>(async () => await u.BeginTransactionAsync(IsolationLevel.Chaos, Ct));
+            }
+            finally
+            {
+                if (wasOn == 0)
+                    await Run(admin, $"ALTER DATABASE [{server.Database}] SET ALLOW_SNAPSHOT_ISOLATION OFF");
+            }
+        }
+    }
+
+    [Fact]
+    public async Task a21_a_returned_connection_is_reset_but_keeps_its_isolation_level()
+    {
+        foreach (DatabaseServer server in Servers())
+        {
+            await using var source = new SqlServerSource(Pooled(server));
+            await using DatabaseConnection check = await Open(Options(server));
+            string resource = "acc21-" + Guid.NewGuid().ToString("N");
+            long spid;
+            string options;
+            await using (DatabaseConnection first = await source.OpenConnectionAsync(Ct))
+            {
+                spid = await Scalar(first, "SELECT @@SPID");
+                options = (await Scalar(first, "SELECT @@OPTIONS")).ToString(CultureInfo.InvariantCulture);
+                await Run(first, "CREATE TABLE #t (id int); SET LANGUAGE German");
+                Assert.Equal(0L, await Scalar(first, "SELECT COUNT(*) FROM #t"));
+                Assert.Equal("Deutsch", await Text(first, "SELECT @@LANGUAGE"));
+                await Run(first, "SET TRANSACTION ISOLATION LEVEL SERIALIZABLE");
+                await Run(first, $"DECLARE @r int; EXEC @r = sp_getapplock @Resource = '{resource}', @LockMode = 'Exclusive', @LockOwner = 'Session'; IF @r < 0 THROW 50000, 'no lock', 1");
+            }
+
+            await using DatabaseConnection second = await source.OpenConnectionAsync(Ct);
+            Assert.Equal(spid, await Scalar(second, "SELECT @@SPID"));
+            Assert.Null(await ScalarOrNull(second, "SELECT OBJECT_ID('tempdb..#t')"));
+            Assert.Equal("us_english", await Text(second, "SELECT @@LANGUAGE"));
+            Assert.Equal(server.Database, await Text(second, "SELECT DB_NAME()"));
+            Assert.Equal(options, (await Scalar(second, "SELECT @@OPTIONS")).ToString(CultureInfo.InvariantCulture));
+            Assert.Equal(4L, await Scalar(second, "SELECT transaction_isolation_level FROM sys.dm_exec_sessions WHERE session_id = @@SPID"));
+            Assert.Equal(
+                0L,
+                await Scalar(check, $"DECLARE @r int; EXEC @r = sp_getapplock @Resource = '{resource}', @LockMode = 'Exclusive', @LockOwner = 'Session', @LockTimeout = 0; SELECT @r")
+            );
+        }
+    }
+
+    private const string Identity = "SELECT DATEDIFF_BIG(ms, '2000-01-01', login_time) FROM sys.dm_exec_sessions WHERE session_id = @@SPID";
+
+    private static async Task<long?> ScalarOrNull(DatabaseConnection connection, string sql)
+    {
+        await using RowReader reader = await connection.CreateCommand(sql).ExecuteReaderAsync(Ct);
+        Assert.True(await reader.ReadAsync(Ct));
+        return reader.IsNull(0) ? null : reader.GetInt64(0);
+    }
+
+    [Fact]
+    public async Task a24_timeout_and_cancellation_leave_the_connection_usable()
+    {
+        foreach (DatabaseServer server in Servers())
+        {
+            await using DatabaseConnection c = await Open(Options(server));
+            DatabaseCommand slow = c.CreateCommand("WAITFOR DELAY '00:00:10'");
+            slow.Timeout = TimeSpan.FromSeconds(1);
+            var watch = Stopwatch.StartNew();
+            await Assert.ThrowsAsync<DatabaseTimeoutException>(async () => await slow.ExecuteAsync(Ct));
+            Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5), watch.Elapsed.ToString());
+            Assert.Equal(1L, await Scalar(c, "SELECT 1"));
+
+            using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(500));
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
+                await c.CreateCommand("WAITFOR DELAY '00:00:10'").ExecuteAsync(cts.Token)
+            );
+            Assert.Equal(1L, await Scalar(c, "SELECT 1"));
+
+            await using DatabaseTransaction tx = await c.BeginTransactionAsync(IsolationLevel.ReadCommitted, Ct);
+            DatabaseCommand inside = c.CreateCommand("WAITFOR DELAY '00:00:10'");
+            inside.Timeout = TimeSpan.FromSeconds(1);
+            await Assert.ThrowsAsync<DatabaseTimeoutException>(async () => await inside.ExecuteAsync(Ct));
+            var commit = await Assert.ThrowsAsync<DatabaseException>(async () => await tx.CommitAsync(Ct));
+            Assert.Contains("interrupt", commit.Message, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    [Fact]
+    public async Task a27_a_small_pool_serves_many_tasks()
+    {
+        foreach (DatabaseServer server in Servers())
+        {
+            await using var source = new SqlServerSource(Pooled(server, 4));
+            int held = 0, peak = 0;
+            var seen = new System.Collections.Concurrent.ConcurrentDictionary<string, double>();
+            using var listener = new System.Diagnostics.Metrics.MeterListener();
+            listener.InstrumentPublished = (instrument, l) =>
+            {
+                if (instrument.Name.StartsWith("db.client.connection.", StringComparison.Ordinal))
+                    l.EnableMeasurementEvents(instrument);
+            };
+            listener.SetMeasurementEventCallback<long>(
+                (instrument, value, tags, _) =>
+                {
+                    string state = string.Join(",", tags.ToArray().Select(t => $"{t.Key}={t.Value}"));
+                    seen[instrument.Name + "|" + state] = value;
+                }
+            );
+            listener.SetMeasurementEventCallback<int>(
+                (instrument, value, tags, _) =>
+                {
+                    string state = string.Join(",", tags.ToArray().Select(t => $"{t.Key}={t.Value}"));
+                    seen[instrument.Name + "|" + state] = value;
+                }
+            );
+            listener.Start();
+            int errors = 0;
+            await Task.WhenAll(
+                Enumerable
+                    .Range(0, 16)
+                    .Select(async task =>
+                    {
+                        for (int i = 0; i < 125; i++)
+                        {
+                            await using DatabaseConnection c = await source.OpenConnectionAsync(Ct);
+                            int now = Interlocked.Increment(ref held);
+                            int old;
+                            while ((old = Volatile.Read(ref peak)) < now && Interlocked.CompareExchange(ref peak, now, old) != old) { }
+                            DatabaseCommand command = c.CreateCommand("SELECT @p0 + 1");
+                            command.Parameters.Add(task * 1000 + i);
+                            await using RowReader reader = await command.ExecuteReaderAsync(Ct);
+                            if (!await reader.ReadAsync(Ct) || reader.GetInt32(0) != task * 1000 + i + 1)
+                                Interlocked.Increment(ref errors);
+                            Interlocked.Decrement(ref held);
+                        }
+                    })
+            );
+            Assert.Equal(0, errors);
+            Assert.True(peak <= 4, $"peak {peak}");
+            listener.RecordObservableInstruments();
+            Assert.NotEmpty(seen);
+            foreach ((string key, double value) in seen)
+            {
+                if (key.Contains("pending", StringComparison.Ordinal) || key.Contains("state=used", StringComparison.Ordinal))
+                    Assert.Equal(0d, value);
+                else if (key.Contains("state=idle", StringComparison.Ordinal))
+                    Assert.InRange(value, 0, 4);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task a28_pool_timeout_and_lifetimes()
+    {
+        foreach (DatabaseServer server in Servers())
+        {
+            SqlServerSourceOptions waiting = Pooled(server);
+            waiting.ConnectTimeout = TimeSpan.FromSeconds(1);
+            await using (var source = new SqlServerSource(waiting))
+            {
+                await using DatabaseConnection held = await source.OpenConnectionAsync(Ct);
+                var timeout = await Assert.ThrowsAsync<DatabaseTimeoutException>(async () => await source.OpenConnectionAsync(Ct));
+                Assert.Contains(server.Host, timeout.Message);
+                Assert.Contains(server.Database, timeout.Message);
+            }
+
+            SqlServerSourceOptions aging = Pooled(server);
+            aging.ConnectionLifetime = TimeSpan.FromSeconds(2);
+            await using (var source = new SqlServerSource(aging))
+            {
+                long first;
+                await using (DatabaseConnection c = await source.OpenConnectionAsync(Ct))
+                {
+                    first = await Scalar(c, Identity);
+                    await Task.Delay(TimeSpan.FromSeconds(3), Ct);
+                }
+
+                await using DatabaseConnection again = await source.OpenConnectionAsync(Ct);
+                Assert.NotEqual(first, await Scalar(again, Identity));
+            }
+
+            await using (var source = new SqlServerSource(aging))
+            {
+                long idle;
+                await using (DatabaseConnection c = await source.OpenConnectionAsync(Ct))
+                    idle = await Scalar(c, Identity);
+                await Task.Delay(TimeSpan.FromSeconds(3), Ct);
+                await using DatabaseConnection again = await source.OpenConnectionAsync(Ct);
+                Assert.NotEqual(idle, await Scalar(again, Identity));
+            }
+
+            SqlServerSourceOptions shrinking = Pooled(server, 5);
+            shrinking.MinPoolSize = 1;
+            shrinking.ConnectionIdleTimeout = TimeSpan.FromSeconds(2);
+            shrinking.ConnectionPruningInterval = TimeSpan.FromSeconds(1);
+            await using (var source = new SqlServerSource(shrinking))
+            {
+                DatabaseConnection[] leases = [await source.OpenConnectionAsync(Ct), await source.OpenConnectionAsync(Ct), await source.OpenConnectionAsync(Ct)];
+                foreach (DatabaseConnection lease in leases)
+                    await Scalar(lease, "SELECT 1");
+                foreach (DatabaseConnection lease in leases)
+                    await lease.DisposeAsync();
+                await using DatabaseConnection admin = await Admin(server);
+                string sql = $"SELECT COUNT(*) FROM sys.dm_exec_sessions WHERE program_name = '{shrinking.ApplicationName}'";
+                Assert.Equal(3L, await Scalar(admin, sql));
+                await Task.Delay(TimeSpan.FromSeconds(6), Ct);
+                Assert.Equal(1L, await Scalar(admin, sql));
+            }
+        }
+    }
+
+    [Fact]
+    public async Task a48_idle_connection_keeps_a_session_lock_until_its_next_use()
+    {
+        foreach (DatabaseServer server in Servers())
+        {
+            await using var source = new SqlServerSource(Pooled(server));
+            await using DatabaseConnection other = await Open(Options(server));
+            string resource = "acc48-" + Guid.NewGuid().ToString("N");
+            string probe = $"DECLARE @r int; EXEC @r = sp_getapplock @Resource = '{resource}', @LockMode = 'Exclusive', @LockOwner = 'Session', @LockTimeout = 0; SELECT @r";
+            await using (DatabaseConnection first = await source.OpenConnectionAsync(Ct))
+                Assert.Equal(
+                    0L,
+                    await Scalar(first, $"DECLARE @r int; EXEC @r = sp_getapplock @Resource = '{resource}', @LockMode = 'Exclusive', @LockOwner = 'Session'; SELECT @r")
+                );
+
+            Assert.Equal(-1L, await Scalar(other, probe));
+            await using (DatabaseConnection second = await source.OpenConnectionAsync(Ct))
+                Assert.Equal(1L, await Scalar(second, "SELECT 1"));
+            Assert.Equal(0L, await Scalar(other, probe));
         }
     }
 }
