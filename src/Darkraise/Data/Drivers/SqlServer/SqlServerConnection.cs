@@ -300,7 +300,7 @@ internal sealed class SqlServerConnection : DatabaseConnection
                         ushort status = _tokens.Done.Status;
                         if ((status & DoneStatus.Attention) != 0)
                         {
-                            _attention.Acknowledge();
+                            AcknowledgeAttention();
                             return new DriverResult(error, committed, _attention.Outcome(outcomeUnknown: false));
                         }
 
@@ -496,7 +496,16 @@ internal sealed class SqlServerConnection : DatabaseConnection
     // with Ignore, so the server dropped it, reset included, and the failure is the timeout or cancellation's.
     private async ValueTask StartResponseAsync(CancellationToken cancellationToken)
     {
-        _tokens.StartMessage(PacketType.TabularResult);
+        try
+        {
+            _tokens.StartMessage(PacketType.TabularResult);
+        }
+        catch (DatabaseProtocolException)
+        {
+            Break();
+            throw;
+        }
+
         if (!_reset.Awaiting)
         {
             return;
@@ -717,6 +726,18 @@ internal sealed class SqlServerConnection : DatabaseConnection
                 }
             }
         }
+    }
+
+    // A DONE that carries Attention acknowledges the ATTENTION the request in flight sent; one the driver never sent
+    // means the server is out of step with the session.
+    internal void AcknowledgeAttention()
+    {
+        if (!_attention.Fired)
+        {
+            throw new DatabaseProtocolException("The server acknowledged an attention the driver did not send.");
+        }
+
+        _attention.Acknowledge();
     }
 
     // Marks the driver transaction (an explicit one or the wrap) interrupted by an acknowledged attention.
