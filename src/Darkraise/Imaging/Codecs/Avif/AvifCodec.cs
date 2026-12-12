@@ -171,12 +171,10 @@ public sealed class AvifCodec : IImageCodec
         return new AvifEncodeResult(file, [encoded.Reconstruction], null);
     }
 
-    // The base qindex every lossy encode uses until quality mapping replaces it; a lossless one codes qindex 0.
-    internal const int SkeletonQIndex = 128;
-
     // The coding choices spec section 6.2 fixes for an input format and options: 8-bit input codes 8 bits whatever
-    // BitDepth says, and the identity matrix codes 4:4:4 (libavif refuses it subsampled). With no ICC profile the nclx
-    // box names BT.709 primaries and the sRGB transfer.
+    // BitDepth says, and the identity matrix codes 4:4:4 (libavif refuses it subsampled). Quality maps to the base
+    // qindex as libavif maps it; quality 100 codes qindex 0, which libaom codes losslessly, in the requested matrix and
+    // layout. With no ICC profile the nclx box names BT.709 primaries and the sRGB transfer.
     internal static Av1EncodeSettings Settings(PixelFormat format, AvifEncoderOptions options)
     {
         bool gray = format.ColorModel == ColorModel.Gray;
@@ -191,13 +189,14 @@ public sealed class AvifCodec : IImageCodec
                 ChromaSubsampling.Y422 => Av1ChromaLayout.Y422,
                 _ => Av1ChromaLayout.Y444,
             };
+        int qindex = options.Lossless ? 0 : AvifQuality.QIndex(options.Quality);
         return new Av1EncodeSettings
         {
-            BaseQIndex = options.Lossless ? 0 : SkeletonQIndex,
+            BaseQIndex = qindex,
             Speed = options.Speed,
             BitDepth = wide ? options.BitDepth ?? 10 : 8,
             Layout = layout,
-            Lossless = options.Lossless,
+            Lossless = qindex == 0,
             StillPicture = true,
             MatrixCoefficients = matrix switch
             {

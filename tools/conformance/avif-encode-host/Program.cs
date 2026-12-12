@@ -11,7 +11,10 @@ using Darkraise.Imaging.Testing;
 // "tx_type" (optional: every luma transform forced to that type), "skip" (optional bool: every block's skip_txfm),
 // "uv_mode" (optional, "<uv mode>[:<angle delta>]" or "Cfl:<alpha U>:<alpha V>": every chroma block forced to that
 // mode), "mixed" (optional int: a seed from which every block draws its mode info)};
-// its samples are a gradient with hashed noise at the case's depth.
+// its samples are a gradient with hashed noise at the case's depth. A case with "input" ("rgb8", "rgb16" or "gray16")
+// encodes that input through the codec's options instead: "quality", "lossless" (optional bool), "depth" (the coded
+// depth of 16-bit input, optional), "layout" the subsampling of RGB input ("420", "422" or "444") and "speed"; its
+// samples are the same gradient per channel at the input's depth.
 // avif-encode-host --version: prints the .NET runtime version.
 try
 {
@@ -31,22 +34,36 @@ try
                     int height = row.GetProperty("height").GetInt32();
                     int depth = row.TryGetProperty("depth", out JsonElement depthElement) ? depthElement.GetInt32() : 8;
                     bool graphic = row.TryGetProperty("content", out JsonElement content) && content.GetString() == "graphic";
-                    AvifRoundTripOutput encoded = AvifRoundTrip.Encode(
-                        width,
-                        height,
-                        row.GetProperty("layout").GetString() ?? "",
-                        row.GetProperty("qindex").GetInt32(),
-                        depth,
-                        (plane, x, y) => graphic ? Graphic(plane, x, y, depth) : Sample(plane, x, y, depth),
-                        row.TryGetProperty("transform", out JsonElement transform) ? transform.GetString() : null,
-                        row.TryGetProperty("mode", out JsonElement mode) ? mode.GetString() : null,
-                        row.TryGetProperty("block", out JsonElement block) ? block.GetString() : null,
-                        row.TryGetProperty("tx_type", out JsonElement txType) ? txType.GetString() : null,
-                        row.TryGetProperty("skip", out JsonElement skip) ? skip.GetBoolean() : null,
-                        row.TryGetProperty("uv_mode", out JsonElement uvMode) ? uvMode.GetString() : null,
-                        row.TryGetProperty("mixed", out JsonElement mixed) ? mixed.GetInt32() : null,
-                        row.TryGetProperty("speed", out JsonElement speed) ? speed.GetInt32() : 6
-                    );
+                    string? input = row.TryGetProperty("input", out JsonElement inputElement) ? inputElement.GetString() : null;
+                    int inputDepth = input == "rgb8" ? 8 : 16;
+                    AvifRoundTripOutput encoded = input is not null
+                        ? AvifRoundTrip.EncodeRgb(
+                            width,
+                            height,
+                            input,
+                            (channel, x, y) => graphic ? Graphic(channel, x, y, inputDepth) : Sample(channel, x, y, inputDepth),
+                            row.GetProperty("quality").GetInt32(),
+                            row.TryGetProperty("lossless", out JsonElement lossless) && lossless.GetBoolean(),
+                            row.TryGetProperty("depth", out JsonElement codedDepth) ? codedDepth.GetInt32() : null,
+                            row.GetProperty("layout").GetString() ?? "",
+                            row.TryGetProperty("speed", out JsonElement rgbSpeed) ? rgbSpeed.GetInt32() : 6
+                        )
+                        : AvifRoundTrip.Encode(
+                            width,
+                            height,
+                            row.GetProperty("layout").GetString() ?? "",
+                            row.GetProperty("qindex").GetInt32(),
+                            depth,
+                            (plane, x, y) => graphic ? Graphic(plane, x, y, depth) : Sample(plane, x, y, depth),
+                            row.TryGetProperty("transform", out JsonElement transform) ? transform.GetString() : null,
+                            row.TryGetProperty("mode", out JsonElement mode) ? mode.GetString() : null,
+                            row.TryGetProperty("block", out JsonElement block) ? block.GetString() : null,
+                            row.TryGetProperty("tx_type", out JsonElement txType) ? txType.GetString() : null,
+                            row.TryGetProperty("skip", out JsonElement skip) ? skip.GetBoolean() : null,
+                            row.TryGetProperty("uv_mode", out JsonElement uvMode) ? uvMode.GetString() : null,
+                            row.TryGetProperty("mixed", out JsonElement mixed) ? mixed.GetInt32() : null,
+                            row.TryGetProperty("speed", out JsonElement speed) ? speed.GetInt32() : 6
+                        );
                     File.WriteAllBytes(Path.Combine(output, id + ".avif"), encoded.File);
                     File.WriteAllBytes(Path.Combine(output, id + ".y4m"), encoded.Y4m);
                     Console.WriteLine($"{{\"id\": \"{JsonEncodedText.Encode(id)}\", \"status\": \"Written\"}}");

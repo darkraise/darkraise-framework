@@ -298,7 +298,7 @@ public sealed class AvifContainerTests
         return png.ToArray();
     }
 
-    private static string? ReferenceTool()
+    internal static string? ReferenceTool()
     {
         string root = GifQa.RepoRoot();
         try
@@ -317,7 +317,7 @@ public sealed class AvifContainerTests
         }
     }
 
-    private static string Run(string program, string[] arguments)
+    internal static string Run(string program, string[] arguments)
     {
         var start = new ProcessStartInfo(program)
         {

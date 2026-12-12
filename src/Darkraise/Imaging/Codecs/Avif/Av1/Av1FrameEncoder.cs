@@ -674,7 +674,8 @@ internal sealed partial class Av1FrameEncoder
             Size = size,
             YMode = result.Mode,
             UvMode = UvPredictionMode.Dc,
-            TxSize = result.TxSize,
+            // The search runs at the block's largest transform even when lossless; av1_get_tx_size codes TX_4X4 then.
+            TxSize = _lossless ? TxSize.Tx4x4 : result.TxSize,
         };
     }
 

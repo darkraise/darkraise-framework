@@ -600,7 +600,9 @@ values (sRGB identity included), still and sequence headers, speeds 6 and 9 and 
 Every kernel that encodes runs libaom with deltaq-mode=0 and enable-cdef=1, as the encoder codes, unless it turns
 the loop filters off. `cdef` runs `av1_cdef_filter_fb` on seeded windows; `cdef-search` encodes each frame twice,
 CDEF off then on, and keeps the first decode (the deblocked frame the search reads), the skip map, libaom's CDEF
-parameters and unit indices, and a hash of the second decode.
+parameters and unit indices, and a hash of the second decode. `quality-map` encodes a small image through libavif
+at each quality 0-100 (tune=psnr, as `avif_reference` drives libaom) and reads the base qindex back with libaom's
+decoder, so it holds libavif's quality-to-quantizer step and libaom's quantizer-to-qindex table together.
 
 The encoder's default CDFs (`Codecs/Avif/Av1/Entropy/DefaultCdfs.cs`) are generated from the same build by
 `python3 tools/conformance/av1_cdf_tables.py`, which prints the digest `RangeEncoderTests` holds; `--digest` prints it

@@ -129,6 +129,10 @@
  *                   "uv_strengths", "sb" (cdef_strength per 64x64, -1 where every block skips), "hash" (FNV-1a 64 of
  *                   the CDEF-on frame decoded, 2 little-endian bytes per sample, planes in order)}; then speed 9 from-Q
  *                   frames of the seeded pattern ("in" {"speed", "cq", "depth"}, "out" without the planes and hash)
+ *   quality-map     libavif's quality on libaom, end to end: a seeded 64x64 4:2:0 8-bit image encoded through
+ *                   avifEncoderWrite at each quality 0-100 (speed 6, one thread, tune=psnr, palette and intra block
+ *                   copy off, as avif_reference drives it) and the file's mdat decoded by libaom: "in" {"quality"},
+ *                   "out" {"base_qindex"} (AOMD_GET_LAST_QUANTIZER)
  *
  * Every encoder is all-intra, one thread, end usage Q, tune=psnr, palette and intra block copy off, as
  * avif_reference drives libaom through libavif, with deltaq-mode=0 and enable-cdef=1 (CDEF stays off where a kernel
@@ -2547,6 +2551,90 @@ static void cdef_search_kernel(void)
     }
 }
 
+/* ---- quality-map ---- */
+
+static void quality_map(void)
+{
+    enum { side = 64 };
+    seed(0x51);
+    for (int quality = 0; quality <= 100; ++quality) {
+        avifImage * image = avifImageCreate(side, side, 8, AVIF_PIXEL_FORMAT_YUV420);
+        avifEncoder * encoder = avifEncoderCreate();
+        avifRWData output = AVIF_DATA_EMPTY;
+        if (!image || !encoder || avifImageAllocatePlanes(image, AVIF_PLANES_YUV) != AVIF_RESULT_OK) {
+            fprintf(stderr, "av1_vectors: out of memory in quality-map\n");
+            exit(1);
+        }
+        image->colorPrimaries = AVIF_COLOR_PRIMARIES_BT709;
+        image->transferCharacteristics = AVIF_TRANSFER_CHARACTERISTICS_SRGB;
+        image->matrixCoefficients = AVIF_MATRIX_COEFFICIENTS_BT601;
+        image->yuvRange = AVIF_RANGE_FULL;
+        for (int plane = 0; plane < 3; ++plane) {
+            int h = plane ? side / 2 : side;
+            int w = plane ? side / 2 : side;
+            for (int y = 0; y < h; ++y) {
+                uint8_t * row = image->yuvPlanes[plane] + (size_t)y * image->yuvRowBytes[plane];
+                for (int x = 0; x < w; ++x) {
+                    row[x] = (uint8_t)(plane ? 128 + (int)next(32) - 16 : (x * 3 + y * 2 + (int)next(24)) & 0xff);
+                }
+            }
+        }
+        encoder->codecChoice = AVIF_CODEC_CHOICE_AOM;
+        encoder->maxThreads = 1;
+        encoder->speed = 6;
+        encoder->quality = quality;
+        encoder->qualityAlpha = quality;
+        static const char * options[][2] = { { "tune", "psnr" }, { "enable-palette", "0" }, { "enable-intrabc", "0" } };
+        for (size_t i = 0; i < sizeof(options) / sizeof(options[0]); ++i) {
+            if (avifEncoderSetCodecSpecificOption(encoder, options[i][0], options[i][1]) != AVIF_RESULT_OK) {
+                fprintf(stderr, "av1_vectors: cannot set %s in quality-map\n", options[i][0]);
+                exit(1);
+            }
+        }
+        if (avifEncoderWrite(encoder, image, &output) != AVIF_RESULT_OK) {
+            fprintf(stderr, "av1_vectors: avifEncoderWrite failed in quality-map: %s\n", encoder->diag.error);
+            exit(1);
+        }
+
+        /* The still's only item is the colour item, all of mdat's payload. */
+        size_t at = 0;
+        size_t payload = 0;
+        size_t length = 0;
+        while (at + 8 <= output.size) {
+            size_t box = ((size_t)output.data[at] << 24) | ((size_t)output.data[at + 1] << 16) |
+                         ((size_t)output.data[at + 2] << 8) | output.data[at + 3];
+            if (box < 8 || at + box > output.size) {
+                break;
+            }
+            if (memcmp(output.data + at + 4, "mdat", 4) == 0) {
+                payload = at + 8;
+                length = box - 8;
+                break;
+            }
+            at += box;
+        }
+        if (!length) {
+            fprintf(stderr, "av1_vectors: no mdat in quality-map's file\n");
+            exit(1);
+        }
+        aom_codec_ctx_t decoder;
+        int qindex = -1;
+        if (aom_codec_dec_init(&decoder, aom_codec_av1_dx(), NULL, 0) != AOM_CODEC_OK ||
+            aom_codec_decode(&decoder, output.data + payload, length, NULL) != AOM_CODEC_OK ||
+            aom_codec_control(&decoder, AOMD_GET_LAST_QUANTIZER, &qindex) != AOM_CODEC_OK) {
+            fprintf(stderr, "av1_vectors: libaom could not decode quality-map's frame\n");
+            exit(1);
+        }
+        aom_codec_destroy(&decoder);
+        printf(quality ? ",\n{\"in\": {\"quality\": %d}, \"out\": {\"base_qindex\": %d}}"
+                       : "\n{\"in\": {\"quality\": %d}, \"out\": {\"base_qindex\": %d}}",
+               quality, qindex);
+        avifRWDataFree(&output);
+        avifEncoderDestroy(encoder);
+        avifImageDestroy(image);
+    }
+}
+
 int main(int argc, char ** argv)
 {
     static const struct {
@@ -2560,7 +2648,8 @@ int main(int argc, char ** argv)
                     { "costs", costs_kernel }, { "dist", dist_kernel },
                     { "intra-search", intra_search }, { "partition", partition },
                     { "loopfilter", loopfilter }, { "lpf-search", lpf_search },
-                    { "cdef", cdef_kernel }, { "cdef-search", cdef_search_kernel } };
+                    { "cdef", cdef_kernel }, { "cdef-search", cdef_search_kernel },
+                    { "quality-map", quality_map } };
     for (size_t i = 0; argc == 2 && i < sizeof(kernels) / sizeof(kernels[0]); ++i) {
         if (strcmp(argv[1], kernels[i].name) == 0) {
             int version = aom_codec_version();
@@ -2571,6 +2660,6 @@ int main(int argc, char ** argv)
             return 0;
         }
     }
-    fprintf(stderr, "usage: av1_vectors entenc|obu-header|speed-features|txb|rgb2yuv|rd-math|scan|fwd-txfm|inv-txfm|quant|optimize-b|intra-pred|intra-edge|cfl|costs|dist|intra-search|partition|loopfilter|lpf-search|cdef|cdef-search\n");
+    fprintf(stderr, "usage: av1_vectors entenc|obu-header|speed-features|txb|rgb2yuv|rd-math|scan|fwd-txfm|inv-txfm|quant|optimize-b|intra-pred|intra-edge|cfl|costs|dist|intra-search|partition|loopfilter|lpf-search|cdef|cdef-search|quality-map\n");
     return 2;
 }
