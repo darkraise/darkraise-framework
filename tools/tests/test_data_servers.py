@@ -650,7 +650,8 @@ class ServersUpTests(FakeDockerTestCase):
                 )
                 self.assertEqual(calls[prepared[3]][0], "up")
         self.assertEqual(sorted(os.listdir(staged)), ["server.crt", "server.key"])
-        self.assertEqual(os.stat(os.path.join(staged, "server.key")).st_mode & 0o777, 0o644)
+        # The container got a world-readable copy; the host copy is the owner's alone again.
+        self.assertEqual(os.stat(os.path.join(staged, "server.key")).st_mode & 0o777, 0o600)
         for version, protocols in (("2022", "1.2"), ("2025", "1.2 1.3")):
             with open(os.path.join(self.certificates(), f"mssql-{version}.conf"), encoding="utf-8") as f:
                 settings = f.read().splitlines()
