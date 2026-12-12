@@ -313,19 +313,7 @@ internal sealed class SqlServerConnection : DatabaseConnection
         CancellationToken cancellationToken
     )
     {
-        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
-        if (_broken)
-        {
-            throw new InvalidOperationException("The connection broke; it cannot run another command.");
-        }
-
-        if (_reader is not null)
-        {
-            throw new InvalidOperationException(
-                "A reader is open on this connection: read it to its end or dispose it before running another command."
-            );
-        }
-
+        CheckReady();
         _transaction?.State.Check();
         DriverLog.Executing(_options, sql, parameters);
         if (parameters.Count == 0)
