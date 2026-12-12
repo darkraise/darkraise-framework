@@ -27,6 +27,8 @@ public sealed class ServiceContainer : IServiceRegistry, IServiceResolver, IServ
     private ISimpleLogger? _logger;
     private int _disposed;
 
+    internal Action? BeforeTrackForTest { get; set; }
+
     /// <summary>
     /// Creates a new service container.
     /// </summary>
@@ -108,11 +110,11 @@ public sealed class ServiceContainer : IServiceRegistry, IServiceResolver, IServ
             throw new ArgumentException($"Instance of type {instance.GetType().Name} is not assignable to {serviceType.Name}");
         }
 
+        ObjectDisposedException.ThrowIf(!_tracked.TryTrack(instance), this);
         var key = new ServiceKey(serviceType, null);
         _descriptors[key] = ServiceRegistration.FromInstance(serviceType, instance);
         Interlocked.Increment(ref _registrationVersion);
         _singletons[key] = instance;
-        TrackDisposable(instance);
         _logger?.Trace($"Registered {serviceType.Name} with instance");
         return this;
     }
@@ -185,11 +187,11 @@ public sealed class ServiceContainer : IServiceRegistry, IServiceResolver, IServ
             throw new ArgumentException($"Instance of type {instance.GetType().Name} is not assignable to {serviceType.Name}");
         }
 
+        ObjectDisposedException.ThrowIf(!_tracked.TryTrack(instance), this);
         var svcKey = new ServiceKey(serviceType, key);
         _descriptors[svcKey] = ServiceRegistration.FromInstance(serviceType, instance, key);
         Interlocked.Increment(ref _registrationVersion);
         _singletons[svcKey] = instance;
-        TrackDisposable(instance);
         _logger?.Trace($"Registered {svcKey} with instance");
         return this;
     }
@@ -288,6 +290,8 @@ public sealed class ServiceContainer : IServiceRegistry, IServiceResolver, IServ
                 return cached;
             }
 
+            ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+
             // Locking per service key rather than globally: a constructor runs user code, and
             // holding one container-wide lock across it serializes every unrelated resolution
             // and invites deadlocks.
@@ -298,14 +302,21 @@ public sealed class ServiceContainer : IServiceRegistry, IServiceResolver, IServ
                     return cached;
                 }
 
+                ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
                 _logger?.Trace($"Creating singleton {svcKey}");
 
                 // Always build a singleton from the ROOT resolver. Creating it with whichever
                 // scope happened to ask first would capture that scope, so the singleton would
                 // outlive it and hand out disposed scoped dependencies.
                 var instance = CreateInstance(descriptor, scope: null);
+                BeforeTrackForTest?.Invoke();
+                if (!_tracked.TryTrack(instance))
+                {
+                    DisposeSafe(instance);
+                    ObjectDisposedException.ThrowIf(true, this);
+                }
+
                 _singletons[svcKey] = instance;
-                TrackDisposable(instance);
                 return instance;
             }
         }
@@ -486,12 +497,7 @@ public sealed class ServiceContainer : IServiceRegistry, IServiceResolver, IServ
         return constructor;
     }
 
-    private void TrackDisposable(object instance)
-    {
-        _tracked.Track(instance);
-    }
-
-    private static void DisposeSafe(object instance)
+    internal static void DisposeSafe(object instance)
     {
         try
         {
@@ -518,7 +524,6 @@ public sealed class ServiceContainer : IServiceRegistry, IServiceResolver, IServ
         _tracked.DisposeAll(ex => _logger?.Warning($"Error disposing service: {ex.Message}"));
 
         _singletons.Clear();
-        _singletonLocks.Clear();
         _descriptors.Clear();
     }
 
@@ -561,6 +566,8 @@ internal sealed class ServiceScope : IServiceScope, IServiceResolver, IAsyncDisp
     private readonly DisposableTracker _tracked = new();
     private readonly ConcurrentDictionary<ServiceKey, object> _scopedLocks = new();
     private int _disposed;
+
+    internal Action? BeforeTrackForTest { get; set; }
 
     public ServiceScope(ServiceContainer container, ISimpleLogger? logger = null)
     {
@@ -628,6 +635,8 @@ internal sealed class ServiceScope : IServiceScope, IServiceResolver, IAsyncDisp
             return cached;
         }
 
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+
         // Per service key, as for singletons: a constructor runs user code, and one scope-wide lock across it
         // deadlocks a factory that waits for another thread resolving a different scoped service.
         lock (_scopedLocks.GetOrAdd(svcKey, static _ => new object()))
@@ -637,17 +646,27 @@ internal sealed class ServiceScope : IServiceScope, IServiceResolver, IAsyncDisp
                 return cached;
             }
 
+            ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
             _logger?.Trace($"Creating scoped {svcKey}");
             var instance = factory();
-            _scopedInstances[svcKey] = instance;
             TrackDisposable(instance);
+            _scopedInstances[svcKey] = instance;
             return instance;
         }
     }
 
+    /// <summary>
+    /// Tracks an instance this scope created. Once the scope is disposed the instance is disposed instead and
+    /// <see cref="ObjectDisposedException"/> is thrown, because nothing would dispose it later.
+    /// </summary>
     internal void TrackDisposable(object instance)
     {
-        _tracked.Track(instance);
+        BeforeTrackForTest?.Invoke();
+        if (_tracked.TryTrack(instance))
+            return;
+
+        ServiceContainer.DisposeSafe(instance);
+        ObjectDisposedException.ThrowIf(true, this);
     }
 
     public void Dispose()
@@ -660,7 +679,6 @@ internal sealed class ServiceScope : IServiceScope, IServiceResolver, IAsyncDisp
         _tracked.DisposeAll(ex => _logger?.Warning($"Error disposing scoped service: {ex.Message}"));
 
         _scopedInstances.Clear();
-        _scopedLocks.Clear();
     }
 
     public async ValueTask DisposeAsync()
@@ -673,6 +691,5 @@ internal sealed class ServiceScope : IServiceScope, IServiceResolver, IAsyncDisp
         await _tracked.DisposeAllAsync(ex => _logger?.Warning($"Error disposing scoped service: {ex.Message}"));
 
         _scopedInstances.Clear();
-        _scopedLocks.Clear();
     }
 }
