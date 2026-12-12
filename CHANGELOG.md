@@ -449,6 +449,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `Timeout.InfiniteTimeSpan` (that maintenance loop never runs) and refuse any other value with
   `ArgumentOutOfRangeException`, where zero or a sub-millisecond value spun the loop and a negative or longer one
   spun it logging an error on every pass.
+- `IJobClient.DeleteAsync` on a job running in the same process cancels its body's token at once, where the body ran
+  until its next claim renewal; the body's end is logged at Information as `Job {id} stopped after being deleted`
+  instead of a warning that the store refused its transition. A body on another server or one that ignores its token
+  still runs until it returns. A lost-claim warning whose describing read throws is still logged, naming the read's
+  failure, where the read's exception failed the job.
 - `EpubWriter` stores `mimetype`; the bytes of every written book change.
 - A named character reference without `;` is decoded only for the names HTML allows without one, and never in an
   attribute value before `=`, a letter or a digit, so `&lang=` in a URL stays as written.
