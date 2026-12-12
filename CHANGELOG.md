@@ -458,6 +458,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   included, and keeps the record with its complete history, logging a warning, while a file cannot be deleted; the
   next purge tries again. Before, the record went first and a file that could not be deleted stayed behind for good.
   The warning for a missing `jobs.json` restored from its backup now says the last change to the file may be lost.
+- `JobServer.StopAsync` after the token passed to `StartAsync` was cancelled waits for the workers up to
+  `ShutdownTimeout` and resets the server, where it returned at once and left a later `StartAsync` doing nothing;
+  concurrent `StopAsync` calls share one stop. `StartAsync` throws `InvalidOperationException` while the start token is
+  cancelled or a stop has not finished, and stays a no-op on a running server.
 - `EpubWriter` stores `mimetype`; the bytes of every written book change.
 - A named character reference without `;` is decoded only for the names HTML allows without one, and never in an
   attribute value before `=`, a letter or a digit, so `&lang=` in a URL stays as written.

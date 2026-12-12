@@ -232,6 +232,90 @@ public sealed class JobServerShutdownTests : IDisposable
         Assert.Equal(JobState.Succeeded, await StateAsync(id));
     }
 
+    private const string StartRefused =
+        "The job server is stopping or its start token was cancelled; await StopAsync before starting it again.";
+
+    // Starts the server under a token, runs an ignoring job, and cancels the token.
+    private async Task<JobServer> CancelledStartAsync()
+    {
+        var server = Server();
+        using var start = new CancellationTokenSource();
+        await server.StartAsync(start.Token);
+        await _client.EnqueueAsync<IgnoringJob>();
+        await _gates.Started(1).WaitAsync(Bound);
+        await WaitForArmedAsync(1);
+        await start.CancelAsync();
+        return server;
+    }
+
+    [Fact]
+    public async Task Stop_after_a_cancelled_start_token_waits_and_the_server_restarts()
+    {
+        var server = await CancelledStartAsync();
+
+        var stop = server.StopAsync();
+        Assert.False(stop.IsCompleted);
+        await WaitForArmedAsync(2);
+        Assert.False(stop.IsCompleted);
+        _clock.Advance(_options.ShutdownTimeout);
+        await stop.WaitAsync(Bound);
+
+        await server.StartAsync();
+        await _client.EnqueueAsync<QuickJob>();
+        await _gates.QuickStarted.Task.WaitAsync(Bound);
+        Assert.True(server.IsRunning);
+        await server.StopAsync().WaitAsync(Bound);
+    }
+
+    [Fact]
+    public async Task Concurrent_stops_share_one_stop()
+    {
+        var server = await CancelledStartAsync();
+
+        var first = server.StopAsync();
+        var second = server.StopAsync();
+        Assert.Same(first, second);
+        Assert.False(first.IsCompleted);
+        await WaitForArmedAsync(2);
+        _clock.Advance(_options.ShutdownTimeout);
+        await first.WaitAsync(Bound);
+        await second.WaitAsync(Bound);
+
+        Assert.Single(_logger.Entries, entry => entry.Message == "Job server stopping...");
+    }
+
+    [Fact]
+    public async Task Start_during_an_unfinished_stop_throws()
+    {
+        var running = Server();
+        await running.StartAsync();
+        Assert.True(running.StartAsync().IsCompletedSuccessfully);
+        await _client.EnqueueAsync<IgnoringJob>();
+        await _gates.Started(1).WaitAsync(Bound);
+        await WaitForArmedAsync(1);
+
+        var stop = running.StopAsync();
+        var duringStop = Assert.Throws<InvalidOperationException>(() =>
+        {
+            _ = running.StartAsync();
+        });
+        Assert.Equal(StartRefused, duringStop.Message);
+        await WaitForArmedAsync(2);
+        _clock.Advance(_options.ShutdownTimeout);
+        await stop.WaitAsync(Bound);
+
+        var cancelled = Server();
+        using var start = new CancellationTokenSource();
+        await cancelled.StartAsync(start.Token);
+        await start.CancelAsync();
+        var afterCancel = Assert.Throws<InvalidOperationException>(() =>
+        {
+            _ = cancelled.StartAsync();
+        });
+        Assert.Equal(StartRefused, afterCancel.Message);
+        await cancelled.StopAsync().WaitAsync(Bound);
+    }
+
     private JobServer Server() => new(_probe, _container, _options, _logger, null, _registry, _clock);
 
     private MaintenanceTask Maintenance() => new(_probe, _options, _logger, _clock);
