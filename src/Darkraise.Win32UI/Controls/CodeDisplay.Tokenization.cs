@@ -124,8 +124,9 @@ public partial class CodeDisplay
             if (i >= firstStable && prevEnd is { } pe && state == pe)
                 break; // carry-state converged — following lines are unaffected
         }
+        // The widest line may have shrunk: the undo unit's end recomputes the maximum once.
         if (lostMax && _maxLineCols == previousMax)
-            RecomputeMaxCols();
+            _maxColsStale = true;
     }
 
     // These immutable runs contain offsets only. No document strings enter the cache.

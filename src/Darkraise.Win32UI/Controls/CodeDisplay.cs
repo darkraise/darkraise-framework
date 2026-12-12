@@ -1099,14 +1099,10 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
         }
 
         // Keep search highlights in sync with edits while a query is active.
-        if (_searchQuery.Length > 0)
-            RecomputeMatches();
-
-        if (!HasExplicitWidth || !HasExplicitHeight)
-        {
-            using var pass = PassTimingsForTest?.Measure("HostLayout");
-            RequestHostLayout();
-        }
+        _matchesStale |= _searchQuery.Length > 0;
+        _hostLayoutStale |= !HasExplicitWidth || !HasExplicitHeight;
+        if (_unitDepth == 0)
+            RunStalePasses();
         Invalidate();
         // During an edit the caret hasn't moved yet; the terminal MoveCaret / ReselectBlock / Undo
         // raises StateChanged once, after all state is consistent. Only the external-replacement
@@ -1121,16 +1117,18 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
     }
 
     /// <summary>Raised after each change to the document — typing, paste, each edit of a multi-caret group, undo,
-    /// redo, <see cref="ReplaceLines"/> — and as a reset when <see cref="Code"/> is set.</summary>
+    /// redo, <see cref="ReplaceLines"/> — and as a reset when <see cref="Code"/> is set. The search matches and the
+    /// scroll range are brought up to date once per undo unit, so a handler reads them as they were before it;
+    /// <see cref="EditApplied"/> follows them.</summary>
     public event Action<TextChange>? TextChanged;
 
     /// <summary>
-    /// Raised once per undo unit — a single edit, a multi-caret group, <see cref="ReplaceLines"/>, an undo, a redo —
-    /// after its last <see cref="TextChanged"/> and once the edit has placed its caret. The list holds the unit's
-    /// changes in the order the document applied them, each in the coordinates of the document just before it. Setting
-    /// <see cref="Code"/> raises it with one reset. A command that moves the caret again after its edit (an auto-closed
-    /// pair, a wrapped selection, a reindent, a search replace) does so after this event; <see cref="StateChanged"/>
-    /// reports the caret's last position.
+    /// Raised once per undo unit — a single edit, a multi-caret group, <see cref="ReplaceLines"/>,
+    /// <see cref="ReplaceLinesBatch"/>, an undo, a redo — after its last <see cref="TextChanged"/> and once the edit has
+    /// placed its caret. The list holds the unit's changes in the order the document applied them, each in the
+    /// coordinates of the document just before it. Setting <see cref="Code"/> raises it with one reset. A command that
+    /// moves the caret again after its edit (an auto-closed pair, a wrapped selection, a reindent, a search replace) does
+    /// so after this event; <see cref="StateChanged"/> reports the caret's last position.
     /// </summary>
     public event Action<IReadOnlyList<TextChange>>? EditApplied;
 
