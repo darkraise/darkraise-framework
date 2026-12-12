@@ -359,12 +359,162 @@ public sealed class JobServerShutdownTests : IDisposable
         });
         Assert.Equal(FailingOnceScopeFactory.Message, failed.Message);
         Assert.False(server.IsRunning);
+        Assert.True(server.StopAsync().IsCompletedSuccessfully);
+
+        var id = await _client.EnqueueAsync<QuickJob>();
+        await Task.Delay(200);
+        Assert.Equal(JobState.Enqueued, await StateAsync(id));
+        Assert.False(_gates.QuickStarted.Task.IsCompleted);
 
         await server.StartAsync();
         Assert.True(server.IsRunning);
-        await _client.EnqueueAsync<QuickJob>();
         await _gates.QuickStarted.Task.WaitAsync(Bound);
         await server.StopAsync().WaitAsync(Bound);
+    }
+
+    [Fact]
+    public async Task A_start_whose_start_line_throws_publishes_nothing()
+    {
+        var server = Server();
+        _logger.ThrowOnce = "Job server started with 2 workers (server: server)";
+        try
+        {
+            var failed = Assert.Throws<InvalidOperationException>(() =>
+            {
+                _ = server.StartAsync();
+            });
+            Assert.Equal("The log sink failed.", failed.Message);
+            Assert.False(server.IsRunning);
+            Assert.True(server.StopAsync().IsCompletedSuccessfully);
+
+            var id = await _client.EnqueueAsync<QuickJob>();
+            await Task.Delay(200);
+            Assert.Equal(JobState.Enqueued, await StateAsync(id));
+            Assert.False(_gates.QuickStarted.Task.IsCompleted);
+
+            await server.StartAsync();
+            Assert.True(await _probe.UpdateReturned(id, JobState.Succeeded).WaitAsync(Bound));
+            // The executor writes the Succeeded history entry after the update: the stop waits for it.
+            await server.StopAsync().WaitAsync(Bound);
+            Assert.Single(await _storage.GetJobHistoryAsync(id), entry => entry.State == JobState.Succeeded);
+        }
+        finally
+        {
+            await server.StopAsync().WaitAsync(Bound);
+        }
+    }
+
+    [Fact]
+    public async Task Second_start_on_a_running_server_is_a_no_op()
+    {
+        var server = Server();
+        await server.StartAsync();
+        try
+        {
+            Assert.True(server.StartAsync().IsCompletedSuccessfully);
+            Assert.Single(_logger.Entries, entry => entry.Message.StartsWith("Job server started", StringComparison.Ordinal));
+
+            var id = await _client.EnqueueAsync<QuickJob>();
+            Assert.True(await _probe.UpdateReturned(id, JobState.Succeeded).WaitAsync(Bound));
+            await server.StopAsync().WaitAsync(Bound);
+            Assert.Single(await _storage.GetJobHistoryAsync(id), entry => entry.State == JobState.Succeeded);
+        }
+        finally
+        {
+            await server.StopAsync().WaitAsync(Bound);
+        }
+    }
+
+    [Fact]
+    public async Task Stop_during_start_waits_for_the_start_and_stops_the_server()
+    {
+        var server = Server();
+        Task? stop = null;
+        var stopReturned = 0;
+        var completedAtReturn = false;
+        var returnedDuringStart = false;
+        Thread? stopper = null;
+        server.StartingForTest = () =>
+        {
+            stopper = new Thread(() =>
+            {
+                var task = server.StopAsync();
+                completedAtReturn = task.IsCompleted;
+                stop = task;
+                Volatile.Write(ref stopReturned, 1);
+            })
+            {
+                IsBackground = true,
+            };
+            stopper.Start();
+            var waited = Stopwatch.StartNew();
+            while (
+                Volatile.Read(ref stopReturned) == 0
+                && (stopper.ThreadState & System.Threading.ThreadState.WaitSleepJoin) == 0
+                && waited.Elapsed < TimeSpan.FromSeconds(1)
+            )
+            {
+                Thread.Yield();
+            }
+            returnedDuringStart = Volatile.Read(ref stopReturned) == 1;
+        };
+        try
+        {
+            await server.StartAsync();
+            Assert.True(stopper!.Join(Bound));
+            Assert.False(returnedDuringStart && completedAtReturn);
+
+            await stop!.WaitAsync(Bound);
+            Assert.False(server.IsRunning);
+        }
+        finally
+        {
+            server.StartingForTest = null;
+            await server.StopAsync().WaitAsync(Bound);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Start_during_dispose_throws_and_a_second_dispose_waits(bool asynchronous)
+    {
+        var server = Server();
+        await server.StartAsync();
+        await _client.EnqueueAsync<IgnoringJob>();
+        await _gates.Started(1).WaitAsync(Bound);
+        await WaitForArmedAsync(1);
+
+        Thread? disposer = null;
+        Task? first = null;
+        if (asynchronous)
+        {
+            first = server.DisposeAsync().AsTask();
+        }
+        else
+        {
+            disposer = new Thread(server.Dispose) { IsBackground = true };
+            disposer.Start();
+        }
+        await WaitForArmedAsync(2);
+
+        Assert.Throws<ObjectDisposedException>(() =>
+        {
+            _ = server.StartAsync();
+        });
+        var second = asynchronous ? server.DisposeAsync().AsTask() : null;
+        if (second is not null)
+            Assert.False(second.IsCompleted);
+
+        _clock.Advance(_options.ShutdownTimeout);
+        _gates.Release.TrySetResult();
+        if (first is not null)
+            await first.WaitAsync(Bound);
+        if (second is not null)
+            await second.WaitAsync(Bound);
+        if (disposer is not null)
+            Assert.True(disposer.Join(Bound));
+        Assert.False(server.IsRunning);
     }
 
     [Fact]

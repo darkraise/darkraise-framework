@@ -473,6 +473,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   cancelled or a stop has not finished, and stays a no-op on a running server. A `StartAsync` that throws (its job
   registry cannot be read) or a `StopAsync` that throws leaves the server stopped, so a later `StartAsync` starts it,
   where it reported running with no workers or refused every start.
+- A `JobServer.StopAsync` during a `StartAsync` waits for that start and stops the server, where it returned at once
+  and left the server running; a `StartAsync` after `Dispose` or `DisposeAsync` has begun throws
+  `ObjectDisposedException`; a `StartAsync` that throws after its loops started (such as from its start log line)
+  cancels them and leaves the server stopped. The server's loops start on the thread pool, so `StartAsync` returns
+  before any of them runs and job bodies no longer run on the thread that called it.
 - A `ServiceContainer` or scope resolve that finishes after `Dispose` (the singleton and scoped factories, and a
   transient resolved in a scope) disposes the new instance and throws `ObjectDisposedException`, where the instance
   was cached or returned and never disposed; a resolve already past the disposed check throws before running the
