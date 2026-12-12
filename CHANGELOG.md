@@ -435,6 +435,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   media type names one in any ASCII case and written to the manifest as given. `AddFile` with `EpubContentType.Other`
   or `EpubContentType.DtbookNcx`, or with the NCX media type, throws `ArgumentException` (`Other` used to throw
   `KeyNotFoundException`); `Dtbook`, `Oeb1Document` and `Oeb1Css` are accepted and filed among the other resources.
+- An EPUB 3 `<meta name="…" content="…"/>` (such as the legacy `cover` and `fixed-layout` metas) is read from its
+  `content` attribute, so it names the cover and the layout, and is written back with that attribute; a `property`
+  meta keeps its value in the element body.
+- The cover of an EPUB 3 package is the `cover-image` property item first, then the item a `cover` meta names (EPUB 2
+  keeps the meta first), and `RemoveCover` removes the manifest item of the cover it found.
 - `EpubReader.Read`, `EpubPackage.Open`, `ZipArchiveExt.LoadXml` and `ZipArchiveExt.LoadHtml` throw
   `EpubParseException` for a container, OPF, nav or NCX document whose elements nest deeper than 256 levels (the root
   element is level 1), where a deep table of contents ended the process with a stack overflow.
