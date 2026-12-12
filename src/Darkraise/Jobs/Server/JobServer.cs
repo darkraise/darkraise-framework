@@ -87,45 +87,78 @@ public sealed class JobServer : IJobServer
         _timeProvider = timeProvider;
     }
 
+    internal Action? StartingForTest { get; set; }
+
     /// <inheritdoc />
     public bool IsRunning => _cts is not null && !_cts.IsCancellationRequested;
 
     /// <inheritdoc />
     public Task StartAsync(CancellationToken cancellationToken = default)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
-
-        lock (_stateGate)
-        {
-            if (_stopTask is not null || _cts is { IsCancellationRequested: true })
-            {
-                throw new InvalidOperationException(
-                    "The job server is stopping or its start token was cancelled; await StopAsync before starting it again."
-                );
-            }
-
-            if (_starting)
-                return Task.CompletedTask;
-            _starting = true;
-        }
-
-        if (IsRunning)
-            throw new InvalidOperationException("Job server is already running.");
-
-        JobRegistry registry;
-        JobExecutor executor;
+        CancellationTokenSource? failedCts = null;
+        CancellationTokenSource? failedAbandonCts = null;
         try
         {
-            registry = _registry ?? ReadRegistry();
-            executor = new JobExecutor(_scopeFactory, _storage, _options, _logger, registry, _cancellationSignal, _timeProvider);
+            lock (_stateGate)
+            {
+                ObjectDisposedException.ThrowIf(_disposed, this);
+
+                if (_stopTask is not null || _cts is { IsCancellationRequested: true })
+                {
+                    throw new InvalidOperationException(
+                        "The job server is stopping or its start token was cancelled; await StopAsync before starting it again."
+                    );
+                }
+
+                if (_starting)
+                    return Task.CompletedTask;
+
+                var registry = _registry ?? ReadRegistry();
+                var executor = new JobExecutor(
+                    _scopeFactory,
+                    _storage,
+                    _options,
+                    _logger,
+                    registry,
+                    _cancellationSignal,
+                    _timeProvider
+                );
+
+                StartingForTest?.Invoke();
+                _starting = true;
+                try
+                {
+                    StartLoops(registry, executor, cancellationToken);
+                }
+                catch
+                {
+                    failedCts = _cts;
+                    failedAbandonCts = _abandonCts;
+                    _cts = null;
+                    _abandonCts = null;
+                    _workers = null;
+                    _scheduledPoller = null;
+                    _recurringScheduler = null;
+                    _maintenanceTask = null;
+                    _scanTask = null;
+                    _starting = false;
+                    throw;
+                }
+            }
         }
         catch
         {
-            lock (_stateGate)
-                _starting = false;
+            // Outside the lock: a cancellation callback must not run while the state gate is held.
+            failedCts?.Cancel();
+            failedAbandonCts?.Cancel();
             throw;
         }
 
+        return Task.CompletedTask;
+    }
+
+    private void StartLoops(JobRegistry registry, JobExecutor executor, CancellationToken cancellationToken)
+    {
         _cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         _abandonCts = new CancellationTokenSource();
         var token = _cts.Token;
@@ -154,8 +187,6 @@ public sealed class JobServer : IJobServer
         _maintenanceTask.Start(token);
 
         _logger?.Information($"Job server started with {_options.WorkerCount} workers (server: {_options.ServerName})");
-
-        return Task.CompletedTask;
     }
 
     private async Task ReportUnregisteredAsync(JobRegistry registry, CancellationToken cancellationToken)
@@ -311,18 +342,17 @@ public sealed class JobServer : IJobServer
     /// <inheritdoc />
     public async ValueTask DisposeAsync()
     {
-        if (_disposed)
-            return;
+        lock (_stateGate)
+            _disposed = true;
 
         await StopAsync();
-        _disposed = true;
     }
 
     /// <inheritdoc />
     public void Dispose()
     {
-        if (_disposed)
-            return;
+        lock (_stateGate)
+            _disposed = true;
 
         try
         {
@@ -337,7 +367,5 @@ public sealed class JobServer : IJobServer
             _cts?.Cancel();
             _cts?.Dispose();
         }
-
-        _disposed = true;
     }
 }
