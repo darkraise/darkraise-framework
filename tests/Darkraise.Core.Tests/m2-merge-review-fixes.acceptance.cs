@@ -1549,8 +1549,9 @@ public sealed class M2MergeReviewAcceptanceDependencyInjectionTests
         var descriptor = container.GetDescriptor(typeof(Tracked))!;
         var scope = lifetime == "scoped" ? (ServiceScope)container.CreateScope() : null;
         IServiceResolver resolver = scope is null ? container : scope;
-        Exception? failure = null;
-        var resolving = new Thread(() =>
+        Exception? blockedFailure = null;
+        Exception? waitingFailure = null;
+        var blocked = new Thread(() =>
         {
             try
             {
@@ -1558,11 +1559,24 @@ public sealed class M2MergeReviewAcceptanceDependencyInjectionTests
             }
             catch (Exception ex)
             {
-                failure = ex;
+                blockedFailure = ex;
             }
         });
-        resolving.Start();
+        blocked.Start();
         Assert.True(entered.Wait(TimeSpan.FromSeconds(10)));
+        var waiting = new Thread(() =>
+        {
+            try
+            {
+                resolver.GetRequiredService<Tracked>();
+            }
+            catch (Exception ex)
+            {
+                waitingFailure = ex;
+            }
+        });
+        waiting.Start();
+        Assert.True(SpinWait.SpinUntil(() => (waiting.ThreadState & ThreadState.WaitSleepJoin) != 0, TimeSpan.FromSeconds(10)));
 
         if (scope is null)
             container.Dispose();
@@ -1572,12 +1586,13 @@ public sealed class M2MergeReviewAcceptanceDependencyInjectionTests
         {
             _ = scope is null ? container.ResolveDescriptor(descriptor, null) : scope.GetOrCreate(descriptor, Factory);
         });
-        Assert.Equal(1, calls);
-
         gate.Set();
-        Assert.True(resolving.Join(TimeSpan.FromSeconds(10)));
+        Assert.True(blocked.Join(TimeSpan.FromSeconds(10)));
+        Assert.True(waiting.Join(TimeSpan.FromSeconds(10)));
+
         Assert.Equal(1, calls);
-        Assert.IsType<ObjectDisposedException>(failure);
+        Assert.IsType<ObjectDisposedException>(blockedFailure);
+        Assert.IsType<ObjectDisposedException>(waitingFailure);
         Assert.True(first!.IsDisposed);
         container.Dispose();
     }
