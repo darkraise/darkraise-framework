@@ -170,7 +170,9 @@ older TDS version, or a product major version below 13 (SQL Server 2016), fails 
 
 - **SQL login** (`User ID`, `Password`): the password travels in `LOGIN7` in TDS's reversible obfuscation (nibble
   swap and XOR 0xA5), which is why §3.2's encryption rules never let a login leave without TLS.
-- **Integrated** (`Integrated Security=true` or `SSPI`, decision 3): `NegotiateAuthentication` with package
+- **Integrated** (`Integrated Security=true` or `SSPI`, decision 3), behind an internal authenticator seam (first
+  token, next token, status) whose production form is `NegotiateAuthentication` and which the scripted server's tests
+  replace with a scripted authenticator: `NegotiateAuthentication` with package
   `Negotiate` and target name `Server SPN`, default `MSSQLSvc/<fully qualified host>:<port>` (the host's DNS name, not
   an address); `LOGIN7` carries `fIntSecurity` and the first token; each server `SSPI` token (0xED) is answered with an
   SSPI message (packet type 0x11) until `LOGINACK` or an error. A Negotiate failure (`NegotiateAuthenticationStatusCode`
@@ -304,7 +306,8 @@ the current one in the `ALL_HEADERS` of every request. A transaction's fate is r
   commits nothing by itself, so there is no outcome-unknown state of the MySQL kind. Both states refuse every command
   with `InvalidOperationException` naming the state and the statement index, and write nothing until `RollbackAsync`;
   `CommitAsync` throws `DatabaseException`, `OutcomeUnknown` false, saying the transaction was rolled back, or that
-  statement N committed it.
+  statement N committed it. The rolled-back, committed-by-the-caller and interrupted states set the internal
+  `DatabaseTransaction.IsLost` the ORM reads, as the MySQL driver's lost states do.
 
 What the server does with a request whose descriptor is stale after a mid-request rollback, and whether an implicit
 transaction opened inside `sp_executesql` raises 266, are probed by the first server task (Riskiest assumption); the
@@ -312,8 +315,14 @@ driver sends the descriptor of the latest `ENVCHANGE`, 0 after a rollback.
 
 **Reading.** The connection owns one read buffer (one packet, grown up to `MaxRowBytes` for a larger row, shrunk on
 return to the pool); the reader decodes fields in place; `ReadAsync` completes synchronously while whole rows remain in
-the buffer. Each statement's `COLMETADATA` begins a result; a statement that returns no rows yields no result but
-contributes its `DONE` row count to `RecordsAffected`; `NextResultAsync` steps results across statements and calls.
+the buffer. Results follow the contract's rule of one result per caller statement (architecture §3.2, which
+`SaveExecutor` relies on): in a batch, each `sp_executesql` call, ending at its `DONEPROC`, is exactly one result,
+with `FieldCount` 0 when it sent no `COLMETADATA` (a `SAVE TRANSACTION`, an `UPDATE` without `OUTPUT`), and its
+`RecordsAffected` is that call's count; in a single command's text, each statement that sends `COLMETADATA` or ends in a
+`DONE` or `DONEINPROC` carrying `DONE_COUNT` is one result, and a statement with neither (a `SET`) is none.
+`RecordsAffected` is -1 for a result whose `DONE` carries no count (the caller's own `SET NOCOUNT ON`; the README says
+the ORM needs counts); the contract's documentation says so. `NextResultAsync` steps results across statements and
+calls.
 `RETURNSTATUS` and `RETURNVALUE` tokens (from `sp_executesql` itself) are consumed and not surfaced.
 
 **Timeout and cancellation.** `DatabaseCommand.Timeout` overrides `Command Timeout`; zero means none; it bounds each
@@ -329,7 +338,11 @@ finding 10). Outcomes:
   `CommitAsync` throws `DatabaseException` saying a timeout or cancellation interrupted it.
 - The request completed before the attention reached the server: the response's final `DONE` still carries
   `DONE_ATTN` (TDS always acknowledges), and the command's result is discarded and the cancellation reported, since the
-  caller asked for it; the work of a statement that completed is kept unless the wrap or the caller rolls back.
+  caller asked for it. The tokens before `DONE_ATTN` show which statements finished: when a caller statement finished
+  outside any transaction (autocommitted), the timeout or the cancellation carries `OutcomeUnknown` true (on the
+  `OperationCanceledException`, through a `DatabaseConnectionException` inner exception that leaves the connection
+  usable), since a replay would apply it twice; it stays false when nothing finished or the wrap or a transaction will
+  roll the work back.
 - No acknowledgement within `Cancellation Timeout`: the connection breaks; a timeout's `DatabaseTimeoutException`
   carries `OutcomeUnknown`, and a token's `OperationCanceledException` has a `DatabaseConnectionException` with
   `OutcomeUnknown` as inner exception.
@@ -347,7 +360,8 @@ host, database, maximum size, connections in use and waiters. Counters and loggi
 
 **The session check.** After login, one SQL batch reads `@@OPTIONS`. A server whose `user options` turn
 `IMPLICIT_TRANSACTIONS` on is refused with `DatabaseConnectionException` naming `user options` and
-`IMPLICIT_TRANSACTIONS` (a lone write would otherwise stay uncommitted and be rolled back at return); `XACT_ABORT` on is
+`IMPLICIT_TRANSACTIONS` (a lone write would otherwise stay uncommitted and be rolled back at return), and so is one
+whose `user options` turn `NOCOUNT` on (no row counts, so the ORM's affected-row checks would fail); `XACT_ABORT` on is
 allowed, and the lost-state rules of §3.4 cover it. The reset restores the same login defaults, so the check is not
 repeated after it. This is one round trip per physical connection, not per rent.
 
@@ -360,8 +374,9 @@ locks, and closes cursors; the README lists it beside what it keeps.
 
 **The idle rule** is architecture §3.9's: an unread result is drained up to `MaxDrainBytes` and `Cancellation Timeout`;
 past either the driver sends `ATTENTION` and waits `Cancellation Timeout`, otherwise the connection breaks; an open
-driver transaction is then rolled back with its rollback request, at return and not on the next use, and a connection
-whose rollback request fails is closed. Starting a command while a reader is open throws `InvalidOperationException`.
+driver transaction, or a transaction the caller opened with a raw `BEGIN TRANSACTION` (the tracked descriptor is not
+0), is then rolled back with the rollback request, at return and not on the next use, and a connection whose rollback
+request fails is closed. Starting a command while a reader is open throws `InvalidOperationException`.
 At rent a connection readable while idle (`Socket.Poll`: end of stream, or an unsolicited token) is discarded and its
 eviction logged with its reason.
 
@@ -450,7 +465,9 @@ and the workflow; the tools tests are run by hand.
 - **Containers** (`tools/data/compose.yml`, `tools/data/servers.py`): `sqlserver-2025` joins `sqlserver-2022`, its
   image pinned by digest; both get a server certificate from the test CA (`mssql-conf` `network.tlscert`,
   `network.tlskey`, `network.forceencryption=0`, so `Optional` and plaintext-after-login stay testable), and
-  `servers.py connection` learns the `sqlserver` provider. The servers file's `sqlserver` entries are what the tests
+  `servers.py connection` learns the `sqlserver` provider. The certificate carries `localhost` and not `127.0.0.1`, so
+  A2's mismatch case connects by address; the CA and the server certificate files are what `Root Certificate` and
+  `ServerCertificate` name in the tests. The servers file's `sqlserver` entries are what the tests
   read. Memory: each container stays at its 2,560 MiB cap.
 - **Linux CI**: the data steps already start `sqlserver-2022`; they start `sqlserver-2025` too, and the `data` and
   `data-aot` suites include the SQL Server rows; `Data runs agree` compares their counts as today.
@@ -482,7 +499,7 @@ A5. [test, high] `ServerCertificate` naming the server's certificate file connec
 A6. [test, neg, high] No log line, exception message or `ToString` result produced while connecting, failing to connect, parsing a connection string, executing or failing a command contains the password, and none contains a parameter value unless `Log Parameters=true`.
 A7. [test, high] A wrong password raises `DatabaseConnectionException` with an inner `DatabaseServerException` of `ErrorNumber` 18456 and `IsTransient` false; an unknown `Initial Catalog` raises it with 4060.
 A8. [test, high] On the Windows dispatch, `Integrated Security=true` with no `User ID` connects to the installed SQL Server Express as the runner's account (`SELECT SUSER_SNAME()` returns it), through the xUnit host and the NativeAOT app.
-A9. [test, neg, high] Over the scripted server on Linux, an integrated login sends `LOGIN7` with `fIntSecurity` and the client's first token, relays a server `SSPI` token, and a token the client's `NegotiateAuthentication` rejects fails the connection with `DatabaseConnectionException` naming the status code and `Integrated Security`, with no token in any log line; `Integrated Security=true` together with `User ID` throws `ArgumentException`.
+A9. [test, neg, high] Over the scripted server on Linux, with a scripted authenticator in the seam of §3.2, an integrated login sends `LOGIN7` with `fIntSecurity` and the authenticator's first token, relays each server `SSPI` token to it and its answers back until `LOGINACK`, and an authenticator status other than `Completed` or `ContinueNeeded` fails the connection with `DatabaseConnectionException` naming the status code and `Integrated Security`, with no token in any log line; `Integrated Security=true` together with `User ID` throws `ArgumentException`.
 A10. [test, neg, high] A scripted server answering TDS 7.3, or a product major version of 12, fails with `DatabaseConnectionException` naming the version before any query; a routing `ENVCHANGE` fails naming routing.
 A11. [test, high] A server error carries `ErrorNumber` and the `SqlState` of §3.3 (a duplicate key reads 2627 and `23000`, a deadlock 1205 and `40001`); 1205 from a real deadlock between two sessions sets `IsTransient`; a statement answering 2627 then 3621 raises the 2627.
 A12. [test, neg, high] With `Include Error Detail=false`, the default, a duplicate-key error (2627) has `MessageText` null and an `Exception.Message` holding only the number, class, state and SQLSTATE, with no part of the key value; an invalid object name (208) carries its text; with `Include Error Detail=true` the 2627 carries the server's text.
@@ -515,6 +532,8 @@ A38. [test, neg, high] A socket broken after a request's bytes were written yiel
 A39. [test, high] A statement with 2,099 caller parameters throws `ArgumentException` naming the limit before any I/O, and one with 2,098 executes.
 A40. [test, high] A parameterized `CREATE TABLE #t` is gone in the next command (inner scope), and a parameterized `BEGIN TRANSACTION` fails with error 266 surfaced as a `DatabaseServerException`, as §3.4 documents.
 A41. [test, high] Run twice in succession against the same servers (the xUnit host, then the NativeAOT app, as CI does), the sqlserver behaviour tests pass both times.
+A42. [test, high] A batch of `SAVE TRANSACTION s`, an `UPDATE` without `OUTPUT` matching two rows and a `SELECT` yields exactly three results through `NextResultAsync`: the first two with `FieldCount` 0 and `RecordsAffected` 0 and 2, the third with its rows; a single command `SET NOCOUNT OFF; UPDATE …` yields one result.
+A43. [test, neg, high] Over the scripted server, a timeout whose response shows a caller statement finished (a `DONE` with `DONE_COUNT` and no `DONE_ERROR`) before the `DONE_ATTN`, outside a transaction, throws `DatabaseTimeoutException` with `OutcomeUnknown` true; the same inside the wrap throws it with `OutcomeUnknown` false and the wrap rolls back.
 
 ## Riskiest assumption
 
@@ -534,3 +553,30 @@ contradicts §3.4 stops the plan for a ruling.)
 
 The second risk is speed: the first reader task measures `bykey` and `list` against `sqlserver-2022` (§3.8), and a
 ratio above 2x stops the plan for a ruling.
+
+## Critic findings
+
+Critic round (`dforge:judge-opus`, report `.dforge/critic-2026-12-12-data-sqlserver-driver-design-report.md`):
+
+- [Blocker] "A statement that returns no rows yields no result" broke the contract's one result per statement, which
+  `SaveExecutor` relies on — fixed: §3.4 Reading, A42.
+- [High] A cancel after an autocommitted statement finished reported `OutcomeUnknown` false — fixed: §3.4 outcomes,
+  A43.
+- [High] A9's Linux integrated-login test had no first token without a credential — fixed: the internal authenticator
+  seam of §3.2; A9 restated against it.
+- [Medium] Lost and interrupted states not mapped to the internal `DatabaseTransaction.IsLost` — fixed in §3.4.
+- [Medium] `NOCOUNT` and an absent `DONE_COUNT` — fixed: the session check refuses `NOCOUNT` in `user options`, and
+  `RecordsAffected` is -1 without a count (§3.4, §3.5).
+- [Medium] A23 carries an open question — kept on purpose: it is asked at the spec review.
+- [Medium] The idle rule covered only driver transactions — fixed: a caller's raw transaction is rolled back at return
+  (§3.5).
+- [Medium] `Optional`'s login-only encryption has no user — kept: ported SqlClient strings carry `Encrypt=false`, and a
+  server configured without forced encryption answers `ENCRYPT_OFF` to them; refusing would break those ports.
+- [Medium] `AddNull()` declared `nvarchar(4000)` fails against binary columns — kept: `sp_executesql` needs a declared
+  type, the ORM always calls `AddNull(kind)`, and the README tells raw callers to do the same.
+- [Medium] Container and dispatch facts for A2, A3 and A8 — fixed in §3.10 (certificate names and files); the Express
+  installer details stay with the plan.
+- [Medium] `decimal(29, s)` gives one plan per scale — kept: SqlClient does the same, and epic 23's cast (§3.11) fixes
+  the declared type where a column is known.
+- [Nit] Where a failed wrap commit under a reader surfaces; the redacted message dropping line number, procedure and
+  later errors; `LOGINACK`'s version under `Strict` left to the probe; the internal contract members not named.
