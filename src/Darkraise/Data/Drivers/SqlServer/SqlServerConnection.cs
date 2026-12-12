@@ -24,8 +24,10 @@ internal sealed class SqlServerConnection : DatabaseConnection
     private const int NoCountOption = 512;
 
     private readonly SqlServerSourceOptions _options;
-    private readonly Socket _socket;
-    private readonly NetworkStream _network;
+
+    // Null on a connection over a stream (ForStream).
+    private readonly Socket? _socket;
+    private readonly Stream _network;
     private readonly TdsPacketWriter _writer;
     private readonly TdsPacketReader _packets;
     private readonly TokenReader _tokens;
@@ -43,10 +45,13 @@ internal sealed class SqlServerConnection : DatabaseConnection
     private readonly SessionReset _reset = new();
 
     private SqlServerConnection(Socket socket, SqlServerSourceOptions options)
+        : this(socket, new NetworkStream(socket, ownsSocket: true), options) { }
+
+    private SqlServerConnection(Socket? socket, Stream network, SqlServerSourceOptions options)
     {
         _options = options;
         _socket = socket;
-        _network = new NetworkStream(socket, ownsSocket: true);
+        _network = network;
         _stream = _network;
         _writer = new TdsPacketWriter(TlsPreLoginStream.HandshakePacketSize);
         _packets = new TdsPacketReader(_network, TlsPreLoginStream.HandshakePacketSize);
@@ -68,7 +73,7 @@ internal sealed class SqlServerConnection : DatabaseConnection
     // True once TLS protects the whole session; false under login-only encryption.
     internal bool EncryptsSession { get; private set; }
 
-    internal IPEndPoint? RemoteEndPoint => _socket.RemoteEndPoint as IPEndPoint;
+    internal IPEndPoint? RemoteEndPoint => _socket?.RemoteEndPoint as IPEndPoint;
 
     internal SqlServerSourceOptions Options => _options;
 
@@ -469,7 +474,7 @@ internal sealed class SqlServerConnection : DatabaseConnection
         try
         {
             // The token reader consumes a response's last token lazily, so buffered bytes do not mean unsolicited ones.
-            if (_socket.Poll(0, SelectMode.SelectRead))
+            if (_socket is not null && _socket.Poll(0, SelectMode.SelectRead))
             {
                 reason = _socket.Available == 0 ? "closed by the server" : "the server sent data while it was idle";
             }
@@ -655,7 +660,7 @@ internal sealed class SqlServerConnection : DatabaseConnection
         _broken = true;
         try
         {
-            _socket.Shutdown(SocketShutdown.Both);
+            _socket?.Shutdown(SocketShutdown.Both);
         }
         catch (Exception e) when (e is SocketException or ObjectDisposedException)
         {
@@ -815,27 +820,13 @@ internal sealed class SqlServerConnection : DatabaseConnection
         IIntegratedAuthenticator? authenticator = null;
         try
         {
-            ReadOnlyMemory<byte> firstToken = default;
             if (_options.IntegratedSecurity)
             {
                 string spn = await ServicePrincipalName.ForAsync(_options, address, cancellationToken).ConfigureAwait(false);
                 authenticator = (_options.AuthenticatorFactory ?? NegotiateAuthenticator.Create)(spn);
-                firstToken = NextToken(authenticator, []);
             }
 
-            _writer.Begin(PacketType.Login7);
-            Login7.Write(_writer, LoginRequest(address), firstToken.Span);
-            await WriteAsync(_writer.Complete(), cancellationToken).ConfigureAwait(false);
-            if (loginOnly)
-            {
-                // TDS login-only encryption: the rest of the session runs in plaintext on the socket.
-                _stream = _network;
-                _packets.UseStream(_network);
-            }
-
-            int packetSize = await ReadLoginAsync(authenticator, cancellationToken).ConfigureAwait(false);
-            _writer.PacketSize = packetSize;
-            _packets.PacketSize = packetSize;
+            await LoginAsync(address, authenticator, loginOnly, cancellationToken).ConfigureAwait(false);
         }
         finally
         {
@@ -843,6 +834,48 @@ internal sealed class SqlServerConnection : DatabaseConnection
         }
 
         await CheckSessionAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    // A connection over a stream already past the login, at the options' packet size; tests and fuzz targets script the
+    // server. No socket: the idle check sees no unsolicited data.
+    internal static SqlServerConnection ForStream(Stream stream, SqlServerSourceOptions options)
+    {
+        var connection = new SqlServerConnection(null, stream, options);
+        connection._writer.PacketSize = options.PacketSize;
+        connection._packets.PacketSize = options.PacketSize;
+        return connection;
+    }
+
+    // The login after TLS on a ForStream connection, as StartAsync runs it: LOGIN7, its answer, the session check.
+    internal async ValueTask LoginForTestAsync(IIntegratedAuthenticator? authenticator, CancellationToken cancellationToken)
+    {
+        _writer.PacketSize = TlsPreLoginStream.HandshakePacketSize;
+        _packets.PacketSize = TlsPreLoginStream.HandshakePacketSize;
+        await LoginAsync(_options.Address, authenticator, loginOnly: false, cancellationToken).ConfigureAwait(false);
+        await CheckSessionAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    private async ValueTask LoginAsync(
+        ServerAddress address,
+        IIntegratedAuthenticator? authenticator,
+        bool loginOnly,
+        CancellationToken cancellationToken
+    )
+    {
+        ReadOnlyMemory<byte> firstToken = authenticator is null ? default : NextToken(authenticator, []);
+        _writer.Begin(PacketType.Login7);
+        Login7.Write(_writer, LoginRequest(address), firstToken.Span);
+        await WriteAsync(_writer.Complete(), cancellationToken).ConfigureAwait(false);
+        if (loginOnly)
+        {
+            // TDS login-only encryption: the rest of the session runs in plaintext on the socket.
+            _stream = _network;
+            _packets.UseStream(_network);
+        }
+
+        int packetSize = await ReadLoginAsync(authenticator, cancellationToken).ConfigureAwait(false);
+        _writer.PacketSize = packetSize;
+        _packets.PacketSize = packetSize;
     }
 
     // No token reaches a message or a log line: the status code alone names the failure.
@@ -1186,7 +1219,7 @@ internal sealed class SqlServerConnection : DatabaseConnection
         if (tail > TimeSpan.Zero)
         {
             await Task.Delay(tail, cancellationToken).ConfigureAwait(false);
-            while (_packets.HasBufferedBytes || _socket.Available > 0)
+            while (_packets.HasBufferedBytes || _socket?.Available > 0)
             {
                 await ReadProbeMessageAsync(tokens, thenAttention, cancellationToken).ConfigureAwait(false);
             }
