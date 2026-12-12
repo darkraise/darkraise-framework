@@ -1,6 +1,8 @@
 # UI proof: Unity sprites (Darkraise and darkraise-asset-viewer)
 
 **Contract:** docs/dforge/ui-ux/proofs/2026-12-11-unity-sprites.md
+**Fingerprint:** b6e4e8c976f35d13
+**Judge:** fix b6e4e8c976f35d13 — docs/dforge/ui-ux/proofs/2026-12-11-unity-sprites.judge.md
 **Platform:** windows
 **Viewports:** 1280x800, 800x600
 **Themes:** dark, light
@@ -21,7 +23,7 @@ round is deferred to M8 (profile decision 2026-12-09).
 - 2026-12-11 — The sprites export as PNG files named after the sprites. (Owner: "export as Unity sprite names".)
 - 2026-12-11 — State boards are captured. (Owner: "state boards yes".)
 
-## Delta
+## UI/UX contract
 
 **UI/UX depth:** feature — an inspector overlay, a drill-in listing, facts rows, keys and an export
 

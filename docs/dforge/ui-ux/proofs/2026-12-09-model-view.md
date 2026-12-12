@@ -1,7 +1,8 @@
 # UI proof: Model view (Darkraise.Win32UI)
 
 **Contract:** docs/dforge/ui-ux/proofs/2026-12-09-model-view.md
-**Fingerprint:** 3459e3a32567d554
+**Fingerprint:** b6e4e8c976f35d13
+**Judge:** fix b6e4e8c976f35d13 — docs/dforge/ui-ux/proofs/2026-12-09-model-view.judge.md
 **Platform:** windows
 **Viewports:** 1280x800, 800x600
 **Themes:** dark, light

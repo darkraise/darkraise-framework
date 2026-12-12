@@ -1,6 +1,8 @@
 # UI proof: Unity materials (Darkraise and darkraise-asset-viewer)
 
 **Contract:** docs/dforge/ui-ux/proofs/2026-12-11-unity-materials.md
+**Fingerprint:** b6e4e8c976f35d13
+**Judge:** fix b6e4e8c976f35d13 — docs/dforge/ui-ux/proofs/2026-12-11-unity-materials.judge.md
 **Platform:** windows
 **Viewports:** 1280x800, 800x600
 **Themes:** dark, light
@@ -24,7 +26,7 @@ material rows. The judge round is deferred to M8 (profile decision 2026-12-09).
 - 2026-12-11 — The toggle keeps its state from one model to the next, like the grid and axes toggles; it is on when the
   app starts. (Claude, within the approved design.)
 
-## Delta
+## UI/UX contract
 
 **UI/UX depth:** feature — materials from the engine project, a source label, a bar toggle and report notes
 

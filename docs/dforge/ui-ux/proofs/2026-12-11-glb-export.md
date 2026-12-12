@@ -1,6 +1,8 @@
 # UI proof: GLB export (Darkraise and darkraise-asset-viewer)
 
 **Contract:** docs/dforge/ui-ux/proofs/2026-12-11-glb-export.md
+**Fingerprint:** b6e4e8c976f35d13
+**Judge:** fix b6e4e8c976f35d13 — docs/dforge/ui-ux/proofs/2026-12-11-glb-export.judge.md
 **Platform:** windows
 **Viewports:** 1280x800, 800x600
 **Themes:** dark, light
@@ -20,7 +22,7 @@ and the messages of its command. Core gains `GlbWriter` and `ModelExport.WriteGl
   outputs (`tools/assets/glb_validate.py`), not in CI. (Owner, 3a.)
 - 2026-12-11 — The app exports the inspected model only; no batch export. (Owner, 4a.) No state boards (touch depth).
 
-## Delta
+## UI/UX contract
 
 **UI/UX depth:** touch — one button on the existing model inspector bar and its status messages
 

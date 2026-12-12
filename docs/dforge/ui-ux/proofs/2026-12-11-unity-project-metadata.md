@@ -1,6 +1,8 @@
 # UI proof: Unity project metadata (Darkraise and darkraise-asset-viewer)
 
 **Contract:** docs/dforge/ui-ux/proofs/2026-12-11-unity-project-metadata.md
+**Fingerprint:** b6e4e8c976f35d13
+**Judge:** fix b6e4e8c976f35d13 — docs/dforge/ui-ux/proofs/2026-12-11-unity-project-metadata.judge.md
 **Platform:** windows
 **Viewports:** 1280x800, 800x600
 **Themes:** dark, light
@@ -19,7 +21,7 @@ what the search box matches. Core's catalogue recognises Unity projects, skips t
 - 2026-12-11 — The app shows the GUID in the facts and finds an asset by a pasted GUID. (Owner: "GUID row + GUID
   search".) No state boards beyond one capture state (touch depth).
 
-## Delta
+## UI/UX contract
 
 **UI/UX depth:** touch — one facts row and the search box's matching
 

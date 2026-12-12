@@ -1,6 +1,8 @@
 # UI proof: keyboard and error handling (darkraise-asset-viewer)
 
 **Contract:** docs/dforge/ui-ux/proofs/2026-12-11-keyboard-and-errors.md
+**Fingerprint:** b6e4e8c976f35d13
+**Judge:** fix b6e4e8c976f35d13 — docs/dforge/ui-ux/proofs/2026-12-11-keyboard-and-errors.judge.md
 **Platform:** windows
 **Viewports:** 1280x800, 800x600
 **Themes:** dark, light
@@ -32,7 +34,7 @@ file, never dropped. The app holds all of it; the framework is unchanged. The ju
 - 2026-12-11 — The table has an "Audio" group (Space, Left/Right, Home/End of the waveform) beside Browse, Image, Model
   and Sprites, because R62 asks for every key to be listed. (Claude, within the approved design.)
 
-## Delta
+## UI/UX contract
 
 **UI/UX depth:** feature — a shortcuts dialog, new shortcuts, Tab reach, a failure line with its log
 
