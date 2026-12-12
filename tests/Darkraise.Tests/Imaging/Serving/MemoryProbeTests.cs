@@ -31,6 +31,7 @@ public sealed class MemoryProbeTests
     [Fact]
     public void Calibration_counts_rentals_once_and_sees_plain_arrays()
     {
+        MeasuredPlatform.SkipUnlessLinuxX64();
         MemoryProbeResult result = MemoryProbeRunner.Run("calibrate");
 
         Assert.Equal("ok", result.Outcome);
@@ -51,6 +52,7 @@ public sealed class MemoryProbeTests
     [MemberData(nameof(DecodeVariants))]
     public void Decode_peaks_fit_the_share(string variant)
     {
+        MeasuredPlatform.SkipUnlessLinuxX64();
         Variant v = Variants[variant];
         JsonObject row = DecoderRow(v.FormatId);
         long divisor = (long)row["divisor"]!;

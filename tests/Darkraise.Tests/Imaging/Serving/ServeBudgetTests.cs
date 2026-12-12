@@ -208,6 +208,11 @@ public sealed class ServeBudgetTests
         bool cover
     )
     {
+        MeasuredPlatform.SkipUnlessLinuxX64();
+        Assert.SkipWhen(
+            MeasuredPlatform.IsDebugBuild,
+            "Sink bounds are measured in Release: run tools/test.sh --project core -c Release ServeBudgetTests"
+        );
         var source = new SizeI(width, height);
         var target = new SizeI(targetWidth, targetHeight);
         RectI region = cover ? ServePlanner.CoverRegion(source, target) : new RectI(0, 0, width, height);
@@ -235,6 +240,11 @@ public sealed class ServeBudgetTests
     [Fact]
     public void Colour_bound_covers_its_rentals()
     {
+        MeasuredPlatform.SkipUnlessLinuxX64();
+        Assert.SkipWhen(
+            MeasuredPlatform.IsDebugBuild,
+            "Sink bounds are measured in Release: run tools/test.sh --project core -c Release ServeBudgetTests"
+        );
         const int width = 1024;
         const int height = 300;
         byte[] cmyk = IccProfileBuilder.CmykTable(withB2A: true).Build();
