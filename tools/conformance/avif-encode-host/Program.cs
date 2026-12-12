@@ -6,7 +6,11 @@ using Darkraise.Imaging.Testing;
 // <id>.alpha.y4m when the case has alpha, and prints one line {"id": id, "status": "Written"}. A case is
 // {"id", "width", "height", "layout": "mono" | "420" | "422" | "444", "qindex" (0 codes a lossless frame), "depth" (8, 10 or 12; 8 when absent),
 // "transform" (optional, "<size>:<type>" in the encoder's names: every block forced to that transform),
-// "mode" (optional, "<mode>[:<angle delta>]" or "Filter:<filter intra mode>": every luma block forced to that mode)};
+// "mode" (optional, "<mode>[:<angle delta>]" or "Filter:<filter intra mode>": every luma block forced to that mode),
+// "block" (optional, "<block size>[:<transform depth>]": every superblock partitioned down to that block),
+// "tx_type" (optional: every luma transform forced to that type), "skip" (optional bool: every block's skip_txfm),
+// "uv_mode" (optional, "<uv mode>[:<angle delta>]" or "Cfl:<alpha U>:<alpha V>": every chroma block forced to that
+// mode), "mixed" (optional int: a seed from which every block draws its mode info)};
 // its samples are a gradient with hashed noise at the case's depth.
 // avif-encode-host --version: prints the .NET runtime version.
 try
@@ -34,7 +38,12 @@ try
                         depth,
                         (plane, x, y) => Sample(plane, x, y, depth),
                         row.TryGetProperty("transform", out JsonElement transform) ? transform.GetString() : null,
-                        row.TryGetProperty("mode", out JsonElement mode) ? mode.GetString() : null
+                        row.TryGetProperty("mode", out JsonElement mode) ? mode.GetString() : null,
+                        row.TryGetProperty("block", out JsonElement block) ? block.GetString() : null,
+                        row.TryGetProperty("tx_type", out JsonElement txType) ? txType.GetString() : null,
+                        row.TryGetProperty("skip", out JsonElement skip) ? skip.GetBoolean() : null,
+                        row.TryGetProperty("uv_mode", out JsonElement uvMode) ? uvMode.GetString() : null,
+                        row.TryGetProperty("mixed", out JsonElement mixed) ? mixed.GetInt32() : null
                     );
                     File.WriteAllBytes(Path.Combine(output, id + ".avif"), encoded.File);
                     File.WriteAllBytes(Path.Combine(output, id + ".y4m"), encoded.Y4m);

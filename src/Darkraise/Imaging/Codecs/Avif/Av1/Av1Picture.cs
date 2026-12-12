@@ -45,10 +45,28 @@ internal sealed record Av1EncodeSettings
 
     public bool FullRange { get; init; } = true;
 
-    // A test seam: every block takes the shape whose largest transform under TX_MODE_LARGEST is this size and type.
+    // A test seam: every block takes the shape whose sides are this transform's, coded at transform depth 0 with this type.
     internal (TxSize Size, TxType Type)? ForcedTransform { get; init; }
 
     // A test seam: every luma block predicts with this mode, coded angle delta (-3 to 3) and filter intra mode
     // (DC_PRED only).
     internal (PredictionMode Mode, int AngleDelta, FilterIntraMode? Filter)? ForcedMode { get; init; }
+
+    // A test seam: every block is this size (pictures of whole 64x64 superblocks) with its luma transform this many
+    // depths below the block's largest.
+    internal (BlockSize Size, int TxDepth)? ForcedBlock { get; init; }
+
+    // A test seam: every luma transform takes this type.
+    internal TxType? ForcedTxType { get; init; }
+
+    // A test seam: every block codes skip_txfm as this.
+    internal bool? ForcedSkip { get; init; }
+
+    // A test seam: every chroma block predicts with this uv mode and coded angle delta, or with CfL at alpha_q3
+    // AlphaU and AlphaV (-16 to 16, not both 0).
+    internal (UvPredictionMode Mode, int AngleDelta, int AlphaU, int AlphaV)? ForcedUvMode { get; init; }
+
+    // A test seam: every block draws its mode info (skip, modes, angle deltas, filter intra, CfL alphas, transform
+    // depth and luma transform types) from a hash of this seed and its position.
+    internal int? MixedModeInfo { get; init; }
 }

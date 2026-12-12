@@ -172,6 +172,33 @@ internal static class TxSizes
             _ => TxClass.TwoD,
         };
 
+    // sub_tx_size_map: the transform one depth below.
+    internal static TxSize Sub(TxSize txSize) =>
+        txSize switch
+        {
+            TxSize.Tx8x8 or TxSize.Tx4x8 or TxSize.Tx8x4 => TxSize.Tx4x4,
+            TxSize.Tx16x16 or TxSize.Tx8x16 or TxSize.Tx16x8 => TxSize.Tx8x8,
+            TxSize.Tx32x32 or TxSize.Tx16x32 or TxSize.Tx32x16 => TxSize.Tx16x16,
+            TxSize.Tx64x64 or TxSize.Tx32x64 or TxSize.Tx64x32 => TxSize.Tx32x32,
+            TxSize.Tx4x16 => TxSize.Tx4x8,
+            TxSize.Tx16x4 => TxSize.Tx8x4,
+            TxSize.Tx8x32 => TxSize.Tx8x16,
+            TxSize.Tx32x8 => TxSize.Tx16x8,
+            TxSize.Tx16x64 => TxSize.Tx16x32,
+            TxSize.Tx64x16 => TxSize.Tx32x16,
+            _ => TxSize.Tx4x4,
+        };
+
+    // av1_get_adjusted_tx_size: a side of 64 becomes 32.
+    internal static TxSize Adjusted(TxSize txSize) =>
+        txSize switch
+        {
+            TxSize.Tx64x64 or TxSize.Tx64x32 or TxSize.Tx32x64 => TxSize.Tx32x32,
+            TxSize.Tx64x16 => TxSize.Tx32x16,
+            TxSize.Tx16x64 => TxSize.Tx16x32,
+            _ => txSize,
+        };
+
     // av1_get_ext_tx_set_type for an intra block with reduced_tx_set_used 0.
     internal static ExtTxSet IntraSet(TxSize txSize)
     {

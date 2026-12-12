@@ -4,6 +4,7 @@
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
 // and public NuGet distribution.
 
+using Darkraise.Imaging.Codecs.Avif.Av1.Bitstream;
 using Darkraise.Imaging.Codecs.Avif.Av1.Entropy;
 using Darkraise.Imaging.Codecs.Avif.Av1.Transform;
 
@@ -83,10 +84,6 @@ internal static class CoefficientWriter
 
     internal static readonly byte[] EobOffsetBits = [0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
 
-    // av1_ext_tx_ind for the intra sets this encoder codes (EXT_TX_SET_DTT4_IDTX and EXT_TX_SET_DTT4_IDTX_1DDCT).
-    private static readonly byte[] ExtTxIndexDtt4Idtx = [1, 3, 4, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
-    private static readonly byte[] ExtTxIndexDtt4Idtx1DDct = [1, 5, 6, 4, 0, 0, 0, 0, 0, 0, 2, 3, 0, 0, 0, 0];
-
     private static readonly sbyte[] DcSignContexts = BuildDcSignContexts();
 
     // get_txb_ctx: the TXB_CTX of a transform block from the above and left entropy bytes it covers.
@@ -157,7 +154,7 @@ internal static class CoefficientWriter
             return;
 
         if (contexts.Plane == 0)
-            WriteIntraTxType(w, fc, txSize, txType, contexts.IntraDirection, contexts.BaseQIndex);
+            ModeInfoWriter.WriteIntraTxType(w, fc, txSize, txType, contexts.IntraDirection, contexts.BaseQIndex);
 
         int eobPt = EobPosToken(eob, out int eobExtra);
         int eobMultiContext = txClass == TxClass.TwoD ? 0 : 1;
@@ -275,27 +272,6 @@ internal static class CoefficientWriter
         int square = Log2(Math.Min(TxSizes.Width(txSize), TxSizes.Height(txSize))) - 2;
         int squareUp = Log2(Math.Max(TxSizes.Width(txSize), TxSizes.Height(txSize))) - 2;
         return (square + squareUp + 1) >> 1;
-    }
-
-    // av1_write_tx_type for an intra block of a frame without segmentation and with reduced_tx_set_used 0.
-    private static void WriteIntraTxType(
-        RangeEncoder w,
-        FrameContext fc,
-        TxSize txSize,
-        TxType txType,
-        int intraDirection,
-        int baseQIndex
-    )
-    {
-        int squareUp = Math.Max(TxSizes.Width(txSize), TxSizes.Height(txSize));
-        if (squareUp >= 32 || baseQIndex == 0)
-            return;
-        int square = Math.Min(TxSizes.Width(txSize), TxSizes.Height(txSize));
-        int squareIndex = Log2(square) - 2;
-        if (square == 16)
-            w.WriteSymbol(ExtTxIndexDtt4Idtx[(int)txType], fc.IntraExtTxCdf(2, squareIndex, intraDirection), 5);
-        else
-            w.WriteSymbol(ExtTxIndexDtt4Idtx1DDct[(int)txType], fc.IntraExtTxCdf(1, squareIndex, intraDirection), 7);
     }
 
     internal static int EobPosToken(int eob, out int extra)
