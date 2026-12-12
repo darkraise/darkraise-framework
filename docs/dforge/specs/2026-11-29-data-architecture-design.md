@@ -541,6 +541,11 @@ in place of the one-line `// Ported from` form, which the origin-header scan con
 GitHub (SQLite, the MS-TDS specification) needs one stable URL per origin in `THIRD-PARTY-NOTICES.md`, as RFC 6386
 has, because the scan then requires the Origin line's whole first token there.
 
+Note, 2026-12-12 (data SQL Server driver spec): the SQL Server driver adapts Microsoft.Data.SqlClient 8.0.0 (MIT) in
+two files only, the connection-string keyword map (`ConnectionStrings/KeywordTable.cs`) and the collation code-page
+tables (`Types/Collations.cs`), each with the three-line header and the notice in `THIRD-PARTY-NOTICES.md`; the token,
+type, pre-login and login layouts are written from the published MS-TDS specification and adapt no code.
+
 ### 3.14 Lifetimes and ownership
 
 Ported code often builds an options object for every context (`new DbContextOptionsBuilder<T>().UseNpgsql(cs)` per
