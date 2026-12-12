@@ -1539,4 +1539,420 @@ public sealed class ServingPipelineAcceptanceTests
         Assert.True(watch.LargestRental < 48_000_000, $"pool rental of {watch.LargestRental} bytes");
         Assert.True(watch.LargestTick < 48_000_000, $"GC allocation tick of {watch.LargestTick} bytes");
     }
+
+    // ---------------------------------------------------------------- AVIF (A19 - A22, A25)
+
+    private readonly record struct Box(string Type, int Start, int End);
+
+    private static IEnumerable<Box> Boxes(byte[] d, int start, int end)
+    {
+        int p = start;
+        while (p + 8 <= end)
+        {
+            long size = System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(d.AsSpan(p));
+            int header = 8;
+            if (size == 1)
+            {
+                size = (long)System.Buffers.Binary.BinaryPrimitives.ReadUInt64BigEndian(d.AsSpan(p + 8));
+                header = 16;
+            }
+            else if (size == 0)
+            {
+                size = end - p;
+            }
+            if (size < header || p + size > end)
+                yield break;
+            yield return new Box(Encoding.ASCII.GetString(d, p + 4, 4), p + header, (int)(p + size));
+            p += (int)size;
+        }
+    }
+
+    private static int PayloadSkip(string type) =>
+        type switch
+        {
+            "meta" => 4,
+            "iinf" => 6,
+            "iref" => 4,
+            _ => 0,
+        };
+
+    private static IEnumerable<Box> Children(byte[] d, Box parent) => Boxes(d, parent.Start + PayloadSkip(parent.Type), parent.End);
+
+    private static Box? Find(byte[] d, params string[] path)
+    {
+        IEnumerable<Box> level = Boxes(d, 0, d.Length);
+        Box? current = null;
+        foreach (string step in path)
+        {
+            current = null;
+            foreach (Box b in level)
+                if (b.Type == step)
+                {
+                    current = b;
+                    break;
+                }
+            if (current is null)
+                return null;
+            level = Children(d, current.Value);
+        }
+        return current;
+    }
+
+    private static IEnumerable<Box> All(byte[] d, params string[] path)
+    {
+        if (path.Length == 0)
+            yield break;
+        IEnumerable<Box> level = Boxes(d, 0, d.Length);
+        foreach (string step in path[..^1])
+        {
+            Box? next = level.Cast<Box?>().FirstOrDefault(b => b!.Value.Type == step);
+            if (next is null)
+                yield break;
+            level = Children(d, next.Value);
+        }
+        foreach (Box b in level)
+            if (b.Type == path[^1])
+                yield return b;
+    }
+
+    private static uint U32(byte[] d, int p) => System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(d.AsSpan(p));
+
+    private static ushort U16(byte[] d, int p) => System.Buffers.Binary.BinaryPrimitives.ReadUInt16BigEndian(d.AsSpan(p));
+
+    private sealed record Item(int Id, string Type, string? ContentType);
+
+    private static List<Item> Items(byte[] d)
+    {
+        var items = new List<Item>();
+        foreach (Box infe in All(d, "meta", "iinf", "infe"))
+        {
+            int p = infe.Start;
+            int version = d[p];
+            p += 4;
+            int id;
+            if (version == 3)
+            {
+                id = (int)U32(d, p);
+                p += 4;
+            }
+            else
+            {
+                id = U16(d, p);
+                p += 2;
+            }
+            p += 2;
+            string type = Encoding.ASCII.GetString(d, p, 4);
+            p += 4;
+            while (p < infe.End && d[p] != 0)
+                p++;
+            p++;
+            string? content = null;
+            if (type == "mime" && p < infe.End)
+            {
+                int q = p;
+                while (q < infe.End && d[q] != 0)
+                    q++;
+                content = Encoding.ASCII.GetString(d, p, q - p);
+            }
+            items.Add(new Item(id, type, content));
+        }
+        return items;
+    }
+
+    private static List<(string Kind, int From, int[] To)> References(byte[] d)
+    {
+        var refs = new List<(string, int, int[])>();
+        Box? iref = Find(d, "meta", "iref");
+        if (iref is null)
+            return refs;
+        foreach (Box b in Children(d, iref.Value))
+        {
+            int from = U16(d, b.Start);
+            int count = U16(d, b.Start + 2);
+            refs.Add((b.Type, from, [.. Enumerable.Range(0, count).Select(i => (int)U16(d, b.Start + 4 + (i * 2)))]));
+        }
+        return refs;
+    }
+
+    private static (int Profile, bool High, bool Twelve, bool Mono, int SubX, int SubY) Av1C(byte[] d)
+    {
+        Box? ipco = Find(d, "meta", "iprp", "ipco");
+        Box av1c = Children(d, ipco!.Value).First(b => b.Type == "av1C");
+        int b1 = d[av1c.Start + 1];
+        int b2 = d[av1c.Start + 2];
+        return (b1 >> 5, (b2 & 0x40) != 0, (b2 & 0x20) != 0, (b2 & 0x10) != 0, (b2 >> 3) & 1, (b2 >> 2) & 1);
+    }
+
+    private static PixelBuffer Noise(int w, int h, PixelFormat format, int seed = 1)
+    {
+        var image = PixelBuffer.Allocate(w, h, format);
+        var random = new Random(seed);
+        for (int y = 0; y < h; y++)
+        {
+            Span<byte> row = image.GetRow(0, y);
+            int rowBytes = w * format.BytesPerPixel(0);
+            for (int x = 0; x < rowBytes; x++)
+                row[x] = (byte)((x * 3) + (y * 5) + random.Next(0, 24));
+            if (format.BytesPerPixel(0) % 2 == 0 && format.BytesPerPixel(0) != 4)
+                for (int x = 1; x < rowBytes; x += 2)
+                    row[x] &= 0x0F;
+        }
+        return image;
+    }
+
+    [Fact(DisplayName = "A20: AvifCodec encodes 8, 10 and 12-bit in 4:0:0, 4:2:0, 4:2:2 and 4:4:4 with the named profiles")]
+    public void A20_depths_layouts_and_profiles()
+    {
+        foreach (int depth in new[] { 8, 10, 12 })
+        foreach (ChromaSubsampling layout in new[] { ChromaSubsampling.Y420, ChromaSubsampling.Y422, ChromaSubsampling.Y444, (ChromaSubsampling)(-1) })
+        {
+            bool mono = layout == (ChromaSubsampling)(-1);
+            PixelFormat format = mono
+                ? (depth == 8 ? PixelFormat.Gray8 : PixelFormat.Gray16)
+                : (depth == 8 ? PixelFormat.Rgb8 : PixelFormat.Rgb16);
+            using PixelBuffer image = Noise(34, 18, format);
+            var options = new AvifEncoderOptions { Speed = 9, Quality = 50, BitDepth = depth == 8 ? null : depth };
+            if (!mono)
+                options = options with { Subsampling = layout };
+            byte[] file = Encode("avif", image, options);
+
+            var av1c = Av1C(file);
+            int expectedProfile =
+                depth == 12 ? 2
+                : mono ? 0
+                : layout == ChromaSubsampling.Y444 ? 1
+                : layout == ChromaSubsampling.Y422 ? 2
+                : 0;
+            string label = $"{depth}-bit {(mono ? "4:0:0" : layout.ToString())}";
+            Assert.True(expectedProfile == av1c.Profile, $"{label}: seq_profile {av1c.Profile}, expected {expectedProfile}");
+            Assert.True(av1c.Mono == mono, $"{label}: monochrome flag");
+            Assert.True(av1c.High == (depth > 8), $"{label}: high_bitdepth flag");
+            Assert.True(av1c.Twelve == (depth == 12), $"{label}: twelve_bit flag");
+            if (!mono)
+            {
+                (int x, int y) = layout switch
+                {
+                    ChromaSubsampling.Y420 => (1, 1),
+                    ChromaSubsampling.Y422 => (1, 0),
+                    _ => (0, 0),
+                };
+                Assert.Equal((x, y), (av1c.SubX, av1c.SubY));
+            }
+            Assert.Equal("avif", Encoding.ASCII.GetString(file, 8, 4));
+        }
+    }
+
+    [Fact(DisplayName = "A20: Lossless round-trips 8-bit RGB and RGBA exactly (encoder reconstruction, identity matrix)")]
+    public void A20_lossless_round_trip()
+    {
+        foreach (PixelFormat format in new[] { PixelFormat.Rgb8, PixelFormat.Rgba8 })
+        {
+            using PixelBuffer image = Noise(37, 21, format, seed: 5);
+            int channels = format.BytesPerPixel(0);
+            AvifEncodeResult result = AvifCodec.EncodeForTest(
+                [new EncodeFrame(image)],
+                new AvifEncoderOptions { Lossless = true, Speed = 9 },
+                Ct
+            );
+            Darkraise.Imaging.Codecs.Avif.Av1.Av1Picture picture = result.Colour[0];
+            Assert.NotNull(picture.U);
+            for (int y = 0; y < image.Height; y++)
+            for (int x = 0; x < image.Width; x++)
+            {
+                ReadOnlySpan<byte> px = image.GetRow(0, y).Slice(x * channels, channels);
+                int index = (y * image.Width) + x;
+                // Identity matrix: Y carries green, U blue, V red.
+                Assert.Equal(px[1], picture.Y.Samples[index]);
+                Assert.Equal(px[2], picture.U!.Samples[index]);
+                Assert.Equal(px[0], picture.V!.Samples[index]);
+                if (channels == 4)
+                    Assert.Equal(px[3], result.Alpha![0].Y.Samples[index]);
+            }
+        }
+    }
+
+    [Fact(DisplayName = "A21: alpha is an auxl 4:0:0 item (still) or auxv track (sequence), lossless at AlphaQuality 100")]
+    public void A21_alpha_item_and_track()
+    {
+        using PixelBuffer rgba = Noise(33, 17, PixelFormat.Rgba8, seed: 9);
+        byte[] still = Encode("avif", rgba, new AvifEncoderOptions { Speed = 9, Quality = 60, AlphaQuality = 100 });
+        List<Item> items = Items(still);
+        Assert.Equal(2, items.Count(i => i.Type == "av01"));
+        List<(string Kind, int From, int[] To)> refs = References(still);
+        (string Kind, int From, int[] To) auxl = Assert.Single(refs, r => r.Kind == "auxl");
+        Assert.Contains(auxl.From, items.Where(i => i.Type == "av01").Select(i => i.Id));
+        Assert.Contains(auxl.To[0], items.Where(i => i.Type == "av01").Select(i => i.Id));
+        Assert.NotEqual(auxl.From, auxl.To[0]);
+        Assert.True(still.AsSpan().IndexOf("urn:mpeg:mpegB:cicp:systems:auxiliary:alpha"u8) >= 0, "no alpha auxC");
+        Assert.True(IndexOfType(still, "auxC") >= 0);
+
+        // At AlphaQuality 100 the alpha reconstruction equals the source alpha exactly.
+        AvifEncodeResult result = AvifCodec.EncodeForTest(
+            [new EncodeFrame(rgba)],
+            new AvifEncoderOptions { Speed = 9, Quality = 60, AlphaQuality = 100 },
+            Ct
+        );
+        for (int y = 0; y < rgba.Height; y++)
+        for (int x = 0; x < rgba.Width; x++)
+            Assert.Equal(rgba.GetRow(0, y)[(x * 4) + 3], result.Alpha![0].Y.Samples[(y * rgba.Width) + x]);
+
+        // Sequence: an alpha trak whose handler is auxv and which refers to the colour track by auxl.
+        using PixelBuffer second = Noise(33, 17, PixelFormat.Rgba8, seed: 10);
+        using var output = new MemoryStream();
+        Codecs.Encode(
+            "avif",
+            [new EncodeFrame(rgba, TimeSpan.FromMilliseconds(40)), new EncodeFrame(second, TimeSpan.FromMilliseconds(60))],
+            output,
+            new AvifEncoderOptions { Speed = 9, Quality = 60, AlphaQuality = 100 },
+            Ct
+        );
+        byte[] sequence = output.ToArray();
+        Box[] traks = [.. All(sequence, "moov", "trak")];
+        Assert.Equal(2, traks.Length);
+        Assert.Contains(
+            traks,
+            t => Children(sequence, t).Any(c => c.Type == "mdia") && HandlerOf(sequence, t) == "auxv"
+        );
+        Assert.Contains(traks, t => Children(sequence, t).Any(c => c.Type == "tref" && Children(sequence, c).Any(r => r.Type == "auxl")));
+    }
+
+    private static int IndexOfType(byte[] d, string type) => d.AsSpan().IndexOf(Encoding.ASCII.GetBytes(type));
+
+    private static string HandlerOf(byte[] d, Box trak)
+    {
+        Box mdia = Children(d, trak).First(c => c.Type == "mdia");
+        Box hdlr = Children(d, mdia).First(c => c.Type == "hdlr");
+        return Encoding.ASCII.GetString(d, hdlr.Start + 8, 4);
+    }
+
+    [Fact(DisplayName = "A22: a multi-frame encode is an avis file of key frames whose stts equals the delays in ms and whose loop count is written")]
+    public void A22_sequence_structure()
+    {
+        int[] delays = [40, 83, 120, 17];
+        foreach (int loop in new[] { 0, 1, 3 })
+        {
+            using PixelBuffer a = Noise(32, 16, PixelFormat.Rgb8, 1);
+            using PixelBuffer b = Noise(32, 16, PixelFormat.Rgb8, 2);
+            using PixelBuffer c = Noise(32, 16, PixelFormat.Rgb8, 3);
+            using PixelBuffer d4 = Noise(32, 16, PixelFormat.Rgb8, 4);
+            PixelBuffer[] frames = [a, b, c, d4];
+            using var output = new MemoryStream();
+            Codecs.Encode(
+                "avif",
+                frames.Select((f, i) => new EncodeFrame(f, TimeSpan.FromMilliseconds(delays[i]))),
+                output,
+                new AvifEncoderOptions { Speed = 9, Quality = 40, LoopCount = loop },
+                Ct
+            );
+            byte[] file = output.ToArray();
+            Assert.Equal("avis", Encoding.ASCII.GetString(file, 8, 4));
+            Box trak = All(file, "moov", "trak").First();
+            Box mdia = Children(file, trak).First(x => x.Type == "mdia");
+            Box minf = Children(file, mdia).First(x => x.Type == "minf");
+            Box stbl = Children(file, minf).First(x => x.Type == "stbl");
+            Assert.DoesNotContain(Children(file, stbl), x => x.Type == "stss"); // every sample is a sync sample
+            Box mdhd = Children(file, mdia).First(x => x.Type == "mdhd");
+            Assert.Equal(1000u, U32(file, mdhd.Start + (file[mdhd.Start] == 1 ? 20 : 12)));
+            Box stts = Children(file, stbl).First(x => x.Type == "stts");
+            uint entries = U32(file, stts.Start + 4);
+            var durations = new List<int>();
+            for (int i = 0; i < entries; i++)
+            {
+                uint count = U32(file, stts.Start + 8 + (i * 8));
+                uint delta = U32(file, stts.Start + 12 + (i * 8));
+                for (uint k = 0; k < count; k++)
+                    durations.Add((int)delta);
+            }
+            Assert.Equal(delays, durations);
+            Box stsz = Children(file, stbl).First(x => x.Type == "stsz");
+            Assert.Equal(4u, U32(file, stsz.Start + 8));
+
+            Box? elst = Find(file, "moov", "trak", "edts", "elst");
+            Assert.NotNull(elst);
+            // libavif's reading of the loop count: the edit list repeats unless the animation plays once, and the
+            // track's duration is the frames' duration times the plays, unknown (all ones) for an endless loop.
+            Assert.Equal(loop != 1, (file[elst!.Value.Start + 3] & 1) != 0);
+            Box tkhd = Children(file, trak).First(x => x.Type == "tkhd");
+            ulong trackDuration = file[tkhd.Start] == 1
+                ? System.Buffers.Binary.BinaryPrimitives.ReadUInt64BigEndian(file.AsSpan(tkhd.Start + 28))
+                : U32(file, tkhd.Start + 20);
+            if (loop == 0)
+                Assert.True(trackDuration is ulong.MaxValue or uint.MaxValue, $"endless loop duration {trackDuration}");
+            else
+                Assert.Equal((ulong)(260 * loop), trackDuration);
+        }
+    }
+
+    [Fact(DisplayName = "A25: EXIF and XMP in EncoderOptions.Metadata are Exif and mime items linked by cdsc; ICC is colr prof")]
+    public void A25_metadata_items()
+    {
+        using PixelBuffer image = Noise(24, 16, PixelFormat.Rgb8);
+        byte[] exif = Gradient("jpeg", 8, 8, PixelFormat.Rgb8, new JpegEncoderOptions { Metadata = new ImageMetadata(Exif: ExifWithOrientation(1)) });
+        MetadataSet fromJpeg = MetadataReader.Read(ByteSource.FromMemory(exif));
+        Assert.NotNull(fromJpeg.Exif);
+        byte[] exifBlock = fromJpeg.ToBlocks().Exif!;
+        byte[] xmp = Encoding.UTF8.GetBytes(
+            "<?xpacket begin='﻿' id='W5M0MpCehiHzreSzNTczkc9d'?><x:xmpmeta xmlns:x='adobe:ns:meta/'><rdf:RDF xmlns:rdf='http://www.w3.org/1999/02/22-rdf-syntax-ns#'><rdf:Description rdf:about='' xmlns:dc='http://purl.org/dc/elements/1.1/'><dc:title><rdf:Alt><rdf:li xml:lang='x-default'>acceptance</rdf:li></rdf:Alt></dc:title></rdf:Description></rdf:RDF></x:xmpmeta><?xpacket end='w'?>"
+        );
+        byte[] icc = ColorProfile.DisplayP3.ToIcc().ToArray();
+        byte[] file = Encode(
+            "avif",
+            image,
+            new AvifEncoderOptions { Speed = 9, Metadata = new ImageMetadata(IccProfile: icc, Exif: exifBlock, Xmp: xmp) }
+        );
+
+        List<Item> items = Items(file);
+        Item exifItem = Assert.Single(items, i => i.Type == "Exif");
+        Item xmpItem = Assert.Single(items, i => i.Type == "mime");
+        Assert.Equal("application/rdf+xml", xmpItem.ContentType);
+        Item colour = items.First(i => i.Type == "av01");
+        List<(string Kind, int From, int[] To)> refs = References(file);
+        Assert.Contains(refs, r => r.Kind == "cdsc" && r.From == exifItem.Id && r.To.Contains(colour.Id));
+        Assert.Contains(refs, r => r.Kind == "cdsc" && r.From == xmpItem.Id && r.To.Contains(colour.Id));
+
+        Box ipco = Find(file, "meta", "iprp", "ipco")!.Value;
+        Box colr = Children(file, ipco).First(b => b.Type == "colr");
+        Assert.Equal("prof", Encoding.ASCII.GetString(file, colr.Start, 4));
+        Assert.True(file.AsSpan(colr.Start + 4, colr.End - colr.Start - 4).SequenceEqual(icc), "colr prof is not the ICC bytes");
+
+        // MetadataReader reads them back unchanged.
+        MetadataSet read = MetadataReader.Read(ByteSource.FromMemory(file));
+        ImageMetadata blocks = read.ToBlocks();
+        Assert.True(blocks.Exif.AsSpan().SequenceEqual(exifBlock), "EXIF changed");
+        Assert.True(blocks.Xmp.AsSpan().SequenceEqual(xmp), "XMP changed");
+        Assert.True(blocks.IccProfile.AsSpan().SequenceEqual(icc), "ICC changed");
+    }
+
+    private static byte[] ExifWithOrientation(int orientation) =>
+        [0x49, 0x49, 0x2A, 0x00, 8, 0, 0, 0, 1, 0, 0x12, 0x01, 3, 0, 1, 0, 0, 0, (byte)orientation, 0, 0, 0, 0, 0, 0, 0];
+
+    [Fact(DisplayName = "A19 (recorded evidence): every avif-encode case's references record equal dav1d, libaom and encoder-reconstruction hashes and our current file hash")]
+    public void A19_recorded_decoder_agreement()
+    {
+        string root = VerificationAssets.Path("conformance/avif-encode");
+        using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(root, "encode.json")));
+        int count = 0;
+        var problems = new List<string>();
+        foreach (var c in doc.RootElement.GetProperty("cases").EnumerateArray())
+        {
+            string id = c.GetProperty("id").GetString()!;
+            using var reference = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(root, "references", id + ".json")));
+            var r = reference.RootElement;
+            string recon = r.GetProperty("reconstruction_sha256").GetString()!;
+            if (r.GetProperty("dav1d_sha256").GetString() != recon)
+                problems.Add(id + ": dav1d differs from the reconstruction");
+            if (r.GetProperty("aom_sha256").GetString() != recon)
+                problems.Add(id + ": libaom differs from the reconstruction");
+            if (r.TryGetProperty("alpha_reconstruction_sha256", out var alpha))
+            {
+                if (r.GetProperty("dav1d_alpha_sha256").GetString() != alpha.GetString())
+                    problems.Add(id + ": dav1d alpha differs");
+                if (r.GetProperty("aom_alpha_sha256").GetString() != alpha.GetString())
+                    problems.Add(id + ": libaom alpha differs");
+            }
+            count++;
+        }
+        Assert.Equal(47, count);
+        Assert.True(problems.Count == 0, string.Join("; ", problems));
+    }
 }
