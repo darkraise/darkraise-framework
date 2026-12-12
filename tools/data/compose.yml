@@ -199,6 +199,40 @@
         "retries": 5,
         "start_period": "180s"
       }
+    },
+    "sqlserver-2025": {
+      "image": "mcr.microsoft.com/mssql/server:2025-latest@sha256:8b39805405ae65bd6342cc9e848ee8fe33f7af819b85899654610c368ebfb901",
+      "labels": {
+        "darkraise.provider": "sqlserver",
+        "darkraise.version": "2025",
+        "darkraise.port": "1433"
+      },
+      "environment": {
+        "ACCEPT_EULA": "Y",
+        "MSSQL_PID": "Developer",
+        "MSSQL_SA_PASSWORD": "Darkraise_test_1",
+        "DARKRAISE_USER": "darkraise",
+        "DARKRAISE_PASSWORD": "Darkraise_test_1",
+        "DARKRAISE_DATABASE": "darkraise_test"
+      },
+      "ports": [
+        {
+          "target": 1433,
+          "host_ip": "127.0.0.1",
+          "protocol": "tcp"
+        }
+      ],
+      "mem_limit": "2560m",
+      "healthcheck": {
+        "test": [
+          "CMD-SHELL",
+          "/opt/mssql-tools18/bin/sqlcmd -S 127.0.0.1 -U sa -P \"$$MSSQL_SA_PASSWORD\" -C -b -Q 'select 1'"
+        ],
+        "interval": "2s",
+        "timeout": "5s",
+        "retries": 5,
+        "start_period": "180s"
+      }
     }
   }
 }

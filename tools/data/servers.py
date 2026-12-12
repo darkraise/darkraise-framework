@@ -31,7 +31,7 @@ DEFAULT_SERVERS_FILE = os.path.join(REPOSITORY_ROOT, "artifacts", "data-servers.
 LABELS = ("darkraise.provider", "darkraise.version", "darkraise.port")
 PROVIDERS = ("postgres", "mysql", "sqlserver")
 TMPFS_DATA_PROVIDERS = ("postgres", "mysql")
-TLS_PROVIDERS = ("postgres", "mysql")
+TLS_PROVIDERS = ("postgres", "mysql", "sqlserver")
 PINNED_IMAGE = re.compile(r"^[^@\s]+:[^@\s]+@sha256:[0-9a-f]{64}$")
 MEMORY_LIMIT = re.compile(r"^\d+[mg]$")
 DURATION = re.compile(r"^(\d+)([sm])$")
@@ -42,7 +42,7 @@ CREDENTIALS = {
     "mysql": ("MYSQL_USER", "MYSQL_PASSWORD", "MYSQL_DATABASE"),
     "sqlserver": ("DARKRAISE_USER", "DARKRAISE_PASSWORD", "DARKRAISE_DATABASE"),
 }
-SQLSERVER_MAJOR_VERSIONS = {"2022": 16, "2019": 15}
+SQLSERVER_MAJOR_VERSIONS = {"2025": 17, "2022": 16, "2019": 15}
 SQLCMD = "/opt/mssql-tools18/bin/sqlcmd"
 HEADROOM_MEGABYTES = 512
 COMMAND_SECONDS = 60
@@ -70,6 +70,26 @@ MYSQL_ROLES = {
     "role_user": {"user": "darkraise_role_user", "password": "Darkraise_role_user_1"},
     "create_only": {"user": "darkraise_create_only", "password": "Darkraise_create_only_1"},
 }
+
+
+# The logins _sqlserver_setup creates; each sqlserver entry of the servers file announces them.
+SQLSERVER_ROLES = {
+    "admin": {"user": "darkraise_admin", "password": "Darkraise_admin_1"},
+}
+# mssql.conf reads tlsprotocols as a space-separated list: "1.2,1.3" is one unknown version, and every encrypted login then
+# hangs. SQL Server 2022 on Linux hangs TDS 7 logins whose client offers TLS 1.3 inside pre-login, so it gets 1.2 alone.
+SQLSERVER_TLS_PROTOCOLS = {"2025": "1.2 1.3"}
+
+
+def mssql_conf(version):
+    """Encryption is optional so that tests can reach every Encrypt mode."""
+    return (
+        "[network]\n"
+        "tlscert = /etc/darkraise/server.crt\n"
+        "tlskey = /etc/darkraise/server.key\n"
+        f"tlsprotocols = {SQLSERVER_TLS_PROTOCOLS.get(version, '1.2')}\n"
+        "forceencryption = 0\n"
+    )
 
 
 def mysql_roles(version):
@@ -275,11 +295,17 @@ def _sqlserver_setup(service):
         f"if not exists (select 1 from sys.database_principals where name = N'{user}') "
         f"begin create user [{user}] for login [{user}]; alter role db_owner add member [{user}]; end"
     )
+    admin = SQLSERVER_ROLES["admin"]
     # `use` is resolved when the batch is compiled, before the database exists, so it runs in a batch of its own.
     return (
         f"if not exists (select 1 from sys.databases where name = N'{database}') create database [{database}]; "
+        f"ALTER DATABASE [{database}] SET ALLOW_SNAPSHOT_ISOLATION ON; "
         f"if not exists (select 1 from sys.server_principals where name = N'{user}') "
         f"create login [{user}] with password = N'{password}', check_policy = off, default_database = [{database}]; "
+        f"if not exists (select 1 from sys.server_principals where name = N'{admin['user']}') "
+        f"CREATE LOGIN {admin['user']} with password = N'{admin['password']}', check_policy = off, default_database = [{database}]; "
+        f"GRANT ALTER SETTINGS TO {admin['user']}; "
+        f"GRANT VIEW SERVER STATE TO {admin['user']}; "
         "exec(N'use [{}]; {}');".format(database, in_database.replace("'", "''"))
     )
 
@@ -453,6 +479,21 @@ def _prepare_mysql(project, service_id, version, certificates):
     _copy(project, service_id, os.path.join(MYSQL_FILES, init), f"/docker-entrypoint-initdb.d/{init}")
 
 
+def _prepare_sqlserver(project, service_id, version, certificates):
+    """Creates the container and copies in the certificate, its key and mssql.conf before its first start. The image runs as
+    the unprivileged mssql user, which cannot chown, and docker cp keeps the mode with root as the owner, so the staged key is
+    world-readable: it is the throwaway test key."""
+    _create(project, service_id)
+    staged = _stage(certificates, "etc-darkraise-sqlserver", ("server.crt", "server.key"))
+    os.chmod(os.path.join(staged, "server.key"), 0o644)
+    _copy(project, service_id, staged + "/.", "/etc/darkraise")
+    conf = os.path.join(certificates, f"mssql-{version}.conf")
+    with open(conf, "w", encoding="utf-8") as f:
+        f.write(mssql_conf(version))
+    os.chmod(conf, 0o644)
+    _copy(project, service_id, conf, "/var/opt/mssql/mssql.conf")
+
+
 def _remove(project, out):
     code, output, errors = _capture(_compose(project, "down", "-v"), DOWN_SECONDS)
     if os.path.exists(out):
@@ -521,6 +562,8 @@ def up(args):
                 labels = services[service_id]["labels"]
                 if labels["darkraise.provider"] == "postgres":
                     _prepare_postgres(project, service_id, certificates)
+                elif labels["darkraise.provider"] == "sqlserver":
+                    _prepare_sqlserver(project, service_id, labels["darkraise.version"], certificates)
                 else:
                     _prepare_mysql(project, service_id, labels["darkraise.version"], certificates)
         deadline = time.monotonic() + args.timeout
@@ -534,21 +577,22 @@ def up(args):
             port = _host_port(project, service_id, service)
             user, password, database = _credentials(service)
             provider = service["labels"]["darkraise.provider"]
-            roles = {"postgres": ROLES, "mysql": mysql_roles(service["labels"]["darkraise.version"])}.get(provider, {})
-            servers.append(
-                {
-                    "id": service_id,
-                    "provider": service["labels"]["darkraise.provider"],
-                    "version": service["labels"]["darkraise.version"],
-                    "host": "127.0.0.1",
-                    "port": port,
-                    "user": user,
-                    "password": password,
-                    "database": database,
-                    "ca": os.path.join(certificate_directory(out), "ca.crt") if provider in TLS_PROVIDERS else None,
-                    "roles": roles,
-                }
-            )
+            roles = {"postgres": ROLES, "mysql": mysql_roles(service["labels"]["darkraise.version"]), "sqlserver": SQLSERVER_ROLES}[provider]
+            entry = {
+                "id": service_id,
+                "provider": service["labels"]["darkraise.provider"],
+                "version": service["labels"]["darkraise.version"],
+                "host": "127.0.0.1",
+                "port": port,
+                "user": user,
+                "password": password,
+                "database": database,
+                "ca": os.path.join(certificate_directory(out), "ca.crt"),
+                "roles": roles,
+            }
+            if provider == "sqlserver":
+                entry["certificate"] = os.path.join(certificate_directory(out), "server.crt")
+            servers.append(entry)
             start = f"started in {seconds[service_id]:.1f} s" if service_id in seconds else "already running"
             results.append(f"{service_id} 127.0.0.1:{port} version {reported} {start}")
     except Failure as failure:
@@ -1165,7 +1209,13 @@ def connection(args):
             f"Database={database};SSL Mode=VerifyFull;SSL CA={entry['ca']}"
         )
         return 0
-    print(f"servers: {args.id} is not a PostgreSQL or MySQL server", file=sys.stderr)
+    if entry.get("provider") == "sqlserver":
+        print(
+            f"Data Source={entry['host']},{entry['port']};Initial Catalog={database};User ID={entry['user']};"
+            f"Password={entry['password']};Root Certificate={entry['ca']}"
+        )
+        return 0
+    print(f"servers: {args.id} is not a PostgreSQL, MySQL or SQL Server server", file=sys.stderr)
     return 1
 
 
@@ -1235,7 +1285,7 @@ def main(argv=None):
     up_parser.add_argument("services", nargs="*", metavar="SERVICE", help="the services to start (default: all)")
     native_up_parser = commands.add_parser("native-up", help="start a throwaway PostgreSQL cluster or MySQL server")
     native_down_parser = commands.add_parser("native-down", help="stop and delete the throwaway servers and the servers file")
-    connection_parser = commands.add_parser("connection", help="print a PostgreSQL or MySQL server's connection string")
+    connection_parser = commands.add_parser("connection", help="print a PostgreSQL, MySQL or SQL Server server's connection string")
     absent_parser = commands.add_parser("database-absent", help="exit 0 when a MySQL server holds no database of a name")
     for command in (native_up_parser, native_down_parser, connection_parser, absent_parser):
         command.add_argument("--out", default=DEFAULT_SERVERS_FILE, help="the servers file (default: %(default)s)")
