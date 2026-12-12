@@ -401,10 +401,16 @@ internal sealed class SqlServerConnection : DatabaseConnection
                         );
                     }
 
+                    // SQL Server follows its final token with LOGINACK without waiting, so an empty answer
+                    // would reach it as a stray request.
                     ReadOnlyMemory<byte> answer = NextToken(authenticator, _tokens.SspiData);
-                    _writer.Begin(PacketType.Sspi);
-                    _writer.Write(answer.Span);
-                    await WriteAsync(_writer.Complete(), cancellationToken).ConfigureAwait(false);
+                    if (!answer.IsEmpty)
+                    {
+                        _writer.Begin(PacketType.Sspi);
+                        _writer.Write(answer.Span);
+                        await WriteAsync(_writer.Complete(), cancellationToken).ConfigureAwait(false);
+                    }
+
                     _tokens.StartMessage(PacketType.TabularResult);
                     break;
                 case TokenType.Info:

@@ -76,6 +76,52 @@ public sealed class IntegratedAuthenticationTests
         Assert.Equal([$"MSSQLSvc/{host}:{server.Port}"], spns);
     }
 
+    // SQL Server sends its final SPNEGO token and then LOGINACK without waiting for an answer.
+    [Fact]
+    public async Task Final_token_without_answer()
+    {
+        var types = new List<byte>();
+        await using SqlServerScriptedServer server = await SqlServerScriptedServer.StartAsync(
+            async (session, cancellation) =>
+            {
+                await session.ReadMessageAsync(cancellation);
+                await session.SendPreLoginAnswerAsync(EncryptionOption.On, cancellationToken: cancellation);
+                await session.StartTlsAsync(cancellation);
+                await session.ReadMessageAsync(cancellation);
+                await session.SendAsync(new TdsTokenBuilder().Sspi(Challenge1), cancellation);
+                types.Add((await session.ReadMessageAsync(cancellation)).Type);
+                await session.SendAsync(new TdsTokenBuilder().Sspi(Challenge2), cancellation);
+                await session.SendAsync(SqlServerScriptedSession.LoginAnswer(), cancellation);
+                types.Add((await session.ReadMessageAsync(cancellation)).Type);
+                session.PacketSize = 8000;
+                await session.SendAsync(
+                    new TdsTokenBuilder()
+                        .ColMetadata(new ColumnSpec("", TdsTokenBuilder.Types.IntN, 4))
+                        .Row(SqlServerScriptedSession.DefaultOptions)
+                        .Done(0x0010, 1),
+                    cancellation
+                );
+            }
+        );
+        var authenticator = new ScriptedAuthenticator(
+            (FirstToken, NegotiateAuthenticationStatusCode.ContinueNeeded),
+            (Answer1, NegotiateAuthenticationStatusCode.ContinueNeeded),
+            ([], NegotiateAuthenticationStatusCode.Completed)
+        );
+        SqlServerSourceOptions options = Options(server.Port);
+        options.AuthenticatorFactory = _ => authenticator;
+
+        await using (var source = new SqlServerSource(options))
+        {
+            DatabaseConnection connection = await source.OpenConnectionAsync(TestContext.Current.CancellationToken);
+            await connection.DisposeAsync();
+        }
+
+        await server.WhenScriptsCompleteAsync();
+        Assert.Equal([PacketType.Sspi, PacketType.SqlBatch], types);
+        Assert.Equal(3, authenticator.ServerTokens.Count);
+    }
+
     [Fact]
     public async Task Failure_status()
     {
