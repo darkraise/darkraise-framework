@@ -40,6 +40,7 @@ public sealed class FuzzHarnessAcceptanceTests
         "data-mysql-packets",
         "data-mysql-values",
         "data-mysql-auth",
+        "data-sqlserver-connstring",
         "games-ktex-decode",
         "games-ktex-file",
         "games-zl-unpack",
