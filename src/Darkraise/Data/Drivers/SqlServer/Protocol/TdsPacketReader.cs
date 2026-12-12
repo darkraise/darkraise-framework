@@ -68,6 +68,10 @@ internal sealed class TdsPacketReader : IDisposable
 
     public void UseStream(Stream stream) => _stream = stream;
 
+    // The request in flight's bound on each socket read. While set, a read is never cancelled through the token, which
+    // would leave TLS and the TDS stream out of step: the wait arms it instead, and it stops the request at the server.
+    public IReadWait? Wait { get; set; }
+
     // Expects the next packet to open a message of the given type.
     public void StartMessage(byte type)
     {
@@ -174,7 +178,11 @@ internal sealed class TdsPacketReader : IDisposable
             return;
         }
 
-        cancellationToken.ThrowIfCancellationRequested();
+        if (Wait is null)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+        }
+
         if (deadline != long.MaxValue && Stopwatch.GetTimestamp() >= deadline)
         {
             throw new DatabaseTimeoutException(
@@ -243,11 +251,27 @@ internal sealed class TdsPacketReader : IDisposable
         }
 
         int read;
+        IReadWait? wait = Wait;
         try
         {
-            read = await _stream.ReadAsync(_buffer.AsMemory(_filled), cancellationToken).ConfigureAwait(false);
+            if (wait is null)
+            {
+                read = await _stream.ReadAsync(_buffer.AsMemory(_filled), cancellationToken).ConfigureAwait(false);
+            }
+            else
+            {
+                wait.ArmRead(cancellationToken);
+                try
+                {
+                    read = await _stream.ReadAsync(_buffer.AsMemory(_filled), CancellationToken.None).ConfigureAwait(false);
+                }
+                finally
+                {
+                    wait.Disarm();
+                }
+            }
         }
-        catch (IOException e)
+        catch (Exception e) when (e is IOException || (wait is not null && e is ObjectDisposedException))
         {
             throw new DatabaseConnectionException(
                 "The connection to the server broke while reading.",
@@ -285,4 +309,13 @@ internal sealed class TdsPacketReader : IDisposable
         DatabaseBuffers.Return(_buffer);
         _buffer = grown;
     }
+}
+
+// Bounds one socket read of the request in flight with its timeout and token (SqlServer.Attention).
+[Experimental("DRDATA001")]
+internal interface IReadWait
+{
+    void ArmRead(CancellationToken cancellationToken);
+
+    void Disarm();
 }
