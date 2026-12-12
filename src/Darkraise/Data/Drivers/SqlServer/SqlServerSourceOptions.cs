@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Net;
 using System.Security.Authentication;
 using System.Text;
+using Darkraise.Data.Drivers.SqlServer.Authentication;
 using Darkraise.Data.Drivers.SqlServer.ConnectionStrings;
 using Darkraise.Logging;
 
@@ -139,6 +140,9 @@ public sealed class SqlServerSourceOptions
 
     // Replaces the TLS versions the driver offers.
     internal SslProtocols? TlsProtocolsForTest { get; set; }
+
+    // Replaces the Negotiate authenticator an integrated login creates for the SPN it is given.
+    internal Func<string, IIntegratedAuthenticator>? AuthenticatorFactory { get; set; }
 
     // Replaces DNS: resolves the host to the endpoints tried in order, each with its own port, so a test can put a closed
     // port beside a listening one.
@@ -339,6 +343,7 @@ public sealed class SqlServerSourceOptions
             TimeForTest = TimeForTest,
             TlsProtocolsForTest = TlsProtocolsForTest,
             ResolverForTest = ResolverForTest,
+            AuthenticatorFactory = AuthenticatorFactory,
         };
 
     private static void AppendChanged<T>(StringBuilder text, SqlServerKeyword keyword, T value, T defaultValue)

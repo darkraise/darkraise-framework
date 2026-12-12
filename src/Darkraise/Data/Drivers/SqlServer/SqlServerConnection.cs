@@ -5,6 +5,7 @@ using System.Globalization;
 using System.Net;
 using System.Net.Security;
 using System.Net.Sockets;
+using Darkraise.Data.Drivers.SqlServer.Authentication;
 using Darkraise.Data.Drivers.SqlServer.Protocol;
 
 namespace Darkraise.Data.Drivers.SqlServer;
@@ -250,20 +251,50 @@ internal sealed class SqlServerConnection : DatabaseConnection
 
         EncryptsSession = !loginOnly;
 
-        _writer.Begin(PacketType.Login7);
-        Login7.Write(_writer, LoginRequest(address), []);
-        await WriteAsync(_writer.Complete(), cancellationToken).ConfigureAwait(false);
-        if (loginOnly)
+        IIntegratedAuthenticator? authenticator = null;
+        try
         {
-            // TDS login-only encryption: the rest of the session runs in plaintext on the socket.
-            _stream = _network;
-            _packets.UseStream(_network);
+            ReadOnlyMemory<byte> firstToken = default;
+            if (_options.IntegratedSecurity)
+            {
+                string spn = await ServicePrincipalName.ForAsync(_options, address, cancellationToken).ConfigureAwait(false);
+                authenticator = (_options.AuthenticatorFactory ?? NegotiateAuthenticator.Create)(spn);
+                firstToken = NextToken(authenticator, []);
+            }
+
+            _writer.Begin(PacketType.Login7);
+            Login7.Write(_writer, LoginRequest(address), firstToken.Span);
+            await WriteAsync(_writer.Complete(), cancellationToken).ConfigureAwait(false);
+            if (loginOnly)
+            {
+                // TDS login-only encryption: the rest of the session runs in plaintext on the socket.
+                _stream = _network;
+                _packets.UseStream(_network);
+            }
+
+            int packetSize = await ReadLoginAsync(authenticator, cancellationToken).ConfigureAwait(false);
+            _writer.PacketSize = packetSize;
+            _packets.PacketSize = packetSize;
+        }
+        finally
+        {
+            authenticator?.Dispose();
         }
 
-        int packetSize = await ReadLoginAsync(cancellationToken).ConfigureAwait(false);
-        _writer.PacketSize = packetSize;
-        _packets.PacketSize = packetSize;
         await CheckSessionAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    // No token reaches a message or a log line: the status code alone names the failure.
+    private static ReadOnlyMemory<byte> NextToken(IIntegratedAuthenticator authenticator, ReadOnlySpan<byte> serverToken)
+    {
+        ReadOnlyMemory<byte> token = authenticator.Next(serverToken, out NegotiateAuthenticationStatusCode status);
+        return status is NegotiateAuthenticationStatusCode.Completed or NegotiateAuthenticationStatusCode.ContinueNeeded
+            ? token
+            : throw new DatabaseConnectionException(
+                $"Integrated Security failed: the Negotiate exchange returned {status}.",
+                isTransient: false,
+                outcomeUnknown: false
+            );
     }
 
     private async ValueTask<PreLoginAnswer> PreLoginAsync(ServerAddress address, bool strict, CancellationToken cancellationToken)
@@ -312,11 +343,12 @@ internal sealed class SqlServerConnection : DatabaseConnection
             address.Host,
             _options.CurrentLanguage ?? "",
             _options.InitialCatalog ?? "",
-            IntegratedSecurity: false
+            IntegratedSecurity: _options.IntegratedSecurity
         );
 
-    // Reads the login's answer to its final DONE; returns the packet size the server acknowledged.
-    private async ValueTask<int> ReadLoginAsync(CancellationToken cancellationToken)
+    // Reads the login's answer to its final DONE, answering each SSPI token with an SSPI message; returns the packet size
+    // the server acknowledged.
+    private async ValueTask<int> ReadLoginAsync(IIntegratedAuthenticator? authenticator, CancellationToken cancellationToken)
     {
         int packetSize = _writer.PacketSize;
         bool acknowledged = false;
@@ -360,6 +392,14 @@ internal sealed class SqlServerConnection : DatabaseConnection
                     return acknowledged
                         ? packetSize
                         : throw new DatabaseProtocolException("The server ended the login without a LOGINACK.");
+                case TokenType.Sspi when authenticator is not null:
+                    // The token ends the server's message (StartMessage checks it); the answer is its own message.
+                    ReadOnlyMemory<byte> answer = NextToken(authenticator, _tokens.SspiData);
+                    _writer.Begin(PacketType.Sspi);
+                    _writer.Write(answer.Span);
+                    await WriteAsync(_writer.Complete(), cancellationToken).ConfigureAwait(false);
+                    _tokens.StartMessage(PacketType.TabularResult);
+                    break;
                 case TokenType.Info:
                 case TokenType.FeatureExtAck:
                     break;
