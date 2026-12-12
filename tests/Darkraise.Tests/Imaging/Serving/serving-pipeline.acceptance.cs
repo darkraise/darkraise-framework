@@ -2147,4 +2147,135 @@ public sealed class ServingPipelineAcceptanceTests
         }
         Assert.True(violations.Count == 0, string.Join("; ", violations.Distinct()));
     }
+
+    // ---------------------------------------------------------------- A8 (the child-process measure)
+
+    private static (int Exit, string Output) RunProbe(params string[] args)
+    {
+        string root = RepositoryRoot();
+        string configuration = AppContext.BaseDirectory.Contains("/Release/", StringComparison.Ordinal) ? "Release" : "Debug";
+        string dll = Path.Combine(root, "tests/Darkraise.Imaging.MemoryProbe/bin", configuration, "net10.0/darkraise-memory-probe.dll");
+        Assert.True(File.Exists(dll), dll + " is not built");
+        var info = new System.Diagnostics.ProcessStartInfo("dotnet") { RedirectStandardOutput = true, RedirectStandardError = true };
+        info.ArgumentList.Add(dll);
+        foreach (string a in args)
+            info.ArgumentList.Add(a);
+        using var process = System.Diagnostics.Process.Start(info)!;
+        Task<string> output = process.StandardOutput.ReadToEndAsync(Ct);
+        process.StandardError.ReadToEnd();
+        if (!process.WaitForExit(180_000))
+        {
+            process.Kill(true);
+            throw new TimeoutException("probe did not finish in 180 s");
+        }
+        return (process.ExitCode, output.Result);
+    }
+
+    [Fact(DisplayName = "A8: every serving corpus case, at the smallest budget that does not refuse it, peaks at most at the budget; the measure calibrates")]
+    public void A8_measured_peak_within_budget()
+    {
+        Assert.SkipUnless(
+            OperatingSystem.IsLinux() && System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture == System.Runtime.InteropServices.Architecture.X64,
+            "the memory measure is taken on linux-x64"
+        );
+        (int code, string calibration) = RunProbe("calibrate");
+        Assert.Equal(0, code);
+        using (var cal = System.Text.Json.JsonDocument.Parse(calibration))
+        {
+            Assert.Equal("ok", cal.RootElement.GetProperty("outcome").GetString());
+            using var detail = System.Text.Json.JsonDocument.Parse(cal.RootElement.GetProperty("detail").GetString()!);
+            long Get(string key) => detail.RootElement.GetProperty(key).GetInt64();
+            // A pooled byte rental of 1,000,000 bytes is 1,048,576 long: counted once, and not after its return.
+            Assert.InRange(Get("byteRentPeak"), 1_048_576L, 1_048_576L * 3 / 2);
+            Assert.True(Get("byteAfterReturn") < 524_288, $"after return {Get("byteAfterReturn")}");
+            // A uint rental of 250,000 elements is counted in bytes (4 each), not elements.
+            Assert.InRange(Get("uintRentPeak"), 1_000_000L, 2_500_000L);
+            Assert.True(Get("uintAfterReturn") < 524_288);
+            // A plain 8 MiB array dropped after 1/32 of a 64 MiB budget: reported within 2 MiB.
+            Assert.InRange(Get("plainPeak"), 8L * 1024 * 1024 - (2 * 1024 * 1024), 8L * 1024 * 1024 + (2 * 1024 * 1024));
+        }
+
+        using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Corpus("cases.json")));
+        var failures = new List<string>();
+        int measured = 0;
+        foreach (var c in doc.RootElement.GetProperty("cases").EnumerateArray())
+        {
+            string id = c.GetProperty("id").GetString()!;
+            string source = Corpus(c.GetProperty("source").GetString()!);
+            string outputs = "[" + string.Join(",", c.GetProperty("outputs").EnumerateArray().Select(o => o.GetRawText())) + "]";
+            string Request(long budget) => "{\"outputs\":" + outputs + ",\"budget\":" + budget + "}";
+            (string Outcome, long Peak) Probe(long budget)
+            {
+                (int exit, string text) = RunProbe("serve", "--source", source, "--request", Request(budget));
+                Assert.Equal(0, exit);
+                using var d = System.Text.Json.JsonDocument.Parse(text);
+                return (d.RootElement.GetProperty("outcome").GetString()!, d.RootElement.GetProperty("peak").GetInt64());
+            }
+            long lo = 1;
+            long hi = 256;
+            if (Probe(hi * 1_048_576).Outcome != "ok")
+            {
+                failures.Add($"{id}: refused even at 256 MiB");
+                continue;
+            }
+            while (lo < hi)
+            {
+                long mid = (lo + hi) / 2;
+                if (Probe(mid * 1_048_576).Outcome == "ok")
+                    hi = mid;
+                else
+                    lo = mid + 1;
+            }
+            long budget = lo * 1_048_576;
+            (string outcome, long peak) = Probe(budget);
+            measured++;
+            if (outcome != "ok" || peak > budget)
+                failures.Add($"{id}: {outcome}, peak {peak} over budget {budget}");
+        }
+        Assert.Equal(doc.RootElement.GetProperty("cases").GetArrayLength(), measured + failures.Count);
+        Assert.True(failures.Count == 0, string.Join("; ", failures));
+    }
+
+    // ---------------------------------------------------------------- encode-phase failures (A11, A13 cap clause)
+
+    private sealed class FloodEncoder(IImageCodec inner, int bytes) : IImageCodec
+    {
+        public ImageFormatInfo Format => inner.Format;
+        public CodecCapabilities Capabilities => inner.Capabilities;
+        public IReadOnlyList<PixelFormat> EncodeFormats => inner.EncodeFormats;
+        public MetadataSupport MetadataSupport => inner.MetadataSupport;
+        public int SniffLength => inner.SniffLength;
+
+        public bool Sniff(ReadOnlySpan<byte> header) => inner.Sniff(header);
+
+        public ImageInfo Identify(IByteSource source, DecodeLimits limits, CancellationToken cancellationToken) =>
+            inner.Identify(source, limits, cancellationToken);
+
+        public ImageInfo Decode(IByteSource source, DecodeRequest request, IPixelSink sink, CancellationToken cancellationToken) =>
+            inner.Decode(source, request, sink, cancellationToken);
+
+        public void Encode(IEnumerable<EncodeFrame> frames, Stream output, EncoderOptions options, CancellationToken token)
+        {
+            foreach (EncodeFrame frame in frames)
+                _ = frame;
+            output.Write(new byte[bytes]);
+        }
+    }
+
+    [Fact(DisplayName = "A11: an encode failure after another output encoded writes no destination; A13: an output past its cap throws ImageLimitExceededException naming it")]
+    public void A11_A13_encode_failure_writes_nothing_and_names_the_output()
+    {
+        byte[] source = Gradient("png", 64, 48, PixelFormat.Rgb8);
+        IImageCodec png = Codecs.Find("png", CodecCapabilities.Encode)!;
+        CodecRegistry registry = Codecs.ToBuilder().Add(new FloodEncoder(png, 8 * 1024 * 1024), CodecPriority.Default + 100).Build();
+        var first = new WatchStream();
+        var second = new WatchStream();
+        var ex = Assert.Throws<ImageLimitExceededException>(
+            () => Serve(source, new ServeRequest { Outputs = [Out("webp", 32, 32, first), Out("png", 32, 32, second)] }, registry)
+        );
+        Assert.Contains("1", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("Output 1", ex.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(0, first.Writes);
+        Assert.Equal(0, second.Writes);
+    }
 }
