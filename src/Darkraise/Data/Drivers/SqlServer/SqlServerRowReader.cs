@@ -13,6 +13,13 @@ namespace Darkraise.Data.Drivers.SqlServer;
 // COLMETADATA belonging to the first result, and is -1 when none arrived. A server error is thrown once the response
 // has been read to its end, so the connection is idle again. A getter's failure names the column and its server
 // type, never the value.
+//
+// A batch's response holds one call per statement, each ending in a DONEPROC, the last without More. A call is at least
+// one result, so the end of a call ends the current result and the next result starts with the next call's tokens; its
+// first COLMETADATA is read ahead when the result is entered. A server error names its call in StatementIndex. After a
+// batch-aborting error the calls behind it send nothing, so the response may hold fewer calls than the batch.
+// Under the wrap the response's end is not the reader's: the commit or rollback request is sent by the
+// NextResultAsync that finds no further result, or by DisposeAsync, and its failure is thrown there.
 [Experimental("DRDATA001")]
 internal sealed class SqlServerRowReader : RowReader
 {
@@ -23,6 +30,8 @@ internal sealed class SqlServerRowReader : RowReader
 
     private readonly SqlServerConnection _connection;
     private readonly TokenReader _tokens;
+    private readonly bool _batch;
+    private readonly BatchWrap? _wrap;
     private IReadOnlyList<ColumnMetadata> _columns = [];
 
     // The columns of the result a COLMETADATA started after the current one ended.
@@ -36,10 +45,17 @@ internal sealed class SqlServerRowReader : RowReader
     // The statements the response has finished (DONE and DONEINPROC tokens), the index a lost transaction names.
     private int _statements;
 
-    internal SqlServerRowReader(SqlServerConnection connection, TokenReader tokens)
+    // A batch's finished calls, the index its errors and lost transaction name; the next result is a new call's.
+    private int _calls;
+    private int _errorCall;
+    private bool _nextIsCall;
+
+    internal SqlServerRowReader(SqlServerConnection connection, TokenReader tokens, bool batch = false, BatchWrap? wrap = null)
     {
         _connection = connection;
         _tokens = tokens;
+        _batch = batch;
+        _wrap = wrap;
     }
 
     private enum State
@@ -47,8 +63,11 @@ internal sealed class SqlServerRowReader : RowReader
         BeforeRow,
         OnRow,
 
-        // The current result has ended and the next one's COLMETADATA has been read.
+        // The current result has ended and the next one's COLMETADATA has been read, or the next call is due.
         ResultDone,
+
+        // The response has been read to its end and the wrap's commit or rollback request is due.
+        Ended,
         Finished,
     }
 
@@ -57,6 +76,7 @@ internal sealed class SqlServerRowReader : RowReader
         Continue,
         Row,
         NextResult,
+        CallEnd,
         End,
     }
 
@@ -68,7 +88,11 @@ internal sealed class SqlServerRowReader : RowReader
     public override long LastInsertId => 0;
 
     // Reads up to the first result's COLMETADATA, or to the end of a response that has none.
-    internal async ValueTask StartAsync(CancellationToken cancellationToken)
+    internal ValueTask StartAsync(CancellationToken cancellationToken) => ReadCallHeadAsync(cancellationToken);
+
+    // Reads a call's tokens up to its first COLMETADATA, the current result's columns, or to the end of a call that
+    // sends none, whose result has no columns.
+    private async ValueTask ReadCallHeadAsync(CancellationToken cancellationToken)
     {
         try
         {
@@ -83,8 +107,11 @@ internal sealed class SqlServerRowReader : RowReader
                         _columns = _tokens.Columns;
                         _state = State.BeforeRow;
                         return;
+                    case Step.CallEnd:
+                        EndCall();
+                        return;
                     case Step.End:
-                        Finish();
+                        EndResponse();
                         return;
                 }
             }
@@ -135,13 +162,18 @@ internal sealed class SqlServerRowReader : RowReader
             await ReadAsync(cancellationToken).ConfigureAwait(false);
         }
 
-        if (_state != State.ResultDone)
+        if (_state == State.ResultDone)
         {
-            return false;
+            await BeginNextResultAsync(cancellationToken).ConfigureAwait(false);
+            return true;
         }
 
-        BeginNextResult();
-        return true;
+        if (_state == State.Ended)
+        {
+            await EndWrapAsync(reportError: true, cancellationToken).ConfigureAwait(false);
+        }
+
+        return false;
     }
 
     public override string GetFieldName(int ordinal) => _columns[CheckOrdinal(ordinal)].Name;
@@ -359,22 +391,30 @@ internal sealed class SqlServerRowReader : RowReader
             return;
         }
 
+        // A reader disposed before the response's end abandons the statements it did not read.
+        bool abandoned = _state is not (State.Ended or State.Finished);
         try
         {
-            while (_state != State.Finished)
+            while (_state is not (State.Ended or State.Finished))
             {
                 if (_state == State.ResultDone)
                 {
-                    BeginNextResult();
+                    await BeginNextResultAsync(CancellationToken.None).ConfigureAwait(false);
                 }
-
-                await ReadAsync(CancellationToken.None).ConfigureAwait(false);
+                else
+                {
+                    await ReadAsync(CancellationToken.None).ConfigureAwait(false);
+                }
             }
         }
         catch (DatabaseServerException) { }
         catch (Exception e) when (Breaks(e)) { }
 
         _disposed = true;
+        if (_state == State.Ended)
+        {
+            await EndWrapAsync(reportError: !abandoned, CancellationToken.None).ConfigureAwait(false);
+        }
     }
 
     private async ValueTask<bool> ReadSlowAsync(ValueTask<byte> pending, CancellationToken cancellationToken)
@@ -413,8 +453,11 @@ internal sealed class SqlServerRowReader : RowReader
                 _next = _tokens.Columns;
                 _state = State.ResultDone;
                 return true;
+            case Step.CallEnd:
+                EndCall();
+                return true;
             case Step.End:
-                Finish();
+                EndResponse();
                 return true;
             default:
                 return false;
@@ -447,12 +490,28 @@ internal sealed class SqlServerRowReader : RowReader
                     _statements++;
                 }
 
-                return token != TokenType.DoneInProc && (done.Status & DoneStatus.More) == 0 ? Step.End : Step.Continue;
+                if (token != TokenType.DoneInProc && (done.Status & DoneStatus.More) == 0)
+                {
+                    return Step.End;
+                }
+
+                if (_batch && token == TokenType.DoneProc)
+                {
+                    _calls++;
+                    return Step.CallEnd;
+                }
+
+                return Step.Continue;
             case TokenType.EnvChange:
-                _connection.ApplyEnvChange(_tokens.EnvChange, _statements, _error);
+                _connection.ApplyEnvChange(_tokens.EnvChange, _batch ? _calls : _statements, _error);
                 return Step.Continue;
             case TokenType.Error:
-                _error ??= _tokens.Message;
+                if (_error is null)
+                {
+                    _error = _tokens.Message;
+                    _errorCall = _calls;
+                }
+
                 return Step.Continue;
             case TokenType.Info:
                 DriverLog.Info(_connection.Options, _tokens.Message);
@@ -468,12 +527,60 @@ internal sealed class SqlServerRowReader : RowReader
         }
     }
 
-    private void BeginNextResult()
+    private async ValueTask BeginNextResultAsync(CancellationToken cancellationToken)
     {
+        bool call = _nextIsCall;
         _columns = _next;
         _next = [];
+        _nextIsCall = false;
         _recordsAffected = -1;
         _state = State.BeforeRow;
+        if (call)
+        {
+            await ReadCallHeadAsync(cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    // A batch's call ended: the current result with it, and a row before the next call's COLMETADATA is malformed.
+    private void EndCall()
+    {
+        _next = [];
+        _nextIsCall = true;
+        _hasColumns = false;
+        _state = State.ResultDone;
+    }
+
+    private void EndResponse()
+    {
+        if (_wrap is null)
+        {
+            Finish();
+        }
+        else
+        {
+            _state = State.Ended;
+        }
+    }
+
+    // The wrapped response has been read to its end: the connection is idle, and the wrap's end request runs.
+    private async ValueTask EndWrapAsync(bool reportError, CancellationToken cancellationToken)
+    {
+        _state = State.Finished;
+        _connection.ReaderEnded(this);
+        ErrorToken? error = _error;
+        _error = null;
+        if (error is not null && ServerErrors.EndsSession(error))
+        {
+            _connection.Break();
+        }
+
+        DatabaseException? failure = await _wrap!
+            .EndAsync(error, _errorCall, reportError, cancellationToken)
+            .ConfigureAwait(false);
+        if (failure is not null)
+        {
+            throw failure;
+        }
     }
 
     // The response has been read to its end: the connection is idle, and a server error it carried is thrown.
@@ -489,7 +596,7 @@ internal sealed class SqlServerRowReader : RowReader
                 _connection.Break();
             }
 
-            throw ServerErrors.ToException(error, _connection.Options, statementIndex: null);
+            throw ServerErrors.ToException(error, _connection.Options, _batch ? _errorCall : null);
         }
     }
 
