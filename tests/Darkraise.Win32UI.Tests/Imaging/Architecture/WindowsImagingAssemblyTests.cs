@@ -17,6 +17,8 @@ public sealed class WindowsImagingAssemblyTests
         "advapi32",
         "comdlg32",
         "d2d1",
+        "d3d11", // Direct3DRenderer
+        "d3dcompiler_47", // Direct3DRenderer's shaders; in System32 since Windows 8.1
         "dbghelp",
         "dwmapi",
         "dwrite",
@@ -24,6 +26,8 @@ public sealed class WindowsImagingAssemblyTests
         "gdiplus",
         "imm32",
         "kernel32",
+        "mfplat", // MediaFoundationAudioDecoder
+        "mfreadwrite", // MediaFoundationAudioDecoder's source reader
         "ole32",
         "oleacc",
         "powrprof",

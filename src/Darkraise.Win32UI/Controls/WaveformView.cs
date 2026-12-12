@@ -69,6 +69,7 @@ public class WaveformView : Control, IQuietFrameTickable
 
     public WaveformView()
     {
+        UsesBoxModel = true;
         Focusable = true;
     }
 
