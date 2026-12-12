@@ -15,6 +15,21 @@ public class FactAttribute([CallerFilePath] string? sourceFilePath = null, [Call
     /// <summary>The line that declares the test, as the compiler supplied it; null when unknown.</summary>
     public int? SourceLineNumber { get; } = sourceLineNumber < 1 ? null : sourceLineNumber;
 
+    /// <summary>Run only when explicit tests are enabled.</summary>
+    public bool Explicit { get; set; }
+
+    /// <summary>Additional attempts after a test failure.</summary>
+    public int Retry { get; set; }
+
+    /// <summary>Number of successful iterations required.</summary>
+    public int Repeat { get; set; } = 1;
+
+    /// <summary>Skip when this static Boolean member is true.</summary>
+    public string? SkipWhen { get; set; }
+
+    /// <summary>Skip unless this static Boolean member is true.</summary>
+    public string? SkipUnless { get; set; }
+
     /// <summary>The reason the test is skipped; null runs it.</summary>
     public string? Skip { get; set; }
 

@@ -2,7 +2,7 @@
 
 `Darkraise.Testing` is this repository's own test framework: a runner that schedules test cases under a worker cap with groups, resources and timeouts and writes a journal, TRX and JUnit reports; an authoring surface with xUnit's names and a reflection-free `Assert`; and, in `Darkraise.Testing.Generators`, a source generator that turns attributed test methods into a registry and an entry point, so a test project runs under the JIT and NativeAOT alike.
 
-It is not the repository's only framework. Two projects run on it, `tests/Darkraise.AotTests` (`darkraise-aot`) and `tests/Darkraise.Core.Tests` (`darkraise-core-tests`, the core suite's portable tests); the rest of `Darkraise.Tests` (Imaging, Data, Api, Aot, Benchmarks, `Games/DontStarve`, the reflection guards and the framework's own tests), the Win32UI suite and the editor suite stay on xUnit. `darkraise-core-tests` runs on the Microsoft Testing Platform through the adapter `Darkraise.Testing.Platform` (see [Platform](#platform)), which gives it `dotnet test`, IDE Test Explorers and coverage under the JIT. The framework has no fixtures (`IClassFixture`, `ICollectionFixture`, assembly fixtures), `[ClassData]`, `Assert.Equivalent` or test orderers; no supervisor that restarts a crashed run, no process per test and no watch mode. Neither project is packed.
+It is not the repository's only framework. Two projects run on it, `tests/Darkraise.AotTests` (`darkraise-aot`) and `tests/Darkraise.Core.Tests` (`darkraise-core-tests`, the core suite's portable tests); the rest of `Darkraise.Tests` (Imaging, Data, Api, Aot, Benchmarks, `Games/DontStarve`, the reflection guards and the framework's own tests), the Win32UI suite and the editor suite stay on xUnit. `darkraise-core-tests` runs on the Microsoft Testing Platform through the adapter `Darkraise.Testing.Platform` (see [Platform](#platform)), which gives it `dotnet test`, IDE Test Explorers and coverage under the JIT. Start a project with the [local template](../../tools/testing/templates.md). The runtime has no dependency on Roslyn. The generator and optional editor fixes run at build or edit time. Reflection-based equivalence, test orderers, process supervision and watch mode remain outside the framework.
 
 ## Writing a test
 
@@ -123,25 +123,108 @@ public sealed class Kind09ReadmeLifetime : IAsyncLifetime
 
 `tests/Darkraise.Testing.Fixture/ReadmeSamples.cs` holds these samples as tests, and `Darkraise.Tests.Testing.ReadmeTests` checks that this file shows them as they are.
 
+### Data providers and row IDs
+
+`[MemberData(nameof(Rows), 3)]` calls a static provider with the given constant arguments. C# overload resolution selects the method. `[ClassData(typeof(Rows))]` constructs an accessible parameterless provider. Either source can yield object arrays or `TheoryDataRow` instances synchronously or as an `IAsyncEnumerable<T>`. Members can also return `Task<T>` or `ValueTask<T>` of the sequence. The registry waits for these during discovery. Keep providers finite and independent of test fixtures. Test timeouts apply to execution, so they cannot interrupt a blocked provider.
+
+```csharp
+public static IEnumerable<TheoryDataRow<int>> Rows(int n)
+{
+    yield return new(n) { Key = "positive", TestDisplayName = "positive value", Traits = [new("Sign", "+")] };
+    yield return new(-n) { Key = "negative", Skip = "waiting for signed input" };
+}
+
+[Theory, MemberData(nameof(Rows), 3)]
+public void Positive(int n) => Assert.True(n > 0);
+```
+
+Typed data and typed rows support one through eight columns. The generator checks arity and implicit conversions. A row's traits append to the class and method traits. A method skip takes precedence. A display name changes only the label. Optional keys use ASCII letters, digits, underscores and hyphens and give IDs such as `Example.Positive[#positive]` that survive reordering. Duplicate or invalid keys fail the theory. Unkeyed rows keep their zero-based ordinal across all sources.
+
+`[Theory, CombinatorialData]` with parameters such as `[Values(1, 2)] int n, [Values("a", "b")] string text` produces four cases. The rightmost parameter varies fastest. The generator limits this product to 4,096 cases per method.
+
+### Shared fixtures and execution policies
+
+Declare `IClassFixture<Database>` on a test class, `ICollectionFixture<Database>` on a `[CollectionDefinition("db")]` class, or `[assembly: AssemblyFixture(typeof(Database))]`. Use `[Collection("db")]` to join the collection. The generator calls an accessible parameterless fixture constructor and injects registered types into the test class's single accessible constructor, alongside an optional `ITestOutputHelper`. Use distinct types for different scopes. A run creates each fixture on first use, awaits `IAsyncLifetime.InitializeAsync` once, then releases it after the last consumer, preferring async disposal. Tests sharing an assembly fixture can run concurrently.
+
+- `[Fact(Explicit = true)]` appears in listings and skips execution unless the host receives `--explicit`. Providers still participate in discovery.
+- `SkipWhen` and `SkipUnless` name an accessible static Boolean field, property or parameterless method on the declaring type. Supply one condition and optionally a `Skip` reason.
+- `[Fact(Repeat = 3, Retry = 1)]` runs three successful iterations with one additional attempt available per iteration. Each attempt constructs a fresh test instance. All share the same fixture scopes, output, timeout and reported test ID. Retried failures go to test output. A skip, cancellation or combined failure stops retries.
+- `[Resource("db")]` serializes users of the same resource within a process. It can be repeated on classes and methods. Method-only resources do not change a class's shard. Use a collection for cases that must share a shard.
+
+The [smoke suite](../../tools/testing/SmokeTests.cs) exercises these features under JIT and NativeAOT.
+
 ## The surface
 
-Namespace `Darkraise.Testing`, with xUnit's names so that moving a file is a `using` change:
+These APIs live in `Darkraise.Testing`. Check the [migration notes](#moving-a-file-from-xunit) when porting xUnit files.
 
 | Kind | Names |
 |---|---|
-| Test attributes | `Fact` and `Theory` (`Skip`, `DisplayName`, `Timeout` in milliseconds; xUnit v3's caller-info constructor `(sourceFilePath, sourceLineNumber)`, both optional, with `SourceFilePath` and `SourceLineNumber`, null when the line is below 1), `InlineData`, `MemberData` (`MemberType`), `Trait`, `Collection`, `CollectionDefinition` (`DisableParallelization`); `FactAttribute` and `TheoryAttribute` are unsealed; `ITraitAttribute` with `GetTraits()` |
-| Assertions | `Equal`, `NotEqual`, `True`, `False`, `Null`, `NotNull`, `Same`, `NotSame`, `Contains`, `DoesNotContain`, `Single`, `Empty`, `NotEmpty`, `All`, `Collection`, `Superset`, `InRange`, `NotInRange`, `StartsWith`, `EndsWith`, `Matches`, `DoesNotMatch`, `IsType`, `IsNotType`, `IsAssignableFrom`, `Throws`, `ThrowsAny`, `ThrowsAsync`, `ThrowsAnyAsync`, `Fail`, `Skip`, `SkipWhen`, `SkipUnless` |
-| Helpers | `Record.Exception`, `Record.ExceptionAsync`, `TheoryData<T1..T8>`, `TestContext.Current` (`CancellationToken`, `TestOutputHelper`), `ITestOutputHelper` (`WriteLine`), `IAsyncLifetime` |
+| Test attributes | `Fact` and `Theory` (`Explicit`, `Retry`, `Repeat`, `SkipWhen`, `SkipUnless`, `Skip`, `DisplayName`, `Timeout` in milliseconds; xUnit v3's caller-info constructor `(sourceFilePath, sourceLineNumber)`, both optional, with `SourceFilePath` and `SourceLineNumber`, null when the line is below 1), `InlineData`, `MemberData` (`MemberType`, arguments), `ClassData`, `CombinatorialData`, `Values`, `Resource`, `AssemblyFixture`, `Trait`, `Collection`, `CollectionDefinition` (`DisableParallelization`); `FactAttribute` and `TheoryAttribute` are unsealed; `ITraitAttribute` with `GetTraits()` |
+| Assertions | `Equal`, `NotEqual`, `True`, `False`, `Null`, `NotNull`, `Same`, `NotSame`, `Contains`, `DoesNotContain`, `Single`, `Empty`, `NotEmpty`, `All`, `AllAsync`, `Collection`, `CollectionAsync`, `Multiple`, `MultipleAsync`, `Subset`, `Superset`, `InRange`, `NotInRange`, `StartsWith`, `EndsWith`, `Matches`, `DoesNotMatch`, `IsType`, `IsNotType`, `IsAssignableFrom`, `IsNotAssignableFrom`, `Throws`, `ThrowsAny`, `ThrowsAsync`, `ThrowsAnyAsync`, `Fail`, `Skip`, `SkipWhen`, `SkipUnless` |
+| Generated examples and text snapshots | `PropertyCheck.Check`, `Assert.Snapshot`, `Assert.SnapshotFile` |
+| Helpers | `Record.Exception`, `Record.ExceptionAsync`, `TheoryData<T1..T8>`, `TheoryDataRow`, `TheoryDataRow<T1..T8>`, `IClassFixture<T>`, `ICollectionFixture<T>`, `TestContext.Current` (`CancellationToken`, `TestOutputHelper`), `ITestOutputHelper` (`WriteLine`), `IAsyncLifetime` |
 | Exceptions | `AssertionFailedException`, `SkipException` |
 
 The differential tests in `tests/Darkraise.Tests/Testing/Assertions` compare results with xUnit 4.0.2. `SliceBindingTests` checks the overloads selected by the compiler. Two limits of reflection-free comparison matter when moving tests.
 
-- A set is compared as a set when the element type is known through `Equal<T>(IEnumerable<T>, IEnumerable<T>)`. Cast to `IEnumerable<T>` to select this overload. The generic value overload and nested sets use enumeration order.
+- Direct calls to `Equal` and `NotEqual` on sets such as `HashSet<T>` and `SortedSet<T>` compare counts and membership using the expected set's comparer. The `ISet<T>` and `IReadOnlySet<T>` overloads preserve this behavior. A nested set, boxed set or explicitly selected generic value overload uses enumeration order. `Assert.Subset(allowed, actual)` requires every actual member to be allowed. `Assert.Superset(required, actual)` requires every required member to be present.
 - Direct calls to `Equal` and `NotEqual` with two typed `KeyValuePair<TKey, TValue>` arguments compare the contents of both keys and values, including sequences. A boxed pair, a pair nested inside another value or a pair passed through an explicitly selected generic value overload uses the pair's own equality. Compare the keys and values separately when you need sequence comparison there.
 
 A sequence is compared by its contents before its own `IEquatable<T>`, and other values by `IEquatable<T>`, `IComparable<T>` and `Equals`. A failure's first line is `Assert.<Name>() Failure: <reason>`, with values formatted in the invariant culture.
 
 The lower layers `Darkraise.Testing.Running` (`TestCase`, `TestRunner`, `TestHost`) and `Darkraise.Testing.Reporting` run any list of cases. This is how `darkraise-aot` runs its checks without the generator. The generated registry uses `TestClassCases` and `TestCaseNames`. A hand-built list creates each `TestCase` directly.
+
+## Grouped and asynchronous assertions
+
+`Assert.Multiple` calls each check in order. `await Assert.MultipleAsync(...)` awaits each check before starting the next. Both rethrow a single failure and report multiple failures together with zero-based check indices. A skip before any failure skips the test. A later skip leaves the prior failures visible. Cancellation propagates immediately when a check throws `OperationCanceledException`.
+
+```csharp
+Assert.Multiple(
+    () => Assert.StartsWith("v", version),
+    () => Assert.DoesNotContain(" ", version)
+);
+
+await Assert.AllAsync(paths, async (path, index) =>
+{
+    string text = await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken);
+    Assert.True(text.Length > 0, $"Empty file at index {index}");
+});
+```
+
+`AllAsync` and `CollectionAsync` accept `IEnumerable<T>` and `IAsyncEnumerable<T>`. Both inspect items in order and pass the test's cancellation token to async streams. `AllAsync` collects failures by index. For an `IEnumerable<T>` pass `throwIfEmpty: true` to require at least one item. `CollectionAsync` requires exactly one inspector per item and stops at the first mismatch.
+
+## Property checks
+
+`PropertyCheck.Check` supplies a seeded `Random` to a generator and runs a synchronous check for each example. The defaults are seed 0 and 100 iterations. This example checks hexadecimal round trips for byte arrays of different lengths.
+
+```csharp
+PropertyCheck.Check(
+    random =>
+    {
+        var bytes = new byte[random.Next(257)];
+        random.NextBytes(bytes);
+        return bytes;
+    },
+    bytes => Assert.Equal(bytes, Convert.FromHexString(Convert.ToHexString(bytes))),
+    seed: 37,
+    iterations: 250,
+    shrink: bytes => bytes.Length == 0 ? [] : [bytes[..(bytes.Length / 2)]]
+);
+```
+
+The first failure reports the seed, one-based iteration and failing input. To replay it, use the same seed, generator and runtime with at least that many iterations. Draw randomness from the supplied `Random` and keep checks independent. The optional shrinker suggests simpler inputs. The framework takes the first candidate that fails with the same exception type, then tries to simplify that input again. It tries at most 100 candidates in total.
+
+## Text snapshots
+
+`Assert.Snapshot` compares expected and actual text. `Assert.SnapshotFile` reads an existing baseline. Keep the file under source control and copy it to the output directory when using `AppContext.BaseDirectory`, including for a NativeAOT publish.
+
+```csharp
+Assert.Snapshot("ready\n", status);
+string baseline = Path.Combine(AppContext.BaseDirectory, "Snapshots", "report.txt");
+Assert.SnapshotFile(baseline, report);
+```
+
+Both normalize line endings and preserve spaces and trailing newlines. A mismatch reports the first differing line and column, counting from one, with an excerpt from each side. A missing file fails the check. Snapshot assertions never create or update files. For structured data, supply a stable text representation such as JSON produced with a source-generated serializer context.
 
 ## Assertion census
 
@@ -230,6 +313,10 @@ A host whose generated `Main` is the framework's takes these options (`TestHost.
 
 | Option | Meaning |
 |---|---|
+| `--id ID` | select exact IDs, repeatable with any match |
+| `--exclude TEXT` | omit IDs containing any excluded substring |
+| `--explicit` | enable explicit tests in the selected set |
+| `--fail-fast` | stop scheduling after the first failed case and finish running cases |
 | `--filter TEXT` | run the tests whose id contains the text (ordinal); repeatable, any one matches |
 | `--trait NAME=VALUE` | run only the tests that carry one of these traits; repeatable |
 | `--not-trait NAME=VALUE` | leave out the tests that carry this trait; repeatable |
@@ -240,12 +327,14 @@ A host whose generated `Main` is the framework's takes these options (`TestHost.
 | `--junit FILE` | write a JUnit report when the run ends |
 | `--journal FILE` | write the run's journal as it goes |
 | `--report-from JOURNAL` | write the reports from a journal and run nothing; only `--results` and `--junit` go with it |
-| `--shard I/N` | run only shard I of N (`1 <= I <= N <= 64`): a test's shard is the 32-bit FNV-1a hash of its first resource, else its group, else its id, modulo N, plus 1, so a class and a collection stay in one shard; applied after the other selection options |
+| `--shard I/N` | run only shard I of N (`1 <= I <= N <= 64`): a test's shard is the 32-bit FNV-1a hash of its first class or collection resource, else its group, else its id, modulo N, plus 1, so a class and a collection stay in one shard; applied after the other selection options |
 | `--minimum-expected-tests N` | fail with code 3 when fewer than N tests are selected |
 | `--verbose` | print a `pass` line for each passed test too |
 | `--help` | print the usage text |
 
-A test is selected when its id contains at least one `--filter` text (or none was given), it carries at least one `--trait` (or none was given), and it carries no `--not-trait`.
+The hosts intersect the positive filter groups and apply all exclusions. Positive ID filters can bypass unrelated generated classes and theory providers. A bare substring can match a row key, so discovery retains providers that may supply such keys. Trait filters need row metadata. Listing and executing with the same selectors use the same IDs.
+
+Within those constraints, a test is selected when its id contains at least one `--filter` text (or none was given), it carries at least one `--trait` (or none was given), and it carries no `--not-trait`.
 
 | Exit code | When, first match wins |
 |---|---|
@@ -312,6 +401,10 @@ The adapter adds these options to the platform's.
 
 | Option | Meaning |
 |---|---|
+| `--id ID` | select exact IDs, repeatable with any match |
+| `--exclude TEXT` | omit IDs containing any excluded substring |
+| `--explicit` | enable explicit tests in the selected set |
+| `--fail-fast` | stop scheduling after the first failed case and finish running cases |
 | `--filter TEXT` | run the tests whose id contains the text (ordinal); repeatable, any one matches |
 | `--trait NAME=VALUE` | run only the tests that carry one of these traits; repeatable |
 | `--not-trait NAME=VALUE` | leave out the tests that carry this trait; repeatable |
@@ -386,7 +479,7 @@ Both fixture projects set `IsTestingPlatformApplication` and `IsTestProject` to 
 
 ## Diagnostics
 
-The generator reports these errors; a method with one builds no case, and the rest of its class is unaffected.
+The generator and companion analyzer report these errors. The [editor quick fix](../../tools/testing/templates.md#async-checks-in-the-editor-and-build) can insert an await for a directly discarded asynchronous assertion.
 
 | Id | Error |
 |---|---|
@@ -395,15 +488,18 @@ The generator reports these errors; a method with one builds no case, and the re
 | `DRTEST003` | a parameter the registry cannot pass: `params`, `ref`, `out`, `in`, a pointer or a ref struct |
 | `DRTEST004` | an `async void` test method |
 | `DRTEST005` | a test method or class the registry cannot reach: private, protected or private protected |
-| `DRTEST006` | a class it cannot construct: a constructor parameter other than `ITestOutputHelper`, or more than one public or internal constructor, or none |
+| `DRTEST006` | a class it cannot construct: a constructor parameter without a matching fixture or output helper, or more than one public or internal constructor, or none |
 | `DRTEST007` | two test methods of one class with the same name |
 | `DRTEST008` | a `[Theory]` with no data attribute |
-| `DRTEST009` | an `[InlineData]` row whose count or types do not fit the parameters |
-| `DRTEST010` | a `[MemberData]` member that is missing, not static, not accessible or of an unsupported type |
+| `DRTEST009` | invalid inline data or combinatorial choices |
+| `DRTEST010` | invalid member or class data source, ambiguous overload or incompatible typed row |
 | `DRTEST011` | a return type other than `void`, `Task` or `ValueTask` |
 | `DRTEST012` | a `[Fact]` with parameters |
 | `DRTEST013` | a test method declared in a struct or record struct |
 | `DRTEST014` | a project that references `Darkraise.Testing.Platform` and still has the platform's own entry point (`GenerateTestingPlatformEntryPoint` not set to `false`) |
+| `DRTEST015` | a discarded asynchronous assertion or `Record.ExceptionAsync` |
+| `DRTEST016` | an asynchronous callback passed to a synchronous check |
+| `DRTEST017` | invalid skip condition, negative retry count or nonpositive repeat count |
 
 ## Moving a file from xUnit
 
@@ -426,8 +522,10 @@ A shared helper file that a staying file still uses is compiled into it as a lin
 
 A test that walks up from `AppContext.BaseDirectory` for inputs outside the repository (the modder's fixtures, a real repository) and returns without asserting when none is found moves unchanged. Only a JIT run on a host with those inputs beside the checkout covers it; CI runs neither host with them, and the native run, from a publish folder, never finds them.
 
-A file stays on xUnit when it uses what this framework leaves out: fixtures (`IClassFixture`, `ICollectionFixture`, assembly fixtures), `[ClassData]`, `Assert.Equivalent` (it compares by reflection), test orderers, or an overload the census marks excluded. The framework's own tests stay on xUnit too, in `tests/Darkraise.Tests/Testing`, because `Xunit.Assert` is the oracle every assertion here is measured against, and so do the guards that inspect an assembly by reflection (`CorePortabilityTests`, `CoreAotGuardTests`, `EpubNamespaceTests`, `ManualClockGuardTests`) and a test whose types the trimmer cannot follow (`QuestModelCopyTests`). `MigrationBaselineTests` holds that every test of the migration baseline runs on exactly one host, and `The_moved_folders_hold_no_xunit_file` that no xUnit file is added under a moved folder: a branch that adds one merges `master` and moves the file by this procedure.
+A file stays on xUnit when it uses what this framework leaves out: `Assert.Equivalent` (it compares by reflection), test orderers, or an overload the census marks excluded. The framework's own tests stay on xUnit too, in `tests/Darkraise.Tests/Testing`, because `Xunit.Assert` is the oracle every assertion here is measured against, and so do the guards that inspect an assembly by reflection (`CorePortabilityTests`, `CoreAotGuardTests`, `EpubNamespaceTests`, `ManualClockGuardTests`) and a test whose types the trimmer cannot follow (`QuestModelCopyTests`). `MigrationBaselineTests` holds that every test of the migration baseline runs on exactly one host, and `The_moved_folders_hold_no_xunit_file` that no xUnit file is added under a moved folder: a branch that adds one merges `master` and moves the file by this procedure.
 
 ## Measuring against xUnit
 
-`python3 tools/testing/compare.py [--runs N] [--only synthetic|slice] [--keep DIR]` builds, in a temporary directory and under the memory cap, the framework host under the JIT, the same host published with NativeAOT and an xUnit host from the same sources, for 20,000 empty tests and for a copy of `tests/Darkraise.Core.Tests`. It prints each host's median wall time over five runs and exits 1 when the full synthetic run of the JIT host takes more than 0.25 of the xUnit host's time, or one test selected from it more than 0.5 (JIT) or 0.1 (NativeAOT). It is a dev-host tool: wall-clock gates are not run in CI.
+`python3 tools/testing/compare.py [--runs N] [--only synthetic|slice] [--keep DIR]` builds, in a temporary directory and under the memory cap, the framework host under the JIT, the same host published with NativeAOT and an xUnit host from the same sources, for 20,000 empty tests and for the IO and Text slice of `tests/Darkraise.Core.Tests`. It prints each host's median wall time over five runs and exits 1 when the full synthetic run of the JIT host takes more than 0.25 of the xUnit host's time, or one test selected from it more than 0.5 (JIT) or 0.1 (NativeAOT). It is a dev-host tool: wall-clock gates are not run in CI.
+
+For a before-and-after comparison run `python tools/testing/compare.py --baseline <other-checkout> --runs 11`. The tool compares both framework revisions against the same workload and core library. It checks listings and pass counts, alternates host order after warm-up and fails if any median increases. Use a fresh directory with `--keep` to retain executables, logs and individual measurements in `runs/*-seconds.json`.

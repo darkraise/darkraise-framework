@@ -14,6 +14,14 @@ internal sealed class CommandLineOptions
     // The selection options in the order given, each with its value, for the message of a run that selects nothing.
     public List<string> Selection { get; } = [];
 
+    public List<string> Ids { get; } = [];
+
+    public List<string> Exclusions { get; } = [];
+
+    public bool IncludeExplicit { get; set; }
+
+    public bool FailFast { get; set; }
+
     public bool List { get; set; }
 
     public int? Workers { get; set; }
@@ -49,6 +57,10 @@ internal static class CommandLine
         + "  --filter TEXT                 run the tests whose id contains TEXT (repeatable; any one matches)\n"
         + "  --trait NAME=VALUE            run only the tests that carry one of these traits (repeatable)\n"
         + "  --not-trait NAME=VALUE        leave out the tests that carry this trait (repeatable)\n"
+        + "  --id ID                       select exact ids (repeatable)\n"
+        + "  --exclude TEXT                exclude ids containing TEXT (repeatable)\n"
+        + "  --explicit                    include explicit tests\n"
+        + "  --fail-fast                   stop scheduling after the first failure\n"
         + "  --list                        print the selected test ids and run nothing\n"
         + "  --workers N                   run at most N tests at the same time (1 or more)\n"
         + "  --timeout SECONDS             the limit of a test that declares none (0 means no limit)\n"
@@ -76,6 +88,12 @@ internal static class CommandLine
             given.Add(option);
             switch (option)
             {
+                case "--fail-fast":
+                    parsed.FailFast = true;
+                    continue;
+                case "--explicit":
+                    parsed.IncludeExplicit = true;
+                    continue;
                 case "--list":
                     parsed.List = true;
                     continue;
@@ -86,6 +104,8 @@ internal static class CommandLine
                     parsed.Help = true;
                     continue;
                 case "--filter"
+                or "--id"
+                or "--exclude"
                 or "--trait"
                 or "--not-trait"
                 or "--workers"
@@ -110,8 +130,12 @@ internal static class CommandLine
             string value = args[i];
             switch (option)
             {
-                case "--filter":
-                    parsed.Filters.Add(value);
+                case "--filter" or "--id" or "--exclude":
+                    (
+                        option == "--filter" ? parsed.Filters
+                        : option == "--id" ? parsed.Ids
+                        : parsed.Exclusions
+                    ).Add(value);
                     parsed.Selection.AddRange([option, value]);
                     break;
                 case "--trait" or "--not-trait":

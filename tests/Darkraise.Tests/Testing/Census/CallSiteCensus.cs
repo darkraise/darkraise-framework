@@ -72,7 +72,10 @@ internal static class CallSiteCensus
             new CSharpCompilationOptions(
                 OutputKind.DynamicallyLinkedLibrary,
                 nullableContextOptions: NullableContextOptions.Enable,
-                allowUnsafe: true
+                allowUnsafe: true,
+                specificDiagnosticOptions: assemblyName == "Darkraise.Tests"
+                    ? new Dictionary<string, ReportDiagnostic> { ["DRDATA001"] = ReportDiagnostic.Suppress }
+                    : null
             )
         );
 

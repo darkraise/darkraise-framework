@@ -16,16 +16,31 @@ internal static class RegistryEmitter
         // Recovery must not depend on user attributes or data providers being usable.
         text.Append("    internal static global::System.Collections.Generic.List<global::Darkraise.Testing.Running.TestCase> ")
             .Append("BuildForRun(string[] args) =>\n")
-            .Append("        global::System.Array.IndexOf(args, \"--report-from\") >= 0 ? new() : Build();\n\n");
+            .Append(
+                "        global::System.Array.IndexOf(args, \"--report-from\") >= 0 || global::System.Array.IndexOf(args, \"--help\") >= 0 ? new() : Create(global::Darkraise.Testing.Running.DiscoveryFilter.Create(args));\n\n"
+            );
         text.Append(
-            "    public static global::System.Collections.Generic.List<global::Darkraise.Testing.Running.TestCase> Build()\n"
+            "    public static global::System.Collections.Generic.List<global::Darkraise.Testing.Running.TestCase> Build() => Create(null);\n"
+                + "    private static global::System.Collections.Generic.List<global::Darkraise.Testing.Running.TestCase> Create(global::Darkraise.Testing.Running.DiscoveryFilter? filter)\n"
         );
         text.Append("    {\n");
         text.Append(
             "        var cases = new global::System.Collections.Generic.List<global::Darkraise.Testing.Running.TestCase>();\n"
         );
         foreach (string fullName in classes)
-            text.Append("        ").Append(Names.ClassType(fullName)).Append(".Register(cases);\n");
+        {
+            string type = Names.ClassType(fullName);
+            text.Append("        if (filter is null || filter.MatchesClass(")
+                .Append(Literals.String(fullName))
+                .Append(", ")
+                .Append(type)
+                .Append(".Ids) || (")
+                .Append(type)
+                .Append(".Keyed && filter.MayMatchKey))\n")
+                .Append("            ")
+                .Append(type)
+                .Append(".Register(cases, filter);\n");
+        }
         text.Append("        return cases;\n    }\n}\n");
         return text.ToString();
     }
