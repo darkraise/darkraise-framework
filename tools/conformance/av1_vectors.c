@@ -1752,6 +1752,7 @@ static void dist_kernel(void)
 /* ---- intra-search ---- */
 
 extern void (*av1_vectors_intra_hook)(const struct AV1_COMP *, struct macroblock *, const struct RD_STATS *, int, int);
+extern int64_t av1_vectors_luma[4];
 
 static struct {
     int target, found;
@@ -1813,6 +1814,12 @@ static void intra_hook(const struct AV1_COMP * cpi, struct macroblock * x, const
                   sf->intra_sf.intra_uv_mode_mask[0], sf->intra_sf.intra_uv_mode_mask[1],
                   sf->intra_sf.intra_uv_mode_mask[2], sf->intra_sf.intra_uv_mode_mask[3],
                   sf->intra_sf.intra_uv_mode_mask[4]);
+    if (!nonrd) {
+        n += snprintf(o + n, room - (size_t)n,
+                      ", \"rate_y\": %" PRId64 ", \"rate_y_tokenonly\": %" PRId64 ", \"dist_y\": %" PRId64
+                      ", \"best_rd_in\": %" PRId64,
+                      av1_vectors_luma[0], av1_vectors_luma[1], av1_vectors_luma[2], av1_vectors_luma[3]);
+    }
     n += snprintf(o + n, room - (size_t)n, ", \"tx_mode_search_type\": %d",
                   (int)x->txfm_search_params.tx_mode_search_type);
     n += snprintf(o + n, room - (size_t)n,
