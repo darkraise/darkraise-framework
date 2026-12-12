@@ -21,7 +21,8 @@ TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCRIPT = os.path.join(TOOLS, "data", "servers.py")
 COMPOSE_FILE = os.path.join(TOOLS, "data", "compose.yml")
 SERVICE = "postgres-18"
-SERVICES = ["postgres-14", "postgres-18", "mysql-8.4", "mysql-9.7", "sqlserver-2022"]
+SERVICES = ["postgres-14", "postgres-18", "mysql-8.4", "mysql-9.7", "sqlserver-2022", "sqlserver-2025"]
+SQLSERVER = ["sqlserver-2022", "sqlserver-2025"]
 POSTGRES = ["postgres-14", "postgres-18"]
 MYSQL = ["mysql-8.4", "mysql-9.7"]
 REPORTED = {
@@ -30,6 +31,7 @@ REPORTED = {
     "mysql-8.4": "8.4.13",
     "mysql-9.7": "9.7.1",
     "sqlserver-2022": "16",
+    "sqlserver-2025": "17",
 }
 POSTGRES_COMMAND = [
     "sh",
@@ -204,6 +206,7 @@ class ComposeRulesTests(unittest.TestCase):
                 ("mysql-8.4", "mysql", "8.4", "3306"),
                 ("mysql-9.7", "mysql", "9.7", "3306"),
                 ("sqlserver-2022", "sqlserver", "2022", "1433"),
+                ("sqlserver-2025", "sqlserver", "2025", "1433"),
             ],
         )
 
@@ -347,7 +350,8 @@ class ComposeRulesTests(unittest.TestCase):
             "postgres-18 provider=postgres version=18 port=5432\n"
             "mysql-8.4 provider=mysql version=8.4 port=3306\n"
             "mysql-9.7 provider=mysql version=9.7 port=3306\n"
-            "sqlserver-2022 provider=sqlserver version=2022 port=1433\n",
+            "sqlserver-2022 provider=sqlserver version=2022 port=1433\n"
+            "sqlserver-2025 provider=sqlserver version=2025 port=1433\n",
         )
 
 
@@ -465,10 +469,11 @@ class FakeDockerTestCase(unittest.TestCase):
             "mysql-8.4": ("mysql", "8.4"),
             "mysql-9.7": ("mysql", "9.7"),
             "sqlserver-2022": ("sqlserver", "2022"),
+            "sqlserver-2025": ("sqlserver", "2025"),
         }
         script = load_script()
-        roles = {"postgres": lambda version: script.ROLES, "mysql": script.mysql_roles, "sqlserver": lambda version: {}}
-        return [
+        roles = {"postgres": lambda version: script.ROLES, "mysql": script.mysql_roles, "sqlserver": lambda version: script.SQLSERVER_ROLES}
+        servers = [
             {
                 "id": service_id,
                 "provider": provider,
@@ -478,17 +483,21 @@ class FakeDockerTestCase(unittest.TestCase):
                 "user": "darkraise",
                 "password": "Darkraise_test_1",
                 "database": "darkraise_test",
-                "ca": os.path.join(self.certificates(), "ca.crt") if provider != "sqlserver" else None,
+                "ca": os.path.join(self.certificates(), "ca.crt"),
                 "roles": roles[provider](version),
             }
             for service_id, (provider, version) in ports.items()
         ]
+        for server in servers:
+            if server["provider"] == "sqlserver":
+                server["certificate"] = os.path.join(self.certificates(), "server.crt")
+        return servers
 
 
 class ServersUpTests(FakeDockerTestCase):
     def test_up_starts_checks_and_writes_the_file(self):
         self.scenario()
-        self.available(8388608)
+        self.available(16777216)
 
         result = self.up()
 
@@ -504,12 +513,16 @@ class ServersUpTests(FakeDockerTestCase):
         self.assertEqual([call[0] for call in calls].count("down"), 0)
 
         executed = {s: [i for i, call in enumerate(calls) if call[:3] == ["exec", "-T", s]] for s in SERVICES}
-        self.assertEqual([len(executed[s]) for s in SERVICES], [1, 1, 1, 1, 2])
-        setup, version = (calls[i] for i in executed["sqlserver-2022"])
-        self.assertIn("sa", setup)
-        self.assertIn("create database", setup[-1])
-        self.assertIn("ProductMajorVersion", version[-1])
-        self.assertGreater(min(i for indexes in executed.values() for i in indexes), max(ups))
+        self.assertEqual([len(executed[s]) for s in SERVICES], [1, 1, 1, 1, 2, 2])
+        for service_id in SQLSERVER:
+            setup, version = (calls[i] for i in executed[service_id])
+            self.assertIn("sa", setup)
+            self.assertIn("create database", setup[-1])
+            self.assertIn("ProductMajorVersion", version[-1])
+        self.assertGreater(min(indexes[-1] for indexes in executed.values()), max(ups))
+        for service_id in SQLSERVER:
+            own_up = next(i for i in ups if calls[i][-1] == service_id)
+            self.assertEqual(executed[service_id][0], own_up + 1)
         self.assertEqual(
             [call for call in calls if call[0] == "port"],
             [["port", s, "5432" if s in POSTGRES else "3306" if s in MYSQL else "1433"] for s in SERVICES],
@@ -519,7 +532,7 @@ class ServersUpTests(FakeDockerTestCase):
             self.assertFalse([arg for arg in call if str(self.port) in arg], call)
 
         printed = result.stdout.splitlines()
-        self.assertIn(f"host {socket.gethostname()}: 8192 MB available, {self.needed()} MB needed", printed)
+        self.assertIn(f"host {socket.gethostname()}: 16384 MB available, {self.needed()} MB needed", printed)
         path_line = printed.index(self.out)
         for service_id in SERVICES:
             pattern = re.compile(rf"^{re.escape(f'{service_id} 127.0.0.1:{self.port} version {REPORTED[service_id]}')} started in [\d.]+ s$")
@@ -530,7 +543,7 @@ class ServersUpTests(FakeDockerTestCase):
 
     def test_postgres_gets_certificates_and_files_before_start(self):
         self.scenario()
-        self.available(8388608)
+        self.available(16777216)
 
         result = self.up()
 
@@ -554,7 +567,6 @@ class ServersUpTests(FakeDockerTestCase):
             )
             self.assertEqual(calls[prepared[3]][0], "up")
         self.assertLess(max(i for i, call in enumerate(calls) if call[0] in ("create", "cp")), min(i for i, c in enumerate(calls) if c[0] == "up"))
-        self.assertFalse([call for call in calls if call[0] in ("create", "cp") and any("sqlserver-2022" in arg for arg in call)])
 
         self.assertEqual(sorted(os.listdir(staged)), ["pg_hba.conf", "server.crt", "server.key"])
         for name in ("server.crt", "server.key"):
@@ -573,12 +585,14 @@ class ServersUpTests(FakeDockerTestCase):
         )
         self.assertEqual(verify.returncode, 0, verify.stdout + verify.stderr)
         self.assertEqual(
-            sorted(os.listdir(self.certificates())), ["ca.crt", "etc-darkraise", "etc-darkraise-mysql", "server.crt", "server.key"]
+            sorted(os.listdir(self.certificates())),
+            ["ca.crt", "etc-darkraise", "etc-darkraise-mysql", "etc-darkraise-sqlserver", "mssql-2022.conf", "mssql-2025.conf",
+             "server.crt", "server.key"],
         )
 
     def test_mysql_services_copy_tls_files_and_version_init_script(self):
         self.scenario()
-        self.available(8388608)
+        self.available(16777216)
 
         result = self.up()
 
@@ -608,9 +622,45 @@ class ServersUpTests(FakeDockerTestCase):
             with open(os.path.join(staged, name), "rb") as a, open(os.path.join(self.certificates(), name), "rb") as b:
                 self.assertEqual(a.read(), b.read(), name)
 
+    def test_sqlserver_services_copy_certificate_and_conf(self):
+        self.scenario()
+        self.available(16777216)
+
+        result = self.up()
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        calls = self.calls()
+        staged = os.path.join(self.certificates(), "etc-darkraise-sqlserver")
+        for service_id in SQLSERVER:
+            conf = os.path.join(self.certificates(), f"mssql-{service_id.split('-')[1]}.conf")
+            with self.subTest(service_id):
+                prepared = [
+                    i
+                    for i, call in enumerate(calls)
+                    if call[0] in ("create", "cp", "up") and any(arg == service_id or arg.startswith(service_id + ":") for arg in call)
+                ]
+                self.assertEqual(
+                    [calls[i] for i in prepared],
+                    [
+                        ["create", service_id],
+                        ["cp", staged + "/.", f"{service_id}:/etc/darkraise"],
+                        ["cp", conf, f"{service_id}:/var/opt/mssql/mssql.conf"],
+                        calls[prepared[3]],
+                    ],
+                )
+                self.assertEqual(calls[prepared[3]][0], "up")
+        self.assertEqual(sorted(os.listdir(staged)), ["server.crt", "server.key"])
+        self.assertEqual(os.stat(os.path.join(staged, "server.key")).st_mode & 0o777, 0o644)
+        for version, protocols in (("2022", "1.2"), ("2025", "1.2 1.3")):
+            with open(os.path.join(self.certificates(), f"mssql-{version}.conf"), encoding="utf-8") as f:
+                settings = f.read().splitlines()
+            for line in ("[network]", "tlscert = /etc/darkraise/server.crt", "tlskey = /etc/darkraise/server.key",
+                         f"tlsprotocols = {protocols}", "forceencryption = 0"):
+                self.assertIn(line, settings, version)
+
     def test_mysql_entries_announce_ca_and_roles(self):
         self.scenario()
-        self.available(8388608)
+        self.available(16777216)
 
         result = self.up(*MYSQL)
 
@@ -628,7 +678,7 @@ class ServersUpTests(FakeDockerTestCase):
 
     def test_servers_file_announces_ca_and_roles(self):
         self.scenario()
-        self.available(8388608)
+        self.available(16777216)
 
         result = self.up()
 
@@ -642,12 +692,13 @@ class ServersUpTests(FakeDockerTestCase):
                     self.assertEqual(list(entry["roles"]), ROLE_KEYS)
                     self.assertEqual(entry["roles"]["md5"], {"user": "darkraise_md5", "password": "Darkraise_md5_1"})
                 else:
-                    self.assertIsNone(entry["ca"])
-                    self.assertEqual(entry["roles"], {})
+                    self.assertEqual(entry["ca"], os.path.join(self.certificates(), "ca.crt"))
+                    self.assertEqual(entry["certificate"], os.path.join(self.certificates(), "server.crt"))
+                    self.assertEqual(entry["roles"], {"admin": {"user": "darkraise_admin", "password": "Darkraise_admin_1"}})
 
     def test_cp_falls_back_to_docker_cp(self):
         self.scenario(cp={"postgres-18:/etc/darkraise": {"exit": 1, "stderr": "no such service\n"}})
-        self.available(8388608)
+        self.available(16777216)
 
         result = self.up("postgres-18")
 
@@ -664,19 +715,17 @@ class ServersUpTests(FakeDockerTestCase):
         self.assertEqual(self.calls().count(["down", "-v"]), 1)
         self.assertFalse(os.path.exists(self.certificates()))
 
-    def test_up_without_openssl_refuses_for_postgres_and_mysql(self):
+    def test_up_without_openssl_refuses_for_every_provider(self):
         self.scenario()
-        self.available(8388608)
+        self.available(16777216)
         os.symlink(sys.executable, os.path.join(self.bin, "python3"))
 
-        for service_id in ("postgres-18", "mysql-8.4"):
+        for service_id in ("postgres-18", "mysql-8.4", "sqlserver-2022"):
             with self.subTest(service_id):
                 result = self.up(service_id, PATH=self.bin)
                 self.assertEqual(result.returncode, 2)
                 self.assertEqual(result.stderr.splitlines(), ["servers: openssl is not installed"])
                 self.assertEqual(self.calls(), [])
-        result = self.up("sqlserver-2022", PATH=self.bin)
-        self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_second_up_needs_no_memory_for_running_servers(self):
         self.available(1048576)
@@ -701,7 +750,7 @@ class ServersUpTests(FakeDockerTestCase):
         self.assertIn(f"servers: not enough memory: 1024 MB available, {needed} MB needed", result.stderr.splitlines())
 
     def test_second_up_with_other_out_refuses_without_certificates(self):
-        self.available(8388608)
+        self.available(16777216)
         self.scenario(running=SERVICES)
         second = os.path.join(self.dir, "second.json")
 
@@ -719,10 +768,10 @@ class ServersUpTests(FakeDockerTestCase):
         closed.close()
         rows = [
             ("too little memory", 1048576, {}, [f"servers: not enough memory: 1024 MB available, {self.needed()} MB needed"], False),
-            ("pull fails", 8388608, {"pull": {"default": {"exit": 1}}}, ["servers: image pull failed"], False),
+            ("pull fails", 16777216, {"pull": {"default": {"exit": 1}}}, ["servers: image pull failed"], False),
             (
                 "mysql never healthy",
-                8388608,
+                16777216,
                 {"up": {"mysql-8.4": {"exit": 1}}},
                 [
                     "servers: mysql-8.4 is not healthy after 180 s",
@@ -734,28 +783,28 @@ class ServersUpTests(FakeDockerTestCase):
             ),
             (
                 "mysql is another version",
-                8388608,
+                16777216,
                 {"exec": {"mysql-8.4": {"stdout": "8.40.1\n"}}},
                 ["servers: mysql-8.4 reports version 8.40.1, expected 8.4"],
                 True,
             ),
             (
                 "postgres port is closed",
-                8388608,
+                16777216,
                 {"port": {"postgres-18": {"stdout": f"127.0.0.1:{closed_port}\n"}}},
                 [f"servers: postgres-18 refuses a connection from the host on 127.0.0.1:{closed_port}"],
                 True,
             ),
             (
                 "sqlserver setup fails",
-                8388608,
+                16777216,
                 {"exec": {"sqlserver-2022": {"exit": 1, "stderr": "Login failed\n"}}},
                 ["servers: sqlserver-2022: setup failed"],
                 True,
             ),
             (
                 "docker cannot list the services",
-                8388608,
+                16777216,
                 {"ps": {"default": {"exit": 1, "stderr": "daemon down\n"}}},
                 ["servers: docker compose cannot list the services of p1: daemon down"],
                 False,
@@ -796,7 +845,7 @@ class ServersUpTests(FakeDockerTestCase):
 
     def test_up_refuses_before_starting(self):
         self.scenario()
-        self.available(8388608)
+        self.available(16777216)
         root = self.copy_of_tools("open")
         compose = os.path.join(root, "tools", "data", "compose.yml")
         with open(compose, encoding="utf-8") as f:
@@ -840,7 +889,7 @@ class ServersUpTests(FakeDockerTestCase):
         for interrupt in (signal.SIGINT, signal.SIGTERM):
             with self.subTest(interrupt.name):
                 self.scenario(up={"postgres-18": {"sleep": 30}})
-                self.available(8388608)
+                self.available(16777216)
                 process = subprocess.Popen(
                     [sys.executable, SCRIPT, "up", "--project", "p1", "--out", self.out],
                     stdout=subprocess.PIPE,
@@ -1348,7 +1397,7 @@ class ConnectionTests(unittest.TestCase):
              "password": "Darkraise_test_1", "database": "darkraise_test", "ca": self.ca, "roles": {}},
             {"id": "mysql-8.4", "provider": "mysql", "version": "8.4", "host": "127.0.0.1", "port": 33084, "user": "darkraise",
              "password": "Darkraise_test_1", "database": "darkraise_test", "ca": self.ca, "roles": {}},
-            {"id": "sqlserver-2022", "provider": "sqlserver", "version": "2022", "host": "127.0.0.1", "port": 14330,
+            {"id": "oracle-23", "provider": "oracle", "version": "23", "host": "127.0.0.1", "port": 15210,
              "user": "darkraise", "password": "Darkraise_test_1", "database": "darkraise_test", "ca": None, "roles": {}},
         ]
         with open(self.out, "w", encoding="utf-8") as f:
@@ -1391,10 +1440,71 @@ class ConnectionTests(unittest.TestCase):
         self.assertEqual(output, "")
         self.assertIn(f"servers: no server postgres-99 in {self.out}", errors)
 
-        code, output, errors = self.main("connection", "--out", self.out, "sqlserver-2022")
+        code, output, errors = self.main("connection", "--out", self.out, "oracle-23")
         self.assertEqual(code, 1)
         self.assertEqual(output, "")
-        self.assertIn("servers: sqlserver-2022 is not a PostgreSQL or MySQL server", errors)
+        self.assertIn("servers: oracle-23 is not a PostgreSQL, MySQL or SQL Server server", errors)
+
+
+class SqlServerServicesTests(FakeDockerTestCase):
+    def services(self):
+        return load_script().load_compose()["services"]
+
+    def test_sqlserver_2025_service_pinned(self):
+        services = self.services()
+
+        self.assertIn("sqlserver-2025", services)
+        service = services["sqlserver-2025"]
+        self.assertRegex(service["image"], r"^mcr\.microsoft\.com/mssql/server:2025-latest@sha256:[0-9a-f]{64}$")
+        self.assertEqual(service["labels"]["darkraise.provider"], "sqlserver")
+        self.assertEqual(service["labels"]["darkraise.version"], "2025")
+        self.assertEqual(service["mem_limit"], "2560m")
+        self.assertEqual(service["mem_limit"], services["sqlserver-2022"]["mem_limit"])
+
+    def test_sqlserver_is_a_tls_provider(self):
+        script = load_script()
+
+        self.assertIn("sqlserver", script.TLS_PROVIDERS)
+        self.assertEqual(script.SQLSERVER_MAJOR_VERSIONS["2025"], 17)
+
+    def test_entry_carries_ca_certificate_and_admin(self):
+        self.scenario()
+        self.available(16777216)
+
+        result = self.up("sqlserver-2022")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        entry = next(entry for entry in self.servers_file() if entry["id"] == "sqlserver-2022")
+        self.assertEqual(entry["ca"], os.path.join(self.certificates(), "ca.crt"))
+        self.assertEqual(entry["certificate"], os.path.join(self.certificates(), "server.crt"))
+        self.assertTrue(os.path.isfile(entry["ca"]) and os.path.isfile(entry["certificate"]))
+        self.assertEqual(entry["roles"]["admin"]["user"], "darkraise_admin")
+
+    def test_setup_sql_grants_and_snapshot(self):
+        script = load_script()
+
+        setup = script._sqlserver_setup(self.services()["sqlserver-2022"])
+
+        self.assertIn("ALLOW_SNAPSHOT_ISOLATION ON", setup)
+        self.assertIn("CREATE LOGIN darkraise_admin", setup)
+        self.assertIn("GRANT ALTER SETTINGS TO darkraise_admin", setup)
+        self.assertIn("GRANT VIEW SERVER STATE TO darkraise_admin", setup)
+
+    def test_connection_prints_sqlclient_string(self):
+        ca = os.path.join(self.dir, "s.json.certs", "ca.crt")
+        entry = {"id": "sqlserver-2022", "provider": "sqlserver", "version": "2022", "host": "127.0.0.1", "port": 14330,
+                 "user": "darkraise", "password": "Darkraise_test_1", "database": "darkraise_test", "ca": ca, "roles": {}}
+        with open(self.out, "w", encoding="utf-8") as f:
+            json.dump([entry], f)
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+            code = load_script().main(["connection", "--out", self.out, "sqlserver-2022"])
+
+        self.assertEqual(code, 0, stderr.getvalue())
+        self.assertEqual(
+            stdout.getvalue(),
+            f"Data Source=127.0.0.1,14330;Initial Catalog=darkraise_test;User ID=darkraise;Password=Darkraise_test_1;Root Certificate={ca}\n",
+        )
 
 
 class DatabaseAbsentTests(unittest.TestCase):
