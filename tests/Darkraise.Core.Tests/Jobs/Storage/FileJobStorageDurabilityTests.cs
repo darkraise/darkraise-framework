@@ -361,4 +361,42 @@ public class FileJobStorageDurabilityTests : IDisposable
         Assert.Null(await store.GetJobAsync("kept"));
         Assert.Empty(HistoryFilesOf(directory, "kept"));
     }
+
+    [Theory]
+    [InlineData("io")]
+    [InlineData("access")]
+    public async Task An_unlistable_history_directory_warns_and_still_purges(string failure)
+    {
+        var directory = NewDirectory();
+        var logger = new JobsRecordingLogger();
+        var store = Open(directory, logger);
+        await store.CreateJobAsync(Job("gone", JobState.Deleted));
+        await store.AddHistoryEntryAsync("gone", Entry("one"));
+        var history = Path.Combine(directory, "history");
+        Exception thrown = failure == "io" ? new IOException("unreadable") : new UnauthorizedAccessException("unreadable");
+        store.EnumerateFilesForTest = (_, _) => throw thrown;
+
+        Assert.Equal(1, await store.PurgeJobsAsync(DateTime.UtcNow, DateTime.UtcNow));
+
+        Assert.Null(await store.GetJobAsync("gone"));
+        Assert.Equal(
+            $"History directory '{history}' could not be listed (unreadable); jobs purged now keep their .corrupted-* copies.",
+            Assert.Single(logger.Warnings)
+        );
+    }
+
+    [Fact]
+    public async Task A_missing_history_directory_purges_without_a_warning()
+    {
+        var directory = NewDirectory();
+        var logger = new JobsRecordingLogger();
+        var store = Open(directory, logger);
+        await store.CreateJobAsync(Job("gone", JobState.Deleted));
+        store.EnumerateFilesForTest = (path, _) => throw new DirectoryNotFoundException(path);
+
+        Assert.Equal(1, await store.PurgeJobsAsync(DateTime.UtcNow, DateTime.UtcNow));
+
+        Assert.Null(await store.GetJobAsync("gone"));
+        Assert.Empty(logger.Warnings);
+    }
 }
