@@ -63,6 +63,7 @@ public sealed class HtmlWriter
     /// </param>
     /// <returns>The full HTML markup of the document.</returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="doc"/> is <see langword="null"/>.</exception>
+    /// <exception cref="HtmlDomException">Thrown when the content of a <c>script</c>, <c>style</c> or <c>xmp</c> element contains its own end tag.</exception>
     public static string Write(HtmlDocument doc, HtmlWriterOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(doc);
@@ -85,6 +86,7 @@ public sealed class HtmlWriter
     /// </param>
     /// <returns>The HTML markup of the node.</returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="node"/> is <see langword="null"/>.</exception>
+    /// <exception cref="HtmlDomException">Thrown when the content of a <c>script</c>, <c>style</c> or <c>xmp</c> element contains its own end tag.</exception>
     public static string Write(HtmlNode node, HtmlWriterOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(node);
@@ -113,6 +115,8 @@ public sealed class HtmlWriter
     /// <exception cref="ArgumentNullException">
     /// Thrown when <paramref name="doc"/> or <paramref name="writer"/> is <see langword="null"/>.
     /// </exception>
+    /// <exception cref="HtmlDomException">Thrown when the content of a <c>script</c>, <c>style</c> or <c>xmp</c> element contains its own end tag. The markup written before that element stays in the destination; build the string with
+    /// <see cref="Write(HtmlDocument, HtmlWriterOptions?)"/> first when the destination must not receive partial output.</exception>
     public static void WriteTo(HtmlDocument doc, TextWriter writer, HtmlWriterOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(doc);
@@ -136,6 +140,8 @@ public sealed class HtmlWriter
     /// <exception cref="ArgumentNullException">
     /// Thrown when <paramref name="node"/> or <paramref name="writer"/> is <see langword="null"/>.
     /// </exception>
+    /// <exception cref="HtmlDomException">Thrown when the content of a <c>script</c>, <c>style</c> or <c>xmp</c> element contains its own end tag. The markup written before that element stays in the destination; build the string with
+    /// <see cref="Write(HtmlNode, HtmlWriterOptions?)"/> first when the destination must not receive partial output.</exception>
     public static void WriteTo(HtmlNode node, TextWriter writer, HtmlWriterOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(node);
@@ -170,6 +176,8 @@ public sealed class HtmlWriter
     /// <exception cref="ArgumentNullException">
     /// Thrown when <paramref name="doc"/> or <paramref name="stream"/> is <see langword="null"/>.
     /// </exception>
+    /// <exception cref="HtmlDomException">Thrown when the content of a <c>script</c>, <c>style</c> or <c>xmp</c> element contains its own end tag. The markup written before that element stays in the destination; build the string with
+    /// <see cref="Write(HtmlDocument, HtmlWriterOptions?)"/> first when the destination must not receive partial output.</exception>
     public static void WriteToStream(
         HtmlDocument doc,
         Stream stream,
@@ -249,6 +257,7 @@ public sealed class HtmlWriter
     /// Serialization options, or <see langword="null"/> to use <see cref="HtmlWriterOptions.Default"/>.
     /// </param>
     /// <param name="cancellationToken">A token to cancel the asynchronous operation.</param>
+    /// <exception cref="HtmlDomException">Thrown when the content of a <c>script</c>, <c>style</c> or <c>xmp</c> element contains its own end tag.</exception>
     public static async Task WriteToAsync(
         HtmlDocument doc,
         TextWriter writer,
@@ -278,6 +287,7 @@ public sealed class HtmlWriter
     /// Serialization options, or <see langword="null"/> to use <see cref="HtmlWriterOptions.Default"/>.
     /// </param>
     /// <param name="cancellationToken">A token to cancel the asynchronous operation.</param>
+    /// <exception cref="HtmlDomException">Thrown when the content of a <c>script</c>, <c>style</c> or <c>xmp</c> element contains its own end tag.</exception>
     public static async Task WriteToAsync(
         HtmlNode node,
         TextWriter writer,
