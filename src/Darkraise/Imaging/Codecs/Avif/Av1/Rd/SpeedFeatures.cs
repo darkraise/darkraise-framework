@@ -102,4 +102,19 @@ internal sealed class SpeedFeatures
 
     // intra_sf.intra_y_mode_mask, by max_txsize_lookup (TX_4X4 to TX_64X64).
     internal int[] IntraYModeMask { get; init; } = [0x1FFF, 0x1FFF, 0x1FFF, 0x1FFF, 0x1FFF];
+
+    // intra_sf.intra_uv_mode_mask, by txsize_sqr_up_map of the chroma transform: UV_INTRA_MODE_ALL.
+    internal int[] IntraUvModeMask { get; init; } = [0x3FFF, 0x3FFF, 0x3FFF, 0x3FFF, 0x3FFF];
+
+    // intra_sf.chroma_intra_pruning_with_hog.
+    internal int ChromaIntraPruningWithHog { get; init; }
+
+    // intra_sf.prune_chroma_modes_using_luma_winner.
+    internal bool PruneChromaModesUsingLumaWinner { get; init; }
+
+    // intra_sf.prune_smooth_intra_mode_for_chroma.
+    internal bool PruneSmoothIntraModeForChroma { get; init; }
+
+    // intra_sf.cfl_search_range: CFL_MAGS_SIZE (33) at speed 0.
+    internal int CflSearchRange { get; init; } = 33;
 }
