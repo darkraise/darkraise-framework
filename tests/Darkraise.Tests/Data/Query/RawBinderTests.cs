@@ -1,5 +1,6 @@
 using Darkraise.Data;
 using Darkraise.Data.Drivers;
+using Darkraise.Data.Providers.Postgres;
 using Darkraise.Data.Query;
 using Darkraise.Data.Testing.Model;
 using Darkraise.Data.Testing.Query;
@@ -87,6 +88,7 @@ public sealed class RawBinderTests
     {
         NewProjection plan = new RowTypes().For<TitleYear>(0);
         var binder = new RawBinder(
+            PostgresSqlDialect.Instance,
             ["Title", "Year"],
             ordinals => ShaperFactory.Create<TitleYear>(RawBinder.Remap(plan, ordinals))
         );

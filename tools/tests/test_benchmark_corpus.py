@@ -436,11 +436,8 @@ class GifBenchBuildTests(unittest.TestCase):
         if result.returncode != 0:
             raise AssertionError(f"{command} exited {result.returncode}: {result.stderr}")
         harness = os.path.join(cls.dir, "harness")
-        try:
-            result = subprocess.run(["dotnet", "build", BENCH_PROJECT, "-c", "Release", "-o", harness, "-m:2", "-nologo",
-                                     "-v:q"], cwd=ROOT, capture_output=True, text=True, timeout=900)
-        finally:
-            subprocess.run(["dotnet", "build-server", "shutdown"], capture_output=True, timeout=120)
+        result = subprocess.run(["dotnet", "build", BENCH_PROJECT, "-c", "Release", "-o", harness, "-m:2", "-nologo",
+                                 "-v:q", "--disable-build-servers"], cwd=ROOT, capture_output=True, text=True, timeout=900)
         if result.returncode != 0:
             raise AssertionError(f"dotnet build exited {result.returncode}: {result.stdout}{result.stderr}")
         cls.managed = ["dotnet", os.path.join(harness, "darkraise-bench.dll")]
@@ -488,11 +485,8 @@ class SimpleBenchBuildTests(unittest.TestCase):
         if result.returncode != 0:
             raise AssertionError(f"{command} exited {result.returncode}: {result.stderr}")
         harness = os.path.join(cls.dir, "harness")
-        try:
-            result = subprocess.run(["dotnet", "build", BENCH_PROJECT, "-c", "Release", "-o", harness, "-m:2", "-nologo",
-                                     "-v:q"], cwd=ROOT, capture_output=True, text=True, timeout=900)
-        finally:
-            subprocess.run(["dotnet", "build-server", "shutdown"], capture_output=True, timeout=120)
+        result = subprocess.run(["dotnet", "build", BENCH_PROJECT, "-c", "Release", "-o", harness, "-m:2", "-nologo",
+                                 "-v:q", "--disable-build-servers"], cwd=ROOT, capture_output=True, text=True, timeout=900)
         if result.returncode != 0:
             raise AssertionError(f"dotnet build exited {result.returncode}: {result.stdout}{result.stderr}")
         cls.managed = ["dotnet", os.path.join(harness, "darkraise-bench.dll")]

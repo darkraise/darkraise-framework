@@ -68,7 +68,7 @@ internal sealed class MySqlConnection : DatabaseConnection
 
     internal MySqlSourceOptions Options => _options;
 
-    internal bool IsBroken => _broken;
+    internal override bool IsBroken => _broken;
 
     internal bool IsClosed => Volatile.Read(ref _disposed) != 0;
 
@@ -116,6 +116,24 @@ internal sealed class MySqlConnection : DatabaseConnection
 
     // The pool driver of a pooled connection, which counts its resets.
     internal MySqlPoolDriver? PoolDriver { get; set; }
+
+    // The Kind a DATETIME column reads as: Unspecified for every rent, Utc while the ORM's MySQL provider holds the
+    // connection (owner decision 6: its DATETIME columns hold UTC). A TIMESTAMP keeps Unspecified.
+    internal DateTimeKind DateTimeReadKind { get; set; }
+
+    // Whether a DECIMAL with more significant digits than decimal holds reads rounded, as C#'s decimal arithmetic
+    // rounds: false for every rent, true while the ORM's MySQL provider holds the connection, whose computed divisions
+    // and averages are cast to DECIMAL(65,28) and can carry 30 or more digits. A scale past 28 still refuses.
+    internal bool RoundsDecimals { get; set; }
+
+    // The physical connection behind what OpenConnectionAsync returned: the connection itself, or a pooled rent's.
+    internal static MySqlConnection? Of(DatabaseConnection connection) =>
+        connection switch
+        {
+            MySqlConnection direct => direct,
+            MySqlLease lease => lease.Connection,
+            _ => connection.Inner is { } inner ? Of(inner) : null,
+        };
 
     // The wrap of the batch whose answers are being read, which watches every OK packet for an implicit commit.
     internal BatchWrap? Wrap { get; set; }

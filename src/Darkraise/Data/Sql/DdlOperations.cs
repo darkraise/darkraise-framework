@@ -10,9 +10,19 @@ internal abstract record DdlOperation;
 [Experimental("DRDATA001")]
 internal sealed record CreateSchemaOperation(string Schema) : DdlOperation;
 
-/// <summary>A column of a created table; <see cref="DefaultSql"/> is written verbatim.</summary>
+/// <summary>
+/// A column of a created table; <see cref="DefaultSql"/> is written verbatim, <see cref="Collation"/> after the type
+/// when set.
+/// </summary>
 [Experimental("DRDATA001")]
-internal sealed record DdlColumn(string Name, string StoreType, bool Nullable, bool Identity, string? DefaultSql);
+internal sealed record DdlColumn(
+    string Name,
+    string StoreType,
+    bool Nullable,
+    bool Identity,
+    string? DefaultSql,
+    string? Collation = null
+);
 
 /// <summary>A primary key named <see cref="Name"/> over <see cref="Columns"/>, in order.</summary>
 [Experimental("DRDATA001")]

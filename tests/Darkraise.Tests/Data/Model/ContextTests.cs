@@ -105,7 +105,7 @@ public sealed class ContextTests
         InvalidOperationException noProvider = Assert.Throws<InvalidOperationException>(() =>
             new NoProviderContext(new DbContextOptionsBuilder<NoProviderContext>().Options).GetModel()
         );
-        Assert.Contains("UsePostgres", noProvider.Message);
+        Assert.Contains("provider's Use method", noProvider.Message);
 
         string unrelated = Assert
             .Throws<InvalidOperationException>(() => new Mismatched(Options<Unrelated>()).GetModel())

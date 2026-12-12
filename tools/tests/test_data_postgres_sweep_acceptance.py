@@ -17,7 +17,12 @@ import unittest
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SERVERS = os.path.join(ROOT, "tools", "data", "servers.py")
 TEST_SH = os.path.join(ROOT, "tools", "test.sh")
-FILTER = "Reading_rows_allocates|a21_reading_rows"
+# The two PostgreSQL allocation tests by qualified name: a bare "Reading_rows_allocates" also selects the MySQL reader's
+# theory of the same name.
+FILTER = (
+    "FullyQualifiedName~Darkraise.Tests.Data.Drivers.Postgres.ReaderTests.Reading_rows_allocates"
+    "|FullyQualifiedName~Darkraise.Tests.Data.Drivers.DataPostgresDriverAcceptance.a21_reading_rows"
+)
 
 
 def run(command, seconds):

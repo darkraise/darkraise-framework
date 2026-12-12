@@ -258,6 +258,11 @@ public sealed class CodecTests
             0.0000000000000000000000000001m,
             await ReadOneAsync(columns, LengthEncoded(scale28), text, r => r.GetDecimal(0))
         );
+        // A DECIMAL(65,28) value at or above 7.93 has more digits than decimal holds at scale 28: its zeros are dropped.
+        string wide = "42.5" + new string('0', 27);
+        Assert.Equal(42.5m, await ReadOneAsync(columns, LengthEncoded(wide), text, r => r.GetDecimal(0)));
+        string largest = "-79228162514264337593543950335." + new string('0', 28);
+        Assert.Equal(decimal.MinValue, await ReadOneAsync(columns, LengthEncoded(largest), text, r => r.GetDecimal(0)));
 
         foreach (
             string refused in new[]
@@ -274,6 +279,35 @@ public sealed class CodecTests
             Assert.Contains("price", e.Message, StringComparison.Ordinal);
             Assert.Contains("DECIMAL", e.Message, StringComparison.Ordinal);
             Assert.DoesNotContain(refused, e.Message, StringComparison.Ordinal);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Decimals_round_like_csharp_only_while_the_provider_holds_the_connection(bool text)
+    {
+        byte[][] columns = [Column("price", ColumnTypes.NewDecimal)];
+        string third = "33." + new string('3', 28);
+        string quotient = "94966760.7787274453076923076923076923";
+        string nines = "9." + new string('9', 28);
+        Assert.Equal(100m / 3m, await ReadOneAsync(columns, LengthEncoded(third), text, r => r.GetDecimal(0), true));
+        Assert.Equal(
+            1234567890.123456789m / 13m,
+            await ReadOneAsync(columns, LengthEncoded(quotient), text, r => r.GetDecimal(0), true)
+        );
+        Assert.Equal(10m, await ReadOneAsync(columns, LengthEncoded(nines), text, r => r.GetDecimal(0), true));
+        Assert.Equal(1.5m, await ReadOneAsync(columns, LengthEncoded("1.5"), text, r => r.GetDecimal(0), true));
+        await Assert.ThrowsAsync<InvalidCastException>(() =>
+            ReadOneAsync(columns, LengthEncoded(third), text, r => r.GetDecimal(0))
+        );
+
+        // Rounding drops fractional digits only: a scale past 28 and an integer part past decimal's range still refuse.
+        foreach (string refused in new[] { "0." + new string('0', 28) + "1", "1" + new string('0', 29) })
+        {
+            await Assert.ThrowsAsync<InvalidCastException>(() =>
+                ReadOneAsync(columns, LengthEncoded(refused), text, r => r.GetDecimal(0), true)
+            );
         }
     }
 
@@ -315,6 +349,36 @@ public sealed class CodecTests
         byte[][] single = [Column("f", ColumnTypes.Float)];
         byte[] singleValue = text ? LengthEncoded("1234570") : BitConverter.GetBytes(1234567f);
         Assert.Equal(text ? 1234570d : 1234567d, await ReadOneAsync(single, singleValue, text, r => r.GetDouble(0)));
+    }
+
+    // Decision 12: an INT or BIGINT column reads as a Boolean, 0 false and any other value true, as MySqlConnector reads it.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Boolean_reads_every_integer(bool text)
+    {
+        byte[][] integer = [Column("i", ColumnTypes.Long)];
+        Assert.False(
+            await ReadOneAsync(integer, text ? LengthEncoded("0") : BitConverter.GetBytes(0), text, r => r.GetBoolean(0))
+        );
+        Assert.True(
+            await ReadOneAsync(integer, text ? LengthEncoded("2") : BitConverter.GetBytes(2), text, r => r.GetBoolean(0))
+        );
+        Assert.True(
+            await ReadOneAsync(integer, text ? LengthEncoded("-1") : BitConverter.GetBytes(-1), text, r => r.GetBoolean(0))
+        );
+
+        byte[][] big = [Column("b", ColumnTypes.LongLong)];
+        Assert.False(await ReadOneAsync(big, text ? LengthEncoded("0") : BitConverter.GetBytes(0L), text, r => r.GetBoolean(0)));
+        Assert.True(await ReadOneAsync(big, text ? LengthEncoded("2") : BitConverter.GetBytes(2L), text, r => r.GetBoolean(0)));
+
+        byte[][] wide = [Column("u", ColumnTypes.LongLong, flags: ColumnFlags.Unsigned)];
+        byte[] largest = text ? LengthEncoded("18446744073709551615") : BitConverter.GetBytes(ulong.MaxValue);
+        Assert.True(await ReadOneAsync(wide, largest, text, r => r.GetBoolean(0)));
+
+        byte[][] year = [Column("y", ColumnTypes.Year)];
+        byte[] yearValue = text ? LengthEncoded("2026") : UInt16(2026);
+        await Assert.ThrowsAsync<InvalidCastException>(() => ReadOneAsync(year, yearValue, text, r => r.GetBoolean(0)));
     }
 
     [Fact]
@@ -418,13 +482,20 @@ public sealed class CodecTests
     }
 
     // Reads one row of one column, its value given as the row's bytes, through the binary or the text protocol.
-    private static async Task<T> ReadOneAsync<T>(byte[][] columns, byte[] value, bool text, Func<RowReader, T> read)
+    private static async Task<T> ReadOneAsync<T>(
+        byte[][] columns,
+        byte[] value,
+        bool text,
+        Func<RowReader, T> read,
+        bool roundDecimals = false
+    )
     {
         byte[] row = text ? value : Join([0], new byte[(columns.Length + 9) / 8], value);
         byte[] script = Join(text ? [] : PrepareAnswer(columns), Header(columns), Packet(3, row), Packet(4, EndOfRows()));
         MySqlSourceOptions options = Options();
         options.ForceTextProtocolForTest = text;
         await using var connection = MySqlConnection.ForStream(new MySqlScriptedStream(script), options);
+        connection.RoundsDecimals = roundDecimals;
         await using RowReader reader = await connection.CreateCommand("SELECT v FROM t").ExecuteReaderAsync();
         Assert.True(await reader.ReadAsync());
         return read(reader);
