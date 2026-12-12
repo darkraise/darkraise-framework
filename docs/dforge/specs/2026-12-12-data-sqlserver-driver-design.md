@@ -198,8 +198,8 @@ ID` (default the machine name), application name from `Application Name` (defaul
 library name `Darkraise.Data`, language from `Current Language`, database from `Initial Catalog`. Feature extensions:
 `UTF8_SUPPORT` only; no session recovery, federated authentication, column encryption, data classification, JSON or
 vector support. The server must answer with `LOGINACK` naming the TDS version `LOGIN7` asked for (7.4, or 8.0 under
-`Strict`); the first server task records the pre-login answer and the `LOGINACK` bytes of a `Strict` login on both
-images. A server answering an older TDS version, or a product major version below 13 (SQL Server 2016), fails naming the version, before any query.
+`Strict`); the first server task records the pre-login answer and the `LOGINACK` bytes of a `Strict` login on
+SQL Server 2025 (the 2022 Linux image refuses TDS 8.0). A server answering an older TDS version, or a product major version below 13 (SQL Server 2016), fails naming the version, before any query.
 2022 (16) and 2025 (17) are tested; 2016 and 2019 are allowed and untested, and the README says so. A routing
 `ENVCHANGE` (type 20) fails naming routing (§2).
 
@@ -640,7 +640,7 @@ This list is written into the programme register's row 23 note in the same chang
 
 A1. [test, high] `SqlServerSource` built from an options object and from a SqlClient-style string naming the same server opens a connection to SQL Server 2022 and to SQL Server 2025 in CI, and `SELECT 1` returns 1 on each.
 A2. [test, neg, high] With no `Encrypt` given, connecting to a CI server whose certificate the trust store does not accept fails with `DatabaseConnectionException` whose message names `RemoteCertificateChainErrors`; with `Root Certificate` set to the CI CA it connects by `127.0.0.1`; with `Data Source=localhost`, which the certificate does not carry, it fails naming `RemoteCertificateNameMismatch`, and connects again with `HostNameInCertificate=127.0.0.1`; `TrustServerCertificate=true` connects without `Root Certificate`.
-A3. [test, high] `Encrypt=Strict` connects to both versions with the CI CA (TLS before pre-login, ALPN `tds/8.0`), and `Encrypt=Strict;TrustServerCertificate=true` throws `ArgumentException` before any I/O.
+A3. [test, high] `Encrypt=Strict` connects to SQL Server 2025 with the CI CA (TLS before pre-login, ALPN `tds/8.0`); against the SQL Server 2022 Linux image, which refuses TDS 8.0 (errorlog 17821, microsoft/mssql-docker#878), it fails with `DatabaseConnectionException` within `Connect Timeout`; and `Encrypt=Strict;TrustServerCertificate=true` throws `ArgumentException` before any I/O.
 A4. [test, neg, high] Over the scripted server: under `Encrypt=Optional` a server answering `ENCRYPT_OFF` receives the `LOGIN7` message inside TLS and later requests in plaintext; a server answering `ENCRYPT_NOT_SUP` makes the connection fail naming `Encrypt` under `Mandatory` and `Optional`, and so does a server answering `ENCRYPT_OFF` under `Mandatory`, the write hook showing no `LOGIN7` sent in each case; an encryption byte outside the four values fails with `DatabaseConnectionException` under every mode.
 A5. [test, high] `ServerCertificate` naming the server's certificate file connects without the CA; naming another certificate fails naming `ServerCertificate`.
 A6. [test, neg, high] No log line, exception message or `ToString` result produced while connecting, failing to connect, parsing a connection string, executing or failing a command contains the password, and none contains a parameter value unless `Log Parameters=true` or `Include Error Detail=true`.
@@ -717,7 +717,8 @@ ratio above 2x stops the plan for a ruling.
 
 The third risk is the images, checked first, with `servers.py up` on the dev host before any server test: each pinned
 `mssql` image starts with the copied certificate and key readable by the `mssql` user and the `mssql.conf` settings,
-accepts a `Strict` login and a `Mandatory` login validated against the test CA, and 2025 stays healthy under the
+accepts a `Strict` handshake (2025 only: the 2022 Linux image refuses TDS 8.0, a server limit ruled on 2026-12-12) and a
+`Mandatory` login validated against the test CA, and 2025 stays healthy under the
 2,560 MiB cap. A failure stops the plan for a ruling.
 
 ## Critic findings
