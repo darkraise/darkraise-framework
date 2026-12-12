@@ -108,6 +108,41 @@ internal sealed class Quantizer
             : QuantizeB(coeffs, qcoeffs, dqcoeffs, scan, count, logScale);
     }
 
+    // av1_quantize_lp_c: the non-RD search's 8-bit quantiser over Hadamard coefficients in the given scan; returns the
+    // end of block.
+    internal int QuantizeLp(ReadOnlySpan<short> coeffs, Span<short> qcoeffs, Span<short> dqcoeffs, ReadOnlySpan<short> scan)
+    {
+        int count = scan.Length;
+        qcoeffs[..count].Clear();
+        dqcoeffs[..count].Clear();
+        int eob = -1;
+        for (int i = 0; i < count; i++)
+        {
+            int rc = scan[i];
+            int k = rc != 0 ? 1 : 0;
+            int coeff = coeffs[rc];
+            int sign = coeff >> 31;
+            int magnitude = (coeff ^ sign) - sign;
+            int level = Math.Clamp(magnitude + _roundFp[k], short.MinValue, short.MaxValue);
+            level = (level * _quantFp[k]) >> 16;
+            qcoeffs[rc] = (short)((level ^ sign) - sign);
+            dqcoeffs[rc] = (short)(qcoeffs[rc] * _dequant[k]);
+            if (level != 0)
+                eob = i;
+        }
+
+        return eob + 1;
+    }
+
+    // av1_quantize_fp_c, which takes the int16 clamp of the lowbd helper at every depth: the non-RD search's
+    // high-bit-depth quantiser over Hadamard coefficients in the given scan; returns the end of block.
+    internal int QuantizeFpClamped(ReadOnlySpan<int> coeffs, Span<int> qcoeffs, Span<int> dqcoeffs, ReadOnlySpan<short> scan)
+    {
+        qcoeffs[..scan.Length].Clear();
+        dqcoeffs[..scan.Length].Clear();
+        return QuantizeFp(coeffs, qcoeffs, dqcoeffs, scan, scan.Length, 0, clamp: true);
+    }
+
     // av1_quantize_fp_no_qmatrix (lowbd) and highbd_quantize_fp_helper_c without a matrix: they differ only in the
     // lowbd clamp of the rounded magnitude to int16.
     private int QuantizeFp(
@@ -117,6 +152,16 @@ internal sealed class Quantizer
         ReadOnlySpan<short> scan,
         int count,
         int logScale
+    ) => QuantizeFp(coeffs, qcoeffs, dqcoeffs, scan, count, logScale, _lowbd);
+
+    private int QuantizeFp(
+        ReadOnlySpan<int> coeffs,
+        Span<int> qcoeffs,
+        Span<int> dqcoeffs,
+        ReadOnlySpan<short> scan,
+        int count,
+        int logScale,
+        bool clamp
     )
     {
         int eob = 0;
@@ -130,7 +175,7 @@ internal sealed class Quantizer
             if ((magnitude << (1 + logScale)) < _dequant[k])
                 continue;
             magnitude += RoundPowerOfTwo(_roundFp[k], logScale);
-            if (_lowbd)
+            if (clamp)
                 magnitude = Math.Clamp(magnitude, short.MinValue, short.MaxValue);
             int level = (int)((magnitude * _quantFp[k]) >> (16 - logScale));
             if (level == 0)

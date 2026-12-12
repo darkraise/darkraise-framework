@@ -1,4 +1,4 @@
-// Origin: https://aomedia.googlesource.com/aom/+/refs/tags/v3.14.1 aom_dsp/avg.c, aom_dsp/sse.c, aom_dsp/variance.c, av1/encoder/rdopt.c, av1/encoder/hybrid_fwd_txfm.c
+// Origin: https://aomedia.googlesource.com/aom/+/refs/tags/v3.14.1 aom_dsp/avg.c, aom_dsp/fwd_txfm.c, aom_dsp/sad.c, aom_dsp/sse.c, aom_dsp/variance.c, av1/encoder/rdopt.c, av1/encoder/hybrid_fwd_txfm.c
 // Version: libaom 3.14.1, ported to C#.
 // Licence: BSD 2-Clause with the Alliance for Open Media Patent License 1.0 (THIRD-PARTY-NOTICES.md).
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
@@ -139,6 +139,82 @@ internal static class Distortion
             coeff[idx + 128] = (short)(b0 - b2);
             coeff[idx + 192] = (short)(b1 - b3);
         }
+    }
+
+    // aom_sad<w>x<h> and aom_highbd_sad<w>x<h>.
+    internal static uint Sad(ReadOnlySpan<ushort> a, int aStride, ReadOnlySpan<ushort> b, int bStride, int width, int height)
+    {
+        uint sad = 0;
+        for (int y = 0; y < height; y++)
+        {
+            for (int x = 0; x < width; x++)
+                sad += (uint)Math.Abs(a[y * aStride + x] - b[y * bStride + x]);
+        }
+
+        return sad;
+    }
+
+    // aom_fdct4x4_lp (lowPrecision, 16-bit intermediates and output) and aom_fdct4x4 (tran_low_t), whose output is
+    // row by row.
+    internal static void Fdct4x4(ReadOnlySpan<short> input, int stride, Span<int> output, bool lowPrecision)
+    {
+        const int Cospi8 = 15137;
+        const int Cospi16 = 11585;
+        const int Cospi24 = 6270;
+        Span<int> intermediate = stackalloc int[16];
+        Span<long> inHigh = stackalloc long[4];
+        Span<long> step = stackalloc long[4];
+        Span<int> temp = stackalloc int[4];
+        for (int pass = 0; pass < 2; pass++)
+        {
+            for (int i = 0; i < 4; i++)
+            {
+                if (pass == 0)
+                {
+                    for (int k = 0; k < 4; k++)
+                        inHigh[k] = input[k * stride + i] * 16;
+                    if (i == 0 && inHigh[0] != 0)
+                        inHigh[0]++;
+                }
+                else
+                {
+                    for (int k = 0; k < 4; k++)
+                        inHigh[k] = intermediate[k * 4 + i];
+                }
+
+                step[0] = inHigh[0] + inHigh[3];
+                step[1] = inHigh[1] + inHigh[2];
+                step[2] = inHigh[1] - inHigh[2];
+                step[3] = inHigh[0] - inHigh[3];
+                temp[0] = Narrow(FdctRoundShift((step[0] + step[1]) * Cospi16), lowPrecision);
+                temp[2] = Narrow(FdctRoundShift((step[0] - step[1]) * Cospi16), lowPrecision);
+                temp[1] = Narrow(FdctRoundShift(step[2] * Cospi24 + step[3] * Cospi8), lowPrecision);
+                temp[3] = Narrow(FdctRoundShift(-step[2] * Cospi8 + step[3] * Cospi24), lowPrecision);
+                for (int k = 0; k < 4; k++)
+                {
+                    if (pass == 0)
+                        intermediate[i * 4 + k] = temp[k];
+                    else
+                        output[k * 4 + i] = temp[k];
+                }
+            }
+        }
+
+        for (int i = 0; i < 16; i++)
+            output[i] = Narrow((output[i] + 1) >> 2, lowPrecision);
+    }
+
+    // av1_block_error_lp.
+    internal static long BlockErrorLp(ReadOnlySpan<short> coeff, ReadOnlySpan<short> dqcoeff)
+    {
+        long error = 0;
+        for (int i = 0; i < coeff.Length; i++)
+        {
+            int diff = coeff[i] - dqcoeff[i];
+            error += diff * diff;
+        }
+
+        return error;
     }
 
     // aom_satd.
@@ -351,4 +427,9 @@ internal static class Distortion
             coeff[idx + 3 * quarter] = b1 - b3;
         }
     }
+
+    // fdct_round_shift: DCT_CONST_BITS 14.
+    private static long FdctRoundShift(long value) => (value + (1 << 13)) >> 14;
+
+    private static int Narrow(long value, bool toInt16) => toInt16 ? (short)value : (int)value;
 }

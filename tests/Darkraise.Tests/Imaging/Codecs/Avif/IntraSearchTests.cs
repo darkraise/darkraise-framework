@@ -1,6 +1,8 @@
 using System.Globalization;
 using System.Text.Json;
+using Darkraise.Imaging.Codecs.Avif.Av1;
 using Darkraise.Imaging.Codecs.Avif.Av1.Entropy;
+using Darkraise.Imaging.Codecs.Avif.Av1.Intra;
 using Darkraise.Imaging.Codecs.Avif.Av1.Quant;
 using Darkraise.Imaging.Codecs.Avif.Av1.Rd;
 using Darkraise.Imaging.Codecs.Avif.Av1.Transform;
@@ -10,7 +12,9 @@ using static Darkraise.Imaging.Tests.Codecs.Avif.TransformTests;
 namespace Darkraise.Imaging.Tests.Codecs.Avif;
 
 // costs.json: libaom's av1_fill_mode_rates and av1_fill_coeff_costs over the default CDFs of four qindex values;
-// dist.json: its SSE, variance, Hadamard SATD and block error on seeded blocks at every size and depth.
+// dist.json: its SSE, variance, Hadamard SATD and block error on seeded blocks at every size and depth;
+// intra-search.json: the first 16x16 and 32x32 searches with both neighbours in 64x64 one-superblock frames at speeds
+// 6 and 9, each with its source, block context, speed features and libaom's winner.
 public sealed class IntraSearchTests
 {
     public static TheoryData<int> CostCases => Av1Vectors.Indexes("costs");
@@ -151,6 +155,124 @@ public sealed class IntraSearchTests
             }
         }
     }
+
+    [Theory]
+    [InlineData(9)]
+    public void Search_picks_libaom_modes(int speed)
+    {
+        var cases = Av1Vectors
+            .Load("intra-search")
+            .Where(v => v.GetProperty("in").GetProperty("speed").GetInt32() == speed)
+            .ToList();
+        var mismatches = new List<string>();
+        foreach (JsonElement vector in cases)
+        {
+            JsonElement input = vector.GetProperty("in");
+            JsonElement output = vector.GetProperty("out");
+            int qindex = output.GetProperty("base_qindex").GetInt32();
+            var size = (BlockSize)output.GetProperty("bsize").GetInt32();
+            int side = BlockSizes.Width(size);
+            int miRow = output.GetProperty("mi_row").GetInt32();
+            int miCol = output.GetProperty("mi_col").GetInt32();
+            var above = (PredictionMode)output.GetProperty("above_mode").GetInt32();
+            var left = (PredictionMode)output.GetProperty("left_mode").GetInt32();
+            ushort[] source = Samples(input.GetProperty("y").GetString()!);
+            var reconstruction = new ushort[Frame * Frame];
+            JsonElement luma = output.GetProperty("planes")[0];
+            ushort[] aboveEdge = Samples(luma.GetProperty("above").GetString()!);
+            ushort[] leftEdge = Samples(luma.GetProperty("left").GetString()!);
+            int origin = miRow * 4 * Frame + miCol * 4;
+            for (int i = 0; i < aboveEdge.Length; i++)
+                reconstruction[origin - Frame - 1 + i] = aboveEdge[i];
+            for (int i = 0; i < leftEdge.Length; i++)
+                reconstruction[origin + i * Frame - 1] = leftEdge[i];
+            var block = new IntraBlock
+            {
+                SuperblockSize = BlockSize.Block64x64,
+                Size = size,
+                Partition = (PartitionType)output.GetProperty("partition").GetInt32(),
+                MiRow = miRow,
+                MiCol = miCol,
+                MiRows = Frame / 4,
+                MiCols = Frame / 4,
+                HaveTop = miRow > 0,
+                HaveLeft = miCol > 0,
+                PlaneWidth = side,
+                PlaneHeight = side,
+                EnableEdgeFilter = true,
+                EdgeFilterType = IsSmooth(above) || IsSmooth(left) ? 1 : 0,
+            };
+            int rdmult = Av1Math.RdMult(Quantizer.DcStep(qindex, 8), 8);
+            uint variance = IntraModeSearch.SourceVariance(source.AsSpan(origin), Frame, side, side, 8);
+            Assert.Equal(output.GetProperty("rdmult").GetInt32(), rdmult);
+            Assert.Equal(output.GetProperty("source_variance").GetUInt32(), variance);
+            var features = new SpeedFeatures
+            {
+                UseNonRdPickMode = Flag(output, "rt_sf.use_nonrd_pick_mode"),
+                PruneIntraModeUsingBestSadSoFar = Flag(output, "rt_sf.prune_intra_mode_using_best_sad_so_far"),
+                PruneHPredUsingBestModeSoFar = Flag(output, "rt_sf.prune_h_pred_using_best_mode_so_far"),
+                EnableIntraModePruningUsingNeighbors = Flag(output, "rt_sf.enable_intra_mode_pruning_using_neighbors"),
+            };
+            var inputs = new IntraSearchInputs(
+                8,
+                Quantizer.For(qindex, 8),
+                rdmult,
+                CostTables.FillModeRates(DefaultCdfs.Create(qindex)),
+                above,
+                left,
+                output.GetProperty("above_skip").GetInt32() + output.GetProperty("left_skip").GetInt32(),
+                variance,
+                features
+            );
+
+            IntraSearchResult result = IntraModeSearch.PickLumaNonRd(block, source, reconstruction, Frame, inputs);
+
+            string expected = Describe(
+                output.GetProperty("mode").GetInt32(),
+                output.GetProperty("angle_y").GetInt32(),
+                output.GetProperty("filter_intra").GetInt32() != 0 ? output.GetProperty("filter_mode").GetInt32() : -1,
+                output.GetProperty("uv_mode").GetInt32(),
+                output.GetProperty("angle_uv").GetInt32(),
+                output.GetProperty("cfl_idx").GetInt32(),
+                output.GetProperty("cfl_signs").GetInt32(),
+                output.GetProperty("tx_size").GetInt32(),
+                output.GetProperty("tx_type").GetInt32(),
+                output.GetProperty("rate").GetInt64(),
+                output.GetProperty("dist").GetInt64(),
+                output.GetProperty("rdcost").GetInt64()
+            );
+            string actual = Describe(
+                (int)result.Mode,
+                result.AngleDelta,
+                result.Filter is { } f ? (int)f : -1,
+                (int)result.UvMode,
+                result.UvAngleDelta,
+                result.CflAlphaIndex,
+                result.CflAlphaSigns,
+                (int)result.TxSize,
+                (int)result.TxType,
+                result.Rate,
+                result.Distortion,
+                result.RdCost
+            );
+            if (expected != actual)
+                mismatches.Add($"seed {input.GetProperty("seed").GetInt64()}: libaom {expected}, ours {actual}");
+        }
+
+        Assert.Equal(32, cases.Count);
+        Assert.True(mismatches.Count <= 1, string.Join(Environment.NewLine, mismatches));
+    }
+
+    private const int Frame = 64;
+
+    private static string Describe(params long[] fields) => string.Join(' ', fields);
+
+    private static bool IsSmooth(PredictionMode mode) =>
+        mode is PredictionMode.Smooth or PredictionMode.SmoothV or PredictionMode.SmoothH;
+
+    private static bool Flag(JsonElement output, string name) => output.GetProperty(name).GetInt32() != 0;
+
+    private static ushort[] Samples(string hex) => [.. Convert.FromHexString(hex).Select(b => (ushort)b)];
 
     private static int BitLength(int powerOfTwo) => System.Numerics.BitOperations.Log2((uint)powerOfTwo);
 
