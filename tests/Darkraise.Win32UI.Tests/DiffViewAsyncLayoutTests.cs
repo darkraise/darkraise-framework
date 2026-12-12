@@ -346,6 +346,10 @@ public sealed class DiffViewAsyncLayoutTests
             mode == DiffViewMode.Unified
                 ? [(null, null), (context, null), (old, null), (gone, null), (marker, null), (added, null)]
                 : [(null, null), (context, context), (old, added), (gone, null), (marker, null)];
-        Assert.Equal(expected, layout.Rows.Select(row => (row.Left, row.Right)));
+        static DiffCell? WithCells(DiffCell? cell) => cell is null ? null : cell with { Cells = cell.Text.Length };
+        Assert.Equal(
+            expected.Select(row => (WithCells(row.Item1), WithCells(row.Item2))),
+            layout.Rows.Select(row => (row.Left, row.Right))
+        );
     }
 }

@@ -53,14 +53,24 @@ internal readonly record struct DiffSpan(int Start, int Length)
     public bool IsEmpty => Length == 0;
 }
 
-// Line is the cell's index in its hunk's Lines: the index a DiffLineRef names.
+// A place in a long line: the character a rune starts at and the display cell it starts in.
+internal readonly record struct DiffCellStop(int Character, int Cell);
+
+// The part of a long line to draw, and where it starts relative to the text column's left edge.
+internal readonly record struct DiffTextWindow(int Start, int End, double X);
+
+// Line is the cell's index in its hunk's Lines: the index a DiffLineRef names. Cells is the text's display cells. A text
+// over LongLineCells has CellStops, the first rune at or after every CellStopInterval-th display cell, so a view finds a
+// scrolled position without walking the line.
 internal sealed record DiffCell(
     DiffLineKind Kind,
     int? OldNumber,
     int? NewNumber,
     string Text,
     DiffSpan Highlight,
-    int Line = -1
+    int Line = -1,
+    int Cells = 0,
+    DiffCellStop[]? CellStops = null
 );
 
 // Unified rows are HunkHeader or Line (the cell in Left). Side-by-side rows are HunkHeader or Pair: the old side in
@@ -68,25 +78,30 @@ internal sealed record DiffCell(
 internal sealed record DiffRow(DiffRowKind Kind, int HunkIndex, string Header, DiffCell? Left, DiffCell? Right);
 
 // MaxTextLength is the longest line in characters; WidestText is the line that takes the most display cells, the
-// one a view measures to find how far the text can scroll.
-internal sealed record DiffLayoutResult(IReadOnlyList<DiffRow> Rows, int NumberDigits, int MaxTextLength, string WidestText = "");
+// one a view measures to find how far the text can scroll, and WidestCells is how many it takes.
+internal sealed record DiffLayoutResult(
+    IReadOnlyList<DiffRow> Rows,
+    int NumberDigits,
+    int MaxTextLength,
+    string WidestText = "",
+    int WidestCells = 0
+);
 
 // Tracks the longest and the widest line while a layout is built.
 internal sealed class DiffTextExtent
 {
-    private int _widestCells;
+    public int WidestCells { get; private set; }
 
     public int MaxLength { get; private set; }
 
     public string WidestText { get; private set; } = "";
 
-    public void Add(string text)
+    public void Add(string text, int cells)
     {
         MaxLength = Math.Max(MaxLength, text.Length);
-        var cells = DiffLayout.DisplayCells(text);
-        if (cells <= _widestCells)
+        if (cells <= WidestCells)
             return;
-        _widestCells = cells;
+        WidestCells = cells;
         WidestText = text;
     }
 }
@@ -114,6 +129,11 @@ internal static class DiffLayout
     public const float TextPadding = 4f;
     public const float ActionPadding = 8f;
     public const float ActionGap = 4f;
+
+    // A line of more cells is drawn in a window around the visible part, with this many cells to spare on its left.
+    public const int LongLineCells = 1000;
+    public const int CellStopInterval = 256;
+    public const int WindowMarginCells = 64;
 
     public static DiffPlaceholder PlaceholderFor(FileDiff? diff) =>
         diff switch
@@ -146,7 +166,7 @@ internal static class DiffLayout
         {
             var hunk = diff.Hunks[hunkIndex];
             maxNumber = Math.Max(maxNumber, Math.Max(hunk.OldStart + hunk.OldCount, hunk.NewStart + hunk.NewCount));
-            extent.Add(hunk.Header);
+            extent.Add(hunk.Header, DisplayCells(hunk.Header));
             rows.Add(new DiffRow(DiffRowKind.HunkHeader, hunkIndex, hunk.Header, null, null));
 
             var deleted = new List<ChangedLine>();
@@ -174,7 +194,7 @@ internal static class DiffLayout
                     default:
                         Flush(rows, hunkIndex, mode, deleted, added, extent);
                         var cell = Cell(line, lineIndex, RowText(line), DiffSpan.None);
-                        extent.Add(cell.Text);
+                        extent.Add(cell.Text, cell.Cells);
                         rows.Add(
                             mode == DiffViewMode.Unified
                                 ? new DiffRow(DiffRowKind.Line, hunkIndex, "", cell, null)
@@ -189,7 +209,7 @@ internal static class DiffLayout
         }
 
         var digits = Math.Max(3, maxNumber.ToString(CultureInfo.InvariantCulture).Length);
-        return new DiffLayoutResult(rows, digits, extent.MaxLength, extent.WidestText);
+        return new DiffLayoutResult(rows, digits, extent.MaxLength, extent.WidestText, extent.WidestCells);
     }
 
     // A change block is a run of deleted lines and the added lines that replace them. Pairing the n-th deleted line
@@ -216,7 +236,7 @@ internal static class DiffLayout
         var oldCells = Cells(deleted, oldSpans);
         var newCells = Cells(added, newSpans);
         foreach (var cell in oldCells.Concat(newCells))
-            extent.Add(cell.Text);
+            extent.Add(cell.Text, cell.Cells);
 
         if (mode == DiffViewMode.Unified)
         {
@@ -261,10 +281,122 @@ internal static class DiffLayout
         : line.Text.StartsWith('\\') ? line.Text
         : "\\ " + line.Text;
 
-    private static DiffCell Cell(DiffLine line, int index, string text, DiffSpan highlight) =>
-        line.Kind == DiffLineKind.NoNewlineMarker
-            ? new DiffCell(line.Kind, null, null, text, DiffSpan.None, index)
-            : new DiffCell(line.Kind, line.OldLine, line.NewLine, text, highlight, index);
+    private static DiffCell Cell(DiffLine line, int index, string text, DiffSpan highlight)
+    {
+        var cells = DisplayCells(text);
+        var stops = cells > LongLineCells ? CellStops(text, cells) : null;
+        return line.Kind == DiffLineKind.NoNewlineMarker
+            ? new DiffCell(line.Kind, null, null, text, DiffSpan.None, index, cells, stops)
+            : new DiffCell(line.Kind, line.OldLine, line.NewLine, text, highlight, index, cells, stops);
+    }
+
+    // A wide rune can straddle an interval's cell, so a stop carries the cell its rune really starts in.
+    private static DiffCellStop[] CellStops(string text, int cells)
+    {
+        var stops = new List<DiffCellStop>(cells / CellStopInterval + 1);
+        var character = 0;
+        var cell = 0;
+        foreach (var rune in text.EnumerateRunes())
+        {
+            if (cell >= stops.Count * CellStopInterval)
+                stops.Add(new DiffCellStop(character, cell));
+            character += rune.Utf16SequenceLength;
+            cell += RuneCells(rune);
+        }
+        return [.. stops];
+    }
+
+    // The part of a long cell to draw when its text is scrolled by horizontal pixels in a column visible pixels wide. It
+    // starts WindowMarginCells left of the first visible cell and is extended until its measured width covers the column,
+    // because glyphs need not be as wide as their cells say. Neither end splits a surrogate pair or parts a combining mark
+    // from its base. Text whose marks outnumber its characters may stop short of the column's right edge, so that no paint
+    // shapes more than twice the column.
+    public static DiffTextWindow TextWindow(
+        DiffCell cell,
+        int horizontal,
+        float charWidth,
+        float visible,
+        Func<string, float> measureText
+    )
+    {
+        var text = cell.Text;
+        var target = Math.Max(0, (int)(horizontal / (double)charWidth) - WindowMarginCells);
+        if (cell.CellStops is not { Length: > 0 } stops || target >= cell.Cells)
+            return default;
+
+        var stop = Math.Min(target / CellStopInterval, stops.Length - 1);
+        if (stops[stop].Cell > target)
+            stop--;
+        var (start, startCell) = stops[stop];
+        while (true)
+        {
+            Rune.DecodeFromUtf16(text.AsSpan(start), out var rune, out var length);
+            var cells = RuneCells(rune);
+            if (startCell + cells > target)
+                break;
+            start += length;
+            startCell += cells;
+        }
+        var based = BeforeMarks(text, start);
+        startCell -= DisplayCells(text.AsSpan(based, start - based));
+        start = based;
+
+        var x = startCell * (double)charWidth - horizontal;
+        var needed = visible - x;
+        var limit = Math.Min(text.Length, start + 2 * ((int)(visible / charWidth) + WindowMarginCells * 2));
+        var end = start;
+        var reached = start;
+        var width = 0.0;
+        while (width < needed)
+        {
+            var next = Advance(text, reached, (int)((needed - width) / charWidth) + 1, limit);
+            if (next == reached)
+                break;
+            reached = next;
+            end = BeforeMarks(text, reached);
+            if (end <= start)
+                end = reached;
+            width = measureText(text[start..end]);
+        }
+        return new DiffTextWindow(start, end, x);
+    }
+
+    private static int Advance(string text, int index, int cells, int limit)
+    {
+        while (cells > 0 && index < limit)
+        {
+            Rune.DecodeFromUtf16(text.AsSpan(index), out var rune, out var length);
+            if (index + length > limit)
+                break;
+            index += length;
+            cells -= RuneCells(rune);
+        }
+        return index;
+    }
+
+    // The start of the rune that the combining marks at index belong to, or index when none stand there. A run of marks
+    // longer than CellStopInterval is text nobody reads: it is cut where it is.
+    private static int BeforeMarks(string text, int index)
+    {
+        var start = index;
+        for (var step = 0; step <= CellStopInterval; step++)
+        {
+            if (start == 0 || start == text.Length)
+                return start;
+            Rune.DecodeFromUtf16(text.AsSpan(start), out var rune, out _);
+            if (!IsCombiningMark(rune))
+                return start;
+            Rune.DecodeLastFromUtf16(text.AsSpan(0, start), out _, out var length);
+            start -= length;
+        }
+        return index;
+    }
+
+    private static bool IsCombiningMark(Rune rune) =>
+        Rune.GetUnicodeCategory(rune)
+            is UnicodeCategory.NonSpacingMark
+                or UnicodeCategory.SpacingCombiningMark
+                or UnicodeCategory.EnclosingMark;
 
     // The added and deleted lines a row shows, as the references a partial patch is built from. Context lines, hunk
     // headers and "no newline" markers select nothing.
@@ -320,15 +452,17 @@ internal static class DiffLayout
         return builder.ToString();
     }
 
-    // Full-width characters take two cells. Only used to pick the line a view measures, so a rough East Asian Width
-    // table is enough: the measured width of that line is what decides how far the text scrolls.
-    public static int DisplayCells(string text)
+    // Full-width characters take two cells, from a rough East Asian Width table. They pick the line a view measures to
+    // find how far the text scrolls, and place the text of lines too long to measure.
+    public static int DisplayCells(ReadOnlySpan<char> text)
     {
         var cells = 0;
         foreach (var rune in text.EnumerateRunes())
-            cells += IsFullWidth(rune.Value) ? 2 : 1;
+            cells += RuneCells(rune);
         return cells;
     }
+
+    private static int RuneCells(Rune rune) => IsFullWidth(rune.Value) ? 2 : 1;
 
     private static bool IsFullWidth(int codePoint) =>
         codePoint >= 0x1100

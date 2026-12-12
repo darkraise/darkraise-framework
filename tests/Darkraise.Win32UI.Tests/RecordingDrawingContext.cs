@@ -128,6 +128,9 @@ internal sealed class RecordingDrawingContext : IDrawingContext
     /// </summary>
     public List<IReadOnlyList<(float X, float Y)>> PathPoints { get; } = [];
     public List<RecordedText> Texts { get; } = [];
+
+    /// <summary>Every string passed to MeasureText, in call order.</summary>
+    public List<string> MeasuredTexts { get; } = [];
     public List<DashStyle> Dashes { get; } = [];
     public List<RecordedShadow> Shadows { get; } = [];
     public List<RecordedImage> Images { get; } = [];
@@ -347,7 +350,11 @@ internal sealed class RecordingDrawingContext : IDrawingContext
         int fontStyle,
         float maxWidth = 10000f,
         bool wordWrap = false
-    ) => (text.Length * fontSize * 0.6f, fontSize);
+    )
+    {
+        MeasuredTexts.Add(text);
+        return (text.Length * fontSize * 0.6f, fontSize);
+    }
 
     public IPathBuilder CreatePath() => new RecordingPath();
 

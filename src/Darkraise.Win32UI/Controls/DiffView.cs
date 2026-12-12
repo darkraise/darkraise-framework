@@ -63,7 +63,7 @@ public sealed class DiffView : Control
     private float _charWidth = 7f;
     private DiffLayoutResult? _measuredLayout;
     private float _measuredFontSize;
-    private float _measuredWidth;
+    private double _measuredWidth;
     private (float X, float Y, float Width, float Height)? _tooLargeButton;
     private DiffTooLargeAction _tooLargeAction;
     private string _tooLargeText = "This diff is too large to show.";
@@ -588,28 +588,28 @@ public sealed class DiffView : Control
         var state = ctx.SaveState();
         ctx.SetClip(textLeft, top, right - textLeft, _rowHeight);
         var x = textLeft - _horizontal;
-        if (!cell.Highlight.IsEmpty)
+        var text = cell.Text;
+        var span = cell.Highlight;
+        if (cell.CellStops is not null)
+        {
+            var window = DiffLayout.TextWindow(cell, _horizontal, _charWidth, right - textLeft, value =>
+                TextWidth(ctx, value, fontSize)
+            );
+            x = (float)(textLeft + window.X);
+            text = text[window.Start..window.End];
+            var from = Math.Max(span.Start, window.Start);
+            var to = Math.Min(span.Start + span.Length, window.End);
+            span = from < to ? new DiffSpan(from - window.Start, to - from) : DiffSpan.None;
+        }
+        if (!span.IsEmpty)
         {
             var word = cell.Kind == DiffLineKind.Added ? colors.AddedWord : colors.DeletedWord;
-            var span = cell.Highlight;
-            var start = TextWidth(ctx, cell.Text[..span.Start], fontSize);
-            var length = TextWidth(ctx, cell.Text.Substring(span.Start, span.Length), fontSize);
+            var start = TextWidth(ctx, text[..span.Start], fontSize);
+            var length = TextWidth(ctx, text.Substring(span.Start, span.Length), fontSize);
             ctx.FillRectangle(x + start, top, length, _rowHeight, word);
         }
         var color = cell.Kind == DiffLineKind.NoNewlineMarker ? tokens.ForegroundMuted : tokens.Foreground;
-        ctx.DrawText(
-            cell.Text,
-            ThemeTokens.FontFamilyMono,
-            fontSize,
-            0,
-            color,
-            x,
-            top,
-            right - x,
-            _rowHeight,
-            hAlign: 0,
-            vAlign: 1
-        );
+        ctx.DrawText(text, ThemeTokens.FontFamilyMono, fontSize, 0, color, x, top, right - x, _rowHeight, hAlign: 0, vAlign: 1);
         ctx.RestoreState(state);
     }
 
@@ -1125,19 +1125,22 @@ public sealed class DiffView : Control
         var columns = DiffLayout.Columns(_layout.NumberDigits, _charWidth, RowWidth);
         var textStart = columns.Gutter * (_mode == DiffViewMode.Unified ? 2f : 1f) + columns.Marker + DiffLayout.TextPadding;
         var visible = (_mode == DiffViewMode.Unified ? RowWidth : columns.Half) - textStart;
-        var extent = ReferenceEquals(_measuredLayout, _layout) ? _measuredWidth : _layout.MaxTextLength * _charWidth;
-        return Math.Max(0, (int)MathF.Ceiling(extent - visible));
+        var extent = ReferenceEquals(_measuredLayout, _layout) ? _measuredWidth : _layout.MaxTextLength * (double)_charWidth;
+        return (int)Math.Clamp(Math.Ceiling(extent - visible), 0, int.MaxValue);
     }
 
     // Wide glyphs make a line longer than its character count says, so the scroll range comes from the measured
-    // width of the widest line, once per layout and font size.
+    // width of the widest line, once per layout and font size. A long line is not shaped whole for it: its cells say.
     private void MeasureWidestLine(IDrawingContext ctx, float fontSize)
     {
         if (ReferenceEquals(_measuredLayout, _layout) && _measuredFontSize == fontSize)
             return;
         _measuredLayout = _layout;
         _measuredFontSize = fontSize;
-        _measuredWidth = TextWidth(ctx, _layout.WidestText, fontSize);
+        _measuredWidth =
+            _layout.WidestCells > DiffLayout.LongLineCells
+                ? _layout.WidestCells * (double)_charWidth
+                : TextWidth(ctx, _layout.WidestText, fontSize);
     }
 
     private static float TextWidth(IDrawingContext ctx, string text, float fontSize) =>
