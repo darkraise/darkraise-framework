@@ -117,4 +117,48 @@ internal sealed class SpeedFeatures
 
     // intra_sf.cfl_search_range: CFL_MAGS_SIZE (33) at speed 0.
     internal int CflSearchRange { get; init; } = 33;
+
+    // set_allintra_speed_features_framesize_independent's search fields for speed 6 or 9 (the encoder codes no other
+    // speed): the all-intra base, then each level's changes up to the speed.
+    internal static SpeedFeatures ForAllIntra(int speed)
+    {
+        if (speed is not (6 or 9))
+            throw new NotSupportedException($"Speed {speed} is not ported.");
+        return new SpeedFeatures
+        {
+            IntraPruningWithHog = 4,
+            ChromaIntraPruningWithHog = 0,
+            DisableSmoothIntra = true,
+            PruneFilterIntraLevel = 2,
+            PruneSmoothIntraModeForChroma = true,
+            PruneChromaModesUsingLumaWinner = true,
+            CflSearchRange = 1,
+            TopIntraModelCountAllowed = 2,
+            AdaptTopModelRdCountUsingNeighbors = true,
+            PruneLumaOddDeltaAnglesInIntra = true,
+            IntraTxSizeSearchInitDepthSqr = 1,
+            IntraTxSizeSearchInitDepthRect = 1,
+            AdaptiveTxbSearchLevel = 2,
+            PruneIntraTxDepthsUsingNn = true,
+            UseRdBasedBreakoutForIntraTxSearch = true,
+            UseChromaTrellisRdMult = true,
+            FastIntraTxTypeSearch = 2,
+            UseReducedIntraTxset = 1,
+            SkipTxSearch = true,
+            TxDomainDistLevel = 3,
+            TxDomainDistThresLevel = 3,
+            OptimizeCoefficients = 3,
+            PerformCoeffOpt = 6,
+            EnableWinnerModeForCoeffOpt = true,
+            EnableWinnerModeForTxSizeSrch = true,
+            EnableWinnerModeForUseTxDomainDist = true,
+            MultiWinnerModeType = 0,
+            DcBlkPredLevel = 1,
+            PruneWinnerModeEvalLevel = 1,
+            UseNonRdPickMode = speed >= 8,
+            PruneHPredUsingBestModeSoFar = speed >= 9,
+            EnableIntraModePruningUsingNeighbors = speed >= 9,
+            PruneIntraModeUsingBestSadSoFar = speed >= 9,
+        };
+    }
 }
