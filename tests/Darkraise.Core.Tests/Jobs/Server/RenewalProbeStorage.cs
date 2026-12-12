@@ -4,6 +4,7 @@ using Darkraise.Jobs.Storage;
 namespace Darkraise.Tests.Jobs.Server;
 
 // Forwards every member, the claim methods included, and signals when a renewal or an update has returned.
+// Calls counts every forwarded call; OnGet runs before each GetJobAsync reaches the inner store.
 internal sealed class RenewalProbeStorage(IJobStorage inner) : IJobStorage
 {
     private readonly object _gate = new();
