@@ -572,6 +572,7 @@ public static class BehaviourSuite
         Test(Behaviour.SqlServer.Scripts.Sqlserver_scripts_all_or_nothing, "sqlserver"),
         Test(Behaviour.SqlServer.Scripts.Sqlserver_scripts_scopes, "sqlserver"),
         Test(Behaviour.SqlServer.Scripts.Sqlserver_scripts_parameter_limit, "sqlserver"),
+        Test(Behaviour.SqlServer.Readme.Sqlserver_readme_driver_sample, "sqlserver"),
         Test(Behaviour.SqlServer.Cancelling.Sqlserver_cancelling_waitfor, "sqlserver"),
         Test(Behaviour.SqlServer.Cancelling.Sqlserver_cancelling_batch_timeout, "sqlserver"),
         Test(Behaviour.SqlServer.Pooling.Sqlserver_pooling_session_restored, "sqlserver"),
