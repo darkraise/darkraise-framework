@@ -490,8 +490,10 @@ def _prepare_sqlserver(project, service_id, version, certificates):
     _create(project, service_id)
     staged = _stage(certificates, "etc-darkraise-sqlserver", ("server.crt", "server.key"))
     os.chmod(os.path.join(staged, "server.key"), 0o644)
-    _copy(project, service_id, staged + "/.", "/etc/darkraise")
-    os.chmod(os.path.join(staged, "server.key"), 0o600)
+    try:
+        _copy(project, service_id, staged + "/.", "/etc/darkraise")
+    finally:
+        os.chmod(os.path.join(staged, "server.key"), 0o600)
     conf = os.path.join(certificates, f"mssql-{version}.conf")
     with open(conf, "w", encoding="utf-8") as f:
         f.write(mssql_conf(version))
