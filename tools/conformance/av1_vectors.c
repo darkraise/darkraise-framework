@@ -91,6 +91,16 @@
  *                   8 bits aom_hadamard_lp_8x8/16x16 ("lp_fnv" int16, "lp_satd"); "op" "block-error" (count
  *                   coefficients next(2 range + 1) - range, each dequantised value the coefficient plus next(129) - 64)
  *                   -> av1_block_error (8) or av1_highbd_block_error with ssz
+ *   intra-search    seeded 8-bit 4:2:0 64x64 frames (one superblock, so the default CDFs' costs hold; each plane four
+ *                   quadrants of intra_search_plane's patterns) at speeds 6 and 9, encoded with deltaq-mode=0, seeds drawn
+ *                   until each speed has 16 cases of side 16 and 16 of side 32: "in" {"seed", "speed", "side", "cq", "y",
+ *                   "u", "v" the planes in hex}; "out", from the first intra block search of side x side with an above
+ *                   and a left neighbour (the hook avif_build.py adds to av1_rd_pick_intra_mode_sb and
+ *                   av1_nonrd_pick_intra_mode): the chosen modes, angle deltas, filter intra, CfL signs and index, tx
+ *                   size and first tx type, rate, distortion, rdcost, rdmult, source variance, the speed features
+ *                   searched, and what the search reads around the block (position, partition, the neighbours' modes,
+ *                   skip flags and tx sizes, the tx size contexts, and per plane the entropy contexts and the
+ *                   reconstruction above and to the left)
  *
  * Every encoder is all-intra, one thread, end usage Q, tune=psnr, palette and intra block copy off, as
  * avif_reference drives libaom through libavif. av1_vectors_compressor is the accessor avif_build.py adds to
@@ -323,6 +333,10 @@ static void fail_codec(aom_codec_ctx_t * codec, const char * what)
     exit(1);
 }
 
+/* intra-search's own 8-bit source planes (row-major at the plane width) and its deltaq-mode=0, both off elsewhere. */
+static const uint8_t * custom_planes[3];
+static int deltaq_off;
+
 /* Opens an encoder as avif_reference drives libaom and encodes one frame of a seeded pattern. */
 static void encode_one(aom_codec_ctx_t * codec, const struct settings * s)
 {
@@ -357,6 +371,9 @@ static void encode_one(aom_codec_ctx_t * codec, const struct settings * s)
         aom_codec_set_option(codec, "enable-intrabc", "0") != AOM_CODEC_OK) {
         fail_codec(codec, "aom_codec_control");
     }
+    if (deltaq_off && aom_codec_set_option(codec, "deltaq-mode", "0") != AOM_CODEC_OK) {
+        fail_codec(codec, "deltaq-mode");
+    }
 
     aom_img_fmt_t format = s->layout == Y444 ? AOM_IMG_FMT_I444 : s->layout == Y422 ? AOM_IMG_FMT_I422 : AOM_IMG_FMT_I420;
     if (s->depth > 8) {
@@ -378,7 +395,8 @@ static void encode_one(aom_codec_ctx_t * codec, const struct settings * s)
         for (int y = 0; y < plane_height; ++y) {
             uint8_t * row = image->planes[plane] + (size_t)y * (size_t)image->stride[plane];
             for (int x = 0; x < plane_width; ++x) {
-                int value = plane && s->layout == MONO
+                int value = custom_planes[0] ? custom_planes[plane][y * plane_width + x]
+                            : plane && s->layout == MONO
                                 ? (maximum + 1) / 2
                                 : ((x * 3 + y * 5 + plane * 40) * maximum / 255 + (int)next(16)) % (maximum + 1);
                 if (s->depth > 8) {
@@ -1731,6 +1749,181 @@ static void dist_kernel(void)
     }
 }
 
+/* ---- intra-search ---- */
+
+extern void (*av1_vectors_intra_hook)(const struct AV1_COMP *, struct macroblock *, const struct RD_STATS *, int, int);
+
+static struct {
+    int target, found;
+    char out[8192];
+} intra_seen;
+
+#define INTRA_SEARCH_FIELDS(X)                                                                                           \
+    X(intra_sf, intra_pruning_with_hog) X(intra_sf, chroma_intra_pruning_with_hog) X(intra_sf, disable_smooth_intra)     \
+    X(intra_sf, prune_smooth_intra_mode_for_chroma) X(intra_sf, prune_filter_intra_level)                               \
+    X(intra_sf, prune_chroma_modes_using_luma_winner) X(intra_sf, cfl_search_range)                                     \
+    X(intra_sf, top_intra_model_count_allowed) X(intra_sf, adapt_top_model_rd_count_using_neighbors)                    \
+    X(intra_sf, prune_luma_odd_delta_angles_in_intra) X(tx_sf, intra_tx_size_search_init_depth_sqr)                     \
+    X(tx_sf, intra_tx_size_search_init_depth_rect) X(tx_sf, tx_size_search_lgr_block) X(tx_sf, txb_split_cap)           \
+    X(tx_sf, adaptive_txb_search_level) X(tx_sf, model_based_prune_tx_search_level)                                     \
+    X(tx_sf, refine_fast_tx_search_results) X(tx_sf, prune_tx_size_level) X(tx_sf, prune_intra_tx_depths_using_nn)      \
+    X(tx_sf, use_rd_based_breakout_for_intra_tx_search) X(tx_sf, use_chroma_trellis_rd_mult)                            \
+    X(tx_sf, tx_type_search.prune_2d_txfm_mode) X(tx_sf, tx_type_search.fast_intra_tx_type_search)                      \
+    X(tx_sf, tx_type_search.use_reduced_intra_txset) X(tx_sf, tx_type_search.use_skip_flag_prediction)                  \
+    X(tx_sf, tx_type_search.ml_tx_split_thresh) X(tx_sf, tx_type_search.skip_tx_search)                                 \
+    X(tx_sf, tx_type_search.prune_tx_type_using_stats) X(tx_sf, tx_type_search.prune_tx_type_est_rd)                    \
+    X(tx_sf, tx_type_search.winner_mode_tx_type_pruning) X(rd_sf, simple_model_rd_from_var)                             \
+    X(rd_sf, tx_domain_dist_level) X(rd_sf, tx_domain_dist_thres_level) X(rd_sf, optimize_coefficients)                 \
+    X(rd_sf, use_mb_rd_hash) X(rd_sf, perform_coeff_opt) X(winner_mode_sf, enable_winner_mode_for_coeff_opt)            \
+    X(winner_mode_sf, enable_winner_mode_for_tx_size_srch) X(winner_mode_sf, tx_size_search_level)                      \
+    X(winner_mode_sf, enable_winner_mode_for_use_tx_domain_dist) X(winner_mode_sf, multi_winner_mode_type)              \
+    X(winner_mode_sf, dc_blk_pred_level) X(winner_mode_sf, prune_winner_mode_eval_level)                                \
+    X(rt_sf, prune_intra_mode_using_best_sad_so_far) X(rt_sf, prune_h_pred_using_best_mode_so_far)                      \
+    X(rt_sf, enable_intra_mode_pruning_using_neighbors) X(rt_sf, prune_palette_search_nonrd)                            \
+    X(rt_sf, hybrid_intra_pickmode) X(rt_sf, use_nonrd_pick_mode)
+
+static void intra_hook(const struct AV1_COMP * cpi, struct macroblock * x, const struct RD_STATS * rd, int bsize,
+                       int nonrd)
+{
+    const MACROBLOCKD * xd = &x->e_mbd;
+    if (intra_seen.found || xd->mi_row == 0 || xd->mi_col == 0 || bsize != intra_seen.target) {
+        return;
+    }
+    intra_seen.found = 1;
+    const MB_MODE_INFO * mbmi = xd->mi[0];
+    const SPEED_FEATURES * sf = &cpi->sf;
+    char * o = intra_seen.out;
+    size_t room = sizeof(intra_seen.out);
+    int n = snprintf(o, room,
+                     "\"nonrd\": %d, \"bsize\": %d, \"base_qindex\": %d, \"rdmult\": %d, \"source_variance\": %u, "
+                     "\"mode\": %d, \"angle_y\": %d, \"filter_intra\": %d, \"filter_mode\": %d, \"uv_mode\": %d, "
+                     "\"angle_uv\": %d, \"cfl_signs\": %d, \"cfl_idx\": %d, \"tx_size\": %d, \"tx_type\": %d, "
+                     "\"rate\": %d, \"dist\": %" PRId64 ", \"rdcost\": %" PRId64,
+                     nonrd, bsize, cpi->common.quant_params.base_qindex, x->rdmult, x->source_variance, mbmi->mode,
+                     mbmi->angle_delta[0], mbmi->filter_intra_mode_info.use_filter_intra,
+                     mbmi->filter_intra_mode_info.filter_intra_mode, mbmi->uv_mode, mbmi->angle_delta[1],
+                     mbmi->cfl_alpha_signs, mbmi->cfl_alpha_idx, mbmi->tx_size, xd->tx_type_map[0], rd->rate, rd->dist,
+                     rd->rdcost);
+#define INTRA_FIELD(group, name) n += snprintf(o + n, room - (size_t)n, ", \"" #group "." #name "\": %d", (int)sf->group.name);
+    INTRA_SEARCH_FIELDS(INTRA_FIELD)
+#undef INTRA_FIELD
+    n += snprintf(o + n, room - (size_t)n, ", \"intra_y_mode_mask\": [%d, %d, %d, %d, %d], \"intra_uv_mode_mask\": [%d, %d, %d, %d, %d]",
+                  sf->intra_sf.intra_y_mode_mask[0], sf->intra_sf.intra_y_mode_mask[1], sf->intra_sf.intra_y_mode_mask[2],
+                  sf->intra_sf.intra_y_mode_mask[3], sf->intra_sf.intra_y_mode_mask[4],
+                  sf->intra_sf.intra_uv_mode_mask[0], sf->intra_sf.intra_uv_mode_mask[1],
+                  sf->intra_sf.intra_uv_mode_mask[2], sf->intra_sf.intra_uv_mode_mask[3],
+                  sf->intra_sf.intra_uv_mode_mask[4]);
+    n += snprintf(o + n, room - (size_t)n, ", \"tx_mode_search_type\": %d",
+                  (int)x->txfm_search_params.tx_mode_search_type);
+    n += snprintf(o + n, room - (size_t)n,
+                  ", \"mi_row\": %d, \"mi_col\": %d, \"partition\": %d, \"above_mode\": %d, \"left_mode\": %d, "
+                  "\"above_skip\": %d, \"left_skip\": %d, \"above_tx\": %d, \"left_tx\": %d",
+                  xd->mi_row, xd->mi_col, mbmi->partition, xd->above_mbmi->mode, xd->left_mbmi->mode,
+                  xd->above_mbmi->skip_txfm, xd->left_mbmi->skip_txfm, xd->above_mbmi->tx_size, xd->left_mbmi->tx_size);
+    const int bw4 = mi_size_wide[bsize], bh4 = mi_size_high[bsize];
+    n += snprintf(o + n, room - (size_t)n, ", \"above_txfm\": [");
+    for (int i = 0; i < bw4; ++i) n += snprintf(o + n, room - (size_t)n, i ? ", %d" : "%d", xd->above_txfm_context[i]);
+    n += snprintf(o + n, room - (size_t)n, "], \"left_txfm\": [");
+    for (int i = 0; i < bh4; ++i) n += snprintf(o + n, room - (size_t)n, i ? ", %d" : "%d", xd->left_txfm_context[i]);
+    n += snprintf(o + n, room - (size_t)n, "], \"planes\": [");
+    for (int p = 0; p < 3; ++p) {
+        const struct macroblockd_plane * pd = &xd->plane[p];
+        const int ssx = pd->subsampling_x, ssy = pd->subsampling_y;
+        const int pw = 64 >> ssx, ph = 64 >> ssy, w = (bw4 * 4) >> ssx, h = (bh4 * 4) >> ssy;
+        const int col = (xd->mi_col * 4) >> ssx, row = (xd->mi_row * 4) >> ssy;
+        n += snprintf(o + n, room - (size_t)n, "%s{\"above_ctx\": [", p ? ", " : "");
+        for (int i = 0; i < w / 4; ++i) n += snprintf(o + n, room - (size_t)n, i ? ", %d" : "%d", pd->above_entropy_context[i]);
+        n += snprintf(o + n, room - (size_t)n, "], \"left_ctx\": [");
+        for (int i = 0; i < h / 4; ++i) n += snprintf(o + n, room - (size_t)n, i ? ", %d" : "%d", pd->left_entropy_context[i]);
+        /* The reconstruction above (from the corner, at most 2w + 1 samples inside the frame) and to the left (at most
+         * 2h samples). */
+        n += snprintf(o + n, room - (size_t)n, "], \"above\": \"");
+        const uint8_t * dst = pd->dst.buf;
+        for (int i = -1; i < 2 * w && col + i < pw; ++i) n += snprintf(o + n, room - (size_t)n, "%02x", dst[-pd->dst.stride + i]);
+        n += snprintf(o + n, room - (size_t)n, "\", \"left\": \"");
+        for (int i = 0; i < 2 * h && row + i < ph; ++i) n += snprintf(o + n, room - (size_t)n, "%02x", dst[i * pd->dst.stride - 1]);
+        n += snprintf(o + n, room - (size_t)n, "\"}");
+    }
+    n += snprintf(o + n, room - (size_t)n, "]");
+    if (n >= (int)room) {
+        fprintf(stderr, "av1_vectors: intra-search output overflow\n");
+        exit(1);
+    }
+}
+
+/* One seeded 8-bit plane: 0 a gradient with noise, 1 stripes at a seeded angle, 2 uniform noise, 3 flat with +-2 noise,
+ * 4 two flat regions split at a seeded position with noise. */
+static void intra_search_plane(uint8_t * plane, int w, int h, int pattern)
+{
+    const int a = (int)next(9) - 4, b = (int)next(9) - 4, lo = (int)next(256), hi = (int)next(256);
+    const int period = 2 + (int)next(6), split = 1 + (int)next((uint32_t)w - 1), vertical = (int)next(2);
+    for (int y = 0; y < h; ++y) {
+        for (int x = 0; x < w; ++x) {
+            int v;
+            switch (pattern) {
+            case 0: v = lo + (x * a + y * b) * 3 + (int)next(9) - 4; break;
+            case 1: v = (((x * a + y * b) / period) & 1 ? hi : lo) + (int)next(7) - 3; break;
+            case 2: v = (int)next(256); break;
+            case 3: v = lo + (int)next(5) - 2; break;
+            default: v = ((vertical ? x : y) < split ? lo : hi) + (int)next(11) - 5; break;
+            }
+            plane[y * w + x] = (uint8_t)(v < 0 ? 0 : v > 255 ? 255 : v);
+        }
+    }
+}
+
+static void intra_search(void)
+{
+    static const int cqs[] = { 8, 20, 32, 44, 56 };
+    static uint8_t planes[3][64 * 64], quadrant[32 * 32];
+    int index = 0, attempt = 0;
+    av1_vectors_intra_hook = intra_hook;
+    deltaq_off = 1;
+    for (int group = 0; group < 4; ++group) {
+        const int speed = group < 2 ? 6 : 9, side = group % 2 ? 32 : 16;
+        for (int found = 0; found < 16; ++attempt) {
+            if (attempt >= 4000) {
+                fprintf(stderr, "av1_vectors: intra-search found too few %dx%d blocks at speed %d\n", side, side, speed);
+                exit(1);
+            }
+            const int cq = cqs[attempt % 5];
+            const uint64_t case_seed = 140000 + (uint64_t)attempt;
+            seed(case_seed);
+            for (int p = 0; p < 3; ++p) {
+                const int w = p ? 32 : 64, q = w / 2;
+                for (int quad = 0; quad < 4; ++quad) {
+                    intra_search_plane(quadrant, q, q, (int)next(5));
+                    for (int y = 0; y < q; ++y) {
+                        memcpy(&planes[p][(y + (quad / 2) * q) * w + (quad % 2) * q], &quadrant[y * q], (size_t)q);
+                    }
+                }
+                custom_planes[p] = planes[p];
+            }
+            intra_seen.found = 0;
+            intra_seen.target = side == 16 ? BLOCK_16X16 : BLOCK_32X32;
+            struct settings s = { 64, 64, 8, Y420, 1, 6, 1, 13, 1, speed, cq };
+            aom_codec_ctx_t codec;
+            encode_one(&codec, &s);
+            aom_codec_destroy(&codec);
+            if (!intra_seen.found) {
+                continue;
+            }
+            ++found;
+            printf("%s\n{\"in\": {\"seed\": %" PRIu64 ", \"speed\": %d, \"side\": %d, \"cq\": %d, \"y\": ",
+                   index++ ? "," : "", case_seed, speed, side, cq);
+            print_hex(planes[0], 64 * 64);
+            printf(", \"u\": ");
+            print_hex(planes[1], 32 * 32);
+            printf(", \"v\": ");
+            print_hex(planes[2], 32 * 32);
+            printf("}, \"out\": {%s}}", intra_seen.out);
+        }
+    }
+    custom_planes[0] = custom_planes[1] = custom_planes[2] = NULL;
+    deltaq_off = 0;
+    av1_vectors_intra_hook = NULL;
+}
+
 int main(int argc, char ** argv)
 {
     static const struct {
@@ -1741,7 +1934,8 @@ int main(int argc, char ** argv)
                     { "scan", scan_kernel }, { "fwd-txfm", fwd_txfm }, { "inv-txfm", inv_txfm },
                     { "quant", quant }, { "optimize-b", optimize_b },
                     { "intra-pred", intra_pred }, { "intra-edge", intra_edge }, { "cfl", cfl_kernel },
-                    { "costs", costs_kernel }, { "dist", dist_kernel } };
+                    { "costs", costs_kernel }, { "dist", dist_kernel },
+                    { "intra-search", intra_search } };
     for (size_t i = 0; argc == 2 && i < sizeof(kernels) / sizeof(kernels[0]); ++i) {
         if (strcmp(argv[1], kernels[i].name) == 0) {
             int version = aom_codec_version();
@@ -1752,6 +1946,6 @@ int main(int argc, char ** argv)
             return 0;
         }
     }
-    fprintf(stderr, "usage: av1_vectors entenc|obu-header|speed-features|txb|rgb2yuv|rd-math|scan|fwd-txfm|inv-txfm|quant|optimize-b|intra-pred|intra-edge|cfl|costs|dist\n");
+    fprintf(stderr, "usage: av1_vectors entenc|obu-header|speed-features|txb|rgb2yuv|rd-math|scan|fwd-txfm|inv-txfm|quant|optimize-b|intra-pred|intra-edge|cfl|costs|dist|intra-search\n");
     return 2;
 }
