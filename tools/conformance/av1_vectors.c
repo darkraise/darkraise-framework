@@ -106,15 +106,33 @@
  *                   0 to 63 with the sharpness (level + length + depth) % 8: "in" {"depth", "length", "dir" 0 vertical
  *                   1 horizontal, "level", "sharpness", "px" the block in memory order}, "out" {"mblim", "lim",
  *                   "hev_thr" (av1_loop_filter_init's thresholds), "px" after the filter}
- *   lpf-search      the loop filter levels av1_pick_filter_level chooses (deltaq-mode=0, CDEF and restoration off): per
+ *   lpf-search      the loop filter levels av1_pick_filter_level chooses (CDEF and restoration off): per
  *                   speed 4 seeded 8-bit 4:2:0 128x128 frames of the partition patterns ("in" {"seed", "speed", "cq",
  *                   "depth" 8, "y", "u", "v"}) with the frame OBU's size and the squared error of libaom's decoded frame
  *                   per plane (partition's first 4 frames), and 3 frames of the seeded pattern at depths 8 (cq 63), 10
  *                   and 12 ("in" {"speed", "cq", "depth"});
  *                   "out" {"base_qindex", "filter_level" [level0, level1, u, v], "sharpness"[, "frame_bytes", "sse"]}
+ *   cdef            av1_cdef_filter_fb (cdef_find_dir_c and cdef_filter_16_*_c) on seeded windows of 1 to 3 blocks a
+ *                   side, every layout (luma, 4:2:0, 4:2:2 and 4:4:4 chroma, both chroma planes) with every primary
+ *                   strength 0-15 and signalled secondary strength 0-3, depths 8, 10 and 12, damping 3-6, frame edges
+ *                   (CDEF_VERY_LARGE beyond a seeded set of sides) and seeded skipped blocks: "in" {"depth", "pli",
+ *                   "xdec", "ydec", "level", "sec" (the filter's 0, 1, 2 or 4), "damping", "blocks" [[by, bx]...],
+ *                   "dir" (chroma: the luma directions), "width", "height", "window" (16-bit hex, the block area with
+ *                   2 rows and 8 columns of border)}, "out" {"dst" (16-bit hex, 0 outside the listed blocks), "dir",
+ *                   "var" (luma)}
+ *   cdef-search     av1_cdef_search and av1_cdef_frame as libaom runs them (CDEF on, restoration off by the speed
+ *                   features): per speed 4 seeded 8-bit 4:2:0 128x128 frames of the partition patterns, a 104x80 frame
+ *                   and 64x64 frames over the other layouts and depths, each encoded twice, CDEF off then on: "in"
+ *                   {"speed", "cq", "width", "height", "depth", "layout", "y", "u", "v" (the source), "recon" {"y",
+ *                   "u", "v"} (the CDEF-off frame decoded, hex 8-bit or 16-bit big-endian), "skip" (skip_txfm per 4x4,
+ *                   '0'/'1' in raster order)}, "out" {"base_qindex", "rdmult", "damping", "bits", "strengths",
+ *                   "uv_strengths", "sb" (cdef_strength per 64x64, -1 where every block skips), "hash" (FNV-1a 64 of
+ *                   the CDEF-on frame decoded, 2 little-endian bytes per sample, planes in order)}; then speed 9 from-Q
+ *                   frames of the seeded pattern ("in" {"speed", "cq", "depth"}, "out" without the planes and hash)
  *
  * Every encoder is all-intra, one thread, end usage Q, tune=psnr, palette and intra block copy off, as
- * avif_reference drives libaom through libavif. av1_vectors_compressor is the accessor avif_build.py adds to
+ * avif_reference drives libaom through libavif, with deltaq-mode=0 and enable-cdef=1 (CDEF stays off where a kernel
+ * turns the loop filters off). av1_vectors_compressor is the accessor avif_build.py adds to
  * av1_cx_iface.c, because the codec's private context is defined only there.
  */
 #include <inttypes.h>
@@ -148,6 +166,8 @@
 #include "config/aom_config.h"
 #include "av1/common/reconintra.h"
 #include "av1/common/cfl.h"
+#include "av1/common/cdef.h"
+#include "av1/encoder/pickcdef.h"
 
 /* reconintra.c again under renamed exports, for its file-static intra_edge_filter_strength. */
 #define av1_dr_prediction_z1_c vectors_av1_dr_prediction_z1_c
@@ -346,9 +366,9 @@ static void fail_codec(aom_codec_ctx_t * codec, const char * what)
     exit(1);
 }
 
-/* intra-search's own 8-bit source planes (row-major at the plane width) and its deltaq-mode=0, both off elsewhere. */
+/* A kernel's own source planes (row-major at the plane width): 8-bit, or 16-bit above 8 bits. */
 static const uint8_t * custom_planes[3];
-static int deltaq_off;
+static const uint16_t * custom_planes16[3];
 /* partition's loop filters off (loop filter, CDEF, restoration), lpf-search's CDEF and restoration off, and the frame
    packet both keep. */
 static int filters_off;
@@ -390,8 +410,11 @@ static void encode_one(aom_codec_ctx_t * codec, const struct settings * s)
         aom_codec_set_option(codec, "enable-intrabc", "0") != AOM_CODEC_OK) {
         fail_codec(codec, "aom_codec_control");
     }
-    if (deltaq_off && aom_codec_set_option(codec, "deltaq-mode", "0") != AOM_CODEC_OK) {
+    if (aom_codec_set_option(codec, "deltaq-mode", "0") != AOM_CODEC_OK) {
         fail_codec(codec, "deltaq-mode");
+    }
+    if (!filters_off && !cdef_lr_off && aom_codec_set_option(codec, "enable-cdef", "1") != AOM_CODEC_OK) {
+        fail_codec(codec, "enable-cdef");
     }
     if (filters_off && (aom_codec_set_option(codec, "loopfilter-control", "0") != AOM_CODEC_OK ||
                         aom_codec_set_option(codec, "enable-cdef", "0") != AOM_CODEC_OK ||
@@ -423,9 +446,9 @@ static void encode_one(aom_codec_ctx_t * codec, const struct settings * s)
         for (int y = 0; y < plane_height; ++y) {
             uint8_t * row = image->planes[plane] + (size_t)y * (size_t)image->stride[plane];
             for (int x = 0; x < plane_width; ++x) {
-                int value = custom_planes[0] ? custom_planes[plane][y * plane_width + x]
-                            : plane && s->layout == MONO
-                                ? (maximum + 1) / 2
+                int value = plane && s->layout == MONO ? (maximum + 1) / 2
+                            : custom_planes16[0]          ? custom_planes16[plane][y * plane_width + x]
+                            : custom_planes[0]            ? custom_planes[plane][y * plane_width + x]
                                 : ((x * 3 + y * 5 + plane * 40) * maximum / 255 + (int)next(16)) % (maximum + 1);
                 if (s->depth > 8) {
                     ((uint16_t *)row)[x] = (uint16_t)value;
@@ -1954,7 +1977,6 @@ static void intra_search(void)
     static uint8_t planes[3][64 * 64], quadrant[32 * 32];
     int index = 0, attempt = 0;
     av1_vectors_intra_hook = intra_hook;
-    deltaq_off = 1;
     for (int group = 0; group < 4; ++group) {
         const int speed = group < 2 ? 6 : 9, side = group % 2 ? 32 : 16;
         for (int found = 0; found < 16; ++attempt) {
@@ -1996,7 +2018,6 @@ static void intra_search(void)
         }
     }
     custom_planes[0] = custom_planes[1] = custom_planes[2] = NULL;
-    deltaq_off = 0;
     av1_vectors_intra_hook = NULL;
 }
 
@@ -2045,7 +2066,6 @@ static void partition(void)
     static const int cqs[] = { 12, 24, 36, 48 };
     static uint8_t planes[3][128 * 128], tile[32 * 32];
     int index = 0;
-    deltaq_off = 1;
     filters_off = 1;
     for (int speed = 6; speed <= 9; speed += 3) {
         for (int frame = 0; frame < 8; ++frame) {
@@ -2105,7 +2125,6 @@ static void partition(void)
     }
     custom_planes[0] = custom_planes[1] = custom_planes[2] = NULL;
     filters_off = 0;
-    deltaq_off = 0;
 }
 
 /* ---- loopfilter ---- */
@@ -2192,7 +2211,6 @@ static void lpf_search(void)
     static const int cqs[] = { 12, 24, 36, 48 };
     static uint8_t planes[3][128 * 128], tile[32 * 32];
     int index = 0;
-    deltaq_off = 1;
     cdef_lr_off = 1;
     for (int speed = 6; speed <= 9; speed += 3) {
         for (int frame = 0; frame < 4; ++frame) {
@@ -2252,7 +2270,281 @@ static void lpf_search(void)
         }
     }
     cdef_lr_off = 0;
-    deltaq_off = 0;
+}
+
+/* ---- cdef ---- */
+
+static void print_hex16(const uint16_t * data, size_t size)
+{
+    putchar('"');
+    for (size_t i = 0; i < size; ++i) {
+        printf("%04x", data[i]);
+    }
+    putchar('"');
+}
+
+static void cdef_kernel(void)
+{
+    /* pli, xdec, ydec */
+    static const int layouts[][3] = { { 0, 0, 0 }, { 1, 1, 1 }, { 1, 1, 0 }, { 1, 0, 0 }, { 2, 1, 1 }, { 2, 1, 0 } };
+    static uint16_t inbuf[CDEF_INBUF_SIZE], dst[CDEF_INBUF_SIZE], window[64 * 64];
+    static int dir[CDEF_NBLOCKS][CDEF_NBLOCKS], var[CDEF_NBLOCKS][CDEF_NBLOCKS];
+    cdef_list dlist[16];
+    for (int index = 0; index < 384; ++index) {
+        seed(170000 + (uint64_t)index);
+        const int * l = layouts[index % 6];
+        const int pli = l[0], xdec = l[1], ydec = l[2];
+        const int level = (index / 6) % 16, signalled = index / 96, sec = signalled + (signalled == 3);
+        const int depth = 8 + 2 * (int)next(3), coeff_shift = depth - 8, maximum = (1 << depth) - 1;
+        const int damping = 3 + (int)next(4), nb = 1 + (int)next(3);
+        const int bw = 8 >> xdec, bh = 8 >> ydec, w = nb * bw, h = nb * bh;
+        const int top = (int)next(2), left = (int)next(2), bottom = (int)next(2), right = (int)next(2);
+        const int pattern = (int)next(4), a = (int)next(9) - 4, b = (int)next(9) - 4, period = 2 + (int)next(6);
+        const int lo = (int)next((uint32_t)maximum + 1), hi = (int)next((uint32_t)maximum + 1), split = (int)next((uint32_t)w);
+        const int noise = 1 << coeff_shift;
+        uint16_t * in = inbuf + CDEF_VBORDER * CDEF_BSTRIDE + CDEF_HBORDER;
+        const int ww = w + 2 * CDEF_HBORDER, wh = h + 2 * CDEF_VBORDER;
+        for (int y = -CDEF_VBORDER; y < h + CDEF_VBORDER; ++y) {
+            for (int x = -CDEF_HBORDER; x < w + CDEF_HBORDER; ++x) {
+                int v;
+                switch (pattern) {
+                case 0: v = (int)next((uint32_t)maximum + 1); break;
+                case 1: v = (((x * a + y * b + 64) / period) & 1 ? hi : lo) + (int)next(7 * noise) - 3 * noise; break;
+                case 2: v = lo + (x * a + y * b) * 3 * noise + (int)next(9 * noise) - 4 * noise; break;
+                default: v = (x < split ? lo : hi) + (int)next(11 * noise) - 5 * noise; break;
+                }
+                v = v < 0 ? 0 : v > maximum ? maximum : v;
+                if ((top && y < 0) || (bottom && y >= h) || (left && x < 0) || (right && x >= w)) v = CDEF_VERY_LARGE;
+                in[y * CDEF_BSTRIDE + x] = (uint16_t)v;
+                window[(y + CDEF_VBORDER) * ww + x + CDEF_HBORDER] = (uint16_t)v;
+            }
+        }
+        int count = 0;
+        for (int by = 0; by < nb; ++by) {
+            for (int bx = 0; bx < nb; ++bx) {
+                if (next(4) || (count == 0 && by == nb - 1 && bx == nb - 1)) {
+                    dlist[count].by = (uint8_t)by;
+                    dlist[count].bx = (uint8_t)bx;
+                    count++;
+                }
+            }
+        }
+        memset(dir, 0, sizeof(dir));
+        memset(var, 0, sizeof(var));
+        memset(dst, 0, sizeof(dst));
+        printf("%s\n{\"in\": {\"depth\": %d, \"pli\": %d, \"xdec\": %d, \"ydec\": %d, \"level\": %d, \"sec\": %d, "
+               "\"damping\": %d, \"blocks\": [",
+               index ? "," : "", depth, pli, xdec, ydec, level, sec, damping);
+        for (int i = 0; i < count; ++i) printf("%s[%d, %d]", i ? ", " : "", dlist[i].by, dlist[i].bx);
+        printf("]");
+        if (pli) {
+            printf(", \"dir\": [");
+            for (int i = 0; i < count; ++i) {
+                dir[dlist[i].by][dlist[i].bx] = (int)next(8);
+                printf("%s%d", i ? ", " : "", dir[dlist[i].by][dlist[i].bx]);
+            }
+            printf("]");
+        }
+        printf(", \"width\": %d, \"height\": %d, \"window\": ", w, h);
+        print_hex16(window, (size_t)(ww * wh));
+        av1_cdef_filter_fb(NULL, dst, CDEF_BSTRIDE, in, xdec, ydec, dir, NULL, var, pli, dlist, count, level, sec,
+                           damping, coeff_shift);
+        for (int y = 0; y < h; ++y) memcpy(&window[y * w], &dst[y * CDEF_BSTRIDE], (size_t)w * sizeof(uint16_t));
+        printf("}, \"out\": {\"dst\": ");
+        print_hex16(window, (size_t)(w * h));
+        printf(", \"dir\": [");
+        for (int i = 0; i < count; ++i) printf("%s%d", i ? ", " : "", dir[dlist[i].by][dlist[i].bx]);
+        printf("], \"var\": [");
+        for (int i = 0; i < count; ++i) printf("%s%d", i ? ", " : "", pli ? 0 : var[dlist[i].by][dlist[i].bx]);
+        printf("]}}");
+    }
+}
+
+/* ---- cdef-search ---- */
+
+static int plane_width_of(int width, int layout, int plane)
+{
+    return plane && layout != Y444 ? (width + 1) >> 1 : width;
+}
+
+static int plane_height_of(int height, int layout, int plane)
+{
+    return plane && layout == Y420 ? (height + 1) >> 1 : height;
+}
+
+/* Decodes the captured temporal unit and copies its planes (16-bit samples) into out. */
+static void decode_planes(uint16_t * out[3], int width, int height, int layout, int depth)
+{
+    aom_codec_ctx_t decoder;
+    if (aom_codec_dec_init(&decoder, aom_codec_av1_dx(), NULL, 0) != AOM_CODEC_OK ||
+        aom_codec_decode(&decoder, captured, captured_size, NULL) != AOM_CODEC_OK) {
+        fail_codec(&decoder, "aom_codec_decode");
+    }
+    aom_codec_iter_t iter = NULL;
+    const aom_image_t * image = aom_codec_get_frame(&decoder, &iter);
+    if (!image || (int)image->bit_depth != depth) {
+        fprintf(stderr, "av1_vectors: cdef-search decoded no %d-bit frame\n", depth);
+        exit(1);
+    }
+    const int wide = (image->fmt & AOM_IMG_FMT_HIGHBITDEPTH) != 0;
+    for (int p = 0; p < (layout == MONO ? 1 : 3); ++p) {
+        const int pw = plane_width_of(width, layout, p), ph = plane_height_of(height, layout, p);
+        for (int y = 0; y < ph; ++y) {
+            const uint8_t * row = image->planes[p] + (size_t)y * (size_t)image->stride[p];
+            for (int x = 0; x < pw; ++x) out[p][y * pw + x] = wide ? ((const uint16_t *)row)[x] : row[x];
+        }
+    }
+    aom_codec_destroy(&decoder);
+}
+
+static void print_planes(uint16_t * planes[3], int width, int height, int layout, int depth)
+{
+    static const char * names[3] = { "y", "u", "v" };
+    static uint8_t bytes[2 * 128 * 128];
+    for (int p = 0; p < (layout == MONO ? 1 : 3); ++p) {
+        const int n = plane_width_of(width, layout, p) * plane_height_of(height, layout, p);
+        for (int i = 0; i < n; ++i) {
+            if (depth > 8) {
+                bytes[2 * i] = (uint8_t)(planes[p][i] >> 8);
+                bytes[2 * i + 1] = (uint8_t)planes[p][i];
+            } else {
+                bytes[i] = (uint8_t)planes[p][i];
+            }
+        }
+        printf("%s\"%s\": ", p ? ", " : "", names[p]);
+        print_hex(bytes, (size_t)(depth > 8 ? 2 * n : n));
+    }
+}
+
+/* skip_txfm per 4x4 unit, CDEF info and cdef_strength per 64x64 of the encoder's last frame. */
+static void read_cdef_state(const struct AV1_COMP * cpi, char * skip, int * sb, int * nsb)
+{
+    const CommonModeInfoParams * mi = &cpi->common.mi_params;
+    for (int r = 0; r < mi->mi_rows; ++r) {
+        for (int c = 0; c < mi->mi_cols; ++c) skip[r * mi->mi_cols + c] = mi->mi_grid_base[r * mi->mi_stride + c]->skip_txfm ? '1' : '0';
+    }
+    skip[mi->mi_rows * mi->mi_cols] = 0;
+    *nsb = 0;
+    for (int r = 0; r < mi->mi_rows; r += 16) {
+        for (int c = 0; c < mi->mi_cols; c += 16) {
+            int all_skip = 1;
+            for (int y = r; y < mi->mi_rows && y < r + 16; ++y) {
+                for (int x = c; x < mi->mi_cols && x < c + 16; ++x) all_skip &= skip[y * mi->mi_cols + x] == '1';
+            }
+            sb[(*nsb)++] = all_skip ? -1 : mi->mi_grid_base[r * mi->mi_stride + c]->cdef_strength;
+        }
+    }
+}
+
+static void print_cdef_info(const struct AV1_COMP * cpi)
+{
+    const CdefInfo * info = &cpi->common.cdef_info;
+    printf("\"base_qindex\": %d, \"rdmult\": %d, \"damping\": %d, \"bits\": %d, \"strengths\": [",
+           cpi->common.quant_params.base_qindex, cpi->rd.RDMULT, info->cdef_damping, info->cdef_bits);
+    for (int i = 0; i < info->nb_cdef_strengths; ++i) printf("%s%d", i ? ", " : "", info->cdef_strengths[i]);
+    printf("], \"uv_strengths\": [");
+    for (int i = 0; i < info->nb_cdef_strengths; ++i) printf("%s%d", i ? ", " : "", info->cdef_uv_strengths[i]);
+    printf("]");
+}
+
+static void cdef_search_kernel(void)
+{
+    static const int cqs[] = { 12, 24, 36, 48 };
+    /* speed, width, height, depth, layout, cq (0: the cqs above by frame) */
+    static const int frames[][6] = {
+        { 6, 128, 128, 8, Y420, 0 }, { 6, 128, 128, 8, Y420, 0 }, { 6, 128, 128, 8, Y420, 0 },
+        { 6, 128, 128, 8, Y420, 0 }, { 6, 104, 80, 8, Y420, 30 }, { 6, 64, 64, 8, MONO, 30 },
+        { 6, 64, 64, 8, Y444, 30 },  { 6, 64, 64, 8, Y422, 30 },  { 6, 64, 64, 10, Y420, 30 },
+        { 6, 64, 64, 12, Y420, 30 }, { 9, 128, 128, 8, Y420, 0 }, { 9, 128, 128, 8, Y420, 0 },
+        { 9, 128, 128, 8, Y420, 0 }, { 9, 128, 128, 8, Y420, 0 }, { 9, 104, 80, 8, Y420, 30 },
+        { 9, 64, 64, 10, Y420, 30 }, { 9, 64, 64, 8, MONO, 30 },
+    };
+    static uint8_t planes8[3][128 * 128], tile[32 * 32];
+    static uint16_t source[3][128 * 128], recon[3][128 * 128], after[3][128 * 128];
+    static char skip_off[32 * 32 + 1], skip_on[32 * 32 + 1];
+    int sb_off[4], sb_on[4], nsb;
+    int index = 0;
+    for (int f = 0; f < (int)(sizeof(frames) / sizeof(frames[0])); ++f) {
+        const int speed = frames[f][0], width = frames[f][1], height = frames[f][2], depth = frames[f][3];
+        const int layout = frames[f][4], cq = frames[f][5] ? frames[f][5] : cqs[f % 4];
+        const uint64_t case_seed = 180000 + (uint64_t)f;
+        seed(case_seed);
+        for (int p = 0; p < 3; ++p) {
+            const int pw = plane_width_of(width, layout, p), ph = plane_height_of(height, layout, p);
+            const int t = p && layout != Y444 ? 16 : 32;
+            for (int ty = 0; ty < ph; ty += t) {
+                for (int tx = 0; tx < pw; tx += t) {
+                    intra_search_plane(tile, t, t, (int)next(5));
+                    for (int y = ty; y < ph && y < ty + t; ++y) {
+                        for (int x = tx; x < pw && x < tx + t; ++x) {
+                            const int v8 = tile[(y - ty) * t + x - tx];
+                            planes8[p][y * pw + x] = (uint8_t)v8;
+                            source[p][y * pw + x] =
+                                (uint16_t)(depth > 8 ? (v8 << (depth - 8)) | (int)next(1u << (depth - 8)) : v8);
+                        }
+                    }
+                }
+            }
+            if (depth > 8) {
+                custom_planes16[p] = source[p];
+            } else {
+                custom_planes[p] = planes8[p];
+            }
+        }
+        struct settings s = { width, height, depth, layout, 1, 6, 1, 13, 1, speed, cq };
+        uint16_t * recon_planes[3] = { recon[0], recon[1], recon[2] };
+        uint16_t * after_planes[3] = { after[0], after[1], after[2] };
+        uint16_t * source_planes[3] = { source[0], source[1], source[2] };
+        aom_codec_ctx_t codec;
+        cdef_lr_off = 1;
+        encode_one(&codec, &s);
+        read_cdef_state(av1_vectors_compressor(&codec), skip_off, sb_off, &nsb);
+        aom_codec_destroy(&codec);
+        decode_planes(recon_planes, width, height, layout, depth);
+        cdef_lr_off = 0;
+        encode_one(&codec, &s);
+        const struct AV1_COMP * cpi = av1_vectors_compressor(&codec);
+        read_cdef_state(cpi, skip_on, sb_on, &nsb);
+        if (strcmp(skip_off, skip_on) != 0) {
+            fprintf(stderr, "av1_vectors: cdef-search frame %d codes other blocks with CDEF on\n", f);
+            exit(1);
+        }
+        printf("%s\n{\"in\": {\"seed\": %" PRIu64 ", \"speed\": %d, \"cq\": %d, \"width\": %d, \"height\": %d, "
+               "\"depth\": %d, \"layout\": \"%s\", ",
+               index++ ? "," : "", case_seed, speed, cq, width, height, depth, layout_names[layout]);
+        print_planes(source_planes, width, height, layout, depth);
+        printf(", \"recon\": {");
+        print_planes(recon_planes, width, height, layout, depth);
+        printf("}, \"skip\": \"%s\"}, \"out\": {", skip_on);
+        print_cdef_info(cpi);
+        printf(", \"sb\": [");
+        for (int i = 0; i < nsb; ++i) printf("%s%d", i ? ", " : "", sb_on[i]);
+        printf("]");
+        aom_codec_destroy(&codec);
+        decode_planes(after_planes, width, height, layout, depth);
+        uint64_t hash = 0xcbf29ce484222325ull;
+        for (int p = 0; p < (layout == MONO ? 1 : 3); ++p) {
+            const int n = plane_width_of(width, layout, p) * plane_height_of(height, layout, p);
+            for (int i = 0; i < n; ++i) {
+                hash = (hash ^ (after[p][i] & 0xff)) * 0x100000001b3ull;
+                hash = (hash ^ (after[p][i] >> 8)) * 0x100000001b3ull;
+            }
+        }
+        printf(", \"hash\": \"%016" PRIx64 "\"}}", hash);
+        custom_planes[0] = custom_planes[1] = custom_planes[2] = NULL;
+        custom_planes16[0] = custom_planes16[1] = custom_planes16[2] = NULL;
+    }
+    for (int depth = 8; depth <= 12; depth += 2) {
+        for (int cq = 1; cq <= 63; cq += depth == 8 ? 2 : 6) {
+            struct settings s = { 64, 64, depth, Y420, 1, 6, 1, 13, 1, 9, cq };
+            aom_codec_ctx_t codec;
+            encode_one(&codec, &s);
+            printf(",\n{\"in\": {\"speed\": 9, \"cq\": %d, \"depth\": %d}, \"out\": {", cq, depth);
+            print_cdef_info(av1_vectors_compressor(&codec));
+            printf("}}");
+            aom_codec_destroy(&codec);
+        }
+    }
 }
 
 int main(int argc, char ** argv)
@@ -2267,7 +2559,8 @@ int main(int argc, char ** argv)
                     { "intra-pred", intra_pred }, { "intra-edge", intra_edge }, { "cfl", cfl_kernel },
                     { "costs", costs_kernel }, { "dist", dist_kernel },
                     { "intra-search", intra_search }, { "partition", partition },
-                    { "loopfilter", loopfilter }, { "lpf-search", lpf_search } };
+                    { "loopfilter", loopfilter }, { "lpf-search", lpf_search },
+                    { "cdef", cdef_kernel }, { "cdef-search", cdef_search_kernel } };
     for (size_t i = 0; argc == 2 && i < sizeof(kernels) / sizeof(kernels[0]); ++i) {
         if (strcmp(argv[1], kernels[i].name) == 0) {
             int version = aom_codec_version();
@@ -2278,6 +2571,6 @@ int main(int argc, char ** argv)
             return 0;
         }
     }
-    fprintf(stderr, "usage: av1_vectors entenc|obu-header|speed-features|txb|rgb2yuv|rd-math|scan|fwd-txfm|inv-txfm|quant|optimize-b|intra-pred|intra-edge|cfl|costs|dist|intra-search|partition|loopfilter|lpf-search\n");
+    fprintf(stderr, "usage: av1_vectors entenc|obu-header|speed-features|txb|rgb2yuv|rd-math|scan|fwd-txfm|inv-txfm|quant|optimize-b|intra-pred|intra-edge|cfl|costs|dist|intra-search|partition|loopfilter|lpf-search|cdef|cdef-search\n");
     return 2;
 }

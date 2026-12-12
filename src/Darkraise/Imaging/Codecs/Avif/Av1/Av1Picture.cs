@@ -70,6 +70,10 @@ internal sealed record Av1EncodeSettings
     // depth and luma transform types) from a hash of this seed and its position.
     internal int? MixedModeInfo { get; init; }
 
-    // A test seam: the loop filter levels are 0, as libaom codes them under loopfilter-control 0.
+    // A test seam: every loop filter is off, as libaom codes a frame under loopfilter-control 0 and enable-cdef 0
+    // (deblocking levels 0, enable_cdef 0).
     internal bool LoopFilterOff { get; init; }
+
+    // A test seam: CDEF alone is off (enable_cdef 0), as libaom codes a frame under enable-cdef 0.
+    internal bool CdefOff { get; init; }
 }

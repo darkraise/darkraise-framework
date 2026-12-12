@@ -11,8 +11,8 @@ namespace Darkraise.Imaging.Codecs.Avif.Av1.Bitstream;
 
 // The OBU_FRAME of a shown key frame (write_uncompressed_header_obu and the single tile group): no superres, no
 // screen content tools, CDF adaptation on and no frame-end update, no segmentation or delta q, the given loop filter
-// levels with the default deltas, CDEF and restoration off by the sequence header, TX_MODE_SELECT and the full
-// transform set.
+// levels with the default deltas, the given CDEF parameters (none where the sequence header turns CDEF off),
+// restoration off by the sequence header, TX_MODE_SELECT and the full transform set.
 internal static class FrameHeaderWriter
 {
     private const int OrderHintBits = 7;
@@ -26,6 +26,7 @@ internal static class FrameHeaderWriter
         SizeI size,
         int baseQIndex,
         in LoopFilterLevels loopFilter,
+        CdefParams? cdef,
         ReadOnlySpan<byte> tileData
     )
     {
@@ -86,6 +87,8 @@ internal static class FrameHeaderWriter
             w.WriteLiteral(loopFilter.Sharpness, 3); // loop_filter_sharpness
             w.WriteBit(true); // loop_filter_delta_enabled
             w.WriteBit(false); // loop_filter_delta_update: the default deltas
+            if (cdef is not null)
+                WriteCdef(w, cdef, settings.Layout != Av1ChromaLayout.Mono);
             w.WriteBit(true); // tx_mode_select: TX_MODE_SELECT
         }
 
@@ -97,6 +100,19 @@ internal static class FrameHeaderWriter
         header.CopyTo(payload, 0);
         tileData.CopyTo(payload.AsSpan(header.Length));
         return ObuWriter.Write(ObuType.Frame, payload);
+    }
+
+    // encode_cdef: cdef_damping_minus_3, cdef_bits and each strength (primary * 4 + secondary) for luma and chroma.
+    private static void WriteCdef(BitWriter w, CdefParams cdef, bool chroma)
+    {
+        w.WriteLiteral(cdef.Damping - 3, 2);
+        w.WriteLiteral(cdef.Bits, 2);
+        for (int i = 0; i < 1 << cdef.Bits; i++)
+        {
+            w.WriteLiteral(cdef.Strengths[i], 6);
+            if (chroma)
+                w.WriteLiteral(cdef.UvStrengths[i], 6);
+        }
     }
 
     // MiCols and MiRows: the frame in 4x4 units, rounded up to 8x8.

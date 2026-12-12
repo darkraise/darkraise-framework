@@ -98,7 +98,12 @@ public sealed class DeblockTests
             Plane(input, "v", Frame / 2),
             Av1ChromaLayout.Y420
         );
-        var settings = new Av1EncodeSettings { BaseQIndex = baseQIndex, Speed = input.GetProperty("speed").GetInt32() };
+        var settings = new Av1EncodeSettings
+        {
+            BaseQIndex = baseQIndex,
+            Speed = input.GetProperty("speed").GetInt32(),
+            CdefOff = true,
+        };
         Av1EncodedFrame encoded = Av1FrameEncoder.Encode(picture, settings, CancellationToken.None);
         long sse =
             Sse(picture.Y, encoded.Reconstruction.Y)
