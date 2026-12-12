@@ -28,6 +28,8 @@ public sealed class FileJobStorage : IJobStorage, IDisposable
     private string HistoryDirectory => Path.Combine(_options.Directory, "history");
     private string LockFilePath => Path.Combine(_options.Directory, ".lock");
 
+    internal Action<string>? DeleteFileForTest { get; set; }
+
     /// <summary>
     /// Creates a new file-based job storage.
     /// </summary>
@@ -380,10 +382,16 @@ public sealed class FileJobStorage : IJobStorage, IDisposable
             .Select(j => j.Id)
             .ToList();
 
+        var copies = toPurge.Count > 0 ? CorruptedHistoryCopies() : [];
         foreach (var id in toPurge)
         {
+            if (DeleteHistoryFiles(id, copies) is { } kept)
+            {
+                _logger?.Warning($"Job {id} was not purged: '{kept}' could not be deleted; the next purge tries again.");
+                continue;
+            }
+
             jobs.Remove(id);
-            DeleteHistoryFile(id);
             purged++;
         }
 
@@ -531,19 +539,58 @@ public sealed class FileJobStorage : IJobStorage, IDisposable
             cancellationToken
         );
 
-    private void DeleteHistoryFile(string jobId)
+    // The history file goes last, so a job whose purge stopped part way keeps its complete history, and a purged job's
+    // history can never come back from a backup.
+    private string? DeleteHistoryFiles(string jobId, Dictionary<string, List<string>> copies)
     {
         var path = GetHistoryFilePath(jobId);
-        foreach (var file in (string[])[path, path + ".bak", path + ".tmp"])
+        IEnumerable<string> files = copies.TryGetValue(jobId, out var jobCopies) ? jobCopies : [];
+        foreach (var file in files.Concat([path + ".tmp", path + ".bak", path]))
         {
             try
             {
-                File.Delete(file);
+                (DeleteFileForTest ?? File.Delete)(file);
             }
-            catch
-            { /* Best effort */
+            catch (DirectoryNotFoundException) { }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                return file;
             }
         }
+
+        return null;
+    }
+
+    private Dictionary<string, List<string>> CorruptedHistoryCopies()
+    {
+        const string marker = ".corrupted-";
+        var copies = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        IEnumerable<string> files;
+        try
+        {
+            files = System.IO.Directory.EnumerateFiles(HistoryDirectory, "*" + marker + "*").ToList();
+        }
+        catch (DirectoryNotFoundException)
+        {
+            return copies;
+        }
+
+        foreach (var file in files)
+        {
+            var name = Path.GetFileName(file);
+            var stem = name[..name.LastIndexOf(marker, StringComparison.Ordinal)];
+            var jobId =
+                stem.EndsWith(".json.bak", StringComparison.Ordinal) ? stem[..^".json.bak".Length]
+                : stem.EndsWith(".json", StringComparison.Ordinal) ? stem[..^".json".Length]
+                : null;
+            if (jobId is null)
+                continue;
+            if (!copies.TryGetValue(jobId, out var list))
+                copies[jobId] = list = [];
+            list.Add(file);
+        }
+
+        return copies;
     }
 
     /// <inheritdoc />
