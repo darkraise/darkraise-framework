@@ -430,5 +430,10 @@ public class HtmlElement : HtmlNode
     // -------------------------------------------------------------------------
 
     /// <summary>Returns the outer HTML markup of this element.</summary>
-    public override string ToString() => OuterHtml;
+    /// <remarks>
+    /// Never throws for raw text: where <see cref="OuterHtml"/> would throw <see cref="HtmlDomException"/> because the
+    /// content of a <c>script</c>, <c>style</c> or <c>xmp</c> element holds its own end tag, that content is written with
+    /// <c>&amp;</c>, <c>&lt;</c> and <c>&gt;</c> escaped.
+    /// </remarks>
+    public override string ToString() => HtmlWriter.OuterMarkup(this, escapeRefusedRawText: true);
 }

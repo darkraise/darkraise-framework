@@ -161,6 +161,9 @@ public sealed class JobClient : IJobClient
         if (!await _storage.UpdateJobAsync(job, expectedState))
             return false;
 
+        if (expectedState == JobState.Processing)
+            _cancellationSignal?.TryCancel(jobId);
+
         await _storage.AddHistoryEntryAsync(
             jobId,
             new JobHistoryEntry

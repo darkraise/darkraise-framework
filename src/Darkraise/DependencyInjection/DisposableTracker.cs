@@ -8,23 +8,31 @@ internal sealed class DisposableTracker
 {
     private readonly List<object> _tracked = [];
     private readonly object _lock = new();
+    private bool _closed;
 
-    public void Track(object instance)
+    /// <summary>
+    /// Tracks a disposable instance. Returns false once the tracker has been drained: the owner is disposed, and the
+    /// instance would never be disposed.
+    /// </summary>
+    public bool TryTrack(object instance)
     {
-        if (instance is not (IDisposable or IAsyncDisposable))
-            return;
-
         lock (_lock)
         {
+            if (_closed)
+                return false;
+            if (instance is not (IDisposable or IAsyncDisposable))
+                return true;
+
             // The same instance can be registered under several service types; tracking it
             // twice would dispose it twice.
             foreach (var existing in _tracked)
             {
                 if (ReferenceEquals(existing, instance))
-                    return;
+                    return true;
             }
 
             _tracked.Add(instance);
+            return true;
         }
     }
 
@@ -32,6 +40,7 @@ internal sealed class DisposableTracker
     {
         lock (_lock)
         {
+            _closed = true;
             var snapshot = _tracked.ToArray();
             _tracked.Clear();
             return snapshot;

@@ -130,7 +130,11 @@ public class EpubWriter
         var writer = new EpubWriter(book);
         writer.Write(stream);
         stream.Seek(0, SeekOrigin.Begin);
-        var epub = EpubReader.Read(stream, false);
+        var epub = EpubReader.Read(
+            stream,
+            false,
+            options: new EpubPackageOptions(int.MaxValue, long.MaxValue, long.MaxValue, double.MaxValue)
+        );
         return epub;
     }
 
