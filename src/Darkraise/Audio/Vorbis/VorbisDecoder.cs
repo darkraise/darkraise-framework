@@ -44,6 +44,7 @@ internal sealed class VorbisStream : AudioStream
     private readonly long _end; // the granule past the last frame
     private readonly int _endPage; // the page whose granule is _end, or -1
     private readonly long _firstCenter; // the granule of the first sample decoded from the stream's start
+    private readonly int _setupPage; // the page that completes the setup header; no seek starts at or before it
 
     private int _pendingOffset;
     private int _pendingCount;
@@ -58,7 +59,8 @@ internal sealed class VorbisStream : AudioStream
         long start,
         long end,
         int endPage,
-        long firstCenter
+        long firstCenter,
+        int setupPage
     )
         : base(info)
     {
@@ -70,6 +72,7 @@ internal sealed class VorbisStream : AudioStream
         _end = end;
         _endPage = endPage;
         _firstCenter = firstCenter;
+        _setupPage = setupPage;
         RestartAtBeginning();
         _skipBefore = start;
     }
@@ -83,10 +86,10 @@ internal sealed class VorbisStream : AudioStream
     {
         var reader = new OggPacketReader(source, pages, limits.MaxPacketBytes);
         reader.Reset(0);
-        VorbisIdentification id = VorbisCodec.ReadIdentification(reader.Packet, NextHeader(reader, 1), limits);
+        VorbisIdentification id = VorbisCodec.ReadIdentification(reader.Packet, NextHeader(reader, 1).Length, limits);
         NextHeader(reader, 3);
-        int setupLength = NextHeader(reader, 5);
-        VorbisCodec codec = VorbisCodec.ReadSetup(id, reader.Packet, setupLength, limits, cancellationToken);
+        OggPacket setup = NextHeader(reader, 5);
+        VorbisCodec codec = VorbisCodec.ReadSetup(id, reader.Packet, setup.Length, limits, cancellationToken);
 
         int endPage = pages.FindLastIndex(page => page.HasGranule);
         long? center = FirstCenter(reader, codec, pages, endPage, cancellationToken);
@@ -114,7 +117,8 @@ internal sealed class VorbisStream : AudioStream
             start,
             endPage >= 0 ? pages[endPage].Granule : long.MaxValue,
             endPage,
-            firstCenter
+            firstCenter,
+            setup.Page
         );
     }
 
@@ -152,7 +156,9 @@ internal sealed class VorbisStream : AudioStream
             cancellationToken.ThrowIfCancellationRequested();
             while (page >= 0 && !(_pages[page].HasGranule && _pages[page].Granule <= target))
                 page--;
-            if (page < 0)
+            // A page holding header packets would set the position to its own granule as its last packet ends, not to
+            // the centre counted back from the audio after it (vorbis-decode crash-1d957c3d13ee): start over instead.
+            if (page <= _setupPage)
                 break;
             _reader.Reset(page);
             long? center = FirstCenter(_reader, _codec, _pages, _endPage, cancellationToken);
@@ -218,11 +224,11 @@ internal sealed class VorbisStream : AudioStream
         _pendingCount = 0;
     }
 
-    private static int NextHeader(OggPacketReader reader, int type)
+    private static OggPacket NextHeader(OggPacketReader reader, int type)
     {
         if (!reader.TryNext(out OggPacket packet) || packet.Length < 7 || reader.Packet[0] != type)
             throw new MalformedFileException($"the Vorbis header of type {type} is missing.");
-        return packet.Length;
+        return packet;
     }
 
     // The granule of the first sample the reader's next audio packet leads to, counted back from the granule of the
