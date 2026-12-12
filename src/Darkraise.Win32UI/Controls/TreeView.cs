@@ -132,6 +132,20 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
     // Hover-action hit zones rebuilt each paint, in control-content coordinates.
     private readonly List<(TreeNode Node, TreeNodeAction Action, Layout.Rectangle Rect)> _actionRects = [];
 
+    // Rows whose name or description the last paint cut short (or hid); the row tooltip offers them whole.
+    private readonly HashSet<TreeNode> _cutRows = new(ReferenceEqualityComparer.Instance);
+    private RowTooltip? _rowTooltip;
+    private TreeNode? _rowTooltipNode;
+
+    internal Tooltip? RowTooltipForTest => _rowTooltip;
+
+    /// <summary>
+    /// Test seam: lets the row tooltip attach without a window, opening without one
+    /// (<see cref="Popover.HwndFreeOpenForTest"/>). Without it the tooltip attaches only to a tree in a shown window,
+    /// so no other test can open a popup by hovering a cut row while another test's tooltip is warm.
+    /// </summary>
+    internal bool RowTooltipWithoutWindowForTest { get; set; }
+
     internal int ScrollOffsetForTest => _scroller.Offset;
     internal bool IsScrollAnimatingForTest => _scroller.IsAnimating;
     internal bool IsArrowAnimatingForTest => _reveal.IsLive;
@@ -410,6 +424,42 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
             return;
         _hoveredNode = node;
         HoveredNodeChanged?.Invoke(node);
+        SyncRowTooltip();
+    }
+
+    /// <summary>
+    /// Points the row tooltip at the hovered row when the last paint cut its name or its description: the tooltip
+    /// holds the whole name and, on a second line, the whole description. Another row attaches it again, since an
+    /// open popup never reads its text again; a row shown whole, or no row, detaches it.
+    /// </summary>
+    private void SyncRowTooltip()
+    {
+        bool hosted = RowTooltipWithoutWindowForTest || FindOwnerWindow() is { Handle: not 0 };
+        TreeNode? node = hosted && Enabled && _hoveredNode is { } hovered && _cutRows.Contains(hovered) ? hovered : null;
+        if (node is null)
+        {
+            if (_rowTooltip is not null)
+                _rowTooltip.Target = null;
+            _rowTooltipNode = null;
+            return;
+        }
+
+        string text = string.IsNullOrEmpty(node.Description) ? node.Text : $"{node.Text}\n{node.Description}";
+        _rowTooltip ??= new RowTooltip { HwndFreeOpenForTest = RowTooltipWithoutWindowForTest };
+        if (ReferenceEquals(_rowTooltip.Target, this) && ReferenceEquals(_rowTooltipNode, node) && _rowTooltip.Text == text)
+            return;
+
+        _rowTooltipNode = node;
+        _rowTooltip.Text = text;
+        _rowTooltip.Target = this;
+        _rowTooltip.BeginHover(); // attached under the pointer: its MouseEntered has already passed
+    }
+
+    // Closes without the leave fade: a tooltip opened again while its window fades out would reuse that window, at
+    // the previous row's place and width.
+    private sealed class RowTooltip : Tooltip
+    {
+        protected override bool AnimateTransitions => false;
     }
 
     /// <summary>
@@ -505,6 +555,7 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
 
         // Hover-action hit zones are rebuilt every paint (only hovered rows contribute).
         _actionRects.Clear();
+        _cutRows.Clear();
 
         // The selected branch (for the active indent-guide highlight).
         int selIndex = IndexOfFlat(_selectedNode);
@@ -581,6 +632,9 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
         }
 
         ctx.RestoreState(state);
+
+        // A resize can cut or uncut the row under a resting pointer.
+        SyncRowTooltip();
     }
 
     /// <returns>Whether the row shows a loading spinner.</returns>
@@ -833,8 +887,12 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
             int descriptionW = cx + labelW - descriptionX;
             // Narrower than a few characters and an ellipsis, a description reads as a stray glyph, not a hint.
             string least = node.Description.Length > 3 ? node.Description[..3] + "…" : node.Description;
-            if (descriptionW >= ThemeRenderer.MeasureText(ctx, least, Tokens.FontSizeMd, Tokens.FontWeightNormal).Width)
+            if (descriptionW < ThemeRenderer.MeasureText(ctx, least, Tokens.FontSizeMd, Tokens.FontWeightNormal).Width)
+                _cutRows.Add(node); // the description is not shown at all
+            else
             {
+                if (ThemeRenderer.MeasureText(ctx, node.Description, Tokens.FontSizeMd, Tokens.FontWeightNormal).Width > descriptionW)
+                    _cutRows.Add(node);
                 ThemeRenderer.DrawText(
                     ctx,
                     node.Description,
@@ -852,6 +910,11 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
                 labelW = nameW;
             }
         }
+        if (
+            ThemeRenderer.MeasureText(ctx, node.Text, Tokens.FontSizeMd, Tokens.FontWeightNormal, italic: node.Italic).Width
+            > labelW
+        )
+            _cutRows.Add(node);
         ThemeRenderer.DrawText(
             ctx,
             node.Text,
@@ -1233,6 +1296,12 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
             Invalidate();
 
         SetHoveredIndex(-1);
+    }
+
+    protected override void OnDisabled()
+    {
+        base.OnDisabled();
+        SyncRowTooltip();
     }
 
     protected internal override void OnMouseDown(MouseButton button, int x, int y) =>
