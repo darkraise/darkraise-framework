@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
+using System.Net;
 using System.Security.Authentication;
 using System.Text;
 using Darkraise.Data.Drivers.SqlServer.ConnectionStrings;
@@ -127,7 +128,7 @@ public sealed class SqlServerSourceOptions
     // The parsed DataSource; throws ArgumentException for a form the driver does not support.
     internal ServerAddress Address => ServerAddress.Parse(DataSource ?? throw Invalid("Data Source is required."));
 
-    // Called once per socket write with the bytes written.
+    // Called once per write with the TDS packets written, before TLS encrypts them.
     internal Action<ReadOnlyMemory<byte>>? WriteObserver { get; set; }
 
     // The socket's send and receive buffer sizes, set before it connects.
@@ -138,6 +139,10 @@ public sealed class SqlServerSourceOptions
 
     // Replaces the TLS versions the driver offers.
     internal SslProtocols? TlsProtocolsForTest { get; set; }
+
+    // Replaces DNS: resolves the host to the endpoints tried in order, each with its own port, so a test can put a closed
+    // port beside a listening one.
+    internal Func<string, CancellationToken, ValueTask<IPEndPoint[]>>? ResolverForTest { get; set; }
 
     /// <summary>
     /// Parses a Microsoft.Data.SqlClient keyword string (<c>Data Source=h,1433;User ID=u;…</c>), its aliases included. A
@@ -333,6 +338,7 @@ public sealed class SqlServerSourceOptions
             SocketBufferSizeForTest = SocketBufferSizeForTest,
             TimeForTest = TimeForTest,
             TlsProtocolsForTest = TlsProtocolsForTest,
+            ResolverForTest = ResolverForTest,
         };
 
     private static void AppendChanged<T>(StringBuilder text, SqlServerKeyword keyword, T value, T defaultValue)

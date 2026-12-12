@@ -546,6 +546,10 @@ public static class BehaviourSuite
         Test(Behaviour.MySql.Collations.Mysql_collations_default_is_case_insensitive, "mysql"),
         Test(Behaviour.MySql.StoreTypes.Mysql_store_types_every_kind_round_trips, "mysql"),
 #endif
+#if DATA_DRIVER_SQLSERVER
+        Test(Behaviour.SqlServer.Connecting.Sqlserver_connecting_opens_from_options_and_string, "sqlserver"),
+        Test(Behaviour.SqlServer.Connecting.Sqlserver_connecting_wrong_password_and_database, "sqlserver"),
+#endif
     ];
 
     public static BehaviourTest Test(Func<DatabaseServer, CancellationToken, Task> method, params string[] providers)

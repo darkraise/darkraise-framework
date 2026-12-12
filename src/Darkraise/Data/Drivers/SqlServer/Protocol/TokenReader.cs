@@ -120,6 +120,18 @@ internal sealed class TokenReader : IDisposable
             : _packets.Payload.Slice(_offsets[ordinal], length);
     }
 
+    // Steps past the token read last, which must end the current message, and starts reading the next message.
+    public void StartMessage(byte type)
+    {
+        if (_pending > 0)
+        {
+            _packets.Advance(_pending);
+            _pending = 0;
+        }
+
+        _packets.StartMessage(type);
+    }
+
     // Reads tokens up to the next ROW or NBCROW, skipping ORDER; false leaves the token that ended the rows current.
     public async ValueTask<bool> NextRowAsync(long deadline = long.MaxValue, CancellationToken cancellationToken = default)
     {
