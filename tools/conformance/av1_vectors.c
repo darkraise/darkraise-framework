@@ -112,7 +112,9 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "aom/aom_decoder.h"
 #include "aom/aom_encoder.h"
+#include "aom/aomdx.h"
 #include "avif/avif.h"
 #include "aom/aomcx.h"
 #include "aom_dsp/bitwriter.h"
@@ -336,6 +338,10 @@ static void fail_codec(aom_codec_ctx_t * codec, const char * what)
 /* intra-search's own 8-bit source planes (row-major at the plane width) and its deltaq-mode=0, both off elsewhere. */
 static const uint8_t * custom_planes[3];
 static int deltaq_off;
+/* partition's loop filters off (loop filter, CDEF, restoration) and the frame packet it keeps. */
+static int filters_off;
+static uint8_t captured[1 << 20];
+static size_t captured_size;
 
 /* Opens an encoder as avif_reference drives libaom and encodes one frame of a seeded pattern. */
 static void encode_one(aom_codec_ctx_t * codec, const struct settings * s)
@@ -374,6 +380,11 @@ static void encode_one(aom_codec_ctx_t * codec, const struct settings * s)
     if (deltaq_off && aom_codec_set_option(codec, "deltaq-mode", "0") != AOM_CODEC_OK) {
         fail_codec(codec, "deltaq-mode");
     }
+    if (filters_off && (aom_codec_set_option(codec, "loopfilter-control", "0") != AOM_CODEC_OK ||
+                        aom_codec_set_option(codec, "enable-cdef", "0") != AOM_CODEC_OK ||
+                        aom_codec_set_option(codec, "enable-restoration", "0") != AOM_CODEC_OK)) {
+        fail_codec(codec, "filters off");
+    }
 
     aom_img_fmt_t format = s->layout == Y444 ? AOM_IMG_FMT_I444 : s->layout == Y422 ? AOM_IMG_FMT_I422 : AOM_IMG_FMT_I420;
     if (s->depth > 8) {
@@ -411,7 +422,13 @@ static void encode_one(aom_codec_ctx_t * codec, const struct settings * s)
         fail_codec(codec, "aom_codec_encode");
     }
     aom_codec_iter_t iter = NULL;
-    while (aom_codec_get_cx_data(codec, &iter) != NULL) {
+    const aom_codec_cx_pkt_t * packet;
+    captured_size = 0;
+    while ((packet = aom_codec_get_cx_data(codec, &iter)) != NULL) {
+        if (packet->kind == AOM_CODEC_CX_FRAME_PKT && captured_size + packet->data.frame.sz <= sizeof(captured)) {
+            memcpy(captured + captured_size, packet->data.frame.buf, packet->data.frame.sz);
+            captured_size += packet->data.frame.sz;
+        }
     }
     aom_img_free(image);
 }
@@ -1949,6 +1966,114 @@ static void intra_search(void)
     av1_vectors_intra_hook = NULL;
 }
 
+/* ---- partition ---- */
+
+/* The size in bytes of the OBU_FRAME (header included) in the captured temporal unit. */
+static size_t frame_obu_bytes(void)
+{
+    size_t pos = 0;
+    while (pos < captured_size) {
+        const size_t start = pos;
+        const int type = (captured[pos] >> 3) & 15, extension = (captured[pos] >> 2) & 1;
+        pos += 1 + (size_t)extension;
+        uint64_t size = 0;
+        for (int shift = 0; pos < captured_size; shift += 7) {
+            const uint8_t byte = captured[pos++];
+            size |= (uint64_t)(byte & 0x7f) << shift;
+            if (!(byte & 0x80)) break;
+        }
+        pos += (size_t)size;
+        if (type == OBU_FRAME) return pos - start;
+    }
+    fprintf(stderr, "av1_vectors: partition found no frame OBU\n");
+    exit(1);
+}
+
+/* The squared error of libaom's decoded frame against one source plane. */
+static uint64_t plane_sse(const aom_image_t * image, int plane, const uint8_t * source, int w, int h)
+{
+    uint64_t sse = 0;
+    for (int y = 0; y < h; ++y) {
+        const uint8_t * row = image->planes[plane] + (size_t)y * (size_t)image->stride[plane];
+        for (int x = 0; x < w; ++x) {
+            const int d = (int)row[x] - (int)source[y * w + x];
+            sse += (uint64_t)(d * d);
+        }
+    }
+    return sse;
+}
+
+/* libaom's partition and luma mode decisions on 8 seeded 128x128 4:2:0 frames per speed (6 and 9), with every loop
+   filter and delta q off at a fixed cq: per 8x8 position the block size and luma mode, the frame OBU's size and the
+   squared error of the decoded frame per plane. Each frame tiles 32x32 luma (16x16 chroma) patterns. */
+static void partition(void)
+{
+    static const int cqs[] = { 12, 24, 36, 48 };
+    static uint8_t planes[3][128 * 128], tile[32 * 32];
+    int index = 0;
+    deltaq_off = 1;
+    filters_off = 1;
+    for (int speed = 6; speed <= 9; speed += 3) {
+        for (int frame = 0; frame < 8; ++frame) {
+            const uint64_t case_seed = 160000 + (uint64_t)frame;
+            const int cq = cqs[frame % 4];
+            seed(case_seed);
+            for (int p = 0; p < 3; ++p) {
+                const int w = p ? 64 : 128, t = w / 4;
+                for (int i = 0; i < 16; ++i) {
+                    intra_search_plane(tile, t, t, (int)next(5));
+                    for (int y = 0; y < t; ++y) {
+                        memcpy(&planes[p][(y + (i / 4) * t) * w + (i % 4) * t], &tile[y * t], (size_t)t);
+                    }
+                }
+                custom_planes[p] = planes[p];
+            }
+            struct settings s = { 128, 128, 8, Y420, 1, 6, 1, 13, 1, speed, cq };
+            aom_codec_ctx_t codec;
+            encode_one(&codec, &s);
+            const struct AV1_COMP * cpi = av1_vectors_compressor(&codec);
+            const CommonModeInfoParams * mi = &cpi->common.mi_params;
+            printf("%s\n{\"in\": {\"seed\": %" PRIu64 ", \"speed\": %d, \"cq\": %d, \"y\": ", index++ ? "," : "",
+                   case_seed, speed, cq);
+            print_hex(planes[0], 128 * 128);
+            printf(", \"u\": ");
+            print_hex(planes[1], 64 * 64);
+            printf(", \"v\": ");
+            print_hex(planes[2], 64 * 64);
+            printf("}, \"out\": {\"base_qindex\": %d, \"frame_bytes\": %zu, \"bsize\": [",
+                   cpi->common.quant_params.base_qindex, frame_obu_bytes());
+            for (int i = 0; i < 16 * 16; ++i) {
+                const MB_MODE_INFO * m = mi->mi_grid_base[(i / 16) * 2 * mi->mi_stride + (i % 16) * 2];
+                printf(i ? ", %d" : "%d", (int)m->bsize);
+            }
+            printf("], \"y_mode\": [");
+            for (int i = 0; i < 16 * 16; ++i) {
+                const MB_MODE_INFO * m = mi->mi_grid_base[(i / 16) * 2 * mi->mi_stride + (i % 16) * 2];
+                printf(i ? ", %d" : "%d", (int)m->mode);
+            }
+            aom_codec_destroy(&codec);
+
+            aom_codec_ctx_t decoder;
+            if (aom_codec_dec_init(&decoder, aom_codec_av1_dx(), NULL, 0) != AOM_CODEC_OK ||
+                aom_codec_decode(&decoder, captured, captured_size, NULL) != AOM_CODEC_OK) {
+                fail_codec(&decoder, "aom_codec_decode");
+            }
+            aom_codec_iter_t iter = NULL;
+            const aom_image_t * image = aom_codec_get_frame(&decoder, &iter);
+            if (!image || image->bit_depth != 8 || (image->fmt & AOM_IMG_FMT_HIGHBITDEPTH)) {
+                fprintf(stderr, "av1_vectors: partition decoded no 8-bit frame\n");
+                exit(1);
+            }
+            printf("], \"sse\": [%" PRIu64 ", %" PRIu64 ", %" PRIu64 "]}}", plane_sse(image, 0, planes[0], 128, 128),
+                   plane_sse(image, 1, planes[1], 64, 64), plane_sse(image, 2, planes[2], 64, 64));
+            aom_codec_destroy(&decoder);
+        }
+    }
+    custom_planes[0] = custom_planes[1] = custom_planes[2] = NULL;
+    filters_off = 0;
+    deltaq_off = 0;
+}
+
 int main(int argc, char ** argv)
 {
     static const struct {
@@ -1960,7 +2085,7 @@ int main(int argc, char ** argv)
                     { "quant", quant }, { "optimize-b", optimize_b },
                     { "intra-pred", intra_pred }, { "intra-edge", intra_edge }, { "cfl", cfl_kernel },
                     { "costs", costs_kernel }, { "dist", dist_kernel },
-                    { "intra-search", intra_search } };
+                    { "intra-search", intra_search }, { "partition", partition } };
     for (size_t i = 0; argc == 2 && i < sizeof(kernels) / sizeof(kernels[0]); ++i) {
         if (strcmp(argv[1], kernels[i].name) == 0) {
             int version = aom_codec_version();
@@ -1971,6 +2096,6 @@ int main(int argc, char ** argv)
             return 0;
         }
     }
-    fprintf(stderr, "usage: av1_vectors entenc|obu-header|speed-features|txb|rgb2yuv|rd-math|scan|fwd-txfm|inv-txfm|quant|optimize-b|intra-pred|intra-edge|cfl|costs|dist|intra-search\n");
+    fprintf(stderr, "usage: av1_vectors entenc|obu-header|speed-features|txb|rgb2yuv|rd-math|scan|fwd-txfm|inv-txfm|quant|optimize-b|intra-pred|intra-edge|cfl|costs|dist|intra-search|partition\n");
     return 2;
 }
