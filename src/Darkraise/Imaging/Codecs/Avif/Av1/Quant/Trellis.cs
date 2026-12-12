@@ -208,6 +208,82 @@ internal static class Trellis
         return eob;
     }
 
+    // av1_cost_coeffs_txb (warehouse_efficients_txb): the rate of coding qcoeffs as they are, with txTypeCost as in
+    // Optimize; an empty block costs its skip flag alone.
+    internal static int CostCoefficients(
+        ReadOnlySpan<int> qcoeffs,
+        int eob,
+        TxSize txSize,
+        TxType txType,
+        TxbCosts costs,
+        int skipContext,
+        int dcSignContext,
+        int txTypeCost
+    )
+    {
+        ArgumentNullException.ThrowIfNull(costs);
+        if (eob == 0)
+            return costs.TxbSkip[skipContext * 2 + 1];
+        int width = TxSizes.CodedWidth(txSize);
+        int height = TxSizes.CodedHeight(txSize);
+        Span<byte> levels = stackalloc byte[CoefficientWriter.LevelsSize];
+        CoefficientWriter.InitLevels(qcoeffs, width, height, levels);
+        var block = new Block
+        {
+            Levels = levels,
+            Size = txSize,
+            Class = TxSizes.Class(txType),
+            Bhl = System.Numerics.BitOperations.Log2((uint)height),
+            Width = width,
+            Costs = costs,
+            DcSignContext = dcSignContext,
+        };
+        ReadOnlySpan<short> scan = TxSizes.Scan(txSize, txType);
+        int cost = costs.TxbSkip[skipContext * 2] + txTypeCost + EobCost(eob, ref block);
+
+        int c = eob - 1;
+        int pos = scan[c];
+        int last = qcoeffs[pos];
+        if (last != 0)
+        {
+            int level = Math.Abs(last);
+            cost += costs.BaseEob[CoefficientWriter.EobContext(c, width, block.Bhl) * 3 + Math.Min(level, 3) - 1];
+            if (level > NumBaseLevels)
+                cost += BrCost(level, BrContextEob(pos, block.Bhl, block.Class), ref block);
+            if (c == 0)
+                return cost + costs.DcSign[dcSignContext * 2 + (last < 0 ? 1 : 0)];
+            cost += OneBitCost;
+        }
+
+        for (c = eob - 2; c >= 1; c--)
+        {
+            pos = scan[c];
+            int context = CoefficientWriter.NzMapContext(levels, pos, block.Bhl, txSize, block.Class);
+            int level = Math.Abs(qcoeffs[pos]);
+            cost += costs.Base[context * TxbCosts.BaseWidth + Math.Min(level, 3)];
+            if (level == 0)
+                continue;
+            cost += OneBitCost;
+            if (level > NumBaseLevels)
+                cost += BrCost(level, CoefficientWriter.BrContext(levels, pos, block.Bhl, block.Class), ref block);
+        }
+
+        pos = scan[0];
+        int dc = qcoeffs[pos];
+        int dcLevel = Math.Abs(dc);
+        cost += costs.Base[
+            CoefficientWriter.NzMapContext(levels, pos, block.Bhl, txSize, block.Class) * TxbCosts.BaseWidth + Math.Min(dcLevel, 3)
+        ];
+        if (dcLevel != 0)
+        {
+            cost += costs.DcSign[dcSignContext * 2 + (dc < 0 ? 1 : 0)];
+            if (dcLevel > NumBaseLevels)
+                cost += BrCost(dcLevel, CoefficientWriter.BrContext(levels, pos, block.Bhl, block.Class), ref block);
+        }
+
+        return cost;
+    }
+
     // update_coeff_general: a coefficient whose context needs the general form (the last one or DC).
     private static void UpdateGeneral(ref int accuRate, ref long accuDist, int si, int eob, ref Block b)
     {
