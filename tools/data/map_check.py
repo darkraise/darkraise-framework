@@ -1,17 +1,19 @@
 #!/usr/bin/env python3
-"""Proves one data provider of two: the data test app published with -p:DataDrivers=postgres holds no type of
-Darkraise.Data.Drivers.MySql or Darkraise.Data.Providers.MySql, and with -p:DataDrivers=mysql none of
-Darkraise.Data.Drivers.Postgres or Darkraise.Data.Providers.Postgres.
+"""Proves one data driver of three: the data test app published with -p:DataDrivers=postgres holds no type of
+Darkraise.Data.Drivers.MySql, Darkraise.Data.Providers.MySql or Darkraise.Data.Drivers.SqlServer; with
+-p:DataDrivers=mysql none of Darkraise.Data.Drivers.Postgres, Darkraise.Data.Providers.Postgres or
+Darkraise.Data.Drivers.SqlServer; and with -p:DataDrivers=sqlserver none of the PostgreSQL and MySQL drivers and
+providers.
 
 ILC writes every compiled symbol's mangled name into the map file (IlcGenerateMapFile), with the namespace's dots
 turned into underscores. One matcher per namespace reads every map: the default build's map must hold each matcher's
-control (PostgresSource, PostgresProvider, MySqlSource, MySqlProvider), else a renamed mangling would let the check
+control (PostgresSource, PostgresProvider, MySqlSource, MySqlProvider, SqlServerSource), else a renamed mangling would let the check
 pass vacuously and a default build missing one provider would pass; each single-provider build's map must hold its own
 driver's control, else an empty or stale map would pass, and nothing of the namespaces it leaves out; the default
 binary must be larger than each.
 
     python3 tools/data/map_check.py --default <map> --default-binary <file> --postgres <map> --postgres-binary <file>
-        --mysql <map> --mysql-binary <file>
+        --mysql <map> --mysql-binary <file> --sqlserver <map> --sqlserver-binary <file>
 
 Exit: 0 each build holds only its own provider; 1 one does not, or the check would be vacuous; 2 bad usage.
 """
@@ -27,6 +29,7 @@ MATCHERS = (
     ("Darkraise_Data_Providers_Postgres", "PostgreSQL provider", "PostgresProvider"),
     ("Darkraise_Data_Drivers_MySql", "MySQL driver", "MySqlSource"),
     ("Darkraise_Data_Providers_MySql", "MySQL provider", "MySqlProvider"),
+    ("Darkraise_Data_Drivers_SqlServer", "SQL Server driver", "SqlServerSource"),
 )
 
 # Each single-provider build, its own driver's (namespace prefix, control symbol), and the namespaces it must not hold.
@@ -34,12 +37,22 @@ BUILDS = (
     (
         "postgres",
         ("Darkraise_Data_Drivers_Postgres", "PostgresSource"),
-        ("Darkraise_Data_Drivers_MySql", "Darkraise_Data_Providers_MySql"),
+        ("Darkraise_Data_Drivers_MySql", "Darkraise_Data_Providers_MySql", "Darkraise_Data_Drivers_SqlServer"),
     ),
     (
         "mysql",
         ("Darkraise_Data_Drivers_MySql", "MySqlSource"),
-        ("Darkraise_Data_Drivers_Postgres", "Darkraise_Data_Providers_Postgres"),
+        ("Darkraise_Data_Drivers_Postgres", "Darkraise_Data_Providers_Postgres", "Darkraise_Data_Drivers_SqlServer"),
+    ),
+    (
+        "sqlserver",
+        ("Darkraise_Data_Drivers_SqlServer", "SqlServerSource"),
+        (
+            "Darkraise_Data_Drivers_Postgres",
+            "Darkraise_Data_Providers_Postgres",
+            "Darkraise_Data_Drivers_MySql",
+            "Darkraise_Data_Providers_MySql",
+        ),
     ),
 )
 SHOWN = 5

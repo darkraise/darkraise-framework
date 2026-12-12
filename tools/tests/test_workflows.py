@@ -34,6 +34,10 @@ ICC_SEEDS = (
     " --seeds tests/assets/verification/conformance/icc/cases/malformed"
     ' --seeds tests/assets/verification/fuzz/icc-profile/seeds); fi'
 )
+# The Category=Database total of the Linux job's six servers (postgres-14, postgres-18, mysql-8.4, mysql-9.7,
+# sqlserver-2022, sqlserver-2025), measured locally in two halves.
+LINUX_DATA_TESTS = 1394
+LINUX_DATA_REQUIRE = "postgres-14,postgres-18,mysql-8.4,mysql-9.7,sqlserver-2022,sqlserver-2025"
 FUZZ_IF = "github.event_name == 'workflow_dispatch' && inputs.fuzz != ''"
 REFERENCES_PATTERN = "^[a-z0-9-]+(:verify)?$"
 POOL_GATES = "${{ inputs.corpus && 'commit,nightly,milestone' || 'commit' }}"
@@ -1011,7 +1015,7 @@ class DatabaseServersTests(unittest.TestCase):
         self.assertGreater(data_at, linux["Start database servers"][0])
         self.assertLess(data_at, linux["Stop database servers"][0])
         self.assertIn('--filter-trait "Category=Database"', data)
-        self.assertRegex(data, r"--minimum-expected-tests 1330\s")
+        self.assertRegex(data, rf"--minimum-expected-tests {LINUX_DATA_TESTS}\s")
         self.assertIn("--timeout 1500s", data)
         self.assertIn('--results-directory "$GITHUB_WORKSPACE/test-results/data"', data)
         self.assertIn("          DARKRAISE_DATA_SERVERS: ${{ runner.temp }}/data-servers.json", data_lines)
@@ -1031,6 +1035,35 @@ class DatabaseServersTests(unittest.TestCase):
         self.assertIn("--suite data=test-results/data", "\n".join(linux["Summary"][1]))
         macos = self.named_steps(jobs(portable)["macos"])
         self.assertNotIn("Category=Database", "\n".join(macos["Test"][1]))
+
+
+class LinuxDataTests(unittest.TestCase):
+    def test_sqlserver_steps(self):
+        linux = DatabaseServersTests.named_steps(jobs(read("portable-tests.yml"))["linux"])
+        publish_at, publish = linux["Publish the data test app with SQL Server only"]
+        self.assertIn("-p:DataDrivers=sqlserver", step_script(publish))
+        self.assertLess(publish_at, linux["Start database servers"][0])
+
+        check_step = linux["Data driver selection"][1]
+        check = " ".join(" ".join(check_step[check_step.index("        run: >-") + 1 :]).split())
+        for build in ("default", "postgres", "mysql", "sqlserver"):
+            self.assertIn(f'--{build} "$RUNNER_TEMP/', check)
+            self.assertIn(f"--{build}-binary ", check)
+
+        # servers.py up starts every Compose service, so sqlserver-2025 starts with the others.
+        with open(os.path.join(ROOT, "tools", "data", "compose.yml"), encoding="utf-8") as f:
+            self.assertIn("sqlserver-2025", json.load(f)["services"])
+        up = step_script(linux["Start database servers"][1])
+        self.assertIn('python3 tools/data/servers.py up --out "$RUNNER_TEMP/data-servers.json"', up.splitlines())
+
+        for name in ("Data tests", "Data tests (NativeAOT)"):
+            self.assertIn(f"          DARKRAISE_DATA_REQUIRE: {LINUX_DATA_REQUIRE}", linux[name][1], name)
+            self.assertRegex("\n".join(linux[name][1]), rf"--minimum-expected-tests {LINUX_DATA_TESTS}(\s|$)", name)
+
+        # publish.yml runs this job itself, so its data steps are these.
+        publish_jobs = jobs(read("publish.yml"))
+        self.assertIn("    uses: ./.github/workflows/portable-tests.yml", publish_jobs["portable"])
+        self.assertIn("      database: true", publish_jobs["portable"])
 
 
 class DataSampleStepTests(unittest.TestCase):
@@ -1067,6 +1100,7 @@ class DataAotStepsTests(unittest.TestCase):
         "Publish the data test app",
         "Publish the data test app with PostgreSQL only",
         "Publish the data test app with MySQL only",
+        "Publish the data test app with SQL Server only",
         "Data driver selection",
         "Data tests (NativeAOT)",
         "Data runs agree",
@@ -1095,17 +1129,22 @@ class DataAotStepsTests(unittest.TestCase):
     def test_linux_publishes_each_provider_alone_and_checks_the_maps_before_the_servers_start(self):
         linux = self.linux()
         self.assertNotIn("Publish the data test app without a driver", linux)
-        for name in self.NAMES[1:4]:
+        for name in self.NAMES[1:5]:
             self.assertIn(name, linux)
         default_at, default = linux["Publish the data test app"]
         postgres_at, postgres = linux["Publish the data test app with PostgreSQL only"]
         mysql_at, mysql = linux["Publish the data test app with MySQL only"]
+        sqlserver_at, sqlserver = linux["Publish the data test app with SQL Server only"]
         check_at, check = linux["Data driver selection"]
         self.assertEqual(
             [line for line in step_script(default).splitlines() if line][2:],
             [f'cp {self.MAP} "$RUNNER_TEMP/data-aot.map.xml"'],
         )
-        for build, step, after in (("postgres", postgres, "data-aot"), ("mysql", mysql, "data-aot-postgres")):
+        for build, step, after in (
+            ("postgres", postgres, "data-aot"),
+            ("mysql", mysql, "data-aot-postgres"),
+            ("sqlserver", sqlserver, "data-aot-mysql"),
+        ):
             with self.subTest(build=build):
                 self.assertIn(f"        id: data-aot-{build}", step)
                 self.assertIn(f"        if: ${{{{ !cancelled() && steps.{after}.outcome == 'success' }}}}", step)
@@ -1113,16 +1152,20 @@ class DataAotStepsTests(unittest.TestCase):
                     [line for line in step_script(step).splitlines() if line],
                     [self.PUBLISH_ONE.format(build), f'cp {self.MAP} "$RUNNER_TEMP/data-aot-{build}.map.xml"'],
                 )
-        self.assertIn("        if: ${{ !cancelled() && steps.data-aot-mysql.outcome == 'success' }}", check)
+        self.assertIn("        if: ${{ !cancelled() && steps.data-aot-sqlserver.outcome == 'success' }}", check)
         self.assertEqual(
             " ".join(" ".join(check[check.index("        run: >-") + 1 :]).split()),
             "python3 tools/data/map_check.py"
             ' --default "$RUNNER_TEMP/data-aot.map.xml" --default-binary "$RUNNER_TEMP/data-aot/darkraise-data-tests"'
             ' --postgres "$RUNNER_TEMP/data-aot-postgres.map.xml"'
             ' --postgres-binary "$RUNNER_TEMP/data-aot-postgres/darkraise-data-tests"'
-            ' --mysql "$RUNNER_TEMP/data-aot-mysql.map.xml" --mysql-binary "$RUNNER_TEMP/data-aot-mysql/darkraise-data-tests"',
+            ' --mysql "$RUNNER_TEMP/data-aot-mysql.map.xml" --mysql-binary "$RUNNER_TEMP/data-aot-mysql/darkraise-data-tests"'
+            ' --sqlserver "$RUNNER_TEMP/data-aot-sqlserver.map.xml"'
+            ' --sqlserver-binary "$RUNNER_TEMP/data-aot-sqlserver/darkraise-data-tests"',
         )
-        self.assertEqual([default_at + 1, default_at + 2, default_at + 3], [postgres_at, mysql_at, check_at])
+        self.assertEqual(
+            [default_at + 1, default_at + 2, default_at + 3, default_at + 4], [postgres_at, mysql_at, sqlserver_at, check_at]
+        )
         self.assertLess(check_at, linux["Start database servers"][0])
         for body in jobs(read("portable-tests.yml")).values():
             self.assertNotIn("DataDrivers=none", "\n".join("\n".join(step) for step in steps(body)))
@@ -1148,7 +1191,7 @@ class DataAotStepsTests(unittest.TestCase):
         self.assertLess(at, linux["Stop database servers"][0])
         self.assertIn(f"        if: {self.AOT_IF}", step)
         self.assertIn("        timeout-minutes: 25", step)
-        self.assertRegex(text, r"--minimum-expected-tests 1330(\s|$)")
+        self.assertRegex(text, rf"--minimum-expected-tests {LINUX_DATA_TESTS}(\s|$)")
         self.assertIn('--results "$GITHUB_WORKSPACE/test-results/data-aot/data-aot.trx"', text)
         for body in jobs(read("portable-tests.yml")).values():
             for other in steps(body):
