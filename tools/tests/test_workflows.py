@@ -306,8 +306,8 @@ class WorkflowTests(unittest.TestCase):
         condition = next(line.strip() for line in dotnet if line.strip().startswith(("- if:", "if:")))
         self.assertEqual(
             condition,
-            "- if: contains(fromJSON('[\"png-encode\", \"gif-encode\", \"webp-encode\", \"avif-encode\"]'),"
-            " steps.value.outputs.format)",
+            "- if: steps.value.outputs.format == 'png-encode' || steps.value.outputs.format == 'gif-encode'"
+            " || steps.value.outputs.format == 'webp-encode' || steps.value.outputs.format == 'avif-encode'",
         )
 
     def test_simple_encode_formats_get_a_dotnet_host(self):
