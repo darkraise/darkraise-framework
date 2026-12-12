@@ -64,6 +64,7 @@ internal sealed class ModeInfoWriter
     // One 4x4 unit of the mode info grid: the fields of the block covering it that its neighbours read.
     private struct Cell
     {
+        internal BlockSize Size;
         internal PredictionMode Mode;
         internal UvPredictionMode UvMode;
         internal bool Skip;
@@ -191,17 +192,60 @@ internal sealed class ModeInfoWriter
         );
     }
 
-    internal void WriteBlock(int r, int c, in BlockModeInfo mi)
+    // The bytes SaveContexts copies for a block n4 units wide: its above and left partition and transform size
+    // contexts.
+    internal static int ContextBytes(int n4) => 2 * (n4 + SuperblockMi);
+
+    // av1_save_context's partition and transform size contexts of the square block at column c, n4 units wide (the
+    // left contexts of the whole superblock row).
+    internal void SaveContexts(int c, int n4, Span<byte> buffer)
     {
-        BlockSize size = mi.Size;
-        int bw = BlockSizes.MiWidth(size);
-        int bh = BlockSizes.MiHeight(size);
-        bool up = r > 0;
-        bool left = c > 0;
-        Cell above = up ? _grid[(r - 1) * _miCols + c] : default;
-        Cell leftCell = left ? _grid[r * _miCols + c - 1] : default;
+        _abovePartition.AsSpan(c, n4).CopyTo(buffer);
+        _leftPartition.CopyTo(buffer[n4..]);
+        _aboveTxfm.AsSpan(c, n4).CopyTo(buffer[(n4 + SuperblockMi)..]);
+        _leftTxfm.CopyTo(buffer[(2 * n4 + SuperblockMi)..]);
+    }
+
+    // av1_restore_context's half for what SaveContexts copied.
+    internal void RestoreContexts(int c, int n4, ReadOnlySpan<byte> buffer)
+    {
+        buffer[..n4].CopyTo(_abovePartition.AsSpan(c, n4));
+        buffer.Slice(n4, SuperblockMi).CopyTo(_leftPartition);
+        buffer.Slice(n4 + SuperblockMi, n4).CopyTo(_aboveTxfm.AsSpan(c, n4));
+        buffer.Slice(2 * n4 + SuperblockMi, SuperblockMi).CopyTo(_leftTxfm);
+    }
+
+    // partition_plane_context of a square block of at least 8x8: the index of its partition CDF and costs.
+    internal int PartitionContext(int r, int c, BlockSize size)
+    {
+        int bsl = BlockSizes.MiWidthLog2(size) - 1;
+        int above = (_abovePartition[c] >> bsl) & 1;
+        int left = (_leftPartition[r & (SuperblockMi - 1)] >> bsl) & 1;
+        return left * 2 + above + bsl * 4;
+    }
+
+    // get_tx_size_context of a block at (r, c).
+    internal int TxSizeContext(int r, int c, BlockSize size)
+    {
+        TxSize largest = MaxTxSize(size);
+        int aboveTx = r > 0 && _aboveTxfm[c] >= TxSizes.Width(largest) ? 1 : 0;
+        int leftTx = c > 0 && _leftTxfm[r & (SuperblockMi - 1)] >= TxSizes.Height(largest) ? 1 : 0;
+        return aboveTx + leftTx;
+    }
+
+    // The sizes of the blocks above and left of (r, c), null where there is none.
+    internal (BlockSize? Above, BlockSize? Left) NeighbourSizes(int r, int c) =>
+        (r > 0 ? _grid[(r - 1) * _miCols + c].Size : null, c > 0 ? _grid[r * _miCols + c - 1].Size : null);
+
+    // What WriteBlock records for the block's neighbours (the mode info grid and the transform size contexts),
+    // without coding it: a dry run's encode_superblock.
+    internal void RecordBlock(int r, int c, in BlockModeInfo mi)
+    {
+        int bw = BlockSizes.MiWidth(mi.Size);
+        int bh = BlockSizes.MiHeight(mi.Size);
         var cell = new Cell
         {
+            Size = mi.Size,
             Mode = mi.YMode,
             UvMode = mi.UvMode,
             Skip = mi.Skip,
@@ -209,6 +253,19 @@ internal sealed class ModeInfoWriter
         };
         for (int y = r; y < Math.Min(r + bh, _miRows); y++)
             _grid.AsSpan(y * _miCols + c, Math.Min(bw, _miCols - c)).Fill(cell);
+        _aboveTxfm.AsSpan(c, bw).Fill((byte)TxSizes.Width(mi.TxSize));
+        _leftTxfm.AsSpan(r & (SuperblockMi - 1), bh).Fill((byte)TxSizes.Height(mi.TxSize));
+    }
+
+    internal void WriteBlock(int r, int c, in BlockModeInfo mi)
+    {
+        BlockSize size = mi.Size;
+        bool up = r > 0;
+        bool left = c > 0;
+        Cell above = up ? _grid[(r - 1) * _miCols + c] : default;
+        Cell leftCell = left ? _grid[r * _miCols + c - 1] : default;
+        int txContext = TxSizeContext(r, c, size);
+        RecordBlock(r, c, mi);
 
         int skipContext = (up && above.Skip ? 1 : 0) + (left && leftCell.Skip ? 1 : 0);
         _writer.WriteSymbol(mi.Skip ? 1 : 0, _fc.SkipTxfmCdfs(skipContext), 2);
@@ -241,18 +298,9 @@ internal sealed class ModeInfoWriter
 
         if (!_lossless && size > BlockSize.Block4x4)
         {
-            TxSize largest = MaxTxSize(size);
             int depth = TxDepth(mi.TxSize, size);
-            int category = TxSizeCategory(size);
-            int maxDepth = MaxTxDepth(size);
-            int aboveTx = _aboveTxfm[c] >= TxSizes.Width(largest) ? 1 : 0;
-            int leftTx = _leftTxfm[r & (SuperblockMi - 1)] >= TxSizes.Height(largest) ? 1 : 0;
-            int context = (up ? aboveTx : 0) + (left ? leftTx : 0);
-            _writer.WriteSymbol(depth, _fc.TxSizeCdf(category, context), maxDepth + 1);
+            _writer.WriteSymbol(depth, _fc.TxSizeCdf(TxSizeCategory(size), txContext), MaxTxDepth(size) + 1);
         }
-
-        _aboveTxfm.AsSpan(c, bw).Fill((byte)TxSizes.Width(mi.TxSize));
-        _leftTxfm.AsSpan(r & (SuperblockMi - 1), bh).Fill((byte)TxSizes.Height(mi.TxSize));
     }
 
     // get_intra_edge_filter_type: whether the plane's above or left neighbour (xd->chroma_above_mbmi and

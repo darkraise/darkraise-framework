@@ -132,6 +132,11 @@ internal sealed class TransformSearch(
     private readonly int _origin = ((block.MiRow * 4) >> block.SubY) * stride + ((block.MiCol * 4) >> block.SubX);
     private readonly int _planeType = plane > 0 ? 1 : 0;
 
+    // nn_prune_depths_for_intra_tx, and whether the transform size being searched evaluates it
+    // (enable_nn_prune_intra_tx_depths).
+    private TxDepthPrune _depthPrune;
+    private bool _evaluateDepthPrune;
+
     // av1_pick_uniform_tx_size_type_yrd for the mode under evaluation.
     internal long PickUniform(
         PredictionMode mode,
@@ -156,15 +161,18 @@ internal sealed class TransformSearch(
         stats = TxRdStats.Invalid;
         bool rect = TxSizes.Width(largest) != TxSizes.Height(largest);
         int initDepth = rect ? _inputs.Features.IntraTxSizeSearchInitDepthRect : _inputs.Features.IntraTxSizeSearchInitDepthSqr;
-        if (_inputs.Features.PruneIntraTxDepthsUsingNn && block.Size == BlockSize.Block8x8 && _inputs.BitDepth == 8)
-            throw new NotSupportedException("The neural transform depth prune of 8x8 blocks is not ported.");
+        _depthPrune = TxDepthPrune.None;
         long bestRd = long.MaxValue;
         Span<long> rd = [long.MaxValue, long.MaxValue, long.MaxValue];
         TxSize txSize = largest;
         for (int depth = initDepth; depth <= MaxTxDepth; depth++, txSize = TxSizes.Sub(txSize))
         {
+            if (_depthPrune == TxDepthPrune.Split)
+                break;
+            _evaluateDepthPrune = _inputs.Features.PruneIntraTxDepthsUsingNn && txSize == largest;
             long threshold = _inputs.Features.UseRdBasedBreakoutForIntraTxSearch ? Math.Min(refBestRd, bestRd) : refBestRd;
             rd[depth] = UniformYrd(mode, angleDelta, filter, txSize, threshold, p, out TxRdStats candidate);
+            _evaluateDepthPrune = false;
             if (rd[depth] < bestRd)
             {
                 bestRd = rd[depth];
@@ -261,6 +269,7 @@ internal sealed class TransformSearch(
         var total = new TxRdStats { TxSize = txSize, Types = plane == 0 ? new TxType[miWidth * miHeight] : null };
         bool first = true;
         bool exitEarly = false;
+        Span<short> difference = stackalloc short[64];
         for (int row = 0; row < maxHigh && !exitEarly; row += stepR)
         {
             for (int col = 0; col < maxWide; col += stepC)
@@ -269,6 +278,27 @@ internal sealed class TransformSearch(
                 IntraEdges edges = IntraEdge.Availability(block, txSize, row, col, mode, angleDelta, filter is not null);
                 IntraPredictor.Predict(mode, angleDelta, filter, txSize, edges, reconstruction, offset, stride, _inputs.BitDepth);
                 cfl?.Predict(reconstruction, offset, stride, txSize, alphaQ3, _inputs.BitDepth);
+                if (
+                    _evaluateDepthPrune
+                    && plane == 0
+                    && txSize == TxSize.Tx8x8
+                    && block.Size == BlockSize.Block8x8
+                    && _inputs.BitDepth == 8
+                )
+                {
+                    for (int y = 0; y < 8; y++)
+                    {
+                        for (int x = 0; x < 8; x++)
+                            difference[y * 8 + x] = (short)(
+                                source[offset + y * stride + x] - reconstruction[offset + y * stride + x]
+                            );
+                    }
+
+                    _depthPrune = IntraTxDepthPrune.Predict(difference, _inputs.SourceVariance, _inputs.Quantizer.DcDequant);
+                    if (_depthPrune == TxDepthPrune.Largest)
+                        return TxRdStats.Invalid;
+                }
+
                 (int skipContext, int dcSignContext) = CoefficientWriter.Contexts(
                     plane,
                     txSize,

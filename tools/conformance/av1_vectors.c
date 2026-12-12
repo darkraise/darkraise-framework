@@ -782,6 +782,14 @@ static uint32_t float_bits(float value)
     return bits;
 }
 
+/* A double as its IEEE bits. */
+static uint64_t double_bits(double value)
+{
+    uint64_t bits;
+    memcpy(&bits, &value, sizeof(bits));
+    return bits;
+}
+
 /* A seeded value spread over [0, 2^max_log2): a random bit length, then random bits below it. */
 static uint64_t spread(int max_log2)
 {
@@ -819,6 +827,15 @@ static void rd_math(void)
         rd_math_open("log-source-variance");
         printf("\"variance\": %u}, \"out\": {\"bits\": %" PRIu32 "}}", variance,
                float_bits(log1pf((float)variance)));
+    }
+    /* log_sub_block_var (speed 6, av1_rd_pick_partition): log1p of a 4x4 variance over 16, at most 4095^2 for
+       12-bit sources, sampled 256 times. */
+    seed(9300);
+    for (int i = 0; i < 256; ++i) {
+        const unsigned int variance = i < 4 ? (unsigned int)i : (unsigned int)spread(24);
+        rd_math_open("log-sub-block-variance");
+        printf("\"variance\": %u}, \"out\": {\"bits\": %" PRIu64 "}}", variance,
+               double_bits(log1p(variance / 16.0)));
     }
     /* av1_model_rd_from_var_lapndz (av1_model_rd_for_sb_uv at speed 9): variances up to a 64x64 12-bit block's,
        num_pels_log2 4 (4x4) to 12 (64x64), steps up to the 12-bit ac step >> 3. */

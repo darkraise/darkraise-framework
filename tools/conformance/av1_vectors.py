@@ -52,6 +52,13 @@ RD_MATH_SITES = {
                   "unit in the last place moves the feature by 6e-8 relative and the score by as little, so a "
                   "prune decision can differ only for a score within that distance of a threshold",
     },
+    "log-sub-block-variance": {
+        "tolerance": 1,
+        "reason": "partition_search.c log_sub_block_var (speed 6, av1_rd_pick_partition): log1p in double of a 4x4 "
+                  "variance over 16; its minimum and maximum over a block meet the thresholds 0.272, 2, 3, 4 and 8 "
+                  "and give the superblock's rdmult modifier as (int)(spread * 6), which one unit in the last place "
+                  "moves only for a spread within 2e-16 relative of a multiple of 1/6",
+    },
     "lapndz": {
         "tolerance": 0,
         "reason": "rd.c av1_model_rd_from_var_lapndz, reached at speed 9 through nonrd_opt.c av1_model_rd_for_sb_uv: "

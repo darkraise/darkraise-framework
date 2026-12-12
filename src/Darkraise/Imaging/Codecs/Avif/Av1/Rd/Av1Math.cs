@@ -68,6 +68,9 @@ internal static class Av1Math
         return (float)Log(1.0 + wide);
     }
 
+    // log1p in double for x = n / 16 with n a non-negative integer below 2^48, where 1 + x is exact.
+    public static double Log1P(double x) => x == 0 ? 0 : Log(1.0 + x);
+
     public static double Sqrt(double x) => Math.Sqrt(x);
 
     public static float Sqrt(float x) => MathF.Sqrt(x);
