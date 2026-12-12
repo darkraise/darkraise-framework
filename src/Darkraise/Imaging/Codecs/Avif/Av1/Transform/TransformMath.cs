@@ -56,23 +56,10 @@ internal static class TransformMath
         return (int)Math.Clamp(value, -(1L << (bit - 1)), (1L << (bit - 1)) - 1);
     }
 
-    internal static void ClampBuffer(Span<int> values, int bit)
-    {
-        for (int i = 0; i < values.Length; i++)
-            values[i] = ClampValue(values[i], bit);
-    }
+    internal static void ClampBuffer(Span<int> values, int bit) => Simd.TransformSimd.ClampBuffer(values, bit);
 
     // av1_round_shift_array: a positive bit rounds right, a negative one scales left within int32.
-    internal static void RoundShiftArray(Span<int> values, int bit)
-    {
-        if (bit == 0)
-            return;
-        for (int i = 0; i < values.Length; i++)
-        {
-            values[i] =
-                bit > 0 ? RoundShift(values[i], bit) : (int)Math.Clamp((long)values[i] << -bit, int.MinValue, int.MaxValue);
-        }
-    }
+    internal static void RoundShiftArray(Span<int> values, int bit) => Simd.TransformSimd.RoundShiftArray(values, bit);
 
     // get_rect_tx_log_ratio's magnitude 1: the sides differ by a factor of two.
     internal static bool IsHalfRectangle(int width, int height) => width == 2 * height || height == 2 * width;

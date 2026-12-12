@@ -4,6 +4,7 @@
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
 // and public NuGet distribution.
 
+using Darkraise.Imaging.Codecs.Avif.Av1.Simd;
 using Darkraise.Imaging.Codecs.Avif.Av1.Transform;
 
 namespace Darkraise.Imaging.Codecs.Avif.Av1.Rd;
@@ -14,22 +15,8 @@ namespace Darkraise.Imaging.Codecs.Avif.Av1.Rd;
 internal static class Distortion
 {
     // aom_sse and aom_highbd_sse.
-    internal static long Sse(ReadOnlySpan<ushort> a, int aStride, ReadOnlySpan<ushort> b, int bStride, int width, int height)
-    {
-        long sse = 0;
-        for (int y = 0; y < height; y++)
-        {
-            ReadOnlySpan<ushort> rowA = a.Slice(y * aStride, width);
-            ReadOnlySpan<ushort> rowB = b.Slice(y * bStride, width);
-            for (int x = 0; x < width; x++)
-            {
-                int diff = rowA[x] - rowB[x];
-                sse += diff * diff;
-            }
-        }
-
-        return sse;
-    }
+    internal static long Sse(ReadOnlySpan<ushort> a, int aStride, ReadOnlySpan<ushort> b, int bStride, int width, int height) =>
+        (long)DistortionSimd.Differences(a, aStride, b, bStride, width, height, out _);
 
     // aom_variance<W>x<H> at 8 bits, aom_highbd_<depth>_variance<W>x<H> above: the variance, with the sum of squared
     // differences in sse (both rounded down to 8-bit scale above 8 bits).
@@ -44,22 +31,7 @@ internal static class Distortion
         out uint sse
     )
     {
-        long sum = 0;
-        ulong squares = 0;
-        for (int y = 0; y < height; y++)
-        {
-            ReadOnlySpan<ushort> rowA = a.Slice(y * aStride, width);
-            ReadOnlySpan<ushort> rowB = b.Slice(y * bStride, width);
-            int rowSum = 0;
-            for (int x = 0; x < width; x++)
-            {
-                int diff = rowA[x] - rowB[x];
-                rowSum += diff;
-                squares += (uint)(diff * diff);
-            }
-
-            sum += rowSum;
-        }
+        ulong squares = DistortionSimd.Differences(a, aStride, b, bStride, width, height, out long sum);
 
         int area = width * height;
         if (bitDepth == 8)
@@ -142,17 +114,8 @@ internal static class Distortion
     }
 
     // aom_sad<w>x<h> and aom_highbd_sad<w>x<h>.
-    internal static uint Sad(ReadOnlySpan<ushort> a, int aStride, ReadOnlySpan<ushort> b, int bStride, int width, int height)
-    {
-        uint sad = 0;
-        for (int y = 0; y < height; y++)
-        {
-            for (int x = 0; x < width; x++)
-                sad += (uint)Math.Abs(a[y * aStride + x] - b[y * bStride + x]);
-        }
-
-        return sad;
-    }
+    internal static uint Sad(ReadOnlySpan<ushort> a, int aStride, ReadOnlySpan<ushort> b, int bStride, int width, int height) =>
+        DistortionSimd.Sad(a, aStride, b, bStride, width, height);
 
     // aom_fdct4x4_lp (lowPrecision, 16-bit intermediates and output) and aom_fdct4x4 (tran_low_t), whose output is
     // row by row.
@@ -205,54 +168,24 @@ internal static class Distortion
     }
 
     // av1_block_error_lp.
-    internal static long BlockErrorLp(ReadOnlySpan<short> coeff, ReadOnlySpan<short> dqcoeff)
-    {
-        long error = 0;
-        for (int i = 0; i < coeff.Length; i++)
-        {
-            int diff = coeff[i] - dqcoeff[i];
-            error += diff * diff;
-        }
-
-        return error;
-    }
+    internal static long BlockErrorLp(ReadOnlySpan<short> coeff, ReadOnlySpan<short> dqcoeff) =>
+        DistortionSimd.BlockErrorLp(coeff, dqcoeff);
 
     // aom_satd.
-    internal static int Satd(ReadOnlySpan<int> coeff)
-    {
-        int satd = 0;
-        foreach (int c in coeff)
-            satd += Math.Abs(c);
-        return satd;
-    }
+    internal static int Satd(ReadOnlySpan<int> coeff) => DistortionSimd.Satd(coeff);
 
     // aom_satd_lp.
-    internal static int Satd(ReadOnlySpan<short> coeff)
-    {
-        int satd = 0;
-        foreach (short c in coeff)
-            satd += Math.Abs((int)c);
-        return satd;
-    }
+    internal static int Satd(ReadOnlySpan<short> coeff) => DistortionSimd.Satd(coeff);
 
     // av1_block_error at 8 bits, av1_highbd_block_error above: the squared error between the transform coefficients
     // and their dequantised values, and in ssz the coefficients' energy, both rounded to 8-bit scale.
     internal static long BlockError(ReadOnlySpan<int> coeff, ReadOnlySpan<int> dqcoeff, int bitDepth, out long ssz)
     {
+        if (bitDepth == 8)
+            return DistortionSimd.BlockError8(coeff, dqcoeff, out ssz);
+
         long error = 0;
         long squares = 0;
-        if (bitDepth == 8)
-        {
-            for (int i = 0; i < coeff.Length; i++)
-            {
-                int diff = coeff[i] - dqcoeff[i];
-                error += unchecked(diff * diff);
-                squares += unchecked(coeff[i] * coeff[i]);
-            }
-
-            ssz = squares;
-            return error;
-        }
 
         for (int i = 0; i < coeff.Length; i++)
         {
@@ -409,24 +342,7 @@ internal static class Distortion
         Combine(coeff, 256, 2);
     }
 
-    private static void Combine(Span<int> coeff, int quarter, int shift)
-    {
-        for (int idx = 0; idx < quarter; idx++)
-        {
-            int a0 = coeff[idx];
-            int a1 = coeff[idx + quarter];
-            int a2 = coeff[idx + 2 * quarter];
-            int a3 = coeff[idx + 3 * quarter];
-            int b0 = (a0 + a1) >> shift;
-            int b1 = (a0 - a1) >> shift;
-            int b2 = (a2 + a3) >> shift;
-            int b3 = (a2 - a3) >> shift;
-            coeff[idx] = b0 + b2;
-            coeff[idx + quarter] = b1 + b3;
-            coeff[idx + 2 * quarter] = b0 - b2;
-            coeff[idx + 3 * quarter] = b1 - b3;
-        }
-    }
+    private static void Combine(Span<int> coeff, int quarter, int shift) => DistortionSimd.Combine(coeff, quarter, shift);
 
     // fdct_round_shift: DCT_CONST_BITS 14.
     private static long FdctRoundShift(long value) => (value + (1 << 13)) >> 14;
