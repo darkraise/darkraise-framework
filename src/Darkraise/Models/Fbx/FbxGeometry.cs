@@ -261,7 +261,7 @@ internal static class FbxGeometry
             };
             if (index is not null)
                 at = (uint)at < (uint)index.Length ? index[at] : -1;
-            return at >= 0 && (long)(at + 1) * width <= data.Length ? at : -1;
+            return at >= 0 && ((long)at + 1) * width <= data.Length ? at : -1;
         }
     }
 }
