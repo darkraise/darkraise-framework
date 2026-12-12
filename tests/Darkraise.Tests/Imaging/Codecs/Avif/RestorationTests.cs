@@ -25,6 +25,20 @@ public sealed class RestorationTests
         Assert.False(EncodedEnableRestoration(speed, output.GetProperty("base_qindex").GetInt32()));
     }
 
+    [Theory]
+    [MemberData(nameof(SpeedFeatureCases))]
+    public void Self_guided_is_off_at_speeds_6_and_9(int index)
+    {
+        JsonElement vector = Av1Vectors.Load("speed-features")[index];
+        JsonElement input = vector.GetProperty("in");
+        JsonElement output = vector.GetProperty("out");
+        int speed = input.GetProperty("speed").GetInt32();
+        Assert.Contains(speed, new[] { 6, 9 });
+        Assert.Equal(1, output.GetProperty("lpf_sf.disable_sgr_filter").GetInt32());
+
+        Assert.False(EncodedEnableRestoration(speed, output.GetProperty("base_qindex").GetInt32()));
+    }
+
     // Encodes a 64x64 4:2:0 gradient and reads enable_restoration from the sequence header OBU it writes.
     internal static bool EncodedEnableRestoration(int speed, int qindex)
     {
