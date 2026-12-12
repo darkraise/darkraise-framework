@@ -8,7 +8,8 @@ Register: `docs/dforge/registers/2026-12-12-data-sqlserver-driver.md`.
 `../darkraise-framework-ef`; each task verified by a filtered `tools/test.sh --project core` run (and, for server
 tests, the database containers of `tools/data/servers.py`) on the dev host under the memory cap; a server task starts
 only the services it needs (`servers.py up sqlserver-2022 sqlserver-2025`), since two SQL Server containers at 2,560 MiB
-beside the four other servers do not fit beside a capped build; the branch is pushed for CI at the end of the epic.
+beside the four other servers do not fit beside a capped build; the branch is pushed once early for one `windows=true`
+dispatch when the Express step and the integrated login exist (decision 10), and for CI at the end of the epic.
 
 **Depth:** full — risk,new-subsystem
 
@@ -49,6 +50,18 @@ Every clarifying question and approach choice, with the owner's answer (2026-12-
 7. **Parameter names** (not asked: the contract and both drivers answer it). The contract's `ParameterWriter` is
    positional and SQL text is never rewritten, so commands name their parameters `@p0`, `@p1`, … in the writer's order
    (EF Core's SQL Server naming).
+8. **Server `user options` that turn `IMPLICIT_TRANSACTIONS` on** (A23, asked at the spec review). Answer: **"Refuse
+   the server (Recommended)"** — the session check of §3.5 fails the connection naming `user options`; no pin and no
+   extra round trip. The first server task's `user options` probes (§3.5) go to the owner and may reopen this.
+9. **`ExecuteScriptAsync` outside a transaction** (Fable U1, asked at the spec review). Answer: **"Wrap like a batch
+   (Recommended)"** — a script outside a transaction runs in the wrap, so it is all-or-nothing on all three servers and
+   the behaviour suite written once (R11) holds; three round trips; statements SQL Server refuses inside a transaction
+   fail with 226 through that call, documented (§3.4 Scripts).
+10. **Early Windows dispatch** (Fable U2, asked at the spec review). Answer: **"Early Windows run (Recommended)"** —
+    one `windows=true` dispatch of `ci.yml` on the pushed branch once the Express step and the integrated login (A8)
+    exist, consented 2026-12-12; that answer is the consent for the push (`ALLOW_PUSH=1`) and the dispatch. Asked
+    separately whether CI otherwise runs early (Windows and macOS are not covered on the dev host): **"No early run
+    (Recommended)"**.
 
 Finish and worktree follow the owner's standing rules and were not asked: a green data branch is merged into local
 `master` in the primary checkout with no push (owner, 2026-11-29), and data work runs only in
@@ -57,6 +70,8 @@ Finish and worktree follow the owner's standing rules and were not asked: a gree
 Finish: merge
 
 Worktree: in-place
+
+Early CI: none
 
 ## 1. Goal
 
@@ -123,7 +138,7 @@ The contract keeps its shape; this epic amends it as follows, written back into 
 - The internal members the driver implements, with their rule: `DatabaseConnection.IsBroken` (true after any break of
   §3.4, §3.5 and §3.7, and for a connection older than `Connection Lifetime`, §3.5); `DatabaseTransaction.IsLost` (the
   lost and interrupted states of §3.4); `ExecuteScriptAsync` (a SQL batch at session scope returning the sum of its
-  counts, a count-less statement adding 0; its transaction rule is undecided item U1, asked at the spec review).
+  counts, a count-less statement adding 0; outside a transaction it runs in the wrap, §3.4 Scripts, decision 9).
 
 Project plumbing: `Darkraise.Data.Testing.csproj`'s `DataDrivers` property becomes `postgres,mysql,sqlserver` by
 default and defines `DATA_DRIVER_SQLSERVER` when it contains `sqlserver`; SQL Server behaviour tests live in
@@ -319,6 +334,15 @@ results after it are discarded. SQL Server runs every later call of a request af
   held until the caller has read the results (README).
 - Inside an explicit transaction there is no wrap: calls after a failed one still run, and the caller's savepoint or
   rollback undoes them (the ORM saves under its own savepoint). The README says so.
+
+**Scripts** (decision 9). The internal `ExecuteScriptAsync` sends its text as one SQL batch request at session scope.
+Outside a transaction (the tracked descriptor 0) every script gets the batch's wrap, whatever its statement count: the
+begin request, the script, then the commit request when no statement failed and the rollback request otherwise, so a
+script's DML is all-or-nothing as on PostgreSQL and MySQL, at three round trips. The wrap's lost-state outcomes are
+the batch's. Statements SQL Server refuses inside a transaction (`CREATE`, `ALTER` and `DROP DATABASE`, `BACKUP`,
+`RECONFIGURE`) fail with error 226 through this call, and the README and the porting guide say so; the ORM's own schema
+code is unaffected, since `SchemaManager` sends each DDL statement as a lone command. Inside an explicit transaction a
+script runs unwrapped in one round trip.
 
 **Transactions.** A driver transaction (an explicit one, or the wrap) begins with one SQL batch request:
 `SET TRANSACTION ISOLATION LEVEL <level>` (omitted for `Unspecified`), `BEGIN TRANSACTION`, then
@@ -636,7 +660,7 @@ A19. [test, neg, high] Inside a driver transaction, a caller's raw `COMMIT` mark
 A20. [test, high] Each supported isolation level begins a transaction whose level, read from `sys.dm_exec_sessions` for the session, matches (`Snapshot` on a database with snapshot isolation allowed); after the transaction ends, and on the next rent, the session's level is `READ COMMITTED`; `Unspecified` sends no isolation statement (write hook); `Chaos` throws `NotSupportedException` before any I/O.
 A21. [test, high] A parameterless command that creates `#t` and sets `SET LANGUAGE`, followed by a second parameterless command on the same connection, sees `#t` and the language; after the connection returns to the pool and is rented again, `#t` is gone, the language, the database, `@@OPTIONS` and the isolation level are the login's, and a session application lock (`sp_getapplock` with `@LockOwner='Session'`) is free.
 A22. [test, high] The first request after a rent of a used connection carries the `RESETCONNECTION` bit and costs no extra round trip (write hook); a scripted response to it without `ENVCHANGE` 18 breaks the connection.
-A23. [test, neg, medium] With the server's `user options` turning `IMPLICIT_TRANSACTIONS` on (a non-parallel test that restores it in `finally`), opening a connection fails with `DatabaseConnectionException` naming `user options`, and so does it with `user options` turning `NOCOUNT` on; with `XACT_ABORT` on through `user options`, A17 and A18 still hold. Q: refuse such a server, or pin `IMPLICIT_TRANSACTIONS OFF` after login and after every reset (one more round trip on the first request after each rent unless that request is a SQL batch)?
+A23. [test, neg, high] With the server's `user options` turning `IMPLICIT_TRANSACTIONS` on (a non-parallel test that restores it in `finally`), opening a connection fails with `DatabaseConnectionException` naming `user options`, and so does it with `user options` turning `NOCOUNT` on; with `XACT_ABORT` on through `user options`, A17 and A18 still hold. (Decision 8: refuse.)
 A24. [test, high] A `WAITFOR DELAY '00:00:10'` with a 1-second command timeout throws `DatabaseTimeoutException` within 5 seconds and with a cancelled token `OperationCanceledException`; in both cases the connection runs `SELECT 1` next; inside an explicit transaction the transaction is then marked interrupted, and `CommitAsync` throws `DatabaseException` saying so.
 A25. [test, high] A batch whose first call waits 4 seconds and whose second and third insert rows, with a 2-second timeout, throws `DatabaseTimeoutException` and neither row exists; over the scripted server an attention with no acknowledgement within `Cancellation Timeout` breaks the connection with `OutcomeUnknown` true; a cancel during a multi-packet write ends the message with the `IGNORE` bit before the `ATTENTION` (write hook).
 A26. [test, high] Each idle-rule case of architecture §3.9 (a cancellation and a timeout in the middle of a result, a disposal with an unread reader, a disposal inside a transaction, a reader disposed early followed by a command on the same connection inside a transaction) and a caller's raw `BEGIN TRANSACTION` left open at return, with an unread result both under and over `MaxDrainBytes`, ends with the connection idle and reusable, or closed, as that section and §3.5 say.
@@ -663,6 +687,8 @@ A45. [test, neg, high] A row holding an `int` beside an `xml`, a `sql_variant`, 
 A46. [test, neg, high] Against a scripted server that never reads, a request larger than the socket buffers fails with `DatabaseTimeoutException` at the command timeout and the connection is closed.
 A47. [test, high] A wrapped two-statement batch read through `ExecuteReaderAsync` and disposed after the first row commits both statements when neither failed, and rolls both back, throwing nothing from `DisposeAsync`, when the second failed.
 A48. [test, high] An idle pooled connection whose session took a session-owned `sp_getapplock` holds it until the connection's next use, after which it is free (the documented difference of §3.5).
+
+A49. [test, neg, high] Outside a transaction, `ExecuteScriptAsync` of a three-statement script whose second statement fails (a duplicate key) commits no row, costs three requests (write hook) and throws the 2627; a script holding `CREATE DATABASE` fails with a `DatabaseServerException` of `ErrorNumber` 226; inside an explicit transaction a script is one request.
 
 ## Riskiest assumption
 
@@ -726,7 +752,8 @@ Critic round (`dforge:judge-opus`, report `.dforge/critic-2026-12-12-data-sqlser
 ## Review rulings
 
 Fable round 1 (`dforge:judge-fable`, report `.dforge/spec-review-2026-12-12-data-sqlserver-driver-design-1-report.md`):
-37 rulings applied, 2 items undecided (U1, U2) for the spec review.
+37 rulings applied; its two undecided items were answered at the spec review: U1 as decision 9 (A49), U2 as decision
+10. No Blocker or High is left open, so no second round runs.
 
 - S1 [High] One result rule for a call (each `COLMETADATA` starts a result, counts summed per span, -1 counted as 0 by `ExecuteAsync`) — §3.4 Reading, A42.
 - S2 [High] Under `Mandatory`, any pre-login answer but `ENCRYPT_ON`/`ENCRYPT_REQ` fails before `LOGIN7`; an unknown encryption byte is malformed — §3.2, A4.
