@@ -472,6 +472,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `ProxyService` treats a provider whose list holds only `0.0.0.0` hosts as a failed provider, logging that it
   returned only `0.0.0.0` hosts, so `GetNewProxyAsync` moves on to the next provider or throws
   `InvalidOperationException`, where it threw `ArgumentOutOfRangeException`.
+- `EpubArchive` opens a file with `FileShare.Read`, so other readers may open it at the same time; a stream it
+  refuses as not a ZIP archive is disposed unless `leaveOpen` is set; a null argument throws `ArgumentNullException`
+  naming it.
+- `HtmlNodeExtensions.Remove` on an `HtmlAttribute` takes the attribute off its owner element.
+- XPath `name()` and `local-name()` of an attribute return the attribute's name.
+- `TextEncryptor.DecryptUnauthenticated` and `MigrateUnauthenticated` read as AES-CBC a value that starts with the
+  authenticated format's version byte but does not authenticate under the key, so a value written under another key
+  can rarely decode to meaningless text (and `MigrateUnauthenticated` re-encrypts it); `Decrypt` is not affected.
+- A `jobs.json` restored from `jobs.json.bak` loses the last write to it: a job whose completion was that write runs
+  again, and an enqueue that write acknowledged is gone.
+- With a retry policy, a custom `RetryOptions.ShouldRetry` is consulted for POST, PATCH and any other request not
+  safe to replay only on a 429: such a request is never replayed on another status the predicate accepts.
 - `EpubWriter` stores `mimetype`; the bytes of every written book change.
 - A named character reference without `;` is decoded only for the names HTML allows without one, and never in an
   attribute value before `=`, a letter or a digit, so `&lang=` in a URL stays as written.
