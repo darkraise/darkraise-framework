@@ -31,7 +31,7 @@ public sealed class HtmlComment : HtmlNode
     public override string InnerHtml => string.Empty;
 
     /// <inheritdoc/>
-    public override string OuterHtml => $"<!--{Data}-->";
+    public override string OuterHtml => HtmlWriter.OuterMarkup(this);
 
     /// <summary>
     /// Initializes a new <see cref="HtmlComment"/> with the given comment data.
