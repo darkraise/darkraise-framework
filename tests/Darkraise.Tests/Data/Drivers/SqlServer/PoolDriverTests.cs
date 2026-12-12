@@ -216,7 +216,13 @@ public sealed class PoolDriverTests
                 }
             },
             writes,
-            configure: options => options.Limits = new DatabaseLimits { MaxColumns = 4096, MaxDrainBytes = DrainLimit }
+            configure: options =>
+            {
+                options.Limits = new DatabaseLimits { MaxColumns = 4096, MaxDrainBytes = DrainLimit };
+                // The scripted server shares a loaded test process: the default 2 s bound on the attention's
+                // acknowledgement closed the connection on a busy runner, and no row here leaves one unanswered.
+                options.CancellationTimeout = TimeSpan.FromSeconds(30);
+            }
         );
 
         int attentions = Messages(writes).Count(m => m.Type == PacketType.Attention);
