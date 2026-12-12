@@ -138,7 +138,8 @@ public class ModelInspector : TreeView
             string alpha = material.AlphaMode.ToString();
             TreeNode row = Row(
                 Named(material.Name, "Material", i),
-                material.Source is { } source ? $"{source[(source.LastIndexOf('/') + 1)..]} · {alpha}" : alpha
+                // The .mat path below the project (or "Unity default material") whole: a cut row's tooltip shows the rest.
+                material.Source is { } source ? $"{source} · {alpha}" : alpha
             );
             AddSlot(row, model, "Base colour", material.BaseColorTexture, muted);
             AddSlot(row, model, "Metallic-roughness", material.MetallicRoughnessTexture, muted);
@@ -163,7 +164,7 @@ public class ModelInspector : TreeView
         }
 
         IReadOnlyList<ModelLoadNote> notes = model.Report.Notes;
-        var report = Section("Load report", notes.Count == 0 ? null : notes.Count, IconKind.FileWarning);
+        var report = Section("Load report", notes.Count, IconKind.FileWarning);
         if (notes.Count == 0)
             report.Children.Add(new TreeNode { Text = "Nothing was skipped", Foreground = muted });
         foreach (ModelLoadNote note in notes)

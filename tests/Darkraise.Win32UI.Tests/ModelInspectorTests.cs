@@ -86,7 +86,7 @@ public class ModelInspectorTests
         ModelInspector inspector = Make(Animated());
 
         Assert.Equal(
-            ["Summary", "Nodes (3)", "Meshes (0)", "Materials (0)", "Clips (3)", "Load report"],
+            ["Summary", "Nodes (3)", "Meshes (0)", "Materials (0)", "Clips (3)", "Load report (0)"],
             inspector.Nodes.Select(node => node.Text)
         );
         Assert.Equal(
@@ -163,7 +163,7 @@ public class ModelInspectorTests
         TreeNode materials = Section(Make(Crate()), "Materials");
 
         Assert.Equal(
-            [("Wood", "Opaque"), ("Material 1", "glass.mat · Blend")],
+            [("Wood", "Opaque"), ("Material 1", "Assets/Materials/glass.mat · Blend")],
             materials.Children.Select(child => (child.Text, child.Description))
         );
         Assert.Equal(
@@ -180,7 +180,7 @@ public class ModelInspectorTests
         TreeNode empty = Section(Make(new Model()), "Load report");
 
         Assert.Equal(["Skipped the camera."], report.Children.Select(note => note.Text));
-        Assert.Equal("Load report", empty.Text);
+        Assert.Equal("Load report (0)", empty.Text); // model-inspector UI-2: the heading counts, also when empty
         TreeNode nothing = Assert.Single(empty.Children);
         Assert.Equal("Nothing was skipped", nothing.Text);
         Assert.Equal(ThemeManager.Current.ForegroundMuted, nothing.Foreground);

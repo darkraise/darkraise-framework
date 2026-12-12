@@ -198,5 +198,7 @@ public partial class TreeView
     {
         base.OnDisposing();
         ClearHostedControls();
+        _rowTooltip?.Dispose();
+        _rowTooltip = null;
     }
 }
