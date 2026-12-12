@@ -151,6 +151,10 @@ public sealed class JobServer : IJobServer
             // Outside the lock: a cancellation callback must not run while the state gate is held.
             failedCts?.Cancel();
             failedAbandonCts?.Cancel();
+            // The loops hold only the tokens, which stay cancelled after a dispose; disposing unregisters the
+            // linked source from the caller's token, which would otherwise keep it for every failed start.
+            failedCts?.Dispose();
+            failedAbandonCts?.Dispose();
             throw;
         }
 
