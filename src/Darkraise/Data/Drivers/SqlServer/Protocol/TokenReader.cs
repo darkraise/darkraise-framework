@@ -34,6 +34,10 @@ internal sealed class TokenReader : IDisposable
     private const ulong PlpNull = ulong.MaxValue;
     private const ulong PlpUnknownLength = ulong.MaxValue - 1;
 
+    // A row longer than this leaves the read buffer for the side buffer, so the read buffer never grows to a size a
+    // server declared: it stays within this, one packet and a header, and only the side buffer reaches MaxRowBytes.
+    private const int MaxInPlaceRowBytes = 32 * 1024;
+
     private readonly TdsPacketReader _packets;
     private readonly DatabaseLimits _limits;
     private long _deadline = long.MaxValue;
@@ -721,14 +725,15 @@ internal sealed class TokenReader : IDisposable
         return ValueTask.CompletedTask;
     }
 
-    // Locates the next `length` value bytes at the cursor: in place, or copied to the side buffer once the row spilled.
+    // Locates the next `length` value bytes at the cursor: in place while the row fits MaxInPlaceRowBytes, otherwise
+    // copied to the side buffer, the row spilling first.
     private async ValueTask TakeAsync(int ordinal, int length)
     {
         CheckField((uint)length);
         AddToRow(length);
-        await EnsureMoreAsync(length).ConfigureAwait(false);
-        if (!_spilled)
+        if (!_spilled && (long)_cursor + length <= MaxInPlaceRowBytes)
         {
+            await EnsureMoreAsync(length).ConfigureAwait(false);
             _offsets[ordinal] = _cursor;
             _lengths[ordinal] = length;
             _inAssembly[ordinal] = false;
@@ -736,11 +741,38 @@ internal sealed class TokenReader : IDisposable
             return;
         }
 
-        _offsets[ordinal] = Append(_packets.Payload.Slice(_cursor, length));
+        if (!_spilled)
+        {
+            Spill(ordinal);
+        }
+
+        _offsets[ordinal] = await CopyToAssemblyAsync(length).ConfigureAwait(false);
         _lengths[ordinal] = length;
         _inAssembly[ordinal] = true;
-        _packets.Advance(_cursor + length);
+    }
+
+    // Copies `count` value bytes at the cursor to the side buffer a slice at a time, so the read buffer never has to
+    // hold them whole, and returns where they start there.
+    private async ValueTask<int> CopyToAssemblyAsync(long count)
+    {
+        int start = _assemblyUsed;
+        while (count > 0)
+        {
+            if (_packets.Payload.Length == _cursor)
+            {
+                await EnsureMoreAsync(1).ConfigureAwait(false);
+            }
+
+            int take = (int)Math.Min(count, _packets.Payload.Length - _cursor);
+            Append(_packets.Payload.Slice(_cursor, take));
+            _packets.Advance(_cursor + take);
+            _cursor = 0;
+            count -= take;
+        }
+
+        _packets.Advance(_cursor);
         _cursor = 0;
+        return start;
     }
 
     private async ValueTask ReadPlpAsync(int ordinal)
@@ -790,20 +822,7 @@ internal sealed class TokenReader : IDisposable
                 throw Malformed(_rowToken, "PLP chunks exceed their declared total");
             }
 
-            long remaining = chunk;
-            while (remaining > 0)
-            {
-                if (_packets.Payload.Length == _cursor)
-                {
-                    await EnsureMoreAsync(1).ConfigureAwait(false);
-                }
-
-                int take = (int)Math.Min(remaining, _packets.Payload.Length - _cursor);
-                Append(_packets.Payload.Slice(_cursor, take));
-                _packets.Advance(_cursor + take);
-                _cursor = 0;
-                remaining -= take;
-            }
+            await CopyToAssemblyAsync(chunk).ConfigureAwait(false);
         }
 
         if (!unknown && (ulong)sum != total)
