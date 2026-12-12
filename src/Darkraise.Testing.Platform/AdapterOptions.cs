@@ -63,8 +63,21 @@ internal sealed class AdapterOptions : ICommandLineOptionsProvider
         return ValidationResult.ValidTask;
     }
 
-    public Task<ValidationResult> ValidateCommandLineOptionsAsync(ICommandLineOptions commandLineOptions) =>
-        ValidationResult.ValidTask;
+    public Task<ValidationResult> ValidateCommandLineOptionsAsync(ICommandLineOptions commandLineOptions)
+    {
+        ArgumentNullException.ThrowIfNull(commandLineOptions);
+        string? Value(string option) =>
+            commandLineOptions.TryGetOptionArgumentList(option, out string[]? args) && args.Length > 0 ? args[^1] : null;
+
+        // The controller writes TRX after the child has closed its journal. Reject
+        // conflicts here, before either process can replace the other's output.
+        string? trx = null;
+        if (commandLineOptions.IsOptionSet("report-trx") && Value("report-trx-filename") is { } file)
+            trx = Path.Combine(AppContext.BaseDirectory, Value("results-directory") ?? "TestResults", file);
+        return ReportPaths.Overlap(Value(Journal), trx, Value(JUnit))
+            ? ValidationResult.InvalidTask(ReportPaths.Conflict)
+            : ValidationResult.ValidTask;
+    }
 
     public static bool TryTrait(string text, out KeyValuePair<string, string> trait)
     {

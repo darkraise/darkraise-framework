@@ -151,7 +151,7 @@ public static class TestHost
                 () => JUnitWriter.Write(junitPath, CommandLine.ProgramName, now, now, journal.Results)
             );
 
-        if (!journal.Complete || journal.Results.Any(result => result.Outcome == TestOutcome.Failed))
+        if (!journal.Complete || journal.Results.Any(result => result.Outcome is TestOutcome.Failed or TestOutcome.NotRun))
             return 1;
         return writeFailed ? 5 : 0;
     }

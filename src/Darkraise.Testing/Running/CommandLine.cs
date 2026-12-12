@@ -185,6 +185,11 @@ internal static class CommandLine
             }
         }
 
+        if (ReportPaths.Overlap(parsed.ReportFrom ?? parsed.JournalPath, parsed.ResultsPath, parsed.JUnitPath))
+        {
+            problem = ReportPaths.Conflict;
+            return false;
+        }
         options = parsed;
         problem = null;
         return true;

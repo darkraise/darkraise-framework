@@ -118,6 +118,7 @@ internal static class ModelBuilder
                     methods.Add(
                         new TestMethodModel(
                             Escape(method.Name),
+                            method.ContainingType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat),
                             fullName + "." + method.Name,
                             method.IsStatic,
                             ReturnOf(method, symbols)!.Value,
@@ -133,7 +134,7 @@ internal static class ModelBuilder
             }
         }
 
-        ImmutableArray<AttributeData> classAttributes = type.GetAttributes();
+        ImmutableArray<AttributeData> classAttributes = ClassAttributes(type, symbols);
         ImmutableArray<INamedTypeSymbol> interfaces = type.AllInterfaces;
         return new TestClassModel(
             fullName,
@@ -168,12 +169,13 @@ internal static class ModelBuilder
         return new CollectionDefinitionModel(name, disable);
     }
 
-    // One model per class: a partial class is found once per declaration.
+    // Use the qualified C# type (including generic parameters). The display id alone
+    // would merge an abstract Contract<T> with its concrete subclass Contract.
     public static EquatableArray<TestClassModel> Merge(ImmutableArray<TestClassModel?> models) =>
         new([
             .. models
                 .OfType<TestClassModel>()
-                .GroupBy(model => model.FullName, StringComparer.Ordinal)
+                .GroupBy(model => model.TypeName, StringComparer.Ordinal)
                 .Select(group => group.First())
                 .OrderBy(model => model.FullName, StringComparer.Ordinal),
         ]);
@@ -403,6 +405,50 @@ internal static class ModelBuilder
 
     private static string Number(int value) => value.ToString(CultureInfo.InvariantCulture);
 
+    // Roslyn returns directly declared attributes only. Walk outwards so a nearer
+    // collection or single-use trait takes precedence over an inherited one.
+    private static ImmutableArray<AttributeData> ClassAttributes(INamedTypeSymbol type, Symbols symbols)
+    {
+        ImmutableArray<AttributeData>.Builder attributes = ImmutableArray.CreateBuilder<AttributeData>();
+        HashSet<INamedTypeSymbol> seen = new(SymbolEqualityComparer.Default);
+        for (INamedTypeSymbol? current = type; current is not null; current = current.BaseType)
+        {
+            foreach (AttributeData attribute in current.GetAttributes())
+            {
+                if (attribute.AttributeClass is not { } kind)
+                    continue;
+                if (SymbolEqualityComparer.Default.Equals(kind, symbols.Collection))
+                {
+                    if (seen.Add(kind))
+                        attributes.Add(attribute);
+                    continue;
+                }
+                if (!kind.AllInterfaces.Contains(symbols.TraitAttribute, SymbolEqualityComparer.Default))
+                    continue;
+                (bool inherited, bool multiple) = Usage(kind, symbols);
+                if ((SymbolEqualityComparer.Default.Equals(current, type) || inherited) && (multiple || seen.Add(kind)))
+                    attributes.Add(attribute);
+            }
+        }
+        return attributes.ToImmutable();
+    }
+
+    private static (bool Inherited, bool Multiple) Usage(INamedTypeSymbol kind, Symbols symbols)
+    {
+        for (INamedTypeSymbol? current = kind; current is not null; current = current.BaseType)
+        {
+            foreach (AttributeData attribute in current.GetAttributes())
+            {
+                if (SymbolEqualityComparer.Default.Equals(attribute.AttributeClass, symbols.AttributeUsage))
+                    return (
+                        !attribute.NamedArguments.Any(a => a.Key == "Inherited" && a.Value.Value is false),
+                        attribute.NamedArguments.Any(a => a.Key == "AllowMultiple" && a.Value.Value is true)
+                    );
+            }
+        }
+        return (true, false);
+    }
+
     private static EquatableArray<string> Traits(ImmutableArray<AttributeData> attributes, Symbols symbols) =>
         new([
             .. attributes
@@ -560,6 +606,8 @@ internal static class ModelBuilder
 
     private sealed class Symbols(Compilation compilation)
     {
+        public INamedTypeSymbol? AttributeUsage { get; } = compilation.GetTypeByMetadataName("System.AttributeUsageAttribute");
+
         public INamedTypeSymbol? Theory { get; } = compilation.GetTypeByMetadataName(Root + "TheoryAttribute");
 
         public INamedTypeSymbol? InlineData { get; } = compilation.GetTypeByMetadataName(Root + "InlineDataAttribute");
