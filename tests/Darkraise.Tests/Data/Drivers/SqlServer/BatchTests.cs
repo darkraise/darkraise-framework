@@ -130,47 +130,58 @@ public sealed class BatchTests
             index: 0
         );
 
-        // A caller's COMMIT in the second call: part of the batch may stand.
-        var writes = new List<ReadOnlyMemory<byte>>();
-        await RunAsync(
-            async (session, cancellation) =>
+        List<ReadOnlyMemory<byte>> writes;
+
+        // A caller's COMMIT in the second call, or the server ending the transaction there: part of the batch may stand.
+        foreach (
+            (byte type, string fault) in new[]
             {
-                await session.ReadMessageAsync(cancellation);
-                await session.SendAsync(BeginAnswer(First), cancellation);
-                await session.ReadMessageAsync(cancellation);
-                await session.SendAsync(
-                    new TdsTokenBuilder()
-                        .Done(Count, 1, InsertCommand, DoneInProc)
-                        .ReturnStatus(0)
-                        .Done(More, 0, kind: DoneProc)
-                        .EnvChange(EnvChangeType.CommitTransaction, [], Bytes(First))
-                        .Done(0, 0, kind: DoneInProc)
-                        .Error(266, 2, 16, "mismatching BEGIN and COMMIT")
-                        .ReturnStatus(0)
-                        .Done(More, 0, kind: DoneProc)
-                        .Done(Count, 1, InsertCommand, DoneInProc)
-                        .ReturnStatus(0)
-                        .Done(0, 0, kind: DoneProc),
-                    cancellation
-                );
-                await session.ReadMessageAsync(cancellation);
-                await session.SendAsync(RollbackAnswer(), cancellation);
-            },
-            async connection =>
-            {
-                writes.Clear();
-                DatabaseException failed = await Assert.ThrowsAsync<DatabaseException>(() =>
-                    InsertBatch(connection, 3).ExecuteAsync(Token).AsTask()
-                );
-                Assert.Contains("statement 1", failed.Message, StringComparison.Ordinal);
-                Assert.True(failed.OutcomeUnknown);
-                Assert.False(failed.IsTransient);
-                Assert.False(connection.IsBroken);
-            },
-            writes
-        );
-        Assert.Equal(PacketType.Rpc, Messages(writes)[1].Type);
-        Assert.Equal(Rollback, BatchText(Messages(writes)[2].Payload.Span));
+                (EnvChangeType.CommitTransaction, "statement 1 committed the driver's transaction"),
+                (EnvChangeType.TransactionEnded, "ended the driver's transaction at the batch's statement 1"),
+            }
+        )
+        {
+            writes = new List<ReadOnlyMemory<byte>>();
+            await RunAsync(
+                async (session, cancellation) =>
+                {
+                    await session.ReadMessageAsync(cancellation);
+                    await session.SendAsync(BeginAnswer(First), cancellation);
+                    await session.ReadMessageAsync(cancellation);
+                    await session.SendAsync(
+                        new TdsTokenBuilder()
+                            .Done(Count, 1, InsertCommand, DoneInProc)
+                            .ReturnStatus(0)
+                            .Done(More, 0, kind: DoneProc)
+                            .EnvChange(type, [], Bytes(First))
+                            .Done(0, 0, kind: DoneInProc)
+                            .Error(266, 2, 16, "mismatching BEGIN and COMMIT")
+                            .ReturnStatus(0)
+                            .Done(More, 0, kind: DoneProc)
+                            .Done(Count, 1, InsertCommand, DoneInProc)
+                            .ReturnStatus(0)
+                            .Done(0, 0, kind: DoneProc),
+                        cancellation
+                    );
+                    await session.ReadMessageAsync(cancellation);
+                    await session.SendAsync(RollbackAnswer(), cancellation);
+                },
+                async connection =>
+                {
+                    writes.Clear();
+                    DatabaseException failed = await Assert.ThrowsAsync<DatabaseException>(() =>
+                        InsertBatch(connection, 3).ExecuteAsync(Token).AsTask()
+                    );
+                    Assert.Contains(fault, failed.Message, StringComparison.Ordinal);
+                    Assert.True(failed.OutcomeUnknown);
+                    Assert.False(failed.IsTransient);
+                    Assert.False(connection.IsBroken);
+                },
+                writes
+            );
+            Assert.Equal(PacketType.Rpc, Messages(writes)[1].Type);
+            Assert.Equal(Rollback, BatchText(Messages(writes)[2].Payload.Span));
+        }
 
         // A caller's raw BEGIN TRANSACTION is open: no wrap, one message carrying its descriptor.
         writes = [];

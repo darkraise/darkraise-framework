@@ -134,7 +134,8 @@ public sealed class ProbeTests
 
                 IReadOnlyList<ProbeToken> stale = await BatchAsync(connection, "SELECT 1", descriptor: old);
                 report($"old descriptor {old:X16}", stale);
-                Assert.True(Errors(stale).Count > 0 || RowInt(stale) == 1, "the old descriptor either runs or fails");
+                // Observed on 2022 and 2025 (task 9): INFO 3926, ERROR 3971, and the connection stays usable.
+                Assert.Contains(3971, Errors(stale));
                 Assert.Equal(1, await ScalarAsync(connection, "SELECT 1"));
             }
         );
@@ -573,6 +574,7 @@ public sealed class ProbeTests
     {
         SqlServerSourceOptions options = SqlServerServers.Options(server);
         options.Pooling = false;
+        options.CancellationTimeout = TimeSpan.FromSeconds(30);
         await using var source = new SqlServerSource(options);
         return SqlServerServers.Session(await source.OpenConnectionAsync(Cancellation));
     }

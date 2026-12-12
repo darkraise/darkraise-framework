@@ -57,7 +57,6 @@ public sealed class ServerErrorTests
         );
         Assert.Null(redacted.MessageText);
         Assert.Equal("SQL Server error 2627, class 14, state 1, SQLSTATE 23000, line 3, procedure p_insert", redacted.Message);
-        Assert.DoesNotContain("42", redacted.Message, StringComparison.Ordinal);
         Assert.Equal(
             "SQL Server error 2627, class 14, state 1, SQLSTATE 23000, line 3, procedure p_insert (statement 2 of the batch)",
             ServerErrors.ToException(new ErrorToken(2627, 1, 14, duplicate, "server", "p_insert", 3), options, 2).Message

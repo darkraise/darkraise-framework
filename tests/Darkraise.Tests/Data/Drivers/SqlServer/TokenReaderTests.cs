@@ -263,6 +263,38 @@ public sealed class TokenReaderTests
         }
     }
 
+    public static TheoryData<string> Malformations => new() { "PlpOver", "PlpShort", "TimeScale", "CutShort" };
+
+    // Each malformation fails as a protocol error naming its fault, not as a misread value.
+    [Theory]
+    [MemberData(nameof(Malformations))]
+    public async Task Malformed_tokens(string malformation)
+    {
+        ColumnSpec plp = new("p", T.BigVarBinary, Length: 0xFFFF);
+        (TdsTokenBuilder tokens, string fault) = malformation switch
+        {
+            "PlpOver" => (new TdsTokenBuilder().ColMetadata(plp).Raw(PlpRow(total: 4, chunk: 10)), "PLP chunks exceed"),
+            "PlpShort" => (new TdsTokenBuilder().ColMetadata(plp).Raw(PlpRow(total: 8, chunk: 3)), "PLP chunks fall short"),
+            "TimeScale" => (new TdsTokenBuilder().ColMetadata(new ColumnSpec("t", T.TimeN, Scale: 8)), "a time scale of 8"),
+            // An ENVCHANGE of one byte: a database change whose names are missing.
+            _ => (new TdsTokenBuilder().Raw(TokenType.EnvChange, 1, 0, 1), "it is cut short"),
+        };
+
+        DatabaseProtocolException failure = await Fails(Reader(tokens));
+        Assert.Contains("malformed", failure.Message, StringComparison.Ordinal);
+        Assert.Contains(fault, failure.Message, StringComparison.Ordinal);
+    }
+
+    // A ROW of one PLP column: its declared total, then one chunk of the given length and the terminator.
+    private static byte[] PlpRow(long total, int chunk)
+    {
+        byte[] row = new byte[1 + 8 + 4 + chunk + 4];
+        row[0] = 0xD1;
+        BinaryPrimitives.WriteInt64LittleEndian(row.AsSpan(1), total);
+        BinaryPrimitives.WriteInt32LittleEndian(row.AsSpan(9), chunk);
+        return row;
+    }
+
     [Fact]
     public async Task A_row_that_spills_rents_at_most_MaxRowBytes()
     {
