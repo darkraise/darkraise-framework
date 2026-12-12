@@ -20,6 +20,13 @@
   epic still writes its proof report and captures, and ends on `UI proof: pending`. (Owner: "Defer to M8".)
 - 2026-12-09 — `ThumbnailGrid` list view keeps one compact row height; the thumbnail size setting changes the grid view
   only. (Owner: "Fixed small rows".)
+- 2026-12-12 — Asset-viewer M8 fix round (all 16 proofs judged fix): keyboard behaviour and Tab order are proven by
+  in-process tests driving the key handlers and focus order through the seams, with no visible run. (Owner: "In-process
+  tests".)
+- 2026-12-12 — Views cut at 800x600 are fixed to fit (word-boundary wrapping, tooltips where text truncates), not
+  accepted. (Owner: "Fix to fit".)
+- 2026-12-12 — Where the built UI differs from a proof's written contract (labels, copy, sizes, tokens, a promised
+  scene script), the UI is changed to match the contract. (Owner: "Match the contract".)
 - Win32UI has no UI Automation tree (`docs/win32ui/known-limitations.md` §1): accessibility is proven by keyboard walk,
   focus visibility and contrast, not by an automation scan.
 - Hover, pressed and focus states are exercised live or through seams; a capture shows them only where a page's
