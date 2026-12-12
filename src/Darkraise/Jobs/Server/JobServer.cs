@@ -112,13 +112,24 @@ public sealed class JobServer : IJobServer
         if (IsRunning)
             throw new InvalidOperationException("Job server is already running.");
 
+        JobRegistry registry;
+        JobExecutor executor;
+        try
+        {
+            registry = _registry ?? ReadRegistry();
+            executor = new JobExecutor(_scopeFactory, _storage, _options, _logger, registry, _cancellationSignal, _timeProvider);
+        }
+        catch
+        {
+            lock (_stateGate)
+                _starting = false;
+            throw;
+        }
+
         _cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         _abandonCts = new CancellationTokenSource();
         var token = _cts.Token;
         var abandonToken = _abandonCts.Token;
-
-        var registry = _registry ?? ReadRegistry();
-        var executor = new JobExecutor(_scopeFactory, _storage, _options, _logger, registry, _cancellationSignal, _timeProvider);
 
         // Start workers
         _workers = new JobWorker[_options.WorkerCount];
@@ -208,9 +219,35 @@ public sealed class JobServer : IJobServer
         // Returning to the caller before any work lets StopAsync store this task before the stop can clear it.
         await Task.Yield();
 
-        _logger?.Information("Job server stopping...");
+        try
+        {
+            await StopLoopsAsync();
+        }
+        finally
+        {
+            lock (_stateGate)
+            {
+                _cts = null;
+                _abandonCts = null;
+                _workers = null;
+                _scheduledPoller = null;
+                _recurringScheduler = null;
+                _maintenanceTask = null;
+                _scanTask = null;
+                _stopTask = null;
+                _starting = false;
+            }
+        }
 
+        _logger?.Information("Job server stopped");
+    }
+
+    private async Task StopLoopsAsync()
+    {
+        // Cancelled before anything that can throw, so a failed stop leaves no loop running unreferenced.
         _cts?.Cancel();
+
+        _logger?.Information("Job server stopping...");
 
         var pending = new List<Task>();
         if (_workers is not null)
@@ -263,21 +300,6 @@ public sealed class JobServer : IJobServer
             }
             _abandonCts?.Cancel();
         }
-
-        lock (_stateGate)
-        {
-            _cts = null;
-            _abandonCts = null;
-            _workers = null;
-            _scheduledPoller = null;
-            _recurringScheduler = null;
-            _maintenanceTask = null;
-            _scanTask = null;
-            _stopTask = null;
-            _starting = false;
-        }
-
-        _logger?.Information("Job server stopped");
     }
 
     /// <inheritdoc />
