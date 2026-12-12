@@ -15,6 +15,8 @@ using Darkraise.Imaging.Testing;
 // encodes that input through the codec's options instead: "quality", "lossless" (optional bool), "depth" (the coded
 // depth of 16-bit input, optional), "layout" the subsampling of RGB input ("420", "422" or "444") and "speed"; its
 // samples are the same gradient per channel at the input's depth.
+// avif-encode-host --cases CASES.json --out DIR --sources ROOT: the avif-encode corpus's cases instead, each encoding
+// its "files" (PNG paths under ROOT) through AvifRoundTrip.EncodeCase, with the same outputs.
 // avif-encode-host --version: prints the .NET runtime version.
 try
 {
@@ -22,6 +24,22 @@ try
     {
         case ["--version"]:
             Console.WriteLine(Environment.Version);
+            return 0;
+        case ["--cases", string corpusCases, "--out", string corpusOutput, "--sources", string root]:
+            Directory.CreateDirectory(corpusOutput);
+            using (var document = JsonDocument.Parse(File.ReadAllBytes(corpusCases)))
+            {
+                foreach (var row in document.RootElement.EnumerateArray())
+                {
+                    string id = row.GetProperty("id").GetString() ?? throw new InvalidOperationException("A case has no id.");
+                    AvifRoundTripOutput encoded = AvifRoundTrip.EncodeCase(row, root);
+                    File.WriteAllBytes(Path.Combine(corpusOutput, id + ".avif"), encoded.File);
+                    File.WriteAllBytes(Path.Combine(corpusOutput, id + ".y4m"), encoded.Y4m);
+                    if (encoded.AlphaY4m is not null)
+                        File.WriteAllBytes(Path.Combine(corpusOutput, id + ".alpha.y4m"), encoded.AlphaY4m);
+                    Console.WriteLine($"{{\"id\": \"{JsonEncodedText.Encode(id)}\", \"status\": \"Written\"}}");
+                }
+            }
             return 0;
         case ["--cases", string cases, "--out", string output]:
             Directory.CreateDirectory(output);
@@ -71,7 +89,7 @@ try
             }
             return 0;
         default:
-            Console.Error.WriteLine("usage: avif-encode-host --cases CASES.json --out DIR | --version");
+            Console.Error.WriteLine("usage: avif-encode-host --cases CASES.json --out DIR [--sources ROOT] | --version");
             return 64;
     }
 }

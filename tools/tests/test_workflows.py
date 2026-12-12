@@ -155,7 +155,8 @@ class WorkflowTests(unittest.TestCase):
         body = jobs(read("ci.yml"))["references"]
         self.assertEqual(job_value(body, "runs-on"), LINUX_RUNNER)
         self.assertEqual(job_value(body, "if"), REFERENCES_IF)
-        self.assertEqual(job_value(body, "timeout-minutes"), "15")
+        # avif-encode builds libavif, libaom and dav1d from source before it generates.
+        self.assertEqual(job_value(body, "timeout-minutes"), "60")
 
     def test_references_value_only_through_env(self):
         body = jobs(read("ci.yml"))["references"]
@@ -299,14 +300,14 @@ class WorkflowTests(unittest.TestCase):
         return result, calls
 
     def test_references_sets_up_dotnet_for_the_encode_hosts(self):
-        # png-encode, gif-encode and webp-encode build a .NET host in their generators.
+        # png-encode, gif-encode, webp-encode and avif-encode build a .NET host in their generators.
         job_steps = steps(jobs(read("ci.yml"))["references"])
         dotnet = next(step for step in job_steps if any("uses: ./.github/actions/setup-dotnet" in line for line in step))
         condition = next(line.strip() for line in dotnet if line.strip().startswith(("- if:", "if:")))
         self.assertEqual(
             condition,
-            "- if: steps.value.outputs.format == 'png-encode' || steps.value.outputs.format == 'gif-encode'"
-            " || steps.value.outputs.format == 'webp-encode'",
+            "- if: contains(fromJSON('[\"png-encode\", \"gif-encode\", \"webp-encode\", \"avif-encode\"]'),"
+            " steps.value.outputs.format)",
         )
 
     def test_simple_encode_formats_get_a_dotnet_host(self):
