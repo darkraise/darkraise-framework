@@ -316,6 +316,51 @@ public sealed class JobServerShutdownTests : IDisposable
         await cancelled.StopAsync().WaitAsync(Bound);
     }
 
+    [Fact]
+    public async Task A_start_that_throws_can_be_started_again()
+    {
+        var server = new JobServer(_probe, new FailingOnceScopeFactory(_container), _options, _logger);
+
+        var failed = Assert.Throws<InvalidOperationException>(() =>
+        {
+            _ = server.StartAsync();
+        });
+        Assert.Equal(FailingOnceScopeFactory.Message, failed.Message);
+        Assert.False(server.IsRunning);
+
+        await server.StartAsync();
+        Assert.True(server.IsRunning);
+        await _client.EnqueueAsync<QuickJob>();
+        await _gates.QuickStarted.Task.WaitAsync(Bound);
+        await server.StopAsync().WaitAsync(Bound);
+    }
+
+    [Fact]
+    public async Task A_stop_that_throws_lets_the_server_start_again()
+    {
+        var server = Server();
+        await server.StartAsync();
+        _logger.ThrowOnce = "Job server stopping...";
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => server.StopAsync().WaitAsync(Bound));
+        Assert.False(server.IsRunning);
+
+        await server.StartAsync();
+        await _client.EnqueueAsync<QuickJob>();
+        await _gates.QuickStarted.Task.WaitAsync(Bound);
+        await server.StopAsync().WaitAsync(Bound);
+    }
+
+    private sealed class FailingOnceScopeFactory(IServiceScopeFactory inner) : IServiceScopeFactory
+    {
+        public const string Message = "The first scope cannot be created.";
+
+        private int _calls;
+
+        public IServiceScope CreateScope() =>
+            Interlocked.Increment(ref _calls) == 1 ? throw new InvalidOperationException(Message) : inner.CreateScope();
+    }
+
     private JobServer Server() => new(_probe, _container, _options, _logger, null, _registry, _clock);
 
     private MaintenanceTask Maintenance() => new(_probe, _options, _logger, _clock);

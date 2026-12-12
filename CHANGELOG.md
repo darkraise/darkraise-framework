@@ -461,7 +461,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `JobServer.StopAsync` after the token passed to `StartAsync` was cancelled waits for the workers up to
   `ShutdownTimeout` and resets the server, where it returned at once and left a later `StartAsync` doing nothing;
   concurrent `StopAsync` calls share one stop. `StartAsync` throws `InvalidOperationException` while the start token is
-  cancelled or a stop has not finished, and stays a no-op on a running server.
+  cancelled or a stop has not finished, and stays a no-op on a running server. A `StartAsync` that throws (its job
+  registry cannot be read) or a `StopAsync` that throws leaves the server stopped, so a later `StartAsync` starts it,
+  where it reported running with no workers or refused every start.
 - A `ServiceContainer` or scope resolve that finishes after `Dispose` (the singleton and scoped factories, and a
   transient resolved in a scope) disposes the new instance and throws `ObjectDisposedException`, where the instance
   was cached or returned and never disposed; a resolve already past the disposed check throws before running the
