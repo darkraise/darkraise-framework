@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Reflection;
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Serving;
@@ -23,6 +25,11 @@ public sealed class EncoderTableTests
     [MemberData(nameof(Rows))]
     public void Rows_cover_their_measurements(string name)
     {
+        // The table holds Release measures: the Debug JIT allocates more per encode and takes minutes per row.
+        Assert.SkipWhen(
+            IsDebugBuild,
+            "Encoder working bytes are measured in Release: run tools/test.sh --project core -c Release EncoderTableTests"
+        );
         EncoderRow row = ServingEncoderTable.MeasuredRows.Single(r => r.Name == name);
         EncoderCost cost = ServingEncoderTable.For(row.FormatId, row.Options);
         IImageCodec codec = Codecs.Find(row.FormatId, CodecCapabilities.Encode)!;
@@ -50,6 +57,9 @@ public sealed class EncoderTableTests
         // Working bytes of 4 per pixel or less, about 1 MiB here, are under the in-process meter's resolution.
         Assert.True(Tight(cost, measures), $"{name} ({cost}) is more than twice its largest measure: {report}");
     }
+
+    private static bool IsDebugBuild =>
+        typeof(ImageServer).Assembly.GetCustomAttribute<DebuggableAttribute>()?.IsJITOptimizerDisabled == true;
 
     private static List<(string Case, double Working, double Encoded)> MeasureAll(IImageCodec codec, EncoderRow row)
     {
