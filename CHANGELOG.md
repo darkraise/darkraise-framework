@@ -440,6 +440,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `InvalidOperationException` escaped. `EpubReader.Read` refuses two manifest items with one path only where a reading
   order item or the cover image resolves to it. Invalid `EpubPackageOptions` still throw `ArgumentOutOfRangeException`
   and a disposed package `ObjectDisposedException`.
+- `JobsOptions.AbandonedJobTimeout` refuses zero and negative values other than `Timeout.InfiniteTimeSpan` with
+  `ArgumentOutOfRangeException`, where zero turned claim renewal off and a negative value re-enqueued every running
+  job. Infinite now re-enqueues nothing and renews no claim, which every server sharing a store must then set; it gives
+  up stopping a body deleted or cancelled on another server and detecting a lost claim. A timeout too long to subtract
+  from the current time sweeps nothing instead of throwing, and claims renew at least 1 ms apart.
+- `JobsOptions.MaintenanceInterval` and `AbandonedJobSweepInterval` accept 1 to 4,294,967,294 milliseconds or
+  `Timeout.InfiniteTimeSpan` (that maintenance loop never runs) and refuse any other value with
+  `ArgumentOutOfRangeException`, where zero or a sub-millisecond value spun the loop and a negative or longer one
+  spun it logging an error on every pass.
 - `EpubWriter` stores `mimetype`; the bytes of every written book change.
 - A named character reference without `;` is decoded only for the names HTML allows without one, and never in an
   attribute value before `=`, a letter or a digit, so `&lang=` in a URL stays as written.

@@ -112,7 +112,11 @@ internal sealed class MaintenanceTask
     /// </summary>
     internal async Task SweepAbandonedJobsAsync(DateTime now, CancellationToken cancellationToken)
     {
-        var requeued = await _storage.RequeueAbandonedJobsAsync(now - _options.AbandonedJobTimeout, cancellationToken);
+        var timeout = _options.AbandonedJobTimeout;
+        if (timeout == Timeout.InfiniteTimeSpan || now - DateTime.MinValue <= timeout)
+            return;
+
+        var requeued = await _storage.RequeueAbandonedJobsAsync(now - timeout, cancellationToken);
 
         foreach (var job in requeued)
         {

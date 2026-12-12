@@ -235,9 +235,9 @@ public sealed class JobExecutorRenewalTests : IDisposable
     }
 
     [Fact]
-    public async Task No_renewal_runs_when_the_timeout_is_not_positive()
+    public async Task No_renewal_runs_when_the_timeout_is_infinite()
     {
-        _options.AbandonedJobTimeout = TimeSpan.Zero;
+        _options.AbandonedJobTimeout = Timeout.InfiniteTimeSpan;
         var body = _bodies.Add(observesToken: true);
         var job = await EnqueueAndFetchAsync();
         var run = Executor().ExecuteAsync(job, CancellationToken.None);
@@ -249,6 +249,32 @@ public sealed class JobExecutorRenewalTests : IDisposable
 
         Assert.Equal(JobState.Succeeded, (await StoredAsync(job.Id)).State);
         Assert.False(_probe.RenewalCompleted(1).IsCompleted);
+    }
+
+    [Fact]
+    public async Task A_one_tick_timeout_renews_at_most_every_millisecond()
+    {
+        _options.AbandonedJobTimeout = TimeSpan.FromTicks(1);
+        var body = _bodies.Add(observesToken: true);
+        var job = await EnqueueAndFetchAsync();
+        var run = Executor().ExecuteAsync(job, CancellationToken.None);
+        try
+        {
+            await body.Started.Task;
+            var firstRenewal = _probe.RenewalCompleted(1);
+
+            await Task.WhenAny(firstRenewal, _clock.AdvanceWhenArmedAsync(TimeSpan.Zero)).WaitAsync(TimeSpan.FromSeconds(5));
+
+            Assert.False(firstRenewal.IsCompleted);
+            _clock.Advance(TimeSpan.FromMilliseconds(1));
+            await firstRenewal.WaitAsync(TimeSpan.FromSeconds(5));
+        }
+        finally
+        {
+            body.Release.TrySetResult();
+            await run.WaitAsync(TimeSpan.FromSeconds(5));
+        }
+        Assert.Equal(JobState.Succeeded, (await StoredAsync(job.Id)).State);
     }
 
     [Fact]
