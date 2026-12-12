@@ -53,7 +53,7 @@ internal sealed class XPathEvaluationContext(
     internal IReadOnlyDictionary<string, object>? Variables { get; } = variables;
 
     /// <summary>
-    /// Gets the document order shared by every context of one evaluation, so each tree is numbered at most once.
+    /// Gets the document order shared by every context of one evaluation, so each tree is numbered at most twice.
     /// </summary>
     internal XPathDocumentOrder Order { get; } = order ?? new XPathDocumentOrder();
 
