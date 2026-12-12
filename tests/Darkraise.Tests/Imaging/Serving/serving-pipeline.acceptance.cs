@@ -1955,4 +1955,196 @@ public sealed class ServingPipelineAcceptanceTests
         Assert.Equal(47, count);
         Assert.True(problems.Count == 0, string.Join("; ", problems));
     }
+
+    // ---------------------------------------------------------------- A24 (host evidence), A26, A29, A30, A31
+
+    [Fact(DisplayName = "A24 (host evidence): the encoder's bytes on this host equal the hashes the corpus recorded from its generating host")]
+    public void A24_recorded_hashes_equal_here()
+    {
+        string root = VerificationAssets.Path("conformance/avif-encode");
+        using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(root, "encode.json")));
+        var mismatches = new List<string>();
+        int checkedCases = 0;
+        foreach (var c in doc.RootElement.GetProperty("cases").EnumerateArray())
+        {
+            string id = c.GetProperty("id").GetString()!;
+            if (id.StartsWith("floor-", StringComparison.Ordinal) && !id.StartsWith("floor-gradient-q", StringComparison.Ordinal))
+                continue;
+            if (id.StartsWith("floor-", StringComparison.Ordinal) && !id.EndsWith("s9", StringComparison.Ordinal))
+                continue;
+            var options = new AvifEncoderOptions
+            {
+                Speed = c.GetProperty("speed").GetInt32(),
+                Quality = c.TryGetProperty("quality", out var q) ? q.GetInt32() : 60,
+                Lossless = c.TryGetProperty("lossless", out var l) && l.GetBoolean(),
+                BitDepth = c.TryGetProperty("depth", out var d) ? d.GetInt32() : null,
+                AlphaQuality = c.TryGetProperty("alpha_quality", out var aq) ? aq.GetInt32() : null,
+                FullRange = !(c.TryGetProperty("range", out var r) && r.GetString() == "limited"),
+                Subsampling = c.TryGetProperty("layout", out var layout)
+                    ? layout.GetString() switch
+                    {
+                        "444" => ChromaSubsampling.Y444,
+                        "422" => ChromaSubsampling.Y422,
+                        _ => ChromaSubsampling.Y420,
+                    }
+                    : ChromaSubsampling.Y420,
+                Matrix = c.TryGetProperty("matrix", out var m)
+                    ? m.GetString() switch
+                    {
+                        "bt709" => AvifMatrix.Bt709,
+                        "bt2020ncl" => AvifMatrix.Bt2020Ncl,
+                        "identity" => AvifMatrix.Identity,
+                        _ => AvifMatrix.Bt601,
+                    }
+                    : AvifMatrix.Bt601,
+            };
+            var files = c.GetProperty("files").EnumerateArray().Select(f => f.GetString()!).ToList();
+            int delay = c.TryGetProperty("delay_ms", out var dm) ? dm.GetInt32() : 0;
+            var buffers = files
+                .Select(f =>
+                {
+                    using IByteSource s = ByteSource.FromMemory(File.ReadAllBytes(Path.Combine(root, f)));
+                    return Codecs.DecodeToBuffer(s, cancellationToken: Ct);
+                })
+                .ToList();
+            try
+            {
+                using var output = new MemoryStream();
+                Codecs.Encode("avif", buffers.Select(b => new EncodeFrame(b, TimeSpan.FromMilliseconds(delay))), output, options, Ct);
+                string sha = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(output.ToArray())).ToLowerInvariant();
+                using var reference = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(root, "references", id + ".json")));
+                if (reference.RootElement.GetProperty("file_sha256").GetString() != sha)
+                    mismatches.Add(id);
+                checkedCases++;
+            }
+            finally
+            {
+                foreach (PixelBuffer b in buffers)
+                    b.Dispose();
+            }
+        }
+        Assert.True(checkedCases >= 15, $"only {checkedCases} cases checked");
+        Assert.True(mismatches.Count == 0, "files differing from the recorded hash: " + string.Join(", ", mismatches));
+    }
+
+    private static string RepositoryRoot()
+    {
+        string? dir = AppContext.BaseDirectory;
+        while (dir is not null && !File.Exists(Path.Combine(dir, "THIRD-PARTY-NOTICES.md")))
+            dir = Path.GetDirectoryName(dir);
+        return dir ?? throw new InvalidOperationException("repository root not found");
+    }
+
+    [Fact(DisplayName = "A26: the serving and avif-encode fuzz targets are registered and each has a clean hour in the ledger")]
+    public void A26_fuzz_targets_and_ledger()
+    {
+        string root = RepositoryRoot();
+        string register = File.ReadAllText(Path.Combine(root, "tests/assets/verification/register.json"));
+        Assert.Contains("\"fuzz.serving\"", register);
+        Assert.Contains("\"fuzz.avif-encode\"", register);
+        foreach (string target in new[] { "serving", "avif-encode" })
+        {
+            string[] lines = File.ReadAllLines(Path.Combine(root, "tests/assets/verification/fuzz", target, "campaigns.jsonl"));
+            double clean = 0;
+            foreach (string line in lines.Where(l => l.Length > 0))
+            {
+                using var d = System.Text.Json.JsonDocument.Parse(line);
+                if (d.RootElement.GetProperty("findings").GetInt32() == 0)
+                    clean = Math.Max(clean, d.RootElement.GetProperty("cpuSeconds").GetDouble());
+            }
+            Assert.True(clean >= 3600, $"{target}: longest clean campaign {clean} CPU seconds");
+        }
+    }
+
+    [Fact(DisplayName = "A29: every ported Avif file opens with an origin header naming libaom or libavif and its release; the notices list both")]
+    public void A29_origin_headers_and_notices()
+    {
+        string root = RepositoryRoot();
+        string avif = Path.Combine(root, "src/Darkraise/Imaging/Codecs/Avif");
+        // Files that are first-party designs: the codec facade, its options, the colour input, the quality map, the
+        // push session, the picture record and the box writer's byte buffer.
+        string[] firstParty = ["Av1Picture.cs", "AvifBoxWriter.cs", "AvifCodec.cs", "AvifEncoderOptions.cs", "AvifMatrix.cs", "AvifPushSession.cs", "AvifColourInput.cs", "AvifQuality.cs"];
+        var problems = new List<string>();
+        int ported = 0;
+        foreach (string file in Directory.GetFiles(avif, "*.cs", SearchOption.AllDirectories))
+        {
+            string name = Path.GetFileName(file);
+            string[] head = File.ReadLines(file).Take(5).ToArray();
+            bool headed = head.Length > 0 && head[0].StartsWith("// Origin: ", StringComparison.Ordinal);
+            if (!headed)
+            {
+                if (!firstParty.Contains(name))
+                    problems.Add($"{name}: no origin header");
+                continue;
+            }
+            ported++;
+            bool names = head.Any(h => h.StartsWith("// Version: libaom 3.14.1", StringComparison.Ordinal) || h.StartsWith("// Version: libavif 1.4.2", StringComparison.Ordinal));
+            if (!names)
+                problems.Add($"{name}: header does not name libaom 3.14.1 or libavif 1.4.2");
+        }
+        Assert.True(problems.Count == 0, string.Join("; ", problems));
+        Assert.True(ported >= 40, $"{ported} headed files");
+
+        string notices = File.ReadAllText(Path.Combine(root, "THIRD-PARTY-NOTICES.md"));
+        Assert.Contains("## libaom", notices);
+        Assert.Contains("## libavif", notices);
+        Assert.Contains("3.14.1", notices);
+        Assert.Contains("1.4.2", notices);
+        Assert.Contains("Alliance for Open Media", notices);
+        Assert.Contains("Joe Drago", notices);
+        Assert.Contains("Redistribution and use in source and binary forms", notices);
+    }
+
+    [Fact(DisplayName = "A30: CS1591 is an error under Imaging/Serving and Codecs/Avif; the core project treats warnings as errors; the README has the samples")]
+    public void A30_documentation_and_warning_settings()
+    {
+        string root = RepositoryRoot();
+        foreach (string folder in new[] { "src/Darkraise/Imaging/Serving", "src/Darkraise/Imaging/Codecs/Avif" })
+            Assert.Contains("dotnet_diagnostic.CS1591.severity = error", File.ReadAllText(Path.Combine(root, folder, ".editorconfig")));
+        Assert.Contains("<TreatWarningsAsErrors>true</TreatWarningsAsErrors>", File.ReadAllText(Path.Combine(root, "src/Darkraise/Darkraise.csproj")));
+        string readme = File.ReadAllText(Path.Combine(root, "src/Darkraise/Imaging/README.md"));
+        foreach (string heading in new[] { "## Serving", "## AVIF" })
+        {
+            int at = readme.IndexOf(heading, StringComparison.Ordinal);
+            Assert.True(at >= 0, heading);
+            int next = readme.IndexOf("\n## ", at + 3, StringComparison.Ordinal);
+            string section = readme[at..(next < 0 ? readme.Length : next)];
+            Assert.Contains("```csharp", section);
+        }
+    }
+
+    [Fact(DisplayName = "A31: nothing outside Imaging/Serving references the Serving namespace; Codecs/Avif references only the allowed engine namespaces")]
+    public void A31_layering()
+    {
+        string root = Path.Combine(RepositoryRoot(), "src/Darkraise");
+        string imaging = Path.Combine(root, "Imaging");
+        string serving = Path.Combine(imaging, "Serving") + Path.DirectorySeparatorChar;
+        foreach (string file in Directory.GetFiles(root, "*.cs", SearchOption.AllDirectories))
+        {
+            if (file.StartsWith(serving, StringComparison.Ordinal))
+                continue;
+            Assert.DoesNotContain("Darkraise.Imaging.Serving", File.ReadAllText(file));
+        }
+
+        string avif = Path.Combine(imaging, "Codecs/Avif") + Path.DirectorySeparatorChar;
+        var allowed = new[] { "Darkraise.IO", "Darkraise.Imaging.Pixels", "Darkraise.Imaging.Primitives" };
+        var tokens = new System.Text.RegularExpressions.Regex(@"\bDarkraise\.(?:Imaging|IO)(?:\.[A-Za-z0-9_]+)*");
+        var violations = new List<string>();
+        foreach (string file in Directory.GetFiles(avif, "*.cs", SearchOption.AllDirectories))
+        {
+            foreach (System.Text.RegularExpressions.Match m in tokens.Matches(File.ReadAllText(file)))
+            {
+                string t = m.Value;
+                bool ok =
+                    allowed.Any(a => t == a || t.StartsWith(a + ".", StringComparison.Ordinal))
+                    || t == "Darkraise.Imaging"
+                    || t == "Darkraise.Imaging.Codecs"
+                    || t.StartsWith("Darkraise.Imaging.Codecs.Avif", StringComparison.Ordinal)
+                    || t is "Darkraise.Imaging.ImageLimitExceededException" or "Darkraise.Imaging.FileFormatException" or "Darkraise.Imaging.MalformedFileException" or "Darkraise.Imaging.UnsupportedFormatException" or "Darkraise.Imaging.CodecUnavailableException" or "Darkraise.Imaging.CodecFaultException" or "Darkraise.Imaging.ImagingException";
+                if (!ok)
+                    violations.Add($"{Path.GetFileName(file)}: {t}");
+            }
+        }
+        Assert.True(violations.Count == 0, string.Join("; ", violations.Distinct()));
+    }
 }
