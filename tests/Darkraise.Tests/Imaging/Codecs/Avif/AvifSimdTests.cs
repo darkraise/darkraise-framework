@@ -59,7 +59,7 @@ public sealed class AvifSimdTests
     private static string[] KernelNames() =>
         [
             .. CheckRegistry
-                .All.Where(c => c.Module == "Imaging/Codecs/Avif" && c.Name.StartsWith("simd ", StringComparison.Ordinal))
+                .All.Where(c => c.Module == "Imaging/Codecs/Avif/Av1/Simd" && c.Name.StartsWith("simd ", StringComparison.Ordinal))
                 .Select(c => c.Name),
         ];
 

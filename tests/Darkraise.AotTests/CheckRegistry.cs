@@ -11,6 +11,8 @@ internal static class CheckRegistry
         List<Check> checks = [];
         IoChecks.Register(checks);
         CodecChecks.Register(checks);
+        AvifChecks.Register(checks);
+        ServingChecks.Register(checks);
         PixelChecks.Register(checks);
         EngineChecks.Register(checks);
         SimdChecks.Register(checks);
