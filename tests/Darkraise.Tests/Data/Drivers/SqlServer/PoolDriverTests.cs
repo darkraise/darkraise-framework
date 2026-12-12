@@ -226,7 +226,7 @@ public sealed class PoolDriverTests
     [Fact]
     public async Task Lifetime()
     {
-        var clock = new ManualTimeProvider();
+        var clock = new ManualClock();
         var log = new ListLogger();
         int sessions = 0;
         await RunPooledAsync(
@@ -527,17 +527,6 @@ public sealed class PoolDriverTests
         }
 
         await server.WhenScriptsCompleteAsync();
-    }
-
-    private sealed class ManualTimeProvider : TimeProvider
-    {
-        private long _ticks = 1_000_000;
-
-        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
-
-        public override long GetTimestamp() => Interlocked.Read(ref _ticks);
-
-        public void Advance(TimeSpan by) => Interlocked.Add(ref _ticks, by.Ticks);
     }
 
     private sealed class ListLogger : ISimpleLogger
