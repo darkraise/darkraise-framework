@@ -429,6 +429,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `ancestor::*` results coming nearest first reads them in the other order.
 - `EpubReader.Read` refuses a package over the default limits (10,000 entries, 64 MiB an entry, 512 MiB expanded in
   total, a compression ratio of 200); a caller passes `EpubPackageOptions` for a larger one.
+- `EpubWriter.MakeCopy` reads back the book it has written without package limits, so a book read with raised
+  `EpubPackageOptions` is copied.
+- `EpubReader.Read`, `EpubPackage.Open`, `ZipArchiveExt.LoadXml` and `ZipArchiveExt.LoadHtml` throw
+  `EpubParseException` for a container, OPF, nav or NCX document whose elements nest deeper than 256 levels (the root
+  element is level 1), where a deep table of contents ended the process with a stack overflow.
 - `EpubWriter` stores `mimetype`; the bytes of every written book change.
 - A named character reference without `;` is decoded only for the names HTML allows without one, and never in an
   attribute value before `=`, a letter or a digit, so `&lang=` in a URL stays as written.

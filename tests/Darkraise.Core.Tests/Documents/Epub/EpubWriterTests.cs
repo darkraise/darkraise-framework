@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.IO.Compression;
 using System.Text;
 using Darkraise.Documents.Epub;
+using Darkraise.Documents.Epub.Format;
 
 namespace Darkraise.Tests.Documents.Epub;
 
@@ -67,6 +68,19 @@ public sealed class EpubWriterTests : IDisposable
             );
             Assert.True(chapter.CompressedLength < chapter.Length);
         }
+    }
+
+    [Fact]
+    public void MakeCopy_copies_a_book_read_with_raised_limits()
+    {
+        var writer = Book();
+        writer.AddFile("zeros.bin", new byte[1 << 20], EpubContentType.FontTruetype);
+        var book = EpubReader.Read(writer.Write(), options: new EpubPackageOptions(MaxCompressionRatio: 100_000));
+
+        var copy = EpubWriter.MakeCopy(book);
+
+        var zeros = Assert.Single(copy.Resources.All, file => file.Href.EndsWith("zeros.bin", StringComparison.Ordinal));
+        Assert.Equal(1_048_576, zeros.Content.Length);
     }
 
     private static EpubWriter Book()
