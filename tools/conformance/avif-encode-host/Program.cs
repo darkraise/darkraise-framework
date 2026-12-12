@@ -30,20 +30,22 @@ try
                     int width = row.GetProperty("width").GetInt32();
                     int height = row.GetProperty("height").GetInt32();
                     int depth = row.TryGetProperty("depth", out JsonElement depthElement) ? depthElement.GetInt32() : 8;
+                    bool graphic = row.TryGetProperty("content", out JsonElement content) && content.GetString() == "graphic";
                     AvifRoundTripOutput encoded = AvifRoundTrip.Encode(
                         width,
                         height,
                         row.GetProperty("layout").GetString() ?? "",
                         row.GetProperty("qindex").GetInt32(),
                         depth,
-                        (plane, x, y) => Sample(plane, x, y, depth),
+                        (plane, x, y) => graphic ? Graphic(plane, x, y, depth) : Sample(plane, x, y, depth),
                         row.TryGetProperty("transform", out JsonElement transform) ? transform.GetString() : null,
                         row.TryGetProperty("mode", out JsonElement mode) ? mode.GetString() : null,
                         row.TryGetProperty("block", out JsonElement block) ? block.GetString() : null,
                         row.TryGetProperty("tx_type", out JsonElement txType) ? txType.GetString() : null,
                         row.TryGetProperty("skip", out JsonElement skip) ? skip.GetBoolean() : null,
                         row.TryGetProperty("uv_mode", out JsonElement uvMode) ? uvMode.GetString() : null,
-                        row.TryGetProperty("mixed", out JsonElement mixed) ? mixed.GetInt32() : null
+                        row.TryGetProperty("mixed", out JsonElement mixed) ? mixed.GetInt32() : null,
+                        row.TryGetProperty("speed", out JsonElement speed) ? speed.GetInt32() : 6
                     );
                     File.WriteAllBytes(Path.Combine(output, id + ".avif"), encoded.File);
                     File.WriteAllBytes(Path.Combine(output, id + ".y4m"), encoded.Y4m);
@@ -69,4 +71,12 @@ static int Sample(int plane, int x, int y, int depth)
     int value = ((x * 4) + (y * 2) + (plane * 64)) % 256 + (int)(hash >> 27) - 16;
     int extra = depth - 8;
     return (value << extra) | (int)(hash & ((1u << extra) - 1));
+}
+
+// Flat rectangles of a few levels with sharp edges and one thin line per 24 rows, scaled to the depth.
+static int Graphic(int plane, int x, int y, int depth)
+{
+    uint cell = (uint)((x / 20) * 7919) ^ (uint)((y / 12) * 104729) ^ (uint)((plane + 1) * 1299709);
+    int value = y % 24 == 0 ? 255 : (int)(cell % 5) * 60;
+    return value << (depth - 8);
 }

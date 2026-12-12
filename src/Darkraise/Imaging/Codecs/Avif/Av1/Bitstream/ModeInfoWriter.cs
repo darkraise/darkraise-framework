@@ -178,6 +178,19 @@ internal sealed class ModeInfoWriter
     // write_mb_modes_kf, then write_selected_tx_size under TX_MODE_SELECT and set_txfm_ctxs: skip_txfm, the CDEF
     // index, the y mode with its neighbour contexts, the y angle delta, the uv mode, the CfL alphas, the uv angle
     // delta, filter intra and the transform depth.
+    // The luma modes of the blocks above and left of (r, c) (DC_PRED where there is none) and the skip context
+    // WriteBlock would code there.
+    internal (PredictionMode Above, PredictionMode Left, int SkipContext) Neighbours(int r, int c)
+    {
+        Cell above = r > 0 ? _grid[(r - 1) * _miCols + c] : default;
+        Cell left = c > 0 ? _grid[r * _miCols + c - 1] : default;
+        return (
+            r > 0 ? above.Mode : PredictionMode.Dc,
+            c > 0 ? left.Mode : PredictionMode.Dc,
+            (r > 0 && above.Skip ? 1 : 0) + (c > 0 && left.Skip ? 1 : 0)
+        );
+    }
+
     internal void WriteBlock(int r, int c, in BlockModeInfo mi)
     {
         BlockSize size = mi.Size;

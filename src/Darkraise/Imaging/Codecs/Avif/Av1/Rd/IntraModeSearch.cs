@@ -153,9 +153,11 @@ internal static class IntraModeSearch
     {
         SpeedFeatures sf = inputs.Features;
         TxSize txSize = ModeInfoWriter.MaxTxSize(block.Size);
-        if (TxSizes.Width(txSize) != TxSizes.Height(txSize))
-            throw new NotSupportedException($"The non-RD intra search takes square transforms, not {txSize}.");
-        var txBlockSize = (BlockSize)(3 * (int)txSize);
+        // av1_block_yrd takes AOMMIN(tx_size, TX_16X16) by enum value: a rectangular transform with a side below 16
+        // becomes a 16x16 Hadamard wider or taller than its residual, which libaom reads from stale memory.
+        if (TxSizes.Width(txSize) != TxSizes.Height(txSize) && Math.Min(TxSizes.Width(txSize), TxSizes.Height(txSize)) < 16)
+            throw new NotSupportedException($"The non-RD intra search does not take {txSize}.");
+        BlockSize txBlockSize = BlockSizes.FromSides(TxSizes.Width(txSize), TxSizes.Height(txSize));
         var state = new NonRdState
         {
             PruneOnSad = sf.PruneIntraModeUsingBestSadSoFar && block.Size == txBlockSize,
@@ -799,10 +801,11 @@ internal static class IntraModeSearch
         int height = BlockSizes.MiHeight(block.Size);
         int maxWide = width + Math.Min(0, block.MiCols - block.MiCol - width);
         int maxHigh = height + Math.Min(0, block.MiRows - block.MiRow - height);
-        int txUnits = TxSizes.Width(txSize) >> 2;
-        for (int row = 0; row < maxHigh; row += txUnits)
+        int txWide = TxSizes.Width(txSize) >> 2;
+        int txHigh = TxSizes.Height(txSize) >> 2;
+        for (int row = 0; row < maxHigh; row += txHigh)
         {
-            for (int col = 0; col < maxWide; col += txUnits)
+            for (int col = 0; col < maxWide; col += txWide)
             {
                 int offset = origin + 4 * (row * stride + col);
                 IntraEdges edges = IntraEdge.Availability(block, txSize, row, col, mode, 0, false);

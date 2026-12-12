@@ -243,5 +243,17 @@
   {"id": "mi-mixed-422-8-0-72x40", "width": 72, "height": 40, "layout": "422", "qindex": 0, "mixed": 11},
   {"id": "mi-mixed-444-8-0-40x40", "width": 40, "height": 40, "layout": "444", "qindex": 0, "mixed": 12},
   {"id": "mi-mixed-mono-12-0-40x24", "width": 40, "height": 24, "layout": "mono", "qindex": 0, "mixed": 13, "depth": 12},
-  {"id": "mi-mixed-420-12-60-136x72", "width": 136, "height": 72, "layout": "420", "qindex": 60, "mixed": 14, "depth": 12}
+  {"id": "mi-mixed-420-12-60-136x72", "width": 136, "height": 72, "layout": "420", "qindex": 60, "mixed": 14, "depth": 12},
+  {"id": "search-s6-photo-420-64x64", "width": 64, "height": 64, "layout": "420", "qindex": 96, "speed": 6, "content": "photo"},
+  {"id": "search-s6-photo-420-128x128", "width": 128, "height": 128, "layout": "420", "qindex": 160, "speed": 6, "content": "photo"},
+  {"id": "search-s6-photo-444-200x136", "width": 200, "height": 136, "layout": "444", "qindex": 60, "speed": 6, "content": "photo"},
+  {"id": "search-s6-graphic-420-64x64", "width": 64, "height": 64, "layout": "420", "qindex": 96, "speed": 6, "content": "graphic"},
+  {"id": "search-s6-graphic-420-128x128", "width": 128, "height": 128, "layout": "420", "qindex": 160, "speed": 6, "content": "graphic"},
+  {"id": "search-s6-graphic-444-200x136", "width": 200, "height": 136, "layout": "444", "qindex": 60, "speed": 6, "content": "graphic"},
+  {"id": "search-s9-photo-420-64x64", "width": 64, "height": 64, "layout": "420", "qindex": 96, "speed": 9, "content": "photo"},
+  {"id": "search-s9-photo-420-128x128", "width": 128, "height": 128, "layout": "420", "qindex": 160, "speed": 9, "content": "photo"},
+  {"id": "search-s9-photo-444-200x136", "width": 200, "height": 136, "layout": "444", "qindex": 60, "speed": 9, "content": "photo"},
+  {"id": "search-s9-graphic-420-64x64", "width": 64, "height": 64, "layout": "420", "qindex": 96, "speed": 9, "content": "graphic"},
+  {"id": "search-s9-graphic-420-128x128", "width": 128, "height": 128, "layout": "420", "qindex": 160, "speed": 9, "content": "graphic"},
+  {"id": "search-s9-graphic-444-200x136", "width": 200, "height": 136, "layout": "444", "qindex": 60, "speed": 9, "content": "graphic"}
 ]
