@@ -11,7 +11,7 @@ in this epic).
 
 **Execution strategy:** sequential — inline execution
 
-**Depth:** full — risk
+**Depth:** full — risk, interface
 
 ## Decisions
 
@@ -51,6 +51,9 @@ Every clarifying question and approach choice, with the owner's answer (2026-12-
    - **The start and dispose race is closed in the same change** (critic finding). It is the same class as row 36:
      a start that passes the disposed check while a disposal's stop runs restarts a disposed server. The disposed
      flag is read and set under `_stateGate` (§3.4).
+   - **Media types are matched ignoring ASCII case and carry no parameters** (Fable ruling). The writer files
+     `Text/CSS` as CSS but writes it as given; a media type with `;` is refused. The reader's lookup stays ordinal
+     (`EpubPackage.cs`), so a file added as `Text/CSS` reads back among the other resources (§3.1).
    - **The writer files every media type the library knows** (critic finding). `Dtbook`, `Oeb1Document` and
      `Oeb1Css`, which the writer's switch refused with `InvalidOperationException`, are filed under `Other`, as the
      reader files them; `DtbookNcx` is refused with `ArgumentException`, because `Write` generates the NCX (§3.1).
@@ -82,8 +85,8 @@ beside row 31, and the cover precedence that row 42 would otherwise change.
 
 Out of scope: the other rows of the register, `EpubWriter.AddFile(string, string, …)` for arbitrary media types
 (text callers encode first), media-type parameters (`;`), end-of-file handling in the table, select, frameset and
-template insertion modes, an id that `SetCover` would duplicate when an unrelated manifest item already has the id
-`cover-image`, and the wall-clock delays of `MaintenanceTask`.
+template insertion modes, an id or path that `SetCover` would duplicate when another manifest item, including the
+one a stale `cover` meta names, already has it, and the wall-clock delays of `MaintenanceTask`.
 
 ## 3. Design
 
@@ -109,6 +112,8 @@ entry for `EpubContentType.Other`, so the call throws `KeyNotFoundException` and
 - **The `EpubContentType` overloads refuse `Other`.** `AddFile(string, byte[], EpubContentType.Other)` and
   `AddFile(string, string, EpubContentType.Other)` throw `ArgumentException` naming `type`, whose message says that
   `Other` has no media type and names `AddFile(string, byte[], string)`. Nothing is added.
+- **An undefined `EpubContentType`** (for example `(EpubContentType)0`) throws `ArgumentOutOfRangeException` naming
+  `type` from the shared method's default branch, before any media-type lookup.
 
 ### 3.2 EPUB metas in the `name`/`content` form (row 42)
 
@@ -131,6 +136,8 @@ next `SetCover` can add a second item with the id `cover-image`.
 - **Cover removal** (`FindAndRemoveCover`): removes the manifest item whose `Href` is the path `FindCoverPath`
   returned and the `cover` meta, whichever item the meta names. An item the meta names that is not the cover stays
   in the manifest as an ordinary resource.
+- An EPUB 3 meta that has a `property` attribute, a `content` attribute and a body (only a non-conforming package
+  has all three) now reads the attribute, and a re-save writes it in the body form, dropping the old body.
 - `OpfMetadataMeta` keeps its public shape.
 
 ### 3.3 End of file before the body (row 43)
@@ -143,17 +150,21 @@ At the end-of-file token, `Build` now:
 
 1. in the `Text` mode (an unclosed `title`, `textarea`, `style`, `script` and the like), pops the current element
    and returns to the original mode, as the standard's "text" mode does at end of file;
-2. in the `InHead` or `InHeadNoscript` mode, pops every element above the `head` element (an unclosed `template`
-   or `noscript` in the head), so the mode's own end-of-file step pops the `head` itself;
-3. then, while the mode is `Initial`, `BeforeHtml`, `BeforeHead`, `InHead`, `InHeadNoscript` or `AfterHead`,
-   dispatches the token once, so each mode's existing "anything else" branch inserts what it implies and
-   reprocesses it in the next mode, until `AfterHead` inserts the `body` and the mode becomes `InBody`, where
-   `ProcessInBody` ignores the token;
+2. in the `InHead` mode, pops every element above the `head` element (an unclosed `template` in the head), so the
+   mode's own end-of-file step pops the `head` itself; in the `AfterHead` mode, pops every element above the root
+   `html` element (a `template` the head-content branch left open); `InHeadNoscript` gets no pre-pop, because its
+   own step pops the `noscript` and the `InHead` step then pops the `head`;
+3. then, if the mode is `Initial`, `BeforeHtml`, `BeforeHead`, `InHead`, `InHeadNoscript` or `AfterHead`,
+   dispatches the token once (no loop: each mode's existing "anything else" branch inserts what it implies and
+   reprocesses the token in the next mode itself), until `AfterHead` inserts the `body` and the mode becomes
+   `InBody`, where `ProcessInBody` ignores the token;
 4. then stops parsing as today.
 
-So `Parse("")` gives `<html><head></head><body></body></html>`, a doctype or a comment keeps its place before the
-`html` element, `<title>x</title>` stays in the `head`, and `<title>x` and `<head><template>` give a `body` that is
-a child of `html`. An input whose tokens already reached the body, a table, a select or a frameset is not changed.
+So `Parse("")` gives `<html><head></head><body></body></html>`, a doctype keeps its place before the `html`
+element, a leading comment stays the first child of `html`, where the builder puts it today (the Initial and
+BeforeHtml modes have no comment branch, and adding one would move the leading comment of every document), and
+`<title>x</title>` stays in the `head`; `<title>x`, `<head><template>`, `<head><noscript>` and
+`<head></head><template>` each give a `body` that is a child of `html`. An input whose tokens already reached the body, a table, a select or a frameset is not changed.
 `BuildFragment` already seeds `html` and `body` and is not changed. The existing test
 `Parse_EmptyString_ReturnsEmptyDocument` (`tests/Darkraise.Core.Tests/Text/Html/HtmlParserTests.cs`) is renamed
 and rewritten to check the new tree.
@@ -175,16 +186,19 @@ their stop has finished, so a start that passes the check while a disposal stops
   leaves every field as it was and `_starting` false.
 - **Then the server is published, and undone on failure.** `_starting` is set to true, then `_cts`, `_abandonCts`,
   the workers, the scan task, the poller, the scheduler and the maintenance task are assigned and started, and the
-  start line is logged, inside a `try`. A throw there (a logger is a user type) cancels `_cts` and `_abandonCts`,
-  clears every field the start assigned, sets `_starting` back to false and rethrows, so no loop is left that a
-  later `StopAsync` cannot reach.
+  start line is logged, inside a `try`. A throw there (a logger is a user type) copies `_cts` and `_abandonCts` to
+  locals, clears every field the start assigned and sets `_starting` back to false inside the lock, then cancels
+  both sources after leaving it (a cancel runs continuations inline, so it never runs under the lock, as the
+  stop's cancel does not) and rethrows, so no loop is left that a later `StopAsync` cannot reach.
 - **No loop code runs under the lock.** `JobWorker.Start`, `ScheduledJobPoller.Start`, `RecurringJobScheduler.Start`
   and `MaintenanceTask.Start` assign `Task.Run(() => RunAsync(...), CancellationToken.None)` (the maintenance task a
   `Task.WhenAll` of its two loops, each started that way) instead of calling `RunAsync` on the caller's thread, so
   no `IJobStorage` call, recurring step or job body runs on the starting thread. Their `WaitAsync` methods are
-  unchanged.
+  unchanged. A consequence: job bodies and loop continuations no longer run on the thread that called
+  `StartAsync` (a UI thread's synchronization context included), but on the thread pool.
 - **Dispose under the lock.** `Dispose` and `DisposeAsync` read and set `_disposed` inside `lock (_stateGate)` before
-  they stop (a second dispose returns at once), so a start that takes the lock afterwards throws
+  they stop, then always call the stop (a second dispose joins the stop in progress, or returns at once when the
+  server is already stopped), so a start that takes the lock afterwards throws
   `ObjectDisposedException`. A stop that throws inside a dispose leaves the server disposed; `Dispose`'s existing
   best-effort cancel stays.
 - The unreachable `if (IsRunning) throw new InvalidOperationException("Job server is already running.")` and the
@@ -192,8 +206,10 @@ their stop has finished, so a start that passes the check while a disposal stops
 - `StopAsync` and `StopCoreAsync` are unchanged: they take `_stateGate`, so a stop called during a start waits for
   the start to return, then stops what it published.
 - **Test seams**, as the container's `BeforeTrackForTest` is: `internal Action? StartingForTest`, invoked inside the
-  lock after the checks and before the registry read. A11's test starts `StopAsync` from the seam on a dedicated
-  thread and waits, bounded at 5 s, until the stop task has completed or that thread's `ThreadState` includes
+  lock after the registry read and the executor are built, immediately before `_starting = true` and the first
+  field assignment: inside the lock in the new order, outside it in any order that assigns the fields after
+  releasing the lock. A11's test starts `StopAsync` from the seam on a dedicated thread and waits, bounded at 1 s,
+  until the stop task has completed or that thread's `ThreadState` includes
   `WaitSleepJoin`, then asserts that the stop task has not completed; before this change the stop completes at
   once, so the assertion fails. A12's late failure uses a logger whose start line throws.
 
@@ -217,29 +233,37 @@ their stop has finished, so a start that passes the check while a disposal stops
 `name`/`content` metas read and kept, and an EPUB 3 cover read from the `cover-image` property first (§3.2); `html`,
 `head` and `body` for input that ends before the body (§3.3); a `StopAsync` during a `StartAsync` waits for it and
 stops the server, a start after a dispose has begun throws `ObjectDisposedException`, and the server's loops start
-on the thread pool (§3.4).
+on the thread pool, so job bodies no longer run on the thread that called `StartAsync` (§3.4).
+
+### 3.7 Verification
+
+The §3.4 task runs `tools/test.sh --project core Jobs`; the §3.3 task runs the `Text.Html`, `Documents`, `Crawling`
+and `Net` filters, because a parsed document without a `body` may be pinned by tests built from variables that a
+text search cannot find; the §3.1 and §3.2 tasks run `Documents`. The epic ends on the full core suite.
 
 ## Acceptance
 
 A1. [test, high] `EpubWriter.AddFile("audio/track.mp3", bytes, "audio/mpeg")` adds a manifest item whose `media-type` is `audio/mpeg`, and the written package, opened again with `EpubReader`, lists that file with the same bytes and media type.
-A2. [test, high] `AddFile("styles/extra.css", bytes, "text/css")` and `AddFile("styles/upper.css", bytes, "Text/CSS")` file both resources as `EpubContentType.Css`, among the book's CSS resources, with the media type written as given.
+A2. [test, high] `AddFile("styles/extra.css", bytes, "text/css")` and `AddFile("styles/upper.css", bytes, "Text/CSS")` file both resources as `EpubContentType.Css`, observed on `book.Resources.Css` of the book passed to `new EpubWriter(book)` and on the written OPF, whose `media-type` attributes hold the strings as given.
 A3. [test, neg, high] `AddFile(name, bytes, EpubContentType.Other)` and `AddFile(name, text, EpubContentType.Other)` throw `ArgumentException` whose message names `AddFile(string, byte[], string)`, never `KeyNotFoundException`, and the written package gains no file or manifest item.
 A4. [test, neg, high] `AddFile` with a null media type throws `ArgumentNullException`; with `""`, `"   "`, `"audio"`, `"audio/"`, `"/mpeg"`, `"audio/mp/eg"`, `"audio/ mpeg"` or `"text/html;charset=utf-8"` it throws `ArgumentException` naming `mediaType`; the written package gains no file or manifest item.
 A5. [test, high] An EPUB 3 package whose only cover marker is `<meta name="cover" content="img"/>`, naming a manifest image without the `cover-image` property, opens with `EpubReader` with `CoverImage` equal to that image's bytes, and `EpubPackageProbe.ReadCoverAsync` returns the same bytes.
 A6. [test, high] An EPUB 3 package with `<meta name="fixed-layout" content="true"/>` and no `rendition:layout` property opens as an `EpubPackage` whose `RenditionLayout` is `pre-paginated`.
-A7. [test, neg, high] Reading such an EPUB 3 package, passing the book to `new EpubWriter(book)` and writing it again keeps `<meta name="cover" content="img"/>` with its `content` attribute and no element body, and an EPUB 3 `<meta property="dcterms:modified">` value is still read from and written to the element body.
-A8. [test, high] `HtmlParser.Parse` of `""`, `"   "`, `"<!DOCTYPE html>"`, `"<!-- c -->"`, `"<title>x</title>"` and `"<head></head>"` each gives a document whose `html` element holds a `head` and then a `body`, with a non-null `Body`; the doctype and the comment come before `html`, and the `title` is in the `head`.
-A9. [test, high] `HtmlParser.Parse("<title>x")` and `HtmlParser.Parse("<head><template>")` each give a `body` whose parent is the `html` element; the first has a `title` in the `head` holding the text `x`, the second a `template` in the `head`.
+A7. [test, neg, high] Reading the package of A5, passing the book to `new EpubWriter(book)` and writing it again keeps `<meta name="cover" content="img"/>` with its `content` attribute and no element body, and an EPUB 3 `<meta property="dcterms:modified">` value is still read from and written to the element body.
+A8. [test, high] `HtmlParser.Parse` of `""`, `"   "`, `"<!DOCTYPE html>"`, `"<!-- c -->"`, `"<title>x</title>"` and `"<head></head>"` each gives a document whose `html` element holds a `head` and then a `body`, with a non-null `Body`; the doctype comes before `html`, the comment is the first child of `html` before the `head`, and the `title` is in the `head`.
+A9. [test, high] `HtmlParser.Parse` of `"<title>x"`, `"<head><template>"`, `"<head><noscript>"` and `"<head></head><template>"` each gives a `body` whose parent is the `html` element; the first has a `title` in the `head` holding the text `x`, the second and fourth a `template` in the `head`, the third a `noscript` in the `head`.
 A10. [test, neg, high] Inputs whose tokens reach the body or a frameset before the end are parsed as before: `"<p>a</p>"` and `"<table><tr><td>a"` keep the markup they serialise to on `master` at `96d436663` (the test pins that markup), `"<frameset></frameset>"` gives no `body`, and `HtmlParser.Parse((string)null!)` still gives a document with no child nodes.
 A11. [test, high] A `StopAsync` called on another thread while `StartAsync` is between its checks and its return does not complete before `StartAsync` returns; after both, the stop has completed without an exception and `IsRunning` is false.
-A12. [test, neg, high] A `StartAsync` that throws, from its registry read or from its logged start line after the loops were started, leaves the server unpublished (`IsRunning` false, a `StopAsync` returns a completed task, no worker fetches a job enqueued afterwards) and a later `StartAsync` starts the server.
-A13. [test, high] A second `StartAsync` on a running server returns a completed task, throws nothing and leaves the server running on its first workers.
-A14. [test, neg, high] Acceptance test a11 fails when `MaintenanceTask` replaces an Infinite interval with a 1 ms delay, and passes as the code stands.
-A15. [test, neg, high] The A11 test fails when `StartAsync` assigns its fields after releasing `_stateGate` (the pre-change order), and passes as the code stands.
-A16. [test, neg, high] A `StartAsync` called while a `Dispose` or `DisposeAsync` is waiting for its stop throws `ObjectDisposedException` and leaves `IsRunning` false once the disposal ends.
-A17. [test, neg, high] With an `IJobStorage` whose `FetchNextJobAsync` blocks the calling thread until released, `StartAsync` returns before the release, and a `StopAsync` called on another thread before the release does not wait for the start.
+A12. [test, neg, high] A `StartAsync` that throws, from its registry read or from its logged start line after the loops were started, leaves the server unpublished (`IsRunning` false, a `StopAsync` returns a completed task, and a job enqueued afterwards does not run until a later `StartAsync`, which runs it once).
+A13. [test, high] A second `StartAsync` on a running server returns a completed task, throws nothing, logs the start line once, and a job enqueued afterwards runs once.
+A14. [test, neg, high] Acceptance test a11 fails when `MaintenanceTask` replaces an Infinite interval with a 1 ms delay, and passes as the code stands; shown by a temporary edit mapping Infinite to 1 ms in both loops of `MaintenanceTask`, reverted after the red run, with a11's control half as the standing evidence.
+A15. [test, neg, high] The A11 test fails when `StartAsync` assigns its fields after releasing `_stateGate` (the pre-change order), and passes as the code stands; shown by adding the seam and the A11 test to the pre-change `StartAsync` and seeing it fail before §3.4's edit.
+A16. [test, neg, high] A `StartAsync` called while a `Dispose` or `DisposeAsync` is waiting for its stop throws `ObjectDisposedException` and leaves `IsRunning` false once the disposal ends, and a second `DisposeAsync` made while the first waits for its stop does not complete before that stop ends.
+A17. [test, neg, high] With an `IJobStorage` whose `FetchNextJobAsync` blocks the calling thread until released, `StartAsync` returns before the release, and a `StopAsync` called before the release returns its task without blocking; that task completes after the release and `IsRunning` is false.
 A18. [test, high] `AddFile` with `application/x-dtbook+xml`, `text/x-oeb1-document` or `text/x-oeb1-css`, or with the matching `EpubContentType`, files the resource among the book's other resources with that media type; `application/x-dtbncx+xml` or `EpubContentType.DtbookNcx` throws `ArgumentException` saying the writer generates the NCX, and adds nothing.
-A19. [test, neg, high] In an EPUB 3 package whose `cover` meta names image A while the `cover-image` property is on image B, `CoverImage` is B; `RemoveCover` then `SetCover` with new bytes and `Write` give a package that `EpubReader` opens, whose manifest ids are unique, whose `CoverImage` is the new bytes, and which still holds A.
+A19. [test, neg, high] In an EPUB 3 package whose `cover` meta names image A (whose id is not `cover-image` and whose path is not `cover.<ext>`) while the `cover-image` property is on image B, `CoverImage` is B; `RemoveCover` then `SetCover` with new bytes and `Write` give a package that `EpubReader` opens, whose manifest ids are unique, whose `CoverImage` is the new bytes, and which still holds A.
+A20. [demo, high] In `JobServerShutdownTests`, `Stop_after_a_cancelled_start_token_waits_and_the_server_restarts` and `Concurrent_stops_share_one_stop` each assert that the stop has not completed only after `WaitForArmedAsync(2)`, no `Assert.False(...IsCompleted)` directly follows a `StopAsync` call, and the class passes.
+A21. [demo, high] `CHANGELOG.md` Unreleased holds the lines §3.6 lists.
 
 ## Riskiest assumption
 
@@ -249,7 +273,8 @@ it only in `JobServer.cs`; with each loop's `RunAsync` started through `Task.Run
 only the registry read, the executor constructor, object construction, `Task.Run` calls and one log line;
 `ReadRegistry` resolves `JobRegistry` from a new scope, and the container's disposal drains its tracker under its own
 lock and disposes outside it (`DisposableTracker.Drain`), so a container disposal that stops this server takes
-`_stateGate` while holding no container lock. The residue is a user `ISimpleLogger` sink that blocks on a thread
+`_stateGate` while holding no container lock. The residue is user code that still runs under the lock, a user `ISimpleLogger` sink or a user
+`IServiceScopeFactory` (on the public-constructor path `ReadRegistry` calls `CreateScope`), that blocks on a thread
 which then calls `StartAsync`, `StopAsync` or `Dispose` on the same server; A17 pins that storage and job code stay
 off the lock.
 
@@ -273,3 +298,28 @@ Architecture critic, 2026-12-12 (`.dforge/critic-2026-12-12-m2-review-residuals-
 - [Nit] A `template` in the head put the `body` in the `head` — fixed: step 2 of §3.3, A9.
 - [Nit] Media-type case and parameters — fixed: case-insensitive filing, `;` refused (§3.1, A2, A4).
 - [Nit] `Parse_EmptyString_ReturnsEmptyDocument` would misname its check — fixed: renamed and rewritten (§3.3).
+
+## Review rulings
+
+Fable spec review, round 1, 2026-12-12 (`.dforge/spec-review-2026-12-12-m2-review-residuals-design-1-report.md`):
+22 rulings, 1 undecided (asked at the spec review), 0 open.
+
+- A8 and §3.3: a leading comment stays the first child of `html`, as today; no comment branch is added to Initial or BeforeHtml.
+- §3.3 step 2: InHead pops above `head`, AfterHead pops above `html`, InHeadNoscript gets no pre-pop; A9 adds `<head><noscript>` and `<head></head><template>`.
+- §3.4 seam: after the registry read and executor, immediately before `_starting = true`, so A15 fails every time on the old order.
+- §3.4 dispose: a second dispose joins the stop in progress; A16 adds the second `DisposeAsync` wait.
+- Row 35: A20 added; §3.6: A21 added.
+- §3.4 undo: fields cleared under the lock, sources cancelled after leaving it.
+- A17: second clause reworded so it can fail.
+- A12 and A13: reworded to observable outcomes.
+- A14 and A15: each says how its red run is shown.
+- §3.3 step 3: one dispatch, no loop.
+- Decision 4: case-insensitive filing and refused `;` listed; the reader's lookup stays ordinal; A2 observed on the writer's book and the written OPF.
+- §3.1: an undefined `EpubContentType` throws `ArgumentOutOfRangeException`.
+- A19: image A has another id and path; out of scope widened to ids and paths `SetCover` would duplicate.
+- §3.2: the property-plus-content-plus-body case stated; A7 names the package of A5.
+- Riskiest assumption: a user `IServiceScopeFactory` added to the residue.
+- Depth line: `full — risk, interface`.
+- A11 test: the `WaitSleepJoin` wait bounded at 1 s.
+- §3.7: the plan's per-task test filters and the full core suite at the end.
+- Decisions 1 to 3, the critic answers and register coverage confirmed.
