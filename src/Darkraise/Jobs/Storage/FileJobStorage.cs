@@ -570,8 +570,9 @@ public sealed class FileJobStorage : IJobStorage, IDisposable
         {
             files = System.IO.Directory.EnumerateFiles(HistoryDirectory, "*" + marker + "*").ToList();
         }
-        catch (DirectoryNotFoundException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
+            // An unlistable directory purges without its corrupted copies; the per-file deletes still report failures.
             return copies;
         }
 
