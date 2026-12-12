@@ -1,4 +1,5 @@
 using Darkraise.Imaging.Codecs;
+using Darkraise.Imaging.Codecs.Avif;
 using Darkraise.Imaging.Codecs.Jpeg;
 using Darkraise.Imaging.Codecs.Png;
 using Darkraise.Imaging.Codecs.WebP;
@@ -59,6 +60,7 @@ public sealed class StillServeTests
         var jpeg = new MemoryStream();
         var webp = new MemoryStream();
         var png = new MemoryStream();
+        var avif = new MemoryStream();
         var request = new ServeRequest
         {
             Outputs =
@@ -72,6 +74,10 @@ public sealed class StillServeTests
                     Encoder = new WebPEncoderOptions { Lossless = true },
                 },
                 Output("png", 8, png),
+                Output("avif", 8, avif) with
+                {
+                    Encoder = new AvifEncoderOptions { Speed = 9 },
+                },
             ],
         };
 
@@ -98,6 +104,29 @@ public sealed class StillServeTests
         Assert.Equal(128, keptWebP.GetRow(0, 0)[3]);
         Assert.Equal(PixelFormat.Rgba8, keptPng.Format);
         Assert.Equal(128, keptPng.GetRow(0, 0)[3]);
+        byte[] keptAvif = avif.ToArray();
+        Assert.True(keptAvif.AsSpan().IndexOf("auxl"u8) >= 0, "The AVIF file has no auxl reference.");
+        Assert.True(keptAvif.AsSpan().IndexOf("urn:mpeg:mpegB:cicp:systems:auxiliary:alpha"u8) >= 0);
+    }
+
+    [Fact]
+    public void Gray_jpeg_serves_monochrome_avif()
+    {
+        using IByteSource source = ByteSource.FromMemory(Jpeg(64, 48, PixelFormat.Gray8));
+        var avif = new MemoryStream();
+        var request = new ServeRequest
+        {
+            Outputs = [Output("avif", 64, avif) with { Encoder = new AvifEncoderOptions { Speed = 9 } }],
+        };
+
+        ImageServer.Serve(source, request, Codecs, Ct);
+
+        // av1C's third byte: tier, high_bitdepth, twelve_bit, monochrome, subsampling x and y, sample position.
+        byte[] file = avif.ToArray();
+        int av1C = file.AsSpan().IndexOf("av1C"u8);
+        Assert.True(av1C > 0, "The AVIF file has no av1C box.");
+        Assert.Equal(-1, file.AsSpan(av1C + 4).IndexOf("av1C"u8));
+        Assert.Equal(1, (file[av1C + 6] >> 4) & 1);
     }
 
     [Fact]

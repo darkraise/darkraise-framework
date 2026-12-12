@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Security.Cryptography;
 using Darkraise.Imaging.Codecs;
+using Darkraise.Imaging.Codecs.Avif;
 using Darkraise.Imaging.Codecs.Gif;
 using Darkraise.Imaging.Codecs.Png;
 using Darkraise.Imaging.Codecs.WebP;
@@ -40,6 +41,9 @@ public sealed class PushEncodeTests
             foreach (int frames in new[] { 2, 3, 7 })
                 data.Add(kind, frames);
         }
+        // AVIF has no pull path of its own to pin before the push path: its rows compare push with pull.
+        data.Add("avif", 2);
+        data.Add("avif", 3);
         return data;
     }
 
@@ -48,7 +52,7 @@ public sealed class PushEncodeTests
     public void Push_equals_pull_bytes(string kind, int frameCount)
     {
         (string format, EncoderOptions options) = Options(kind);
-        string expected = PullHashes[(kind, frameCount)];
+        string? pinned = PullHashes.GetValueOrDefault((kind, frameCount));
 
         using var pushed = new MemoryStream();
         var codec = (IPushEncodingCodec)CodecRegistry.CreateDefault().Find(format, CodecCapabilities.Encode)!;
@@ -58,10 +62,10 @@ public sealed class PushEncodeTests
                 session.Add(frame);
             session.Finish();
         }
-        Assert.Equal(expected, Hash(pushed));
-
         using var pulled = new MemoryStream();
         CodecRegistry.CreateDefault().Encode(format, Frames(frameCount), pulled, options, Ct);
+        string expected = pinned ?? Hash(pulled);
+        Assert.Equal(expected, Hash(pushed));
         Assert.Equal(expected, Hash(pulled));
     }
 
@@ -308,6 +312,7 @@ public sealed class PushEncodeTests
             "webp-lossy" => ("webp", new WebPEncoderOptions { Quality = 75, LoopCount = 3 }),
             "webp-lossless" => ("webp", new WebPEncoderOptions { Lossless = true, LoopCount = 3 }),
             "gif-local" => ("gif", new GifEncoderOptions { LoopCount = 3, Palette = GifPaletteMode.Local }),
+            "avif" => ("avif", new AvifEncoderOptions { LoopCount = 3, Speed = 9 }),
             _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),
         };
 

@@ -1,7 +1,9 @@
+using System.Buffers.Binary;
 using System.Globalization;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Darkraise.Imaging.Codecs;
+using Darkraise.Imaging.Codecs.Avif;
 using Darkraise.Imaging.Codecs.Gif;
 using Darkraise.Imaging.Codecs.Png;
 using Darkraise.Imaging.Codecs.WebP;
@@ -34,7 +36,7 @@ public sealed partial class AnimatedServeTests
             var data = new TheoryData<string, string, string>();
             foreach (string source in new[] { "gif", "png", "webp" })
             {
-                foreach (string output in new[] { "webp", "png", "gif" })
+                foreach (string output in new[] { "webp", "png", "gif", "avif" })
                 {
                     foreach (string variant in new[] { "defaults", "options", "loop5" })
                         data.Add(source, output, variant);
@@ -62,12 +64,14 @@ public sealed partial class AnimatedServeTests
 
         ServeResult result = ImageServer.Serve(ByteSource.FromMemory(file), request, Codecs, Ct);
 
-        ImageInfo served = Identify(animated.ToArray());
-        Assert.Equal(3, served.FrameCount);
+        (int frames, int loops, IReadOnlyList<TimeSpan> delays) = outputFormat == "avif"
+            ? AvifTiming(animated.ToArray())
+            : Timing(Identify(animated.ToArray()));
+        Assert.Equal(3, frames);
         Assert.Equal(3, result.Outputs[0].FrameCount);
         Assert.Equal(0, result.Outputs[0].DroppedFrames);
-        Assert.Equal(variant == "loop5" ? 5 : sourceTiming.LoopCount, served.Animation!.LoopCount);
-        Assert.Equal(sourceTiming.FrameDelays.Select(delay => Precision(outputFormat, delay)), served.Animation.FrameDelays);
+        Assert.Equal(variant == "loop5" ? 5 : sourceTiming.LoopCount, loops);
+        Assert.Equal(sourceTiming.FrameDelays.Select(delay => Precision(outputFormat, delay)), delays);
 
         var alone = new MemoryStream();
         ImageServer.Serve(ByteSource.FromMemory(file), new ServeRequest { Outputs = [Output("png", 16, alone)] }, Codecs, Ct);
@@ -152,15 +156,22 @@ public sealed partial class AnimatedServeTests
         Assert.Equal(TimeSpan.FromMilliseconds(655_350), Identify(gif.ToArray()).Animation!.FrameDelays[0]);
     }
 
-    [Fact]
-    public void Retained_bytes_hit_the_cap()
+    [Theory]
+    [InlineData("webp")]
+    [InlineData("avif")]
+    public void Retained_bytes_hit_the_cap(string format)
     {
         TimeSpan[] delays = [.. Enumerable.Repeat(TimeSpan.FromMilliseconds(100), 4)];
         byte[] file = Animation("png", 256, 256, delays, loopCount: 0, noise: true);
-        var request = new ServeRequest { Outputs = [Output("webp", 256, new MemoryStream()) with { Animate = true }] };
+        ServeOutput output = Output(format, 256, new MemoryStream()) with
+        {
+            Animate = true,
+            Encoder = format == "avif" ? new AvifEncoderOptions { Speed = 9 } : null,
+        };
+        var request = new ServeRequest { Outputs = [output] };
 
         ImageLimitExceededException error;
-        using (ServingEncoderTable.OverrideForTest("webp", new EncoderCost(12, 0.01)))
+        using (ServingEncoderTable.OverrideForTest(format, new EncoderCost(12, 0.01)))
         {
             error = Assert.Throws<ImageLimitExceededException>(() =>
                 ImageServer.Serve(ByteSource.FromMemory(file), request, Codecs, Ct)
@@ -276,8 +287,36 @@ public sealed partial class AnimatedServeTests
         {
             "webp" => new WebPEncoderOptions { Lossless = true },
             "png" => new PngEncoderOptions(),
+            "avif" => new AvifEncoderOptions { Speed = 9, Quality = 80 },
             _ => new GifEncoderOptions(),
         };
+
+    private static (int, int, IReadOnlyList<TimeSpan>) Timing(ImageInfo info) =>
+        (info.FrameCount ?? 1, info.Animation!.LoopCount, info.Animation.FrameDelays);
+
+    // The default registry decodes no AVIF: the sample count from stsz, the delays from stts at mdhd's timescale, and
+    // the plays from mvhd's duration over the frames' (indefinite means forever).
+    private static (int, int, IReadOnlyList<TimeSpan>) AvifTiming(byte[] file)
+    {
+        int Box(string type) => file.AsSpan().IndexOf(System.Text.Encoding.ASCII.GetBytes(type)) - 4;
+        uint U32(int at) => BinaryPrimitives.ReadUInt32BigEndian(file.AsSpan(at));
+        ulong U64(int at) => BinaryPrimitives.ReadUInt64BigEndian(file.AsSpan(at));
+        int frames = (int)U32(Box("stsz") + 16);
+        int mdhd = Box("mdhd");
+        uint timescale = U32(mdhd + 28);
+        ulong framesDuration = U64(mdhd + 32);
+        ulong total = U64(Box("mvhd") + 32);
+        var delays = new List<TimeSpan>();
+        int stts = Box("stts");
+        for (uint e = 0, count = U32(stts + 12); e < count; e++)
+        {
+            uint run = U32(stts + 16 + (int)(8 * e));
+            long delta = U32(stts + 20 + (int)(8 * e));
+            for (uint r = 0; r < run; r++)
+                delays.Add(TimeSpan.FromTicks(delta * TimeSpan.TicksPerSecond / timescale));
+        }
+        return (frames, total == ulong.MaxValue ? 0 : (int)(total / framesDuration), delays);
+    }
 
     private static ServeOutput Output(string format, int box, Stream destination) =>
         new()

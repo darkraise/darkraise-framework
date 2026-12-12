@@ -41,6 +41,10 @@ internal sealed class AvifBoxWriter
 
     internal void WriteU32(uint value) => BinaryPrimitives.WriteUInt32BigEndian(Reserve(4), value);
 
+    internal void WriteU64(ulong value) => BinaryPrimitives.WriteUInt64BigEndian(Reserve(8), value);
+
+    internal void PatchU64(int offset, ulong value) => BinaryPrimitives.WriteUInt64BigEndian(_buffer.AsSpan(offset), value);
+
     internal void WriteBytes(ReadOnlySpan<byte> bytes) => bytes.CopyTo(Reserve(bytes.Length));
 
     internal void WriteFourCc(string type)

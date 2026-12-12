@@ -5,6 +5,10 @@
  *   avif_reference decode FILE --decoder dav1d|aom --out OUT.y4m [--alpha OUT.alpha.y4m]
  *       decode every frame of FILE with the chosen AV1 decoder and write the colour planes as y4m; with --alpha,
  *       write the alpha planes as a second, 4:0:0 y4m (an error when FILE has no alpha)
+ *   avif_reference info FILE
+ *       print {"frames": n, "repetition_count": r, "timescale": t, "durations": [d, ...], "alpha": true|false}: the
+ *       image count, repetition count (-1 when infinite) and per-frame durations in media timescale units libavif
+ *       reads
  *   avif_reference avifenc SOURCE.(png|y4m) --speed S (--quality Q | --lossless) --depth D --yuv 400|420|422|444
  *                  --matrix bt601|bt709|bt2020ncl|identity --range full|limited [--quality-alpha QA] --out FILE.avif
  *                  [--psnr]
@@ -470,13 +474,50 @@ cleanup:
     return status;
 }
 
+static int info(int argc, char ** argv)
+{
+    if (argc < 1) {
+        return fail("usage: info FILE", NULL);
+    }
+    avifDecoder * decoder = avifDecoderCreate();
+    decoder->maxThreads = 1;
+    int status = 1;
+    avifResult result = avifDecoderSetIOFile(decoder, argv[0]);
+    if (result == AVIF_RESULT_OK) {
+        result = avifDecoderParse(decoder);
+    }
+    if (result != AVIF_RESULT_OK) {
+        fail("cannot parse", avifResultToString(result));
+        goto cleanup;
+    }
+    printf("{\"frames\": %d, \"repetition_count\": %d, \"timescale\": %llu, \"durations\": [", decoder->imageCount,
+           decoder->repetitionCount, (unsigned long long)decoder->timescale);
+    for (int i = 0; i < decoder->imageCount; ++i) {
+        avifImageTiming timing;
+        if (avifDecoderNthImageTiming(decoder, (uint32_t)i, &timing) != AVIF_RESULT_OK) {
+            fail("cannot read timing", argv[0]);
+            goto cleanup;
+        }
+        printf("%s%llu", i ? ", " : "", (unsigned long long)timing.durationInTimescales);
+    }
+    printf("], \"alpha\": %s}\n", decoder->alphaPresent ? "true" : "false");
+    status = 0;
+
+cleanup:
+    avifDecoderDestroy(decoder);
+    return status;
+}
+
 int main(int argc, char ** argv)
 {
+    if (argc >= 2 && strcmp(argv[1], "info") == 0) {
+        return info(argc - 2, argv + 2);
+    }
     if (argc >= 2 && strcmp(argv[1], "decode") == 0) {
         return decode(argc - 2, argv + 2);
     }
     if (argc >= 2 && strcmp(argv[1], "avifenc") == 0) {
         return avifenc(argc - 2, argv + 2);
     }
-    return fail("usage: avif_reference decode|avifenc ...", NULL);
+    return fail("usage: avif_reference decode|info|avifenc ...", NULL);
 }

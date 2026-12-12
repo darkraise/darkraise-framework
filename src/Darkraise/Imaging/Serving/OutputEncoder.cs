@@ -1,4 +1,5 @@
 using Darkraise.Imaging.Codecs;
+using Darkraise.Imaging.Codecs.Avif;
 using Darkraise.Imaging.Codecs.Gif;
 using Darkraise.Imaging.Codecs.Png;
 using Darkraise.Imaging.Codecs.WebP;
@@ -128,11 +129,13 @@ internal static class OutputEncoder
                 WebPEncoderOptions webp => webp with { LoopCount = clamped },
                 GifEncoderOptions gif => gif with { LoopCount = clamped },
                 PngEncoderOptions png => png with { LoopCount = Math.Max(0, loops) },
+                AvifEncoderOptions avif => avif with { LoopCount = Math.Max(0, loops) },
                 _ => output.FormatId switch
                 {
                     "webp" => new WebPEncoderOptions { LoopCount = clamped },
                     "gif" => new GifEncoderOptions { LoopCount = clamped },
                     "png" => new PngEncoderOptions { LoopCount = Math.Max(0, loops) },
+                    "avif" => new AvifEncoderOptions { LoopCount = Math.Max(0, loops) },
                     _ => options,
                 },
             };

@@ -15,7 +15,7 @@ internal sealed record AvifEncodeResult(byte[] File, IReadOnlyList<Av1Picture> C
 /// The AVIF codec: encodes stills and sequences with an AV1 intra encoder ported from libaom, in the container layout
 /// libavif writes. It does not decode: a registry decodes AVIF only through a host codec added for it.
 /// </summary>
-public sealed class AvifCodec : IImageCodec
+public sealed class AvifCodec : IImageCodec, IPushEncodingCodec
 {
     /// <summary>Creates the codec; it holds no state.</summary>
     public AvifCodec() { }
@@ -31,6 +31,8 @@ public sealed class AvifCodec : IImageCodec
         PixelFormat.Rgb16,
         PixelFormat.Rgba16,
     ];
+
+    internal static PixelFormat[] EncodedFormats => Encoded;
 
     // What EncodeFormats hands out: a caller that casts the list back cannot rewrite the array Encode checks.
     private static readonly IReadOnlyList<PixelFormat> EncodedList = Array.AsReadOnly(Encoded);
@@ -116,13 +118,16 @@ public sealed class AvifCodec : IImageCodec
         ArgumentNullException.ThrowIfNull(frames);
         ArgumentNullException.ThrowIfNull(output);
         ArgumentNullException.ThrowIfNull(options);
-        AvifEncoderOptions avif = options as AvifEncoderOptions ?? new AvifEncoderOptions { Metadata = options.Metadata };
-        AvifEncodeResult result = EncodeForTest(frames, avif, cancellationToken);
-        output.Write(result.File);
+        using var session = new AvifPushSession(output, options, nameof(frames), cancellationToken);
+        foreach (EncodeFrame frame in frames)
+            session.Add(frame);
+        session.Finish();
     }
 
-    // A still: colour, alpha unless it is entirely opaque (libavif drops it then), and the metadata items. A second
-    // frame is refused.
+    IPushEncodeSession IPushEncodingCodec.BeginPush(Stream output, EncoderOptions options, CancellationToken cancellationToken) =>
+        new AvifPushSession(output, options, "frame", cancellationToken);
+
+    // Encodes through the push session and returns every frame's reconstruction with the file.
     internal static AvifEncodeResult EncodeForTest(
         IEnumerable<EncodeFrame> frames,
         AvifEncoderOptions options,
@@ -131,31 +136,12 @@ public sealed class AvifCodec : IImageCodec
     {
         ArgumentNullException.ThrowIfNull(frames);
         ArgumentNullException.ThrowIfNull(options);
-        using IEnumerator<EncodeFrame> frame = frames.GetEnumerator();
-        if (!frame.MoveNext())
-            throw new ArgumentException("There is no frame to encode.", nameof(frames));
-        PixelBuffer buffer = frame.Current.Buffer;
-        if (Array.IndexOf(Encoded, buffer.Format) < 0)
-            throw new ArgumentException($"AVIF encodes {string.Join(", ", Encoded)}, not {buffer.Format}.", nameof(frames));
-        cancellationToken.ThrowIfCancellationRequested();
-        if (frame.MoveNext())
-            throw new NotSupportedException("AVIF sequences are not encoded yet.");
-
-        (Av1Picture colour, Av1Plane? alphaPlane, Av1EncodeSettings settings) = AvifColourInput.ToPicture(buffer, options);
-        Av1Picture? alpha =
-            alphaPlane is null || IsOpaque(alphaPlane) ? null : new Av1Picture(alphaPlane, null, null, Av1ChromaLayout.Mono);
-        ImageMetadata? metadata = options.Metadata;
-        byte[]? exif = ExifOrientation.Stamp(metadata?.Exif, buffer.Orientation);
-        return EncodeStill(
-            colour,
-            settings,
-            alpha,
-            AlphaSettings(settings, options),
-            exif,
-            metadata?.Xmp,
-            metadata?.IccProfile,
-            cancellationToken
-        );
+        using var output = new MemoryStream();
+        using var session = new AvifPushSession(output, options, nameof(frames), cancellationToken, keepReconstructions: true);
+        foreach (EncodeFrame frame in frames)
+            session.Add(frame);
+        session.Finish();
+        return session.Result!;
     }
 
     // Codes a picture already in the coded layout: the seam the round-trip host and the AV1 tests drive.
@@ -170,7 +156,8 @@ public sealed class AvifCodec : IImageCodec
         return EncodeStill(picture, settings, null, settings, null, null, null, cancellationToken);
     }
 
-    private static AvifEncodeResult EncodeStill(
+    // A still: colour, alpha when given, and the metadata items.
+    internal static AvifEncodeResult EncodeStill(
         Av1Picture picture,
         Av1EncodeSettings settings,
         Av1Picture? alpha,
@@ -197,8 +184,11 @@ public sealed class AvifCodec : IImageCodec
     }
 
     private static AvifItem Item(Av1EncodedFrame encoded, Av1EncodeSettings settings, SizeI size) =>
+        Item([.. encoded.SequenceHeaderObu, .. encoded.FrameObus], settings, size);
+
+    internal static AvifItem Item(byte[] sample, Av1EncodeSettings settings, SizeI size) =>
         new(
-            [.. encoded.SequenceHeaderObu, .. encoded.FrameObus],
+            sample,
             Av1SequenceHeader.ConfigRecord(settings, size)[..4],
             size,
             settings.BitDepth,
@@ -206,7 +196,7 @@ public sealed class AvifCodec : IImageCodec
         );
 
     // avifImageIsOpaque: every alpha sample at the depth's maximum.
-    private static bool IsOpaque(Av1Plane alpha)
+    internal static bool IsOpaque(Av1Plane alpha)
     {
         var maximum = (ushort)((1 << alpha.BitDepth) - 1);
         return !alpha.Samples.AsSpan().ContainsAnyExcept(maximum);
@@ -215,7 +205,7 @@ public sealed class AvifCodec : IImageCodec
     // How libavif's aom codec configures the alpha stream: monochrome at the colour's depth, full range, the CICP code
     // points left unspecified (they do not apply to an auxiliary image), and AlphaQuality, else Quality, mapped as the
     // colour's quality is; a lossless encode codes alpha losslessly too.
-    private static Av1EncodeSettings AlphaSettings(Av1EncodeSettings colour, AvifEncoderOptions options)
+    internal static Av1EncodeSettings AlphaSettings(Av1EncodeSettings colour, AvifEncoderOptions options)
     {
         int qindex = options.Lossless ? 0 : AvifQuality.QIndex(options.AlphaQuality ?? options.Quality);
         return colour with
