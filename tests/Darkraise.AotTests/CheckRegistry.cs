@@ -23,6 +23,7 @@ internal static class CheckRegistry
         AudioChecks.Register(checks);
         ModelsChecks.Register(checks);
         AssetsChecks.Register(checks);
+        SvgChecks.Register(checks);
         return checks;
     }
 }

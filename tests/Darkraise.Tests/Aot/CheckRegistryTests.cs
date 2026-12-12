@@ -177,7 +177,7 @@ public sealed class CheckRegistryTests
             Assert.Equal(expected, CheckRegistry.All.Where(c => c.Module == module).Select(c => c.Name));
         }
 
-        Assert.Equal(116, CheckRegistry.All.Count);
+        Assert.Equal(131, CheckRegistry.All.Count);
         Assert.Equal(CheckRegistry.All.Count, CheckRegistry.All.Select(c => (c.Module, c.Name)).Distinct().Count());
 
         string source = Path.Combine(RepositoryRoot(), "src", "Darkraise");
