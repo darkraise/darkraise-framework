@@ -129,7 +129,7 @@ internal sealed class TransformSearch(
 {
     private const int MaxTxDepth = 2;
     private readonly IntraSearchInputs _inputs = inputs;
-    private readonly int _origin = ((block.MiRow * 4) >> block.SubY) * stride + ((block.MiCol * 4) >> block.SubX);
+    private readonly int _origin = (block.MiRow >> block.SubY) * 4 * stride + (block.MiCol >> block.SubX) * 4;
     private readonly int _planeType = plane > 0 ? 1 : 0;
 
     // nn_prune_depths_for_intra_tx, and whether the transform size being searched evaluates it
@@ -379,8 +379,16 @@ internal sealed class TransformSearch(
                 residual[y * w + x] = (short)(source[offset + y * stride + x] - reconstruction[offset + y * stride + x]);
         }
 
-        int visibleCols = Math.Clamp((((block.MiCols - block.MiCol) * 4) >> block.SubX) - col * 4, 0, w);
-        int visibleRows = Math.Clamp((((block.MiRows - block.MiRow) * 4) >> block.SubY) - row * 4, 0, h);
+        int visibleCols = Math.Clamp(
+            (((block.MiCols - ((block.MiCol >> block.SubX) << block.SubX)) * 4) >> block.SubX) - col * 4,
+            0,
+            w
+        );
+        int visibleRows = Math.Clamp(
+            (((block.MiRows - ((block.MiRow >> block.SubY) << block.SubY)) * 4) >> block.SubY) - row * 4,
+            0,
+            h
+        );
         long sse = 0;
         int sum = 0;
         for (int y = 0; y < visibleRows; y++)

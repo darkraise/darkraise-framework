@@ -267,6 +267,8 @@
   {"id": "cdef-s6-graphic-420-12bit-128x64", "width": 128, "height": 64, "layout": "420", "qindex": 220, "speed": 6, "content": "graphic", "depth": 12},
   {"id": "cdef-s9-photo-420-160x96", "width": 160, "height": 96, "layout": "420", "qindex": 200, "speed": 9, "content": "photo"},
   {"id": "cdef-s9-graphic-444-10bit-96x64", "width": 96, "height": 64, "layout": "444", "qindex": 100, "speed": 9, "content": "graphic", "depth": 10},
+  {"id": "edge-s9-photo-420-99x75", "width": 99, "height": 75, "layout": "420", "input": "rgb8", "quality": 30, "speed": 9},
+  {"id": "edge-s9-graphic-420-227x149", "width": 227, "height": 149, "layout": "420", "input": "rgb8", "content": "graphic", "quality": 30, "speed": 9},
   {"id": "hbd-10-420", "width": 64, "height": 48, "layout": "420", "input": "rgb16", "quality": 70, "depth": 10, "speed": 6},
   {"id": "hbd-10-422", "width": 64, "height": 48, "layout": "422", "input": "rgb16", "quality": 70, "depth": 10, "speed": 6},
   {"id": "hbd-10-444", "width": 64, "height": 48, "layout": "444", "input": "rgb16", "quality": 70, "depth": 10, "speed": 6},
