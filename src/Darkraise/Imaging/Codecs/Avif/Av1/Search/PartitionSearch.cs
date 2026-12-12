@@ -6,6 +6,7 @@
 
 using Darkraise.Imaging.Codecs.Avif.Av1.Bitstream;
 using Darkraise.Imaging.Codecs.Avif.Av1.Intra;
+using Darkraise.Imaging.Codecs.Avif.Av1.Quant;
 using Darkraise.Imaging.Codecs.Avif.Av1.Rd;
 using Darkraise.Imaging.Codecs.Avif.Av1.Search;
 using Darkraise.Imaging.Codecs.Avif.Av1.Transform;
@@ -16,9 +17,11 @@ namespace Darkraise.Imaging.Codecs.Avif.Av1;
 internal sealed record BlockChoice(BlockModeInfo Mode, TxType[]? Types);
 
 // Speed 6's partition search, av1_rd_pick_partition for a key frame: PARTITION_NONE, _SPLIT, _HORZ and _VERT with the
-// all-intra prunes the speed features turn on, then encode_sb of the chosen tree. Not ported, each an RD loss where
-// libaom would have picked it: the AB and 4-way shapes, the intra CNN partition prune, blocks of a side of 4 in a
-// subsampled layout, and libaom's edge partitions (a block not wholly inside the coded area splits, at no cost).
+// all-intra prunes the speed features turn on (the intra CNN prune included), then encode_sb of the chosen tree. The AB
+// and 4-way shapes are not searched: with ext_partition_eval_thresh at BLOCK_128X128 libaom enters them only when no
+// partition beat an unbounded cost, which the split recursion rules out. Not ported, each an RD loss where libaom would
+// have picked it: blocks of a side of 4 in a subsampled layout, the must_find_valid_partition retry, and libaom's edge
+// partitions (a block not wholly inside the coded area splits, at no cost).
 internal sealed partial class Av1FrameEncoder
 {
     private const int SplitParts = 4;
@@ -71,6 +74,13 @@ internal sealed partial class Av1FrameEncoder
     private byte[][]? _snapshots;
     private readonly ushort[] _zeros = new ushort[4];
 
+    // PartitionSearchInfo: the superblock's CNN outputs once computed, their log_q feature, and the quad_tree_idx of the
+    // block being searched (0 at the superblock, 4 * parent + index + 1 below it).
+    private float[]? _cnn;
+    private bool _cnnValid;
+    private float _cnnLogQ;
+    private int _quadTreeIdx;
+
     // av1_rd_pick_partition at the superblock, then encode_sb with OUTPUT_ENABLED over the tree it chose.
     private void EncodeSearchedSuperblock(int sbRow, int sbCol)
     {
@@ -83,6 +93,8 @@ internal sealed partial class Av1FrameEncoder
             modifier -= varMax - varMin > 8.0 ? 48 : (int)((varMax - varMin) * 6);
         _blockRdMult = Math.Max((int)(((long)_rdMult * modifier) >> 7), 1);
 
+        _quadTreeIdx = 0;
+        _cnnValid = false;
         var root = new SearchNode();
         RdPickPartition(sbRow, sbCol, BlockSize.Block64x64, RdStats.Invalid, root, 0, out _);
         EncodeTree(sbRow, sbCol, BlockSize.Block64x64, root, dryRun: false);
@@ -136,6 +148,9 @@ internal sealed partial class Av1FrameEncoder
         }
         else if (size == BlockSize.Block8x8 && (_subX | _subY) != 0)
         {
+            // libaom would search the 4x4 split a split-only prune asks for; without it NONE stays, so that a block
+            // under an unbounded cost always finds a partition.
+            state.NoneAllowed = true;
             state.DoSquareSplit = false;
             state.DisableRect();
         }
@@ -204,11 +219,15 @@ internal sealed partial class Av1FrameEncoder
                 RdStats bestRemain = Subtract(rdmult, bestRdc, sum);
                 var child = new SearchNode();
                 node.Split[idx] = child;
+                int quadTreeIdx = _quadTreeIdx;
+                _quadTreeIdx = 4 * quadTreeIdx + idx + 1;
                 if (!RdPickPartition(r + rowOffset, c + colOffset, subsize, bestRemain, child, idx, out RdStats childRdc))
                 {
                     sum = RdStats.Invalid;
                     break;
                 }
+
+                _quadTreeIdx = quadTreeIdx;
 
                 sum = RdCostUpdate(
                     rdmult,
@@ -481,6 +500,61 @@ internal sealed partial class Av1FrameEncoder
                 state.DisableRect();
             }
         }
+
+        if (
+            sf.IntraCnnBasedPartPruneLevel != 0
+            && size >= BlockSize.Block8x8
+            && r + BlockSizes.MiWidth(size) <= _miRows
+            && c + BlockSizes.MiWidth(size) <= _miCols
+        )
+        {
+            CnnPrune(r, c, size, sf.IntraCnnBasedPartPruneLevel, ref state);
+        }
+    }
+
+    // intra_mode_cnn_partition for a whole square block of 8x8 to 64x64: the CNN runs at the superblock, and the block's
+    // branch network may force a split or forbid one.
+    private void CnnPrune(int r, int c, BlockSize size, int level, ref PartitionState state)
+    {
+        Av1Plane source = _source[0];
+        if (size == BlockSize.Block64x64 && !_cnnValid)
+        {
+            _cnn ??= new float[IntraCnnPartition.OutputSize];
+            IntraCnnPartition.Predict(
+                source.Samples,
+                source.Width,
+                source.Width,
+                source.Height,
+                c * 4,
+                r * 4,
+                _settings.BitDepth,
+                _cnn
+            );
+            int dcStep = Quantizer.DcStep(_settings.BaseQIndex, _settings.BitDepth) >> (_settings.BitDepth - 8);
+            _cnnLogQ = IntraCnnPartition.LogQ(dcStep);
+            _cnnValid = true;
+        }
+
+        if (!_cnnValid)
+            return;
+        CnnPartitionDecision decision = IntraCnnPartition.Decide(
+            _cnn,
+            BlockSizes.Width(size),
+            _quadTreeIdx,
+            _cnnLogQ,
+            source.Width,
+            source.Height
+        );
+        if ((decision & CnnPartitionDecision.SplitOnly) != 0)
+        {
+            if (level != 1)
+                state.NoneAllowed = false;
+            state.DoSquareSplit = true;
+            state.DisableRect();
+        }
+
+        if ((decision & CnnPartitionDecision.NoSplit) != 0)
+            state.DoSquareSplit = false;
     }
 
     // av1_prune_partitions_by_max_min_bsize with the speed's default limits.
