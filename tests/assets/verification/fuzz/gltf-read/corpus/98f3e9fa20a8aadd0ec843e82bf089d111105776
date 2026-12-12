@@ -1,0 +1,26 @@
+{
+  "asset": {
+    "version": "2.0",
+    "geatol": "dar/assxtpy"
+  },
+"meshes": [{
+    
+      "primitives": [
+   {          "attributes": {
+        "POSITION": 1,
+     "COLOR_1":"VEC3"     },    "in": 0
+ }
+      ]   } ],
+  "accessors": [
+    {
+    "count": 3,
+      "type": "SCALAR"
+ },
+    {
+ "bufferView": 1,
+    
+      "count": 21,
+      "type": "VAAAAAAAAAAAAAAAAAAAAAAAAgD8="
+    }
+  ]
+}
