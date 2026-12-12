@@ -63,6 +63,21 @@ Every clarifying question and approach choice, with the owner's answer (2026-12-
      wall clock, so that case stays covered by the option's own tests (`JobsOptionsTests`).
    - **Row 35 moves or drops the assertions that cannot fail** (§3.5).
 
+5. **Where job bodies run** (Fable left this to the owner). Offered: `Task.Run`, stated in the spec and the
+   CHANGELOG; `await Task.Yield()` first, keeping the caller's context. Answer: **"Task.Run, state it
+   (Recommended)"**. Job bodies and loop continuations run on the thread pool, not on the thread that called
+   `StartAsync` (§3.4, §3.6).
+6. **Spec review**, 2026-12-12. Answer: **"Approve, run unattended"**.
+
+Early CI: none
+
+Worktree: in-place
+
+Finish: keep
+
+(`CLAUDE.md`, Standing Rules: at the end of a plan, commit locally and keep the branch, with no merge and no push
+unless told.)
+
 ## 1. Purpose
 
 The m2-merge-review-fixes epic merged into local `master` on 2026-12-12 with fourteen findings from its own task
