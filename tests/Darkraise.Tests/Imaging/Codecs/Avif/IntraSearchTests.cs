@@ -306,7 +306,10 @@ public sealed class IntraSearchTests
                 EnableEdgeFilter = true,
                 EdgeFilterType = IsSmooth(above) || IsSmooth(left) ? 1 : 0,
             };
-            int rdmult = Av1Math.RdMult(Quantizer.DcStep(qindex, 8), 8);
+            // x->rdmult after the all-intra superblock modifier (intra_sb_rdmult_modifier), which the partition
+            // search computes: at most the frame's rdmult.
+            int rdmult = o.GetProperty("rdmult").GetInt32();
+            Assert.InRange(rdmult, Av1Math.RdMult(Quantizer.DcStep(qindex, 8), 8) * 80 >> 7, Av1Math.RdMult(Quantizer.DcStep(qindex, 8), 8));
             uint variance = IntraModeSearch.SourceVariance(source.AsSpan(origin), Frame, side, side, 8);
             var features = new SpeedFeatures
             {
