@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Darkraise.Git.Diff;
 using Darkraise.Git.Staging;
 using Darkraise.Win32UI.Controls.Scrolling;
@@ -38,11 +39,20 @@ public sealed class DiffView : Control
     private const float SelectionBarWidth = 3f;
     private const int HorizontalStep = 48;
 
+    // A diff over either builds its layout on the thread pool.
+    internal const int AsyncLayoutLines = 20_000;
+    internal const int AsyncLayoutCharacters = 1_000_000;
+
+    private static readonly DiffLayoutResult EmptyLayout = new([], 3, 0);
+
     private readonly ScrollbarPainter _scrollbar = new();
     private readonly List<(int Hunk, DiffHunkAction Action, float X, float Y, float Width)> _buttons = [];
     private FileDiff? _diff;
     private DiffViewMode _mode;
-    private DiffLayoutResult _layout = new([], 3, 0);
+    private DiffLayoutResult _layout = EmptyLayout;
+    private LayoutState _layoutState;
+    private int _layoutGeneration;
+    private string _layoutFailedText = "This diff could not be shown.";
     private bool _showHunkActions;
     private IReadOnlyList<DiffHunkAction> _hunkActions = [];
     private string? _emptyText;
@@ -66,6 +76,13 @@ public sealed class DiffView : Control
     private bool _selecting;
     private Func<bool> _shiftDown = IsShiftKeyDown;
 
+    private enum LayoutState
+    {
+        Ready,
+        Preparing,
+        Failed,
+    }
+
     public DiffView()
     {
         Focusable = true;
@@ -78,6 +95,10 @@ public sealed class DiffView : Control
 
     // Raised when SelectedLines changes, by the mouse, ClearSelection or a new Diff.
     public event EventHandler? SelectionChanged;
+
+    // Raised on the UI thread once a new Diff or Mode is laid out or its layout failed: before the setter returns for a small
+    // diff, later for a large one, which shows "Preparing diff…" until then.
+    public event EventHandler? LayoutChanged;
 
     // Replacing the diff scrolls back to the top and clears the selection.
     public FileDiff? Diff
@@ -231,6 +252,18 @@ public sealed class DiffView : Control
         }
     }
 
+    // Shown when laying out the diff fails, until the next Diff or Mode.
+    public string LayoutFailedText
+    {
+        get => _layoutFailedText;
+        set
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            _layoutFailedText = value;
+            Invalidate();
+        }
+    }
+
     // Read on every paint, so a palette derived from the theme follows theme changes.
     public Func<DiffViewColors>? Palette
     {
@@ -258,8 +291,15 @@ public sealed class DiffView : Control
     }
 
     // The height that shows every row (or the placeholder) without scrolling; hosts size inline diffs from it.
-    public int ContentHeight =>
-        DiffLayout.PlaceholderFor(_diff) == DiffPlaceholder.None ? _layout.Rows.Count * _rowHeight : _rowHeight * 4;
+    public int ContentHeight => Placeholder == DiffPlaceholder.None ? _layout.Rows.Count * _rowHeight : _rowHeight * 4;
+
+    private DiffPlaceholder Placeholder =>
+        _layoutState switch
+        {
+            LayoutState.Preparing => DiffPlaceholder.Preparing,
+            LayoutState.Failed => DiffPlaceholder.Failed,
+            _ => DiffLayout.PlaceholderFor(_diff),
+        };
 
     internal IReadOnlyList<DiffRow> Rows => _layout.Rows;
 
@@ -296,7 +336,7 @@ public sealed class DiffView : Control
 
     private int ViewportHeight => ContentBounds.Height;
 
-    private bool Overflowing => DiffLayout.PlaceholderFor(_diff) == DiffPlaceholder.None && ContentHeight > ViewportHeight;
+    private bool Overflowing => Placeholder == DiffPlaceholder.None && ContentHeight > ViewportHeight;
 
     private int RowWidth => ContentBounds.Width - (Overflowing ? ScrollbarPainter.StripWidth : 0);
 
@@ -337,7 +377,7 @@ public sealed class DiffView : Control
 
         var fontSize = tokens.FontSizeSmall;
         _charWidth = ctx.MeasureText("0000000000", ThemeTokens.FontFamilyMono, fontSize, 0).Width / 10f;
-        var placeholder = DiffLayout.PlaceholderFor(_diff);
+        var placeholder = Placeholder;
         if (placeholder != DiffPlaceholder.None)
         {
             PaintPlaceholder(ctx, tokens, contentArea, placeholder);
@@ -617,6 +657,8 @@ public sealed class DiffView : Control
             DiffPlaceholder.Empty => _emptyText ?? "",
             DiffPlaceholder.Binary => "Binary file not shown.",
             DiffPlaceholder.Truncated => _tooLargeText,
+            DiffPlaceholder.Preparing => "Preparing diff…",
+            DiffPlaceholder.Failed => _layoutFailedText,
             _ => DiffLayout.NoContentText(_diff!),
         };
         var top = area.Y + _rowHeight;
@@ -795,6 +837,9 @@ public sealed class DiffView : Control
     // The wheel scrolls three rows a notch; a horizontal wheel or Shift+wheel scrolls the text sideways.
     protected internal override bool OnMouseWheel(in MouseWheelInput e)
     {
+        // Scrolling while the rows are away would clamp the offsets the prepared layout comes back to.
+        if (Placeholder != DiffPlaceholder.None)
+            return false;
         if (e.Horizontal || (e.Modifiers & KeyModifiers.Shift) != 0)
         {
             var step = (int)MathF.Round(e.Delta / 120f * HorizontalStep);
@@ -813,7 +858,7 @@ public sealed class DiffView : Control
             return true;
         }
         // A placeholder has nothing to scroll.
-        if (DiffLayout.PlaceholderFor(_diff) != DiffPlaceholder.None)
+        if (Placeholder != DiffPlaceholder.None)
             return base.OnKeyDown(keyCode);
         var page = Math.Max(_rowHeight, ViewportHeight - _rowHeight);
         int? target = keyCode switch
@@ -865,13 +910,142 @@ public sealed class DiffView : Control
 
     internal bool KeyDownForTest(int keyCode) => OnKeyDown(keyCode);
 
+    // Null marshals through the message loop. Set before Diff.
+    internal Action<Action>? MarshalForTest { get; set; }
+
+    // Null is DiffLayout.Build. Set before Diff.
+    internal Func<FileDiff, DiffViewMode, DiffLayoutResult>? BuildForTest { get; set; }
+
+    // The running or last build: complete once its swap has been handed to the UI thread.
+    internal Task LayoutBuildForTest { get; private set; } = Task.CompletedTask;
+
+    internal int? LayoutBuildThreadIdForTest { get; private set; }
+
+    internal bool HoldsLayoutForTest =>
+        _layout.Rows.Count > 0 || _measuredLayout is { Rows.Count: > 0 } || _changesLayout is { Rows.Count: > 0 };
+
     private void Rebuild()
     {
-        _layout =
-            _diff is not null && DiffLayout.PlaceholderFor(_diff) == DiffPlaceholder.None
-                ? DiffLayout.Build(_diff, _mode)
-                : new DiffLayoutResult([], 3, 0);
+        var generation = ++_layoutGeneration;
+        if (_diff is not { } diff || DiffLayout.PlaceholderFor(diff) != DiffPlaceholder.None)
+        {
+            LayoutBuildForTest = Task.CompletedTask;
+            SwapLayout(EmptyLayout);
+            return;
+        }
+
+        var mode = _mode;
+        var build = BuildForTest ?? DiffLayout.Build;
+        if (IsLarge(diff))
+        {
+            ShowWithoutLayout(LayoutState.Preparing);
+            var marshal = MarshalForTest ?? ToUiThread;
+            LayoutBuildForTest = Task.Run(() => BuildInBackground(diff, mode, build, marshal, generation));
+            return;
+        }
+
+        LayoutBuildForTest = Task.CompletedTask;
+        LayoutBuildThreadIdForTest = Environment.CurrentManagedThreadId;
+        DiffLayoutResult layout;
+        try
+        {
+            layout = build(diff, mode);
+        }
+        catch
+        {
+            ShowWithoutLayout(LayoutState.Failed);
+            LayoutChanged?.Invoke(this, EventArgs.Empty);
+            throw;
+        }
+        SwapLayout(layout);
+    }
+
+    // The characters are summed only under the line limit, so a diff over it is never read on the UI thread.
+    private static bool IsLarge(FileDiff diff)
+    {
+        long lines = 0;
+        foreach (var hunk in diff.Hunks)
+            lines += hunk.Lines.Count;
+        if (lines > AsyncLayoutLines)
+            return true;
+        long characters = 0;
+        foreach (var hunk in diff.Hunks)
+        {
+            foreach (var line in hunk.Lines)
+            {
+                characters += line.Text.Length;
+                if (characters > AsyncLayoutCharacters)
+                    return true;
+            }
+        }
+        return false;
+    }
+
+    private void BuildInBackground(
+        FileDiff diff,
+        DiffViewMode mode,
+        Func<FileDiff, DiffViewMode, DiffLayoutResult> build,
+        Action<Action> marshal,
+        int generation
+    )
+    {
+        DiffLayoutResult? layout = null;
+        try
+        {
+            LayoutBuildThreadIdForTest = Environment.CurrentManagedThreadId;
+            layout = build(diff, mode);
+        }
+        catch (Exception exception)
+        {
+            // Out of memory included: the view says the diff could not be shown instead of staying on "Preparing diff…".
+            Debug.WriteLine($"DiffView: the layout failed: {exception}");
+        }
+        marshal(() =>
+        {
+            if (generation != _layoutGeneration || IsDisposed)
+                return;
+            if (layout is not null)
+            {
+                SwapLayout(layout);
+                return;
+            }
+            ShowWithoutLayout(LayoutState.Failed);
+            LayoutChanged?.Invoke(this, EventArgs.Empty);
+        });
+    }
+
+    // IsInitialized rather than IsRunning, for the reason AsyncContent gives: a build can end before the pump starts.
+    private static void ToUiThread(Action action)
+    {
+        if (MessageLoop.IsInitialized)
+            MessageLoop.BeginInvoke(action);
+        else
+            action();
+    }
+
+    private void SwapLayout(DiffLayoutResult layout)
+    {
+        _layoutState = LayoutState.Ready;
+        _layout = layout;
         _offset = DiffLayout.ClampOffset(_offset, ContentHeight, ViewportHeight);
+        ShowLayoutState();
+        LayoutChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    // Drops every reference to the old layout, so a large one is free while the next is built. The scroll offsets stay for
+    // the layout to come.
+    private void ShowWithoutLayout(LayoutState state)
+    {
+        _layoutState = state;
+        _layout = EmptyLayout;
+        _measuredLayout = null;
+        _changesLayout = null;
+        EndSelecting();
+        ShowLayoutState();
+    }
+
+    private void ShowLayoutState()
+    {
         _buttons.Clear();
         _tooLargeButton = null;
         RequestHostLayout();
@@ -912,6 +1086,9 @@ public sealed class DiffView : Control
     // rebuilt whenever the layout is (a new diff, a mode switch).
     private List<int> ChangeStarts()
     {
+        // Without rows the current change must stay as it is, for the layout to come.
+        if (_layoutState != LayoutState.Ready)
+            return [];
         if (ReferenceEquals(_changesLayout, _layout))
             return _changeStarts;
         _changesLayout = _layout;

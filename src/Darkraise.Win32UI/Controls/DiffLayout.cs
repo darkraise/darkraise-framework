@@ -41,6 +41,8 @@ internal enum DiffPlaceholder
     Binary,
     Truncated,
     NoContent,
+    Preparing,
+    Failed,
 }
 
 // A highlighted run inside a cell's text: the part of a changed line that differs from its counterpart.
@@ -99,6 +101,13 @@ internal readonly record struct DiffColumns(float Gutter, float Marker, float Ha
 )]
 internal static class DiffLayout
 {
+    // A changed line with its index in the hunk and the text a row shows.
+    private readonly record struct ChangedLine(DiffLine Line, int Index, string Text);
+
+    // Per thread, since views build on pool threads: a test reads the difference around one Build on its own thread.
+    [ThreadStatic]
+    internal static int ExpandTabsCallsForTest;
+
     public const int TabWidth = 4;
     public const float NumberPadding = 6f;
     public const float MarkerWidth = 16f;
@@ -140,8 +149,8 @@ internal static class DiffLayout
             extent.Add(hunk.Header);
             rows.Add(new DiffRow(DiffRowKind.HunkHeader, hunkIndex, hunk.Header, null, null));
 
-            var deleted = new List<(DiffLine Line, int Index)>();
-            var added = new List<(DiffLine Line, int Index)>();
+            var deleted = new List<ChangedLine>();
+            var added = new List<ChangedLine>();
             var previous = DiffLineKind.Context;
             for (var lineIndex = 0; lineIndex < hunk.Lines.Count; lineIndex++)
             {
@@ -151,20 +160,20 @@ internal static class DiffLayout
                     case DiffLineKind.Deleted:
                         if (added.Count > 0)
                             Flush(rows, hunkIndex, mode, deleted, added, extent);
-                        deleted.Add((line, lineIndex));
+                        deleted.Add(new ChangedLine(line, lineIndex, RowText(line)));
                         break;
                     case DiffLineKind.Added:
-                        added.Add((line, lineIndex));
+                        added.Add(new ChangedLine(line, lineIndex, RowText(line)));
                         break;
                     case DiffLineKind.NoNewlineMarker when previous == DiffLineKind.Deleted:
-                        deleted.Add((line, lineIndex));
+                        deleted.Add(new ChangedLine(line, lineIndex, RowText(line)));
                         break;
                     case DiffLineKind.NoNewlineMarker when previous == DiffLineKind.Added:
-                        added.Add((line, lineIndex));
+                        added.Add(new ChangedLine(line, lineIndex, RowText(line)));
                         break;
                     default:
                         Flush(rows, hunkIndex, mode, deleted, added, extent);
-                        var cell = Cell(line, lineIndex, DiffSpan.None);
+                        var cell = Cell(line, lineIndex, RowText(line), DiffSpan.None);
                         extent.Add(cell.Text);
                         rows.Add(
                             mode == DiffViewMode.Unified
@@ -189,22 +198,16 @@ internal static class DiffLayout
         List<DiffRow> rows,
         int hunkIndex,
         DiffViewMode mode,
-        List<(DiffLine Line, int Index)> deleted,
-        List<(DiffLine Line, int Index)> added,
+        List<ChangedLine> deleted,
+        List<ChangedLine> added,
         DiffTextExtent extent
     )
     {
         if (deleted.Count == 0 && added.Count == 0)
             return;
 
-        var oldTexts = deleted
-            .Where(entry => entry.Line.Kind == DiffLineKind.Deleted)
-            .Select(entry => ExpandTabs(entry.Line.Text))
-            .ToList();
-        var newTexts = added
-            .Where(entry => entry.Line.Kind == DiffLineKind.Added)
-            .Select(entry => ExpandTabs(entry.Line.Text))
-            .ToList();
+        var oldTexts = deleted.Where(entry => entry.Line.Kind == DiffLineKind.Deleted).Select(entry => entry.Text).ToList();
+        var newTexts = added.Where(entry => entry.Line.Kind == DiffLineKind.Added).Select(entry => entry.Text).ToList();
         var oldSpans = new DiffSpan[oldTexts.Count];
         var newSpans = new DiffSpan[newTexts.Count];
         for (var i = 0; i < Math.Min(oldTexts.Count, newTexts.Count); i++)
@@ -240,30 +243,28 @@ internal static class DiffLayout
         added.Clear();
     }
 
-    private static List<DiffCell> Cells(List<(DiffLine Line, int Index)> lines, DiffSpan[] spans)
+    private static List<DiffCell> Cells(List<ChangedLine> lines, DiffSpan[] spans)
     {
         var cells = new List<DiffCell>(lines.Count);
         var real = 0;
-        foreach (var (line, index) in lines)
+        foreach (var (line, index, text) in lines)
         {
             var span = line.Kind == DiffLineKind.NoNewlineMarker ? DiffSpan.None : spans[real++];
-            cells.Add(Cell(line, index, span));
+            cells.Add(Cell(line, index, text, span));
         }
         return cells;
     }
 
     // A marker reads as git prints it, whether or not the parser kept the leading backslash.
-    private static DiffCell Cell(DiffLine line, int index, DiffSpan highlight) =>
+    private static string RowText(DiffLine line) =>
+        line.Kind != DiffLineKind.NoNewlineMarker ? ExpandTabs(line.Text)
+        : line.Text.StartsWith('\\') ? line.Text
+        : "\\ " + line.Text;
+
+    private static DiffCell Cell(DiffLine line, int index, string text, DiffSpan highlight) =>
         line.Kind == DiffLineKind.NoNewlineMarker
-            ? new DiffCell(
-                line.Kind,
-                null,
-                null,
-                line.Text.StartsWith('\\') ? line.Text : "\\ " + line.Text,
-                DiffSpan.None,
-                index
-            )
-            : new DiffCell(line.Kind, line.OldLine, line.NewLine, ExpandTabs(line.Text), highlight, index);
+            ? new DiffCell(line.Kind, null, null, text, DiffSpan.None, index)
+            : new DiffCell(line.Kind, line.OldLine, line.NewLine, text, highlight, index);
 
     // The added and deleted lines a row shows, as the references a partial patch is built from. Context lines, hunk
     // headers and "no newline" markers select nothing.
@@ -303,6 +304,7 @@ internal static class DiffLayout
     // counted by the intra-line highlight.
     public static string ExpandTabs(string text)
     {
+        ExpandTabsCallsForTest++;
         if (text.EndsWith('\r'))
             text = text[..^1];
         if (!text.Contains('\t', StringComparison.Ordinal))
