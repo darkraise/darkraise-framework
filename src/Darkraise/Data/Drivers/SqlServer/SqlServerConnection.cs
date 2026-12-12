@@ -37,6 +37,7 @@ internal sealed class SqlServerConnection : DatabaseConnection
     // The reader whose response is still being read; a request waits for none, so another is refused meanwhile.
     private SqlServerRowReader? _reader;
     private long _transactionDescriptor;
+    private SqlServerTransaction? _transaction;
 
     private SqlServerConnection(Socket socket, SqlServerSourceOptions options)
     {
@@ -160,10 +161,140 @@ internal sealed class SqlServerConnection : DatabaseConnection
 
     public override DatabaseBatch CreateBatch() => throw new NotSupportedException();
 
-    public override ValueTask<DatabaseTransaction> BeginTransactionAsync(
+    // Refused before any I/O while a transaction is open, the driver's or a caller's raw BEGIN TRANSACTION (spec §3.4).
+    public override async ValueTask<DatabaseTransaction> BeginTransactionAsync(
         IsolationLevel isolationLevel,
         CancellationToken cancellationToken = default
-    ) => throw new NotSupportedException();
+    )
+    {
+        string? level = isolationLevel switch
+        {
+            IsolationLevel.Unspecified => null,
+            IsolationLevel.ReadUncommitted => "READ UNCOMMITTED",
+            IsolationLevel.ReadCommitted => "READ COMMITTED",
+            IsolationLevel.RepeatableRead => "REPEATABLE READ",
+            IsolationLevel.Serializable => "SERIALIZABLE",
+            IsolationLevel.Snapshot => "SNAPSHOT",
+            IsolationLevel.Chaos => throw new NotSupportedException("SQL Server does not support the Chaos isolation level."),
+            _ => throw new ArgumentOutOfRangeException(
+                nameof(isolationLevel),
+                isolationLevel,
+                "The value is not an IsolationLevel."
+            ),
+        };
+        CheckReady();
+        if (_transaction is not null || _transactionDescriptor != 0)
+        {
+            throw new InvalidOperationException(
+                _transaction is not null
+                    ? "A transaction is already open on this connection."
+                    : "A transaction the caller began with BEGIN TRANSACTION is open on this connection; commit or roll it back first."
+            );
+        }
+
+        DriverResult result = await RunDriverRequestAsync(SqlServerTransaction.BeginRequest(level), cancellationToken)
+            .ConfigureAwait(false);
+        if (result.Error is not null || _transactionDescriptor == 0)
+        {
+            // The begin request stopped before its last statement: the rollback request undoes what ran.
+            await SettleEndAsync(SqlServerTransaction.RollbackRequest(level is not null), cancellationToken, force: true)
+                .ConfigureAwait(false);
+            throw result.Error is { } error
+                ? ServerErrors.ToException(error, _options, statementIndex: null)
+                : new DatabaseException(
+                    "The server ran the begin request without beginning a transaction.",
+                    isTransient: false,
+                    outcomeUnknown: false
+                );
+        }
+
+        var transaction = new SqlServerTransaction(this, _transactionDescriptor, level is not null);
+        _transaction = transaction;
+        return transaction;
+    }
+
+    internal bool IsCurrent(SqlServerTransaction transaction) => ReferenceEquals(_transaction, transaction);
+
+    internal void EndTransaction(SqlServerTransaction transaction)
+    {
+        if (ReferenceEquals(_transaction, transaction))
+        {
+            _transaction = null;
+        }
+    }
+
+    // One of the driver's own requests (a begin, commit or rollback request) as a SQL batch, read to its final DONE.
+    // Its transaction ENVCHANGEs are the ones it asked for, so they mark no transaction lost.
+    internal async ValueTask<DriverResult> RunDriverRequestAsync(string sql, CancellationToken cancellationToken)
+    {
+        CheckReady();
+        DriverLog.Executing(_options, sql, parameters: null);
+        RequestWriter.WriteSqlBatch(_writer, _transactionDescriptor, sql);
+        await WriteAsync(_writer.Complete(), cancellationToken).ConfigureAwait(false);
+        ErrorToken? error = null;
+        bool committed = false;
+        _tokens.StartMessage(PacketType.TabularResult);
+        try
+        {
+            while (true)
+            {
+                byte token = await _tokens.NextTokenAsync(long.MaxValue, cancellationToken).ConfigureAwait(false);
+                switch (token)
+                {
+                    case TokenType.EnvChange:
+                        EnvChange change = _tokens.EnvChange;
+                        committed |= change.Type == EnvChangeType.CommitTransaction;
+                        KeepEnvChange(change, PacketSize);
+                        break;
+                    case TokenType.Error:
+                        error ??= _tokens.Message;
+                        break;
+                    case TokenType.Info:
+                        DriverLog.Info(_options, _tokens.Message);
+                        break;
+                    case TokenType.Done:
+                    case TokenType.DoneProc:
+                    case TokenType.DoneInProc:
+                        if (token != TokenType.DoneInProc && (_tokens.Done.Status & DoneStatus.More) == 0)
+                        {
+                            if (error is not null && ServerErrors.EndsSession(error))
+                            {
+                                Break();
+                            }
+
+                            return new DriverResult(error, committed);
+                        }
+
+                        break;
+                    default:
+                        throw new DatabaseProtocolException(
+                            $"The server sent a {TokenType.Name(token)} token in its answer to a transaction request."
+                        );
+                }
+            }
+        }
+        catch
+        {
+            Break();
+            throw;
+        }
+    }
+
+    // After an end request, and after a begin request that stopped early (force): one rollback request when forced or
+    // when the descriptor is not 0, then the connection breaks if the descriptor is still not 0, since a transaction
+    // the driver cannot end would reach the next renter. The rollback request's own error is not the caller's.
+    internal async ValueTask SettleEndAsync(string rollback, CancellationToken cancellationToken, bool force = false)
+    {
+        if ((force || _transactionDescriptor != 0) && !IsBroken)
+        {
+            await RunDriverRequestAsync(rollback, cancellationToken).ConfigureAwait(false);
+        }
+
+        if (_transactionDescriptor != 0)
+        {
+            Break();
+        }
+    }
 
     internal override ValueTask<long> ExecuteScriptAsync(string sql, CancellationToken cancellationToken) =>
         throw new NotSupportedException();
@@ -195,6 +326,7 @@ internal sealed class SqlServerConnection : DatabaseConnection
             );
         }
 
+        _transaction?.State.Check();
         DriverLog.Executing(_options, sql, parameters);
         if (parameters.Count == 0)
         {
@@ -228,7 +360,38 @@ internal sealed class SqlServerConnection : DatabaseConnection
         _reader = null;
     }
 
-    internal void ApplyEnvChange(EnvChange change) => KeepEnvChange(change, PacketSize);
+    // An ENVCHANGE in the response to a caller's request: a commit, rollback or end there was not the driver's, so it
+    // marks the driver transaction lost at the given statement.
+    internal void ApplyEnvChange(EnvChange change, int statementIndex, ErrorToken? cause)
+    {
+        KeepEnvChange(change, PacketSize);
+        if (
+            _transaction is { } transaction
+            && change.Type
+                is EnvChangeType.CommitTransaction
+                    or EnvChangeType.RollbackTransaction
+                    or EnvChangeType.TransactionEnded
+        )
+        {
+            transaction.State.Observe(change.Type, statementIndex, cause);
+        }
+    }
+
+    private void CheckReady()
+    {
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+        if (_broken)
+        {
+            throw new InvalidOperationException("The connection broke; it cannot run another command.");
+        }
+
+        if (_reader is not null)
+        {
+            throw new InvalidOperationException(
+                "A reader is open on this connection: read it to its end or dispose it before running another command."
+            );
+        }
+    }
 
     internal void Close()
     {
@@ -471,6 +634,16 @@ internal sealed class SqlServerConnection : DatabaseConnection
 
     private int KeepEnvChange(EnvChange change, int packetSize)
     {
+        if (change.Unsupported)
+        {
+            throw new DatabaseProtocolException(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"The server sent an ENVCHANGE of type {change.Type} (a distributed transaction), which the driver does not support."
+                )
+            );
+        }
+
         switch (change.Type)
         {
             case EnvChangeType.Routing:
@@ -699,7 +872,7 @@ internal sealed class SqlServerConnection : DatabaseConnection
             tokens.Add(new ProbeToken(token, default));
             if (token == TokenType.EnvChange)
             {
-                ApplyEnvChange(reader.EnvChange);
+                ApplyEnvChange(reader.EnvChange, statementIndex: 0, cause: null);
             }
             else if (token is TokenType.Done or TokenType.DoneProc or TokenType.DoneInProc)
             {
@@ -826,3 +999,7 @@ internal sealed class SqlServerConnection : DatabaseConnection
 // One token of a probe's response: its type and its bytes as the server sent them, the type byte included.
 [Experimental("DRDATA001")]
 internal readonly record struct ProbeToken(byte Type, ReadOnlyMemory<byte> Bytes);
+
+// The outcome of one of the driver's own requests: the first server error, and whether a commit ENVCHANGE arrived.
+[Experimental("DRDATA001")]
+internal readonly record struct DriverResult(ErrorToken? Error, bool Committed);

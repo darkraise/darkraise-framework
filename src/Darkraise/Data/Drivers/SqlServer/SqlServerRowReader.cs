@@ -33,6 +33,9 @@ internal sealed class SqlServerRowReader : RowReader
     private ErrorToken? _error;
     private bool _disposed;
 
+    // The statements the response has finished (DONE and DONEINPROC tokens), the index a lost transaction names.
+    private int _statements;
+
     internal SqlServerRowReader(SqlServerConnection connection, TokenReader tokens)
     {
         _connection = connection;
@@ -439,9 +442,14 @@ internal sealed class SqlServerRowReader : RowReader
                     _recordsAffected = Math.Max(_recordsAffected, 0) + done.RowCount;
                 }
 
+                if (token != TokenType.DoneProc)
+                {
+                    _statements++;
+                }
+
                 return token != TokenType.DoneInProc && (done.Status & DoneStatus.More) == 0 ? Step.End : Step.Continue;
             case TokenType.EnvChange:
-                _connection.ApplyEnvChange(_tokens.EnvChange);
+                _connection.ApplyEnvChange(_tokens.EnvChange, _statements, _error);
                 return Step.Continue;
             case TokenType.Error:
                 _error ??= _tokens.Message;
