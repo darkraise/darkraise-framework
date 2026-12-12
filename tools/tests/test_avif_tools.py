@@ -3,6 +3,7 @@ tools/conformance/avif_build.py). The integration test skips where the reference
 
 import json
 import os
+import shutil
 import struct
 import subprocess
 import sys
@@ -133,6 +134,9 @@ class AvifToolsTests(unittest.TestCase):
         self.assertNotEqual(fields(6), fields(9))
 
     def test_roundtrip_runner_writes_cases(self):
+        if not shutil.which("dotnet"):
+            # CI's Tool tests step has no dotnet on PATH; the dev host builds and runs the host.
+            self.skipTest("dotnet is needed")
         result = subprocess.run([sys.executable, "-m", "unittest", "tools.tests.test_avif_roundtrip"],
                                 capture_output=True, text=True, timeout=600, cwd=ROOT)
         self.assertEqual(0, result.returncode, result.stderr)
