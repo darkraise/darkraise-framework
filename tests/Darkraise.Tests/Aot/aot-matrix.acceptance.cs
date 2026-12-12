@@ -1395,8 +1395,8 @@ public sealed class AotMatrixAcceptanceTests
         Dictionary<string, string> allowlist = new()
         {
             ["Imaging/Codecs/Tiff"] = Reason,
-            ["Imaging/Codecs/WebP"] = Reason,
             ["Data"] = "the data module's own app",
+            ["Jobs/Storage/Database"] = "the data module's own app",
         };
         IReadOnlyList<string> problems = ModuleGuard.Problems(
             folders,

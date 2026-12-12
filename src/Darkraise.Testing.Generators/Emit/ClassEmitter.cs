@@ -99,6 +99,18 @@ internal static class ClassEmitter
         bool reads = method.Sources.Any(source => source.Member is not null);
         string indent = "                ";
         string target = "cases";
+        if (reads)
+        {
+            // Skipped data providers may depend on unavailable services. Register one
+            // skipped method without touching the provider or guessing its row count.
+            text.Append(indent).Append("if (attribute.Skip is { } reason)\n");
+            text.Append(indent)
+                .Append("    cases.Add(owner.Case(")
+                .Append(id)
+                .Append(", name, reason, attribute.Timeout, traits, source, static _ => default));\n");
+            text.Append(indent).Append("else\n").Append(indent).Append("{\n");
+            indent += "    ";
+        }
         text.Append(indent).Append("int row = 0;\n");
         if (reads)
         {
@@ -136,12 +148,14 @@ internal static class ClassEmitter
             {
                 text.Append(indent).Append("member = ").Append(Literals.String(source.MemberLabel!)).Append(";\n");
                 text.Append(indent)
-                    .Append("foreach (object?[] values in (")
+                    .Append("foreach (object?[] buffer in (")
                     .Append(Rows)
                     .Append(")(object)")
                     .Append(source.Member)
                     .Append(")\n");
                 text.Append(indent).Append("{\n");
+                // An iterator can refill the same buffer on its next MoveNext.
+                text.Append(indent).Append("    var values = (object?[])buffer.Clone();\n");
                 // A row of another length is an error, as in xUnit: the catch below turns it into the method's failed case.
                 text.Append(indent)
                     .Append("    if (values.Length != ")
@@ -186,6 +200,7 @@ internal static class ClassEmitter
                     ", name, null, 0, traits, source, _ => throw new global::Darkraise.Testing.Running.TestFailedException(failure)));\n"
                 );
             text.Append(indent).Append("}\n");
+            text.Append("                }\n");
         }
         text.Append("            }\n");
     }
@@ -254,7 +269,13 @@ internal static class ClassEmitter
             text.Append(indent).Append("await ((global::Darkraise.Testing.IAsyncLifetime)instance).InitializeAsync();\n");
 
         string parameters = string.Join(", ", Enumerable.Range(0, method.ParameterTypes.Count).Select(i => "p" + Number(i)));
-        string call = (constructs ? "instance" : model.TypeName) + "." + method.Name + "(" + parameters + ")";
+        // Use the declaring type for overload resolution even when the subclass
+        // hides the attributed method. A virtual call still dispatches to overrides.
+        string receiver =
+            !constructs ? method.DeclaringType
+            : method.DeclaringType == model.TypeName ? "instance"
+            : "((" + method.DeclaringType + ")instance)";
+        string call = receiver + "." + method.Name + "(" + parameters + ")";
         text.Append(indent).Append(method.Return == ReturnKind.Void ? "" : "await ").Append(call).Append(";\n");
 
         // Not a finally: a Dispose that throws after the test failed would replace the test's own failure.

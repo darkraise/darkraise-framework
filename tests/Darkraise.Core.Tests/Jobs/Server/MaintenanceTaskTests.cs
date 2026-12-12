@@ -8,15 +8,19 @@ public class MaintenanceTaskTests : IDisposable
 {
     private readonly string _testDir = Path.Combine(Path.GetTempPath(), "darkraise_maint_" + Guid.NewGuid().ToString("N")[..8]);
     private readonly FileJobStorage _storage;
+    private readonly ManualClock _clock = new();
+    private readonly FileJobStorage _clockedStorage;
 
     public MaintenanceTaskTests()
     {
         _storage = new FileJobStorage(new FileStorageOptions { Directory = _testDir });
+        _clockedStorage = new FileJobStorage(new FileStorageOptions { Directory = _testDir }, null, _clock);
     }
 
     public void Dispose()
     {
         _storage.Dispose();
+        _clockedStorage.Dispose();
         if (Directory.Exists(_testDir))
         {
             try
@@ -108,5 +112,217 @@ public class MaintenanceTaskTests : IDisposable
         var stored = await _storage.GetJobAsync("abandoned-cancelling");
         Assert.Equal(JobState.Enqueued, stored!.State);
         Assert.Null(stored.CancellationRequestedAt);
+    }
+
+    private DateTime Now => _clock.GetUtcNow().UtcDateTime;
+
+    private MaintenanceTask Sweeper(IJobStorage storage) =>
+        new(storage, new JobsOptions { AbandonedJobTimeout = TimeSpan.FromHours(1) }, null, _clock);
+
+    private async Task<JobRecord> FetchAsync(string id)
+    {
+        await _clockedStorage.CreateJobAsync(
+            new JobRecord
+            {
+                Id = id,
+                JobTypeName = "T",
+                State = JobState.Enqueued,
+                CreatedAt = Now,
+            }
+        );
+        var fetched = await _clockedStorage.FetchNextJobAsync("server");
+        Assert.NotNull(fetched);
+        Assert.Equal(id, fetched.Id);
+        return fetched;
+    }
+
+    [Fact]
+    public async Task Sweep_keeps_a_job_renewed_within_the_timeout()
+    {
+        var fetched = await FetchAsync("renewed");
+        _clock.Advance(TimeSpan.FromHours(10) - TimeSpan.FromMinutes(1));
+        Assert.True(await _clockedStorage.RenewClaimAsync(fetched, Now));
+        _clock.Advance(TimeSpan.FromMinutes(1));
+
+        await Sweeper(_clockedStorage).SweepAbandonedJobsAsync(Now, CancellationToken.None);
+
+        var stored = await _clockedStorage.GetJobAsync("renewed");
+        Assert.Equal(JobState.Processing, stored!.State);
+        Assert.Empty(await _clockedStorage.GetJobHistoryAsync("renewed"));
+    }
+
+    [Fact]
+    public async Task Sweep_requeues_a_job_whose_heartbeat_is_older_than_the_timeout()
+    {
+        await FetchAsync("stale");
+        _clock.Advance(TimeSpan.FromHours(2));
+
+        await Sweeper(_clockedStorage).SweepAbandonedJobsAsync(Now, CancellationToken.None);
+
+        var stored = await _clockedStorage.GetJobAsync("stale");
+        Assert.Equal(JobState.Enqueued, stored!.State);
+        Assert.Null(stored.ClaimId);
+        Assert.Null(stored.HeartbeatAt);
+        var entry = Assert.Single(await _clockedStorage.GetJobHistoryAsync("stale"));
+        Assert.Equal(JobState.Enqueued, entry.State);
+        Assert.Equal("Re-enqueued after being abandoned in Processing", entry.Reason);
+    }
+
+    [Fact]
+    public async Task Sweep_writes_each_history_entry_on_its_own()
+    {
+        await FetchAsync("one");
+        await FetchAsync("two");
+        _clock.Advance(TimeSpan.FromHours(2));
+        var storage = new FirstHistoryWriteFailsStorage(_clockedStorage);
+
+        await Sweeper(storage).SweepAbandonedJobsAsync(Now, CancellationToken.None);
+
+        Assert.NotNull(storage.FailedJobId);
+        var other = storage.FailedJobId == "one" ? "two" : "one";
+        Assert.Equal(JobState.Enqueued, (await _clockedStorage.GetJobAsync("one"))!.State);
+        Assert.Equal(JobState.Enqueued, (await _clockedStorage.GetJobAsync("two"))!.State);
+        Assert.Empty(await _clockedStorage.GetJobHistoryAsync(storage.FailedJobId));
+        Assert.Single(await _clockedStorage.GetJobHistoryAsync(other));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Sweep_over_a_store_with_default_methods_requeues_by_StartedAt(bool claimed)
+    {
+        IJobStorage storage = new DefaultsOnlyStorage(_clockedStorage);
+        if (claimed)
+        {
+            var fetched = await FetchAsync("job");
+            Assert.NotNull(fetched.ClaimId);
+            _clock.Advance(TimeSpan.FromHours(2));
+        }
+        else
+        {
+            _clock.Advance(TimeSpan.FromHours(2));
+            await _clockedStorage.CreateJobAsync(
+                new JobRecord
+                {
+                    Id = "job",
+                    JobTypeName = "T",
+                    State = JobState.Processing,
+                    CreatedAt = Now.AddHours(-2),
+                    StartedAt = Now.AddHours(-2),
+                    ServerName = "dead-server",
+                }
+            );
+        }
+
+        await Sweeper(storage).SweepAbandonedJobsAsync(Now, CancellationToken.None);
+
+        var stored = await _clockedStorage.GetJobAsync("job");
+        Assert.Equal(JobState.Enqueued, stored!.State);
+        Assert.Null(stored.ClaimId);
+        Assert.Null(stored.HeartbeatAt);
+        Assert.Single(await _clockedStorage.GetJobHistoryAsync("job"));
+        Assert.True(await storage.RenewClaimAsync(stored, Now));
+    }
+
+    // Forwards everything, the claim methods included, and fails the first history write it sees.
+    private sealed class FirstHistoryWriteFailsStorage(IJobStorage inner) : IJobStorage
+    {
+        private int _historyWrites;
+
+        public string? FailedJobId { get; private set; }
+
+        public Task AddHistoryEntryAsync(string jobId, JobHistoryEntry entry, CancellationToken cancellationToken = default)
+        {
+            if (Interlocked.Increment(ref _historyWrites) == 1)
+            {
+                FailedJobId = jobId;
+                throw new IOException("History write failed.");
+            }
+            return inner.AddHistoryEntryAsync(jobId, entry, cancellationToken);
+        }
+
+        public Task<bool> RenewClaimAsync(JobRecord job, DateTime now, CancellationToken cancellationToken = default) =>
+            inner.RenewClaimAsync(job, now, cancellationToken);
+
+        public Task<IReadOnlyList<JobRecord>> RequeueAbandonedJobsAsync(
+            DateTime abandonedBefore,
+            CancellationToken cancellationToken = default
+        ) => inner.RequeueAbandonedJobsAsync(abandonedBefore, cancellationToken);
+
+        public Task<bool> TryAdvanceRecurringJobAsync(
+            RecurringJobRecord recurringJob,
+            DateTime? expectedNextExecutionAt,
+            CancellationToken cancellationToken = default
+        ) => inner.TryAdvanceRecurringJobAsync(recurringJob, expectedNextExecutionAt, cancellationToken);
+
+        public Task CreateJobAsync(JobRecord job, CancellationToken cancellationToken = default) =>
+            inner.CreateJobAsync(job, cancellationToken);
+
+        public Task<JobRecord?> GetJobAsync(string jobId, CancellationToken cancellationToken = default) =>
+            inner.GetJobAsync(jobId, cancellationToken);
+
+        public Task<bool> UpdateJobAsync(JobRecord job, JobState expectedState, CancellationToken cancellationToken = default) =>
+            inner.UpdateJobAsync(job, expectedState, cancellationToken);
+
+        public Task DeleteJobAsync(string jobId, CancellationToken cancellationToken = default) =>
+            inner.DeleteJobAsync(jobId, cancellationToken);
+
+        public Task<IReadOnlyList<JobRecord>> GetJobsByStateAsync(
+            JobState state,
+            int skip = 0,
+            int take = 50,
+            CancellationToken cancellationToken = default
+        ) => inner.GetJobsByStateAsync(state, skip, take, cancellationToken);
+
+        public Task<JobRecord?> FetchNextJobAsync(string serverName, CancellationToken cancellationToken = default) =>
+            inner.FetchNextJobAsync(serverName, cancellationToken);
+
+        public Task<IReadOnlyList<JobRecord>> GetDueScheduledJobsAsync(
+            DateTime now,
+            CancellationToken cancellationToken = default
+        ) => inner.GetDueScheduledJobsAsync(now, cancellationToken);
+
+        public Task<IReadOnlyList<JobRecord>> FetchAndEnqueueDueScheduledJobsAsync(
+            DateTime now,
+            CancellationToken cancellationToken = default
+        ) => inner.FetchAndEnqueueDueScheduledJobsAsync(now, cancellationToken);
+
+        public Task<IReadOnlyList<JobRecord>> GetJobsReadyForRetryAsync(
+            DateTime now,
+            CancellationToken cancellationToken = default
+        ) => inner.GetJobsReadyForRetryAsync(now, cancellationToken);
+
+        public Task<IReadOnlyList<JobRecord>> GetContinuationsAsync(
+            string parentJobId,
+            CancellationToken cancellationToken = default
+        ) => inner.GetContinuationsAsync(parentJobId, cancellationToken);
+
+        public Task<JobStatistics> GetStatisticsAsync(CancellationToken cancellationToken = default) =>
+            inner.GetStatisticsAsync(cancellationToken);
+
+        public Task UpsertRecurringJobAsync(RecurringJobRecord recurringJob, CancellationToken cancellationToken = default) =>
+            inner.UpsertRecurringJobAsync(recurringJob, cancellationToken);
+
+        public Task<RecurringJobRecord?> GetRecurringJobAsync(
+            string recurringJobId,
+            CancellationToken cancellationToken = default
+        ) => inner.GetRecurringJobAsync(recurringJobId, cancellationToken);
+
+        public Task<IReadOnlyList<RecurringJobRecord>> GetAllRecurringJobsAsync(CancellationToken cancellationToken = default) =>
+            inner.GetAllRecurringJobsAsync(cancellationToken);
+
+        public Task DeleteRecurringJobAsync(string recurringJobId, CancellationToken cancellationToken = default) =>
+            inner.DeleteRecurringJobAsync(recurringJobId, cancellationToken);
+
+        public Task<IReadOnlyList<JobHistoryEntry>> GetJobHistoryAsync(
+            string jobId,
+            CancellationToken cancellationToken = default
+        ) => inner.GetJobHistoryAsync(jobId, cancellationToken);
+
+        public Task<int> PurgeJobsAsync(
+            DateTime completedBefore,
+            DateTime failedBefore,
+            CancellationToken cancellationToken = default
+        ) => inner.PurgeJobsAsync(completedBefore, failedBefore, cancellationToken);
     }
 }

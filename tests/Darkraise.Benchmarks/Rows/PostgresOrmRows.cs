@@ -44,7 +44,7 @@ internal static class PostgresOrmRows
 
         await stdout.WriteLineAsync("first-row").ConfigureAwait(false);
         await stdout.FlushAsync().ConfigureAwait(false);
-        var state = new PostgresDriverRows.PassState();
+        var state = new DriverRows.PassState();
         state.Checksum.AddCustomer(customer ?? throw new InvalidOperationException("row " + key + " is missing"));
         state.Verify(expected);
         return new RowResult([], state.Checksum.ToHex(), null);
@@ -82,7 +82,7 @@ internal static class PostgresOrmRows
         TextWriter stdout
     )
     {
-        int rows = PostgresDriverRows.Option(options, "rows");
+        int rows = DriverRows.Option(options, "rows");
         return RunAsync(
             inputs,
             options,
@@ -102,7 +102,7 @@ internal static class PostgresOrmRows
         TextWriter stdout
     )
     {
-        int rows = PostgresDriverRows.Option(options, "rows");
+        int rows = DriverRows.Option(options, "rows");
         return RunAsync(
             inputs,
             options,
@@ -122,7 +122,7 @@ internal static class PostgresOrmRows
         TextWriter stdout
     )
     {
-        int pageSize = PostgresDriverRows.Option(options, "pageSize");
+        int pageSize = DriverRows.Option(options, "pageSize");
         return RunAsync(
             inputs,
             options,
@@ -142,7 +142,7 @@ internal static class PostgresOrmRows
         TextWriter stdout
     )
     {
-        int rows = PostgresDriverRows.Option(options, "rows");
+        int rows = DriverRows.Option(options, "rows");
         return RunAsync(
             inputs,
             options,
@@ -164,10 +164,10 @@ internal static class PostgresOrmRows
         TextWriter stdout
     )
     {
-        int batches = PostgresDriverRows.Option(options, "batches");
-        int batch = PostgresDriverRows.Option(options, "batch");
+        int batches = DriverRows.Option(options, "batches");
+        int batch = DriverRows.Option(options, "batch");
         string expected = RowChecksum.Expected("orm.insert", options);
-        var state = new PostgresDriverRows.PassState();
+        var state = new DriverRows.PassState();
         await using var source = new PostgresSource(PostgresDriverRows.Options(Input(inputs)));
         DbContextOptions<BenchInsertContext> contextOptions = Options<BenchInsertContext>(source);
         BenchInsertContext Create() => new(contextOptions);
@@ -223,13 +223,13 @@ internal static class PostgresOrmRows
         int passes,
         string operation,
         string unitOption,
-        Func<Func<BenchContext>, PostgresDriverRows.PassState, int, Task> pass,
+        Func<Func<BenchContext>, DriverRows.PassState, int, Task> pass,
         QueryCacheCounters? counters = null
     )
     {
-        int units = PostgresDriverRows.Option(options, unitOption);
+        int units = DriverRows.Option(options, unitOption);
         string expected = RowChecksum.Expected(operation, options);
-        var state = new PostgresDriverRows.PassState();
+        var state = new DriverRows.PassState();
         await using var source = new PostgresSource(PostgresDriverRows.Options(Input(inputs)));
         DbContextOptions<BenchContext> contextOptions = Options<BenchContext>(source);
         BenchContext Create() => new(contextOptions);
@@ -251,7 +251,7 @@ internal static class PostgresOrmRows
         return new RowResult(timed.PassesMs, state.Checksum.ToHex(), null, (double)timed.AllocatedBytes / ((long)passes * units));
     }
 
-    private static async Task ByKeyEachAsync(Func<BenchContext> create, PostgresDriverRows.PassState state, int lookups)
+    private static async Task ByKeyEachAsync(Func<BenchContext> create, DriverRows.PassState state, int lookups)
     {
         for (int i = 0; i < lookups; i++)
         {
@@ -271,7 +271,7 @@ internal static class PostgresOrmRows
 
     private static async Task ListEachAsync(
         Func<BenchContext> create,
-        PostgresDriverRows.PassState state,
+        DriverRows.PassState state,
         int queries,
         int rows,
         bool tracked
@@ -299,12 +299,7 @@ internal static class PostgresOrmRows
         state.Ran = true;
     }
 
-    private static async Task ProjectionEachAsync(
-        Func<BenchContext> create,
-        PostgresDriverRows.PassState state,
-        int queries,
-        int rows
-    )
+    private static async Task ProjectionEachAsync(Func<BenchContext> create, DriverRows.PassState state, int queries, int rows)
     {
         for (int q = 0; q < queries; q++)
         {
@@ -329,12 +324,7 @@ internal static class PostgresOrmRows
         state.Ran = true;
     }
 
-    private static async Task PageEachAsync(
-        Func<BenchContext> create,
-        PostgresDriverRows.PassState state,
-        int pages,
-        int pageSize
-    )
+    private static async Task PageEachAsync(Func<BenchContext> create, DriverRows.PassState state, int pages, int pageSize)
     {
         for (int p = 0; p < pages; p++)
         {
@@ -361,12 +351,7 @@ internal static class PostgresOrmRows
         state.Ran = true;
     }
 
-    private static async Task InsertEachAsync(
-        Func<BenchInsertContext> create,
-        PostgresDriverRows.PassState state,
-        int batches,
-        int batch
-    )
+    private static async Task InsertEachAsync(Func<BenchInsertContext> create, DriverRows.PassState state, int batches, int batch)
     {
         for (int b = 0; b < batches; b++)
         {
@@ -386,7 +371,7 @@ internal static class PostgresOrmRows
         state.Ran = true;
     }
 
-    private static async Task ReadBackAsync(Func<BenchInsertContext> create, PostgresDriverRows.PassState state, string expected)
+    private static async Task ReadBackAsync(Func<BenchInsertContext> create, DriverRows.PassState state, string expected)
     {
         await using (BenchInsertContext context = create())
         {

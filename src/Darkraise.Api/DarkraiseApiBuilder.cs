@@ -73,7 +73,8 @@ public sealed class DarkraiseApiBuilder
     }
 
     /// <summary>
-    /// Enables Swagger/OpenAPI documentation.
+    /// Maps Swagger and its UI in every environment, or in none when <paramref name="enable"/> is false. Without
+    /// this call they are mapped only in the Development environment.
     /// </summary>
     public DarkraiseApiBuilder WithSwagger(bool enable = true)
     {
@@ -216,7 +217,7 @@ public sealed class DarkraiseApiBuilder
         }
 
         // Swagger
-        if (_options.EnableSwagger)
+        if (_options.EnableSwagger ?? _builder.Environment.IsDevelopment())
         {
             _builder.Services.AddEndpointsApiExplorer();
             _builder.Services.AddSwaggerGen(opts =>
@@ -266,7 +267,7 @@ public sealed class DarkraiseApiBuilder
         }
 
         // Swagger
-        if (_options.EnableSwagger)
+        if (_options.EnableSwagger ?? app.Environment.IsDevelopment())
         {
             app.UseSwagger();
             app.UseSwaggerUI(opts =>

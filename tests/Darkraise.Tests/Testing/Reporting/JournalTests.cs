@@ -303,6 +303,19 @@ public sealed class JournalTests : IDisposable
         Assert.Throws<InvalidDataException>(() => JournalReader.Read(path));
     }
 
+    [Theory]
+    [InlineData("start\ta\nstart\ta\n")]
+    [InlineData("end\ta\tSkipped\t0\twhy\t\nstart\ta\n")]
+    [InlineData("start\ta\nend\ta\tFailed\t1\tbad\t\nend\ta\tPassed\t2\t\t\n")]
+    [InlineData("end\ta\tPassed\t1\t\t\n")]
+    public void Invalid_event_order_is_refused(string events)
+    {
+        Directory.CreateDirectory(root);
+        string file = Path.Combine(root, "events");
+        File.WriteAllText(file, "darkraise-journal\t1\t1\ncase\ta\ta\n" + events);
+        Assert.Throws<InvalidDataException>(() => JournalReader.Read(file));
+    }
+
     private static Task<TestRunSummary> RunAsync(
         IReadOnlyList<TestCase> cases,
         TestRunOptions options,

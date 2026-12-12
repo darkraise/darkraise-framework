@@ -61,7 +61,14 @@ public class Kind06BlockForeground
 public class Kind07FailFast
 {
     [Fact]
-    public void FailsFast() => Environment.FailFast("the fixture fails fast");
+    public void FailsFast()
+    {
+        // Windows can block FailFast on an interactive "Unknown Hard Error" dialog. Exit the fixture
+        // before the runner can write the end event. Unix still exercises a real fail-fast crash.
+        if (OperatingSystem.IsWindows())
+            Environment.Exit(42);
+        Environment.FailFast("the fixture fails fast");
+    }
 }
 
 [Trait("Kind", "slow")]

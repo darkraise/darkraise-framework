@@ -14,6 +14,7 @@ internal abstract class EntityConfiguration(
     private readonly List<PropertyConfiguration> properties = [];
     private readonly List<IndexConfiguration> indexes = [];
     private readonly List<string> setNames = [];
+    private readonly List<RelationshipConfiguration> relationships = [];
 
     [DynamicallyAccessedMembers(
         DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.PublicParameterlessConstructor
@@ -46,6 +47,9 @@ internal abstract class EntityConfiguration(
     /// <summary>The configured indexes, in the order first configured.</summary>
     public IReadOnlyList<IndexConfiguration> Indexes => indexes;
 
+    /// <summary>The relationships this type's builder started, in the order first configured.</summary>
+    public IReadOnlyList<RelationshipConfiguration> Relationships => relationships;
+
     /// <summary>The names of the context's set properties of this type, in the order discovered.</summary>
     public IReadOnlyList<string> SetNames => setNames;
 
@@ -68,6 +72,27 @@ internal abstract class EntityConfiguration(
         return added;
     }
 
+    /// <summary>
+    /// The relationship over this named navigation, added when there is none; a chain that names no navigation always
+    /// adds one.
+    /// </summary>
+    public RelationshipConfiguration GetOrAddRelationship(string? navigationName, bool isCollection, Type inverseType)
+    {
+        if (navigationName is not null)
+        {
+            foreach (RelationshipConfiguration relationship in relationships)
+                if (
+                    string.Equals(relationship.NavigationName, navigationName, StringComparison.Ordinal)
+                    && relationship.IsCollection == isCollection
+                    && relationship.InverseType == inverseType
+                )
+                    return relationship;
+        }
+        RelationshipConfiguration added = new(ClrType, navigationName, isCollection, inverseType);
+        relationships.Add(added);
+        return added;
+    }
+
     /// <summary>The index over exactly these properties in this order, added when there is none.</summary>
     public IndexConfiguration GetOrAddIndex(IReadOnlyList<string> propertyNames)
     {
@@ -80,8 +105,8 @@ internal abstract class EntityConfiguration(
     }
 
     /// <summary>
-    /// Creates the built entity type with one binder per source: the property's named binder when <c>Property</c> set
-    /// one, else <see cref="ColumnBinders.Create{TEntity}"/>.
+    /// Creates the built entity type with one binder per source: a shadow binder for a shadow property (whose source is
+    /// not read), the property's named binder when <c>Property</c> set one, else <see cref="ColumnBinders.Create{TEntity}"/>.
     /// </summary>
     public abstract RuntimeEntityType CreateEntityType(
         string table,
@@ -117,9 +142,16 @@ internal sealed class EntityConfiguration<
         ColumnBinder<TEntity>[] binders = new ColumnBinder<TEntity>[sources.Count];
         for (int i = 0; i < binders.Length; i++)
         {
+            if (properties[i].IsShadow)
+            {
+                binders[i] = ColumnBinders.Shadow<TEntity>(typeof(TEntity).Name, properties[i]);
+                continue;
+            }
             BinderSource source = sources[i];
-            binders[i] = FindProperty(source.PropertyName)?.NamedBinder is Func<BinderSource, ColumnBinder<TEntity>> named
-                ? named(source)
+            binders[i] =
+                properties[i].IsRowVersion ? ColumnBinders.RowVersion<TEntity>(source)
+                : FindProperty(source.PropertyName)?.NamedBinder is Func<BinderSource, ColumnBinder<TEntity>> named
+                    ? named(source)
                 : ColumnBinders.Create<TEntity>(source)
                     ?? throw new InvalidOperationException(
                         $"{source.EntityName}.{source.PropertyName}: the type {source.PropertyType.Name} has no binder."
@@ -127,4 +159,19 @@ internal sealed class EntityConfiguration<
         }
         return new RuntimeEntityType<TEntity>(table, schema, properties, key, indexes, binders, ViewSet, View, ViewSchema);
     }
+}
+
+/// <summary>The model's entity configurations, as the builders below <c>Darkraise.Data</c> reach them (G5).</summary>
+[Experimental("DRDATA001")]
+internal interface IModelConfiguration
+{
+    /// <summary>The configuration of <typeparamref name="TEntity"/>, added to the model when it has none.</summary>
+    /// <typeparam name="TEntity">The entity type.</typeparam>
+    EntityConfiguration<TEntity> GetOrAdd<
+        [DynamicallyAccessedMembers(
+            DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.PublicParameterlessConstructor
+        )]
+            TEntity
+    >()
+        where TEntity : class;
 }

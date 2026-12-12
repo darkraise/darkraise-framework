@@ -52,6 +52,9 @@ internal sealed class StatementCache
         return texts.Texts.TryGetValue(key, out string? cached) ? cached : text;
     }
 
+    /// <summary>Every cached text.</summary>
+    internal IEnumerable<string> Texts => types.Values.SelectMany(texts => texts.Texts.Values);
+
     private sealed class TypeTexts
     {
         public readonly ConcurrentDictionary<TextKey, string> Texts = new();

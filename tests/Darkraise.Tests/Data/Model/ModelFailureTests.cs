@@ -144,14 +144,6 @@ public sealed class ModelFailureTests
         public Colour Shade { get; set; }
     }
 
-    public sealed class Concurrency
-    {
-        public int Id { get; set; }
-
-        [ConcurrencyCheck]
-        public int Version { get; set; }
-    }
-
     public sealed class Stamped
     {
         public int Id { get; set; }
@@ -278,7 +270,6 @@ public sealed class ModelFailureTests
     [InlineData("length-annotation-int")]
     [InlineData("length-fluent-enum")]
     [InlineData("length-annotation-enum")]
-    [InlineData("concurrency-check")]
     [InlineData("timestamp")]
     [InlineData("base-entity")]
     [InlineData("string-conversion-int")]
@@ -438,8 +429,7 @@ public sealed class ModelFailureTests
                 "Shade",
                 ["HasMaxLength or [MaxLength]"]
             ),
-            "concurrency-check" => new(m => m.Entity<Concurrency>(), "Concurrency", "Version", ["remove the attribute"]),
-            "timestamp" => new(m => m.Entity<Stamped>(), "Stamped", "Stamp", ["remove the attribute"]),
+            "timestamp" => new(m => m.Entity<Stamped>(), "Stamped", "Stamp", ["declare the property as uint"]),
             "base-entity" => new(
                 m =>
                 {

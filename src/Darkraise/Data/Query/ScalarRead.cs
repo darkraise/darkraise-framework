@@ -21,7 +21,10 @@ internal static class ScalarRead<TResult>
     /// <param name="ordinal">The column's ordinal.</param>
     /// <returns>The value; null for a NULL when <typeparamref name="TResult"/> can hold null.</returns>
     /// <exception cref="NotSupportedException"><typeparamref name="TResult"/> is not a scalar type the model maps.</exception>
-    /// <exception cref="InvalidOperationException">An enum's column holds a value outside its underlying type's range.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// An enum's column holds a value outside its underlying type's range, or a <see cref="uint"/> column (the row version,
+    /// read as a bigint) one outside <see cref="uint"/>'s.
+    /// </exception>
     public static TResult Read(RowReader reader, int ordinal) => Reader(reader, ordinal);
 
     // The typeof comparisons fold when the JIT or the AOT compiler specializes the class for a value type.
@@ -43,6 +46,10 @@ internal static class ScalarRead<TResult>
             return As<long>(static (r, o) => r.GetInt64(o));
         if (typeof(TResult) == typeof(long?))
             return As<long?>(static (r, o) => r.IsNull(o) ? null : r.GetInt64(o));
+        if (typeof(TResult) == typeof(uint))
+            return As<uint>(static (r, o) => ToUInt32(r.GetInt64(o)));
+        if (typeof(TResult) == typeof(uint?))
+            return As<uint?>(static (r, o) => r.IsNull(o) ? null : ToUInt32(r.GetInt64(o)));
         if (typeof(TResult) == typeof(float))
             return As<float>(static (r, o) => r.GetSingle(o));
         if (typeof(TResult) == typeof(float?))
@@ -87,6 +94,11 @@ internal static class ScalarRead<TResult>
             ? Enum(scalar, enumType)
             : static (_, _) => throw new NotSupportedException($"{typeof(TResult).Name} is not a scalar type a query reads.");
     }
+
+    private static uint ToUInt32(long value) =>
+        value is >= 0 and <= uint.MaxValue
+            ? (uint)value
+            : throw new InvalidOperationException("The column holds a value outside the range of UInt32.");
 
     private static Func<RowReader, int, TResult> As<T>(Func<RowReader, int, T> read) =>
         (Func<RowReader, int, TResult>)(object)read;

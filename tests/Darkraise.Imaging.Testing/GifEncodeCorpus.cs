@@ -98,15 +98,15 @@ public sealed record GifEncodeCorpus(
         {
             Quantizer = row.Quantizer switch
             {
-                "mediancut" => GifQuantizerKind.MedianCut,
-                "wu" => GifQuantizerKind.Wu,
+                "mediancut" => PaletteQuantizer.MedianCut,
+                "wu" => PaletteQuantizer.Wu,
                 _ => throw new InvalidDataException($"{row.Id}: unknown quantizer {row.Quantizer}"),
             },
             Dither = row.Dither switch
             {
-                "none" => GifDither.None,
-                "floydsteinberg" => GifDither.FloydSteinberg,
-                "ordered" => GifDither.Ordered,
+                "none" => PaletteDither.None,
+                "floydsteinberg" => PaletteDither.FloydSteinberg,
+                "ordered" => PaletteDither.Ordered,
                 _ => throw new InvalidDataException($"{row.Id}: unknown dither {row.Dither}"),
             },
             MaxColors = row.MaxColors,

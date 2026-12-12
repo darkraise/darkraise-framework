@@ -58,4 +58,16 @@ public class KleiBinaryTests
         var ex = Assert.Throws<DstFormatException>(r.End);
         Assert.Equal(4, ex.Offset);
     }
+
+    [Fact]
+    public void DstFormatException_is_a_file_format_exception()
+    {
+        Exception exception = new DstFormatException(7, "bad");
+
+        Assert.True(exception is Darkraise.Imaging.FileFormatException);
+        Assert.Equal("bad (offset 7)", exception.Message);
+        var typed = Assert.IsType<DstFormatException>(exception);
+        Assert.Equal(7, typed.Offset);
+        Assert.Equal("bad", typed.Reason);
+    }
 }

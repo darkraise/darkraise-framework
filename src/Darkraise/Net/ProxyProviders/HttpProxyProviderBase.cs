@@ -11,13 +11,17 @@ public abstract class HttpProxyProviderBase : IProxyProvider
 
     static HttpProxyProviderBase()
     {
-        var handler = new HttpClientHandler
+        var handler = new SocketsHttpHandler
         {
             UseProxy = false, // Don't use proxy for fetching proxy lists
+            PooledConnectionLifetime = NetConstants.DefaultPooledConnectionLifetime,
         };
+        SharedHandler = handler;
         _sharedClient = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(30) };
         _sharedClient.DefaultRequestHeaders.Add("User-Agent", NetConstants.BrowserUserAgent);
     }
+
+    internal static SocketsHttpHandler SharedHandler { get; }
 
     /// <inheritdoc />
     public abstract string Name { get; }
@@ -31,17 +35,33 @@ public abstract class HttpProxyProviderBase : IProxyProvider
     protected static HttpClient Client => _sharedClient;
 
     /// <summary>
-    /// Fetches string content from a URL.
+    /// Fetches string content from a URL with the shared client. Returns null when the request fails, the server
+    /// answers with a status outside 200 to 299, or the client's timeout runs out. A cancellation of
+    /// <paramref name="cancellationToken"/> and any other failure are thrown.
     /// </summary>
-    protected static async Task<string?> FetchStringAsync(string url, CancellationToken cancellationToken)
+    /// <param name="url">The URL to fetch.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    protected static Task<string?> FetchStringAsync(string url, CancellationToken cancellationToken) =>
+        FetchStringAsync(Client, url, cancellationToken);
+
+    /// <summary>
+    /// Fetches string content from a URL with <paramref name="client"/> and disposes the response. Returns null
+    /// for an <see cref="HttpRequestException"/> (a status outside 200 to 299 included) and for the client's own
+    /// timeout. A cancellation of <paramref name="cancellationToken"/> and any other failure are thrown.
+    /// </summary>
+    internal static async Task<string?> FetchStringAsync(HttpClient client, string url, CancellationToken cancellationToken)
     {
         try
         {
-            var response = await Client.GetAsync(url, cancellationToken);
+            using var response = await client.GetAsync(url, cancellationToken);
             response.EnsureSuccessStatusCode();
             return await response.Content.ReadAsStringAsync(cancellationToken);
         }
-        catch
+        catch (HttpRequestException)
+        {
+            return null;
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
             return null;
         }

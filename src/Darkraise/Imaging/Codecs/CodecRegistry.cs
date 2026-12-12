@@ -1,8 +1,13 @@
 using Darkraise.Imaging.Codecs.Bmp;
 using Darkraise.Imaging.Codecs.Dds;
 using Darkraise.Imaging.Codecs.Gif;
+using Darkraise.Imaging.Codecs.Ico;
 using Darkraise.Imaging.Codecs.Jpeg;
 using Darkraise.Imaging.Codecs.Png;
+using Darkraise.Imaging.Codecs.Pnm;
+using Darkraise.Imaging.Codecs.Qoi;
+using Darkraise.Imaging.Codecs.Tga;
+using Darkraise.Imaging.Codecs.WebP;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Primitives;
 using Darkraise.IO;
@@ -29,10 +34,29 @@ public sealed class CodecRegistry
     /// <summary>The codecs in resolution order.</summary>
     public IReadOnlyList<IImageCodec> Codecs { get; }
 
-    /// <summary>A registry of the built-in PNG, BMP, GIF, JPEG and DDS codecs at <see cref="CodecPriority.Default"/>.</summary>
+    /// <summary>
+    /// A registry of the built-in PNG, BMP, GIF, JPEG, WebP, ICO, CUR, TGA, PNM, QOI and DDS codecs at
+    /// <see cref="CodecPriority.Default"/>.
+    /// </summary>
+    /// <remarks>
+    /// Codecs of equal priority resolve in the order they were added, so a host codec for one of these formats, such as
+    /// a host WebP codec, must be added above <see cref="CodecPriority.Default"/> to take the format.
+    /// </remarks>
     /// <returns>The registry.</returns>
     public static CodecRegistry CreateDefault() =>
-        new CodecRegistryBuilder().Add(new PngCodec()).Add(new BmpCodec()).Add(new GifCodec()).Add(new JpegCodec()).Add(new DdsCodec()).Build();
+        new CodecRegistryBuilder()
+            .Add(new PngCodec())
+            .Add(new BmpCodec())
+            .Add(new GifCodec())
+            .Add(new JpegCodec())
+            .Add(new WebPCodec())
+            .Add(new IcoCodec())
+            .Add(new CurCodec())
+            .Add(new TgaCodec())
+            .Add(new PnmCodec())
+            .Add(new QoiCodec())
+            .Add(new DdsCodec())
+            .Build();
 
     /// <summary>A builder holding this registry's codecs with their priorities, to add more to.</summary>
     /// <returns>The builder.</returns>

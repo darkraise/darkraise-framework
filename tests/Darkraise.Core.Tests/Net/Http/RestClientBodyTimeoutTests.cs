@@ -22,7 +22,9 @@ public sealed class RestClientBodyTimeoutTests
     [InlineData("DownloadStream", true)]
     public async Task ResponseBody_StallObservesDefaultOrExplicitDeadline(string operation, bool explicitTimeout)
     {
-        await using var server = new LocalServer(stallBody: true);
+        // A partial Content-Length response can stay buffered until the connection closes.
+        // Streaming cases need a complete first chunk before they can time the stalled read.
+        await using var server = new LocalServer(stallBody: true, operation == "Execute" ? "stall" : "chunked");
         var clock = new ManualClock();
         // The client's own timeout outlasts an explicit one, so only the explicit deadline can fire.
         using var client = new RestClient(

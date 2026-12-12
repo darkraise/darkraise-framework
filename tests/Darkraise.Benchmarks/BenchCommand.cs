@@ -55,9 +55,30 @@ internal static class BenchCommand
             (inputs, _, warmup, passes) => GifEncodeRow.Run(CodecRegistry.CreateDefault(), inputs, warmup, passes),
             TakesOptions: false
         ),
+        WebPDecode(WebPDecodeRow.LossyId, WebPInputKind.Lossy),
+        WebPDecode(WebPDecodeRow.LosslessId, WebPInputKind.Lossless),
+        WebPDecode(WebPDecodeRow.AlphaId, WebPInputKind.Alpha),
+        WebPDecode(WebPDecodeRow.AnimId, WebPInputKind.Anim),
+        WebPEncode(WebPEncodeRow.LossyId, lossless: false),
+        WebPEncode(WebPEncodeRow.LosslessId, lossless: true),
+        Simple(BmpDecodeRow.Id, BmpDecodeRow.Run),
+        Simple(BmpEncodeRow.Id, BmpEncodeRow.Run),
+        Simple(TgaDecodeRow.Id, TgaDecodeRow.Run),
+        Simple(TgaEncodeRow.Id, TgaEncodeRow.Run),
+        Simple(PnmDecodeRow.Id, PnmDecodeRow.Run),
+        Simple(PnmEncodeRow.Id, PnmEncodeRow.Run),
+        Simple(QoiDecodeRow.Id, QoiDecodeRow.Run),
+        new(
+            QoiEncodeRow.Id,
+            (inputs, options, warmup, passes) => QoiEncodeRow.Run(CodecRegistry.CreateDefault(), inputs, options, warmup, passes),
+            TakesOptions: true
+        ),
         new(PostgresDriverRows.ByKeyId, PostgresDriverRows.ByKeyAsync, TakesOptions: true),
         new(PostgresDriverRows.ListId, PostgresDriverRows.ListAsync, TakesOptions: true),
         new(PostgresDriverRows.InsertId, PostgresDriverRows.InsertAsync, TakesOptions: true),
+        new(MySqlDriverRows.ByKeyId, MySqlDriverRows.ByKeyAsync, TakesOptions: true),
+        new(MySqlDriverRows.ListId, MySqlDriverRows.ListAsync, TakesOptions: true),
+        new(MySqlDriverRows.InsertId, MySqlDriverRows.InsertAsync, TakesOptions: true),
         new(PostgresOrmRows.ColdStartId, PostgresOrmRows.ColdStartAsync, TakesOptions: true),
         new(PostgresOrmRows.ByKeyId, PostgresOrmRows.ByKeyAsync, TakesOptions: true),
         new(PostgresOrmRows.ListId, PostgresOrmRows.ListAsync, TakesOptions: true),
@@ -66,6 +87,24 @@ internal static class BenchCommand
         new(PostgresOrmRows.ProjectionId, PostgresOrmRows.ProjectionAsync, TakesOptions: true),
         new(PostgresOrmRows.InsertId, PostgresOrmRows.InsertAsync, TakesOptions: true),
     ];
+
+    private static BenchRow WebPDecode(string id, WebPInputKind kind) =>
+        new(
+            id,
+            (inputs, _, warmup, passes) => WebPDecodeRow.Run(CodecRegistry.CreateDefault(), inputs, kind, warmup, passes),
+            TakesOptions: false
+        );
+
+    private static BenchRow WebPEncode(string id, bool lossless) =>
+        new(
+            id,
+            (inputs, options, warmup, passes) =>
+                WebPEncodeRow.Run(CodecRegistry.CreateDefault(), inputs, options, lossless, warmup, passes),
+            TakesOptions: true
+        );
+
+    private static BenchRow Simple(string id, Func<CodecRegistry, IReadOnlyList<byte[]>, int, int, RowResult> run) =>
+        new(id, (inputs, _, warmup, passes) => run(CodecRegistry.CreateDefault(), inputs, warmup, passes), TakesOptions: false);
 
     public static int Run(string[] args, TextWriter stdout, TextWriter stderr) => Run(args, stdout, stderr, DefaultRows);
 

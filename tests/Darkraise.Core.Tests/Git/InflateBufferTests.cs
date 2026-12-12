@@ -1,5 +1,5 @@
 using System.IO.Compression;
-using Darkraise.Git.Objects;
+using Darkraise.Helpers;
 
 namespace Darkraise.Tests.Git;
 

@@ -80,6 +80,12 @@
     { "id": "conformance/jpeg", "depth": 16, "basis": "native", "maxPerChannelDelta": 0, "meanDelta": 0 },
     { "id": "conformance/gif", "depth": 16, "basis": "native", "maxPerChannelDelta": 0, "meanDelta": 0 },
     { "id": "conformance/dds", "depth": 16, "basis": "native", "maxPerChannelDelta": 0, "meanDelta": 0 },
-    { "id": "conformance/dds-rounding", "depth": 16, "basis": "native", "maxPerChannelDelta": 514, "meanDelta": 160, "decisionRef": "tools/conformance/dds_generate.py: Pillow truncates BC6H (and interpolates without rounding) and narrow legacy masks to 8 bits, the codec rounds: two 8-bit steps" }
+    { "id": "conformance/dds-rounding", "depth": 16, "basis": "native", "maxPerChannelDelta": 514, "meanDelta": 160, "decisionRef": "tools/conformance/dds_generate.py: Pillow truncates BC6H (and interpolates without rounding) and narrow legacy masks to 8 bits, the codec rounds: two 8-bit steps" },
+    { "id": "conformance/webp", "depth": 16, "basis": "native", "maxPerChannelDelta": 0, "meanDelta": 0 },
+    { "id": "conformance/bmp", "depth": 16, "basis": "native", "maxPerChannelDelta": 0, "meanDelta": 0 },
+    { "id": "conformance/ico", "depth": 16, "basis": "native", "maxPerChannelDelta": 0, "meanDelta": 0 },
+    { "id": "conformance/tga", "depth": 16, "basis": "native", "maxPerChannelDelta": 0, "meanDelta": 0 },
+    { "id": "conformance/pnm", "depth": 16, "basis": "native", "maxPerChannelDelta": 0, "meanDelta": 0 },
+    { "id": "conformance/qoi", "depth": 16, "basis": "native", "maxPerChannelDelta": 0, "meanDelta": 0 }
   ]
 }

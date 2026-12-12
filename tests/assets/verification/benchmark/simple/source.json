@@ -1,0 +1,687 @@
+{
+  "schemaVersion": 1,
+  "origin": "Kodak Lossless True Color Image Suite (the benchmark.png photographs), each written in four formats",
+  "licence": "released by the Eastman Kodak Company for unrestricted usage",
+  "licenceSource": "secondary citation; https://r0k.us/graphics/kodak/ refused scripted reads on 2026-11-27",
+  "encoder": "Darkraise BmpCodec, TgaCodec, PnmCodec and QoiCodec through simple-encode-host benchmark",
+  "encoders": {
+    "bmp": "BmpEncoderOptions { Depth = Rgb24 } (24-bit BMP)",
+    "tga": "TgaEncoderOptions { Kind = TrueColor24, Rle = true, BottomUp = false } (24-bit run-length TGA, top-left origin)",
+    "pnm": "PnmEncoderOptions { Format = Ppm, Plain = false } (raw P6)",
+    "qoi": "QoiEncoderOptions { LinearColorspace = false } on an Rgb8 frame (3-channel sRGB QOI)"
+  },
+  "files": [
+    {
+      "name": "kodim01.bmp",
+      "derivedFrom": "benchmark/png/images/kodim01.png",
+      "format": "bmp",
+      "size": 1179702,
+      "sha256": "bc6b36269218157e3aaa8b43ed3f7af340a2dfc2b04666b55156c6c6358b4e54"
+    },
+    {
+      "name": "kodim01.ppm",
+      "derivedFrom": "benchmark/png/images/kodim01.png",
+      "format": "pnm",
+      "size": 1179663,
+      "sha256": "998ccf0be59a31ed12dfc2296a957f5363e35043e47ee232932ca5f1039e8628"
+    },
+    {
+      "name": "kodim01.qoi",
+      "derivedFrom": "benchmark/png/images/kodim01.png",
+      "format": "qoi",
+      "size": 746144,
+      "sha256": "03f15667111934e41c420891118a097fa2e4898be014728f64609d88ce07d88d"
+    },
+    {
+      "name": "kodim01.tga",
+      "derivedFrom": "benchmark/png/images/kodim01.png",
+      "format": "tga",
+      "size": 1139935,
+      "sha256": "21dc8835d7d8aa429e0da4dda68549ae0ed6fe083d71e78c13e3c156a9fa0612"
+    },
+    {
+      "name": "kodim02.bmp",
+      "derivedFrom": "benchmark/png/images/kodim02.png",
+      "format": "bmp",
+      "size": 1179702,
+      "sha256": "efc283d7c0f33edcfc9c1efbd4fa92d8096f470860b1a02413a831827842c636"
+    },
+    {
+      "name": "kodim02.ppm",
+      "derivedFrom": "benchmark/png/images/kodim02.png",
+      "format": "pnm",
+      "size": 1179663,
+      "sha256": "914943215155443fbb1785afa6ae91f136a4d2608b426a670e1050d7d66681b4"
+    },
+    {
+      "name": "kodim02.qoi",
+      "derivedFrom": "benchmark/png/images/kodim02.png",
+      "format": "qoi",
+      "size": 657924,
+      "sha256": "cd93b4569f116a4ff4c67ab482e639499279f13e86128f610f0cf971ea86f580"
+    },
+    {
+      "name": "kodim02.tga",
+      "derivedFrom": "benchmark/png/images/kodim02.png",
+      "format": "tga",
+      "size": 1122165,
+      "sha256": "64d6ac4f4bd021ff6fb93be4b71a9a297e1b6aa409c4238d024248da50b2b524"
+    },
+    {
+      "name": "kodim03.bmp",
+      "derivedFrom": "benchmark/png/images/kodim03.png",
+      "format": "bmp",
+      "size": 1179702,
+      "sha256": "347a5c1a488697628246994f04684b2c1fa71b40a55872870dd2e343a777e7a3"
+    },
+    {
+      "name": "kodim03.ppm",
+      "derivedFrom": "benchmark/png/images/kodim03.png",
+      "format": "pnm",
+      "size": 1179663,
+      "sha256": "ee3721fc6e0f53b3bcc61bb0b7183962d3f31286619b5739954ab702d90ee5ae"
+    },
+    {
+      "name": "kodim03.qoi",
+      "derivedFrom": "benchmark/png/images/kodim03.png",
+      "format": "qoi",
+      "size": 559832,
+      "sha256": "a329a081476b5682ede6c1dc8a3acdbf683c546a6dffba9bdd6fb8d2f866e1f3"
+    },
+    {
+      "name": "kodim03.tga",
+      "derivedFrom": "benchmark/png/images/kodim03.png",
+      "format": "tga",
+      "size": 1036230,
+      "sha256": "29c6464513806f9fbe5bfae063277fd372eb3e8d87759777ef87f0a4cff8e046"
+    },
+    {
+      "name": "kodim04.bmp",
+      "derivedFrom": "benchmark/png/images/kodim04.png",
+      "format": "bmp",
+      "size": 1179702,
+      "sha256": "b68f48da2f09b57a92ebb16d389c5ec7147afb5a5e433008e2f527c2a99ec20e"
+    },
+    {
+      "name": "kodim04.ppm",
+      "derivedFrom": "benchmark/png/images/kodim04.png",
+      "format": "pnm",
+      "size": 1179663,
+      "sha256": "624321d37c4f3c9903011b4aa592bf4a89ad7038228aaec4441ce01b52ed97e5"
+    },
+    {
+      "name": "kodim04.qoi",
+      "derivedFrom": "benchmark/png/images/kodim04.png",
+      "format": "qoi",
+      "size": 717534,
+      "sha256": "689a40788cd2b1a47cc2c01857b9c2957b5fea718f5b7b75cccef67ae5f49643"
+    },
+    {
+      "name": "kodim04.tga",
+      "derivedFrom": "benchmark/png/images/kodim04.png",
+      "format": "tga",
+      "size": 1127677,
+      "sha256": "09e9f5103a41050244f5f69cc359544eb1590d7080e71a70a81c16ec96999935"
+    },
+    {
+      "name": "kodim05.bmp",
+      "derivedFrom": "benchmark/png/images/kodim05.png",
+      "format": "bmp",
+      "size": 1179702,
+      "sha256": "9a00b256bf825237dbcd76661f817feb4d6925253f2c3f2f0239b05cd44749ad"
+    },
+    {
+      "name": "kodim05.ppm",
+      "derivedFrom": "benchmark/png/images/kodim05.png",
+      "format": "pnm",
+      "size": 1179663,
+      "sha256": "d3167a6d9f0461c33a48f18796c58a3b0e80a742ac41bffd4eba16355bc50c87"
+    },
+    {
+      "name": "kodim05.qoi",
+      "derivedFrom": "benchmark/png/images/kodim05.png",
+      "format": "qoi",
+      "size": 830762,
+      "sha256": "538c0b40fe7b128e9f8d4ece87510fd6043f5a839a11dcab68f28834086f3d09"
+    },
+    {
+      "name": "kodim05.tga",
+      "derivedFrom": "benchmark/png/images/kodim05.png",
+      "format": "tga",
+      "size": 1145987,
+      "sha256": "039a7344535648e7541cdc648f22ff6d9660efd285268342578b7c2be4762a28"
+    },
+    {
+      "name": "kodim06.bmp",
+      "derivedFrom": "benchmark/png/images/kodim06.png",
+      "format": "bmp",
+      "size": 1179702,
+      "sha256": "fcd75f92e37b31d8bdd0faba34a118d8c18a943c4a613d1b2e8c274872c93ae9"
+    },
+    {
+      "name": "kodim06.ppm",
+      "derivedFrom": "benchmark/png/images/kodim06.png",
+      "format": "pnm",
+      "size": 1179663,
+      "sha256": "088424c10db10cc87fcbf3c362f38511c9b6e55671e6d7c91bbc7b78f227a87b"
+    },
+    {
+      "name": "kodim06.qoi",
+      "derivedFrom": "benchmark/png/images/kodim06.png",
+      "format": "qoi",
+      "size": 653351,
+      "sha256": "a1d11fbb159d15458f3b176770803671255cab616c5ac37d8be72b7877609655"
+    },
+    {
+      "name": "kodim06.tga",
+      "derivedFrom": "benchmark/png/images/kodim06.png",
+      "format": "tga",
+      "size": 1119714,
+      "sha256": "e5e81f0740bc01456936f05a0980470cf7e51285107a016a6f88840ba5fa22a8"
+    },
+    {
+      "name": "kodim07.bmp",
+      "derivedFrom": "benchmark/png/images/kodim07.png",
+      "format": "bmp",
+      "size": 1179702,
+      "sha256": "fc689dd110c78b5ff5bd3bedf66e78718186efafea8fd97c1039aa9260a4610a"
+    },
+    {
+      "name": "kodim07.ppm",
+      "derivedFrom": "benchmark/png/images/kodim07.png",
+      "format": "pnm",
+      "size": 1179663,
+      "sha256": "02a4fbc79d6e5ce4cc07726e6627da5573edb208982827404fa4d6be6cbbf635"
+    },
+    {
+      "name": "kodim07.qoi",
+      "derivedFrom": "benchmark/png/images/kodim07.png",
+      "format": "qoi",
+      "size": 612802,
+      "sha256": "244f664d10ce6a4fe1e3741d8f41e58a5413d234e8ed4aa2f48bf2d5226dda91"
+    },
+    {
+      "name": "kodim07.tga",
+      "derivedFrom": "benchmark/png/images/kodim07.png",
+      "format": "tga",
+      "size": 1065711,
+      "sha256": "c764e919372568b1e3fb412ad9e1aaff0b978207e3775700d0b844cede57d5b1"
+    },
+    {
+      "name": "kodim08.bmp",
+      "derivedFrom": "benchmark/png/images/kodim08.png",
+      "format": "bmp",
+      "size": 1179702,
+      "sha256": "e80edb51652069c816b545a9a9ef69ee04122363f8cc388e3953932541928a31"
+    },
+    {
+      "name": "kodim08.ppm",
+      "derivedFrom": "benchmark/png/images/kodim08.png",
+      "format": "pnm",
+      "size": 1179663,
+      "sha256": "b9e248f779e67e75208db18da7cec9e18ae6f379800e8c9c38edca064d698252"
+    },
+    {
+      "name": "kodim08.qoi",
+      "derivedFrom": "benchmark/png/images/kodim08.png",
+      "format": "qoi",
+      "size": 866824,
+      "sha256": "b7fc89bc99a88f9b56b7acf97b88bb5715e70fa6132bc92b460159ec50487ebf"
+    },
+    {
+      "name": "kodim08.tga",
+      "derivedFrom": "benchmark/png/images/kodim08.png",
+      "format": "tga",
+      "size": 1149905,
+      "sha256": "df582280c043c85c9c305c4bad311c863650fb987baa8e0767ad2b095486bda1"
+    },
+    {
+      "name": "kodim09.bmp",
+      "derivedFrom": "benchmark/png/images/kodim09.png",
+      "format": "bmp",
+      "size": 1179702,
+      "sha256": "5c48bc9eacd92f8d9797e71e36e4e3c8ca4982bdb1c5109474222ce743664ea0"
+    },
+    {
+      "name": "kodim09.ppm",
+      "derivedFrom": "benchmark/png/images/kodim09.png",
+      "format": "pnm",
+      "size": 1179663,
+      "sha256": "44bdce3851a934e8ce52895341c0f3c8815b124dd599d9bf1516fec94b65fe45"
+    },
+    {
+      "name": "kodim09.qoi",
+      "derivedFrom": "benchmark/png/images/kodim09.png",
+      "format": "qoi",
+      "size": 611430,
+      "sha256": "9225178fe84290fd5dc3f2636d25be720b1d0804ad5f24db26f62bfe34bf8fdb"
+    },
+    {
+      "name": "kodim09.tga",
+      "derivedFrom": "benchmark/png/images/kodim09.png",
+      "format": "tga",
+      "size": 1120908,
+      "sha256": "f38528283fcdd1194b789d37a965faa15864ddbdab96435799d488b56a0a973e"
+    },
+    {
+      "name": "kodim10.bmp",
+      "derivedFrom": "benchmark/png/images/kodim10.png",
+      "format": "bmp",
+      "size": 1179702,
+      "sha256": "90139888d5fa205a71066bd2dd26ce055395aed73655f17aeeb6bd3820a03c86"
+    },
+    {
+      "name": "kodim10.ppm",
+      "derivedFrom": "benchmark/png/images/kodim10.png",
+      "format": "pnm",
+      "size": 1179663,
+      "sha256": "85be383b7825c53a32d699d5f5cf520ac2a999c7df0006deea496bfbf8bd3909"
+    },
+    {
+      "name": "kodim10.qoi",
+      "derivedFrom": "benchmark/png/images/kodim10.png",
+      "format": "qoi",
+      "size": 652383,
+      "sha256": "e330cc81299a2641386f32bdf4b7070b8d5f8f2f76d899ced389b5a1469e65b0"
+    },
+    {
+      "name": "kodim10.tga",
+      "derivedFrom": "benchmark/png/images/kodim10.png",
+      "format": "tga",
+      "size": 1124065,
+      "sha256": "e96c1e461db03dbfb5455bcb49c73e300593d606142d59b85056a7f84365fa9b"
+    },
+    {
+      "name": "kodim11.bmp",
+      "derivedFrom": "benchmark/png/images/kodim11.png",
+      "format": "bmp",
+      "size": 1179702,
+      "sha256": "94ec80bd62f89a80ab99aea09d6a3f134a6c5d851c021bbed06d0857b8fabd12"
+    },
+    {
+      "name": "kodim11.ppm",
+      "derivedFrom": "benchmark/png/images/kodim11.png",
+      "format": "pnm",
+      "size": 1179663,
+      "sha256": "246f8c885cea96d9d12a8811e00e8a01dd65d097f4f8c133c0fff0342a4b29ba"
+    },
+    {
+      "name": "kodim11.qoi",
+      "derivedFrom": "benchmark/png/images/kodim11.png",
+      "format": "qoi",
+      "size": 655619,
+      "sha256": "519ed289a58fdac23031aacd7ddca445a4e8369ad69a5b76c55032d8b2fe1c0c"
+    },
+    {
+      "name": "kodim11.tga",
+      "derivedFrom": "benchmark/png/images/kodim11.png",
+      "format": "tga",
+      "size": 1098857,
+      "sha256": "8f1f236069406b5ec07b815d56ef23ace7fffd482f376a096e502b4b2bef880b"
+    },
+    {
+      "name": "kodim12.bmp",
+      "derivedFrom": "benchmark/png/images/kodim12.png",
+      "format": "bmp",
+      "size": 1179702,
+      "sha256": "70471b11a84af09d1dc58cee457137ce6e197c6e28c66843356cc5434ca02859"
+    },
+    {
+      "name": "kodim12.ppm",
+      "derivedFrom": "benchmark/png/images/kodim12.png",
+      "format": "pnm",
+      "size": 1179663,
+      "sha256": "1ecbafe928b9c833f8bd8e7adfea72739ed5fcddd0a4a7765cd3c7025aee68a2"
+    },
+    {
+      "name": "kodim12.qoi",
+      "derivedFrom": "benchmark/png/images/kodim12.png",
+      "format": "qoi",
+      "size": 577231,
+      "sha256": "c7f0ac1bdf811dd78834cef1a93a7f17e1d40a8262346a9f28a23c6aa4ca5d53"
+    },
+    {
+      "name": "kodim12.tga",
+      "derivedFrom": "benchmark/png/images/kodim12.png",
+      "format": "tga",
+      "size": 1088139,
+      "sha256": "1289586661a34e30ccbf26f96645a8a3d438f8e9cd3725cbc0c133ecb9fce100"
+    },
+    {
+      "name": "kodim13.bmp",
+      "derivedFrom": "benchmark/png/images/kodim13.png",
+      "format": "bmp",
+      "size": 1179702,
+      "sha256": "1bbc2072e693165c4d536e53010a63dcbc2bace8b1e1f51f50c3c8831096dfaa"
+    },
+    {
+      "name": "kodim13.ppm",
+      "derivedFrom": "benchmark/png/images/kodim13.png",
+      "format": "pnm",
+      "size": 1179663,
+      "sha256": "b5bbd7da7e6a08f3bd93968b8c84801ae0973f1e627d9f6bbf5781f00d4025b0"
+    },
+    {
+      "name": "kodim13.qoi",
+      "derivedFrom": "benchmark/png/images/kodim13.png",
+      "format": "qoi",
+      "size": 844625,
+      "sha256": "a3a398b40a2692629f9dfd80f04f9051e444f407c8fa632e059fa856ac41aaa9"
+    },
+    {
+      "name": "kodim13.tga",
+      "derivedFrom": "benchmark/png/images/kodim13.png",
+      "format": "tga",
+      "size": 1158742,
+      "sha256": "8c422ccb15c21a455e19388bc8a84f7071347d54940ab5cf2287bddb543db4e9"
+    },
+    {
+      "name": "kodim14.bmp",
+      "derivedFrom": "benchmark/png/images/kodim14.png",
+      "format": "bmp",
+      "size": 1179702,
+      "sha256": "64aca13aca8e787f3cdffd31b939fecbd65baa0af55b0c69bab070ce15b52b38"
+    },
+    {
+      "name": "kodim14.ppm",
+      "derivedFrom": "benchmark/png/images/kodim14.png",
+      "format": "pnm",
+      "size": 1179663,
+      "sha256": "5148c95eed0f82c079854c797e19a3fa70f134ee4e05cfa958416a63ab715c9b"
+    },
+    {
+      "name": "kodim14.qoi",
+      "derivedFrom": "benchmark/png/images/kodim14.png",
+      "format": "qoi",
+      "size": 739422,
+      "sha256": "84c5da354870f65dd707213852fef4ad78629e7e5d6a23fece8d88a50e3d0cae"
+    },
+    {
+      "name": "kodim14.tga",
+      "derivedFrom": "benchmark/png/images/kodim14.png",
+      "format": "tga",
+      "size": 1135675,
+      "sha256": "51f4632482607c7c722b3194116f99c79fbb9f75f92dd5e72f18b5a1a7fe908f"
+    },
+    {
+      "name": "kodim15.bmp",
+      "derivedFrom": "benchmark/png/images/kodim15.png",
+      "format": "bmp",
+      "size": 1179702,
+      "sha256": "b46184ea81287316377f35e8ea8d215f5adbb6a056952bde101c8887c6ea4910"
+    },
+    {
+      "name": "kodim15.ppm",
+      "derivedFrom": "benchmark/png/images/kodim15.png",
+      "format": "pnm",
+      "size": 1179663,
+      "sha256": "4ec14eab8c3fded683abb6acc883b3b80a5964e38e83507db75d6d60e6bbb7a6"
+    },
+    {
+      "name": "kodim15.qoi",
+      "derivedFrom": "benchmark/png/images/kodim15.png",
+      "format": "qoi",
+      "size": 697040,
+      "sha256": "2c836889a91988a4bcef2aa9dceadb8df1e741ca7dfac977b4ef6d3ad3eafd4c"
+    },
+    {
+      "name": "kodim15.tga",
+      "derivedFrom": "benchmark/png/images/kodim15.png",
+      "format": "tga",
+      "size": 1088512,
+      "sha256": "b1a26dde72126aa16881351a9abd046d1e6434e190d12d3c7951f10d0c89379e"
+    },
+    {
+      "name": "kodim16.bmp",
+      "derivedFrom": "benchmark/png/images/kodim16.png",
+      "format": "bmp",
+      "size": 1179702,
+      "sha256": "9ff20187b45696984e8eb3d3431a4315df54583db9136a602b4f7561a82e8edf"
+    },
+    {
+      "name": "kodim16.ppm",
+      "derivedFrom": "benchmark/png/images/kodim16.png",
+      "format": "pnm",
+      "size": 1179663,
+      "sha256": "360c57cb87479b3744835a0d09daeaf11b3ab5d07b8bfbe0837895ab75c57fa7"
+    },
+    {
+      "name": "kodim16.qoi",
+      "derivedFrom": "benchmark/png/images/kodim16.png",
+      "format": "qoi",
+      "size": 572209,
+      "sha256": "f7800e0d00901e058c9d379756e9900454081644c0284ae8ea360d517969cd02"
+    },
+    {
+      "name": "kodim16.tga",
+      "derivedFrom": "benchmark/png/images/kodim16.png",
+      "format": "tga",
+      "size": 1084354,
+      "sha256": "3f36e4474697bb0478c1929088959ad1b09970a879a0b119f1882110b9e5a9bf"
+    },
+    {
+      "name": "kodim17.bmp",
+      "derivedFrom": "benchmark/png/images/kodim17.png",
+      "format": "bmp",
+      "size": 1179702,
+      "sha256": "e54ac0404561ec07d51da9572d2a4b3234845ddcaec8b319e4a78776a082c9f0"
+    },
+    {
+      "name": "kodim17.ppm",
+      "derivedFrom": "benchmark/png/images/kodim17.png",
+      "format": "pnm",
+      "size": 1179663,
+      "sha256": "95c6dc97d54e0c7df5ab9dc8449905386494cb36e857ca1e59340d0c8b811b34"
+    },
+    {
+      "name": "kodim17.qoi",
+      "derivedFrom": "benchmark/png/images/kodim17.png",
+      "format": "qoi",
+      "size": 642250,
+      "sha256": "b1f1068338d3d3144e9bfd897e24f5388d14016c86a143f34ffb592e619758c7"
+    },
+    {
+      "name": "kodim17.tga",
+      "derivedFrom": "benchmark/png/images/kodim17.png",
+      "format": "tga",
+      "size": 1120641,
+      "sha256": "27295541e78f33f4bf28d4c2403b42c7842f207cd007a211affe5a7702c51473"
+    },
+    {
+      "name": "kodim18.bmp",
+      "derivedFrom": "benchmark/png/images/kodim18.png",
+      "format": "bmp",
+      "size": 1179702,
+      "sha256": "78c74d7f15c9e1bffa09c6d2ba98c4de4d6d00028c795447f4de727da62abaac"
+    },
+    {
+      "name": "kodim18.ppm",
+      "derivedFrom": "benchmark/png/images/kodim18.png",
+      "format": "pnm",
+      "size": 1179663,
+      "sha256": "03faa4d4b71f73ff1c3808052ab500f7bdea5ef68b8ff9c8a369e33df9bc0ae4"
+    },
+    {
+      "name": "kodim18.qoi",
+      "derivedFrom": "benchmark/png/images/kodim18.png",
+      "format": "qoi",
+      "size": 812672,
+      "sha256": "901280acd2ae7e5bb0d9ff592084ad4eea3b013f08f5b04a088e937b750030bf"
+    },
+    {
+      "name": "kodim18.tga",
+      "derivedFrom": "benchmark/png/images/kodim18.png",
+      "format": "tga",
+      "size": 1166528,
+      "sha256": "7683d10514b0ec52a75bbb27bcefc0936e38f0388ed89020056687e9499749f9"
+    },
+    {
+      "name": "kodim19.bmp",
+      "derivedFrom": "benchmark/png/images/kodim19.png",
+      "format": "bmp",
+      "size": 1179702,
+      "sha256": "152b74238bb662161b439dd6be80baa2d8a31b9e83cf8f7b8eebb7767f497a40"
+    },
+    {
+      "name": "kodim19.ppm",
+      "derivedFrom": "benchmark/png/images/kodim19.png",
+      "format": "pnm",
+      "size": 1179663,
+      "sha256": "50aefc153e11b75f6df8e553ec9bb6bc032967ed12d1819087229fb60f53256f"
+    },
+    {
+      "name": "kodim19.qoi",
+      "derivedFrom": "benchmark/png/images/kodim19.png",
+      "format": "qoi",
+      "size": 710544,
+      "sha256": "9cbe89fb982b03bfb696eebe4533ca19e4c26a89be775d236c044abeba814a9c"
+    },
+    {
+      "name": "kodim19.tga",
+      "derivedFrom": "benchmark/png/images/kodim19.png",
+      "format": "tga",
+      "size": 1146025,
+      "sha256": "7e46121bf358e9cb052a4f90852c2d501bee394a2bc534021350616c9033fb7c"
+    },
+    {
+      "name": "kodim20.bmp",
+      "derivedFrom": "benchmark/png/images/kodim20.png",
+      "format": "bmp",
+      "size": 1179702,
+      "sha256": "2b2de19fe613fad9bb4ec28337d580eb2059fb9b4af626a78225feae07c162a4"
+    },
+    {
+      "name": "kodim20.ppm",
+      "derivedFrom": "benchmark/png/images/kodim20.png",
+      "format": "pnm",
+      "size": 1179663,
+      "sha256": "3af75bd5bbeefe1f40f5e3fbfb60b2ba72df1c1f7901aa4e2cd0caf473d53b8c"
+    },
+    {
+      "name": "kodim20.qoi",
+      "derivedFrom": "benchmark/png/images/kodim20.png",
+      "format": "qoi",
+      "size": 526509,
+      "sha256": "3acec03736021c82a3c3148e81f6bbebcea7027a47d3c5fc635a4434fd55662e"
+    },
+    {
+      "name": "kodim20.tga",
+      "derivedFrom": "benchmark/png/images/kodim20.png",
+      "format": "tga",
+      "size": 1007258,
+      "sha256": "e3807dc3300944cee053d3b4e3e616f50a6ef061aeb53fcde143dc79122d4bda"
+    },
+    {
+      "name": "kodim21.bmp",
+      "derivedFrom": "benchmark/png/images/kodim21.png",
+      "format": "bmp",
+      "size": 1179702,
+      "sha256": "91847dc399cfe34a5f273709a7d853850edd179bd30b35c87be7759332510122"
+    },
+    {
+      "name": "kodim21.ppm",
+      "derivedFrom": "benchmark/png/images/kodim21.png",
+      "format": "pnm",
+      "size": 1179663,
+      "sha256": "cfe09809b382c1e1d8046400ec8509fd2021e1d2940ced66f225ad1eab40c73a"
+    },
+    {
+      "name": "kodim21.qoi",
+      "derivedFrom": "benchmark/png/images/kodim21.png",
+      "format": "qoi",
+      "size": 654080,
+      "sha256": "c19365bb3ddc813a49506eed006fc28ac0c150083bb72f6b491032b716bac38a"
+    },
+    {
+      "name": "kodim21.tga",
+      "derivedFrom": "benchmark/png/images/kodim21.png",
+      "format": "tga",
+      "size": 1141782,
+      "sha256": "cf37f41a0981c318414b67d1b2c232f8d089539c5ca5ad608ff7e6a8dc5cabbd"
+    },
+    {
+      "name": "kodim22.bmp",
+      "derivedFrom": "benchmark/png/images/kodim22.png",
+      "format": "bmp",
+      "size": 1179702,
+      "sha256": "bd7b912f283b5c4eb5d2339547cf925ecea355beda93ab51f4f19115588fd17f"
+    },
+    {
+      "name": "kodim22.ppm",
+      "derivedFrom": "benchmark/png/images/kodim22.png",
+      "format": "pnm",
+      "size": 1179663,
+      "sha256": "503f80c1265f030484b2cf6e92f8dce664e8be971b0ae555f4a8fbe60fa6cd78"
+    },
+    {
+      "name": "kodim22.qoi",
+      "derivedFrom": "benchmark/png/images/kodim22.png",
+      "format": "qoi",
+      "size": 757034,
+      "sha256": "df1cf78747dbdf664277f46254196927f0ec9f3fa4c5d2a5c066d2d137647b10"
+    },
+    {
+      "name": "kodim22.tga",
+      "derivedFrom": "benchmark/png/images/kodim22.png",
+      "format": "tga",
+      "size": 1157355,
+      "sha256": "6d1bd021fb2d2505e1da387395a456cf808c2486d280e634066a2004d6ff36a0"
+    },
+    {
+      "name": "kodim23.bmp",
+      "derivedFrom": "benchmark/png/images/kodim23.png",
+      "format": "bmp",
+      "size": 1179702,
+      "sha256": "52fd9949514e85f603fb41a320702896d9f99ca9550ac738432629b704203792"
+    },
+    {
+      "name": "kodim23.ppm",
+      "derivedFrom": "benchmark/png/images/kodim23.png",
+      "format": "pnm",
+      "size": 1179663,
+      "sha256": "a84c7740f69a5c4920b73dbd901882881bc0c0d94e1051f3bd9287dbd0dec4c6"
+    },
+    {
+      "name": "kodim23.qoi",
+      "derivedFrom": "benchmark/png/images/kodim23.png",
+      "format": "qoi",
+      "size": 675251,
+      "sha256": "d225e987dc07262be2acee5dee164b5f48d3a49dd0e03f426b3111b52f265548"
+    },
+    {
+      "name": "kodim23.tga",
+      "derivedFrom": "benchmark/png/images/kodim23.png",
+      "format": "tga",
+      "size": 1106243,
+      "sha256": "88efc149096e7ae3f5ef05d61a3339248fca11b52ab32e131416985dc45a06b5"
+    },
+    {
+      "name": "kodim24.bmp",
+      "derivedFrom": "benchmark/png/images/kodim24.png",
+      "format": "bmp",
+      "size": 1179702,
+      "sha256": "9cb3871991e57c0f1a0ca9c1f17dee63fae171881a567ac939c7f349dc8f444d"
+    },
+    {
+      "name": "kodim24.ppm",
+      "derivedFrom": "benchmark/png/images/kodim24.png",
+      "format": "pnm",
+      "size": 1179663,
+      "sha256": "fe6f1bd2efbd8ca8568d4a3ba872bcbb26bd230fa88b954ec5f7e30aa57150ac"
+    },
+    {
+      "name": "kodim24.qoi",
+      "derivedFrom": "benchmark/png/images/kodim24.png",
+      "format": "qoi",
+      "size": 728048,
+      "sha256": "af11cd79fb2cbfc1436a0d5319aa33e82425d73dfd3666e91f010d255e8f63f0"
+    },
+    {
+      "name": "kodim24.tga",
+      "derivedFrom": "benchmark/png/images/kodim24.png",
+      "format": "tga",
+      "size": 1082607,
+      "sha256": "9e3d6866da24980390d8d94f2a51c37c204979c8690be4d7e3dd181c8016948b"
+    }
+  ]
+}

@@ -3,9 +3,8 @@
 The tiled, layered image engine darkfoto is built on, moved into the framework
 (spec `docs/superpowers/specs/2026-10-05-imaging-engine-design.md`). It references only .NET and
 has no native import and runs on every OS. Every flat image format is an `IImageCodec` in a `CodecRegistry` (below):
-PNG, BMP, GIF and JPEG are portable codecs; TIFF comes from the WIC codecs in `Darkraise.Win32UI.Imaging`,
-and text from its DirectWrite backend. Raw decoding reaches the engine through `IRawDecoder` and WebP through a codec,
-both supplied by the host.
+PNG, BMP, ICO, CUR, GIF, JPEG, WebP, TGA, PNM and QOI are portable codecs; TIFF comes from the WIC codecs in `Darkraise.Win32UI.Imaging`,
+and text from its DirectWrite backend. Raw decoding reaches the engine through `IRawDecoder`, supplied by the host.
 
 ## Namespaces
 
@@ -30,7 +29,7 @@ both supplied by the host.
 | `Darkraise.Imaging.Formats` | `Darkfoto.Engine.Formats` | `.dfp`, PSD, `DocumentFormats`, DCP, export, `IRawDecoder` |
 | `Darkraise.IO` | new | `IByteSource` and `ByteSource`: thread-safe reads at any offset over memory, files and streams |
 | `Darkraise.Imaging.Pixels` | new | `PixelFormat`, `PixelBuffer`, `PixelConverter` |
-| `Darkraise.Imaging.Codecs` (and `.Png`, `.Bmp`, `.Gif`, `.Jpeg`, `.Dct`) | new | `IImageCodec`, the pixel sinks, `CodecRegistry`, `DecodeLimits`; the PNG, BMP, GIF and JPEG codecs and the JPEG DCTs |
+| `Darkraise.Imaging.Codecs` (and `.Png`, `.Bmp`, `.Ico`, `.Gif`, `.Jpeg`, `.WebP`, `.Tga`, `.Pnm`, `.Qoi`, `.Dct`) | new | `IImageCodec`, the pixel sinks, `CodecRegistry`, `DecodeLimits`, `PaletteQuantizer`, `PaletteDither`; the PNG, BMP, ICO, CUR, GIF, JPEG, WebP, TGA, PNM and QOI codecs and the JPEG DCTs |
 | `Darkraise.Imaging.Ops` | `Darkfoto.Engine.Ops` | painting, healing, inpainting |
 | `Darkraise.Imaging.Selections` | `Darkfoto.Engine.Selections` | selections and their commands |
 | `Darkraise.Imaging.Text` | `Darkfoto.Engine.Text` | text layers and the text backend seam |
@@ -57,7 +56,10 @@ darkfoto's design documents remain its design record: `docs/design/` in the dark
 `Darkraise.IO`, `Darkraise.Imaging.Pixels` and `Darkraise.Imaging.Codecs*` form a portable module that depends on
 nothing else in the engine. A `CodecRegistry` finds the codec for some bytes by their content (an extension is only
 a hint, asked after every signature missed), enforces `DecodeLimits`, and wraps any unexpected failure inside a codec
-as `CodecFaultException`. `CreateDefault()` holds PNG, BMP, GIF, JPEG and DDS (decode only); `ToBuilder()` adds more, with a priority.
+as `CodecFaultException`. `CreateDefault()` holds eleven codecs, in this order: PNG, BMP, GIF, JPEG, WebP, ICO, CUR, TGA, PNM, QOI
+and DDS (decode only; TGA has no signature and is found only with its extension as the hint); `ToBuilder()` adds more, with a priority.
+Codecs of equal priority resolve in the order they were added, so a host codec for a built-in format (a host WebP
+codec, say) is added above `CodecPriority.Default`, or the built-in codec keeps the format.
 The engine decodes, places and exports through `EngineOptions.Codecs` (null: `CreateDefault()`), and
 `UseWindowsImaging()` adds the WIC codecs to it at `CodecPriority.SystemFallback`, so a portable codec for the same
 format wins: a WIC codec is skipped when a codec of its format already does everything it does, so JPEG and GIF decode
@@ -238,8 +240,8 @@ IReadOnlyList<TimeSpan> delays = info.Animation?.FrameDelays ?? [TimeSpan.Zero];
 using var stream = new MemoryStream();
 var options = new GifEncoderOptions
 {
-    Quantizer = GifQuantizerKind.Wu,
-    Dither = GifDither.Ordered,
+    Quantizer = PaletteQuantizer.Wu,
+    Dither = PaletteDither.Ordered,
     LoopCount = info.Animation?.LoopCount ?? 1,
 };
 EncodeFrame[] firstTwo = [new(frames[0], delays[0]), new(frames[1], delays[1])];
@@ -306,6 +308,248 @@ byte[] svg = File.ReadAllBytes("icon.svg");
 SvgDocumentInfo info = SvgDocument.Read(svg);
 IReadOnlyList<string> missing = rasterizer is null ? [] : info.UnsupportedBy(rasterizer);
 using PixelBuffer? pixels = rasterizer?.Rasterize(svg, info, SvgRasterRequest.Whole(info, 512));
+```
+
+## WebP
+
+`WebPCodec` (`Darkraise.Imaging.Codecs.WebP`) decodes lossy (VP8, with ALPH alpha), lossless (VP8L) and animated WebP
+files, and encodes stills and animations. Its decoded frames equal libwebp 1.6.0's RGBA on the `webp` and `webp-suite`
+corpora at zero tolerance, except the damaged animations `conformance/webp/source.json` lists as `excluded`; its
+encodes are the bytes libwebp 1.6.0 writes for the same pixels and settings, pinned by SHA-256 on the `webp-encode`
+corpus. It is ported file by file from libwebp (and its encoder's maths from Arm's optimized-routines), with no native
+code.
+
+- **Frames:** as for PNG, `ImageInfo.FrameCount` and `ImageInfo.Animation` describe the file, `Decode` with
+  `DecodeRequest.Frame` returns one composited frame and `DecodeFrames` hands every frame to an `IFrameSink`. Every
+  frame is `Rgba8` (or `Bgra8` through `IFormatChoosingSink`), straight alpha, at the canvas size; the canvas starts
+  transparent black, and the ANIM background colour never reaches a pixel. A file without the VP8X animation flag is a
+  still (`FrameCount` 1, `Animation` null); a file with it reports `Animation` whatever its frame count.
+- **Loop and delays:** `AnimationInfo.LoopCount` is the ANIM loop count as stored, both ways: plays, 0 for forever. A
+  delay is the ANMF milliseconds as stored, 0 included, with no floor. The encoder writes `EncodeFrame.Delay` truncated
+  to whole milliseconds, 0 to 16,777,215, and `WebPEncoderOptions.LoopCount` (0-65,535) only for two or more frames;
+  a GIF read as 65,536 plays has no WebP equivalent, so pass 65,535.
+- **Recovery:** damaged input decodes as a browser shows it. `webp.truncated` (the input ends before the RIFF size or
+  inside a chunk: a still keeps the rows decoded, an animation its complete frames; the message names the byte offset
+  of the cut chunk) is found by the walk over the chunks, so `Identify` and every decode report it;
+  `webp.corrupt-frame-data` (an animation frame's bitstream is invalid inside a complete chunk; the frame is delivered as
+  the canvas after the previous frame's disposal, and the message names the frame index and its ANMF chunk's offset)
+  comes from a decode of that frame. Every other recovery (bytes past the RIFF size, skipped chunks, a dropped
+  duplicate) is silent. The engine's import reports each warning as `ImportWarningKind.RecoveredCorruptData`.
+  Malformed input fails with `MalformedFileException`, an unsupported bitstream with `UnsupportedFormatException`,
+  limits with `ImageLimitExceededException`.
+- **Limits:** the canvas and each frame are checked against `MaxWidth`, `MaxHeight` and `MaxPixels` before anything is
+  allocated, and the walk refuses a file when it meets frame `MaxFrames + 1`. Each decode call charges
+  `MaxDecompressedBytes` the canvas, then each frame's rectangle cumulatively, before they are allocated, and a frame's
+  working buffers on top while that frame decodes. ICCP, EXIF and XMP are charged together against
+  `MaxMetadataBytes` by their chunk sizes before they are read.
+- **Encode:** `Bgra8` and `Rgba8`. `WebPEncoderOptions` sets `Lossless` (default false), `Quality` (0-100, 75),
+  `Effort` (libwebp's `method`, 0-6, 4), `Exact`, `LoopCount` and `MaxKeyframeDistance` (0 keeps libwebp's default, 1
+  makes every frame a keyframe, `n` keeps keyframes at most `n` frames apart). With `Exact` false, libwebp's default,
+  the colour of fully transparent pixels may change in a lossless encode and is cleared in a lossy one; with `Exact`
+  true it is kept. A frame whose alpha is 255 everywhere writes no ALPH. Two or more frames go through libwebp's
+  animation encoder: consecutive identical frames are merged into one whose delay is the sum of theirs, so an animation
+  whose frames are all identical may be written as a still and lose its loop count and delay.
+- **Buffering:** each frame's pixels are copied when the frame is pulled, never kept. A still is encoded from that
+  copy. An animation is assembled at the end, as libwebp assembles it: every frame's encoded candidate and the
+  animation encoder's canvases (the current frame's copy, the previous frame and the previous frame disposed) are held
+  until the sequence ends, and nothing is written until every frame is encoded.
+- **Errors:** options are checked when they are set (`ArgumentOutOfRangeException`). `Encode` refuses with
+  `ArgumentException`, writing nothing: an empty sequence, a frame whose size or format differs from the first, a
+  format outside `EncodeFormats`, a side above 16,383, or a delay that is negative or over 16,777,215 ms.
+- **Metadata:** decode reports the first ICCP, EXIF and XMP chunks; encode writes `EncoderOptions.Metadata`'s ICC, EXIF
+  (tag 0x0112 set to frame 0's orientation) and XMP into those chunks, with the VP8X flags, as libwebpmux writes
+  them. IPTC has no WebP chunk: the editor's export warns `export.metadata-not-carried` for it.
+- **Host codecs:** a host that keeps its own WebP codec adds it above `CodecPriority.Default`; added at
+  `CodecPriority.Default` after `CreateDefault()`, it loses to `WebPCodec`.
+
+`FrameBuffers` is the caller's frame sink of the PNG section.
+
+```csharp
+CodecRegistry registry = CodecRegistry.CreateDefault();
+using var frames = new FrameBuffers();
+ImageInfo info = registry.DecodeFrames(ByteSource.FromMemory(webp), new DecodeRequest(), frames);
+IReadOnlyList<TimeSpan> delays = info.Animation?.FrameDelays ?? [TimeSpan.Zero];
+
+using var still = new MemoryStream();
+registry.Encode("webp", [new EncodeFrame(frames[0])], still, new WebPEncoderOptions { Lossless = true });
+
+using var animation = new MemoryStream();
+var options = new WebPEncoderOptions { Quality = 80, LoopCount = info.Animation?.LoopCount ?? 0 };
+EncodeFrame[] all = [.. delays.Select((delay, i) => new EncodeFrame(frames[i], delay))];
+registry.Encode("webp", all, animation, options);
+```
+
+## BMP
+
+`BmpCodec` (`Darkraise.Imaging.Codecs.Bmp`) decodes Windows and OS/2 bitmaps as straight `Bgra8` and encodes one
+`Bgra8` or `Rgba8` frame. Its decoded pixels equal libnsbmp 0.1.7 on the `bmp` and `bmp-suite` corpora at zero
+tolerance, except the cases `source.json` lists as `excluded`; its encodes are pinned by SHA-256 on `bmp-encode`.
+
+- **Reads:** header sizes 12, 16 to 64 (OS/2 2.x), 40, 52, 56, 108 and 124; 1, 2, 4, 8, 16, 24 and 32 bits; `BI_RGB`,
+  RLE4, RLE8, OS/2 RLE24, `BI_BITFIELDS` and `BI_ALPHABITFIELDS` with any contiguous masks; top-down and bottom-up
+  rows; a whole PNG or JPEG file as the pixel data (`BI_PNG`, `BI_JPEG`), decoded by `PngCodec` or `JpegCodec`.
+- **Channels:** a channel narrower than 8 bits widens by bit replication. 32-bit `BI_RGB` ignores its fourth byte;
+  alpha counts for `BI_ALPHABITFIELDS` and for `BI_BITFIELDS` with an alpha mask in a 56, 108 or 124-byte header. A
+  pixel no run-length command paints is transparent, and an index past the palette is opaque black.
+- **Recovery:** a file that ends inside its pixel data keeps the pixels it holds whole, every later pixel is
+  transparent black, and the decode succeeds with `bmp.truncated`; `bmp.corrupt-rle` is a run or a jump met after the
+  cursor has left the image, where painting stops. Each message names the byte offset. `Identify` reports
+  `bmp.truncated` of an uncompressed file too. A cut header, mask or palette is `MalformedFileException`.
+- **Metadata:** `ImageInfo.IccProfile` is the profile a 124-byte header embeds (a linked profile is ignored), charged
+  against `MaxMetadataBytes`; `EncoderOptions.Metadata.IccProfile` writes one, under a 124-byte header.
+- **Encode:** `BmpEncoderOptions.Depth` is `Auto` (the default: `Rgb24` when every pixel is opaque, `Argb32`
+  otherwise), `Indexed1`, `Indexed4`, `Indexed8`, `Rgb555`, `Rgb565`, `Rgb24` or `Argb32`; every depth but `Argb32`
+  drops alpha. An indexed depth keeps the image's colours exactly when they fit, in order of first appearance, and
+  otherwise reduces them with `Quantizer` (`MedianCut`, the default, or `Wu`) and `Dither` (`None`, the default,
+  `FloydSteinberg` or `Ordered`). `Rle` (default false) is valid with `Indexed4` and `Indexed8` only. A refused
+  encode (`ArgumentException`: another format, a second frame, `Rle` at another depth) writes nothing.
+
+```csharp
+CodecRegistry registry = CodecRegistry.CreateDefault();
+using var sink = new BufferSink();
+ImageInfo info = registry.Decode(ByteSource.FromMemory(bmp), new DecodeRequest(), sink);
+using PixelBuffer image = sink.TakeBuffer();
+string[] notes = [.. info.Warnings.Select(warning => $"{warning.Code}: {warning.Message}")];
+
+using var stream = new MemoryStream();
+var options = new BmpEncoderOptions
+{
+    Depth = BmpDepth.Indexed8,
+    Rle = true,
+    Metadata = new ImageMetadata(IccProfile: info.IccProfile),
+};
+registry.Encode("bmp", [new EncodeFrame(image)], stream, options);
+```
+
+## ICO and CUR
+
+`IcoCodec` and `CurCodec` (`Darkraise.Imaging.Codecs.Ico`) decode and encode Windows icon and cursor files. Every
+image of a file is a frame, delivered as straight `Bgra8` at its own size with a zero delay. Decoded frames equal
+libnsbmp 0.1.7 (bitmap entries) and libpng (PNG entries) on the `ico` corpus at zero tolerance, except the cases
+`source.json` lists as `excluded`; encodes are pinned by SHA-256 on `ico-encode`.
+
+- **Reads:** bitmap entries of 1 to 32 bits with their AND mask, and PNG entries, which `PngCodec` decodes. Below
+  32 bits a set mask bit makes the pixel transparent; at 32 bits the stored alpha is delivered, unless every alpha
+  byte of the entry is 0, when the mask decides.
+- **Frame order:** a decode orders the frames best first: the most pixels, then the higher bit depth, then directory
+  order. `ImageInfo.Width` and `Height` are frame 0's. An encode writes one entry per frame in the order given.
+  `IconDirectory.Read` lists the entries in file order (`Width`, `Height`, `BitsPerPixel`, `IsPng`, a cursor's
+  `Hotspot`), and `IconEntry.Frame` is the frame an entry decodes as, or -1 for an entry the walk dropped.
+- **Regions:** `DecodeRequest.Region` is in the coordinates of the frame decoded. `CodecRegistry.DecodeRegion`
+  checks a region against frame 0's size, so a region of a later frame goes through `IconDirectory` (for that
+  frame's size) and the codec's own `DecodeRegion`.
+- **Recovery:** an entry is dropped with `ico.truncated` when its range ends before its bitmap header and palette
+  do, or when it is a PNG whose declared bytes are not all in the file, and with `ico.corrupt-entry` when it holds
+  neither a PNG with a usable header nor a usable bitmap header. A bitmap entry whose range ends inside its rows or
+  its mask is kept with `ico.truncated`, its missing pixels zero. Each message names the entry's index, and
+  `Identify` reports both codes. A file with no entry left, or a cut directory, is `MalformedFileException`.
+- **Encode:** `Bgra8` and `Rgba8` frames of at most 256 pixels a side. `IcoEncoderOptions.PngThreshold` (1 to 256,
+  default 256; null writes no PNG entry) makes a frame with a side of at least that many pixels a PNG entry; every
+  other frame is a bitmap entry at `Depth` (`Argb32`, the default, `Rgb24`, `Indexed8`, `Indexed4` or `Indexed1`)
+  with its AND mask, reduced with `Quantizer` and `Dither` as BMP is. `CurEncoderOptions` adds `Hotspots`, one per
+  frame in the order given (empty: (0, 0) for each); a hotspot outside its frame is refused.
+
+`FrameBuffers` is the caller's frame sink of the PNG section.
+
+```csharp
+CodecRegistry registry = CodecRegistry.CreateDefault();
+using IByteSource source = ByteSource.FromMemory(cursor);
+IconDirectory directory = IconDirectory.Read(source, DecodeLimits.Default, CancellationToken.None);
+using var frames = new FrameBuffers();
+ImageInfo info = registry.DecodeFrames(source, new DecodeRequest(), frames);
+
+// The directory is in file order and the frames are best first: Frame maps an entry to its frame.
+var hotspots = new PointI[directory.Entries.Count(entry => entry.Frame >= 0)];
+foreach (IconEntry entry in directory.Entries.Where(entry => entry.Frame >= 0))
+    hotspots[entry.Frame] = entry.Hotspot;
+
+using var stream = new MemoryStream();
+EncodeFrame[] all = [.. hotspots.Select((_, frame) => new EncodeFrame(frames[frame]))];
+registry.Encode("cur", all, stream, new CurEncoderOptions { Hotspots = hotspots });
+```
+
+## TGA
+
+`TgaCodec` (`Darkraise.Imaging.Codecs.Tga`) decodes and encodes Truevision TGA files. TGA has no signature, so a TGA
+is never detected by its content: it is detected only with one of its extensions (`.tga`, `.icb`, `.vda`, `.vst`) as
+the hint, and a file whose first bytes also pass the cursor test is read as a cursor. Decoded pixels equal stb_image
+on the `tga` corpus at zero tolerance, except the cases `source.json` lists as `excluded`; encodes are pinned by
+SHA-256 on `tga-encode`.
+
+- **Reads:** types 1, 2, 3, 9, 10 and 11 at 8 to 32 bits, colour maps of 15 to 32 bits and the four origins.
+  True-colour and colour-mapped images are delivered as straight `Bgra8`, 8-bit gray as `Gray8` and 16-bit gray with
+  alpha as `GrayAlpha8`, the top row first.
+- **Recovery:** `tga.truncated` is a file that ends inside its pixel data, and `tga.corrupt-rle` a packet holding
+  more pixels than the image has left (the pixels that fit are kept); the pixels after the damage are zero. Each
+  message names the byte offset, and `Identify` reports `tga.truncated` of an uncompressed file. A missing footer is
+  not damage.
+- **Encode:** `Bgra8`, `Rgba8`, `Gray8` and `GrayAlpha8`. `TgaEncoderOptions.Kind` is `Auto` (the default:
+  `TrueColor24` without alpha, `TrueColor32` with it, `Gray8` or `GrayAlpha16` for gray input), `TrueColor16`,
+  `TrueColor24`, `TrueColor32`, `Gray8`, `GrayAlpha16` or `ColorMapped8`; a gray kind takes only gray input and a
+  colour kind only colour input. `Rle` (default false) writes packets that never cross a row, `BottomUp` (default
+  false) stores the bottom row first, and `Quantizer` and `Dither` reduce a `ColorMapped8` image whose colours do
+  not fit 256 entries. A TGA 2.0 footer is always written.
+
+```csharp
+CodecRegistry registry = CodecRegistry.CreateDefault();
+using PixelBuffer image = registry.DecodeToBuffer(ByteSource.FromMemory(tga), extensionHint: ".tga");
+
+using var stream = new MemoryStream();
+var options = new TgaEncoderOptions { Kind = TgaKind.TrueColor32, Rle = true };
+registry.Encode("tga", [new EncodeFrame(image)], stream, options);
+```
+
+## PNM
+
+`PnmCodec` (`Darkraise.Imaging.Codecs.Pnm`) decodes and encodes the Netpbm family: PBM, PGM and PPM in their plain
+and raw forms (`P1` to `P6`), PAM (`P7`) and PFM (`PF`, `Pf`). Decoded pixels equal Netpbm 10.86 on the `pnm` corpus
+at zero tolerance; encodes are pinned by SHA-256 on `pnm-encode`.
+
+- **Reads:** maxval 1 to 65,535, each sample scaled to the full range of the delivered depth, and only the first
+  image of a file. The decode delivers what the file stores: `Gray8` (PBM, and PGM up to maxval 255), `Gray16`,
+  `Rgb8`, `Rgb16`, for PAM also `GrayAlpha8`, `GrayAlpha16`, `Rgba8` and `Rgba16`, and for PFM 32-bit float gray or
+  RGB (`new PixelFormat(ColorModel.Gray, SampleType.Float32)` and its `ColorModel.Rgb` twin), the top row first.
+- **Recovery:** `pnm.truncated` is a file that ends inside its raster (the samples after it are zero), and
+  `pnm.corrupt-sample`, added once, a plain-format token that is not a number (read as zero) or a sample above
+  maxval (clamped). Each message names the byte offset, and `Identify` reports `pnm.truncated` of a raw file. A
+  header that is cut or holds a value outside its range is `MalformedFileException`.
+- **Encode:** `Gray8`, `Gray16`, `GrayAlpha8`, `GrayAlpha16`, `Rgb8`, `Rgb16`, `Rgba8`, `Rgba16`, `Bgra8` and the two
+  float formats. `PnmEncoderOptions.Format` is `Auto` (the default: PGM for gray, PPM for RGB, PAM when the frame has
+  alpha, PFM for float), `Pbm` (a `Gray8` frame of 0 and 255 only), `Pgm`, `Ppm`, `Pam` or `Pfm`; a format the frame
+  cannot fill without a conversion is refused. `Plain` (default false) writes the ASCII form of PBM, PGM or PPM in
+  lines of at most 70 characters. A PFM is written little-endian with scale -1.0.
+
+```csharp
+CodecRegistry registry = CodecRegistry.CreateDefault();
+using PixelBuffer gray = registry.DecodeToBuffer(ByteSource.FromMemory(pgm));
+using PixelBuffer linear = registry.DecodeToBuffer(ByteSource.FromMemory(pfm));
+float topRed = MemoryMarshal.Read<float>(linear.GetRow(0, 0));
+
+using PixelBuffer colour = registry.DecodeToBuffer(ByteSource.FromMemory(pgm), target: PixelFormat.Rgb8);
+using var stream = new MemoryStream();
+var options = new PnmEncoderOptions { Format = PnmFormat.Ppm, Plain = true };
+registry.Encode("pnm", [new EncodeFrame(colour)], stream, options);
+```
+
+## QOI
+
+`QoiCodec` (`Darkraise.Imaging.Codecs.Qoi`) is a managed port of `qoi.h`: it decodes a QOI file as `Rgb8` (3
+channels) or `Rgba8` (4 channels) and encodes `Rgb8`, `Rgba8` and `Bgra8` frames to the bytes the reference encoder
+writes for the same pixels, which the `qoi-encode` corpus checks. Decoded pixels equal `qoi.h` on the `qoi` and
+`qoi-suite` corpora at zero tolerance.
+
+- **Recovery:** `qoi.truncated` is a file whose chunks end before the last pixel: the pixels decoded are kept, the
+  rest are zero and the message names the byte offset. A missing end marker after the last pixel is not damage. A
+  wrong magic or a cut header is `MalformedFileException`.
+- **Encode:** `QoiEncoderOptions.LinearColorspace` (default false) sets the header's colourspace byte to 1; it does
+  not change a pixel. An `Rgb8` frame is written with 3 channels, an `Rgba8` or `Bgra8` frame with 4.
+
+```csharp
+CodecRegistry registry = CodecRegistry.CreateDefault();
+using PixelBuffer image = registry.DecodeToBuffer(ByteSource.FromMemory(qoi));
+
+using var stream = new MemoryStream();
+registry.Encode("qoi", [new EncodeFrame(image)], stream, new QoiEncoderOptions { LinearColorspace = true });
 ```
 
 ## Performance floor

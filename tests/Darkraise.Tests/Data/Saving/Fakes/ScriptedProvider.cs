@@ -26,6 +26,16 @@ internal sealed class ScriptedProvider(ScriptedSource source) : DatabaseProvider
     public string? Maintenance { get; set; }
 
     public override string? MaintenanceDatabase => Maintenance;
+
+    /// <summary>The setting of <c>UseChainedSaves</c>; true unless the test turns chaining off.</summary>
+    public bool Chained { get; set; } = true;
+
+    public override bool ChainedSaves => Chained;
+
+    /// <summary>The default splitting behaviour, as <c>UseQuerySplittingBehavior</c> sets it; null when unset.</summary>
+    public bool? Split { get; set; }
+
+    public override bool? SplitQuery => Split;
 }
 
 /// <summary>PostgreSQL's ensure statements and SQLSTATE rules over a test-set database name and maintenance source.</summary>
@@ -66,6 +76,7 @@ internal sealed class ScriptedSchema : DatabaseSchema
 /// <summary>Context options over a scripted source.</summary>
 internal static class Scripted
 {
-    public static DbContextOptions<TContext> Options<TContext>(ScriptedSource source)
-        where TContext : DbContext => new DbContextOptionsBuilder<TContext>().UseProvider(new ScriptedProvider(source)).Options;
+    public static DbContextOptions<TContext> Options<TContext>(ScriptedSource source, bool chainedSaves = true)
+        where TContext : DbContext =>
+        new DbContextOptionsBuilder<TContext>().UseProvider(new ScriptedProvider(source) { Chained = chainedSaves }).Options;
 }

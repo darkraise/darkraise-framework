@@ -30,4 +30,17 @@ internal abstract class DatabaseProvider
     /// It is not part of <see cref="ModelKey"/>.
     /// </summary>
     public virtual string? MaintenanceDatabase => null;
+
+    /// <summary>
+    /// Whether a save may send a chain of statements connected by read-back values as one statement where the dialect
+    /// can (spec §3.5); false keeps the round trip per dependency level. It is not part of <see cref="ModelKey"/>.
+    /// </summary>
+    public virtual bool ChainedSaves => true;
+
+    /// <summary>
+    /// The default of a query that writes neither <c>AsSplitQuery</c> nor <c>AsSingleQuery</c>: true to load collection
+    /// includes by a statement each, false for one statement, null when the application set none (spec §3.8). It is not
+    /// part of <see cref="ModelKey"/>; the query's shape holds it.
+    /// </summary>
+    public virtual bool? SplitQuery => null;
 }

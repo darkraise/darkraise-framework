@@ -24,6 +24,19 @@ public interface IJobCancellationSignal
     void Unregister(string jobId);
 
     /// <summary>
+    /// Removes a job's registration once its execution has finished, but only while the registration is still
+    /// <paramref name="cancellationTokenSource"/>. A stale execution and the re-run of the same job can be alive in one
+    /// process at once; the stale one ending must not remove the re-run's registration, or a cancellation request
+    /// would no longer reach the re-run.
+    /// </summary>
+    /// <remarks>
+    /// The default removes the registration by <paramref name="jobId"/> alone, as <see cref="Unregister(string)"/> does.
+    /// </remarks>
+    /// <param name="jobId">The job identifier.</param>
+    /// <param name="cancellationTokenSource">The token source the finished execution registered.</param>
+    void Unregister(string jobId, CancellationTokenSource cancellationTokenSource) => Unregister(jobId);
+
+    /// <summary>
     /// Requests cancellation of a job running in this process.
     /// </summary>
     /// <param name="jobId">The job identifier.</param>

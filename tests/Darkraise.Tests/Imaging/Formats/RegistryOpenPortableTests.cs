@@ -5,6 +5,7 @@ using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Testing;
 using Darkraise.Imaging.Tiles;
 using Xunit;
+using CodecPriority = Darkraise.Imaging.Codecs.CodecPriority;
 using CodecRegistry = Darkraise.Imaging.Codecs.CodecRegistry;
 
 namespace Darkraise.Imaging.Tests.Formats;
@@ -35,7 +36,9 @@ public sealed class RegistryOpenPortableTests
     [Fact]
     public async Task Open_AHostCodecsFormat()
     {
-        await using var engine = NewEngine(CodecRegistry.CreateDefault().ToBuilder().Add(new FixtureWebPCodec()).Build());
+        await using var engine = NewEngine(
+            CodecRegistry.CreateDefault().ToBuilder().Add(new FixtureWebPCodec(), CodecPriority.Default + 1).Build()
+        );
         var size = new SizeI(20, 300);
         byte[] pixels = SyntheticImage.Bgra8(size.Width, size.Height, seed: 23);
         string path = await WriteTempAsync(".webp", FixtureWebP.Encode(pixels, size));
@@ -97,9 +100,7 @@ public sealed class RegistryOpenPortableTests
             for (int py = 0; py < T && (ty * T) + py < size.Height; py++)
             {
                 int width = Math.Min(T, size.Width - (tx * T));
-                lease
-                    .Pixels.Slice(py * T * 4, width * 4)
-                    .CopyTo(data.AsSpan(((((ty * T) + py) * size.Width) + (tx * T)) * 4));
+                lease.Pixels.Slice(py * T * 4, width * 4).CopyTo(data.AsSpan(((((ty * T) + py) * size.Width) + (tx * T)) * 4));
             }
         }
         return data;

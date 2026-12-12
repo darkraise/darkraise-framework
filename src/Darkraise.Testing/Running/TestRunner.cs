@@ -32,6 +32,8 @@ public static class TestRunner
         ArgumentNullException.ThrowIfNull(error);
         ArgumentNullException.ThrowIfNull(timeProvider);
         ArgumentOutOfRangeException.ThrowIfLessThan(options.Workers, 1, nameof(options));
+        if (ReportPaths.Overlap(options.JournalPath, options.ResultsPath, options.JUnitPath))
+            throw new ArgumentException(ReportPaths.Conflict, nameof(options));
         HashSet<string> ids = new(StringComparer.Ordinal);
         foreach (TestCase testCase in cases)
         {
@@ -232,7 +234,8 @@ public static class TestRunner
         {
             TestCase testCase = run.Case;
             string output = run.Output.Text;
-            if (run.TimedOut)
+            // A busy thread pool can delay the timer until after the worker disposed it.
+            if (run.TimedOut || (run.Limit > TimeSpan.Zero && duration >= run.Limit))
                 return new(testCase, TestOutcome.Failed, duration, TimeoutMessage(run.Limit), output) { TimedOut = true };
             return thrown switch
             {

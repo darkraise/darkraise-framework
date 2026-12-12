@@ -172,7 +172,6 @@ public class ModComparator(IModScanner scanner) : IModComparator
                 or ModFileType.MainDat
                 or ModFileType.CacheDataDat
                 or ModFileType.Robots => await CompareDatFileAsync(newFile, oldFile, file.FileType, cancellationToken),
-                ModFileType.Pkg => await CompareFileLengthAsync(newFile, oldFile, cancellationToken),
                 _ => await CompareBinaryFilesAsync(newFile, oldFile, cancellationToken),
             };
 
@@ -278,7 +277,12 @@ public class ModComparator(IModScanner scanner) : IModComparator
             : DatFileLoader.FromTextFile(oldFile.FullPath);
 
         if (newDatFile is null || oldDatFile is null)
-            return null;
+        {
+            var binaryDiff = await CompareBinaryFilesAsync(newFile, oldFile, cancellationToken);
+            if (binaryDiff is not null)
+                binaryDiff.FileType = fileType;
+            return binaryDiff;
+        }
 
         var diffItems = await CompareDatFileAsync(newDatFile, oldDatFile, true, cancellationToken);
         if (diffItems is null)

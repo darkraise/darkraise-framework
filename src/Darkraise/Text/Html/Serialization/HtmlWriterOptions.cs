@@ -7,7 +7,7 @@ public sealed class HtmlWriterOptions
 {
     /// <summary>
     /// Gets the default options instance.
-    /// Produces compact, single-line output with double-quoted attributes and entity encoding enabled.
+    /// Produces compact, single-line output with double-quoted attributes.
     /// </summary>
     public static HtmlWriterOptions Default { get; } = new();
 
@@ -90,19 +90,6 @@ public sealed class HtmlWriterOptions
     /// Defaults to <see langword="false"/>.
     /// </summary>
     public bool SortAttributes { get; init; }
-
-    // -------------------------------------------------------------------------
-    // Encoding
-    // -------------------------------------------------------------------------
-
-    /// <summary>
-    /// Gets or sets a value indicating whether HTML special characters in text content
-    /// and attribute values are replaced with named or numeric character references.
-    /// The characters always encoded are <c>&amp;</c>, <c>&lt;</c>, <c>&gt;</c>,
-    /// and whichever quote character is selected by <see cref="AttributeQuoteChar"/>.
-    /// Defaults to <see langword="true"/>.
-    /// </summary>
-    public bool EncodeEntities { get; init; } = true;
 
     // -------------------------------------------------------------------------
     // Optional tags

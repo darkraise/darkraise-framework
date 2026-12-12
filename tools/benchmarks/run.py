@@ -710,6 +710,9 @@ def check_encodes(table, rows):
             continue
         if table["natives"][spec["native"]].get("lossy", False):
             continue
+        # Such a row checksums its encoded bytes on both sides, which no decode row's pixels can equal.
+        if spec["options"].get("checksum") == "bytes":
+            continue
         checksum = row["results"]["managed"][0]["checksum"]
         if checksum != decoded[spec["corpus"]]:
             fail_row(row, "checksum", f"encode checksum {checksum} differs from the decode checksum {decoded[spec['corpus']]}")

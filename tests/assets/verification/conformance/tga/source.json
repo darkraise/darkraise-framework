@@ -1,0 +1,203 @@
+{
+  "set": "commit",
+  "byteCap": 2097152,
+  "excluded": [
+    {
+      "id": "refuse-interleave-four-way",
+      "reason": "stb_image at 6b5799b ignores the interleave bits and decodes the file; the decoder refuses it (list T (f), owner ruling 2026-12-07)",
+      "groups": [
+        "list-t-f",
+        "refuse"
+      ],
+      "register": 44
+    },
+    {
+      "id": "refuse-interleave-two-way",
+      "reason": "stb_image at 6b5799b ignores the interleave bits and decodes the file; the decoder refuses it (list T (f), owner ruling 2026-12-07)",
+      "groups": [
+        "list-t-f",
+        "refuse"
+      ],
+      "register": 44
+    },
+    {
+      "id": "type10-d32-attributes-2",
+      "reason": "stb_image at 6b5799b does not read the extension area and keeps the stored alpha; the attributes types 0, 1 and 2 make the image opaque (list T (b), spec Decision 12)",
+      "groups": [
+        "d32",
+        "list-t-b",
+        "origin-bl",
+        "type10"
+      ],
+      "register": 32
+    },
+    {
+      "id": "type2-d32-attributes-0",
+      "reason": "stb_image at 6b5799b does not read the extension area and keeps the stored alpha; the attributes types 0, 1 and 2 make the image opaque (list T (b), spec Decision 12)",
+      "groups": [
+        "d32",
+        "list-t-b",
+        "origin-tl",
+        "type2"
+      ],
+      "register": 32
+    },
+    {
+      "id": "type2-d32-attributes-1",
+      "reason": "stb_image at 6b5799b does not read the extension area and keeps the stored alpha; the attributes types 0, 1 and 2 make the image opaque (list T (b), spec Decision 12)",
+      "groups": [
+        "d32",
+        "list-t-b",
+        "origin-tl",
+        "type2"
+      ],
+      "register": 32
+    },
+    {
+      "id": "type2-d32-attributes-2",
+      "reason": "stb_image at 6b5799b does not read the extension area and keeps the stored alpha; the attributes types 0, 1 and 2 make the image opaque (list T (b), spec Decision 12)",
+      "groups": [
+        "d32",
+        "list-t-b",
+        "origin-tl",
+        "type2"
+      ],
+      "register": 32
+    },
+    {
+      "id": "warn-truncated-no-pixels",
+      "reason": "stb_image at 6b5799b refuses an uncompressed file cut inside its pixels (premature EOF); the decoder keeps the whole pixels and zeroes the rest (spec Decision 4)",
+      "groups": [
+        "d32",
+        "origin-tl",
+        "type2",
+        "warn-truncated"
+      ],
+      "register": 33
+    },
+    {
+      "id": "warn-truncated-raw-d24",
+      "reason": "stb_image at 6b5799b refuses an uncompressed file cut inside its pixels (premature EOF); the decoder keeps the whole pixels and zeroes the rest (spec Decision 4)",
+      "groups": [
+        "d24",
+        "origin-tl",
+        "type2",
+        "warn-truncated"
+      ],
+      "register": 33
+    },
+    {
+      "id": "warn-truncated-raw-d24-in-pixel",
+      "reason": "stb_image at 6b5799b refuses an uncompressed file cut inside its pixels (premature EOF); the decoder keeps the whole pixels and zeroes the rest (spec Decision 4)",
+      "groups": [
+        "d24",
+        "origin-bl",
+        "type2",
+        "warn-truncated"
+      ],
+      "register": 33
+    },
+    {
+      "id": "warn-truncated-raw-gray",
+      "reason": "stb_image at 6b5799b refuses an uncompressed file cut inside its pixels (premature EOF); the decoder keeps the whole pixels and zeroes the rest (spec Decision 4)",
+      "groups": [
+        "d8",
+        "origin-bl",
+        "type3",
+        "warn-truncated"
+      ],
+      "register": 33
+    },
+    {
+      "id": "warn-truncated-raw-map24",
+      "reason": "stb_image at 6b5799b reads the bytes past the end of the file as zero (the colour of index 0, opaque black, or a partial pixel); the decoder zeroes every pixel not wholly in the file (spec Decision 4)",
+      "groups": [
+        "d8",
+        "map24",
+        "origin-tl",
+        "type1",
+        "warn-truncated"
+      ],
+      "register": 34
+    },
+    {
+      "id": "warn-truncated-rle-d16",
+      "reason": "stb_image at 6b5799b reads the bytes past the end of the file as zero (the colour of index 0, opaque black, or a partial pixel); the decoder zeroes every pixel not wholly in the file (spec Decision 4)",
+      "groups": [
+        "d16",
+        "list-t-a",
+        "list-t-h",
+        "origin-tl",
+        "type10",
+        "warn-truncated"
+      ],
+      "register": 34
+    },
+    {
+      "id": "warn-truncated-rle-d32-in-pixel",
+      "reason": "stb_image at 6b5799b reads the bytes past the end of the file as zero (the colour of index 0, opaque black, or a partial pixel); the decoder zeroes every pixel not wholly in the file (spec Decision 4)",
+      "groups": [
+        "d32",
+        "origin-bl",
+        "type10",
+        "warn-truncated"
+      ],
+      "register": 34
+    }
+  ],
+  "generatorOracle": [
+    {
+      "id": "type1-map24-first-2",
+      "crossCheck": null,
+      "difference": "stb_image at 6b5799b skips the colour map's first index as that many bytes and uses each index unshifted; the decoder reads entry i - first (list T (d), owner ruling 2026-12-07)",
+      "register": 42
+    },
+    {
+      "id": "type1-map24-first-2-outside",
+      "crossCheck": null,
+      "difference": "stb_image at 6b5799b skips the colour map's first index as that many bytes and uses each index unshifted; the decoder reads entry i - first (list T (d), owner ruling 2026-12-07)",
+      "register": 42
+    },
+    {
+      "id": "type1-map24-index-outside",
+      "crossCheck": null,
+      "difference": "stb_image at 6b5799b reads entry 0 for an index outside the colour map; the decoder writes opaque black (list T (d), owner ruling 2026-12-07)",
+      "register": 43
+    },
+    {
+      "id": "type1-map32-index-outside",
+      "crossCheck": null,
+      "difference": "stb_image at 6b5799b reads entry 0 for an index outside the colour map; the decoder writes opaque black (list T (d), owner ruling 2026-12-07)",
+      "register": 43
+    },
+    {
+      "id": "type9-map16-first-2",
+      "crossCheck": null,
+      "difference": "stb_image at 6b5799b skips the colour map's first index as that many bytes and uses each index unshifted; the decoder reads entry i - first (list T (d), owner ruling 2026-12-07)",
+      "register": 42
+    }
+  ],
+  "generatorOracleRuling": "owner 2026-12-07: accepted (answering the Task 4 stop): the generator is the oracle of the five colour-map cases stb_image at 6b5799b contradicts, and the only one of the group list-t-d, for which no file exists that stb_image agrees with; the group gets a hand-computed test in the decoder task",
+  "sources": [
+    {
+      "name": "stb_image.h",
+      "kind": "library",
+      "url": "https://raw.githubusercontent.com/nothings/stb/6b5799bae8a1fe3792691ef4b72ae26434c3e799/stb_image.h",
+      "sha256": "dfc2aadda6295f67f677587773f25e5bf8c8ad427ed0db7c518525c91e72e020",
+      "size": 278442,
+      "version": "6b5799bae8a1fe3792691ef4b72ae26434c3e799",
+      "origin": "stb_image.h v2.34 from nothings/stb at the pinned commit; its TGA loader only (STBI_ONLY_TGA)",
+      "licence": "MIT or public domain (Unlicense), at the user's choice"
+    },
+    {
+      "name": "stb_image_write.h",
+      "kind": "library",
+      "url": "https://raw.githubusercontent.com/nothings/stb/6b5799bae8a1fe3792691ef4b72ae26434c3e799/stb_image_write.h",
+      "sha256": "5d89edc8bffd848f3e138b2a1dbec67aadbed591894bde16ade7c83dc233af9b",
+      "size": 80947,
+      "version": "6b5799bae8a1fe3792691ef4b72ae26434c3e799",
+      "origin": "stb_image_write.h v1.19 from nothings/stb at the same commit as stb_image.h",
+      "licence": "MIT or public domain (Unlicense), at the user's choice"
+    }
+  ]
+}

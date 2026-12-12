@@ -609,6 +609,38 @@ public sealed class TimeoutTests
         }
     }
 
+    [Theory]
+    [InlineData(99, false)]
+    [InlineData(100, true)]
+    [InlineData(101, true)]
+    public async Task Completion_checks_the_deadline_even_if_the_timer_is_delayed(int milliseconds, bool timedOut)
+    {
+        DeferredClock clock = new();
+        TestCase test = new()
+        {
+            Id = "slow",
+            Timeout = TimeSpan.FromMilliseconds(100),
+            Body = _ =>
+            {
+                clock.Elapsed = TimeSpan.FromMilliseconds(milliseconds);
+                return default;
+            },
+        };
+        TestRunSummary summary = await Start([test], new TestRunOptions(), clock);
+        var result = Assert.Single(summary.Results);
+        Assert.Equal(timedOut, result.TimedOut);
+        Assert.Equal(timedOut ? TestOutcome.Failed : TestOutcome.Passed, result.Outcome);
+    }
+
+    private sealed class DeferredClock : TimeProvider
+    {
+        public TimeSpan Elapsed { get; set; }
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+        public override long GetTimestamp() => Elapsed.Ticks;
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period) =>
+            base.CreateTimer(callback, state, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+    }
+
     private static TaskCompletionSource NewSignal() => new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     private static ValueTask Block(ManualResetEventSlim gate)

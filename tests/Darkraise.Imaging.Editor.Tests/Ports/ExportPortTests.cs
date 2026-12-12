@@ -110,7 +110,19 @@ public sealed class ExportPortTests
     }
 
     private static global::Darkraise.Imaging.Codecs.CodecRegistry WithWebP(FixtureWebPCodec codec) =>
-        global::Darkraise.Imaging.Codecs.CodecRegistry.CreateDefault().ToBuilder().Add(codec).Build();
+        WithoutWebP().Add(codec).Build();
+
+    // The default registry without its WebP codec: a host whose WebP comes from a plugin, or that has none.
+    private static global::Darkraise.Imaging.Codecs.CodecRegistryBuilder WithoutWebP()
+    {
+        var builder = new global::Darkraise.Imaging.Codecs.CodecRegistryBuilder();
+        foreach (var codec in global::Darkraise.Imaging.Codecs.CodecRegistry.CreateDefault().Codecs)
+        {
+            if (codec.Format.Id != "webp")
+                builder.Add(codec);
+        }
+        return builder;
+    }
 
     [EditorFact]
     public async Task Formats_FollowTheEnginesCodecsEncoderAndNote()
@@ -121,8 +133,11 @@ public sealed class ExportPortTests
         var withoutEncoder = await FormatsOfAsync(
             new EngineOptions { Codecs = WithWebP(new FixtureWebPCodec { EncodeEnabled = false }), WebPUnavailableNote = note }
         );
-        var withoutPlugin = await FormatsOfAsync(new EngineOptions { WebPUnavailableNote = note });
-        var bare = await FormatsOfAsync(new EngineOptions());
+        var withoutPlugin = await FormatsOfAsync(
+            new EngineOptions { Codecs = WithoutWebP().Build(), WebPUnavailableNote = note }
+        );
+        var bare = await FormatsOfAsync(new EngineOptions { Codecs = WithoutWebP().Build() });
+        var builtIn = await FormatsOfAsync(new EngineOptions { WebPUnavailableNote = note });
 
         Assert.True(live.Single(f => f.FormatId == "webp").IsSupported);
         Assert.True(live.Single(f => f.FormatId == "gif").IsSupported);
@@ -132,5 +147,7 @@ public sealed class ExportPortTests
             "WebP export needs a codec that encodes webp (EngineOptions.Codecs).",
             bare.Single(f => f.FormatId == "webp").UnsupportedNote
         );
+        Assert.True(builtIn.Single(f => f.FormatId == "webp").IsSupported);
+        Assert.Null(builtIn.Single(f => f.FormatId == "webp").UnsupportedNote);
     }
 }

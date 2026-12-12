@@ -19,6 +19,34 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   size; `DdsCodec.Describe` lists them as `DdsSubImage`s, and `DecodeRequest.TargetSize` picks the smallest covering
   mip. Checked against Pillow by the `conformance/dds` and `dds-rounding` corpora and fuzzed as `dds-decode`
   (`src/Darkraise/Imaging/README.md` § DDS).
+- Win32UI frame timings: `FrameTimings` and `Window.FrameTimed` report layout, record, paint and present time per
+  painted frame while the event has a subscriber; `MotionSettings.Override` replaces the system's animation setting
+  for the process.
+- REST client: `RestRequest.SafeToRetry` and `RestRequestBuilder.WithSafeToRetry` mark a request a retry policy may
+  replay whatever its method; `RestClientOptions.MaxResponseBytes` (default 64 MiB) caps the body `ExecuteAsync`
+  buffers; `RestClientOptions.PooledConnectionLifetime` (default two minutes) bounds how long a pooled connection
+  is reused.
+- Text and documents: `TextEncryptor.DecryptUnauthenticated` and `TextEncryptor.MigrateUnauthenticated` (both
+  obsolete) read and re-encrypt a value in the old AES-CBC format; `HtmlNodeType.Attribute`; the `options` parameter
+  of the three `EpubReader.Read` overloads; `ZipArchiveExt.CreateEntry(archive, file, data, level)`.
+- `PauseToken.WaitForResumeAsync(CancellationToken)`: waits for the resume and is cancelled, with that token, when the
+  token is cancelled first; a cancelled token returns a cancelled task at once.
+- Job storage in PostgreSQL (`Darkraise.Jobs.Storage.Database`, experimental `DRDATA001`): `DatabaseJobStorage`, an
+  `IJobStorage` on the data module's public API, registered with `JobsBuilder.UseDatabaseStorage(configureDatabase,
+  configureStorage)`, with `DatabaseJobStorageOptions` (`TablePrefix`, `Schema`, `AutoCreateTables`),
+  `JobStorageContext` and `DatabaseJobStorage.EnsureCreatedAsync`. Several servers share one database: a job is
+  claimed, renewed, requeued and a recurring job advanced by one conditional statement each, under the JIT and
+  NativeAOT. Retries are on by default and the database's default isolation level must be READ COMMITTED. The three
+  tables' shape is frozen until the data module has migrations, and the store refuses the tables of
+  `Darkraise.Jobs.EFCore`, which share its default names (`src/Darkraise/Jobs/Storage/Database/README.md`).
+- Jobs reliability (`Darkraise.Jobs`): `IJobStorage.RenewClaimAsync`, `RequeueAbandonedJobsAsync` and
+  `TryAdvanceRecurringJobAsync`, and `IJobCancellationSignal.Unregister(string, CancellationTokenSource)`, all default
+  interface methods, so an existing store or signal keeps compiling and behaves as before; a store decorator forwards
+  them. `JobsOptions.ShutdownTimeout` (default 30 seconds; `Timeout.InfiniteTimeSpan` waits without a bound).
+  `JobStorageCorruptedException` (`FilePath`, `PreservedCopyPath`), thrown when a store file and its backup are both
+  unreadable. `FileJobStorage(FileStorageOptions?, ISimpleLogger?)`, whose logger receives a warning for each restored
+  or unreadable file; the file storage `AddJobs()` registers gets the logger `Jobs.Storage` when an
+  `ISimpleLoggerFactory` is registered.
 
 - GIF decode in the portable `GifCodec` (`CodecRegistry.CreateDefault()`): every frame composited with its disposal
   and transparency as `Rgba8` at the canvas size, the loop count and frame delays, the first XMP and ICC blocks, and
@@ -26,6 +54,29 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `conformance/gif` corpus and fuzzed as `gif-decode`. Encoding gains `GifEncoderOptions.Quantizer` (`MedianCut` or
   `Wu`), `MaxColors`, `LoopCount`, `Palette` (`Local` or `Global`), `Rgba8` frames, XMP and ICC metadata, and frames
   after the first cropped to the region that changed (`src/Darkraise/Imaging/README.md` § GIF).
+- `WebPCodec` (`Darkraise.Imaging.Codecs.WebP`), a portable WebP codec in `CodecRegistry.CreateDefault()`, ported
+  from libwebp 1.6.0 with no native code: decode of lossy (VP8, with ALPH alpha), lossless (VP8L) and animated files,
+  every frame composited as `Rgba8` at the canvas size and equal to libwebp's RGBA on the `conformance/webp` and
+  `webp-suite` corpora, with the loop count and delays as stored, ICC, EXIF and XMP, and the warnings `webp.truncated`
+  and `webp.corrupt-frame-data`; encode of lossy, lossy-with-alpha and lossless stills and of animations, byte-identical
+  to libwebp 1.6.0 on the `conformance/webp-encode` corpus, through `WebPEncoderOptions` (`Lossless`, `Quality`,
+  `Effort`, `Exact`, `LoopCount`, `MaxKeyframeDistance`) with ICC, EXIF and XMP. Fuzzed as `webp-decode`, benchmarked by
+  the `webp.*` rows and checked under NativeAOT (`src/Darkraise/Imaging/README.md` § WebP).
+- Five portable codecs in `CodecRegistry.CreateDefault()`: `IcoCodec` and `CurCodec` (bitmap and PNG entries, every
+  image a frame, best first; `IconDirectory` lists the entries with their sizes, hotspots and frames), `TgaCodec`
+  (types 1, 2, 3, 9, 10 and 11, detected by extension), `PnmCodec` (PBM, PGM, PPM, PAM and PFM) and `QoiCodec` (a
+  port of `qoi.h`), each decoding damaged files with a warning and encoding through its options record
+  (`IcoEncoderOptions`, `CurEncoderOptions`, `TgaEncoderOptions`, `PnmEncoderOptions`, `QoiEncoderOptions`). Checked
+  against libnsbmp, stb_image, Netpbm and `qoi.h` by the conformance corpora, fuzzed as `ico-decode`, `tga-decode`,
+  `pnm-decode` and `qoi-decode`, benchmarked by the `tga.*`, `pnm.*` and `qoi.*` rows and checked under NativeAOT
+  (`src/Darkraise/Imaging/README.md` § ICO and CUR, TGA, PNM, QOI).
+- BMP encoding: `BmpCodec` writes one `Bgra8` or `Rgba8` frame at the depth `BmpEncoderOptions.Depth` names
+  (`Indexed1` to `Argb32`), with `Rle` for the 4 and 8-bit depths and the frame's ICC profile.
+- BMP decoding of OS/2 2.x headers (16 to 64 bytes) and 52 and 56-byte headers, 2-bit images, OS/2 RLE24,
+  `BI_ALPHABITFIELDS`, any contiguous masks, and `BI_PNG` and `BI_JPEG` payloads; `ImageInfo.IccProfile` reports the
+  profile a 124-byte header embeds. Fuzzed as `bmp-decode` and benchmarked by the `bmp.*` rows.
+- `PaletteQuantizer` and `PaletteDither` (`Darkraise.Imaging.Codecs`): the quantizer and dither choices every
+  palette-writing encoder shares (GIF, BMP, ICO, CUR and TGA).
 
 - `ViewBase.Cleanup()`: releases a view, running `OnCleanup` the first time only, so a host that composes views by
   hand and a `NavigationHost` can both call it. `ViewBase.OnCleanup` is now `protected internal`, so a view in
@@ -114,7 +165,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   blend modes, colour management with a managed ICC reader, raw develop, `.dfp`, PSD, managed PNG and BMP,
   text and shapes), moved from darkfoto. Cross-platform, NativeAOT compatible, references only .NET; a raw
   decoder plugs in through `IRawDecoder`, and every flat image format is a codec in the registry a host sets as
-  `EngineOptions.Codecs` (WebP is a host codec). Text comes from an `ITextBackend` and `IFontCatalog` on
+  `EngineOptions.Codecs` (WebP is the portable `WebPCodec`). Text comes from an `ITextBackend` and `IFontCatalog` on
   `EngineOptions`; `Darkraise.Win32UI` supplies the Windows ones (the WIC codecs, DirectWrite) through
   `EngineOptions.UseWindowsImaging()`. An engine without a text backend loads and saves documents
   with text layers unchanged and draws the text transparent.
@@ -267,10 +318,151 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   unit nor fill while blank.
 - `Darkraise.Imaging.Editor`: `TextPromptDialogViewModel.ShownError`, the validation message a prompt shows, which
   waits until the text has been edited (a pre-filled invalid name still reports at once).
+- Game formats: five decoders take a `DecodeLimits` and a `CancellationToken`. `KtexDecoder.TryDecode(bytes, out
+  image, limits, cancellationToken)` and `KtexFile.Decode(level, alpha, limits, cancellationToken)` read `MaxWidth`,
+  `MaxHeight` and `MaxPixels`; `Zlib.UnpackZL(src, limits, cancellationToken)`, `Zl01Stream.Decompress(input, limits,
+  cancellationToken)` and `ZlibChunkStream.Decompress(input, expectedSize, chunkHeaderSize, limits,
+  cancellationToken)` read `MaxDecompressedBytes`. Each checks the size its input declares against the limit before
+  it allocates for it (`ImageLimitExceededException`, or false from `TryDecode`), checks the token on entry and in
+  each row, block, read or chunk, and ends a cancelled call with `OperationCanceledException`. The existing
+  signatures call them with `DecodeLimits.Default` and no token.
+- Don't Starve: DXT3 textures. `KtexDecoder.TryDecode` and `KtexFile.Decode` read them, `KtexEncoder.Encode`,
+  `KtexFile.FromLevels` and `KleiAtlasPacker.ToKtex` write them, and `KtexBlockPatch` and `KtexBlockDelta` patch them
+  by block.
 
 ### Changed
 
-- `GifEncoderOptions.Dither` is a `GifDither` (`None`, `FloydSteinberg`, `Ordered`) instead of a `bool`, and
+- **Breaking:** With a retry policy, POST, PATCH and any other non-idempotent request are no longer replayed on 5xx,
+  408, a timeout or a transport error after the request may have been sent. Mark a request with `WithSafeToRetry()`
+  to get the old behaviour for it.
+- **Breaking:** `RetryPolicy.ExecuteAsync` takes the request as its first argument.
+- **Breaking:** A transport failure or timeout from `RestClient.ExecuteAsync` has status 0, not 500.
+- **Breaking:** `ExecuteAsync` refuses a response body over 64 MiB after decompression: the response keeps its status
+  and headers, has no content, and carries an `HttpRequestException` with
+  `HttpRequestError.ConfigurationLimitExceeded`. Raise `MaxResponseBytes` or read the body with `OpenResponseAsync`.
+- A `RestClient` closes a pooled connection two minutes after it was opened, when the request on it ends.
+- **Breaking:** Swagger and its UI are mapped only in Development unless `WithSwagger()` is called; `EnableSwagger` is
+  `bool?`.
+- **Breaking:** `RateLimiter.UseAsync` throws `ArgumentOutOfRangeException` for a negative count and "Rate limit
+  exceeded" for a sum that would overflow.
+- **Breaking:** A cancelled `GetProxiesAsync` throws `OperationCanceledException` instead of returning a failed
+  result. The protected `HttpProxyProviderBase.FetchStringAsync` throws on cancellation and no longer swallows
+  exceptions other than `HttpRequestException` and a timeout.
+- The SMTP client fails the send when the server answers `STARTTLS` with a code other than 220 or sends data after
+  that reply, when `Host` holds a control character, white space, `<` or `>`, and when a reply line is longer than
+  4,096 bytes. A send the server accepted is reported as successful whatever happens to `QUIT`.
+- `PingWatcher.Dispose` returns after the watch loop has ended, or after the ping timeout plus one second, and never
+  throws.
+- `UpdatePoller` skips an update whose handler or error handler threw `OperationCanceledException`, as it skips any
+  failed update, and `StartPollingAsync` returns on cancellation during the error delay. Once the poller's token is
+  cancelled, a handler's exception is no longer reported, the update is not skipped and the rest of the batch is
+  not passed to the handler.
+- `HtmlAttribute` derives from `HtmlNode` (node type `HtmlNodeType.Attribute`) and stays sealed; `HtmlNode.OwnerDocument`
+  is virtual.
+- **Breaking:** `TextEncryptor.Decrypt` refuses a value in the old AES-CBC format; such values are read with
+  `DecryptUnauthenticated`.
+- `OuterHtml`, `InnerHtml`, `ToHtml`, `Save`, `ToString` of an element or a document and `HtmlAttribute.ToString`
+  escape text and attribute values. Code that put markup into a text node to have it written as markup now gets it
+  escaped.
+- `InnerText` no longer decodes a second time.
+- Text in `title` and `textarea` is decoded when parsed.
+- A `script` element ends at its end tag, so documents with scripts now have the content after them; a `<` in raw text
+  is kept as written.
+- `//a/@href` and every other attribute step of a location path return attribute nodes; `Evaluate("@name", node)`
+  returns a node list; a comparison with a missing attribute is false; `[@x]` and `not(@x)` see an attribute with an
+  empty value; `set != value` is true when any node of the set differs (before: when none was equal), except that
+  a boolean is compared with whether the set is empty, so `[@x = false()]` selects an element without `x`.
+- XPath node-sets are in document order, and `preceding::*[n]` counts from the nearest node. Code that relied on
+  `ancestor::*` results coming nearest first reads them in the other order.
+- `EpubReader.Read` refuses a package over the default limits (10,000 entries, 64 MiB an entry, 512 MiB expanded in
+  total, a compression ratio of 200); a caller passes `EpubPackageOptions` for a larger one.
+- `EpubWriter` stores `mimetype`; the bytes of every written book change.
+- A named character reference without `;` is decoded only for the names HTML allows without one, and never in an
+  attribute value before `=`, a letter or a digit, so `&lang=` in a URL stays as written.
+- `OuterHtml`, `InnerHtml`, `ToHtml`, `Save` and `ToString` throw `InvalidOperationException` for a tree nested deeper
+  than 1,024 levels, as `HtmlWriter` does.
+- The `Save` and `SaveAsync` overloads and `HtmlWriter.WriteToStream` write a character of text or of an attribute
+  value that the encoding cannot represent as a numeric character reference, not as `?`.
+- `TextEncryptor.DecryptUnauthenticated` refuses bytes that are not valid UTF-8 and a value that authenticates.
+- `HtmlWriter` writes `xmp` text verbatim (escaped before) and no longer escapes `title` and `textarea` text a second
+  time.
+- `string()`, `name()` and `number()` of a node-set take its first node in document order, so `name(ancestor::*)` is
+  `html`.
+- In raw text, a pending `<` or partial end-tag name at the end of input is kept as written.
+- `SettingsStore`: `settings.json` is replaced, not rewritten. Its identity changes at every save: a file watcher sees
+  a rename, a hard link to it keeps the old content, and on Windows the new file takes the folder's inherited
+  permissions. A symbolic link is written through. A file whose access rules were set on the file itself, on Windows,
+  loses them to the folder's. On Linux and macOS the new file keeps the old one's permission bits but belongs to the
+  user and group of the process that saved it. Where the system refuses the rename (another handle on the file without delete
+  sharing, a folder that takes no new file), the store writes in place as before and says so once in the log.
+- `SettingsStore`: a save is refused, through `SaveFailed`, while a copy of an unreadable file cannot be written, and
+  for the whole run of a store whose first read of an existing `settings.json` failed with an I/O error. Before, the
+  save replaced the file with defaults.
+- `SettingsStore`: an unreadable `settings.json`, one whose root is not a JSON object, and one with a section that
+  cannot be read, is kept as `settings.json.corrupted-<hash>`. A process killed during a save can leave a
+  `settings.json.<hex>.tmp`. The store removes neither.
+- `SettingsStore`: a save flushes to disk, so it is slower (one save, median of 51 on a real disk: 86 µs without the
+  flush, 5155 µs with it). On the Win32UI marshal that time is spent on the UI thread.
+- `ServiceContainer`: a container no longer inherits another container's constructor choice, and a type resolved
+  again after a registration was added can be built through a different constructor than before it.
+- `ServiceContainer`: factories of different scoped services of one scope can run concurrently.
+- `DebounceDispatcher`: a call made while an action runs now runs its own action afterwards and returns its own task;
+  a call with a cancelled token is refused at once; callers that pass a cancellable token receive a task of their own.
+- `PauseTokenSource`: `PauseAsync` completes when the source is resumed before any worker paused. A worker cancelled
+  while paused is woken: `InterruptionToken.WaitForCancelOrPause` throws, `WaitForCancelOrPauseAsync` is cancelled,
+  `Wait` returns.
+- `PathHelper.CopyFileSafe` copies to a bare file name, and throws for a null, empty or root destination where it
+  returned silently, also when the source is missing.
+- `FileJobStorage` never reads an unreadable file as empty: it restores the file from its backup, or throws
+  `JobStorageCorruptedException` (a job's history file restarts empty instead). Every write keeps the previous content
+  as `<file>.bak` beside `jobs.json`, `recurring.json` and each history file, and an unreadable copy is kept as
+  `<file>.corrupted-<hash>`. Deleting `jobs.json` by hand no longer empties the queue while `jobs.json.bak` exists:
+  delete both.
+- `JobServer.StopAsync` returns after `JobsOptions.ShutdownTimeout` even when a job has not ended. That job stays
+  `Processing`, its claim is no longer renewed, and it runs again only after `AbandonedJobTimeout`; the outcome it
+  writes after that is refused.
+- A running job's worker renews its claim every `AbandonedJobTimeout / 4` in `FileJobStorage`, so a job that runs
+  longer than `AbandonedJobTimeout` on a live server is no longer run a second time, and a completion from a worker
+  that lost its claim is refused. The cost: a body that ignores the cancellation of its timeout keeps its claim while
+  its process lives, so it stays `Processing` and holds a worker until the process ends, where the sweep used to run
+  it again after `AbandonedJobTimeout`. `EfCoreJobStorage` keeps neither claims nor heartbeats yet.
+- Every state change the executor writes is checked: a transition the store refuses writes no history entry and starts
+  no continuation, and is logged as a warning.
+- A recurring occurrence fires once when several servers share a store, a recurring job removed while a scheduler was
+  firing it stays removed, and `TriggerRecurringAsync` no longer writes an older schedule over a scheduler's advance.
+- A permanently failed, cancelled or deleted parent fails its whole continuation chain, not only its direct
+  continuations: a client cancel of a job that is not running and a delete in any state fail every continuation
+  below it, and a requeue of the parent does not bring them back.
+- `IJobClient.DeleteAsync` on a running job stops it: its worker's next claim renewal finds the claim gone and cancels
+  the body, on whichever server it runs. `CancelAsync` stays process-local.
+- Every process sharing a job store directory must run this version or later, with the same `AbandonedJobTimeout` and
+  clocks that agree: an older build drops the claims when it rewrites `jobs.json`, so the newer servers' running jobs
+  are cancelled at their next renewal and run again after the sweep. Stop an older process before a newer one starts
+  on the same directory.
+- Code that serialises a `JobRecord` with reflection-based `System.Text.Json` (a dashboard endpoint, for example) now
+  also emits `claimId` and `heartbeatAt`, because that serializer honours `[JsonInclude]` on internal properties.
+- **Breaking:** `GifQuantizerKind` and `GifDither` (`Darkraise.Imaging.Codecs.Gif`) are replaced by `PaletteQuantizer`
+  and `PaletteDither` in `Darkraise.Imaging.Codecs`, with the member names unchanged (`MedianCut`, `Wu`; `None`,
+  `FloydSteinberg`, `Ordered`); `GifEncoderOptions.Quantizer` and `Dither` take the new types and GIF output is
+  byte-identical.
+- `CodecRegistry.CreateDefault()` holds ten codecs (ICO, CUR, TGA, PNM and QOI after WebP), so the registry's sniff
+  read is 22 bytes.
+- BMP decoding follows libnsbmp where it differed (owner ruling of 2026-12-07 on
+  `tools/conformance/bmp_outcome_changes.json`):
+  - A BMP that ends inside its pixel data decodes with the warning `bmp.truncated`, its missing pixels transparent
+    black, instead of failing with `MalformedFileException`.
+  - A pixel no RLE4 or RLE8 command paints is transparent (0, 0, 0, 0), not opaque black.
+  - Alpha is honoured for more mask layouts: `BI_BITFIELDS` with an alpha mask in a 56, 108 or 124-byte header,
+    whatever the order or width of the masks (swapped colours, 4, 7 or 10-bit channels, 16-bit 4-4-4-4 and 1-5-5-5).
+  - A 16-byte header, a 2-bit image, a 16-bit image under a 12-byte header and compression 4 at 24 bits (OS/2 RLE24)
+    decode instead of failing; compression 6 at 32 bits is read as `BI_ALPHABITFIELDS`, so such a file is refused only
+    when one of its masks is not one run of bits.
+- **Breaking:** `CodecRegistry.CreateDefault()` holds `WebPCodec`, so the default registry decodes and encodes WebP. A
+  host WebP codec added after `CreateDefault()` at `CodecPriority.Default` now loses to `WebPCodec`, because codecs of
+  equal priority resolve in the order they were added; one added above `CodecPriority.Default` still takes WebP.
+  `EngineOptions.WebPUnavailableNote` and `ExportService.NoWebPEncoderNote` remain for a registry with no WebP
+  encoder. Consumers: darkfoto and darkraise-modder add their WebP codec above `CodecPriority.Default` or drop it.
+- `GifEncoderOptions.Dither` is a `PaletteDither` (`None`, `FloydSteinberg`, `Ordered`) instead of a `bool`, and
   `LoopForever` is replaced by `LoopCount` (plays, 0 forever). `CodecRegistryBuilder.AddWindowsCodecs()` skips
   `WicGifCodec` on a builder from `CodecRegistry.CreateDefault()`, whose `GifCodec` now decodes too; a host adds
   `new WicGifCodec()` above `CodecPriority.Default` to keep WIC for GIF.
@@ -422,10 +614,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - Metadata: a document carries its EXIF, XMP and IPTC-IIM blocks (`DocumentMetadata.IptcBlock` is new) and Preserve
     export writes them through the codec. A WIC-to-WIC export no longer copies maker-specific blocks outside EXIF;
     `export.metadata-not-carried` names each held block the target codec cannot write.
-  - `IRawDecoder.DecodeCameraSpace` takes an `IPixelSink`; `WebPAnimationWriter` takes the WebP `IImageCodec` and its
-    `EncoderOptions` in place of an encoder, `lossless` and `quality`; `WicDecoder.DecodeToSink` writes to an
-    `IPixelSink`. `ChromaSubsampling` is in `Darkraise.Imaging.Pixels` and `TiffCompression` in
-    `Darkraise.Imaging.Codecs.Tiff` (both were in `Darkraise.Imaging.Formats`).
+  - `IRawDecoder.DecodeCameraSpace` takes an `IPixelSink`; `WicDecoder.DecodeToSink` writes to an `IPixelSink`.
+    `ChromaSubsampling` is in `Darkraise.Imaging.Pixels` and `TiffCompression` in `Darkraise.Imaging.Codecs.Tiff` (both
+    were in `Darkraise.Imaging.Formats`).
   - `ExportSettings` refuses a `Format` its `Options` are not written for (`"png"` with `JpegOptions`), and
     `ExportPresetStore.Load` treats a preset file holding one as corrupt. A document's IPTC block is saved in
     `.dfp` as `metadata/iptc.bin`.
@@ -571,9 +762,44 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   fields are pickers that never open blank, Rotate Canvas pairs a dial with its number, dialog numbers carry their
   unit and spin buttons and fill their column, the Adjustments buttons wrap, the panel column is inset from its
   grip, empty states are muted, and every label spells "Color".
+- **Breaking:** `KtexDecoder.TryDecode` returns false for a texture that holds fewer than half of level 0's bytes; it
+  returned a mostly transparent image.
+- **Breaking:** `KtexFile.Decode` throws `DstFormatException` for such a level, for one with a negative dimension and
+  for one too large for an array; it returned a mostly transparent image or threw `OverflowException`.
+- **Breaking:** `KtexFile.Decode` throws `DstFormatException` for a pixel format number that does not decode (3, 6, 7
+  and 8 to 31); it threw `NotSupportedException`.
+- **Breaking:** `Zlib.UnpackZL` and `Zl01Stream.Decompress` throw `ResFormatException` when the stream does not
+  inflate to exactly the size its header declares, or the header declares more than an array can hold. `UnpackZL`
+  returned whatever inflated; `Zl01Stream.Decompress` returned a buffer of the declared size, cut or padded with
+  zeros. `UnpackZL` reads the size of a `ZL01` block little-endian and of a `ZL02` block big-endian. The rule
+  reaches their callers: `DatFileLoader.FromDatFile` refuses such a DAT file, which ends
+  `ModComparator.CompareModsAsync` and the `ScanCollectibleModsAsync` loop that called it with that exception, and
+  `GaiFrameDecoder` refuses such a frame.
+- **Breaking:** `Zlib.UnpackZL`, `Zl01Stream.Decompress` and `ZlibChunkStream.Decompress` throw `ResFormatException`
+  for every malformed input, where they threw `InvalidDataException`, or `ArgumentOutOfRangeException` for a chunk
+  shorter than its header or a cut chunk length. A caller that catches `InvalidDataException` around them, around
+  `PkgEntryExtractor.Extract` or around `GaiFrameDecoder` no longer catches these failures.
+- `DstFormatException` and `ResFormatException` derive from `Darkraise.Imaging.FileFormatException` (they derived
+  from `Exception`), so a `catch (FileFormatException)` or a `catch (ImagingException)` now catches what the Don't
+  Starve and Space Rangers readers throw.
+- `KtexFile.Decode` throws `ImageLimitExceededException` for a level over the default limits that an array could
+  hold: more than 268,435,456 pixels.
+- `Zlib.UnpackZL` returns null for a buffer under 4 bytes and throws `ResFormatException` for a ZL signature with
+  fewer than 8 bytes; both threw an argument exception. A DAT file refused by `DatFileLoader.FromDatFile` is named in
+  the exception's message.
+- `ZlibChunkStream.Decompress` and `PkgEntryExtractor.Extract` throw `ResFormatException` for a declared size above
+  1,032 times the entry's stored bytes, where they allocated it and then threw `InvalidDataException`.
 
 ### Removed
 
+- **Breaking:** `HtmlParserOptions.DecodeEntities` and `HtmlWriterOptions.EncodeEntities`: character references are
+  always decoded when parsed and text is always escaped when written.
+- **Breaking:** the WebP container reader and animation writer `WebPContainer`, `WebPContainerInfo`, `WebPFrame` and
+  `WebPAnimationWriter` (namespace `Darkraise.Imaging.Formats.WebP`). `WebPCodec` replaces them: its `Identify`,
+  `Decode` and `DecodeFrames` read a still or an animation (canvas, frames, offsets, delays, loop count) in place of
+  `WebPContainer.Read`, and `WebPCodec.Encode` of several frames writes an animation in place of
+  `WebPAnimationWriter`, with `WebPEncoderOptions.LoopCount` for its loop count. Consumers to check: darkfoto and
+  darkraise-modder.
 - `GifQuantizer` and `GifIndexed` are no longer public: encode through `GifCodec` with `GifEncoderOptions`.
 
 - **Breaking:** core's assembly scanning and reflective members, so that `Jobs`, `Net`, `Settings`, `Configurations`,
@@ -642,9 +868,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `StoreCodecStatus`, `PngImage`, `Rgba8Image`, `CodecRegistry` (with `All` and `ProbeAsync`) in
   `Darkraise.Imaging.Formats`; `GifAnimationWriter` and `GifLoop` (use `GifCodec`); `IWebPEncoder`;
   `DocumentMetadata.MetadataBlocks`; `WindowsImageCodecs` and `WindowsImaging.Codecs` (use `AddWindowsCodecs()`).
+- The `Darkraise.WpfEx.MaterialDesign` project and its assembly. The solution never built it and the pack list does
+  not hold it.
 
 ### Fixed
 
+- The SMTP client no longer sends a UTF-8 byte-order mark before its first command on a connection and before its
+  first command after `STARTTLS`.
 - `CommitGraph` hit-testing, hover and the scrollbar now work inside `Padding` and a border instead of an outer box;
   a row cut by the bottom edge is painted, and the End key reveals the last row again after it was scrolled away.
 - `TreeView` no longer starts a drag on a later hover when the press that armed it lost its capture or handed it to a
@@ -793,6 +1023,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `TriggerManager` installs its keyboard and mouse hooks afresh when the system resumes from sleep (`WM_POWERBROADCAST`
   with `PBT_APMRESUMEAUTOMATIC` or `PBT_APMRESUMESUSPEND`), so hotkey, autotext and mouse triggers keep firing if
   Windows dropped a hook while the machine slept.
+- `KtexDecoder.TryDecode` and `KtexFile.Decode` check a level's declared size and how much of its data the file holds
+  before they allocate its pixels, and flip rows in place: a 16384 x 16384 header with no data allocated two 1 GiB
+  buffers.
+- `Zl01Stream.Decompress` and `ZlibChunkStream.Decompress` no longer allocate whatever size their input declares
+  before reading it: a few bytes declaring 2 GiB allocated 2 GiB. Before any data is read, `Zl01Stream.Decompress`
+  and `Zlib.UnpackZL` now allocate at most 16 MiB and `ZlibChunkStream.Decompress` at most 1,032 times the stored
+  bytes. `Zlib.UnpackZL` no longer ignores the size its header declares.
+- `ModComparator.CompareModsAsync` compares a file typed `ModFileType.Pkg` by content instead of by length, so a
+  same-length `.pkg` whose bytes differ is reported as `Modified`. An unchanged pair typed `Pkg` is now read in full,
+  where two lengths were read. The scanner types a `.pkg` as `Misc`, so a scanned `.pkg` was already compared by
+  content and costs what it did.
+- `ModComparator.CompareModsAsync` no longer reports two `.dat` files as unchanged when either cannot be loaded (it
+  does not decrypt, fails its checksum or is not ZL data): it compares their bytes.
 
 ### Darkraise.Win32UI — 1.0 polish
 
