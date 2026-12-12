@@ -426,13 +426,14 @@ internal sealed class SqlServerConnection : DatabaseConnection
 
             if (!IsBroken && InTransaction)
             {
+                // A driver transaction's own rollback request restores the level its begin request set, which the next
+                // rent's reset keeps (ruling reset-isolation); a raw BEGIN TRANSACTION set none.
+                string rollback = _transaction?.RollbackSql ?? SqlServerTransaction.RollbackRequest(levelSet: false);
                 _transaction = null;
                 WrapState = null;
                 try
                 {
-                    // The isolation level a driver transaction set is restored by the next rent's reset.
-                    await SettleEndAsync(SqlServerTransaction.RollbackRequest(levelSet: false), force: true)
-                        .ConfigureAwait(false);
+                    await SettleEndAsync(rollback, force: true).ConfigureAwait(false);
                 }
                 catch (Exception e) when (e is DatabaseException or OperationCanceledException or InvalidOperationException)
                 {

@@ -28,6 +28,9 @@ internal sealed class SqlServerTransaction : DatabaseTransaction
     // The descriptor the begin request's ENVCHANGE gave.
     internal long Descriptor { get; }
 
+    // The rollback request this transaction ends with: it restores READ COMMITTED when the begin request set a level.
+    internal string RollbackSql => _rollback;
+
     internal TransactionState State { get; } = new();
 
     internal override bool IsLost => State.State != TransactionState.Lost.None;

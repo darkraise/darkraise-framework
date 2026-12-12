@@ -114,7 +114,7 @@ public sealed class PoolDriverTests
                         await session.SendAsync(BeginAnswer(First), cancellation);
                         await session.ReadMessageAsync(cancellation);
                         await AnswerUnreadAsync(session, rows, overLimit, cancellation);
-                        await AnswerRollbackAsync(session, cancellation);
+                        await AnswerRollbackAsync(session, cancellation, restoresLevel: true);
                         break;
                     case "early-dispose":
                         await session.ReadMessageAsync(cancellation);
@@ -173,7 +173,8 @@ public sealed class PoolDriverTests
                         await ReadOneAsync(connection);
                         break;
                     case "unread-in-transaction":
-                        await connection.BeginTransactionAsync(IsolationLevel.Unspecified, Token);
+                        // A level the reset would keep: the rollback at the return restores it.
+                        await connection.BeginTransactionAsync(IsolationLevel.Serializable, Token);
                         await ReadOneAsync(connection);
                         break;
                     case "early-dispose":
@@ -390,11 +391,17 @@ public sealed class PoolDriverTests
         await session.SendPacketAsync(EndOfMessage, new TdsTokenBuilder().Done(AttentionAck, 0), cancellation);
     }
 
-    private static async Task AnswerRollbackAsync(SqlServerScriptedSession session, CancellationToken cancellation)
+    private static async Task AnswerRollbackAsync(
+        SqlServerScriptedSession session,
+        CancellationToken cancellation,
+        bool restoresLevel = false
+    )
     {
         ScriptedMessage rollback = await session.ReadMessageAsync(cancellation);
         Assert.Equal(0, rollback.Status & PacketStatus.ResetConnection);
-        Assert.Contains("ROLLBACK TRANSACTION", BatchText(rollback.Payload.Span), StringComparison.Ordinal);
+        string text = BatchText(rollback.Payload.Span);
+        Assert.Contains("ROLLBACK TRANSACTION", text, StringComparison.Ordinal);
+        Assert.Equal(restoresLevel, text.Contains("ISOLATION LEVEL READ COMMITTED", StringComparison.Ordinal));
         await session.SendAsync(
             new TdsTokenBuilder().Done(More, 0).EnvChange(EnvChangeType.RollbackTransaction, [], Bytes(First)).Done(0, 0),
             cancellation
