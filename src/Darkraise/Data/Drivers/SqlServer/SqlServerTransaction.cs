@@ -21,8 +21,7 @@ internal sealed class SqlServerTransaction : DatabaseTransaction
     {
         _connection = connection;
         Descriptor = descriptor;
-        string prefix = levelSet ? ImplicitOff + RestoreLevel : ImplicitOff;
-        _commit = prefix + "COMMIT TRANSACTION";
+        _commit = CommitRequest(levelSet);
         _rollback = RollbackRequest(levelSet);
     }
 
@@ -39,6 +38,9 @@ internal sealed class SqlServerTransaction : DatabaseTransaction
         level is null
             ? "BEGIN TRANSACTION; SET IMPLICIT_TRANSACTIONS ON"
             : $"SET TRANSACTION ISOLATION LEVEL {level}; BEGIN TRANSACTION; SET IMPLICIT_TRANSACTIONS ON";
+
+    internal static string CommitRequest(bool levelSet) =>
+        (levelSet ? ImplicitOff + RestoreLevel : ImplicitOff) + "COMMIT TRANSACTION";
 
     internal static string RollbackRequest(bool levelSet) =>
         (levelSet ? ImplicitOff + RestoreLevel : ImplicitOff) + "IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION";

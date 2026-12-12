@@ -159,7 +159,11 @@ internal sealed class SqlServerConnection : DatabaseConnection
         return new SqlServerCommand(this, sql);
     }
 
-    public override DatabaseBatch CreateBatch() => throw new NotSupportedException();
+    public override DatabaseBatch CreateBatch()
+    {
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+        return new SqlServerBatch(this);
+    }
 
     // Refused before any I/O while a transaction is open, the driver's or a caller's raw BEGIN TRANSACTION (spec §3.4).
     public override async ValueTask<DatabaseTransaction> BeginTransactionAsync(
@@ -192,11 +196,20 @@ internal sealed class SqlServerConnection : DatabaseConnection
             );
         }
 
+        await BeginDriverTransactionAsync(level, cancellationToken).ConfigureAwait(false);
+        var transaction = new SqlServerTransaction(this, _transactionDescriptor, level is not null);
+        _transaction = transaction;
+        return transaction;
+    }
+
+    // The begin request of a driver transaction, an explicit one or the wrap. A begin request that stopped before its last
+    // statement is followed by the rollback request, which undoes what ran.
+    internal async ValueTask BeginDriverTransactionAsync(string? level, CancellationToken cancellationToken)
+    {
         DriverResult result = await RunDriverRequestAsync(SqlServerTransaction.BeginRequest(level), cancellationToken)
             .ConfigureAwait(false);
         if (result.Error is not null || _transactionDescriptor == 0)
         {
-            // The begin request stopped before its last statement: the rollback request undoes what ran.
             await SettleEndAsync(SqlServerTransaction.RollbackRequest(level is not null), cancellationToken, force: true)
                 .ConfigureAwait(false);
             throw result.Error is { } error
@@ -207,10 +220,6 @@ internal sealed class SqlServerConnection : DatabaseConnection
                     outcomeUnknown: false
                 );
         }
-
-        var transaction = new SqlServerTransaction(this, _transactionDescriptor, level is not null);
-        _transaction = transaction;
-        return transaction;
     }
 
     internal bool IsCurrent(SqlServerTransaction transaction) => ReferenceEquals(_transaction, transaction);
@@ -333,6 +342,53 @@ internal sealed class SqlServerConnection : DatabaseConnection
         return reader;
     }
 
+    // Sends a batch as one RPC message of sp_executesql calls and reads its response up to the first result. Outside any
+    // transaction (no driver transaction and the descriptor 0) a batch of two or more statements runs in the wrap: the
+    // begin request first, the commit or rollback request once the reader has read the response to its end.
+    internal async ValueTask<SqlServerRowReader> ExecuteBatchAsync(
+        IReadOnlyList<(string Sql, SqlServerParameterWriter Parameters)> statements,
+        CancellationToken cancellationToken
+    )
+    {
+        if (statements.Count == 0)
+        {
+            throw new InvalidOperationException("The batch holds no statement; add one with Add first.");
+        }
+
+        CheckReady();
+        _transaction?.State.Check();
+        for (int i = 0; i < statements.Count; i++)
+        {
+            RequestWriter.CheckParameters(statements[i].Parameters);
+        }
+
+        BatchWrap? wrap =
+            statements.Count > 1 && _transaction is null && _transactionDescriptor == 0
+                ? await BatchWrap.BeginAsync(this, cancellationToken).ConfigureAwait(false)
+                : null;
+        try
+        {
+            for (int i = 0; i < statements.Count; i++)
+            {
+                DriverLog.Executing(_options, statements[i].Sql, statements[i].Parameters);
+            }
+
+            RequestWriter.WriteRpcBatch(_writer, _transactionDescriptor, Collation, statements);
+            await WriteAsync(_writer.Complete(), cancellationToken).ConfigureAwait(false);
+        }
+        catch when (wrap is not null)
+        {
+            await wrap.AbandonAsync().ConfigureAwait(false);
+            throw;
+        }
+
+        var reader = new SqlServerRowReader(this, _tokens, batch: true, wrap);
+        _reader = reader;
+        _tokens.StartMessage(PacketType.TabularResult);
+        await reader.StartAsync(cancellationToken).ConfigureAwait(false);
+        return reader;
+    }
+
     internal void ReaderEnded(SqlServerRowReader reader)
     {
         if (ReferenceEquals(_reader, reader))
@@ -348,20 +404,23 @@ internal sealed class SqlServerConnection : DatabaseConnection
         _reader = null;
     }
 
+    // The state of the wrap in progress, observed as a driver transaction's is.
+    internal TransactionState? WrapState { get; set; }
+
     // An ENVCHANGE in the response to a caller's request: a commit, rollback or end there was not the driver's, so it
-    // marks the driver transaction lost at the given statement.
+    // marks the driver transaction (an explicit one or the wrap) lost at the given statement.
     internal void ApplyEnvChange(EnvChange change, int statementIndex, ErrorToken? cause)
     {
         KeepEnvChange(change, PacketSize);
         if (
-            _transaction is { } transaction
+            (_transaction?.State ?? WrapState) is { } state
             && change.Type
                 is EnvChangeType.CommitTransaction
                     or EnvChangeType.RollbackTransaction
                     or EnvChangeType.TransactionEnded
         )
         {
-            transaction.State.Observe(change.Type, statementIndex, cause);
+            state.Observe(change.Type, statementIndex, cause);
         }
     }
 

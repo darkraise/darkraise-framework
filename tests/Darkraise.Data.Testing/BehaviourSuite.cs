@@ -564,6 +564,11 @@ public static class BehaviourSuite
         Test(Behaviour.SqlServer.Transactions.Sqlserver_transactions_isolation_levels, "sqlserver"),
         Test(Behaviour.SqlServer.Transactions.Sqlserver_transactions_caller_commit_and_nesting, "sqlserver"),
         Test(Behaviour.SqlServer.Transactions.Sqlserver_transactions_deadlock_and_snapshot_conflict, "sqlserver"),
+        Test(Behaviour.SqlServer.Batches.Sqlserver_batches_duplicate_key, "sqlserver"),
+        Test(Behaviour.SqlServer.Batches.Sqlserver_batches_deadlock_outside_transaction, "sqlserver"),
+        Test(Behaviour.SqlServer.Batches.Sqlserver_batches_results, "sqlserver"),
+        Test(Behaviour.SqlServer.Batches.Sqlserver_batches_reader_disposed_early, "sqlserver"),
+        Test(Behaviour.SqlServer.Batches.Sqlserver_batches_user_options, "sqlserver"),
 #endif
     ];
 

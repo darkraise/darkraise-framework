@@ -21,6 +21,7 @@ internal static class RequestWriter
     public const int AllHeadersLength = 22;
 
     private const byte ExecuteSql = 10;
+    private const byte BatchFlag = 0xFF;
 
     // The most bytes an nvarchar(4000) or a varbinary(8000) holds; longer bytes go as varbinary(max).
     public const ushort MaxInlineBytes = 2 * MaxInlineChars;
@@ -53,20 +54,58 @@ internal static class RequestWriter
         bool resetConnection = false
     )
     {
-        ReadOnlySpan<ParameterSlot> slots = parameters.Slots;
-        if (slots.Length > MaxParameters)
+        CheckParameters(parameters);
+        writer.Begin(PacketType.Rpc, resetConnection);
+        WriteAllHeaders(writer, transactionDescriptor);
+        WriteCall(writer, collation, sql, parameters);
+    }
+
+    // One RPC message of several sp_executesql calls (MS-TDS 2.2.6.6): ALL_HEADERS once, the calls separated by the TDS
+    // 7.2+ batch flag 0xFF (0x80 is the TDS 7.1 value and 0xFE means no-execute). Every call's parameter limit is checked
+    // before anything is written.
+    public static void WriteRpcBatch(
+        TdsPacketWriter writer,
+        long transactionDescriptor,
+        Collation? collation,
+        IReadOnlyList<(string Sql, SqlServerParameterWriter Parameters)> statements,
+        bool resetConnection = false
+    )
+    {
+        for (int i = 0; i < statements.Count; i++)
         {
-            throw new ArgumentException(
-                string.Create(
-                    CultureInfo.InvariantCulture,
-                    $"The command has {slots.Length} parameters; SQL Server's sp_executesql takes at most 2,098."
-                ),
-                nameof(parameters)
-            );
+            CheckParameters(statements[i].Parameters);
         }
 
         writer.Begin(PacketType.Rpc, resetConnection);
         WriteAllHeaders(writer, transactionDescriptor);
+        for (int i = 0; i < statements.Count; i++)
+        {
+            if (i > 0)
+            {
+                writer.WriteByte(BatchFlag);
+            }
+
+            WriteCall(writer, collation, statements[i].Sql, statements[i].Parameters);
+        }
+    }
+
+    public static void CheckParameters(SqlServerParameterWriter parameters)
+    {
+        if (parameters.Count > MaxParameters)
+        {
+            throw new ArgumentException(
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"The command has {parameters.Count} parameters; SQL Server's sp_executesql takes at most 2,098."
+                ),
+                nameof(parameters)
+            );
+        }
+    }
+
+    private static void WriteCall(TdsPacketWriter writer, Collation? collation, string sql, SqlServerParameterWriter parameters)
+    {
+        ReadOnlySpan<ParameterSlot> slots = parameters.Slots;
         Span<byte> procedure = [0xFF, 0xFF, ExecuteSql, 0, 0, 0];
         writer.Write(procedure);
 

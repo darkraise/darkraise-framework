@@ -51,7 +51,9 @@ public static class SqlServerServers
 
     public static async Task<DatabaseConnection> Admin(DatabaseServer server, CancellationToken cancellationToken = default)
     {
+        // The admin login has no user in the test database, which refuses it (4060).
         SqlServerSourceOptions options = Options(server, "admin");
+        options.InitialCatalog = "master";
         options.Pooling = false;
         await using var source = new SqlServerSource(options);
         return await source.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
