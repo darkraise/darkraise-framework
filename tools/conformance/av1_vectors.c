@@ -510,6 +510,16 @@ static void obu_header(void)
     X(lpf_sf, disable_wiener_filter) X(lpf_sf, disable_sgr_filter) X(lpf_sf, disable_wiener_coeff_refine_search)        \
     X(lpf_sf, use_downsampled_wiener_stats)
 
+/* The fields the intra searches read beyond SPEED_FEATURE_FIELDS. */
+#define SPEED_FEATURE_SEARCH_FIELDS(X)                                                                                   \
+    X(tx_sf, tx_type_search.prune_2d_txfm_mode) X(tx_sf, tx_type_search.fast_intra_tx_type_search)                      \
+    X(tx_sf, tx_type_search.use_reduced_intra_txset) X(tx_sf, tx_type_search.use_skip_flag_prediction)                  \
+    X(tx_sf, tx_type_search.ml_tx_split_thresh) X(tx_sf, tx_type_search.skip_tx_search)                                 \
+    X(tx_sf, tx_type_search.prune_tx_type_using_stats) X(tx_sf, tx_type_search.prune_tx_type_est_rd)                    \
+    X(tx_sf, tx_type_search.winner_mode_tx_type_pruning) X(rt_sf, prune_intra_mode_using_best_sad_so_far)               \
+    X(rt_sf, prune_h_pred_using_best_mode_so_far) X(rt_sf, enable_intra_mode_pruning_using_neighbors)                   \
+    X(rt_sf, prune_palette_search_nonrd) X(rt_sf, hybrid_intra_pickmode) X(rt_sf, use_nonrd_pick_mode)
+
 static void speed_features(void)
 {
     static const int sizes[][2] = { { 64, 64 }, { 352, 288 }, { 1280, 720 } };
@@ -533,7 +543,14 @@ static void speed_features(void)
                        cpi->oxcf.tool_cfg.cdef_control);
 #define PRINT_FIELD(group, name) printf(", \"" #group "." #name "\": %d", (int)sf->group.name);
                 SPEED_FEATURE_FIELDS(PRINT_FIELD)
+                SPEED_FEATURE_SEARCH_FIELDS(PRINT_FIELD)
 #undef PRINT_FIELD
+                printf(", \"intra_y_mode_mask\": [%d, %d, %d, %d, %d], \"intra_uv_mode_mask\": [%d, %d, %d, %d, %d]",
+                       sf->intra_sf.intra_y_mode_mask[0], sf->intra_sf.intra_y_mode_mask[1],
+                       sf->intra_sf.intra_y_mode_mask[2], sf->intra_sf.intra_y_mode_mask[3],
+                       sf->intra_sf.intra_y_mode_mask[4], sf->intra_sf.intra_uv_mode_mask[0],
+                       sf->intra_sf.intra_uv_mode_mask[1], sf->intra_sf.intra_uv_mode_mask[2],
+                       sf->intra_sf.intra_uv_mode_mask[3], sf->intra_sf.intra_uv_mode_mask[4]);
                 printf("}}");
                 aom_codec_destroy(&codec);
             }
