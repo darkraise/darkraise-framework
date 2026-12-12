@@ -77,6 +77,8 @@ internal sealed class VorbisStream : AudioStream
         _skipBefore = start;
     }
 
+    /// <summary>Opens the Vorbis stream of an Ogg file: reads its three header packets from <paramref name="pages"/>, finds
+    /// its length from the last page with a granule position, and refuses one over <see cref="AudioLimits.MaxFrames"/>.</summary>
     public static VorbisStream Open(
         IByteSource source,
         List<OggPage> pages,
