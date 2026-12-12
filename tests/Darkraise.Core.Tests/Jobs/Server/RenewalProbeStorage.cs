@@ -4,7 +4,8 @@ using Darkraise.Jobs.Storage;
 namespace Darkraise.Tests.Jobs.Server;
 
 // Forwards every member, the claim methods included, and signals when a renewal or an update has returned.
-// Calls counts every forwarded call; OnGet runs before each GetJobAsync reaches the inner store.
+// Calls counts every forwarded call; OnGet runs before each GetJobAsync reaches the inner store, and OnFetch runs
+// synchronously on the calling thread before each FetchNextJobAsync is forwarded.
 internal sealed class RenewalProbeStorage(IJobStorage inner) : IJobStorage
 {
     private readonly object _gate = new();
@@ -18,6 +19,8 @@ internal sealed class RenewalProbeStorage(IJobStorage inner) : IJobStorage
     public Func<JobRecord, DateTime, CancellationToken, Task<bool>>? OnRenew { get; set; }
 
     public Func<string, Task>? OnGet { get; set; }
+
+    public Action? OnFetch { get; set; }
 
     public Task RenewalCompleted(int count)
     {
@@ -119,8 +122,11 @@ internal sealed class RenewalProbeStorage(IJobStorage inner) : IJobStorage
         CancellationToken cancellationToken = default
     ) => Count(inner.GetJobsByStateAsync(state, skip, take, cancellationToken));
 
-    public Task<JobRecord?> FetchNextJobAsync(string serverName, CancellationToken cancellationToken = default) =>
-        Count(inner.FetchNextJobAsync(serverName, cancellationToken));
+    public Task<JobRecord?> FetchNextJobAsync(string serverName, CancellationToken cancellationToken = default)
+    {
+        OnFetch?.Invoke();
+        return Count(inner.FetchNextJobAsync(serverName, cancellationToken));
+    }
 
     public Task<IReadOnlyList<JobRecord>> GetDueScheduledJobsAsync(DateTime now, CancellationToken cancellationToken = default) =>
         Count(inner.GetDueScheduledJobsAsync(now, cancellationToken));

@@ -232,6 +232,32 @@ public sealed class JobServerShutdownTests : IDisposable
         Assert.Equal(JobState.Succeeded, await StateAsync(id));
     }
 
+    [Fact]
+    public async Task Start_returns_while_a_fetch_blocks_and_a_stop_completes_after_it()
+    {
+        using var gate = new ManualResetEventSlim();
+        _probe.OnFetch = () => gate.Wait();
+        var server = Server();
+        var start = Task.Run(() => server.StartAsync());
+        try
+        {
+            await start.WaitAsync(Bound);
+
+            var stop = await Task.Run<Task>(() => server.StopAsync()).WaitAsync(Bound);
+            Assert.False(stop.IsCompleted);
+            gate.Set();
+            await stop.WaitAsync(Bound);
+            Assert.False(server.IsRunning);
+        }
+        finally
+        {
+            _probe.OnFetch = null;
+            gate.Set();
+            await start.WaitAsync(Bound);
+            await server.StopAsync().WaitAsync(Bound);
+        }
+    }
+
     private const string StartRefused =
         "The job server is stopping or its start token was cancelled; await StopAsync before starting it again.";
 
