@@ -1,13 +1,36 @@
 using System.Text.Json;
+using Darkraise.Imaging.Codecs.Avif.Av1;
+using Darkraise.Imaging.Codecs.Avif.Av1.Bitstream;
 using Darkraise.Imaging.Codecs.Avif.Av1.Rd;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Codecs.Avif;
 
-// speed-features.json: libaom's all-intra speed features at speeds 6 and 9 for three frame sizes and two cq values.
+// speed-features.json: libaom's all-intra speed features at speeds 6 and 9 for three frame sizes and two cq values;
+// partition.json: libaom's block sizes and luma modes per 8x8, frame size and decoded SSE for 128x128 4:2:0 frames
+// coded at speeds 6 and 9 with the in-loop filters off.
 public sealed class PartitionSearchTests
 {
+    private const int Frame = 128;
+
     public static TheoryData<int> SpeedFeatureCases => Av1Vectors.Indexes("speed-features");
+
+    // The speed 9 cases of partition.json (speed 6's partition search is not ported yet).
+    public static TheoryData<int> PartitionCases
+    {
+        get
+        {
+            var data = new TheoryData<int>();
+            IReadOnlyList<JsonElement> cases = Av1Vectors.Load("partition");
+            for (int i = 0; i < cases.Count; i++)
+            {
+                if (cases[i].GetProperty("in").GetProperty("speed").GetInt32() == 9)
+                    data.Add(i);
+            }
+
+            return data;
+        }
+    }
 
     // Each field SpeedFeatures declares, by the kernel's "<group>.<field>" name.
     private static readonly (string Name, Func<SpeedFeatures, int> Read)[] Fields =
@@ -96,6 +119,121 @@ public sealed class PartitionSearchTests
         Assert.Equal(Masks(output, "intra_y_mode_mask"), features.IntraYModeMask);
         Assert.Equal(Masks(output, "intra_uv_mode_mask"), features.IntraUvModeMask);
     }
+
+    [Theory]
+    [MemberData(nameof(PartitionCases))]
+    public void Partitions_close_to_libaom(int index)
+    {
+        JsonElement vector = Av1Vectors.Load("partition")[index];
+        JsonElement input = vector.GetProperty("in");
+        JsonElement output = vector.GetProperty("out");
+        var picture = new Av1Picture(
+            Plane(input, "y", Frame),
+            Plane(input, "u", Frame / 2),
+            Plane(input, "v", Frame / 2),
+            Av1ChromaLayout.Y420
+        );
+        var settings = new Av1EncodeSettings
+        {
+            BaseQIndex = output.GetProperty("base_qindex").GetInt32(),
+            Speed = input.GetProperty("speed").GetInt32(),
+        };
+
+        var sizes = new int[256];
+        var modes = new int[256];
+        Av1FrameEncoder.BlockHook = (r, c, mi) =>
+        {
+            for (int y = r; y < r + BlockSizes.MiHeight(mi.Size); y += 2)
+            {
+                for (int x = c; x < c + BlockSizes.MiWidth(mi.Size); x += 2)
+                {
+                    sizes[(y / 2) * 16 + x / 2] = (int)mi.Size;
+                    modes[(y / 2) * 16 + x / 2] = (int)mi.YMode;
+                }
+            }
+        };
+        Av1EncodedFrame encoded;
+        try
+        {
+            encoded = Av1FrameEncoder.Encode(picture, settings, CancellationToken.None);
+        }
+        finally
+        {
+            Av1FrameEncoder.BlockHook = null;
+        }
+
+        int[] expectedSizes = Ints(output, "bsize");
+        int[] expectedModes = Ints(output, "y_mode");
+        int same = Enumerable.Range(0, 256).Count(i => sizes[i] == expectedSizes[i] && modes[i] == expectedModes[i]);
+        long[] sse =
+        [
+            Sse(picture.Y, encoded.Reconstruction.Y),
+            Sse(picture.U!, encoded.Reconstruction.U!),
+            Sse(picture.V!, encoded.Reconstruction.V!),
+        ];
+        long expectedSse = output.GetProperty("sse").EnumerateArray().Sum(e => e.GetInt64());
+        int expectedBytes = output.GetProperty("frame_bytes").GetInt32();
+        string report =
+            $"bytes {encoded.FrameObus.Length} vs {expectedBytes}, sse {sse.Sum()} vs {expectedSse}, {same}/256 blocks";
+        Assert.True(same >= 256 * 9 / 10, report);
+        Assert.True(Math.Abs(encoded.FrameObus.Length - expectedBytes) <= expectedBytes / 100.0, report);
+        Assert.True(Math.Abs(sse.Sum() - expectedSse) <= expectedSse / 100.0, report);
+    }
+
+    // A10: a token cancelled once superblock 3 is coded stops a 512x512 encode before superblock 5 begins.
+    [Fact]
+    public void Cancels_per_superblock()
+    {
+        Av1Plane Noise(int side, int salt)
+        {
+            var plane = new Av1Plane(side, side, 8);
+            for (int i = 0; i < plane.Samples.Length; i++)
+                plane.Samples[i] = (ushort)(((uint)(i * 2654435761u) ^ (uint)(salt * 40503)) >> 24);
+            return plane;
+        }
+
+        var picture = new Av1Picture(Noise(512, 0), Noise(256, 1), Noise(256, 2), Av1ChromaLayout.Y420);
+        using var cancellation = new CancellationTokenSource();
+        int last = -1;
+        Av1FrameEncoder.SuperblockHook = index =>
+        {
+            last = index;
+            if (index == 4)
+                cancellation.Cancel();
+        };
+        try
+        {
+            Assert.ThrowsAny<OperationCanceledException>(() =>
+                Av1FrameEncoder.Encode(picture, new Av1EncodeSettings { BaseQIndex = 96, Speed = 9 }, cancellation.Token)
+            );
+        }
+        finally
+        {
+            Av1FrameEncoder.SuperblockHook = null;
+        }
+
+        Assert.Equal(4, last);
+    }
+
+    private static Av1Plane Plane(JsonElement input, string name, int side)
+    {
+        var plane = new Av1Plane(side, side, 8);
+        byte[] bytes = Convert.FromHexString(input.GetProperty(name).GetString()!);
+        for (int i = 0; i < bytes.Length; i++)
+            plane.Samples[i] = bytes[i];
+        return plane;
+    }
+
+    private static long Sse(Av1Plane a, Av1Plane b)
+    {
+        long sum = 0;
+        for (int i = 0; i < a.Samples.Length; i++)
+            sum += (long)(a.Samples[i] - b.Samples[i]) * (a.Samples[i] - b.Samples[i]);
+        return sum;
+    }
+
+    private static int[] Ints(JsonElement output, string name) =>
+        [.. output.GetProperty(name).EnumerateArray().Select(e => e.GetInt32())];
 
     private static int B(bool value) => value ? 1 : 0;
 

@@ -10,6 +10,7 @@ using Darkraise.Imaging.Codecs.Avif.Av1.Entropy;
 using Darkraise.Imaging.Codecs.Avif.Av1.Intra;
 using Darkraise.Imaging.Codecs.Avif.Av1.Quant;
 using Darkraise.Imaging.Codecs.Avif.Av1.Rd;
+using Darkraise.Imaging.Codecs.Avif.Av1.Search;
 using Darkraise.Imaging.Codecs.Avif.Av1.Transform;
 using Darkraise.Imaging.Primitives;
 using Darkraise.IO;
@@ -19,9 +20,11 @@ namespace Darkraise.Imaging.Codecs.Avif.Av1;
 // One coded frame: the sequence header OBU, the frame's OBUs and the picture a decoder reconstructs from them.
 internal sealed record Av1EncodedFrame(byte[] SequenceHeaderObu, byte[] FrameObus, Av1Picture Reconstruction);
 
-// The AV1 key-frame encoder. Every superblock partitions down to 8x8 blocks (or the block of a test seam) whose mode
-// info ModeInfoWriter codes: DC_PRED and UV_DC_PRED at the largest transform, unless a test seam forces or draws other
-// modes, CfL alphas, transform depths, luma transform types or skip. Each plane block is predicted and coded one
+// The AV1 key-frame encoder. At speed 9, with no test seam set, each superblock takes the partition of
+// av1_choose_var_based_partitioning and each block the luma mode of av1_nonrd_pick_intra_mode; otherwise every
+// superblock partitions down to 8x8 blocks (or the block of a test seam) coded DC_PRED and UV_DC_PRED at the largest
+// transform, unless a test seam forces or draws other modes, CfL alphas, transform depths, luma transform types or
+// skip. ModeInfoWriter codes the mode info. Each plane block is predicted and coded one
 // transform block at a time in raster order through the ported intra predictors and CfL, quantised by quantize_b at
 // the base qindex, with no loop filter, at 8, 10 or 12 bits; base qindex 0 codes a lossless frame, whose blocks take
 // 4x4 Walsh-Hadamard transforms. The reconstruction is the decoder's (dequantise, inverse transform, add, clip).
@@ -43,15 +46,32 @@ internal sealed class Av1FrameEncoder
     private readonly byte[][] _aboveEntropy;
     private readonly byte[][] _leftEntropy;
     private readonly FrameContext _fc;
-    private readonly ModeCosts _modeCosts;
-    private readonly CoefficientCosts _coefficientCosts;
+    private ModeCosts _modeCosts;
+    private CoefficientCosts _coefficientCosts;
     private readonly int _rdMult;
+    private readonly int _frameArea;
     private readonly RangeEncoder _writer = new();
     private readonly ModeInfoWriter _modeInfo;
     private readonly ChromaFromLuma? _cfl;
     private readonly BlockSize _target;
     private readonly int _targetDepth;
     private readonly TxType? _forcedTxType;
+
+    // The search mode (speed 9 with no test seam): its speed features, the variance partition's block sizes by 4x4
+    // unit (0 where none was chosen, else the size plus 1), and each block's transform blocks held until its skip flag is known.
+    private readonly SpeedFeatures? _features;
+    private readonly byte[]? _partitionGrid;
+    private readonly int[] _pendingCoefficients = new int[3 * 64 * 64];
+    private readonly List<PendingTransform> _pending = [];
+    private int _pendingUsed;
+
+    // Test hooks: told the index of each superblock before it is coded (Cancels_per_superblock), and each block's
+    // position in 4x4 units and mode info as it is written.
+    [ThreadStatic]
+    internal static Action<int>? SuperblockHook;
+
+    [ThreadStatic]
+    internal static Action<int, int, BlockModeInfo>? BlockHook;
 
     private Av1FrameEncoder(Av1Picture source, Av1EncodeSettings settings, CancellationToken cancellationToken)
     {
@@ -66,10 +86,16 @@ internal sealed class Av1FrameEncoder
         _fc = DefaultCdfs.Create(settings.BaseQIndex);
         _modeCosts = CostTables.FillModeRates(_fc);
         _coefficientCosts = CostTables.FillCoeffCosts(_fc);
+        _frameArea = source.Y.Width * source.Y.Height;
         _rdMult = Av1Math.RdMult(Quantizer.DcStep(settings.BaseQIndex, settings.BitDepth), settings.BitDepth);
         _modeInfo = new ModeInfoWriter(_writer, _fc, _miRows, _miCols, source.Layout, _lossless, cdefBits: 0);
         _cfl = _planes > 1 ? new ChromaFromLuma(_subX, _subY) : null;
         (_target, _targetDepth, _forcedTxType) = Target(settings);
+        if (Searches(settings))
+        {
+            _features = SpeedFeatures.ForAllIntra(settings.Speed, source.Y.Width, source.Y.Height);
+            _partitionGrid = AllocationHook.Allocate<byte>((long)_miRows * _miCols);
+        }
 
         Av1Plane?[] planes = [source.Y, source.U, source.V];
         _source = new Av1Plane[_planes];
@@ -113,6 +139,18 @@ internal sealed class Av1FrameEncoder
             return (block, depth, settings.ForcedTxType);
         return (BlockSize.Block8x8, 0, settings.ForcedTxType);
     }
+
+    // Whether the frame is coded through the search: speed 9 with no test seam set (speed 6's partition search is
+    // not ported yet).
+    private static bool Searches(Av1EncodeSettings settings) =>
+        settings.Speed == 9
+        && settings.ForcedTransform is null
+        && settings.ForcedBlock is null
+        && settings.ForcedTxType is null
+        && settings.ForcedSkip is null
+        && settings.ForcedMode is null
+        && settings.ForcedUvMode is null
+        && settings.MixedModeInfo is null;
 
     private static void Check(Av1Picture source, Av1EncodeSettings settings)
     {
@@ -267,6 +305,7 @@ internal sealed class Av1FrameEncoder
 
     private byte[] EncodeTile()
     {
+        int superblock = 0;
         for (int sbRow = 0; sbRow < _miRows; sbRow += SuperblockMi)
         {
             _modeInfo.StartSuperblockRow();
@@ -274,7 +313,33 @@ internal sealed class Av1FrameEncoder
                 Array.Clear(left);
             for (int sbCol = 0; sbCol < _miCols; sbCol += SuperblockMi)
             {
+                SuperblockHook?.Invoke(superblock++);
                 _cancellationToken.ThrowIfCancellationRequested();
+                if (_features is not null)
+                {
+                    // av1_set_cost_upd_freq: the costs follow the adapted CDFs, refilled before each superblock or
+                    // before each superblock row.
+                    if (_features.CostUpdatePerSuperblock || sbCol == 0)
+                    {
+                        _modeCosts = CostTables.FillModeRates(_fc);
+                        _coefficientCosts = CostTables.FillCoeffCosts(_fc);
+                    }
+
+                    VariancePartition.Choose(
+                        _source[0].Samples,
+                        _source[0].Width,
+                        sbRow,
+                        sbCol,
+                        _miRows,
+                        _miCols,
+                        _frameArea,
+                        _settings.BaseQIndex,
+                        _settings.BitDepth,
+                        _features,
+                        _partitionGrid!
+                    );
+                }
+
                 Partition(sbRow, sbCol, BlockSize.Block64x64);
             }
         }
@@ -292,7 +357,10 @@ internal sealed class Av1FrameEncoder
         int half = n4 / 2;
         int quarter = n4 / 4;
         bool complete = r + half < _miRows && c + half < _miCols;
-        PartitionType partition = complete ? Toward(size, _target) : PartitionType.Split;
+        PartitionType partition =
+            !complete ? PartitionType.Split
+            : _partitionGrid is null ? Toward(size, _target)
+            : GridPartition(r, c, size);
         _modeInfo.WritePartition(r, c, size, partition);
         BlockSize subsize = ModeInfoWriter.Subsize(size, partition);
         switch (partition)
@@ -331,6 +399,25 @@ internal sealed class Av1FrameEncoder
         _modeInfo.UpdatePartitionContext(r, c, size, partition);
     }
 
+    // get_partition over the variance partition's grid, limited to NONE, HORZ, VERT and SPLIT. A block that would
+    // reach past the coded area splits instead (8x8 blocks never do), so no transform block lies outside the planes:
+    // libaom keeps such a block where half of it fits.
+    private PartitionType GridPartition(int r, int c, BlockSize size)
+    {
+        int n4 = BlockSizes.MiWidth(size);
+        if (r + n4 > _miRows || c + n4 > _miCols)
+            return PartitionType.Split;
+        int chosen = _partitionGrid![r * _miCols + c];
+        var subsize = (BlockSize)(chosen - 1);
+        if (chosen == 0 || subsize == size || BlockSizes.Width(subsize) > BlockSizes.Width(size))
+            return PartitionType.None;
+        bool vertical = BlockSizes.Width(subsize) < BlockSizes.Width(size);
+        bool horizontal = BlockSizes.Height(subsize) < BlockSizes.Height(size);
+        if (vertical && horizontal)
+            return PartitionType.Split;
+        return vertical ? PartitionType.Vert : PartitionType.Horz;
+    }
+
     // The partition of a square block that reaches target: NONE at it, HORZ, VERT, HORZ_4 or VERT_4 where it is a
     // half or quarter of the block, SPLIT otherwise.
     private static PartitionType Toward(BlockSize size, BlockSize target)
@@ -354,8 +441,12 @@ internal sealed class Av1FrameEncoder
     // reconstruction is the prediction. The luma reconstruction is stored for CfL after each luma transform block.
     private void EncodeBlock(int r, int c, BlockSize size, PartitionType partition)
     {
-        BlockModeInfo mi = ModeInfo(r, c, size);
-        _modeInfo.WriteBlock(r, c, mi);
+        BlockModeInfo mi = _features is null ? ModeInfo(r, c, size) : Search(r, c, size, partition);
+        if (_features is null)
+        {
+            _modeInfo.WriteBlock(r, c, mi);
+            BlockHook?.Invoke(r, c, mi);
+        }
         bool chroma = _planes > 1 && ModeInfoWriter.IsChromaReference(r, c, size, _subX, _subY);
         bool cfl = chroma && mi.UvMode == UvPredictionMode.Cfl;
         int planes = chroma ? _planes : 1;
@@ -404,7 +495,71 @@ internal sealed class Av1FrameEncoder
                 }
             }
         }
+
+        if (_features is not null)
+        {
+            // encode_block_intra clears skip_txfm at the first transform block with coefficients.
+            mi.Skip = _pending.TrueForAll(t => t.Eob == 0);
+            _modeInfo.WriteBlock(r, c, mi);
+            BlockHook?.Invoke(r, c, mi);
+        }
+
+        // A skipped block codes no coefficients: its transform blocks all quantised to zero.
+        foreach (PendingTransform t in mi.Skip ? [] : _pending)
+        {
+            EntropyContexts contexts = t.Contexts;
+            ReadOnlySpan<int> qcoeffs = _pendingCoefficients.AsSpan(t.Offset, TxSizes.CodedArea(t.TxSize));
+            CoefficientWriter.Write(_writer, _fc, t.TxSize, t.TxType, qcoeffs, t.Eob, ref contexts);
+        }
+
+        _pending.Clear();
+        _pendingUsed = 0;
     }
+
+    // av1_nonrd_pick_intra_mode for the block at (r, c): its luma mode at the largest transform, UV_DC_PRED. The
+    // search predicts over the block's reconstruction, which the block's own coding then rewrites.
+    private BlockModeInfo Search(int r, int c, BlockSize size, PartitionType partition)
+    {
+        (PredictionMode above, PredictionMode left, int skipContext) = _modeInfo.Neighbours(r, c);
+        IntraBlock block = Geometry(0, r, c, size, partition, _modeInfo.EdgeFilterType(r, c, size, 0));
+        Av1Plane source = _source[0];
+        int stride = source.Width;
+        uint variance = IntraModeSearch.SourceVariance(
+            source.Samples.AsSpan(r * 4 * stride + c * 4),
+            stride,
+            BlockSizes.Width(size),
+            BlockSizes.Height(size),
+            _settings.BitDepth
+        );
+        var inputs = new IntraSearchInputs(
+            _settings.BitDepth,
+            _quantizer,
+            _rdMult,
+            _modeCosts,
+            above,
+            left,
+            skipContext,
+            variance,
+            _features!
+        );
+        IntraSearchResult result = IntraModeSearch.PickLumaNonRd(
+            block,
+            source.Samples,
+            _reconstruction[0].Samples,
+            stride,
+            inputs
+        );
+        return new BlockModeInfo
+        {
+            Size = size,
+            YMode = result.Mode,
+            UvMode = UvPredictionMode.Dc,
+            TxSize = result.TxSize,
+        };
+    }
+
+    // One transform block's coefficients, held until its block's mode info is written.
+    private readonly record struct PendingTransform(TxSize TxSize, TxType TxType, int Offset, int Eob, EntropyContexts Contexts);
 
     // The block's mode info: DC_PRED, UV_DC_PRED, no skip and the target's transform depth, with the test seams
     // applied, or the draws of MixedModeInfo.
@@ -612,7 +767,7 @@ internal sealed class Av1FrameEncoder
             _coefficientCosts.For(txSize, plane > 0 ? 1 : 0),
             skipContext,
             dcSignContext,
-            Trellis.RdMult(_rdMult, 0, plane, _settings.BitDepth, chromaTrellisRdMult: false),
+            Trellis.RdMult(_rdMult, 0, plane, _settings.BitDepth, _features?.UseChromaTrellisRdMult ?? false),
             IntraEncode.TxTypeCost(
                 _modeCosts,
                 plane,
@@ -629,9 +784,12 @@ internal sealed class Av1FrameEncoder
             IntraDirection = (int)(filter is FilterIntraMode filterMode ? FilterIntra.Direction(filterMode) : mode),
             BaseQIndex = _settings.BaseQIndex,
         };
-        CoefficientWriter.Write(_writer, _fc, txSize, txType, qcoeffs, eob, ref contexts);
+        contexts.Context = CoefficientWriter.EntropyContextByte(qcoeffs, TxSizes.Scan(txSize, txType), eob);
         above.Fill(contexts.Context);
         left.Fill(contexts.Context);
+        qcoeffs.CopyTo(_pendingCoefficients.AsSpan(_pendingUsed, area));
+        _pending.Add(new PendingTransform(txSize, txType, _pendingUsed, eob, contexts));
+        _pendingUsed += area;
 
         if (eob == 0)
             return;

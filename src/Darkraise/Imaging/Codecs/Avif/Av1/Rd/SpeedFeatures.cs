@@ -205,6 +205,20 @@ internal sealed class SpeedFeatures
     // part_sf.split_partition_penalty_level.
     internal int SplitPartitionPenaltyLevel { get; init; }
 
+    // rt_sf.var_part_split_threshold_shift.
+    internal int VarPartSplitThresholdShift { get; init; } = 7;
+
+    // rt_sf.force_large_partition_blocks_intra.
+    internal bool ForceLargePartitionBlocksIntra { get; init; }
+
+    // rt_sf.vbp_prune_16x16_split_using_min_max_sub_blk_var.
+    internal bool VbpPrune16x16SplitUsingMinMaxSubBlkVar { get; init; }
+
+    // inter_sf.coeff_cost_upd_level and mode_cost_upd_level (both equal at the all-intra speeds): whether the
+    // coefficient and mode costs are refilled from the adapted CDFs before every superblock rather than before every
+    // superblock row.
+    internal bool CostUpdatePerSuperblock { get; init; } = true;
+
     // set_allintra_speed_features_framesize_independent's and _framesize_dependent's search fields for speed 6 or 9
     // (the encoder codes no other speed) and a frame of width x height: the all-intra base, then each level's changes
     // up to the speed.
@@ -277,6 +291,10 @@ internal sealed class SpeedFeatures
             PruneHPredUsingBestModeSoFar = speed >= 9,
             EnableIntraModePruningUsingNeighbors = speed >= 9,
             PruneIntraModeUsingBestSadSoFar = speed >= 9,
+            VarPartSplitThresholdShift = 7,
+            ForceLargePartitionBlocksIntra = speed >= 8 && is720pOrLarger,
+            VbpPrune16x16SplitUsingMinMaxSubBlkVar = speed >= 9,
+            CostUpdatePerSuperblock = speed < 9,
         };
     }
 }

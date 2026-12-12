@@ -38,6 +38,7 @@ public static class AvifRoundTrip
     /// "Cfl:&lt;alpha U&gt;:&lt;alpha V&gt;" (Cfl:-3:5), or null.
     /// </param>
     /// <param name="mixed">A seed from which every block draws its mode info, or null.</param>
+    /// <param name="speed">The encoder speed, 6 or 9.</param>
     public static AvifRoundTripOutput Encode(
         int width,
         int height,
@@ -51,7 +52,8 @@ public static class AvifRoundTrip
         string? txType = null,
         bool? skip = null,
         string? uvMode = null,
-        int? mixed = null
+        int? mixed = null,
+        int speed = 6
     )
     {
         ArgumentNullException.ThrowIfNull(sample);
@@ -105,6 +107,7 @@ public static class AvifRoundTrip
             ForcedSkip = skip,
             ForcedUvMode = uvMode is null ? null : ParseUvMode(uvMode),
             MixedModeInfo = mixed,
+            Speed = speed,
         };
         AvifEncodeResult result = AvifCodec.EncodeForTest(picture, settings, CancellationToken.None);
 
