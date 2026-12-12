@@ -1,4 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
+using System.Text;
 using Darkraise.Data.Drivers.SqlServer.Protocol;
 
 namespace Darkraise.Data.Drivers.SqlServer;
@@ -52,6 +54,8 @@ internal readonly record struct ParameterSlot(ParameterType Type, bool IsNull)
 [Experimental("DRDATA001")]
 internal sealed class SqlServerParameterWriter : ParameterWriter
 {
+    private const int MaxLoggedTextChars = 256;
+
     private ParameterSlot[] _slots = [];
     private int _count;
 
@@ -166,6 +170,69 @@ internal sealed class SqlServerParameterWriter : ParameterWriter
         throw new NotSupportedException(
             "SQL Server has no array type, and the SQL Server driver does not send table-valued parameters, the type an array would need."
         );
+
+    // "@p0 int, @p1 nvarchar(4000)": the declared types, and each value only when values is set (Log Parameters).
+    internal void AppendForLog(StringBuilder line, bool values)
+    {
+        CultureInfo invariant = CultureInfo.InvariantCulture;
+        for (int i = 0; i < _count; i++)
+        {
+            ParameterSlot slot = _slots[i];
+            line.Append(invariant, $"{(i == 0 ? "" : ", ")}@p{i} {RequestWriter.TypeName(slot)}");
+            if (!values)
+            {
+                continue;
+            }
+
+            line.Append('=');
+            if (slot.IsNull)
+            {
+                line.Append("NULL");
+                continue;
+            }
+
+            switch (slot.Type)
+            {
+                case ParameterType.Bit:
+                    line.Append(slot.Integer != 0 ? "1" : "0");
+                    break;
+                case ParameterType.SmallInt or ParameterType.Int or ParameterType.BigInt:
+                    line.Append(invariant, $"{slot.Integer}");
+                    break;
+                case ParameterType.Real or ParameterType.Float:
+                    line.Append(invariant, $"{slot.Real}");
+                    break;
+                case ParameterType.Decimal:
+                    line.Append(invariant, $"{slot.Decimal}");
+                    break;
+                case ParameterType.NVarChar or ParameterType.NVarCharMax:
+                    LogText.AppendQuoted(line, slot.Text!, MaxLoggedTextChars);
+                    break;
+                case ParameterType.UniqueIdentifier:
+                    line.Append(invariant, $"{slot.Guid}");
+                    break;
+                case ParameterType.Date:
+                    line.Append(invariant, $"{DateOnly.FromDayNumber((int)slot.Integer):yyyy-MM-dd}");
+                    break;
+                case ParameterType.Time:
+                    line.Append(invariant, $"{new TimeSpan(slot.Integer)}");
+                    break;
+                case ParameterType.DateTime2:
+                    line.Append(invariant, $"{new DateTime(slot.Integer):yyyy-MM-dd HH:mm:ss.fffffff}");
+                    break;
+                case ParameterType.DateTimeOffset:
+                    var offset = TimeSpan.FromMinutes(slot.OffsetMinutes);
+                    line.Append(
+                        invariant,
+                        $"{new DateTimeOffset(slot.Integer + offset.Ticks, offset):yyyy-MM-dd HH:mm:ss.fffffff zzz}"
+                    );
+                    break;
+                default:
+                    line.Append(invariant, $"({slot.Bytes!.Length} bytes)");
+                    break;
+            }
+        }
+    }
 
     private void Append(in ParameterSlot slot)
     {

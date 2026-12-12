@@ -118,7 +118,7 @@ internal static class RequestWriter
         writer.Write(headers);
     }
 
-    private static string TypeName(in ParameterSlot slot) =>
+    internal static string TypeName(in ParameterSlot slot) =>
         slot.Type switch
         {
             ParameterType.Bit => "bit",

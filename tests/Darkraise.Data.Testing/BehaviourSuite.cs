@@ -560,6 +560,7 @@ public static class BehaviourSuite
         Test(Behaviour.SqlServer.Values.Sqlserver_values_rejections, "sqlserver"),
         Test(Behaviour.SqlServer.Values.Sqlserver_values_large_and_collated, "sqlserver"),
         Test(Behaviour.SqlServer.Values.Sqlserver_values_unsupported_types_skipped, "sqlserver"),
+        Test(Behaviour.SqlServer.Errors.Sqlserver_errors_duplicate_key, "sqlserver"),
 #endif
     ];
 
