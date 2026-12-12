@@ -4,8 +4,9 @@ using Darkraise.Jobs.Storage;
 namespace Darkraise.Tests.Jobs.Server;
 
 // Forwards every member, the claim methods included, and signals when a renewal or an update has returned.
-// Calls counts every forwarded call; OnGet runs before each GetJobAsync reaches the inner store, and OnFetch runs
-// synchronously on the calling thread before each FetchNextJobAsync is forwarded.
+// Calls counts every forwarded call; OnGet runs before each GetJobAsync reaches the inner store, and OnFetch,
+// OnScheduledFetch and OnRecurringRead run synchronously on the calling thread before each FetchNextJobAsync,
+// FetchAndEnqueueDueScheduledJobsAsync and GetAllRecurringJobsAsync is forwarded.
 internal sealed class RenewalProbeStorage(IJobStorage inner) : IJobStorage
 {
     private readonly object _gate = new();
@@ -21,6 +22,10 @@ internal sealed class RenewalProbeStorage(IJobStorage inner) : IJobStorage
     public Func<string, Task>? OnGet { get; set; }
 
     public Action? OnFetch { get; set; }
+
+    public Action? OnScheduledFetch { get; set; }
+
+    public Action? OnRecurringRead { get; set; }
 
     public Task RenewalCompleted(int count)
     {
@@ -134,7 +139,11 @@ internal sealed class RenewalProbeStorage(IJobStorage inner) : IJobStorage
     public Task<IReadOnlyList<JobRecord>> FetchAndEnqueueDueScheduledJobsAsync(
         DateTime now,
         CancellationToken cancellationToken = default
-    ) => Count(inner.FetchAndEnqueueDueScheduledJobsAsync(now, cancellationToken));
+    )
+    {
+        OnScheduledFetch?.Invoke();
+        return Count(inner.FetchAndEnqueueDueScheduledJobsAsync(now, cancellationToken));
+    }
 
     public Task<IReadOnlyList<JobRecord>> GetJobsReadyForRetryAsync(
         DateTime now,
@@ -155,8 +164,11 @@ internal sealed class RenewalProbeStorage(IJobStorage inner) : IJobStorage
     public Task<RecurringJobRecord?> GetRecurringJobAsync(string recurringJobId, CancellationToken cancellationToken = default) =>
         Count(inner.GetRecurringJobAsync(recurringJobId, cancellationToken));
 
-    public Task<IReadOnlyList<RecurringJobRecord>> GetAllRecurringJobsAsync(CancellationToken cancellationToken = default) =>
-        Count(inner.GetAllRecurringJobsAsync(cancellationToken));
+    public Task<IReadOnlyList<RecurringJobRecord>> GetAllRecurringJobsAsync(CancellationToken cancellationToken = default)
+    {
+        OnRecurringRead?.Invoke();
+        return Count(inner.GetAllRecurringJobsAsync(cancellationToken));
+    }
 
     public Task DeleteRecurringJobAsync(string recurringJobId, CancellationToken cancellationToken = default) =>
         Count(inner.DeleteRecurringJobAsync(recurringJobId, cancellationToken));
