@@ -59,7 +59,20 @@ internal static class GltfJson
             return null;
         if (value.ValueKind != JsonValueKind.String)
             throw Malformed($"'{name}' is not a string.");
-        return value.GetString();
+        return StringValue(value, name);
+    }
+
+    /// <summary>The text of a string value; an escape that is no Unicode text (a lone surrogate) is refused.</summary>
+    public static string StringValue(JsonElement value, string name)
+    {
+        try
+        {
+            return value.GetString()!;
+        }
+        catch (InvalidOperationException)
+        {
+            throw Malformed($"'{name}' is not valid Unicode text.");
+        }
     }
 
     public static bool Bool(JsonElement owner, string name, bool fallback)

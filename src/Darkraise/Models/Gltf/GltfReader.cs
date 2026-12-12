@@ -141,7 +141,7 @@ public sealed class GltfReader : IModelReader
             {
                 string name =
                     required.ValueKind == JsonValueKind.String
-                        ? required.GetString()!
+                        ? StringValue(required, "extensionsRequired")
                         : throw Malformed("extensionsRequired holds a non-string.");
                 if (!SupportedExtensions.Contains(name, StringComparer.Ordinal))
                     throw new UnsupportedModelExtensionException(name);
@@ -151,7 +151,7 @@ public sealed class GltfReader : IModelReader
             {
                 string name =
                     used.ValueKind == JsonValueKind.String
-                        ? used.GetString()!
+                        ? StringValue(used, "extensionsUsed")
                         : throw Malformed("extensionsUsed holds a non-string.");
                 if (!SupportedExtensions.Contains(name, StringComparer.Ordinal))
                     Note(
