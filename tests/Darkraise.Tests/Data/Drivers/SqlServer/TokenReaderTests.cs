@@ -264,6 +264,35 @@ public sealed class TokenReaderTests
     }
 
     [Fact]
+    public async Task A_row_that_spills_rents_at_most_MaxRowBytes()
+    {
+        const int cap = 100_000;
+        byte[] value = [.. Enumerable.Range(0, cap - 4).Select(i => (byte)i)];
+        TokenReader reader = Reader(
+            new TdsTokenBuilder()
+                .ColMetadata(new ColumnSpec("a", T.Int4), new ColumnSpec("p", T.BigVarBinary, Length: 0xFFFF))
+                .NbcRow(new byte[] { 1, 2, 3, 4 }, TdsTokenBuilder.Plp(value))
+                .Done(0, 0),
+            new DatabaseLimits { MaxRowBytes = cap }
+        );
+        var requested = new List<long>();
+        DatabaseBuffers.RequestedForTests = requested.Add;
+        try
+        {
+            Assert.Equal(TokenType.ColMetadata, await reader.NextTokenAsync());
+            Assert.True(await reader.NextRowAsync());
+            Assert.True(reader.Field(0).SequenceEqual(new byte[] { 1, 2, 3, 4 }));
+            Assert.True(reader.Field(1).SequenceEqual(value));
+        }
+        finally
+        {
+            DatabaseBuffers.RequestedForTests = null;
+        }
+
+        Assert.DoesNotContain(requested, length => length > cap);
+    }
+
+    [Fact]
     public async Task Largest_sspi_token_reads_and_unknown_tokens_fail()
     {
         // An SSPI token's length is two bytes, so 65,535 is the most it can declare: under the fixed 64 KiB cap.

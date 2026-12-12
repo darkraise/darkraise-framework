@@ -813,14 +813,20 @@ internal sealed class TokenReader : IDisposable
         _inAssembly[ordinal] = true;
     }
 
-    // Moves the row read so far (its fields keep their offsets) into the side buffer and steps the read buffer past it.
+    // Moves the values of the fields read so far into the side buffer and steps the read buffer past the row. Only value
+    // bytes move, never the token byte, null bitmap or length prefixes, so the side buffer stays within MaxRowBytes.
     private void Spill(int ordinal)
     {
-        EnsureAssembly(_cursor);
-        _packets.Payload[.._cursor].CopyTo(_assembly);
-        _assemblyUsed = _cursor;
+        ReadOnlySpan<byte> row = _packets.Payload[.._cursor];
+        EnsureAssembly((int)_rowBytes);
+        _assemblyUsed = 0;
         for (int i = 0; i < ordinal; i++)
         {
+            if (_lengths[i] >= 0)
+            {
+                _offsets[i] = Append(row.Slice(_offsets[i], _lengths[i]));
+            }
+
             _inAssembly[i] = true;
         }
 
