@@ -4,13 +4,15 @@
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
 // and public NuGet distribution.
 
+using Darkraise.Imaging.Codecs.Avif.Av1.Filters;
 using Darkraise.Imaging.Primitives;
 
 namespace Darkraise.Imaging.Codecs.Avif.Av1.Bitstream;
 
 // The OBU_FRAME of a shown key frame (write_uncompressed_header_obu and the single tile group): no superres, no
-// screen content tools, CDF adaptation on and no frame-end update, no segmentation or delta q, loop filter levels 0,
-// CDEF and restoration off by the sequence header, TX_MODE_SELECT and the full transform set.
+// screen content tools, CDF adaptation on and no frame-end update, no segmentation or delta q, the given loop filter
+// levels with the default deltas, CDEF and restoration off by the sequence header, TX_MODE_SELECT and the full
+// transform set.
 internal static class FrameHeaderWriter
 {
     private const int OrderHintBits = 7;
@@ -19,7 +21,13 @@ internal static class FrameHeaderWriter
     private const int MaxTileRows = 64;
     private const int MaxTileCols = 64;
 
-    internal static byte[] WriteFrameObu(Av1EncodeSettings settings, SizeI size, int baseQIndex, ReadOnlySpan<byte> tileData)
+    internal static byte[] WriteFrameObu(
+        Av1EncodeSettings settings,
+        SizeI size,
+        int baseQIndex,
+        in LoopFilterLevels loopFilter,
+        ReadOnlySpan<byte> tileData
+    )
     {
         ArgumentNullException.ThrowIfNull(settings);
         if (baseQIndex is < 0 or > 255)
@@ -67,10 +75,17 @@ internal static class FrameHeaderWriter
         if (!lossless)
         {
             w.WriteBit(false); // delta_q_present
-            w.WriteLiteral(0, 6); // loop_filter_level[0]
-            w.WriteLiteral(0, 6); // loop_filter_level[1]
-            w.WriteLiteral(0, 3); // loop_filter_sharpness
-            w.WriteBit(false); // loop_filter_delta_enabled
+            w.WriteLiteral(loopFilter.Luma0, 6); // loop_filter_level[0]
+            w.WriteLiteral(loopFilter.Luma1, 6); // loop_filter_level[1]
+            if (settings.Layout != Av1ChromaLayout.Mono && loopFilter.FiltersLuma)
+            {
+                w.WriteLiteral(loopFilter.U, 6); // loop_filter_level[2]
+                w.WriteLiteral(loopFilter.V, 6); // loop_filter_level[3]
+            }
+
+            w.WriteLiteral(loopFilter.Sharpness, 3); // loop_filter_sharpness
+            w.WriteBit(true); // loop_filter_delta_enabled
+            w.WriteBit(false); // loop_filter_delta_update: the default deltas
             w.WriteBit(true); // tx_mode_select: TX_MODE_SELECT
         }
 

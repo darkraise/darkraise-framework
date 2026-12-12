@@ -101,6 +101,17 @@
  *                   searched, and what the search reads around the block (position, partition, the neighbours' modes,
  *                   skip flags and tx sizes, the tx size contexts, and per plane the entropy contexts and the
  *                   reconstruction above and to the left)
+ *   loopfilter      aom_lpf_{vertical,horizontal}_{4,6,8,14}_c at depth 8 and aom_highbd_lpf_* at 10 and 12 on seeded
+ *                   16x4 (vertical) or 4x16 (horizontal) blocks whose edge lies between samples 7 and 8, every level
+ *                   0 to 63 with the sharpness (level + length + depth) % 8: "in" {"depth", "length", "dir" 0 vertical
+ *                   1 horizontal, "level", "sharpness", "px" the block in memory order}, "out" {"mblim", "lim",
+ *                   "hev_thr" (av1_loop_filter_init's thresholds), "px" after the filter}
+ *   lpf-search      the loop filter levels av1_pick_filter_level chooses (deltaq-mode=0, CDEF and restoration off): per
+ *                   speed 4 seeded 8-bit 4:2:0 128x128 frames of the partition patterns ("in" {"seed", "speed", "cq",
+ *                   "depth" 8, "y", "u", "v"}) with the frame OBU's size and the squared error of libaom's decoded frame
+ *                   per plane (partition's first 4 frames), and 3 frames of the seeded pattern at depths 8 (cq 63), 10
+ *                   and 12 ("in" {"speed", "cq", "depth"});
+ *                   "out" {"base_qindex", "filter_level" [level0, level1, u, v], "sharpness"[, "frame_bytes", "sse"]}
  *
  * Every encoder is all-intra, one thread, end usage Q, tune=psnr, palette and intra block copy off, as
  * avif_reference drives libaom through libavif. av1_vectors_compressor is the accessor avif_build.py adds to
@@ -338,8 +349,10 @@ static void fail_codec(aom_codec_ctx_t * codec, const char * what)
 /* intra-search's own 8-bit source planes (row-major at the plane width) and its deltaq-mode=0, both off elsewhere. */
 static const uint8_t * custom_planes[3];
 static int deltaq_off;
-/* partition's loop filters off (loop filter, CDEF, restoration) and the frame packet it keeps. */
+/* partition's loop filters off (loop filter, CDEF, restoration), lpf-search's CDEF and restoration off, and the frame
+   packet both keep. */
 static int filters_off;
+static int cdef_lr_off;
 static uint8_t captured[1 << 20];
 static size_t captured_size;
 
@@ -384,6 +397,10 @@ static void encode_one(aom_codec_ctx_t * codec, const struct settings * s)
                         aom_codec_set_option(codec, "enable-cdef", "0") != AOM_CODEC_OK ||
                         aom_codec_set_option(codec, "enable-restoration", "0") != AOM_CODEC_OK)) {
         fail_codec(codec, "filters off");
+    }
+    if (cdef_lr_off && (aom_codec_set_option(codec, "enable-cdef", "0") != AOM_CODEC_OK ||
+                        aom_codec_set_option(codec, "enable-restoration", "0") != AOM_CODEC_OK)) {
+        fail_codec(codec, "cdef and restoration off");
     }
 
     aom_img_fmt_t format = s->layout == Y444 ? AOM_IMG_FMT_I444 : s->layout == Y422 ? AOM_IMG_FMT_I422 : AOM_IMG_FMT_I420;
@@ -2091,6 +2108,153 @@ static void partition(void)
     deltaq_off = 0;
 }
 
+/* ---- loopfilter ---- */
+
+typedef void (*lpf_fn)(uint8_t * s, int pitch, const uint8_t * blimit, const uint8_t * limit, const uint8_t * thresh);
+typedef void (*highbd_lpf_fn)(uint16_t * s, int pitch, const uint8_t * blimit, const uint8_t * limit,
+                              const uint8_t * thresh, int bd);
+
+/* Each filter on seeded blocks at every level: lowbd at depth 8 (the path libaom's 8-bit encoder takes), highbd above. */
+static void loopfilter(void)
+{
+    static const int lengths[] = { 4, 6, 8, 14 };
+    static const lpf_fn lowbd[2][4] = {
+        { aom_lpf_vertical_4_c, aom_lpf_vertical_6_c, aom_lpf_vertical_8_c, aom_lpf_vertical_14_c },
+        { aom_lpf_horizontal_4_c, aom_lpf_horizontal_6_c, aom_lpf_horizontal_8_c, aom_lpf_horizontal_14_c },
+    };
+    static const highbd_lpf_fn highbd[2][4] = {
+        { aom_highbd_lpf_vertical_4_c, aom_highbd_lpf_vertical_6_c, aom_highbd_lpf_vertical_8_c,
+          aom_highbd_lpf_vertical_14_c },
+        { aom_highbd_lpf_horizontal_4_c, aom_highbd_lpf_horizontal_6_c, aom_highbd_lpf_horizontal_8_c,
+          aom_highbd_lpf_horizontal_14_c },
+    };
+    static AV1_COMMON cm;
+    int index = 0;
+    for (int depth = 8; depth <= 12; depth += 2) {
+        const int shift = depth - 8, maximum = (1 << depth) - 1;
+        for (int l = 0; l < 4; ++l) {
+            for (int dir = 0; dir < 2; ++dir) {
+                for (int level = 0; level <= MAX_LOOP_FILTER; ++level) {
+                    const int sharpness = (level + lengths[l] + depth) % 8;
+                    seed(180000 + (uint64_t)index);
+                    cm.lf.sharpness_level = sharpness;
+                    av1_loop_filter_init(&cm);
+                    const loop_filter_thresh * t = &cm.lf_info.lfthr[level];
+                    /* across: 16 samples, the edge between 7 and 8; along: 4 lines. */
+                    static const int noises[] = { 0, 1, 3, 12 }, steps[] = { 2, 8, 40 };
+                    const int noise = noises[next(4)] << shift, step_range = steps[next(3)];
+                    uint16_t px[64];
+                    for (int line = 0; line < 4; ++line) {
+                        const int base = (int)next((uint32_t)maximum + 1);
+                        const int step = ((int)next((uint32_t)(2 * step_range + 1)) - step_range) << shift;
+                        for (int i = 0; i < 16; ++i) {
+                            int v = base + (i >= 8 ? step : 0) + (int)next((uint32_t)(2 * noise + 1)) - noise;
+                            v = v < 0 ? 0 : v > maximum ? maximum : v;
+                            px[dir == 0 ? line * 16 + i : i * 4 + line] = (uint16_t)v;
+                        }
+                    }
+                    printf("%s\n{\"in\": {\"depth\": %d, \"length\": %d, \"dir\": %d, \"level\": %d, \"sharpness\": %d, "
+                           "\"px\": [",
+                           index++ ? "," : "", depth, lengths[l], dir, level, sharpness);
+                    for (int i = 0; i < 64; ++i) printf(i ? ", %d" : "%d", px[i]);
+                    const int pitch = dir == 0 ? 16 : 4, at = dir == 0 ? 8 : 8 * 4;
+                    if (depth == 8) {
+                        uint8_t px8[64];
+                        for (int i = 0; i < 64; ++i) px8[i] = (uint8_t)px[i];
+                        lowbd[dir][l](px8 + at, pitch, t->mblim, t->lim, t->hev_thr);
+                        for (int i = 0; i < 64; ++i) px[i] = px8[i];
+                    } else {
+                        highbd[dir][l](px + at, pitch, t->mblim, t->lim, t->hev_thr, depth);
+                    }
+                    printf("]}, \"out\": {\"mblim\": %d, \"lim\": %d, \"hev_thr\": %d, \"px\": [", t->mblim[0], t->lim[0],
+                           t->hev_thr[0]);
+                    for (int i = 0; i < 64; ++i) printf(i ? ", %d" : "%d", px[i]);
+                    printf("]}}");
+                }
+            }
+        }
+    }
+}
+
+/* ---- lpf-search ---- */
+
+static void print_levels(const struct AV1_COMP * cpi)
+{
+    const struct loopfilter * lf = &cpi->common.lf;
+    printf("\"base_qindex\": %d, \"filter_level\": [%d, %d, %d, %d], \"sharpness\": %d",
+           cpi->common.quant_params.base_qindex, lf->filter_level[0], lf->filter_level[1], lf->filter_level_u,
+           lf->filter_level_v, lf->sharpness_level);
+}
+
+/* The levels av1_pick_filter_level chose for frames encoded with the loop filter on and CDEF and restoration off. */
+static void lpf_search(void)
+{
+    static const int cqs[] = { 12, 24, 36, 48 };
+    static uint8_t planes[3][128 * 128], tile[32 * 32];
+    int index = 0;
+    deltaq_off = 1;
+    cdef_lr_off = 1;
+    for (int speed = 6; speed <= 9; speed += 3) {
+        for (int frame = 0; frame < 4; ++frame) {
+            const uint64_t case_seed = 160000 + (uint64_t)frame;
+            const int cq = cqs[frame];
+            seed(case_seed);
+            for (int p = 0; p < 3; ++p) {
+                const int w = p ? 64 : 128, t = w / 4;
+                for (int i = 0; i < 16; ++i) {
+                    intra_search_plane(tile, t, t, (int)next(5));
+                    for (int y = 0; y < t; ++y) {
+                        memcpy(&planes[p][(y + (i / 4) * t) * w + (i % 4) * t], &tile[y * t], (size_t)t);
+                    }
+                }
+                custom_planes[p] = planes[p];
+            }
+            struct settings s = { 128, 128, 8, Y420, 1, 6, 1, 13, 1, speed, cq };
+            aom_codec_ctx_t codec;
+            encode_one(&codec, &s);
+            printf("%s\n{\"in\": {\"seed\": %" PRIu64 ", \"speed\": %d, \"cq\": %d, \"depth\": 8, \"y\": ",
+                   index++ ? "," : "", case_seed, speed, cq);
+            print_hex(planes[0], 128 * 128);
+            printf(", \"u\": ");
+            print_hex(planes[1], 64 * 64);
+            printf(", \"v\": ");
+            print_hex(planes[2], 64 * 64);
+            printf("}, \"out\": {");
+            print_levels(av1_vectors_compressor(&codec));
+            printf(", \"frame_bytes\": %zu", frame_obu_bytes());
+            aom_codec_destroy(&codec);
+
+            aom_codec_ctx_t decoder;
+            if (aom_codec_dec_init(&decoder, aom_codec_av1_dx(), NULL, 0) != AOM_CODEC_OK ||
+                aom_codec_decode(&decoder, captured, captured_size, NULL) != AOM_CODEC_OK) {
+                fail_codec(&decoder, "aom_codec_decode");
+            }
+            aom_codec_iter_t iter = NULL;
+            const aom_image_t * image = aom_codec_get_frame(&decoder, &iter);
+            if (!image || image->bit_depth != 8 || (image->fmt & AOM_IMG_FMT_HIGHBITDEPTH)) {
+                fprintf(stderr, "av1_vectors: lpf-search decoded no 8-bit frame\n");
+                exit(1);
+            }
+            printf(", \"sse\": [%" PRIu64 ", %" PRIu64 ", %" PRIu64 "]}}", plane_sse(image, 0, planes[0], 128, 128),
+                   plane_sse(image, 1, planes[1], 64, 64), plane_sse(image, 2, planes[2], 64, 64));
+            aom_codec_destroy(&decoder);
+        }
+        custom_planes[0] = custom_planes[1] = custom_planes[2] = NULL;
+        for (int depth = 8; depth <= 12; depth += 2) {
+            const int cq = depth == 8 ? 63 : depth == 10 ? 40 : 30;
+            struct settings s = { 64, 64, depth, Y420, 1, 6, 1, 13, 1, speed, cq };
+            aom_codec_ctx_t codec;
+            encode_one(&codec, &s);
+            printf(",\n{\"in\": {\"speed\": %d, \"cq\": %d, \"depth\": %d}, \"out\": {", speed, cq, depth);
+            print_levels(av1_vectors_compressor(&codec));
+            printf("}}");
+            aom_codec_destroy(&codec);
+        }
+    }
+    cdef_lr_off = 0;
+    deltaq_off = 0;
+}
+
 int main(int argc, char ** argv)
 {
     static const struct {
@@ -2102,7 +2266,8 @@ int main(int argc, char ** argv)
                     { "quant", quant }, { "optimize-b", optimize_b },
                     { "intra-pred", intra_pred }, { "intra-edge", intra_edge }, { "cfl", cfl_kernel },
                     { "costs", costs_kernel }, { "dist", dist_kernel },
-                    { "intra-search", intra_search }, { "partition", partition } };
+                    { "intra-search", intra_search }, { "partition", partition },
+                    { "loopfilter", loopfilter }, { "lpf-search", lpf_search } };
     for (size_t i = 0; argc == 2 && i < sizeof(kernels) / sizeof(kernels[0]); ++i) {
         if (strcmp(argv[1], kernels[i].name) == 0) {
             int version = aom_codec_version();
@@ -2113,6 +2278,6 @@ int main(int argc, char ** argv)
             return 0;
         }
     }
-    fprintf(stderr, "usage: av1_vectors entenc|obu-header|speed-features|txb|rgb2yuv|rd-math|scan|fwd-txfm|inv-txfm|quant|optimize-b|intra-pred|intra-edge|cfl|costs|dist|intra-search|partition\n");
+    fprintf(stderr, "usage: av1_vectors entenc|obu-header|speed-features|txb|rgb2yuv|rd-math|scan|fwd-txfm|inv-txfm|quant|optimize-b|intra-pred|intra-edge|cfl|costs|dist|intra-search|partition|loopfilter|lpf-search\n");
     return 2;
 }

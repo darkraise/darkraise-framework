@@ -122,6 +122,7 @@ public sealed class PartitionSearchTests
         {
             BaseQIndex = output.GetProperty("base_qindex").GetInt32(),
             Speed = input.GetProperty("speed").GetInt32(),
+            LoopFilterOff = true,
         };
 
         var sizes = new int[256];

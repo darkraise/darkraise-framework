@@ -69,4 +69,7 @@ internal sealed record Av1EncodeSettings
     // A test seam: every block draws its mode info (skip, modes, angle deltas, filter intra, CfL alphas, transform
     // depth and luma transform types) from a hash of this seed and its position.
     internal int? MixedModeInfo { get; init; }
+
+    // A test seam: the loop filter levels are 0, as libaom codes them under loopfilter-control 0.
+    internal bool LoopFilterOff { get; init; }
 }
