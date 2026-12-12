@@ -393,7 +393,14 @@ internal sealed class SqlServerConnection : DatabaseConnection
                         ? packetSize
                         : throw new DatabaseProtocolException("The server ended the login without a LOGINACK.");
                 case TokenType.Sspi when authenticator is not null:
-                    // The token ends the server's message (StartMessage checks it); the answer is its own message.
+                    // The token must end the server's message: the answer is the client's next message.
+                    if (!_tokens.TokenEndsMessage)
+                    {
+                        throw new DatabaseProtocolException(
+                            "The server sent an SSPI token that does not end its message in its answer to the login."
+                        );
+                    }
+
                     ReadOnlyMemory<byte> answer = NextToken(authenticator, _tokens.SspiData);
                     _writer.Begin(PacketType.Sspi);
                     _writer.Write(answer.Span);

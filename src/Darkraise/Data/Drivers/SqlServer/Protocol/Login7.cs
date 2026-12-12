@@ -107,12 +107,21 @@ internal static class Login7
             offset = PutString(m, ref entry, offset, request.Database);
             // ClientID: 6 zero bytes.
             entry += 6;
-            Entry(m, ref entry, offset, sspi.Length);
+            // MS-TDS: a token of 65,535 bytes or more sets cbSSPI to 0xFFFF and its length in cbSSPILong.
+            bool longSspi = sspi.Length >= ushort.MaxValue;
+            int sspiAt = offset;
+            Entry(m, ref entry, offset, longSspi ? ushort.MaxValue : sspi.Length);
             sspi.CopyTo(m[offset..]);
             offset += sspi.Length;
-            // AtchDBFile and ChangePassword: empty, at the current offset; cbSSPILong 0.
-            Entry(m, ref entry, offset, 0);
-            Entry(m, ref entry, offset, 0);
+            // AtchDBFile and ChangePassword: empty, at the current offset, or at the token's when that offset no longer
+            // fits the 2-byte field.
+            int emptyAt = longSspi ? sspiAt : offset;
+            Entry(m, ref entry, emptyAt, 0);
+            Entry(m, ref entry, emptyAt, 0);
+            if (longSspi)
+            {
+                BinaryPrimitives.WriteInt32LittleEndian(m[entry..], sspi.Length);
+            }
 
             BinaryPrimitives.WriteInt32LittleEndian(m[extensionAt..], offset);
             m[offset] = FeatureUtf8Support;
