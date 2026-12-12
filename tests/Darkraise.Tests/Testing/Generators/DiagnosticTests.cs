@@ -205,9 +205,11 @@ public sealed class DiagnosticTests
                 .Select(cells => (cells[0], cells[2])),
         ];
 
-        Assert.Equal(14, Diagnostics.All.Count);
-        Assert.Equal(Diagnostics.All.Select(d => (d.Id, "Error")), rows);
-        Assert.All(Diagnostics.All, d => Assert.Equal(DiagnosticSeverity.Error, d.DefaultSeverity));
+        var descriptors = Diagnostics
+            .All.Concat(new AsyncAssertionAnalyzer().SupportedDiagnostics)
+            .OrderBy(d => d.Id, StringComparer.Ordinal);
+        Assert.Equal(descriptors.Select(d => (d.Id, "Error")), rows);
+        Assert.All(descriptors, d => Assert.Equal(DiagnosticSeverity.Error, d.DefaultSeverity));
     }
 
     private static TestCase Case(string id) => new() { Id = id, Body = _ => default };

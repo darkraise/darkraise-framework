@@ -58,7 +58,13 @@ public sealed class ReadmeTests
     {
         string[] rows = [.. TableRows(Section("## Diagnostics")).Select(cells => cells[0].Trim('`'))];
 
-        Assert.Equal(Diagnostics.All.Select(descriptor => descriptor.Id), rows);
+        Assert.Equal(
+            Diagnostics
+                .All.Concat(new Darkraise.Testing.Generators.AsyncAssertionAnalyzer().SupportedDiagnostics)
+                .Select(descriptor => descriptor.Id)
+                .Order(StringComparer.Ordinal),
+            rows
+        );
     }
 
     [Fact]
@@ -68,6 +74,10 @@ public sealed class ReadmeTests
         string text = string.Join("\n", section);
         string[] options =
         [
+            "--id",
+            "--explicit",
+            "--fail-fast",
+            "--exclude",
             "--filter",
             "--trait",
             "--not-trait",

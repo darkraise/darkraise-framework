@@ -1,0 +1,21 @@
+{
+  "$schema": "http://json.schemastore.org/template",
+  "author": "Darkraise",
+  "classifications": [ "Test", "NativeAOT" ],
+  "identity": "Darkraise.Testing.Templates.CSharp",
+  "name": "Darkraise NativeAOT test project",
+  "shortName": "darkraise-tests",
+  "sourceName": "DarkraiseSampleTests",
+  "tags": { "language": "C#", "type": "project" },
+  "preferNameDirectory": true,
+  "symbols": {
+    "framework-root": {
+      "type": "parameter",
+      "datatype": "text",
+      "isRequired": true,
+      "description": "Path to the Darkraise checkout, absolute or relative to the generated project",
+      "replaces": "DARKRAISE_REPO_ROOT"
+    }
+  },
+  "primaryOutputs": [ { "path": "DarkraiseSampleTests.csproj" } ]
+}

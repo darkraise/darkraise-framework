@@ -63,6 +63,8 @@ internal sealed class RunWriter(TextWriter output, TextWriter error, bool verbos
 
     public void End(TestResult result)
     {
+        if (!verbose && result.Outcome == TestOutcome.Passed && journal is null)
+            return;
         string? text = EndLines(result);
         lock (gate)
         {

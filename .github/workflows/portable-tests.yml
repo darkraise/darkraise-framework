@@ -161,6 +161,15 @@ jobs:
           "$RUNNER_TEMP/aot-v3/darkraise-aot" --expect v128,v256 --minimum-expected-checks 116
           --results "$GITHUB_WORKSPACE/test-results/aot-v3/aot.trx"
 
+      - name: Test the assertion code fix
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: dotnet test --project tests/Darkraise.Testing.CodeFixes.Tests/Darkraise.Testing.CodeFixes.Tests.csproj -c Release
+
+      - name: Exercise the generated template under JIT and NativeAOT
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 10
+        run: python3 tools/testing/smoke.py
+
       - name: Build the framework tests
         id: core-tests
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
@@ -192,12 +201,16 @@ jobs:
             --results-directory "$GITHUB_WORKSPACE/test-results/core-tests-aot" --report-trx --report-trx-filename core-tests-aot.trx \
             --journal "$RUNNER_TEMP/core-tests-aot.journal"
 
-      # Both hosts ran the same tests: the same counts in their reports and the same listing.
+      # Compare total counts and ordered discovery separately from the selected cases' outcomes.
       - name: Framework runs agree
         if: ${{ !cancelled() && steps.core-tests.outcome == 'success' && steps.core-tests-aot.outcome == 'success' }}
         run: |
           python3 tools/ci-summary.py --same-counts core-tests=test-results/core-tests core-tests-aot=test-results/core-tests-aot
           python3 tools/ci-list-uids.py "$RUNNER_TEMP/core-tests.list.json" "$RUNNER_TEMP/core-tests-aot.list.json"
+
+      - name: Framework outcomes agree by test ID
+        if: ${{ !cancelled() && steps.core-tests.outcome == 'success' && steps.core-tests-aot.outcome == 'success' }}
+        run: python3 tools/ci-journal-outcomes.py "$RUNNER_TEMP/core-tests.journal" "$RUNNER_TEMP/core-tests-aot.journal"
 
       # Coverage instruments the JIT host only, in a run of its own so the compared runs stay uninstrumented.
       - name: Framework coverage

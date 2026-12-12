@@ -140,8 +140,12 @@ public sealed class CallSiteCensusTests
             .Where(path => Path.GetRelativePath(suite, path).Split(separator)[0] is not ("bin" or "obj"))
             .Select(path => (path, File.ReadAllText(path)))
             .ToList();
-        // The moved slice binds the same overloads under xUnit (SliceBindingTests), so it is counted with the suite it
-        // came from; its sources carry repository-relative paths.
+        // Include linked sources from the test project as well as the historical migration slice.
+        foreach (string file in new[] { "ManualClock.cs", "Games/SpaceRanger/Quests/QuestFixtures.cs" })
+        {
+            string linked = Path.Combine(suite, "..", "Darkraise.Core.Tests", file);
+            sources.Add((linked, File.ReadAllText(linked)));
+        }
         sources.AddRange(SliceSources.Read());
 
         CSharpCompilation compilation = CallSiteCensus.Compile("Darkraise.Tests", sources, ["Xunit"], withSdkGenerators: true);
