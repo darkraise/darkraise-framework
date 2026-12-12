@@ -39,6 +39,8 @@ internal sealed class SqlServerConnection : DatabaseConnection
     private SqlServerRowReader? _reader;
     private long _transactionDescriptor;
     private SqlServerTransaction? _transaction;
+    private readonly long _openedAt;
+    private readonly SessionReset _reset = new();
 
     private SqlServerConnection(Socket socket, SqlServerSourceOptions options)
     {
@@ -50,6 +52,7 @@ internal sealed class SqlServerConnection : DatabaseConnection
         _packets = new TdsPacketReader(_network, TlsPreLoginStream.HandshakePacketSize);
         _tokens = new TokenReader(_packets, options.Limits);
         _attention = new Attention(this);
+        _openedAt = (options.TimeForTest ?? TimeProvider.System).GetTimestamp();
     }
 
     internal LoginAck LoginAck { get; private set; }
@@ -250,7 +253,7 @@ internal sealed class SqlServerConnection : DatabaseConnection
         CheckReady();
         cancellationToken.ThrowIfCancellationRequested();
         DriverLog.Executing(_options, sql, parameters: null);
-        RequestWriter.WriteSqlBatch(_writer, _transactionDescriptor, sql);
+        RequestWriter.WriteSqlBatch(_writer, _transactionDescriptor, sql, _reset.Bit);
         BeginRequest(timeout: null);
         try
         {
@@ -267,9 +270,9 @@ internal sealed class SqlServerConnection : DatabaseConnection
     {
         ErrorToken? error = null;
         bool committed = false;
-        _tokens.StartMessage(PacketType.TabularResult);
         try
         {
+            await StartResponseAsync(cancellationToken).ConfigureAwait(false);
             while (true)
             {
                 byte token = await _tokens.NextTokenAsync(long.MaxValue, cancellationToken).ConfigureAwait(false);
@@ -368,7 +371,7 @@ internal sealed class SqlServerConnection : DatabaseConnection
         try
         {
             DriverLog.Executing(_options, sql, parameters: null);
-            RequestWriter.WriteSqlBatch(_writer, _transactionDescriptor, sql);
+            RequestWriter.WriteSqlBatch(_writer, _transactionDescriptor, sql, _reset.Bit);
             BeginRequest(timeout: null);
             await WriteRequestAsync(cancellationToken).ConfigureAwait(false);
         }
@@ -383,15 +386,149 @@ internal sealed class SqlServerConnection : DatabaseConnection
             throw;
         }
 
+        await StartResponseAsync(cancellationToken).ConfigureAwait(false);
         var reader = new SqlServerRowReader(this, _tokens, batch: false, wrap);
         _reader = reader;
-        _tokens.StartMessage(PacketType.TabularResult);
         await reader.StartAsync(cancellationToken).ConfigureAwait(false);
         return await SqlServerCommand.SumAffectedAsync(reader, cancellationToken).ConfigureAwait(false);
     }
 
     // A driver transaction, or a caller's raw BEGIN TRANSACTION, is open.
     internal bool InTransaction => _transaction is not null || _transactionDescriptor != 0;
+
+    // Idle as the pool hands connections out: no reader open, no transaction open, not broken (the idle rule).
+    internal bool IsIdle => !IsBroken && _reader is null && !InTransaction;
+
+    // A lease's return: a session that ran a request since its last reset owes the next rent's first request the reset.
+    internal void Returned() => _reset.Returned();
+
+    // The idle rule on a return to the pool (spec §3.5): an open reader is drained within MaxDrainBytes and Cancellation
+    // Timeout, past either ATTENTION goes out (the reader's DisposeAsync); then a transaction still open, the driver's
+    // or a caller's raw BEGIN TRANSACTION, is rolled back with the rollback request, at the return and not on the next
+    // use; a connection whose rollback request fails, or leaves a transaction open, is broken. Returns whether the
+    // connection is idle.
+    internal async ValueTask<bool> ReturnToIdleAsync()
+    {
+        _reset.Returning = true;
+        try
+        {
+            if (_reader is { } reader)
+            {
+                try
+                {
+                    await reader.DisposeAsync().ConfigureAwait(false);
+                }
+                catch (Exception e) when (e is DatabaseException or OperationCanceledException)
+                {
+                    // The unread batch's commit request failed; the wrap's end still rolled back or broke the connection.
+                }
+            }
+
+            if (!IsBroken && InTransaction)
+            {
+                _transaction = null;
+                WrapState = null;
+                try
+                {
+                    // The isolation level a driver transaction set is restored by the next rent's reset.
+                    await SettleEndAsync(SqlServerTransaction.RollbackRequest(levelSet: false), force: true)
+                        .ConfigureAwait(false);
+                }
+                catch (Exception e) when (e is DatabaseException or OperationCanceledException or InvalidOperationException)
+                {
+                    Break();
+                }
+            }
+        }
+        finally
+        {
+            _reset.Returning = false;
+        }
+
+        return IsIdle;
+    }
+
+    // Why the pool must not hand the connection out: it broke, it is older than Connection Lifetime, or it is readable
+    // while idle (the server closed it, or sent a token nobody asked for). The readability check waits for an idle
+    // connection: a connection returned with an unread reader is drained first.
+    internal bool Unusable([NotNullWhen(true)] out string? reason)
+    {
+        reason =
+            _broken ? "the connection broke"
+            : Volatile.Read(ref _disposed) != 0 ? "the connection was closed"
+            : _options.ConnectionLifetime > TimeSpan.Zero
+            && (_options.TimeForTest ?? TimeProvider.System).GetElapsedTime(_openedAt) >= _options.ConnectionLifetime
+                ? "connection lifetime"
+            : null;
+        if (reason is not null || _reader is not null)
+        {
+            return reason is not null;
+        }
+
+        try
+        {
+            // The token reader consumes a response's last token lazily, so buffered bytes do not mean unsolicited ones.
+            if (_socket.Poll(0, SelectMode.SelectRead))
+            {
+                reason = _socket.Available == 0 ? "closed by the server" : "the server sent data while it was idle";
+            }
+        }
+        catch (Exception e) when (e is SocketException or ObjectDisposedException)
+        {
+            reason = "its socket failed";
+        }
+
+        return reason is not null;
+    }
+
+    // The bytes of the current response message read so far; the reader's drain counts against MaxDrainBytes with it.
+    internal long ResponsePosition => _packets.MessagePosition;
+
+    // Starts reading a response. Spec §3.5: the answer to a request that carried RESETCONNECTION must begin with the
+    // reset acknowledgement (ENVCHANGE 18); without it the session's state is unknown, the connection is broken and
+    // the command fails with OutcomeUnknown. An attention that fired while that request was being written ended it
+    // with Ignore, so the server dropped it, reset included, and the failure is the timeout or cancellation's.
+    private async ValueTask StartResponseAsync(CancellationToken cancellationToken)
+    {
+        _tokens.StartMessage(PacketType.TabularResult);
+        if (!_reset.Awaiting)
+        {
+            return;
+        }
+
+        byte token;
+        try
+        {
+            token = await _tokens.NextTokenAsync(long.MaxValue, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception e)
+        {
+            _reset.Answered(acknowledged: false);
+            Exception? failure = _attention.Failed(e, messageCompleted: true);
+            Break();
+            if (failure is null)
+            {
+                throw;
+            }
+
+            throw failure;
+        }
+
+        bool acknowledged = token == TokenType.EnvChange && _tokens.EnvChange.Type == EnvChangeType.ResetAck;
+        _reset.Answered(acknowledged);
+        if (acknowledged)
+        {
+            return;
+        }
+
+        Break();
+        var missing = new DatabaseConnectionException(
+            "The server's answer to a request that reset the session did not begin with the reset acknowledgement; the connection is closed.",
+            isTransient: false,
+            outcomeUnknown: true
+        );
+        throw (_attention.Fired ? _attention.Failed(missing, messageCompleted: false) : null) ?? missing;
+    }
 
     public override ValueTask DisposeAsync()
     {
@@ -414,11 +551,11 @@ internal sealed class SqlServerConnection : DatabaseConnection
         DriverLog.Executing(_options, sql, parameters);
         if (parameters.Count == 0)
         {
-            RequestWriter.WriteSqlBatch(_writer, _transactionDescriptor, sql);
+            RequestWriter.WriteSqlBatch(_writer, _transactionDescriptor, sql, _reset.Bit);
         }
         else
         {
-            RequestWriter.WriteRpc(_writer, _transactionDescriptor, Collation, sql, parameters);
+            RequestWriter.WriteRpc(_writer, _transactionDescriptor, Collation, sql, parameters, _reset.Bit);
         }
 
         BeginRequest(timeout);
@@ -432,9 +569,9 @@ internal sealed class SqlServerConnection : DatabaseConnection
             throw;
         }
 
+        await StartResponseAsync(cancellationToken).ConfigureAwait(false);
         var reader = new SqlServerRowReader(this, _tokens);
         _reader = reader;
-        _tokens.StartMessage(PacketType.TabularResult);
         await reader.StartAsync(cancellationToken).ConfigureAwait(false);
         return reader;
     }
@@ -471,7 +608,7 @@ internal sealed class SqlServerConnection : DatabaseConnection
                 DriverLog.Executing(_options, statements[i].Sql, statements[i].Parameters);
             }
 
-            RequestWriter.WriteRpcBatch(_writer, _transactionDescriptor, Collation, statements);
+            RequestWriter.WriteRpcBatch(_writer, _transactionDescriptor, Collation, statements, _reset.Bit);
             BeginRequest(timeout: null);
             await WriteRequestAsync(cancellationToken).ConfigureAwait(false);
         }
@@ -486,9 +623,9 @@ internal sealed class SqlServerConnection : DatabaseConnection
             throw;
         }
 
+        await StartResponseAsync(cancellationToken).ConfigureAwait(false);
         var reader = new SqlServerRowReader(this, _tokens, batch: true, wrap);
         _reader = reader;
-        _tokens.StartMessage(PacketType.TabularResult);
         await reader.StartAsync(cancellationToken).ConfigureAwait(false);
         return reader;
     }
@@ -1140,6 +1277,7 @@ internal sealed class SqlServerConnection : DatabaseConnection
     private async ValueTask WriteRequestAsync(CancellationToken cancellationToken)
     {
         ReadOnlyMemory<byte> packets = _writer.Complete();
+        _reset.Written((packets.Span[1] & PacketStatus.ResetConnection) != 0);
         try
         {
             int offset = 0;

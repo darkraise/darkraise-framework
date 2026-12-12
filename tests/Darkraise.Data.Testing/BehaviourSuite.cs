@@ -574,6 +574,10 @@ public static class BehaviourSuite
         Test(Behaviour.SqlServer.Scripts.Sqlserver_scripts_parameter_limit, "sqlserver"),
         Test(Behaviour.SqlServer.Cancelling.Sqlserver_cancelling_waitfor, "sqlserver"),
         Test(Behaviour.SqlServer.Cancelling.Sqlserver_cancelling_batch_timeout, "sqlserver"),
+        Test(Behaviour.SqlServer.Pooling.Sqlserver_pooling_session_restored, "sqlserver"),
+        Test(Behaviour.SqlServer.Pooling.Sqlserver_pooling_idle_holds_session_lock, "sqlserver"),
+        Test(Behaviour.SqlServer.Pooling.Sqlserver_pooling_stress, "sqlserver"),
+        Test(Behaviour.SqlServer.Pooling.Sqlserver_pooling_wait_timeout_and_pruning, "sqlserver"),
 #endif
     ];
 

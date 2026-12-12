@@ -407,8 +407,11 @@ internal sealed class SqlServerRowReader : RowReader
             : throw Malformed(ordinal, data.Length, "a datetimeoffset");
     }
 
-    // Reads what remains of the response, so the connection is idle for its next request. An error read here belongs
-    // to a result the caller abandoned and is not rethrown; a read that fails otherwise has broken the connection.
+    // Reads what remains of the response, so the connection is idle for its next request, within the idle rule's
+    // bounds (architecture §3.9, spec §3.5): past MaxDrainBytes read or Cancellation Timeout, the drain's token fires
+    // the attention at its next wait, and the server's acknowledgement is awaited for Cancellation Timeout more, past
+    // which the connection closes. An error read here belongs to a result the caller abandoned and is not rethrown,
+    // nor is the drain's own timeout or cancellation; a read that fails otherwise has broken the connection.
     public override async ValueTask DisposeAsync()
     {
         if (_disposed)
@@ -418,17 +421,31 @@ internal sealed class SqlServerRowReader : RowReader
 
         // A reader disposed before the response's end abandons the statements it did not read.
         bool abandoned = _state is not (State.Ended or State.Finished);
+        using var bound = new CancellationTokenSource();
+        TimeSpan timeout = _connection.Options.CancellationTimeout;
+        if (abandoned && timeout > TimeSpan.Zero)
+        {
+            bound.CancelAfter(timeout);
+        }
+
+        long limit = _connection.Options.Limits.MaxDrainBytes;
+        long start = _connection.ResponsePosition;
         try
         {
             while (_state is not (State.Ended or State.Finished))
             {
+                if (_connection.ResponsePosition - start > limit)
+                {
+                    await bound.CancelAsync().ConfigureAwait(false);
+                }
+
                 if (_state == State.ResultDone)
                 {
-                    await BeginNextResultAsync(CancellationToken.None).ConfigureAwait(false);
+                    await BeginNextResultAsync(bound.Token).ConfigureAwait(false);
                 }
                 else
                 {
-                    await ReadAsync(CancellationToken.None).ConfigureAwait(false);
+                    await ReadAsync(bound.Token).ConfigureAwait(false);
                 }
             }
         }
