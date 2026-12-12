@@ -1,4 +1,4 @@
-// Origin: https://aomedia.googlesource.com/aom/+/refs/tags/v3.14.1 av1/encoder/nonrd_pickmode.c, av1/encoder/nonrd_opt.c, av1/encoder/nonrd_opt.h, av1/encoder/encodeframe.c, av1/encoder/rd.h
+// Origin: https://aomedia.googlesource.com/aom/+/refs/tags/v3.14.1 av1/encoder/nonrd_pickmode.c, av1/encoder/intra_mode_search.c, av1/encoder/intra_mode_search_utils.h, av1/encoder/ml.c, av1/encoder/nonrd_opt.c, av1/encoder/nonrd_opt.h, av1/encoder/encodeframe.c, av1/encoder/rd.h
 // Version: libaom 3.14.1, ported to C#.
 // Licence: BSD 2-Clause with the Alliance for Open Media Patent License 1.0 (THIRD-PARTY-NOTICES.md).
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
@@ -29,6 +29,16 @@ internal readonly record struct IntraSearchResult(
     long RdCost
 );
 
+// What the RD luma search reads beside IntraSearchInputs: the block's qindex, the coefficient costs of the frame's
+// CDFs, the transform size context (get_tx_size_context) and the luma entropy bytes above and left of the block.
+internal readonly record struct LumaRdContext(
+    int QIndex,
+    CoefficientCosts Coefficients,
+    int TxSizeContext,
+    byte[] AboveEntropy,
+    byte[] LeftEntropy
+);
+
 // What a search reads beside the block's pixels: the bit depth, the frame's quantiser, rdmult, the mode costs of the
 // frame's CDFs, the above and left blocks' luma modes (DC_PRED where there is none), the skip context, the block's
 // per-pixel source variance (SourceVariance) and the speed features.
@@ -44,7 +54,8 @@ internal readonly record struct IntraSearchInputs(
     SpeedFeatures Features
 );
 
-// The intra mode searches: av1_nonrd_pick_intra_mode (speed 9, luma only, chroma kept at UV_DC_PRED).
+// The intra mode searches: av1_nonrd_pick_intra_mode (speed 9, luma only, chroma kept at UV_DC_PRED) and
+// av1_rd_pick_intra_sby_mode (speed 6 luma).
 internal static class IntraModeSearch
 {
     private const int ProbCostShift = 9;
@@ -145,6 +156,438 @@ internal static class IntraModeSearch
             bestRd
         );
     }
+
+    // av1_rd_pick_intra_sby_mode as speeds 4 and above run it: no palette, no filter intra search
+    // (prune_filter_intra_level 2), one winner (multi_winner_mode_type 0), the reordered angle deltas
+    // (prune_luma_odd_delta_angles_in_intra). Each candidate is predicted, transformed and reconstructed in the
+    // reconstruction. The result's Rate is the mode and token rate (int.MaxValue when no mode beat bestRdIn) and
+    // tokenOnlyRate the token rate without the transform size; chroma is left at UV_DC_PRED.
+    internal static IntraSearchResult PickLuma(
+        in IntraBlock block,
+        ushort[] source,
+        ushort[] reconstruction,
+        int stride,
+        in IntraSearchInputs inputs,
+        in LumaRdContext context,
+        long bestRdIn,
+        out int tokenOnlyRate
+    )
+    {
+        SpeedFeatures sf = inputs.Features;
+        if (sf.MultiWinnerModeType != 0)
+            throw new NotSupportedException("Multiple winner modes are not ported.");
+        if (sf.PruneWinnerModeEvalLevel > 1)
+            throw new NotSupportedException($"prune_winner_mode_eval_level {sf.PruneWinnerModeEvalLevel} is not ported.");
+        if (sf.PruneFilterIntraLevel != 2)
+            throw new NotSupportedException("The filter intra search is not ported.");
+        if (!sf.PruneLumaOddDeltaAnglesInIntra)
+            throw new NotSupportedException("The unordered angle delta search is not ported.");
+
+        BlockSize size = block.Size;
+        Span<bool> skipMask = stackalloc bool[IntraModes];
+        if (sf.IntraPruningWithHog != 0)
+            PruneWithHog(block, source, stride, HogThresholds[sf.IntraPruningWithHog - 1], skipMask);
+        var search = new TransformSearch(
+            block,
+            source,
+            reconstruction,
+            stride,
+            inputs,
+            context.Coefficients,
+            context.TxSizeContext,
+            context.AboveEntropy,
+            context.LeftEntropy
+        );
+        TxEvalParams modeEval = TxEvalParams.For(sf, winner: false);
+        int modeCosts = (ModeContext[(int)inputs.AboveMode] * 5 + ModeContext[(int)inputs.LeftMode]) * IntraModes;
+        int maxSquare =
+            System.Numerics.BitOperations.Log2((uint)Math.Min(64, Math.Min(BlockSizes.Width(size), BlockSizes.Height(size)))) - 2;
+        var modelTx = (TxSize)Math.Min((int)TxSize.Tx32x32, maxSquare);
+        long bestModelRd = long.MaxValue;
+        Span<long> top = [long.MaxValue, long.MaxValue, long.MaxValue, long.MaxValue];
+        Span<long> modeRd = stackalloc long[IntraModes * AngleDeltaRdCosts];
+        modeRd.Fill(long.MaxValue);
+        long bestRd = bestRdIn;
+        bool beat = false;
+        var best = (Mode: PredictionMode.Dc, Delta: 0, Stats: default(TxRdStats), Rate: int.MaxValue, TokenOnly: int.MaxValue);
+        for (int index = 0; index < LumaModeCount; index++)
+        {
+            PredictionMode mode = index < IntraModes ? RdModeOrder[index] : (PredictionMode)((index - IntraModes) / 6 + 1);
+            int delta = index < IntraModes ? 0 : DeltaOrder[(index - IntraModes) % 6];
+            bool directional = mode is >= PredictionMode.V and <= PredictionMode.D67;
+            if (sf.DisableSmoothIntra && mode is PredictionMode.SmoothH or PredictionMode.SmoothV)
+                continue;
+            if (sf.DisableSmoothIntra && sf.PruneFilterIntraLevel == 0 && mode == PredictionMode.Smooth)
+                continue;
+            if (directional && skipMask[(int)mode])
+                continue;
+            if (directional && !ModeInfoWriter.UsesAngleDelta(size) && delta != 0)
+                continue;
+            if ((sf.IntraYModeMask[maxSquare] & (1 << (int)mode)) == 0)
+                continue;
+            if (OddDeltaPruned(modeRd.Slice((int)mode * AngleDeltaRdCosts, AngleDeltaRdCosts), delta, bestRd))
+                continue;
+            long modelRd = ModelRd(block, source, reconstruction, stride, mode, delta, modelTx, inputs.BitDepth);
+            int pruneIndex = ModelRdIndex(block, sf, mode, inputs.AboveMode, inputs.LeftMode, context.QIndex);
+            if (PruneYMode(modelRd, ref bestModelRd, top[..sf.TopIntraModelCountAllowed], pruneIndex))
+                continue;
+
+            search.PickUniform(mode, delta, null, bestRd, modeEval, out TxRdStats stats);
+            if (!stats.Valid)
+                continue;
+            int tokenOnly = stats.Rate - search.TxSizeCost(stats.TxSize, modeEval);
+            int rate = stats.Rate + ModeInfoCostY(inputs.Costs, modeCosts, size, mode, delta);
+            long rd = RdCost(inputs.RdMult, rate, stats.Distortion);
+            modeRd[(int)mode * AngleDeltaRdCosts + delta + IntraPredictor.MaxAngleDelta + 1] = rd;
+            if (rd < bestRd)
+            {
+                best = (mode, delta, stats, rate, tokenOnly);
+                bestRd = rd;
+                beat = true;
+            }
+        }
+
+        if (beat && WinnerModeProcessing(sf, inputs.SourceVariance, context.QIndex))
+        {
+            TxEvalParams winnerEval = TxEvalParams.For(sf, winner: true);
+            search.PickUniform(best.Mode, best.Delta, null, bestRd, winnerEval, out TxRdStats stats);
+            if (stats.Valid)
+            {
+                int tokenOnly = stats.Rate - search.TxSizeCost(stats.TxSize, winnerEval);
+                int rate = stats.Rate + ModeInfoCostY(inputs.Costs, modeCosts, size, best.Mode, best.Delta);
+                long rd = RdCost(inputs.RdMult, rate, stats.Distortion);
+                if (rd < bestRd)
+                {
+                    best = (best.Mode, best.Delta, stats, rate, tokenOnly);
+                    bestRd = rd;
+                }
+            }
+        }
+
+        tokenOnlyRate = beat ? best.TokenOnly : int.MaxValue;
+        return new IntraSearchResult(
+            best.Mode,
+            best.Delta,
+            null,
+            UvPredictionMode.Dc,
+            0,
+            0,
+            0,
+            best.Stats.TxSize,
+            best.Stats.TxType,
+            beat ? best.Rate : int.MaxValue,
+            beat ? best.Stats.Distortion : long.MaxValue,
+            beat ? bestRd : long.MaxValue
+        );
+    }
+
+    // is_winner_mode_processing_enabled for an intra luma winner, with bypass_winner_mode_processing's level 1.
+    private static bool WinnerModeProcessing(SpeedFeatures sf, uint sourceVariance, int qindex)
+    {
+        if (sf.PruneWinnerModeEvalLevel == 1 && sourceVariance < (uint)(64 - 48 * qindex / 256))
+            return false;
+        return sf.FastIntraTxTypeSearch != 0
+            || sf.EnableWinnerModeForCoeffOpt
+            || sf.EnableWinnerModeForTxSizeSrch
+            || sf.EnableWinnerModeForUseTxDomainDist;
+    }
+
+    // intra_mode_info_cost_y without palette and intra block copy, filter intra unused.
+    private static int ModeInfoCostY(ModeCosts costs, int modeCosts, BlockSize size, PredictionMode mode, int delta)
+    {
+        int total = costs.YMode[modeCosts + (int)mode];
+        if (ModeInfoWriter.FilterIntraAllowed(mode, size))
+            total += costs.FilterIntraCost(size, false);
+        if (mode is >= PredictionMode.V and <= PredictionMode.D67 && ModeInfoWriter.UsesAngleDelta(size))
+            total += costs.AngleDeltaCost(mode, delta);
+        return total;
+    }
+
+    // prune_luma_odd_delta_angles_using_rd_cost: costs holds the mode's RD costs at delta + MAX_ANGLE_DELTA + 1.
+    private static bool OddDeltaPruned(ReadOnlySpan<long> costs, int delta, long bestRd)
+    {
+        if ((delta & 1) == 0 || bestRd == long.MaxValue)
+            return false;
+        long threshold = bestRd + (bestRd >> 3);
+        int index = delta + IntraPredictor.MaxAngleDelta + 1;
+        return costs[index - 1] > threshold && costs[index + 1] > threshold;
+    }
+
+    // intra_model_rd with Hadamard transforms: the SATD of the prediction residual per transform block of txSize.
+    private static long ModelRd(
+        in IntraBlock block,
+        ReadOnlySpan<ushort> source,
+        Span<ushort> reconstruction,
+        int stride,
+        PredictionMode mode,
+        int delta,
+        TxSize txSize,
+        int bitDepth
+    )
+    {
+        int origin = block.MiRow * 4 * stride + block.MiCol * 4;
+        int miWidth = BlockSizes.MiWidth(block.Size);
+        int miHeight = BlockSizes.MiHeight(block.Size);
+        int maxWide = miWidth + Math.Min(0, block.MiCols - block.MiCol - miWidth);
+        int maxHigh = miHeight + Math.Min(0, block.MiRows - block.MiRow - miHeight);
+        int w = TxSizes.Width(txSize);
+        int h = TxSizes.Height(txSize);
+        var residual = new short[w * h];
+        var coeff = new int[w * h];
+        long satd = 0;
+        for (int row = 0; row < maxHigh; row += h >> 2)
+        {
+            for (int col = 0; col < maxWide; col += w >> 2)
+            {
+                int offset = origin + 4 * (row * stride + col);
+                IntraEdges edges = IntraEdge.Availability(block, txSize, row, col, mode, delta, false);
+                IntraPredictor.Predict(mode, delta, null, txSize, edges, reconstruction, offset, stride, bitDepth);
+                for (int y = 0; y < h; y++)
+                {
+                    for (int x = 0; x < w; x++)
+                        residual[y * w + x] = (short)(source[offset + y * stride + x] - reconstruction[offset + y * stride + x]);
+                }
+
+                Distortion.Hadamard(txSize, residual, w, coeff, bitDepth);
+                satd += Distortion.Satd(coeff);
+            }
+        }
+
+        return satd;
+    }
+
+    // get_model_rd_index_for_pruning.
+    private static int ModelRdIndex(
+        in IntraBlock block,
+        SpeedFeatures sf,
+        PredictionMode mode,
+        PredictionMode above,
+        PredictionMode left,
+        int qindex
+    )
+    {
+        int index = sf.TopIntraModelCountAllowed - 1;
+        if (!sf.AdaptTopModelRdCountUsingNeighbors)
+            return index;
+        bool leftDiffers = block.HaveLeft && left != mode;
+        bool aboveDiffers = block.HaveTop && above != mode;
+        if (qindex <= 127 ? leftDiffers || aboveDiffers : leftDiffers && aboveDiffers)
+            index = Math.Max(index - 1, 0);
+        return index;
+    }
+
+    // prune_intra_y_mode: thresholds 1.0 against the top model costs and 1.5 against the best, compared as doubles.
+    private static bool PruneYMode(long modelRd, ref long bestModelRd, Span<long> top, int index)
+    {
+        for (int i = 0; i < top.Length; i++)
+        {
+            if (modelRd < top[i])
+            {
+                for (int j = top.Length - 1; j > i; j--)
+                    top[j] = top[j - 1];
+                top[i] = modelRd;
+                break;
+            }
+        }
+
+        if (top[index] != long.MaxValue && modelRd > 1.0 * top[index])
+            return true;
+        if (modelRd != long.MaxValue && modelRd > 1.5 * bestModelRd)
+            return true;
+        if (modelRd < bestModelRd)
+            bestModelRd = modelRd;
+        return false;
+    }
+
+    // prune_intra_mode_with_hog for luma: the histogram of Sobel gradient directions over the block's inner pixels,
+    // scored by av1_intra_hog_model with its output precision reduced; directional modes scoring at most threshold
+    // are masked.
+    private static void PruneWithHog(
+        in IntraBlock block,
+        ReadOnlySpan<ushort> s,
+        int stride,
+        float threshold,
+        Span<bool> skipMask
+    )
+    {
+        int rows = Math.Min(BlockSizes.Height(block.Size), (block.MiRows - block.MiRow) * 4);
+        int cols = Math.Min(BlockSizes.Width(block.Size), (block.MiCols - block.MiCol) * 4);
+        int origin = block.MiRow * 4 * stride + block.MiCol * 4;
+        Span<float> hist = stackalloc float[HogBins];
+        hist.Clear();
+        float total = 0.1f;
+        for (int r = 1; r < rows - 1; r++)
+        {
+            for (int c = 1; c < cols - 1; c++)
+            {
+                int i = origin + r * stride + c;
+                int dx =
+                    (s[i - stride + 1] + 2 * s[i + 1] + s[i + stride + 1])
+                    - (s[i - stride - 1] + 2 * s[i - 1] + s[i + stride - 1]);
+                int dy =
+                    (s[i + stride - 1] + 2 * s[i + stride] + s[i + stride + 1])
+                    - (s[i - stride - 1] + 2 * s[i - stride] + s[i - stride + 1]);
+                if (dx == 0 && dy == 0)
+                    continue;
+                int temp = Math.Abs(dx) + Math.Abs(dy);
+                total += temp;
+                if (dx == 0)
+                {
+                    hist[0] += temp / 2;
+                    hist[HogBins - 1] += temp / 2;
+                }
+                else
+                {
+                    hist[HogBin(dx, dy)] += temp;
+                }
+            }
+        }
+
+        for (int i = 0; i < HogBins; i++)
+            hist[i] /= total;
+        const float InversePrecision = (float)(1.0 / 512);
+        for (int o = 0; o < HogModes; o++)
+        {
+            float value = HogBias[o];
+            for (int i = 0; i < HogBins; i++)
+                value += HogWeights[o * HogBins + i] * hist[i];
+            float score = (int)((double)(value * 512) + 0.5) * InversePrecision;
+            if (score <= threshold)
+                skipMask[o + 1] = true;
+        }
+    }
+
+    // get_hist_bin_idx.
+    private static int HogBin(int dx, int dy)
+    {
+        int ratio = dy * (1 << 16) / dx;
+        for (int i = 0; i < HogBins; i++)
+        {
+            if (ratio <= HogBinThresholds[i])
+                return i;
+        }
+
+        return HogBins - 1;
+    }
+
+    private const int LumaModeCount = 61;
+    private const int AngleDeltaRdCosts = 9;
+    private const int HogBins = 32;
+    private const int HogModes = 8;
+
+    // The thresholds of prune_intra_mode_with_hog's caller, by intra_pruning_with_hog - 1.
+    private static ReadOnlySpan<float> HogThresholds => [-1.2f, -1.2f, -0.6f, 0.4f];
+
+    // intra_rd_search_mode_order.
+    private static readonly PredictionMode[] RdModeOrder =
+    [
+        PredictionMode.Dc,
+        PredictionMode.H,
+        PredictionMode.V,
+        PredictionMode.Smooth,
+        PredictionMode.Paeth,
+        PredictionMode.SmoothV,
+        PredictionMode.SmoothH,
+        PredictionMode.D135,
+        PredictionMode.D203,
+        PredictionMode.D157,
+        PredictionMode.D67,
+        PredictionMode.D113,
+        PredictionMode.D45,
+    ];
+
+    // luma_delta_angles_order.
+    private static ReadOnlySpan<sbyte> DeltaOrder => [-2, 2, -3, -1, 1, 3];
+
+    // get_hist_bin_idx's thresholds.
+    private static ReadOnlySpan<int> HogBinThresholds =>
+        [
+            -1334015,
+            -441798,
+            -261605,
+            -183158,
+            -138560,
+            -109331,
+            -88359,
+            -72303,
+            -59392,
+            -48579,
+            -39272,
+            -30982,
+            -23445,
+            -16400,
+            -9715,
+            -3194,
+            3227,
+            9748,
+            16433,
+            23478,
+            31015,
+            39305,
+            48611,
+            59425,
+            72336,
+            88392,
+            109364,
+            138593,
+            183191,
+            261638,
+            441831,
+            int.MaxValue,
+        ];
+
+    // av1_intra_hog_model_bias.
+    private static ReadOnlySpan<float> HogBias =>
+        [0.450578f, 0.695518f, -0.717944f, -0.639894f, -0.602019f, -0.453454f, 0.055857f, -0.465480f];
+
+    // av1_intra_hog_model_weights.
+    // csharpier-ignore
+    private static ReadOnlySpan<float> HogWeights =>
+    [
+        -3.076402f, -3.757063f, -3.275266f, -3.180665f, -3.452105f, -3.216593f,
+        -2.871212f, -3.134296f, -1.822324f, -2.401411f, -1.541016f, -1.195322f,
+        -0.434156f, 0.322868f, 2.260546f, 3.368715f, 3.989290f, 3.308487f,
+        2.277893f, 0.923793f, 0.026412f, -0.385174f, -0.718622f, -1.408867f,
+        -1.050558f, -2.323941f, -2.225827f, -2.585453f, -3.054283f, -2.875087f,
+        -2.985709f, -3.447155f, 3.758139f, 3.204353f, 2.170998f, 0.826587f,
+        -0.269665f, -0.702068f, -1.085776f, -2.175249f, -1.623180f, -2.975142f,
+        -2.779629f, -3.190799f, -3.521900f, -3.375480f, -3.319355f, -3.897389f,
+        -3.172334f, -3.594528f, -2.879132f, -2.547777f, -2.921023f, -2.281844f,
+        -1.818988f, -2.041771f, -0.618268f, -1.396458f, -0.567153f, -0.285868f,
+        -0.088058f, 0.753494f, 2.092413f, 3.215266f, -3.300277f, -2.748658f,
+        -2.315784f, -2.423671f, -2.257283f, -2.269583f, -2.196660f, -2.301076f,
+        -2.646516f, -2.271319f, -2.254366f, -2.300102f, -2.217960f, -2.473300f,
+        -2.116866f, -2.528246f, -3.314712f, -1.701010f, -0.589040f, -0.088077f,
+        0.813112f, 1.702213f, 2.653045f, 3.351749f, 3.243554f, 3.199409f,
+        2.437856f, 1.468854f, 0.533039f, -0.099065f, -0.622643f, -2.200732f,
+        -4.228861f, -2.875263f, -1.273956f, -0.433280f, 0.803771f, 1.975043f,
+        3.179528f, 3.939064f, 3.454379f, 3.689386f, 3.116411f, 1.970991f,
+        0.798406f, -0.628514f, -1.252546f, -2.825176f, -4.090178f, -3.777448f,
+        -3.227314f, -3.479403f, -3.320569f, -3.159372f, -2.729202f, -2.722341f,
+        -3.054913f, -2.742923f, -2.612703f, -2.662632f, -2.907314f, -3.117794f,
+        -3.102660f, -3.970972f, -4.891357f, -3.935582f, -3.347758f, -2.721924f,
+        -2.219011f, -1.702391f, -0.866529f, -0.153743f, 0.107733f, 1.416882f,
+        2.572884f, 3.607755f, 3.974820f, 3.997783f, 2.970459f, 0.791687f,
+        -1.478921f, -1.228154f, -1.216955f, -1.765932f, -1.951003f, -1.985301f,
+        -1.975881f, -1.985593f, -2.422371f, -2.419978f, -2.531288f, -2.951853f,
+        -3.071380f, -3.277027f, -3.373539f, -4.462010f, -0.967888f, 0.805524f,
+        2.794130f, 3.685984f, 3.745195f, 3.252444f, 2.316108f, 1.399146f,
+        -0.136519f, -0.162811f, -1.004357f, -1.667911f, -1.964662f, -2.937579f,
+        -3.019533f, -3.942766f, -5.102767f, -3.882073f, -3.532027f, -3.451956f,
+        -2.944015f, -2.643064f, -2.529872f, -2.077290f, -2.809965f, -1.803734f,
+        -1.783593f, -1.662585f, -1.415484f, -1.392673f, -0.788794f, -1.204819f,
+        -1.998864f, -1.182102f, -0.892110f, -1.317415f, -1.359112f, -1.522867f,
+        -1.468552f, -1.779072f, -2.332959f, -2.160346f, -2.329387f, -2.631259f,
+        -2.744936f, -3.052494f, -2.787363f, -3.442548f, -4.245075f, -3.032172f,
+        -2.061609f, -1.768116f, -1.286072f, -0.706587f, -0.192413f, 0.386938f,
+        0.716997f, 1.481393f, 2.216702f, 2.737986f, 3.109809f, 3.226084f,
+        2.490098f, -0.095827f, -3.864816f, -3.507248f, -3.128925f, -2.908251f,
+        -2.883836f, -2.881411f, -2.524377f, -2.624478f, -2.399573f, -2.367718f,
+        -1.918255f, -1.926277f, -1.694584f, -1.723790f, -0.966491f, -1.183115f,
+        -1.430687f, 0.872896f, 2.766550f, 3.610080f, 3.578041f, 3.334928f,
+        2.586680f, 1.895721f, 1.122195f, 0.488519f, -0.140689f, -0.799076f,
+        -1.222860f, -1.502437f, -1.900969f, -3.206816f,
+    ];
 
     // should_prune_intra_modes_using_neighbors.
     private static bool PruneUsingNeighbours(
