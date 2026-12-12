@@ -1334,6 +1334,7 @@ internal sealed class SqlServerConnection : DatabaseConnection
     // only once its last packet arrives, so a failed write applied nothing.
     private async ValueTask WriteRequestAsync(CancellationToken cancellationToken)
     {
+        await AwaitAttentionSendAsync().ConfigureAwait(false);
         ReadOnlyMemory<byte> packets = _writer.Complete();
         _reset.Written((packets.Span[1] & PacketStatus.ResetConnection) != 0);
         try
@@ -1392,8 +1393,26 @@ internal sealed class SqlServerConnection : DatabaseConnection
         }
     }
 
+    // An ATTENTION write still in flight goes first. A send that failed outside SendAttentionAsync's own handling
+    // closes the connection here, so the write that follows fails as a broken connection.
+    private async ValueTask AwaitAttentionSendAsync()
+    {
+        Task? send = _attention.PendingSend();
+        if (send is null)
+        {
+            return;
+        }
+
+        await send.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        if (!send.IsCompletedSuccessfully)
+        {
+            Abort();
+        }
+    }
+
     private async ValueTask WriteAsync(ReadOnlyMemory<byte> packets, CancellationToken cancellationToken)
     {
+        await AwaitAttentionSendAsync().ConfigureAwait(false);
         try
         {
             while (!packets.IsEmpty)

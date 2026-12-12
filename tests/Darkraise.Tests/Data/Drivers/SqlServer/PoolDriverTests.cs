@@ -75,6 +75,74 @@ public sealed class PoolDriverTests
         Assert.Equal(4, Messages(writes).Count(m => m.Type == PacketType.SqlBatch));
     }
 
+    // The acknowledgement can be read before the ATTENTION write's own completion runs: the next request on the
+    // connection waits for that write, because the stream takes one write at a time.
+    [Fact]
+    public async Task Next_request_waits_for_the_attention_write()
+    {
+        var writes = new List<ReadOnlyMemory<byte>>();
+        var holding = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var batchWhileHeld = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var release = new ManualResetEventSlim();
+        await RunPooledAsync(
+            async (session, index, cancellation) =>
+            {
+                Assert.Equal(0, index);
+                await session.ReadMessageAsync(cancellation);
+                await SendRowsAsync(session, FewRows, end: false, cancellation);
+                await holding.Task.WaitAsync(cancellation);
+                await session.SendPacketAsync(EndOfMessage, new TdsTokenBuilder().Done(AttentionAck, 0), cancellation);
+                Assert.Equal(PacketType.Attention, (await session.ReadMessageAsync(cancellation)).Type);
+                ScriptedMessage next = await session.ReadMessageAsync(cancellation);
+                Assert.Equal(PacketType.SqlBatch, next.Type);
+                Assert.Equal(0, next.Status & PacketStatus.ResetConnection);
+                await session.SendAsync(SelectOne(), cancellation);
+            },
+            async source =>
+            {
+                await using DatabaseConnection connection = await source.OpenConnectionAsync(Token);
+                RowReader reader = await connection.CreateCommand("SELECT a FROM t").ExecuteReaderAsync(Token);
+                using (var cancel = new CancellationTokenSource(Short))
+                {
+                    await Assert.ThrowsAnyAsync<OperationCanceledException>(() => ReadAllAsync(reader, cancel.Token));
+                }
+
+                Task next = AssertOnlyOneAsync(connection);
+                try
+                {
+                    Task first = await Task.WhenAny(batchWhileHeld.Task, Task.Delay(TimeSpan.FromMilliseconds(500), Token));
+                    Assert.NotSame(batchWhileHeld.Task, first);
+                }
+                finally
+                {
+                    release.Set();
+                }
+
+                await next;
+                Assert.False(connection.IsBroken);
+            },
+            writes,
+            configure: options =>
+            {
+                Action<ReadOnlyMemory<byte>> record = options.WriteObserver!;
+                options.WriteObserver = bytes =>
+                {
+                    if (bytes.Span[0] == PacketType.Attention)
+                    {
+                        holding.TrySetResult();
+                        release.Wait(TimeSpan.FromSeconds(30));
+                    }
+                    else if (bytes.Span[0] == PacketType.SqlBatch && holding.Task.IsCompleted && !release.IsSet)
+                    {
+                        batchWhileHeld.TrySetResult();
+                    }
+
+                    record(bytes);
+                };
+            }
+        );
+    }
+
     public static TheoryData<string, bool> IdleCases()
     {
         var data = new TheoryData<string, bool>();
