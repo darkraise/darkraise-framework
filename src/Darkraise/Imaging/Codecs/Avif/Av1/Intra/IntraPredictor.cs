@@ -4,6 +4,7 @@
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
 // and public NuGet distribution.
 
+using Darkraise.Imaging.Codecs.Avif.Av1.Simd;
 using Darkraise.Imaging.Codecs.Avif.Av1.Transform;
 
 namespace Darkraise.Imaging.Codecs.Avif.Av1.Intra;
@@ -246,16 +247,16 @@ internal static class IntraPredictor
                 Fill(plane, offset, stride, w, h, Dc(a, l, w, h, edges.TopPixels > 0, edges.LeftPixels > 0, bitDepth));
                 break;
             case PredictionMode.Smooth:
-                Smooth(plane, offset, stride, w, h, a, l);
+                IntraSimd.Smooth(plane, offset, stride, w, h, a, l, SmoothWeights[(w - 4)..], SmoothWeights[(h - 4)..]);
                 break;
             case PredictionMode.SmoothV:
-                SmoothV(plane, offset, stride, w, h, a, l);
+                IntraSimd.SmoothV(plane, offset, stride, w, h, a, l[h - 1], SmoothWeights[(h - 4)..]);
                 break;
             case PredictionMode.SmoothH:
-                SmoothH(plane, offset, stride, w, h, a, l);
+                IntraSimd.SmoothH(plane, offset, stride, w, h, l, a[w - 1], SmoothWeights[(w - 4)..]);
                 break;
             default:
-                Paeth(plane, offset, stride, w, h, above[EdgeStart - 1], a, l);
+                IntraSimd.Paeth(plane, offset, stride, w, h, above[EdgeStart - 1], a, l);
                 break;
         }
     }
@@ -296,98 +297,6 @@ internal static class IntraPredictor
         int shift1 = System.Numerics.BitOperations.Log2((uint)Math.Min(w, h));
         long multiplier = Math.Max(w, h) == 2 * Math.Min(w, h) ? 0xAAAB : 0x6667;
         return (int)(((sum + ((w + h) >> 1)) >> shift1) * multiplier >> 17);
-    }
-
-    private static void Smooth(
-        Span<ushort> plane,
-        int offset,
-        int stride,
-        int w,
-        int h,
-        ReadOnlySpan<ushort> above,
-        ReadOnlySpan<ushort> left
-    )
-    {
-        int below = left[h - 1];
-        int right = above[w - 1];
-        ReadOnlySpan<byte> weightsW = SmoothWeights[(w - 4)..];
-        ReadOnlySpan<byte> weightsH = SmoothWeights[(h - 4)..];
-        for (int r = 0; r < h; r++)
-        {
-            for (int c = 0; c < w; c++)
-            {
-                int pred =
-                    weightsH[r] * above[c] + (256 - weightsH[r]) * below + weightsW[c] * left[r] + (256 - weightsW[c]) * right;
-                plane[offset + r * stride + c] = (ushort)((pred + 256) >> 9);
-            }
-        }
-    }
-
-    private static void SmoothV(
-        Span<ushort> plane,
-        int offset,
-        int stride,
-        int w,
-        int h,
-        ReadOnlySpan<ushort> above,
-        ReadOnlySpan<ushort> left
-    )
-    {
-        int below = left[h - 1];
-        ReadOnlySpan<byte> weights = SmoothWeights[(h - 4)..];
-        for (int r = 0; r < h; r++)
-        {
-            for (int c = 0; c < w; c++)
-                plane[offset + r * stride + c] = (ushort)((weights[r] * above[c] + (256 - weights[r]) * below + 128) >> 8);
-        }
-    }
-
-    private static void SmoothH(
-        Span<ushort> plane,
-        int offset,
-        int stride,
-        int w,
-        int h,
-        ReadOnlySpan<ushort> above,
-        ReadOnlySpan<ushort> left
-    )
-    {
-        int right = above[w - 1];
-        ReadOnlySpan<byte> weights = SmoothWeights[(w - 4)..];
-        for (int r = 0; r < h; r++)
-        {
-            for (int c = 0; c < w; c++)
-                plane[offset + r * stride + c] = (ushort)((weights[c] * left[r] + (256 - weights[c]) * right + 128) >> 8);
-        }
-    }
-
-    private static void Paeth(
-        Span<ushort> plane,
-        int offset,
-        int stride,
-        int w,
-        int h,
-        int topLeft,
-        ReadOnlySpan<ushort> above,
-        ReadOnlySpan<ushort> left
-    )
-    {
-        for (int r = 0; r < h; r++)
-        {
-            for (int c = 0; c < w; c++)
-            {
-                int top = above[c];
-                int baseValue = top + left[r] - topLeft;
-                int pLeft = Math.Abs(baseValue - left[r]);
-                int pTop = Math.Abs(baseValue - top);
-                int pTopLeft = Math.Abs(baseValue - topLeft);
-                plane[offset + r * stride + c] = (ushort)(
-                    pLeft <= pTop && pLeft <= pTopLeft ? left[r]
-                    : pTop <= pTopLeft ? top
-                    : topLeft
-                );
-            }
-        }
     }
 
     private static void DirectionalOrFilter(

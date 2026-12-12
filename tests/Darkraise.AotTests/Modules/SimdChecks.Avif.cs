@@ -1,0 +1,287 @@
+using Darkraise.Imaging.Codecs.Avif.Av1.Simd;
+using Darkraise.Imaging.Pixels;
+
+namespace Darkraise.AotTests.Modules;
+
+// The AV1 encoder's kernels: each runs its dispatcher forced to the scalar, 128-bit and 256-bit paths on seeded inputs
+// and must give the scalar result, whole output buffers included (nothing written outside the block).
+internal static partial class SimdChecks
+{
+    private const string AvifModule = "Imaging/Codecs/Avif";
+    private static readonly SimdWidth[] AvifWidths = [SimdWidth.Scalar, SimdWidth.V128, SimdWidth.V256];
+    private static readonly int[] AvifSides = [4, 8, 16, 32, 64];
+
+    private static void RegisterAvif(List<Check> checks)
+    {
+        checks.Add(new(AvifModule, "simd TransformSimd.RoundShiftArray", AvifRoundShift));
+        checks.Add(new(AvifModule, "simd TransformSimd.ClampBuffer", AvifClamp));
+        checks.Add(new(AvifModule, "simd IntraSimd.Smooth", c => AvifPredictor(c, "Smooth", 3501)));
+        checks.Add(new(AvifModule, "simd IntraSimd.SmoothV", c => AvifPredictor(c, "SmoothV", 3502)));
+        checks.Add(new(AvifModule, "simd IntraSimd.SmoothH", c => AvifPredictor(c, "SmoothH", 3503)));
+        checks.Add(new(AvifModule, "simd IntraSimd.Paeth", c => AvifPredictor(c, "Paeth", 3504)));
+        checks.Add(new(AvifModule, "simd DistortionSimd.Differences", c => AvifPixelPairs(c, sad: false)));
+        checks.Add(new(AvifModule, "simd DistortionSimd.Sad", c => AvifPixelPairs(c, sad: true)));
+        checks.Add(new(AvifModule, "simd DistortionSimd.Satd", AvifSatd));
+        checks.Add(new(AvifModule, "simd DistortionSimd.BlockErrorLp", AvifBlockErrorLp));
+        checks.Add(new(AvifModule, "simd DistortionSimd.BlockError8", AvifBlockError8));
+        checks.Add(new(AvifModule, "simd DistortionSimd.Combine", AvifCombine));
+    }
+
+    // Runs one trial at every width and requires the scalar fingerprint.
+    private static void AvifAgree(CheckContext context, string label, Func<long[]> run)
+    {
+        long[]? scalar = null;
+        foreach (SimdWidth width in AvifWidths)
+        {
+            long[] result;
+            using (Av1Simd.Force(width))
+                result = run();
+            scalar ??= result;
+            context.Require(result.AsSpan().SequenceEqual(scalar), $"{label}: the {width} path differs from the scalar one.");
+        }
+    }
+
+    private static long[] Fingerprint(ReadOnlySpan<int> values)
+    {
+        long[] result = new long[values.Length];
+        for (int i = 0; i < values.Length; i++)
+            result[i] = values[i];
+        return result;
+    }
+
+    private static long[] Fingerprint(ReadOnlySpan<ushort> values)
+    {
+        long[] result = new long[values.Length];
+        for (int i = 0; i < values.Length; i++)
+            result[i] = values[i];
+        return result;
+    }
+
+    // The first trials hold the int32 ends, where the left shift saturates and the right shift's 64-bit sum would wrap.
+    private static int[] AvifInts(Random random, int length, int trial)
+    {
+        int[] values = new int[length];
+        for (int i = 0; i < length; i++)
+            values[i] = trial switch
+            {
+                0 => int.MaxValue,
+                1 => int.MinValue,
+                2 => i % 2 == 0 ? int.MaxValue : int.MinValue,
+                _ when trial % 3 == 0 => random.Next(-4096, 4096),
+                _ => random.Next(int.MinValue, int.MaxValue),
+            };
+        return values;
+    }
+
+    private static void AvifRoundShift(CheckContext context)
+    {
+        Random random = context.Random(3401);
+        for (int trial = 0; trial < 96; trial++)
+        {
+            int[] start = AvifInts(random, random.Next(1, 72), trial);
+            int bit = random.Next(-6, 18);
+            AvifAgree(
+                context,
+                "TransformSimd.RoundShiftArray",
+                () =>
+                {
+                    int[] values = (int[])start.Clone();
+                    TransformSimd.RoundShiftArray(values, bit);
+                    return Fingerprint(values);
+                }
+            );
+        }
+    }
+
+    private static void AvifClamp(CheckContext context)
+    {
+        Random random = context.Random(3402);
+        for (int trial = 0; trial < 96; trial++)
+        {
+            int[] start = AvifInts(random, random.Next(1, 72), trial);
+            int bit = random.Next(0, 40);
+            AvifAgree(
+                context,
+                "TransformSimd.ClampBuffer",
+                () =>
+                {
+                    int[] values = (int[])start.Clone();
+                    TransformSimd.ClampBuffer(values, bit);
+                    return Fingerprint(values);
+                }
+            );
+        }
+    }
+
+    // Every block size at depths 8, 10 and 12, into a padded plane of random samples.
+    private static void AvifPredictor(CheckContext context, string kernel, int seed)
+    {
+        Random random = context.Random(seed);
+        foreach (int w in AvifSides)
+        {
+            foreach (int h in AvifSides)
+            {
+                foreach (int depth in new[] { 8, 10, 12 })
+                {
+                    int max = (1 << depth) - 1;
+                    ushort[] above = Samples(random, 64, max);
+                    ushort[] left = Samples(random, 64, max);
+                    byte[] weights = new byte[64];
+                    byte[] rowWeights = new byte[64];
+                    random.NextBytes(weights);
+                    random.NextBytes(rowWeights);
+                    int topLeft = random.Next(max + 1);
+                    int stride = w + random.Next(0, 9);
+                    int offset = random.Next(0, 5);
+                    ushort[] start = Samples(random, offset + stride * h + 8, max);
+                    AvifAgree(
+                        context,
+                        $"IntraSimd.{kernel} {w}x{h} at {depth} bits",
+                        () =>
+                        {
+                            ushort[] plane = (ushort[])start.Clone();
+                            switch (kernel)
+                            {
+                                case "Smooth":
+                                    IntraSimd.Smooth(plane, offset, stride, w, h, above, left, weights, rowWeights);
+                                    break;
+                                case "SmoothV":
+                                    IntraSimd.SmoothV(plane, offset, stride, w, h, above, left[h - 1], rowWeights);
+                                    break;
+                                case "SmoothH":
+                                    IntraSimd.SmoothH(plane, offset, stride, w, h, left, above[w - 1], weights);
+                                    break;
+                                default:
+                                    IntraSimd.Paeth(plane, offset, stride, w, h, topLeft, above, left);
+                                    break;
+                            }
+                            return Fingerprint(plane);
+                        }
+                    );
+                }
+            }
+        }
+    }
+
+    private static ushort[] Samples(Random random, int length, int max)
+    {
+        ushort[] values = new ushort[length];
+        for (int i = 0; i < length; i++)
+            values[i] = (ushort)random.Next(max + 1);
+        return values;
+    }
+
+    // Widths with and without a vector tail; the first trials put 12-bit extremes in every lane (the largest squares).
+    private static void AvifPixelPairs(CheckContext context, bool sad)
+    {
+        Random random = context.Random(sad ? 3404 : 3403);
+        for (int trial = 0; trial < 64; trial++)
+        {
+            int depth = 8 + 2 * (trial % 3);
+            int max = (1 << depth) - 1;
+            int width = trial < 2 ? 128 : random.Next(1, 140);
+            int height = random.Next(1, 24);
+            int aStride = width + random.Next(0, 8);
+            int bStride = width + random.Next(0, 8);
+            ushort[] a = trial < 2 ? Filled(aStride * height, trial == 0 ? 4095 : 0) : Samples(random, aStride * height, max);
+            ushort[] b = trial < 2 ? Filled(bStride * height, trial == 0 ? 0 : 4095) : Samples(random, bStride * height, max);
+            AvifAgree(
+                context,
+                $"DistortionSimd.{(sad ? "Sad" : "Differences")} {width}x{height}",
+                () =>
+                {
+                    if (sad)
+                        return [DistortionSimd.Sad(a, aStride, b, bStride, width, height)];
+                    ulong squares = DistortionSimd.Differences(a, aStride, b, bStride, width, height, out long sum);
+                    return [(long)squares, sum];
+                }
+            );
+        }
+    }
+
+    private static ushort[] Filled(int length, int value)
+    {
+        ushort[] values = new ushort[length];
+        Array.Fill(values, (ushort)value);
+        return values;
+    }
+
+    private static void AvifSatd(CheckContext context)
+    {
+        Random random = context.Random(3405);
+        for (int trial = 0; trial < 64; trial++)
+        {
+            int length = random.Next(0, 1100);
+            int[] wide = new int[length];
+            short[] narrow = new short[length];
+            for (int i = 0; i < length; i++)
+            {
+                wide[i] = trial % 2 == 0 ? random.Next(-(1 << 20), 1 << 20) : random.Next(int.MinValue + 1, int.MaxValue);
+                narrow[i] = (short)random.Next(short.MinValue, short.MaxValue + 1);
+            }
+            AvifAgree(context, "DistortionSimd.Satd", () => [DistortionSimd.Satd(wide), DistortionSimd.Satd(narrow)]);
+        }
+    }
+
+    // Full-range coefficients: the 32-bit squares wrap and every path must wrap them alike.
+    private static void AvifBlockErrorLp(CheckContext context)
+    {
+        Random random = context.Random(3406);
+        for (int trial = 0; trial < 64; trial++)
+        {
+            int length = random.Next(0, 1100);
+            short[] coeff = new short[length];
+            short[] dq = new short[length];
+            for (int i = 0; i < length; i++)
+            {
+                coeff[i] = (short)random.Next(short.MinValue, short.MaxValue + 1);
+                dq[i] =
+                    trial % 2 == 0
+                        ? (short)(coeff[i] + random.Next(-64, 65))
+                        : (short)random.Next(short.MinValue, short.MaxValue + 1);
+            }
+            AvifAgree(context, "DistortionSimd.BlockErrorLp", () => [DistortionSimd.BlockErrorLp(coeff, dq)]);
+        }
+    }
+
+    private static void AvifBlockError8(CheckContext context)
+    {
+        Random random = context.Random(3407);
+        for (int trial = 0; trial < 64; trial++)
+        {
+            int length = random.Next(0, 1100);
+            int[] coeff = AvifInts(random, length, trial);
+            int[] dq = AvifInts(random, length, trial + 3);
+            AvifAgree(
+                context,
+                "DistortionSimd.BlockError8",
+                () =>
+                {
+                    long error = DistortionSimd.BlockError8(coeff, dq, out long ssz);
+                    return [error, ssz];
+                }
+            );
+        }
+    }
+
+    private static void AvifCombine(CheckContext context)
+    {
+        Random random = context.Random(3408);
+        for (int trial = 0; trial < 32; trial++)
+        {
+            int quarter = trial % 2 == 0 ? 64 : 256;
+            int shift = 1 + trial % 2;
+            int[] start = AvifInts(random, 4 * quarter, trial);
+            AvifAgree(
+                context,
+                "DistortionSimd.Combine",
+                () =>
+                {
+                    int[] coeff = (int[])start.Clone();
+                    DistortionSimd.Combine(coeff, quarter, shift);
+                    return Fingerprint(coeff);
+                }
+            );
+        }
+    }
+}
