@@ -61,4 +61,16 @@ public sealed record GitRunCompleted(
     TimeSpan Duration,
     string StandardError,
     string? StandardOutputPreview
-);
+)
+{
+    public GitRunStopReason StopReason { get; init; }
+}
+
+// Why a run ended before git did by itself. Budget: the consumer of RunStreamingAsync had enough, which Cancelled reports
+// as true when git was still running. Cancelled: every other run whose Cancelled is true.
+public enum GitRunStopReason
+{
+    None,
+    Budget,
+    Cancelled,
+}

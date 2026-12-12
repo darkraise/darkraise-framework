@@ -17,4 +17,16 @@ internal static class GitTrace
             // Swallowed by design.
         }
     }
+
+    internal static void Information(string message)
+    {
+        try
+        {
+            Trace.TraceInformation(message);
+        }
+        catch (Exception)
+        {
+            // Swallowed by design.
+        }
+    }
 }

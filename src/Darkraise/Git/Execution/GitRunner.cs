@@ -202,7 +202,7 @@ public sealed class GitRunner(GitExecutable git, GitRunnerOptions? options = nul
                     if (!onOutput(buffer.AsMemory(0, read)))
                     {
                         stopped = true;
-                        process.Stop();
+                        process.StopForBudget();
                         break;
                     }
                 }
@@ -439,6 +439,7 @@ public sealed class GitProcess : IAsyncDisposable
     private int _reported;
     private int _treeKills;
     private volatile bool _abandoned;
+    private volatile bool _overBudget;
     private int? _exitCode;
     private bool _cancelled;
     private string _standardError = "";
@@ -601,7 +602,19 @@ public sealed class GitProcess : IAsyncDisposable
         GitRunNotifier.Completed(
             _observer,
             new GitRunCompleted(_operationId, _exitCode, _cancelled, _duration, _standardError, standardOutputPreview)
+            {
+                StopReason =
+                    _overBudget ? GitRunStopReason.Budget
+                    : _cancelled ? GitRunStopReason.Cancelled
+                    : GitRunStopReason.None,
+            }
         );
+    }
+
+    internal void StopForBudget()
+    {
+        _overBudget = true;
+        Stop();
     }
 
     // Ends a run its owner no longer reads. A run stopped early is reported as cancelled, not as git's kill exit code.
