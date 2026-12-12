@@ -1,5 +1,4 @@
 using System.Buffers.Binary;
-using System.Runtime.CompilerServices;
 using Darkraise.Audio;
 using Darkraise.IO;
 
@@ -7,7 +6,7 @@ namespace Darkraise.Tests.Audio;
 
 internal static class AudioTestFiles
 {
-    public static string Repo { get; } = FindRepo();
+    public static string Repo => RepositoryFiles.Root;
 
     public static string VorbisCase(string id) =>
         Path.Combine(Repo, "tests", "assets", "verification", "conformance", "vorbis", "cases", id + ".ogg");
@@ -80,13 +79,5 @@ internal static class AudioTestFiles
         while ((read = stream.Read(buffer)) > 0)
             all.AddRange(buffer.AsSpan(0, read * stream.Info.Channels));
         return [.. all];
-    }
-
-    private static string FindRepo([CallerFilePath] string file = "")
-    {
-        string root = Path.GetDirectoryName(file)!;
-        while (!File.Exists(Path.Combine(root, "Darkraise Framework.slnx")))
-            root = Path.GetDirectoryName(root)!;
-        return root;
     }
 }

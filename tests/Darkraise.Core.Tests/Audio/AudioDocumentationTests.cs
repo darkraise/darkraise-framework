@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using Darkraise.Audio;
 using static Darkraise.Tests.Audio.AudioTestFiles;
 
@@ -16,7 +15,7 @@ public sealed class AudioDocumentationTests
         int close = Array.FindIndex(readme, open + 1, line => line.TrimStart().StartsWith("```", StringComparison.Ordinal));
         string[] sample = [.. readme[(open + 1)..close].Select(line => line.Trim())];
 
-        string[] source = File.ReadAllLines(ThisFile());
+        string[] source = File.ReadAllLines(RepositoryFiles.Path("tests/Darkraise.Core.Tests/Audio/AudioDocumentationTests.cs"));
         int start = Array.FindIndex(source, line => line.Trim() == "// README:decode");
         int end = Array.FindIndex(source, start + 1, line => line.Trim() == "// README:end");
         string[] method = [.. source[(start + 1)..end].Select(line => line.Trim())];
@@ -46,6 +45,4 @@ public sealed class AudioDocumentationTests
         Assert.Equal(stream.Info.FrameCount, stream.Position);
         Assert.InRange(peak, 0.38f, 0.45f);
     }
-
-    private static string ThisFile([CallerFilePath] string path = "") => path;
 }

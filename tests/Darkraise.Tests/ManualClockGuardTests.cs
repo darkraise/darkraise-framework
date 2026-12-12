@@ -9,12 +9,14 @@ public sealed class ManualClockGuardTests
     public void The_test_assembly_has_one_manual_time_provider()
     {
         // The testing framework's own tests check the runner's clock readings one by one, with clocks that step on each
-        // reading; those are named here, so any other copy of ManualClock still fails.
+        // reading, and the timeout tests with a clock whose timers never fire; those are named here, so any other copy
+        // of ManualClock still fails.
         string[] steppingClocks =
         [
             "Darkraise.Tests.Testing.Running.ConsoleLineTests+QuarterClock",
             "Darkraise.Tests.Testing.Running.ConsoleLineTests+CountingClock",
             "Darkraise.Tests.Testing.Reporting.JournalTests+QuarterClock",
+            "Darkraise.Tests.Testing.Running.TimeoutTests+DeferredClock",
         ];
         var providers = typeof(ManualClockGuardTests)
             .Assembly.GetTypes()

@@ -3374,6 +3374,9 @@ internal static class QaRepo
 {
     public const string Base = "c1c739a8154aae2327f72518cb7e3238689e9ccd";
 
+    // The epic's tip as merged into master (fb6c367da): the A26 and A27 guards judge its own changes, not a later epic's.
+    public const string Tip = "fff16c64a19379c743dad27b18dd5a14c8e3e1cd";
+
     public static string Root()
     {
         string? dir = AppContext.BaseDirectory;
@@ -3657,7 +3660,7 @@ public sealed partial class PngApngQaAcceptanceTests
         string[] added =
         [
             .. QaRepo
-                .Git("diff", "-U0", QaRepo.Base, "--", "src/Darkraise/Imaging", "src/Darkraise/Games/DontStarve")
+                .Git("diff", "-U0", QaRepo.Base, QaRepo.Tip, "--", "src/Darkraise/Imaging", "src/Darkraise/Games/DontStarve")
                 .Split('\n')
                 .Where(l => l.StartsWith('+') && !l.StartsWith("+++", StringComparison.Ordinal)),
         ];
@@ -3680,17 +3683,17 @@ public sealed partial class PngApngQaAcceptanceTests
         params string[] roots
     )
     {
-        string root = QaRepo.Root();
         string[] files =
         [
             .. QaRepo
-                .Git(["diff", "--name-only", "--diff-filter=AM", QaRepo.Base, "--", .. roots])
+                .Git(["diff", "--name-only", "--diff-filter=AM", QaRepo.Base, QaRepo.Tip, "--", .. roots])
                 .Split('\n', StringSplitOptions.RemoveEmptyEntries)
                 .Where(p => p.EndsWith(".cs", StringComparison.Ordinal)),
         ];
         foreach (string file in files)
         {
-            string[] lines = File.ReadAllLines(Path.Combine(root, file));
+            // The file as the epic left it, so the hunks' line numbers name its lines.
+            string[] lines = [.. QaRepo.Git("show", $"{QaRepo.Tip}:{file}").Split('\n').Select(l => l.TrimEnd('\r'))];
             string? topLevel = lines.FirstOrDefault(l =>
                 l.Length > 0
                 && !char.IsWhiteSpace(l[0])
@@ -3701,7 +3704,7 @@ public sealed partial class PngApngQaAcceptanceTests
             var added = new HashSet<int>();
             foreach (
                 string hunk in QaRepo
-                    .Git("diff", "-U0", QaRepo.Base, "--", file)
+                    .Git("diff", "-U0", QaRepo.Base, QaRepo.Tip, "--", file)
                     .Split('\n')
                     .Where(l => l.StartsWith("@@", StringComparison.Ordinal))
             )
