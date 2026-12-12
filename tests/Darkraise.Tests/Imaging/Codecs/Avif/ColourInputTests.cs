@@ -139,6 +139,25 @@ public sealed class ColourInputTests
         Assert.Equal(Av1ChromaLayout.Y444, identity.Layout);
     }
 
+    // AV1 refuses the identity matrix with subsampled (here absent) chroma; avifenc resets it to BT.601 for 4:0:0.
+    [Theory]
+    [InlineData("Gray8", false)]
+    [InlineData("Gray16", false)]
+    [InlineData("Gray16", true)]
+    public void Gray_input_codes_the_identity_matrix_as_bt601(string format, bool lossless)
+    {
+        var options = new AvifEncoderOptions { Matrix = AvifMatrix.Identity, Lossless = lossless };
+        PixelFormat pixelFormat = format == "Gray8" ? PixelFormat.Gray8 : PixelFormat.Gray16;
+        Av1EncodeSettings settings = AvifCodec.Settings(pixelFormat, options);
+        Assert.Equal(6, settings.MatrixCoefficients);
+        Assert.Equal(Av1ChromaLayout.Mono, settings.Layout);
+
+        PixelBuffer gray = PixelBuffer.Allocate(9, 5, pixelFormat);
+        using var output = new MemoryStream();
+        new AvifCodec().Encode([new Darkraise.Imaging.Codecs.EncodeFrame(gray, TimeSpan.Zero)], output, options, default);
+        Assert.True(output.Length > 0);
+    }
+
     [Theory]
     [InlineData("Rgb8", null, 8)]
     [InlineData("Rgb8", 10, 8)]

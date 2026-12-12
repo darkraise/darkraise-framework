@@ -221,16 +221,19 @@ public sealed class AvifCodec : IImageCodec, IPushEncodingCodec
     }
 
     // The coding choices spec section 6.2 fixes for an input format and options: 8-bit input codes 8 bits whatever
-    // BitDepth says, and the identity matrix codes 4:4:4 (libavif refuses it subsampled). Quality maps to the base
-    // qindex as libavif maps it; quality 100 codes qindex 0, which libaom codes losslessly, in the requested matrix and
-    // layout. With no ICC profile the nclx box names BT.709 primaries and the sRGB transfer; with one it leaves both
+    // BitDepth says, and the identity matrix codes 4:4:4 (libavif refuses it subsampled), or BT.601 for gray input, as
+    // avifenc resets it for 4:0:0. Quality maps to the base qindex as libavif maps it; quality 100 codes qindex 0, which
+    // libaom codes losslessly, in the requested matrix and layout. With no ICC profile the nclx box names BT.709 primaries and the sRGB transfer; with one it leaves both
     // unspecified, as avifenc does.
     internal static Av1EncodeSettings Settings(PixelFormat format, AvifEncoderOptions options)
     {
         bool gray = format.ColorModel == ColorModel.Gray;
         bool wide = format.SampleType == SampleType.UInt16;
         bool tagged = options.Metadata?.IccProfile is { Length: > 0 };
-        AvifMatrix matrix = options.Lossless && !gray ? AvifMatrix.Identity : options.Matrix;
+        AvifMatrix matrix =
+            gray ? (options.Matrix == AvifMatrix.Identity ? AvifMatrix.Bt601 : options.Matrix)
+            : options.Lossless ? AvifMatrix.Identity
+            : options.Matrix;
         Av1ChromaLayout layout =
             gray ? Av1ChromaLayout.Mono
             : options.Lossless || matrix == AvifMatrix.Identity ? Av1ChromaLayout.Y444
