@@ -1,7 +1,11 @@
+using System.Collections.Concurrent;
+using System.Globalization;
 using System.Text;
 using Darkraise.Git.Blame;
 using Darkraise.Git.Execution;
 using Darkraise.Git.Layout;
+using Darkraise.Git.Log;
+using Darkraise.Tests.Git.CrossCheck;
 
 namespace Darkraise.Tests.Git;
 
@@ -179,14 +183,296 @@ public sealed class GitBlameTests : IDisposable
 
         Assert.Equal(new[] { 1, 2 }, lines.Select(line => line.LineNumber));
         Assert.Equal(new[] { "one", "two" }, lines.Select(line => line.Text));
-        Assert.All(
-            lines,
-            line =>
+        Assert.All(lines, line =>
+        {
+            Assert.Equal(sha, line.Sha);
+            Assert.Equal("s", line.Summary);
+        });
+    }
+
+    // Commits of one path, each with the whole content given, written by one fast-import.
+    private async Task<string> ImportFileHistoryAsync(string name, string path, IEnumerable<IReadOnlyList<string>> versions)
+    {
+        var repository = await _environment.InitRepositoryAsync(name);
+        var script = new StringBuilder();
+        var mark = 0;
+        foreach (var lines in versions)
+        {
+            mark++;
+            var content = string.Concat(lines.Select(line => line + "\n"));
+            script.Append(CultureInfo.InvariantCulture, $"commit refs/heads/main\nmark :{mark}\n");
+            script.Append(
+                CultureInfo.InvariantCulture,
+                $"author Author {mark % 7} <author{mark % 7}@example.invalid> {1_700_000_000 + mark} +0700\n"
+            );
+            script.Append(CultureInfo.InvariantCulture, $"committer C <c@example.invalid> {1_700_000_000 + mark} +0000\n");
+            script.Append(CultureInfo.InvariantCulture, $"data <<EOF\ncommit {mark}\nEOF\n");
+            if (mark > 1)
+                script.Append(CultureInfo.InvariantCulture, $"from :{mark - 1}\n");
+            script.Append(CultureInfo.InvariantCulture, $"M 100644 inline {path}\n");
+            script.Append(CultureInfo.InvariantCulture, $"data {Encoding.UTF8.GetByteCount(content)}\n{content}\n");
+        }
+        await SyntheticHistory.ImportAsync(_environment, repository, Encoding.UTF8.GetBytes(script.ToString()));
+        await _environment.GitAsync(repository, "symbolic-ref", "HEAD", "refs/heads/main");
+        return repository;
+    }
+
+    // Forty versions of one file: each inserts lines, moves a run of lines and changes one.
+    private static List<IReadOnlyList<string>> EditedVersions()
+    {
+        var random = new Random(8);
+        var lines = Enumerable.Range(0, 60).Select(i => $"line {i}").ToList();
+        var versions = new List<IReadOnlyList<string>> { lines.ToArray() };
+        for (var version = 1; version < 40; version++)
+        {
+            lines.Insert(random.Next(lines.Count + 1), $"added in {version}");
+            var start = random.Next(lines.Count - 4);
+            var moved = lines.GetRange(start, 3);
+            lines.RemoveRange(start, 3);
+            lines.InsertRange(random.Next(lines.Count + 1), moved);
+            lines[random.Next(lines.Count)] = $"changed in {version}";
+            versions.Add(lines.ToArray());
+        }
+        return versions;
+    }
+
+    private async Task<(RepositoryLayout Layout, string Head)> OpenAtHeadAsync(string repository) =>
+        (await LayoutAsync(repository), await _environment.GitAsync(repository, "rev-parse", "HEAD"));
+
+    private static async Task<List<BlameBlock>> ListAsync(IAsyncEnumerable<BlameBlock> blocks)
+    {
+        var list = new List<BlameBlock>();
+        await foreach (var block in blocks)
+            list.Add(block);
+        return list;
+    }
+
+    // What git itself says of each line, read from --line-porcelain, which repeats every field on every line.
+    private async Task<List<(string Sha, string Author, string Summary)>> LinePorcelainAsync(string repository, string path)
+    {
+        var output = await _environment.GitAsync(repository, "blame", "--line-porcelain", "--no-textconv", "HEAD", "--", path);
+        var lines = new List<(string, string, string)>();
+        string sha = "",
+            author = "",
+            summary = "";
+        var atHeader = true;
+        foreach (var line in output.Split('\n'))
+        {
+            if (atHeader)
+                sha = line[..line.IndexOf(' ', StringComparison.Ordinal)];
+            else if (line.StartsWith("author ", StringComparison.Ordinal))
+                author = line["author ".Length..];
+            else if (line.StartsWith("summary ", StringComparison.Ordinal))
+                summary = line["summary ".Length..];
+            atHeader = line.StartsWith('\t');
+            if (atHeader)
+                lines.Add((sha, author, summary));
+        }
+        return lines;
+    }
+
+    private static void AssertCoversOnce(List<(string Sha, string Author, string Summary)> expected, List<BlameBlock> blocks)
+    {
+        var actual = new (string Sha, string Author, string Summary)[expected.Count];
+        var covered = new int[expected.Count];
+        foreach (var block in blocks)
+        {
+            for (var line = block.FinalStart; line < block.FinalStart + block.Count; line++)
             {
-                Assert.Equal(sha, line.Sha);
-                Assert.Equal("s", line.Summary);
+                covered[line - 1]++;
+                actual[line - 1] = (block.Commit.Sha, block.Commit.Author.Name, block.Commit.Summary);
             }
+        }
+        Assert.All(covered, count => Assert.Equal(1, count));
+        Assert.Equal(expected.ToArray(), actual);
+    }
+
+    [Fact]
+    public async Task The_stream_covers_every_line_once()
+    {
+        var repository = await ImportFileHistoryAsync("repo", "f.txt", EditedVersions());
+        var (layout, head) = await OpenAtHeadAsync(repository);
+        var expected = await LinePorcelainAsync(repository, "f.txt");
+        Assert.Equal(99, expected.Count);
+
+        var blocks = await ListAsync(GitBlame.StreamAsync(_environment.Runner, layout, "f.txt", head));
+
+        AssertCoversOnce(expected, blocks);
+        Assert.True(blocks.Select(block => block.Commit.Sha).Distinct().Count() > 10);
+    }
+
+    [Fact]
+    public async Task The_stream_counts_the_raw_lines_of_a_converted_path()
+    {
+        var repository = await ImportFileHistoryAsync("repo", "f.docx", EditedVersions());
+        await File.WriteAllTextAsync(Path.Combine(repository, ".git", "info", "attributes"), "*.docx diff=oneline\n");
+        await _environment.GitAsync(repository, "config", "diff.oneline.textconv", "sed -n 1p");
+        var (layout, head) = await OpenAtHeadAsync(repository);
+        var converted = await _environment.GitAsync(repository, "blame", "-s", "HEAD", "--", "f.docx");
+        Assert.Single(converted.Split('\n'));
+
+        var blocks = await ListAsync(GitBlame.StreamAsync(_environment.Runner, layout, "f.docx", head));
+
+        AssertCoversOnce(await LinePorcelainAsync(repository, "f.docx"), blocks);
+        Assert.Equal(99, blocks.Sum(block => block.Count));
+    }
+
+    [Fact]
+    public async Task Blocks_of_one_commit_share_one_record()
+    {
+        var repository = await ImportFileHistoryAsync("repo", "f.txt", EditedVersions());
+        var (layout, head) = await OpenAtHeadAsync(repository);
+
+        var blocks = await ListAsync(GitBlame.StreamAsync(_environment.Runner, layout, "f.txt", head));
+
+        var bySha = blocks.GroupBy(block => block.Commit.Sha).ToList();
+        Assert.Contains(bySha, group => group.Count() > 1);
+        Assert.All(bySha, group => Assert.All(group, block => Assert.True(ReferenceEquals(group.First().Commit, block.Commit))));
+    }
+
+    private sealed class CompletionObserver : IGitRunObserver
+    {
+        public ConcurrentQueue<GitRunCompleted> Completed { get; } = new();
+
+        public void OnStarted(GitRunStarted run) { }
+
+        public void OnCompleted(GitRunCompleted run) => Completed.Enqueue(run);
+    }
+
+    [Fact]
+    public async Task The_first_block_arrives_before_git_exits()
+    {
+        const int lineCount = 20_000;
+        const int commits = 200;
+        var lines = Enumerable.Range(0, lineCount).Select(i => $"{i}").ToArray();
+        var repository = await ImportFileHistoryAsync("repo", "f.txt", Versions());
+        var (layout, head) = await OpenAtHeadAsync(repository);
+        var observer = new CompletionObserver();
+        var runner = new GitRunner(
+            _environment.Runner.Git,
+            new GitRunnerOptions { Isolation = _environment.Runner.Options.Isolation, Observer = observer }
         );
+
+        await using (var blocks = GitBlame.StreamAsync(runner, layout, "f.txt", head).GetAsyncEnumerator())
+        {
+            Assert.True(await blocks.MoveNextAsync());
+            Assert.Equal(1, blocks.Current.Count);
+            await Task.Delay(TimeSpan.FromSeconds(1));
+            Assert.Empty(observer.Completed);
+        }
+
+        Assert.Equal(GitRunStopReason.Cancelled, Assert.Single(observer.Completed).StopReason);
+
+        // Neighbouring lines belong to different commits, so git prints a block a line: over 1 MB, more than the pipe
+        // and one read hold, and git cannot finish while nobody reads.
+        IEnumerable<IReadOnlyList<string>> Versions()
+        {
+            for (var commit = 0; commit < commits; commit++)
+            {
+                for (var line = commit; line < lineCount; line += commits)
+                    lines[line] = $"{line} in {commit}";
+                yield return lines;
+            }
+        }
+    }
+
+    [Fact]
+    public async Task A_stream_of_a_missing_path_throws()
+    {
+        var repository = await _environment.InitRepositoryAsync("repo");
+        var head = await _environment.CommitFileAsync(repository, "a.txt", "a", "first");
+        var layout = await LayoutAsync(repository);
+
+        await Assert.ThrowsAsync<GitCommandException>(() =>
+            ListAsync(GitBlame.StreamAsync(_environment.Runner, layout, "missing.txt", head))
+        );
+    }
+
+    [Fact]
+    public async Task A_stream_commit_that_looks_like_an_option_is_refused()
+    {
+        var repository = await _environment.InitRepositoryAsync("repo");
+        await _environment.CommitFileAsync(repository, "f.txt", "a\n", "first");
+        var layout = await LayoutAsync(repository);
+
+        Assert.Throws<ArgumentException>(() => GitBlame.StreamAsync(_environment.Runner, layout, "f.txt", "-L1,1"));
+    }
+
+    private const string IncrementalFirst = "973fd9d9da64061217c2c38ce98a93150a82bb9e";
+    private const string IncrementalSecond = "7fa6d74a866c12db8f228fde730807a395ece470";
+
+    private const string Incremental =
+        IncrementalSecond
+        + " 2 2 1\nauthor Đạt\nauthor-mail <dat@example.com>\nauthor-time 1791214806\nauthor-tz -0130\n"
+        + "committer Darkraise Test\ncommitter-mail <test@darkraise.invalid>\ncommitter-time 1791214806\ncommitter-tz +0700\n"
+        + "summary Thêm ghi chú\nprevious "
+        + IncrementalFirst
+        + " f.txt\nfilename f.txt\n"
+        + IncrementalFirst
+        + " 1 1 1\nauthor New Name\nauthor-mail <new@example.com>\nauthor-time 1791122016\nauthor-tz +0700\n"
+        + "committer Darkraise Test\ncommitter-mail <test@darkraise.invalid>\ncommitter-time 1791214806\ncommitter-tz +0700\n"
+        + "summary first\nboundary\nfilename f.txt\n"
+        + IncrementalSecond
+        + " 7 9 12\nprevious "
+        + IncrementalFirst
+        + " f.txt\nfilename f.txt\n"
+        + IncrementalFirst
+        + " 3 3 6\nfilename f.txt\n";
+
+    private static List<BlameBlock> ReadIncremental(string output, int chunkBytes)
+    {
+        var parser = new BlameIncrementalParser();
+        var blocks = new List<BlameBlock>();
+        foreach (var chunk in Encoding.UTF8.GetBytes(output).Chunk(chunkBytes))
+            parser.Read(chunk, blocks);
+        return blocks;
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(7)]
+    [InlineData(81_920)]
+    public void The_parser_takes_any_chunking(int chunkBytes)
+    {
+        var first = new BlameCommit(
+            IncrementalFirst,
+            new GitSignature("New Name", "new@example.com", new DateTimeOffset(2026, 10, 4, 20, 53, 36, TimeSpan.FromHours(7))),
+            "first"
+        );
+        var second = new BlameCommit(
+            IncrementalSecond,
+            new GitSignature(
+                "Đạt",
+                "dat@example.com",
+                DateTimeOffset.FromUnixTimeSeconds(1791214806).ToOffset(new TimeSpan(-1, -30, 0))
+            ),
+            "Thêm ghi chú"
+        );
+
+        var blocks = ReadIncremental(Incremental, chunkBytes);
+
+        Assert.Equal(
+            new[]
+            {
+                new BlameBlock(second, 2, 1),
+                new BlameBlock(first, 1, 1),
+                new BlameBlock(second, 9, 12),
+                new BlameBlock(first, 3, 6),
+            },
+            blocks
+        );
+        Assert.Equal(second.Author.When.Offset, blocks[0].Commit.Author.When.Offset);
+    }
+
+    [Theory]
+    [InlineData("973fd9d 1 1 1")]
+    [InlineData(IncrementalFirst + " 1 one 1")]
+    [InlineData(IncrementalFirst + " 1 1 one")]
+    [InlineData(IncrementalFirst + " 1 1")]
+    [InlineData("author New Name")]
+    public void An_unexpected_incremental_header_throws(string header)
+    {
+        Assert.Throws<FormatException>(() => ReadIncremental(header + "\n", 81_920));
     }
 
     public void Dispose() => _environment.Dispose();
