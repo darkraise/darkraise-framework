@@ -556,6 +556,10 @@ public static class BehaviourSuite
         Test(Behaviour.SqlServer.Executing.Sqlserver_executing_first_codecs, "sqlserver"),
         Test(Behaviour.SqlServer.Executing.Sqlserver_executing_select_one_from_options_and_string, "sqlserver"),
         Test(Behaviour.SqlServer.Authenticating.Sqlserver_authenticating_integrated_login, "sqlserver"),
+        Test(Behaviour.SqlServer.Values.Sqlserver_values_round_trips, "sqlserver"),
+        Test(Behaviour.SqlServer.Values.Sqlserver_values_rejections, "sqlserver"),
+        Test(Behaviour.SqlServer.Values.Sqlserver_values_large_and_collated, "sqlserver"),
+        Test(Behaviour.SqlServer.Values.Sqlserver_values_unsupported_types_skipped, "sqlserver"),
 #endif
     ];
 

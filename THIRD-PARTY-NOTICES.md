@@ -613,7 +613,8 @@ SOFTWARE.
 
 Source: https://github.com/dotnet/SqlClient, release v8.0.0 (2026-11-26). Adapted into
 `src/Darkraise/Data/Drivers/SqlServer`: the connection-string keyword and synonym table
-(`ConnectionStrings/KeywordTable.cs`). Each adapted file names its origin in a three-line header.
+(`ConnectionStrings/KeywordTable.cs`) and the collation sort-id and LCID to code-page tables
+(`Types/Collations.cs`). Each adapted file names its origin in a three-line header.
 
 ```
 MIT License
