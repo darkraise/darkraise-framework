@@ -552,6 +552,9 @@ public static class BehaviourSuite
         Test(Behaviour.SqlServer.Tls.Sqlserver_tls_validation, "sqlserver"),
         Test(Behaviour.SqlServer.Tls.Sqlserver_tls_strict_connects, "sqlserver"),
         Test(Behaviour.SqlServer.Tls.Sqlserver_tls_server_certificate_pinning, "sqlserver"),
+        Test(Behaviour.SqlServer.Executing.Sqlserver_executing_results_by_statement, "sqlserver"),
+        Test(Behaviour.SqlServer.Executing.Sqlserver_executing_first_codecs, "sqlserver"),
+        Test(Behaviour.SqlServer.Executing.Sqlserver_executing_select_one_from_options_and_string, "sqlserver"),
 #endif
     ];
 
