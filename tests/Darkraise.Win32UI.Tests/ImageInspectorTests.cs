@@ -427,6 +427,25 @@ public class ImageInspectorTests
         Assert.Equal(["0"], numbers);
     }
 
+    // unity-sprites UI-1: a bordered sprite's border lines run under its number, never through it.
+    [Fact]
+    public void ARegionsNumber_IsDrawnOverItsGuidesBorderLines()
+    {
+        var inspector = WithImage(10, 10);
+        inspector.ShowPixelGrid = false;
+        inspector.Scale = 4f;
+        inspector.Regions = [new RectI(0, 0, 8, 8)];
+        inspector.Guides = [new RegionGuide(new RectI(0, 0, 8, 8)) { BorderLeft = 1, BorderTop = 1 }];
+
+        var ctx = Paint(inspector);
+
+        int lastGuide = ctx.Rects.Where(r => r.Op == "DrawLine").Max(r => r.Sequence);
+        var plate = Assert.Single(ctx.Rects, r => r.Op == "FillRectangle" && r.X == 80f && r.Y == 80f);
+        Assert.True(plate.Sequence > lastGuide, "the number's plate is drawn before a border line");
+        Assert.True(Assert.Single(ctx.Texts, t => t.Text == "0").Sequence > plate.Sequence);
+        Assert.True(ctx.Rects.Where(r => r.Op == "DrawRectangle").Max(r => r.Sequence) < lastGuide, "outlines go under");
+    }
+
     [Fact]
     public void SettingRegions_Repaints_AndNoRegionsDrawNothing()
     {

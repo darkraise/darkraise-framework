@@ -859,10 +859,14 @@ public class ImageInspector : Control, IFrameTickable
             PaintGrid(ctx, canvas, rect, viewport.Scale / uiScale, 1f / uiScale);
 
         if (_regions.Count > 0)
-            PaintRegions(ctx, canvas, rect, viewport.Scale / uiScale, uiScale);
+            PaintRegions(ctx, canvas, rect, viewport.Scale / uiScale, uiScale, numbers: false);
 
         if (_guides.Count > 0)
             PaintGuides(ctx, canvas, rect, viewport.Scale / uiScale, uiScale);
+
+        // The numbers go over the guides: a sprite's border line must not run through its number.
+        if (_regions.Count > 0)
+            PaintRegions(ctx, canvas, rect, viewport.Scale / uiScale, uiScale, numbers: true);
 
         // Painted after the image and the regions, the strip covers whatever of them reaches below the canvas.
         int strip = contentArea.Height - canvas.Height;
@@ -903,12 +907,14 @@ public class ImageInspector : Control, IFrameTickable
         }
     }
 
+    /// <summary>The regions' outlines (<paramref name="numbers"/> false), or their numbers on their plates (true).</summary>
     private void PaintRegions(
         IDrawingContext ctx,
         Rectangle canvas,
         (float X, float Y, float Width, float Height) rect,
         float unit,
-        float uiScale
+        float uiScale,
+        bool numbers
     )
     {
         (Color line, Color halo, Color label) = RegionColors();
@@ -925,8 +931,13 @@ public class ImageInspector : Control, IFrameTickable
             if (x >= canvas.X + canvas.Width || y >= canvas.Y + canvas.Height || x + width <= canvas.X || y + height <= canvas.Y)
                 continue;
 
-            ctx.DrawRectangle(x, y, width, height, halo, 3f * thin);
-            ctx.DrawRectangle(x, y, width, height, line, thin);
+            if (!numbers)
+            {
+                ctx.DrawRectangle(x, y, width, height, halo, 3f * thin);
+                ctx.DrawRectangle(x, y, width, height, line, thin);
+                continue;
+            }
+
             if (width * uiScale < MinimumNumberedWidth)
                 continue;
 

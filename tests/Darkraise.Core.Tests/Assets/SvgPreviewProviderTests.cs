@@ -57,6 +57,19 @@ public sealed class SvgPreviewProviderTests : IDisposable
         Assert.Equal((64, 32), (pixels.Width, pixels.Height));
     }
 
+    // svg UI-2: a vector is drawn at the thumbnail's size, never enlarged from its own few pixels.
+    [Fact]
+    public void ASmallDocument_IsDrawnAtTheThumbnailSize()
+    {
+        AssetEntry entry = WriteSvg("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"16\" height=\"8\"><rect/></svg>");
+        var rasterizer = new RecordingRasterizer();
+
+        using PixelBuffer pixels = new SvgPreviewProvider(rasterizer).CreatePreview(entry, 128);
+
+        Assert.Equal(new SvgRasterRequest(new RectD(0, 0, 16, 8), 128, 64), rasterizer.Request);
+        Assert.Equal((128, 64), (pixels.Width, pixels.Height));
+    }
+
     [Fact]
     public void AMalformedDocument_FailsBeforeTheRasterizer()
     {
