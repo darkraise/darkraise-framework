@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Unicode;
+using System.Threading.Channels;
 using Darkraise.Git.Diff;
 using Darkraise.Git.Execution;
 using Darkraise.Git.Layout;
@@ -81,7 +82,9 @@ public static class GitBlame
     /// <summary>
     /// Yields each block of lines as git finds it, in git's order rather than line order. The blocks count the lines of
     /// the file as committed, never of its textconv output. A run that fails throws <see cref="GitCommandException"/>
-    /// after the blocks git printed before it failed; ending the enumeration early stops git.
+    /// after the blocks git printed before it failed; ending the enumeration early stops git. The run takes a scheduler
+    /// slot at the priority of the flow that asks for the first block, and the blocks the reader has not taken yet wait in
+    /// memory.
     /// </summary>
     public static IAsyncEnumerable<BlameBlock> StreamAsync(
         GitRunner runner,
@@ -97,38 +100,72 @@ public static class GitBlame
         ArgumentNullException.ThrowIfNull(commitSha);
         if (commitSha.StartsWith('-'))
             throw new ArgumentException("A commit must not start with '-'.", nameof(commitSha));
-        return StreamBlocksAsync(runner, layout, path, commitSha, cancellationToken);
+        return StreamBlocksAsync(runner, layout, path, commitSha, blocksQueuedForTest: null, cancellationToken);
     }
 
-    private static async IAsyncEnumerable<BlameBlock> StreamBlocksAsync(
+    internal static async IAsyncEnumerable<BlameBlock> StreamBlocksAsync(
         GitRunner runner,
         RepositoryLayout layout,
         string path,
         string commitSha,
+        Action? blocksQueuedForTest,
         [EnumeratorCancellation] CancellationToken cancellationToken
     )
     {
-        var process = runner.Start(
-            new GitInvocation(layout.CommandDirectory, ["blame", "--incremental", "--no-textconv", commitSha, "--", path]),
-            cancellationToken
-        );
-        await using (process.ConfigureAwait(false))
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        // The run holds a scheduler slot, so git must never wait for the reader: what it has not taken is queued.
+        var queue = Channel.CreateUnbounded<BlameBlock>(new UnboundedChannelOptions { SingleReader = true, SingleWriter = true });
+        var pump = Task.Run(PumpAsync, CancellationToken.None);
+        try
         {
-            var parser = new BlameIncrementalParser();
-            var blocks = new List<BlameBlock>();
-            var buffer = new byte[GitRunner.StreamChunkBytes];
-            int read;
-            while ((read = await process.StandardOutput.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) > 0)
+            await foreach (var block in queue.Reader.ReadAllAsync(cancellationToken).ConfigureAwait(false))
             {
-                parser.Read(buffer.AsSpan(0, read), blocks);
-                foreach (var block in blocks)
-                    yield return block;
-                blocks.Clear();
+                // The queue hands out what it already holds without looking at the token.
+                cancellationToken.ThrowIfCancellationRequested();
+                yield return block;
             }
+            await pump.ConfigureAwait(false);
+        }
+        finally
+        {
+            stop.Cancel();
+            await pump.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        }
 
-            var result = await process.Completion.ConfigureAwait(false);
-            if (!result.Success)
-                throw new GitCommandException(result);
+        async Task PumpAsync()
+        {
+            try
+            {
+                var parser = new BlameIncrementalParser();
+                var blocks = new List<BlameBlock>();
+                var result = await runner
+                    .RunStreamingAsync(
+                        new GitInvocation(
+                            layout.CommandDirectory,
+                            ["blame", "--incremental", "--no-textconv", commitSha, "--", path]
+                        ),
+                        piece =>
+                        {
+                            parser.Read(piece.Span, blocks);
+                            if (blocks.Count == 0)
+                                return true;
+                            foreach (var block in blocks)
+                                queue.Writer.TryWrite(block);
+                            blocks.Clear();
+                            blocksQueuedForTest?.Invoke();
+                            return true;
+                        },
+                        stop.Token
+                    )
+                    .ConfigureAwait(false);
+                if (!result.Success)
+                    throw new GitCommandException(result);
+            }
+            finally
+            {
+                // Completed without the failure, which the reader gets from this task after the queued blocks.
+                queue.Writer.TryComplete();
+            }
         }
     }
 }

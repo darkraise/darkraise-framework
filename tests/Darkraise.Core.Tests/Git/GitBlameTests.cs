@@ -315,41 +315,140 @@ public sealed class GitBlameTests : IDisposable
         public void OnCompleted(GitRunCompleted run) => Completed.Enqueue(run);
     }
 
+    private const int ManyBlocksLineCount = 20_000;
+
+    // Neighbouring lines belong to different commits, so git prints a block a line: over 1 MB, more than the pipe and
+    // one read hold, and git cannot finish while nobody reads.
+    private async Task<(RepositoryLayout Layout, string Head)> ImportManyBlocksAsync()
+    {
+        const int commits = 200;
+        var lines = Enumerable.Range(0, ManyBlocksLineCount).Select(i => $"{i}").ToArray();
+        return await OpenAtHeadAsync(await ImportFileHistoryAsync("repo", "f.txt", Versions()));
+
+        IEnumerable<IReadOnlyList<string>> Versions()
+        {
+            for (var commit = 0; commit < commits; commit++)
+            {
+                for (var line = commit; line < ManyBlocksLineCount; line += commits)
+                    lines[line] = $"{line} in {commit}";
+                yield return lines;
+            }
+        }
+    }
+
+    private GitRunner RunnerWith(GitProcessScheduler scheduler, IGitRunObserver observer) =>
+        new(
+            _environment.Runner.Git,
+            new GitRunnerOptions
+            {
+                Isolation = _environment.Runner.Options.Isolation,
+                Observer = observer,
+                Scheduler = scheduler,
+            }
+        );
+
     [Fact]
     public async Task The_first_block_arrives_before_git_exits()
     {
-        const int lineCount = 20_000;
-        const int commits = 200;
-        var lines = Enumerable.Range(0, lineCount).Select(i => $"{i}").ToArray();
-        var repository = await ImportFileHistoryAsync("repo", "f.txt", Versions());
-        var (layout, head) = await OpenAtHeadAsync(repository);
+        var (layout, head) = await ImportManyBlocksAsync();
+        var scheduler = new GitProcessScheduler(4, 4);
         var observer = new CompletionObserver();
-        var runner = new GitRunner(
-            _environment.Runner.Git,
-            new GitRunnerOptions { Isolation = _environment.Runner.Options.Isolation, Observer = observer }
-        );
+        var runner = RunnerWith(scheduler, observer);
+        using var readOn = new ManualResetEventSlim();
 
-        await using (var blocks = GitBlame.StreamAsync(runner, layout, "f.txt", head).GetAsyncEnumerator())
+        var blocks = GitBlame
+            .StreamBlocksAsync(runner, layout, "f.txt", head, () => readOn.Wait(TimeSpan.FromSeconds(30)), CancellationToken.None)
+            .GetAsyncEnumerator();
+        var disposal = ValueTask.CompletedTask;
+        try
         {
             Assert.True(await blocks.MoveNextAsync());
             Assert.Equal(1, blocks.Current.Count);
             await Task.Delay(TimeSpan.FromSeconds(1));
             Assert.Empty(observer.Completed);
+            Assert.Contains("blame", Assert.Single(scheduler.Snapshot().Holders).Arguments);
+        }
+        finally
+        {
+            // Cancels the run before the hook lets its reader go on, so git is stopped rather than read to its end.
+            disposal = blocks.DisposeAsync();
+            readOn.Set();
+            await disposal;
         }
 
         Assert.Equal(GitRunStopReason.Cancelled, Assert.Single(observer.Completed).StopReason);
+        Assert.Empty(scheduler.Snapshot().Holders);
+    }
 
-        // Neighbouring lines belong to different commits, so git prints a block a line: over 1 MB, more than the pipe
-        // and one read hold, and git cannot finish while nobody reads.
-        IEnumerable<IReadOnlyList<string>> Versions()
+    // The holders at the moment each run starts: a run that took no slot is missing from its own entry.
+    private sealed class HolderObserver(GitProcessScheduler scheduler) : IGitRunObserver
+    {
+        public ConcurrentQueue<(GitRunStarted Run, IReadOnlyList<GitSchedulerEntry> Holders)> Started { get; } = new();
+
+        public void OnStarted(GitRunStarted run) => Started.Enqueue((run, scheduler.Snapshot().Holders));
+
+        public void OnCompleted(GitRunCompleted run) { }
+    }
+
+    [Fact]
+    public async Task Blame_runs_take_a_slot_at_the_callers_priority()
+    {
+        var repository = await _environment.InitRepositoryAsync("repo");
+        await _environment.CommitFileAsync(repository, "f.txt", "a\nb\n", "first");
+        var head = await _environment.CommitFileAsync(repository, "f.txt", "a\nc\n", "second");
+        var layout = await LayoutAsync(repository);
+        var scheduler = new GitProcessScheduler(4, 4);
+
+        var streamed = new HolderObserver(scheduler);
+        var read = new HolderObserver(scheduler);
+        using (GitProcessScheduler.Prioritize(GitPriority.Interactive))
         {
-            for (var commit = 0; commit < commits; commit++)
-            {
-                for (var line = commit; line < lineCount; line += commits)
-                    lines[line] = $"{line} in {commit}";
-                yield return lines;
-            }
+            Assert.Equal(
+                2,
+                (await ListAsync(GitBlame.StreamAsync(RunnerWith(scheduler, streamed), layout, "f.txt", head))).Count
+            );
+            Assert.Equal(2, (await GitBlame.ReadAsync(RunnerWith(scheduler, read), layout, "f.txt", head)).Count);
         }
+
+        Assert.Contains("blame", Assert.Single(streamed.Started).Run.Arguments);
+        string[] commands = ["rev-parse", "cat-file", "blame"];
+        Assert.Equal(commands.Length, read.Started.Count);
+        Assert.All(commands.Zip(read.Started), pair => Assert.Contains(pair.First, pair.Second.Run.Arguments));
+        Assert.All(streamed.Started.Concat(read.Started), started =>
+            Assert.Equal(
+                GitPriority.Interactive,
+                Assert.Single(started.Holders, holder => holder.OperationId == started.Run.OperationId).Priority
+            )
+        );
+        Assert.Empty(scheduler.Snapshot().Holders);
+    }
+
+    [Fact]
+    public async Task A_paused_reader_holds_no_slot()
+    {
+        var (layout, head) = await ImportManyBlocksAsync();
+        var scheduler = new GitProcessScheduler(1, 1);
+        var observer = new HolderObserver(scheduler);
+        var runner = RunnerWith(scheduler, observer);
+
+        var covered = 0;
+        await foreach (var block in GitBlame.StreamAsync(runner, layout, "f.txt", head))
+        {
+            if (covered == 0)
+            {
+                var result = await runner
+                    .RunAsync(new GitInvocation(layout.CommandDirectory, ["rev-parse", "HEAD"]))
+                    .WaitAsync(TimeSpan.FromSeconds(60));
+                Assert.Equal(head, result.OutputText.TrimEnd('\n'));
+            }
+            covered += block.Count;
+        }
+
+        Assert.Equal(ManyBlocksLineCount, covered);
+        Assert.Equal(2, observer.Started.Count);
+        Assert.All(observer.Started, started =>
+            Assert.Equal(started.Run.OperationId, Assert.Single(started.Holders).OperationId)
+        );
     }
 
     [Fact]
