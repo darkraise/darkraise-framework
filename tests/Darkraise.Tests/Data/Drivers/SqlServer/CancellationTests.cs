@@ -17,11 +17,13 @@ public sealed class CancellationTests
     private const ushort Count = 0x0010;
     private const ushort AttentionAck = 0x0020;
     private const ushort InsertCommand = 0xC3;
+    private const byte DoneProc = 0xFE;
     private const byte DoneInProc = 0xFF;
     private const byte Open = 0x00;
     private const byte EndOfMessage = 0x01;
     private const long First = 0x0102030405060708;
 
+    private const string Commit = "SET IMPLICIT_TRANSACTIONS OFF; COMMIT TRANSACTION";
     private const string Rollback = "SET IMPLICIT_TRANSACTIONS OFF; IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION";
     private static readonly TimeSpan Short = TimeSpan.FromMilliseconds(500);
 
@@ -512,6 +514,64 @@ public sealed class CancellationTests
             [PacketType.SqlBatch, PacketType.SqlBatch, PacketType.Attention],
             Messages(committed).Select(m => m.Type)
         );
+    }
+
+    [Fact]
+    public async Task Wrap_commit_interrupted()
+    {
+        // A wrapped batch whose commit request is cancelled before any answer: the attention, then one rollback
+        // request, and the connection stays usable.
+        var writes = new List<ReadOnlyMemory<byte>>();
+        var commitRead = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await RunAsync(
+            async (session, cancellation) =>
+            {
+                await session.ReadMessageAsync(cancellation);
+                await session.SendAsync(BeginAnswer(First), cancellation);
+                await session.ReadMessageAsync(cancellation);
+                await session.SendAsync(
+                    new TdsTokenBuilder()
+                        .Done(Count, 1, InsertCommand, DoneInProc)
+                        .ReturnStatus(0)
+                        .Done(More, 0, kind: DoneProc)
+                        .Done(Count, 1, InsertCommand, DoneInProc)
+                        .ReturnStatus(0)
+                        .Done(0, 0, kind: DoneProc),
+                    cancellation
+                );
+                Assert.Equal(Commit, BatchText((await session.ReadMessageAsync(cancellation)).Payload.Span));
+                commitRead.SetResult();
+                Assert.Equal(PacketType.Attention, (await session.ReadMessageAsync(cancellation)).Type);
+                await session.SendAsync(new TdsTokenBuilder().Done(AttentionAck, 0), cancellation);
+                Assert.Equal(Rollback, BatchText((await session.ReadMessageAsync(cancellation)).Payload.Span));
+                await session.SendAsync(RollbackAnswer(First), cancellation);
+                await session.ReadMessageAsync(cancellation);
+                await session.SendAsync(SelectOne(), cancellation);
+            },
+            async connection =>
+            {
+                writes.Clear();
+                DatabaseBatch batch = connection.CreateBatch();
+                batch.Add("INSERT INTO t VALUES (@p0)").Add(1);
+                batch.Add("INSERT INTO t VALUES (@p0)").Add(2);
+                using var cancel = CancellationTokenSource.CreateLinkedTokenSource(Token);
+                Task<long> run = batch.ExecuteAsync(cancel.Token).AsTask();
+                await commitRead.Task.WaitAsync(Token);
+                await cancel.CancelAsync();
+                await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run);
+                Assert.False(connection.IsBroken);
+                Assert.Equal(1, await ScalarAsync(connection));
+            },
+            writes
+        );
+
+        IReadOnlyList<WrittenMessage> messages = Messages(writes);
+        Assert.Equal<byte>(
+            [PacketType.SqlBatch, PacketType.Rpc, PacketType.SqlBatch, PacketType.Attention, PacketType.SqlBatch],
+            messages.Take(5).Select(m => m.Type)
+        );
+        Assert.Equal([Commit, Rollback], new[] { messages[2], messages[4] }.Select(m => BatchText(m.Payload.Span)));
+        Assert.Single(messages, m => m.Type == PacketType.SqlBatch && BatchText(m.Payload.Span) == Rollback);
     }
 
     // Reads a request, answers its first part in a packet that leaves the message open, waits for the attention and

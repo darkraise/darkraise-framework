@@ -114,6 +114,35 @@ public sealed class CommandTests
     }
 
     [Fact]
+    public async Task Row_before_column_metadata_fails()
+    {
+        await using SqlServerScriptedServer server = await SqlServerScriptedServer.StartAsync(
+            async (session, cancellation) =>
+            {
+                await session.AcceptLoginAsync(cancellationToken: cancellation);
+                await session.ReadMessageAsync(cancellation);
+                // The token reader keeps the last metadata it read, the login's session check of one int column, so
+                // the stray ROW is shaped to it: the token reads whole and the row reader's own check refuses it.
+                await session.SendAsync(new TdsTokenBuilder().Raw(0xD1, 4, 1, 0, 0, 0).Done(0, 0), cancellation);
+            }
+        );
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
+        await using (DatabaseConnection connection = await OpenAsync(Options(server.Port)))
+        {
+            DatabaseProtocolException failure = await Assert.ThrowsAsync<DatabaseProtocolException>(async () =>
+            {
+                await using RowReader reader = await connection
+                    .CreateCommand("SELECT a FROM t")
+                    .ExecuteReaderAsync(cancellationToken);
+                await reader.ReadAsync(cancellationToken);
+            });
+            Assert.Contains("before the column metadata", failure.Message, StringComparison.Ordinal);
+        }
+
+        await server.WhenScriptsCompleteAsync();
+    }
+
+    [Fact]
     public async Task Result_rule()
     {
         await using SqlServerScriptedServer server = await SqlServerScriptedServer.StartAsync(

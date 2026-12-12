@@ -567,11 +567,13 @@ public sealed partial class DataSqlserverDriverAcceptance
                 Assert.True(await reader.ReadAsync(Ct));
                 var kind = Assert.Throws<InvalidCastException>(() => reader.GetString(0));
                 Assert.Contains("colint", kind.Message);
-                Assert.Contains("int", kind.Message);
+                Assert.Contains("server type int", kind.Message, StringComparison.Ordinal);
                 var nullGetter = Assert.Throws<InvalidCastException>(() => reader.GetInt32(1));
                 Assert.Contains("colnull", nullGetter.Message);
+                Assert.Contains("(int)", nullGetter.Message, StringComparison.Ordinal);
                 var big = Assert.Throws<InvalidCastException>(() => reader.GetDecimal(2));
                 Assert.Contains("colbig", big.Message);
+                Assert.Contains("decimal", big.Message, StringComparison.Ordinal);
             }
 
             string t = Unique("acc14");
@@ -755,7 +757,7 @@ public sealed partial class DataSqlserverDriverAcceptance
                 var inside = await VictimBatch(server, victim, a, b, r);
                 Assert.Equal(1205, inside.ErrorNumber);
                 var next = await Assert.ThrowsAsync<InvalidOperationException>(async () => await Run(victim, "SELECT 1"));
-                Assert.NotEmpty(next.Message);
+                Assert.Contains("rolled back by the server", next.Message, StringComparison.Ordinal);
                 var commit = await Assert.ThrowsAsync<DatabaseException>(async () => await tx.CommitAsync(Ct));
                 Assert.False(commit.OutcomeUnknown);
                 Assert.Equal(0L, await Count(c, r));
@@ -784,7 +786,8 @@ public sealed partial class DataSqlserverDriverAcceptance
                 await Run(c, $"INSERT dbo.{t} VALUES (1)");
                 await Run(c, "COMMIT");
                 var next = await Assert.ThrowsAsync<InvalidOperationException>(async () => await Run(c, "SELECT 1"));
-                Assert.NotEmpty(next.Message);
+                Assert.Contains("committed by the caller", next.Message, StringComparison.Ordinal);
+                Assert.Matches(@"statement \d+", next.Message);
                 var commit = await Assert.ThrowsAsync<DatabaseException>(async () => await tx.CommitAsync(Ct));
                 Assert.True(commit.OutcomeUnknown);
                 Assert.False(commit.IsTransient);
@@ -887,7 +890,10 @@ public sealed partial class DataSqlserverDriverAcceptance
     {
         foreach (DatabaseServer server in Servers())
         {
-            await using DatabaseConnection c = await Open(Options(server));
+            int written = 0;
+            SqlServerSourceOptions observed = Options(server);
+            observed.WriteObserver = _ => Interlocked.Increment(ref written);
+            await using DatabaseConnection c = await Open(observed);
             static DatabaseCommand Build(DatabaseConnection connection, int count)
             {
                 string list = string.Join(",", Enumerable.Range(0, count).Select(i => $"@p{i}"));
@@ -897,8 +903,11 @@ public sealed partial class DataSqlserverDriverAcceptance
                 return command;
             }
 
-            var limit = await Assert.ThrowsAsync<ArgumentException>(async () => await Build(c, 2099).ExecuteReaderAsync(Ct));
-            Assert.NotEmpty(limit.Message);
+            DatabaseCommand tooMany = Build(c, 2099);
+            int before = Volatile.Read(ref written);
+            var limit = await Assert.ThrowsAsync<ArgumentException>(async () => await tooMany.ExecuteReaderAsync(Ct));
+            Assert.Contains("2,098", limit.Message, StringComparison.Ordinal);
+            Assert.Equal(before, Volatile.Read(ref written));
             await using RowReader reader = await Build(c, 2098).ExecuteReaderAsync(Ct);
             Assert.True(await reader.ReadAsync(Ct));
             Assert.Equal(1L, reader.GetInt64(0) == 1 || reader.GetInt32(0) == 1 ? 1L : 0L);
@@ -1154,10 +1163,27 @@ public sealed partial class DataSqlserverDriverAcceptance
                     Assert.Equal(2L, await Scalar(next, Level));
                 }
 
-                await using DatabaseConnection u = await source.OpenConnectionAsync(Ct);
+                var unspecifiedWrites = new List<byte[]>();
+                SqlServerSourceOptions recorded = Pooled(server);
+                recorded.WriteObserver = bytes =>
+                {
+                    lock (unspecifiedWrites)
+                        unspecifiedWrites.Add(bytes.ToArray());
+                };
+                await using var recordedSource = new SqlServerSource(recorded);
+                await using DatabaseConnection u = await recordedSource.OpenConnectionAsync(Ct);
+                lock (unspecifiedWrites)
+                    unspecifiedWrites.Clear();
                 await using (DatabaseTransaction tx = await u.BeginTransactionAsync(IsolationLevel.Unspecified, Ct))
                 {
                     Assert.Equal(2L, await Scalar(u, Level));
+                    byte[][] begun;
+                    lock (unspecifiedWrites)
+                        begun = [.. unspecifiedWrites];
+                    byte[] beginText = Encoding.Unicode.GetBytes("BEGIN TRANSACTION");
+                    byte[] isolationText = Encoding.Unicode.GetBytes("ISOLATION");
+                    Assert.Contains(begun, w => w.AsSpan().IndexOf(beginText) >= 0);
+                    Assert.DoesNotContain(begun, w => w.AsSpan().IndexOf(isolationText) >= 0);
                     await tx.CommitAsync(Ct);
                 }
 
@@ -1251,11 +1277,15 @@ public sealed partial class DataSqlserverDriverAcceptance
             await using var source = new SqlServerSource(Pooled(server, 4));
             int held = 0, peak = 0;
             var seen = new System.Collections.Concurrent.ConcurrentDictionary<string, double>();
+            var published = new System.Collections.Concurrent.ConcurrentDictionary<string, bool>();
             using var listener = new System.Diagnostics.Metrics.MeterListener();
             listener.InstrumentPublished = (instrument, l) =>
             {
                 if (instrument.Name.StartsWith("db.client.connection.", StringComparison.Ordinal))
+                {
+                    published[instrument.Name] = true;
                     l.EnableMeasurementEvents(instrument);
+                }
             };
             listener.SetMeasurementEventCallback<long>(
                 (instrument, value, tags, _) =>
@@ -1297,6 +1327,11 @@ public sealed partial class DataSqlserverDriverAcceptance
             Assert.True(peak <= 4, $"peak {peak}");
             listener.RecordObservableInstruments();
             Assert.NotEmpty(seen);
+            foreach (string name in new[] { "db.client.connection.count", "db.client.connection.pending_requests", "db.client.connection.timeouts", "db.client.connection.wait_time" })
+                Assert.True(published.ContainsKey(name), name);
+            Assert.Contains(seen.Keys, k => k.StartsWith("db.client.connection.count|", StringComparison.Ordinal) && k.Contains("state=used", StringComparison.Ordinal));
+            Assert.Contains(seen.Keys, k => k.StartsWith("db.client.connection.count|", StringComparison.Ordinal) && k.Contains("state=idle", StringComparison.Ordinal));
+            Assert.Contains(seen.Keys, k => k.StartsWith("db.client.connection.pending_requests|", StringComparison.Ordinal));
             foreach ((string key, double value) in seen)
             {
                 if (key.Contains("pending", StringComparison.Ordinal) || key.Contains("state=used", StringComparison.Ordinal))
@@ -1320,6 +1355,9 @@ public sealed partial class DataSqlserverDriverAcceptance
                 var timeout = await Assert.ThrowsAsync<DatabaseTimeoutException>(async () => await source.OpenConnectionAsync(Ct));
                 Assert.Contains(server.Host, timeout.Message);
                 Assert.Contains(server.Database, timeout.Message);
+                Assert.Contains("maximum size 1", timeout.Message, StringComparison.Ordinal);
+                Assert.Contains("1 in use", timeout.Message, StringComparison.Ordinal);
+                Assert.Matches(@"\d+ waiting", timeout.Message);
             }
 
             SqlServerSourceOptions aging = Pooled(server);
