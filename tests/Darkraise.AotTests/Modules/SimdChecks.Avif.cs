@@ -8,7 +8,7 @@ namespace Darkraise.AotTests.Modules;
 // and must give the scalar result, whole output buffers included (nothing written outside the block).
 internal static partial class SimdChecks
 {
-    private const string AvifModule = "Imaging/Codecs/Avif";
+    private const string AvifModule = "Imaging/Codecs/Avif/Av1/Simd";
     private static readonly SimdWidth[] AvifWidths = [SimdWidth.Scalar, SimdWidth.V128, SimdWidth.V256];
     private static readonly int[] AvifSides = [4, 8, 16, 32, 64];
 
