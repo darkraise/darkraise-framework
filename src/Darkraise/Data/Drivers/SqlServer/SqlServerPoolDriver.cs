@@ -4,8 +4,9 @@ using Darkraise.Data.Drivers.Pooling;
 
 namespace Darkraise.Data.Drivers.SqlServer;
 
-// How the pool opens and closes a SQL Server connection (architecture §3.9). Every returned connection counts as idle
-// and none as broken unless its socket broke.
+// How the pool opens, brings to idle, checks and closes a SQL Server connection (architecture §3.9, spec §3.5). The
+// session reset is not a round trip at return: a return marks a used connection, and its next request carries the
+// reset. A connection older than Connection Lifetime counts as broken, so it closes at return and is not handed out.
 [Experimental("DRDATA001")]
 internal sealed class SqlServerPoolDriver(SqlServerSourceOptions options, string poolName)
     : PooledConnectionDriver<SqlServerConnection>
@@ -15,15 +16,12 @@ internal sealed class SqlServerPoolDriver(SqlServerSourceOptions options, string
     public override async ValueTask<SqlServerConnection> OpenAsync(CancellationToken cancellationToken) =>
         await SqlServerConnection.OpenAsync(options, cancellationToken).ConfigureAwait(false);
 
-    public override bool IsIdle(SqlServerConnection connection) => true;
+    public override bool IsIdle(SqlServerConnection connection) => connection.IsIdle;
 
-    public override ValueTask<bool> ResetAsync(SqlServerConnection connection) => ValueTask.FromResult(true);
+    public override ValueTask<bool> ResetAsync(SqlServerConnection connection) => connection.ReturnToIdleAsync();
 
-    public override bool IsBroken(SqlServerConnection connection, [NotNullWhen(true)] out string? reason)
-    {
-        reason = connection.IsBroken ? "the connection broke" : null;
-        return reason is not null;
-    }
+    public override bool IsBroken(SqlServerConnection connection, [NotNullWhen(true)] out string? reason) =>
+        connection.Unusable(out reason);
 
     public override ValueTask CloseAsync(SqlServerConnection connection) => connection.DisposeAsync();
 }
@@ -71,6 +69,7 @@ internal sealed class SqlServerLease(SqlServerConnection connection, ConnectionP
     {
         if (Interlocked.Exchange(ref _returned, 1) == 0)
         {
+            connection.Returned();
             pool.Return(connection);
         }
 
