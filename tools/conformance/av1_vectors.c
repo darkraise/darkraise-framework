@@ -67,6 +67,14 @@
  *                   "eob_extra" [9][2], "dc_sign" [3][2], "lps" [21][26], "eob" [2][11], each flattened row by row, of
  *                   the size's entropy context and the plane type}; "out" {"eob", "rate", "entropy_ctx", "qfnv",
  *                   "dqfnv", "qhead", "dqhead"}
+ *   cfl             cfl_store_tx and av1_cfl_predict_block (libaom's lowbd path at 8 bits, highbd at 10 and 12) for every
+ *                   luma block size of at most 32x32 whose chroma block exists at the layout (4:4:4 every size, 4:2:0
+ *                   and 4:2:2 sizes of at least 8x8), every luma transform depth, the stored region all of the block's
+ *                   transforms or the seeded top-left rows and columns of them: "in" {"seed", "depth", "ss_x", "ss_y",
+ *                   "bsize", "luma_tx", "stored_rows", "stored_cols" (in transforms), "chroma_tx", "dc"}; the 32x32 luma
+ *                   block is next(max + 1) row by row after seed(seed), the prediction before CfL is "dc" everywhere;
+ *                   "out" {"q3" fnv of the padded subsampled luma (chroma_tx's w x h, uint16), "ac" fnv of the average-
+ *                   subtracted buffer (int16), "pred" the fnv of the U prediction (uint16) for alpha_q3 -16..16}
  *
  * Every encoder is all-intra, one thread, end usage Q, tune=psnr, palette and intra block copy off, as
  * avif_reference drives libaom through libavif. av1_vectors_compressor is the accessor avif_build.py adds to
@@ -98,6 +106,7 @@
 #include "config/av1_rtcd.h"
 #include "config/aom_config.h"
 #include "av1/common/reconintra.h"
+#include "av1/common/cfl.h"
 
 /* reconintra.c again under renamed exports, for its file-static intra_edge_filter_strength. */
 #define av1_dr_prediction_z1_c vectors_av1_dr_prediction_z1_c
@@ -1414,6 +1423,101 @@ static void intra_edge(void)
     }
 }
 
+// One cfl case: the luma block's transforms stored in raster order (only the first stored_rows x stored_cols of them),
+// then av1_cfl_predict_block on a "dc" prediction for each alpha_q3 from -16 to 16 (U, with V's sign positive so the
+// joint sign is a coded one).
+static void cfl_case(int index, int ss_x, int ss_y, BLOCK_SIZE bsize, int tx_depth, int depth)
+{
+    const uint64_t case_seed = (uint64_t)index * 6151u + 29u;
+    seed(case_seed);
+    TX_SIZE luma_tx = max_txsize_rect_lookup[bsize];
+    for (int d = 0; d < tx_depth; ++d) luma_tx = sub_tx_size_map[luma_tx];
+    const int rows = block_size_high[bsize] / tx_size_high[luma_tx];
+    const int cols = block_size_wide[bsize] / tx_size_wide[luma_tx];
+    const int partial = index % 2 == 1 && rows * cols > 1;
+    const int stored_rows = partial ? 1 + (int)next(rows) : rows;
+    const int stored_cols = partial ? 1 + (int)next(cols) : cols;
+    const int dc = (int)next(1u << depth);
+    static uint16_t luma[32 * 32];
+    static uint8_t luma8[32 * 32];
+    for (int i = 0; i < 32 * 32; ++i) luma8[i] = (uint8_t)(luma[i] = (uint16_t)next(1u << depth));
+
+    MB_MODE_INFO mbmi;
+    memset(&mbmi, 0, sizeof(mbmi));
+    mbmi.bsize = bsize;
+    mbmi.uv_mode = UV_CFL_PRED;
+    MB_MODE_INFO * mi = &mbmi;
+    static MACROBLOCKD xd;
+    memset(&xd, 0, sizeof(xd));
+    YV12_BUFFER_CONFIG buffer;
+    memset(&buffer, 0, sizeof(buffer));
+    buffer.flags = depth > 8 ? YV12_FLAG_HIGHBITDEPTH : 0;
+    xd.cur_buf = &buffer;
+    xd.bd = depth;
+    xd.mi = &mi;
+    xd.is_chroma_ref = 1;
+    xd.plane[1].subsampling_x = xd.plane[2].subsampling_x = ss_x;
+    xd.plane[1].subsampling_y = xd.plane[2].subsampling_y = ss_y;
+    xd.cfl.subsampling_x = ss_x;
+    xd.cfl.subsampling_y = ss_y;
+    xd.plane[0].dst.buf = depth > 8 ? CONVERT_TO_BYTEPTR(luma) : luma8;
+    xd.plane[0].dst.stride = 32;
+    for (int r = 0; r < stored_rows; ++r) {
+        for (int c = 0; c < stored_cols; ++c) {
+            cfl_store_tx(&xd, r * tx_size_high_unit[luma_tx], c * tx_size_wide_unit[luma_tx], luma_tx, bsize);
+        }
+    }
+    const TX_SIZE chroma_tx = av1_get_max_uv_txsize(bsize, ss_x, ss_y);
+    const int w = tx_size_wide[chroma_tx], h = tx_size_high[chroma_tx];
+    uint64_t preds[33];
+    for (int alpha = -16; alpha <= 16; ++alpha) {
+        const int sign_u = alpha == 0 ? CFL_SIGN_ZERO : alpha > 0 ? CFL_SIGN_POS : CFL_SIGN_NEG;
+        mbmi.cfl_alpha_signs = (int8_t)(sign_u * CFL_SIGNS + CFL_SIGN_POS - 1);
+        mbmi.cfl_alpha_idx = (uint8_t)(alpha == 0 ? 0 : (abs(alpha) - 1) << CFL_ALPHABET_SIZE_LOG2);
+        static uint16_t dst[32 * 32];
+        static uint8_t dst8[32 * 32];
+        for (int i = 0; i < 32 * 32; ++i) dst8[i] = (uint8_t)(dst[i] = (uint16_t)dc);
+        av1_cfl_predict_block(&xd, depth > 8 ? CONVERT_TO_BYTEPTR(dst) : dst8, 32, chroma_tx, 1);
+        uint64_t hash = 0xcbf29ce484222325ull;
+        for (int r = 0; r < h; ++r) {
+            for (int c = 0; c < w; ++c) hash = fnv_bytes(hash, depth > 8 ? dst[r * 32 + c] : dst8[r * 32 + c], 2);
+        }
+        preds[alpha + 16] = hash;
+    }
+    uint64_t q3 = 0xcbf29ce484222325ull, ac = 0xcbf29ce484222325ull;
+    for (int r = 0; r < h; ++r) {
+        for (int c = 0; c < w; ++c) {
+            q3 = fnv_bytes(q3, xd.cfl.recon_buf_q3[r * CFL_BUF_LINE + c], 2);
+            ac = fnv_bytes(ac, (uint16_t)xd.cfl.ac_buf_q3[r * CFL_BUF_LINE + c], 2);
+        }
+    }
+    printf("%s\n{\"in\": {\"seed\": %" PRIu64 ", \"depth\": %d, \"ss_x\": %d, \"ss_y\": %d, \"bsize\": %d, \"luma_tx\": %d, "
+           "\"stored_rows\": %d, \"stored_cols\": %d, \"chroma_tx\": %d, \"dc\": %d}, \"out\": {\"q3\": \"%016" PRIx64
+           "\", \"ac\": \"%016" PRIx64 "\", \"pred\": [",
+           index ? "," : "", case_seed, depth, ss_x, ss_y, bsize, luma_tx, stored_rows, stored_cols, chroma_tx, dc, q3,
+           ac);
+    for (int i = 0; i < 33; ++i) printf(i ? ", \"%016" PRIx64 "\"" : "\"%016" PRIx64 "\"", preds[i]);
+    printf("]}}");
+}
+
+static void cfl_kernel(void)
+{
+    static const int layouts[3][2] = { { 1, 1 }, { 1, 0 }, { 0, 0 } };
+    int index = 0;
+    for (int l = 0; l < 3; ++l) {
+        const int ss_x = layouts[l][0], ss_y = layouts[l][1];
+        for (int b = 0; b < BLOCK_SIZES_ALL; ++b) {
+            const BLOCK_SIZE bsize = (BLOCK_SIZE)b;
+            if (block_size_wide[bsize] > 32 || block_size_high[bsize] > 32) continue;
+            if (get_plane_block_size(bsize, ss_x, ss_y) == BLOCK_INVALID) continue;
+            if ((ss_x || ss_y) && (block_size_wide[bsize] == 4 || block_size_high[bsize] == 4)) continue;
+            for (int d = 0; d <= bsize_to_max_depth(bsize); ++d) {
+                for (int k = 0; k < 3; ++k, ++index) cfl_case(index, ss_x, ss_y, bsize, d, 8 + 2 * ((index + k) % 3));
+            }
+        }
+    }
+}
+
 int main(int argc, char ** argv)
 {
     static const struct {
@@ -1423,7 +1527,7 @@ int main(int argc, char ** argv)
                     { "txb", txb }, { "rgb2yuv", rgb2yuv }, { "rd-math", rd_math },
                     { "scan", scan_kernel }, { "fwd-txfm", fwd_txfm }, { "inv-txfm", inv_txfm },
                     { "quant", quant }, { "optimize-b", optimize_b },
-                    { "intra-pred", intra_pred }, { "intra-edge", intra_edge } };
+                    { "intra-pred", intra_pred }, { "intra-edge", intra_edge }, { "cfl", cfl_kernel } };
     for (size_t i = 0; argc == 2 && i < sizeof(kernels) / sizeof(kernels[0]); ++i) {
         if (strcmp(argv[1], kernels[i].name) == 0) {
             int version = aom_codec_version();
@@ -1434,6 +1538,6 @@ int main(int argc, char ** argv)
             return 0;
         }
     }
-    fprintf(stderr, "usage: av1_vectors entenc|obu-header|speed-features|txb|rgb2yuv|rd-math|scan|fwd-txfm|inv-txfm|quant|optimize-b|intra-pred|intra-edge\n");
+    fprintf(stderr, "usage: av1_vectors entenc|obu-header|speed-features|txb|rgb2yuv|rd-math|scan|fwd-txfm|inv-txfm|quant|optimize-b|intra-pred|intra-edge|cfl\n");
     return 2;
 }

@@ -25,6 +25,19 @@ public static class AvifRoundTrip
     /// <param name="transform">
     /// A transform every block is forced to, as "&lt;size&gt;:&lt;type&gt;" in the encoder's names (Tx16x8:AdstDct), or null.
     /// </param>
+    /// <param name="mode">
+    /// A luma mode every block is forced to, as "&lt;mode&gt;[:&lt;angle delta&gt;]" (D45:-3) or "Filter:&lt;mode&gt;", or null.
+    /// </param>
+    /// <param name="block">
+    /// A block every superblock partitions down to, as "&lt;size&gt;[:&lt;transform depth&gt;]" (Block16x16:2), or null.
+    /// </param>
+    /// <param name="txType">A transform type every luma transform is forced to (AdstDct), or null.</param>
+    /// <param name="skip">The skip_txfm every block codes, or null.</param>
+    /// <param name="uvMode">
+    /// A uv mode every chroma block is forced to, as "&lt;mode&gt;[:&lt;angle delta&gt;]" (V:2) or
+    /// "Cfl:&lt;alpha U&gt;:&lt;alpha V&gt;" (Cfl:-3:5), or null.
+    /// </param>
+    /// <param name="mixed">A seed from which every block draws its mode info, or null.</param>
     public static AvifRoundTripOutput Encode(
         int width,
         int height,
@@ -33,7 +46,12 @@ public static class AvifRoundTrip
         int bitDepth,
         Func<int, int, int, int> sample,
         string? transform = null,
-        string? mode = null
+        string? mode = null,
+        string? block = null,
+        string? txType = null,
+        bool? skip = null,
+        string? uvMode = null,
+        int? mixed = null
     )
     {
         ArgumentNullException.ThrowIfNull(sample);
@@ -82,6 +100,11 @@ public static class AvifRoundTrip
             BitDepth = bitDepth,
             ForcedTransform = transform is null ? null : ParseTransform(transform),
             ForcedMode = mode is null ? null : ParseMode(mode),
+            ForcedBlock = block is null ? null : ParseBlock(block),
+            ForcedTxType = txType is null ? null : ParseEnum<TxType>(txType, nameof(txType)),
+            ForcedSkip = skip,
+            ForcedUvMode = uvMode is null ? null : ParseUvMode(uvMode),
+            MixedModeInfo = mixed,
         };
         AvifEncodeResult result = AvifCodec.EncodeForTest(picture, settings, CancellationToken.None);
 
@@ -121,6 +144,45 @@ public static class AvifRoundTrip
 
         throw new ArgumentException($"Unknown mode '{mode}'.", nameof(mode));
     }
+
+    // "<BlockSize>[:<transform depth>]".
+    private static (BlockSize, int) ParseBlock(string block)
+    {
+        string[] parts = block.Split(':');
+        if (parts.Length is 1 or 2 && Enum.TryParse(parts[0], out BlockSize size))
+        {
+            int depth = 0;
+            if (parts.Length == 1 || int.TryParse(parts[1], System.Globalization.CultureInfo.InvariantCulture, out depth))
+                return (size, depth);
+        }
+
+        throw new ArgumentException($"Unknown block '{block}'.", nameof(block));
+    }
+
+    // "<UvPredictionMode>[:<angle delta>]" or "Cfl:<alpha U>:<alpha V>".
+    private static (UvPredictionMode, int, int, int) ParseUvMode(string uvMode)
+    {
+        string[] parts = uvMode.Split(':');
+        var culture = System.Globalization.CultureInfo.InvariantCulture;
+        if (
+            parts is ["Cfl", string u, string v]
+            && int.TryParse(u, culture, out int alphaU)
+            && int.TryParse(v, culture, out int alphaV)
+        )
+            return (UvPredictionMode.Cfl, 0, alphaU, alphaV);
+        if (parts.Length is 1 or 2 && Enum.TryParse(parts[0], out UvPredictionMode mode))
+        {
+            int delta = 0;
+            if (parts.Length == 1 || int.TryParse(parts[1], culture, out delta))
+                return (mode, delta, 0, 0);
+        }
+
+        throw new ArgumentException($"Unknown uv mode '{uvMode}'.", nameof(uvMode));
+    }
+
+    private static T ParseEnum<T>(string value, string name)
+        where T : struct, Enum =>
+        Enum.TryParse(value, out T parsed) ? parsed : throw new ArgumentException($"Unknown value '{value}'.", name);
 
     private static (TxSize, TxType) ParseTransform(string transform)
     {

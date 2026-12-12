@@ -1,4 +1,4 @@
-// Origin: https://aomedia.googlesource.com/aom/+/refs/tags/v3.14.1 av1/encoder/bitstream.c, av1/common/quant_common.c, av1/common/av1_common_int.h, av1/common/common_data.h, av1/decoder/decodetxb.c
+// Origin: https://aomedia.googlesource.com/aom/+/refs/tags/v3.14.1 av1/encoder/bitstream.c, av1/common/quant_common.c, av1/common/av1_common_int.h, av1/common/common_data.h, av1/common/blockd.c, av1/decoder/decodeframe.c, av1/decoder/decodetxb.c
 // Version: libaom 3.14.1, ported to C#.
 // Licence: BSD 2-Clause with the Alliance for Open Media Patent License 1.0 (THIRD-PARTY-NOTICES.md).
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
@@ -18,34 +18,15 @@ namespace Darkraise.Imaging.Codecs.Avif.Av1;
 // One coded frame: the sequence header OBU, the frame's OBUs and the picture a decoder reconstructs from them.
 internal sealed record Av1EncodedFrame(byte[] SequenceHeaderObu, byte[] FrameObus, Av1Picture Reconstruction);
 
-// The AV1 key-frame encoder. Every superblock splits down to 8x8 blocks coded PARTITION_NONE with DC_PRED (or the
-// forced mode of the test seam, UV_DC_PRED for chroma) through the ported intra predictors, one
-// DCT_DCT transform per plane block (8x8 luma; 4x4, 4x8 or 8x8 chroma for 4:2:0, 4:2:2 or 4:4:4), quantised by
-// quantize_b at the base qindex, and no loop filter, at 8, 10 or 12 bits; base qindex 0 codes a lossless frame, whose
-// blocks take 4x4 Walsh-Hadamard transforms. The reconstruction is the decoder's (dequantise, inverse transform, add,
-// clip).
+// The AV1 key-frame encoder. Every superblock partitions down to 8x8 blocks (or the block of a test seam) whose mode
+// info ModeInfoWriter codes: DC_PRED and UV_DC_PRED at the largest transform, unless a test seam forces or draws other
+// modes, CfL alphas, transform depths, luma transform types or skip. Each plane block is predicted and coded one
+// transform block at a time in raster order through the ported intra predictors and CfL, quantised by quantize_b at
+// the base qindex, with no loop filter, at 8, 10 or 12 bits; base qindex 0 codes a lossless frame, whose blocks take
+// 4x4 Walsh-Hadamard transforms. The reconstruction is the decoder's (dequantise, inverse transform, add, clip).
 internal sealed class Av1FrameEncoder
 {
-    private const int PartitionNone = 0;
-    private const int PartitionHorz = 1;
-    private const int PartitionVert = 2;
-    private const int PartitionSplit = 3;
-    private const int PartitionHorzA = 4;
-    private const int PartitionHorzB = 5;
-    private const int PartitionVertA = 6;
-    private const int PartitionVertB = 7;
-    private const int PartitionHorz4 = 8;
-    private const int PartitionVert4 = 9;
-    private const int UvDcPred = 0;
-    private const int Block8x8 = 3;
     private const int SuperblockMi = 16;
-
-    // partition_context_lookup[BLOCK_8X8]: the above and left partition context a coded 8x8 block leaves.
-    private const byte PartitionContext8x8 = 30;
-
-    // partition_context_lookup's rule: the above context of a block is 32 less its width in 4x4 units, the left one 32
-    // less its height.
-    private const int PartitionContextBase = 32;
 
     private readonly Av1EncodeSettings _settings;
     private readonly CancellationToken _cancellationToken;
@@ -58,14 +39,15 @@ internal sealed class Av1FrameEncoder
     private readonly Quantizer _quantizer;
     private readonly Av1Plane[] _source;
     private readonly Av1Plane[] _reconstruction;
-    private readonly byte[] _abovePartition;
-    private readonly byte[] _leftPartition = new byte[SuperblockMi];
-    private readonly PredictionMode[] _aboveMode;
-    private readonly PredictionMode[] _leftMode = new PredictionMode[SuperblockMi];
     private readonly byte[][] _aboveEntropy;
     private readonly byte[][] _leftEntropy;
     private readonly FrameContext _fc;
     private readonly RangeEncoder _writer = new();
+    private readonly ModeInfoWriter _modeInfo;
+    private readonly ChromaFromLuma? _cfl;
+    private readonly BlockSize _target;
+    private readonly int _targetDepth;
+    private readonly TxType? _forcedTxType;
 
     private Av1FrameEncoder(Av1Picture source, Av1EncodeSettings settings, CancellationToken cancellationToken)
     {
@@ -78,6 +60,9 @@ internal sealed class Av1FrameEncoder
         _lossless = settings.BaseQIndex == 0;
         _quantizer = Quantizer.For(settings.BaseQIndex, settings.BitDepth);
         _fc = DefaultCdfs.Create(settings.BaseQIndex);
+        _modeInfo = new ModeInfoWriter(_writer, _fc, _miRows, _miCols, source.Layout, _lossless, cdefBits: 0);
+        _cfl = _planes > 1 ? new ChromaFromLuma(_subX, _subY) : null;
+        (_target, _targetDepth, _forcedTxType) = Target(settings);
 
         Av1Plane?[] planes = [source.Y, source.U, source.V];
         _source = new Av1Plane[_planes];
@@ -93,9 +78,6 @@ internal sealed class Av1FrameEncoder
             _aboveEntropy[p] = AllocationHook.Allocate<byte>(_miCols >> sx);
             _leftEntropy[p] = new byte[SuperblockMi >> sy];
         }
-
-        _abovePartition = AllocationHook.Allocate<byte>(_miCols);
-        _aboveMode = AllocationHook.Allocate<PredictionMode>(_miCols);
     }
 
     // Codes source as one shown key frame. The encoder runs on the calling thread and checks the token once per
@@ -112,6 +94,17 @@ internal sealed class Av1FrameEncoder
         byte[] tile = encoder.EncodeTile();
         byte[] frame = FrameHeaderWriter.WriteFrameObu(settings, size, settings.BaseQIndex, tile);
         return new Av1EncodedFrame(sequenceHeader, frame, encoder.Reconstruction(source));
+    }
+
+    // The block every superblock partitions down to, its luma transform depth and the forced luma transform type: a
+    // forced transform is the block whose sides are the transform's, coded at depth 0.
+    private static (BlockSize Size, int Depth, TxType? Type) Target(Av1EncodeSettings settings)
+    {
+        if (settings.ForcedTransform is (TxSize size, TxType type))
+            return (BlockSizes.FromSides(TxSizes.Width(size), TxSizes.Height(size)), 0, type);
+        if (settings.ForcedBlock is (BlockSize block, int depth))
+            return (block, depth, settings.ForcedTxType);
+        return (BlockSize.Block8x8, 0, settings.ForcedTxType);
     }
 
     private static void Check(Av1Picture source, Av1EncodeSettings settings)
@@ -138,17 +131,49 @@ internal sealed class Av1FrameEncoder
             throw new ArgumentException($"AV1 codes a base qindex of 0 to 255, not {settings.BaseQIndex}.", nameof(settings));
         if (settings.Lossless != (settings.BaseQIndex == 0))
             throw new ArgumentException("A lossless frame is the frame of base qindex 0.", nameof(settings));
+        bool wholeSuperblocks = source.Y.Width % 64 == 0 && source.Y.Height % 64 == 0;
         if (settings.ForcedTransform is (TxSize size, TxType type))
         {
             if (settings.Lossless)
                 throw new ArgumentException("A lossless frame codes 4x4 Walsh-Hadamard transforms only.", nameof(settings));
-            if (source.Layout != Av1ChromaLayout.Mono || source.Y.Width % 64 != 0 || source.Y.Height % 64 != 0)
+            if (source.Layout != Av1ChromaLayout.Mono || !wholeSuperblocks)
                 throw new ArgumentException(
                     "A forced transform codes Mono pictures of whole 64x64 superblocks.",
                     nameof(settings)
                 );
             if (!TxSizes.Allows(TxSizes.IntraSet(size), type))
                 throw new ArgumentException($"An intra {size} block cannot use {type}.", nameof(settings));
+            if (settings.ForcedBlock is not null || settings.ForcedTxType is not null)
+                throw new ArgumentException("A forced transform sets the block and its transform type.", nameof(settings));
+        }
+
+        (BlockSize target, int depth, _) = Target(settings);
+        (int subX, int subY) = Av1SequenceHeader.Subsampling(source.Layout);
+        if (settings.ForcedBlock is not null)
+        {
+            if (!wholeSuperblocks)
+                throw new ArgumentException("A forced block codes pictures of whole 64x64 superblocks.", nameof(settings));
+            if (BlockSizes.Width(target) > 64 || BlockSizes.Height(target) > 64)
+                throw new ArgumentException($"The encoder codes blocks of at most 64x64, not {target}.", nameof(settings));
+            if (depth < 0 || depth > ModeInfoWriter.MaxTxDepth(target) || (settings.Lossless && depth != 0))
+                throw new ArgumentException($"A {target} block cannot code a transform depth of {depth}.", nameof(settings));
+            if (source.Layout != Av1ChromaLayout.Mono && BlockSizes.PlaneSize(target, subX, subY) is null)
+                throw new ArgumentException($"A {target} block has no chroma block in {source.Layout}.", nameof(settings));
+            bool subsampled = source.Layout is Av1ChromaLayout.Y420 or Av1ChromaLayout.Y422;
+            if (subsampled && (BlockSizes.Width(target) < 8 || BlockSizes.Height(target) < 8))
+                throw new ArgumentException(
+                    "Blocks with a side of 4 are coded in Mono and 4:4:4 pictures only.",
+                    nameof(settings)
+                );
+        }
+
+        if (settings.ForcedTxType is TxType forced && settings.ForcedTransform is null)
+        {
+            TxSize luma = ModeInfoWriter.LumaTxSize(target, depth);
+            if (settings.Lossless)
+                throw new ArgumentException("A lossless frame codes 4x4 Walsh-Hadamard transforms only.", nameof(settings));
+            if (!TxSizes.Allows(TxSizes.IntraSet(luma), forced))
+                throw new ArgumentException($"An intra {luma} transform cannot use {forced}.", nameof(settings));
         }
 
         if (settings.ForcedMode is var (mode, angleDelta, filter))
@@ -157,10 +182,44 @@ internal sealed class Av1FrameEncoder
                 throw new ArgumentException("A forced mode codes no forced transform.", nameof(settings));
             if (angleDelta is < -IntraPredictor.MaxAngleDelta or > IntraPredictor.MaxAngleDelta)
                 throw new ArgumentException($"An angle delta is -3 to 3, not {angleDelta}.", nameof(settings));
-            if (angleDelta != 0 && !IntraPredictor.IsDirectional(mode))
-                throw new ArgumentException($"{mode} takes no angle delta.", nameof(settings));
-            if (filter is not null && mode != PredictionMode.Dc)
-                throw new ArgumentException("Filter intra applies to DC_PRED blocks only.", nameof(settings));
+            if (angleDelta != 0 && (!IntraPredictor.IsDirectional(mode) || !ModeInfoWriter.UsesAngleDelta(target)))
+                throw new ArgumentException($"{mode} takes no angle delta in a {target} block.", nameof(settings));
+            if (filter is not null && !ModeInfoWriter.FilterIntraAllowed(mode, target))
+                throw new ArgumentException("Filter intra applies to DC_PRED blocks of at most 32x32 only.", nameof(settings));
+        }
+
+        if (settings.ForcedUvMode is var (uvMode, uvDelta, alphaU, alphaV))
+        {
+            if (source.Layout == Av1ChromaLayout.Mono)
+                throw new ArgumentException("A Mono picture has no uv mode.", nameof(settings));
+            if (uvDelta is < -IntraPredictor.MaxAngleDelta or > IntraPredictor.MaxAngleDelta)
+                throw new ArgumentException($"An angle delta is -3 to 3, not {uvDelta}.", nameof(settings));
+            PredictionMode intra = ModeInfoWriter.UvIntraMode(uvMode);
+            if (uvDelta != 0 && (!IntraPredictor.IsDirectional(intra) || !ModeInfoWriter.UsesAngleDelta(target)))
+                throw new ArgumentException($"{uvMode} takes no angle delta in a {target} block.", nameof(settings));
+            if (uvMode == UvPredictionMode.Cfl)
+            {
+                if (!ModeInfoWriter.CflAllowed(target, settings.Lossless, subX, subY))
+                    throw new ArgumentException($"A {target} block cannot use CfL here.", nameof(settings));
+                ChromaFromLuma.Code(alphaU, alphaV);
+            }
+            else if (alphaU != 0 || alphaV != 0)
+            {
+                throw new ArgumentException("Only UV_CFL_PRED takes alphas.", nameof(settings));
+            }
+        }
+
+        if (settings.MixedModeInfo is not null)
+        {
+            bool othersForced =
+                settings.ForcedTransform is not null
+                || settings.ForcedBlock is not null
+                || settings.ForcedTxType is not null
+                || settings.ForcedSkip is not null
+                || settings.ForcedMode is not null
+                || settings.ForcedUvMode is not null;
+            if (othersForced)
+                throw new ArgumentException("Mixed mode info forces nothing else.", nameof(settings));
         }
     }
 
@@ -203,265 +262,263 @@ internal sealed class Av1FrameEncoder
     {
         for (int sbRow = 0; sbRow < _miRows; sbRow += SuperblockMi)
         {
-            Array.Clear(_leftPartition);
-            Array.Clear(_leftMode);
+            _modeInfo.StartSuperblockRow();
             foreach (byte[] left in _leftEntropy)
                 Array.Clear(left);
             for (int sbCol = 0; sbCol < _miCols; sbCol += SuperblockMi)
             {
                 _cancellationToken.ThrowIfCancellationRequested();
-                if (_settings.ForcedTransform is (TxSize size, TxType type))
-                    ForcedPartition(sbRow, sbCol, SuperblockMi, size, type);
-                else
-                    Partition(sbRow, sbCol, SuperblockMi);
+                Partition(sbRow, sbCol, BlockSize.Block64x64);
             }
         }
 
         return _writer.Finish();
     }
 
-    // write_modes_sb and write_partition: split down to 8x8, where every block is PARTITION_NONE. MiRows and MiCols
-    // are even, so an 8x8 block inside the frame always has its rows and columns.
-    private void Partition(int r, int c, int n4)
+    // write_modes_sb: the partition toward the target block (PARTITION_SPLIT where the block lies partly outside the
+    // frame), its blocks, then update_ext_partition_context.
+    private void Partition(int r, int c, BlockSize size)
     {
         if (r >= _miRows || c >= _miCols)
             return;
-        int bsl = System.Numerics.BitOperations.Log2((uint)n4) - 1;
-        int above = (_abovePartition[c] >> bsl) & 1;
-        int left = (_leftPartition[r & (SuperblockMi - 1)] >> bsl) & 1;
-        Span<ushort> cdf = _fc.PartitionCdf(left * 2 + above + bsl * 4);
-        if (n4 == 2)
-        {
-            _writer.WriteSymbol(PartitionNone, cdf, 4);
-            EncodeBlock(r, c);
-            _abovePartition.AsSpan(c, 2).Fill(PartitionContext8x8);
-            _leftPartition.AsSpan(r & (SuperblockMi - 1), 2).Fill(PartitionContext8x8);
-            return;
-        }
-
+        int n4 = BlockSizes.MiWidth(size);
         int half = n4 / 2;
-        bool hasRows = r + half < _miRows;
-        bool hasCols = c + half < _miCols;
-        if (hasRows && hasCols)
-            _writer.WriteSymbol(PartitionSplit, cdf, 10);
-        else if (hasCols)
-            WriteSplitOrNot(cdf, [PartitionVert, PartitionSplit, PartitionHorzA, PartitionVertA, PartitionVertB, PartitionVert4]);
-        else if (hasRows)
-            WriteSplitOrNot(cdf, [PartitionHorz, PartitionSplit, PartitionHorzA, PartitionHorzB, PartitionVertA, PartitionHorz4]);
-
-        Partition(r, c, half);
-        Partition(r, c + half, half);
-        Partition(r + half, c, half);
-        Partition(r + half, c + half, half);
-    }
-
-    // write_modes_sb under TX_MODE_LARGEST for a test that forces one transform: every block takes the shape whose
-    // largest transform is that size (PARTITION_SPLIT down to it, PARTITION_HORZ or _VERT for 2:1, PARTITION_HORZ_4 or
-    // _VERT_4 for 4:1, PARTITION_SPLIT of an 8x8 block for 4x4), then update_ext_partition_context.
-    private void ForcedPartition(int r, int c, int n4, TxSize size, TxType type)
-    {
-        int bw4 = TxSizes.Width(size) >> 2;
-        int bh4 = TxSizes.Height(size) >> 2;
-        int bsl = System.Numerics.BitOperations.Log2((uint)n4) - 1;
-        int above = (_abovePartition[c] >> bsl) & 1;
-        int left = (_leftPartition[r & (SuperblockMi - 1)] >> bsl) & 1;
-        Span<ushort> cdf = _fc.PartitionCdf(left * 2 + above + bsl * 4);
-        int symbols = n4 == 2 ? 4 : 10;
-        int longSide = Math.Max(bw4, bh4);
         int quarter = n4 / 4;
-        int half = n4 / 2;
-        if (longSide < n4 && n4 > 2)
+        bool complete = r + half < _miRows && c + half < _miCols;
+        PartitionType partition = complete ? Toward(size, _target) : PartitionType.Split;
+        _modeInfo.WritePartition(r, c, size, partition);
+        BlockSize subsize = ModeInfoWriter.Subsize(size, partition);
+        switch (partition)
         {
-            _writer.WriteSymbol(PartitionSplit, cdf, symbols);
-            ForcedPartition(r, c, half, size, type);
-            ForcedPartition(r, c + half, half, size, type);
-            ForcedPartition(r + half, c, half, size, type);
-            ForcedPartition(r + half, c + half, half, size, type);
-            return;
+            case PartitionType.None:
+                EncodeBlock(r, c, subsize, partition);
+                break;
+            case PartitionType.Horz:
+                EncodeBlock(r, c, subsize, partition);
+                EncodeBlock(r + half, c, subsize, partition);
+                break;
+            case PartitionType.Vert:
+                EncodeBlock(r, c, subsize, partition);
+                EncodeBlock(r, c + half, subsize, partition);
+                break;
+            case PartitionType.Horz4:
+                for (int i = 0; i < 4 && r + i * quarter < _miRows; i++)
+                    EncodeBlock(r + i * quarter, c, subsize, partition);
+                break;
+            case PartitionType.Vert4:
+                for (int i = 0; i < 4 && c + i * quarter < _miCols; i++)
+                    EncodeBlock(r, c + i * quarter, subsize, partition);
+                break;
+            case PartitionType.Split when size == BlockSize.Block8x8:
+                for (int i = 0; i < 4; i++)
+                    EncodeBlock(r + (i >> 1), c + (i & 1), subsize, partition);
+                break;
+            default:
+                Partition(r, c, subsize);
+                Partition(r, c + half, subsize);
+                Partition(r + half, c, subsize);
+                Partition(r + half, c + half, subsize);
+                break;
         }
 
-        if (bw4 == 1 && bh4 == 1)
-        {
-            _writer.WriteSymbol(PartitionSplit, cdf, symbols);
-            for (int i = 0; i < 4; i++)
-                EncodeForcedBlock(r + (i >> 1), c + (i & 1), size, type);
-        }
-        else if (bw4 == bh4)
-        {
-            _writer.WriteSymbol(PartitionNone, cdf, symbols);
-            EncodeForcedBlock(r, c, size, type);
-        }
-        else if (bw4 == 2 * bh4 || bh4 == 2 * bw4)
-        {
-            _writer.WriteSymbol(bw4 > bh4 ? PartitionHorz : PartitionVert, cdf, symbols);
-            EncodeForcedBlock(r, c, size, type);
-            EncodeForcedBlock(bw4 > bh4 ? r + half : r, bw4 > bh4 ? c : c + half, size, type);
-        }
-        else
-        {
-            _writer.WriteSymbol(bw4 > bh4 ? PartitionHorz4 : PartitionVert4, cdf, symbols);
-            for (int i = 0; i < 4; i++)
-                EncodeForcedBlock(bw4 > bh4 ? r + i * quarter : r, bw4 > bh4 ? c : c + i * quarter, size, type);
-        }
-
-        _abovePartition.AsSpan(c, n4).Fill((byte)(PartitionContextBase - bw4));
-        _leftPartition.AsSpan(r & (SuperblockMi - 1), n4).Fill((byte)(PartitionContextBase - bh4));
+        _modeInfo.UpdatePartitionContext(r, c, size, partition);
     }
 
-    // write_intra_frame_mode_info of a Mono block whose transform covers it: skip_txfm 0, DC_PRED, use_filter_intra 0
-    // where av1_filter_intra_allowed_bsize allows it (both sides at most 32).
-    private void EncodeForcedBlock(int r, int c, TxSize size, TxType type)
+    // The partition of a square block that reaches target: NONE at it, HORZ, VERT, HORZ_4 or VERT_4 where it is a
+    // half or quarter of the block, SPLIT otherwise.
+    private static PartitionType Toward(BlockSize size, BlockSize target)
     {
-        _writer.WriteSymbol(0, _fc.SkipTxfmCdfs(0), 2);
-        _writer.WriteSymbol((int)PredictionMode.Dc, _fc.KfYCdf(0, 0), 13);
-        if (TxSizes.Width(size) <= 32 && TxSizes.Height(size) <= 32)
-            _writer.WriteSymbol(0, _fc.FilterIntraCdfs(BlockSizeOf(size)), 2);
-        IntraBlock block = Geometry(0, r, c, (BlockSize)BlockSizeOf(size), 0);
-        TransformBlock(0, c * 4, r * 4, size, type, false, block, 0, 0, PredictionMode.Dc, 0, null);
-    }
-
-    // The BLOCK_SIZE of a block whose sides are the transform's, in libaom's order.
-    private static int BlockSizeOf(TxSize size) =>
-        size switch
+        int side = BlockSizes.Width(size);
+        int w = BlockSizes.Width(target);
+        int h = BlockSizes.Height(target);
+        return (w == side, h == side) switch
         {
-            TxSize.Tx4x4 => 0,
-            TxSize.Tx4x8 => 1,
-            TxSize.Tx8x4 => 2,
-            TxSize.Tx8x8 => 3,
-            TxSize.Tx8x16 => 4,
-            TxSize.Tx16x8 => 5,
-            TxSize.Tx16x16 => 6,
-            TxSize.Tx16x32 => 7,
-            TxSize.Tx32x16 => 8,
-            TxSize.Tx32x32 => 9,
-            TxSize.Tx32x64 => 10,
-            TxSize.Tx64x32 => 11,
-            TxSize.Tx64x64 => 12,
-            TxSize.Tx4x16 => 16,
-            TxSize.Tx16x4 => 17,
-            TxSize.Tx8x32 => 18,
-            TxSize.Tx32x8 => 19,
-            TxSize.Tx16x64 => 20,
-            _ => 21,
+            (true, true) => PartitionType.None,
+            (true, false) when h * 2 == side => PartitionType.Horz,
+            (true, false) when h * 4 == side => PartitionType.Horz4,
+            (false, true) when w * 2 == side => PartitionType.Vert,
+            (false, true) when w * 4 == side => PartitionType.Vert4,
+            _ => PartitionType.Split,
         };
-
-    // partition_gather_vert_alike and partition_gather_horz_alike, then aom_write_cdf of PARTITION_SPLIT: the
-    // gathered two-symbol CDF does not adapt.
-    private void WriteSplitOrNot(ReadOnlySpan<ushort> cdf, ReadOnlySpan<int> gathered)
-    {
-        int probability = Cdf.ProbabilityTop;
-        foreach (int element in gathered)
-            probability -= (element > 0 ? cdf[element - 1] : Cdf.ProbabilityTop) - cdf[element];
-        Span<ushort> split = [(ushort)(Cdf.ProbabilityTop - probability), 0, 0];
-        _writer.WriteSymbol(1, split, 2);
     }
 
-    // write_intra_frame_mode_info and the block's coefficients. Every block codes skip_txfm 0, so the skip context
-    // is 0; the y mode contexts come from the above and left blocks' modes (intra_mode_context, DC_PRED where a
-    // neighbour is outside the frame). CfL is allowed for an 8x8 block, and in a lossless frame only where the chroma
-    // block is 4x4 (is_cfl_allowed). A lossless block codes each plane as 4x4 transforms in raster order (TX_MODE
-    // ONLY_4X4).
-    private void EncodeBlock(int r, int c)
+    // write_modes_b and the decoder's decode_token_recon_block: the mode info, then each coded plane's transform
+    // blocks in raster order, luma first. A skipped block codes no coefficients and zeroes its entropy contexts; its
+    // reconstruction is the prediction. The luma reconstruction is stored for CfL after each luma transform block.
+    private void EncodeBlock(int r, int c, BlockSize size, PartitionType partition)
     {
-        (PredictionMode mode, int angleDelta, FilterIntraMode? filter) = _settings.ForcedMode ?? (PredictionMode.Dc, 0, null);
-        PredictionMode aboveMode = r > 0 ? _aboveMode[c] : PredictionMode.Dc;
-        PredictionMode leftMode = c > 0 ? _leftMode[r & (SuperblockMi - 1)] : PredictionMode.Dc;
-        _writer.WriteSymbol(0, _fc.SkipTxfmCdfs(0), 2);
-        _writer.WriteSymbol((int)mode, _fc.KfYCdf(ModeContext[(int)aboveMode], ModeContext[(int)leftMode]), 13);
-        if (IntraPredictor.IsDirectional(mode))
-            _writer.WriteSymbol(angleDelta + IntraPredictor.MaxAngleDelta, _fc.AngleDeltaCdf(mode - PredictionMode.V), 7);
-        if (_planes > 1)
+        BlockModeInfo mi = ModeInfo(r, c, size);
+        _modeInfo.WriteBlock(r, c, mi);
+        bool chroma = _planes > 1 && ModeInfoWriter.IsChromaReference(r, c, size, _subX, _subY);
+        bool cfl = chroma && mi.UvMode == UvPredictionMode.Cfl;
+        int planes = chroma ? _planes : 1;
+        for (int p = 0; p < planes; p++)
         {
-            bool cflAllowed = !_lossless || (_subX == 1 && _subY == 1);
-            _writer.WriteSymbol(UvDcPred, _fc.UvModeCdf(cflAllowed ? 1 : 0, (int)mode), cflAllowed ? 14 : 13);
-        }
+            int sx = p == 0 ? 0 : _subX;
+            int sy = p == 0 ? 0 : _subY;
+            BlockSize planeSize = p == 0 ? size : BlockSizes.PlaneSize(size, sx, sy)!.Value;
+            int blockWidth = BlockSizes.Width(planeSize);
+            int blockHeight = BlockSizes.Height(planeSize);
+            int x = (c * 4) >> sx;
+            int y = (r * 4) >> sy;
+            if (mi.Skip)
+            {
+                _aboveEntropy[p].AsSpan(x >> 2, Math.Min(blockWidth >> 2, _aboveEntropy[p].Length - (x >> 2))).Clear();
+                int leftStart = (y >> 2) & ((SuperblockMi >> sy) - 1);
+                _leftEntropy[p].AsSpan(leftStart, Math.Min(blockHeight >> 2, _leftEntropy[p].Length - leftStart)).Clear();
+            }
 
-        if (mode == PredictionMode.Dc)
-        {
-            _writer.WriteSymbol(filter is null ? 0 : 1, _fc.FilterIntraCdfs(Block8x8), 2);
-            if (filter is FilterIntraMode filterMode)
-                _writer.WriteSymbol((int)filterMode, _fc.FilterIntraModeCdf(), 5);
-        }
-
-        _aboveMode.AsSpan(c, 2).Fill(mode);
-        _leftMode.AsSpan(r & (SuperblockMi - 1), 2).Fill(mode);
-        int edgeType = (r > 0 && IsSmooth(aboveMode)) || (c > 0 && IsSmooth(leftMode)) ? 1 : 0;
-
-        for (int p = 0; p < _planes; p++)
-        {
-            int blockWidth = p == 0 ? 8 : 8 >> _subX;
-            int blockHeight = p == 0 ? 8 : 8 >> _subY;
-            int x = p == 0 ? c * 4 : (c * 4) >> _subX;
-            int y = p == 0 ? r * 4 : (r * 4) >> _subY;
-            TxSize txSize = _lossless ? TxSize.Tx4x4 : BlockTransform(blockWidth, blockHeight);
+            TxSize txSize =
+                p == 0 ? mi.TxSize
+                : _lossless ? TxSize.Tx4x4
+                : ModeInfoWriter.ChromaTxSize(size, sx, sy);
             int txWidth = TxSizes.Width(txSize);
             int txHeight = TxSizes.Height(txSize);
             bool blockLargerThanTx = blockWidth * blockHeight > txWidth * txHeight;
-            IntraBlock block = Geometry(p, r, c, BlockSize.Block8x8, p == 0 ? edgeType : 0);
+            IntraBlock block = Geometry(p, r, c, size, partition, _modeInfo.EdgeFilterType(r, c, size, p));
+            PredictionMode mode = p == 0 ? mi.YMode : ModeInfoWriter.UvIntraMode(mi.UvMode);
+            int angleDelta = p == 0 ? mi.YAngleDelta : mi.UvAngleDelta;
+            FilterIntraMode? filter = p == 0 ? mi.Filter : null;
+            int? alpha = p > 0 && cfl ? ChromaFromLuma.Alpha(mi.CflAlphaIndex, mi.CflAlphaSigns, p) : null;
+            int index = 0;
             for (int ty = 0; ty < blockHeight; ty += txHeight)
             {
-                for (int tx = 0; tx < blockWidth; tx += txWidth)
+                for (int tx = 0; tx < blockWidth; tx += txWidth, index++)
                 {
-                    if (p == 0)
-                        TransformBlock(
-                            p,
-                            x + tx,
-                            y + ty,
-                            txSize,
-                            TxType.DctDct,
-                            blockLargerThanTx,
-                            block,
-                            ty >> 2,
-                            tx >> 2,
-                            mode,
-                            angleDelta,
-                            filter
-                        );
-                    else
-                        TransformBlock(
-                            p,
-                            x + tx,
-                            y + ty,
-                            txSize,
-                            TxType.DctDct,
-                            blockLargerThanTx,
-                            block,
-                            ty >> 2,
-                            tx >> 2,
-                            PredictionMode.Dc,
-                            0,
-                            null
-                        );
+                    TxType txType =
+                        p == 0 ? LumaTxType(r, c, txSize, index) : ModeInfoWriter.ChromaTxType(mi.UvMode, txSize, _lossless);
+                    var transform = new TransformBlockInfo(p, x + tx, y + ty, txSize, txType, blockLargerThanTx);
+                    TransformBlock(transform, block, ty >> 2, tx >> 2, mode, angleDelta, filter, mi.Skip, alpha);
+                    if (p == 0 && cfl)
+                    {
+                        Av1Plane luma = _reconstruction[0];
+                        _cfl!.Store(luma.Samples, (y + ty) * luma.Width + x + tx, luma.Width, ty >> 2, tx >> 2, txSize);
+                    }
                 }
             }
         }
     }
 
-    // intra_mode_context, by PREDICTION_MODE.
-    private static ReadOnlySpan<byte> ModeContext => [0, 1, 2, 3, 4, 4, 4, 4, 3, 0, 1, 2, 0];
+    // The block's mode info: DC_PRED, UV_DC_PRED, no skip and the target's transform depth, with the test seams
+    // applied, or the draws of MixedModeInfo.
+    private BlockModeInfo ModeInfo(int r, int c, BlockSize size)
+    {
+        if (_settings.MixedModeInfo is int seed)
+            return Mixed(seed, r, c, size);
 
-    private static bool IsSmooth(PredictionMode mode) =>
-        mode is PredictionMode.Smooth or PredictionMode.SmoothV or PredictionMode.SmoothH;
+        var mi = new BlockModeInfo
+        {
+            Size = size,
+            YMode = PredictionMode.Dc,
+            UvMode = UvPredictionMode.Dc,
+            TxSize = _lossless ? TxSize.Tx4x4 : ModeInfoWriter.LumaTxSize(size, _targetDepth),
+            Skip = _settings.ForcedSkip ?? false,
+        };
+        if (_settings.ForcedMode is var (mode, angleDelta, filter))
+        {
+            mi.YMode = mode;
+            mi.YAngleDelta = angleDelta;
+            mi.Filter = filter;
+        }
 
-    // The MACROBLOCKD state av1_predict_intra_block reads for one plane of the block at (r, c) in 4x4 units. Every
-    // block is at least 8x8, so chroma_up_available and chroma_left_available are up_available and left_available.
-    private IntraBlock Geometry(int plane, int r, int c, BlockSize size, int edgeFilterType)
+        if (_settings.ForcedUvMode is var (uvMode, uvDelta, alphaU, alphaV))
+        {
+            mi.UvMode = uvMode;
+            mi.UvAngleDelta = uvDelta;
+            if (uvMode == UvPredictionMode.Cfl)
+                (mi.CflAlphaIndex, mi.CflAlphaSigns) = ChromaFromLuma.Code(alphaU, alphaV);
+        }
+
+        return mi;
+    }
+
+    // Mode info drawn from a hash of the seed and the block's position: every value each element can take where the
+    // block allows it.
+    private BlockModeInfo Mixed(int seed, int r, int c, BlockSize size)
+    {
+        uint Draw(int salt, uint count) => Hash(seed, r, c, salt) % count;
+
+        var mi = new BlockModeInfo
+        {
+            Size = size,
+            Skip = Draw(0, 4) == 0,
+            YMode = (PredictionMode)Draw(1, 13),
+        };
+        bool angleDeltas = ModeInfoWriter.UsesAngleDelta(size);
+        if (angleDeltas && IntraPredictor.IsDirectional(mi.YMode))
+            mi.YAngleDelta = (int)Draw(2, 7) - IntraPredictor.MaxAngleDelta;
+        if (ModeInfoWriter.FilterIntraAllowed(mi.YMode, size) && Draw(3, 2) == 0)
+            mi.Filter = (FilterIntraMode)Draw(4, 5);
+        if (_planes > 1)
+        {
+            bool cflAllowed = ModeInfoWriter.CflAllowed(size, _lossless, _subX, _subY);
+            mi.UvMode = (UvPredictionMode)Draw(5, cflAllowed ? 14u : 13u);
+            if (angleDeltas && IntraPredictor.IsDirectional(ModeInfoWriter.UvIntraMode(mi.UvMode)))
+                mi.UvAngleDelta = (int)Draw(6, 7) - IntraPredictor.MaxAngleDelta;
+            if (mi.UvMode == UvPredictionMode.Cfl)
+            {
+                int alphaU = (int)Draw(7, 33) - ChromaFromLuma.MaxAlpha;
+                int alphaV = (int)Draw(8, 33) - ChromaFromLuma.MaxAlpha;
+                (mi.CflAlphaIndex, mi.CflAlphaSigns) = ChromaFromLuma.Code(alphaU == 0 && alphaV == 0 ? 1 : alphaU, alphaV);
+            }
+        }
+
+        mi.TxSize = _lossless
+            ? TxSize.Tx4x4
+            : ModeInfoWriter.LumaTxSize(size, (int)Draw(9, (uint)ModeInfoWriter.MaxTxDepth(size) + 1));
+        return mi;
+    }
+
+    // The luma transform type of the index-th transform block of the block at (r, c): the forced type, a type of the
+    // intra set drawn by MixedModeInfo, or DCT_DCT.
+    private TxType LumaTxType(int r, int c, TxSize txSize, int index)
+    {
+        if (_lossless)
+            return TxType.DctDct;
+        if (_forcedTxType is TxType forced)
+            return forced;
+        if (_settings.MixedModeInfo is not int seed)
+            return TxType.DctDct;
+        ExtTxSet set = TxSizes.IntraSet(txSize);
+        TxType[] allowed = [.. Enum.GetValues<TxType>().Where(t => TxSizes.Allows(set, t))];
+        return allowed[Hash(seed, r, c, 16 + index) % (uint)allowed.Length];
+    }
+
+    // splitmix64's finaliser over the seed, the position and the element.
+    private static uint Hash(int seed, int r, int c, int salt)
+    {
+        ulong x = (ulong)(uint)seed * 0x9E3779B97F4A7C15UL;
+        x ^= (((ulong)(uint)r << 32) | (uint)c) * 0xBF58476D1CE4E5B9UL;
+        x ^= (ulong)(uint)salt * 0x94D049BB133111EBUL;
+        x ^= x >> 30;
+        x *= 0xBF58476D1CE4E5B9UL;
+        x ^= x >> 27;
+        x *= 0x94D049BB133111EBUL;
+        x ^= x >> 31;
+        return (uint)x;
+    }
+
+    // The MACROBLOCKD state av1_predict_intra_block reads for one plane of the block at (r, c) in 4x4 units, with
+    // set_mi_row_col's chroma_up_available and chroma_left_available for a subsampled side of 4.
+    private IntraBlock Geometry(int plane, int r, int c, BlockSize size, PartitionType partition, int edgeFilterType)
     {
         int sx = plane == 0 ? 0 : _subX;
         int sy = plane == 0 ? 0 : _subY;
+        bool haveTop = sy == 1 && BlockSizes.MiHeight(size) < 2 ? r - 1 > 0 : r > 0;
+        bool haveLeft = sx == 1 && BlockSizes.MiWidth(size) < 2 ? c - 1 > 0 : c > 0;
         return new IntraBlock
         {
             SuperblockSize = BlockSize.Block64x64,
             Size = size,
-            Partition = PartitionType.None,
+            Partition = partition,
             MiRow = r,
             MiCol = c,
             MiRows = _miRows,
             MiCols = _miCols,
             SubX = sx,
             SubY = sy,
-            HaveTop = r > 0,
-            HaveLeft = c > 0,
+            HaveTop = haveTop,
+            HaveLeft = haveLeft,
             PlaneWidth = Math.Max(BlockSizes.Width(size) >> sx, 4),
             PlaneHeight = Math.Max(BlockSizes.Height(size) >> sy, 4),
             EnableEdgeFilter = Av1SequenceHeader.EnableIntraEdgeFilter,
@@ -469,34 +526,38 @@ internal sealed class Av1FrameEncoder
         };
     }
 
-    // The largest transform of an 8x8 block's plane block: 8x8, 4x8 or 4x4.
-    private static TxSize BlockTransform(int width, int height) =>
-        (width, height) switch
-        {
-            (8, 8) => TxSize.Tx8x8,
-            (4, 8) => TxSize.Tx4x8,
-            _ => TxSize.Tx4x4,
-        };
+    // One transform block of a plane at (X, Y) in that plane's samples. BlockLargerThanTx is the plane block holding
+    // more pixels than the transform, which the coefficient contexts read.
+    private readonly record struct TransformBlockInfo(
+        int Plane,
+        int X,
+        int Y,
+        TxSize TxSize,
+        TxType TxType,
+        bool BlockLargerThanTx
+    );
 
-    // One transform block: the intra prediction at (rowOff, colOff) of its plane block, the forward transform (the 4x4
-    // Walsh-Hadamard in a lossless frame), quantize_b, the coefficients, then the decoder's reconstruction
-    // (decodetxb.c's dequantisation with the size's scale shift, the inverse transform). blockLargerThanTx is the
-    // plane block holding more pixels than the transform, which the coefficient contexts read.
+    // One transform block: the intra prediction at (rowOff, colOff) of its plane block (then CfL's alpha times the
+    // luma AC where alpha is set), and unless the block is skipped the forward transform (the 4x4 Walsh-Hadamard in a
+    // lossless frame), quantize_b, the coefficients, then the decoder's reconstruction (decodetxb.c's dequantisation
+    // with the size's scale shift, the inverse transform).
     private void TransformBlock(
-        int plane,
-        int x,
-        int y,
-        TxSize txSize,
-        TxType txType,
-        bool blockLargerThanTx,
+        in TransformBlockInfo t,
         in IntraBlock block,
         int rowOff,
         int colOff,
         PredictionMode mode,
         int angleDelta,
-        FilterIntraMode? filter
+        FilterIntraMode? filter,
+        bool skip,
+        int? alpha
     )
     {
+        int plane = t.Plane;
+        int x = t.X;
+        int y = t.Y;
+        TxSize txSize = t.TxSize;
+        TxType txType = t.TxType;
         int w = TxSizes.Width(txSize);
         int h = TxSizes.Height(txSize);
         int area = TxSizes.CodedArea(txSize);
@@ -508,6 +569,11 @@ internal sealed class Av1FrameEncoder
 
         IntraEdges edges = IntraEdge.Availability(block, txSize, rowOff, colOff, mode, angleDelta, filter is not null);
         IntraPredictor.Predict(mode, angleDelta, filter, txSize, edges, recon, y * stride + x, stride, _settings.BitDepth);
+        if (alpha is int alphaQ3)
+            _cfl!.Predict(recon, y * stride + x, stride, txSize, alphaQ3, _settings.BitDepth);
+        if (skip)
+            return;
+
         Span<short> residual = stackalloc short[w * h];
         for (int i = 0; i < h; i++)
         {
@@ -527,7 +593,7 @@ internal sealed class Av1FrameEncoder
         int sy = plane == 0 ? 0 : _subY;
         Span<byte> above = _aboveEntropy[plane].AsSpan(x >> 2, w >> 2);
         Span<byte> left = _leftEntropy[plane].AsSpan((y >> 2) & ((SuperblockMi >> sy) - 1), h >> 2);
-        (int skipContext, int dcSignContext) = CoefficientWriter.Contexts(plane, txSize, blockLargerThanTx, above, left);
+        (int skipContext, int dcSignContext) = CoefficientWriter.Contexts(plane, txSize, t.BlockLargerThanTx, above, left);
         var contexts = new EntropyContexts
         {
             Plane = plane,

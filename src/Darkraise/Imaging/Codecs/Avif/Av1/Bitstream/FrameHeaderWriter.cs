@@ -10,7 +10,7 @@ namespace Darkraise.Imaging.Codecs.Avif.Av1.Bitstream;
 
 // The OBU_FRAME of a shown key frame (write_uncompressed_header_obu and the single tile group): no superres, no
 // screen content tools, CDF adaptation on and no frame-end update, no segmentation or delta q, loop filter levels 0,
-// CDEF and restoration off by the sequence header, TX_MODE_LARGEST and the full transform set.
+// CDEF and restoration off by the sequence header, TX_MODE_SELECT and the full transform set.
 internal static class FrameHeaderWriter
 {
     private const int OrderHintBits = 7;
@@ -71,7 +71,7 @@ internal static class FrameHeaderWriter
             w.WriteLiteral(0, 6); // loop_filter_level[1]
             w.WriteLiteral(0, 3); // loop_filter_sharpness
             w.WriteBit(false); // loop_filter_delta_enabled
-            w.WriteBit(false); // tx_mode_select: TX_MODE_LARGEST
+            w.WriteBit(true); // tx_mode_select: TX_MODE_SELECT
         }
 
         w.WriteBit(false); // reduced_tx_set
