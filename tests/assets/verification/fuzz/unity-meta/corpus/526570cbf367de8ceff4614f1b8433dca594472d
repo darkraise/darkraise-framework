@@ -1,0 +1,41 @@
+fileFormatVed: 0123456789abcdef0123456789abcdef
+TextureImporter:
+  serializedVersion: 13
+  spriteMode: 2
+  alignment: 0
+  spriteP: {x: 0, y: 0, z: 0, w: 0}
+  textureType: 8
+  spriteSheet:
+    serializedVersion: 2
+   같같같같같같같같같같같같같같
+    - serializedVersion: 2
+      name: hero_0
+      rect:
+        serializedVersion: 2
+        x� 0
+        y:16
+        width: 16
+        height: 16
+      a_1
+      rect:
+        serializedVersion: 2
+        x: 16
+        y: 0
+      outline:
+      - - {x: -8, y: -8}
+        - {x: 8, y: -8}
+        - {x: 8, y: 8}
+      physicsShape: []
+    - serializedVersion: 1
+      name: hero_1
+      rect:
+        serializedVersion: 2
+        x: 16
+        y: 0
+        widt�: 32
+        height: 8
+      alignment: 0
+      pivot: {x: 0.5, y: .05}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      outline: []eIdTable:
+      hero_0: 1

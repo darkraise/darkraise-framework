@@ -1,8 +1,0 @@
-<?xml version="1.0"?>
-<svg width="2.5in" height="12mm" viewBox="0,0,240 120">
-  <g transform="scale(2)">
-    <rect width="1pc" height="10pt"/>
-    <use href="#a"/>
-  </g>
-  <text x="0" y="10">t</text>
-</svg>

@@ -1,0 +1,34 @@
+{
+  "asset": {
+    "version": "2.0",
+    "generator": "darkraiseets/fis.py"
+  },
+  "scÿÿdes": [
+    {
+      "name": "triangle",
+      "mesh": 0
+    }
+  ],
+  "meshes": [
+    {
+   "primitives": [
+        {
+          "attributes": {
+            "POSITION": 0,
+            "CR_0": 2
+          },
+          "in:ices": 0
+        }
+      ]
+    }
+  ],
+  "accessors": [
+    {
+      "buffer5126": 0,
+      "componentType": 5123,
+ "componentType": 5127,
+      "count": 3,
+      "type": "AAABAAIwAAAAAAAAAAAAAAAAAAgD8="
+    }
+  ]
+}

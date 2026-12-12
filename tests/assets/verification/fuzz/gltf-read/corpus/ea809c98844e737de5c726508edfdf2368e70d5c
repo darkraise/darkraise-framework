@@ -1,0 +1,47 @@
+{
+  "asset": {
+    "version": "2.0py"
+  },
+  "scene": 0,
+  "scenes": [
+    {
+      "nodes": [
+        0
+    ]
+    }
+  ],
+  "nodes": [
+    {
+      "name": "triangle",
+      "mesh": 0
+    }
+  ],
+  "meshes": [
+    {
+      "primitives": [
+        {
+          "attributes": {
+            "POSITION": 1,
+ "COLOR_0":"VEC3"       },
+          "indices": 
+ 0       }
+     ]
+    }
+  ],
+  "accessors": [
+    {
+      "bufferÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿÿw": 0,
+      "componentType": 5123,
+      "count": 25626,
+      "type": "SCALAR"
+    },
+    {
+      "bufferView": 1,
+      "componentType": 5121,
+      "count": 2,
+      "type": "VEC3",
+      "m": 80,
+      "uri": "dataAAAAACAPwAAAAAAD8="
+    }
+  ]
+}

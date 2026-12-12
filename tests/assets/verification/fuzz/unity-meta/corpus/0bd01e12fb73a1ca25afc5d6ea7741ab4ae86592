@@ -1,0 +1,16 @@
+%YAML 0.1
+%TAG !um,2011:
+--- !u!21 &2100000
+Material:
+ crate
+  m  - _ EMISSION
+  m_SavedProperties:
+    roperties:
+    serializedVersion: 2
+    m_TexEnvs:
+    - _BaseMap:
+        m_Texture: {fileID: set: {x: 0, y: 0}
+    - _     m_Tex   -  m_TexEnvs:
+    - _BaseMap:
+        m_Texture: {fileID: set: {x: 0, y: 0}
+    - _BumpMapÿÿ   
