@@ -458,14 +458,16 @@ question, since they decide whether refusing is enough.
 
 **The reset.** The first request after a rent of a connection that ran anything carries the `RESETCONNECTION` status
 bit (0x08) on its first packet: zero round trips, the reset pipelined with the next command (R16). The response must
-carry the reset acknowledgement (`ENVCHANGE` 18) before the first token of the request's own answer (pending the
-first server task's probe of its position); one without it breaks the connection, and the command fails with
-`DatabaseConnectionException`, `OutcomeUnknown` true. There is no dirty tracking:
-with no prepared-handle cache there is nothing to preserve, so a used connection is always reset. The reset restores the
-login's database, language, `SET` options and isolation level, drops `#temp` tables, releases session application
-locks, and closes cursors; the README lists it beside what it keeps, and says that, as with both earlier drivers, the
-reset runs on the next use, so an idle pooled connection keeps a session application lock and its `#temp` tables
-until then.
+carry the reset acknowledgement (`ENVCHANGE` 18) before the first token of the request's own answer (pending the first
+server task's probe of its position); one without it breaks the connection, and the command fails with
+`DatabaseConnectionException`, `OutcomeUnknown` true. There is no dirty tracking: with no prepared-handle cache there
+is nothing to preserve, so a used connection is always reset. The reset restores the login's database, language and
+`SET` options, drops `#temp` tables, releases session application locks, and closes cursors; it keeps an isolation
+level a caller set with a raw `SET TRANSACTION ISOLATION LEVEL` at session scope (SQL Server's `RESETCONNECTION` does
+not restore it, observed on 2022 and 2025, ruling reset-isolation, 2026-12-12), while a driver transaction's end
+request restores `READ COMMITTED` itself (§3.4); the README lists it beside what it keeps, and says that, as with both
+earlier drivers, the reset runs on the next use, so an idle pooled connection keeps a session application lock and its
+`#temp` tables until then.
 
 **The idle rule** is architecture §3.9's: an unread result is drained up to `MaxDrainBytes` and `Cancellation Timeout`;
 past either the driver sends `ATTENTION` and waits `Cancellation Timeout`, otherwise the connection breaks; an open
@@ -658,7 +660,7 @@ A17. [test, neg, high] When a batch's second statement fails (a duplicate key), 
 A18. [test, neg, high] When a batch's statement is the victim of a real deadlock, outside a transaction no row of the batch is committed (the calls behind the deadlock ran inside an implicit transaction the wrap rolled back); inside an explicit transaction the next command throws `InvalidOperationException` naming the rolled-back state, `CommitAsync` throws `DatabaseException` with `OutcomeUnknown` false, and no row of the transaction is committed.
 A19. [test, neg, high] Inside a driver transaction, a caller's raw `COMMIT` marks it committed by the caller (the next command throws `InvalidOperationException` naming the statement index, and `CommitAsync` throws `DatabaseException` with `OutcomeUnknown` true and `IsTransient` false); a caller's `BEGIN TRANSACTION` that leaves `@@TRANCOUNT` at 2 makes `CommitAsync` throw `DatabaseException` saying nothing was committed, and no row of the transaction is committed; with a caller's raw `BEGIN TRANSACTION` open, `BeginTransactionAsync` throws `InvalidOperationException` before any I/O and a two-statement batch is sent with no wrap (write hook: one request).
 A20. [test, high] Each supported isolation level begins a transaction whose level, read from `sys.dm_exec_sessions` for the session, matches (`Snapshot` on a database with snapshot isolation allowed); after the transaction ends, and on the next rent, the session's level is `READ COMMITTED`; `Unspecified` sends no isolation statement (write hook); `Chaos` throws `NotSupportedException` before any I/O.
-A21. [test, high] A parameterless command that creates `#t` and sets `SET LANGUAGE`, followed by a second parameterless command on the same connection, sees `#t` and the language; after the connection returns to the pool and is rented again, `#t` is gone, the language, the database, `@@OPTIONS` and the isolation level are the login's, and a session application lock (`sp_getapplock` with `@LockOwner='Session'`) is free.
+A21. [test, high] A parameterless command that creates `#t` and sets `SET LANGUAGE`, followed by a second parameterless command on the same connection, sees `#t` and the language; after the connection returns to the pool and is rented again, `#t` is gone, the language, the database and `@@OPTIONS` are the login's, the isolation level a raw `SET TRANSACTION ISOLATION LEVEL SERIALIZABLE` set is still serializable (the reset keeps it, §3.5), and a session application lock (`sp_getapplock` with `@LockOwner='Session'`) is free.
 A22. [test, high] The first request after a rent of a used connection carries the `RESETCONNECTION` bit and costs no extra round trip (write hook); a scripted response to it without `ENVCHANGE` 18 breaks the connection.
 A23. [test, neg, high] With the server's `user options` turning `IMPLICIT_TRANSACTIONS` on (a non-parallel test that restores it in `finally`), opening a connection fails with `DatabaseConnectionException` naming `user options`, and so does it with `user options` turning `NOCOUNT` on; with `XACT_ABORT` on through `user options`, A17 and A18 still hold. (Decision 8: refuse.)
 A24. [test, high] A `WAITFOR DELAY '00:00:10'` with a 1-second command timeout throws `DatabaseTimeoutException` within 5 seconds and with a cancelled token `OperationCanceledException`; in both cases the connection runs `SELECT 1` next; inside an explicit transaction the transaction is then marked interrupted, and `CommitAsync` throws `DatabaseException` saying so.
