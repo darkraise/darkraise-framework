@@ -63,6 +63,9 @@ internal sealed class TdsPacketReader : IDisposable
     // Every packet of the message has arrived and all of its payload has been consumed.
     public bool MessageComplete => _lastPacket && _packetRemaining == 0 && _position == _payloadEnd;
 
+    // True when consuming count more buffered bytes would complete the message.
+    public bool CompletesMessage(int count) => _lastPacket && _packetRemaining == 0 && _position + count == _payloadEnd;
+
     public void UseStream(Stream stream) => _stream = stream;
 
     // Expects the next packet to open a message of the given type.

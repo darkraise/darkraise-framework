@@ -132,6 +132,79 @@ public sealed class IntegratedAuthenticationTests
     }
 
     [Fact]
+    public async Task Sspi_not_ending_its_message()
+    {
+        await using SqlServerScriptedServer server = await SqlServerScriptedServer.StartAsync(
+            async (session, cancellation) =>
+            {
+                await session.ReadMessageAsync(cancellation);
+                await session.SendPreLoginAnswerAsync(EncryptionOption.On, cancellationToken: cancellation);
+                await session.StartTlsAsync(cancellation);
+                await session.ReadMessageAsync(cancellation);
+                await session.SendAsync(new TdsTokenBuilder().Sspi(Challenge1).Done(0, 0), cancellation);
+            }
+        );
+        var authenticator = new ScriptedAuthenticator(
+            (FirstToken, NegotiateAuthenticationStatusCode.ContinueNeeded),
+            (Answer1, NegotiateAuthenticationStatusCode.ContinueNeeded)
+        );
+        SqlServerSourceOptions options = Options(server.Port);
+        options.AuthenticatorFactory = _ => authenticator;
+
+        await using var source = new SqlServerSource(options);
+        DatabaseConnectionException failed = await Assert.ThrowsAsync<DatabaseConnectionException>(async () =>
+            await source.OpenConnectionAsync(TestContext.Current.CancellationToken)
+        );
+        await server.WhenScriptsCompleteAsync();
+        Assert.IsType<DatabaseProtocolException>(failed.InnerException);
+        Assert.Contains("SSPI", failed.Message, StringComparison.Ordinal);
+        Assert.Single(authenticator.ServerTokens);
+    }
+
+    [Fact]
+    public async Task Long_first_token()
+    {
+        byte[] token = new byte[70_000];
+        for (int i = 0; i < token.Length; i++)
+        {
+            token[i] = (byte)(i * 7);
+        }
+
+        ReadOnlyMemory<byte> login = default;
+        await using SqlServerScriptedServer server = await SqlServerScriptedServer.StartAsync(
+            async (session, cancellation) =>
+            {
+                await session.ReadMessageAsync(cancellation);
+                await session.SendPreLoginAnswerAsync(EncryptionOption.On, cancellationToken: cancellation);
+                await session.StartTlsAsync(cancellation);
+                login = (await session.ReadMessageAsync(cancellation)).Payload;
+                await session.SendAsync(SqlServerScriptedSession.LoginAnswer(), cancellation);
+                await session.AnswerSessionCheckAsync(cancellationToken: cancellation);
+            }
+        );
+        SqlServerSourceOptions options = Options(server.Port);
+        options.AuthenticatorFactory = _ => new ScriptedAuthenticator((token, NegotiateAuthenticationStatusCode.Completed));
+
+        await using (var source = new SqlServerSource(options))
+        {
+            DatabaseConnection connection = await source.OpenConnectionAsync(TestContext.Current.CancellationToken);
+            await connection.DisposeAsync();
+        }
+
+        await server.WhenScriptsCompleteAsync();
+        ReadOnlySpan<byte> request = login.Span;
+        Assert.Equal(request.Length, BinaryPrimitives.ReadInt32LittleEndian(request));
+        int sspiAt = BinaryPrimitives.ReadUInt16LittleEndian(request[78..]);
+        Assert.Equal(0xFFFF, BinaryPrimitives.ReadUInt16LittleEndian(request[80..]));
+        Assert.Equal(token.Length, BinaryPrimitives.ReadInt32LittleEndian(request[90..]));
+        Assert.Equal(token, request.Slice(sspiAt, token.Length).ToArray());
+        int extension = BinaryPrimitives.ReadUInt16LittleEndian(request[56..]);
+        int features = BinaryPrimitives.ReadInt32LittleEndian(request[extension..]);
+        Assert.Equal(sspiAt + token.Length, features);
+        Assert.Equal<byte>([0x0A, 0, 0, 0, 0, 0xFF], request[features..].ToArray());
+    }
+
+    [Fact]
     public async Task Spn()
     {
         CancellationToken cancellation = TestContext.Current.CancellationToken;

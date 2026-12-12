@@ -123,6 +123,9 @@ internal sealed class TokenReader : IDisposable
             : _packets.Payload.Slice(_offsets[ordinal], length);
     }
 
+    // True when the token read last is the final token of its message.
+    public bool TokenEndsMessage => _packets.CompletesMessage(_pending);
+
     // Steps past the token read last, which must end the current message, and starts reading the next message.
     public void StartMessage(byte type)
     {
