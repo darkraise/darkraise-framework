@@ -65,6 +65,9 @@ internal sealed class TokenReader : IDisposable
 
     public byte Token { get; private set; }
 
+    // Where the token read last starts, counted in payload bytes from the start of its message.
+    public long TokenStart { get; private set; }
+
     public LoginAck LoginAck { get; private set; }
 
     public EnvChange EnvChange { get; private set; }
@@ -132,6 +135,18 @@ internal sealed class TokenReader : IDisposable
         _packets.StartMessage(type);
     }
 
+    // Steps past the token read last, which must end the current message, and reads the next message whole, undecoded.
+    public ValueTask<ReadOnlyMemory<byte>> ReadRawMessageAsync(byte type, int maxBytes, CancellationToken cancellationToken)
+    {
+        if (_pending > 0)
+        {
+            _packets.Advance(_pending);
+            _pending = 0;
+        }
+
+        return _packets.ReadMessageAsync(type, maxBytes, long.MaxValue, cancellationToken);
+    }
+
     // Reads tokens up to the next ROW or NBCROW, skipping ORDER; false leaves the token that ended the rows current.
     public async ValueTask<bool> NextRowAsync(long deadline = long.MaxValue, CancellationToken cancellationToken = default)
     {
@@ -164,6 +179,7 @@ internal sealed class TokenReader : IDisposable
             }
 
             _cursor = 0;
+            TokenStart = _packets.MessagePosition;
             await EnsureAsync(1).ConfigureAwait(false);
             byte token = _packets.Payload[0];
             Token = token;

@@ -14,13 +14,14 @@ public static class Connecting
     )
     {
         ArgumentNullException.ThrowIfNull(server);
-        string keywords =
-            $"Data Source={server.Host},{server.Port};Initial Catalog={server.Database};User ID={server.User};"
-            + $"Password={Quote(server.Password)};TrustServerCertificate=true";
-
         await OpenAndCloseAsync(new SqlServerSource(SqlServerServers.Options(server)), cancellationToken).ConfigureAwait(false);
-        await OpenAndCloseAsync(new SqlServerSource(keywords), cancellationToken).ConfigureAwait(false);
+        await OpenAndCloseAsync(new SqlServerSource(Keywords(server)), cancellationToken).ConfigureAwait(false);
     }
+
+    // The server as a SqlClient-style connection string.
+    internal static string Keywords(DatabaseServer server) =>
+        $"Data Source={server.Host},{server.Port};Initial Catalog={server.Database};User ID={server.User};"
+        + $"Password={Quote(server.Password)};TrustServerCertificate=true";
 
     // A7: a wrong password is 18456 and an unknown database 4060, each the inner exception of a connection failure.
     public static async Task Sqlserver_connecting_wrong_password_and_database(

@@ -5,7 +5,6 @@ using System.Globalization;
 using System.Net;
 using System.Net.Security;
 using System.Net.Sockets;
-using System.Text;
 using Darkraise.Data.Drivers.SqlServer.Protocol;
 
 namespace Darkraise.Data.Drivers.SqlServer;
@@ -34,6 +33,10 @@ internal sealed class SqlServerConnection : DatabaseConnection
     private int _disposed;
     private volatile bool _broken;
 
+    // The reader whose response is still being read; a request waits for none, so another is refused meanwhile.
+    private SqlServerRowReader? _reader;
+    private long _transactionDescriptor;
+
     private SqlServerConnection(Socket socket, SqlServerSourceOptions options)
     {
         _options = options;
@@ -59,6 +62,12 @@ internal sealed class SqlServerConnection : DatabaseConnection
     internal bool EncryptsSession { get; private set; }
 
     internal IPEndPoint? RemoteEndPoint => _socket.RemoteEndPoint as IPEndPoint;
+
+    internal SqlServerSourceOptions Options => _options;
+
+    // The descriptor of the transaction the latest ENVCHANGE began, 0 after a commit, rollback or end; every request's
+    // ALL_HEADERS carries it.
+    internal long TransactionDescriptor => _transactionDescriptor;
 
     internal override bool IsBroken => _broken || Volatile.Read(ref _disposed) != 0;
 
@@ -121,7 +130,12 @@ internal sealed class SqlServerConnection : DatabaseConnection
         }
     }
 
-    public override DatabaseCommand CreateCommand(string sql) => throw new NotSupportedException();
+    public override DatabaseCommand CreateCommand(string sql)
+    {
+        ArgumentNullException.ThrowIfNull(sql);
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+        return new SqlServerCommand(this, sql);
+    }
 
     public override DatabaseBatch CreateBatch() => throw new NotSupportedException();
 
@@ -138,6 +152,61 @@ internal sealed class SqlServerConnection : DatabaseConnection
         Close();
         return ValueTask.CompletedTask;
     }
+
+    // Sends one command (an RPC to sp_executesql with parameters, a SQL batch without) and reads its response up to
+    // the first result.
+    internal async ValueTask<SqlServerRowReader> ExecuteAsync(
+        string sql,
+        SqlServerParameterWriter parameters,
+        CancellationToken cancellationToken
+    )
+    {
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+        if (_broken)
+        {
+            throw new InvalidOperationException("The connection broke; it cannot run another command.");
+        }
+
+        if (_reader is not null)
+        {
+            throw new InvalidOperationException(
+                "A reader is open on this connection: read it to its end or dispose it before running another command."
+            );
+        }
+
+        if (parameters.Count == 0)
+        {
+            RequestWriter.WriteSqlBatch(_writer, _transactionDescriptor, sql);
+        }
+        else
+        {
+            RequestWriter.WriteRpc(_writer, _transactionDescriptor, Collation, sql, parameters);
+        }
+
+        await WriteAsync(_writer.Complete(), cancellationToken).ConfigureAwait(false);
+        var reader = new SqlServerRowReader(this, _tokens);
+        _reader = reader;
+        _tokens.StartMessage(PacketType.TabularResult);
+        await reader.StartAsync(cancellationToken).ConfigureAwait(false);
+        return reader;
+    }
+
+    internal void ReaderEnded(SqlServerRowReader reader)
+    {
+        if (ReferenceEquals(_reader, reader))
+        {
+            _reader = null;
+        }
+    }
+
+    // The session is out of step with the server and is closed when it goes back to the pool.
+    internal void Break()
+    {
+        _broken = true;
+        _reader = null;
+    }
+
+    internal void ApplyEnvChange(EnvChange change) => KeepEnvChange(change, PacketSize);
 
     internal void Close()
     {
@@ -348,6 +417,14 @@ internal sealed class SqlServerConnection : DatabaseConnection
             case EnvChangeType.Collation:
                 Collation = change.NewCollation;
                 return packetSize;
+            case EnvChangeType.BeginTransaction:
+                _transactionDescriptor = change.NewTransaction;
+                return packetSize;
+            case EnvChangeType.CommitTransaction:
+            case EnvChangeType.RollbackTransaction:
+            case EnvChangeType.TransactionEnded:
+                _transactionDescriptor = 0;
+                return packetSize;
             case EnvChangeType.PacketSize:
                 return
                     int.TryParse(change.NewText, NumberStyles.None, CultureInfo.InvariantCulture, out int size)
@@ -364,9 +441,7 @@ internal sealed class SqlServerConnection : DatabaseConnection
     // spec §3.5: a session whose user options turn IMPLICIT_TRANSACTIONS or NOCOUNT on is refused.
     private async ValueTask CheckSessionAsync(CancellationToken cancellationToken)
     {
-        _writer.Begin(PacketType.SqlBatch);
-        WriteAllHeaders(_writer, transactionDescriptor: 0);
-        WriteUtf16(_writer, SessionCheckSql);
+        RequestWriter.WriteSqlBatch(_writer, transactionDescriptor: 0, SessionCheckSql);
         await WriteAsync(_writer.Complete(), cancellationToken).ConfigureAwait(false);
 
         int? options = null;
@@ -427,30 +502,178 @@ internal sealed class SqlServerConnection : DatabaseConnection
         }
     }
 
-    // ALL_HEADERS (MS-TDS 2.2.5.3) with the transaction descriptor header alone, as every SQL batch and RPC carries.
-    internal static void WriteAllHeaders(TdsPacketWriter writer, long transactionDescriptor)
+    // C-13: test-only hooks for the protocol probes. They write caller-built messages and return every token of the
+    // response as the server sent it; ENVCHANGEs among them still update the session's state.
+    internal static ReadOnlyMemory<byte> AllHeadersForTest(long descriptor)
     {
-        Span<byte> headers = stackalloc byte[22];
-        BinaryPrimitives.WriteInt32LittleEndian(headers, 22);
-        BinaryPrimitives.WriteInt32LittleEndian(headers[4..], 18);
-        BinaryPrimitives.WriteUInt16LittleEndian(headers[8..], 2);
-        BinaryPrimitives.WriteInt64LittleEndian(headers[10..], transactionDescriptor);
-        BinaryPrimitives.WriteInt32LittleEndian(headers[18..], 1);
-        writer.Write(headers);
+        byte[] headers = new byte[RequestWriter.AllHeadersLength];
+        RequestWriter.WriteAllHeaders(headers, descriptor);
+        return headers;
     }
 
-    private static void WriteUtf16(TdsPacketWriter writer, string text)
+    // Frames the payload into packets of the negotiated size, the first carrying firstPacketStatus and the last
+    // EndOfMessage, and reads the response.
+    internal ValueTask<IReadOnlyList<ProbeToken>> SendRawForTestAsync(
+        byte packetType,
+        ReadOnlyMemory<byte> payload,
+        byte firstPacketStatus,
+        CancellationToken cancellationToken
+    )
     {
-        byte[] bytes = Encoding.Unicode.GetBytes(text);
-        writer.Write(bytes);
+        var packets = new List<(byte Type, byte Status, ReadOnlyMemory<byte> Payload)>();
+        int chunk = PacketSize - TdsPacketWriter.HeaderSize;
+        int offset = 0;
+        do
+        {
+            int count = Math.Min(chunk, payload.Length - offset);
+            bool last = offset + count == payload.Length;
+            byte status = (byte)((offset == 0 ? firstPacketStatus : 0) | (last ? PacketStatus.EndOfMessage : 0));
+            packets.Add((packetType, status, payload.Slice(offset, count)));
+            offset += count;
+        } while (offset < payload.Length);
+
+        return SendPacketsForTestAsync(packets, thenAttention: false, TimeSpan.Zero, cancellationToken);
     }
 
+    // Writes each packet with its own status (packet ids counting up from 1), then an ATTENTION when asked; reads the
+    // response to its final DONE (with an attention, the DONE carrying Attention), then for `tail` more.
+    internal async ValueTask<IReadOnlyList<ProbeToken>> SendPacketsForTestAsync(
+        IReadOnlyList<(byte Type, byte Status, ReadOnlyMemory<byte> Payload)> packets,
+        bool thenAttention,
+        TimeSpan tail,
+        CancellationToken cancellationToken
+    )
+    {
+        using (var framed = new MemoryStream())
+        {
+            byte id = 1;
+            foreach ((byte type, byte status, ReadOnlyMemory<byte> payload) in packets)
+            {
+                framed.Write(PacketHeader(type, status, payload.Length, id++));
+                framed.Write(payload.Span);
+            }
+
+            await WriteAsync(framed.ToArray(), cancellationToken).ConfigureAwait(false);
+        }
+
+        if (thenAttention)
+        {
+            await WriteAsync(PacketHeader(PacketType.Attention, PacketStatus.EndOfMessage, 0, 1), cancellationToken)
+                .ConfigureAwait(false);
+        }
+
+        var tokens = new List<ProbeToken>();
+        bool done = false;
+        while (!done)
+        {
+            done = await ReadProbeMessageAsync(tokens, thenAttention, cancellationToken).ConfigureAwait(false);
+        }
+
+        if (tail > TimeSpan.Zero)
+        {
+            await Task.Delay(tail, cancellationToken).ConfigureAwait(false);
+            while (_packets.HasBufferedBytes || _socket.Available > 0)
+            {
+                await ReadProbeMessageAsync(tokens, thenAttention, cancellationToken).ConfigureAwait(false);
+            }
+        }
+
+        return tokens;
+    }
+
+    private static byte[] PacketHeader(byte type, byte status, int payloadLength, byte id)
+    {
+        int length = TdsPacketWriter.HeaderSize + payloadLength;
+        return [type, status, (byte)(length >> 8), (byte)length, 0, 0, id, 0];
+    }
+
+    // Reads one response message whole and splits it into tokens with a scratch token reader over a copy, so each
+    // token's bytes are kept as sent. Returns whether the message held the response's final DONE.
+    private async ValueTask<bool> ReadProbeMessageAsync(
+        List<ProbeToken> tokens,
+        bool attention,
+        CancellationToken cancellationToken
+    )
+    {
+        const int MaxProbeBytes = 16 * 1024 * 1024;
+        ReadOnlyMemory<byte> message = await _tokens
+            .ReadRawMessageAsync(PacketType.TabularResult, MaxProbeBytes, cancellationToken)
+            .ConfigureAwait(false);
+
+        // A DONE after the message's own bytes tells the scratch reader's last token from the end.
+        byte[] copy = new byte[message.Length + 13];
+        message.CopyTo(copy);
+        copy[message.Length] = TokenType.Done;
+        using var stream = new MemoryStream();
+        int chunk = MaximumPacketSize - TdsPacketWriter.HeaderSize;
+        for (int offset = 0; offset < copy.Length; offset += chunk)
+        {
+            int count = Math.Min(chunk, copy.Length - offset);
+            byte status = offset + count == copy.Length ? PacketStatus.EndOfMessage : (byte)0;
+            stream.Write(PacketHeader(PacketType.TabularResult, status, count, 1));
+            stream.Write(copy, offset, count);
+        }
+
+        stream.Position = 0;
+        using var packets = new TdsPacketReader(stream, MaximumPacketSize);
+        using var reader = new TokenReader(packets, _options.Limits);
+        reader.StartMessage(PacketType.TabularResult);
+        bool done = false;
+        int first = tokens.Count;
+        var starts = new List<int>();
+        while (true)
+        {
+            byte token = await reader.NextTokenAsync(long.MaxValue, cancellationToken).ConfigureAwait(false);
+            int start = (int)reader.TokenStart;
+            if (start >= message.Length)
+            {
+                break;
+            }
+
+            starts.Add(start);
+            tokens.Add(new ProbeToken(token, default));
+            if (token == TokenType.EnvChange)
+            {
+                ApplyEnvChange(reader.EnvChange);
+            }
+            else if (token is TokenType.Done or TokenType.DoneProc or TokenType.DoneInProc)
+            {
+                ushort status = reader.Done.Status;
+                done |= attention
+                    ? (status & DoneStatus.Attention) != 0
+                    : token != TokenType.DoneInProc && (status & DoneStatus.More) == 0;
+            }
+        }
+
+        for (int i = 0; i < starts.Count; i++)
+        {
+            int end = i + 1 < starts.Count ? starts[i + 1] : message.Length;
+            tokens[first + i] = tokens[first + i] with { Bytes = copy.AsMemory(starts[i], end - starts[i]).ToArray() };
+        }
+
+        return done;
+    }
+
+    // SQL Server decrypts each TLS record into a buffer of one packet and closes the connection on a record holding
+    // more, so every packet goes out in a write of its own, as SqlClient writes them.
     private async ValueTask WriteAsync(ReadOnlyMemory<byte> packets, CancellationToken cancellationToken)
     {
-        _options.WriteObserver?.Invoke(packets);
         try
         {
-            await _stream.WriteAsync(packets, cancellationToken).ConfigureAwait(false);
+            while (!packets.IsEmpty)
+            {
+                int length = packets.Length >= TdsPacketWriter.HeaderSize ? (packets.Span[2] << 8) | packets.Span[3] : 0;
+                if (length < TdsPacketWriter.HeaderSize || length > packets.Length)
+                {
+                    length = packets.Length;
+                }
+
+                ReadOnlyMemory<byte> packet = packets[..length];
+                _options.WriteObserver?.Invoke(packet);
+                await _stream.WriteAsync(packet, cancellationToken).ConfigureAwait(false);
+                packets = packets[length..];
+            }
+
             await _stream.FlushAsync(cancellationToken).ConfigureAwait(false);
         }
         catch
@@ -523,3 +746,7 @@ internal sealed class SqlServerConnection : DatabaseConnection
         );
     }
 }
+
+// One token of a probe's response: its type and its bytes as the server sent them, the type byte included.
+[Experimental("DRDATA001")]
+internal readonly record struct ProbeToken(byte Type, ReadOnlyMemory<byte> Bytes);

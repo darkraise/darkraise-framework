@@ -27,6 +27,7 @@ internal sealed class TdsPacketReader : IDisposable
     private bool _lastPacket = true;
     private bool _firstPacket;
     private byte _messageType;
+    private long _messagePosition;
 
     public TdsPacketReader(Stream stream, int packetSize)
     {
@@ -53,6 +54,12 @@ internal sealed class TdsPacketReader : IDisposable
 
     public ReadOnlyMemory<byte> PayloadMemory => _buffer.AsMemory(_position, _payloadEnd - _position);
 
+    // The payload bytes of the current message consumed so far.
+    public long MessagePosition => _messagePosition;
+
+    // Bytes read from the stream and not yet consumed: unread payload, or the start of a later message.
+    public bool HasBufferedBytes => _filled > _position;
+
     // Every packet of the message has arrived and all of its payload has been consumed.
     public bool MessageComplete => _lastPacket && _packetRemaining == 0 && _position == _payloadEnd;
 
@@ -68,6 +75,7 @@ internal sealed class TdsPacketReader : IDisposable
         }
 
         _messageType = type;
+        _messagePosition = 0;
         _firstPacket = true;
         _lastPacket = false;
     }
@@ -76,6 +84,7 @@ internal sealed class TdsPacketReader : IDisposable
     {
         Debug.Assert(count >= 0 && count <= _payloadEnd - _position);
         _position += count;
+        _messagePosition += count;
     }
 
     // deadline is a Stopwatch timestamp; long.MaxValue means none.
@@ -116,6 +125,7 @@ internal sealed class TdsPacketReader : IDisposable
         }
 
         ReadOnlyMemory<byte> message = PayloadMemory;
+        _messagePosition += message.Length;
         _position = _payloadEnd;
         return message;
     }
