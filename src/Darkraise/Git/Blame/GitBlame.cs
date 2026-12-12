@@ -7,6 +7,7 @@ using Darkraise.Git.Diff;
 using Darkraise.Git.Execution;
 using Darkraise.Git.Layout;
 using Darkraise.Git.Log;
+using Darkraise.Git.Trees;
 
 namespace Darkraise.Git.Blame;
 
@@ -36,15 +37,45 @@ public static class GitBlame
         if (revision.StartsWith('-'))
             throw new ArgumentException("A revision must not start with '-'.", nameof(revision));
 
-        var result = await runner
+        // A branch can move between the runs; one commit makes the text and the blocks describe the same file.
+        var resolved = await runner
             .RunAsync(
-                new GitInvocation(layout.CommandDirectory, ["blame", "--porcelain", revision, "--", path]),
+                new GitInvocation(layout.CommandDirectory, ["rev-parse", "--verify", revision + "^{commit}"]),
                 cancellationToken
             )
             .ConfigureAwait(false);
-        if (!result.Success)
-            throw new GitCommandException(result);
-        return BlamePorcelainParser.Parse(result.StandardOutput, TextDecoding.DefaultFallbackCodePage);
+        if (!resolved.Success)
+            throw new GitCommandException(resolved);
+        var commitSha = resolved.OutputText.TrimEnd('\n');
+
+        var blob = await GitTree.ReadBlobAsync(runner, layout, commitSha, path, cancellationToken).ConfigureAwait(false);
+        var text = SplitLines(blob, TextDecoding.DefaultFallbackCodePage);
+        var lines = new BlameLine[text.Count];
+        await foreach (var block in StreamAsync(runner, layout, path, commitSha, cancellationToken).ConfigureAwait(false))
+        {
+            var commit = block.Commit;
+            for (var number = block.FinalStart; number < block.FinalStart + block.Count; number++)
+                lines[number - 1] = new BlameLine(number, commit.Sha, commit.Author, commit.Summary, text[number - 1]);
+        }
+        return lines;
+    }
+
+    // The lines git blame counts: one for each newline, and one for text after the last newline. One trailing CR is
+    // dropped from each.
+    internal static IReadOnlyList<string> SplitLines(ReadOnlySpan<byte> blob, int fallbackCodePage)
+    {
+        var encoding = Utf8.IsValid(blob) ? Encoding.UTF8 : TextDecoding.Fallback(fallbackCodePage);
+        var lines = new List<string>(blob.Count((byte)'\n') + 1);
+        while (!blob.IsEmpty)
+        {
+            var newline = blob.IndexOf((byte)'\n');
+            var line = newline < 0 ? blob : blob[..newline];
+            blob = newline < 0 ? [] : blob[(newline + 1)..];
+            if (line.EndsWith("\r"u8))
+                line = line[..^1];
+            lines.Add(encoding.GetString(line));
+        }
+        return lines;
     }
 
     /// <summary>
@@ -169,7 +200,7 @@ internal sealed class BlameIncrementalParser
     }
 }
 
-// The fields git blame prints once per commit, and what both output formats share in reading them.
+// The fields git blame prints once per commit.
 internal sealed class BlameCommitFields
 {
     private string _name = "";
@@ -259,79 +290,5 @@ internal sealed class BlameCommitFields
         if (offset > TimeSpan.FromHours(14))
             return TimeSpan.Zero;
         return value[0] == '-' ? -offset : offset;
-    }
-}
-
-// --porcelain prints a commit's author and summary only the first time the commit appears, so they are
-// remembered by SHA. Every line starts with "<sha> <original line> <final line>[ <group size>]" and its
-// content follows on a line that starts with a tab.
-internal static class BlamePorcelainParser
-{
-    internal static IReadOnlyList<BlameLine> Parse(ReadOnlySpan<byte> output, int fallbackCodePage)
-    {
-        var commits = new Dictionary<string, BlameCommitFields>(StringComparer.Ordinal);
-        var pending = new List<(int LineNumber, string Sha, int Start, int Length)>();
-        BlameCommitFields? current = null;
-        string? currentSha = null;
-        var currentLine = 0;
-        var isUtf8 = true;
-
-        var position = 0;
-        while (position < output.Length)
-        {
-            var start = position;
-            var newline = output[start..].IndexOf((byte)'\n');
-            var length = newline < 0 ? output.Length - start : newline;
-            position = newline < 0 ? output.Length : start + length + 1;
-            var line = output.Slice(start, length);
-
-            if (line.IsEmpty)
-                continue;
-            if (line[0] == (byte)'\t')
-            {
-                if (currentSha is null)
-                    throw new FormatException("A blame content line came before its header.");
-                var content = line[1..];
-                if (content.EndsWith("\r"u8))
-                    content = content[..^1];
-                isUtf8 &= Utf8.IsValid(content);
-                pending.Add((currentLine, currentSha, start + 1, content.Length));
-                continue;
-            }
-            if (current is null || currentSha is null || BlameCommitFields.IsHeader(line))
-            {
-                var fields = Encoding.ASCII.GetString(line).Split(' ');
-                if (
-                    fields.Length < 3
-                    || !int.TryParse(fields[2], NumberStyles.None, CultureInfo.InvariantCulture, out currentLine)
-                )
-                    throw new FormatException($"Unexpected blame header: {Encoding.UTF8.GetString(line)}");
-                currentSha = fields[0];
-                if (!commits.TryGetValue(currentSha, out current))
-                {
-                    current = new BlameCommitFields();
-                    commits.Add(currentSha, current);
-                }
-                continue;
-            }
-
-            current.Read(line);
-        }
-
-        var encoding = isUtf8 ? Encoding.UTF8 : TextDecoding.Fallback(fallbackCodePage);
-        var lines = new BlameLine[pending.Count];
-        for (var i = 0; i < lines.Length; i++)
-        {
-            var (lineNumber, sha, start, length) = pending[i];
-            var fields = commits[sha];
-            lines[i] = new BlameLine(
-                lineNumber,
-                sha,
-                fields.Author(),
-                fields.Summary,
-                encoding.GetString(output.Slice(start, length))
-            );
-        }
-        return lines;
     }
 }

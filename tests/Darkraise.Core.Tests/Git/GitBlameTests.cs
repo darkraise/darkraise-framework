@@ -85,39 +85,22 @@ public sealed class GitBlameTests : IDisposable
         await Assert.ThrowsAsync<GitCommandException>(() => GitBlame.ReadAsync(_environment.Runner, layout, "missing.txt"));
     }
 
-    [Fact]
-    public void The_parser_reuses_commit_fields_that_appear_only_once()
+    [Theory]
+    [InlineData("", new string[0])]
+    [InlineData("a\nB\r\nc\n\n", new[] { "a", "B", "c", "" })]
+    [InlineData("a\nb", new[] { "a", "b" })]
+    [InlineData("\ta\r\r\nthế giới\r", new[] { "\ta\r", "thế giới" })]
+    public void A_blob_splits_into_the_lines_git_counts(string blob, string[] expected)
     {
-        const string first = "973fd9d9da64061217c2c38ce98a93150a82bb9e";
-        const string second = "7fa6d74a866c12db8f228fde730807a395ece470";
-        var output =
-            $"{first} 1 1 1\nauthor New Name\nauthor-mail <new@example.com>\nauthor-time 1791122016\nauthor-tz +0700\n"
-            + "committer Darkraise Test\ncommitter-mail <test@darkraise.invalid>\ncommitter-time 1791214806\ncommitter-tz +0700\n"
-            + "summary first\nboundary\nfilename f.txt\n\ta\n"
-            + $"{second} 2 2 1\nauthor Darkraise Test\nauthor-mail <test@darkraise.invalid>\nauthor-time 1791214806\nauthor-tz -0130\n"
-            + "committer Darkraise Test\ncommitter-mail <test@darkraise.invalid>\ncommitter-time 1791214806\ncommitter-tz +0700\n"
-            + $"summary second subject\nprevious {first} f.txt\nfilename f.txt\n\tB\r\n"
-            + $"{first} 3 3 2\n\tc\n{first} 4 4\n\t\n";
-
-        var lines = BlamePorcelainParser.Parse(Encoding.UTF8.GetBytes(output), 1252);
-
-        Assert.Equal(new[] { 1, 2, 3, 4 }, lines.Select(line => line.LineNumber));
-        Assert.Equal(new[] { "a", "B", "c", "" }, lines.Select(line => line.Text));
-        Assert.Equal(new[] { first, second, first, first }, lines.Select(line => line.Sha));
-        Assert.Equal("first", lines[3].Summary);
-        Assert.Equal(DateTimeOffset.FromUnixTimeSeconds(1791214806).ToOffset(new TimeSpan(-1, -30, 0)), lines[1].Author.When);
+        Assert.Equal(expected, GitBlame.SplitLines(Encoding.UTF8.GetBytes(blob), 1252));
     }
 
     [Fact]
     public void Content_that_is_not_utf8_uses_the_fallback_code_page()
     {
-        var header = Encoding.UTF8.GetBytes(
-            "973fd9d9da64061217c2c38ce98a93150a82bb9e 1 1 1\nauthor A\nauthor-mail <a@b>\nauthor-time 0\nauthor-tz +0000\nsummary s\n\tcaf"
-        );
+        var lines = GitBlame.SplitLines([.. "caf"u8, 0xE9, (byte)'\n', .. "a\n"u8], 1252);
 
-        var lines = BlamePorcelainParser.Parse([.. header, 0xE9, (byte)'\n'], 1252);
-
-        Assert.Equal("café", Assert.Single(lines).Text);
+        Assert.Equal(new[] { "café", "a" }, lines);
     }
 
     [Fact]
@@ -138,9 +121,9 @@ public sealed class GitBlameTests : IDisposable
     [InlineData("+0700", 420)]
     public void An_out_of_range_author_zone_reads_as_no_offset(string zone, int expectedMinutes)
     {
-        var lines = BlamePorcelainParser.Parse(Encoding.UTF8.GetBytes(Porcelain("1791122016", zone)), 1252);
+        var block = Assert.Single(ReadIncremental(OneBlock("1791122016", zone), 81_920));
 
-        Assert.Equal(TimeSpan.FromMinutes(expectedMinutes), Assert.Single(lines).Author.When.Offset);
+        Assert.Equal(TimeSpan.FromMinutes(expectedMinutes), block.Commit.Author.When.Offset);
     }
 
     [Theory]
@@ -148,15 +131,13 @@ public sealed class GitBlameTests : IDisposable
     [InlineData("999999999999999999999999")]
     public void An_unusable_author_time_is_invalid_data(string time)
     {
-        Assert.Throws<InvalidDataException>(() =>
-            BlamePorcelainParser.Parse(Encoding.UTF8.GetBytes(Porcelain(time, "+0000")), 1252)
-        );
+        Assert.Throws<InvalidDataException>(() => ReadIncremental(OneBlock(time, "+0000"), 81_920));
     }
 
-    private static string Porcelain(string time, string zone) =>
+    private static string OneBlock(string time, string zone) =>
         $"{new string('a', 40)} 1 1 1\nauthor A\nauthor-mail <a@example.com>\nauthor-time {time}\nauthor-tz {zone}\n"
         + "committer A\ncommitter-mail <a@example.com>\ncommitter-time 1791122016\ncommitter-tz +0000\n"
-        + "summary s\nfilename f.txt\n\tx\n";
+        + "summary s\nfilename f.txt\n";
 
     [Fact]
     public async Task A_committed_empty_file_has_no_blame_lines()
@@ -171,23 +152,18 @@ public sealed class GitBlameTests : IDisposable
     }
 
     [Fact]
-    public void A_sha256_header_that_repeats_a_commit_gives_each_line_its_number_and_commit()
+    public void A_sha256_header_that_repeats_a_commit_gives_each_block_its_lines_and_commit()
     {
         var sha = new string('a', 64);
         var output =
             $"{sha} 1 1 2\nauthor A\nauthor-mail <a@example.com>\nauthor-time 1791122016\nauthor-tz +0000\n"
             + "committer A\ncommitter-mail <a@example.com>\ncommitter-time 1791122016\ncommitter-tz +0000\n"
-            + $"summary s\nfilename f.txt\n\tone\n{sha} 2 2\n\ttwo\n";
+            + $"summary s\nfilename f.txt\n{sha} 3 5 4\nfilename f.txt\n";
 
-        var lines = BlamePorcelainParser.Parse(Encoding.UTF8.GetBytes(output), 1252);
+        var blocks = ReadIncremental(output, 81_920);
 
-        Assert.Equal(new[] { 1, 2 }, lines.Select(line => line.LineNumber));
-        Assert.Equal(new[] { "one", "two" }, lines.Select(line => line.Text));
-        Assert.All(lines, line =>
-        {
-            Assert.Equal(sha, line.Sha);
-            Assert.Equal("s", line.Summary);
-        });
+        Assert.Equal(new[] { (1, 2), (5, 4) }, blocks.Select(block => (block.FinalStart, block.Count)));
+        Assert.All(blocks, block => Assert.Equal((sha, "s"), (block.Commit.Sha, block.Commit.Summary)));
     }
 
     // Commits of one path, each with the whole content given, written by one fast-import.
@@ -473,6 +449,70 @@ public sealed class GitBlameTests : IDisposable
     public void An_unexpected_incremental_header_throws(string header)
     {
         Assert.Throws<FormatException>(() => ReadIncremental(header + "\n", 81_920));
+    }
+
+    // Records each run's git command and calls back before git starts.
+    private sealed class StartObserver(Action<string> started) : IGitRunObserver
+    {
+        public ConcurrentQueue<string> Commands { get; } = new();
+
+        public void OnStarted(GitRunStarted run)
+        {
+            var command = string.Join(' ', run.Arguments.SkipWhile(a => a is not ("rev-parse" or "cat-file" or "blame")));
+            Commands.Enqueue(command);
+            started(command);
+        }
+
+        public void OnCompleted(GitRunCompleted run) { }
+    }
+
+    [Fact]
+    public async Task ReadAsync_resolves_its_revision_once()
+    {
+        var repository = await _environment.InitRepositoryAsync("repo");
+        var first = await _environment.CommitFileAsync(repository, "f.txt", "a\nb\n", "first");
+        var second = await _environment.CommitFileAsync(repository, "f.txt", "a\nB\nc\n", "second");
+        var layout = await LayoutAsync(repository);
+        var observer = new StartObserver(command =>
+        {
+            if (command.StartsWith("blame", StringComparison.Ordinal))
+                _environment.CommitFileAsync(repository, "f.txt", "x\na\ny\nc\nz\n", "third").GetAwaiter().GetResult();
+        });
+        var runner = new GitRunner(
+            _environment.Runner.Git,
+            new GitRunnerOptions { Isolation = _environment.Runner.Options.Isolation, Observer = observer }
+        );
+
+        var lines = await GitBlame.ReadAsync(runner, layout, "f.txt", "HEAD");
+
+        Assert.NotEqual(second, await _environment.GitAsync(repository, "rev-parse", "HEAD"));
+        Assert.Equal(new[] { "a", "B", "c" }, lines.Select(line => line.Text));
+        Assert.Equal(new[] { first, second, second }, lines.Select(line => line.Sha));
+        Assert.Equal(new[] { 1, 2, 3 }, lines.Select(line => line.LineNumber));
+        Assert.True(ReferenceEquals(lines[1].Author, lines[2].Author));
+        Assert.Equal(
+            new[]
+            {
+                "rev-parse --verify HEAD^{commit}",
+                $"cat-file blob --end-of-options {second}:f.txt",
+                $"blame --incremental --no-textconv {second} -- f.txt",
+            },
+            observer.Commands
+        );
+    }
+
+    [Fact]
+    public async Task ReadAsync_text_is_the_raw_blob()
+    {
+        var repository = await _environment.InitRepositoryAsync("repo");
+        await File.WriteAllTextAsync(Path.Combine(repository, ".git", "info", "attributes"), "*.docx diff=oneline\n");
+        await _environment.GitAsync(repository, "config", "diff.oneline.textconv", "sed -n 1p");
+        await _environment.CommitFileAsync(repository, "f.docx", "raw one\nraw two\nraw three\n", "first");
+        var layout = await LayoutAsync(repository);
+
+        var lines = await GitBlame.ReadAsync(_environment.Runner, layout, "f.docx");
+
+        Assert.Equal(new[] { "raw one", "raw two", "raw three" }, lines.Select(line => line.Text));
     }
 
     public void Dispose() => _environment.Dispose();
