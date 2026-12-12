@@ -659,6 +659,25 @@ class ServersUpTests(FakeDockerTestCase):
                          f"tlsprotocols = {protocols}", "forceencryption = 0"):
                 self.assertIn(line, settings, version)
 
+    def test_sqlserver_key_stays_private_when_the_copy_fails(self):
+        servers = load_script()
+        certificates = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, certificates, True)
+        for name in ("server.crt", "server.key"):
+            with open(os.path.join(certificates, name), "w", encoding="utf-8") as f:
+                f.write(name)
+        os.chmod(os.path.join(certificates, "server.key"), 0o600)
+
+        def refuse(project, service_id, source, destination):
+            raise servers.Failure(f"{service_id}: cannot copy", service_id)
+
+        with mock.patch.object(servers, "_create"), mock.patch.object(servers, "_copy", refuse):
+            with self.assertRaises(servers.Failure):
+                servers._prepare_sqlserver("p1", "sqlserver-2022", "2022", certificates)
+
+        key = os.path.join(certificates, "etc-darkraise-sqlserver", "server.key")
+        self.assertEqual(os.stat(key).st_mode & 0o777, 0o600)
+
     def test_mysql_entries_announce_ca_and_roles(self):
         self.scenario()
         self.available(16777216)
