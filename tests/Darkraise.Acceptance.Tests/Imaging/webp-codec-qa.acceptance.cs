@@ -3443,6 +3443,7 @@ public sealed partial class WebPCodecQaAcceptanceTests
     }
 
     [Fact]
+    [Trait("Category", "Timing")]
     public void a24_the_worst_case_seed_runs_in_under_two_seconds_and_passes_the_oracle()
     {
         byte[] seed = File.ReadAllBytes(VerificationAssets.Path("fuzz/webp-decode/seeds/fuzz-worst.webp"));
