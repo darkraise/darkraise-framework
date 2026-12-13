@@ -908,17 +908,26 @@ jobs:
             --results-directory "$GITHUB_WORKSPACE/test-results/corpus" || rc=1
           exit $rc
 
-      # The test shards run the conformance theory on the commit gate's corpora; here it runs over every gate, on the
-      # corpora this job fetched and generated.
+      # The test shards run the commit gate's rows; here both assemblies run with every gate, on the corpora this job
+      # fetched and generated. No Conformance filter: tests outside that trait also read the gates variable. The
+      # minimums are the sums of the shards' own.
       - name: Conformance tests (every gate)
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         env:
           DARKRAISE_CONFORMANCE_GATES: commit,nightly,milestone
-        run: >-
-          dotnet tests/Darkraise.Tests/bin/Release/net10.0/Darkraise.Tests.dll
-          --no-ansi --filter-trait "Category=Conformance" --filter-not-trait "Category=Timing" --minimum-expected-tests 1
-          --timeout 3600s --report-trx --report-trx-filename conformance.trx
-          --results-directory "$GITHUB_WORKSPACE/test-results/conformance"
+        run: |
+          rc=0
+          dotnet tests/Darkraise.Tests/bin/Release/net10.0/Darkraise.Tests.dll \
+            --no-ansi --filter-not-trait "Category=Timing" --filter-not-trait "Category=Corpus" \
+            --filter-not-trait "Category=Database" --minimum-expected-tests 35000 \
+            --timeout 3600s --report-trx --report-trx-filename conformance.trx \
+            --results-directory "$GITHUB_WORKSPACE/test-results/conformance" || rc=1
+          dotnet tests/Darkraise.Acceptance.Tests/bin/Release/net10.0/Darkraise.Acceptance.Tests.dll \
+            --no-ansi --filter-not-trait "Category=Timing" --filter-not-trait "Category=Corpus" \
+            --filter-not-trait "Category=Database" --minimum-expected-tests 5050 \
+            --timeout 3600s --report-trx --report-trx-filename conformance-acceptance.trx \
+            --results-directory "$GITHUB_WORKSPACE/test-results/conformance" || rc=1
+          exit $rc
 
       - name: Summary
         if: always()
