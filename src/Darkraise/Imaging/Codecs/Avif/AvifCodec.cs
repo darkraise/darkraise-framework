@@ -144,7 +144,7 @@ public sealed class AvifCodec : IImageCodec, IPushEncodingCodec
         return session.Result!;
     }
 
-    // Codes a picture already in the coded layout: the seam the round-trip host and the AV1 tests drive.
+    // Codes a picture already in the coded layout, skipping the colour conversion.
     internal static AvifEncodeResult EncodeForTest(
         Av1Picture picture,
         Av1EncodeSettings settings,

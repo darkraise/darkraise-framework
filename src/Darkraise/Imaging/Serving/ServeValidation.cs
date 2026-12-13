@@ -66,6 +66,8 @@ internal static class ServeValidation
             throw Refuse($"Output {index} is null.", nameof(request));
         if (output.Destination is null)
             throw Refuse($"Output {index} has no destination.", nameof(request));
+        if (!output.Destination.CanWrite)
+            throw Refuse($"Output {index} has a destination that cannot be written.", nameof(request));
         if (output.FormatId is null)
             throw Refuse($"Output {index} has no format id.", nameof(request));
         if (output.Size.Width < 1 || output.Size.Height < 1)

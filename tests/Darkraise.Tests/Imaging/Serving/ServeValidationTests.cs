@@ -16,6 +16,7 @@ public sealed class ServeValidationTests
     [InlineData("no-output", null)]
     [InlineData("seventeen-outputs", null)]
     [InlineData("zero-width", 1)]
+    [InlineData("read-only-destination", 1)]
     [InlineData("budget-below-one-mib", null)]
     [InlineData("animate-jpeg", 1)]
     [InlineData("animate-ico", 1)]
@@ -90,6 +91,7 @@ public sealed class ServeValidationTests
         name switch
         {
             "zero-width" => valid with { Size = new SizeI(0, 10) },
+            "read-only-destination" => valid with { Destination = new MemoryStream([], writable: false) },
             "animate-jpeg" => valid with { FormatId = "jpeg", Animate = true },
             "animate-ico" => valid with { FormatId = "ico", Animate = true },
             "animate-png-color-type" => valid with

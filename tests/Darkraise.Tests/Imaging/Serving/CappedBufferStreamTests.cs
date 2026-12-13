@@ -49,6 +49,16 @@ public sealed class CappedBufferStreamTests
     }
 
     [Fact]
+    public void Releasing_more_than_was_charged_is_refused()
+    {
+        using var stream = new CappedBufferStream(100_000, "0");
+        stream.Charge(1_000);
+
+        Assert.Throws<InvalidOperationException>(() => stream.Release(1_001));
+        Assert.Equal(1_000, stream.Retained);
+    }
+
+    [Fact]
     public void Seek_and_patch()
     {
         using var stream = new CappedBufferStream(1_000, "0");
