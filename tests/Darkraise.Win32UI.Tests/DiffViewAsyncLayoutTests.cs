@@ -1,5 +1,6 @@
 using Darkraise.Git.Diff;
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Controls.Scrolling;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 using static Darkraise.Win32UI.Tests.DiffLayoutTests;
@@ -130,7 +131,8 @@ public sealed class DiffViewAsyncLayoutTests
         Assert.Equal(1, _changes);
         Assert.True(view.HoldsLayoutForTest);
         Assert.Equal(lines + 1, view.Rows.Count);
-        Assert.Equal((lines + 1) * 20, view.ContentHeight);
+        // A wide line adds the horizontal scrollbar under the rows.
+        Assert.Equal((lines + 1) * 20 + (characters == 0 ? 0 : ScrollbarPainter.StripWidth), view.ContentHeight);
         var texts = Painted(view);
         Assert.Contains("@@ line @@", texts);
         Assert.Contains("1", texts);

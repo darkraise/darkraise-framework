@@ -78,7 +78,7 @@ internal static class DiffViewDemos
                 "DiffView",
                 "Virtualized diff of one file: unified or side by side, line numbers, intra-line highlights, "
                     + "hunk action buttons and line selection for partial staging. Wheel or arrow keys scroll; "
-                    + "Shift+wheel scrolls long lines sideways.",
+                    + "Shift+wheel or the scrollbar along the bottom scrolls long lines sideways.",
                 BuildUnified(),
                 BuildSideBySide(),
                 BuildPlaceholders(),
@@ -276,7 +276,11 @@ internal static class DiffViewDemos
             "A 500 KB line",
             LongLineCode,
             new DiffView { Height = 80, Diff = diff },
-            new Label { Text = "Shift+wheel scrolls the line sideways.", TextColor = ThemeColor.Muted }
+            new Label
+            {
+                Text = "Shift+wheel or the scrollbar along the bottom scrolls the line sideways.",
+                TextColor = ThemeColor.Muted,
+            }
         );
     }
 

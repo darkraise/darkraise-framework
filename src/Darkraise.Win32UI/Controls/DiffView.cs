@@ -46,6 +46,7 @@ public sealed class DiffView : Control
     private static readonly DiffLayoutResult EmptyLayout = new([], 3, 0);
 
     private readonly ScrollbarPainter _scrollbar = new();
+    private readonly ScrollbarPainter _horizontalScrollbar = new(horizontal: true);
     private readonly List<(int Hunk, DiffHunkAction Action, float X, float Y, float Width)> _buttons = [];
     private FileDiff? _diff;
     private DiffViewMode _mode;
@@ -291,8 +292,20 @@ public sealed class DiffView : Control
         }
     }
 
-    // The height that shows every row (or the placeholder) without scrolling; hosts size inline diffs from it.
-    public int ContentHeight => Placeholder == DiffPlaceholder.None ? _layout.Rows.Count * _rowHeight : _rowHeight * 4;
+    // The height that shows every row (or the placeholder) without scrolling, with the horizontal scrollbar under them when a
+    // line is wider than the text column at the view's width; hosts size inline diffs from it.
+    public int ContentHeight => ContentHeightAt(ContentBounds.Width);
+
+    // At this height no row scrolls, so the text column is the full content width: no vertical strip narrows it.
+    private int ContentHeightAt(int contentWidth) =>
+        Placeholder == DiffPlaceholder.None
+            ? RowsHeight + (HorizontallyOverflowingAt(contentWidth) ? ScrollbarPainter.StripWidth : 0)
+            : _rowHeight * 4;
+
+    // A view not yet given a width has no text column to overflow.
+    private bool HorizontallyOverflowingAt(int rowWidth) => rowWidth > 0 && HorizontalRange(rowWidth).Max > 0;
+
+    private int RowsHeight => _layout.Rows.Count * _rowHeight;
 
     private DiffPlaceholder Placeholder =>
         _layoutState switch
@@ -337,9 +350,26 @@ public sealed class DiffView : Control
 
     private int ViewportHeight => ContentBounds.Height;
 
-    private bool Overflowing => Placeholder == DiffPlaceholder.None && ContentHeight > ViewportHeight;
+    private bool Overflowing => Placeholder == DiffPlaceholder.None && RowsHeight > RowsViewport;
 
     private int RowWidth => ContentBounds.Width - (Overflowing ? ScrollbarPainter.StripWidth : 0);
+
+    // A line wider than its text column puts a horizontal scrollbar along the bottom. It is decided at the width the rows
+    // alone leave (less the vertical strip when they overflow): a strip that then makes the rows overflow narrows the text
+    // column, which only widens the overflow, so the two strips never contradict each other.
+    private bool HorizontalOverflowing
+    {
+        get
+        {
+            if (Placeholder != DiffPlaceholder.None)
+                return false;
+            var content = ContentBounds;
+            return HorizontallyOverflowingAt(content.Width - (RowsHeight > content.Height ? ScrollbarPainter.StripWidth : 0));
+        }
+    }
+
+    // The height the rows scroll in: the content box above the horizontal strip.
+    private int RowsViewport => ViewportHeight - (HorizontalOverflowing ? ScrollbarPainter.StripWidth : 0);
 
     private Rectangle Track
     {
@@ -351,7 +381,24 @@ public sealed class DiffView : Control
                     content.X + content.Width - ScrollbarPainter.StripWidth,
                     content.Y,
                     ScrollbarPainter.StripWidth,
-                    content.Height
+                    RowsViewport
+                )
+                : default;
+        }
+    }
+
+    // The horizontal strip spans the rows' width, leaving the corner beside the vertical strip empty.
+    private Rectangle HorizontalTrack
+    {
+        get
+        {
+            var content = ContentBounds;
+            return HorizontalOverflowing
+                ? new Rectangle(
+                    content.X,
+                    content.Y + content.Height - ScrollbarPainter.StripWidth,
+                    RowWidth,
+                    ScrollbarPainter.StripWidth
                 )
                 : default;
         }
@@ -364,8 +411,18 @@ public sealed class DiffView : Control
                 : 600,
             HasExplicitHeight ? AuthoredHeight
                 : available.Height < int.MaxValue / 2 ? available.Height
-                : InflateByBoxInsets(new Size(0, ContentHeight)).Height
+                : InflateByBoxInsets(new Size(0, ContentHeightAt(MeasuredContentWidth(available)))).Height
         );
+
+    // The content width the measure lays the rows out at: the width it returns, less the border and padding.
+    private int MeasuredContentWidth(Size available)
+    {
+        var width =
+            HasExplicitWidth ? AuthoredWidth
+            : available.Width < int.MaxValue / 2 ? available.Width
+            : 600;
+        return width - InflateByBoxInsets(new Size(0, 0)).Width;
+    }
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
     {
@@ -385,12 +442,15 @@ public sealed class DiffView : Control
         }
         else
         {
-            _offset = DiffLayout.ClampOffset(_offset, ContentHeight, ViewportHeight);
             MeasureWidestLine(ctx, fontSize);
             _horizontal = Math.Clamp(_horizontal, 0, MaxHorizontalOffset());
+            _offset = DiffLayout.ClampOffset(_offset, RowsHeight, RowsViewport);
             var colors = _palette?.Invoke() ?? DefaultColors(tokens);
             var columns = DiffLayout.Columns(_layout.NumberDigits, _charWidth, RowWidth);
-            var (first, last) = DiffLayout.VisibleRows(_offset, ViewportHeight, _rowHeight, _layout.Rows.Count);
+            var rowsViewport = RowsViewport;
+            var rowsState = ctx.SaveState();
+            ctx.SetClip(contentArea.X, contentArea.Y, contentArea.Width, rowsViewport);
+            var (first, last) = DiffLayout.VisibleRows(_offset, rowsViewport, _rowHeight, _layout.Rows.Count);
             for (var i = first; i <= last; i++)
             {
                 var top = contentArea.Y + i * _rowHeight - _offset;
@@ -399,12 +459,20 @@ public sealed class DiffView : Control
             if (_mode == DiffViewMode.SideBySide)
             {
                 var x = contentArea.X + columns.Half;
-                ctx.DrawLine(x, contentArea.Y, x, contentArea.Y + contentArea.Height, tokens.BorderSubtle, 1f);
+                ctx.DrawLine(x, contentArea.Y, x, contentArea.Y + rowsViewport, tokens.BorderSubtle, 1f);
             }
+            ctx.RestoreState(rowsState);
             if (Overflowing)
             {
-                _scrollbar.Paint(ctx, Track, _offset, ContentHeight, ViewportHeight, tokens);
+                _scrollbar.Paint(ctx, Track, _offset, RowsHeight, rowsViewport, tokens);
                 if (_scrollbar.IsAnimating)
+                    Invalidate();
+            }
+            if (HorizontalOverflowing)
+            {
+                var (visible, max) = HorizontalRange(RowWidth);
+                _horizontalScrollbar.Paint(ctx, HorizontalTrack, _horizontal, visible + max, visible, tokens);
+                if (_horizontalScrollbar.IsAnimating)
                     Invalidate();
             }
         }
@@ -771,10 +839,18 @@ public sealed class DiffView : Control
                 return;
             }
         }
-        if (_scrollbar.BeginDrag(Track, x, y, _offset, ContentHeight, ViewportHeight) is int offset)
+        if (_scrollbar.BeginDrag(Track, x, y, _offset, RowsHeight, RowsViewport) is int offset)
         {
             ScrollTo(offset);
             if (_scrollbar.IsDragging)
+                CaptureMouse();
+            return;
+        }
+        var (visible, max) = HorizontalRange(RowWidth);
+        if (_horizontalScrollbar.BeginDrag(HorizontalTrack, x, y, _horizontal, visible + max, visible) is int left)
+        {
+            ScrollHorizontally(left);
+            if (_horizontalScrollbar.IsDragging)
                 CaptureMouse();
             return;
         }
@@ -793,10 +869,20 @@ public sealed class DiffView : Control
         }
         if (_scrollbar.IsDragging)
         {
-            ScrollTo(_scrollbar.DragTo(Track, x, y, ContentHeight, ViewportHeight));
+            ScrollTo(_scrollbar.DragTo(Track, x, y, RowsHeight, RowsViewport));
             return;
         }
-        if (Overflowing ? _scrollbar.UpdateHover(Track, x, y) : _scrollbar.ClearHover())
+        if (_horizontalScrollbar.IsDragging)
+        {
+            var (visible, max) = HorizontalRange(RowWidth);
+            ScrollHorizontally(_horizontalScrollbar.DragTo(HorizontalTrack, x, y, visible + max, visible));
+            return;
+        }
+        var vertical = Overflowing ? _scrollbar.UpdateHover(Track, x, y) : _scrollbar.ClearHover();
+        var horizontal = HorizontalOverflowing
+            ? _horizontalScrollbar.UpdateHover(HorizontalTrack, x, y)
+            : _horizontalScrollbar.ClearHover();
+        if (vertical || horizontal)
             Invalidate();
     }
 
@@ -811,27 +897,36 @@ public sealed class DiffView : Control
             ReleaseMouseCapture();
             return;
         }
-        if (!_scrollbar.IsDragging)
+        if (!EndScrollbarDrag())
             return;
-        _scrollbar.EndDrag();
         ReleaseMouseCapture();
         Invalidate();
+    }
+
+    // Ends the drag of whichever scrollbar has one; false when neither does.
+    private bool EndScrollbarDrag()
+    {
+        var dragging =
+            _scrollbar.IsDragging ? _scrollbar
+            : _horizontalScrollbar.IsDragging ? _horizontalScrollbar
+            : null;
+        dragging?.EndDrag();
+        return dragging is not null;
     }
 
     protected internal override void OnMouseCaptureLost()
     {
         base.OnMouseCaptureLost();
         _selecting = false;
-        if (!_scrollbar.IsDragging)
-            return;
-        _scrollbar.EndDrag();
-        Invalidate();
+        if (EndScrollbarDrag())
+            Invalidate();
     }
 
     protected internal override void OnMouseLeave()
     {
         base.OnMouseLeave();
-        if (_scrollbar.ClearHover())
+        var vertical = _scrollbar.ClearHover();
+        if (_horizontalScrollbar.ClearHover() || vertical)
             Invalidate();
     }
 
@@ -861,7 +956,7 @@ public sealed class DiffView : Control
         // A placeholder has nothing to scroll.
         if (Placeholder != DiffPlaceholder.None)
             return base.OnKeyDown(keyCode);
-        var page = Math.Max(_rowHeight, ViewportHeight - _rowHeight);
+        var page = Math.Max(_rowHeight, RowsViewport - _rowHeight);
         int? target = keyCode switch
         {
             VkUp => _offset - _rowHeight,
@@ -1030,7 +1125,7 @@ public sealed class DiffView : Control
     {
         _layoutState = LayoutState.Ready;
         _layout = layout;
-        _offset = DiffLayout.ClampOffset(_offset, ContentHeight, ViewportHeight);
+        _offset = DiffLayout.ClampOffset(_offset, RowsHeight, RowsViewport);
         ShowLayoutState();
         LayoutChanged?.Invoke(this, EventArgs.Empty);
     }
@@ -1044,11 +1139,8 @@ public sealed class DiffView : Control
         _measuredLayout = null;
         _changesLayout = null;
         EndSelecting();
-        if (_scrollbar.IsDragging)
-        {
-            _scrollbar.EndDrag();
+        if (EndScrollbarDrag())
             ReleaseMouseCapture();
-        }
         ShowLayoutState();
     }
 
@@ -1119,7 +1211,7 @@ public sealed class DiffView : Control
 
     private bool ScrollTo(int offset)
     {
-        var clamped = DiffLayout.ClampOffset(offset, ContentHeight, ViewportHeight);
+        var clamped = DiffLayout.ClampOffset(offset, RowsHeight, RowsViewport);
         if (clamped == _offset)
             return false;
         _offset = clamped;
@@ -1127,14 +1219,18 @@ public sealed class DiffView : Control
         return true;
     }
 
-    // The widest line decides how far the text can scroll; side by side, each half has its own text column.
-    private int MaxHorizontalOffset()
+    private int MaxHorizontalOffset() => HorizontalRange(RowWidth).Max;
+
+    // The widest line decides how far the text can scroll; side by side, each half has its own text column. Visible is the
+    // text column's width, which the horizontal scrollbar's thumb stands for.
+    private (int Visible, int Max) HorizontalRange(int rowWidth)
     {
-        var columns = DiffLayout.Columns(_layout.NumberDigits, _charWidth, RowWidth);
+        var columns = DiffLayout.Columns(_layout.NumberDigits, _charWidth, rowWidth);
         var textStart = columns.Gutter * (_mode == DiffViewMode.Unified ? 2f : 1f) + columns.Marker + DiffLayout.TextPadding;
-        var visible = (_mode == DiffViewMode.Unified ? RowWidth : columns.Half) - textStart;
+        var visible = (_mode == DiffViewMode.Unified ? rowWidth : columns.Half) - textStart;
         var extent = ReferenceEquals(_measuredLayout, _layout) ? _measuredWidth : _layout.MaxTextLength * (double)_charWidth;
-        return (int)Math.Clamp(Math.Ceiling(extent - visible), 0, int.MaxValue);
+        var max = (int)Math.Clamp(Math.Ceiling(extent - visible), 0, int.MaxValue);
+        return (Math.Max(1, (int)visible), max);
     }
 
     // Wide glyphs make a line longer than its character count says, so the scroll range comes from the measured
@@ -1186,9 +1282,9 @@ public sealed class DiffView : Control
             return;
         if (y < 0)
             ScrollTo(_offset - _rowHeight);
-        else if (y >= ViewportHeight)
+        else if (y >= RowsViewport)
             ScrollTo(_offset + _rowHeight);
-        var inside = Math.Clamp(y, 0, Math.Max(0, ViewportHeight - 1));
+        var inside = Math.Clamp(y, 0, Math.Max(0, RowsViewport - 1));
         var row = DiffLayout.RowAt(inside, _offset, _rowHeight, _layout.Rows.Count);
         if (row < 0)
             row = _layout.Rows.Count - 1;
