@@ -238,7 +238,7 @@ internal static class DistortionSimd
     {
         int satd = 0;
         foreach (int c in coeff)
-            satd += Math.Abs(c);
+            satd += c < 0 ? unchecked(-c) : c;
         return satd;
     }
 

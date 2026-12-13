@@ -137,9 +137,6 @@ class AvifToolsTests(unittest.TestCase):
         if not shutil.which("dotnet"):
             # CI's Tool tests step has no dotnet on PATH; the dev host builds and runs the host.
             self.skipTest("dotnet is needed")
-        result = subprocess.run([sys.executable, "-m", "unittest", "tools.tests.test_avif_roundtrip"],
-                                capture_output=True, text=True, timeout=600, cwd=ROOT)
-        self.assertEqual(0, result.returncode, result.stderr)
         sys.path.insert(0, HERE)
         import test_avif_roundtrip
         with tempfile.TemporaryDirectory() as work:

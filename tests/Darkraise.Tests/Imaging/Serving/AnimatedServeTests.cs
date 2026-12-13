@@ -64,12 +64,12 @@ public sealed partial class AnimatedServeTests
 
         ServeResult result = ImageServer.Serve(ByteSource.FromMemory(file), request, Codecs, Ct);
 
-        (int frames, int loops, IReadOnlyList<TimeSpan> delays) = outputFormat == "avif"
-            ? AvifTiming(animated.ToArray())
-            : Timing(Identify(animated.ToArray()));
+        (int frames, int loops, IReadOnlyList<TimeSpan> delays) =
+            outputFormat == "avif" ? AvifTiming(animated.ToArray()) : Timing(Identify(animated.ToArray()));
         Assert.Equal(3, frames);
         Assert.Equal(3, result.Outputs[0].FrameCount);
         Assert.Equal(0, result.Outputs[0].DroppedFrames);
+        Assert.Equal(Identify(file).FrameCount - 1, result.Outputs[1].DroppedFrames);
         Assert.Equal(variant == "loop5" ? 5 : sourceTiming.LoopCount, loops);
         Assert.Equal(sourceTiming.FrameDelays.Select(delay => Precision(outputFormat, delay)), delays);
 
