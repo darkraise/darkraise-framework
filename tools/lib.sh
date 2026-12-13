@@ -108,6 +108,7 @@ release_desktop_lock() {
 }
 
 # Only for the end of a session (tools/session-end.sh): a server shut down per run is started again by the next.
+# In a linked worktree it shuts nothing down: siblings share the compiler server, which ends at its idle timeout.
 build_server_shutdown() {
   [ -n "$LINKED_WORKTREE" ] && return 0
   dotnet build-server shutdown >/dev/null 2>&1 || true
