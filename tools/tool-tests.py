@@ -13,6 +13,7 @@ import re
 import signal
 import subprocess
 import sys
+import threading
 import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -20,6 +21,13 @@ TESTS = os.path.join(ROOT, "tools", "tests")
 FILE_TIMEOUT = 1800
 # unittest exits 5 when a file defines no test; discover over the whole folder never failed on such a file.
 NO_TESTS_RAN = 5
+# Files that build or run .NET projects share src/*/obj with each other, so they run one at a time in one lane.
+SERIAL = {
+    "test_benchmark_corpus.py",
+    "test_data_base_exit_acceptance.py",
+    "test_jpeg_codec_acceptance.py",
+    "test_metadata_riskiest.py",
+}
 
 
 def positive(value):
@@ -78,11 +86,26 @@ def main(argv):
 
     started = time.monotonic()
     results = []
-    with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as pool:
-        for future in concurrent.futures.as_completed([pool.submit(run_file, n) for n in names]):
-            name, passed, tests, seconds, output = future.result()
-            results.append((name, passed, tests, seconds, output))
+    lock = threading.Lock()
+
+    def run_and_report(name):
+        result = run_file(name)
+        with lock:
+            results.append(result)
+            _, passed, tests, seconds, _ = result
             print(f"{name}: {'ok' if passed else 'FAIL'} {tests} tests {seconds:.1f}s", flush=True)
+
+    def run_serial(serial_names):
+        for name in serial_names:
+            run_and_report(name)
+
+    serial = [n for n in names if n in SERIAL]
+    parallel = [n for n in names if n not in SERIAL]
+    with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as pool:
+        futures = [pool.submit(run_serial, serial)] if serial else []
+        futures += [pool.submit(run_and_report, n) for n in parallel]
+        for future in futures:
+            future.result()
 
     failed = sorted((r for r in results if not r[1]), key=lambda r: r[0])
     for name, _, _, _, output in failed:
