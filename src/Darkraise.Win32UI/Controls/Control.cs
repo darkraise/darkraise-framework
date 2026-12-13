@@ -70,7 +70,17 @@ public abstract partial class Control : IDisposable
     /// When true, this control operates as a visual node (no HWND).
     /// Set by ContainerControl when adding children in retained mode.
     /// </summary>
-    internal bool IsVisualNode { get; set; }
+    internal bool IsVisualNode
+    {
+        get => field;
+        set
+        {
+            if (field == value)
+                return;
+            field = value;
+            (Parent as ContainerControl)?.InvalidatePaintSummary();
+        }
+    }
 
     private Window? _ownerWindow;
 
@@ -405,6 +415,7 @@ public abstract partial class Control : IDisposable
         if (_visible == value)
             return false;
         _visible = value;
+        (Parent as ContainerControl)?.InvalidatePaintSummary();
         if (IsVisualNode)
             InvalidateHostWhole();
         else if (Handle != IntPtr.Zero)
@@ -684,6 +695,7 @@ public abstract partial class Control : IDisposable
             if (_paintOnTop == value)
                 return;
             _paintOnTop = value;
+            (Parent as ContainerControl)?.InvalidatePaintSummary();
             Invalidate();
         }
     }

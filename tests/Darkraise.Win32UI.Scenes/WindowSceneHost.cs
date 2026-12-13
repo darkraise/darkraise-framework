@@ -15,11 +15,17 @@ internal sealed class WindowSceneHost : ISceneHost
     private Control? _root;
 
     internal WindowSceneHost(Window window)
+        : this(window, () => Native.RedrawWindow(window.Handle, 0, 0, Native.RDW_UPDATENOW))
     {
-        _window = window;
         ResizeClientArea();
         ParkPointer();
-        _redraw = Redraw;
+    }
+
+    // Allow a handle-less host to exercise the real event subscription and step boundary.
+    internal WindowSceneHost(Window window, Func<bool> redraw)
+    {
+        _window = window;
+        _redraw = redraw;
         window.FrameTimed += _frames.Observe;
     }
 
@@ -52,8 +58,6 @@ internal sealed class WindowSceneHost : ISceneHost
     public void Advance(TimeSpan duration) => AnimationClock.Advance(_window, duration);
 
     public void BeginStep(int index) => _frames.Begin(index);
-
-    private bool Redraw() => Native.RedrawWindow(_window.Handle, 0, 0, Native.RDW_UPDATENOW);
 
     public FrameTimings? Paint() => _frames.CompleteRedraw(_redraw, RequireDuringRedraw);
 
