@@ -1305,6 +1305,15 @@ class DataAotStepsTests(unittest.TestCase):
             "        run: python3 tools/ci-summary.py --same-counts data=test-results/data data-aot=test-results/data-aot",
             step,
         )
+        # Both data jobs passed but a download failed: the job fails instead of going green uncompared.
+        self.assertEqual(len(steps(agree_body)) - 1, agree["Data results compared"][0])
+        compared = "\n".join(agree["Data results compared"][1])
+        self.assertIn(
+            "        if: ${{ needs.data-jit.result == 'success' && needs.data-aot.result == 'success' && "
+            "(steps.jit-results.outcome != 'success' || steps.aot-results.outcome != 'success') }}",
+            compared,
+        )
+        self.assertIn("exit 1", compared)
         for producer, suite, step_id in (("data-jit", "data", "jit-results"), ("data-aot", "data-aot", "aot-results")):
             with self.subTest(suite=suite):
                 upload = DatabaseServersTests.named_steps(portable[producer])[f"Upload {suite}-results"][1]

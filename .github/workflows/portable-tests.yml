@@ -646,6 +646,13 @@ jobs:
         if: ${{ steps.jit-results.outcome == 'success' && steps.aot-results.outcome == 'success' }}
         run: python3 tools/ci-summary.py --same-counts data=test-results/data data-aot=test-results/data-aot
 
+      # The downloads may fail when a data job failed; when both passed, a failed download means nothing was compared.
+      - name: Data results compared
+        if: ${{ needs.data-jit.result == 'success' && needs.data-aot.result == 'success' && (steps.jit-results.outcome != 'success' || steps.aot-results.outcome != 'success') }}
+        run: |
+          echo "::error::data-jit and data-aot passed, but their results were not downloaded, so Data runs agree compared nothing"
+          exit 1
+
 
   data-selection:
     runs-on: ubuntu-24.04
