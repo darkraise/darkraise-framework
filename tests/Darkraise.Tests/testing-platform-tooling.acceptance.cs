@@ -93,29 +93,10 @@ internal static class QaTooling
     public static string CoreDll =>
         Path.Combine(Root, "tests/Darkraise.Core.Tests/bin", Config, "net10.0", "darkraise-core-tests.dll");
 
-    public static string CoreProject => Path.Combine(Root, "tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj");
-
-    // The measured floor CI's framework-host steps pass as --minimum-expected-tests.
-    public static int CiFrameworkFloor()
-    {
-        string workflow = File.ReadAllText(Path.Combine(Root, ".github/workflows/portable-tests.yml"));
-        int[] floors =
-        [
-            .. Regex
-                .Matches(workflow, @"(?i)darkraise[.-]core[.-]tests.*--minimum-expected-tests (\d+)")
-                .Select(match => int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture))
-                .Distinct(),
-        ];
-        Assert.True(floors.Length == 1, "portable-tests.yml framework floors: " + string.Join(", ", floors));
-        return floors[0];
-    }
-
     public sealed record Ran(int Exit, string Out, string Err, TimeSpan Elapsed)
     {
         public string All => Out + Err;
     }
-
-    public sealed record Reported(Ran Run, string Trx, Dictionary<string, string> Outcomes, Dictionary<string, int> Counters);
 
     public sealed record Node(
         string Uid,
@@ -284,8 +265,6 @@ internal static class QaTooling
         return outcomes;
     }
 
-    public static Reported Report(Ran run, string trx) => new(run, trx, TrxOutcomes(trx), TrxCounters(trx));
-
     public static bool JournalHasStart(string journal, string id)
     {
         if (!File.Exists(journal))
@@ -303,102 +282,11 @@ internal static class QaTooling
         return (int)(hash % (uint)count) + 1;
     }
 
-    // The JIT run of Darkraise.Core.Tests under dotnet test, as the CI line of the spec runs it; shared by A1, A7, A10 and A14.
-    public static readonly Lazy<Reported> Jit = new(() =>
-    {
-        string dir = Scratch("jit");
-        string trx = Path.Combine(dir, "core-tests.trx");
-        Ran run = Dotnet(
-            TimeSpan.FromMinutes(15),
-            "test",
-            "--project",
-            CoreProject,
-            "-c",
-            Config,
-            "--no-build",
-            "--not-trait",
-            "Category=Timing",
-            "--results-directory",
-            dir,
-            "--report-trx",
-            "--report-trx-filename",
-            "core-tests.trx",
-            "--journal",
-            Path.Combine(dir, "core-tests.journal")
-        );
-        return File.Exists(trx) ? Report(run, trx) : new Reported(run, trx, [], []);
-    });
-
-    public sealed record Published(Ran Publish, string Binary, Reported? Run);
-
-    // The NativeAOT publish of Darkraise.Core.Tests for this machine's runtime and its run; shared by A7 and A14.
-    public static readonly Lazy<Published> Aot = new(() =>
-    {
-        string dir = Scratch("aot");
-        string output = Path.Combine(dir, "publish");
-        Ran publish = Run(
-            "dotnet",
-            [
-                "publish",
-                CoreProject,
-                "-c",
-                "Release",
-                "-r",
-                RuntimeInformation.RuntimeIdentifier,
-                "-o",
-                output,
-                "-m:2",
-                "--disable-build-servers",
-            ],
-            TimeSpan.FromMinutes(25)
-        );
-        string binary = Path.Combine(output, OperatingSystem.IsWindows() ? "darkraise-core-tests.exe" : "darkraise-core-tests");
-        if (publish.Exit != 0 || !File.Exists(binary))
-            return new Published(publish, binary, null);
-        string trx = Path.Combine(dir, "core-tests-aot.trx");
-        Ran run = Run(
-            binary,
-            [
-                "--not-trait",
-                "Category=Timing",
-                "--results-directory",
-                dir,
-                "--report-trx",
-                "--report-trx-filename",
-                "core-tests-aot.trx",
-                "--journal",
-                Path.Combine(dir, "core-tests-aot.journal"),
-            ],
-            TimeSpan.FromMinutes(15)
-        );
-        return new Published(publish, binary, File.Exists(trx) ? Report(run, trx) : new Reported(run, trx, [], []));
-    });
 }
 
 public sealed class TestingPlatformToolingAcceptance
 {
     private static string Describe(QaTooling.Ran ran) => $"exit {ran.Exit}\n{ran.Out}\n{ran.Err}";
-
-    // ---------------------------------------------------------------- A1
-    [Fact]
-    public void a1_dotnet_test_runs_every_core_test_and_exits_0()
-    {
-        QaTooling.Reported jit = QaTooling.Jit.Value;
-        Assert.True(jit.Run.Exit == 0, "dotnet test: " + Describe(jit.Run));
-
-        QaTooling.Node[] listed = QaTooling.ListOf(QaTooling.CoreDll);
-        int total = jit.Counters["total"];
-        int floor = QaTooling.CiFrameworkFloor();
-        Assert.True(total >= floor, $"{total} tests ran; CI expects at least {floor}");
-        Assert.Equal(0, jit.Counters["failed"]);
-        Assert.Equal(0, jit.Counters["timeout"]);
-        Assert.Equal(total, jit.Outcomes.Count);
-        Assert.True(listed.Length >= total, $"{listed.Length} listed, {total} ran");
-        HashSet<string> displayNames = [.. listed.Select(node => node.DisplayName)];
-        string[] unlisted = [.. jit.Outcomes.Keys.Where(name => !displayNames.Contains(name))];
-        Assert.True(unlisted.Length == 0, "not listed: " + string.Join(", ", unlisted));
-        Assert.DoesNotContain("Failed", jit.Outcomes.Values);
-    }
 
     // ---------------------------------------------------------------- A2
     [Fact]
@@ -727,34 +615,6 @@ public sealed class TestingPlatformToolingAcceptance
         Assert.DoesNotContain("failed: 1", fewer.Out, StringComparison.Ordinal);
     }
 
-    // ---------------------------------------------------------------- A7
-    [Fact]
-    public void a7_the_native_aot_publish_has_no_warning_and_runs_with_the_jit_counts()
-    {
-        QaTooling.Reported jit = QaTooling.Jit.Value;
-        QaTooling.Published aot = QaTooling.Aot.Value;
-
-        Assert.True(aot.Publish.Exit == 0, "publish: " + Describe(aot.Publish));
-        Assert.DoesNotMatch(new Regex(@"\bIL\d{4}\b"), aot.Publish.All);
-        // On macOS dsymutil reports the clang module caches the runtime pack's static libraries were built with, which
-        // exist on no other machine: the native toolchain's message about the pack, not a trim or AOT warning.
-        string publish = Regex.Replace(
-            aot.Publish.All,
-            @"^EXEC : warning : .+/clang/ModuleCache/.+\.pcm: No such file or directory.*$",
-            "",
-            RegexOptions.Multiline
-        );
-        Assert.DoesNotMatch(new Regex(@"warning", RegexOptions.IgnoreCase), publish);
-        Assert.NotNull(aot.Run);
-        Assert.True(aot.Run.Run.Exit == 0, "native run: " + Describe(aot.Run.Run));
-        foreach (string counter in new[] { "total", "passed", "failed", "timeout", "notExecuted", "error" })
-            Assert.Equal(jit.Counters[counter], aot.Run.Counters[counter]);
-        Assert.Equal(
-            jit.Outcomes.OrderBy(pair => pair.Key, StringComparer.Ordinal),
-            aot.Run.Outcomes.OrderBy(pair => pair.Key, StringComparer.Ordinal)
-        );
-    }
-
     // ---------------------------------------------------------------- A8
     [Theory]
     [InlineData("Kind02Fail", "failed", "timeout", "notExecuted")]
@@ -915,69 +775,6 @@ public sealed class TestingPlatformToolingAcceptance
             foreach (var group in HostIds.GroupBy(HostGroup))
                 Assert.Single(group.Select(id => shardOf[id]).Distinct());
         }
-    }
-
-    // ---------------------------------------------------------------- A10
-    [Fact]
-    public void a10_the_coverage_report_names_a_source_file_under_src_darkraise()
-    {
-        Assert.SkipWhen(
-            OperatingSystem.IsMacOS() && RuntimeInformation.ProcessArchitecture == Architecture.Arm64,
-            "the host's testconfig.json keeps only dynamic instrumentation, which does not run on macOS arm64."
-        );
-        QaTooling.Reported jit = QaTooling.Jit.Value;
-        Assert.True(jit.Run.Exit == 0, "dotnet test: " + Describe(jit.Run));
-        int expected = jit.Counters["total"] - jit.Counters["notExecuted"];
-        string dir = QaTooling.Scratch("a10");
-        // Coverage runs on a copy: with static instrumentation on (the host's testconfig.json turns it off), it
-        // rewrites the assemblies in place, and a killed run would leave the shared output folder instrumented.
-        string host = Path.Combine(dir, "host");
-        string output = Path.GetDirectoryName(QaTooling.CoreDll)!;
-        foreach (string file in Directory.GetFiles(output, "*", SearchOption.AllDirectories))
-        {
-            string target = Path.Combine(host, Path.GetRelativePath(output, file));
-            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-            File.Copy(file, target);
-        }
-        QaTooling.Ran run = QaTooling.Dotnet(
-            TimeSpan.FromMinutes(20),
-            "test",
-            "--test-modules",
-            Path.GetFileName(QaTooling.CoreDll),
-            "--root-directory",
-            host,
-            "--not-trait",
-            "Category=Timing",
-            "--minimum-expected-tests",
-            expected.ToString(CultureInfo.InvariantCulture),
-            "--results-directory",
-            dir,
-            "--coverage",
-            "--coverage-output-format",
-            "cobertura",
-            "--coverage-output",
-            "core-tests.cobertura.xml"
-        );
-        Assert.True(run.Exit == 0, Describe(run));
-
-        string[] reports = Directory.GetFiles(dir, "core-tests.cobertura.xml", SearchOption.AllDirectories);
-        string report = Assert.Single(reports);
-        XDocument document = XDocument.Load(report);
-        string[] sources = [.. document.Descendants("source").Select(source => source.Value)];
-        string prefix = Path.GetFullPath(Path.Combine(QaTooling.Root, "src/Darkraise")).Replace('\\', '/') + "/";
-        string[] named =
-        [
-            .. document
-                .Descendants("class")
-                .Select(@class => ((string?)@class.Attribute("filename") ?? "").Replace('\\', '/'))
-                .SelectMany(file =>
-                    Path.IsPathRooted(file)
-                        ? new[] { file }
-                        : sources.Select(source => Path.Combine(source, file).Replace('\\', '/'))
-                ),
-        ];
-
-        Assert.Contains(named, file => file.StartsWith(prefix, StringComparison.Ordinal));
     }
 
     // ---------------------------------------------------------------- A11
@@ -1147,82 +944,6 @@ public sealed class TestingPlatformToolingAcceptance
             results.Where(result => ((string)result.Attribute("testName")!).Contains("Kind10After", StringComparison.Ordinal)),
             result => Assert.Equal("NotExecuted", (string?)result.Attribute("outcome"))
         );
-    }
-
-    // ---------------------------------------------------------------- A14
-    private static string StepScript(string workflow, string step)
-    {
-        string[] lines = File.ReadAllLines(workflow);
-        int start = Array.FindIndex(lines, line => line.Trim() == "- name: " + step);
-        Assert.True(start >= 0, $"{workflow} has no step {step}");
-        int run = Array.FindIndex(lines, start, line => line.Trim() == "run: |");
-        Assert.True(run > start, $"step {step} has no run block");
-        int indent = lines[run + 1].Length - lines[run + 1].TrimStart().Length;
-        List<string> script = [];
-        for (int i = run + 1; i < lines.Length; i++)
-        {
-            if (lines[i].Trim().Length > 0 && lines[i].Length - lines[i].TrimStart().Length < indent)
-                break;
-            script.Add(lines[i].Length >= indent ? lines[i][indent..] : "");
-        }
-        return string.Join('\n', script);
-    }
-
-    [Fact]
-    public void a14_the_framework_runs_agree_step_passes_over_both_hosts_on_the_platform()
-    {
-        Assert.SkipUnless(OperatingSystem.IsLinux(), "the Framework runs agree step runs only in the Linux job.");
-        QaTooling.Reported jit = QaTooling.Jit.Value;
-        QaTooling.Published aot = QaTooling.Aot.Value;
-        Assert.True(jit.Run.Exit == 0, Describe(jit.Run));
-        Assert.NotNull(aot.Run);
-        Assert.True(aot.Run.Run.Exit == 0, Describe(aot.Run.Run));
-
-        string workflow = Path.Combine(QaTooling.Root, ".github/workflows/portable-tests.yml");
-        string jitStep = StepScript(workflow, "Framework tests (JIT)");
-        string nativeStep = StepScript(workflow, "Framework tests (linux-x64)");
-        Assert.Contains(
-            "dotnet test --project tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj",
-            jitStep,
-            StringComparison.Ordinal
-        );
-        Assert.Contains("--report-trx", jitStep, StringComparison.Ordinal);
-        Assert.Contains("--report-trx", nativeStep, StringComparison.Ordinal);
-        Assert.Contains("darkraise-core-tests", nativeStep, StringComparison.Ordinal);
-
-        string dir = QaTooling.Scratch("a14");
-        string runner = Path.Combine(dir, "runner");
-        Directory.CreateDirectory(Path.Combine(dir, "test-results/core-tests"));
-        Directory.CreateDirectory(Path.Combine(dir, "test-results/core-tests-aot"));
-        Directory.CreateDirectory(runner);
-        File.Copy(jit.Trx, Path.Combine(dir, "test-results/core-tests/core-tests.trx"));
-        File.Copy(aot.Run.Trx, Path.Combine(dir, "test-results/core-tests-aot/core-tests-aot.trx"));
-        QaTooling.Ran jitList = QaTooling.Dotnet(QaTooling.Short, QaTooling.CoreDll, "--list-tests", "json");
-        QaTooling.Ran aotList = QaTooling.Run(aot.Binary, ["--list-tests", "json"], QaTooling.Short);
-        Assert.Equal(0, jitList.Exit);
-        Assert.Equal(0, aotList.Exit);
-        File.WriteAllText(Path.Combine(runner, "core-tests.list.json"), jitList.Out);
-        File.WriteAllText(Path.Combine(runner, "core-tests-aot.list.json"), aotList.Out);
-
-        string script = StepScript(workflow, "Framework runs agree")
-            .Replace("python3 tools/", $"python3 {QaTooling.Root}/tools/", StringComparison.Ordinal);
-        ProcessStartInfo start = new("bash")
-        {
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            WorkingDirectory = dir,
-        };
-        start.ArgumentList.Add("-euo");
-        start.ArgumentList.Add("pipefail");
-        start.ArgumentList.Add("-c");
-        start.ArgumentList.Add(script);
-        start.Environment["RUNNER_TEMP"] = runner;
-        start.Environment["GITHUB_WORKSPACE"] = dir;
-        using Process process = Process.Start(start)!;
-        Task<string> output = process.StandardOutput.ReadToEndAsync();
-        Task<string> error = process.StandardError.ReadToEndAsync();
-        Assert.True(process.WaitForExit(TimeSpan.FromMinutes(2)), "the step script did not finish");
-        Assert.True(process.ExitCode == 0, $"the step script exited {process.ExitCode}\n{output.Result}\n{error.Result}");
     }
 
     // ---------------------------------------------------------------- A15

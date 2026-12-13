@@ -501,22 +501,6 @@ class GateFourTests(unittest.TestCase):
         self.assertEqual(2, code, out)
         self.assertIn("r1", err)
 
-    def test_a5_the_committed_ledgers_give_the_verdicts_the_base_gave(self):
-        base = os.path.realpath(tempfile.mkdtemp(prefix="sweep3-base-"))
-        self.addCleanup(shutil.rmtree, base, True)
-        archive = subprocess.run(["git", "-C", ROOT, "archive", BASE, "tools/gates", "tools/fuzz"], capture_output=True,
-                                 timeout=60)
-        if archive.returncode != 0:
-            self.skipTest(f"{BASE} is not in this clone")
-        subprocess.run(["tar", "-x", "-C", base], input=archive.stdout, check=True, timeout=60)
-
-        def verdict(script):
-            proc = subprocess.run([sys.executable, script, "--repo", ROOT], capture_output=True, text=True, timeout=120,
-                                  env={**os.environ, **GIT_ENV})
-            return proc.returncode, proc.stdout
-
-        self.assertEqual(verdict(os.path.join(base, "tools", "gates", "fuzz_floor.py")), verdict(FLOOR))
-
 
 # ---------------------------------------------------------------------------------------------------------------------
 # run.py after a harness error

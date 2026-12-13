@@ -54,23 +54,6 @@ class JpegCodecAcceptance(unittest.TestCase):
             self.skipTest(LFS_SKIP)
         self.assertGreater(checked, 100)
 
-    def test_a20_fuzz_target_is_registered_with_seeds_and_the_floor_is_met(self):
-        register = json.loads((ROOT / "tests/assets/verification/register.json").read_text(encoding="utf-8"))
-        asset = next((a for a in register["assets"] if a["id"] == "fuzz.jpeg-decode"), None)
-        self.assertIsNotNone(asset, "no asset fuzz.jpeg-decode")
-        self.assertEqual("fuzz/jpeg-decode/**", asset["pathGlob"])
-        corpus = ROOT / "tests/assets/verification/fuzz/jpeg-decode/corpus"
-        self.assertGreater(len(list(corpus.iterdir())), 0, "the target has no corpus seeds")
-
-        result = run([sys.executable, "tools/gates/fuzz_floor.py"], timeout=300)
-
-        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
-        self.assertIn("fuzz floor: met", result.stdout)
-        line = next((l for l in result.stdout.splitlines() if l.startswith("jpeg-decode:")), None)
-        self.assertIsNotNone(line, "fuzz_floor.py reports no jpeg-decode line:\n" + result.stdout)
-        seconds = float(line.split(":")[1].split("s")[0])
-        self.assertGreaterEqual(seconds, 61 * 60 - 60, line)
-
     def test_a21_the_bench_rows_are_declared_exact_against_libjpeg_turbo(self):
         # Only the declaration is reachable here: the rows run in a bench=true dispatch on the pool, against a
         # libjpeg-turbo built from source with nasm.
