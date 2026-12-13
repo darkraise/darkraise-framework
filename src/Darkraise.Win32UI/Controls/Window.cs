@@ -1145,6 +1145,9 @@ public partial class Window : ContainerControl
 
     internal bool PendingWholeWindowForTest => _pendingWholeWindow;
 
+    /// <summary>Whether the pending invalidations include one apart from the rest, so the next paint checks the update region.</summary>
+    internal bool SeparatedInvalidationsForTest => _checkSparseUpdate;
+
     /// <summary>Invalidate the window's contents. Visual-node children call this to repaint.</summary>
     internal void InvalidateVisual()
     {
@@ -2728,14 +2731,15 @@ public partial class Window : ContainerControl
     {
         // BeginPaint consumes the system update region. Sample it first, only
         // for separated invalidations on a target with retained pixels.
-        var region =
-            _checkSparseUpdate
-            && !_pendingWholeWindow
-            && !LastPaintDrewBlur
-            && _d2dManager is { ContentValid: true }
-            && PartialRepaint.Enabled
-                ? UpdateRegion.ReadWindow(Handle)
-                : default;
+        var region = MaySplitPaint(
+            _checkSparseUpdate,
+            _pendingWholeWindow,
+            LastPaintDrewBlur,
+            _d2dManager is { ContentValid: true },
+            PartialRepaint.Enabled
+        )
+            ? UpdateRegion.ReadWindow(Handle)
+            : default;
         NativeMethods.BeginPaint(Handle, out var ps);
         NativeMethods.GetClientRect(Handle, out var clientRect);
         // Logical dimensions: the render target's DPI maps them back to physical pixels.
@@ -2756,7 +2760,7 @@ public partial class Window : ContainerControl
             }
 
             timed = _frameTimed is not null;
-            bool split = !pendingWhole && _d2dManager.ContentValid && region.CanSplit(ps.rcPaint);
+            bool split = SplitsPaint(pendingWhole, _d2dManager.ContentValid, region, ps.rcPaint);
             isPartial = split || kind == PaintKind.Partial;
             var rt = _d2dManager.RenderTarget;
             if (timed)
@@ -2778,10 +2782,7 @@ public partial class Window : ContainerControl
             int hr = rt.EndDraw(out _, out _);
             if (timed)
                 FrameTimer.EndPresent();
-            if (D2DErrors.RenderFailed(hr))
-                _d2dManager.ContentValid = false;
-            else if (!isPartial)
-                _d2dManager.ContentValid = true;
+            _d2dManager.ContentValid = ContentValidAfter(_d2dManager.ContentValid, D2DErrors.RenderFailed(hr), isPartial);
 
             if (D2DRenderTargetManager.CheckDeviceLost(hr))
             {
@@ -2902,6 +2903,30 @@ public partial class Window : ContainerControl
             dirty,
             "pending"
         );
+
+    /// <summary>
+    /// Whether a paint may read the system update region, to repaint two separated rectangles in
+    /// place of their bounding box: only after separated invalidations, with no request for the
+    /// whole window, no backdrop blur in the last paint (it samples pixels outside the rectangles)
+    /// and a target that still holds the last frame.
+    /// </summary>
+    internal static bool MaySplitPaint(
+        bool separatedInvalidations,
+        bool pendingWhole,
+        bool lastPaintDrewBlur,
+        bool contentValid,
+        bool partialRepaint
+    ) => separatedInvalidations && !pendingWhole && !lastPaintDrewBlur && contentValid && partialRepaint;
+
+    /// <summary>Whether this paint repaints the two rectangles of <paramref name="region"/> and nothing between them.</summary>
+    internal static bool SplitsPaint(bool pendingWhole, bool contentValid, UpdateRegion region, RECT rcPaint) =>
+        !pendingWhole && contentValid && region.CanSplit(rcPaint);
+
+    /// <summary>
+    /// Whether the target holds a complete frame after a paint: a failed draw loses it, a whole paint
+    /// gains it, and a partial paint leaves it as it was.
+    /// </summary>
+    internal static bool ContentValidAfter(bool before, bool renderFailed, bool partial) => !renderFailed && (before || !partial);
 
     internal static PaintKind DecidePaint(
         bool pendingWhole,

@@ -1,7 +1,7 @@
 namespace Darkraise.Win32UI.Controls;
 
-using System.Buffers;
 using System.Collections;
+using System.Runtime.InteropServices;
 using Darkraise.Win32UI.Controls.Scrolling;
 using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
@@ -1004,6 +1004,51 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
         IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
     }
 
+    // The keys live in native memory for the length of one sort: nothing is pooled or kept between
+    // sorts, and a large column adds no array to the managed heap.
+    private unsafe void SortByNumber(int[] indices, Func<object?, double?> read, SortDirection direction)
+    {
+        int count = indices.Length;
+        double* keys = (double*)NativeMemory.Alloc((nuint)count, sizeof(double));
+        try
+        {
+            bool[]? missing = null;
+            try
+            {
+                for (int i = 0; i < count; i++)
+                {
+                    if (read(_itemsSource![i]) is double key)
+                        keys[i] = key;
+                    else
+                        (missing ??= new bool[count])[i] = true;
+                }
+            }
+            catch (IndexOutOfRangeException)
+            {
+                throw new ArgumentException("The sort key accessed an invalid index.");
+            }
+            catch (Exception error)
+            {
+                throw new InvalidOperationException("Failed to compare two elements in the array.", error);
+            }
+            Array.Sort(
+                indices,
+                (a, b) =>
+                {
+                    int result =
+                        missing is not null && (missing[a] || missing[b])
+                            ? missing[b].CompareTo(missing[a])
+                            : keys[a].CompareTo(keys[b]);
+                    return direction == SortDirection.Descending ? -result : result;
+                }
+            );
+        }
+        finally
+        {
+            NativeMemory.Free(keys);
+        }
+    }
+
     private void ApplySort(DataGridColumn column, SortDirection? direction)
     {
         if (!SortsItems)
@@ -1026,44 +1071,7 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
         // Snapshot keys for this sort only. Missing rows sort before all numbers, including NaN.
         if (count > 1 && column.NumberReader is { } read)
         {
-            var keys = ArrayPool<double>.Shared.Rent(count);
-            try
-            {
-                bool[]? missing = null;
-                try
-                {
-                    for (int i = 0; i < count; i++)
-                    {
-                        if (read(_itemsSource[i]) is double key)
-                            keys[i] = key;
-                        else
-                            (missing ??= new bool[count])[i] = true;
-                    }
-                }
-                catch (IndexOutOfRangeException)
-                {
-                    throw new ArgumentException("The sort key accessed an invalid index.");
-                }
-                catch (Exception error)
-                {
-                    throw new InvalidOperationException("Failed to compare two elements in the array.", error);
-                }
-                Array.Sort(
-                    indices,
-                    (a, b) =>
-                    {
-                        int result =
-                            missing is not null && (missing[a] || missing[b])
-                                ? missing[b].CompareTo(missing[a])
-                                : keys[a].CompareTo(keys[b]);
-                        return direction == SortDirection.Descending ? -result : result;
-                    }
-                );
-            }
-            finally
-            {
-                ArrayPool<double>.Shared.Return(keys);
-            }
+            SortByNumber(indices, read, direction.Value);
             _sortedIndices = indices;
             return;
         }

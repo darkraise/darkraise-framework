@@ -62,6 +62,37 @@ public class DataGridSortByTests
         );
     }
 
+    [Fact]
+    public void NumericKeysAreNeitherPooledNorLeftOnTheManagedHeap()
+    {
+        const int count = 100_000;
+        const double price = 123_456.789;
+        var rows = new PriceRow[count];
+        Array.Fill(rows, new PriceRow(price));
+        using var grid = new DataGrid();
+        grid.Columns.Add(DataGridColumn.Number<PriceRow>("Price", r => r.Price, (_, _) => { }));
+        grid.ItemsSource = rows;
+        grid.SortBy(0, SortDirection.Ascending);
+
+        // Hold this thread's pooled array, so that one a sort returned is the next one rented.
+        var held = System.Buffers.ArrayPool<double>.Shared.Rent(count);
+        long start = GC.GetAllocatedBytesForCurrentThread();
+        grid.SortBy(0, SortDirection.Descending);
+        long bytes = GC.GetAllocatedBytesForCurrentThread() - start;
+        var next = System.Buffers.ArrayPool<double>.Shared.Rent(count);
+        try
+        {
+            Assert.DoesNotContain(price, next);
+            // The order is one int per row. The keys are eight more bytes per row.
+            Assert.True(bytes < count * 6, $"{bytes} bytes");
+        }
+        finally
+        {
+            System.Buffers.ArrayPool<double>.Shared.Return(held);
+            System.Buffers.ArrayPool<double>.Shared.Return(next);
+        }
+    }
+
     // Run with --explicit on when collecting per-column timings. WarmPriceBudget stays in the ordinary suite.
     [Fact(Explicit = true)]
     public void ReportColumnTimes()

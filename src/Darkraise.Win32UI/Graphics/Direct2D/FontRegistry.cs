@@ -94,6 +94,22 @@ public static class FontRegistry
     }
 
     /// <summary>
+    /// Test seam: maps <paramref name="family"/> to <paramref name="collection"/> as
+    /// <see cref="RegisterFontFile"/> does, or removes the mapping for <see cref="IntPtr.Zero"/>. The
+    /// caller keeps its reference to the collection.
+    /// </summary>
+    internal static void SetCollectionForTest(string family, IntPtr collection)
+    {
+        lock (s_lock)
+        {
+            if (collection == IntPtr.Zero)
+                s_collections.Remove(family);
+            else
+                s_collections[family] = collection;
+        }
+    }
+
+    /// <summary>
     /// Resolves the framework's mono font token (design-system.md §4: <c>FontFamilyMono</c>, "Cascadia
     /// Mono" — fallback Consolas) to the family DirectWrite should actually be asked to create a text
     /// format for. Checked once against the system font collection and cached — installed fonts don't

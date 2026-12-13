@@ -100,6 +100,29 @@ public class MemoryWorkloadTests
         Assert.Equal(IntPtr.Zero, first.Handle);
     }
 
+    // Control.StoreBoxStyle shares one instance between controls whose style is plain, and it decides
+    // that property by property. A property added to BoxStyle must be added to that check and to this list.
+    [Fact]
+    public void PlainStyleSharingKnowsEveryBoxStyleProperty()
+    {
+        string[] known =
+        [
+            "Background",
+            "BackgroundGradient",
+            "BorderColor",
+            "BorderThickness",
+            "BorderWidth",
+            "ClipChildren",
+            "ClipContent",
+            "FocusRing",
+            "Opacity",
+            "Radius",
+            "Shadows",
+        ];
+        var settable = typeof(Darkraise.Win32UI.Graphics.BoxStyle).GetProperties().Where(p => p.CanWrite).Select(p => p.Name).Order();
+        Assert.Equal(known, settable);
+    }
+
     [Fact]
     public void LargeSpliceUndoAndResetMatchFullTokenization()
     {

@@ -71,11 +71,12 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
 
     private readonly record struct LayoutKey(string Text, IDWriteTextFormat Format, float Width, float Height);
 
-    private readonly NativeLru<LayoutKey, IDWriteTextLayout> _textLayoutCache = new(
+    // Each layout carries the text draw that last used it, counted by _textDraws.
+    private readonly NativeLru<LayoutKey, (IDWriteTextLayout Layout, long Used)> _textLayoutCache = new(
         MaxLayoutCacheEntries,
-        layout =>
+        entry =>
         {
-            var l = layout;
+            var l = entry.Layout;
             ComHelper.Release(ref l);
         }
     );
@@ -88,11 +89,14 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
     // Fingerprints control admission only. A hit always compares the complete LayoutKey.
     // Keep an entire working set through the second pass, even when unrelated
     // hashes map to the same bucket. One-off strings are never retained here.
-    private readonly HashSet<int> _seenText = [];
+    // Each fingerprint maps to the text draw that last missed with it.
+    private readonly Dictionary<int, long> _seenText = [];
     private readonly int[] _recentText = new int[512];
     private int _nextText;
+    private long _textDraws;
     internal int LayoutCacheCountForTest => _textLayoutCache.Count;
     internal int LayoutCacheHitsForTest { get; private set; }
+    internal int LayoutsCreatedForTest { get; private set; }
 
     internal int MeasureCacheCountForTest => _measureCache.Count;
 
@@ -845,17 +849,23 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
 
     private IDWriteTextLayout? FindLayout(LayoutKey key, bool underline)
     {
-        if (_textLayoutCache.TryGet(key, out var hit))
+        long now = ++_textDraws;
+        ref var cached = ref _textLayoutCache.Find(key);
+        if (!Unsafe.IsNullRef(ref cached))
         {
+            cached.Used = now;
             LayoutCacheHitsForTest++;
-            return hit;
+            return cached.Layout;
         }
 
         // Underline is a property of a layout, so even a single draw requires one.
         if (!underline)
         {
             int hash = key.GetHashCode() | int.MinValue; // zero means empty
-            if (_seenText.Add(hash))
+            ref long seen = ref CollectionsMarshal.GetValueRefOrAddDefault(_seenText, hash, out bool known);
+            long before = seen;
+            seen = now;
+            if (!known)
             {
                 ref int oldest = ref _recentText[_nextText];
                 if (oldest != 0)
@@ -864,6 +874,13 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
                 _nextText = (_nextText + 1) % _recentText.Length;
                 return null;
             }
+
+            // A full cache gives up its least recently drawn layout only to a text that has come
+            // back since that layout was drawn. With more recurring texts than the cache holds,
+            // each admission would otherwise evict a layout the same pass still needs, and every
+            // draw would build one. The texts that do not fit keep using DrawText.
+            if (_textLayoutCache.TryPeekEvicted(out var last) && last.Used >= before)
+                return null;
         }
 
         int hr = D2DFactoryManager.DWriteFactory.CreateTextLayout(
@@ -875,11 +892,12 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
             out var layout
         );
         Marshal.ThrowExceptionForHR(hr);
+        LayoutsCreatedForTest++;
         try
         {
             if (underline)
                 Marshal.ThrowExceptionForHR(layout.SetUnderline(1, DWRITE_TEXT_RANGE.All((uint)key.Text.Length)));
-            _textLayoutCache.Add(key, layout);
+            _textLayoutCache.Add(key, (layout, now));
             return layout;
         }
         catch
@@ -942,6 +960,7 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
     public IPathBuilder CreatePath() => new D2DPathBuilder();
 
     private readonly NativeLru<ShapePath, D2DPathBuilder> _shapePaths = new(64, static path => path.Dispose());
+    internal int ShapePathCountForTest => _shapePaths.Count;
 
     // Borrowed for one immediate call. SetClipPath takes its own reference to
     // the geometry, so eviction cannot invalidate an active mask.

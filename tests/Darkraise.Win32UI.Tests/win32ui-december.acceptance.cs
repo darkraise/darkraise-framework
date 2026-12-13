@@ -510,6 +510,47 @@ public sealed class Win32UIDecemberAcceptanceTests : IDisposable
         Assert.Equal(0, viewer.MaxScrollY);
     }
 
+    [Fact]
+    public void a9_a_family_that_gains_a_registered_collection_is_measured_again()
+    {
+        ThemeManager.Initialize();
+        string family = ThemeManager.Current.FontFamily;
+        Assert.Equal(IntPtr.Zero, FontRegistry.CollectionFor(family));
+        using var label = new Label { Text = "late registration" };
+        var offer = new Size(1200, 150);
+        int layouts = 0;
+        IntPtr system = IntPtr.Zero;
+        Label.NativeLayoutObserved = measured =>
+        {
+            if (measured == label)
+                layouts++;
+        };
+        try
+        {
+            var size = label.Measure(offer);
+            Assert.Equal(size, label.Measure(offer));
+            Assert.Equal(1, layouts);
+
+            // What a late RegisterFontFile does to the family, with the system's own fonts standing in for the
+            // file: the name is unchanged and the collection it resolves through is not.
+            System.Runtime.InteropServices.Marshal.ThrowExceptionForHR(
+                D2DFactoryManager.DWriteFactory.GetSystemFontCollection(out system, checkForUpdates: 0)
+            );
+            FontRegistry.SetCollectionForTest(family, system);
+            Assert.Equal(size, label.Measure(offer));
+            Assert.Equal(2, layouts);
+            label.Measure(offer);
+            Assert.Equal(2, layouts);
+        }
+        finally
+        {
+            Label.NativeLayoutObserved = null;
+            FontRegistry.SetCollectionForTest(family, IntPtr.Zero);
+            if (system != IntPtr.Zero)
+                System.Runtime.InteropServices.Marshal.Release(system);
+        }
+    }
+
     [Fact(Explicit = true)]
     public void a9_late_registration_remeasures_an_existing_label_using_the_same_family_name()
     {

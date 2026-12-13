@@ -19,7 +19,10 @@ public sealed class CodeDocument
     /// </summary>
     public event Action<TextChange>? Changed;
 
-    /// <summary>The full document text (with <c>\n</c> line separators).</summary>
+    /// <summary>
+    /// The full document text (with <c>\n</c> line separators). After an edit the first read joins the
+    /// lines, so read it on the thread that edits the document.
+    /// </summary>
     public string Text
     {
         get => _text ??= string.Join('\n', _lines);

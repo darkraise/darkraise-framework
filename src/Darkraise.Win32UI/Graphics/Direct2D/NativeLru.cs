@@ -66,6 +66,32 @@ internal class NativeLru<TKey, THandle>
     }
 
     /// <summary>
+    /// A reference to the cached handle for <paramref name="key"/>, whose entry moves to the front, or
+    /// a null reference on a miss (<see cref="System.Runtime.CompilerServices.Unsafe.IsNullRef{T}"/>).
+    /// The reference is valid until the next call that changes the cache.
+    /// </summary>
+    public ref THandle Find(TKey key)
+    {
+        if (!_map.TryGetValue(key, out var node))
+            return ref System.Runtime.CompilerServices.Unsafe.NullRef<THandle>();
+        _order.Remove(node);
+        _order.AddFirst(node);
+        return ref node.ValueRef.Handle;
+    }
+
+    /// <summary>The handle that adding an absent key would evict; false while the cache has room.</summary>
+    public bool TryPeekEvicted(out THandle value)
+    {
+        if (_map.Count < _capacity || _order.Last is not { } last)
+        {
+            value = default!;
+            return false;
+        }
+        value = last.Value.Handle;
+        return true;
+    }
+
+    /// <summary>
     /// Store <paramref name="value"/> at the front, evicting the least recently used entry when the
     /// cache is full. A key already present is replaced, its old handle released.
     /// </summary>

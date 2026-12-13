@@ -372,7 +372,10 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
 
     // ── Public API ──
 
-    /// <summary>The source code shown. Replacing it resets scroll, selection, history, and re-tokenizes.</summary>
+    /// <summary>
+    /// The source code shown. Replacing it resets scroll, selection, history, and re-tokenizes. After
+    /// an edit the first read builds the text from the lines, so read it on the UI thread.
+    /// </summary>
     public string Code
     {
         get => _document.Text;
