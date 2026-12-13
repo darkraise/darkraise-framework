@@ -92,24 +92,24 @@ jobs:
         include:
           - shard: 1
             option: filter-namespace
-            namespaces: Darkraise.Imaging.Tests.Fuzzing Darkraise.Imaging.Tests.Conformance
-            core-minimum: 21700
-            acceptance-minimum: 1
+            namespaces: Darkraise.Imaging.Tests.Fuzzing Darkraise.Imaging.Tests.Conformance Darkraise.Tests.Aot
+            core-minimum: 21800
+            acceptance-minimum: 200
           - shard: 2
             option: filter-namespace
-            namespaces: Darkraise.Imaging.Tests.Codecs Darkraise.Imaging.Tests.Develop Darkraise.Imaging.Tests.Formats Darkraise.Imaging.Tests.Metadata
-            core-minimum: 6000
+            namespaces: Darkraise.Imaging.Tests.Codecs Darkraise.Imaging.Tests.Develop Darkraise.Imaging.Tests.Formats Darkraise.Imaging.Tests.Metadata Darkraise.Imaging.Tests.Documents Darkraise.Imaging.Tests.Paint Darkraise.Imaging.Tests.Transforms
+            core-minimum: 6600
             acceptance-minimum: 200
           - shard: 3
             option: filter-namespace
-            namespaces: Darkraise.Tests.Data Darkraise.Tests.Games Darkraise.Tests.Testing
+            namespaces: Darkraise.Tests.Data Darkraise.Tests.Games Darkraise.Tests.Testing Darkraise.Tests.Acceptance
             core-minimum: 4900
-            acceptance-minimum: 700
+            acceptance-minimum: 750
           - shard: 4
             option: filter-not-namespace
-            namespaces: Darkraise.Imaging.Tests.Fuzzing Darkraise.Imaging.Tests.Conformance Darkraise.Imaging.Tests.Codecs Darkraise.Imaging.Tests.Develop Darkraise.Imaging.Tests.Formats Darkraise.Imaging.Tests.Metadata Darkraise.Tests.Data Darkraise.Tests.Games Darkraise.Tests.Testing
-            core-minimum: 2500
-            acceptance-minimum: 4200
+            namespaces: Darkraise.Imaging.Tests.Fuzzing Darkraise.Imaging.Tests.Conformance Darkraise.Tests.Aot Darkraise.Imaging.Tests.Codecs Darkraise.Imaging.Tests.Develop Darkraise.Imaging.Tests.Formats Darkraise.Imaging.Tests.Metadata Darkraise.Imaging.Tests.Documents Darkraise.Imaging.Tests.Paint Darkraise.Imaging.Tests.Transforms Darkraise.Tests.Data Darkraise.Tests.Games Darkraise.Tests.Testing Darkraise.Tests.Acceptance
+            core-minimum: 1700
+            acceptance-minimum: 3900
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
