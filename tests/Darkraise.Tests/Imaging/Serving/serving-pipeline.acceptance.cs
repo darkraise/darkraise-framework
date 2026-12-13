@@ -809,6 +809,7 @@ public sealed class ServingPipelineAcceptanceTests
         foreach (string orientationSource in new[] { "orient-jpeg-6.jpg", "orient-png-6.png", "orient-webp-6.webp" })
         {
             byte[] source = File.ReadAllBytes(Corpus("sources/" + orientationSource));
+            MetadataSet s = MetadataReader.Read(ByteSource.FromMemory(source));
             var none = formats.Select(_ => new MemoryStream()).ToArray();
             var all = formats.Select(_ => new MemoryStream()).ToArray();
             Serve(
@@ -830,10 +831,14 @@ public sealed class ServingPipelineAcceptanceTests
                 Assert.Null(n.Iptc);
                 Assert.Null(n.Properties.Gps);
                 MetadataSet a = MetadataReader.Read(ByteSource.FromMemory(all[i].ToArray()));
-                if (a.Exif is not null)
-                    Assert.Equal(1, a.Properties.Orientation);
-                if (a.Xmp is not null)
-                    Assert.Equal("1", a.Xmp.Get(MwgSlots.Tiff, "Orientation")?.Value ?? "1");
+                Assert.NotNull(a.Exif);
+                Assert.Equal(1, a.Properties.Orientation);
+                if (s.Xmp is not null)
+                {
+                    Assert.NotNull(a.Xmp);
+                    if (s.Xmp.Get(MwgSlots.Tiff, "Orientation") is not null)
+                        Assert.Equal("1", a.Xmp.Get(MwgSlots.Tiff, "Orientation")?.Value);
+                }
             }
         }
     }
@@ -2061,9 +2066,9 @@ public sealed class ServingPipelineAcceptanceTests
     {
         string root = RepositoryRoot();
         string avif = Path.Combine(root, "src/Darkraise/Imaging/Codecs/Avif");
-        // Files that are first-party designs: the codec facade, its options, the colour input, the quality map, the
-        // push session, the picture record and the box writer's byte buffer.
-        string[] firstParty = ["Av1Picture.cs", "AvifBoxWriter.cs", "AvifCodec.cs", "AvifEncoderOptions.cs", "AvifMatrix.cs", "AvifPushSession.cs", "AvifColourInput.cs", "AvifQuality.cs"];
+        // Files that are first-party designs: the codec facade, its options, the matrix, the push session and the
+        // picture record.
+        string[] firstParty = ["Av1Picture.cs", "AvifCodec.cs", "AvifEncoderOptions.cs", "AvifMatrix.cs", "AvifPushSession.cs"];
         var problems = new List<string>();
         int ported = 0;
         foreach (string file in Directory.GetFiles(avif, "*.cs", SearchOption.AllDirectories))
