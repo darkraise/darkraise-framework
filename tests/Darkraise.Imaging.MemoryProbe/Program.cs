@@ -14,7 +14,8 @@ using Darkraise.IO;
 namespace Darkraise.Imaging.MemoryProbe;
 
 // darkraise-memory-probe: runs one measured operation in a process of its own and prints one JSON line,
-// {"peak", "budget", "samples", "outcome", "detail"}; an outcome other than "ok" is data, so the exit code is 0.
+// {"peak", "budget", "samples", "outcome", "detail"}; an outcome other than "ok" is data, so the exit code is 0. The
+// serve verb's detail is the exception's message when its outcome is not "ok".
 internal static class Program
 {
     private const long Calibration = 64L * 1024 * 1024;
@@ -98,7 +99,7 @@ internal static class Program
         string path = options["source"] ?? throw new ArgumentException("--source is required.");
         int divisor = options.TryGetValue("divisor", out string? k) ? int.Parse(k!, CultureInfo.InvariantCulture) : 1;
         byte[] bytes = File.ReadAllBytes(path);
-        IByteSource source = ByteSource.FromMemory(bytes);
+        using IByteSource source = ByteSource.FromMemory(bytes);
         CodecRegistry codecs = CodecRegistry.CreateDefault();
         ImageInfo info = codecs.Identify(source, extensionHint: Path.GetExtension(path));
         SizeI box = Fit(info.Width, info.Height);
@@ -152,14 +153,15 @@ internal static class Program
     {
         string path = options["source"] ?? throw new ArgumentException("--source is required.");
         string json = options["request"] ?? throw new ArgumentException("--request is required.");
-        IByteSource source = ByteSource.FromMemory(File.ReadAllBytes(path));
+        using IByteSource source = ByteSource.FromMemory(File.ReadAllBytes(path));
         ServeRequest request = ServeRequestFrom(json, Path.GetExtension(path));
         GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true);
         using var meter = new LiveBytesMeter(request.MemoryBudget);
-        string outcome = Run(() => ImageServer.Serve(source, request));
+        string? message = null;
+        string outcome = Run(() => ImageServer.Serve(source, request), e => message = e.Message);
         if (meter.UnknownPool is not null)
             outcome = "UnknownPool";
-        return new Result(meter.Peak, request.MemoryBudget, meter.Samples, outcome, null);
+        return new Result(meter.Peak, request.MemoryBudget, meter.Samples, outcome, message);
     }
 
     private static ServeRequest ServeRequestFrom(string json, string extension)
@@ -215,7 +217,7 @@ internal static class Program
     {
         string path = options["source"] ?? throw new ArgumentException("--source is required.");
         int stopAfter = int.Parse(options["stop-after"] ?? "2147483647", CultureInfo.InvariantCulture);
-        IByteSource source = ByteSource.FromMemory(File.ReadAllBytes(path));
+        using IByteSource source = ByteSource.FromMemory(File.ReadAllBytes(path));
         CodecRegistry codecs = CodecRegistry.CreateDefault();
         long? charged = Smallest(
             limit => Succeeds(() => DecodeFrames(codecs, source, limit, stopAfter)),
@@ -283,7 +285,7 @@ internal static class Program
         }
     }
 
-    private static string Run(Action action)
+    private static string Run(Action action, Action<Exception>? failed = null)
     {
         try
         {
@@ -292,6 +294,7 @@ internal static class Program
         }
         catch (Exception e)
         {
+            failed?.Invoke(e);
             return e.GetType().Name;
         }
     }

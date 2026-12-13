@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Text.Json.Nodes;
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Serving;
@@ -35,9 +36,36 @@ public sealed class ServingMemoryTests
         };
         MemoryProbeResult result = MemoryProbeRunner.Run("serve", "--source", path, "--request", request.ToJsonString());
 
-        Assert.Equal("ok", result.Outcome);
+        Assert.True(result.Outcome == "ok", $"{id}: {result.Outcome}: {result.Detail}");
         Assert.Equal(budget, result.Budget);
         Assert.True(result.Peak <= budget, $"{id}: the peak of {result.Peak} bytes is above the budget of {budget} bytes");
+        if (
+            OperatingSystem.IsLinux()
+            && RuntimeInformation.ProcessArchitecture == System.Runtime.InteropServices.Architecture.X64
+        )
+        {
+            // Where the meter is calibrated, a peak that missed the serve would pass the bound above: the target
+            // buffers, held from the first row to the encode, are a floor every reading must reach.
+            long targets = TargetBytes(row, file, budget);
+            Assert.True(result.Samples > 0, $"{id}: the meter took no sample");
+            Assert.True(result.Peak >= targets, $"{id}: the peak of {result.Peak} bytes is below the {targets} target bytes");
+        }
+    }
+
+    private static long TargetBytes(ServingCase row, byte[] file, long budget)
+    {
+        CodecRegistry codecs = CodecRegistry.CreateDefault();
+        ServeRequest request = row.Request([.. row.Outputs.Select(_ => Stream.Null)], budget);
+        ImageInfo info = codecs.Identify(
+            ByteSource.FromMemory(file),
+            request.Limits,
+            request.ExtensionHint,
+            TestContext.Current.CancellationToken
+        );
+        int bytesPerPixel = ServeBudget.Interleaved(info.PixelFormat).BytesPerPixel(0);
+        return ServePlanner
+            .Plan(info, request, codecs)
+            .Outputs.Sum(output => (long)output.TargetSize.Width * output.TargetSize.Height * bytesPerPixel);
     }
 
     // Halves the default 256 MiB until the serve is refused, then bisects between the refused and the accepted budget
