@@ -87,6 +87,24 @@ public sealed class ServeRobustnessTests
     }
 
     [Fact]
+    public void A_cancellation_during_the_write_step_completes_every_destination()
+    {
+        using var cts = new CancellationTokenSource();
+        var first = new CancelOnWrite(cts);
+        var second = new MemoryStream();
+        using IByteSource source = ByteSource.FromMemory(Photo.Value);
+        var request = new ServeRequest { Outputs = [Output("qoi", 1024, first), Output("qoi", 1024, second)] };
+
+        ServeResult result = ImageServer.Serve(source, request, Codecs, cts.Token);
+
+        Assert.True(cts.IsCancellationRequested);
+        Assert.True(first.Writes > 1, "the first output fits one chunk, so the copy never saw the cancellation");
+        Assert.Equal(result.Outputs[0].BytesWritten, first.Length);
+        Assert.Equal(result.Outputs[1].BytesWritten, second.Length);
+        Assert.Equal(first.ToArray(), second.ToArray());
+    }
+
+    [Fact]
     [Trait("Category", "Timing")]
     public void Cancel_within_100ms()
     {
@@ -123,6 +141,48 @@ public sealed class ServeRobustnessTests
             $"The serve threw {latency.TotalMilliseconds:F0} ms after the request."
         );
         Assert.All(destinations, destination => Assert.Equal(0, destination.Length));
+    }
+
+    // The case above cancels during the decode; this one cancels inside an AVIF encode at speed 6, the slowest per
+    // superblock.
+    [Fact]
+    [Trait("Category", "Timing")]
+    public void Cancel_within_100ms_during_an_avif_encode()
+    {
+        using IByteSource source = ByteSource.FromMemory(Photo.Value);
+        var destination = new MemoryStream();
+        var request = new ServeRequest
+        {
+            Outputs = [Output("avif", 1024, destination) with { Encoder = new AvifEncoderOptions { Speed = 6 } }],
+        };
+        using var cts = new CancellationTokenSource();
+        var clock = Stopwatch.StartNew();
+        TimeSpan requested = TimeSpan.Zero;
+        int superblocks = 0;
+        Av1FrameEncoder.SuperblockHook = _ =>
+        {
+            if (++superblocks == 20)
+            {
+                requested = clock.Elapsed;
+                cts.Cancel();
+            }
+        };
+        try
+        {
+            Assert.ThrowsAny<OperationCanceledException>(() => ImageServer.Serve(source, request, Codecs, cts.Token));
+        }
+        finally
+        {
+            Av1FrameEncoder.SuperblockHook = null;
+        }
+
+        TimeSpan latency = clock.Elapsed - requested;
+        Assert.True(requested > TimeSpan.Zero, "The encode ended before superblock 20.");
+        Assert.True(
+            latency <= TimeSpan.FromMilliseconds(100),
+            $"The serve threw {latency.TotalMilliseconds:F0} ms after the request."
+        );
+        Assert.Equal(0, destination.Length);
     }
 
     [Theory]
@@ -460,6 +520,19 @@ public sealed class ServeRobustnessTests
         bytes[0] = 0x00; // no signature begins with a zero byte followed by a one
         bytes[1] = 0x01;
         return bytes;
+    }
+
+    // Cancels the serve's token on its first write, after the write step has begun.
+    private sealed class CancelOnWrite(CancellationTokenSource cts) : MemoryStream
+    {
+        public int Writes { get; private set; }
+
+        public override void Write(byte[] buffer, int offset, int count)
+        {
+            Writes++;
+            cts.Cancel();
+            base.Write(buffer, offset, count);
+        }
     }
 
     private sealed class Restore(Action restore) : IDisposable

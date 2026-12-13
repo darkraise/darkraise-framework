@@ -124,7 +124,9 @@ internal sealed class CappedBufferStream(long cap, string outputName) : Stream
     public override void Flush() { }
 
     // Copies the bytes from the start to destination, leaving the position at the end.
-    public void CopyTo(Stream destination, CancellationToken cancellationToken)
+    // No cancellation token: a write that has started runs to completion, so a cancelled serve never leaves a
+    // destination truncated (spec section 3, step 8).
+    public void WriteTo(Stream destination)
     {
         ArgumentNullException.ThrowIfNull(destination);
         Live();
@@ -133,7 +135,6 @@ internal sealed class CappedBufferStream(long cap, string outputName) : Stream
         {
             if (left <= 0)
                 break;
-            cancellationToken.ThrowIfCancellationRequested();
             int count = (int)Math.Min(ChunkBytes, left);
             destination.Write(chunk, 0, count);
             left -= count;
