@@ -54,6 +54,15 @@ class JpegCodecAcceptance(unittest.TestCase):
             self.skipTest(LFS_SKIP)
         self.assertGreater(checked, 100)
 
+    def test_a20_fuzz_target_is_registered_with_seeds(self):
+        # The fuzz floor itself is the nightly sweep's fuzz job (gate 4); only the registration is checked here.
+        register = json.loads((ROOT / "tests/assets/verification/register.json").read_text(encoding="utf-8"))
+        asset = next((a for a in register["assets"] if a["id"] == "fuzz.jpeg-decode"), None)
+        self.assertIsNotNone(asset, "no asset fuzz.jpeg-decode")
+        self.assertEqual("fuzz/jpeg-decode/**", asset["pathGlob"])
+        corpus = ROOT / "tests/assets/verification/fuzz/jpeg-decode/corpus"
+        self.assertGreater(len(list(corpus.iterdir())), 0, "the target has no corpus seeds")
+
     def test_a21_the_bench_rows_are_declared_exact_against_libjpeg_turbo(self):
         # Only the declaration is reachable here: the rows run in a bench=true dispatch on the pool, against a
         # libjpeg-turbo built from source with nasm.
