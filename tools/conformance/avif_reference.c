@@ -13,7 +13,8 @@
  *                  --matrix bt601|bt709|bt2020ncl|identity --range full|limited [--quality-alpha QA] --out FILE.avif
  *                  [--psnr]
  *       encode SOURCE as libavif drives libaom (all-intra, one thread, cpu-used S, tune=psnr, palette and intra
- *       block copy off; avif_build.py's libaom edit turns screen-content detection off) and print
+ *       block copy off, CDEF on, delta q off; avif_build.py's libaom edit turns screen-content detection off) and
+ *       print
  *       {"bytes": n} or, with --psnr, {"bytes": n, "psnr_y": .., "psnr_cb": .., "psnr_cr": ..}: the PSNR of each
  *       plane of FILE as dav1d decodes it against SOURCE converted to Y'CbCr with the same depth, layout, matrix
  *       and range (100 when equal, null for the chroma of 4:0:0). A PNG source (8 or 16 bits, gray expanded to RGB)
@@ -411,7 +412,8 @@ static int avifenc(int argc, char ** argv)
     encoder->speed = atoi(speed);
     encoder->quality = lossless ? AVIF_QUALITY_LOSSLESS : atoi(quality);
     encoder->qualityAlpha = lossless ? AVIF_QUALITY_LOSSLESS : quality_alpha ? atoi(quality_alpha) : encoder->quality;
-    static const char * options[][2] = { { "tune", "psnr" }, { "enable-palette", "0" }, { "enable-intrabc", "0" } };
+    static const char * options[][2] = { { "tune", "psnr" },      { "enable-palette", "0" }, { "enable-intrabc", "0" },
+                                          { "enable-cdef", "1" }, { "deltaq-mode", "0" } };
     for (size_t i = 0; i < sizeof(options) / sizeof(options[0]); ++i) {
         avifResult result = avifEncoderSetCodecSpecificOption(encoder, options[i][0], options[i][1]);
         if (result != AVIF_RESULT_OK) {
