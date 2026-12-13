@@ -394,7 +394,10 @@ class WorkflowTests(unittest.TestCase):
                 test = next(text for text in texts if text.startswith("      - name: Test\n"))
                 self.assertIn(f"DARKRAISE_CONFORMANCE_GATES: {POOL_GATES}", test)
                 self.assertIn('--filter-not-trait "Category=Timing" --filter-not-trait "Category=Corpus"', test)
-                self.assertIn("--minimum-expected-tests 4000", test)
+                self.assertIn("Darkraise.Tests.dll \\\n", test)
+                self.assertIn("Darkraise.Acceptance.Tests.dll \\\n", test)
+                self.assertIn("--minimum-expected-tests 3200", test)
+                self.assertIn("--minimum-expected-tests 700", test)
 
     def test_corpus_dispatch_runs_every_corpus_test(self):
         ci = read("ci.yml")
@@ -1002,7 +1005,8 @@ class DatabaseServersTests(unittest.TestCase):
         test = "\n".join(linux["Test"][1])
         self.assertIn("""${{ inputs.database && '--filter-not-trait "Category=Database"' || '' }}""", test)
         self.assertIn('--filter-not-trait "Category=Timing" --filter-not-trait "Category=Corpus"', test)
-        self.assertIn("--minimum-expected-tests 4000", test)
+        self.assertIn("--minimum-expected-tests 3200", test)
+        self.assertIn("--minimum-expected-tests 700", test)
 
         self.assertIn("Data tests", linux)
         data_at, data_lines = linux["Data tests"]

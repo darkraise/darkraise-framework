@@ -75,7 +75,7 @@ jobs:
 
       - name: Build
         id: build
-        run: dotnet build tests/Darkraise.Tests/Darkraise.Tests.csproj -c Release -m:2
+        run: dotnet build tests/Darkraise.Acceptance.Tests/Darkraise.Acceptance.Tests.csproj -c Release -m:2
 
       # gitiles builds the libwebp-test-data archive anew on each request; the pinned files of conformance/webp-suite's
       # commit are kept here, where generate.py's fetch_suite reads them before it fetches.
@@ -104,11 +104,19 @@ jobs:
         env:
           DARKRAISE_CONFORMANCE_GATES: ${{ inputs.corpus && 'commit,nightly,milestone' || 'commit' }}
           DARKRAISE_ENCODE_ARTIFACTS: ${{ runner.temp }}/encode-artifacts
-        run: >-
-          dotnet tests/Darkraise.Tests/bin/Release/net10.0/Darkraise.Tests.dll
-          --no-ansi --filter-not-trait "Category=Timing" --filter-not-trait "Category=Corpus"
-          ${{ inputs.database && '--filter-not-trait "Category=Database"' || '' }}
-          --minimum-expected-tests 4000 --timeout 3600s --report-trx --results-directory "$GITHUB_WORKSPACE/test-results/core"
+        run: |
+          rc=0
+          dotnet tests/Darkraise.Tests/bin/Release/net10.0/Darkraise.Tests.dll \
+            --no-ansi --filter-not-trait "Category=Timing" --filter-not-trait "Category=Corpus" \
+            ${{ inputs.database && '--filter-not-trait "Category=Database"' || '' }} \
+            --minimum-expected-tests 3200 --timeout 3600s --report-trx --report-trx-filename core.trx \
+            --results-directory "$GITHUB_WORKSPACE/test-results/core" || rc=1
+          dotnet tests/Darkraise.Acceptance.Tests/bin/Release/net10.0/Darkraise.Acceptance.Tests.dll \
+            --no-ansi --filter-not-trait "Category=Timing" --filter-not-trait "Category=Corpus" \
+            ${{ inputs.database && '--filter-not-trait "Category=Database"' || '' }} \
+            --minimum-expected-tests 700 --timeout 3600s --report-trx --report-trx-filename core-acceptance.trx \
+            --results-directory "$GITHUB_WORKSPACE/test-results/core" || rc=1
+          exit $rc
 
       # A WebP encode case that differs writes the managed and expected files there.
       - name: Upload encode differences
@@ -124,10 +132,17 @@ jobs:
       # Runs after a red core suite too, so one corpus dispatch reports every corpus class.
       - name: Corpus tests
         if: ${{ !cancelled() && inputs.corpus && steps.build.outcome == 'success' }}
-        run: >-
-          dotnet tests/Darkraise.Tests/bin/Release/net10.0/Darkraise.Tests.dll
-          --no-ansi --filter-trait "Category=Corpus" --filter-not-trait "Category=Timing" --minimum-expected-tests 1
-          --timeout 3600s --report-trx --results-directory "$GITHUB_WORKSPACE/test-results/corpus"
+        run: |
+          rc=0
+          dotnet tests/Darkraise.Tests/bin/Release/net10.0/Darkraise.Tests.dll \
+            --no-ansi --filter-trait "Category=Corpus" --filter-not-trait "Category=Timing" --minimum-expected-tests 1 \
+            --timeout 3600s --report-trx --report-trx-filename corpus.trx \
+            --results-directory "$GITHUB_WORKSPACE/test-results/corpus" || rc=1
+          dotnet tests/Darkraise.Acceptance.Tests/bin/Release/net10.0/Darkraise.Acceptance.Tests.dll \
+            --no-ansi --filter-trait "Category=Corpus" --filter-not-trait "Category=Timing" --minimum-expected-tests 1 \
+            --timeout 3600s --report-trx --report-trx-filename corpus-acceptance.trx \
+            --results-directory "$GITHUB_WORKSPACE/test-results/corpus" || rc=1
+          exit $rc
 
       # The native compiler runs before the database servers start, so the two never hold memory together.
       - name: Publish the AOT test app
@@ -431,15 +446,22 @@ jobs:
           dotnet-version: 10.0.x
 
       - name: Build
-        run: dotnet build tests/Darkraise.Tests/Darkraise.Tests.csproj -c Release -m:2
+        run: dotnet build tests/Darkraise.Acceptance.Tests/Darkraise.Acceptance.Tests.csproj -c Release -m:2
 
       - name: Test
         env:
           DARKRAISE_CONFORMANCE_GATES: ${{ inputs.corpus && 'commit,nightly,milestone' || 'commit' }}
-        run: >-
-          dotnet tests/Darkraise.Tests/bin/Release/net10.0/Darkraise.Tests.dll
-          --no-ansi --filter-not-trait "Category=Timing" --filter-not-trait "Category=Corpus"
-          --minimum-expected-tests 4000 --timeout 3600s --report-trx --results-directory "$GITHUB_WORKSPACE/test-results/core"
+        run: |
+          rc=0
+          dotnet tests/Darkraise.Tests/bin/Release/net10.0/Darkraise.Tests.dll \
+            --no-ansi --filter-not-trait "Category=Timing" --filter-not-trait "Category=Corpus" \
+            --minimum-expected-tests 3200 --timeout 3600s --report-trx --report-trx-filename core.trx \
+            --results-directory "$GITHUB_WORKSPACE/test-results/core" || rc=1
+          dotnet tests/Darkraise.Acceptance.Tests/bin/Release/net10.0/Darkraise.Acceptance.Tests.dll \
+            --no-ansi --filter-not-trait "Category=Timing" --filter-not-trait "Category=Corpus" \
+            --minimum-expected-tests 700 --timeout 3600s --report-trx --report-trx-filename core-acceptance.trx \
+            --results-directory "$GITHUB_WORKSPACE/test-results/core" || rc=1
+          exit $rc
 
       - name: Build the framework tests
         id: core-tests

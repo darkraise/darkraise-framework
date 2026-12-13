@@ -1,9 +1,58 @@
 import os
+import shutil
 import subprocess
+import sys
+import tempfile
 import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+from test_workflows import jobs, read, steps  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 FIXTURES = "tests/Darkraise.Tests/Data/Guards/AcceptanceFixtures/"
+COPIED = ("tools/test.sh", "tools/lib.sh")
+EXECUTABLES = (
+    "tests/Darkraise.Tests/bin/Debug/net10.0/Darkraise.Tests",
+    "tests/Darkraise.Acceptance.Tests/bin/Debug/net10.0/Darkraise.Acceptance.Tests",
+    "tests/Darkraise.Core.Tests/bin/Debug/net10.0/darkraise-core-tests",
+)
+EXECUTABLE_STUB = """#!/bin/sh
+echo "$(basename "$0")" >> "{log}"
+echo "  total: 1"
+echo "  failed: 0"
+echo "  succeeded: 1"
+echo "  skipped: 0"
+"""
+DOTNET_STUB = """#!/bin/sh
+echo "$*" >> "{log}"
+exit 0
+"""
+SKIPPED = "core (acceptance): skipped — the filter text names no Acceptance test"
+
+
+def git(*args, cwd):
+    subprocess.run(
+        ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", *args],
+        cwd=cwd,
+        check=True,
+        capture_output=True,
+        timeout=60,
+    )
+
+
+def write_executable(path, text):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as handle:
+        handle.write(text)
+    os.chmod(path, 0o755)
+
+
+def read_lines(path):
+    if not os.path.exists(path):
+        return []
+    with open(path, encoding="utf-8") as handle:
+        return [line.rstrip("\n") for line in handle]
 
 
 class AcceptanceAssemblyTests(unittest.TestCase):
@@ -17,6 +66,101 @@ class AcceptanceAssemblyTests(unittest.TestCase):
             if path.endswith(".cs") and "acceptance" in os.path.basename(path).lower() and not path.startswith(FIXTURES)
         ]
         self.assertEqual([], left)
+
+
+class CoreRunTests(unittest.TestCase):
+    def setUp(self):
+        self.dir = os.path.realpath(tempfile.mkdtemp(prefix="acceptance-run-"))
+        self.addCleanup(shutil.rmtree, self.dir, True)
+        self.repo = os.path.join(self.dir, "repo")
+        for relative in COPIED:
+            target = os.path.join(self.repo, relative)
+            os.makedirs(os.path.dirname(target), exist_ok=True)
+            shutil.copy2(os.path.join(ROOT, relative), target)
+        git("init", "-q", "-b", "main", cwd=self.repo)
+        git("add", "-A", cwd=self.repo)
+        git("commit", "-q", "-m", "init", cwd=self.repo)
+        self.ran = os.path.join(self.dir, "ran.log")
+        for relative in EXECUTABLES:
+            write_executable(os.path.join(self.repo, relative), EXECUTABLE_STUB.format(log=self.ran))
+        self.bin = os.path.join(self.dir, "stub-bin")
+        self.builds = os.path.join(self.dir, "dotnet.log")
+        write_executable(os.path.join(self.bin, "dotnet"), DOTNET_STUB.format(log=self.builds))
+
+    def run_core(self, *args):
+        for log in (self.ran, self.builds):
+            if os.path.exists(log):
+                os.remove(log)
+        env = dict(os.environ, CI="1", PATH=self.bin + os.pathsep + os.environ.get("PATH", ""))
+        env.pop("DARKRAISE_TEST_CAPPED", None)
+        result = subprocess.run(
+            ["bash", "tools/test.sh", "--project", "core", *args],
+            cwd=self.repo,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        return result.stdout, read_lines(self.ran), read_lines(self.builds)
+
+    def test_core_runs_both_assemblies(self):
+        _, ran, _ = self.run_core("--no-build")
+        self.assertEqual(["Darkraise.Tests", "Darkraise.Acceptance.Tests", "darkraise-core-tests"], ran)
+
+        out, ran, builds = self.run_core("FooTests")
+        self.assertNotIn("Darkraise.Acceptance.Tests", ran)
+        self.assertFalse([call for call in builds if "Darkraise.Acceptance.Tests" in call], builds)
+        self.assertIn(SKIPPED, out)
+
+        out, ran, builds = self.run_core("GifCodecQaAcceptance")
+        self.assertIn("Darkraise.Acceptance.Tests", ran)
+        self.assertTrue([call for call in builds if "Darkraise.Acceptance.Tests.csproj" in call], builds)
+        self.assertNotIn(SKIPPED, out)
+
+
+def step_text(job, name):
+    for step in steps(jobs(read("portable-tests.yml"))[job]):
+        if step[0] == f"      - name: {name}":
+            return "\n".join(step)
+    raise AssertionError(f"no step {name} in job {job}")
+
+
+def run_lines(text, assembly):
+    """Each command line of a step that starts the given test assembly's dll, its continuation lines joined."""
+    commands, current = [], None
+    for line in text.splitlines():
+        stripped = line.strip()
+        if stripped.startswith("dotnet tests/"):
+            current = [stripped]
+            commands.append(current)
+        elif current is not None and stripped.startswith(("--", "${{")):
+            current.append(stripped)
+        else:
+            current = None
+    marker = f"tests/{assembly}/bin/Release/net10.0/{assembly}.dll"
+    return [" ".join(command) for command in commands if command[0].startswith(f"dotnet {marker}")]
+
+
+def trait_filters(command):
+    words = command.split()
+    return [f"{word} {words[i + 1]}" for i, word in enumerate(words[:-1]) if word.endswith("-trait")]
+
+
+class WorkflowTests(unittest.TestCase):
+    def test_ci_runs_the_acceptance_assembly(self):
+        for job, name in (("linux", "Test"), ("linux", "Corpus tests"), ("macos", "Test")):
+            with self.subTest(job=job, step=name):
+                text = step_text(job, name)
+                core = run_lines(text, "Darkraise.Tests")
+                acceptance = run_lines(text, "Darkraise.Acceptance.Tests")
+                self.assertEqual(1, len(core), text)
+                self.assertEqual(1, len(acceptance), text)
+                self.assertEqual(trait_filters(core[0]), trait_filters(acceptance[0]))
+                self.assertIn("--report-trx", acceptance[0])
+        data = step_text("linux", "Data tests")
+        self.assertEqual(1, len(run_lines(data, "Darkraise.Tests")), data)
+        self.assertEqual([], run_lines(data, "Darkraise.Acceptance.Tests"), data)
 
 
 if __name__ == "__main__":
