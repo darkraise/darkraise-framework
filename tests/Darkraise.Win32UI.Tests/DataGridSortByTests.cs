@@ -62,22 +62,47 @@ public class DataGridSortByTests
         );
     }
 
-    [Fact]
+    // Run with --explicit on when collecting per-column timings. WarmPriceBudget stays in the ordinary suite.
+    [Fact(Explicit = true)]
     public void ReportColumnTimes()
     {
         var scene = GridSortScene.Build();
         using var grid = (DataGrid)scene.Root;
+        var rows = Assert.IsAssignableFrom<IReadOnlyList<GridRow>>(grid.ItemsSource);
+        Assert.Equal(100_000, rows.Count);
+        int sorts = 0;
+        grid.SortChanged += (_, _) => sorts++;
         for (int i = 0; i < 12; i++)
             scene.Step(i);
         for (int column = 0; column < 6; column++)
         {
+            var direction = column % 2 == 0 ? SortDirection.Ascending : SortDirection.Descending;
             var times = new double[20];
             for (int trial = 0; trial < times.Length; trial++)
             {
                 int index = trial * 6 + column;
+                int before = sorts;
                 long start = System.Diagnostics.Stopwatch.GetTimestamp();
                 scene.Step(index);
                 times[trial] = System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+                Assert.Equal(before + 1, sorts);
+                Assert.Equal(direction, grid.Columns[column].SortDirection);
+                var prior = rows[grid.SourceIndexForTest(0)];
+                for (int i = 1; i < rows.Count; i++)
+                {
+                    var next = rows[grid.SourceIndexForTest(i)];
+                    int order = column switch
+                    {
+                        0 => prior.Id.CompareTo(next.Id),
+                        1 => StringComparer.OrdinalIgnoreCase.Compare(prior.Name, next.Name),
+                        2 => StringComparer.OrdinalIgnoreCase.Compare(prior.City, next.City),
+                        3 => prior.Quantity.CompareTo(next.Quantity),
+                        4 => prior.Price.CompareTo(next.Price),
+                        _ => StringComparer.OrdinalIgnoreCase.Compare(prior.Status, next.Status),
+                    };
+                    Assert.True(direction == SortDirection.Ascending ? order <= 0 : order >= 0);
+                    prior = next;
+                }
             }
             Array.Sort(times);
             Console.WriteLine($"{grid.Columns[column].Header} medianMs={(times[9] + times[10]) / 2} p90Ms={times[17]}");

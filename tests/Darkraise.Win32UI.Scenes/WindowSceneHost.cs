@@ -51,7 +51,7 @@ internal sealed class WindowSceneHost : ISceneHost
 
     public void Advance(TimeSpan duration) => AnimationClock.Advance(_window, duration);
 
-    internal void BeginStep(int index) => _frames.Begin(index);
+    public void BeginStep(int index) => _frames.Begin(index);
 
     private bool Redraw() => Native.RedrawWindow(_window.Handle, 0, 0, Native.RDW_UPDATENOW);
 
