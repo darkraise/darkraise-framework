@@ -49,7 +49,7 @@ def read_gates():
         fields = {}
         key = None
         for line in body.split("\n"):
-            m = re.match(r"^(Command|Green|Evidence|Applies|Why):\s*(.*)$", line)
+            m = re.match(r"^(Command|Green|Evidence|Tier|Budget|Paths|CI|Applies|Why):\s*(.*)$", line)
             if m:
                 key = m.group(1)
                 fields[key] = m.group(2)
@@ -78,15 +78,17 @@ class GatesManifestAcceptance(unittest.TestCase):
         first_paragraph_end = squash(head).index("A milestone close")
         self.assertGreater(squash(head).index(PREFIX_LINE), first_paragraph_end, "the prefix line follows the existing paragraph")
 
-        self.assertEqual(list(range(1, 14)), [g["number"] for g in gates])
+        self.assertEqual(list(range(1, 17)), [g["number"] for g in gates])
         self.assertEqual(
-            MEDIA_TITLES + ["Data review", "NativeAOT matrix", "Start gate", "Ratchet held", "Scene budgets"],
+            MEDIA_TITLES
+            + ["Data review", "NativeAOT matrix", "Start gate", "Ratchet held", "Scene budgets"]
+            + ["Last sweep green", "Core suite", "Tool tests"],
             [g["title"] for g in gates],
         )
 
         nine = gates[8]
         self.assertEqual("`true`", nine["Command"])
-        self.assertEqual("judgment", nine["Evidence"])
+        self.assertEqual("review", nine["Evidence"])
         self.assertIn("src/Darkraise/Data/", nine["Applies"])
 
         for name in ("tools/tests/test_gates_manifest.py", "tools/tests/test_gates_declared_acceptance.py"):
@@ -96,7 +98,7 @@ class GatesManifestAcceptance(unittest.TestCase):
     def test_a2_each_data_requirement_and_each_bare_requirement_is_named_in_a_why(self):
         _, _, gates = read_gates()
         whys = [squash(g["Why"]) for g in gates]
-        self.assertEqual(13, len(whys))
+        self.assertEqual(16, len(whys))
 
         for n in range(1, 8):
             pattern = re.compile(rf"\bdata R{n}\b")
