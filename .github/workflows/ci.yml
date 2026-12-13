@@ -1,6 +1,6 @@
 name: CI
 
-# Pushes to feat/** run the portable suite on ubuntu-24.04, and also run the fixed scenes on
+# Pushes to feat/** and auto/** run the portable suite on ubuntu-24.04, and also run the fixed scenes on
 # windows-latest, reporting their budget verdict. The Windows and macOS suites run only from the
 # workflow_dispatch inputs; the fixed scenes are the one Windows job a push runs, and a captures
 # dispatch renders named demo pages on windows-latest. Pushes to master and v* tags are built,
@@ -10,6 +10,7 @@ on:
   push:
     branches:
       - "feat/**"
+      - "auto/**"
   workflow_dispatch:
     inputs:
       windows:

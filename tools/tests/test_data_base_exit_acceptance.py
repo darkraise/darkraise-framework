@@ -39,8 +39,8 @@ def _git(*args):
 
 def _require_dotnet():
     if not shutil.which("dotnet"):
-        # CI's Tool tests step runs before setup-dotnet; its later steps publish the sample, build the core and run
-        # the data suites, and the dev host runs these tests with dotnet.
+        # CI's Tool tests step runs after setup-dotnet, so only a host without dotnet skips; CI's data jobs also
+        # publish the sample, build the core and run the data suites.
         raise unittest.SkipTest("dotnet is needed")
 
 
