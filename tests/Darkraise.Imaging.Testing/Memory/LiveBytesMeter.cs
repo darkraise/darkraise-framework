@@ -73,6 +73,12 @@ public sealed class LiveBytesMeter : IDisposable
     /// <summary>A pool id no element size is known for, seen since the meter started; null when none was.</summary>
     public int? UnknownPool => _listener.UnknownPool;
 
+    /// <summary>
+    /// A pool id no element size is known for that the given managed thread rented from since the meter started; null
+    /// when it rented from none. Other threads' rentals (a host's timers) do not count.
+    /// </summary>
+    public int? UnknownPoolOn(int managedThreadId) => _listener.UnknownPoolOn(managedThreadId);
+
     /// <summary>Takes a sample now and returns the measure.</summary>
     public long Current()
     {
@@ -199,6 +205,14 @@ public sealed class LiveBytesMeter : IDisposable
 
         public int? UnknownPool { get; private set; }
 
+        private readonly Dictionary<int, int> _unknownByThread = [];
+
+        public int? UnknownPoolOn(int managedThreadId)
+        {
+            lock (_gate)
+                return _unknownByThread.TryGetValue(managedThreadId, out int pool) ? pool : null;
+        }
+
         public long LargestRental
         {
             get
@@ -274,7 +288,10 @@ public sealed class LiveBytesMeter : IDisposable
                     // A return, trim or drop only frees, so it cannot raise a peak: a Gen2 collection trims every
                     // pool an earlier test filled, whatever its element type.
                     if (id is Rented or Allocated)
+                    {
                         UnknownPool ??= pool;
+                        _unknownByThread.TryAdd(Environment.CurrentManagedThreadId, pool);
+                    }
                     return;
                 }
                 bytes = (long)length * elementSize;
@@ -328,6 +345,11 @@ public sealed class LiveBytesMeter : IDisposable
             {
                 if (UnknownPool == _learnedPool)
                     UnknownPool = null;
+                foreach (KeyValuePair<int, int> entry in _unknownByThread)
+                {
+                    if (entry.Value == _learnedPool)
+                        _unknownByThread.Remove(entry.Key);
+                }
             }
         }
     }
