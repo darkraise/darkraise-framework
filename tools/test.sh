@@ -297,15 +297,31 @@ trap 'exit 130' INT TERM
 
 # An unfetched commit-gate LFS asset otherwise fails as a pointer file deep in a full core run.
 if [ -z "$TEXT" ] && [ -z "$NOBUILD" ] && [[ ",$PROJECT," == *,core,* ]]; then
-  LFS_GLOBS=$(python3 "$ROOT/tools/lfs-include.py" --gate commit)
-  if command -v git-lfs >/dev/null 2>&1; then
+  LFS_ERR=$(mktemp)
+  # Only lfs-pointers.py's exit 1 with nothing on stderr means pointers; any other failure (a traceback exits 1 too)
+  # is the check's own and is reported as such.
+  lfs_check_failed() {
+    echo "core: the LFS check failed: $1 exited $2${3:+: $3}"
+    rm -f "$LFS_ERR"
+    exit 1
+  }
+  LFS_GLOBS=$(python3 "$ROOT/tools/lfs-include.py" --gate commit 2>"$LFS_ERR")
+  LFS_STATUS=$?
+  [ "$LFS_STATUS" -eq 0 ] || lfs_check_failed tools/lfs-include.py "$LFS_STATUS" "$(cat "$LFS_ERR")"
+  # An empty --include selects every LFS object.
+  if [ -n "$LFS_GLOBS" ] && command -v git-lfs >/dev/null 2>&1; then
     timeout 600 git -C "$ROOT" lfs pull --include "$LFS_GLOBS" >/dev/null 2>&1
   fi
-  if ! LFS_POINTERS=$(python3 "$ROOT/tools/lfs-pointers.py" --root "$ROOT" --gate commit); then
+  LFS_POINTERS=$(python3 "$ROOT/tools/lfs-pointers.py" --root "$ROOT" --gate commit 2>"$LFS_ERR")
+  LFS_STATUS=$?
+  if [ "$LFS_STATUS" -eq 1 ] && [ ! -s "$LFS_ERR" ]; then
+    rm -f "$LFS_ERR"
     echo "core: LFS assets not fetched: $(printf '%s\n' "$LFS_POINTERS" | grep -c .) pointer files" \
       "(first: $(printf '%s\n' "$LFS_POINTERS" | head -1)) — run git lfs pull --include \"$LFS_GLOBS\""
     exit 1
   fi
+  [ "$LFS_STATUS" -eq 0 ] || lfs_check_failed tools/lfs-pointers.py "$LFS_STATUS" "$(cat "$LFS_ERR")"
+  rm -f "$LFS_ERR"
 fi
 
 OVERALL=0; ANY_RAN=""
