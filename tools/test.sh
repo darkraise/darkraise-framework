@@ -105,7 +105,7 @@ if [ -n "$TEXT" ]; then
   while :; do
     alt=${rest%%|*}; alt=${alt#FullyQualifiedName~}
     [ -n "$alt" ] || bad_arguments "an empty alternative in the filter text '$TEXT'"
-    case "${alt,,}" in *acceptance*) RUN_ACCEPTANCE=1 ;; esac
+    case "$alt" in *[Aa][Cc][Cc][Ee][Pp][Tt][Aa][Nn][Cc][Ee]*) RUN_ACCEPTANCE=1 ;; esac
     ALTS+=("FullyQualifiedName~$(escape_filter "$alt")")
     NATIVE_ARGS+=(--filter "$alt")
     case "$rest" in *"|"*) rest=${rest#*|} ;; *) break ;; esac
