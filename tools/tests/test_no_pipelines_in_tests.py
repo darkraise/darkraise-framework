@@ -214,10 +214,41 @@ PROCESS_START = re.compile(r"Process\s*\.\s*Start\s*\(|new\s+Process\s*\(|Proces
 DOTNET_CALL = re.compile(r"\bDotnet\s*\(")
 
 
+PATH_COMBINE = re.compile(r"\bPath\s*\.\s*(?:Combine|Join)\s*\(")
+
+
+def path_combine_literals(code, literals, offsets):
+    """Adjacent literal arguments of one Path.Combine or Path.Join call joined with '/', from each one to the run's end."""
+    joined = []
+    by_offset = {offset: index for index, offset in enumerate(offsets)}
+    for call in PATH_COMBINE.finditer(code):
+        depth, end = 1, call.end()
+        while end < len(code) and depth:
+            depth += {"(": 1, ")": -1}.get(code[end], 0)
+            end += 1
+        inside = sorted(i for o, i in by_offset.items() if call.end() <= o < end)
+        runs, current = [], []
+        for index in inside:
+            if current:
+                previous = current[-1]
+                gap = code[offsets[previous] + 2 + literals[previous][1].count("\n"):offsets[index]]
+                if not re.fullmatch(r"\s*,\s*", gap):
+                    runs.append(current)
+                    current = []
+            current.append(index)
+        runs.append(current)
+        for run in runs:
+            for start in range(len(run) - 1):
+                parts = [literals[i][1].strip().strip("/") for i in run[start:]]
+                joined.append((literals[run[start]][0], "/".join(parts)))
+    return joined
+
+
 def scan_csharp(text):
-    code, literals = csharp_tokens(text)
+    code, literals, offsets = csharp_tokens(text, with_offsets=True)
     if not PROCESS_START.search(code):
         return []
+    literals = literals + path_combine_literals(code, literals, offsets)
     dotnet_lines = {line for line, value in literals if value == "dotnet"}
     for number, source in enumerate(code.split("\n"), start=1):
         if DOTNET_CALL.search(source):
@@ -279,9 +310,21 @@ def regular_string(text, j, verbatim, interpolated):
     return "".join(chars), n
 
 
-def csharp_tokens(text):
-    """The source with comments and string contents blanked, and every string literal with its starting line."""
-    code, literals = [], []
+class Pieces(list):
+    """A list of strings that keeps its total length."""
+
+    total = 0
+
+    def append(self, piece):
+        super().append(piece)
+        self.total += len(piece)
+
+
+def csharp_tokens(text, with_offsets=False):
+    """The source with comments and string contents blanked, and every string literal with its starting line.
+
+    With with_offsets, also each literal's offset in the blanked source."""
+    code, literals, offsets = Pieces(), [], []
     i, line, n = 0, 1, len(text)
     while i < n:
         c = text[i]
@@ -317,6 +360,7 @@ def csharp_tokens(text):
             else:
                 value, i = regular_string(text, quote + 1, verbatim, "$" in prefix.group(0))
             literals.append((start_line, value))
+            offsets.append(code.total)
             newlines = value.count("\n")
             line += newlines
             code.append('""' + "\n" * newlines)
@@ -325,6 +369,8 @@ def csharp_tokens(text):
             line += 1
         code.append(c)
         i += 1
+    if with_offsets:
+        return "".join(code), literals, offsets
     return "".join(code), literals
 
 
@@ -412,6 +458,42 @@ class NoPipelinesInTestsTests(unittest.TestCase):
                     }
                 }
                 """,
+            "tests/A/SplitGate.cs": """
+                using System.Diagnostics;
+                using System.IO;
+                public class SplitGate
+                {
+                    public void Run(string root)
+                    {
+                        var start = new ProcessStartInfo("python3");
+                        start.ArgumentList.Add(Path.Combine(root, "tools", "gates", "fuzz_floor.py"));
+                        Process.Start(start);
+                    }
+                }
+                """,
+            "tests/A/SplitSuite.cs": """
+                using System.Diagnostics;
+                using System.IO;
+                public class SplitSuite
+                {
+                    public void Run(string root) => Process.Start("bash", Path.Combine(root, "tools", "test.sh"));
+                }
+                """,
+            "tests/A/SplitFuzz.cs": """
+                using System.Diagnostics;
+                using System.IO;
+                public class SplitFuzz
+                {
+                    public void Run(string root)
+                    {
+                        var start = new ProcessStartInfo("python3");
+                        start.ArgumentList.Add(Path.Join(root,
+                            "tools", "fuzz",
+                            "run.py"));
+                        Process.Start(start);
+                    }
+                }
+                """,
         }
         clean = {
             "tools/tests/mentions.py": """
@@ -446,6 +528,18 @@ class NoPipelinesInTestsTests(unittest.TestCase):
                 {
                     // Run tools/test.sh to see the whole suite.
                     public void Run() => Process.Start("ls");
+                }
+                """,
+            "tests/B/DataFile.cs": """
+                using System.Diagnostics;
+                using System.IO;
+                public class DataFile
+                {
+                    public void Run(string root)
+                    {
+                        var projects = File.ReadAllLines(Path.Combine(root, "tools", "gates", "src-projects.txt"));
+                        Process.Start("ls", projects[0]);
+                    }
                 }
                 """,
             "tests/B/Host.cs": """
