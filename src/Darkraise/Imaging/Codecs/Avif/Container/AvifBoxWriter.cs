@@ -1,3 +1,9 @@
+// Origin: https://github.com/AOMediaCodec/libavif/blob/v1.4.2/src/stream.c
+// Version: libavif 1.4.2, ported to C#.
+// Licence: BSD 2-Clause (THIRD-PARTY-NOTICES.md).
+// Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
+// and public NuGet distribution.
+
 using System.Buffers.Binary;
 
 namespace Darkraise.Imaging.Codecs.Avif.Container;

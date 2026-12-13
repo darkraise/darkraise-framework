@@ -126,6 +126,24 @@ public sealed class TransformTests
         Assert.Equal(before, dest);
     }
 
+    [Theory]
+    [InlineData("FlipAdstDct")]
+    [InlineData("DctFlipAdst")]
+    [InlineData("FlipAdstFlipAdst")]
+    [InlineData("AdstFlipAdst")]
+    [InlineData("FlipAdstAdst")]
+    [InlineData("VFlipAdst")]
+    [InlineData("HFlipAdst")]
+    public void Flipped_types_are_refused(string name)
+    {
+        TxType type = Enum.Parse<TxType>(name);
+        Assert.False(TxSizes.Allows(TxSizes.IntraSet(TxSize.Tx8x8), type));
+        Assert.Throws<NotSupportedException>(() => ForwardTransform.Apply(new short[64], 8, new int[64], TxSize.Tx8x8, type, 8));
+        Assert.Throws<NotSupportedException>(() =>
+            InverseTransform.AddTo(new int[64], new ushort[64], 8, TxSize.Tx8x8, type, 8, 1)
+        );
+    }
+
     // residual_block: patterns 0 to 3 are extremes (all +max, all -max, a checkerboard, random signs), 4 to 7 uniform.
     internal static short[] Residual(VectorRandom random, int w, int h, int stride, int depth, int pattern)
     {

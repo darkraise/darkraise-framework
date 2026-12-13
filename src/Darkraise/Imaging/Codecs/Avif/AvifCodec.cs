@@ -107,7 +107,13 @@ public sealed class AvifCodec : IImageCodec, IPushEncodingCodec
     /// <param name="output">Receives the file.</param>
     /// <param name="options">An <see cref="AvifEncoderOptions"/>, or any other options.</param>
     /// <param name="cancellationToken">Cancels the encode; nothing is written once it is cancelled.</param>
-    /// <exception cref="ArgumentException">There is no frame, or a frame is outside <see cref="EncodeFormats"/>.</exception>
+    /// <exception cref="ArgumentException">
+    /// There is no frame, a frame is outside <see cref="EncodeFormats"/> or differs from the first in size or format, the
+    /// EXIF block has no TIFF header, the file would need more than 127 item properties, or a still's file would be
+    /// larger than the largest array.
+    /// </exception>
+    /// <exception cref="NotSupportedException">A sequence's first frame would lie beyond 4 GiB in the file.</exception>
+    /// <exception cref="OperationCanceledException">The encode was cancelled.</exception>
     public void Encode(
         IEnumerable<EncodeFrame> frames,
         Stream output,
@@ -261,7 +267,8 @@ public sealed class AvifCodec : IImageCodec, IPushEncodingCodec
             },
             ColourPrimaries = tagged ? 2 : 1,
             TransferCharacteristics = tagged ? 2 : 13,
-            FullRange = options.FullRange,
+            // Limited range cannot hold every sample value, so a lossless or identity-matrix encode is always full range.
+            FullRange = options.FullRange || options.Lossless || matrix == AvifMatrix.Identity,
         };
     }
 

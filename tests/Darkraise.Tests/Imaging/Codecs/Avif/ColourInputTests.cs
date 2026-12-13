@@ -17,6 +17,13 @@ public sealed class ColourInputTests
             foreach (JsonElement vector in Av1Vectors.Load("rgb2yuv"))
             {
                 JsonElement input = vector.GetProperty("in");
+                // The encoder codes the identity matrix in full range whatever FullRange says (AvifItemsTests'
+                // Lossless_and_identity_stay_full_range), so libavif's limited-range identity rows are never reached.
+                if (
+                    MatrixName(input.GetProperty("matrix").GetInt32()) == "Identity"
+                    && input.GetProperty("range").GetString() == "limited"
+                )
+                    continue;
                 data.Add(
                     MatrixName(input.GetProperty("matrix").GetInt32()),
                     input.GetProperty("range").GetString()!,

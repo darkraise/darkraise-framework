@@ -17,7 +17,8 @@ internal static class AvifColourInput
 {
     internal static (Av1Picture Colour, Av1Plane? Alpha, Av1EncodeSettings Settings) ToPicture(
         PixelBuffer source,
-        AvifEncoderOptions options
+        AvifEncoderOptions options,
+        CancellationToken cancellationToken = default
     )
     {
         ArgumentNullException.ThrowIfNull(source);
@@ -33,6 +34,8 @@ internal static class AvifColourInput
         {
             for (int j = 0; j < height; j++)
             {
+                if ((j & 1) == 0)
+                    cancellationToken.ThrowIfCancellationRequested();
                 for (int i = 0; i < width; i++)
                     y.Samples[j * width + i] = (ushort)range.YToUnorm(reader.Normalized(i, j, 0));
             }
@@ -57,6 +60,7 @@ internal static class AvifColourInput
 
         for (int outerJ = 0; outerJ < height; outerJ += 2)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             for (int outerI = 0; outerI < width; outerI += 2)
             {
                 int blockW = outerI + 1 >= width ? 1 : 2;

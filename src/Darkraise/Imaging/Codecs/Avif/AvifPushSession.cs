@@ -79,6 +79,7 @@ internal sealed class AvifPushSession : IPushEncodeSession
         _finished = true;
         if (_count == 0)
             throw new ArgumentException("There is no frame to encode.", _paramName);
+        _ct.ThrowIfCancellationRequested();
         ImageMetadata? metadata = _options.Metadata;
         byte[]? exif = ExifOrientation.Stamp(metadata?.Exif, _orientation);
         if (_first is { } still)
@@ -173,9 +174,14 @@ internal sealed class AvifPushSession : IPushEncodeSession
             );
         }
 
-        (Av1Picture colour, Av1Plane? alpha, Av1EncodeSettings settings) = AvifColourInput.ToPicture(buffer, _options);
+        (Av1Picture colour, Av1Plane? alpha, Av1EncodeSettings settings) = AvifColourInput.ToPicture(buffer, _options, _ct);
         // A delay is coded in whole milliseconds at the timescale of 1000.
-        long durationMs = Math.Max(0, (frame.Delay.Ticks + (TimeSpan.TicksPerMillisecond / 2)) / TimeSpan.TicksPerMillisecond);
+        // stts holds 32 bits, so a longer delay is clamped.
+        long durationMs = Math.Clamp(
+            (frame.Delay.Ticks + (TimeSpan.TicksPerMillisecond / 2)) / TimeSpan.TicksPerMillisecond,
+            0,
+            uint.MaxValue
+        );
         return new Pending(
             colour,
             alpha is null ? null : new Av1Picture(alpha, null, null, Av1ChromaLayout.Mono),

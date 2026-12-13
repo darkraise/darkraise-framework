@@ -156,6 +156,28 @@ public sealed class AvifItemsTests
         Assert.Equal((1, 13, code, false), (nclx.Primaries, nclx.Transfer, nclx.Matrix, nclx.FullRange));
     }
 
+    [Theory]
+    [InlineData(true, AvifMatrix.Bt601)]
+    [InlineData(false, AvifMatrix.Identity)]
+    public void Lossless_and_identity_stay_full_range(bool lossless, AvifMatrix matrix)
+    {
+        using PixelBuffer source = Rgba();
+        var options = new AvifEncoderOptions
+        {
+            Lossless = lossless,
+            Matrix = matrix,
+            FullRange = false,
+            Speed = 9,
+        };
+
+        AvifEncodeResult result = AvifCodec.EncodeForTest([new EncodeFrame(source)], options, CancellationToken.None);
+
+        Assert.True(AvifCodec.Settings(source.Format, options).FullRange);
+        HeifProperty[] colour = [.. Read(result.File, out _).Find(1)!.Properties.Select(p => p.Property)];
+        HeifColrNclx nclx = colour.OfType<HeifColrNclx>().Single();
+        Assert.Equal((0, true), (nclx.Matrix, nclx.FullRange));
+    }
+
     private static HeifMeta Read(byte[] file, out IsoBmffReader reader)
     {
         reader = IsoBmffReader.Open(ByteSource.FromMemory(file), Limits);
