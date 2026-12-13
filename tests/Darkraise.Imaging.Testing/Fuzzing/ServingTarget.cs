@@ -1,4 +1,5 @@
 using Darkraise.Imaging.Codecs;
+using Darkraise.Imaging.Metadata;
 using Darkraise.Imaging.Primitives;
 using Darkraise.Imaging.Serving;
 using Darkraise.IO;
@@ -7,7 +8,7 @@ namespace Darkraise.Imaging.Testing.Fuzzing;
 
 /// <summary>
 /// The <c>serving</c> target: the whole input is a source file of any format, served as three outputs (a WebP of 64
-/// Fit, a JPEG of 32 Cover and an animated GIF of 48 Fit) under a 16 MiB memory budget and header caps of 4,096 pixels
+/// Fit keeping every metadata block, a JPEG of 32 Cover and an animated GIF of 48 Fit) under a 16 MiB memory budget and header caps of 4,096 pixels
 /// a side and 64 frames.
 /// </summary>
 /// <remarks>
@@ -41,6 +42,8 @@ public static class ServingTarget
         "Darkraise.Imaging.Pixels",
         "Darkraise.Imaging.Resampling",
         "Darkraise.Imaging.Color",
+        "Darkraise.Imaging.Metadata",
+        "Darkraise.Imaging.Primitives",
         "Darkraise.IO",
     ];
 
@@ -78,12 +81,15 @@ public static class ServingTarget
             Expected
         );
 
-    // Spec section 3: what Serve lets out. CodecFaultException is a FileFormatException, and section 3 lists it; an
-    // ArgumentException is the request's, and this target's request is valid, so only one naming the request passes.
-    // Section 3's IOException comes from the source or a destination, which are all in memory here: one that escapes
-    // is a decoder's untyped EndOfStreamException, so it fails.
+    // Spec section 3: what Serve lets out, less CodecFaultException. Section 3 lists it, but Serving raises it only
+    // around an exception of no expected type from a codec it drives (a NullReferenceException or an
+    // IndexOutOfRangeException in a push session), so here it fails, as in the default oracle. An ArgumentException is
+    // the request's, and this target's request is valid, so only one naming the request passes. Section 3's
+    // IOException comes from the source or a destination, which are all in memory here: one that escapes is a
+    // decoder's untyped EndOfStreamException, so it fails.
     internal static bool Expected(Exception e) =>
-        e is FileFormatException or OperationCanceledException
+        (e is FileFormatException and not CodecFaultException)
+        || e is OperationCanceledException
         || (e.GetType() == typeof(ArgumentException) && ((ArgumentException)e).ParamName == "request");
 
     private static void Serve(IByteSource source, ServeRequest request, CancellationToken cancellationToken) =>
@@ -112,6 +118,7 @@ public static class ServingTarget
                     FormatId = "webp",
                     Size = new SizeI(64, 64),
                     Mode = ResizeMode.Fit,
+                    Metadata = MetadataScope.All,
                 },
                 new ServeOutput
                 {
