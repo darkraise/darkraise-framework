@@ -33,5 +33,4 @@ NWARN=$(printf '%s' "$WARNINGS" | grep -c . || true)
 [ -n "$WARN" ] && [ -n "$WARNINGS" ] && { echo "--- warnings ($NWARN)"; printf '%s\n' "$WARNINGS"; }
 if [ $RC -eq 124 ]; then echo "TIMED OUT after ${TIMEOUT}s"; fi
 echo "errors: $NERR  warnings: $NWARN  exit: $RC"
-build_server_shutdown
 [ $RC -eq 0 ] && [ "$NERR" -eq 0 ]

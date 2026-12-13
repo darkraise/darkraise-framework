@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Run the test suites the safe way: each suite's own executable (Microsoft Testing Platform), every test
-# process bounded by a timeout, failures printed once, skipped tests named, leftover test processes killed, the
-# build server shut down afterwards. Git Bash on Windows (developer machines, the Windows CI jobs) runs every suite;
+# process bounded by a timeout, failures printed once, skipped tests named, leftover test processes killed; the
+# build server stays up for the next run. Git Bash on Windows (developer machines, the Windows CI jobs) runs every suite;
 # Linux runs core.
 #
 #   tools/test.sh                                  core, then win32ui
@@ -279,7 +279,6 @@ cleanup() {
   kill_spawned_since "^($IMAGES)${EXE_SUFFIX//./\\.}\$" "$START"
   # Only after the leftover kill: a run that takes the lock earlier would have its fresh test host killed here.
   release_desktop_lock
-  build_server_shutdown
 }
 START=$(date +%s)
 trap cleanup EXIT
