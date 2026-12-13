@@ -69,7 +69,7 @@ jobs:
         run: tools/ci-tool-check.sh cc=gcc pkg-config pkg:libpng=libpng-dev pkg:zlib=zlib1g-dev cmake nasm
 
       - name: Tool tests
-        run: python3 -m unittest discover -s tools/tests -v
+        run: python3 tools/tool-tests.py
 
       - uses: ./.github/actions/setup-dotnet
 
