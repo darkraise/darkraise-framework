@@ -164,6 +164,7 @@ jobs:
       # Wall-clock gates (Category=Timing) are calibrated to a dev machine; the corpus tests read LFS and run in the
       # corpus job. A relative --results-directory resolves against the dll's directory, not the workspace.
       - name: Test (${{ matrix.shard }}/4)
+        timeout-minutes: 11
         env:
           DARKRAISE_CONFORMANCE_GATES: commit
           DARKRAISE_ENCODE_ARTIFACTS: ${{ runner.temp }}/encode-artifacts
@@ -174,13 +175,13 @@ jobs:
           dotnet tests/Darkraise.Tests/bin/Release/net10.0/Darkraise.Tests.dll \
             --no-ansi --filter-not-trait "Category=Timing" --filter-not-trait "Category=Corpus" \
             ${{ inputs.database && '--filter-not-trait "Category=Database"' || '' }} "${filters[@]}" \
-            --minimum-expected-tests ${{ matrix.core-minimum }} --timeout 3600s --report-trx --report-trx-filename core-${{ matrix.shard }}.trx \
+            --minimum-expected-tests ${{ matrix.core-minimum }} --timeout 600s --report-trx --report-trx-filename core-${{ matrix.shard }}.trx \
             --results-directory "$GITHUB_WORKSPACE/test-results/core" || rc=1
           if [ "${{ matrix.acceptance-minimum }}" != 0 ]; then
             dotnet tests/Darkraise.Acceptance.Tests/bin/Release/net10.0/Darkraise.Acceptance.Tests.dll \
               --no-ansi --filter-not-trait "Category=Timing" --filter-not-trait "Category=Corpus" \
               ${{ inputs.database && '--filter-not-trait "Category=Database"' || '' }} "${filters[@]}" \
-              --minimum-expected-tests ${{ matrix.acceptance-minimum }} --timeout 3600s --report-trx --report-trx-filename core-acceptance-${{ matrix.shard }}.trx \
+              --minimum-expected-tests ${{ matrix.acceptance-minimum }} --timeout 600s --report-trx --report-trx-filename core-acceptance-${{ matrix.shard }}.trx \
               --results-directory "$GITHUB_WORKSPACE/test-results/core" || rc=1
           fi
           exit $rc
@@ -253,7 +254,7 @@ jobs:
 
       - name: Publish the AOT test app
         id: aot
-        timeout-minutes: 12
+        timeout-minutes: 11
         run: |
           tools/ci-tool-check.sh clang pkg:zlib=zlib1g-dev
           dotnet publish tests/Darkraise.AotTests/Darkraise.AotTests.csproj -c Release -r linux-x64 -o "$RUNNER_TEMP/aot" -m:2
@@ -269,7 +270,7 @@ jobs:
       - name: Publish the AOT test app (x86-64-v3)
         id: aot-v3
         if: ${{ !cancelled() }}
-        timeout-minutes: 12
+        timeout-minutes: 11
         run: |
           tools/ci-tool-check.sh clang pkg:zlib=zlib1g-dev
           dotnet publish tests/Darkraise.AotTests/Darkraise.AotTests.csproj -c Release -r linux-x64 -p:IlcInstructionSet=x86-64-v3 -o "$RUNNER_TEMP/aot-v3" -m:2
@@ -367,7 +368,7 @@ jobs:
       - name: Publish the framework tests
         id: core-tests-aot
         if: ${{ !cancelled() && steps.core-tests.outcome == 'success' }}
-        timeout-minutes: 12
+        timeout-minutes: 11
         run: |
           tools/ci-tool-check.sh clang pkg:zlib=zlib1g-dev
           dotnet publish tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release -r linux-x64 -o "$RUNNER_TEMP/core-tests-aot" -m:2
@@ -485,13 +486,14 @@ jobs:
       # The ids are written out here on purpose: a server missing from the file the script wrote fails the run.
       - name: Data tests
         if: ${{ !cancelled() && steps.data-servers.outcome == 'success' }}
+        timeout-minutes: 11
         env:
           DARKRAISE_DATA_SERVERS: ${{ runner.temp }}/data-servers.json
           DARKRAISE_DATA_REQUIRE: postgres-14,postgres-18,mysql-8.4,mysql-9.7,sqlserver-2022,sqlserver-2025
         run: >-
           dotnet tests/Darkraise.Tests/bin/Release/net10.0/Darkraise.Tests.dll
           --no-ansi --filter-trait "Category=Database" --minimum-expected-tests 1394
-          --timeout 1500s --report-trx --results-directory "$GITHUB_WORKSPACE/test-results/data"
+          --timeout 600s --report-trx --results-directory "$GITHUB_WORKSPACE/test-results/data"
 
       - name: Stop database servers
         if: always()
@@ -756,7 +758,7 @@ jobs:
       # mysql client, so servers.py asks the MySQL server's own container.
       - name: Data sample (linux-x64)
         if: ${{ !cancelled() && steps.data-servers.outcome == 'success' && steps.data-sample.outcome == 'success' }}
-        timeout-minutes: 20
+        timeout-minutes: 11
         shell: bash
         run: |
           servers="$RUNNER_TEMP/data-servers.json"

@@ -208,7 +208,7 @@ class PoolWorkflowAcceptance(unittest.TestCase):
         """A14: the AOT job publishes the app for linux-x64 once every earlier step succeeded, after the .NET setup."""
         step = named(self.steps, "Publish the AOT test app")
         self.assertEqual("aot", step.get("id"))
-        self.assertEqual(12, step.get("timeout-minutes"))
+        self.assertEqual(11, step.get("timeout-minutes"))
         self.assertNotIn("continue-on-error", step)
         self.assertNotIn("if", step)
         run = step["run"]

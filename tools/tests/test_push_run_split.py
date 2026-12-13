@@ -147,6 +147,19 @@ class PushRunSplitTests(unittest.TestCase):
                 self.assertIn(f"--minimum-expected-tests ${{{{ matrix.{key} }}}}", run.group(0))
         self.assertRegex(text, r'if \[ "\$\{\{ matrix\.acceptance-minimum \}\}" != 0 \]')
 
+    def test_inner_bounds_fire_before_the_job_bound(self):
+        # A hang should end in the test host's or the step's own timeout report, not in a job cancel.
+        for job, body in linux_jobs().items():
+            text = "\n".join(body)
+            bound = re.search(r"(?m)^    timeout-minutes: (\d+)$", text)
+            if bound is None or int(bound.group(1)) != 12:
+                continue
+            with self.subTest(job=job):
+                for minutes in re.findall(r"(?m)^        timeout-minutes: (\d+)$", text):
+                    self.assertLess(int(minutes), 12)
+                for seconds in re.findall(r"--timeout (\d+)s\b", text):
+                    self.assertLess(int(seconds), 12 * 60)
+
     def test_ci_runs_on_auto_branches(self):
         push = top_level_block(read("ci.yml"), "on")
         text = "\n".join(push)
