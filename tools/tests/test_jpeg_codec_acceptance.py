@@ -86,7 +86,7 @@ class JpegCodecAcceptance(unittest.TestCase):
             "dotnet", "build", "src/Darkraise/Darkraise.csproj", "-c", "Debug", "--no-incremental", "-m:2",
             "-nologo", "-clp:Summary", "-p:TreatWarningsAsErrors=true", "--disable-build-servers",
         ]
-        if shutil.which("systemd-run"):
+        if shutil.which("systemd-run") and os.environ.get("CI") != "true" and not os.environ.get("DARKRAISE_TEST_CAPPED"):
             command = ["systemd-run", "--scope", "-q", "-p", "MemoryMax=6G", "-p", "CPUQuota=800%", "--", "timeout", "900", *command]
         result = run(command, timeout=1000)
         output = result.stdout + result.stderr
