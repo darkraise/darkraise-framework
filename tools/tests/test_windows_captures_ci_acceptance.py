@@ -280,9 +280,9 @@ class WorkflowShapeTests(WorkflowFixture):
             for args in ("", "--size 1x1"):
                 with self.subTest(captures=captures, args=args):
                     self.assertFalse(self.condition("captures", "push", captures=captures, captures_args=args))
-        self.assertFalse(self.condition("captures", "pull_request", captures="Card"))
         triggers = self.wf.get("on") or self.wf.get(True)
         self.assertIn("push", triggers)
+        self.assertNotIn("pull_request", triggers)
 
     def test_a2_a_dispatch_with_empty_captures_skips_the_job(self):
         for extra in ({}, {"windows": True}, {"macos": True}, {"aot": True}, {"captures_args": "--size 1x1"},
