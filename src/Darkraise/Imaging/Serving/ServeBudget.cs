@@ -1,4 +1,5 @@
 using Darkraise.Imaging.Codecs;
+using Darkraise.Imaging.Codecs.Gif;
 using Darkraise.Imaging.Codecs.Png;
 using Darkraise.Imaging.Color;
 using Darkraise.Imaging.Pixels;
@@ -136,10 +137,17 @@ internal static class ServeBudget
             int framesKept = output.Animated ? Math.Min(info.FrameCount ?? request.MaxOutputFrames, request.MaxOutputFrames) : 1;
 
             // Target buffers are allocated exactly; the conversion copies are pooled. Their size alone past the remaining
-            // budget refuses before any other term is computed.
-            long targets = pixels * working * framesHeld;
+            // budget refuses before any other term is computed, and the refusal names them. A buffered animated output keeps each frame in the
+            // encode format, which can be wider than the working one.
+            bool buffered = output.Animated && !AnimatedOutput.Pushes(output.Encoder, serveOutput.Encoder);
+            int heldWidth = buffered ? Math.Max(working, WidestEncodeFormat(output.Encoder)) : working;
+            long targets = pixels * heldWidth * framesHeld;
             if (targets > remaining)
-                return (long.MaxValue, 0);
+                return (targets, 0);
+            // A global-palette GIF encoder copies every frame into a pooled uint array, plus one for the previous frame;
+            // the encoder row was measured in local mode, which holds neither.
+            long globalCopies =
+                buffered && output.Encoder is GifCodec ? (framesKept + 1) * RentedLength.Of(pixels) * sizeof(uint) : 0;
             long conversion = RentedLength.Of(pixels * WidestEncodeFormat(output.Encoder));
             long flattened = decoded.AlphaMode != AlphaMode.None ? RentedLength.Of(pixels * working) : 0;
 
@@ -168,15 +176,40 @@ internal static class ServeBudget
             long profile = serveOutput.Profile is { } target ? target.ToIcc().Length : 0;
             long kept = serveOutput.Metadata == Metadata.MetadataScope.None ? 0 : metadataBlocks;
             long cap =
-                (long)Math.Ceiling(cost.EncodedBytesPerPixel * pixels * framesKept) + EncodedOverheadBytes + kept + profile;
+                (long)Math.Ceiling(EncodedBytesPerPixel(output.Encoder, cost, decoded) * pixels * framesKept)
+                + FilterBytes(output.Encoder, output.TargetSize.Height, framesKept)
+                + EncodedOverheadBytes
+                + kept
+                + profile;
             // The stream allocates whole chunks, so its last one may run past the cap.
             long capped =
                 (cap + CappedBufferStream.ChunkBytes - 1) / CappedBufferStream.ChunkBytes * CappedBufferStream.ChunkBytes;
 
-            long bytes = targets + conversion + flattened + resampler + colour + encoderWorking + capped + kept + profile;
+            long bytes =
+                targets + globalCopies + conversion + flattened + resampler + colour + encoderWorking + capped + kept + profile;
             return (bytes, cap);
         }
     }
+
+    // The PNG row was measured on 8-bit RGBA noise and is that raw size times 17/16; a deeper encode format scales it,
+    // since the sample depth is not an option the table is keyed by.
+    private static double EncodedBytesPerPixel(IImageCodec codec, EncoderCost cost, PixelFormat decoded)
+    {
+        if (codec is not PngCodec)
+            return cost.EncodedBytesPerPixel;
+        int widest = 0;
+        foreach (PixelFormat format in codec.EncodeFormats)
+        {
+            if (format.SampleType == decoded.SampleType)
+                widest = Math.Max(widest, format.BytesPerPixel(0));
+        }
+        if (widest == 0)
+            widest = WidestEncodeFormat(codec);
+        return Math.Max(cost.EncodedBytesPerPixel, widest * 17 / 16.0);
+    }
+
+    // PNG's filter-type byte at the start of every row of every frame.
+    private static long FilterBytes(IImageCodec codec, int height, int frames) => codec is PngCodec ? (long)height * frames : 0;
 
     private static int WidestEncodeFormat(IImageCodec codec)
     {
