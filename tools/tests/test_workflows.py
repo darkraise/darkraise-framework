@@ -397,6 +397,12 @@ class WorkflowTests(unittest.TestCase):
                 texts = ["\n".join(step) for step in job_steps]
                 checkout = next(text for text in texts if "actions/checkout" in text)
                 self.assertNotRegex(checkout, r"lfs:\s*true")
+                if job == "data-agree":
+                    # It only compares the two data jobs' downloaded result folders: no LFS, no .NET, no build.
+                    text = "\n".join(texts)
+                    for absent in ("git lfs", "setup-dotnet", "dotnet "):
+                        self.assertNotIn(absent, text)
+                    continue
                 lfs = next(text for text in texts if "git lfs pull" in text)
                 for fragment in (
                     "tools/ci-tool-check.sh git-lfs",
@@ -1016,7 +1022,7 @@ class DatabaseServersTests(unittest.TestCase):
         self.assertIn("      database: true", jobs(read("publish.yml"))["portable"])
 
         starting = {job: body for job, body in jobs(portable).items() if "      - name: Start database servers" in body}
-        self.assertEqual(sorted(starting), ["data-db", "data-selection"])
+        self.assertEqual(sorted(starting), ["data-aot", "data-jit", "data-selection"])
         for job, body in starting.items():
             with self.subTest(job=job):
                 self.assertEqual(job_value(body, "if"), self.JOB_IF)
@@ -1032,6 +1038,9 @@ class DatabaseServersTests(unittest.TestCase):
                 builds = [at for name, (at, _) in linux.items() if name == "Build" or name.startswith("Publish ")]
                 self.assertTrue(builds, sorted(linux))
                 self.assertGreater(start_at, max(builds))
+                own_build = {"data-jit": "Build", "data-aot": "Publish the data test app"}.get(job)
+                if own_build is not None:
+                    self.assertGreater(start_at, linux[own_build][0])
 
                 stop_at, stop = linux["Stop database servers"]
                 self.assertIn(f"        if: {self.STOP_IF}", stop)
@@ -1069,7 +1078,8 @@ class DatabaseServersTests(unittest.TestCase):
             services = json.load(f)["services"]
         self.assertEqual(sorted(required[0].split(",")), sorted(services))
 
-        holders = (data_lines, linux["Data tests (NativeAOT)"][1], *windows_server_steps())
+        native = self.named_steps(job_with_step("Data tests (NativeAOT)"))["Data tests (NativeAOT)"][1]
+        holders = (data_lines, native, *windows_server_steps())
         for name in ("portable-tests.yml", "ci.yml"):
             for body in jobs(read(name)).values():
                 for step in steps(body):
@@ -1084,7 +1094,6 @@ class DatabaseServersTests(unittest.TestCase):
 class LinuxDataTests(unittest.TestCase):
     def test_sqlserver_steps(self):
         selection = DatabaseServersTests.named_steps(job_with_step("Publish the data test app with SQL Server only"))
-        data = DatabaseServersTests.named_steps(job_with_step("Data tests"))
         publish_at, publish = selection["Publish the data test app with SQL Server only"]
         self.assertIn("-p:DataDrivers=sqlserver", step_script(publish))
         self.assertLess(publish_at, selection["Start database servers"][0])
@@ -1098,10 +1107,10 @@ class LinuxDataTests(unittest.TestCase):
         # servers.py up starts every Compose service, so sqlserver-2025 starts with the others.
         with open(os.path.join(ROOT, "tools", "data", "compose.yml"), encoding="utf-8") as f:
             self.assertIn("sqlserver-2025", json.load(f)["services"])
-        up = step_script(data["Start database servers"][1])
-        self.assertIn('python3 tools/data/servers.py up --out "$RUNNER_TEMP/data-servers.json"', up.splitlines())
-
         for name in ("Data tests", "Data tests (NativeAOT)"):
+            data = DatabaseServersTests.named_steps(job_with_step(name))
+            up = step_script(data["Start database servers"][1])
+            self.assertIn('python3 tools/data/servers.py up --out "$RUNNER_TEMP/data-servers.json"', up.splitlines(), name)
             self.assertIn(f"          DARKRAISE_DATA_REQUIRE: {LINUX_DATA_REQUIRE}", data[name][1], name)
             self.assertRegex("\n".join(data[name][1]), rf"--minimum-expected-tests {LINUX_DATA_TESTS}(\s|$)", name)
 
@@ -1169,14 +1178,18 @@ class DataAotStepsTests(unittest.TestCase):
         return [line for line in step if "DARKRAISE_DATA_" in line]
 
     def test_linux_publishes_before_the_servers_start(self):
-        for name, after in (("Publish the data test app", "Build"), ("Publish the data test app for the map", None)):
+        for name, after in (
+            ("Publish the data test app", "./.github/actions/setup-dotnet"),
+            ("Publish the data test app for the map", None),
+        ):
             with self.subTest(step=name):
                 linux = self.linux(name)
                 at, step = linux[name]
                 self.assertIn("        id: data-aot", step)
                 self.assertFalse([line for line in step if line.startswith("        if:")], step)
                 if after is not None:
-                    self.assertGreater(at, linux[after][0])
+                    order = [re.sub(r"^\s*- (name|uses): ", "", other[0]).strip() for other in steps(job_with_step(name))]
+                    self.assertEqual(order[order.index(name) - 1], after)
                 self.assertLess(at, linux["Start database servers"][0])
                 self.assertEqual(
                     step_script(step).splitlines()[:2],
@@ -1237,17 +1250,18 @@ class DataAotStepsTests(unittest.TestCase):
                     for up in ups:
                         found += 1
                         self.assertIn("tools/ci-tool-check.sh openssl", lines[:up], f"{name}: {step[0]}")
-        self.assertEqual(3, found)
+        self.assertEqual(4, found)
 
     def test_linux_runs_the_app_against_the_same_servers(self):
         linux = self.linux()
         self.assertIn("Data tests (NativeAOT)", linux)
         at, step = linux["Data tests (NativeAOT)"]
         text = "\n".join(step)
-        self.assertGreater(at, linux["Data tests"][0])
+        self.assertGreater(at, linux["Start database servers"][0])
         self.assertLess(at, linux["Stop database servers"][0])
         self.assertIn(f"        if: {self.AOT_IF}", step)
-        self.assertIn("        timeout-minutes: 25", step)
+        self.assertIn("        timeout-minutes: 11", step)
+        self.assertLess(11, int(job_value(job_with_step("Data tests (NativeAOT)"), "timeout-minutes")))
         self.assertRegex(text, rf"--minimum-expected-tests {LINUX_DATA_TESTS}(\s|$)")
         self.assertIn('--results "$GITHUB_WORKSPACE/test-results/data-aot/data-aot.trx"', text)
         for body in jobs(read("portable-tests.yml")).values():
@@ -1255,7 +1269,7 @@ class DataAotStepsTests(unittest.TestCase):
                 if other != step:
                     self.assertNotRegex("\n".join(other), r"test-results/data-aot/[\w.]")
 
-        data = linux["Data tests"][1]
+        data = self.linux("Data tests")["Data tests"][1]
         self.assertEqual(self.data_variable_lines(data), self.data_variable_lines(step))
         required = [m.group(1) for line in step if (m := re.match(r"^          DARKRAISE_DATA_REQUIRE: (\S+)$", line))]
         with open(os.path.join(ROOT, "tools", "data", "compose.yml"), encoding="utf-8") as f:
@@ -1271,14 +1285,33 @@ class DataAotStepsTests(unittest.TestCase):
 
     def test_the_runs_are_compared_and_the_summary_follows_the_publish_step(self):
         linux = self.linux()
-        self.assertIn("Data runs agree", linux)
-        at, step = linux["Data runs agree"]
-        self.assertEqual(at, linux["Data tests (NativeAOT)"][0] + 1)
-        self.assertIn(f"        if: {self.AOT_IF}", step)
+        portable = jobs(read("portable-tests.yml"))
+        agree_body = job_with_step("Data runs agree")
+        self.assertEqual(agree_body, portable["data-agree"])
+        self.assertEqual(job_value(agree_body, "needs"), "[data-jit, data-aot]")
+        self.assertEqual(job_value(agree_body, "if"), "${{ inputs.database && !cancelled() }}")
+        agree = DatabaseServersTests.named_steps(agree_body)
+        at, step = agree["Data runs agree"]
+        self.assertEqual(at, agree["Download data-aot-results"][0] + 1)
+        self.assertIn(
+            "        if: ${{ steps.jit-results.outcome == 'success' && steps.aot-results.outcome == 'success' }}", step
+        )
         self.assertIn(
             "        run: python3 tools/ci-summary.py --same-counts data=test-results/data data-aot=test-results/data-aot",
             step,
         )
+        for producer, suite, step_id in (("data-jit", "data", "jit-results"), ("data-aot", "data-aot", "aot-results")):
+            with self.subTest(suite=suite):
+                upload = DatabaseServersTests.named_steps(portable[producer])[f"Upload {suite}-results"][1]
+                self.assertIn("        if: always()", upload)
+                self.assertIn("        uses: actions/upload-artifact@v4", upload)
+                self.assertIn(f"          name: {suite}-results", upload)
+                self.assertIn(f"          path: test-results/{suite}", upload)
+                download = agree[f"Download {suite}-results"][1]
+                self.assertIn(f"        id: {step_id}", download)
+                self.assertIn("        uses: actions/download-artifact@v4", download)
+                self.assertIn(f"          name: {suite}-results", download)
+                self.assertIn(f"          path: test-results/{suite}", download)
         summary = [line.strip() for line in linux["Summary"][1]]
         self.assertIn(
             'if [ "${{ steps.data-aot.outcome }}" = "success" ]; then suites+=(--suite data-aot=test-results/data-aot); fi',

@@ -729,7 +729,7 @@ def job_steps(job):
     return ["\n".join(step) for step in steps]
 
 
-def step_named(name, job="data-db"):
+def step_named(name, job="data-jit"):
     (step,) = [step for step in job_steps(job) if re.search(rf"^      - name: {re.escape(name)}$", step, re.M)]
     return step
 
@@ -769,18 +769,19 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn("inputs.database", step)
 
     def test_A10_the_start_step_follows_the_test_and_corpus_steps_under_its_condition(self):
-        names = [re.search(r"^      - (?:name: )?(.+)$", step, re.M).group(1) for step in job_steps("data-db")]
-        start = step_named("Start database servers")
+        for job, build in (("data-jit", "Build"), ("data-aot", "Publish the data test app")):
+            with self.subTest(job=job):
+                names = [re.search(r"^      - (?:name: )?(.+)$", step, re.M).group(1) for step in job_steps(job)]
+                start = step_named("Start database servers", job)
 
-        self.assertGreater(names.index("Start database servers"), names.index("Build"))
-        self.assertGreater(names.index("Start database servers"), names.index("Publish the data test app"))
-        self.assertEqual("${{ inputs.database }}", job_if("data-db"))
-        self.assertEqual("${{ !cancelled() }}", step_if(start))
-        self.assertRegex(start, re.compile(r"^        id: \S+$", re.M))
-        self.assertIn("tools/data/servers.py up", start)
-        text = "\n".join(job_lines("data-db"))
-        ids = set(re.findall(r"^        id: (\S+)$", text, re.M))
-        self.assertLessEqual(set(re.findall(r"steps\.([\w-]+)\.outcome", text)), ids)
+                self.assertGreater(names.index("Start database servers"), names.index(build))
+                self.assertEqual("${{ inputs.database }}", job_if(job))
+                self.assertEqual("${{ !cancelled() }}", step_if(start))
+                self.assertRegex(start, re.compile(r"^        id: \S+$", re.M))
+                self.assertIn("tools/data/servers.py up", start)
+                text = "\n".join(job_lines(job))
+                ids = set(re.findall(r"^        id: (\S+)$", text, re.M))
+                self.assertLessEqual(set(re.findall(r"steps\.([\w-]+)\.outcome", text)), ids)
 
     def test_A10_the_data_tests_step_runs_the_database_category_and_only_the_two_data_steps_set_the_variables(self):
         start = step_named("Start database servers")
@@ -795,9 +796,9 @@ class WorkflowTests(unittest.TestCase):
         data_directory = re.search(r"--results-directory \"\$GITHUB_WORKSPACE/(test-results/[a-z]+)\"", data).group(1)
         for other in (step_named("Test (${{ matrix.shard }}/4)", "test"), step_named("Corpus tests", "corpus")):
             self.assertNotIn(data_directory + '"', other)
-        native = step_named("Data tests (NativeAOT)")
+        native = step_named("Data tests (NativeAOT)", "data-aot")
         for name in ("DARKRAISE_DATA_SERVERS", "DARKRAISE_DATA_REQUIRE"):
-            holders = [step for step in job_steps("data-db") if name in step]
+            holders = [step for job in ("data-jit", "data-aot") for step in job_steps(job) if name in step]
             self.assertEqual([data, native], holders, name)
         text = "\n".join(read_lines("portable-tests.yml"))
         self.assertEqual(2, len(re.findall(r"^\s+DARKRAISE_DATA_REQUIRE:", text, re.M)))
@@ -812,13 +813,15 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(len(SERVICES), len(required.split(",")))
 
     def test_A10_the_stop_step_always_runs_for_the_database_input_and_the_summary_adds_data(self):
-        stop = step_named("Stop database servers")
-        summary = step_named("Summary")
+        for job in ("data-jit", "data-aot"):
+            with self.subTest(job=job):
+                stop = step_named("Stop database servers", job)
 
-        self.assertEqual("${{ inputs.database }}", job_if("data-db"))
-        self.assertEqual("always()", step_if(stop))
-        self.assertIn("tools/data/servers.py down", stop)
-        self.assertRegex(summary, r"--suite data=")
+                self.assertEqual("${{ inputs.database }}", job_if(job))
+                self.assertEqual("always()", step_if(stop))
+                self.assertIn("tools/data/servers.py down", stop)
+        self.assertEqual("${{ inputs.database && !cancelled() }}", job_if("data-agree"))
+        self.assertRegex(step_named("Summary"), r"--suite data=")
 
 
 if __name__ == "__main__":
