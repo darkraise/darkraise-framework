@@ -440,7 +440,10 @@ def main(argv):
             print(f"apngdis={apngdis}")
             return 0
         if args.verify and values:
-            problems = verify_values(args.format, args.verify[1], args.verify[0], spec.get("test_written", ()))
+            test_written = spec.get("test_written", ())
+            for prefix in test_written:
+                print(f"not compared: {prefix} (written by the corpus's tests, which check it)")
+            problems = verify_values(args.format, args.verify[1], args.verify[0], test_written)
             for line in problems:
                 print(line)
             return 1 if problems else 0

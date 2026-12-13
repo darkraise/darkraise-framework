@@ -14,7 +14,7 @@ ICC profiles of conformance/icc it embeds.
 The sources are built from libjpeg-turbo's testorig.ppm photograph (pinned as in conformance/png-encode) and fixed
 patterns, encoded by Pillow. Pillow's encoders (libjpeg-turbo, libwebp, zlib) decide the bytes, so a regeneration
 matches the committed corpus byte for byte only with the versions source.json records; a different version is reported
-as a notice and the corpus is still written.
+as a notice, the corpus is still written, and its source.json records the versions found, so --verify names it.
 
 Orientation sources hold an upright image with four solid corner blocks of known colours, stored transformed by the
 inverse of their EXIF orientation; Pillow's own exif_transpose must give the corners back, or the run stops.
@@ -155,7 +155,8 @@ def generate(out):
         "photo": PHOTO,
         "profiles": {key: {"file": profile_path(name, relative=True), "sha256": hashlib.sha256(profiles[key]).hexdigest()}
                      for key, name in PROFILES.items()},
-        "encoders": PINNED,
+        # The versions found, so a regeneration under other encoders differs in source.json and names its cause.
+        "encoders": found,
         "sources": sources,
     })
     os.replace(stage, out)

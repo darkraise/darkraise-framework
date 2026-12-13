@@ -326,6 +326,8 @@ def main(argv):
         f.write(render(data))
     if shutil.which("csharpier"):
         subprocess.run(["csharpier", "format", args.out], check=True, capture_output=True, timeout=300)
+    else:
+        print(f"av1_cdf_tables: csharpier is not on PATH; {args.out} is unformatted", file=sys.stderr)
     print(args.out)
     print(digest(data))
     return 0
