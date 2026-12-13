@@ -43,7 +43,7 @@ internal sealed class ModeInfoWriter
     // partition_context_lookup's rule for blocks of at most 64x64: 32 less the side in 4x4 units.
     private const int PartitionContextBase = 32;
 
-    private readonly RangeEncoder _writer;
+    private RangeEncoder _writer;
     private readonly FrameContext _fc;
     private readonly int _miRows;
     private readonly int _miCols;
@@ -59,6 +59,11 @@ internal sealed class ModeInfoWriter
     private readonly byte[] _aboveTxfm;
     private readonly byte[] _leftTxfm = new byte[SuperblockMi];
     private bool _cdefTransmitted;
+
+    // The first row and column of the tile being coded, in 4x4 units: a neighbour above or left of them is unavailable
+    // (set_mi_row_col's up_available and left_available).
+    private int _tileRow;
+    private int _tileCol;
 
     // One 4x4 unit of the mode info grid: the fields of the block covering it that its neighbours read.
     private struct Cell
@@ -100,6 +105,21 @@ internal sealed class ModeInfoWriter
 
     // skip_txfm of the block covering the 4x4 unit at (r, c).
     internal bool IsSkip(int r, int c) => _grid[r * _miCols + c].Skip;
+
+    // av1_tile_init and av1_zero_above_context: the tile's symbols go to writer, and its above contexts start empty.
+    internal void StartTile(RangeEncoder writer, int miRow, int miCol)
+    {
+        _writer = writer;
+        _tileRow = miRow;
+        _tileCol = miCol;
+        Array.Clear(_abovePartition);
+        _aboveTxfm.AsSpan().Fill(LargestTxSide);
+    }
+
+    // Whether the 4x4 row above r and the column left of c lie in the tile.
+    internal bool Up(int r) => r > _tileRow;
+
+    internal bool Left(int c) => c > _tileCol;
 
     // av1_zero_left_context, at the start of each superblock row.
     internal void StartSuperblockRow()
@@ -187,12 +207,14 @@ internal sealed class ModeInfoWriter
     // WriteBlock would code there.
     internal (PredictionMode Above, PredictionMode Left, int SkipContext) Neighbours(int r, int c)
     {
-        Cell above = r > 0 ? _grid[(r - 1) * _miCols + c] : default;
-        Cell left = c > 0 ? _grid[r * _miCols + c - 1] : default;
+        bool up = Up(r);
+        bool left = Left(c);
+        Cell above = up ? _grid[(r - 1) * _miCols + c] : default;
+        Cell leftCell = left ? _grid[r * _miCols + c - 1] : default;
         return (
-            r > 0 ? above.Mode : PredictionMode.Dc,
-            c > 0 ? left.Mode : PredictionMode.Dc,
-            (r > 0 && above.Skip ? 1 : 0) + (c > 0 && left.Skip ? 1 : 0)
+            up ? above.Mode : PredictionMode.Dc,
+            left ? leftCell.Mode : PredictionMode.Dc,
+            (up && above.Skip ? 1 : 0) + (left && leftCell.Skip ? 1 : 0)
         );
     }
 
@@ -232,14 +254,14 @@ internal sealed class ModeInfoWriter
     internal int TxSizeContext(int r, int c, BlockSize size)
     {
         TxSize largest = MaxTxSize(size);
-        int aboveTx = r > 0 && _aboveTxfm[c] >= TxSizes.Width(largest) ? 1 : 0;
-        int leftTx = c > 0 && _leftTxfm[r & (SuperblockMi - 1)] >= TxSizes.Height(largest) ? 1 : 0;
+        int aboveTx = Up(r) && _aboveTxfm[c] >= TxSizes.Width(largest) ? 1 : 0;
+        int leftTx = Left(c) && _leftTxfm[r & (SuperblockMi - 1)] >= TxSizes.Height(largest) ? 1 : 0;
         return aboveTx + leftTx;
     }
 
     // The sizes of the blocks above and left of (r, c), null where there is none.
     internal (BlockSize? Above, BlockSize? Left) NeighbourSizes(int r, int c) =>
-        (r > 0 ? _grid[(r - 1) * _miCols + c].Size : null, c > 0 ? _grid[r * _miCols + c - 1].Size : null);
+        (Up(r) ? _grid[(r - 1) * _miCols + c].Size : null, Left(c) ? _grid[r * _miCols + c - 1].Size : null);
 
     // What WriteBlock records for the block's neighbours (the mode info grid and the transform size contexts),
     // without coding it: a dry run's encode_superblock.
@@ -263,8 +285,8 @@ internal sealed class ModeInfoWriter
     internal void WriteBlock(int r, int c, in BlockModeInfo mi)
     {
         BlockSize size = mi.Size;
-        bool up = r > 0;
-        bool left = c > 0;
+        bool up = Up(r);
+        bool left = Left(c);
         Cell above = up ? _grid[(r - 1) * _miCols + c] : default;
         Cell leftCell = left ? _grid[r * _miCols + c - 1] : default;
         int txContext = TxSizeContext(r, c, size);
@@ -312,13 +334,13 @@ internal sealed class ModeInfoWriter
     {
         if (plane == 0)
         {
-            bool aboveSmooth = r > 0 && IsSmooth(_grid[(r - 1) * _miCols + c].Mode);
-            bool leftSmooth = c > 0 && IsSmooth(_grid[r * _miCols + c - 1].Mode);
+            bool aboveSmooth = Up(r) && IsSmooth(_grid[(r - 1) * _miCols + c].Mode);
+            bool leftSmooth = Left(c) && IsSmooth(_grid[r * _miCols + c - 1].Mode);
             return aboveSmooth || leftSmooth ? 1 : 0;
         }
 
-        bool upAvailable = _subY == 1 && BlockSizes.MiHeight(size) < 2 ? r - 1 > 0 : r > 0;
-        bool leftAvailable = _subX == 1 && BlockSizes.MiWidth(size) < 2 ? c - 1 > 0 : c > 0;
+        bool upAvailable = _subY == 1 && BlockSizes.MiHeight(size) < 2 ? Up(r - 1) : Up(r);
+        bool leftAvailable = _subX == 1 && BlockSizes.MiWidth(size) < 2 ? Left(c - 1) : Left(c);
         int baseRow = r - (r & _subY);
         int baseCol = c - (c & _subX);
         bool chromaAbove = upAvailable && IsSmooth(_grid[(baseRow - 1) * _miCols + baseCol + _subX].UvMode);

@@ -21,7 +21,8 @@ internal readonly record struct IntraEdges(
 );
 
 // The MACROBLOCKD state av1_predict_intra_block reads for one plane of one block: the block's (luma) size, partition
-// and position in 4x4 units, the tile's extent (the frame's, as every frame is one tile), the plane's subsampling,
+// and position in 4x4 units, the frame's extent and the tile's end (the frame's where TileMiRowEnd and TileMiColEnd are
+// left 0), the plane's subsampling,
 // whether the rows above and the columns left of the block are available for that plane (up_available or
 // chroma_up_available), the plane block's pd->width and pd->height, enable_intra_edge_filter and the edge filter type.
 internal readonly struct IntraBlock
@@ -33,6 +34,21 @@ internal readonly struct IntraBlock
     internal int MiCol { get; init; }
     internal int MiRows { get; init; }
     internal int MiCols { get; init; }
+
+    private readonly int _tileMiRowEnd;
+    private readonly int _tileMiColEnd;
+
+    internal int TileMiRowEnd
+    {
+        get => _tileMiRowEnd == 0 ? MiRows : _tileMiRowEnd;
+        init => _tileMiRowEnd = value;
+    }
+
+    internal int TileMiColEnd
+    {
+        get => _tileMiColEnd == 0 ? MiCols : _tileMiColEnd;
+        init => _tileMiColEnd = value;
+    }
     internal int SubX { get; init; }
     internal int SubY { get; init; }
     internal bool HaveTop { get; init; }
@@ -113,8 +129,8 @@ internal static class IntraEdge
 
         int txw = txwpx >> 2;
         int txh = txhpx >> 2;
-        bool rightAvailable = block.MiCol + ((colOff + txw) << ssX) < block.MiCols;
-        bool bottomAvailable = yd > 0 && block.MiRow + ((rowOff + txh) << ssY) < block.MiRows;
+        bool rightAvailable = block.MiCol + ((colOff + txw) << ssX) < block.TileMiColEnd;
+        bool bottomAvailable = yd > 0 && block.MiRow + ((rowOff + txh) << ssY) < block.TileMiRowEnd;
         BlockSize bsize = ssX != 0 || ssY != 0 ? ScaleChromaSize(block.Size, ssX, ssY) : block.Size;
         bool needTopRight = Needs(mode, NeedAboveRight);
         bool needBottomLeft = Needs(mode, NeedBottomLeft);
