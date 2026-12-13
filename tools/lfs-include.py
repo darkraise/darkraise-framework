@@ -13,6 +13,13 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PREFIX = "tests/assets/verification/"
 
 
+def lfs_globs(register, gates):
+    """The path globs, relative to tests/assets/verification, of the register's LFS assets in the given gates."""
+    with open(register, encoding="utf-8") as f:
+        assets = json.load(f)["assets"]
+    return [a["pathGlob"] for a in assets if a["gate"] in gates and a["storage"] == "lfs"]
+
+
 def main(argv):
     parser = argparse.ArgumentParser(prog="lfs-include.py")
     parser.add_argument("--register", default=os.path.join(ROOT, PREFIX, "register.json"))
@@ -22,6 +29,9 @@ def main(argv):
     selection.add_argument("--asset", action="append")
     args = parser.parse_args(argv)
 
+    if args.gate:
+        print(",".join(PREFIX + glob for glob in lfs_globs(args.register, args.gate)))
+        return 0
     with open(args.register, encoding="utf-8") as f:
         assets = json.load(f)["assets"]
     if args.asset:
@@ -32,7 +42,7 @@ def main(argv):
                 return 2
         chosen = [a for a in assets if a["id"] in args.asset]
     else:
-        chosen = [a for a in assets if args.all or a["gate"] in args.gate]
+        chosen = assets
     globs = [PREFIX + a["pathGlob"] for a in chosen if a["storage"] == "lfs"]
     print(",".join(globs))
     return 0

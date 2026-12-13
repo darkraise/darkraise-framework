@@ -41,7 +41,28 @@ public sealed class VerificationAssets
     public static string Path(string relativePath)
     {
         ArgumentNullException.ThrowIfNull(relativePath);
-        return System.IO.Path.Combine(LocateRoot(), relativePath);
+        string full = System.IO.Path.Combine(LocateRoot(), relativePath);
+        if (File.Exists(full) && IsLfsPointer(full))
+        {
+            string asset = "tests/assets/verification/" + relativePath.Replace('\\', '/');
+            throw new MissingAssetException($"asset not fetched: {asset} — run git lfs pull --include {asset}");
+        }
+        return full;
+    }
+
+    private static ReadOnlySpan<byte> LfsPointerLine => "version https://git-lfs.github.com/spec/v1"u8;
+
+    private static bool IsLfsPointer(string path)
+    {
+        Span<byte> head = stackalloc byte[64];
+        int read;
+        using (var stream = File.OpenRead(path))
+            read = stream.ReadAtLeast(head, head.Length, throwOnEndOfStream: false);
+        ReadOnlySpan<byte> first = head[..read];
+        int newline = first.IndexOf((byte)'\n');
+        if (newline >= 0)
+            first = first[..newline];
+        return first.TrimEnd((byte)'\r').SequenceEqual(LfsPointerLine);
     }
 
     public static VerificationAssets Locate()
