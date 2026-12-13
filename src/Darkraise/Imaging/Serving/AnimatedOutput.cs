@@ -39,7 +39,7 @@ internal sealed class AnimatedOutput : IDisposable
         (_kept, Warnings) = OutputEncoder.Metadata(sourceBlocks, output.Metadata, chain.Plan.Encoder);
         _options = OutputEncoder.Options(output, _kept, output.LoopCount ?? sourceLoopCount);
         _pushes = Pushes(chain.Plan.Encoder, _options);
-        Stream = new CappedBufferStream(encodedCap, $"Output {chain.Plan.Index}");
+        Stream = new CappedBufferStream(encodedCap, $"{chain.Plan.Index}");
     }
 
     public OutputChain Chain => _chain;

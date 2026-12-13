@@ -88,7 +88,7 @@ internal sealed partial class Av1FrameEncoder
     private TxType[]? _blockTxTypes;
     private bool _dryRun;
 
-    // Test hooks: told the index of each superblock before it is coded (Cancels_per_superblock), and each block's
+    // Test hooks: told the index of each superblock before it is coded, and each block's
     // position in 4x4 units and mode info as it is written.
     [ThreadStatic]
     internal static Action<int>? SuperblockHook;

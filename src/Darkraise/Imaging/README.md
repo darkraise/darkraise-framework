@@ -639,7 +639,8 @@ a JPEG decodes at the smallest 1/2, 1/4 or 1/8 scale that still holds every outp
 resampling, colour and metadata modules and uses no document model; nothing else in the engine references it.
 
 - **Outputs** (`ServeOutput`): a destination, a format the registry encodes, a size and a mode: `Fit` inside the box,
-  `Cover` (a centred crop of the box's aspect ratio, then the box) or `Exact`; none upscales unless `AllowUpscale`.
+  `Cover` (a centred crop of the box's aspect ratio, then the box) or `Exact`; `Fit` and `Cover` do not upscale unless
+  `AllowUpscale`, and `Exact` always reaches its size.
   `Filter` (default `Lanczos3`) and `LinearLight` go to the resampler. `Profile` converts to that RGB profile and
   embeds it; null converts to sRGB and embeds none. `Metadata` (default `MetadataScope.None`) keeps source blocks
   through `MetadataFilter`, with orientation 1 written into the blocks that carry it. `Encoder` and `LoopCount` go to

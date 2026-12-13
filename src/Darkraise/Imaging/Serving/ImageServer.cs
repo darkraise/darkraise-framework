@@ -66,7 +66,7 @@ public static class ImageServer
                     continue;
                 }
 
-                var stream = new CappedBufferStream(decoded.Reservation.EncodedCap(index), $"Output {index}");
+                var stream = new CappedBufferStream(decoded.Reservation.EncodedCap(index), $"{index}");
                 streams[index] = stream;
                 (ImageMetadata kept, IReadOnlyList<MetadataWarning> warnings) = OutputEncoder.Metadata(
                     blocks,

@@ -22,7 +22,7 @@ internal static class ServingEncoderTable
 
     private static readonly AsyncLocal<(string FormatId, EncoderCost Cost)?> Override = new();
 
-    // The WebP, JPEG, PNG, GIF and AVIF rows are measured, and EncoderTableTests pins them: each entry is the largest of its
+    // The WebP, JPEG, PNG, GIF and AVIF rows are measured: each entry is the largest of its
     // photograph, noise and animation measures over two runs of
     // tools/test.sh --project core "FullyQualifiedName~EncoderTableTests" sampling at 1/1024 of the warm-up encode's
     // allocated bytes, times 1.05 for the in-process meter's jitter, rounded up to 0.25 (2026-12-12). WebP and GIF

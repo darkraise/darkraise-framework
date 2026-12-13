@@ -47,7 +47,9 @@ internal sealed class CappedBufferStream(long cap, string outputName) : Stream
     public void Release(long bytes)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(bytes);
-        _retained = Math.Max(0, Live()._retained - bytes);
+        if (bytes > Live()._retained)
+            throw new InvalidOperationException($"Release of {bytes} bytes exceeds the {_retained} bytes charged.");
+        _retained -= bytes;
     }
 
     public override void Write(byte[] buffer, int offset, int count) => Write(buffer.AsSpan(offset, count));
