@@ -67,6 +67,10 @@ internal static class Codecs
     // DateTime ticks of 1900-01-01, the epoch of datetime and smalldatetime.
     private static readonly long SqlEpochTicks = new DateTime(1900, 1, 1).Ticks;
 
+    // Checked before days are multiplied by TicksPerDay, which wraps a long beyond about 10.7 million days.
+    private static readonly long MinLegacyDays = (DateTime.MinValue.Ticks - SqlEpochTicks) / TimeSpan.TicksPerDay;
+    private static readonly long MaxLegacyDays = (DateTime.MaxValue.Ticks - SqlEpochTicks) / TimeSpan.TicksPerDay;
+
     public static bool IsBit(ColumnMetadata column) => column.Type is ColumnMetadata.Bit or ColumnMetadata.BitN;
 
     // 4 for real, 8 for float, 0 for any other type.
@@ -294,7 +298,7 @@ internal static class Codecs
         {
             int days = BinaryPrimitives.ReadInt32LittleEndian(data);
             uint time = BinaryPrimitives.ReadUInt32LittleEndian(data[4..]);
-            if (time > 25_919_999)
+            if (time > 25_919_999 || days < MinLegacyDays || days > MaxLegacyDays)
             {
                 return false;
             }

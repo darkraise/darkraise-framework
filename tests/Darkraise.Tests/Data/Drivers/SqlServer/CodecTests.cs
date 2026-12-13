@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Text;
 using Darkraise.Data.Drivers;
 using Darkraise.Data.Drivers.SqlServer;
+using Darkraise.Data.Drivers.SqlServer.Types;
 using Xunit;
 
 namespace Darkraise.Tests.Data.Drivers.SqlServer;
@@ -85,6 +86,26 @@ public sealed class CodecTests
             }
         );
         Assert.Equal(before, Encoding.GetEncodings().Select(e => e.Name).ToArray());
+    }
+
+    // A datetime's day count is checked before it is multiplied: 20,656,804 and -18,391,935 days wrap to ticks inside
+    // DateTime's range, and the first and last days DateTime holds still read.
+    [Theory]
+    [InlineData(20_656_804, false)]
+    [InlineData(-18_391_935, false)]
+    [InlineData(int.MaxValue, false)]
+    [InlineData(int.MinValue, false)]
+    [InlineData(2_958_463, true)]
+    [InlineData(-693_595, true)]
+    public void A_datetime_day_count_is_checked_before_it_wraps(int days, bool reads)
+    {
+        byte[] data = new byte[8];
+        BinaryPrimitives.WriteInt32LittleEndian(data, days);
+        Assert.Equal(reads, Codecs.TryReadLegacyDateTime(data, out DateTime value));
+        if (reads)
+        {
+            Assert.Equal(new DateTime(1900, 1, 1).AddDays(days), value);
+        }
     }
 
     [Fact]
