@@ -63,6 +63,10 @@ internal static class InverseTransform
         int columnRange = bitDepth == 12 ? 18 : 16;
         TxType1D columnType = TxSizes.VerticalType(txType);
         TxType1D rowType = TxSizes.HorizontalType(txType);
+        // The flipped ADSTs are in no intra transform set, so this intra-only encoder never codes one; the flips below
+        // are libaom's and stay unreached.
+        if (columnType == TxType1D.FlipAdst || rowType == TxType1D.FlipAdst)
+            throw new NotSupportedException($"{txType} is an inter transform type; the encoder codes intra frames only.");
         bool upDown = columnType == TxType1D.FlipAdst;
         bool leftRight = rowType == TxType1D.FlipAdst;
         bool halfRectangle = TransformMath.IsHalfRectangle(w, h);

@@ -516,8 +516,9 @@ internal static class IntraModeSearch
         int maxHigh = miHeight + Math.Min(0, block.MiRows - block.MiRow - miHeight);
         int w = TxSizes.Width(txSize);
         int h = TxSizes.Height(txSize);
-        var residual = new short[w * h];
-        var coeff = new int[w * h];
+        // A transform is at most 64x64 samples, so both fit the stack.
+        Span<short> residual = stackalloc short[w * h];
+        Span<int> coeff = stackalloc int[w * h];
         long satd = 0;
         for (int row = 0; row < maxHigh; row += h >> 2)
         {
@@ -876,7 +877,8 @@ internal static class IntraModeSearch
         int bh = 4 * units4High;
         bool lowbd = inputs.BitDepth == 8;
 
-        var diff = new short[bw * bh];
+        // A block is at most 64x64 samples.
+        Span<short> diff = stackalloc short[bw * bh];
         for (int y = 0; y < bh; y++)
         {
             for (int x = 0; x < bw; x++)
@@ -905,7 +907,7 @@ internal static class IntraModeSearch
         {
             for (int c = 0; c < maxWide; c += blockStep)
             {
-                ReadOnlySpan<short> residual = diff.AsSpan((r * bw + c) << 2);
+                ReadOnlySpan<short> residual = diff[((r * bw + c) << 2)..];
                 int eob;
                 if (lowbd)
                 {

@@ -96,7 +96,11 @@ public sealed record AvifEncoderOptions : EncoderOptions
                 : throw new ArgumentOutOfRangeException(nameof(Matrix), value, "Matrix is not an AvifMatrix member.");
     }
 
-    /// <summary>Whether the samples use the full range rather than the limited (video) range; true by default.</summary>
+    /// <summary>
+    /// Whether the samples use the full range rather than the limited (video) range; true by default. A
+    /// <see cref="Lossless"/> encode and the <see cref="AvifMatrix.Identity"/> matrix always use the full range, since the
+    /// limited range cannot hold every sample value.
+    /// </summary>
     public bool FullRange { get; init; } = true;
 
     /// <summary>How many times a sequence plays; 0, the default, plays it forever. A still ignores it.</summary>

@@ -128,8 +128,12 @@ internal static class AvifSequenceWriter
         ulong framesDuration = 0;
         foreach (long duration in durations)
             framesDuration += (ulong)duration;
-        // A sequence that plays forever has the indefinite duration; otherwise its frames' duration times the plays.
-        ulong total = loopCount == 0 ? ulong.MaxValue : checked(framesDuration * (ulong)loopCount);
+        // A sequence that plays forever has the indefinite duration; otherwise its frames' duration times the plays,
+        // saturated at the field's largest value.
+        ulong total =
+            loopCount == 0 ? ulong.MaxValue
+            : framesDuration > ulong.MaxValue / (ulong)loopCount ? ulong.MaxValue
+            : framesDuration * (ulong)loopCount;
         bool repeats = loopCount != 1;
 
         int moov = w.BeginBox("moov");
