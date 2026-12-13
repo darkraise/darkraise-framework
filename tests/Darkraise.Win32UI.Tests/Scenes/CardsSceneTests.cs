@@ -2,6 +2,7 @@ namespace Darkraise.Win32UI.Tests.Scenes;
 
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Controls.LayoutPrimitives;
+using Darkraise.Win32UI.Graphics.Direct2D;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Scenes;
 using Darkraise.Win32UI.Theming;
@@ -10,6 +11,27 @@ using Darkraise.Win32UI.Theming;
 public class CardsSceneTests
 {
     public CardsSceneTests() => ThemeManager.Initialize();
+
+    [Fact]
+    public void FailedMetricsDoNotReportASuccessfulLayout()
+    {
+        int observed = 0;
+        var previous = DWriteTextMeasurer.LayoutCreatedForTest;
+        try
+        {
+            DWriteTextMeasurer.LayoutCreatedForTest = () => observed++;
+            var metrics = new DWRITE_TEXT_METRICS { WidthIncludingTrailingWhitespace = 48, Height = 20 };
+            const int InvalidArgument = unchecked((int)0x80070057);
+            Assert.Throws<ArgumentException>(() => DWriteTextMeasurer.MeasuredSize(InvalidArgument, metrics));
+            Assert.Equal(0, observed);
+            Assert.Equal((48f, 20f), DWriteTextMeasurer.MeasuredSize(0, metrics));
+            Assert.Equal(1, observed);
+        }
+        finally
+        {
+            DWriteTextMeasurer.LayoutCreatedForTest = previous;
+        }
+    }
 
     [Fact]
     public void EditedCardReusesOtherLabelLayouts()
