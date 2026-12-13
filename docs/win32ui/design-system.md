@@ -79,13 +79,13 @@ surface in dark and reads as no feedback at all.
 | Token              | Role                                             | Dark      | Light     |
 |--------------------|--------------------------------------------------|-----------|-----------|
 | `Foreground`       | Primary text, meant-to-be-seen glyphs            | `#E8EAED` | `#1A1D21` |
-| `ForegroundMuted`  | Secondary text, descriptions, inactive tab text  | `#A5ABB5` | `#565F6A` |
-| `ForegroundSubtle` | Placeholders, disabled hints, tertiary metadata  | `#6B7280` | `#8B93A0` |
+| `ForegroundMuted`  | Secondary text, descriptions, inactive tab text, standard TextBox placeholders | `#A5ABB5` | `#565F6A` |
+| `ForegroundSubtle` | Disabled hints, tertiary metadata, decorative marks | `#6B7280` | `#8B93A0` |
 
 **Contrast rule:** anything meant to be seen uses a `Foreground*` token — never `Border*` or `Surface*` colors, which
 are invisible against nearby surfaces. Functional empty-state glyphs (16–20px) and empty-state invitation text use
 `ForegroundMuted` — meant to be read, they must clear the UI-glyph / tertiary-text floor (§10). `ForegroundSubtle` is
-reserved for placeholders, disabled hints, decorative marks, and large (32–48px) illustrative empty-state art, whose
+reserved for disabled hints, decorative marks, and large (32–48px) illustrative empty-state art, whose
 reduced salience is intentional.
 
 ### 3.3 Borders
@@ -343,12 +343,12 @@ puts it there. Ellipsis (…) is used in two cases only: on a control that opens
 Win32UI 1.0 has no UI Automation tree (see [known-limitations](known-limitations.md)), which makes the visual and
 keyboard contract carry all of the accessibility weight:
 
-- Text contrast: `Foreground` and `ForegroundMuted` clear ≥ 4.5:1 against every role surface; large text and UI glyphs
-  clear ≥ 3:1. `ForegroundSubtle` is a deliberately low-contrast token (≈3.8:1 dark, ≈2.9:1 on a light base) for
-  placeholders, disabled hints, and decorative marks — it does **not** meet the 4.5:1 body floor, and on light surfaces
-  it is below 3:1, so essential tertiary text and empty-state glyphs use `ForegroundMuted`, not `ForegroundSubtle`. The
-  palette is hand-tuned and there is no automated contrast check, so any palette or accent edit — and every custom accent
-  — must be re-verified against these floors.
+- `Foreground` and `ForegroundMuted` clear ≥ 4.5:1 against every role surface. Large text and UI glyphs clear ≥ 3:1.
+  Standard TextBox placeholders use `ForegroundMuted` on `SurfaceSunken`. `ContrastFloorTests` checks the rendered
+  hint against the field fill at 4.5:1 across every built-in surface palette in both modes and presets.
+  `ForegroundSubtle` remains available for decorative marks and disabled hints. It falls below 3:1 on some light
+  surfaces. Use `ForegroundMuted` for essential tertiary text and empty-state glyphs. Check custom surfaces and
+  wrapper-owned fills separately. Recheck contrast after palette or accent changes, including custom accents.
 - Never encode meaning in color alone — pair semantic colors with an icon or text.
 - Full keyboard operability: Tab order follows visual order; arrows move within composite controls (lists, menus,
   radio groups, grids); Enter/Space activate; Esc dismisses the nearest overlay. Focus-visible ring per §6.
