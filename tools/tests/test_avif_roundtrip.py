@@ -1,6 +1,7 @@
 """The AVIF encoder's round trip: avif-encode-host encodes every case of avif_roundtrip_cases.json and writes its own
 reconstruction, and dav1d and libaom (through avif_reference) must decode each file to that reconstruction byte for
-byte, colour and alpha. Skipped where the references are not built (python3 tools/conformance/avif_build.py)."""
+byte, colour and alpha. Skipped where the references are not built (python3 tools/conformance/avif_build.py), and
+failed there instead when DARKRAISE_AVIF_REFERENCES_REQUIRED is set (the references=avif-encode dispatch)."""
 
 import json
 import os
@@ -44,6 +45,8 @@ class AvifRoundTripTests(unittest.TestCase):
         with open(CASES, encoding="utf-8") as f:
             cases = json.load(f)
         if avif_build.check(avif_build.load_pins()):
+            if os.environ.get("DARKRAISE_AVIF_REFERENCES_REQUIRED"):
+                self.fail("the AV1 references are not built and DARKRAISE_AVIF_REFERENCES_REQUIRED is set")
             self.skipTest("the AV1 references are not built (python3 tools/conformance/avif_build.py)")
         if not cases:
             return
