@@ -26,6 +26,40 @@ public sealed class ThemeBootstrapTests : IDisposable
     }
 
     [Fact]
+    public void BothBootstrapsStaySilentAndSavedSystemWins()
+    {
+        var config = new ApplicationConfiguration { Theme = AppTheme.Light };
+        var options = new SettingsOptions
+        {
+            FilePath = Path.Combine(_dir, "startup.json"),
+            TypeInfoResolver = ThemeStateJsonContext.Default,
+        };
+        var store = new SettingsStore(options);
+        var section = store.Section<ThemeState>("theme");
+        int events = 0;
+        void Count() => events++;
+        ThemeManager.TokensChanged += Count;
+        try
+        {
+            ThemeBootstrap.InitializeFromConfiguration(config);
+            Assert.Equal(ThemeMode.Light, ThemeManager.CaptureState().Mode);
+            ThemeManager.Initialize();
+            ThemeBootstrap.ApplyStartupTheme(store, section, config);
+            Assert.Equal(ThemeMode.Light, ThemeManager.CaptureState().Mode);
+            section.Settings.Mode = ThemeMode.System;
+            section.Save();
+            var reopened = new SettingsStore(options);
+            ThemeBootstrap.ApplyStartupTheme(reopened, reopened.Section<ThemeState>("theme"), config);
+            Assert.Equal(ThemeMode.System, ThemeManager.CaptureState().Mode);
+            Assert.Equal(0, events);
+        }
+        finally
+        {
+            ThemeManager.TokensChanged -= Count;
+        }
+    }
+
+    [Fact]
     public void ResolveStartupTheme_NoSavedFile_UsesConfiguration()
     {
         var store = new SettingsStore(new SettingsOptions { FilePath = Path.Combine(_dir, "settings.json") });
