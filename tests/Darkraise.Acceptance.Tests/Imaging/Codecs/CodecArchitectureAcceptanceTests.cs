@@ -2222,7 +2222,10 @@ public sealed class CodecArchitectureAcceptanceTests
             line => System.Text.RegularExpressions.Regex.IsMatch(line, @"\bclass\s+\w+")
         );
         string className = System.Text.RegularExpressions.Regex.Match(source[classLine], @"\bclass\s+(\w+)").Groups[1].Value;
-        Type host = typeof(CodecArchitectureAcceptanceTests).Assembly.GetTypes().Single(t => t.Name == className);
+        Type host = typeof(CodecArchitectureAcceptanceTests)
+            .Assembly.GetTypes()
+            .Concat(typeof(EngineSmokeTests).Assembly.GetTypes())
+            .Single(t => t.Name == className);
         MethodInfo method = host.GetMethod(methodName, BindingFlags.Public | BindingFlags.Instance)!;
         Assert.Empty(method.GetParameters());
         object instance = Activator.CreateInstance(host)!;

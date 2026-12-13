@@ -1,7 +1,7 @@
 """Acceptance tests of the PostgreSQL driver sweep spec (docs/dforge/specs/2026-12-01-data-postgres-sweep-design.md).
 
 A26 (servers.py refuses a second --out) and A27 (the allocation tests skip in Debug and pass in Release) are checked here;
-the other statements are tests of tests/Darkraise.Tests/Data/Drivers/data-postgres-sweep.acceptance.cs.
+the other statements are tests of tests/Darkraise.Acceptance.Tests/Data/Drivers/data-postgres-sweep.acceptance.cs.
 A26 starts one PostgreSQL container in a Compose project of its own and needs Docker and openssl; A27 builds core.
 Run: python3 -m unittest tools.tests.test_data_postgres_sweep_acceptance
 """
@@ -58,7 +58,7 @@ class ServersRefuseASecondOut(unittest.TestCase):
 class AllocationTestsSkipInDebug(unittest.TestCase):
 
     def test_a27_the_column_count_comparison_precedes_the_skip_in_the_a21_test(self):
-        source = os.path.join(ROOT, "tests", "Darkraise.Tests", "Data", "Drivers", "data-postgres-driver.acceptance.cs")
+        source = os.path.join(ROOT, "tests", "Darkraise.Acceptance.Tests", "Data", "Drivers", "data-postgres-driver.acceptance.cs")
         with open(source, encoding="utf-8") as handle:
             text = handle.read()
         start = text.index("a21_reading_rows_allocates_nothing_per_row")

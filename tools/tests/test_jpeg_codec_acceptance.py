@@ -1,6 +1,6 @@
 """Acceptance tests for the JPEG codec spec (docs/dforge/specs/2026-12-01-jpeg-codec-design.md), written from its
 statements: A20, A21 (the part a dev host can reach), A23 and A31 (the generation step). The statements that need the
-engine run in tests/Darkraise.Tests/Imaging/jpeg-codec.acceptance.cs."""
+engine run in tests/Darkraise.Acceptance.Tests/Imaging/jpeg-codec.acceptance.cs."""
 
 import hashlib
 import json

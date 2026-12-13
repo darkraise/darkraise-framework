@@ -18,6 +18,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Darkraise.Tests" />
+    <InternalsVisibleTo Include="Darkraise.Acceptance.Tests" />
     <InternalsVisibleTo Include="Darkraise.Win32UI.Tests" />
     <InternalsVisibleTo Include="Darkraise.Imaging.Testing" />
     <InternalsVisibleTo Include="darkraise-aot" />

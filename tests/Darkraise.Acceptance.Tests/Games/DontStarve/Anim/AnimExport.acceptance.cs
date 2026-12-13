@@ -396,7 +396,6 @@ public sealed class AnimExportAcceptance
         Assert.True(Math.Abs(got.Wy - -e.Ty) <= 1e-3, $"{what}: ty {got.Wy} vs {-e.Ty}");
     }
 
-
     // ---------------------------------------------------------------- A6
 
     private static void CheckSpineMatchesAnimation(AnimExportScene scene, Animation v, JsonElement root, string animation)
@@ -506,7 +505,10 @@ public sealed class AnimExportAcceptance
         using (doc)
         {
             // Five symbol frames are shown across the frames: green 0 and 1, red 0, blue 0 and ghost 0.
-            var images = sink.Files.Keys.Where(k => k.EndsWith(".png", StringComparison.Ordinal)).Order(StringComparer.Ordinal).ToList();
+            var images = sink
+                .Files.Keys.Where(k => k.EndsWith(".png", StringComparison.Ordinal))
+                .Order(StringComparer.Ordinal)
+                .ToList();
             Assert.Equal(
                 new[]
                 {
@@ -545,7 +547,10 @@ public sealed class AnimExportAcceptance
                 Assert.Equal(128, ghost.SampleAt(x, y, 3));
             }
             var red = Png.Decode(sink.Files["images/red/red-0.png"]);
-            Assert.Equal((255, 0, 0, 255), (red.SampleAt(3, 3, 0), red.SampleAt(3, 3, 1), red.SampleAt(3, 3, 2), red.SampleAt(3, 3, 3)));
+            Assert.Equal(
+                (255, 0, 0, 255),
+                (red.SampleAt(3, 3, 0), red.SampleAt(3, 3, 1), red.SampleAt(3, 3, 2), red.SampleAt(3, 3, 3))
+            );
 
             var skins = root.GetProperty("skins").EnumerateArray().ToList();
             Assert.Single(skins);
@@ -825,13 +830,17 @@ public sealed class AnimExportAcceptance
                 opaque++;
             double dA = Math.Abs(Math.Round(flat[i * 4 + 3] * 255) - merged[i * 4 + 3]);
             if (dA > worst)
-                where = FormattableString.Invariant($"alpha at {i % w},{i / w}: flat {flat[i * 4 + 3] * 255} merged {merged[i * 4 + 3]}");
+                where = FormattableString.Invariant(
+                    $"alpha at {i % w},{i / w}: flat {flat[i * 4 + 3] * 255} merged {merged[i * 4 + 3]}"
+                );
             worst = Math.Max(worst, (int)dA);
             for (int c = 0; c < 3; c++)
             {
                 double dC = Math.Abs(Math.Round(flat[i * 4 + c] * 255) - Math.Round(merged[i * 4 + c] * a));
                 if (dC > worst)
-                    where = FormattableString.Invariant($"c{c} at {i % w},{i / w}: flat {flat[i * 4 + c] * 255} merged {merged[i * 4 + c] * a}");
+                    where = FormattableString.Invariant(
+                        $"c{c} at {i % w},{i / w}: flat {flat[i * 4 + c] * 255} merged {merged[i * 4 + c] * a}"
+                    );
                 worst = Math.Max(worst, (int)dC);
             }
         }
@@ -882,7 +891,9 @@ public sealed class AnimExportAcceptance
         Assert.Equal((4096, 16), (exact!.Width, exact.Height));
 
         var (scene3, wider) = Sized("green", 256.0625f, 1);
-        var (over, overRefusal) = AnimExportBounds.Measure(scene3, [wider], CancellationToken.None).Plan(wider, [0], new AnimExportSize(1f, null));
+        var (over, overRefusal) = AnimExportBounds
+            .Measure(scene3, [wider], CancellationToken.None)
+            .Plan(wider, [0], new AnimExportSize(1f, null));
         Assert.Null(over);
         Assert.Equal("The export would be 4,098 × 16 pixels; the largest edge allowed is 4,096. Lower the scale.", overRefusal);
 

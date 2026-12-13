@@ -2,7 +2,7 @@
 
 Written from the spec's text. The expected outcomes are literals here; the repository files read are the files under test.
 A1's publish is slow (a clean NativeAOT publish of all of core), so it runs only when DARKRAISE_ACCEPTANCE_PUBLISH=1.
-A3 to A13 and A19 are in tests/Darkraise.Tests/Aot/aot-matrix.acceptance.cs.
+A3 to A13 and A19 are in tests/Darkraise.Acceptance.Tests/Aot/aot-matrix.acceptance.cs.
 """
 
 import json

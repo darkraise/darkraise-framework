@@ -2750,5 +2750,4 @@ public sealed class DataContextSavingAcceptance
     }
 
     // ------------------------------------------------------------------ A24
-
 }

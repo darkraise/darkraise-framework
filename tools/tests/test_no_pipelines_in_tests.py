@@ -26,11 +26,11 @@ EXEMPT = {
     "tools/tests/test_register_sweep_2_acceptance.py": "runs tools/fuzz/run.py with a fake sharpfuzz on fixtures",
     "tools/tests/test_register_sweep_3_acceptance.py": "runs tools/fuzz/run.py take on fixture stores",
     "tools/tests/test_gates_declared_acceptance.py": "runs gate scripts and tools/fuzz/run.py on fixture repositories",
-    "tests/Darkraise.Tests/Aot/core-aot.acceptance.cs": "reruns single tests with reflection-based JSON off",
-    "tests/Darkraise.Tests/Data/Behaviour/data-ci-services.acceptance.cs": "checks how the host reports a broken servers file",
-    "tests/Darkraise.Tests/Data/Guards/data-gates.acceptance.cs": "runs a few guard tests over fixture files",
-    "tests/Darkraise.Tests/Data/Drivers/data-postgres-sweep.acceptance.cs": "checks how the host reports a skip and an empty filter",
-    "tests/Darkraise.Tests/Data/Drivers/data-postgres-driver.acceptance.cs": "runs the driver fuzz guard over a fixture register",
+    "tests/Darkraise.Acceptance.Tests/Aot/core-aot.acceptance.cs": "reruns single tests with reflection-based JSON off",
+    "tests/Darkraise.Acceptance.Tests/Data/Behaviour/data-ci-services.acceptance.cs": "checks how the host reports a broken servers file",
+    "tests/Darkraise.Acceptance.Tests/Data/Guards/data-gates.acceptance.cs": "runs a few guard tests over fixture files",
+    "tests/Darkraise.Acceptance.Tests/Data/Drivers/data-postgres-sweep.acceptance.cs": "checks how the host reports a skip and an empty filter",
+    "tests/Darkraise.Acceptance.Tests/Data/Drivers/data-postgres-driver.acceptance.cs": "runs the driver fuzz guard over a fixture register",
 }
 
 SUBPROCESS_CALLS = {"run", "Popen", "call", "check_call", "check_output"}

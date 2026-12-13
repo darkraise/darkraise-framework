@@ -132,9 +132,10 @@ public sealed class RegisterSweep2AcceptanceTests : IDisposable
     private static string AcceptanceDirectory()
     {
         string? directory = AppContext.BaseDirectory;
-        while (directory is not null && !File.Exists(Path.Combine(directory, "Darkraise.Tests.csproj")))
+        while (directory is not null && !File.Exists(Path.Combine(directory, "Darkraise.Acceptance.Tests.csproj")))
             directory = Path.GetDirectoryName(directory);
-        return directory ?? throw new InvalidOperationException("Darkraise.Tests.csproj not found above the test binaries");
+        return directory
+            ?? throw new InvalidOperationException("Darkraise.Acceptance.Tests.csproj not found above the test binaries");
     }
 
     // ---------------------------------------------------------------- A7

@@ -30,7 +30,7 @@ public sealed class DataArchitectureAcceptanceTests
         Dictionary<string, string>? compile = null,
         Dictionary<string, string>? invoke = null,
         Dictionary<string, string>? suppress = null
-    ) => GuardScanner.Scan(typeof(DataArchitectureAcceptanceTests).Assembly, Rules(root, compile, invoke, suppress));
+    ) => GuardScanner.Scan(GuardFixtures.Assembly, Rules(root, compile, invoke, suppress));
 
     private static Dictionary<string, string> Listed(params string[] names) =>
         names.ToDictionary(name => name, _ => "acceptance");
@@ -129,7 +129,7 @@ public sealed class DataArchitectureAcceptanceTests
     [Fact]
     public void a3_near_neighbours_of_the_forbidden_members_are_not_reported()
     {
-        int fixtures = typeof(DataArchitectureAcceptanceTests).Assembly.GetTypes().Count(type => type.Namespace == A + ".Near");
+        int fixtures = GuardFixtures.Assembly.GetTypes().Count(type => type.Namespace == A + ".Near");
         Assert.Equal(6, fixtures);
 
         IReadOnlyList<GuardViolation> found = ScanFixtures(A + ".Near");
@@ -435,7 +435,7 @@ public sealed class DataArchitectureAcceptanceTests
         Assert.True(allowed.Length > 90);
         foreach ((string type, string member) in allowed)
         {
-            Assert.NotNull(typeof(DataArchitectureAcceptanceTests).Assembly.GetType(type)?.GetMethod(member, Declared));
+            Assert.NotNull(GuardFixtures.Assembly.GetType(type)?.GetMethod(member, Declared));
             Assert.DoesNotContain((type, member), reported);
         }
     }
@@ -448,7 +448,7 @@ public sealed class DataArchitectureAcceptanceTests
         foreach (string provider in new[] { "Postgres", "MySql", "SqlServer", "Sqlite" })
         {
             string type = Layers + "." + provider + "DbContextOptionsExtensions";
-            Assert.NotNull(typeof(DataArchitectureAcceptanceTests).Assembly.GetType(type));
+            Assert.NotNull(GuardFixtures.Assembly.GetType(type));
             Assert.DoesNotContain(found, violation => violation.Type == type);
         }
     }
@@ -470,7 +470,7 @@ public sealed class DataArchitectureAcceptanceTests
     [Fact]
     public void a6_nullable_annotations_a_u8_literal_and_a_collection_expression_are_not_reported()
     {
-        Assembly assembly = typeof(DataArchitectureAcceptanceTests).Assembly;
+        Assembly assembly = GuardFixtures.Assembly;
         Type holder = assembly.GetType(A + ".Compiler.Holder")!;
         Assert.Contains(
             IlTypeReferences.Of(holder),

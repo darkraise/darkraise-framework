@@ -11,7 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 SPEC = ROOT / "docs/dforge/specs/2026-12-07-simple-formats-design.md"
-ACCEPTANCE = ROOT / "tests/Darkraise.Tests/Imaging/simple-formats.acceptance.cs"
+ACCEPTANCE = ROOT / "tests/Darkraise.Acceptance.Tests/Imaging/simple-formats.acceptance.cs"
 INVENTORY = ROOT / "tests/Darkraise.Tests/Imaging/simple-formats.inventory.md"
 INVENTORY_ROOTS = ("tests/Darkraise.Tests", "tests/Darkraise.Win32UI.Tests", "tests/Darkraise.AotTests")
 INVENTORY_PATTERN = re.compile(
