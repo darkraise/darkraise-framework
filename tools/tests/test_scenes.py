@@ -16,7 +16,7 @@ from test_workflows import job_value, jobs, read, step_script, steps, top_level_
 
 ROOT = os.path.dirname(os.path.dirname(HERE))
 SCRIPT = os.path.join(ROOT, "tools", "scenes.sh")
-SCENES_IF = "github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.scenes)"
+SCENES_IF = "github.event_name == 'push' || (github.event_name != 'push' && inputs.scenes)"
 BUDGETS_IF = "if: ${{ inputs.scenes_args == '' }}"
 SCENES_REPORT = "$RUNNER_TEMP/scenes/scenes.json"
 SCENE_STEPS = (

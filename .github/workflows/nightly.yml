@@ -1,0 +1,51 @@
+name: Nightly
+
+# The sweeps that no push runs: every corpus and conformance gate, the NativeAOT matrix and a 61-minute fuzz campaign
+# per registered fuzz target, each a call of ci.yml with the input its dispatch takes. Gate 14 (tools/gates/sweep_green.py)
+# reads the newest completed run on master.
+on:
+  schedule:
+    - cron: "17 2 * * *"
+  workflow_dispatch:
+
+# A called workflow cannot widen this token, and ci.yml's Summary steps read the Actions API.
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  targets:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      ids: ${{ steps.ids.outputs.ids }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fuzz targets
+        id: ids
+        run: |
+          ids=$(python3 -c 'import json; print(json.dumps([a["id"].removeprefix("fuzz.") for a in json.load(open("tests/assets/verification/register.json"))["assets"] if a["id"].startswith("fuzz.")]))')
+          echo "ids=$ids" >> "$GITHUB_OUTPUT"
+
+  corpus:
+    uses: ./.github/workflows/ci.yml
+    with:
+      corpus: true
+
+  aot:
+    uses: ./.github/workflows/ci.yml
+    with:
+      aot: true
+
+  fuzz:
+    needs: targets
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        target: ${{ fromJSON(needs.targets.outputs.ids) }}
+    uses: ./.github/workflows/ci.yml
+    with:
+      fuzz: ${{ matrix.target }}
+      fuzz_minutes: 61

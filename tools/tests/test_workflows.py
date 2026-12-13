@@ -19,12 +19,12 @@ CONCURRENCY_GROUP = (
     "-${{ inputs.bench_rows }}-${{ inputs.fuzz }}-${{ inputs.aot }}-${{ inputs.scenes }}-${{ inputs.scenes_args }}"
     "-${{ inputs.captures }}-${{ inputs.captures_args }}-${{ inputs.fuzz != '' && github.run_id || '' }}"
 )
-REFERENCES_IF = "github.event_name == 'workflow_dispatch' && inputs.references != ''"
+REFERENCES_IF = "github.event_name != 'push' && inputs.references != ''"
 PORTABLE_SKIP = (
-    "github.event_name != 'workflow_dispatch' || (inputs.references == '' && !inputs.bench && inputs.fuzz == '' && !inputs.scenes"
+    "github.event_name == 'push' || (inputs.references == '' && !inputs.bench && inputs.fuzz == '' && !inputs.scenes"
     " && (inputs.captures == '' || inputs.windows || inputs.macos || inputs.aot))"
 )
-BENCH_IF = "github.event_name == 'workflow_dispatch' && inputs.bench"
+BENCH_IF = "github.event_name != 'push' && inputs.bench"
 BENCH_REFUSAL_IF = (
     "${{ inputs.windows || inputs.macos || inputs.corpus || inputs.references != '' || inputs.fuzz != '' || inputs.aot"
     " || inputs.scenes || inputs.captures != '' }}"
@@ -34,10 +34,10 @@ ICC_SEEDS = (
     " --seeds tests/assets/verification/conformance/icc/cases/malformed"
     ' --seeds tests/assets/verification/fuzz/icc-profile/seeds); fi'
 )
-FUZZ_IF = "github.event_name == 'workflow_dispatch' && inputs.fuzz != ''"
+FUZZ_IF = "github.event_name != 'push' && inputs.fuzz != ''"
 REFERENCES_PATTERN = "^[a-z0-9-]+(:verify)?$"
 POOL_GATES = "${{ inputs.corpus && 'commit,nightly,milestone' || 'commit' }}"
-CORPUS_WIRING = "${{ github.event_name == 'workflow_dispatch' && inputs.corpus && inputs.references == '' }}"
+CORPUS_WIRING = "${{ github.event_name != 'push' && inputs.corpus && inputs.references == '' }}"
 CORPUS_JOB_IF = "${{ inputs.corpus }}"
 CORPUS_STEP_IF = "${{ !cancelled() && steps.build.outcome == 'success' }}"
 LFS_INCLUDE ="$(python3 tools/lfs-include.py ${{ inputs.corpus && '--all' || '--gate commit' }})"
@@ -131,10 +131,10 @@ def step_script(step):
 
 
 class WorkflowTests(unittest.TestCase):
-    def test_ci_triggers_are_push_and_dispatch_only(self):
+    def test_ci_triggers_are_push_dispatch_and_call_only(self):
         block = top_level_block(read("ci.yml"), "on")
         self.assertIsNotNone(block, "ci.yml has no top-level on:")
-        self.assertEqual(sorted(child_keys(block)), ["push", "workflow_dispatch"])
+        self.assertEqual(sorted(child_keys(block)), ["push", "workflow_call", "workflow_dispatch"])
 
     def test_every_job_runs_on_a_github_hosted_runner(self):
         for name in ("ci.yml", "portable-tests.yml", "publish.yml"):
@@ -147,7 +147,7 @@ class WorkflowTests(unittest.TestCase):
 
     def test_windows_and_macos_run_only_from_their_dispatch_inputs(self):
         ci = jobs(read("ci.yml"))
-        guard = "github.event_name == 'workflow_dispatch' && inputs."
+        guard = "github.event_name != 'push' && inputs."
         self.assertTrue(any(line.strip().startswith("if:") and guard + "windows" in line for line in ci["windows"]))
         self.assertTrue(any(line.strip().startswith("macos:") and guard + "macos" in line for line in ci["portable"]))
         self.assertFalse(os.path.exists(os.path.join(ROOT, "tools", "select-runner.sh")))
@@ -689,7 +689,7 @@ class WorkflowTests(unittest.TestCase):
         text = "\n".join(body)
         self.assertEqual(
             job_value(body, "if"),
-            "github.event_name == 'workflow_dispatch' && inputs.aot && inputs.references == '' && !inputs.bench"
+            "github.event_name != 'push' && inputs.aot && inputs.references == '' && !inputs.bench"
             " && inputs.fuzz == ''",
         )
         self.assertEqual(job_value(body, "timeout-minutes"), "45")
@@ -1753,7 +1753,7 @@ class CapturesJobTests(unittest.TestCase):
         for name in ("captures", "captures_args"):
             self.assertEqual("string", inputs[name]["type"])
             self.assertEqual("", inputs[name]["default"])
-        self.assertEqual("github.event_name == 'workflow_dispatch' && inputs.captures != ''", self.job["if"])
+        self.assertEqual("github.event_name != 'push' && inputs.captures != ''", self.job["if"])
         self.assertEqual("windows-latest", self.job["runs-on"])
         self.assertEqual(60, self.job["timeout-minutes"])
         self.assertEqual(list(CAPTURES_STEPS), [step_label(s) for s in self.steps])

@@ -66,6 +66,62 @@ on:
         type: string
         default: ''
 
+  # nightly.yml calls this workflow with the same inputs.
+  workflow_call:
+    inputs:
+      windows:
+        description: Also run the Windows suite on windows-latest.
+        type: boolean
+        default: false
+      macos:
+        description: Also run the portable suite on macos-latest.
+        type: boolean
+        default: false
+      references:
+        description: Generate a format's conformance references on Linux (<format>, or <format>:verify).
+        type: string
+        default: ''
+      corpus:
+        description: Also fetch and run every corpus gate (nightly and milestone) in the portable suite.
+        type: boolean
+        default: false
+      bench:
+        description: Run the portable benchmark harness alone on Linux.
+        type: boolean
+        default: false
+      bench_rows:
+        description: The bench rows to run (ids or prefixes ending in *, comma-separated; empty runs every row).
+        type: string
+        default: ''
+      fuzz:
+        description: Run a fuzz campaign of this target alone on Linux.
+        type: string
+        default: ''
+      fuzz_minutes:
+        description: Fuzz campaign length in minutes (1-300).
+        type: number
+        default: 60
+      aot:
+        description: Also publish and run the NativeAOT test app on win-x64, linux-arm64 and osx-arm64
+        type: boolean
+        default: false
+      scenes:
+        description: Run the fixed scenes alone on windows-latest.
+        type: boolean
+        default: false
+      scenes_args:
+        description: The scenes to run (ids, comma-separated; empty runs every scene) and an optional --frames N.
+        type: string
+        default: ''
+      captures:
+        description: Capture these demo pages (labels or indexes, comma-separated; or --showcase) in dark and light on windows-latest.
+        type: string
+        default: ''
+      captures_args:
+        description: Capture options (--preset, --density, --state, --size); empty for the defaults.
+        type: string
+        default: ''
+
 # Summary steps read their own job's queue time from the Actions API; a called workflow cannot widen this token.
 permissions:
   contents: read
@@ -81,7 +137,7 @@ concurrency:
 
 jobs:
   windows:
-    if: github.event_name == 'workflow_dispatch' && inputs.windows
+    if: github.event_name != 'push' && inputs.windows
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -316,7 +372,7 @@ jobs:
           retention-days: 7
 
   references:
-    if: github.event_name == 'workflow_dispatch' && inputs.references != ''
+    if: github.event_name != 'push' && inputs.references != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     # The value reaches the shell only through the environment, never as interpolated script text.
@@ -412,7 +468,7 @@ jobs:
           esac
 
   bench:
-    if: github.event_name == 'workflow_dispatch' && inputs.bench
+    if: github.event_name != 'push' && inputs.bench
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -526,7 +582,7 @@ jobs:
         run: dotnet build-server shutdown || true
 
   fuzz:
-    if: github.event_name == 'workflow_dispatch' && inputs.fuzz != ''
+    if: github.event_name != 'push' && inputs.fuzz != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     # The values reach the shell only through the environment, never as interpolated script text.
@@ -693,7 +749,7 @@ jobs:
 
   # The other legs of the NativeAOT check app; the linux-x64 leg runs in the portable job of the same dispatch.
   aot:
-    if: github.event_name == 'workflow_dispatch' && inputs.aot && inputs.references == '' && !inputs.bench && inputs.fuzz == ''
+    if: github.event_name != 'push' && inputs.aot && inputs.references == '' && !inputs.bench && inputs.fuzz == ''
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     strategy:
@@ -839,7 +895,7 @@ jobs:
         run: dotnet build-server shutdown || true
 
   scenes:
-    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.scenes)
+    if: github.event_name == 'push' || (github.event_name != 'push' && inputs.scenes)
     runs-on: windows-latest
     timeout-minutes: 60
     steps:
@@ -914,7 +970,7 @@ jobs:
         run: dotnet build-server shutdown || true
 
   captures:
-    if: github.event_name == 'workflow_dispatch' && inputs.captures != ''
+    if: github.event_name != 'push' && inputs.captures != ''
     runs-on: windows-latest
     timeout-minutes: 60
     steps:
@@ -1067,9 +1123,9 @@ jobs:
         run: dotnet build-server shutdown || true
 
   portable:
-    if: github.event_name != 'workflow_dispatch' || (inputs.references == '' && !inputs.bench && inputs.fuzz == '' && !inputs.scenes && (inputs.captures == '' || inputs.windows || inputs.macos || inputs.aot))
+    if: github.event_name == 'push' || (inputs.references == '' && !inputs.bench && inputs.fuzz == '' && !inputs.scenes && (inputs.captures == '' || inputs.windows || inputs.macos || inputs.aot))
     uses: ./.github/workflows/portable-tests.yml
     with:
-      macos: ${{ github.event_name == 'workflow_dispatch' && inputs.macos }}
-      corpus: ${{ github.event_name == 'workflow_dispatch' && inputs.corpus && inputs.references == '' }}
+      macos: ${{ github.event_name != 'push' && inputs.macos }}
+      corpus: ${{ github.event_name != 'push' && inputs.corpus && inputs.references == '' }}
       database: true
