@@ -155,6 +155,8 @@ public sealed class FuzzHarnessAcceptanceTests
                         "Darkraise.Imaging.Pixels",
                         "Darkraise.Imaging.Resampling",
                         "Darkraise.Imaging.Color",
+                        "Darkraise.Imaging.Metadata",
+                        "Darkraise.Imaging.Primitives",
                         "Darkraise.IO",
                     },
                     prefixes
