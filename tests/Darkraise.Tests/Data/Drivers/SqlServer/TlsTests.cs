@@ -221,7 +221,14 @@ public sealed class TlsTests
 
         // The test seam widens the 7.4 offer: the parser above sees a 1.3 offer when one is made.
         ClientHello widened = await FramedClientHelloAsync(SslProtocols.Tls12 | SslProtocols.Tls13);
-        Assert.Contains(Tls13, widened.SupportedVersions);
+        if (Tls13Available)
+        {
+            Assert.Contains(Tls13, widened.SupportedVersions);
+        }
+        else
+        {
+            Assert.Equal(Tls12, widened.LegacyVersion);
+        }
 
         ClientHello strict = await StrictClientHelloAsync();
         if (Tls13Available)
