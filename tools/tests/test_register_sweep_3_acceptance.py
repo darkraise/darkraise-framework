@@ -712,7 +712,7 @@ def base_text(path):
 PORTABLE = ".github/workflows/portable-tests.yml"
 PUBLISH_V3 = "Publish the AOT test app (x86-64-v3)"
 TEST_V3 = "AOT tests (linux-x64, x86-64-v3)"
-REBUILD = "Rebuild reports from journals"
+REBUILD = "Rebuild the AOT app report from its journal"
 PUBLISH = "Publish the AOT test app"
 TEST = "AOT tests (linux-x64)"
 
@@ -720,13 +720,13 @@ TEST = "AOT tests (linux-x64)"
 class PortableWorkflowTests(unittest.TestCase):
     def setUp(self):
         self.text = read_text(os.path.join(ROOT, PORTABLE))
-        self.steps = steps_of(job_text(self.text, "linux"))
+        self.steps = steps_of(job_text(self.text, "aot-app"))
 
     def test_a9_the_v3_publish_step(self):
         block = step(self.steps, PUBLISH_V3)
         self.assertEqual("aot-v3", field(block, "id"))
-        self.assertEqual("${{ !cancelled() && steps.build.outcome == 'success' }}", field(block, "if"))
-        self.assertEqual("15", field(block, "timeout-minutes"))
+        self.assertEqual("${{ !cancelled() }}", field(block, "if"))
+        self.assertEqual("12", field(block, "timeout-minutes"))
         run = run_text(block)
         self.assertIn("tools/ci-tool-check.sh clang pkg:zlib=zlib1g-dev", run)
         self.assertIn(
@@ -752,9 +752,10 @@ class PortableWorkflowTests(unittest.TestCase):
 
     def test_a9_the_v3_steps_follow_the_default_run_and_precede_the_data_publish(self):
         names = [name for name, _ in self.steps]
-        order = [names.index(n) for n in (TEST, PUBLISH_V3, TEST_V3, "Publish the data test app")]
+        order = [names.index(n) for n in (TEST, PUBLISH_V3, TEST_V3, REBUILD)]
         self.assertEqual(sorted(order), order)
         self.assertEqual(len(set(order)), 4)
+        self.assertNotIn("Publish the data test app", names)
 
     def test_a9_the_summary_adds_the_aot_v3_suite_when_aot_v3_succeeded(self):
         run = run_text(step(self.steps, "Summary"))
@@ -771,9 +772,13 @@ class PortableWorkflowTests(unittest.TestCase):
         # The check count rises with every epic that adds checks (AotWorkflowTests guards its value), so it is masked.
         def unchanged_part(block):
             return re.sub(r"--minimum-expected-checks \d+", "--minimum-expected-checks N", without_trailing_comments(block))
-        for name in (PUBLISH, TEST):
-            self.assertEqual(unchanged_part(step(before, name)), unchanged_part(step(self.steps, name)), name)
+        def unchanged_publish(block):
+            return re.sub(r"^        (if|timeout-minutes): .*\n", "", unchanged_part(block), flags=re.MULTILINE)
+        self.assertEqual(unchanged_part(step(before, TEST)), unchanged_part(step(self.steps, TEST)), TEST)
+        self.assertEqual(unchanged_publish(step(before, PUBLISH)), unchanged_publish(step(self.steps, PUBLISH)), PUBLISH)
         publish = step(self.steps, PUBLISH)
+        self.assertIsNone(field(publish, "if"))
+        self.assertEqual("12", field(publish, "timeout-minutes"))
         self.assertIn('-o "$RUNNER_TEMP/aot"', run_text(publish))
         self.assertNotIn("IlcInstructionSet", publish)
         test = run_text(step(self.steps, TEST))
@@ -786,10 +791,8 @@ class PortableWorkflowTests(unittest.TestCase):
             self.assertNotRegex(step(self.steps, name), r"test-results/aot(/|\b(?!-))")
         # The rebuild step names the default run's own report, which it writes only when that run left a journal alone.
         rebuild = step(self.steps, REBUILD)
-        self.assertEqual(
-            ["test-results/aot/aot.trx.journal", "test-results/aot/aot.trx"],
-            re.findall(r'test-results/aot/[^"\s]*', rebuild),
-        )
+        self.assertEqual(["test-results/aot/aot.trx"], re.findall(r'test-results/aot/[^"\s]*', rebuild))
+        self.assertIn('journal="$report.journal"', rebuild)
         results = re.findall(r"test-results/aot/", self.text.replace(rebuild, ""))
         self.assertEqual(1, len(results), "only the default AOT run writes under test-results/aot/")
         for name, block in self.steps:

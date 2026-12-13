@@ -7,7 +7,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from test_workflows import jobs, read, steps  # noqa: E402
+from test_workflows import SHARD_TEST, job_with_step, steps  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 FIXTURES = "tests/Darkraise.Tests/Data/Guards/AcceptanceFixtures/"
@@ -119,11 +119,11 @@ class CoreRunTests(unittest.TestCase):
         self.assertNotIn(SKIPPED, out)
 
 
-def step_text(job, name):
-    for step in steps(jobs(read("portable-tests.yml"))[job]):
+def step_text(name):
+    for step in steps(job_with_step(name)):
         if step[0] == f"      - name: {name}":
             return "\n".join(step)
-    raise AssertionError(f"no step {name} in job {job}")
+    raise AssertionError(f"no step {name}")
 
 
 def run_lines(text, assembly):
@@ -149,16 +149,16 @@ def trait_filters(command):
 
 class WorkflowTests(unittest.TestCase):
     def test_ci_runs_the_acceptance_assembly(self):
-        for job, name in (("linux", "Test"), ("linux", "Corpus tests"), ("macos", "Test")):
-            with self.subTest(job=job, step=name):
-                text = step_text(job, name)
+        for name in (SHARD_TEST, "Corpus tests", "Test"):
+            with self.subTest(step=name):
+                text = step_text(name)
                 core = run_lines(text, "Darkraise.Tests")
                 acceptance = run_lines(text, "Darkraise.Acceptance.Tests")
                 self.assertEqual(1, len(core), text)
                 self.assertEqual(1, len(acceptance), text)
                 self.assertEqual(trait_filters(core[0]), trait_filters(acceptance[0]))
                 self.assertIn("--report-trx", acceptance[0])
-        data = step_text("linux", "Data tests")
+        data = step_text("Data tests")
         self.assertEqual(1, len(run_lines(data, "Darkraise.Tests")), data)
         self.assertEqual([], run_lines(data, "Darkraise.Acceptance.Tests"), data)
 

@@ -25,20 +25,20 @@ on:
         default: false
 
 jobs:
-  linux:
+  # The push run is these parallel Linux jobs, each bounded at 12 minutes; the corpus job runs only from a corpus
+  # dispatch. Tool tests run with .NET installed: several of them skip without it.
+  tools:
     runs-on: ubuntu-24.04
     permissions:
       contents: read
       actions: read
-    # The test step's own bound is 3600 s; the rest is the checkout and the build.
-    timeout-minutes: 90
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
-      # The runner image puts its own .NET SDK on PATH. The job builds only with the SDK setup-dotnet installs, and the
-      # tool tests expect no dotnet before that step: a test that finds one builds the core with it.
+      # The runner image puts its own .NET SDK on PATH. The job builds only with the SDK setup-dotnet installs.
       - name: Remove the image's .NET
         run: |
           sudo rm -rf /usr/share/dotnet
@@ -58,7 +58,7 @@ jobs:
           mkdir -p "$cache"
           git config lfs.storage "$cache"
           before=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
-          include="$(python3 tools/lfs-include.py ${{ inputs.corpus && '--all' || '--gate commit' }})"
+          include="$(python3 tools/lfs-include.py --gate commit)"
           if [ -n "$include" ]; then git lfs pull --include "$include"; fi
           after=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
           downloaded=$((after - before))
@@ -68,54 +68,111 @@ jobs:
       - name: Bench tools
         run: tools/ci-tool-check.sh cc=gcc pkg-config pkg:libpng=libpng-dev pkg:zlib=zlib1g-dev cmake nasm
 
+      - uses: ./.github/actions/setup-dotnet
+
       - name: Tool tests
         run: python3 tools/tool-tests.py
+
+      - name: Shut down the build server
+        if: always()
+        run: dotnet build-server shutdown || true
+
+
+  # Each shard runs both xUnit assemblies under its namespaces; the last runs every namespace the others do not.
+  # A namespace value selects that namespace and every namespace below it.
+  test:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+    name: test (${{ matrix.shard }}/4)
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - shard: 1
+            option: filter-namespace
+            namespaces: Darkraise.Imaging.Tests.Fuzzing Darkraise.Imaging.Tests.Conformance
+            core-minimum: 21700
+            acceptance-minimum: 1
+          - shard: 2
+            option: filter-namespace
+            namespaces: Darkraise.Imaging.Tests.Codecs Darkraise.Imaging.Tests.Develop Darkraise.Imaging.Tests.Formats Darkraise.Imaging.Tests.Metadata
+            core-minimum: 6000
+            acceptance-minimum: 200
+          - shard: 3
+            option: filter-namespace
+            namespaces: Darkraise.Tests.Data Darkraise.Tests.Games Darkraise.Tests.Testing
+            core-minimum: 4900
+            acceptance-minimum: 900
+          - shard: 4
+            option: filter-not-namespace
+            namespaces: Darkraise.Imaging.Tests.Fuzzing Darkraise.Imaging.Tests.Conformance Darkraise.Imaging.Tests.Codecs Darkraise.Imaging.Tests.Develop Darkraise.Imaging.Tests.Formats Darkraise.Imaging.Tests.Metadata Darkraise.Tests.Data Darkraise.Tests.Games Darkraise.Tests.Testing
+            core-minimum: 2500
+            acceptance-minimum: 6400
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # The runner image puts its own .NET SDK on PATH. The job builds only with the SDK setup-dotnet installs.
+      - name: Remove the image's .NET
+        run: |
+          sudo rm -rf /usr/share/dotnet
+          if command -v dotnet; then sudo rm -f "$(command -v dotnet)"; fi
+          if command -v dotnet; then echo "::error::dotnet is still on PATH"; exit 1; fi
+
+      - name: Host check
+        run: tools/ci-host-check.sh --min-free-gb 10
+
+      # --skip-smudge fetches only the selected gates' objects; an empty include skips the pull, which would otherwise
+      # fetch everything.
+      - name: LFS objects
+        run: |
+          tools/ci-tool-check.sh git-lfs
+          git lfs install --local --skip-smudge
+          cache="${DARKRAISE_LFS_CACHE:-$HOME/.cache/darkraise-framework-lfs}"
+          mkdir -p "$cache"
+          git config lfs.storage "$cache"
+          before=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
+          include="$(python3 tools/lfs-include.py --gate commit)"
+          if [ -n "$include" ]; then git lfs pull --include "$include"; fi
+          after=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
+          downloaded=$((after - before))
+          echo "lfs: $downloaded objects downloaded into $cache on $(hostname)"
+
+      # PngBenchBuildTests skips without these; CI must never skip it.
+      - name: Bench tools
+        run: tools/ci-tool-check.sh cc=gcc pkg-config pkg:libpng=libpng-dev pkg:zlib=zlib1g-dev cmake nasm
 
       - uses: ./.github/actions/setup-dotnet
 
       - name: Build
-        id: build
         run: dotnet build tests/Darkraise.Acceptance.Tests/Darkraise.Acceptance.Tests.csproj -c Release -m:2
 
-      # gitiles builds the libwebp-test-data archive anew on each request; the pinned files of conformance/webp-suite's
-      # commit are kept here, where generate.py's fetch_suite reads them before it fetches.
-      - name: Cache the libwebp test data
-        if: ${{ inputs.corpus }}
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/darkraise-conformance/libwebp-test-data-06ddd96e276c2c638a72d39d3c0f340afd61978c
-          key: libwebp-test-data-06ddd96e276c2c638a72d39d3c0f340afd61978c
-
-      # A generated corpus (register storage "generated") is not in LFS: it is rebuilt from its pinned sources into a
-      # host cache keyed by its manifest's hash, checked against that manifest, and copied beside it.
-      - name: Generate the nightly corpora
-        if: ${{ inputs.corpus }}
-        timeout-minutes: 30
-        run: |
-          names="$(python3 -c 'import json; print("\n".join(a["pathGlob"].removeprefix("conformance/").removesuffix("/**") for a in json.load(open("tests/assets/verification/register.json"))["assets"] if a.get("storage") == "generated" and a["pathGlob"].startswith("conformance/")))')"
-          for name in $names; do
-            python3 tools/conformance/generate.py "$name" --materialize "tests/assets/verification/conformance/$name"
-          done
-
-      # Wall-clock gates (Category=Timing) are calibrated to a dev machine; the corpus tests read LFS.
-      # tools/test.sh is a Windows tool, so this job runs the suite's dll itself.
-      # A relative --results-directory resolves against the dll's directory, not the workspace.
-      - name: Test
+      # Wall-clock gates (Category=Timing) are calibrated to a dev machine; the corpus tests read LFS and run in the
+      # corpus job. A relative --results-directory resolves against the dll's directory, not the workspace.
+      - name: Test (${{ matrix.shard }}/4)
         env:
-          DARKRAISE_CONFORMANCE_GATES: ${{ inputs.corpus && 'commit,nightly,milestone' || 'commit' }}
+          DARKRAISE_CONFORMANCE_GATES: commit
           DARKRAISE_ENCODE_ARTIFACTS: ${{ runner.temp }}/encode-artifacts
         run: |
+          filters=()
+          for name in ${{ matrix.namespaces }}; do filters+=(--${{ matrix.option }} "$name" --${{ matrix.option }} "$name.*"); done
           rc=0
           dotnet tests/Darkraise.Tests/bin/Release/net10.0/Darkraise.Tests.dll \
             --no-ansi --filter-not-trait "Category=Timing" --filter-not-trait "Category=Corpus" \
-            ${{ inputs.database && '--filter-not-trait "Category=Database"' || '' }} \
-            --minimum-expected-tests 3200 --timeout 3600s --report-trx --report-trx-filename core.trx \
+            ${{ inputs.database && '--filter-not-trait "Category=Database"' || '' }} "${filters[@]}" \
+            --minimum-expected-tests ${{ matrix.core-minimum }} --timeout 3600s --report-trx --report-trx-filename core-${{ matrix.shard }}.trx \
             --results-directory "$GITHUB_WORKSPACE/test-results/core" || rc=1
-          dotnet tests/Darkraise.Acceptance.Tests/bin/Release/net10.0/Darkraise.Acceptance.Tests.dll \
-            --no-ansi --filter-not-trait "Category=Timing" --filter-not-trait "Category=Corpus" \
-            ${{ inputs.database && '--filter-not-trait "Category=Database"' || '' }} \
-            --minimum-expected-tests 700 --timeout 3600s --report-trx --report-trx-filename core-acceptance.trx \
-            --results-directory "$GITHUB_WORKSPACE/test-results/core" || rc=1
+          if [ "${{ matrix.acceptance-minimum }}" != 0 ]; then
+            dotnet tests/Darkraise.Acceptance.Tests/bin/Release/net10.0/Darkraise.Acceptance.Tests.dll \
+              --no-ansi --filter-not-trait "Category=Timing" --filter-not-trait "Category=Corpus" \
+              ${{ inputs.database && '--filter-not-trait "Category=Database"' || '' }} "${filters[@]}" \
+              --minimum-expected-tests ${{ matrix.acceptance-minimum }} --timeout 3600s --report-trx --report-trx-filename core-acceptance-${{ matrix.shard }}.trx \
+              --results-directory "$GITHUB_WORKSPACE/test-results/core" || rc=1
+          fi
           exit $rc
 
       # A WebP encode case that differs writes the managed and expected files there.
@@ -124,31 +181,68 @@ jobs:
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
-          name: encode-artifacts
+          name: encode-artifacts-${{ matrix.shard }}
           path: ${{ runner.temp }}/encode-artifacts
           if-no-files-found: ignore
           retention-days: 7
 
-      # Runs after a red core suite too, so one corpus dispatch reports every corpus class.
-      - name: Corpus tests
-        if: ${{ !cancelled() && inputs.corpus && steps.build.outcome == 'success' }}
+      - name: Summary
+        if: always()
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
-          rc=0
-          dotnet tests/Darkraise.Tests/bin/Release/net10.0/Darkraise.Tests.dll \
-            --no-ansi --filter-trait "Category=Corpus" --filter-not-trait "Category=Timing" --minimum-expected-tests 1 \
-            --timeout 3600s --report-trx --report-trx-filename corpus.trx \
-            --results-directory "$GITHUB_WORKSPACE/test-results/corpus" || rc=1
-          dotnet tests/Darkraise.Acceptance.Tests/bin/Release/net10.0/Darkraise.Acceptance.Tests.dll \
-            --no-ansi --filter-trait "Category=Corpus" --filter-not-trait "Category=Timing" --minimum-expected-tests 1 \
-            --timeout 3600s --report-trx --report-trx-filename corpus-acceptance.trx \
-            --results-directory "$GITHUB_WORKSPACE/test-results/corpus" || rc=1
-          exit $rc
+          suites=()
+          suites+=(--suite core=test-results/core)
+          python3 tools/ci-summary.py "${suites[@]}"
 
-      # The native compiler runs before the database servers start, so the two never hold memory together.
+      - name: Shut down the build server
+        if: always()
+        run: dotnet build-server shutdown || true
+
+
+  aot-app:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # The runner image puts its own .NET SDK on PATH. The job builds only with the SDK setup-dotnet installs.
+      - name: Remove the image's .NET
+        run: |
+          sudo rm -rf /usr/share/dotnet
+          if command -v dotnet; then sudo rm -f "$(command -v dotnet)"; fi
+          if command -v dotnet; then echo "::error::dotnet is still on PATH"; exit 1; fi
+
+      - name: Host check
+        run: tools/ci-host-check.sh --min-free-gb 10
+
+      # --skip-smudge fetches only the selected gates' objects; an empty include skips the pull, which would otherwise
+      # fetch everything.
+      - name: LFS objects
+        run: |
+          tools/ci-tool-check.sh git-lfs
+          git lfs install --local --skip-smudge
+          cache="${DARKRAISE_LFS_CACHE:-$HOME/.cache/darkraise-framework-lfs}"
+          mkdir -p "$cache"
+          git config lfs.storage "$cache"
+          before=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
+          include="$(python3 tools/lfs-include.py --gate commit)"
+          if [ -n "$include" ]; then git lfs pull --include "$include"; fi
+          after=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
+          downloaded=$((after - before))
+          echo "lfs: $downloaded objects downloaded into $cache on $(hostname)"
+
+      - uses: ./.github/actions/setup-dotnet
+
       - name: Publish the AOT test app
         id: aot
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        timeout-minutes: 15
+        timeout-minutes: 12
         run: |
           tools/ci-tool-check.sh clang pkg:zlib=zlib1g-dev
           dotnet publish tests/Darkraise.AotTests/Darkraise.AotTests.csproj -c Release -r linux-x64 -o "$RUNNER_TEMP/aot" -m:2
@@ -160,11 +254,11 @@ jobs:
           "$RUNNER_TEMP/aot/darkraise-aot" --expect v128 --minimum-expected-checks 127
           --results "$GITHUB_WORKSPACE/test-results/aot/aot.trx"
 
-      # Gated on the build alone, not on the default publish, so one red leg does not hide the other.
+      # Not gated on the default publish, so one red leg does not hide the other.
       - name: Publish the AOT test app (x86-64-v3)
         id: aot-v3
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        timeout-minutes: 15
+        if: ${{ !cancelled() }}
+        timeout-minutes: 12
         run: |
           tools/ci-tool-check.sh clang pkg:zlib=zlib1g-dev
           dotnet publish tests/Darkraise.AotTests/Darkraise.AotTests.csproj -c Release -r linux-x64 -p:IlcInstructionSet=x86-64-v3 -o "$RUNNER_TEMP/aot-v3" -m:2
@@ -176,9 +270,78 @@ jobs:
           "$RUNNER_TEMP/aot-v3/darkraise-aot" --expect v128,v256 --minimum-expected-checks 127
           --results "$GITHUB_WORKSPACE/test-results/aot-v3/aot.trx"
 
+      # darkraise-aot keeps a journal beside its results and writes no report when it crashes; darkraise-core-tests
+      # rebuilds one, and is built only then. A failed rebuild never fails the job, so the red step stays the run's own.
+      - name: Rebuild the AOT app report from its journal
+        if: ${{ !cancelled() }}
+        run: |
+          for report in test-results/aot/aot.trx test-results/aot-v3/aot.trx; do
+            journal="$report.journal"
+            if [ -f "$journal" ] && ! grep -qs '<UnitTestResult ' "$report"; then
+              if [ ! -f tests/Darkraise.Core.Tests/bin/Release/net10.0/darkraise-core-tests.dll ]; then
+                dotnet build tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release -m:2 || true
+              fi
+              dotnet tests/Darkraise.Core.Tests/bin/Release/net10.0/darkraise-core-tests.dll --report-from "$journal" --results "$report" || true
+            fi
+          done
+
+      - name: Summary
+        if: always()
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          suites=()
+          if [ "${{ steps.aot.outcome }}" = success ]; then suites+=(--suite aot=test-results/aot); fi
+          if [ "${{ steps.aot-v3.outcome }}" = success ]; then suites+=(--suite aot-v3=test-results/aot-v3); fi
+          python3 tools/ci-summary.py "${suites[@]}"
+
+      - name: Shut down the build server
+        if: always()
+        run: dotnet build-server shutdown || true
+
+
+  aot-framework:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # The runner image puts its own .NET SDK on PATH. The job builds only with the SDK setup-dotnet installs.
+      - name: Remove the image's .NET
+        run: |
+          sudo rm -rf /usr/share/dotnet
+          if command -v dotnet; then sudo rm -f "$(command -v dotnet)"; fi
+          if command -v dotnet; then echo "::error::dotnet is still on PATH"; exit 1; fi
+
+      - name: Host check
+        run: tools/ci-host-check.sh --min-free-gb 10
+
+      # --skip-smudge fetches only the selected gates' objects; an empty include skips the pull, which would otherwise
+      # fetch everything.
+      - name: LFS objects
+        run: |
+          tools/ci-tool-check.sh git-lfs
+          git lfs install --local --skip-smudge
+          cache="${DARKRAISE_LFS_CACHE:-$HOME/.cache/darkraise-framework-lfs}"
+          mkdir -p "$cache"
+          git config lfs.storage "$cache"
+          before=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
+          include="$(python3 tools/lfs-include.py --gate commit)"
+          if [ -n "$include" ]; then git lfs pull --include "$include"; fi
+          after=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
+          downloaded=$((after - before))
+          echo "lfs: $downloaded objects downloaded into $cache on $(hostname)"
+
+      - uses: ./.github/actions/setup-dotnet
+
       - name: Build the framework tests
         id: core-tests
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: dotnet build tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release -m:2
 
       - name: Framework tests (JIT)
@@ -189,11 +352,10 @@ jobs:
             --results-directory "$GITHUB_WORKSPACE/test-results/core-tests" --report-trx --report-trx-filename core-tests.trx \
             --journal "$RUNNER_TEMP/core-tests.journal"
 
-      # The native compiler runs before the database servers start, so the two never hold memory together.
       - name: Publish the framework tests
         id: core-tests-aot
         if: ${{ !cancelled() && steps.core-tests.outcome == 'success' }}
-        timeout-minutes: 15
+        timeout-minutes: 12
         run: |
           tools/ci-tool-check.sh clang pkg:zlib=zlib1g-dev
           dotnet publish tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release -r linux-x64 -o "$RUNNER_TEMP/core-tests-aot" -m:2
@@ -229,8 +391,8 @@ jobs:
       - name: Rebuild reports from journals
         if: ${{ !cancelled() && steps.core-tests.outcome == 'success' }}
         run: |
-          journals=("test-results/aot/aot.trx.journal" "test-results/aot-v3/aot.trx.journal" "$RUNNER_TEMP/core-tests.journal" "$RUNNER_TEMP/core-tests-aot.journal")
-          reports=("test-results/aot/aot.trx" "test-results/aot-v3/aot.trx" "test-results/core-tests/core-tests.trx" "test-results/core-tests-aot/core-tests-aot.trx")
+          journals=("$RUNNER_TEMP/core-tests.journal" "$RUNNER_TEMP/core-tests-aot.journal")
+          reports=("test-results/core-tests/core-tests.trx" "test-results/core-tests-aot/core-tests-aot.trx")
           for i in "${!journals[@]}"; do
             journal="${journals[$i]}" report="${reports[$i]}"
             if [ -f "$journal" ] && ! grep -qs '<UnitTestResult ' "$report"; then
@@ -238,17 +400,177 @@ jobs:
             fi
           done
 
+      - name: Summary
+        if: always()
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          suites=()
+          if [ "${{ steps.core-tests.outcome }}" = success ]; then suites+=(--suite core-tests=test-results/core-tests); fi
+          if [ "${{ steps.core-tests-aot.outcome }}" = success ]; then suites+=(--suite core-tests-aot=test-results/core-tests-aot); fi
+          python3 tools/ci-summary.py "${suites[@]}"
+
+      - name: Shut down the build server
+        if: always()
+        run: dotnet build-server shutdown || true
+
+
+  data-db:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+    if: ${{ inputs.database }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # The runner image puts its own .NET SDK on PATH. The job builds only with the SDK setup-dotnet installs.
+      - name: Remove the image's .NET
+        run: |
+          sudo rm -rf /usr/share/dotnet
+          if command -v dotnet; then sudo rm -f "$(command -v dotnet)"; fi
+          if command -v dotnet; then echo "::error::dotnet is still on PATH"; exit 1; fi
+
+      - name: Host check
+        run: tools/ci-host-check.sh --min-free-gb 10
+
+      # --skip-smudge fetches only the selected gates' objects; an empty include skips the pull, which would otherwise
+      # fetch everything.
+      - name: LFS objects
+        run: |
+          tools/ci-tool-check.sh git-lfs
+          git lfs install --local --skip-smudge
+          cache="${DARKRAISE_LFS_CACHE:-$HOME/.cache/darkraise-framework-lfs}"
+          mkdir -p "$cache"
+          git config lfs.storage "$cache"
+          before=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
+          include="$(python3 tools/lfs-include.py --gate commit)"
+          if [ -n "$include" ]; then git lfs pull --include "$include"; fi
+          after=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
+          downloaded=$((after - before))
+          echo "lfs: $downloaded objects downloaded into $cache on $(hostname)"
+
+      - uses: ./.github/actions/setup-dotnet
+
+      - name: Build
+        run: dotnet build tests/Darkraise.Tests/Darkraise.Tests.csproj -c Release -m:2
+
       # Before the servers start, so the native compiler never holds memory beside them.
       - name: Publish the data test app
         id: data-aot
-        if: ${{ !cancelled() && inputs.database && steps.build.outcome == 'success' }}
+        run: |
+          tools/ci-tool-check.sh clang pkg:zlib=zlib1g-dev
+          dotnet publish tests/Darkraise.Data.AotTests/Darkraise.Data.AotTests.csproj -c Release -r linux-x64 -o "$RUNNER_TEMP/data-aot" -m:2
+
+      # The script names a Compose project per run and job, and the runner is discarded with the job, so a killed job
+      # leaves no server behind.
+      - name: Start database servers
+        id: data-servers
+        if: ${{ !cancelled() }}
+        run: |
+          tools/ci-tool-check.sh openssl
+          python3 tools/data/servers.py up --out "$RUNNER_TEMP/data-servers.json"
+
+      # The ids are written out here on purpose: a server missing from the file the script wrote fails the run.
+      - name: Data tests
+        if: ${{ !cancelled() && steps.data-servers.outcome == 'success' }}
+        env:
+          DARKRAISE_DATA_SERVERS: ${{ runner.temp }}/data-servers.json
+          DARKRAISE_DATA_REQUIRE: postgres-14,postgres-18,mysql-8.4,mysql-9.7,sqlserver-2022
+        run: >-
+          dotnet tests/Darkraise.Tests/bin/Release/net10.0/Darkraise.Tests.dll
+          --no-ansi --filter-trait "Category=Database" --minimum-expected-tests 1330
+          --timeout 1500s --report-trx --results-directory "$GITHUB_WORKSPACE/test-results/data"
+
+      # The same servers file and the same required ids as the Data tests step, on purpose.
+      - name: Data tests (NativeAOT)
+        if: ${{ !cancelled() && steps.data-servers.outcome == 'success' && steps.data-aot.outcome == 'success' }}
+        timeout-minutes: 10
+        env:
+          DARKRAISE_DATA_SERVERS: ${{ runner.temp }}/data-servers.json
+          DARKRAISE_DATA_REQUIRE: postgres-14,postgres-18,mysql-8.4,mysql-9.7,sqlserver-2022
+        run: >-
+          "$RUNNER_TEMP/data-aot/darkraise-data-tests"
+          --results "$GITHUB_WORKSPACE/test-results/data-aot/data-aot.trx" --minimum-expected-tests 1330
+
+      # Both hosts of the suite ran the same number of tests and skipped the same number.
+      - name: Data runs agree
+        if: ${{ !cancelled() && steps.data-servers.outcome == 'success' && steps.data-aot.outcome == 'success' }}
+        run: python3 tools/ci-summary.py --same-counts data=test-results/data data-aot=test-results/data-aot
+
+      - name: Stop database servers
+        if: always()
+        run: python3 tools/data/servers.py down --out "$RUNNER_TEMP/data-servers.json"
+
+      - name: Summary
+        if: always()
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          suites=()
+          if [ -d test-results/data ]; then suites+=(--suite data=test-results/data); fi
+          if [ "${{ steps.data-aot.outcome }}" = "success" ]; then suites+=(--suite data-aot=test-results/data-aot); fi
+          python3 tools/ci-summary.py "${suites[@]}"
+
+      - name: Shut down the build server
+        if: always()
+        run: dotnet build-server shutdown || true
+
+
+  data-selection:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+    if: ${{ inputs.database }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # The runner image puts its own .NET SDK on PATH. The job builds only with the SDK setup-dotnet installs.
+      - name: Remove the image's .NET
+        run: |
+          sudo rm -rf /usr/share/dotnet
+          if command -v dotnet; then sudo rm -f "$(command -v dotnet)"; fi
+          if command -v dotnet; then echo "::error::dotnet is still on PATH"; exit 1; fi
+
+      - name: Host check
+        run: tools/ci-host-check.sh --min-free-gb 10
+
+      # --skip-smudge fetches only the selected gates' objects; an empty include skips the pull, which would otherwise
+      # fetch everything.
+      - name: LFS objects
+        run: |
+          tools/ci-tool-check.sh git-lfs
+          git lfs install --local --skip-smudge
+          cache="${DARKRAISE_LFS_CACHE:-$HOME/.cache/darkraise-framework-lfs}"
+          mkdir -p "$cache"
+          git config lfs.storage "$cache"
+          before=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
+          include="$(python3 tools/lfs-include.py --gate commit)"
+          if [ -n "$include" ]; then git lfs pull --include "$include"; fi
+          after=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
+          downloaded=$((after - before))
+          echo "lfs: $downloaded objects downloaded into $cache on $(hostname)"
+
+      - uses: ./.github/actions/setup-dotnet
+
+      # The three publishes of the data test app: the default, then each with one provider of two built in. Every publish
+      # writes its map to one intermediate directory, so each map is copied out right after its publish.
+      - name: Publish the data test app for the map
+        id: data-aot
         run: |
           tools/ci-tool-check.sh clang pkg:zlib=zlib1g-dev
           dotnet publish tests/Darkraise.Data.AotTests/Darkraise.Data.AotTests.csproj -c Release -r linux-x64 -o "$RUNNER_TEMP/data-aot" -m:2
           cp tests/Darkraise.Data.AotTests/obj/Release/net10.0/linux-x64/native/darkraise-data-tests.map.xml "$RUNNER_TEMP/data-aot.map.xml"
 
-      # The same app with one provider of two built in. Every publish writes its map to one intermediate directory, so
-      # each map is copied out right after its publish.
       - name: Publish the data test app with PostgreSQL only
         id: data-aot-postgres
         if: ${{ !cancelled() && steps.data-aot.outcome == 'success' }}
@@ -277,44 +599,17 @@ jobs:
       # Before the servers start too, so the native compiler never holds memory beside them.
       - name: Publish the data sample
         id: data-sample
-        if: ${{ !cancelled() && inputs.database && steps.build.outcome == 'success' }}
+        if: ${{ !cancelled() }}
         run: dotnet publish samples/Darkraise.Data.Sample/Darkraise.Data.Sample.csproj -c Release -r linux-x64 -o "$RUNNER_TEMP/data-sample" -m:2
 
-      # After both suites, so the servers never hold memory beside them. The script names a Compose project per run
-      # and job, and the runner is discarded with the job, so a killed job leaves no server behind.
+      # The script names a Compose project per run and job, and the runner is discarded with the job, so a killed job
+      # leaves no server behind.
       - name: Start database servers
         id: data-servers
-        if: ${{ !cancelled() && inputs.database && steps.build.outcome == 'success' }}
+        if: ${{ !cancelled() }}
         run: |
           tools/ci-tool-check.sh openssl
           python3 tools/data/servers.py up --out "$RUNNER_TEMP/data-servers.json"
-
-      # The ids are written out here on purpose: a server missing from the file the script wrote fails the run.
-      - name: Data tests
-        if: ${{ !cancelled() && steps.data-servers.outcome == 'success' }}
-        env:
-          DARKRAISE_DATA_SERVERS: ${{ runner.temp }}/data-servers.json
-          DARKRAISE_DATA_REQUIRE: postgres-14,postgres-18,mysql-8.4,mysql-9.7,sqlserver-2022
-        run: >-
-          dotnet tests/Darkraise.Tests/bin/Release/net10.0/Darkraise.Tests.dll
-          --no-ansi --filter-trait "Category=Database" --minimum-expected-tests 1330
-          --timeout 1500s --report-trx --results-directory "$GITHUB_WORKSPACE/test-results/data"
-
-      # The same servers file and the same required ids as the Data tests step, on purpose.
-      - name: Data tests (NativeAOT)
-        if: ${{ !cancelled() && steps.data-servers.outcome == 'success' && steps.data-aot.outcome == 'success' }}
-        timeout-minutes: 25
-        env:
-          DARKRAISE_DATA_SERVERS: ${{ runner.temp }}/data-servers.json
-          DARKRAISE_DATA_REQUIRE: postgres-14,postgres-18,mysql-8.4,mysql-9.7,sqlserver-2022
-        run: >-
-          "$RUNNER_TEMP/data-aot/darkraise-data-tests"
-          --results "$GITHUB_WORKSPACE/test-results/data-aot/data-aot.trx" --minimum-expected-tests 1330
-
-      # Both hosts of the suite ran the same number of tests and skipped the same number.
-      - name: Data runs agree
-        if: ${{ !cancelled() && steps.data-servers.outcome == 'success' && steps.data-aot.outcome == 'success' }}
-        run: python3 tools/ci-summary.py --same-counts data=test-results/data data-aot=test-results/data-aot
 
       # The connection string reaches the sample through the environment, never its command line: it holds a password.
       # Each run must end with every scenario passed and leave no darkraise_sample database behind. The runner has no
@@ -390,24 +685,111 @@ jobs:
           exit "$status"
 
       - name: Stop database servers
-        if: ${{ always() && inputs.database }}
+        if: always()
         run: python3 tools/data/servers.py down --out "$RUNNER_TEMP/data-servers.json"
+
+      - name: Shut down the build server
+        if: always()
+        run: dotnet build-server shutdown || true
+
+
+  # A corpus dispatch's own job: every LFS asset, the generated corpora, the corpus tests and the conformance theory
+  # over every gate. It is no part of a push run, so it keeps a longer bound.
+  corpus:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+    if: ${{ inputs.corpus }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # The runner image puts its own .NET SDK on PATH. The job builds only with the SDK setup-dotnet installs.
+      - name: Remove the image's .NET
+        run: |
+          sudo rm -rf /usr/share/dotnet
+          if command -v dotnet; then sudo rm -f "$(command -v dotnet)"; fi
+          if command -v dotnet; then echo "::error::dotnet is still on PATH"; exit 1; fi
+
+      - name: Host check
+        run: tools/ci-host-check.sh --min-free-gb 10
+
+      # --skip-smudge fetches only the selected gates' objects; an empty include skips the pull, which would otherwise
+      # fetch everything.
+      - name: LFS objects
+        run: |
+          tools/ci-tool-check.sh git-lfs
+          git lfs install --local --skip-smudge
+          cache="${DARKRAISE_LFS_CACHE:-$HOME/.cache/darkraise-framework-lfs}"
+          mkdir -p "$cache"
+          git config lfs.storage "$cache"
+          before=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
+          include="$(python3 tools/lfs-include.py --all)"
+          if [ -n "$include" ]; then git lfs pull --include "$include"; fi
+          after=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
+          downloaded=$((after - before))
+          echo "lfs: $downloaded objects downloaded into $cache on $(hostname)"
+
+      - uses: ./.github/actions/setup-dotnet
+
+      - name: Build
+        id: build
+        run: dotnet build tests/Darkraise.Acceptance.Tests/Darkraise.Acceptance.Tests.csproj -c Release -m:2
+
+      # gitiles builds the libwebp-test-data archive anew on each request; the pinned files of conformance/webp-suite's
+      # commit are kept here, where generate.py's fetch_suite reads them before it fetches.
+      - name: Cache the libwebp test data
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/darkraise-conformance/libwebp-test-data-06ddd96e276c2c638a72d39d3c0f340afd61978c
+          key: libwebp-test-data-06ddd96e276c2c638a72d39d3c0f340afd61978c
+
+      # A generated corpus (register storage "generated") is not in LFS: it is rebuilt from its pinned sources into a
+      # host cache keyed by its manifest's hash, checked against that manifest, and copied beside it.
+      - name: Generate the nightly corpora
+        timeout-minutes: 30
+        run: |
+          names="$(python3 -c 'import json; print("\n".join(a["pathGlob"].removeprefix("conformance/").removesuffix("/**") for a in json.load(open("tests/assets/verification/register.json"))["assets"] if a.get("storage") == "generated" and a["pathGlob"].startswith("conformance/")))')"
+          for name in $names; do
+            python3 tools/conformance/generate.py "$name" --materialize "tests/assets/verification/conformance/$name"
+          done
+
+      # Runs after a red corpus run too, so one corpus dispatch reports every corpus class.
+      - name: Corpus tests
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          rc=0
+          dotnet tests/Darkraise.Tests/bin/Release/net10.0/Darkraise.Tests.dll \
+            --no-ansi --filter-trait "Category=Corpus" --filter-not-trait "Category=Timing" --minimum-expected-tests 1 \
+            --timeout 3600s --report-trx --report-trx-filename corpus.trx \
+            --results-directory "$GITHUB_WORKSPACE/test-results/corpus" || rc=1
+          dotnet tests/Darkraise.Acceptance.Tests/bin/Release/net10.0/Darkraise.Acceptance.Tests.dll \
+            --no-ansi --filter-trait "Category=Corpus" --filter-not-trait "Category=Timing" --minimum-expected-tests 1 \
+            --timeout 3600s --report-trx --report-trx-filename corpus-acceptance.trx \
+            --results-directory "$GITHUB_WORKSPACE/test-results/corpus" || rc=1
+          exit $rc
+
+      # The test shards run the conformance theory on the commit gate's corpora; here it runs over every gate, on the
+      # corpora this job fetched and generated.
+      - name: Conformance tests (every gate)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        env:
+          DARKRAISE_CONFORMANCE_GATES: commit,nightly,milestone
+        run: >-
+          dotnet tests/Darkraise.Tests/bin/Release/net10.0/Darkraise.Tests.dll
+          --no-ansi --filter-trait "Category=Conformance" --filter-not-trait "Category=Timing" --minimum-expected-tests 1
+          --timeout 3600s --report-trx --report-trx-filename conformance.trx
+          --results-directory "$GITHUB_WORKSPACE/test-results/conformance"
 
       - name: Summary
         if: always()
         continue-on-error: true
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: |
-          suites=(--suite core=test-results/core)
-          if [ -d test-results/corpus ]; then suites+=(--suite corpus=test-results/corpus); fi
-          if [ -d test-results/data ]; then suites+=(--suite data=test-results/data); fi
-          if [ "${{ steps.aot.outcome }}" = success ]; then suites+=(--suite aot=test-results/aot); fi
-          if [ "${{ steps.aot-v3.outcome }}" = success ]; then suites+=(--suite aot-v3=test-results/aot-v3); fi
-          if [ "${{ steps.data-aot.outcome }}" = "success" ]; then suites+=(--suite data-aot=test-results/data-aot); fi
-          if [ "${{ steps.core-tests.outcome }}" = success ]; then suites+=(--suite core-tests=test-results/core-tests); fi
-          if [ "${{ steps.core-tests-aot.outcome }}" = success ]; then suites+=(--suite core-tests-aot=test-results/core-tests-aot); fi
-          python3 tools/ci-summary.py "${suites[@]}"
+        run: python3 tools/ci-summary.py --suite corpus=test-results/corpus --suite conformance=test-results/conformance
 
       - name: Shut down the build server
         if: always()

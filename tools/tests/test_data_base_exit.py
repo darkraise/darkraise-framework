@@ -112,12 +112,18 @@ class StepsMixin:
 class LinuxSampleStepsTests(StepsMixin, unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.steps = workflow("portable-tests.yml")["jobs"]["linux"]["steps"]
+        (cls.job,) = [
+            job
+            for job in workflow("portable-tests.yml")["jobs"].values()
+            if any(step.get("name") == "Data sample (linux-x64)" for step in job["steps"])
+        ]
+        cls.steps = cls.job["steps"]
 
     def test_publish_step(self):
         publish = self.step("Publish the data sample")
         self.assertEqual(publish.get("id"), "data-sample")
-        self.assertEqual(publish.get("if"), "${{ !cancelled() && inputs.database && steps.build.outcome == 'success' }}")
+        self.assertEqual(self.job.get("if"), "${{ inputs.database }}")
+        self.assertEqual(publish.get("if"), "${{ !cancelled() }}")
         self.assertIn(
             'dotnet publish samples/Darkraise.Data.Sample/Darkraise.Data.Sample.csproj -c Release -r linux-x64 '
             '-o "$RUNNER_TEMP/data-sample" -m:2',
@@ -127,7 +133,8 @@ class LinuxSampleStepsTests(StepsMixin, unittest.TestCase):
 
     def test_run_step(self):
         name = "Data sample (linux-x64)"
-        self.assert_between(name, "Data runs agree", "Stop database servers")
+        self.assert_between(name, "Start database servers", "Stop database servers")
+        self.assertEqual(self.step("Start database servers").get("id"), "data-servers")
         step = self.step(name)
         self.assertEqual(
             step.get("if"),

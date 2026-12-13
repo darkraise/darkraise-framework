@@ -59,7 +59,11 @@ class PortableWorkflowTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.data = workflow("portable-tests.yml")
-        cls.steps = cls.data["jobs"]["linux"]["steps"]
+        (cls.job_name,) = [
+            name for name, job in cls.data["jobs"].items() if any(s.get("name") == "Data tests (NativeAOT)" for s in job["steps"])
+        ]
+        cls.job = cls.data["jobs"][cls.job_name]
+        cls.steps = cls.job["steps"]
         cls.publish = cls.steps[index_of(cls.steps, "Publish the data test app")]
         cls.start = cls.steps[index_of(cls.steps, "Start database servers")]
         cls.xunit = cls.steps[index_of(cls.steps, "Data tests")]
@@ -68,13 +72,12 @@ class PortableWorkflowTests(unittest.TestCase):
     def test_A9_the_publish_step_has_an_id_and_sits_between_the_corpus_tests_and_the_servers(self):
         self.assertTrue(self.publish.get("id"))
         position = index_of(self.steps, "Publish the data test app")
-        self.assertGreater(position, index_of(self.steps, "Corpus tests"))
+        self.assertGreater(position, index_of(self.steps, "Build"))
         self.assertLess(position, index_of(self.steps, "Start database servers"))
 
     def test_A9_the_publish_step_runs_under_the_start_condition_and_publishes_for_linux_x64(self):
-        self.assertEqual(
-            "${{ !cancelled() && inputs.database && steps.build.outcome == 'success' }}", condition(self.publish)
-        )
+        self.assertEqual("${{ inputs.database }}", condition(self.job))
+        self.assertNotIn("if", self.publish)
         script = self.publish["run"]
         self.assertIn("dotnet publish", script)
         self.assertIn(APP_PROJECT, script)
@@ -110,7 +113,7 @@ class PortableWorkflowTests(unittest.TestCase):
         path = re.search(r'--results\s+"?([^\s"]+)"?', script).group(1)
         directory = os.path.dirname(path).replace("$GITHUB_WORKSPACE/", "")
         self.assertTrue(directory)
-        for step in self.steps:
+        for step in (step for job in self.data["jobs"].values() for step in job["steps"]):
             if step is self.aot:
                 continue
             for text in (str(step.get("run", "")), json.dumps(step.get("with", {}))):
@@ -129,7 +132,7 @@ class PortableWorkflowTests(unittest.TestCase):
                 if SERVERS_VARIABLE in step_text(step) or REQUIRE_VARIABLE in step_text(step):
                     setters.append((job_name, step.get("name")))
         self.assertEqual(
-            {("linux", "Data tests"), ("linux", "Data tests (NativeAOT)")},
+            {(self.job_name, "Data tests"), (self.job_name, "Data tests (NativeAOT)")},
             set(setters),
         )
         self.assertNotIn(SERVERS_VARIABLE, self.data.get("env", {}))
