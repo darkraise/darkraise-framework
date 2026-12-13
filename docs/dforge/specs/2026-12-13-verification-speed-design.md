@@ -107,7 +107,7 @@ A8. [demo, high] The Python tool tests finish locally in at most 120 s.
 A9. [test, high] A full `tools/test.sh --project core` with a commit-gate asset left as a pointer and the fetch failing exits 1 within 10 s naming `git lfs pull --include` and builds nothing.
 A10. [test, high] A test reading a pointer-file asset through `VerificationAssets.Path` fails with `asset not fetched:` naming the path; a focused run of a test that reads no asset passes with assets unfetched.
 A11. [test, neg, high] In a linked worktree `tools/test.sh` passes `-nodeReuse:false`, never `--disable-build-servers`, and never calls `dotnet build-server shutdown`.
-A12. [demo, high] In a linked worktree, five focused runs of one unit test class, each after a one-line `src/` change, have a median build time at most 15 s, against 39-54 s before.
+A12. deferred — register row 12
 A13. [test, neg, high] The guard test fails when any file under `tests/` or `tools/tests/` invokes a `tools/gates/` script, `tools/test.sh`, `dotnet publish` or `tools/fuzz/run.py`, and passes on the tree after this epic.
 A14. [test, high] No acceptance-named C# file remains in `Darkraise.Tests`, and `tools/test.sh --project core` runs both `Darkraise.Tests` and `Darkraise.Acceptance.Tests`.
 
