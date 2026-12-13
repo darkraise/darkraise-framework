@@ -726,7 +726,7 @@ class PortableWorkflowTests(unittest.TestCase):
         block = step(self.steps, PUBLISH_V3)
         self.assertEqual("aot-v3", field(block, "id"))
         self.assertEqual("${{ !cancelled() }}", field(block, "if"))
-        self.assertEqual("12", field(block, "timeout-minutes"))
+        self.assertEqual("11", field(block, "timeout-minutes"))
         run = run_text(block)
         self.assertIn("tools/ci-tool-check.sh clang pkg:zlib=zlib1g-dev", run)
         self.assertIn(
@@ -778,7 +778,7 @@ class PortableWorkflowTests(unittest.TestCase):
         self.assertEqual(unchanged_publish(step(before, PUBLISH)), unchanged_publish(step(self.steps, PUBLISH)), PUBLISH)
         publish = step(self.steps, PUBLISH)
         self.assertIsNone(field(publish, "if"))
-        self.assertEqual("12", field(publish, "timeout-minutes"))
+        self.assertEqual("11", field(publish, "timeout-minutes"))
         self.assertIn('-o "$RUNNER_TEMP/aot"', run_text(publish))
         self.assertNotIn("IlcInstructionSet", publish)
         test = run_text(step(self.steps, TEST))

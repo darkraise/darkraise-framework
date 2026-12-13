@@ -616,7 +616,7 @@ class WorkflowTests(unittest.TestCase):
         publish_at, publish = linux["Publish the AOT test app"]
         self.assertIn("        id: aot", publish)
         self.assertFalse([line for line in publish if line.startswith("        if:")], publish)
-        self.assertIn("        timeout-minutes: 12", publish)
+        self.assertIn("        timeout-minutes: 11", publish)
         script = step_script(publish)
         self.assertIsNotNone(script, publish)
         self.assertIn("tools/ci-tool-check.sh clang pkg:zlib=zlib1g-dev", script)
@@ -650,7 +650,7 @@ class WorkflowTests(unittest.TestCase):
         v3_publish_at, v3_publish = linux["Publish the AOT test app (x86-64-v3)"]
         self.assertIn("        id: aot-v3", v3_publish)
         self.assertIn("        if: ${{ !cancelled() }}", v3_publish)
-        self.assertIn("        timeout-minutes: 12", v3_publish)
+        self.assertIn("        timeout-minutes: 11", v3_publish)
         v3_script = step_script(v3_publish)
         self.assertIsNotNone(v3_script, v3_publish)
         self.assertIn("tools/ci-tool-check.sh clang pkg:zlib=zlib1g-dev", v3_script)
@@ -1074,7 +1074,7 @@ class DatabaseServersTests(unittest.TestCase):
         self.assertLess(data_at, linux["Stop database servers"][0])
         self.assertIn('--filter-trait "Category=Database"', data)
         self.assertRegex(data, rf"--minimum-expected-tests {LINUX_DATA_TESTS}\s")
-        self.assertIn("--timeout 1500s", data)
+        self.assertIn("--timeout 600s", data)
         self.assertIn('--results-directory "$GITHUB_WORKSPACE/test-results/data"', data)
         self.assertIn("          DARKRAISE_DATA_SERVERS: ${{ runner.temp }}/data-servers.json", data_lines)
         required = [m.group(1) for line in data_lines if (m := re.match(r"^          DARKRAISE_DATA_REQUIRE: (\S+)$", line))]
@@ -1432,7 +1432,7 @@ class FrameworkTestsStepsTests(unittest.TestCase):
 
         publish = self.text(linux, "Publish the framework tests")
         self.assertIn("        id: core-tests-aot", publish)
-        self.assertIn("        timeout-minutes: 12", publish)
+        self.assertIn("        timeout-minutes: 11", publish)
         self.assertIn("if: ${{ !cancelled() && steps.core-tests.outcome == 'success' }}", publish)
         self.assertIn(
             'dotnet publish tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj -c Release -r linux-x64'
