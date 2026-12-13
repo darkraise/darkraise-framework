@@ -1071,6 +1071,7 @@ public partial class TextBox : Control, IFrameTickable
         return new BoxStyle
         {
             Background = Tokens.SurfaceSunken,
+            FieldEdge = WindowsAppearance.Edge(Enabled, IsFocused, HasError),
             BorderColor = borderColor,
             BorderWidth = 1f,
             Radius = new CornerRadius(Tokens.RadiusMd),

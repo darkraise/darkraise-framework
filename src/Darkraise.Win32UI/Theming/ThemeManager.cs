@@ -24,7 +24,7 @@ public static class ThemeManager
     public static AccentPreset Accent { get; private set; }
     public static SurfacePalette Surface { get; private set; }
 
-    /// <summary>Active visual preset (Default or Flat).</summary>
+    /// <summary>Active visual preset.</summary>
     public static ThemePreset Preset { get; private set; } = ThemePreset.Default;
 
     /// <summary>Active UI density — scales spacing, control heights, paddings and font sizes.</summary>
@@ -365,14 +365,33 @@ public static class ThemeManager
         return accent.WithAlpha((byte)alpha);
     }
 
+    internal static bool UsesWindowsAccent =>
+        Preset == ThemePreset.Windows && Accent == AccentPreset.Default && _customAccentBase is null;
+
+    internal static bool RefreshWindowsAccent()
+    {
+        if (!UsesWindowsAccent || WindowsAppearance.Accent(Theme) == Current.Primary.Base)
+            return false;
+        RebuildTokens();
+        TokensChanged?.Invoke();
+        return true;
+    }
+
     private static void RebuildTokens()
     {
         var def = Presets.For(Preset);
-        var surface = _customSurface ?? GetSurfaceTokens(Theme, Surface);
+        var surface =
+            _customSurface
+            ?? (
+                Preset == ThemePreset.Windows && Surface == SurfacePalette.Neutral
+                    ? WindowsAppearance.Neutral(Theme)
+                    : GetSurfaceTokens(Theme, Surface)
+            );
         var style = Style;
 
-        var accentBase = _customAccentBase ?? AccentColor.GetBaseColor(Accent, Theme);
-        var primary = AccentColor.BuildColorSet(accentBase, _customAccentForeground);
+        var primary = UsesWindowsAccent
+            ? WindowsAppearance.Commands(WindowsAppearance.Accent(Theme))
+            : AccentColor.BuildColorSet(_customAccentBase ?? AccentColor.GetBaseColor(Accent, Theme), _customAccentForeground);
 
         // Semantic hues are the fixed design-system.md §3.4 bases — independent of the active primary
         // accent, so Destructive stays red even when the primary is itself a red/rose/pink accent (the

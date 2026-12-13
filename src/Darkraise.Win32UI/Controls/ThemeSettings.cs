@@ -740,6 +740,29 @@ public class ThemeSettings : Panel
 
     private Panel BuildBackgroundRow() => SegmentedRow("Background", CreateBackgroundEditor(_syncs));
 
+    /// <summary>
+    /// Creates a standalone preset picker for applications that offer live appearance changes.
+    /// Keep this settings panel alive while the picker is displayed. The standard panel continues
+    /// to leave preset selection to the application.
+    /// </summary>
+    public SegmentedControl CreatePresetPicker()
+    {
+        var picker = NewSegmented();
+        picker.Name = "Appearance";
+        var choices = Enum.GetValues<ThemePreset>();
+        foreach (var choice in choices)
+            picker.AddItem(Presets.For(choice).Name);
+        void Sync() => picker.SelectedIndex = Array.IndexOf(choices, ThemeManager.Preset);
+        Sync();
+        picker.SelectionChanged += index =>
+        {
+            if (!_syncing && (uint)index < (uint)choices.Length && choices[index] != ThemeManager.Preset)
+                ThemeManager.SetPreset(choices[index]);
+        };
+        _externalSyncs.Add((picker, Sync));
+        return picker;
+    }
+
     // ── Accent Color (two-row swatch grid) ──
 
     /// <summary>
@@ -773,14 +796,19 @@ public class ThemeSettings : Panel
         {
             if (preset == AccentPreset.Default)
                 continue;
-            grid.Add(new ThemeAccentSwatch(preset) { IsActive = preset == AccentColor.Resolve(ThemeManager.Accent) });
+            grid.Add(
+                new ThemeAccentSwatch(preset)
+                {
+                    IsActive = !ThemeManager.UsesWindowsAccent && preset == AccentColor.Resolve(ThemeManager.Accent),
+                }
+            );
         }
         syncs.Add(() =>
         {
             foreach (var c in grid.Children)
             {
                 if (c is ThemeAccentSwatch s)
-                    s.IsActive = s.Preset == AccentColor.Resolve(ThemeManager.Accent);
+                    s.IsActive = !ThemeManager.UsesWindowsAccent && s.Preset == AccentColor.Resolve(ThemeManager.Accent);
             }
         });
         return grid;

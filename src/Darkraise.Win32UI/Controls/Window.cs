@@ -1950,6 +1950,12 @@ public partial class Window : ContainerControl
             return base.HandleMessage(msg, wParam, lParam);
         }
 
+        if (msg == NativeConstants.WM_DWMCOLORIZATIONCOLORCHANGED)
+        {
+            ThemeManager.RefreshWindowsAccent();
+            return base.HandleMessage(msg, wParam, lParam);
+        }
+
         if (msg == NativeConstants.WM_SETTINGCHANGE)
         {
             // Every top-level window receives its own copy of this broadcast; whichever one

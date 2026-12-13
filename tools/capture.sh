@@ -10,7 +10,7 @@
 #   tools/capture.sh --no-build Card             demo was built already
 #   tools/capture.sh --state dialog-ImageSize "Image Editor: Surfaces"   some states of a page with states
 #   tools/capture.sh --showcase                  every Win32UI Showcase window, dark and light (no pages, no --mode)
-# Options: --preset default|flat[,..]  --density compact|comfortable|spacious[,..]  --mode dark|light[,..]  --surface <SurfacePalette>  --radius <Radius>  --out DIR  --settle <ms>  --state <s>[,..]  --size <w>x<h>  --timeout <s>
+# Options: --preset default|flat|windows[,..]  --density compact|comfortable|spacious[,..]  --mode dark|light[,..]  --surface <SurfacePalette>  --radius <Radius>  --out DIR  --settle <ms>  --state <s>[,..]  --size <w>x<h>  --timeout <s>
 # Two runs of the same pages write identical PNGs: both harnesses pin the animation clock and park the pointer.
 set -uo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"

@@ -15,4 +15,7 @@ public enum ThemePreset
     /// sized from the cell. The Radius axis has no effect under Flat, because its radius override wins.
     /// </summary>
     Flat,
+
+    /// <summary>Windows-inspired surfaces, field indicators and system colorization by default.</summary>
+    Windows,
 }
