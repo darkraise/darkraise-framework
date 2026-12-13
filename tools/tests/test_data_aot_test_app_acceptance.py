@@ -84,7 +84,7 @@ class PortableWorkflowTests(unittest.TestCase):
         self.assertLess(position, index_of(self.steps, "Start database servers"))
 
     def test_A9_the_publish_step_runs_under_the_start_condition_and_publishes_for_linux_x64(self):
-        self.assertEqual("${{ inputs.database }}", condition(self.job))
+        self.assertEqual("${{ inputs.database && inputs.only == '' }}", condition(self.job))
         self.assertNotIn("if", self.publish)
         script = self.publish["run"]
         self.assertIn("dotnet publish", script)
@@ -161,7 +161,7 @@ class PortableWorkflowTests(unittest.TestCase):
     def test_A9_the_step_after_the_run_compares_the_two_suites_under_the_same_condition(self):
         # The comparison runs in its own job after both data jobs, on the result folders they upload.
         self.assertEqual({self.xunit_job_name, self.job_name}, set(self.agree_job["needs"]))
-        self.assertEqual("${{ inputs.database && !cancelled() }}", condition(self.agree_job))
+        self.assertEqual("${{ inputs.database && inputs.only == '' && !cancelled() }}", condition(self.agree_job))
         steps = self.agree_job["steps"]
         position = index_of(steps, "Data runs agree")
         agree = steps[position]

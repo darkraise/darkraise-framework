@@ -775,7 +775,7 @@ class WorkflowTests(unittest.TestCase):
                 start = step_named("Start database servers", job)
 
                 self.assertGreater(names.index("Start database servers"), names.index(build))
-                self.assertEqual("${{ inputs.database }}", job_if(job))
+                self.assertEqual("${{ inputs.database && inputs.only == '' }}", job_if(job))
                 self.assertEqual("${{ !cancelled() }}", step_if(start))
                 self.assertRegex(start, re.compile(r"^        id: \S+$", re.M))
                 self.assertIn("tools/data/servers.py up", start)
@@ -817,10 +817,10 @@ class WorkflowTests(unittest.TestCase):
             with self.subTest(job=job):
                 stop = step_named("Stop database servers", job)
 
-                self.assertEqual("${{ inputs.database }}", job_if(job))
+                self.assertEqual("${{ inputs.database && inputs.only == '' }}", job_if(job))
                 self.assertEqual("always()", step_if(stop))
                 self.assertIn("tools/data/servers.py down", stop)
-        self.assertEqual("${{ inputs.database && !cancelled() }}", job_if("data-agree"))
+        self.assertEqual("${{ inputs.database && inputs.only == '' && !cancelled() }}", job_if("data-agree"))
         self.assertRegex(step_named("Summary"), r"--suite data=")
 
 

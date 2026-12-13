@@ -14,6 +14,7 @@ REGISTER = os.path.join(ROOT, "tests", "assets", "verification", "register.json"
 DEFAULTS = {
     "windows": False, "macos": False, "references": "", "corpus": False, "bench": False, "bench_rows": "",
     "fuzz": "", "fuzz_minutes": 60, "aot": False, "scenes": False, "scenes_args": "", "captures": "", "captures_args": "",
+    "sweep": False,
 }
 
 
@@ -74,8 +75,8 @@ class NightlySweepTests(unittest.TestCase):
     def test_nightly_calls_the_sweeps(self):
         nightly = jobs(read("nightly.yml"))
         calls = {job: call_with(body) for job, body in nightly.items() if job_field(body, "uses") == "./.github/workflows/ci.yml"}
-        self.assertIn({"corpus": "true"}, calls.values())
-        self.assertIn({"aot": "true"}, calls.values())
+        self.assertIn({"corpus": "true", "sweep": "true"}, calls.values())
+        self.assertIn({"aot": "true", "sweep": "true"}, calls.values())
         fuzz = [job for job, values in calls.items() if values.get("fuzz") == "${{ matrix.target }}"]
         self.assertEqual(1, len(fuzz), calls)
         self.assertEqual("61", calls[fuzz[0]].get("fuzz_minutes"))
@@ -98,6 +99,32 @@ class NightlySweepTests(unittest.TestCase):
         self.assertEqual(["portable", "scenes"], running("push", {}))
         self.assertEqual(["scenes"], running("workflow_dispatch", {"scenes": True}))
         self.assertIn("aot", running("schedule", {"aot": True}))
+
+    def test_a_sweep_call_runs_only_its_leg(self):
+        portable = jobs(read("ci.yml"))["portable"]
+        called = jobs(read("portable-tests.yml"))
+
+        def inner(event, inputs):
+            values = dict(inputs, macos=False, database=True)
+            values["corpus"] = evaluate(call_with(portable)["corpus"], event, inputs)
+            values["only"] = evaluate(call_with(portable)["only"], event, inputs)
+            running_jobs = []
+            for job, body in called.items():
+                condition = job_field(body, "if")
+                if condition is not None:
+                    condition = condition.replace("!cancelled()", "true").replace("true", "True")
+                if condition is None or evaluate(condition, event, values):
+                    running_jobs.append(job)
+            return sorted(running_jobs)
+
+        for event in ("schedule", "workflow_dispatch"):
+            self.assertEqual(["corpus"], inner(event, {"corpus": True, "sweep": True}), event)
+            self.assertEqual(["aot-app"], inner(event, {"aot": True, "sweep": True}), event)
+        push = inner("push", {})
+        self.assertTrue({"tools", "test", "aot-app", "aot-framework", "data-jit", "data-aot", "data-agree", "data-selection"} <= set(push))
+        self.assertNotIn("corpus", push)
+        self.assertEqual(sorted(push + ["corpus"]), inner("workflow_dispatch", {"corpus": True}))
+        self.assertEqual(push, inner("workflow_dispatch", {"aot": True}))
 
 
 if __name__ == "__main__":
