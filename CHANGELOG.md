@@ -429,13 +429,95 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `ancestor::*` results coming nearest first reads them in the other order.
 - `EpubReader.Read` refuses a package over the default limits (10,000 entries, 64 MiB an entry, 512 MiB expanded in
   total, a compression ratio of 200); a caller passes `EpubPackageOptions` for a larger one.
+- `EpubWriter.MakeCopy` reads back the book it has written without package limits, so a book read with raised
+  `EpubPackageOptions` is copied.
+- `EpubWriter.AddFile(string, byte[], string)` adds a file under any media type, filed by its known type when the
+  media type names one in any ASCII case and written to the manifest as given. `AddFile` with `EpubContentType.Other`
+  or `EpubContentType.DtbookNcx`, or with the NCX media type, throws `ArgumentException` (`Other` used to throw
+  `KeyNotFoundException`), and an undefined `EpubContentType` value throws `ArgumentOutOfRangeException` (it also
+  threw `KeyNotFoundException`); `Dtbook`, `Oeb1Document` and `Oeb1Css` are accepted and filed among the other
+  resources.
+- An EPUB 3 `<meta name="…" content="…"/>` (such as the legacy `cover` and `fixed-layout` metas) is read from its
+  `content` attribute, so it names the cover and the layout, and is written back with that attribute; a `property`
+  meta keeps its value in the element body.
+- The cover of an EPUB 3 package is the `cover-image` property item first, then the item a `cover` meta names (EPUB 2
+  keeps the meta first), and `RemoveCover` removes the manifest item of the cover it found.
+- `EpubReader.Read`, `EpubPackage.Open`, `ZipArchiveExt.LoadXml` and `ZipArchiveExt.LoadHtml` throw
+  `EpubParseException` for a container, OPF, nav or NCX document whose elements nest deeper than 256 levels (the root
+  element is level 1), where a deep table of contents ended the process with a stack overflow.
+- `EpubReader.Read` and `EpubPackage.Open` throw `EpubParseException`, with the original exception as
+  `InnerException`, for a file that is not a zip archive, a corrupt entry, malformed XML and malformed values, where
+  `InvalidDataException`, `XmlException`, `FormatException`, `OverflowException`, `ArgumentException` or
+  `InvalidOperationException` escaped. `EpubReader.Read` refuses two manifest items with one path only where a reading
+  order item or the cover image resolves to it. Invalid `EpubPackageOptions` still throw `ArgumentOutOfRangeException`
+  and a disposed package `ObjectDisposedException`.
+- `JobsOptions.AbandonedJobTimeout` refuses zero and negative values other than `Timeout.InfiniteTimeSpan` with
+  `ArgumentOutOfRangeException`, where zero turned claim renewal off and a negative value re-enqueued every running
+  job. Infinite now re-enqueues nothing and renews no claim, which every server sharing a store must then set; it gives
+  up stopping a body deleted or cancelled on another server and detecting a lost claim. A timeout too long to subtract
+  from the current time sweeps nothing instead of throwing, and claims renew at least 1 ms apart.
+- `JobsOptions.MaintenanceInterval` and `AbandonedJobSweepInterval` accept 1 to 4,294,967,294 milliseconds or
+  `Timeout.InfiniteTimeSpan` (that maintenance loop never runs) and refuse any other value with
+  `ArgumentOutOfRangeException`, where zero or a sub-millisecond value spun the loop and a negative or longer one
+  spun it logging an error on every pass.
+- `IJobClient.DeleteAsync` on a job running in the same process cancels its body's token at once, where the body ran
+  until its next claim renewal; the body's end is logged at Information as `Job {id} stopped after being deleted`
+  instead of a warning that the store refused its transition. A body on another server or one that ignores its token
+  still runs until it returns. A lost-claim warning whose describing read throws is still logged, naming the read's
+  failure, where the read's exception failed the job.
+- `FileJobStorage.PurgeJobsAsync` deletes a job's history files before its record, the kept `.corrupted-*` copies
+  included, and keeps the record with its complete history, logging a warning, while a file cannot be deleted; the
+  next purge tries again. Before, the record went first and a file that could not be deleted stayed behind for good.
+  The warning for a missing `jobs.json` restored from its backup now says the last change to the file may be lost.
+- `JobServer.StopAsync` after the token passed to `StartAsync` was cancelled waits for the workers up to
+  `ShutdownTimeout` and resets the server, where it returned at once and left a later `StartAsync` doing nothing;
+  concurrent `StopAsync` calls share one stop. `StartAsync` throws `InvalidOperationException` while the start token is
+  cancelled or a stop has not finished, and stays a no-op on a running server. A `StartAsync` that throws (its job
+  registry cannot be read) or a `StopAsync` that throws leaves the server stopped, so a later `StartAsync` starts it,
+  where it reported running with no workers or refused every start.
+- A `JobServer.StopAsync` during a `StartAsync` waits for that start and stops the server, where it returned at once
+  and left the server running; a `StartAsync` after `Dispose` or `DisposeAsync` has begun throws
+  `ObjectDisposedException`; a `StartAsync` that throws after its loops started (such as from its start log line)
+  cancels them and leaves the server stopped. The server's loops start on the thread pool, so `StartAsync` returns
+  before any of them runs and job bodies no longer run on the thread that called it.
+- A `ServiceContainer` or scope resolve that finishes after `Dispose` (the singleton and scoped factories, and a
+  transient resolved in a scope) disposes the new instance and throws `ObjectDisposedException`, where the instance
+  was cached or returned and never disposed; a resolve already past the disposed check throws before running the
+  factory again. `RegisterInstance` on a disposed container throws without disposing the caller's instance.
+- The proxy providers' list fetch reads at most 16 MiB of a response body and treats a larger one as a failed fetch
+  (null), where the whole body was buffered first; the client's timeout now bounds the whole fetch, the body
+  included, and a cancellation of the caller's token still throws.
+- `ProxyService` treats a provider whose list holds only `0.0.0.0` hosts as a failed provider, logging that it
+  returned only `0.0.0.0` hosts, so `GetNewProxyAsync` moves on to the next provider or throws
+  `InvalidOperationException`, where it threw `ArgumentOutOfRangeException`.
+- `EpubArchive` opens a file with `FileShare.Read`, so other readers may open it at the same time; a stream it
+  refuses as not a ZIP archive is disposed unless `leaveOpen` is set; a null argument throws `ArgumentNullException`
+  naming it.
+- `HtmlNodeExtensions.Remove` on an `HtmlAttribute` takes the attribute off its owner element.
+- XPath `name()` and `local-name()` of an attribute return the attribute's name.
+- `TextEncryptor.DecryptUnauthenticated` and `MigrateUnauthenticated` read as AES-CBC a value that starts with the
+  authenticated format's version byte but does not authenticate under the key, so a value written under another key
+  can rarely decode to meaningless text (and `MigrateUnauthenticated` re-encrypts it); `Decrypt` is not affected.
+- A `jobs.json` restored from `jobs.json.bak` loses the last write to it: a job whose completion was that write runs
+  again, and an enqueue that write acknowledged is gone.
+- With a retry policy, a custom `RetryOptions.ShouldRetry` is consulted for POST, PATCH and any other request not
+  safe to replay only on a 429: such a request is never replayed on another status the predicate accepts.
 - `EpubWriter` stores `mimetype`; the bytes of every written book change.
 - A named character reference without `;` is decoded only for the names HTML allows without one, and never in an
   attribute value before `=`, a letter or a digit, so `&lang=` in a URL stays as written.
-- `OuterHtml`, `InnerHtml`, `ToHtml`, `Save` and `ToString` throw `InvalidOperationException` for a tree nested deeper
-  than 1,024 levels, as `HtmlWriter` does.
+- `OuterHtml`, `InnerHtml`, `ToHtml`, `Save`, `ToString` and `HtmlWriter` write a tree of any nesting depth: the
+  writer walks with an explicit stack and no longer throws `InvalidOperationException` past 1,024 levels; indented
+  output stops indenting deeper past level 1,024.
+- Writing a `script`, `style` or `xmp` element whose content holds its own end tag (`</script` followed by a space,
+  `/` or `>`, in any case; built through the DOM, since a parsed document cannot hold it) throws `HtmlDomException`
+  from `OuterHtml` (a comment's under such an element included), `InnerHtml`, `ToHtml`, `Save` and `HtmlWriter`,
+  where the text was written as markup. `ToString()` of a document, element or comment never throws for it and
+  writes that content with `&`, `<` and `>` escaped.
 - The `Save` and `SaveAsync` overloads and `HtmlWriter.WriteToStream` write a character of text or of an attribute
   value that the encoding cannot represent as a numeric character reference, not as `?`.
+- `HtmlParser.Parse` of input that ends before the body (an empty or whitespace string, a lone doctype, comment or
+  head, or an unclosed `title`, `template` or `noscript` in the head) builds `html` with `head` and `body`, so `Body`
+  is no longer null; input that reaches the body, a frameset document and a null string parse as before.
 - `TextEncryptor.DecryptUnauthenticated` refuses bytes that are not valid UTF-8 and a value that authenticates.
 - `HtmlWriter` writes `xmp` text verbatim (escaped before) and no longer escapes `title` and `textarea` text a second
   time.

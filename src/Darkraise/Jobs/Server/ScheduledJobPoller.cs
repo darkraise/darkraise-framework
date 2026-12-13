@@ -27,7 +27,7 @@ internal sealed class ScheduledJobPoller
     /// <param name="cancellationToken">Cancellation token.</param>
     public void Start(CancellationToken cancellationToken)
     {
-        _pollerTask = RunAsync(cancellationToken);
+        _pollerTask = Task.Run(() => RunAsync(cancellationToken), CancellationToken.None);
     }
 
     /// <summary>

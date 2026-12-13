@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using Darkraise.Text.Html;
 using Darkraise.Text.Html.Core;
 using Darkraise.Text.Html.Parsing;
@@ -252,6 +253,135 @@ public class HtmlTextModelTests
         }
     }
 
+    public static TheoryData<string, string, bool> OwnEndTags()
+    {
+        var data = new TheoryData<string, string, bool>();
+        foreach (var name in RawElements)
+        {
+            foreach (var terminator in new[] { "\t", "\n", "\f", "\r", " ", "/", ">" })
+            {
+                data.Add(name, terminator, false);
+                data.Add(name, terminator, true);
+            }
+        }
+
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(OwnEndTags))]
+    public void Raw_text_holding_its_own_end_tag_is_refused(string name, string terminator, bool upper)
+    {
+        var (doc, element) = RawElementInBody(name);
+        element.AppendChild(doc.CreateTextNode($"x</{(upper ? name.ToUpperInvariant() : name)}{terminator}<b>y</b>"));
+
+        foreach (var path in HtmlSerialisationPaths.Deferred(doc, element).Where(p => !p.IsToString))
+        {
+            var exception = Assert.Throws<HtmlDomException>(() => path.Write());
+            Assert.Equal(OwnEndTagMessage(name), exception.Message);
+        }
+    }
+
+    public static TheoryData<string, string> SplitEndTags()
+    {
+        var data = new TheoryData<string, string>();
+        foreach (var name in RawElements)
+        {
+            data.Add(name, "split text");
+            data.Add(name, "comment");
+            data.Add(name, "nested element");
+        }
+
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(SplitEndTags))]
+    public void A_split_end_tag_is_refused(string name, string shape)
+    {
+        var (doc, element) = RawElementInBody(name);
+        switch (shape)
+        {
+            case "split text":
+                element.AppendChild(doc.CreateTextNode("</" + name[..2]));
+                element.AppendChild(doc.CreateTextNode(name[2..] + ">"));
+                break;
+            case "comment":
+                element.AppendChild(doc.CreateComment($"</{name}>"));
+                break;
+            default:
+                element.AppendChild(doc.CreateElement(name));
+                break;
+        }
+
+        foreach (var path in HtmlSerialisationPaths.Deferred(doc, element).Where(p => p.IsWholeElement && !p.IsToString))
+        {
+            var exception = Assert.Throws<HtmlDomException>(() => path.Write());
+            Assert.Equal(OwnEndTagMessage(name), exception.Message);
+        }
+    }
+
+    [Fact]
+    public void Raw_text_with_another_character_after_the_name_is_written()
+    {
+        const string source = "a = \"</scriptx>\";";
+        var (doc, element) = RawElementInBody("script");
+        element.AppendChild(doc.CreateTextNode(source));
+
+        foreach (var result in HtmlSerialisationPaths.All(element))
+        {
+            if (result.Kind is MarkupKind.Document or MarkupKind.Element)
+            {
+                Assert.Contains($"<script>{source}</script>", result.Markup);
+            }
+            else
+            {
+                Assert.Equal(source, result.Markup);
+            }
+
+            var reparsed = HtmlParser.Parse(HtmlSerialisationPaths.Wrap(result, "script")).GetElementsByTagName("script");
+            Assert.Single(reparsed);
+            Assert.Equal(source, SingleText(reparsed[0]).Text);
+        }
+    }
+
+    [Fact]
+    public void ToString_of_refused_raw_text_does_not_throw()
+    {
+        var (doc, element) = RawElementInBody("script");
+        element.AppendChild(doc.CreateTextNode("</script><b>"));
+
+        Assert.Contains("&lt;/script&gt;&lt;b&gt;", doc.ToString());
+        Assert.Contains("&lt;/script&gt;&lt;b&gt;", element.ToString());
+
+        var (_, withComment) = RawElementInBody("script");
+        var comment = (HtmlComment)withComment.AppendChild(withComment.OwnerDocument!.CreateComment("</script>"));
+        Assert.Contains("&lt;/script&gt;", comment.ToString());
+    }
+
+    [Fact]
+    public void OuterHtml_of_a_comment_holding_its_raw_parents_end_tag_throws()
+    {
+        var (doc, element) = RawElementInBody("script");
+        var refused = (HtmlComment)element.AppendChild(doc.CreateComment("</script>"));
+        var accepted = (HtmlComment)doc.Body!.AppendChild(doc.CreateComment("</script>"));
+
+        var thrown = Assert.Throws<HtmlDomException>(() => refused.OuterHtml);
+        Assert.Equal(OwnEndTagMessage("script"), thrown.Message);
+        Assert.Equal("<!--</script>-->", accepted.OuterHtml);
+    }
+
+    private static (HtmlDocument Doc, HtmlElement Element) RawElementInBody(string name)
+    {
+        var doc = HtmlParser.Parse("<body></body>");
+        var element = doc.CreateElement(name);
+        doc.Body!.AppendChild(element);
+        return (doc, element);
+    }
+
+    private static string OwnEndTagMessage(string name) =>
+        $"The content of a <{name}> element contains its own end tag and cannot be written as raw text.";
+
     [Fact]
     public void Reserialising_a_parsed_document_is_stable()
     {
@@ -320,36 +450,62 @@ public class HtmlTextModelTests
         Assert.Equal("hidden=\"\"", new HtmlAttribute("hidden").ToString());
     }
 
-    private static HtmlElement DivChain(int count)
+    [Fact]
+    public void A_document_100000_levels_deep_is_written()
     {
-        var outer = new HtmlElement("div");
-        var current = outer;
+        const int depth = 100_000;
+        var doc = HtmlParser.Parse("<body></body>");
+        var body = doc.Body!;
+        body.AppendChild(DivChainBottomUp(doc, depth));
+
+        using var stream = new MemoryStream();
+        doc.Save(stream);
+        string[] outputs = [doc.ToHtml(), body.OuterHtml, body.InnerHtml, Encoding.UTF8.GetString(stream.ToArray())];
+
+        foreach (var output in outputs)
+        {
+            Assert.Equal(depth, Occurrences(output, "<div>"));
+            Assert.Equal(depth, Occurrences(output, "</div>"));
+        }
+    }
+
+    [Fact]
+    public void Indented_output_of_a_deep_document_stays_linear()
+    {
+        var doc = HtmlParser.Parse("<body></body>");
+        doc.Body!.AppendChild(DivChainBottomUp(doc, 5_000));
+
+        var output = HtmlWriter.Write(doc, new HtmlWriterOptions { Indent = true });
+
+        Assert.InRange(output.Length, 1, 41_120_000);
+    }
+
+    private static HtmlElement DivChainBottomUp(HtmlDocument doc, int count)
+    {
+        var outer = doc.CreateElement("div");
         for (var i = 1; i < count; i++)
         {
-            var child = new HtmlElement("div");
-            current.AppendChild(child);
-            current = child;
+            var parent = doc.CreateElement("div");
+            parent.AppendChild(outer);
+            outer = parent;
         }
 
         return outer;
     }
 
-    private static HtmlDocument DocumentOf(HtmlElement element)
+    private static int Occurrences(string text, string value)
     {
-        var doc = new HtmlDocument();
-        doc.AppendChild(element);
-        return doc;
-    }
+        var count = 0;
+        for (
+            var at = text.IndexOf(value, StringComparison.Ordinal);
+            at >= 0;
+            at = text.IndexOf(value, at + value.Length, StringComparison.Ordinal)
+        )
+        {
+            count++;
+        }
 
-    [Fact]
-    public void Nesting_deeper_than_the_limit_throws()
-    {
-        Assert.NotEmpty(DivChain(1025).OuterHtml);
-        Assert.Throws<InvalidOperationException>(() => DivChain(1026).OuterHtml);
-        Assert.NotEmpty(DocumentOf(DivChain(1025)).ToHtml());
-        Assert.Throws<InvalidOperationException>(() => DocumentOf(DivChain(1026)).ToHtml());
-        Assert.NotEmpty(DivChain(1026).InnerHtml);
-        Assert.Throws<InvalidOperationException>(() => DivChain(1027).InnerHtml);
+        return count;
     }
 
     [Fact]

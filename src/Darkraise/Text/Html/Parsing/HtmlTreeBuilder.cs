@@ -224,6 +224,7 @@ internal sealed class HtmlTreeBuilder
             {
                 if (token.Type == TokenType.EndOfFile)
                 {
+                    FinishBeforeBody(token);
                     break;
                 }
 
@@ -238,6 +239,45 @@ internal sealed class HtmlTreeBuilder
         // Spec "stop parsing": implicitly close every element still on the stack.
         _openElements.Clear();
         return _document;
+    }
+
+    // The elements left open are closed first so that the implicit body lands under html.
+    private void FinishBeforeBody(HtmlToken endOfFile)
+    {
+        if (_mode == InsertionMode.Text)
+        {
+            PopCurrentElement();
+            _mode = _originalMode;
+        }
+
+        if (_mode == InsertionMode.InHead && _headElement is not null)
+        {
+            while (_openElements.Count > 0 && !ReferenceEquals(_openElements[^1], _headElement))
+            {
+                PopCurrentElement();
+            }
+        }
+
+        if (_mode == InsertionMode.AfterHead)
+        {
+            while (_openElements.Count > 1)
+            {
+                PopCurrentElement();
+            }
+        }
+
+        if (
+            _mode
+            is InsertionMode.Initial
+                or InsertionMode.BeforeHtml
+                or InsertionMode.BeforeHead
+                or InsertionMode.InHead
+                or InsertionMode.InHeadNoscript
+                or InsertionMode.AfterHead
+        )
+        {
+            DispatchToken(endOfFile);
+        }
     }
 
     /// <summary>

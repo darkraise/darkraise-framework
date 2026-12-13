@@ -774,28 +774,23 @@ public sealed class TextDocumentDefectsAcceptanceHtmlTests
     }
 
     [Fact]
-    public void a34_a_tree_nested_deeper_than_the_limit_is_refused()
+    public void a34_a_tree_nested_deeper_than_the_old_limit_is_written()
     {
         var unit = "<div></div>".Length;
 
-        var outer = Chain(1025);
-        Assert.Equal(1025 * unit, outer.OuterHtml.Length);
-        Assert.Equal(1025 * unit, outer.ToString().Length);
-        var document = new HtmlDocument();
-        document.AppendChild(Chain(1025));
-        Assert.Equal(1025 * unit, document.ToHtml().Length);
-        Assert.Equal(1025 * unit, document.OuterHtml.Length);
-
-        var tooDeep = Chain(1026);
-        Assert.Throws<InvalidOperationException>(() => tooDeep.OuterHtml);
-        Assert.Throws<InvalidOperationException>(() => tooDeep.ToString());
-        var tooDeepDocument = new HtmlDocument();
-        tooDeepDocument.AppendChild(Chain(1026));
-        Assert.Throws<InvalidOperationException>(() => tooDeepDocument.ToHtml());
-        Assert.Throws<InvalidOperationException>(() => tooDeepDocument.OuterHtml);
+        foreach (var depth in new[] { 1025, 1026 })
+        {
+            var outer = Chain(depth);
+            Assert.Equal(depth * unit, outer.OuterHtml.Length);
+            Assert.Equal(depth * unit, outer.ToString().Length);
+            var document = new HtmlDocument();
+            document.AppendChild(Chain(depth));
+            Assert.Equal(depth * unit, document.ToHtml().Length);
+            Assert.Equal(depth * unit, document.OuterHtml.Length);
+        }
 
         Assert.Equal(1025 * unit, Chain(1026).InnerHtml.Length);
-        Assert.Throws<InvalidOperationException>(() => Chain(1027).InnerHtml);
+        Assert.Equal(1026 * unit, Chain(1027).InnerHtml.Length);
     }
 }
 
