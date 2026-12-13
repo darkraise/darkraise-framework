@@ -63,7 +63,7 @@ public sealed class AvifQualityTests
 
         string? tool = AvifContainerTests.ReferenceTool();
         if (tool is null)
-            return;
+            Assert.Skip("the AVIF references are not built (python3 tools/conformance/avif_build.py)");
         string directory = Directory.CreateTempSubdirectory("darkraise-avif-lossless-").FullName;
         try
         {
