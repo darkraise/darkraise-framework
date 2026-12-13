@@ -288,7 +288,7 @@ public sealed class StillServeTests
             Ct
         );
 
-        // Raw 16-bit RGB noise does not compress: the file is above the 8-bit row's 4.25 bytes per pixel.
+        // Raw 16-bit RGB noise does not compress: the file holds more than its 6 bytes per pixel.
         Assert.True(destination.Length > 256 * 256 * 6, $"the output holds {destination.Length} bytes");
         Assert.Equal(destination.Length, result.Outputs[0].BytesWritten);
         using PixelBuffer served = Decode(destination.ToArray());
