@@ -274,7 +274,19 @@ class ExpectedTexts(unittest.TestCase):
 
     def test_A4_no_expected_sql_text_of_an_existing_test_was_changed(self):
         diff = subprocess.run(
-            ["git", "diff", "-U0", BASE, "HEAD", "--", "tests/Darkraise.Tests/Data", ":!tests/Darkraise.Tests/Data/Acceptance"],
+            [
+                "git",
+                "diff",
+                "-U0",
+                "--find-renames",
+                BASE,
+                "HEAD",
+                "--",
+                "tests/Darkraise.Tests/Data",
+                "tests/Darkraise.Acceptance.Tests/Data",
+                ":!tests/Darkraise.Tests/Data/Acceptance",
+                ":!tests/Darkraise.Acceptance.Tests/Data/Acceptance",
+            ],
             cwd=ROOT,
             capture_output=True,
             text=True,
