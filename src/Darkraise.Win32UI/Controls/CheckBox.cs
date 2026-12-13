@@ -328,11 +328,9 @@ public class CheckBox : Control, IFrameTickable
             : Tokens.Surface1;
         // Invalid outranks hover for the stroke (selection.md Invalid row) — hover feedback
         // stays visible in the fill.
-        var border =
-            _hasError ? Tokens.Destructive.Base
-            : _isReadOnly ? Tokens.Border
-            : IsPressed || IsHovered ? Tokens.BorderHover
-            : Tokens.Border;
+        var border = _hasError
+            ? Tokens.Destructive.Base
+            : WindowsAppearance.IndicatorStroke(Tokens, !_isReadOnly && (IsPressed || IsHovered));
         float t = (float)_checkT;
 
         if (t <= 0.001f)

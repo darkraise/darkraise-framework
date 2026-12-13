@@ -1,5 +1,13 @@
 namespace Darkraise.Win32UI.Graphics;
 
+internal enum FieldEdge : byte
+{
+    None,
+    Rest,
+    Focus,
+    Error,
+}
+
 /// <summary>
 /// Declarative visual properties for a control — equivalent to CSS computed style.
 /// Value type to avoid per-frame GC allocation. Custom Equals avoids
@@ -79,6 +87,8 @@ public struct BoxStyle : IEquatable<BoxStyle>
     /// </summary>
     public bool ClipContent { get; init; }
 
+    internal FieldEdge FieldEdge { get; init; }
+
     public float Opacity { get; init; } = 1f;
 
     public BoxStyle() { }
@@ -94,6 +104,7 @@ public struct BoxStyle : IEquatable<BoxStyle>
         && FocusRing == other.FocusRing
         && ClipChildren == other.ClipChildren
         && ClipContent == other.ClipContent
+        && FieldEdge == other.FieldEdge
         && Opacity == other.Opacity
         && Shadows.Span.SequenceEqual(other.Shadows.Span)
         && GradientEquals(BackgroundGradient, other.BackgroundGradient);
@@ -125,6 +136,7 @@ public struct BoxStyle : IEquatable<BoxStyle>
         h.Add(FocusRing);
         h.Add(ClipChildren);
         h.Add(ClipContent);
+        h.Add(FieldEdge);
         h.Add(Shadows.Length);
         if (BackgroundGradient is { } gradient)
         {

@@ -361,6 +361,7 @@ public class TagsInput : Panel
         return new BoxStyle
         {
             Background = Tokens.SurfaceSunken,
+            FieldEdge = WindowsAppearance.Edge(Enabled, focusWithin, HasError),
             BorderColor = borderColor,
             BorderWidth = 1f,
             Radius = new CornerRadius(Tokens.RadiusMd),

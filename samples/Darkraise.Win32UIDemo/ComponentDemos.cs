@@ -113,12 +113,11 @@ internal static class ComponentDemos
         return r;
     }
 
-    // A start-aligned horizontal row used by pages that lay out many variant swatches at once.
-    // Overflows past its width rather than wrapping — Inline has no wrap support; a page that
-    // needs real wrapping should use WrapPanel instead.
+    // The inspector can leave only a narrow column for examples. Keep each
+    // swatch together and move the next one below when the row fills up.
     internal static Control WrapRow(params Control[] items)
     {
-        var r = new LPC.Inline { Gap = LPC.StackGap.Sm, Align = StackAlign.Center };
+        var r = new LPC.WrapPanel();
         foreach (var c in items)
             r.Add(c);
         return r;

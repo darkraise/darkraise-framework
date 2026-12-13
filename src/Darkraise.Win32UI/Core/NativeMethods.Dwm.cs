@@ -4,6 +4,9 @@ namespace Darkraise.Win32UI.Core;
 
 internal static partial class NativeMethods
 {
+    [LibraryImport("dwmapi.dll")]
+    internal static partial int DwmGetColorizationColor(out uint color, out int opaqueBlend);
+
     // DWM — Desktop Window Manager for themed title bar
 
     [LibraryImport("dwmapi.dll")]

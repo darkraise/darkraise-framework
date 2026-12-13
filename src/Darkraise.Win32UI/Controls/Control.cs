@@ -843,6 +843,7 @@ public abstract partial class Control : IDisposable
             && style.Radius == default
             && style.FocusRing is null
             && !style.ClipContent
+            && style.FieldEdge == FieldEdge.None
             && style.Opacity == 1
             && style.Shadows.IsEmpty
         )
@@ -982,6 +983,8 @@ public abstract partial class Control : IDisposable
     /// <summary>Apply the universal border overrides on top of a control's own computed style.</summary>
     private static BoxStyle ApplyBorderOverrides(BoxStyle s, BorderOverrides overrides)
     {
+        if (overrides.Color.HasValue || overrides.Thickness.HasValue)
+            s = s with { FieldEdge = FieldEdge.None };
         if (overrides.Color is { } c)
             s = s with { BorderColor = c, BorderWidth = s.BorderWidth > 0f ? s.BorderWidth : 1f };
         if (overrides.Thickness is { } t)

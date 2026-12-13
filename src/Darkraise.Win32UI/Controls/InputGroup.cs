@@ -4,6 +4,7 @@ using System;
 using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
 
 /// <summary>
 /// A text input with a flexible, interactive accessory area — one cohesive bordered surface holding
@@ -126,6 +127,7 @@ public class InputGroup : ContainerControl
         return new BoxStyle
         {
             Background = Tokens.SurfaceSunken,
+            FieldEdge = WindowsAppearance.Edge(Enabled, _focusWithin, HasError),
             BorderColor = borderColor,
             BorderWidth = 1f,
             Radius = new CornerRadius(Tokens.RadiusMd),

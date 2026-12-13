@@ -394,7 +394,7 @@ internal sealed partial class CaptureHarness
     // ── Env parsing ────────────────────────────────────────────────────────
     private static (string, ThemePreset)[] ParsePresets(string? csv)
     {
-        // "flat" captures under Flat; "default" and any other name, removed presets included, under Default.
+        // Keep removed preset names on Default, matching saved-theme migration.
         if (string.IsNullOrWhiteSpace(csv))
             return [("default", ThemePreset.Default)];
         return
@@ -403,7 +403,12 @@ internal sealed partial class CaptureHarness
                 .Select(part =>
                     (
                         part.ToLowerInvariant(),
-                        part.Equals("flat", StringComparison.OrdinalIgnoreCase) ? ThemePreset.Flat : ThemePreset.Default
+                        part.ToLowerInvariant() switch
+                        {
+                            "windows" => ThemePreset.Windows,
+                            "flat" => ThemePreset.Flat,
+                            _ => ThemePreset.Default,
+                        }
                     )
                 ),
         ];
