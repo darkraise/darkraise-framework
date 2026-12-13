@@ -323,7 +323,8 @@ def main(argv):
             "byteCap": 33554432,
             "generator": "tools/conformance/avif_generate.py",
             "photo": PHOTO,
-            "avifenc": "avif_reference avifenc: libavif with libaom, tune=psnr, palette and intrabc off, one thread",
+            "avifenc": "avif_reference avifenc: libavif with libaom, tune=psnr, palette and intrabc off, CDEF on, "
+                       "delta q off, one thread",
         })
         if args.random:
             random_cases, random_table = random_rows(args.random, args.seed)
