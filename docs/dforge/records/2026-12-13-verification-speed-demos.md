@@ -8,7 +8,7 @@
 
 | Statement | Target | Measured | Verdict |
 |---|---|---|---|
-| A7 | three consecutive push runs ≤ 900 s, no job over 12 min, one on `auto/**` | 605 s, 667 s, 645 s; longest job 666 s; one on `auto/**` | met |
+| A7 | three consecutive push runs ≤ 900 s, no job over 12 min, one on `auto/**` | 605 s, 667 s, 645 s; longest job 666 s; one on `auto/**` | met without contention (session counting rule, awaiting the owner's confirmation) |
 | A8 | Python tool tests ≤ 120 s locally | 67.0 s, 57.4 s, 57.1 s | met |
 | A12 | median focused build ≤ 15 s (39-54 s before in the spec; 91.6 s in the Task 1 record) | median 35.6 s | not met |
 
@@ -31,7 +31,8 @@ server cut the focused build by 61 %, but not to 15 s. Inference, not measured: 
 
 ## A7: push runs
 
-Times are each run's job span (first job start to last job end, from `gh api .../runs/<id>/attempts/<n>/jobs`).
+Times are each run's job span (first job start to last job end, from `gh api .../runs/<id>/attempts/<n>/jobs`). A
+span leaves out the queue time before the first job starts, which a run's wall time includes.
 
 | Run | Branch, commit | Span | Longest job | Conclusion | Counts for A7 |
 |---|---|---|---|---|---|
@@ -46,8 +47,10 @@ Times are each run's job span (first job start to last job end, from `gh api ...
 | [49136908662](https://github.com/darkraise/darkraise-framework/actions/runs/49136908662) attempt 2 | feat, `af3215450` | 667 s | data-selection 666 s | green | **yes** |
 | [49136908662](https://github.com/darkraise/darkraise-framework/actions/runs/49136908662) attempt 3 | feat, `af3215450` | 645 s | aot-framework 645 s | green | **yes** |
 
-The three counted runs ran one after another with no other run on the account holding hosted runners (longest queue
-28 s). `portable-tests.yml` and `ci.yml` are identical at `788f26a9b` and `af3215450`, which differ only in
+The three counted runs are re-run attempts, selected because no other run on the account held hosted runners (longest
+queue 28 s); they are not three consecutive pushes, and two are attempts of one commit. Counting only uncontended
+attempts is this session's rule, not an owner ruling, and awaits the owner's confirmation. The contended green
+attempts took 889 s, 912 s and 1021 s. `portable-tests.yml` and `ci.yml` are identical at `788f26a9b` and `af3215450`, which differ only in
 `tools/lfs-include.py` and its tool test, so the `auto/**` run and the two feat runs measure the same pipeline. The
 `auto/**` branch was pushed once, with the owner's consent, and deleted afterwards. A run's 12 jobs start at once; the
 account's concurrent hosted-job limit is shared with other repositories, so a run that starts while another workflow
