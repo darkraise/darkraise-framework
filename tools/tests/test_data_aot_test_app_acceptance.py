@@ -66,13 +66,21 @@ class PortableWorkflowTests(unittest.TestCase):
         cls.steps = cls.job["steps"]
         cls.publish = cls.steps[index_of(cls.steps, "Publish the data test app")]
         cls.start = cls.steps[index_of(cls.steps, "Start database servers")]
-        cls.xunit = cls.steps[index_of(cls.steps, "Data tests")]
         cls.aot = cls.steps[index_of(cls.steps, "Data tests (NativeAOT)")]
+        (cls.xunit_job_name,) = [
+            name for name, job in cls.data["jobs"].items() if any(s.get("name") == "Data tests" for s in job["steps"])
+        ]
+        cls.xunit_steps = cls.data["jobs"][cls.xunit_job_name]["steps"]
+        cls.xunit = cls.xunit_steps[index_of(cls.xunit_steps, "Data tests")]
+        (cls.agree_job_name,) = [
+            name for name, job in cls.data["jobs"].items() if any(s.get("name") == "Data runs agree" for s in job["steps"])
+        ]
+        cls.agree_job = cls.data["jobs"][cls.agree_job_name]
 
     def test_A9_the_publish_step_has_an_id_and_sits_between_the_corpus_tests_and_the_servers(self):
         self.assertTrue(self.publish.get("id"))
         position = index_of(self.steps, "Publish the data test app")
-        self.assertGreater(position, index_of(self.steps, "Build"))
+        self.assertEqual("./.github/actions/setup-dotnet", self.steps[position - 1].get("uses"))
         self.assertLess(position, index_of(self.steps, "Start database servers"))
 
     def test_A9_the_publish_step_runs_under_the_start_condition_and_publishes_for_linux_x64(self):
@@ -90,8 +98,11 @@ class PortableWorkflowTests(unittest.TestCase):
 
     def test_A9_the_run_step_sits_after_the_data_tests_and_before_the_servers_stop(self):
         position = index_of(self.steps, "Data tests (NativeAOT)")
-        self.assertGreater(position, index_of(self.steps, "Data tests"))
+        self.assertGreater(position, index_of(self.steps, "Start database servers"))
         self.assertLess(position, index_of(self.steps, "Stop database servers"))
+        position = index_of(self.xunit_steps, "Data tests")
+        self.assertGreater(position, index_of(self.xunit_steps, "Start database servers"))
+        self.assertLess(position, index_of(self.xunit_steps, "Stop database servers"))
 
     def test_A9_the_run_step_condition_names_the_start_step_and_the_publish_step(self):
         expected = (
@@ -132,7 +143,7 @@ class PortableWorkflowTests(unittest.TestCase):
                 if SERVERS_VARIABLE in step_text(step) or REQUIRE_VARIABLE in step_text(step):
                     setters.append((job_name, step.get("name")))
         self.assertEqual(
-            {(self.job_name, "Data tests"), (self.job_name, "Data tests (NativeAOT)")},
+            {(self.xunit_job_name, "Data tests"), (self.job_name, "Data tests (NativeAOT)")},
             set(setters),
         )
         self.assertNotIn(SERVERS_VARIABLE, self.data.get("env", {}))
@@ -148,9 +159,27 @@ class PortableWorkflowTests(unittest.TestCase):
             self.assertEqual(compose_services(), ids, step["name"])
 
     def test_A9_the_step_after_the_run_compares_the_two_suites_under_the_same_condition(self):
-        position = index_of(self.steps, "Data tests (NativeAOT)")
-        agree = self.steps[position + 1]
-        self.assertEqual(condition(self.aot), condition(agree))
+        # The comparison runs in its own job after both data jobs, on the result folders they upload.
+        self.assertEqual({self.xunit_job_name, self.job_name}, set(self.agree_job["needs"]))
+        self.assertEqual("${{ inputs.database && !cancelled() }}", condition(self.agree_job))
+        steps = self.agree_job["steps"]
+        position = index_of(steps, "Data runs agree")
+        agree = steps[position]
+        downloads = [step for step in steps[:position] if str(step.get("uses", "")).startswith("actions/download-artifact")]
+        self.assertEqual(2, len(downloads))
+        self.assertEqual(
+            " && ".join(f"steps.{step['id']}.outcome == 'success'" for step in downloads).join(("${{ ", " }}")),
+            condition(agree),
+        )
+        for producer, download in zip((self.xunit_job_name, self.job_name), downloads):
+            (upload,) = [
+                step
+                for step in self.data["jobs"][producer]["steps"]
+                if str(step.get("uses", "")).startswith("actions/upload-artifact")
+            ]
+            self.assertEqual("always()", condition(upload))
+            self.assertEqual(upload["with"]["name"], download["with"]["name"])
+            self.assertEqual(upload["with"]["path"], download["with"]["path"])
         script = " ".join(str(agree["run"]).split())
         self.assertIn("tools/ci-summary.py --same-counts", script)
         self.assertRegex(script, r"\bdata=\S*test-results/data\b(?!-)")

@@ -55,6 +55,10 @@ PER_JOB = {
     "Start database servers",
     "Stop database servers",
     "Summary",
+    "Upload data-results",
+    "Upload data-aot-results",
+    "Download data-results",
+    "Download data-aot-results",
     "Shut down the build server",
 }
 TEST_STEP = re.compile(r"^Test \(\$\{\{ matrix\.shard \}\}/(\d+)\)$")

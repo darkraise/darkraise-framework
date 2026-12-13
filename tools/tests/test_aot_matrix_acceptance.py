@@ -254,7 +254,7 @@ class PoolWorkflowAcceptance(unittest.TestCase):
         self.assertEqual(["AOT tests (linux-x64)", "Summary"], dependants)
         for job in self.portable["jobs"].values():
             if job is not self.job:
-                self.assertNotIn("steps.aot", json.dumps(job))
+                self.assertNotRegex(json.dumps(job), r"\bsteps\.aot\b(?!-)")
         self.assertNotIn("continue-on-error", named(self.steps, "Publish the AOT test app"))
         self.assertNotIn("continue-on-error", named(self.steps, "AOT tests (linux-x64)"))
         rebuild = named(self.steps, "Rebuild the AOT app report from its journal")
