@@ -118,7 +118,7 @@ class GatesManifestAcceptance(unittest.TestCase):
             fields = gate["fields"]
             self.assertTrue(fields.get("Command"), f"{where} has no Command")
             self.assertTrue(fields.get("Green"), f"{where} has no Green")
-            self.assertIn(fields.get("Evidence", "output"), ("output", "exit", "image", "judgment"), where)
+            self.assertIn(fields.get("Evidence", "output"), ("output", "exit", "image", "judgment", "review"), where)
             self.assertIn(fields.get("Tier", "branch"), ("task", "branch", "sweep"), where)
             for path in re.findall(r"tools/[A-Za-z0-9_./-]+", fields["Command"]):
                 self.assertTrue(os.path.exists(os.path.join(ROOT, path)), f"{where} names {path}, which does not exist")

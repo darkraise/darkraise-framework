@@ -20,6 +20,9 @@ TITLES = [
     "Start gate",
     "Ratchet held",
     "Scene budgets",
+    "Last sweep green",
+    "Core suite",
+    "Tool tests",
 ]
 FRAMEWORK_PREFIX = (
     "`framework R<n>` are the framework improvement spec's "
@@ -45,7 +48,10 @@ SCENE_PATHS = [
     "tests/Directory.Build.props",
     "global.json",
 ]
-FIELDS = {"Command", "Green", "Applies", "Evidence", "Repo", "Setup", "Teardown", "Known-flaky", "Why", "Tier", "Budget"}
+FIELDS = {
+    "Command", "Green", "Applies", "Evidence", "Repo", "Setup", "Teardown", "Known-flaky", "Why", "Tier", "Budget", "Paths",
+    "CI",
+}
 
 
 def parse(text):
@@ -95,7 +101,7 @@ class GatesManifestTests(unittest.TestCase):
             with self.subTest(gate=number):
                 self.assertTrue(fields.get("Command"), title)
                 self.assertTrue(fields.get("Green"), title)
-                self.assertIn(fields.get("Evidence", "output"), {"output", "exit", "image", "judgment"})
+                self.assertIn(fields.get("Evidence", "output"), {"output", "exit", "image", "judgment", "review"})
                 self.assertIn(fields.get("Tier", "branch"), {"task", "branch", "sweep"})
                 for path in re.findall(r"tools/[\w./-]*[\w-]", fields["Command"]):
                     self.assertTrue(os.path.exists(os.path.join(ROOT, path)), path)
