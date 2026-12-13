@@ -592,7 +592,9 @@ Alliance for Open Media Patent License 1.0
 ## libavif
 
 The AVIF container writer under `src/Darkraise/Imaging/Codecs/Avif/Container/` is ported to C# from
-[libavif](https://github.com/AOMediaCodec/libavif) 1.4.2 (`src/write.c`). Those files of libavif are distributed
+[libavif](https://github.com/AOMediaCodec/libavif) 1.4.2 (`src/write.c`), as are
+`src/Darkraise/Imaging/Codecs/Avif/AvifColourInput.cs` (`src/reformat.c`, `src/alpha.c`, `src/colr.c`) and
+`src/Darkraise/Imaging/Codecs/Avif/AvifQuality.cs` (`src/codec_aom.c`). Those files of libavif are distributed
 under this licence (the first section of its `LICENSE` file):
 
 Copyright 2019 Joe Drago. All rights reserved.
