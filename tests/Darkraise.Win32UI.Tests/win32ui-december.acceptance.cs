@@ -86,7 +86,10 @@ public sealed class Win32UIDecemberAcceptanceTests : IDisposable
     [InlineData(ThemePreset.Default, "Default", 0f)]
     [InlineData(ThemePreset.Flat, "Flat", 2f)]
     public void a4_presets_keep_their_typography_surface_roles_and_settings_shape(
-        ThemePreset preset, string persistedPreset, float sizeIncrease)
+        ThemePreset preset,
+        string persistedPreset,
+        float sizeIncrease
+    )
     {
         ThemeManager.Initialize(AppTheme.Light);
         ThemeManager.Initialize(preset: preset);
@@ -98,8 +101,15 @@ public sealed class Win32UIDecemberAcceptanceTests : IDisposable
         var tokens = ThemeManager.Current;
         Assert.Equal(
             new[] { 11f, 12f, 13f, 14f, 16f, 20f, 28f }.Select(size => size + sizeIncrease),
-            [tokens.FontSizeCaption, tokens.FontSizeSmall, tokens.FontSizeBody, tokens.FontSizeEmphasis,
-                tokens.FontSizeTitle, tokens.FontSizeHeading, tokens.FontSizeDisplay]
+            [
+                tokens.FontSizeCaption,
+                tokens.FontSizeSmall,
+                tokens.FontSizeBody,
+                tokens.FontSizeEmphasis,
+                tokens.FontSizeTitle,
+                tokens.FontSizeHeading,
+                tokens.FontSizeDisplay,
+            ]
         );
         Assert.Equal((400, 600), (tokens.FontWeightNormal, tokens.FontWeightBold));
         Assert.Equal("default", ThemeManager.Style.Name);
@@ -122,8 +132,19 @@ public sealed class Win32UIDecemberAcceptanceTests : IDisposable
             Assert.Equal(persistedPreset, theme.GetProperty("preset").GetString());
             Assert.Equal("Neutral", theme.GetProperty("surface").GetString());
             Assert.Equal(
-                new[] { "accent", "accentTitleBar", "backgroundStyle", "density", "fontFamily", "mode", "preset",
-                    "radius", "surface", "windowBorderIntensity" },
+                new[]
+                {
+                    "accent",
+                    "accentTitleBar",
+                    "backgroundStyle",
+                    "density",
+                    "fontFamily",
+                    "mode",
+                    "preset",
+                    "radius",
+                    "surface",
+                    "windowBorderIntensity",
+                },
                 theme.EnumerateObject().Select(property => property.Name).Order(StringComparer.Ordinal)
             );
             var reopened = new SettingsStore(options).Section<ThemeState>("theme");
@@ -135,9 +156,18 @@ public sealed class Win32UIDecemberAcceptanceTests : IDisposable
     {
         SurfacePalette[] builtIns =
         [
-            SurfacePalette.Neutral, SurfacePalette.Slate, SurfacePalette.Stone, SurfacePalette.Sand,
-            SurfacePalette.Olive, SurfacePalette.Mauve, SurfacePalette.Ocean, SurfacePalette.Zinc,
-            SurfacePalette.Gray, SurfacePalette.Iron, SurfacePalette.Graphite, SurfacePalette.Sepia,
+            SurfacePalette.Neutral,
+            SurfacePalette.Slate,
+            SurfacePalette.Stone,
+            SurfacePalette.Sand,
+            SurfacePalette.Olive,
+            SurfacePalette.Mauve,
+            SurfacePalette.Ocean,
+            SurfacePalette.Zinc,
+            SurfacePalette.Gray,
+            SurfacePalette.Iron,
+            SurfacePalette.Graphite,
+            SurfacePalette.Sepia,
         ];
         foreach (var palette in builtIns)
         foreach (var theme in new[] { AppTheme.Light, AppTheme.Dark })
@@ -148,7 +178,10 @@ public sealed class Win32UIDecemberAcceptanceTests : IDisposable
     [Theory]
     [MemberData(nameof(PlaceholderThemes))]
     public void a5_painted_standard_hint_clears_contrast_against_the_painted_fill(
-        SurfacePalette palette, AppTheme theme, ThemePreset preset)
+        SurfacePalette palette,
+        AppTheme theme,
+        ThemePreset preset
+    )
     {
         ThemeManager.Initialize(theme, surface: palette, preset: preset);
         const string hint = "Find an item";
@@ -162,8 +195,11 @@ public sealed class Win32UIDecemberAcceptanceTests : IDisposable
         var fill = drawing.Rects.Last(command =>
             command.Op.StartsWith("Fill", StringComparison.Ordinal)
             && command.Sequence < renderedHint.Sequence
-            && command.X <= 120 && command.X + command.W > 120
-            && command.Y <= 20 && command.Y + command.H > 20);
+            && command.X <= 120
+            && command.X + command.W > 120
+            && command.Y <= 20
+            && command.Y + command.H > 20
+        );
         Assert.Equal(255, renderedHint.Color.A);
         Assert.Equal(255, fill.Color.A);
         double contrast = Contrast(renderedHint.Color, fill.Color);
@@ -176,7 +212,13 @@ public sealed class Win32UIDecemberAcceptanceTests : IDisposable
         const string hint = "Account reference";
         ThemeManager.Initialize();
         using var window = new Window { Width = 420, Height = 230 };
-        using var field = new TextBox { Placeholder = hint, ShowClearButton = true, Width = 240, Height = 40 };
+        using var field = new TextBox
+        {
+            Placeholder = hint,
+            ShowClearButton = true,
+            Width = 240,
+            Height = 40,
+        };
         window.Add(field);
         window.AttachInputForHostTest();
         var changed = new List<string>();
@@ -228,7 +270,8 @@ public sealed class Win32UIDecemberAcceptanceTests : IDisposable
     public void a7_four_warmed_price_sorts_stay_within_key_and_allocation_budgets()
     {
         const int count = 100_000;
-        var rows = Enumerable.Range(0, count)
+        var rows = Enumerable
+            .Range(0, count)
             .Select(index => new GridRow(
                 (count - index).ToString("D6", CultureInfo.InvariantCulture),
                 ((index * 7919L) % count) / 10.0
@@ -236,11 +279,15 @@ public sealed class Win32UIDecemberAcceptanceTests : IDisposable
             .ToArray();
         int reads = 0;
         using var grid = new DataGrid();
-        var price = DataGridColumn.Number<GridRow>("Price", row =>
-        {
-            reads++;
-            return row.Price;
-        }, (_, _) => { });
+        var price = DataGridColumn.Number<GridRow>(
+            "Price",
+            row =>
+            {
+                reads++;
+                return row.Price;
+            },
+            (_, _) => { }
+        );
         var name = DataGridColumn.Text<GridRow>("Name", row => row.Name, (_, _) => { });
         grid.Columns.AddRange([name, price]);
         grid.ItemsSource = rows;
@@ -270,8 +317,12 @@ public sealed class Win32UIDecemberAcceptanceTests : IDisposable
         var selected = new GridRow("selected", 2);
         object?[] rows =
         [
-            new GridRow("positive infinity", double.PositiveInfinity), selected, null,
-            new GridRow("not a number", double.NaN), "non-row", new GridRow("negative infinity", double.NegativeInfinity),
+            new GridRow("positive infinity", double.PositiveInfinity),
+            selected,
+            null,
+            new GridRow("not a number", double.NaN),
+            "non-row",
+            new GridRow("negative infinity", double.NegativeInfinity),
             new GridRow("tied", 2),
         ];
         using var numeric = new DataGrid();
@@ -291,10 +342,7 @@ public sealed class Win32UIDecemberAcceptanceTests : IDisposable
         var notifications = new List<(DataGridColumn, SortDirection?)>();
         numeric.SortChanged += (column, direction) => notifications.Add((column, direction));
 
-        SortDirection?[] sequence =
-        [
-            SortDirection.Ascending, SortDirection.Descending, SortDirection.Ascending, null,
-        ];
+        SortDirection?[] sequence = [SortDirection.Ascending, SortDirection.Descending, SortDirection.Ascending, null];
         foreach (var direction in sequence)
         {
             numeric.SortBy(price, direction);
@@ -511,8 +559,7 @@ public sealed class Win32UIDecemberAcceptanceTests : IDisposable
             return srgb <= 0.04045 ? srgb / 12.92 : Math.Pow((srgb + 0.055) / 1.055, 2.4);
         }
 
-        static double Luminance(Color color) =>
-            0.2126 * Linear(color.R) + 0.7152 * Linear(color.G) + 0.0722 * Linear(color.B);
+        static double Luminance(Color color) => 0.2126 * Linear(color.R) + 0.7152 * Linear(color.G) + 0.0722 * Linear(color.B);
 
         double first = Luminance(left);
         double second = Luminance(right);
