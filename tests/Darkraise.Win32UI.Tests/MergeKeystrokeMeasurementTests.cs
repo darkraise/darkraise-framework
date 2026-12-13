@@ -223,7 +223,8 @@ public class MergeKeystrokeMeasurementTests(ITestOutputHelper output)
         var root = new DirectoryInfo(AppContext.BaseDirectory);
         while (root is not null && !File.Exists(Path.Combine(root.FullName, "Darkraise Framework.slnx")))
             root = root.Parent;
-        string folder = Path.Combine(root!.Parent!.FullName, "sourced", ".dforge", "ep08a");
+        Assert.True(root?.Parent is not null, "The solution folder was not found above the test output.");
+        string folder = Path.Combine(root.Parent.FullName, "sourced", ".dforge", "ep08a");
         Directory.CreateDirectory(folder);
         File.WriteAllLines(Path.Combine(folder, "pass-measurements.txt"), report);
 

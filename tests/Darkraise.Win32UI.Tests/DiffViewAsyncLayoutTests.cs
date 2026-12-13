@@ -317,6 +317,42 @@ public sealed class DiffViewAsyncLayoutTests
         Assert.Equal(selected, view.SelectedLines);
     }
 
+    // A drag left running would scroll the new layout from wherever the mouse moves next.
+    [Fact]
+    public async Task A_scrollbar_drag_ends_when_a_mode_switch_prepares()
+    {
+        var view = View();
+        view.Diff = Lines(DiffView.AsyncLayoutLines + 1);
+        await SettleAsync(view);
+        view.MouseDownForTest(MouseButton.Left, 795, 20); // the thumb, below the 14-pixel step button
+        view.MouseMoveForTest(795, 60);
+        var offset = view.ScrollOffset;
+        Assert.True(offset > 0);
+
+        view.Mode = DiffViewMode.SideBySide;
+        view.MouseMoveForTest(795, 100);
+        await SettleAsync(view);
+        Assert.Equal(offset, view.ScrollOffset);
+        view.MouseMoveForTest(795, 150);
+
+        Assert.Equal(offset, view.ScrollOffset);
+    }
+
+    // A placeholder needs no layout, so it must not keep the one it replaced.
+    [Fact]
+    public void A_placeholder_releases_the_layout_it_replaces()
+    {
+        var view = View();
+        view.Diff = Lines(3);
+        Painted(view);
+        Assert.False(view.CanGoToPreviousChange);
+        Assert.True(view.HoldsLayoutForTest);
+
+        view.Diff = null;
+
+        Assert.False(view.HoldsLayoutForTest);
+    }
+
     [Theory]
     [InlineData(DiffViewMode.Unified)]
     [InlineData(DiffViewMode.SideBySide)]

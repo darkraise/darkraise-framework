@@ -103,7 +103,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   unparsed and uncapped.
 - `GitRunCompleted.StopReason` (`GitRunStopReason`): tells a run its consumer stopped (`Budget`) from a cancelled one.
 - `GitBlame.StreamAsync`: yields each `BlameBlock` as `git blame --incremental` finds it, the blocks of one commit
-  sharing one `BlameCommit`.
+  sharing one `BlameCommit`. The run takes a scheduler slot at the caller's priority and never waits for the reader:
+  blocks the reader has not taken yet wait in memory.
 - `DiffView.TooLargeAction`, `TooLargeText`, `OpenExternallyText`, `BusyText` and `OpenExternally`: a too-large diff can
   offer a host action, busy until its task ends, in place of "Show anyway". `LayoutFailedText` shows when a diff cannot
   be laid out, and `LayoutChanged` reports each finished or failed layout.
@@ -645,10 +646,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `WicGifCodec` on a builder from `CodecRegistry.CreateDefault()`, whose `GifCodec` now decodes too; a host adds
   `new WicGifCodec()` above `CodecPriority.Default` to keep WIC for GIF.
 - `GitBlame.ReadAsync` resolves its revision once and returns the lines of the file as committed; a path with a textconv
-  driver (Git for Windows sets one for `.docx` and `.pdf`) used to return the converted text.
+  driver (Git for Windows sets one for `.docx` and `.pdf`) used to return the converted text. On Windows a path holding
+  `\` now throws `ArgumentException`, as `GitTree.ReadBlobAsync` does; `git blame` used to accept it.
 - `GitDiff.ReadUntrackedAsync` reports a file over `DiffOptions.MaxBytes` as binary when its first 8,000 bytes hold a NUL;
   it used to report every such file as truncated.
-- `MergePanes`: ticking every conflict of one side is one edit, so one undo reverts it.
+- `MergePanes`: ticking every conflict of one side is one edit, so one undo reverts it, except where an empty conflict
+  starts on the line of the one below it: then each conflict is its own edit.
 - `DiffView` lays out a diff of more than 20,000 lines or 1,000,000 characters on the thread pool, showing "Preparing
   diff…" meanwhile, and draws, highlights and measures only the visible part of a line over 1,000 cells.
 - `CodeDisplay` joins its whole text only when `Code` is read after an edit, and an edit recomputes search matches and

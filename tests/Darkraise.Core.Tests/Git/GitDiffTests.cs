@@ -516,6 +516,31 @@ public sealed class GitDiffTests : IDisposable
         }
     }
 
+    // ReadWorkTreeAsync returns a hunk-less entry for a change that is only whitespace when whitespace is ignored, so the
+    // patch writer says there is a change though git prints nothing.
+    [Fact]
+    public async Task A_whitespace_only_change_has_an_empty_patch_when_whitespace_is_ignored()
+    {
+        var repository = await _environment.InitRepositoryAsync("repo");
+        await _environment.CommitFileAsync(repository, "staged.txt", "a b\n", "first");
+        await _environment.CommitFileAsync(repository, "unstaged.txt", "a b\n", "second");
+        await File.WriteAllTextAsync(Path.Combine(repository, "staged.txt"), "a  b\n");
+        await _environment.GitAsync(repository, "add", "staged.txt");
+        await File.WriteAllTextAsync(Path.Combine(repository, "unstaged.txt"), "a\tb\n");
+        var (layout, _) = await CommitAsync(repository);
+        var ignore = new DiffOptions { IgnoreWhitespace = true };
+
+        foreach (var (path, isStaged) in new[] { ("staged.txt", true), ("unstaged.txt", false) })
+        {
+            using var destination = new MemoryStream();
+            Assert.True(
+                await GitDiff.WriteWorkTreePatchAsync(_environment.Runner, layout, path, isStaged, ignore, destination),
+                path
+            );
+            Assert.Equal(0, destination.Length);
+        }
+    }
+
     [Fact]
     public async Task A_conflicted_path_writes_no_work_tree_patch()
     {

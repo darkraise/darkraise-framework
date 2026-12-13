@@ -250,6 +250,25 @@ public class CodeDisplayEditAppliedTests
         Assert.Equal(0, changes);
     }
 
+    // The items are applied bottom-up, so a null list in the first item would otherwise fail after the last was applied.
+    [Fact]
+    public void ReplaceLinesBatch_refuses_a_null_list_before_changing_anything()
+    {
+        string original = string.Join('\n', Numbered(50));
+        var editor = Editor(original);
+        int changes = 0;
+        editor.TextChanged += _ => changes++;
+
+        Assert.ThrowsAny<ArgumentException>(() => editor.ReplaceLinesBatch([new(0, 1, null!), new(5, 1, ["x"])]));
+
+        Assert.Equal(original, editor.Code);
+        Assert.Equal(0, changes);
+        editor.ReplaceLines(1, 1, ["y"]);
+        Assert.True(editor.CanUndo);
+        editor.Undo();
+        Assert.Equal(original, editor.Code);
+    }
+
     [Theory]
     [InlineData("batch")]
     [InlineData("enter at three carets")]

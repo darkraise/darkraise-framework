@@ -51,14 +51,23 @@ public static class GitBlame
 
         var blob = await GitTree.ReadBlobAsync(runner, layout, commitSha, path, cancellationToken).ConfigureAwait(false);
         var text = SplitLines(blob, TextDecoding.DefaultFallbackCodePage);
-        var lines = new BlameLine[text.Count];
+        var lines = new BlameLine?[text.Count];
         await foreach (var block in StreamAsync(runner, layout, path, commitSha, cancellationToken).ConfigureAwait(false))
         {
             var commit = block.Commit;
             for (var number = block.FinalStart; number < block.FinalStart + block.Count; number++)
                 lines[number - 1] = new BlameLine(number, commit.Sha, commit.Author, commit.Summary, text[number - 1]);
         }
-        return lines;
+        return EveryLine(lines, path);
+    }
+
+    // A run that ends without a block for some line would otherwise return a null in its place.
+    internal static BlameLine[] EveryLine(BlameLine?[] lines, string path)
+    {
+        var missing = Array.IndexOf(lines, null);
+        if (missing >= 0)
+            throw new InvalidDataException($"git blame named no commit for line {missing + 1} of {path}.");
+        return lines!;
     }
 
     // The lines git blame counts: one for each newline, and one for text after the last newline. One trailing CR is

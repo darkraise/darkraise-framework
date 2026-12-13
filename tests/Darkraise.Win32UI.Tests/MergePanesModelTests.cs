@@ -202,7 +202,7 @@ public class MergePanesModelTests
         Assert.Equal((1, 1), (resultChanged, choicesChanged));
         Assert.All(panes.Choices, choice => Assert.Equal(ConflictChoice.Theirs, choice));
         foreach (string pass in (string[])["SearchMatches", "MaxCols", "HostLayout"])
-            Assert.InRange(timings.Passes.GetValueOrDefault(pass).Calls, 0, 1);
+            Assert.True(timings.Passes.TryGetValue(pass, out var stats) && stats.Calls == 1, $"{pass} ran {stats.Calls} times");
 
         panes.ResultPane.Undo();
 

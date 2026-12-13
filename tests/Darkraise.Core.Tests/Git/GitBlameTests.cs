@@ -104,6 +104,18 @@ public sealed class GitBlameTests : IDisposable
     }
 
     [Fact]
+    public void A_line_no_block_covers_is_an_error_not_a_null()
+    {
+        var author = new GitSignature("A", "a@example.com", DateTimeOffset.UnixEpoch);
+        var first = new BlameLine(1, new string('a', 40), author, "first", "a");
+        var third = new BlameLine(3, new string('a', 40), author, "first", "c");
+
+        Assert.Equal(new[] { first }, GitBlame.EveryLine([first], "f.txt"));
+        var error = Assert.Throws<InvalidDataException>(() => GitBlame.EveryLine([first, null, third], "f.txt"));
+        Assert.Contains("line 2 of f.txt", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task A_revision_that_looks_like_an_option_is_refused()
     {
         var repository = await _environment.InitRepositoryAsync("repo");

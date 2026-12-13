@@ -96,8 +96,9 @@ public sealed class DiffView : Control
     // Raised when SelectedLines changes, by the mouse, ClearSelection or a new Diff.
     public event EventHandler? SelectionChanged;
 
-    // Raised on the UI thread once a new Diff or Mode is laid out or its layout failed: before the setter returns for a small
-    // diff, later for a large one, which shows "Preparing diff…" until then.
+    // Raised once a new Diff or Mode is laid out or its layout failed: before the setter returns for a small diff, later for
+    // a large one, which shows "Preparing diff…" until then. A large diff's event comes through the message loop, on the UI
+    // thread; before the loop is initialized it is raised on the pool thread that built the layout.
     public event EventHandler? LayoutChanged;
 
     // Replacing the diff scrolls back to the top and clears the selection.
@@ -930,6 +931,8 @@ public sealed class DiffView : Control
         if (_diff is not { } diff || DiffLayout.PlaceholderFor(diff) != DiffPlaceholder.None)
         {
             LayoutBuildForTest = Task.CompletedTask;
+            _measuredLayout = null;
+            _changesLayout = null;
             SwapLayout(EmptyLayout);
             return;
         }
@@ -998,7 +1001,7 @@ public sealed class DiffView : Control
         catch (Exception exception)
         {
             // Out of memory included: the view says the diff could not be shown instead of staying on "Preparing diff…".
-            Debug.WriteLine($"DiffView: the layout failed: {exception}");
+            Trace.WriteLine($"DiffView: the layout failed: {exception}");
         }
         marshal(() =>
         {
@@ -1041,6 +1044,11 @@ public sealed class DiffView : Control
         _measuredLayout = null;
         _changesLayout = null;
         EndSelecting();
+        if (_scrollbar.IsDragging)
+        {
+            _scrollbar.EndDrag();
+            ReleaseMouseCapture();
+        }
         ShowLayoutState();
     }
 

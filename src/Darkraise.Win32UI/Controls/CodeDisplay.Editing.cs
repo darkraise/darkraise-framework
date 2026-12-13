@@ -350,6 +350,8 @@ public partial class CodeDisplay
         long end = 0;
         foreach (var item in replacements)
         {
+            ArgumentNullException.ThrowIfNull(item, nameof(replacements));
+            ArgumentNullException.ThrowIfNull(item.Lines, nameof(replacements));
             if (item.Count < 0 || item.Start < end || item.Start > _document.LineCount)
                 throw new ArgumentException(
                     $"Lines {item.Start} + {item.Count} are out of order, overlap or lie outside the document.",
@@ -363,16 +365,23 @@ public partial class CodeDisplay
         EnsureInputLayout();
         using var unit = OpenEditUnit();
         BeginEditGroup();
-        for (int i = replacements.Count - 1; i >= 0; i--)
+        bool changed;
+        try
         {
-            if (
-                LinesEdit(replacements[i].Start, replacements[i].Count, replacements[i].Lines) is { } edit
-                && _document.GetTextRange(edit.StartLine, edit.StartCol, edit.EndLine, edit.EndCol) != edit.Insert
-            )
-                ApplyGroupedEdit(edit.StartLine, edit.StartCol, edit.EndLine, edit.EndCol, edit.Insert);
+            for (int i = replacements.Count - 1; i >= 0; i--)
+            {
+                if (
+                    LinesEdit(replacements[i].Start, replacements[i].Count, replacements[i].Lines) is { } edit
+                    && _document.GetTextRange(edit.StartLine, edit.StartCol, edit.EndLine, edit.EndCol) != edit.Insert
+                )
+                    ApplyGroupedEdit(edit.StartLine, edit.StartCol, edit.EndLine, edit.EndCol, edit.Insert);
+            }
         }
-        bool changed = _group!.Count > 0;
-        EndEditGroup();
+        finally
+        {
+            changed = _group!.Count > 0;
+            EndEditGroup();
+        }
         if (!changed)
             return;
         _secondaryCarets.Clear();

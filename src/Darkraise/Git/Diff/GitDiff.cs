@@ -401,7 +401,8 @@ public static class GitDiff
         var file = new FileInfo(fullPath);
         if (!file.Exists)
             return null;
-        if (file.Length > options.MaxBytes)
+        // A link's size is its target's on Unix, and the probe would read the target; git shows a link as its target path.
+        if (file.LinkTarget is null && file.Length > options.MaxBytes)
         {
             return await StartsBinaryAsync(fullPath, cancellationToken).ConfigureAwait(false)
                 ? TruncatedUntracked(path) with
