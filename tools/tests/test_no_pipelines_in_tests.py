@@ -20,6 +20,7 @@ EXEMPT = {
     "tools/tests/test_lfs_pointers.py": "runs a copy of tools/test.sh with a stubbed dotnet",
     "tools/tests/test_build_reuse.py": "runs a copy of tools/test.sh with a stubbed dotnet",
     "tools/tests/test_acceptance_assembly.py": "runs a copy of tools/test.sh with a stubbed dotnet",
+    "tools/tests/test_tool_tests.py": "runs a copy of tools/tool-tests.py over fixture test files",
     "tools/tests/test_start_gate_acceptance.py": "runs start_gate.py against repositories the tests build",
     "tools/tests/test_programme_gates_acceptance.py": "runs ratchet_held.py and scene_budgets.py on fixture repositories",
     "tools/tests/test_register_sweep_2_acceptance.py": "runs tools/fuzz/run.py with a fake sharpfuzz on fixtures",
@@ -33,6 +34,8 @@ EXEMPT = {
 }
 
 SUBPROCESS_CALLS = {"run", "Popen", "call", "check_call", "check_output"}
+LOADER_CALLS = {"spec_from_file_location", "run_path", "SourceFileLoader"}
+GATE_SCRIPT = re.compile(r"(^|[/\s])gates/\S*\.py")
 SKIPPED_KEYWORDS = {"cwd", "env", "input", "timeout", "stdout", "stderr", "stdin", "text", "check", "capture_output"}
 PATH_CALLS = {"join", "Path", "PurePath", "PosixPath", "joinpath", "str", "fspath"}
 OPAQUE_CALLS = {"dirname", "abspath", "realpath", "resolve", "absolute", "parent", "expanduser", "which"}
@@ -64,9 +67,11 @@ def pipeline_command(text):
     for i, token in enumerate(tokens[:-1]):
         if token.rsplit("/", 1)[-1] == "bash" and tokens[i + 1] == "-n":
             return False
-    if re.search(r"(^|[/\s])gates/\S*\.py", text):
+    if GATE_SCRIPT.search(text):
         return True
-    if "test.sh" in text or "fuzz/run.py" in text:
+    if "test.sh" in text or "fuzz/run.py" in text or "tool-tests.py" in text:
+        return True
+    if "unittest" in tokens and "discover" in tokens and not {"-p", "--pattern"} & set(tokens):
         return True
     if "Darkraise.Tests.dll" in text or "Darkraise.Acceptance.Tests" in text:
         return True
@@ -125,14 +130,15 @@ def scan_python(text):
             for call in ast.walk(node):
                 if not isinstance(call, ast.Call) or call.lineno in seen:
                     continue
-                if not (is_subprocess(call) or called_name(call) in runners):
+                loader = called_name(call) in LOADER_CALLS
+                if not (loader or is_subprocess(call) or called_name(call) in runners):
                     continue
                 parts = [a for a in call.args] + [k.value for k in call.keywords if k.arg not in SKIPPED_KEYWORDS]
                 fragments = []
                 for part in parts:
                     fragments.extend(resolve(part, env, set()))
                 command = " ".join(fragments)
-                if pipeline_command(command):
+                if GATE_SCRIPT.search(command) if loader else pipeline_command(command):
                     seen.add(call.lineno)
                     sites.append((call.lineno, command[:200]))
 
@@ -344,6 +350,26 @@ class NoPipelinesInTestsTests(unittest.TestCase):
                 def test_publish():
                     subprocess.run(["dotnet", "publish", P])
                 """,
+            "tools/tests/inprocess.py": """
+                import importlib.util, os
+                ROOT = os.path.dirname(os.path.abspath(__file__))
+                FLOOR = os.path.join(ROOT, "tools", "gates", "fuzz_floor.py")
+                def test_floor():
+                    spec = importlib.util.spec_from_file_location("floor", FLOOR)
+                    module = importlib.util.module_from_spec(spec)
+                    spec.loader.exec_module(module)
+                    module.main(["--repo", ROOT])
+                """,
+            "tools/tests/wholesuite.py": """
+                import subprocess, sys
+                def test_suite():
+                    subprocess.run([sys.executable, "-m", "unittest", "discover", "-s", "tools/tests"])
+                """,
+            "tools/tests/runner.py": """
+                import subprocess
+                def test_runner():
+                    subprocess.run(["python3", "tools/tool-tests.py"])
+                """,
             "tests/A/Floor.cs": """
                 using System.Diagnostics;
                 public class Floor
@@ -390,6 +416,14 @@ class NoPipelinesInTestsTests(unittest.TestCase):
                 class T(unittest.TestCase):
                     def test_text(self):
                         self.assertIn("dotnet publish tests/X.csproj", "dotnet publish tests/X.csproj -c Release")
+                """,
+            "tools/tests/onefile.py": """
+                import importlib.util, os, subprocess, sys
+                RUN = os.path.join("tools", "fuzz", "run.py")
+                def test_one_file():
+                    subprocess.run([sys.executable, "-m", "unittest", "discover", "-s", "tools/tests", "-p", "test_x.py"])
+                def test_helpers():
+                    spec = importlib.util.spec_from_file_location("run", RUN)
                 """,
             "tools/tests/syntax.py": """
                 import os, subprocess
