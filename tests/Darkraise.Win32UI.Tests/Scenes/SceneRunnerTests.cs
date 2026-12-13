@@ -147,6 +147,44 @@ public sealed class SceneRunnerTests : IDisposable
     }
 
     [Theory]
+    [InlineData(-1, "settling")]
+    [InlineData(0, "frame 0")]
+    [InlineData(1, "frame 1")]
+    public void AdvanceAndRedrawInOneStepFailWithoutFigures(int duplicateAt, string location)
+    {
+        var frames = new StepFrames();
+        var scene = new CountingScene("duplicate");
+        int step = -1;
+        scene.OnStep = index => step = index;
+        var host = new FakeHost
+        {
+            OnBegin = frames.Begin,
+            OnAdvance = _ =>
+            {
+                if (step == duplicateAt)
+                    frames.Observe(FakeHost.Frame(step + 2));
+            },
+            Script = i =>
+                frames.CompleteRedraw(
+                    () =>
+                    {
+                        frames.Observe(FakeHost.Frame(i + 1));
+                        return true;
+                    },
+                    requireDuringRedraw: true
+                ),
+        };
+        var output = new StringWriter();
+        Assert.Equal(1, SceneRunner.Run(host, [scene.Definition], Options(), Header, output));
+        Assert.Equal(2, frames.Count);
+        Assert.Equal(duplicateAt, frames.Index);
+        Assert.Contains(location, output.ToString(), StringComparison.Ordinal);
+        Assert.Equal(Enumerable.Range(0, duplicateAt + 1), scene.Steps);
+        AssertFailedWithoutFigures(Assert.Single(ReportJson.Read(_jsonPath).Scenes));
+    }
+
+    [Theory]
+    [InlineData("settle-missing", "settling")]
     [InlineData("warm-repeat", "frame 0")]
     [InlineData("warm-missing", "frame 0")]
     [InlineData("repeat", "frame 1")]
@@ -168,6 +206,9 @@ public sealed class SceneRunnerTests : IDisposable
         var b = new CountingScene("b");
         switch (fault)
         {
+            case "settle-missing":
+                host.Script = i => i == 0 ? null : FakeHost.Frame(i + 1);
+                break;
             case "warm-repeat":
                 host.Script = i => FakeHost.Frame(i == 1 ? 1 : i + 1);
                 break;
@@ -442,6 +483,10 @@ public sealed class SceneRunnerTests : IDisposable
         internal Func<int, FrameTimings?>? Script { get; set; }
 
         internal Action<TimeSpan>? OnAdvance { get; set; }
+
+        internal Action<int>? OnBegin { get; init; }
+
+        public void BeginStep(int index) => OnBegin?.Invoke(index);
 
         internal static FrameTimings Frame(int number) =>
             new(
