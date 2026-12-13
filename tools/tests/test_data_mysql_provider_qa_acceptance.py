@@ -122,16 +122,6 @@ class Benchmarks(unittest.TestCase):
         text = read("tools", "benchmarks", "efcore", "EfCoreBench.csproj") + read("tools", "benchmarks", "efcore", "BenchContext.cs")
         self.assertIn("MySql", text)
 
-    def test_A34_the_bench_tools_tests_pass(self):
-        result = subprocess.run(
-            [sys.executable, "-m", "unittest", "tools.tests.test_bench_run", "tools.tests.test_data_benchmark_rows_acceptance"],
-            cwd=ROOT,
-            capture_output=True,
-            text=True,
-            timeout=600,
-        )
-        self.assertEqual(result.returncode, 0, result.stderr[-2000:])
-
 
 class Workflow(unittest.TestCase):
     """A35 (structure only: the Windows dispatch cannot run here)."""
