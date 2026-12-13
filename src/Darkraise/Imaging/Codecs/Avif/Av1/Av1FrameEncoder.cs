@@ -48,11 +48,20 @@ internal sealed partial class Av1FrameEncoder
     private readonly byte[][] _aboveEntropy;
     private readonly byte[][] _leftEntropy;
     private readonly FrameContext _fc;
+    private readonly ushort[] _initialCdfs;
     private ModeCosts _modeCosts;
     private CoefficientCosts _coefficientCosts;
     private readonly int _rdMult;
     private readonly int _frameArea;
-    private readonly RangeEncoder _writer = new();
+    private readonly TileLayout _tiles;
+    private readonly List<RangeEncoder> _tileWriters = [];
+    private RangeEncoder _writer = new();
+
+    // The tile being coded, in 4x4 units: its first row and column and the row and column past its end.
+    private int _tileRow;
+    private int _tileCol;
+    private int _tileRowEnd;
+    private int _tileColEnd;
     private readonly ModeInfoWriter _modeInfo;
     private readonly ChromaFromLuma? _cfl;
     private readonly DeblockGrid? _deblockGrid;
@@ -98,14 +107,14 @@ internal sealed partial class Av1FrameEncoder
         _lossless = settings.BaseQIndex == 0;
         _quantizer = Quantizer.For(settings.BaseQIndex, settings.BitDepth);
         _fc = DefaultCdfs.Create(settings.BaseQIndex);
+        _initialCdfs = (ushort[])_fc.Words.Clone();
+        _tiles = FrameHeaderWriter.Tiles(_miCols, _miRows);
         _modeCosts = CostTables.FillModeRates(_fc);
         _coefficientCosts = CostTables.FillCoeffCosts(_fc);
         _frameArea = source.Y.Width * source.Y.Height;
         _rdMult = Av1Math.RdMult(Quantizer.DcStep(settings.BaseQIndex, settings.BitDepth), settings.BitDepth);
         _blockRdMult = _rdMult;
         _cdefSearch = !_lossless && Av1SequenceHeader.EnableCdef(settings) && settings.Speed == 6 && Searches(settings);
-        if (_cdefSearch)
-            _writer.StartRecording();
         _modeInfo = new ModeInfoWriter(_writer, _fc, _miRows, _miCols, source.Layout, _lossless, _cdefSearch);
         _cfl = _planes > 1 ? new ChromaFromLuma(_subX, _subY) : null;
         (_target, _targetDepth, _forcedTxType) = Target(settings);
@@ -146,15 +155,15 @@ internal sealed partial class Av1FrameEncoder
         var size = new SizeI(source.Y.Width, source.Y.Height);
         byte[] sequenceHeader = Av1SequenceHeader.Write(settings, size);
         var encoder = new Av1FrameEncoder(source, settings, cancellationToken);
-        encoder.EncodeTile();
+        encoder.EncodeTiles();
         LoopFilterLevels loopFilter =
             settings.BaseQIndex == 0 || settings.LoopFilterOff
                 ? default
                 : DeblockSearch.Pick(settings.BaseQIndex, settings.BitDepth);
         encoder.Deblock(source, loopFilter);
         CdefParams? cdef = encoder.Cdef();
-        byte[] tile = encoder.FinishTile(cdef);
-        byte[] frame = FrameHeaderWriter.WriteFrameObu(settings, size, settings.BaseQIndex, loopFilter, cdef, tile);
+        byte[][] tiles = encoder.FinishTiles(cdef);
+        byte[] frame = FrameHeaderWriter.WriteFrameObu(settings, size, settings.BaseQIndex, loopFilter, cdef, tiles);
         return new Av1EncodedFrame(sequenceHeader, frame, encoder.Reconstruction(source));
     }
 
@@ -364,12 +373,18 @@ internal sealed partial class Av1FrameEncoder
         return cdef;
     }
 
-    // The tile's bytes: a recorded tile is replayed with each unit's CDEF index at cdef_bits.
-    private byte[] FinishTile(CdefParams? cdef)
+    // Each tile's bytes in raster order: a recorded tile is replayed with each unit's CDEF index at cdef_bits.
+    private byte[][] FinishTiles(CdefParams? cdef)
     {
-        if (_cdefSearch)
-            _writer.Replay(unit => ((uint)cdef!.Units[unit], cdef.Bits));
-        return _writer.Finish();
+        var tiles = new byte[_tileWriters.Count][];
+        for (int i = 0; i < tiles.Length; i++)
+        {
+            if (_cdefSearch)
+                _tileWriters[i].Replay(unit => ((uint)cdef!.Units[unit], cdef.Bits));
+            tiles[i] = _tileWriters[i].Finish();
+        }
+
+        return tiles;
     }
 
     private Av1Picture Reconstruction(Av1Picture source)
@@ -392,15 +407,42 @@ internal sealed partial class Av1FrameEncoder
             : new Av1Picture(Crop(0, source.Y), Crop(1, source.U!), Crop(2, source.V!), source.Layout);
     }
 
-    private void EncodeTile()
+    // av1_encode_tiles: each tile in raster order starts from the frame's initial CDFs, a range coder of its own and
+    // empty above contexts.
+    private void EncodeTiles()
     {
         int superblock = 0;
-        for (int sbRow = 0; sbRow < _miRows; sbRow += SuperblockMi)
+        for (int row = 0; row < _tiles.Rows; row++)
+        {
+            for (int col = 0; col < _tiles.Cols; col++)
+            {
+                _tileRow = _tiles.MiRowStarts[row];
+                _tileRowEnd = _tiles.MiRowStarts[row + 1];
+                _tileCol = _tiles.MiColStarts[col];
+                _tileColEnd = _tiles.MiColStarts[col + 1];
+                _writer = new RangeEncoder();
+                if (_cdefSearch)
+                    _writer.StartRecording();
+                _tileWriters.Add(_writer);
+                _initialCdfs.CopyTo(_fc.Words, 0);
+                _modeCosts = CostTables.FillModeRates(_fc);
+                _coefficientCosts = CostTables.FillCoeffCosts(_fc);
+                _modeInfo.StartTile(_writer, _tileRow, _tileCol);
+                foreach (byte[] above in _aboveEntropy)
+                    Array.Clear(above);
+                EncodeTile(ref superblock);
+            }
+        }
+    }
+
+    private void EncodeTile(ref int superblock)
+    {
+        for (int sbRow = _tileRow; sbRow < _tileRowEnd; sbRow += SuperblockMi)
         {
             _modeInfo.StartSuperblockRow();
             foreach (byte[] left in _leftEntropy)
                 Array.Clear(left);
-            for (int sbCol = 0; sbCol < _miCols; sbCol += SuperblockMi)
+            for (int sbCol = _tileCol; sbCol < _tileColEnd; sbCol += SuperblockMi)
             {
                 SuperblockHook?.Invoke(superblock++);
                 _cancellationToken.ThrowIfCancellationRequested();
@@ -408,7 +450,7 @@ internal sealed partial class Av1FrameEncoder
                 {
                     // av1_set_cost_upd_freq: the costs follow the adapted CDFs, refilled before each superblock or
                     // before each superblock row.
-                    if (_features.CostUpdatePerSuperblock || sbCol == 0)
+                    if (_features.CostUpdatePerSuperblock || sbCol == _tileCol)
                     {
                         _modeCosts = CostTables.FillModeRates(_fc);
                         _coefficientCosts = CostTables.FillCoeffCosts(_fc);
@@ -791,8 +833,8 @@ internal sealed partial class Av1FrameEncoder
     {
         int sx = plane == 0 ? 0 : _subX;
         int sy = plane == 0 ? 0 : _subY;
-        bool haveTop = sy == 1 && BlockSizes.MiHeight(size) < 2 ? r - 1 > 0 : r > 0;
-        bool haveLeft = sx == 1 && BlockSizes.MiWidth(size) < 2 ? c - 1 > 0 : c > 0;
+        bool haveTop = sy == 1 && BlockSizes.MiHeight(size) < 2 ? _modeInfo.Up(r - 1) : _modeInfo.Up(r);
+        bool haveLeft = sx == 1 && BlockSizes.MiWidth(size) < 2 ? _modeInfo.Left(c - 1) : _modeInfo.Left(c);
         return new IntraBlock
         {
             SuperblockSize = BlockSize.Block64x64,
@@ -802,6 +844,8 @@ internal sealed partial class Av1FrameEncoder
             MiCol = c,
             MiRows = _miRows,
             MiCols = _miCols,
+            TileMiRowEnd = _tileRowEnd,
+            TileMiColEnd = _tileColEnd,
             SubX = sx,
             SubY = sy,
             HaveTop = haveTop,

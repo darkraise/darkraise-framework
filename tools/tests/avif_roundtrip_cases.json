@@ -278,5 +278,10 @@
   {"id": "hbd-12-444", "width": 64, "height": 48, "layout": "444", "input": "rgb16", "quality": 70, "depth": 12, "speed": 6},
   {"id": "hbd-12-mono", "width": 64, "height": 48, "layout": "420", "input": "gray16", "quality": 70, "depth": 12, "speed": 6},
   {"id": "lossless-rgb-64x48-s6", "width": 64, "height": 48, "layout": "444", "input": "rgb8", "quality": 100, "lossless": true, "speed": 6},
-  {"id": "lossless-rgb-64x48-s9", "width": 64, "height": 48, "layout": "444", "input": "rgb8", "quality": 100, "lossless": true, "speed": 9}
+  {"id": "lossless-rgb-64x48-s9", "width": 64, "height": 48, "layout": "444", "input": "rgb8", "quality": 100, "lossless": true, "speed": 9},
+  {"id": "tiles-cols-skeleton-420-4224x72", "width": 4224, "height": 72, "layout": "420", "qindex": 128},
+  {"id": "tiles-cols-s9-420-4160x80", "width": 4160, "height": 80, "layout": "420", "qindex": 120, "speed": 9, "content": "photo"},
+  {"id": "tiles-cols-s6-444-4168x72", "width": 4168, "height": 72, "layout": "444", "qindex": 96, "speed": 6, "content": "graphic"},
+  {"id": "tiles-cols-lossless-rgb-4104x24-s9", "width": 4104, "height": 24, "layout": "444", "input": "rgb8", "quality": 100, "lossless": true, "speed": 9},
+  {"id": "tiles-rows-s9-mono-3072x3136", "width": 3072, "height": 3136, "layout": "mono", "qindex": 140, "speed": 9, "content": "photo"}
 ]
