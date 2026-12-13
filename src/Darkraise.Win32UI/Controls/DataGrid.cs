@@ -1,5 +1,6 @@
 namespace Darkraise.Win32UI.Controls;
 
+using System.Buffers;
 using System.Collections;
 using Darkraise.Win32UI.Controls.Scrolling;
 using Darkraise.Win32UI.Core;
@@ -975,11 +976,32 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
         get
         {
             int count = _itemsSource?.Count ?? 0;
-            var order = new int[count];
-            for (int i = 0; i < count; i++)
-                order[i] = _sortedIndices is { } sorted && sorted.Length == count ? sorted[i] : i;
-            return order;
+            return new OrderSnapshot(count, _sortedIndices?.Length == count ? _sortedIndices : null);
         }
+    }
+
+    // Sort publishes a fresh array. Keep snapshots stable without exposing a mutable
+    // array or materializing an identity permutation for the unsorted case.
+    private sealed class OrderSnapshot(int count, int[]? sorted) : IReadOnlyList<int>
+    {
+        public int Count => count;
+        public int this[int index]
+        {
+            get
+            {
+                ArgumentOutOfRangeException.ThrowIfNegative(index);
+                ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, count);
+                return sorted is null ? index : sorted[index];
+            }
+        }
+
+        public IEnumerator<int> GetEnumerator()
+        {
+            for (int i = 0; i < count; i++)
+                yield return sorted is null ? i : sorted[i];
+        }
+
+        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
     }
 
     private void ApplySort(DataGridColumn column, SortDirection? direction)
@@ -1004,37 +1026,44 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
         // Snapshot keys for this sort only. Missing rows sort before all numbers, including NaN.
         if (count > 1 && column.NumberReader is { } read)
         {
-            var keys = new double[count];
-            bool[]? missing = null;
+            var keys = ArrayPool<double>.Shared.Rent(count);
             try
             {
-                for (int i = 0; i < count; i++)
+                bool[]? missing = null;
+                try
                 {
-                    if (read(_itemsSource[i]) is double key)
-                        keys[i] = key;
-                    else
-                        (missing ??= new bool[count])[i] = true;
+                    for (int i = 0; i < count; i++)
+                    {
+                        if (read(_itemsSource[i]) is double key)
+                            keys[i] = key;
+                        else
+                            (missing ??= new bool[count])[i] = true;
+                    }
                 }
-            }
-            catch (IndexOutOfRangeException)
-            {
-                throw new ArgumentException("The sort key accessed an invalid index.");
-            }
-            catch (Exception error)
-            {
-                throw new InvalidOperationException("Failed to compare two elements in the array.", error);
-            }
-            Array.Sort(
-                indices,
-                (a, b) =>
+                catch (IndexOutOfRangeException)
                 {
-                    int result =
-                        missing is not null && (missing[a] || missing[b])
-                            ? missing[b].CompareTo(missing[a])
-                            : keys[a].CompareTo(keys[b]);
-                    return direction == SortDirection.Descending ? -result : result;
+                    throw new ArgumentException("The sort key accessed an invalid index.");
                 }
-            );
+                catch (Exception error)
+                {
+                    throw new InvalidOperationException("Failed to compare two elements in the array.", error);
+                }
+                Array.Sort(
+                    indices,
+                    (a, b) =>
+                    {
+                        int result =
+                            missing is not null && (missing[a] || missing[b])
+                                ? missing[b].CompareTo(missing[a])
+                                : keys[a].CompareTo(keys[b]);
+                        return direction == SortDirection.Descending ? -result : result;
+                    }
+                );
+            }
+            finally
+            {
+                ArrayPool<double>.Shared.Return(keys);
+            }
             _sortedIndices = indices;
             return;
         }

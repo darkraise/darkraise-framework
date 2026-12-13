@@ -110,7 +110,8 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
     // Per-line caches, kept in sync line-for-line with the document. _lineEndStates[i] is the tokenizer
     // carry-state AFTER line i — the seam that lets an edit re-tokenize only the changed line and the
     // following lines whose start-state changed, instead of the whole document.
-    private readonly List<List<CodeToken>> _lineTokens = [];
+    private readonly List<CodeToken[]> _lineTokens = [];
+    private readonly List<CodeToken> _tokenScratch = [];
     private readonly List<TokenizerState> _lineEndStates = [];
     private readonly List<int> _lineCols = [];
     private int _maxLineCols = 1;

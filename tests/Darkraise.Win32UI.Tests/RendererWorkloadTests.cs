@@ -2,6 +2,7 @@ namespace Darkraise.Win32UI.Tests;
 
 using System.Diagnostics;
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Graphics.Direct2D;
 using Darkraise.Win32UI.Layout;
@@ -331,6 +332,75 @@ public class RendererWorkloadTests
                 }
             )
         );
+    }
+
+    [Fact(Explicit = true)]
+    public async Task ReportBackgroundRendering()
+    {
+        ThemeManager.Initialize();
+        using var root = Build(1000);
+        using var target = new OffscreenRenderer(960, 640);
+        var label = (Label)((Panel)root.Children[0]).Children[0];
+        for (int i = 0; i < 256; i++)
+        {
+            label.Text = $"Page {i:D3}";
+            target.Render(root);
+        }
+
+        static ValueTask<int> Hash(int value, CancellationToken token)
+        {
+            for (int j = 0; j < 512; j++)
+                value = unchecked((value ^ (value >>> 13)) * 16777619 + j);
+            return ValueTask.FromResult(value);
+        }
+
+        const int batchSize = 4096,
+            count = batchSize * 256;
+        foreach (int workers in new[] { 0, 1, 4, 0 })
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+            var ui = new UiDataPipelineTests.Pump();
+            int rows = 0,
+                checksum = 0;
+            var samples = new List<double>(1024);
+            long before = Stopwatch.GetTimestamp();
+            var task =
+                workers == 0
+                    ? Task.CompletedTask
+                    : ui.ProcessBatchesAsync(
+                        UiDataPipelineTests.Numbers(count),
+                        Hash,
+                        page =>
+                        {
+                            rows += page.Length;
+                            checksum ^= page.Span[^1];
+                            label.Text = $"Page {rows / batchSize:D3}";
+                        },
+                        batchSize,
+                        workers,
+                        timeout.Token
+                    );
+            do
+            {
+                timeout.Token.ThrowIfCancellationRequested();
+                long start = Stopwatch.GetTimestamp();
+                if (workers == 0)
+                    label.Text = $"Page {samples.Count + 1:D3}";
+                else if (ui.Queue.Reader.TryRead(out var action))
+                    ui.Run(action);
+                target.Render(root);
+                samples.Add(Stopwatch.GetElapsedTime(start).TotalMilliseconds);
+            } while (workers == 0 ? samples.Count < 256 : !task.IsCompleted);
+            await task;
+            double ms = Stopwatch.GetElapsedTime(before).TotalMilliseconds;
+            Assert.Equal(workers == 0 ? 0 : count, rows);
+            samples.Sort();
+            Console.WriteLine(
+                $"workers={workers} rows={rows} checksum={checksum} frames={samples.Count} totalMs={ms:F2} medianMs={samples[samples.Count / 2]:F3} p95Ms={samples[samples.Count * 95 / 100]:F3} p99Ms={samples[samples.Count * 99 / 100]:F3}"
+            );
+            label.Text = "Page 000";
+        }
+        root.DisposeChildren();
     }
 
     private static void Report(string name, Action draw)

@@ -271,7 +271,7 @@ public partial class CodeDisplay
         int n = _document.LineCount;
         if (_lineStartDepth.Count != n)
         {
-            _lineStartDepth.Clear();
+            ResetLines(_lineStartDepth, n);
             _depthStart = 0;
         }
         int depth = _depthStart == 0 ? 0 : _lineStartDepth[_depthStart];
@@ -515,7 +515,7 @@ public partial class CodeDisplay
     internal int DebugTokenCount(int lineIndex)
     {
         EnsureTokens();
-        return _lineTokens[lineIndex].Count;
+        return _lineTokens[lineIndex].Length;
     }
 
     private void PaintSelection(IDrawingContext ctx, int lineIndex, int y, SyntaxTheme palette, int segBase = 0)
