@@ -205,7 +205,13 @@ internal sealed class RecordingDrawingContext : IDrawingContext
         );
     }
 
-    public void Translate(float dx, float dy) => Append(1, 0, 0, 1, dx, dy);
+    internal int Translations { get; private set; }
+
+    public void Translate(float dx, float dy)
+    {
+        Translations++;
+        Append(1, 0, 0, 1, dx, dy);
+    }
 
     public void Scale(float sx, float sy) => Append(sx, 0, 0, sy, 0, 0);
 

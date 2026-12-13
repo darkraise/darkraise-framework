@@ -60,6 +60,7 @@ public partial class CodeDisplay
     {
         if (_tokensDirty || change.IsReset || _lineEndStates.Count == 0)
         {
+            ResetBracketDepths();
             _tokensDirty = true;
             FullRetokenize();
             return;
@@ -67,20 +68,27 @@ public partial class CodeDisplay
 
         int start = Math.Clamp(change.StartLine, 0, _lineTokens.Count - 1);
         int removeCount = Math.Min(change.OldLineCount, _lineTokens.Count - start);
-        _lineTokens.RemoveRange(start, removeCount);
-        _lineEndStates.RemoveRange(start, removeCount);
-        _lineCols.RemoveRange(start, removeCount);
-        for (int i = 0; i < change.NewLineCount; i++)
+        if (removeCount != change.NewLineCount)
         {
-            _lineTokens.Insert(start + i, []);
-            _lineEndStates.Insert(start + i, default);
-            _lineCols.Insert(start + i, 0);
+            ResetBracketDepths();
+            _lineTokens.RemoveRange(start, removeCount);
+            _lineEndStates.RemoveRange(start, removeCount);
+            _lineCols.RemoveRange(start, removeCount);
+            for (int i = 0; i < change.NewLineCount; i++)
+            {
+                _lineTokens.Insert(start + i, []);
+                _lineEndStates.Insert(start + i, default);
+                _lineCols.Insert(start + i, 0);
+            }
         }
 
         var tokenizer = SyntaxTokenizers.For(_language);
         int firstStable = start + change.NewLineCount; // first line that existed before the edit
         var state = start == 0 ? default : _lineEndStates[start - 1];
         int n = _document.LineCount;
+        int previousMax = _maxLineCols;
+        bool lostMax = removeCount != change.NewLineCount;
+        _depthStart = Math.Min(_depthStart, start);
         for (int i = start; i < n; i++)
         {
             TokenizerState? prevEnd = i >= firstStable ? _lineEndStates[i] : null;
@@ -88,11 +96,15 @@ public partial class CodeDisplay
             list.Clear();
             int cols = TokenizeLine(tokenizer, i, ref state, list);
             _lineEndStates[i] = state;
+            lostMax |= _lineCols[i] == previousMax && cols < previousMax;
+            _maxLineCols = Math.Max(_maxLineCols, cols);
             _lineCols[i] = cols;
+            _depthThrough = Math.Max(_depthThrough, i);
             if (i >= firstStable && prevEnd is { } pe && state == pe)
                 break; // carry-state converged — following lines are unaffected
         }
-        RecomputeMaxCols();
+        if (lostMax && _maxLineCols == previousMax)
+            RecomputeMaxCols();
     }
 
     private int TokenizeLine(ISyntaxTokenizer tokenizer, int index, ref TokenizerState state, List<CodeToken> into)

@@ -6,13 +6,15 @@ using Darkraise.Win32UI.Diagnostics;
 
 namespace Darkraise.Win32UI.Scenes;
 
-internal sealed record Summary(double Median, double P10, double P90)
+internal sealed record Summary(double Median, double P10, double P90, double? P95 = null, double? P99 = null)
 {
     internal static Summary Of(IReadOnlyList<double> values) =>
         new(
             Math.Round(SceneStatistics.Median(values), 3),
             Math.Round(SceneStatistics.Percentile(values, 10), 3),
-            Math.Round(SceneStatistics.Percentile(values, 90), 3)
+            Math.Round(SceneStatistics.Percentile(values, 90), 3),
+            Math.Round(SceneStatistics.Percentile(values, 95), 3),
+            Math.Round(SceneStatistics.Percentile(values, 99), 3)
         );
 }
 

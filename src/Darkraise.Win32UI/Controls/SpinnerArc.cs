@@ -19,19 +19,10 @@ internal static class SpinnerArc
             return;
 
         // Faint full-circle base track so the indicator reads as a ring even on a static frame.
-        using (var track = ctx.CreatePath())
-        {
-            track.AddEllipse(x, y, diameter, diameter);
-            ctx.StrokePath(track, color.WithAlpha(TrackAlpha), stroke, lineCap: 2);
-        }
+        ShapePath.Ellipse(x, y, diameter, diameter).Stroke(ctx, color.WithAlpha(TrackAlpha), stroke, lineCap: 2);
 
         // Foreground 270° arc. Open the figure at the arc's start so the geometry sink never bridges
         // from a stale (0,0) point — the stray-spoke gotcha.
-        float r = diameter / 2f;
-        float startRad = startDegrees * System.MathF.PI / 180f;
-        using var arc = ctx.CreatePath();
-        arc.MoveTo(x + r + r * System.MathF.Cos(startRad), y + r + r * System.MathF.Sin(startRad));
-        arc.AddArc(x, y, diameter, diameter, startDegrees, SweepDeg);
-        ctx.StrokePath(arc, color, stroke, lineCap: 2);
+        ShapePath.Arc(x, y, diameter, diameter, startDegrees, SweepDeg).Stroke(ctx, color, stroke, lineCap: 2);
     }
 }

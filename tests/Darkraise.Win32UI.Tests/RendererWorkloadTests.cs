@@ -10,6 +10,8 @@ using Darkraise.Win32UI.Theming;
 [Collection("ThemeManager")]
 public class RendererWorkloadTests
 {
+    public RendererWorkloadTests() => D2DFactoryManager.Initialize();
+
     // Explicit positions separate painting from the layout manager's own timing.
     private sealed class Surface : Panel
     {
@@ -103,6 +105,44 @@ public class RendererWorkloadTests
                 }
             );
         Report("text-software", () => target.Render(text));
+        using var editor = new CodeDisplay
+        {
+            ReadOnly = false,
+            Width = 960,
+            Height = 640,
+            IsVisualNode = true,
+            Code = string.Concat(Enumerable.Repeat("var total = Sum(items[0]);\n", 80_000)),
+        };
+        editor.GoToLine(40_000);
+        Report(
+            "edit-and-draw",
+            () =>
+            {
+                editor.TypeText("x");
+                target.Render(editor);
+            }
+        );
+        using var mixed = Build(32);
+        var cursor = new Spinner
+        {
+            Width = 22,
+            Height = 22,
+            X = 180,
+            Y = 34,
+            PaintOnTop = true,
+        };
+        mixed.Add(cursor);
+        int step = 0;
+        Report(
+            "mixed-motion",
+            () =>
+            {
+                cursor.X = 180 + step++ % 48;
+                ((IFrameTickable)cursor).OnFrameTick(16);
+                target.Render(mixed);
+            }
+        );
+        mixed.DisposeChildren();
         root.DisposeChildren();
         text.DisposeChildren();
     }
@@ -308,7 +348,7 @@ public class RendererWorkloadTests
         long bytes = GC.GetAllocatedBytesForCurrentThread() - start;
         Array.Sort(samples);
         Console.WriteLine(
-            $"{name} medianMs={(samples[99] + samples[100]) / 2:F5} p95Ms={samples[189]:F5} bytesPerFrame={bytes / samples.Length}"
+            $"{name} medianMs={(samples[99] + samples[100]) / 2:F5} p95Ms={samples[189]:F5} p99Ms={samples[197]:F5} bytesPerFrame={bytes / samples.Length}"
         );
     }
 }

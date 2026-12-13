@@ -42,12 +42,12 @@ public class SceneReportTests
         Assert.Equal(10, result.Controls);
         Assert.Equal(3, result.Frames);
         Assert.Equal(30, result.Warmup);
-        Assert.Equal(new Summary(2, 1, 3), result.Layout);
-        Assert.Equal(new Summary(5, 4, 6), result.Paint);
-        Assert.Equal(new Summary(1, 1, 1), result.Present);
-        Assert.Equal(new Summary(0, 0, 0), result.Record);
-        Assert.Equal(new Summary(8, 6, 10), result.Frame);
-        Assert.Equal(new Summary(2, 2, 4), result.Action);
+        Assert.Equal(new Summary(2, 1, 3, 3, 3), result.Layout);
+        Assert.Equal(new Summary(5, 4, 6, 6, 6), result.Paint);
+        Assert.Equal(new Summary(1, 1, 1, 1, 1), result.Present);
+        Assert.Equal(new Summary(0, 0, 0, 0, 0), result.Record);
+        Assert.Equal(new Summary(8, 6, 10, 10, 10), result.Frame);
+        Assert.Equal(new Summary(2, 2, 4, 4, 4), result.Action);
         Assert.Equal(1, result.LayoutPasses);
         Assert.Equal(0.667, result.PartialShare);
         Assert.Equal(0.75, result.LayoutShare);
@@ -85,7 +85,7 @@ public class SceneReportTests
                 foreach (string counter in new[] { "layout", "record", "paint", "present", "frame", "action" })
                 {
                     var summary = first.GetProperty(counter);
-                    foreach (string figure in new[] { "median", "p10", "p90" })
+                    foreach (string figure in new[] { "median", "p10", "p90", "p95", "p99" })
                         Assert.Equal(JsonValueKind.Number, summary.GetProperty(figure).ValueKind);
                 }
 
@@ -107,6 +107,16 @@ public class SceneReportTests
         {
             File.Delete(path);
         }
+    }
+
+    [Fact]
+    public void TailsUseNearestRankOnTheMeasuredFrames()
+    {
+        var stats = Summary.Of(Enumerable.Range(1, 100).Reverse().Select(i => (double)i).ToArray());
+        var json = JsonSerializer.SerializeToElement(stats, ReportJsonContext.Default.Summary);
+        Assert.True(json.TryGetProperty("p95", out var p95));
+        Assert.Equal(95, p95.GetDouble());
+        Assert.Equal(99, json.GetProperty("p99").GetDouble());
     }
 
     [Fact]

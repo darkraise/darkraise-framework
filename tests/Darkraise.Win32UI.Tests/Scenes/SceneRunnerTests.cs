@@ -92,7 +92,7 @@ public sealed class SceneRunnerTests : IDisposable
                 Assert.False(scene.Failed);
                 Assert.Equal(2, scene.Frames);
                 Assert.Equal(1, scene.Warmup);
-                Assert.Equal(new Summary(2, 2, 2), scene.Paint);
+                Assert.Equal(new Summary(2, 2, 2, 2, 2), scene.Paint);
             }
         );
     }

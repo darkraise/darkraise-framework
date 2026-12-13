@@ -122,6 +122,14 @@ internal static class VisualTreeRenderer
                 return;
             }
             CulledNodeCountForTest++;
+            // An unclipped row can have visible overflow. Test its children
+            // in local coordinates before paying for a native transform and
+            // layer stack just to find that none of them can draw.
+            if (!isEffect && node is ContainerControl row && AllChildrenMiss(row, c.Offset(node.X, node.Y), out int missed))
+            {
+                CulledNodeCountForTest += missed;
+                return;
+            }
             paintSelf = false;
         }
 
@@ -138,6 +146,26 @@ internal static class VisualTreeRenderer
         RenderBoxModel(node, ctx, node.Width, node.Height, inEffectSpace, hoisted, cull?.Offset(node.X, node.Y), paintSelf);
 
         ctx.RestoreState(state);
+    }
+
+    private static bool AllChildrenMiss(ContainerControl parent, Cull area, out int missed)
+    {
+        missed = 0;
+        foreach (var child in parent.ChildrenForPaint)
+        {
+            if (!child.IsVisualNode || !child.Visible || child.Width <= 0 || child.Height <= 0)
+                continue;
+            if (!Misses(child, area))
+                return false;
+            if (child is ContainerControl { Children.Count: > 0 } nested)
+            {
+                if (!child.CurrentBoxStyle.ClipChildren || child is IVisualEffect || child.GetChildRenderTransform() is not null)
+                    return false;
+                missed += nested.ChildPaintSummary.Descendants;
+            }
+            missed++;
+        }
+        return true;
     }
 
     /// <summary>
