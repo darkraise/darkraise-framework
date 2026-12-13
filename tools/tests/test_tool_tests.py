@@ -1,3 +1,6 @@
+import ast
+import glob
+import importlib.util
 import os
 import re
 import shutil
@@ -28,6 +31,32 @@ class Broken(unittest.TestCase):
     def test_fails(self):
         self.assertEqual(1, 2, "deliberate failure marker")
 """
+
+
+DOTNET_BUILDS = ("build", "publish", "run", "test")
+
+
+def load_runner():
+    spec = importlib.util.spec_from_file_location("tool_tests_runner", RUNNER)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def invokes_dotnet_build(path):
+    with open(path, encoding="utf-8") as handle:
+        tree = ast.parse(handle.read(), path)
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.List, ast.Tuple)) and len(node.elts) > 1:
+            first, second = node.elts[0], node.elts[1]
+            if (
+                isinstance(first, ast.Constant)
+                and first.value == "dotnet"
+                and isinstance(second, ast.Constant)
+                and second.value in DOTNET_BUILDS
+            ):
+                return True
+    return False
 
 
 class ToolTestsRunnerTests(unittest.TestCase):
@@ -90,6 +119,30 @@ class ToolTestsRunnerTests(unittest.TestCase):
             with self.subTest(args=args):
                 done, _ = self.run_runner(*args)
                 self.assertEqual(2, done.returncode, done.stdout + done.stderr)
+
+    def test_serial_files_run_one_at_a_time(self):
+        serial = sorted(load_runner().SERIAL)[:2]
+        for name in serial:
+            self.write(name, SLOW_PASS)
+        self.write("test_a.py", SLOW_PASS)
+        done, seconds = self.run_runner("--jobs", "4")
+        self.assertEqual(0, done.returncode, done.stdout + done.stderr)
+        for name in serial + ["test_a.py"]:
+            self.assertRegex(done.stdout, rf"(?m)^{re.escape(name)}: ok 1 tests ")
+        self.assertRegex(done.stdout.strip().splitlines()[-1], r"^tool tests: 3 tests in 3 files, 0 failed ")
+        self.assertGreaterEqual(seconds, 4)
+        self.assertLess(seconds, 6)
+
+    def test_every_file_that_builds_dotnet_runs_serially(self):
+        serial = load_runner().SERIAL
+        builders = sorted(
+            os.path.basename(path)
+            for path in glob.glob(os.path.join(ROOT, "tools", "tests", "test*.py"))
+            if invokes_dotnet_build(path)
+        )
+        self.assertTrue(builders, "the scan found no file that builds .NET")
+        self.assertEqual([], [name for name in builders if name not in serial], "add these files to SERIAL in tools/tool-tests.py")
+        self.assertEqual([], sorted(name for name in serial if name not in builders), "stale SERIAL entries")
 
     def test_ci_runs_the_runner(self):
         with open(os.path.join(ROOT, ".github", "workflows", "portable-tests.yml"), encoding="utf-8") as handle:
