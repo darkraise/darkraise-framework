@@ -271,6 +271,31 @@ public sealed class StillServeTests
         Assert.Equal(new SizeI(512, 512), scaled.DecodedSize);
     }
 
+    [Fact]
+    public void Sixteen_bit_noise_serves_to_png()
+    {
+        using var image = PixelBuffer.Allocate(256, 256, PixelFormat.Rgb16);
+        var random = new Random(20261213);
+        for (int y = 0; y < 256; y++)
+            random.NextBytes(image.GetRow(0, y)[..(256 * 6)]);
+        byte[] file = Encode("png", image, new PngEncoderOptions());
+        using var destination = new MemoryStream();
+
+        ServeResult result = ImageServer.Serve(
+            ByteSource.FromMemory(file),
+            new ServeRequest { Outputs = [Output("png", 256, destination)] },
+            Codecs,
+            Ct
+        );
+
+        // Raw 16-bit RGB noise does not compress: the file is above the 8-bit row's 4.25 bytes per pixel.
+        Assert.True(destination.Length > 256 * 256 * 6, $"the output holds {destination.Length} bytes");
+        Assert.Equal(destination.Length, result.Outputs[0].BytesWritten);
+        using PixelBuffer served = Decode(destination.ToArray());
+        Assert.Equal(PixelFormat.Rgb16, served.Format);
+        Assert.Equal(Bytes(image), Bytes(served));
+    }
+
     private static ServeOutput Output(string format, int box, Stream destination) =>
         new()
         {

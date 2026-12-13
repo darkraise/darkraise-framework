@@ -46,6 +46,62 @@ public sealed partial class AnimatedServeTests
         }
     }
 
+    [Fact]
+    public void Global_gif_reservation_counts_every_frame_copy()
+    {
+        const int frames = 5;
+        byte[] file = Animation("gif", 64, 48, [.. Enumerable.Repeat(TimeSpan.FromMilliseconds(40), frames)], 0);
+        ImageInfo info = Identify(file);
+        ServeOutput local = Output("gif", 64, Stream.Null) with { Animate = true, Encoder = new GifEncoderOptions() };
+        ServeOutput global = local with { Encoder = new GifEncoderOptions { Palette = GifPaletteMode.Global } };
+        long Reserved(ServeOutput output)
+        {
+            var request = new ServeRequest { Outputs = [output] };
+            return ServeBudget.Reserve(ServePlanner.Plan(info, request, Codecs), info, file.Length, request).PerOutput[0];
+        }
+
+        long pixels = 64L * 48;
+        // Local pushes one frame at a time; Global buffers every frame in Rgba8 and the encoder copies each into a
+        // pooled uint array, plus one for the previous frame.
+        long expected = (pixels * 4 * (frames - 1)) + ((frames + 1) * RentedLength.Of(pixels) * sizeof(uint));
+        Assert.Equal(expected, Reserved(global) - Reserved(local));
+
+        using var destination = new MemoryStream();
+        ServeResult result = ImageServer.Serve(
+            ByteSource.FromMemory(file),
+            new ServeRequest { Outputs = [global with { Destination = destination }] },
+            Codecs,
+            Ct
+        );
+        Assert.Equal(frames, result.Outputs[0].FrameCount);
+        Assert.Equal(frames, Identify(destination.ToArray()).FrameCount);
+    }
+
+    [Fact]
+    public void Avif_delays_clamp_and_the_total_saturates()
+    {
+        TimeSpan fiftyDays = TimeSpan.FromDays(50);
+        var frames = new List<EncodeFrame>();
+        for (int index = 0; index < 3; index++)
+            frames.Add(new EncodeFrame(Fill(16, 16, index), fiftyDays));
+        byte[] file;
+        try
+        {
+            file = Encode("avif", frames, new AvifEncoderOptions { Speed = 9, LoopCount = int.MaxValue });
+        }
+        finally
+        {
+            foreach (EncodeFrame frame in frames)
+                frame.Buffer.Dispose();
+        }
+
+        (_, _, IReadOnlyList<TimeSpan> delays) = AvifTiming(file);
+        Assert.All(delays, delay => Assert.Equal(TimeSpan.FromMilliseconds(uint.MaxValue), delay));
+        int mvhd = file.AsSpan().IndexOf("mvhd"u8) - 4;
+        Assert.Equal(ulong.MaxValue, BinaryPrimitives.ReadUInt64BigEndian(file.AsSpan(mvhd + 32)));
+        Assert.Equal(TimeSpan.FromMilliseconds(uint.MaxValue), OutputEncoder.Delay("avif", fiftyDays));
+    }
+
     [Theory]
     [MemberData(nameof(Pairs))]
     public void Keeps_delays_and_loops(string sourceFormat, string outputFormat, string variant)
@@ -171,13 +227,18 @@ public sealed partial class AnimatedServeTests
         var request = new ServeRequest { Outputs = [output] };
 
         ImageLimitExceededException error;
+        int framesStarted = 0;
         using (ServingEncoderTable.OverrideForTest(format, new EncoderCost(12, 0.01)))
+        using (ServingTestSeams.Observe(rows: (index, y, _) => framesStarted += index == 0 && y == 0 ? 1 : 0))
         {
             error = Assert.Throws<ImageLimitExceededException>(() =>
                 ImageServer.Serve(ByteSource.FromMemory(file), request, Codecs, Ct)
             );
         }
 
+        // Frame k is added as frame k + 1 begins and the last one at finish: a check made only at finish would let all
+        // four frames reach the chain first.
+        Assert.InRange(framesStarted, 1, 3);
         Assert.Contains("Output 0", error.Message, StringComparison.Ordinal);
         Match held = HeldBytes().Match(error.Message);
         Assert.True(held.Success, error.Message);
@@ -403,6 +464,13 @@ public sealed partial class AnimatedServeTests
                 session.Add(frame);
             session.Finish();
         }
+        return output.ToArray();
+    }
+
+    private static byte[] Encode(string format, IReadOnlyList<EncodeFrame> frames, EncoderOptions options)
+    {
+        using var output = new MemoryStream();
+        Codecs.Encode(format, frames, output, options, Ct);
         return output.ToArray();
     }
 
