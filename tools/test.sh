@@ -22,9 +22,12 @@
 # core-acceptance.trx; with filter text the acceptance one is built and run only when an alternative contains
 # "acceptance", any case), then tests/Darkraise.Core.Tests, the framework's own host (darkraise-core-tests), with
 # the same filter text and excluded traits; its reports are core-native.trx and core-native.xml, and its journal
-# core-native.journal in the run folder names the last test it started when it fails. The imaging corpus tests (Category=Corpus) read Git LFS fixtures and fail on a checkout without them:
-# --exclude-trait Category=Corpus leaves them out. win32ui and editor share the desktop, so a run waits for any other
-# worktree's run of them to finish (a machine-wide lock, held until this run exits).
+# core-native.journal in the run folder names the last test it started when it fails. A full core run (no filter text,
+# no --no-build) first pulls the commit gate's LFS objects and exits 1, naming the git lfs pull command, when
+# tools/lfs-pointers.py still finds pointer files; a filter text skips that check. The imaging corpus tests
+# (Category=Corpus) read the whole LFS corpus: --exclude-trait Category=Corpus leaves them out. win32ui and editor
+# share the desktop, so a run waits for any other worktree's run of them to finish (a machine-wide lock, held until
+# this run exits).
 # A suite in which the filter matched nothing prints "<suite>: no match", never "passed".
 # Off Windows only core runs: the default and all select it alone, and naming win32ui or editor is refused.
 # On Linux outside CI the run re-executes itself once inside a systemd scope capped at 6 GB of memory and eight
