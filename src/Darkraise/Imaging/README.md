@@ -653,7 +653,8 @@ resampling, colour and metadata modules and uses no document model; nothing else
   encoders' working and encoded bytes from a table measured per format and options, and gives the decoder the rest as
   `MaxDecompressedBytes`; a request that cannot fit is refused with `ImageLimitExceededException` before any pixel is
   read. The caller's `IByteSource`, arrays idle in the shared `ArrayPool`s after their return and the PNG encoder's
-  native zlib state are outside the budget and outside its measure.
+  native zlib state are outside the budget and outside its measure. The decoder shares, the encoder table and the
+  sinks' bounds are measured on linux-x64 in Release; other platforms are not measured yet.
 - **JPEG floor:** the JPEG decoder checks its full stored decoded size against its share even when it decodes scaled,
   so a JPEG served at 1/8 still needs that size to fit.
 - **Guesses:** an encoder the table does not know (a host codec) is reserved 16 bytes per pixel working and 16
