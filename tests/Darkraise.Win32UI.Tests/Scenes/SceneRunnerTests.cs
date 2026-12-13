@@ -34,6 +34,31 @@ public sealed class SceneRunnerTests : IDisposable
     public void Dispose() => File.Delete(_jsonPath);
 
     [Fact]
+    public void ObservationHasOneStepOfHistory()
+    {
+        var span = new StepFrames();
+        span.Observe(FakeHost.Frame(1));
+        span.Begin(44);
+        Assert.Equal(44, span.Index);
+        Assert.Null(span.End());
+        span.Begin(45);
+        var first = FakeHost.Frame(2);
+        span.Observe(first);
+        Assert.Equal(first, span.End());
+        span.Observe(FakeHost.Frame(3));
+        Assert.Equal(1, span.Count);
+        Assert.Equal(2L, span.FirstNumber);
+        span.Begin(46);
+        Assert.Equal(0, span.Count);
+        Assert.Null(span.FirstNumber);
+        span.Observe(FakeHost.Frame(4));
+        span.Observe(FakeHost.Frame(5));
+        Assert.Equal(2, span.Count);
+        Assert.Equal(4L, span.FirstNumber);
+        Assert.Null(span.End());
+    }
+
+    [Fact]
     public void HealthyScenes_ReportAndExitZero()
     {
         var host = new FakeHost();

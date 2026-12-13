@@ -55,6 +55,7 @@ internal static class SceneRunner
             int controls = SceneTree.Count(built.Root);
             host.Mount(built.Root);
             mounted = true;
+            (host as WindowSceneHost)?.BeginStep(-1);
             host.Advance(SettleAdvance);
             long? previous = host.Paint()?.FrameNumber;
 
@@ -67,9 +68,11 @@ internal static class SceneRunner
                     return Failure(scene, $"stopped after {frames.Count} frames and {elapsed.Elapsed.TotalSeconds:0.0} seconds");
                 }
 
+                (host as WindowSceneHost)?.BeginStep(index);
                 long beforeStep = Stopwatch.GetTimestamp();
                 built.Step(index);
                 long beforeAdvance = Stopwatch.GetTimestamp();
+                (host as WindowSceneHost)?.AfterStep();
                 host.Advance(FrameAdvance);
                 long afterAdvance = Stopwatch.GetTimestamp();
 
