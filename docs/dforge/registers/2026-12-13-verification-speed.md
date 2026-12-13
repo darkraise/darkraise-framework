@@ -6,7 +6,7 @@
 | # | Item | Assigned | Acceptance | State | Note |
 |---|---|---|---|---|---|
 | 1 | Design 1: the push run proves the integration check; Core suite and Tool tests gates carry CI: ci.yml | docs/dforge/plans/2026-12-13-verification-speed.md | A2 | doing | - |
-| 2 | Design 2: the Linux push work runs as parallel jobs under 900 s, none over 12 minutes; ci.yml runs on auto/** | docs/dforge/plans/2026-12-13-verification-speed.md | A6, A7 | doing | - |
+| 2 | Design 2: the Linux push work runs as parallel jobs under 900 s, none over 12 minutes; ci.yml runs on auto/** | docs/dforge/plans/2026-12-13-verification-speed.md | A6, A7 | doing | A7 met: runs 49133471865 (auto/**, attempt 3), 49136908662 (attempts 2, 3): 605 s, 667 s, 645 s, longest job 666 s (docs/dforge/records/2026-12-13-verification-speed-demos.md) |
 | 3 | Design 3: the Python tool tests run their files in parallel processes, local budget 120 s | docs/dforge/plans/2026-12-13-verification-speed.md | A8 | doing | - |
 | 4 | Design 4: every gate has Tier and Budget, Paths where Applies limits it; 4, 6, 10 sweep; 7, 8, 9 Evidence: review | docs/dforge/plans/2026-12-13-verification-speed.md | A1, A3 | doing | - |
 | 5 | Design 5: nightly.yml runs the corpus, the four NativeAOT legs and one 61-minute fuzz job per target | docs/dforge/plans/2026-12-13-verification-speed.md | A5 | doing | - |
@@ -15,3 +15,4 @@
 | 8 | Design 8: acceptance-named C# files move to Darkraise.Acceptance.Tests | docs/dforge/plans/2026-12-13-verification-speed.md | A14 | doing | - |
 | 9 | Design 9: a full core run fetches commit-gate LFS assets; VerificationAssets.Path refuses pointer files | docs/dforge/plans/2026-12-13-verification-speed.md | A9, A10 | doing | - |
 | 10 | Design 10: no pipelines inside tests, enforced by a guard test | docs/dforge/plans/2026-12-13-verification-speed.md | A13 | doing | - |
+| 11 | Dispatch nightly.yml on master right after the merge (gh workflow run nightly.yml --ref master) and record its URL and conclusion | docs/dforge/plans/2026-12-13-verification-speed.md | A4, A5 | open | - |
