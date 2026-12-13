@@ -86,6 +86,42 @@ public class IncrementalRenderTests
         Assert.Equal(20_000, editor.DebugOccurrences().Count);
     }
 
+    [Fact]
+    public void ScrollingDoesNotSearchTheDocumentAgainForTheSameWord()
+    {
+        ThemeManager.Initialize();
+        var lines = Enumerable.Repeat("alpha", 20_000).ToArray();
+        lines[3] = "lone";
+        lines[5] = "twin";
+        lines[15_000] = "twin";
+        using var editor = new CodeDisplay { Code = string.Join('\n', lines), ReadOnly = false };
+
+        // A word that occurs once is never highlighted, and one search settles that.
+        editor.SetCaretForTest(3, 2);
+        Assert.Empty(editor.DebugOccurrences(0, 6));
+        int scanned = editor.OccurrenceLinesScannedForTest;
+        Assert.True(scanned >= lines.Length);
+        Assert.Empty(editor.DebugOccurrences(1, 7));
+        Assert.Empty(editor.DebugOccurrences(2, 8));
+        Assert.Equal(scanned, editor.OccurrenceLinesScannedForTest);
+
+        // A second occurrence far outside the view keeps the visible one highlighted while scrolling.
+        editor.SetCaretForTest(5, 2);
+        Assert.Equal([(5, 0, 4)], editor.DebugOccurrences(0, 6));
+        scanned = editor.OccurrenceLinesScannedForTest;
+        Assert.Equal([(5, 0, 4)], editor.DebugOccurrences(1, 7));
+        Assert.Equal([(5, 0, 4)], editor.DebugOccurrences(2, 8));
+        Assert.Equal(scanned + 14, editor.OccurrenceLinesScannedForTest);
+
+        // An edit starts over: the lone word gains a twin.
+        editor.SetCaretForTest(3, 2);
+        Assert.Empty(editor.DebugOccurrences(0, 6));
+        editor.SetCaretForTest(4, 5);
+        editor.TypeText(" lone");
+        editor.SetCaretForTest(3, 2);
+        Assert.Equal([(3, 0, 4), (4, 6, 4)], editor.DebugOccurrences(0, 6));
+    }
+
     [Theory]
     [InlineData(1f)]
     [InlineData(1.5f)]
@@ -172,6 +208,48 @@ public class IncrementalRenderTests
     }
 
     [Fact]
+    public void MoreRecurringTextsThanTheCacheHoldsKeepItFullWithoutRebuilding()
+    {
+        ThemeManager.Initialize();
+        const int capacity = Direct2DDrawingContext.MaxLayoutCacheEntries;
+        Assert.NotNull(
+            ControlRasterizer.Render(
+                120,
+                30,
+                (context, _, _) =>
+                {
+                    var ctx = Assert.IsType<Direct2DDrawingContext>(context);
+                    string[] Page(string name, int count) => Enumerable.Range(0, count).Select(i => $"{name} {i}").ToArray();
+                    (int Hits, int Created) Draw(string[] rows)
+                    {
+                        int hits = ctx.LayoutCacheHitsForTest,
+                            created = ctx.LayoutsCreatedForTest;
+                        foreach (var text in rows)
+                            ctx.DrawText(text, "Segoe UI", 12, 0, new Color(32, 130, 240), 0, 0, 115, 24);
+                        return (ctx.LayoutCacheHitsForTest - hits, ctx.LayoutsCreatedForTest - created);
+                    }
+
+                    // Sixteen more recurring texts than fit: the cache fills once, and the rest draw directly.
+                    var crowded = Page("crowded", capacity + 16);
+                    Draw(crowded);
+                    Assert.Equal((0, capacity), Draw(crowded));
+                    for (int frame = 0; frame < 3; frame++)
+                        Assert.Equal((capacity, 0), Draw(crowded));
+
+                    // Layouts nobody draws any more still give way to a new page and to the old one coming back.
+                    foreach (var page in new[] { Page("next", 300), crowded[..300] })
+                    {
+                        Draw(page);
+                        Draw(page);
+                        Assert.Equal((300, 0), Draw(page));
+                    }
+                    Assert.Equal(capacity, ctx.LayoutCacheCountForTest);
+                }
+            )
+        );
+    }
+
+    [Fact]
     public void ReusedShapesMatchFreshPathsWhenMovedRecoloredAndRotated()
     {
         ThemeManager.Initialize();
@@ -232,17 +310,29 @@ public class IncrementalRenderTests
             60,
             (ctx, _, _) =>
             {
-                void Draw()
+                var native = Assert.IsType<Direct2DDrawingContext>(ctx);
+                void Bar() => bar.PaintContentForTest(ctx, new Rectangle(4, 4, 120, 12));
+                void Spin()
                 {
-                    bar.PaintContentForTest(ctx, new Rectangle(4, 4, 120, 12));
+                    // 37 ms of a one second turn: a new start angle on every frame.
+                    ((IFrameTickable)spinner).OnFrameTick(37);
                     spinner.PaintContentForTest(ctx, new Rectangle(130, 4, 40, 40));
                 }
                 for (int i = 0; i < 4; i++)
-                    Draw();
+                {
+                    Bar();
+                    Spin();
+                }
+                int cached = native.ShapePathCountForTest;
+                Assert.InRange(cached, 1, 4);
                 long start = GC.GetAllocatedBytesForCurrentThread();
                 for (int i = 0; i < 32; i++)
-                    Draw();
+                    Bar();
                 allocated = GC.GetAllocatedBytesForCurrentThread() - start;
+                for (int i = 0; i < 100; i++)
+                    Spin();
+                // The track is reused; the turning arc is drawn once per angle and leaves nothing cached.
+                Assert.Equal(cached, native.ShapePathCountForTest);
             }
         );
         Assert.True(image.HasValue);

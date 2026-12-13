@@ -68,6 +68,12 @@ internal static partial class NativeMethods
     internal static partial int CombineRgn(IntPtr hrgnDst, IntPtr hrgnSrc1, IntPtr hrgnSrc2, int iMode);
 
     [LibraryImport("gdi32.dll")]
+    internal static partial IntPtr CreateRectRgn(int left, int top, int right, int bottom);
+
+    [LibraryImport("gdi32.dll")]
+    internal static partial uint GetRegionData(IntPtr region, uint size, out UpdateRegion data);
+
+    [LibraryImport("gdi32.dll")]
     internal static partial IntPtr CreateBitmap(int nWidth, int nHeight, uint nPlanes, uint nBitCount, IntPtr lpBits);
 
     // Font creation

@@ -4,8 +4,11 @@ using System.Runtime.CompilerServices;
 using Darkraise.Mvvm;
 using Darkraise.Win32UI.Controls;
 
-/// <summary>Bounded background processing for a UI consuming ordered pages of data.</summary>
-public static class UiDataPipeline
+/// <summary>
+/// Bounded background processing for a UI consuming ordered pages of data. Internal until a host
+/// needs it: nothing in the framework calls it yet.
+/// </summary>
+internal static class UiDataPipeline
 {
     /// <summary>
     /// Reads a stream off the UI thread, transforms one batch at a time in parallel,
@@ -17,8 +20,9 @@ public static class UiDataPipeline
     /// Workers must be thread-safe. A degree of zero selects up to four workers with CPU headroom where possible.
     /// Cancel when the view closes or the dispatcher stops. Cancellation skips pending callbacks and
     /// lets an already running UI callback finish. Exceptions stop the operation and propagate to the caller.
+    /// A dispatcher that stops without that cancellation never runs the queued callback, and the task never completes.
     /// </remarks>
-    public static Task ProcessBatchesAsync<TInput, TResult>(
+    internal static Task ProcessBatchesAsync<TInput, TResult>(
         this IUIDispatcher dispatcher,
         IAsyncEnumerable<TInput> source,
         Func<TInput, CancellationToken, ValueTask<TResult>> transform,

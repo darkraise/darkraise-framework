@@ -10,7 +10,6 @@ internal readonly record struct ShapePath
     {
         RoundedRect,
         Ellipse,
-        Arc,
     }
 
     private readonly Shape _shape;
@@ -18,18 +17,16 @@ internal readonly record struct ShapePath
         _y,
         _width,
         _height,
-        _parameter,
-        _sweep;
+        _radius;
 
-    private ShapePath(Shape shape, float x, float y, float width, float height, float parameter = 0, float sweep = 0)
+    private ShapePath(Shape shape, float x, float y, float width, float height, float radius = 0)
     {
         _shape = shape;
         _x = x;
         _y = y;
         _width = width;
         _height = height;
-        _parameter = parameter;
-        _sweep = sweep;
+        _radius = radius;
     }
 
     internal static void ClipRoundedRect(IDrawingContext ctx, float x, float y, float width, float height, float radius)
@@ -46,9 +43,6 @@ internal readonly record struct ShapePath
     }
 
     internal static ShapePath Ellipse(float x, float y, float width, float height) => new(Shape.Ellipse, x, y, width, height);
-
-    internal static ShapePath Arc(float x, float y, float width, float height, float start, float sweep) =>
-        new(Shape.Arc, x, y, width, height, start, sweep);
 
     internal void Stroke(IDrawingContext ctx, Color color, float thickness, int lineCap)
     {
@@ -67,17 +61,10 @@ internal readonly record struct ShapePath
         switch (_shape)
         {
             case Shape.RoundedRect:
-                path.AddRoundedRect(_x, _y, _width, _height, _parameter);
+                path.AddRoundedRect(_x, _y, _width, _height, _radius);
                 break;
             case Shape.Ellipse:
                 path.AddEllipse(_x, _y, _width, _height);
-                break;
-            case Shape.Arc:
-                float rx = _width / 2f,
-                    ry = _height / 2f;
-                float radians = _parameter * MathF.PI / 180f;
-                path.MoveTo(_x + rx + rx * MathF.Cos(radians), _y + ry + ry * MathF.Sin(radians));
-                path.AddArc(_x, _y, _width, _height, _parameter, _sweep);
                 break;
         }
     }

@@ -23,6 +23,13 @@ internal static class SpinnerArc
 
         // Foreground 270° arc. Open the figure at the arc's start so the geometry sink never bridges
         // from a stale (0,0) point — the stray-spoke gotcha.
-        ShapePath.Arc(x, y, diameter, diameter, startDegrees, SweepDeg).Stroke(ctx, color, stroke, lineCap: 2);
+        // Built per draw and never cached: a spinning arc starts at a new angle on every frame, so a
+        // cached copy would never be drawn twice.
+        float r = diameter / 2f;
+        float startRad = startDegrees * MathF.PI / 180f;
+        using var arc = ctx.CreatePath();
+        arc.MoveTo(x + r + r * MathF.Cos(startRad), y + r + r * MathF.Sin(startRad));
+        arc.AddArc(x, y, diameter, diameter, startDegrees, SweepDeg);
+        ctx.StrokePath(arc, color, stroke, lineCap: 2);
     }
 }

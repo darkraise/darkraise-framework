@@ -57,15 +57,3 @@ internal struct UpdateRegion
         return dirty > 0 && dirty <= area / 3;
     }
 }
-
-internal static partial class NativeMethods
-{
-    [LibraryImport("gdi32.dll")]
-    internal static partial IntPtr CreateRectRgn(int left, int top, int right, int bottom);
-
-    [LibraryImport("user32.dll")]
-    internal static partial int GetUpdateRgn(IntPtr hwnd, IntPtr region, [MarshalAs(UnmanagedType.Bool)] bool erase);
-
-    [LibraryImport("gdi32.dll")]
-    internal static partial uint GetRegionData(IntPtr region, uint size, out UpdateRegion data);
-}

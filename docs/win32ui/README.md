@@ -7,7 +7,7 @@ controls and is NativeAOT-compatible.
 
 ## Documentation map
 
-- [Large data sets](large-data.md) covers streaming, parallel transforms, view lifetime, and bounded UI updates.
+- [Large data sets](large-data.md) covers loading off the UI thread, view lifetime, bounded UI updates and large grids.
 - [Getting started](getting-started.md) — build an application: project setup, ViewModels and views, lifecycle,
   theming, dialogs, multiple windows, NativeAOT, and draml markup.
 - [Design system](design-system.md) — the visual baseline every control follows: tokens, surfaces, the

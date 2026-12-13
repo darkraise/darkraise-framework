@@ -744,6 +744,10 @@ public partial class CodeDisplay
     /// changes). Empty when there is nothing to highlight or fewer than two instances exist.</summary>
     private (int First, int Last) _occurrenceRange;
 
+    // Whether the query occurs at least twice in the document, once a search has settled it. It
+    // depends on the signature alone, so scrolling never repeats the search outside the view.
+    private bool? _occurrenceRepeats;
+
     private List<(int Line, int Col, int Length)> GetOccurrences(int first, int last)
     {
         var sig = (
@@ -758,6 +762,8 @@ public partial class CodeDisplay
         );
         if (sig != _occSig || _occurrenceRange != (first, last))
         {
+            if (sig != _occSig)
+                _occurrenceRepeats = null;
             _occSig = sig;
             _occurrenceRange = (first, last);
             ComputeOccurrences(first, last);
@@ -793,6 +799,8 @@ public partial class CodeDisplay
     private void ComputeOccurrences(int first, int last)
     {
         _occurrences.Clear();
+        if (_occurrenceRepeats == false)
+            return;
         var query = OccurrenceQuery();
         if (query is null)
             return;
@@ -802,18 +810,28 @@ public partial class CodeDisplay
         // witness anywhere else in the document, including inside a fold.
         for (int line = first; line <= last; line++)
             Scan(line, collect: true);
-        if (_occurrences.Count != 1)
+        if (_occurrences.Count > 1)
+            _occurrenceRepeats = true;
+        if (_occurrences.Count != 1 || _occurrenceRepeats == true)
             return;
-        for (int line = 0; line < first; line++)
-            if (Scan(line, collect: false))
-                return;
-        for (int line = last + 1; line < _document.LineCount; line++)
-            if (Scan(line, collect: false))
-                return;
-        _occurrences.Clear();
+        _occurrenceRepeats = Witness();
+        if (_occurrenceRepeats == false)
+            _occurrences.Clear();
+
+        bool Witness()
+        {
+            for (int line = 0; line < first; line++)
+                if (Scan(line, collect: false))
+                    return true;
+            for (int line = last + 1; line < _document.LineCount; line++)
+                if (Scan(line, collect: false))
+                    return true;
+            return false;
+        }
 
         bool Scan(int line, bool collect)
         {
+            OccurrenceLinesScannedForTest++;
             string s = _document.GetLine(line);
             int from = 0;
             while (from <= s.Length - text.Length)
@@ -882,6 +900,16 @@ public partial class CodeDisplay
         EnsureTokens();
         return GetOccurrences(0, _document.LineCount - 1);
     }
+
+    /// <summary>The spans a paint of lines <paramref name="first"/> to <paramref name="last"/> would highlight (test hook).</summary>
+    internal IReadOnlyList<(int Line, int Col, int Length)> DebugOccurrences(int first, int last)
+    {
+        EnsureTokens();
+        return GetOccurrences(first, last);
+    }
+
+    /// <summary>Lines searched for occurrences so far (test hook).</summary>
+    internal int OccurrenceLinesScannedForTest { get; private set; }
 
     // code.md: bracket-match is a Primary @ 14% (α = 36) fill behind the pair — reuses the same
     // SelectionFill token as every other "current / selected" item (design-system.md §3.6).

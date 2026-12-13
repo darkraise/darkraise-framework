@@ -1,6 +1,6 @@
 # Win32UI memory and background processing, 13 December 2026
 
-The baseline is [the incremental rendering pass](2026-12-13-incremental-rendering.md) at `d2a5e88b1`. These results describe one Windows x64 machine. The [large data guide](../large-data.md) explains how to use the new opt-in dispatcher extension.
+The baseline is [the incremental rendering pass](2026-12-13-incremental-rendering.md) at `d2a5e88b1`. These results describe one Windows x64 machine. The [large data guide](../large-data.md) describes the loading pattern. The dispatcher extension measured below, `UiDataPipeline.ProcessBatchesAsync`, is internal until a host needs it.
 
 ## Managed memory
 
@@ -18,7 +18,7 @@ The label measurement includes the array of references. Each label went from 704
 
 The editor input was already allocated and consisted of `var x = 42;` followed by LF 100,000 times, with a final empty line. The test loaded it and requested bracket depths. Plain runs of up to 256 characters share immutable tokens. Highlighting uses compact arrays and reuses unchanged-size token buffers on edits. Large pastes shift the cached suffix once per list. Line storage still grows with document size.
 
-Grid snapshots now reference an immutable order or compute an identity index. An old snapshot can keep a prior sort array alive. The numeric key buffer returns to a shared pool that may retain capacity. Each sort still allocates a new index array. The sort test warms the pool and excludes source creation. The last two rows report allocation only because retaining the returned results was unnecessary for the workload.
+Grid snapshots now reference an immutable order or compute an identity index. An old snapshot can keep a prior sort array alive. The numeric key buffer is native memory, freed when the sort ends: nothing is pooled or kept between sorts, and the counter above does not include it (eight bytes per row for the length of the sort). Each sort still allocates a new index array. The sort test runs one sort first and excludes source creation. The last two rows report allocation only because retaining the returned results was unnecessary for the workload.
 
 ## Background processing
 

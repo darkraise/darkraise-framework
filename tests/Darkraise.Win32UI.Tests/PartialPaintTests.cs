@@ -32,6 +32,83 @@ public class PartialPaintTests
     }
 
     [Theory]
+    [InlineData(true, false, false, true, true, true)]
+    [InlineData(false, false, false, true, true, false)]
+    [InlineData(true, true, false, true, true, false)]
+    [InlineData(true, false, true, true, true, false)]
+    [InlineData(true, false, false, false, true, false)]
+    [InlineData(true, false, false, true, false, false)]
+    public void the_update_region_is_read_only_when_two_rectangles_can_stand_for_it(
+        bool separated,
+        bool pendingWhole,
+        bool drewBlur,
+        bool contentValid,
+        bool partialRepaint,
+        bool expected
+    ) => Assert.Equal(expected, Window.MaySplitPaint(separated, pendingWhole, drewBlur, contentValid, partialRepaint));
+
+    [Theory]
+    [InlineData(false, true, 2u, true)]
+    [InlineData(true, true, 2u, false)]
+    [InlineData(false, false, 2u, false)]
+    [InlineData(false, true, 3u, false)]
+    [InlineData(false, true, 0u, false)]
+    public void a_paint_splits_only_a_valid_target_with_no_whole_request_and_two_read_rectangles(
+        bool pendingWhole,
+        bool contentValid,
+        uint rectangles,
+        bool expected
+    )
+    {
+        var paint = new RECT(0, 0, 800, 600);
+        var region =
+            rectangles == 0
+                ? default
+                : new UpdateRegion
+                {
+                    HeaderSize = 32,
+                    Type = 1,
+                    Count = rectangles,
+                    Bounds = paint,
+                    First = new RECT(0, 0, 100, 100),
+                    Second = new RECT(700, 500, 800, 600),
+                };
+        Assert.Equal(expected, Window.SplitsPaint(pendingWhole, contentValid, region, paint));
+    }
+
+    [Theory]
+    [InlineData(true, false, true, true)]
+    [InlineData(false, false, true, false)]
+    [InlineData(false, false, false, true)]
+    [InlineData(true, true, false, false)]
+    [InlineData(true, true, true, false)]
+    public void a_partial_paint_never_makes_stale_content_valid(bool before, bool renderFailed, bool partial, bool expected) =>
+        Assert.Equal(expected, Window.ContentValidAfter(before, renderFailed, partial));
+
+    [Fact]
+    public void only_invalidations_apart_from_the_pending_rectangle_ask_for_the_update_region()
+    {
+        using var window = new Window();
+        window.SetLayoutClientSizeForTest(800, 600);
+        window.InvalidateRegion(new Rectangle(10, 10, 40, 40));
+        Assert.False(window.SeparatedInvalidationsForTest);
+        window.InvalidateRegion(new Rectangle(30, 30, 40, 40));
+        Assert.False(window.SeparatedInvalidationsForTest);
+
+        window.InvalidateRegion(new Rectangle(700, 500, 40, 40));
+        Assert.True(window.SeparatedInvalidationsForTest);
+        // The pending rectangle now spans both, yet the hint stays until the paint takes it.
+        window.InvalidateRegion(new Rectangle(300, 300, 40, 40));
+        Assert.True(window.SeparatedInvalidationsForTest);
+        Assert.Equal(new Rectangle(10, 10, 730, 530), window.PendingDirtyForTest);
+
+        window.TakePendingInvalidation();
+        Assert.False(window.SeparatedInvalidationsForTest);
+        window.InvalidateRegion(new Rectangle(700, 500, 40, 40));
+        Assert.False(window.SeparatedInvalidationsForTest);
+    }
+
+    [Theory]
     [InlineData(1.5f, 2f, 2f, 4.6667f, 4.6667f, 2, 2, 5, 5)]
     [InlineData(1.0f, 3f, 3f, 7f, 7f, 3, 3, 7, 7)]
     public void the_clip_is_unrounded_and_the_cull_seed_rounds_outwards(
