@@ -71,7 +71,11 @@ public sealed class ServingDocumentationTests
     [Fact]
     public void Notices_name_libaom_and_libavif_with_their_licences()
     {
-        string notices = File.ReadAllText(Path.Combine(ResamplingColourDocumentationTests.RepositoryRoot(), "THIRD-PARTY-NOTICES.md"));
+        // A Windows checkout gives the Markdown file CRLF line endings.
+        string notices = File.ReadAllText(
+                Path.Combine(ResamplingColourDocumentationTests.RepositoryRoot(), "THIRD-PARTY-NOTICES.md")
+            )
+            .ReplaceLineEndings("\n");
         int libaom = notices.IndexOf("\n## libaom\n", StringComparison.Ordinal);
         int libavif = notices.IndexOf("\n## libavif\n", StringComparison.Ordinal);
         Assert.True(libaom >= 0 && libavif > libaom, "THIRD-PARTY-NOTICES.md needs a libaom section and then a libavif one");
