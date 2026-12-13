@@ -189,9 +189,11 @@ public sealed class EncoderTableTests
         using var meter = new LiveBytesMeter(Math.Max(MinimumTick, allocated / 256) * 32);
         meter.Reset();
         long before = meter.Current();
-        // A pool of an unknown element type is not counted. It is another component's: the engine rents only from
-        // the shared pools the meter learns.
         long retained = encode(output);
+        // An unknown pool fails the measure: its rentals would be left out of the row. The encoders rent only on the
+        // calling thread; the test host's own timers rent from pools of their own on other threads.
+        int? unknown = meter.UnknownPoolOn(Environment.CurrentManagedThreadId);
+        Assert.True(unknown is null, $"an encode rented from pool {unknown}, which the meter does not know");
         return (meter.Peak - before - retained, output.Length);
     }
 
