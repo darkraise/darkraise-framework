@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Diagnostics;
 using Darkraise.Win32UI.Graphics;
@@ -9,6 +10,9 @@ internal sealed class WindowSceneHost : ISceneHost
     private const int ResizeAttempts = 3;
 
     private readonly Window _window;
+    private readonly StepFrames _frames = new();
+    private readonly bool _trace = Environment.GetEnvironmentVariable("DR_CARDS_TRACE") == "1";
+    private int _afterStep;
     private Control? _root;
     private FrameTimings? _raised;
 
@@ -17,7 +21,7 @@ internal sealed class WindowSceneHost : ISceneHost
         _window = window;
         ResizeClientArea();
         ParkPointer();
-        window.FrameTimed += timings => _raised = timings;
+        window.FrameTimed += Observe;
     }
 
     public (int Width, int Height) LogicalClientSize
@@ -48,10 +52,35 @@ internal sealed class WindowSceneHost : ISceneHost
 
     public void Advance(TimeSpan duration) => AnimationClock.Advance(_window, duration);
 
+    private void Observe(FrameTimings frame)
+    {
+        _raised = frame;
+        _frames.Observe(frame);
+    }
+
+    internal void BeginStep(int index)
+    {
+        _frames.Begin(index);
+        _afterStep = 0;
+    }
+
+    internal void AfterStep() => _afterStep = _frames.Count;
+
     public FrameTimings? Paint()
     {
+        int before = _frames.Count;
+        var handle = _window.Handle;
+        Native.RECT rect = default;
+        bool dirty = _trace && Native.GetUpdateRect(handle, out rect, false);
         _raised = null;
-        Native.RedrawWindow(_window.Handle, 0, 0, Native.RDW_UPDATENOW);
+        bool redraw = Native.RedrawWindow(handle, 0, 0, Native.RDW_UPDATENOW);
+        _frames.End();
+        if (_trace)
+        {
+            Console.Error.WriteLine(
+                $"step={_frames.Index} stepEvents={_afterStep} preRedraw={before} total={_frames.Count} first={_frames.FirstNumber} last={_raised?.FrameNumber} dirty={dirty} rect={rect.Left},{rect.Top},{rect.Right},{rect.Bottom} redraw={redraw} visible={Native.IsWindowVisible(handle)} minimized={Native.IsIconic(handle)}"
+            );
+        }
         return _raised;
     }
 
@@ -96,4 +125,48 @@ internal sealed class WindowSceneHost : ISceneHost
 
         Native.SetCursorPos(x, y);
     }
+}
+
+internal sealed class StepFrames
+{
+    private bool _active;
+    private FrameTimings? _first;
+    internal int Index { get; private set; }
+    internal int Count { get; private set; }
+    internal long? FirstNumber => _first?.FrameNumber;
+
+    internal void Begin(int index)
+    {
+        Index = index;
+        Count = 0;
+        _first = null;
+        _active = true;
+    }
+
+    internal void Observe(FrameTimings frame)
+    {
+        if (_active && ++Count == 1)
+            _first = frame;
+    }
+
+    internal FrameTimings? End()
+    {
+        _active = false;
+        return Count == 1 ? _first : null;
+    }
+}
+
+internal static partial class Native
+{
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool GetUpdateRect(nint hwnd, out RECT rect, [MarshalAs(UnmanagedType.Bool)] bool erase);
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool IsWindowVisible(nint hwnd);
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool IsIconic(nint hwnd);
 }
