@@ -18,7 +18,9 @@ win32ui-scenes [--scene <id>[,<id>…]] [--frames N] [--warmup N] [--commit SHA]
 - `--frames`: measured frames per scene (1 or more), replacing each scene's own count.
 - `--warmup`: frames driven before the measured ones (0 or more, default 30).
 - `--commit`, `--machine`: copied into the report header.
-- `--json`: the report file, written again as each scene ends.
+- `--json` writes the report as each scene ends. Each timing summary also includes nearest-rank
+  `p95` and `p99` in milliseconds. Older reports omit them. Use at least 100 measured frames
+  when comparing tails, since p99 for 50 frames is the slowest frame.
 - `--list`: prints the scene ids, one per line, and opens nothing.
 
 Exit codes: 0 when every chosen scene reported, 1 when a scene failed, 2 for a bad argument.

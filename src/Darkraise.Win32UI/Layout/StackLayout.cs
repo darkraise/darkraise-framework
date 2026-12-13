@@ -1,5 +1,7 @@
 namespace Darkraise.Win32UI.Layout;
 
+using System.Buffers;
+
 /// <summary>Cross-axis alignment for stacked children.</summary>
 public enum StackAlign
 {
@@ -36,8 +38,9 @@ public class StackLayout(Orientation orientation, int spacing = 0) : ILayoutMana
         int maxCross = 0;
         int visibleCount = 0;
 
-        foreach (var child in children)
+        for (int i = 0; i < children.Count; i++)
         {
+            var child = children[i];
             if (!child.Visible)
                 continue;
 
@@ -83,6 +86,27 @@ public class StackLayout(Orientation orientation, int spacing = 0) : ILayoutMana
 
     public void Arrange(IReadOnlyList<Controls.Control> children, Rectangle bounds, Padding padding)
     {
+        // Nested layout calls need independent storage. Keep the stack cost
+        // small for deeply nested rows and return large buffers even on failure.
+        int count = children.Count;
+        if (count <= 16)
+        {
+            ArrangeCore(children, bounds, padding, stackalloc Size[count]);
+            return;
+        }
+        var buffer = ArrayPool<Size>.Shared.Rent(count);
+        try
+        {
+            ArrangeCore(children, bounds, padding, buffer.AsSpan(0, count));
+        }
+        finally
+        {
+            ArrayPool<Size>.Shared.Return(buffer);
+        }
+    }
+
+    private void ArrangeCore(IReadOnlyList<Controls.Control> children, Rectangle bounds, Padding padding, Span<Size> measured)
+    {
         int crossStart = Orientation == Orientation.Vertical ? bounds.X + padding.Left : bounds.Y + padding.Top;
         int crossSize =
             Orientation == Orientation.Vertical ? bounds.Width - padding.Horizontal : bounds.Height - padding.Vertical;
@@ -94,7 +118,6 @@ public class StackLayout(Orientation orientation, int spacing = 0) : ILayoutMana
         // main-axis content size and apply Justify distribution.
         int visibleCount = 0;
         int desiredMain = 0;
-        var measured = new Size[children.Count];
         for (int i = 0; i < children.Count; i++)
         {
             var child = children[i];

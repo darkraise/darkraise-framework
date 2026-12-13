@@ -1130,6 +1130,7 @@ public partial class Window : ContainerControl
     internal int InvalidateVisualCountForTest { get; private set; }
 
     private Rectangle? _pendingDirty;
+    private bool _checkSparseUpdate;
     private bool _pendingWholeWindow;
 
     /// <summary>The logical client size the last window-level layout ran at, or null before one ran.</summary>
@@ -1180,6 +1181,8 @@ public partial class Window : ContainerControl
 
         if (_pendingDirty is { } pending)
         {
+            // A hint only. Windows can add damage unrelated to the visual tree.
+            _checkSparseUpdate |= left > pending.Right || right < pending.Left || top > pending.Bottom || bottom < pending.Top;
             left = Math.Min(left, pending.Left);
             top = Math.Min(top, pending.Top);
             right = Math.Max(right, pending.Right);
@@ -1203,6 +1206,7 @@ public partial class Window : ContainerControl
     internal (Rectangle? Dirty, bool WholeWindow) TakePendingInvalidation()
     {
         var taken = (_pendingDirty, _pendingWholeWindow);
+        _checkSparseUpdate = false;
         _pendingDirty = null;
         _pendingWholeWindow = false;
         return taken;
@@ -2722,6 +2726,16 @@ public partial class Window : ContainerControl
 
     private void HandleRetainedPaint()
     {
+        // BeginPaint consumes the system update region. Sample it first, only
+        // for separated invalidations on a target with retained pixels.
+        var region =
+            _checkSparseUpdate
+            && !_pendingWholeWindow
+            && !LastPaintDrewBlur
+            && _d2dManager is { ContentValid: true }
+            && PartialRepaint.Enabled
+                ? UpdateRegion.ReadWindow(Handle)
+                : default;
         NativeMethods.BeginPaint(Handle, out var ps);
         NativeMethods.GetClientRect(Handle, out var clientRect);
         // Logical dimensions: the render target's DPI maps them back to physical pixels.
@@ -2742,7 +2756,8 @@ public partial class Window : ContainerControl
             }
 
             timed = _frameTimed is not null;
-            isPartial = kind == PaintKind.Partial;
+            bool split = !pendingWhole && _d2dManager.ContentValid && region.CanSplit(ps.rcPaint);
+            isPartial = split || kind == PaintKind.Partial;
             var rt = _d2dManager.RenderTarget;
             if (timed)
                 FrameTimer.BeginPaint();
@@ -2750,7 +2765,9 @@ public partial class Window : ContainerControl
             _d2dContext.BeginFrame();
             using (Graphics.OffscreenRenderScope.Suspend())
             {
-                if (kind == PaintKind.Whole)
+                if (split)
+                    RenderSeparatedRegions(_d2dContext, w, h, region, _dpiScale);
+                else if (kind == PaintKind.Whole)
                     RenderFrame(_d2dContext, w, h, null, null, WholePaintCauseOf(pendingWhole, _d2dManager.ContentValid));
                 else
                     RenderFrame(_d2dContext, w, h, PaintClipDip(ps.rcPaint, _dpiScale), CullSeedOf(ps.rcPaint, _dpiScale), null);
@@ -2763,7 +2780,7 @@ public partial class Window : ContainerControl
                 FrameTimer.EndPresent();
             if (D2DErrors.RenderFailed(hr))
                 _d2dManager.ContentValid = false;
-            else if (kind == PaintKind.Whole)
+            else if (!isPartial)
                 _d2dManager.ContentValid = true;
 
             if (D2DRenderTargetManager.CheckDeviceLost(hr))
@@ -2867,6 +2884,13 @@ public partial class Window : ContainerControl
             PaintCounters.BlurEscalations++;
             InvalidateVisual();
         }
+    }
+
+    // Two disjoint aliased clips share the same BeginDraw/EndDraw pair.
+    internal void RenderSeparatedRegions(IDrawingContext ctx, int w, int h, UpdateRegion region, float scale)
+    {
+        RenderFrame(ctx, w, h, PaintClipDip(region.First, scale), CullSeedOf(region.First, scale), null);
+        RenderFrame(ctx, w, h, PaintClipDip(region.Second, scale), CullSeedOf(region.Second, scale), null);
     }
 
     internal void RenderRegionForTest(IDrawingContext context, int width, int height, Rectangle? dirty) =>

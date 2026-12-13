@@ -11,7 +11,7 @@ using System.Text;
 public sealed class CodeDocument
 {
     private readonly List<string> _lines = [""];
-    private string _text = "";
+    private string? _text = "";
 
     /// <summary>
     /// Raised after the document's text changes, carrying the affected line span so a consumer can
@@ -22,7 +22,7 @@ public sealed class CodeDocument
     /// <summary>The full document text (with <c>\n</c> line separators).</summary>
     public string Text
     {
-        get => _text;
+        get => _text ??= string.Join('\n', _lines);
         set => SetText(value);
     }
 
@@ -120,13 +120,19 @@ public sealed class CodeDocument
         var inserted = text.Split('\n');
         int oldLineSpan = endLine - startLine + 1;
 
-        _lines.RemoveRange(startLine, oldLineSpan);
+        // A single-line keystroke must not shift every later line twice.
+        if (oldLineSpan != 1 || inserted.Length != 1)
+            _lines.RemoveRange(startLine, oldLineSpan);
 
         int resultLine;
         int resultCol;
         if (inserted.Length == 1)
         {
-            _lines.Insert(startLine, prefix + inserted[0] + suffix);
+            string replacement = prefix + inserted[0] + suffix;
+            if (oldLineSpan == 1)
+                _lines[startLine] = replacement;
+            else
+                _lines.Insert(startLine, replacement);
             resultLine = startLine;
             resultCol = prefix.Length + inserted[0].Length;
         }
@@ -143,7 +149,9 @@ public sealed class CodeDocument
 
         if (_lines.Count == 0)
             _lines.Add("");
-        _text = string.Join('\n', _lines);
+        // Line-based consumers never need a flat copy. A Changed subscriber may
+        // read Text synchronously, so invalidate the snapshot before notifying.
+        _text = null;
         Changed?.Invoke(new TextChange(startLine, oldLineSpan, inserted.Length, false));
         return (resultLine, resultCol);
     }

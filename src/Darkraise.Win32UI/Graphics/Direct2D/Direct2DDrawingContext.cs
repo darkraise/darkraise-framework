@@ -86,7 +86,11 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
 
     // A one-off log or editor line should use DrawText without evicting a hot layout.
     // Fingerprints control admission only. A hit always compares the complete LayoutKey.
-    private readonly int[] _recentText = new int[2048];
+    // Keep an entire working set through the second pass, even when unrelated
+    // hashes map to the same bucket. One-off strings are never retained here.
+    private readonly HashSet<int> _seenText = [];
+    private readonly int[] _recentText = new int[512];
+    private int _nextText;
     internal int LayoutCacheCountForTest => _textLayoutCache.Count;
     internal int LayoutCacheHitsForTest { get; private set; }
 
@@ -851,13 +855,15 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
         if (!underline)
         {
             int hash = key.GetHashCode() | int.MinValue; // zero means empty
-            ref int last = ref _recentText[hash & (_recentText.Length - 1)];
-            if (last != hash)
+            if (_seenText.Add(hash))
             {
-                last = hash;
+                ref int oldest = ref _recentText[_nextText];
+                if (oldest != 0)
+                    _seenText.Remove(oldest);
+                oldest = hash;
+                _nextText = (_nextText + 1) % _recentText.Length;
                 return null;
             }
-            last = 0;
         }
 
         int hr = D2DFactoryManager.DWriteFactory.CreateTextLayout(
@@ -934,6 +940,29 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
     // ── Paths ──
 
     public IPathBuilder CreatePath() => new D2DPathBuilder();
+
+    private readonly NativeLru<ShapePath, D2DPathBuilder> _shapePaths = new(64, static path => path.Dispose());
+
+    // Borrowed for one immediate call. SetClipPath takes its own reference to
+    // the geometry, so eviction cannot invalidate an active mask.
+    internal D2DPathBuilder GetShapePath(ShapePath shape)
+    {
+        if (_shapePaths.TryGet(shape, out var cached))
+            return cached;
+        var path = new D2DPathBuilder();
+        try
+        {
+            shape.Build(path);
+            path.Close();
+            _shapePaths.Add(shape, path);
+            return path;
+        }
+        catch
+        {
+            path.Dispose();
+            throw;
+        }
+    }
 
     public void FillPath(IPathBuilder path, Color color)
     {
@@ -2287,6 +2316,8 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
         // Layouts hold their format, so they go out first.
         _textLayoutCache.Clear();
         Array.Clear(_recentText);
+        _seenText.Clear();
+        _nextText = 0;
 
         foreach (var format in _textFormatCache.Values)
         {
@@ -2316,6 +2347,7 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
 
         _dashStrokeStyleCache.Clear();
         _roundedMasks.Clear();
+        _shapePaths.Clear();
 
         // Release any held geometry pointers
         foreach (var entry in _clipStack)
