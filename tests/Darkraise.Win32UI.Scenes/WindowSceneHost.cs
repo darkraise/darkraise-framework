@@ -1,4 +1,3 @@
-using System.Runtime.InteropServices;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Diagnostics;
 using Darkraise.Win32UI.Graphics;
@@ -8,20 +7,20 @@ namespace Darkraise.Win32UI.Scenes;
 internal sealed class WindowSceneHost : ISceneHost
 {
     private const int ResizeAttempts = 3;
+    private const bool RequireDuringRedraw = true;
 
     private readonly Window _window;
     private readonly StepFrames _frames = new();
-    private readonly bool _trace = Environment.GetEnvironmentVariable("DR_CARDS_TRACE") == "1";
-    private int _afterStep;
+    private readonly Func<bool> _redraw;
     private Control? _root;
-    private FrameTimings? _raised;
 
     internal WindowSceneHost(Window window)
     {
         _window = window;
         ResizeClientArea();
         ParkPointer();
-        window.FrameTimed += Observe;
+        _redraw = Redraw;
+        window.FrameTimed += _frames.Observe;
     }
 
     public (int Width, int Height) LogicalClientSize
@@ -52,37 +51,11 @@ internal sealed class WindowSceneHost : ISceneHost
 
     public void Advance(TimeSpan duration) => AnimationClock.Advance(_window, duration);
 
-    private void Observe(FrameTimings frame)
-    {
-        _raised = frame;
-        _frames.Observe(frame);
-    }
+    internal void BeginStep(int index) => _frames.Begin(index);
 
-    internal void BeginStep(int index)
-    {
-        _frames.Begin(index);
-        _afterStep = 0;
-    }
+    private bool Redraw() => Native.RedrawWindow(_window.Handle, 0, 0, Native.RDW_UPDATENOW);
 
-    internal void AfterStep() => _afterStep = _frames.Count;
-
-    public FrameTimings? Paint()
-    {
-        int before = _frames.Count;
-        var handle = _window.Handle;
-        Native.RECT rect = default;
-        bool dirty = _trace && Native.GetUpdateRect(handle, out rect, false);
-        _raised = null;
-        bool redraw = Native.RedrawWindow(handle, 0, 0, Native.RDW_UPDATENOW);
-        _frames.End();
-        if (_trace)
-        {
-            Console.Error.WriteLine(
-                $"step={_frames.Index} stepEvents={_afterStep} preRedraw={before} total={_frames.Count} first={_frames.FirstNumber} last={_raised?.FrameNumber} dirty={dirty} rect={rect.Left},{rect.Top},{rect.Right},{rect.Bottom} redraw={redraw} visible={Native.IsWindowVisible(handle)} minimized={Native.IsIconic(handle)}"
-            );
-        }
-        return _raised;
-    }
+    public FrameTimings? Paint() => _frames.CompleteRedraw(_redraw, RequireDuringRedraw);
 
     private void ResizeClientArea()
     {
@@ -154,19 +127,20 @@ internal sealed class StepFrames
         _active = false;
         return Count == 1 ? _first : null;
     }
-}
 
-internal static partial class Native
-{
-    [LibraryImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    internal static partial bool GetUpdateRect(nint hwnd, out RECT rect, [MarshalAs(UnmanagedType.Bool)] bool erase);
-
-    [LibraryImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    internal static partial bool IsWindowVisible(nint hwnd);
-
-    [LibraryImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    internal static partial bool IsIconic(nint hwnd);
+    internal FrameTimings? CompleteRedraw(Func<bool> redraw, bool requireDuringRedraw)
+    {
+        int before = Count;
+        bool success;
+        FrameTimings? sample;
+        try
+        {
+            success = redraw();
+        }
+        finally
+        {
+            sample = End();
+        }
+        return success && (!requireDuringRedraw || before == 0) ? sample : null;
+    }
 }
