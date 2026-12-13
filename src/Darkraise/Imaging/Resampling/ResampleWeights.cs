@@ -40,7 +40,11 @@ internal sealed class ResampleWeights
     // The bytes Build needs: two integers per output index and Stride weights. Stride is at most 2r + 2 taps of the
     // stretched kernel, so the table never holds more than (2r + 2)·max(sourceLength, targetLength) weights.
     internal static int StorageLength(ResampleFilter filter, int sourceLength, int targetLength) =>
-        checked((int)((long)targetLength * (2 + StrideOf(filter, sourceLength, targetLength)) * sizeof(float)));
+        checked((int)StorageBytes(filter, sourceLength, targetLength));
+
+    // StorageLength without the int range: what a table would take, for a bound computed before anything is rented.
+    internal static long StorageBytes(ResampleFilter filter, int sourceLength, int targetLength) =>
+        (long)targetLength * (2 + StrideOf(filter, sourceLength, targetLength)) * sizeof(float);
 
     // The table for output indices 0 to targetLength − 1 over the source pixels sourceStart to
     // sourceStart + sourceLength − 1, written into storage, which the caller owns and keeps alive with the table.

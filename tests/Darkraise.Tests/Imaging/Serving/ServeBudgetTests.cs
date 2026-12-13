@@ -97,6 +97,36 @@ public sealed class ServeBudgetTests
         Assert.Equal(0, codec.Decodes);
     }
 
+    [Theory]
+    [InlineData(2_000_000_000, 2_000_000_000, ResampleFilter.Nearest)]
+    [InlineData(1, 59_000_000, ResampleFilter.Lanczos3)]
+    public void Huge_targets_are_refused_before_any_weight_table(int width, int height, ResampleFilter filter)
+    {
+        ImageInfo info = new()
+        {
+            FormatId = "jpeg",
+            Width = 4000,
+            Height = 3000,
+            PixelFormat = PixelFormat.Rgb8,
+            BitsPerSample = 8,
+        };
+        var exact = new ServeOutput
+        {
+            Destination = Stream.Null,
+            FormatId = "png",
+            Size = new SizeI(width, height),
+            Mode = ResizeMode.Exact,
+            Filter = filter,
+        };
+        var request = new ServeRequest { Outputs = [exact] };
+        ServePlan plan = ServePlanner.Plan(info, request, CodecRegistry.CreateDefault());
+        long before = GC.GetAllocatedBytesForCurrentThread();
+
+        Assert.Throws<ImageLimitExceededException>(() => ServeBudget.Reserve(plan, info, 1000, request));
+
+        Assert.True(GC.GetAllocatedBytesForCurrentThread() - before < 16 * 1024 * 1024, "the refusal allocated a table");
+    }
+
     [Fact]
     public void Decoder_refusal_names_the_share()
     {
