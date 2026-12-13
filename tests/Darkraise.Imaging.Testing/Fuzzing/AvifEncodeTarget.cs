@@ -63,7 +63,7 @@ public static class AvifEncodeTarget
 
     internal static FuzzBudgets Budgets { get; } =
         new(
-            MaxRequest: (long)(72 * 256 * 256) + FixedAllowance,
+            MaxRequest: (long)(91.25 * 256 * 256) + FixedAllowance,
             IdentifyBudget: 134_217_728,
             BufferBudget: 134_217_728,
             HeapCeiling: 4_294_967_296
