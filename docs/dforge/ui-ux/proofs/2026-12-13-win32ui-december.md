@@ -5,8 +5,8 @@
 **Viewports:** 960x640, 1200x800, 1600x1000 logical pixels
 **Themes:** Default and Flat in Light and Dark, isolated saved System for startup, 12 palettes for contrast
 **Evidence:** local
-**Fingerprint:** 383c8976a826a1fe
-**Judge:** ship 383c8976a826a1fe — docs/dforge/ui-ux/proofs/2026-12-13-win32ui-december.judge.md
+**Fingerprint:** 6820926d554e5849
+**Judge:** ship 6820926d554e5849 — docs/dforge/ui-ux/proofs/2026-12-13-win32ui-december.judge.md
 
 ## Results
 
@@ -29,17 +29,19 @@
 - The 24 matched gallery references cover TextBox, DataGrid and Card in Neutral and Sand at 1200x800. All 16 DataGrid and Card references matched pixel for pixel. All eight TextBox references changed. See `gallery.csv` in the candidate walkthrough.
 - The 48 recorded paint samples in [contrast.csv](../../../../artifacts/win32ui-review/boards/contrast.csv) compare the actual foreground and field fill. Every baseline ratio was below 4.5:1. Light Neutral rose from 2.713 to 5.676 and Light Sand from 2.269 to 6.637. Ratios apply to enabled standard fields. The Flat preset is separate from a control's flat flag.
 - A combined Release run of the five focused filters passed 1,759 tests, zero skipped. See `artifacts/win32ui-december/d5a91ef38/task7/focused.cmd.txt` and `focused.log`. Earlier checks and negative tests are recorded in `.dforge/sdd/2026-12-13-win32ui-december/progress.md`.
+- After review, `artifacts/win32ui-december/review-ccdfab3e8/reviewed-tests.ps1` passed 1,831 focused and acceptance cases. Both explicit tests then passed in separate processes. The sort probe verifies each notification, direction and ordering outside the timed call. The private Roboto fixture stays isolated.
+- `AdvanceAndRedrawInOneStepFailWithoutFigures` rejects duplicate delivery at settlement, warmup and measurement. `FailedMetricsDoNotReportASuccessfulLayout` checks that DirectWrite errors propagate before the observer and cache. A2 and A10 rely on internal instrumentation. A6 uses the live selection and deletion sequence alongside headless tests, which cannot inspect a native EDIT selection.
 
 ## Walkthrough and evidence index
 
-The control baseline was `c87cfdf6a`, after qualification and before control edits. The comparison build was `d5a91ef38`. Each column names its panel directory relative to [boards](../../../../artifacts/win32ui-review/boards/). Every filename has a matching text record. Full-size sheets are grouped by preset, requested mode and launch size under `after/20261213-185518/sheets/`. A narrow card ends at 960x640 even when the filename identifies a larger launch size.
+The control baseline was `c87cfdf6a`, after qualification and before control edits. The comparison build was `acd8d8e26`. Each column names its panel directory relative to [boards](../../../../artifacts/win32ui-review/boards/). Every filename has a matching text record. Full-size sheets are grouped by preset, requested mode and launch size under `after/20261213-195747/sheets/`. A narrow card ends at 960x640 even when the filename identifies a larger launch size.
 
 The local driver in `.dforge/ui-ux/win32ui-december/walk/Program.cs` derives from the demo App. It uses forwarded page navigation and real controls. The fresh Debug builds used isolated build servers. The driver applied configuration at launch, opened ThemeSettings, read `CaptureState` and changed public properties on the UI thread directly. No managed debugger was attached. Each System launch had a private settings file. The walkthrough uses directed window messages for clicks and keystrokes and a physical cursor for hover. It does not establish system-wide keyboard navigation or UI Automation support.
 
 | Local evidence under `.dforge/ui-ux/win32ui-december/` | Baseline | Candidate |
 |---|---|---|
-| Run folder | `before-20261213-1536/` | `after-20261213-185518/` |
-| First 1200x800 Default Light demo PID | 23768 | 37096 |
+| Run folder | `before-20261213-1536/` | `after-20261213-195747/` |
+| First 1200x800 Default Light demo PID | 23768 | 41096 |
 | Launch records, 90 seconds per process | `matrix/results.txt`, `geometry/results.txt`, `hover/results.txt` | Same relative paths |
 | Original images and observed values | Each launch folder and its `walk.log` | Same layout, plus run-level `comparison.csv`, `controls.csv`, `edit-pixels.csv` |
 
@@ -49,11 +51,11 @@ The only physical scale was 96 DPI. At 960x640 the live app used 125%, 150% and 
 
 The startup sheet shows the mode selector for both presets. In the 36 launch and settings pairs, 24 Dark or System content regions matched exactly. All 12 Light regions changed at the selection. Title bars varied with activation and were excluded from that content comparison, keeping the originals intact.
 
-The field sheet follows rest, hover, Tab, retained focus, typing, Ctrl+A and Delete, then Tab out. The input mixed an accent, Hebrew and an emoji. The long case used 150 consecutive W characters. The same field was restored between read-only, disabled, invalid and Sand states. At 100% the target field and adjacent value matched exactly in all 60 focused-hidden, filled, cleared, disabled and long pairs. The 84 other target regions changed where hints were visible. One Sand pair also caught the adjacent caret blinking. Wider crops can include additional hints. Supplemental selected and inline captures are in `boards/{before,after}/task4-fields/` under `artifacts/win32ui-review/`. The inline case directly toggled InlineHost.
+The field sheet follows rest, hover, Tab, retained focus, typing, Ctrl+A and Delete, then Tab out. The input mixed an accent, Hebrew and an emoji. The long case used 150 consecutive W characters. The same field was restored between read-only, disabled, invalid and Sand states. At 100% the target field and adjacent value matched exactly in 56 of the 60 focused-hidden, filled, cleared, disabled and long pairs. Four cleared pairs differed only in the two-pixel caret strip. The 84 other target regions changed where hints were visible. Three Sand pairs also caught the adjacent caret blinking. Wider crops can include additional hints. Supplemental selected and inline captures are in `boards/{before,after}/task4-fields/` under `artifacts/win32ui-review/`. The inline case directly toggled InlineHost.
 
 ### Grid and cards
 
-The Age header cycles through ascending, descending and reset. A click selected source 0, Down selected source 1 and that identity survived all three changes. F2 opened source 0 for editing. Sorting ascending cancelled it. Ctrl+Up focused the header and Enter switched to descending. All 120 state records matched. Of the 19 pixel differences, 13 were confined to the animated arrow and six to the dark editor border, including its rounded corners. The other 101 crops matched exactly.
+The Age header cycles through ascending, descending and reset. A click selected source 0, Down selected source 1 and that identity survived all three changes. F2 opened source 0 for editing. Sorting ascending cancelled it. Ctrl+Up focused the header and Enter switched to descending. All 120 state records matched. Of the 21 pixel differences, 17 were confined to the animated arrow and four to the dark editor border, including its rounded corners. The other 99 crops matched exactly.
 
 In a separate visible Card, wrapping the longer title moved the sibling from y=52 to 73. With a 126 px title it reached 116. The mono change from 25.1 to 25.2 repainted with y=49 unchanged. The workload remained at its original scroll position. The native probe recorded 900 distinct cold labels, then zero layouts warm, then one for the edited label alone. The pre-cache warm count was 900. In `artifacts/win32ui-december/d514f7909/labels/`, `scales.csv` records 36 geometry checks and `font-regular.log` shows a late private Roboto registration changing 995x20 to 994x18, equal to fresh measurement.
 
@@ -61,7 +63,7 @@ In a separate visible Card, wrapping the longer title moved the sibling from y=5
 
 Price measurements are per warmed ascending sort of 100,000 deterministic rows in Release JIT. The earlier getter read 3,850,148 keys and allocated 92,803,688 bytes per call. The new counts met both limits in all four trials. See `artifacts/win32ui-december/grid-before-20261213-174910/sort.log` and `grid-after-20261213-175039/sort.log` in the same parent. The separate mixed NativeAOT scene under `3738cf5d2/grid/` recorded action medians of 23.615 and 13.185 ms and frame medians of 1.456 and 1.329 ms. Covered launches were excluded.
 
-The cards scene ran on DARKRAISE-PC, hardware rendering, monitor 65537, 960x640 at scale 1, with 1,852 controls. Each process completed 30 warmups and 200 measurements with a visible, unobstructed foreground window. No debugger or responsiveness polling ran during qualification. The earlier missing events at 44 and 57 were reproduced under external hung-window checks. See `artifacts/win32ui-december/7d940e8b8/findings.md`. The historical caller remains unknown.
+The cards scene ran on the same Windows workstation and monitor, hardware rendering, 960x640 at scale 1, with 1,852 controls. Each process completed 30 warmups and 200 measurements with a visible, unobstructed foreground window. No debugger or responsiveness polling ran during qualification. The earlier missing events at 44 and 57 were reproduced under external hung-window checks. See `artifacts/win32ui-december/7d940e8b8/findings.md`. The historical caller remains unknown.
 
 Each cell gives p10 / median / p90 in milliseconds. Action includes layout work. These observations describe this machine.
 
@@ -70,18 +72,18 @@ Each cell gives p10 / median / p90 in milliseconds. Action includes layout work.
 | c87cfdf6a 1 | 64.809 / 69.068 / 72.753 | 64.747 / 69.002 / 72.669 | 1.792 / 1.876 / 2.107 | 0.233 / 0.266 / 0.339 | 66.838 / 71.165 / 75.246 |
 | c87cfdf6a 2 | 65.012 / 69.205 / 72.380 | 64.952 / 69.147 / 72.245 | 1.802 / 1.885 / 2.102 | 0.234 / 0.266 / 0.339 | 67.031 / 71.380 / 74.631 |
 | c87cfdf6a 3 | 66.031 / 69.359 / 72.339 | 65.966 / 69.295 / 72.256 | 1.802 / 1.891 / 2.131 | 0.233 / 0.271 / 0.375 | 68.238 / 71.676 / 74.483 |
-| d5a91ef38 1 | 0.560 / 0.604 / 0.659 | 0.502 / 0.527 / 0.566 | 1.510 / 1.597 / 1.798 | 0.538 / 0.864 / 1.138 | 2.792 / 3.002 / 3.256 |
-| d5a91ef38 2 | 0.586 / 0.621 / 0.672 | 0.526 / 0.544 / 0.584 | 1.543 / 1.643 / 1.791 | 0.503 / 0.800 / 1.032 | 2.791 / 3.015 / 3.240 |
-| d5a91ef38 3 | 0.574 / 0.615 / 0.662 | 0.518 / 0.539 / 0.580 | 1.529 / 1.626 / 1.777 | 0.485 / 0.833 / 1.039 | 2.801 / 3.000 / 3.205 |
+| acd8d8e26 1 | 0.563 / 0.596 / 0.661 | 0.507 / 0.532 / 0.585 | 1.490 / 1.576 / 1.711 | 0.530 / 0.900 / 1.076 | 2.808 / 3.011 / 3.214 |
+| acd8d8e26 2 | 0.555 / 0.589 / 0.654 | 0.500 / 0.523 / 0.576 | 1.491 / 1.572 / 1.703 | 0.563 / 0.915 / 1.122 | 2.816 / 3.025 / 3.231 |
+| acd8d8e26 3 | 0.558 / 0.588 / 0.643 | 0.502 / 0.524 / 0.570 | 1.491 / 1.559 / 1.656 | 0.671 / 0.919 / 1.136 | 2.828 / 3.007 / 3.234 |
 
 Each directory contains `1.json` through `3.json`, console logs, `desktop.log`, `exit.txt` and `sha256.txt`.
 
 - `artifacts/win32ui-december/c87cfdf6ad21dff67a72a60ba2ebff171ad56e5a/3e052919-91b0-4f48-bf15-adb78705f037/`
-- `artifacts/win32ui-december/d5a91ef3811c6d78217dfaf8fa071e7c6c83098d/76a610a4-bca0-428a-a9c8-2c22670fe866/`
+- `artifacts/win32ui-december/acd8d8e26292a8197f0270f56921b2194351b6d6/eb507fe1-d44f-43c4-b094-d4e78b83ada0/`
 
 ## Suite comparison
 
-The branch is still blocked from a clean finish. No unrelated repairs were made. Test logs and exact commands are under `artifacts/win32ui-december/d5a91ef38/task7/`. The original Debug log is `.dforge/suites/1797103864-594533.log`. The comparison in `failures.json` uses every failure in the raw logs, including parameter values and ignoring elapsed times. Only Win32UI Debug has a like-for-like baseline.
+These full runs cover `d5a91ef38` before the review fixes. The branch is still blocked from a clean finish. No unrelated repairs were made. Test logs and exact commands are under `artifacts/win32ui-december/d5a91ef38/task7/`. The original Debug log is `.dforge/suites/1797103864-594533.log`. The comparison in `failures.json` uses every failure in the raw logs, including parameter values and ignoring elapsed times. Only Win32UI Debug has a like-for-like baseline.
 
 | Run | Passed | Failed | Skipped |
 |---|---:|---:|---:|
