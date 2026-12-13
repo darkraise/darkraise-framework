@@ -285,6 +285,19 @@ START=$(date +%s)
 trap cleanup EXIT
 trap 'exit 130' INT TERM
 
+# An unfetched commit-gate LFS asset otherwise fails as a pointer file deep in a full core run.
+if [ -z "$TEXT" ] && [ -z "$NOBUILD" ] && [[ ",$PROJECT," == *,core,* ]]; then
+  LFS_GLOBS=$(python3 "$ROOT/tools/lfs-include.py" --gate commit)
+  if command -v git-lfs >/dev/null 2>&1; then
+    timeout 600 git -C "$ROOT" lfs pull --include "$LFS_GLOBS" >/dev/null 2>&1
+  fi
+  if ! LFS_POINTERS=$(python3 "$ROOT/tools/lfs-pointers.py" --root "$ROOT" --gate commit); then
+    echo "core: LFS assets not fetched: $(printf '%s\n' "$LFS_POINTERS" | grep -c .) pointer files" \
+      "(first: $(printf '%s\n' "$LFS_POINTERS" | head -1)) — run git lfs pull --include \"$LFS_GLOBS\""
+    exit 1
+  fi
+fi
+
 OVERALL=0; ANY_RAN=""
 [ -n "$TRX_DIR" ] && { mkdir -p "$TRX_DIR"; TRX_DIR=$(winpath "$(cd "$TRX_DIR" && pwd)"); }
 [ -n "$JUNIT_DIR" ] && { mkdir -p "$JUNIT_DIR"; JUNIT_DIR=$(winpath "$(cd "$JUNIT_DIR" && pwd)"); }
