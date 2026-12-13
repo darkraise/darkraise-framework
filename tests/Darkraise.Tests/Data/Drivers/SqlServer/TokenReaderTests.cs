@@ -362,6 +362,57 @@ public sealed class TokenReaderTests
         Assert.DoesNotContain(requested, length => length > cap);
     }
 
+    // The names a column's metadata carries only to be skipped (TEXT, NTEXT and IMAGE table-name parts, the XML schema
+    // and the UDT names) are stepped past a slice at a time: at their largest declared sizes (255 parts of 65,535
+    // characters, about 33 MB, for a text column) the read buffer is never asked for more than MaxRowBytes.
+    [Theory]
+    [InlineData("text")]
+    [InlineData("xml")]
+    [InlineData("udt")]
+    public async Task Skipped_metadata_names_rent_at_most_MaxRowBytes(string kind)
+    {
+        const int cap = 100_000;
+        string shortName = new('s', 255);
+        string longName = new('l', 65_535);
+        (ColumnSpec column, object value) = kind switch
+        {
+            "text" => (
+                new ColumnSpec("t", T.Text, Length: int.MaxValue, TableName: [.. Enumerable.Repeat(longName, 255)]),
+                (object)"abc"u8.ToArray()
+            ),
+            "xml" => (
+                new ColumnSpec("x", T.Xml, XmlSchema: (shortName, shortName, longName)),
+                TdsTokenBuilder.Plp(Encoding.Unicode.GetBytes("<a/>"))
+            ),
+            _ => (
+                new ColumnSpec("u", T.Udt, Length: 0xFFFF, Udt: (shortName, shortName, shortName, longName)),
+                TdsTokenBuilder.Plp(new byte[] { 9, 8, 7 })
+            ),
+        };
+        TokenReader reader = Reader(
+            new TdsTokenBuilder()
+                .ColMetadata(column, new ColumnSpec("b", T.Int4))
+                .Row(value, new byte[] { 1, 2, 3, 4 })
+                .Done(0, 0),
+            new DatabaseLimits { MaxRowBytes = cap }
+        );
+        var requested = new List<long>();
+        DatabaseBuffers.RequestedForTests = requested.Add;
+        try
+        {
+            Assert.Equal(TokenType.ColMetadata, await reader.NextTokenAsync());
+            Assert.Equal([column.Name, "b"], reader.Columns.Select(c => c.Name));
+            Assert.True(await reader.NextRowAsync());
+            Assert.True(reader.Field(1).SequenceEqual(new byte[] { 1, 2, 3, 4 }));
+        }
+        finally
+        {
+            DatabaseBuffers.RequestedForTests = null;
+        }
+
+        Assert.DoesNotContain(requested, length => length > cap);
+    }
+
     [Fact]
     public async Task Largest_sspi_token_reads_and_unknown_tokens_fail()
     {

@@ -610,14 +610,35 @@ internal sealed class TokenReader : IDisposable
         );
     }
 
-    // Skips a B_VARCHAR (1-byte character count) or, wide, a US_VARCHAR (2-byte count) at the cursor.
+    // Skips a B_VARCHAR (1-byte character count) or, wide, a US_VARCHAR (2-byte count) at the cursor. The characters
+    // are stepped past a slice at a time, so a column's skipped names (255 table-name parts of 65,535 characters) never
+    // have to sit in the read buffer together; the cursor restarts at 0 after it.
     private async ValueTask SkipVarCharAsync(bool wide)
     {
         int prefix = wide ? 2 : 1;
         await EnsureMoreAsync(prefix).ConfigureAwait(false);
         int characters = wide ? BinaryPrimitives.ReadUInt16LittleEndian(_packets.Payload[_cursor..]) : _packets.Payload[_cursor];
-        await EnsureMoreAsync(prefix + 2 * characters).ConfigureAwait(false);
-        _cursor += prefix + 2 * characters;
+        _cursor += prefix;
+        await SkipAsync(2 * characters).ConfigureAwait(false);
+    }
+
+    private async ValueTask SkipAsync(int count)
+    {
+        while (count > 0)
+        {
+            if (_packets.Payload.Length == _cursor)
+            {
+                await EnsureMoreAsync(1).ConfigureAwait(false);
+            }
+
+            int take = Math.Min(count, _packets.Payload.Length - _cursor);
+            _packets.Advance(_cursor + take);
+            _cursor = 0;
+            count -= take;
+        }
+
+        _packets.Advance(_cursor);
+        _cursor = 0;
     }
 
     private async ValueTask ReadRowAsync(byte token)

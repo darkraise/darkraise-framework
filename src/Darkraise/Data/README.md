@@ -359,7 +359,9 @@ await using (connection)
 | A row's fields, summed | `MaxRowBytes` |
 | A field, and a `PLP` value's total | `MaxFieldBytes` |
 | A result's columns | `MaxColumns` (4,096) |
-| `FEATUREEXTACK` data and an `SSPI` token | a fixed 64 KiB |
+| `FEATUREEXTACK` data | a fixed 64 KiB |
+| `LOGINACK`, `ENVCHANGE`, `ERROR`, `INFO`, `ORDER` and `SSPI` tokens | their 2-byte length (64 KiB) |
+| The names a column's metadata carries only to be skipped (`TEXT`, `NTEXT` and `IMAGE` table-name parts, XML schema and UDT names) | not held: stepped past a slice at a time |
 
 `MaxMessageBytes` does not apply: a response is read token by token.
 
