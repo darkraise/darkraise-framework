@@ -135,6 +135,39 @@ public sealed class SceneRunnerTests : IDisposable
     }
 
     [Fact]
+    public void ProductionHostRejectsAnEarlyOnlyFrame()
+    {
+        using var window = new Window();
+        int redraws = 0;
+        var boundary = new WindowSceneHost(
+            window,
+            () =>
+            {
+                if (redraws++ == 0)
+                    window.TimeFrameForTest(false); // settlement
+                return true;
+            }
+        );
+        var scene = new CountingScene("early");
+        var host = new FakeHost
+        {
+            OnBegin = boundary.BeginStep,
+            OnAdvance = _ =>
+            {
+                if (redraws == 1)
+                    window.TimeFrameForTest(false);
+            },
+            Script = _ => boundary.Paint(),
+        };
+        var output = new StringWriter();
+        Assert.Equal(1, SceneRunner.Run(host, [scene.Definition], Options(), Header, output));
+        Assert.Equal(2, redraws);
+        Assert.Equal([0], scene.Steps);
+        Assert.Contains("frame 0", output.ToString(), StringComparison.Ordinal);
+        AssertFailedWithoutFigures(Assert.Single(ReportJson.Read(_jsonPath).Scenes));
+    }
+
+    [Fact]
     public void RedrawExceptionClosesTheStep()
     {
         var frames = new StepFrames();

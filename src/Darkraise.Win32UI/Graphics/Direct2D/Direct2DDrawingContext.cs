@@ -55,7 +55,7 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
     private Dictionary<(int Base, int Alternate), IntPtr> _checkerBrushCache = [];
     private Dictionary<(int Base, int Alternate), IntPtr> _checkerBrushCachePrev = [];
     private readonly Dictionary<
-        (string Family, float Size, int Style, int HAlign, int VAlign, bool Wrap, bool Trim),
+        (string Family, float Size, int Style, int HAlign, int VAlign, bool Wrap, bool Trim, IntPtr Collection),
         IDWriteTextFormat
     > _textFormatCache = [];
 
@@ -65,15 +65,13 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
     // cached while one-off strings (log views, table cells) age out behind it.
     internal const int MaxMeasureCacheEntries = 2048;
 
-    // Layouts are heavier than measurements and only underlined text needs one, so the bound is
-    // smaller. Each entry holds a native object, released on eviction and on dispose — and evicted
-    // least-recently-used, so a label redrawn every frame is not thrown out by a burst of one-off
-    // strings that happen to arrive after it.
-    private const int MaxLayoutCacheEntries = 64;
-    private readonly NativeLru<
-        (string Text, string Family, float Size, int Style, int HAlign, int VAlign, bool Wrap, bool Trim, float W, float H),
-        IDWriteTextLayout
-    > _textLayoutCache = new(
+    // Text formats belong to this context and include the resolved font collection. Reusing
+    // the format identity keeps color and origin out of the layout key. Release layouts first.
+    internal const int MaxLayoutCacheEntries = 384;
+
+    private readonly record struct LayoutKey(string Text, IDWriteTextFormat Format, float Width, float Height);
+
+    private readonly NativeLru<LayoutKey, IDWriteTextLayout> _textLayoutCache = new(
         MaxLayoutCacheEntries,
         layout =>
         {
@@ -81,11 +79,16 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
             ComHelper.Release(ref l);
         }
     );
-    private readonly NativeLru<
-        (string Text, string Family, float Size, int Style, float MaxWidth, bool Wrap),
-        (float W, float H)
-    > _measureCache = new(MaxMeasureCacheEntries);
+    private readonly NativeLru<(string Text, IDWriteTextFormat Format, float MaxWidth), (float W, float H)> _measureCache = new(
+        MaxMeasureCacheEntries
+    );
     private int _measureCacheHits;
+
+    // A one-off log or editor line should use DrawText without evicting a hot layout.
+    // Fingerprints control admission only. A hit always compares the complete LayoutKey.
+    private readonly int[] _recentText = new int[2048];
+    internal int LayoutCacheCountForTest => _textLayoutCache.Count;
+    internal int LayoutCacheHitsForTest { get; private set; }
 
     internal int MeasureCacheCountForTest => _measureCache.Count;
 
@@ -93,6 +96,16 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
 
     private readonly Stack<(D2D1_MATRIX_3X2_F Transform, int ClipDepth)> _stateStack = [];
     private readonly Stack<ClipEntry> _clipStack = [];
+
+    // Geometries are immutable. The cache and each pushed layer own separate COM
+    // references so evicting an in-use mask cannot invalidate a nested clip.
+    internal const int MaxRoundedMasks = 64;
+    private readonly NativeLru<(float X, float Y, float W, float H, CornerRadius Radius), IntPtr> _roundedMasks = new(
+        MaxRoundedMasks,
+        static mask => Marshal.Release(mask)
+    );
+    internal int RoundedMaskCountForTest => _roundedMasks.Count;
+    internal int RoundedMaskHitsForTest { get; private set; }
     private D2D1_MATRIX_3X2_F _currentTransform = D2D1_MATRIX_3X2_F.Identity;
     private readonly Dictionary<int, ID2D1StrokeStyle> _strokeStyleCache = [];
 
@@ -739,7 +752,8 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
         // other family passes through unchanged.
         fontFamily = FontRegistry.ResolveMonoFallback(fontFamily);
 
-        var key = (fontFamily, fontSize, fontStyle, hAlign, vAlign, wordWrap, trim);
+        var collection = FontRegistry.CollectionFor(fontFamily);
+        var key = (fontFamily, fontSize, fontStyle, hAlign, vAlign, wordWrap, trim, collection);
         if (_textFormatCache.TryGetValue(key, out var cached))
             return cached;
 
@@ -753,7 +767,7 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
 
         int hr = D2DFactoryManager.DWriteFactory.CreateTextFormat(
             fontFamily,
-            FontRegistry.CollectionFor(fontFamily), // privately-loaded font, or IntPtr.Zero for the system collection
+            collection,
             (int)weight,
             (int)style,
             (int)DWRITE_FONT_STRETCH.Normal,
@@ -804,18 +818,20 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
         bool trim = false
     )
     {
-        // Underline is not a text-format property — DirectWrite puts it on a text LAYOUT, over a
-        // range — so an underlined draw takes the layout path and everything else keeps the cheaper
-        // format one.
-        if ((fontStyle & UnderlineStyleBit) != 0 && text.Length > 0)
-        {
-            var layout = GetUnderlinedLayout(text, fontFamily, fontSize, fontStyle, hAlign, vAlign, wordWrap, trim, w, h);
-            _rt.DrawTextLayout(new D2D1_POINT_2F(x, y), layout, GetBrush(color), 2); // CLIP, as below
-            return;
-        }
-
         var format = GetTextFormat(fontFamily, fontSize, fontStyle, hAlign, vAlign, wordWrap, trim);
+        bool underline = (fontStyle & UnderlineStyleBit) != 0 && text.Length > 0;
+        // DrawText computes the box from its edges. Match its floating-point rounding
+        // at fractional origins for alignment, wrapping and ellipsis.
         var rect = new D2D1_RECT_F(x, y, x + w, y + h);
+        if (underline || (text.Length is > 0 and <= 256 && w > 0 && h > 0 && float.IsFinite(w) && float.IsFinite(h)))
+        {
+            var key = new LayoutKey(text, format, underline ? w : x + w - x, underline ? h : y + h - y);
+            if (FindLayout(key, underline) is { } layout)
+            {
+                _rt.DrawTextLayout(new D2D1_POINT_2F(x, y), layout, GetBrush(color), 2);
+                return;
+            }
+        }
         _rt.DrawText(text, (uint)text.Length, format, in rect, GetBrush(color), 2, 0); // D2D1_DRAW_TEXT_OPTIONS_CLIP = 2 — prevent text overflow
     }
 
@@ -823,48 +839,48 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
     /// weight). The first of the documented free bits.</summary>
     internal const int UnderlineStyleBit = 4;
 
-    /// <summary>
-    /// A layout for one underlined string in one box.
-    /// <para>
-    /// The key deliberately excludes the COLOUR: the brush is supplied at draw time, so recolouring
-    /// text — a hover, a theme change, a selection — reuses the layout instead of rebuilding it.
-    /// It includes the layout box, because that is what wrapping and alignment are resolved against,
-    /// and DPI needs no separate term: the box arrives already in DIPs.
-    /// </para>
-    /// </summary>
-    private IDWriteTextLayout GetUnderlinedLayout(
-        string text,
-        string fontFamily,
-        float fontSize,
-        int fontStyle,
-        int hAlign,
-        int vAlign,
-        bool wordWrap,
-        bool trim,
-        float w,
-        float h
-    )
+    private IDWriteTextLayout? FindLayout(LayoutKey key, bool underline)
     {
-        var key = (text, fontFamily, fontSize, fontStyle, hAlign, vAlign, wordWrap, trim, w, h);
-        return _textLayoutCache.GetOrCreate(
-            key,
-            () =>
+        if (_textLayoutCache.TryGet(key, out var hit))
+        {
+            LayoutCacheHitsForTest++;
+            return hit;
+        }
+
+        // Underline is a property of a layout, so even a single draw requires one.
+        if (!underline)
+        {
+            int hash = key.GetHashCode() | int.MinValue; // zero means empty
+            ref int last = ref _recentText[hash & (_recentText.Length - 1)];
+            if (last != hash)
             {
-                var format = GetTextFormat(fontFamily, fontSize, fontStyle, hAlign, vAlign, wordWrap, trim);
-                int hr = D2DFactoryManager.DWriteFactory.CreateTextLayout(
-                    text,
-                    (uint)text.Length,
-                    format,
-                    MathF.Max(0f, w),
-                    MathF.Max(0f, h),
-                    out var layout
-                );
-                Marshal.ThrowExceptionForHR(hr);
-                Marshal.ThrowExceptionForHR(layout.SetUnderline(1, DWRITE_TEXT_RANGE.All((uint)text.Length)));
-                return layout;
-            },
-            out _
+                last = hash;
+                return null;
+            }
+            last = 0;
+        }
+
+        int hr = D2DFactoryManager.DWriteFactory.CreateTextLayout(
+            key.Text,
+            (uint)key.Text.Length,
+            key.Format,
+            MathF.Max(0f, key.Width),
+            MathF.Max(0f, key.Height),
+            out var layout
         );
+        Marshal.ThrowExceptionForHR(hr);
+        try
+        {
+            if (underline)
+                Marshal.ThrowExceptionForHR(layout.SetUnderline(1, DWRITE_TEXT_RANGE.All((uint)key.Text.Length)));
+            _textLayoutCache.Add(key, layout);
+            return layout;
+        }
+        catch
+        {
+            ComHelper.Release(ref layout);
+            throw;
+        }
     }
 
     public (float Width, float Height) MeasureText(
@@ -882,14 +898,13 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
         // control keeps shrinking.
         maxWidth = DWriteTextMeasurer.ClampLayoutMaxWidth(maxWidth);
 
-        var key = (text, fontFamily, fontSize, fontStyle, maxWidth, wordWrap);
+        var format = GetTextFormat(fontFamily, fontSize, fontStyle, wordWrap: wordWrap);
+        var key = (text, format, maxWidth);
         if (_measureCache.TryGet(key, out var cached))
         {
             _measureCacheHits++;
             return cached;
         }
-
-        var format = GetTextFormat(fontFamily, fontSize, fontStyle, wordWrap: wordWrap);
 
         int hr = D2DFactoryManager.DWriteFactory.CreateTextLayout(
             text,
@@ -904,7 +919,7 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
         (float W, float H) result;
         try
         {
-            layout.GetMetrics(out var metrics);
+            Marshal.ThrowExceptionForHR(layout.GetMetrics(out var metrics));
             result = (metrics.WidthIncludingTrailingWhitespace, metrics.Height);
         }
         finally
@@ -1050,8 +1065,18 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
             while (_clipStack.Count > clipDepth)
                 ResetClip();
 
-            _currentTransform = transform;
-            _rt.SetTransform(in _currentTransform);
+            if (
+                transform.M11 != _currentTransform.M11
+                || transform.M12 != _currentTransform.M12
+                || transform.M21 != _currentTransform.M21
+                || transform.M22 != _currentTransform.M22
+                || transform.M31 != _currentTransform.M31
+                || transform.M32 != _currentTransform.M32
+            )
+            {
+                _currentTransform = transform;
+                _rt.SetTransform(in _currentTransform);
+            }
         }
     }
 
@@ -1082,6 +1107,32 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
             return;
         }
 
+        var key = (x, y, w, h, radius);
+        if (!_roundedMasks.TryGet(key, out var geomPtr))
+        {
+            geomPtr = CreateRoundedMask(x, y, w, h, radius);
+            if (geomPtr == IntPtr.Zero)
+            {
+                SetClip((int)x, (int)y, (int)w, (int)h);
+                return;
+            }
+            _roundedMasks.Add(key, geomPtr);
+        }
+        else
+            RoundedMaskHitsForTest++;
+
+        Marshal.AddRef(geomPtr);
+        if (TryPushLayerWithMask(geomPtr))
+            _clipStack.Push(new ClipEntry(ClipKind.GeometryLayer, geomPtr, default, 0f));
+        else
+        {
+            Marshal.Release(geomPtr);
+            SetClip((int)x, (int)y, (int)w, (int)h);
+        }
+    }
+
+    private static IntPtr CreateRoundedMask(float x, float y, float w, float h, CornerRadius radius)
+    {
         // Build the rounded-rect geometry. The factory hands back a raw IntPtr,
         // so we never have to round-trip the geometry pointer through a
         // [GeneratedComInterface] struct field (which is the marshaling path
@@ -1108,24 +1159,8 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
             using var path = new D2DPathBuilder();
             ((IPathBuilder)path).AddRoundedRect(x, y, w, h, radius);
             geomPtr = AcquireGeometryPointer(path);
-            if (geomPtr == IntPtr.Zero)
-            {
-                SetClip((int)x, (int)y, (int)w, (int)h);
-                return;
-            }
         }
-
-        if (TryPushLayerWithMask(geomPtr))
-        {
-            _clipStack.Push(new ClipEntry(ClipKind.GeometryLayer, geomPtr, default, 0f));
-        }
-        else
-        {
-            // PushLayer failed — release the geometry and fall back so we don't
-            // leak the resource or leave the clip stack desynchronised.
-            Marshal.Release(geomPtr);
-            SetClip((int)x, (int)y, (int)w, (int)h);
-        }
+        return geomPtr;
     }
 
     public void SetClipPath(IPathBuilder path)
@@ -2076,6 +2111,8 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
 
     public void Translate(float dx, float dy)
     {
+        if (dx == 0 && dy == 0)
+            return;
         _currentTransform = D2D1_MATRIX_3X2_F.Multiply(_currentTransform, D2D1_MATRIX_3X2_F.Translation(dx, dy));
         _rt.SetTransform(in _currentTransform);
     }
@@ -2249,6 +2286,7 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
 
         // Layouts hold their format, so they go out first.
         _textLayoutCache.Clear();
+        Array.Clear(_recentText);
 
         foreach (var format in _textFormatCache.Values)
         {
@@ -2277,6 +2315,7 @@ internal sealed partial class Direct2DDrawingContext : IDrawingContext
         _strokeStyleCache.Clear();
 
         _dashStrokeStyleCache.Clear();
+        _roundedMasks.Clear();
 
         // Release any held geometry pointers
         foreach (var entry in _clipStack)
