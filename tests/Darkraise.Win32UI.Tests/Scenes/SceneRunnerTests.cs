@@ -98,6 +98,59 @@ public sealed class SceneRunnerTests : IDisposable
     }
 
     [Theory]
+    [InlineData(true, false, true, false, true)]
+    [InlineData(false, true, true, false, true)]
+    [InlineData(true, true, true, false, false)]
+    [InlineData(false, false, true, false, false)]
+    [InlineData(false, true, false, false, false)]
+    [InlineData(true, false, true, true, false)]
+    [InlineData(false, true, true, true, true)]
+    [InlineData(false, false, true, true, false)]
+    [InlineData(true, true, true, true, false)]
+    [InlineData(false, true, false, true, false)]
+    public void RealRedrawBoundary(bool early, bool during, bool success, bool strict, bool valid)
+    {
+        var frames = new StepFrames();
+        frames.Begin(44);
+        if (early)
+            frames.Observe(FakeHost.Frame(45));
+        int calls = 0;
+        var result = frames.CompleteRedraw(
+            () =>
+            {
+                calls++;
+                if (during)
+                    frames.Observe(FakeHost.Frame(early ? 46 : 45));
+                return success;
+            },
+            strict
+        );
+        Assert.Equal(1, calls);
+        Assert.Equal(valid, result.HasValue);
+        if (valid)
+            Assert.Equal(45L, result!.Value.FrameNumber);
+        int count = frames.Count;
+        frames.Observe(FakeHost.Frame(99));
+        Assert.Equal(count, frames.Count);
+    }
+
+    [Fact]
+    public void RedrawExceptionClosesTheStep()
+    {
+        var frames = new StepFrames();
+        frames.Begin(44);
+        Assert.Throws<InvalidOperationException>(() =>
+            frames.CompleteRedraw(() => throw new InvalidOperationException(), requireDuringRedraw: true)
+        );
+        frames.Observe(FakeHost.Frame(45));
+        Assert.Equal(0, frames.Count);
+    }
+
+    [Theory]
+    [InlineData("warm-repeat", "frame 0")]
+    [InlineData("warm-missing", "frame 0")]
+    [InlineData("repeat", "frame 1")]
+    [InlineData("double", "frame 1")]
     [InlineData("null-paint", "FrameTimings")]
     [InlineData("skipped-number", "FrameNumber")]
     [InlineData("zero-paint", "Paint")]
@@ -115,6 +168,26 @@ public sealed class SceneRunnerTests : IDisposable
         var b = new CountingScene("b");
         switch (fault)
         {
+            case "warm-repeat":
+                host.Script = i => FakeHost.Frame(i == 1 ? 1 : i + 1);
+                break;
+            case "warm-missing":
+                host.Script = i => i == 1 ? null : FakeHost.Frame(i + 1);
+                break;
+            case "repeat":
+                host.Script = i => FakeHost.Frame(i == FirstMeasured ? i : i + 1);
+                break;
+            case "double":
+                host.Script = i =>
+                {
+                    var frames = new StepFrames();
+                    frames.Begin(i);
+                    frames.Observe(FakeHost.Frame(i + 1));
+                    if (i == FirstMeasured)
+                        frames.Observe(FakeHost.Frame(i + 2));
+                    return frames.End();
+                };
+                break;
             case "null-paint":
                 host.Script = index => index == FirstMeasured + 1 ? null : FakeHost.Frame(index + 1);
                 break;

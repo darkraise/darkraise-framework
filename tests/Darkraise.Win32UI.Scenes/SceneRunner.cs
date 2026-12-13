@@ -72,12 +72,13 @@ internal static class SceneRunner
                 long beforeStep = Stopwatch.GetTimestamp();
                 built.Step(index);
                 long beforeAdvance = Stopwatch.GetTimestamp();
-                (host as WindowSceneHost)?.AfterStep();
                 host.Advance(FrameAdvance);
                 long afterAdvance = Stopwatch.GetTimestamp();
 
                 if (host.Paint() is not { } timings)
-                    return Failure(scene, $"frame {index} raised no FrameTimings");
+                    return Failure(scene, $"frame {index} raised no FrameTimings or multiple events");
+                if (previous is { } prior && timings.FrameNumber != prior + 1)
+                    return Failure(scene, $"frame {index} has FrameNumber {timings.FrameNumber} after {prior}");
 
                 if (index >= options.Warmup)
                 {
