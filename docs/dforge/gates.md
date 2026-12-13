@@ -99,12 +99,14 @@ Tier: sweep
 Budget: 5400s
 Paths: src/Darkraise/Imaging/* src/Darkraise/IO/* src/Darkraise/Games/DontStarve/* tests/assets/verification/*
   tests/Darkraise.Imaging.Testing/* tests/Darkraise.Tests/Imaging/* tests/Darkraise.Tests/Games/DontStarve/*
+  tests/Darkraise.Acceptance.Tests/Imaging/* tests/Darkraise.Acceptance.Tests/Games/DontStarve/*
   tools/conformance/* tools/lfs-include.py .github/workflows/*
 CI: nightly.yml
 Applies: changes under the corpus paths: `src/Darkraise/Imaging/`, `src/Darkraise/IO/`,
   `src/Darkraise/Games/DontStarve/`, `tests/assets/verification/`, `tests/Darkraise.Imaging.Testing/`,
-  `tests/Darkraise.Tests/Imaging/`, `tests/Darkraise.Tests/Games/DontStarve/`, `tools/conformance/`,
-  `tools/lfs-include.py`, `.github/workflows/`
+  `tests/Darkraise.Tests/Imaging/`, `tests/Darkraise.Tests/Games/DontStarve/`,
+  `tests/Darkraise.Acceptance.Tests/Imaging/`, `tests/Darkraise.Acceptance.Tests/Games/DontStarve/`,
+  `tools/conformance/`, `tools/lfs-include.py`, `.github/workflows/`
 Why: R5, the `Category=Corpus` tests and every conformance gate run only in the nightly sweep's corpus leg and in this
   dispatch.
 

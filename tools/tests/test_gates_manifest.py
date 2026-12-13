@@ -190,6 +190,26 @@ class GatesManifestTests(unittest.TestCase):
         for words in ("framework R5", "framework R7", "gate 13"):
             self.assertIn(words, fields["Why"])
 
+    def test_gate_6_covers_every_corpus_test(self):
+        _, gates = self.gates()
+        _, fields = gates[6]
+        prefixes = tuple(path.removesuffix("*") for path in fields["Paths"].split())
+        applies = tuple(re.findall(r"`([^`]+/)`", fields["Applies"]))
+        # The Data guard's fixture carries the trait as data; the portable assemblies hold the corpus tests.
+        files = []
+        for project in ("Darkraise.Tests", "Darkraise.Acceptance.Tests"):
+            for directory, dirs, names in os.walk(os.path.join(ROOT, "tests", project)):
+                dirs[:] = sorted(d for d in dirs if d not in ("bin", "obj"))
+                for name in sorted(n for n in names if n.endswith(".cs")):
+                    path = os.path.join(directory, name)
+                    with open(path, encoding="utf-8", errors="replace") as handle:
+                        if '[Trait("Category", "Corpus")]' in handle.read():
+                            files.append(os.path.relpath(path, ROOT).replace(os.sep, "/"))
+        files = [f for f in files if not f.startswith("tests/Darkraise.Tests/Data/")]
+        self.assertTrue(files)
+        self.assertEqual([], [f for f in files if not f.startswith(prefixes)], "outside gate 6's Paths")
+        self.assertEqual([], [f for f in files if not f.startswith(applies)], "outside gate 6's Applies")
+
     def test_manifest_is_tracked(self):
         result = git("ls-files", "--error-unmatch", "docs/dforge/gates.md")
         self.assertEqual(0, result.returncode, result.stderr)
