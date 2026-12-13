@@ -44,7 +44,7 @@ public sealed class AvifItemsTests
 
         string? tool = AvifContainerTests.ReferenceTool();
         if (tool is null)
-            return;
+            Assert.Skip("the AVIF references are not built (python3 tools/conformance/avif_build.py)");
         (_, ushort[] decodedAlpha) = Decode(tool, result.File, colour444: false);
         Assert.Equal(SourceAlpha(source), decodedAlpha);
     }
@@ -68,7 +68,7 @@ public sealed class AvifItemsTests
 
         string? tool = AvifContainerTests.ReferenceTool();
         if (tool is null)
-            return;
+            Assert.Skip("the AVIF references are not built (python3 tools/conformance/avif_build.py)");
         (ushort[][] planes, ushort[] decodedAlpha) = Decode(tool, result.File, colour444: true);
         AssertIdentity(source, planes[0], planes[1], planes[2]);
         Assert.Equal(SourceAlpha(source), decodedAlpha);

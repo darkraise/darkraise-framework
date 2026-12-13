@@ -10,7 +10,6 @@ Linux and macOS with a C compiler, make, Perl (libaom's build) and Python 3; the
 uses are pinned too."""
 
 import argparse
-import fcntl
 import hashlib
 import json
 import os
@@ -258,6 +257,8 @@ def check(pins):
 def build(pins):
     os.makedirs(tool_dir(pins), exist_ok=True)
     with open(os.path.join(tool_dir(pins), ".lock"), "w") as lock:
+        import fcntl  # POSIX only: imported where the build runs so the module loads on Windows
+
         fcntl.flock(lock, fcntl.LOCK_EX)
         if not libraries_built(pins):
             build_libraries(pins)
