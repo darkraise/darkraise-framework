@@ -431,6 +431,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   total, a compression ratio of 200); a caller passes `EpubPackageOptions` for a larger one.
 - `EpubWriter.MakeCopy` reads back the book it has written without package limits, so a book read with raised
   `EpubPackageOptions` is copied.
+- `EpubWriter.AddFile(string, byte[], string)` adds a file under any media type, filed by its known type when the
+  media type names one in any ASCII case and written to the manifest as given. `AddFile` with `EpubContentType.Other`
+  or `EpubContentType.DtbookNcx`, or with the NCX media type, throws `ArgumentException` (`Other` used to throw
+  `KeyNotFoundException`), and an undefined `EpubContentType` value throws `ArgumentOutOfRangeException` (it also
+  threw `KeyNotFoundException`); `Dtbook`, `Oeb1Document` and `Oeb1Css` are accepted and filed among the other
+  resources.
+- An EPUB 3 `<meta name="…" content="…"/>` (such as the legacy `cover` and `fixed-layout` metas) is read from its
+  `content` attribute, so it names the cover and the layout, and is written back with that attribute; a `property`
+  meta keeps its value in the element body.
+- The cover of an EPUB 3 package is the `cover-image` property item first, then the item a `cover` meta names (EPUB 2
+  keeps the meta first), and `RemoveCover` removes the manifest item of the cover it found.
 - `EpubReader.Read`, `EpubPackage.Open`, `ZipArchiveExt.LoadXml` and `ZipArchiveExt.LoadHtml` throw
   `EpubParseException` for a container, OPF, nav or NCX document whose elements nest deeper than 256 levels (the root
   element is level 1), where a deep table of contents ended the process with a stack overflow.
@@ -464,6 +475,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   cancelled or a stop has not finished, and stays a no-op on a running server. A `StartAsync` that throws (its job
   registry cannot be read) or a `StopAsync` that throws leaves the server stopped, so a later `StartAsync` starts it,
   where it reported running with no workers or refused every start.
+- A `JobServer.StopAsync` during a `StartAsync` waits for that start and stops the server, where it returned at once
+  and left the server running; a `StartAsync` after `Dispose` or `DisposeAsync` has begun throws
+  `ObjectDisposedException`; a `StartAsync` that throws after its loops started (such as from its start log line)
+  cancels them and leaves the server stopped. The server's loops start on the thread pool, so `StartAsync` returns
+  before any of them runs and job bodies no longer run on the thread that called it.
 - A `ServiceContainer` or scope resolve that finishes after `Dispose` (the singleton and scoped factories, and a
   transient resolved in a scope) disposes the new instance and throws `ObjectDisposedException`, where the instance
   was cached or returned and never disposed; a resolve already past the disposed check throws before running the
@@ -499,6 +515,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   writes that content with `&`, `<` and `>` escaped.
 - The `Save` and `SaveAsync` overloads and `HtmlWriter.WriteToStream` write a character of text or of an attribute
   value that the encoding cannot represent as a numeric character reference, not as `?`.
+- `HtmlParser.Parse` of input that ends before the body (an empty or whitespace string, a lone doctype, comment or
+  head, or an unclosed `title`, `template` or `noscript` in the head) builds `html` with `head` and `body`, so `Body`
+  is no longer null; input that reaches the body, a frameset document and a null string parse as before.
 - `TextEncryptor.DecryptUnauthenticated` refuses bytes that are not valid UTF-8 and a value that authenticates.
 - `HtmlWriter` writes `xmp` text verbatim (escaped before) and no longer escapes `title` and `textarea` text a second
   time.
