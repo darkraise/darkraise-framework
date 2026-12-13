@@ -184,16 +184,7 @@ internal static class Distortion
         if (bitDepth == 8)
             return DistortionSimd.BlockError8(coeff, dqcoeff, out ssz);
 
-        long error = 0;
-        long squares = 0;
-
-        for (int i = 0; i < coeff.Length; i++)
-        {
-            long diff = coeff[i] - dqcoeff[i];
-            error += diff * diff;
-            squares += (long)coeff[i] * coeff[i];
-        }
-
+        long error = DistortionSimd.BlockErrorHigh(coeff, dqcoeff, out long squares);
         int shift = 2 * (bitDepth - 8);
         long rounding = (1L << shift) >> 1;
         ssz = (squares + rounding) >> shift;

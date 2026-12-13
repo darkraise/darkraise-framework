@@ -421,6 +421,71 @@ internal static class DistortionSimd
         return Vector256.Sum(error) + tail;
     }
 
+    // av1_highbd_block_error's sums before its rounding: the 32-bit difference widened, its square and the
+    // coefficients' squares in 64 bits.
+    internal static long BlockErrorHigh(ReadOnlySpan<int> coeff, ReadOnlySpan<int> dqcoeff, out long ssz)
+    {
+        switch (Av1Simd.Width)
+        {
+            case SimdWidth.V256:
+                return BlockErrorHighV256(coeff, dqcoeff, out ssz);
+            case SimdWidth.V128:
+                return BlockErrorHighV128(coeff, dqcoeff, out ssz);
+            default:
+                return BlockErrorHighScalar(coeff, dqcoeff, out ssz);
+        }
+    }
+
+    internal static long BlockErrorHighScalar(ReadOnlySpan<int> coeff, ReadOnlySpan<int> dqcoeff, out long ssz)
+    {
+        long error = 0;
+        long squares = 0;
+        for (int i = 0; i < coeff.Length; i++)
+        {
+            long diff = unchecked(coeff[i] - dqcoeff[i]);
+            error += diff * diff;
+            squares += (long)coeff[i] * coeff[i];
+        }
+        ssz = squares;
+        return error;
+    }
+
+    internal static long BlockErrorHighV128(ReadOnlySpan<int> coeff, ReadOnlySpan<int> dqcoeff, out long ssz)
+    {
+        Vector128<long> error = Vector128<long>.Zero;
+        Vector128<long> squares = Vector128<long>.Zero;
+        int i = 0;
+        for (; i + 4 <= coeff.Length; i += 4)
+        {
+            Vector128<int> c = Vector128.Create(coeff.Slice(i, 4));
+            (Vector128<long> e0, Vector128<long> e1) = Vector128.Widen(c - Vector128.Create(dqcoeff.Slice(i, 4)));
+            (Vector128<long> c0, Vector128<long> c1) = Vector128.Widen(c);
+            error += e0 * e0 + e1 * e1;
+            squares += c0 * c0 + c1 * c1;
+        }
+        long tail = BlockErrorHighScalar(coeff[i..], dqcoeff[i..], out long tailSsz);
+        ssz = Vector128.Sum(squares) + tailSsz;
+        return Vector128.Sum(error) + tail;
+    }
+
+    internal static long BlockErrorHighV256(ReadOnlySpan<int> coeff, ReadOnlySpan<int> dqcoeff, out long ssz)
+    {
+        Vector256<long> error = Vector256<long>.Zero;
+        Vector256<long> squares = Vector256<long>.Zero;
+        int i = 0;
+        for (; i + 8 <= coeff.Length; i += 8)
+        {
+            Vector256<int> c = Vector256.Create(coeff.Slice(i, 8));
+            (Vector256<long> e0, Vector256<long> e1) = Vector256.Widen(c - Vector256.Create(dqcoeff.Slice(i, 8)));
+            (Vector256<long> c0, Vector256<long> c1) = Vector256.Widen(c);
+            error += e0 * e0 + e1 * e1;
+            squares += c0 * c0 + c1 * c1;
+        }
+        long tail = BlockErrorHighV128(coeff[i..], dqcoeff[i..], out long tailSsz);
+        ssz = Vector256.Sum(squares) + tailSsz;
+        return Vector256.Sum(error) + tail;
+    }
+
     // The last stage of aom_hadamard_16x16 and _32x32: the four quarters combined, the first sums shifted right.
     internal static void Combine(Span<int> coeff, int quarter, int shift)
     {
