@@ -4,6 +4,9 @@
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
 // and public NuGet distribution.
 
+using Darkraise.Imaging.Codecs.Avif.Av1.Simd;
+using Darkraise.Imaging.Pixels;
+
 namespace Darkraise.Imaging.Codecs.Avif.Av1.Transform;
 
 internal static class ForwardTransform
@@ -79,38 +82,116 @@ internal static class ForwardTransform
 
         Span<int> buffer = stackalloc int[w * h];
         Span<int> output = stackalloc int[w * h];
-        Span<int> tempIn = stackalloc int[64];
-        Span<int> tempOut = stackalloc int[64];
-
-        for (int c = 0; c < w; c++)
+        var columns = new Pass(columnType, h, w, cosBitColumn, shift[0], shift[1], upDown, leftRight);
+        switch (LaneWidth(w))
         {
-            for (int r = 0; r < h; r++)
-                tempIn[r] = residual[(upDown ? h - r - 1 : r) * stride + c];
-            TransformMath.RoundShiftArray(tempIn[..h], -shift[0]);
-            Kernel(columnType, h, tempIn[..h], tempOut[..h], cosBitColumn);
-            TransformMath.RoundShiftArray(tempOut[..h], -shift[1]);
-            int column = leftRight ? w - c - 1 : c;
-            for (int r = 0; r < h; r++)
-                buffer[r * w + column] = tempOut[r];
+            case SimdWidth.V256:
+                Columns<Vector256Lane>(residual, stride, buffer, columns);
+                break;
+            case SimdWidth.V128:
+                Columns<Vector128Lane>(residual, stride, buffer, columns);
+                break;
+            default:
+                Columns<ScalarLane>(residual, stride, buffer, columns);
+                break;
         }
 
-        for (int r = 0; r < h; r++)
+        var rows = new Pass(rowType, w, h, cosBitRow, 0, shift[2], false, false);
+        switch (LaneWidth(h))
         {
-            Kernel(rowType, w, buffer.Slice(r * w, w), tempOut[..w], cosBitRow);
-            TransformMath.RoundShiftArray(tempOut[..w], -shift[2]);
-            for (int c = 0; c < w; c++)
-            {
-                int value = tempOut[c];
-                if (halfRectangle)
-                    value = TransformMath.RoundShift((long)value * TransformMath.NewSqrt2, TransformMath.NewSqrt2Bits);
-                output[c * h + r] = value;
-            }
+            case SimdWidth.V256:
+                Rows<Vector256Lane>(buffer, output, rows, halfRectangle);
+                break;
+            case SimdWidth.V128:
+                Rows<Vector128Lane>(buffer, output, rows, halfRectangle);
+                break;
+            default:
+                Rows<ScalarLane>(buffer, output, rows, halfRectangle);
+                break;
         }
 
         int codedWidth = TxSizes.CodedWidth(txSize);
         int codedHeight = TxSizes.CodedHeight(txSize);
         for (int c = 0; c < codedWidth; c++)
             output.Slice(c * h, codedHeight).CopyTo(coeffs.Slice(c * codedHeight, codedHeight));
+    }
+
+    // One 1-D pass: Size points per line, Lines lines side by side, one line per lane.
+    private readonly record struct Pass(
+        TxType1D Type,
+        int Size,
+        int Lines,
+        int CosBit,
+        int ShiftIn,
+        int ShiftOut,
+        bool UpDown,
+        bool LeftRight
+    );
+
+    // The widest path whose lanes divide the line count.
+    internal static SimdWidth LaneWidth(int lines) =>
+        Av1Simd.Width switch
+        {
+            SimdWidth.V256 when lines % Vector256Lane.Count == 0 => SimdWidth.V256,
+            SimdWidth.V256 or SimdWidth.V128 when lines % Vector128Lane.Count == 0 => SimdWidth.V128,
+            _ => SimdWidth.Scalar,
+        };
+
+    private static void Columns<T>(ReadOnlySpan<short> residual, int stride, Span<int> buffer, in Pass pass)
+        where T : unmanaged, ITransformLane<T>
+    {
+        int h = pass.Size;
+        int w = pass.Lines;
+        Span<T> tempIn = stackalloc T[64];
+        Span<T> tempOut = stackalloc T[64];
+        Span<int> lanes = stackalloc int[T.Count];
+        for (int c = 0; c < w; c += T.Count)
+        {
+            for (int r = 0; r < h; r++)
+            {
+                int from = (pass.UpDown ? h - r - 1 : r) * stride + c;
+                for (int i = 0; i < lanes.Length; i++)
+                    lanes[i] = residual[from + i];
+                tempIn[r] = T.Load(lanes);
+            }
+            TransformLanes.RoundShiftArray(tempIn[..h], -pass.ShiftIn);
+            Kernel(pass.Type, h, tempIn[..h], tempOut[..h], pass.CosBit);
+            TransformLanes.RoundShiftArray(tempOut[..h], -pass.ShiftOut);
+            for (int r = 0; r < h; r++)
+            {
+                T.Store(tempOut[r], lanes);
+                for (int i = 0; i < lanes.Length; i++)
+                    buffer[r * w + (pass.LeftRight ? w - (c + i) - 1 : c + i)] = lanes[i];
+            }
+        }
+    }
+
+    private static void Rows<T>(ReadOnlySpan<int> buffer, Span<int> output, in Pass pass, bool halfRectangle)
+        where T : unmanaged, ITransformLane<T>
+    {
+        int w = pass.Size;
+        int h = pass.Lines;
+        Span<T> tempIn = stackalloc T[64];
+        Span<T> tempOut = stackalloc T[64];
+        Span<int> lanes = stackalloc int[T.Count];
+        for (int r = 0; r < h; r += T.Count)
+        {
+            for (int c = 0; c < w; c++)
+            {
+                for (int i = 0; i < lanes.Length; i++)
+                    lanes[i] = buffer[(r + i) * w + c];
+                tempIn[c] = T.Load(lanes);
+            }
+            Kernel(pass.Type, w, tempIn[..w], tempOut[..w], pass.CosBit);
+            TransformLanes.RoundShiftArray(tempOut[..w], -pass.ShiftOut);
+            for (int c = 0; c < w; c++)
+            {
+                T value = tempOut[c];
+                if (halfRectangle)
+                    value = T.MulRoundShift(value, TransformMath.NewSqrt2, TransformMath.NewSqrt2Bits);
+                T.Store(value, output.Slice(c * h + r, T.Count));
+            }
+        }
     }
 
     // av1_fwht4x4_c: the lossless 4x4 Walsh-Hadamard transform.
@@ -156,7 +237,8 @@ internal static class ForwardTransform
     }
 
     // fwd_txfm_type_to_func over av1_txfm_type_ls: a flipped ADST is the ADST on flipped data.
-    private static void Kernel(TxType1D type, int size, ReadOnlySpan<int> input, Span<int> output, int cosBit)
+    private static void Kernel<T>(TxType1D type, int size, ReadOnlySpan<T> input, Span<T> output, int cosBit)
+        where T : unmanaged, ITransformLane<T>
     {
         switch (type, size)
         {
@@ -202,12 +284,13 @@ internal static class ForwardTransform
     }
 
     // av1_fdct4.
-    private static void Dct4(ReadOnlySpan<int> input, Span<int> output, int cosBit)
+    private static void Dct4<T>(ReadOnlySpan<T> input, Span<T> output, int cosBit)
+        where T : unmanaged, ITransformLane<T>
     {
         ReadOnlySpan<int> cospi;
-        scoped Span<int> bf0,
+        scoped Span<T> bf0,
             bf1;
-        Span<int> step = stackalloc int[4];
+        Span<T> step = stackalloc T[4];
         bf1 = output;
         bf1[0] = input[0] + input[3];
         bf1[1] = input[1] + input[2];
@@ -216,10 +299,10 @@ internal static class ForwardTransform
         cospi = TransformMath.CosPi(cosBit);
         bf0 = output;
         bf1 = step;
-        bf1[0] = TransformMath.HalfBtf(cospi[32], bf0[0], cospi[32], bf0[1], cosBit);
-        bf1[1] = TransformMath.HalfBtf(-cospi[32], bf0[1], cospi[32], bf0[0], cosBit);
-        bf1[2] = TransformMath.HalfBtf(cospi[48], bf0[2], cospi[16], bf0[3], cosBit);
-        bf1[3] = TransformMath.HalfBtf(cospi[48], bf0[3], -cospi[16], bf0[2], cosBit);
+        bf1[0] = T.HalfBtf(cospi[32], bf0[0], cospi[32], bf0[1], cosBit);
+        bf1[1] = T.HalfBtf(-cospi[32], bf0[1], cospi[32], bf0[0], cosBit);
+        bf1[2] = T.HalfBtf(cospi[48], bf0[2], cospi[16], bf0[3], cosBit);
+        bf1[3] = T.HalfBtf(cospi[48], bf0[3], -cospi[16], bf0[2], cosBit);
         bf0 = step;
         bf1 = output;
         bf1[0] = bf0[0];
@@ -229,12 +312,13 @@ internal static class ForwardTransform
     }
 
     // av1_fdct8.
-    private static void Dct8(ReadOnlySpan<int> input, Span<int> output, int cosBit)
+    private static void Dct8<T>(ReadOnlySpan<T> input, Span<T> output, int cosBit)
+        where T : unmanaged, ITransformLane<T>
     {
         ReadOnlySpan<int> cospi;
-        scoped Span<int> bf0,
+        scoped Span<T> bf0,
             bf1;
-        Span<int> step = stackalloc int[8];
+        Span<T> step = stackalloc T[8];
         bf1 = output;
         bf1[0] = input[0] + input[7];
         bf1[1] = input[1] + input[6];
@@ -252,16 +336,16 @@ internal static class ForwardTransform
         bf1[2] = -bf0[2] + bf0[1];
         bf1[3] = -bf0[3] + bf0[0];
         bf1[4] = bf0[4];
-        bf1[5] = TransformMath.HalfBtf(-cospi[32], bf0[5], cospi[32], bf0[6], cosBit);
-        bf1[6] = TransformMath.HalfBtf(cospi[32], bf0[6], cospi[32], bf0[5], cosBit);
+        bf1[5] = T.HalfBtf(-cospi[32], bf0[5], cospi[32], bf0[6], cosBit);
+        bf1[6] = T.HalfBtf(cospi[32], bf0[6], cospi[32], bf0[5], cosBit);
         bf1[7] = bf0[7];
         cospi = TransformMath.CosPi(cosBit);
         bf0 = step;
         bf1 = output;
-        bf1[0] = TransformMath.HalfBtf(cospi[32], bf0[0], cospi[32], bf0[1], cosBit);
-        bf1[1] = TransformMath.HalfBtf(-cospi[32], bf0[1], cospi[32], bf0[0], cosBit);
-        bf1[2] = TransformMath.HalfBtf(cospi[48], bf0[2], cospi[16], bf0[3], cosBit);
-        bf1[3] = TransformMath.HalfBtf(cospi[48], bf0[3], -cospi[16], bf0[2], cosBit);
+        bf1[0] = T.HalfBtf(cospi[32], bf0[0], cospi[32], bf0[1], cosBit);
+        bf1[1] = T.HalfBtf(-cospi[32], bf0[1], cospi[32], bf0[0], cosBit);
+        bf1[2] = T.HalfBtf(cospi[48], bf0[2], cospi[16], bf0[3], cosBit);
+        bf1[3] = T.HalfBtf(cospi[48], bf0[3], -cospi[16], bf0[2], cosBit);
         bf1[4] = bf0[4] + bf0[5];
         bf1[5] = -bf0[5] + bf0[4];
         bf1[6] = -bf0[6] + bf0[7];
@@ -273,10 +357,10 @@ internal static class ForwardTransform
         bf1[1] = bf0[1];
         bf1[2] = bf0[2];
         bf1[3] = bf0[3];
-        bf1[4] = TransformMath.HalfBtf(cospi[56], bf0[4], cospi[8], bf0[7], cosBit);
-        bf1[5] = TransformMath.HalfBtf(cospi[24], bf0[5], cospi[40], bf0[6], cosBit);
-        bf1[6] = TransformMath.HalfBtf(cospi[24], bf0[6], -cospi[40], bf0[5], cosBit);
-        bf1[7] = TransformMath.HalfBtf(cospi[56], bf0[7], -cospi[8], bf0[4], cosBit);
+        bf1[4] = T.HalfBtf(cospi[56], bf0[4], cospi[8], bf0[7], cosBit);
+        bf1[5] = T.HalfBtf(cospi[24], bf0[5], cospi[40], bf0[6], cosBit);
+        bf1[6] = T.HalfBtf(cospi[24], bf0[6], -cospi[40], bf0[5], cosBit);
+        bf1[7] = T.HalfBtf(cospi[56], bf0[7], -cospi[8], bf0[4], cosBit);
         bf0 = step;
         bf1 = output;
         bf1[0] = bf0[0];
@@ -290,12 +374,13 @@ internal static class ForwardTransform
     }
 
     // av1_fdct16.
-    private static void Dct16(ReadOnlySpan<int> input, Span<int> output, int cosBit)
+    private static void Dct16<T>(ReadOnlySpan<T> input, Span<T> output, int cosBit)
+        where T : unmanaged, ITransformLane<T>
     {
         ReadOnlySpan<int> cospi;
-        scoped Span<int> bf0,
+        scoped Span<T> bf0,
             bf1;
-        Span<int> step = stackalloc int[16];
+        Span<T> step = stackalloc T[16];
         bf1 = output;
         bf1[0] = input[0] + input[15];
         bf1[1] = input[1] + input[14];
@@ -326,10 +411,10 @@ internal static class ForwardTransform
         bf1[7] = -bf0[7] + bf0[0];
         bf1[8] = bf0[8];
         bf1[9] = bf0[9];
-        bf1[10] = TransformMath.HalfBtf(-cospi[32], bf0[10], cospi[32], bf0[13], cosBit);
-        bf1[11] = TransformMath.HalfBtf(-cospi[32], bf0[11], cospi[32], bf0[12], cosBit);
-        bf1[12] = TransformMath.HalfBtf(cospi[32], bf0[12], cospi[32], bf0[11], cosBit);
-        bf1[13] = TransformMath.HalfBtf(cospi[32], bf0[13], cospi[32], bf0[10], cosBit);
+        bf1[10] = T.HalfBtf(-cospi[32], bf0[10], cospi[32], bf0[13], cosBit);
+        bf1[11] = T.HalfBtf(-cospi[32], bf0[11], cospi[32], bf0[12], cosBit);
+        bf1[12] = T.HalfBtf(cospi[32], bf0[12], cospi[32], bf0[11], cosBit);
+        bf1[13] = T.HalfBtf(cospi[32], bf0[13], cospi[32], bf0[10], cosBit);
         bf1[14] = bf0[14];
         bf1[15] = bf0[15];
         cospi = TransformMath.CosPi(cosBit);
@@ -340,8 +425,8 @@ internal static class ForwardTransform
         bf1[2] = -bf0[2] + bf0[1];
         bf1[3] = -bf0[3] + bf0[0];
         bf1[4] = bf0[4];
-        bf1[5] = TransformMath.HalfBtf(-cospi[32], bf0[5], cospi[32], bf0[6], cosBit);
-        bf1[6] = TransformMath.HalfBtf(cospi[32], bf0[6], cospi[32], bf0[5], cosBit);
+        bf1[5] = T.HalfBtf(-cospi[32], bf0[5], cospi[32], bf0[6], cosBit);
+        bf1[6] = T.HalfBtf(cospi[32], bf0[6], cospi[32], bf0[5], cosBit);
         bf1[7] = bf0[7];
         bf1[8] = bf0[8] + bf0[11];
         bf1[9] = bf0[9] + bf0[10];
@@ -354,21 +439,21 @@ internal static class ForwardTransform
         cospi = TransformMath.CosPi(cosBit);
         bf0 = output;
         bf1 = step;
-        bf1[0] = TransformMath.HalfBtf(cospi[32], bf0[0], cospi[32], bf0[1], cosBit);
-        bf1[1] = TransformMath.HalfBtf(-cospi[32], bf0[1], cospi[32], bf0[0], cosBit);
-        bf1[2] = TransformMath.HalfBtf(cospi[48], bf0[2], cospi[16], bf0[3], cosBit);
-        bf1[3] = TransformMath.HalfBtf(cospi[48], bf0[3], -cospi[16], bf0[2], cosBit);
+        bf1[0] = T.HalfBtf(cospi[32], bf0[0], cospi[32], bf0[1], cosBit);
+        bf1[1] = T.HalfBtf(-cospi[32], bf0[1], cospi[32], bf0[0], cosBit);
+        bf1[2] = T.HalfBtf(cospi[48], bf0[2], cospi[16], bf0[3], cosBit);
+        bf1[3] = T.HalfBtf(cospi[48], bf0[3], -cospi[16], bf0[2], cosBit);
         bf1[4] = bf0[4] + bf0[5];
         bf1[5] = -bf0[5] + bf0[4];
         bf1[6] = -bf0[6] + bf0[7];
         bf1[7] = bf0[7] + bf0[6];
         bf1[8] = bf0[8];
-        bf1[9] = TransformMath.HalfBtf(-cospi[16], bf0[9], cospi[48], bf0[14], cosBit);
-        bf1[10] = TransformMath.HalfBtf(-cospi[48], bf0[10], -cospi[16], bf0[13], cosBit);
+        bf1[9] = T.HalfBtf(-cospi[16], bf0[9], cospi[48], bf0[14], cosBit);
+        bf1[10] = T.HalfBtf(-cospi[48], bf0[10], -cospi[16], bf0[13], cosBit);
         bf1[11] = bf0[11];
         bf1[12] = bf0[12];
-        bf1[13] = TransformMath.HalfBtf(cospi[48], bf0[13], -cospi[16], bf0[10], cosBit);
-        bf1[14] = TransformMath.HalfBtf(cospi[16], bf0[14], cospi[48], bf0[9], cosBit);
+        bf1[13] = T.HalfBtf(cospi[48], bf0[13], -cospi[16], bf0[10], cosBit);
+        bf1[14] = T.HalfBtf(cospi[16], bf0[14], cospi[48], bf0[9], cosBit);
         bf1[15] = bf0[15];
         cospi = TransformMath.CosPi(cosBit);
         bf0 = step;
@@ -377,10 +462,10 @@ internal static class ForwardTransform
         bf1[1] = bf0[1];
         bf1[2] = bf0[2];
         bf1[3] = bf0[3];
-        bf1[4] = TransformMath.HalfBtf(cospi[56], bf0[4], cospi[8], bf0[7], cosBit);
-        bf1[5] = TransformMath.HalfBtf(cospi[24], bf0[5], cospi[40], bf0[6], cosBit);
-        bf1[6] = TransformMath.HalfBtf(cospi[24], bf0[6], -cospi[40], bf0[5], cosBit);
-        bf1[7] = TransformMath.HalfBtf(cospi[56], bf0[7], -cospi[8], bf0[4], cosBit);
+        bf1[4] = T.HalfBtf(cospi[56], bf0[4], cospi[8], bf0[7], cosBit);
+        bf1[5] = T.HalfBtf(cospi[24], bf0[5], cospi[40], bf0[6], cosBit);
+        bf1[6] = T.HalfBtf(cospi[24], bf0[6], -cospi[40], bf0[5], cosBit);
+        bf1[7] = T.HalfBtf(cospi[56], bf0[7], -cospi[8], bf0[4], cosBit);
         bf1[8] = bf0[8] + bf0[9];
         bf1[9] = -bf0[9] + bf0[8];
         bf1[10] = -bf0[10] + bf0[11];
@@ -400,14 +485,14 @@ internal static class ForwardTransform
         bf1[5] = bf0[5];
         bf1[6] = bf0[6];
         bf1[7] = bf0[7];
-        bf1[8] = TransformMath.HalfBtf(cospi[60], bf0[8], cospi[4], bf0[15], cosBit);
-        bf1[9] = TransformMath.HalfBtf(cospi[28], bf0[9], cospi[36], bf0[14], cosBit);
-        bf1[10] = TransformMath.HalfBtf(cospi[44], bf0[10], cospi[20], bf0[13], cosBit);
-        bf1[11] = TransformMath.HalfBtf(cospi[12], bf0[11], cospi[52], bf0[12], cosBit);
-        bf1[12] = TransformMath.HalfBtf(cospi[12], bf0[12], -cospi[52], bf0[11], cosBit);
-        bf1[13] = TransformMath.HalfBtf(cospi[44], bf0[13], -cospi[20], bf0[10], cosBit);
-        bf1[14] = TransformMath.HalfBtf(cospi[28], bf0[14], -cospi[36], bf0[9], cosBit);
-        bf1[15] = TransformMath.HalfBtf(cospi[60], bf0[15], -cospi[4], bf0[8], cosBit);
+        bf1[8] = T.HalfBtf(cospi[60], bf0[8], cospi[4], bf0[15], cosBit);
+        bf1[9] = T.HalfBtf(cospi[28], bf0[9], cospi[36], bf0[14], cosBit);
+        bf1[10] = T.HalfBtf(cospi[44], bf0[10], cospi[20], bf0[13], cosBit);
+        bf1[11] = T.HalfBtf(cospi[12], bf0[11], cospi[52], bf0[12], cosBit);
+        bf1[12] = T.HalfBtf(cospi[12], bf0[12], -cospi[52], bf0[11], cosBit);
+        bf1[13] = T.HalfBtf(cospi[44], bf0[13], -cospi[20], bf0[10], cosBit);
+        bf1[14] = T.HalfBtf(cospi[28], bf0[14], -cospi[36], bf0[9], cosBit);
+        bf1[15] = T.HalfBtf(cospi[60], bf0[15], -cospi[4], bf0[8], cosBit);
         bf0 = step;
         bf1 = output;
         bf1[0] = bf0[0];
@@ -429,12 +514,13 @@ internal static class ForwardTransform
     }
 
     // av1_fdct32.
-    private static void Dct32(ReadOnlySpan<int> input, Span<int> output, int cosBit)
+    private static void Dct32<T>(ReadOnlySpan<T> input, Span<T> output, int cosBit)
+        where T : unmanaged, ITransformLane<T>
     {
         ReadOnlySpan<int> cospi;
-        scoped Span<int> bf0,
+        scoped Span<T> bf0,
             bf1;
-        Span<int> step = stackalloc int[32];
+        Span<T> step = stackalloc T[32];
         bf1 = output;
         bf1[0] = input[0] + input[31];
         bf1[1] = input[1] + input[30];
@@ -491,14 +577,14 @@ internal static class ForwardTransform
         bf1[17] = bf0[17];
         bf1[18] = bf0[18];
         bf1[19] = bf0[19];
-        bf1[20] = TransformMath.HalfBtf(-cospi[32], bf0[20], cospi[32], bf0[27], cosBit);
-        bf1[21] = TransformMath.HalfBtf(-cospi[32], bf0[21], cospi[32], bf0[26], cosBit);
-        bf1[22] = TransformMath.HalfBtf(-cospi[32], bf0[22], cospi[32], bf0[25], cosBit);
-        bf1[23] = TransformMath.HalfBtf(-cospi[32], bf0[23], cospi[32], bf0[24], cosBit);
-        bf1[24] = TransformMath.HalfBtf(cospi[32], bf0[24], cospi[32], bf0[23], cosBit);
-        bf1[25] = TransformMath.HalfBtf(cospi[32], bf0[25], cospi[32], bf0[22], cosBit);
-        bf1[26] = TransformMath.HalfBtf(cospi[32], bf0[26], cospi[32], bf0[21], cosBit);
-        bf1[27] = TransformMath.HalfBtf(cospi[32], bf0[27], cospi[32], bf0[20], cosBit);
+        bf1[20] = T.HalfBtf(-cospi[32], bf0[20], cospi[32], bf0[27], cosBit);
+        bf1[21] = T.HalfBtf(-cospi[32], bf0[21], cospi[32], bf0[26], cosBit);
+        bf1[22] = T.HalfBtf(-cospi[32], bf0[22], cospi[32], bf0[25], cosBit);
+        bf1[23] = T.HalfBtf(-cospi[32], bf0[23], cospi[32], bf0[24], cosBit);
+        bf1[24] = T.HalfBtf(cospi[32], bf0[24], cospi[32], bf0[23], cosBit);
+        bf1[25] = T.HalfBtf(cospi[32], bf0[25], cospi[32], bf0[22], cosBit);
+        bf1[26] = T.HalfBtf(cospi[32], bf0[26], cospi[32], bf0[21], cosBit);
+        bf1[27] = T.HalfBtf(cospi[32], bf0[27], cospi[32], bf0[20], cosBit);
         bf1[28] = bf0[28];
         bf1[29] = bf0[29];
         bf1[30] = bf0[30];
@@ -516,10 +602,10 @@ internal static class ForwardTransform
         bf1[7] = -bf0[7] + bf0[0];
         bf1[8] = bf0[8];
         bf1[9] = bf0[9];
-        bf1[10] = TransformMath.HalfBtf(-cospi[32], bf0[10], cospi[32], bf0[13], cosBit);
-        bf1[11] = TransformMath.HalfBtf(-cospi[32], bf0[11], cospi[32], bf0[12], cosBit);
-        bf1[12] = TransformMath.HalfBtf(cospi[32], bf0[12], cospi[32], bf0[11], cosBit);
-        bf1[13] = TransformMath.HalfBtf(cospi[32], bf0[13], cospi[32], bf0[10], cosBit);
+        bf1[10] = T.HalfBtf(-cospi[32], bf0[10], cospi[32], bf0[13], cosBit);
+        bf1[11] = T.HalfBtf(-cospi[32], bf0[11], cospi[32], bf0[12], cosBit);
+        bf1[12] = T.HalfBtf(cospi[32], bf0[12], cospi[32], bf0[11], cosBit);
+        bf1[13] = T.HalfBtf(cospi[32], bf0[13], cospi[32], bf0[10], cosBit);
         bf1[14] = bf0[14];
         bf1[15] = bf0[15];
         bf1[16] = bf0[16] + bf0[23];
@@ -546,8 +632,8 @@ internal static class ForwardTransform
         bf1[2] = -bf0[2] + bf0[1];
         bf1[3] = -bf0[3] + bf0[0];
         bf1[4] = bf0[4];
-        bf1[5] = TransformMath.HalfBtf(-cospi[32], bf0[5], cospi[32], bf0[6], cosBit);
-        bf1[6] = TransformMath.HalfBtf(cospi[32], bf0[6], cospi[32], bf0[5], cosBit);
+        bf1[5] = T.HalfBtf(-cospi[32], bf0[5], cospi[32], bf0[6], cosBit);
+        bf1[6] = T.HalfBtf(cospi[32], bf0[6], cospi[32], bf0[5], cosBit);
         bf1[7] = bf0[7];
         bf1[8] = bf0[8] + bf0[11];
         bf1[9] = bf0[9] + bf0[10];
@@ -559,38 +645,38 @@ internal static class ForwardTransform
         bf1[15] = bf0[15] + bf0[12];
         bf1[16] = bf0[16];
         bf1[17] = bf0[17];
-        bf1[18] = TransformMath.HalfBtf(-cospi[16], bf0[18], cospi[48], bf0[29], cosBit);
-        bf1[19] = TransformMath.HalfBtf(-cospi[16], bf0[19], cospi[48], bf0[28], cosBit);
-        bf1[20] = TransformMath.HalfBtf(-cospi[48], bf0[20], -cospi[16], bf0[27], cosBit);
-        bf1[21] = TransformMath.HalfBtf(-cospi[48], bf0[21], -cospi[16], bf0[26], cosBit);
+        bf1[18] = T.HalfBtf(-cospi[16], bf0[18], cospi[48], bf0[29], cosBit);
+        bf1[19] = T.HalfBtf(-cospi[16], bf0[19], cospi[48], bf0[28], cosBit);
+        bf1[20] = T.HalfBtf(-cospi[48], bf0[20], -cospi[16], bf0[27], cosBit);
+        bf1[21] = T.HalfBtf(-cospi[48], bf0[21], -cospi[16], bf0[26], cosBit);
         bf1[22] = bf0[22];
         bf1[23] = bf0[23];
         bf1[24] = bf0[24];
         bf1[25] = bf0[25];
-        bf1[26] = TransformMath.HalfBtf(cospi[48], bf0[26], -cospi[16], bf0[21], cosBit);
-        bf1[27] = TransformMath.HalfBtf(cospi[48], bf0[27], -cospi[16], bf0[20], cosBit);
-        bf1[28] = TransformMath.HalfBtf(cospi[16], bf0[28], cospi[48], bf0[19], cosBit);
-        bf1[29] = TransformMath.HalfBtf(cospi[16], bf0[29], cospi[48], bf0[18], cosBit);
+        bf1[26] = T.HalfBtf(cospi[48], bf0[26], -cospi[16], bf0[21], cosBit);
+        bf1[27] = T.HalfBtf(cospi[48], bf0[27], -cospi[16], bf0[20], cosBit);
+        bf1[28] = T.HalfBtf(cospi[16], bf0[28], cospi[48], bf0[19], cosBit);
+        bf1[29] = T.HalfBtf(cospi[16], bf0[29], cospi[48], bf0[18], cosBit);
         bf1[30] = bf0[30];
         bf1[31] = bf0[31];
         cospi = TransformMath.CosPi(cosBit);
         bf0 = step;
         bf1 = output;
-        bf1[0] = TransformMath.HalfBtf(cospi[32], bf0[0], cospi[32], bf0[1], cosBit);
-        bf1[1] = TransformMath.HalfBtf(-cospi[32], bf0[1], cospi[32], bf0[0], cosBit);
-        bf1[2] = TransformMath.HalfBtf(cospi[48], bf0[2], cospi[16], bf0[3], cosBit);
-        bf1[3] = TransformMath.HalfBtf(cospi[48], bf0[3], -cospi[16], bf0[2], cosBit);
+        bf1[0] = T.HalfBtf(cospi[32], bf0[0], cospi[32], bf0[1], cosBit);
+        bf1[1] = T.HalfBtf(-cospi[32], bf0[1], cospi[32], bf0[0], cosBit);
+        bf1[2] = T.HalfBtf(cospi[48], bf0[2], cospi[16], bf0[3], cosBit);
+        bf1[3] = T.HalfBtf(cospi[48], bf0[3], -cospi[16], bf0[2], cosBit);
         bf1[4] = bf0[4] + bf0[5];
         bf1[5] = -bf0[5] + bf0[4];
         bf1[6] = -bf0[6] + bf0[7];
         bf1[7] = bf0[7] + bf0[6];
         bf1[8] = bf0[8];
-        bf1[9] = TransformMath.HalfBtf(-cospi[16], bf0[9], cospi[48], bf0[14], cosBit);
-        bf1[10] = TransformMath.HalfBtf(-cospi[48], bf0[10], -cospi[16], bf0[13], cosBit);
+        bf1[9] = T.HalfBtf(-cospi[16], bf0[9], cospi[48], bf0[14], cosBit);
+        bf1[10] = T.HalfBtf(-cospi[48], bf0[10], -cospi[16], bf0[13], cosBit);
         bf1[11] = bf0[11];
         bf1[12] = bf0[12];
-        bf1[13] = TransformMath.HalfBtf(cospi[48], bf0[13], -cospi[16], bf0[10], cosBit);
-        bf1[14] = TransformMath.HalfBtf(cospi[16], bf0[14], cospi[48], bf0[9], cosBit);
+        bf1[13] = T.HalfBtf(cospi[48], bf0[13], -cospi[16], bf0[10], cosBit);
+        bf1[14] = T.HalfBtf(cospi[16], bf0[14], cospi[48], bf0[9], cosBit);
         bf1[15] = bf0[15];
         bf1[16] = bf0[16] + bf0[19];
         bf1[17] = bf0[17] + bf0[18];
@@ -615,10 +701,10 @@ internal static class ForwardTransform
         bf1[1] = bf0[1];
         bf1[2] = bf0[2];
         bf1[3] = bf0[3];
-        bf1[4] = TransformMath.HalfBtf(cospi[56], bf0[4], cospi[8], bf0[7], cosBit);
-        bf1[5] = TransformMath.HalfBtf(cospi[24], bf0[5], cospi[40], bf0[6], cosBit);
-        bf1[6] = TransformMath.HalfBtf(cospi[24], bf0[6], -cospi[40], bf0[5], cosBit);
-        bf1[7] = TransformMath.HalfBtf(cospi[56], bf0[7], -cospi[8], bf0[4], cosBit);
+        bf1[4] = T.HalfBtf(cospi[56], bf0[4], cospi[8], bf0[7], cosBit);
+        bf1[5] = T.HalfBtf(cospi[24], bf0[5], cospi[40], bf0[6], cosBit);
+        bf1[6] = T.HalfBtf(cospi[24], bf0[6], -cospi[40], bf0[5], cosBit);
+        bf1[7] = T.HalfBtf(cospi[56], bf0[7], -cospi[8], bf0[4], cosBit);
         bf1[8] = bf0[8] + bf0[9];
         bf1[9] = -bf0[9] + bf0[8];
         bf1[10] = -bf0[10] + bf0[11];
@@ -628,20 +714,20 @@ internal static class ForwardTransform
         bf1[14] = -bf0[14] + bf0[15];
         bf1[15] = bf0[15] + bf0[14];
         bf1[16] = bf0[16];
-        bf1[17] = TransformMath.HalfBtf(-cospi[8], bf0[17], cospi[56], bf0[30], cosBit);
-        bf1[18] = TransformMath.HalfBtf(-cospi[56], bf0[18], -cospi[8], bf0[29], cosBit);
+        bf1[17] = T.HalfBtf(-cospi[8], bf0[17], cospi[56], bf0[30], cosBit);
+        bf1[18] = T.HalfBtf(-cospi[56], bf0[18], -cospi[8], bf0[29], cosBit);
         bf1[19] = bf0[19];
         bf1[20] = bf0[20];
-        bf1[21] = TransformMath.HalfBtf(-cospi[40], bf0[21], cospi[24], bf0[26], cosBit);
-        bf1[22] = TransformMath.HalfBtf(-cospi[24], bf0[22], -cospi[40], bf0[25], cosBit);
+        bf1[21] = T.HalfBtf(-cospi[40], bf0[21], cospi[24], bf0[26], cosBit);
+        bf1[22] = T.HalfBtf(-cospi[24], bf0[22], -cospi[40], bf0[25], cosBit);
         bf1[23] = bf0[23];
         bf1[24] = bf0[24];
-        bf1[25] = TransformMath.HalfBtf(cospi[24], bf0[25], -cospi[40], bf0[22], cosBit);
-        bf1[26] = TransformMath.HalfBtf(cospi[40], bf0[26], cospi[24], bf0[21], cosBit);
+        bf1[25] = T.HalfBtf(cospi[24], bf0[25], -cospi[40], bf0[22], cosBit);
+        bf1[26] = T.HalfBtf(cospi[40], bf0[26], cospi[24], bf0[21], cosBit);
         bf1[27] = bf0[27];
         bf1[28] = bf0[28];
-        bf1[29] = TransformMath.HalfBtf(cospi[56], bf0[29], -cospi[8], bf0[18], cosBit);
-        bf1[30] = TransformMath.HalfBtf(cospi[8], bf0[30], cospi[56], bf0[17], cosBit);
+        bf1[29] = T.HalfBtf(cospi[56], bf0[29], -cospi[8], bf0[18], cosBit);
+        bf1[30] = T.HalfBtf(cospi[8], bf0[30], cospi[56], bf0[17], cosBit);
         bf1[31] = bf0[31];
         cospi = TransformMath.CosPi(cosBit);
         bf0 = step;
@@ -654,14 +740,14 @@ internal static class ForwardTransform
         bf1[5] = bf0[5];
         bf1[6] = bf0[6];
         bf1[7] = bf0[7];
-        bf1[8] = TransformMath.HalfBtf(cospi[60], bf0[8], cospi[4], bf0[15], cosBit);
-        bf1[9] = TransformMath.HalfBtf(cospi[28], bf0[9], cospi[36], bf0[14], cosBit);
-        bf1[10] = TransformMath.HalfBtf(cospi[44], bf0[10], cospi[20], bf0[13], cosBit);
-        bf1[11] = TransformMath.HalfBtf(cospi[12], bf0[11], cospi[52], bf0[12], cosBit);
-        bf1[12] = TransformMath.HalfBtf(cospi[12], bf0[12], -cospi[52], bf0[11], cosBit);
-        bf1[13] = TransformMath.HalfBtf(cospi[44], bf0[13], -cospi[20], bf0[10], cosBit);
-        bf1[14] = TransformMath.HalfBtf(cospi[28], bf0[14], -cospi[36], bf0[9], cosBit);
-        bf1[15] = TransformMath.HalfBtf(cospi[60], bf0[15], -cospi[4], bf0[8], cosBit);
+        bf1[8] = T.HalfBtf(cospi[60], bf0[8], cospi[4], bf0[15], cosBit);
+        bf1[9] = T.HalfBtf(cospi[28], bf0[9], cospi[36], bf0[14], cosBit);
+        bf1[10] = T.HalfBtf(cospi[44], bf0[10], cospi[20], bf0[13], cosBit);
+        bf1[11] = T.HalfBtf(cospi[12], bf0[11], cospi[52], bf0[12], cosBit);
+        bf1[12] = T.HalfBtf(cospi[12], bf0[12], -cospi[52], bf0[11], cosBit);
+        bf1[13] = T.HalfBtf(cospi[44], bf0[13], -cospi[20], bf0[10], cosBit);
+        bf1[14] = T.HalfBtf(cospi[28], bf0[14], -cospi[36], bf0[9], cosBit);
+        bf1[15] = T.HalfBtf(cospi[60], bf0[15], -cospi[4], bf0[8], cosBit);
         bf1[16] = bf0[16] + bf0[17];
         bf1[17] = -bf0[17] + bf0[16];
         bf1[18] = -bf0[18] + bf0[19];
@@ -697,22 +783,22 @@ internal static class ForwardTransform
         bf1[13] = bf0[13];
         bf1[14] = bf0[14];
         bf1[15] = bf0[15];
-        bf1[16] = TransformMath.HalfBtf(cospi[62], bf0[16], cospi[2], bf0[31], cosBit);
-        bf1[17] = TransformMath.HalfBtf(cospi[30], bf0[17], cospi[34], bf0[30], cosBit);
-        bf1[18] = TransformMath.HalfBtf(cospi[46], bf0[18], cospi[18], bf0[29], cosBit);
-        bf1[19] = TransformMath.HalfBtf(cospi[14], bf0[19], cospi[50], bf0[28], cosBit);
-        bf1[20] = TransformMath.HalfBtf(cospi[54], bf0[20], cospi[10], bf0[27], cosBit);
-        bf1[21] = TransformMath.HalfBtf(cospi[22], bf0[21], cospi[42], bf0[26], cosBit);
-        bf1[22] = TransformMath.HalfBtf(cospi[38], bf0[22], cospi[26], bf0[25], cosBit);
-        bf1[23] = TransformMath.HalfBtf(cospi[6], bf0[23], cospi[58], bf0[24], cosBit);
-        bf1[24] = TransformMath.HalfBtf(cospi[6], bf0[24], -cospi[58], bf0[23], cosBit);
-        bf1[25] = TransformMath.HalfBtf(cospi[38], bf0[25], -cospi[26], bf0[22], cosBit);
-        bf1[26] = TransformMath.HalfBtf(cospi[22], bf0[26], -cospi[42], bf0[21], cosBit);
-        bf1[27] = TransformMath.HalfBtf(cospi[54], bf0[27], -cospi[10], bf0[20], cosBit);
-        bf1[28] = TransformMath.HalfBtf(cospi[14], bf0[28], -cospi[50], bf0[19], cosBit);
-        bf1[29] = TransformMath.HalfBtf(cospi[46], bf0[29], -cospi[18], bf0[18], cosBit);
-        bf1[30] = TransformMath.HalfBtf(cospi[30], bf0[30], -cospi[34], bf0[17], cosBit);
-        bf1[31] = TransformMath.HalfBtf(cospi[62], bf0[31], -cospi[2], bf0[16], cosBit);
+        bf1[16] = T.HalfBtf(cospi[62], bf0[16], cospi[2], bf0[31], cosBit);
+        bf1[17] = T.HalfBtf(cospi[30], bf0[17], cospi[34], bf0[30], cosBit);
+        bf1[18] = T.HalfBtf(cospi[46], bf0[18], cospi[18], bf0[29], cosBit);
+        bf1[19] = T.HalfBtf(cospi[14], bf0[19], cospi[50], bf0[28], cosBit);
+        bf1[20] = T.HalfBtf(cospi[54], bf0[20], cospi[10], bf0[27], cosBit);
+        bf1[21] = T.HalfBtf(cospi[22], bf0[21], cospi[42], bf0[26], cosBit);
+        bf1[22] = T.HalfBtf(cospi[38], bf0[22], cospi[26], bf0[25], cosBit);
+        bf1[23] = T.HalfBtf(cospi[6], bf0[23], cospi[58], bf0[24], cosBit);
+        bf1[24] = T.HalfBtf(cospi[6], bf0[24], -cospi[58], bf0[23], cosBit);
+        bf1[25] = T.HalfBtf(cospi[38], bf0[25], -cospi[26], bf0[22], cosBit);
+        bf1[26] = T.HalfBtf(cospi[22], bf0[26], -cospi[42], bf0[21], cosBit);
+        bf1[27] = T.HalfBtf(cospi[54], bf0[27], -cospi[10], bf0[20], cosBit);
+        bf1[28] = T.HalfBtf(cospi[14], bf0[28], -cospi[50], bf0[19], cosBit);
+        bf1[29] = T.HalfBtf(cospi[46], bf0[29], -cospi[18], bf0[18], cosBit);
+        bf1[30] = T.HalfBtf(cospi[30], bf0[30], -cospi[34], bf0[17], cosBit);
+        bf1[31] = T.HalfBtf(cospi[62], bf0[31], -cospi[2], bf0[16], cosBit);
         bf0 = step;
         bf1 = output;
         bf1[0] = bf0[0];
@@ -750,64 +836,49 @@ internal static class ForwardTransform
     }
 
     // av1_fadst4.
-    private static void Adst4(ReadOnlySpan<int> input, Span<int> output, int cosBit)
+    private static void Adst4<T>(ReadOnlySpan<T> input, Span<T> output, int cosBit)
+        where T : unmanaged, ITransformLane<T>
     {
         int bit = cosBit;
         ReadOnlySpan<int> sinpi = TransformMath.SinPi(bit);
-        int x0,
-            x1,
-            x2,
-            x3;
-        int s0,
-            s1,
-            s2,
-            s3,
-            s4,
-            s5,
-            s6,
-            s7;
-        x0 = input[0];
-        x1 = input[1];
-        x2 = input[2];
-        x3 = input[3];
-        if ((x0 | x1 | x2 | x3) == 0)
-        {
-            output[0] = output[1] = output[2] = output[3] = 0;
-            return;
-        }
-        s0 = (sinpi[1] * x0);
-        s1 = (sinpi[4] * x0);
-        s2 = (sinpi[2] * x1);
-        s3 = (sinpi[1] * x1);
-        s4 = (sinpi[3] * x2);
-        s5 = (sinpi[4] * x3);
-        s6 = (sinpi[2] * x3);
-        s7 = (x0 + x1);
-        s7 = (s7 - x3);
-        x0 = (s0 + s2);
-        x1 = (sinpi[3] * s7);
-        x2 = (s1 - s3);
-        x3 = (s4);
-        x0 = (x0 + s5);
-        x2 = (x2 + s6);
-        s0 = (x0 + x3);
-        s1 = (x1);
-        s2 = (x2 - x3);
-        s3 = (x2 - x0);
-        s3 = (s3 + x3);
-        output[0] = TransformMath.RoundShift(s0, bit);
-        output[1] = TransformMath.RoundShift(s1, bit);
-        output[2] = TransformMath.RoundShift(s2, bit);
-        output[3] = TransformMath.RoundShift(s3, bit);
+        T x0 = input[0];
+        T x1 = input[1];
+        T x2 = input[2];
+        T x3 = input[3];
+        T s0 = sinpi[1] * x0;
+        T s1 = sinpi[4] * x0;
+        T s2 = sinpi[2] * x1;
+        T s3 = sinpi[1] * x1;
+        T s4 = sinpi[3] * x2;
+        T s5 = sinpi[4] * x3;
+        T s6 = sinpi[2] * x3;
+        T s7 = x0 + x1;
+        s7 = s7 - x3;
+        x0 = s0 + s2;
+        x1 = sinpi[3] * s7;
+        x2 = s1 - s3;
+        x3 = s4;
+        x0 = x0 + s5;
+        x2 = x2 + s6;
+        s0 = x0 + x3;
+        s1 = x1;
+        s2 = x2 - x3;
+        s3 = x2 - x0;
+        s3 = s3 + x3;
+        output[0] = T.RoundShift(s0, bit);
+        output[1] = T.RoundShift(s1, bit);
+        output[2] = T.RoundShift(s2, bit);
+        output[3] = T.RoundShift(s3, bit);
     }
 
     // av1_fadst8.
-    private static void Adst8(ReadOnlySpan<int> input, Span<int> output, int cosBit)
+    private static void Adst8<T>(ReadOnlySpan<T> input, Span<T> output, int cosBit)
+        where T : unmanaged, ITransformLane<T>
     {
         ReadOnlySpan<int> cospi;
-        scoped Span<int> bf0,
+        scoped Span<T> bf0,
             bf1;
-        Span<int> step = stackalloc int[8];
+        Span<T> step = stackalloc T[8];
         bf1 = output;
         bf1[0] = input[0];
         bf1[1] = -input[7];
@@ -822,12 +893,12 @@ internal static class ForwardTransform
         bf1 = step;
         bf1[0] = bf0[0];
         bf1[1] = bf0[1];
-        bf1[2] = TransformMath.HalfBtf(cospi[32], bf0[2], cospi[32], bf0[3], cosBit);
-        bf1[3] = TransformMath.HalfBtf(cospi[32], bf0[2], -cospi[32], bf0[3], cosBit);
+        bf1[2] = T.HalfBtf(cospi[32], bf0[2], cospi[32], bf0[3], cosBit);
+        bf1[3] = T.HalfBtf(cospi[32], bf0[2], -cospi[32], bf0[3], cosBit);
         bf1[4] = bf0[4];
         bf1[5] = bf0[5];
-        bf1[6] = TransformMath.HalfBtf(cospi[32], bf0[6], cospi[32], bf0[7], cosBit);
-        bf1[7] = TransformMath.HalfBtf(cospi[32], bf0[6], -cospi[32], bf0[7], cosBit);
+        bf1[6] = T.HalfBtf(cospi[32], bf0[6], cospi[32], bf0[7], cosBit);
+        bf1[7] = T.HalfBtf(cospi[32], bf0[6], -cospi[32], bf0[7], cosBit);
         bf0 = step;
         bf1 = output;
         bf1[0] = bf0[0] + bf0[2];
@@ -845,10 +916,10 @@ internal static class ForwardTransform
         bf1[1] = bf0[1];
         bf1[2] = bf0[2];
         bf1[3] = bf0[3];
-        bf1[4] = TransformMath.HalfBtf(cospi[16], bf0[4], cospi[48], bf0[5], cosBit);
-        bf1[5] = TransformMath.HalfBtf(cospi[48], bf0[4], -cospi[16], bf0[5], cosBit);
-        bf1[6] = TransformMath.HalfBtf(-cospi[48], bf0[6], cospi[16], bf0[7], cosBit);
-        bf1[7] = TransformMath.HalfBtf(cospi[16], bf0[6], cospi[48], bf0[7], cosBit);
+        bf1[4] = T.HalfBtf(cospi[16], bf0[4], cospi[48], bf0[5], cosBit);
+        bf1[5] = T.HalfBtf(cospi[48], bf0[4], -cospi[16], bf0[5], cosBit);
+        bf1[6] = T.HalfBtf(-cospi[48], bf0[6], cospi[16], bf0[7], cosBit);
+        bf1[7] = T.HalfBtf(cospi[16], bf0[6], cospi[48], bf0[7], cosBit);
         bf0 = step;
         bf1 = output;
         bf1[0] = bf0[0] + bf0[4];
@@ -862,14 +933,14 @@ internal static class ForwardTransform
         cospi = TransformMath.CosPi(cosBit);
         bf0 = output;
         bf1 = step;
-        bf1[0] = TransformMath.HalfBtf(cospi[4], bf0[0], cospi[60], bf0[1], cosBit);
-        bf1[1] = TransformMath.HalfBtf(cospi[60], bf0[0], -cospi[4], bf0[1], cosBit);
-        bf1[2] = TransformMath.HalfBtf(cospi[20], bf0[2], cospi[44], bf0[3], cosBit);
-        bf1[3] = TransformMath.HalfBtf(cospi[44], bf0[2], -cospi[20], bf0[3], cosBit);
-        bf1[4] = TransformMath.HalfBtf(cospi[36], bf0[4], cospi[28], bf0[5], cosBit);
-        bf1[5] = TransformMath.HalfBtf(cospi[28], bf0[4], -cospi[36], bf0[5], cosBit);
-        bf1[6] = TransformMath.HalfBtf(cospi[52], bf0[6], cospi[12], bf0[7], cosBit);
-        bf1[7] = TransformMath.HalfBtf(cospi[12], bf0[6], -cospi[52], bf0[7], cosBit);
+        bf1[0] = T.HalfBtf(cospi[4], bf0[0], cospi[60], bf0[1], cosBit);
+        bf1[1] = T.HalfBtf(cospi[60], bf0[0], -cospi[4], bf0[1], cosBit);
+        bf1[2] = T.HalfBtf(cospi[20], bf0[2], cospi[44], bf0[3], cosBit);
+        bf1[3] = T.HalfBtf(cospi[44], bf0[2], -cospi[20], bf0[3], cosBit);
+        bf1[4] = T.HalfBtf(cospi[36], bf0[4], cospi[28], bf0[5], cosBit);
+        bf1[5] = T.HalfBtf(cospi[28], bf0[4], -cospi[36], bf0[5], cosBit);
+        bf1[6] = T.HalfBtf(cospi[52], bf0[6], cospi[12], bf0[7], cosBit);
+        bf1[7] = T.HalfBtf(cospi[12], bf0[6], -cospi[52], bf0[7], cosBit);
         bf0 = step;
         bf1 = output;
         bf1[0] = bf0[1];
@@ -883,12 +954,13 @@ internal static class ForwardTransform
     }
 
     // av1_fadst16.
-    private static void Adst16(ReadOnlySpan<int> input, Span<int> output, int cosBit)
+    private static void Adst16<T>(ReadOnlySpan<T> input, Span<T> output, int cosBit)
+        where T : unmanaged, ITransformLane<T>
     {
         ReadOnlySpan<int> cospi;
-        scoped Span<int> bf0,
+        scoped Span<T> bf0,
             bf1;
-        Span<int> step = stackalloc int[16];
+        Span<T> step = stackalloc T[16];
         bf1 = output;
         bf1[0] = input[0];
         bf1[1] = -input[15];
@@ -911,20 +983,20 @@ internal static class ForwardTransform
         bf1 = step;
         bf1[0] = bf0[0];
         bf1[1] = bf0[1];
-        bf1[2] = TransformMath.HalfBtf(cospi[32], bf0[2], cospi[32], bf0[3], cosBit);
-        bf1[3] = TransformMath.HalfBtf(cospi[32], bf0[2], -cospi[32], bf0[3], cosBit);
+        bf1[2] = T.HalfBtf(cospi[32], bf0[2], cospi[32], bf0[3], cosBit);
+        bf1[3] = T.HalfBtf(cospi[32], bf0[2], -cospi[32], bf0[3], cosBit);
         bf1[4] = bf0[4];
         bf1[5] = bf0[5];
-        bf1[6] = TransformMath.HalfBtf(cospi[32], bf0[6], cospi[32], bf0[7], cosBit);
-        bf1[7] = TransformMath.HalfBtf(cospi[32], bf0[6], -cospi[32], bf0[7], cosBit);
+        bf1[6] = T.HalfBtf(cospi[32], bf0[6], cospi[32], bf0[7], cosBit);
+        bf1[7] = T.HalfBtf(cospi[32], bf0[6], -cospi[32], bf0[7], cosBit);
         bf1[8] = bf0[8];
         bf1[9] = bf0[9];
-        bf1[10] = TransformMath.HalfBtf(cospi[32], bf0[10], cospi[32], bf0[11], cosBit);
-        bf1[11] = TransformMath.HalfBtf(cospi[32], bf0[10], -cospi[32], bf0[11], cosBit);
+        bf1[10] = T.HalfBtf(cospi[32], bf0[10], cospi[32], bf0[11], cosBit);
+        bf1[11] = T.HalfBtf(cospi[32], bf0[10], -cospi[32], bf0[11], cosBit);
         bf1[12] = bf0[12];
         bf1[13] = bf0[13];
-        bf1[14] = TransformMath.HalfBtf(cospi[32], bf0[14], cospi[32], bf0[15], cosBit);
-        bf1[15] = TransformMath.HalfBtf(cospi[32], bf0[14], -cospi[32], bf0[15], cosBit);
+        bf1[14] = T.HalfBtf(cospi[32], bf0[14], cospi[32], bf0[15], cosBit);
+        bf1[15] = T.HalfBtf(cospi[32], bf0[14], -cospi[32], bf0[15], cosBit);
         bf0 = step;
         bf1 = output;
         bf1[0] = bf0[0] + bf0[2];
@@ -950,18 +1022,18 @@ internal static class ForwardTransform
         bf1[1] = bf0[1];
         bf1[2] = bf0[2];
         bf1[3] = bf0[3];
-        bf1[4] = TransformMath.HalfBtf(cospi[16], bf0[4], cospi[48], bf0[5], cosBit);
-        bf1[5] = TransformMath.HalfBtf(cospi[48], bf0[4], -cospi[16], bf0[5], cosBit);
-        bf1[6] = TransformMath.HalfBtf(-cospi[48], bf0[6], cospi[16], bf0[7], cosBit);
-        bf1[7] = TransformMath.HalfBtf(cospi[16], bf0[6], cospi[48], bf0[7], cosBit);
+        bf1[4] = T.HalfBtf(cospi[16], bf0[4], cospi[48], bf0[5], cosBit);
+        bf1[5] = T.HalfBtf(cospi[48], bf0[4], -cospi[16], bf0[5], cosBit);
+        bf1[6] = T.HalfBtf(-cospi[48], bf0[6], cospi[16], bf0[7], cosBit);
+        bf1[7] = T.HalfBtf(cospi[16], bf0[6], cospi[48], bf0[7], cosBit);
         bf1[8] = bf0[8];
         bf1[9] = bf0[9];
         bf1[10] = bf0[10];
         bf1[11] = bf0[11];
-        bf1[12] = TransformMath.HalfBtf(cospi[16], bf0[12], cospi[48], bf0[13], cosBit);
-        bf1[13] = TransformMath.HalfBtf(cospi[48], bf0[12], -cospi[16], bf0[13], cosBit);
-        bf1[14] = TransformMath.HalfBtf(-cospi[48], bf0[14], cospi[16], bf0[15], cosBit);
-        bf1[15] = TransformMath.HalfBtf(cospi[16], bf0[14], cospi[48], bf0[15], cosBit);
+        bf1[12] = T.HalfBtf(cospi[16], bf0[12], cospi[48], bf0[13], cosBit);
+        bf1[13] = T.HalfBtf(cospi[48], bf0[12], -cospi[16], bf0[13], cosBit);
+        bf1[14] = T.HalfBtf(-cospi[48], bf0[14], cospi[16], bf0[15], cosBit);
+        bf1[15] = T.HalfBtf(cospi[16], bf0[14], cospi[48], bf0[15], cosBit);
         bf0 = step;
         bf1 = output;
         bf1[0] = bf0[0] + bf0[4];
@@ -991,14 +1063,14 @@ internal static class ForwardTransform
         bf1[5] = bf0[5];
         bf1[6] = bf0[6];
         bf1[7] = bf0[7];
-        bf1[8] = TransformMath.HalfBtf(cospi[8], bf0[8], cospi[56], bf0[9], cosBit);
-        bf1[9] = TransformMath.HalfBtf(cospi[56], bf0[8], -cospi[8], bf0[9], cosBit);
-        bf1[10] = TransformMath.HalfBtf(cospi[40], bf0[10], cospi[24], bf0[11], cosBit);
-        bf1[11] = TransformMath.HalfBtf(cospi[24], bf0[10], -cospi[40], bf0[11], cosBit);
-        bf1[12] = TransformMath.HalfBtf(-cospi[56], bf0[12], cospi[8], bf0[13], cosBit);
-        bf1[13] = TransformMath.HalfBtf(cospi[8], bf0[12], cospi[56], bf0[13], cosBit);
-        bf1[14] = TransformMath.HalfBtf(-cospi[24], bf0[14], cospi[40], bf0[15], cosBit);
-        bf1[15] = TransformMath.HalfBtf(cospi[40], bf0[14], cospi[24], bf0[15], cosBit);
+        bf1[8] = T.HalfBtf(cospi[8], bf0[8], cospi[56], bf0[9], cosBit);
+        bf1[9] = T.HalfBtf(cospi[56], bf0[8], -cospi[8], bf0[9], cosBit);
+        bf1[10] = T.HalfBtf(cospi[40], bf0[10], cospi[24], bf0[11], cosBit);
+        bf1[11] = T.HalfBtf(cospi[24], bf0[10], -cospi[40], bf0[11], cosBit);
+        bf1[12] = T.HalfBtf(-cospi[56], bf0[12], cospi[8], bf0[13], cosBit);
+        bf1[13] = T.HalfBtf(cospi[8], bf0[12], cospi[56], bf0[13], cosBit);
+        bf1[14] = T.HalfBtf(-cospi[24], bf0[14], cospi[40], bf0[15], cosBit);
+        bf1[15] = T.HalfBtf(cospi[40], bf0[14], cospi[24], bf0[15], cosBit);
         bf0 = step;
         bf1 = output;
         bf1[0] = bf0[0] + bf0[8];
@@ -1020,22 +1092,22 @@ internal static class ForwardTransform
         cospi = TransformMath.CosPi(cosBit);
         bf0 = output;
         bf1 = step;
-        bf1[0] = TransformMath.HalfBtf(cospi[2], bf0[0], cospi[62], bf0[1], cosBit);
-        bf1[1] = TransformMath.HalfBtf(cospi[62], bf0[0], -cospi[2], bf0[1], cosBit);
-        bf1[2] = TransformMath.HalfBtf(cospi[10], bf0[2], cospi[54], bf0[3], cosBit);
-        bf1[3] = TransformMath.HalfBtf(cospi[54], bf0[2], -cospi[10], bf0[3], cosBit);
-        bf1[4] = TransformMath.HalfBtf(cospi[18], bf0[4], cospi[46], bf0[5], cosBit);
-        bf1[5] = TransformMath.HalfBtf(cospi[46], bf0[4], -cospi[18], bf0[5], cosBit);
-        bf1[6] = TransformMath.HalfBtf(cospi[26], bf0[6], cospi[38], bf0[7], cosBit);
-        bf1[7] = TransformMath.HalfBtf(cospi[38], bf0[6], -cospi[26], bf0[7], cosBit);
-        bf1[8] = TransformMath.HalfBtf(cospi[34], bf0[8], cospi[30], bf0[9], cosBit);
-        bf1[9] = TransformMath.HalfBtf(cospi[30], bf0[8], -cospi[34], bf0[9], cosBit);
-        bf1[10] = TransformMath.HalfBtf(cospi[42], bf0[10], cospi[22], bf0[11], cosBit);
-        bf1[11] = TransformMath.HalfBtf(cospi[22], bf0[10], -cospi[42], bf0[11], cosBit);
-        bf1[12] = TransformMath.HalfBtf(cospi[50], bf0[12], cospi[14], bf0[13], cosBit);
-        bf1[13] = TransformMath.HalfBtf(cospi[14], bf0[12], -cospi[50], bf0[13], cosBit);
-        bf1[14] = TransformMath.HalfBtf(cospi[58], bf0[14], cospi[6], bf0[15], cosBit);
-        bf1[15] = TransformMath.HalfBtf(cospi[6], bf0[14], -cospi[58], bf0[15], cosBit);
+        bf1[0] = T.HalfBtf(cospi[2], bf0[0], cospi[62], bf0[1], cosBit);
+        bf1[1] = T.HalfBtf(cospi[62], bf0[0], -cospi[2], bf0[1], cosBit);
+        bf1[2] = T.HalfBtf(cospi[10], bf0[2], cospi[54], bf0[3], cosBit);
+        bf1[3] = T.HalfBtf(cospi[54], bf0[2], -cospi[10], bf0[3], cosBit);
+        bf1[4] = T.HalfBtf(cospi[18], bf0[4], cospi[46], bf0[5], cosBit);
+        bf1[5] = T.HalfBtf(cospi[46], bf0[4], -cospi[18], bf0[5], cosBit);
+        bf1[6] = T.HalfBtf(cospi[26], bf0[6], cospi[38], bf0[7], cosBit);
+        bf1[7] = T.HalfBtf(cospi[38], bf0[6], -cospi[26], bf0[7], cosBit);
+        bf1[8] = T.HalfBtf(cospi[34], bf0[8], cospi[30], bf0[9], cosBit);
+        bf1[9] = T.HalfBtf(cospi[30], bf0[8], -cospi[34], bf0[9], cosBit);
+        bf1[10] = T.HalfBtf(cospi[42], bf0[10], cospi[22], bf0[11], cosBit);
+        bf1[11] = T.HalfBtf(cospi[22], bf0[10], -cospi[42], bf0[11], cosBit);
+        bf1[12] = T.HalfBtf(cospi[50], bf0[12], cospi[14], bf0[13], cosBit);
+        bf1[13] = T.HalfBtf(cospi[14], bf0[12], -cospi[50], bf0[13], cosBit);
+        bf1[14] = T.HalfBtf(cospi[58], bf0[14], cospi[6], bf0[15], cosBit);
+        bf1[15] = T.HalfBtf(cospi[6], bf0[14], -cospi[58], bf0[15], cosBit);
         bf0 = step;
         bf1 = output;
         bf1[0] = bf0[1];
@@ -1057,40 +1129,45 @@ internal static class ForwardTransform
     }
 
     // av1_fidentity4_c.
-    private static void Identity4(ReadOnlySpan<int> input, Span<int> output)
+    private static void Identity4<T>(ReadOnlySpan<T> input, Span<T> output)
+        where T : unmanaged, ITransformLane<T>
     {
         for (int i = 0; i < 4; ++i)
-            output[i] = TransformMath.RoundShift((long)input[i] * TransformMath.NewSqrt2, TransformMath.NewSqrt2Bits);
+            output[i] = T.MulRoundShift(input[i], TransformMath.NewSqrt2, TransformMath.NewSqrt2Bits);
     }
 
     // av1_fidentity8_c.
-    private static void Identity8(ReadOnlySpan<int> input, Span<int> output)
+    private static void Identity8<T>(ReadOnlySpan<T> input, Span<T> output)
+        where T : unmanaged, ITransformLane<T>
     {
         for (int i = 0; i < 8; ++i)
             output[i] = input[i] * 2;
     }
 
     // av1_fidentity16_c.
-    private static void Identity16(ReadOnlySpan<int> input, Span<int> output)
+    private static void Identity16<T>(ReadOnlySpan<T> input, Span<T> output)
+        where T : unmanaged, ITransformLane<T>
     {
         for (int i = 0; i < 16; ++i)
-            output[i] = TransformMath.RoundShift((long)input[i] * 2 * TransformMath.NewSqrt2, TransformMath.NewSqrt2Bits);
+            output[i] = T.MulRoundShift(input[i], 2L * TransformMath.NewSqrt2, TransformMath.NewSqrt2Bits);
     }
 
     // av1_fidentity32_c.
-    private static void Identity32(ReadOnlySpan<int> input, Span<int> output)
+    private static void Identity32<T>(ReadOnlySpan<T> input, Span<T> output)
+        where T : unmanaged, ITransformLane<T>
     {
         for (int i = 0; i < 32; ++i)
             output[i] = input[i] * 4;
     }
 
     // av1_fdct64.
-    private static void Dct64(ReadOnlySpan<int> input, Span<int> output, int cosBit)
+    private static void Dct64<T>(ReadOnlySpan<T> input, Span<T> output, int cosBit)
+        where T : unmanaged, ITransformLane<T>
     {
         ReadOnlySpan<int> cospi;
-        scoped Span<int> bf0,
+        scoped Span<T> bf0,
             bf1;
-        Span<int> step = stackalloc int[64];
+        Span<T> step = stackalloc T[64];
         bf1 = output;
         bf1[0] = input[0] + input[63];
         bf1[1] = input[1] + input[62];
@@ -1199,22 +1276,22 @@ internal static class ForwardTransform
         bf1[37] = bf0[37];
         bf1[38] = bf0[38];
         bf1[39] = bf0[39];
-        bf1[40] = TransformMath.HalfBtf(-cospi[32], bf0[40], cospi[32], bf0[55], cosBit);
-        bf1[41] = TransformMath.HalfBtf(-cospi[32], bf0[41], cospi[32], bf0[54], cosBit);
-        bf1[42] = TransformMath.HalfBtf(-cospi[32], bf0[42], cospi[32], bf0[53], cosBit);
-        bf1[43] = TransformMath.HalfBtf(-cospi[32], bf0[43], cospi[32], bf0[52], cosBit);
-        bf1[44] = TransformMath.HalfBtf(-cospi[32], bf0[44], cospi[32], bf0[51], cosBit);
-        bf1[45] = TransformMath.HalfBtf(-cospi[32], bf0[45], cospi[32], bf0[50], cosBit);
-        bf1[46] = TransformMath.HalfBtf(-cospi[32], bf0[46], cospi[32], bf0[49], cosBit);
-        bf1[47] = TransformMath.HalfBtf(-cospi[32], bf0[47], cospi[32], bf0[48], cosBit);
-        bf1[48] = TransformMath.HalfBtf(cospi[32], bf0[48], cospi[32], bf0[47], cosBit);
-        bf1[49] = TransformMath.HalfBtf(cospi[32], bf0[49], cospi[32], bf0[46], cosBit);
-        bf1[50] = TransformMath.HalfBtf(cospi[32], bf0[50], cospi[32], bf0[45], cosBit);
-        bf1[51] = TransformMath.HalfBtf(cospi[32], bf0[51], cospi[32], bf0[44], cosBit);
-        bf1[52] = TransformMath.HalfBtf(cospi[32], bf0[52], cospi[32], bf0[43], cosBit);
-        bf1[53] = TransformMath.HalfBtf(cospi[32], bf0[53], cospi[32], bf0[42], cosBit);
-        bf1[54] = TransformMath.HalfBtf(cospi[32], bf0[54], cospi[32], bf0[41], cosBit);
-        bf1[55] = TransformMath.HalfBtf(cospi[32], bf0[55], cospi[32], bf0[40], cosBit);
+        bf1[40] = T.HalfBtf(-cospi[32], bf0[40], cospi[32], bf0[55], cosBit);
+        bf1[41] = T.HalfBtf(-cospi[32], bf0[41], cospi[32], bf0[54], cosBit);
+        bf1[42] = T.HalfBtf(-cospi[32], bf0[42], cospi[32], bf0[53], cosBit);
+        bf1[43] = T.HalfBtf(-cospi[32], bf0[43], cospi[32], bf0[52], cosBit);
+        bf1[44] = T.HalfBtf(-cospi[32], bf0[44], cospi[32], bf0[51], cosBit);
+        bf1[45] = T.HalfBtf(-cospi[32], bf0[45], cospi[32], bf0[50], cosBit);
+        bf1[46] = T.HalfBtf(-cospi[32], bf0[46], cospi[32], bf0[49], cosBit);
+        bf1[47] = T.HalfBtf(-cospi[32], bf0[47], cospi[32], bf0[48], cosBit);
+        bf1[48] = T.HalfBtf(cospi[32], bf0[48], cospi[32], bf0[47], cosBit);
+        bf1[49] = T.HalfBtf(cospi[32], bf0[49], cospi[32], bf0[46], cosBit);
+        bf1[50] = T.HalfBtf(cospi[32], bf0[50], cospi[32], bf0[45], cosBit);
+        bf1[51] = T.HalfBtf(cospi[32], bf0[51], cospi[32], bf0[44], cosBit);
+        bf1[52] = T.HalfBtf(cospi[32], bf0[52], cospi[32], bf0[43], cosBit);
+        bf1[53] = T.HalfBtf(cospi[32], bf0[53], cospi[32], bf0[42], cosBit);
+        bf1[54] = T.HalfBtf(cospi[32], bf0[54], cospi[32], bf0[41], cosBit);
+        bf1[55] = T.HalfBtf(cospi[32], bf0[55], cospi[32], bf0[40], cosBit);
         bf1[56] = bf0[56];
         bf1[57] = bf0[57];
         bf1[58] = bf0[58];
@@ -1246,14 +1323,14 @@ internal static class ForwardTransform
         bf1[17] = bf0[17];
         bf1[18] = bf0[18];
         bf1[19] = bf0[19];
-        bf1[20] = TransformMath.HalfBtf(-cospi[32], bf0[20], cospi[32], bf0[27], cosBit);
-        bf1[21] = TransformMath.HalfBtf(-cospi[32], bf0[21], cospi[32], bf0[26], cosBit);
-        bf1[22] = TransformMath.HalfBtf(-cospi[32], bf0[22], cospi[32], bf0[25], cosBit);
-        bf1[23] = TransformMath.HalfBtf(-cospi[32], bf0[23], cospi[32], bf0[24], cosBit);
-        bf1[24] = TransformMath.HalfBtf(cospi[32], bf0[24], cospi[32], bf0[23], cosBit);
-        bf1[25] = TransformMath.HalfBtf(cospi[32], bf0[25], cospi[32], bf0[22], cosBit);
-        bf1[26] = TransformMath.HalfBtf(cospi[32], bf0[26], cospi[32], bf0[21], cosBit);
-        bf1[27] = TransformMath.HalfBtf(cospi[32], bf0[27], cospi[32], bf0[20], cosBit);
+        bf1[20] = T.HalfBtf(-cospi[32], bf0[20], cospi[32], bf0[27], cosBit);
+        bf1[21] = T.HalfBtf(-cospi[32], bf0[21], cospi[32], bf0[26], cosBit);
+        bf1[22] = T.HalfBtf(-cospi[32], bf0[22], cospi[32], bf0[25], cosBit);
+        bf1[23] = T.HalfBtf(-cospi[32], bf0[23], cospi[32], bf0[24], cosBit);
+        bf1[24] = T.HalfBtf(cospi[32], bf0[24], cospi[32], bf0[23], cosBit);
+        bf1[25] = T.HalfBtf(cospi[32], bf0[25], cospi[32], bf0[22], cosBit);
+        bf1[26] = T.HalfBtf(cospi[32], bf0[26], cospi[32], bf0[21], cosBit);
+        bf1[27] = T.HalfBtf(cospi[32], bf0[27], cospi[32], bf0[20], cosBit);
         bf1[28] = bf0[28];
         bf1[29] = bf0[29];
         bf1[30] = bf0[30];
@@ -1303,10 +1380,10 @@ internal static class ForwardTransform
         bf1[7] = -bf0[7] + bf0[0];
         bf1[8] = bf0[8];
         bf1[9] = bf0[9];
-        bf1[10] = TransformMath.HalfBtf(-cospi[32], bf0[10], cospi[32], bf0[13], cosBit);
-        bf1[11] = TransformMath.HalfBtf(-cospi[32], bf0[11], cospi[32], bf0[12], cosBit);
-        bf1[12] = TransformMath.HalfBtf(cospi[32], bf0[12], cospi[32], bf0[11], cosBit);
-        bf1[13] = TransformMath.HalfBtf(cospi[32], bf0[13], cospi[32], bf0[10], cosBit);
+        bf1[10] = T.HalfBtf(-cospi[32], bf0[10], cospi[32], bf0[13], cosBit);
+        bf1[11] = T.HalfBtf(-cospi[32], bf0[11], cospi[32], bf0[12], cosBit);
+        bf1[12] = T.HalfBtf(cospi[32], bf0[12], cospi[32], bf0[11], cosBit);
+        bf1[13] = T.HalfBtf(cospi[32], bf0[13], cospi[32], bf0[10], cosBit);
         bf1[14] = bf0[14];
         bf1[15] = bf0[15];
         bf1[16] = bf0[16] + bf0[23];
@@ -1329,14 +1406,14 @@ internal static class ForwardTransform
         bf1[33] = bf0[33];
         bf1[34] = bf0[34];
         bf1[35] = bf0[35];
-        bf1[36] = TransformMath.HalfBtf(-cospi[16], bf0[36], cospi[48], bf0[59], cosBit);
-        bf1[37] = TransformMath.HalfBtf(-cospi[16], bf0[37], cospi[48], bf0[58], cosBit);
-        bf1[38] = TransformMath.HalfBtf(-cospi[16], bf0[38], cospi[48], bf0[57], cosBit);
-        bf1[39] = TransformMath.HalfBtf(-cospi[16], bf0[39], cospi[48], bf0[56], cosBit);
-        bf1[40] = TransformMath.HalfBtf(-cospi[48], bf0[40], -cospi[16], bf0[55], cosBit);
-        bf1[41] = TransformMath.HalfBtf(-cospi[48], bf0[41], -cospi[16], bf0[54], cosBit);
-        bf1[42] = TransformMath.HalfBtf(-cospi[48], bf0[42], -cospi[16], bf0[53], cosBit);
-        bf1[43] = TransformMath.HalfBtf(-cospi[48], bf0[43], -cospi[16], bf0[52], cosBit);
+        bf1[36] = T.HalfBtf(-cospi[16], bf0[36], cospi[48], bf0[59], cosBit);
+        bf1[37] = T.HalfBtf(-cospi[16], bf0[37], cospi[48], bf0[58], cosBit);
+        bf1[38] = T.HalfBtf(-cospi[16], bf0[38], cospi[48], bf0[57], cosBit);
+        bf1[39] = T.HalfBtf(-cospi[16], bf0[39], cospi[48], bf0[56], cosBit);
+        bf1[40] = T.HalfBtf(-cospi[48], bf0[40], -cospi[16], bf0[55], cosBit);
+        bf1[41] = T.HalfBtf(-cospi[48], bf0[41], -cospi[16], bf0[54], cosBit);
+        bf1[42] = T.HalfBtf(-cospi[48], bf0[42], -cospi[16], bf0[53], cosBit);
+        bf1[43] = T.HalfBtf(-cospi[48], bf0[43], -cospi[16], bf0[52], cosBit);
         bf1[44] = bf0[44];
         bf1[45] = bf0[45];
         bf1[46] = bf0[46];
@@ -1345,14 +1422,14 @@ internal static class ForwardTransform
         bf1[49] = bf0[49];
         bf1[50] = bf0[50];
         bf1[51] = bf0[51];
-        bf1[52] = TransformMath.HalfBtf(cospi[48], bf0[52], -cospi[16], bf0[43], cosBit);
-        bf1[53] = TransformMath.HalfBtf(cospi[48], bf0[53], -cospi[16], bf0[42], cosBit);
-        bf1[54] = TransformMath.HalfBtf(cospi[48], bf0[54], -cospi[16], bf0[41], cosBit);
-        bf1[55] = TransformMath.HalfBtf(cospi[48], bf0[55], -cospi[16], bf0[40], cosBit);
-        bf1[56] = TransformMath.HalfBtf(cospi[16], bf0[56], cospi[48], bf0[39], cosBit);
-        bf1[57] = TransformMath.HalfBtf(cospi[16], bf0[57], cospi[48], bf0[38], cosBit);
-        bf1[58] = TransformMath.HalfBtf(cospi[16], bf0[58], cospi[48], bf0[37], cosBit);
-        bf1[59] = TransformMath.HalfBtf(cospi[16], bf0[59], cospi[48], bf0[36], cosBit);
+        bf1[52] = T.HalfBtf(cospi[48], bf0[52], -cospi[16], bf0[43], cosBit);
+        bf1[53] = T.HalfBtf(cospi[48], bf0[53], -cospi[16], bf0[42], cosBit);
+        bf1[54] = T.HalfBtf(cospi[48], bf0[54], -cospi[16], bf0[41], cosBit);
+        bf1[55] = T.HalfBtf(cospi[48], bf0[55], -cospi[16], bf0[40], cosBit);
+        bf1[56] = T.HalfBtf(cospi[16], bf0[56], cospi[48], bf0[39], cosBit);
+        bf1[57] = T.HalfBtf(cospi[16], bf0[57], cospi[48], bf0[38], cosBit);
+        bf1[58] = T.HalfBtf(cospi[16], bf0[58], cospi[48], bf0[37], cosBit);
+        bf1[59] = T.HalfBtf(cospi[16], bf0[59], cospi[48], bf0[36], cosBit);
         bf1[60] = bf0[60];
         bf1[61] = bf0[61];
         bf1[62] = bf0[62];
@@ -1365,8 +1442,8 @@ internal static class ForwardTransform
         bf1[2] = -bf0[2] + bf0[1];
         bf1[3] = -bf0[3] + bf0[0];
         bf1[4] = bf0[4];
-        bf1[5] = TransformMath.HalfBtf(-cospi[32], bf0[5], cospi[32], bf0[6], cosBit);
-        bf1[6] = TransformMath.HalfBtf(cospi[32], bf0[6], cospi[32], bf0[5], cosBit);
+        bf1[5] = T.HalfBtf(-cospi[32], bf0[5], cospi[32], bf0[6], cosBit);
+        bf1[6] = T.HalfBtf(cospi[32], bf0[6], cospi[32], bf0[5], cosBit);
         bf1[7] = bf0[7];
         bf1[8] = bf0[8] + bf0[11];
         bf1[9] = bf0[9] + bf0[10];
@@ -1378,18 +1455,18 @@ internal static class ForwardTransform
         bf1[15] = bf0[15] + bf0[12];
         bf1[16] = bf0[16];
         bf1[17] = bf0[17];
-        bf1[18] = TransformMath.HalfBtf(-cospi[16], bf0[18], cospi[48], bf0[29], cosBit);
-        bf1[19] = TransformMath.HalfBtf(-cospi[16], bf0[19], cospi[48], bf0[28], cosBit);
-        bf1[20] = TransformMath.HalfBtf(-cospi[48], bf0[20], -cospi[16], bf0[27], cosBit);
-        bf1[21] = TransformMath.HalfBtf(-cospi[48], bf0[21], -cospi[16], bf0[26], cosBit);
+        bf1[18] = T.HalfBtf(-cospi[16], bf0[18], cospi[48], bf0[29], cosBit);
+        bf1[19] = T.HalfBtf(-cospi[16], bf0[19], cospi[48], bf0[28], cosBit);
+        bf1[20] = T.HalfBtf(-cospi[48], bf0[20], -cospi[16], bf0[27], cosBit);
+        bf1[21] = T.HalfBtf(-cospi[48], bf0[21], -cospi[16], bf0[26], cosBit);
         bf1[22] = bf0[22];
         bf1[23] = bf0[23];
         bf1[24] = bf0[24];
         bf1[25] = bf0[25];
-        bf1[26] = TransformMath.HalfBtf(cospi[48], bf0[26], -cospi[16], bf0[21], cosBit);
-        bf1[27] = TransformMath.HalfBtf(cospi[48], bf0[27], -cospi[16], bf0[20], cosBit);
-        bf1[28] = TransformMath.HalfBtf(cospi[16], bf0[28], cospi[48], bf0[19], cosBit);
-        bf1[29] = TransformMath.HalfBtf(cospi[16], bf0[29], cospi[48], bf0[18], cosBit);
+        bf1[26] = T.HalfBtf(cospi[48], bf0[26], -cospi[16], bf0[21], cosBit);
+        bf1[27] = T.HalfBtf(cospi[48], bf0[27], -cospi[16], bf0[20], cosBit);
+        bf1[28] = T.HalfBtf(cospi[16], bf0[28], cospi[48], bf0[19], cosBit);
+        bf1[29] = T.HalfBtf(cospi[16], bf0[29], cospi[48], bf0[18], cosBit);
         bf1[30] = bf0[30];
         bf1[31] = bf0[31];
         bf1[32] = bf0[32] + bf0[39];
@@ -1427,21 +1504,21 @@ internal static class ForwardTransform
         cospi = TransformMath.CosPi(cosBit);
         bf0 = output;
         bf1 = step;
-        bf1[0] = TransformMath.HalfBtf(cospi[32], bf0[0], cospi[32], bf0[1], cosBit);
-        bf1[1] = TransformMath.HalfBtf(-cospi[32], bf0[1], cospi[32], bf0[0], cosBit);
-        bf1[2] = TransformMath.HalfBtf(cospi[48], bf0[2], cospi[16], bf0[3], cosBit);
-        bf1[3] = TransformMath.HalfBtf(cospi[48], bf0[3], -cospi[16], bf0[2], cosBit);
+        bf1[0] = T.HalfBtf(cospi[32], bf0[0], cospi[32], bf0[1], cosBit);
+        bf1[1] = T.HalfBtf(-cospi[32], bf0[1], cospi[32], bf0[0], cosBit);
+        bf1[2] = T.HalfBtf(cospi[48], bf0[2], cospi[16], bf0[3], cosBit);
+        bf1[3] = T.HalfBtf(cospi[48], bf0[3], -cospi[16], bf0[2], cosBit);
         bf1[4] = bf0[4] + bf0[5];
         bf1[5] = -bf0[5] + bf0[4];
         bf1[6] = -bf0[6] + bf0[7];
         bf1[7] = bf0[7] + bf0[6];
         bf1[8] = bf0[8];
-        bf1[9] = TransformMath.HalfBtf(-cospi[16], bf0[9], cospi[48], bf0[14], cosBit);
-        bf1[10] = TransformMath.HalfBtf(-cospi[48], bf0[10], -cospi[16], bf0[13], cosBit);
+        bf1[9] = T.HalfBtf(-cospi[16], bf0[9], cospi[48], bf0[14], cosBit);
+        bf1[10] = T.HalfBtf(-cospi[48], bf0[10], -cospi[16], bf0[13], cosBit);
         bf1[11] = bf0[11];
         bf1[12] = bf0[12];
-        bf1[13] = TransformMath.HalfBtf(cospi[48], bf0[13], -cospi[16], bf0[10], cosBit);
-        bf1[14] = TransformMath.HalfBtf(cospi[16], bf0[14], cospi[48], bf0[9], cosBit);
+        bf1[13] = T.HalfBtf(cospi[48], bf0[13], -cospi[16], bf0[10], cosBit);
+        bf1[14] = T.HalfBtf(cospi[16], bf0[14], cospi[48], bf0[9], cosBit);
         bf1[15] = bf0[15];
         bf1[16] = bf0[16] + bf0[19];
         bf1[17] = bf0[17] + bf0[18];
@@ -1461,34 +1538,34 @@ internal static class ForwardTransform
         bf1[31] = bf0[31] + bf0[28];
         bf1[32] = bf0[32];
         bf1[33] = bf0[33];
-        bf1[34] = TransformMath.HalfBtf(-cospi[8], bf0[34], cospi[56], bf0[61], cosBit);
-        bf1[35] = TransformMath.HalfBtf(-cospi[8], bf0[35], cospi[56], bf0[60], cosBit);
-        bf1[36] = TransformMath.HalfBtf(-cospi[56], bf0[36], -cospi[8], bf0[59], cosBit);
-        bf1[37] = TransformMath.HalfBtf(-cospi[56], bf0[37], -cospi[8], bf0[58], cosBit);
+        bf1[34] = T.HalfBtf(-cospi[8], bf0[34], cospi[56], bf0[61], cosBit);
+        bf1[35] = T.HalfBtf(-cospi[8], bf0[35], cospi[56], bf0[60], cosBit);
+        bf1[36] = T.HalfBtf(-cospi[56], bf0[36], -cospi[8], bf0[59], cosBit);
+        bf1[37] = T.HalfBtf(-cospi[56], bf0[37], -cospi[8], bf0[58], cosBit);
         bf1[38] = bf0[38];
         bf1[39] = bf0[39];
         bf1[40] = bf0[40];
         bf1[41] = bf0[41];
-        bf1[42] = TransformMath.HalfBtf(-cospi[40], bf0[42], cospi[24], bf0[53], cosBit);
-        bf1[43] = TransformMath.HalfBtf(-cospi[40], bf0[43], cospi[24], bf0[52], cosBit);
-        bf1[44] = TransformMath.HalfBtf(-cospi[24], bf0[44], -cospi[40], bf0[51], cosBit);
-        bf1[45] = TransformMath.HalfBtf(-cospi[24], bf0[45], -cospi[40], bf0[50], cosBit);
+        bf1[42] = T.HalfBtf(-cospi[40], bf0[42], cospi[24], bf0[53], cosBit);
+        bf1[43] = T.HalfBtf(-cospi[40], bf0[43], cospi[24], bf0[52], cosBit);
+        bf1[44] = T.HalfBtf(-cospi[24], bf0[44], -cospi[40], bf0[51], cosBit);
+        bf1[45] = T.HalfBtf(-cospi[24], bf0[45], -cospi[40], bf0[50], cosBit);
         bf1[46] = bf0[46];
         bf1[47] = bf0[47];
         bf1[48] = bf0[48];
         bf1[49] = bf0[49];
-        bf1[50] = TransformMath.HalfBtf(cospi[24], bf0[50], -cospi[40], bf0[45], cosBit);
-        bf1[51] = TransformMath.HalfBtf(cospi[24], bf0[51], -cospi[40], bf0[44], cosBit);
-        bf1[52] = TransformMath.HalfBtf(cospi[40], bf0[52], cospi[24], bf0[43], cosBit);
-        bf1[53] = TransformMath.HalfBtf(cospi[40], bf0[53], cospi[24], bf0[42], cosBit);
+        bf1[50] = T.HalfBtf(cospi[24], bf0[50], -cospi[40], bf0[45], cosBit);
+        bf1[51] = T.HalfBtf(cospi[24], bf0[51], -cospi[40], bf0[44], cosBit);
+        bf1[52] = T.HalfBtf(cospi[40], bf0[52], cospi[24], bf0[43], cosBit);
+        bf1[53] = T.HalfBtf(cospi[40], bf0[53], cospi[24], bf0[42], cosBit);
         bf1[54] = bf0[54];
         bf1[55] = bf0[55];
         bf1[56] = bf0[56];
         bf1[57] = bf0[57];
-        bf1[58] = TransformMath.HalfBtf(cospi[56], bf0[58], -cospi[8], bf0[37], cosBit);
-        bf1[59] = TransformMath.HalfBtf(cospi[56], bf0[59], -cospi[8], bf0[36], cosBit);
-        bf1[60] = TransformMath.HalfBtf(cospi[8], bf0[60], cospi[56], bf0[35], cosBit);
-        bf1[61] = TransformMath.HalfBtf(cospi[8], bf0[61], cospi[56], bf0[34], cosBit);
+        bf1[58] = T.HalfBtf(cospi[56], bf0[58], -cospi[8], bf0[37], cosBit);
+        bf1[59] = T.HalfBtf(cospi[56], bf0[59], -cospi[8], bf0[36], cosBit);
+        bf1[60] = T.HalfBtf(cospi[8], bf0[60], cospi[56], bf0[35], cosBit);
+        bf1[61] = T.HalfBtf(cospi[8], bf0[61], cospi[56], bf0[34], cosBit);
         bf1[62] = bf0[62];
         bf1[63] = bf0[63];
         cospi = TransformMath.CosPi(cosBit);
@@ -1498,10 +1575,10 @@ internal static class ForwardTransform
         bf1[1] = bf0[1];
         bf1[2] = bf0[2];
         bf1[3] = bf0[3];
-        bf1[4] = TransformMath.HalfBtf(cospi[56], bf0[4], cospi[8], bf0[7], cosBit);
-        bf1[5] = TransformMath.HalfBtf(cospi[24], bf0[5], cospi[40], bf0[6], cosBit);
-        bf1[6] = TransformMath.HalfBtf(cospi[24], bf0[6], -cospi[40], bf0[5], cosBit);
-        bf1[7] = TransformMath.HalfBtf(cospi[56], bf0[7], -cospi[8], bf0[4], cosBit);
+        bf1[4] = T.HalfBtf(cospi[56], bf0[4], cospi[8], bf0[7], cosBit);
+        bf1[5] = T.HalfBtf(cospi[24], bf0[5], cospi[40], bf0[6], cosBit);
+        bf1[6] = T.HalfBtf(cospi[24], bf0[6], -cospi[40], bf0[5], cosBit);
+        bf1[7] = T.HalfBtf(cospi[56], bf0[7], -cospi[8], bf0[4], cosBit);
         bf1[8] = bf0[8] + bf0[9];
         bf1[9] = -bf0[9] + bf0[8];
         bf1[10] = -bf0[10] + bf0[11];
@@ -1511,20 +1588,20 @@ internal static class ForwardTransform
         bf1[14] = -bf0[14] + bf0[15];
         bf1[15] = bf0[15] + bf0[14];
         bf1[16] = bf0[16];
-        bf1[17] = TransformMath.HalfBtf(-cospi[8], bf0[17], cospi[56], bf0[30], cosBit);
-        bf1[18] = TransformMath.HalfBtf(-cospi[56], bf0[18], -cospi[8], bf0[29], cosBit);
+        bf1[17] = T.HalfBtf(-cospi[8], bf0[17], cospi[56], bf0[30], cosBit);
+        bf1[18] = T.HalfBtf(-cospi[56], bf0[18], -cospi[8], bf0[29], cosBit);
         bf1[19] = bf0[19];
         bf1[20] = bf0[20];
-        bf1[21] = TransformMath.HalfBtf(-cospi[40], bf0[21], cospi[24], bf0[26], cosBit);
-        bf1[22] = TransformMath.HalfBtf(-cospi[24], bf0[22], -cospi[40], bf0[25], cosBit);
+        bf1[21] = T.HalfBtf(-cospi[40], bf0[21], cospi[24], bf0[26], cosBit);
+        bf1[22] = T.HalfBtf(-cospi[24], bf0[22], -cospi[40], bf0[25], cosBit);
         bf1[23] = bf0[23];
         bf1[24] = bf0[24];
-        bf1[25] = TransformMath.HalfBtf(cospi[24], bf0[25], -cospi[40], bf0[22], cosBit);
-        bf1[26] = TransformMath.HalfBtf(cospi[40], bf0[26], cospi[24], bf0[21], cosBit);
+        bf1[25] = T.HalfBtf(cospi[24], bf0[25], -cospi[40], bf0[22], cosBit);
+        bf1[26] = T.HalfBtf(cospi[40], bf0[26], cospi[24], bf0[21], cosBit);
         bf1[27] = bf0[27];
         bf1[28] = bf0[28];
-        bf1[29] = TransformMath.HalfBtf(cospi[56], bf0[29], -cospi[8], bf0[18], cosBit);
-        bf1[30] = TransformMath.HalfBtf(cospi[8], bf0[30], cospi[56], bf0[17], cosBit);
+        bf1[29] = T.HalfBtf(cospi[56], bf0[29], -cospi[8], bf0[18], cosBit);
+        bf1[30] = T.HalfBtf(cospi[8], bf0[30], cospi[56], bf0[17], cosBit);
         bf1[31] = bf0[31];
         bf1[32] = bf0[32] + bf0[35];
         bf1[33] = bf0[33] + bf0[34];
@@ -1569,14 +1646,14 @@ internal static class ForwardTransform
         bf1[5] = bf0[5];
         bf1[6] = bf0[6];
         bf1[7] = bf0[7];
-        bf1[8] = TransformMath.HalfBtf(cospi[60], bf0[8], cospi[4], bf0[15], cosBit);
-        bf1[9] = TransformMath.HalfBtf(cospi[28], bf0[9], cospi[36], bf0[14], cosBit);
-        bf1[10] = TransformMath.HalfBtf(cospi[44], bf0[10], cospi[20], bf0[13], cosBit);
-        bf1[11] = TransformMath.HalfBtf(cospi[12], bf0[11], cospi[52], bf0[12], cosBit);
-        bf1[12] = TransformMath.HalfBtf(cospi[12], bf0[12], -cospi[52], bf0[11], cosBit);
-        bf1[13] = TransformMath.HalfBtf(cospi[44], bf0[13], -cospi[20], bf0[10], cosBit);
-        bf1[14] = TransformMath.HalfBtf(cospi[28], bf0[14], -cospi[36], bf0[9], cosBit);
-        bf1[15] = TransformMath.HalfBtf(cospi[60], bf0[15], -cospi[4], bf0[8], cosBit);
+        bf1[8] = T.HalfBtf(cospi[60], bf0[8], cospi[4], bf0[15], cosBit);
+        bf1[9] = T.HalfBtf(cospi[28], bf0[9], cospi[36], bf0[14], cosBit);
+        bf1[10] = T.HalfBtf(cospi[44], bf0[10], cospi[20], bf0[13], cosBit);
+        bf1[11] = T.HalfBtf(cospi[12], bf0[11], cospi[52], bf0[12], cosBit);
+        bf1[12] = T.HalfBtf(cospi[12], bf0[12], -cospi[52], bf0[11], cosBit);
+        bf1[13] = T.HalfBtf(cospi[44], bf0[13], -cospi[20], bf0[10], cosBit);
+        bf1[14] = T.HalfBtf(cospi[28], bf0[14], -cospi[36], bf0[9], cosBit);
+        bf1[15] = T.HalfBtf(cospi[60], bf0[15], -cospi[4], bf0[8], cosBit);
         bf1[16] = bf0[16] + bf0[17];
         bf1[17] = -bf0[17] + bf0[16];
         bf1[18] = -bf0[18] + bf0[19];
@@ -1594,36 +1671,36 @@ internal static class ForwardTransform
         bf1[30] = -bf0[30] + bf0[31];
         bf1[31] = bf0[31] + bf0[30];
         bf1[32] = bf0[32];
-        bf1[33] = TransformMath.HalfBtf(-cospi[4], bf0[33], cospi[60], bf0[62], cosBit);
-        bf1[34] = TransformMath.HalfBtf(-cospi[60], bf0[34], -cospi[4], bf0[61], cosBit);
+        bf1[33] = T.HalfBtf(-cospi[4], bf0[33], cospi[60], bf0[62], cosBit);
+        bf1[34] = T.HalfBtf(-cospi[60], bf0[34], -cospi[4], bf0[61], cosBit);
         bf1[35] = bf0[35];
         bf1[36] = bf0[36];
-        bf1[37] = TransformMath.HalfBtf(-cospi[36], bf0[37], cospi[28], bf0[58], cosBit);
-        bf1[38] = TransformMath.HalfBtf(-cospi[28], bf0[38], -cospi[36], bf0[57], cosBit);
+        bf1[37] = T.HalfBtf(-cospi[36], bf0[37], cospi[28], bf0[58], cosBit);
+        bf1[38] = T.HalfBtf(-cospi[28], bf0[38], -cospi[36], bf0[57], cosBit);
         bf1[39] = bf0[39];
         bf1[40] = bf0[40];
-        bf1[41] = TransformMath.HalfBtf(-cospi[20], bf0[41], cospi[44], bf0[54], cosBit);
-        bf1[42] = TransformMath.HalfBtf(-cospi[44], bf0[42], -cospi[20], bf0[53], cosBit);
+        bf1[41] = T.HalfBtf(-cospi[20], bf0[41], cospi[44], bf0[54], cosBit);
+        bf1[42] = T.HalfBtf(-cospi[44], bf0[42], -cospi[20], bf0[53], cosBit);
         bf1[43] = bf0[43];
         bf1[44] = bf0[44];
-        bf1[45] = TransformMath.HalfBtf(-cospi[52], bf0[45], cospi[12], bf0[50], cosBit);
-        bf1[46] = TransformMath.HalfBtf(-cospi[12], bf0[46], -cospi[52], bf0[49], cosBit);
+        bf1[45] = T.HalfBtf(-cospi[52], bf0[45], cospi[12], bf0[50], cosBit);
+        bf1[46] = T.HalfBtf(-cospi[12], bf0[46], -cospi[52], bf0[49], cosBit);
         bf1[47] = bf0[47];
         bf1[48] = bf0[48];
-        bf1[49] = TransformMath.HalfBtf(cospi[12], bf0[49], -cospi[52], bf0[46], cosBit);
-        bf1[50] = TransformMath.HalfBtf(cospi[52], bf0[50], cospi[12], bf0[45], cosBit);
+        bf1[49] = T.HalfBtf(cospi[12], bf0[49], -cospi[52], bf0[46], cosBit);
+        bf1[50] = T.HalfBtf(cospi[52], bf0[50], cospi[12], bf0[45], cosBit);
         bf1[51] = bf0[51];
         bf1[52] = bf0[52];
-        bf1[53] = TransformMath.HalfBtf(cospi[44], bf0[53], -cospi[20], bf0[42], cosBit);
-        bf1[54] = TransformMath.HalfBtf(cospi[20], bf0[54], cospi[44], bf0[41], cosBit);
+        bf1[53] = T.HalfBtf(cospi[44], bf0[53], -cospi[20], bf0[42], cosBit);
+        bf1[54] = T.HalfBtf(cospi[20], bf0[54], cospi[44], bf0[41], cosBit);
         bf1[55] = bf0[55];
         bf1[56] = bf0[56];
-        bf1[57] = TransformMath.HalfBtf(cospi[28], bf0[57], -cospi[36], bf0[38], cosBit);
-        bf1[58] = TransformMath.HalfBtf(cospi[36], bf0[58], cospi[28], bf0[37], cosBit);
+        bf1[57] = T.HalfBtf(cospi[28], bf0[57], -cospi[36], bf0[38], cosBit);
+        bf1[58] = T.HalfBtf(cospi[36], bf0[58], cospi[28], bf0[37], cosBit);
         bf1[59] = bf0[59];
         bf1[60] = bf0[60];
-        bf1[61] = TransformMath.HalfBtf(cospi[60], bf0[61], -cospi[4], bf0[34], cosBit);
-        bf1[62] = TransformMath.HalfBtf(cospi[4], bf0[62], cospi[60], bf0[33], cosBit);
+        bf1[61] = T.HalfBtf(cospi[60], bf0[61], -cospi[4], bf0[34], cosBit);
+        bf1[62] = T.HalfBtf(cospi[4], bf0[62], cospi[60], bf0[33], cosBit);
         bf1[63] = bf0[63];
         cospi = TransformMath.CosPi(cosBit);
         bf0 = step;
@@ -1644,22 +1721,22 @@ internal static class ForwardTransform
         bf1[13] = bf0[13];
         bf1[14] = bf0[14];
         bf1[15] = bf0[15];
-        bf1[16] = TransformMath.HalfBtf(cospi[62], bf0[16], cospi[2], bf0[31], cosBit);
-        bf1[17] = TransformMath.HalfBtf(cospi[30], bf0[17], cospi[34], bf0[30], cosBit);
-        bf1[18] = TransformMath.HalfBtf(cospi[46], bf0[18], cospi[18], bf0[29], cosBit);
-        bf1[19] = TransformMath.HalfBtf(cospi[14], bf0[19], cospi[50], bf0[28], cosBit);
-        bf1[20] = TransformMath.HalfBtf(cospi[54], bf0[20], cospi[10], bf0[27], cosBit);
-        bf1[21] = TransformMath.HalfBtf(cospi[22], bf0[21], cospi[42], bf0[26], cosBit);
-        bf1[22] = TransformMath.HalfBtf(cospi[38], bf0[22], cospi[26], bf0[25], cosBit);
-        bf1[23] = TransformMath.HalfBtf(cospi[6], bf0[23], cospi[58], bf0[24], cosBit);
-        bf1[24] = TransformMath.HalfBtf(cospi[6], bf0[24], -cospi[58], bf0[23], cosBit);
-        bf1[25] = TransformMath.HalfBtf(cospi[38], bf0[25], -cospi[26], bf0[22], cosBit);
-        bf1[26] = TransformMath.HalfBtf(cospi[22], bf0[26], -cospi[42], bf0[21], cosBit);
-        bf1[27] = TransformMath.HalfBtf(cospi[54], bf0[27], -cospi[10], bf0[20], cosBit);
-        bf1[28] = TransformMath.HalfBtf(cospi[14], bf0[28], -cospi[50], bf0[19], cosBit);
-        bf1[29] = TransformMath.HalfBtf(cospi[46], bf0[29], -cospi[18], bf0[18], cosBit);
-        bf1[30] = TransformMath.HalfBtf(cospi[30], bf0[30], -cospi[34], bf0[17], cosBit);
-        bf1[31] = TransformMath.HalfBtf(cospi[62], bf0[31], -cospi[2], bf0[16], cosBit);
+        bf1[16] = T.HalfBtf(cospi[62], bf0[16], cospi[2], bf0[31], cosBit);
+        bf1[17] = T.HalfBtf(cospi[30], bf0[17], cospi[34], bf0[30], cosBit);
+        bf1[18] = T.HalfBtf(cospi[46], bf0[18], cospi[18], bf0[29], cosBit);
+        bf1[19] = T.HalfBtf(cospi[14], bf0[19], cospi[50], bf0[28], cosBit);
+        bf1[20] = T.HalfBtf(cospi[54], bf0[20], cospi[10], bf0[27], cosBit);
+        bf1[21] = T.HalfBtf(cospi[22], bf0[21], cospi[42], bf0[26], cosBit);
+        bf1[22] = T.HalfBtf(cospi[38], bf0[22], cospi[26], bf0[25], cosBit);
+        bf1[23] = T.HalfBtf(cospi[6], bf0[23], cospi[58], bf0[24], cosBit);
+        bf1[24] = T.HalfBtf(cospi[6], bf0[24], -cospi[58], bf0[23], cosBit);
+        bf1[25] = T.HalfBtf(cospi[38], bf0[25], -cospi[26], bf0[22], cosBit);
+        bf1[26] = T.HalfBtf(cospi[22], bf0[26], -cospi[42], bf0[21], cosBit);
+        bf1[27] = T.HalfBtf(cospi[54], bf0[27], -cospi[10], bf0[20], cosBit);
+        bf1[28] = T.HalfBtf(cospi[14], bf0[28], -cospi[50], bf0[19], cosBit);
+        bf1[29] = T.HalfBtf(cospi[46], bf0[29], -cospi[18], bf0[18], cosBit);
+        bf1[30] = T.HalfBtf(cospi[30], bf0[30], -cospi[34], bf0[17], cosBit);
+        bf1[31] = T.HalfBtf(cospi[62], bf0[31], -cospi[2], bf0[16], cosBit);
         bf1[32] = bf0[32] + bf0[33];
         bf1[33] = -bf0[33] + bf0[32];
         bf1[34] = -bf0[34] + bf0[35];
@@ -1727,38 +1804,38 @@ internal static class ForwardTransform
         bf1[29] = bf0[29];
         bf1[30] = bf0[30];
         bf1[31] = bf0[31];
-        bf1[32] = TransformMath.HalfBtf(cospi[63], bf0[32], cospi[1], bf0[63], cosBit);
-        bf1[33] = TransformMath.HalfBtf(cospi[31], bf0[33], cospi[33], bf0[62], cosBit);
-        bf1[34] = TransformMath.HalfBtf(cospi[47], bf0[34], cospi[17], bf0[61], cosBit);
-        bf1[35] = TransformMath.HalfBtf(cospi[15], bf0[35], cospi[49], bf0[60], cosBit);
-        bf1[36] = TransformMath.HalfBtf(cospi[55], bf0[36], cospi[9], bf0[59], cosBit);
-        bf1[37] = TransformMath.HalfBtf(cospi[23], bf0[37], cospi[41], bf0[58], cosBit);
-        bf1[38] = TransformMath.HalfBtf(cospi[39], bf0[38], cospi[25], bf0[57], cosBit);
-        bf1[39] = TransformMath.HalfBtf(cospi[7], bf0[39], cospi[57], bf0[56], cosBit);
-        bf1[40] = TransformMath.HalfBtf(cospi[59], bf0[40], cospi[5], bf0[55], cosBit);
-        bf1[41] = TransformMath.HalfBtf(cospi[27], bf0[41], cospi[37], bf0[54], cosBit);
-        bf1[42] = TransformMath.HalfBtf(cospi[43], bf0[42], cospi[21], bf0[53], cosBit);
-        bf1[43] = TransformMath.HalfBtf(cospi[11], bf0[43], cospi[53], bf0[52], cosBit);
-        bf1[44] = TransformMath.HalfBtf(cospi[51], bf0[44], cospi[13], bf0[51], cosBit);
-        bf1[45] = TransformMath.HalfBtf(cospi[19], bf0[45], cospi[45], bf0[50], cosBit);
-        bf1[46] = TransformMath.HalfBtf(cospi[35], bf0[46], cospi[29], bf0[49], cosBit);
-        bf1[47] = TransformMath.HalfBtf(cospi[3], bf0[47], cospi[61], bf0[48], cosBit);
-        bf1[48] = TransformMath.HalfBtf(cospi[3], bf0[48], -cospi[61], bf0[47], cosBit);
-        bf1[49] = TransformMath.HalfBtf(cospi[35], bf0[49], -cospi[29], bf0[46], cosBit);
-        bf1[50] = TransformMath.HalfBtf(cospi[19], bf0[50], -cospi[45], bf0[45], cosBit);
-        bf1[51] = TransformMath.HalfBtf(cospi[51], bf0[51], -cospi[13], bf0[44], cosBit);
-        bf1[52] = TransformMath.HalfBtf(cospi[11], bf0[52], -cospi[53], bf0[43], cosBit);
-        bf1[53] = TransformMath.HalfBtf(cospi[43], bf0[53], -cospi[21], bf0[42], cosBit);
-        bf1[54] = TransformMath.HalfBtf(cospi[27], bf0[54], -cospi[37], bf0[41], cosBit);
-        bf1[55] = TransformMath.HalfBtf(cospi[59], bf0[55], -cospi[5], bf0[40], cosBit);
-        bf1[56] = TransformMath.HalfBtf(cospi[7], bf0[56], -cospi[57], bf0[39], cosBit);
-        bf1[57] = TransformMath.HalfBtf(cospi[39], bf0[57], -cospi[25], bf0[38], cosBit);
-        bf1[58] = TransformMath.HalfBtf(cospi[23], bf0[58], -cospi[41], bf0[37], cosBit);
-        bf1[59] = TransformMath.HalfBtf(cospi[55], bf0[59], -cospi[9], bf0[36], cosBit);
-        bf1[60] = TransformMath.HalfBtf(cospi[15], bf0[60], -cospi[49], bf0[35], cosBit);
-        bf1[61] = TransformMath.HalfBtf(cospi[47], bf0[61], -cospi[17], bf0[34], cosBit);
-        bf1[62] = TransformMath.HalfBtf(cospi[31], bf0[62], -cospi[33], bf0[33], cosBit);
-        bf1[63] = TransformMath.HalfBtf(cospi[63], bf0[63], -cospi[1], bf0[32], cosBit);
+        bf1[32] = T.HalfBtf(cospi[63], bf0[32], cospi[1], bf0[63], cosBit);
+        bf1[33] = T.HalfBtf(cospi[31], bf0[33], cospi[33], bf0[62], cosBit);
+        bf1[34] = T.HalfBtf(cospi[47], bf0[34], cospi[17], bf0[61], cosBit);
+        bf1[35] = T.HalfBtf(cospi[15], bf0[35], cospi[49], bf0[60], cosBit);
+        bf1[36] = T.HalfBtf(cospi[55], bf0[36], cospi[9], bf0[59], cosBit);
+        bf1[37] = T.HalfBtf(cospi[23], bf0[37], cospi[41], bf0[58], cosBit);
+        bf1[38] = T.HalfBtf(cospi[39], bf0[38], cospi[25], bf0[57], cosBit);
+        bf1[39] = T.HalfBtf(cospi[7], bf0[39], cospi[57], bf0[56], cosBit);
+        bf1[40] = T.HalfBtf(cospi[59], bf0[40], cospi[5], bf0[55], cosBit);
+        bf1[41] = T.HalfBtf(cospi[27], bf0[41], cospi[37], bf0[54], cosBit);
+        bf1[42] = T.HalfBtf(cospi[43], bf0[42], cospi[21], bf0[53], cosBit);
+        bf1[43] = T.HalfBtf(cospi[11], bf0[43], cospi[53], bf0[52], cosBit);
+        bf1[44] = T.HalfBtf(cospi[51], bf0[44], cospi[13], bf0[51], cosBit);
+        bf1[45] = T.HalfBtf(cospi[19], bf0[45], cospi[45], bf0[50], cosBit);
+        bf1[46] = T.HalfBtf(cospi[35], bf0[46], cospi[29], bf0[49], cosBit);
+        bf1[47] = T.HalfBtf(cospi[3], bf0[47], cospi[61], bf0[48], cosBit);
+        bf1[48] = T.HalfBtf(cospi[3], bf0[48], -cospi[61], bf0[47], cosBit);
+        bf1[49] = T.HalfBtf(cospi[35], bf0[49], -cospi[29], bf0[46], cosBit);
+        bf1[50] = T.HalfBtf(cospi[19], bf0[50], -cospi[45], bf0[45], cosBit);
+        bf1[51] = T.HalfBtf(cospi[51], bf0[51], -cospi[13], bf0[44], cosBit);
+        bf1[52] = T.HalfBtf(cospi[11], bf0[52], -cospi[53], bf0[43], cosBit);
+        bf1[53] = T.HalfBtf(cospi[43], bf0[53], -cospi[21], bf0[42], cosBit);
+        bf1[54] = T.HalfBtf(cospi[27], bf0[54], -cospi[37], bf0[41], cosBit);
+        bf1[55] = T.HalfBtf(cospi[59], bf0[55], -cospi[5], bf0[40], cosBit);
+        bf1[56] = T.HalfBtf(cospi[7], bf0[56], -cospi[57], bf0[39], cosBit);
+        bf1[57] = T.HalfBtf(cospi[39], bf0[57], -cospi[25], bf0[38], cosBit);
+        bf1[58] = T.HalfBtf(cospi[23], bf0[58], -cospi[41], bf0[37], cosBit);
+        bf1[59] = T.HalfBtf(cospi[55], bf0[59], -cospi[9], bf0[36], cosBit);
+        bf1[60] = T.HalfBtf(cospi[15], bf0[60], -cospi[49], bf0[35], cosBit);
+        bf1[61] = T.HalfBtf(cospi[47], bf0[61], -cospi[17], bf0[34], cosBit);
+        bf1[62] = T.HalfBtf(cospi[31], bf0[62], -cospi[33], bf0[33], cosBit);
+        bf1[63] = T.HalfBtf(cospi[63], bf0[63], -cospi[1], bf0[32], cosBit);
         bf0 = step;
         bf1 = output;
         bf1[0] = bf0[0];

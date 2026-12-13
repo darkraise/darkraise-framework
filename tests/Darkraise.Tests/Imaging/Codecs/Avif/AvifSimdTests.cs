@@ -31,9 +31,13 @@ public sealed class AvifSimdTests
     {
         string[] names = KernelNames();
 
-        Assert.Equal(15, names.Length);
+        Assert.Equal(19, names.Length);
         Assert.Contains("simd TransformSimd.RoundShiftArray", names);
         Assert.Contains("simd IntraSimd.Paeth", names);
+        Assert.Contains("simd IntraSimd.Interpolate", names);
+        Assert.Contains("simd ForwardTransform.Apply", names);
+        Assert.Contains("simd InverseTransform.AddTo", names);
+        Assert.Contains("simd DistortionSimd.BlockErrorHigh", names);
         Assert.Contains("simd DistortionSimd.Differences", names);
         Assert.Contains("simd CdefSimd.FindDirection", names);
         Assert.Contains("simd CdefSimd.FilterBlock", names);
@@ -59,7 +63,9 @@ public sealed class AvifSimdTests
     private static string[] KernelNames() =>
         [
             .. CheckRegistry
-                .All.Where(c => c.Module == "Imaging/Codecs/Avif/Av1/Simd" && c.Name.StartsWith("simd ", StringComparison.Ordinal))
+                .All.Where(c =>
+                    c.Module == "Imaging/Codecs/Avif/Av1/Simd" && c.Name.StartsWith("simd ", StringComparison.Ordinal)
+                )
                 .Select(c => c.Name),
         ];
 

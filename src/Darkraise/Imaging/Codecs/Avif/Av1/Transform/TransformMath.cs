@@ -40,22 +40,6 @@ internal static class TransformMath
 
     internal static ReadOnlySpan<int> SinPi(int cosBit) => SinPiTable[cosBit - CosBitMin];
 
-    internal static int RoundShift(long value, int bit) => (int)((value + (1L << (bit - 1))) >> bit);
-
-    // half_btf: the 32-bit products wrap as libaom's do before the 64-bit sum.
-    internal static int HalfBtf(int w0, int in0, int w1, int in1, int bit)
-    {
-        long result = (long)unchecked(w0 * in0) + unchecked(w1 * in1);
-        return (int)((result + (1L << (bit - 1))) >> bit);
-    }
-
-    internal static int ClampValue(int value, int bit)
-    {
-        if (bit <= 0)
-            return value;
-        return (int)Math.Clamp(value, -(1L << (bit - 1)), (1L << (bit - 1)) - 1);
-    }
-
     internal static void ClampBuffer(Span<int> values, int bit) => Simd.TransformSimd.ClampBuffer(values, bit);
 
     // av1_round_shift_array: a positive bit rounds right, a negative one scales left within int32.

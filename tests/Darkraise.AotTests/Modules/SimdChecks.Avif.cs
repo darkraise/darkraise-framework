@@ -1,5 +1,6 @@
 using Darkraise.Imaging.Codecs.Avif.Av1.Filters;
 using Darkraise.Imaging.Codecs.Avif.Av1.Simd;
+using Darkraise.Imaging.Codecs.Avif.Av1.Transform;
 using Darkraise.Imaging.Pixels;
 
 namespace Darkraise.AotTests.Modules;
@@ -16,15 +17,19 @@ internal static partial class SimdChecks
     {
         checks.Add(new(AvifModule, "simd TransformSimd.RoundShiftArray", AvifRoundShift));
         checks.Add(new(AvifModule, "simd TransformSimd.ClampBuffer", AvifClamp));
+        checks.Add(new(AvifModule, "simd ForwardTransform.Apply", AvifForwardTransform));
+        checks.Add(new(AvifModule, "simd InverseTransform.AddTo", AvifInverseTransform));
         checks.Add(new(AvifModule, "simd IntraSimd.Smooth", c => AvifPredictor(c, "Smooth", 3501)));
         checks.Add(new(AvifModule, "simd IntraSimd.SmoothV", c => AvifPredictor(c, "SmoothV", 3502)));
         checks.Add(new(AvifModule, "simd IntraSimd.SmoothH", c => AvifPredictor(c, "SmoothH", 3503)));
         checks.Add(new(AvifModule, "simd IntraSimd.Paeth", c => AvifPredictor(c, "Paeth", 3504)));
+        checks.Add(new(AvifModule, "simd IntraSimd.Interpolate", AvifInterpolate));
         checks.Add(new(AvifModule, "simd DistortionSimd.Differences", c => AvifPixelPairs(c, sad: false)));
         checks.Add(new(AvifModule, "simd DistortionSimd.Sad", c => AvifPixelPairs(c, sad: true)));
         checks.Add(new(AvifModule, "simd DistortionSimd.Satd", AvifSatd));
         checks.Add(new(AvifModule, "simd DistortionSimd.BlockErrorLp", AvifBlockErrorLp));
         checks.Add(new(AvifModule, "simd DistortionSimd.BlockError8", AvifBlockError8));
+        checks.Add(new(AvifModule, "simd DistortionSimd.BlockErrorHigh", AvifBlockErrorHigh));
         checks.Add(new(AvifModule, "simd DistortionSimd.Combine", AvifCombine));
         checks.Add(new(AvifModule, "simd CdefSimd.FindDirection", AvifCdefDirection));
         checks.Add(new(AvifModule, "simd CdefSimd.FilterBlock", AvifCdefFilter));
@@ -92,6 +97,93 @@ internal static partial class SimdChecks
                     int[] values = (int[])start.Clone();
                     TransformSimd.RoundShiftArray(values, bit);
                     return Fingerprint(values);
+                }
+            );
+        }
+    }
+
+    // Every intra transform size and type at depths 8 to 12: the lanes run the 1-D butterflies over 4 or 8 columns
+    // and rows at a time.
+    private static void AvifForwardTransform(CheckContext context)
+    {
+        Random random = context.Random(3422);
+        foreach ((TxSize size, TxType type) in AvifTransforms())
+        {
+            int w = TxSizes.Width(size);
+            int h = TxSizes.Height(size);
+            int depth = 8 + 2 * random.Next(3);
+            short[] residual = new short[w * h];
+            for (int i = 0; i < residual.Length; i++)
+                residual[i] = (short)random.Next(-(1 << depth) + 1, 1 << depth);
+            AvifAgree(
+                context,
+                $"ForwardTransform.Apply {size} {type}",
+                () =>
+                {
+                    int[] coeffs = new int[TxSizes.CodedArea(size)];
+                    ForwardTransform.Apply(residual, w, coeffs, size, type, depth);
+                    return Fingerprint(coeffs);
+                }
+            );
+        }
+    }
+
+    private static void AvifInverseTransform(CheckContext context)
+    {
+        Random random = context.Random(3423);
+        foreach ((TxSize size, TxType type) in AvifTransforms())
+        {
+            int w = TxSizes.Width(size);
+            int h = TxSizes.Height(size);
+            int depth = 8 + 2 * random.Next(3);
+            int[] dq = new int[TxSizes.CodedArea(size)];
+            for (int i = 0; i < dq.Length; i++)
+                dq[i] = random.Next(4) == 0 ? random.Next(-(1 << (depth + 8)), 1 << (depth + 8)) : random.Next(-64, 65);
+            ushort[] start = new ushort[w * h];
+            for (int i = 0; i < start.Length; i++)
+                start[i] = (ushort)random.Next(1 << depth);
+            AvifAgree(
+                context,
+                $"InverseTransform.AddTo {size} {type}",
+                () =>
+                {
+                    ushort[] dest = (ushort[])start.Clone();
+                    InverseTransform.AddTo(dq, dest, w, size, type, depth, dq.Length);
+                    return Fingerprint(dest);
+                }
+            );
+        }
+    }
+
+    private static IEnumerable<(TxSize Size, TxType Type)> AvifTransforms()
+    {
+        foreach (TxSize size in Enum.GetValues<TxSize>())
+        foreach (TxType type in Enum.GetValues<TxType>())
+            if (TxSizes.Allows(TxSizes.IntraSet(size), type))
+                yield return (size, type);
+    }
+
+    // The directional step at every shift over 12-bit edges, lengths across the 16- and 8-sample steps and their tails.
+    private static void AvifInterpolate(CheckContext context)
+    {
+        Random random = context.Random(3424);
+        for (int trial = 0; trial < 160; trial++)
+        {
+            int depth = 8 + 2 * (trial % 3);
+            ushort[] edge = new ushort[200];
+            for (int i = 0; i < edge.Length; i++)
+                edge[i] = (ushort)(trial < 3 ? (1 << depth) - 1 : random.Next(1 << depth));
+            int length = random.Next(0, 131);
+            int start = random.Next(0, edge.Length - length);
+            int shift = trial % 32;
+            AvifAgree(
+                context,
+                "IntraSimd.Interpolate",
+                () =>
+                {
+                    ushort[] dest = new ushort[length + 4];
+                    IntraSimd.Interpolate(edge, start, shift, dest.AsSpan(0, length));
+                    return Fingerprint(dest);
                 }
             );
         }
@@ -262,6 +354,26 @@ internal static partial class SimdChecks
                 () =>
                 {
                     long error = DistortionSimd.BlockError8(coeff, dq, out long ssz);
+                    return [error, ssz];
+                }
+            );
+        }
+    }
+
+    private static void AvifBlockErrorHigh(CheckContext context)
+    {
+        Random random = context.Random(3421);
+        for (int trial = 0; trial < 64; trial++)
+        {
+            int length = random.Next(0, 1100);
+            int[] coeff = AvifInts(random, length, trial);
+            int[] dq = AvifInts(random, length, trial + 3);
+            AvifAgree(
+                context,
+                "DistortionSimd.BlockErrorHigh",
+                () =>
+                {
+                    long error = DistortionSimd.BlockErrorHigh(coeff, dq, out long ssz);
                     return [error, ssz];
                 }
             );

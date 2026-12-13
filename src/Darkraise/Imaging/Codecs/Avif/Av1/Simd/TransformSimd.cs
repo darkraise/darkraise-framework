@@ -31,8 +31,8 @@ internal static class Av1Simd
     }
 }
 
-// The element-wise stages shared by every transform size: av1_round_shift_array and clamp_buf. The 1-D butterflies
-// stay scalar: their 64-bit sums have no exact 128-bit form across x86 and Arm.
+// The element-wise stages shared by every transform size: av1_round_shift_array and clamp_buf. The 1-D butterflies run
+// on TransformLanes, one column or row per lane.
 internal static class TransformSimd
 {
     // A positive bit rounds right, a negative one scales left saturated to int32. (v >> b) + ((v >> (b - 1)) & 1) is

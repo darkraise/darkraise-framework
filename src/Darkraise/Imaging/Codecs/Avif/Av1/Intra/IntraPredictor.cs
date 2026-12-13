@@ -438,6 +438,19 @@ internal static class IntraPredictor
         int fracBits = 6 - upsample;
         int baseInc = 1 << upsample;
         int x = dx;
+        if (upsample == 0)
+        {
+            for (int r = 0; r < bh; r++, x += dx)
+            {
+                int start = x >> 6;
+                Span<ushort> row = plane.Slice(offset + r * stride, bw);
+                int count = Math.Clamp(maxBaseX - start, 0, bw);
+                IntraSimd.Interpolate(above, EdgeStart + start, (x & 0x3F) >> 1, row[..count]);
+                row[count..].Fill(above[EdgeStart + maxBaseX]);
+            }
+            return;
+        }
+
         for (int r = 0; r < bh; r++, x += dx)
         {
             int baseX = x >> fracBits;
@@ -477,6 +490,28 @@ internal static class IntraPredictor
         int minBaseX = -(1 << upsampleAbove);
         int fracBitsX = 6 - upsampleAbove;
         int fracBitsY = 6 - upsampleLeft;
+        if (upsampleAbove == 0)
+        {
+            // Along a row x is 64·c − (r + 1)·dx: the above samples are consecutive from c + ((−(r + 1)·dx) >> 6)
+            // with one shift, and the columns before the first with base ≥ −1 read the left edge.
+            for (int r = 0; r < bh; r++)
+            {
+                int step = -(r + 1) * dx;
+                int first = Math.Clamp(minBaseX - (step >> 6), 0, bw);
+                Span<ushort> row = plane.Slice(offset + r * stride, bw);
+                for (int c = 0; c < first; c++)
+                {
+                    int y = (r << 6) - (c + 1) * dy;
+                    int baseY = y >> fracBitsY;
+                    int shift = ((y * (1 << upsampleLeft)) & 0x3F) >> 1;
+                    int value = left[EdgeStart + baseY] * (32 - shift) + left[EdgeStart + baseY + 1] * shift;
+                    row[c] = (ushort)((value + 16) >> 5);
+                }
+                IntraSimd.Interpolate(above, EdgeStart + (step >> 6) + first, (step & 0x3F) >> 1, row[first..]);
+            }
+            return;
+        }
+
         for (int r = 0; r < bh; r++)
         {
             for (int c = 0; c < bw; c++)
@@ -519,6 +554,21 @@ internal static class IntraPredictor
         int fracBits = 6 - upsample;
         int baseInc = 1 << upsample;
         int y = dy;
+        if (upsample == 0)
+        {
+            Span<ushort> column = stackalloc ushort[bh];
+            for (int c = 0; c < bw; c++, y += dy)
+            {
+                int start = y >> 6;
+                int count = Math.Clamp(maxBaseY - start, 0, bh);
+                IntraSimd.Interpolate(left, EdgeStart + start, (y & 0x3F) >> 1, column[..count]);
+                column[count..].Fill(left[EdgeStart + maxBaseY]);
+                for (int r = 0; r < bh; r++)
+                    plane[offset + r * stride + c] = column[r];
+            }
+            return;
+        }
+
         for (int c = 0; c < bw; c++, y += dy)
         {
             int baseY = y >> fracBits;
