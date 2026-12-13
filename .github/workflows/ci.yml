@@ -385,6 +385,14 @@ jobs:
           python3 tools/conformance/generate.py "$format" "$RUNNER_TEMP/gen2" "${carry[@]}"
           diff -r "$RUNNER_TEMP/gen1" "$RUNNER_TEMP/gen2"
 
+      # The AV1 round trip (dav1d and libaom decode every case to the host's reconstruction) needs the references
+      # the generator just built, which no other job has.
+      - name: AV1 round trip
+        if: steps.value.outputs.format == 'avif-encode'
+        env:
+          DARKRAISE_AVIF_REFERENCES_REQUIRED: "1"
+        run: python3 -m unittest -v tools/tests/test_avif_roundtrip.py
+
       - uses: actions/upload-artifact@v4
         with:
           name: conformance-${{ steps.value.outputs.format }}
