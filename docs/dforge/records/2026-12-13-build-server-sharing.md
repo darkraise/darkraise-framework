@@ -53,6 +53,7 @@ gate 2: 0.03s
 gate 3: 0.16s
 gate 11: 2.48s
 gate 12: 0.48s
+gate 14: 2.1s
 
 ## Verdict
 
