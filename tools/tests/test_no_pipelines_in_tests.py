@@ -64,6 +64,8 @@ def scan_tree(root):
 
 def pipeline_command(text):
     tokens = text.split()
+    if tokens and tokens[0].rsplit("/", 1)[-1] == "git":
+        return False
     for i, token in enumerate(tokens[:-1]):
         if token.rsplit("/", 1)[-1] == "bash" and tokens[i + 1] == "-n":
             return False
@@ -416,6 +418,11 @@ class NoPipelinesInTestsTests(unittest.TestCase):
                 class T(unittest.TestCase):
                     def test_text(self):
                         self.assertIn("dotnet publish tests/X.csproj", "dotnet publish tests/X.csproj -c Release")
+                """,
+            "tools/tests/gitdiff.py": """
+                import subprocess
+                def test_diff():
+                    subprocess.run(["git", "diff", "HEAD", "--", "tests/Darkraise.Acceptance.Tests/Data", "tools/gates/x.py"])
                 """,
             "tools/tests/onefile.py": """
                 import importlib.util, os, subprocess, sys
