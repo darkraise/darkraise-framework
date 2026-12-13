@@ -112,6 +112,12 @@ public static class TextEncryptor
     /// number of blocks, invalid padding, or bytes that are not UTF-8 (message
     /// <c>The value could not be decrypted.</c>, with no inner exception).
     /// </exception>
+    /// <remarks>
+    /// A value that starts with the authenticated format's version byte but does not authenticate under
+    /// <paramref name="key"/> (a value written under another key included) is read as AES-CBC. That usually fails,
+    /// but rarely the padding and UTF-8 checks pass and the method returns meaningless text. The fallback stays
+    /// because one legacy value in 256 starts with that byte and must remain readable.
+    /// </remarks>
     [Obsolete(
         "Reads the old unauthenticated AES-CBC format. Call it only on values from a store the application controls, never on input an outside party can submit: its failures can reveal plaintext. Choose the values to read this way by where they came from, never by a failure of Decrypt."
     )]
@@ -137,6 +143,11 @@ public static class TextEncryptor
     /// The value is in neither format under <paramref name="key"/>: the exceptions of
     /// <see cref="DecryptUnauthenticated"/>.
     /// </exception>
+    /// <remarks>
+    /// A value that starts with the authenticated format's version byte but does not authenticate under
+    /// <paramref name="key"/> is read as AES-CBC, as <see cref="DecryptUnauthenticated"/> reads it, so a value written
+    /// under another key can rarely decode to meaningless text, which is then returned re-encrypted.
+    /// </remarks>
     [Obsolete(
         "Use this once to re-encrypt values written in the old unauthenticated AES-CBC format, chosen by where they came from and never by a failure of Decrypt, then remove the call."
     )]

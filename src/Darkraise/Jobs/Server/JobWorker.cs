@@ -42,7 +42,7 @@ internal sealed class JobWorker
     /// <param name="abandonToken">Cancelled when a stop gives up waiting: the running job's claim is no longer renewed.</param>
     public void Start(CancellationToken cancellationToken, CancellationToken abandonToken)
     {
-        _workerTask = RunAsync(cancellationToken, abandonToken);
+        _workerTask = Task.Run(() => RunAsync(cancellationToken, abandonToken), CancellationToken.None);
     }
 
     /// <summary>

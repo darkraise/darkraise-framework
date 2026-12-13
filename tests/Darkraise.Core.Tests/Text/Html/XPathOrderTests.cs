@@ -154,6 +154,98 @@ public class XPathOrderTests
         }
     }
 
+    [Fact]
+    public void A_per_row_query_numbers_only_that_row()
+    {
+        var doc = LinkTable();
+        var row = Elements(doc, "tr")[499];
+        var order = new XPathDocumentOrder();
+
+        var result = Evaluate("td/a", row, order);
+
+        AssertNodes(result, [.. row.DescendantElements().Where(e => e.LocalName == "a")]);
+        Assert.InRange(order.NumberedNodes, 0, 5);
+    }
+
+    [Fact]
+    public void A_document_query_numbers_each_node_at_most_once()
+    {
+        var doc = LinkTable();
+        var order = new XPathDocumentOrder();
+
+        var result = Evaluate("//tr/td/a", doc, order);
+
+        Assert.Equal(2000, result.Count);
+        AssertNodes(result, [.. Elements(doc, "a")]);
+        Assert.InRange(order.NumberedNodes, 0, CountNodes(doc));
+    }
+
+    [Fact]
+    public void A_deep_chain_costs_linear_work()
+    {
+        const int depth = 20_000;
+        var doc = new HtmlDocument();
+        var divs = new HtmlElement[depth];
+        divs[depth - 1] = doc.CreateElement("div");
+        for (var i = depth - 2; i >= 0; i--)
+        {
+            divs[i] = doc.CreateElement("div");
+            divs[i].AppendChild(divs[i + 1]);
+        }
+
+        doc.AppendChild(divs[0]);
+        var order = new XPathDocumentOrder();
+
+        var result = Evaluate("//div/div", doc, order);
+
+        AssertNodes(result, divs[1..]);
+        Assert.InRange(order.NumberedNodes + order.AncestorSteps, 0, 4 * (depth + 1));
+    }
+
+    [Fact]
+    public void A_predicate_query_numbers_each_node_at_most_twice()
+    {
+        var doc = LinkTable();
+        var order = new XPathDocumentOrder();
+
+        var result = Evaluate("//tr[td/a]/td", doc, order);
+
+        Assert.Equal(2000, result.Count);
+        AssertNodes(result, [.. Elements(doc, "td")]);
+        Assert.InRange(order.NumberedNodes, 0, 2 * CountNodes(doc));
+    }
+
+    private static HtmlDocument LinkTable() =>
+        HtmlParser.Parse(
+            "<table>" + string.Concat(Enumerable.Repeat("<tr><td><a></a></td><td><a></a></td></tr>", 1000)) + "</table>"
+        );
+
+    private static IReadOnlyList<HtmlNode> Evaluate(string xpath, HtmlNode node, XPathDocumentOrder order) =>
+        (IReadOnlyList<HtmlNode>)XPathParser.Parse(xpath).Evaluate(new XPathEvaluationContext(node, 1, 1, null, order));
+
+    private static int CountNodes(HtmlNode root)
+    {
+        var count = 0;
+        var stack = new Stack<HtmlNode>();
+        stack.Push(root);
+        while (stack.Count > 0)
+        {
+            var node = stack.Pop();
+            count++;
+            if (node is HtmlElement element)
+            {
+                count += element.Attributes.Count();
+            }
+
+            for (var child = node.FirstChild; child is not null; child = child.NextSibling)
+            {
+                stack.Push(child);
+            }
+        }
+
+        return count;
+    }
+
     private static int EvaluationStepCount(string xpath) =>
         Assert.IsType<LocationPath>(XPathParser.Parse(xpath)).EvaluationStepCount;
 
