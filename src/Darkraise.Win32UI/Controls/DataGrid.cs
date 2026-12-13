@@ -1001,6 +1001,44 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
         for (int i = 0; i < count; i++)
             indices[i] = i;
 
+        // Snapshot keys for this sort only. Missing rows sort before all numbers, including NaN.
+        if (count > 1 && column.NumberReader is { } read)
+        {
+            var keys = new double[count];
+            bool[]? missing = null;
+            try
+            {
+                for (int i = 0; i < count; i++)
+                {
+                    if (read(_itemsSource[i]) is double key)
+                        keys[i] = key;
+                    else
+                        (missing ??= new bool[count])[i] = true;
+                }
+            }
+            catch (IndexOutOfRangeException)
+            {
+                throw new ArgumentException("The sort key accessed an invalid index.");
+            }
+            catch (Exception error)
+            {
+                throw new InvalidOperationException("Failed to compare two elements in the array.", error);
+            }
+            Array.Sort(
+                indices,
+                (a, b) =>
+                {
+                    int result =
+                        missing is not null && (missing[a] || missing[b])
+                            ? missing[b].CompareTo(missing[a])
+                            : keys[a].CompareTo(keys[b]);
+                    return direction == SortDirection.Descending ? -result : result;
+                }
+            );
+            _sortedIndices = indices;
+            return;
+        }
+
         var getter = column.ValueGetter;
         var keyGetter = column.SortKey;
         Array.Sort(
