@@ -23,9 +23,9 @@ internal static class ServingEncoderTable
     private static readonly AsyncLocal<(string FormatId, EncoderCost Cost)?> Override = new();
 
     // Every row is measured: each entry is the largest of its photograph, noise, widest-format noise and animation
-    // measures over two runs of tools/test.sh --project core -c Release "FullyQualifiedName~EncoderTableTests" sampling
-    // at 1/1024 of the warm-up encode's allocated bytes, times 1.05 for the in-process meter's jitter, rounded up to
-    // 0.25 (2026-12-12; the 16-bit, float and BMP to PNM rows 2026-12-13). Serving keeps a 16-bit or float source's
+    // measures over two Release runs on linux-x64, sampling at 1/1024 of the warm-up encode's allocated bytes, times
+    // 1.05 for the in-process meter's jitter, rounded up to 0.25 (2026-12-12; the 16-bit, float and BMP to PNM rows
+    // 2026-12-13). Serving keeps a 16-bit or float source's
     // sample type, so PNG and AVIF rows cover 16-bit pixels and PNM covers PFM. WebP and GIF working bytes grow with the
     // target's pixels and with its detail: noise needs several times what a photograph does. BMP, ICO, CUR, TGA, QOI
     // and PNM build the whole file before writing it, so their working bytes include it.
