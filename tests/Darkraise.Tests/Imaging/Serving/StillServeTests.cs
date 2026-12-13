@@ -109,6 +109,35 @@ public sealed class StillServeTests
         Assert.True(keptAvif.AsSpan().IndexOf("urn:mpeg:mpegB:cicp:systems:auxiliary:alpha"u8) >= 0);
     }
 
+    // A served AVIF is the bytes AvifCodec writes for the same pixels and options: a PNG source at its own size passes
+    // the resampler and the sRGB colour step unchanged.
+    [Fact]
+    public void Avif_output_is_the_codecs_encode_of_the_same_pixels()
+    {
+        using var image = PixelBuffer.Allocate(40, 24, PixelFormat.Rgb8);
+        for (int y = 0; y < 24; y++)
+        {
+            Span<byte> row = image.GetRow(0, y);
+            for (int x = 0; x < 40; x++)
+            {
+                row[x * 3] = (byte)(x * 6);
+                row[(x * 3) + 1] = (byte)(y * 10);
+                row[(x * 3) + 2] = (byte)((x + y) * 4);
+            }
+        }
+        var options = new AvifEncoderOptions { Speed = 9, Quality = 60 };
+        var avif = new MemoryStream();
+
+        ImageServer.Serve(
+            ByteSource.FromMemory(Encode("png", image, new PngEncoderOptions())),
+            new ServeRequest { Outputs = [Output("avif", 40, avif) with { Encoder = options }] },
+            Codecs,
+            Ct
+        );
+
+        Assert.Equal(Encode("avif", image, options), avif.ToArray());
+    }
+
     [Fact]
     public void Gray_jpeg_serves_monochrome_avif()
     {
