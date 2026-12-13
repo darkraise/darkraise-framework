@@ -669,26 +669,6 @@ internal static class VisualTreeRenderer
                 ctx.FillRectangle(w - bt.Right, 0, bt.Right, h, bc);
         }
 
-        // The field indicator sits inside the existing bottom border. Never change
-        // text metrics, inset children or introduce a per-field layer on focus.
-        if (style.FieldEdge != FieldEdge.None && hasBorder && bt.IsUniform && h >= 2)
-        {
-            float left = style.Radius.BottomLeft;
-            float width = w - left - style.Radius.BottomRight;
-            if (width > 0)
-            {
-                var tokens = ThemeManager.Current;
-                float height = style.FieldEdge == FieldEdge.Rest ? 1 : 2;
-                var color = style.FieldEdge switch
-                {
-                    FieldEdge.Focus => tokens.BorderFocus,
-                    FieldEdge.Error => tokens.Destructive.Base,
-                    _ => tokens.ForegroundMuted,
-                };
-                ctx.FillRectangle(left, h - height, width, height, color);
-            }
-        }
-
         // Step 2.5: Inset shadows.
         //
         // Multi-layer alpha approximation of a Gaussian inset blur. Two

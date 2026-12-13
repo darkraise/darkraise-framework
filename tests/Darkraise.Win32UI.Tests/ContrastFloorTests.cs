@@ -76,7 +76,7 @@ public class ContrastFloorTests
         try
         {
             foreach (var mode in new[] { AppTheme.Dark, AppTheme.Light })
-            foreach (var preset in Enum.GetValues<ThemePreset>())
+            foreach (var preset in new[] { ThemePreset.Default, ThemePreset.Flat })
             {
                 ThemeManager.Initialize(mode, surface: palette, preset: preset);
                 using var field = new Controls.TextBox

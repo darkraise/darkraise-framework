@@ -441,7 +441,6 @@ public class NumberInput : Panel, IScrollable
         return new BoxStyle
         {
             Background = Tokens.SurfaceSunken,
-            FieldEdge = WindowsAppearance.Edge(Enabled, _fieldFocused, HasError),
             BorderColor = border,
             BorderWidth = 1f,
             Radius = new CornerRadius(Tokens.RadiusMd),

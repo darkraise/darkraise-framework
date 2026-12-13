@@ -17,7 +17,6 @@ public static class Presets
         {
             ThemePreset.Default => DefaultDef,
             ThemePreset.Flat => FlatDef,
-            ThemePreset.Windows => WindowsAppearance.Definition,
             _ => throw new ArgumentOutOfRangeException(nameof(preset)),
         };
 
