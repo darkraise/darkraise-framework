@@ -121,6 +121,10 @@ on:
         description: Capture options (--preset, --density, --state, --size); empty for the defaults.
         type: string
         default: ''
+      sweep:
+        description: Set by nightly.yml; a corpus or aot call runs only that leg's jobs, not the rest of the push suite.
+        type: boolean
+        default: false
 
 # Summary steps read their own job's queue time from the Actions API; a called workflow cannot widen this token.
 permissions:
@@ -1164,4 +1168,5 @@ jobs:
     with:
       macos: ${{ github.event_name != 'push' && inputs.macos }}
       corpus: ${{ github.event_name != 'push' && inputs.corpus && inputs.references == '' }}
+      only: ${{ github.event_name != 'push' && inputs.sweep && inputs.corpus && 'corpus' || github.event_name != 'push' && inputs.sweep && inputs.aot && 'aot' || '' }}
       database: true

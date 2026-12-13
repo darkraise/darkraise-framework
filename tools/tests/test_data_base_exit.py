@@ -122,7 +122,7 @@ class LinuxSampleStepsTests(StepsMixin, unittest.TestCase):
     def test_publish_step(self):
         publish = self.step("Publish the data sample")
         self.assertEqual(publish.get("id"), "data-sample")
-        self.assertEqual(self.job.get("if"), "${{ inputs.database }}")
+        self.assertEqual(self.job.get("if"), "${{ inputs.database && inputs.only == '' }}")
         self.assertEqual(publish.get("if"), "${{ !cancelled() }}")
         self.assertIn(
             'dotnet publish samples/Darkraise.Data.Sample/Darkraise.Data.Sample.csproj -c Release -r linux-x64 '

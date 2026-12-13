@@ -23,12 +23,21 @@ on:
         description: Start the database servers and run the Category=Database tests on Linux.
         type: boolean
         default: false
+      only:
+        description: "Run only this leg's jobs: corpus (the corpus job) or aot (aot-app); empty runs every job."
+        type: string
+        default: ''
+
+# Artifact names are per run, so each call's data results carry what sets the call apart.
+env:
+  DATA_CALL: ${{ inputs.only || 'all' }}${{ inputs.corpus && '-corpus' || '' }}${{ inputs.macos && '-macos' || '' }}
 
 jobs:
   # The push run is these parallel Linux jobs, each bounded at 12 minutes; the corpus job runs only from a corpus
   # dispatch. Tool tests run with .NET installed: several of them skip without it.
   tools:
     runs-on: ubuntu-24.04
+    if: ${{ inputs.only == '' }}
     permissions:
       contents: read
       actions: read
@@ -82,6 +91,7 @@ jobs:
   # A namespace value selects that namespace and every namespace below it.
   test:
     runs-on: ubuntu-24.04
+    if: ${{ inputs.only == '' }}
     permissions:
       contents: read
       actions: read
@@ -203,6 +213,7 @@ jobs:
 
   aot-app:
     runs-on: ubuntu-24.04
+    if: ${{ inputs.only == '' || inputs.only == 'aot' }}
     permissions:
       contents: read
       actions: read
@@ -303,6 +314,7 @@ jobs:
 
   aot-framework:
     runs-on: ubuntu-24.04
+    if: ${{ inputs.only == '' }}
     permissions:
       contents: read
       actions: read
@@ -423,7 +435,7 @@ jobs:
     permissions:
       contents: read
       actions: read
-    if: ${{ inputs.database }}
+    if: ${{ inputs.database && inputs.only == '' }}
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
@@ -499,7 +511,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: data-results
+          name: data-results-${{ env.DATA_CALL }}
           path: test-results/data
           if-no-files-found: ignore
           retention-days: 7
@@ -513,7 +525,7 @@ jobs:
     permissions:
       contents: read
       actions: read
-    if: ${{ inputs.database }}
+    if: ${{ inputs.database && inputs.only == '' }}
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
@@ -593,7 +605,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: data-aot-results
+          name: data-aot-results-${{ env.DATA_CALL }}
           path: test-results/data-aot
           if-no-files-found: ignore
           retention-days: 7
@@ -608,7 +620,7 @@ jobs:
     permissions:
       contents: read
       actions: read
-    if: ${{ inputs.database && !cancelled() }}
+    if: ${{ inputs.database && inputs.only == '' && !cancelled() }}
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
@@ -618,7 +630,7 @@ jobs:
         continue-on-error: true
         uses: actions/download-artifact@v4
         with:
-          name: data-results
+          name: data-results-${{ env.DATA_CALL }}
           path: test-results/data
 
       - name: Download data-aot-results
@@ -626,7 +638,7 @@ jobs:
         continue-on-error: true
         uses: actions/download-artifact@v4
         with:
-          name: data-aot-results
+          name: data-aot-results-${{ env.DATA_CALL }}
           path: test-results/data-aot
 
       # Both hosts of the suite ran the same number of tests and skipped the same number.
@@ -640,7 +652,7 @@ jobs:
     permissions:
       contents: read
       actions: read
-    if: ${{ inputs.database }}
+    if: ${{ inputs.database && inputs.only == '' }}
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4

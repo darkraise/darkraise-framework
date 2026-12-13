@@ -1000,7 +1000,7 @@ class DataFilterTests(unittest.TestCase):
 
 
 class DatabaseServersTests(unittest.TestCase):
-    JOB_IF = "${{ inputs.database }}"
+    JOB_IF = "${{ inputs.database && inputs.only == '' }}"
     START_IF = "${{ !cancelled() }}"
     STOP_IF = "always()"
     SERVERS_FILE = '--out "$RUNNER_TEMP/data-servers.json"'
@@ -1289,7 +1289,7 @@ class DataAotStepsTests(unittest.TestCase):
         agree_body = job_with_step("Data runs agree")
         self.assertEqual(agree_body, portable["data-agree"])
         self.assertEqual(job_value(agree_body, "needs"), "[data-jit, data-aot]")
-        self.assertEqual(job_value(agree_body, "if"), "${{ inputs.database && !cancelled() }}")
+        self.assertEqual(job_value(agree_body, "if"), "${{ inputs.database && inputs.only == '' && !cancelled() }}")
         agree = DatabaseServersTests.named_steps(agree_body)
         at, step = agree["Data runs agree"]
         self.assertEqual(at, agree["Download data-aot-results"][0] + 1)
@@ -1305,13 +1305,18 @@ class DataAotStepsTests(unittest.TestCase):
                 upload = DatabaseServersTests.named_steps(portable[producer])[f"Upload {suite}-results"][1]
                 self.assertIn("        if: always()", upload)
                 self.assertIn("        uses: actions/upload-artifact@v4", upload)
-                self.assertIn(f"          name: {suite}-results", upload)
+                self.assertIn(f"          name: {suite}-results-${{{{ env.DATA_CALL }}}}", upload)
                 self.assertIn(f"          path: test-results/{suite}", upload)
                 download = agree[f"Download {suite}-results"][1]
                 self.assertIn(f"        id: {step_id}", download)
                 self.assertIn("        uses: actions/download-artifact@v4", download)
-                self.assertIn(f"          name: {suite}-results", download)
+                self.assertIn(f"          name: {suite}-results-${{{{ env.DATA_CALL }}}}", download)
                 self.assertIn(f"          path: test-results/{suite}", download)
+        # Artifact names are per run: each input a caller sets is part of the name, so two calls never collide.
+        call = re.search(r"(?m)^  DATA_CALL: (.+)$", "\n".join(top_level_block(read("portable-tests.yml"), "env")))
+        self.assertIsNotNone(call, "portable-tests.yml sets no DATA_CALL")
+        for name in ("inputs.only", "inputs.corpus", "inputs.macos"):
+            self.assertIn(name, call.group(1))
         summary = [line.strip() for line in linux["Summary"][1]]
         self.assertIn(
             'if [ "${{ steps.data-aot.outcome }}" = "success" ]; then suites+=(--suite data-aot=test-results/data-aot); fi',

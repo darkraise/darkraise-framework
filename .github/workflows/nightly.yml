@@ -32,11 +32,13 @@ jobs:
     uses: ./.github/workflows/ci.yml
     with:
       corpus: true
+      sweep: true
 
   aot:
     uses: ./.github/workflows/ci.yml
     with:
       aot: true
+      sweep: true
 
   fuzz:
     needs: targets
