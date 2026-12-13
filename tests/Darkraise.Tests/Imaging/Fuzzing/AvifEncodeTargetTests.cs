@@ -40,7 +40,7 @@ public sealed class AvifEncodeTargetTests(ITestOutputHelper output)
         Assert.False(target.SelfTest);
         Assert.Null(target.Dictionary);
         // The bound of the largest frame under the largest AVIF row (speed 6, quality 50 to 89).
-        Assert.Equal(72 * 256 * 256 + 4 * MiB, target.Budgets.MaxRequest);
+        Assert.Equal((long)(91.25 * 256 * 256) + 4 * MiB, target.Budgets.MaxRequest);
         Assert.Equal(
             target.Budgets.MaxRequest,
             AvifEncodeTarget.Bound(256, 256, new AvifEncoderOptions { Quality = 89, Speed = 6 })
