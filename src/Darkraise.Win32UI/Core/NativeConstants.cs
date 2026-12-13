@@ -23,7 +23,6 @@ internal static class NativeConstants
     internal const uint WM_PAINT = 0x000F;
     internal const uint WM_ERASEBKGND = 0x0014;
     internal const uint WM_SETTINGCHANGE = 0x001A;
-    internal const uint WM_DWMCOLORIZATIONCOLORCHANGED = 0x0320;
 
     // Sent to every top-level window of a process when that PROCESS gains or loses the foreground.
     // Distinct from WM_ACTIVATE, which is per-window: only this one says "the whole app went away",

@@ -14,7 +14,7 @@ internal static class ThemeDemos
         yield return new Entry(
             "Theme",
             IconKind.Palette,
-            () => Page("Theme", "Preview the appearance, color mode and density across the gallery.", BuildTheme())
+            () => Page("Theme", "Live theme axis controls (Mode, Preset, Background, Accent, Radius).", BuildTheme())
         );
         yield return new Entry(
             "ThemeSettings",
@@ -52,55 +52,44 @@ internal static class ThemeDemos
     {
         var stack = new LPC.StackPanel { Gap = LPC.StackGap.Lg };
 
-        var settings = new ThemeSettings { Chromeless = true };
-        var picker = settings.CreatePresetPicker();
-        picker.Width = 312;
-        picker.SizeVariant = FontSize.Md;
-        var resetAccent = new Button { Text = "Reset accent" };
-        resetAccent.Click += () => ThemeManager.SetAccent(AccentPreset.Default);
-        var follow = new Button { Text = "Use Windows settings", Variant = ButtonVariant.Primary };
-        follow.Click += () =>
-        {
-            var state = ThemeManager.CaptureState();
-            state.Preset = ThemePreset.Windows;
-            state.Accent = AccentPreset.Default;
-            state.Mode = ThemeMode.System;
-            ThemeManager.Apply(state);
-        };
         stack.Add(
             Section(
-                "Appearance",
-                """
-                var settings = new ThemeSettings();
-                var picker = settings.CreatePresetPicker();
-                ThemeManager.SetPreset(ThemePreset.Windows);
-                """,
-                Row(picker),
-                WrapRow(follow, resetAccent),
-                new Label
-                {
-                    Text = "Follow the Windows accent and light or dark mode, or customize them below.",
-                    TextColor = ThemeColor.Muted,
-                    Wrap = true,
-                }
+                "Live panel",
+                new ThemeSettings { Size = ThemeSettingsSize.Lg },
+                Muted("Every control below wires directly to ThemeManager — changing an axis re-skins the whole app instantly."),
+                Muted(
+                    "Set Radius to Sharp and this demo window's OWN outer frame squares off too, live, same as the "
+                        + "popovers and context menus elsewhere in this app — the app window is no longer the odd one "
+                        + "out. DWM only offers four corner shapes, so it's a coarse four-step match to the axis, and "
+                        + "Rounded and Pill look identical since DWM has no fifth, larger corner to give Pill."
+                )
             )
         );
-        var personalization = new Card();
-        personalization.Add(settings);
-        stack.Add(Section("Personalization", personalization));
+
+        stack.Add(
+            Section(
+                "Axes",
+                AxisLine("Mode", "Light / Dark / System — System follows the OS Apps-use-light-theme preference."),
+                AxisLine("Background", "Solid / Gradient — paints the page canvas."),
+                AxisLine("Accent Color", "Nine-swatch grid driving the Primary color set plus derived chart colors."),
+                AxisLine("Radius", "Sharp / Subtle / Rounded / Pill — global corner-radius scale on a discrete slider."),
+                AxisLine("Border intensity", "Accent tint on the window's DWM edge border (0/33/66/100%)."),
+                AxisLine("Accent title bar", "Toggles painting the caption strip in the accent color.")
+            )
+        );
 
         stack.Add(
             Section(
                 "Current state",
-                StateRow("Mode", () => ThemeManager.Mode.ToString()),
-                StateRow("Theme", () => ThemeManager.Theme.ToString()),
-                StateRow("Preset", () => ThemeManager.Preset.ToString()),
-                StateRow("Background", () => ThemeManager.BackgroundStyle.ToString()),
-                StateRow("Accent", () => ThemeManager.Accent.ToString()),
-                StateRow("Surface", () => ThemeManager.Surface.ToString()),
-                StateRow("Radius", () => ThemeManager.RadiusAxis.ToString()),
-                StateRow("Border intensity", () => ThemeManager.WindowBorderIntensity.ToString()),
-                StateRow("Accent title bar", () => ThemeManager.AccentTitleBar.ToString())
+                StateRow("Mode", ThemeManager.Mode.ToString()),
+                StateRow("Theme", ThemeManager.Theme.ToString()),
+                StateRow("Preset", ThemeManager.Preset.ToString()),
+                StateRow("Background", ThemeManager.BackgroundStyle.ToString()),
+                StateRow("Accent", ThemeManager.Accent.ToString()),
+                StateRow("Surface", ThemeManager.Surface.ToString()),
+                StateRow("Radius", ThemeManager.RadiusAxis.ToString()),
+                StateRow("Border intensity", ThemeManager.WindowBorderIntensity.ToString()),
+                StateRow("Accent title bar", ThemeManager.AccentTitleBar.ToString())
             )
         );
 
@@ -471,16 +460,7 @@ internal static class ThemeDemos
         return row;
     }
 
-    private sealed class StateValue(Func<string> value) : Label
-    {
-        protected override void OnThemeChanged()
-        {
-            Text = value();
-            base.OnThemeChanged();
-        }
-    }
-
-    private static Control StateRow(string name, Func<string> value)
+    private static Control StateRow(string name, string value)
     {
         var row = new Panel
         {
@@ -496,7 +476,7 @@ internal static class ThemeDemos
                 Width = 110,
             }
         );
-        row.Add(new StateValue(value) { Text = value(), FontWeight = 500 });
+        row.Add(new Label { Text = value, FontWeight = 500 });
         return row;
     }
 

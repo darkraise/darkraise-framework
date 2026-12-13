@@ -233,9 +233,10 @@ public class RadioButton : Control, IFrameTickable
         // A group-level error strokes only the UNSELECTED indicators (selection.md Invalid row)
         // and outranks hover — hover feedback stays visible in the fill.
         var border =
-            _groupInvalid && !_isSelected
-                ? Tokens.Destructive.Base
-                : WindowsAppearance.IndicatorStroke(Tokens, !_groupReadOnly && (IsPressed || IsHovered));
+            _groupInvalid && !_isSelected ? Tokens.Destructive.Base
+            : _groupReadOnly ? Tokens.Border
+            : IsPressed || IsHovered ? Tokens.BorderHover
+            : Tokens.Border;
         ctx.FillEllipse(x, y, s, s, border);
         ctx.FillEllipse(x + 1f, y + 1f, s - 2f, s - 2f, unselFill);
 

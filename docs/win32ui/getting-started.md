@@ -170,7 +170,6 @@ Initial theme axes are set in `Configure`:
 protected override void Configure(ApplicationConfiguration config)
 {
     config.Theme = AppTheme.Dark;                  // Light | Dark
-    config.Preset = ThemePreset.Default;           // Default | Flat | Windows
     config.Accent = AccentPreset.Blue;             // Default, Red, Orange, ... (or custom via ThemeManager.SetAccent(Color))
     config.Surface = SurfacePalette.Neutral;       // Neutral, Slate, Stone, Sand, Olive, ...
     config.Radius = Radius.Rounded;                // Sharp | Subtle | Rounded | Pill
@@ -186,41 +185,6 @@ protected override void Configure(ApplicationConfiguration config)
 
 With `PersistTheme = true`, any runtime theme change is captured and saved (debounced) to the settings file and
 restored on the next launch; the `Configure` values then only seed the very first run.
-
-### Windows appearance
-
-Open **Theme** in the Win32UI Demo and choose **Windows** to preview the preset with the current mode and accent.
-**Use Windows settings** also selects System mode and resets the accent. **Reset accent** alone keeps the selected
-appearance and mode. The preset uses the existing Win32UI controls and rendering paths. It requests Segoe UI
-Variable, uses 4 px corners on rounded fields and buttons, and keeps elevated shadows for floating surfaces.
-
-For a new application set these values in `Configure`.
-
-```csharp
-config.Preset = ThemePreset.Windows;
-config.Surface = SurfacePalette.Neutral;
-config.Accent = AccentPreset.Default;
-config.PersistTheme = true;
-```
-
-The Neutral palette supplies the Windows light and dark surfaces. Other palettes keep their own colors.
-The default accent follows the [desktop colorization](https://learn.microsoft.com/en-us/windows/win32/api/dwmapi/nf-dwmapi-dwmgetcolorizationcolor)
-hue and adjusts lightness for readable text. To keep an application color, choose an explicit accent.
-Light and dark mode remain independent. Call `ThemeManager.SetMode(ThemeMode.System)` to follow Windows.
-This preset does not implement Windows contrast themes.
-
-Applications can offer a standalone picker next to an existing settings panel. Keep both controls in the same
-view so the panel can synchronize the picker when the preset changes. Use arrows or Home and End to switch.
-
-```csharp
-var settings = new ThemeSettings();
-var picker = settings.CreatePresetPicker();
-panel.Add(picker);
-panel.Add(settings);
-```
-
-For an existing installation with saved settings, call `ThemeManager.SetPreset(ThemePreset.Windows)` to
-switch at runtime. Unknown and retired preset names still fall back to Default.
 
 ### App zoom
 
@@ -248,7 +212,7 @@ ThemeManager.SetRadius(Radius.Subtle);
 ThemeManager.TokensChanged += () => { /* react to any theme change */ };
 ```
 
-`View.ThemeSettings()` builds the standard settings panel. The application chooses whether to expose the preset picker.
+There is also a ready-made settings panel: `View.ThemeSettings()` renders interactive controls for all axes.
 
 ## 5. Dialogs
 

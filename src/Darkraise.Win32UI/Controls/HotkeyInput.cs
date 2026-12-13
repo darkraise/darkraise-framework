@@ -459,7 +459,6 @@ public sealed class HotkeyInput : Control, IFrameTickable
         return new BoxStyle
         {
             Background = Tokens.SurfaceSunken,
-            FieldEdge = WindowsAppearance.Edge(Enabled, IsRecording, invalid),
             BorderColor =
                 invalid ? Tokens.Destructive.Base
                 : IsRecording ? Tokens.BorderFocus

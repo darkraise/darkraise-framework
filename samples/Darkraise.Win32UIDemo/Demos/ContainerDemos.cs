@@ -14,7 +14,7 @@ internal static class ContainerDemos
         yield return new Entry(
             "Card",
             IconKind.Square,
-            () => Page("Card", "A raised surface with a border and preset-dependent elevation.", BuildCard())
+            () => Page("Card", "Raised surface container with border + shadow.", BuildCard())
         );
         yield return new Entry(
             "Collapsible",
@@ -89,7 +89,7 @@ internal static class ContainerDemos
                 });
                 card.Add(new Label
                 {
-                    Text = "A padded surface for related content.",
+                    Text = "Padded surface with border + shadow.",
                     Wrap = true,
                     Width = 280,
                 });
@@ -241,7 +241,7 @@ internal static class ContainerDemos
                 card.Add(
                     new Label
                     {
-                        Text = "A padded surface for related content.",
+                        Text = "Padded surface with border + shadow.",
                         Wrap = true,
                         Width = 280,
                     }
@@ -311,7 +311,7 @@ internal static class ContainerDemos
         card.Add(
             new Label
             {
-                Text = "A padded surface for related content.",
+                Text = "Padded surface with border + shadow.",
                 Wrap = true,
                 Width = 280,
             }

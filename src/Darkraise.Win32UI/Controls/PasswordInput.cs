@@ -3,7 +3,6 @@ namespace Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
-using Darkraise.Win32UI.Theming;
 
 /// <summary>
 /// Password entry mirroring the web template's <c>&lt;PasswordInput&gt;</c>: a single bordered
@@ -145,7 +144,6 @@ public class PasswordInput : Panel
         return new BoxStyle
         {
             Background = Tokens.SurfaceSunken,
-            FieldEdge = WindowsAppearance.Edge(Enabled, _fieldFocused, HasError),
             BorderColor = border,
             BorderWidth = 1f,
             Radius = new CornerRadius(Tokens.RadiusMd),
