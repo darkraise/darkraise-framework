@@ -151,10 +151,10 @@ public sealed class ServingTargetTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void A_codec_fault_passes_as_section_three_lists_it()
+    public void A_codec_fault_is_a_crash()
     {
-        var fault = new CodecFaultException("gif", new InvalidOperationException("a decoder fault"));
+        var fault = new CodecFaultException("gif", new InvalidOperationException("a push session fault"));
         FuzzVerdict verdict = Evaluate(ServingTarget.TargetFor((_, _, _) => throw fault), [1, 2, 3]);
-        Assert.Equal(FuzzKind.Pass, verdict.Kind);
+        Assert.Equal(FuzzKind.Crash, verdict.Kind);
     }
 }
