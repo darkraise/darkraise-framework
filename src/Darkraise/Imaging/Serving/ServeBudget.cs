@@ -38,22 +38,38 @@ internal static class ServeBudget
 
         var perOutput = new long[plan.Outputs.Count];
         var caps = new long[plan.Outputs.Count];
-        long outputs = 0;
-        foreach (OutputPlan output in plan.Outputs)
-        {
-            ServeOutput request0 = request.Outputs[output.Index];
-            (perOutput[output.Index], caps[output.Index]) = OutputBytes(output, request0, info, decoded, request, metadataBlocks);
-            outputs += perOutput[output.Index];
-        }
-
         DecoderAllowance allowance = ServingDecoderTable.For(info.FormatId);
-        long decoderRows = (long)allowance.RowMultiple * info.Width * decoded.BytesPerPixel(0);
-        long total = outputs + (2 * metadataBlocks) + sourceLength + allowance.FixedBytes + decoderRows + ServingFixedBytes;
-        if (total > request.MemoryBudget)
+        long total;
+        try
         {
-            throw new ImageLimitExceededException(
-                $"Serving needs {total} bytes before decoding, above the memory budget of {request.MemoryBudget} bytes."
-            );
+            // Checked throughout, and compared after each output, so a huge target is refused before its terms wrap
+            // or its resampler bound rents a weight table.
+            checked
+            {
+                long decoderRows = (long)allowance.RowMultiple * info.Width * decoded.BytesPerPixel(0);
+                total = (2 * metadataBlocks) + sourceLength + allowance.FixedBytes + decoderRows + ServingFixedBytes;
+                Refuse(total, request.MemoryBudget);
+                foreach (OutputPlan output in plan.Outputs)
+                {
+                    ServeOutput request0 = request.Outputs[output.Index];
+                    (perOutput[output.Index], caps[output.Index]) = OutputBytes(
+                        output,
+                        request0,
+                        info,
+                        decoded,
+                        request,
+                        metadataBlocks,
+                        request.MemoryBudget - total
+                    );
+                    total += perOutput[output.Index];
+                    Refuse(total, request.MemoryBudget);
+                }
+            }
+        }
+        catch (OverflowException)
+        {
+            total = long.MaxValue;
+            Refuse(total, request.MemoryBudget);
         }
 
         return new BudgetReservation
@@ -63,6 +79,18 @@ internal static class ServeBudget
             PerOutput = perOutput,
             EncodedCaps = caps,
         };
+    }
+
+    private static void Refuse(long total, long budget)
+    {
+        if (total > budget)
+        {
+            throw new ImageLimitExceededException(
+                total == long.MaxValue
+                    ? $"Serving needs more than the memory budget of {budget} bytes before decoding."
+                    : $"Serving needs {total} bytes before decoding, above the memory budget of {budget} bytes."
+            );
+        }
     }
 
     // The working format after the colour step: the decoded format, or RGB of its sample type and alpha, whichever is
@@ -96,48 +124,58 @@ internal static class ServeBudget
         ImageInfo info,
         PixelFormat decoded,
         ServeRequest request,
-        long metadataBlocks
+        long metadataBlocks,
+        long remaining
     )
     {
-        long pixels = (long)output.TargetSize.Width * output.TargetSize.Height;
-        int working = WorkingBytesPerPixel(decoded);
-        int framesHeld = FramesHeld(output, serveOutput, info, request);
-        int framesKept = output.Animated ? Math.Min(info.FrameCount ?? request.MaxOutputFrames, request.MaxOutputFrames) : 1;
-
-        // Target buffers are allocated exactly; the conversion copies are pooled.
-        long targets = pixels * working * framesHeld;
-        long conversion = RentedLength.Of(pixels * WidestEncodeFormat(output.Encoder));
-        long flattened = decoded.AlphaMode != AlphaMode.None ? RentedLength.Of(pixels * working) : 0;
-
-        RectI stored = new(0, 0, info.Width, info.Height);
-        RectI? region =
-            serveOutput.Mode == ResizeMode.Cover
-                ? ServePlanner.CoverRegion(new SizeI(info.Width, info.Height), output.PreOrientationSize)
-                : null;
-        var resample = new ResampleOptions
+        checked
         {
-            Filter = serveOutput.Filter,
-            LinearLight = serveOutput.LinearLight,
-            SourceRegion = region ?? stored,
-        };
-        long resampler = ResamplingSink.MemoryBound(
-            new SizeI(info.Width, info.Height),
-            output.PreOrientationSize,
-            decoded,
-            resample
-        );
-        long colour = ColorConvertingSink.MemoryBound(decoded, output.PreOrientationSize.Width);
+            long pixels = (long)output.TargetSize.Width * output.TargetSize.Height;
+            int working = WorkingBytesPerPixel(decoded);
+            int framesHeld = FramesHeld(output, serveOutput, info, request);
+            int framesKept = output.Animated ? Math.Min(info.FrameCount ?? request.MaxOutputFrames, request.MaxOutputFrames) : 1;
 
-        EncoderCost cost = ServingEncoderTable.For(serveOutput.FormatId, serveOutput.Encoder ?? new EncoderOptions());
-        long encoderWorking = (long)Math.Ceiling(cost.WorkingBytesPerPixel * pixels);
-        long profile = serveOutput.Profile is { } target ? target.ToIcc().Length : 0;
-        long kept = serveOutput.Metadata == Metadata.MetadataScope.None ? 0 : metadataBlocks;
-        long cap = (long)Math.Ceiling(cost.EncodedBytesPerPixel * pixels * framesKept) + EncodedOverheadBytes + kept + profile;
-        // The stream allocates whole chunks, so its last one may run past the cap.
-        long capped = (cap + CappedBufferStream.ChunkBytes - 1) / CappedBufferStream.ChunkBytes * CappedBufferStream.ChunkBytes;
+            // Target buffers are allocated exactly; the conversion copies are pooled. Their size alone past the remaining
+            // budget refuses before any other term is computed.
+            long targets = pixels * working * framesHeld;
+            if (targets > remaining)
+                return (long.MaxValue, 0);
+            long conversion = RentedLength.Of(pixels * WidestEncodeFormat(output.Encoder));
+            long flattened = decoded.AlphaMode != AlphaMode.None ? RentedLength.Of(pixels * working) : 0;
 
-        long bytes = targets + conversion + flattened + resampler + colour + encoderWorking + capped + kept + profile;
-        return (bytes, cap);
+            RectI stored = new(0, 0, info.Width, info.Height);
+            RectI? region =
+                serveOutput.Mode == ResizeMode.Cover
+                    ? ServePlanner.CoverRegion(new SizeI(info.Width, info.Height), output.PreOrientationSize)
+                    : null;
+            var resample = new ResampleOptions
+            {
+                Filter = serveOutput.Filter,
+                LinearLight = serveOutput.LinearLight,
+                SourceRegion = region ?? stored,
+            };
+            long resampler = ResamplingSink.MemoryBound(
+                new SizeI(info.Width, info.Height),
+                output.PreOrientationSize,
+                decoded,
+                resample,
+                remaining - targets
+            );
+            long colour = ColorConvertingSink.MemoryBound(decoded, output.PreOrientationSize.Width);
+
+            EncoderCost cost = ServingEncoderTable.For(serveOutput.FormatId, serveOutput.Encoder ?? new EncoderOptions());
+            long encoderWorking = (long)Math.Ceiling(cost.WorkingBytesPerPixel * pixels);
+            long profile = serveOutput.Profile is { } target ? target.ToIcc().Length : 0;
+            long kept = serveOutput.Metadata == Metadata.MetadataScope.None ? 0 : metadataBlocks;
+            long cap =
+                (long)Math.Ceiling(cost.EncodedBytesPerPixel * pixels * framesKept) + EncodedOverheadBytes + kept + profile;
+            // The stream allocates whole chunks, so its last one may run past the cap.
+            long capped =
+                (cap + CappedBufferStream.ChunkBytes - 1) / CappedBufferStream.ChunkBytes * CappedBufferStream.ChunkBytes;
+
+            long bytes = targets + conversion + flattened + resampler + colour + encoderWorking + capped + kept + profile;
+            return (bytes, cap);
+        }
     }
 
     private static int WidestEncodeFormat(IImageCodec codec)

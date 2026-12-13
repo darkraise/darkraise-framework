@@ -225,7 +225,15 @@ public sealed class ResamplingSink : IPixelSink, IDisposable
 
     // The bytes one image costs this sink: each buffer Begin rents, at its pooled length, and the sink's own objects.
     // The vertical weights are built here once, as Begin builds them, because the rows kept depend on their spans.
-    internal static long MemoryBound(SizeI source, SizeI target, PixelFormat format, ResampleOptions options)
+    // limit: a bound whose weight tables alone pass it is returned as long.MaxValue before the vertical table is rented
+    // and built, so a caller holding a budget refuses a huge target without paying for its table.
+    internal static long MemoryBound(
+        SizeI source,
+        SizeI target,
+        PixelFormat format,
+        ResampleOptions options,
+        long limit = long.MaxValue
+    )
     {
         ArgumentNullException.ThrowIfNull(options);
         RectI region = options.SourceRegion ?? new RectI(0, 0, source.Width, source.Height);
@@ -244,6 +252,14 @@ public sealed class ResamplingSink : IPixelSink, IDisposable
         }
 
         ResampleFilter filter = options.Filter;
+        long tables =
+            ResampleWeights.StorageBytes(filter, region.Height, target.Height)
+            + ResampleWeights.StorageBytes(filter, region.Width, target.Width);
+        if (tables > limit || tables > int.MaxValue)
+        {
+            return long.MaxValue;
+        }
+
         int verticalLength = ResampleWeights.StorageLength(filter, region.Height, target.Height);
         byte[] storage = CodecBuffers.Rent(verticalLength);
         int keptRows;
