@@ -1,12 +1,203 @@
 namespace Darkraise.Win32UI.Tests;
 
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Scenes;
 using Darkraise.Win32UI.Theming;
 
 [Collection("ThemeManager")]
 public class DataGridSortByTests
 {
     public DataGridSortByTests() => ThemeManager.Initialize();
+
+    [Fact]
+    public void WarmPriceBudget()
+    {
+        var rows = SceneData.Rows();
+        using var grid = new DataGrid();
+        int reads = 0;
+        grid.Columns.Add(
+            DataGridColumn.Number<GridRow>(
+                "Price",
+                r =>
+                {
+                    reads++;
+                    return r.Price;
+                },
+                (_, _) => { }
+            )
+        );
+        grid.Columns.Add(DataGridColumn.Text<GridRow>("Name", r => r.Name, (_, _) => { }));
+        grid.ItemsSource = rows;
+        Assert.Equal(100_000, rows.Count);
+        var measurements = new (int Reads, long Bytes)[4];
+        for (int trial = -1; trial < measurements.Length; trial++)
+        {
+            grid.SortBy(1, SortDirection.Ascending);
+            reads = 0;
+            long start = GC.GetAllocatedBytesForCurrentThread();
+            grid.SortBy(0, SortDirection.Ascending);
+            long bytes = GC.GetAllocatedBytesForCurrentThread() - start;
+            if (trial < 0)
+                continue;
+            Console.WriteLine($"trial={trial} reads={reads} allocated={bytes}");
+            measurements[trial] = (reads, bytes);
+            var seen = new bool[rows.Count];
+            double prior = double.NegativeInfinity;
+            for (int i = 0; i < rows.Count; i++)
+            {
+                int source = grid.SourceIndexForTest(i);
+                Assert.False(seen[source]);
+                seen[source] = true;
+                Assert.True(rows[source].Price >= prior);
+                prior = rows[source].Price;
+            }
+        }
+        Assert.All(
+            measurements,
+            result =>
+            {
+                Assert.Equal(rows.Count, result.Reads);
+                Assert.True(result.Bytes < 2_097_152, $"{result.Bytes} bytes");
+            }
+        );
+    }
+
+    [Fact]
+    public void ReportColumnTimes()
+    {
+        var scene = GridSortScene.Build();
+        using var grid = (DataGrid)scene.Root;
+        for (int i = 0; i < 12; i++)
+            scene.Step(i);
+        for (int column = 0; column < 6; column++)
+        {
+            var times = new double[20];
+            for (int trial = 0; trial < times.Length; trial++)
+            {
+                int index = trial * 6 + column;
+                long start = System.Diagnostics.Stopwatch.GetTimestamp();
+                scene.Step(index);
+                times[trial] = System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+            }
+            Array.Sort(times);
+            Console.WriteLine($"{grid.Columns[column].Header} medianMs={(times[9] + times[10]) / 2} p90Ms={times[17]}");
+        }
+    }
+
+    private sealed class PriceRow(double number)
+    {
+        public double Price { get; set; } = number;
+    }
+
+    [Fact]
+    public void NumberOrderMatchesObjectPathIncludingMissingValues()
+    {
+        var first = new PriceRow(4);
+        object[] rows =
+        [
+            first,
+            null!,
+            new PriceRow(double.NaN),
+            new PriceRow(4),
+            "other",
+            new PriceRow(double.NegativeInfinity),
+            new PriceRow(double.PositiveInfinity),
+        ];
+        using var grid = new DataGrid();
+        using var reference = new DataGrid();
+        static DataGridColumn Column() => DataGridColumn.Number<PriceRow>("Price", r => r.Price, (_, _) => { });
+        grid.Columns.Add(Column());
+        var slow = Column();
+        slow.SortKey = o => o is PriceRow p ? p.Price : null;
+        reference.Columns.Add(slow);
+        grid.ItemsSource = reference.ItemsSource = rows;
+        grid.SelectedIndex = reference.SelectedIndex = 0;
+        int changes = 0;
+        grid.SortChanged += (_, _) => changes++;
+        foreach (
+            var direction in new SortDirection?[]
+            {
+                SortDirection.Ascending,
+                SortDirection.Descending,
+                null,
+                SortDirection.Ascending,
+            }
+        )
+        {
+            grid.SortBy(0, direction);
+            reference.SortBy(0, direction);
+            Assert.Equal(reference.FocusedCellForTest, grid.FocusedCellForTest);
+            Assert.Equal(0, grid.SelectedIndex);
+            Assert.Equal(direction, grid.Columns[0].SortDirection);
+            for (int i = 0; i < rows.Length; i++)
+                Assert.Equal(reference.SourceIndexForTest(i), grid.SourceIndexForTest(i));
+            first.Price = -100;
+        }
+        Assert.Equal(4, changes);
+        grid.ItemsSource = new[] { new PriceRow(10), new PriceRow(2), new PriceRow(30) };
+        grid.Columns[0].SortKey = o => -((PriceRow)o).Price;
+        grid.SortBy(0, SortDirection.Ascending);
+        Assert.Equal(2, grid.SourceIndexForTest(0));
+        grid.Columns[0].SortKey = null;
+        grid.SortBy(0, SortDirection.Ascending);
+        Assert.Equal(0, grid.SourceIndexForTest(0));
+    }
+
+    [Fact]
+    public void GetterFailurePreservesOrderAndCancelsEdit()
+    {
+        int reads = 0;
+#pragma warning disable CA2201 // Simulate the caller's ApplicationException to verify the original instance survives.
+        var failure = new ApplicationException("price");
+#pragma warning restore CA2201
+        using var grid = new DataGrid { Width = 400, Height = 300 };
+        grid.Columns.Add(DataGridColumn.Text<Row>("Name", r => r.Name, (_, _) => { }));
+        grid.Columns.Add(
+            DataGridColumn.Number<Row>(
+                "Price",
+                _ =>
+                {
+                    reads++;
+                    throw failure;
+                },
+                (_, _) => { }
+            )
+        );
+        grid.ItemsSource = new[] { new Row("one", "") };
+        int events = 0;
+        grid.SortChanged += (_, _) => events++;
+        grid.SortBy(1, SortDirection.Ascending);
+        Assert.Equal(0, reads);
+        Assert.Equal(1, events);
+        grid.ItemsSource = Rows();
+        grid.SortBy(0, SortDirection.Descending);
+        grid.BeginEditForTest(0, 0);
+        Assert.True(grid.IsEditingForTest);
+        int[] before = Enumerable.Range(0, 4).Select(grid.SourceIndexForTest).ToArray();
+        var ex = Assert.Throws<InvalidOperationException>(() => grid.SortBy(1, SortDirection.Ascending));
+        Assert.Same(failure, ex.InnerException);
+        Assert.Equal(before, Enumerable.Range(0, 4).Select(grid.SourceIndexForTest).ToArray());
+        Assert.False(grid.IsEditingForTest);
+        Assert.Null(grid.Columns[0].SortDirection);
+        Assert.Equal(SortDirection.Ascending, grid.Columns[1].SortDirection);
+        Assert.Equal(2, events);
+        grid.SortsItems = false;
+        grid.SortBy(1, SortDirection.Descending);
+        Assert.Equal(3, events);
+    }
+
+    [Fact]
+    public void EmptySortSkipsGetterAndInvalidIndexMatchesArraySort()
+    {
+        using var grid = new DataGrid();
+        var prices = Array.Empty<double>();
+        grid.Columns.Add(DataGridColumn.Number<Row>("Price", _ => prices[0], (_, _) => { }));
+        grid.ItemsSource = Array.Empty<Row>();
+        grid.SortBy(0, SortDirection.Ascending);
+        grid.ItemsSource = Rows();
+        var error = Assert.Throws<ArgumentException>(() => grid.SortBy(0, SortDirection.Ascending));
+        Assert.Null(error.InnerException);
+    }
 
     private sealed record Row(string Name, string Started);
 
