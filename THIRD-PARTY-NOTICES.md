@@ -616,6 +616,10 @@ Source: https://github.com/dotnet/SqlClient, release v8.0.0 (2026-11-26). Adapte
 (`ConnectionStrings/KeywordTable.cs`) and the collation sort-id and LCID to code-page tables
 (`Types/Collations.cs`). Each adapted file names its origin in a three-line header.
 
+The packet, token and type layouts follow Microsoft's open specification [MS-TDS]: Tabular Data Stream
+Protocol (https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-tds/b46a581a-39de-4745-b076-ec4dbb7d13ec),
+used as a behavioural reference only: no text or code of it is copied.
+
 ```
 MIT License
 
