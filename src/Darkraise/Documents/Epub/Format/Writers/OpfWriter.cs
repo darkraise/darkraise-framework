@@ -110,7 +110,17 @@ internal class OpfWriter
                     }
                     break;
                 case EpubVersion.Epub3:
-                    element.Add(meta.Text);
+                    if (!string.IsNullOrEmpty(meta.Name) && string.IsNullOrEmpty(meta.Property))
+                    {
+                        if (meta.Text is not null)
+                        {
+                            element.Add(new XAttribute(OpfMetadataMeta.Attributes.Content, meta.Text));
+                        }
+                    }
+                    else
+                    {
+                        element.Add(meta.Text);
+                    }
                     break;
                 default:
                     throw new NotImplementedException($"Epub version not support: {version} ({nameof(OpfWriter)})");
