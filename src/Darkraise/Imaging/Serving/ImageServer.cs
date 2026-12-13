@@ -74,7 +74,7 @@ public static class ImageServer
                     chain.Plan.Encoder
                 );
                 EncodeStill(codecs, chain, output, kept, stream, cancellationToken);
-                int? dropped = decoded.Source.Animation is null ? 0 : null;
+                int? dropped = decoded.Source.Animation is null ? 0 : decoded.Source.FrameCount - 1;
                 served[index] = Served(chain, output, stream, 1, dropped, warnings);
             }
 

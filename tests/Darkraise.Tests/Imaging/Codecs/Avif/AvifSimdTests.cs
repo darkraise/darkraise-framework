@@ -44,6 +44,18 @@ public sealed class AvifSimdTests
         Assert.Contains("simd LoopFilterSimd.Filter", names);
     }
 
+    // abs(INT_MIN) wraps to INT_MIN in libaom and in the vector paths; the scalar sum must not throw.
+    [Fact]
+    public void Satd_wraps_the_int32_minimum_at_every_width()
+    {
+        int[] coeff = [int.MinValue, 5, -7, int.MinValue, 1, 2, 3, 4, -9];
+        foreach (SimdWidth width in new[] { SimdWidth.Scalar, SimdWidth.V128, SimdWidth.V256 })
+        {
+            using (Av1Simd.Force(width))
+                Assert.Equal(unchecked(int.MinValue + 5 + 7 + int.MinValue + 1 + 2 + 3 + 4 + 9), DistortionSimd.Satd(coeff));
+        }
+    }
+
     [Theory]
     [InlineData(6)]
     [InlineData(9)]
