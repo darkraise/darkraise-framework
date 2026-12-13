@@ -16,6 +16,7 @@ internal static class OutputEncoder
     private static readonly TimeSpan MaxWebPDelay = TimeSpan.FromMilliseconds(16_777_215);
     private static readonly TimeSpan MaxGifDelay = TimeSpan.FromMilliseconds(ushort.MaxValue * 10L);
     private static readonly TimeSpan MaxPngDelay = TimeSpan.FromSeconds(ushort.MaxValue);
+    private static readonly TimeSpan MaxAvifDelay = TimeSpan.FromMilliseconds(uint.MaxValue);
 
     // The first encode format with the working format's colour model and sample type, else the first with its colour
     // model, else the first listed. Among those with the model and sample type, one that keeps alpha exactly when the
@@ -155,6 +156,7 @@ internal static class OutputEncoder
             "webp" => MaxWebPDelay,
             "gif" => MaxGifDelay,
             "png" => MaxPngDelay,
+            "avif" => MaxAvifDelay,
             _ => TimeSpan.MaxValue,
         };
         return delay > max ? max : delay;

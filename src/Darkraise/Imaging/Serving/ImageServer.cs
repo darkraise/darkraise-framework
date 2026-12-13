@@ -80,7 +80,7 @@ public static class ImageServer
 
             cancellationToken.ThrowIfCancellationRequested();
             for (int index = 0; index < streams.Length; index++)
-                streams[index]!.CopyTo(request.Outputs[index].Destination, cancellationToken);
+                streams[index]!.WriteTo(request.Outputs[index].Destination);
             return new ServeResult(decoded.Source, decoded.DecodedSize, served);
         }
         finally

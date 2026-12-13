@@ -67,7 +67,7 @@ public sealed class CappedBufferStreamTests
         stream.Write([40, 50]);
         using var copy = new MemoryStream();
 
-        stream.CopyTo(copy, CancellationToken.None);
+        stream.WriteTo(copy);
 
         Assert.Equal([0, 1, 2, 3, 40, 50, 6, 7, 8, 9], copy.ToArray());
         stream.Position = 3;
@@ -86,7 +86,7 @@ public sealed class CappedBufferStreamTests
         stream.Write(data.AsSpan(70_000));
         using var copy = new MemoryStream();
 
-        stream.CopyTo(copy, CancellationToken.None);
+        stream.WriteTo(copy);
 
         Assert.Equal(data, copy.ToArray());
     }
