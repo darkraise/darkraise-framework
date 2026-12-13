@@ -63,7 +63,7 @@ class WindowsDataStepsTests(unittest.TestCase):
         for name, directory in (("Data tests", "test-results/data"), ("Data tests (NativeAOT)", "test-results/data-aot")):
             step = self.step(name)
             self.assertEqual(step.get("env", {}).get("DARKRAISE_DATA_SERVERS"), SERVERS_FILE, name)
-            self.assertEqual(step["env"].get("DARKRAISE_DATA_REQUIRE"), "postgres-17,mysql-8.4", name)
+            self.assertEqual(step["env"].get("DARKRAISE_DATA_REQUIRE"), "postgres-17,mysql-8.4,sqlserver-express", name)
             run = str(step["run"])
             self.assertIn(directory, run, name)
             minimum = re.search(r"--minimum-expected-tests (\d+)", run)

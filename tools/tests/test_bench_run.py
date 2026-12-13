@@ -298,8 +298,17 @@ class RowTableTests(unittest.TestCase):
                                    "bar": 0.5 if operation == "orm.coldstart" else 1.2, "gated": False,
                                    "provider": provider,
                                    **({} if row["id"].startswith(("data.postgres.driver.", "data.postgres.orm.", "data.mysql.driver.",
-                                                                    "data.mysql.orm."))
+                                                                    "data.mysql.orm.", "data.sqlserver.driver."))
                                       else {"managed": "pending"})})
+        bench = os.path.join(ROOT, "tests", "Darkraise.Benchmarks")
+        with open(os.path.join(bench, "Rows", "SqlServerDriverRows.cs"), encoding="utf-8") as f:
+            rows_source = f.read()
+        with open(os.path.join(bench, "BenchCommand.cs"), encoding="utf-8") as f:
+            command_source = f.read()
+        for name, operation in (("ByKey", "bykey"), ("List", "list"), ("Insert", "insert")):
+            self.assertIn(f'public const string {name}Id = "data.sqlserver.driver.{operation}";', rows_source)
+            self.assertIn(f"new(SqlServerDriverRows.{name}Id, SqlServerDriverRows.{name}Async, TakesOptions: true)",
+                          command_source)
 
     def test_table_rejects_bad_data_rows(self):
         module = load_run_module()

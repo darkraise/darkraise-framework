@@ -303,6 +303,80 @@ any DDL. Names are limited to MySQL's 64 characters.
 
 `src/Darkraise/Data/PORTING.md` §MySQL lists every behaviour that differs from PostgreSQL and from Pomelo.
 
+## SQL Server driver
+
+`SqlServerSource` (namespace `Darkraise.Data.Drivers.SqlServer`) is a TDS client for SQL Server 2022 and 2025, which are tested; 2016 and 2019 are allowed and untested, and an older version is refused at connect. It is built from `SqlServerSourceOptions` or from a SqlClient-style keyword string (`Server=db,1433;Database=app;User ID=app;Password=…`), and pools its connections; disposing the source closes them. TCP only. Parameters are named `@p0`, `@p1`, … in the order they are added, and SQL text is never rewritten; `Command Timeout` is 30 s, and `TimeSpan.Zero` means none. `DatabaseServerException.ErrorNumber` carries SQL Server's error number.
+
+```csharp
+await using var source = new SqlServerSource(options);
+DatabaseConnection connection = await source.OpenConnectionAsync(cancellation);
+await using (connection)
+{
+    // A command without parameters runs at session scope, so the #temp table outlives it.
+    await connection
+        .CreateCommand("CREATE TABLE #notes (id int IDENTITY PRIMARY KEY, body nvarchar(100))")
+        .ExecuteAsync(cancellation);
+
+    // Parameters are named @p0, @p1, ... in the order they are added; the statement runs in sp_executesql.
+    DatabaseCommand insert = connection.CreateCommand("INSERT INTO #notes (body) VALUES (@p0), (@p1)");
+    insert.Parameters.Add("first");
+    insert.Parameters.Add("second");
+    inserted = await insert.ExecuteAsync(cancellation);
+
+    DatabaseCommand select = connection.CreateCommand("SELECT id, body FROM #notes WHERE id >= @p0 ORDER BY id");
+    select.Parameters.Add(1);
+    RowReader reader = await select.ExecuteReaderAsync(cancellation);
+    await using (reader)
+    {
+        while (await reader.ReadAsync(cancellation))
+            notes.Add($"{reader.GetInt32(0)}: {reader.GetString(1)}");
+    }
+
+    try
+    {
+        await connection.CreateCommand("SELECT * FROM dbo.drt_missing").ExecuteAsync(cancellation);
+    }
+    catch (DatabaseServerException error)
+    {
+        // error.ErrorNumber: 208; error.Message: "SQL Server error 208, class 16, state 1, ...: Invalid object
+        // name 'dbo.drt_missing'.", the server's text included because 208 is on the allowlist.
+        missing = error;
+    }
+}
+```
+
+**Encryption.** No login, and so no password, ever leaves without TLS. `Encrypt=Mandatory` (the default; `true`, `yes`) runs TLS inside the pre-login exchange and fails before the login when the server does not agree. `Optional` (`false`, `no`) encrypts the whole session when the server asks for it and only the login message when it does not (TDS login-only encryption, as SqlClient), and fails rather than log in without TLS when the server cannot encrypt. `Strict` is TDS 8.0: TLS first (ALPN `tds/8.0`, TLS 1.2 or 1.3), then everything under it; the 2022 Linux image refuses it, so it is proved on 2025. Under every mode the certificate's chain and host name are validated, against the system trust store or the PEM file of `Root Certificate`, which then replaces the store; `HostNameInCertificate` names the host the certificate must carry when it differs from `Server`, and `ServerCertificate` names a file the certificate must equal byte for byte instead (only the file's first certificate counts, so a chain file must start with the server's own). SqlClient's `Encrypt=Optional` does not validate the certificate; this driver does, so a stock server's self-signed certificate fails here until `Root Certificate` names its CA. `TrustServerCertificate=true` turns validation off, and together with `Strict` or `ServerCertificate` it throws `ArgumentException`. Outside `Strict` the driver offers TLS 1.2 only. Certificate revocation is not checked.
+
+**Authentication.** A SQL login sends `User ID` and `Password` (UTF-16, never logged). `Integrated Security=true` (or `SSPI`) runs Negotiate through `NegotiateAuthentication` with target `Server SPN`, by default `MSSQLSvc/<fully qualified host>:<port>`; on Linux Kerberos needs `libgssapi_krb5` and a ticket, and NTLM the `gss-ntlmssp` package. Integrated login is tested against SQL Server Express on the Windows dispatch with a local account; Kerberos against a domain is untested. A refused login is a `DatabaseConnectionException` whose inner exception is the server's error; SQL Server sends 18456 with state 1 whatever the cause, so read the server's error log to learn which part was wrong.
+
+**Connection strings.** Keywords and their aliases are SqlClient's, matched ignoring case and spaces. The driver's own keywords are `Root Certificate`, `Cancellation Timeout` (2 s), `Connection Idle Timeout` (300 s), `Connection Pruning Interval` (10 s), `Include Error Detail` and `Log Parameters`. `Persist Security Info` is accepted and ignored; `MultipleActiveResultSets`, `MultiSubnetFailover`, `Enlist`, `ConnectRetryCount`, `Application Intent`, `Authentication` and `Column Encryption Setting` are accepted only at the values that ask for nothing the driver lacks (`false`, `false`, `false`, `0`, `ReadWrite`, `SqlPassword`, `Disabled`). Any other SqlClient keyword (`Failover Partner`, `AttachDBFilename`, `Network Library`, …) or one nobody has throws `ArgumentException` naming it; no message quotes the string or a value, and `ToString` prints `Password=***`. The driver reads no environment variable and no file other than the ones its keywords name.
+
+**Limits.** Every packet, token, column count, `PLP` chunk, collation and pre-login option is checked against `DatabaseLimits` (on `SqlServerSourceOptions.Limits`) before the allocation or work it sizes; a violation throws `DatabaseProtocolException` (during the login `DatabaseConnectionException`), names the limit, and breaks the connection.
+
+| Checked | Against |
+|---|---|
+| A packet's length | the negotiated `Packet Size` (8,000 by default, 512 to 32,768) |
+| A row's fields, summed | `MaxRowBytes` |
+| A field, and a `PLP` value's total | `MaxFieldBytes` |
+| A result's columns | `MaxColumns` (4,096) |
+| `FEATUREEXTACK` data | a fixed 64 KiB |
+| `LOGINACK`, `ENVCHANGE`, `ERROR`, `INFO`, `ORDER` and `SSPI` tokens | their 2-byte length (64 KiB) |
+| The names a column's metadata carries only to be skipped (`TEXT`, `NTEXT` and `IMAGE` table-name parts, XML schema and UDT names) | not held: stepped past a slice at a time |
+
+`MaxMessageBytes` does not apply: a response is read token by token.
+
+**Scope.** A command without parameters is sent as a SQL batch and runs at session scope, so a `#temp` table or a `SET` it makes outlives it. A command with parameters, and every statement of a batch, runs inside `sp_executesql`, whose scope ends with the call: a `#temp` table created there is dropped when the statement ends, and a statement that opens a transaction without closing it fails with error 266.
+
+**Statements after a failure.** A command of several statements is not atomic outside a transaction: when an error follows a statement that already reported a count, the failure reports `OutcomeUnknown` true. Outside an explicit transaction a batch of two or more statements, and every script, runs in a transaction of the driver's own (the wrap), committed when every statement succeeded and rolled back otherwise. Behind a statement-level error the later statements still run, and the wrap rolls them back; a batch-aborting error, meaning any error under `XACT_ABORT ON`, a deadlock (1205) or a conversion failure (245), ends the request, so the statements behind it never run, and inside an explicit transaction the server rolls that transaction back. `CREATE DATABASE` and the other statements SQL Server refuses inside a transaction fail in a script with error 226, because the wrap is a transaction.
+
+**Transactions.** `BeginTransactionAsync` sets the requested isolation level and begins in one request; commit and rollback end the transaction and restore `READ COMMITTED` in the same request. A transaction the server rolled back (a deadlock, an `XACT_ABORT` error), one the caller committed or rolled back with raw SQL, and one the server ended are lost: every later command on it throws, naming the cause and the statement that lost it.
+
+**Values.** A parameter's declaration follows its `ScalarKind`, not the column's type: a `DateTime` is `datetime2(7)`, a string `nvarchar(4000)` (or `nvarchar(max)` above 4,000 characters), a `decimal` `decimal(29, s)`. Compared with a `datetime` column a `datetime2(7)` value can miss rows under compatibility level 130 or later, an `nvarchar` value compared with an indexed `varchar` column converts the column and can defeat the index, and `decimal(29, s)` in arithmetic can round differently from a narrower column; the cure is `CAST(@p0 AS <column type>)` in the SQL. `AddNull()` without a kind declares `nvarchar(4000)`, which fails with error 257 against `binary`, `varbinary` and `rowversion` columns: pass the kind. `varchar` and `char` results decode through their collation's code page (a UTF-8 collation as UTF-8); an unknown code page or invalid bytes throw `InvalidCastException` naming the column and the collation. `text`, `ntext`, `image`, `xml`, `sql_variant` and CLR types are framed and skipped: every getter on them throws `InvalidCastException`. Arrays have no SQL Server type and throw `NotSupportedException`.
+
+**Pooling and the reset.** A used connection is reset on its next use, with the `RESETCONNECTION` bit on the next command's first packet (no extra round trip). The reset restores the login's database, language and `SET` options, drops `#temp` tables, releases session application locks and closes cursors. It keeps an isolation level a caller set with a raw `SET TRANSACTION ISOLATION LEVEL` in a command without parameters: SQL Server's reset does not restore it, so such a caller sets `READ COMMITTED` again before returning the connection; driver transactions restore it themselves. As with the other drivers the reset runs on the next use, so an idle pooled connection keeps its session application locks and `#temp` tables until then. At return an unread result is drained up to `MaxDrainBytes` and `Cancellation Timeout`, then cancelled with an attention; an open transaction, driver or raw, is rolled back, and a connection whose rollback fails is closed.
+
+**User options.** The driver reads `@@OPTIONS` once per physical connection, after login, and not again after a reset. `IMPLICIT_TRANSACTIONS` in the server's `user options` (2) does not reach the driver's sessions on SQL Server 2022 and 2025; `NOCOUNT` (512) is refused at login with a message naming it; `XACT_ABORT` (16384) is allowed. A reset applies the server's current `user options`, so a change made while a pool is live reaches each pooled session at its next use, unchecked: once `NOCOUNT` is turned on, pooled sessions report `RecordsAffected` -1, so callers that compare counts fail (the ORM's saves among them), while new connections are refused. The cure is to clear the bit with `sp_configure 'user options'` and then recreate the `SqlServerSource` or restart the host, so that no session opened under the old value is left; `Connection Lifetime` bounds how long such a session lives.
+
 ## Model
 
 A context declares its entity types and configures them as an EF Core 10 context does; `UsePostgres` selects the provider. The model is built once per context type and provider, by the first operation that needs it, from conventions, data annotations and `OnModelCreating`, and is never rebuilt for a new context:

@@ -228,7 +228,7 @@ Every requirement belongs to exactly one epic (§8).
   binary protocol with prepared statements, pooling) meeting R4, R5 and the type list of R15 where MySQL has the
   type.
 - **R34** The MySQL dialect and provider pass the provider behaviour suite.
-- **R35** A SQL Server driver speaking TDS (SQL Server 2019 and 2022: pre-login, TLS, SQL login and integrated
+- **R35** A SQL Server driver speaking TDS (SQL Server 2022 and 2025: pre-login, TLS, SQL login and integrated
   authentication through the BCL, parameterized RPC execution, transactions, cancellation, pooling) meeting R4, R5
   and R15 where SQL Server has the type.
 - **R36** The SQL Server dialect and provider pass the provider behaviour suite.
@@ -331,7 +331,7 @@ caller-supplied Entra access tokens, MariaDB.
 | D2 | PostgreSQL and the base ORM | R13 to R28 met; the sample app passes published with NativeAOT on win-x64 and linux-x64; the module ships marked experimental in the next tagged release |
 | D3 | Relationships and query depth | R29 to R32 met on PostgreSQL |
 | D4 | MySQL | the behaviour suite passes on MySQL 8.4 and 9.7 |
-| D5 | SQL Server | the behaviour suite passes on SQL Server 2019 and 2022 |
+| D5 | SQL Server | the behaviour suite passes on SQL Server 2022 and 2025 |
 | D6 | SQLite | the behaviour suite passes on the managed engine; files interchange with the reference `sqlite3` tool |
 | D7 | Migrations | R40 met on every provider merged so far |
 | D8 | Hardening and release | R41 to R43 met |

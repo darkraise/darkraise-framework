@@ -27,6 +27,7 @@ public abstract class DatabaseConnection : IAsyncDisposable
     public abstract DatabaseBatch CreateBatch();
 
     /// <summary>Starts a transaction at the given isolation level.</summary>
+    /// <remarks>SQL Server supports <see cref="IsolationLevel.Snapshot"/> where the database allows snapshot isolation.</remarks>
     /// <param name="isolationLevel">The isolation level the server is asked for.</param>
     /// <param name="cancellationToken">Cancels the start.</param>
     /// <returns>The transaction; disposing it without a commit rolls it back.</returns>
