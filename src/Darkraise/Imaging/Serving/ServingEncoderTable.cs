@@ -22,11 +22,13 @@ internal static class ServingEncoderTable
 
     private static readonly AsyncLocal<(string FormatId, EncoderCost Cost)?> Override = new();
 
-    // The WebP, JPEG, PNG, GIF and AVIF rows are measured: each entry is the largest of its
-    // photograph, noise and animation measures over two runs of
-    // tools/test.sh --project core "FullyQualifiedName~EncoderTableTests" sampling at 1/1024 of the warm-up encode's
-    // allocated bytes, times 1.05 for the in-process meter's jitter, rounded up to 0.25 (2026-12-12). WebP and GIF
-    // working bytes grow with the target's pixels and with its detail: noise needs several times what a photograph does.
+    // Every row is measured: each entry is the largest of its photograph, noise, widest-format noise and animation
+    // measures over two runs of tools/test.sh --project core -c Release "FullyQualifiedName~EncoderTableTests" sampling
+    // at 1/1024 of the warm-up encode's allocated bytes, times 1.05 for the in-process meter's jitter, rounded up to
+    // 0.25 (2026-12-12; the 16-bit, float and BMP to PNM rows 2026-12-13). Serving keeps a 16-bit or float source's
+    // sample type, so PNG and AVIF rows cover 16-bit pixels and PNM covers PFM. WebP and GIF working bytes grow with the
+    // target's pixels and with its detail: noise needs several times what a photograph does. BMP, ICO, CUR, TGA, QOI
+    // and PNM build the whole file before writing it, so their working bytes include it.
     public static IReadOnlyList<EncoderRow> MeasuredRows { get; } =
     [
         new("webp-lossless", "webp", new WebPEncoderOptions { Lossless = true }),
@@ -49,6 +51,14 @@ internal static class ServingEncoderTable
         new("avif-q0-49-s9", "avif", new AvifEncoderOptions { Quality = 49, Speed = 9 }),
         new("avif-q50-89-s9", "avif", new AvifEncoderOptions { Quality = 89, Speed = 9 }),
         new("avif-q90-100-s9", "avif", new AvifEncoderOptions { Quality = 100, Speed = 9 }),
+        new("png-interlaced", "png", new PngEncoderOptions { Interlace = true }),
+        new("bmp", "bmp", new EncoderOptions()),
+        new("ico", "ico", new EncoderOptions()),
+        new("cur", "cur", new EncoderOptions()),
+        new("tga", "tga", new EncoderOptions()),
+        new("qoi", "qoi", new EncoderOptions()),
+        new("pnm", "pnm", new PnmEncoderOptions()),
+        new("pnm-plain", "pnm", new PnmEncoderOptions { Plain = true }),
     ];
 
     public static EncoderCost For(string formatId, EncoderOptions options)
@@ -61,15 +71,15 @@ internal static class ServingEncoderTable
         {
             "webp" => WebP(options as WebPEncoderOptions ?? new WebPEncoderOptions()),
             "jpeg" => Jpeg(options as JpegEncoderOptions ?? new JpegEncoderOptions()),
-            "png" => new(38.25, 4.25),
+            "png" => new(40.5, 8.5),
             "gif" => new(112.5, 1),
             "avif" => Avif(options as AvifEncoderOptions ?? new AvifEncoderOptions()),
-            "bmp" => new(4, 4.2),
-            "ico" or "cur" => new(8, 4.5),
-            "tga" => new(4, 4.2),
-            "qoi" => new(4, 5.1),
-            // Plain PNM writes up to six characters per 16-bit sample, four samples a pixel.
-            "pnm" => options is PnmEncoderOptions { Plain: true } ? new(4, 24.5) : new(4, 8.1),
+            "bmp" => new(4.25, 4.2),
+            "ico" or "cur" => new(29.5, 4.5),
+            "tga" => new(4.25, 4.2),
+            "qoi" => new(5.25, 5.1),
+            // Plain PNM writes up to six characters per 16-bit sample.
+            "pnm" => options is PnmEncoderOptions { Plain: true } ? new(19, 24.5) : new(12.75, 12.75),
             _ => Unknown,
         };
     }
@@ -95,18 +105,18 @@ internal static class ServingEncoderTable
 
     // Lossless codes RGB through the identity matrix at 4:4:4, above any quality band; each band is measured at its
     // top, quality 100 coding qindex 0 in the requested layout. Speed 6's RD search holds more than speed 9's non-RD
-    // pick in the middle band. The RGBA noise measure codes its alpha as a second stream at the same quality, which
-    // sets every encoded size.
+    // pick in the middle band. The 16-bit RGBA noise measure codes 10-bit colour and its alpha as a second stream at the
+    // same quality, which sets every encoded size.
     private static EncoderCost Avif(AvifEncoderOptions options) =>
         (options.Speed, options.Lossless, options.Quality) switch
         {
-            (6, true, _) => new(48.5, 6.25),
-            (6, _, >= 90) => new(26.25, 3.5),
-            (6, _, >= 50) => new(72, 2),
+            (6, true, _) => new(48.5, 8.25),
+            (6, _, >= 90) => new(29.75, 5),
+            (6, _, >= 50) => new(91.25, 2.25),
             (6, _, _) => new(44.25, 1.25),
-            (_, true, _) => new(48.5, 6.25),
-            (_, _, >= 90) => new(26.25, 3.5),
-            (_, _, >= 50) => new(24.5, 2),
+            (_, true, _) => new(48.5, 8.25),
+            (_, _, >= 90) => new(29.75, 5),
+            (_, _, >= 50) => new(24.5, 2.25),
             _ => new(19.25, 1.25),
         };
 

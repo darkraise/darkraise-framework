@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Darkraise.Imaging.Codecs;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Serving;
@@ -10,8 +11,14 @@ namespace Darkraise.Imaging.Tests.Serving;
 public sealed class EncoderTableTests
 {
     private const long MinimumTick = 4096;
-    private const double ResolutionBytesPerPixel = 4;
+
+    // The in-process meter does not resolve working bytes below about 1 MiB.
+    private const long ResolutionBytes = 1 << 20;
     private const int StillSide = 512;
+
+    // A row of at most 8 working bytes per pixel is within twice the resolution at 512x512: it is measured at 2048.
+    private const int SmallRowSide = 2048;
+    private const int IconSide = 256;
     private const int FrameSide = 256;
     private const int FrameCount = 10;
     private const int MaximumRemeasures = 2;
@@ -32,14 +39,15 @@ public sealed class EncoderTableTests
         EncoderRow row = ServingEncoderTable.MeasuredRows.Single(r => r.Name == name);
         EncoderCost cost = ServingEncoderTable.For(row.FormatId, row.Options);
         IImageCodec codec = Codecs.Find(row.FormatId, CodecCapabilities.Encode)!;
+        int side = StillSideFor(row.FormatId, cost);
 
-        List<(string Case, double Working, double Encoded)> measures = MeasureAll(codec, row);
+        List<(string Case, double Working, double Encoded)> measures = MeasureAll(codec, row, side);
         // The meter's poller can fall behind a busy host and miss a peak, never invent one, so a row that looks more
         // than twice its measure is measured again and each case keeps its highest reading (a measure has varied
         // between 35 and 64 bytes per pixel from run to run).
-        for (int retry = 0; retry < MaximumRemeasures && !Tight(cost, measures); retry++)
+        for (int retry = 0; retry < MaximumRemeasures && !Tight(cost, measures, side); retry++)
         {
-            List<(string Case, double Working, double Encoded)> again = MeasureAll(codec, row);
+            List<(string Case, double Working, double Encoded)> again = MeasureAll(codec, row, side);
             measures =
             [
                 .. measures.Zip(again, (a, b) => (a.Case, Math.Max(a.Working, b.Working), Math.Max(a.Encoded, b.Encoded))),
@@ -53,45 +61,88 @@ public sealed class EncoderTableTests
             cost.WorkingBytesPerPixel >= working && cost.EncodedBytesPerPixel >= encoded,
             $"{name} ({cost}) is below a measure: {report}"
         );
-        // Working bytes of 4 per pixel or less, about 1 MiB here, are under the in-process meter's resolution.
-        Assert.True(Tight(cost, measures), $"{name} ({cost}) is more than twice its largest measure: {report}");
+        // Working bytes under the in-process meter's resolution at this side cannot show a row overstated.
+        Assert.True(Tight(cost, measures, side), $"{name} ({cost}) is more than twice its largest measure: {report}");
     }
 
-    private static List<(string Case, double Working, double Encoded)> MeasureAll(IImageCodec codec, EncoderRow row)
+    private static int StillSideFor(string formatId, EncoderCost cost) =>
+        formatId is "ico" or "cur" ? IconSide
+        : cost.WorkingBytesPerPixel * StillSide * StillSide <= 2 * ResolutionBytes ? SmallRowSide
+        : StillSide;
+
+    private static List<(string Case, double Working, double Encoded)> MeasureAll(IImageCodec codec, EncoderRow row, int side)
     {
+        PixelFormat rgb = PreferredOr(codec, row, PixelFormat.Rgb8);
+        PixelFormat rgba = PreferredOr(codec, row, PixelFormat.Rgba8);
         var measures = new List<(string Case, double Working, double Encoded)>
         {
-            Still(codec, row, "photograph", Photograph),
-            Still(codec, row, "noise", Noise),
+            Still(codec, row, "photograph", rgb, side, Photograph),
+            Still(codec, row, "noise", rgba, side, Noise),
         };
+        // Serving keeps the source's sample type through the colour step, so a 16-bit or float source reaches the
+        // encoder in its widest format.
+        PixelFormat widest = WidestAccepted(codec, row);
+        if (widest.BytesPerPixel(0) > rgba.BytesPerPixel(0))
+            measures.Add(Still(codec, row, $"noise {widest}", widest, side, Noise));
         if (codec is IPushEncodingCodec)
             measures.Add(Animation(codec, row));
         return measures;
     }
 
-    private static bool Tight(EncoderCost cost, List<(string Case, double Working, double Encoded)> measures)
+    // The preferred format when the row's options accept it, else the other 8-bit RGB form.
+    private static PixelFormat PreferredOr(IImageCodec codec, EncoderRow row, PixelFormat preferred) =>
+        new[] { preferred, PixelFormat.Rgb8, PixelFormat.Rgba8 }.First(f => codec.EncodeFormats.Contains(f) && Accepts(row, f));
+
+    // The encode format with the most bytes per pixel that the row's options accept (plain PNM refuses PAM and PFM).
+    private static PixelFormat WidestAccepted(IImageCodec codec, EncoderRow row) =>
+        codec.EncodeFormats.Where(f => f.PlaneCount == 1).OrderByDescending(f => f.BytesPerPixel(0)).First(f => Accepts(row, f));
+
+    private static bool Accepts(EncoderRow row, PixelFormat format)
+    {
+        using PixelBuffer probe = PixelBuffer.Allocate(8, 8, format);
+        try
+        {
+            Codecs.Encode(
+                row.FormatId,
+                [new EncodeFrame(probe)],
+                Stream.Null,
+                row.Options,
+                TestContext.Current.CancellationToken
+            );
+            return true;
+        }
+        catch (CodecFaultException fault) when (fault.InnerException is ArgumentException or NotSupportedException)
+        {
+            return false;
+        }
+    }
+
+    private static bool Tight(EncoderCost cost, List<(string Case, double Working, double Encoded)> measures, int side)
     {
         double working = measures.Max(m => m.Working);
         double encoded = measures.Max(m => m.Encoded);
-        return (cost.WorkingBytesPerPixel <= ResolutionBytesPerPixel || cost.WorkingBytesPerPixel <= 2 * working)
+        return (cost.WorkingBytesPerPixel * side * side <= ResolutionBytes || cost.WorkingBytesPerPixel <= 2 * working)
             && cost.EncodedBytesPerPixel <= 2 * encoded;
     }
 
-    // One frame, RGBA for noise and RGB for the opaque photograph where the codec takes it, encoded as Serving encodes a still.
-    private static (string, double, double) Still(IImageCodec codec, EncoderRow row, string label, Action<PixelBuffer, int> fill)
+    // One frame of side x side pixels, encoded as Serving encodes a still.
+    private static (string, double, double) Still(
+        IImageCodec codec,
+        EncoderRow row,
+        string label,
+        PixelFormat format,
+        int side,
+        Action<PixelBuffer, int> fill
+    )
     {
-        PixelFormat preferred = label == "noise" ? PixelFormat.Rgba8 : PixelFormat.Rgb8;
-        PixelFormat format = codec.EncodeFormats.Contains(preferred)
-            ? preferred
-            : codec.EncodeFormats.Single(f => f == PixelFormat.Rgb8 || f == PixelFormat.Rgba8);
-        using PixelBuffer image = PixelBuffer.Allocate(StillSide, StillSide, format);
+        using PixelBuffer image = PixelBuffer.Allocate(side, side, format);
         fill(image, 1);
         (long working, long encoded) = Measure(output =>
         {
             Codecs.Encode(row.FormatId, [new EncodeFrame(image)], output, row.Options, TestContext.Current.CancellationToken);
             return 0;
         });
-        double pixels = (double)StillSide * StillSide;
+        double pixels = (double)side * side;
         return (label, working / pixels, encoded / pixels);
     }
 
@@ -144,11 +195,29 @@ public sealed class EncoderTableTests
         return (meter.Peak - before - retained, output.Length);
     }
 
+    // Random samples; float samples are random values in [0, 1], since random bits would be NaN or infinite.
     private static void Noise(PixelBuffer image, int seed)
     {
         var random = new Random(seed);
+        SampleType sample = image.Format.SampleType;
         for (int y = 0; y < image.Height; y++)
-            random.NextBytes(image.GetRow(0, y));
+        {
+            Span<byte> row = image.GetRow(0, y);
+            if (sample == SampleType.Float32)
+            {
+                foreach (ref float value in MemoryMarshal.Cast<byte, float>(row))
+                    value = random.NextSingle();
+            }
+            else if (sample == SampleType.Float16)
+            {
+                foreach (ref Half value in MemoryMarshal.Cast<byte, Half>(row))
+                    value = (Half)random.NextSingle();
+            }
+            else
+            {
+                random.NextBytes(row);
+            }
+        }
     }
 
     // Photo-like content: smooth shading with soft edges, a few hard edges and light sensor-like grain, opaque.
