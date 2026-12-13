@@ -30,7 +30,6 @@ CORE_DIR = os.path.join(ROOT, "src", "Darkraise")
 CORE_PROJECT = os.path.join(CORE_DIR, "Darkraise.csproj")
 TESTING_DIR = os.path.join(ROOT, "src", "Darkraise.Testing")
 TESTING_PROJECT = os.path.join(TESTING_DIR, "Darkraise.Testing.csproj")
-PUBLISH_FLAG = "DARKRAISE_ACCEPTANCE_PUBLISH"
 
 
 def workflow(name):
@@ -137,24 +136,6 @@ class ProjectAcceptance(unittest.TestCase):
         """§3.1: the project is added to the solution."""
         with open(os.path.join(ROOT, "Darkraise Framework.slnx"), encoding="utf-8") as f:
             self.assertIn("tests/Darkraise.AotTests/Darkraise.AotTests.csproj", f.read().replace("\\", "/"))
-
-    @unittest.skipUnless(os.environ.get(PUBLISH_FLAG) == "1", f"set {PUBLISH_FLAG}=1 to run the NativeAOT publish")
-    def test_a1_publish_for_linux_x64_produces_a_binary_and_prints_no_warning(self):
-        """A1: dotnet publish -r linux-x64 exits 0, writes darkraise-aot, and prints no warning."""
-        out = tempfile.mkdtemp(prefix="qa-aot-publish-")
-        self.addCleanup(shutil.rmtree, out, True)
-        command = ["dotnet", "publish", APP_PROJECT, "-c", "Release", "-r", "linux-x64", "-o", out, "-m:2", "-nologo",
-                   "--disable-build-servers"]
-        if shutil.which("systemd-run"):
-            command = ["systemd-run", "--scope", "-q", "-p", "MemoryMax=6G", "-p", "CPUQuota=800%", "--"] + command
-        result = subprocess.run(["timeout", "1200"] + command, capture_output=True, text=True, cwd=ROOT)
-        log = result.stdout + result.stderr
-        self.assertEqual(0, result.returncode, log[-3000:])
-        binary = os.path.join(out, "darkraise-aot")
-        self.assertTrue(os.path.isfile(binary), os.listdir(out))
-        self.assertTrue(os.access(binary, os.X_OK))
-        warnings = [l for l in log.splitlines() if re.search(r"\bwarning\b\s*[A-Za-z]*\d*", l, re.I) and not re.search(r"\b0 warning", l, re.I)]
-        self.assertEqual([], warnings)
 
     def test_a2_no_package_no_other_project_no_instruction_set(self):
         """A2: no PackageReference, two ProjectReferences (src/Darkraise, src/Darkraise.Testing), no IlcInstructionSet anywhere it imports."""

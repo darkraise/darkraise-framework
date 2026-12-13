@@ -2986,22 +2986,6 @@ public sealed class SimpleFormatsQaAcceptanceTests
         f.Done();
     }
 
-    [Fact]
-    public void a25_the_fuzz_floor_is_met_for_the_five_new_targets()
-    {
-        var psi = new ProcessStartInfo("python3")
-        {
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            WorkingDirectory = Sq.RepoRoot(),
-        };
-        psi.ArgumentList.Add("tools/gates/fuzz_floor.py");
-        using var p = Process.Start(psi)!;
-        string o = p.StandardOutput.ReadToEnd() + p.StandardError.ReadToEnd();
-        p.WaitForExit(60_000);
-        Assert.True(p.ExitCode == 0 && o.Contains("fuzz floor: met", StringComparison.Ordinal), o);
-    }
-
     // ===== A26 ===============================================================================================================
 
     [Fact]

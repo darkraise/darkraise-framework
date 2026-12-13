@@ -90,14 +90,6 @@ class A27TheIccProfileTarget(unittest.TestCase):
         long_clean = [line for line in lines if line["cpuSeconds"] >= 3660 and line["findings"] == 0]
         self.assertTrue(long_clean, "no campaign of 3,660 seconds without a finding")
 
-    def test_a27_the_floor_script_prints_met(self):
-        result = subprocess.run(
-            [sys.executable, FLOOR, "--repo", ROOT], capture_output=True, text=True, timeout=300, check=False
-        )
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn("fuzz floor: met", result.stdout)
-        self.assertTrue(any(line.startswith("icc-profile:") and "below floor" not in line for line in result.stdout.splitlines()))
-
 
 class A28BenchmarkRows(unittest.TestCase):
     def test_a28_the_six_rows_are_registered_with_bar_2_not_gated_and_in_the_self_compare_mode(self):

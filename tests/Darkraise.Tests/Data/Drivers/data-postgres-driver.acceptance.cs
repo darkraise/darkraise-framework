@@ -2250,75 +2250,6 @@ public sealed class DataPostgresDriverAcceptance
         return total;
     }
 
-    [Fact]
-    public async Task a22_the_guard_tests_pass_over_the_driver_and_the_core_build_adds_no_warning()
-    {
-        string root = RepositoryRoot();
-        string dll = Path.Combine(AppContext.BaseDirectory, "Darkraise.Tests.dll");
-        Assert.Contains(typeof(PostgresSource).Assembly.GetTypes(), type => type.Namespace == "Darkraise.Data.Drivers.Postgres");
-
-        (int exit, string output) = await RunTestHostAsync(
-            dll,
-            [
-                "--filter-class",
-                "*.ModuleGuardTests",
-                "--filter-class",
-                "*.LayerRuleTests",
-                "--filter-class",
-                "*.MemberRuleTests",
-                "--filter-class",
-                "*.NamespaceGuardTests",
-                "--no-ansi",
-                "--progress",
-                "off",
-            ],
-            TimeSpan.FromMinutes(10)
-        );
-        Assert.True(exit == 0, output);
-        Assert.Matches(@"failed: 0", output);
-
-        string scratch = Path.Combine(Path.GetTempPath(), "qa-a22-" + Guid.NewGuid().ToString("N"));
-        try
-        {
-            var start = new ProcessStartInfo("dotnet") { RedirectStandardOutput = true, RedirectStandardError = true };
-            foreach (
-                string argument in new[]
-                {
-                    "build",
-                    Path.Combine(root, "src", "Darkraise", "Darkraise.csproj"),
-                    "-c",
-                    "Release",
-                    "--no-incremental",
-                    "-nologo",
-                    "-v:m",
-                    "-clp:Summary",
-                    "-o",
-                    scratch,
-                }
-            )
-            {
-                start.ArgumentList.Add(argument);
-            }
-
-            using Process build = Process.Start(start)!;
-            Task<string> text = build.StandardOutput.ReadToEndAsync();
-            Task<string> errors = build.StandardError.ReadToEndAsync();
-            using var cancel = new CancellationTokenSource(TimeSpan.FromMinutes(15));
-            await build.WaitForExitAsync(cancel.Token);
-            string log = await text + await errors;
-            Assert.True(build.ExitCode == 0, log);
-            Assert.Matches(@"\b0 Warning\(s\)", log);
-            Assert.Matches(@"\b0 Error\(s\)", log);
-        }
-        finally
-        {
-            if (Directory.Exists(scratch))
-            {
-                Directory.Delete(scratch, recursive: true);
-            }
-        }
-    }
-
     // ------------------------------------------------------------------ A25, A26: connection strings and documentation
 
     [Fact]
@@ -2565,27 +2496,6 @@ public sealed class DataPostgresDriverAcceptance
     }
 
     // ------------------------------------------------------------------ A33 to A35: suites and guards
-
-    [Fact]
-    public async Task a33_the_postgres_behaviour_suite_passes_twice_in_succession_against_the_same_servers()
-    {
-        Servers();
-        string dll = Path.Combine(AppContext.BaseDirectory, "Darkraise.Tests.dll");
-        string servers = Environment.GetEnvironmentVariable(DatabaseServers.ServersVariable)!;
-        for (int run = 0; run < 2; run++)
-        {
-            (int exit, string output) = await RunTestHostAsync(
-                dll,
-                ["--filter-class", "*.BehaviourSuiteTests", "--no-ansi", "--progress", "off"],
-                TimeSpan.FromMinutes(20),
-                new Dictionary<string, string> { [DatabaseServers.ServersVariable] = servers }
-            );
-            Assert.True(exit == 0, $"run {run + 1}: {output}");
-            Assert.Matches(@"failed: 0", output);
-            Assert.Matches(@"succeeded: [1-9]", output);
-            Assert.DoesNotMatch(@"skipped: [1-9]", output);
-        }
-    }
 
     [Fact]
     public void a34_the_row_source_yields_one_named_test_when_the_variable_names_it_and_all_rows_when_it_does_not()

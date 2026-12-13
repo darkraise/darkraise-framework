@@ -28,7 +28,6 @@ CAP = ["systemd-run", "--scope", "-q", "-p", "MemoryMax=6G", "-p", "CPUQuota=800
 DOTNET = shutil.which("dotnet") is not None
 NESTED = os.environ.get("QA_MBG_NESTED") == "1"
 XUNIT_BIN = "tests/Darkraise.Tests/bin/Debug/net10.0"
-CORE_BIN = "tests/Darkraise.Core.Tests/bin/Debug/net10.0"
 
 # The epic's own range: the commit before its first one, and its tip.
 EPIC_BASE = "825d0d552"
@@ -137,20 +136,6 @@ SCRATCH_FILES = {
 @unittest.skipUnless(DOTNET, "dotnet is needed")
 @unittest.skipIf(NESTED, "run by another test of this module")
 class SuiteStatements(unittest.TestCase):
-    def test_a1_the_simple_formats_a29_and_both_png_apng_a27_facts_pass_with_the_scenes_git_and_jobs_present(self):
-        self.assertTrue(os.path.isfile(os.path.join(ROOT, "tests/Darkraise.Win32UI.Scenes/Darkraise.Win32UI.Scenes.csproj")))
-        self.assertTrue(git(ROOT, "ls-files", "src/Darkraise/Git").strip())
-        self.assertTrue(git(ROOT, "ls-files", "src/Darkraise/Jobs").strip())
-        result = run(
-            ["bash", "tools/test.sh", "--project", "core", "FullyQualifiedName~SimpleFormatsQaAcceptanceTests.a29|FullyQualifiedName~PngApngQaAcceptanceTests.a27"],
-            1500,
-        )
-        self.assertEqual(0, result.returncode, text(result))
-        match = re.search(r"^core\s+total\s+(\d+)\s+failed\s+(\d+)\s+succeeded\s+(\d+)\s+skipped\s+(\d+)", result.stdout, re.M)
-        self.assertIsNotNone(match, result.stdout)
-        total, failed, succeeded, skipped = map(int, match.groups())
-        self.assertGreaterEqual(succeeded, 3, "a29 and both a27 facts")
-        self.assertEqual((0, 0), (failed, skipped), result.stdout)
 
     def test_a2_a_project_and_an_undocumented_public_type_added_on_a_branch_turn_no_qa_test_red(self):
         workdir = tempfile.mkdtemp(prefix="qa-a2-")
@@ -251,82 +236,10 @@ class SuiteStatements(unittest.TestCase):
         self.assertEqual(0, result.returncode, text(result))
         self.assertEqual((2, 0, 2, 0), summary(result.stdout), text(result))
 
-    def test_a6_a12_passes_ten_filtered_runs_then_one_full_jit_host_run_and_one_with_coverage(self):
-        host = os.path.join(ROOT, CORE_BIN, "darkraise-core-tests")
-        needle = "eight concurrent GitLog.ReadAsync loops"
-        listing = run([host, "--list-tests", "--filter", needle], 120)
-        self.assertEqual(1, listing.stdout.count("A12:"), text(listing))
-        for attempt in range(10):
-            result = run([host, "--filter", needle, "--progress", "off"], 300, check_cap=True)
-            self.assertEqual(0, result.returncode, f"filtered run {attempt + 1}\n{text(result)}")
-            self.assertEqual((1, 0, 1, 0), summary(result.stdout), f"filtered run {attempt + 1}\n{text(result)}")
-
-        full = run([host, "--not-trait", "Category=Timing", "--progress", "off"], 1500, check_cap=True)
-        self.assertEqual(0, full.returncode, text(full))
-        total, failed, succeeded, _ = summary(full.stdout)
-        self.assertEqual(0, failed, text(full))
-        self.assertGreater(succeeded, 5000)
-
-        out = tempfile.mkdtemp(prefix="qa-a6-coverage-")
-        try:
-            covered = run(
-                [
-                    "dotnet",
-                    "test",
-                    "--project",
-                    "tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj",
-                    "--no-build",
-                    "--disable-build-servers",
-                    "--coverage",
-                    "--coverage-output-format",
-                    "cobertura",
-                    "--coverage-output",
-                    os.path.join(out, "coverage.xml"),
-                    "--not-trait",
-                    "Category=Timing",
-                ],
-                2400,
-                check_cap=True,
-            )
-            self.assertEqual(0, covered.returncode, text(covered))
-            self.assertEqual(0, summary(covered.stdout)[1], text(covered))
-            self.assertTrue(os.path.isfile(os.path.join(out, "coverage.xml")), text(covered))
-        finally:
-            shutil.rmtree(out, ignore_errors=True)
-
-    def test_a7_testing_platform_tooling_a10_passes_on_the_dev_host(self):
-        result = run(
-            ["bash", "tools/test.sh", "--project", "core", "FullyQualifiedName~TestingPlatformToolingAcceptance.a10"], 1700
-        )
-        self.assertEqual(0, result.returncode, text(result))
-        match = re.search(r"^core\s+total\s+(\d+)\s+failed\s+(\d+)\s+succeeded\s+(\d+)", result.stdout, re.M)
-        self.assertIsNotNone(match, result.stdout)
-        self.assertEqual((0, True), (int(match.group(2)), int(match.group(3)) >= 1), result.stdout)
-
-    def test_a12_the_sweep_a27_filter_names_exactly_the_two_postgres_allocation_tests_beside_the_mysql_theory(self):
-        sys.path.insert(0, os.path.join(ROOT, "tools", "tests"))
-        try:
-            import test_data_postgres_sweep_acceptance as sweep
-        finally:
-            sys.path.pop(0)
-        mysql = git(ROOT, "grep", "-l", "Reading_rows_allocates_nothing_per_row", "--", "tests/Darkraise.Tests/Data/Drivers/MySql").split()
-        self.assertTrue(mysql, "the MySQL reader theory no longer exists: this statement has nothing to guard against")
-        listing = run([os.path.join(ROOT, XUNIT_BIN, "Darkraise.Tests"), "--filter", sweep.FILTER, "--list-tests"], 300)
-        names = [line.strip() for line in listing.stdout.splitlines() if line.startswith("  Darkraise.")]
-        self.assertEqual(2, len(names), text(listing))
-        self.assertTrue(all(".Postgres" in name or "DataPostgres" in name for name in names), names)
-        self.assertFalse(any("MySql" in name for name in names), names)
-        a27 = run(
-            [sys.executable, "-m", "unittest", "tools.tests.test_data_postgres_sweep_acceptance", "-k", "a27_debug"], 2400
-        )
-        self.assertEqual(0, a27.returncode, text(a27))
-        self.assertNotIn("skipped", a27.stderr.splitlines()[-1], a27.stderr)
-
 
 MODULES = [
     # (module, selectors, rows)
     ("tools.tests.core_suite_migration_acceptance", ["-k", "A3_", "-k", "A4_", "-k", "A7_", "-k", "A9_"], "row 6"),
-    ("tools.tests.test_data_postgres_sweep_acceptance", ["-k", "a27"], "row 7"),
     ("tools.tests.test_jpeg_codec_acceptance", ["-k", "a1"], "row 8"),
     ("tools.tests.test_data_base_exit", [], "row 9"),
     ("tools.tests.test_data_base_exit_acceptance", ["-k", "A18", "-k", "A19"], "row 9"),

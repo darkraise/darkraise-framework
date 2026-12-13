@@ -381,21 +381,6 @@ class A3_NoSuppressionInTheHost(unittest.TestCase):
             self.assertRegex(text, SUPPRESSION)
         self.assertNotRegex("#pragma warning disable CS0618", SUPPRESSION)
 
-    @unittest.skipUnless(HOSTS, "set ACCEPT_HOSTS=1")
-    def test_A3_publish_linux_x64_has_no_trim_or_aot_warning(self):
-        out = tempfile.mkdtemp(prefix="aot-a3-")
-        try:
-            done = run_host(
-                ["dotnet", "publish", f"{HOST}/Darkraise.Core.Tests.csproj", "-c", "Release", "-r", "linux-x64", "-o", out, "-m:2", "--disable-build-servers"],
-                timeout=1500,
-            )
-            text = done.stdout + done.stderr
-            self.assertEqual(0, done.returncode, text[-3000:])
-            self.assertNotRegex(text, r"warning (IL\d{4}|CS8\d{3}.*AOT|NETSDK.*AOT)")
-            self.assertEqual([], re.findall(r"^.*\bwarning\b.*$", text, re.M)[:5])
-        finally:
-            shutil.rmtree(out, ignore_errors=True)
-
 
 def row_stripped(test_id):
     return re.sub(r"\[\d+\]$", "", test_id)

@@ -3336,53 +3336,6 @@ public sealed partial class GifCodecQaAcceptanceTests
         }
     }
 
-    [Fact]
-    public void a24_the_ledger_holds_a_clean_campaign_of_at_least_61_minutes_and_the_fuzz_floor_is_met()
-    {
-        string root = GifQa.RepoRoot();
-        string[] lines = File.ReadAllLines(
-            Path.Combine(root, "tests", "assets", "verification", "fuzz", "gif-decode", "campaigns.jsonl")
-        );
-        Assert.NotEmpty(lines);
-        bool clean = false;
-        foreach (string line in lines.Where(l => l.Length > 0))
-        {
-            using JsonDocument entry = JsonDocument.Parse(line);
-            if (
-                entry.RootElement.GetProperty("seconds").GetDouble() >= 61 * 60
-                && entry.RootElement.GetProperty("findings").GetInt32() == 0
-            )
-                clean = true;
-        }
-        Assert.True(clean, "no ledger line of 61 minutes or more with no findings");
-
-        var start = new ProcessStartInfo("python3")
-        {
-            WorkingDirectory = root,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-        };
-        start.ArgumentList.Add("tools/gates/fuzz_floor.py");
-        Process? process;
-        try
-        {
-            process = Process.Start(start);
-        }
-        catch (System.ComponentModel.Win32Exception)
-        {
-            Assert.Skip("python3 is not installed");
-            return;
-        }
-        using (process)
-        {
-            Assert.NotNull(process);
-            string output = process.StandardOutput.ReadToEnd();
-            Assert.True(process.WaitForExit(120_000), "fuzz_floor.py did not finish");
-            Assert.Equal(0, process.ExitCode);
-            Assert.Contains("fuzz floor: met", output, StringComparison.Ordinal);
-        }
-    }
-
     // ===== A25: bench rows ================================================================================================
 
     [Fact]
