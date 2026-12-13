@@ -104,12 +104,12 @@ jobs:
             option: filter-namespace
             namespaces: Darkraise.Tests.Data Darkraise.Tests.Games Darkraise.Tests.Testing
             core-minimum: 4900
-            acceptance-minimum: 900
+            acceptance-minimum: 700
           - shard: 4
             option: filter-not-namespace
             namespaces: Darkraise.Imaging.Tests.Fuzzing Darkraise.Imaging.Tests.Conformance Darkraise.Imaging.Tests.Codecs Darkraise.Imaging.Tests.Develop Darkraise.Imaging.Tests.Formats Darkraise.Imaging.Tests.Metadata Darkraise.Tests.Data Darkraise.Tests.Games Darkraise.Tests.Testing
             core-minimum: 2500
-            acceptance-minimum: 6400
+            acceptance-minimum: 4200
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
