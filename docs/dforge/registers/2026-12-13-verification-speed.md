@@ -11,8 +11,9 @@
 | 4 | Design 4: every gate has Tier and Budget, Paths where Applies limits it; 4, 6, 10 sweep; 7, 8, 9 Evidence: review | docs/dforge/plans/2026-12-13-verification-speed.md | A1, A3 | doing | - |
 | 5 | Design 5: nightly.yml runs the corpus, the four NativeAOT legs and one 61-minute fuzz job per target | docs/dforge/plans/2026-12-13-verification-speed.md | A5 | doing | - |
 | 6 | Design 6: gate 14 Last sweep green (tools/gates/sweep_green.py) | docs/dforge/plans/2026-12-13-verification-speed.md | A4 | doing | - |
-| 7 | Design 7: linked worktrees share the compiler server; no per-run build-server shutdown | docs/dforge/plans/2026-12-13-verification-speed.md | A11, A12 | doing | - |
+| 7 | Design 7: linked worktrees share the compiler server; no per-run build-server shutdown | docs/dforge/plans/2026-12-13-verification-speed.md | A11 | doing | - |
 | 8 | Design 8: acceptance-named C# files move to Darkraise.Acceptance.Tests | docs/dforge/plans/2026-12-13-verification-speed.md | A14 | doing | - |
 | 9 | Design 9: a full core run fetches commit-gate LFS assets; VerificationAssets.Path refuses pointer files | docs/dforge/plans/2026-12-13-verification-speed.md | A9, A10 | doing | - |
 | 10 | Design 10: no pipelines inside tests, enforced by a guard test | docs/dforge/plans/2026-12-13-verification-speed.md | A13 | doing | - |
 | 11 | Dispatch nightly.yml on master right after the merge (gh workflow run nightly.yml --ref master) and record its URL and conclusion | docs/dforge/plans/2026-12-13-verification-speed.md | A4, A5 | open | - |
+| 12 | A12: In a linked worktree, five focused runs of one unit test class, each after a one-line src/ change, have a median build time at most 15 s, against 39-54 s before | - | - | deferred | owner 2026-12-14: parked, branch merges without it; measured median 35.6 s against 91.6 s before (61 % less); server sharing cannot skip compiling Darkraise and Darkraise.Tests (docs/dforge/records/2026-12-13-verification-speed-demos.md) |
