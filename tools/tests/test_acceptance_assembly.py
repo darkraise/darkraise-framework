@@ -1,4 +1,5 @@
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -67,6 +68,10 @@ class AcceptanceAssemblyTests(unittest.TestCase):
         ]
         self.assertEqual([], left)
 
+    def test_the_script_needs_no_bash_4_case_conversion(self):
+        with open(os.path.join(ROOT, "tools", "test.sh"), encoding="utf-8") as handle:
+            text = handle.read()
+        self.assertIsNone(re.search(r"\$\{\w+(,,?|\^\^?)\}", text), "macOS /bin/bash 3.2 has no ${var,,} or ${var^^}")
 
 class CoreRunTests(unittest.TestCase):
     def setUp(self):
@@ -113,10 +118,12 @@ class CoreRunTests(unittest.TestCase):
         self.assertFalse([call for call in builds if "Darkraise.Acceptance.Tests" in call], builds)
         self.assertIn(SKIPPED, out)
 
-        out, ran, builds = self.run_core("GifCodecQaAcceptance")
-        self.assertIn("Darkraise.Acceptance.Tests", ran)
-        self.assertTrue([call for call in builds if "Darkraise.Acceptance.Tests.csproj" in call], builds)
-        self.assertNotIn(SKIPPED, out)
+        for text in ("GifCodecQaAcceptance", "Foo|data_ACCEPTANCE_x"):
+            with self.subTest(text=text):
+                out, ran, builds = self.run_core(text)
+                self.assertIn("Darkraise.Acceptance.Tests", ran)
+                self.assertTrue([call for call in builds if "Darkraise.Acceptance.Tests.csproj" in call], builds)
+                self.assertNotIn(SKIPPED, out)
 
 
 def step_text(name):
