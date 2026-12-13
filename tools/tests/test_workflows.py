@@ -445,7 +445,7 @@ class WorkflowTests(unittest.TestCase):
         texts = ["\n".join(step) for step in job_steps]
         build = next(text for text in texts if text.startswith("      - name: Build\n"))
         self.assertRegex(build, r"\n        id: build\n")
-        corpus = [text for text in texts if f"if: {CORPUS_STEP_IF}" in text and "Category=Corpus" in text]
+        corpus = [text for text in texts if f"if: {CORPUS_STEP_IF}" in text and '--filter-trait "Category=Corpus"' in text]
         self.assertEqual(len(corpus), 1, "no single step runs the corpus tests under the build's success")
         self.assertIn("dotnet tests/Darkraise.Tests/bin/Release/net10.0/Darkraise.Tests.dll", corpus[0])
         self.assertIn(
@@ -455,7 +455,12 @@ class WorkflowTests(unittest.TestCase):
         conformance = "\n".join(DatabaseServersTests.named_steps(body)["Conformance tests (every gate)"][1])
         self.assertIn(f"if: {CORPUS_STEP_IF}", conformance)
         self.assertIn("DARKRAISE_CONFORMANCE_GATES: commit,nightly,milestone\n", conformance)
-        self.assertIn('--filter-trait "Category=Conformance"', conformance)
+        # Both assemblies, every test that reads the gates variable: no Conformance filter, the Corpus tests ran above.
+        self.assertNotIn("--filter-trait", conformance)
+        for assembly in ("Darkraise.Tests", "Darkraise.Acceptance.Tests"):
+            self.assertIn(f"dotnet tests/{assembly}/bin/Release/net10.0/{assembly}.dll", conformance)
+        for category in ("Timing", "Corpus", "Database"):
+            self.assertEqual(2, conformance.count(f'--filter-not-trait "Category={category}"'), category)
         summary = next(text for text in texts if text.startswith("      - name: Summary\n"))
         self.assertIn("--suite corpus=test-results/corpus", summary)
         shard_summary = "\n".join(DatabaseServersTests.named_steps(job_with_step(SHARD_TEST))["Summary"][1])
