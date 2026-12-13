@@ -311,6 +311,37 @@ jobs:
         run: |
           servers="$RUNNER_TEMP/data-servers.json"
           status=0
+          sample="$RUNNER_TEMP/data-sample/darkraise-data-sample"
+          tools/ci-tool-check.sh strace
+          trace="$RUNNER_TEMP/data-sample-connect.txt"
+          code=0
+          env -u DARKRAISE_SAMPLE_CONNECTION strace -f -qq -e trace=connect -o "$trace" timeout 60 "$sample" \
+            > "$RUNNER_TEMP/data-sample-none.out" 2> "$RUNNER_TEMP/data-sample-none.err" || code=$?
+          if [ "$code" -ne 2 ] || ! grep -q -- '--connection' "$RUNNER_TEMP/data-sample-none.err" \
+            || ! grep -q 'darkraise-data-sample' "$RUNNER_TEMP/data-sample-none.err" \
+            || grep -q 'scenarios passed' "$RUNNER_TEMP/data-sample-none.out" || grep -q AF_INET "$trace"; then
+            cat "$RUNNER_TEMP/data-sample-none.out" "$RUNNER_TEMP/data-sample-none.err"
+            echo "::error::with no connection string the data sample must exit 2 with usage on stderr and connect nowhere (exit $code)"
+            status=1
+          fi
+          port=$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
+          closed="Host=127.0.0.1;Port=$port;Username=qa_user;Password=qa-Secret-pw-7731;Database=qa_db;SSL Mode=Disable"
+          for how in argument environment; do
+            output="$RUNNER_TEMP/data-sample-closed-$how.txt"
+            code=0
+            if [ "$how" = argument ]; then
+              env -u DARKRAISE_SAMPLE_CONNECTION timeout 60 "$sample" --connection "$closed" > "$output" 2>&1 || code=$?
+            else
+              DARKRAISE_SAMPLE_CONNECTION="$closed" timeout 60 "$sample" > "$output" 2>&1 || code=$?
+            fi
+            if [ "$code" -ne 1 ] || ! grep -q '^FAIL schema:' "$output" \
+              || grep -qE '^\s+at \S|Unhandled exception|qa-Secret-pw-7731|Password=|scenarios passed' "$output" \
+              || grep -qF "$closed" "$output"; then
+              cat "$output"
+              echo "::error::a closed port given by $how must exit 1 with a schema failure, no stack trace and no secret (exit $code)"
+              status=1
+            fi
+          done
           for id in postgres-14 postgres-18 mysql-8.4 mysql-9.7; do
             provider="${id%%-*}"
             output="$RUNNER_TEMP/data-sample-$id.txt"

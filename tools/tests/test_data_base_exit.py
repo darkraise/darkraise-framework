@@ -148,7 +148,11 @@ class LinuxSampleStepsTests(StepsMixin, unittest.TestCase):
             "GITHUB_STEP_SUMMARY",
         ):
             self.assertIn(text, run)
-        self.assertNotIn("--connection", run)
+        self.assertNotIn("--connection", run[run.index("for id in ") :])
+        checks = run[: run.index("for id in ")]
+        self.assertIn('env -u DARKRAISE_SAMPLE_CONNECTION strace -f -qq -e trace=connect', checks)
+        self.assertIn('--connection "$closed"', checks)
+        self.assertIn('DARKRAISE_SAMPLE_CONNECTION="$closed"', checks)
 
 
 class WindowsSampleStepsTests(StepsMixin, unittest.TestCase):

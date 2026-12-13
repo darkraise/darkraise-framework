@@ -1044,8 +1044,17 @@ class DataSampleStepTests(unittest.TestCase):
         self.assertIn('DARKRAISE_SAMPLE_PROVIDER="$provider"', script)
         self.assertIn('servers.py connection --out "$servers" --database darkraise_sample "$id"', script)
         self.assertIn('"11 scenarios passed"', script)
-        self.assertNotIn("--connection", script)
-        self.assertNotIn("--provider", script)
+        servers = script[script.index("for id in ") :]
+        self.assertNotIn("--connection", servers)
+        self.assertNotIn("--provider", servers)
+
+        checks = script[: script.index("for id in ")]
+        self.assertIn("strace -f -qq -e trace=connect", checks)
+        self.assertIn('[ "$code" -ne 2 ]', checks)
+        self.assertIn("grep -q AF_INET", checks)
+        self.assertIn("for how in argument environment; do", checks)
+        self.assertIn('[ "$code" -ne 1 ]', checks)
+        self.assertIn("^FAIL schema:", checks)
 
         mysql = script[script.index('if [ "$provider" = mysql ]; then') :]
         self.assertIn('python3 tools/data/servers.py database-absent --out "$servers" --database darkraise_sample "$id"', mysql)
