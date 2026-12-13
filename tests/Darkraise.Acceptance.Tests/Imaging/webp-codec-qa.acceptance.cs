@@ -1927,7 +1927,16 @@ public sealed partial class WebPCodecQaAcceptanceTests
     [Fact]
     public void a9_a_token_cancelled_during_alph_unfiltering_stops_at_the_next_check()
     {
-        string path = VerificationAssets.Path("benchmark/webp/images/kodim01-alpha.webp");
+        string path;
+        try
+        {
+            path = VerificationAssets.Path("benchmark/webp/images/kodim01-alpha.webp");
+        }
+        catch (MissingAssetException)
+        {
+            Assert.Skip("benchmark.webp is not fetched here");
+            return;
+        }
         if (!File.Exists(path) || new FileInfo(path).Length < 1_000)
         {
             Assert.Skip("benchmark.webp is not fetched here");
