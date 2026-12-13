@@ -741,6 +741,9 @@ jobs:
           downloaded=$((after - before))
           echo "lfs: $downloaded objects downloaded into $cache on $(hostname)"
 
+      - name: Bench tools
+        run: tools/ci-tool-check.sh cc=gcc pkg-config pkg:libpng=libpng-dev pkg:zlib=zlib1g-dev cmake nasm
+
       - uses: ./.github/actions/setup-dotnet
 
       - name: Build
