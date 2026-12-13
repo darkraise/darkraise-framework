@@ -1439,7 +1439,7 @@ public sealed class DataGroupingSubqueriesAcceptance
 
 // ---- A31: the golden texts of epics 13 to 16, copied from the tests of the merge base (c0ac0c1f6) ----
 
-public sealed class DataGroupingSubqueriesBaseline
+public sealed class DataGroupingSubqueriesBaselineAcceptance
 {
     private const string Offline = "Host=localhost;Username=none;Database=none";
 

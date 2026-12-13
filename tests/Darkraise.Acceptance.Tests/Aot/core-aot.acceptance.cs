@@ -139,7 +139,9 @@ public sealed class CoreAotAcceptanceTests
     private static void RunWithReflectionOff(string method)
     {
         string baseDirectory = AppContext.BaseDirectory;
-        JsonNode config = JsonNode.Parse(File.ReadAllText(Path.Combine(baseDirectory, "Darkraise.Tests.runtimeconfig.json")))!;
+        JsonNode config = JsonNode.Parse(
+            File.ReadAllText(Path.Combine(baseDirectory, "Darkraise.Acceptance.Tests.runtimeconfig.json"))
+        )!;
         JsonObject properties = (JsonObject)config["runtimeOptions"]!["configProperties"]!;
         properties["System.Text.Json.JsonSerializer.IsReflectionEnabledByDefault"] = false;
         string directory = NewDirectory();
@@ -155,8 +157,8 @@ public sealed class CoreAotAcceptanceTests
                     "--runtimeconfig",
                     runtimeConfig,
                     "--depsfile",
-                    Path.Combine(baseDirectory, "Darkraise.Tests.deps.json"),
-                    Path.Combine(baseDirectory, "Darkraise.Tests.dll"),
+                    Path.Combine(baseDirectory, "Darkraise.Acceptance.Tests.deps.json"),
+                    Path.Combine(baseDirectory, "Darkraise.Acceptance.Tests.dll"),
                     "--explicit",
                     "only",
                     "--filter-method",

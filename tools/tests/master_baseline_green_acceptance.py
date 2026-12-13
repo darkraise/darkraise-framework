@@ -1,6 +1,6 @@
 """Acceptance QA tests for the master baseline green spec (docs/dforge/specs/2026-12-11-master-baseline-green-design.md).
 
-A4's fixture test and A5 are C# tests: tests/Darkraise.Tests/Imaging/Formats/master-baseline-green.acceptance.cs. A9 (a push run
+A4's fixture test and A5 are C# tests: tests/Darkraise.Acceptance.Tests/Imaging/Formats/master-baseline-green.acceptance.cs. A9 (a push run
 of the branch) has no surface a checkout can reach and is not tested here; the push-run half of A7 likewise.
 
 Kept out of `tools/tests/test_*.py` on purpose, as core_suite_migration_acceptance.py is: CI's "Tool tests" step discovers
@@ -164,8 +164,8 @@ class SuiteStatements(unittest.TestCase):
         workdir = tempfile.mkdtemp(prefix="qa-a3-")
         try:
             clone, head = scratch_clone(workdir)
-            simple = os.path.join(clone, "tests/Darkraise.Tests/Imaging/simple-formats-qa.acceptance.cs")
-            png = os.path.join(clone, "tests/Darkraise.Tests/Imaging/png-apng-qa.acceptance.cs")
+            simple = os.path.join(clone, "tests/Darkraise.Acceptance.Tests/Imaging/simple-formats-qa.acceptance.cs")
+            png = os.path.join(clone, "tests/Darkraise.Acceptance.Tests/Imaging/png-apng-qa.acceptance.cs")
             with open(simple, encoding="utf-8") as handle:
                 simple_source = handle.read()
             with open(png, encoding="utf-8") as handle:

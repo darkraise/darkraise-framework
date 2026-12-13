@@ -281,7 +281,6 @@ internal static class QaTooling
             hash = unchecked((hash ^ value) * 16777619);
         return (int)(hash % (uint)count) + 1;
     }
-
 }
 
 public sealed class TestingPlatformToolingAcceptance

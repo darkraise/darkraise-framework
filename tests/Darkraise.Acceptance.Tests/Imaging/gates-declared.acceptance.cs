@@ -199,7 +199,7 @@ public sealed class GatesDeclaredAcceptance
         var unmarked = new List<string>();
         foreach ((string typeName, string methodName) in flakes)
         {
-            Type type = tests.GetTypes().Single(t => t.Name == typeName);
+            Type type = tests.GetTypes().Concat(typeof(EngineSmokeTests).Assembly.GetTypes()).Single(t => t.Name == typeName);
             MethodInfo method = type.GetMethods(
                     BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic
                 )

@@ -1,6 +1,6 @@
 """Acceptance tests for the gates-declared spec (A1-A9, A11-A13, A16, A18), written from the spec's statements.
 
-The C# statements (A10, A15, A20, A21) are in tests/Darkraise.Tests/Imaging/gates-declared.acceptance.cs.
+The C# statements (A10, A15, A20, A21) are in tests/Darkraise.Acceptance.Tests/Imaging/gates-declared.acceptance.cs.
 Run: python3 -m unittest tools/tests/test_gates_declared_acceptance.py
 """
 

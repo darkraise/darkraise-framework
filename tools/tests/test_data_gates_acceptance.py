@@ -1,6 +1,6 @@
 """Acceptance tests for the data gates spec (A1, A2, A8), written from the spec's statements.
 
-The C# statements (A6, A7, A12) are in tests/Darkraise.Tests/Data/Guards/data-gates.acceptance.cs.
+The C# statements (A6, A7, A12) are in tests/Darkraise.Acceptance.Tests/Data/Guards/data-gates.acceptance.cs.
 Run: python3 -m unittest tools/tests/test_data_gates_acceptance.py
 """
 
