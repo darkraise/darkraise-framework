@@ -1,5 +1,6 @@
 namespace Darkraise.Win32UI.Controls;
 
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
 using Darkraise.Win32UI.Controls.CodeActions;
@@ -30,21 +31,48 @@ public partial class CodeDisplay
         FullRetokenize();
     }
 
+    // Leave room for typing, but give back oversized arrays when a large file is closed.
+    private static void ResetLines<T>(List<T> lines, int count)
+    {
+        lines.Clear();
+        if ((lines.Capacity > 4096 && count < lines.Capacity / 4) || (count > 1024 && count > lines.Capacity))
+            lines.Capacity = count + count / 16;
+    }
+
+    // Shift the suffix once even for a multi-thousand line paste. The caller
+    // overwrites every inserted slot before checking for tokenizer convergence.
+    private static void SpliceLines<T>(List<T> lines, int start, int removed, int inserted)
+    {
+        int delta = inserted - removed;
+        if (delta < 0)
+        {
+            lines.RemoveRange(start + inserted, -delta);
+            if (lines.Capacity > 4096 && lines.Count < lines.Capacity / 4)
+                lines.TrimExcess();
+            return;
+        }
+        int tail = lines.Count - start - removed;
+        CollectionsMarshal.SetCount(lines, lines.Count + delta);
+        var span = CollectionsMarshal.AsSpan(lines);
+        span.Slice(start + removed, tail).CopyTo(span[(start + inserted)..]);
+        // A gap must never alias a token array in the preserved suffix.
+        span.Slice(start + removed, delta).Clear();
+    }
+
     private void FullRetokenize()
     {
         var tokenizer = SyntaxTokenizers.For(_language);
         int n = _document.LineCount;
-        _lineTokens.Clear();
-        _lineEndStates.Clear();
-        _lineCols.Clear();
+        ResetLines(_lineTokens, n);
+        ResetLines(_lineEndStates, n);
+        ResetLines(_lineCols, n);
         _maxLineCols = 1;
 
         var state = default(TokenizerState);
         for (int i = 0; i < n; i++)
         {
-            var list = new List<CodeToken>();
-            int cols = TokenizeLine(tokenizer, i, ref state, list);
-            _lineTokens.Add(list);
+            int cols = TokenizeLine(tokenizer, i, ref state, out var tokens);
+            _lineTokens.Add(tokens);
             _lineEndStates.Add(state);
             _lineCols.Add(cols);
             _maxLineCols = Math.Max(_maxLineCols, cols);
@@ -71,15 +99,9 @@ public partial class CodeDisplay
         if (removeCount != change.NewLineCount)
         {
             ResetBracketDepths();
-            _lineTokens.RemoveRange(start, removeCount);
-            _lineEndStates.RemoveRange(start, removeCount);
-            _lineCols.RemoveRange(start, removeCount);
-            for (int i = 0; i < change.NewLineCount; i++)
-            {
-                _lineTokens.Insert(start + i, []);
-                _lineEndStates.Insert(start + i, default);
-                _lineCols.Insert(start + i, 0);
-            }
+            SpliceLines(_lineTokens, start, removeCount, change.NewLineCount);
+            SpliceLines(_lineEndStates, start, removeCount, change.NewLineCount);
+            SpliceLines(_lineCols, start, removeCount, change.NewLineCount);
         }
 
         var tokenizer = SyntaxTokenizers.For(_language);
@@ -92,9 +114,8 @@ public partial class CodeDisplay
         for (int i = start; i < n; i++)
         {
             TokenizerState? prevEnd = i >= firstStable ? _lineEndStates[i] : null;
-            var list = _lineTokens[i];
-            list.Clear();
-            int cols = TokenizeLine(tokenizer, i, ref state, list);
+            int cols = TokenizeLine(tokenizer, i, ref state, out var tokens, _lineTokens[i]);
+            _lineTokens[i] = tokens;
             _lineEndStates[i] = state;
             lostMax |= _lineCols[i] == previousMax && cols < previousMax;
             _maxLineCols = Math.Max(_maxLineCols, cols);
@@ -107,9 +128,29 @@ public partial class CodeDisplay
             RecomputeMaxCols();
     }
 
-    private int TokenizeLine(ISyntaxTokenizer tokenizer, int index, ref TokenizerState state, List<CodeToken> into)
+    // These immutable runs contain offsets only. No document strings enter the cache.
+    private static readonly CodeToken[][] PlainRuns = Enumerable
+        .Range(0, 257)
+        .Select(static length => length == 0 ? Array.Empty<CodeToken>() : [new CodeToken(0, length, TokenKind.Default)])
+        .ToArray();
+
+    private int TokenizeLine(
+        ISyntaxTokenizer tokenizer,
+        int index,
+        ref TokenizerState state,
+        out CodeToken[] tokens,
+        CodeToken[]? previous = null
+    )
     {
         string line = _document.GetLine(index);
+        if (tokenizer is PlainTextTokenizer && line.Length < PlainRuns.Length)
+        {
+            tokens = PlainRuns[line.Length];
+            return VisualColumn(line, line.Length);
+        }
+
+        var into = _tokenScratch;
+        into.Clear();
         try
         {
             tokenizer.Tokenize(line, ref state, into);
@@ -120,6 +161,20 @@ public partial class CodeDisplay
             into.Clear();
             if (line.Length > 0)
                 into.Add(new CodeToken(0, line.Length, TokenKind.Default));
+        }
+        // Language changes force a full rebuild. Only non-plain lines own
+        // their arrays exclusively, so a same-size edit may safely refill one.
+        if (tokenizer is not PlainTextTokenizer && previous?.Length == into.Count)
+        {
+            into.CopyTo(previous);
+            tokens = previous;
+        }
+        else
+            tokens = into.ToArray();
+        if (into.Capacity > 4096)
+        {
+            into.Clear();
+            into.Capacity = 0;
         }
         return VisualColumn(line, line.Length);
     }

@@ -225,10 +225,12 @@ public partial class CodeDisplay
         EnsureCodeLenses(); // may flag _visibleDirty when the set of reserved annotation rows changed
         if (!_visibleDirty)
             return;
-        _visibleLines.Clear();
-        _rowStart.Clear();
-        _rowEnd.Clear();
         int n = _document.LineCount;
+        // Wrapped rows can legitimately outnumber lines by a large factor.
+        int capacity = _wordWrap ? Math.Max(n, _visibleLines.Count) : n;
+        ResetLines(_visibleLines, capacity);
+        ResetLines(_rowStart, capacity);
+        ResetLines(_rowEnd, capacity);
         int i = 0;
         while (i < n)
         {
