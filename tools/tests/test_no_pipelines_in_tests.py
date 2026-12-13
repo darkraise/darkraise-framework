@@ -20,6 +20,7 @@ EXEMPT = {
     "tools/tests/test_lfs_pointers.py": "runs a copy of tools/test.sh with a stubbed dotnet",
     "tools/tests/test_build_reuse.py": "runs a copy of tools/test.sh with a stubbed dotnet",
     "tools/tests/test_acceptance_assembly.py": "runs a copy of tools/test.sh with a stubbed dotnet",
+    "tools/tests/test_verification_speed_qa_acceptance.py": "runs sweep_green.py and a copy of tools/test.sh on fixture repositories",
     "tools/tests/test_tool_tests.py": "runs a copy of tools/tool-tests.py over fixture test files",
     "tools/tests/test_start_gate_acceptance.py": "runs start_gate.py against repositories the tests build",
     "tools/tests/test_programme_gates_acceptance.py": "runs ratchet_held.py and scene_budgets.py on fixture repositories",
