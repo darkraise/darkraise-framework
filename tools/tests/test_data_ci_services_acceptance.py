@@ -21,7 +21,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 SERVERS = os.path.join(ROOT, "tools", "data", "servers.py")
 COMPOSE = os.path.join(ROOT, "tools", "data", "compose.yml")
 WORKFLOWS = os.path.join(ROOT, ".github", "workflows")
-SERVICES = ("postgres-14", "postgres-18", "mysql-8.4", "mysql-9.7", "sqlserver-2022")
+SERVICES = ("postgres-14", "postgres-18", "mysql-8.4", "mysql-9.7", "sqlserver-2022", "sqlserver-2025")
 ENTRY_KEYS = {"id", "provider", "version", "host", "port", "user", "password", "database", "ca", "roles"}
 POSTGRES_START = (
     "chown postgres:postgres /etc/darkraise/server.key && chmod 0600 /etc/darkraise/server.key"
@@ -96,7 +96,7 @@ FAKE_DOCKER = textwrap.dedent(
     '''
 )
 
-DEFAULT_REPORTED = {"postgres-14": "14.20 (Debian 14.20-1)", "postgres-18": "18.1 (Debian 18.1-1)", "mysql-8.4": "8.4.3", "mysql-9.7": "9.7.0", "sqlserver-2022": "16"}
+DEFAULT_REPORTED = {"postgres-14": "14.20 (Debian 14.20-1)", "postgres-18": "18.1 (Debian 18.1-1)", "mysql-8.4": "8.4.3", "mysql-9.7": "9.7.0", "sqlserver-2022": "16", "sqlserver-2025": "17"}
 
 
 class Listener:
@@ -242,8 +242,8 @@ class UpTests(unittest.TestCase):
             self.assertEqual(["-d", "--wait"], call[6:8], call)
         execs = h.compose_calls("exec")
         setups = [call for call in execs if any(arg.endswith("sqlcmd") for arg in call) and "create database" in " ".join(call)]
-        self.assertEqual(1, len(setups))
-        self.assertIn("sqlserver-2022", setups[0])
+        self.assertEqual(2, len(setups))
+        self.assertEqual({"sqlserver-2022", "sqlserver-2025"}, {next(arg for arg in call if arg in SERVICES) for call in setups})
         versions = {next(arg for arg in call if arg in SERVICES) for call in execs if call not in setups}
         self.assertEqual(set(SERVICES), versions)
         order = [call[5] for call in calls if call[0] == "compose"]
@@ -260,9 +260,10 @@ class UpTests(unittest.TestCase):
             ("mysql-8.4", "mysql", "8.4"),
             ("mysql-9.7", "mysql", "9.7"),
             ("sqlserver-2022", "sqlserver", "2022"),
+            ("sqlserver-2025", "sqlserver", "2025"),
         ):
             entry = by_id[service]
-            self.assertEqual(ENTRY_KEYS, set(entry))
+            self.assertEqual(ENTRY_KEYS | ({"certificate"} if provider == "sqlserver" else set()), set(entry))
             self.assertEqual(provider, entry["provider"])
             self.assertEqual(version, entry["version"])
             self.assertEqual("127.0.0.1", entry["host"])
@@ -280,7 +281,9 @@ class UpTests(unittest.TestCase):
                 self.assertEqual(["sha2", "sha2_plain", *native, "sha2_utf8", "admin", "role_user", "create_only"], list(entry["roles"]))
                 self.assertEqual({"user", "password"}, set(entry["roles"]["sha2"]))
             else:
-                self.assertEqual((None, {}), (entry["ca"], entry["roles"]))
+                self.assertEqual(h.out + ".certs/ca.crt", entry["ca"])
+                self.assertEqual(h.out + ".certs/server.crt", entry["certificate"])
+                self.assertEqual({"admin": {"user": "darkraise_admin", "password": "Darkraise_admin_1"}}, entry["roles"])
         for service in ("postgres-14", "postgres-18", "mysql-8.4", "mysql-9.7"):
             prepared = [call[5] for call in calls if call[0] == "compose" and call[5] != "pull" and any(a == service or a.startswith(service + ":") for a in call[6:])]
             self.assertEqual(["create", "cp", "cp", "up"], prepared[:4], service)
@@ -786,7 +789,7 @@ class WorkflowTests(unittest.TestCase):
 
         self.assertEqual("${{ !cancelled() && steps.%s.outcome == 'success' }}" % start_id, step_if(data))
         self.assertIn('--filter-trait "Category=Database"', data)
-        self.assertRegex(data, r"--minimum-expected-tests 1330\s")
+        self.assertRegex(data, r"--minimum-expected-tests 1394\s")
         self.assertRegex(data, r"--timeout \d+s")
         self.assertRegex(data, r'--results-directory "\$GITHUB_WORKSPACE/test-results/[a-z]+"')
         data_directory = re.search(r"--results-directory \"\$GITHUB_WORKSPACE/(test-results/[a-z]+)\"", data).group(1)

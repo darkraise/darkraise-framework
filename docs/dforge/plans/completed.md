@@ -91,3 +91,4 @@
 - 2026-12-12 `docs/dforge/plans/2026-12-10-data-mysql-provider.md` — merged into `master` at 4ddef35a2
 - 2026-12-12 `docs/dforge/plans/2026-12-12-m2-merge-review-fixes.md` — merged into `master` at 899d7c10b
 - 2026-12-13 `docs/dforge/plans/2026-12-12-m2-review-residuals.md` — merged into `master` at 8d3c97910
+- 2026-12-13 `docs/dforge/plans/2026-12-12-data-sqlserver-driver.md` — merged into `master` at eb88a6483
