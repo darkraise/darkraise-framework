@@ -94,10 +94,21 @@ class FullCoreRunTests(unittest.TestCase):
         subprocess.run(["git", "init", "-q", self.repo], check=True, timeout=60)
         self.bin = os.path.join(self.repo, "stub-bin")
         self.dotnet_log = os.path.join(self.repo, "dotnet.log")
-        write(self.repo, "stub-bin/git-lfs", "#!/bin/sh\nexit 1\n")
+        self.lfs_log = os.path.join(self.repo, "git-lfs.log")
+        self.stub_git_lfs("exit 1")
         write(self.repo, "stub-bin/dotnet", f'#!/bin/sh\necho "$*" >> "{self.dotnet_log}"\nexit 0\n')
-        for name in ("git-lfs", "dotnet"):
-            os.chmod(os.path.join(self.bin, name), 0o755)
+        os.chmod(os.path.join(self.bin, "dotnet"), 0o755)
+
+    def stub_git_lfs(self, body):
+        """A git-lfs that logs its arguments, one call per line, then runs body."""
+        path = write(self.repo, "stub-bin/git-lfs", f'#!/bin/sh\necho "$*" >> "{self.lfs_log}"\n{body}\n')
+        os.chmod(path, 0o755)
+
+    def lfs_calls(self):
+        if not os.path.exists(self.lfs_log):
+            return []
+        with open(self.lfs_log, encoding="utf-8") as handle:
+            return handle.read().splitlines()
 
     def run_core(self, *extra):
         env = dict(os.environ, CI="1", PATH=self.bin + os.pathsep + os.environ.get("PATH", ""))
@@ -127,6 +138,38 @@ class FullCoreRunTests(unittest.TestCase):
         self.assertIn("core: LFS assets not fetched: 1 pointer files (first: tests/assets/verification/a/x.bin)", output)
         self.assertIn('run git lfs pull --include "tests/assets/verification/a/**"', output)
         self.assertEqual([], self.dotnet_builds())
+        self.assertEqual(["pull --include tests/assets/verification/a/**"], self.lfs_calls())
+
+    def test_full_core_run_builds_once_the_pull_fetched_the_assets(self):
+        pointer = os.path.join(self.repo, "tests", "assets", "verification", "a", "x.bin")
+        self.stub_git_lfs(f"printf 'real bytes' > '{pointer}'\nexit 0")
+        result, _ = self.run_core()
+        output = result.stdout + result.stderr
+        self.assertEqual(["pull --include tests/assets/verification/a/**"], self.lfs_calls())
+        self.assertNotIn("LFS assets not fetched", output)
+        self.assertNotIn("LFS check failed", output)
+        self.assertNotEqual([], self.dotnet_builds(), output)
+
+    def test_a_failing_pointer_scan_is_not_reported_as_pointers(self):
+        for body in ("import sys\nsys.exit(3)\n", "raise RuntimeError('scan broke')\n"):
+            with self.subTest(body=body):
+                write(self.repo, "tools/lfs-pointers.py", "import sys\nprint('scan failure marker', file=sys.stderr)\n" + body)
+                result, _ = self.run_core()
+                output = result.stdout + result.stderr
+                self.assertEqual(1, result.returncode, output)
+                self.assertIn("core: the LFS check failed: tools/lfs-pointers.py exited", output)
+                self.assertIn("scan failure marker", output)
+                self.assertNotIn("LFS assets not fetched", output)
+                self.assertEqual([], self.dotnet_builds())
+
+    def test_no_commit_gate_globs_skip_the_pull(self):
+        register = {"schemaVersion": 1, "assets": [{"id": "b", "storage": "lfs", "gate": "nightly", "pathGlob": "b/**"}]}
+        write(self.repo, "tests/assets/verification/register.json", json.dumps(register))
+        result, _ = self.run_core()
+        output = result.stdout + result.stderr
+        self.assertEqual([], self.lfs_calls())
+        self.assertNotIn("LFS assets not fetched", output)
+        self.assertNotEqual([], self.dotnet_builds(), output)
 
     def test_focused_run_skips_the_check(self):
         result, _ = self.run_core("Foo")
