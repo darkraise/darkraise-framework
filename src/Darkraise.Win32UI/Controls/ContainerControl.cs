@@ -145,6 +145,7 @@ public partial class ContainerControl : Control
 
         using (FrameTimer.EnterLayout(this))
             PerformLayout();
+        PendingHostLayout.Clear(this);
         RequestHostLayoutIfNeeded();
         InvalidateHostWhole();
     }
@@ -165,6 +166,7 @@ public partial class ContainerControl : Control
 
         using (FrameTimer.EnterLayout(this))
             PerformLayout();
+        PendingHostLayout.Clear(this);
         RequestHostLayoutIfNeeded();
         InvalidateHostWhole();
     }
@@ -435,26 +437,35 @@ public partial class ContainerControl : Control
     public virtual void PerformLayout()
     {
         using var layoutScope = FrameTimer.EnterLayout(this);
-        Rectangle bounds;
-
-        if (IsVisualNode)
+        try
         {
-            // Visual-node mode: use stored geometry
-            if (Width <= 0 || Height <= 0)
-                return;
-            bounds = new Rectangle(0, 0, Width, Height);
-        }
-        else
-        {
-            if (Handle == IntPtr.Zero)
-                return;
-            NativeMethods.GetClientRect(Handle, out var rect);
-            // GetClientRect reports physical pixels; the arrange pass below runs in logical units.
-            float scale = ClientScale;
-            bounds = new Rectangle(0, 0, DpiUtil.ToLogical(rect.Width, scale), DpiUtil.ToLogical(rect.Height, scale));
-        }
+            Rectangle bounds;
 
-        ArrangeWithin(bounds);
+            if (IsVisualNode)
+            {
+                // Visual-node mode: use stored geometry
+                if (Width <= 0 || Height <= 0)
+                    return;
+                bounds = new Rectangle(0, 0, Width, Height);
+            }
+            else
+            {
+                if (Handle == IntPtr.Zero)
+                    return;
+                NativeMethods.GetClientRect(Handle, out var rect);
+                // GetClientRect reports physical pixels; the arrange pass below runs in logical units.
+                float scale = ClientScale;
+                bounds = new Rectangle(0, 0, DpiUtil.ToLogical(rect.Width, scale), DpiUtil.ToLogical(rect.Height, scale));
+            }
+
+            ArrangeWithin(bounds);
+        }
+        finally
+        {
+            // A pass of a recorded host absorbs its pending request. Clear returns at once for a visual node,
+            // which is every nested container of a pass.
+            PendingHostLayout.Clear(this);
+        }
     }
 
     /// <summary>The layout pass of <see cref="PerformLayout"/> once its bounds are known, for a host that knows its

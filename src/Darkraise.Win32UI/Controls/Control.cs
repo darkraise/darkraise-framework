@@ -1865,6 +1865,7 @@ public abstract partial class Control : IDisposable
                 {
                     using (FrameTimer.EnterLayout(host))
                         host.PerformLayout();
+                    PendingHostLayout.Clear(host);
                 }
             }
         }
@@ -1877,6 +1878,7 @@ public abstract partial class Control : IDisposable
         {
             using (FrameTimer.EnterLayout(host))
                 host.PerformLayout();
+            PendingHostLayout.Clear(host);
             return;
         }
         var hosts = _batchedHosts ??= [];

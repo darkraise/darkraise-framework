@@ -277,6 +277,7 @@ public class NotificationBanner : ContainerControl, IScaleVolatileSurface
         switch (msg)
         {
             case NativeConstants.WM_PAINT:
+                PendingHostLayout.FlushFor(this);
                 HandlePaint();
                 return IntPtr.Zero;
 
