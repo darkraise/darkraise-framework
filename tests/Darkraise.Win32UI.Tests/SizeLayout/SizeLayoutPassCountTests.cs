@@ -73,6 +73,67 @@ public sealed class SizeLayoutPassCountTests(ITestOutputHelper output)
         Assert.Equal(expected, measured);
     }
 
+    /// <summary>
+    /// The worst case of UX-2: every one of cards-50's 450 value labels (1,852 controls) gets a changed <c>Width</c>
+    /// in one step, and the next paint lays them out in one pass; clearing them with <c>Width = 0</c> costs one more.
+    /// The headless window's flush counts its pass without moving anything (it is never shown), so the geometry of the
+    /// flush is held by <see cref="SizeLayoutSetterTests"/>; this test holds the count.
+    /// </summary>
+    [Fact]
+    public void Every_cards_50_value_resized_in_one_step_costs_one_pass()
+    {
+        using var scope = PendingHostLayout.InstallTestScheduler();
+        ThemeManager.Initialize();
+        var built = SceneCatalog.All.Single(s => s.Id == "cards-50").Build();
+        Assert.Equal(1852, SceneTree.Count(built.Root));
+        var values = Labels(built.Root).Where(l => l.Text.StartsWith("Value ", StringComparison.Ordinal)).ToList();
+        Assert.Equal(450, values.Count);
+        using var headless = new HeadlessSceneHost();
+        ISceneHost host = headless;
+        host.Mount(built.Root);
+        host.BeginStep(-1);
+        host.Advance(SceneRunner.SettleAdvance);
+        _ = host.Paint();
+        int natural = values[0].Width;
+        Assert.NotEqual(120, natural);
+
+        PendingHostLayout.ResetCountersForTest();
+        host.BeginStep(0);
+        foreach (var label in values)
+            label.Width = 120;
+        Assert.True(PendingHostLayout.CountersForTest.Recorded > 0);
+        host.Advance(SceneRunner.FrameAdvance);
+        int resized = host.Paint()!.Value.LayoutPasses;
+        Assert.Equal(0, scope.PendingCount);
+
+        host.BeginStep(1);
+        foreach (var label in values)
+            label.Width = 0;
+        host.Advance(SceneRunner.FrameAdvance);
+        int cleared = host.Paint()!.Value.LayoutPasses;
+        Assert.Equal(0, scope.PendingCount);
+        host.Unmount();
+
+        output.WriteLine($"resized: {resized}; cleared: {cleared}; natural width {natural}");
+        Assert.Equal(1, resized);
+        Assert.Equal(1, cleared);
+        Assert.All(values, label => Assert.False(label.HasExplicitWidth));
+    }
+
+    private static IEnumerable<Label> Labels(Control root)
+    {
+        if (root is Label label)
+            yield return label;
+        if (root is ContainerControl container)
+        {
+            foreach (Control child in container.Children)
+            {
+                foreach (var found in Labels(child))
+                    yield return found;
+            }
+        }
+    }
+
     [Fact]
     public void Control_and_ContainerControl_keep_their_instance_field_counts()
     {
