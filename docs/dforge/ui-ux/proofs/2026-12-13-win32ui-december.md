@@ -5,8 +5,8 @@
 **Viewports:** 960x640, 1200x800, 1600x1000 logical pixels
 **Themes:** Default and Flat in Light and Dark, isolated saved System for startup, 12 palettes for contrast
 **Evidence:** local
-**Fingerprint:** 6820926d554e5849
-**Judge:** ship 6820926d554e5849 — docs/dforge/ui-ux/proofs/2026-12-13-win32ui-december.judge.md
+**Fingerprint:** f70e3b2ffd22f909
+**Judge:** ship f70e3b2ffd22f909 — docs/dforge/ui-ux/proofs/2026-12-13-win32ui-december.judge.md
 
 ## Results
 
@@ -18,30 +18,31 @@
 | UX-2 | pass | artifacts/win32ui-review/boards/fields.png, StandardHintPaintAndFocusRules | Tab hid the hint unless retained. Clear kept it hidden until blur. |
 | UX-3 | pass | artifacts/win32ui-review/boards/grid.png, NumberOrderMatchesObjectPathIncludingMissingValues, GetterFailurePreservesOrderAndCancelsEdit | Pointer and keyboard preserved source selection across direction changes. Sorting ended the edit. |
 | UX-4 | pass | artifacts/win32ui-review/boards/cards.png, WidthAndMetricsMoveTheNextSibling, WrappedResizeGainsAndLosesVerticalScroll, UnwrappedMetricsFollowScaleAndReapplyBoxConstraints | All 96 card pairs matched, including the constrained and same-size edits. |
-| OP-1 | pass | artifacts/win32ui-review/boards/startup.png, artifacts/win32ui-review/boards/fields.png, artifacts/win32ui-review/boards/grid.png, artifacts/win32ui-review/boards/cards.png | 420 matched pairs across 62 detail sheets. Scale checks above 100% used app zoom and test scales. |
-| OP-2 | pass | DataGridSortByTests.WarmPriceBudget, ReportColumnTimes | Four warmed Price calls each used 100,000 reads and 1,200,200 managed bytes. |
+| OP-1 | pass | artifacts/win32ui-review/boards/startup.png, artifacts/win32ui-review/boards/fields.png, artifacts/win32ui-review/boards/grid.png, artifacts/win32ui-review/boards/cards.png | 420 matched pairs across 62 detail sheets, captured again at `c1cf91def` on 2026-12-14. Scale checks above 100% used app zoom and test scales. |
+| OP-2 | pass | DataGridSortByTests.WarmPriceBudget, DataGridSortByTests.NumericKeysAreNeitherPooledNorLeftOnTheManagedHeap, ReportColumnTimes | Four warmed Price calls each used 100,000 reads. They allocated 1,200,200 managed bytes at `acd8d8e26` and 400,176 at HEAD, where the keys sit in native memory that is freed when the sort ends. |
 | OP-3 | pass | CardsSceneTests.EditedCardReusesOtherLabelLayouts, SceneRunnerTests, artifacts/win32ui-review/boards/cards.png | Three qualified runs per build. The edit required one native layout and zero for unrelated labels. |
 
 ## Automated checks
 
 - The dforge Windows guide is unverified. The demo harness launched, drove controls, captured clients, checked state and closed each process. All 34 candidate launches exited successfully with empty error logs. No tracked walkthrough or scene process remained.
+- The figures in this report are those of the capture at `c1cf91def` on 2026-12-14 unless a commit is named. Recapture at HEAD below compares it with the capture at `acd8d8e26` that this report first recorded.
 - The 12 explicit launches each passed 22 state checks. Each physical hover required a window hit and `IsHovered`. All before and after panel names, dimensions, observed control details and effective modes matched. The explicit Light capture correction is reported separately. The compositor measured every caption before drawing unscaled crops.
 - The 24 matched gallery references cover TextBox, DataGrid and Card in Neutral and Sand at 1200x800. All 16 DataGrid and Card references matched pixel for pixel. All eight TextBox references changed. See `gallery.csv` in the candidate walkthrough.
 - The 48 recorded paint samples in [contrast.csv](../../../../artifacts/win32ui-review/boards/contrast.csv) compare the actual foreground and field fill. Every baseline ratio was below 4.5:1. Light Neutral rose from 2.713 to 5.676 and Light Sand from 2.269 to 6.637. Ratios apply to enabled standard fields. The Flat preset is separate from a control's flat flag.
 - A combined Release run of the five focused filters passed 1,759 tests, zero skipped. See `artifacts/win32ui-december/d5a91ef38/task7/focused.cmd.txt` and `focused.log`. Earlier checks and negative tests are recorded in `.dforge/sdd/2026-12-13-win32ui-december/progress.md`.
-- After review, `artifacts/win32ui-december/review-ccdfab3e8/reviewed-tests.ps1` passed 1,831 focused and acceptance cases. Both explicit tests then passed in separate processes. The sort probe verifies each notification, direction and ordering outside the timed call. The private Roboto fixture stays isolated.
+- After review, `artifacts/win32ui-december/review-ccdfab3e8/reviewed-tests.ps1` passed 1,831 focused and acceptance cases. Both explicit tests then passed in separate processes. After the second fix wave, a Release run of eleven class filters at `2548fdaf4` passed 1,132 cases with none failed and five explicit tests not run (`artifacts/win32ui-december/requalify-20261214/focused-2548fdaf4.log`); `c1cf91def` differs from that commit in two documents only. The sort probe verifies each notification, direction and ordering outside the timed call. The private Roboto fixture stays isolated.
 - `AdvanceAndRedrawInOneStepFailWithoutFigures` rejects duplicate delivery at settlement, warmup and measurement. `FailedMetricsDoNotReportASuccessfulLayout` checks that DirectWrite errors propagate before the observer and cache. A2 and A10 rely on internal instrumentation. A6 uses the live selection and deletion sequence alongside headless tests, which cannot inspect a native EDIT selection.
 
 ## Walkthrough and evidence index
 
-The control baseline was `c87cfdf6a`, after qualification and before control edits. The comparison build was `acd8d8e26`. Each column names its panel directory relative to [boards](../../../../artifacts/win32ui-review/boards/). Every filename has a matching text record. Full-size sheets are grouped by preset, requested mode and launch size under `after/20261213-195747/sheets/`. A narrow card ends at 960x640 even when the filename identifies a larger launch size.
+The control baseline was `c87cfdf6a`, after qualification and before control edits. The comparison build is `c1cf91def`, captured on 2026-12-14; the earlier comparison capture, at `acd8d8e26`, is kept beside it. Each column names its panel directory relative to [boards](../../../../artifacts/win32ui-review/boards/). Every filename has a matching text record. Full-size sheets are grouped by preset, requested mode and launch size under `after/20261214-095113/sheets/`. A narrow card ends at 960x640 even when the filename identifies a larger launch size.
 
 The local driver in `.dforge/ui-ux/win32ui-december/walk/Program.cs` derives from the demo App. It uses forwarded page navigation and real controls. The fresh Debug builds used isolated build servers. The driver applied configuration at launch, opened ThemeSettings, read `CaptureState` and changed public properties on the UI thread directly. No managed debugger was attached. Each System launch had a private settings file. The walkthrough uses directed window messages for clicks and keystrokes and a physical cursor for hover. It does not establish system-wide keyboard navigation or UI Automation support.
 
 | Local evidence under `.dforge/ui-ux/win32ui-december/` | Baseline | Candidate |
 |---|---|---|
-| Run folder | `before-20261213-1536/` | `after-20261213-195747/` |
-| First 1200x800 Default Light demo PID | 23768 | 41096 |
+| Run folder | `before-20261213-1536/` | `after-20261214-095113/` |
+| First 1200x800 Default Light demo PID | 23768 | 3148 |
 | Launch records, 90 seconds per process | `matrix/results.txt`, `geometry/results.txt`, `hover/results.txt` | Same relative paths |
 | Original images and observed values | Each launch folder and its `walk.log` | Same layout, plus run-level `comparison.csv`, `controls.csv`, `edit-pixels.csv` |
 
@@ -51,17 +52,32 @@ The only physical scale was 96 DPI. At 960x640 the live app used 125%, 150% and 
 
 The startup sheet shows the mode selector for both presets. In the 36 launch and settings pairs, 24 Dark or System content regions matched exactly. All 12 Light regions changed at the selection. Title bars varied with activation and were excluded from that content comparison, keeping the originals intact.
 
-The field sheet follows rest, hover, Tab, retained focus, typing, Ctrl+A and Delete, then Tab out. The input mixed an accent, Hebrew and an emoji. The long case used 150 consecutive W characters. The same field was restored between read-only, disabled, invalid and Sand states. At 100% the target field and adjacent value matched exactly in 56 of the 60 focused-hidden, filled, cleared, disabled and long pairs. Four cleared pairs differed only in the two-pixel caret strip. The 84 other target regions changed where hints were visible. Three Sand pairs also caught the adjacent caret blinking. Wider crops can include additional hints. Supplemental selected and inline captures are in `boards/{before,after}/task4-fields/` under `artifacts/win32ui-review/`. The inline case directly toggled InlineHost.
+The field sheet follows rest, hover, Tab, retained focus, typing, Ctrl+A and Delete, then Tab out. The input mixed an accent, Hebrew and an emoji. The long case used 150 consecutive W characters. The same field was restored between read-only, disabled, invalid and Sand states. At 100% the target field and adjacent value matched exactly in 59 of the 60 focused-hidden, filled, cleared, disabled and long pairs. One cleared pair differed only in the two-pixel caret strip. The 84 other target regions changed where hints were visible. Three Sand pairs also caught the adjacent caret blinking. Wider crops can include additional hints. Supplemental selected and inline captures are in `boards/{before,after}/task4-fields/` under `artifacts/win32ui-review/`. The inline case directly toggled InlineHost.
 
 ### Grid and cards
 
-The Age header cycles through ascending, descending and reset. A click selected source 0, Down selected source 1 and that identity survived all three changes. F2 opened source 0 for editing. Sorting ascending cancelled it. Ctrl+Up focused the header and Enter switched to descending. All 120 state records matched. Of the 21 pixel differences, 17 were confined to the animated arrow and four to the dark editor border, including its rounded corners. The other 99 crops matched exactly.
+The Age header cycles through ascending, descending and reset. A click selected source 0, Down selected source 1 and that identity survived all three changes. F2 opened source 0 for editing. Sorting ascending cancelled it. Ctrl+Up focused the header and Enter switched to descending. All 120 state records matched. Of the 17 pixel differences, 13 were confined to the animated arrow and four to the dark editor border, including its rounded corners. The other 103 crops matched exactly.
 
-In a separate visible Card, wrapping the longer title moved the sibling from y=52 to 73. With a 126 px title it reached 116. The mono change from 25.1 to 25.2 repainted with y=49 unchanged. That capture is rendered offscreen and its title wraps, so it shows geometry only. The repaint of a warmed, unwrapped mono label on screen was checked by a separate live probe, recorded under Verification in [the renderer performance note](../../../win32ui/reviews/2026-12-13-renderer-performance.md): one presented frame per edit, with the label's width and its sibling's bounds unchanged. The workload remained at its original scroll position. The native probe recorded 900 distinct cold labels, then zero layouts warm, then one for the edited label alone. The pre-cache warm count was 900. In `artifacts/win32ui-december/d514f7909/labels/`, `scales.csv` records 36 geometry checks and `font-regular.log` shows a late private Roboto registration changing 995x20 to 994x18, equal to fresh measurement.
+In a separate visible Card, wrapping the longer title moved the sibling from y=52 to 73. With a 126 px title it reached 116. The mono change from 25.1 to 25.2 repainted with y=49 unchanged. That capture is rendered offscreen and its title wraps, so it shows geometry only. The repaint of a warmed, unwrapped mono label on screen was checked by a separate live probe, recorded under Verification in [the renderer performance note](../../../win32ui/reviews/2026-12-13-renderer-performance.md): one presented frame per edit, with the label's width and its sibling's bounds unchanged. Its source and logs are local, in `artifacts/win32ui-renderer-e295e224d/presented/` (`Program.cs`, `present-new2-0.log`: `frames=1` for each of four edits, 36, 0, 36 and 0 pixels changed, `stableBounds=True`). The workload remained at its original scroll position. The native probe recorded 900 distinct cold labels, then zero layouts warm, then one for the edited label alone. The pre-cache warm count was 900. In `artifacts/win32ui-december/d514f7909/labels/`, `scales.csv` records 36 geometry checks and `font-regular.log` shows a late private Roboto registration changing 995x20 to 994x18, equal to fresh measurement.
+
+### Recapture at HEAD (2026-12-14)
+
+After the capture at `acd8d8e26`, three renderer, editor and memory passes, the review fixes of `9761e8b86` and the merge of `master` changed UI files. None intends a visible change in these controls. The whole walkthrough was therefore run again at `c1cf91def` with the same scripts, driver and baseline (`artifacts/win32ui-december/review-ccdfab3e8/recapture.ps1`): the Debug demo and driver were built fresh, all 34 launches exited 0 with `walk complete` and empty error logs, the 22 state checks passed in each of the 12 explicit launches, and no demo or driver process was left. The four boards and 62 sheets under `artifacts/win32ui-review/boards/` were composed from this capture.
+
+`artifacts/win32ui-december/requalify-20261214/compare-captures.ps1` compares the capture at `c1cf91def` with the one at `acd8d8e26`, file by file (`recapture/head-vs-acd8d8e26.csv` beside it):
+
+- All 24 gallery stills are identical.
+- All 420 state records are equal once the build id is removed.
+- Of the 420 panels, 366 are identical and 34 differ in the 36 title bar rows only, which follow window activation.
+- The other 20 differ below the title bar, each inside one small region: the two-pixel caret strip in three cleared fields, the 10 by 10 pixel sort arrow in 15 grid panels (it is animated when captured), and the border of the dark cell editor in two panels, by one level of 255 in one channel.
+
+The two earlier captures, at `d5a91ef38` and `acd8d8e26`, differ from each other in the same three regions and in the caret beside the Sand field: 22 panels (`recapture/d5a91ef38-vs-acd8d8e26.csv`). No difference found follows the build.
+
+The grid board's caption gives the allocation of a warmed Price sort at HEAD, 400,176 managed bytes: `9761e8b86` moved the keys to native memory, which the sort frees, so they are neither pooled nor left on the managed heap. The figure at `acd8d8e26` was 1,200,200.
 
 ## Work and timing comparisons
 
-Price measurements are per warmed ascending sort of 100,000 deterministic rows in Release JIT. The earlier getter read 3,850,148 keys and allocated 92,803,688 bytes per call. The new counts met both limits in all four trials. See `artifacts/win32ui-december/grid-before-20261213-174910/sort.log` and `grid-after-20261213-175039/sort.log` in the same parent. The separate mixed NativeAOT scene under `3738cf5d2/grid/` recorded action medians of 23.615 and 13.185 ms and frame medians of 1.456 and 1.329 ms. Covered launches were excluded.
+Price measurements are per warmed ascending sort of 100,000 deterministic rows in Release JIT. The earlier getter read 3,850,148 keys and allocated 92,803,688 bytes per call. The new counts met both limits in all four trials: 100,000 key reads, and 1,200,200 managed bytes at `acd8d8e26` or 400,176 at HEAD (`artifacts/win32ui-december/requalify-20261214/focused-2548fdaf4.log`). See `artifacts/win32ui-december/grid-before-20261213-174910/sort.log` and `grid-after-20261213-175039/sort.log` in the same parent. The separate mixed NativeAOT scene under `3738cf5d2/grid/` recorded action medians of 23.615 and 13.185 ms and frame medians of 1.456 and 1.329 ms. Covered launches were excluded.
 
 The cards scene ran on the same Windows workstation and monitor, hardware rendering, 960x640 at scale 1, with 1,852 controls. Each process completed 30 warmups and 200 measurements with a visible, unobstructed foreground window. No debugger or responsiveness polling ran during qualification. The earlier missing events at 44 and 57 were reproduced under external hung-window checks. See `artifacts/win32ui-december/7d940e8b8/findings.md`. The historical caller remains unknown.
 
@@ -105,7 +121,7 @@ Each run directory holds `1.json` through `3.json`, their console logs, `desktop
 
 ## Suite comparison
 
-These full runs cover `d5a91ef38` before the review fixes. The branch is still blocked from a clean finish. No unrelated repairs were made. Test logs and exact commands are under `artifacts/win32ui-december/d5a91ef38/task7/`. The original Debug log is `.dforge/suites/1797103864-594533.log`. The comparison in `failures.json` uses every failure in the raw logs, including parameter values and ignoring elapsed times. Only Win32UI Debug has a like-for-like baseline.
+These full runs cover `d5a91ef38` before the review fixes. The run after them is described below the table. No unrelated repairs were made. Test logs and exact commands are under `artifacts/win32ui-december/d5a91ef38/task7/`. The original Debug log is `.dforge/suites/1797103864-594533.log`. The comparison in `failures.json` uses every failure in the raw logs, including parameter values and ignoring elapsed times. Only Win32UI Debug has a like-for-like baseline.
 
 | Run | Passed | Failed | Skipped |
 |---|---:|---:|---:|
@@ -121,3 +137,5 @@ Both `bash tools/test.sh --project all -c Release` and `bash tools/test.sh --pro
 - Debug added `LogViewTests.HoveringATrimmedLine_ShowsItsWholeTextAsATooltip_AndAShortLineShowsNone`. A popover tried to create a real window on a worker thread. It passed in both isolated runs.
 - Release added `ClipboardTests.SetText_UnderTransientContention_RetriesAndSucceeds(holdMs: 15)`. The read returned an empty string. This case failed again in both isolated runs. See `isolated-Release.log` and `isolated-Debug.log`. Neither test nor the clipboard, tooltip or LogView implementation changed. The results alone do not establish the cause.
 - The original log has no core or editor comparisons. Core had 2,163 imaging failures, 442 named PNG/APNG cases, five game cases, two missing `python3` cases, a manual clock guard and a discovery check. Git LFS listed 3,812 pointers and five materialized entries. The PNG parity input `tests/assets/verification/benchmark/png/images/kodim01.png` was a pointer. No assumption is made that missing assets explain every failure.
+
+`bash tools/test.sh --project all -c Release` ran again at `2a65e86f6` on 2026-12-14, after both fix waves and the merge of `master`, and exited 1 (`artifacts/win32ui-december/requalify-20261214/heavy-2a65e86f6/`). Win32UI: 16,165 passed, 11 failed, 7 skipped; the 11 names equal those of the Release run above. Editor: 4,623 passed in 11 shards. Core framework host: 5,103 passed, 0 failed, 37 skipped. Core xUnit: 28,677 passed, 2,613 failed, 6,894 skipped, with the LFS assets still pointers. Three of those core names were not in the run above: `Worst_seeds_run_under_two_seconds(bmp-decode)` (2,046 ms against 2,000), `TestingPlatformToolingAcceptance.a7` (its NativeAOT publish did not find `vswhere.exe` on the shell's PATH) and `DataPostgresSweepAcceptance.a18` (a child test process exited 2). Run alone at `c1cf91def` with the Visual Studio installer folder on PATH, all three pass: 2 of 2 and 5 of 5 (`artifacts/win32ui-december/requalify-20261214/isolated/`). The branch changes no file under `src/Darkraise` or `tests/Darkraise.Tests` except one removed fuzz corpus input.
