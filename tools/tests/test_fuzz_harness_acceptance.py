@@ -36,14 +36,14 @@ CONCURRENCY_GROUP = (
     "-${{ inputs.captures }}-${{ inputs.captures_args }}-${{ inputs.fuzz != '' && github.run_id || '' }}"
 )
 PORTABLE_IF = (
-    "github.event_name != 'workflow_dispatch' || (inputs.references == '' && !inputs.bench && inputs.fuzz == '' && !inputs.scenes"
+    "github.event_name == 'push' || (inputs.references == '' && !inputs.bench && inputs.fuzz == '' && !inputs.scenes"
     " && (inputs.captures == '' || inputs.windows || inputs.macos || inputs.aot))"
 )
 BENCH_REFUSAL_IF = (
     "${{ inputs.windows || inputs.macos || inputs.corpus || inputs.references != '' || inputs.fuzz != '' || inputs.aot"
     " || inputs.scenes || inputs.captures != '' }}"
 )
-FUZZ_IF = "github.event_name == 'workflow_dispatch' && inputs.fuzz != ''"
+FUZZ_IF = "github.event_name != 'push' && inputs.fuzz != ''"
 
 
 def workflow_lines():

@@ -1,6 +1,6 @@
 name: CI
 
-# Pushes to feat/** run the portable suite on ubuntu-24.04, and also run the fixed scenes on
+# Pushes to feat/** and auto/** run the portable suite on ubuntu-24.04, and also run the fixed scenes on
 # windows-latest, reporting their budget verdict. The Windows and macOS suites run only from the
 # workflow_dispatch inputs; the fixed scenes are the one Windows job a push runs, and a captures
 # dispatch renders named demo pages on windows-latest. Pushes to master and v* tags are built,
@@ -10,6 +10,7 @@ on:
   push:
     branches:
       - "feat/**"
+      - "auto/**"
   workflow_dispatch:
     inputs:
       windows:
@@ -65,6 +66,66 @@ on:
         type: string
         default: ''
 
+  # nightly.yml calls this workflow with the same inputs.
+  workflow_call:
+    inputs:
+      windows:
+        description: Also run the Windows suite on windows-latest.
+        type: boolean
+        default: false
+      macos:
+        description: Also run the portable suite on macos-latest.
+        type: boolean
+        default: false
+      references:
+        description: Generate a format's conformance references on Linux (<format>, or <format>:verify).
+        type: string
+        default: ''
+      corpus:
+        description: Also fetch and run every corpus gate (nightly and milestone) in the portable suite.
+        type: boolean
+        default: false
+      bench:
+        description: Run the portable benchmark harness alone on Linux.
+        type: boolean
+        default: false
+      bench_rows:
+        description: The bench rows to run (ids or prefixes ending in *, comma-separated; empty runs every row).
+        type: string
+        default: ''
+      fuzz:
+        description: Run a fuzz campaign of this target alone on Linux.
+        type: string
+        default: ''
+      fuzz_minutes:
+        description: Fuzz campaign length in minutes (1-300).
+        type: number
+        default: 60
+      aot:
+        description: Also publish and run the NativeAOT test app on win-x64, linux-arm64 and osx-arm64
+        type: boolean
+        default: false
+      scenes:
+        description: Run the fixed scenes alone on windows-latest.
+        type: boolean
+        default: false
+      scenes_args:
+        description: The scenes to run (ids, comma-separated; empty runs every scene) and an optional --frames N.
+        type: string
+        default: ''
+      captures:
+        description: Capture these demo pages (labels or indexes, comma-separated; or --showcase) in dark and light on windows-latest.
+        type: string
+        default: ''
+      captures_args:
+        description: Capture options (--preset, --density, --state, --size); empty for the defaults.
+        type: string
+        default: ''
+      sweep:
+        description: Set by nightly.yml; a corpus or aot call runs only that leg's jobs, not the rest of the push suite.
+        type: boolean
+        default: false
+
 # Summary steps read their own job's queue time from the Actions API; a called workflow cannot widen this token.
 permissions:
   contents: read
@@ -80,7 +141,7 @@ concurrency:
 
 jobs:
   windows:
-    if: github.event_name == 'workflow_dispatch' && inputs.windows
+    if: github.event_name != 'push' && inputs.windows
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -134,9 +195,9 @@ jobs:
         timeout-minutes: 10
         run: '& "${{ runner.temp }}/data-aot/darkraise-data-tests.exe" --results "${{ github.workspace }}/test-results/data-aot-no-server/data-aot-no-server.trx" --minimum-expected-tests 13'
 
-      # The image's own PostgreSQL 17, and any MySQL installed as a service, stay as they were: the servers the data steps use
-      # are a throwaway cluster built from PostgreSQL's binaries and a MySQL started from a pinned zip (servers.py native-up),
-      # and this state is compared again after both are gone.
+      # The image's own PostgreSQL 17, and any MySQL or SQL Server installed as a service, stay as they were: the servers the
+      # data steps use are a throwaway cluster built from PostgreSQL's binaries, a MySQL started from a pinned zip and an
+      # Express instance installed and uninstalled by servers.py, and this state is compared again after all are gone.
       - name: Installed server state
         id: installed-server
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
@@ -159,6 +220,10 @@ jobs:
                 $lines += "mysql.$($service.Name).defaults-file=${file}:$hash"
               }
             }
+            # Every SQL Server engine service: native-down removes the Express instance native-up adds.
+            $sqlserver = @(Get-CimInstance -ClassName Win32_Service | Where-Object { $_.PathName -match 'sqlservr' } | Sort-Object Name)
+            if (-not $sqlserver) { $lines += 'sqlserver.services=none' }
+            foreach ($service in $sqlserver) { $lines += "sqlserver.$($service.Name)=$($service.State)/$($service.StartMode)" }
             $lines
           }
           Get-InstalledServerState | Set-Content -Path "${{ runner.temp }}/installed-server.txt"
@@ -201,21 +266,49 @@ jobs:
         timeout-minutes: 10
         run: python tools/data/servers.py native-up --provider mysql --version 8.4 --zip "${{ runner.temp }}/mysql-zip/mysql-8.4.zip" --out "${{ runner.temp }}/data-servers.json"
 
+      # The full offline media tools/data/sqlserver/windows-2022-express.json pins (not the download bootstrapper);
+      # servers.py refuses it unless its SHA-256 matches the pin.
+      - name: Restore the SQL Server Express media
+        id: sqlserver-media
+        if: ${{ !cancelled() && steps.data-server.outcome == 'success' }}
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/sqlserver-media
+          key: sqlserver-media-${{ hashFiles('tools/data/sqlserver/windows-2022-express.json') }}
+
+      - name: Download the SQL Server Express media
+        if: ${{ !cancelled() && steps.data-server.outcome == 'success' && steps.sqlserver-media.outputs.cache-hit != 'true' }}
+        timeout-minutes: 15
+        run: |
+          $pin = Get-Content tools/data/sqlserver/windows-2022-express.json -Raw | ConvertFrom-Json
+          $installer = "${{ runner.temp }}/sqlserver-media/SQLEXPR_x64_ENU.exe"
+          New-Item -ItemType Directory -Force -Path (Split-Path $installer) | Out-Null
+          curl.exe --fail --location --silent --show-error --retry 3 --output $installer $pin.url
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      # The instance SQLEXPRESS on port 1433 with mixed authentication and the runner's account a sysadmin: its entry is
+      # integrated and has no test CA, so the rows needing the CA skip there. native-down uninstalls it.
+      - name: Start SQL Server Express
+        id: data-sqlserver
+        if: ${{ !cancelled() && steps.data-server.outcome == 'success' }}
+        timeout-minutes: 40
+        run: python tools/data/servers.py native-up --provider sqlserver --installer "${{ runner.temp }}/sqlserver-media/SQLEXPR_x64_ENU.exe" --out "${{ runner.temp }}/data-servers.json"
+
       - name: Data tests
-        if: ${{ !cancelled() && steps.data-server.outcome == 'success' && steps.data-mysql.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.data-server.outcome == 'success' && steps.data-mysql.outcome == 'success' && steps.data-sqlserver.outcome == 'success' }}
         env:
           DARKRAISE_DATA_SERVERS: ${{ runner.temp }}/data-servers.json
-          DARKRAISE_DATA_REQUIRE: postgres-17,mysql-8.4
-        run: dotnet tests/Darkraise.Tests/bin/Release/net10.0/Darkraise.Tests.dll --no-ansi --filter-trait "Category=Database" --minimum-expected-tests 672 --timeout 600s --report-trx --results-directory "${{ github.workspace }}/test-results/data"
+          DARKRAISE_DATA_REQUIRE: postgres-17,mysql-8.4,sqlserver-express
+        run: dotnet tests/Darkraise.Tests/bin/Release/net10.0/Darkraise.Tests.dll --no-ansi --filter-trait "Category=Database" --minimum-expected-tests 705 --timeout 600s --report-trx --results-directory "${{ github.workspace }}/test-results/data"
 
       # The same servers file and the same required id as the Data tests step, on purpose.
       - name: Data tests (NativeAOT)
-        if: ${{ !cancelled() && steps.data-server.outcome == 'success' && steps.data-mysql.outcome == 'success' && steps.data-aot.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.data-server.outcome == 'success' && steps.data-mysql.outcome == 'success' && steps.data-sqlserver.outcome == 'success' && steps.data-aot.outcome == 'success' }}
         timeout-minutes: 10
         env:
           DARKRAISE_DATA_SERVERS: ${{ runner.temp }}/data-servers.json
-          DARKRAISE_DATA_REQUIRE: postgres-17,mysql-8.4
-        run: '& "${{ runner.temp }}/data-aot/darkraise-data-tests.exe" --results "${{ github.workspace }}/test-results/data-aot/data-aot.trx" --minimum-expected-tests 672'
+          DARKRAISE_DATA_REQUIRE: postgres-17,mysql-8.4,sqlserver-express
+        run: '& "${{ runner.temp }}/data-aot/darkraise-data-tests.exe" --results "${{ github.workspace }}/test-results/data-aot/data-aot.trx" --minimum-expected-tests 705'
 
       - name: Data runs agree
         if: ${{ !cancelled() && steps.data-server.outcome == 'success' && steps.data-aot.outcome == 'success' }}
@@ -281,10 +374,14 @@ jobs:
               $after += "mysql.$($service.Name).defaults-file=${file}:$hash"
             }
           }
+          # Every SQL Server engine service: native-down removes the Express instance native-up adds.
+          $sqlserver = @(Get-CimInstance -ClassName Win32_Service | Where-Object { $_.PathName -match 'sqlservr' } | Sort-Object Name)
+          if (-not $sqlserver) { $after += 'sqlserver.services=none' }
+          foreach ($service in $sqlserver) { $after += "sqlserver.$($service.Name)=$($service.State)/$($service.StartMode)" }
           if (Compare-Object $before $after) {
             Write-Output 'before:'; $before
             Write-Output 'after:'; $after
-            throw 'the installed PostgreSQL or MySQL server changed'
+            throw 'the installed PostgreSQL, MySQL or SQL Server server changed'
           }
           $after
 
@@ -315,7 +412,7 @@ jobs:
           retention-days: 7
 
   references:
-    if: github.event_name == 'workflow_dispatch' && inputs.references != ''
+    if: github.event_name != 'push' && inputs.references != ''
     runs-on: ubuntu-24.04
     # avif-encode builds libavif, libaom and dav1d from source (avif_build.py) before it generates.
     timeout-minutes: 60
@@ -420,7 +517,7 @@ jobs:
           esac
 
   bench:
-    if: github.event_name == 'workflow_dispatch' && inputs.bench
+    if: github.event_name != 'push' && inputs.bench
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -534,7 +631,7 @@ jobs:
         run: dotnet build-server shutdown || true
 
   fuzz:
-    if: github.event_name == 'workflow_dispatch' && inputs.fuzz != ''
+    if: github.event_name != 'push' && inputs.fuzz != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     # The values reach the shell only through the environment, never as interpolated script text.
@@ -701,7 +798,7 @@ jobs:
 
   # The other legs of the NativeAOT check app; the linux-x64 leg runs in the portable job of the same dispatch.
   aot:
-    if: github.event_name == 'workflow_dispatch' && inputs.aot && inputs.references == '' && !inputs.bench && inputs.fuzz == ''
+    if: github.event_name != 'push' && inputs.aot && inputs.references == '' && !inputs.bench && inputs.fuzz == ''
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     strategy:
@@ -847,7 +944,7 @@ jobs:
         run: dotnet build-server shutdown || true
 
   scenes:
-    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.scenes)
+    if: github.event_name == 'push' || (github.event_name != 'push' && inputs.scenes)
     runs-on: windows-latest
     timeout-minutes: 60
     steps:
@@ -922,7 +1019,7 @@ jobs:
         run: dotnet build-server shutdown || true
 
   captures:
-    if: github.event_name == 'workflow_dispatch' && inputs.captures != ''
+    if: github.event_name != 'push' && inputs.captures != ''
     runs-on: windows-latest
     timeout-minutes: 60
     steps:
@@ -1075,9 +1172,10 @@ jobs:
         run: dotnet build-server shutdown || true
 
   portable:
-    if: github.event_name != 'workflow_dispatch' || (inputs.references == '' && !inputs.bench && inputs.fuzz == '' && !inputs.scenes && (inputs.captures == '' || inputs.windows || inputs.macos || inputs.aot))
+    if: github.event_name == 'push' || (inputs.references == '' && !inputs.bench && inputs.fuzz == '' && !inputs.scenes && (inputs.captures == '' || inputs.windows || inputs.macos || inputs.aot))
     uses: ./.github/workflows/portable-tests.yml
     with:
-      macos: ${{ github.event_name == 'workflow_dispatch' && inputs.macos }}
-      corpus: ${{ github.event_name == 'workflow_dispatch' && inputs.corpus && inputs.references == '' }}
+      macos: ${{ github.event_name != 'push' && inputs.macos }}
+      corpus: ${{ github.event_name != 'push' && inputs.corpus && inputs.references == '' }}
+      only: ${{ github.event_name != 'push' && inputs.sweep && inputs.corpus && 'corpus' || github.event_name != 'push' && inputs.sweep && inputs.aot && 'aot' || '' }}
       database: true

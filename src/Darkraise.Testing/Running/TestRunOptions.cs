@@ -3,6 +3,12 @@ namespace Darkraise.Testing.Running;
 /// <summary>How a run is carried out and what it writes.</summary>
 public sealed class TestRunOptions
 {
+    /// <summary>Allow tests marked explicit.</summary>
+    public bool IncludeExplicit { get; init; }
+
+    /// <summary>Stop scheduling new tests after the first failure.</summary>
+    public bool FailFast { get; init; }
+
     /// <summary>The number of tests that may run at the same time.</summary>
     public int Workers { get; init; } = Environment.ProcessorCount;
 

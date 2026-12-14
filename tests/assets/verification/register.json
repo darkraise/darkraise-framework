@@ -1070,6 +1070,39 @@
       "gate": "commit"
     },
     {
+      "id": "fuzz.data-sqlserver-connstring",
+      "kind": "corpus",
+      "requirementIds": [
+        "R4"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/data-sqlserver-connstring/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
+      "id": "fuzz.data-sqlserver-tokens",
+      "kind": "corpus",
+      "requirementIds": [
+        "R4"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/data-sqlserver-tokens/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
+      "id": "fuzz.data-sqlserver-values",
+      "kind": "corpus",
+      "requirementIds": [
+        "R4"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/data-sqlserver-values/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
       "id": "fuzz.games-ktex-decode",
       "kind": "corpus",
       "requirementIds": [

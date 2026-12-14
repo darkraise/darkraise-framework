@@ -35,6 +35,8 @@ internal sealed class RunSession(
         TestRunOptions observed = new()
         {
             Workers = options.Workers,
+            IncludeExplicit = options.IncludeExplicit,
+            FailFast = options.FailFast,
             DefaultTimeout = options.DefaultTimeout,
             Verbose = options.Verbose,
             JournalPath = options.JournalPath,

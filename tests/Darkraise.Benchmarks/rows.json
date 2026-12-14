@@ -853,8 +853,7 @@
       },
       "bar": 1.2,
       "gated": false,
-      "provider": "sqlserver",
-      "managed": "pending"
+      "provider": "sqlserver"
     },
     {
       "id": "data.sqlserver.driver.list",
@@ -868,8 +867,7 @@
       },
       "bar": 1.2,
       "gated": false,
-      "provider": "sqlserver",
-      "managed": "pending"
+      "provider": "sqlserver"
     },
     {
       "id": "data.sqlserver.driver.insert",
@@ -883,8 +881,7 @@
       },
       "bar": 1.2,
       "gated": false,
-      "provider": "sqlserver",
-      "managed": "pending"
+      "provider": "sqlserver"
     },
     {
       "id": "data.sqlite.orm.coldstart",

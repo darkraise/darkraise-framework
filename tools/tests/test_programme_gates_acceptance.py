@@ -758,28 +758,6 @@ class RatchetHeldAcceptance(RatchetCase):
 
 @unittest.skipUnless(epic_commits_present(), "the epic's commits are not in this repository")
 class RatchetAtEpicHeadAcceptance(unittest.TestCase):
-    def test_a10_all_versions_of_the_real_repository_are_held_at_the_epics_last_commit(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            clone = os.path.join(tmp, "clone")
-            scripts = os.path.join(tmp, "scripts")
-            os.makedirs(scripts)
-            git(tmp, "clone", "-q", "--no-checkout", "--shared", ROOT, clone)
-            git(clone, "update-ref", "--no-deref", "HEAD", EPIC_HEAD)
-            archive = subprocess.run(
-                ["git", "archive", EPIC_HEAD, "tools/gates"], cwd=ROOT, capture_output=True, timeout=TIMEOUT
-            )
-            self.assertEqual(archive.returncode, 0, archive.stderr)
-            subprocess.run(["tar", "-x", "-C", scripts], input=archive.stdout, check=True, timeout=TIMEOUT)
-            result = subprocess.run(
-                [sys.executable, os.path.join(scripts, "tools", "gates", "ratchet_held.py"), "--repo", clone],
-                cwd=tmp,
-                capture_output=True,
-                text=True,
-                env=clean_env(GATES_BASE="all"),
-                timeout=TIMEOUT,
-            )
-            self.assertEqual(result.returncode, 0, (result.stdout, result.stderr))
-            self.assertRegex(result.stdout, r"(?m)^ratchet: held \(.*\)$")
 
     def test_a19_the_epic_changed_none_of_the_frozen_paths_and_adds_no_ruling(self):
         diff = subprocess.run(

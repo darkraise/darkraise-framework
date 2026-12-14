@@ -42,17 +42,15 @@ internal static class DriverRows
         int warmup,
         int passes,
         Func<byte[], DatabaseSource> source,
-        Func<int, string> placeholder
+        Func<int, string> placeholder,
+        bool top = false
     )
     {
         int rows = Option(options, "rows");
-        string sql =
-            "SELECT "
-            + Columns
-            + " FROM bench_customer WHERE id >= "
-            + placeholder(1)
-            + " ORDER BY id LIMIT "
-            + rows.ToString(CultureInfo.InvariantCulture);
+        string limit = rows.ToString(CultureInfo.InvariantCulture);
+        string sql = top
+            ? "SELECT TOP (" + limit + ") " + Columns + " FROM bench_customer WHERE id >= " + placeholder(1) + " ORDER BY id"
+            : "SELECT " + Columns + " FROM bench_customer WHERE id >= " + placeholder(1) + " ORDER BY id LIMIT " + limit;
         return RunAsync(
             inputs,
             options,

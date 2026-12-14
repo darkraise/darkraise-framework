@@ -56,6 +56,23 @@ class LfsIncludeTests(unittest.TestCase):
         result = self.run_script("--register", register)
         self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
 
+    def test_all_takes_generated_assets_and_gate_does_not(self):
+        # A generated corpus can commit LFS files beside what it rebuilds (metadata-raw's references/).
+        register = self.register(
+            [
+                asset("lfs.a", "lfs", "nightly", "a/**"),
+                asset("gen.r", "generated", "nightly", "r/**"),
+                asset("git.one", "git", "nightly", "g/*.png"),
+            ]
+        )
+        result = self.run_script("--register", register, "--all")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, f"{PREFIX}a/**,{PREFIX}r/**\n")
+
+        result = self.run_script("--register", register, "--gate", "nightly")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, f"{PREFIX}a/**\n")
+
     def asset_register(self):
         return self.register(
             [

@@ -23,12 +23,12 @@ winpath() { cygpath -w "$1" 2>/dev/null || printf '%s' "$1"; }
 kill_pid() { pwsh -NoProfile -Command "Stop-Process -Id $1 -Force -ErrorAction SilentlyContinue"; }
 pid_alive() { pwsh -NoProfile -Command "if (Get-Process -Id $1 -ErrorAction SilentlyContinue) { exit 0 } else { exit 1 }"; }
 
-# A linked worktree is a task of a parallel plan wave: sibling checkouts build and test at the same time, so it
-# starts no persistent build server and never shuts the machine's shared ones down.
+# A linked worktree is a task of a parallel plan wave: sibling checkouts build at the same time and share the C#
+# compiler server, but each keeps its own MSBuild nodes, and none shuts the machine's shared servers down.
 GIT_DIR_ABS=$(git -C "$ROOT" rev-parse --path-format=absolute --git-dir 2>/dev/null || true)
 GIT_COMMON_ABS=$(git -C "$ROOT" rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)
 if [ -n "$GIT_DIR_ABS" ] && [ "$GIT_DIR_ABS" != "$GIT_COMMON_ABS" ]; then
-  LINKED_WORKTREE=1; BUILD_FLAGS=(--disable-build-servers)
+  LINKED_WORKTREE=1; BUILD_FLAGS=(-nodeReuse:false)
 else
   LINKED_WORKTREE=""; BUILD_FLAGS=()
 fi
@@ -107,6 +107,8 @@ release_desktop_lock() {
   DESKTOP_LOCK_HELD=""
 }
 
+# Only for the end of a session (tools/session-end.sh): a server shut down per run is started again by the next.
+# In a linked worktree it shuts nothing down: siblings share the compiler server, which ends at its idle timeout.
 build_server_shutdown() {
   [ -n "$LINKED_WORKTREE" ] && return 0
   dotnet build-server shutdown >/dev/null 2>&1 || true

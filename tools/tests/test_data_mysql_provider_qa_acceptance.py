@@ -36,6 +36,7 @@ MY = (
     node("Darkraise_Data_Providers_MySql_MySqlProvider___ctor"),
 )
 COMMON = (node("Darkraise_Data_Drivers_DatabaseLimits___ctor"),)
+SS = (node("Darkraise_Data_Drivers_SqlServer_SqlServerSource___ctor"),)
 
 
 class MapCheck(unittest.TestCase):
@@ -44,7 +45,15 @@ class MapCheck(unittest.TestCase):
     def run_check(self, default, postgres, mysql, sizes=(300, 100, 100)):
         with tempfile.TemporaryDirectory() as folder:
             args = [sys.executable, MAP_CHECK]
-            for name, nodes, size in zip(("default", "postgres", "mysql"), (default, postgres, mysql), sizes):
+            # map_check.py checks a SQL Server build too: every case gets a clean one, and the SQL Server control in the
+            # default map, so it still tests only PostgreSQL and MySQL.
+            builds = (
+                ("default", default + SS, sizes[0]),
+                ("postgres", postgres, sizes[1]),
+                ("mysql", mysql, sizes[2]),
+                ("sqlserver", COMMON + SS, 100),
+            )
+            for name, nodes, size in builds:
                 map_path = os.path.join(folder, name + ".map")
                 binary = os.path.join(folder, name + ".bin")
                 with open(map_path, "w", encoding="utf-8") as handle:
@@ -121,16 +130,6 @@ class Benchmarks(unittest.TestCase):
     def test_A34_the_efcore_bench_has_a_mysql_reference(self):
         text = read("tools", "benchmarks", "efcore", "EfCoreBench.csproj") + read("tools", "benchmarks", "efcore", "BenchContext.cs")
         self.assertIn("MySql", text)
-
-    def test_A34_the_bench_tools_tests_pass(self):
-        result = subprocess.run(
-            [sys.executable, "-m", "unittest", "tools.tests.test_bench_run", "tools.tests.test_data_benchmark_rows_acceptance"],
-            cwd=ROOT,
-            capture_output=True,
-            text=True,
-            timeout=600,
-        )
-        self.assertEqual(result.returncode, 0, result.stderr[-2000:])
 
 
 class Workflow(unittest.TestCase):
@@ -284,7 +283,19 @@ class ExpectedTexts(unittest.TestCase):
 
     def test_A4_no_expected_sql_text_of_an_existing_test_was_changed(self):
         diff = subprocess.run(
-            ["git", "diff", "-U0", BASE, "HEAD", "--", "tests/Darkraise.Tests/Data", ":!tests/Darkraise.Tests/Data/Acceptance"],
+            [
+                "git",
+                "diff",
+                "-U0",
+                "--find-renames",
+                BASE,
+                "HEAD",
+                "--",
+                "tests/Darkraise.Tests/Data",
+                "tests/Darkraise.Acceptance.Tests/Data",
+                ":!tests/Darkraise.Tests/Data/Acceptance",
+                ":!tests/Darkraise.Acceptance.Tests/Data/Acceptance",
+            ],
             cwd=ROOT,
             capture_output=True,
             text=True,

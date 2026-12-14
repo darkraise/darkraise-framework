@@ -8,6 +8,10 @@ namespace Darkraise.Testing.Platform;
 
 internal sealed class AdapterOptions : ICommandLineOptionsProvider
 {
+    public const string ExactId = "id";
+    public const string Exclude = "exclude";
+    public const string IncludeExplicit = "explicit";
+    public const string FailFast = "fail-fast";
     public const string Filter = "filter";
     public const string Trait = "trait";
     public const string NotTrait = "not-trait";
@@ -31,6 +35,10 @@ internal sealed class AdapterOptions : ICommandLineOptionsProvider
 
     public IReadOnlyCollection<CommandLineOption> GetCommandLineOptions() =>
         [
+            new(ExactId, "Run only tests with these exact IDs.", ArgumentArity.OneOrMore, false),
+            new(Exclude, "Exclude tests with IDs containing TEXT.", ArgumentArity.OneOrMore, false),
+            new(IncludeExplicit, "Include explicit tests.", ArgumentArity.Zero, false),
+            new(FailFast, "Stop scheduling after the first failure.", ArgumentArity.Zero, false),
             new(Filter, "Run only the tests whose id contains TEXT (repeatable: any matches).", ArgumentArity.OneOrMore, false),
             new(Trait, "Run only the tests carrying NAME=VALUE (repeatable: any matches).", ArgumentArity.OneOrMore, false),
             new(NotTrait, "Leave out the tests carrying NAME=VALUE (repeatable).", ArgumentArity.OneOrMore, false),
@@ -63,8 +71,21 @@ internal sealed class AdapterOptions : ICommandLineOptionsProvider
         return ValidationResult.ValidTask;
     }
 
-    public Task<ValidationResult> ValidateCommandLineOptionsAsync(ICommandLineOptions commandLineOptions) =>
-        ValidationResult.ValidTask;
+    public Task<ValidationResult> ValidateCommandLineOptionsAsync(ICommandLineOptions commandLineOptions)
+    {
+        ArgumentNullException.ThrowIfNull(commandLineOptions);
+        string? Value(string option) =>
+            commandLineOptions.TryGetOptionArgumentList(option, out string[]? args) && args.Length > 0 ? args[^1] : null;
+
+        // The controller writes TRX after the child has closed its journal. Reject
+        // conflicts here, before either process can replace the other's output.
+        string? trx = null;
+        if (commandLineOptions.IsOptionSet("report-trx") && Value("report-trx-filename") is { } file)
+            trx = Path.Combine(AppContext.BaseDirectory, Value("results-directory") ?? "TestResults", file);
+        return ReportPaths.Overlap(Value(Journal), trx, Value(JUnit))
+            ? ValidationResult.InvalidTask(ReportPaths.Conflict)
+            : ValidationResult.ValidTask;
+    }
 
     public static bool TryTrait(string text, out KeyValuePair<string, string> trait)
     {
