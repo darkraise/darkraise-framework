@@ -7,8 +7,9 @@ namespace Darkraise.Models.Fbx;
 /// first is the base; an override layer moves towards its value by its weight, an additive one adds it, or for scale
 /// multiplies by it; muted layers are skipped, and when any layer is solo only solo layers count). Each animated node is
 /// sampled through its full FBX transform at its keys' times, and every 1/30 s between them where a curve is cubic, and
-/// each sample is decomposed into translation, rotation and scale, which linear channels join. A clip starts at 0
-/// seconds at its stack's start.
+/// each sample is decomposed into translation, rotation and scale, which linear channels join. Curves of a blend shape
+/// channel's <c>DeformPercent</c> are sampled the same way into one weights channel for each node whose mesh has the
+/// blend shapes. A clip starts at 0 seconds at its stack's start.
 /// </summary>
 internal sealed class FbxAnimations(
     FbxDocument document,
@@ -28,7 +29,11 @@ internal sealed class FbxAnimations(
 
     /// <summary>The clips, and the nodes they move.</summary>
     /// <param name="nodeOf">The node index of each model object.</param>
-    public (List<ModelAnimation> Clips, HashSet<int> Animated) Build(Dictionary<long, int> nodeOf)
+    /// <param name="morphNodes">The nodes whose mesh has blend shapes, with them.</param>
+    public (List<ModelAnimation> Clips, HashSet<int> Animated) Build(
+        Dictionary<long, int> nodeOf,
+        IReadOnlyList<(int Node, FbxMorphs Morphs)> morphNodes
+    )
     {
         var clips = new List<ModelAnimation>();
         var animated = new HashSet<int>();
@@ -36,7 +41,7 @@ internal sealed class FbxAnimations(
         {
             cancellationToken.ThrowIfCancellationRequested();
             List<Layer> layers = ReadLayers(stack, nodeOf);
-            if (layers.Count == 0 || layers.All(layer => layer.Tracks.Count == 0))
+            if (layers.Count == 0 || layers.All(layer => layer.Tracks.Count == 0 && layer.Shapes.Count == 0))
                 continue;
             if (layers.Any(layer => layer.Solo))
                 layers = [.. layers.Where(layer => layer.Solo)];
@@ -44,7 +49,12 @@ internal sealed class FbxAnimations(
 
             double first = double.MaxValue;
             double last = double.MinValue;
-            foreach (FbxCurve curve in layers.SelectMany(layer => layer.Tracks.Values).SelectMany(track => track.Curves))
+            foreach (
+                FbxCurve curve in layers
+                    .SelectMany(layer => layer.Tracks.Values)
+                    .SelectMany(track => track.Curves)
+                    .Concat(layers.SelectMany(layer => layer.Shapes.Values))
+            )
             {
                 first = Math.Min(first, curve.Times[0]);
                 last = Math.Max(last, curve.Times[^1]);
@@ -64,6 +74,12 @@ internal sealed class FbxAnimations(
                     continue;
                 animated.Add(node);
                 channels.AddRange(Sample(document.Objects[model], node, layers, start, last));
+            }
+
+            foreach ((int node, FbxMorphs morphs) in morphNodes)
+            {
+                if (SampleWeights(node, morphs, layers, start, last) is { } weights)
+                    channels.Add(weights);
             }
 
             if (channels.Count > 0)
@@ -100,6 +116,13 @@ internal sealed class FbxAnimations(
             {
                 foreach ((FbxObject target, string? property) in document.ParentsOf(curveNode.Id))
                 {
+                    if (target is { Type: "Deformer", Subclass: "BlendShapeChannel" })
+                    {
+                        if (property == "DeformPercent" && ShapeCurve(curveNode) is { } curve)
+                            read.Shapes[target.Id] = curve;
+                        continue;
+                    }
+
                     if (target.Type != "Model" || !nodeOf.ContainsKey(target.Id))
                         continue;
                     int path = Array.IndexOf(Properties, property);
@@ -122,6 +145,53 @@ internal sealed class FbxAnimations(
         }
 
         return layers;
+    }
+
+    private FbxCurve? ShapeCurve(FbxObject curveNode) =>
+        document
+            .ChildrenOf(curveNode.Id)
+            .Where(link => link.Child.Type == "AnimationCurve")
+            .Select(link => FbxCurve.Read(link.Child.Node))
+            .FirstOrDefault(curve => curve is not null);
+
+    // One weights channel for a node: every target's percent at the times any of their curves has a key, over 100.
+    private AnimationChannel? SampleWeights(int node, FbxMorphs morphs, List<Layer> layers, double start, double end)
+    {
+        List<FbxCurve> curves =
+        [
+            .. layers.SelectMany(layer => morphs.Channels.Select(layer.Shapes.GetValueOrDefault).OfType<FbxCurve>()),
+        ];
+        if (curves.Count == 0)
+            return null;
+        List<double> times = SampleTimes(curves, start, end);
+        int targets = morphs.Channels.Count;
+        budget.BufferBytes(times.Count * (4L + (4L * targets)));
+        var timeline = new float[times.Count];
+        var values = new float[times.Count * targets];
+        for (int i = 0; i < times.Count; i++)
+        {
+            if ((i & 0xFF) == 0)
+                cancellationToken.ThrowIfCancellationRequested();
+            timeline[i] = (float)(times[i] - start);
+            for (int t = 0; t < targets; t++)
+            {
+                float percent = morphs.Weights[t] * 100;
+                foreach (Layer layer in layers)
+                {
+                    if (!layer.Shapes.TryGetValue(morphs.Channels[t], out FbxCurve? curve))
+                        continue;
+                    float layered = curve.Evaluate(times[i]);
+                    percent =
+                        layer.Mode == BlendMode.Additive
+                            ? percent + (layered * layer.Weight)
+                            : float.Lerp(percent, layered, layer.Weight);
+                }
+
+                values[(i * targets) + t] = percent / 100;
+            }
+        }
+
+        return Channel(node, AnimationPath.Weights, timeline, values);
     }
 
     private Track ReadTrack(FbxObject curveNode)
@@ -150,7 +220,14 @@ internal sealed class FbxAnimations(
 
     private IEnumerable<AnimationChannel> Sample(FbxObject model, int node, List<Layer> layers, double start, double end)
     {
-        List<double> times = SampleTimes(model.Id, layers, start, end);
+        List<double> times = SampleTimes(
+            layers
+                .SelectMany(layer => layer.Tracks)
+                .Where(track => track.Key.Model == model.Id)
+                .SelectMany(track => track.Value.Curves),
+            start,
+            end
+        );
         budget.BufferBytes(times.Count * 44L);
         var timeline = new float[times.Count];
         var translations = new float[times.Count * 3];
@@ -203,33 +280,25 @@ internal sealed class FbxAnimations(
             Values = values,
         };
 
-    // Every key of the node's curves, the instant a held key's step happens (before the next key, or just after its own
+    // Every key of the curves, the instant a held key's step happens (before the next key, or just after its own
     // when it holds the next value), and a 1/30 s grid where a curve is cubic.
-    private List<double> SampleTimes(long model, List<Layer> layers, double start, double end)
+    private List<double> SampleTimes(IEnumerable<FbxCurve> curves, double start, double end)
     {
         var times = new SortedSet<double> { start, end };
         bool cubic = false;
-        foreach (Layer layer in layers)
+        foreach (FbxCurve curve in curves)
         {
-            foreach (((long owner, int _), Track track) in layer.Tracks)
+            budget.BufferBytes(curve.Times.Count * 16L);
+            for (int key = 0; key < curve.Times.Count; key++)
             {
-                if (owner != model)
-                    continue;
-                foreach (FbxCurve curve in track.Curves)
-                {
-                    budget.BufferBytes(curve.Times.Count * 16L);
-                    for (int key = 0; key < curve.Times.Count; key++)
-                    {
-                        times.Add(curve.Times[key]);
-                        if (key + 1 < curve.Times.Count && curve.HoldsNext(key))
-                            times.Add(Math.Min(curve.Times[key + 1], curve.Times[key] + StepGap));
-                        else if (key + 1 < curve.Times.Count && curve.IsHeld(key))
-                            times.Add(Math.Max(curve.Times[key], curve.Times[key + 1] - StepGap));
-                    }
-
-                    cubic |= curve.HasCubic;
-                }
+                times.Add(curve.Times[key]);
+                if (key + 1 < curve.Times.Count && curve.HoldsNext(key))
+                    times.Add(Math.Min(curve.Times[key + 1], curve.Times[key] + StepGap));
+                else if (key + 1 < curve.Times.Count && curve.IsHeld(key))
+                    times.Add(Math.Max(curve.Times[key], curve.Times[key + 1] - StepGap));
             }
+
+            cubic |= curve.HasCubic;
         }
 
         if (cubic)
@@ -272,6 +341,9 @@ internal sealed class FbxAnimations(
     private sealed record Layer(float Weight, bool Mute, bool Solo, BlendMode Mode, bool AdditiveScale)
     {
         public Dictionary<(long Model, int Path), Track> Tracks { get; } = [];
+
+        /// <summary>The curve of each blend shape channel's <c>DeformPercent</c>, by the channel's id.</summary>
+        public Dictionary<long, FbxCurve> Shapes { get; } = [];
     }
 
     private sealed record Track(FbxCurve?[] Axes, Vector3 Defaults)
