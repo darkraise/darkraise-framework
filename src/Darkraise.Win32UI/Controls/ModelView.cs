@@ -189,6 +189,39 @@ public partial class ModelView : Control, IFrameTickable
         }
     }
 
+    /// <summary>
+    /// Shows an edited version of the model in the shown one's place: the camera stays where it is, and the clip, the
+    /// time, playing or paused, the loop and the speed are kept when the new model still has that clip. For an editor
+    /// that swaps the model after each change; <see cref="Model"/> starts over.
+    /// </summary>
+    /// <param name="model">The model to show.</param>
+    public void ReplaceModel(Model model)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        if (_model is null || _prepared is null)
+        {
+            Model = model;
+            return;
+        }
+
+        (int clip, float time, bool playing, bool loop, float speed) = (_clip, _time, _playing, _loop, _speed);
+        _model = model;
+        StartPlayback(model);
+        if (clip < model.Animations.Count)
+        {
+            _clip = clip;
+            _time = Math.Min(time, Duration);
+            _loop = loop;
+            _speed = speed;
+            _playing = playing && CanPlay;
+            if (_playing)
+                RegisterTick();
+            PlaybackChanged?.Invoke(this, EventArgs.Empty);
+        }
+
+        Prepare();
+    }
+
     /// <summary>The model's animation clips.</summary>
     public IReadOnlyList<ModelAnimation> Clips => _model?.Animations ?? [];
 
