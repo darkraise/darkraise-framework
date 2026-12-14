@@ -47,15 +47,23 @@ internal static class JournalReader
             switch (lines[i])
             {
                 case ["start", string id]:
-                    started[IndexOf(id, i)] = true;
+                    int start = IndexOf(id, i);
+                    if (started[start] || ended[start] is not null)
+                        throw new InvalidDataException($"line {i + 1} starts a case already started or ended");
+                    started[start] = true;
                     break;
                 case ["end", string id, string outcome, string ticks, string message, string output]:
                     int index = IndexOf(id, i);
+                    if (ended[index] is not null)
+                        throw new InvalidDataException($"line {i + 1} ends a case twice");
+                    TestOutcome state = ParseOutcome(outcome, i);
+                    if (!started[index] && state is TestOutcome.Passed or TestOutcome.Failed)
+                        throw new InvalidDataException($"line {i + 1} reports a result for a case that never started");
                     if (!long.TryParse(ticks, NumberStyles.None, CultureInfo.InvariantCulture, out long duration))
                         throw new InvalidDataException($"line {i + 1} has no duration");
                     ended[index] = new TestResult(
                         cases[index],
-                        ParseOutcome(outcome, i),
+                        state,
                         TimeSpan.FromTicks(duration),
                         message.Length == 0 ? null : message,
                         output

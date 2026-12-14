@@ -32,6 +32,13 @@ public sealed class TestRegistryGenerator : IIncrementalGenerator
             .Collect()
             .Select(static (models, _) => ModelBuilder.MergeDefinitions(models));
 
+        classes = classes
+            .Combine(definitions)
+            .Select(
+                static (input, _) =>
+                    new EquatableArray<TestClassModel>([.. input.Left.Select(c => ModelBuilder.BindFixtures(c, input.Right))])
+            );
+
         IncrementalValueProvider<bool> needsMain = context.CompilationProvider.Select(
             static (compilation, cancellationToken) =>
                 compilation.Options.OutputKind is OutputKind.ConsoleApplication or OutputKind.WindowsApplication

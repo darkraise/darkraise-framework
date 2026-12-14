@@ -24,6 +24,16 @@ public static class TestRunner
         TextWriter error,
         TimeProvider timeProvider,
         CancellationToken cancellationToken
+    ) => RunCore(cases, options, output, error, timeProvider, validateIds: true, cancellationToken);
+
+    internal static Task<TestRunSummary> RunCore(
+        IReadOnlyList<TestCase> cases,
+        TestRunOptions options,
+        TextWriter output,
+        TextWriter error,
+        TimeProvider timeProvider,
+        bool validateIds,
+        CancellationToken cancellationToken
     )
     {
         ArgumentNullException.ThrowIfNull(cases);
@@ -32,24 +42,36 @@ public static class TestRunner
         ArgumentNullException.ThrowIfNull(error);
         ArgumentNullException.ThrowIfNull(timeProvider);
         ArgumentOutOfRangeException.ThrowIfLessThan(options.Workers, 1, nameof(options));
-        HashSet<string> ids = new(StringComparer.Ordinal);
+        if (ReportPaths.Overlap(options.JournalPath, options.ResultsPath, options.JUnitPath))
+            throw new ArgumentException(ReportPaths.Conflict, nameof(options));
+        FixturePool? fixtures = null;
+        HashSet<string>? ids = validateIds ? new(cases.Count, StringComparer.Ordinal) : null;
         foreach (TestCase testCase in cases)
         {
             ArgumentNullException.ThrowIfNull(testCase, nameof(cases));
-            if (!ids.Add(testCase.Id))
+            if (testCase.Fixtures is { } shared && testCase.Skip is null && (!testCase.Explicit || options.IncludeExplicit))
+                (fixtures ??= new()).Include(shared);
+            if (ids is not null && !ids.Add(testCase.Id))
                 throw new ArgumentException("duplicate test id: " + testCase.Id);
         }
         return new Run(
             cases,
             options,
             new RunWriter(output, error, options.Verbose, options.ProgramName),
-            timeProvider
+            timeProvider,
+            fixtures
         ).ExecuteAsync(cancellationToken);
     }
 
     // One lock guards every case's state, the results and the early end, and covers each start and end event, so no
     // case starts or ends once the run has been concluded. Bodies run, and tokens are cancelled, outside it.
-    private sealed class Run(IReadOnlyList<TestCase> cases, TestRunOptions options, RunWriter writer, TimeProvider timeProvider)
+    private sealed class Run(
+        IReadOnlyList<TestCase> cases,
+        TestRunOptions options,
+        RunWriter writer,
+        TimeProvider timeProvider,
+        FixturePool? fixtures
+    )
     {
         private readonly object gate = new();
         private readonly Scheduler scheduler = new(cases);
@@ -62,6 +84,8 @@ public static class TestRunner
         private string? endReason;
         private ITimer? endTimer;
         private bool concluded;
+        private bool failFast;
+        private List<FixtureRegistration[]>? unstarted;
 
         public async Task<TestRunSummary> ExecuteAsync(CancellationToken cancellationToken)
         {
@@ -98,10 +122,31 @@ public static class TestRunner
                     await finished.Task.ConfigureAwait(false);
                 }
                 failure?.Throw();
+                lock (gate)
+                {
+                    if (failFast)
+                        Conclude();
+                }
+                if (unstarted is { } pending)
+                {
+                    try
+                    {
+                        // A synchronous Dispose can block too. Keep the grace limit outside user code.
+                        await Task.Run(() => fixtures!.ReleaseRemainingAsync(pending), CancellationToken.None)
+                            .WaitAsync(options.GracePeriod, timeProvider, CancellationToken.None)
+                            .ConfigureAwait(false);
+                    }
+                    catch (Exception error)
+                    {
+                        endReason = (endReason is null ? "" : endReason + ". ") + "Fixture cleanup failed: " + error.Message;
+                        writer.Banner(endReason);
+                    }
+                }
 
                 lock (gate)
                 {
-                    snapshot = [.. results.Select(result => result!)];
+                    // Each slot has a terminal result. Late returns observe concluded under this lock.
+                    snapshot = results!;
                     reason = endReason;
                     endTimer?.Dispose();
                 }
@@ -117,10 +162,28 @@ public static class TestRunner
             if (options.JUnitPath is { } junitPath)
                 WriteReport(junitPath, () => JUnitWriter.Write(junitPath, options.ProgramName, startedAt, endedAt, snapshot));
 
-            int passed = snapshot.Count(result => result.Outcome == TestOutcome.Passed);
-            int failed = snapshot.Count(result => result.Outcome == TestOutcome.Failed);
-            int skipped = snapshot.Count(result => result.Outcome == TestOutcome.Skipped);
-            int notRun = snapshot.Count(result => result.Outcome == TestOutcome.NotRun);
+            int passed = 0,
+                failed = 0,
+                skipped = 0,
+                notRun = 0;
+            foreach (var result in snapshot)
+            {
+                switch (result.Outcome)
+                {
+                    case TestOutcome.Passed:
+                        passed++;
+                        break;
+                    case TestOutcome.Failed:
+                        failed++;
+                        break;
+                    case TestOutcome.Skipped:
+                        skipped++;
+                        break;
+                    case TestOutcome.NotRun:
+                        notRun++;
+                        break;
+                }
+            }
             writer.Result(passed, failed, skipped, notRun);
             return new TestRunSummary(passed, failed, skipped, notRun, snapshot, reason is not null, writer.WriteFailed)
             {
@@ -145,13 +208,16 @@ public static class TestRunner
         {
             // A thread's flow is never suppressed when it starts, so the capture is never null.
             ExecutionContext baseline = ExecutionContext.Capture()!;
+            // A timer receives the individual case as state. Never reuse a case or a cancellation token.
+            TimerCallback timeout = state => Guarded(() => OnLimit((CaseRun)state!));
+            ContextCallback invoke = state => Invoke((CaseRun)state!, timeout);
             try
             {
                 while (scheduler.TryTake(out int index))
                 {
                     try
                     {
-                        Execute(index, baseline);
+                        Execute(index, baseline, invoke);
                     }
                     finally
                     {
@@ -170,16 +236,16 @@ public static class TestRunner
             }
         }
 
-        private void Execute(int index, ExecutionContext baseline)
+        private void Execute(int index, ExecutionContext baseline, ContextCallback invoke)
         {
             TestCase testCase = cases[index];
             CaseRun run;
             lock (gate)
             {
                 // A case handed out as the run ends never starts; the conclusion records it as not run.
-                if (endReason is not null || concluded)
+                if (endReason is not null || concluded || failFast)
                     return;
-                if (testCase.Skip is { } reason)
+                if ((testCase.Skip ?? (testCase.Explicit && !options.IncludeExplicit ? "explicit test" : null)) is { } reason)
                 {
                     Record(index, new TestResult(testCase, TestOutcome.Skipped, TimeSpan.Zero, reason, ""));
                     return;
@@ -191,22 +257,26 @@ public static class TestRunner
             }
             // Each case runs on a fresh copy of the worker's starting context, so a culture or an ambient value a
             // body sets never reaches the next case.
-            ExecutionContext.Run(baseline.CreateCopy(), _ => Invoke(run), null);
+            ExecutionContext.Run(baseline.CreateCopy(), invoke, run);
         }
 
-        private void Invoke(CaseRun run)
+        private void Invoke(CaseRun run, TimerCallback timeout)
         {
             TestContext context = new(run.Output, run.Cancellation.Token);
             TestContext.Enter(context);
             ITimer? limitTimer =
-                run.Limit > TimeSpan.Zero
-                    ? timeProvider.CreateTimer(_ => Guarded(() => OnLimit(run)), null, run.Limit, Timeout.InfiniteTimeSpan)
-                    : null;
+                run.Limit > TimeSpan.Zero ? timeProvider.CreateTimer(timeout, run, run.Limit, Timeout.InfiniteTimeSpan) : null;
             Exception? thrown = null;
             long before = timeProvider.GetTimestamp();
             try
             {
-                run.Case.Body(context).AsTask().GetAwaiter().GetResult();
+                ValueTask invocation = run.Case.Fixtures is null
+                    ? run.Case.Body(context)
+                    : fixtures!.InvokeAsync(run.Case, context);
+                if (invocation.IsCompleted)
+                    invocation.GetAwaiter().GetResult();
+                else
+                    invocation.AsTask().GetAwaiter().GetResult();
             }
             catch (Exception exception)
             {
@@ -232,7 +302,8 @@ public static class TestRunner
         {
             TestCase testCase = run.Case;
             string output = run.Output.Text;
-            if (run.TimedOut)
+            // A busy thread pool can delay the timer until after the worker disposed it.
+            if (run.TimedOut || (run.Limit > TimeSpan.Zero && duration >= run.Limit))
                 return new(testCase, TestOutcome.Failed, duration, TimeoutMessage(run.Limit), output) { TimedOut = true };
             return thrown switch
             {
@@ -311,6 +382,11 @@ public static class TestRunner
         // Called under the lock.
         private void Record(int index, TestResult result)
         {
+            if (options.FailFast && result.Outcome == TestOutcome.Failed)
+            {
+                failFast = true;
+                scheduler.Stop();
+            }
             results[index] = result;
             recorded++;
             inProgress.Remove(index);
@@ -333,6 +409,13 @@ public static class TestRunner
                 if (results[index] is not null)
                     continue;
                 TestCase testCase = cases[index];
+                if (
+                    !inProgress.ContainsKey(index)
+                    && testCase.Fixtures is { } shared
+                    && testCase.Skip is null
+                    && (!testCase.Explicit || options.IncludeExplicit)
+                )
+                    (unstarted ??= []).Add(shared);
                 TestResult result = inProgress.TryGetValue(index, out CaseRun? run)
                     ? new(
                         testCase,
@@ -344,7 +427,7 @@ public static class TestRunner
                     {
                         TimedOut = run.TimedOut,
                     }
-                    : new(testCase, TestOutcome.NotRun, TimeSpan.Zero, endReason, "");
+                    : new(testCase, TestOutcome.NotRun, TimeSpan.Zero, endReason ?? "stopped after first failure", "");
                 results[index] = result;
                 recorded++;
                 writer.End(result);
@@ -431,22 +514,26 @@ public static class TestRunner
 
     private sealed class CaseOutput : ITestOutputHelper
     {
-        private readonly Lock gate = new();
-        private readonly StringBuilder text = new();
+        private StringBuilder? text;
 
         public string Text
         {
             get
             {
-                lock (gate)
-                    return text.ToString();
+                var buffer = Volatile.Read(ref text);
+                if (buffer is null)
+                    return "";
+                lock (buffer)
+                    return buffer.ToString();
             }
         }
 
         public void WriteLine(string message)
         {
-            lock (gate)
-                text.Append(message).Append('\n');
+            // The buffer is private and never replaced. Silent tests allocate no lock or buffer.
+            var buffer = LazyInitializer.EnsureInitialized(ref text, static () => new StringBuilder());
+            lock (buffer)
+                buffer.Append(message).Append('\n');
         }
     }
 }

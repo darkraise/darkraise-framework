@@ -22,7 +22,8 @@ public static class TestShard
     {
         ArgumentNullException.ThrowIfNull(testCase);
         ArgumentOutOfRangeException.ThrowIfLessThan(count, 1);
-        string key = testCase.Resources.Count > 0 ? testCase.Resources[0] : testCase.Group ?? testCase.Id;
+        string key =
+            !testCase.MethodResourcesOnly && testCase.Resources.Count > 0 ? testCase.Resources[0] : testCase.Group ?? testCase.Id;
         uint hash = OffsetBasis;
         foreach (byte value in Encoding.UTF8.GetBytes(key))
             hash = unchecked((hash ^ value) * Prime);

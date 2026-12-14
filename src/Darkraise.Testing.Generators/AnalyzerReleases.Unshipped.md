@@ -19,3 +19,6 @@ DRTEST011 | Darkraise.Testing | Error | Unsupported test return type
 DRTEST012 | Darkraise.Testing | Error | Fact with parameters
 DRTEST013 | Darkraise.Testing | Error | Test method in a struct
 DRTEST014 | Darkraise.Testing | Error | Platform entry point present
+DRTEST015 | Darkraise.Testing | Error | Discarded asynchronous assertion
+DRTEST016 | Darkraise.Testing | Error | Asynchronous callback passed to a synchronous check
+DRTEST017 | Darkraise.Testing | Error | Invalid test execution policy

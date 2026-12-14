@@ -1063,7 +1063,11 @@ public sealed class TestingFrameworkProcessAcceptanceTests : IDisposable
         );
         Assert.Equal(4, code);
 
-        ProcessStartInfo start = new("python3") { RedirectStandardOutput = true, UseShellExecute = false };
+        ProcessStartInfo start = new(OperatingSystem.IsWindows() ? "python" : "python3")
+        {
+            RedirectStandardOutput = true,
+            UseShellExecute = false,
+        };
         start.ArgumentList.Add(Path.Combine(QaFramework.Root(), "tools/ci-summary.py"));
         start.ArgumentList.Add("--suite");
         start.ArgumentList.Add("qa=" + suite);
@@ -1588,7 +1592,7 @@ public sealed class TestingFrameworkAssertionAcceptanceTests
             );
     }
 
-    [Fact(Skip = "deferred: register row 10 of docs/dforge/registers/2026-11-30-testing-framework.md")]
+    [Fact]
     public void A13_a_set_through_Equal_T_T_passes_in_any_order_as_in_xunit()
     {
         List<string> disagreements = [];

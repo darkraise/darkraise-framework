@@ -64,7 +64,7 @@ public static class TestHost
         if (options.ReportFrom is { } journalPath)
             return ReportFrom(journalPath, options, error, timeProvider);
 
-        HashSet<string> ids = new(StringComparer.Ordinal);
+        HashSet<string> ids = new(cases.Count, StringComparer.Ordinal);
         foreach (TestCase testCase in cases)
         {
             if (!ids.Add(testCase.Id))
@@ -74,13 +74,16 @@ public static class TestHost
             }
         }
 
-        List<TestCase> selected =
-        [
-            .. cases.Where(testCase =>
-                IsSelected(testCase, options)
-                && (options.Shard is not { } shard || TestShard.Of(testCase, shard.Count) == shard.Index)
-            ),
-        ];
+        IReadOnlyList<TestCase> selected =
+            options.Selection.Count == 0
+                ? cases
+                :
+                [
+                    .. cases.Where(testCase =>
+                        IsSelected(testCase, options)
+                        && (options.Shard is not { } shard || TestShard.Of(testCase, shard.Count) == shard.Index)
+                    ),
+                ];
         if (selected.Count == 0)
         {
             string given = options.Selection.Count == 0 ? "" : " (" + string.Join(' ', options.Selection) + ")";
@@ -89,7 +92,25 @@ public static class TestHost
         }
         if (options.List)
         {
-            Write(output, string.Concat(selected.Select(testCase => testCase.Id + "\n")));
+            int length = 0;
+            foreach (var testCase in selected)
+                length = checked(length + testCase.Id.Length + 1);
+            Write(
+                output,
+                string.Create(
+                    length,
+                    selected,
+                    static (text, list) =>
+                    {
+                        foreach (var testCase in list)
+                        {
+                            testCase.Id.AsSpan().CopyTo(text);
+                            text[testCase.Id.Length] = '\n';
+                            text = text[(testCase.Id.Length + 1)..];
+                        }
+                    }
+                )
+            );
             return 0;
         }
 
@@ -99,12 +120,14 @@ public static class TestHost
             Workers = options.Workers ?? defaults.Workers,
             DefaultTimeout = options.TimeoutSeconds is { } seconds ? TimeSpan.FromSeconds(seconds) : defaults.DefaultTimeout,
             Verbose = options.Verbose,
+            IncludeExplicit = options.IncludeExplicit,
+            FailFast = options.FailFast,
             JournalPath = options.JournalPath,
             ResultsPath = options.ResultsPath,
             JUnitPath = options.JUnitPath,
         };
         TestRunSummary summary = await TestRunner
-            .RunAsync(selected, runOptions, output, error, timeProvider, cancellationToken)
+            .RunCore(selected, runOptions, output, error, timeProvider, validateIds: false, cancellationToken)
             .ConfigureAwait(false);
 
         bool tooFew = options.MinimumExpectedTests is { } minimum && selected.Count < minimum;
@@ -151,7 +174,7 @@ public static class TestHost
                 () => JUnitWriter.Write(junitPath, CommandLine.ProgramName, now, now, journal.Results)
             );
 
-        if (!journal.Complete || journal.Results.Any(result => result.Outcome == TestOutcome.Failed))
+        if (!journal.Complete || journal.Results.Any(result => result.Outcome is TestOutcome.Failed or TestOutcome.NotRun))
             return 1;
         return writeFailed ? 5 : 0;
     }
@@ -171,7 +194,14 @@ public static class TestHost
     }
 
     private static bool IsSelected(TestCase testCase, CommandLineOptions options) =>
-        (options.Filters.Count == 0 || options.Filters.Exists(filter => testCase.Id.Contains(filter, StringComparison.Ordinal)))
+        (options.Ids.Count == 0 || options.Ids.Contains(testCase.Id))
+        && (
+            options.Exclusions.Count == 0
+            || !options.Exclusions.Exists(value => testCase.Id.Contains(value, StringComparison.Ordinal))
+        )
+        && (
+            options.Filters.Count == 0 || options.Filters.Exists(filter => testCase.Id.Contains(filter, StringComparison.Ordinal))
+        )
         && (options.Traits.Count == 0 || options.Traits.Exists(trait => Carries(testCase, trait)))
         && !options.NotTraits.Exists(trait => Carries(testCase, trait));
 
