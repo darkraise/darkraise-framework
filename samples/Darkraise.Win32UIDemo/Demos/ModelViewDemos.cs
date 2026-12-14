@@ -320,6 +320,7 @@ internal static class ModelViewDemos
         private static readonly float[] Speeds = [0.25f, 0.5f, 1f, 2f];
         private readonly Model _tentacle = AnimatedModels.Tentacle();
         private readonly Model _worstAnimated = AnimatedModels.WorstCase();
+        private readonly Model _morphing = AnimatedModels.Morphing();
         private readonly ModelView _playback;
         private readonly SegmentedControl _animatedModel = new();
 
@@ -481,6 +482,7 @@ internal static class ModelViewDemos
             "skeleton",
             "direct3d-skeleton",
             "animated-worst-case",
+            "editing",
         ];
 
         private static Button TipButton(IconKind icon, string tip, Action action)
@@ -528,7 +530,34 @@ internal static class ModelViewDemos
             bool worst = state == "animated-worst-case";
             _playback.Model = null;
             _animatedModel.SelectedIndex = worst ? 1 : 0;
-            _playback.Model = worst ? _worstAnimated : _tentacle;
+            bool editing = state == "editing";
+            _playback.Model = worst ? _worstAnimated
+                : editing ? _morphing
+                : _tentacle;
+            _playback.MorphWeights = editing ? new Dictionary<string, float> { ["Bulge"] = 1f } : null;
+            _playback.NodeOverrides = editing
+                ? new Dictionary<int, NodeTransform>
+                {
+                    // The sixth joint leans: everything above it follows.
+                    [5] = new NodeTransform(
+                        new Vector3(0, 0.5f, 0),
+                        Quaternion.CreateFromAxisAngle(Vector3.UnitZ, -0.6f),
+                        Vector3.One
+                    ),
+                }
+                : null;
+            _playback.Markers = editing
+                ? [new ModelMarker(new Vector3(0, 4, 0), "Rest tip", null), new ModelMarker(new Vector3(0.65f, 2, 0), "Bulge", new Color(255, 200, 60))]
+                : [];
+            _playback.Tool = editing ? ModelViewTool.Move : ModelViewTool.Orbit;
+            _playback.SelectedNode = editing ? 5 : -1;
+            if (editing)
+            {
+                _playback.ClipIndex = -1;
+                _skeleton.IsChecked = true;
+                return;
+            }
+
             (int clip, float time) = state switch
             {
                 "direct3d-skeleton" => (1, 1.5f),
@@ -543,7 +572,7 @@ internal static class ModelViewDemos
 
         public async Task EnterAsync(string state)
         {
-            bool playback = state is "animated" or "skeleton" or "direct3d-skeleton" or "animated-worst-case";
+            bool playback = state is "animated" or "skeleton" or "direct3d-skeleton" or "animated-worst-case" or "editing";
             ModelView watched = playback ? _playback : _view;
             // Settled when a full frame is shown, or when the view shows a message instead. Empty counts only for the
             // empty state: the playback view passes through it while EnterPlayback swaps its model, and settling there

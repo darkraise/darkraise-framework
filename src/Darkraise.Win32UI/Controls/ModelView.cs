@@ -26,8 +26,10 @@ public enum ModelViewState
 }
 
 /// <summary>
-/// Shows one model through a turntable camera: a left drag orbits, a middle drag or a left drag with Shift pans, the
-/// wheel zooms, a double click frames the model. It prepares the model and draws its frames off the UI thread, showing
+/// Shows one model through a turntable camera: a left or right drag orbits, a middle drag or a drag with Shift pans,
+/// the wheel zooms, a double click frames the model. With a <see cref="Tool"/> other than
+/// <see cref="ModelViewTool.Orbit"/> the left button belongs to the tool and the camera keeps the right and middle
+/// buttons and the wheel. It prepares the model and draws its frames off the UI thread, showing
 /// the last finished frame meanwhile; while the camera moves a large model is drawn at a lower resolution, and the
 /// view is drawn again at full resolution with supersampling once the camera stops.
 /// </summary>
@@ -42,7 +44,7 @@ public enum ModelViewState
 /// before it is drawn; the skeleton overlay follows the pose of the frame shown.
 /// </para>
 /// </remarks>
-public class ModelView : Control, IFrameTickable
+public partial class ModelView : Control, IFrameTickable
 {
     /// <summary>The steps of a second <see cref="StepFrame"/> moves by.</summary>
     public const int StepsPerSecond = 30;
@@ -135,6 +137,8 @@ public class ModelView : Control, IFrameTickable
         None,
         Orbit,
         Pan,
+        Handle,
+        Brush,
     }
 
     /// <summary>Raised when the camera changed.</summary>
@@ -427,7 +431,7 @@ public class ModelView : Control, IFrameTickable
 
     private bool CanPlay => Duration > 0;
 
-    private bool Posable => _model is { } model && (model.Skins.Count > 0 || model.Animations.Count > 0);
+    private bool Posable => _model is { } model && (model.Skins.Count > 0 || model.Animations.Count > 0 || _hasMorphs);
 
     private void StartPlayback(Model? model)
     {
@@ -439,6 +443,7 @@ public class ModelView : Control, IFrameTickable
         _poseDirty = false;
         _shownWorld = null;
         _spareWorld = null;
+        ModelReplaced(model);
 
         int nodes = model?.Nodes.Count ?? 0;
         _joints = model is null
@@ -470,6 +475,7 @@ public class ModelView : Control, IFrameTickable
 
     private void PoseChanged()
     {
+        PoseInvalidated();
         if (!Posable)
             return;
         _poseDirty = true;
@@ -502,11 +508,9 @@ public class ModelView : Control, IFrameTickable
     private Matrix4x4[] PoseWorld(Model model)
     {
         int nodes = model.Nodes.Count;
-        if (_poseLocal.Length != nodes)
-            _poseLocal = new Matrix4x4[nodes];
         Matrix4x4[] world = _spareWorld is { } spare && spare.Length == nodes ? spare : new Matrix4x4[nodes];
         _spareWorld = null;
-        ModelPose.Sample(model, _clip >= 0 ? model.Animations[_clip] : null, _time, _poseLocal);
+        SampleLocal(model);
         ModelPose.World(model, _poseLocal, world);
         return world;
     }
@@ -587,6 +591,12 @@ public class ModelView : Control, IFrameTickable
         else
             _orbit = _orbit with { Radius = ModelOrbit.Default(prepared.Bounds, Aspect).Radius };
         _viewPending = false;
+        if (_pendingLook is { } look)
+        {
+            _pendingLook = null;
+            _orbit = Looking(look.View, look.Target, look.Radius);
+        }
+
         _poseDirty = Posable;
         SetState(ModelViewState.Ready);
         if (_playing)
@@ -685,6 +695,8 @@ public class ModelView : Control, IFrameTickable
         _renderAtRest = !moving;
         _renderCancel = cancel;
         Matrix4x4[]? world = _poseDirty && _model is { } model ? PoseWorld(model) : null;
+        // Filled here, while no frame is drawn: the worker reads the weights, and nothing writes them until it is done.
+        ModelMorphWeights? morphs = world is not null ? PoseMorphs(_model!) : null;
         _poseDirty = false;
         prepared.Renders++;
         Run(() =>
@@ -693,7 +705,9 @@ public class ModelView : Control, IFrameTickable
             try
             {
                 // Posed here, between frames: no other frame of this model is being drawn.
-                if (world is not null)
+                if (world is not null && morphs is not null)
+                    prepared.Model.Pose(world, morphs);
+                else if (world is not null)
                     prepared.Model.Pose(world);
                 using PixelBuffer target = PixelBuffer.Wrap(pixels, width, height, PixelFormat.Bgra8, width * 4);
                 prepared.Renderer.Render(prepared.Model, camera, target, options, cancel.Token);
@@ -849,9 +863,21 @@ public class ModelView : Control, IFrameTickable
         base.OnMouseDown(button, x, y);
         if (_prepared is null)
             return;
+        if (_drag != DragKind.None)
+            return;
+        if (button == MouseButton.Left && _tool != ModelViewTool.Orbit)
+        {
+            _dragX = x;
+            _dragY = y;
+            ToolDown(x, y);
+            if (_drag != DragKind.None && IsVisualNode)
+                CaptureMouse();
+            return;
+        }
+
         _drag = button switch
         {
-            MouseButton.Left => InputState.IsKeyDown(VkShift) ? DragKind.Pan : DragKind.Orbit,
+            MouseButton.Left or MouseButton.Right => InputState.IsKeyDown(VkShift) ? DragKind.Pan : DragKind.Orbit,
             MouseButton.Middle => DragKind.Pan,
             _ => DragKind.None,
         };
@@ -870,7 +896,13 @@ public class ModelView : Control, IFrameTickable
         base.OnMouseMove(x, y);
         int dx = x - _dragX;
         int dy = y - _dragY;
-        if (_drag == DragKind.None || (dx == 0 && dy == 0))
+        if (_drag is DragKind.None or DragKind.Handle or DragKind.Brush)
+        {
+            ToolMove(x, y);
+            return;
+        }
+
+        if (dx == 0 && dy == 0)
             return;
         _dragX = x;
         _dragY = y;
@@ -883,12 +915,21 @@ public class ModelView : Control, IFrameTickable
     protected internal override void OnMouseUp(MouseButton button, int x, int y)
     {
         base.OnMouseUp(button, x, y);
+        if (_drag is DragKind.Handle or DragKind.Brush)
+        {
+            if (button != MouseButton.Left)
+                return;
+            ToolUp(x, y);
+        }
+
         EndDrag();
     }
 
     protected internal override void OnMouseCaptureLost()
     {
         base.OnMouseCaptureLost();
+        if (_drag is DragKind.Handle or DragKind.Brush)
+            ToolUp(null, null);
         EndDrag();
     }
 
@@ -905,7 +946,7 @@ public class ModelView : Control, IFrameTickable
     protected internal override void OnMouseDoubleClick(MouseButton button, int x, int y)
     {
         base.OnMouseDoubleClick(button, x, y);
-        if (button == MouseButton.Left)
+        if (button == MouseButton.Left && _tool == ModelViewTool.Orbit)
             FrameModel();
     }
 
@@ -1045,6 +1086,7 @@ public class ModelView : Control, IFrameTickable
 
         if (_showSkeleton)
             PaintSkeleton(ctx, contentArea);
+        PaintEditing(ctx, contentArea);
         if (_showAxes)
             PaintGizmo(ctx, contentArea);
     }
