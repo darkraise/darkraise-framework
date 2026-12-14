@@ -163,14 +163,12 @@ public sealed class LiveBytesMeter : IDisposable
         private const int Returned = 3;
         private const int Trimmed = 4;
         private const int Dropped = 6;
+        private const int NoBucket = -1;
 
         private readonly object _gate = new();
         private readonly Dictionary<int, int> _elementSize = [];
         private readonly Dictionary<int, long> _rented = [];
         private readonly Dictionary<int, long> _owned = [];
-
-        [ThreadStatic]
-        private static int? t_pending;
 
         private LiveBytesMeter? _meter;
         private EventSource? _source;
@@ -274,6 +272,7 @@ public sealed class LiveBytesMeter : IDisposable
             int buffer = (int)eventData.Payload[0]!;
             int length = (int)eventData.Payload[1]!;
             int pool = (int)eventData.Payload[2]!;
+            bool fresh = id == Rented && (int)eventData.Payload[3]! == NoBucket;
             long bytes;
             lock (_gate)
             {
@@ -298,20 +297,17 @@ public sealed class LiveBytesMeter : IDisposable
                 if (id is Rented or Allocated)
                     _largestRental = Math.Max(_largestRental, bytes);
             }
-            // A pool raises BufferRented before the BufferAllocated of a fresh array, so a sample at the rental would
-            // count the new array as live and as rented. A rental's check waits for the next event on its thread:
-            // its own BufferAllocated, or whatever comes next, its return included, before that event applies.
-            int? pending = t_pending;
-            bool ownAllocation = id == Allocated && pending == buffer;
-            if (pending is not null && !ownAllocation)
-                CheckPeak();
-            t_pending = null;
             lock (_gate)
             {
                 switch (id)
                 {
                     case Rented:
                         _rented[buffer] = bytes;
+                        // A fresh array is allocated before BufferRented and its BufferAllocated comes after: owned
+                        // from the rental on, or a sample between the two events, the poller's included, counts it
+                        // as live and as rented.
+                        if (fresh)
+                            _owned[buffer] = bytes;
                         break;
                     case Allocated:
                         _owned[buffer] = bytes;
@@ -326,8 +322,6 @@ public sealed class LiveBytesMeter : IDisposable
                 }
             }
             if (id == Rented)
-                t_pending = buffer;
-            else if (ownAllocation)
                 CheckPeak();
         }
 
