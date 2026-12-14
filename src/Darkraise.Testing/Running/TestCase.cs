@@ -3,6 +3,13 @@ namespace Darkraise.Testing.Running;
 /// <summary>One test the runner can run: its identity, its scheduling constraints and its body.</summary>
 public sealed class TestCase
 {
+    internal bool MethodResourcesOnly { get; init; }
+
+    internal FixtureRegistration[]? Fixtures { get; init; }
+
+    /// <summary>Run only when explicitly enabled.</summary>
+    public bool Explicit { get; init; }
+
     /// <summary>The identifier, unique within a run.</summary>
     public required string Id { get; init; }
 

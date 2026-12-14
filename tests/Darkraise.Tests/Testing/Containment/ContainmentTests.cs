@@ -112,6 +112,8 @@ public sealed class ContainmentTests : IDisposable
 
         Assert.NotEqual(0, result.ExitCode);
         Assert.NotEqual(4, result.ExitCode);
+        if (OperatingSystem.IsWindows())
+            Assert.Equal(42, result.ExitCode);
         Assert.False(System.IO.File.Exists(File("r.trx")));
         Assert.Equal("start " + FailFast, result.ErrorLines.Last(line => line.StartsWith("start ", StringComparison.Ordinal)));
 

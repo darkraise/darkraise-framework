@@ -6,6 +6,23 @@ namespace Darkraise.Testing;
 
 public static partial class Assert
 {
+    /// <summary>Compares both the key and the value, including sequence contents.</summary>
+    public static void Equal<TKey, TValue>(KeyValuePair<TKey, TValue> expected, KeyValuePair<TKey, TValue> actual)
+    {
+        if (!PairsEqual(expected, actual))
+            throw ValuesDiffer(expected, actual);
+    }
+
+    /// <summary>Passes when either the keys or the values differ.</summary>
+    public static void NotEqual<TKey, TValue>(KeyValuePair<TKey, TValue> expected, KeyValuePair<TKey, TValue> actual)
+    {
+        if (PairsEqual(expected, actual))
+            throw Failure("NotEqual", "Values are equal", Pair(expected, actual));
+    }
+
+    private static bool PairsEqual<TKey, TValue>(KeyValuePair<TKey, TValue> expected, KeyValuePair<TKey, TValue> actual) =>
+        AreEqual(expected.Key, actual.Key) && AreEqual(expected.Value, actual.Value);
+
     /// <summary>Passes when the two values are equal.</summary>
     /// <typeparam name="T">The type of the values.</typeparam>
     /// <param name="expected">The expected value.</param>

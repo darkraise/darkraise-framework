@@ -95,6 +95,8 @@ internal sealed class DarkraiseTestFramework(
         TestRunOptions defaults = new();
         TestRunOptions options = new()
         {
+            IncludeExplicit = commandLine.IsOptionSet(AdapterOptions.IncludeExplicit),
+            FailFast = commandLine.IsOptionSet(AdapterOptions.FailFast),
             Workers = Integer(commandLine, AdapterOptions.Workers) ?? defaults.Workers,
             DefaultTimeout = Integer(commandLine, AdapterOptions.TestTimeout) is { } seconds
                 ? TimeSpan.FromSeconds(seconds)
@@ -129,6 +131,8 @@ internal sealed class DarkraiseTestFramework(
     private List<TestCase> Select(ITestExecutionFilter? filter)
     {
         ICommandLineOptions commandLine = services.GetCommandLineOptions();
+        string[] exact = Arguments(commandLine, AdapterOptions.ExactId);
+        string[] exclude = Arguments(commandLine, AdapterOptions.Exclude);
         string[] filters = Arguments(commandLine, AdapterOptions.Filter);
         KeyValuePair<string, string>[] traits = Traits(commandLine, AdapterOptions.Trait);
         KeyValuePair<string, string>[] notTraits = Traits(commandLine, AdapterOptions.NotTrait);
@@ -154,6 +158,8 @@ internal sealed class DarkraiseTestFramework(
                         NodeMapping.Discovered(testCase, assemblyName).Properties
                     )
                 )
+                && (exact.Length == 0 || Array.IndexOf(exact, testCase.Id) >= 0)
+                && (exclude.Length == 0 || !exclude.Any(text => testCase.Id.Contains(text, StringComparison.Ordinal)))
                 && (filters.Length == 0 || filters.Any(text => testCase.Id.Contains(text, StringComparison.Ordinal)))
                 && (traits.Length == 0 || traits.Any(trait => Carries(testCase, trait)))
                 && !notTraits.Any(trait => Carries(testCase, trait))

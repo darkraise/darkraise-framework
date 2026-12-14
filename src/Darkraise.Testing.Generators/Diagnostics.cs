@@ -133,6 +133,15 @@ internal static class Diagnostics
         isEnabledByDefault: true
     );
 
+    public static readonly DiagnosticDescriptor InvalidPolicy = new(
+        "DRTEST017",
+        "Invalid test execution policy",
+        "Test '{0}' requires Retry >= 0, Repeat >= 1 and at most one accessible static Boolean SkipWhen or SkipUnless member",
+        Category,
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
     public static readonly IReadOnlyList<DiagnosticDescriptor> All =
     [
         GenericMethod,
@@ -149,5 +158,6 @@ internal static class Diagnostics
         FactParameters,
         StructTest,
         PlatformEntryPoint,
+        InvalidPolicy,
     ];
 }

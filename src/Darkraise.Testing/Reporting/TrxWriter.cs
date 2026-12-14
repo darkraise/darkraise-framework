@@ -69,22 +69,22 @@ internal static class ReportFile
     public static void Write(string path, Action<XmlWriter> write)
     {
         string full = Path.GetFullPath(path);
-        string? directory = Path.GetDirectoryName(full);
-        if (!string.IsNullOrEmpty(directory))
-            Directory.CreateDirectory(directory);
-
-        string temp = full + ".tmp";
+        string directory = Path.GetDirectoryName(full) ?? throw new IOException("A report path must name a file.");
+        Directory.CreateDirectory(directory);
+        string temp = Path.Combine(directory, Path.GetRandomFileName());
         XmlWriterSettings settings = new() { Encoding = new UTF8Encoding(false), Indent = true };
+        // Only clean up a file we created. A name collision must leave the existing file intact.
+        FileStream stream = new(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None);
         try
         {
-            using (XmlWriter writer = XmlWriter.Create(temp, settings))
+            using (stream)
+            using (XmlWriter writer = XmlWriter.Create(stream, settings))
                 write(writer);
             File.Move(temp, full, overwrite: true);
         }
         catch
         {
-            if (File.Exists(temp))
-                File.Delete(temp);
+            File.Delete(temp);
             throw;
         }
     }

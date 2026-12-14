@@ -24,7 +24,7 @@ CENSUS_COLUMNS = ["Overload", "Core suite uses", "Slice uses", "Status"]
 
 
 def path(relative):
-    return os.path.join(ROOT, relative)
+    return os.path.normpath(os.path.join(ROOT, relative))
 
 
 def read(relative):
