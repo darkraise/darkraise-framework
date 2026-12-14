@@ -87,7 +87,10 @@ internal sealed class SoftwareFrame
         _outcodes = buffers.Outcodes;
         _materials = [.. scene.Batches.Select(batch => scene.Materials[batch.Material])];
         ViewProjection = camera.View * camera.Projection((float)_width / _height);
-        _rig = rig.Transform(Matrix4x4.Transpose(camera.View));
+        // The default lighting is the renderer's own rig, which tests replace; any other lighting builds its rig.
+        _rig = options.Lighting.Equals(RenderLighting.Default)
+            ? rig.Transform(Matrix4x4.Transpose(camera.View))
+            : options.Lighting.ToRig(camera);
         _eye = camera.Position;
         _wireframe = options.Mode is RenderMode.Wireframe or RenderMode.ShadedWireframe;
         _wire = Premultiplied(options.WireColor);

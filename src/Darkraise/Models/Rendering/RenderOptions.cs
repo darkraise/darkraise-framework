@@ -17,6 +17,9 @@ public sealed record RenderOptions
 
     /// <summary>The floor grid drawn with the model, or null for none.</summary>
     public FloorGrid? Grid { get; init; }
+
+    /// <summary>The lights of <see cref="RenderMode.Shaded"/> and <see cref="RenderMode.ShadedWireframe"/>.</summary>
+    public RenderLighting Lighting { get; init; } = RenderLighting.Default;
 }
 
 /// <summary>How a renderer colours surfaces.</summary>
