@@ -460,7 +460,8 @@ class WorkflowTests(unittest.TestCase):
         self.assertNotIn("--filter-trait", conformance)
         for assembly in ("Darkraise.Tests", "Darkraise.Acceptance.Tests"):
             self.assertIn(f"dotnet tests/{assembly}/bin/Release/net10.0/{assembly}.dll", conformance)
-        for category in ("Timing", "Corpus", "Database"):
+        # The serving memory measures run in their own job; inside this step they pushed Darkraise.Tests past its hour.
+        for category in ("Timing", "Corpus", "Database", "ServingMemory"):
             self.assertEqual(2, conformance.count(f'--filter-not-trait "Category={category}"'), category)
         summary = next(text for text in texts if text.startswith("      - name: Summary\n"))
         self.assertIn("--suite corpus=test-results/corpus", summary)
