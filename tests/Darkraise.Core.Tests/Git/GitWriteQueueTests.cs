@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+using Darkraise.Git.Execution;
 using Darkraise.Git.Layout;
 using Darkraise.Git.Writing;
 
@@ -242,5 +244,71 @@ public sealed class GitWriteQueueTests
         );
 
         Assert.Equal(new[] { true, true }, results);
+    }
+
+    [Fact]
+    public async Task A_pending_git_run_keeps_its_owner_reachable()
+    {
+        using var environment = new GitTestEnvironment();
+        var repository = await environment.InitRepositoryAsync("repo");
+        var release = Path.Combine(environment.Root, "release");
+        var runner = new GitRunner(
+            environment.Runner.Git,
+            new GitRunnerOptions { Isolation = environment.Runner.Options.Isolation }
+        );
+
+        var (owner, finished) = StartHolder(runner, HeldRun(repository, release));
+        Collect();
+
+        Assert.False(finished.IsCompleted);
+        Assert.True(owner.IsAlive);
+
+        await File.WriteAllTextAsync(release, string.Empty);
+        await finished.WaitAsync(Wait);
+        var deadline = DateTime.UtcNow + Wait;
+        while (owner.IsAlive && DateTime.UtcNow < deadline)
+        {
+            await Task.Yield();
+            Collect();
+        }
+        Assert.False(owner.IsAlive);
+    }
+
+    // The alias waits until the release file exists, so the run stays pending for as long as the test needs.
+    private static GitInvocation HeldRun(string repository, string release) =>
+        new(repository, ["-c", "alias.hold=!sh -c 'while [ ! -f \"$0\" ]; do sleep 0.05; done'", "hold", release]);
+
+    // Not inlined, so no local of the test's frame keeps the holder, its task or its state machine.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static (WeakReference Owner, Task Finished) StartHolder(GitRunner runner, GitInvocation run)
+    {
+        var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var holder = new Holder(runner, run);
+        _ = holder.RunAsync(finished);
+        return (new WeakReference(holder), finished.Task);
+    }
+
+    private static void Collect()
+    {
+        for (var round = 0; round < 3; round++)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+        }
+    }
+
+    private sealed class Holder(GitRunner runner, GitInvocation run)
+    {
+        public async Task RunAsync(TaskCompletionSource finished)
+        {
+            try
+            {
+                await runner.RunAsync(run);
+            }
+            finally
+            {
+                finished.SetResult();
+            }
+        }
     }
 }
