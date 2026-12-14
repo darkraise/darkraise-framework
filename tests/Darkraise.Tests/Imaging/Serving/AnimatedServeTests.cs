@@ -245,6 +245,7 @@ public sealed partial class AnimatedServeTests
         Assert.True(long.Parse(held.Groups[1].Value, CultureInfo.InvariantCulture) > 0, error.Message);
     }
 
+    [Trait("Category", "ServingMemory")]
     [Fact]
     public void Largest_case_fits_and_the_big_one_is_refused()
     {

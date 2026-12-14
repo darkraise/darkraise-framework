@@ -8,6 +8,7 @@ using Xunit;
 namespace Darkraise.Imaging.Tests.Serving;
 
 [Collection(ServingMemoryGroup.Name)]
+[Trait("Category", "ServingMemory")]
 public sealed class EncoderTableTests
 {
     private const long MinimumTick = 4096;

@@ -13,6 +13,7 @@ namespace Darkraise.Imaging.Tests.Serving;
 // Its probe child processes run alone, as MemoryProbeTests' do, to keep the capped core run within its memory.
 [Collection(ServingMemoryGroup.Name)]
 [Trait("Category", "Conformance")]
+[Trait("Category", "ServingMemory")]
 public sealed class ServingMemoryTests
 {
     private const long MiB = 1024 * 1024;
