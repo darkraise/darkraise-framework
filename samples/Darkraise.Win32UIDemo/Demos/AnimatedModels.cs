@@ -16,6 +16,9 @@ internal static class AnimatedModels
 
     public static Model Tentacle() => Build(8, [Sway("Sway", 2f, 0.35f), Curl("Curl", 3f)]);
 
+    /// <summary>The tentacle with a morph target, "Bulge", that swells its middle.</summary>
+    public static Model Morphing() => Build(8, [Sway("Sway", 2f, 0.35f)], bulge: true);
+
     public static Model WorstCase()
     {
         var clips = new List<ModelAnimation>();
@@ -35,7 +38,7 @@ internal static class AnimatedModels
         return Build(64, clips);
     }
 
-    private static Model Build(int joints, List<ModelAnimation> clips)
+    private static Model Build(int joints, List<ModelAnimation> clips, bool bulge = false)
     {
         float step = Height / joints;
         var nodes = new List<ModelNode>();
@@ -66,7 +69,15 @@ internal static class AnimatedModels
         {
             Nodes = nodes,
             SceneRoots = [0, joints],
-            Meshes = [new ModelMesh { Name = joints > 8 ? null : "Tentacle", Primitives = [Tube(joints, step)] }],
+            Meshes =
+            [
+                new ModelMesh
+                {
+                    Name = joints > 8 ? null : "Tentacle",
+                    Primitives = [Tube(joints, step, bulge)],
+                    TargetNames = bulge ? ["Bulge"] : [],
+                },
+            ],
             Materials =
             [
                 new ModelMaterial
@@ -93,12 +104,13 @@ internal static class AnimatedModels
     }
 
     // A tapered tube from the floor to the top, each ring weighted between the two joints around it.
-    private static MeshPrimitive Tube(int joints, float step)
+    private static MeshPrimitive Tube(int joints, float step, bool bulge = false)
     {
         int rings = joints * RingsPerJoint;
         var positions = new List<Vector3>();
         var normals = new List<Vector3>();
         var influences = new List<JointInfluences>();
+        var swell = new List<Vector3>();
         for (int ring = 0; ring <= rings; ring++)
         {
             float y = Height * ring / rings;
@@ -113,6 +125,8 @@ internal static class AnimatedModels
                 var normal = new Vector3(MathF.Sin(angle), 0, MathF.Cos(angle));
                 positions.Add((normal * radius) + new Vector3(0, y, 0));
                 normals.Add(normal);
+                float fromMiddle = ((y / Height) - 0.5f) / 0.18f;
+                swell.Add(normal * (0.3f * MathF.Exp(-fromMiddle * fromMiddle)));
                 influences.Add(new JointInfluences((ushort)lower, (ushort)upper, 0, 0, new Vector4(1 - weight, weight, 0, 0)));
             }
         }
@@ -136,6 +150,7 @@ internal static class AnimatedModels
             Normals = normals.ToArray(),
             Indices = indices.ToArray(),
             Influences = influences.ToArray(),
+            Targets = bulge ? [new MorphTarget { PositionDeltas = swell.ToArray() }] : [],
             Material = 0,
         };
     }
