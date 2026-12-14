@@ -59,6 +59,8 @@ internal static class SceneRunner
             host.Advance(SettleAdvance);
             if (host.Paint() is not { } settled)
                 return SceneResult.Failure(scene.Id, "settling redraw did not yield one valid FrameTimings sample");
+            if (host.Interference() is { } settleInterference)
+                return Failure(scene, $"settling redraw: {settleInterference}");
             long previous = settled.FrameNumber;
 
             List<FrameTimings> frames = new(measured);
@@ -79,6 +81,8 @@ internal static class SceneRunner
 
                 if (host.Paint() is not { } timings)
                     return Failure(scene, $"frame {index} did not yield one valid FrameTimings sample during synchronous redraw");
+                if (host.Interference() is { } interference)
+                    return Failure(scene, $"frame {index}: {interference}");
                 if (timings.FrameNumber != previous + 1)
                     return Failure(scene, $"frame {index} has FrameNumber {timings.FrameNumber} after {previous}");
 
