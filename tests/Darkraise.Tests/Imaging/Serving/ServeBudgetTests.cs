@@ -262,7 +262,7 @@ public sealed class ServeBudgetTests
             sink.WriteRows(0, y, 1, row, row.Length);
         long peak = Math.Max(meter.Peak, meter.Current());
 
-        Assert.Null(meter.UnknownPool);
+        Assert.Null(meter.UnknownPoolOn(Environment.CurrentManagedThreadId));
         Assert.True(bound >= peak, $"bound {bound} is below the measured {peak}");
         Assert.True(peak > 0, "the meter saw nothing");
     }
@@ -290,7 +290,7 @@ public sealed class ServeBudgetTests
         sink.WriteRows(0, 0, height, rows, width * 4);
         long peak = Math.Max(meter.Peak, meter.Current());
 
-        Assert.Null(meter.UnknownPool);
+        Assert.Null(meter.UnknownPoolOn(Environment.CurrentManagedThreadId));
         Assert.True(bound >= peak, $"bound {bound} is below the measured {peak}");
         Assert.True(peak > 0, "the meter saw nothing");
     }
