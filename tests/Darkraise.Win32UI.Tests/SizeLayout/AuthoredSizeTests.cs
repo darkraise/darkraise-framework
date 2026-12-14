@@ -88,7 +88,7 @@ public class AuthoredSizeTests
     }
 
     [Fact]
-    public void The_public_setters_still_request_nothing()
+    public void The_public_setters_request_when_the_authored_size_changes()
     {
         using var scope = PendingHostLayout.InstallTestScheduler();
         var host = new CountingHost { Layout = new StackLayout(Orientation.Vertical) };
@@ -97,10 +97,17 @@ public class AuthoredSizeTests
         Assert.True(child.IsVisualNode);
 
         child.Width = 150;
+        Assert.Equal(1, PendingHostLayout.CountersForTest.Recorded);
         child.Height = 40;
+        Assert.Equal(2, PendingHostLayout.CountersForTest.Recorded);
 
-        Assert.Equal(0, PendingHostLayout.CountersForTest.Recorded);
-        Assert.Equal(0, scope.PendingCount);
+        child.Width = 150;
+        child.Height = 40;
+        Assert.Equal(2, PendingHostLayout.CountersForTest.Recorded);
+
+        Assert.True(child.SetAuthoredWidth(160));
+        Assert.Equal(2, PendingHostLayout.CountersForTest.Recorded);
+        Assert.Equal(1, scope.PendingCount);
     }
 
     [Fact]

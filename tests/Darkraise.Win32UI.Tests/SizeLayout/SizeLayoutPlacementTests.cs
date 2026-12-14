@@ -2,6 +2,7 @@ namespace Darkraise.Win32UI.Tests.SizeLayout;
 
 using System.Globalization;
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
@@ -325,5 +326,259 @@ public class SizeLayoutPlacementTests
         states.Add(Bounds(editor));
 
         Assert.Equal(EditorBoundsAtBase, string.Join(" | ", states));
+    }
+
+    /// <summary>
+    /// The positive control: one changed <c>Width</c> on an attached sibling records its host. The counters are
+    /// zeroed and the set emptied afterwards.
+    /// </summary>
+    private static void PositiveControl(PendingHostLayout.TestScope scope, Control attachedSibling)
+    {
+        attachedSibling.Width = attachedSibling.Width == 37 ? 38 : 37;
+        Assert.Equal(1, PendingHostLayout.CountersForTest.Recorded);
+        PendingHostLayout.ResetCountersForTest();
+        scope.Flush();
+        PendingHostLayout.ResetCountersForTest();
+    }
+
+    private static DataGridColumn EditableText() =>
+        new()
+        {
+            Header = "Name",
+            Width = 120,
+            Editor = EditorKind.Text,
+            IsReadOnly = false,
+            ValueGetter = o => ((Row)o!).Name,
+            GetEditValue = o => ((Row)o!).Name,
+            SetValue = (o, v) => ((Row)o!).Name = (string)v!,
+        };
+
+    public static TheoryData<string> PaintedHosts => ["grid", "tree", "code-find-bar"];
+
+    [Theory]
+    [MemberData(nameof(PaintedHosts))]
+    public void Painting_and_hit_testing_hosts_requests_nothing(string kind)
+    {
+        using var scope = PendingHostLayout.InstallTestScheduler();
+        var window = new Window();
+        var sibling = new Panel();
+        window.Add(sibling);
+        Action paint;
+        Action<int> hitTest;
+        switch (kind)
+        {
+            case "grid":
+            {
+                var cell = new DataGridColumn { Header = "P", Width = 120 }.WithCellControl(_ => new Probe());
+                var header = new DataGridColumn
+                {
+                    Header = "Sel",
+                    Width = 120,
+                    HeaderAlignment = DataGridColumnAlignment.Center,
+                }.WithHeaderControl(new CheckBox());
+                var grid = new DataGrid();
+                grid.Columns.Add(cell);
+                grid.Columns.Add(header);
+                grid.ItemsSource = new List<object>
+                {
+                    new Row { Name = "a" },
+                    new Row { Name = "b" },
+                };
+                window.Add(grid);
+                window.ArrangeForHostTest(960, 640);
+                paint = () => grid.PaintContentForTest(new RecordingDrawingContext(), new Rectangle(1, 1, 298, 198));
+                hitTest = i =>
+                {
+                    grid.RouteMouseMoveForTest(20 + i % 200, grid.HeaderHeight + grid.RowHeight / 2);
+                    grid.RouteMouseMoveForTest(180, grid.HeaderHeight / 2);
+                    _ = HitTestEngine.HitTest(window, 20 + i % 200, grid.HeaderHeight / 2);
+                };
+                break;
+            }
+            case "tree":
+            {
+                var tree = new TreeView();
+                for (int i = 0; i < 3; i++)
+                    tree.Nodes.Add(new TreeNode { Text = $"n{i}", HostedContent = new Probe() });
+                tree.RefreshNodes();
+                window.Add(tree);
+                window.ArrangeForHostTest(960, 640);
+                paint = () => VisualTreeRenderer.Render(tree, new RecordingDrawingContext(), tree.Width, tree.Height);
+                hitTest = i =>
+                {
+                    int y = (i % 3) * tree.ItemHeight + tree.ItemHeight / 2;
+                    tree.OnMouseMove(150, y);
+                    _ = HitTestEngine.HitTest(window, 150, y);
+                };
+                break;
+            }
+            default:
+            {
+                var cd = new CodeDisplay { Code = "abc\ndef" };
+                window.Add(cd);
+                window.ArrangeForHostTest(960, 640);
+                cd.ShowFindBar();
+                cd.TickFrameForTest(10_000f);
+                paint = () => VisualTreeRenderer.Render(cd, new RecordingDrawingContext(), cd.Width, cd.Height);
+                hitTest = i =>
+                {
+                    var bar = cd.FindBarRectForTest;
+                    cd.RouteMouseMoveForTest(bar.X + 4 + i % 40, bar.Y + bar.Height / 2);
+                    _ = HitTestEngine.HitTest(window, bar.X + 4 + i % 40, bar.Y + bar.Height / 2);
+                };
+                break;
+            }
+        }
+
+        paint();
+        PositiveControl(scope, sibling);
+        using var counter = new PassCounter(window);
+        _ = counter.Take();
+
+        for (int i = 0; i < 100; i++)
+        {
+            paint();
+            hitTest(i);
+        }
+
+        Assert.Equal(0, PendingHostLayout.CountersForTest.Recorded);
+        Assert.Equal(0, counter.Take());
+    }
+
+    public static TheoryData<string> DropAndPreserveTriggers =>
+        [
+            "text-edit",
+            "number-edit",
+            "header-paint",
+            "header-hit-test",
+            "find-bar-open",
+            "zoom-toolbar-layout",
+            "graph-resize",
+            "node-toolbar-hover",
+            "edge-toolbar-select",
+            "label-editor-pan-zoom",
+        ];
+
+    [Theory]
+    [MemberData(nameof(DropAndPreserveTriggers))]
+    public void Drop_and_Preserve_methods_request_nothing(string trigger)
+    {
+        using var scope = PendingHostLayout.InstallTestScheduler();
+        Window window;
+        Action act;
+        switch (trigger)
+        {
+            case "text-edit":
+            case "number-edit":
+            {
+                window = new Window();
+                var grid = new DataGrid();
+                if (trigger == "text-edit")
+                {
+                    grid.Columns.Add(EditableText());
+                    grid.ItemsSource = new List<object> { new Row { Name = "a" } };
+                }
+                else
+                {
+                    grid.Columns.Add(
+                        new DataGridColumn
+                        {
+                            Header = "Amount",
+                            Width = 120,
+                            Editor = EditorKind.Number,
+                            IsReadOnly = false,
+                            ValueGetter = o => ((Money)o!).Amount.ToString("F2", CultureInfo.InvariantCulture),
+                            GetEditValue = o => o is Money m ? (object?)m.Amount : null,
+                            SetValue = (o, v) => ((Money)o!).Amount = (double)v!,
+                        }
+                    );
+                    grid.ItemsSource = new List<object> { new Money { Amount = 10 } };
+                }
+                window.Add(grid);
+                window.ArrangeForHostTest(960, 640);
+                act = () =>
+                {
+                    grid.BeginEditForTest(0, 0);
+                    Assert.True(grid.IsEditingForTest);
+                };
+                break;
+            }
+            case "header-paint":
+            case "header-hit-test":
+            {
+                window = new Window();
+                var box = new CheckBox();
+                var grid = new DataGrid();
+                grid.Columns.Add(
+                    new DataGridColumn
+                    {
+                        Header = "Sel",
+                        Width = 120,
+                        HeaderAlignment = DataGridColumnAlignment.Center,
+                    }.WithHeaderControl(box)
+                );
+                grid.ItemsSource = new List<object> { new Row { Name = "a" } };
+                window.Add(grid);
+                window.ArrangeForHostTest(960, 640);
+                act =
+                    trigger == "header-paint"
+                        ? () => grid.PaintContentForTest(new RecordingDrawingContext(), new Rectangle(1, 1, 298, 198))
+                        : () => grid.RouteMouseMoveForTest(60, grid.HeaderHeight / 2);
+                break;
+            }
+            case "find-bar-open":
+            {
+                window = new Window();
+                var cd = new CodeDisplay { Code = "abc" };
+                window.Add(cd);
+                window.ArrangeForHostTest(960, 640);
+                act = () =>
+                {
+                    cd.ShowFindBar();
+                    cd.TickFrameForTest(10_000f);
+                    VisualTreeRenderer.Render(cd, new RecordingDrawingContext(), cd.Width, cd.Height);
+                    Assert.True(cd.FindBarRectForTest.Width > 0);
+                };
+                break;
+            }
+            default:
+            {
+                var (graphWindow, graph, node, edge) = ChromeGraph();
+                window = graphWindow;
+                act = trigger switch
+                {
+                    "zoom-toolbar-layout" => () => graph.ZoomControlsForTests!.PerformLayout(),
+                    "graph-resize" => () => window.ArrangeForHostTest(800, 500),
+                    "node-toolbar-hover" => () =>
+                    {
+                        var screen = graph.GraphToScreen(node.X + 10f, node.Y + 10f);
+                        graph.UpdateHover((int)screen.X, (int)screen.Y);
+                        Assert.NotNull(graph.ToolbarForTests(node));
+                    },
+                    "edge-toolbar-select" => () =>
+                    {
+                        graph.SelectEdge(edge);
+                        Assert.NotNull(graph.EdgeToolbarForTests(edge));
+                    },
+                    _ => () =>
+                    {
+                        graph.BeginLabelEdit(node);
+                        graph.SetViewport(new GraphViewport(50f, 30f, 1f));
+                        graph.SetViewport(new GraphViewport(50f, 30f, 2f));
+                        Assert.NotNull(graph.LabelEditorForTests);
+                    },
+                };
+                break;
+            }
+        }
+
+        var sibling = new Panel();
+        window.Add(sibling);
+        window.ArrangeForHostTest(960, 640);
+        PositiveControl(scope, sibling);
+
+        act();
+
+        Assert.Equal(0, PendingHostLayout.CountersForTest.Recorded);
     }
 }

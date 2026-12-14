@@ -13,7 +13,8 @@ using Xunit;
 /// <summary>
 /// The layout pass counts of the size paths, measured at 102fb5a53 (the base of the control size layout plan) and
 /// held as literals: a step, a tick, a drag move, a size change or a theme change that gains or loses a pass fails.
-/// No test creates a window: every window here is never shown and laid out with <c>ArrangeForHostTest</c>.
+/// No test creates a window: every window here is never shown and laid out with <c>ArrangeForHostTest</c>. Every test
+/// installs the pending host layout test scheduler, and each counted frame runs the flushes a paint would run first.
 /// </summary>
 /// <remarks>
 /// The scene theory drives <see cref="AnimationClock.Advance"/>, so this class runs in the non-parallel
@@ -44,6 +45,7 @@ public sealed class SizeLayoutPassCountTests(ITestOutputHelper output)
     [MemberData(nameof(SceneIds))]
     public void Scene_steps_run_the_base_pass_counts(string id)
     {
+        using var scope = PendingHostLayout.InstallTestScheduler();
         ThemeManager.Initialize();
         var scene = SceneCatalog.All.Single(s => s.Id == id);
         var built = scene.Build();
@@ -53,6 +55,7 @@ public sealed class SizeLayoutPassCountTests(ITestOutputHelper output)
         host.BeginStep(-1);
         host.Advance(SceneRunner.SettleAdvance);
         _ = host.Paint();
+        Assert.Equal(0, scope.PendingCount);
 
         var measured = new int[Steps];
         for (int index = 0; index < Steps; index++)
@@ -61,6 +64,7 @@ public sealed class SizeLayoutPassCountTests(ITestOutputHelper output)
             built.Step(index);
             host.Advance(SceneRunner.FrameAdvance);
             measured[index] = host.Paint()!.Value.LayoutPasses;
+            Assert.Equal(0, scope.PendingCount);
         }
         host.Unmount();
 
@@ -72,6 +76,7 @@ public sealed class SizeLayoutPassCountTests(ITestOutputHelper output)
     [Fact]
     public void Control_and_ContainerControl_keep_their_instance_field_counts()
     {
+        using var scope = PendingHostLayout.InstallTestScheduler();
         const BindingFlags Fields =
             BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
         int control = typeof(Control).GetFields(Fields).Length;
@@ -145,6 +150,7 @@ public sealed class SizeLayoutPassCountTests_ThemeChange(ITestOutputHelper outpu
     [Fact]
     public void Sidebar_tick_under_a_panel_runs_the_base_pass_count()
     {
+        using var scope = PendingHostLayout.InstallTestScheduler();
         ThemeManager.Initialize();
         var window = new Window();
         var panel = new Panel { Layout = new StackLayout(Orientation.Horizontal) };
@@ -159,6 +165,7 @@ public sealed class SizeLayoutPassCountTests_ThemeChange(ITestOutputHelper outpu
         using var counter = new PassCounter(window);
         sidebar.IsCollapsed = true;
         int start = counter.Take();
+        Assert.Equal(0, scope.PendingCount);
 
         var measured = new int[5];
         var widths = new int[5];
@@ -167,6 +174,7 @@ public sealed class SizeLayoutPassCountTests_ThemeChange(ITestOutputHelper outpu
             ((IFrameTickable)sidebar).OnFrameTick(16f);
             widths[tick] = sidebar.Width;
             measured[tick] = counter.Take();
+            Assert.Equal(0, scope.PendingCount);
         }
 
         output.WriteLine(
@@ -178,6 +186,7 @@ public sealed class SizeLayoutPassCountTests_ThemeChange(ITestOutputHelper outpu
     [Fact]
     public void Textarea_drag_move_runs_the_base_pass_count()
     {
+        using var scope = PendingHostLayout.InstallTestScheduler();
         ThemeManager.Initialize();
         var window = new Window();
         var stack = new StackPanel();
@@ -197,10 +206,12 @@ public sealed class SizeLayoutPassCountTests_ThemeChange(ITestOutputHelper outpu
         ta.CursorScreenYForTests = 500;
         ta.OnMouseDown(MouseButton.Left, ta.Width - 4, ta.Height - 4);
         _ = counter.Take();
+        Assert.Equal(0, scope.PendingCount);
         int heightBefore = ta.Height;
         ta.CursorScreenYForTests = 510;
         ta.OnMouseMove(ta.Width - 4, ta.Height - 4);
         int passes = counter.Take();
+        Assert.Equal(0, scope.PendingCount);
 
         output.WriteLine($"height {heightBefore} -> {ta.Height}; passes {passes}");
         Assert.NotEqual(heightBefore, ta.Height);
@@ -210,6 +221,7 @@ public sealed class SizeLayoutPassCountTests_ThemeChange(ITestOutputHelper outpu
     [Fact]
     public void SplitButton_size_runs_the_base_pass_count()
     {
+        using var scope = PendingHostLayout.InstallTestScheduler();
         ThemeManager.Initialize();
         var window = new Window();
         var stack = new StackPanel();
@@ -221,6 +233,7 @@ public sealed class SizeLayoutPassCountTests_ThemeChange(ITestOutputHelper outpu
         using var counter = new PassCounter(window);
         split.Size = split.Size == ButtonSize.Lg ? ButtonSize.Sm : ButtonSize.Lg;
         int passes = counter.Take();
+        Assert.Equal(0, scope.PendingCount);
 
         output.WriteLine($"passes {passes}");
         Assert.Equal(SplitButtonSizeExpected, passes);
@@ -229,6 +242,7 @@ public sealed class SizeLayoutPassCountTests_ThemeChange(ITestOutputHelper outpu
     [Fact]
     public void Theme_change_runs_at_most_two_passes()
     {
+        using var scope = PendingHostLayout.InstallTestScheduler();
         ThemeManager.Initialize(AppTheme.Dark);
         try
         {
@@ -245,6 +259,7 @@ public sealed class SizeLayoutPassCountTests_ThemeChange(ITestOutputHelper outpu
             ThemeManager.Initialize(AppTheme.Light);
             window.OnThemeChanged();
             int passes = counter.Take();
+            Assert.Equal(0, scope.PendingCount);
 
             output.WriteLine($"passes {passes}");
             Assert.True(passes <= 2, $"{passes} passes");
