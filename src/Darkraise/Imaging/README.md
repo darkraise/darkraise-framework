@@ -59,7 +59,7 @@ darkfoto's design documents remain its design record: `docs/design/` in the dark
 nothing else in the engine. A `CodecRegistry` finds the codec for some bytes by their content (an extension is only
 a hint, asked after every signature missed), enforces `DecodeLimits`, and wraps any unexpected failure inside a codec
 as `CodecFaultException`. `CreateDefault()` holds eleven codecs, in this order: PNG, BMP, GIF, JPEG, WebP, ICO, CUR, TGA, PNM, QOI
-and DDS (decode only; TGA has no signature and is found only with its extension as the hint); `ToBuilder()` adds more, with a priority.
+and DDS (TGA has no signature and is found only with its extension as the hint); `ToBuilder()` adds more, with a priority.
 Codecs of equal priority resolve in the order they were added, so a host codec for a built-in format (a host WebP
 codec, say) is added above `CodecPriority.Default`, or the built-in codec keeps the format.
 The engine decodes, places and exports through `EngineOptions.Codecs` (null: `CreateDefault()`), and
@@ -252,11 +252,11 @@ registry.Encode("gif", firstTwo, stream, options);
 
 ## DDS
 
-`DdsCodec` (`Darkraise.Imaging.Codecs.Dds`) decodes DirectDraw Surface textures, with or without a DX10 header. It
-reads the block formats BC1 to BC7 (DXT1 to DXT5 and the ATI and BC4/BC5 FourCCs included), the common uncompressed
+`DdsCodec` (`Darkraise.Imaging.Codecs.Dds`) decodes and encodes DirectDraw Surface textures, with or without a DX10
+header. It reads the block formats BC1 to BC7 (DXT1 to DXT5 and the ATI and BC4/BC5 FourCCs included), the common uncompressed
 DXGI formats (8-bit, packed 16-bit and 10-bit, 16-bit, half and float) and legacy bit-mask layouts (RGB, luminance,
 alpha); anything else, palettes, YUV and shared-exponent formats among them, fails with `UnsupportedFormatException`
-naming the format. It does not encode. It equals Pillow 12.1.1 on the `dds` corpus at zero tolerance and within two
+naming the format. It equals Pillow 12.1.1 on the `dds` corpus at zero tolerance and within two
 8-bit steps on `dds-rounding` (`tests/assets/verification/conformance/README.md` § DDS).
 
 - **Sub-images are frames:** every mip level, cube face, array item and volume slice is a frame, in the file's order
@@ -278,6 +278,18 @@ naming the format. It does not encode. It equals Pillow 12.1.1 on the `dds` corp
   read; a file whose sub-images need more bytes than it holds, or that declares more mip levels than its size allows,
   is `MalformedFileException`. A decoded sub-image is charged to `MaxDecompressedBytes` before its sink begins. A file
   of more than `MaxFrames` sub-images is refused whole.
+- **Encoding:** `DdsEncoderOptions` picks the stored format (`Rgba8`, `Bgra8`, `Bc1`, `Bc3`, `Bc4`, `Bc5`, `Bc7`), the
+  sRGB flag, the mip levels (`DdsMipmaps.None`, `Full` or `Count`: a box filter, in linear light for sRGB), the block encoders'
+  effort (`DdsQuality.Fast`, `Normal`, `Slow`), the alpha handling (`Straight`, `Opaque`, `Premultiplied`, `Cutout`,
+  which BC1 stores as its one-bit alpha) and the header (DX10, or legacy FourCC and masks for everything but BC7).
+  Frames are `Rgba8`, `Bgra8`, `Rgb8` or `Gray8`. One frame is a 2D texture; several are a texture array, a cube map's
+  faces or a supplied mip chain, as `DdsEncoderOptions.Layout` says. Options of another type encode BC7 with the
+  defaults. `DdsEncoder.Encode` is the same encoder without a registry and converts any interleaved gray or RGB
+  format; `DdsEncoder.EncodeSurface` returns one surface's blocks with no header. Block rows encode in parallel to the
+  bytes a serial encode gives. BC7 writes mode 6, plus two-subset modes 1 and 3 for opaque blocks and mode 5 for
+  blocks with alpha above `Fast`; BC1 and BC3 fit endpoints along the principal axis and refine them by least squares;
+  every candidate is scored with the decoder's own arithmetic. BC2, BC6H, volumes and 16-bit or float formats are not
+  written.
 
 ```csharp
 using IByteSource source = ByteSource.FromMemory(dds);
@@ -553,6 +565,31 @@ using PixelBuffer image = registry.DecodeToBuffer(ByteSource.FromMemory(qoi));
 using var stream = new MemoryStream();
 registry.Encode("qoi", [new EncodeFrame(image)], stream, new QoiEncoderOptions { LinearColorspace = true });
 ```
+
+## Textures
+
+`Darkraise.Imaging.Textures` holds game-texture tools over `PixelBuffer`. Each takes any interleaved gray or RGB
+format, works in straight-alpha float RGBA, and returns a new buffer in the source's format that the caller disposes
+(painting is the exception: it works in place on 8-bit formats).
+
+- **`MipChain.Generate`** returns the image and every level below it, each max(1, size / 2) of the one before.
+  `MipOptions` picks the filter (`Box`, `Triangle`, `Kaiser`), linear-light averaging (`SrgbCorrect`), alpha-test
+  coverage that stays constant down the chain (`PreserveAlphaCoverage`, `AlphaCutoff`), renormalised normal-map levels
+  (`NormalMap`), wrapping edges (`Wrap`) and `MaxLevels`.
+- **`NormalMaps`**: `FromHeight` (Sobel, OpenGL or DirectX green), `Renormalize`, `FlipGreen`, `ReconstructZ` for a
+  two-channel BC5 map, and `Blend`, reoriented normal mapping of a detail map over a base.
+- **`ChannelPacking`**: `Pack` builds an `Rgba8` texture from up to four images with a channel selector, default and
+  inversion per slot; `Unpack` takes one channel out as `Gray8`; `PackOcclusionRoughnessMetallic` is glTF's ORM
+  (R occlusion, G roughness, B metallic), `PackUnityMetallicSmoothness` and `PackUnityMaskMap` are Unity's, with
+  smoothness = 1 − roughness in alpha.
+- **`Tiling`**: `Offset` shifts with wrap-around; `MakeSeamless` cross-fades each edge with the mirrored opposite edge.
+- **`Recolor`**: `Tint` (a multiply in linear light), `HueShift`, `ReplaceHue` and `ColorizeByMask`; alpha is kept.
+- **`TextureAtlas.Pack`** shelf-packs images into one `Rgba8` atlas, with padding filled by each image's edge pixels
+  and optional power-of-two sides, and returns each image's rectangle.
+- **`UvPainting`**: `Dab` and `Stroke` paint a round brush at UV coordinates in place and return the changed
+  rectangle; `DilateEdges` bleeds covered pixels outwards over a coverage mask for UV seams.
+- **`TextureEncoding.EncodeDds`** writes a DDS texture whose mip levels come from `MipChain` and not from the DDS
+  encoder's own box filter, which keeps the codec module free of the rest of the engine.
 
 ## Resampling
 

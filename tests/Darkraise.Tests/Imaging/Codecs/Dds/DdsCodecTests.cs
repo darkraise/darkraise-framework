@@ -701,13 +701,14 @@ public sealed class DdsCodecTests
     }
 
     [Fact]
-    public void Encoding_is_not_supported()
+    public void Encoding_needs_a_frame()
     {
         using var output = new MemoryStream();
 
-        Assert.Throws<NotSupportedException>(() => Codec.Encode([], output, new EncoderOptions(), CancellationToken.None));
-        Assert.Empty(Codec.EncodeFormats);
-        Assert.Equal(CodecCapabilities.Decode | CodecCapabilities.MultiFrameDecode, Codec.Capabilities);
+        // DdsEncoderTests cover the encoder; here only that the codec no longer refuses to encode.
+        Assert.Throws<ArgumentException>(() => Codec.Encode([], output, new EncoderOptions(), CancellationToken.None));
+        Assert.Equal(0, output.Length);
+        Assert.True(Codec.Capabilities.HasFlag(CodecCapabilities.Decode | CodecCapabilities.MultiFrameDecode));
     }
 
     // ---------------------------------------------------------------- cancellation

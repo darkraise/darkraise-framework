@@ -7,9 +7,9 @@ namespace Darkraise.Imaging.Codecs.Dds;
 // entry is a subset index, with 0x80 set on a subset's anchor (fix-up) pixel, which stores one index bit less.
 internal static class Bptc
 {
-    private static ReadOnlySpan<byte> Weights2 => [0, 21, 43, 64];
-    private static ReadOnlySpan<byte> Weights3 => [0, 9, 18, 27, 37, 46, 55, 64];
-    private static ReadOnlySpan<byte> Weights4 => [0, 4, 9, 13, 17, 21, 26, 30, 34, 38, 43, 47, 51, 55, 60, 64];
+    internal static ReadOnlySpan<byte> Weights2 => [0, 21, 43, 64];
+    internal static ReadOnlySpan<byte> Weights3 => [0, 9, 18, 27, 37, 46, 55, 64];
+    internal static ReadOnlySpan<byte> Weights4 => [0, 4, 9, 13, 17, 21, 26, 30, 34, 38, 43, 47, 51, 55, 60, 64];
 
     // Colour and alpha endpoint bits of BC7's eight modes.
     private static ReadOnlySpan<byte> Bc7ColourBits => [4, 6, 5, 7, 5, 7, 7, 5];
@@ -24,7 +24,8 @@ internal static class Bptc
     private static ReadOnlySpan<byte> Bc6GreenBits => [5, 6, 4, 5, 4, 5, 5, 6, 5, 6, 10, 9, 8, 4];
     private static ReadOnlySpan<byte> Bc6BlueBits => [5, 6, 4, 4, 5, 5, 5, 5, 6, 6, 10, 9, 8, 4];
 
-    private static ReadOnlySpan<byte> TwoSubsets =>
+    // Shared with Bc7Encoder: per partition, 16 bytes of subset (low bits) and anchor flag (0x80).
+    internal static ReadOnlySpan<byte> TwoSubsets =>
         [
             128,
             0,
