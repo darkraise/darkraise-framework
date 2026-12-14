@@ -78,7 +78,8 @@ internal static class DiffViewDemos
                 "DiffView",
                 "Virtualized diff of one file: unified or side by side, line numbers, intra-line highlights, "
                     + "hunk action buttons and line selection for partial staging. Wheel or arrow keys scroll; "
-                    + "Shift+wheel or the scrollbar along the bottom scrolls long lines sideways.",
+                    + "Shift+wheel or the scrollbar along the bottom scrolls long lines sideways. On a diff too large to show, "
+                    + "Enter or Space on the focused view presses its Show anyway or Open button.",
                 BuildUnified(),
                 BuildSideBySide(),
                 BuildPlaceholders(),

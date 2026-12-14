@@ -301,6 +301,70 @@ public sealed class DiffViewTests
         Assert.Equal((1, 1), (requests, opens));
     }
 
+    private const int VkReturn = 0x0D;
+    private const int VkSpace = 0x20;
+
+    // The button lives in the placeholder, not in the Tab order: a focused view takes Enter or Space for it.
+    [Fact]
+    public void A_focused_view_presses_the_too_large_button_with_Enter_or_Space()
+    {
+        var view = Arranged(TooLarge());
+        var requests = 0;
+        view.ShowFullDiffRequested += (_, _) => requests++;
+        Painted(view);
+
+        Assert.True(view.KeyDownForTest(VkReturn));
+        Assert.True(view.KeyDownForTest(VkSpace));
+        Assert.Equal(2, requests);
+
+        var opens = 0;
+        view.TooLargeAction = DiffTooLargeAction.OpenExternally;
+        view.OpenExternally = _ =>
+        {
+            opens++;
+            return Task.CompletedTask;
+        };
+        Painted(view);
+
+        Assert.True(view.KeyDownForTest(VkReturn));
+        Assert.Equal((2, 1), (requests, opens));
+
+        view.OpenExternally = null;
+        Painted(view);
+
+        Assert.False(view.KeyDownForTest(VkReturn));
+        Assert.Equal((2, 1), (requests, opens));
+    }
+
+    [Fact]
+    public void Enter_on_a_shown_diff_presses_nothing()
+    {
+        var view = Arranged(Sample());
+        var requests = 0;
+        view.ShowFullDiffRequested += (_, _) => requests++;
+        Painted(view);
+
+        Assert.False(view.KeyDownForTest(VkReturn));
+        Assert.Equal(0, requests);
+    }
+
+    // Keyboard focus shows on the button Enter presses, not only around the view.
+    [Fact]
+    public void The_too_large_button_shows_the_focus_ring_while_focus_is_visible()
+    {
+        var view = Arranged(TooLarge());
+        var focus = ThemeManager.Current.BorderFocus;
+        bool Ring(DiffView v) =>
+            PaintRecorded(v)
+                .Calls.Any(call => call.Method == nameof(IDrawingContext.DrawRoundedRect) && Equals(call.Arguments[5], focus));
+
+        Assert.False(Ring(view));
+
+        view.IsFocusVisible = true;
+
+        Assert.True(Ring(view));
+    }
+
     // An open ends where its handler completes: without a context its continuation runs inside SetResult.
     private static void WithoutSynchronizationContext(Action body)
     {

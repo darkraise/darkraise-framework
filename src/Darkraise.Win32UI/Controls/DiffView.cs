@@ -772,6 +772,11 @@ public sealed class DiffView : Control
             hAlign: 1,
             vAlign: 1
         );
+        // The button is not in the Tab order: Enter or Space on the focused view presses it, so keyboard focus shows on it.
+        if (IsFocusVisible)
+#pragma warning disable DRUI020 // the ring follows the button's 3 px corner, 2 px out
+            ctx.DrawRoundedRect(x - 2f, y - 2f, width + 4f, ButtonHeight + 8f, 5f, tokens.BorderFocus, 1f);
+#pragma warning restore DRUI020
         _tooLargeButton = (x, y, width, ButtonHeight + 4f);
     }
 
@@ -953,9 +958,16 @@ public sealed class DiffView : Control
             ClearSelection();
             return true;
         }
-        // A placeholder has nothing to scroll.
+        // A placeholder has nothing to scroll; Enter or Space presses its too-large button where the last paint placed one.
         if (Placeholder != DiffPlaceholder.None)
+        {
+            if ((keyCode == VkReturn || keyCode == VkSpace) && _tooLargeButton is not null)
+            {
+                ClickTooLargeButton();
+                return true;
+            }
             return base.OnKeyDown(keyCode);
+        }
         var page = Math.Max(_rowHeight, RowsViewport - _rowHeight);
         int? target = keyCode switch
         {
