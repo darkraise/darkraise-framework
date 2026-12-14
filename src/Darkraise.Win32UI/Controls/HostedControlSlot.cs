@@ -23,9 +23,10 @@ using Darkraise.Win32UI.Layout;
 /// </remarks>
 internal sealed class HostedControlSlot
 {
-    // Each hosted control's requested size, captured once at host-creation time (consumers overwrite
-    // Width/Height every render, which would otherwise erase the explicit-size flag). A control whose
-    // intended size is smaller than its slot renders centered; otherwise it fills the slot.
+    // Each hosted control's requested size, captured once at host-creation time. The slot arranges the
+    // control every render without marking it explicit, so the capture is what keeps an authored size
+    // apart from the slot's. A control whose intended size is smaller than its slot renders centered;
+    // otherwise it fills the slot.
     private readonly Dictionary<Control, (int? W, int? H)> _intent = [];
 
     /// <summary>Capture <paramref name="control"/>'s explicit-size intent once, at host-creation time.</summary>
@@ -45,12 +46,7 @@ internal sealed class HostedControlSlot
         return (useW, useH, (w - useW) / 2, (h - useH) / 2);
     }
 
-    private static void Arrange(Control control, int w, int h)
-    {
-        control.Width = w;
-        control.Height = h;
-        control.ArrangeOverride(new Rectangle(0, 0, w, h));
-    }
+    private static void Arrange(Control control, int w, int h) => control.ArrangeOverride(new Rectangle(0, 0, w, h));
 
     /// <summary>
     /// Size, arrange, clip, and render <paramref name="control"/> inside the slot at (x, y, w, h), reusing

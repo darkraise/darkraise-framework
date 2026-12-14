@@ -155,8 +155,6 @@ public partial class CodeDisplay
         int restY = content.Y + Tokens.SpacingSm;
         _findBarRestRect = new Rectangle(restX, restY, size.Width, size.Height);
 
-        _findBar.Width = size.Width;
-        _findBar.Height = size.Height;
         _findBar.ArrangeOverride(new Rectangle(0, 0, size.Width, size.Height));
 
         bool entering = _findBarMotion.State != PopupMotion.MotionState.Leaving;
