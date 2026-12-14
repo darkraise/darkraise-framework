@@ -269,6 +269,67 @@ public partial class ModelView
         );
     }
 
+    /// <summary>
+    /// Where a point in the model's space is drawn, in the control's own pixels, with the camera and pose of the
+    /// view now; null when the point is behind the camera or the view has no area.
+    /// </summary>
+    /// <param name="point">The point, in the model's space.</param>
+    public (float X, float Y)? Project(Vector3 point)
+    {
+        Rectangle box = LocalContentBox();
+        if (box.Width <= 0 || box.Height <= 0)
+            return null;
+        return new Projector(box, _orbit.Camera).Project(point, out float x, out float y) ? (x, y) : null;
+    }
+
+    /// <summary>A node's position in the model's space in the pose shown now (the clip's time and the overrides); null for no such node.</summary>
+    /// <param name="node">The node's index.</param>
+    public Vector3? NodePosition(int node) => EditWorld() is { } world && (uint)node < (uint)world.Length ? world[node].Translation : null;
+
+    /// <summary>
+    /// A point a pointer can take hold of a manipulator handle at, in the control's own pixels: on the axis's line
+    /// for <see cref="ModelViewTool.Move"/> and <see cref="ModelViewTool.Scale"/>, on the axis's ring for
+    /// <see cref="ModelViewTool.Rotate"/>, the centre for the scale's even handle. Null when no manipulator is shown.
+    /// </summary>
+    /// <param name="handle">0, 1 or 2 for the X, Y or Z axis; 3 for the scale's even handle.</param>
+    public (float X, float Y)? HandlePoint(int handle)
+    {
+        Rectangle box = LocalContentBox();
+        ModelCamera camera = _orbit.Camera;
+        if (
+            (uint)handle > UniformHandle
+            || EditWorld() is not { } world
+            || !Manipulator(world, camera, box.Height, out Vector3 origin, out Vector3 x, out Vector3 y, out Vector3 z, out float length)
+        )
+            return null;
+        if (handle == UniformHandle)
+            return _tool == ModelViewTool.Scale ? Project(origin) : null;
+        Vector3 axis = handle switch
+        {
+            0 => x,
+            1 => y,
+            _ => z,
+        };
+        if (_tool != ModelViewTool.Rotate)
+            return Project(origin + (axis * length * 0.8f));
+        // Of the ring's points halfway between the other rings, the one drawn farthest from the centre.
+        (Vector3 u, Vector3 v) = Perpendiculars(axis);
+        (float X, float Y)? centre = Project(origin);
+        (float X, float Y)? best = null;
+        float bestDistance = -1;
+        for (int i = 0; i < 4; i++)
+        {
+            float angle = (i + 0.5f) * MathF.PI / 2;
+            if (centre is not { } c || Project(origin + (((u * MathF.Cos(angle)) + (v * MathF.Sin(angle))) * length)) is not { } p)
+                continue;
+            float distance = MathF.Abs(p.X - c.X) + MathF.Abs(p.Y - c.Y);
+            if (distance > bestDistance)
+                (best, bestDistance) = (p, distance);
+        }
+
+        return best;
+    }
+
     // ── Test seams ──
 
     internal void ToolDownForTest(int x, int y) => ToolDown(x, y);
