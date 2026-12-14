@@ -5,8 +5,8 @@
 
 | # | Item | Assigned | Acceptance | State | Note |
 |---|---|---|---|---|---|
-| 1 | Assigning `Control.Width` requests no layout, so a wrapped label keeps its old height until another layout pass: "how can we fix that issue?" | - | A1, A2, A3, A4, A5, A6, A11, A20 | open | See UX-1 and UX-2. Coalesced before the next paint |
+| 1 | Assigning `Control.Width` requests no layout, so a wrapped label keeps its old height until another layout pass: "how can we fix that issue?" | - | A1, A2, A3, A4, A5, A6, A11, A20, A21, A23 | open | See UX-1 and UX-2. Coalesced before the next paint |
 | 2 | "ensure the performance and memory footprint" | - | A10, A14, A15, A16, A17, A18 | open | See OP-3, OP-4 and OP-5. Scenes, counts, allocations |
 | 3 | "Both together": move the framework's internal placement assignments off the public setters | - | A7, A8, A9, A19 | open | See UX-3 and Appendix A of the spec (31 placement sites) |
-| 4 | "Yes, boards": annotated before-and-after state boards of the affected surfaces | - | A12, A13 | open | See UI-1, UI-2, OP-1 and OP-2 |
+| 4 | "Yes, boards": annotated before-and-after state boards of the affected surfaces | - | A12, A13, A22 | open | See UI-1, UI-2, OP-1 and OP-2 |
 | 5 | DataGrid header fit: `HeaderControlFit` measures a centre or right aligned header control at its previous placement, not at its natural size | - | - | open | Found by the inventory. This spec preserves today's pixels (Appendix A, Preserve); the fix waits for a ruling |
