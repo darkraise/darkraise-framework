@@ -69,6 +69,10 @@ internal static partial class QueryTranslator
             Element key = Selected(keySelector);
             if (HoldsEntity(key))
                 throw Refused(keySelector.Body, GroupKey);
+            foreach (SqlExpression part in Expressions(key))
+                expressions.Comparable(keySelector.Body, part);
+            if (dialect.PlaceholderMode == SqlPlaceholderMode.PerOccurrence && Expressions(key).Any(HoldsParameter))
+                key = WrapKey(key);
             Element rows = elementSelector is null ? element : Selected(elementSelector);
             groupBy = [.. Expressions(key)];
             if (groupBy.Count == 0)

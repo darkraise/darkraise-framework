@@ -1,10 +1,13 @@
+#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL
+using Darkraise.Data.Testing.Behaviour.Orm;
 #if DATA_DRIVER_POSTGRES
 using Darkraise.Data.Testing.Behaviour.Postgres;
+#endif
 
 namespace Darkraise.Data.Testing.Query;
 
 /// <summary>
-/// A schema holding <see cref="QueryShop"/>'s <c>Patrons</c> table seeded with <see cref="QuerySeed.Rows"/>, and the
+/// A server scope holding <see cref="QueryShop"/>'s <c>Patrons</c> table seeded with <see cref="QuerySeed.Rows"/>, and the
 /// comparisons of the server query tests (spec §3.11): as a multiset, in order, and by count and membership for an
 /// unordered <c>First</c> or <c>Take</c>.
 /// </summary>
@@ -20,24 +23,47 @@ public sealed class QueryOracle : IAsyncDisposable
         + "\"Day\" date NOT NULL, \"Units\" numeric NOT NULL, \"Doc\" jsonb NOT NULL, \"Email\" citext NOT NULL, "
         + "\"ExternalId\" uuid NOT NULL, \"Photo\" bytea)";
 
-    private QueryOracle(SchemaScope scope) => Scope = scope;
+    // MySQL has no named enum type, citext or uuid: an ENUM column, a case-insensitive, accent-sensitive collation and
+    // char(36) stand in for them; every DateTime column is datetime(6) (decision 6) and Units an int. Doc is longtext:
+    // MySQL compares a json column as a document, so the module refuses equality and DISTINCT over one (A30).
+    private const string MySqlPatronsTable =
+        "`Patrons` (`Id` int PRIMARY KEY, `Name` longtext NOT NULL, `Nickname` longtext, `Alias` longtext, "
+        + "`Age` int NOT NULL, `Qty` smallint NOT NULL, `Points` bigint NOT NULL, "
+        + "`Balance` decimal(12,2) NOT NULL, `Discount` decimal(12,2), `Score` double NOT NULL, "
+        + "`Ratio` float NOT NULL, `IsActive` tinyint(1) NOT NULL, `Level` int NOT NULL, "
+        + "`Tier` varchar(20) NOT NULL, `Rank` int, `Mood` enum('Calm','Busy'), "
+        + "`Created` datetime(6) NOT NULL, `Stamp` datetime(6) NOT NULL, "
+        + "`Day` datetime(6) NOT NULL, `Units` int NOT NULL, `Doc` longtext NOT NULL, "
+        + "`Email` varchar(255) COLLATE utf8mb4_0900_as_ci NOT NULL, `ExternalId` char(36) NOT NULL, `Photo` longblob)";
 
-    /// <summary>The schema the table is in.</summary>
-    public SchemaScope Scope { get; }
+    private QueryOracle(ServerScope scope) => Scope = scope;
 
-    /// <summary>Creates the schema, the <c>mood</c> enum type and the table, and inserts every seeded row.</summary>
+    /// <summary>The scope the table is in.</summary>
+    public ServerScope Scope { get; }
+
+#if DATA_DRIVER_POSTGRES
+    /// <summary>The PostgreSQL schema the table is in, for the PostgreSQL-only rows.</summary>
+    public SchemaScope PostgresScope => ((PostgresServerScope)Scope).Schema;
+#endif
+
+    /// <summary>Creates the scope, PostgreSQL's <c>mood</c> enum type and the table, and inserts every seeded row.</summary>
     public static async Task<QueryOracle> CreateAsync(DatabaseServer server, CancellationToken cancellationToken)
     {
-        var oracle = new QueryOracle(await SchemaScope.CreateAsync(server, cancellationToken).ConfigureAwait(false));
+        var oracle = new QueryOracle(await ServerScope.OpenAsync(server, cancellationToken).ConfigureAwait(false));
         try
         {
-            string schema = oracle.Scope.Schema;
-            await oracle
-                .Scope.ExecuteAsync($"CREATE TYPE {schema}.mood AS ENUM ('Calm', 'Busy')", cancellationToken)
-                .ConfigureAwait(false);
-            await oracle.Scope.ExecuteAsync($"CREATE TABLE {schema}.{PatronsTable}", cancellationToken).ConfigureAwait(false);
+            if (oracle.Scope.Provider == "mysql")
+                await oracle.Scope.ExecuteAsync($"CREATE TABLE {MySqlPatronsTable}", cancellationToken).ConfigureAwait(false);
+            else
+            {
+                await oracle
+                    .Scope.ExecuteAsync("CREATE TYPE mood AS ENUM ('Calm', 'Busy')", cancellationToken)
+                    .ConfigureAwait(false);
+                await oracle.Scope.ExecuteAsync($"CREATE TABLE {PatronsTable}", cancellationToken).ConfigureAwait(false);
+            }
             await using QueryShop seeding = oracle.Context();
-            seeding.Patrons.AddRange(QuerySeed.Rows.Select(Copy));
+            // A MySQL datetime(6) column holds UTC (decision 6): the unspecified seed values go in as the same wall clock.
+            seeding.Patrons.AddRange(QuerySeed.Rows.Select(oracle.Stored));
             int saved = await seeding.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
             Check.Equal(QuerySeed.Rows.Count, saved, "seeded rows");
         }
@@ -47,6 +73,21 @@ public sealed class QueryOracle : IAsyncDisposable
             throw;
         }
         return oracle;
+    }
+
+    /// <summary>
+    /// The Kind a DateTime read from <c>Stamp</c> or <c>Day</c> has: Unspecified from PostgreSQL's <c>timestamp</c> and
+    /// <c>date</c>, Utc from MySQL's <c>datetime(6)</c>.
+    /// </summary>
+    public DateTimeKind WallClockKind => Scope.Provider == "mysql" ? DateTimeKind.Utc : DateTimeKind.Unspecified;
+
+    /// <summary>A copy of a seeded row as the server stores and reads it back: <see cref="WallClockKind"/> on its wall clocks.</summary>
+    public Patron Stored(Patron row)
+    {
+        Patron copy = Copy(row);
+        copy.Stamp = DateTime.SpecifyKind(copy.Stamp, WallClockKind);
+        copy.Day = DateTime.SpecifyKind(copy.Day, WallClockKind);
+        return copy;
     }
 
     /// <summary>A new context over the schema.</summary>

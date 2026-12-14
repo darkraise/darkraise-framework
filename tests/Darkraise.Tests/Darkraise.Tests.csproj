@@ -25,6 +25,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="Darkraise.Acceptance.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="../../src/Darkraise/Darkraise.csproj" />
     <ProjectReference Include="../../src/Darkraise.Api/Darkraise.Api.csproj" />
     <ProjectReference Include="../../src/Darkraise.Testing/Darkraise.Testing.csproj" />

@@ -118,6 +118,7 @@ internal static partial class SimdChecks
                 "PyramidMath.Downsample8Bgra",
                 "PyramidMath.Downsample8Bgra128",
             ],
+            ["simd ResamplePasses.Horizontal"] = ["ResamplePasses.Lanes", "ResamplePasses.Store"],
             ["simd Sharpening.Apply"] =
             [
                 "ColorRows.Load",
@@ -176,5 +177,6 @@ internal static partial class SimdChecks
         RegisterSpatial(checks);
         RegisterDetail(checks);
         RegisterCoarse(checks);
+        RegisterResampling(checks);
     }
 }

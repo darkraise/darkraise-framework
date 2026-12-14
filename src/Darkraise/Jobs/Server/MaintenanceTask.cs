@@ -31,7 +31,10 @@ internal sealed class MaintenanceTask
     /// <param name="cancellationToken">Cancellation token.</param>
     public void Start(CancellationToken cancellationToken)
     {
-        _maintenanceTask = Task.WhenAll(RunPurgeAsync(cancellationToken), RunSweepAsync(cancellationToken));
+        _maintenanceTask = Task.WhenAll(
+            Task.Run(() => RunPurgeAsync(cancellationToken), CancellationToken.None),
+            Task.Run(() => RunSweepAsync(cancellationToken), CancellationToken.None)
+        );
     }
 
     /// <summary>
@@ -112,7 +115,11 @@ internal sealed class MaintenanceTask
     /// </summary>
     internal async Task SweepAbandonedJobsAsync(DateTime now, CancellationToken cancellationToken)
     {
-        var requeued = await _storage.RequeueAbandonedJobsAsync(now - _options.AbandonedJobTimeout, cancellationToken);
+        var timeout = _options.AbandonedJobTimeout;
+        if (timeout == Timeout.InfiniteTimeSpan || now - DateTime.MinValue <= timeout)
+            return;
+
+        var requeued = await _storage.RequeueAbandonedJobsAsync(now - timeout, cancellationToken);
 
         foreach (var job in requeued)
         {

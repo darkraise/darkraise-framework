@@ -113,36 +113,97 @@ public static class ZipArchiveExt
         var entry = archive.GetEntryImproved(entryName);
 
         using var stream = entry.Open();
-        var xml = LoadXDocumentWithoutDtd(stream);
+        var xml = LoadXDocumentWithoutDtd(stream, entryName);
         return xml;
     }
 
     public static XDocument LoadHtml(this ZipArchive archive, string entryName)
     {
         var html = archive.LoadText(entryName);
-        return LoadXDocumentWithoutDtd(html);
+        return LoadXDocumentWithoutDtd(html, entryName);
     }
 
     /// <summary>
     /// Loads the given xml into an XDocument without loading external DTD definitions (which seems to not work in some cases).
     /// </summary>
-    /// <param name="xml"></param>
-    /// <returns></returns>
-    private static XDocument LoadXDocumentWithoutDtd(string xml)
+    private static XDocument LoadXDocumentWithoutDtd(string xml, string entryPath)
     {
         using var stream = new MemoryStream(Format.Constants.DefaultEncoding.GetBytes(xml));
-        return LoadXDocumentWithoutDtd(stream);
+        return LoadXDocumentWithoutDtd(stream, entryPath);
     }
 
     /// <summary>
-    /// Loads the given stream into a XDocument without loading external DTD definitions (which seems to not work in some cases).
+    /// Loads the given stream into a XDocument without loading external DTD definitions (which seems to not work in some cases),
+    /// refusing an element nested deeper than <see cref="DepthLimitedXmlReader.MaxDepth"/> levels.
     /// </summary>
-    /// <param name="stream"></param>
-    /// <returns></returns>
-    private static XDocument LoadXDocumentWithoutDtd(Stream stream)
+    private static XDocument LoadXDocumentWithoutDtd(Stream stream, string entryPath)
     {
         var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Ignore };
-        using var reader = XmlReader.Create(stream, settings);
+        using var reader = new DepthLimitedXmlReader(XmlReader.Create(stream, settings), entryPath);
         return XDocument.Load(reader);
+    }
+
+    private sealed class DepthLimitedXmlReader(XmlReader inner, string entryPath) : XmlReader
+    {
+        public const int MaxDepth = 256;
+
+        public override int AttributeCount => inner.AttributeCount;
+        public override string BaseURI => inner.BaseURI;
+        public override int Depth => inner.Depth;
+        public override bool EOF => inner.EOF;
+        public override bool IsEmptyElement => inner.IsEmptyElement;
+        public override string LocalName => inner.LocalName;
+        public override string NamespaceURI => inner.NamespaceURI;
+        public override XmlNameTable NameTable => inner.NameTable;
+        public override XmlNodeType NodeType => inner.NodeType;
+        public override string Prefix => inner.Prefix;
+        public override ReadState ReadState => inner.ReadState;
+        public override string Value => inner.Value;
+
+        public override bool Read()
+        {
+            if (!inner.Read())
+            {
+                return false;
+            }
+
+            if (inner.NodeType == XmlNodeType.Element && inner.Depth + 1 > MaxDepth)
+            {
+                throw new EpubParseException($"XML nesting deeper than {MaxDepth} levels in '{entryPath}'.");
+            }
+
+            return true;
+        }
+
+        public override string GetAttribute(int i) => inner.GetAttribute(i);
+
+        public override string? GetAttribute(string name) => inner.GetAttribute(name);
+
+        public override string? GetAttribute(string name, string? namespaceURI) => inner.GetAttribute(name, namespaceURI);
+
+        public override string? LookupNamespace(string prefix) => inner.LookupNamespace(prefix);
+
+        public override bool MoveToAttribute(string name) => inner.MoveToAttribute(name);
+
+        public override bool MoveToAttribute(string name, string? ns) => inner.MoveToAttribute(name, ns);
+
+        public override bool MoveToElement() => inner.MoveToElement();
+
+        public override bool MoveToFirstAttribute() => inner.MoveToFirstAttribute();
+
+        public override bool MoveToNextAttribute() => inner.MoveToNextAttribute();
+
+        public override bool ReadAttributeValue() => inner.ReadAttributeValue();
+
+        public override void ResolveEntity() => inner.ResolveEntity();
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                inner.Dispose();
+            }
+            base.Dispose(disposing);
+        }
     }
 }

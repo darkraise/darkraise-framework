@@ -71,9 +71,8 @@ internal static class OpfReader
                             Scheme = (string?)elem.Attribute(OpfMetadataMeta.Attributes.Scheme),
                             Property = (string?)elem.Attribute(OpfMetadataMeta.Attributes.Property),
                             Text =
-                                epubVersion == EpubVersion.Epub2
-                                    ? (string?)elem.Attribute(OpfMetadataMeta.Attributes.Content)
-                                    : elem.Value,
+                                (string?)elem.Attribute(OpfMetadataMeta.Attributes.Content)
+                                ?? (epubVersion == EpubVersion.Epub2 ? null : elem.Value),
                         })
                     ?? [],
                 Publishers = metadata?.Elements(OpfElements.Publisher).AsStringList() ?? [],

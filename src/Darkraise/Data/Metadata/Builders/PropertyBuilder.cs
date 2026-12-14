@@ -60,6 +60,20 @@ public sealed class PropertyBuilder<TProperty>
         return this;
     }
 
+    /// <summary>
+    /// Sets the collation of a string column, written after its type when the schema is created; it wins over the
+    /// model's <see cref="ModelBuilder.UseCollation(string)"/>. Queries are unchanged: they compare under the column's
+    /// collation. On MySQL the name has only letters, digits and underscores.
+    /// </summary>
+    /// <param name="collation">The collation's name, such as <c>utf8mb4_0900_bin</c>.</param>
+    /// <returns>This builder.</returns>
+    public PropertyBuilder<TProperty> UseCollation(string collation)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(collation);
+        configuration.Collation = collation;
+        return this;
+    }
+
     /// <summary>Stores the property as <typeparamref name="TProvider"/>; only <see cref="string"/> on an enum property is supported.</summary>
     /// <typeparam name="TProvider">The stored type.</typeparam>
     /// <returns>This builder.</returns>

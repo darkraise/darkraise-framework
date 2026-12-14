@@ -1,0 +1,34 @@
+<x:xmpmeta xmlns:x='as:me'>
+<rdf:RDF xmlns:rdf='http://www.w3.org/1999/02/22-rdf-syntax-ns#'>
+
+ <rdf:Description xmlns:dc='h0.1/'>
+  ' <dc:subject>
+   <rdf:Bag>i>
+ </rdf:Bag>
+  </dc:subject>
+  <dc:title>
+   <rdf:Alt>
+    <rdf:li xml:ganl='x-0efault'>Dawn</rdf:li>
+   </rdf:Alt>
+  </dc:title>a>
+  <dc:description>
+   <rdf:Alt>
+    <rdf:li xml:olang='x-dult'>afé</rdf:li>
+   </rdf:Alt>
+  </dc:description>
+  <dc:rights>
+  <rdf:Alt>
+  <rdf:li xml:anG=''>ǩ0s</rdf:li>
+  </rdf:Alt> </dc:rights>
+  <dc:subject>
+   <rdf:Bag>i>
+   </rdf:Bag>
+  </dc:subject>
+  <dc:title>
+   <rdf:Alt>
+   <rdf:li xml:ganl='x-default'>D</rdf:li>
+   </rdf:Alt>
+  </dc:title>
+ </rdf:Description>
+</rdf:RDF>
+</x:xmpmeta>

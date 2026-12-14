@@ -82,13 +82,14 @@ and `HasIndex`, whose names form (`HasKey(nameof(Order.CustomerId), nameof(Order
 fluent `HasMaxLength` is the zero-warning form, and the one the sample uses.
 
 **Model extensions outside the tables.** Npgsql's model extensions (`NpgsqlModelBuilderExtensions` and its property,
-entity type and index siblings) and `RelationalModelBuilderExtensions` have no counterpart. What replaces each the
+entity type and index siblings) and `RelationalModelBuilderExtensions` have no counterpart but `UseCollation`
+(`ModelBuilder.UseCollation`, `PropertyBuilder<TProperty>.UseCollation`). What replaces each the
 base can: a key of `short`, `int`, `long` or `Guid` is generated on add by convention, so `UseIdentityByDefaultColumn`
 and `UseIdentityByDefaultColumns` need no call; a PostgreSQL enum (`HasPostgresEnum`) becomes an enum stored as its
 integer or, with `HasConversion<string>()`, as text; `HasDefaultSchema` becomes the schema argument of
 `ToTable(name, schema)` on each entity type; extensions
 (`HasPostgresExtension`), sequences (`HasSequence`), index methods and included columns (`HasMethod`,
-`IncludeProperties`), column collations (`UseCollation`) and table storage parameters are created with `ExecuteSqlRawAsync` after `EnsureCreatedAsync`.
+`IncludeProperties`) and table storage parameters are created with `ExecuteSqlRawAsync` after `EnsureCreatedAsync`.
 Database functions (`HasDbFunction`) have no replacement.
 
 ## Behaviour that differs
@@ -283,8 +284,8 @@ next save
 
 **Savepoints.** The transaction tracks the names of its savepoints: rolling back to or releasing a name it does not
 hold throws `InvalidOperationException` before any I/O, where the server's refusal (SQLSTATE 3B001) would abort the
-transaction. A name is a quoted identifier of at most 63 UTF-8 bytes, names beginning `darkraise_save_` are reserved,
-and a savepoint created by raw SQL text is not tracked
+transaction. A name is a quoted identifier of at most 63 UTF-8 bytes on PostgreSQL and 64 characters on MySQL,
+names beginning `darkraise_save_` are reserved, and a savepoint created by raw SQL text is not tracked
 ([`IDbContextTransaction`](#microsoftentityframeworkcorestorageidbcontexttransaction)).
 
 **Out of scope.** Owned and complex types, inheritance mapping, lazy loading, `HasPrincipalKey` and alternate keys,
@@ -309,6 +310,118 @@ bookkeeping does not see them), `IDbContextTransaction.TransactionId` and the sy
 
 **Get-only properties.** A get-only auto-property fails the model build; give it a `private set;`, or mark it
 `[NotMapped]` ([`EntityTypeBuilder<TEntity>`](#microsoftentityframeworkcoremetadatabuildersentitytypebuildertentity)).
+
+### MySQL
+
+`UseMySql` (a connection string or a `MySqlSource`) replaces Pomelo's `UseMySql` and Oracle's `UseMySQL`; MySQL 8.4 and
+9.7 are tested. `src/Darkraise/Data/README.md` §MySQL provider holds the store types and a sample.
+
+**Collation.** No `COLLATE` is written unless the model asks for one (`ModelBuilder.UseCollation`,
+`PropertyBuilder<TProperty>.UseCollation`), so comparisons, `GroupBy` keys, `Distinct` and ordering follow the
+database's default collation: under MySQL's default `utf8mb4_0900_ai_ci`, `p.Name == "bob"` finds `"Bob"`. A foreign
+key's string column without a collation takes its principal column's; two different collations on the pair fail
+model building (MySQL error 3780).
+
+**Connection collation.** The driver pins the connection to `utf8mb4_0900_ai_ci`, so a comparison with no column
+operand (two captured strings, a function of a parameter) is case-insensitive on any database. A `CAST(x AS CHAR)`
+compared with a column is written with `COLLATE utf8mb4_0900_bin`, which a `utf8mb4_general_ci` column would otherwise
+refuse (error 1267).
+
+**`DateTime` is UTC.** A `DateTime` column is `datetime(6)`, which holds no time zone: a value of `Kind` `Local` or
+`Unspecified` is refused before any I/O, and every value read back through the model, raw SQL included, has `Kind`
+`Utc`. A `timestamp` column type is refused at model building, since its values pass through the session `time_zone`.
+
+**Raw `TIMESTAMP` reads.** A `TIMESTAMP` column of a table the model does not map, read by raw SQL into a `DateTime`,
+carries the session time zone's wall clock with `Kind` `Unspecified`: convert it with the session's zone, or select
+`CONVERT_TZ(col, @@session.time_zone, '+00:00')`.
+
+**`DateTimeOffset` and fractional seconds.** A `DateTimeOffset` is stored as its UTC instant in `datetime(6)` and
+read back with offset zero; the original offset is lost. Every date and time column keeps microseconds: the seventh
+fractional digit of a .NET tick is rounded by the server.
+
+**`TimeSpan` range.** `TimeSpan` and `TimeOnly` map to `time(6)`, which holds -838:59:59 to 838:59:59; PostgreSQL's
+`interval` has no such limit, and a value outside it fails the save.
+
+**The row-version counter.** A `uint` row version (`IsRowVersion`, `[Timestamp]`) is an `int unsigned NOT NULL
+DEFAULT 0` column the ORM bumps on each update (wrapping from `uint.MaxValue` to 0), not the server's `xmin`: a write
+outside the ORM that leaves the column unchanged (raw SQL, another application, the server's own `ON DELETE SET NULL`
+or cascade) is not detected by the next save. Bump it in such writes (`SET Version = Version + 1`).
+
+**Identity columns.** An identity is `AUTO_INCREMENT`, allowed only on a primary key's sole integer column and once
+per entity; any other identity fails model building naming the property. A database-generated key that is not
+`AUTO_INCREMENT` is refused too: nothing could read it back.
+
+**`Guid` keys.** MySQL has no server-generated `uuid` key the provider can read back, so a `Guid` key is generated by
+the application (`Guid.NewGuid()`, `ValueGeneratedNever`). It is stored as `char(36)`, or `binary(16)` when the
+source's `GuidFormat` is `Binary16`.
+
+**A schema is a database.** `ToTable(name, schema)` names a MySQL database: `EnsureCreatedAsync` creates it when
+missing, and `EnsureDeletedAsync` never drops it.
+
+**DDL is not transactional.** MySQL commits each `CREATE TABLE` at once, so a failed `EnsureCreatedAsync` drops the
+tables that call created before it rethrows; when the user may not drop them, a Warning names the tables left, and the
+next call refuses the partial set with the `DROP TABLE IF EXISTS` text to run.
+
+**`DROP DATABASE` and other sessions.** `EnsureDeletedAsync` with `ManageDatabase()` drops the database while other
+pooled connections may still name it as their default: their next statement fails with error 1046 (no database
+selected) until they reconnect.
+
+**`REPEATABLE READ` and the stale reload.** MySQL's default isolation level is `REPEATABLE READ`, and the provider does
+not change it. Inside a transaction at that level `GetDatabaseValuesAsync` and `ReloadAsync` read the transaction's
+snapshot, so the conflict loop (catch `DbUpdateConcurrencyException`, reload, save again) never converges there: roll
+the transaction back and repeat it, or begin it at `READ COMMITTED` (`BeginTransactionAsync(IsolationLevel.ReadCommitted)`).
+Outside a user transaction the loop works as on PostgreSQL.
+
+**Strict `sql_mode`.** The provider requires `STRICT_TRANS_TABLES` or `STRICT_ALL_TABLES`: without it MySQL truncates
+an over-long string, clips an out-of-range `TIME` and stores an invalid date as zero with only a warning. On the
+first connection of a source it reads `@@SESSION.sql_mode` and refuses every operation of every context on that source,
+naming the missing flag, until the server is fixed; the provider sets nothing. The check cannot see a global
+`sql_mode` changed after it ran (a pooled connection's reset re-reads the globals), or a session mode the application
+changed on a source with `Connection Reset=false`.
+
+**`varchar(255)` in keys.** An unbounded string or byte array is `longtext` or `longblob`, which MySQL cannot index
+without a prefix; one in a key, an index or a foreign key is `varchar(255)` or `varbinary(255)` instead. Set
+`HasMaxLength` for a longer key.
+
+**The 3,072-byte key limit.** InnoDB refuses an index whose columns pass 3,072 bytes (error 1071); a `utf8mb4`
+character counts 4 bytes, so a key of `varchar(768)` is the longest. The provider does not check it: the server's error
+reaches `EnsureCreatedAsync`'s cleanup.
+
+**Long strings and byte arrays.** `HasMaxLength(n)` gives `varchar(n)` up to 16,383 characters and `varbinary(n)` up
+to 65,535 bytes; above them the column is `longtext` or `longblob`, whose length the server does not enforce. The
+`varchar` columns of one row share MySQL's 65,535-byte row limit (error 1118).
+
+**Sorting `TEXT`.** Ordering and grouping by a `longtext` or `longblob` column compare only the first
+`max_sort_length` bytes (1,024 by default), so two values equal in that prefix sort and group as equal.
+
+**`Max Auto Prepare`.** Each connection keeps up to `Max Auto Prepare` (64) prepared statements, and every pooled
+connection's statements count against the server's `max_prepared_stmt_count` (16,382 by default): a pool of
+`Maximum Pool Size` connections can hold 64 times as many. Lower `Max Auto Prepare`, or raise the server limit, for a
+large pool or several applications on one server.
+
+**Bulk setter order.** MySQL's `UPDATE` assigns left to right, and a later setter reads the value an earlier one
+wrote. The direct form of `ExecuteUpdateAsync` writes its setters so that every reader of a column comes before the
+setter that assigns it; a cycle (a swap `SetProperty(x => x.A, x => x.B).SetProperty(x => x.B, x => x.A)`, a rotation)
+is refused with `NotSupportedException` naming the two properties. The keyed form (a source with `OrderBy`, `Take` or
+a join) refuses any setter that reads a column another setter assigns, the row version included. Remedies: run a keyed
+cross-read as two statements in one transaction, the reader's first, or filter without paging so the direct form
+applies; a swap has no single-statement form and goes through tracked entities or raw SQL.
+
+**Subqueries on the target.** A bulk setter or filter whose subquery reads the target table itself
+(`SetProperty(a => a.Rank, a => a.Branch!.Accounts.Count())`) is refused by the server with error 1093 in both forms.
+
+**65,535 placeholders.** One statement takes at most 65,535 parameters. A `Contains` list is padded to a few fixed
+lengths so its text is reused; a list whose padding would pass the limit is written at its exact length, and a query
+whose lists still pass it is refused before any I/O: split the list in the application.
+
+**Division by zero.** An integer division by zero in a query returns NULL on MySQL, where PostgreSQL raises error
+22012.
+
+**`char(n)` padding.** A `char(n)` column drops trailing spaces on read: `"ab "` saved to `char(3)` reads back
+`"ab"`. Use `varchar(n)` where trailing spaces matter.
+
+**`Trim()`.** `Trim()`, `TrimStart()` and `TrimEnd()` remove what C#'s do (tabs, line feeds, U+3000 among them) through
+a regular expression.
 
 ## API tables
 
@@ -819,7 +932,7 @@ bookkeeping does not see them), `IDbContextTransaction.TransactionId` and the sy
 | `HasValueGeneratorFactory` | unsupported | - | |
 | `IsConcurrencyToken` | supported | `PropertyBuilder<TProperty>.IsConcurrencyToken` | |
 | `IsRequired` | supported | `PropertyBuilder<TProperty>.IsRequired` | |
-| `IsRowVersion` | different | `PropertyBuilder<TProperty>.IsRowVersion` | only on a `uint` property, mapped to PostgreSQL's `xmin` |
+| `IsRowVersion` | different | `PropertyBuilder<TProperty>.IsRowVersion` | only on a `uint` property, mapped to PostgreSQL's `xmin`; on MySQL a counter the module bumps (§MySQL) |
 | `IsUnicode` | unsupported | - | PostgreSQL text is Unicode in a UTF-8 database |
 | `UsePropertyAccessMode` | unsupported | - | |
 | `ValueGeneratedNever` | supported | `PropertyBuilder<TProperty>.ValueGeneratedNever` | |
@@ -999,7 +1112,7 @@ bookkeeping does not see them), `IDbContextTransaction.TransactionId` and the sy
 | `HasJsonPropertyName` | unsupported | - | |
 | `IsFixedLength` | unsupported | - | |
 | `IsStoredComputedColumn` | unsupported | - | |
-| `UseCollation` | unsupported | - | set it with `ExecuteSqlRawAsync` after `EnsureCreatedAsync` |
+| `UseCollation` | different | `PropertyBuilder<TProperty>.UseCollation` | a string column only; it wins over `ModelBuilder.UseCollation`; on MySQL the name has only letters, digits and underscores, and a foreign key's string column with no collation takes its principal key column's |
 
 ### `Microsoft.EntityFrameworkCore.RelationalQueryableExtensions`
 
@@ -1136,7 +1249,7 @@ bookkeeping does not see them), `IDbContextTransaction.TransactionId` and the sy
 
 | EF Core | Status | Darkraise | Note |
 |---|---|---|---|
-| `[Timestamp]` | different | same attribute | on a `uint` property, mapped to PostgreSQL's system column `xmin`; a `byte[]` fails the model build |
+| `[Timestamp]` | different | same attribute | on a `uint` property, mapped to PostgreSQL's system column `xmin` (on MySQL a counter the module bumps, §MySQL); a `byte[]` fails the model build |
 
 
 ## Darkraise only
@@ -1144,6 +1257,7 @@ bookkeeping does not see them), `IDbContextTransaction.TransactionId` and the sy
 | EF Core | Status | Darkraise | Note |
 |---|---|---|---|
 | - | darkraise-only | `DatabaseServerException.SqlState` | Npgsql's `PostgresException.SqlState` |
+| - | darkraise-only | `DatabaseServerException.ErrorNumber` | MySqlConnector's `MySqlException.Number`: the MySQL server's error number, null on PostgreSQL |
 | - | darkraise-only | `DatabaseException.IsTransient` | Npgsql's `NpgsqlException.IsTransient` |
 | - | darkraise-only | `PostgresSource..ctor` | Npgsql's `NpgsqlDataSource`; pass it to `UsePostgres(source)` |
 | - | darkraise-only | `CollectionCollectionBuilder<TLeft, TRight>.UsingEntity` | EF Core: `CollectionCollectionBuilder<TLeftEntity, TRightEntity>.UsingEntity`; `UsingEntity(string)` returns the `CollectionCollectionBuilder`, not an `EntityTypeBuilder`, and `UsingEntity<TJoin>()` returns `EntityTypeBuilder<TJoin>`; no overloads taking configuration actions, the join type's two relationships or a `Type` |
@@ -1161,6 +1275,10 @@ bookkeeping does not see them), `IDbContextTransaction.TransactionId` and the sy
 | - | darkraise-only | `ReferenceReferenceBuilder<TEntity, TRelated>.OnDelete` | EF Core: `ReferenceReferenceBuilder<TEntity, TRelatedEntity>.OnDelete`; `DeleteBehavior` is `Darkraise.Data.Metadata.DeleteBehavior`, with EF Core's values in EF Core's order |
 | - | darkraise-only | `PostgresContextOptionsBuilder.UseChainedSaves` | no EF Core counterpart: EF Core sends a save's statements in batches whose generated keys reach later batches; `UseChainedSaves(false)` takes that round trip per dependency level instead of one statement per chain |
 | - | darkraise-only | `PostgresContextOptionsBuilder.UseQuerySplittingBehavior` | EF Core: `RelationalDbContextOptionsBuilder<TBuilder, TExtension>.UseQuerySplittingBehavior`, which `NpgsqlDbContextOptionsBuilder` inherits |
+| - | darkraise-only | `MySqlDbContextOptionsExtensions.UseMySql` | Pomelo's `UseMySql` and Oracle's `UseMySQL`; a connection string or a `MySqlSource` on `DbContextOptionsBuilder<TContext>`, with no `ServerVersion` argument |
+| - | darkraise-only | `MySqlContextOptionsBuilder.ManageDatabase` | the opt-in without which `EnsureCreatedAsync` and `EnsureDeletedAsync` neither create nor drop a MySQL database |
+| - | darkraise-only | `ModelBuilder.UseCollation` | EF Core: `RelationalModelBuilderExtensions.UseCollation`, which sets the database's default collation; here every string column without its own collation gets it in `EnsureCreatedAsync`'s DDL |
+| - | darkraise-only | `MySqlContextOptionsBuilder.UseQuerySplittingBehavior` | EF Core: `RelationalDbContextOptionsBuilder<TBuilder, TExtension>.UseQuerySplittingBehavior`, as on `PostgresContextOptionsBuilder` |
 | - | darkraise-only | `QuerySplittingBehavior.SingleQuery` | EF Core: `Microsoft.EntityFrameworkCore.QuerySplittingBehavior.SingleQuery`, the default as there |
 | - | darkraise-only | `QuerySplittingBehavior.SplitQuery` | EF Core: `Microsoft.EntityFrameworkCore.QuerySplittingBehavior.SplitQuery`; the statements run one after another on one connection, each read to its end before the next is sent |
 | - | darkraise-only | `PropertyEntry.CurrentValue` | EF Core: `MemberEntry.CurrentValue`, which `PropertyEntry` inherits; setting it detects the entity's changes at once; every member of a `PropertyEntry` throws for an entity the context does not track, where EF Core reads its CLR values |

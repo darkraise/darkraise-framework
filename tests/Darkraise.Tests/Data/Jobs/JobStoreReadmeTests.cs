@@ -16,7 +16,7 @@ public sealed class JobStoreReadmeTests
         Assert.True(close > open, "the README's first csharp block is not closed");
 
         string[] source = File.ReadAllLines(
-            Path.Combine(root, "tests", "Darkraise.Data.Testing", "Behaviour", "Postgres", "JobStoreReadme.cs")
+            Path.Combine(root, "tests", "Darkraise.Data.Testing", "Behaviour", "Orm", "JobStoreReadme.cs")
         );
         int start = Array.FindIndex(source, line => line.Trim() == "// README:job-store");
         int end = Array.FindIndex(source, start + 1, line => line.Trim() == "// README:end");

@@ -7,14 +7,12 @@ namespace Darkraise.Tests.Testing.Platform;
 
 public sealed class MigrationBaselineTests
 {
-    [Fact]
-    public async Task Every_baseline_test_runs_on_exactly_one_host()
+    internal static async Task AssertEveryBaselineTestRunsOnOneHost(HashSet<string> xunit)
     {
         string root = CallSiteCensus.RepositoryRoot();
         string[] baseline = ReadLines(Path.Combine(root, "tests/Darkraise.Core.Tests/migration-baseline.txt"));
         Dictionary<string, string> kept = ReadKept(Path.Combine(root, "tests/Darkraise.Core.Tests/migration-kept-on-xunit.txt"));
         HashSet<string> framework = await FrameworkUids();
-        HashSet<string> xunit = XunitNames();
 
         List<string> violations = [];
         foreach (string id in baseline)
@@ -39,13 +37,11 @@ public sealed class MigrationBaselineTests
         Assert.True(violations.Count == 0, string.Join("\n", violations));
     }
 
-    [Fact]
-    public void No_moved_test_remains_on_xunit()
+    internal static void AssertNoMovedTestRemainsOnXunit(HashSet<string> xunit)
     {
         string root = CallSiteCensus.RepositoryRoot();
         string[] baseline = ReadLines(Path.Combine(root, "tests/Darkraise.Core.Tests/migration-baseline.txt"));
         Dictionary<string, string> kept = ReadKept(Path.Combine(root, "tests/Darkraise.Core.Tests/migration-kept-on-xunit.txt"));
-        HashSet<string> xunit = XunitNames();
 
         List<string> violations = [];
         foreach (string id in baseline)
@@ -113,17 +109,16 @@ public sealed class MigrationBaselineTests
         "Portability/CoreAotGuardTests.cs",
         "Portability/CorePortabilityTests.cs",
         "Portability/JobRecordSurfaceTests.cs",
+        "Portability/NativeReferenceBaseline.cs",
+        "Portability/NativeReferenceBaselineTests.cs",
         "Portability/ReflectionFallbackTests.cs",
         "Portability/TimingTraitTests.cs",
+        "Portability/Win32UINativeReferenceCounterTests.cs",
+        "Portability/Win32UINativeReferenceTests.cs",
+        "Portability/Win32UINativeReferences.cs",
     ];
 
-    private static readonly string[] RootFiles =
-    [
-        "ManualClockGuardTests.cs",
-        "register-sweep-2.acceptance.cs",
-        "testing-framework.acceptance.cs",
-        "testing-platform-tooling.acceptance.cs",
-    ];
+    private static readonly string[] RootFiles = ["ManualClockGuardTests.cs"];
 
     private static IEnumerable<string> Unexpected(IReadOnlyCollection<string> actual, string[] expected) =>
         actual
@@ -173,10 +168,10 @@ public sealed class MigrationBaselineTests
         return open < 0 ? id : id[..open];
     }
 
-    private static HashSet<string> XunitNames()
+    internal static HashSet<string> XunitNames(params Assembly[] assemblies)
     {
         HashSet<string> names = new(StringComparer.Ordinal);
-        foreach (Type type in typeof(MigrationBaselineTests).Assembly.GetTypes())
+        foreach (Type type in assemblies.SelectMany(assembly => assembly.GetTypes()))
         {
             const BindingFlags flags =
                 BindingFlags.Public

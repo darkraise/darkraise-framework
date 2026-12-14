@@ -27,6 +27,7 @@ public abstract class DatabaseConnection : IAsyncDisposable
     public abstract DatabaseBatch CreateBatch();
 
     /// <summary>Starts a transaction at the given isolation level.</summary>
+    /// <remarks>SQL Server supports <see cref="IsolationLevel.Snapshot"/> where the database allows snapshot isolation.</remarks>
     /// <param name="isolationLevel">The isolation level the server is asked for.</param>
     /// <param name="cancellationToken">Cancels the start.</param>
     /// <returns>The transaction; disposing it without a commit rolls it back.</returns>
@@ -38,6 +39,13 @@ public abstract class DatabaseConnection : IAsyncDisposable
         IsolationLevel isolationLevel,
         CancellationToken cancellationToken = default
     );
+
+    // Whether the driver found the session unusable; a broken connection's transaction ends with the session, so
+    // nothing is sent to end it. The context's log reads this instead of a failure's severity, which MySQL does not report.
+    internal virtual bool IsBroken => false;
+
+    // The connection a wrapper such as the context's log forwards to; a driver's own connection wraps none.
+    internal virtual DatabaseConnection? Inner => null;
 
     // Runs a script of any number of statements without parameters through the server's simple protocol, discarding
     // every row, and returns the sum of the statements' affected counts (a statement whose tag has no count adds 0).

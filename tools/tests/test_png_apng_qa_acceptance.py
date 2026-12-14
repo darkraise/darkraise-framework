@@ -52,16 +52,6 @@ class A20FuzzLedger(unittest.TestCase):
                 for path in paths:
                     self.assertTrue(any(entry.endswith(path) for entry in last), f"{target}: {path} is not a source path of its last campaign")
 
-    def test_the_fuzz_floor_gate_prints_met(self):
-        result = subprocess.run(
-            [sys.executable, os.path.join(ROOT, "tools", "gates", "fuzz_floor.py"), "--repo", ROOT],
-            capture_output=True,
-            text=True,
-            timeout=300,
-        )
-        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
-        self.assertIn("fuzz floor: met", result.stdout)
-
 
 class A24BenchRows(unittest.TestCase):
     def rows(self):

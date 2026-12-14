@@ -1,13 +1,77 @@
 #if DATA_DRIVER_MYSQL
 using Darkraise.Data.Drivers;
 using Darkraise.Data.Drivers.MySql;
+using Darkraise.Data.Testing.Behaviour.Orm;
 
 namespace Darkraise.Data.Testing.Behaviour.MySql;
 
-// The MySQL driver sample of src/Darkraise/Data/README.md: DriverDocumentationTests holds the README's code block
-// equal to the lines between the markers, and the behaviour suite runs them against every mysql server.
+// The MySQL driver and provider samples of src/Darkraise/Data/README.md: DriverDocumentationTests holds each README
+// code block equal to the lines between its markers, and the behaviour suite runs them against every mysql server.
 public static class Readme
 {
+    public sealed class Tea
+    {
+        public int Id { get; set; }
+        public string Name { get; set; } = "";
+        public decimal Price { get; set; }
+        public DateTime AddedAt { get; set; }
+        public uint Version { get; set; }
+    }
+
+    public sealed class ShopDb(DbContextOptions<ShopDb> options) : DbContext(options)
+    {
+        public DbSet<Tea> Teas => Set<Tea>();
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Tea>(tea =>
+            {
+                tea.Property(t => t.Name).HasMaxLength(64);
+                tea.Property(t => t.Version).IsRowVersion();
+            });
+        }
+    }
+
+    public static async Task Mysql_readme_provider_sample(DatabaseServer server, CancellationToken cancellation)
+    {
+        ArgumentNullException.ThrowIfNull(server);
+        await using ServerScope scope = await ServerScope.OpenAsync(server, cancellation);
+        var source = (MySqlSource)scope.Source;
+        List<Tea> found;
+        Tea sencha;
+
+        // README:mysql-provider
+        DbContextOptions<ShopDb> options = new DbContextOptionsBuilder<ShopDb>().UseMySql(source).Options;
+        await using (var db = new ShopDb(options))
+        {
+            await db.Database.EnsureCreatedAsync(cancellation); // varchar(64), decimal(65,28), datetime(6), int unsigned
+            sencha = new Tea
+            {
+                Name = "Sencha",
+                Price = 4.50m,
+                AddedAt = DateTime.UtcNow,
+            };
+            db.Teas.Add(sencha);
+            await db.SaveChangesAsync(cancellation); // Id from AUTO_INCREMENT; Version stays 0
+
+            sencha.Price = 4.75m;
+            await db.SaveChangesAsync(cancellation); // UPDATE ... SET Version = 1 WHERE ... AND Version = 0
+        }
+
+        await using (var db = new ShopDb(options))
+        {
+            found = await db.Teas.AsNoTracking().Where(t => t.Price > 4m).ToListAsync(cancellation);
+        }
+        // README:end
+
+        Check.Equal(1, found.Count, "the teas the query finds");
+        Check.Equal(sencha.Id, found[0].Id, "the tea read back");
+        Check.Equal(1u, sencha.Version, "the counter after one update");
+        Check.Equal(1u, found[0].Version, "the counter read back");
+        Check.Equal(4.75m, found[0].Price, "the price read back");
+        Check.Equal(DateTimeKind.Utc, found[0].AddedAt.Kind, "the kind of a DateTime read back");
+    }
+
     public static async Task Mysql_readme_driver_sample(DatabaseServer server, CancellationToken cancellation)
     {
         ArgumentNullException.ThrowIfNull(server);

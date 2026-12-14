@@ -19,6 +19,14 @@ namespace Darkraise.Data.Drivers;
 /// it is all-or-nothing for data changes (a DDL statement commits implicitly). Inside an explicit transaction the
 /// statements behind the failed one still run, and the caller's savepoint or rollback undoes them.
 /// </para>
+/// <para>
+/// SQL Server runs every statement behind a statement-level error, such as a duplicate key. A batch-aborting error
+/// (any error under <c>XACT_ABORT ON</c>, a deadlock, a conversion failure) ends the request, so the statements behind
+/// it never run, and inside an explicit transaction the server rolls the transaction back: the next command throws
+/// until the caller rolls back. Outside an explicit transaction a batch of two or more statements runs in a
+/// transaction of the driver's own, so it is all-or-nothing either way; inside one, the statements that ran behind a
+/// statement-level error stand until the caller's savepoint or rollback undoes them.
+/// </para>
 /// </remarks>
 [Experimental("DRDATA001")]
 public abstract class DatabaseBatch
