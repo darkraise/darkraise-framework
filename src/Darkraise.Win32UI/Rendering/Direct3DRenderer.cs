@@ -39,6 +39,11 @@ public sealed unsafe class Direct3DRenderer : IModelRenderer, IDisposable
     private IntPtr _fullScreen;
     private IntPtr _grid;
     private IntPtr _resolve;
+    private IntPtr _shadowVertex;
+    private IntPtr _shadowPixel;
+    private IntPtr _shadowColorView;
+    private IntPtr _shadowDepthView;
+    private IntPtr _shadowResourceView;
     private IntPtr _cullBack;
     private IntPtr _cullNone;
     private IntPtr _depthWrite;
@@ -209,6 +214,8 @@ public sealed unsafe class Direct3DRenderer : IModelRenderer, IDisposable
         _fullScreen = Own(D3D11.CreateShader(_device, D3D11.VertexShaderSlot, shaders.FullScreen));
         _grid = Own(D3D11.CreateShader(_device, D3D11.PixelShaderSlot, shaders.Grid));
         _resolve = Own(D3D11.CreateShader(_device, D3D11.PixelShaderSlot, shaders.Resolve));
+        _shadowVertex = Own(D3D11.CreateShader(_device, D3D11.VertexShaderSlot, shaders.ShadowVertex));
+        _shadowPixel = Own(D3D11.CreateShader(_device, D3D11.PixelShaderSlot, shaders.ShadowPixel));
 
         // The scene's front faces are counter-clockwise, as the software renderer's.
         var rasterizer = new D3D11_RASTERIZER_DESC
@@ -299,14 +306,27 @@ public sealed unsafe class Direct3DRenderer : IModelRenderer, IDisposable
         }
 
         Matrix4x4 viewProjection = camera.View * camera.Projection((float)frameWidth / frameHeight);
-        Direct3DShaders.FrameConstants frame = FrameConstantsFor(camera, options, viewProjection, frameWidth, frameHeight);
+        Direct3DShaders.FrameConstants frame = FrameConstantsFor(
+            scene,
+            camera,
+            options,
+            viewProjection,
+            frameWidth,
+            frameHeight
+        );
         D3D11.UpdateSubresource(_context, _frameConstants, &frame);
+        D3D11.IASetPrimitiveTopology(_context, D3D11.TopologyTriangleList);
+        D3D11.VSSetConstantBuffers(_context, 0, [_frameConstants]);
+        bool shadows = frame.ShadowKernel.Z > 0;
+        if (shadows)
+            DrawShadowMap(scene);
+
         D3D11.ClearRenderTargetView(_context, targets.ColorView, frame.Background);
         D3D11.ClearDepthStencilView(_context, targets.DepthView);
         D3D11.OMSetRenderTargets(_context, targets.ColorView, targets.DepthView);
         D3D11.RSSetViewport(_context, frameWidth, frameHeight);
-        D3D11.IASetPrimitiveTopology(_context, D3D11.TopologyTriangleList);
-        D3D11.VSSetConstantBuffers(_context, 0, [_frameConstants]);
+        if (shadows)
+            D3D11.PSSetShaderResources(_context, 7, [_shadowResourceView]);
 
         if (scene.Vertices != IntPtr.Zero && scene.Indices != IntPtr.Zero)
         {
@@ -362,6 +382,147 @@ public sealed unsafe class Direct3DRenderer : IModelRenderer, IDisposable
             D3D11.Unmap(_context, targets.Staging);
         }
     }
+
+    // The key light's view of what casts shadows: the opaque and masked batches' depth along the light, nearest kept.
+    private void DrawShadowMap(Direct3DScene scene)
+    {
+        if (_shadowColorView == IntPtr.Zero)
+        {
+            var map = new D3D11_TEXTURE2D_DESC
+            {
+                Width = Direct3DShaders.ShadowMapSize,
+                Height = Direct3DShaders.ShadowMapSize,
+                MipLevels = 1,
+                ArraySize = 1,
+                Format = D3D11.FormatR32Float,
+                SampleCount = 1,
+                Usage = D3D11.UsageDefault,
+                BindFlags = D3D11.BindRenderTarget | D3D11.BindShaderResource,
+            };
+            IntPtr color = Own(D3D11.CreateTexture2D(_device, map, null));
+            IntPtr colorView = Own(D3D11.CreateRenderTargetView(_device, color));
+            _shadowResourceView = Own(D3D11.CreateShaderResourceView(_device, color, null));
+            IntPtr depth = Own(
+                D3D11.CreateTexture2D(
+                    _device,
+                    map with
+                    {
+                        Format = D3D11.FormatD32Float,
+                        BindFlags = D3D11.BindDepthStencil,
+                    },
+                    null
+                )
+            );
+            _shadowDepthView = Own(D3D11.CreateDepthStencilView(_device, depth));
+            _shadowColorView = colorView;
+        }
+
+        // Where nothing casts the map holds a depth no surface is behind.
+        D3D11.ClearRenderTargetView(_context, _shadowColorView, new Vector4(float.MaxValue));
+        D3D11.ClearDepthStencilView(_context, _shadowDepthView);
+        D3D11.OMSetRenderTargets(_context, _shadowColorView, _shadowDepthView);
+        D3D11.RSSetViewport(_context, Direct3DShaders.ShadowMapSize, Direct3DShaders.ShadowMapSize);
+        D3D11.IASetIndexBuffer(_context, scene.Indices);
+        D3D11.VSSetShader(_context, _shadowVertex);
+        D3D11.VSSetShaderResources(_context, 0, [scene.Vertices]);
+        D3D11.GSSetShader(_context, IntPtr.Zero);
+        D3D11.PSSetShader(_context, _shadowPixel);
+        D3D11.RSSetState(_context, _cullNone);
+        D3D11.OMSetBlendState(_context, IntPtr.Zero);
+        D3D11.OMSetDepthStencilState(_context, _depthWrite);
+        foreach (Direct3DScene.BatchDraw batch in scene.Batches)
+        {
+            if (batch.AlphaMode == AlphaMode.Blend || batch.IndexCount == 0)
+                continue;
+            D3D11.PSSetConstantBuffers(_context, 0, [_frameConstants, batch.Constants]);
+            D3D11.PSSetShaderResources(_context, 1, batch.Views.AsSpan(0, 1));
+            D3D11.DrawIndexed(_context, batch.IndexCount, batch.FirstIndex);
+        }
+    }
+
+    // The key light's orthographic view of the posed model, as tight as its bounds allow, and the filter and biases in
+    // that view's texels; nothing is set when the frame draws no shadows.
+    private static void SetShadow(
+        ref Direct3DShaders.FrameConstants frame,
+        Direct3DScene scene,
+        RenderOptions options,
+        Vector3 toKey
+    )
+    {
+        RenderLighting lighting = options.Lighting;
+        float strength = Math.Clamp(lighting.ShadowStrength, 0, 1);
+        ModelBounds bounds = scene.PosedBounds;
+        if (
+            !lighting.Shadows
+            || !(strength > 0)
+            || options.Mode is not (RenderMode.Shaded or RenderMode.ShadedWireframe)
+            || bounds.IsEmpty
+            || scene.Vertices == IntPtr.Zero
+            || scene.Indices == IntPtr.Zero
+        )
+            return;
+
+        Vector3 along = -toKey;
+        Vector3 right = Vector3.Normalize(Vector3.Cross(MathF.Abs(along.Y) > 0.99f ? Vector3.UnitX : Vector3.UnitY, along));
+        Vector3 up = Vector3.Cross(along, right);
+        var min = new Vector3(float.PositiveInfinity);
+        var max = new Vector3(float.NegativeInfinity);
+        foreach (Vector3 corner in bounds.Corners())
+        {
+            var seen = new Vector3(Vector3.Dot(corner, right), Vector3.Dot(corner, up), Vector3.Dot(corner, along));
+            min = Vector3.Min(min, seen);
+            max = Vector3.Max(max, seen);
+        }
+
+        float size = MathF.Max(bounds.Size.Length(), 1e-6f);
+        float softness = lighting.ShadowSoftness > 0 && float.IsFinite(lighting.ShadowSoftness) ? lighting.ShadowSoftness : 0;
+        float radius = softness * 0.005f * size;
+        const float Texels = Direct3DShaders.ShadowMapSize;
+
+        // The map covers the model and, around it, the filter's reach and two texels.
+        float halfX = MathF.Max((max.X - min.X) / 2, size * 1e-3f);
+        float halfY = MathF.Max((max.Y - min.Y) / 2, size * 1e-3f);
+        halfX = (halfX + radius) / (1 - (4 / Texels));
+        halfY = (halfY + radius) / (1 - (4 / Texels));
+        float near = min.Z - (size * 0.01f);
+        float depth = max.Z + (size * 0.01f) - near;
+        if (!float.IsFinite(halfX + halfY + depth) || !(depth > 0))
+            return;
+
+        float centerX = (min.X + max.X) / 2;
+        float centerY = (min.Y + max.Y) / 2;
+        frame.ShadowMatrix = new Matrix4x4(
+            right.X / halfX,
+            up.X / halfY,
+            along.X / depth,
+            0,
+            right.Y / halfX,
+            up.Y / halfY,
+            along.Y / depth,
+            0,
+            right.Z / halfX,
+            up.Z / halfY,
+            along.Z / depth,
+            0,
+            -centerX / halfX,
+            -centerY / halfY,
+            -near / depth,
+            1
+        );
+        float texelX = 2 * halfX / Texels;
+        float texelY = 2 * halfY / Texels;
+        float texel = MathF.Max(texelX, texelY);
+        frame.ShadowKernel = new Vector4(
+            MathF.Min(radius / texelX, MaxShadowRadius),
+            MathF.Min(radius / texelY, MaxShadowRadius),
+            strength,
+            0
+        );
+        frame.ShadowBias = new Vector4(texel, texel / depth, 0, 0);
+    }
+
+    // The filter's radius is bounded, in texels, so its sixteen comparisons stay close enough to hide their steps.
+    private const float MaxShadowRadius = 24;
 
     private void UseScenePipeline(Direct3DScene scene, IntPtr indices, IntPtr pixelShader)
     {
@@ -425,6 +586,7 @@ public sealed unsafe class Direct3DRenderer : IModelRenderer, IDisposable
     }
 
     private static Direct3DShaders.FrameConstants FrameConstantsFor(
+        Direct3DScene scene,
         ModelCamera camera,
         RenderOptions options,
         Matrix4x4 viewProjection,
@@ -432,7 +594,7 @@ public sealed unsafe class Direct3DRenderer : IModelRenderer, IDisposable
         int frameHeight
     )
     {
-        LightRig rig = LightRig.Default.Transform(Matrix4x4.Transpose(camera.View));
+        LightRig rig = options.Lighting.ToRig(camera);
         var frame = new Direct3DShaders.FrameConstants
         {
             ViewProjection = viewProjection,
@@ -454,6 +616,9 @@ public sealed unsafe class Direct3DRenderer : IModelRenderer, IDisposable
             frame.LightToward[i] = new Vector4(rig.Lights[i].ToLight, 0);
             frame.LightRadiance[i] = new Vector4(rig.Lights[i].Radiance, 0);
         }
+
+        if (frame.LightCount > 0)
+            SetShadow(ref frame, scene, options, rig.Lights[0].ToLight);
 
         if (
             options.Grid is { CellSize: > 0 and < float.PositiveInfinity, Radius: > 0 } grid

@@ -23,6 +23,10 @@ internal sealed unsafe class Direct3DScene : IPreparedModel
     // The vertex buffer behind Vertices, written again by each pose.
     private IntPtr _vertexBuffer;
 
+    // The bounds of the vertices as last posed, and the pose they were measured at.
+    private ModelBounds _posedBounds = ModelBounds.Empty;
+    private int _posedBoundsVersion = -1;
+
     private Direct3DScene(Direct3DRenderer renderer, IPreparedModel software)
     {
         Renderer = renderer;
@@ -39,6 +43,23 @@ internal sealed unsafe class Direct3DScene : IPreparedModel
     public long TriangleCount { get; }
 
     public ModelLoadReport Report { get; }
+
+    /// <summary>The bounds of the vertices where the last pose put them, which <see cref="Bounds"/> does not follow.</summary>
+    public ModelBounds PosedBounds
+    {
+        get
+        {
+            RenderScene scene = RenderScene.Of(_software);
+            if (_posedBoundsVersion == scene.PoseVersion)
+                return _posedBounds;
+            ModelBounds bounds = ModelBounds.Empty;
+            foreach (Vector3 position in scene.Positions.Span)
+                bounds = bounds.Include(position);
+            _posedBounds = bounds;
+            _posedBoundsVersion = scene.PoseVersion;
+            return bounds;
+        }
+    }
 
     public IntPtr Vertices { get; private set; }
 

@@ -26,10 +26,12 @@ public sealed record RenderLighting
         {
             KeyDirection = Vector3.Normalize(new Vector3(0.5f, -0.8f, -0.55f)),
             KeyFollowsCamera = false,
+            KeyIntensity = 0.9f,
             FillIntensity = 0.6f,
-            SkyColor = new Vector3(0.3f, 0.32f, 0.36f),
-            GroundColor = new Vector3(0.11f, 0.1f, 0.09f),
+            SkyColor = new Vector3(0.26f, 0.28f, 0.32f),
+            GroundColor = new Vector3(0.1f, 0.095f, 0.09f),
             Shadows = true,
+            ShadowSoftness = 1.5f,
         };
 
     /// <summary>
@@ -74,8 +76,8 @@ public sealed record RenderLighting
     public float ShadowStrength { get; init; } = 0.85f;
 
     /// <summary>
-    /// The width of the shadows' soft edge, in two hundredths of the model's size per unit; 0 is the hardest edge the
-    /// shadow map holds.
+    /// The width of the shadows' soft edge, in hundredths of the model's size; 0 is the hardest edge the shadow map
+    /// holds.
     /// </summary>
     public float ShadowSoftness { get; init; } = 1;
 

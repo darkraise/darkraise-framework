@@ -24,7 +24,9 @@ internal static class Direct3DShaders
         byte[] Blend,
         byte[] FullScreen,
         byte[] Grid,
-        byte[] Resolve
+        byte[] Resolve,
+        byte[] ShadowVertex,
+        byte[] ShadowPixel
     );
 
     private static Compiled? Compile()
@@ -38,7 +40,9 @@ internal static class Direct3DShaders
                 CompileOne("BlendPS", "ps_5_0"),
                 CompileOne("FullScreenVS", "vs_5_0"),
                 CompileOne("GridPS", "ps_5_0"),
-                CompileOne("ResolvePS", "ps_5_0")
+                CompileOne("ResolvePS", "ps_5_0"),
+                CompileOne("ShadowVS", "vs_5_0"),
+                CompileOne("ShadowPS", "ps_5_0")
             );
         }
         catch (Exception exception) when (exception is DllNotFoundException or EntryPointNotFoundException)
@@ -114,7 +118,13 @@ internal static class Direct3DShaders
         private readonly uint _padding0;
         private readonly uint _padding1;
         public System.Numerics.Vector4 BackgroundStraight;
+        public System.Numerics.Matrix4x4 ShadowMatrix;
+        public System.Numerics.Vector4 ShadowKernel;
+        public System.Numerics.Vector4 ShadowBias;
     }
+
+    /// <summary>The shadow map's width and height in texels; the HLSL <c>ShadowSize</c> is the same number.</summary>
+    public const int ShadowMapSize = 2048;
 
     public const int MaxLights = 4;
 
@@ -186,6 +196,9 @@ internal static class Direct3DShaders
             uint HasGrid;
             uint2 FramePadding;
             float4 BackgroundStraight; // the background's sRGB bytes / 255
+            float4x4 ShadowMatrix;     // model space to the key light's clip space: x and y in -1..1, z in 0..1 along the light
+            float4 ShadowKernel;       // the filter's radius in texels along x and y, the shadows' strength (0: none)
+            float4 ShadowBias;         // a texel's size in model space, the depth bias in the map's z
         };
 
         cbuffer Batch : register(b1)
@@ -235,6 +248,10 @@ internal static class Direct3DShaders
         Texture2D OcclusionMap : register(t4);
         Texture2D EmissiveMap : register(t5);
         Texture2D<float4> FrameImage : register(t6);
+        Texture2D<float> ShadowMap : register(t7);
+        static const float ShadowSize = 2048;
+        static const float CreaseBias = 0.35; // the slope of an inward fold whose faces do not shadow each other
+        static const float FloorShade = 0.6; // how dark a full shadow is on the floor, which shows the background
 
         struct Surface
         {
@@ -429,8 +446,80 @@ internal static class Direct3DShaders
 
         float Pow5(float x) { float x2 = x * x; return x2 * x2 * x; }
 
-        // PbrShading.Shade.
-        float3 Pbr(float3 n, float3 v, float3 baseColor, float metallic, float roughness, float occlusion, float3 emissive)
+        float Fraction(float value) { return value - floor(value); }
+
+        // Whether the shadow map's texel leaves a point at this depth lit; outside the map nothing casts.
+        float LitTexel(int2 texel, float depth)
+        {
+            if (any(texel < 0) || any(texel >= (int)ShadowSize)) return 1;
+            return depth <= ShadowMap.Load(int3(texel, 0)) ? 1 : 0;
+        }
+
+        // The four texels around a point of the map, compared then blended, so an edge moves smoothly across a texel.
+        float LitTap(float2 at, float depth)
+        {
+            float2 corner = floor(at - 0.5);
+            float2 blend = at - 0.5 - corner;
+            int2 texel = int2(corner);
+            float top = lerp(LitTexel(texel, depth), LitTexel(texel + int2(1, 0), depth), blend.x);
+            float bottom = lerp(LitTexel(texel + int2(0, 1), depth), LitTexel(texel + int2(1, 1), depth), blend.x);
+            return lerp(top, bottom, blend.y);
+        }
+
+        static const float2 ShadowDisc[16] =
+        {
+            float2(-0.94201624, -0.39906216), float2(0.94558609, -0.76890725), float2(-0.094184101, -0.92938870),
+            float2(0.34495938, 0.29387760), float2(-0.91588581, 0.45771432), float2(-0.81544232, -0.87912464),
+            float2(-0.38277543, 0.27676845), float2(0.97484398, 0.75648379), float2(0.44323325, -0.97511554),
+            float2(0.53742981, -0.47373420), float2(-0.26496911, -0.41893023), float2(0.79197514, 0.19090188),
+            float2(-0.24188840, 0.99706507), float2(-0.81409955, 0.91437590), float2(0.19984126, 0.78641367),
+            float2(0.14383161, -0.14100790)
+        };
+
+        // A point of model space in the shadow map: x and y in texels, z the depth along the light.
+        float3 ShadowPoint(float3 position)
+        {
+            float4 clip = mul(float4(position, 1), ShadowMatrix);
+            return float3(float2(clip.x * 0.5 + 0.5, 0.5 - clip.y * 0.5) * ShadowSize, clip.z);
+        }
+
+        // What the key light's shadow leaves of it at a point of a surface with this unit normal: 1 in the light, down
+        // to 1 - the shadows' strength. perX and perY are the change of the point's ShadowPoint across one pixel: they
+        // give the depth of the surface's own plane under each comparison, so a wide filter does not find the surface
+        // behind itself, and a little more per texel of reach, so the next face of a shallow inward fold is not found
+        // either. The point is also moved off the surface by `lift` texels where the light grazes it and compared
+        // a slope-scaled bias nearer the light. The comparisons are spread over a disc, turned per pixel so its steps
+        // become grain the supersampling averages.
+        float KeyLight(float3 position, float3 normal, float lift, float3 perX, float3 perY, float2 pixel)
+        {
+            float nDotL = saturate(dot(normal, LightToward[0].xyz));
+            float slope = min(sqrt(1 - nDotL * nDotL) / max(nDotL, 1e-3), 8);
+            float3 at = ShadowPoint(position + normal * (ShadowBias.x * lift * (1 - nDotL)));
+            float depth = at.z - ShadowBias.y * (1 + slope);
+            float2 radius = ShadowKernel.xy;
+            if (max(radius.x, radius.y) < 0.25) return 1 - ShadowKernel.z * (1 - LitTap(at.xy, depth));
+
+            // The plane's depth per texel along x and y, no steeper than the slope the bias is bounded by.
+            float determinant = perX.x * perY.y - perX.y * perY.x;
+            float2 plane = float2(perY.y * perX.z - perX.y * perY.z, perX.x * perY.z - perY.x * perX.z);
+            plane = abs(determinant) > 1e-12 ? plane / determinant : float2(0, 0);
+            plane = clamp(plane, -8 * ShadowBias.y, 8 * ShadowBias.y);
+            float angle = 2 * Pi * Fraction(52.9829189 * Fraction(dot(floor(pixel), float2(0.06711056, 0.00583715))));
+            float2 turn = float2(cos(angle), sin(angle));
+            float lit = 0;
+            [loop] for (uint i = 0; i < 16; i++)
+            {
+                float2 d = ShadowDisc[i];
+                float2 offset = float2(d.x * turn.x - d.y * turn.y, d.x * turn.y + d.y * turn.x) * radius;
+                lit += LitTap(at.xy + offset, depth + min(dot(offset, plane), 0) - CreaseBias * ShadowBias.y * length(offset));
+            }
+
+            return 1 - ShadowKernel.z * (1 - lit / 16);
+        }
+
+        // PbrShading.Shade; the first light, the key, is scaled by keyLight, what its shadow leaves of it.
+        float3 Pbr(float3 n, float3 v, float3 baseColor, float metallic, float roughness, float occlusion, float3 emissive,
+            float keyLight)
         {
             float nDotV = max(dot(n, v), 1e-4);
             metallic = saturate(metallic);
@@ -452,7 +541,8 @@ internal static class Direct3DShaders
                 float visibility = 0.5 / (nDotL * sqrt(nDotV * nDotV * (1 - alpha2) + alpha2)
                     + nDotV * sqrt(nDotL * nDotL * (1 - alpha2) + alpha2));
                 float3 fresnel = f0 + (1 - f0) * Pow5(1 - vDotH);
-                result += (diffuse + fresnel * (Pi * distribution * visibility)) * LightRadiance[i].xyz * nDotL;
+                float3 lit = (diffuse + fresnel * (Pi * distribution * visibility)) * LightRadiance[i].xyz * nDotL;
+                result += i == 0 ? lit * keyLight : lit;
             }
 
             float3 reflected = reflect(-v, n);
@@ -498,8 +588,6 @@ internal static class Direct3DShaders
 
         float NormalComponent(float value) { return Decode(round(saturate((value + 1) * 0.5) * 255) / 255); }
 
-        float Fraction(float value) { return value - floor(value); }
-
         // The average over [p - w/2, p + w/2] of a square wave of period 2 that is 1 then -1.
         float Integral(float p, float w)
         {
@@ -543,6 +631,9 @@ internal static class Direct3DShaders
             uv1.Uv = f.Uv1;
             uv1.PerX = ddx_fine(f.Uv1);
             uv1.PerY = ddy_fine(f.Uv1);
+            float3 shadowPoint = ShadowPoint(f.Position);
+            float3 shadowPerX = ddx_fine(shadowPoint);
+            float3 shadowPerY = ddy_fine(shadowPoint);
             float4 baseTexel = float4(1, 1, 1, 1);
             float4 metallicRoughnessTexel = float4(1, 1, 1, 1);
             float4 normalTexel = float4(0.5, 0.5, 1, 1);
@@ -587,7 +678,15 @@ internal static class Direct3DShaders
                 float occlusion = (Textures & 8) != 0 ? 1 + OcclusionStrength * (occlusionTexel.r - 1) : 1;
                 float3 emissive = EmissiveFactor.xyz;
                 if ((Textures & 16) != 0 && any(emissive != 0)) emissive *= emissiveTexel.rgb;
-                color = Pbr(n, toEye, baseColor.rgb, metallic, roughness, occlusion, emissive);
+                float keyLight = 1;
+                if (ShadowKernel.z > 0)
+                {
+                    float3 face = SafeNormalize(f.Face);
+                    if (!front) face = -face;
+                    keyLight = KeyLight(f.Position, face, 1.5, shadowPerX, shadowPerY, f.Clip.xy);
+                }
+
+                color = Pbr(n, toEye, baseColor.rgb, metallic, roughness, occlusion, emissive, keyLight);
             }
 
             return float4(color, AlphaMode == 2 ? saturate(baseColor.a) : 1);
@@ -626,6 +725,47 @@ internal static class Direct3DShaders
             }
 
             return color;
+        }
+
+        struct Caster
+        {
+            float4 Clip : SV_Position;
+            float2 Uv0 : TEXCOORD0;
+            float2 Uv1 : TEXCOORD1;
+            float Alpha : COLOR;
+        };
+
+        // The shadow map's pass: the posed vertices as the key light sees them.
+        Caster ShadowVS(uint id : SV_VertexID)
+        {
+            Vertex v = Vertices[id];
+            Caster c;
+            c.Clip = mul(float4(v.Position, 1), ShadowMatrix);
+            c.Uv0 = v.Uv0;
+            c.Uv1 = v.Uv1;
+            c.Alpha = v.Color.a;
+            return c;
+        }
+
+        // The depth along the light of what casts; a masked material casts only where it is drawn.
+        float ShadowPS(Caster c) : SV_Target
+        {
+            UvSet uv0;
+            uv0.Uv = c.Uv0;
+            uv0.PerX = ddx_fine(c.Uv0);
+            uv0.PerY = ddy_fine(c.Uv0);
+            UvSet uv1;
+            uv1.Uv = c.Uv1;
+            uv1.PerX = ddx_fine(c.Uv1);
+            uv1.PerY = ddy_fine(c.Uv1);
+            if (AlphaMode == 1)
+            {
+                float alpha = c.Alpha * BaseColorFactor.a;
+                if ((Textures & 1) != 0) alpha *= SampleSet(BaseColorMap, uv0, uv1, BaseTexCoord, Samplers[0]).a;
+                if (alpha < AlphaCutoff) discard;
+            }
+
+            return c.Clip.z;
         }
 
         float4 FullScreenVS(uint id : SV_VertexID) : SV_Position
@@ -682,8 +822,18 @@ internal static class Direct3DShaders
             float coverZ = alongZ * (nearest.y == 0 ? 1 : crowdZ) * fade;
             float4 color = coverX >= coverZ ? colorX : colorZ;
             float cover = max(coverX, coverZ);
-            if (!(cover > 0)) discard;
-            return color * cover;
+            // The model's shadow darkens the floor under the lines, in the same pass, so the two cannot fight for depth.
+            float shade = 0;
+            if (ShadowKernel.z > 0)
+            {
+                float3 at = ShadowPoint(hit);
+                float3 up = float3(0, LightToward[0].y < 0 ? -1 : 1, 0);
+                shade = (1 - KeyLight(hit, up, 1, ShadowPoint(across) - at, ShadowPoint(down) - at, position.xy)) * FloorShade;
+            }
+
+            if (!(cover > 0) && !(shade > 0)) discard;
+            float4 lines = color * cover;
+            return lines + float4(0, 0, 0, shade) * (1 - lines.a);
         }
 
         // Averages each target pixel's samples (premultiplied linear), then writes straight sRGB; a pixel nothing covered

@@ -26,6 +26,7 @@ internal static unsafe class D3D11
     public const uint FormatR8G8B8A8Unorm = 28;
     public const uint FormatR8G8B8A8UnormSrgb = 29;
     public const uint FormatD32Float = 40;
+    public const uint FormatR32Float = 41;
     public const uint FormatR32Uint = 42;
     public const uint FormatB8G8R8A8Unorm = 87;
 
