@@ -300,7 +300,7 @@ public sealed class AvifContainerTests
 
     internal static string? ReferenceTool()
     {
-        string root = GifQa.RepoRoot();
+        string root = Darkraise.Tests.Testing.Census.CallSiteCensus.RepositoryRoot();
         try
         {
             string output = Run("python3", [Path.Combine(root, "tools", "conformance", "avif_build.py"), "--check"]);
