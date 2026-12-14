@@ -23,7 +23,7 @@ internal readonly record struct ModelOrbit(
 )
 {
     private const float FieldOfView = MathF.PI / 4;
-    private const float MaxPitch = 89 * MathF.PI / 180;
+    internal const float MaxPitch = 89 * MathF.PI / 180;
 
     /// <summary>The renderer's framed view of <paramref name="bounds"/> (<see cref="ModelCamera.Frame"/>).</summary>
     public static ModelOrbit Default(ModelBounds bounds, float aspect)
@@ -39,6 +39,30 @@ internal readonly record struct ModelOrbit(
             distance,
             distance,
             RadiusOf(bounds)
+        );
+    }
+
+    /// <summary>A view of a sphere that fills the image, from a direction.</summary>
+    /// <param name="target">The sphere's centre.</param>
+    /// <param name="yaw">The turn about +Y, in radians; 0 looks from +Z.</param>
+    /// <param name="pitch">The elevation, in radians.</param>
+    /// <param name="radius">The sphere's radius.</param>
+    /// <param name="sceneRadius">The distance from the target within which the model lies, for the planes.</param>
+    /// <param name="aspect">The image's width over its height.</param>
+    public static ModelOrbit Looking(Vector3 target, float yaw, float pitch, float radius, float sceneRadius, float aspect)
+    {
+        // The narrower of the two fields of view holds the sphere.
+        float half = FieldOfView / 2;
+        if (aspect > 0 && aspect < 1)
+            half = MathF.Atan(MathF.Tan(half) * aspect);
+        float distance = radius / MathF.Sin(half);
+        return new ModelOrbit(
+            target,
+            yaw,
+            Math.Clamp(pitch, -MaxPitch, MaxPitch),
+            distance,
+            distance,
+            MathF.Max(sceneRadius, radius)
         );
     }
 
@@ -103,6 +127,6 @@ internal readonly record struct ModelOrbit(
         return (right, Vector3.Cross(right, forward));
     }
 
-    private static float RadiusOf(ModelBounds bounds) =>
+    internal static float RadiusOf(ModelBounds bounds) =>
         bounds.IsEmpty ? MathF.Sqrt(3) / 2 : MathF.Max(bounds.Size.Length() / 2, 1e-6f);
 }
