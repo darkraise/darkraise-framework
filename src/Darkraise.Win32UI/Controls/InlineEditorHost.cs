@@ -88,9 +88,9 @@ public sealed class InlineEditorHost(Control owner)
     /// <see cref="TextBox"/> editor additionally gets keyboard focus — its hidden native EDIT
     /// supplies caret, clipboard, selection, and IME. An already-open editor is closed first.
     /// Pass a freshly created editor per session: the host captures the editor's explicit-size
-    /// intent here, before arranging it, so an instance recycled from a previous session would
-    /// carry its stale arranged size as intent and render centred at that size instead of filling
-    /// the cell.
+    /// intent here, before arranging it, and the slot arranges it without marking it explicit; an
+    /// instance recycled from a previous session that was sized explicitly would carry that size as
+    /// intent and render centred at it instead of filling the cell.
     /// </summary>
     public void Open(Control editor, Rectangle cellRect)
     {
@@ -135,8 +135,6 @@ public sealed class InlineEditorHost(Control owner)
         // Arrange before focusing: the hidden native EDIT is only created inside an arrange pass
         // under a live owner window, and the focus move below reaches it only once it exists. The
         // slot re-arranges on every render, so this is just the creation trigger.
-        editor.Width = EditorRect.Width;
-        editor.Height = EditorRect.Height;
         editor.ArrangeOverride(new Rectangle(0, 0, EditorRect.Width, EditorRect.Height));
 
         IsOpening = true;

@@ -512,8 +512,6 @@ public partial class DataGrid
         if (_editNumber is null)
             return;
         var rect = EditorHost.EditorRect;
-        _editNumber.Width = rect.Width;
-        _editNumber.Height = rect.Height;
         _editNumber.ArrangeOverride(new Rectangle(0, 0, rect.Width, rect.Height));
         _editNumber.Focus();
     }

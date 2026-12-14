@@ -1,0 +1,234 @@
+namespace Darkraise.Win32UI.Tests.SizeLayout;
+
+using System.Globalization;
+using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Graphics;
+using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
+using Xunit;
+
+/// <summary>
+/// Placement sites that arrange a hosted control, an inline editor or the find bar: they size it for the arrange
+/// without marking it explicit (Drop), except the DataGrid header host, which keeps today's fit (Preserve).
+/// No test creates a window: every window here is never shown.
+/// </summary>
+[Collection("ThemeManager")]
+public class SizeLayoutPlacementTests
+{
+    public SizeLayoutPlacementTests() => ThemeManager.Initialize(AppTheme.Dark, AccentPreset.Blue, SurfacePalette.Neutral);
+
+    private sealed class Probe : Control
+    {
+        public Probe() => Focusable = true;
+    }
+
+    private sealed class Row
+    {
+        public string Name { get; set; } = "";
+    }
+
+    private sealed class Money
+    {
+        public double Amount { get; set; }
+    }
+
+    private static DataGrid Grid(DataGridColumn col, int rows = 1)
+    {
+        var grid = new DataGrid { Width = 300, Height = 200 };
+        grid.Columns.Add(col);
+        var data = new List<object>();
+        for (int i = 0; i < rows; i++)
+            data.Add(new Row { Name = $"r{i}" });
+        grid.ItemsSource = data;
+        return grid;
+    }
+
+    private static RecordingDrawingContext Paint(DataGrid grid)
+    {
+        var ctx = new RecordingDrawingContext();
+        grid.PaintContentForTest(ctx, new Rectangle(1, 1, 298, 198));
+        return ctx;
+    }
+
+    private static void AssertSlotClip(RecordingDrawingContext ctx, Control control)
+    {
+        Assert.True(control.Width > 0 && control.Height > 0);
+        Assert.Contains(
+            ctx.Clips,
+            c => System.Math.Abs(c.W - control.Width) < 0.5f && System.Math.Abs(c.H - control.Height) < 0.5f
+        );
+    }
+
+    public static TheoryData<string> HostedKinds => ["grid-cell", "tree-row", "inline-textbox"];
+
+    [Theory]
+    [MemberData(nameof(HostedKinds))]
+    public void A_hosted_control_with_no_explicit_size_stays_unsized_after_paint(string kind)
+    {
+        Control control;
+        switch (kind)
+        {
+            case "grid-cell":
+            {
+                Probe? probe = null;
+                var col = new DataGridColumn { Header = "P" }.WithCellControl(_ => probe = new Probe());
+                var grid = Grid(col);
+                var ctx = Paint(grid);
+                grid.RouteMouseMoveForTest(20, grid.HeaderHeight + grid.RowHeight / 2);
+                control = probe!;
+                AssertSlotClip(ctx, control);
+                break;
+            }
+            case "tree-row":
+            {
+                var probe = new Probe();
+                var tree = new TreeView { Width = 200, Height = 200 };
+                tree.Nodes.Add(new TreeNode { Text = "n", HostedContent = probe });
+                tree.RefreshNodes();
+                tree.IsVisualNode = true;
+                tree.ArrangeOverride(new Rectangle(0, 0, 200, 200));
+                var ctx = new RecordingDrawingContext();
+                VisualTreeRenderer.Render(tree, ctx, 200, 200);
+                int y = tree.ItemHeight / 2 + 1;
+                tree.OnMouseDown(MouseButton.Left, 150, y);
+                tree.OnMouseUp(MouseButton.Left, 150, y);
+                control = probe;
+                AssertSlotClip(ctx, control);
+                break;
+            }
+            default:
+            {
+                var owner = new Panel { Width = 300, Height = 200 };
+                owner.OwnerWindow = new Window(); // never shown: FocusTextEditor's arrange runs, no EDIT is created
+                var host = new InlineEditorHost(owner);
+                var editor = new TextBox();
+                var cell = new Rectangle(10, 20, 120, 30);
+                host.Open(editor, cell);
+                var ctx = new RecordingDrawingContext();
+                host.Paint(ctx);
+                _ = host.HitTest(cell.X + 5, cell.Y + 3);
+                control = editor;
+                Assert.Equal(host.EditorRect.Width, editor.Width);
+                Assert.Equal(host.EditorRect.Height, editor.Height);
+                break;
+            }
+        }
+
+        Assert.False(control.HasExplicitWidth);
+        Assert.False(control.HasExplicitHeight);
+    }
+
+    [Fact]
+    public void A_hosted_control_with_an_explicit_size_keeps_it()
+    {
+        Probe? probe = null;
+        var col = new DataGridColumn { Header = "P", Width = 200 }.WithCellControl(_ =>
+            probe = new Probe { Width = 40, Height = 20 }
+        );
+        var grid = Grid(col);
+        var ctx = Paint(grid);
+
+        Assert.Equal(40, probe!.Width);
+        Assert.Equal(20, probe.Height);
+        Assert.True(probe.HasExplicitWidth);
+        Assert.True(probe.HasExplicitHeight);
+
+        // Centred in the slot: the slot clip pushed for the cell is wider and taller than the control, and the
+        // probe's paint origin sits half the difference inside it.
+        var slot = ctx.Clips.First(c => c.Y >= grid.HeaderHeight && System.Math.Abs(c.H - grid.RowHeight) < 2f);
+        Assert.True(slot.W > 40 && slot.H > 20);
+
+        grid.RouteMouseMoveForTest((int)slot.X + 1, (int)slot.Y + 1);
+        Assert.Equal(40, probe.Width);
+        Assert.Equal(20, probe.Height);
+        Assert.True(probe.HasExplicitWidth);
+    }
+
+    [Fact]
+    public void The_number_editor_and_the_find_bar_are_not_marked_explicit()
+    {
+        var window = new Window();
+        var rows = new List<Money>
+        {
+            new() { Amount = 10 },
+            new() { Amount = 20 },
+        };
+        var grid = new DataGrid();
+        grid.Columns.Add(
+            new DataGridColumn
+            {
+                Header = "Amount",
+                Flex = 1,
+                Editor = EditorKind.Number,
+                IsReadOnly = false,
+                ValueGetter = o => ((Money)o!).Amount.ToString("F2", CultureInfo.InvariantCulture),
+                GetEditValue = o => o is Money m ? (object?)m.Amount : null,
+                SetValue = (o, v) => ((Money)o!).Amount = (double)v!,
+            }
+        );
+        grid.ItemsSource = rows;
+        window.Add(grid);
+        window.ArrangeForHostTest(960, 640);
+
+        grid.BeginEditForTest(0, 0);
+
+        var editor = grid.NumberEditorForTest;
+        Assert.NotNull(editor);
+        var rect = grid.EditorHostForTest!.EditorRect;
+        Assert.Equal(rect.Width, editor!.Width);
+        Assert.Equal(rect.Height, editor.Height);
+        Assert.False(editor.HasExplicitWidth);
+        Assert.False(editor.HasExplicitHeight);
+
+        var cd = new CodeDisplay
+        {
+            Code = "abc",
+            Width = 600,
+            Height = 400,
+        };
+        cd.ShowFindBar();
+        cd.TickFrameForTest(10_000f);
+        cd.LayoutForTest();
+        VisualTreeRenderer.Render(cd, new RecordingDrawingContext(), 600, 400);
+
+        var bar = cd.FindBarForTest!;
+        var barRect = cd.FindBarRectForTest;
+        Assert.True(barRect.Width > 0 && barRect.Height > 0);
+        Assert.Equal(barRect.Width, bar.Width);
+        Assert.Equal(barRect.Height, bar.Height);
+        Assert.False(bar.HasExplicitWidth);
+        Assert.False(bar.HasExplicitHeight);
+    }
+
+    // Measured at the base (7c7e16a, before this task's edit): a centred CheckBox in a 120px header cell.
+    private const int HeaderBoxWidth = 18;
+    private const int HeaderBoxHeight = 18;
+    private const float HeaderGlyphX = 52f;
+    private const float HeaderGlyphY = 10f;
+
+    [Fact]
+    public void A_centred_header_control_keeps_todays_fit()
+    {
+        var box = new CheckBox();
+        var col = new DataGridColumn
+        {
+            Header = "Sel",
+            Width = 120,
+            HeaderAlignment = DataGridColumnAlignment.Center,
+        }.WithHeaderControl(box);
+        var grid = Grid(col);
+
+        for (int paint = 0; paint < 2; paint++)
+        {
+            var ctx = Paint(grid);
+            var glyph = ctx.Rects.First(r => r.Op == "FillRoundedRectWithBorder" && r.Y < grid.HeaderHeight);
+            Assert.Equal((HeaderBoxWidth, HeaderBoxHeight), (box.Width, box.Height));
+            Assert.Equal((HeaderGlyphX, HeaderGlyphY), (glyph.X, glyph.Y));
+            Assert.True(box.HasExplicitWidth);
+        }
+
+        grid.RouteMouseMoveForTest(60, grid.HeaderHeight / 2);
+        Assert.Equal((HeaderBoxWidth, HeaderBoxHeight), (box.Width, box.Height));
+        Assert.True(box.HasExplicitWidth);
+    }
+}
