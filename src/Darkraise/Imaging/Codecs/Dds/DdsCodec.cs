@@ -7,10 +7,12 @@ using Darkraise.IO;
 namespace Darkraise.Imaging.Codecs.Dds;
 
 /// <summary>
-/// The DDS codec: identifies and decodes DirectDraw Surface textures. Every sub-image (each mip level, cube face, array
-/// item and volume slice) is a frame, in the file's order, decoded at its own size; <see cref="Describe"/> says which
+/// The DDS codec: identifies, decodes and encodes DirectDraw Surface textures. Every sub-image (each mip level, cube
+/// face, array item and volume slice) is a frame, in the file's order, decoded at its own size; <see cref="Describe"/> says which
 /// frame is which. Block formats BC1 to BC7 and the common uncompressed DXGI and legacy formats are read; anything else
-/// fails with <see cref="UnsupportedFormatException"/>.
+/// fails with <see cref="UnsupportedFormatException"/>. It encodes uncompressed RGBA8 and BGRA8 and block-compressed BC1,
+/// BC3, BC4, BC5 and BC7 with <see cref="DdsEncoderOptions"/>; <see cref="DdsEncoder"/> is the same encoder without a
+/// registry.
 /// </summary>
 /// <remarks>
 /// Output formats: BC1, BC2, BC3, BC7 and 8-bit colour as <see cref="PixelFormat.Rgba8"/> (B8G8R8A8 as
@@ -29,14 +31,20 @@ public sealed class DdsCodec : IImageCodec
 
     private static readonly ImageFormatInfo Info = new("dds", "DDS", ["image/vnd-ms.dds"], [".dds"]);
 
+    private static readonly PixelFormat[] Encoded = [PixelFormat.Rgba8, PixelFormat.Bgra8, PixelFormat.Rgb8, PixelFormat.Gray8];
+
     /// <inheritdoc />
     public ImageFormatInfo Format => Info;
 
     /// <inheritdoc />
-    public CodecCapabilities Capabilities => CodecCapabilities.Decode | CodecCapabilities.MultiFrameDecode;
+    public CodecCapabilities Capabilities =>
+        CodecCapabilities.Decode
+        | CodecCapabilities.Encode
+        | CodecCapabilities.MultiFrameDecode
+        | CodecCapabilities.MultiFrameEncode;
 
     /// <inheritdoc />
-    public IReadOnlyList<PixelFormat> EncodeFormats => [];
+    public IReadOnlyList<PixelFormat> EncodeFormats => Encoded;
 
     /// <inheritdoc />
     public MetadataSupport MetadataSupport => MetadataSupport.None;
@@ -127,13 +135,38 @@ public sealed class DdsCodec : IImageCodec
         return InfoOf(layout);
     }
 
+    /// <summary>
+    /// Encodes <paramref name="frames"/> as one DDS texture. <paramref name="options"/> is a
+    /// <see cref="DdsEncoderOptions"/>; any other options encode with its defaults (BC7, linear, no mip levels). One
+    /// frame is a 2D texture; several are the items of a texture array, the faces of a cube map or a supplied mip
+    /// chain, as <see cref="DdsEncoderOptions.Layout"/> says. Each frame is encoded before the next one is asked for,
+    /// and nothing is written when the encode is refused or cancelled.
+    /// </summary>
     /// <inheritdoc />
+    /// <exception cref="ArgumentException">
+    /// There is no frame, a frame is outside <see cref="EncodeFormats"/>, the frames' sizes do not fit the layout, the
+    /// options do not fit together, or the file would pass 2 GiB.
+    /// </exception>
     public void Encode(
         IEnumerable<EncodeFrame> frames,
         Stream output,
         EncoderOptions options,
         CancellationToken cancellationToken
-    ) => throw new NotSupportedException("The DDS codec does not encode.");
+    )
+    {
+        ArgumentNullException.ThrowIfNull(frames);
+        ArgumentNullException.ThrowIfNull(output);
+        ArgumentNullException.ThrowIfNull(options);
+        var writer = new DdsWriter(options as DdsEncoderOptions ?? new DdsEncoderOptions());
+        foreach (EncodeFrame frame in frames)
+        {
+            PixelFormat input = frame.Buffer.Format;
+            if (Array.IndexOf(Encoded, input) < 0)
+                throw new ArgumentException($"DDS encodes {string.Join(", ", Encoded)}, not {input}.", nameof(frames));
+            writer.Add(frame.Buffer, cancellationToken);
+        }
+        writer.Finish(output, cancellationToken);
+    }
 
     private static ImageInfo InfoOf(DdsLayout layout) =>
         new()
