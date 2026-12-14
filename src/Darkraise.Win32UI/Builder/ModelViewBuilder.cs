@@ -40,6 +40,13 @@ public class ModelViewBuilder : ViewBuilder<ModelView, ModelViewBuilder>
         return this;
     }
 
+    /// <summary>Sets the lights the model is drawn under in the shaded modes.</summary>
+    public ModelViewBuilder Lighting(RenderLighting lighting)
+    {
+        Control.Lighting = lighting;
+        return this;
+    }
+
     /// <summary>Sets whether the orientation gizmo is drawn.</summary>
     public ModelViewBuilder ShowAxes(bool show = true)
     {

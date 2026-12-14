@@ -92,6 +92,7 @@ public partial class ModelView : Control, IFrameTickable
 
     private RenderMode _mode;
     private bool _showGrid = true;
+    private RenderLighting _lighting = RenderLighting.Default;
     private bool _showAxes = true;
     private Color? _backgroundColor;
 
@@ -385,6 +386,23 @@ public partial class ModelView : Control, IFrameTickable
             if (_showGrid == value)
                 return;
             _showGrid = value;
+            RequestFrame();
+        }
+    }
+
+    /// <summary>
+    /// The lights the model is drawn under in the shaded modes; <see cref="RenderLighting.Default"/> at first. Shadows
+    /// are drawn only when the view draws with Direct3D.
+    /// </summary>
+    public RenderLighting Lighting
+    {
+        get => _lighting;
+        set
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            if (_lighting.Equals(value))
+                return;
+            _lighting = value;
             RequestFrame();
         }
     }
@@ -829,6 +847,7 @@ public partial class ModelView : Control, IFrameTickable
             Supersampling = supersampling,
             WireColor = WireColor(_mode, background),
             Grid = _showGrid ? FloorGrid.For(PreparedBounds) : null,
+            Lighting = _lighting,
         };
     }
 
