@@ -231,4 +231,99 @@ public class SizeLayoutPlacementTests
         Assert.Equal((HeaderBoxWidth, HeaderBoxHeight), (box.Width, box.Height));
         Assert.True(box.HasExplicitWidth);
     }
+
+    private static string Bounds(Control c) => $"{c.X},{c.Y},{c.Width},{c.Height}";
+
+    private static (Window Window, NodeGraph Graph, GraphNode Node, GraphEdge Edge) ChromeGraph()
+    {
+        var window = new Window();
+        var graph = new NodeGraph();
+        graph.Options.Chrome.ShowMinimap = true;
+        graph.Options.Chrome.ShowZoomControls = true;
+        var a = new GraphNode
+        {
+            Id = "a",
+            X = 100f,
+            Y = 100f,
+            Width = 80f,
+            Height = 40f,
+            Label = "Alpha",
+            LabelEditable = true,
+            Toolbar = [new MenuItem { Text = "Go" }],
+        };
+        var b = new GraphNode
+        {
+            Id = "b",
+            X = 400f,
+            Y = 300f,
+            Width = 80f,
+            Height = 40f,
+        };
+        graph.Nodes.Add(a);
+        graph.Nodes.Add(b);
+        var edge = new GraphEdge
+        {
+            Id = "e",
+            SourceId = "a",
+            TargetId = "b",
+            Toolbar = [new MenuItem { Text = "Cut" }],
+        };
+        graph.Edges.Add(edge);
+        window.Add(graph);
+        window.ArrangeForHostTest(960, 640);
+        return (window, graph, a, edge);
+    }
+
+    // Measured at the base (c91de6e, before this task's edit), "X,Y,W,H" per target.
+    private const string ChromeBoundsAtBase =
+        "0,0,180,120 | 0,0,960,640 | 108,60,64,32 | 258,180,64,32 | 100,100,80,40 | 0,0,32,32 | 36,0,32,32 | 72,0,32,32 | "
+        + "108,0,32,32 | 144,0,32,32 | 180,0,32,32 | 216,0,32,32 | 252,0,32,32 | 288,0,32,32 | 324,0,32,32 | 360,0,32,32";
+
+    [Fact]
+    public void NodeGraph_chrome_is_placed_without_being_marked_explicit()
+    {
+        var (_, graph, node, edge) = ChromeGraph();
+        graph.SelectNode(node);
+        graph.SelectEdge(edge, additive: true);
+        graph.BeginLabelEdit(node);
+
+        var minimap = graph.MinimapForTests!;
+        var overlay = graph.OverlayForTests;
+        var zoomItems = graph.ZoomControlsForTests!.ItemsForTests;
+        var nodeToolbar = graph.ToolbarForTests(node)!;
+        var edgeToolbar = graph.EdgeToolbarForTests(edge)!;
+        var editor = graph.LabelEditorForTests!;
+
+        var placed = new List<Control> { overlay, nodeToolbar, edgeToolbar, editor };
+        Assert.All(placed, c => Assert.False(c.HasExplicitWidth, c.GetType().Name));
+        Assert.All(placed, c => Assert.False(c.HasExplicitHeight, c.GetType().Name));
+        // The minimap's constructor sizes it (amendment A4); placement no longer overwrites that.
+        Assert.True(minimap.HasExplicitWidth);
+        Assert.True(minimap.HasExplicitHeight);
+        // The zoom grid keeps its cells authored (K2): a Toggle caps its arrange at its natural size unless explicit.
+        Assert.All(zoomItems, c => Assert.True(c.HasExplicitWidth && c.HasExplicitHeight, c.GetType().Name));
+
+        var all = new List<Control> { minimap, overlay, nodeToolbar, edgeToolbar, editor };
+        all.AddRange(zoomItems);
+        Assert.Equal(ChromeBoundsAtBase, string.Join(" | ", all.Select(Bounds)));
+    }
+
+    // Measured at the base (c91de6e): the node label editor at zoom 1, at zoom 2, and at zoom 2 panned by (50, 30).
+    private const string EditorBoundsAtBase = "100,100,80,40 | 200,200,160,80 | 250,230,160,80";
+
+    [Fact]
+    public void The_label_editor_follows_zoom_and_pan()
+    {
+        var (_, graph, node, _) = ChromeGraph();
+        graph.BeginLabelEdit(node);
+        var editor = graph.LabelEditorForTests!;
+
+        var states = new List<string> { Bounds(editor) };
+        graph.SetViewport(new GraphViewport(0f, 0f, 2f));
+        states.Add(Bounds(editor));
+        graph.SetViewport(new GraphViewport(50f, 30f, 2f));
+        states.Add(Bounds(editor));
+
+        Assert.Equal(EditorBoundsAtBase, string.Join(" | ", states));
+    }
 }
