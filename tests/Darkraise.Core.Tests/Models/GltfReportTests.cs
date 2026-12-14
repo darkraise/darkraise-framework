@@ -71,7 +71,7 @@ public sealed class GltfReportTests
     }
 
     [Fact]
-    public void Read_ReportsCamerasAndMorphTargets_ButLoadsSkinsAndClips()
+    public void Read_ReportsCameras_ButLoadsMorphTargetsSkinsAndClips()
     {
         Model model = Read(
             OnePrimitive(
@@ -91,10 +91,12 @@ public sealed class GltfReportTests
         );
 
         Assert.Equal(
-            [ModelLoadNoteKind.SkippedMorphTargets, ModelLoadNoteKind.SkippedCamera],
+            [ModelLoadNoteKind.SkippedCamera],
             model.Report.Notes.Select(note => note.Kind)
         );
         Assert.Equal(2, model.Meshes[0].Primitives.Count);
+        Assert.Equal(1, model.Meshes[0].TargetCount);
+        Assert.Equal(3, model.Meshes[0].Primitives[1].Targets[0].PositionDeltas.Length);
         Assert.Single(model.Skins);
         Assert.Single(model.Animations);
     }
