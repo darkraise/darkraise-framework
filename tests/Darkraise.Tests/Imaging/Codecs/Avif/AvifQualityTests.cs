@@ -36,7 +36,7 @@ public sealed class AvifQualityTests
     [Fact]
     public void Quality_mapping_names_its_origin()
     {
-        string root = GifQa.RepoRoot();
+        string root = Darkraise.Tests.Testing.Census.CallSiteCensus.RepositoryRoot();
         string[] lines = File.ReadAllLines(Path.Combine(root, "src", "Darkraise", "Imaging", "Codecs", "Avif", "AvifQuality.cs"));
 
         Assert.Equal("// Origin: https://github.com/AOMediaCodec/libavif/blob/v1.4.2/src/codec_aom.c", lines[0]);
