@@ -5,7 +5,7 @@
 
 | # | Item | Assigned | Acceptance | State | Note |
 |---|---|---|---|---|---|
-| 1 | Approve the Light/Dark startup fix and keep the unrelated baseline failures separate | docs/dforge/plans/2026-12-13-win32ui-december.md | A3, A4, A11 | planned | See UX-1 |
-| 2 | Prioritize numeric DataGrid sorting with a target of at most 100,000 key reads and under 2 MiB per warm Price sort | docs/dforge/plans/2026-12-13-win32ui-december.md | A7, A8, A11 | planned | See UX-3 and OP-2. Overlaps R73 / P7. |
-| 3 | Prioritize placeholder contrast across all 24 measured pairs | docs/dforge/plans/2026-12-13-win32ui-december.md | A5, A6, A11 | planned | See UI-2 and UX-2. Repeat for Flat. |
-| 4 | Prioritize reliable cards measurements before optimizing label layout | docs/dforge/plans/2026-12-13-win32ui-december.md | A1, A2, A9, A10, A11 | planned | A1 and A2 precede all other changes. See UX-4 and OP-3. Preserve the original workload. |
+| 1 | Approve the Light/Dark startup fix and keep the unrelated baseline failures separate | docs/dforge/plans/2026-12-13-win32ui-december.md | A3, A4, A11 | verify | See UX-1. Owed: the owner's E2E check |
+| 2 | Prioritize numeric DataGrid sorting with a target of at most 100,000 key reads and under 2 MiB per warm Price sort | docs/dforge/plans/2026-12-13-win32ui-december.md | A7, A8, A11 | verify | See UX-3 and OP-2. Overlaps R73 / P7. Owed: the owner's E2E check |
+| 3 | Prioritize placeholder contrast across all 24 measured pairs | docs/dforge/plans/2026-12-13-win32ui-december.md | A5, A6, A11 | verify | See UI-2 and UX-2. Repeat for Flat. Owed: the owner's E2E check |
+| 4 | Prioritize reliable cards measurements before optimizing label layout | docs/dforge/plans/2026-12-13-win32ui-december.md | A1, A2, A9, A10, A11 | verify | A1 and A2 precede all other changes. See UX-4 and OP-3. Preserve the original workload. Owed: the owner's E2E check |
