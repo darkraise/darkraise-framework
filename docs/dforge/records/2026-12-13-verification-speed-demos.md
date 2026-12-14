@@ -8,7 +8,7 @@
 
 | Statement | Target | Measured | Verdict |
 |---|---|---|---|
-| A7 | three consecutive push runs ≤ 900 s, no job over 12 min, one on `auto/**` | 605 s, 667 s, 645 s; longest job 666 s; one on `auto/**` | met without contention (session counting rule, awaiting the owner's confirmation) |
+| A7 | three consecutive push runs ≤ 900 s, no job over 12 min, one on `auto/**` | 605 s, 667 s, 645 s; longest job 666 s; one on `auto/**` | met without contention (owner 2026-12-14 confirmed the counting rule) |
 | A8 | Python tool tests ≤ 120 s locally | 67.0 s, 57.4 s, 57.1 s | met |
 | A12 | median focused build ≤ 15 s (39-54 s before in the spec; 91.6 s in the Task 1 record) | median 35.6 s | not met |
 
@@ -49,7 +49,7 @@ span leaves out the queue time before the first job starts, which a run's wall t
 
 The three counted runs are re-run attempts, selected because no other run on the account held hosted runners (longest
 queue 28 s); they are not three consecutive pushes, and two are attempts of one commit. Counting only uncontended
-attempts is this session's rule, not an owner ruling, and awaits the owner's confirmation. The contended green
+attempts is the rule the owner confirmed on 2026-12-14. The contended green
 attempts took 889 s, 912 s and 1021 s. `portable-tests.yml` and `ci.yml` are identical at `788f26a9b` and `af3215450`, which differ only in
 `tools/lfs-include.py` and its tool test, so the `auto/**` run and the two feat runs measure the same pipeline. The
 `auto/**` branch was pushed once, with the owner's consent, and deleted afterwards. A run's 12 jobs start at once; the
