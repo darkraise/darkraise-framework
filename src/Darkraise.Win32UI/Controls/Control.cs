@@ -245,35 +245,48 @@ public abstract partial class Control : IDisposable
     public int Width
     {
         get => _width;
-        set
-        {
-            // Authored bookkeeping runs even when value already equals _width — ArrangeOverride
-            // writes _width directly, so a caller re-asserting that same number as an explicit size
-            // must still record it here, above the early return.
-            _explicitWidth = value > 0;
-            _authoredWidth = value;
-            if (_width == value)
-                return;
-            _width = value;
-            UpdateBounds();
-        }
+        set => SetAuthoredWidth(value);
     }
 
     public int Height
     {
         get => _height;
-        set
-        {
-            // Identical value: UpdateBounds (invalidate / MoveWindow) is a no-op, so skip it. Without
-            // this guard a continuous drag that re-sets the same height re-invalidates every move.
-            // Authored bookkeeping still has to run first — see the matching comment on Width.
-            _explicitHeight = value > 0;
-            _authoredHeight = value;
-            if (_height == value)
-                return;
-            _height = value;
-            UpdateBounds();
-        }
+        set => SetAuthoredHeight(value);
+    }
+
+    /// <summary>
+    /// The authored-size operation behind <see cref="Width"/>: records the explicit flag and the authored value and
+    /// updates the bounds, requesting no layout. Returns true when the authored value or the explicit flag changed.
+    /// </summary>
+    internal bool SetAuthoredWidth(int value)
+    {
+        bool changed = value != _authoredWidth || (value > 0) != _explicitWidth;
+        // Authored bookkeeping runs even when value already equals _width — ArrangeOverride
+        // writes _width directly, so a caller re-asserting that same number as an explicit size
+        // must still record it here, above the early return.
+        _explicitWidth = value > 0;
+        _authoredWidth = value;
+        if (_width == value)
+            return changed;
+        _width = value;
+        UpdateBounds();
+        return changed;
+    }
+
+    /// <summary>See <see cref="SetAuthoredWidth"/>, for <see cref="Height"/>.</summary>
+    internal bool SetAuthoredHeight(int value)
+    {
+        bool changed = value != _authoredHeight || (value > 0) != _explicitHeight;
+        // Identical value: UpdateBounds (invalidate / MoveWindow) is a no-op, so skip it. Without
+        // this guard a continuous drag that re-sets the same height re-invalidates every move.
+        // Authored bookkeeping still has to run first — see the matching comment on Width.
+        _explicitHeight = value > 0;
+        _authoredHeight = value;
+        if (_height == value)
+            return changed;
+        _height = value;
+        UpdateBounds();
+        return changed;
     }
 
     /// <summary>True if Width was explicitly set by the user (not by layout arrangement).</summary>
