@@ -58,6 +58,17 @@ public sealed unsafe class Direct3DRenderer : IModelRenderer, IDisposable
         _context = context;
     }
 
+    /// <summary>
+    /// The folder the compiled shaders are kept in between runs, or null (the default) to compile them in every
+    /// process, which takes many seconds. Set it before the first renderer is created; the folder is created when
+    /// needed, and a file that cannot be read or written is ignored.
+    /// </summary>
+    public static string? ShaderCacheDirectory
+    {
+        get => Direct3DShaders.CacheDirectory;
+        set => Direct3DShaders.CacheDirectory = value;
+    }
+
     /// <summary>A renderer on the GPU, or null when no Direct3D 11 device or shader compiler is available.</summary>
     public static Direct3DRenderer? TryCreate() => TryCreate(Direct3DDriver.Hardware);
 

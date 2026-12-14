@@ -206,9 +206,11 @@ public partial class ModelView : Control, IFrameTickable
         }
 
         (int clip, float time, bool playing, bool loop, float speed) = (_clip, _time, _playing, _loop, _speed);
+        // A model that had no clip chose none: the new model's first clip plays, as on a model shown first.
+        bool hadClips = _model.Animations.Count > 0;
         _model = model;
         StartPlayback(model);
-        if (clip < model.Animations.Count)
+        if (hadClips && clip < model.Animations.Count)
         {
             _clip = clip;
             _time = Math.Min(time, Duration);

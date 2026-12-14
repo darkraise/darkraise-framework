@@ -29,21 +29,124 @@ internal static class Direct3DShaders
         byte[] ShadowPixel
     );
 
+    /// <summary>
+    /// The folder compiled shaders are kept in between runs, or null to compile them in every process. Read once, when
+    /// the shaders are first needed.
+    /// </summary>
+    public static string? CacheDirectory { get; set; }
+
+    private const int ShaderCount = 9;
+
     private static Compiled? Compile()
+    {
+        // The surface shaders take many seconds to compile: with a cache folder that is paid once per version of the
+        // source. A file that is missing, cut short or changed is compiled again.
+        string? file = null;
+        if (CacheDirectory is { Length: > 0 } directory)
+        {
+            byte[] key = System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(Source + "|" + OptimizationLevel3));
+            file = Path.Combine(directory, $"direct3d-{Convert.ToHexString(key, 0, 8)}.bin");
+            if (ReadCache(file) is { } cached)
+                return cached;
+        }
+
+        Compiled? compiled = CompileAll();
+        if (compiled is not null && file is not null)
+            WriteCache(file, compiled);
+        return compiled;
+    }
+
+    private static byte[][] Blobs(Compiled c) =>
+        [c.SceneVertex, c.SceneGeometry, c.Opaque, c.Blend, c.FullScreen, c.Grid, c.Resolve, c.ShadowVertex, c.ShadowPixel];
+
+    private static Compiled? ReadCache(string file)
     {
         try
         {
-            return new Compiled(
-                CompileOne("SceneVS", "vs_5_0"),
-                CompileOne("SceneGS", "gs_5_0"),
-                CompileOne("OpaquePS", "ps_5_0"),
-                CompileOne("BlendPS", "ps_5_0"),
-                CompileOne("FullScreenVS", "vs_5_0"),
-                CompileOne("GridPS", "ps_5_0"),
-                CompileOne("ResolvePS", "ps_5_0"),
-                CompileOne("ShadowVS", "vs_5_0"),
-                CompileOne("ShadowPS", "ps_5_0")
-            );
+            if (!File.Exists(file))
+                return null;
+            byte[] all = File.ReadAllBytes(file);
+            const int HashLength = 32;
+            if (all.Length <= HashLength)
+                return null;
+            ReadOnlySpan<byte> body = all.AsSpan(0, all.Length - HashLength);
+            if (!System.Security.Cryptography.SHA256.HashData(body).AsSpan().SequenceEqual(all.AsSpan(all.Length - HashLength)))
+                return null;
+            var code = new byte[ShaderCount][];
+            int at = 0;
+            for (int i = 0; i < ShaderCount; i++)
+            {
+                if (body.Length - at < 4)
+                    return null;
+                int length = BitConverter.ToInt32(body.Slice(at, 4));
+                at += 4;
+                if (length <= 0 || length > body.Length - at)
+                    return null;
+                code[i] = body.Slice(at, length).ToArray();
+                at += length;
+            }
+
+            return at == body.Length ? new Compiled(code[0], code[1], code[2], code[3], code[4], code[5], code[6], code[7], code[8]) : null;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    private static void WriteCache(string file, Compiled compiled)
+    {
+        try
+        {
+            using var body = new MemoryStream();
+            foreach (byte[] blob in Blobs(compiled))
+            {
+                body.Write(BitConverter.GetBytes(blob.Length));
+                body.Write(blob);
+            }
+
+            body.Write(System.Security.Cryptography.SHA256.HashData(body.ToArray()));
+            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            // Written beside and moved into place, so another process never reads half a file.
+            string temporary = $"{file}.{Environment.ProcessId}.tmp";
+            File.WriteAllBytes(temporary, body.ToArray());
+            File.Move(temporary, file, overwrite: true);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // The cache only saves time.
+        }
+    }
+
+    private static Compiled? CompileAll()
+    {
+        try
+        {
+            // Each shader is compiled on its own thread: the surface shaders take seconds, and the compiler is
+            // free-threaded.
+            (string Entry, string Target)[] shaders =
+            [
+                ("SceneVS", "vs_5_0"),
+                ("SceneGS", "gs_5_0"),
+                ("OpaquePS", "ps_5_0"),
+                ("BlendPS", "ps_5_0"),
+                ("FullScreenVS", "vs_5_0"),
+                ("GridPS", "ps_5_0"),
+                ("ResolvePS", "ps_5_0"),
+                ("ShadowVS", "vs_5_0"),
+                ("ShadowPS", "ps_5_0"),
+            ];
+            var code = new byte[shaders.Length][];
+            try
+            {
+                Parallel.For(0, shaders.Length, i => code[i] = CompileOne(shaders[i].Entry, shaders[i].Target));
+            }
+            catch (AggregateException exception) when (exception.InnerExceptions.Count > 0)
+            {
+                System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(exception.InnerExceptions[0]).Throw();
+            }
+
+            return new Compiled(code[0], code[1], code[2], code[3], code[4], code[5], code[6], code[7], code[8]);
         }
         catch (Exception exception) when (exception is DllNotFoundException or EntryPointNotFoundException)
         {
@@ -69,7 +172,7 @@ internal static class Direct3DShaders
                 e,
                 t,
                 OptimizationLevel3,
-                0,
+                OptimizationLevel3,
                 out IntPtr code,
                 out IntPtr errors
             );
