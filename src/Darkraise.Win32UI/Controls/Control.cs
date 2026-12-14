@@ -351,6 +351,12 @@ public abstract partial class Control : IDisposable
     }
 
     public Rectangle Bounds => new(X, Y, Width, Height);
+
+    /// <summary>
+    /// Maps a point in this control's local space to its window's client space, in logical pixels, through every
+    /// parent's offset and child render transform (scrolling, zoom). For tools that drive a window from outside.
+    /// </summary>
+    public (float X, float Y) PointToWindow(float localX, float localY) => CoordinateMapper.ToWindow(this, localX, localY);
     public Margin Margin
     {
         get => _margin;
