@@ -123,7 +123,7 @@ public class DurableJsonFileTests : IDisposable
         Assert.Equal(backupBytes, File.ReadAllBytes(_backup));
         var warning = Assert.Single(_logger.Warnings);
         Assert.Equal(
-            $"Job storage file '{_file}' was missing and was restored from '{_backup}': a write was interrupted or the file was removed. Nothing acknowledged is lost.",
+            $"Job storage file '{_file}' was missing and was restored from '{_backup}': a write was interrupted or the file was removed. The last change to the file may be lost.",
             warning
         );
     }

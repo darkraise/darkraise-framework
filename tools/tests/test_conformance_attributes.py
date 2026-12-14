@@ -43,7 +43,10 @@ class ConformanceAttributesTests(unittest.TestCase):
             self.assertTrue(cases, f"{format_dir}/{manifest_name} has no cases")
 
             binary_paths = []
-            if manifest_name == "encode.json":
+            # metadata-rewrite's cases name their sources from the conformance root and their outputs in reference.
+            if format_dir.endswith("/metadata-rewrite"):
+                binary_paths += [f"{CONFORMANCE}/{case['source']}" for case in cases]
+            elif manifest_name == "encode.json":
                 sources = manifest["files"] if "files" in manifest else manifest["sources"]
                 binary_paths += [f"{format_dir}/{source['file']}" for source in sources]
                 binary_paths += [f"{format_dir}/{case['expected']}" if "expected" in case

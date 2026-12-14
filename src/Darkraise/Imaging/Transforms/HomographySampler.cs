@@ -1,5 +1,6 @@
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Resampling;
 using Darkraise.Imaging.Tiles;
 
 namespace Darkraise.Imaging.Transforms;
@@ -50,7 +51,7 @@ internal sealed record PerspectiveTransform(Homography Homography) : TransformMo
 }
 
 // The projective arm of the X1 inverse-mapping resampler (doc 08 §Distort & Perspective). It reuses the
-// shared Resampler primitives (SourceTileCache, premultiplied accumulate, Resolve, tile writer) and differs
+// shared TileResampler primitives (SourceTileCache, premultiplied accumulate, Resolve, tile writer) and differs
 // from the affine direct path in exactly two ways: source coordinates come from H⁻¹·d with a horizon guard,
 // and the minification kernel is widened by a per-tile Jacobian estimate (re-queried at each tile center,
 // since a homography's local scale varies with position where an affine's is constant).
@@ -90,7 +91,7 @@ internal static class HomographySampler
     }
 
     internal static void ResamplePerspective(
-        Resampler.SourceTileCache src,
+        TileResampler.SourceTileCache src,
         PerspectiveTransform inverse,
         ResampleFilter filter,
         RectI destBounds,
@@ -113,11 +114,11 @@ internal static class HomographySampler
             var (axisX, axisY) = inverse.SourceAxisScaleAt(center);
             scaleX = Math.Min(MaxAxisScale, Math.Max(1.0, axisX));
             scaleY = Math.Min(MaxAxisScale, Math.Max(1.0, axisY));
-            wx = new double[Resampler.MaxCount(filter, scaleX)];
-            wy = new double[Resampler.MaxCount(filter, scaleY)];
+            wx = new double[TileResampler.MaxCount(filter, scaleX)];
+            wy = new double[TileResampler.MaxCount(filter, scaleY)];
         }
 
-        Resampler.PixelSampler sampler = (dx, dy) =>
+        TileResampler.PixelSampler sampler = (dx, dy) =>
         {
             if (!inverse.TryProject(new PointD(destBounds.X + dx + 0.5, destBounds.Y + dy + 0.5), out var sp))
                 return (0, 0, 0, 0); // horizon crossing → maps to infinity → transparent
@@ -151,8 +152,8 @@ internal static class HomographySampler
                     accA += w * a;
                 }
             }
-            return Resampler.Resolve(accR, accG, accB, accA, maxVal);
+            return TileResampler.Resolve(accR, accG, accB, accA, maxVal);
         };
-        Resampler.WriteTiles(writer, dest, sampler, progress, ct, OnTileBegin);
+        TileResampler.WriteTiles(writer, dest, sampler, progress, ct, OnTileBegin);
     }
 }

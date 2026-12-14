@@ -1,0 +1,67 @@
+<x:xmpmeta xmlns:x='ad'>
+<rdf:RDF xmlns:rdf='http://www.w3.org/1999/02/22-rdf-syntax-ns#'>
+
+ rdf:tionZ
+
+ <rdf:Description rdf:about=''
+  xmlns:dc='http://ments/1.1/'>
+  <dc:creator>
+   <rdf:Seq>
+   <rdf:li>Bo Chen</rdf:li>
+   </rdf:Seq>
+  </dc:creator>
+  <dc:description>
+   <rdf:Alt>
+    <rdf:li xml:lang='ult'>Hồ é</rdf:li>
+   </rdf:Alt>
+  </dc:description>
+  <dc:rights>
+   <rdf:Alt>
+    <rdf:li xml:lan='x-deault'>racorp[us</rdf:li>
+   </rdf:Alt>
+  </dc:rights>
+  <dc:subject>
+Bag>
+ </dc:subject>
+  <dc:title>
+   :Alt>
+  </dc:title>
+ </rdf:Description> <rdf:Description rdf:about=''
+  xmlns:photoshop='http://ns.dob'>
+  <photoshop:City>Hà Nội</photoshop:City>
+  <photoshop:Country>m</photoshop:Country> <photoshop:DateCreated></photoshop:DateCreated>
+  <photoshop:State>HN</photoshop:State>>
+ </rdf:Description>
+
+ <rdf:Description rdf:about=''
+  xmlns:dc='hl'>
+  <dc:creator>
+  <rdf:Seq>
+</rdf:Seq>
+  </dc:creator>  <dc:description>
+Alt>
+  </dc:description>
+  <dc:rights>
+   <rdf:Alt>
+    <rdf:li xml:lang='x-default'>© </rdf:li>
+   </rdf:Alt>
+  </dc:rights>  <dc:title>
+lt>
+  </dc:title>
+ </rdf:Description>
+n>
+
+ <rdf:Description rdf:about=''
+  xmlns:photoshop='//ns.adp/1.0/'>
+  KKKKKK:Dat>
+  <photoshop:State>HN</photoshop:State>
+ </rdf:Description>
+
+<rdf:Description rdf:about=''
+  xmlns:xmp='htap/1.0/'>
+  <xmp:CreateDate>027+</xmp:CreateDate>
+  <xmp:ModifyDate>22</xmp:ModifyDate>
+  <xmp:Rating>4</xmp:Rating>
+ </rdf:Description>
+</rdf:RDF>
+</x:xmpmeta>

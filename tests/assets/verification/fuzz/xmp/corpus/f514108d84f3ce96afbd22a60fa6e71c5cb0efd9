@@ -1,0 +1,79 @@
+<x:xmpmeta xmlns:x='adool 13.67'>
+<rdf:RDF xmlns:rdf='http://www.w3.org/1999/02/22-rdf-syntax-ns#'>
+
+ <rdf:Description rdf:about=''
+  xmlns:Iptc4xmpCore='htt'>
+  <Iptc4xmpCore:Location>Hồ Tây</Iptc4xmpCore:Location>
+ </rdf:Description>
+
+ <rdf:Description rdf:about=''
+  xmlns:dc='htt/purl.org/s/0.1/'>
+  <dc:creator>
+   <rdf:Seq>
+    <rdf:li>NgA</rdf:li>
+    <rdf:li>Bo Chen</rdf:li>
+   </rdf:Seq>
+  </dc:creator>
+  <dc:description>
+   <rdf:Alt>
+    <rdf:li xml:lang='x-default'>Hồ Tây dawn – café</rdf:li>
+   </rdf:Alt>
+  </dc:description>
+  <dc:rights>
+   <rdf:Alt>
+    <rdf:li xml:lang='x-default'>©kraise corpus</rdf:li>
+   </rdf:Alt>
+  </dc:rights>
+  <dc:subject>
+   <rdf:Bag>
+    <rdf:li>lake</rdf:li>
+    <rdf:li>dn</rdf:li>
+    <rdf:li>Hà Nội</rdf:li>
+   </rdf:Bag>
+  </dc:subject>
+  <dc:title>
+   <rdf:Alt>
+    <rdf:li xml:lg='x-default'>Dawn</rdf:li>
+   </rdf:Alt>
+  </dc:title>
+utxif/
+ tion>
+</rdf:Description>
+
+ <rdf:Description rdf:about=''
+  xmlns:dc='http://purl.org/dc/elements/1.1/'>
+  <dc:creator>
+   <rdf:Seq>
+    <rdf:li>NguyễA</rdf:li>
+ <rdf:li>Bo Chen</rdf:li>
+   </rdf:Seq>
+  </dc:creator>
+  <dc:description>
+   <rdf:Alt>
+    <rdf:li xml:lang='x-default'>fé</rdf:li>
+   </rdf:Alt>
+  </dc:description>
+  <dc:rights>
+   <rdf:Alt  >
+  <rdf:li xml:lang='x-default'>© rpus</rdf:li>
+   </rdf:Alt>
+  </dc:rights>
+  <dc:subject>
+   <rdf:Bag>
+ <rdf:li>lake</rdf:li>
+    <rdf:li>dawn</rdf:li>
+    <rdf:li> Nội</rdf:li>
+   </rdf:Bag>
+  </dc:subject>
+  <dc:title>
+   <rdf:Alt>
+    <rdf:li xml:lang='x-t'>Dawn</rdf:li>
+   </rdf:Alt>
+  </dc:title>ting>
+ </rdf:Description>
+<rdf:Description rdf:about=''
+  >
+ement>
+ </rdf:Description>
+</rdf:RDF>
+</x:xmpmeta>

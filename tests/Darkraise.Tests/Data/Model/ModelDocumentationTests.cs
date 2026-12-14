@@ -45,7 +45,7 @@ public sealed class ModelDocumentationTests
         string[] sample = Unindent(readme[(open + 1)..close]);
 
         string[] source = File.ReadAllLines(
-            Path.Combine(root, "tests", "Darkraise.Data.Testing", "Behaviour", "Postgres", "ReadmeRelationships.cs")
+            Path.Combine(root, "tests", "Darkraise.Data.Testing", "Behaviour", "Orm", "ReadmeRelationships.cs")
         );
         int start = Array.FindIndex(source, line => line.Trim() == $"// README:{marker}");
         int end = start < 0 ? -1 : Array.FindIndex(source, start + 1, line => line.Trim() == "// README:end");

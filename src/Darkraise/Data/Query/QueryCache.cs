@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
 using System.Diagnostics.Metrics;
 using System.Linq.Expressions;
+using Darkraise.Data.Sql;
 
 namespace Darkraise.Data.Query;
 
@@ -44,6 +45,20 @@ internal sealed class QueryText(string sql, IReadOnlyList<ParameterPlan> paramet
 
     /// <summary>For a split query, the statements after this text's own and their shaper; null otherwise (spec §3.8).</summary>
     public SplitText? Split { get; init; }
+
+    /// <summary>
+    /// The list placeholders of a template text (<see cref="GeneratedQuery.Lists"/>): empty for a text that is sent as it
+    /// is.
+    /// </summary>
+    public IReadOnlyList<SqlListHole> Lists { get; init; } = [];
+
+    /// <summary>Whether this text or a split statement after it is a template that <see cref="PaddedLists"/> finishes.</summary>
+    public bool HasLists => Lists.Count > 0 || Split is { Lists.Count: > 0 };
+
+    /// <summary>A template's finished texts.</summary>
+    public FinishedTexts Finished => finished ?? Interlocked.CompareExchange(ref finished, new(), null) ?? finished;
+
+    private FinishedTexts? finished;
 
     private int pagingWarned;
 

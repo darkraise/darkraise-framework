@@ -503,7 +503,8 @@ public sealed class JobsReliabilityAcceptanceTests : IDisposable
 
         var missingWarning = Assert.Single(missingLogger.Warnings);
         Assert.Contains(path, missingWarning);
-        Assert.DoesNotContain("last change", missingWarning, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("The last change to the file may be lost.", missingWarning);
+        Assert.DoesNotContain("is lost", missingWarning, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact(DisplayName = "A11: purging a job deletes its history file and that file's backup")]

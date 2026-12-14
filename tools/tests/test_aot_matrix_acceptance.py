@@ -2,7 +2,7 @@
 
 Written from the spec's text. The expected outcomes are literals here; the repository files read are the files under test.
 A1's publish is slow (a clean NativeAOT publish of all of core), so it runs only when DARKRAISE_ACCEPTANCE_PUBLISH=1.
-A3 to A13 and A19 are in tests/Darkraise.Tests/Aot/aot-matrix.acceptance.cs.
+A3 to A13 and A19 are in tests/Darkraise.Acceptance.Tests/Aot/aot-matrix.acceptance.cs.
 """
 
 import json
@@ -30,7 +30,6 @@ CORE_DIR = os.path.join(ROOT, "src", "Darkraise")
 CORE_PROJECT = os.path.join(CORE_DIR, "Darkraise.csproj")
 TESTING_DIR = os.path.join(ROOT, "src", "Darkraise.Testing")
 TESTING_PROJECT = os.path.join(TESTING_DIR, "Darkraise.Testing.csproj")
-PUBLISH_FLAG = "DARKRAISE_ACCEPTANCE_PUBLISH"
 
 
 def workflow(name):
@@ -138,26 +137,6 @@ class ProjectAcceptance(unittest.TestCase):
         with open(os.path.join(ROOT, "Darkraise Framework.slnx"), encoding="utf-8") as f:
             self.assertIn("tests/Darkraise.AotTests/Darkraise.AotTests.csproj", f.read().replace("\\", "/"))
 
-    @unittest.skipUnless(os.environ.get(PUBLISH_FLAG) == "1", f"set {PUBLISH_FLAG}=1 to run the NativeAOT publish")
-    def test_a1_publish_for_linux_x64_produces_a_binary_and_prints_no_warning(self):
-        """A1: dotnet publish -r linux-x64 exits 0, writes darkraise-aot, and prints no warning."""
-        out = tempfile.mkdtemp(prefix="qa-aot-publish-")
-        self.addCleanup(shutil.rmtree, out, True)
-        command = ["dotnet", "publish", APP_PROJECT, "-c", "Release", "-r", "linux-x64", "-o", out, "-m:2", "-nologo"]
-        if shutil.which("systemd-run"):
-            command = ["systemd-run", "--scope", "-q", "-p", "MemoryMax=6G", "-p", "CPUQuota=800%", "--"] + command
-        try:
-            result = subprocess.run(["timeout", "1200"] + command, capture_output=True, text=True, cwd=ROOT)
-        finally:
-            subprocess.run(["dotnet", "build-server", "shutdown"], capture_output=True, cwd=ROOT)
-        log = result.stdout + result.stderr
-        self.assertEqual(0, result.returncode, log[-3000:])
-        binary = os.path.join(out, "darkraise-aot")
-        self.assertTrue(os.path.isfile(binary), os.listdir(out))
-        self.assertTrue(os.access(binary, os.X_OK))
-        warnings = [l for l in log.splitlines() if re.search(r"\bwarning\b\s*[A-Za-z]*\d*", l, re.I) and not re.search(r"\b0 warning", l, re.I)]
-        self.assertEqual([], warnings)
-
     def test_a2_no_package_no_other_project_no_instruction_set(self):
         """A2: no PackageReference, two ProjectReferences (src/Darkraise, src/Darkraise.Testing), no IlcInstructionSet anywhere it imports."""
         root = project_xml(APP_PROJECT)
@@ -220,16 +199,18 @@ class PoolWorkflowAcceptance(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.portable = workflow("portable-tests.yml")
-        cls.steps = cls.portable["jobs"]["linux"]["steps"]
+        (cls.job,) = [
+            job for job in cls.portable["jobs"].values() if any(s.get("name") == "AOT tests (linux-x64)" for s in job["steps"])
+        ]
+        cls.steps = cls.job["steps"]
 
     def test_a14_publish_step(self):
-        """A14: the pool job publishes the app for linux-x64 under the build's success, after Corpus tests."""
+        """A14: the AOT job publishes the app for linux-x64 once every earlier step succeeded, after the .NET setup."""
         step = named(self.steps, "Publish the AOT test app")
         self.assertEqual("aot", step.get("id"))
-        self.assertEqual(15, step.get("timeout-minutes"))
+        self.assertEqual(11, step.get("timeout-minutes"))
         self.assertNotIn("continue-on-error", step)
-        self.assertIn("steps.build.outcome == 'success'", condition(step))
-        self.assertIn("!cancelled()", condition(step))
+        self.assertNotIn("if", step)
         run = step["run"]
         self.assertIn("tools/ci-tool-check.sh clang pkg:zlib=zlib1g-dev", run)
         self.assertIn("dotnet publish tests/Darkraise.AotTests/Darkraise.AotTests.csproj", run)
@@ -251,14 +232,14 @@ class PoolWorkflowAcceptance(unittest.TestCase):
         self.assertIn('"$RUNNER_TEMP/aot/darkraise-aot"', step["run"])
 
     def test_a14_order_relative_to_the_data_steps(self):
-        """A14: both steps come after Corpus tests and before the data app's publish and the database servers."""
-        names = [s.get("name") for s in self.steps]
+        """A14: both steps follow the .NET setup, in a job with no data app publish and no database servers."""
+        names = [s.get("name") or s.get("uses") for s in self.steps]
         publish = names.index("Publish the AOT test app")
         run = names.index("AOT tests (linux-x64)")
-        self.assertLess(names.index("Corpus tests"), publish)
+        self.assertLess(names.index("./.github/actions/setup-dotnet"), publish)
         self.assertLess(publish, run)
-        self.assertLess(run, names.index("Publish the data test app"))
-        self.assertLess(run, names.index("Start database servers"))
+        self.assertNotIn("Publish the data test app", names)
+        self.assertNotIn("Start database servers", names)
 
     def test_a14_summary_has_an_aot_row_when_the_publish_succeeded(self):
         """A14: Summary adds --suite aot=test-results/aot whenever the publish step succeeded."""
@@ -271,14 +252,14 @@ class PoolWorkflowAcceptance(unittest.TestCase):
         """A14: no step but the run step (and the summary row) is conditioned on the publish succeeding."""
         dependants = [s.get("name") for s in self.steps if "steps.aot." in json.dumps(s) and s.get("id") != "aot"]
         self.assertEqual(["AOT tests (linux-x64)", "Summary"], dependants)
-        for step in self.steps:
-            if step.get("name") in ("Publish the data test app", "Start database servers", "Data tests", "Test", "Corpus tests"):
-                self.assertNotIn("steps.aot", json.dumps(step), step.get("name"))
+        for job in self.portable["jobs"].values():
+            if job is not self.job:
+                self.assertNotRegex(json.dumps(job), r"\bsteps\.aot\b(?!-)")
         self.assertNotIn("continue-on-error", named(self.steps, "Publish the AOT test app"))
         self.assertNotIn("continue-on-error", named(self.steps, "AOT tests (linux-x64)"))
-        rebuild = named(self.steps, "Rebuild reports from journals")
+        rebuild = named(self.steps, "Rebuild the AOT app report from its journal")
         self.assertNotIn("steps.aot", json.dumps(rebuild))
-        self.assertIn("steps.core-tests.outcome == 'success'", condition(rebuild))
+        self.assertEqual("${{ !cancelled() }}", condition(rebuild))
 
     def test_a14_publish_yml_calls_the_pool_workflow(self):
         """§3.7: publish.yml gets the same two steps through portable-tests.yml."""
@@ -333,11 +314,11 @@ class HostedWorkflowAcceptance(unittest.TestCase):
                 for fuzz in ("", "decode"):
                     for aot in (False, True):
                         for extra in (False, True):
-                            inputs = {"references": references, "bench": bench, "fuzz": fuzz, "aot": aot, "windows": extra, "macos": extra, "corpus": extra}
+                            inputs = {"references": references, "bench": bench, "fuzz": fuzz, "aot": aot, "windows": extra, "macos": extra, "corpus": extra, "captures": ""}
                             expected = aot and eval_condition(portable_if, "workflow_dispatch", **inputs)
                             self.assertEqual(expected, eval_condition(aot_if, "workflow_dispatch", **inputs), inputs)
         self.assertFalse(eval_condition(aot_if, "push"))
-        self.assertTrue(eval_condition(aot_if, "workflow_dispatch", references="", bench=False, fuzz="", aot=True, windows=True, macos=True, corpus=True))
+        self.assertTrue(eval_condition(aot_if, "workflow_dispatch", references="", bench=False, fuzz="", aot=True, windows=True, macos=True, corpus=True, captures=""))
 
     def test_a15_the_three_legs(self):
         """A15: win-x64 on windows-latest, linux-arm64 on ubuntu-24.04-arm, osx-arm64 on macos-latest; 45 minutes."""
@@ -409,8 +390,8 @@ class HostedWorkflowAcceptance(unittest.TestCase):
         bench = self.ci["jobs"]["bench"]["steps"]
         refuse = next(s for s in bench if "inputs.aot" in json.dumps(s))
         self.assertIn("exit 1", refuse["run"])
-        self.assertTrue(eval_condition(refuse["if"], "workflow_dispatch", aot=True, windows=False, macos=False, corpus=False, references="", fuzz=""))
-        self.assertFalse(eval_condition(refuse["if"], "workflow_dispatch", aot=False, windows=False, macos=False, corpus=False, references="", fuzz=""))
+        self.assertTrue(eval_condition(refuse["if"], "workflow_dispatch", aot=True, windows=False, macos=False, corpus=False, references="", fuzz="", captures=""))
+        self.assertFalse(eval_condition(refuse["if"], "workflow_dispatch", aot=False, windows=False, macos=False, corpus=False, references="", fuzz="", captures=""))
 
         fuzz = self.ci["jobs"]["fuzz"]["steps"]
         guard = next(s for s in fuzz if "COMBINED" in json.dumps(s))

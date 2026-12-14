@@ -1,0 +1,81 @@
+{
+  "exiftool": {
+    "version": "13.67",
+    "url": "https://sourceforge.net/projects/exiftool/files/Image-ExifTool-13.67.tar.gz/download",
+    "sha256": "ba74e26326d4db376c06a3496db4f53bf28d99e17c8209bcc10c1431d5901437",
+    "size": 8040989,
+    "origin": "ExifTool 13.67 release tarball, SHA-256 as https://exiftool.org/checksums.txt lists it; run as perl <dir>/exiftool",
+    "licence": "Perl Artistic License or GPL (ExifTool README)"
+  },
+  "exiftoolOptions": ["-j", "-G1", "-struct", "-b", "-D", "-l", "-api", "SaveFormat=1", "-api", "SaveBin=1",
+                      "-api", "LimitLongValues=1000000"],
+  "exiftoolOptionsNote": "-n prints rationals as decimals. With -D -l and the SaveFormat and SaveBin API options each tag is a JSON object: val (printed), num (numeric, when it differs), id, fmt (the stored EXIF format), hex (the stored EXIF value bytes) and rat (a rational as the stored fraction, e.g. 1/200); exiftool script lines 5985-5991 and 2991.",
+  "libheif": {
+    "version": "1.23.7",
+    "sources": [
+      {
+        "name": "libheif",
+        "url": "https://github.com/strukturag/libheif/releases/download/v1.23.7/libheif-1.23.7.tar.gz",
+        "sha256": "f7483e818503ea6224c8863e4a56ac02c7089021a98472c811c12aa19faf2475",
+        "size": 2439383,
+        "licence": "LGPL-3.0 (library), MIT (examples)"
+      },
+      {
+        "name": "libde265",
+        "url": "https://github.com/strukturag/libde265/releases/download/v1.1.3/libde265-1.1.3.tar.gz",
+        "sha256": "554228bd17788c99a7e63b37ab5634722190e6e2bf60c1dcb01cef328e133905",
+        "size": 324452,
+        "licence": "LGPL-3.0"
+      },
+      {
+        "name": "x265",
+        "url": "https://download.videolan.org/videolan/x265/x265_4.1.tar.gz",
+        "sha256": "a31699c6a89806b74b0151e5e6a7df65de4b49050482fe5ebf8a4379d7af8f29",
+        "size": 1725279,
+        "licence": "GPL-2.0"
+      }
+    ],
+    "jpeg": "libjpeg-turbo from conformance/jpeg/source.json, so heif-enc reads a JPEG and its EXIF",
+    "tools": ["heif-enc", "heif-dec", "heif-info"]
+  },
+  "libavif": {
+    "version": "1.4.2",
+    "url": "https://github.com/AOMediaCodec/libavif/releases/download/v1.4.2/linux-artifacts.zip",
+    "sha256": "faf58a670ffbfdc0e3559e6d37592cff277c447dd39453f1cd1d7d7f5a20b8ef",
+    "size": 13844450,
+    "origin": "libavif 1.4.2 release asset linux-artifacts.zip: avifenc and avifdec built by the project's release workflow (aom 3.14.1 encoder, dav1d 1.5.3 decoder, libyuv); SHA-256 as the release page lists it. Linux x86-64 only: corpora are generated on Linux.",
+    "licence": "BSD-2-Clause (libavif), BSD-2-Clause (aom, dav1d)",
+    "tools": ["avifenc", "avifdec"]
+  },
+  "libjxl": {
+    "version": "0.11.2",
+    "url": "https://github.com/libjxl/libjxl/releases/download/v0.11.2/jxl-linux-x86_64-static.zip",
+    "sha256": "f8f8c031881d4a76845d3b3482a4e0138bb017568dc76d33abd79d24856a4dec",
+    "size": 16770003,
+    "origin": "libjxl 0.11.2 release asset jxl-linux-x86_64-static.zip (release_file.tar.gz holding static tools/cjxl, djxl and jxlinfo); SHA-256 as the release page lists it. Linux x86-64 only: corpora are generated on Linux.",
+    "source": {
+      "url": "https://github.com/libjxl/libjxl/archive/refs/tags/v0.11.2.tar.gz",
+      "sha256": "ab38928f7f6248e2a98cc184956021acb927b16a0dee71b4d260dc040a4320ea",
+      "size": 1882762,
+      "origin": "the same release's source, read for the decoder's behaviour, never built"
+    },
+    "licence": "BSD-3-Clause",
+    "tools": ["cjxl", "djxl", "jxlinfo"]
+  },
+  "cmake": {
+    "version": "3.31.12",
+    "url": "https://github.com/Kitware/CMake/releases/download/v3.31.12/cmake-3.31.12-linux-x86_64.tar.gz",
+    "sha256": "0dc2e9a6860f06bf10bd8fadc03e35d9eeb4df46e33763a7e480e987758f385c",
+    "size": 55005786,
+    "origin": "the libheif recipe's cmake, whatever cmake the host has: x265 4.1 sets policies CMake 4 refuses"
+  },
+  "jxlSplice": {
+    "cjxl": ["-d", "0", "-e", "7", "--container=0"],
+    "size": 64,
+    "note": "metadata_spike.py jxl-splice and its test: every encoding is a lossless bare codestream from an 8-bit RGB PAM with the profile given as -x icc_pathname, so a re-encoding of decoded samples under another profile is byte-equal to the original encoding of the same samples and profile"
+  },
+  "jxlinfoOrientation":"Orientation: <n> (<name>)",
+  "jxlinfoOrientationNote": "tools/jxlinfo.c:259 of the pinned source: printed only when the orientation is above 1, unless -v is given; an absent line means orientation 1",
+  "rotationSense": "clockwise",
+  "rotationSenseNote": "lib/Image/ExifTool/QuickTime.pm:3138 of the pinned ExifTool: QuickTime:Rotation (irot) prints 1 => 'Rotate 270 CW', 3 => 'Rotate 90 CW', so the printed value is clockwise degrees; the numeric value is irot's angle field, anticlockwise quarter turns"
+}

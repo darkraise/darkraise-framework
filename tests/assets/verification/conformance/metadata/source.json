@@ -1,0 +1,155 @@
+{
+  "note": "Base images encoded once and committed under cases/inputs, pinned by SHA-256: a regeneration copies them. files pins every case file. The trimmed raws and maker-note donors come from conformance/metadata-raw/source.json.",
+  "exiftool": "13.67",
+  "inputs": {
+    "base-brob.jxl": {
+      "producer": "cjxl 0.11.2 -d 0 -e 7 --container=1 --compress_boxes=1 -x exif=/tmp/metadata-generate-70lt8b44/brob-exif.bin with an ICC profile",
+      "jxl": {
+        "orientation": 1,
+        "firstFrameOffset": 353,
+        "iccSha256": "3e779f1d1fb4a19c995f0277d4649bac5eb2ae0c49a82b598d28ba0551d791ff"
+      },
+      "sha256": "a77347415ac5138f7d29c0e77aed03edf17f8f20977f6278edaaf4152e931e4a",
+      "file": "cases/inputs/base-brob.jxl"
+    },
+    "base-irot.heic": {
+      "producer": "heif-enc 1.23.7 of a JPEG with Orientation 6 and an ICC profile",
+      "sha256": "d58c4440b155b0e254c4f5158459c3ab65500b2e3b7a4f9586bcf63336ccdf65",
+      "file": "cases/inputs/base-irot.heic"
+    },
+    "base-lossless.jxl": {
+      "producer": "cjxl 0.11.2 -d 0 -e 7 --container=0",
+      "jxl": {
+        "orientation": 1,
+        "firstFrameOffset": 353,
+        "iccSha256": "3e779f1d1fb4a19c995f0277d4649bac5eb2ae0c49a82b598d28ba0551d791ff"
+      },
+      "sha256": "8fdb5ac9e402f631a6b4f1d670308407bd6021f8d5501eefc2b081053f86493f",
+      "file": "cases/inputs/base-lossless.jxl"
+    },
+    "base-lz77.jxl": {
+      "producer": "cjxl 0.11.2 -d 0 -e 7 --container=0",
+      "jxl": {
+        "orientation": 1,
+        "firstFrameOffset": 246725,
+        "iccSha256": "9a74ec409b4b1f2d25a40f5769dca5e1d66c11c06f0c0085d1b6099fceeac483"
+      },
+      "sha256": "3d19efd6a3f9f7ecd0906ead722780e79d73d535ea08a0c86004217e570c4ebd",
+      "file": "cases/inputs/base-lz77.jxl"
+    },
+    "base-xyb.jxl": {
+      "producer": "cjxl 0.11.2 -d 1 -e 7 --container=1 with an ICC profile",
+      "jxl": {
+        "orientation": 1,
+        "firstFrameOffset": null,
+        "iccSha256": "3e779f1d1fb4a19c995f0277d4649bac5eb2ae0c49a82b598d28ba0551d791ff"
+      },
+      "sha256": "bb73211190e304a18f3968bdd42f09472f78e329682ac539b258c8fcdbe85c50",
+      "file": "cases/inputs/base-xyb.jxl"
+    },
+    "base.apng.png": {
+      "producer": "Pillow 12.3.0, 32x32 gradient",
+      "sha256": "969a3f85ec9205e33e2553b151ba62669ceb79aec05f77dc853b887306ee61e3",
+      "file": "cases/inputs/base.apng.png"
+    },
+    "base.avif": {
+      "producer": "avifenc 1.4.2 of a JPEG with an ICC profile",
+      "sha256": "dd16ea5aaaf0480ce1a30e23067eae863fb48a9d8915f0296aa151a488f0ea0b",
+      "file": "cases/inputs/base.avif"
+    },
+    "base.gif": {
+      "producer": "Pillow 12.3.0, 32x32 gradient",
+      "sha256": "99fbadf20eae0b8e9fd7208499b705f2b7374f5cf93dbe6775756d65d71445aa",
+      "file": "cases/inputs/base.gif"
+    },
+    "base.heic": {
+      "producer": "heif-enc 1.23.7 of a JPEG with Orientation 1 and an ICC profile",
+      "sha256": "6cda73a68670f0740ebfae88ad6b5db6cbef3a9094cf4b6b7188b9480920c724",
+      "file": "cases/inputs/base.heic"
+    },
+    "base.jpg": {
+      "producer": "Pillow 12.3.0, 32x32 gradient",
+      "sha256": "836e8a755945e0320d754c49f7bf457c3469b526f65fbd03be393c882e8a2640",
+      "file": "cases/inputs/base.jpg"
+    },
+    "base.png": {
+      "producer": "Pillow 12.3.0, 32x32 gradient",
+      "sha256": "7aae92b7e707c6e217c98eaf23f2d27cf75bb505ecf11d46efe124baf67ec02a",
+      "file": "cases/inputs/base.png"
+    },
+    "base.tif": {
+      "producer": "Pillow 12.3.0, 32x32 gradient",
+      "sha256": "a3170d4a4b13638a876db532cb776b5780ee7783a0588ffb4882a5e38dd2edd6",
+      "file": "cases/inputs/base.tif"
+    },
+    "base.webp": {
+      "producer": "Pillow 12.3.0, 32x32 gradient",
+      "sha256": "7f8cb15d0c7e73c4c851d3f4f5d96baaa69678b125640f4619d6813a57712086",
+      "file": "cases/inputs/base.webp"
+    }
+  },
+  "files": {
+    "cases/apng-xmp.png": "95b0e711bdcbf01b17cba6bc6efd29bb6b4925ed3c8c5fc96b0e0e1b9dda8551",
+    "cases/arw-trimmed.arw": "7d512e848ee2553efab4d9eca12c43fa018bec3e8c5b5f3d46fcffc54e373d0c",
+    "cases/avif-full.avif": "03e2c4a71602f0f7be1074d4fe4d23f0fae98e76088b5a60338063afc5f4632a",
+    "cases/avif-major-mif1.avif": "b2e18c686de86d52ffd26dab24f200a2237c7cdbc32ad08215cbb9bf9298a58f",
+    "cases/bad-exif-ifd-loop.jpg": "ba405753dcde684f07ebe9e9c945b58a6a53822860e4c44d392cd4d4916c3c51",
+    "cases/bad-exif-not-tiff.jpg": "e08e1d53bf70c119051c54746cf26102568c92f69832b527bf261cb8bd7b921d",
+    "cases/bad-exif-oversized-count.jpg": "3c8236e65e08a260aa3fa2e5f414e1c9b0ca37b2cca658fa9d277ebc3a3f2749",
+    "cases/bad-exif-value-past-end.jpg": "526c986236f2049763c8498a5031a9ea8332c388bb751dd44e6635957424984e",
+    "cases/bad-iloc-extent-past-end.heic": "fd00c24feda76232c2675ad552cf49f5c7ac4e487a179b092ea41bc41b239469",
+    "cases/bad-iloc-truncated.heic": "1b883688089cfbcfbffb9fc7eca386609e3522b93d08cd7865520626d89462e5",
+    "cases/bad-irb-length.jpg": "c67922e828233c1b2e8802575023195c1424b6dc124b5b45f9159f57f781ef8b",
+    "cases/bad-irb-signature.jpg": "579a3f81ed8f908e92381f8924475ff65fe66b0e3e46af9ee7ddeab70e45534f",
+    "cases/bad-jpeg-truncated-segment.jpg": "8b2740fbfba28a04a56a198a1bd890d11c43b19f9d7273faa143ac366cea2c45",
+    "cases/bad-jxl-box-size.jxl": "55ca012703f482714bc8e32cce1e87ea92e132f97cf6594d295cd2f9bc1abcfd",
+    "cases/bad-png-chunk-length.png": "9d95e2cc847957bf04c9cd9a00361fa46abf8964d3c035069252314e8c33df6f",
+    "cases/bad-tiff-ifd0-past-end.tif": "d0da8450441e41d448ff1e4f19b65700e8adfc302ea8c5d2dbb0209673694027",
+    "cases/bad-webp-chunk-size.webp": "e96a35216d7a0050474fec44a996c4d5b4d1cc590fc53bbe411bbd7eb7cd6bc7",
+    "cases/bad-xmp-dtd.jpg": "68add780c64ec8e45e2e30cab18e4ed55445b52ee0e7a6d127835195af688cc5",
+    "cases/bad-xmp-rdf-literal.jpg": "53e83527140e85c29d8689fd2b7d63e4a3b46b102e51cd101673da8cefa6163c",
+    "cases/bad-xmp-xml.jpg": "991ba40f403cd34c2da8f9b15220b38dd1d7239d1d5ee842b0f2389276bfd0b2",
+    "cases/bigtiff-tile-tables.tif": "b9f46ea21bccf429eb311426153a84277b3494f64a3af1846f252b4ee65ba6a3",
+    "cases/cr2-trimmed.cr2": "ad2048d717faeca529d9f637ad070e3218a2d84365bf078b1de5baba76211173",
+    "cases/cr3-trimmed.cr3": "1e87027afd04d095588c8e4291beb60011f8ac4403dccbb0f61140c2aff33676",
+    "cases/dng-original-raw.dng": "645298478d2926bd576e7b3769eb8363621a58a51cb689ec27ed47bc208daeb5",
+    "cases/dng-trimmed.dng": "5bef60f5cd2dbd1f0c8e9f88c12e1f43856554f37ee9e65d62011a9c114a2dc1",
+    "cases/gif-xmp.gif": "16e530260ca174e869dfc14ff7dd213955db673d5b03b735eae54a3547691535",
+    "cases/heic-full.heic": "0ebfae47c377d97f4110deac57b9d49f545c52f3698be9c880b1983426265c7d",
+    "cases/heic-irot-disagree.heic": "4c293ab4f03bceb7aaf82acd4173c6376db28a7393bc48a529adef23d8cd3a36",
+    "cases/heif-major-msf1.heic": "158c7e23dbf2b891adae69408b62af0dfed0ce75fc63689f06f64bc2d69226c2",
+    "cases/heif-zero-length-extent.heic": "889cf3f1c65d0fdbbd05f23acec188ccfdc9b64e3a97e6d8a8aaba293a894b79",
+    "cases/iptc-digest-match.jpg": "a5a6ecd4b0d31e37cf89f161dbcfbbe34fe9aafa91995b3993fa9f6349654e3f",
+    "cases/iptc-digest-mismatch.jpg": "285a56a5c40e4c69560a25e2b00d55a992248dadcf873b801feec96daac84865",
+    "cases/iptc-no-digest-xmp.jpg": "37669d6e174bcdb8163f0c2c2dcd1573706b6aeb4ff0f6ce6bbde3774fb952b1",
+    "cases/iptc-only.jpg": "f690701c23a1eeb5ccec75d7d3ef34fecbee67f26b09724b14705db20d2e6899",
+    "cases/jpeg-conflict.jpg": "ab4b7630052cba23a8f4da8b02dad815722f6e1a832b1e8a8b9e03628e56163f",
+    "cases/jpeg-extended-xmp.jpg": "8b11410b823b356600a6994ce5a8ea892d04bb9fcd9c8227b7a6d8e0682c0177",
+    "cases/jpeg-full.jpg": "5ba232553fd81e039cffebce31090b226dfbac58fffa259507b24b01723def2f",
+    "cases/jpeg-mpf-two-images.jpg": "6e953a039ed1f6cd36df42118d7f92ac006d6b9422a5b10e7c3e01ba54dabfd2",
+    "cases/jxl-bare-lossless.jxl": "8fdb5ac9e402f631a6b4f1d670308407bd6021f8d5501eefc2b081053f86493f",
+    "cases/jxl-box-xyb.jxl": "e479710d4582dbeed49de98b6778642fc5d0d5bd0b1ecb6de1710d357539709d",
+    "cases/jxl-brob.jxl": "a77347415ac5138f7d29c0e77aed03edf17f8f20977f6278edaaf4152e931e4a",
+    "cases/jxl-jxlp-header.jxl": "4233a2d69898df5b845661f40ddb8c1c51bfcc2813b4906398c9d809b937dd0f",
+    "cases/jxl-lz77-icc.jxl": "3d19efd6a3f9f7ecd0906ead722780e79d73d535ea08a0c86004217e570c4ebd",
+    "cases/makernote-canon.jpg": "d5a29c792cfdbd7c6685f2e0f6296257371b93bf2bc02b410219a0125c25a9b5",
+    "cases/makernote-fujifilm.jpg": "7cfc747582b006f36ca998a2a45d92bf9a6334e48707bb3fe24976285be75688",
+    "cases/makernote-nikon.jpg": "6b0fb18123a078bed0828b034f8b904855150c69ceffb1c876e83a4d7f07e126",
+    "cases/makernote-olympus.jpg": "0233a1b6f28538a1c5188a2f753273331dbdd1cf91f6311b2ab9c8393a8681ed",
+    "cases/makernote-panasonic.jpg": "5a4cf598e3b98033dd83723eb471b9a72eb5a5c9b1f9c065c74de6554bf0bf9a",
+    "cases/makernote-pentax.jpg": "ac946f76bdf097f28ea9e7898903e42ec0ae9ab7c047b06542d8c1dad0a3f192",
+    "cases/makernote-sony.jpg": "765ca858ef5bc0ef14da53f6b82ace4323b5e011dfde43e1b42291f4850967fb",
+    "cases/nef-trimmed.nef": "7ff293d01200e1349e87d37d4cb62fd310f9891fab81787651a33d0845fd7f37",
+    "cases/orf-trimmed.orf": "9dc1859877b356ca17bc012806adfc8628cb719fc6502aa5b092e016ca35d7ca",
+    "cases/pef-trimmed.pef": "edb08f2ab5d39fe8293c49d478859b64a9560712fc0042210b3c3eea8c5e081e",
+    "cases/png-cicp.png": "b6ecea253ab21a1e051d5fa70eb294a932c6424a88c70d3fd7d98a82853aaf92",
+    "cases/png-full.png": "75b86e6ee6bd6b06abd49ef18e7d06da0db185bc2998fa29502246aa0c978fef",
+    "cases/png-raw-profiles.png": "ffe72dc0af146851094abfe416ab5ebf9d62247cdffb542ab113d984d49d3b28",
+    "cases/raf-trimmed.raf": "fb4d806e22d86a935793538e20c37ad0609fcafe59f6a7d1f2ddbca5f464cd97",
+    "cases/rw2-trimmed.rw2": "c7837b478da16fdb1eb29120774a723c5125e3836e9f4e45838ed162d6fbb3ef",
+    "cases/tiff-full.tif": "83e19e2efef5605a6bbe31f222430e509e807ac1d5d0ec1366d9fc6952ec58cb",
+    "cases/tiff-xmp-over-cap.tif": "7ce08bbdd8a5a3a4505d13ddf7847805a4408b675ac979661f83da6b3bfdc8a0",
+    "cases/webp-full.webp": "24496c25e11410cc8ea948780b18247301ec5a7c16b08282f8d45eac95d34b04"
+  },
+  "raws": "conformance/metadata-raw/source.json"
+}

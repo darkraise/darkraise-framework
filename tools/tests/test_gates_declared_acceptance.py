@@ -1,6 +1,6 @@
 """Acceptance tests for the gates-declared spec (A1-A9, A11-A13, A16, A18), written from the spec's statements.
 
-The C# statements (A10, A15, A20, A21) are in tests/Darkraise.Tests/Imaging/gates-declared.acceptance.cs.
+The C# statements (A10, A15, A20, A21) are in tests/Darkraise.Acceptance.Tests/Imaging/gates-declared.acceptance.cs.
 Run: python3 -m unittest tools/tests/test_gates_declared_acceptance.py
 """
 
@@ -118,7 +118,7 @@ class GatesManifestAcceptance(unittest.TestCase):
             fields = gate["fields"]
             self.assertTrue(fields.get("Command"), f"{where} has no Command")
             self.assertTrue(fields.get("Green"), f"{where} has no Green")
-            self.assertIn(fields.get("Evidence", "output"), ("output", "exit", "image", "judgment"), where)
+            self.assertIn(fields.get("Evidence", "output"), ("output", "exit", "image", "judgment", "review"), where)
             self.assertIn(fields.get("Tier", "branch"), ("task", "branch", "sweep"), where)
             for path in re.findall(r"tools/[A-Za-z0-9_./-]+", fields["Command"]):
                 self.assertTrue(os.path.exists(os.path.join(ROOT, path)), f"{where} names {path}, which does not exist")

@@ -31,20 +31,29 @@ internal readonly record struct ParameterKey(int Slot, int Variant, int Part = 0
 internal sealed record SqlParameter(ParameterKey Key, ScalarKind Kind, string StoreType, bool MayBeNull)
     : SqlExpression(Kind, StoreType, MayBeNull);
 
-/// <summary>The only literals a query's text holds (<c>0</c>, <c>1</c>, <c>2</c>, <c>''</c>, <c>TRUE</c>, <c>FALSE</c>, <c>NULL</c>); every other value is a parameter.</summary>
+/// <summary>
+/// The only literals a query's text holds (<c>0</c>, <c>1</c>, <c>2</c>, <c>4294967295</c>, <c>''</c>, <c>TRUE</c>,
+/// <c>FALSE</c>, <c>NULL</c>); every other value is a parameter.
+/// </summary>
 [Experimental("DRDATA001")]
 internal enum SqlLiteralKind
 {
     Zero,
     One,
     Two,
+
+    /// <summary><see cref="uint.MaxValue"/>, where a row-version counter wraps to 0.</summary>
+    UInt32Max,
     EmptyString,
     True,
     False,
     Null,
 }
 
-/// <summary>A literal; an integer is <c>integer</c>, the empty string <c>text</c>, NULL <c>text</c> and nullable.</summary>
+/// <summary>
+/// A literal; <c>0</c>, <c>1</c> and <c>2</c> are <c>integer</c>, <c>4294967295</c> <c>bigint</c>, the empty string
+/// <c>text</c>, NULL <c>text</c> and nullable.
+/// </summary>
 [Experimental("DRDATA001")]
 internal sealed record SqlLiteral(SqlLiteralKind Literal)
     : SqlExpression(KindOf(Literal), StoreTypeOf(Literal), Literal == SqlLiteralKind.Null)
@@ -53,6 +62,7 @@ internal sealed record SqlLiteral(SqlLiteralKind Literal)
         literal switch
         {
             SqlLiteralKind.Zero or SqlLiteralKind.One or SqlLiteralKind.Two => ScalarKind.Int32,
+            SqlLiteralKind.UInt32Max => ScalarKind.Int64,
             SqlLiteralKind.True or SqlLiteralKind.False => ScalarKind.Boolean,
             _ => ScalarKind.String,
         };
@@ -61,6 +71,7 @@ internal sealed record SqlLiteral(SqlLiteralKind Literal)
         KindOf(literal) switch
         {
             ScalarKind.Int32 => "integer",
+            ScalarKind.Int64 => "bigint",
             ScalarKind.Boolean => "boolean",
             _ => "text",
         };
@@ -367,10 +378,11 @@ internal sealed record SqlOrdering(SqlExpression Expression, bool Descending);
 internal sealed record SqlProjection(SqlExpression Expression, string? Alias);
 
 /// <summary>One assignment of a bulk update's <c>SET</c> list.</summary>
-/// <param name="Column">The target's column written, named without its alias in the text.</param>
+/// <param name="Column">The target's column written, named in the text as the dialect's <c>SetColumn</c> writes it.</param>
 /// <param name="Value">The value written, over the target's alias and, in the keyed form, the derived table's.</param>
+/// <param name="Property">The property written, as <c>Type.Property</c>, which a refusal of the setter names.</param>
 [Experimental("DRDATA001")]
-internal sealed record SqlSetter(SqlColumn Column, SqlExpression Value);
+internal sealed record SqlSetter(SqlColumn Column, SqlExpression Value, string Property);
 
 /// <summary>One key column of a keyed bulk statement: the target's column and the derived table's column it equals.</summary>
 /// <param name="Target">The target's key column.</param>
@@ -426,4 +438,20 @@ internal sealed record DeleteExpression(SqlTable Table, string Alias)
 
 /// <summary>A statement's text and its placeholders: placeholder <c>$i+1</c> is <c>Placeholders[i]</c>.</summary>
 [Experimental("DRDATA001")]
-internal sealed record GeneratedQuery(string Sql, IReadOnlyList<SqlParameter> Placeholders);
+internal sealed record GeneratedQuery(string Sql, IReadOnlyList<SqlParameter> Placeholders)
+{
+    /// <summary>
+    /// The list placeholders of a dialect that writes a list as one placeholder per element, in text order: the text is a
+    /// template until <see cref="SqlDialect.FinishLists"/> writes each list for its length. Empty otherwise.
+    /// </summary>
+    public IReadOnlyList<SqlListHole> Lists { get; init; } = [];
+}
+
+/// <summary>A list <c>Contains</c> in a template text (owner decision 5: a padded <c>IN</c> list).</summary>
+/// <param name="Placeholder">The index, among the text's placeholders, of the list's own.</param>
+/// <param name="ItemHoles">
+/// How many placeholders the compared item holds: those just before <paramref name="Placeholder"/>, dropped with the item
+/// when the list is empty.
+/// </param>
+[Experimental("DRDATA001")]
+internal sealed record SqlListHole(int Placeholder, int ItemHoles);

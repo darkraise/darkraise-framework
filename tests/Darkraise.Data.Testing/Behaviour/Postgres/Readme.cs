@@ -2,7 +2,7 @@
 using Darkraise.Data.ChangeTracking;
 using Darkraise.Data.Drivers;
 using Darkraise.Data.Drivers.Postgres;
-using static Darkraise.Data.Testing.Behaviour.Postgres.ReadmeQueries;
+using static Darkraise.Data.Testing.Behaviour.Orm.ReadmeQueries;
 
 namespace Darkraise.Data.Testing.Behaviour.Postgres;
 
