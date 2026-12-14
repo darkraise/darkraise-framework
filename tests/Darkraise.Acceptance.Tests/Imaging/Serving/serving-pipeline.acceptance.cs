@@ -21,6 +21,12 @@ namespace Darkraise.Imaging.Tests.Serving;
 // Acceptance tests of the serving-pipeline spec, written from its Acceptance section. Expected outcomes are literals or
 // rules written here; the code under test is reached through its public surface, except for the process-wide
 // AllocationHook and the ServingTestSeams hooks, which the test assembly's internals grant covers (A6, A9, A10, A33).
+// xUnit reads collection definitions from the test assembly only: without this one, ServingMemoryGroup's
+// DisableParallelization (declared in Darkraise.Tests) would not apply here, and parallel tests would disturb the
+// process-wide meter.
+[CollectionDefinition(ServingMemoryGroup.Name, DisableParallelization = true)]
+public sealed class ServingMemoryAcceptanceGroup;
+
 [Collection(ServingMemoryGroup.Name)]
 public sealed class ServingPipelineAcceptanceTests
 {
@@ -341,7 +347,11 @@ public sealed class ServingPipelineAcceptanceTests
             {
                 Serve(
                     source,
-                    new ServeRequest { Outputs = outputs, ExtensionHint = Path.GetExtension(c.GetProperty("source").GetString()!) }
+                    new ServeRequest
+                    {
+                        Outputs = outputs,
+                        ExtensionHint = Path.GetExtension(c.GetProperty("source").GetString()!),
+                    }
                 );
             }
             catch (Exception ex)
@@ -705,7 +715,8 @@ public sealed class ServingPipelineAcceptanceTests
             Assert.Contains("budget", ex.Message, StringComparison.OrdinalIgnoreCase);
             Assert.Matches(@"1[ ,._]?048[ ,._]?576|1(\.0+)? ?MiB", ex.Message);
             Assert.True(
-                System.Text.RegularExpressions.Regex.Matches(ex.Message, @"\d[\d,._]*").Select(m => m.Value).Distinct().Count() >= 2,
+                System.Text.RegularExpressions.Regex.Matches(ex.Message, @"\d[\d,._]*").Select(m => m.Value).Distinct().Count()
+                    >= 2,
                 "The message names no reservation figure: " + ex.Message
             );
         }
@@ -1157,9 +1168,18 @@ public sealed class ServingPipelineAcceptanceTests
             {
                 Outputs =
                 [
-                    Out("webp", 48, 32, webp, ResizeMode.Exact) with { Animate = true },
-                    Out("png", 48, 32, png, ResizeMode.Exact) with { Animate = true },
-                    Out("gif", 48, 32, gif, ResizeMode.Exact) with { Animate = true },
+                    Out("webp", 48, 32, webp, ResizeMode.Exact) with
+                    {
+                        Animate = true,
+                    },
+                    Out("png", 48, 32, png, ResizeMode.Exact) with
+                    {
+                        Animate = true,
+                    },
+                    Out("gif", 48, 32, gif, ResizeMode.Exact) with
+                    {
+                        Animate = true,
+                    },
                 ],
             }
         );
@@ -1183,8 +1203,16 @@ public sealed class ServingPipelineAcceptanceTests
             {
                 Outputs =
                 [
-                    Out("webp", 48, 32, webpWith, ResizeMode.Exact) with { Animate = true, Encoder = new WebPEncoderOptions { Lossless = true } },
-                    Out("webp", 48, 32, webpLoop, ResizeMode.Exact) with { Animate = true, LoopCount = 9 },
+                    Out("webp", 48, 32, webpWith, ResizeMode.Exact) with
+                    {
+                        Animate = true,
+                        Encoder = new WebPEncoderOptions { Lossless = true },
+                    },
+                    Out("webp", 48, 32, webpLoop, ResizeMode.Exact) with
+                    {
+                        Animate = true,
+                        LoopCount = 9,
+                    },
                 ],
             }
         );
@@ -1199,14 +1227,28 @@ public sealed class ServingPipelineAcceptanceTests
             source,
             new ServeRequest
             {
-                Outputs = [Out("webp", 48, 32, two, ResizeMode.Exact) with { Animate = true }, Out("png", 48, 32, still, ResizeMode.Exact)],
+                Outputs =
+                [
+                    Out("webp", 48, 32, two, ResizeMode.Exact) with
+                    {
+                        Animate = true,
+                    },
+                    Out("png", 48, 32, still, ResizeMode.Exact),
+                ],
                 MaxOutputFrames = 2,
             }
         );
         Assert.Equal(2, r.Outputs[0].FrameCount);
         Assert.Equal(3, r.Outputs[0].DroppedFrames);
         Assert.Equal(2, Identify(two.ToArray()).Animation!.FrameDelays.Count);
-        using (PixelBuffer frame0 = Codecs.DecodeToBuffer(ByteSource.FromMemory(source), frame: 0, target: PixelFormat.Rgba8, cancellationToken: Ct))
+        using (
+            PixelBuffer frame0 = Codecs.DecodeToBuffer(
+                ByteSource.FromMemory(source),
+                frame: 0,
+                target: PixelFormat.Rgba8,
+                cancellationToken: Ct
+            )
+        )
         using (PixelBuffer got = Decode(still.ToArray(), PixelFormat.Rgba8))
             Assert.Equal(Rows(frame0), Rows(got));
 
@@ -1216,27 +1258,52 @@ public sealed class ServingPipelineAcceptanceTests
             source,
             new ServeRequest
             {
-                Outputs = [Out("webp", 48, 32, one, ResizeMode.Exact) with { Animate = true, Encoder = new WebPEncoderOptions { Lossless = true } }],
+                Outputs =
+                [
+                    Out("webp", 48, 32, one, ResizeMode.Exact) with
+                    {
+                        Animate = true,
+                        Encoder = new WebPEncoderOptions { Lossless = true },
+                    },
+                ],
                 MaxOutputFrames = 1,
             }
         );
         Assert.Equal(1, r.Outputs[0].FrameCount);
         Assert.Equal(4, r.Outputs[0].DroppedFrames);
-        using PixelBuffer first = Codecs.DecodeToBuffer(ByteSource.FromMemory(source), frame: 0, target: PixelFormat.Rgba8, cancellationToken: Ct);
+        using PixelBuffer first = Codecs.DecodeToBuffer(
+            ByteSource.FromMemory(source),
+            frame: 0,
+            target: PixelFormat.Rgba8,
+            cancellationToken: Ct
+        );
         using PixelBuffer resized = Resampler.Resize(first, new SizeI(48, 32), null, Ct);
         Assert.Equal(Encode("webp", resized, new WebPEncoderOptions { Lossless = true }), one.ToArray());
 
         // A source with a one-frame animation (a still) kept as animated output is a still.
         byte[] stillSource = Gradient("png", 32, 32, PixelFormat.Rgba8);
         var stillOut = new MemoryStream();
-        r = Serve(stillSource, new ServeRequest { Outputs = [Out("webp", 32, 32, stillOut) with { Animate = true, Encoder = new WebPEncoderOptions { Lossless = true } }] });
+        r = Serve(
+            stillSource,
+            new ServeRequest
+            {
+                Outputs =
+                [
+                    Out("webp", 32, 32, stillOut) with
+                    {
+                        Animate = true,
+                        Encoder = new WebPEncoderOptions { Lossless = true },
+                    },
+                ],
+            }
+        );
         Assert.Equal(1, r.Outputs[0].FrameCount);
         Assert.Null(Identify(stillOut.ToArray()).Animation);
 
         // A 300-frame animated WebP of full 1024x576 frames is refused at the default budget.
         byte[] huge = AnimatedWebPHeader(1024, 576, 300);
-        Assert.Throws<ImageLimitExceededException>(
-            () => Serve(huge, new ServeRequest { Outputs = [Out("webp", 1024, 1024, new MemoryStream()) with { Animate = true }] })
+        Assert.Throws<ImageLimitExceededException>(() =>
+            Serve(huge, new ServeRequest { Outputs = [Out("webp", 1024, 1024, new MemoryStream()) with { Animate = true }] })
         );
     }
 
@@ -1325,14 +1392,33 @@ public sealed class ServingPipelineAcceptanceTests
             (string Format, EncoderOptions Serve, EncoderOptions Reference)[] rows =
             [
                 ("webp", new WebPEncoderOptions { Lossless = true }, new WebPEncoderOptions { Lossless = true, LoopCount = 2 }),
-                ("gif", new GifEncoderOptions { Palette = GifPaletteMode.Local }, new GifEncoderOptions { Palette = GifPaletteMode.Local, LoopCount = 2 }),
-                ("avif", new AvifEncoderOptions { Speed = 9, Quality = 40 }, new AvifEncoderOptions { Speed = 9, Quality = 40, LoopCount = 2 }),
+                (
+                    "gif",
+                    new GifEncoderOptions { Palette = GifPaletteMode.Local },
+                    new GifEncoderOptions { Palette = GifPaletteMode.Local, LoopCount = 2 }
+                ),
+                (
+                    "avif",
+                    new AvifEncoderOptions { Speed = 9, Quality = 40 },
+                    new AvifEncoderOptions
+                    {
+                        Speed = 9,
+                        Quality = 40,
+                        LoopCount = 2,
+                    }
+                ),
                 ("png", new PngEncoderOptions(), new PngEncoderOptions { LoopCount = 2 }),
             ];
             foreach ((string format, EncoderOptions serve, EncoderOptions reference) in rows)
             {
                 var served = new MemoryStream();
-                Serve(source, new ServeRequest { Outputs = [Out(format, 32, 24, served, ResizeMode.Exact) with { Animate = true, Encoder = serve }] });
+                Serve(
+                    source,
+                    new ServeRequest
+                    {
+                        Outputs = [Out(format, 32, 24, served, ResizeMode.Exact) with { Animate = true, Encoder = serve }],
+                    }
+                );
                 using var expected = new MemoryStream();
                 Codecs.Encode(format, composed, expected, reference, Ct);
                 if (format == "png")
@@ -1342,14 +1428,25 @@ public sealed class ServingPipelineAcceptanceTests
                     Assert.Equal(b.Animation, a.Animation);
                     for (int i = 0; i < 4; i++)
                     {
-                        using PixelBuffer x = Codecs.DecodeToBuffer(ByteSource.FromMemory(served.ToArray()), frame: i, cancellationToken: Ct);
-                        using PixelBuffer y = Codecs.DecodeToBuffer(ByteSource.FromMemory(expected.ToArray()), frame: i, cancellationToken: Ct);
+                        using PixelBuffer x = Codecs.DecodeToBuffer(
+                            ByteSource.FromMemory(served.ToArray()),
+                            frame: i,
+                            cancellationToken: Ct
+                        );
+                        using PixelBuffer y = Codecs.DecodeToBuffer(
+                            ByteSource.FromMemory(expected.ToArray()),
+                            frame: i,
+                            cancellationToken: Ct
+                        );
                         Assert.Equal(Rows(y), Rows(x));
                     }
                 }
                 else
                 {
-                    Assert.True(expected.ToArray().AsSpan().SequenceEqual(served.ToArray()), $"{format}: served bytes differ from codecs.Encode");
+                    Assert.True(
+                        expected.ToArray().AsSpan().SequenceEqual(served.ToArray()),
+                        $"{format}: served bytes differ from codecs.Encode"
+                    );
                 }
             }
         }
@@ -1360,7 +1457,9 @@ public sealed class ServingPipelineAcceptanceTests
         }
     }
 
-    [Fact(DisplayName = "A10: a cancellation during decode, resize or encode ends Serve with OperationCanceledException and writes nothing")]
+    [Fact(
+        DisplayName = "A10: a cancellation during decode, resize or encode ends Serve with OperationCanceledException and writes nothing"
+    )]
     public void A10_cancellation()
     {
         byte[] jpeg = Gradient("jpeg", 640, 480, PixelFormat.Rgb8);
@@ -1385,8 +1484,16 @@ public sealed class ServingPipelineAcceptanceTests
             var buffers = new List<PixelBuffer>();
             using (ServingTestSeams.Observe(buffers: buffers.Add))
             {
-                Assert.Throws<OperationCanceledException>(
-                    () => ImageServer.Serve(source, new ServeRequest { Outputs = [Out("webp", 320, 240, destination), Out("png", 100, 100, new MemoryStream())] }, registry, cts.Token)
+                Assert.Throws<OperationCanceledException>(() =>
+                    ImageServer.Serve(
+                        source,
+                        new ServeRequest
+                        {
+                            Outputs = [Out("webp", 320, 240, destination), Out("png", 100, 100, new MemoryStream())],
+                        },
+                        registry,
+                        cts.Token
+                    )
                 );
             }
             Assert.True(callsAfterCancel <= 1, $"{format}: {callsAfterCancel} row calls after the cancellation");
@@ -1415,8 +1522,13 @@ public sealed class ServingPipelineAcceptanceTests
                 )
             )
             {
-                Assert.Throws<OperationCanceledException>(
-                    () => ImageServer.Serve(source, new ServeRequest { Outputs = [Out("png", 320, 240, destination)] }, Codecs, cts.Token)
+                Assert.Throws<OperationCanceledException>(() =>
+                    ImageServer.Serve(
+                        source,
+                        new ServeRequest { Outputs = [Out("png", 320, 240, destination)] },
+                        Codecs,
+                        cts.Token
+                    )
                 );
             }
             Assert.True(after <= 1, $"{after} resized row runs after the cancellation");
@@ -1432,8 +1544,13 @@ public sealed class ServingPipelineAcceptanceTests
             CodecRegistry registry = Codecs.ToBuilder().Add(cancelling, CodecPriority.Default + 100).Build();
             var destination = new WatchStream();
             using IByteSource source = ByteSource.FromMemory(jpeg);
-            Assert.Throws<OperationCanceledException>(
-                () => ImageServer.Serve(source, new ServeRequest { Outputs = [Out("png", 320, 240, destination), Out("png", 100, 100, new WatchStream())] }, registry, cts.Token)
+            Assert.Throws<OperationCanceledException>(() =>
+                ImageServer.Serve(
+                    source,
+                    new ServeRequest { Outputs = [Out("png", 320, 240, destination), Out("png", 100, 100, new WatchStream())] },
+                    registry,
+                    cts.Token
+                )
             );
             Assert.True(cancelling.Writes >= 1);
             Assert.Equal(0, destination.Writes);
@@ -1452,13 +1569,30 @@ public sealed class ServingPipelineAcceptanceTests
 
         public bool Sniff(ReadOnlySpan<byte> header) => inner.Sniff(header);
 
-        public ImageInfo Identify(IByteSource source, DecodeLimits limits, CancellationToken cancellationToken) => inner.Identify(source, limits, cancellationToken);
+        public ImageInfo Identify(IByteSource source, DecodeLimits limits, CancellationToken cancellationToken) =>
+            inner.Identify(source, limits, cancellationToken);
 
-        public ImageInfo Decode(IByteSource source, DecodeRequest request, IPixelSink sink, CancellationToken cancellationToken) =>
-            inner.Decode(source, request, sink, cancellationToken);
+        public ImageInfo Decode(
+            IByteSource source,
+            DecodeRequest request,
+            IPixelSink sink,
+            CancellationToken cancellationToken
+        ) => inner.Decode(source, request, sink, cancellationToken);
 
         public void Encode(IEnumerable<EncodeFrame> frames, Stream output, EncoderOptions options, CancellationToken token) =>
-            inner.Encode(frames, new Tap(output, () => { Writes++; cts.Cancel(); }), options, token);
+            inner.Encode(
+                frames,
+                new Tap(
+                    output,
+                    () =>
+                    {
+                        Writes++;
+                        cts.Cancel();
+                    }
+                ),
+                options,
+                token
+            );
 
         private sealed class Tap(Stream next, Action onWrite) : Stream
         {
@@ -1466,11 +1600,20 @@ public sealed class ServingPipelineAcceptanceTests
             public override bool CanSeek => next.CanSeek;
             public override bool CanWrite => true;
             public override long Length => next.Length;
-            public override long Position { get => next.Position; set => next.Position = value; }
+            public override long Position
+            {
+                get => next.Position;
+                set => next.Position = value;
+            }
+
             public override void Flush() => next.Flush();
+
             public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
             public override long Seek(long offset, SeekOrigin origin) => next.Seek(offset, origin);
+
             public override void SetLength(long value) => next.SetLength(value);
+
             public override void Write(byte[] buffer, int offset, int count)
             {
                 onWrite();
@@ -1489,7 +1632,11 @@ public sealed class ServingPipelineAcceptanceTests
             if (source.Name == "System.Buffers.ArrayPoolEventSource")
                 EnableEvents(source, System.Diagnostics.Tracing.EventLevel.Verbose);
             else if (source.Name == "Microsoft-Windows-DotNETRuntime")
-                EnableEvents(source, System.Diagnostics.Tracing.EventLevel.Verbose, (System.Diagnostics.Tracing.EventKeywords)0x1);
+                EnableEvents(
+                    source,
+                    System.Diagnostics.Tracing.EventLevel.Verbose,
+                    (System.Diagnostics.Tracing.EventKeywords)0x1
+                );
         }
 
         protected override void OnEventWritten(System.Diagnostics.Tracing.EventWrittenEventArgs e)
@@ -1499,15 +1646,27 @@ public sealed class ServingPipelineAcceptanceTests
             for (int i = 0; i < e.PayloadNames.Count; i++)
             {
                 string name = e.PayloadNames[i];
-                if (e.EventSource.Name == "System.Buffers.ArrayPoolEventSource" && name == "bufferSize" && e.EventName?.StartsWith("BufferRented", StringComparison.Ordinal) == true)
-                    LargestRental = Math.Max(LargestRental, Convert.ToInt64(e.Payload![i], System.Globalization.CultureInfo.InvariantCulture));
+                if (
+                    e.EventSource.Name == "System.Buffers.ArrayPoolEventSource"
+                    && name == "bufferSize"
+                    && e.EventName?.StartsWith("BufferRented", StringComparison.Ordinal) == true
+                )
+                    LargestRental = Math.Max(
+                        LargestRental,
+                        Convert.ToInt64(e.Payload![i], System.Globalization.CultureInfo.InvariantCulture)
+                    );
                 else if (e.EventSource.Name == "Microsoft-Windows-DotNETRuntime" && name == "AllocationAmount64")
-                    LargestTick = Math.Max(LargestTick, Convert.ToInt64(e.Payload![i], System.Globalization.CultureInfo.InvariantCulture));
+                    LargestTick = Math.Max(
+                        LargestTick,
+                        Convert.ToInt64(e.Payload![i], System.Globalization.CultureInfo.InvariantCulture)
+                    );
             }
         }
     }
 
-    [Fact(DisplayName = "A9: three outputs of an 8000x6000 baseline JPEG succeed under 256 MiB with no allocation of 48,000,000 bytes")]
+    [Fact(
+        DisplayName = "A9: three outputs of an 8000x6000 baseline JPEG succeed under 256 MiB with no allocation of 48,000,000 bytes"
+    )]
     public void A9_no_large_allocation()
     {
         byte[] jpeg;
@@ -1531,7 +1690,15 @@ public sealed class ServingPipelineAcceptanceTests
         {
             result = Serve(
                 jpeg,
-                new ServeRequest { Outputs = [Out("webp", 256, 256, new MemoryStream()), Out("webp", 512, 512, new MemoryStream()), Out("webp", 1024, 1024, new MemoryStream())] }
+                new ServeRequest
+                {
+                    Outputs =
+                    [
+                        Out("webp", 256, 256, new MemoryStream()),
+                        Out("webp", 512, 512, new MemoryStream()),
+                        Out("webp", 1024, 1024, new MemoryStream()),
+                    ],
+                }
             );
         }
         finally
@@ -1581,7 +1748,8 @@ public sealed class ServingPipelineAcceptanceTests
             _ => 0,
         };
 
-    private static IEnumerable<Box> Children(byte[] d, Box parent) => Boxes(d, parent.Start + PayloadSkip(parent.Type), parent.End);
+    private static IEnumerable<Box> Children(byte[] d, Box parent) =>
+        Boxes(d, parent.Start + PayloadSkip(parent.Type), parent.End);
 
     private static Box? Find(byte[] d, params string[] path)
     {
@@ -1709,14 +1877,27 @@ public sealed class ServingPipelineAcceptanceTests
     public void A20_depths_layouts_and_profiles()
     {
         foreach (int depth in new[] { 8, 10, 12 })
-        foreach (ChromaSubsampling layout in new[] { ChromaSubsampling.Y420, ChromaSubsampling.Y422, ChromaSubsampling.Y444, (ChromaSubsampling)(-1) })
+        foreach (
+            ChromaSubsampling layout in new[]
+            {
+                ChromaSubsampling.Y420,
+                ChromaSubsampling.Y422,
+                ChromaSubsampling.Y444,
+                (ChromaSubsampling)(-1),
+            }
+        )
         {
             bool mono = layout == (ChromaSubsampling)(-1);
             PixelFormat format = mono
                 ? (depth == 8 ? PixelFormat.Gray8 : PixelFormat.Gray16)
                 : (depth == 8 ? PixelFormat.Rgb8 : PixelFormat.Rgb16);
             using PixelBuffer image = Noise(34, 18, format);
-            var options = new AvifEncoderOptions { Speed = 9, Quality = 50, BitDepth = depth == 8 ? null : depth };
+            var options = new AvifEncoderOptions
+            {
+                Speed = 9,
+                Quality = 50,
+                BitDepth = depth == 8 ? null : depth,
+            };
             if (!mono)
                 options = options with { Subsampling = layout };
             byte[] file = Encode("avif", image, options);
@@ -1780,7 +1961,16 @@ public sealed class ServingPipelineAcceptanceTests
     public void A21_alpha_item_and_track()
     {
         using PixelBuffer rgba = Noise(33, 17, PixelFormat.Rgba8, seed: 9);
-        byte[] still = Encode("avif", rgba, new AvifEncoderOptions { Speed = 9, Quality = 60, AlphaQuality = 100 });
+        byte[] still = Encode(
+            "avif",
+            rgba,
+            new AvifEncoderOptions
+            {
+                Speed = 9,
+                Quality = 60,
+                AlphaQuality = 100,
+            }
+        );
         List<Item> items = Items(still);
         Assert.Equal(2, items.Count(i => i.Type == "av01"));
         List<(string Kind, int From, int[] To)> refs = References(still);
@@ -1794,7 +1984,12 @@ public sealed class ServingPipelineAcceptanceTests
         // At AlphaQuality 100 the alpha reconstruction equals the source alpha exactly.
         AvifEncodeResult result = AvifCodec.EncodeForTest(
             [new EncodeFrame(rgba)],
-            new AvifEncoderOptions { Speed = 9, Quality = 60, AlphaQuality = 100 },
+            new AvifEncoderOptions
+            {
+                Speed = 9,
+                Quality = 60,
+                AlphaQuality = 100,
+            },
             Ct
         );
         for (int y = 0; y < rgba.Height; y++)
@@ -1808,17 +2003,22 @@ public sealed class ServingPipelineAcceptanceTests
             "avif",
             [new EncodeFrame(rgba, TimeSpan.FromMilliseconds(40)), new EncodeFrame(second, TimeSpan.FromMilliseconds(60))],
             output,
-            new AvifEncoderOptions { Speed = 9, Quality = 60, AlphaQuality = 100 },
+            new AvifEncoderOptions
+            {
+                Speed = 9,
+                Quality = 60,
+                AlphaQuality = 100,
+            },
             Ct
         );
         byte[] sequence = output.ToArray();
         Box[] traks = [.. All(sequence, "moov", "trak")];
         Assert.Equal(2, traks.Length);
+        Assert.Contains(traks, t => Children(sequence, t).Any(c => c.Type == "mdia") && HandlerOf(sequence, t) == "auxv");
         Assert.Contains(
             traks,
-            t => Children(sequence, t).Any(c => c.Type == "mdia") && HandlerOf(sequence, t) == "auxv"
+            t => Children(sequence, t).Any(c => c.Type == "tref" && Children(sequence, c).Any(r => r.Type == "auxl"))
         );
-        Assert.Contains(traks, t => Children(sequence, t).Any(c => c.Type == "tref" && Children(sequence, c).Any(r => r.Type == "auxl")));
     }
 
     private static int IndexOfType(byte[] d, string type) => d.AsSpan().IndexOf(Encoding.ASCII.GetBytes(type));
@@ -1830,7 +2030,9 @@ public sealed class ServingPipelineAcceptanceTests
         return Encoding.ASCII.GetString(d, hdlr.Start + 8, 4);
     }
 
-    [Fact(DisplayName = "A22: a multi-frame encode is an avis file of key frames whose stts equals the delays in ms and whose loop count is written")]
+    [Fact(
+        DisplayName = "A22: a multi-frame encode is an avis file of key frames whose stts equals the delays in ms and whose loop count is written"
+    )]
     public void A22_sequence_structure()
     {
         int[] delays = [40, 83, 120, 17];
@@ -1846,7 +2048,12 @@ public sealed class ServingPipelineAcceptanceTests
                 "avif",
                 frames.Select((f, i) => new EncodeFrame(f, TimeSpan.FromMilliseconds(delays[i]))),
                 output,
-                new AvifEncoderOptions { Speed = 9, Quality = 40, LoopCount = loop },
+                new AvifEncoderOptions
+                {
+                    Speed = 9,
+                    Quality = 40,
+                    LoopCount = loop,
+                },
                 Ct
             );
             byte[] file = output.ToArray();
@@ -1878,9 +2085,10 @@ public sealed class ServingPipelineAcceptanceTests
             // track's duration is the frames' duration times the plays, unknown (all ones) for an endless loop.
             Assert.Equal(loop != 1, (file[elst!.Value.Start + 3] & 1) != 0);
             Box tkhd = Children(file, trak).First(x => x.Type == "tkhd");
-            ulong trackDuration = file[tkhd.Start] == 1
-                ? System.Buffers.Binary.BinaryPrimitives.ReadUInt64BigEndian(file.AsSpan(tkhd.Start + 28))
-                : U32(file, tkhd.Start + 20);
+            ulong trackDuration =
+                file[tkhd.Start] == 1
+                    ? System.Buffers.Binary.BinaryPrimitives.ReadUInt64BigEndian(file.AsSpan(tkhd.Start + 28))
+                    : U32(file, tkhd.Start + 20);
             if (loop == 0)
                 Assert.True(trackDuration is ulong.MaxValue or uint.MaxValue, $"endless loop duration {trackDuration}");
             else
@@ -1892,7 +2100,13 @@ public sealed class ServingPipelineAcceptanceTests
     public void A25_metadata_items()
     {
         using PixelBuffer image = Noise(24, 16, PixelFormat.Rgb8);
-        byte[] exif = Gradient("jpeg", 8, 8, PixelFormat.Rgb8, new JpegEncoderOptions { Metadata = new ImageMetadata(Exif: ExifWithOrientation(1)) });
+        byte[] exif = Gradient(
+            "jpeg",
+            8,
+            8,
+            PixelFormat.Rgb8,
+            new JpegEncoderOptions { Metadata = new ImageMetadata(Exif: ExifWithOrientation(1)) }
+        );
         MetadataSet fromJpeg = MetadataReader.Read(ByteSource.FromMemory(exif));
         Assert.NotNull(fromJpeg.Exif);
         byte[] exifBlock = fromJpeg.ToBlocks().Exif!;
@@ -1931,7 +2145,9 @@ public sealed class ServingPipelineAcceptanceTests
     private static byte[] ExifWithOrientation(int orientation) =>
         [0x49, 0x49, 0x2A, 0x00, 8, 0, 0, 0, 1, 0, 0x12, 0x01, 3, 0, 1, 0, 0, 0, (byte)orientation, 0, 0, 0, 0, 0, 0, 0];
 
-    [Fact(DisplayName = "A19 (recorded evidence): every avif-encode case's references record equal dav1d, libaom and encoder-reconstruction hashes and our current file hash")]
+    [Fact(
+        DisplayName = "A19 (recorded evidence): every avif-encode case's references record equal dav1d, libaom and encoder-reconstruction hashes and our current file hash"
+    )]
     public void A19_recorded_decoder_agreement()
     {
         string root = VerificationAssets.Path("conformance/avif-encode");
@@ -1941,7 +2157,9 @@ public sealed class ServingPipelineAcceptanceTests
         foreach (var c in doc.RootElement.GetProperty("cases").EnumerateArray())
         {
             string id = c.GetProperty("id").GetString()!;
-            using var reference = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(root, "references", id + ".json")));
+            using var reference = System.Text.Json.JsonDocument.Parse(
+                File.ReadAllText(Path.Combine(root, "references", id + ".json"))
+            );
             var r = reference.RootElement;
             string recon = r.GetProperty("reconstruction_sha256").GetString()!;
             if (r.GetProperty("dav1d_sha256").GetString() != recon)
@@ -1963,7 +2181,9 @@ public sealed class ServingPipelineAcceptanceTests
 
     // ---------------------------------------------------------------- A24 (host evidence), A26, A29, A30, A31
 
-    [Fact(DisplayName = "A24 (host evidence): the encoder's bytes on this host equal the hashes the corpus recorded from its generating host")]
+    [Fact(
+        DisplayName = "A24 (host evidence): the encoder's bytes on this host equal the hashes the corpus recorded from its generating host"
+    )]
     public void A24_recorded_hashes_equal_here()
     {
         string root = VerificationAssets.Path("conformance/avif-encode");
@@ -2015,9 +2235,19 @@ public sealed class ServingPipelineAcceptanceTests
             try
             {
                 using var output = new MemoryStream();
-                Codecs.Encode("avif", buffers.Select(b => new EncodeFrame(b, TimeSpan.FromMilliseconds(delay))), output, options, Ct);
-                string sha = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(output.ToArray())).ToLowerInvariant();
-                using var reference = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(root, "references", id + ".json")));
+                Codecs.Encode(
+                    "avif",
+                    buffers.Select(b => new EncodeFrame(b, TimeSpan.FromMilliseconds(delay))),
+                    output,
+                    options,
+                    Ct
+                );
+                string sha = Convert
+                    .ToHexString(System.Security.Cryptography.SHA256.HashData(output.ToArray()))
+                    .ToLowerInvariant();
+                using var reference = System.Text.Json.JsonDocument.Parse(
+                    File.ReadAllText(Path.Combine(root, "references", id + ".json"))
+                );
                 if (reference.RootElement.GetProperty("file_sha256").GetString() != sha)
                     mismatches.Add(id);
                 checkedCases++;
@@ -2061,7 +2291,9 @@ public sealed class ServingPipelineAcceptanceTests
         }
     }
 
-    [Fact(DisplayName = "A29: every ported Avif file opens with an origin header naming libaom or libavif and its release; the notices list both")]
+    [Fact(
+        DisplayName = "A29: every ported Avif file opens with an origin header naming libaom or libavif and its release; the notices list both"
+    )]
     public void A29_origin_headers_and_notices()
     {
         string root = RepositoryRoot();
@@ -2083,7 +2315,10 @@ public sealed class ServingPipelineAcceptanceTests
                 continue;
             }
             ported++;
-            bool names = head.Any(h => h.StartsWith("// Version: libaom 3.14.1", StringComparison.Ordinal) || h.StartsWith("// Version: libavif 1.4.2", StringComparison.Ordinal));
+            bool names = head.Any(h =>
+                h.StartsWith("// Version: libaom 3.14.1", StringComparison.Ordinal)
+                || h.StartsWith("// Version: libavif 1.4.2", StringComparison.Ordinal)
+            );
             if (!names)
                 problems.Add($"{name}: header does not name libaom 3.14.1 or libavif 1.4.2");
         }
@@ -2100,13 +2335,21 @@ public sealed class ServingPipelineAcceptanceTests
         Assert.Contains("Redistribution and use in source and binary forms", notices);
     }
 
-    [Fact(DisplayName = "A30: CS1591 is an error under Imaging/Serving and Codecs/Avif; the core project treats warnings as errors; the README has the samples")]
+    [Fact(
+        DisplayName = "A30: CS1591 is an error under Imaging/Serving and Codecs/Avif; the core project treats warnings as errors; the README has the samples"
+    )]
     public void A30_documentation_and_warning_settings()
     {
         string root = RepositoryRoot();
         foreach (string folder in new[] { "src/Darkraise/Imaging/Serving", "src/Darkraise/Imaging/Codecs/Avif" })
-            Assert.Contains("dotnet_diagnostic.CS1591.severity = error", File.ReadAllText(Path.Combine(root, folder, ".editorconfig")));
-        Assert.Contains("<TreatWarningsAsErrors>true</TreatWarningsAsErrors>", File.ReadAllText(Path.Combine(root, "src/Darkraise/Darkraise.csproj")));
+            Assert.Contains(
+                "dotnet_diagnostic.CS1591.severity = error",
+                File.ReadAllText(Path.Combine(root, folder, ".editorconfig"))
+            );
+        Assert.Contains(
+            "<TreatWarningsAsErrors>true</TreatWarningsAsErrors>",
+            File.ReadAllText(Path.Combine(root, "src/Darkraise/Darkraise.csproj"))
+        );
         string readme = File.ReadAllText(Path.Combine(root, "src/Darkraise/Imaging/README.md"));
         foreach (string heading in new[] { "## Serving", "## AVIF" })
         {
@@ -2118,7 +2361,9 @@ public sealed class ServingPipelineAcceptanceTests
         }
     }
 
-    [Fact(DisplayName = "A31: nothing outside Imaging/Serving references the Serving namespace; Codecs/Avif references only the allowed engine namespaces")]
+    [Fact(
+        DisplayName = "A31: nothing outside Imaging/Serving references the Serving namespace; Codecs/Avif references only the allowed engine namespaces"
+    )]
     public void A31_layering()
     {
         string root = Path.Combine(RepositoryRoot(), "src/Darkraise");
@@ -2145,7 +2390,14 @@ public sealed class ServingPipelineAcceptanceTests
                     || t == "Darkraise.Imaging"
                     || t == "Darkraise.Imaging.Codecs"
                     || t.StartsWith("Darkraise.Imaging.Codecs.Avif", StringComparison.Ordinal)
-                    || t is "Darkraise.Imaging.ImageLimitExceededException" or "Darkraise.Imaging.FileFormatException" or "Darkraise.Imaging.MalformedFileException" or "Darkraise.Imaging.UnsupportedFormatException" or "Darkraise.Imaging.CodecUnavailableException" or "Darkraise.Imaging.CodecFaultException" or "Darkraise.Imaging.ImagingException";
+                    || t
+                        is "Darkraise.Imaging.ImageLimitExceededException"
+                            or "Darkraise.Imaging.FileFormatException"
+                            or "Darkraise.Imaging.MalformedFileException"
+                            or "Darkraise.Imaging.UnsupportedFormatException"
+                            or "Darkraise.Imaging.CodecUnavailableException"
+                            or "Darkraise.Imaging.CodecFaultException"
+                            or "Darkraise.Imaging.ImagingException";
                 if (!ok)
                     violations.Add($"{Path.GetFileName(file)}: {t}");
             }
@@ -2159,9 +2411,18 @@ public sealed class ServingPipelineAcceptanceTests
     {
         string root = RepositoryRoot();
         string configuration = AppContext.BaseDirectory.Contains("/Release/", StringComparison.Ordinal) ? "Release" : "Debug";
-        string dll = Path.Combine(root, "tests/Darkraise.Imaging.MemoryProbe/bin", configuration, "net10.0/darkraise-memory-probe.dll");
+        string dll = Path.Combine(
+            root,
+            "tests/Darkraise.Imaging.MemoryProbe/bin",
+            configuration,
+            "net10.0/darkraise-memory-probe.dll"
+        );
         Assert.True(File.Exists(dll), dll + " is not built");
-        var info = new System.Diagnostics.ProcessStartInfo("dotnet") { RedirectStandardOutput = true, RedirectStandardError = true };
+        var info = new System.Diagnostics.ProcessStartInfo("dotnet")
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+        };
         info.ArgumentList.Add(dll);
         foreach (string a in args)
             info.ArgumentList.Add(a);
@@ -2176,11 +2437,15 @@ public sealed class ServingPipelineAcceptanceTests
         return (process.ExitCode, output.Result);
     }
 
-    [Fact(DisplayName = "A8: every serving corpus case, at the smallest budget that does not refuse it, peaks at most at the budget; the measure calibrates")]
+    [Fact(
+        DisplayName = "A8: every serving corpus case, at the smallest budget that does not refuse it, peaks at most at the budget; the measure calibrates"
+    )]
     public void A8_measured_peak_within_budget()
     {
         Assert.SkipUnless(
-            OperatingSystem.IsLinux() && System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture == System.Runtime.InteropServices.Architecture.X64,
+            OperatingSystem.IsLinux()
+                && System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture
+                    == System.Runtime.InteropServices.Architecture.X64,
             "the memory measure is taken on linux-x64"
         );
         (int code, string calibration) = RunProbe("calibrate");
@@ -2256,8 +2521,12 @@ public sealed class ServingPipelineAcceptanceTests
         public ImageInfo Identify(IByteSource source, DecodeLimits limits, CancellationToken cancellationToken) =>
             inner.Identify(source, limits, cancellationToken);
 
-        public ImageInfo Decode(IByteSource source, DecodeRequest request, IPixelSink sink, CancellationToken cancellationToken) =>
-            inner.Decode(source, request, sink, cancellationToken);
+        public ImageInfo Decode(
+            IByteSource source,
+            DecodeRequest request,
+            IPixelSink sink,
+            CancellationToken cancellationToken
+        ) => inner.Decode(source, request, sink, cancellationToken);
 
         public void Encode(IEnumerable<EncodeFrame> frames, Stream output, EncoderOptions options, CancellationToken token)
         {
@@ -2267,16 +2536,21 @@ public sealed class ServingPipelineAcceptanceTests
         }
     }
 
-    [Fact(DisplayName = "A11: an encode failure after another output encoded writes no destination; A13: an output past its cap throws ImageLimitExceededException naming it")]
+    [Fact(
+        DisplayName = "A11: an encode failure after another output encoded writes no destination; A13: an output past its cap throws ImageLimitExceededException naming it"
+    )]
     public void A11_A13_encode_failure_writes_nothing_and_names_the_output()
     {
         byte[] source = Gradient("png", 64, 48, PixelFormat.Rgb8);
         IImageCodec png = Codecs.Find("png", CodecCapabilities.Encode)!;
-        CodecRegistry registry = Codecs.ToBuilder().Add(new FloodEncoder(png, 8 * 1024 * 1024), CodecPriority.Default + 100).Build();
+        CodecRegistry registry = Codecs
+            .ToBuilder()
+            .Add(new FloodEncoder(png, 8 * 1024 * 1024), CodecPriority.Default + 100)
+            .Build();
         var first = new WatchStream();
         var second = new WatchStream();
-        var ex = Assert.Throws<ImageLimitExceededException>(
-            () => Serve(source, new ServeRequest { Outputs = [Out("webp", 32, 32, first), Out("png", 32, 32, second)] }, registry)
+        var ex = Assert.Throws<ImageLimitExceededException>(() =>
+            Serve(source, new ServeRequest { Outputs = [Out("webp", 32, 32, first), Out("png", 32, 32, second)] }, registry)
         );
         Assert.Contains("1", ex.Message, StringComparison.Ordinal);
         Assert.Contains("Output 1", ex.Message, StringComparison.OrdinalIgnoreCase);
