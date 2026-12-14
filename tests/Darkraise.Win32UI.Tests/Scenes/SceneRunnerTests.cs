@@ -229,6 +229,8 @@ public sealed class SceneRunnerTests : IDisposable
     [InlineData("nonzero-record", "Record")]
     [InlineData("step-throws", "boom")]
     [InlineData("build-throws", "no build")]
+    [InlineData("pointer-settle", "settling redraw: the pointer was over the window")]
+    [InlineData("pointer-measured", "frame 1: the pointer was over the window")]
     public void FailedScene_IsNamed_HasNoFigures_AndTheNextStillReports(string fault, string text)
     {
         // Paint calls of scene a: 0 settles, 1 is the warm-up frame, 2 and 3 are the measured frames.
@@ -285,6 +287,12 @@ public sealed class SceneRunnerTests : IDisposable
                 break;
             case "build-throws":
                 a.OnBuild = () => throw new InvalidOperationException("no build");
+                break;
+            case "pointer-settle":
+                host.Interference = paint => paint == 0 ? "the pointer was over the window" : null;
+                break;
+            case "pointer-measured":
+                host.Interference = paint => paint == FirstMeasured ? "the pointer was over the window" : null;
                 break;
             default:
                 throw new ArgumentOutOfRangeException(nameof(fault), fault, null);
@@ -519,7 +527,12 @@ public sealed class SceneRunnerTests : IDisposable
 
         internal Action<int>? OnBegin { get; init; }
 
+        // Keyed by the index of the paint just made.
+        internal Func<int, string?>? Interference { get; set; }
+
         public void BeginStep(int index) => OnBegin?.Invoke(index);
+
+        string? ISceneHost.Interference() => Interference?.Invoke(_paints - 1);
 
         internal static FrameTimings Frame(int number) =>
             new(

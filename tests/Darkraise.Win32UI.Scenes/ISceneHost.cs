@@ -17,4 +17,7 @@ internal interface ISceneHost
     void Advance(TimeSpan duration);
 
     FrameTimings? Paint();
+
+    // Why the frame just painted cannot count (input reached the window), or null.
+    string? Interference() => null;
 }

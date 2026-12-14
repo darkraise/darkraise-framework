@@ -8,6 +8,20 @@ API of `Darkraise` and `Darkraise.Win32UI`.
 Figures count only from a NativeAOT build run through `tools/scenes.sh`. A JIT build prints
 `figures from a JIT build do not count` in its header.
 
+## The keyboard and the pointer
+
+The runner leaves both to whoever is using the machine. Its window is shown without activation, so it never takes
+the keyboard focus, and the runner never moves the pointer. A scroll re-reads the real cursor
+(`InputRouter.RefreshHoverAtCursor`), so a pointer inside the client area would put hover states into the frames:
+when the pointer is inside the window as it opens, the runner moves the window to a screen edge clear of it (when the
+screen has one), and a scene whose frame is painted with the pointer inside the client area fails with
+`the pointer was over the window; keep it off the runner's window while it runs`. Keep the pointer off the window;
+other windows may cover it.
+
+A GitHub Actions run (`GITHUB_ACTIONS=true`) is unattended: its window is activated and the pointer is parked in a
+screen corner outside it, as the `hosted` budgets' kept runs were, since the runner's 1024 by 768 desktop may have no
+edge that clears the pointer.
+
 ## Command line
 
 ```
