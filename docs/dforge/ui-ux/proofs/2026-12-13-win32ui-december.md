@@ -81,6 +81,28 @@ Each directory contains `1.json` through `3.json`, console logs, `desktop.log`, 
 - `artifacts/win32ui-december/c87cfdf6ad21dff67a72a60ba2ebff171ad56e5a/3e052919-91b0-4f48-bf15-adb78705f037/`
 - `artifacts/win32ui-december/acd8d8e26292a8197f0270f56921b2194351b6d6/eb507fe1-d44f-43c4-b094-d4e78b83ada0/`
 
+### Matched comparison under one runner (2026-12-14)
+
+The two builds in the table above did not run the same checks. The runner at `c87cfdf6a` accepted a missing settling sample, so its first continuity check could be skipped, and it took a frame delivered before the redraw as that step's sample. The runner used for `acd8d8e26` fails the scene in both cases. The `c87cfdf6a` rows therefore show three passes under the earlier rule, and the table is not a matched comparison.
+
+Both sides were measured again on 2026-12-14 with one runner, the one at `2548fdaf4`: the settling sample is required, and each step must deliver exactly one sample during its synchronous redraw. The baseline is the `src/` tree of `c87cfdf6a` built with the `tests/Darkraise.Win32UI.Scenes` project of `2548fdaf4`, which uses public API only and needed no change. The candidate is `2548fdaf4`, the branch after the three later renderer, editor and memory passes, the review fixes and the merge of `master`. Both are NativeAOT builds run by the same script, one after the other, on the same workstation and monitor: hardware rendering, 960x640 at scale 1, 1,852 controls, 30 warmups and 200 measured frames per pass, a visible, unobstructed foreground window for each of the six processes. All six passes succeeded, so no settling sample was missing and no step delivered early.
+
+| Build and run | Action | Layout | Paint | Present | Frame |
+|---|---|---|---|---|---|
+| c87cfdf6a controls 1 | 69.082 / 73.882 / 76.072 | 69.008 / 73.791 / 75.973 | 1.903 / 2.041 / 2.221 | 0.274 / 0.333 / 0.429 | 71.369 / 76.186 / 78.540 |
+| c87cfdf6a controls 2 | 66.571 / 71.918 / 75.521 | 66.486 / 71.840 / 75.459 | 1.835 / 1.973 / 2.198 | 0.251 / 0.303 / 0.412 | 68.554 / 74.284 / 78.029 |
+| c87cfdf6a controls 3 | 66.196 / 70.700 / 72.927 | 66.128 / 70.633 / 72.860 | 1.836 / 1.907 / 2.230 | 0.243 / 0.277 / 0.392 | 68.597 / 72.888 / 75.099 |
+| 2548fdaf4 1 | 0.547 / 0.587 / 0.639 | 0.476 / 0.499 / 0.529 | 0.569 / 0.626 / 0.711 | 1.526 / 1.861 / 2.148 | 2.722 / 2.983 / 3.268 |
+| 2548fdaf4 2 | 0.570 / 0.613 / 0.661 | 0.490 / 0.514 / 0.546 | 0.603 / 0.661 / 0.747 | 1.453 / 1.797 / 2.100 | 2.692 / 2.954 / 3.259 |
+| 2548fdaf4 3 | 0.556 / 0.598 / 0.661 | 0.479 / 0.505 / 0.544 | 0.586 / 0.640 / 0.746 | 1.439 / 1.833 / 2.105 | 2.688 / 2.986 / 3.282 |
+
+The baseline's frame medians (72.9 to 76.2 ms) are about 1 to 5 ms above the earlier-rule runs (71.2 to 71.7 ms), so the difference between the two rules does not account for the result. The candidate's frame median stays near 3.0 ms: its paint time fell from about 1.57 to about 0.64 ms since `acd8d8e26`, and its present time rose from about 0.91 to about 1.83 ms. These figures describe one machine on one day. They include the later passes, so they do not isolate the label change of this plan; the `acd8d8e26` rows above remain the closest record of that change alone.
+
+Each run directory holds `1.json` through `3.json`, their console logs, `desktop.log`, `exit.txt`, `sha256.txt` and the script. `requalify.ps1` beside them is `1164ab4f9/qualification-foreground.ps1` with the binary, the output directory and the commit label passed in.
+
+- `artifacts/win32ui-december/requalify-20261214/baseline-c87cfdf6a/run-1/`
+- `artifacts/win32ui-december/requalify-20261214/candidate-2548fdaf4/run-1/`
+
 ## Suite comparison
 
 These full runs cover `d5a91ef38` before the review fixes. The branch is still blocked from a clean finish. No unrelated repairs were made. Test logs and exact commands are under `artifacts/win32ui-december/d5a91ef38/task7/`. The original Debug log is `.dforge/suites/1797103864-594533.log`. The comparison in `failures.json` uses every failure in the raw logs, including parameter values and ignoring elapsed times. Only Win32UI Debug has a like-for-like baseline.
