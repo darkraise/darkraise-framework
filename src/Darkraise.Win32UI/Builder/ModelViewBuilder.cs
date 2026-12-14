@@ -1,6 +1,7 @@
 namespace Darkraise.Win32UI.Builder;
 
 using Darkraise.Models;
+using Darkraise.Models.Editing;
 using Darkraise.Models.Rendering;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Graphics;
@@ -64,6 +65,83 @@ public class ModelViewBuilder : ViewBuilder<ModelView, ModelViewBuilder>
     public ModelViewBuilder EmptyText(string text)
     {
         Control.EmptyText = text;
+        return this;
+    }
+
+    /// <summary>Sets what the left mouse button does.</summary>
+    public ModelViewBuilder Tool(ModelViewTool tool)
+    {
+        Control.Tool = tool;
+        return this;
+    }
+
+    /// <summary>Sets the points drawn as dots with their labels over the frame.</summary>
+    public ModelViewBuilder Markers(IReadOnlyList<ModelMarker> markers)
+    {
+        Control.Markers = markers;
+        return this;
+    }
+
+    /// <summary>Sets the brush's radius in the model's units.</summary>
+    public ModelViewBuilder BrushRadius(float radius)
+    {
+        Control.BrushRadius = radius;
+        return this;
+    }
+
+    /// <summary>Sets the morph target weights by target name; null for none.</summary>
+    public ModelViewBuilder MorphWeights(IReadOnlyDictionary<string, float>? weights)
+    {
+        Control.MorphWeights = weights;
+        return this;
+    }
+
+    /// <summary>Sets the local transforms that replace the nodes' rest transforms, by node index; null for none.</summary>
+    public ModelViewBuilder NodeOverrides(IReadOnlyDictionary<int, NodeTransform>? overrides)
+    {
+        Control.NodeOverrides = overrides;
+        return this;
+    }
+
+    /// <summary>Sets the node the manipulator acts on, or -1 for none.</summary>
+    public ModelViewBuilder SelectedNode(int node)
+    {
+        Control.SelectedNode = node;
+        return this;
+    }
+
+    /// <summary>Calls <paramref name="handler"/> when a click of the pick tool hits the mesh.</summary>
+    public ModelViewBuilder OnPicked(Action<PickHit> handler)
+    {
+        Control.Picked += handler;
+        return this;
+    }
+
+    /// <summary>Calls <paramref name="handler"/> when the selected node changed.</summary>
+    public ModelViewBuilder OnSelectedNodeChanged(Action<int> handler)
+    {
+        Control.SelectedNodeChanged += handler;
+        return this;
+    }
+
+    /// <summary>Calls <paramref name="handler"/> while a manipulator changes a node's local transform.</summary>
+    public ModelViewBuilder OnNodeTransformed(Action<int, NodeTransform> handler)
+    {
+        Control.NodeTransformed += handler;
+        return this;
+    }
+
+    /// <summary>Calls <paramref name="handler"/> when a manipulator drag that changed a node ends.</summary>
+    public ModelViewBuilder OnNodeTransformCommitted(Action<int, NodeTransform> handler)
+    {
+        Control.NodeTransformCommitted += handler;
+        return this;
+    }
+
+    /// <summary>Calls <paramref name="handler"/> for each step of a brush dragged over the mesh.</summary>
+    public ModelViewBuilder OnBrushStroke(Action<ModelBrushStroke> handler)
+    {
+        Control.BrushStroke += handler;
         return this;
     }
 }
