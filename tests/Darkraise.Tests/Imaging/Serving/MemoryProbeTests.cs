@@ -12,8 +12,8 @@ using Darkraise.Imaging.Codecs.Tga;
 using Darkraise.Imaging.Codecs.WebP;
 using Darkraise.Imaging.Pixels;
 using Darkraise.Imaging.Testing;
-using PixelBuffer = Darkraise.Imaging.Pixels.PixelBuffer;
 using Darkraise.Imaging.Testing.Memory;
+using PixelBuffer = Darkraise.Imaging.Pixels.PixelBuffer;
 
 namespace Darkraise.Imaging.Tests.Serving;
 
@@ -125,7 +125,14 @@ public sealed class MemoryProbeTests
                     long rowBytes = r.DetailNumber("storedWidth") * r.DetailNumber("bytesPerPixel");
                     long excess = r.Peak - r.DetailNumber("required") - r.DetailNumber("sourceBytes");
                     points.Add((rowBytes, excess));
-                    sizes.Add(new JsonObject { ["width"] = r.DetailNumber("storedWidth"), ["required"] = r.DetailNumber("required"), ["peak"] = r.Peak });
+                    sizes.Add(
+                        new JsonObject
+                        {
+                            ["width"] = r.DetailNumber("storedWidth"),
+                            ["required"] = r.DetailNumber("required"),
+                            ["peak"] = r.Peak,
+                        }
+                    );
                 }
                 long slope = 0;
                 for (int i = 1; i < points.Count; i++)
@@ -214,16 +221,34 @@ public sealed class MemoryProbeTests
         return new Variant(formatId, side, side, PixelFormat.Rgba8, options, frames).Write(directory, side, side);
     }
 
-    private sealed record NullFrameRun(long FramesDecoded, long ChargedAtOne, long ChargedAtTwo, long ChargedAtTwenty, long PerFrame);
+    private sealed record NullFrameRun(
+        long FramesDecoded,
+        long ChargedAtOne,
+        long ChargedAtTwo,
+        long ChargedAtTwenty,
+        long PerFrame
+    );
 
-    private sealed record Variant(string FormatId, int Width, int Height, PixelFormat Format, EncoderOptions Options, int Frames = 1)
+    private sealed record Variant(
+        string FormatId,
+        int Width,
+        int Height,
+        PixelFormat Format,
+        EncoderOptions Options,
+        int Frames = 1
+    )
     {
         private static readonly string[] Extensions = ["jpeg:jpg", "pnm:ppm"];
 
         public string Write(string directory, int width, int height)
         {
-            string extension = Extensions.FirstOrDefault(e => e.StartsWith(FormatId + ":", StringComparison.Ordinal))?[(FormatId.Length + 1)..] ?? FormatId;
-            string path = System.IO.Path.Combine(directory, $"{FormatId}-{Options.GetHashCode():x8}-{width}x{height}-{Frames}.{extension}");
+            string extension =
+                Extensions.FirstOrDefault(e => e.StartsWith(FormatId + ":", StringComparison.Ordinal))?[(FormatId.Length + 1)..]
+                ?? FormatId;
+            string path = System.IO.Path.Combine(
+                directory,
+                $"{FormatId}-{Options.GetHashCode():x8}-{width}x{height}-{Frames}.{extension}"
+            );
             var frames = new List<EncodeFrame>();
             for (int f = 0; f < Frames; f++)
                 frames.Add(new EncodeFrame(Fill(width, height, Format, f), TimeSpan.FromMilliseconds(100)));
