@@ -249,21 +249,15 @@ public sealed class GitWriteQueueTests
     [Fact]
     public async Task A_pending_git_run_keeps_its_owner_reachable()
     {
-        using var environment = new GitTestEnvironment();
-        var repository = await environment.InitRepositoryAsync("repo");
-        var release = Path.Combine(environment.Root, "release");
-        var runner = new GitRunner(
-            environment.Runner.Git,
-            new GitRunnerOptions { Isolation = environment.Runner.Options.Isolation }
-        );
+        using var held = await HeldGitRun.CreateAsync();
 
-        var (owner, finished) = StartHolder(runner, HeldRun(repository, release));
+        var (owner, finished) = StartHolder(held.Runner, held.Run);
         Collect();
 
         Assert.False(finished.IsCompleted);
         Assert.True(owner.IsAlive);
 
-        await File.WriteAllTextAsync(release, string.Empty);
+        await held.ReleaseAsync();
         await finished.WaitAsync(Wait);
         var deadline = DateTime.UtcNow + Wait;
         while (owner.IsAlive && DateTime.UtcNow < deadline)
@@ -274,9 +268,37 @@ public sealed class GitWriteQueueTests
         Assert.False(owner.IsAlive);
     }
 
-    // The alias waits until the release file exists, so the run stays pending for as long as the test needs.
-    private static GitInvocation HeldRun(string repository, string release) =>
-        new(repository, ["-c", "alias.hold=!sh -c 'while [ ! -f \"$0\" ]; do sleep 0.05; done'", "hold", release]);
+    [Fact]
+    public async Task A_queue_held_only_by_a_running_write_is_not_replaced()
+    {
+        using var held = await HeldGitRun.CreateAsync();
+        var layout = Layout();
+
+        var (queue, secondRan) = StartTwoRuns(layout, held);
+        Collect();
+
+        Assert.True(queue.TryGetTarget(out var alive));
+        Assert.Same(alive, GitWriteQueue.For(layout));
+        Assert.False(secondRan.IsCompleted);
+
+        await held.ReleaseAsync();
+        await secondRan.WaitAsync(Wait);
+    }
+
+    [Fact]
+    public void A_collected_queue_leaves_the_map_on_the_next_add()
+    {
+        var collected = Layout();
+        var added = Layout();
+
+        TouchQueue(collected);
+        Collect();
+        var kept = GitWriteQueue.For(added);
+
+        Assert.False(GitWriteQueue.HasEntry(collected));
+        Assert.True(GitWriteQueue.HasEntry(added));
+        GC.KeepAlive(kept);
+    }
 
     // Not inlined, so no local of the test's frame keeps the holder, its task or its state machine.
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -287,6 +309,24 @@ public sealed class GitWriteQueueTests
         _ = holder.RunAsync(finished);
         return (new WeakReference(holder), finished.Task);
     }
+
+    // Not inlined, so only the two pending RunAsync calls can keep the queue alive.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static (WeakReference<GitWriteQueue> Queue, Task SecondRan) StartTwoRuns(RepositoryLayout layout, HeldGitRun held)
+    {
+        var queue = GitWriteQueue.For(layout);
+        var secondRan = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _ = queue.RunAsync(token => held.Runner.RunAsync(held.Run, token));
+        _ = queue.RunAsync(_ =>
+        {
+            secondRan.SetResult();
+            return Task.FromResult(true);
+        });
+        return (new WeakReference<GitWriteQueue>(queue), secondRan.Task);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void TouchQueue(RepositoryLayout layout) => GitWriteQueue.For(layout);
 
     private static void Collect()
     {
@@ -310,5 +350,36 @@ public sealed class GitWriteQueueTests
                 finished.SetResult();
             }
         }
+    }
+
+    // A real git run on a temporary repository that stays pending until the release file exists.
+    private sealed class HeldGitRun : IDisposable
+    {
+        private readonly GitTestEnvironment _environment = new();
+        private string _release = string.Empty;
+
+        public GitRunner Runner { get; private set; } = null!;
+
+        public GitInvocation Run { get; private set; } = null!;
+
+        public static async Task<HeldGitRun> CreateAsync()
+        {
+            var held = new HeldGitRun();
+            var repository = await held._environment.InitRepositoryAsync("repo");
+            held._release = Path.Combine(held._environment.Root, "release");
+            held.Runner = new GitRunner(
+                held._environment.Runner.Git,
+                new GitRunnerOptions { Isolation = held._environment.Runner.Options.Isolation }
+            );
+            held.Run = new GitInvocation(
+                repository,
+                ["-c", "alias.hold=!sh -c 'while [ ! -f \"$0\" ]; do sleep 0.05; done'", "hold", held._release]
+            );
+            return held;
+        }
+
+        public Task ReleaseAsync() => File.WriteAllTextAsync(_release, string.Empty);
+
+        public void Dispose() => _environment.Dispose();
     }
 }
