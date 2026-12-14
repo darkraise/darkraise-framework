@@ -242,16 +242,30 @@ public abstract partial class Control : IDisposable
         }
     }
 
+    /// <summary>
+    /// The authored width. A change is laid out once before the window next paints: the host the change sits under
+    /// is recorded and laid out by the next flush, so no manual layout call is needed. Re-asserting the current value
+    /// does nothing.
+    /// </summary>
     public int Width
     {
         get => _width;
-        set => SetAuthoredWidth(value);
+        set
+        {
+            if (SetAuthoredWidth(value))
+                PendingHostLayout.Request(this);
+        }
     }
 
+    /// <summary>The authored height, laid out like <see cref="Width"/>.</summary>
     public int Height
     {
         get => _height;
-        set => SetAuthoredHeight(value);
+        set
+        {
+            if (SetAuthoredHeight(value))
+                PendingHostLayout.Request(this);
+        }
     }
 
     /// <summary>
