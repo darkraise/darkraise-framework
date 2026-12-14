@@ -22,6 +22,7 @@ public sealed class ServingMemoryGroup
 }
 
 [Collection(ServingMemoryGroup.Name)]
+[Trait("Category", "ServingMemory")]
 public sealed class ServeBudgetTests
 {
     private const long Budget = 268_435_456;

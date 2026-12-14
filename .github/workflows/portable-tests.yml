@@ -174,12 +174,14 @@ jobs:
           rc=0
           dotnet tests/Darkraise.Tests/bin/Release/net10.0/Darkraise.Tests.dll \
             --no-ansi --filter-not-trait "Category=Timing" --filter-not-trait "Category=Corpus" \
+            --filter-not-trait "Category=ServingMemory" \
             ${{ inputs.database && '--filter-not-trait "Category=Database"' || '' }} "${filters[@]}" \
             --minimum-expected-tests ${{ matrix.core-minimum }} --timeout 600s --report-trx --report-trx-filename core-${{ matrix.shard }}.trx \
             --results-directory "$GITHUB_WORKSPACE/test-results/core" || rc=1
           if [ "${{ matrix.acceptance-minimum }}" != 0 ]; then
             dotnet tests/Darkraise.Acceptance.Tests/bin/Release/net10.0/Darkraise.Acceptance.Tests.dll \
               --no-ansi --filter-not-trait "Category=Timing" --filter-not-trait "Category=Corpus" \
+              --filter-not-trait "Category=ServingMemory" \
               ${{ inputs.database && '--filter-not-trait "Category=Database"' || '' }} "${filters[@]}" \
               --minimum-expected-tests ${{ matrix.acceptance-minimum }} --timeout 600s --report-trx --report-trx-filename core-acceptance-${{ matrix.shard }}.trx \
               --results-directory "$GITHUB_WORKSPACE/test-results/core" || rc=1
@@ -206,6 +208,77 @@ jobs:
           suites=()
           suites+=(--suite core=test-results/core)
           python3 tools/ci-summary.py "${suites[@]}"
+
+      - name: Shut down the build server
+        if: always()
+        run: dotnet build-server shutdown || true
+
+
+  # The serving memory measures (Category=ServingMemory) run one at a time, each over a process-wide meter or in
+  # probe child processes, for longer than a shard's 12 minutes allow: this job runs them alone, with its own bound.
+  serving-memory:
+    runs-on: ubuntu-24.04
+    if: ${{ inputs.only == '' }}
+    permissions:
+      contents: read
+      actions: read
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # The runner image puts its own .NET SDK on PATH. The job builds only with the SDK setup-dotnet installs.
+      - name: Remove the image's .NET
+        run: |
+          sudo rm -rf /usr/share/dotnet
+          if command -v dotnet; then sudo rm -f "$(command -v dotnet)"; fi
+          if command -v dotnet; then echo "::error::dotnet is still on PATH"; exit 1; fi
+
+      - name: Host check
+        run: tools/ci-host-check.sh --min-free-gb 10
+
+      - name: LFS objects
+        run: |
+          tools/ci-tool-check.sh git-lfs
+          git lfs install --local --skip-smudge
+          cache="${DARKRAISE_LFS_CACHE:-$HOME/.cache/darkraise-framework-lfs}"
+          mkdir -p "$cache"
+          git config lfs.storage "$cache"
+          before=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
+          include="$(python3 tools/lfs-include.py --gate commit)"
+          if [ -n "$include" ]; then git lfs pull --include "$include"; fi
+          after=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
+          downloaded=$((after - before))
+          echo "lfs: $downloaded objects downloaded into $cache on $(hostname)"
+
+      - uses: ./.github/actions/setup-dotnet
+
+      - name: Build
+        run: dotnet build tests/Darkraise.Acceptance.Tests/Darkraise.Acceptance.Tests.csproj -c Release -m:2
+
+      - name: Serving memory tests
+        timeout-minutes: 52
+        env:
+          DARKRAISE_CONFORMANCE_GATES: commit
+        run: |
+          rc=0
+          dotnet tests/Darkraise.Tests/bin/Release/net10.0/Darkraise.Tests.dll \
+            --no-ansi --filter-trait "Category=ServingMemory" --filter-not-trait "Category=Timing" \
+            --minimum-expected-tests 100 --timeout 2400s --report-trx --report-trx-filename serving-memory.trx \
+            --results-directory "$GITHUB_WORKSPACE/test-results/serving-memory" || rc=1
+          dotnet tests/Darkraise.Acceptance.Tests/bin/Release/net10.0/Darkraise.Acceptance.Tests.dll \
+            --no-ansi --filter-trait "Category=ServingMemory" --filter-not-trait "Category=Timing" \
+            --minimum-expected-tests 1 --timeout 600s --report-trx --report-trx-filename serving-memory-acceptance.trx \
+            --results-directory "$GITHUB_WORKSPACE/test-results/serving-memory" || rc=1
+          exit $rc
+
+      - name: Summary
+        if: always()
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 tools/ci-summary.py --suite serving-memory=test-results/serving-memory
 
       - name: Shut down the build server
         if: always()

@@ -2437,6 +2437,7 @@ public sealed class ServingPipelineAcceptanceTests
         return (process.ExitCode, output.Result);
     }
 
+    [Trait("Category", "ServingMemory")]
     [Fact(
         DisplayName = "A8: every serving corpus case, at the smallest budget that does not refuse it, peaks at most at the budget; the measure calibrates"
     )]

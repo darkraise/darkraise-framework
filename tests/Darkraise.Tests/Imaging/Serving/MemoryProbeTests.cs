@@ -22,6 +22,7 @@ namespace Darkraise.Imaging.Tests.Serving;
 // Each probe is a child process of up to about 1.5 GB; run beside the suite's parallel classes, two of them took the
 // capped core run past its 6 GB.
 [Collection(ServingMemoryGroup.Name)]
+[Trait("Category", "ServingMemory")]
 public sealed class MemoryProbeTests
 {
     private const long Mib = 1024 * 1024;

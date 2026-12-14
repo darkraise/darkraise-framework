@@ -7,6 +7,7 @@ using Xunit;
 namespace Darkraise.Imaging.Tests.Serving;
 
 [Collection(ServingMemoryGroup.Name)]
+[Trait("Category", "ServingMemory")]
 public sealed class LiveBytesMeterTests
 {
     private const int Length = 4 * 1024 * 1024;

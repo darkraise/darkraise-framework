@@ -273,6 +273,7 @@ public sealed class ServeRobustnessTests
         Assert.InRange(largest, 0, 1_048_576);
     }
 
+    [Trait("Category", "ServingMemory")]
     [Fact]
     public void Large_jpeg_has_no_huge_allocation()
     {
