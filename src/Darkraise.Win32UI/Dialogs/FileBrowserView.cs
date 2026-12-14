@@ -392,6 +392,9 @@ internal sealed class FileBrowserView : ContainerControl
 
         switch (keyCode)
         {
+            case 0x73 when !ctrl: // F4
+                BeginPathEdit();
+                return true;
             case VirtualKeys.Back when !ctrl && _currentDir is not null:
                 NavigateUp();
                 return true;

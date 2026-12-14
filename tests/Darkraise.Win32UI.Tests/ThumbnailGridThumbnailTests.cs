@@ -18,6 +18,100 @@ public sealed class ThumbnailGridThumbnailTests : IDisposable
 
     private static Task<ThumbnailResult> Pending() => new TaskCompletionSource<ThumbnailResult>().Task;
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Disposal_ReleasesUndrainedResults_AndRacingPublication(bool pause)
+    {
+        using var posting = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        var queued = new System.Collections.Concurrent.ConcurrentQueue<Action>();
+        var late = new TaskCompletionSource<ThumbnailResult>();
+        var loader = new RecordingThumbnailLoader { Result = _ => late.Task };
+        using var grid = GridWith(loader, 1);
+        grid.PostForTest = callback =>
+        {
+            posting.Set();
+            if (pause && !release.Wait(TimeSpan.FromSeconds(5))) throw new TimeoutException();
+            queued.Enqueue(callback);
+        };
+        Settle(grid, _clock);
+        var pixels = Pixels(64, 64);
+        var completion = Task.Run(() => late.SetResult(new ThumbnailResult { Pixels = pixels }));
+        try
+        {
+            Assert.True(posting.Wait(TimeSpan.FromSeconds(5)));
+            if (!pause) await completion.WaitAsync(TimeSpan.FromSeconds(5));
+            grid.Dispose();
+        }
+        finally { release.Set(); }
+        await completion.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Throws<ObjectDisposedException>(() => pixels.Width);
+        while (queued.TryDequeue(out var callback)) callback();
+        Assert.Equal(0, grid.ThumbnailCacheBytes);
+    }
+
+    [Fact]
+    public void Disposal_DetachesTheGridFromAnUndrainedCallback()
+    {
+        var queued = new Queue<Action>();
+        var weak = QueueAndDispose(queued);
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        Assert.False(weak.IsAlive);
+        GC.KeepAlive(queued);
+    }
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private WeakReference QueueAndDispose(Queue<Action> queued)
+    {
+        var late = new TaskCompletionSource<ThumbnailResult>();
+        var loader = new RecordingThumbnailLoader { Result = _ => late.Task };
+        var grid = GridWith(loader, 1);
+        grid.PostForTest = queued.Enqueue;
+        Settle(grid, _clock);
+        late.SetResult(new ThumbnailResult { Pixels = Pixels(64, 64) });
+        grid.Dispose();
+        return new WeakReference(grid);
+    }
+
+    [Fact]
+    public void CacheBudget_RejectsExcessPixels_AndChangingItReloadsCells()
+    {
+        var loader = new RecordingThumbnailLoader { Result = _ => Loaded(64, 64) };
+        using var grid = GridWith(loader, 3);
+        Assert.Equal(256L * 1024 * 1024, grid.ThumbnailCacheBudgetBytes);
+        grid.ThumbnailCacheBudgetBytes = 64 * 64 * 4;
+        Settle(grid, _clock);
+        Assert.Equal(64 * 64 * 4, grid.ThumbnailCacheBytes);
+        Assert.Single(Enumerable.Range(0, 3), i => grid.ThumbnailPixelsForTest(i) is not null);
+        grid.ThumbnailCacheBudgetBytes *= 3;
+        Settle(grid, _clock);
+        Assert.Equal(3 * 64 * 64 * 4, grid.ThumbnailCacheBytes);
+        grid.ItemCount = 0;
+        Assert.Equal(0, grid.ThumbnailCacheBytes);
+        grid.ItemCount = 3;
+        grid.ThumbnailCacheBudgetBytes = 0;
+        Settle(grid, _clock);
+        Assert.Equal(0, grid.ThumbnailCacheBytes);
+        Assert.Throws<ArgumentOutOfRangeException>(() => grid.ThumbnailCacheBudgetBytes = -1);
+    }
+
+    [Fact]
+    public void CacheBudget_AppliesToLateResults_AndDisposesRejectedPixels()
+    {
+        var late = new TaskCompletionSource<ThumbnailResult>();
+        var loader = new RecordingThumbnailLoader { Result = _ => late.Task };
+        using var grid = GridWith(loader, 1);
+        grid.ThumbnailCacheBudgetBytes = 32 * 32 * 4;
+        Settle(grid, _clock);
+        var pixels = Pixels(64, 64);
+        late.SetResult(new ThumbnailResult { Pixels = pixels });
+        Assert.Equal(0, grid.ThumbnailCacheBytes);
+        Assert.Throws<ObjectDisposedException>(() => pixels.Width);
+    }
+
     private static ThumbnailGrid GridWith(RecordingThumbnailLoader loader, int count, int size = 64)
     {
         var grid = MakeGrid(count, size: size);

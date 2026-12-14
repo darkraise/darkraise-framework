@@ -103,6 +103,22 @@ public class ThumbnailGrid : Control, IScrollable, IFrameTickable
     private bool _isBusy;
     private bool _showBorder = true;
     private bool _suppressClick;
+    private long _thumbnailCacheBudgetBytes = 256L * 1024 * 1024;
+
+    public long ThumbnailCacheBudgetBytes
+    {
+        get => _thumbnailCacheBudgetBytes;
+        set
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(value);
+            if (_thumbnailCacheBudgetBytes == value)
+                return;
+            _thumbnailCacheBudgetBytes = value;
+            Reload();
+        }
+    }
+
+    public long ThumbnailCacheBytes => _cells.Values.Sum(cell => cell.Pixels?.LongLength ?? 0);
 
     // Set when what is under a resting pointer may have changed (a wheel ease, a new view or thumbnail size) and
     // consumed by the frame tick once the scroll has settled.
@@ -697,12 +713,15 @@ public class ThumbnailGrid : Control, IScrollable, IFrameTickable
         public int PixelHeight { get; set; }
         public string? Failure { get; set; }
         public CancellationTokenSource? Request { get; set; }
+        public ThumbnailDelivery? Delivery { get; set; }
         public long RealizedTick { get; set; }
         public bool Requested { get; set; }
 
         /// <summary>Cancels the request in flight, whose result is then no longer this cell's.</summary>
         public void Dispose()
         {
+            Delivery?.Dispose();
+            Delivery = null;
             if (Request is not { } request)
                 return;
             Request = null;
@@ -860,16 +879,66 @@ public class ThumbnailGrid : Control, IScrollable, IFrameTickable
             return;
         }
 
-        // The continuation runs wherever the loader finished, so it only posts: the cells belong to the UI thread.
+        var delivery = new ThumbnailDelivery(this, index, request, PostForTest ?? MessageLoop.BeginInvoke);
+        cell.Delivery = delivery;
+        // The holder can release its grid and pixels even when the UI pump never drains the posted callback.
         _ = task.ContinueWith(
-            completed => Post(() => Deliver(index, request, completed)),
+            delivery.Receive,
             CancellationToken.None,
             TaskContinuationOptions.ExecuteSynchronously,
             TaskScheduler.Default
         );
     }
 
-    private void Post(Action action) => (PostForTest ?? MessageLoop.BeginInvoke)(action);
+    private sealed class ThumbnailDelivery(ThumbnailGrid owner, int index, CancellationTokenSource request, Action<Action> post) : IDisposable
+    {
+        private readonly object _gate = new();
+        private ThumbnailGrid? _owner = owner;
+        private PixelBuffer? _pixels;
+        private string? _failure;
+
+        public void Receive(Task<ThumbnailResult> task)
+        {
+            PixelBuffer? pixels = task.IsCompletedSuccessfully ? task.Result?.Pixels : null;
+            string? failure = task.IsCompletedSuccessfully
+                ? pixels is null ? task.Result?.FailureReason ?? NoThumbnail : null
+                : task.Exception?.GetBaseException().Message ?? RequestCancelled;
+            lock (_gate)
+            {
+                if (_owner is null) { pixels?.Dispose(); return; }
+                _pixels = pixels;
+                _failure = failure;
+            }
+            post(Deliver);
+        }
+
+        private void Deliver()
+        {
+            ThumbnailGrid? target;
+            PixelBuffer? pixels;
+            string? failure;
+            lock (_gate)
+            {
+                target = _owner;
+                pixels = _pixels;
+                failure = _failure;
+                _owner = null;
+                _pixels = null;
+            }
+            target?.Complete(index, request, pixels, failure);
+        }
+
+        public void Dispose()
+        {
+            lock (_gate)
+            {
+                _owner = null;
+                _pixels?.Dispose();
+                _pixels = null;
+                _failure = null;
+            }
+        }
+    }
 
     private void Deliver(int index, CancellationTokenSource request, Task<ThumbnailResult> task)
     {
@@ -896,15 +965,24 @@ public class ThumbnailGrid : Control, IScrollable, IFrameTickable
         }
 
         cell.Request = null;
+        cell.Delivery = null;
         request.Dispose();
         if (pixels is not null)
         {
             if (pixels.Format == AssetPreview.Format)
             {
-                // One array per thumbnail, kept: the drawing context caches its upload by the array's reference.
-                cell.PixelWidth = pixels.Width;
-                cell.PixelHeight = pixels.Height;
-                cell.Pixels = CopyRows(pixels);
+                long bytes = (long)pixels.GetRow(0, 0).Length * pixels.Height;
+                if (ThumbnailCacheBytes - (cell.Pixels?.LongLength ?? 0) + bytes <= ThumbnailCacheBudgetBytes)
+                {
+                    // One array per thumbnail, kept: the drawing context caches its upload by the array's reference.
+                    cell.PixelWidth = pixels.Width;
+                    cell.PixelHeight = pixels.Height;
+                    cell.Pixels = CopyRows(pixels);
+                }
+                else
+                {
+                    failure = "Thumbnail cache is full. Increase its memory limit to show more images.";
+                }
             }
             else
             {
