@@ -47,7 +47,10 @@ internal sealed class BaseLayoutHost : ContainerControl
     }
 }
 
-/// <summary>Counts the layout passes of each frame a never-shown window times through <c>TimeFrameForTest</c>.</summary>
+/// <summary>
+/// Counts the layout passes of each frame a never-shown window times through <c>TimeFrameForTest</c>, after the
+/// pending host layout flushes a paint would run.
+/// </summary>
 internal sealed class PassCounter : IDisposable
 {
     private readonly Window _window;
@@ -61,9 +64,20 @@ internal sealed class PassCounter : IDisposable
 
     private void Observe(FrameTimings timings) => _last = timings;
 
+    /// <summary>
+    /// The flushes a painted frame sees: the window's paint-entry flush, then the posted flush for any other recorded
+    /// host, so the passes either would add count in this frame. Under no test scheduler the set is empty.
+    /// </summary>
+    private void Flush()
+    {
+        _window.FlushPendingLayoutBeforePaint();
+        PendingHostLayout.Flush();
+    }
+
     /// <summary>Times one frame and returns its layout passes.</summary>
     public int Take()
     {
+        Flush();
         _last = null;
         _window.TimeFrameForTest(false);
         return _last?.LayoutPasses ?? throw new InvalidOperationException("TimeFrameForTest raised no FrameTimed.");
@@ -71,6 +85,7 @@ internal sealed class PassCounter : IDisposable
 
     public FrameTimings TakeTimings()
     {
+        Flush();
         _last = null;
         _window.TimeFrameForTest(false);
         return _last ?? throw new InvalidOperationException("TimeFrameForTest raised no FrameTimed.");
