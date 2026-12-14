@@ -22,6 +22,8 @@
 
 **Worktree setup:** none
 
+**Plan review:** 2026-12-14 — dforge:judge-opus — executability 12 / coherence 15 / coverage 14 / assumptions 13 (round 1)
+
 ## Global Constraints
 
 - **UI/UX depth:** feature. Read `docs/dforge/ui-ux/profile.md`. Implementation requires a passing `ui-proof check`. After editing a UI file run `bash "$DF/scripts/ui-lint" <edited UI paths>`, where `DF` is the dforge plugin root.
@@ -44,7 +46,7 @@
   - `static void Flush()`: the posted flush (every recorded host, at most two rounds).
   - `static void FlushFor(ContainerControl host)`: the paint-entry flush; when `host` is in the set, removes it and lays it out through `Control.LayoutHost`; otherwise does nothing.
   - `static TestScope InstallTestScheduler()`, and `sealed class TestScope : IDisposable` with `int PendingCount`, `bool IsPending(ContainerControl host)`, `int ScheduledFlushes` (empty to non-empty transitions since install) and `void Flush()`. `Dispose` empties the thread's set, removes the scheduler and zeroes the counters.
-  - `readonly record struct Counters(int Recorded, int DroppedNoHost, int DroppedNoScheduler, int DroppedResolving, int DroppedSecondRound, int Flushed)`, `static Counters CountersForTest` (the calling thread's) and `static void ResetCountersForTest()`. `Recorded` counts every `Request` that reached the set, a repeat for an already recorded host included; `Flushed` counts hosts laid out by `Flush` or `FlushFor`.
+  - `readonly record struct Counters(int Recorded, int DroppedNoHost, int DroppedNoScheduler, int DroppedResolving, int DroppedSecondRound, int Flushed, int Posted, int ClearChecks)`, `static Counters CountersForTest` (the calling thread's) and `static void ResetCountersForTest()`. `Recorded` counts every `Request` that reached the set, a repeat for an already recorded host included; `Flushed` counts hosts laid out by `Flush` or `FlushFor`; `Posted` counts `MessageLoop.BeginInvoke` calls `Request` made (incremented on the line that calls it; under a test scope it stays 0); `ClearChecks` counts `Clear` calls that passed the `IsVisualNode` early return (incremented after that return, before the set is read).
 - **K2 — Authored-size operation.** On `Control`: `internal bool SetAuthoredWidth(int value)` and `internal bool SetAuthoredHeight(int value)`. Each is the body of today's setter (explicit flag, authored value, arranged value, `UpdateBounds`) and returns true when the authored value or the explicit flag changed. Neither requests layout.
 - **K3 — Paint-entry flush.** `internal void FlushPendingLayoutBeforePaint()` on `Window`: calls `PendingHostLayout.FlushFor(this)`. `HandleRetainedPaint` calls it first; tests call it where a real paint would run.
 - **K4 — Pass-count harness.** `tests/Darkraise.Win32UI.Tests/SizeLayout/SizeLayoutPassCountTests.cs` holds the base counts as literals, measured in Task 1 at a tree whose `src` equals `102fb5a53`'s. `tests/Darkraise.Win32UI.Tests/SizeLayout/SizeLayoutTestHosts.cs` holds `CountingHost` (a non-visual `Panel` whose `PerformLayout` override arranges its `Layout` against `ClientBounds`, counts calls in `LayoutCount`, and does not call base; `OwnerWindow` is set to a never-shown `Window`), `BaseLayoutHost` (a non-visual `Panel` that keeps the base `PerformLayout`, with `OwnerWindow` set the same way) and `PassCounter` (subscribes `Window.FrameTimed`; `int Take()` calls `TimeFrameForTest(false)` and returns that frame's `FrameTimings.LayoutPasses`).
@@ -75,6 +77,7 @@
 - `MenuPopup` is a `Control`, not a `ContainerControl`, so it is never a recorded host; content it hosts records its owner window (`src/Darkraise.Win32UI/Controls/MenuPopup.cs:14`). Its paint entry flushes its owner window's entry.
 - `docs/dforge/gates.md` has no `Tier: task` gate, and CLAUDE.md fixes the integration check and the CI line of a framework plan (gate 15, `ci.yml`). macOS runs no Win32UI code, so no platform this plan touches is uncovered (spec, `## Decisions`, CI).
 - The Win32UI and editor suites run only on this Windows host; the push run covers the core suite, the tool tests and the fixed scenes.
+- Plan review round 1 (cap 1 at depth standard) scored executability 12 and assumptions 13, borderline. Decision: execute. All eight Important findings were fixed in the plan text before recording (the probe revert, the scene host's `Advance`, the harness flush, the `Posted` and `ClearChecks` counters, Task 6's Add/Remove check, A19's stop rule, and Task 5's per-site resolutions read from the code on 2026-12-14). The riskiest assumption stays guarded by Task 1's stop rule.
 
 ## Task index
 
@@ -108,9 +111,9 @@
 
 Each test pins a count measured at this base tree; the measured values are written as literals in the test and in the ledger. None fails today, and none is run before Step 3. Step 4's probe shows they can fail: under the trial wiring the Sidebar tick test must fail.
 
-- `SizeLayoutPassCountTests.cs::Scene_steps_run_the_base_pass_counts` (integration, theory over the five ids of `SceneCatalog.Ids`): given the scene driven for its first twenty steps by a private headless `ISceneHost` (its `Mount` adds the root to a never-shown `Window` and calls `ArrangeForHostTest(960, 640)`; its `Advance` does what `FakeHost.Advance` of `frame-counters-fixed-scenes.acceptance.cs` does; its `Paint` returns the `FrameTimings` of `TimeFrameForTest(false)`), in the order `SceneRunner` drives one step (`BeginStep`, the step action or `Advance`, `Paint`), asserts the twenty `LayoutPasses` values equal the scene's literal `int[20]`; fails when a step gains or loses a layout pass.
+- `SizeLayoutPassCountTests.cs::Scene_steps_run_the_base_pass_counts` (integration, theory over the five ids of `SceneCatalog.Ids`): given the scene driven for its first twenty steps by a private headless `ISceneHost` (its `Mount` adds the root to a never-shown `Window`, gives it a frame scheduler with `window.SetFrameSchedulerForTest(new FrameScheduler(window))` and calls `ArrangeForHostTest(960, 640)`; its `Advance` calls `AnimationClock.Advance(window, duration)`, as `WindowSceneHost.Advance` does, so the animation scene's steps tick its frame tickables (the empty `FakeHost.Advance` of `frame-counters-fixed-scenes.acceptance.cs` would tick nothing); the class runs in `[Collection(AnimationClockCollectionDefinition.Name)]` and pins nothing; its `Paint` returns the `FrameTimings` of `TimeFrameForTest(false)`), in the order `SceneRunner` drives one step (`BeginStep`, the step action or `Advance`, `Paint`), asserts the twenty `LayoutPasses` values equal the scene's literal `int[20]`; fails when a step gains or loses a layout pass.
 - `SizeLayoutPassCountTests.cs::Sidebar_tick_under_a_panel_runs_the_base_pass_count` (integration): given a never-shown `Window` holding a `Panel` (a visual node after `ArrangeForHostTest(960, 640)`) that holds a `Sidebar` and a sibling, a collapse started, and `((IFrameTickable)sidebar).OnFrameTick(16f)` called five times with `PassCounter.Take()` after each, asserts the five counts equal the literal array; fails when a tick gains a pass.
-- `SizeLayoutPassCountTests.cs::Textarea_drag_move_runs_the_base_pass_count` (integration): given a `Textarea` in a `StackPanel` in a never-shown arranged `Window` and `Height` raised by 10 followed by the `RequestHostLayout()` call the drag makes (driven through the drag's existing test seam in `TextareaTests.cs:160-164`), asserts `PassCounter.Take()` equals the literal; fails when the move gains a pass.
+- `SizeLayoutPassCountTests.cs::Textarea_drag_move_runs_the_base_pass_count` (integration): given a `Textarea` in a `StackPanel` in a never-shown arranged `Window` and one resize-drag move with a displacement, driven through the drag's own seam as `TextareaTests.cs:150-164` drives it (`LineHeightOverrideForTest = 20f`, `Resize = TextareaResize.Vertical`, `CursorScreenYForTests = 500`, `OnMouseDown(MouseButton.Left, ta.Width - 4, ta.Height - 4)`, then `CursorScreenYForTests = 510` and `OnMouseMove(ta.Width - 4, ta.Height - 4)`; the drag itself assigns `Height` and calls `RequestHostLayout()`, the test assigns nothing), asserts `PassCounter.Take()` equals the literal; fails when the move gains a pass.
 - `SizeLayoutPassCountTests.cs::SplitButton_size_runs_the_base_pass_count` (integration): given a `SplitButton` in an arranged never-shown `Window` and `Size` changed once, asserts `PassCounter.Take()` equals the literal.
 - `SizeLayoutPassCountTests.cs::Theme_change_runs_at_most_two_passes` (integration, `[Collection("ThemeManager")]`): given an arranged never-shown `Window` holding a `FindReplaceBar` and a `TagsInput` and one Dark to Light switch, asserts `PassCounter.Take()` equals the literal and is at most 2.
 - `SizeLayoutPassCountTests.cs::Control_and_ContainerControl_keep_their_instance_field_counts` (unit): asserts `typeof(Control)` and `typeof(ContainerControl)` each declare (instance, public and non-public, `DeclaredOnly`) the literal number of fields measured now; fails when either gains a field.
@@ -130,13 +133,13 @@ Expected: a first run in which each test prints its measured values through `ITe
 
 - [ ] **Step 4: The trial probe (not committed)**
 
-In the working tree only, add a naive version of the mechanism to `Control.cs`: a `[ThreadStatic] static List<ContainerControl>` of pending hosts; in the `Width` and `Height` setters, when the authored value or the explicit flag changed and `IsResolvingResponsive` is false, find the host by the walk of `RequestHostLayout()` and add it to the list when it is absent, when it is not the control itself and when it is a `Window`, has a handle or has an `OwnerWindow`; an `internal static void TrialFlush()` that copies the list, clears it and calls `LayoutHost` on each; and a removal of the host from the list at the end of `LayoutHost`, of the batch-end loop of `BatchHostLayouts`, of `ContainerControl.Add` and `Remove`, of the base `ContainerControl.PerformLayout` for a non-visual container, and of `Window.ArrangeClientArea`. In the harness, call `TrialFlush()` before each `TimeFrameForTest`.
+In the working tree only, add a naive version of the mechanism to `Control.cs`: a `[ThreadStatic] static List<ContainerControl>` of pending hosts; in the `Width` and `Height` setters, when the authored value or the explicit flag changed and `IsResolvingResponsive` is false, find the host by the walk of `RequestHostLayout()` and add it to the list when it is absent, when it is not the control itself and when it is a `Window`, has a handle or has an `OwnerWindow`; an `internal static void TrialFlush()` that copies the list, clears it and calls `LayoutHost` on each; and a removal of the host from the list at the end of `LayoutHost`, of the batch-end loop of `BatchHostLayouts`, of `ContainerControl.Add` and `Remove`, of the base `ContainerControl.PerformLayout` for a non-visual container, and of `Window.ArrangeClientArea`. In the harness (`SizeLayoutTestHosts.cs`, `PassCounter.Take` and the scene host's `Paint`), call `TrialFlush()` before each `TimeFrameForTest`; this edit is part of the probe and is reverted with it.
 
 Run the harness, then the tests the spec's Appendix A lists as pinning today's behaviour (`ContainerControlTests`, `TagsInputTests`, `TextareaTests`, `DockPaneTests`, `OverflowTests`, `ResponsiveSuppressionTests`, `MarqueeTests`, `TransitionThemeRelayoutCycleTests`, `LayoutTimingTests`, `FixedScenesAcceptanceTests`), then `LabelRelayoutTests`. Also, in a scratch test that is not committed: a wrapped `Label` and a sibling in a vertical `StackPanel` under an arranged never-shown `Window`; assign the label a narrower `Width`, call `TrialFlush()`, and check the label has the wrapped height of the new width and the sibling's `Y` moved by the difference.
 
-Expected rises, all predicted by K6: the Sidebar tick test (one more pass per tick), and any scene or test that passes through `GraphPanel.PerformLayout`, `HostedControlSlot.Arrange`, `DataGrid.RenderHeaderControl`, `HeaderControlHit`, `ArrangeFindBar`, `PlaceLabelEditor` or the NodeGraph overlay sync methods. Record every test whose count changed and the site that caused it.
+Expected rises, all predicted by K6: the Sidebar tick test (one more pass per tick), and any test that passes through `GraphPanel.PerformLayout`, `HostedControlSlot.Arrange`, `DataGrid.RenderHeaderControl`, `HeaderControlHit`, `ArrangeFindBar`, `PlaceLabelEditor` or the NodeGraph overlay sync methods. Record every test whose count changed and the site that caused it.
 
-**Stop rule:** a count that rises at a site K6 and Appendix A do not name, the scratch geometry check failing, or a scene step count rising, stops the plan: revert the probe, write the finding to the ledger and ask the owner. Otherwise revert the probe with `git checkout -- src/Darkraise.Win32UI/Controls` and confirm `git diff --stat -- src` prints nothing.
+**Stop rule:** a count that rises at a site K6 and Appendix A do not name, the scratch geometry check failing, or a scene step count rising, stops the plan: revert the probe, write the finding to the ledger and ask the owner. Otherwise revert the probe: `git checkout -- src/Darkraise.Win32UI/Controls`, remove the `TrialFlush()` calls from `SizeLayoutTestHosts.cs` (and delete the scratch test), then confirm `git diff --stat -- src` prints nothing and `grep -rn TrialFlush tests src` prints nothing. (The harness files are new and untracked, so `git checkout` cannot restore them.)
 
 - [ ] **Step 5: Run the harness again and commit**
 
@@ -172,7 +175,7 @@ All tests are synchronous, install the scheduler with `using var scope = Pending
 - `::Request_with_no_host_or_an_unattached_parent_is_dropped` (unit, neg): given a control with no parent and no owner window, and a child of a `Panel` that has no handle and no `OwnerWindow`, asserts `PendingCount == 0` and `CountersForTest.DroppedNoHost == 2`.
 - `::A_window_does_not_record_itself` (unit, neg): given a never-shown `Window` after `ArrangeForHostTest(960, 640)` and `Request(window)`, asserts `PendingCount == 0` and `DroppedNoHost == 1`; given a non-visual `CountingHost` child of that window and `Request(child)`, asserts `IsPending(window)` and not `IsPending(child)`.
 - `::Request_while_resolving_responsive_is_dropped` (unit, neg): given `Request` made inside the responsive scope the suppression tests use (`Responsive/ResponsiveSuppressionTests.cs:56-71`), asserts `PendingCount == 0` and `DroppedResolving == 1`.
-- `::Without_a_scheduler_nothing_is_recorded` (unit, neg; no scope installed, after `ResetCountersForTest()`): given 1,000 `Request` calls on an attached child, asserts `CountersForTest.DroppedNoScheduler == 1000` and `Recorded == 0`, that a scope installed afterwards reports `PendingCount == 0`, and that the host's `LayoutCount` is unchanged.
+- `::Without_a_scheduler_nothing_is_recorded` (unit, neg; no scope installed, after `ResetCountersForTest()`): given 1,000 `Request` calls on an attached child, asserts `CountersForTest.DroppedNoScheduler == 1000`, `Recorded == 0` and `Posted == 0` (A18: no `BeginInvoke`), that a scope installed afterwards reports `PendingCount == 0`, and that the host's `LayoutCount` is unchanged.
 - `::A_throwing_pass_leaves_the_set_empty` (unit): given hosts A, B and C requested in that order where B's `PerformLayout` throws `InvalidOperationException`, asserts `scope.Flush()` throws it, A was laid out, C was not, `PendingCount == 0`, and a later `Request` raises `ScheduledFlushes` again.
 - `::A_disposed_host_is_skipped` (unit): given a recorded host disposed before the flush, asserts its `LayoutCount` is unchanged after `Flush()` and `Flushed == 0`.
 - `::Hosts_recorded_during_a_flush_get_one_further_round` (unit): given host A whose pass requests host B, and B whose pass requests A again, asserts one `Flush()` lays A out once and B once, `DroppedSecondRound == 1` and `PendingCount == 0`.
@@ -187,7 +190,7 @@ Expected: the build fails with CS0103 for `PendingHostLayout`.
 - [ ] **Step 3: Implement**
 
 1. Create `PendingHostLayout` as K1 states. State is `[ThreadStatic]`: the pending list, a second list reused as the flush buffer (swap the two at the start of a round; never `ToArray`), the test scope, the counters and a "flush scheduled" flag.
-2. `Request(Control source)`: when `Control.IsResolvingResponsive`, count `DroppedResolving` and return. Find the host by the walk of `Control.RequestHostLayout()`: the nearest ancestor that is not a visual node when it is a `ContainerControl`, else `source.OwnerWindow`. Drop with `DroppedNoHost` when there is none, when the walk stops at a non-container, when the host is `source` itself, or when the host is not attached (attached: it is a `Window`, or `Handle != IntPtr.Zero`, or `OwnerWindow` is not null). Then the scheduler rule: record when a test scope is installed on this thread, or when `MessageLoop.CheckAccess() && (MessageLoop.IsRunning || MessageLoop.IsPumpPending)`; otherwise count `DroppedNoScheduler`, record nothing and do not call `BeginInvoke`. Recording counts `Recorded`, adds the host when the list does not hold it, and on the empty to non-empty transition schedules one flush: under a test scope it only raises `ScheduledFlushes`; otherwise it calls `MessageLoop.BeginInvoke` with one cached static `Action` for `Flush`.
+2. `Request(Control source)`: when `Control.IsResolvingResponsive`, count `DroppedResolving` and return. Find the host by the walk of `Control.RequestHostLayout()`: the nearest ancestor that is not a visual node when it is a `ContainerControl`, else `source.OwnerWindow`. Drop with `DroppedNoHost` when there is none, when the walk stops at a non-container, when the host is `source` itself, or when the host is not attached (attached: it is a `Window`, or `Handle != IntPtr.Zero`, or `OwnerWindow` is not null). Then the scheduler rule: record when a test scope is installed on this thread, or when `MessageLoop.CheckAccess() && (MessageLoop.IsRunning || MessageLoop.IsPumpPending)`; otherwise count `DroppedNoScheduler`, record nothing and do not call `BeginInvoke`. Recording counts `Recorded`, adds the host when the list does not hold it, and on the empty to non-empty transition schedules one flush: under a test scope it only raises `ScheduledFlushes`; otherwise it calls `MessageLoop.BeginInvoke` with one cached static `Action` for `Flush` and counts `Posted` on that line.
 3. `Flush()`: clear the scheduled flag; swap the lists so the set is empty before the first pass; inside try/finally that clears the buffer and leaves the set empty when a pass throws, lay out each host that is not disposed through `Control.LayoutHost`, counting `Flushed`; the exception propagates. When hosts were recorded during the round, run one further round the same way; hosts recorded during that second round are removed, counted in `DroppedSecondRound`, and named by type in one `Debug.WriteLine`.
 4. `Clear` and `FlushFor` as K1 states. `Clear` is called by nothing yet (Task 3).
 5. `TestScope` as K1 states. It is the only way a test reaches the set.
@@ -223,7 +226,7 @@ git commit -m "feat(win32ui): add the pending host layout request"
 **Depends on:** Task 2
 **Evaluation:** files 1 - spec 2 - coupling 2 - risk 2 = 7
 
-- [ ] **Step 1: Extend the test `PendingHostLayoutTests.cs::Flush_lays_each_host_out_once_in_request_order`**
+- [ ] **Step 1: Write the failing test**
 
 Added tests in the same file, each under an installed scope; they fail today because nothing calls `Clear` and `FlushPendingLayoutBeforePaint` does not exist.
 
@@ -233,7 +236,7 @@ Added tests in the same file, each under an installed scope; they fail today bec
 - `::Add_and_Remove_on_a_recorded_host_absorb_it` (unit): given a recorded non-visual host on the base `PerformLayout` and a child added, asserts `PendingCount == 0`; the same for `Remove`.
 - `::The_batch_end_pass_clears_a_request_made_inside_the_batch` (unit): given `Control.BatchHostLayouts` whose body calls `PendingHostLayout.Request(child)` and `LayoutHost(host)`, asserts the host's `LayoutCount` rose by exactly 1 and `PendingCount == 0` after the batch.
 - `::A_request_made_during_a_pass_of_its_host_starts_no_further_pass` (unit, neg): given a `CountingHost` laid out through `Control.LayoutHost` whose pass calls `Request` for one of its children, asserts `PendingCount == 0` afterwards and `LayoutCount` rose by 1.
-- `::A_visual_node_pass_reads_no_pending_state` (unit, neg): given a recorded `Window` and a nested visual-node `Panel`'s `PerformLayout()` called directly, asserts `IsPending(window)` is still true.
+- `::A_visual_node_pass_reads_no_pending_state` (unit, neg): given a recorded `Window` arranged with `ArrangeForHostTest(960, 640)`, a nested visual-node `Panel` holding three visual-node children, and `ResetCountersForTest()`, then the `Panel`'s `PerformLayout()` called directly, asserts `CountersForTest.ClearChecks == 0` and `IsPending(window)` still true; as a positive control, a non-visual `BaseLayoutHost`'s `PerformLayout()` then raises `ClearChecks` to 1. Fails if the base `PerformLayout` calls `Clear` past the visual-node guard.
 - `::The_paint_entry_lays_the_window_out_in_its_own_frame` (integration, A21): given an arranged never-shown `Window` with `FrameTimed` subscribed, a child `Label` whose text was lengthened and `Request(label)` made, asserts before the seam `IsPending(window)`; after `window.FlushPendingLayoutBeforePaint()` and `PassCounter.Take()`, the frame's `LayoutPasses` is 1, `IsPending(window)` is false, and `scope.Flush()` then runs no pass (`Take()` reports 0).
 
 - [ ] **Step 2: Run test to verify it fails**
@@ -269,12 +272,12 @@ git commit -m "feat(win32ui): clear a pending layout request when its host is la
 - Create: `tests/Darkraise.Win32UI.Tests/SizeLayout/AuthoredSizeTests.cs`
 
 **Interfaces:**
-- Consumes: nothing.
+- Consumes: K1 (`InstallTestScheduler`, `CountersForTest`, in its test only).
 - Produces: K2.
 
 **Items:** 3
 **UI/UX:** UX-3
-**Depends on:** Task 1
+**Depends on:** Task 2
 **Evaluation:** files 1 - spec 2 - coupling 2 - risk 2 = 7
 
 - [ ] **Step 1: Write the failing test**
@@ -342,7 +345,11 @@ Expected: FAIL on the first and third tests with `HasExplicitWidth` true; the se
 
 - [ ] **Step 3: Implement**
 
-1. **Drop** in `HostedControlSlot.Arrange`, `InlineEditorHost.FocusTextEditor`, `DataGrid.FocusCompositeEditor` and `CodeDisplay.ArrangeFindBar`: delete the `Width` and `Height` assignments that precede `ArrangeOverride(new Rectangle(0, 0, w, h))`; the arrange writes the same size. Where a base `ArrangeOverride` of the target type does not write the arranged size before something in the same method reads it, call `SetVisualBoundsSilently(target.X, target.Y, w, h)` in the assignments' place.
+1. **Drop** at the four sites by deleting the two assignments; no `SetVisualBoundsSilently` is needed at any of them, because each assignment pair is followed directly by `ArrangeOverride(new Rectangle(0, 0, w, h))` with the same size, nothing reads the size in between, and the base `Control.ArrangeOverride` (which `TextBox.ArrangeOverride` calls first) writes `_width` and `_height` before anything else. What the deleted setter did besides (its `UpdateBounds` repaint) is covered at each site:
+   - `HostedControlSlot.Arrange`: it runs inside `Render` or the hit-test of the owner's paint; no repaint is needed.
+   - `InlineEditorHost.FocusTextEditor`: `Open`, its only caller, calls `_owner.Invalidate()` after it.
+   - `DataGrid.FocusCompositeEditor`: it runs right after `EditorHost.Open(editor, rect)`, which invalidates the grid.
+   - `CodeDisplay.ArrangeFindBar`: it is reached through `UpdateLayout`, from `CodeDisplay.Rendering.cs` (inside a paint) and from `EnsureInputLayout` and `EnsureCaretVisible` in `CodeDisplay.Input.cs`, which only pre-compute metrics before the next paint; that paint runs `UpdateLayout`, and so `ArrangeFindBar`, again. The bar's measured size changes only when its own content changes, which invalidates through the bar's own setters. No `Invalidate()` is added (read 2026-12-14).
 2. **Preserve** in `DataGrid.RenderHeaderControl` and `HeaderControlHit`: replace `control.Width = useW; control.Height = useH;` with `control.SetAuthoredWidth(useW); control.SetAuthoredHeight(useH);`.
 3. Keep `HostedControlSlot.CaptureIntent`, `Forget`, `Intent` and `Fit`, and `InlineEditorHost.Open`'s `_slot.CaptureIntent(editor)`. Update the two comments that say consumers overwrite `Width` and `Height` every render (`HostedControlSlot.cs`, above `_intent`; `InlineEditorHost.Open`'s summary) to say the slot arranges without marking the control explicit.
 4. For each Drop target that is a container (the composite number editor, the find bar), check `ContainerControl.RequestHostLayoutIfNeeded`: it returned early while both explicit flags were set. Run the K4 harness and `DataGrid`, `InlineEditorHostTests` and `CodeDisplay` find-bar tests; a pass count that rises on `Add` or `Remove` inside those targets is fixed by using K2 at that site in place of Drop, and the choice is written to the ledger.
@@ -373,10 +380,12 @@ git commit -m "refactor(win32ui): place hosted controls and editors without the 
 
 **Items:** 3
 **UI/UX:** UX-3
-**Depends on:** Task 4
+**Depends on:** Task 5
 **Evaluation:** files 1 - spec 2 - coupling 1 - risk 1 = 5
 
-- [ ] **Step 1: Extend the test `SizeLayoutPlacementTests.cs::A_hosted_control_with_no_explicit_size_stays_unsized_after_paint`**
+- [ ] **Step 1: Write the failing test**
+
+Added tests in `SizeLayoutPlacementTests.cs`, which Task 5 creates.
 
 - `::NodeGraph_chrome_is_placed_without_being_marked_explicit` (integration): given a `NodeGraph` under a never-shown `Window` arranged at 960x640 with a minimap, zoom controls, one selected node with a toolbar, one selected edge with a toolbar and a node label editor open, asserts the minimap, the overlay layer, each zoom toolbar button, both toolbars and the label editor report `HasExplicitWidth` and `HasExplicitHeight` false, and their bounds equal the literals measured at the base before the edit (minimap size, overlay size 960x640 less the graph's insets, toolbar measured sizes, label editor rectangle); fails today because every one of these sites uses the public setter.
 - `::The_label_editor_follows_zoom_and_pan` (integration): given the open node label editor and the viewport zoomed from 1.0 to 2.0 and panned by (50, 30), asserts the editor's bounds equal the literals measured at the base for each state; passes today and fails if Drop loses the size.
@@ -391,7 +400,8 @@ Expected: FAIL on `NodeGraph_chrome_is_placed_without_being_marked_explicit` wit
 1. `ToolbarGrid.PerformLayout`: delete `Children[index].Width = Tokens.Cell; Children[index].Height = Tokens.Cell;`; the `ArrangeOverride` that follows carries the same size.
 2. `SyncPanelBounds` (minimap), `SyncOverlayBounds`, `SyncNodeToolbars` and `SyncEdgeToolbars`: replace each `Width`/`Height` pair with `SetVisualBoundsSilently(target.X, target.Y, w, h)` (for the overlay, `SetVisualBoundsSilently(0, 0, Width, Height)` in place of the four assignments). Confirm each call path ends in an `Invalidate()` (`AddPanel` and `RepositionPanelHosting` do); add `Invalidate()` after the sync where a path has none.
 3. `PlaceLabelEditor`: in its three branches, compute the rectangle and replace the `X`, `Y`, `Width`, `Height` assignments with one `SetVisualBoundsSilently(x, y, w, h)` followed by the existing arrange of the editor; keep the `Invalidate()` the method already makes.
-4. Must not change: `GraphMinimap.MeasureOverride` (it returns the arranged size), `GraphPanel` (Task 4), hit-testing through `OverlayChildAt`.
+4. For each Drop target of this task that is a container (the node and edge toolbars, the `ToolbarGrid` buttons when any is a `ContainerControl`, the label editor when it is one, the minimap panel and the overlay layer), check `ContainerControl.RequestHostLayoutIfNeeded`: it returned early while both explicit flags were set, and these targets are no longer marked explicit. Run the K4 harness and the `NodeGraph` tests with an `Add` or `Remove` inside each container target (open a toolbar, add a minimap child); a pass count that rises is fixed by using K2 at that site in place of Drop, and the choice is written to the ledger.
+5. Must not change: `GraphMinimap.MeasureOverride` (it returns the arranged size), `GraphPanel` (Task 4), hit-testing through `OverlayChildAt`.
 
 - [ ] **Step 4: Run test to verify it passes**
 
@@ -432,12 +442,12 @@ Every test installs the scheduler. Each negative test first makes one changed `W
 - `::Assignments_that_must_not_lay_out` (unit, neg, A4): asserts no pass and the named counter for each of: the current authored value re-asserted (no counter moves); a detached control (`DroppedNoHost`); a child of an unattached parent (`DroppedNoHost`); an assignment inside the responsive scope (`DroppedResolving`); an assignment to a child made from inside its host's pass through `Control.LayoutHost` (`PendingCount == 0` after the pass, `LayoutCount` rose by 1).
 - `::Width_zero_clears_the_explicit_size` (unit, A5): given a child authored at `Width = 200` in a stretching vertical `StackPanel` 400 wide, and `Width = 0`, asserts `HasExplicitWidth` false at once and, after the flush, `Width == 400`.
 - `::A_window_sizing_itself_records_nothing` (unit, neg, A6): given a never-shown arranged `Window` assigned `Width = 800` and `Height = 500`, asserts `Recorded == 0`; given a non-visual `CountingHost` child of the window assigned a `Width`, asserts `IsPending(window)` and not `IsPending(child)`.
-- `::Sites_that_laid_out_nothing_now_cost_one_pass` (integration, A11; theory over `Sidebar.ExpandedWidth` changed while expanded, a Draml `{Bind}` push to `Width` built with `DramlBuilder`, and `RichTooltip` tokens re-applied after a density change): asserts `Recorded >= 1` and exactly one host pass at the flush.
+- `::Sites_that_laid_out_nothing_now_cost_one_pass` (integration, A11; theory over `Sidebar.ExpandedWidth` changed while expanded, a Draml `{Bind}` push to `Width` built with `DramlView.Parse("""<View><Stack><Panel Width="{Bind W}" /><Label Text="x" /></Stack></View>""", vm)` on a one-property view model like `DramlTests.StateViewModel` and pushed by `vm.W = 300` after `W = 240`, and `RichTooltip` tokens re-applied after a density change), each with the changed control's nearest non-visual ancestor a `CountingHost`: asserts `CountersForTest.Recorded >= 1`, `host.LayoutCount` unchanged before the flush and risen by exactly 1 after `scope.Flush()`, and `PendingCount == 0`.
 - `::Size_assignments_allocate_nothing` (unit, Release, A16): given one warm-up cycle, asserts 10,000 changed `Width` and `Height` assignments on attached children after the first has recorded the host, then 1,000 cycles of one changed assignment and `scope.Flush()`, leave `GC.GetAllocatedBytesForCurrentThread()` unchanged.
 - `SizeLayoutPlacementTests.cs::Painting_and_hit_testing_hosts_requests_nothing` (integration, neg, A7): given a DataGrid with hosted cell controls and header controls, a TreeView with hosted row controls and a `CodeDisplay` with its find bar open, each under a never-shown `Window` arranged with `ArrangeForHostTest(960, 640)`, painted and hit-tested one hundred times each after the positive control, asserts `Recorded == 0` and `PassCounter.Take() == 0`.
 - `SizeLayoutPlacementTests.cs::Drop_and_Preserve_methods_request_nothing` (integration, neg, A8; theory over the methods Appendix A marks Drop or Preserve, each reached through its public trigger: begin a text edit, begin a number edit, paint a header control, hit-test a header control, open the find bar, lay out the zoom toolbar, resize the graph, hover a node with a toolbar, select an edge with a toolbar, open then pan and zoom a label editor): asserts `Recorded == 0` after the trigger, following the positive control.
 - `AuthoredSizeTests.cs::The_public_setters_still_request_nothing`: renamed `The_public_setters_request_when_the_authored_size_changes` and inverted: a changed `Width` gives `Recorded == 1`, a changed `Height` a second, re-asserting either gives no third, and `SetAuthoredWidth` with a new value gives none.
-- `SizeLayoutPassCountTests.cs`: every test installs the scheduler, and calls `window.FlushPendingLayoutBeforePaint()` before each `PassCounter.Take()` (the headless scene host's `Paint` does the same); the literals are unchanged (A10, A14).
+- `SizeLayoutPassCountTests.cs`: every test installs the scheduler and, before each `PassCounter.Take()` (the headless scene host's `Paint` does the same), calls `window.FlushPendingLayoutBeforePaint()` and then `scope.Flush()`, so the passes the posted flush would add for any other host count in that frame; after each `Take()` it asserts `scope.PendingCount == 0`; the literals are unchanged (A10, A14).
 
 - [ ] **Step 2: Run test to verify it fails**
 
@@ -452,7 +462,7 @@ Expected: FAIL in every `SizeLayoutSetterTests` test, in the two placement tests
 - [ ] **Step 4: Run test to verify it passes**
 
 Run: `bash tools/test.sh --project win32ui -c Release SizeLayout`, `AuthoredSizeTests`, `PendingHostLayoutTests`, then the pinning tests of Task 1 Step 4, then `bash tools/test.sh --project editor -c Release ControlRow` and `ImageEditorWorkspace`.
-Expected: PASS, the K4 literals unchanged. A pinning test that now counts one more pass is read against K6: a site K6 predicts is fixed in the test with the reason named in the ledger (A19); any other is a defect in this task.
+Expected: PASS, the K4 literals unchanged. No existing test outside `tests/Darkraise.Win32UI.Tests/SizeLayout/` is expected to change (A19): the pinning tests of Appendix A drive `SplitButton`, `TagsInput`, `Textarea`, the `Sidebar` tick, `Marquee`, theme changes, responsive suppression and the scenes, whose counts K6 holds unchanged, and Tasks 4 to 6 moved every site the Task 1 probe saw rise. A test outside `SizeLayout/` that fails after the wiring stops the task: write the test, its counts and the site to the ledger, and ask the owner; do not edit the test.
 
 - [ ] **Step 5: Commit**
 
@@ -463,7 +473,6 @@ git add tests/Darkraise.Win32UI.Tests/SizeLayout CLAUDE.md docs/win32ui/extendin
 git commit -m "test(win32ui): prove the size request and document the sizing rule"
 ```
 
-If a pinning test outside `SizeLayout/` was changed in Step 4, add it to the second commit by path.
 
 ### Task 8: Suites and performance against the base
 
@@ -483,7 +492,7 @@ If a pinning test outside `SizeLayout/` was changed in Step 4, add it to the sec
 - [ ] **Step 2: Run the suites at the head (A19)**
 
 Run, each in the background with a 40 minute timeout: `bash tools/test.sh --project win32ui -c Release > artifacts/size-layout/head/win32ui.log 2>&1`, the same for `--project editor`, and `bash tools/test.sh --project core -c Release Win32UINativeReferenceTests`.
-Expected: every test that passes in the base logs passes at the head; the failing names at the head are a subset of the base's. A new failure is fixed in the task that caused it (a new commit), never skipped. If `Win32UINativeReferenceTests` reports a difference, copy the measured file it names over the baseline, in a commit that names the reason.
+Expected: every test that passes in the base logs passes at the head; the failing names at the head are a subset of the base's. A new failure is fixed in the task that caused it (a new commit), never skipped; a fix that would edit an existing test goes to the owner first (A19). If `Win32UINativeReferenceTests` reports a difference, copy the measured file it names over the baseline, in a commit that names the reason.
 
 - [ ] **Step 3: Measure cards-50 and grid-sort-100k, base and head interleaved (A15)**
 
