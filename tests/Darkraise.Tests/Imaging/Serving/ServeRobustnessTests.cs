@@ -47,6 +47,8 @@ public sealed class ServeRobustnessTests
     [InlineData(ServeStep.Encode, "avif")]
     public void Cancel_within_one_row(ServeStep step, string format)
     {
+        // The photo is encoded on first use: under the encoder's row hook its rows would count as the serve's.
+        byte[] photo = Photo.Value;
         using var cts = new CancellationTokenSource();
         var buffers = new List<PixelBuffer>();
         int seen = 0;
@@ -72,7 +74,7 @@ public sealed class ServeRobustnessTests
         // announced stops the encoder after superblock 3, before superblock 5 begins.
         int encodeAt = format == "avif" ? 5 : 30;
         using IDisposable encoderHook = step == ServeStep.Encode ? EncoderRows(format, () => Row(1, encodeAt)) : Nothing.Instance;
-        using IByteSource source = ByteSource.FromMemory(Photo.Value);
+        using IByteSource source = ByteSource.FromMemory(photo);
         var destinations = new[] { new MemoryStream(), new MemoryStream() };
         var request = new ServeRequest { Outputs = [Output(format, 1024, destinations[0]), Output("qoi", 128, destinations[1])] };
 
