@@ -208,13 +208,16 @@ public static class TestRunner
         {
             // A thread's flow is never suppressed when it starts, so the capture is never null.
             ExecutionContext baseline = ExecutionContext.Capture()!;
+            // A timer receives the individual case as state. Never reuse a case or a cancellation token.
+            TimerCallback timeout = state => Guarded(() => OnLimit((CaseRun)state!));
+            ContextCallback invoke = state => Invoke((CaseRun)state!, timeout);
             try
             {
                 while (scheduler.TryTake(out int index))
                 {
                     try
                     {
-                        Execute(index, baseline);
+                        Execute(index, baseline, invoke);
                     }
                     finally
                     {
@@ -233,7 +236,7 @@ public static class TestRunner
             }
         }
 
-        private void Execute(int index, ExecutionContext baseline)
+        private void Execute(int index, ExecutionContext baseline, ContextCallback invoke)
         {
             TestCase testCase = cases[index];
             CaseRun run;
@@ -254,17 +257,15 @@ public static class TestRunner
             }
             // Each case runs on a fresh copy of the worker's starting context, so a culture or an ambient value a
             // body sets never reaches the next case.
-            ExecutionContext.Run(baseline.CreateCopy(), _ => Invoke(run), null);
+            ExecutionContext.Run(baseline.CreateCopy(), invoke, run);
         }
 
-        private void Invoke(CaseRun run)
+        private void Invoke(CaseRun run, TimerCallback timeout)
         {
             TestContext context = new(run.Output, run.Cancellation.Token);
             TestContext.Enter(context);
             ITimer? limitTimer =
-                run.Limit > TimeSpan.Zero
-                    ? timeProvider.CreateTimer(_ => Guarded(() => OnLimit(run)), null, run.Limit, Timeout.InfiniteTimeSpan)
-                    : null;
+                run.Limit > TimeSpan.Zero ? timeProvider.CreateTimer(timeout, run, run.Limit, Timeout.InfiniteTimeSpan) : null;
             Exception? thrown = null;
             long before = timeProvider.GetTimestamp();
             try
@@ -513,22 +514,26 @@ public static class TestRunner
 
     private sealed class CaseOutput : ITestOutputHelper
     {
-        private readonly Lock gate = new();
         private StringBuilder? text;
 
         public string Text
         {
             get
             {
-                lock (gate)
-                    return text?.ToString() ?? "";
+                var buffer = Volatile.Read(ref text);
+                if (buffer is null)
+                    return "";
+                lock (buffer)
+                    return buffer.ToString();
             }
         }
 
         public void WriteLine(string message)
         {
-            lock (gate)
-                (text ??= new()).Append(message).Append('\n');
+            // The buffer is private and never replaced. Silent tests allocate no lock or buffer.
+            var buffer = LazyInitializer.EnsureInitialized(ref text, static () => new StringBuilder());
+            lock (buffer)
+                buffer.Append(message).Append('\n');
         }
     }
 }
