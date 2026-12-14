@@ -59,26 +59,34 @@ public class OpfDocument
 
     internal string? FindCoverPath()
     {
-        var coverMetaItem = Metadata.FindCoverMeta();
-        if (coverMetaItem != null)
+        if (EpubVersion == EpubVersion.Epub2)
         {
-            var item = Manifest.Items.FirstOrDefault(e => e.Id == coverMetaItem.Text);
-            if (item != null)
-            {
-                return item.Href;
-            }
+            return FindCoverMetaItem()?.Href ?? Manifest.FindCoverItem()?.Href;
         }
 
-        var coverItem = Manifest.FindCoverItem();
-        return coverItem?.Href;
+        return Manifest.FindCoverItem()?.Href ?? FindCoverMetaItem()?.Href;
     }
 
     internal string? FindAndRemoveCover()
     {
         var path = FindCoverPath();
-        var meta = Metadata.FindAndDeleteCoverMeta();
-        Manifest.DeleteCoverItem(meta?.Text);
+        if (path != null)
+        {
+            var item = Manifest.Items.FirstOrDefault(e => e.Href == path);
+            if (item != null)
+            {
+                Manifest.Items.Remove(item);
+            }
+        }
+
+        Metadata.FindAndDeleteCoverMeta();
         return path;
+    }
+
+    private OpfManifestItem? FindCoverMetaItem()
+    {
+        var coverMetaItem = Metadata.FindCoverMeta();
+        return coverMetaItem == null ? null : Manifest.Items.FirstOrDefault(e => e.Id == coverMetaItem.Text);
     }
 
     internal string? FindNcxPath()
@@ -229,15 +237,6 @@ public class OpfManifest
     internal OpfManifestItem? FindCoverItem()
     {
         return Items.FirstOrDefault(e => e.Properties.Contains(ManifestItemCoverImageProperty));
-    }
-
-    internal void DeleteCoverItem(string? id = null)
-    {
-        var item = id != null ? Items.FirstOrDefault(e => e.Id == id) : FindCoverItem();
-        if (item != null)
-        {
-            Items.Remove(item);
-        }
     }
 }
 

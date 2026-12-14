@@ -368,14 +368,14 @@ internal static partial class DifferentialCases
             "two sets with the same elements added in different orders",
             true,
             () => X.Equal<int>(Set(1, 2, 3), Set(3, 2, 1)),
-            () => D.Equal<int>(Set(1, 2, 3), Set(3, 2, 1))
+            () => D.Equal<int>((IEnumerable<int>)Set(1, 2, 3), Set(3, 2, 1))
         );
         yield return Case(
             o,
             "two sets differing in one element",
             false,
             () => X.Equal<int>(Set(1, 2, 3), Set(1, 2, 4)),
-            () => D.Equal<int>(Set(1, 2, 3), Set(1, 2, 4))
+            () => D.Equal<int>((IEnumerable<int>)Set(1, 2, 3), Set(1, 2, 4))
         );
         yield return Case(
             o,

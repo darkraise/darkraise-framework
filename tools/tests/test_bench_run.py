@@ -297,8 +297,18 @@ class RowTableTests(unittest.TestCase):
                                    "compare": "exact", "options": DATA_OPTIONS[operation],
                                    "bar": 0.5 if operation == "orm.coldstart" else 1.2, "gated": False,
                                    "provider": provider,
-                                   **({} if row["id"].startswith(("data.postgres.driver.", "data.postgres.orm.", "data.mysql.driver."))
+                                   **({} if row["id"].startswith(("data.postgres.driver.", "data.postgres.orm.", "data.mysql.driver.",
+                                                                    "data.mysql.orm.", "data.sqlserver.driver."))
                                       else {"managed": "pending"})})
+        bench = os.path.join(ROOT, "tests", "Darkraise.Benchmarks")
+        with open(os.path.join(bench, "Rows", "SqlServerDriverRows.cs"), encoding="utf-8") as f:
+            rows_source = f.read()
+        with open(os.path.join(bench, "BenchCommand.cs"), encoding="utf-8") as f:
+            command_source = f.read()
+        for name, operation in (("ByKey", "bykey"), ("List", "list"), ("Insert", "insert")):
+            self.assertIn(f'public const string {name}Id = "data.sqlserver.driver.{operation}";', rows_source)
+            self.assertIn(f"new(SqlServerDriverRows.{name}Id, SqlServerDriverRows.{name}Async, TakesOptions: true)",
+                          command_source)
 
     def test_table_rejects_bad_data_rows(self):
         module = load_run_module()
@@ -359,7 +369,8 @@ class SelectionTests(unittest.TestCase):
         proc = self.plan()
         self.assertEqual(
             (proc.returncode, proc.stdout),
-            (0, "corpora: benchmark.gif benchmark.jpeg benchmark.png benchmark.simple benchmark.webp\n"
+            (0, "corpora: benchmark.colour benchmark.gif benchmark.jpeg benchmark.png benchmark.resample "
+                "benchmark.simple benchmark.webp\n"
                 "services: mysql-8.4 postgres-18 sqlserver-2022\n"),
             proc.stderr,
         )
@@ -867,7 +878,8 @@ class ChecksTests(unittest.TestCase):
         proc = fixture.run("--rounds", "2", "--rows", "png.decode")
         self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
         row = fixture.row(fixture.report(), "png.decode")
-        self.assertEqual(row["error"], "managed checksums differ between rounds: 1111111111111111, 2222222222222222")
+        self.assertEqual(row["error"],
+                         "managed checksums differ between rounds 1 and 2: 1111111111111111, 2222222222222222")
         self.assertIsNone(row["ratio"])
 
     def test_not_aot(self):
@@ -910,6 +922,36 @@ class ChecksTests(unittest.TestCase):
                     stdout = proc.stdout.splitlines()
                     self.assertIn("::error::png.decode managed: managed process exited 3", stdout)
                     self.assertIn("::error::line 25", stdout)
+
+
+class CompareModeTests(unittest.TestCase):
+    def run_row(self, compare, managed, native):
+        fixture = Fixture(self)
+        fixture.table["rows"][0]["compare"] = compare
+        fixture.config["managed"] = {"png.decode": {"checksum": managed}}
+        fixture.config["native"] = {"decode": {"checksum": native}}
+        proc = fixture.run("--rounds", "3", "--rows", "png.decode")
+        return proc, fixture.row(fixture.report(), "png.decode")
+
+    def test_self_mode(self):
+        proc, row = self.run_row("self", ["aa", "aa", "aa"], ["bb", "bb", "bb"])
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIsNone(row["error"])
+        self.assertEqual(row["compare"], "self")
+        self.assertIsNotNone(row["ratio"])
+
+        proc, row = self.run_row("self", ["aa", "aa", "cc"], ["bb", "bb", "bb"])
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        self.assertEqual(row["error"], "managed checksums differ between rounds 1 and 3: aa, cc")
+        self.assertIsNone(row["ratio"])
+
+        proc, row = self.run_row("exact", ["aa", "aa", "aa"], ["bb", "bb", "bb"])
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        self.assertEqual(row["error"], "checksum mismatch: managed aa, native bb")
+
+        proc, row = self.run_row("tolerance", ["aa", "aa", "aa"], ["aa", "aa", "aa"])
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        self.assertEqual(row["error"], "compare mode tolerance is not implemented")
 
 
 class GatingTests(unittest.TestCase):

@@ -14,6 +14,9 @@ internal static class CheckRegistry
         PixelChecks.Register(checks);
         EngineChecks.Register(checks);
         SimdChecks.Register(checks);
+        ResamplingChecks.Register(checks);
+        ColorChecks.Register(checks);
+        MetadataChecks.Register(checks);
         SettingsChecks.Register(checks);
         ConfigurationsChecks.Register(checks);
         NetChecks.Register(checks);

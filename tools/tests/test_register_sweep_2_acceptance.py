@@ -1,7 +1,7 @@
 """Acceptance tests for the register sweep 2 spec (A3-A5, A8-A12, A15-A21, A25-A29), written from its statements.
 
 The C# statements (A1, A2, A6, A7, A12 managed half, A13, A14) are in
-tests/Darkraise.Tests/register-sweep-2.acceptance.cs.
+tests/Darkraise.Acceptance.Tests/register-sweep-2.acceptance.cs.
 """
 import contextlib
 import hashlib

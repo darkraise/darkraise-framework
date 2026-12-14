@@ -150,7 +150,7 @@ class Workflows(unittest.TestCase):
         return {part.splitlines()[0].strip(): part for part in parts}
 
     def test_a22_the_pool_job_builds_runs_publishes_runs_and_compares(self):
-        steps = self.steps("portable-tests.yml", "linux")
+        steps = self.steps("portable-tests.yml", "aot-framework")
         self.assertIn("dotnet build tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj", steps["Build the framework tests"])
         jit = steps["Framework tests (JIT)"]
         self.assertIn("darkraise-core-tests.dll", jit)
@@ -184,22 +184,37 @@ class Workflows(unittest.TestCase):
         self.assertIn("dotnet build tests/Darkraise.Core.Tests/Darkraise.Core.Tests.csproj", mac["Build the framework tests"])
 
     def test_a34_a_failed_run_without_a_trx_is_followed_by_a_rebuild_step_and_the_summary_reads_it(self):
-        steps = self.steps("portable-tests.yml", "linux")
-        rebuild = steps["Rebuild reports from journals"]
-        self.assertIn("--report-from", rebuild)
-        self.assertIn("! grep -qs '<UnitTestResult ' \"$report\"", rebuild)
-        self.assertIn("!cancelled()", rebuild)
-        self.assertNotIn("success()", rebuild.splitlines()[1] if len(rebuild.splitlines()) > 1 else "")
-        for journal in ("aot.trx.journal", "core-tests.journal", "core-tests-aot.journal"):
-            self.assertIn(journal, rebuild)
-        order = list(steps)
-        self.assertLess(order.index("Framework tests (linux-x64)"), order.index("Rebuild reports from journals"))
-        self.assertLess(order.index("AOT tests (linux-x64)"), order.index("Rebuild reports from journals"))
-        self.assertLess(order.index("Rebuild reports from journals"), order.index("Summary"))
-        summary = steps["Summary"]
-        self.assertIn("test-results/core-tests", summary)
-        self.assertIn("--suite aot=test-results/aot", summary)
-        self.assertIn("always()", summary)
+        for job, run, rebuild_name, journals, suite in (
+            (
+                "aot-framework",
+                "Framework tests (linux-x64)",
+                "Rebuild reports from journals",
+                ("core-tests.journal", "core-tests-aot.journal"),
+                "test-results/core-tests",
+            ),
+            (
+                "aot-app",
+                "AOT tests (linux-x64)",
+                "Rebuild the AOT app report from its journal",
+                ("test-results/aot/aot.trx", "$report.journal"),
+                "--suite aot=test-results/aot",
+            ),
+        ):
+            with self.subTest(job=job):
+                steps = self.steps("portable-tests.yml", job)
+                rebuild = steps[rebuild_name]
+                self.assertIn("--report-from", rebuild)
+                self.assertIn("! grep -qs '<UnitTestResult ' \"$report\"", rebuild)
+                self.assertIn("!cancelled()", rebuild)
+                self.assertNotIn("success()", rebuild.splitlines()[1] if len(rebuild.splitlines()) > 1 else "")
+                for journal in journals:
+                    self.assertIn(journal, rebuild)
+                order = list(steps)
+                self.assertLess(order.index(run), order.index(rebuild_name))
+                self.assertLess(order.index(rebuild_name), order.index("Summary"))
+                summary = steps["Summary"]
+                self.assertIn(suite, summary)
+                self.assertIn("always()", summary)
         tool_tests = read("tools/tests/test_workflows.py")
         self.assertIn("Rebuild reports from journals", tool_tests)
         self.assertIn("--report-from", tool_tests)

@@ -14,6 +14,9 @@ public interface IJobServer : IDisposable, IAsyncDisposable
     /// Starts the job server.
     /// </summary>
     /// <param name="cancellationToken">Cancellation token.</param>
+    /// <exception cref="InvalidOperationException">
+    /// A stop is in progress, or the token of the previous start was cancelled: await <see cref="StopAsync"/> first.
+    /// </exception>
     Task StartAsync(CancellationToken cancellationToken = default);
 
     /// <summary>

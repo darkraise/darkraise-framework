@@ -13,10 +13,6 @@ internal static class ClassEmitter
     private const string ValueTaskType = "global::System.Threading.Tasks.ValueTask";
     private const string TraitType = "global::Darkraise.Testing.ITraitAttribute";
 
-    // A member is read through object and cast to this, so one typed IEnumerable<object[]> or TheoryData converts
-    // without a nullability warning.
-    private const string Rows = "global::System.Collections.Generic.IEnumerable<object?[]>";
-
     public static string Emit(TestClassModel model, bool runsAlone)
     {
         StringBuilder text = new();
@@ -25,9 +21,14 @@ internal static class ClassEmitter
         text.Append("    private static class ").Append(Names.ClassType(model.FullName)).Append("\n    {\n");
         // Every method's source names the same concrete class, so the first one gives the namespace and type name.
         SourceModel? first = model.Methods.Count == 0 ? null : model.Methods[0].Source;
+        bool keyed = model.Methods.Any(method => method.Sources.Any(source => source.Metadata));
+        text.Append("        internal const bool Keyed = ").Append(keyed ? "true" : "false").Append(";\n");
+        text.Append("        internal const string Ids = ")
+            .Append(Literals.String(string.Join("\n", model.Methods.Select(m => m.Name.TrimStart('@')))))
+            .Append(";\n");
         text.Append("        internal static void Register(global::System.Collections.Generic.List<")
             .Append(CaseType)
-            .Append("> cases)\n        {\n");
+            .Append("> cases, global::Darkraise.Testing.Running.DiscoveryFilter? filter)\n        {\n");
         text.Append("            var owner = new ")
             .Append(OwnerType)
             .Append('(')
@@ -38,9 +39,16 @@ internal static class ClassEmitter
             .Append(Literals.String(first?.TypeName ?? ""))
             .Append(", ")
             .Append(
-                model.Collection is { } collection
-                    ? "new string[] { " + Literals.String(collection) + " }"
-                    : "global::System.Array.Empty<string>()"
+                model.Collection is null && model.Resources.Count == 0
+                    ? "global::System.Array.Empty<string>()"
+                    : "new string[] { "
+                        + string.Join(
+                            ", ",
+                            (model.Collection is { } collection ? new[] { collection }.Concat(model.Resources) : model.Resources)
+                                .Distinct()
+                                .Select(Literals.String)
+                        )
+                        + " }"
             )
             .Append(runsAlone ? ", true, " : ", false, ")
             .Append(
@@ -49,14 +57,101 @@ internal static class ClassEmitter
                     : "new " + TraitType + "[] { " + string.Join(", ", model.Traits) + " }"
             )
             .Append(");\n");
+        if (model.Registrations.Count > 0)
+            text.Append("            owner.SetFixtures(").Append(string.Join(", ", model.Registrations)).Append(");\n");
+        StringBuilder bodies = new();
         for (int i = 0; i < model.Methods.Count; i++)
-            AppendRegistration(text, model.Methods[i], i);
+        {
+            var method = model.Methods[i];
+            int count = BatchSize(model, i);
+            if (count >= 4)
+            {
+                AppendBatch(text, bodies, model, i, count);
+                i += count - 1;
+                continue;
+            }
+            AppendBody(bodies, model, method, i);
+            if (method.Resources.Count > 0)
+                text.Append("            owner.SetMethodResources(")
+                    .Append(string.Join(", ", method.Resources.Select(Literals.String)))
+                    .Append(");\n");
+            AppendRegistration(text, method, i);
+            if (method.Resources.Count > 0)
+                text.Append("            owner.SetMethodResources();\n");
+        }
         text.Append("        }\n");
-        for (int i = 0; i < model.Methods.Count; i++)
-            AppendBody(text, model, model.Methods[i], i);
+        text.Append(bodies);
         text.Append("    }\n}\n");
         return text.ToString();
     }
+
+    // Share one registration call and one dispatcher for adjacent simple facts. Bound the
+    // switch so selecting one method never requires compiling an arbitrarily large class.
+    private static int BatchSize(TestClassModel model, int start)
+    {
+        int count = 0;
+        while (count < 64 && start + count < model.Methods.Count)
+        {
+            var method = model.Methods[start + count];
+            if (
+                !method.Plain
+                || method.Return != ReturnKind.Void
+                || method.Traits.Count != 0
+                || method.Resources.Count != 0
+                || method.Source.Path != model.Methods[start].Source.Path
+                || (!method.IsStatic && (model.IsAsyncLifetime || model.IsDisposable || model.IsAsyncDisposable))
+            )
+                break;
+            count++;
+        }
+        return count;
+    }
+
+    private static void AppendBatch(StringBuilder text, StringBuilder bodies, TestClassModel model, int start, int count)
+    {
+        var methods = Enumerable.Range(start, count).Select(i => model.Methods[i]).ToArray();
+        string dispatcher = "Dispatch" + Number(start);
+        text.Append("            owner.AddPlainFacts(cases, filter, ")
+            .Append(Literals.String(string.Join("\n", methods.Select(m => m.Name.TrimStart('@')))))
+            .Append(", ")
+            .Append(Literals.String(methods[0].Source.Path))
+            .Append(", [")
+            .Append(string.Join(", ", methods.Select(m => Number(m.Source.Line))))
+            // An explicit delegate avoids the compiler's cached field and initialization check per batch.
+            .Append("], new global::System.Action<int, ")
+            .Append(ContextType)
+            .Append(">(")
+            .Append(dispatcher)
+            .Append("));\n");
+        bodies
+            .Append("\n        private static void ")
+            .Append(dispatcher)
+            .Append("(int index, ")
+            .Append(ContextType)
+            .Append(" context)\n        {\n            switch (index)\n            {\n");
+        string instance = "new " + model.TypeName + "(" + model.ConstructorArguments + ")";
+        for (int i = 0; i < count; i++)
+        {
+            var method = methods[i];
+            bodies
+                .Append("                case ")
+                .Append(Number(i))
+                .Append(": ")
+                .Append(Receiver(model, method, instance))
+                .Append('.')
+                .Append(method.Name)
+                .Append("(); return;\n");
+        }
+        bodies
+            .Append("                default: throw new global::System.ArgumentOutOfRangeException(nameof(index));\n")
+            .Append("            }\n        }\n");
+    }
+
+    // Bind to the declaring type even when a subclass hides a method. Virtual calls still dispatch to overrides.
+    private static string Receiver(TestClassModel model, TestMethodModel method, string instance) =>
+        method.IsStatic ? method.DeclaringType
+        : method.DeclaringType == model.TypeName ? instance
+        : "((" + method.DeclaringType + ")" + instance + ")";
 
     private static void AppendRegistration(StringBuilder text, TestMethodModel method, int index)
     {
@@ -69,6 +164,27 @@ internal static class ClassEmitter
         // Every registration is compiled when the host starts, so a fact is one call: its IL is what a large suite
         // waits for under the JIT. The delegate is created explicitly because a method group conversion is cached in
         // a static field, which costs a field and a class-initialization check per test.
+        if (method.Plain && method.Traits.Count == 0)
+        {
+            text.Append("            owner.AddPlainFact(cases, ")
+                .Append(id)
+                .Append(", ")
+                .Append(Literals.String(method.Name.TrimStart('@')))
+                .Append(", ")
+                .Append(Literals.String(method.Source.ReturnType))
+                .Append(", ")
+                .Append(Literals.String(method.Source.Path))
+                .Append(", ")
+                .Append(Number(method.Source.Line))
+                .Append(", new global::System.Func<")
+                .Append(ContextType)
+                .Append(", ")
+                .Append(ValueTaskType)
+                .Append(">(")
+                .Append(body)
+                .Append("));\n");
+            return;
+        }
         if (!method.IsTheory)
         {
             text.Append("            cases.Add(owner.Fact(")
@@ -89,6 +205,10 @@ internal static class ClassEmitter
             return;
         }
 
+        bool keyed = method.Sources.Any(source => source.Metadata);
+        text.Append("            if (filter is null || filter.Matches(")
+            .Append(id)
+            .Append(keyed ? ") || filter.MayMatchKey)\n" : "))\n");
         text.Append("            {\n");
         text.Append("                var attribute = ").Append(method.Attribute).Append(";\n");
         text.Append("                var traits = owner.Traits(").Append(methodTraits).Append(");\n");
@@ -107,10 +227,12 @@ internal static class ClassEmitter
             text.Append(indent)
                 .Append("    cases.Add(owner.Case(")
                 .Append(id)
-                .Append(", name, reason, attribute.Timeout, traits, source, static _ => default));\n");
+                .Append(", name, reason, attribute.Timeout, traits, source, static _ => default, attribute));\n");
             text.Append(indent).Append("else\n").Append(indent).Append("{\n");
             indent += "    ";
         }
+        if (keyed)
+            text.Append(indent).Append("global::System.Collections.Generic.HashSet<string>? keys = null;\n");
         text.Append(indent).Append("int row = 0;\n");
         if (reads)
         {
@@ -147,15 +269,13 @@ internal static class ClassEmitter
             else
             {
                 text.Append(indent).Append("member = ").Append(Literals.String(source.MemberLabel!)).Append(";\n");
-                text.Append(indent)
-                    .Append("foreach (object?[] buffer in (")
-                    .Append(Rows)
-                    .Append(")(object)")
-                    .Append(source.Member)
-                    .Append(")\n");
+                text.Append(indent).Append("foreach (var buffer in ").Append(source.Member).Append(")\n");
                 text.Append(indent).Append("{\n");
-                // An iterator can refill the same buffer on its next MoveNext.
-                text.Append(indent).Append("    var values = (object?[])buffer.Clone();\n");
+                string snapshot =
+                    source.Metadata ? "buffer.GetData()"
+                    : source.SnapshotTaken ? "buffer"
+                    : "(object?[])buffer.Clone()";
+                text.Append(indent).Append("    var values = ").Append(snapshot).Append(";\n");
                 // A row of another length is an error, as in xUnit: the catch below turns it into the method's failed case.
                 text.Append(indent)
                     .Append("    if (values.Length != ")
@@ -169,9 +289,15 @@ internal static class ClassEmitter
                     ", ",
                     Enumerable
                         .Range(0, method.ParameterTypes.Count)
-                        .Select(i => "(" + method.ParameterTypes[i] + ")values[" + Number(i) + "]!")
+                        .Select(i =>
+                            "("
+                            + (source.ColumnTypes.Count == 0 ? method.ParameterTypes[i] : source.ColumnTypes[i])
+                            + ")values["
+                            + Number(i)
+                            + "]!"
+                        )
                 );
-                AppendRow(text, indent + "    ", target, id, "values", body, arguments);
+                AppendRow(text, indent + "    ", target, id, "values", body, arguments, source.Metadata);
                 text.Append(indent).Append("}\n");
             }
         }
@@ -188,7 +314,7 @@ internal static class ClassEmitter
                     ", name, null, 0, traits, source, _ => throw new global::Darkraise.Testing.Running.TestFailedException(\"No data found for \" + "
                 )
                 .Append(id)
-                .Append(")));\n");
+                .Append("), attribute));\n");
             text.Append(indent).Append("    cases.AddRange(rows);\n");
             text.Append(indent).Append("}\n");
             text.Append(indent).Append("catch (global::System.Exception exception)\n").Append(indent).Append("{\n");
@@ -197,7 +323,7 @@ internal static class ClassEmitter
                 .Append("    cases.Add(owner.Case(")
                 .Append(id)
                 .Append(
-                    ", name, null, 0, traits, source, _ => throw new global::Darkraise.Testing.Running.TestFailedException(failure)));\n"
+                    ", name, null, 0, traits, source, _ => throw new global::Darkraise.Testing.Running.TestFailedException(failure), attribute));\n"
                 );
             text.Append(indent).Append("}\n");
             text.Append("                }\n");
@@ -212,7 +338,8 @@ internal static class ClassEmitter
         string id,
         string values,
         string body,
-        string arguments
+        string arguments,
+        bool metadata = false
     ) =>
         text.Append(indent)
             .Append(target)
@@ -220,13 +347,20 @@ internal static class ClassEmitter
             .Append(OwnerType)
             .Append(".Row(")
             .Append(id)
-            .Append(", row++), global::Darkraise.Testing.Running.TestCaseNames.WithArguments(name, ")
+            .Append(metadata ? ", row++, buffer.Key, ref keys), " : ", row++), ")
+            .Append(metadata ? "buffer.TestDisplayName ?? " : "")
+            .Append("global::Darkraise.Testing.Running.TestCaseNames.WithArguments(name, ")
             .Append(values)
-            .Append("), attribute.Skip, attribute.Timeout, traits, source, context => ")
+            .Append(
+                metadata
+                    ? "), attribute.Skip ?? buffer.Skip, attribute.Timeout, global::Darkraise.Testing.Running.TestClassCases.RowTraits(traits, buffer), "
+                    : "), attribute.Skip, attribute.Timeout, traits, "
+            )
+            .Append("source, context => ")
             .Append(body)
             .Append("(context")
             .Append(arguments.Length == 0 ? "" : ", " + arguments)
-            .Append(")));\n");
+            .Append("), attribute));\n");
 
     // A body is async only when it awaits something, so a plain void fact compiles without CS1998.
     private static void AppendBody(StringBuilder text, TestClassModel model, TestMethodModel method, int index)
@@ -258,7 +392,9 @@ internal static class ClassEmitter
             text.Append(indent)
                 .Append("var instance = new ")
                 .Append(model.TypeName)
-                .Append(model.Construction == Construction.WithOutputHelper ? "(context.TestOutputHelper);\n" : "();\n");
+                .Append('(')
+                .Append(model.ConstructorArguments)
+                .Append(");\n");
         }
         if (dispose is not null)
         {
@@ -269,12 +405,7 @@ internal static class ClassEmitter
             text.Append(indent).Append("await ((global::Darkraise.Testing.IAsyncLifetime)instance).InitializeAsync();\n");
 
         string parameters = string.Join(", ", Enumerable.Range(0, method.ParameterTypes.Count).Select(i => "p" + Number(i)));
-        // Use the declaring type for overload resolution even when the subclass
-        // hides the attributed method. A virtual call still dispatches to overrides.
-        string receiver =
-            !constructs ? method.DeclaringType
-            : method.DeclaringType == model.TypeName ? "instance"
-            : "((" + method.DeclaringType + ")instance)";
+        string receiver = Receiver(model, method, "instance");
         string call = receiver + "." + method.Name + "(" + parameters + ")";
         text.Append(indent).Append(method.Return == ReturnKind.Void ? "" : "await ").Append(call).Append(";\n");
 

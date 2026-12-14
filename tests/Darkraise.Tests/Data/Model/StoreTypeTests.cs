@@ -24,16 +24,16 @@ public sealed class StoreTypeTests
     [InlineData(ScalarKind.DateTimeOffset, "timestamp with time zone")]
     [InlineData(ScalarKind.TimeSpan, "interval")]
     public void Postgres_defaults(ScalarKind kind, string storeType) =>
-        Assert.Equal(storeType, PostgresStoreTypeMapping.Instance.StoreType(kind, null));
+        Assert.Equal(storeType, PostgresStoreTypeMapping.Instance.StoreType(kind, null, keyed: false));
 
     [Fact]
     public void Postgres_lengths_and_unknown_kinds()
     {
-        Assert.Equal("character varying(16)", PostgresStoreTypeMapping.Instance.StoreType(ScalarKind.String, 16));
-        Assert.Equal("bytea", PostgresStoreTypeMapping.Instance.StoreType(ScalarKind.Bytes, 16));
-        Assert.Equal("integer", PostgresStoreTypeMapping.Instance.StoreType(ScalarKind.Int32, 16));
+        Assert.Equal("character varying(16)", PostgresStoreTypeMapping.Instance.StoreType(ScalarKind.String, 16, keyed: false));
+        Assert.Equal("bytea", PostgresStoreTypeMapping.Instance.StoreType(ScalarKind.Bytes, 16, keyed: false));
+        Assert.Equal("integer", PostgresStoreTypeMapping.Instance.StoreType(ScalarKind.Int32, 16, keyed: false));
         Assert.Equal(15, Enum.GetValues<ScalarKind>().Length);
-        Assert.Throws<ArgumentOutOfRangeException>(() => PostgresStoreTypeMapping.Instance.StoreType((ScalarKind)99, null));
+        Assert.Throws<ArgumentOutOfRangeException>(() => PostgresStoreTypeMapping.Instance.StoreType((ScalarKind)99, null, keyed: false));
     }
 
     [Fact]

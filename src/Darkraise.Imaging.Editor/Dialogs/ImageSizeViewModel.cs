@@ -1,6 +1,7 @@
 using Darkraise.Imaging.Documents;
 using Darkraise.Imaging.Editor.Mvvm;
 using Darkraise.Imaging.Primitives;
+using Darkraise.Imaging.Resampling;
 using Darkraise.Imaging.Transforms;
 using Darkraise.Imaging.Transforms.Commands;
 

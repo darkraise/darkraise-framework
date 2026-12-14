@@ -8,6 +8,10 @@ namespace Darkraise.Testing.Platform;
 
 internal sealed class AdapterOptions : ICommandLineOptionsProvider
 {
+    public const string ExactId = "id";
+    public const string Exclude = "exclude";
+    public const string IncludeExplicit = "explicit";
+    public const string FailFast = "fail-fast";
     public const string Filter = "filter";
     public const string Trait = "trait";
     public const string NotTrait = "not-trait";
@@ -31,6 +35,10 @@ internal sealed class AdapterOptions : ICommandLineOptionsProvider
 
     public IReadOnlyCollection<CommandLineOption> GetCommandLineOptions() =>
         [
+            new(ExactId, "Run only tests with these exact IDs.", ArgumentArity.OneOrMore, false),
+            new(Exclude, "Exclude tests with IDs containing TEXT.", ArgumentArity.OneOrMore, false),
+            new(IncludeExplicit, "Include explicit tests.", ArgumentArity.Zero, false),
+            new(FailFast, "Stop scheduling after the first failure.", ArgumentArity.Zero, false),
             new(Filter, "Run only the tests whose id contains TEXT (repeatable: any matches).", ArgumentArity.OneOrMore, false),
             new(Trait, "Run only the tests carrying NAME=VALUE (repeatable: any matches).", ArgumentArity.OneOrMore, false),
             new(NotTrait, "Leave out the tests carrying NAME=VALUE (repeatable).", ArgumentArity.OneOrMore, false),

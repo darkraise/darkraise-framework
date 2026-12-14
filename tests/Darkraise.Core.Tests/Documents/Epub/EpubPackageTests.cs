@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO.Compression;
 using System.Text;
 using Darkraise.Documents.Epub;
@@ -269,6 +270,264 @@ public class EpubPackageTests
         Assert.Equal("en", Assert.Single(package.Languages));
         Assert.Contains("rendition:layout-pre-paginated", Assert.Single(package.ReadingOrder).SpineProperties);
     }
+
+    [Theory]
+    [InlineData("container")]
+    [InlineData("opf")]
+    [InlineData("nav")]
+    [InlineData("ncx")]
+    public void Xml_nested_deeper_than_256_levels_is_refused(string document)
+    {
+        var (bytes, entryPath) = document switch
+        {
+            "container" => (
+                EpubPackageFixture.CreateWithPackageDocuments(
+                    containerXml: EpubPackageFixture.DefaultContainerXml.Replace("</container>", Nest(256) + "</container>")
+                ),
+                "META-INF/container.xml"
+            ),
+            "opf" => (
+                EpubPackageFixture.CreateWithPackageDocuments(
+                    opfXml: EpubPackageFixture.DefaultOpfXml.Replace("</package>", Nest(256) + "</package>")
+                ),
+                "OEBPS/content.opf"
+            ),
+            "nav" => (WithNav(NavXml("<ol><li><a href=\"chapter.xhtml\">Start</a></li></ol>", Nest(255))), "OEBPS/nav.xhtml"),
+            _ => (WithNcx(NcxXml(NavPoints(1), Nest(256))), "OEBPS/toc.ncx"),
+        };
+
+        var exception = Assert.Throws<EpubParseException>(() => EpubReader.Read(bytes));
+
+        Assert.Equal($"EPUB parsing error: XML nesting deeper than 256 levels in '{entryPath}'.", exception.Message);
+    }
+
+    [Fact]
+    public void An_ncx_256_levels_deep_reads_every_level()
+    {
+        var book = EpubReader.Read(WithNcx(NcxXml(NavPoints(252))));
+
+        var depth = 0;
+        for (var chapters = book.TableOfContents; chapters.Count > 0; chapters = Assert.Single(chapters).SubChapters)
+        {
+            depth++;
+        }
+        Assert.Equal(252, depth);
+    }
+
+    [Fact]
+    public void A_table_of_contents_100000_levels_deep_does_not_end_the_process()
+    {
+        var nav = new StringBuilder();
+        for (var i = 0; i < 100_000; i++)
+        {
+            nav.Append("<ol><li><a />");
+        }
+        for (var i = 0; i < 100_000; i++)
+        {
+            nav.Append("</li></ol>");
+        }
+
+        Assert.Throws<EpubParseException>(() => EpubReader.Read(WithNav(NavXml(nav.ToString()))));
+        Assert.Throws<EpubParseException>(() => EpubReader.Read(WithNcx(NcxXml(NavPoints(100_000)))));
+    }
+
+    [Theory]
+    [InlineData("not a zip archive")]
+    [InlineData("corrupt deflate entry")]
+    [InlineData("malformed container")]
+    [InlineData("malformed opf")]
+    [InlineData("malformed nav")]
+    [InlineData("malformed ncx")]
+    [InlineData("shared href in the spine")]
+    [InlineData("shared href of the cover")]
+    [InlineData("two toc navs")]
+    [InlineData("navPoint without content src")]
+    [InlineData("nav anchor with an empty href")]
+    [InlineData("opf without a version")]
+    [InlineData("non-numeric playOrder")]
+    [InlineData("playOrder out of range")]
+    [InlineData("unknown pageTarget type")]
+    public void Every_invalid_book_throws_EpubParseException(string book)
+    {
+        const string NavPoint =
+            "<navPoint id=\"n\"><navLabel><text>L</text></navLabel><content src=\"chapter.xhtml\" /></navPoint>";
+        var (bytes, hasInner) = book switch
+        {
+            "not a zip archive" => (Encoding.ASCII.GetBytes("this is not a zip archive"), true),
+            "corrupt deflate entry" => (CorruptEntry(EpubPackageFixture.Create(), "OEBPS/content.opf"), true),
+            "malformed container" => (EpubPackageFixture.CreateWithPackageDocuments(containerXml: "<container"), true),
+            "malformed opf" => (EpubPackageFixture.CreateWithPackageDocuments(opfXml: "<package version=\"3.0\""), true),
+            "malformed nav" => (WithNav("<html><body><nav>"), true),
+            "malformed ncx" => (WithNcx("<ncx><navMap>"), true),
+            "shared href in the spine" => (
+                EpubPackageFixture.CreateWithPackageDocuments(
+                    opfXml: EpubPackageFixture.DefaultOpfXml.Replace(
+                        "</manifest>",
+                        "<item id=\"again\" href=\"chapter.xhtml\" media-type=\"application/xhtml+xml\" /></manifest>"
+                    )
+                ),
+                false
+            ),
+            "shared href of the cover" => (
+                EpubPackageFixture.CreateWithPackageDocuments(
+                    opfXml: EpubPackageFixture.DefaultOpfXml.Replace(
+                        "</manifest>",
+                        "<item id=\"cover\" href=\"cover.png\" media-type=\"image/png\" properties=\"cover-image\" />"
+                            + "<item id=\"again\" href=\"cover.png\" media-type=\"image/png\" /></manifest>"
+                    ),
+                    addEntries: archive => EpubPackageFixture.Write(archive, "OEBPS/cover.png", [1, 2, 3])
+                ),
+                false
+            ),
+            "two toc navs" => (
+                WithNav(
+                    NavXml("<ol><li><a href=\"chapter.xhtml\">A</a></li></ol>")
+                        .Replace(
+                            "</body>",
+                            "<nav epub:type=\"toc\"><ol><li><a href=\"chapter.xhtml\">B</a></li></ol></nav></body>"
+                        )
+                ),
+                true
+            ),
+            "navPoint without content src" => (
+                WithNcx(NcxXml("<navPoint id=\"n\"><navLabel><text>L</text></navLabel><content /></navPoint>")),
+                true
+            ),
+            "nav anchor with an empty href" => (WithNav(NavXml("<ol><li><a href=\"\">A</a></li></ol>")), true),
+            "opf without a version" => (
+                EpubPackageFixture.CreateWithPackageDocuments(
+                    opfXml: EpubPackageFixture.DefaultOpfXml.Replace("version=\"3.0\" ", "")
+                ),
+                true
+            ),
+            "non-numeric playOrder" => (WithNcx(NcxXml(NavPoint.Replace("id=\"n\"", "id=\"n\" playOrder=\"x\""))), true),
+            "playOrder out of range" => (
+                WithNcx(NcxXml(NavPoint.Replace("id=\"n\"", "id=\"n\" playOrder=\"99999999999\""))),
+                true
+            ),
+            _ => (
+                WithNcx(
+                    NcxXml(
+                        NavPoint,
+                        "<pageList><pageTarget id=\"p\" type=\"bogus\" value=\"1\"><navLabel><text>1</text></navLabel>"
+                            + "<content src=\"chapter.xhtml\" /></pageTarget></pageList>"
+                    )
+                ),
+                true
+            ),
+        };
+
+        var exception = Assert.Throws<EpubParseException>(() => EpubReader.Read(bytes));
+
+        if (hasInner)
+        {
+            Assert.NotNull(exception.InnerException);
+        }
+    }
+
+    [Fact]
+    public void Caller_errors_stay_unwrapped()
+    {
+        var bytes = EpubPackageFixture.Create();
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => EpubReader.Read(bytes, options: new EpubPackageOptions(MaxEntries: 0)));
+
+        var package = EpubPackage.Open(new MemoryStream(bytes), leaveOpen: false);
+        package.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => package.ReadItem("OEBPS/chapter.xhtml"));
+    }
+
+    [Fact]
+    public void A_style_sheet_declared_twice_reads()
+    {
+        var bytes = EpubPackageFixture.CreateWithPackageDocuments(
+            opfXml: EpubPackageFixture.DefaultOpfXml.Replace(
+                "</manifest>",
+                "<item id=\"style\" href=\"style.css\" media-type=\"text/css\" />"
+                    + "<item id=\"again\" href=\"style.css\" media-type=\"text/css\" /></manifest>"
+            ),
+            addEntries: archive => EpubPackageFixture.Write(archive, "OEBPS/style.css", "body { margin: 0; }")
+        );
+
+        var book = EpubReader.Read(bytes);
+
+        Assert.Equal(2, book.Resources.Css.Count);
+    }
+
+    private static byte[] CorruptEntry(byte[] zip, string entryName)
+    {
+        var name = Encoding.ASCII.GetBytes(entryName);
+        for (var offset = 0; offset + 30 < zip.Length; offset++)
+        {
+            if (
+                zip[offset] == 0x50
+                && zip[offset + 1] == 0x4B
+                && zip[offset + 2] == 0x03
+                && zip[offset + 3] == 0x04
+                && zip.AsSpan(offset + 30).StartsWith(name)
+            )
+            {
+                var nameLength = zip[offset + 26] | (zip[offset + 27] << 8);
+                var extraLength = zip[offset + 28] | (zip[offset + 29] << 8);
+                zip[offset + 30 + nameLength + extraLength] = 0xFF;
+                return zip;
+            }
+        }
+        throw new InvalidOperationException($"No local header for {entryName}.");
+    }
+
+    private static string Nest(int levels) =>
+        string.Concat(Enumerable.Repeat("<x>", levels)) + string.Concat(Enumerable.Repeat("</x>", levels));
+
+    private static string NavXml(string toc, string bodyTail = "") =>
+        "<html xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:epub=\"http://www.idpf.org/2007/ops\">"
+        + "<head><title>Contents</title></head><body><nav epub:type=\"toc\">"
+        + toc
+        + "</nav>"
+        + bodyTail
+        + "</body></html>";
+
+    private static string NcxXml(string navPoints, string rootTail = "") =>
+        "<ncx xmlns=\"http://www.daisy.org/z3986/2005/ncx/\" version=\"2005-1\"><head /><docTitle><text>T</text></docTitle><navMap>"
+        + navPoints
+        + "</navMap>"
+        + rootTail
+        + "</ncx>";
+
+    private static string NavPoints(int levels)
+    {
+        var builder = new StringBuilder();
+        for (var i = 0; i < levels; i++)
+        {
+            builder.Append(
+                CultureInfo.InvariantCulture,
+                $"<navPoint id=\"n{i}\"><navLabel><text>L{i}</text></navLabel><content src=\"chapter.xhtml\" />"
+            );
+        }
+        for (var i = 0; i < levels; i++)
+        {
+            builder.Append("</navPoint>");
+        }
+        return builder.ToString();
+    }
+
+    private static byte[] WithNav(string navXml) =>
+        EpubPackageFixture.CreateWithPackageDocuments(
+            opfXml: EpubPackageFixture.DefaultOpfXml.Replace(
+                "</manifest>",
+                "<item id=\"nav\" href=\"nav.xhtml\" media-type=\"application/xhtml+xml\" properties=\"nav\" /></manifest>"
+            ),
+            addEntries: archive => EpubPackageFixture.Write(archive, "OEBPS/nav.xhtml", navXml)
+        );
+
+    private static byte[] WithNcx(string ncxXml) =>
+        EpubPackageFixture.CreateWithPackageDocuments(
+            opfXml: EpubPackageFixture.DefaultOpfXml.Replace(
+                "</manifest>",
+                "<item id=\"ncx\" href=\"toc.ncx\" media-type=\"application/x-dtbncx+xml\" /></manifest>"
+            ),
+            addEntries: archive => EpubPackageFixture.Write(archive, "OEBPS/toc.ncx", ncxXml)
+        );
 
     [Theory]
     [InlineData(0, 1, 1, 1)]

@@ -14,6 +14,16 @@ public sealed class DriverDocumentationTests
     public void Readme_mysql_sample_equals_the_test_body() =>
         AssertSampleEqualsBody("## MySQL driver", "MySql", "// README:mysql-driver");
 
+    // Gate 8 for the SQL Server driver: Readme.Sqlserver_readme_driver_sample runs this block against every sqlserver
+    // server.
+    [Fact]
+    public void Readme_sqlserver_sample_equals_the_test_body() =>
+        AssertSampleEqualsBody("## SQL Server driver", "SqlServer", "// README:sqlserver-driver");
+
+    [Fact]
+    public void Readme_mysql_provider_sample_equals_the_test_body() =>
+        AssertSampleEqualsBody("## MySQL provider", "MySql", "// README:mysql-provider");
+
     private static void AssertSampleEqualsBody(string heading, string folder, string marker)
     {
         string root = RepositoryRoot();

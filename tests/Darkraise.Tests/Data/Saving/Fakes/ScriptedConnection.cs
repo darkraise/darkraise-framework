@@ -15,13 +15,14 @@ public sealed class ScriptedConnection : DatabaseConnection
     private string? pendingBegin;
     private ScriptedTransaction? transaction;
     private bool disposed;
+    private bool broken;
 
     internal ScriptedConnection(ScriptedSource source) => this.source = source;
 
     internal ScriptedSource Source => source;
 
     /// <summary>Whether a failure or a <see cref="ScriptStep.RowsThenBroken"/> step left the connection unusable.</summary>
-    public bool IsBroken { get; private set; }
+    internal override bool IsBroken => broken;
 
     public override DatabaseCommand CreateCommand(string sql)
     {
@@ -99,6 +100,13 @@ public sealed class ScriptedConnection : DatabaseConnection
         cancellationToken.ThrowIfCancellationRequested();
         if (IsBroken)
             throw Errors.Broken("The connection is broken.");
+        // As MySQL's driver: a lost transaction refuses every command before anything is written.
+        if (transaction is { Lost: true })
+        {
+            throw new InvalidOperationException(
+                "The transaction was rolled back by the server. Call RollbackAsync before running another command on this connection."
+            );
+        }
         List<string> sql = [];
         if (pendingBegin is not null)
         {
@@ -122,6 +130,14 @@ public sealed class ScriptedConnection : DatabaseConnection
     {
         if (!ReferenceEquals(transaction, ended))
             throw new InvalidOperationException("The transaction has already ended.");
+        if (commit && ended.Lost)
+        {
+            throw new DatabaseException(
+                "The transaction was rolled back by the server, so nothing was committed. Call RollbackAsync to end it.",
+                isTransient: false,
+                outcomeUnknown: false
+            );
+        }
         transaction = null;
         // As the driver: a transaction whose BEGIN was never sent ends with no round trip.
         if (pendingBegin is not null)
@@ -148,11 +164,11 @@ public sealed class ScriptedConnection : DatabaseConnection
     internal Exception Fault(DatabaseException error)
     {
         if (error is DatabaseConnectionException or DatabaseProtocolException)
-            IsBroken = true;
+            broken = true;
         return error;
     }
 
-    internal void MarkBroken() => IsBroken = true;
+    internal void MarkBroken() => broken = true;
 
     private async ValueTask<ScriptedReader> AnswerAsync(
         ScriptStep step,
@@ -168,6 +184,10 @@ public sealed class ScriptedConnection : DatabaseConnection
             case ScriptStep.OkStep:
                 return new ScriptedReader(this, statements, [.. statements.Select(_ => new StatementResult(0))], null, false);
             case ScriptStep.FailStep fail:
+                if (fail.Breaks)
+                    broken = true;
+                if (fail.LosesTransaction && transaction is not null)
+                    transaction.Lost = true;
                 if (fail.CompletedStatements == 0 && !deferFailure)
                     throw Fault(fail.Error);
                 return new ScriptedReader(

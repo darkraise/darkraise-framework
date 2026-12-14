@@ -597,7 +597,10 @@ public sealed class SettingsStoreDurabilityTests : IDisposable
 
         Assert.Equal("", store.Section<Prefs>().Settings.Name);
         Assert.Equal(3, reads);
-        Assert.Equal([$"Settings file unreadable ({SettingsPath}); using defaults."], logger.Warnings);
+        Assert.Equal(
+            [$"Settings file unreadable ({SettingsPath}); using defaults, and every save is refused until the next start."],
+            logger.Warnings
+        );
 
         store.Section<Prefs>().Settings.Name = "after";
         store.Save();

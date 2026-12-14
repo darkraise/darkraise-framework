@@ -30,7 +30,7 @@ internal sealed class RecurringJobScheduler
     /// <param name="cancellationToken">Cancellation token.</param>
     public void Start(CancellationToken cancellationToken)
     {
-        _schedulerTask = RunAsync(cancellationToken);
+        _schedulerTask = Task.Run(() => RunAsync(cancellationToken), CancellationToken.None);
     }
 
     /// <summary>

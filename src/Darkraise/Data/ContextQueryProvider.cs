@@ -122,12 +122,13 @@ internal sealed class ContextQueryProvider : IQueryProvider
         foreach (GeneratedQuery generated in statements)
         {
             var writer = new RecordingWriter();
-            foreach (ParameterPlan plan in translated.InPlaceholderOrder(generated))
-            {
+            IReadOnlyList<ParameterPlan> plans = translated.InPlaceholderOrder(generated);
+            foreach (ParameterPlan plan in plans)
                 plan.Check(slotValues, Context.Options.SensitiveDataLogging);
+            (string sql, plans) = PaddedLists.Statement(generated.Sql, plans, generated.Lists, slotValues, dialect);
+            foreach (ParameterPlan plan in plans)
                 plan.Write(writer, slotValues, Context.Options.SensitiveDataLogging);
-            }
-            written.Add((generated.Sql, writer.Values));
+            written.Add((sql, writer.Values));
         }
         return written;
     }

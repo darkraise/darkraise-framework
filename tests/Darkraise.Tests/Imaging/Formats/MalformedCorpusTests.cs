@@ -178,17 +178,13 @@ public sealed class MalformedCorpusTests
         Assert.Equal(0, engine.Store.Pool.ResidentBytes);
     }
 
-    // DfpReader.cs:177 — ReadCapped's overshoot bound: the authoritative cap that does not trust any
-    // length the container declares. This exercises it via the mimetype entry's small (256-byte,
-    // DfpReader's private MimetypeCapBytes) cap rather than the 64 MB manifest/chunk caps, which would
-    // need a genuinely multi-megabyte STORED payload to overshoot (Stored entries can't be shrunk by
-    // compression the way the declared-size fixture above is). The guard is the same ReadCapped code
-    // regardless of which caller's cap it enforces.
-    //
-    // The current runtime's ZipArchive stops the inflate at the entry's declared size, so the over-long payload now
-    // arrives cut short and fails the content check before ReadCapped can overshoot: the file is still refused with
-    // nothing resident, and DfpRoundTripTests.ReadCapped_StopsAtCap_WhenSourceOutrunsItsDeclaredSize holds the
-    // overshoot bound itself.
+    // The mimetype entry is Stored and declares fewer bytes than it holds. Which check rejects it depends on
+    // the runtime: up to .NET 10.0.15 the zip stream returned the whole entry, so ReadCapped's 256-byte
+    // overshoot bound fired ("'mimetype' exceeds ..."); from 10.0.16 the runtime cuts a Stored entry at its
+    // declared size, so the short read fails the mimetype content check instead ("unexpected mimetype
+    // content"). Either way the open is rejected with nothing resident, which is what this test pins. The
+    // name records the 10.0.15 path; the overshoot guard itself is pinned runtime-independently by
+    // ReadCapped_RefusesAStreamThatProducesMoreThanTheCap below.
     [Fact]
     public async Task MimetypeDeclaresUndersized_IsRejected()
     {
@@ -200,6 +196,17 @@ public sealed class MalformedCorpusTests
         );
         Assert.Contains("mimetype", ex.Message, StringComparison.OrdinalIgnoreCase);
         Assert.Equal(0, engine.Store.Pool.ResidentBytes);
+    }
+
+    [Fact]
+    public void ReadCapped_RefusesAStreamThatProducesMoreThanTheCap()
+    {
+        using var source = new OneChunkThenThrowStream(64 * 1024);
+
+        var ex = Assert.Throws<MalformedFileException>(() => DfpReader.ReadCapped(source, 256, "mimetype"));
+
+        Assert.Equal("'mimetype' exceeds the 256-byte cap.", ex.Message);
+        Assert.Equal(1, source.ReadCalls);
     }
 
     // ---- shared assertion -----------------------------------------------------------------------------------
@@ -440,5 +447,38 @@ public sealed class MalformedCorpusTests
         entry.LastWriteTime = FixedEntryTimestamp;
         using var stream = entry.Open();
         stream.Write(bytes);
+    }
+
+    private sealed class OneChunkThenThrowStream(int firstChunkBytes) : Stream
+    {
+        public int ReadCalls { get; private set; }
+
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            ReadCalls++;
+            if (ReadCalls > 1)
+                throw new InvalidOperationException("read past the cap");
+            int n = Math.Min(count, firstChunkBytes);
+            Array.Clear(buffer, offset, n);
+            return n;
+        }
+
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        public override void Flush() { }
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
 }
