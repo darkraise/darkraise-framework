@@ -150,6 +150,20 @@ internal static class GltfJson
         return result;
     }
 
+    /// <summary>The numbers of the array <paramref name="name"/>, however many, or null when it is absent.</summary>
+    public static float[]? FloatList(JsonElement owner, string name)
+    {
+        if (!TryMember(owner, name, out JsonElement value))
+            return null;
+        if (value.ValueKind != JsonValueKind.Array)
+            throw Malformed($"'{name}' is not an array of numbers.");
+        var result = new float[value.GetArrayLength()];
+        int i = 0;
+        foreach (JsonElement item in value.EnumerateArray())
+            result[i++] = FloatValue(item, name);
+        return result;
+    }
+
     public static Vector3 Vector3(JsonElement owner, string name, Vector3 fallback) =>
         Floats(owner, name, 3) is { } f ? new Vector3(f[0], f[1], f[2]) : fallback;
 

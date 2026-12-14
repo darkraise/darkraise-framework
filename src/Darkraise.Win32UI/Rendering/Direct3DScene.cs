@@ -9,7 +9,8 @@ namespace Darkraise.Win32UI.Rendering;
 /// <summary>
 /// A model on the GPU: the software renderer's scene in one structured vertex buffer and one index buffer, each batch's
 /// constants and textures, and the blended triangles kept on the CPU too, to sort them each frame. The scene keeps the
-/// software scene it was built from: a pose moves that on the CPU and uploads its vertices again.
+/// software scene it was built from: a pose moves that on the CPU, morph targets first and skins after, and uploads its
+/// vertices again when any moved.
 /// </summary>
 internal sealed unsafe class Direct3DScene : IPreparedModel
 {
@@ -67,12 +68,15 @@ internal sealed unsafe class Direct3DScene : IPreparedModel
         }
     }
 
-    public void Pose(ReadOnlySpan<Matrix4x4> world)
+    public void Pose(ReadOnlySpan<Matrix4x4> world) => Pose(world, null);
+
+    public void Pose(ReadOnlySpan<Matrix4x4> world, ModelMorphWeights? morphs)
     {
-        _software.Pose(world);
-        if (_vertexBuffer == IntPtr.Zero)
-            return;
         RenderScene scene = RenderScene.Of(_software);
+        int version = scene.PoseVersion;
+        _software.Pose(world, morphs);
+        if (_vertexBuffer == IntPtr.Zero || scene.PoseVersion == version)
+            return;
         int count = scene.Positions.Length;
         float[] packed = ArrayPool<float>.Shared.Rent(count * VertexFloats);
         try

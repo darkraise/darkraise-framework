@@ -475,6 +475,8 @@ public class ModelViewTests
             events.Add("pose");
             Poses.Add(world.ToArray());
         }
+
+        public void Pose(ReadOnlySpan<System.Numerics.Matrix4x4> world, ModelMorphWeights? morphs) => Pose(world);
     }
 }
 

@@ -41,11 +41,26 @@ public interface IPreparedModel : IDisposable
 
     /// <summary>
     /// Moves the drawn scene to a pose: each mesh follows its node's transform in <paramref name="world"/>, and each
-    /// skinned primitive is deformed by its skin's joints instead (<see cref="ModelPose"/>). A model with neither skins
-    /// nor clips keeps the pose it was prepared in. <see cref="Bounds"/> stays the rest pose's. Not to be called while
-    /// the model is being drawn.
+    /// skinned primitive is deformed by its skin's joints instead (<see cref="ModelPose"/>); meshes with morph targets
+    /// are drawn at their rest weights. The same as <see cref="Pose(ReadOnlySpan{Matrix4x4}, ModelMorphWeights?)"/>
+    /// without weights.
     /// </summary>
     /// <param name="world">One transform per node of the model, from its space to the model's (<see cref="ModelPose.World"/>).</param>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="world"/> has fewer transforms than the model has nodes.</exception>
     void Pose(ReadOnlySpan<Matrix4x4> world);
+
+    /// <summary>
+    /// Moves the drawn scene to a pose and to morph target weights: each primitive with morph targets is first moved by
+    /// them, then each mesh follows its node's transform in <paramref name="world"/>, and each skinned primitive is
+    /// deformed by its skin's joints instead (<see cref="ModelPose"/>). A model with neither skins, clips nor morph
+    /// targets keeps the pose it was prepared in. Nothing is computed again when neither the transforms nor the
+    /// weights (<see cref="ModelMorphWeights.Version"/>) changed since the last pose. <see cref="Bounds"/> stays the
+    /// rest pose's. Not to be called while the model is being drawn.
+    /// </summary>
+    /// <param name="world">One transform per node of the model, from its space to the model's (<see cref="ModelPose.World"/>).</param>
+    /// <param name="morphs">
+    /// The meshes' morph target weights; null, or a mesh it holds no weights for, is drawn at the mesh's rest weights.
+    /// </param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="world"/> has fewer transforms than the model has nodes.</exception>
+    void Pose(ReadOnlySpan<Matrix4x4> world, ModelMorphWeights? morphs);
 }

@@ -385,7 +385,7 @@ public sealed class FbxReaderTests
     }
 
     [Fact]
-    public void Cameras_AndBlendShapes_AreReported_AndASkinWithoutBones_AndAStackWithoutCurves_AddNothing()
+    public void Cameras_AreReported_AndASkinWithoutBones_ABlendShapeWithoutChannels_AndAStackWithoutCurves_AddNothing()
     {
         byte[] file = Scene(
             [
@@ -404,10 +404,8 @@ public sealed class FbxReaderTests
         Assert.Single(model.Meshes);
         Assert.Empty(model.Skins);
         Assert.Empty(model.Animations);
-        Assert.Equal(
-            [ModelLoadNoteKind.SkippedCamera, ModelLoadNoteKind.SkippedMorphTargets],
-            model.Report.Notes.Select(note => note.Kind)
-        );
+        Assert.Equal(0, model.Meshes[0].TargetCount);
+        Assert.Equal([ModelLoadNoteKind.SkippedCamera], model.Report.Notes.Select(note => note.Kind));
     }
 
     [Fact]

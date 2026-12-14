@@ -128,7 +128,10 @@ public class ModelInspector : TreeView
             ModelMesh mesh = model.Meshes[i];
             long triangles = mesh.Primitives.Sum(primitive => (long)(primitive.Indices.Length / 3));
             string primitives = mesh.Primitives.Count == 1 ? "1 primitive" : $"{Count(mesh.Primitives.Count)} primitives";
-            meshes.Children.Add(Row(Named(mesh.Name, "Mesh", i), $"{primitives} · {Count(triangles)} triangles"));
+            TreeNode row = Row(Named(mesh.Name, "Mesh", i), $"{primitives} · {Count(triangles)} triangles");
+            if (mesh.TargetCount > 0)
+                row.Children.Add(MorphTargets(mesh));
+            meshes.Children.Add(row);
         }
 
         var materials = Section("Materials", model.Materials.Count, IconKind.Palette);
@@ -244,6 +247,20 @@ public class ModelInspector : TreeView
             Icon = icon,
             IsExpanded = true,
         };
+
+    // The mesh's morph targets, each with its name (or its number when the file names none) and its rest weight.
+    private static TreeNode MorphTargets(ModelMesh mesh)
+    {
+        TreeNode targets = Row("Morph targets", Count(mesh.TargetCount));
+        for (int t = 0; t < mesh.TargetCount; t++)
+        {
+            string name = t < mesh.TargetNames.Count && mesh.TargetNames[t].Length > 0 ? mesh.TargetNames[t] : $"Target {t + 1}";
+            float weight = t < mesh.Weights.Count ? mesh.Weights[t] : 0;
+            targets.Children.Add(Row(name, weight.ToString("0.###", CultureInfo.InvariantCulture)));
+        }
+
+        return targets;
+    }
 
     private static TreeNode Row(string text, string description) => new() { Text = text, Description = description };
 

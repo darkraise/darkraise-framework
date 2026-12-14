@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Numerics;
 using Darkraise.Imaging.Codecs;
 
@@ -5,19 +6,27 @@ namespace Darkraise.Models.Rendering;
 
 /// <summary>
 /// A model flattened for the software renderer: every drawn instance of every primitive in model space, its vertices
-/// in parallel arrays and its triangles in batches that share a material and a set of attributes. A model with skins or
-/// clips keeps its instances' rest vertices too, so <see cref="Pose"/> can move them.
+/// in parallel arrays and its triangles in batches that share a material and a set of attributes. A model with skins,
+/// clips or morph targets keeps its instances' rest vertices too, so
+/// <see cref="Pose(ReadOnlySpan{Matrix4x4}, ModelMorphWeights?)"/> can move them.
 /// </summary>
 internal sealed class SoftwareScene : IPreparedModel
 {
-    // Set when the model can be posed: the rest vertices (a skinned instance's in its bind space), the instances and
-    // the skins with one joint matrix each, reused by every pose.
+    // Set when the model can be posed: the rest vertices (a skinned instance's in its bind space, and an instance with
+    // morph targets moved by the weights last applied), the instances and the skins with one joint matrix each, reused
+    // by every pose.
     private readonly Vector3[]? _restPositions;
     private readonly Vector3[]? _restNormals;
     private readonly Vector4[]? _restTangents;
     private readonly PoseInstance[] _instances = [];
     private readonly PoseSkin[] _skins = [];
     private readonly int _nodeCount;
+
+    // What the last pose was computed from: the same transforms and weights again compute nothing.
+    private readonly Matrix4x4[] _lastWorld = [];
+    private ModelMorphWeights? _lastMorphs;
+    private int _lastMorphVersion;
+    private bool _posed;
 
     private SoftwareScene(Model model, SceneBuilder builder, SceneMaterial[] materials, ModelLoadReport report)
     {
@@ -31,7 +40,8 @@ internal sealed class SoftwareScene : IPreparedModel
         Batches = [.. builder.Batches];
         Materials = materials;
         Report = report;
-        if (model.Skins.Count == 0 && model.Animations.Count == 0)
+        bool morphs = builder.Instances.Any(instance => instance.Morph is not null);
+        if (model.Skins.Count == 0 && model.Animations.Count == 0 && !morphs)
         {
             Bounds = builder.Bounds;
             return;
@@ -43,9 +53,11 @@ internal sealed class SoftwareScene : IPreparedModel
         _instances = [.. builder.Instances];
         _skins = [.. model.Skins.Select(skin => new PoseSkin(skin, new Matrix4x4[skin.Joints.Count]))];
         _nodeCount = model.Nodes.Count;
-        if (_instances.Any(instance => instance.Skin >= 0))
+        _lastWorld = new Matrix4x4[_nodeCount];
+        if (_instances.Any(instance => instance.Skin >= 0 || instance.Morph?.Rest.AsSpan().ContainsAnyExcept(0f) == true))
         {
-            // Skinned instances were laid out in their bind space: draw them in the rest pose.
+            // Skinned instances were laid out in their bind space, and morph targets unapplied: draw them in the rest
+            // pose at the rest weights.
             var local = new Matrix4x4[_nodeCount];
             var world = new Matrix4x4[_nodeCount];
             ModelPose.Sample(model, null, 0, local);
@@ -89,11 +101,23 @@ internal sealed class SoftwareScene : IPreparedModel
 
     public void Dispose() => SpareFrameBuffers = null;
 
-    public void Pose(ReadOnlySpan<Matrix4x4> world)
+    /// <summary>Grows each time a pose moved the vertices.</summary>
+    public int PoseVersion { get; private set; }
+
+    public void Pose(ReadOnlySpan<Matrix4x4> world) => Pose(world, null);
+
+    public void Pose(ReadOnlySpan<Matrix4x4> world, ModelMorphWeights? morphs)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(world.Length, _nodeCount, nameof(world));
         if (_restPositions is null || _restNormals is null || _restTangents is null)
             return;
+        world = world[.._nodeCount];
+        bool morphed = ApplyMorphs(morphs);
+        if (!morphed && _posed && world.SequenceEqual(_lastWorld))
+            return;
+        world.CopyTo(_lastWorld);
+        _posed = true;
+        PoseVersion++;
         foreach (PoseSkin skin in _skins)
             ModelPose.JointMatrices(skin.Skin, world, skin.Joints);
         foreach (PoseInstance instance in _instances)
@@ -103,6 +127,104 @@ internal sealed class SoftwareScene : IPreparedModel
             else
                 Move(instance, world[instance.Node]);
         }
+    }
+
+    // Moves the rest vertices of each instance whose weights are not the ones last applied to it; whether any moved.
+    private bool ApplyMorphs(ModelMorphWeights? morphs)
+    {
+        int version = morphs?.Version ?? 0;
+        if (_posed && ReferenceEquals(morphs, _lastMorphs) && version == _lastMorphVersion)
+            return false;
+        _lastMorphs = morphs;
+        _lastMorphVersion = version;
+        bool any = false;
+        foreach (PoseInstance instance in _instances)
+        {
+            if (instance.Morph is not { } morph)
+                continue;
+            ReadOnlySpan<float> weights = morphs?[morph.Mesh] ?? morph.Rest;
+            Span<float> applied = morph.Applied;
+            bool changed = false;
+            for (int t = 0; t < applied.Length; t++)
+            {
+                float weight = t < weights.Length ? weights[t] : 0;
+                changed |= !weight.Equals(applied[t]);
+                applied[t] = weight;
+            }
+
+            if (!changed)
+                continue;
+            Morph(instance, morph);
+            any = true;
+        }
+
+        return any;
+    }
+
+    // The primitive's own vertices plus each target's deltas times its weight, laid out as the instance was prepared.
+    private void Morph(PoseInstance instance, InstanceMorph morph)
+    {
+        MeshPrimitive primitive = morph.Primitive;
+        int count = instance.VertexCount;
+        ReadOnlySpan<Vector3> sourceNormals = primitive.Normals.Span;
+        ReadOnlySpan<Vector4> sourceTangents = primitive.Tangents.Span;
+        bool hasNormals = sourceNormals.Length >= count;
+        bool hasTangents = sourceTangents.Length >= count;
+        Vector3[] rented = ArrayPool<Vector3>.Shared.Rent(count * 3);
+        try
+        {
+            Span<Vector3> positions = rented.AsSpan(0, count);
+            Span<Vector3> normals = rented.AsSpan(count, count);
+            Span<Vector3> tangents = rented.AsSpan(count * 2, count);
+            primitive.Positions.Span[..count].CopyTo(positions);
+            if (hasNormals)
+                sourceNormals[..count].CopyTo(normals);
+            for (int i = 0; hasTangents && i < count; i++)
+                tangents[i] = sourceTangents[i].AsVector3();
+            for (int t = 0; t < morph.Applied.Length; t++)
+            {
+                float weight = morph.Applied[t];
+                if (weight == 0)
+                    continue;
+                MorphTarget target = primitive.Targets[t];
+                AddDeltas(target.PositionDeltas.Span, weight, positions);
+                if (hasNormals)
+                    AddDeltas(target.NormalDeltas.Span, weight, normals);
+                if (hasTangents)
+                    AddDeltas(target.TangentDeltas.Span, weight, tangents);
+            }
+
+            Matrix4x4 world = instance.RestWorld;
+            Matrix4x4 normalTransform = Matrix4x4.Invert(world, out Matrix4x4 inverse) ? Matrix4x4.Transpose(inverse) : world;
+            bool mirrored = world.GetDeterminant() < 0;
+            for (int i = 0; i < count; i++)
+            {
+                int v = instance.FirstVertex + i;
+                _restPositions![v] = Vector3.Transform(positions[i], world);
+                if (hasNormals)
+                    _restNormals![v] = SafeNormalize(Vector3.TransformNormal(normals[i], normalTransform));
+                if (hasTangents)
+                {
+                    float w = sourceTangents[i].W;
+                    _restTangents![v] = new Vector4(
+                        SafeNormalize(Vector3.TransformNormal(tangents[i], world)),
+                        mirrored ? -w : w
+                    );
+                }
+            }
+        }
+        finally
+        {
+            ArrayPool<Vector3>.Shared.Return(rented);
+        }
+    }
+
+    private static void AddDeltas(ReadOnlySpan<Vector3> deltas, float weight, Span<Vector3> values)
+    {
+        if (deltas.Length < values.Length)
+            return;
+        for (int i = 0; i < values.Length; i++)
+            values[i] += deltas[i] * weight;
     }
 
     // A mesh instance moves by the change from its rest transform; a change that mirrors flips the tangents' sign, but
@@ -145,7 +267,7 @@ internal sealed class SoftwareScene : IPreparedModel
 
     /// <summary>
     /// One instance of a primitive: its node, its skin or -1, its vertices in the scene, the transform it was laid out
-    /// with, and a skinned instance's joint influences.
+    /// with, a skinned instance's joint influences, and its morph targets when the primitive has any.
     /// </summary>
     private sealed record PoseInstance(
         int Node,
@@ -153,8 +275,15 @@ internal sealed class SoftwareScene : IPreparedModel
         int FirstVertex,
         int VertexCount,
         Matrix4x4 RestWorld,
-        JointInfluences[] Influences
+        JointInfluences[] Influences,
+        InstanceMorph? Morph
     );
+
+    /// <summary>
+    /// The morph targets of one instance: its mesh, its primitive with the targets, the mesh's rest weights and the
+    /// weights its rest vertices were last moved by, one per target.
+    /// </summary>
+    private sealed record InstanceMorph(int Mesh, MeshPrimitive Primitive, float[] Rest, float[] Applied);
 
     private sealed record PoseSkin(ModelSkin Skin, Matrix4x4[] Joints);
 
@@ -206,6 +335,15 @@ internal sealed class SoftwareScene : IPreparedModel
                 AddMesh(node, mesh, world);
         }
 
+        private InstanceMorph? MorphOf(int node, ModelMesh mesh, MeshPrimitive primitive)
+        {
+            if (primitive.Targets.Count == 0 || model.Nodes[node].Mesh is not int index)
+                return null;
+            var rest = new float[primitive.Targets.Count];
+            ModelPose.RestWeights(mesh, rest);
+            return new InstanceMorph(index, primitive, rest, new float[rest.Length]);
+        }
+
         private void AddMesh(int node, ModelMesh mesh, Matrix4x4 world)
         {
             Matrix4x4 normalTransform = Matrix4x4.Invert(world, out Matrix4x4 inverse) ? Matrix4x4.Transpose(inverse) : world;
@@ -230,14 +368,17 @@ internal sealed class SoftwareScene : IPreparedModel
                             first,
                             Positions.Count - first,
                             Matrix4x4.Identity,
-                            primitive.Influences.ToArray()
+                            primitive.Influences.ToArray(),
+                            MorphOf(node, mesh, primitive)
                         )
                     );
                 }
                 else
                 {
                     AddPrimitive(primitive, world, normalTransform, mirrored, triangles);
-                    Instances.Add(new PoseInstance(node, -1, first, Positions.Count - first, world, []));
+                    Instances.Add(
+                        new PoseInstance(node, -1, first, Positions.Count - first, world, [], MorphOf(node, mesh, primitive))
+                    );
                 }
             }
         }

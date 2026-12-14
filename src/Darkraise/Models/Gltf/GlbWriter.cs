@@ -56,7 +56,10 @@ public enum GlbWriteNoteKind
     /// <summary>A primitive without triangles, or a mesh left with none, which glTF cannot hold.</summary>
     LeftOutPrimitive,
 
-    /// <summary>An animation channel of a node given as a matrix, or a clip left with no channel.</summary>
+    /// <summary>
+    /// An animation channel of a node given as a matrix, a weights channel of a node whose mesh was left out, or a clip
+    /// left with no channel.
+    /// </summary>
     LeftOutAnimation,
 
     /// <summary>A node matrix that does not decompose into translation, rotation and scale, which glTF requires; it is written as it is.</summary>
@@ -64,8 +67,8 @@ public enum GlbWriteNoteKind
 }
 
 /// <summary>
-/// Writes a <see cref="Model"/> as a GLB file: nodes, meshes, materials, textures with their images embedded, skins and
-/// animation clips. Floats are written so that <see cref="GltfReader"/> reads every value back bit for bit.
+/// Writes a <see cref="Model"/> as a GLB file: nodes, meshes with their morph targets, materials, textures with their
+/// images embedded, skins and animation clips. Floats are written so that <see cref="GltfReader"/> reads every value back bit for bit.
 /// </summary>
 public static class GlbWriter
 {
@@ -135,7 +138,7 @@ public static class GlbWriter
             WriteTextures(json, images, textures);
             WriteImages(json, imageData, imageInfo);
             WriteSkins(json);
-            WriteAnimations(json);
+            WriteAnimations(json, meshes);
             if (_emissiveStrength)
             {
                 json.WriteStartArray("extensionsUsed");
@@ -439,6 +442,66 @@ public static class GlbWriter
                 }
 
                 json.WriteEndArray();
+                if (mesh.TargetCount > 0)
+                    WriteTargetInfo(json, mesh);
+                json.WriteEndObject();
+            }
+
+            json.WriteEndArray();
+        }
+
+        // The rest weights, and the targets' names where exporters and viewers agree to keep them: extras.targetNames.
+        private static void WriteTargetInfo(Utf8JsonWriter json, ModelMesh mesh)
+        {
+            if (mesh.Weights.Count > 0)
+                WriteFloats(json, "weights", [.. mesh.Weights]);
+            if (mesh.TargetNames.Count == 0)
+                return;
+            json.WriteStartObject("extras");
+            json.WriteStartArray("targetNames");
+            foreach (string name in mesh.TargetNames)
+                json.WriteStringValue(name);
+            json.WriteEndArray();
+            json.WriteEndObject();
+        }
+
+        // glTF holds no target without an attribute: one that moves nothing is written as position deltas of zero.
+        private void WriteTargets(Utf8JsonWriter json, MeshPrimitive primitive, int count)
+        {
+            json.WriteStartArray("targets");
+            foreach (MorphTarget target in primitive.Targets)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                json.WriteStartObject();
+                bool empty = target.NormalDeltas.IsEmpty && target.TangentDeltas.IsEmpty;
+                if (!target.PositionDeltas.IsEmpty || empty)
+                {
+                    ReadOnlyMemory<Vector3> deltas = target.PositionDeltas.IsEmpty ? new Vector3[count] : target.PositionDeltas;
+                    (Vector3 min, Vector3 max) = Bounds(deltas.Span);
+                    json.WriteNumber(
+                        "POSITION",
+                        AddAccessor(
+                            new Piece<Vector3>(deltas),
+                            ArrayBuffer,
+                            Float,
+                            count,
+                            "VEC3",
+                            [min.X, min.Y, min.Z],
+                            [max.X, max.Y, max.Z]
+                        )
+                    );
+                }
+
+                if (!target.NormalDeltas.IsEmpty)
+                    json.WriteNumber(
+                        "NORMAL",
+                        AddAccessor(new Piece<Vector3>(target.NormalDeltas), ArrayBuffer, Float, count, "VEC3")
+                    );
+                if (!target.TangentDeltas.IsEmpty)
+                    json.WriteNumber(
+                        "TANGENT",
+                        AddAccessor(new Piece<Vector3>(target.TangentDeltas), ArrayBuffer, Float, count, "VEC3")
+                    );
                 json.WriteEndObject();
             }
 
@@ -522,6 +585,8 @@ public static class GlbWriter
 
             if (primitive.Material is int material)
                 json.WriteNumber("material", material);
+            if (primitive.Targets.Count > 0)
+                WriteTargets(json, primitive, count);
             json.WriteEndObject();
         }
 
@@ -731,15 +796,35 @@ public static class GlbWriter
             json.WriteEndArray();
         }
 
-        private void WriteAnimations(Utf8JsonWriter json)
+        private void WriteAnimations(Utf8JsonWriter json, int[] meshes)
         {
             var written = new List<(ModelAnimation Clip, List<AnimationChannel> Channels)>();
             bool skippedMatrix = false;
+            bool skippedWeights = false;
             for (int a = 0; a < model.Animations.Count; a++)
             {
                 ModelAnimation clip = model.Animations[a];
-                List<AnimationChannel> channels = [.. clip.Channels.Where(channel => model.Nodes[channel.Node].Rest is not null)];
-                skippedMatrix |= channels.Count < clip.Channels.Count;
+                var channels = new List<AnimationChannel>();
+                foreach (AnimationChannel channel in clip.Channels)
+                {
+                    ModelNode node = model.Nodes[channel.Node];
+                    if (channel.Path == AnimationPath.Weights)
+                    {
+                        if (node.Mesh is int mesh && meshes[mesh] >= 0)
+                            channels.Add(channel);
+                        else
+                            skippedWeights = true;
+                    }
+                    else if (node.Rest is not null)
+                    {
+                        channels.Add(channel);
+                    }
+                    else
+                    {
+                        skippedMatrix = true;
+                    }
+                }
+
                 if (channels.Count == 0)
                     Note(
                         GlbWriteNoteKind.LeftOutAnimation,
@@ -751,6 +836,11 @@ public static class GlbWriter
 
             if (skippedMatrix)
                 Note(GlbWriteNoteKind.LeftOutAnimation, "Animation channels of nodes given as a matrix were left out.");
+            if (skippedWeights)
+                Note(
+                    GlbWriteNoteKind.LeftOutAnimation,
+                    "Animation channels of weights for nodes whose mesh was left out were left out."
+                );
             if (written.Count == 0)
                 return;
 
@@ -764,7 +854,8 @@ public static class GlbWriter
                 json.WriteStartArray("samplers");
                 foreach (AnimationChannel channel in channels)
                 {
-                    int width = channel.Path == AnimationPath.Rotation ? 4 : 3;
+                    // Weights are scalars, as many per key as the mesh has targets; the other paths one vector per key.
+                    bool weights = channel.Path == AnimationPath.Weights;
                     int keys = channel.Times.Length;
                     json.WriteStartObject();
                     json.WriteNumber("input", TimeAccessor(channel.Times));
@@ -780,7 +871,15 @@ public static class GlbWriter
                     int perKey = channel.Interpolation == AnimationInterpolation.CubicSpline ? 3 : 1;
                     json.WriteNumber(
                         "output",
-                        AddAccessor(new Piece<float>(channel.Values), null, Float, keys * perKey, $"VEC{width}")
+                        weights
+                            ? AddAccessor(new Piece<float>(channel.Values), null, Float, channel.Values.Length, "SCALAR")
+                            : AddAccessor(
+                                new Piece<float>(channel.Values),
+                                null,
+                                Float,
+                                keys * perKey,
+                                channel.Path == AnimationPath.Rotation ? "VEC4" : "VEC3"
+                            )
                     );
                     json.WriteEndObject();
                 }
@@ -799,6 +898,7 @@ public static class GlbWriter
                         {
                             AnimationPath.Rotation => "rotation",
                             AnimationPath.Scale => "scale",
+                            AnimationPath.Weights => "weights",
                             _ => "translation",
                         }
                     );
@@ -976,7 +1076,21 @@ public static class GlbWriter
                     primitive.Material is not int material || (uint)material < (uint)model.Materials.Count,
                     $"{at}'s material {primitive.Material}"
                 );
+                Require(primitive.Targets.Count == model.Meshes[m].TargetCount, $"{at}'s number of morph targets");
+                foreach (MorphTarget target in primitive.Targets)
+                {
+                    Require(target.PositionDeltas.IsEmpty || target.PositionDeltas.Length == count, $"{at}'s morph positions");
+                    Require(target.NormalDeltas.IsEmpty || target.NormalDeltas.Length == count, $"{at}'s morph normals");
+                    Require(target.TangentDeltas.IsEmpty || target.TangentDeltas.Length == count, $"{at}'s morph tangents");
+                }
             }
+
+            int targets = model.Meshes[m].TargetCount;
+            Require(model.Meshes[m].Weights.Count == 0 || model.Meshes[m].Weights.Count == targets, $"mesh {m}'s weights");
+            Require(
+                model.Meshes[m].TargetNames.Count == 0 || model.Meshes[m].TargetNames.Count == targets,
+                $"mesh {m}'s morph target names"
+            );
         }
 
         foreach (ModelMaterial material in model.Materials)
@@ -1015,11 +1129,17 @@ public static class GlbWriter
         {
             foreach (AnimationChannel channel in clip.Channels)
             {
-                int width = channel.Path == AnimationPath.Rotation ? 4 : 3;
-                int perKey = channel.Interpolation == AnimationInterpolation.CubicSpline ? 3 : 1;
                 Require((uint)channel.Node < (uint)nodes, $"clip {clip.Name}'s node {channel.Node}");
+                int width = channel.Path switch
+                {
+                    AnimationPath.Rotation => 4,
+                    AnimationPath.Weights => model.Nodes[channel.Node].Mesh is int mesh ? model.Meshes[mesh].TargetCount : 0,
+                    _ => 3,
+                };
+                int perKey = channel.Interpolation == AnimationInterpolation.CubicSpline ? 3 : 1;
+                long values = (long)channel.Times.Length * width * perKey;
                 Require(
-                    channel.Times.Length > 0 && channel.Values.Length == channel.Times.Length * width * perKey,
+                    width > 0 && channel.Times.Length > 0 && channel.Values.Length == values,
                     $"clip {clip.Name}'s keys of node {channel.Node}"
                 );
             }

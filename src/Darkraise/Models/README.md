@@ -32,12 +32,17 @@ reported missing. `AddModels()` registers the default registry as a singleton.
   (from the bytes when they are PNG or JPEG) and, for an external file, its relative URI.
 - `Model.Skins` lists each `ModelSkin`'s joints (node indices) and inverse bind matrices; a skinned node names its skin,
   and a skinned primitive holds four `JointInfluences` per vertex. `Model.Animations` lists the clips: each
-  `AnimationChannel` moves one node's translation, rotation or scale through keyed times with step, linear or
-  cubic-spline interpolation; a node a channel moves keeps its parts as a `Rest` `NodeTransform`.
+  `AnimationChannel` moves one node's translation, rotation or scale, or its mesh's morph target weights
+  (`AnimationPath.Weights`, one value per target per key), through keyed times with step, linear or cubic-spline
+  interpolation; a node whose transform a channel moves keeps its parts as a `Rest` `NodeTransform`.
+- A `MeshPrimitive`'s `Targets` are its morph targets (blend shapes): each `MorphTarget` holds what weight 1 adds to
+  every position, normal and tangent, one delta per vertex, an attribute it does not move being empty. Every primitive
+  of a mesh has the same targets in the same order; `ModelMesh.TargetNames` names them when the file does,
+  `ModelMesh.Weights` holds their rest weights (empty for all zero) and `TargetIndex(name)` finds one.
 - `Model.Report` lists what was skipped and why: ignored optional extensions, points and lines, joint influences past
-  the strongest four (`ReducedInfluences`), animation channels of morph target weights or of nodes given as a matrix,
-  cameras, morph targets (drawn undeformed), texture coordinate sets past eight, missing external files, images
-  neither PNG nor JPEG and material textures with no slot (`SkippedTexture`).
+  the strongest four (`ReducedInfluences`), animation channels of nodes given as a matrix or of weights for a mesh
+  without morph targets, cameras, texture coordinate sets past eight, missing external files, images neither PNG nor
+  JPEG and material textures with no slot (`SkippedTexture`).
 
 ## glTF
 
@@ -45,6 +50,12 @@ reported missing. `AddModels()` registers the default registry as a singleton.
 reads every accessor component type, normalised or not, strides and sparse accessors. `KHR_mesh_quantization` is
 and `KHR_materials_emissive_strength` (multiplied into the emissive factor) are
 supported; any other required extension fails with `UnsupportedModelExtensionException`, which names it.
+
+A primitive's `targets` are read as its morph targets (`POSITION`, `NORMAL` and `TANGENT` deltas, sparse accessors
+included, which Blender writes for them when asked), `mesh.weights` as the rest weights and `mesh.extras.targetNames`
+as the names when it holds one string per target. Every primitive of a mesh must have the same number of targets. An
+animation channel of path `weights` is an `AnimationPath.Weights` channel of its node, whose output holds one scalar
+per target per key. A node's own `weights`, which glTF lets override its mesh's, are not read.
 
 ## OBJ
 
@@ -81,8 +92,13 @@ replaces the colour), roughness `1 − √Shininess / 10`, metalness `Reflection
 or, when that is 0 or 1, `Opacity`, emissive `EmissiveColor × EmissiveFactor`; alpha below 1, or a texture on the
 transparency, blends. Textures on the diffuse colour, the normal map or bump, and the emissive colour fill their
 slots; any other is reported. A texture's image is its `Video`'s embedded content, or else the file at its relative
-path, else its file name beside the model; a missing one is reported. Blend shapes, cameras, lights and curve geometry
-are reported and not loaded.
+path, else its file name beside the model; a missing one is reported. Cameras, lights and curve geometry are reported
+and not loaded.
+
+A geometry's `BlendShape` deformers are its mesh's morph targets: one per `BlendShapeChannel`, named as the channel
+(without a `Class::` prefix), its rest weight the channel's `DeformPercent` over 100, its deltas those of the channel's
+`Shape` (the last, reached at full weight, when it has in-between shapes) given to every vertex made from a control
+point the shape lists. Normal deltas are kept when the shape has any that is not zero.
 
 A geometry's `Skin` deformer is a `ModelSkin`: a joint per cluster whose bone is a model, its inverse bind matrix the
 cluster's `Transform`, which the file stores in the bone's space (the bone's bind matrix inverted times the mesh's),
@@ -99,7 +115,8 @@ a cubic key is a Bézier segment along its stored slopes, with its weights when 
 slopes from tension, continuity and bias. Each animated node is sampled through its whole transform (pivots, pre- and
 post-rotation, rotation order) at its keys' times and every 1/30 s where a curve is cubic, and each sample is
 decomposed into translation, rotation and scale, which linear channels join; animation of any other property is
-reported.
+reported. Curves on a blend shape channel's `DeformPercent` are sampled at the same times into one linear weights
+channel for each node whose mesh has the blend shapes; an additive layer adds its percent times its weight.
 
 ## Writing GLB
 
@@ -111,7 +128,8 @@ string[] changed = [.. result.Notes.Select(note => $"{note.Kind}: {note.Message}
 
 `GlbWriter` (namespace `Darkraise.Models.Gltf`) writes any `Model` as one self-contained GLB: the scene, nodes (a
 `Rest` transform as translation, rotation and scale, any other as a matrix), meshes (16-bit indices up to 65,535
-vertices, 32-bit past it), materials, textures with deduplicated samplers, every image embedded, skins and clips. Floats
+vertices, 32-bit past it, morph targets as dense accessors with the rest weights and `extras.targetNames`), materials,
+textures with deduplicated samplers, every image embedded, skins and clips, weights channels included. Floats
 are written so that `GltfReader` reads each back bit for bit; a node with a `Rest` reads back with `Rest.ToMatrix()` as
 its local transform, and skin weights within 1e-6, because the reader divides them by their sum. An emissive colour
 above 1 is written through `KHR_materials_emissive_strength` with a power-of-two strength, which keeps it exact.
@@ -194,9 +212,35 @@ moved ones replaced (linear rotations are spherical, the shorter way), and a tim
 first or last key. `World` composes them down the hierarchy. `IPreparedModel.Pose` moves a prepared model to those
 transforms: a mesh follows its node, and a skinned primitive is deformed by linear-blend skinning, each joint's matrix
 being its inverse bind matrix then its world transform, which replaces the transform of the node holding the mesh.
-`Prepare` draws a skinned primitive in the rest pose. `Bounds` stays the rest pose's, and a model with neither skins nor
-clips ignores `Pose`. Call it between frames, never while one is drawn. `ModelPose.JointMatrices` and `Deform` do the
-skinning for a caller of their own. The Khronos models of the glTF conformance set hold the sampling to reference poses
+`Prepare` draws a skinned primitive in the rest pose. `Bounds` stays the rest pose's, and a model with neither skins,
+clips nor morph targets ignores `Pose`. Call it between frames, never while one is drawn. `ModelPose.JointMatrices` and
+`Deform` do the skinning for a caller of their own.
+
+Morph targets move a primitive before its node or its skin does. `ModelPose.SampleWeights` writes the weights of a
+node's mesh at a time: the mesh's rest weights, replaced by the clip's weights channel for that node.
+`ModelMorphWeights` holds the weights a model is drawn with, one array per mesh (`Set`, `SetByName` for a target on
+every mesh that names it, `FromRest`), and counts its changes in `Version`. `Pose(world, morphs)` applies them on the
+CPU in both renderers, to skinned and unskinned meshes alike: each vertex is its own position, normal and tangent plus
+every target's delta times its weight, the normals and tangents normalised again; null, or a mesh without weights,
+draws the rest weights, as `Pose(world)` does. A pose with the same transforms and the same `Version` as the last
+computes nothing, and the Direct3D renderer uploads its vertices only when a pose moved them. Weights are per mesh: two
+nodes drawing one mesh share them. `ModelPose.Morph` does the same for a caller's own arrays, and the `Deform` overload
+taking source positions and normals skins what `Morph` wrote.
+
+```csharp
+ModelMorphWeights morphs = ModelMorphWeights.FromRest(model);
+var weights = new float[model.Meshes.Max(mesh => mesh.TargetCount)];
+for (int node = 0; node < model.Nodes.Count; node++)
+{
+    if (model.Nodes[node].Mesh is not int mesh || model.Meshes[mesh].TargetCount == 0)
+        continue;
+    ModelPose.SampleWeights(model, clip, time, node, weights);
+    morphs.Set(mesh, weights.AsSpan(0, model.Meshes[mesh].TargetCount));
+}
+
+morphs.SetByName(model, "Smile", 1);
+prepared.Pose(world, morphs);
+``` The Khronos models of the glTF conformance set hold the sampling to reference poses
 that `tools/assets/gltf_conformance.py` computes independently (every node's world transform and the skinned bounds,
 eight times per clip, within 1e-4).
 

@@ -74,7 +74,6 @@ public sealed class GltfReader : IModelReader
         private readonly List<ModelLoadNote> _notes = [];
         private readonly ModelBudget _budget = new(options.Limits);
         private GltfFiles _files = null!;
-        private bool _morphTargets;
         private long _reducedVertices;
         private GltfBuffers _buffers = null!;
 
@@ -99,9 +98,7 @@ public sealed class GltfReader : IModelReader
             ModelNode[] nodes = ReadNodes(meshes.Length, skins.Length);
             CheckJoints(nodes, meshes, skins);
             int[] roots = ReadSceneRoots(nodes);
-            ModelAnimation[] animations = ReadAnimations(nodes);
-            if (_morphTargets)
-                Note(ModelLoadNoteKind.SkippedMorphTargets, "Morph targets are not loaded; the model renders undeformed.");
+            ModelAnimation[] animations = ReadAnimations(nodes, meshes);
             if (_reducedVertices > 0)
             {
                 Note(
@@ -348,15 +345,82 @@ public sealed class GltfReader : IModelReader
                 foreach (JsonElement primitive in Array(mesh, "primitives"))
                 {
                     cancellationToken.ThrowIfCancellationRequested();
-                    if (ReadPrimitive(primitive, materialCount) is { } read)
-                        primitives.Add(read);
+                    if (ReadPrimitive(primitive, materialCount) is not { } read)
+                        continue;
+                    if (primitives.Count > 0 && read.Targets.Count != primitives[0].Targets.Count)
+                        throw Malformed($"mesh {meshes.Count}'s primitives do not have the same number of morph targets.");
+                    primitives.Add(read);
                 }
 
-                meshes.Add(new ModelMesh { Name = String(mesh, "name"), Primitives = primitives });
+                int targets = primitives.Count == 0 ? 0 : primitives[0].Targets.Count;
+                float[] weights = targets == 0 ? [] : FloatList(mesh, "weights") ?? [];
+                if (weights.Length != 0 && weights.Length != targets)
+                    throw Malformed($"mesh {meshes.Count} has {weights.Length} weights for {targets} morph targets.");
+                meshes.Add(
+                    new ModelMesh
+                    {
+                        Name = String(mesh, "name"),
+                        Primitives = primitives,
+                        TargetNames = targets == 0 ? [] : TargetNames(mesh, targets),
+                        Weights = weights,
+                    }
+                );
             }
 
             return [.. meshes];
         }
+
+        // extras is the application's own: target names are taken when they are one string per target, as Blender and
+        // other exporters write them, and anything else there is left alone.
+        private static string[] TargetNames(JsonElement mesh, int targets)
+        {
+            if (
+                !mesh.TryGetProperty("extras", out JsonElement extras)
+                || extras.ValueKind != JsonValueKind.Object
+                || !extras.TryGetProperty("targetNames", out JsonElement names)
+                || names.ValueKind != JsonValueKind.Array
+                || names.GetArrayLength() != targets
+            )
+                return [];
+            var result = new string[targets];
+            int i = 0;
+            foreach (JsonElement name in names.EnumerateArray())
+            {
+                if (name.ValueKind != JsonValueKind.String)
+                    return [];
+                result[i++] = StringValue(name, "targetNames");
+            }
+
+            return result;
+        }
+
+        private List<MorphTarget> ReadTargets(JsonElement primitive, int vertexCount)
+        {
+            var targets = new List<MorphTarget>();
+            foreach (JsonElement target in Array(primitive, "targets"))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (target.ValueKind != JsonValueKind.Object)
+                    throw Malformed("a morph target is not an object.");
+                // A target is as many arrays again as the primitive's vertices.
+                _budget.Vertices(vertexCount);
+                targets.Add(
+                    new MorphTarget
+                    {
+                        PositionDeltas = Deltas(target, "POSITION", vertexCount),
+                        NormalDeltas = Deltas(target, "NORMAL", vertexCount),
+                        TangentDeltas = Deltas(target, "TANGENT", vertexCount),
+                    }
+                );
+            }
+
+            return targets;
+        }
+
+        private ReadOnlyMemory<Vector3> Deltas(JsonElement target, string attribute, int vertexCount) =>
+            Index(target, attribute, _buffers.AccessorCount) is { } accessor
+                ? Attribute<Vector3>(accessor, vertexCount, "VEC3")
+                : default;
 
         private MeshPrimitive? ReadPrimitive(JsonElement primitive, int materialCount)
         {
@@ -367,7 +431,6 @@ public sealed class GltfReader : IModelReader
             _budget.Primitives(1);
             _budget.Vertices(vertexCount);
 
-            _morphTargets |= Length(primitive, "targets") > 0;
             int mode = (int)Integer(primitive, "mode", 4, 0, 6);
             if (mode < 4)
             {
@@ -426,6 +489,7 @@ public sealed class GltfReader : IModelReader
                 Indices = indices,
                 Influences = Influences(attributes, vertexCount),
                 Material = Index(primitive, "material", materialCount),
+                Targets = ReadTargets(primitive, vertexCount),
             };
         }
 
@@ -555,7 +619,7 @@ public sealed class GltfReader : IModelReader
             }
         }
 
-        private ModelAnimation[] ReadAnimations(ModelNode[] nodes)
+        private ModelAnimation[] ReadAnimations(ModelNode[] nodes, ModelMesh[] meshes)
         {
             var animations = new List<ModelAnimation>();
             bool skippedWeights = false;
@@ -577,36 +641,49 @@ public sealed class GltfReader : IModelReader
                         "translation" => AnimationPath.Translation,
                         "rotation" => AnimationPath.Rotation,
                         "scale" => AnimationPath.Scale,
+                        "weights" => AnimationPath.Weights,
                         _ => null,
                     };
                     if (kind is null)
                     {
-                        skippedWeights |= path == "weights";
-                        if (path != "weights")
-                            Note(ModelLoadNoteKind.SkippedAnimation, $"An animation channel's path '{path}' is not played.");
+                        Note(ModelLoadNoteKind.SkippedAnimation, $"An animation channel's path '{path}' is not played.");
                         continue;
                     }
 
-                    if (nodes[node].Rest is null)
+                    int width = kind == AnimationPath.Rotation ? 4 : 3;
+                    if (kind == AnimationPath.Weights)
+                    {
+                        width = nodes[node].Mesh is int mesh ? meshes[mesh].TargetCount : 0;
+                        if (width == 0)
+                        {
+                            skippedWeights = true;
+                            continue;
+                        }
+                    }
+                    else if (nodes[node].Rest is null)
                     {
                         skippedMatrix = true;
                         continue;
                     }
 
-                    channels.Add(Channel(samplers[sampler], node, kind.Value));
+                    channels.Add(Channel(samplers[sampler], node, kind.Value, width));
                 }
 
                 animations.Add(new ModelAnimation { Name = String(animation, "name"), Channels = [.. channels] });
             }
 
             if (skippedWeights)
-                Note(ModelLoadNoteKind.SkippedAnimation, "Animation channels of morph target weights are not played.");
+                Note(
+                    ModelLoadNoteKind.SkippedAnimation,
+                    "Animation channels of weights for nodes whose mesh has no morph target are not played."
+                );
             if (skippedMatrix)
                 Note(ModelLoadNoteKind.SkippedAnimation, "Animation channels of nodes given as a matrix are not played.");
             return [.. animations];
         }
 
-        private AnimationChannel Channel(JsonElement sampler, int node, AnimationPath path)
+        // Weights are scalars, as many per key as the mesh has targets; the other paths one vector per key.
+        private AnimationChannel Channel(JsonElement sampler, int node, AnimationPath path, int width)
         {
             AnimationInterpolation interpolation = (String(sampler, "interpolation") ?? "LINEAR") switch
             {
@@ -627,10 +704,10 @@ public sealed class GltfReader : IModelReader
                     throw Malformed($"animation input accessor {input} does not increase.");
             }
 
-            int width = path == AnimationPath.Rotation ? 4 : 3;
+            bool weights = path == AnimationPath.Weights;
             (int count, string outputType) = _buffers.Describe(output);
-            int perKey = interpolation == AnimationInterpolation.CubicSpline ? 3 : 1;
-            if (outputType != $"VEC{width}" || count != keys * perKey)
+            long perKey = (interpolation == AnimationInterpolation.CubicSpline ? 3 : 1) * (weights ? width : 1);
+            if (outputType != (weights ? "SCALAR" : $"VEC{width}") || count != keys * perKey)
                 throw Malformed($"animation output accessor {output} does not hold {keys * perKey} {path} values.");
             return new AnimationChannel
             {
@@ -638,7 +715,7 @@ public sealed class GltfReader : IModelReader
                 Path = path,
                 Interpolation = interpolation,
                 Times = times,
-                Values = _buffers.ReadFloats(output, width),
+                Values = _buffers.ReadFloats(output, weights ? 1 : width),
             };
         }
 

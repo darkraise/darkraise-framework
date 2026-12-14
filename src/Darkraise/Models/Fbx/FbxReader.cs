@@ -7,13 +7,11 @@ namespace Darkraise.Models.Fbx;
 /// <summary>
 /// Reads binary FBX files, versions 7000 to 7999: the model hierarchy with each node's transform as the FBX SDK
 /// composes it (pivots, offsets, pre- and post-rotation, rotation order, geometric transform), mesh geometry split into
-/// triangles with one primitive per material, and Lambert and Phong materials with their textures, embedded or beside
-/// the file. The model is converted to Y up and metres. An ASCII FBX file is refused as unsupported.
+/// triangles with one primitive per material, Lambert and Phong materials with their textures, embedded or beside the
+/// file, skins, blend shapes as morph targets, and animation stacks as clips of node transforms and morph target
+/// weights. The model is converted to Y up and metres. An ASCII FBX file is refused as unsupported.
 /// </summary>
-/// <remarks>
-/// Skins, animation, blend shapes, cameras, lights, NURBS and lines are not loaded; the load report names what was
-/// skipped.
-/// </remarks>
+/// <remarks>Cameras, lights, NURBS and lines are not loaded; the load report names what was skipped.</remarks>
 public sealed class FbxReader : IModelReader
 {
     /// <inheritdoc/>
@@ -52,6 +50,8 @@ public sealed class FbxReader : IModelReader
         private readonly HashSet<ModelLoadNoteKind> _noted = [];
         private readonly List<ModelMesh> _meshes = [];
         private readonly Dictionary<long, IReadOnlyList<FbxPrimitive>> _geometries = [];
+        private readonly Dictionary<long, (FbxMorphs Morphs, MorphTarget[][] Targets)?> _morphs = [];
+        private readonly List<(int Node, FbxMorphs Morphs)> _morphNodes = [];
         private readonly Dictionary<string, int> _meshesByMaterials = new(StringComparer.Ordinal);
         private readonly List<ModelSkin> _skins = [];
         private readonly Dictionary<long, (FbxSkin Skin, int Index)?> _skinOf = [];
@@ -101,8 +101,11 @@ public sealed class FbxReader : IModelReader
 
                 (FbxSkin Skin, int Index)? skin = SkinOf(geometry, indexOf, placing);
                 nodes[placing].Mesh = MeshOf(model, geometry, skin?.Skin);
-                if (nodes[placing].Mesh is not null)
-                    nodes[placing].Skin = skin?.Index;
+                if (nodes[placing].Mesh is null)
+                    continue;
+                nodes[placing].Skin = skin?.Index;
+                if (_morphs.GetValueOrDefault(geometry.Id) is { } morphs)
+                    _morphNodes.Add((placing, morphs.Morphs));
             }
 
             (List<ModelAnimation> clips, HashSet<int> animated) = new FbxAnimations(
@@ -110,8 +113,7 @@ public sealed class FbxReader : IModelReader
                 _budget,
                 Note,
                 _cancellationToken
-            ).Build(indexOf);
-            NoteSkipped();
+            ).Build(indexOf, _morphNodes);
             List<int> roots = [.. Enumerable.Range(0, nodes.Count).Where(node => nodes[node].Parent < 0)];
             Matrix4x4 conversion = FbxTransforms.Conversion(_document.Settings);
             if (!conversion.IsIdentity)
@@ -248,6 +250,14 @@ public sealed class FbxReader : IModelReader
                 _geometries[geometry.Id] = primitives = FbxGeometry.Build(geometry, _budget, Note, _cancellationToken);
             if (primitives.Count == 0)
                 return null;
+            if (!_morphs.TryGetValue(geometry.Id, out (FbxMorphs Morphs, MorphTarget[][] Targets)? morphs))
+            {
+                IReadOnlyList<FbxPrimitive> built = primitives;
+                morphs = FbxMorphs.Read(_document, geometry, _budget) is { } read
+                    ? (read, [.. built.Select(primitive => read.TargetsOf(primitive.ControlPoints, _budget))])
+                    : null;
+                _morphs[geometry.Id] = morphs;
+            }
 
             List<FbxObject> slots =
             [
@@ -265,9 +275,11 @@ public sealed class FbxReader : IModelReader
                 new ModelMesh
                 {
                     Name = geometry.Name,
+                    TargetNames = morphs is { } named ? named.Morphs.Names : [],
+                    Weights = morphs is { } weighted ? weighted.Morphs.Weights : [],
                     Primitives =
                     [
-                        .. primitives.Select(primitive => new MeshPrimitive
+                        .. primitives.Select((primitive, at) => new MeshPrimitive
                         {
                             Positions = primitive.Primitive.Positions,
                             Normals = primitive.Primitive.Normals,
@@ -276,6 +288,7 @@ public sealed class FbxReader : IModelReader
                             Indices = primitive.Primitive.Indices,
                             Influences = skin is null ? default : Influences(primitive, skin),
                             Material = primitive.Slot < materials.Length ? materials[primitive.Slot] : null,
+                            Targets = morphs is { } targeted ? targeted.Targets[at] : [],
                         }),
                     ],
                 }
@@ -293,12 +306,6 @@ public sealed class FbxReader : IModelReader
                     "Vertices with more than four joint weights keep their strongest four."
                 );
             return influences;
-        }
-
-        private void NoteSkipped()
-        {
-            if (_document.Ordered.Any(item => item.Type == "Deformer" && item.Subclass == "BlendShape"))
-                NoteOnce(ModelLoadNoteKind.SkippedMorphTargets, "Blend shapes were not loaded.");
         }
 
         // A conversion that mirrors the model turns its triangles inside out: each is wound the other way. Meshes made
