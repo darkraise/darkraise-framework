@@ -3,16 +3,18 @@ using System.Numerics;
 namespace Darkraise.Models;
 
 /// <summary>
-/// Poses a model: samples a clip into each node's local transform, composes the world transforms, and deforms skinned
-/// primitives by linear-blend skinning. A skinned primitive's deformed vertices are in the model's space: the transform
-/// of the node that places it is not applied to them.
+/// Poses a model: samples a clip into each node's local transform and each mesh's morph target weights, composes the
+/// world transforms, moves primitives by their morph targets and deforms skinned ones by linear-blend skinning. A
+/// skinned primitive's deformed vertices are in the model's space: the transform of the node that places it is not
+/// applied to them.
 /// </summary>
 public static class ModelPose
 {
     /// <summary>
     /// Writes every node's local transform at <paramref name="time"/> seconds into <paramref name="local"/>: a node the
     /// clip moves takes its rest pose with the moved parts replaced; any other node keeps its transform. A time before
-    /// a channel's first key holds that key, and after its last key the last.
+    /// a channel's first key holds that key, and after its last key the last. Channels of morph target weights move no
+    /// transform (<see cref="SampleWeights"/> samples them).
     /// </summary>
     /// <param name="model">The model.</param>
     /// <param name="clip">The clip, or null for the model's own transforms.</param>
@@ -35,21 +37,75 @@ public static class ModelPose
             int node = channels[i].Node;
             if ((uint)node >= (uint)model.Nodes.Count || model.Nodes[node].Rest is not { } pose || Seen(channels, i, node))
                 continue;
+            bool moved = false;
             for (int c = i; c < channels.Count; c++)
             {
                 AnimationChannel channel = channels[c];
                 if (channel.Node != node)
                     continue;
-                pose = channel.Path switch
+                switch (channel.Path)
                 {
-                    AnimationPath.Translation => pose with { Translation = Vector3At(channel, time) },
-                    AnimationPath.Rotation => pose with { Rotation = RotationAt(channel, time) },
-                    _ => pose with { Scale = Vector3At(channel, time) },
-                };
+                    case AnimationPath.Translation:
+                        pose = pose with { Translation = Vector3At(channel, time) };
+                        break;
+                    case AnimationPath.Rotation:
+                        pose = pose with { Rotation = RotationAt(channel, time) };
+                        break;
+                    case AnimationPath.Scale:
+                        pose = pose with { Scale = Vector3At(channel, time) };
+                        break;
+                    default:
+                        continue;
+                }
+
+                moved = true;
             }
 
-            local[node] = pose.ToMatrix();
+            if (moved)
+                local[node] = pose.ToMatrix();
         }
+    }
+
+    /// <summary>
+    /// Writes the morph target weights of a node's mesh at <paramref name="time"/> seconds into
+    /// <paramref name="weights"/>: the mesh's rest weights (0 for a target it gives none), replaced by the clip's
+    /// weights channel for the node when it has one. One weight is written per target of the mesh
+    /// (<see cref="ModelMesh.TargetCount"/>); a node without a mesh writes nothing.
+    /// </summary>
+    /// <param name="model">The model.</param>
+    /// <param name="clip">The clip, or null for the rest weights.</param>
+    /// <param name="time">The time in seconds.</param>
+    /// <param name="node">The node whose mesh is sampled.</param>
+    /// <param name="weights">One weight per morph target of the node's mesh.</param>
+    public static void SampleWeights(Model model, ModelAnimation? clip, float time, int node, Span<float> weights)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual((uint)node, (uint)model.Nodes.Count, nameof(node));
+        if (model.Nodes[node].Mesh is not int index || (uint)index >= (uint)model.Meshes.Count)
+            return;
+        ModelMesh mesh = model.Meshes[index];
+        int count = mesh.TargetCount;
+        ArgumentOutOfRangeException.ThrowIfLessThan(weights.Length, count, nameof(weights));
+        weights = weights[..count];
+        RestWeights(mesh, weights);
+        if (clip is null || count == 0)
+            return;
+        foreach (AnimationChannel channel in clip.Channels)
+        {
+            if (channel.Node != node || channel.Path != AnimationPath.Weights)
+                continue;
+            int perKey = channel.Interpolation == AnimationInterpolation.CubicSpline ? count * 3 : count;
+            if (channel.Times.Length > 0 && channel.Values.Length >= (long)channel.Times.Length * perKey)
+                ValueAt(channel, time, count, weights);
+            return;
+        }
+    }
+
+    /// <summary>A mesh's rest weights, 0 for each target it gives none.</summary>
+    internal static void RestWeights(ModelMesh mesh, Span<float> weights)
+    {
+        for (int t = 0; t < weights.Length; t++)
+            weights[t] = t < mesh.Weights.Count ? mesh.Weights[t] : 0;
     }
 
     private static bool Seen(IReadOnlyList<AnimationChannel> channels, int before, int node)
@@ -190,6 +246,64 @@ public static class ModelPose
         + (joints[at.Joint3] * at.Weights.W);
 
     /// <summary>
+    /// Moves a primitive's positions and normals by its morph targets: each is the primitive's own plus every target's
+    /// delta times its weight. A target of weight 0, or past <paramref name="weights"/>, adds nothing. The normals are
+    /// normalised again when a target that adds to them is applied; a target without normal deltas leaves them as they
+    /// are, and a primitive without normals leaves <paramref name="normals"/> as it is.
+    /// </summary>
+    /// <param name="primitive">The primitive, with its targets.</param>
+    /// <param name="weights">One weight per target (<see cref="SampleWeights"/>).</param>
+    /// <param name="positions">One morphed position per vertex.</param>
+    /// <param name="normals">One morphed normal per vertex, when the primitive has normals.</param>
+    public static void Morph(
+        MeshPrimitive primitive,
+        ReadOnlySpan<float> weights,
+        Span<Vector3> positions,
+        Span<Vector3> normals
+    )
+    {
+        ArgumentNullException.ThrowIfNull(primitive);
+        ReadOnlySpan<Vector3> sourcePositions = primitive.Positions.Span;
+        ReadOnlySpan<Vector3> sourceNormals = primitive.Normals.Span;
+        int count = sourcePositions.Length;
+        ArgumentOutOfRangeException.ThrowIfLessThan(positions.Length, count, nameof(positions));
+        if (sourceNormals.Length > 0)
+            ArgumentOutOfRangeException.ThrowIfLessThan(normals.Length, sourceNormals.Length, nameof(normals));
+        sourcePositions.CopyTo(positions);
+        sourceNormals.CopyTo(normals);
+        bool renormalize = false;
+        IReadOnlyList<MorphTarget> targets = primitive.Targets;
+        for (int t = 0; t < targets.Count && t < weights.Length; t++)
+        {
+            float weight = weights[t];
+            if (weight == 0)
+                continue;
+            ReadOnlySpan<Vector3> positionDeltas = targets[t].PositionDeltas.Span;
+            if (positionDeltas.Length >= count)
+            {
+                for (int v = 0; v < count; v++)
+                    positions[v] += positionDeltas[v] * weight;
+            }
+
+            ReadOnlySpan<Vector3> normalDeltas = targets[t].NormalDeltas.Span;
+            if (sourceNormals.Length > 0 && normalDeltas.Length >= sourceNormals.Length)
+            {
+                for (int v = 0; v < sourceNormals.Length; v++)
+                    normals[v] += normalDeltas[v] * weight;
+                renormalize = true;
+            }
+        }
+
+        if (!renormalize)
+            return;
+        for (int v = 0; v < sourceNormals.Length; v++)
+        {
+            float length = normals[v].Length();
+            normals[v] = length > 0 && float.IsFinite(length) ? normals[v] / length : sourceNormals[v];
+        }
+    }
+
+    /// <summary>
     /// Deforms a skinned primitive's positions and normals by its vertices' four weighted joint matrices; the normals
     /// are normalised again. A primitive without normals leaves <paramref name="normals"/> as it is.
     /// </summary>
@@ -205,9 +319,32 @@ public static class ModelPose
     )
     {
         ArgumentNullException.ThrowIfNull(primitive);
-        ReadOnlySpan<Vector3> sourcePositions = primitive.Positions.Span;
-        ReadOnlySpan<Vector3> sourceNormals = primitive.Normals.Span;
+        Deform(primitive, primitive.Positions.Span, primitive.Normals.Span, joints, positions, normals);
+    }
+
+    /// <summary>
+    /// Deforms a skinned primitive from positions and normals that <see cref="Morph"/> already moved, so that morphing
+    /// and then skinning compose; the normals are normalised again. The sources may be the spans written to. Empty
+    /// <paramref name="sourceNormals"/> leave <paramref name="normals"/> as it is.
+    /// </summary>
+    /// <param name="primitive">The primitive, with its influences.</param>
+    /// <param name="sourcePositions">One position per vertex, in the primitive's bind space.</param>
+    /// <param name="sourceNormals">One normal per vertex, or empty.</param>
+    /// <param name="joints">The skin's joint matrices (<see cref="JointMatrices"/>).</param>
+    /// <param name="positions">One deformed position per vertex.</param>
+    /// <param name="normals">One deformed normal per vertex, when there are source normals.</param>
+    public static void Deform(
+        MeshPrimitive primitive,
+        ReadOnlySpan<Vector3> sourcePositions,
+        ReadOnlySpan<Vector3> sourceNormals,
+        ReadOnlySpan<Matrix4x4> joints,
+        Span<Vector3> positions,
+        Span<Vector3> normals
+    )
+    {
+        ArgumentNullException.ThrowIfNull(primitive);
         ReadOnlySpan<JointInfluences> influences = primitive.Influences.Span;
+        ArgumentOutOfRangeException.ThrowIfLessThan(influences.Length, sourcePositions.Length, nameof(sourcePositions));
         ArgumentOutOfRangeException.ThrowIfLessThan(positions.Length, sourcePositions.Length, nameof(positions));
         if (sourceNormals.Length > 0)
             ArgumentOutOfRangeException.ThrowIfLessThan(normals.Length, sourceNormals.Length, nameof(normals));
@@ -217,9 +354,10 @@ public static class ModelPose
             positions[v] = Vector3.Transform(sourcePositions[v], blend);
             if (sourceNormals.Length > 0)
             {
-                Vector3 normal = Vector3.TransformNormal(sourceNormals[v], blend);
+                Vector3 source = sourceNormals[v];
+                Vector3 normal = Vector3.TransformNormal(source, blend);
                 float length = normal.Length();
-                normals[v] = length > 0 ? normal / length : sourceNormals[v];
+                normals[v] = length > 0 ? normal / length : source;
             }
         }
     }

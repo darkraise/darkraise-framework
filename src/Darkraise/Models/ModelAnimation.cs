@@ -43,7 +43,10 @@ public sealed class ModelSkin
 /// <param name="Weights">The four joints' weights, in the same order.</param>
 public readonly record struct JointInfluences(ushort Joint0, ushort Joint1, ushort Joint2, ushort Joint3, Vector4 Weights);
 
-/// <summary>An animation clip: channels that move nodes' translations, rotations and scales over time.</summary>
+/// <summary>
+/// An animation clip: channels that move nodes' translations, rotations and scales, and their meshes' morph target
+/// weights, over time.
+/// </summary>
 public sealed class ModelAnimation
 {
     /// <summary>The clip's name, or null when it has none.</summary>
@@ -56,7 +59,7 @@ public sealed class ModelAnimation
     public float Duration => Channels.Count == 0 ? 0 : Channels.Max(channel => channel.Times.Span[^1]);
 }
 
-/// <summary>Which part of a node's transform a channel moves.</summary>
+/// <summary>Which part of a node a channel moves: a part of its transform, or its mesh's morph target weights.</summary>
 public enum AnimationPath
 {
     /// <summary>The translation; three values per key.</summary>
@@ -67,6 +70,12 @@ public enum AnimationPath
 
     /// <summary>The scale; three values per key.</summary>
     Scale,
+
+    /// <summary>
+    /// The morph target weights of the node's mesh; one value per target of the mesh
+    /// (<see cref="ModelMesh.TargetCount"/>) per key.
+    /// </summary>
+    Weights,
 }
 
 /// <summary>How a channel's value moves between two keys.</summary>
@@ -88,7 +97,7 @@ public sealed class AnimationChannel
     /// <summary>The node moved.</summary>
     public int Node { get; init; }
 
-    /// <summary>The part of its transform moved.</summary>
+    /// <summary>The part of it moved.</summary>
     public AnimationPath Path { get; init; }
 
     /// <summary>How values move between keys.</summary>
@@ -98,8 +107,9 @@ public sealed class AnimationChannel
     public ReadOnlyMemory<float> Times { get; init; }
 
     /// <summary>
-    /// The keys' values, key after key: three floats per key for a translation or a scale, four for a rotation, and
-    /// three times as many (in-tangent, value, out-tangent) for a cubic spline.
+    /// The keys' values, key after key: three floats per key for a translation or a scale, four for a rotation, one per
+    /// morph target of the node's mesh for weights, and three times as many (in-tangent, value, out-tangent) for a
+    /// cubic spline.
     /// </summary>
     public ReadOnlyMemory<float> Values { get; init; }
 }
