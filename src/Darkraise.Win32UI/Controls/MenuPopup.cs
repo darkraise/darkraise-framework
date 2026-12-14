@@ -592,6 +592,9 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay, IOverlayHost, ISc
         switch (msg)
         {
             case NativeConstants.WM_PAINT:
+                // A popup is no host: content it hosts records its owner window.
+                if (OwnerWindow is { } owner)
+                    PendingHostLayout.FlushFor(owner);
                 HandlePaint();
                 return IntPtr.Zero;
 

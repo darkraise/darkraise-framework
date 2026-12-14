@@ -1094,6 +1094,19 @@ public partial class Window : ContainerControl
     private void ArrangeClientArea(int clientW, int clientH)
     {
         using var layoutScope = FrameTimer.EnterLayout(this);
+        try
+        {
+            ArrangeClientAreaCore(clientW, clientH);
+        }
+        finally
+        {
+            // A pass of the window absorbs its pending host layout request, early returns included.
+            PendingHostLayout.Clear(this);
+        }
+    }
+
+    private void ArrangeClientAreaCore(int clientW, int clientH)
+    {
         LastLayoutClientSize = (clientW, clientH);
 
         if (Children.Count == 0)
@@ -2758,6 +2771,8 @@ public partial class Window : ContainerControl
 
     private void HandleRetainedPaint()
     {
+        FlushPendingLayoutBeforePaint();
+
         // BeginPaint consumes the system update region. Sample it first, only
         // for separated invalidations on a target with retained pixels.
         var region = MaySplitPaint(
@@ -2832,6 +2847,12 @@ public partial class Window : ContainerControl
         var timings = FrameTimer.CompleteFrame(isPartial);
         _frameTimed?.Invoke(timings);
     }
+
+    /// <summary>
+    /// The paint-entry flush: lays this window out now when it awaits a pending host layout, so the
+    /// invalidations that pass makes belong to the paint about to read the update region.
+    /// </summary>
+    internal void FlushPendingLayoutBeforePaint() => PendingHostLayout.FlushFor(this);
 
     internal void TimeFrameForTest(bool isPartial)
     {

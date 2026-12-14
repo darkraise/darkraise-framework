@@ -34,8 +34,11 @@ internal sealed class CountingHost : Panel
     }
 }
 
-/// <summary>A non-visual host that keeps the base <see cref="ContainerControl.PerformLayout"/>.</summary>
-internal sealed class BaseLayoutHost : Panel
+/// <summary>
+/// A non-visual host that keeps the base <see cref="ContainerControl.PerformLayout"/>. It derives from
+/// <see cref="ContainerControl"/> itself, because <see cref="Panel.PerformLayout"/> overrides the base without calling it.
+/// </summary>
+internal sealed class BaseLayoutHost : ContainerControl
 {
     public BaseLayoutHost(Window? owner = null)
     {
