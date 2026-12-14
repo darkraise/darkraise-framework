@@ -119,6 +119,67 @@ public class SizeLayoutPlacementTests
         Assert.False(control.HasExplicitHeight);
     }
 
+    /// <summary>
+    /// An interactive probe (the grid routes presses to focusable hosted controls only) that fills its content in
+    /// <see cref="Marker"/>, so the recording shows where it was painted, and records the presses it receives in its
+    /// own coordinates.
+    /// </summary>
+    private sealed class PressProbe : Control
+    {
+        public static readonly Color Marker = Color.FromArgb(255, 1, 2, 3);
+
+        public PressProbe() => Focusable = true;
+
+        public List<(int X, int Y)> Presses { get; } = [];
+
+        protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea) =>
+            ctx.FillRectangle(contentArea.X, contentArea.Y, contentArea.Width, contentArea.Height, Marker);
+
+        protected internal override void OnMouseDown(MouseButton button, int x, int y)
+        {
+            base.OnMouseDown(button, x, y);
+            Presses.Add((x, y));
+        }
+    }
+
+    public static TheoryData<string> PressedKinds => ["cell", "header"];
+
+    /// <summary>
+    /// UX-3: a hosted control hit-tests where it paints. A press at the centre of the slot the grid painted it in
+    /// reaches it, at the point of that slot.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(PressedKinds))]
+    public void A_hosted_control_takes_the_press_where_it_is_painted(string kind)
+    {
+        var probe = kind == "cell" ? null : new PressProbe { Width = 40, Height = 16 };
+        PressProbe? cellProbe = null;
+        var col = new DataGridColumn
+        {
+            Header = "P",
+            Width = 120,
+            HeaderAlignment = DataGridColumnAlignment.Center,
+        };
+        col = kind == "cell" ? col.WithCellControl(_ => cellProbe = new PressProbe()) : col.WithHeaderControl(probe!);
+        var grid = Grid(col);
+
+        var ctx = Paint(grid);
+        var target = probe ?? cellProbe!;
+        var slot = Assert.Single(ctx.Rects, r => r.Op == "FillRectangle" && r.Color == PressProbe.Marker);
+        Assert.Equal((target.Width, target.Height), ((int)slot.W, (int)slot.H));
+        int x = (int)(slot.X + slot.W / 2);
+        int y = (int)(slot.Y + slot.H / 2);
+        Assert.Equal(kind == "header", y < grid.HeaderHeight);
+
+        grid.RouteLeftClickForTest(x, y);
+
+        var press = Assert.Single(target.Presses);
+        Assert.InRange(press.X, 0, target.Width - 1);
+        Assert.InRange(press.Y, 0, target.Height - 1);
+        Assert.InRange(press.X, x - (int)slot.X - 1, x - (int)slot.X + 1);
+        Assert.InRange(press.Y, y - (int)slot.Y - 1, y - (int)slot.Y + 1);
+    }
+
     [Fact]
     public void A_hosted_control_with_an_explicit_size_keeps_it()
     {
