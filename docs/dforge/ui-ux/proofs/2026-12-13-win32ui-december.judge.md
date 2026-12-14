@@ -1,57 +1,84 @@
 ## Verdict
-verdict: ship f70e3b2ffd22f909
-scores: coverage 17 / fidelity 18 / states 17 / deviations 16
+verdict: ship 65ca7c54f1bad0e1
+scores: coverage 17 / fidelity 17 / states 18 / deviations 15
 
-Judged against the contract in `docs/dforge/specs/2026-12-13-win32ui-december-design.md` as the report stands at fingerprint f70e3b2ffd22f909 (capture at `c1cf91def`, 2026-12-14). The earlier verdict was not used.
+No item is disputed. This is a second ruling on the same fingerprint, made afresh after the proof was corrected for UX-4, the one item I disputed before. The correction relabels four panels and rewrites three passages of the proof report; no capture was retaken and the driver is unchanged. I checked each new statement against the evidence rather than taking it from the report.
 
 ## What I opened
 
-- **Boards (all four, readable at full size):** `artifacts/win32ui-review/boards/startup.png`, `fields.png`, `grid.png`, `cards.png`.
-- **Detail sheets (13 of 62 opened)** under `artifacts/win32ui-review/boards/after/20261214-095113/sheets/`: `Default-Dark-1200x800/{fields,grid,cards}.png`, `Default-Light-1600x1000/fields.png`, `Flat-Dark-960x640/fields.png`, `Flat-Light-960x640/{fields-zoom,grid}.png`, `Flat-Dark-1600x1000/grid.png`, `Default-Dark-960x640/cards-zoom.png`, `Flat-Light-1600x1000/cards.png`, `Default-System-960x640/startup.png`, `Flat-Light-1200x800/startup.png`. The other 49 sheets were not opened; they were checked only through the file listing (62 files, every preset, mode and viewport present) and `comparison.csv`.
-- **Raw panels and state records:** `startup-settings-Default-Light-1200x800.txt` before (`captured=Dark`) and after (`captured=Light`), `startup-settings-Flat-System-1600x1000.png`, `fields-hover-Flat-Dark-960x640.png`, `grid-editing-Default-Dark-1600x1000.png`, `cards-mono` and `cards-same` (before and after), and the supplemental `task4-fields` inline and selected panels.
-- **Walkthrough records:** `matrix/`, `hover/` and `geometry/results.txt` (18 + 12 + 4 = 34 launches, all `exit=0`), one `walk.log` of each kind, `comparison.csv` (420 rows, no `DetailsMatch` False), `controls.csv`, `gallery.csv`, `edit-pixels.csv` (first half), `contrast.csv` (48 rows), `recapture/head-vs-acd8d8e26.txt` and `.csv`, `recapture/d5a91ef38-vs-acd8d8e26.txt`, `recapture/recapture.log`, `compare-captures.ps1`.
-- **Tests read:** `ThemePersistenceTests.ExplicitInitializationReplacesPriorChoice`, `ThemeBootstrapTests.BothBootstrapsStaySilentAndSavedSystemWins`, `ContrastFloorTests.StandardHintPaintAndFocusRules`, `DataGridSortByTests` (`WarmPriceBudget`, `NumericKeysAreNeitherPooledNorLeftOnTheManagedHeap`, `ReportColumnTimes`, `NumberOrderMatchesObjectPathIncludingMissingValues`, `GetterFailurePreservesOrderAndCancelsEdit`), `LabelRelayoutTests` (the three named), `CardsSceneTests` (`EditedCardReusesOtherLabelLayouts`, `FailedMetricsDoNotReportASuccessfulLayout`), `SceneRunnerTests.AdvanceAndRedrawInOneStepFailWithoutFigures`.
-- **Logs:** `requalify-20261214/focused-2548fdaf4.log` (1,132 passed, 0 failed, 5 skipped; `reads=100000 allocated=400176` in four trials; `cold identities=900`, `warm identities=0`, `edit target=1 unrelated=0`), `candidate-2548fdaf4/run-1/1.json` and `baseline-c87cfdf6a/run-1/1.json` with both `exit.txt` files (three `exit=0` each), `heavy-2a65e86f6/win32ui.failed.txt` (11 names: ten imaging, one clipboard).
+For this ruling:
 
-## Per item
+- The corrected proof report: the UX-4 row, the narrow-card sentence in "Walkthrough and evidence index", and the new paragraph in "Grid and cards".
+- The four recomposed sheets `artifacts/win32ui-review/boards/after/20261214-123417/sheets/{Default-Light,Default-Dark,Flat-Light,Flat-Dark}-960x640/cards.png`, and the recomposed board `artifacts/win32ui-review/boards/cards.png`.
+- `compose.ps1` in the run folder (the caption rule at line 51).
 
-| ID | Finding | What shows it |
-|---|---|---|
-| UI-1 | proven | Startup and field boards: typography, surfaces and preset look are the same before and after in Default and Flat. `gallery.csv`: all 16 DataGrid and Card stills identical, all 8 TextBox stills changed. `controls.csv`: 59 of 60 non-hint field crops identical. The persistence test keeps the Flat preset and the Dark default. |
-| UI-2 | proven | Field board labels foreground, fill and ratio per visible hint (Light Neutral 2.713 to 5.676, Light Sand 2.269 to 6.637). `contrast.csv` has 48 rows, lowest after-ratio 5.676. The test asserts the painted colour is `ForegroundMuted` at 4.5:1 or more in 12 palettes x 2 modes x 2 presets, and that disabled, flat and inline hints stay `ForegroundSubtle`. Disabled panels are pixel-identical; the inline panel shows the lighter hint. |
-| UX-1 | proven | Startup board: explicit Light was captured as Dark before and is captured as Light after, in both presets; Dark stays Dark; saved System stays System. State records confirm it. The two tests cover round trip, saved System over opposing configuration and zero `TokensChanged` events. |
-| UX-2 | proven | Field board and sheets: Tab hides the hint, the keep-on-focus option retains it, typing hides it, Ctrl+A and Delete leave it hidden while focused, Tab out restores it. `walk.log` records `focus`, `hint` and `chars` for each step. The test asserts the same sequence. |
-| UX-3 | proven | Grid board: initial, row click, Down, ascending, descending, reset, F2 edit, sort during edit, Ctrl+Up, Enter on header, each with arrow, source index, focus and edit flag. 120 grid records match the baseline. The two tests cover comparator equality, selection, notifications and the failing getter. |
-| UX-4 | proven | Cards board: short, long, monospaced, same-width edit, 126 px constraint and resize to 960x640, with label and sibling bounds; no clipping in any panel or zoom sheet opened. `comparison.csv`: 96 of 96 card pairs identical. Three geometry tests read. Repaint on an on-screen edit is shown by the cards-50 scene reports (each step must deliver one painted frame; three passes, `failed: false`). |
-| OP-1 | proven | Four boards, 62 sheets across 3 viewports x Default and Flat x Light and Dark, saved System, 125/150/200% zoom sheets. Pointer (physical hover with `hover=True`, row and header clicks) and keyboard (Tab, Ctrl+A, Delete, Down, F2, Ctrl+Up, Enter) are both walked. Long unbroken text (150 W), Hebrew, accent, emoji, empty field and long card value are on the boards. |
-| OP-2 | proven | `WarmPriceBudget` asserts 100,000 reads and under 2,097,152 bytes per call; the log shows 100,000 reads and 400,176 bytes in all four trials. The pooling test is read. The grid board's caption carries the same figures. |
-| OP-3 | proven | Scene runner fault tests read. Six matched NativeAOT reports under one runner: figures in the two JSON files opened equal the report's table. The label probe test and its log show 900 cold, 0 warm, 1 edited and 0 unrelated layouts. |
-| State boards table | kept | Each board has the required panels, with state name, contract IDs, preset and mode, viewport, zoom and DPI outside the capture, before and after at 1:1. The fields board includes Light Neutral and Light Sand and points to the 48-row table. |
+Carried over from the first ruling, all opened then and unchanged since (no UI file and no capture changed):
+
+- The criteria, the contract, the UI profile's 2026-12-13 matrix decision.
+- The other three boards, the other 58 detail sheets, `contrast.csv`.
+- The run folder's `run.log`, `combine.ps1`, `hover.ps1`, `gallery.csv`, `controls.csv`, `edit-pixels.csv`, the walk logs of the Default-Light launches at 1200x800 and 960x640 (matrix, hover, geometry) and of the Default-System launch with its saved `settings.json`, and the driver `walk/Program.cs`.
+- `artifacts/win32ui-december/merge-2d93d6e46/`: `head-vs-c1cf91def.csv` and `.txt`, `recapture.log`, `verify-recompose.log`, `focused.log`, `scenes/scenes.txt`.
+- Tests read in full: `ContrastFloorTests.cs`, `ThemePersistenceTests.cs`, `ThemeBootstrapTests.cs`, `DataGridSortByTests.cs`, `LabelRelayoutTests.cs`, `Scenes/CardsSceneTests.cs`, `Scenes/SceneRunnerTests.cs`; in part `win32ui-december.acceptance.cs` (a4 to a6, a9).
+- The `acd8d8e26` qualification log, the live repaint probe under `artifacts/win32ui-renderer-e295e224d/presented/`, the supplemental inline and selected panels under `boards/{before,after}/task4-fields/`, and the `Width` setter in `src/Darkraise.Win32UI/Controls/Control.cs`.
+
+## UX-4, decided again
+
+The corrected text makes five checkable statements. Each one matches what I see:
+
+| Statement in the report | What the evidence shows |
+|---|---|
+| The four 960x640 panels are captioned "Width 280, no resize". | All four sheets carry that caption on both the before and after panel. The 1200x800 and 1600x1000 panels keep "Resize to 960×640". |
+| In a 960x640 launch the step resizes nothing. | `walk/Program.cs` line 165 calls `SizeClient(960,640)` on a window whose record already reads `client=960,640`. |
+| Assigning `Width` requests no layout. | The setter in `Control.cs` records the explicit size and calls `UpdateBounds()` only. |
+| The panels show 280×88 with the sibling at y=116 (Flat: 280×122, y=150) and an empty band. | The captions and the 960x640 walk log give those values; the band is visible in all four sheets. |
+| Baseline and candidate are identical there. | The before and after captions carry the same bounds, and `controls.csv` and the comparison log count every card pair as matching. |
+
+With that, the row no longer rests on evidence that shows a different state. What carries each part of UX-4:
+
+- **Edits:** short to long moves the sibling from y=52 to 73; the mono and same-width edits keep y=49; `WidthAndMetricsMoveTheNextSibling` and `EditedCardReusesOtherLabelLayouts` compare against an uncached reference.
+- **Resize:** the eight 1200x800 and 1600x1000 pairs end at 280×45 with the sibling at y=73 (Flat: 280×50, y=78), equal to the baseline, with no clipping.
+- **Metric changes:** the 125%, 150% and 200% sheets, and `UnwrappedMetricsFollowScaleAndReapplyBoxConstraints` at window scales 1, 1.25, 1.5 and 2.
+- **Constraint:** the 126 px panel in all twelve launches.
+
+The stale geometry itself is not a breach of UX-4 as written. The item promises reflow on edits, resize and metric changes; the step in question is none of those, it is a bare property assignment by the proof's driver. The behaviour is the baseline's, and the contract's Decisions exclude unrelated baseline repairs. The report now says this in plain terms and passes it to the owner as a finding outside the plan. UX-4 holds.
 
 ## Scores
 
-- **Every Item Has Evidence: 17.** All nine items have a row whose evidence I opened and which shows that item. Deductions:
-  - The live repaint probe cited under "Grid and cards" exists only as prose in `docs/win32ui/reviews/2026-12-13-renderer-performance.md`; no raw record of it was found, so it was not counted.
-  - `ReportColumnTimes` is an explicit test and is skipped in the cited log; no log of its run was opened.
-  - The baseline figures on the boards (900 warm layouts; 3,850,148 reads) were not traced to a log I opened.
-  - I opened 13 of 62 sheets.
-- **Built Matches Promised: 18.** Real demo controls, existing tokens, unchanged copy and hierarchy. The hint colour is the only visible colour change; the Mode selector change on Light is the UX-1 fix. Entered value, label, focus ring and error border remain distinct from the hint in every sheet opened. Minor: the fields, grid and cards captions give the requested preset and mode, and the effective mode only in the text record.
-- **Every State Is Shown: 17.** Field data and control states (empty, hover, focus, retained, filled, cleared, blur, read-only, disabled, invalid, long, Sand), grid states and card states are shown at 960x640, 1200x800 and 1600x1000 in all four explicit theme combinations, and the keyboard walk is evidenced. Deductions: scales above 100% are app zoom on a 96 DPI monitor plus test scales, not monitor DPI; selected and inline fields are shown only at 1200x800; keys were sent as directed window messages.
-- **Deviations Are Cited: 16.** No row is marked deviation. Every difference I found is already disclosed in the report with a measured explanation, and none departs from the contract:
-  - Title bar rows differ with window activation (34 panels).
-  - A two-pixel caret strip differs in three cleared fields.
-  - The 10 by 10 sort arrow differs in 15 grid panels because it is animating when captured.
-  - The dark cell editor border differs by one level in one channel. `edit-pixels.csv` shows the two values swap direction between launches of the same baseline, so it does not follow the build.
-  - The same-width card capture wraps its title, so it shows geometry only, as the report says.
-  - The scale limit is stated as a limit of this host (one 96 DPI monitor). It carries no user quote, and needs none because the row is not marked unverifiable and the zoom sheets show the geometry.
+### Every Item Has Evidence: 17
+
+All nine rows cite evidence I opened, and it shows the item. What keeps this out of the top band:
+
+- The UX-4 row names `WrappedResizeGainsAndLosesVerticalScroll` as resize evidence. The test changes the label's text and checks the scrollbar appearing and going; it resizes nothing. My first report named it the same way in a clearing option, and that was wrong. The resize claim stands on the eight live pairs. `a9_wrapped_geometry_matches_a_fresh_tree_when_scrollbars_appear_and_disappear` does resize the viewer (240 to 132 to 240) against a fresh tree, and its class ran at the head, but the row does not name it.
+- In those eight pairs the label carries an explicit width of 280, so the window resize changes no constraint on it. What the pairs show is that the layout pass a resize runs brings the label and its sibling to the correct geometry.
+- `DataGridSortByTests.ReportColumnTimes` (cited by the OP-2 row) and the late-registration acceptance test are explicit and were skipped in `focused.log` at `2d93d6e46`. OP-2 stands on `WarmPriceBudget`, which printed `reads=100000 allocated=400176` four times.
+- The supplemental inline and selected captures date from `5da6cfad1+fields` and the live repaint probe from `e295e224d`; neither was repeated at the head.
+
+### Built Matches Promised: 17
+
+Across the 420 pairs the build keeps components, tokens, hierarchy, spacing and copy. The only colour change is the standard hint, as UI-2 promises: the disabled hint is unchanged in every theme, the inline hint is unchanged in the supplemental pair, the focus ring and red error border stay distinct, and Flat keeps its larger type. `gallery.csv` records Card and DataGrid stills as pixel-identical and only TextBox stills as changed. The boards put state names, contract IDs, preset, effective mode, viewport and scale outside the captured controls, with before and after at one scale. The four relabelled panels now say what they show.
+
+### Every State Is Shown: 18
+
+Unchanged from the first ruling. Every state the contract lists is shown in Light and Dark, Default and Flat, at three window sizes: nine field states plus Light Sand and the 150-character value, ten grid states, six card states plus three zoom levels, and the three startup choices. Hover comes from a separate launch with a physical cursor (`hover=True`). The keyboard walk (Tab, Shift+Tab, Ctrl+A, Delete, Down, F2, Ctrl+Up, Enter) is recorded step by step, and the report states that keys are directed window messages and that two grid steps are set programmatically.
+
+### Deviations Are Cited: 15
+
+The two differences I found are now both stated, with a reason I could verify:
+
+- **Stale geometry after a bare `Width` assignment.** It is no longer inside the pass claim. The report describes it, shows it predates the work and places it outside the plan. That placement has an owner's decision behind it, the contract's Decisions line excluding unrelated baseline repairs, but the report does not quote that line.
+- **Scale by application zoom.** The profile asks for 100% to 200% scaling of field and label geometry and calls the matrix a verification target. Zoom on a 96 DPI monitor plus test scales meets that wording, and the report says monitor transitions are untested. It does not cite the profile decision by date.
+
+The score sits at the floor of the passing band because both citations are implicit. Quoting the spec's exclusion and the profile's 2026-12-13 decision would lift it; neither omission hides a difference.
 
 ## Disputed items
 
 None.
 
-## Residual notes (not disputes)
+## Notes that are not disputes
 
-- The report could cite a raw record for the live repaint probe, or drop the claim; UX-4 stands without it.
-- The Win32UI suite still exits 1 with 11 failures, none in the December controls (ten imaging cases that match the baseline, and one clipboard contention case). This is outside the UI/UX contract.
+- Every card panel sets `title.Wrap = true`, so the captures do not exercise the unwrapped measurement reuse the work adds. That path is proven by tests and by the screen-readback probe at `e295e224d`; the report says the same-width capture shows geometry only.
+- "Large values" from OP-1 has no panel of its own. I accepted the long-value card, the 150-character field, the 100,000-row sorts and the infinities in `NumberOrderMatchesObjectPathIncludingMissingValues`.
+- The 19 panels that differ between the two head captures stay inside the caret strip, the animated sort arrow and the dark editor border (one level of 255).
+- The stale-geometry finding is real framework behaviour worth the owner's attention on its own: a label whose explicit width changes keeps its old height until something else runs a layout pass.
 
-Verdict: ship f70e3b2ffd22f909
+Verdict: ship 65ca7c54f1bad0e1
