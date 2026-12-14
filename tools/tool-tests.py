@@ -27,6 +27,7 @@ SERIAL = {
     "test_data_base_exit_acceptance.py",
     "test_jpeg_codec_acceptance.py",
     "test_metadata_riskiest.py",
+    "test_testing_compare.py",
 }
 
 
