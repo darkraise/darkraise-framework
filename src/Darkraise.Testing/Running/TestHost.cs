@@ -92,7 +92,25 @@ public static class TestHost
         }
         if (options.List)
         {
-            Write(output, string.Concat(selected.Select(testCase => testCase.Id + "\n")));
+            int length = 0;
+            foreach (var testCase in selected)
+                length = checked(length + testCase.Id.Length + 1);
+            Write(
+                output,
+                string.Create(
+                    length,
+                    selected,
+                    static (text, list) =>
+                    {
+                        foreach (var testCase in list)
+                        {
+                            testCase.Id.AsSpan().CopyTo(text);
+                            text[testCase.Id.Length] = '\n';
+                            text = text[(testCase.Id.Length + 1)..];
+                        }
+                    }
+                )
+            );
             return 0;
         }
 

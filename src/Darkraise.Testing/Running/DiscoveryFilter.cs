@@ -41,6 +41,20 @@ public sealed class DiscoveryFilter
         return filter;
     }
 
+    /// <summary>Whether a block of classes may contain a match for a qualified ID filter.</summary>
+    public bool MatchesGroup(string groups)
+    {
+        // Everything before the final dot must occur in the class name. A method-only
+        // fragment (including a leading dot) cannot rule out a block.
+        foreach (string fragment in fragments)
+        {
+            int dot = fragment.LastIndexOf('.');
+            if (dot <= 0 || groups.AsSpan().Contains(fragment.AsSpan(0, dot), StringComparison.Ordinal))
+                return true;
+        }
+        return false;
+    }
+
     /// <summary>Match the two parts of an ID without storing the class prefix for every method twice.</summary>
     public bool MatchesClass(string group, string methods)
     {
