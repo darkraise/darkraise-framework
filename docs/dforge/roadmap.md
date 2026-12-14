@@ -3,12 +3,13 @@
 **Product:** a managed, zero-dependency media stack in the core Darkraise package (raster codecs, metadata, fonts and text, vector and SVG, PDF, ebooks and documents with an HTML/CSS layout engine, OCR, video and audio) for darkcloud, darkfoto, other darkraise apps and NuGet users
 **Spec:** docs/dforge/specs/2026-11-24-portable-media-stack-design.md
 **Non-goals:** GPU acceleration, handwriting OCR
+**Rescope (owner 2026-12-14):** epics are not shaped around darkcloud's replacements; base codecs and popular formats come first, video (M11, M12), OCR (M10) and PDF (M5) later; finished work merges to master before new branches; per-epic gates are lighter (one-hour fuzz campaigns batched with M13 catching up, port-and-vector tests instead of bit-exact native-reference conformance, one Fable review per milestone instead of per-epic final review panels); independent epics may run as 4-5 parallel lanes
 
 | M | Name | Exit criteria | Register | State | Note |
 |---|---|---|---|---|---|
 | M0 | Discovery | brief, users, non-goals and requirement list approved | docs/dforge/registers/2026-11-24-m0-discovery.md | closed | audit 2026-11-24 2f0c643: 7 MET, 0 deferred |
 | M1 | Foundations | architecture recorded; a pushed branch builds and tests on ghr; corpora, benchmark and fuzz harnesses run one sample target; primitives merged; gates.md declared; the NativeAOT test app passes on the four platforms | docs/dforge/registers/2026-11-24-m1-foundations.md | closed | audit 2026-11-30 078944a: 130 MET (11 by owner ruling), 32 deferred or n/a; re-check 2026-12-01 |
-| M2 | Web formats and serving | JPEG, PNG/APNG, GIF, WebP and simple formats pass R5 and their R3 target runs; serving pipeline and metadata merged; darkcloud on v2.1.0 without ImageSharp or MetadataExtractor, suites green | docs/dforge/registers/2026-11-24-m2-web-formats-serving.md | open | - |
+| M2 | Web formats and serving | JPEG, PNG/APNG, GIF, WebP and simple formats pass R5 and their R3 target runs (BMP's target moved to M13 register row 10 by the 2026-12-14 rescope); serving pipeline and metadata merged; suites green (darkcloud clause dropped by the owner's 2026-12-14 rescope) | docs/dforge/registers/2026-11-24-m2-web-formats-serving.md | open | - |
 | M3 | Fonts and vector | fonts, shaping, canvas and SVG merged with conformance evidence; engine text renders on Linux; darkcloud sketches and SVG thumbnails on v2.2.0 | docs/dforge/registers/2026-11-24-m3-fonts-vector.md | open | - |
 | M4 | PDF read and render | parser, filters, text extraction and renderer pass their corpora; darkcloud PDF previews and text on v2.3.0 without PDFtoImage or PdfPig | docs/dforge/registers/2026-11-24-m4-pdf-read-render.md | open | - |
 | M5 | PDF write and edit, TIFF | writer, editing, forms and signatures, TIFF and the engine's managed import/export merged; v2.4.0 | docs/dforge/registers/2026-11-24-m5-pdf-write-tiff.md | open | - |
