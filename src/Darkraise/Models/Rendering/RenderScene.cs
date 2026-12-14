@@ -24,6 +24,12 @@ public sealed class RenderScene
             : throw new ArgumentException("The model was not prepared by the software renderer.", nameof(model));
     }
 
+    /// <summary>
+    /// A number that grows each time a pose moved the vertices: while it is the same, <see cref="Positions"/>,
+    /// <see cref="Normals"/> and <see cref="Tangents"/> are what they were.
+    /// </summary>
+    public int PoseVersion => _scene.PoseVersion;
+
     /// <summary>The vertices' positions in model space.</summary>
     public ReadOnlyMemory<Vector3> Positions => _scene.Positions;
 
