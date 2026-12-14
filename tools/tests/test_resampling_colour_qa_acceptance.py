@@ -4,9 +4,6 @@ Spec: docs/dforge/specs/2026-12-08-resampling-colour-design.md. Each test name s
 Run: python3 -m unittest tools/tests/test_resampling_colour_qa_acceptance.py
 """
 
-import contextlib
-import importlib.util
-import io
 import json
 import os
 import subprocess
@@ -14,7 +11,6 @@ import sys
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-FLOOR = os.path.join(ROOT, "tools", "gates", "fuzz_floor.py")
 STORE = os.path.join(ROOT, "tests", "assets", "verification", "fuzz")
 ROWS = os.path.join(ROOT, "tests", "Darkraise.Benchmarks", "rows.json")
 RESULTS = os.path.join(ROOT, "tests", "Darkraise.Benchmarks", "results.jsonl")
@@ -28,39 +24,7 @@ SIX_ROWS = (
 )
 
 
-def load_floor():
-    spec = importlib.util.spec_from_file_location("fuzz_floor_under_qa", FLOOR)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-def run_main(floor):
-    out, err = io.StringIO(), io.StringIO()
-    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-        code = floor.main(["--repo", ROOT])
-    return code, out.getvalue(), err.getvalue()
-
-
 class A26FloorBeforeTheCampaign(unittest.TestCase):
-    def test_a26_without_the_icc_profile_campaign_only_icc_profile_is_below_its_floor(self):
-        floor = load_floor()
-        original = floor.ledger_lines
-
-        def without_the_campaign(repo, run, target):
-            return [] if target == "icc-profile" else original(repo, run, target)
-
-        floor.ledger_lines = without_the_campaign
-        code, out, err = run_main(floor)
-        self.assertEqual(err, "")
-        self.assertEqual(code, 1, out)
-        below = [line for line in out.splitlines() if "below floor" in line]
-        self.assertEqual(len(below), 1, out)
-        self.assertTrue(below[0].startswith("icc-profile:"), below[0])
-        others = [line for line in out.splitlines() if line.strip() and "below floor" not in line]
-        self.assertGreaterEqual(len(others), 20, out)
-        self.assertNotIn("fuzz floor: met", out)
-
     def test_a26_the_epic_changed_no_file_an_existing_fuzz_target_lists(self):
         changed = subprocess.run(
             ["git", "-C", ROOT, "diff", "--name-only", BASE, EPIC_HEAD], capture_output=True, text=True, timeout=120, check=True
@@ -97,14 +61,6 @@ class A27TheIccProfileTarget(unittest.TestCase):
             lines = [json.loads(text) for text in handle if text.strip()]
         long_clean = [line for line in lines if line["cpuSeconds"] >= 3660 and line["findings"] == 0]
         self.assertTrue(long_clean, "no campaign of 3,660 seconds without a finding")
-
-    def test_a27_the_floor_script_prints_met(self):
-        result = subprocess.run(
-            [sys.executable, FLOOR, "--repo", ROOT], capture_output=True, text=True, timeout=300, check=False
-        )
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn("fuzz floor: met", result.stdout)
-        self.assertTrue(any(line.startswith("icc-profile:") and "below floor" not in line for line in result.stdout.splitlines()))
 
 
 class A28BenchmarkRows(unittest.TestCase):

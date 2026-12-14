@@ -21,6 +21,17 @@ public sealed class TestContext
     /// <summary>The helper that collects the test's output.</summary>
     public ITestOutputHelper TestOutputHelper { get; }
 
+    private Dictionary<Type, object>? fixtures;
+
+    internal void AddFixture(Type type, object value) => (fixtures ??= []).Add(type, value);
+
+    /// <summary>Get the shared instance registered for this case by the generated registry.</summary>
+    public T GetFixture<T>()
+        where T : class =>
+        fixtures is not null && fixtures.TryGetValue(typeof(T), out object? value)
+            ? (T)value
+            : throw new InvalidOperationException($"No fixture registered for {typeof(T)}");
+
     internal static void Enter(TestContext context) => CurrentContext.Value = context;
 
     private sealed class DiscardingOutput : ITestOutputHelper

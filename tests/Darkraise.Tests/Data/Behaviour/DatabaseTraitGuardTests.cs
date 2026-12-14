@@ -18,14 +18,7 @@ public sealed class DatabaseTraitGuardTests
     [Fact]
     public void Only_the_behaviour_host_carries_the_database_trait()
     {
-        Type[] types =
-        [
-            .. typeof(DatabaseTraitGuardTests)
-                .Assembly.GetTypes()
-                .Where(type => type != typeof(Fixture) && type != typeof(MarkedFixture)),
-        ];
-
-        Assert.Empty(DatabaseTraitGuard.Outside(types));
+        AssertNoDatabaseTraitIn(typeof(DatabaseTraitGuardTests).Assembly);
         Assert.Empty(DatabaseTraitGuard.Outside([typeof(BehaviourSuiteTests)]));
         Assert.Equal(
             2,
@@ -37,6 +30,12 @@ public sealed class DatabaseTraitGuardTests
                         .Any(trait => trait.Name == "Category" && trait.Value == "Database")
                 )
         );
+    }
+
+    internal static void AssertNoDatabaseTraitIn(Assembly assembly)
+    {
+        Type[] types = [.. assembly.GetTypes().Where(type => type != typeof(Fixture) && type != typeof(MarkedFixture))];
+        Assert.Empty(DatabaseTraitGuard.Outside(types));
     }
 
     private static class Fixture

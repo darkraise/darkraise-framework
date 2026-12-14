@@ -6,6 +6,7 @@ internal enum Construction
     None,
     Parameterless,
     WithOutputHelper,
+    Injected,
 }
 
 // FullName is the class's namespace, containing types and name joined by dots (the id prefix and the group);
@@ -15,14 +16,21 @@ internal enum Construction
 internal sealed record TestClassModel(
     string FullName,
     string TypeName,
-    Construction Construction,
+    string ConstructorArguments,
+    EquatableArray<FixtureRequirement> RequiredFixtures,
+    EquatableArray<string> ClassFixtures,
+    EquatableArray<string> AssemblyFixtures,
+    EquatableArray<string> Resources,
     bool IsAsyncLifetime,
     bool IsAsyncDisposable,
     bool IsDisposable,
     EquatableArray<string> Traits,
     string? Collection,
     EquatableArray<TestMethodModel> Methods,
-    EquatableArray<DiagnosticModel> Diagnostics
+    EquatableArray<DiagnosticModel> Diagnostics,
+    EquatableArray<string> Registrations = default
 );
 
-internal sealed record CollectionDefinitionModel(string Name, bool DisableParallelization);
+internal sealed record FixtureRequirement(string Type, DiagnosticModel Missing);
+
+internal sealed record CollectionDefinitionModel(string Name, bool DisableParallelization, EquatableArray<string> Fixtures);

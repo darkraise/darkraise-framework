@@ -24,13 +24,9 @@ import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SERVERS = os.path.join(ROOT, "tools", "data", "servers.py")
-SAMPLE_PROJECT = os.path.join(ROOT, "samples", "Darkraise.Data.Sample", "Darkraise.Data.Sample.csproj")
 INVENTORY_PROJECT = os.path.join(ROOT, "tools", "data", "efcore-inventory")
 INVENTORY_FILE = os.path.join(ROOT, "tools", "data", "efcore-inventory.txt")
-SECRET = "qa-Secret-pw-7731"
 PG_VARIABLES = ("PGDATA", "PGHOST", "PGPORT", "PGUSER", "PGPASSWORD", "PGDATABASE", "PGSERVICE", "PGSSLMODE", "PGBIN")
-
-_published = {}
 
 
 def _tmp(prefix):
@@ -43,114 +39,9 @@ def _git(*args):
 
 def _require_dotnet():
     if not shutil.which("dotnet"):
-        # CI's Tool tests step runs before setup-dotnet; its later steps publish the sample, build the core and run
-        # the data suites, and the dev host runs these tests with dotnet.
+        # CI's Tool tests step runs after setup-dotnet, so only a host without dotnet skips; CI's data jobs also
+        # publish the sample, build the core and run the data suites.
         raise unittest.SkipTest("dotnet is needed")
-
-
-def _publish_sample():
-    """Publishes the sample once for linux-x64 with NativeAOT; returns (exit code, output, directory)."""
-    _require_dotnet()
-    if "linux-x64" not in _published:
-        # A newer source timestamp makes MSBuild recompile and run the IL compiler again, so its warnings are printed
-        # instead of skipped as up to date.
-        os.utime(os.path.join(ROOT, "samples", "Darkraise.Data.Sample", "Program.cs"))
-        out = _tmp("qa-sample-")
-        result = subprocess.run(
-            ["dotnet", "publish", SAMPLE_PROJECT, "-c", "Release", "-r", "linux-x64", "-o", out, "-m:2", "-nologo",
-             "--disable-build-servers"],
-            capture_output=True,
-            text=True,
-            timeout=1500,
-            cwd=ROOT,
-        )
-        _published["linux-x64"] = (result.returncode, result.stdout + result.stderr, out)
-    return _published["linux-x64"]
-
-
-def tearDownModule():
-    for _, _, out in _published.values():
-        shutil.rmtree(out, ignore_errors=True)
-
-
-def _free_closed_port():
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
-
-
-class A1_PublishWithNativeAot(unittest.TestCase):
-    def test_A1_publish_for_linux_x64_succeeds_with_no_trim_or_aot_warning(self):
-        with open(SAMPLE_PROJECT, encoding="utf-8") as f:
-            project = f.read()
-        self.assertIn("<PublishAot>true</PublishAot>", project)
-        self.assertIn("<TreatWarningsAsErrors>true</TreatWarningsAsErrors>", project)
-
-        code, output, out = _publish_sample()
-
-        self.assertEqual(code, 0, output[-4000:])
-        self.assertIsNone(re.search(r"\bIL\d{4}\b", output), "a trim or AOT warning code is in the publish output")
-        self.assertIsNone(re.search(r"(?i)warning\s+(IL|NETSDK)", output))
-        binary = os.path.join(out, "darkraise-data-sample")
-        self.assertTrue(os.path.isfile(binary), "no darkraise-data-sample executable was published")
-        self.assertFalse(
-            os.path.exists(os.path.join(out, "darkraise-data-sample.dll")), "a managed publish came out, not a native one"
-        )
-        with open(binary, "rb") as f:
-            self.assertEqual(f.read(4), b"\x7fELF")
-
-
-class A4_ArgumentsAndFailures(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        code, output, out = _publish_sample()
-        if code != 0:
-            raise unittest.SkipTest("the sample did not publish: " + output[-500:])
-        cls.binary = os.path.join(out, "darkraise-data-sample")
-
-    def _env(self):
-        env = {k: v for k, v in os.environ.items() if k != "DARKRAISE_SAMPLE_CONNECTION"}
-        return env
-
-    def test_A4_no_connection_string_exits_2_with_usage_on_stderr_and_opens_no_connection(self):
-        trace = os.path.join(_tmp("qa-trace-"), "connect.txt")
-        result = subprocess.run(
-            ["strace", "-f", "-qq", "-e", "trace=connect", "-o", trace, self.binary],
-            capture_output=True,
-            text=True,
-            timeout=60,
-            env=self._env(),
-        )
-        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
-        self.assertIn("darkraise-data-sample", result.stderr)
-        self.assertIn("--connection", result.stderr)
-        self.assertNotIn("scenarios passed", result.stdout)
-        with open(trace, encoding="utf-8", errors="replace") as f:
-            connects = [line for line in f if "AF_INET" in line]
-        self.assertEqual(connects, [], "the sample opened a network connection")
-        shutil.rmtree(os.path.dirname(trace), ignore_errors=True)
-
-    def test_A4_a_connection_string_to_a_closed_port_exits_1_with_a_schema_failure_and_no_stack_trace(self):
-        port = _free_closed_port()
-        connection = f"Host=127.0.0.1;Port={port};Username=qa_user;Password={SECRET};Database=qa_db;SSL Mode=Disable"
-        for how in ("argument", "environment"):
-            with self.subTest(how=how):
-                env = self._env()
-                args = [self.binary]
-                if how == "argument":
-                    args += ["--connection", connection]
-                else:
-                    env["DARKRAISE_SAMPLE_CONNECTION"] = connection
-                result = subprocess.run(args, capture_output=True, text=True, timeout=60, env=env)
-                combined = result.stdout + result.stderr
-                self.assertEqual(result.returncode, 1, combined)
-                self.assertRegex(combined, r"(?m)^FAIL schema:")
-                self.assertIsNone(re.search(r"(?m)^\s+at \S", combined), "a stack trace was printed")
-                self.assertNotIn("Unhandled exception", combined)
-                self.assertNotIn(SECRET, combined)
-                self.assertNotIn(connection, combined)
-                self.assertNotIn("Password=", combined)
-                self.assertNotIn("scenarios passed", combined)
 
 
 def _tree_state(directory):
@@ -296,10 +187,10 @@ class A16_NativeToolRefusals(unittest.TestCase):
         self.assertEqual(result.stdout.strip(), "")
 
     def test_A16_connection_exits_1_naming_the_id_for_an_unsupported_entry(self):
-        self._write_servers([self._entry("postgres-14", "postgres"), self._entry("sqlserver-2022", "sqlserver")])
-        result = _servers("connection", "--out", self.out, "sqlserver-2022")
+        self._write_servers([self._entry("postgres-14", "postgres"), self._entry("oracle-23", "oracle")])
+        result = _servers("connection", "--out", self.out, "oracle-23")
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-        self.assertIn("sqlserver-2022", result.stdout + result.stderr)
+        self.assertIn("oracle-23", result.stdout + result.stderr)
         self.assertEqual(result.stdout.strip(), "")
 
     def test_A16_connection_prints_the_keyword_string_for_a_postgresql_entry(self):

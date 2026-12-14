@@ -19,6 +19,22 @@ public sealed partial class SessionFailureTests : IDisposable
 
     public void Dispose() => Directory.Delete(dir, recursive: true);
 
+    [Theory]
+    [InlineData("--journal", "--junit")]
+    [InlineData("--journal", "--report-trx")]
+    [InlineData("--junit", "--report-trx")]
+    public void Reports_and_journal_must_use_distinct_files(string first, string second)
+    {
+        string file = F("shared.trx");
+        File.WriteAllText(file, "original");
+        string[] args = second == "--report-trx"
+            ? [second, "--results-directory", dir, "--report-trx-filename", "shared.trx"]
+            : [second, Path.Combine(dir, ".", "shared.trx")];
+        FixtureResult result = PlatformFixture.Run(["--trait", "Kind=pass", first, file, .. args], Limit);
+        Assert.Equal(5, result.ExitCode);
+        Assert.Equal("original", File.ReadAllText(file));
+    }
+
     [Fact]
     public void A_test_that_ignores_its_timeout_ends_the_process()
     {

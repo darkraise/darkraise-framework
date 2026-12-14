@@ -20,6 +20,12 @@ public sealed record DatabaseServer(
     /// <summary>The absolute path of the PEM file of the CA that signed the server's certificate, or null.</summary>
     public string? Ca { get; init; }
 
+    /// <summary>The absolute path of the PEM file of the server's own certificate, or null.</summary>
+    public string? Certificate { get; init; }
+
+    /// <summary>True when the server is reached with the runner's integrated (Windows) login instead of a password.</summary>
+    public bool Integrated { get; init; }
+
     /// <summary>The extra login roles of the server by key (<c>scram</c>, <c>password</c>, <c>md5</c>, <c>scram_nfkc</c>).</summary>
     public IReadOnlyDictionary<string, DatabaseRole> Roles { get; init; } = NoRoles;
 }

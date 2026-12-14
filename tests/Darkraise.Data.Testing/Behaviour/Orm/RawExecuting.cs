@@ -1,3 +1,4 @@
+#if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL
 using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.CompilerServices;
@@ -203,3 +204,4 @@ public static class RawExecuting
         throw new BehaviourFailedException($"{error.GetType().Name} carries no server error: {error.Message}");
     }
 }
+#endif

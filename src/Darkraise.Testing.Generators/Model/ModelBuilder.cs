@@ -11,7 +11,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace Darkraise.Testing.Generators.Model;
 
-internal static class ModelBuilder
+internal static partial class ModelBuilder
 {
     private const string Root = "Darkraise.Testing.";
 
@@ -61,7 +61,8 @@ internal static class ModelBuilder
             return null;
 
         string fullName = FullName(type);
-        Construction construction = Construction.None;
+        string arguments = "";
+        List<FixtureRequirement> requiredFixtures = [];
         List<TestMethodModel> methods = [];
         List<DiagnosticModel> diagnostics = [];
         // xUnit discovers no test in a struct either; each is reported rather than dropped without a word.
@@ -87,7 +88,34 @@ internal static class ModelBuilder
                 );
             else
             {
-                construction = ConstructionOf(type, symbols, fullName, out DiagnosticModel? unconstructible);
+                Construction construction = ConstructionOf(type, symbols, fullName, out DiagnosticModel? unconstructible);
+                if (construction is Construction.Injected or Construction.WithOutputHelper)
+                {
+                    var ctor = type.InstanceConstructors.Single(Reachable);
+                    List<string> parameters = [];
+                    foreach (var parameter in ctor.Parameters)
+                    {
+                        if (SymbolEqualityComparer.Default.Equals(parameter.Type, symbols.OutputHelper))
+                        {
+                            parameters.Add("context.TestOutputHelper");
+                            continue;
+                        }
+                        string dependency = parameter.Type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+                        requiredFixtures.Add(
+                            new FixtureRequirement(
+                                dependency,
+                                DiagnosticModel.Create(
+                                    Diagnostics.Constructor,
+                                    ctor.Locations.FirstOrDefault(),
+                                    fullName,
+                                    "missing fixture registration for " + dependency
+                                )
+                            )
+                        );
+                        parameters.Add("context.GetFixture<" + dependency + ">()");
+                    }
+                    arguments = string.Join(", ", parameters);
+                }
                 HashSet<string> duplicated = Duplicates(attributed, diagnostics);
                 foreach ((IMethodSymbol method, AttributeData attribute) in attributed)
                 {
@@ -115,13 +143,29 @@ internal static class ModelBuilder
                         sources = found;
                     }
 
+                    if (Policy(attribute, method) is not { } policy)
+                    {
+                        diagnostics.Add(
+                            DiagnosticModel.Create(
+                                Diagnostics.InvalidPolicy,
+                                method.Locations.FirstOrDefault(),
+                                fullName + "." + method.Name
+                            )
+                        );
+                        continue;
+                    }
                     methods.Add(
                         new TestMethodModel(
                             Escape(method.Name),
+                            method.ContainingType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat),
                             fullName + "." + method.Name,
                             method.IsStatic,
                             ReturnOf(method, symbols)!.Value,
-                            Creation(attribute),
+                            policy,
+                            !isTheory
+                                && attribute.NamedArguments.Length == 0
+                                && SymbolEqualityComparer.Default.Equals(attribute.AttributeClass, fact),
+                            Resources(method.GetAttributes()),
                             Traits(method.GetAttributes(), symbols),
                             isTheory,
                             new EquatableArray<string>([.. method.Parameters.Select(parameter => Literals.Type(parameter.Type))]),
@@ -133,12 +177,16 @@ internal static class ModelBuilder
             }
         }
 
-        ImmutableArray<AttributeData> classAttributes = type.GetAttributes();
+        ImmutableArray<AttributeData> classAttributes = ClassAttributes(type, symbols);
         ImmutableArray<INamedTypeSymbol> interfaces = type.AllInterfaces;
         return new TestClassModel(
             fullName,
             type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat),
-            construction,
+            arguments,
+            new([.. requiredFixtures]),
+            FixtureTypes(type, "IClassFixture"),
+            AssemblyFixtures(type),
+            Resources(BaseTypesFirst(type).SelectMany(t => t.GetAttributes())),
             Implements(interfaces, compilation.GetTypeByMetadataName(Root + "IAsyncLifetime")),
             Implements(interfaces, compilation.GetTypeByMetadataName("System.IAsyncDisposable")),
             Implements(interfaces, compilation.GetSpecialType(SpecialType.System_IDisposable)),
@@ -165,15 +213,16 @@ internal static class ModelBuilder
         if (attribute is null || attribute.ConstructorArguments.FirstOrDefault().Value is not string name)
             return null;
         bool disable = attribute.NamedArguments.Any(n => n.Key == "DisableParallelization" && n.Value.Value is true);
-        return new CollectionDefinitionModel(name, disable);
+        return new CollectionDefinitionModel(name, disable, FixtureTypes(type, "ICollectionFixture"));
     }
 
-    // One model per class: a partial class is found once per declaration.
+    // Use the qualified C# type (including generic parameters). The display id alone
+    // would merge an abstract Contract<T> with its concrete subclass Contract.
     public static EquatableArray<TestClassModel> Merge(ImmutableArray<TestClassModel?> models) =>
         new([
             .. models
                 .OfType<TestClassModel>()
-                .GroupBy(model => model.FullName, StringComparer.Ordinal)
+                .GroupBy(model => model.TypeName, StringComparer.Ordinal)
                 .Select(group => group.First())
                 .OrderBy(model => model.FullName, StringComparer.Ordinal),
         ]);
@@ -218,9 +267,21 @@ internal static class ModelBuilder
                 if (source is null)
                     diagnostics.Add(DiagnosticModel.Create(Diagnostics.InlineRow, location, theory, problem!));
             }
-            else if (SymbolEqualityComparer.Default.Equals(attribute.AttributeClass, symbols.MemberData))
+            else if (attribute.AttributeClass?.ToDisplayString() == Root + "CombinatorialDataAttribute")
             {
-                source = MemberSource(attribute, type, context.SemanticModel.Compilation, out string name, out problem);
+                if (!Matrix(method, context, sources, out problem))
+                {
+                    diagnostics.Add(DiagnosticModel.Create(Diagnostics.InlineRow, location, theory, problem!));
+                    fits = false;
+                }
+                continue;
+            }
+            else if (
+                SymbolEqualityComparer.Default.Equals(attribute.AttributeClass, symbols.MemberData)
+                || attribute.AttributeClass?.ToDisplayString() == Root + "ClassDataAttribute"
+            )
+            {
+                source = MemberSource(attribute, type, method, context, out string name, out problem);
                 if (source is null)
                     diagnostics.Add(DiagnosticModel.Create(Diagnostics.MemberData, location, name, theory, problem!));
             }
@@ -282,70 +343,6 @@ internal static class ModelBuilder
         return new DataSourceModel(new EquatableArray<string>([.. arguments]), null, null);
     }
 
-    private static DataSourceModel? MemberSource(
-        AttributeData attribute,
-        INamedTypeSymbol type,
-        Compilation compilation,
-        out string name,
-        out string? problem
-    )
-    {
-        problem = null;
-        name = attribute.ConstructorArguments.FirstOrDefault().Value as string ?? "";
-        INamedTypeSymbol owner =
-            attribute.NamedArguments.FirstOrDefault(n => n.Key == "MemberType").Value.Value as INamedTypeSymbol ?? type;
-        bool found = false;
-        for (INamedTypeSymbol? current = owner; current is not null; current = current.BaseType)
-        {
-            foreach (ISymbol member in current.GetMembers(name))
-            {
-                found = true;
-                if (!member.IsStatic)
-                    continue;
-                if (!Reachable(member))
-                {
-                    problem = "it is private or protected";
-                    return null;
-                }
-                string access =
-                    member.ContainingType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat) + "." + Escape(name);
-                (string? read, ITypeSymbol? rows) = member switch
-                {
-                    IMethodSymbol { MethodKind: MethodKind.Ordinary, Parameters.Length: 0, IsGenericMethod: false } method => (
-                        access + "()",
-                        method.ReturnType
-                    ),
-                    IPropertySymbol { Parameters.Length: 0, GetMethod: not null } property => (access, property.Type),
-                    IFieldSymbol field => (access, field.Type),
-                    _ => ((string?)null, (ITypeSymbol?)null),
-                };
-                if (read is null || rows is null)
-                {
-                    problem = "it is not a field, a property with a getter or a method without parameters";
-                    return null;
-                }
-                if (!ReadsRows(rows, compilation))
-                {
-                    problem = "its type " + rows.ToDisplayString() + " does not convert to IEnumerable<object[]>";
-                    return null;
-                }
-                return new DataSourceModel(new EquatableArray<string>([]), read, FullName(member.ContainingType) + "." + name);
-            }
-        }
-        problem = found ? "it is not static" : "no member of that name exists on " + FullName(owner);
-        return null;
-    }
-
-    // Generated code casts the member's value to IEnumerable<object?[]>, which only these conversions survive.
-    private static bool ReadsRows(ITypeSymbol type, Compilation compilation)
-    {
-        INamedTypeSymbol rows = compilation
-            .GetSpecialType(SpecialType.System_Collections_Generic_IEnumerable_T)
-            .Construct(compilation.CreateArrayTypeSymbol(compilation.GetSpecialType(SpecialType.System_Object)));
-        Microsoft.CodeAnalysis.Operations.CommonConversion conversion = compilation.ClassifyCommonConversion(type, rows);
-        return conversion.IsImplicit && (conversion.IsIdentity || conversion.IsReference);
-    }
-
     // The first shape problem of a method, checked in this order so each shape has one id.
     private static DiagnosticModel? Shape(IMethodSymbol method, bool isTheory, Symbols symbols)
     {
@@ -402,6 +399,50 @@ internal static class ModelBuilder
     private static string Count(int count, string noun) => Number(count) + " " + noun + (count == 1 ? "" : "s");
 
     private static string Number(int value) => value.ToString(CultureInfo.InvariantCulture);
+
+    // Roslyn returns directly declared attributes only. Walk outwards so a nearer
+    // collection or single-use trait takes precedence over an inherited one.
+    private static ImmutableArray<AttributeData> ClassAttributes(INamedTypeSymbol type, Symbols symbols)
+    {
+        ImmutableArray<AttributeData>.Builder attributes = ImmutableArray.CreateBuilder<AttributeData>();
+        HashSet<INamedTypeSymbol> seen = new(SymbolEqualityComparer.Default);
+        for (INamedTypeSymbol? current = type; current is not null; current = current.BaseType)
+        {
+            foreach (AttributeData attribute in current.GetAttributes())
+            {
+                if (attribute.AttributeClass is not { } kind)
+                    continue;
+                if (SymbolEqualityComparer.Default.Equals(kind, symbols.Collection))
+                {
+                    if (seen.Add(kind))
+                        attributes.Add(attribute);
+                    continue;
+                }
+                if (!kind.AllInterfaces.Contains(symbols.TraitAttribute, SymbolEqualityComparer.Default))
+                    continue;
+                (bool inherited, bool multiple) = Usage(kind, symbols);
+                if ((SymbolEqualityComparer.Default.Equals(current, type) || inherited) && (multiple || seen.Add(kind)))
+                    attributes.Add(attribute);
+            }
+        }
+        return attributes.ToImmutable();
+    }
+
+    private static (bool Inherited, bool Multiple) Usage(INamedTypeSymbol kind, Symbols symbols)
+    {
+        for (INamedTypeSymbol? current = kind; current is not null; current = current.BaseType)
+        {
+            foreach (AttributeData attribute in current.GetAttributes())
+            {
+                if (SymbolEqualityComparer.Default.Equals(attribute.AttributeClass, symbols.AttributeUsage))
+                    return (
+                        !attribute.NamedArguments.Any(a => a.Key == "Inherited" && a.Value.Value is false),
+                        attribute.NamedArguments.Any(a => a.Key == "AllowMultiple" && a.Value.Value is true)
+                    );
+            }
+        }
+        return (true, false);
+    }
 
     private static EquatableArray<string> Traits(ImmutableArray<AttributeData> attributes, Symbols symbols) =>
         new([
@@ -514,6 +555,11 @@ internal static class ModelBuilder
             return Construction.Parameterless;
         if (parameters.Length == 1 && SymbolEqualityComparer.Default.Equals(parameters[0].Type, symbols.OutputHelper))
             return Construction.WithOutputHelper;
+        if (
+            parameters.All(p => p.Type.IsReferenceType && p.RefKind == RefKind.None)
+            && parameters.Count(p => SymbolEqualityComparer.Default.Equals(p.Type, symbols.OutputHelper)) <= 1
+        )
+            return Construction.Injected;
         problem = DiagnosticModel.Create(
             Diagnostics.Constructor,
             constructors[0].Locations.FirstOrDefault(),
@@ -560,6 +606,8 @@ internal static class ModelBuilder
 
     private sealed class Symbols(Compilation compilation)
     {
+        public INamedTypeSymbol? AttributeUsage { get; } = compilation.GetTypeByMetadataName("System.AttributeUsageAttribute");
+
         public INamedTypeSymbol? Theory { get; } = compilation.GetTypeByMetadataName(Root + "TheoryAttribute");
 
         public INamedTypeSymbol? InlineData { get; } = compilation.GetTypeByMetadataName(Root + "InlineDataAttribute");

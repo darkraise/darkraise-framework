@@ -20,6 +20,9 @@ TITLES = [
     "Start gate",
     "Ratchet held",
     "Scene budgets",
+    "Last sweep green",
+    "Core suite",
+    "Tool tests",
 ]
 FRAMEWORK_PREFIX = (
     "`framework R<n>` are the framework improvement spec's "
@@ -45,7 +48,10 @@ SCENE_PATHS = [
     "tests/Directory.Build.props",
     "global.json",
 ]
-FIELDS = {"Command", "Green", "Applies", "Evidence", "Repo", "Setup", "Teardown", "Known-flaky", "Why", "Tier", "Budget"}
+FIELDS = {
+    "Command", "Green", "Applies", "Evidence", "Repo", "Setup", "Teardown", "Known-flaky", "Why", "Tier", "Budget", "Paths",
+    "CI",
+}
 
 
 def parse(text):
@@ -95,7 +101,7 @@ class GatesManifestTests(unittest.TestCase):
             with self.subTest(gate=number):
                 self.assertTrue(fields.get("Command"), title)
                 self.assertTrue(fields.get("Green"), title)
-                self.assertIn(fields.get("Evidence", "output"), {"output", "exit", "image", "judgment"})
+                self.assertIn(fields.get("Evidence", "output"), {"output", "exit", "image", "judgment", "review"})
                 self.assertIn(fields.get("Tier", "branch"), {"task", "branch", "sweep"})
                 for path in re.findall(r"tools/[\w./-]*[\w-]", fields["Command"]):
                     self.assertTrue(os.path.exists(os.path.join(ROOT, path)), path)
@@ -183,6 +189,26 @@ class GatesManifestTests(unittest.TestCase):
         self.assertIn("src/Darkraise.Win32UI.Generators/", fields["Applies"])
         for words in ("framework R5", "framework R7", "gate 13"):
             self.assertIn(words, fields["Why"])
+
+    def test_gate_6_covers_every_corpus_test(self):
+        _, gates = self.gates()
+        _, fields = gates[6]
+        prefixes = tuple(path.removesuffix("*") for path in fields["Paths"].split())
+        applies = tuple(re.findall(r"`([^`]+/)`", fields["Applies"]))
+        # The Data guard's fixture carries the trait as data; the portable assemblies hold the corpus tests.
+        files = []
+        for project in ("Darkraise.Tests", "Darkraise.Acceptance.Tests"):
+            for directory, dirs, names in os.walk(os.path.join(ROOT, "tests", project)):
+                dirs[:] = sorted(d for d in dirs if d not in ("bin", "obj"))
+                for name in sorted(n for n in names if n.endswith(".cs")):
+                    path = os.path.join(directory, name)
+                    with open(path, encoding="utf-8", errors="replace") as handle:
+                        if '[Trait("Category", "Corpus")]' in handle.read():
+                            files.append(os.path.relpath(path, ROOT).replace(os.sep, "/"))
+        files = [f for f in files if not f.startswith("tests/Darkraise.Tests/Data/")]
+        self.assertTrue(files)
+        self.assertEqual([], [f for f in files if not f.startswith(prefixes)], "outside gate 6's Paths")
+        self.assertEqual([], [f for f in files if not f.startswith(applies)], "outside gate 6's Applies")
 
     def test_manifest_is_tracked(self):
         result = git("ls-files", "--error-unmatch", "docs/dforge/gates.md")

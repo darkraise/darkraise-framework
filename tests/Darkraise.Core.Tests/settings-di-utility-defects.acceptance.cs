@@ -476,9 +476,12 @@ public sealed class SettingsDiUtilityDefectsAcceptanceSettingsTests : IDisposabl
         var failure = Assert.Single(failures);
         Assert.IsAssignableFrom<IOException>(failure.Exception);
 
-        // On a case-insensitive file system (Windows, macOS) both spellings are one directory, already gone.
-        foreach (var blocker in blockers.Distinct().Where(Directory.Exists))
-            Directory.Delete(blocker);
+        // Both spellings can refer to the same directory on a case-insensitive volume.
+        foreach (var blocker in blockers)
+        {
+            if (Directory.Exists(blocker))
+                Directory.Delete(blocker);
+        }
         store.Save();
 
         var copy = Assert.Single(Copies());
