@@ -50,6 +50,20 @@ public sealed class VariationTests
         Assert.Same(face, instance.Face);
     }
 
+    // Compared pair by pair, as many settings as axes would take minutes.
+    [Fact]
+    public void Every_axis_of_a_font_with_many_is_set_at_once()
+    {
+        FontFace face = Load(
+            new SfntBuilder().Set("fvar", Fvar([.. Enumerable.Range(0, 65_535).Select(i => ($"{i:X4}", 0f, 0f, 2f))]))
+        );
+
+        FontInstance instance = face.CreateInstance([.. face.Axes.Select(axis => new FontVariation(axis.Tag, 1))]);
+
+        Assert.Equal(65_535, instance.Location.Length);
+        Assert.False(instance.Location.ContainsAnyExcept(0.5f));
+    }
+
     [Fact]
     public void Nothing_set_is_the_default_instance()
     {
@@ -833,11 +847,11 @@ public sealed class VariationTests
     }
 
     // One step for the glyph, one for its contour, four to read its points; then per variation one, and one for its axis;
-    // for the second also one for its point, two for its deltas and eight to spread them.
+    // for the second also one for its point, two for its deltas and nine to spread them over eight points and a contour.
     [Fact]
     public void Variations_are_charged_to_the_glyph()
     {
-        const int cost = 6 + (2 * 2) + 1 + 2 + 8;
+        const int cost = 6 + (2 * 2) + 1 + 2 + 9;
         byte[] variations = Variations(
             new GlyphVariation([-1], Points(0), Deltas((1, 1))),
             new GlyphVariation([1], Points(0), Deltas((1, 1)))
@@ -875,7 +889,8 @@ public sealed class VariationTests
     }
 
     // 4,095 variations that each move 60,000 points by deltas of zero, which take 64 points a byte, in 8 MB; and as many
-    // that share one peak of 16,000 axes, in under 1 MB, and apply nowhere.
+    // that share one peak of 16,000 axes, in under 1 MB, and apply nowhere; and as many that move the one point of a glyph
+    // with 32,000 contours, in under 150 KB.
     [Fact]
     public void A_flood_of_variations_stops_at_the_work_limit()
     {
@@ -906,10 +921,17 @@ public sealed class VariationTests
                 )
         );
 
-        Assert.Empty(points.Warnings);
-        Assert.Empty(axes.Warnings);
-        foreach (FontFace face in (FontFace[])[points, axes])
+        var single = new GlyphVariation([1], Points(0), Deltas((1, 1)));
+        FontFace contours = Load(
+            new SfntBuilder()
+                .Glyphs(Simple(new int[32_000], (0, 0, true)))
+                .Set("fvar", WeightAxis)
+                .Set("gvar", Gvar(1, [], isLong: true, Variations([.. Enumerable.Repeat(single, 4_095)])))
+        );
+
+        foreach (FontFace face in (FontFace[])[points, axes, contours])
         {
+            Assert.Empty(face.Warnings);
             FontInstance instance = face.CreateInstance(new FontVariation("wght", 900));
             long requested = 0;
             AllocationHook.Requested = bytes => requested += bytes;

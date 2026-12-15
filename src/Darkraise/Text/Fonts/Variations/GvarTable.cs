@@ -121,7 +121,7 @@ internal sealed class GvarTable
                 continue;
             }
 
-            work.Charge(count);
+            work.Charge(count + glyph.ContourEnds.Length);
             GlyphWork.Reserve(ref given, 0, count);
             GlyphWork.Reserve(ref isGiven, 0, count);
             Array.Clear(given);

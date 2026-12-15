@@ -96,14 +96,18 @@ internal sealed class FvarTable
     public float[] Normalize(ReadOnlySpan<FontVariation> settings)
     {
         float[] location = AllocationHook.Allocate<float>(Axes.Count);
+        var values = new Dictionary<string, float>(settings.Length, StringComparer.Ordinal);
         foreach (FontVariation setting in settings)
         {
-            for (int i = 0; i < location.Length; i++)
+            // A default setting has no tag.
+            values[setting.Tag ?? ""] = setting.Value;
+        }
+
+        for (int i = 0; i < location.Length; i++)
+        {
+            if (values.TryGetValue(Axes[i].Tag, out float value))
             {
-                if (Axes[i].Tag == setting.Tag)
-                {
-                    location[i] = Normalize(Axes[i], setting.Value);
-                }
+                location[i] = Normalize(Axes[i], value);
             }
         }
 
