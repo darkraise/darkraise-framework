@@ -50,7 +50,11 @@ public sealed unsafe class Direct3DRenderer : IModelRenderer, IDisposable
     private IntPtr _depthTest;
     private IntPtr _premultiplied;
     private IntPtr _frameConstants;
-    private FrameTargets? _targets;
+    // The targets of the frame sizes drawn lately, the last one first. Two views side by side, or one that is drawn finer
+    // at rest than in motion, ask for another size at every frame, and each set is tens of megabytes of video memory.
+    private readonly List<FrameTargets> _targets = [];
+
+    private const int MaxTargets = 3;
 
     private Direct3DRenderer(IntPtr device, IntPtr context)
     {
@@ -209,8 +213,9 @@ public sealed unsafe class Direct3DRenderer : IModelRenderer, IDisposable
     {
         lock (_gate)
         {
-            _targets?.Dispose();
-            _targets = null;
+            foreach (FrameTargets targets in _targets)
+                targets.Dispose();
+            _targets.Clear();
             for (int i = 0; i < _owned.Count; i++)
             {
                 IntPtr item = _owned[i];
@@ -383,6 +388,34 @@ public sealed unsafe class Direct3DRenderer : IModelRenderer, IDisposable
         D3D11.End(_context, _clock);
     }
 
+    private FrameTargets TargetsOf(int width, int height, int samples)
+    {
+        int at = _targets.FindIndex(t => t.Width == width && t.Height == height && t.Samples == samples);
+        if (at == 0)
+            return _targets[0];
+        FrameTargets targets;
+        if (at > 0)
+        {
+            targets = _targets[at];
+            _targets.RemoveAt(at);
+        }
+        else
+        {
+            if (_targets.Count == MaxTargets)
+            {
+                _targets[^1].Dispose();
+                _targets.RemoveAt(MaxTargets - 1);
+                // Released resources are freed only once the device takes its commands.
+                D3D11.Flush(_context);
+            }
+
+            targets = FrameTargets.Create(_device, width, height, samples);
+        }
+
+        _targets.Insert(0, targets);
+        return targets;
+    }
+
     private void DrawFrame(
         Direct3DScene scene,
         ModelCamera camera,
@@ -395,17 +428,7 @@ public sealed unsafe class Direct3DRenderer : IModelRenderer, IDisposable
         int samples = options.Supersampling;
         int frameWidth = target.Width * samples;
         int frameHeight = target.Height * samples;
-        if (
-            _targets is not { } targets
-            || targets.Width != target.Width
-            || targets.Height != target.Height
-            || targets.Samples != samples
-        )
-        {
-            _targets?.Dispose();
-            _targets = null;
-            _targets = targets = FrameTargets.Create(_device, target.Width, target.Height, samples);
-        }
+        FrameTargets targets = TargetsOf(target.Width, target.Height, samples);
 
         Matrix4x4 viewProjection = camera.View * camera.Projection((float)frameWidth / frameHeight);
         Direct3DShaders.FrameConstants frame = FrameConstantsFor(

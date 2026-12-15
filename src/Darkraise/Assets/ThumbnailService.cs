@@ -63,6 +63,42 @@ public sealed class ThumbnailService
         int maxDimension,
         ThumbnailPriority priority,
         CancellationToken cancellationToken = default
+    ) => Enqueue(entry, maxDimension, null, priority, cancellationToken);
+
+    /// <summary>
+    /// Renders a thumbnail the host draws itself, for a kind of file no provider knows or one drawn from several files,
+    /// in the same queue and the same cache as the others.
+    /// </summary>
+    /// <param name="entry">The entry.</param>
+    /// <param name="maxDimension">The longest side allowed, in pixels.</param>
+    /// <param name="render">
+    /// Draws it, in <see cref="AssetPreview.Format"/>, on a thread-pool thread. What it throws is this thumbnail's failure.
+    /// </param>
+    /// <param name="version">
+    /// Names what the picture depends on besides the entry's own file, asked on a thread-pool thread: a picture kept on
+    /// disk is used again only under the same text.
+    /// </param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>The thumbnail, or the reason there is none.</returns>
+    public Task<ThumbnailResult> GetThumbnailAsync(
+        AssetEntry entry,
+        int maxDimension,
+        Func<int, CancellationToken, PixelBuffer> render,
+        Func<string> version,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ArgumentNullException.ThrowIfNull(render);
+        ArgumentNullException.ThrowIfNull(version);
+        return Enqueue(entry, maxDimension, (render, version), ThumbnailPriority.Visible, cancellationToken);
+    }
+
+    private Task<ThumbnailResult> Enqueue(
+        AssetEntry entry,
+        int maxDimension,
+        (Func<int, CancellationToken, PixelBuffer> Render, Func<string> Version)? own,
+        ThumbnailPriority priority,
+        CancellationToken cancellationToken
     )
     {
         ArgumentNullException.ThrowIfNull(entry);
@@ -70,7 +106,7 @@ public sealed class ThumbnailService
         if (cancellationToken.IsCancellationRequested)
             return Task.FromCanceled<ThumbnailResult>(cancellationToken);
 
-        var request = new Request(entry, maxDimension, cancellationToken);
+        var request = new Request(entry, maxDimension, own, cancellationToken);
         // Registered before the request is queued, so the worker that serves it always finds the registration to dispose.
         request.Registration = cancellationToken.Register(() => Withdraw(request));
         bool startWorker = false;
@@ -133,7 +169,7 @@ public sealed class ThumbnailService
         CancellationToken cancellationToken = request.CancellationToken;
         try
         {
-            ThumbnailResult result = Render(request.Entry, request.MaxDimension, cancellationToken);
+            ThumbnailResult result = Render(request.Entry, request.MaxDimension, request.Own, cancellationToken);
             // A request cancelled while it rendered has already ended, and nobody takes its pixels.
             if (!request.Completion.TrySetResult(result))
                 result.Pixels?.Dispose();
@@ -154,23 +190,36 @@ public sealed class ThumbnailService
         }
     }
 
-    private ThumbnailResult Render(AssetEntry entry, int maxDimension, CancellationToken cancellationToken)
+    private ThumbnailResult Render(
+        AssetEntry entry,
+        int maxDimension,
+        (Func<int, CancellationToken, PixelBuffer> Render, Func<string> Version)? own,
+        CancellationToken cancellationToken
+    )
     {
-        IAssetPreviewProvider? provider = Array.Find(_providers, candidate => candidate.CanPreview(entry));
-        if (provider is null)
+        IAssetPreviewProvider? provider = own is null ? Array.Find(_providers, candidate => candidate.CanPreview(entry)) : null;
+        if (provider is null && own is null)
             return new ThumbnailResult { FailureReason = "No preview is available for this kind of file." };
 
         ThumbnailCache? cache = maxDimension <= _maxCachedDimension ? _cache : null;
-        if (cache?.TryRead(entry, maxDimension) is { } kept)
+        string version = own?.Version() ?? "";
+        if (cache?.TryRead(entry, maxDimension, version) is { } kept)
             return new ThumbnailResult { Pixels = kept };
 
-        PixelBuffer pixels = provider.CreatePreview(entry, maxDimension, cancellationToken);
-        cache?.Write(entry, maxDimension, pixels);
+        PixelBuffer pixels = own?.Render(maxDimension, cancellationToken) ?? provider!.CreatePreview(entry, maxDimension, cancellationToken);
+        cache?.Write(entry, maxDimension, pixels, version);
         return new ThumbnailResult { Pixels = pixels };
     }
 
-    private sealed class Request(AssetEntry entry, int maxDimension, CancellationToken cancellationToken)
+    private sealed class Request(
+        AssetEntry entry,
+        int maxDimension,
+        (Func<int, CancellationToken, PixelBuffer> Render, Func<string> Version)? own,
+        CancellationToken cancellationToken
+    )
     {
+        public (Func<int, CancellationToken, PixelBuffer> Render, Func<string> Version)? Own { get; } = own;
+
         public AssetEntry Entry { get; } = entry;
 
         public int MaxDimension { get; } = maxDimension;

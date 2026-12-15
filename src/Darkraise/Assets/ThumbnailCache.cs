@@ -26,9 +26,9 @@ internal sealed class ThumbnailCache(string directory, long sizeLimit)
     private static ReadOnlySpan<byte> Magic => "DRTH"u8;
 
     /// <summary>The thumbnail kept for <paramref name="entry"/> at <paramref name="maxDimension"/>, or null when none is.</summary>
-    public PixelBuffer? TryRead(AssetEntry entry, int maxDimension)
+    public PixelBuffer? TryRead(AssetEntry entry, int maxDimension, string version = "")
     {
-        string path = PathOf(entry, maxDimension);
+        string path = PathOf(entry, maxDimension, version);
         if (!File.Exists(path))
             return null;
 
@@ -48,9 +48,9 @@ internal sealed class ThumbnailCache(string directory, long sizeLimit)
     }
 
     /// <summary>Keeps <paramref name="pixels"/> for <paramref name="entry"/> at <paramref name="maxDimension"/>, if the folder can be written.</summary>
-    public void Write(AssetEntry entry, int maxDimension, PixelBuffer pixels)
+    public void Write(AssetEntry entry, int maxDimension, PixelBuffer pixels, string version = "")
     {
-        string path = PathOf(entry, maxDimension);
+        string path = PathOf(entry, maxDimension, version);
         // Its own name per write: two workers may render the same entry at once.
         string temporary = path + "." + Path.GetRandomFileName() + ".tmp";
         try
@@ -149,12 +149,14 @@ internal sealed class ThumbnailCache(string directory, long sizeLimit)
             : [];
     }
 
-    private string PathOf(AssetEntry entry, int maxDimension)
+    private string PathOf(AssetEntry entry, int maxDimension, string version)
     {
         string key = string.Create(
             CultureInfo.InvariantCulture,
             $"{maxDimension}|{entry.Length}|{entry.LastWriteTimeUtc.Ticks}|{entry.Path}"
         );
+        if (version.Length > 0)
+            key += "|" + version;
         Span<byte> hash = stackalloc byte[SHA256.HashSizeInBytes];
         SHA256.HashData(Encoding.UTF8.GetBytes(key), hash);
         string name = Convert.ToHexStringLower(hash[..16]);

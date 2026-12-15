@@ -15,7 +15,7 @@ namespace Darkraise.Win32UI.Rendering;
 //   12 DrawIndexed, 13 Draw, 14 Map, 15 Unmap, 16 PSSetConstantBuffers, 19 IASetIndexBuffer, 23 GSSetShader,
 //   24 IASetPrimitiveTopology, 25 VSSetShaderResources, 33 OMSetRenderTargets, 35 OMSetBlendState,
 //   36 OMSetDepthStencilState, 43 RSSetState, 44 RSSetViewports, 47 CopyResource, 48 UpdateSubresource,
-//   50 ClearRenderTargetView, 53 ClearDepthStencilView, 110 ClearState
+//   50 ClearRenderTargetView, 53 ClearDepthStencilView, 110 ClearState, 111 Flush
 // ID3DBlob: 3 GetBufferPointer, 4 GetBufferSize
 // ────────────────────────────────────────────────────────────────
 
@@ -292,6 +292,8 @@ internal static unsafe class D3D11
         );
 
     public static void ClearState(IntPtr context) => ((delegate* unmanaged[Stdcall]<IntPtr, void>)Slot(context, 110))(context);
+
+    public static void Flush(IntPtr context) => ((delegate* unmanaged[Stdcall]<IntPtr, void>)Slot(context, 111))(context);
 
     private static void SetArray(IntPtr context, int slot, uint start, ReadOnlySpan<IntPtr> items)
     {

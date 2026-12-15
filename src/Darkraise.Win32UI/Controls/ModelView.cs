@@ -985,10 +985,11 @@ public partial class ModelView : Control, IFrameTickable
             }
         }
 
-        // A hidden view holds its time until it is shown again.
-        if (_playing && _prepared is not null && Visible)
+        // A hidden view holds its time until it is shown again, whether it or the page it is on was hidden.
+        bool shown = IsShownInWindow;
+        if (_playing && _prepared is not null && shown)
             Advance(Math.Min(deltaMs, LongestTickMs) / 1000f * _speed);
-        else if (_simulation is { Active: true } && _prepared is not null && Visible)
+        else if (_simulation is { Active: true } && _prepared is not null && shown)
             PoseChanged();
 
         if (!_moving && !_playing && _simulation is not { Active: true })

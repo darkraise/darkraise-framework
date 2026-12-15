@@ -414,6 +414,20 @@ public partial class ThumbnailGrid : Control, IScrollable, IFrameTickable
         Invalidate();
     }
 
+    /// <summary>Releases one item's cell, if it has one, so that it asks for its label and thumbnail again; the others stay as shown.</summary>
+    public void Reload(int index)
+    {
+        if (!_cells.Remove(index, out var cell))
+            return;
+        cell.Dispose();
+        if (index == _hovered)
+            SyncTooltip();
+        Invalidate();
+    }
+
+    /// <summary>The items that have a cell: those on screen and a row above and below them.</summary>
+    public IReadOnlyCollection<int> RealizedIndices => _cells.Keys;
+
     /// <summary>
     /// Asks each realised cell for its label, detail and glyph again, keeping its thumbnail: for text that changed after
     /// the cells were shown.

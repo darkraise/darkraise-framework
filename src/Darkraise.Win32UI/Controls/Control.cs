@@ -1814,9 +1814,11 @@ public abstract partial class Control : IDisposable
     /// <summary>
     /// Runs <paramref name="body"/> with host-layout requests coalesced: each distinct host requested
     /// inside is laid out once, in request order, when the outermost batch ends. A tree-wide pass such as
-    /// theme propagation would otherwise relayout the whole window once per node that asks.
+    /// theme propagation would otherwise relayout the whole window once per node that asks. A host that changes many
+    /// controls at once (the texts and the visibility of a whole panel) does it in here too; inside, sizes are still
+    /// those of the last layout.
     /// </summary>
-    internal static void BatchHostLayouts(Action body)
+    public static void BatchHostLayouts(Action body)
     {
         _hostLayoutBatchDepth++;
         try
@@ -1839,7 +1841,7 @@ public abstract partial class Control : IDisposable
     }
 
     /// <summary>Lays <paramref name="host"/> out now, or once at the end of the current <see cref="BatchHostLayouts"/>.</summary>
-    internal static void LayoutHost(ContainerControl host)
+    public static void LayoutHost(ContainerControl host)
     {
         if (_hostLayoutBatchDepth == 0)
         {
@@ -1870,6 +1872,24 @@ public abstract partial class Control : IDisposable
         }
         if (OwnerWindow is { } window)
             LayoutHost(window);
+    }
+
+    /// <summary>
+    /// True when the control and everything it lies in is <see cref="Visible"/>: false on a page that is hidden, where
+    /// an animation has nobody to play for.
+    /// </summary>
+    public bool IsShownInWindow
+    {
+        get
+        {
+            for (Control? control = this; control is not null and not Window; control = control.Parent)
+            {
+                if (!control.Visible)
+                    return false;
+            }
+
+            return true;
+        }
     }
 
     /// <summary>The active theme's tokens.</summary>
