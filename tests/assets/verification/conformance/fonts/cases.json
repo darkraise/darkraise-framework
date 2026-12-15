@@ -78,7 +78,8 @@
         "exception": "MalformedFileException",
         "stage": "load"
       },
-      "from": "small-sans-cff-bare"
+      "from": "small-sans-cff-bare",
+      "format": "Cff"
     },
     {
       "id": "malformed-cff-subr-out-of-range",

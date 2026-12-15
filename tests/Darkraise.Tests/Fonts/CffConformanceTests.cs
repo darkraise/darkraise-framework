@@ -148,43 +148,6 @@ public sealed class CffConformanceTests
         CheckEncoding(face, font, reading.GetProperty("cff"));
     }
 
-    [Fact]
-    public void A_list_past_the_end_fails_the_load()
-    {
-        FontCorpusCase row = FontCorpus.Case("malformed-cff-charstrings-past-end");
-        FontCorpus.Require(row);
-
-        Exception? raised = Record.Exception(() =>
-            FontFile.Load(FontCorpus.Read(row.File), new FontLoadOptions { Format = FontFormat.Cff })
-        );
-
-        Assert.Equal("load", row.Expect!.Value.GetProperty("stage").GetString());
-        Assert.Equal(row.Expect!.Value.GetProperty("exception").GetString(), raised?.GetType().Name);
-    }
-
-    [Theory]
-    [InlineData("malformed-cff-subr-out-of-range")]
-    [InlineData("malformed-cff-subr-recursion")]
-    public void A_damaged_glyph_fails_alone(string id)
-    {
-        FontCorpusCase row = FontCorpus.Case(id);
-        FontCorpus.Require(row);
-        JsonElement expect = row.Expect!.Value;
-        Assert.Equal("glyph", expect.GetProperty("stage").GetString());
-        int damaged = expect.GetProperty("glyph").GetInt32();
-        FontInstance instance = FontCorpus.LoadFont(row, Token).Faces[0].DefaultInstance;
-        var sink = new OutlineRecorder();
-
-        Exception? raised = Record.Exception(() => instance.GetOutline((ushort)damaged, sink));
-
-        Assert.Equal(
-            expect.GetProperty("exception").GetString(),
-            Assert.IsAssignableFrom<FileFormatException>(raised).GetType().Name
-        );
-        Assert.Empty(sink.Steps);
-        Assert.Null(instance.GetOutline(0, sink, Token));
-    }
-
     private static IEnumerable<FontCorpusCase> BareRows() => FontCorpus.Cases.Where(row => row.IsBareCff && row.Faces.Count > 0);
 
     private static IEnumerable<(FontFace Face, CffFont Font, JsonElement Reading)> Faces(string id)

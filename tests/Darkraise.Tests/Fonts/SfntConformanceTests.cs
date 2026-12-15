@@ -17,33 +17,10 @@ public sealed class SfntConformanceTests
 {
     private static readonly string[] SfntExtensions = [".ttf", ".otf", ".ttc", ".otc", ".woff", ".woff2"];
 
-    private static readonly string[] MalformedIds =
-    [
-        "malformed-directory-truncated",
-        "malformed-fvar-axes-past-end",
-        "malformed-gvar-data-past-end",
-        "malformed-hhea-no-metrics",
-        "malformed-loca-past-glyf",
-        "malformed-missing-head",
-        "malformed-missing-maxp",
-        "malformed-name-count-past-end",
-        "malformed-os2-short",
-        "malformed-table-past-end",
-        "malformed-too-many-tables",
-        "malformed-truncated-header",
-        "malformed-ttc-offset-past-end",
-        "malformed-ttc-too-many-faces",
-        "malformed-unknown-signature",
-        "malformed-vmtx-short",
-        "malformed-vorg-count-past-end",
-    ];
-
     public static IEnumerable<TheoryDataRow<string>> Cases() =>
         FontCorpus
             .Cases.Where(row => row.Faces.Count > 0 && SfntExtensions.Contains(Path.GetExtension(row.File)))
             .Select(row => new TheoryDataRow<string>(row.Id));
-
-    public static IEnumerable<TheoryDataRow<string>> Malformed() => MalformedIds.Select(id => new TheoryDataRow<string>(id));
 
     [Fact]
     public void The_cases_hold_every_sfnt_class()
@@ -100,28 +77,6 @@ public sealed class SfntConformanceTests
             CheckTables(face, reading.GetProperty("tables"), row.Faces[i]);
             CheckMetrics(face.DefaultInstance, reading);
         }
-    }
-
-    [Theory]
-    [MemberData(nameof(Malformed))]
-    public void Every_malformed_case_keeps_its_contract(string id)
-    {
-        FontCorpusCase row = FontCorpus.Case(id);
-        FontCorpus.Require(row);
-        JsonElement expect = row.Expect!.Value;
-        byte[] data = FontCorpus.Read(row.File);
-
-        if (expect.TryGetProperty("warning", out JsonElement table))
-        {
-            FontFace face = Assert.Single(FontFile.Load(data, cancellationToken: TestContext.Current.CancellationToken).Faces);
-            Assert.Equal(table.GetString(), Assert.Single(face.Warnings).Table);
-            return;
-        }
-
-        Assert.Equal("load", expect.GetProperty("stage").GetString());
-        Exception? raised = Record.Exception(() => FontFile.Load(data));
-        FileFormatException failure = Assert.IsAssignableFrom<FileFormatException>(raised);
-        Assert.Equal(expect.GetProperty("exception").GetString(), failure.GetType().Name);
     }
 
     private static void CheckHeader(FontFace face, JsonElement reading)

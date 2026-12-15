@@ -918,6 +918,8 @@ class Generator:
                      "features": sorted({f"malformed-{kind}", f"malformed-stage-{stage}"}), "expect": expect}
             if source_id:
                 entry["from"] = source_id
+                if "format" in self.case(source_id):
+                    entry["format"] = self.case(source_id)["format"]
             self.cases.append(entry)
 
     def case_bytes(self, case_id):

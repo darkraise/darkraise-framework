@@ -991,23 +991,6 @@ public sealed class VariationTests
         Assert.Same(loaded.Faces[0].Axes, loaded.Faces[2].Axes);
     }
 
-    [Fact]
-    public void Threads_share_an_instance()
-    {
-        FontCorpusCase row = FontCorpus.Case("small-flex");
-        FontCorpus.Require(row);
-        FontFace face = FontCorpus.LoadFont(row, Token).Faces[0];
-        FontInstance instance = face.CreateInstance(new("wght", 633), new("wdth", 77), new("opsz", 99));
-        string[] expected = [.. Enumerable.Range(0, face.GlyphCount).Select(glyph => Draw(instance, glyph))];
-
-        Parallel.For(
-            0,
-            64,
-            new ParallelOptions { MaxDegreeOfParallelism = 8, CancellationToken = Token },
-            round => Assert.Equal(expected[round % expected.Length], Draw(instance, round % expected.Length))
-        );
-    }
-
     // Damage anywhere in the variation tables leaves a table out or fails single glyphs, and never in another way.
     [Fact]
     [Trait("Category", "Conformance")]

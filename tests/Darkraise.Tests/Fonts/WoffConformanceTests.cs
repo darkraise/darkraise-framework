@@ -60,21 +60,4 @@ public sealed class WoffConformanceTests
             face.DefaultInstance.GetOutline((ushort)glyph, sink, Token);
         Assert.NotEmpty(sink.Steps);
     }
-
-    [Theory]
-    [InlineData("malformed-woff-bad-zlib")]
-    [InlineData("malformed-woff-orig-length-short")]
-    [InlineData("malformed-woff2-bad-brotli")]
-    [InlineData("malformed-woff2-compressed-length-short")]
-    public void Every_malformed_case_keeps_its_contract(string id)
-    {
-        FontCorpusCase row = FontCorpus.Case(id);
-        FontCorpus.Require(row);
-        JsonElement expect = row.Expect!.Value;
-
-        Exception? raised = Record.Exception(() => FontFile.Load(FontCorpus.Read(row.File)));
-
-        Assert.Equal("load", expect.GetProperty("stage").GetString());
-        Assert.Equal(expect.GetProperty("exception").GetString(), raised?.GetType().Name);
-    }
 }

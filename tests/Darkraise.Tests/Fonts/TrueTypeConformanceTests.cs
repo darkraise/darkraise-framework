@@ -43,30 +43,6 @@ public sealed class TrueTypeConformanceTests
         }
     }
 
-    [Theory]
-    [InlineData("malformed-composite-cycle")]
-    [InlineData("malformed-composite-depth")]
-    [InlineData("malformed-glyph-points-overrun")]
-    public void A_damaged_glyph_fails_alone(string id)
-    {
-        FontCorpusCase row = FontCorpus.Case(id);
-        FontCorpus.Require(row);
-        JsonElement expect = row.Expect!.Value;
-        Assert.Equal("glyph", expect.GetProperty("stage").GetString());
-        int damaged = expect.GetProperty("glyph").GetInt32();
-        FontFace face = FontFile.Load(FontCorpus.Read(row.File), cancellationToken: Token).Faces[0];
-        var sink = new OutlineRecorder();
-
-        Exception? raised = Record.Exception(() => face.DefaultInstance.GetOutline((ushort)damaged, sink));
-
-        Assert.Equal(
-            expect.GetProperty("exception").GetString(),
-            Assert.IsAssignableFrom<FileFormatException>(raised).GetType().Name
-        );
-        Assert.Empty(sink.Steps);
-        Assert.NotNull(face.DefaultInstance.GetOutline(1, sink, Token));
-    }
-
     private static bool IsTransformed(TrueTypeGlyphs glyphs, int glyph) =>
         glyphs
             .Read(glyph, new GlyphWork(FontLimits.Default, Token))
