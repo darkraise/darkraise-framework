@@ -535,7 +535,7 @@ internal sealed class Type2Program
 
         Require(values >= 0 && values * (regions + 1L) <= _count);
         int deltas = values * regions;
-        _work.Charge(deltas);
+        _work.Charge(values + deltas);
         Span<double> operands = _operands.AsSpan(_count - values - deltas, values + deltas);
         for (int i = 0; i < values; i++)
         {

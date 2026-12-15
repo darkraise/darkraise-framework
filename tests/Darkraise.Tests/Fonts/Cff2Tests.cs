@@ -190,15 +190,29 @@ public sealed class Cff2Tests
         Assert.NotEqual("", Draw(face.CreateInstance(new FontVariation("wght", 900)), 1));
     }
 
-    // Four numbers, three operators and the one delta of the one value.
+    // Four numbers, three operators, and the one value with its one delta.
     [Fact]
     public void Blending_is_charged_to_the_glyph()
     {
         var font = new Cff2Builder { Glyphs = [Code("10 20 1 blend hmoveto 5 hlineto")], Store = Regions };
 
-        Assert.NotEqual("", Draw(Load(font, new FontLimits { MaxGlyphWork = 8 }).DefaultInstance, 0));
+        Assert.NotEqual("", Draw(Load(font, new FontLimits { MaxGlyphWork = 9 }).DefaultInstance, 0));
         Assert.Throws<ImageLimitExceededException>(() =>
-            Draw(Load(font, new FontLimits { MaxGlyphWork = 7 }).DefaultInstance, 0)
+            Draw(Load(font, new FontLimits { MaxGlyphWork = 8 }).DefaultInstance, 0)
+        );
+    }
+
+    // Blending 500 values by no region changes nothing, and takes as long as if it did.
+    [Fact]
+    public void Blending_by_no_region_is_charged_too()
+    {
+        string values = string.Join(' ', Enumerable.Repeat("0", 500));
+        string blends = string.Join(' ', Enumerable.Repeat("500 blend", 100));
+        var font = new Cff2Builder { Glyphs = [Code($"0 hmoveto 2 vsindex {values} {blends} rlineto")], Store = Regions };
+
+        Assert.NotEqual("", Draw(Load(font).DefaultInstance, 0));
+        Assert.Throws<ImageLimitExceededException>(() =>
+            Draw(Load(font, new FontLimits { MaxGlyphWork = 50_000 }).DefaultInstance, 0)
         );
     }
 
