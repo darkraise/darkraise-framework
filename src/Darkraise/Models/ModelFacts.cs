@@ -1,4 +1,3 @@
-using System.Numerics;
 using Darkraise.Models.Rendering;
 
 namespace Darkraise.Models;
@@ -8,7 +7,7 @@ namespace Darkraise.Models;
 /// <param name="Triangles">The triangles of every drawn primitive, as the renderer counts them.</param>
 /// <param name="Materials">The model's materials.</param>
 /// <param name="Textures">The model's textures.</param>
-/// <param name="Bounds">The world box of the drawn scene; empty when nothing is drawn.</param>
+/// <param name="Bounds">The world box of the drawn scene in its rest pose (skinned meshes placed by their joints); empty when nothing is drawn.</param>
 public sealed record ModelFacts(long Vertices, long Triangles, int Materials, int Textures, ModelBounds Bounds)
 {
     /// <summary>The bones: the distinct joint nodes of every skin.</summary>
@@ -23,8 +22,7 @@ public sealed record ModelFacts(long Vertices, long Triangles, int Materials, in
         ArgumentNullException.ThrowIfNull(model);
         long vertices = 0;
         long triangles = 0;
-        ModelBounds bounds = ModelBounds.Empty;
-        foreach ((_, ModelMesh mesh, Matrix4x4 world) in ModelScene.Instances(model, cancellationToken))
+        foreach ((_, ModelMesh mesh, _) in ModelScene.Instances(model, cancellationToken))
         {
             foreach (MeshPrimitive primitive in mesh.Primitives)
             {
@@ -33,11 +31,11 @@ public sealed record ModelFacts(long Vertices, long Triangles, int Materials, in
                     continue;
                 triangles += count;
                 vertices += primitive.Positions.Length;
-                foreach (Vector3 position in primitive.Positions.Span)
-                    bounds = bounds.Include(Vector3.Transform(position, world));
             }
         }
 
+        // A skinned mesh is placed by its joints, not by its node: the rest pose is what is drawn before a clip plays.
+        ModelBounds bounds = Editing.ModelGeometry.Bounds(model);
         return new ModelFacts(vertices, triangles, model.Materials.Count, model.Textures.Count, bounds)
         {
             Bones = model.Skins.SelectMany(skin => skin.Joints).Distinct().Count(),
