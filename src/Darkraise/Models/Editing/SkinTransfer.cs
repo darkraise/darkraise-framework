@@ -25,6 +25,19 @@ public sealed record SkinTransferOptions
 
     /// <summary>The index of the source's skin to transfer, or null for the first one a drawn mesh uses.</summary>
     public int? SourceSkin { get; init; }
+
+    /// <summary>
+    /// A second model with the same skeleton whose surface gives part of the weights, as <see cref="SecondShare"/> says:
+    /// the source may be a body without its arms and this its arms alone, so that a sleeve follows the arm in it and the
+    /// cloth beside it does not. Null for the source alone.
+    /// </summary>
+    public Model? SecondSource { get; init; }
+
+    /// <summary>
+    /// How much of a vertex's weights <see cref="SecondSource"/> gives, 0 to 1, by the target's mesh, primitive and
+    /// vertex. Vertices at one place should be given one share.
+    /// </summary>
+    public Func<int, int, int, float>? SecondShare { get; init; }
 }
 
 /// <summary>Gives a model another model's skeleton and weights.</summary>
@@ -61,6 +74,7 @@ public static class SkinTransfer
 
         int rigidJoint = -1;
         ModelSurface? surface = null;
+        ModelSurface? second = null;
         if (options.RigidJointName is { } rigidName)
         {
             for (int j = 0; j < skin.Joints.Count && rigidJoint < 0; j++)
@@ -71,22 +85,17 @@ public static class SkinTransfer
         }
         else
         {
-            surface = ModelGeometry.Surface(source, node => EditTools.ValidSkin(source, source.Nodes[node]) == sourceSkin);
-            // Only primitives the skin deforms have weights to give.
-            var skinned = new List<SurfaceSource>();
-            var geometry = new List<SurfaceGeometry>();
-            foreach (SurfaceSource part in surface.Sources)
-            {
-                MeshPrimitive primitive = source.Meshes[part.Mesh].Primitives[part.Primitive];
-                if (!EditTools.IsSkinned(primitive, skin.Joints.Count))
-                    continue;
-                skinned.Add(part);
-                geometry.Add(new SurfaceGeometry(part.Positions, primitive.Indices));
-            }
-
-            surface = new ModelSurface(MeshSurfaceIndex.Build(geometry), skinned);
+            surface = SkinnedSurface(source, sourceSkin, skin.Joints.Count);
             if (surface.Index.TriangleCount == 0)
                 throw new ArgumentException("The source has no skinned surface to take weights from.", nameof(source));
+            if (options is { SecondSource: { } other, SecondShare: not null })
+            {
+                if ((uint)sourceSkin >= (uint)other.Skins.Count || other.Skins[sourceSkin].Joints.Count != skin.Joints.Count)
+                    throw new ArgumentException("The second source must have the source's skeleton.", nameof(options));
+                second = SkinnedSurface(other, sourceSkin, skin.Joints.Count);
+                if (second.Index.TriangleCount == 0)
+                    second = null;
+            }
         }
 
         // The skeleton: the joints and their ancestors, parents first.
@@ -123,7 +132,7 @@ public static class SkinTransfer
             int mesh = target.Nodes[node].Mesh!.Value;
             if (options.OnlyMeshes is not null && !options.OnlyMeshes.Contains(mesh))
                 continue;
-            ModelMesh bound = Bind(target, source, node, targetWorld, surface, rigidJoint, jointMatrices, options);
+            ModelMesh bound = Bind(target, source, node, targetWorld, surface, second, rigidJoint, jointMatrices, options);
             int at = mesh;
             if (done.Add(mesh))
             {
@@ -242,6 +251,7 @@ public static class SkinTransfer
         int node,
         Matrix4x4[] targetWorld,
         ModelSurface? surface,
+        ModelSurface? second,
         int rigidJoint,
         Matrix4x4[] jointMatrices,
         SkinTransferOptions options
@@ -277,6 +287,9 @@ public static class SkinTransfer
             }
 
             FillUnassigned(points, assigned, topology, world, source, surface!, ref blend);
+            if (second is not null)
+                BlendSecond(points, topology, world, target.Nodes[node].Mesh!.Value, second, options, ref blend);
+
             points = SkinOps.SmoothPoints(points, topology, options.SmoothIterations, null);
         }
 
@@ -292,6 +305,58 @@ public static class SkinTransfer
         }
 
         return EditTools.WithPrimitives(mesh, primitives);
+    }
+
+    // The skinned primitives a model draws with one skin, indexed: only primitives the skin deforms have weights to give.
+    private static ModelSurface SkinnedSurface(Model source, int sourceSkin, int joints)
+    {
+        ModelSurface surface = ModelGeometry.Surface(source, node => EditTools.ValidSkin(source, source.Nodes[node]) == sourceSkin);
+        var skinned = new List<SurfaceSource>();
+        var geometry = new List<SurfaceGeometry>();
+        foreach (SurfaceSource part in surface.Sources)
+        {
+            MeshPrimitive primitive = source.Meshes[part.Mesh].Primitives[part.Primitive];
+            if (!EditTools.IsSkinned(primitive, joints))
+                continue;
+            skinned.Add(part);
+            geometry.Add(new SurfaceGeometry(part.Positions, primitive.Indices));
+        }
+
+        return new ModelSurface(MeshSurfaceIndex.Build(geometry), skinned);
+    }
+
+    // Mixes the second source's weights in, by each point's share.
+    private static void BlendSecond(
+        JointInfluences[] points,
+        Topology topology,
+        Vector3[][] world,
+        int mesh,
+        ModelSurface second,
+        SkinTransferOptions options,
+        ref InfluenceBlend blend
+    )
+    {
+        bool[] done = new bool[points.Length];
+        for (int p = 0; p < world.Length; p++)
+        {
+            SurfaceHit?[] hits = second.Index.ClosestMany(world[p]);
+            for (int v = 0; v < hits.Length; v++)
+            {
+                int point = topology.PointOf[topology.Offsets[p] + v];
+                if (done[point] || hits[v] is not { } hit)
+                    continue;
+                done[point] = true;
+                float share = Math.Clamp(options.SecondShare!(mesh, p, v), 0, 1);
+                if (!(share > 0))
+                    continue;
+                JointInfluences theirs = InfluencesAt(options.SecondSource!, second, hit, ref blend);
+                JointInfluences own = points[point];
+                blend.Clear();
+                blend.Add(own, 1 - share);
+                blend.Add(theirs, share);
+                points[point] = blend.ToInfluences();
+            }
+        }
     }
 
     private static JointInfluences InfluencesAt(Model source, ModelSurface surface, SurfaceHit hit, ref InfluenceBlend blend)

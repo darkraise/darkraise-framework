@@ -30,7 +30,15 @@ public interface IPoseSimulation
 /// <param name="Gravity">How strongly the chain falls, per second (VRM gravity power, about 0 to 2).</param>
 /// <param name="GravityDirection">The direction of gravity in the model's space.</param>
 /// <param name="HitRadius">The radius of each joint's tip against the colliders, in metres.</param>
-public sealed record SpringChain(IReadOnlyList<int> Joints, float Stiffness, float Drag, float Gravity, Vector3 GravityDirection, float HitRadius);
+public sealed record SpringChain(IReadOnlyList<int> Joints, float Stiffness, float Drag, float Gravity, Vector3 GravityDirection, float HitRadius)
+{
+    /// <summary>
+    /// For a panel of cloth that lies over something: the line, in the space of the root joint's parent, about which a
+    /// positive turn swings the panel out, away from what is under it. Its joints then swing out from where the
+    /// animation puts them, and along the cloth, but not in. Null for a chain that swings freely.
+    /// </summary>
+    public Vector3? OutwardAxis { get; init; }
+}
 
 /// <summary>A sphere, or a capsule to <paramref name="Tail"/>, carried by a node, that spring bones stay out of.</summary>
 /// <param name="Node">The node it moves with.</param>
@@ -144,6 +152,9 @@ public sealed class SpringSimulation : IPoseSimulation
             SpringChain chain = _chains[c];
             IReadOnlyList<int> joints = chain.Joints;
             Vector3 gravity = chain.GravityDirection.LengthSquared() > 0 ? Vector3.Normalize(chain.GravityDirection) : -Vector3.UnitY;
+            Vector3? outwardAxis = null;
+            if (chain.OutwardAxis is { } given && joints.Count > 0 && (uint)joints[0] < (uint)nodes && model.Nodes[joints[0]].Parent is >= 0 and var parent && parent < nodes)
+                outwardAxis = Normalize(Vector3.TransformNormal(given, world[parent]), Vector3.UnitX);
             for (int k = 0; k + 1 < joints.Count; k++)
             {
                 int joint = joints[k], child = joints[k + 1];
@@ -157,12 +168,13 @@ public sealed class SpringSimulation : IPoseSimulation
                 if (length < 1e-6f)
                     continue;
                 Vector3 axis = target / length;
+                Vector3 outward = outwardAxis is { } turning ? Normalize(Vector3.Cross(turning, axis), default) : default;
                 Vector3 current = _current[c][k], previous = _previous[c][k];
                 for (int s = 0; s < steps; s++)
                 {
                     Vector3 next = current + ((current - previous) * (1 - chain.Drag)) + (axis * (chain.Stiffness * Step)) + (gravity * (chain.Gravity * Step));
                     next = head + (Normalize(next - head, axis) * length);
-                    next = Collide(next, head, length, chain.HitRadius, colliderStart, colliderEnd);
+                    next = KeepOut(Collide(next, head, length, chain.HitRadius, colliderStart, colliderEnd), head, length, outward);
                     motion = MathF.Max(motion, Vector3.Distance(next, current));
                     previous = current;
                     current = next;
@@ -171,7 +183,7 @@ public sealed class SpringSimulation : IPoseSimulation
                 if (steps == 0)
                 {
                     // No step owed (a pose without time): the tail keeps its place relative to the moved head.
-                    current = Collide(head + (Normalize(current - head, axis) * length), head, length, chain.HitRadius, colliderStart, colliderEnd);
+                    current = KeepOut(Collide(head + (Normalize(current - head, axis) * length), head, length, chain.HitRadius, colliderStart, colliderEnd), head, length, outward);
                 }
 
                 _current[c][k] = current;
@@ -190,6 +202,13 @@ public sealed class SpringSimulation : IPoseSimulation
         _motion = steps > 0 ? motion : _motion;
         Penetration = penetration;
         Swing = swing;
+    }
+
+    // A tail on the inner side of where the animation puts it is brought back beside it.
+    private static Vector3 KeepOut(Vector3 tail, Vector3 head, float length, Vector3 outward)
+    {
+        float inward = -Vector3.Dot(tail - head, outward);
+        return inward <= 0 ? tail : head + (Normalize(tail - head + (outward * inward), tail - head) * length);
     }
 
     private Vector3 Collide(Vector3 tail, Vector3 head, float length, float hitRadius, ReadOnlySpan<Vector3> starts, ReadOnlySpan<Vector3> ends)
