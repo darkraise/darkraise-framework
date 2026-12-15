@@ -8,6 +8,7 @@ internal static class GlyphBuilder
     public const int Words16 = 0x0001;
     public const int Offsets = 0x0002;
     public const int Scale = 0x0008;
+    public const int XAndYScale = 0x0040;
     public const int TwoByTwo = 0x0080;
     public const int Instructions = 0x0100;
     public const int MyMetrics = 0x0200;

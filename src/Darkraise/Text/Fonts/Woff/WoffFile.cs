@@ -94,7 +94,7 @@ internal static class WoffFile
 
             tables[i] = new WoffTable(offset, storedLength, new TableRecord(tag, (uint)start, tableLength));
             start += tableLength;
-            sfntLength += Padded(tableLength);
+            sfntLength += WoffLayout.Padded(tableLength);
         }
 
         if (sfntLength != unpackedLength)
@@ -104,53 +104,15 @@ internal static class WoffFile
             );
         }
 
-        CheckBlocks(file.Length, HeaderBytes + (count * EntryBytes), tables, metadata, privateData);
-        return tables;
-    }
-
-    private static void CheckBlocks(
-        long fileLength,
-        long directoryEnd,
-        WoffTable[] tables,
-        (uint Offset, uint Length) metadata,
-        (uint Offset, uint Length) privateData
-    )
-    {
-        long end = directoryEnd;
+        long end = HeaderBytes + (count * EntryBytes);
         foreach (WoffTable table in tables.OrderBy(table => table.Offset).ThenBy(table => table.StoredLength))
         {
-            Follow((table.Offset, table.StoredLength), $"{SfntTag.ToText(table.Record.Tag)} table");
+            end = WoffLayout.Follow(end, table.Offset, table.StoredLength, $"{SfntTag.ToText(table.Record.Tag)} table");
             // Every table is padded, the last one too.
-            end = Padded(end);
+            end = WoffLayout.Padded(end);
         }
 
-        if (metadata != default)
-        {
-            Follow(metadata, "metadata");
-        }
-
-        if (privateData != default)
-        {
-            Follow(privateData, "private data");
-        }
-
-        if (fileLength != end && fileLength != Padded(end))
-        {
-            throw new MalformedFileException($"The WOFF font has {fileLength} bytes; its blocks end at {end}.");
-        }
-
-        void Follow((uint Offset, uint Length) block, string name)
-        {
-            if (block.Offset != Padded(end))
-            {
-                throw new MalformedFileException(
-                    $"The WOFF font's {name} lies at {block.Offset}; the block before it ends at {end}."
-                );
-            }
-
-            end = (long)block.Offset + block.Length;
-        }
+        WoffLayout.CheckLastBlocks(file.Length, end, metadata, privateData);
+        return tables;
     }
-
-    private static long Padded(long length) => (length + 3) & ~3L;
 }

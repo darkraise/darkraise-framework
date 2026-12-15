@@ -16,7 +16,7 @@ internal static class FontChecks
         checks.Add(new("Text/Fonts/Variations", "a variable font gives an outline away from its default", DrawVaried));
         checks.Add(new("Text/Fonts/Cff", "a CID-keyed font gives an outline, in its table and alone", DrawCff));
         checks.Add(new("Text/Fonts/Cff", "a CFF2 font gives an outline away from its default", DrawCff2));
-        checks.Add(new("Text/Fonts/Woff", "a WOFF font unpacks to the font it was made from", Unpack));
+        checks.Add(new("Text/Fonts/Woff", "a WOFF and a WOFF2 font unpack to the font they were made from", Unpack));
     }
 
     private static void Describe(CheckContext context)
@@ -100,6 +100,16 @@ internal static class FontChecks
             bool held = packed.TryGetTable(tag, out ReadOnlyMemory<byte> table);
             held &= plain.TryGetTable(tag, out ReadOnlyMemory<byte> expected);
             context.Require(held && table.Span.SequenceEqual(expected.Span), $"the {tag} table differs");
+        }
+
+        // Of a WOFF2 font the outlines and advances are rebuilt.
+        FontInstance rebuilt = FontFile.Load(FontSamples.Woff2).Faces[0].DefaultInstance;
+        for (ushort glyph = 0; glyph < plain.GlyphCount; glyph++)
+        {
+            (var path, var expected) = (new SvgPath(), new SvgPath());
+            bool agrees = rebuilt.GetOutline(glyph, path) == plain.DefaultInstance.GetOutline(glyph, expected);
+            agrees &= rebuilt.GetAdvanceWidth(glyph) == plain.DefaultInstance.GetAdvanceWidth(glyph);
+            context.Require(agrees && path.ToString() == expected.ToString(), $"glyph {glyph} is {path}, not {expected}");
         }
     }
 

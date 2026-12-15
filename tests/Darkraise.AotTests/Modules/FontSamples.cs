@@ -40,6 +40,54 @@ internal static class FontSamples
             """
         );
 
+    // cases/small/noto-sans-small.woff2: the font of TrueType, packed with its outlines and advances transformed.
+    public static byte[] Woff2 { get; } =
+        Convert.FromBase64String(
+            """
+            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
+            """
+        );
+
     // cases/small/noto-sans-small.woff: the font of TrueType, packed.
     public static byte[] Woff { get; } =
         Convert.FromBase64String(

@@ -14,6 +14,7 @@ public sealed class FontSampleTests
     [InlineData("synth-avar2")]
     [InlineData("synth-cff2-vsindex")]
     [InlineData("small-sans-woff")]
+    [InlineData("small-sans-woff2")]
     public void The_embedded_sample_is_the_corpus_file(string id)
     {
         FontCorpusCase row = FontCorpus.Case(id);
@@ -25,6 +26,7 @@ public sealed class FontSampleTests
             "small-jp-cid" => FontSamples.VerticalCff,
             "synth-cff2-vsindex" => FontSamples.Cff2,
             "small-sans-woff" => FontSamples.Woff,
+            "small-sans-woff2" => FontSamples.Woff2,
             _ => FontSamples.Variable,
         };
 

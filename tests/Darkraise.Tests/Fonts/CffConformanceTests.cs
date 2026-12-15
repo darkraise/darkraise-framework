@@ -22,7 +22,12 @@ public sealed class CffConformanceTests
             .Select(row => FontCorpus.Case(row.Data))
             .Where(row =>
                 row.Class is "otc" or "cff" or "cid-cff"
-                || row.Id is "synth-cff-operators" or "noto-sans-otf-woff" or "noto-sans-jp-cid-woff"
+                || row.Id
+                    is "synth-cff-operators"
+                        or "noto-sans-otf-woff"
+                        or "noto-sans-otf-woff2"
+                        or "noto-sans-jp-cid-woff"
+                        or "noto-sans-jp-cid-woff2"
             )
             .Concat(BareRows())
             .Select(row => new TheoryDataRow<string>(row.Id));
@@ -37,9 +42,11 @@ public sealed class CffConformanceTests
                 "noto-sans-cff-bare",
                 "noto-sans-jp-cid",
                 "noto-sans-jp-cid-woff",
+                "noto-sans-jp-cid-woff2",
                 "noto-sans-jp-otc",
                 "noto-sans-otf",
                 "noto-sans-otf-woff",
+                "noto-sans-otf-woff2",
                 "small-jp-cid",
                 "small-sans-cff-bare",
                 "small-sans-otf",

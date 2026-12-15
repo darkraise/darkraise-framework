@@ -36,7 +36,9 @@ if (face.CharacterMap is { } map && map.TryGetGlyph('A', out ushort glyph))
 - WOFF fonts, recognized by their first bytes. Loading unpacks every table, so the face is the one of the font that was
   packed and `TryGetTable` gives its bytes. The metadata and private blocks are not read.
 
-Not yet: WOFF2.
+- WOFF2 fonts and collections. The outlines and advances of a TrueType font are packed in a form of their own and are
+  rebuilt, so its `glyf` and `loca` tables may differ in their bytes from those of the font that was packed, but not in what
+  they say; `head` holds the checksum of the rebuilt font. The faces of a collection share the tables they both name.
 
 ## Characters and glyph names
 
@@ -93,13 +95,15 @@ FontInstance named = face.CreateInstance([.. face.NamedInstances[0].Variations])
 - `FontFile.Load` copies the bytes it is given; `FontFile.ReadAsync` reads a stream to its end into a buffer of its
   own. A loaded font never changes, so any number of threads may use it, and nothing needs disposing.
 - `FontFile.ReadInfoAsync` is for listing many fonts: it reads each face's format, names, style and variation axes and
-  fetches only the table directory and the tables those come from.
+  fetches only the table directory and the tables those come from. A WOFF2 font is one compressed stream, which is unpacked
+  up to the last of those tables.
 - Every value is in font units; divide by `UnitsPerEm` for ems.
 
 ## Damaged and hostile fonts
 
-- A WOFF font is refused as a whole when one table does not unpack to the length it declares, or when its blocks leave gaps,
-  overlap or disagree with its header, which the format asks of every reader.
+- A WOFF or WOFF2 font is refused as a whole when its tables do not unpack to the length they declare, or when its blocks
+  leave gaps, overlap or disagree with its header, which the formats ask of every reader. So is a WOFF2 font with one
+  transformed glyph that cannot be rebuilt.
 - A font whose structure is damaged (its directory, `head`, `maxp`, `hhea`, `hmtx`, a TrueType font's `loca`, the
   dictionaries and lists of a CFF, CFF2 or Type1 font) fails with `MalformedFileException`. A damaged table the font can do without
   (`cmap`, `name`, `OS/2`, `post`, `vmtx`, `VORG`, the variation tables) is left out, and `FontFace.Warnings` names it. Of a `cmap` with a damaged subtable the others stay, and of a `post`

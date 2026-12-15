@@ -39,6 +39,8 @@ public sealed class PortedFileHeaderTests
 
     private const string FontTools = "https://github.com/fonttools/fonttools/blob/4.69.1/Lib/fontTools/";
 
+    private const string Woff2 = "https://github.com/google/woff2/blob/v1.0.3/src/";
+
     internal static readonly (string Path, string Origin, string Version)[] Ported =
     [
         ("IO/Compression/QmDecoder.cs", LibjpegTurbo + "jdarith.c", LibjpegTurboTag),
@@ -146,6 +148,11 @@ public sealed class PortedFileHeaderTests
         ("Text/Fonts/Variations/MvarTable.cs", TtfParser + "tables/mvar.rs", "ttf-parser 0.25.1"),
         ("Text/Fonts/Variations/TupleVariationReader.cs", TtfParser + "tables/gvar.rs", "ttf-parser 0.25.1"),
         ("Text/Fonts/Variations/VariationRegion.cs", TtfParser + "var_store.rs", "ttf-parser 0.25.1"),
+        ("Text/Fonts/Woff/Woff2Checksum.cs", Woff2 + "woff2_dec.cc", "woff2 1.0.3"),
+        ("Text/Fonts/Woff/Woff2Directory.cs", Woff2 + "woff2_dec.cc", "woff2 1.0.3"),
+        ("Text/Fonts/Woff/Woff2File.cs", Woff2 + "woff2_dec.cc", "woff2 1.0.3"),
+        ("Text/Fonts/Woff/Woff2Glyphs.cs", Woff2 + "woff2_dec.cc", "woff2 1.0.3"),
+        ("Text/Fonts/Woff/Woff2Metrics.cs", Woff2 + "woff2_dec.cc", "woff2 1.0.3"),
     ];
 
     private const string OriginPrefix = "// Origin: ";

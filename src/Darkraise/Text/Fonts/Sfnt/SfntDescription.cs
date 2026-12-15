@@ -37,6 +37,9 @@ internal sealed record SfntDescription(
                 EmbeddingFlags = Os2.EmbeddingFlags,
             };
 
+    // The tables `Read` takes bytes from.
+    public static bool IsReadFrom(uint tag) => tag is SfntTag.Head or SfntTag.Os2 or SfntTag.Post or SfntTag.Name or SfntTag.Fvar;
+
     public static SfntDescription Read(SfntDirectory directory, LoadContext context, List<FontWarning> warnings)
     {
         FontFormat format = FormatOf(directory);

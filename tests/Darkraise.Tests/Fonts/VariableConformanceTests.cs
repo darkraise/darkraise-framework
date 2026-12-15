@@ -25,6 +25,7 @@ public sealed class VariableConformanceTests
                     "small-jp-cff2",
                     "synth-cff2-vsindex",
                     "roboto-flex-woff",
+                    "roboto-flex-woff2",
                 ]
         ).Select(id => new TheoryDataRow<string>(id));
 

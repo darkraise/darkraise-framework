@@ -8,9 +8,9 @@ using Darkraise.Text.Fonts.Woff;
 namespace Darkraise.Text.Fonts;
 
 /// <summary>
-/// A loaded font: a TrueType or OpenType font, a TrueType or OpenType collection of several faces, a WOFF font, a Type1 font
-/// (PFA, PFB or as PDF embeds it), or a CFF font that stands alone. It holds its own copy of the data, unpacked, never
-/// changes and needs no disposal.
+/// A loaded font: a TrueType or OpenType font, a TrueType or OpenType collection of several faces, a WOFF or WOFF2
+/// font, a Type1 font (PFA, PFB or as PDF embeds it), or a CFF font that stands alone. It holds its own copy of the
+/// data, unpacked, never changes and needs no disposal.
 /// </summary>
 public sealed class FontFile
 {
@@ -66,11 +66,11 @@ public sealed class FontFile
     }
 
     /// <summary>
-    /// Reads what each face of a font says about itself, its format, names, style and variation axes, without loading the
-    /// font: only the table directory, the <c>name</c>, <c>OS/2</c> and <c>fvar</c> tables and the headers of <c>head</c> and
-    /// <c>post</c> are read.
-    /// Of a WOFF font only those tables are unpacked. A Type1 font and a CFF font that stands alone have no tables and are
-    /// read whole.
+    /// Reads what each face of a font says about itself, its format, names, style and variation axes, without loading
+    /// the font: only the table directory, the <c>name</c>, <c>OS/2</c> and <c>fvar</c> tables and the headers of
+    /// <c>head</c> and <c>post</c> are read. Of a WOFF font only those tables are unpacked, and a WOFF2 font is
+    /// unpacked as far as the last of them. A Type1 font and a CFF font that stands alone have no tables and are read
+    /// whole.
     /// </summary>
     /// <param name="source">The font file.</param>
     /// <param name="options">How to read it, or null for the defaults.</param>
@@ -113,8 +113,9 @@ public sealed class FontFile
             return Array.AsReadOnly([new FontInfo(FontFormat.Type1, type1.Names, type1.Style, [], [])]);
         }
 
-        SfntDirectory[] directories = WoffFile.IsWoff(start)
-            ? [WoffFile.Open(bytes, context)]
+        SfntDirectory[] directories =
+            WoffFile.IsWoff(start) ? [WoffFile.Open(bytes, context)]
+            : Woff2File.IsWoff2(start) ? Woff2File.Open(bytes, context)
             : SfntDirectory.ReadAll(bytes, options.Limits, cancellationToken);
         var faces = new FontInfo[directories.Length];
         for (int i = 0; i < faces.Length; i++)
@@ -148,8 +149,9 @@ public sealed class FontFile
         }
 
         var bytes = new MemoryFontBytes(owned);
-        SfntDirectory[] directories = WoffFile.IsWoff(owned.Span)
-            ? [WoffFile.Load(bytes, context)]
+        SfntDirectory[] directories =
+            WoffFile.IsWoff(owned.Span) ? [WoffFile.Load(bytes, context)]
+            : Woff2File.IsWoff2(owned.Span) ? Woff2File.Load(bytes, context)
             : SfntDirectory.ReadAll(bytes, options.Limits, cancellationToken);
         var faces = new FontFace[directories.Length];
         for (int i = 0; i < faces.Length; i++)

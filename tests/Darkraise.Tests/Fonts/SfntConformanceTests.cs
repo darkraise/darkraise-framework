@@ -9,13 +9,13 @@ using Xunit;
 namespace Darkraise.Tests.Fonts;
 
 /// <summary>
-/// Every sfnt, WOFF and collection case gives fontTools' names, style, metrics, advances, bearings, vertical origins and
+/// Every sfnt, WOFF, WOFF2 and collection case gives fontTools' names, style, metrics, advances, bearings, vertical origins and
 /// table bytes, through a load and, for what it answers, through the description reader.
 /// </summary>
 [Trait("Category", "Conformance")]
 public sealed class SfntConformanceTests
 {
-    private static readonly string[] SfntExtensions = [".ttf", ".otf", ".ttc", ".otc", ".woff"];
+    private static readonly string[] SfntExtensions = [".ttf", ".otf", ".ttc", ".otc", ".woff", ".woff2"];
 
     private static readonly string[] MalformedIds =
     [
@@ -51,7 +51,20 @@ public sealed class SfntConformanceTests
         string[] classes = [.. Cases().Select(row => FontCorpus.Case(row.Data).Class).Distinct()];
 
         Assert.Superset(
-            new HashSet<string> { "truetype", "variable-truetype", "cff", "cid-cff", "cff2", "ttc", "otc", "woff", "synthetic" },
+            new HashSet<string>
+            {
+                "truetype",
+                "variable-truetype",
+                "cff",
+                "cid-cff",
+                "cff2",
+                "ttc",
+                "otc",
+                "woff",
+                "woff2",
+                "woff2-collection",
+                "synthetic",
+            },
             classes.ToHashSet()
         );
     }

@@ -8,7 +8,7 @@ namespace Darkraise.Tests.Fonts;
 
 /// <summary>
 /// The W3C's decoder files are accepted or refused as its test suite expects. The theories over <c>SfntConformanceTests</c>'
-/// cases hold each WOFF case to the reading of the font it was made from.
+/// cases hold each WOFF and WOFF2 case to the reading of the font it was made from.
 /// </summary>
 [Trait("Category", "Conformance")]
 public sealed class WoffConformanceTests
@@ -16,14 +16,22 @@ public sealed class WoffConformanceTests
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     public static IEnumerable<TheoryDataRow<string>> W3CCases() =>
-        FontCorpus.Cases.Where(row => row.Class == "w3c-woff").Select(row => new TheoryDataRow<string>(row.Id));
+        FontCorpus.Cases.Where(row => row.Class is "w3c-woff" or "w3c-woff2").Select(row => new TheoryDataRow<string>(row.Id));
 
-    [Fact]
-    public void The_suite_expects_both_verdicts()
+    [Theory]
+    [InlineData("w3c-woff", 262, 30)]
+    [InlineData("w3c-woff2", 264, 34)]
+    public void Each_suite_expects_both_verdicts(string suite, int accepted, int refused)
     {
-        string?[] verdicts = [.. W3CCases().Select(row => FontCorpus.Case(row.Data).Expect!.Value.GetString())];
+        string?[] verdicts =
+        [
+            .. W3CCases()
+                .Select(row => FontCorpus.Case(row.Data))
+                .Where(row => row.Class == suite)
+                .Select(row => row.Expect!.Value.GetString()),
+        ];
 
-        Assert.Equal((262, 30), (verdicts.Count(v => v == "accept"), verdicts.Count(v => v == "refuse")));
+        Assert.Equal((accepted, refused), (verdicts.Count(v => v == "accept"), verdicts.Count(v => v == "refuse")));
     }
 
     [Theory]
@@ -56,6 +64,8 @@ public sealed class WoffConformanceTests
     [Theory]
     [InlineData("malformed-woff-bad-zlib")]
     [InlineData("malformed-woff-orig-length-short")]
+    [InlineData("malformed-woff2-bad-brotli")]
+    [InlineData("malformed-woff2-compressed-length-short")]
     public void Every_malformed_case_keeps_its_contract(string id)
     {
         FontCorpusCase row = FontCorpus.Case(id);
