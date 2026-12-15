@@ -491,7 +491,8 @@ public class SizeLayoutPlacementTests
             }
         }
 
-        paint();
+        // The first paint is counted too: it is the one that sizes every hosted control, so a site that went back to
+        // the public setter records there (later paints re-assign the same size, which records nothing).
         PositiveControl(scope, sibling);
         using var counter = new PassCounter(window);
         _ = counter.Take();
@@ -608,7 +609,18 @@ public class SizeLayoutPlacementTests
                 window = graphWindow;
                 act = trigger switch
                 {
-                    "zoom-toolbar-layout" => () => graph.ZoomControlsForTests!.PerformLayout(),
+                    "zoom-toolbar-layout" => () =>
+                    {
+                        // A density change gives the cells a new size, so a public-setter assignment would record.
+                        int cell = ThemeManager.Current.Cell;
+                        ThemeManager.SetDensity(Density.Compact);
+                        Assert.NotEqual(cell, ThemeManager.Current.Cell);
+                        graph.ZoomControlsForTests!.PerformLayout();
+                        Assert.All(
+                            graph.ZoomControlsForTests.ItemsForTests,
+                            item => Assert.Equal(ThemeManager.Current.Cell, item.Width)
+                        );
+                    },
                     "graph-resize" => () => window.ArrangeForHostTest(800, 500),
                     "node-toolbar-hover" => () =>
                     {

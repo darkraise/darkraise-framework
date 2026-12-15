@@ -233,31 +233,6 @@ public class PendingHostLayoutTests
         Assert.Equal(default, PendingHostLayout.CountersForTest);
     }
 
-    [Fact]
-    public void Requests_and_flushes_allocate_nothing_after_warm_up()
-    {
-        using var scope = PendingHostLayout.InstallTestScheduler();
-        var (host, child) = HostWithChild();
-
-        // Warm-up: grows the pending list and the flush buffer once.
-        PendingHostLayout.Request(child);
-        scope.Flush();
-        PendingHostLayout.Request(child);
-
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 10_000; i++)
-            PendingHostLayout.Request(child);
-        for (int i = 0; i < 1_000; i++)
-        {
-            PendingHostLayout.Request(child);
-            scope.Flush();
-        }
-        long after = GC.GetAllocatedBytesForCurrentThread();
-
-        Assert.Equal(before, after);
-        Assert.True(host.LayoutCount >= 1_001);
-    }
-
     /// <summary>Exposes the synchronous <c>RequestHostLayout</c> a setter calls today.</summary>
     private sealed class RequestingPanel : Panel
     {

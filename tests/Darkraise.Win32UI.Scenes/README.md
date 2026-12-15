@@ -16,7 +16,9 @@ the keyboard focus, and the runner never moves the pointer. A scroll re-reads th
 when the pointer is inside the window as it opens, the runner moves the window to a screen edge clear of it (when the
 screen has one), and a scene whose frame is painted with the pointer inside the client area fails with
 `the pointer was over the window; keep it off the runner's window while it runs`. Keep the pointer off the window;
-other windows may cover it.
+other windows may cover it. An attended run's figures come from a window that is not in the foreground, which Windows schedules
+without the foreground boost, so they are not comparable with local runs kept before `0f1879225`, whose window was
+activated; keep an attended baseline only beside attended ones.
 
 A GitHub Actions run (`GITHUB_ACTIONS=true`) is unattended: its window is activated and the pointer is parked in a
 screen corner outside it, as the `hosted` budgets' kept runs were, since the runner's 1024 by 768 desktop may have no
