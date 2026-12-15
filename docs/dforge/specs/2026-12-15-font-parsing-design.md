@@ -267,7 +267,7 @@ Delivers: asked 6 · Changes: `Text/Fonts/Variations/`, AOT check
   `HVAR`, `VVAR`, `MVAR`.
 - Check: `VariableConformanceTests` pass for Roboto Flex at every recorded location.
 
-### Phase 8: CFF2 and WOFF
+### Phase 8: CFF2 and WOFF (done)
 Delivers: asked 2, 4, 6 · Changes: `Text/Fonts/Cff/` (CFF2), `Text/Fonts/Woff/`, AOT check
 - CFF2, `blend`, `vsindex`; WOFF tables with the running budget.
 - Check: `VariableConformanceTests` for the CFF2 case and `WoffConformanceTests` for the WOFF cases pass.
@@ -502,3 +502,27 @@ session 10 · Session 11: Verify — each ends with a handoff note (dforge:hando
   - A one-off comparison with fontTools over 60 random variable fonts (2,346 glyphs, with vertical metrics, `HVAR` and `VVAR` in
     some) matched in shape within 0.004 unit. Composites whose origin moves were compared with FreeType 2.13.3, which agreed
     within a unit, its own rounding, on every glyph of the fonts without `HVAR`.
+- 2026-12-15, phase 8 (choices the plan left open):
+  - Two fixes to phase 7's code came first, found by an automated review of its commits and confirmed by tests: as many
+    settings as axes compared every pair (43 s for 65,535 axes), and a variation walked a glyph's empty contours uncharged.
+  - CFF2 is read as `CffFont` too (`CffFont.Version2.cs`), so both versions share the lists, the dictionaries and
+    `Type2Program`. Like ttf-parser, it refuses the operators version 2 dropped, a width, and a `vsindex` that comes twice
+    or after a `blend`.
+  - Read otherwise than in ttf-parser, after the specification and fontTools: each font dictionary has its own subroutines
+    (it takes the first dictionary's for every glyph) and its own default `vsindex` (it ignores that one), FDSelect and its
+    format 4 are read, and a list may name more than 64 regions.
+  - At the default location no region applies, as for `gvar`, even one that names no axis and would apply everywhere.
+  - A side bearing `HVAR` or `VVAR` does not map is measured on the varied outline, control points included, as HarfBuzz
+    does. Eight glyphs of the corpus font state a bearing measured on the curve itself, so theirs steps when leaving the
+    default. Without `VORG` the top side bearing keeps its default value and the vertical origin follows the outline.
+  - A CFF2 font without `HVAR` keeps its default advances (D7 says it needs the table): its outlines hold no width.
+  - WOFF's layout is checked exactly (lengths, gaps, overlaps, padding, the unpacked total, the reserved field), because the
+    W3C's suite refuses a file for each. Table checksums are not compared, as for an sfnt font, and what the padding holds is
+    not looked at.
+  - No sfnt header is rebuilt: the unpacked tables lie one after another in one buffer and `SfntDirectory.FromTables` takes
+    their records, which WOFF2 and its collections can use too. A table that declares more than deflate's 1,032 bytes per
+    stored byte is refused before the buffer is asked for.
+  - `ReadInfoAsync` unpacks the tables it needs only, and of `head` and `post` only the first bytes, so damage elsewhere
+    shows at the load.
+  - The WOFF cases run in the theories of the fonts they were made from (`SfntConformanceTests.Cases` takes `.woff`);
+    `WoffConformanceTests` holds the W3C files and the malformed cases.

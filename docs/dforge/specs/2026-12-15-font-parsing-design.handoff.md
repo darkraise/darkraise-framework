@@ -1,4 +1,4 @@
-# Font parsing handoff 8 — 2026-12-15
+# Font parsing handoff 9 — 2026-12-15
 
 - Commits are local only; the owner pushes. `feat/**` may be pushed for CI with `ALLOW_PUSH=1` (planned at the end of
   session 10 only). Never push `master` or tags.
@@ -11,10 +11,10 @@
 ## Where things are
 
 - Repository `/root/repositories/darkraise-framework-imaging`, branch `feat/font-parsing` (cut from `master`
-  `a63d26c10`), head `e1ee5b884` + this note. Nothing pushed. After the merge the worktree goes back to
+  `a63d26c10`), head `5b8c44d71` + this note. Nothing pushed. After the merge the worktree goes back to
   `git switch --detach master`.
-- The plan: `docs/dforge/specs/2026-12-15-font-parsing-design.md`. Phases 1 to 7 done; its `## Log` lists the choices
-  each made. Next: phase 8, "CFF2 and WOFF".
+- The plan: `docs/dforge/specs/2026-12-15-font-parsing-design.md`. Phases 1 to 8 done; its `## Log` lists the choices
+  each made. Next: phase 9, "WOFF2".
 - Module: `src/Darkraise/Text/Fonts`. `FontFile` (entry points) → `Sfnt/SfntDirectory` (table directory, collections)
   → `Sfnt/SfntFace.Load` (parses one face) → `Sfnt/SfntDescription` (the tables `ReadInfoAsync` reads too, `fvar`
   included). `FontReader` is the bounds-checked big-endian reader, `FontBytes` the file behind both paths, `LoadContext`
@@ -34,11 +34,16 @@
   `PostScriptDescription` turns a font dictionary into names, style, metrics and units per em for the fonts that stand
   alone, and `OutlineBuffer` keeps a PostScript outline until its program has run.
   CFF: `Cff/CffFont.Parse` (header, dictionaries, `CffIndex` lists, `CffCharset`, `CffEncoding`, the `CffFontPart` of
-  each font dictionary) and `Cff/Type2Program`, which runs one glyph's charstring.
+  each font dictionary), `ParseVersion2` for CFF2 (`CffFont.Version2.cs`) and `Cff/Type2Program`, which runs one glyph's
+  charstring of either version. `CffFont.Send` takes the scales `CffFont.Variations.GetScales(location)` gives, which
+  `SfntInstance` works out once; empty is the default.
+  WOFF: `Woff/WoffFile.Load` unpacks every table (`WoffFontBytes.Unpack`), `WoffFile.Open` each when it is read, for
+  `ReadInfoAsync`; both give `SfntDirectory.FromTables` the records of the unpacked tables. `FontFile.Parse` and
+  `ReadInfo` choose by `WoffFile.IsWoff`.
   Type1: `Type1/Type1Font.Parse` → `Type1Data` → `Type1Dictionary`, `Type1Encoding`, `Type1Program`, `Type1Face`.
 - Tests: `tests/Darkraise.Tests/Fonts`. `FontCorpus` loads cases, readings and tolerances, `SfntBuilder` writes small
   fonts by hand, `GlyphBuilder` the entries of `glyf`, `VariationBuilder` the variation tables (its `Store` writes the item
-  variation store CFF2 uses too), `CffBuilder` CFF fonts (`CffBuilder.Code` turns text such as
+  variation store CFF2 uses too), `Cff2Builder` CFF2 fonts, `WoffBuilder` packs an sfnt font, `CffBuilder` CFF fonts (`CffBuilder.Code` turns text such as
   `"0 0 rmoveto 5 hlineto endchar"` into a charstring) and `Type1Builder` Type1 ones. `OutlineRecorder` is a sink that
   keeps an outline as the corpus writes it; `OutlineReading.Check` compares an instance with one recorded location.
 - Corpus: `tests/assets/verification/conformance/fonts`; schema and conventions in
@@ -54,41 +59,37 @@ DARKRAISE_CONFORMANCE_GATES=commit tools/test.sh --project core "FullyQualifiedN
 csharpier format <files>
 git add -f <paths under docs/dforge>   # docs/dforge is git-ignored
 export TMPDIR=<dir on the root disk> AOT_OUT=<dir>; systemd-run --scope -q -p MemoryMax=6G -p CPUQuota=800% -- bash -c 'timeout 900 dotnet publish tests/Darkraise.AotTests/Darkraise.AotTests.csproj -c Release -r linux-x64 -o "$AOT_OUT" -m:2 --disable-build-servers'
-"$AOT_OUT/darkraise-aot" --module Text/Fonts --minimum-expected-checks 6
+"$AOT_OUT/darkraise-aot" --module Text/Fonts --minimum-expected-checks 8
 ```
 
 ## Done and checked
 
-- Phase 7's check passed with the commit gate selected: the `Fonts`, `Aot`, `PortedFileHeader` and
-  `CorePortability` filters together, 1,055 passed, 0 failed, 0 skipped.
-- A linux-x64 NativeAOT publish ran the whole check app: 157 passed, six of them `Text/Fonts`. The pinned count is now 157.
-- `VariableConformanceTests`: Roboto Flex (948 glyphs, 23 locations), its small subset and the `avar` 2 font give fontTools'
-  axes, named instances, normalized coordinates, metrics, advances, outlines and boxes at every recorded location; the three
-  CFF2 cases all of these but outlines and boxes, advance heights included.
-- `VariationTests`: every packing, region shape and table by hand, 29 damaged tables, ten kinds of damaged glyph data, both
-  floods, the budgets, and 2,000 damaged fonts with a fixed seed. Breaking the code in 44 of
-  46 places fails a test; the other two change nothing that shows (a later check or the formula gives the same result).
-- A one-off comparison with fontTools over 60 random variable fonts matched in shape; FreeType agreed on where composites
-  with a moving origin lie (plan `## Log`).
-- Timed in Release: Roboto Flex loads in 17 ms and draws a varied glyph in 0.13 ms; the slowest hostile glyph took 26 ms.
+- Phase 8's check passed with the commit gate selected: the `Fonts`, `Aot`, `PortedFileHeader` and `CorePortability`
+  filters together, 1,506 passed, 0 failed, 0 skipped.
+- A linux-x64 NativeAOT publish ran the whole check app: 159 passed, eight of them `Text/Fonts`. The pinned count is now 159.
+- `VariableConformanceTests`: the three CFF2 cases give fontTools' outlines and boxes at every recorded location, and
+  `noto-sans-jp-cff2` its vertical origins through `VVAR`'s map (163 glyphs move), which no test of the corpus held before.
+- `WoffConformanceTests`: all 292 W3C WOFF files are taken as their suite expects (262 load, 30 are refused). The five WOFF
+  cases give their source fonts' table bytes, readings and outlines, Roboto Flex at every location.
+- `Cff2Tests` and `WoffTests`: every operator, both selection formats, 21 damaged CFF2 tables, 18 damaged programs, every
+  cut and 21 changed fields of a WOFF font, the budgets, and 9,000 damaged fonts with a fixed seed.
+- Breaking the code in 47 places, one at a time: 33 failed a test at once, eleven more after tests were added for them, one
+  showed a line that did nothing (removed), and two change nothing that shows (a later check refuses the same input).
+- Three findings of the automated review of these commits were confirmed by a failing test and fixed: settings compared
+  with every axis, empty contours walked uncharged, and a blend by no region uncharged.
 
 ## Not verified
 
 - Nothing has run on CI, Windows or macOS: no push until session 10.
 - The whole core suite was not run; only the filters above.
-- `VVAR`'s map for vertical origins and the side-bearing maps of `HVAR` and `VVAR` are held by hand-written tests only: no
-  corpus font has them.
+- The side-bearing maps of `HVAR` and `VVAR`, a private dictionary's `vsindex` and FDSelect format 4 are held by hand-written
+  tests only: no corpus font has them.
+- The worst time of a hostile CFF2 glyph and of a hostile WOFF load was not measured; phase 10's peak-input tests do.
 - The CI `references=fonts` dispatch and `references=fonts:verify`: check them at the session-10 push if wanted.
 
 ## Gaps against the ask
 
-- A CFF2 face's `GetOutline` throws `UnsupportedFormatException` and its `GetVerticalOrigin` is null without `VORG`
-  (`SfntFace`), which phase 8 replaces; `TrueTypeOutlineTests.A_CFF2_face_is_not_outlined_yet` goes with it.
-- `SfntInstance` varies TrueType outlines only. For CFF2, phase 8 gives it the outline, and the side bearings and the vertical
-  origin it has no `HVAR` or `VVAR` map for (they stay at the default's values now).
-- `Type2Program` runs version 1 charstrings only: phase 8 adds `blend`, `vsindex`, the 513-operand stack and programs
-  without a width or `endchar`, and `CffIndex` needs CFF2's 32-bit count.
-- `ItemVariationStore` does not give out a list's regions yet, which `blend` needs beside `GetScales`.
+- WOFF2 is refused with `UnsupportedFormatException` until phase 9 (asked 4, and the WOFF2 collection of asked 5).
 
 ## Gotchas
 
@@ -104,7 +105,7 @@ export TMPDIR=<dir on the root disk> AOT_OUT=<dir>; systemd-run --scope -q -p Me
 - Charge `GlyphWork` for everything a glyph makes the parser visit, empty things included: 32,767 empty contours named
   through nested components took 15 s before they were charged.
 - Each new folder under `Text/Fonts` needs an AOT check, which raises the count in the four workflow lines and
-  `CheckRegistryTests` (157 now). Phase 8 adds `Woff`, so 158.
+  `CheckRegistryTests` (159 now). Phase 9 adds no folder, so a WOFF2 check there is a choice.
 - Reading widths at load runs glyph programs, and subroutines multiply: charge each glyph's `GlyphWork.Done` to the
   load (`CffFont.ReadWidths`, `Type1Font.ReadMetrics`).
 - A string's length comes from the input, and one string may serve every glyph: cap it where it is decoded
@@ -119,12 +120,21 @@ export TMPDIR=<dir on the root disk> AOT_OUT=<dir>; systemd-run --scope -q -p Me
 - Tests go in `tests/Darkraise.Tests/Fonts`, namespace `Darkraise.Tests.Fonts` (CI shard 4); never under `Text/`.
 - Set the scratch path in full in every Bash call: a shell variable does not outlive its call, and an empty one sent a
   session's scratch files to `/`. The working directory may reset between calls too: start each with `cd`.
+- A commit starts an automated security review that answers minutes later; its three findings so far were real. Work that is
+  charged by what it removes or declares is charged nothing when that is zero: charge what is visited.
+- A foreground command past two minutes moves to the background: run the four-filter check that way from the start.
+- The W3C files and the malformed cases often fail for a second reason too, so they do not prove the check they are named
+  for: hold each check of the WOFF2 reader with a file that is right in everything else (`WoffTests`).
 
 ## Next
 
-1. Phase 8 (CFF2 and WOFF): `CFF2` through `Cff/CffFont` and `Cff/Type2Program` (`blend`, `vsindex`, the variation store
-   in the top dictionary), the outline, bearings and origin of a varied CFF2 face in `SfntInstance`, then `Woff/` for WOFF
-   with the running budget, and an AOT check. Checks: the CFF2 outlines in `VariableConformanceTests` (drop its TrueType
-   condition) and `WoffConformanceTests` for the WOFF cases. Start by reading the plan's D5, D7, D8 and D9, ttf-parser's
-   `src/tables/cff/cff2.rs` and `charstring.rs`, `CffFont`, `Type2Program`, `CffIndex` and `ItemVariationStore`, and the
-   `small-jp-cff2` and `synth-cff2-vsindex` references.
+1. Phase 9 (WOFF2) in `Text/Fonts/Woff/`: the directory (known tags, `UIntBase128`, `255UInt16`), one Brotli stream through
+   `BrotliDecoder` into a buffer of the declared length, the `glyf`/`loca` and `hmtx` transforms and collections, whose faces
+   share rebuilt tables, all charged to the load's budget. `SfntDirectory.FromTables` takes the rebuilt tables. Checks:
+   `WoffConformanceTests` for the five WOFF2 cases, the 298 W3C WOFF2 files and the two malformed ones, and
+   `CollectionConformanceTests`, which does not exist yet, for the WOFF2 collection; adding `.woff2` to
+   `SfntConformanceTests.Cases` runs the cases through the other theories. Start by reading the plan's D3, D8, D9 and D10
+   and the phase 1 log entries on WOFF2 (the pinned version is 1.0.3, `tableHashes`, `absentTables`), Google woff2's
+   `src/woff2_dec.cc` (the pinned archive is in `~/.cache/darkraise-conformance`, its URL in
+   `tools/conformance/fonts_generate.py`), then `WoffFile`, `WoffFontBytes`, `SfntDirectory` and `TrueTypeGlyph`. A new
+   ported file needs its origin header, a `THIRD-PARTY-NOTICES.md` entry for Google woff2 and a `PortedFileHeaderTests` row.
