@@ -265,6 +265,68 @@ public sealed class DiffViewTests
 
     private static FileDiff TooLarge() => Sample() with { IsTruncated = true, Hunks = [] };
 
+    // Sourced puts git's whole message in the placeholder ("Could not read the status: <git's message>").
+    private static readonly string LongMessage =
+        "Could not read the status: error: bad signature 0x00000000 fatal: index file corrupt "
+        + "C:/Users/someone/source/repos/a-repository-with-a-long-name/.git/index";
+
+    private static RecordingDrawingContext PaintWrapped(DiffView view)
+    {
+        var context = new RecordingDrawingContext { MeasuresWrapping = true };
+        view.PaintForTest(context);
+        return context;
+    }
+
+    [Fact]
+    public void A_long_placeholder_message_wraps_inside_the_view()
+    {
+        var view = Arranged(null, width: 200, height: 300);
+        view.EmptyText = LongMessage;
+
+        var text = PaintWrapped(view).Texts.Single(text => text.Text == LongMessage);
+
+        Assert.True(text.WordWrap);
+        Assert.True(text.H > view.RowHeight, $"height {text.H}");
+        Assert.True(text.X >= 0 && text.X + text.W <= 200, $"x {text.X}, width {text.W}");
+        Assert.True(text.Y >= view.RowHeight && text.Y + text.H <= 300, $"y {text.Y}, height {text.H}");
+    }
+
+    [Fact]
+    public void A_message_taller_than_the_view_is_top_aligned_and_clipped_at_its_bottom()
+    {
+        var view = Arranged(null, width: 200, height: 80);
+        view.EmptyText = string.Concat(Enumerable.Repeat(LongMessage + " ", 5));
+
+        var context = PaintWrapped(view);
+        var text = context.Texts.Single(text => text.Text == view.EmptyText);
+        var clip = context.Clips[^1];
+
+        Assert.Equal(0, text.VAlign);
+        Assert.Equal(view.RowHeight, text.Y);
+        Assert.Equal((text.Y, text.Y + text.H), (clip.Y, clip.Y + clip.H));
+        Assert.True(clip.Y + clip.H <= 80, $"clip bottom {clip.Y + clip.H}");
+    }
+
+    [Fact]
+    public void The_too_large_button_sits_below_a_wrapped_message_and_is_hit_where_it_is_painted()
+    {
+        var view = Arranged(TooLarge(), width: 200, height: 300);
+        view.TooLargeText = LongMessage;
+        var requests = 0;
+        view.ShowFullDiffRequested += (_, _) => requests++;
+
+        var context = PaintWrapped(view);
+        var message = context.Texts.Single(text => text.Text == LongMessage);
+        var button = context.Texts.Single(text => text.Text == "Show anyway");
+        view.MouseDownForTest(MouseButton.Left, 100, (int)(message.Y + message.H) - 2);
+        var onText = requests;
+        view.MouseDownForTest(MouseButton.Left, (int)(button.X + button.W / 2), (int)(button.Y + button.H / 2));
+
+        Assert.True(message.H > view.RowHeight, $"height {message.H}");
+        Assert.True(button.Y >= message.Y + message.H, $"button at {button.Y}, text ends at {message.Y + message.H}");
+        Assert.Equal((0, 1), (onText, requests));
+    }
+
     [Fact]
     public void The_too_large_placeholder_uses_the_host_text()
     {

@@ -36,6 +36,9 @@ public sealed class DiffView : Control
     private const int VkEscape = 0x1B;
     private const int VkShift = 0x10;
     private const float ButtonHeight = 16f;
+
+    // The gap above the too-large button, the button (4 px taller than a hunk button) and its focus ring.
+    private const float TooLargeButtonSpace = 4f + ButtonHeight + 4f + 2f;
     private const float SelectionBarWidth = 3f;
     private const int HorizontalStep = 48;
 
@@ -730,22 +733,11 @@ public sealed class DiffView : Control
             DiffPlaceholder.Failed => _layoutFailedText,
             _ => DiffLayout.NoContentText(_diff!),
         };
-        var top = area.Y + _rowHeight;
-        ctx.DrawText(
-            message,
-            tokens.FontFamily,
-            fontSize,
-            0,
-            tokens.ForegroundMuted,
-            area.X,
-            top,
-            area.Width,
-            _rowHeight,
-            hAlign: 1,
-            vAlign: 1
-        );
         var external = _tooLargeAction == DiffTooLargeAction.OpenExternally;
-        if (placeholder != DiffPlaceholder.Truncated || (external && _openExternally is null))
+        var hasButton = placeholder == DiffPlaceholder.Truncated && !(external && _openExternally is null);
+        var top = area.Y + _rowHeight;
+        var textHeight = PaintPlaceholderMessage(ctx, tokens, area, message, top, hasButton);
+        if (!hasButton)
             return;
 
         var busy = external && _open is not null;
@@ -755,7 +747,7 @@ public sealed class DiffView : Control
             : "Show anyway";
         var width = ctx.MeasureText(label, tokens.FontFamily, fontSize, 0).Width + DiffLayout.ActionPadding * 2f;
         var x = area.X + (area.Width - width) / 2f;
-        var y = top + _rowHeight + 4f;
+        var y = top + textHeight + 4f;
 #pragma warning disable DRUI020 // too-large button corner radius is button-shape geometry at the fixed 20 px button height
         ctx.FillRoundedRectWithBorder(x, y, width, ButtonHeight + 4f, 3f, tokens.SurfaceRaised, tokens.Border, 1f);
 #pragma warning restore DRUI020
@@ -778,6 +770,51 @@ public sealed class DiffView : Control
             ctx.DrawRoundedRect(x - 2f, y - 2f, width + 4f, ButtonHeight + 8f, 5f, tokens.BorderFocus, 1f);
 #pragma warning restore DRUI020
         _tooLargeButton = (x, y, width, ButtonHeight + 4f);
+    }
+
+    // The message wraps to the content width less SpacingSm a side, each line centred, from one row below the top. A message
+    // taller than a row is top-aligned in a box of its height, and one taller than the space left above the button (or the
+    // pane) is clipped at that box's bottom, so its start stays readable. Returns the box's height.
+    private float PaintPlaceholderMessage(
+        IDrawingContext ctx,
+        ThemeTokens tokens,
+        Rectangle area,
+        string message,
+        float top,
+        bool hasButton
+    )
+    {
+        var fontSize = tokens.FontSizeSmall;
+        var padding = (float)tokens.SpacingSm;
+        var x = area.X + padding;
+        var width = Math.Max(1f, area.Width - padding * 2f);
+        var measured = ctx.MeasureText(message, tokens.FontFamily, fontSize, 0, width, wordWrap: true).Height;
+        var tall = measured > _rowHeight;
+        var height = tall ? measured : _rowHeight;
+        var room = area.Bottom - top - (hasButton ? TooLargeButtonSpace : 0f);
+        var clipped = height > room;
+        if (clipped)
+        {
+            height = Math.Max(0f, room);
+            ctx.SetClip(area.X, (int)top, area.Width, (int)height);
+        }
+        ctx.DrawText(
+            message,
+            tokens.FontFamily,
+            fontSize,
+            0,
+            tokens.ForegroundMuted,
+            x,
+            top,
+            width,
+            height,
+            hAlign: 1,
+            vAlign: tall ? 0 : 1,
+            wordWrap: true
+        );
+        if (clipped)
+            ctx.ResetClip();
+        return height;
     }
 
     private void ClickTooLargeButton()

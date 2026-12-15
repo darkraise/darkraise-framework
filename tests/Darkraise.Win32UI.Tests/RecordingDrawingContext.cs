@@ -64,7 +64,8 @@ internal sealed class RecordingDrawingContext : IDrawingContext
         int HAlign = 0,
         int VAlign = 0,
         bool Trim = false,
-        int Sequence = 0
+        int Sequence = 0,
+        bool WordWrap = false
     );
 
     internal readonly record struct RecordedGradient(
@@ -339,9 +340,29 @@ internal sealed class RecordingDrawingContext : IDrawingContext
     {
         var (tx, ty) = TransformPoint(x, y);
         Texts.Add(
-            new RecordedText(text, fontFamily, fontSize, fontStyle, color, tx, ty, w, h, hAlign, vAlign, trim, NextSequence())
+            new RecordedText(
+                text,
+                fontFamily,
+                fontSize,
+                fontStyle,
+                color,
+                tx,
+                ty,
+                w,
+                h,
+                hAlign,
+                vAlign,
+                trim,
+                NextSequence(),
+                wordWrap
+            )
         );
     }
+
+    /// <summary>Off by default, so measures stay one line whatever is asked. On, a wrapped measure breaks the text
+    /// into lines of maxWidth at the fixed glyph width, inside words too (as DirectWrite does with a word that does not
+    /// fit), each line fontSize high.</summary>
+    public bool MeasuresWrapping { get; set; }
 
     public (float Width, float Height) MeasureText(
         string text,
@@ -353,7 +374,12 @@ internal sealed class RecordingDrawingContext : IDrawingContext
     )
     {
         MeasuredTexts.Add(text);
-        return (text.Length * fontSize * 0.6f, fontSize);
+        var width = text.Length * fontSize * 0.6f;
+        if (!MeasuresWrapping || !wordWrap || width <= maxWidth)
+            return (width, fontSize);
+        var perLine = Math.Max(1, (int)MathF.Floor(maxWidth / (fontSize * 0.6f)));
+        var lines = (text.Length + perLine - 1) / perLine;
+        return (perLine * fontSize * 0.6f, lines * fontSize);
     }
 
     public IPathBuilder CreatePath() => new RecordingPath();

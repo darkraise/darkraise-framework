@@ -61,6 +61,15 @@ internal static class DiffViewDemos
         };
         """;
 
+    private const string LongMessageCode = """
+        // A long message wraps inside the view, each line centred; a word too long for a line breaks inside it.
+        new DiffView { EmptyText = $"Could not read the status: {gitError}" };
+        // Taller than the view: it starts at the top and is cut off at the bottom.
+        new DiffView { Height = 60, EmptyText = $"Could not read the status: {gitError}" };
+        // The too-large button sits below the wrapped text.
+        new DiffView { Diff = truncatedDiff, TooLargeText = longExplanation };
+        """;
+
     private const string LargeLayoutCode = """
         // Over 20,000 lines or 1,000,000 characters the layout is built on the thread pool.
         var view = new DiffView { Diff = largeDiff, LayoutFailedText = "This diff could not be shown." };
@@ -84,6 +93,7 @@ internal static class DiffViewDemos
                 BuildSideBySide(),
                 BuildPlaceholders(),
                 BuildTooLarge(),
+                BuildLongMessages(),
                 BuildLargeLayouts(),
                 BuildLongLine()
             )
@@ -245,6 +255,39 @@ internal static class DiffViewDemos
         };
         return Section("Too large, opened outside the view", TooLargeCode, view, status);
     }
+
+    private const string StatusError =
+        "Could not read the status: error: bad signature 0x00000000 fatal: index file corrupt "
+        + "C:/Users/someone/source/repos/a-repository-with-a-rather-long-name/.git/index "
+        + "fatal: unable to read C:/Users/someone/source/repos/a-repository-with-a-rather-long-name/.git/objects/pack/"
+        + "pack-6f1b3c9e2d4a5b7c8e9f0a1b2c3d4e5f6a7b8c9d.idx";
+
+    private static Control BuildLongMessages() =>
+        Section(
+            "A long placeholder message",
+            LongMessageCode,
+            new DiffView
+            {
+                Height = 120,
+                Width = 420,
+                EmptyText = StatusError,
+            },
+            new DiffView
+            {
+                Height = 60,
+                Width = 420,
+                EmptyText = StatusError,
+            },
+            new DiffView
+            {
+                Height = 140,
+                Width = 420,
+                Diff = Placeholder("data/generated.json", truncated: true),
+                TooLargeText =
+                    "This diff is too large to show here: its 48,000 changed lines would slow the view down, so it is "
+                    + "left out. Show it anyway, or open it in an editor.",
+            }
+        );
 
     private static Control BuildLargeLayouts()
     {
