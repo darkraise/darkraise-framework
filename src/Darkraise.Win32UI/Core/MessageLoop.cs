@@ -164,6 +164,8 @@ public static class MessageLoop
 
     internal static void HandleMessageInline(in MSG msg)
     {
+        if (msg.message is >= NativeConstants.WM_KEYDOWN and <= 0x109 && Controls.Window.DrivenKeyState is not null)
+            Controls.Window.ApplyDrivenKeys();
         if (NativeWindow.TryDispatchNativeInput(in msg))
             return;
 
