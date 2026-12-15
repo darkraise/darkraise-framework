@@ -21,6 +21,21 @@ public partial class Window
     /// </summary>
     public static Func<int, bool?>? DrivenKeyState { get; set; }
 
+    /// <summary>
+    /// For a driven process that must put nothing on screen: popup windows (popovers, dropdowns, tooltips, menus,
+    /// notification banners) are created and run as usual, but are never made visible. They are top-level windows of
+    /// their own, so hiding the window they belong to does not hide them. Off by default: an app whose window starts
+    /// hidden (one that lives in the tray) still wants its menus seen.
+    /// </summary>
+    public static bool DrivenPopupsOffScreen { get; set; }
+
+    /// <summary>
+    /// For a process driven by posted input: the pointer's position in screen pixels, or null to ask the real cursor.
+    /// A posted mouse message does not move the cursor, so whatever reads it (a tooltip anchored to the pointer, a
+    /// context menu opening under it) would follow the person's mouse instead of the driver's. Null by default.
+    /// </summary>
+    public static Func<(int X, int Y)?>? DrivenCursorPosition { get; set; }
+
     private static readonly byte[] DrivenState = new byte[256];
 
     /// <summary>

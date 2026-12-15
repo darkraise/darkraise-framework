@@ -1596,7 +1596,7 @@ public partial class TextBox : Control, IFrameTickable
         );
 
         var parent = (OwnerWindow ?? FindOwnerWindow())?.Handle ?? IntPtr.Zero;
-        NativeMethods.GetCursorPos(out var pt);
+        InputState.GetCursorPos(out var pt);
         menu.Show(parent, pt.X, pt.Y, this);
     }
 

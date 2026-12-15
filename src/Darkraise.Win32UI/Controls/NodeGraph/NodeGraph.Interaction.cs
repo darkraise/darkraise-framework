@@ -242,7 +242,7 @@ public partial class NodeGraph
         if (menu is not { Items.Count: > 0 })
             return;
 
-        Core.NativeMethods.GetCursorPos(out var cursor);
+        Core.InputState.GetCursorPos(out var cursor);
         if ((OwnerWindow ?? FindOwnerWindow())?.Handle is { } host && host != IntPtr.Zero)
             menu.Show(host, cursor.X, cursor.Y, this);
     }
