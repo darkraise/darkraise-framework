@@ -5,19 +5,30 @@
 // and public NuGet distribution.
 
 using Darkraise.Imaging;
+using Darkraise.Text.Fonts.Variations;
 
 namespace Darkraise.Text.Fonts.TrueType;
 
-// A glyph's horizontal phantom points: where its origin and its advance lie in the coordinates its points are written in.
-internal readonly record struct PhantomPoints(float Origin, float Advance)
+// A glyph's phantom points: where its origin and its advance lie in the coordinates its points are written in, along x for
+// horizontal text and along y for vertical text. Without vertical metrics the last two are both 0.
+internal readonly record struct PhantomPoints(float Origin, float Advance, float Top, float Bottom)
 {
+    public const int Count = 4;
+
     public float Width => Advance - Origin;
+
+    public float Height => Top - Bottom;
+
+    // Only the coordinate that means something is kept of each.
+    public PhantomPoints Move(ReadOnlySpan<PointDelta> deltas) =>
+        new(Origin + deltas[0].X, Advance + deltas[1].X, Top + deltas[2].Y, Bottom + deltas[3].Y);
 }
 
-// One glyph with its components put in place, in the coordinates of the glyf table.
+// One glyph at one location with its components put in place, in the coordinates of the glyf table.
 internal sealed class TrueTypeOutline
 {
     private readonly TrueTypeGlyphs _glyphs;
+    private readonly ReadOnlyMemory<float> _location;
     private readonly GlyphWork _work;
     private readonly Stack<int> _open = new();
     private TrueTypePoint[] _points = [];
@@ -25,17 +36,18 @@ internal sealed class TrueTypeOutline
     private int[] _ends = [];
     private int _contourCount;
 
-    private TrueTypeOutline(TrueTypeGlyphs glyphs, GlyphWork work)
+    private TrueTypeOutline(TrueTypeGlyphs glyphs, ReadOnlyMemory<float> location, GlyphWork work)
     {
         _glyphs = glyphs;
+        _location = location;
         _work = work;
     }
 
     public PhantomPoints Phantoms { get; private set; }
 
-    public static TrueTypeOutline Build(TrueTypeGlyphs glyphs, int glyphId, GlyphWork work)
+    public static TrueTypeOutline Build(TrueTypeGlyphs glyphs, int glyphId, ReadOnlyMemory<float> location, GlyphWork work)
     {
-        var outline = new TrueTypeOutline(glyphs, work);
+        var outline = new TrueTypeOutline(glyphs, location, work);
         outline.Phantoms = outline.Add(glyphId);
         return outline;
     }
@@ -66,12 +78,19 @@ internal sealed class TrueTypeOutline
         }
 
         TrueTypeGlyph glyph = _glyphs.Read(glyphId, _work);
-        PhantomPoints phantoms = _glyphs.GetPhantoms(glyphId, glyph.Bounds);
-        AddContours(glyph);
+        ReadOnlySpan<PointDelta> deltas = _glyphs.GetDeltas(glyphId, glyph, _location.Span, _work);
+        PhantomPoints phantoms = _glyphs.GetPhantoms(glyphId, glyph.Bounds, deltas);
+        AddContours(glyph, deltas);
         _open.Push(glyphId);
         int first = _pointCount;
-        foreach (TrueTypeComponent component in glyph.Components)
+        for (int i = 0; i < glyph.Components.Length; i++)
         {
+            TrueTypeComponent component = glyph.Components[i];
+            if (!deltas.IsEmpty)
+            {
+                component = component.Move(deltas[i]);
+            }
+
             int start = _pointCount;
             PhantomPoints own = Add(component.GlyphId);
             if (component.GivesMetrics)
@@ -86,12 +105,21 @@ internal sealed class TrueTypeOutline
         return phantoms;
     }
 
-    private void AddContours(TrueTypeGlyph glyph)
+    private void AddContours(TrueTypeGlyph glyph, ReadOnlySpan<PointDelta> deltas)
     {
         _work.CheckPoints((long)_pointCount + glyph.Points.Length);
         GlyphWork.Reserve(ref _points, _pointCount, glyph.Points.Length);
         GlyphWork.Reserve(ref _ends, _contourCount, glyph.ContourEnds.Length);
-        glyph.Points.CopyTo(_points.AsSpan(_pointCount));
+        Span<TrueTypePoint> points = _points.AsSpan(_pointCount, glyph.Points.Length);
+        glyph.Points.CopyTo(points);
+        if (!deltas.IsEmpty)
+        {
+            for (int i = 0; i < points.Length; i++)
+            {
+                points[i] = points[i] with { X = points[i].X + deltas[i].X, Y = points[i].Y + deltas[i].Y };
+            }
+        }
+
         foreach (ushort end in glyph.ContourEnds)
         {
             _ends[_contourCount++] = _pointCount + end + 1;

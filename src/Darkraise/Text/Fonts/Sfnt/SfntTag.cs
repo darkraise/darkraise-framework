@@ -8,21 +8,27 @@ internal static class SfntTag
     public const uint OpenTypeCff = 0x4F54544F; // OTTO
     public const uint Collection = 0x74746366; // ttcf
 
+    public const uint Avar = 0x61766172; // avar
     public const uint Cff = 0x43464620; // "CFF "
     public const uint Cff2 = 0x43464632; // CFF2
     public const uint Cmap = 0x636D6170; // cmap
+    public const uint Fvar = 0x66766172; // fvar
     public const uint Glyf = 0x676C7966; // glyf
+    public const uint Gvar = 0x67766172; // gvar
     public const uint Head = 0x68656164; // head
     public const uint Hhea = 0x68686561; // hhea
     public const uint Hmtx = 0x686D7478; // hmtx
+    public const uint Hvar = 0x48564152; // HVAR
     public const uint Loca = 0x6C6F6361; // loca
     public const uint Maxp = 0x6D617870; // maxp
+    public const uint Mvar = 0x4D564152; // MVAR
     public const uint Name = 0x6E616D65; // name
     public const uint Os2 = 0x4F532F32; // OS/2
     public const uint Post = 0x706F7374; // post
     public const uint Vhea = 0x76686561; // vhea
     public const uint Vmtx = 0x766D7478; // vmtx
     public const uint Vorg = 0x564F5247; // VORG
+    public const uint Vvar = 0x56564152; // VVAR
 
     public static bool IsFace(uint signature) => signature is TrueType or AppleTrueType or OpenTypeCff;
 

@@ -21,8 +21,9 @@ if (face.CharacterMap is { } map && map.TryGetGlyph('A', out ushort glyph))
 
 - TrueType and OpenType fonts (`glyf`, `CFF ` and `CFF2` outlines) and their collections (`.ttc`, `.otc`). A font
   without one of those outline tables, such as a bitmap-only one, is refused with `UnsupportedFormatException`.
-- `cmap`, `head`, `maxp`, `hhea`, `hmtx`, `loca`, `glyf`, `OS/2`, `post`, `name`, `vhea`, `vmtx` and `VORG`. Every other
-  table is handed out as bytes by `FontFace.TryGetTable`.
+- `cmap`, `head`, `maxp`, `hhea`, `hmtx`, `loca`, `glyf`, `OS/2`, `post`, `name`, `vhea`, `vmtx` and `VORG`, and of a
+  variable font `fvar`, `avar`, `gvar`, `HVAR`, `VVAR` and `MVAR`. Every other table is handed out as bytes by
+  `FontFace.TryGetTable`.
 
 - CFF fonts that stand alone, as PDF embeds them in a `FontFile3` stream, when asked for:
   `new FontLoadOptions { Format = FontFormat.Cff }`. Nothing in their first bytes tells them apart safely. Their names,
@@ -32,7 +33,7 @@ if (face.CharacterMap is { } map && map.TryGetGlyph('A', out ushort glyph))
   names, style and metrics come from the font's dictionary too. Multiple Master and CID-keyed Type1 fonts are refused with
   `UnsupportedFormatException`.
 
-Not yet: the outlines of CFF2 fonts (`GetOutline` throws `UnsupportedFormatException` for them), variations and WOFF.
+Not yet: the outlines of CFF2 fonts (`GetOutline` throws `UnsupportedFormatException` for them) and WOFF.
 
 ## Characters and glyph names
 
@@ -58,26 +59,50 @@ Not yet: the outlines of CFF2 fonts (`GetOutline` throws `UnsupportedFormatExcep
   tables; PostScript hints are read past.
 - `GetVerticalOrigin` answers from `VORG`, and for a font without one from `vmtx` and the glyph's top edge.
 
+## Variable fonts
+
+```csharp
+foreach (FontAxis axis in face.Axes)
+{
+    Console.WriteLine($"{axis.Tag} {face.Names.GetName(axis.NameId)}: {axis.Minimum} to {axis.Maximum}, usually {axis.Default}");
+}
+
+FontInstance semiBold = face.CreateInstance(new FontVariation("wght", 650), new FontVariation("wdth", 85));
+FontInstance named = face.CreateInstance([.. face.NamedInstances[0].Variations]);
+```
+
+- `FontFace.DefaultInstance` is the face as it is designed. `CreateInstance` gives it at another location; its metrics and
+  outlines are asked for in the same way. A value outside its axis's range is brought into it, an axis that is not set stays
+  at its default, and one the face does not have is passed over, so one list of settings can serve several fonts.
+- Creating an instance is cheap: it works out how far the font's adjustments apply at the location, and each glyph is varied
+  when it is asked for. Nothing is rounded, so advances and coordinates have fractions.
+- Advances come from `HVAR` and `VVAR`, and without them from the glyph's variations in `gvar`. Few fonts state how their side
+  bearings vary; the glyph is then outlined to measure them.
+- `MVAR` changes the values of `OS/2` and `post`. Line heights taken from `hhea` stay, because OpenType gives them no tag.
+- An `avar` table of version 2 is applied as far as version 1 goes, with a warning: the part in which axes move each other is
+  left out.
+
 ## Loading
 
 - `FontFile.Load` copies the bytes it is given; `FontFile.ReadAsync` reads a stream to its end into a buffer of its
   own. A loaded font never changes, so any number of threads may use it, and nothing needs disposing.
-- `FontFile.ReadInfoAsync` is for listing many fonts: it reads each face's format, names and style and fetches only the
-  table directory and the tables those come from.
+- `FontFile.ReadInfoAsync` is for listing many fonts: it reads each face's format, names, style and variation axes and
+  fetches only the table directory and the tables those come from.
 - Every value is in font units; divide by `UnitsPerEm` for ems.
 
 ## Damaged and hostile fonts
 
 - A font whose structure is damaged (its directory, `head`, `maxp`, `hhea`, `hmtx`, a TrueType font's `loca`, the
   dictionaries and lists of a CFF or Type1 font) fails with `MalformedFileException`. A damaged table the font can do without
-  (`cmap`, `name`, `OS/2`, `post`, `vmtx`, `VORG`) is left out, and `FontFace.Warnings` names it. Of a `cmap` with a damaged subtable the others stay, and of a `post`
+  (`cmap`, `name`, `OS/2`, `post`, `vmtx`, `VORG`, the variation tables) is left out, and `FontFace.Warnings` names it. Of a `cmap` with a damaged subtable the others stay, and of a `post`
   with damaged glyph names the rest stays.
 - `FontLoadOptions.Limits` caps the file size, the unpacked bytes, the tables per face and the faces per collection; a
   font past a cap fails with `ImageLimitExceededException` before memory is allocated for it. It also caps how deep
   the components and subroutines of a glyph and the procedures of a Type1 font nest, the points of a glyph and the
   steps one outline may take.
 - After a load, only three members throw because of what the font holds, since glyphs are read when asked for:
-  `GetOutline`, `GetVerticalOrigin` in a font without `VORG`, and `GetLeftSideBearing` in a CFF font that stands alone.
+  `GetOutline`, `GetVerticalOrigin` in a font without `VORG`, and `GetLeftSideBearing` in a CFF font that stands alone. Away
+  from a variable font's default, every member that takes a glyph can: what `HVAR` and `VVAR` do not say is read from it.
   They throw `MalformedFileException` for a damaged glyph and `ImageLimitExceededException` for one past a cap. Such a
   glyph sends nothing, and the font's other glyphs still work.
 - The advances of a font that stands alone are read with the font, and so are a Type1 font's side bearings. A damaged

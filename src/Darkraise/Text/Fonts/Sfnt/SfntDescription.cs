@@ -1,9 +1,17 @@
 using Darkraise.Imaging;
+using Darkraise.Text.Fonts.Variations;
 
 namespace Darkraise.Text.Fonts.Sfnt;
 
 // What a face says about itself, read alike by a load and by a reader that fetches only these tables.
-internal sealed record SfntDescription(FontFormat Format, HeadTable Head, Os2Table? Os2, PostTable? Post, FontNames Names)
+internal sealed record SfntDescription(
+    FontFormat Format,
+    HeadTable Head,
+    Os2Table? Os2,
+    PostTable? Post,
+    FontNames Names,
+    FvarTable? Variations
+)
 {
     public FontStyle Style =>
         Os2 is null
@@ -46,11 +54,17 @@ internal sealed record SfntDescription(FontFormat Format, HeadTable Head, Os2Tab
             warnings,
             record => context.Share(record, () => new FontNames(NameTable.Parse(directory.Data(record)), context))
         );
-        return new SfntDescription(format, head, os2, post, names ?? FontNames.None);
+        FvarTable? variations = Optional(
+            directory,
+            SfntTag.Fvar,
+            warnings,
+            record => context.Share(record, () => FvarTable.Parse(directory.Data(record), context))
+        );
+        return new SfntDescription(format, head, os2, post, names ?? FontNames.None, variations);
     }
 
     // A malformed table the font can do without is left out with a warning; an absent one is not a fault.
-    public static T? Optional<T>(SfntDirectory directory, uint tag, List<FontWarning> warnings, Func<TableRecord, T> parse)
+    public static T? Optional<T>(SfntDirectory directory, uint tag, List<FontWarning> warnings, Func<TableRecord, T?> parse)
         where T : class
     {
         if (!directory.TryGet(tag, out TableRecord record))

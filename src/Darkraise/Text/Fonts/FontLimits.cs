@@ -26,8 +26,8 @@ public sealed record FontLimits
     } = 268_435_456;
 
     /// <summary>
-    /// The most bytes one load may unpack from the file, what it keeps of names, character maps, glyph names and
-    /// PostScript dictionaries and the decrypted programs of a Type1 font included. The steps it takes to read the widths of a font without an <c>hmtx</c> table
+    /// The most bytes one load may unpack from the file, what it keeps of names, character maps, glyph names, variation
+    /// axes and PostScript dictionaries and the decrypted programs of a Type1 font included. The steps it takes to read the widths of a font without an <c>hmtx</c> table
     /// count as bytes too.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is out of range.</exception>
@@ -87,7 +87,8 @@ public sealed record FontLimits
 
     /// <summary>
     /// The most steps outlining one glyph may take; every component, contour and point of a TrueType glyph costs one each
-    /// time it is processed, and so does every number and operator of a PostScript glyph's program.
+    /// time it is processed, and so does every axis and point of its variations and every number and operator of a
+    /// PostScript glyph's program.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is out of range.</exception>
     public int MaxGlyphWork

@@ -17,13 +17,24 @@ internal static class OutlineReading
     {
         JsonElement location = reading.GetProperty("locations")[0];
         Assert.Equal("default", location.GetProperty("label").GetString());
+        Check(location, face.DefaultInstance, tolerance, context, cancellationToken);
+    }
+
+    public static void Check(
+        JsonElement location,
+        FontInstance instance,
+        Func<int, float> tolerance,
+        string context,
+        CancellationToken cancellationToken
+    )
+    {
         JsonElement[] outlines = [.. location.GetProperty("outlines").EnumerateArray()];
         JsonElement[] boxes = [.. location.GetProperty("boxes").EnumerateArray()];
-        Assert.Equal(outlines.Length, face.GlyphCount);
+        Assert.Equal(outlines.Length, instance.Face.GlyphCount);
         for (int glyph = 0; glyph < outlines.Length; glyph++)
         {
             var sink = new OutlineRecorder();
-            FontBounds? box = face.DefaultInstance.GetOutline((ushort)glyph, sink, cancellationToken);
+            FontBounds? box = instance.GetOutline((ushort)glyph, sink, cancellationToken);
 
             string name = $"{context}, glyph {glyph}";
             float allowed = tolerance(glyph);

@@ -9,7 +9,7 @@ public sealed class FontFace
     {
         Data = data;
         Warnings = warnings;
-        DefaultInstance = new FontInstance(this);
+        DefaultInstance = new FontInstance(this, data);
     }
 
     internal FaceData Data { get; }
@@ -48,11 +48,40 @@ public sealed class FontFace
     /// <summary>Every character map that can be read, in the font's order.</summary>
     public IReadOnlyList<CharacterMap> CharacterMaps => Data.CharacterMaps.Maps;
 
+    /// <summary>The axes the face varies along; empty for a font that does not vary.</summary>
+    public IReadOnlyList<FontAxis> Axes => Data.Axes;
+
+    /// <summary>The locations the font names, such as Light or Condensed Bold.</summary>
+    public IReadOnlyList<FontNamedInstance> NamedInstances => Data.NamedInstances;
+
     /// <summary>The damaged tables loading left out or read only in part.</summary>
     public IReadOnlyList<FontWarning> Warnings { get; }
 
     /// <summary>The face as it is designed, at the default of every variation axis.</summary>
     public FontInstance DefaultInstance { get; }
+
+    /// <summary>
+    /// The face at a location, such as weight 650. An axis that is not set stays at its default.
+    /// </summary>
+    /// <param name="settings">
+    /// The values, each brought into its axis's range. Of two for one axis the last counts, and one for an axis the face
+    /// does not have changes nothing. A named instance is created with <c>[.. named.Variations]</c>.
+    /// </param>
+    /// <returns>The instance: <see cref="DefaultInstance"/> when nothing differs from the default.</returns>
+    /// <exception cref="ArgumentException">A value is not a number.</exception>
+    public FontInstance CreateInstance(params ReadOnlySpan<FontVariation> settings)
+    {
+        foreach (FontVariation setting in settings)
+        {
+            if (float.IsNaN(setting.Value))
+            {
+                throw new ArgumentException($"The value of the axis {setting.Tag} is not a number.", nameof(settings));
+            }
+        }
+
+        InstanceData data = Data.At(settings);
+        return ReferenceEquals(data, Data) ? DefaultInstance : new FontInstance(this, data);
+    }
 
     /// <summary>
     /// The PostScript name the font gives a glyph, such as <c>Aacute</c>. A CID-keyed font numbers its glyphs instead.

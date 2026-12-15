@@ -65,8 +65,9 @@ public sealed class FontFile
     }
 
     /// <summary>
-    /// Reads what each face of a font says about itself, its format, names and style, without loading the font: only
-    /// the table directory, the <c>name</c> and <c>OS/2</c> tables and the headers of <c>head</c> and <c>post</c> are read.
+    /// Reads what each face of a font says about itself, its format, names, style and variation axes, without loading the
+    /// font: only the table directory, the <c>name</c>, <c>OS/2</c> and <c>fvar</c> tables and the headers of <c>head</c> and
+    /// <c>post</c> are read.
     /// A Type1 font and a CFF font that stands alone have no tables and are read whole.
     /// </summary>
     /// <param name="source">The font file.</param>
@@ -100,13 +101,13 @@ public sealed class FontFile
         if (options.Format == FontFormat.Cff)
         {
             PostScriptDescription cff = CffFace.Describe(bytes.Read(0, bytes.Length, "CFF font"), context);
-            return Array.AsReadOnly([new FontInfo(FontFormat.Cff, cff.Names, cff.Style, [])]);
+            return Array.AsReadOnly([new FontInfo(FontFormat.Cff, cff.Names, cff.Style, [], [])]);
         }
 
         if (IsType1(source, cancellationToken))
         {
             PostScriptDescription type1 = Type1Face.Describe(bytes.Read(0, bytes.Length, "Type1 font"), context);
-            return Array.AsReadOnly([new FontInfo(FontFormat.Type1, type1.Names, type1.Style, [])]);
+            return Array.AsReadOnly([new FontInfo(FontFormat.Type1, type1.Names, type1.Style, [], [])]);
         }
 
         SfntDirectory[] directories = SfntDirectory.ReadAll(bytes, options.Limits, cancellationToken);
@@ -116,7 +117,13 @@ public sealed class FontFile
             cancellationToken.ThrowIfCancellationRequested();
             var warnings = new List<FontWarning>();
             var description = SfntDescription.Read(directories[i], context, warnings);
-            faces[i] = new FontInfo(description.Format, description.Names, description.Style, warnings.AsReadOnly());
+            faces[i] = new FontInfo(
+                description.Format,
+                description.Names,
+                description.Style,
+                description.Variations?.Axes ?? [],
+                warnings.AsReadOnly()
+            );
         }
 
         return Array.AsReadOnly(faces);

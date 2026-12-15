@@ -1,6 +1,7 @@
 using Darkraise.Imaging;
 using Darkraise.Text.Fonts.Cff;
 using Darkraise.Text.Fonts.TrueType;
+using Darkraise.Text.Fonts.Variations;
 
 namespace Darkraise.Text.Fonts.Sfnt;
 
@@ -11,6 +12,8 @@ internal sealed class SfntFace : FaceData
     private readonly VorgTable? _origins;
     private readonly GlyphNames? _glyphNames;
     private readonly SfntDirectory _directory;
+    private readonly MetricsHeader _header;
+    private readonly SfntVariations? _variations;
 
     private SfntFace(
         SfntDirectory directory,
@@ -23,7 +26,8 @@ internal sealed class SfntFace : FaceData
         CmapTable characterMaps,
         GlyphNames? glyphNames,
         TrueTypeGlyphs? trueType,
-        CffFont? cff
+        CffFont? cff,
+        SfntVariations? variations
     )
     {
         _directory = directory;
@@ -38,6 +42,9 @@ internal sealed class SfntFace : FaceData
         _glyphNames = glyphNames;
         TrueType = trueType;
         Cff = cff;
+        _header = header;
+        _variations = variations;
+        Location = new float[Axes.Count];
     }
 
     public SfntDescription Description { get; }
@@ -55,6 +62,12 @@ internal sealed class SfntFace : FaceData
     public override FontNames Names => Description.Names;
 
     public override FontStyle Style { get; }
+
+    public override IReadOnlyList<FontAxis> Axes => Description.Variations?.Axes ?? [];
+
+    public override IReadOnlyList<FontNamedInstance> NamedInstances => Description.Variations?.Instances ?? [];
+
+    public override ReadOnlyMemory<float> Location { get; }
 
     public override FontMetrics Metrics { get; }
 
@@ -82,17 +95,21 @@ internal sealed class SfntFace : FaceData
         }
 
         context.CancellationToken.ThrowIfCancellationRequested();
-        TrueTypeGlyphs? trueType =
-            description.Format == FontFormat.TrueType
-                ? TrueTypeGlyphs.Load(directory, description.Head, glyphs, horizontal, context)
-                : null;
-        CffFont? cff = description.Format == FontFormat.Cff ? LoadCff(directory, glyphs, context) : null;
         MetricsTable? vertical = SfntDescription.Optional(
             directory,
             SfntTag.Vmtx,
             warnings,
             record => Vertical(directory, record, glyphs)
         );
+        SfntVariations? variations = description.Variations is { } axes
+            ? SfntVariations.Load(directory, axes, context, warnings)
+            : null;
+        context.CancellationToken.ThrowIfCancellationRequested();
+        TrueTypeGlyphs? trueType =
+            description.Format == FontFormat.TrueType
+                ? TrueTypeGlyphs.Load(directory, description.Head, glyphs, horizontal, vertical, variations?.Outlines, context)
+                : null;
+        CffFont? cff = description.Format == FontFormat.Cff ? LoadCff(directory, glyphs, context) : null;
         VorgTable? origins = SfntDescription.Optional(
             directory,
             SfntTag.Vorg,
@@ -131,9 +148,24 @@ internal sealed class SfntFace : FaceData
             maps ?? CmapTable.None,
             names,
             trueType,
-            cff
+            cff,
+            variations
         );
     }
+
+    public override InstanceData At(ReadOnlySpan<FontVariation> settings)
+    {
+        if (_variations is null)
+        {
+            return this;
+        }
+
+        float[] location = _variations.Normalize(settings);
+        return location.AsSpan().ContainsAnyExcept(0f) ? new SfntInstance(this, _variations, location) : this;
+    }
+
+    public FontMetrics GetMetrics(MvarTable.MetricDeltas deltas) =>
+        SfntMetrics.Select(_header, Description.Os2, Description.Post, deltas);
 
     public override bool TryGetTable(uint tag, out ReadOnlyMemory<byte> data)
     {
@@ -171,6 +203,8 @@ internal sealed class SfntFace : FaceData
         return top + _vertical.GetSideBearing(glyphId);
     }
 
+    public float? GetDeclaredVerticalOrigin(int glyphId) => glyphId < GlyphCount ? _origins?.GetOriginY(glyphId) : null;
+
     public override FontBounds? SendOutline(int glyphId, IGlyphOutlineSink sink, CancellationToken cancellationToken)
     {
         if (Format == FontFormat.Cff2)
@@ -183,7 +217,9 @@ internal sealed class SfntFace : FaceData
             return null;
         }
 
-        return TrueType is null ? Cff?.Send(glyphId, sink, cancellationToken) : TrueType.Send(glyphId, sink, cancellationToken);
+        return TrueType is null
+            ? Cff?.Send(glyphId, sink, cancellationToken)
+            : TrueType.Send(glyphId, default, sink, cancellationToken);
     }
 
     public override string? GetGlyphName(int glyphId) =>

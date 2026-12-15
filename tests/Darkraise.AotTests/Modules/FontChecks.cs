@@ -13,6 +13,7 @@ internal static class FontChecks
         checks.Add(new("Text/Fonts/Sfnt", "a CFF font gives its metrics, vertical ones included, and its characters", Measure));
         checks.Add(new("Text/Fonts/TrueType", "a composite glyph gives its outline", Draw));
         checks.Add(new("Text/Fonts/Type1", "an encrypted font gives its names, characters and an accented letter", DrawType1));
+        checks.Add(new("Text/Fonts/Variations", "a variable font gives an outline away from its default", DrawVaried));
         checks.Add(new("Text/Fonts/Cff", "a CID-keyed font gives an outline, in its table and alone", DrawCff));
     }
 
@@ -90,6 +91,27 @@ internal static class FontChecks
         context.Require(box == new FontBounds(20, 0, 320, 730), $"the box is {box}");
         string text = path.ToString();
         context.Require(text == "M20 0L20 100L320 100ZM150 680C200 680 210 700 210 730Z", $"the outline is {text}");
+    }
+
+    private static void DrawVaried(CheckContext context)
+    {
+        FontFace face = FontFile.Load(FontSamples.Variable).Faces[0];
+        FontInstance extreme = face.CreateInstance(new FontVariation("wght", 900), new FontVariation("wdth", 200));
+        FontInstance named = face.CreateInstance([.. face.NamedInstances[0].Variations]);
+        var path = new SvgPath();
+        extreme.GetOutline(1, path);
+        FontBounds? box = named.GetOutline(1, new SvgPath());
+
+        context.Require(
+            face.Axes is [{ Tag: "wght", Maximum: 900 }, { Tag: "wdth" }],
+            $"the axes are {string.Join(", ", face.Axes)}"
+        );
+        context.Require(face.Warnings is [{ Table: "avar" }], $"the warnings are {string.Join(", ", face.Warnings)}");
+        string text = path.ToString();
+        context.Require(text == "M110 0L110 700L530 700L530 0Z", $"the outline is {text}");
+        context.Require(extreme.GetAdvanceWidth(1) == 660, $"A is {extreme.GetAdvanceWidth(1)} wide");
+        // The named instance is at 0.6 of the weight axis, which avar bends to 0.4.
+        context.Require(box is { } b && Math.Abs(b.XMin - 104) < 0.01f && Math.Abs(b.XMax - 496) < 0.01f, $"the box is {box}");
     }
 
     private static void Measure(CheckContext context)

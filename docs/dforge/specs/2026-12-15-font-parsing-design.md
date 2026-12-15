@@ -261,7 +261,7 @@ Delivers: asked 3 · Changes: `Text/Fonts/Type1/`, AOT check
 - PFA, PFB, PDF-style streams, eexec, cleartext limits, the Type1 interpreter, font dictionary, glyph-name Unicode map.
 - Check: `Type1ConformanceTests` and `Type1ScopeTests` pass.
 
-### Phase 7: Variable TrueType
+### Phase 7: Variable TrueType (done)
 Delivers: asked 6 · Changes: `Text/Fonts/Variations/`, AOT check
 - `fvar`, `avar` v1 (and the v2 warning), named instances, the tuple variation store, `gvar`, IUP, phantom points,
   `HVAR`, `VVAR`, `MVAR`.
@@ -474,3 +474,31 @@ session 10 · Session 11: Verify — each ends with a handoff note (dforge:hando
     snapshots often keep those entries, so R43 meets this refusal: a ruling for that epic.
   - A one-off comparison with fontTools over the other Type1 fonts on the dev host (Bitstream's in X11, groff's) matched
     every glyph; those fonts are not in the corpus.
+- 2026-12-15, phase 7 (choices the plan left open):
+  - Normalized coordinates are not rounded to 2.14, although OpenType says so: fontTools' readings are not, and rounding
+    misses D11's 1/64 unit on Roboto Flex by 0.002. A location on one of the font's own masters can so lie up to 1/32768 off
+    the peak the font stores for it, rounded; a consumer that needs 2.14 (R37) rounds `FontInstance.Location` itself.
+  - `CreateInstance` gives `DefaultInstance` itself when nothing differs from the default; a setting for an axis the face does
+    not have is passed over, as in CSS, and a value that is not a number is an `ArgumentException`. `FontAxis`,
+    `FontNamedInstance` and `FontVariation` are the public types; names stay ids for `FontNames.GetName`.
+  - Creating an instance works out every region of `HVAR`, `VVAR` and `MVAR` once, so its work grows with those tables and not
+    with the axes alone (D4): looked up per glyph, a small table could make each advance cost 65,535 regions of 65,535 axes.
+    One advance then reads its own row only, at most 65,535 deltas (0.11 ms measured).
+  - Without `HVAR` an advance is the glyph's own phantom points, not those of a `USE_MY_METRICS` component, as at the default.
+    A side bearing `HVAR` or `VVAR` has no map for is measured on the varied outline, so `GetLeftSideBearing`,
+    `GetTopSideBearing` and the advances may throw for a damaged glyph away from the default (D4 allows a per-glyph member to).
+  - Phantom points move the outline even when `HVAR` is there, as in fontTools and HarfBuzz. FreeType then leaves them; it only
+    shows in a font whose two tables contradict each other.
+  - `MVAR` changes the values of `OS/2` and `post` and not `hhea`'s, as the specification's tags say; HarfBuzz also adds `hasc`,
+    `hdsc` and `hlgp` to `hhea`'s.
+  - The variation tables are read only for a font with an `fvar` that declares axes. `avar` and `gvar` for another number of
+    axes are left out with a warning; a store's regions may name more or fewer, as in HarfBuzz.
+  - Read otherwise than in ttf-parser, after the specification and HarfBuzz: the hidden-axis flag is bit 0 (it reads bit 3), a
+    point named twice gets both deltas, deltas may be 32 bits wide, a glyph may declare no variation, and an index map without
+    entries is no map. Runs past their count and deltas cut short fail the glyph.
+  - `VariableConformanceTests` checks the CFF2 cases' coordinates, metrics, advances and heights already; phase 8 adds their
+    outlines. fontTools rounds what it takes from `gvar` phantom points and reads a composite's side bearing from its parts at
+    their default, so the left edge of the recorded box is compared instead.
+  - A one-off comparison with fontTools over 60 random variable fonts (2,346 glyphs, with vertical metrics, `HVAR` and `VVAR` in
+    some) matched in shape within 0.004 unit. Composites whose origin moves were compared with FreeType 2.13.3, which agreed
+    within a unit, its own rounding, on every glyph of the fonts without `HVAR`.

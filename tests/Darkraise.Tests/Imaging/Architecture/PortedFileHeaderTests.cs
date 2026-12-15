@@ -135,6 +135,16 @@ public sealed class PortedFileHeaderTests
         ("Text/Fonts/Type1/PostScriptScanner.cs", FontTools + "misc/psLib.py", "fontTools 4.69.1"),
         ("Text/Fonts/Type1/Type1Data.cs", FontTools + "t1Lib/__init__.py", "fontTools 4.69.1"),
         ("Text/Fonts/Type1/Type1Program.cs", FontTools + "misc/psCharStrings.py", "fontTools 4.69.1"),
+        ("Text/Fonts/Variations/AvarTable.cs", TtfParser + "tables/avar.rs", "ttf-parser 0.25.1"),
+        ("Text/Fonts/Variations/DeltaSetIndexMap.cs", TtfParser + "delta_set.rs", "ttf-parser 0.25.1"),
+        ("Text/Fonts/Variations/FvarTable.cs", TtfParser + "tables/fvar.rs", "ttf-parser 0.25.1"),
+        ("Text/Fonts/Variations/GvarTable.cs", TtfParser + "tables/gvar.rs", "ttf-parser 0.25.1"),
+        ("Text/Fonts/Variations/InferredDeltas.cs", TtfParser + "tables/gvar.rs", "ttf-parser 0.25.1"),
+        ("Text/Fonts/Variations/ItemVariationStore.cs", TtfParser + "var_store.rs", "ttf-parser 0.25.1"),
+        ("Text/Fonts/Variations/MetricsVariations.cs", TtfParser + "tables/hvar.rs", "ttf-parser 0.25.1"),
+        ("Text/Fonts/Variations/MvarTable.cs", TtfParser + "tables/mvar.rs", "ttf-parser 0.25.1"),
+        ("Text/Fonts/Variations/TupleVariationReader.cs", TtfParser + "tables/gvar.rs", "ttf-parser 0.25.1"),
+        ("Text/Fonts/Variations/VariationRegion.cs", TtfParser + "var_store.rs", "ttf-parser 0.25.1"),
     ];
 
     private const string OriginPrefix = "// Origin: ";

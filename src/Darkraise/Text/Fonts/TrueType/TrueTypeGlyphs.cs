@@ -1,29 +1,36 @@
 using Darkraise.Imaging;
 using Darkraise.Text.Fonts.Sfnt;
+using Darkraise.Text.Fonts.Variations;
 
 namespace Darkraise.Text.Fonts.TrueType;
 
-// The glyf table of a face, whose glyphs are read when asked for.
+// The glyf table of a face, whose glyphs are read when asked for. An empty location is the face's default.
 internal sealed class TrueTypeGlyphs
 {
     private readonly ReadOnlyMemory<byte> _data;
     private readonly LocaTable _locations;
     private readonly int _glyphCount;
-    private readonly MetricsTable _metrics;
+    private readonly MetricsTable _horizontal;
+    private readonly MetricsTable? _vertical;
+    private readonly GvarTable? _variations;
     private readonly FontLimits _limits;
 
     private TrueTypeGlyphs(
         ReadOnlyMemory<byte> data,
         LocaTable locations,
         int glyphCount,
-        MetricsTable metrics,
+        MetricsTable horizontal,
+        MetricsTable? vertical,
+        GvarTable? variations,
         FontLimits limits
     )
     {
         _data = data;
         _locations = locations;
         _glyphCount = glyphCount;
-        _metrics = metrics;
+        _horizontal = horizontal;
+        _vertical = vertical;
+        _variations = variations;
         _limits = limits;
     }
 
@@ -31,7 +38,9 @@ internal sealed class TrueTypeGlyphs
         SfntDirectory directory,
         HeadTable head,
         int glyphCount,
-        MetricsTable metrics,
+        MetricsTable horizontal,
+        MetricsTable? vertical,
+        GvarTable? variations,
         LoadContext context
     )
     {
@@ -43,23 +52,28 @@ internal sealed class TrueTypeGlyphs
             data.Length,
             context.CancellationToken
         );
-        return new TrueTypeGlyphs(data, locations, glyphCount, metrics, context.Limits);
+        return new TrueTypeGlyphs(data, locations, glyphCount, horizontal, vertical, variations, context.Limits);
     }
 
     // The glyph is put together before any of it is sent, so a damaged one sends nothing.
-    public FontBounds? Send(int glyphId, IGlyphOutlineSink sink, CancellationToken cancellationToken)
+    public FontBounds? Send(
+        int glyphId,
+        ReadOnlyMemory<float> location,
+        IGlyphOutlineSink? sink,
+        CancellationToken cancellationToken
+    )
     {
-        TrueTypeOutline outline = Build(glyphId, cancellationToken);
+        TrueTypeOutline outline = Build(glyphId, location, cancellationToken);
         var bounded = new BoundingSink(sink);
         outline.Send(bounded);
         return bounded.Bounds;
     }
 
-    public TrueTypeOutline Build(int glyphId, CancellationToken cancellationToken)
+    public TrueTypeOutline Build(int glyphId, ReadOnlyMemory<float> location, CancellationToken cancellationToken)
     {
         try
         {
-            return TrueTypeOutline.Build(this, glyphId, new GlyphWork(_limits, cancellationToken));
+            return TrueTypeOutline.Build(this, glyphId, location, new GlyphWork(_limits, cancellationToken));
         }
         catch (MalformedFileException e)
         {
@@ -85,12 +99,37 @@ internal sealed class TrueTypeGlyphs
             ? TrueTypeGlyph.Parse(Data(glyphId), work)
             : throw new MalformedFileException($"A component names glyph {glyphId} of {_glyphCount}.");
 
-    // A glyph with no outline, or whose side bearing the font does not hold, has its origin at 0.
-    public PhantomPoints GetPhantoms(int glyphId, FontBounds? bounds)
+    // The glyph's own phantom points, whatever its components say.
+    public PhantomPoints GetPhantoms(int glyphId, ReadOnlyMemory<float> location)
     {
-        float origin = bounds is { } box && _metrics.FindSideBearing(glyphId) is { } bearing ? box.XMin - bearing : 0;
-        return new PhantomPoints(origin, origin + _metrics.GetAdvance(glyphId));
+        try
+        {
+            var work = new GlyphWork(_limits, CancellationToken.None);
+            TrueTypeGlyph glyph = Read(glyphId, work);
+            return GetPhantoms(glyphId, glyph.Bounds, GetDeltas(glyphId, glyph, location.Span, work));
+        }
+        catch (MalformedFileException e)
+        {
+            throw GlyphWork.Damaged(glyphId, e);
+        }
     }
+
+    // A glyph with no outline, or whose side bearing the font does not hold, has its origin at 0.
+    public PhantomPoints GetPhantoms(int glyphId, FontBounds? bounds, ReadOnlySpan<PointDelta> deltas)
+    {
+        float origin = bounds is { } box && _horizontal.FindSideBearing(glyphId) is { } bearing ? box.XMin - bearing : 0;
+        float top = _vertical is null ? 0 : (bounds?.YMax ?? 0) + _vertical.GetSideBearing(glyphId);
+        var points = new PhantomPoints(
+            origin,
+            origin + _horizontal.GetAdvance(glyphId),
+            top,
+            top - (_vertical?.GetAdvance(glyphId) ?? 0)
+        );
+        return deltas.IsEmpty ? points : points.Move(deltas[^PhantomPoints.Count..]);
+    }
+
+    public ReadOnlySpan<PointDelta> GetDeltas(int glyphId, TrueTypeGlyph glyph, ReadOnlySpan<float> location, GlyphWork work) =>
+        _variations is null || location.IsEmpty ? [] : _variations.GetDeltas(glyphId, glyph, location, work);
 
     private ReadOnlyMemory<byte> Data(int glyphId) => _data[_locations.GetRange(glyphId)];
 }

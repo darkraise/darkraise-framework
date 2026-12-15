@@ -24,6 +24,8 @@ internal ref struct FontReader(ReadOnlySpan<byte> data, string structure)
 
     public void Skip(int count) => Take(count);
 
+    public ReadOnlySpan<byte> ReadBytes(int count) => Take(count);
+
     private ReadOnlySpan<byte> Take(int count)
     {
         if (count > Remaining)

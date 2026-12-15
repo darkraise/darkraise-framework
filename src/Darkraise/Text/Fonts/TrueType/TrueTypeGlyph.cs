@@ -6,6 +6,7 @@
 
 using Darkraise.Imaging;
 using Darkraise.IO;
+using Darkraise.Text.Fonts.Variations;
 
 namespace Darkraise.Text.Fonts.TrueType;
 
@@ -26,7 +27,11 @@ internal readonly record struct TrueTypeComponent(
     int ParentPoint,
     int ChildPoint,
     bool GivesMetrics
-);
+)
+{
+    // A part that matches points stays where they are: its offset is not used.
+    public TrueTypeComponent Move(PointDelta delta) => this with { OffsetX = OffsetX + delta.X, OffsetY = OffsetY + delta.Y };
+}
 
 // One entry of the glyf table as it is written: contours, or the parts of a composite, never both.
 internal sealed class TrueTypeGlyph

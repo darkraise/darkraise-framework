@@ -20,6 +20,8 @@ public sealed class SfntConformanceTests
     private static readonly string[] MalformedIds =
     [
         "malformed-directory-truncated",
+        "malformed-fvar-axes-past-end",
+        "malformed-gvar-data-past-end",
         "malformed-hhea-no-metrics",
         "malformed-loca-past-glyf",
         "malformed-missing-head",
@@ -73,7 +75,7 @@ public sealed class SfntConformanceTests
             using JsonDocument document = FontCorpus.ReadReference(row.Faces[i].Reference);
             JsonElement reading = document.RootElement;
             FontFace face = font.Faces[i];
-            Assert.Empty(face.Warnings);
+            Assert.Equal(row.Warnings, face.Warnings.Select(warning => warning.Table));
             Assert.Empty(infos[i].Warnings);
             Assert.Equal(reading.GetProperty("format").GetString(), face.Format.ToString());
             Assert.Equal(face.Format, infos[i].Format);

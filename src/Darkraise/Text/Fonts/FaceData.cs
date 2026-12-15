@@ -2,9 +2,8 @@ using Darkraise.Text.Fonts.Sfnt;
 
 namespace Darkraise.Text.Fonts;
 
-// What a face answers from: the tables of an sfnt font, or a font program that stands alone. A glyph id past the last
-// glyph answers 0, null or nothing sent.
-internal abstract class FaceData
+// What a face answers from: the tables of an sfnt font, or a font program that stands alone.
+internal abstract class FaceData : InstanceData
 {
     public abstract FontFormat Format { get; }
 
@@ -20,9 +19,14 @@ internal abstract class FaceData
 
     public abstract FontStyle Style { get; }
 
-    public abstract FontMetrics Metrics { get; }
-
     public virtual CmapTable CharacterMaps => CmapTable.None;
+
+    public virtual IReadOnlyList<FontAxis> Axes => [];
+
+    public virtual IReadOnlyList<FontNamedInstance> NamedInstances => [];
+
+    // The face itself when the settings leave it at its default.
+    public virtual InstanceData At(ReadOnlySpan<FontVariation> settings) => this;
 
     public virtual bool TryGetTable(uint tag, out ReadOnlyMemory<byte> data)
     {
@@ -31,16 +35,4 @@ internal abstract class FaceData
     }
 
     public abstract string? GetGlyphName(int glyphId);
-
-    public abstract float GetAdvanceWidth(int glyphId);
-
-    public abstract float GetLeftSideBearing(int glyphId);
-
-    public virtual float? GetAdvanceHeight(int glyphId) => null;
-
-    public virtual float? GetTopSideBearing(int glyphId) => null;
-
-    public virtual float? GetVerticalOrigin(int glyphId) => null;
-
-    public abstract FontBounds? SendOutline(int glyphId, IGlyphOutlineSink sink, CancellationToken cancellationToken);
 }

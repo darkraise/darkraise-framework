@@ -3,45 +3,74 @@ using Darkraise.Imaging;
 namespace Darkraise.Text.Fonts;
 
 /// <summary>
-/// A face whose metrics and outlines can be asked for, all in font units. Safe to use from several threads at once. A glyph id the
-/// font does not hold has no advance and no bearing: it answers 0, or null where the member can.
+/// A face at one location of its variation axes, whose metrics and outlines can be asked for, all in font units. Safe to
+/// use from several threads at once. A glyph id the font does not hold has no advance and no bearing: it answers 0, or null
+/// where the member can.
 /// </summary>
 public sealed class FontInstance
 {
-    internal FontInstance(FontFace face) => Face = face;
+    private readonly InstanceData _data;
+
+    internal FontInstance(FontFace face, InstanceData data)
+    {
+        Face = face;
+        _data = data;
+    }
 
     /// <summary>The face.</summary>
     public FontFace Face { get; }
 
+    // The normalized coordinates, from -1 to 1 on each axis; empty for a face that does not vary.
+    internal ReadOnlySpan<float> Location => _data.Location.Span;
+
     /// <summary>The line metrics.</summary>
-    public FontMetrics Metrics => Face.Data.Metrics;
+    public FontMetrics Metrics => _data.Metrics;
 
     /// <summary>The distance to the next glyph's origin in horizontal text.</summary>
     /// <param name="glyphId">The glyph.</param>
     /// <returns>The advance.</returns>
-    public float GetAdvanceWidth(ushort glyphId) => Face.Data.GetAdvanceWidth(glyphId);
+    /// <exception cref="MalformedFileException">
+    /// The glyph is damaged, away from the default of a variable font without an <c>HVAR</c> table.
+    /// </exception>
+    /// <exception cref="ImageLimitExceededException">
+    /// The glyph passes one of the limits the font was loaded with, away from the default of a variable font without an
+    /// <c>HVAR</c> table.
+    /// </exception>
+    public float GetAdvanceWidth(ushort glyphId) => _data.GetAdvanceWidth(glyphId);
 
     /// <summary>
     /// The distance from the glyph's origin to the left edge of its outline, as the font states it. A CFF font that stands
-    /// alone states none, so its glyph is outlined to find the edge, control points included.
+    /// alone states none, and few variable fonts do away from their default, so the glyph is then outlined to find the edge,
+    /// control points included.
     /// </summary>
     /// <param name="glyphId">The glyph.</param>
     /// <returns>The side bearing.</returns>
-    /// <exception cref="MalformedFileException">The glyph is damaged, in a CFF font that stands alone.</exception>
+    /// <exception cref="MalformedFileException">The glyph has to be outlined and is damaged.</exception>
     /// <exception cref="ImageLimitExceededException">
-    /// The glyph passes one of the limits the font was loaded with, in a CFF font that stands alone.
+    /// The glyph has to be outlined and passes one of the limits the font was loaded with.
     /// </exception>
-    public float GetLeftSideBearing(ushort glyphId) => Face.Data.GetLeftSideBearing(glyphId);
+    public float GetLeftSideBearing(ushort glyphId) => _data.GetLeftSideBearing(glyphId);
 
     /// <summary>The distance to the next glyph's origin in vertical text.</summary>
     /// <param name="glyphId">The glyph.</param>
     /// <returns>The advance, or null when the font has no vertical metrics.</returns>
-    public float? GetAdvanceHeight(ushort glyphId) => Face.Data.GetAdvanceHeight(glyphId);
+    /// <exception cref="MalformedFileException">
+    /// The glyph is damaged, away from the default of a variable font without a <c>VVAR</c> table.
+    /// </exception>
+    /// <exception cref="ImageLimitExceededException">
+    /// The glyph passes one of the limits the font was loaded with, away from the default of a variable font without a
+    /// <c>VVAR</c> table.
+    /// </exception>
+    public float? GetAdvanceHeight(ushort glyphId) => _data.GetAdvanceHeight(glyphId);
 
     /// <summary>The distance from the glyph's vertical origin down to the top edge of its outline.</summary>
     /// <param name="glyphId">The glyph.</param>
     /// <returns>The side bearing, or null when the font has no vertical metrics.</returns>
-    public float? GetTopSideBearing(ushort glyphId) => Face.Data.GetTopSideBearing(glyphId);
+    /// <exception cref="MalformedFileException">The glyph has to be outlined and is damaged.</exception>
+    /// <exception cref="ImageLimitExceededException">
+    /// The glyph has to be outlined and passes one of the limits the font was loaded with.
+    /// </exception>
+    public float? GetTopSideBearing(ushort glyphId) => _data.GetTopSideBearing(glyphId);
 
     /// <summary>
     /// The y coordinate of the glyph's origin in vertical text, from the <c>VORG</c> table, or without one from the
@@ -52,9 +81,9 @@ public sealed class FontInstance
     /// <returns>The origin, or null when the font has neither.</returns>
     /// <exception cref="MalformedFileException">The glyph is damaged, in a font without a <c>VORG</c> table.</exception>
     /// <exception cref="ImageLimitExceededException">
-    /// The PostScript glyph passes one of the limits the font was loaded with, in a font without a <c>VORG</c> table.
+    /// The glyph passes one of the limits the font was loaded with, in a font without a <c>VORG</c> table.
     /// </exception>
-    public float? GetVerticalOrigin(ushort glyphId) => Face.Data.GetVerticalOrigin(glyphId);
+    public float? GetVerticalOrigin(ushort glyphId) => _data.GetVerticalOrigin(glyphId);
 
     /// <summary>
     /// Sends a glyph's outline to <paramref name="sink"/>. TrueType outlines are lines and quadratic curves, PostScript
@@ -75,6 +104,6 @@ public sealed class FontInstance
     {
         ArgumentNullException.ThrowIfNull(sink);
         cancellationToken.ThrowIfCancellationRequested();
-        return Face.Data.SendOutline(glyphId, sink, cancellationToken);
+        return _data.SendOutline(glyphId, sink, cancellationToken);
     }
 }

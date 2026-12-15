@@ -11,12 +11,18 @@ public sealed class FontSampleTests
     [Trait("Category", "Conformance")]
     [InlineData("small-sans-ttf")]
     [InlineData("small-jp-cid")]
+    [InlineData("synth-avar2")]
     public void The_embedded_sample_is_the_corpus_file(string id)
     {
         FontCorpusCase row = FontCorpus.Case(id);
         FontCorpus.Require(row);
 
-        byte[] sample = id == "small-sans-ttf" ? FontSamples.TrueType : FontSamples.VerticalCff;
+        byte[] sample = id switch
+        {
+            "small-sans-ttf" => FontSamples.TrueType,
+            "small-jp-cid" => FontSamples.VerticalCff,
+            _ => FontSamples.Variable,
+        };
 
         Assert.Equal(FontCorpus.Read(row.File), sample);
     }
