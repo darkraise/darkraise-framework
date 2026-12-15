@@ -1,20 +1,30 @@
-# Font parsing handoff 10 — 2026-12-15
+# Font parsing handoff 11 — 2026-12-15
 
-- Commits are local only; the owner pushes. `feat/**` may be pushed for CI with `ALLOW_PUSH=1` (planned at the end of
-  session 10 only). Never push `master` or tags.
+- Commits are local only; the owner pushes. `feat/**` may be pushed for CI with `ALLOW_PUSH=1`. Never push `master` or
+  tags.
+- **The push of this branch waits for the owner's word** (see "Blocked on the owner").
 - One phase per session (plan §Sessions); commit at the end of each phase, keep the branch, no merge unless told.
 - Builds and test runs on the dev host run under the memory cap (`tools/test.sh` applies it itself; wrap any other
   build or publish in `systemd-run --scope -p MemoryMax=6G -p CPUQuota=800%` with a timeout).
 - Owner decisions of 2026-12-15 are in the plan's `**Approved:**` line and `## Log`: `avar` 2 deferred, plain Type1
   only, no benchmark rows, Vector canvas runs as a parallel lane.
 
+## Blocked on the owner
+
+`origin/master` was force-pushed from the owner's account on 2026-12-15 at 23:14 (+07), `a0fc376ae` to `43edba72f`. It is the
+same history since 2026-07-24 (`edd75fcf6`) with the `Claude-Session:` lines taken out of 45 messages, plus the
+control-size-layout commits. Local `master` (`a63d26c10`) and this branch are on the old history, and 128 commits of
+local `master` (the serving pipeline to the close of M2) are not in the new one. Pushing the branch would add 40 commits,
+none with such a line, on top of the old history. The owner chooses: push as it is for the CI run, or first move local `master`
+and this branch to the new history. Other worktrees (`-ef`, `-improvement`, `-speed`) are on the old history too.
+
 ## Where things are
 
 - Repository `/root/repositories/darkraise-framework-imaging`, branch `feat/font-parsing` (cut from `master`
-  `a63d26c10`), head `cd3f16b02` + this note. Nothing pushed. After the merge the worktree goes back to
+  `a63d26c10`), head `72b1662a1` + this note. Nothing pushed. After the merge the worktree goes back to
   `git switch --detach master`.
-- The plan: `docs/dforge/specs/2026-12-15-font-parsing-design.md`. Phases 1 to 9 done; its `## Log` lists the choices
-  each made. Next: phase 10, "Untrusted input, fuzz, notices, documentation", the last one before Verify.
+- The plan: `docs/dforge/specs/2026-12-15-font-parsing-design.md`. All ten phases are done; its `## Log` lists the choices
+  each made. Next: the push run, then Verify.
 - Module: `src/Darkraise/Text/Fonts`. `FontFile` (entry points) → `Sfnt/SfntDirectory` (table directory, collections)
   → `Sfnt/SfntFace.Load` (parses one face) → `Sfnt/SfntDescription` (the tables `ReadInfoAsync` reads too, `fvar`
   included). `FontReader` is the bounds-checked big-endian reader, `FontBytes` the file behind both paths, `LoadContext`
@@ -51,6 +61,13 @@
   tables as WOFF2 (its `TransformedGlyf` writes the transformed outlines, stream by stream), `CffBuilder` CFF fonts (`CffBuilder.Code` turns text such as
   `"0 0 rmoveto 5 hlineto endchar"` into a charstring) and `Type1Builder` Type1 ones. `OutlineRecorder` is a sink that
   keeps an outline as the corpus writes it; `OutlineReading.Check` compares an instance with one recorded location.
+- Fuzzing: `tests/Darkraise.Imaging.Testing/Fuzzing/FontRun.cs` is the run the three targets share (limits, caps and what
+  the module promises), `FontSfntTarget`, `FontWoff2Target` (takes `wOFu`, tables not compressed) and
+  `FontCharstringsTarget` (takes `%!Plain`, private part not encrypted). `Fonts/FontPeakInputs.cs` writes the costliest fonts,
+  `FontTargetTests` runs the targets. Stores in `tests/assets/verification/fuzz/font-*`; described in that README, §The font
+  targets.
+- `FontMalformedTests` (every malformed case), `FontLimitsTests` (a row per property of `FontLimits`), `FontThreadingTests`,
+  `ReadmeFontTests` (the README's three samples).
 - Corpus: `tests/assets/verification/conformance/fonts`; schema and conventions in
   `tests/assets/verification/conformance/README.md` §Fonts corpus.
 - ttf-parser 0.25.1 (the port origin): `git clone --depth 1 -b v0.25.1 https://github.com/harfbuzz/ttf-parser`. fontTools
@@ -59,43 +76,42 @@
 ## Commands
 
 ```
-DARKRAISE_CONFORMANCE_GATES=commit tools/test.sh --project core "FullyQualifiedName~Fonts"                          # under a minute
-DARKRAISE_CONFORMANCE_GATES=commit tools/test.sh --project core "FullyQualifiedName~Fonts|FullyQualifiedName~Aot|FullyQualifiedName~PortedFileHeader|FullyQualifiedName~CorePortability"   # the phase check
-csharpier format <files>
-git add -f <paths under docs/dforge>   # docs/dforge is git-ignored
+DARKRAISE_CONFORMANCE_GATES=commit tools/test.sh --project core "FullyQualifiedName~Fonts"    # about two minutes
+DARKRAISE_CONFORMANCE_GATES=commit tools/test.sh --project core "FullyQualifiedName~Fonts|FullyQualifiedName~Fuzz|FullyQualifiedName~Aot|FullyQualifiedName~PortedFileHeader|FullyQualifiedName~CorePortability|FullyQualifiedName~FuzzHarnessAcceptance|FullyQualifiedName~SharedCodecPrimitivesAcceptance|FullyQualifiedName~SliceGuard"   # the phase check, 13 minutes: run it in the background
+python3 tools/tool-tests.py                                                                   # 80 s
+python3 tools/gates/fuzz_floor.py                                                             # minutes: in the background
+ALLOW_PUSH=1 git push -u origin feat/font-parsing; tools/ci-wait.sh --event push              # only after the owner's word
+gh workflow run ci.yml --ref feat/font-parsing -f fuzz=font-sfnt -f fuzz_minutes=61           # and font-woff2, font-charstrings
+python3 tools/fuzz/run.py take <artifact dir>                                                 # then commit its ledger line
 export TMPDIR=<dir on the root disk> AOT_OUT=<dir>; systemd-run --scope -q -p MemoryMax=6G -p CPUQuota=800% -- bash -c 'timeout 900 dotnet publish tests/Darkraise.AotTests/Darkraise.AotTests.csproj -c Release -r linux-x64 -o "$AOT_OUT" -m:2 --disable-build-servers'
 "$AOT_OUT/darkraise-aot" --module Text/Fonts --minimum-expected-checks 8
 ```
 
 ## Done and checked
 
-- Phase 9's check passed with the commit gate selected: the `Fonts`, `Aot`, `PortedFileHeader` and `CorePortability`
-  filters together, 1,980 passed, 0 failed, 0 skipped.
-- A linux-x64 NativeAOT publish ran the whole check app: 159 passed, eight of them `Text/Fonts`; the WOFF check covers WOFF2 too.
-- The five WOFF2 cases give their source fonts' readings, outlines and pinned table hashes, Roboto Flex at every location.
-  `CollectionConformanceTests`: every member of the two TTCs, the OTC and the WOFF2 collection answers as its font does alone.
-- `WoffConformanceTests`: all 298 W3C WOFF2 files are taken as their suite expects (264 load, 34 are refused), as the 292 WOFF
-  files are, and the two malformed WOFF2 cases keep their contract.
-- `Woff2Tests`: every form of point, part and number, every stream and field one step off, the budget, cancelling, sharing, and
-  6,000 damaged fonts with a fixed seed.
-- A comparison with Google's decoder over 313,500 damaged fonts: same tables and verdicts but for the differences the plan's log
-  lists.
-- Breaking the WOFF2 code in 91 places, one at a time: 65 failed a test at once and two hung; 22 more failed after tests were added
-  for them, one showed a check that did nothing (removed), and one changes nothing that shows.
+- Phase 10's check, with the two acceptance classes that pin the target list: `Darkraise.Tests` 22,892 passed, 0 failed, 15
+  skipped (bounds that hold for Release builds); acceptance 542 passed, 7 skipped; framework host 11 passed.
+- After that run only `FontTargetTests` and `test_workflows.py` changed: the first passed again in Debug and Release (26), and
+  all 1,384 tool tests passed.
+- A linux-x64 NativeAOT publish ran the whole check app: 159 passed, eight of them `Text/Fonts`.
+- Every font of the corpus passes all three targets. `darkraise-fuzz replay` on the worst seeds: 1.4 s, 0.4 s and 0.9 s in
+  Release (a campaign allows 10 s), 8, 3 and 5 s in Debug.
+- A local mutation run without coverage, 25 minutes on six threads over the three targets: 142 million inputs, 37 million of
+  them loaded, no finding. An earlier one found the flex defect (`b470b23b4`).
 
 ## Not verified
 
-- Nothing has run on CI, Windows or macOS: no push until session 10.
-- The whole core suite was not run; only the filters above.
+- Nothing has run on CI, Windows or macOS. The seed lines of `ci.yml` are held by `test_workflows.py` only; the first campaign
+  proves them, and that the worst seeds stay under libFuzzer's 10 s when instrumented.
+- No campaign has run: gate 4 reports the three targets below their floor until each has its clean hour in the ledger.
 - The side-bearing maps of `HVAR` and `VVAR`, a private dictionary's `vsindex` and FDSelect format 4 are held by hand-written
   tests only: no corpus font has them.
-- The worst time of a hostile CFF2 glyph and of a hostile WOFF or WOFF2 load was not measured; phase 10's peak-input tests do.
-- The CI `references=fonts` dispatch and `references=fonts:verify`: check them at the session-10 push if wanted.
+- The CI `references=fonts` dispatch and `references=fonts:verify`; the generator now also writes `format` for the malformed
+  bare CFF case, which `cases.json` got by hand.
 
 ## Gaps against the ask
 
-- Asked 7 is open: no fuzz target, `FontMalformedTests`, `FontLimitsTests`, `FontThreadingTests` or `ReadmeFontTests` exists, and
-  CLAUDE.md's module list does not name the module (phase 10).
+- A8 needs the three clean campaigns and their ledger lines. Nothing else is known to be missing; Verify judges gates 7 and 8.
 
 ## Gotchas
 
@@ -118,9 +134,10 @@ export TMPDIR=<dir on the root disk> AOT_OUT=<dir>; systemd-run --scope -q -p Me
   (`CffFont.Decode`, `PostScriptScanner.Decode`, 1,024 bytes).
 - fontTools' readings: a code mapped to glyph 0 is unmapped, `post` 2.5 names are the generator's, a `gvar` font without
   `vmtx` has heights the parser does not give, and what comes from phantom points is rounded.
-- Enumerating one map costs at most 1,114,112 lookups, but a 1 MiB font can name one subtable 65,535 times: phase 10's
-  `fuzz.font-sfnt` target, which D13 has enumerate every `cmap`, needs a cap across the maps of a face. One advance can read
-  65,535 deltas (0.11 ms), so the target should ask for those of its 256 glyphs only.
+- `FuzzOracle.cs`, `FuzzTarget.cs` and `FuzzVerdict.cs` are in every target's code hash: a change to one voids the fuzzed
+  hour of all 38 targets. The oracle sees `AllocationHook` requests as it is.
+- A change to any `.cs` file of `Text/Fonts` voids the hour of the three font targets, so take the campaigns last.
+- `tools/tests/test_workflows.py` is also run from a copy that holds no `tests/assets`: it may not look at files there.
 - Check ttf-parser against the OpenType specification while porting: its `name` version 1, `cmap` formats 2 and 4, CFF
   Expert Encoding and hidden-axis flag readings were wrong.
 - Tests go in `tests/Darkraise.Tests/Fonts`, namespace `Darkraise.Tests.Fonts` (CI shard 4); never under `Text/`.
@@ -131,19 +148,12 @@ export TMPDIR=<dir on the root disk> AOT_OUT=<dir>; systemd-run --scope -q -p Me
 - A foreground command past two minutes moves to the background: run the four-filter check that way from the start.
 - The W3C files and the malformed cases often fail for a second reason too, so they do not prove the check they are named
   for: hold each check with a file that is right in everything else (`Woff2Tests`).
-- A small WOFF2 file can unpack to the whole budget: only `MaxDecompressedBytes` bounds it, so `fuzz.font-woff2`'s peak input
-  is one that fills the target's 16 MiB with the cheapest bytes to rebuild and to parse again.
 - `BrotliDecoder` reports `NeedMoreData` together with output: take what it wrote, and ask again before fetching more.
 - Google's decoder runs from `~/.cache/darkraise-conformance/fonts-woff2-*/woff2_decompress <file>`: a fast second opinion on any
   WOFF2 file. To compare damaged ones, damage the unpacked stream and pack it again; damage to the file mostly breaks Brotli.
 
 ## Next
 
-1. Phase 10. Start by reading the plan's D9, D13 and D14, its acceptance rows A7, A8 and A10, and
-   `tests/assets/verification/fuzz/README.md`, then `FuzzTargets.All`, `FuzzOracle` and one existing target in
-   `tests/Darkraise.Imaging.Testing/Fuzzing`. Build the three targets (`fuzz.font-sfnt`, `fuzz.font-woff2`,
-   `fuzz.font-charstrings`) with their stores, seed lines in `ci.yml` and register rows, and hook `AllocationHook.Requested`
-   into the oracle; then the peak-input tests, `FontMalformedTests`, `FontLimitsTests`, `FontThreadingTests` and
-   `ReadmeFontTests`, the `fonts` section of the README and CLAUDE.md's module list. The notices and the `Ported` rows are
-   complete up to phase 9. At its end push `feat/font-parsing` for the push run (`ALLOW_PUSH=1`) and wait for it with
-   `tools/ci-wait.sh --event push`; session 11 is Verify.
+1. Ask the owner about the push (see "Blocked on the owner"), then push and wait for the run.
+2. Session 11 is Verify (dforge:verifying): the review against the plan with gates 7 and 8, the three campaigns, the branch
+   nightly (gates 6 and 14), the scene budgets (gate 13) and the report. Dispatch the campaigns once the review's fixes are in.
