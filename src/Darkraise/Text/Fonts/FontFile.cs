@@ -3,13 +3,14 @@ using Darkraise.IO;
 using Darkraise.Text.Fonts.Cff;
 using Darkraise.Text.Fonts.Sfnt;
 using Darkraise.Text.Fonts.Type1;
+using Darkraise.Text.Fonts.Woff;
 
 namespace Darkraise.Text.Fonts;
 
 /// <summary>
-/// A loaded font: a TrueType or OpenType font, a TrueType or OpenType collection of several faces, a Type1 font (PFA, PFB
-/// or as PDF embeds it), or a CFF font that stands alone. It holds its own copy of the data, never changes and needs no
-/// disposal.
+/// A loaded font: a TrueType or OpenType font, a TrueType or OpenType collection of several faces, a WOFF font, a Type1 font
+/// (PFA, PFB or as PDF embeds it), or a CFF font that stands alone. It holds its own copy of the data, unpacked, never
+/// changes and needs no disposal.
 /// </summary>
 public sealed class FontFile
 {
@@ -68,7 +69,8 @@ public sealed class FontFile
     /// Reads what each face of a font says about itself, its format, names, style and variation axes, without loading the
     /// font: only the table directory, the <c>name</c>, <c>OS/2</c> and <c>fvar</c> tables and the headers of <c>head</c> and
     /// <c>post</c> are read.
-    /// A Type1 font and a CFF font that stands alone have no tables and are read whole.
+    /// Of a WOFF font only those tables are unpacked. A Type1 font and a CFF font that stands alone have no tables and are
+    /// read whole.
     /// </summary>
     /// <param name="source">The font file.</param>
     /// <param name="options">How to read it, or null for the defaults.</param>
@@ -104,13 +106,16 @@ public sealed class FontFile
             return Array.AsReadOnly([new FontInfo(FontFormat.Cff, cff.Names, cff.Style, [], [])]);
         }
 
-        if (IsType1(source, cancellationToken))
+        ReadOnlySpan<byte> start = ReadStart(source, cancellationToken).Span;
+        if (Type1Data.IsType1(start))
         {
             PostScriptDescription type1 = Type1Face.Describe(bytes.Read(0, bytes.Length, "Type1 font"), context);
             return Array.AsReadOnly([new FontInfo(FontFormat.Type1, type1.Names, type1.Style, [], [])]);
         }
 
-        SfntDirectory[] directories = SfntDirectory.ReadAll(bytes, options.Limits, cancellationToken);
+        SfntDirectory[] directories = WoffFile.IsWoff(start)
+            ? [WoffFile.Open(bytes, context)]
+            : SfntDirectory.ReadAll(bytes, options.Limits, cancellationToken);
         var faces = new FontInfo[directories.Length];
         for (int i = 0; i < faces.Length; i++)
         {
@@ -142,7 +147,10 @@ public sealed class FontFile
             return new FontFile([new FontFace(Type1Face.Load(owned, context), [])]);
         }
 
-        SfntDirectory[] directories = SfntDirectory.ReadAll(new MemoryFontBytes(owned), options.Limits, cancellationToken);
+        var bytes = new MemoryFontBytes(owned);
+        SfntDirectory[] directories = WoffFile.IsWoff(owned.Span)
+            ? [WoffFile.Load(bytes, context)]
+            : SfntDirectory.ReadAll(bytes, options.Limits, cancellationToken);
         var faces = new FontFace[directories.Length];
         for (int i = 0; i < faces.Length; i++)
         {
@@ -156,11 +164,11 @@ public sealed class FontFile
     }
 
     // The first bytes are read apart from the font, so that a font as long as the cap is still read whole.
-    private static bool IsType1(IByteSource source, CancellationToken cancellationToken)
+    private static ReadOnlyMemory<byte> ReadStart(IByteSource source, CancellationToken cancellationToken)
     {
         int length = (int)Math.Min(source.Length, Type1Data.SignatureBytes);
         var bytes = new SourceFontBytes(source, Type1Data.SignatureBytes, cancellationToken);
-        return Type1Data.IsType1(bytes.Read(0, length, "signature").Span);
+        return bytes.Read(0, length, "signature");
     }
 
     private static void CheckLength(long length, FontLimits limits)

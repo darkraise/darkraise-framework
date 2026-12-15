@@ -33,7 +33,10 @@ if (face.CharacterMap is { } map && map.TryGetGlyph('A', out ushort glyph))
   names, style and metrics come from the font's dictionary too. Multiple Master and CID-keyed Type1 fonts are refused with
   `UnsupportedFormatException`.
 
-Not yet: WOFF and WOFF2.
+- WOFF fonts, recognized by their first bytes. Loading unpacks every table, so the face is the one of the font that was
+  packed and `TryGetTable` gives its bytes. The metadata and private blocks are not read.
+
+Not yet: WOFF2.
 
 ## Characters and glyph names
 
@@ -95,6 +98,8 @@ FontInstance named = face.CreateInstance([.. face.NamedInstances[0].Variations])
 
 ## Damaged and hostile fonts
 
+- A WOFF font is refused as a whole when one table does not unpack to the length it declares, or when its blocks leave gaps,
+  overlap or disagree with its header, which the format asks of every reader.
 - A font whose structure is damaged (its directory, `head`, `maxp`, `hhea`, `hmtx`, a TrueType font's `loca`, the
   dictionaries and lists of a CFF, CFF2 or Type1 font) fails with `MalformedFileException`. A damaged table the font can do without
   (`cmap`, `name`, `OS/2`, `post`, `vmtx`, `VORG`, the variation tables) is left out, and `FontFace.Warnings` names it. Of a `cmap` with a damaged subtable the others stay, and of a `post`

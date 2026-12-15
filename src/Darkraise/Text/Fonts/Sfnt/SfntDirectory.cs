@@ -75,6 +75,21 @@ internal sealed class SfntDirectory
         return faces;
     }
 
+    // One face's directory from its records, each of which lies inside `bytes`.
+    public static SfntDirectory FromTables(FontBytes bytes, TableRecord[] records)
+    {
+        records.AsSpan().Sort(static (a, b) => a.Tag.CompareTo(b.Tag));
+        for (int i = 1; i < records.Length; i++)
+        {
+            if (records[i].Tag == records[i - 1].Tag)
+            {
+                throw new MalformedFileException($"The font has two {SfntTag.ToText(records[i].Tag)} tables.");
+            }
+        }
+
+        return new SfntDirectory(bytes, records);
+    }
+
     public bool TryGet(uint tag, out TableRecord record)
     {
         int low = 0;
@@ -150,15 +165,6 @@ internal sealed class SfntDirectory
             records[i] = record;
         }
 
-        records.AsSpan().Sort(static (a, b) => a.Tag.CompareTo(b.Tag));
-        for (int i = 1; i < records.Length; i++)
-        {
-            if (records[i].Tag == records[i - 1].Tag)
-            {
-                throw new MalformedFileException($"The font has two {SfntTag.ToText(records[i].Tag)} tables.");
-            }
-        }
-
-        return new SfntDirectory(bytes, records);
+        return FromTables(bytes, records);
     }
 }

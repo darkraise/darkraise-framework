@@ -26,9 +26,9 @@ public sealed record FontLimits
     } = 268_435_456;
 
     /// <summary>
-    /// The most bytes one load may unpack from the file, what it keeps of names, character maps, glyph names, variation
-    /// axes and PostScript dictionaries and the decrypted programs of a Type1 font included. The steps it takes to read the widths of a font without an <c>hmtx</c> table
-    /// count as bytes too.
+    /// The most bytes one load may unpack from the file: the tables of a WOFF font, the decrypted programs of a Type1 font,
+    /// and what it keeps of names, character maps, glyph names, variations and PostScript dictionaries. The steps it takes
+    /// to read the widths of a font without an <c>hmtx</c> table count as bytes too.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is out of range.</exception>
     public int MaxDecompressedBytes

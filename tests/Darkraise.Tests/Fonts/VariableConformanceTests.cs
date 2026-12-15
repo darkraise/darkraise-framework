@@ -16,7 +16,16 @@ public sealed class VariableConformanceTests
 
     public static IEnumerable<TheoryDataRow<string>> Cases() =>
         (
-            (string[])["roboto-flex", "small-flex", "synth-avar2", "noto-sans-jp-cff2", "small-jp-cff2", "synth-cff2-vsindex"]
+            (string[])
+                [
+                    "roboto-flex",
+                    "small-flex",
+                    "synth-avar2",
+                    "noto-sans-jp-cff2",
+                    "small-jp-cff2",
+                    "synth-cff2-vsindex",
+                    "roboto-flex-woff",
+                ]
         ).Select(id => new TheoryDataRow<string>(id));
 
     [Theory]

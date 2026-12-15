@@ -15,6 +15,8 @@ internal static class FontChecks
         checks.Add(new("Text/Fonts/Type1", "an encrypted font gives its names, characters and an accented letter", DrawType1));
         checks.Add(new("Text/Fonts/Variations", "a variable font gives an outline away from its default", DrawVaried));
         checks.Add(new("Text/Fonts/Cff", "a CID-keyed font gives an outline, in its table and alone", DrawCff));
+        checks.Add(new("Text/Fonts/Cff", "a CFF2 font gives an outline away from its default", DrawCff2));
+        checks.Add(new("Text/Fonts/Woff", "a WOFF font unpacks to the font it was made from", Unpack));
     }
 
     private static void Describe(CheckContext context)
@@ -70,6 +72,35 @@ internal static class FontChecks
 
         context.Require(alone.Names.Family == "Darkraise Test JP", $"the family is {alone.Names.Family}");
         context.Require(alone.UnitsPerEm == 1000, $"the font has {alone.UnitsPerEm} units per em");
+    }
+
+    private static void DrawCff2(CheckContext context)
+    {
+        FontFace face = FontFile.Load(FontSamples.Cff2).Faces[0];
+        var path = new SvgPath();
+        FontBounds? box = face.CreateInstance(new FontVariation("wght", 775)).GetOutline(2, path);
+
+        context.Require(face.Format == FontFormat.Cff2, $"the format is {face.Format}");
+        // Three quarters of the way to the heaviest, where the first region applies by 0.75 and the second by 0.5.
+        string text = path.ToString();
+        context.Require(text == "M100 0L520 0L520 700L120 700Z", $"the outline is {text}");
+        context.Require(box == new FontBounds(100, 0, 520, 700), $"the box is {box}");
+    }
+
+    private static void Unpack(CheckContext context)
+    {
+        FontFace packed = FontFile.Load(FontSamples.Woff).Faces[0];
+        FontFace plain = FontFile.Load(FontSamples.TrueType).Faces[0];
+        using IByteSource source = ByteSource.FromMemory(FontSamples.Woff);
+        FontInfo info = FontFile.ReadInfoAsync(source).GetAwaiter().GetResult()[0];
+
+        context.Require(info.Names.FullName == plain.Names.FullName, $"the full name is {info.Names.FullName}");
+        foreach (string tag in (string[])["cmap", "glyf", "head", "hmtx", "loca", "name", "post"])
+        {
+            bool held = packed.TryGetTable(tag, out ReadOnlyMemory<byte> table);
+            held &= plain.TryGetTable(tag, out ReadOnlyMemory<byte> expected);
+            context.Require(held && table.Span.SequenceEqual(expected.Span), $"the {tag} table differs");
+        }
     }
 
     private static void DrawType1(CheckContext context)

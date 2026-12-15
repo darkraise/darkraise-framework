@@ -18,6 +18,8 @@ internal sealed class SfntBuilder
         Set("loca", Words(0, 0, 0));
     }
 
+    public int Count => _tables.Count;
+
     public SfntBuilder Set(string tag, byte[] data)
     {
         Remove(tag);
