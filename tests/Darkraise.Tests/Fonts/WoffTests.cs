@@ -10,6 +10,9 @@ namespace Darkraise.Tests.Fonts;
 /// <summary>How WOFF fonts are unpacked, and how damaged and hostile ones are refused.</summary>
 public sealed class WoffTests
 {
+    private const int HeadBytes = 54;
+    private const int PostHeaderBytes = 32;
+
     private static readonly byte[] Filler = [.. Enumerable.Range(0, 3_001).Select(i => (byte)(i / 100))];
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
@@ -113,6 +116,94 @@ public sealed class WoffTests
         Assert.Throws<MalformedFileException>(() => FontFile.Load(packed, cancellationToken: Token));
         using IByteSource source = ByteSource.FromMemory(packed);
         Assert.Throws<MalformedFileException>(() => FontFile.ReadInfo(source, new FontLoadOptions(), Token));
+    }
+
+    // The unpacked total and the blocks stay right, so only the two lengths of the table disagree: stored bytes that are
+    // longer than the table, and compressed ones that unpack to one byte more or less.
+    [Theory]
+    [InlineData(false, 8, 7)]
+    [InlineData(false, 8, 5)]
+    [InlineData(true, 3_001, 3_002)]
+    [InlineData(true, 3_002, 3_001)]
+    public void A_table_unpacks_to_the_length_it_declares(bool compresses, int length, int declared)
+    {
+        byte[] table = [.. Filler, 0];
+        byte[] packed = new WoffBuilder { Font = Sound().Set("GSUB", table[..length]).Build(), Compresses = compresses }.Build();
+        Assert.Single(FontFile.Load(packed, cancellationToken: Token).Faces);
+
+        BinaryPrimitives.WriteInt32BigEndian(packed.AsSpan(WoffBuilder.Entry(Sound().Count) + 12), declared);
+
+        Assert.Throws<MalformedFileException>(() => FontFile.Load(packed, cancellationToken: Token));
+    }
+
+    [Fact]
+    public void A_font_without_tables_is_malformed()
+    {
+        Assert.Throws<MalformedFileException>(() => FontFile.Load(new WoffBuilder { Font = [0, 1, .. new byte[10]] }.Build()));
+    }
+
+    [Theory]
+    [InlineData(28)] // the metadata
+    [InlineData(40)] // the private data
+    public void A_block_with_a_length_needs_a_place(int field)
+    {
+        byte[] packed = new WoffBuilder { Font = Sound().Build() }.Build();
+        packed[field + 3] = 4;
+
+        Assert.Throws<MalformedFileException>(() => FontFile.Load(packed, cancellationToken: Token));
+    }
+
+    // An empty table starts where another one does, whichever the directory names first.
+    [Fact]
+    public void An_empty_table_may_lie_anywhere_between_the_others()
+    {
+        byte[] packed = new WoffBuilder { Font = Sound().Set("GSUB", Filler).Set("GPOS", []).Build() }.Build();
+        int entry = WoffBuilder.Entry(Sound().Count);
+        packed.AsSpan(entry + 4, 4).CopyTo(packed.AsSpan(entry + 24));
+
+        FontFace face = FontFile.Load(packed, cancellationToken: Token).Faces[0];
+
+        Assert.True(face.TryGetTable("GSUB", out ReadOnlyMemory<byte> table));
+        Assert.Equal(Filler, table.ToArray());
+    }
+
+    // The last block may be padded as the ones before it are.
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(1, false)]
+    [InlineData(3, true)]
+    [InlineData(4, false)]
+    [InlineData(7, false)]
+    public void The_last_block_may_be_padded(int padding, bool isSound)
+    {
+        byte[] packed =
+        [
+            .. new WoffBuilder { Font = Sound().Build(), PrivateData = [1, 2, 3, 4, 5] }.Build(),
+            .. new byte[padding],
+        ];
+        BinaryPrimitives.WriteInt32BigEndian(packed.AsSpan(8), packed.Length);
+
+        Exception? raised = Record.Exception(() => FontFile.Load(packed));
+
+        Assert.True(isSound ? raised is null : raised is MalformedFileException, $"{raised}");
+    }
+
+    // Of post only the header is read, so what follows it is neither unpacked nor charged.
+    [Fact]
+    public void The_description_is_charged_for_what_it_unpacks()
+    {
+        byte[] font = new SfntBuilder().Set("post", Post(0x00030000, new byte[5_000])).Build();
+        byte[] packed = new WoffBuilder { Font = font }.Build();
+
+        Assert.Empty(Assert.Single(Describe(HeadBytes + PostHeaderBytes)).Warnings);
+        Assert.Throws<ImageLimitExceededException>(() => Describe(HeadBytes + PostHeaderBytes - 1));
+
+        IReadOnlyList<FontInfo> Describe(int bytes)
+        {
+            using IByteSource source = ByteSource.FromMemory(packed);
+            var limits = new FontLimits { MaxDecompressedBytes = bytes };
+            return FontFile.ReadInfo(source, new FontLoadOptions { Limits = limits }, Token);
+        }
     }
 
     [Fact]

@@ -385,6 +385,7 @@ public sealed class CffFontTests
     [InlineData("#00 #00", "#03 #0001 #0001 #00 #0002")] // glyph 0 left out
     [InlineData("#00 #00", "#03 #0001 #0000 #00 #0000")]
     [InlineData("#00 #00", "#03 #0000 #0000 #00")]
+    [InlineData("#00 #00", "#04 #00000001 #00000000 #0000 #00000001")] // the format only version 2 has
     public void A_damaged_encoding_or_selection_fails_the_load(string encoding, string selection)
     {
         bool damagesEncoding = encoding != "#00 #00";

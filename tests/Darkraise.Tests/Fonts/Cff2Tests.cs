@@ -254,7 +254,8 @@ public sealed class Cff2Tests
     {
         byte[] sound = Font().Build();
         yield return new("header cut short", sound[..4]);
-        yield return new("header too small", [2, 0, 4, .. sound[3..]]);
+        // The dictionary starts a byte early, with the last byte of its length, which no operator the parser reads has.
+        yield return new("header too small", [2, 0, 4, 0, (byte)(sound[4] + 1), .. sound[5..]]);
         yield return new("top dictionary past the end", [2, 0, 5, 0xFF, 0xFF, .. sound[5..]]);
         yield return new("no glyphs", Font(glyphs: []).Build());
         yield return new("no glyph list", Font(top: "0 #11").Build());
@@ -324,6 +325,19 @@ public sealed class Cff2Tests
         Assert.Throws<MalformedFileException>(() =>
             Load(font.Wrap().Set("maxp", [0, 0, 0x50, 0, 0, 2]).Set("hmtx", Words(500, 0, 0)))
         );
+    }
+
+    [Fact]
+    public void Collection_members_share_the_outlines()
+    {
+        byte[] font = new Cff2Builder { Glyphs = [Code(Square)] }
+            .Wrap()
+            .BuildCollection(3);
+
+        FontFile loaded = FontFile.Load(font, cancellationToken: Token);
+
+        Assert.NotNull(loaded.Faces[0].Sfnt.Cff);
+        Assert.Same(loaded.Faces[0].Sfnt.Cff, loaded.Faces[2].Sfnt.Cff);
     }
 
     // A count of entries is checked against the table before it sizes anything.

@@ -52,7 +52,6 @@ internal sealed class Type2Program
         _isAccentPart = isAccentPart;
         _scales = scales;
         _operands = new double[font.IsVersion2 ? MaxOperandsOfVersion2 : MaxOperands];
-        _pastWidth = font.IsVersion2;
         _variationList = _part.Private.VariationList;
         (_x, _y) = (x, y);
     }
