@@ -15,21 +15,16 @@ public sealed class FontNames
     internal FontNames(NameTable table, LoadContext context)
     {
         _table = table;
-        Family = Find(1);
-        Subfamily = Find(2);
-        FullName = Find(4);
-        Version = Find(5);
-        PostScriptName = Find(6);
-        TypographicFamily = Find(16);
-        TypographicSubfamily = Find(17);
-
-        string? Find(int nameId)
-        {
-            context.CancellationToken.ThrowIfCancellationRequested();
-            string? name = table.Find(nameId);
-            context.Charge(2L * (name?.Length ?? 0), "name table");
-            return name;
-        }
+        context.CancellationToken.ThrowIfCancellationRequested();
+        string?[] names = table.FindAll([1, 2, 4, 5, 6, 16, 17], out long decoded);
+        context.Charge(2 * decoded, "name table");
+        Family = names[0];
+        Subfamily = names[1];
+        FullName = names[2];
+        Version = names[3];
+        PostScriptName = names[4];
+        TypographicFamily = names[5];
+        TypographicSubfamily = names[6];
     }
 
     internal static FontNames None { get; } = new();

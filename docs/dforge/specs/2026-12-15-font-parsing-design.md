@@ -372,8 +372,9 @@ session 10 · Session 11: Verify — each ends with a handoff note (dforge:hando
     a bitmap-only font is well formed.
   - `hhea` and `hmtx` are required. An `hmtx` cut short inside its side bearings loads with a warning and bearings of 0,
     as ttf-parser allows; a `vmtx` cut short there is dropped, as its corpus case expects.
-  - Name strings are decoded when asked for, at most 1 MiB per lookup, because 65,535 records can share one 64 KiB
-    string; the seven kept at load are charged to `MaxDecompressedBytes`.
+  - Name strings are decoded when asked for, at most 1 MiB per search, because 65,535 records can share one 64 KiB
+    string. The seven kept at load are found in one search, and every attempt, failed ones included, is charged to
+    `MaxDecompressedBytes`: charged per result, a collection of overlapping `name` tables under 1 MB took 50 s to load.
   - ttf-parser reads a version 1 `name` table's language tags before its records; the port follows the OpenType layout
     (records first), as fontTools does.
   - fontTools gives a `gvar` font without `vmtx` heights of 0 from phantom points; the parser answers null, and the

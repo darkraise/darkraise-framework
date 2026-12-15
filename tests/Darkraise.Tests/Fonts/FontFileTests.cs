@@ -73,13 +73,14 @@ public sealed class FontFileTests
         Stream Open() => seekable ? new MemoryStream(font) : new ForwardStream(new MemoryStream(font));
     }
 
+    // Each byte of a name is charged as the two bytes of the character it may become.
     [Fact]
     public void The_unpacked_names_are_capped()
     {
         byte[] font = new SfntBuilder().Set("name", Names((3, 1, 0x0409, 1, Utf16("Family")))).Build();
 
-        Assert.Single(FontFile.Load(font, Limits(12), Token).Faces);
-        Assert.Throws<ImageLimitExceededException>(() => FontFile.Load(font, Limits(11), Token));
+        Assert.Single(FontFile.Load(font, Limits(24), Token).Faces);
+        Assert.Throws<ImageLimitExceededException>(() => FontFile.Load(font, Limits(23), Token));
 
         static FontLoadOptions Limits(int bytes) => new() { Limits = new FontLimits { MaxDecompressedBytes = bytes } };
     }

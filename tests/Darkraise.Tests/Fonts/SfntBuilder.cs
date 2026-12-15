@@ -50,6 +50,28 @@ internal sealed class SfntBuilder
         return [.. header, .. Collect(header.Length)];
     }
 
+    // A collection whose members each have a directory of their own over the same tables, where member i declares the
+    // named table i bytes shorter, so no two members name the same table.
+    public byte[] BuildOverlappingCollection(int count, string shortened)
+    {
+        int directory = 12 + (16 * _tables.Count);
+        int header = 12 + (4 * count);
+        byte[] face = Collect(header + (directory * (count - 1)));
+        int entry = 12 + (16 * _tables.FindIndex(table => table.Tag == shortened)) + 12;
+        uint length = BinaryPrimitives.ReadUInt32BigEndian(face.AsSpan(entry));
+        var data = new List<byte>([.. "ttcf"u8, .. Words(1, 0, 0, count)]);
+        for (int i = 0; i < count; i++)
+            data.AddRange(Long(header + (directory * i)));
+        for (int i = 0; i < count; i++)
+        {
+            byte[] member = face[..directory];
+            Long(length - i).CopyTo(member, entry);
+            data.AddRange(member);
+        }
+
+        return [.. data, .. face[directory..]];
+    }
+
     public static byte[] Words(params int[] values)
     {
         var bytes = new byte[2 * values.Length];

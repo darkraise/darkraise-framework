@@ -149,7 +149,11 @@ public sealed class SfntTests
                     (3, 1, 0x0407, 4, Utf16("Voll")),
                     (3, 1, 0x040C, 4, Utf16("Complet")),
                     (3, 1, 0x0409, 6, [0xD8, 0x00]),
-                    (3, 1, 0x0407, 6, Utf16("PostScript"))
+                    (3, 1, 0x0407, 6, Utf16("PostScript")),
+                    (3, 1, 0x0407, 16, Utf16("Familie")),
+                    (3, 1, 0x0409, 16, []),
+                    (1, 0, 0, 17, macintosh),
+                    (3, 1, 0x0409, 17, [])
                 )
             )
         ).Names;
@@ -159,6 +163,8 @@ public sealed class SfntTests
         Assert.Equal("Complet", names.FullName);
         Assert.Equal("PostScript", names.PostScriptName);
         Assert.Null(names.Version);
+        Assert.Null(names.TypographicFamily);
+        Assert.Equal("Café", names.TypographicSubfamily);
         Assert.Equal("Deutsch", names.GetName(1, 0x0407));
         Assert.Null(names.GetName(1, 0x040C));
         Assert.Null(names.GetName(6, 0x0409));
@@ -224,6 +230,33 @@ public sealed class SfntTests
 
         // The copy of the font, and at most 1 MiB of string bytes decoded, two bytes a character.
         Assert.InRange(requested, font.Length, font.Length + (3 * 1024 * 1024));
+    }
+
+    // Members whose name tables differ share nothing, so only a budget over the whole load bounds them.
+    [Fact]
+    public void Overlapping_name_tables_of_a_collection_share_one_budget()
+    {
+        const int count = 65_535;
+        int[] ids = [1, 2, 4, 5, 6, 16, 17];
+        byte[] records =
+        [
+            .. Enumerable.Range(0, count).SelectMany(i => Words(3, 1, 0x0409, ids[i % ids.Length], 65_532, 0xD800)),
+        ];
+        byte[] font = new SfntBuilder()
+            .Set("name", [.. Words(0, count, 6), .. records, .. new byte[256]])
+            .BuildOverlappingCollection(256, "name");
+        long requested = 0;
+        AllocationHook.Requested = bytes => requested += bytes;
+        try
+        {
+            Assert.Throws<ImageLimitExceededException>(() => FontFile.Load(font));
+        }
+        finally
+        {
+            AllocationHook.Requested = null;
+        }
+
+        Assert.InRange(requested, font.Length, font.Length + FontLimits.Default.MaxDecompressedBytes + (3L * 1024 * 1024));
     }
 
     [Fact]

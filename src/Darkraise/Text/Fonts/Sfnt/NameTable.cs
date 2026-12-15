@@ -24,7 +24,7 @@ internal sealed class NameTable
     private const int WindowsPlatform = 3;
     private const int WindowsEnglish = 0x0409;
 
-    // The most string bytes one lookup decodes, so a table of undecodable records costs a bounded amount of work.
+    // The most string bytes one search decodes, so a table of undecodable records costs a bounded amount of work.
     private const long MaxDecodedBytes = 1 << 20;
 
     private readonly ReadOnlyMemory<byte> _data;
@@ -77,39 +77,67 @@ internal sealed class NameTable
         );
     }
 
-    // fontTools' getDebugName order: the Windows English string, then the first Macintosh English one before it, then
-    // the last of any kind. An empty string counts as none.
-    public string? Find(int nameId)
+    public string? Find(int nameId) => FindAll([nameId], out _)[0];
+
+    // One string per name id, in fontTools' getDebugName order: the Windows English one, then the first Macintosh
+    // English one before it, then the last of any kind. An empty string counts as none. All the ids share one pass each
+    // way and one decoding budget, so what a hostile table costs does not grow with the ids asked for; `decoded` is the
+    // string bytes spent, failed attempts included.
+    public string?[] FindAll(ReadOnlySpan<int> nameIds, out long decoded)
     {
         long budget = MaxDecodedBytes;
-        for (int i = 0; i < Count; i++)
+        var windows = new string?[nameIds.Length];
+        var macintosh = new string?[nameIds.Length];
+        for (int i = 0; i < Count && budget > 0; i++)
         {
             NameRecord record = GetRecord(i);
-            if (
-                record.NameId == nameId
-                && record is { Platform: WindowsPlatform, Language: WindowsEnglish }
-                && Decode(record, ref budget) is { } english
-            )
+            int slot = nameIds.IndexOf(record.NameId);
+            if (slot < 0 || windows[slot] is not null)
             {
-                return english.Length > 0 ? english : FindMacintoshEnglish(nameId, i, ref budget);
+                continue;
+            }
+
+            if (record is { Platform: WindowsPlatform, Language: WindowsEnglish })
+            {
+                windows[slot] = Decode(record, ref budget);
+            }
+            else if (record is { Platform: MacintoshPlatform, Language: 0 } && macintosh[slot] is null)
+            {
+                macintosh[slot] = Decode(record, ref budget);
             }
         }
 
-        if (FindMacintoshEnglish(nameId, Count, ref budget) is { } macintosh)
+        var names = new string?[nameIds.Length];
+        int open = 0;
+        for (int slot = 0; slot < names.Length; slot++)
         {
-            return macintosh;
-        }
-
-        for (int i = Count - 1; i >= 0; i--)
-        {
-            NameRecord record = GetRecord(i);
-            if (record.NameId == nameId && Decode(record, ref budget) is { } last)
+            names[slot] = !string.IsNullOrEmpty(windows[slot]) ? windows[slot] : macintosh[slot];
+            if (string.IsNullOrEmpty(names[slot]))
             {
-                return last.Length > 0 ? last : null;
+                // An empty Windows English string ends the search: fontTools never looks past it.
+                names[slot] = windows[slot];
+                open += names[slot] is null ? 1 : 0;
             }
         }
 
-        return null;
+        for (int i = Count - 1; i >= 0 && open > 0 && budget > 0; i--)
+        {
+            NameRecord record = GetRecord(i);
+            int slot = nameIds.IndexOf(record.NameId);
+            if (slot >= 0 && names[slot] is null)
+            {
+                names[slot] = Decode(record, ref budget);
+                open -= names[slot] is null ? 0 : 1;
+            }
+        }
+
+        for (int slot = 0; slot < names.Length; slot++)
+        {
+            names[slot] = names[slot] is { Length: > 0 } name ? name : null;
+        }
+
+        decoded = MaxDecodedBytes - Math.Max(budget, 0);
+        return names;
     }
 
     public string? Find(int nameId, int windowsLanguage)
@@ -137,24 +165,6 @@ internal sealed class NameTable
     {
         long budget = record.Length;
         return Decode(record, ref budget);
-    }
-
-    private string? FindMacintoshEnglish(int nameId, int end, ref long budget)
-    {
-        for (int i = 0; i < end; i++)
-        {
-            NameRecord record = GetRecord(i);
-            if (
-                record.NameId == nameId
-                && record is { Platform: MacintoshPlatform, Language: 0 }
-                && Decode(record, ref budget) is { } name
-            )
-            {
-                return name.Length > 0 ? name : null;
-            }
-        }
-
-        return null;
     }
 
     private string? Decode(NameRecord record, ref long budget)
