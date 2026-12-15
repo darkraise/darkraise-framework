@@ -1,4 +1,3 @@
-using System.Reflection;
 using Xunit;
 
 namespace Darkraise.Imaging.Tests.Architecture;
@@ -8,9 +7,6 @@ namespace Darkraise.Imaging.Tests.Architecture;
 // exception types.
 public sealed class ServingLayeringTests
 {
-    private const BindingFlags Declared =
-        BindingFlags.DeclaredOnly | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
-
     private const string Serving = "Darkraise.Imaging.Serving";
     private const string Avif = "Darkraise.Imaging.Codecs.Avif";
 
@@ -49,21 +45,21 @@ public sealed class ServingLayeringTests
         Assert.NotEmpty(avif);
 
         foreach (Type type in CoreTypes.Where(type => !In(type.Namespace, Serving)))
-        foreach (Type referenced in References(type))
+        foreach (Type referenced in IlTypeReferences.WithSignatures(type))
         {
             if (In(referenced.Namespace, Serving))
                 convictions.Add($"{type.FullName} -> {referenced.FullName}");
         }
 
         foreach (Type type in serving)
-        foreach (Type referenced in References(type))
+        foreach (Type referenced in IlTypeReferences.WithSignatures(type))
         {
             if (!ServingMayName(referenced))
                 convictions.Add($"{type.FullName} -> {referenced.FullName}");
         }
 
         foreach (Type type in avif)
-        foreach (Type referenced in References(type))
+        foreach (Type referenced in IlTypeReferences.WithSignatures(type))
         {
             if (!AvifMayName(referenced))
                 convictions.Add($"{type.FullName} -> {referenced.FullName}");
@@ -92,25 +88,4 @@ public sealed class ServingLayeringTests
 
     private static bool In(string? ns, string root) =>
         ns is not null && (ns == root || ns.StartsWith(root + ".", StringComparison.Ordinal));
-
-    private static HashSet<Type> References(Type type)
-    {
-        var found = new HashSet<Type>(IlTypeReferences.Of(type));
-        IlTypeReferences.Add(type.BaseType, found);
-        foreach (Type contract in type.GetInterfaces())
-            IlTypeReferences.Add(contract, found);
-        foreach (FieldInfo field in type.GetFields(Declared))
-            IlTypeReferences.Add(field.FieldType, found);
-        foreach (PropertyInfo property in type.GetProperties(Declared))
-            IlTypeReferences.Add(property.PropertyType, found);
-        IEnumerable<MethodBase> methods = [.. type.GetMethods(Declared), .. type.GetConstructors(Declared)];
-        foreach (MethodBase method in methods)
-        {
-            if (method is MethodInfo info)
-                IlTypeReferences.Add(info.ReturnType, found);
-            foreach (ParameterInfo parameter in method.GetParameters())
-                IlTypeReferences.Add(parameter.ParameterType, found);
-        }
-        return found;
-    }
 }
