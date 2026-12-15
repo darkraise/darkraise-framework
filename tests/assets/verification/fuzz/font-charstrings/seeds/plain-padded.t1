@@ -1,0 +1,24 @@
+%!Plain-1.0: Hand
+/FontInfo 5 dict dup begin /FamilyName (Hand Sans) def /Weight (Bold) def /ItalicAngle -12 def /isFixedPitch true def end readonly def
+/FontName /Hand-Bold def /FontMatrix [0.001 0 0 0.001 0 0] readonly def /FontBBox {0 0 500 900} def
+/Encoding 256 array 0 1 255 {1 index exch /.notdef put} for dup 65 /A put dup 8#102 /B put readonly def
+currentfile eexec
+dup /Private 5 dict dup begin
+/Subrs 6 array
+dup 0 15 RD ¿1p|=-“D\âR NP
+dup 1 9 RD ¿1py¼öUz NP
+dup 2 9 RD ¿1py½Äi NP
+dup 3 5 RD ¿1pù NP
+dup 4 12 RD ¿1p~¶+6ä6z NP
+dup 5 8 RD ¿1pg3§  NP
+ND
+2 index /CharStrings 6 dict dup begin
+/.notdef 9 RD ¿1pyÇW¿‘ ND
+/acute 21 RD ¿1p[\ejì›"„ÊiW~x ND
+/A 43 RD ¿1pm|"à	¹Xúwnøı¤Å‘Ìi®#kÍ½”ÔtI«ùŠÅİİ}Yº ND
+/Aacute 18 RD ¿1pmzßÂ{Æ¢f÷ïb“ ND
+/B 54 RD ¿1pyÈK’Şhß¥äG¯éÔ@+`ÿÂA§[eh	Q7á«»tFôvª
+ú»ó½ ND
+/uni0041 36 RD ¿1pO—"—T0¬Î_¼£,ëÏ'u^Èô¥a¡§Ù€Ù…§ ND
+end end readonly put noaccess put
+mark currentfile closefile

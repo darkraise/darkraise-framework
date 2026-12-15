@@ -54,6 +54,9 @@ public sealed class FuzzHarnessAcceptanceTests
         "jxl-header",
         "serving",
         "avif-encode",
+        "font-sfnt",
+        "font-woff2",
+        "font-charstrings",
         "self-test-crash",
         "self-test-hang",
         "self-test-overcap",
@@ -172,6 +175,14 @@ public sealed class FuzzHarnessAcceptanceTests
             if (id == "icc-profile")
             {
                 Assert.Equal(new[] { "Darkraise.Imaging.Color" }, prefixes);
+                Assert.False(item.GetProperty("selfTest").GetBoolean());
+                continue;
+            }
+
+            // The font targets instrument the font module; FontTargetTests pins the rest of them.
+            if (id.StartsWith("font-", StringComparison.Ordinal))
+            {
+                Assert.Equal(new[] { "Darkraise.Text.Fonts" }, prefixes);
                 Assert.False(item.GetProperty("selfTest").GetBoolean());
                 continue;
             }

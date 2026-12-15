@@ -737,6 +737,9 @@ jobs:
           if [ "$FUZZ" = pnm-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.pnm)"; fi
           if [ "$FUZZ" = qoi-decode ]; then include="$(python3 tools/lfs-include.py --asset conformance.qoi)"; fi
           if [ "$FUZZ" = icc-profile ]; then include="tests/assets/verification/conformance/icc/cases/profiles/**,tests/assets/verification/conformance/icc/cases/malformed/**"; fi
+          if [ "$FUZZ" = font-sfnt ]; then include="tests/assets/verification/conformance/fonts/cases/small/**,tests/assets/verification/conformance/fonts/cases/synthetic/**,tests/assets/verification/conformance/fonts/cases/malformed/**,tests/assets/verification/conformance/fonts/cases/w3c/woff1/**"; fi
+          if [ "$FUZZ" = font-woff2 ]; then include="tests/assets/verification/conformance/fonts/cases/small/**,tests/assets/verification/conformance/fonts/cases/malformed/**,tests/assets/verification/conformance/fonts/cases/w3c/woff2/**"; fi
+          if [ "$FUZZ" = font-charstrings ]; then include="tests/assets/verification/conformance/fonts/cases/small/**,tests/assets/verification/conformance/fonts/cases/synthetic/**,tests/assets/verification/conformance/fonts/cases/malformed/**"; fi
           if [ -n "$include" ]; then git lfs pull --include "$include"; fi
           after=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
           downloaded=$((after - before))
@@ -763,6 +766,9 @@ jobs:
           if [ "$FUZZ" = pnm-decode ]; then seeds=(--seeds tests/assets/verification/conformance/pnm/cases --seeds tests/assets/verification/fuzz/pnm-decode/seeds); fi
           if [ "$FUZZ" = qoi-decode ]; then seeds=(--seeds tests/assets/verification/conformance/qoi/cases --seeds tests/assets/verification/fuzz/qoi-decode/seeds); fi
           if [ "$FUZZ" = icc-profile ]; then seeds=(--seeds tests/assets/verification/conformance/icc/cases/profiles --seeds tests/assets/verification/conformance/icc/cases/malformed --seeds tests/assets/verification/fuzz/icc-profile/seeds); fi
+          if [ "$FUZZ" = font-sfnt ]; then seeds=(--seeds tests/assets/verification/conformance/fonts/cases/small --seeds tests/assets/verification/conformance/fonts/cases/synthetic --seeds tests/assets/verification/conformance/fonts/cases/malformed --seeds tests/assets/verification/conformance/fonts/cases/w3c/woff1 --seeds tests/assets/verification/fuzz/font-sfnt/seeds); fi
+          if [ "$FUZZ" = font-woff2 ]; then seeds=(--seeds tests/assets/verification/conformance/fonts/cases/small --seeds tests/assets/verification/conformance/fonts/cases/malformed --seeds tests/assets/verification/conformance/fonts/cases/w3c/woff2 --seeds tests/assets/verification/fuzz/font-woff2/seeds); fi
+          if [ "$FUZZ" = font-charstrings ]; then seeds=(--seeds tests/assets/verification/conformance/fonts/cases/small --seeds tests/assets/verification/conformance/fonts/cases/synthetic --seeds tests/assets/verification/conformance/fonts/cases/malformed --seeds tests/assets/verification/fuzz/font-charstrings/seeds); fi
           python3 tools/fuzz/run.py --target "$FUZZ" --minutes "$FUZZ_MINUTES" --published "$RUNNER_TEMP/fuzz" \
             --sharpfuzz "$RUNNER_TEMP/tools/sharpfuzz" "${seeds[@]}" \
             --out "$RUNNER_TEMP/fuzz-out" --summary "$GITHUB_STEP_SUMMARY"

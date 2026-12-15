@@ -94,6 +94,9 @@ internal sealed class Type1Builder
         ];
     }
 
+    // The same font without its trailer as FontCharstringsTarget takes it, its private part as plain text.
+    public byte[] BuildPlain() => [.. "%!Plain"u8, .. Clear().AsSpan("%!PS-AdobeFont".Length), .. Secret()];
+
     public static byte[] Segment(byte kind, byte[] data)
     {
         byte[] length = new byte[4];

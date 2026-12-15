@@ -62,23 +62,20 @@ internal sealed class Woff2Builder
         return packed.ToArray();
     }
 
+    // The font as FontWoff2Target takes it: the tables as they are, from where the header says.
+    public byte[] BuildUnpacked()
+    {
+        byte[] directory = Directory();
+        byte[] file = [.. new byte[HeaderBytes], .. directory, .. Tables.SelectMany(table => table.Data)];
+        Header(file.Length, HeaderBytes + directory.Length, 0, 0).CopyTo(file, 0);
+        "wOFu"u8.CopyTo(file);
+        return file;
+    }
+
     public byte[] Build()
     {
         byte[] stream = Compress([.. Tables.SelectMany(table => table.Data)]);
-        var file = new List<byte>(new byte[HeaderBytes]);
-        foreach (Woff2Entry table in Tables)
-        {
-            file.Add((byte)(0x3F | (table.Version << 6)));
-            file.AddRange(Encoding.Latin1.GetBytes(table.Tag));
-            bool isTransformed = table.Version == (table.Tag is "glyf" or "loca" ? 0 : 1);
-            file.AddRange(
-                table.Lengths
-                    ?? [.. Base128(table.Length ?? table.Data.Length), .. isTransformed ? Base128(table.Data.Length) : []]
-            );
-        }
-
-        if (Collection is not null)
-            file.AddRange([.. Long(CollectionVersion), .. Collection]);
+        var file = new List<byte>([.. new byte[HeaderBytes], .. Directory()]);
         file.AddRange(stream);
         Pad();
         int metadata = Append(Metadata);
@@ -86,23 +83,7 @@ internal sealed class Woff2Builder
             Pad();
         int privateData = Append(PrivateData);
         byte[] built = [.. file];
-        (
-            (byte[])
-                [
-                    .. "wOF2"u8,
-                    .. Collection is null ? Encoding.Latin1.GetBytes(Flavor) : "ttcf"u8,
-                    .. Long(built.Length),
-                    .. Words(Tables.Count, 0),
-                    .. Long(0),
-                    .. Long(stream.Length),
-                    .. Words(1, 0),
-                    .. Long(metadata),
-                    .. Long(Metadata.Length),
-                    .. Long(Metadata.Length),
-                    .. Long(privateData),
-                    .. Long(PrivateData.Length),
-                ]
-        ).CopyTo(built, 0);
+        Header(built.Length, stream.Length, metadata, privateData).CopyTo(built, 0);
         return built;
 
         void Pad() => file.AddRange(new byte[-file.Count & 3]);
@@ -114,6 +95,41 @@ internal sealed class Woff2Builder
             return offset;
         }
     }
+
+    private byte[] Directory()
+    {
+        var directory = new List<byte>();
+        foreach (Woff2Entry table in Tables)
+        {
+            directory.Add((byte)(0x3F | (table.Version << 6)));
+            directory.AddRange(Encoding.Latin1.GetBytes(table.Tag));
+            bool isTransformed = table.Version == (table.Tag is "glyf" or "loca" ? 0 : 1);
+            directory.AddRange(
+                table.Lengths
+                    ?? [.. Base128(table.Length ?? table.Data.Length), .. isTransformed ? Base128(table.Data.Length) : []]
+            );
+        }
+
+        if (Collection is not null)
+            directory.AddRange([.. Long(CollectionVersion), .. Collection]);
+        return [.. directory];
+    }
+
+    private byte[] Header(int length, int stream, int metadata, int privateData) =>
+        [
+            .. "wOF2"u8,
+            .. Collection is null ? Encoding.Latin1.GetBytes(Flavor) : "ttcf"u8,
+            .. Long(length),
+            .. Words(Tables.Count, 0),
+            .. Long(0),
+            .. Long(stream),
+            .. Words(1, 0),
+            .. Long(metadata),
+            .. Long(Metadata.Length),
+            .. Long(Metadata.Length),
+            .. Long(privateData),
+            .. Long(PrivateData.Length),
+        ];
 }
 
 // Writes the transformed glyf table, glyph by glyph or stream by stream.

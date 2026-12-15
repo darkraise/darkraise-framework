@@ -1002,6 +1002,10 @@ The fonts corpus `tests/assets/verification/conformance/fonts` (written by `tool
 holds the files below. `source.json` pins each source's URL and SHA-256 (the W3C files by their git blob hashes in
 `tools/conformance/fonts_w3c.json`) and lists every renamed font; the licence texts ship in `cases/licences/`.
 
+The stores of the font fuzz targets (`tests/assets/verification/fuzz/font-*`) start from copies of the corpus's smallest
+files, a CFF table and a repacked form of two of them, and a campaign adds inputs it derives from these by damaging them.
+The notices below cover those too.
+
 ### Noto Sans, Noto Serif
 
 `NotoSans-Regular.ttf`, `NotoSans-Regular.otf` and `NotoSerif-Regular.ttf` from

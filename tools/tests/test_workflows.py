@@ -34,6 +34,13 @@ ICC_SEEDS = (
     " --seeds tests/assets/verification/conformance/icc/cases/malformed"
     ' --seeds tests/assets/verification/fuzz/icc-profile/seeds); fi'
 )
+# Each font target starts from the corpus's small fonts of its formats, and from its own store.
+FONT_CASES = "tests/assets/verification/conformance/fonts/cases/"
+FONT_SEEDS = {
+    "font-sfnt": ["small", "synthetic", "malformed", "w3c/woff1"],
+    "font-woff2": ["small", "malformed", "w3c/woff2"],
+    "font-charstrings": ["small", "synthetic", "malformed"],
+}
 # The Category=Database total of the Linux job's six servers (postgres-14, postgres-18, mysql-8.4, mysql-9.7,
 # sqlserver-2022, sqlserver-2025), measured locally in two halves.
 LINUX_DATA_TESTS = 1394
@@ -962,7 +969,10 @@ class FuzzJobTests(unittest.TestCase):
         ] + [
             f'if [ "$FUZZ" = {simple}-decode ]; then seeds=(--seeds tests/assets/verification/conformance/{simple}/cases --seeds tests/assets/verification/fuzz/{simple}-decode/seeds); fi'
             for simple in ("bmp", "ico", "tga", "pnm", "qoi")
-        ] + [ICC_SEEDS]
+        ] + [ICC_SEEDS] + [
+            f'if [ "$FUZZ" = {target} ]; then seeds=({" ".join(f"--seeds {FONT_CASES}{folder}" for folder in folders)} --seeds tests/assets/verification/fuzz/{target}/seeds); fi'
+            for target, folders in FONT_SEEDS.items()
+        ]
         for line in seeds:
             self.assertIn(line, campaign)
         self.assertIn('"${seeds[@]}"', campaign)
@@ -994,6 +1004,14 @@ class FuzzJobTests(unittest.TestCase):
         for directory in named[:2]:
             self.assertIn(f"{directory}/**", patterns)
         self.assertTrue(all(p.startswith("tests/assets/verification/conformance/icc/cases/") for p in patterns), patterns)
+
+    def test_font_seeds_and_their_lfs_objects(self):
+        """Each font target's job fetches exactly the corpus folders it starts from."""
+        texts = ["\n".join(step) for step in steps(jobs(read("ci.yml"))["fuzz"])]
+        fetch = next(text for text in texts if "git lfs pull --include" in text)
+        for target, folders in FONT_SEEDS.items():
+            include = ",".join(f"{FONT_CASES}{folder}/**" for folder in folders)
+            self.assertIn(f'if [ "$FUZZ" = {target} ]; then include="{include}"; fi', fetch)
 
 
 class DataFilterTests(unittest.TestCase):

@@ -982,6 +982,42 @@
       "gate": "commit"
     },
     {
+      "id": "fuzz.font-sfnt",
+      "kind": "corpus",
+      "requirementIds": [
+        "R3",
+        "R11"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/font-sfnt/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
+      "id": "fuzz.font-woff2",
+      "kind": "corpus",
+      "requirementIds": [
+        "R3",
+        "R11"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/font-woff2/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
+      "id": "fuzz.font-charstrings",
+      "kind": "corpus",
+      "requirementIds": [
+        "R3",
+        "R11"
+      ],
+      "owningDoc": "fuzz/README.md",
+      "pathGlob": "fuzz/font-charstrings/**",
+      "storage": "git",
+      "gate": "commit"
+    },
+    {
       "id": "verification.av1-vectors",
       "kind": "golden",
       "requirementIds": [
