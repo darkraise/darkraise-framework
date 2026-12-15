@@ -101,3 +101,28 @@ colour, a playhead and a caption of the position, the length and the format. Giv
 without one the host sets `Position`. `Clear`, `SetReading`, `SetAudio` and `SetFailed` set what it shows. A click or a
 drag seeks on release; focused, Space plays or pauses, Left and Right move five seconds, Home and End go to either end.
 It does not own the player: the host disposes it. The demo's WaveformView page shows each state.
+
+## Clips, edits and loudness
+
+`AudioClip` holds a whole sound in memory (interleaved floats, its rate and channels); `AudioClip.Read(stream)` and
+`ReadFile(decoders, path)` make one, `OpenStream()` reads it back as an `AudioStream` (for `AudioPlayer` or
+`WaveformPeaks`). A clip never changes: `AudioEdits` returns new ones, so a clip can be an undo step.
+
+- `Trim(clip, start, end)`, `SoundBounds(clip, thresholdDb, padding)` (the sound without the silence around it),
+  `Fade(clip, inFrames, outFrames, curve)` (linear, equal power or exponential), `Amplify(clip, dB)`, `ToMono`.
+- `Limit(clip, ceilingDb)`: a look-ahead limiter; the gain is the minimum needed within ±5 ms, averaged over the same
+  reach, so no sample passes the ceiling and the gain moves smoothly.
+- `Normalize(clip, targetLufs, ceilingDb = -1)`: gain to the target integrated loudness, then the limiter; the result
+  says the loudness before and after and whether the limiter worked.
+- `Loudness.Measure(clip)`: integrated loudness of ITU-R BS.1770-4 (K weighting designed for the clip's rate, 400 ms
+  blocks, gates at -70 LUFS and -10 LU), the sample peak and the RMS level. A full-scale 1 kHz sine reads -3.0 LUFS.
+- `Spectrogram.Compute(clip, columns, rows)`: Hann-windowed FFTs, levels in dB of full scale on logarithmic bands from
+  20 Hz to half the rate, plus the whole clip's average spectrum. `Darkraise.Win32UI.Controls.SpectrogramView` draws it.
+
+## Encoding
+
+`WavEncoder.Write(stream, clip, format)` writes 16-bit, 24-bit or float WAV. `VorbisEncoder.Write(stream, clip,
+options)` writes Ogg Vorbis: one block size of 2048, channels coded apart, a type-1 floor on 33 fixed points set from
+each band's level (`Quality` 0 to 1: noise 10 to 35 dB under the band), and residue classes silent, ±1, ±7 and ±127 (two
+passes). The last page's granule position makes the length exact. Its files decode in this decoder and in libvorbis
+(libsndfile) to the same samples; it has no short blocks, so a sharp attack can smear a few milliseconds early.

@@ -2498,11 +2498,11 @@ public sealed partial class CanvasControl : Control, IFrameTickable
             get
             {
                 var mods = KeyModifiers.None;
-                if ((GetKeyState(VkControl) & Down) != 0)
+                if (IsDown(VkControl))
                     mods |= KeyModifiers.Ctrl;
-                if ((GetKeyState(VkShift) & Down) != 0)
+                if (IsDown(VkShift))
                     mods |= KeyModifiers.Shift;
-                if ((GetKeyState(VkMenu) & Down) != 0)
+                if (IsDown(VkMenu))
                     mods |= KeyModifiers.Alt;
                 return mods;
             }
@@ -2510,6 +2510,9 @@ public sealed partial class CanvasControl : Control, IFrameTickable
 
         /// <summary>The real Space key state, which the temporary-pan latch is reconciled against.</summary>
         internal static bool IsSpaceDown() => (GetKeyState(SpaceKeyCode) & Down) != 0;
+
+        /// <summary>A driven window's driver answers for the modifiers it drives (<c>Window.DrivenKeyState</c>).</summary>
+        private static bool IsDown(int vk) => Darkraise.Win32UI.Controls.Window.DrivenKeyState?.Invoke(vk) ?? (GetKeyState(vk) & Down) != 0;
 
         [LibraryImport("user32.dll")]
         private static partial short GetKeyState(int nVirtKey);
