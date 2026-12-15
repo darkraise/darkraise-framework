@@ -56,6 +56,13 @@ public class WaveformView : Control, IQuietFrameTickable
     private AudioPlayer? _player;
     private long _position;
     private long? _scrub;
+
+    // A drag that selects: where it started, and whether it has moved far enough to be a drag rather than a click.
+    private int _downX;
+    private long _anchor;
+    private bool _selecting;
+    private long _selectionStart;
+    private long _selectionEnd;
     private bool _registered;
     private bool _lastTickChanged;
 
@@ -150,6 +157,40 @@ public class WaveformView : Control, IQuietFrameTickable
         }
     }
 
+    /// <summary>
+    /// Whether a drag selects a range of frames (<see cref="SelectionStart"/> to <see cref="SelectionEnd"/>) instead of
+    /// scrubbing; a click still moves the playhead.
+    /// </summary>
+    public bool SelectsRange { get; set; }
+
+    /// <summary>The first frame of the selected range; equal to <see cref="SelectionEnd"/> when nothing is selected.</summary>
+    public long SelectionStart => _selectionStart;
+
+    /// <summary>The frame after the last of the selected range.</summary>
+    public long SelectionEnd => _selectionEnd;
+
+    /// <summary>Whether a range is selected.</summary>
+    public bool HasSelection => _selectionEnd > _selectionStart;
+
+    /// <summary>Raised when the selected range changes, by a drag or by <see cref="Select"/>.</summary>
+    public event EventHandler? SelectionChanged;
+
+    /// <summary>Selects frames <paramref name="start"/> up to <paramref name="end"/> (in either order); equal ends clear it.</summary>
+    /// <param name="start">One end.</param>
+    /// <param name="end">The other end.</param>
+    public void Select(long start, long end)
+    {
+        long count = FrameCount ?? long.MaxValue;
+        (long from, long to) = start <= end ? (start, end) : (end, start);
+        from = Math.Clamp(from, 0, count);
+        to = Math.Clamp(to, from, count);
+        if (from == _selectionStart && to == _selectionEnd)
+            return;
+        (_selectionStart, _selectionEnd) = (from, to);
+        Invalidate();
+        SelectionChanged?.Invoke(this, EventArgs.Empty);
+    }
+
     /// <summary>The frames of the audio: the player's count, else the stream's, else the peaks'.</summary>
     public long? FrameCount => _player?.FrameCount ?? _info?.FrameCount ?? _peaks?.FrameCount;
 
@@ -181,6 +222,9 @@ public class WaveformView : Control, IQuietFrameTickable
         (_state, _info, _peaks, _failure) = (state, info, peaks, failure);
         _position = 0;
         _scrub = null;
+        _selecting = false;
+        if (peaks is null || _selectionEnd > (FrameCount ?? 0))
+            (_selectionStart, _selectionEnd) = (0, 0);
         _columnsWidth = -1;
         Invalidate();
     }
@@ -257,6 +301,9 @@ public class WaveformView : Control, IQuietFrameTickable
         if (button != MouseButton.Left || !CanSeek)
             return;
         _scrub = FrameAt(x, LocalContentBox());
+        _downX = x;
+        _anchor = _scrub.Value;
+        _selecting = false;
         // A release outside the control must still end the drag.
         if (IsVisualNode)
             CaptureMouse();
@@ -269,6 +316,12 @@ public class WaveformView : Control, IQuietFrameTickable
         if (_scrub is null)
             return;
         _scrub = FrameAt(x, LocalContentBox());
+        if (SelectsRange && (_selecting || Math.Abs(x - _downX) > 3))
+        {
+            _selecting = true;
+            Select(_anchor, _scrub.Value);
+        }
+
         Invalidate();
     }
 
@@ -281,6 +334,15 @@ public class WaveformView : Control, IQuietFrameTickable
             ReleaseMouseCapture();
         long frame = FrameAt(x, LocalContentBox());
         _scrub = null;
+        if (_selecting)
+        {
+            // A drag selects and leaves the playhead at the start of the selection.
+            _selecting = false;
+            Select(_anchor, frame);
+            SeekTo(_selectionStart);
+            return;
+        }
+
         SeekTo(frame);
     }
 
@@ -465,6 +527,15 @@ public class WaveformView : Control, IQuietFrameTickable
                     x < played ? Tokens.Primary.Base : Tokens.ForegroundMuted
                 );
             }
+        }
+
+        if (HasSelection && FrameCount is long total and > 0)
+        {
+            float from = wave.X + (float)(columns * (double)_selectionStart / total);
+            float to = wave.X + (float)(columns * (double)_selectionEnd / total);
+            ctx.FillRectangle(from, wave.Y, Math.Max(1, to - from), wave.Height, Tokens.Primary.Base.WithAlpha(56));
+            ctx.FillRectangle(from, wave.Y, 1, wave.Height, Tokens.Primary.Base);
+            ctx.FillRectangle(Math.Max(from, to - 1), wave.Y, 1, wave.Height, Tokens.Primary.Base);
         }
 
         float head = wave.X + Math.Min(played, columns - 1);

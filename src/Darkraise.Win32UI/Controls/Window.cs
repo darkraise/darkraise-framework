@@ -2138,7 +2138,7 @@ public partial class Window : ContainerControl
     // child (which steals WM_MOUSEMOVE). Without this, the last-hovered control stays visually hovered.
     private void EnsureClientMouseTracking()
     {
-        if (_trackingMouse || Handle == IntPtr.Zero)
+        if (_trackingMouse || Handle == IntPtr.Zero || !TracksMouseLeave)
             return;
         var tme = new TRACKMOUSEEVENT
         {

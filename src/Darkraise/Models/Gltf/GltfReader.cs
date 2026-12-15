@@ -6,17 +6,18 @@ using static Darkraise.Models.Gltf.GltfJson;
 
 namespace Darkraise.Models.Gltf;
 
-/// <summary>Reads glTF 2.0 from <c>.gltf</c> JSON and <c>.glb</c> binary files.</summary>
+/// <summary>Reads glTF 2.0 from <c>.gltf</c> JSON and <c>.glb</c> binary files, and VRM avatars (<c>.vrm</c>), which are GLB files.</summary>
 public sealed class GltfReader : IModelReader
 {
     /// <inheritdoc/>
-    public ModelFormatInfo Format { get; } = new("gltf", "glTF 2.0", [".gltf", ".glb"]);
+    public ModelFormatInfo Format { get; } = new("gltf", "glTF 2.0", [".gltf", ".glb", ".vrm"]);
 
     /// <inheritdoc/>
     public bool CanRead(ReadOnlySpan<byte> header, string? extension) =>
         GlbContainer.IsGlb(header)
         || string.Equals(extension, ".gltf", StringComparison.OrdinalIgnoreCase)
-        || string.Equals(extension, ".glb", StringComparison.OrdinalIgnoreCase);
+        || string.Equals(extension, ".glb", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(extension, ".vrm", StringComparison.OrdinalIgnoreCase);
 
     /// <inheritdoc/>
     public Model Read(IByteSource source, ModelReadOptions options, CancellationToken cancellationToken = default)
