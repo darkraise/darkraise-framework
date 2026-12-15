@@ -1,4 +1,4 @@
-﻿using System.Collections.Immutable;
+using System.Collections.Immutable;
 using System.ComponentModel;
 using System.Numerics;
 using System.Runtime.InteropServices;
@@ -117,6 +117,7 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         // calls Window.SetFocus directly, bypassing (and suppressing) the framework's own click-to-focus
         // arming, which excludes middle-click anyway.
         Focusable = true;
+        UsesBoxModel = true;
     }
 
     /// <summary>VK_SPACE. The temporary-pan latch closes on this key's release.</summary>
@@ -695,6 +696,10 @@ public sealed partial class CanvasControl : Control, IFrameTickable
     protected override void OnMouseDoubleClick(MouseButton button, int x, int y) => HandleMouseDoubleClick(button, x, y);
 
     protected override bool OnMouseWheel(in MouseWheelInput e) => HandleMouseWheel(in e);
+
+    // The ring lies inside the bounds: rulers and panels stand right against the canvas.
+    protected override BoxStyle ComputeBoxStyle() =>
+        new() { FocusRing = IsFocusVisible ? FocusRing.Default(Tokens) with { Inset = 3 } : null };
 
     protected override bool OnKeyDown(int keyCode) => HandleKeyDown(keyCode) || base.OnKeyDown(keyCode);
 

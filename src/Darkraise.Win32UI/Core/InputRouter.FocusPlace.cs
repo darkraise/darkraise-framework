@@ -90,10 +90,12 @@ internal sealed partial class InputRouter
 
     private Control? SamePlace(Control start, int depth)
     {
+        if (!IsShownInTree(start))
+            return null;
         Control at = start;
         for (; depth < _focusPlace.Count && at is ContainerControl container && container.Children.Count > 0; depth++)
             at = container.Children[Math.Min(_focusPlace[depth].Index, container.Children.Count - 1)];
-        return FocusManager.GetFocusableControls(at).FirstOrDefault() ?? FocusManager.GetFocusableControls(start).FirstOrDefault();
+        return (IsShownInTree(at) ? FocusManager.GetFocusableControls(at).FirstOrDefault() : null) ?? FocusManager.GetFocusableControls(start).FirstOrDefault();
     }
 
     /// <summary>Whether a control is in this window with every container above it shown.</summary>

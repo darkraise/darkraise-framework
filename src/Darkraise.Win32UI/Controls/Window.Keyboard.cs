@@ -25,6 +25,9 @@ public partial class Window
     /// <summary>Whether the pointer moved by keys holds a button down.</summary>
     public bool KeyboardPointerPressed => _inputRouter?.KeyboardPointerPressed == true;
 
+    /// <summary>Whether the last thing done in this window was a key, not a click: focus the app then moves shows its ring.</summary>
+    public bool LastInputWasKey => _inputRouter?.LastInputWasKeyboard == true;
+
     /// <summary>The controls Tab stops at inside <paramref name="within"/>, in its order: for an app's own way to jump between parts of a window.</summary>
     public static IReadOnlyList<Control> TabStops(Control within) => Core.FocusManager.GetFocusableControls(within);
 
