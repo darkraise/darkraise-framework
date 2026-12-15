@@ -28,8 +28,11 @@ if (face.CharacterMap is { } map && map.TryGetGlyph('A', out ushort glyph))
   `new FontLoadOptions { Format = FontFormat.Cff }`. Nothing in their first bytes tells them apart safely. Their names,
   style and metrics come from the CFF dictionaries, and what those do not say, such as the cap height, is null.
 
-Not yet: the outlines of CFF2 fonts (`GetOutline` throws `UnsupportedFormatException` for them), variations, Type1 and
-WOFF.
+- Type1 fonts: PFA, PFB and the streams PDF embeds in `FontFile`, whose `Length1` and `Length2` are not needed. Their
+  names, style and metrics come from the font's dictionary too. Multiple Master and CID-keyed Type1 fonts are refused with
+  `UnsupportedFormatException`.
+
+Not yet: the outlines of CFF2 fonts (`GetOutline` throws `UnsupportedFormatException` for them), variations and WOFF.
 
 ## Characters and glyph names
 
@@ -39,9 +42,11 @@ WOFF.
 - `CharacterMap.TryGetGlyph` finds one code's glyph and `EnumerateMappings` lists all of them, each code once in
   ascending order. A code that maps to glyph 0, or to a glyph the font does not have, is not mapped.
 - The format 14 map answers variation sequences: `TryGetGlyph(codePoint, variationSelector, out glyph)`.
-- `FontFace.GetGlyphName` reads the names a CFF font gives its glyphs and those of `post` versions 1, 2 and 2.5. Many
-  fonts carry none, and a CID-keyed CFF font, the kind most Chinese, Japanese and Korean fonts are, only numbers its
-  glyphs; the answer is then null.
+- A Type1 font has no map of its own. It gets one made from its glyph names through the Adobe Glyph List, for platform 0,
+  encoding 4, with the first glyph where two names stand for the same character.
+- `FontFace.GetGlyphName` reads the names CFF and Type1 fonts give their glyphs and those of `post` versions 1, 2 and
+  2.5. Many fonts carry none, and a CID-keyed CFF font, the kind most Chinese, Japanese and Korean fonts are, only
+  numbers its glyphs; the answer is then null.
 
 ## Outlines
 
@@ -64,14 +69,16 @@ WOFF.
 ## Damaged and hostile fonts
 
 - A font whose structure is damaged (its directory, `head`, `maxp`, `hhea`, `hmtx`, a TrueType font's `loca`, the
-  dictionaries and lists of a CFF font) fails with `MalformedFileException`. A damaged table the font can do without
+  dictionaries and lists of a CFF or Type1 font) fails with `MalformedFileException`. A damaged table the font can do without
   (`cmap`, `name`, `OS/2`, `post`, `vmtx`, `VORG`) is left out, and `FontFace.Warnings` names it. Of a `cmap` with a damaged subtable the others stay, and of a `post`
   with damaged glyph names the rest stays.
 - `FontLoadOptions.Limits` caps the file size, the unpacked bytes, the tables per face and the faces per collection; a
-  font past a cap fails with `ImageLimitExceededException` before memory is allocated for it. It also caps how deep the
-  components and subroutines of a glyph nest, the points of a glyph and the steps one outline may take.
+  font past a cap fails with `ImageLimitExceededException` before memory is allocated for it. It also caps how deep
+  the components and subroutines of a glyph and the procedures of a Type1 font nest, the points of a glyph and the
+  steps one outline may take.
 - After a load, only three members throw because of what the font holds, since glyphs are read when asked for:
   `GetOutline`, `GetVerticalOrigin` in a font without `VORG`, and `GetLeftSideBearing` in a CFF font that stands alone.
   They throw `MalformedFileException` for a damaged glyph and `ImageLimitExceededException` for one past a cap. Such a
   glyph sends nothing, and the font's other glyphs still work.
-- The advances of a CFF font that stands alone are read with the font; a damaged glyph has its dictionary's default one.
+- The advances of a font that stands alone are read with the font, and so are a Type1 font's side bearings. A damaged
+  glyph of a CFF font has its dictionary's default advance, and one of a Type1 font 0 for both.

@@ -11,4 +11,7 @@ public enum FontFormat
 
     /// <summary>Compact Font Format outlines, version 2 (a <c>CFF2</c> table).</summary>
     Cff2,
+
+    /// <summary>PostScript Type 1 outlines, in a font that stands alone.</summary>
+    Type1,
 }

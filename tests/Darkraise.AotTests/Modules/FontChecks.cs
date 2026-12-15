@@ -12,6 +12,7 @@ internal static class FontChecks
         checks.Add(new("Text/Fonts", "a TrueType font loads and describes itself", Describe));
         checks.Add(new("Text/Fonts/Sfnt", "a CFF font gives its metrics, vertical ones included, and its characters", Measure));
         checks.Add(new("Text/Fonts/TrueType", "a composite glyph gives its outline", Draw));
+        checks.Add(new("Text/Fonts/Type1", "an encrypted font gives its names, characters and an accented letter", DrawType1));
         checks.Add(new("Text/Fonts/Cff", "a CID-keyed font gives an outline, in its table and alone", DrawCff));
     }
 
@@ -68,6 +69,27 @@ internal static class FontChecks
 
         context.Require(alone.Names.Family == "Darkraise Test JP", $"the family is {alone.Names.Family}");
         context.Require(alone.UnitsPerEm == 1000, $"the font has {alone.UnitsPerEm} units per em");
+    }
+
+    private static void DrawType1(CheckContext context)
+    {
+        FontFace face = FontFile.Load(FontSamples.Type1).Faces[0];
+        var path = new SvgPath();
+        ushort glyph = 0;
+        bool mapped = face.CharacterMap is { } map && map.TryGetGlyph(0xC1, out glyph);
+        context.Require(mapped && face.GetGlyphName(glyph) == "Aacute", $"U+00C1 is glyph {glyph}");
+        FontBounds? box = face.DefaultInstance.GetOutline(glyph, path);
+
+        context.Require(face.Format == FontFormat.Type1, $"the format is {face.Format}");
+        context.Require(face.Names.PostScriptName == "Hand-Bold", $"the name is {face.Names.PostScriptName}");
+        context.Require(face.Style.WeightClass == 700, $"the weight is {face.Style.WeightClass}");
+        context.Require(
+            face.DefaultInstance.GetAdvanceWidth(2) == 600.5f,
+            $"A is {face.DefaultInstance.GetAdvanceWidth(2)} wide"
+        );
+        context.Require(box == new FontBounds(20, 0, 320, 730), $"the box is {box}");
+        string text = path.ToString();
+        context.Require(text == "M20 0L20 100L320 100ZM150 680C200 680 210 700 210 730Z", $"the outline is {text}");
     }
 
     private static void Measure(CheckContext context)

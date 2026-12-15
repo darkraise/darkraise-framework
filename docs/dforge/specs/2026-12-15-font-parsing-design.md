@@ -256,7 +256,7 @@ Delivers: asked 2 · Changes: `Text/Fonts/Cff/`, AOT check
   CFF, the Type 2 interpreter.
 - Check: `CffConformanceTests` pass for the static CFF, CID-keyed and bare CFF cases.
 
-### Phase 6: Type1
+### Phase 6: Type1 (done)
 Delivers: asked 3 · Changes: `Text/Fonts/Type1/`, AOT check
 - PFA, PFB, PDF-style streams, eexec, cleartext limits, the Type1 interpreter, font dictionary, glyph-name Unicode map.
 - Check: `Type1ConformanceTests` and `Type1ScopeTests` pass.
@@ -450,3 +450,27 @@ session 10 · Session 11: Verify — each ends with a handoff note (dforge:hando
   - `FontLoadOptions.Format` accepts only null and `Cff`; every other format is recognized by its first bytes.
   - A CFF string past 1,024 bytes is no name (null), glyph names included: one may be as long as the file and shared by
     every glyph, and names are decoded at each call.
+- 2026-12-15, phase 6 (choices the plan left open):
+  - The text is scanned for the entries the parser needs and never run, unlike in fontTools, whose `psLib` interprets it.
+    The plain text gives the dictionary and the encoding, the encrypted part the programs; `ReadInfoAsync` reads the
+    plain text only. Of an entry defined twice the last stands, but of two sets of subroutines or outlines the first.
+  - The Unicode map from the glyph names is in `CharacterMaps` too, as platform 0, encoding 4, format 12 (it is written as
+    such a subtable in memory), because D4 promises every map there.
+  - `GetLeftSideBearing` answers with the side bearing `hsbw` states, read at load with the advance, so it never throws for
+    a Type1 face. A damaged program gives 0 for both.
+  - Glyph 0 is always `.notdef`: it trades places with the first glyph (the corpus convention), and a font without one
+    gets an empty one with no advance (FreeType makes one 333 wide).
+  - `MaxPostScriptNesting` counts procedures and arrays while they are skipped; its cap is 256 like the other nesting
+    limits, though this reader does not recurse.
+  - More lenient than fontTools, as FreeType is: a program without `endchar`, drawing after `closepath` (a new contour
+    starts at the point), extra operands, a font without a `FontMatrix` (1/1000), a PFB without its closing segment, any
+    white space before the encrypted bytes, a missing trailer. `sbw`, which fontTools ignores, sets the point and the
+    advance. `lenIV` may be up to 255, not 4.
+  - Stricter: a `lenIV` longer than a program, a subroutine numbered past its array, a glyph name past 1,024 bytes and more
+    than 65,535 glyphs fail the load.
+  - An encoding PostScript does not predefine (other than `StandardEncoding` and `ISOLatin1Encoding`) is null, with no
+    warning: `FontWarning` names a table, and only R43 reads the encoding.
+  - `WeightVector`, `BlendDesignPositions` or `Blend` in the plain text marks a Multiple Master font. PDF's `MMType1`
+    snapshots often keep those entries, so R43 meets this refusal: a ruling for that epic.
+  - A one-off comparison with fontTools over the other Type1 fonts on the dev host (Bitstream's in X11, groff's) matched
+    every glyph; those fonts are not in the corpus.

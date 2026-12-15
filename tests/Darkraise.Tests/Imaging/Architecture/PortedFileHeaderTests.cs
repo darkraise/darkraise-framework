@@ -37,6 +37,8 @@ public sealed class PortedFileHeaderTests
 
     private const string TtfParser = "https://github.com/harfbuzz/ttf-parser/blob/v0.25.1/src/";
 
+    private const string FontTools = "https://github.com/fonttools/fonttools/blob/4.69.1/Lib/fontTools/";
+
     internal static readonly (string Path, string Origin, string Version)[] Ported =
     [
         ("IO/Compression/QmDecoder.cs", LibjpegTurbo + "jdarith.c", LibjpegTurboTag),
@@ -130,6 +132,9 @@ public sealed class PortedFileHeaderTests
         ("Text/Fonts/TrueType/LocaTable.cs", TtfParser + "tables/loca.rs", "ttf-parser 0.25.1"),
         ("Text/Fonts/TrueType/TrueTypeGlyph.cs", TtfParser + "tables/glyf.rs", "ttf-parser 0.25.1"),
         ("Text/Fonts/TrueType/TrueTypeOutline.cs", TtfParser + "tables/glyf.rs", "ttf-parser 0.25.1"),
+        ("Text/Fonts/Type1/PostScriptScanner.cs", FontTools + "misc/psLib.py", "fontTools 4.69.1"),
+        ("Text/Fonts/Type1/Type1Data.cs", FontTools + "t1Lib/__init__.py", "fontTools 4.69.1"),
+        ("Text/Fonts/Type1/Type1Program.cs", FontTools + "misc/psCharStrings.py", "fontTools 4.69.1"),
     ];
 
     private const string OriginPrefix = "// Origin: ";

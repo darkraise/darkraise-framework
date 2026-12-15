@@ -22,14 +22,14 @@ public sealed class FontInstance
     public float GetAdvanceWidth(ushort glyphId) => Face.Data.GetAdvanceWidth(glyphId);
 
     /// <summary>
-    /// The distance from the glyph's origin to the left edge of its outline. A CFF font that stands alone holds no side
-    /// bearings, so its glyph is outlined to find the edge, control points included.
+    /// The distance from the glyph's origin to the left edge of its outline, as the font states it. A CFF font that stands
+    /// alone states none, so its glyph is outlined to find the edge, control points included.
     /// </summary>
     /// <param name="glyphId">The glyph.</param>
     /// <returns>The side bearing.</returns>
-    /// <exception cref="MalformedFileException">The glyph is damaged, in a font that stands alone.</exception>
+    /// <exception cref="MalformedFileException">The glyph is damaged, in a CFF font that stands alone.</exception>
     /// <exception cref="ImageLimitExceededException">
-    /// The glyph passes one of the limits the font was loaded with, in a font that stands alone.
+    /// The glyph passes one of the limits the font was loaded with, in a CFF font that stands alone.
     /// </exception>
     public float GetLeftSideBearing(ushort glyphId) => Face.Data.GetLeftSideBearing(glyphId);
 

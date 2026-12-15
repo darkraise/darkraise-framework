@@ -27,7 +27,7 @@ public sealed record FontLimits
 
     /// <summary>
     /// The most bytes one load may unpack from the file, what it keeps of names, character maps, glyph names and
-    /// PostScript dictionaries included. The steps it takes to read the widths of a font without an <c>hmtx</c> table
+    /// PostScript dictionaries and the decrypted programs of a Type1 font included. The steps it takes to read the widths of a font without an <c>hmtx</c> table
     /// count as bytes too.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is out of range.</exception>
@@ -68,6 +68,14 @@ public sealed record FontLimits
         get;
         init => field = Checked(value, nameof(MaxSubroutineDepth), MaxNesting);
     } = 10;
+
+    /// <summary>How many levels deep the procedures and arrays of a Type1 font's text may nest; at most 256.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is out of range.</exception>
+    public int MaxPostScriptNesting
+    {
+        get;
+        init => field = Checked(value, nameof(MaxPostScriptNesting), MaxNesting);
+    } = 64;
 
     /// <summary>The most points in one glyph, control points and those of its components included.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is out of range.</exception>

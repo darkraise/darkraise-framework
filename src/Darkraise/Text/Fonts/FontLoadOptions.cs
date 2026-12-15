@@ -17,7 +17,8 @@ public sealed record FontLoadOptions
 
     /// <summary>
     /// The format of data that nothing in the data itself names. <see cref="FontFormat.Cff"/> loads a CFF font that
-    /// stands alone, as PDF embeds it; null, the default, recognizes every other font by its first bytes.
+    /// stands alone, as PDF embeds it; null, the default, recognizes every other font, Type1 ones included, by its
+    /// first bytes.
     /// </summary>
     /// <exception cref="ArgumentException">The value is a format that is recognized by its first bytes.</exception>
     public FontFormat? Format

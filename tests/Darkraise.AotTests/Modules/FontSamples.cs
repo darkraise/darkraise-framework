@@ -1,9 +1,23 @@
 namespace Darkraise.AotTests.Modules;
 
-// Two small fonts of the fonts conformance corpus, byte for byte (the core suite's FontSampleTests compares them), as
-// the checks read no repository file.
+// Two small fonts of the fonts conformance corpus, byte for byte, and one the core suite's Type1Builder writes
+// (FontSampleTests compares all three), as the checks read no repository file.
 internal static class FontSamples
 {
+    // A PFB font with .notdef, acute, A and Aacute, the last built from the two before it.
+    public static byte[] Type1 { get; } =
+        Convert.FromBase64String(
+            """
+            gAGuAAAAJSFQUy1BZG9iZUZvbnQtMS4wOiBIYW5kCi9Gb250TmFtZSAvSGFuZC1Cb2xkIGRlZiAvRmFtaWx5TmFtZSAoSGFuZCBTYW5zKSBkZWYg
+            L1dlaWdodCAoQm9sZCkgZGVmIC9Gb250QkJveCB7MCAwIDUwMCA5MDB9IGRlZgovRW5jb2RpbmcgU3RhbmRhcmRFbmNvZGluZyBkZWYKY3VycmVu
+            dGZpbGUgZWV4ZWMKgAIKAAAA2AVNqBUj0jGISIACKgEAAOsTxzWM/Awtivx8laYemawK/G6jMEbJMLI9cnTvRAlm/Dln6aboTgXiGrygGKhnTsbD
+            ak6kJCGh5s2JE4X/l1w1/ZCcizJXfEu6MLjovZHjmqFkyTVflUxRFF1fL7Vc37smXPjINe2+csy+q9VznsEEQKEMIFGCZHAq2GSoAreLSHCZo5dV
+            s76kearo2MvprNd0rFlvWXJFwbpMhJXvZp2aELlq+s38RyQNkidOHzVCmzd+mZpwC5AuXfU+KfybTEa+zoXZNWhMr2tdiFHVWvZmk9G3wHqf1Jc8
+            qQcTQsdcI0fBcqZ4T8JiuJ77LErshbQg+LHCpVFMSl/XSewE0x928adnJ2CZUZG1WL6azySvVhJxCTKkun8VsHSuGt4aDiu0BOuWJU7SJTuAAQAA
+            AACAAw==
+            """
+        );
+
     // cases/small/noto-sans-small.ttf: TrueType outlines, seven glyphs.
     public static byte[] TrueType { get; } =
         Convert.FromBase64String(

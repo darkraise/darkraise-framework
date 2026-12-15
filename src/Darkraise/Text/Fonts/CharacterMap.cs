@@ -31,7 +31,10 @@ public sealed class CharacterMap
     /// <summary>The platform's encoding, such as 1 (Unicode BMP), 10 (all of Unicode) or 0 (symbol) for Windows.</summary>
     public int EncodingId { get; }
 
-    /// <summary>The OpenType subtable format, from 0 to 14. Only format 14 holds variation sequences, and nothing else.</summary>
+    /// <summary>
+    /// The OpenType subtable format, from 0 to 14. Only format 14 holds variation sequences, and nothing else. The map of a
+    /// Type1 font, which is made from its glyph names, has the format 12.
+    /// </summary>
     public int Format => _subtable.Format;
 
     /// <summary>Finds the glyph of a character code.</summary>

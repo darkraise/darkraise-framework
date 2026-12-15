@@ -27,6 +27,7 @@ public sealed class CheckRegistryTests
         "Text/Fonts/Cff",
         "Text/Fonts/Sfnt",
         "Text/Fonts/TrueType",
+        "Text/Fonts/Type1",
         "Settings",
         "Configurations",
         "Net/Http",
@@ -195,7 +196,7 @@ public sealed class CheckRegistryTests
         foreach ((string module, string name) in ResamplingColourChecks)
             Assert.True(CheckRegistry.All.Any(c => c.Module == module && c.Name == name), $"no check {module} {name}");
 
-        Assert.Equal(155, CheckRegistry.All.Count);
+        Assert.Equal(156, CheckRegistry.All.Count);
         Assert.Equal(CheckRegistry.All.Count, CheckRegistry.All.Select(c => (c.Module, c.Name)).Distinct().Count());
 
         string source = Path.Combine(RepositoryRoot(), "src", "Darkraise");

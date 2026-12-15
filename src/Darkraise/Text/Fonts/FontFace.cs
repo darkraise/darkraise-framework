@@ -40,8 +40,8 @@ public sealed class FontFace
 
     /// <summary>
     /// The map to look Unicode code points up in, the one with the largest repertoire, or null when the font has no
-    /// Unicode map. A symbol font has none: its codes are in the map of <see cref="CharacterMaps"/> for platform 3,
-    /// encoding 0.
+    /// Unicode map. A Type1 font's is made from its glyph names. A symbol font has none: its codes are in the map of
+    /// <see cref="CharacterMaps"/> for platform 3, encoding 0.
     /// </summary>
     public CharacterMap? CharacterMap => Data.CharacterMaps.Best;
 
