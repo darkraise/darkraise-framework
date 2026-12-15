@@ -1,4 +1,4 @@
-# Font parsing handoff 4 — 2026-12-15
+# Font parsing handoff 5 — 2026-12-15
 
 - Commits are local only; the owner pushes. `feat/**` may be pushed for CI with `ALLOW_PUSH=1` (planned at the end of
   session 10 only). Never push `master` or tags.
@@ -11,10 +11,10 @@
 ## Where things are
 
 - Repository `/root/repositories/darkraise-framework-imaging`, branch `feat/font-parsing` (cut from `master`
-  `a63d26c10`), head `eb3d5cd11` + this note. Nothing pushed. After the merge the worktree goes back to
+  `a63d26c10`), head `d110c7c52` + this note. Nothing pushed. After the merge the worktree goes back to
   `git switch --detach master`.
-- The plan: `docs/dforge/specs/2026-12-15-font-parsing-design.md`. Phases 1 to 3 done; its `## Log` lists the choices
-  each made. Next: phase 4, "TrueType outlines".
+- The plan: `docs/dforge/specs/2026-12-15-font-parsing-design.md`. Phases 1 to 4 done; its `## Log` lists the choices
+  each made. Next: phase 5, "CFF".
 - Module: `src/Darkraise/Text/Fonts`. `FontFile` (entry points) → `Sfnt/SfntDirectory` (table directory, collections)
   → `Sfnt/SfntFace.Load` (parses one face) → `Sfnt/SfntDescription` (the tables `ReadInfoAsync` reads too).
   `FontReader` is the bounds-checked big-endian reader, `FontBytes` the file behind both paths, `LoadContext` the
@@ -22,7 +22,12 @@
   Character maps: `CharacterMap` (public) over a `Sfnt/CmapSubtable`, one subclass per layout, read from the bytes at
   each lookup; `Sfnt/CmapTable` picks the best map. Names: `Sfnt/GlyphNames` (`post`), `GlyphList.ToUnicode` (Adobe's).
   `SfntDescription.Optional` drops a malformed optional table with a warning: parsers throw `MalformedFileException`.
-- Tests: `tests/Darkraise.Tests/Fonts`. `FontCorpus` loads cases and readings, `SfntBuilder` writes small fonts by hand.
+  Outlines: `FontInstance.GetOutline` → `SfntFace.SendOutline` → `TrueType/TrueTypeGlyphs` (the face's `glyf`) →
+  `TrueTypeOutline.Build` (components put in place) → `Send`. `TrueTypeGlyph` is one parsed `glyf` entry. Shared with the
+  formats to come: `GlyphWork` (the `MaxGlyphWork` budget and the token) and `BoundingSink` (the control-point box).
+- Tests: `tests/Darkraise.Tests/Fonts`. `FontCorpus` loads cases, readings and tolerances, `SfntBuilder` writes small
+  fonts by hand (`Glyphs(…)` sets `glyf`, `loca`, `maxp`, `hhea` and `hmtx` together), `OutlineRecorder` is a sink that
+  keeps an outline as the corpus writes it.
 - Corpus: `tests/assets/verification/conformance/fonts`; schema and conventions in
   `tests/assets/verification/conformance/README.md` §Fonts corpus.
 - ttf-parser 0.25.1 (the port origin): `git clone --depth 1 -b v0.25.1 https://github.com/harfbuzz/ttf-parser`. fontTools
@@ -36,20 +41,19 @@ DARKRAISE_CONFORMANCE_GATES=commit tools/test.sh --project core "FullyQualifiedN
 csharpier format <files>
 git add -f <paths under docs/dforge>   # docs/dforge is git-ignored
 export TMPDIR=<dir on the root disk> AOT_OUT=<dir>; systemd-run --scope -q -p MemoryMax=6G -p CPUQuota=800% -- bash -c 'timeout 900 dotnet publish tests/Darkraise.AotTests/Darkraise.AotTests.csproj -c Release -r linux-x64 -o "$AOT_OUT" -m:2 --disable-build-servers'
-"$AOT_OUT/darkraise-aot" --module Text/Fonts --minimum-expected-checks 2
+"$AOT_OUT/darkraise-aot" --module Text/Fonts --minimum-expected-checks 3
 ```
 
 ## Done and checked
 
-- Phase 3's check passed with the commit gate selected: the `Fonts`, `Aot`, `PortedFileHeader` and `CorePortability`
-  filters together, 429 passed, 0 failed, 0 skipped.
-- A linux-x64 NativeAOT publish runs both `Text/Fonts` checks: 2 passed. The pinned count stays 153.
-- `CharacterMapConformanceTests`: every sfnt and collection case (CFF ones included) gives fontTools' subtables, mappings,
-  variation sequences and best map; the TrueType ones its glyph names.
-- `CharacterMapTests`, `GlyphNameTests`: formats 8 and 10, damaged and overlapping subtables, collection floods against
-  one budget, cancellation, 3,000 damaged `cmap` tables with a fixed seed, and `GlyphList` against the references'
-  Type1 Unicode maps. Breaking the code in four places (range clipping, format 2 lead bytes, the budget charge, format
-  4's missing glyph) failed the matching tests each time.
+- Phase 4's check passed with the commit gate selected: the `Fonts`, `Aot`, `PortedFileHeader` and `CorePortability`
+  filters together, 507 passed, 0 failed, 0 skipped.
+- A linux-x64 NativeAOT publish runs the three `Text/Fonts` checks: 3 passed. The pinned count is now 154.
+- `TrueTypeConformanceTests`: every glyph of every TrueType sfnt and collection case (variable ones at their default)
+  gives fontTools' outline, control box and instructions, exactly unless a component is scaled (1/1024 then).
+- `TrueTypeOutlineTests`: what the corpus does not hold (the side-bearing move, scaled offsets, one-point and empty
+  contours, packed flags, long offsets), damaged glyphs and `loca`, each limit, cancellation, the vertical origin, and
+  3,000 damaged `glyf` tables with a fixed seed. Breaking the code in 13 places failed a matching test each time.
 
 ## Not verified
 
@@ -59,7 +63,10 @@ export TMPDIR=<dir on the root disk> AOT_OUT=<dir>; systemd-run --scope -q -p Me
 
 ## Gaps against the ask
 
-- `GetVerticalOrigin` answers from `VORG` only; phases 4 and 5 add D4's fallback to the vertical metrics.
+- A CFF or CFF2 face's `GetOutline` throws `UnsupportedFormatException` (`SfntFace.SendOutline`), which phase 5 replaces
+  for CFF and phase 8 for CFF2; `TrueTypeOutlineTests.A_PostScript_face_is_not_outlined_yet` goes with it.
+- `GetVerticalOrigin` falls back to `vmtx` for TrueType faces only; phase 5 adds D4's fallback for a CFF face without
+  `VORG`, which needs the outline's top edge.
 - `GetGlyphName` answers from `post` only; phase 5 adds the CFF charset, which comes first for a CFF face.
 - `FontInfo` has no axes yet (phase 7), and `FontLoadOptions.Format` does not exist yet (phase 5).
 - No case composes a CID FD matrix that changes coordinates: phase 5 covers it with hand-written tests.
@@ -72,9 +79,13 @@ export TMPDIR=<dir on the root disk> AOT_OUT=<dir>; systemd-run --scope -q -p Me
   failed names only; the assertion text is in the newest `.superpowers/run/test-core-*.log`.
 - A file that opens with an `// Origin:` header needs its project in `THIRD-PARTY-NOTICES.md` at once and a row in
   `PortedFileHeaderTests.Ported`.
-- The notices text for ttf-parser names the ported tables: extend it when `glyf` joins.
+- The notices text for ttf-parser names the ported tables: extend it when `cff` joins.
+- A limit on nesting is capped at 256 (`FontLimits.MaxNesting`), because nesting is read by recursion: use it for
+  `MaxSubroutineDepth` too.
+- Charge `GlyphWork` for everything a glyph makes the parser visit, empty things included: 32,767 empty contours named
+  through nested components took 15 s before they were charged.
 - Each new folder under `Text/Fonts` needs an AOT check, which raises the count in the four workflow lines and
-  `CheckRegistryTests` (153 now). Phase 4 adds `TrueType`, so 154.
+  `CheckRegistryTests` (154 now). Phase 5 adds `Cff`, so 155.
 - fontTools' readings: a code mapped to glyph 0 is unmapped, `post` 2.5 names are the generator's, and a `gvar` font
   without `vmtx` has heights the parser does not give.
 - Enumerating one map costs at most 1,114,112 lookups, but a 1 MiB font can name one subtable 65,535 times: phase 10's
@@ -85,7 +96,8 @@ export TMPDIR=<dir on the root disk> AOT_OUT=<dir>; systemd-run --scope -q -p Me
 
 ## Next
 
-1. Phase 4 (TrueType outlines): `Text/Fonts/TrueType/` (`loca`, simple and composite `glyf`, point matching,
-   `USE_MY_METRICS`, `TrueTypeGlyph`, `MaxGlyphWork`), `IGlyphOutlineSink.cs`, `FontInstance.GetOutline`, an AOT check,
-   with `TrueTypeConformanceTests`. Start by reading the plan's D5, D9 and the interfaces list under D14, and the
-   `locations[0].outlines`, `boxes` and `instructions` fields of `references/synth-composite.json.gz`.
+1. Phase 5 (CFF): `Text/Fonts/Cff/` (INDEX, DICTs, charsets, encodings, CID-keyed fonts with FD matrices, bare CFF
+   through `FontLoadOptions.Format`, the Type 2 interpreter with `MaxSubroutineDepth`), glyph names from the charset, an
+   AOT check, with `CffConformanceTests`. Start by reading the plan's D3 to D5 and D9, ttf-parser's
+   `src/tables/cff/`, and the `cff` and `locations[0]` fields of `references/synth-cff-operators.json.gz` and
+   `references/synth-cid-fd-matrix-bare.json.gz`.
