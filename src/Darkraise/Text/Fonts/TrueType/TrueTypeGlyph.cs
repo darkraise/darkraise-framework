@@ -204,8 +204,7 @@ internal sealed class TrueTypeGlyph
 
     private static TrueTypeGlyph ParseComponents(ReadOnlyMemory<byte> data, FontReader reader, FontBounds? bounds, GlyphWork work)
     {
-        int count = CountComponents(reader);
-        work.Charge(count);
+        int count = CountComponents(reader, work);
         TrueTypeComponent[] components = AllocationHook.Allocate<TrueTypeComponent>(count);
         int allFlags = 0;
         for (int i = 0; i < components.Length; i++)
@@ -223,12 +222,13 @@ internal sealed class TrueTypeGlyph
         };
     }
 
-    private static int CountComponents(FontReader reader)
+    private static int CountComponents(FontReader reader, GlyphWork work)
     {
         int count = 0;
         int flags;
         do
         {
+            work.Charge(1);
             flags = reader.ReadUInt16();
             reader.Skip(2 + ((flags & ArgumentsAreWords) != 0 ? 4 : 2) + TransformBytes(flags));
             count++;

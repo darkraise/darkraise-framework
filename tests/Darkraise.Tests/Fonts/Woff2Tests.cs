@@ -1028,6 +1028,19 @@ public sealed class Woff2Tests
         Assert.Throws<ImageLimitExceededException>(() => Load(new FontLimits { MaxFaces = 1 }));
         Assert.Throws<ImageLimitExceededException>(() => Load(new FontLimits { MaxTables = 6 }));
 
+        // The directory is capped before it is read, by as many tables as the faces may hold.
+        byte[] spare = new Woff2Builder { Tables = [.. tables, new("GSUB", [])], Collection = [1, .. member] }.Build();
+        Assert.Throws<ImageLimitExceededException>(() =>
+            FontFile.Load(
+                spare,
+                new FontLoadOptions
+                {
+                    Limits = new FontLimits { MaxFaces = 1, MaxTables = 7 },
+                },
+                Token
+            )
+        );
+
         FontFile Load(FontLimits limits) => FontFile.Load(packed, new FontLoadOptions { Limits = limits }, Token);
     }
 

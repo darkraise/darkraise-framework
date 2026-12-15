@@ -292,6 +292,18 @@ public sealed class TrueTypeOutlineTests
         Assert.InRange(largest, 1, 1_000);
     }
 
+    // Each component is charged as it is counted: a list that never ends meets the cap before the end of its bytes.
+    [Fact]
+    public void Components_are_charged_as_they_are_counted()
+    {
+        byte[] endless = [.. Words(-1, 0, 0, 0, 0), .. Enumerable.Range(0, 100).SelectMany(_ => Part(Offsets | 0x20, 0, 0, 0))];
+
+        Assert.Throws<MalformedFileException>(() => Outline(Load(Triangle, endless), 1));
+        Assert.Throws<ImageLimitExceededException>(() =>
+            Outline(Load(new FontLimits { MaxGlyphWork = 10 }, Triangle, endless), 1)
+        );
+    }
+
     // Each of 16 levels names the one below 4 times, and the last names a glyph of 32,767 empty contours: 4^16 visits in
     // under 100 KB.
     [Fact]

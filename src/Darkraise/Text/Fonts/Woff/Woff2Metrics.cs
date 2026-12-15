@@ -38,12 +38,14 @@ internal static class Woff2Metrics
         byte[] table = AllocationHook.Allocate<byte>(length);
         for (int i = 0; i < metrics; i++)
         {
+            context.CancellationToken.ThrowIfCancellationRequested();
             advances.Slice(2 * i, 2).CopyTo(table.AsSpan(4 * i));
             Write(table.AsSpan((4 * i) + 2), bearings, i, leftEdges[i]);
         }
 
         for (int i = 0; i < others; i++)
         {
+            context.CancellationToken.ThrowIfCancellationRequested();
             Write(table.AsSpan((4 * metrics) + (2 * i)), lastBearings, i, leftEdges[metrics + i]);
         }
 

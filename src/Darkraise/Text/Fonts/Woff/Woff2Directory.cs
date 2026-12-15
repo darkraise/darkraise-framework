@@ -81,6 +81,12 @@ internal sealed record Woff2Directory(
         {
             CheckTableCount(count, limits);
         }
+        else if (count > (long)limits.MaxFaces * limits.MaxTables)
+        {
+            throw new ImageLimitExceededException(
+                $"The font collection has {count} tables; the limit is {limits.MaxFaces} faces of {limits.MaxTables}."
+            );
+        }
 
         Woff2Table[] tables = ReadTables(ref reader, count);
         uint version = 0;
