@@ -22,7 +22,7 @@ public enum ThumbnailGridView
 /// A virtualised grid of thumbnails over any number of items. The host gives the item count, a label per index and a
 /// loader; the control realises only the cells near the viewport and asks for their thumbnails.
 /// </summary>
-public class ThumbnailGrid : Control, IScrollable, IFrameTickable
+public partial class ThumbnailGrid : Control, IScrollable, IFrameTickable
 {
     /// <summary>The smallest <see cref="ThumbnailSize"/>.</summary>
     public const int MinThumbnailSize = 32;
@@ -711,6 +711,9 @@ public class ThumbnailGrid : Control, IScrollable, IFrameTickable
         public byte[]? Pixels { get; set; }
         public int PixelWidth { get; set; }
         public int PixelHeight { get; set; }
+
+        /// <summary>A frame shown in place of the thumbnail while the item previews on hover (see <c>ShowPreviewFrame</c>).</summary>
+        public (byte[] Pixels, int Width, int Height)? Preview { get; set; }
         public string? Failure { get; set; }
         public CancellationTokenSource? Request { get; set; }
         public ThumbnailDelivery? Delivery { get; set; }
@@ -1107,6 +1110,7 @@ public class ThumbnailGrid : Control, IScrollable, IFrameTickable
         _hovered = index;
         SyncTooltip();
         Invalidate();
+        HoveredChanged?.Invoke(index);
     }
 
     /// <summary>
@@ -1530,22 +1534,24 @@ public class ThumbnailGrid : Control, IScrollable, IFrameTickable
         {
             PaintGlyph(ctx, own, wellX, wellY, side);
         }
-        else if (cell.Pixels is { } pixels)
+        else if ((cell.Preview?.Pixels ?? cell.Pixels) is { } pixels)
         {
-            float width = cell.PixelWidth;
-            float height = cell.PixelHeight;
-            if (cell.PixelWidth > side || cell.PixelHeight > side)
+            int pixelWidth = cell.Preview?.Width ?? cell.PixelWidth;
+            int pixelHeight = cell.Preview?.Height ?? cell.PixelHeight;
+            float width = pixelWidth;
+            float height = pixelHeight;
+            if (pixelWidth > side || pixelHeight > side)
             {
                 // The longer side takes the well's side exactly, and the other keeps at least a pixel.
-                bool wide = cell.PixelWidth >= cell.PixelHeight;
-                width = wide ? side : Math.Max(1f, (float)cell.PixelWidth * side / cell.PixelHeight);
-                height = wide ? Math.Max(1f, (float)cell.PixelHeight * side / cell.PixelWidth) : side;
+                bool wide = pixelWidth >= pixelHeight;
+                width = wide ? side : Math.Max(1f, (float)pixelWidth * side / pixelHeight);
+                height = wide ? Math.Max(1f, (float)pixelHeight * side / pixelWidth) : side;
             }
 
             ctx.DrawImageData(
                 pixels,
-                cell.PixelWidth,
-                cell.PixelHeight,
+                pixelWidth,
+                pixelHeight,
                 wellX + (side - width) / 2f,
                 wellY + (side - height) / 2f,
                 width,
