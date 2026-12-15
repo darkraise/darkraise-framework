@@ -755,8 +755,8 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 The sfnt table readers in `src/Darkraise/Text/Fonts/Sfnt/` whose first line names it (the table directory, `cmap`,
 `head`, `maxp`, `hhea`, `hmtx`, `name`, `OS/2`, `post` with Apple's standard glyph names, `VORG` and the choice of line
-metrics), and the `loca` and `glyf` readers in `src/Darkraise/Text/Fonts/TrueType/` whose first line names it, are ported
-to C# from
+metrics), the `loca` and `glyf` readers in `src/Darkraise/Text/Fonts/TrueType/` whose first line names it, and the CFF
+reader and its charstring interpreter in `src/Darkraise/Text/Fonts/Cff/` whose first line names it, are ported to C# from
 [ttf-parser](https://github.com/harfbuzz/ttf-parser) 0.25.1, which is licensed under MIT or Apache-2.0 at the
 user's choice; it is used here under MIT.
 

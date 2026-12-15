@@ -1,0 +1,408 @@
+// Origin: https://github.com/harfbuzz/ttf-parser/blob/v0.25.1/src/tables/cff/cff1.rs
+// Version: ttf-parser 0.25.1, ported to C#.
+// Licence: MIT (THIRD-PARTY-NOTICES.md).
+// Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
+// and public NuGet distribution.
+
+using System.Text;
+using Darkraise.Imaging;
+using Darkraise.IO;
+
+namespace Darkraise.Text.Fonts.Cff;
+
+// What some of the glyphs share: all of them, or in a CID-keyed font those of one font dictionary. The transform is null
+// when the glyphs are written in the font's own units.
+internal sealed record CffFontPart(CffFontDict Dict, CffPrivateDict Private, CffIndex Subroutines, FontMatrix? Transform);
+
+// A CFF font, version 1: a CFF table, or the same data alone. Glyph programs are read when asked for.
+internal sealed class CffFont
+{
+    private const int HeaderBytes = 4;
+    private const int MaxParts = 256;
+    private const int GlyphsPerTokenCheck = 1_024;
+    private const string Structure = "CFF font";
+
+    private static readonly FontMatrix DefaultMatrix = new(0.001, 0, 0, 0.001, 0, 0);
+
+    private readonly CffIndex _names;
+    private readonly CffIndex _strings;
+    private readonly CffFontPart[] _parts;
+    private readonly byte[] _partOfGlyph;
+    private readonly FontLimits _limits;
+
+    private CffFont(
+        CffIndex names,
+        CffIndex strings,
+        CffFontDict top,
+        CffIndex globalSubroutines,
+        CffIndex charStrings,
+        CffCharset charset,
+        CffEncoding? encoding,
+        FontMatrix matrix,
+        CffFontPart[] parts,
+        byte[] partOfGlyph,
+        FontLimits limits
+    )
+    {
+        _names = names;
+        _strings = strings;
+        Top = top;
+        GlobalSubroutines = globalSubroutines;
+        CharStrings = charStrings;
+        Charset = charset;
+        Encoding = encoding;
+        Matrix = matrix;
+        _parts = parts;
+        _partOfGlyph = partOfGlyph;
+        _limits = limits;
+    }
+
+    public CffFontDict Top { get; }
+
+    public CffIndex GlobalSubroutines { get; }
+
+    public CffIndex CharStrings { get; }
+
+    public CffCharset Charset { get; }
+
+    // Null for a CID-keyed font, which has none, and for one in an sfnt font.
+    public CffEncoding? Encoding { get; }
+
+    // From the units the outlines are sent in to text space.
+    public FontMatrix Matrix { get; }
+
+    public ReadOnlySpan<CffFontPart> Parts => _parts;
+
+    public int GlyphCount => CharStrings.Count;
+
+    public static CffFont Parse(ReadOnlyMemory<byte> table, bool standsAlone, LoadContext context)
+    {
+        var header = new FontReader(table.Span, Structure);
+        int major = header.ReadByte();
+        if (major != 1)
+        {
+            throw new UnsupportedFormatException($"The data is not a CFF font of version 1: it starts with {major}.");
+        }
+
+        header.Skip(1);
+        int headerBytes = header.ReadByte();
+        if (headerBytes < HeaderBytes)
+        {
+            throw new MalformedFileException($"The CFF header has {headerBytes} bytes; it needs {HeaderBytes}.");
+        }
+
+        CheckOffset(table, headerBytes, "Name INDEX");
+        var names = CffIndex.Parse(table, headerBytes, "Name INDEX");
+        var dicts = CffIndex.Parse(table, names.End, "Top DICT INDEX");
+        var strings = CffIndex.Parse(table, dicts.End, "String INDEX");
+        var globalSubroutines = CffIndex.Parse(table, strings.End, "list of global subroutines");
+        CffFontDict top = ParseDict(dicts[0], "Top DICT", context);
+        if (top.CharstringType != 2)
+        {
+            throw new UnsupportedFormatException($"The CFF font has charstrings of type {top.CharstringType}; type 2 is read.");
+        }
+
+        if (top.CharStrings == 0)
+        {
+            throw new MalformedFileException("The CFF font has no glyphs.");
+        }
+
+        CheckOffset(table, top.CharStrings, "CharStrings INDEX");
+        var charStrings = CffIndex.Parse(table, top.CharStrings, "CharStrings INDEX");
+        if (charStrings.Count == 0)
+        {
+            throw new MalformedFileException("The CFF font has no glyphs.");
+        }
+
+        CheckOffset(table, top.Charset, "CFF charset");
+        var charset = CffCharset.Parse(table.Span[top.Charset..], top, charStrings.Count, context);
+        CffEncoding? encoding = null;
+        if (standsAlone && !top.IsCidKeyed)
+        {
+            CheckOffset(table, top.Encoding, "CFF encoding");
+            encoding = CffEncoding.Parse(table.Span[top.Encoding..], top, charset, charStrings.Count);
+        }
+
+        FontMatrix matrix = top.Matrix ?? DefaultMatrix;
+        CffFontPart[] parts = top.IsCidKeyed ? ParseParts(table, top, ref matrix, context) : [ParsePart(table, top, context)];
+        byte[] partOfGlyph = top.IsCidKeyed ? ParseSelection(table, top, charStrings.Count, parts.Length, context) : [];
+        return new CffFont(
+            names,
+            strings,
+            top,
+            globalSubroutines,
+            charStrings,
+            charset,
+            encoding,
+            matrix,
+            parts,
+            partOfGlyph,
+            context.Limits
+        );
+    }
+
+    public CffFontPart PartOf(int glyphId) => _parts[GetPartIndex(glyphId)];
+
+    public int GetPartIndex(int glyphId) => _partOfGlyph.Length == 0 ? 0 : _partOfGlyph[glyphId];
+
+    // Null when the font does not hold the string.
+    public string? GetString(int? id)
+    {
+        if (id is not { } value || value < 0)
+        {
+            return null;
+        }
+
+        ReadOnlySpan<string> shared = CffStandardStrings.All;
+        if (value < shared.Length)
+        {
+            return shared[value];
+        }
+
+        return _strings.TryGet(value - shared.Length, out ReadOnlyMemory<byte> text)
+            ? System.Text.Encoding.Latin1.GetString(text.Span)
+            : null;
+    }
+
+    // Null for a glyph the font does not name; a CID-keyed font names none.
+    public string? GetGlyphName(int glyphId) => Top.IsCidKeyed ? null : GetString(Charset.GetId(glyphId));
+
+    public int FindStandardGlyph(double code)
+    {
+        int id = !Top.IsCidKeyed && code is >= 0 and <= 255 ? CffEncoding.GetStandardId((int)code) : 0;
+        int glyph = id == 0 ? -1 : Charset.FindGlyph(id);
+        return glyph >= 0 && glyph < GlyphCount
+            ? glyph
+            : throw new MalformedFileException($"It is built from the character {code}, which the font does not hold.");
+    }
+
+    public PostScriptDescription Describe() =>
+        new()
+        {
+            Matrix = Matrix,
+            Bounds = Top.Bounds,
+            PostScriptName = _names.TryGet(0, out ReadOnlyMemory<byte> name)
+                ? System.Text.Encoding.Latin1.GetString(name.Span)
+                : null,
+            FamilyName = GetString(Top.FamilyName),
+            FullName = GetString(Top.FullName),
+            Version = GetString(Top.Version),
+            Weight = GetString(Top.Weight),
+            ItalicAngle = Top.ItalicAngle,
+            IsFixedPitch = Top.IsFixedPitch,
+            UnderlinePosition = Top.UnderlinePosition,
+            UnderlineThickness = Top.UnderlineThickness,
+        };
+
+    // The width of every glyph, for a font without hmtx. One whose program is damaged has the default width.
+    public float[] ReadWidths(LoadContext context)
+    {
+        context.Charge((long)sizeof(float) * GlyphCount, Structure);
+        float[] widths = AllocationHook.Allocate<float>(GlyphCount);
+        for (int glyph = 0; glyph < widths.Length; glyph++)
+        {
+            if (glyph % GlyphsPerTokenCheck == 0)
+            {
+                context.CancellationToken.ThrowIfCancellationRequested();
+            }
+
+            CffFontPart part = PartOf(glyph);
+            var work = new GlyphWork(context.Limits, context.CancellationToken);
+            double width;
+            try
+            {
+                width = Type2Program.ReadWidth(this, glyph, work);
+            }
+            catch (Exception e) when (e is MalformedFileException or ImageLimitExceededException)
+            {
+                width = part.Private.DefaultWidth;
+            }
+
+            // A small font can hold many glyphs that each call subroutines up to the limit of one glyph.
+            context.Charge(work.Done, Structure);
+            float advance = (float)(width * (part.Transform?.A ?? 1));
+            widths[glyph] = float.IsFinite(advance) ? advance : 0;
+        }
+
+        return widths;
+    }
+
+    public FontBounds? Send(int glyphId, IGlyphOutlineSink sink, CancellationToken cancellationToken)
+    {
+        var bounded = new BoundingSink(sink);
+        Build(glyphId, cancellationToken).Send(bounded);
+        return bounded.Bounds;
+    }
+
+    // The box of the control points; null for a glyph without an outline.
+    public FontBounds? GetBounds(int glyphId)
+    {
+        var bounded = new BoundingSink();
+        Build(glyphId, CancellationToken.None).Send(bounded);
+        return bounded.Bounds;
+    }
+
+    private OutlineBuffer Build(int glyphId, CancellationToken cancellationToken)
+    {
+        var work = new GlyphWork(_limits, cancellationToken);
+        var outline = new OutlineBuffer(work, PartOf(glyphId).Transform);
+        try
+        {
+            Type2Program.Draw(this, glyphId, work, outline);
+        }
+        catch (MalformedFileException e)
+        {
+            throw GlyphWork.Damaged(glyphId, e);
+        }
+
+        return outline;
+    }
+
+    private static CffFontDict ParseDict(ReadOnlyMemory<byte> data, string structure, LoadContext context)
+    {
+        context.CancellationToken.ThrowIfCancellationRequested();
+        context.Charge(data.Length, structure);
+        return CffFontDict.Parse(data.Span, structure);
+    }
+
+    private static CffFontPart ParsePart(ReadOnlyMemory<byte> table, CffFontDict dict, LoadContext context)
+    {
+        CffPrivateDict shared = CffPrivateDict.Empty;
+        var subroutines = CffIndex.Empty("list of local subroutines");
+        if (dict.Private is { } place)
+        {
+            CheckOffset(table, (long)place.Offset + place.Length, "Private DICT");
+            // Every font dictionary may name the same long one.
+            context.Charge(place.Length, "Private DICT");
+            shared = CffPrivateDict.Parse(table.Span.Slice(place.Offset, place.Length));
+            if (shared.Subroutines is { } offset)
+            {
+                CheckOffset(table, (long)place.Offset + offset, "list of local subroutines");
+                subroutines = CffIndex.Parse(table, place.Offset + offset, "list of local subroutines");
+            }
+        }
+
+        return new CffFontPart(dict, shared, subroutines, null);
+    }
+
+    // The font dictionaries of a CID-keyed font. Each may have a matrix of its own, applied before the top one.
+    private static CffFontPart[] ParseParts(
+        ReadOnlyMemory<byte> table,
+        CffFontDict top,
+        ref FontMatrix matrix,
+        LoadContext context
+    )
+    {
+        CheckOffset(table, top.FontDicts, "FDArray INDEX");
+        var dicts = CffIndex.Parse(table, top.FontDicts, "FDArray INDEX");
+        if (top.FontDicts == 0 || dicts.Count is 0 or > MaxParts)
+        {
+            throw new MalformedFileException(
+                $"The CID-keyed font has {dicts.Count} font dictionaries; 1 to {MaxParts} are valid."
+            );
+        }
+
+        var parts = new CffFontPart[dicts.Count];
+        var matrices = new FontMatrix[parts.Length];
+        for (int i = 0; i < parts.Length; i++)
+        {
+            CffFontDict dict = ParseDict(dicts[i], "Font DICT", context);
+            parts[i] = ParsePart(table, dict, context);
+            matrices[i] = (dict.Matrix, top.Matrix) switch
+            {
+                ({ } own, { } outer) => own.Then(outer),
+                ({ } own, null) => own,
+                _ => matrix,
+            };
+        }
+
+        // Outlines are sent in the top matrix's units. One that only passes the dictionaries' matrices on has none, and
+        // the first dictionary's then stand for the font.
+        if (top.Matrix is not { } units || Math.Round(1 / Math.Abs(units.A)) <= 1)
+        {
+            matrix = matrices[0];
+        }
+
+        for (int i = 0; i < parts.Length; i++)
+        {
+            if (matrices[i] != matrix)
+            {
+                FontMatrix back =
+                    matrix.Invert() ?? throw new MalformedFileException("The CID-keyed font's matrix flattens every glyph.");
+                parts[i] = parts[i] with { Transform = matrices[i].Then(back) };
+            }
+        }
+
+        return parts;
+    }
+
+    // FDSelect: the font dictionary of each glyph.
+    private static byte[] ParseSelection(
+        ReadOnlyMemory<byte> table,
+        CffFontDict top,
+        int glyphCount,
+        int partCount,
+        LoadContext context
+    )
+    {
+        const string structure = "FDSelect";
+        CheckOffset(table, top.FontSelect, structure);
+        if (top.FontSelect == 0)
+        {
+            throw new MalformedFileException("The CID-keyed font does not say which font dictionary each glyph uses.");
+        }
+
+        var reader = new FontReader(table.Span[top.FontSelect..], structure);
+        int format = reader.ReadByte();
+        if (format is not (0 or 3))
+        {
+            throw new MalformedFileException($"The FDSelect has the format {format}.");
+        }
+
+        context.Charge(glyphCount, structure);
+        byte[] selection = AllocationHook.Allocate<byte>(glyphCount);
+        if (format == 0)
+        {
+            int start = top.FontSelect + reader.Position;
+            reader.Skip(glyphCount);
+            table.Span.Slice(start, glyphCount).CopyTo(selection);
+        }
+        else
+        {
+            int ranges = reader.ReadUInt16();
+            int first = reader.ReadUInt16();
+            int covered = 0;
+            for (int i = 0; i < ranges && first == covered; i++)
+            {
+                byte part = reader.ReadByte();
+                int next = reader.ReadUInt16();
+                if (next <= first)
+                {
+                    break;
+                }
+
+                selection.AsSpan(Math.Min(first, glyphCount)..Math.Min(next, glyphCount)).Fill(part);
+                covered = first = next;
+            }
+
+            if (covered < glyphCount)
+            {
+                throw new MalformedFileException($"The FDSelect covers {covered} of the font's {glyphCount} glyphs in order.");
+            }
+        }
+
+        return selection.AsSpan().ContainsAnyExceptInRange((byte)0, (byte)(partCount - 1))
+            ? throw new MalformedFileException($"The FDSelect names a font dictionary past the last of {partCount}.")
+            : selection;
+    }
+
+    private static void CheckOffset(ReadOnlyMemory<byte> table, long offset, string structure)
+    {
+        if (offset > table.Length)
+        {
+            throw new MalformedFileException(
+                $"The {structure} lies at {offset}, past the end of the {table.Length}-byte CFF data."
+            );
+        }
+    }
+}

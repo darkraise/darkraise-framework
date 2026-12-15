@@ -384,11 +384,11 @@ public sealed class TrueTypeOutlineTests
         Assert.Null(Load(tall).DefaultInstance.GetVerticalOrigin(0));
     }
 
-    // PostScript outlines come with the next phase.
+    // CFF2 outlines come in a later phase.
     [Fact]
-    public void A_PostScript_face_is_not_outlined_yet()
+    public void A_CFF2_face_is_not_outlined_yet()
     {
-        FontFace face = FontFile.Load(new SfntBuilder().Set("CFF ", []).Build(), cancellationToken: Token).Faces[0];
+        FontFace face = FontFile.Load(new SfntBuilder().Set("CFF2", []).Build(), cancellationToken: Token).Faces[0];
 
         Assert.Throws<UnsupportedFormatException>(() => Outline(face, 0));
     }

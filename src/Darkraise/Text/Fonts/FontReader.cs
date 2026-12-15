@@ -20,6 +20,8 @@ internal ref struct FontReader(ReadOnlySpan<byte> data, string structure)
 
     public uint ReadUInt32() => BinaryPrimitives.ReadUInt32BigEndian(Take(4));
 
+    public int ReadInt32() => BinaryPrimitives.ReadInt32BigEndian(Take(4));
+
     public void Skip(int count) => Take(count);
 
     private ReadOnlySpan<byte> Take(int count)

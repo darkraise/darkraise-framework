@@ -12,6 +12,7 @@ internal static class FontChecks
         checks.Add(new("Text/Fonts", "a TrueType font loads and describes itself", Describe));
         checks.Add(new("Text/Fonts/Sfnt", "a CFF font gives its metrics, vertical ones included, and its characters", Measure));
         checks.Add(new("Text/Fonts/TrueType", "a composite glyph gives its outline", Draw));
+        checks.Add(new("Text/Fonts/Cff", "a CID-keyed font gives an outline, in its table and alone", DrawCff));
     }
 
     private static void Describe(CheckContext context)
@@ -39,6 +40,34 @@ internal static class FontChecks
         context.Require(text.StartsWith("M292 546Q361 546 410.5 516", StringComparison.Ordinal), $"the outline is {text}");
         (int Contours, int Curves) counts = (text.Count(c => c == 'Z'), text.Count(c => c == 'Q'));
         context.Require(counts == (3, 25), $"the outline has {counts.Contours} contours and {counts.Curves} curves");
+    }
+
+    private static void DrawCff(CheckContext context)
+    {
+        FontFace face = FontFile.Load(FontSamples.VerticalCff).Faces[0];
+        bool held = face.TryGetTable("CFF ", out ReadOnlyMemory<byte> table);
+        context.Require(held, "the font has no CFF table");
+        FontFace alone = FontFile.Load(table, new FontLoadOptions { Format = FontFormat.Cff }).Faces[0];
+
+        foreach (FontInstance instance in (FontInstance[])[face.DefaultInstance, alone.DefaultInstance])
+        {
+            var path = new SvgPath();
+            FontBounds? box = instance.GetOutline(1, path);
+
+            context.Require(box == new FontBounds(4, 0, 604, 733), $"the box is {box}");
+            string text = path.ToString();
+            context.Require(
+                text.EndsWith(
+                    "M191 297L227 410C253 493 277 572 300 658L304 658C328 573 351 493 378 410L413 297Z",
+                    StringComparison.Ordinal
+                ),
+                $"the outline is {text}"
+            );
+            context.Require(instance.GetAdvanceWidth(1) == 608, $"glyph 1 is {instance.GetAdvanceWidth(1)} wide");
+        }
+
+        context.Require(alone.Names.Family == "Darkraise Test JP", $"the family is {alone.Names.Family}");
+        context.Require(alone.UnitsPerEm == 1000, $"the font has {alone.UnitsPerEm} units per em");
     }
 
     private static void Measure(CheckContext context)

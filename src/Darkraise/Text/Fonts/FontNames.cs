@@ -4,7 +4,8 @@ namespace Darkraise.Text.Fonts;
 
 /// <summary>
 /// The names a face carries. Each property is the Windows English string, else the Macintosh English one, else the last
-/// in any language, and null when the font has none that can be decoded.
+/// in any language, and null when the font has none that can be decoded. A font without a <c>name</c> table because it
+/// stands alone has the few names of its PostScript dictionary instead, which are in no language.
 /// </summary>
 public sealed class FontNames
 {
@@ -25,6 +26,14 @@ public sealed class FontNames
         PostScriptName = names[4];
         TypographicFamily = names[5];
         TypographicSubfamily = names[6];
+    }
+
+    internal FontNames(string? family, string? fullName, string? postScriptName, string? version)
+    {
+        Family = family;
+        FullName = fullName;
+        PostScriptName = postScriptName;
+        Version = version;
     }
 
     internal static FontNames None { get; } = new();
@@ -59,6 +68,20 @@ public sealed class FontNames
     /// answers. Null picks the language as the properties do.
     /// </param>
     /// <returns>The name, or null when the font has none that can be decoded.</returns>
-    public string? GetName(int nameId, int? languageId = null) =>
-        languageId is { } language ? _table?.Find(nameId, language) : _table?.Find(nameId);
+    public string? GetName(int nameId, int? languageId = null)
+    {
+        if (_table is not null)
+        {
+            return languageId is { } language ? _table.Find(nameId, language) : _table.Find(nameId);
+        }
+
+        return (languageId, nameId) switch
+        {
+            (null, 1) => Family,
+            (null, 4) => FullName,
+            (null, 5) => Version,
+            (null, 6) => PostScriptName,
+            _ => null,
+        };
+    }
 }

@@ -5,8 +5,8 @@ using Xunit;
 namespace Darkraise.Tests.Fonts;
 
 /// <summary>
-/// Every sfnt and collection case gives fontTools' reading of every cmap subtable and its choice of the best one, and the
-/// TrueType ones fontTools' glyph names.
+/// Every sfnt and collection case gives fontTools' reading of every cmap subtable and its choice of the best one, and
+/// fontTools' glyph names.
 /// </summary>
 [Trait("Category", "Conformance")]
 public sealed class CharacterMapConformanceTests
@@ -63,9 +63,6 @@ public sealed class CharacterMapConformanceTests
     {
         foreach ((FontFace face, JsonElement reading) in Faces(id))
         {
-            if (face.Format != FontFormat.TrueType)
-                continue;
-
             JsonElement names = reading.GetProperty("glyphNames");
             string?[] expected =
                 names.ValueKind == JsonValueKind.Null

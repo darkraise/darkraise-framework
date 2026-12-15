@@ -63,7 +63,7 @@ internal sealed class TrueTypeGlyphs
         }
         catch (MalformedFileException e)
         {
-            throw Damaged(glyphId, e);
+            throw GlyphWork.Damaged(glyphId, e);
         }
     }
 
@@ -76,7 +76,7 @@ internal sealed class TrueTypeGlyphs
         }
         catch (MalformedFileException e)
         {
-            throw Damaged(glyphId, e);
+            throw GlyphWork.Damaged(glyphId, e);
         }
     }
 
@@ -93,7 +93,4 @@ internal sealed class TrueTypeGlyphs
     }
 
     private ReadOnlyMemory<byte> Data(int glyphId) => _data[_locations.GetRange(glyphId)];
-
-    private static MalformedFileException Damaged(int glyphId, MalformedFileException cause) =>
-        new($"Glyph {glyphId} is damaged: {cause.Message}", cause);
 }

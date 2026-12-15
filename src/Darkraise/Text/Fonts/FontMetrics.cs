@@ -20,10 +20,10 @@ public sealed record FontMetrics
     /// <summary>The height of the lowercase x, or null when the font does not say.</summary>
     public float? XHeight { get; internal init; }
 
-    /// <summary>The <c>post</c> table's underline position, or null without one.</summary>
+    /// <summary>The top of the underline, or null when the font does not say.</summary>
     public float? UnderlinePosition { get; internal init; }
 
-    /// <summary>The underline's thickness, or null without a <c>post</c> table.</summary>
+    /// <summary>The underline's thickness, or null when the font does not say.</summary>
     public float? UnderlineThickness { get; internal init; }
 
     /// <summary>The top of the strikeout line, or null without an <c>OS/2</c> table.</summary>

@@ -32,36 +32,14 @@ public sealed class TrueTypeConformanceTests
                 continue;
 
             using JsonDocument document = FontCorpus.ReadReference(row.Faces[i].Reference);
-            JsonElement reading = document.RootElement;
-            JsonElement location = reading.GetProperty("locations")[0];
-            Assert.Equal("default", location.GetProperty("label").GetString());
-            JsonElement[] outlines = [.. location.GetProperty("outlines").EnumerateArray()];
-            JsonElement[] boxes = [.. location.GetProperty("boxes").EnumerateArray()];
-            Assert.Equal(outlines.Length, font.Faces[i].GlyphCount);
-            for (int glyph = 0; glyph < outlines.Length; glyph++)
-            {
-                var sink = new OutlineRecorder();
-                FontBounds? box = font.Faces[i].DefaultInstance.GetOutline((ushort)glyph, sink, Token);
-
-                float tolerance = IsTransformed(glyphs, glyph) ? scaled : 0;
-                string context = $"{id}, face {i}, glyph {glyph}";
-                CheckOutline(outlines[glyph], sink, tolerance, context);
-                if (boxes[glyph].ValueKind == JsonValueKind.Null)
-                {
-                    Assert.True(box is null, $"{context}: the box is {box}");
-                    continue;
-                }
-
-                FontBounds actual = box!.Value;
-                CheckValues(
-                    [.. boxes[glyph].EnumerateArray().Select(value => value.GetSingle())],
-                    [actual.XMin, actual.YMin, actual.XMax, actual.YMax],
-                    tolerance,
-                    $"{context}, box"
-                );
-            }
-
-            CheckInstructions(glyphs, outlines.Length, reading.GetProperty("instructions"));
+            OutlineReading.CheckDefault(
+                document.RootElement,
+                font.Faces[i],
+                glyph => IsTransformed(glyphs, glyph) ? scaled : 0,
+                $"{id}, face {i}",
+                Token
+            );
+            CheckInstructions(glyphs, font.Faces[i].GlyphCount, document.RootElement.GetProperty("instructions"));
         }
     }
 
@@ -93,37 +71,6 @@ public sealed class TrueTypeConformanceTests
         glyphs
             .Read(glyph, new GlyphWork(FontLimits.Default, Token))
             .Components.Any(part => (part.XX, part.XY, part.YX, part.YY) != (1, 0, 0, 1) || IsTransformed(glyphs, part.GlyphId));
-
-    private static void CheckOutline(JsonElement expected, OutlineRecorder actual, float tolerance, string context)
-    {
-        var steps = new List<(char Operator, List<float> Values)>();
-        foreach (JsonElement item in expected.EnumerateArray())
-        {
-            if (item.ValueKind == JsonValueKind.String)
-                steps.Add((item.GetString()![0], []));
-            else
-                steps[^1].Values.Add(item.GetSingle());
-        }
-
-        Assert.True(
-            steps.Select(step => step.Operator).SequenceEqual(actual.Steps.Select(step => step.Operator)),
-            $"{context}: {actual}"
-        );
-        for (int i = 0; i < steps.Count; i++)
-            CheckValues([.. steps[i].Values], actual.Steps[i].Values, tolerance, $"{context}, step {i}");
-    }
-
-    private static void CheckValues(float[] expected, float[] actual, float tolerance, string context)
-    {
-        Assert.Equal(expected.Length, actual.Length);
-        for (int i = 0; i < expected.Length; i++)
-        {
-            Assert.True(
-                Math.Abs(expected[i] - actual[i]) <= tolerance,
-                $"{context}: expected {string.Join(' ', expected)}, got {string.Join(' ', actual)}"
-            );
-        }
-    }
 
     private static void CheckInstructions(TrueTypeGlyphs glyphs, int count, JsonElement expected)
     {

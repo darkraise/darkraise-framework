@@ -24,8 +24,12 @@ if (face.CharacterMap is { } map && map.TryGetGlyph('A', out ushort glyph))
 - `cmap`, `head`, `maxp`, `hhea`, `hmtx`, `loca`, `glyf`, `OS/2`, `post`, `name`, `vhea`, `vmtx` and `VORG`. Every other
   table is handed out as bytes by `FontFace.TryGetTable`.
 
-Not yet: the outlines of CFF fonts (`GetOutline` throws `UnsupportedFormatException` for them) and their glyph names,
-variations, Type1 and WOFF.
+- CFF fonts that stand alone, as PDF embeds them in a `FontFile3` stream, when asked for:
+  `new FontLoadOptions { Format = FontFormat.Cff }`. Nothing in their first bytes tells them apart safely. Their names,
+  style and metrics come from the CFF dictionaries, and what those do not say, such as the cap height, is null.
+
+Not yet: the outlines of CFF2 fonts (`GetOutline` throws `UnsupportedFormatException` for them), variations, Type1 and
+WOFF.
 
 ## Characters and glyph names
 
@@ -35,17 +39,19 @@ variations, Type1 and WOFF.
 - `CharacterMap.TryGetGlyph` finds one code's glyph and `EnumerateMappings` lists all of them, each code once in
   ascending order. A code that maps to glyph 0, or to a glyph the font does not have, is not mapped.
 - The format 14 map answers variation sequences: `TryGetGlyph(codePoint, variationSelector, out glyph)`.
-- `FontFace.GetGlyphName` reads the names of `post` versions 1, 2 and 2.5. Most fonts with CFF outlines, and many others,
-  carry none there, and the answer is null.
+- `FontFace.GetGlyphName` reads the names a CFF font gives its glyphs and those of `post` versions 1, 2 and 2.5. Many
+  fonts carry none, and a CID-keyed CFF font, the kind most Chinese, Japanese and Korean fonts are, only numbers its
+  glyphs; the answer is then null.
 
 ## Outlines
 
 - `FontInstance.GetOutline` sends a glyph to an `IGlyphOutlineSink` as lines and curves, in font units with y pointing up,
-  and returns the box around the points it sent. TrueType outlines stay quadratic. A glyph with nothing to draw, such as
-  a space, sends nothing and gives null.
-- The outline is not hinted, and the glyph's origin is at x = 0: a glyph whose declared side bearing differs from its left
-  edge is moved to match it. The hinting programs are in the `fpgm`, `prep` and `glyf` tables.
-- `GetVerticalOrigin` answers from `VORG`, and for a TrueType font without one from `vmtx` and the glyph's top edge.
+  and returns the box around the points it sent. TrueType outlines stay quadratic and PostScript ones cubic. A glyph with
+  nothing to draw, such as a space, sends nothing and gives null.
+- The outline is not hinted, and the glyph's origin is at x = 0: in a TrueType font, a glyph whose declared side bearing
+  differs from its left edge is moved to match it. The TrueType hinting programs are in the `fpgm`, `prep` and `glyf`
+  tables; PostScript hints are read past.
+- `GetVerticalOrigin` answers from `VORG`, and for a font without one from `vmtx` and the glyph's top edge.
 
 ## Loading
 
@@ -57,14 +63,15 @@ variations, Type1 and WOFF.
 
 ## Damaged and hostile fonts
 
-- A font whose structure is damaged (its directory, `head`, `maxp`, `hhea`, `hmtx` or a TrueType font's `loca`) fails
-  with `MalformedFileException`. A damaged table the font can do without (`cmap`, `name`, `OS/2`, `post`, `vmtx`, `VORG`)
-  is left out, and `FontFace.Warnings` names it. Of a `cmap` with a damaged subtable the others stay, and of a `post`
+- A font whose structure is damaged (its directory, `head`, `maxp`, `hhea`, `hmtx`, a TrueType font's `loca`, the
+  dictionaries and lists of a CFF font) fails with `MalformedFileException`. A damaged table the font can do without
+  (`cmap`, `name`, `OS/2`, `post`, `vmtx`, `VORG`) is left out, and `FontFace.Warnings` names it. Of a `cmap` with a damaged subtable the others stay, and of a `post`
   with damaged glyph names the rest stays.
 - `FontLoadOptions.Limits` caps the file size, the unpacked bytes, the tables per face and the faces per collection; a
   font past a cap fails with `ImageLimitExceededException` before memory is allocated for it. It also caps how deep the
-  components of a glyph nest, the points of a glyph and the steps one outline may take.
-- After a load, only two members throw because of what the font holds, since glyphs are read when asked for. `GetOutline`,
-  and `GetVerticalOrigin` in a font without `VORG`, throw `MalformedFileException` for a damaged glyph, and `GetOutline`
-  throws `ImageLimitExceededException` for one past a cap. Such a TrueType glyph sends nothing, and the font's other
-  glyphs still work.
+  components and subroutines of a glyph nest, the points of a glyph and the steps one outline may take.
+- After a load, only three members throw because of what the font holds, since glyphs are read when asked for:
+  `GetOutline`, `GetVerticalOrigin` in a font without `VORG`, and `GetLeftSideBearing` in a CFF font that stands alone.
+  They throw `MalformedFileException` for a damaged glyph and `ImageLimitExceededException` for one past a cap. Such a
+  glyph sends nothing, and the font's other glyphs still work.
+- The advances of a CFF font that stands alone are read with the font; a damaged glyph has its dictionary's default one.

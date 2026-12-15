@@ -26,7 +26,9 @@ public sealed record FontLimits
     } = 268_435_456;
 
     /// <summary>
-    /// The most bytes one load may unpack from the file, what it keeps of names, character maps and glyph names included.
+    /// The most bytes one load may unpack from the file, what it keeps of names, character maps, glyph names and
+    /// PostScript dictionaries included. The steps it takes to read the widths of a font without an <c>hmtx</c> table
+    /// count as bytes too.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is out of range.</exception>
     public int MaxDecompressedBytes
@@ -59,7 +61,15 @@ public sealed record FontLimits
         init => field = Checked(value, nameof(MaxCompositeDepth), MaxNesting);
     } = 16;
 
-    /// <summary>The most points in one glyph, those of its components included.</summary>
+    /// <summary>How many levels deep the subroutines of a PostScript glyph may call each other; at most 256.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is out of range.</exception>
+    public int MaxSubroutineDepth
+    {
+        get;
+        init => field = Checked(value, nameof(MaxSubroutineDepth), MaxNesting);
+    } = 10;
+
+    /// <summary>The most points in one glyph, control points and those of its components included.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is out of range.</exception>
     public int MaxPointsPerGlyph
     {
@@ -68,8 +78,8 @@ public sealed record FontLimits
     } = 65_535;
 
     /// <summary>
-    /// The most steps outlining one glyph may take; every component, contour and point costs one each time it is
-    /// processed.
+    /// The most steps outlining one glyph may take; every component, contour and point of a TrueType glyph costs one each
+    /// time it is processed, and so does every number and operator of a PostScript glyph's program.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is out of range.</exception>
     public int MaxGlyphWork

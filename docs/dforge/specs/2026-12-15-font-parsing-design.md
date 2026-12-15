@@ -250,7 +250,7 @@ Delivers: asked 1 · Changes: `Text/Fonts/TrueType/`, `IGlyphOutlineSink.cs`, AO
 - `loca`, simple and composite glyphs, point matching, `USE_MY_METRICS`, `TrueTypeGlyph`, `MaxGlyphWork`.
 - Check: `TrueTypeConformanceTests` (outlines, control boxes, instructions) pass for every static TrueType case.
 
-### Phase 5: CFF
+### Phase 5: CFF (done)
 Delivers: asked 2 · Changes: `Text/Fonts/Cff/`, AOT check
 - INDEX, DICTs, charsets (glyph names of CFF-flavoured sfnt cases), encodings, CID-keyed fonts with FD matrices, bare
   CFF, the Type 2 interpreter.
@@ -421,3 +421,30 @@ session 10 · Session 11: Verify — each ends with a handoff note (dforge:hando
   - `GetVerticalOrigin` now falls back to `vmtx` and the top edge a TrueType glyph declares, and throws for a glyph
     whose header is damaged, as D4 allows a per-glyph member.
   - `TrueTypeConformanceTests` also checks the variable faces at their default location.
+- 2026-12-15, phase 5 (choices the plan left open):
+  - A CID-keyed font's units are its top matrix's (D4), unless the top dictionary has none or one that gives one unit per
+    em or fewer (Adobe's arrangement, the corpus case): the first font dictionary's composed matrix then stands for the
+    font. A matrix neither dictionary gives is the default 1/1000, and it is never composed with one that is given. Each
+    glyph's advance is scaled with its outline.
+  - In an sfnt font `head` gives the units, and the top matrix of a font without font dictionaries is not used, as in
+    fontTools and ttf-parser.
+  - A CID-keyed face names no glyphs (`GetGlyphName` is null); fontTools makes up `cidNNNNN` names for the bare case.
+    Its CIDs are in `CffFont.Charset`. One that names no charset, which Adobe's notes leave undefined, has
+    each glyph's id as its CID instead of failing.
+  - The built-in encoding is read only for a font that stands alone, so a damaged one fails no sfnt font.
+  - Lists (INDEX data) are checked at load for their header and end only. A damaged entry fails its own glyph, or gives
+    no name. The charset, the encoding, the dictionaries and the choice of font dictionary per glyph are strict.
+  - Outlines are kept until the program has run (`OutlineBuffer`), so a damaged glyph sends nothing, as for TrueType.
+  - Widths of a font that stands alone are read at load by running each program up to its width; those steps are charged
+    to `MaxDecompressedBytes`, and a damaged glyph has its dictionary's default width. Such a font holds no side bearings,
+    so `GetLeftSideBearing` outlines the glyph and may throw, as `GetVerticalOrigin` may.
+  - The dictionary's underline position is the middle of the line; `FontMetrics` gives the top, as `post` does.
+  - Stricter than ttf-parser: a `CFF ` table with fewer programs than `maxp` has glyphs, a font dictionary selection that
+    leaves glyphs out, and an accented glyph built from another one are malformed. More lenient: bytes after `endchar`
+    are ignored, and a charset's last range may run on past the glyphs, as FreeType allows.
+  - Not ported from ttf-parser because Adobe's notes say otherwise: the Expert Encoding read as the Standard one, names
+    not found in the predefined charsets, stems of the base letter counted for its accent, and the arithmetic operators
+    refused. FreeType's Expert Encoding has code 0xAF wrong (312 for 313, Macronsmall), so a test checks that the
+    encoding reaches every glyph of the Expert charset.
+  - `random` gives 0.5 each time, so a glyph always has the same outline.
+  - `FontLoadOptions.Format` accepts only null and `Cff`; every other format is recognized by its first bytes.

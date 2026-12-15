@@ -5,7 +5,6 @@
 // and public NuGet distribution.
 
 using Darkraise.Imaging;
-using Darkraise.IO;
 
 namespace Darkraise.Text.Fonts.TrueType;
 
@@ -90,8 +89,8 @@ internal sealed class TrueTypeOutline
     private void AddContours(TrueTypeGlyph glyph)
     {
         _work.CheckPoints((long)_pointCount + glyph.Points.Length);
-        Reserve(ref _points, _pointCount, glyph.Points.Length);
-        Reserve(ref _ends, _contourCount, glyph.ContourEnds.Length);
+        GlyphWork.Reserve(ref _points, _pointCount, glyph.Points.Length);
+        GlyphWork.Reserve(ref _ends, _contourCount, glyph.ContourEnds.Length);
         glyph.Points.CopyTo(_points.AsSpan(_pointCount));
         foreach (ushort end in glyph.ContourEnds)
         {
@@ -179,17 +178,4 @@ internal sealed class TrueTypeOutline
     }
 
     private static TrueTypePoint Middle(TrueTypePoint a, TrueTypePoint b) => new(0.5f * (a.X + b.X), 0.5f * (a.Y + b.Y), true);
-
-    private static void Reserve<T>(ref T[] buffer, int used, int more)
-        where T : unmanaged
-    {
-        if (more <= buffer.Length - used)
-        {
-            return;
-        }
-
-        T[] larger = AllocationHook.Allocate<T>(Math.Max(2L * used, (long)used + more));
-        buffer.AsSpan(0, used).CopyTo(larger);
-        buffer = larger;
-    }
 }

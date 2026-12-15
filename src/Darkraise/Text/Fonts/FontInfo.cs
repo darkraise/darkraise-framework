@@ -1,15 +1,13 @@
-using Darkraise.Text.Fonts.Sfnt;
-
 namespace Darkraise.Text.Fonts;
 
 /// <summary>What one face says about itself, read without loading the font.</summary>
 public sealed class FontInfo
 {
-    internal FontInfo(SfntDescription description, IReadOnlyList<FontWarning> warnings)
+    internal FontInfo(FontFormat format, FontNames names, FontStyle style, IReadOnlyList<FontWarning> warnings)
     {
-        Format = description.Format;
-        Names = description.Names;
-        Style = description.Style;
+        Format = format;
+        Names = names;
+        Style = style;
         Warnings = warnings;
     }
 

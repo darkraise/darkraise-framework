@@ -1,6 +1,7 @@
 using System.IO.Compression;
 using System.Text.Json;
 using Darkraise.Imaging.Testing;
+using Darkraise.Text.Fonts;
 using Xunit;
 
 namespace Darkraise.Tests.Fonts;
@@ -18,7 +19,8 @@ internal sealed record FontCorpusCase(
     string Class,
     IReadOnlyList<FontCorpusFace> Faces,
     IReadOnlyList<string> Warnings,
-    JsonElement? Expect
+    JsonElement? Expect,
+    bool IsBareCff
 );
 
 // conformance/fonts as its theories read it (tests/assets/verification/conformance/README.md, Fonts corpus).
@@ -52,6 +54,9 @@ internal static class FontCorpus
         }
     }
 
+    public static FontFile LoadFont(FontCorpusCase row, CancellationToken cancellationToken) =>
+        FontFile.Load(Read(row.File), new FontLoadOptions { Format = row.IsBareCff ? FontFormat.Cff : null }, cancellationToken);
+
     public static byte[] Read(string file) => File.ReadAllBytes(MetadataCorpus.ConformancePath("fonts/" + file));
 
     public static JsonDocument ReadReference(string file)
@@ -74,7 +79,8 @@ internal static class FontCorpus
                     row.GetProperty("class").GetString()!,
                     row.TryGetProperty("faces", out JsonElement faces) ? [.. faces.EnumerateArray().Select(Face)] : [],
                     Strings(row, "warnings"),
-                    row.TryGetProperty("expect", out JsonElement expect) ? expect.Clone() : null
+                    row.TryGetProperty("expect", out JsonElement expect) ? expect.Clone() : null,
+                    row.TryGetProperty("format", out JsonElement format) && format.GetString() == "Cff"
                 )),
         ];
     }

@@ -597,6 +597,8 @@ box is the control-point box of what was sent, or null.
 Conventions the readings follow:
 
 - A code mapped to glyph 0 is unmapped (fontTools drops it).
+- `glyphNames` of a bare CID-keyed face holds the `cidNNNNN` names fontTools makes up; the font names no glyph, and the
+  parser answers null.
 - A Type1 face's glyph ids follow its `CharStrings` order with `.notdef` moved to 0 (FreeType's order); its
   `unicodeMap` takes each glyph name's single code point through the Adobe Glyph List, first glyph wins.
 - An `avar` version 2 table contributes only its version 1 maps (D7); fontTools would apply both.

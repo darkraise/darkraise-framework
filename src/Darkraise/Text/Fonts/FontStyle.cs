@@ -2,7 +2,8 @@ namespace Darkraise.Text.Fonts;
 
 /// <summary>
 /// The style a face declares. Without a usable <c>OS/2</c> table the weight, the width and the italic and bold flags
-/// come from the <c>head</c> table's <c>macStyle</c> bits.
+/// come from the <c>head</c> table's <c>macStyle</c> bits. A font that stands alone, without tables, has them from the
+/// weight's name and the italic angle of its PostScript dictionary.
 /// </summary>
 public sealed record FontStyle
 {
@@ -23,7 +24,7 @@ public sealed record FontStyle
     /// <summary>Whether the face is marked bold.</summary>
     public bool IsBold { get; internal init; }
 
-    /// <summary>Whether the <c>post</c> table marks the face as fixed pitch.</summary>
+    /// <summary>Whether the font marks the face as fixed pitch.</summary>
     public bool IsMonospaced { get; internal init; }
 
     /// <summary>The <c>OS/2</c> table's <c>fsType</c> embedding permission bits; 0 without a usable table.</summary>

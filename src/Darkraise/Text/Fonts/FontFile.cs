@@ -1,12 +1,13 @@
 using Darkraise.Imaging;
 using Darkraise.IO;
+using Darkraise.Text.Fonts.Cff;
 using Darkraise.Text.Fonts.Sfnt;
 
 namespace Darkraise.Text.Fonts;
 
 /// <summary>
-/// A loaded font: a TrueType or OpenType font, or a TrueType or OpenType collection of several faces. It holds its own
-/// copy of the data, never changes and needs no disposal.
+/// A loaded font: a TrueType or OpenType font, a TrueType or OpenType collection of several faces, or a CFF font that
+/// stands alone. It holds its own copy of the data, never changes and needs no disposal.
 /// </summary>
 public sealed class FontFile
 {
@@ -64,6 +65,7 @@ public sealed class FontFile
     /// <summary>
     /// Reads what each face of a font says about itself, its format, names and style, without loading the font: only
     /// the table directory, the <c>name</c> and <c>OS/2</c> tables and the headers of <c>head</c> and <c>post</c> are read.
+    /// A CFF font that stands alone has no tables and is read whole.
     /// </summary>
     /// <param name="source">The font file.</param>
     /// <param name="options">How to read it, or null for the defaults.</param>
@@ -93,6 +95,12 @@ public sealed class FontFile
         CheckLength(source.Length, options.Limits);
         var bytes = new SourceFontBytes(source, options.Limits.MaxFileBytes, cancellationToken);
         var context = new LoadContext(options.Limits, cancellationToken);
+        if (options.Format == FontFormat.Cff)
+        {
+            PostScriptDescription cff = CffFace.Describe(bytes.Read(0, bytes.Length, "CFF font"), context);
+            return Array.AsReadOnly([new FontInfo(FontFormat.Cff, cff.Names, cff.Style, [])]);
+        }
+
         SfntDirectory[] directories = SfntDirectory.ReadAll(bytes, options.Limits, cancellationToken);
         var faces = new FontInfo[directories.Length];
         for (int i = 0; i < faces.Length; i++)
@@ -100,7 +108,7 @@ public sealed class FontFile
             cancellationToken.ThrowIfCancellationRequested();
             var warnings = new List<FontWarning>();
             var description = SfntDescription.Read(directories[i], context, warnings);
-            faces[i] = new FontInfo(description, warnings.AsReadOnly());
+            faces[i] = new FontInfo(description.Format, description.Names, description.Style, warnings.AsReadOnly());
         }
 
         return Array.AsReadOnly(faces);
@@ -109,6 +117,11 @@ public sealed class FontFile
     private static FontFile Parse(ReadOnlyMemory<byte> owned, FontLoadOptions options, CancellationToken cancellationToken)
     {
         var context = new LoadContext(options.Limits, cancellationToken);
+        if (options.Format == FontFormat.Cff)
+        {
+            return new FontFile([new FontFace(CffFace.Load(owned, context), [])]);
+        }
+
         SfntDirectory[] directories = SfntDirectory.ReadAll(new MemoryFontBytes(owned), options.Limits, cancellationToken);
         var faces = new FontFace[directories.Length];
         for (int i = 0; i < faces.Length; i++)
