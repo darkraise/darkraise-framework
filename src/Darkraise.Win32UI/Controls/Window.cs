@@ -553,6 +553,7 @@ public partial class Window : ContainerControl
                         | NativeConstants.SWP_NOSIZE
                         | NativeConstants.SWP_NOZORDER
                         | NativeConstants.SWP_FRAMECHANGED
+                        | DrivenNoActivate
                 );
                 FillChildren();
                 InvalidateVisual();
@@ -713,6 +714,13 @@ public partial class Window : ContainerControl
     {
         if (Handle == IntPtr.Zero)
             return;
+        if (DrivenWithoutFocus)
+        {
+            // A driven process beside a person at work: noted as the active window, neither shown nor raised.
+            TakeForeground(Handle);
+            return;
+        }
+
         NativeMethods.ShowWindow(Handle, NativeMethods.IsIconic(Handle) ? NativeConstants.SW_RESTORE : NativeConstants.SW_SHOW);
         Visible = true;
         NativeMethods.SetForegroundWindow(Handle);
@@ -846,6 +854,7 @@ public partial class Window : ContainerControl
         // The NOACTIVATE arm matters: SetWindowPos activates unless asked not to, and it does so even
         // on a window that has not been shown yet — measured, this call alone took the foreground
         // before ShowWindow ran, which would leave SW_SHOWNOACTIVATE below with nothing to prevent.
+        WindowShowMode showMode = DrivenShowMode(ShowMode);
         if (_titleBar is not null)
             NativeMethods.SetWindowPos(
                 Handle,
@@ -858,14 +867,14 @@ public partial class Window : ContainerControl
                     | NativeConstants.SWP_NOSIZE
                     | NativeConstants.SWP_NOZORDER
                     | NativeConstants.SWP_FRAMECHANGED
-                    | (ShowMode is WindowShowMode.Activated or WindowShowMode.Maximized ? 0u : NativeConstants.SWP_NOACTIVATE)
+                    | (showMode is WindowShowMode.Activated or WindowShowMode.Maximized ? 0u : NativeConstants.SWP_NOACTIVATE)
             );
 
         // SW_SHOWNOACTIVATE suppresses activation but NOT visibility — a window shown that way still
         // appears over whatever the user is looking at, which is why Hidden exists as its own mode.
         NativeMethods.ShowWindow(
             Handle,
-            ShowMode switch
+            showMode switch
             {
                 WindowShowMode.Hidden => NativeConstants.SW_HIDE,
                 WindowShowMode.Inactive => NativeConstants.SW_SHOWNOACTIVATE,
@@ -1592,7 +1601,7 @@ public partial class Window : ContainerControl
         if (msg == WM_FORWARD_ACTIVATION)
         {
             if (ModalForwarding.Target(this, IsMinimized, IsEnabledWindow, NativeMethods.IsWindow) is { } target)
-                NativeMethods.SetForegroundWindow(target.Handle);
+                TakeForeground(target.Handle);
             return IntPtr.Zero;
         }
 

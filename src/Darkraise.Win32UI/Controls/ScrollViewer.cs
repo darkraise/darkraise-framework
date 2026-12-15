@@ -953,7 +953,7 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
                 0,
                 overlaySize,
                 rect.Height,
-                0x0040
+                0x0040 | Window.DrivenNoActivate
             ); // SWP_SHOWWINDOW
         }
 
@@ -967,7 +967,7 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
                 rect.Height - overlaySize,
                 rect.Width,
                 overlaySize,
-                0x0040
+                0x0040 | Window.DrivenNoActivate
             ); // SWP_SHOWWINDOW
         }
     }

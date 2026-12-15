@@ -25,7 +25,7 @@ internal static class DialogModalHost
             bool usable = handle != IntPtr.Zero && NativeMethods.IsWindowVisible(handle) && NativeMethods.IsWindowEnabled(handle);
             live.Add((window, handle, usable));
         }
-        return ResolveOwner(NativeMethods.GetForegroundWindow(), live);
+        return ResolveOwner(Window.ForegroundWindow(), live);
     }
 
     /// <summary>The decision behind <see cref="ActiveOwnerWindow"/>, pure so it is testable without windows.

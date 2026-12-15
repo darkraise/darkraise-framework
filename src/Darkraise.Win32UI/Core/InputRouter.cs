@@ -1234,7 +1234,7 @@ internal sealed partial class InputRouter
         // a TextBox's EDIT to a visual-node editor would leave the EDIT with OS keyboard focus,
         // making the visual-node editor appear read-only.
         if (_window.Handle != IntPtr.Zero)
-            NativeMethods.SetFocus(_window.Handle);
+            Window.TakeNativeFocus(_window.Handle);
 
         if (control is not null)
         {

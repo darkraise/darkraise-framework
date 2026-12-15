@@ -1,4 +1,6 @@
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using Darkraise.Win32UI.Core;
 
 namespace Darkraise.Win32UI.Controls;
 
@@ -36,23 +38,122 @@ public partial class Window
     /// </summary>
     public static Func<(int X, int Y)?>? DrivenCursorPosition { get; set; }
 
+    /// <summary>
+    /// For a process driven by posted input beside a person at work: none of its windows ever becomes the active or the
+    /// foreground window or takes the machine's keyboard. SetFocus, SetForegroundWindow and showing a window each
+    /// activate it, hidden or not, and Windows lets a freshly started process take the foreground; a hidden window
+    /// would then swallow what the person types and, when they click back, lose its popovers and its mouse capture.
+    /// <para>The window goes on believing it has both: it stays active, and focus moves between its fields with the
+    /// same WM_KILLFOCUS and WM_SETFOCUS messages SetFocus sends, so carets, focus rings and key routing are those of a
+    /// focused window. Posted input reaches it as before.</para>
+    /// <para>Set it on the UI thread before the first window is created. Calls in the framework are answered here;
+    /// anything else on the thread (a native edit field, a system dialog) is refused by a CBT hook. Off by default.</para>
+    /// </summary>
+    public static bool DrivenWithoutFocus
+    {
+        get => _drivenWithoutFocus;
+        set
+        {
+            if (_drivenWithoutFocus == value)
+                return;
+            _drivenWithoutFocus = value;
+            if (value)
+                _focusHook = InstallFocusHook();
+            else if (_focusHook != 0)
+                _ = UnhookWindowsHookEx(Interlocked.Exchange(ref _focusHook, 0));
+        }
+    }
+
+    private static bool _drivenWithoutFocus;
+    private static nint _focusHook;
+    private static IntPtr _drivenFocus;
+    private static IntPtr _drivenActive;
+
+    /// <summary>How often something other than the framework's own calls asked for the focus or an activation and was refused.</summary>
+    public static int DrivenFocusRefusals { get; private set; }
+
+    /// <summary>SetFocus, or its messages alone for a process that must not take the keyboard (<see cref="DrivenWithoutFocus"/>).</summary>
+    internal static void TakeNativeFocus(IntPtr handle)
+    {
+        if (!_drivenWithoutFocus)
+        {
+            NativeMethods.SetFocus(handle);
+            return;
+        }
+
+        if (handle == _drivenFocus || !NativeMethods.IsWindow(handle))
+            return;
+        IntPtr before = NativeMethods.IsWindow(_drivenFocus) ? _drivenFocus : IntPtr.Zero;
+        _drivenFocus = handle;
+        _drivenActive = GetAncestor(handle, GaRoot);
+        if (before != IntPtr.Zero)
+            NativeMethods.SendMessage(before, NativeConstants.WM_KILLFOCUS, handle, IntPtr.Zero);
+        // The window losing the focus may have passed it on from its handler, as it may with SetFocus.
+        if (_drivenFocus == handle)
+            NativeMethods.SendMessage(handle, NativeConstants.WM_SETFOCUS, before, IntPtr.Zero);
+    }
+
+    /// <summary>SetForegroundWindow, or only a note of the window for a process that must not take the foreground.</summary>
+    internal static void TakeForeground(IntPtr handle)
+    {
+        if (_drivenWithoutFocus)
+            _drivenActive = handle;
+        else
+            NativeMethods.SetForegroundWindow(handle);
+    }
+
+    /// <summary>The window with the keyboard focus, as this process sees it.</summary>
+    internal static IntPtr NativeFocus() => _drivenWithoutFocus ? _drivenFocus : NativeMethods.GetFocus();
+
+    /// <summary>The foreground window; for a process that never is, the one of its own it would have been.</summary>
+    internal static IntPtr ForegroundWindow() => _drivenWithoutFocus ? _drivenActive : NativeMethods.GetForegroundWindow();
+
+    /// <summary>SWP_NOACTIVATE for a process that must not activate its windows, else nothing.</summary>
+    internal static uint DrivenNoActivate => _drivenWithoutFocus ? NativeConstants.SWP_NOACTIVATE : 0u;
+
+    /// <summary>How a window is shown: an activating mode gives way to one that does not, or to none on screen.</summary>
+    private static WindowShowMode DrivenShowMode(WindowShowMode asked) =>
+        !_drivenWithoutFocus || asked == WindowShowMode.Hidden ? asked
+        : DrivenPopupsOffScreen ? WindowShowMode.Hidden
+        : WindowShowMode.Inactive;
+
+    private static unsafe nint InstallFocusHook() => SetWindowsHookExW(WhCbt, &RefuseFocus, 0, GetCurrentThreadId());
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
+    private static nint RefuseFocus(int code, nint wParam, nint lParam)
+    {
+        if (code is HcbtActivate or HcbtSetFocus)
+        {
+            DrivenFocusRefusals++;
+            return 1;
+        }
+
+        return CallNextHookEx(0, code, wParam, lParam);
+    }
+
+    private const int WhCbt = 5;
+    private const int HcbtActivate = 5;
+    private const int HcbtSetFocus = 9;
+    private const uint GaRoot = 2;
+
     private static readonly byte[] DrivenState = new byte[256];
 
     /// <summary>
-    /// Writes the driven modifiers into the thread's key state just before a key message is translated and handled:
+    /// Writes the driver's keys into the thread's key state just before a key message is translated and handled:
     /// TranslateMessage and native edit fields read that state, not <see cref="DrivenKeyState"/>, and it can change
-    /// under the driver between posting a key and its turn in the queue.
+    /// under the driver between posting a key and its turn in the queue. Every key it answers for is written, with
+    /// no toggle on (a Caps Lock at the machine would change the letters a posted key makes).
     /// </summary>
     internal static void ApplyDrivenKeys()
     {
         if (DrivenKeyState is not { } driven || !GetKeyboardState(DrivenState))
             return;
         bool changed = false;
-        foreach (int vk in (ReadOnlySpan<int>)[0x10, 0x11, 0x12, 0xA0, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5])
+        for (int vk = 1; vk < DrivenState.Length; vk++)
         {
             if (driven(vk) is not { } down)
                 continue;
-            byte value = (byte)((DrivenState[vk] & 0x01) | (down ? 0x80 : 0));
+            byte value = (byte)(down ? 0x80 : 0);
             if (value != DrivenState[vk])
             {
                 DrivenState[vk] = value;
@@ -71,4 +172,20 @@ public partial class Window
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool SetKeyboardState([In] byte[] state);
+
+    [LibraryImport("user32.dll")]
+    private static unsafe partial nint SetWindowsHookExW(int id, delegate* unmanaged[Stdcall]<int, nint, nint, nint> procedure, nint module, uint thread);
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool UnhookWindowsHookEx(nint hook);
+
+    [LibraryImport("user32.dll")]
+    private static partial nint CallNextHookEx(nint hook, int code, nint wParam, nint lParam);
+
+    [LibraryImport("user32.dll")]
+    private static partial IntPtr GetAncestor(IntPtr window, uint flags);
+
+    [LibraryImport("kernel32.dll")]
+    private static partial uint GetCurrentThreadId();
 }
