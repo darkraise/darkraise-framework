@@ -105,6 +105,8 @@ internal sealed class LegacyMergeRegionTracker
 
         int delta = fresh - old;
         var touched = new List<int>();
+        // A replacement starting where an empty region and a non-empty one both start rewrites the non-empty one's lines.
+        bool filledStartsAtS = _lines.Any(l => l.Count > 0 && l.Start == s);
         for (var c = 0; c < _lines.Length; c++)
         {
             var (rs, rc) = _lines[c];
@@ -114,7 +116,7 @@ internal sealed class LegacyMergeRegionTracker
             // narrows to an insertion after it.
             bool reportedOverlap = rc > 0 && rs < start + oldCount && start < re;
             bool touches =
-                old > 0 ? rs < s + old && s < re || rc == 0 && rs >= s && rs <= s + old
+                old > 0 ? rs < s + old && s < re || rc == 0 && rs >= s && rs <= s + old && !(rs == s && filledStartsAtS)
                 : rc == 0 ? rs == s
                 : rs < s && s < re || (s == re || s == rs) && reportedOverlap;
             if (touches)

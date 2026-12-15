@@ -196,17 +196,21 @@ internal sealed class MergeRegionTracker
             int delta = fresh - old;
             shift += delta;
             int first = reachable;
+            // A replacement starting where an empty region and a non-empty one both start rewrites the non-empty one's
+            // lines, so the empty one stays out of it. The sweep meets the non-empty one first: the empty ones precede it.
+            bool filledStartsAtS = false;
             for (; first > 0 && _lines[first - 1].Start + _lines[first - 1].Count >= s; first--)
             {
                 int c = first - 1;
                 var (rs, rc) = _lines[c];
                 int re = rs + rc;
+                filledStartsAtS |= rc > 0 && rs == s;
                 // An insertion at a region's edge belongs to it when the change as reported overlapped it: rewriting
                 // [b1] as [b1, b2, b3] narrows to an insertion after b1, and Enter at the end of a region's last line
                 // narrows to an insertion after it.
                 bool reportedOverlap = rc > 0 && rs < start + oldCount && start < re;
                 bool touches =
-                    old > 0 ? rs < s + old && s < re || rc == 0 && rs >= s && rs <= s + old
+                    old > 0 ? rs < s + old && s < re || rc == 0 && rs >= s && rs <= s + old && !(rs == s && filledStartsAtS)
                     : rc == 0 ? rs == s
                     : rs < s && s < re || (s == re || s == rs) && reportedOverlap;
                 if (touches)

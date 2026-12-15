@@ -992,13 +992,14 @@ internal sealed class Ep08LegacyTracker
             return;
         var delta = fresh - old;
         var touched = new List<int>();
+        var filledStartsAtS = _lines.Any(l => l.Count > 0 && l.Start == s);
         for (var c = 0; c < _lines.Length; c++)
         {
             var (rs, rc) = _lines[c];
             var re = rs + rc;
             var reportedOverlap = rc > 0 && rs < start + oldCount && start < re;
             var touches =
-                old > 0 ? (rs < s + old && s < re) || (rc == 0 && rs >= s && rs <= s + old)
+                old > 0 ? (rs < s + old && s < re) || (rc == 0 && rs >= s && rs <= s + old && !(rs == s && filledStartsAtS))
                 : rc == 0 ? rs == s
                 : (rs < s && s < re) || ((s == re || s == rs) && reportedOverlap);
             if (touches)
