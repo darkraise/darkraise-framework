@@ -23,5 +23,6 @@ internal static class InputState
 
     /// <param name="virtualKey">A Win32 virtual-key code (VK_SHIFT is 0x10, VK_CONTROL 0x11, …).</param>
     internal static bool IsKeyDown(int virtualKey) =>
-        KeyDownOverrideForTest is { } probe ? probe(virtualKey) : (NativeMethods.GetKeyState(virtualKey) & 0x8000) != 0;
+        KeyDownOverrideForTest is { } probe ? probe(virtualKey)
+        : Controls.Window.DrivenKeyState?.Invoke(virtualKey) ?? (NativeMethods.GetKeyState(virtualKey) & 0x8000) != 0;
 }
