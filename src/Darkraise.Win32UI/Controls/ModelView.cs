@@ -185,6 +185,7 @@ public partial class ModelView : Control, IFrameTickable
         {
             _model = value;
             _viewPending = true;
+            _replacing = false;
             StartPlayback(value);
             Prepare();
         }
@@ -199,12 +200,14 @@ public partial class ModelView : Control, IFrameTickable
     public void ReplaceModel(Model model)
     {
         ArgumentNullException.ThrowIfNull(model);
-        if (_model is null || _prepared is null)
+        if (_model is null)
         {
             Model = model;
             return;
         }
 
+        // The model shown stays until the new one is prepared: the view keeps its frame and takes input meanwhile.
+        _replacing = _prepared is not null;
         (int clip, float time, bool playing, bool loop, float speed) = (_clip, _time, _playing, _loop, _speed);
         // A model that had no clip chose none: the new model's first clip plays, as on a model shown first.
         bool hadClips = _model.Animations.Count > 0;
@@ -492,6 +495,7 @@ public partial class ModelView : Control, IFrameTickable
         _time = 0;
         _loop = true;
         _speed = 1;
+        _loopRange = null;
         _playing = CanPlay;
         _poseDirty = false;
         _shownWorld = null;
@@ -539,7 +543,12 @@ public partial class ModelView : Control, IFrameTickable
     {
         float duration = Duration;
         float time = _time + seconds;
-        if (time >= duration)
+        // A loop range plays its part of the clip on repeat.
+        if (_loop && _loopRange is { } range && range.End - range.Start > 1e-3f && time >= range.End)
+        {
+            time = range.Start + ((time - range.Start) % (range.End - range.Start));
+        }
+        else if (time >= duration)
         {
             if (_loop)
             {
@@ -565,7 +574,48 @@ public partial class ModelView : Control, IFrameTickable
         _spareWorld = null;
         SampleLocal(model);
         ModelPose.World(model, _poseLocal, world);
+        if (_simulation is { } simulation)
+        {
+            // Secondary motion moves on by the real time since it last did, whatever the clip's speed.
+            long now = System.Diagnostics.Stopwatch.GetTimestamp();
+            float seconds = _simulatedAt == 0 ? 0 : (float)System.Diagnostics.Stopwatch.GetElapsedTime(_simulatedAt, now).TotalSeconds;
+            _simulatedAt = now;
+            simulation.Apply(model, _poseLocal, world, seconds);
+        }
+
         return world;
+    }
+
+    private (float Start, float End)? _loopRange;
+
+    /// <summary>The part of the clip that plays on repeat while <see cref="Loop"/> is on, in seconds; null for the whole clip.</summary>
+    public (float Start, float End)? LoopRange
+    {
+        get => _loopRange;
+        set => _loopRange = value is { } range && range.End > range.Start ? range : null;
+    }
+
+    private IPoseSimulation? _simulation;
+    private long _simulatedAt;
+
+    /// <summary>
+    /// Secondary motion applied to each drawn pose after the clip and the overrides (spring bones); null for none.
+    /// While it is <see cref="IPoseSimulation.Active"/> the view keeps drawing, even with the clip paused.
+    /// </summary>
+    public IPoseSimulation? Simulation
+    {
+        get => _simulation;
+        set
+        {
+            _simulation = value;
+            _simulatedAt = 0;
+            if (value is not null && _prepared is not null)
+            {
+                _poseDirty = Posable;
+                RegisterTick();
+                RequestFrame();
+            }
+        }
     }
 
     private void RegisterTick() => (OwnerWindow ?? FindOwnerWindow())?.FrameScheduler?.RegisterContinuous(this);
@@ -582,19 +632,27 @@ public partial class ModelView : Control, IFrameTickable
 
     private ModelBounds PreparedBounds => _prepared?.Model.Bounds ?? ModelBounds.Empty;
 
+    // A prepared model of the last model is still shown while its replacement is prepared; it is drawn no more, for the
+    // pose is the new model's.
+    private bool _replacing;
+
     private void Prepare()
     {
         int generation = ++_generation;
         _preparing?.Cancel();
         _preparing = null;
-        Retire();
+        if (!_replacing)
+            Retire();
         if (_model is not { } model)
         {
+            _replacing = false;
+            Retire();
             SetState(ModelViewState.Empty);
             return;
         }
 
-        SetState(ModelViewState.Preparing);
+        if (!_replacing)
+            SetState(ModelViewState.Preparing);
         IModelRenderer renderer = _renderer;
         var cancel = new CancellationTokenSource();
         _preparing = cancel;
@@ -631,6 +689,16 @@ public partial class ModelView : Control, IFrameTickable
         }
 
         _preparing = null;
+        if (_replacing)
+        {
+            // The last frame stays up until the new model's first one is drawn.
+            (byte[]? frame, int width, int height, bool full) = (_frame, _frameWidth, _frameHeight, _frameIsFull);
+            _replacing = false;
+            Retire();
+            if (prepared is not null)
+                (_frame, _frameWidth, _frameHeight, _frameIsFull) = (frame, width, height, full);
+        }
+
         if (prepared is null)
         {
             _failureText = failure?.Message ?? "";
@@ -713,7 +781,7 @@ public partial class ModelView : Control, IFrameTickable
 
     private void RequestFrame()
     {
-        if (_prepared is null)
+        if (_prepared is null || _replacing)
             return;
         Rectangle box = LocalContentBox();
         if (box.Width <= 0 || box.Height <= 0)
@@ -729,6 +797,12 @@ public partial class ModelView : Control, IFrameTickable
 
         StartFrame(box);
     }
+
+    /// <summary>
+    /// What the last frame cost, in ms, whatever paces the frames: posing on the UI thread, and the worker's drawing (the
+    /// pose's upload, the renderer, reading the picture back). Frames can come no faster than their sum allows.
+    /// </summary>
+    public (double PoseMs, double DrawMs) FrameCost { get; private set; }
 
     private void StartFrame(Rectangle box)
     {
@@ -747,13 +821,16 @@ public partial class ModelView : Control, IFrameTickable
         _rendering = true;
         _renderAtRest = !moving;
         _renderCancel = cancel;
+        long started = System.Diagnostics.Stopwatch.GetTimestamp();
         Matrix4x4[]? world = _poseDirty && _model is { } model ? PoseWorld(model) : null;
         // Filled here, while no frame is drawn: the worker reads the weights, and nothing writes them until it is done.
         ModelMorphWeights? morphs = world is not null ? PoseMorphs(_model!) : null;
         _poseDirty = false;
         prepared.Renders++;
+        double poseMs = System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds;
         Run(() =>
         {
+            long drawing = System.Diagnostics.Stopwatch.GetTimestamp();
             Exception? failure = null;
             try
             {
@@ -770,7 +847,12 @@ public partial class ModelView : Control, IFrameTickable
                 failure = exception;
             }
 
-            Post(() => Drawn(prepared, pixels, width, height, !moving, world, camera, failure, cancel));
+            double drawMs = System.Diagnostics.Stopwatch.GetElapsedTime(drawing).TotalMilliseconds;
+            Post(() =>
+            {
+                FrameCost = (poseMs, drawMs);
+                Drawn(prepared, pixels, width, height, !moving, world, camera, failure, cancel);
+            });
         });
     }
 
@@ -795,6 +877,11 @@ public partial class ModelView : Control, IFrameTickable
         {
             if (prepared.Renders == 0)
                 prepared.Model.Dispose();
+        }
+        else if (_replacing)
+        {
+            // A frame of the model being replaced, posed by its own nodes: not shown over the new one.
+            _spare = pixels;
         }
         else if (failure is OperationCanceledException)
         {
@@ -901,8 +988,10 @@ public partial class ModelView : Control, IFrameTickable
         // A hidden view holds its time until it is shown again.
         if (_playing && _prepared is not null && Visible)
             Advance(Math.Min(deltaMs, LongestTickMs) / 1000f * _speed);
+        else if (_simulation is { Active: true } && _prepared is not null && Visible)
+            PoseChanged();
 
-        if (!_moving && !_playing)
+        if (!_moving && !_playing && _simulation is not { Active: true })
             OwnerWindow?.FrameScheduler?.UnregisterContinuous(this);
     }
 

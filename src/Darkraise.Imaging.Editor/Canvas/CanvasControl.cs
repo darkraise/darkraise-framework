@@ -556,6 +556,10 @@ public sealed partial class CanvasControl : Control, IFrameTickable
     /// </summary>
     private PointD? _pointer;
 
+    // Where the last press or move was, kept when the pointer leaves: an interrupted drag ends there, and the leave
+    // may come just before the capture goes.
+    private (int X, int Y) _lastPointer;
+
     /// <summary>
     /// FR-SEL-06's hide-extras toggle, driven by Ctrl+H. Suppresses the marching-ants DRAWING only —
     /// the selection itself is document state this control never touches, which is what makes "Ctrl+H
@@ -700,6 +704,12 @@ public sealed partial class CanvasControl : Control, IFrameTickable
 
     protected override void OnLostFocus() => HandleLostFocus();
 
+    protected override void OnMouseCaptureLost()
+    {
+        base.OnMouseCaptureLost();
+        HandleCaptureLost();
+    }
+
     protected override void OnGotFocus() => HandleGotFocus();
 
     protected override void OnMouseLeave() => HandleMouseLeave();
@@ -711,6 +721,7 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         x = ToViewportX(x, press: true);
         SyncInput();
         _pointer = new PointD(x, y);
+        _lastPointer = (x, y);
         // Focus follows the click so the Space key-up lands here rather than on the menu bar.
         TakeFocus();
         _surroundMenuArmed = false;
@@ -758,6 +769,7 @@ public sealed partial class CanvasControl : Control, IFrameTickable
         x = ToViewportX(x);
         SyncInput();
         _pointer = new PointD(x, y);
+        _lastPointer = (x, y);
         if (_brushRight.IsActive)
         {
             _brushRight.Move(PhysicalAt(x, y), CurrentView.Scale);
@@ -1034,33 +1046,58 @@ public sealed partial class CanvasControl : Control, IFrameTickable
     internal void HandleLostFocus()
     {
         // Focus moving to another control IN THIS WINDOW mid-gesture delivers neither the mouse-up nor
-        // the key-up: the framework surfaces WM_CAPTURECHANGED only inside the popup families, never to
-        // an ordinary control. Without this the drag anchor survives and every later hover move pans
-        // with no button held. This hook covers only that case — it is raised from InputRouter.SetFocus,
-        // and window DEACTIVATION (alt-tab) never clears router focus, so it does not fire there. The
-        // Space latch is re-derived from the keyboard in SyncInput for exactly that reason.
+        // the key-up: the capture is released below, and the router drops a release with no press behind it.
+        // Without this the drag anchor survives and every later hover move pans with no button held, and a
+        // tool keeps its drag open. This hook covers only that case — it is raised from InputRouter.SetFocus,
+        // and window DEACTIVATION (alt-tab) never clears router focus, so it does not fire there: that arrives
+        // as HandleCaptureLost. The Space latch is re-derived from the keyboard in SyncInput for the same reason.
+        bool told = EndInterruptedPress();
+        _tabHeld = false;
+        // The key-ups go to the control that took focus, so the hint row would go on showing a modifier held
+        // (Ctrl after Ctrl+F opens command search). A hover replayed under the still pointer would read the key
+        // while it is still down, so the canvas reports no held keys until focus comes back.
+        _keyboardElsewhere = true;
+        RefreshHeldModifiers();
+        ReleaseCaptureIfHeld();
+        if (!told)
+            ChromeInvalidated?.Invoke(this, EventArgs.Empty);
+        RefreshCursor();
+    }
+
+    /// <summary>
+    /// The mouse capture was taken away mid-drag, by something outside this window: another application came to the
+    /// front. The button's release goes there, or is dropped by the router, so the press ends here.
+    /// </summary>
+    internal void HandleCaptureLost()
+    {
+        if (!EndInterruptedPress())
+            ChromeInvalidated?.Invoke(this, EventArgs.Empty);
+        RefreshCursor();
+    }
+
+    /// <summary>
+    /// Ends whatever press is in hand when its release will not arrive. A tool's drag ends where the pointer was last
+    /// seen and keeps what it did (<see cref="IToolController.PointerInterrupted"/>): left open, a stroke would look
+    /// painted until the next press threw it away without a word. The canvas's own latches are dropped with it, or
+    /// they would go on taking every later hover move with no button held.
+    /// </summary>
+    /// <returns>Whether a press was ended, which has raised <see cref="ChromeInvalidated"/> already.</returns>
+    private bool EndInterruptedPress()
+    {
+        bool held = _input.IsButtonHeld;
+        // The modifiers of the last event, not the ones down now: Alt is held while Alt+Tab takes the capture away.
+        if (held)
+            Apply(_input.Interrupt(CurrentView, _lastPointer.X, _lastPointer.Y, HeldModifiers), interrupted: true);
         _input.Reset();
         _surroundMenuArmed = false;
-        _tabHeld = false;
-        // The guide latch is dropped here for the reason the paragraph above gives about the pan
-        // anchor: this hook exists precisely because the mouse-up never arrives, and a guide drag left
-        // live would keep taking every later hover move with no button held — then commit the guide
-        // wherever the pointer happened to be at the next press.
         _guideDragging = false;
         _brushRightSwallowRelease = false;
         if (_brushRight.Cancel())
             InvalidateOverlay();
         _dividerDragging = false;
         _pressInRightPane = null;
-        // The key-ups go to the control that took focus, so the hint row would go on showing a modifier held
-        // (Ctrl after Ctrl+F opens command search). A hover replayed under the still pointer would read the key
-        // while it is still down, so the canvas reports no held keys until focus comes back.
-        _keyboardElsewhere = true;
-        RefreshHeldModifiers();
         Guides?.Cancel();
-        ReleaseCaptureIfHeld();
-        ChromeInvalidated?.Invoke(this, EventArgs.Empty);
-        RefreshCursor();
+        return held;
     }
 
     /// <summary>
@@ -1136,7 +1173,7 @@ public sealed partial class CanvasControl : Control, IFrameTickable
     /// </summary>
     private CanvasViewState CurrentView => _workspace?.View ?? new CanvasViewState(1.0, new PointD(0, 0));
 
-    private void Apply(CanvasInputOutcome outcome)
+    private void Apply(CanvasInputOutcome outcome, bool interrupted = false)
     {
         if ((outcome.Effect & CanvasInputEffect.BeginCapture) != 0)
             CaptureMouse();
@@ -1180,6 +1217,8 @@ public sealed partial class CanvasControl : Control, IFrameTickable
             {
                 if (_pressRefused)
                     _pressRefused = false;
+                else if (interrupted)
+                    tool.PointerInterrupted(outcome.Pointer);
                 else
                     tool.PointerUp(outcome.Pointer);
             }
