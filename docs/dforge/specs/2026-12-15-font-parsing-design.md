@@ -277,7 +277,7 @@ Delivers: asked 4, 5 · Changes: `Text/Fonts/Woff/`
 - Directory, Brotli, the `glyf`/`loca` and `hmtx` transforms, WOFF2 collections, the W3C decoder files.
 - Check: `WoffConformanceTests` and `CollectionConformanceTests` pass for every WOFF2 case.
 
-### Phase 10: Untrusted input, fuzz, notices, documentation
+### Phase 10: Untrusted input, fuzz, notices, documentation (done)
 Delivers: asked 7 · Changes: `tests/Darkraise.Imaging.Testing/Fuzzing/` (three targets, `FuzzOracle` hook),
 `tests/assets/verification/fuzz/font-*`, `register.json`, `.github/workflows/ci.yml` (seed lines),
 `tests/Darkraise.Tests/Fonts/` (`FontMalformedTests`, `FontLimitsTests`, `FontThreadingTests`, peak-input tests,
@@ -546,3 +546,27 @@ session 10 · Session 11: Verify — each ends with a handoff note (dforge:hando
   - The NativeAOT check of `Text/Fonts/Woff` covers WOFF2 as well, so the count of checks stays 159.
   - A one-off comparison with Google's decoder over 313,500 damaged fonts (the damage in the file or inside the unpacked
     stream) gave the same tables and the same verdict but for the differences listed here.
+- 2026-12-15, phase 10 (choices the plan left open, and one change of means):
+  - `FuzzOracle` is not changed. Since the plan was written, `CodecBuffers.AcquiredForTests`, which the oracle sets, has
+    become a view of `AllocationHook.Requested`, so font requests reach it already (`FontTargetTests` proves it). A change
+    to that file would also have voided the fuzzed hour of all 35 other targets, whose code hashes hold it.
+  - The three targets share one run (`FontRun.cs`), which is stricter than "no other exception": it also fails when a member
+    of a loaded face throws, a refused glyph sends something, a contour is out of order, a box is not that of the points
+    sent, a map disagrees with its own lookup, or the description differs from the face.
+  - `font-woff2` and `font-charstrings` take a second input form each (`wOFu`: tables not compressed; `%!Plain`: private
+    part not encrypted), because a changed byte of a Brotli stream or of an eexec part garbles all that follows, and the
+    fuzz README asks for such a repair wherever a format hides its content.
+  - D13's caps were completed: 256 glyphs, 4 faces and one listed map per format are for the whole run, and the metrics the
+    font does not state are measured for 32 glyphs per instance.
+  - The costliest font of `font-sfnt` is a variable CFF2 one (1.4 s in Release, 8 s in Debug); the 720 bytes of
+    `font-woff2`'s unpack to the 16 MiB allowed.
+  - The other seeds are the corpus's `small`, `synthetic`, `malformed` and W3C folders, not the full fonts: those take
+    hundreds of kilobytes each and the small ones were cut from them for this.
+  - `FontMalformedTests` runs every malformed case of `cases.json`, so the five theories that listed some by hand are gone.
+    The bare CFF one lacked the `format` its load needs; the generator and `cases.json` now give it.
+  - `FontLimitsTests` has a row for every property of `FontLimits`, by reflection. The composite and `gvar` floods of A7 stay
+    with their tables: `TrueTypeOutlineTests.Repeated_components_are_capped` and
+    `VariationTests.A_flood_of_variations_stops_at_the_work_limit`.
+  - Two defects were found and fixed: a WOFF2 font that names `glyf` or `loca` twice, once transformed, threw
+    `InvalidOperationException` (the review of phase 9's commit), and a Type1 glyph that closes its contour inside a flex
+    sent curves outside any contour (a local mutation run over the new targets); such a glyph is malformed.

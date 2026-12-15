@@ -7,6 +7,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Font files (`Darkraise.Text.Fonts`): `FontFile.Load` and `ReadAsync` read TrueType, OpenType (CFF and CFF2), Type1
+  (PFA, PFB and as PDF embeds it), bare CFF, WOFF and WOFF2 fonts and their collections into `FontFace`s with names,
+  style, metrics, character maps, glyph names, tables and outlines sent to an `IGlyphOutlineSink`;
+  `FontFace.CreateInstance` gives a variable font at a location, and `FontFile.ReadInfoAsync` describes a font without
+  loading it, all under `FontLimits`. Checked against fontTools and FreeType by the `conformance/fonts` corpus, fuzzed as
+  `font-sfnt`, `font-woff2` and `font-charstrings`, and checked under NativeAOT (`src/Darkraise/Text/Fonts/README.md`).
 - Image metadata (`Darkraise.Imaging.Metadata`): `MetadataReader.Read` reads EXIF, XMP, IPTC-IIM and ICC from
   JPEG, PNG, WebP, GIF, TIFF and the TIFF-based raws, HEIF, AVIF, JPEG XL, CR3 and RAF into a `MetadataSet` with
   MWG-reconciled `MetadataProperties`, leniently under `MetadataLimits`; `MetadataWriter.Rewrite` applies a
