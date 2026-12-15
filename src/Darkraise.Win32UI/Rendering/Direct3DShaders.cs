@@ -42,10 +42,15 @@ internal static class Direct3DShaders
         // The surface shaders take many seconds to compile: with a cache folder that is paid once per version of the
         // source. A file that is missing, cut short or changed is compiled again.
         string? file = null;
+        byte[] key = System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(Source + "|" + OptimizationLevel3));
+        string name = $"direct3d-{Convert.ToHexString(key, 0, 8)}.bin";
+        // The shaders of this version of the source, compiled when it was written and shipped inside the assembly: the
+        // first start on a machine draws shadows at once instead of compiling for many seconds.
+        if (Shipped(name) is { } shipped)
+            return shipped;
         if (CacheDirectory is { Length: > 0 } directory)
         {
-            byte[] key = System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(Source + "|" + OptimizationLevel3));
-            file = Path.Combine(directory, $"direct3d-{Convert.ToHexString(key, 0, 8)}.bin");
+            file = Path.Combine(directory, name);
             if (ReadCache(file) is { } cached)
                 return cached;
         }
@@ -59,39 +64,56 @@ internal static class Direct3DShaders
     private static byte[][] Blobs(Compiled c) =>
         [c.SceneVertex, c.SceneGeometry, c.Opaque, c.Blend, c.FullScreen, c.Grid, c.Resolve, c.ShadowVertex, c.ShadowPixel];
 
+    /// <summary>The embedded resource that holds the shaders compiled from this source, or null when none matches it.</summary>
+    /// <remarks>
+    /// After changing <see cref="Source"/>, run the app once with a shader cache folder and copy the new
+    /// <c>direct3d-*.bin</c> from it into <c>Rendering\Shaders</c> in place of the old one.
+    /// </remarks>
+    private static Compiled? Shipped(string name)
+    {
+        using Stream? stream = typeof(Direct3DShaders).Assembly.GetManifestResourceStream("Darkraise.Win32UI.Rendering.Shaders." + name);
+        if (stream is null)
+            return null;
+        using var copy = new MemoryStream();
+        stream.CopyTo(copy);
+        return Parse(copy.ToArray());
+    }
+
     private static Compiled? ReadCache(string file)
     {
         try
         {
-            if (!File.Exists(file))
-                return null;
-            byte[] all = File.ReadAllBytes(file);
-            const int HashLength = 32;
-            if (all.Length <= HashLength)
-                return null;
-            ReadOnlySpan<byte> body = all.AsSpan(0, all.Length - HashLength);
-            if (!System.Security.Cryptography.SHA256.HashData(body).AsSpan().SequenceEqual(all.AsSpan(all.Length - HashLength)))
-                return null;
-            var code = new byte[ShaderCount][];
-            int at = 0;
-            for (int i = 0; i < ShaderCount; i++)
-            {
-                if (body.Length - at < 4)
-                    return null;
-                int length = BitConverter.ToInt32(body.Slice(at, 4));
-                at += 4;
-                if (length <= 0 || length > body.Length - at)
-                    return null;
-                code[i] = body.Slice(at, length).ToArray();
-                at += length;
-            }
-
-            return at == body.Length ? new Compiled(code[0], code[1], code[2], code[3], code[4], code[5], code[6], code[7], code[8]) : null;
+            return File.Exists(file) ? Parse(File.ReadAllBytes(file)) : null;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             return null;
         }
+    }
+
+    private static Compiled? Parse(byte[] all)
+    {
+        const int HashLength = 32;
+        if (all.Length <= HashLength)
+            return null;
+        ReadOnlySpan<byte> body = all.AsSpan(0, all.Length - HashLength);
+        if (!System.Security.Cryptography.SHA256.HashData(body).AsSpan().SequenceEqual(all.AsSpan(all.Length - HashLength)))
+            return null;
+        var code = new byte[ShaderCount][];
+        int at = 0;
+        for (int i = 0; i < ShaderCount; i++)
+        {
+            if (body.Length - at < 4)
+                return null;
+            int length = BitConverter.ToInt32(body.Slice(at, 4));
+            at += 4;
+            if (length <= 0 || length > body.Length - at)
+                return null;
+            code[i] = body.Slice(at, length).ToArray();
+            at += length;
+        }
+
+        return at == body.Length ? new Compiled(code[0], code[1], code[2], code[3], code[4], code[5], code[6], code[7], code[8]) : null;
     }
 
     private static void WriteCache(string file, Compiled compiled)
