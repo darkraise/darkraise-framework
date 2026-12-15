@@ -798,6 +798,12 @@ public partial class ModelView : Control, IFrameTickable
         StartFrame(box);
     }
 
+    /// <summary>
+    /// What the last frame cost, in ms, whatever paces the frames: posing on the UI thread, and the worker's drawing (the
+    /// pose's upload, the renderer, reading the picture back). Frames can come no faster than their sum allows.
+    /// </summary>
+    public (double PoseMs, double DrawMs) FrameCost { get; private set; }
+
     private void StartFrame(Rectangle box)
     {
         Prepared prepared = _prepared!;
@@ -815,13 +821,16 @@ public partial class ModelView : Control, IFrameTickable
         _rendering = true;
         _renderAtRest = !moving;
         _renderCancel = cancel;
+        long started = System.Diagnostics.Stopwatch.GetTimestamp();
         Matrix4x4[]? world = _poseDirty && _model is { } model ? PoseWorld(model) : null;
         // Filled here, while no frame is drawn: the worker reads the weights, and nothing writes them until it is done.
         ModelMorphWeights? morphs = world is not null ? PoseMorphs(_model!) : null;
         _poseDirty = false;
         prepared.Renders++;
+        double poseMs = System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds;
         Run(() =>
         {
+            long drawing = System.Diagnostics.Stopwatch.GetTimestamp();
             Exception? failure = null;
             try
             {
@@ -838,7 +847,12 @@ public partial class ModelView : Control, IFrameTickable
                 failure = exception;
             }
 
-            Post(() => Drawn(prepared, pixels, width, height, !moving, world, camera, failure, cancel));
+            double drawMs = System.Diagnostics.Stopwatch.GetElapsedTime(drawing).TotalMilliseconds;
+            Post(() =>
+            {
+                FrameCost = (poseMs, drawMs);
+                Drawn(prepared, pixels, width, height, !moving, world, camera, failure, cancel);
+            });
         });
     }
 

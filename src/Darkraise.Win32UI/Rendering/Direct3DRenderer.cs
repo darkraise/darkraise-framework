@@ -306,12 +306,90 @@ public sealed unsafe class Direct3DRenderer : IModelRenderer, IDisposable
         );
     }
 
+    // The GPU's clock at a frame's start and end, and whether it ran evenly between them.
+    private IntPtr _clock;
+    private IntPtr _frameStart;
+    private IntPtr _frameEnd;
+
+    /// <summary>
+    /// How long the GPU worked on the last frame drawn, in ms, from its own clock: what a frame costs it, whatever paces
+    /// the frames. Null before the first frame, and when the clock was not steady.
+    /// </summary>
+    public double? LastGpuMs { get; private set; }
+
+    private void BeginTiming()
+    {
+        if (_clock == IntPtr.Zero)
+        {
+            _clock = Own(D3D11.CreateQuery(_device, D3D11.QueryTimestampDisjoint));
+            _frameStart = Own(D3D11.CreateQuery(_device, D3D11.QueryTimestamp));
+            _frameEnd = Own(D3D11.CreateQuery(_device, D3D11.QueryTimestamp));
+        }
+
+        D3D11.Begin(_context, _clock);
+        D3D11.End(_context, _frameStart);
+    }
+
+    // Read once the frame's pixels are: the GPU is past both marks, so this does not wait for it.
+    private void ReadTiming()
+    {
+        ulong* clock = stackalloc ulong[2];
+        ulong start = 0, end = 0;
+        LastGpuMs = null;
+        for (int tries = 0; tries < 1000; tries++)
+        {
+            if (
+                D3D11.GetData(_context, _clock, clock, 16)
+                && D3D11.GetData(_context, _frameStart, &start, 8)
+                && D3D11.GetData(_context, _frameEnd, &end, 8)
+            )
+            {
+                if ((uint)clock[1] == 0 && clock[0] > 0 && end >= start)
+                    LastGpuMs = (end - start) * 1000.0 / clock[0];
+                return;
+            }
+
+            Thread.SpinWait(50);
+        }
+    }
+
     private void Draw(
         Direct3DScene scene,
         ModelCamera camera,
         PixelBuffer target,
         RenderOptions options,
         CancellationToken cancellationToken
+    )
+    {
+        BeginTiming();
+        bool timed = false;
+        try
+        {
+            DrawFrame(scene, camera, target, options, cancellationToken, ref timed);
+        }
+        finally
+        {
+            // A cancelled frame still closes its queries, so the next one can begin them.
+            if (!timed)
+                EndTiming();
+        }
+
+        ReadTiming();
+    }
+
+    private void EndTiming()
+    {
+        D3D11.End(_context, _frameEnd);
+        D3D11.End(_context, _clock);
+    }
+
+    private void DrawFrame(
+        Direct3DScene scene,
+        ModelCamera camera,
+        PixelBuffer target,
+        RenderOptions options,
+        CancellationToken cancellationToken,
+        ref bool timed
     )
     {
         int samples = options.Supersampling;
@@ -394,6 +472,8 @@ public sealed unsafe class Direct3DRenderer : IModelRenderer, IDisposable
         D3D11.Draw(_context, 3);
 
         D3D11.CopyResource(_context, targets.Staging, targets.Resolve);
+        EndTiming();
+        timed = true;
         D3D11_MAPPED_SUBRESOURCE mapped = D3D11.Map(_context, targets.Staging, D3D11.MapRead);
         try
         {

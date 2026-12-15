@@ -242,6 +242,29 @@ internal static unsafe class D3D11
         ((delegate* unmanaged[Stdcall]<IntPtr, uint, D3D11_VIEWPORT*, void>)Slot(context, 44))(context, 1, &viewport);
     }
 
+    public const uint QueryTimestamp = 2;
+    public const uint QueryTimestampDisjoint = 3;
+
+    /// <summary>A query of the given kind (<see cref="QueryTimestamp"/>, <see cref="QueryTimestampDisjoint"/>).</summary>
+    public static IntPtr CreateQuery(IntPtr device, uint kind)
+    {
+        // D3D11_QUERY_DESC: the kind, then no flags.
+        uint* desc = stackalloc uint[2] { kind, 0 };
+        IntPtr query;
+        Check(((delegate* unmanaged[Stdcall]<IntPtr, uint*, IntPtr*, int>)Slot(device, 24))(device, desc, &query));
+        return query;
+    }
+
+    public static void Begin(IntPtr context, IntPtr query) =>
+        ((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, void>)Slot(context, 27))(context, query);
+
+    public static void End(IntPtr context, IntPtr query) =>
+        ((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, void>)Slot(context, 28))(context, query);
+
+    /// <summary>A query's result; false while the GPU has not got to it.</summary>
+    public static bool GetData(IntPtr context, IntPtr query, void* data, uint size) =>
+        ((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, void*, uint, uint, int>)Slot(context, 29))(context, query, data, size, 0) == 0;
+
     public static void CopyResource(IntPtr context, IntPtr destination, IntPtr source) =>
         ((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, IntPtr, void>)Slot(context, 47))(context, destination, source);
 
