@@ -33,6 +33,7 @@ internal sealed class ChangeDebouncer : IDisposable
     private long _firstChange;
     private long _lastChange;
     private long _graceStart;
+    private long? _runStart;
     private bool _graceOpen;
     private int _suppressions;
     private bool _disposed;
@@ -64,7 +65,12 @@ internal sealed class ChangeDebouncer : IDisposable
         );
     }
 
-    public void Add(RepositoryChangeKind kinds)
+    public void Add(RepositoryChangeKind kinds) => Add(kinds, _time.GetTimestamp());
+
+    // heardAt is the timestamp (on this debouncer's TimeProvider) of the event the change stands for; a source that held
+    // it (the ignore filter, the overflow back-off) passes when it was heard. A change heard before the current run of
+    // suppressions began is never the write's echo, as pending kinds are not (see Suppress).
+    public void Add(RepositoryChangeKind kinds, long heardAt)
     {
         if (kinds == RepositoryChangeKind.None)
             return;
@@ -72,12 +78,16 @@ internal sealed class ChangeDebouncer : IDisposable
         {
             if (_disposed)
                 return;
+            var beforeRun = heardAt < _runStart;
             if (_suppressions > 0)
             {
-                ObserveHeld(kinds);
+                if (beforeRun)
+                    ObserveHeldOnly(kinds);
+                else
+                    ObserveHeld(kinds);
                 return;
             }
-            if (IsLateEcho(kinds))
+            if (!beforeRun && IsLateEcho(kinds))
                 return;
             Accumulate(kinds);
         }
@@ -97,6 +107,12 @@ internal sealed class ChangeDebouncer : IDisposable
     private void ObserveHeld(RepositoryChangeKind kinds)
     {
         _suppressedKinds |= kinds;
+        ObserveHeldOnly(kinds);
+    }
+
+    // Called under _gate: the held suppressions observe the kinds, which stay out of the echo set.
+    private void ObserveHeldOnly(RepositoryChangeKind kinds)
+    {
         foreach (var held in _held)
             held.Observed |= kinds;
     }
@@ -117,6 +133,7 @@ internal sealed class ChangeDebouncer : IDisposable
                 {
                     _suppressedKinds = RepositoryChangeKind.None;
                     _graceOpen = false;
+                    _runStart = _time.GetTimestamp();
                 }
                 // Without the Full, kinds already pending would be lost: the writer refreshes them instead. They are
                 // not the write's echoes, so they stay out of the echo set.

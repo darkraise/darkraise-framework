@@ -528,7 +528,9 @@ public sealed class Ep07WriteSuppressionAcceptanceTests : IDisposable
             }
         }
         Assert.True(notObserved, "the work-tree root never fell back to polling");
-        // The restart's own catch-up notice is not the write's: let it pass before the write starts.
+        // The restart's own catch-up notice is not the write's: let it pass before the write starts. The root leaves the
+        // watched set before the fallback's capture, which runs outside the watcher's lock, so wait for the restart's end.
+        Assert.True(await Ep07Support.WaitAsync(() => failed.RestartsForTest > 0, TimeSpan.FromSeconds(5)), "no restart ended");
         _clock.Advance(TimeSpan.FromSeconds(1));
         await Task.Delay(500);
         await AssertQuietWriteAsync(failed, failedLog, repository, sha, "failed", RepositoryChangeKind.Refs);

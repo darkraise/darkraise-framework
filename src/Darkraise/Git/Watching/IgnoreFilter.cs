@@ -6,6 +6,7 @@ namespace Darkraise.Git.Watching;
 // Drops work-tree events under ignored paths before they reach the debouncer. Verdicts come from an ignore check in
 // batches, one batch at a time; an event whose verdicts are not known yet waits (parks) for its batch, but never longer
 // than HoldLimit. Nested repositories and links are never sent: git refuses or follows them, so their events are kept.
+// keep is called with each kept event and the timestamp it was heard at, which for a parked event is when it parked.
 internal sealed class IgnoreFilter : IDisposable
 {
     internal static readonly TimeSpan HoldLimit = TimeSpan.FromSeconds(2);
@@ -27,7 +28,7 @@ internal sealed class IgnoreFilter : IDisposable
     private readonly Func<IReadOnlyList<string>, CancellationToken, Task<IReadOnlyList<bool>>> _check;
     private readonly TimeProvider _time;
     private readonly WatcherTrace _trace;
-    private readonly Action<string> _keep;
+    private readonly Action<string, long> _keep;
     private readonly CancellationTokenSource _lifetime = new();
     private readonly ITimer _holdTimer;
     private readonly Dictionary<string, DirectoryVerdict> _directories = new(PathComparer);
@@ -57,7 +58,7 @@ internal sealed class IgnoreFilter : IDisposable
         Func<IReadOnlyList<string>, CancellationToken, Task<IReadOnlyList<bool>>> check,
         TimeProvider time,
         WatcherTrace trace,
-        Action<string> keep
+        Action<string, long> keep
     )
     {
         ArgumentNullException.ThrowIfNull(workTree);
@@ -122,7 +123,7 @@ internal sealed class IgnoreFilter : IDisposable
         var relative = Path.GetRelativePath(_workTree, fullPath).Replace('\\', '/');
         if (relative == "." || relative.StartsWith("../", StringComparison.Ordinal) || Path.IsPathRooted(relative))
         {
-            _keep(fullPath);
+            _keep(fullPath, _time.GetTimestamp());
             return;
         }
         var outcome = Outcome.Keep;
@@ -145,7 +146,7 @@ internal sealed class IgnoreFilter : IDisposable
             }
         }
         if (outcome == Outcome.Keep)
-            _keep(fullPath);
+            _keep(fullPath, _time.GetTimestamp());
         else if (outcome == Outcome.Drop)
             TraceDrops();
         StartBatch();
@@ -383,7 +384,7 @@ internal sealed class IgnoreFilter : IDisposable
     // Ends a batch once: by its answer, its failure or its timeout, whichever comes first. The others find it ended.
     private void Finish(Batch batch, IReadOnlyList<bool>? verdicts, Exception? error, bool timedOut)
     {
-        var kept = new List<string>();
+        var kept = new List<Parked>();
         var dropped = false;
         string? failure = null;
         string? failing = null;
@@ -447,7 +448,7 @@ internal sealed class IgnoreFilter : IDisposable
                 switch (outcome)
                 {
                     case Outcome.Keep:
-                        kept.Add(_parked[i].FullPath);
+                        kept.Add(_parked[i]);
                         _parked.RemoveAt(i);
                         break;
                     case Outcome.Drop:
@@ -482,8 +483,8 @@ internal sealed class IgnoreFilter : IDisposable
             _trace.Note("failure", $"ignore check failed: {failure}");
         if (failing is not null)
             _trace.Note("failing", failing, count: 0);
-        foreach (var path in kept)
-            _keep(path);
+        foreach (var parked in kept)
+            _keep(parked.FullPath, parked.Since);
         if (dropped)
             TraceDrops();
         StartBatch();
@@ -588,7 +589,7 @@ internal sealed class IgnoreFilter : IDisposable
 
     private void OnHoldLimit()
     {
-        var kept = new List<string>();
+        var kept = new List<Parked>();
         lock (_gate)
         {
             if (_disposed)
@@ -598,13 +599,13 @@ internal sealed class IgnoreFilter : IDisposable
             {
                 if (_time.GetElapsedTime(parked.Since, now) < HoldLimit)
                     return false;
-                kept.Add(parked.FullPath);
+                kept.Add(parked);
                 return true;
             });
             ArmHoldTimer();
         }
-        foreach (var path in kept)
-            _keep(path);
+        foreach (var parked in kept)
+            _keep(parked.FullPath, parked.Since);
     }
 
     private void NoteDrop(string relative)

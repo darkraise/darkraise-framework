@@ -11,6 +11,7 @@ public sealed class IgnoreFilterTests : IDisposable
     private readonly GitTestEnvironment _environment = new();
     private readonly ManualClock _clock = new();
     private readonly ConcurrentQueue<string> _kept = new();
+    private readonly ConcurrentQueue<(string Path, TimeSpan Heard)> _heard = new();
     private readonly ScriptedCheck _check;
     private readonly string _workTree;
     private readonly IgnoreFilter _filter;
@@ -19,9 +20,12 @@ public sealed class IgnoreFilterTests : IDisposable
     {
         _workTree = _environment.CreateDirectory("work");
         _check = new ScriptedCheck(_clock);
-        _filter = new IgnoreFilter(_workTree, _check.CheckAsync, _clock, new WatcherTrace(_clock, _workTree), path =>
-            _kept.Enqueue(Path.GetRelativePath(_workTree, path).Replace('\\', '/'))
-        );
+        _filter = new IgnoreFilter(_workTree, _check.CheckAsync, _clock, new WatcherTrace(_clock, _workTree), (path, heardAt) =>
+        {
+            var relative = Path.GetRelativePath(_workTree, path).Replace('\\', '/');
+            _kept.Enqueue(relative);
+            _heard.Enqueue((relative, TimeSpan.FromTicks(heardAt)));
+        });
     }
 
     [Fact]
@@ -261,6 +265,25 @@ public sealed class IgnoreFilterTests : IDisposable
         Assert.Contains("src/a.cs", _kept);
         Assert.True(_check.Batches.Count > 1, $"{_check.Batches.Count} batches");
         Assert.True(_clock.Elapsed <= IgnoreFilter.HoldLimit, _clock.Elapsed.ToString());
+    }
+
+    // The debouncer tells a write's echo from an event heard before the write by this time.
+    [Fact]
+    public void A_parked_event_is_kept_with_the_time_it_was_heard()
+    {
+        _check.Hold = new TaskCompletionSource();
+        Offer("src/a.cs");
+        _clock.Advance(TimeSpan.FromMilliseconds(300));
+        _check.Hold.SetResult();
+        _check.Hold = new TaskCompletionSource();
+        Offer("x.txt");
+        _clock.Advance(IgnoreFilter.HoldLimit);
+        Offer(".");
+
+        Assert.Equal(
+            new[] { ("src/a.cs", TimeSpan.Zero), ("x.txt", TimeSpan.FromMilliseconds(300)), (".", _clock.Elapsed) },
+            _heard
+        );
     }
 
     [Fact]

@@ -31,6 +31,9 @@ public sealed class RepositoryWatcher : IDisposable
     private TimeSpan _overflowGap = OverflowGapStart;
     private bool _gapOpen;
     private long? _lastOverflow;
+
+    // When the first overflow the open gap holds came, which its release reports as heard; _lastOverflow is the newest.
+    private long? _firstHeldOverflow;
     private bool _overflowHeld;
     private bool _backoffStopped;
     private readonly string[] _privateRefPrefixes;
@@ -38,6 +41,7 @@ public sealed class RepositoryWatcher : IDisposable
     private readonly IgnoreFilter? _ignoreFilter;
     private int _workTreePathsKept;
     private int _overflows;
+    private int _restarts;
     private ITimer? _pollTimer;
     private GitDirSnapshot? _snapshot;
     private int _polling;
@@ -88,7 +92,7 @@ public sealed class RepositoryWatcher : IDisposable
             reportFullAfterWrite: _options.ReportFullAfterWrite
         );
         if (_options.IgnoreCheck is { } check && layout.WorkTree is { } workTree)
-            _ignoreFilter = new IgnoreFilter(workTree, check, _time, _trace, _ => KeepWorkTreePath());
+            _ignoreFilter = new IgnoreFilter(workTree, check, _time, _trace, (_, heardAt) => KeepWorkTreePath(heardAt));
         _backoffTimer = _time.CreateTimer(
             static state => ((RepositoryWatcher)state!).OnGapEnd(),
             this,
@@ -152,19 +156,16 @@ public sealed class RepositoryWatcher : IDisposable
 
     public void Start()
     {
+        if (UsesPolling)
+        {
+            StartPolling();
+            return;
+        }
         lock (_gate)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
             if (_started)
                 return;
-
-            if (UsesPolling)
-            {
-                _snapshot = CaptureSnapshot();
-                _pollTimer = CreatePollTimer();
-                _started = true;
-                return;
-            }
 
             // All roots or none: a root that cannot be watched undoes the ones already started, so Start can be retried.
             var current = default(WatchRoot);
@@ -184,6 +185,27 @@ public sealed class RepositoryWatcher : IDisposable
                 _watchers.Clear();
                 throw;
             }
+            _started = true;
+        }
+    }
+
+    // The capture reads files, so it runs outside _gate, which callers on the UI thread take; a Start or Dispose that
+    // won the race meanwhile leaves this one's snapshot unused and makes no second timer.
+    private void StartPolling()
+    {
+        lock (_gate)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            if (_started)
+                return;
+        }
+        var snapshot = CaptureSnapshot();
+        lock (_gate)
+        {
+            if (_disposed || _started)
+                return;
+            _snapshot = snapshot;
+            _pollTimer = CreatePollTimer();
             _started = true;
         }
     }
@@ -210,6 +232,7 @@ public sealed class RepositoryWatcher : IDisposable
         {
             _backoffStopped = true;
             _overflowHeld = false;
+            _firstHeldOverflow = null;
             _backoffTimer.Dispose();
         }
         // Every call, not only the first, waits here for a running report, so no Dispose returns before it ends.
@@ -236,6 +259,9 @@ public sealed class RepositoryWatcher : IDisposable
     internal int WorkTreePathsKeptForTest => Volatile.Read(ref _workTreePathsKept);
 
     internal int OverflowsForTest => Volatile.Read(ref _overflows);
+
+    // Restarts that have run to their end, catch-up notice included.
+    internal int RestartsForTest => Volatile.Read(ref _restarts);
 
     internal IReadOnlyList<FileSystemWatcher> WatchersForTest
     {
@@ -323,7 +349,7 @@ public sealed class RepositoryWatcher : IDisposable
                     return;
                 ClearIgnoreCache(".gitignore");
             }
-            KeepWorkTreePath();
+            KeepWorkTreePath(_time.GetTimestamp());
             return;
         }
         if (IsInfoExclude(fullPath))
@@ -332,10 +358,10 @@ public sealed class RepositoryWatcher : IDisposable
         _debouncer.Add(kind);
     }
 
-    private void KeepWorkTreePath()
+    private void KeepWorkTreePath(long heardAt)
     {
         Interlocked.Increment(ref _workTreePathsKept);
-        _debouncer.Add(RepositoryChangeKind.WorkingTree);
+        _debouncer.Add(RepositoryChangeKind.WorkingTree, heardAt);
     }
 
     private bool IsInfoExclude(string fullPath) =>
@@ -395,11 +421,13 @@ public sealed class RepositoryWatcher : IDisposable
                 ClearIgnoreCache("restart");
                 _debouncer.Add(RefreshKind(root));
             }
+            Interlocked.Increment(ref _restarts);
         });
     }
 
     private bool Restart(WatchRoot root, FileSystemWatcher failed)
     {
+        bool needsSnapshot;
         lock (_gate)
         {
             var index = _watchers.IndexOf(failed);
@@ -411,6 +439,7 @@ public sealed class RepositoryWatcher : IDisposable
             try
             {
                 _watchers[index] = _restartFailureForTest is { } failure ? throw failure : CreateWatcher(root);
+                return true;
             }
             catch (Exception exception)
             {
@@ -419,9 +448,17 @@ public sealed class RepositoryWatcher : IDisposable
                 // out of watches) is polled from now on; Capture swallows read errors, so nothing escapes here.
                 _watchers.RemoveAt(index);
                 _trace.Note("polling", $"root {root.Path} fell back to polling: {exception.Message}");
-                _snapshot ??= CaptureSnapshot();
-                _pollTimer ??= CreatePollTimer();
+                needsSnapshot = _snapshot is null;
             }
+        }
+        // Outside _gate: the capture reads files just when a dropped share stalls reads (see StartPolling).
+        var snapshot = needsSnapshot ? CaptureSnapshot() : null;
+        lock (_gate)
+        {
+            if (_disposed)
+                return false;
+            _snapshot ??= snapshot;
+            _pollTimer ??= CreatePollTimer();
             return true;
         }
     }
@@ -453,9 +490,15 @@ public sealed class RepositoryWatcher : IDisposable
             // still belongs to that gap, or it would be reported early and released again by the callback.
             forward = !_gapOpen;
             if (forward)
+            {
                 OpenGap();
+            }
             else
+            {
+                if (!_overflowHeld)
+                    _firstHeldOverflow = now;
                 _overflowHeld = true;
+            }
         }
         if (forward)
             _debouncer.Add(RepositoryChangeKind.WorkingTree);
@@ -466,6 +509,7 @@ public sealed class RepositoryWatcher : IDisposable
     private void OnGapEnd()
     {
         TimeSpan released;
+        long heardAt;
         lock (_backoffGate)
         {
             if (_backoffStopped)
@@ -476,12 +520,14 @@ public sealed class RepositoryWatcher : IDisposable
                 return;
             }
             _overflowHeld = false;
+            heardAt = _firstHeldOverflow ?? _time.GetTimestamp();
+            _firstHeldOverflow = null;
             released = _overflowGap;
             var doubled = _overflowGap * 2;
             _overflowGap = doubled > OverflowGapMax ? OverflowGapMax : doubled;
             OpenGap();
         }
-        _debouncer.Add(RepositoryChangeKind.WorkingTree);
+        _debouncer.Add(RepositoryChangeKind.WorkingTree, heardAt);
         _trace.Note("backoff-release", $"overflow back-off: released after {(int)released.TotalSeconds} s");
     }
 

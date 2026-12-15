@@ -518,6 +518,110 @@ public sealed class RepositoryWatcherTests : IDisposable
         Assert.Equal(RepositoryChangeKind.None, await events.CollectAsync(TimeSpan.FromMilliseconds(500)));
     }
 
+    // A fallback capture reads files exactly when a share has dropped and reads stall; a caller on the UI thread pausing
+    // polling, starting a write or ending one must not wait on it.
+    [Fact]
+    public async Task A_held_fallback_capture_blocks_neither_the_pause_nor_a_write_nor_its_end()
+    {
+        var repository = await RepositoryAsync();
+        var (watcher, _) = Start(await LayoutAsync(repository));
+        using var capture = new HeldCapture(watcher);
+        watcher.FailRestartForTest(new IOException("no more watches"));
+
+        watcher.TerminalErrorForTest(GitRoot(watcher));
+        capture.WaitEntered();
+        var callers = Task.Run(() =>
+        {
+            watcher.PollingPaused = true;
+            var write = watcher.SuppressDuringWrite();
+            write.Dispose();
+        });
+
+        Assert.Same(callers, await Task.WhenAny(callers, Task.Delay(TimeSpan.FromSeconds(5))));
+        Assert.False(capture.IsReleased);
+    }
+
+    // Two Starts racing a held capture leave one poll timer: the one that installs second finds the watcher started.
+    [Fact]
+    public async Task A_polling_start_held_in_its_capture_does_not_block_the_pause()
+    {
+        var clock = new ManualClock();
+        var watcher = new RepositoryWatcher(await LayoutAsync(await RepositoryAsync()), Fast, forcePolling: true, clock);
+        _watchers.Add(watcher);
+        using var capture = new HeldCapture(watcher);
+
+        var start = Task.Run(watcher.Start);
+        capture.WaitEntered();
+        var setter = Task.Run(() => watcher.PollingPaused = true);
+        var unblocked = await Task.WhenAny(setter, Task.Delay(TimeSpan.FromSeconds(5)));
+        var released = capture.IsReleased;
+        var second = Task.Run(watcher.Start);
+        await Task.WhenAny(second, Task.Delay(TimeSpan.FromSeconds(2)));
+        capture.Release();
+        await Task.WhenAll(start, second).WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Same(setter, unblocked);
+        Assert.False(released);
+        Assert.Equal(1, clock.Armed);
+    }
+
+    // The back-off's release stands for the overflows it folded; the first of them came before the write, so the release
+    // is no echo of it even though a later one, during the write, put WorkingTree among the write's echo kinds.
+    [Fact]
+    public async Task An_overflow_held_from_before_a_write_is_reported_when_released_after_it()
+    {
+        var clock = new ManualClock();
+        var layout = await LayoutAsync(await RepositoryAsync());
+        var watcher = new RepositoryWatcher(layout, Fast with { ReportFullAfterWrite = false }, forcePolling: false, clock);
+        _watchers.Add(watcher);
+        var reports = new ConcurrentQueue<RepositoryChangeKind>();
+        watcher.Changed += (_, e) => reports.Enqueue(e.Kinds);
+        watcher.Start();
+        var workTree = watcher.Roots.Single(root => root.Kind == WatchRootKind.WorkTree).Path;
+        watcher.OverflowForTest(workTree);
+        clock.Advance(TimeSpan.FromMilliseconds(500));
+        Assert.Equal([RepositoryChangeKind.WorkingTree], reports.ToArray());
+        reports.Clear();
+
+        watcher.OverflowForTest(workTree);
+        clock.Advance(TimeSpan.FromMilliseconds(100));
+        var write = watcher.SuppressDuringWrite();
+        clock.Advance(TimeSpan.FromMilliseconds(100));
+        watcher.OverflowForTest(workTree);
+        clock.Advance(RepositoryWatcher.OverflowGapStart - TimeSpan.FromMilliseconds(800));
+        write.Dispose();
+        Assert.Empty(reports);
+        clock.Advance(TimeSpan.FromSeconds(1));
+
+        Assert.Equal(RepositoryChangeKind.WorkingTree, write.Observed);
+        Assert.Equal([RepositoryChangeKind.WorkingTree], reports.ToArray());
+    }
+
+    // Holds the first snapshot capture until released; later captures pass.
+    private sealed class HeldCapture : IDisposable
+    {
+        private readonly ManualResetEventSlim _entered = new();
+        private readonly ManualResetEventSlim _released = new();
+        private int _calls;
+
+        public HeldCapture(RepositoryWatcher watcher) =>
+            watcher.CaptureHookForTest = () =>
+            {
+                if (Interlocked.Increment(ref _calls) != 1)
+                    return;
+                _entered.Set();
+                _released.Wait(TimeSpan.FromSeconds(30));
+            };
+
+        public bool IsReleased => _released.IsSet;
+
+        public void WaitEntered() => Assert.True(_entered.Wait(TimeSpan.FromSeconds(10)), "no capture started");
+
+        public void Release() => _released.Set();
+
+        public void Dispose() => Release();
+    }
+
     private static string GitRoot(RepositoryWatcher watcher) => watcher.Roots.Single(root => root.Kind == WatchRootKind.Git).Path;
 
     private static string Full(string path) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));

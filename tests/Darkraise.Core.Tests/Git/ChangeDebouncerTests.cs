@@ -95,6 +95,59 @@ public sealed class ChangeDebouncerTests
         Assert.Equal(RepositoryChangeKind.Index | RepositoryChangeKind.WorkingTree, mixed);
     }
 
+    // An event the ignore filter parked before the write and released during it is no echo of the write, so it must not
+    // turn an outside edit of its kind into one.
+    [Fact]
+    public void A_change_heard_before_a_write_and_added_during_it_is_observed_but_not_an_echo()
+    {
+        using var recorder = new Recorder(TimeSpan.FromMilliseconds(50), LongGrace);
+        var heard = recorder.Clock.GetTimestamp();
+        recorder.Clock.Advance(TimeSpan.FromMilliseconds(10));
+        var suppression = recorder.Debouncer.Suppress();
+        recorder.Debouncer.Add(RepositoryChangeKind.WorkingTree, heard);
+        suppression.Dispose();
+        Assert.Equal(RepositoryChangeKind.Full, recorder.Next());
+
+        recorder.Debouncer.Add(RepositoryChangeKind.WorkingTree);
+
+        Assert.Equal(RepositoryChangeKind.WorkingTree, suppression.Observed);
+        Assert.Equal(RepositoryChangeKind.WorkingTree, recorder.Next());
+    }
+
+    [Fact]
+    public void A_change_heard_before_a_write_and_added_after_it_is_reported()
+    {
+        using var recorder = new Recorder(TimeSpan.FromMilliseconds(50), LongGrace);
+        var heard = recorder.Clock.GetTimestamp();
+        recorder.Clock.Advance(TimeSpan.FromMilliseconds(10));
+        var suppression = recorder.Debouncer.Suppress();
+        recorder.Debouncer.Add(RepositoryChangeKind.Index);
+        suppression.Dispose();
+        Assert.Equal(RepositoryChangeKind.Full, recorder.Next());
+
+        recorder.Debouncer.Add(RepositoryChangeKind.Index, heard);
+
+        Assert.Equal(RepositoryChangeKind.Index, recorder.Next());
+    }
+
+    [Fact]
+    public void A_change_heard_during_a_write_still_folds_into_its_full_change()
+    {
+        using var recorder = new Recorder(TimeSpan.FromMilliseconds(50), LongGrace);
+        var suppression = recorder.Debouncer.Suppress();
+        recorder.Clock.Advance(TimeSpan.FromMilliseconds(10));
+        var heard = recorder.Clock.GetTimestamp();
+        recorder.Clock.Advance(TimeSpan.FromMilliseconds(10));
+        recorder.Debouncer.Add(RepositoryChangeKind.WorkingTree, heard);
+        suppression.Dispose();
+        Assert.Equal(RepositoryChangeKind.Full, recorder.Next());
+
+        recorder.Debouncer.Add(RepositoryChangeKind.WorkingTree);
+        recorder.Debouncer.Add(RepositoryChangeKind.WorkingTree, heard);
+
+        recorder.AssertQuiet(TimeSpan.FromMilliseconds(300));
+    }
+
     [Fact]
     public void After_the_grace_window_a_kind_the_write_produced_is_reported_again()
     {

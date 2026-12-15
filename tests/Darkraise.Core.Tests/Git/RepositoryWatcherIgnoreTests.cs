@@ -273,6 +273,41 @@ public sealed class RepositoryWatcherIgnoreTests : IDisposable
         await AssertBuildIsSentAgainAsync(watcher, repository);
     }
 
+    // Smoke test: the debouncer's tests discriminate. This one can pass unfixed when the outside edit lands after the grace
+    // window.
+    [Fact]
+    public async Task A_path_parked_before_a_write_and_released_during_it_leaves_an_outside_edit_reported()
+    {
+        var (repository, layout) = await RepositoryAsync();
+        var added = Path.Combine(repository, "src", "added.cs");
+        File.WriteAllText(added, "a\n");
+        var real = GitIgnoreCheck.Create(_environment.Runner, layout);
+        var sent = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var (watcher, reports) = await StartAsync(layout, async (paths, token) =>
+        {
+            if (paths.Contains("src/added.cs"))
+            {
+                sent.TrySetResult();
+                await release.Task.WaitAsync(token);
+            }
+            return await real(paths, token);
+        });
+        var filter = watcher.IgnoreFilterForTest!;
+
+        watcher.NotifyForTest(added);
+        await sent.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        var write = watcher.SuppressDuringWrite();
+        release.TrySetResult();
+        await filter.WhenIdleForTest();
+        write.Dispose();
+        watcher.NotifyForTest(added);
+        var seen = await reports.CollectAsync(Quiet);
+
+        Assert.Equal(RepositoryChangeKind.WorkingTree, write.Observed);
+        Assert.True(seen.HasFlag(RepositoryChangeKind.WorkingTree), seen.ToString());
+    }
+
     public void Dispose()
     {
         foreach (var watcher in _watchers)
