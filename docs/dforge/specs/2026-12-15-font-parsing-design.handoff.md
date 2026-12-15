@@ -11,7 +11,7 @@
 ## Where things are
 
 - Repository `/root/repositories/darkraise-framework-imaging`, branch `feat/font-parsing` (cut from `master`
-  `a63d26c10`), head `0e4a49006` + this note. Nothing pushed. After the merge the worktree goes back to
+  `a63d26c10`), head `e511df850` + this note. Nothing pushed. After the merge the worktree goes back to
   `git switch --detach master`.
 - The plan: `docs/dforge/specs/2026-12-15-font-parsing-design.md`. Phases 1 and 2 done; its `## Log` lists the choices
   each made. Next: phase 3, "Character maps and glyph names".
@@ -39,7 +39,8 @@ export TMPDIR=<dir on the root disk> AOT_OUT=<dir>; systemd-run --scope -q -p Me
 
 ## Done and checked
 
-- Phase 2's check passes with the commit gate selected: 315 passed, 0 failed, 0 skipped.
+- Phase 2's check passed with the commit gate selected (315 passed, 0 failed, 0 skipped). After it, the name decoding
+  budget was fixed; since then only the `Fonts` filter was run (84 passed), not the AOT tests or the native publish.
 - `SfntConformanceTests`: every sfnt and collection case (CFF and CFF2 ones included) gives fontTools' names and name
   records, style, line metrics, default advances and bearings, vertical origins and table hashes; 14 malformed cases
   keep their contract.
@@ -62,6 +63,9 @@ export TMPDIR=<dir on the root disk> AOT_OUT=<dir>; systemd-run --scope -q -p Me
 
 ## Gotchas
 
+- Work on input must be charged to the load's budget when it is attempted, not when it succeeds, and across all faces:
+  a collection can point 256 faces at overlapping tables (`Overlapping_name_tables_of_a_collection_share_one_budget`).
+  The `cmap` and `post` parsers of phase 3 face the same attack.
 - `tools/test.sh` with a filter text skips its LFS check: always set `DARKRAISE_CONFORMANCE_GATES=commit`. It prints
   failed names only; the assertion text is in the newest `.superpowers/run/test-core-*.log`.
 - A file that opens with an `// Origin:` header needs its project in `THIRD-PARTY-NOTICES.md` at once and a row in
