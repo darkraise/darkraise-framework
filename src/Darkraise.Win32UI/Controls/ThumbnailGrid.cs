@@ -472,6 +472,9 @@ public class ThumbnailGrid : Control, IScrollable, IFrameTickable
 
     internal Layout.Rectangle ItemRectForTest(int index) => ItemRect(Measure(), index, _scroller.Offset);
 
+    /// <summary>An item's rectangle as it is drawn now, in the grid's own coordinates: for a tool that drives the window and aims at an item.</summary>
+    public Layout.Rectangle ItemBounds(int index) => ItemRect(Measure(), index, _scroller.Offset);
+
     internal void PaintContentForTest(IDrawingContext ctx, Layout.Rectangle contentArea) => OnPaintContent(ctx, contentArea);
 
     // ── Geometry ──
