@@ -496,7 +496,7 @@ public class Textarea : TextBox, IScrollable
         POINT pt;
         if (CaretPointForTest is { } testPoint)
             pt = testPoint;
-        else if (NativeMethods.GetFocus() != edit || !NativeMethods.GetCaretPos(out pt))
+        else if (Window.NativeFocus() != edit || !NativeMethods.GetCaretPos(out pt))
             return selEnd;
         var point = (IntPtr)(((pt.Y & 0xFFFF) << 16) | (pt.X & 0xFFFF));
         int ch = (int)NativeMethods.SendMessage(edit, NativeConstants.EM_CHARFROMPOS, IntPtr.Zero, point) & 0xFFFF;

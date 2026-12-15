@@ -1390,7 +1390,7 @@ public class WindowDialog : Window, IFrameTickable
             return;
         var activation = ModalBlocks.Top(OwnerHandle)?.Handle ?? OwnerHandle;
         if (activation != IntPtr.Zero && NativeMethods.IsWindow(activation))
-            NativeMethods.SetForegroundWindow(activation);
+            TakeForeground(activation);
     }
 
     private void OnDialogTokensChanged()

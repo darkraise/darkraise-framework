@@ -1511,7 +1511,7 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
             return;
 
         NativeFocusGrabsForTest++;
-        NativeMethods.SetFocus(Handle);
+        Window.TakeNativeFocus(Handle);
     }
 
     /// <summary>Maps a content-area Y coordinate to the visible flat-list node, or null when out of range.</summary>

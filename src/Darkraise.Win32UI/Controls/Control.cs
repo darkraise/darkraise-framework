@@ -414,7 +414,7 @@ public abstract partial class Control : IDisposable
         if (IsVisualNode)
             InvalidateHostWhole();
         else if (Handle != IntPtr.Zero)
-            NativeMethods.ShowWindow(Handle, value ? NativeConstants.SW_SHOW : NativeConstants.SW_HIDE);
+            NativeMethods.ShowWindow(Handle, value ? (Window.DrivenWithoutFocus ? NativeConstants.SW_SHOWNA : NativeConstants.SW_SHOW) : NativeConstants.SW_HIDE);
         return true;
     }
 

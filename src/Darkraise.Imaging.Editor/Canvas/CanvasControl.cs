@@ -2508,10 +2508,10 @@ public sealed partial class CanvasControl : Control, IFrameTickable
             }
         }
 
-        /// <summary>The real Space key state, which the temporary-pan latch is reconciled against.</summary>
-        internal static bool IsSpaceDown() => (GetKeyState(SpaceKeyCode) & Down) != 0;
+        /// <summary>The Space key's state (the driver's, for a driven window), which the temporary-pan latch is reconciled against.</summary>
+        internal static bool IsSpaceDown() => IsDown(SpaceKeyCode);
 
-        /// <summary>A driven window's driver answers for the modifiers it drives (<c>Window.DrivenKeyState</c>).</summary>
+        /// <summary>A driven window's driver answers for its keys (<c>Window.DrivenKeyState</c>).</summary>
         private static bool IsDown(int vk) => Darkraise.Win32UI.Controls.Window.DrivenKeyState?.Invoke(vk) ?? (GetKeyState(vk) & Down) != 0;
 
         [LibraryImport("user32.dll")]

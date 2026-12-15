@@ -1369,7 +1369,7 @@ public partial class TextBox : Control, IFrameTickable
         base.OnGotFocus();
         _editHasFocus = true;
         if (_editHandle != IntPtr.Zero)
-            NativeMethods.SetFocus(_editHandle);
+            Window.TakeNativeFocus(_editHandle);
         OwnerWindow?.RegisterCaretBlinker(this);
         _caretBlinkRegistrar = OwnerWindow;
         InvalidateBoxStyle(animate: false);
@@ -1541,7 +1541,7 @@ public partial class TextBox : Control, IFrameTickable
         if (_editHandle == IntPtr.Zero)
             return;
 
-        NativeMethods.SetFocus(_editHandle); // target this field for the clipboard/selection commands
+        Window.TakeNativeFocus(_editHandle); // target this field for the clipboard/selection commands
 
         int selStart = 0,
             selEnd = 0;
