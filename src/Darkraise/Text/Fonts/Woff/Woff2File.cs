@@ -90,8 +90,11 @@ internal sealed class Woff2File
             records[i] =
                 !table.IsTransformed ? _records[place] ??= _bytes.Add(table.Tag, _stored[place])
                 : table.Tag == SfntTag.Hmtx ? RebuildMetrics(face, place, glyf, glyphs)
-                : table.Tag == SfntTag.Glyf ? glyphs!.Value.Glyf
-                : glyphs!.Value.Loca;
+                // The face's first glyf and loca tables are not transformed, so this one repeats a tag.
+                : glyphs is not { } rebuilt
+                    ? throw new MalformedFileException($"The font has two {SfntTag.ToText(table.Tag)} tables.")
+                : table.Tag == SfntTag.Glyf ? rebuilt.Glyf
+                : rebuilt.Loca;
         }
 
         return records;

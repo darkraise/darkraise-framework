@@ -627,6 +627,19 @@ public sealed class Woff2Tests
         Refused(Plain(new SfntBuilder().Set("name", Names()).Add("name", Names()).Build()));
     }
 
+    // The second table is transformed and the first is not, or the other way round.
+    [Theory]
+    [InlineData("glyf")]
+    [InlineData("loca")]
+    public void Outlines_named_twice_are_malformed(string tag)
+    {
+        Woff2Entry[] transformed = Sound().Font();
+        Woff2Entry[] plain = Plain(new SfntBuilder().Build());
+
+        Refused([.. plain, .. transformed.Where(table => table.Tag == tag)]);
+        Refused([.. transformed, .. plain.Where(table => table.Tag == tag)]);
+    }
+
     // Every field the header and the blocks must agree on, one step off.
     [Theory]
     [InlineData(8, 1)] // the file's length
