@@ -19,6 +19,12 @@ public enum DeformerKind
     /// by <see cref="Deformer.Amount"/>'s X: thicker or thinner, never longer.
     /// </summary>
     Radial,
+
+    /// <summary>
+    /// Moves each vertex toward the plane through <see cref="Deformer.Center"/> across <see cref="Deformer.Axis"/> by
+    /// <see cref="Deformer.Amount"/>'s X, a share of its distance (1 puts it on the plane): an eyelid closing on its line.
+    /// </summary>
+    Flatten,
 }
 
 /// <summary>
@@ -47,6 +53,18 @@ public sealed record Deformer
     /// on that plane then acts twice.
     /// </summary>
     public bool Mirror { get; init; }
+
+    /// <summary>
+    /// The reach on each axis as a share of <see cref="Radius"/>: (1, 1, 1) reaches a sphere, (1.5, 0.6, 1) a wide, low
+    /// ellipsoid such as an eye's or a mouth's.
+    /// </summary>
+    public Vector3 Reach { get; init; } = Vector3.One;
+
+    /// <summary>
+    /// The share of the reach, 0 to 1, within which the deformer acts in full before it fades: 0 fades from the
+    /// centre; 0.7 keeps a lid closed over the whole eye.
+    /// </summary>
+    public float Core { get; init; }
 }
 
 /// <summary>Which meshes <see cref="MorphBuilder.Add"/> gives the target.</summary>
@@ -159,7 +177,9 @@ public static class MorphBuilder
         Vector3 flip = mirrored ? new Vector3(-1, 1, 1) : Vector3.One;
         Vector3 center = deformer.Center * flip;
         Vector3 from = at - center;
-        float weight = 1 - EditTools.SmoothStep(0, deformer.Radius, from.Length());
+        Vector3 reach = deformer.Reach;
+        float distance = reach == Vector3.One || reach.X <= 0 || reach.Y <= 0 || reach.Z <= 0 ? from.Length() : (from / reach).Length();
+        float weight = 1 - EditTools.SmoothStep(deformer.Radius * Math.Clamp(deformer.Core, 0, 0.99f), deformer.Radius, distance);
         if (weight <= 0)
             return default;
         switch (deformer.Kind)
@@ -170,6 +190,11 @@ public static class MorphBuilder
                 return deformer.Amount * flip * weight;
             case DeformerKind.Scale:
                 return from * (deformer.Amount - Vector3.One) * weight;
+            case DeformerKind.Flatten:
+            {
+                Vector3 across = EditTools.SafeNormalize(deformer.Axis * flip, Vector3.UnitY);
+                return -across * (Vector3.Dot(from, across) * Math.Clamp(deformer.Amount.X, 0, 1) * weight);
+            }
             default:
                 Vector3 axis = EditTools.SafeNormalize(deformer.Axis * flip, Vector3.UnitY);
                 Vector3 away = from - (axis * Vector3.Dot(from, axis));
