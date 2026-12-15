@@ -32,6 +32,23 @@ public partial class Window
     public static bool DrivenPopupsOffScreen { get; set; }
 
     /// <summary>
+    /// For a driven process that measures painting: a window that would stay hidden is shown cloaked instead. Windows
+    /// paints and presents it like any shown window (a hidden one gets no WM_PAINT at all), while the desktop's
+    /// compositor leaves it out of the screen. Where it cannot be cloaked it stays hidden. Takes effect with
+    /// <see cref="DrivenWithoutFocus"/> and <see cref="DrivenPopupsOffScreen"/>; popups stay hidden. Off by default.
+    /// </summary>
+    public static bool DrivenCloaked { get; set; }
+
+    private const int DwmwaCloak = 13;
+
+    /// <summary>Cloaks this window before it is shown; false when the compositor refused, and then it must not be shown.</summary>
+    private bool TryCloak()
+    {
+        int on = 1;
+        return NativeMethods.DwmSetWindowAttribute(Handle, DwmwaCloak, ref on, sizeof(int)) >= 0;
+    }
+
+    /// <summary>
     /// For a process driven by posted input: the pointer's position in screen pixels, or null to ask the real cursor.
     /// A posted mouse message does not move the cursor, so whatever reads it (a tooltip anchored to the pointer, a
     /// context menu opening under it) would follow the person's mouse instead of the driver's. Null by default.
@@ -113,8 +130,8 @@ public partial class Window
 
     /// <summary>How a window is shown: an activating mode gives way to one that does not, or to none on screen.</summary>
     private static WindowShowMode DrivenShowMode(WindowShowMode asked) =>
-        !_drivenWithoutFocus || asked == WindowShowMode.Hidden ? asked
-        : DrivenPopupsOffScreen ? WindowShowMode.Hidden
+        !_drivenWithoutFocus || (asked == WindowShowMode.Hidden && !DrivenCloaked) ? asked
+        : DrivenPopupsOffScreen && !DrivenCloaked ? WindowShowMode.Hidden
         : WindowShowMode.Inactive;
 
     private static unsafe nint InstallFocusHook() => SetWindowsHookExW(WhCbt, &RefuseFocus, 0, GetCurrentThreadId());

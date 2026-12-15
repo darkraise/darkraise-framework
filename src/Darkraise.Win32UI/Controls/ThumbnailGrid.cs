@@ -458,6 +458,9 @@ public partial class ThumbnailGrid : Control, IScrollable, IFrameTickable
         Invalidate();
     }
 
+    /// <summary>How many of the items near the viewport still wait for their thumbnail.</summary>
+    public int PendingThumbnails => _cells.Values.Count(cell => cell.Glyph is null && cell.Pixels is null && cell.Failure is null);
+
     internal Action<Action>? PostForTest { get; set; }
     internal int RealizedCellCountForTest => _cells.Count;
     internal int ScrollOffsetForTest => _scroller.Offset;

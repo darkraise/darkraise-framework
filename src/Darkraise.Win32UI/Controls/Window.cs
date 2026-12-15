@@ -855,6 +855,8 @@ public partial class Window : ContainerControl
         // on a window that has not been shown yet — measured, this call alone took the foreground
         // before ShowWindow ran, which would leave SW_SHOWNOACTIVATE below with nothing to prevent.
         WindowShowMode showMode = DrivenShowMode(ShowMode);
+        if (DrivenCloaked && DrivenWithoutFocus && DrivenPopupsOffScreen && !TryCloak())
+            showMode = WindowShowMode.Hidden;
         if (_titleBar is not null)
             NativeMethods.SetWindowPos(
                 Handle,
