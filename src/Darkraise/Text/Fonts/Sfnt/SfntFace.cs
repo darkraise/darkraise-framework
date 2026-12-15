@@ -7,6 +7,7 @@ internal sealed class SfntFace
     private readonly MetricsTable _horizontal;
     private readonly MetricsTable? _vertical;
     private readonly VorgTable? _origins;
+    private readonly GlyphNames? _glyphNames;
     private readonly SfntDirectory _directory;
 
     private SfntFace(
@@ -16,7 +17,9 @@ internal sealed class SfntFace
         MetricsHeader header,
         MetricsTable horizontal,
         MetricsTable? vertical,
-        VorgTable? origins
+        VorgTable? origins,
+        CmapTable characterMaps,
+        GlyphNames? glyphNames
     )
     {
         _directory = directory;
@@ -26,6 +29,8 @@ internal sealed class SfntFace
         _horizontal = horizontal;
         _vertical = vertical;
         _origins = origins;
+        CharacterMaps = characterMaps;
+        _glyphNames = glyphNames;
     }
 
     public SfntDescription Description { get; }
@@ -33,6 +38,8 @@ internal sealed class SfntFace
     public int GlyphCount { get; }
 
     public FontMetrics Metrics { get; }
+
+    public CmapTable CharacterMaps { get; }
 
     public ReadOnlySpan<TableRecord> Tables => _directory.Records;
 
@@ -61,7 +68,28 @@ internal sealed class SfntFace
             warnings,
             record => VorgTable.Parse(directory.Data(record))
         );
-        return new SfntFace(directory, description, glyphs, header, horizontal, vertical, origins);
+        context.CancellationToken.ThrowIfCancellationRequested();
+        CmapTable? maps = SfntDescription.Optional(
+            directory,
+            SfntTag.Cmap,
+            warnings,
+            record => context.Share(record, () => CmapTable.Parse(directory.Data(record), glyphs, context), glyphs)
+        );
+        if (maps?.Damage is { } damage)
+        {
+            warnings.Add(new FontWarning("cmap", damage));
+        }
+
+        // A post table whose header is damaged was left out, and warned of, with the description.
+        GlyphNames? names = description.Post is null
+            ? null
+            : SfntDescription.Optional(
+                directory,
+                SfntTag.Post,
+                warnings,
+                record => context.Share(record, () => GlyphNames.Parse(directory.Data(record), context))
+            );
+        return new SfntFace(directory, description, glyphs, header, horizontal, vertical, origins, maps ?? CmapTable.None, names);
     }
 
     public bool TryGetTable(uint tag, out ReadOnlyMemory<byte> data)
@@ -80,6 +108,8 @@ internal sealed class SfntFace
     public float? GetTopSideBearing(int glyphId) => glyphId < GlyphCount ? _vertical?.GetSideBearing(glyphId) : null;
 
     public float? GetVerticalOrigin(int glyphId) => glyphId < GlyphCount ? _origins?.GetOriginY(glyphId) : null;
+
+    public string? GetGlyphName(int glyphId) => glyphId < GlyphCount ? _glyphNames?.GetName(glyphId) : null;
 
     private static MetricsTable Vertical(SfntDirectory directory, TableRecord record, int glyphs)
     {

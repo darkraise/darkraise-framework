@@ -36,11 +36,26 @@ public sealed class FontFace
     /// <summary>The style.</summary>
     public FontStyle Style { get; }
 
+    /// <summary>
+    /// The map to look Unicode code points up in, the one with the largest repertoire, or null when the font has no
+    /// Unicode map. A symbol font has none: its codes are in the map of <see cref="CharacterMaps"/> for platform 3,
+    /// encoding 0.
+    /// </summary>
+    public CharacterMap? CharacterMap => Sfnt.CharacterMaps.Best;
+
+    /// <summary>Every character map that can be read, in the font's order.</summary>
+    public IReadOnlyList<CharacterMap> CharacterMaps => Sfnt.CharacterMaps.Maps;
+
     /// <summary>The damaged tables loading left out or read only in part.</summary>
     public IReadOnlyList<FontWarning> Warnings { get; }
 
     /// <summary>The face as it is designed, at the default of every variation axis.</summary>
     public FontInstance DefaultInstance { get; }
+
+    /// <summary>The PostScript name the font gives a glyph, such as <c>Aacute</c>.</summary>
+    /// <param name="glyphId">The glyph.</param>
+    /// <returns>The name, or null when the font names no glyphs or not this one.</returns>
+    public string? GetGlyphName(ushort glyphId) => Sfnt.GetGlyphName(glyphId);
 
     /// <summary>The bytes of a table, for the tables this module does not interpret.</summary>
     /// <param name="tag">The four-character tag, trailing spaces included, such as <c>GSUB</c> or <c>cvt </c>.</param>

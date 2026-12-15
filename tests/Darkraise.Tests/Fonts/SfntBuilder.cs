@@ -99,9 +99,34 @@ internal sealed class SfntBuilder
         return [.. records, .. storage];
     }
 
+    public static byte[] Cmap(params (int Platform, int Encoding, byte[] Subtable)[] subtables)
+    {
+        var records = new List<byte>(Words(0, subtables.Length));
+        var data = new List<byte>();
+        foreach ((int platform, int encoding, byte[] subtable) in subtables)
+        {
+            records.AddRange([.. Words(platform, encoding), .. Long(4 + (8 * subtables.Length) + data.Count)]);
+            data.AddRange(subtable);
+        }
+
+        return [.. records, .. data];
+    }
+
+    // A format 12 subtable, or a format 13 one, whose groups are in the order given.
+    public static byte[] Groups(int format, params (long First, long Last, long Glyph)[] groups) =>
+        [
+            .. Words(format, 0),
+            .. Long(16 + (12 * groups.Length)),
+            .. Long(0),
+            .. Long(groups.Length),
+            .. groups.SelectMany(group => (byte[])[.. Long(group.First), .. Long(group.Last), .. Long(group.Glyph)]),
+        ];
+
+    public static byte[] Post(int version, params byte[] names) => [.. Long(version), .. new byte[28], .. names];
+
     public static byte[] Utf16(string text) => Encoding.BigEndianUnicode.GetBytes(text);
 
-    private static byte[] Long(long value)
+    public static byte[] Long(long value)
     {
         var bytes = new byte[4];
         BinaryPrimitives.WriteUInt32BigEndian(bytes, (uint)value);

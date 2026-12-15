@@ -7,7 +7,7 @@ namespace Darkraise.Text.Fonts;
 // point at the same table hold one copy of it.
 internal sealed class LoadContext(FontLimits limits, CancellationToken cancellationToken)
 {
-    private readonly Dictionary<TableRecord, object> _shared = [];
+    private readonly Dictionary<(TableRecord Record, int GlyphCount), object> _shared = [];
     private long _unpacked;
 
     public FontLimits Limits => limits;
@@ -27,16 +27,17 @@ internal sealed class LoadContext(FontLimits limits, CancellationToken cancellat
         _unpacked += bytes;
     }
 
-    public T Share<T>(TableRecord record, Func<T> parse)
+    // `glyphCount` is for a table whose reading depends on how many glyphs the face declares.
+    public T Share<T>(TableRecord record, Func<T> parse, int glyphCount = 0)
         where T : class
     {
-        if (_shared.TryGetValue(record, out object? known))
+        if (_shared.TryGetValue((record, glyphCount), out object? known))
         {
             return (T)known;
         }
 
         T parsed = parse();
-        _shared.Add(record, parsed);
+        _shared.Add((record, glyphCount), parsed);
         return parsed;
     }
 }

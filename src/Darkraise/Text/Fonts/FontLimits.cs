@@ -22,7 +22,9 @@ public sealed record FontLimits
         init => field = Checked(value, nameof(MaxFileBytes));
     } = 268_435_456;
 
-    /// <summary>The most bytes one load may unpack from the file, the names it decodes included.</summary>
+    /// <summary>
+    /// The most bytes one load may unpack from the file, what it keeps of names, character maps and glyph names included.
+    /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is out of range.</exception>
     public int MaxDecompressedBytes
     {

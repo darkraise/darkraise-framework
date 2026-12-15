@@ -240,7 +240,7 @@ Delivers: asked 1, 5 · Changes: `src/Darkraise/Text/Fonts/` (`.editorconfig`, `
 - Check: `… "FullyQualifiedName~Fonts|FullyQualifiedName~Aot"` — `SfntConformanceTests` (names, style, metrics,
   table hashes of the TrueType and collection cases) and the guards pass.
 
-### Phase 3: Character maps and glyph names
+### Phase 3: Character maps and glyph names (done)
 Delivers: asked 1, 3 · Changes: `Text/Fonts/Sfnt/` (cmap, post), `Text/Fonts/GlyphList.cs`
 - Every subtable format, best-map order, bounded enumeration, `post` names, AGL.
 - Check: `CharacterMapConformanceTests` (TrueType-flavoured cases and synthetic cmap cases) and `CharacterMapTests`.
@@ -381,3 +381,23 @@ session 10 · Session 11: Verify — each ends with a handoff note (dforge:hando
     corpus README records the convention.
   - The notices and `PortedFileHeaderTests` rows are added in each phase with its ported files, because that guard
     refuses an origin header the notices do not name. Phase 2's malformed cases run in `SfntConformanceTests`.
+- 2026-12-15, phase 3 (choices the plan left open):
+  - `cmap` is optional: D9 lists it neither as structure nor as droppable, and fonts embedded in PDF often lack it. A
+    missing one is no fault, a damaged subtable is left out alone, and one warning per table says how many were.
+  - A subtable is read to the end of the `cmap` table, not to its declared length, which shipped fonts get wrong
+    (ttf-parser ignores it too). Loading checks headers and counts only, so it costs the same per encoding record; each
+    record is charged 192 bytes to `MaxDecompressedBytes`, readable or not.
+  - A glyph id past the font's glyph count is no mapping, as in FreeType, so a map only gives glyphs the face has. The
+    table sharing between collection faces therefore keys `cmap` by glyph count too.
+  - Lookups search by each range's last code. A damaged, unsorted subtable can answer a code the enumeration skips; the
+    enumeration never gives a code the lookup does not.
+  - A default variation sequence answers with the best map's glyph, so a caller needs no second lookup.
+  - Four ttf-parser readings were not ported: format 4 lost glyphs past 32,767 and arrays past 64 KiB, format 2 mapped
+    two-byte codes led by a one-byte code, and format 13 searched linearly. Format 8, which it does not read, follows
+    FreeType: its groups hold whole codes and the bitmap is not consulted.
+  - Damaged `post` glyph names are dropped with a warning and the header's values stay. Version 4 (Apple only) gives no
+    names, and an empty name is null.
+  - `GlyphList.ToUnicode` gives a name's whole text (the AGL specification's rules, components and suffixes included),
+    because R43 needs more than single code points; phase 6 takes the one-character results, as the references do.
+  - `CharacterMapConformanceTests` checks the maps of every sfnt and collection case, CFF ones included, and the glyph
+    names of the TrueType ones.

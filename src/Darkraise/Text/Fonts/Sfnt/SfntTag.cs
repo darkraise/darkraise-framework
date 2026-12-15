@@ -10,6 +10,7 @@ internal static class SfntTag
 
     public const uint Cff = 0x43464620; // "CFF "
     public const uint Cff2 = 0x43464632; // CFF2
+    public const uint Cmap = 0x636D6170; // cmap
     public const uint Glyf = 0x676C7966; // glyf
     public const uint Head = 0x68656164; // head
     public const uint Hhea = 0x68686561; // hhea

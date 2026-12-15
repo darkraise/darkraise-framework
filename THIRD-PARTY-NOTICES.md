@@ -753,8 +753,9 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ## ttf-parser
 
-The sfnt table readers in `src/Darkraise/Text/Fonts/Sfnt/` whose first line names it (the table directory, `head`,
-`maxp`, `hhea`, `hmtx`, `name`, `OS/2`, `post`, `VORG` and the choice of line metrics) are ported to C# from
+The sfnt table readers in `src/Darkraise/Text/Fonts/Sfnt/` whose first line names it (the table directory, `cmap`,
+`head`, `maxp`, `hhea`, `hmtx`, `name`, `OS/2`, `post` with Apple's standard glyph names, `VORG` and the choice of line
+metrics) are ported to C# from
 [ttf-parser](https://github.com/harfbuzz/ttf-parser) 0.25.1, which is licensed under MIT or Apache-2.0 at the
 user's choice; it is used here under MIT.
 
@@ -779,6 +780,42 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
+
+## Adobe Glyph List
+
+`src/Darkraise/Text/Fonts/GlyphList.cs` holds the entries of `glyphlist.txt` (table version 2.0) of the
+[Adobe Glyph List](https://github.com/adobe-type-tools/agl-aglfn), without its comments.
+
+BSD 3-Clause License
+
+Copyright 2002-2019 Adobe (http://www.adobe.com/).
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+Redistributions of source code must retain the above copyright notice,
+this list of conditions and the following disclaimer.
+
+Redistributions in binary form must reproduce the above copyright
+notice, this list of conditions and the following disclaimer in the
+documentation and/or other materials provided with the distribution.
+
+Neither the name of Adobe nor the names of its contributors may be
+used to endorse or promote products derived from this software without
+specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ## MySqlConnector
 
