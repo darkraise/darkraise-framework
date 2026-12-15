@@ -272,7 +272,7 @@ Delivers: asked 2, 4, 6 · Changes: `Text/Fonts/Cff/` (CFF2), `Text/Fonts/Woff/`
 - CFF2, `blend`, `vsindex`; WOFF tables with the running budget.
 - Check: `VariableConformanceTests` for the CFF2 case and `WoffConformanceTests` for the WOFF cases pass.
 
-### Phase 9: WOFF2
+### Phase 9: WOFF2 (done)
 Delivers: asked 4, 5 · Changes: `Text/Fonts/Woff/`
 - Directory, Brotli, the `glyf`/`loca` and `hmtx` transforms, WOFF2 collections, the W3C decoder files.
 - Check: `WoffConformanceTests` and `CollectionConformanceTests` pass for every WOFF2 case.
@@ -526,3 +526,23 @@ session 10 · Session 11: Verify — each ends with a handoff note (dforge:hando
     shows at the load.
   - The WOFF cases run in the theories of the fonts they were made from (`SfntConformanceTests.Cases` takes `.woff`);
     `WoffConformanceTests` holds the W3C files and the malformed cases.
+- 2026-12-15, phase 9 (choices the plan left open):
+  - Each table is unpacked from the Brotli stream into memory of its own and the transformed ones are dropped once rebuilt,
+    so a font keeps its rebuilt tables only and nothing is copied twice. `Woff2FontBytes` gives each table an offset that
+    only tells it apart, which is what the sharing between collection faces goes by.
+  - The rebuilt `glyf` and `loca` are the bytes Google's decoder writes, and `head` gets the checksum of the font file it
+    would write, because the corpus pins its tables' hashes. For a font whose directory is not in tag order the two files
+    order their tables differently, and so the checksums differ.
+  - The declared length of `glyf` is only a hint for the first buffer, at most what the streams can hold, and the one of
+    `hmtx` is not looked at; Google's decoder cuts the table to it. The one of `loca` must be right, as the format demands.
+  - Stricter than Google's decoder: the transformation versions 1 and 2 of `glyf` and `loca` and 2 and 3 of `hmtx`, a
+    glyph with more than 32,767 contours, one whose first contour has no point, outlines past the short offsets, and a
+    metadata or private block with a length but no place. Each fails the load.
+  - Google's limit on the compression ratio (100) was not taken: the running budget bounds what a small file can unpack to.
+  - Bytes after the end of the Brotli stream, inside its declared length, are ignored, as in Google's decoder.
+  - A transformed `hmtx` that several faces name is rebuilt for each pair of outlines and metric count it is used with.
+  - `ReadInfoAsync` fetches the stream in pieces of 64 KiB, up to the last table it needs; what it passes over is charged
+    too.
+  - The NativeAOT check of `Text/Fonts/Woff` covers WOFF2 as well, so the count of checks stays 159.
+  - A one-off comparison with Google's decoder over 313,500 damaged fonts (the damage in the file or inside the unpacked
+    stream) gave the same tables and the same verdict but for the differences listed here.
