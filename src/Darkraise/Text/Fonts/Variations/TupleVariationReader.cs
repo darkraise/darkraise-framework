@@ -108,9 +108,9 @@ internal ref struct TupleVariationReader
                 throw new MalformedFileException($"The {Structure} has more deltas than its {deltas.Length} points.");
             }
 
-            foreach (ref float delta in deltas.Slice(i, run))
+            for (int k = i; k < i + run; k++)
             {
-                delta = (control & DeltaSizeMask) switch
+                deltas[k] = (control & DeltaSizeMask) switch
                 {
                     ZeroDeltas => 0,
                     WordDeltas => _deltas.ReadInt16(),

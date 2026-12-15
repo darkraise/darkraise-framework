@@ -140,10 +140,10 @@ internal static class Type1Data
 
     private static void Decrypt(Span<byte> bytes, ref ushort key)
     {
-        foreach (ref byte value in bytes)
+        for (int i = 0; i < bytes.Length; i++)
         {
-            byte cipher = value;
-            value = (byte)(cipher ^ (key >> 8));
+            byte cipher = bytes[i];
+            bytes[i] = (byte)(cipher ^ (key >> 8));
             key = (ushort)(((cipher + key) * 52_845) + 22_719);
         }
     }

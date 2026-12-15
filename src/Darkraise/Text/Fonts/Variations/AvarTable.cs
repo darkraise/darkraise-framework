@@ -51,10 +51,10 @@ internal sealed class AvarTable
     public void Map(Span<float> location)
     {
         var reader = new FontReader(_maps.Span, Structure);
-        foreach (ref float value in location)
+        for (int i = 0; i < location.Length; i++)
         {
-            float mapped = Map(value, ref reader);
-            value = value == 0 ? 0 : Math.Clamp(mapped, -1, 1);
+            float mapped = Map(location[i], ref reader);
+            location[i] = location[i] == 0 ? 0 : Math.Clamp(mapped, -1, 1);
         }
     }
 

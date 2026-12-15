@@ -150,10 +150,10 @@ internal sealed class TrueTypeOutline
             (offsetX, offsetY) = (anchor.X - x, anchor.Y - y);
         }
 
-        foreach (ref TrueTypePoint point in points)
+        for (int i = 0; i < points.Length; i++)
         {
-            (float x, float y) = Transform(point.X, point.Y);
-            point = point with { X = x + offsetX, Y = y + offsetY };
+            (float x, float y) = Transform(points[i].X, points[i].Y);
+            points[i] = points[i] with { X = x + offsetX, Y = y + offsetY };
         }
 
         (float X, float Y) Transform(float x, float y) => ((xx * x) + (yx * y), (xy * x) + (yy * y));
