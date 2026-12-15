@@ -53,8 +53,8 @@ internal sealed partial class InputRouter
             return true;
         }
 
-        // A menu or a dropdown the pointer opened takes the keys until it closes.
-        if (TopmostOverlay is { } overlay && overlay is not IPointerSession && !ReferenceEquals(overlay, _keyPointerOverlay))
+        // A menu or a dropdown the pointer opened takes the keys until it closes. A tooltip that came up under the pointer takes none.
+        if (TopmostOverlay is { } overlay and not Tooltip && overlay is not IPointerSession && !ReferenceEquals(overlay, _keyPointerOverlay))
             return false;
         if (vk == Window.KeyboardPointerKey)
         {
