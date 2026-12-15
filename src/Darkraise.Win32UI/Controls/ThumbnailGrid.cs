@@ -1220,7 +1220,7 @@ public partial class ThumbnailGrid : Control, IScrollable, IFrameTickable
         var menu = ItemContextMenu?.Invoke(index);
         if (menu is { Items.Count: > 0 } && (OwnerWindow ?? FindOwnerWindow())?.Handle is { } host && host != IntPtr.Zero)
         {
-            NativeMethods.GetCursorPos(out var point);
+            InputState.GetCursorPos(out var point);
             menu.Show(host, point.X, point.Y, this);
         }
     }

@@ -40,7 +40,7 @@ public partial class DataGrid
     /// <summary>Builds the cell context, raises <see cref="CellRightClicked"/>, and shows the attached menu.</summary>
     private void ShowCellContextMenu(int displayRow, int col)
     {
-        NativeMethods.GetCursorPos(out var pt);
+        InputState.GetCursorPos(out var pt);
         var context = BuildCellContext(displayRow, col, pt.X, pt.Y);
         CellRightClicked?.Invoke(context);
 

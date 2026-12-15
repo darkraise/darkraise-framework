@@ -2300,7 +2300,7 @@ public partial class Window : ContainerControl
     {
         if (PointerInClientForTest is { } probe)
             return probe();
-        if (Handle == IntPtr.Zero || !NativeMethods.GetCursorPos(out var point))
+        if (Handle == IntPtr.Zero || !InputState.GetCursorPos(out var point))
             return false;
         if (!NativeMethods.ScreenToClient(Handle, ref point) || !NativeMethods.GetClientRect(Handle, out var client))
             return false;

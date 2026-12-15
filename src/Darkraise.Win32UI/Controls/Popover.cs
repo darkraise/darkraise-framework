@@ -749,7 +749,8 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay, IOverlayHost
         // is a fully opaque panel — the flash this whole mechanism exists to remove.
         ApplyWindowAlpha(AnimateTransitions ? 0f : 1f);
 
-        // Show without activating — prevents parent window from losing focus
+        // Show without activating — prevents parent window from losing focus. A driven process that shows
+        // nothing (Window.DrivenPopupsOffScreen) keeps the popup hidden: it is open in every other way.
         NativeMethods.SetWindowPos(
             Handle,
             IntPtr.Zero,
@@ -757,7 +758,7 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay, IOverlayHost
             0,
             0,
             0,
-            NativeConstants.SWP_SHOWWINDOW
+            (Window.DrivenPopupsOffScreen ? 0u : NativeConstants.SWP_SHOWWINDOW)
                 | NativeConstants.SWP_NOACTIVATE
                 | NativeConstants.SWP_NOMOVE
                 | NativeConstants.SWP_NOSIZE
@@ -1414,7 +1415,7 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay, IOverlayHost
                     bool isOnTrigger = false;
                     if (_target is not null)
                     {
-                        NativeMethods.GetCursorPos(out var cursorPt);
+                        InputState.GetCursorPos(out var cursorPt);
                         var targetRect = GetTriggerScreenRect();
                         isOnTrigger =
                             cursorPt.X >= targetRect.Left
