@@ -15,7 +15,7 @@ generate.py <format> --build-only [--root <dir>]
 --inputs prints the comma-joined repository paths of the committed files of other corpora the format's generator reads
 (empty for most formats): what a references run fetches from Git LFS beside the format's own corpus. For a values
 corpus it prints the Git LFS patterns of the corpus's own cases and references.
-A values corpus (icc, resample, metadata, serving; kind "values") is written whole by its own generator script, which builds its pinned
+A values corpus (icc, resample, metadata, serving, fonts; kind "values") is written whole by its own generator script, which builds its pinned
 reference itself: no tool option applies, nothing is carried, and --verify compares the two directories byte for byte.
 webp-encode: --reference-tool is the encode reference and --check-tool its SIMD-on build when generating; under
 --verify, --reference-tool is webp_reference and --encoder-tool the webp-encode-host command.
@@ -162,6 +162,9 @@ FORMATS = {
     # avif-encode-host, and checks a seeded random batch it does not commit.
     "avif-encode": {"kind": "values", "generator": "avif_generate.py", "arguments": ["--random", "32", "--seed", "20261211"],
                     "timeout": 7200},
+    # The fonts corpus: fonts_generate.py reads each case with the pinned fontTools in its own virtual environment
+    # and checks the CFF and Type1 outlines against FreeType, which it builds with woff2.
+    "fonts": {"kind": "values", "generator": "fonts_generate.py", "timeout": 3600},
 }
 VALUES_TIMEOUT_SECONDS = 1800
 LFS_POINTER_PREFIX = b"version https://git-lfs.github.com/spec/v1"
@@ -379,7 +382,9 @@ def main(argv):
             metadata = f" perl {EXIFTOOL_PERL_SPEC}" if args.format.startswith("metadata") else ""
             # avif_build.py builds libaom (Perl, make) and its own cmake, meson and ninja.
             avif = " perl make" if args.format == "avif-encode" else ""
-            print("cc=gcc python3 curl git-lfs" + metadata + avif)
+            # fonts_generate.py builds FreeType (configure, make) and woff2 (C++).
+            fonts = " c++ make" if args.format == "fonts" else ""
+            print("cc=gcc python3 curl git-lfs" + metadata + avif + fonts)
         elif spec.get("build") == "libpng-apng":
             print("cc=gcc c++ python3 curl git-lfs patch")
         elif "pkg_config" not in spec and spec.get("build") in (
