@@ -337,3 +337,26 @@ session 10 · Session 11: Verify — each ends with a handoff note (dforge:hando
 ## Log
 
 - 2026-12-15, approval: owner approved the plan; avar 2 deferred to a later row, Vector canvas runs as a parallel lane, plain Type1 only, no benchmark rows in this epic.
+- 2026-12-15, phase 1 (plan changes, none changing scope):
+  - `woff2` 1.0.3 replaces 1.0.2 as the compressor and as D10's port origin: 1.0.2 predates the overlapSimpleBitmap D8
+    must read (added 2022, released 2026-12-01 in 1.0.3 with two bounds-check fixes).
+  - References are one gzipped JSON per face (`references/<face>.json.gz`): Roboto Flex's 23 locations alone are
+    25 MB as plain JSON. A WOFF, WOFF2 or collection case names its source face's reference after the generator
+    checked fontTools reads both alike, with `tableHashes` for tables whose decoded bytes differ (WOFF2's from
+    `woff2_decompress`) and `absentTables` for the `DSIG` WOFF2 encoders drop. The corpus is 20.8 MB.
+  - fontTools reads no `post` 2.5 and no WOFF2 collection: `synth-post25`'s names come from Apple's standard order,
+    and the WOFF2 collection's faces are read from `woff2_decompress`'s output.
+  - The W3C WOFF2 files come from web-platform-tests `css/WOFF2` (w3c/woff2-tests commits only the generators), WOFF
+    1.0's from w3c/woff's user-agent suite; each verdict is the page's test glyph (`P` load, `F` refuse); six pages
+    that load no single test font are excluded.
+  - Small subset cases (`small-*`) were added: the malformed cases are cut from them (cut from the full fonts they
+    were 15 MB), and they are the few-kilobyte fonts D13 and D14 take as seeds and embedded fonts.
+  - The CID FD-matrix case is a bare CFF in Adobe's arrangement (identity top matrix, 1/1000 in each FD): FreeType
+    scales an sfnt-wrapped one twice, and gives unscaled CID outlines in the top matrix's units, so it is
+    cross-checked at the reading's units per em in pixels. No case composes an FD matrix that changes coordinates;
+    phase 5 holds that composition with hand-written tests.
+  - FreeType cross-checks the CFF, CFF2 and Type1 faces only (TrueType is out of D11's cross-check: FreeType's
+    unscaled decomposition truncates implied midpoints) and compares contours in any order (its CFF `seac` draws the
+    accent first). `cases.json` adds the tolerance `normalized`, 1/8192.
+  - Malformed contract choices: `loca` is checked at load; `hhea` with no metrics is malformed; a `seac` on a `seac`
+    is malformed at its glyph.
