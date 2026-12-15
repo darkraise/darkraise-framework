@@ -492,6 +492,7 @@ public partial class ModelView : Control, IFrameTickable
         _time = 0;
         _loop = true;
         _speed = 1;
+        _loopRange = null;
         _playing = CanPlay;
         _poseDirty = false;
         _shownWorld = null;
@@ -539,7 +540,12 @@ public partial class ModelView : Control, IFrameTickable
     {
         float duration = Duration;
         float time = _time + seconds;
-        if (time >= duration)
+        // A loop range plays its part of the clip on repeat.
+        if (_loop && _loopRange is { } range && range.End - range.Start > 1e-3f && time >= range.End)
+        {
+            time = range.Start + ((time - range.Start) % (range.End - range.Start));
+        }
+        else if (time >= duration)
         {
             if (_loop)
             {
@@ -575,6 +581,15 @@ public partial class ModelView : Control, IFrameTickable
         }
 
         return world;
+    }
+
+    private (float Start, float End)? _loopRange;
+
+    /// <summary>The part of the clip that plays on repeat while <see cref="Loop"/> is on, in seconds; null for the whole clip.</summary>
+    public (float Start, float End)? LoopRange
+    {
+        get => _loopRange;
+        set => _loopRange = value is { } range && range.End > range.Start ? range : null;
     }
 
     private IPoseSimulation? _simulation;
