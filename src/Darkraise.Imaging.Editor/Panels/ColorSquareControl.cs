@@ -13,10 +13,6 @@ namespace Darkraise.Imaging.Editor.Panels;
 /// </summary>
 internal sealed class ColorSquareControl : Control
 {
-    // Filling every pixel individually is one Direct2D fill call per pixel — for a 200x200 square
-    // that's 40000 calls per frame during a drag. A 2px band cuts that 4x with no visible banding.
-    private const int BandStep = 2;
-
     public ColorSquareControl()
     {
         Cursor = CursorType.Hand;
@@ -80,23 +76,45 @@ internal sealed class ColorSquareControl : Control
 
     protected override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
     {
+        if (contentArea.Width <= 0 || contentArea.Height <= 0)
+            return;
+        // One picture, made again when the hue or the size changed and not when anything else beside it is repainted: a
+        // call per cell is thousands of fills, each with a brush of its own, at every frame of a stroke on the canvas.
         double hue = State?.H ?? 0;
-        for (int by = contentArea.Y; by < contentArea.Bottom; by += BandStep)
+        if (_square is null || _squareHue != hue || _squareArea != contentArea)
         {
-            int bandHeight = Math.Min(BandStep, contentArea.Bottom - by);
-            for (int bx = contentArea.X; bx < contentArea.Right; bx += BandStep)
+            _square = Picture(contentArea, hue);
+            (_squareHue, _squareArea) = (hue, contentArea);
+        }
+
+        ctx.DrawImageData(_square, contentArea.Width, contentArea.Height, contentArea.X, contentArea.Y, contentArea.Width, contentArea.Height);
+    }
+
+    private byte[]? _square;
+    private double _squareHue;
+    private Rectangle _squareArea;
+
+    private byte[] Picture(Rectangle area, double hue)
+    {
+        var pixels = new byte[area.Width * area.Height * 4];
+        int at = 0;
+        for (int y = area.Y; y < area.Bottom; y++)
+        {
+            for (int x = area.X; x < area.Right; x++)
             {
-                int bandWidth = Math.Min(BandStep, contentArea.Right - bx);
-                // ValueAt divides by Width/Height (the control's own bounds, matching what
-                // OnMouseDown's local coordinates are measured against) — NOT contentArea's own
-                // width/height. Feeding it control-local bx/by here, rather than content-relative
-                // bx - contentArea.X, keeps painting and picking on the same coordinate space even
-                // if this control is ever given non-zero Padding.
-                var (s, v) = ValueAt(bx, by);
+                // ValueAt divides by Width/Height (the control's own bounds, matching what OnMouseDown's local
+                // coordinates are measured against), so painting and picking share one coordinate space even if this
+                // control is ever given non-zero Padding.
+                var (s, v) = ValueAt(x, y);
                 var color = ColorMath.HsvToRgb(new Hsv(hue, s * 100, v * 100));
-                ctx.FillRectangle(bx, by, bandWidth, bandHeight, color);
+                pixels[at++] = color.B;
+                pixels[at++] = color.G;
+                pixels[at++] = color.R;
+                pixels[at++] = 255;
             }
         }
+
+        return pixels;
     }
 
     protected override void OnMouseDown(MouseButton button, int x, int y)

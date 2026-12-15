@@ -378,6 +378,8 @@ public partial class ModelView
     private void ModelReplaced(Model? model)
     {
         _hasMorphs = model is not null && model.Meshes.Any(mesh => mesh.TargetCount > 0);
+        if (model is null || !ReferenceEquals(_pickedSurface?.Model.Meshes, model.Meshes))
+            _pickedSurface = null;
         _morphs = null;
         _pendingLook = null;
         _hotHandle = -1;
@@ -529,7 +531,34 @@ public partial class ModelView
             }
         }
 
-        return _picker = new ModelPicker(model, world, morphs);
+        // A model replaced by one that differs in its pictures alone, as after each stroke of a brush, has the surface it had.
+        if (
+            _pickedSurface is { } last
+            && ReferenceEquals(last.Model.Meshes, model.Meshes)
+            && ReferenceEquals(last.Model.Nodes, model.Nodes)
+            && world.AsSpan().SequenceEqual(last.World)
+            && SameWeights(model, morphs, last.Morphs)
+        )
+            return _picker = last.Picker;
+
+        _picker = new ModelPicker(model, world, morphs);
+        _pickedSurface = (model, [.. world], morphs, _picker);
+        return _picker;
+    }
+
+    private (Model Model, Matrix4x4[] World, ModelMorphState? Morphs, ModelPicker Picker)? _pickedSurface;
+
+    private static bool SameWeights(Model model, ModelMorphState? one, ModelMorphState? other)
+    {
+        if (one is null || other is null)
+            return one is null && other is null;
+        for (int mesh = 0; mesh < model.Meshes.Count; mesh++)
+        {
+            if (!one[mesh].AsSpan().SequenceEqual(other[mesh]))
+                return false;
+        }
+
+        return true;
     }
 
     private Ray? RayAt(int x, int y)
