@@ -277,23 +277,26 @@ internal static class Ep08Support
         throw new InvalidOperationException("The pages never completed.");
     }
 
-    internal static long WholePatchBytes(GitRunner runner, Ep08Repo repo, bool range)
+    // The raw bytes of the commit's patch, limited to the paths when named, from the arguments the page reader runs.
+    internal static async Task<long> WholePatchBytesAsync(GitRunner runner, Ep08Repo repo, IEnumerable<string>? paths = null)
     {
         long total = 0;
-        string[] revisions = range
-            ? ["HEAD~1", "HEAD"]
-            : [repo.Commit.Parents.Count > 0 ? repo.Commit.Parents[0] : "--root", repo.Commit.Sha];
-        var result = runner
-            .RunStreamingAsync(
-                new GitInvocation(repo.Layout.CommandDirectory, ["diff-tree", "-r", "-p", "--no-renames", .. revisions]),
-                chunk =>
-                {
-                    total += chunk.Length;
-                    return true;
-                }
-            )
-            .GetAwaiter()
-            .GetResult();
+        string[] revisions =
+            repo.Commit.Parents.Count > 0
+                ? [repo.Commit.Parents[0], repo.Commit.Sha]
+                : ["--root", "--no-commit-id", repo.Commit.Sha];
+        string[] pathspecs = paths is null ? [] : [.. paths.Select(path => ":(literal)" + path)];
+        var result = await runner.RunStreamingAsync(
+            new GitInvocation(
+                repo.Layout.CommandDirectory,
+                [.. GitDiff.PatchArguments(new DiffOptions()), "--no-renames", .. revisions, "--", .. pathspecs]
+            ),
+            chunk =>
+            {
+                total += chunk.Length;
+                return true;
+            }
+        );
         Assert.True(result.Success, result.StandardError);
         return total;
     }
@@ -1026,10 +1029,21 @@ public sealed class Ep08PageContentAcceptanceTests : IDisposable
         Assert.False(stopped.Complete);
         Assert.Equal(21, stopped.Files.Count);
         Assert.Equal(21 * 23, KeptLines(stopped));
-        var completeLine = Assert.Single(listener.Lines, line => line.Contains("1081", StringComparison.Ordinal));
+        long completeBytes = await Ep08Support.WholePatchBytesAsync(_environment.Runner, repo);
+        long stoppedBytes = await Ep08Support.WholePatchBytesAsync(
+            _environment.Runner,
+            repo,
+            stopped.Files.Select(Ep08Support.KeyOf)
+        );
+        Assert.True(stoppedBytes < completeBytes);
+        var completeLine = Assert.Single(listener.Lines, line =>
+            line.Contains($"kept 1081 lines and {completeBytes} bytes", StringComparison.Ordinal)
+        );
         Assert.Contains("47", completeLine, StringComparison.Ordinal);
         Assert.Contains("complete", completeLine, StringComparison.OrdinalIgnoreCase);
-        var stoppedLine = Assert.Single(listener.Lines, line => line.Contains("483", StringComparison.Ordinal));
+        var stoppedLine = Assert.Single(listener.Lines, line =>
+            line.Contains($"kept 483 lines and {stoppedBytes} bytes", StringComparison.Ordinal)
+        );
         Assert.Contains("47", stoppedLine, StringComparison.Ordinal);
         Assert.Contains("21", stoppedLine, StringComparison.Ordinal);
         Assert.Contains("budget", stoppedLine, StringComparison.OrdinalIgnoreCase);
@@ -1046,11 +1060,15 @@ public sealed class Ep08PageContentAcceptanceTests : IDisposable
         var observer = new Ep08Observer
         {
             OnRunStarted = () =>
+            {
+                // Another page cancelled at the same time, as a concurrent test's would be: the listener is process-wide.
+                GitTrace.Information("diff page: requested all files, returned 0, kept 0 lines and 0 bytes, stop cancelled");
                 _ = Task.Run(async () =>
                 {
                     await Task.Delay(250);
                     await cancel.CancelAsync();
-                }),
+                });
+            },
         };
         var runner = Ep08Support.Observed(_environment, observer);
         using var listener = new Ep08TraceListener();
@@ -1064,7 +1082,7 @@ public sealed class Ep08PageContentAcceptanceTests : IDisposable
                     repo.Commit,
                     new DiffOptions(),
                     new DiffPageBudget(int.MaxValue, int.MaxValue),
-                    null,
+                    repo.Changes,
                     cancel.Token
                 )
             );
@@ -1074,7 +1092,11 @@ public sealed class Ep08PageContentAcceptanceTests : IDisposable
             Trace.Listeners.Remove(listener);
         }
 
-        var line = Assert.Single(listener.Lines, line => line.Contains("cancel", StringComparison.OrdinalIgnoreCase));
+        // a39, the other test that names 300 files, never cancels.
+        var line = Assert.Single(listener.Lines, line =>
+            line.Contains("requested 300 ", StringComparison.Ordinal)
+            && line.Contains("cancel", StringComparison.OrdinalIgnoreCase)
+        );
         Assert.DoesNotContain("budget", line, StringComparison.OrdinalIgnoreCase);
         Assert.Equal(GitRunStopReason.Cancelled, Assert.Single(observer.Completed).StopReason);
     }

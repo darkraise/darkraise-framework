@@ -1357,10 +1357,12 @@ public sealed class Ep08MergeCostAcceptanceTests(ITestOutputHelper output)
 {
     private const string Word = "version";
 
-    private static readonly string[] PassNames =
+    // The passes EP-08a reworked to visit only edited and painted lines, and those it left scanning the whole document
+    // (program register row 266).
+    private static readonly string[] ReworkedPasses = ["BracketDepths", "SearchMatches"];
+
+    private static readonly string[] KeptPasses =
     [
-        "BracketDepths",
-        "SearchMatches",
         "MaxCols",
         "FoldTest",
         "VisibleRows",
@@ -1368,6 +1370,8 @@ public sealed class Ep08MergeCostAcceptanceTests(ITestOutputHelper output)
         "BracketMatch",
         "Occurrences",
     ];
+
+    private static readonly string[] PassNames = [.. ReworkedPasses, .. KeptPasses];
 
     private static MergePanes Panes(int lines, int conflicts = 300) =>
         Ep08MergeDocuments.Panes(Ep08MergeDocuments.Lock(lines, conflicts), json: true);
@@ -1473,9 +1477,18 @@ public sealed class Ep08MergeCostAcceptanceTests(ITestOutputHelper output)
         {
             var (visited, milliseconds) = large.Passes[pass];
             output.WriteLine($"{pass}: {visited:F1} lines visited, {milliseconds:F3} ms per keystroke");
+        }
+        foreach (var pass in KeptPasses)
+        {
+            double milliseconds = large.Passes[pass].Milliseconds;
+            Assert.True(milliseconds <= 1.0, $"{pass}, left in place, takes {milliseconds:F3} ms a keystroke at 30,000 lines");
+        }
+        foreach (var pass in ReworkedPasses)
+        {
+            double visited = large.Passes[pass].Visited;
             Assert.True(
-                visited <= large.Painted + 2 || milliseconds <= 1.0,
-                $"{pass} visits {visited:F1} lines and takes {milliseconds:F3} ms a keystroke at 30,000 lines"
+                visited <= large.Painted + 2,
+                $"{pass}, reworked, visits {visited:F1} lines a keystroke at 30,000 lines, {large.Painted} painted"
             );
         }
     }
