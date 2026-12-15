@@ -185,6 +185,7 @@ public partial class ModelView : Control, IFrameTickable
         {
             _model = value;
             _viewPending = true;
+            _replacing = false;
             StartPlayback(value);
             Prepare();
         }
@@ -199,12 +200,14 @@ public partial class ModelView : Control, IFrameTickable
     public void ReplaceModel(Model model)
     {
         ArgumentNullException.ThrowIfNull(model);
-        if (_model is null || _prepared is null)
+        if (_model is null)
         {
             Model = model;
             return;
         }
 
+        // The model shown stays until the new one is prepared: the view keeps its frame and takes input meanwhile.
+        _replacing = _prepared is not null;
         (int clip, float time, bool playing, bool loop, float speed) = (_clip, _time, _playing, _loop, _speed);
         // A model that had no clip chose none: the new model's first clip plays, as on a model shown first.
         bool hadClips = _model.Animations.Count > 0;
@@ -629,19 +632,27 @@ public partial class ModelView : Control, IFrameTickable
 
     private ModelBounds PreparedBounds => _prepared?.Model.Bounds ?? ModelBounds.Empty;
 
+    // A prepared model of the last model is still shown while its replacement is prepared; it is drawn no more, for the
+    // pose is the new model's.
+    private bool _replacing;
+
     private void Prepare()
     {
         int generation = ++_generation;
         _preparing?.Cancel();
         _preparing = null;
-        Retire();
+        if (!_replacing)
+            Retire();
         if (_model is not { } model)
         {
+            _replacing = false;
+            Retire();
             SetState(ModelViewState.Empty);
             return;
         }
 
-        SetState(ModelViewState.Preparing);
+        if (!_replacing)
+            SetState(ModelViewState.Preparing);
         IModelRenderer renderer = _renderer;
         var cancel = new CancellationTokenSource();
         _preparing = cancel;
@@ -678,6 +689,16 @@ public partial class ModelView : Control, IFrameTickable
         }
 
         _preparing = null;
+        if (_replacing)
+        {
+            // The last frame stays up until the new model's first one is drawn.
+            (byte[]? frame, int width, int height, bool full) = (_frame, _frameWidth, _frameHeight, _frameIsFull);
+            _replacing = false;
+            Retire();
+            if (prepared is not null)
+                (_frame, _frameWidth, _frameHeight, _frameIsFull) = (frame, width, height, full);
+        }
+
         if (prepared is null)
         {
             _failureText = failure?.Message ?? "";
@@ -760,7 +781,7 @@ public partial class ModelView : Control, IFrameTickable
 
     private void RequestFrame()
     {
-        if (_prepared is null)
+        if (_prepared is null || _replacing)
             return;
         Rectangle box = LocalContentBox();
         if (box.Width <= 0 || box.Height <= 0)
@@ -842,6 +863,11 @@ public partial class ModelView : Control, IFrameTickable
         {
             if (prepared.Renders == 0)
                 prepared.Model.Dispose();
+        }
+        else if (_replacing)
+        {
+            // A frame of the model being replaced, posed by its own nodes: not shown over the new one.
+            _spare = pixels;
         }
         else if (failure is OperationCanceledException)
         {
