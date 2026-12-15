@@ -519,8 +519,6 @@ public sealed class ControlSizeLayoutAcceptanceTests
             }
         }
 
-        paint();
-        Assert.True(hostedControlsPaint());
         AssertSchedulerRecords(scope); // the scheduler works on this thread
         sibling.Width = 21;
         Assert.True(scope.IsPending(window)); // and the window records
@@ -528,6 +526,7 @@ public sealed class ControlSizeLayoutAcceptanceTests
         _ = frames.TakeWithFlushes();
         PendingHostLayout.ResetCountersForTest();
 
+        // The first paint, which creates and sizes the hosted controls, counts too.
         for (int i = 0; i < 100; i++)
         {
             paint();
@@ -537,6 +536,7 @@ public sealed class ControlSizeLayoutAcceptanceTests
         Assert.Equal(0, PendingHostLayout.CountersForTest.Recorded);
         Assert.Equal(0, scope.PendingCount);
         Assert.Equal(0, frames.TakeRaw().LayoutPasses);
+        Assert.True(hostedControlsPaint());
     }
 
     [Fact(DisplayName = "A8: no Drop or Preserve method assigns another control's Width or Height through the public setter")]
