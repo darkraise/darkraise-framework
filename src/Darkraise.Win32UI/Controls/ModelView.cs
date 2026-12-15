@@ -565,7 +565,39 @@ public partial class ModelView : Control, IFrameTickable
         _spareWorld = null;
         SampleLocal(model);
         ModelPose.World(model, _poseLocal, world);
+        if (_simulation is { } simulation)
+        {
+            // Secondary motion moves on by the real time since it last did, whatever the clip's speed.
+            long now = System.Diagnostics.Stopwatch.GetTimestamp();
+            float seconds = _simulatedAt == 0 ? 0 : (float)System.Diagnostics.Stopwatch.GetElapsedTime(_simulatedAt, now).TotalSeconds;
+            _simulatedAt = now;
+            simulation.Apply(model, _poseLocal, world, seconds);
+        }
+
         return world;
+    }
+
+    private IPoseSimulation? _simulation;
+    private long _simulatedAt;
+
+    /// <summary>
+    /// Secondary motion applied to each drawn pose after the clip and the overrides (spring bones); null for none.
+    /// While it is <see cref="IPoseSimulation.Active"/> the view keeps drawing, even with the clip paused.
+    /// </summary>
+    public IPoseSimulation? Simulation
+    {
+        get => _simulation;
+        set
+        {
+            _simulation = value;
+            _simulatedAt = 0;
+            if (value is not null && _prepared is not null)
+            {
+                _poseDirty = Posable;
+                RegisterTick();
+                RequestFrame();
+            }
+        }
     }
 
     private void RegisterTick() => (OwnerWindow ?? FindOwnerWindow())?.FrameScheduler?.RegisterContinuous(this);
@@ -901,8 +933,10 @@ public partial class ModelView : Control, IFrameTickable
         // A hidden view holds its time until it is shown again.
         if (_playing && _prepared is not null && Visible)
             Advance(Math.Min(deltaMs, LongestTickMs) / 1000f * _speed);
+        else if (_simulation is { Active: true } && _prepared is not null && Visible)
+            PoseChanged();
 
-        if (!_moving && !_playing)
+        if (!_moving && !_playing && _simulation is not { Active: true })
             OwnerWindow?.FrameScheduler?.UnregisterContinuous(this);
     }
 
