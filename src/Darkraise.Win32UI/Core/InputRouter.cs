@@ -405,7 +405,7 @@ internal sealed partial class InputRouter
         windowY = 0;
         if (_window.Handle == IntPtr.Zero)
             return false;
-        if (!NativeMethods.GetCursorPos(out var pt))
+        if (!InputState.GetCursorPos(out var pt))
             return false;
         NativeMethods.ScreenToClient(_window.Handle, ref pt);
         windowX = _window.ToLogical(pt.X);

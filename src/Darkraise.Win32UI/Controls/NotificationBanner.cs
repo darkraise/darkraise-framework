@@ -488,7 +488,9 @@ public class NotificationBanner : ContainerControl, IScaleVolatileSurface
 
         // SW_SHOWNOACTIVATE (not SW_SHOWNORMAL) so showing the banner never steals focus/activation
         // from the main window — WS_EX_NOACTIVATE alone doesn't stop SW_SHOWNORMAL from activating.
-        NativeMethods.ShowWindow(Handle, NativeConstants.SW_SHOWNOACTIVATE);
+        // A driven process that shows nothing keeps the banner hidden; it runs its timers and events all the same.
+        if (!Window.DrivenPopupsOffScreen)
+            NativeMethods.ShowWindow(Handle, NativeConstants.SW_SHOWNOACTIVATE);
 
         _animProgress = 0f;
         _leaving = false;

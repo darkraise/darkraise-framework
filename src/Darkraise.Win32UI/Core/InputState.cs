@@ -15,6 +15,22 @@ namespace Darkraise.Win32UI.Core;
 internal static class InputState
 {
     /// <summary>
+    /// The pointer's position in screen pixels: the driver's answer when the process is driven by posted input
+    /// (<see cref="Controls.Window.DrivenCursorPosition"/>), else the real cursor. Controls ask here rather than
+    /// calling <see cref="NativeMethods.GetCursorPos"/> themselves, for the reason <see cref="IsKeyDown"/> exists.
+    /// </summary>
+    internal static bool GetCursorPos(out POINT point)
+    {
+        if (Controls.Window.DrivenCursorPosition?.Invoke() is var (x, y))
+        {
+            point = new POINT { X = x, Y = y };
+            return true;
+        }
+
+        return NativeMethods.GetCursorPos(out point);
+    }
+
+    /// <summary>
     /// Test seam: answers every <see cref="IsKeyDown"/> query instead of the OS. The test assembly
     /// installs one at module load, so no test can be decided by a key someone was holding while it
     /// ran. Null in production, where the real keyboard is the only correct answer.

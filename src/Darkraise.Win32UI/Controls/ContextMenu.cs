@@ -71,7 +71,7 @@ public class ContextMenu : IDisposable
     /// </summary>
     public void Show(IntPtr parentHwnd, Control? trigger = null)
     {
-        NativeMethods.GetCursorPos(out var pt);
+        InputState.GetCursorPos(out var pt);
         Show(parentHwnd, pt.X, pt.Y, trigger);
     }
 

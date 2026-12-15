@@ -221,7 +221,7 @@ public class Textarea : TextBox, IScrollable
     {
         if (CursorScreenYForTests is { } forced)
             return forced;
-        NativeMethods.GetCursorPos(out var pt);
+        InputState.GetCursorPos(out var pt);
         return pt.Y;
     }
 
