@@ -70,6 +70,9 @@ internal sealed class LegacyMergeRegionTracker
         _choices[conflict] = choice;
     }
 
+    // The conflict the model's tick rewrites with the next change, or null: that change goes to it alone.
+    public int? Rewriting { get; set; }
+
     public void Apply(TextChange change, Func<int, string> lineAt)
     {
         ArgumentNullException.ThrowIfNull(lineAt);
@@ -104,6 +107,14 @@ internal sealed class LegacyMergeRegionTracker
             return;
 
         int delta = fresh - old;
+        if (Rewriting is { } target)
+        {
+            _lines[target] = (_lines[target].Start, _lines[target].Count + delta);
+            for (var c = target + 1; c < _lines.Length; c++)
+                _lines[c] = (_lines[c].Start + delta, _lines[c].Count);
+            _choices[target] = Derive(target);
+            return;
+        }
         var touched = new List<int>();
         // A replacement starting where an empty region and a non-empty one both start rewrites the non-empty one's lines.
         bool filledStartsAtS = _lines.Any(l => l.Count > 0 && l.Start == s);
@@ -222,7 +233,15 @@ internal sealed class LegacyMergeModel
     {
         var (start, count) = _tracker.ConflictLines[conflict];
         _tracker.SetChoice(conflict, choice);
-        Result.ReplaceLines(start, count, _tracker.LinesFor(conflict, choice));
+        _tracker.Rewriting = conflict;
+        try
+        {
+            Result.ReplaceLines(start, count, _tracker.LinesFor(conflict, choice));
+        }
+        finally
+        {
+            _tracker.Rewriting = null;
+        }
     }
 
     private static bool Includes(ConflictChoice? choice, bool theirs) =>

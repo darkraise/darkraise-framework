@@ -225,6 +225,55 @@ public class MergePanesModelTests
         Assert.Equal(model.ResultText, panes.ResultText);
     }
 
+    // The tick restores a line the edit removed: the change narrows to an insertion on the line both conflicts start at,
+    // which the empty one would take if the tracker did not know which conflict the tick rewrites.
+    [Fact]
+    public async Task Ticking_a_custom_conflict_below_an_empty_one_keeps_its_lines()
+    {
+        static ConflictRegion Common(string line) => new(ConflictRegionKind.Common, [line], [line], [line]);
+        var document = new ConflictDocument(
+            "file.txt",
+            [
+                Common("a"),
+                new(ConflictRegionKind.Conflict, [], ["base 0"], ["theirs 0"]),
+                Common("c"),
+                new(ConflictRegionKind.Conflict, ["ours 1"], ["base 1"], ["theirs 1", "theirs 1 more"]),
+                Common("e"),
+            ],
+            "\n"
+        );
+        var panes = MergePanesTests.Panes(document);
+        var model = new LegacyMergeModel(document);
+        await panes.ToggleTickAsync(0, theirs: false);
+        model.ToggleTick(0, theirs: false);
+        panes.ResultPane.ReplaceLines(1, 1, []);
+        model.Result.ReplaceLines(1, 1, []);
+        await panes.ToggleTickAsync(1, theirs: true);
+        model.ToggleTick(1, theirs: true);
+        panes.ResultPane.ReplaceLines(1, 1, []);
+        model.Result.ReplaceLines(1, 1, []);
+        Assert.Equal([(1, 0), (1, 1)], panes.TrackerForTest!.ConflictLines);
+        Assert.Equal([ConflictChoice.Ours, ConflictChoice.Custom], panes.Choices);
+
+        await panes.ToggleTickAsync(1, theirs: true);
+        model.ToggleTick(1, theirs: true);
+
+        Assert.Equal([(1, 0), (1, 2)], panes.TrackerForTest.ConflictLines);
+        Assert.Equal([ConflictChoice.Ours, ConflictChoice.Theirs], panes.Choices);
+        Assert.Equal(["a", "theirs 1", "theirs 1 more", "e"], ResultLines(panes));
+        Assert.Equal(model.ConflictLines, panes.TrackerForTest.ConflictLines);
+        Assert.Equal(model.Choices, panes.Choices);
+
+        await panes.ToggleTickAsync(0, theirs: true);
+        model.ToggleTick(0, theirs: true);
+
+        Assert.Equal([(1, 1), (2, 2)], panes.TrackerForTest.ConflictLines);
+        Assert.Equal([ConflictChoice.OursThenTheirs, ConflictChoice.Theirs], panes.Choices);
+        Assert.Equal(model.ConflictLines, panes.TrackerForTest.ConflictLines);
+        Assert.Equal(model.Choices, panes.Choices);
+        Assert.Equal(model.ResultText, panes.ResultText);
+    }
+
     [Fact]
     public async Task Tick_all_is_one_edit()
     {

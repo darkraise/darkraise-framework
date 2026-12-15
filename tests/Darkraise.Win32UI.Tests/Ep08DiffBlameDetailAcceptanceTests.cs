@@ -964,7 +964,8 @@ internal sealed class Ep08LegacyTracker
 
     internal void SetChoice(int conflict, ConflictChoice? choice) => _choices[conflict] = choice;
 
-    internal void Apply(TextChange change, Func<int, string> lineAt)
+    // rewriting: the conflict the host's tick rewrites with this change, or null; such a change goes to it alone.
+    internal void Apply(TextChange change, Func<int, string> lineAt, int? rewriting = null)
     {
         if (change.IsReset)
             return;
@@ -991,6 +992,14 @@ internal sealed class Ep08LegacyTracker
         if (old == 0 && fresh == 0)
             return;
         var delta = fresh - old;
+        if (rewriting is { } target)
+        {
+            _lines[target] = (_lines[target].Start, _lines[target].Count + delta);
+            for (var c = target + 1; c < _lines.Length; c++)
+                _lines[c] = (_lines[c].Start + delta, _lines[c].Count);
+            _choices[target] = Derive(target);
+            return;
+        }
         var touched = new List<int>();
         var filledStartsAtS = _lines.Any(l => l.Count > 0 && l.Start == s);
         for (var c = 0; c < _lines.Length; c++)
@@ -1088,7 +1097,7 @@ public sealed class Ep08MergeModelAcceptanceTests
             Pane.TextChanged += change =>
             {
                 var lines = Pane.Code.Split('\n');
-                _legacy.Apply(change, line => line < lines.Length ? lines[line] : "");
+                _legacy.Apply(change, line => line < lines.Length ? lines[line] : "", _panes.TrackerForTest!.Rewriting);
             };
         }
 

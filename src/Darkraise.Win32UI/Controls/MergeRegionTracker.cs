@@ -96,6 +96,25 @@ internal sealed class MergeRegionTracker
         _resolution = null;
     }
 
+    // The conflict a host rewrites with the change it is about to make, or null. A rewrite replaces exactly that conflict's
+    // lines, so the change goes to it alone: a change that narrows to an insertion on a line where an empty conflict
+    // also starts cannot tell the two apart by its text. The host sets it for one edit and clears it after.
+    public int? Rewriting
+    {
+        get => _rewriting;
+        set
+        {
+            if (value is { } conflict)
+            {
+                ArgumentOutOfRangeException.ThrowIfNegative(conflict);
+                ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(conflict, _lines.Length);
+            }
+            _rewriting = value;
+        }
+    }
+
+    private int? _rewriting;
+
     public void Apply(TextChange change, Func<int, string> lineAt)
     {
         ArgumentNullException.ThrowIfNull(lineAt);
@@ -115,7 +134,12 @@ internal sealed class MergeRegionTracker
     {
         ArgumentNullException.ThrowIfNull(changes);
         var touched = new HashSet<int>();
-        if (IsBottomUp(changes))
+        if (_rewriting is { } target)
+        {
+            Rewrite(target, changes);
+            touched.Add(target);
+        }
+        else if (IsBottomUp(changes))
         {
             Sweep(changes, touched);
         }
@@ -148,6 +172,63 @@ internal sealed class MergeRegionTracker
         return true;
     }
 
+    // The target's lines grow or shrink by the changes' line delta; the conflicts after it move by it, those before it,
+    // an empty one on the target's first line included, stay.
+    private void Rewrite(int target, IReadOnlyList<(TextChange Change, IReadOnlyList<string> NewLines)> changes)
+    {
+        int delta = 0;
+        foreach (var (change, added) in changes)
+        {
+            if (!change.IsReset)
+                delta += EditShadow(change, added, out _, out _, out _, out _);
+        }
+        _lines[target].Count += delta;
+        for (var c = target + 1; c < _lines.Length; c++)
+            _lines[c].Start += delta;
+    }
+
+    // Writes one change into the shadow, keeping only the lines that differ, and returns its line delta.
+    private int EditShadow(
+        TextChange change,
+        IReadOnlyList<string> added,
+        out int start,
+        out int oldCount,
+        out int s,
+        out int old
+    )
+    {
+        start = Math.Clamp(change.StartLine, 0, _shadow.Count);
+        oldCount = Math.Clamp(change.OldLineCount, 0, _shadow.Count - start);
+
+        // The document reports whole lines, at least one old and one new; keep only the lines that differ, so a
+        // pure insertion has no old lines and a pure deletion no new ones.
+        int prefix = 0;
+        while (prefix < oldCount && prefix < added.Count && _shadow[start + prefix] == added[prefix])
+            prefix++;
+        int suffix = 0;
+        while (
+            suffix < oldCount - prefix
+            && suffix < added.Count - prefix
+            && _shadow[start + oldCount - 1 - suffix] == added[added.Count - 1 - suffix]
+        )
+            suffix++;
+        s = start + prefix;
+        old = oldCount - prefix - suffix;
+        int fresh = added.Count - prefix - suffix;
+        if (old == 0 && fresh == 0)
+            return 0;
+
+        int kept = Math.Min(old, fresh);
+        for (var i = 0; i < kept; i++)
+            _shadow[s + i] = added[prefix + i];
+        if (old > kept)
+            _shadow.RemoveRange(s + kept, old - kept);
+        else if (fresh > kept)
+            _shadow.InsertRange(s + kept, [.. added.Skip(prefix + kept).Take(fresh - kept)]);
+        _resolution = null;
+        return fresh - old;
+    }
+
     // Applies changes that run from the bottom up without overlap. A conflict below a change is out of reach of every
     // change after it, so it leaves the sweep there and takes the rest of the line shift at the end.
     private void Sweep(IReadOnlyList<(TextChange Change, IReadOnlyList<string> NewLines)> changes, HashSet<int> touched)
@@ -157,35 +238,10 @@ internal sealed class MergeRegionTracker
         var shiftWhenLeft = changes.Count > 1 ? new int[_lines.Length] : null;
         foreach (var (change, added) in changes)
         {
-            int start = Math.Clamp(change.StartLine, 0, _shadow.Count);
-            int oldCount = Math.Clamp(change.OldLineCount, 0, _shadow.Count - start);
-
-            // The document reports whole lines, at least one old and one new; keep only the lines that differ, so a
-            // pure insertion has no old lines and a pure deletion no new ones.
-            int prefix = 0;
-            while (prefix < oldCount && prefix < added.Count && _shadow[start + prefix] == added[prefix])
-                prefix++;
-            int suffix = 0;
-            while (
-                suffix < oldCount - prefix
-                && suffix < added.Count - prefix
-                && _shadow[start + oldCount - 1 - suffix] == added[added.Count - 1 - suffix]
-            )
-                suffix++;
-            int s = start + prefix;
-            int old = oldCount - prefix - suffix;
-            int fresh = added.Count - prefix - suffix;
+            int delta = EditShadow(change, added, out int start, out int oldCount, out int s, out int old);
+            int fresh = old + delta;
             if (old == 0 && fresh == 0)
                 continue;
-
-            int kept = Math.Min(old, fresh);
-            for (var i = 0; i < kept; i++)
-                _shadow[s + i] = added[prefix + i];
-            if (old > kept)
-                _shadow.RemoveRange(s + kept, old - kept);
-            else if (fresh > kept)
-                _shadow.InsertRange(s + kept, [.. added.Skip(prefix + kept).Take(fresh - kept)]);
-            _resolution = null;
 
             for (; reachable > 0 && _lines[reachable - 1].Start > start + oldCount; reachable--)
             {
@@ -193,7 +249,6 @@ internal sealed class MergeRegionTracker
                     shiftWhenLeft[reachable - 1] = shift;
             }
 
-            int delta = fresh - old;
             shift += delta;
             int first = reachable;
             // A replacement starting where an empty region and a non-empty one both start rewrites the non-empty one's

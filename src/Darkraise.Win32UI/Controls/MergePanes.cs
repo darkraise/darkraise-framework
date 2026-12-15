@@ -302,7 +302,16 @@ public sealed partial class MergePanes : ContainerControl
             return;
         var (start, count) = _tracker.ConflictLines[conflict];
         _tracker.SetChoice(conflict, choice);
-        _result.ReplaceLines(start, count, _tracker.LinesFor(conflict, choice));
+        // The edit is applied to the tracker before ReplaceLines returns (its EditApplied).
+        _tracker.Rewriting = conflict;
+        try
+        {
+            _result.ReplaceLines(start, count, _tracker.LinesFor(conflict, choice));
+        }
+        finally
+        {
+            _tracker.Rewriting = null;
+        }
         // An edit that changes no text raises no TextChanged, but SetChoice may still have changed the choice.
         ReportChoices();
     }
