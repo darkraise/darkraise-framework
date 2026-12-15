@@ -1,0 +1,339 @@
+# Font parsing — design and plan
+
+**Written 2026-12-15.** M3 epic #1 of the portable media stack (`docs/dforge/registers/2026-11-24-m3-fonts-vector.md`
+row 1), requirement R35 of `docs/dforge/specs/2026-11-24-portable-media-stack-design.md`. Waits for nothing (wave 1).
+**Process:** architectural — a new subsystem whose interfaces Glyph rasterization, Shaping and layout, the portable text
+backend, subsetting and the PDF epics depend on.
+**Asked:** 1. TrueType 2. OpenType/CFF and CFF2 3. Type1 (PFA/PFB) 4. WOFF and WOFF2 5. collections 6. variable
+fonts (R35) 7. the programme's rules for every parser: untrusted input (R2), a fuzz target (R3), fidelity against a
+reference (R5), origin notices (R6), documentation (R7), NativeAOT (R58), under the owner's 2026-12-14 rescope
+(port-and-vector tests, fuzz campaigns batched, one review per milestone)
+**Panel:** requirements, design, feasibility, verification, risk (`dforge:judge-fable`); judge `dforge:judge-opus`;
+52 confirmed and fixed (re-checked by the judge), 15 refuted (14 duplicates)
+**Approved:** 2026-12-15 by the owner, with decisions 1-4 as recommended
+
+## What reading the code found
+
+- **No font parser exists in core.** Text renders only on Windows: `src/Darkraise.Win32UI/Imaging` (DirectWrite)
+  implements the engine's seams `ITextBackend` and `IFontCatalog` (`src/Darkraise/Imaging/Text`); off Windows the
+  engine has only `FakeTextBackend`. Win32UI's own text goes through `Graphics/Direct2D/FontRegistry.cs`.
+- **Namespace.** The architecture spec (`2026-11-24-codec-architecture-design.md` §3.1) confirms `Darkraise.Text` for
+  "fonts, shaping, layout", but `src/Darkraise/Text` already holds INI, HTML, structured text and matching.
+- **Reusable:** `Darkraise.IO` (`IByteSource`, `ByteSource.FromFile`, bit readers, `AllocationHook`, through which a
+  parser reports each input-sized buffer before allocating it); the BCL's `ZLibStream` and Brotli (both already in core
+  and NativeAOT-published: `JxlContainer.cs` uses `BrotliStream` and notes it reports bad data as
+  `InvalidOperationException`, `ContainerScan.cs` uses `ZLibStream`); the R2 failure types in
+  `src/Darkraise/Imaging/FileFormatException.cs` (`MalformedFileException`, `UnsupportedFormatException`,
+  `ImageLimitExceededException`, which `IccProfileTarget` already accepts for a non-codec parser); the fuzz targets in
+  `tests/Darkraise.Imaging.Testing/Fuzzing` (`FuzzTargets.All`, `FuzzOracle`, seeds in git storage capped at 8 MiB,
+  per-target seed lines in `ci.yml`); `ContainerLimits`' running allocation budget; the NativeAOT check app, whose
+  checks read no repository file and whose count is pinned in four workflow lines; README sample tests
+  (`ReadmeMetadataTests`); `PortedFileHeaderTests` (five-line origin header; it requires a header only on the files
+  in its `Ported` table).
+- **Constraints found:**
+  - `SliceGuardTests` forbids any file under `tests/Darkraise.Tests/Text` (those tests moved to `Darkraise.Core.Tests`),
+    and `Darkraise.Core.Tests`' CI steps set no `DARKRAISE_CONFORMANCE_GATES`, so corpus tests belong in
+    `Darkraise.Tests` under another folder.
+  - `ModuleGuard.Folders` counts every folder with `.cs` files under a CS1591-error `.editorconfig` as a module that
+    needs an AOT check.
+  - Gate 3 reads only `manifest.json` conformance directories; `metadata`, `icc` and `resample` use `cases.json` and
+    are not read, and a fonts directory must do the same.
+  - `tools/test.sh` with a filter text skips its LFS check, and with `DARKRAISE_CONFORMANCE_GATES` unset a row whose
+    file is an LFS pointer is skipped.
+  - The fuzz oracle allows 20 s per run (10 s on replay) on inputs up to 1 MiB and counts input-sized requests only
+    through `CodecBuffers` and `DatabaseBuffers`.
+  - Gate 13 (scene budgets) applies, because the change is under `src/Darkraise/` outside `Imaging/` and `Data/`.
+  - fontTools (the reference) and brotli are not installed on the dev host.
+- **What the later epics need from this one** (programme spec §6, §8): R36 needs TrueType points, flags, contour ends
+  and instructions, `cvar` and the hinting tables, and colour tables; R37 needs the character map, layout tables as
+  bytes and the instance's normalized coordinates; R38 needs names and style fields read cheaply from many files;
+  R39 needs `glyf`/`loca` and the CFF INDEX, charstring and subroutine structures; R43 and R44 need bare CFF
+  (`FontFile3`), Type1 as PDF embeds it (cleartext then eexec, no PFB markers), every cmap subtable by platform and
+  encoding (PDF 32000-1 §9.6.6.4 picks `(3,1)`, `(1,0)` or `(3,0)` with the `0xF000` offset), CID-keyed CFF with its
+  per-FD matrices, `FontMatrix`, `FontBBox`, glyph names and built-in encodings.
+
+## Design decisions
+
+- **D1 Module.** `Darkraise.Text.Fonts` in `src/Darkraise/Text/Fonts`, with internal sub-namespaces and folders `Sfnt`
+  (directory, collections, required, metric and name tables, `cmap`, `post`, `VORG`), `TrueType` (`glyf`, `loca`),
+  `Cff` (CFF, CFF2, Type 2 charstrings), `Type1`, `Woff` and `Variations` (`fvar`, `avar`, the tuple variation store
+  shared by `gvar` and, later, `cvar`, the item variation store, `HVAR`, `VVAR`, `MVAR`). It references only the BCL,
+  `Darkraise.IO` and the types of `src/Darkraise/Imaging/FileFormatException.cs`; a guard test fails on any other
+  `Darkraise.*` reference. Tests live in `tests/Darkraise.Tests/Fonts` (namespace `Darkraise.Tests.Fonts`), beside the
+  conformance and fuzz infrastructure, and run in the CI shards that set `DARKRAISE_CONFORMANCE_GATES=commit`.
+- **D2 Scope boundary.** This epic parses what every consumer needs: containers, the required tables, metrics, names,
+  every character map, glyph names and outlines, all under variations. Tables one consumer owns are handed out as
+  bytes through the public `FontFace.TryGetTable(tag)`: hinting and colour tables to R36, layout tables to R37.
+- **D3 Loading.** `FontFile.Load(ReadOnlyMemory<byte> data, FontLoadOptions? options = null, CancellationToken
+  cancellationToken = default)` copies the input into a buffer the font owns, so a caller may reuse or pool its memory;
+  `FontFile.ReadAsync(Stream, FontLoadOptions?, CancellationToken)` reads up to the size cap into an owned buffer
+  without the copy. WOFF and WOFF2 keep only the rebuilt sfnt. Load parses every table except per-glyph data (glyph
+  programs are decoded per call) and records warnings then, so a loaded face is immutable, holds no lazy state and
+  needs no locking; Load checks its token per table, per 1,024 entries of any per-glyph loop (Type1 widths, WOFF2
+  transforms, `post` names) and per collection face. For cheap enumeration, `FontFile.ReadInfoAsync(IByteSource
+  source, FontLoadOptions?, CancellationToken)` reads only the directory, `head`, `name`, `OS/2` and `fvar` of each face
+  (for WOFF2, the Brotli stream up to those tables) and returns `FontInfo` (format, names, style, axes); R38 uses it.
+  Format sniffing: sfnt (`00010000`, `true`, `OTTO`), `ttcf`, `wOFF`, `wOF2`, PFB (`80 01`), PFA (`%!PS-AdobeFont`,
+  `%!FontType1`). Bare CFF loads only with `FontLoadOptions.Format = FontFormat.Cff`. The Type1 reader finds the eexec
+  boundary itself, so PFA, PFB and a PDF `FontFile` stream load without `Length1`/`Length2`.
+- **D4 Object model.** `FontFile` holds `Faces`; collection faces share the buffer and share parsed tables found at
+  the same offset. `FontFace`: `Format` (`TrueType`, `Cff`, `Cff2`, `Type1`), `UnitsPerEm`, `FontMatrix` (six
+  doubles; `1/UnitsPerEm` scaling for sfnt), `Bounds` (`head` box, or `FontBBox`), `GlyphCount`, `Names` (family,
+  subfamily, typographic family and subfamily, full name, PostScript name, version, `GetName(nameId, languageId)`),
+  `Style` (weight class, width class, italic, oblique, bold, monospaced, `fsType`), `CharacterMap` (the best map, or
+  null), `CharacterMaps` (every subtable with platform, encoding and format), `GetGlyphName(glyphId)`, `Axes`,
+  `NamedInstances`, `Warnings`, `TryGetTable(tag)` and `DefaultInstance`. For a Type1 or bare CFF face, values come
+  from the font dictionary: `UnitsPerEm` is `round(1 / FontMatrix[0])`, names and style from `FontInfo`
+  (`FamilyName`, `FullName`, `FontName`, `Weight`, `ItalicAngle`, `isFixedPitch`), ascender and descender from
+  `FontBBox` with zero line gap, and the members with no source (`CapHeight`, `XHeight`, vertical metrics) are null.
+  A CID-keyed CFF composes each glyph's FD matrix with the top matrix and delivers the outline in the top matrix's
+  units. `FontInstance` is a face at one location: `face.CreateInstance(ReadOnlySpan<FontVariation> settings)` (axis
+  tag and user value, clamped; constant work per axis); it answers `GetAdvanceWidth`, `GetAdvanceHeight`,
+  `GetLeftSideBearing`, `GetTopSideBearing`, `GetVerticalOrigin` (`VORG`, else vertical metrics), `Metrics`
+  (ascender, descender, line gap, cap height, x-height, underline, strikeout) and `GetOutline`. Type1 and bare CFF
+  widths are read at load, so their advances never fail later. Face members never throw after load; a per-glyph
+  member (`GetOutline`, and an advance taken from `gvar` phantom points) throws `MalformedFileException` naming the
+  glyph when that glyph is damaged.
+- **D5 Outlines.** `GetOutline(ushort glyphId, IGlyphOutlineSink sink, CancellationToken cancellationToken = default)`
+  sends `MoveTo`, `LineTo`, `QuadraticTo`, `CubicTo`, `Close` (`float`, font units, y up) and returns the control-point
+  box of what it sent. TrueType keeps quadratic segments with implied on-curve midpoints, starting each contour as
+  fontTools' pen protocol does; composites apply transforms, offsets and point matching, and `USE_MY_METRICS` sets the
+  advance. CFF and CFF2 run a Type 2 interpreter (every operator, flex, `endchar` accents, subroutine bias, CID-keyed
+  `FDArray`/`FDSelect`, `blend`, `vsindex`); Type1 decrypts eexec (55665) and charstrings (4330, `lenIV` -1 to 4) and
+  runs the Type1 interpreter (`seac`, `div`, flex and hint replacement through OtherSubrs 0-3). Hint operators are
+  parsed so the program advances correctly and then dropped: R36's hinting is TrueType's.
+- **D6 Character maps and names.** Subtable formats 0, 2, 4, 6, 8, 10, 12, 13 and 14. `CharacterMap` follows
+  fontTools' `getBestCmap` order exactly (`(3,10)`, `(0,6)`, `(0,4)`, `(3,1)`, `(0,3)`, `(0,2)`, `(0,1)`, `(0,0)`),
+  so a symbol-only font has none and its `(3,0)` subtable is in `CharacterMaps`. Each map answers
+  `TryGetGlyph(code)` and, for format 14, `TryGetGlyph(codePoint, variationSelector)`; `EnumerateMappings(Cancellation
+  Token)` visits each code at most once in ascending order (an overlapping range is clipped to the first match), so it
+  yields at most 1,114,112 entries per subtable. Glyph names come from `post` (1, 2, 2.5, 3; kept as offsets, decoded
+  per call), the CFF charset or the Type1 `CharStrings`. A Type1 face's Unicode map is built from its glyph names
+  through the Adobe Glyph List (`glyphlist.txt`, BSD 3-clause) and `uniXXXX`/`uXXXXX`; R43 reuses the table.
+- **D7 Variations.** User values are normalized, then mapped by `avar` version 1; `gvar` applies tuple variations
+  (shared tuples, private and shared points, IUP, phantom points); `HVAR`/`VVAR` give advance and side-bearing deltas
+  when present, phantom points otherwise (CFF2 needs `HVAR`); `MVAR` adjusts `Metrics`; CFF2 blends through its item
+  variation store. An `avar` version 2 table is read for its version 1 maps only, with a warning (decision for the
+  owner 1).
+- **D8 WOFF and WOFF2.** WOFF inflates each table with `ZLibStream`, charging each table's declared length to one
+  running budget capped by `MaxDecompressedBytes`. WOFF2 implements the W3C decoder: the table directory with known
+  tags, `UIntBase128` and `255UInt16`, one Brotli stream through `BrotliDecoder` into a buffer of the declared
+  transformed length (charged to the budget; any status other than `Done` with exactly that length is malformed), the
+  `glyf`/`loca` transform (bounding-box bitmap and overlap flag included) and the `hmtx` transform, whose rebuilt
+  tables are charged to the same budget before they are allocated, and WOFF2 collections. Metadata and private blocks
+  are skipped.
+- **D9 Untrusted input (R2, gate 7).** `FontLimits` (on `FontLoadOptions`; each setter refuses a value above
+  `Array.MaxLength`) holds: `MaxFileBytes` (256 MiB), `MaxDecompressedBytes` (256 MiB, a running total per load),
+  `MaxTables` (1,024), `MaxFaces` (256), `MaxCompositeDepth` (16), `MaxSubroutineDepth` (10),
+  `MaxPostScriptNesting` (64, Type1 cleartext procedures and arrays), `MaxPointsPerGlyph` (65,535) and `MaxGlyphWork`
+  (1,000,000 per call), one budget charged by every component visit, charstring operation, point processed and
+  `gvar` tuple-point step, so composite fan-out and variation work are bounded. A declared count is checked against
+  its cap and against the bytes that could hold it (each Type1 `Subrs` or `CharStrings` entry needs at least its
+  length prefix) before the allocation it sizes, every allocation sized from input goes through `AllocationHook`, and
+  offsets are computed in `long` with explicit range checks (the project has no overflow checking). A `seac` whose base
+  or accent is itself a `seac` is malformed. Failures use the existing types: `MalformedFileException` (bad data),
+  `UnsupportedFormatException` (Multiple Master, CID-keyed PostScript Type1, an unknown signature),
+  `ImageLimitExceededException` (a cap hit; the input may be well formed). `ZLibStream` and Brotli failures are
+  wrapped. A malformed optional table (`name`, `post`, `OS/2`, `vmtx`, `VORG`, a variation table) is dropped at load
+  with a `FontWarning`; the font's own structure (directory, `head`, `maxp`, the outline table, `loca`) is strict.
+  `GetOutline` checks its token every 4,096 work units.
+- **D10 Port origins (R6).** sfnt tables, cmap, `glyf`, CFF/CFF2 and variations from ttf-parser (Rust,
+  MIT/Apache-2.0); the WOFF2 reconstruction from Google `woff2` 1.0.2 (MIT); the Type1 reader and interpreter from
+  fontTools' `t1Lib` and `psCharStrings` (MIT); the glyph list from Adobe's AGL (BSD 3-clause). Each ported file opens
+  with the repository's five-line origin header and is added to `PortedFileHeaderTests`' `Ported` table, so a missing
+  header fails the push run; `THIRD-PARTY-NOTICES.md` gains each origin.
+- **D11 Fidelity (R5) as vector tests.** `tests/assets/verification/conformance/fonts`: `source.json` (each font's
+  URL, SHA-256, licence name and the path of its licence text under `cases/licences/`; fontTools, brotli, FreeType and
+  `woff2` versions and hashes), `cases.json`, and in LFS `cases/` and `references/<case>.json`. No `manifest.json`;
+  register asset `conformance.fonts`, gate `commit`. `tools/conformance/fonts_generate.py` builds both in a pinned
+  virtual environment; each reference holds fontTools' reading: faces, names, style, `FontMatrix`, bounds, axes,
+  named instances, normalized coordinates of each recorded location, every cmap subtable, glyph names, horizontal and
+  vertical advances, side bearings and vertical origins, each table's SHA-256, TrueType glyph instructions, and every
+  glyph's outline and control box at the default, at each named instance and at two off-instance locations, taken
+  from `getGlyphSet(location=…)` (the non-rounding path); for CFF and Type1 also the built-in encoding (code to glyph
+  name), the charset, the local and global subroutine counts, each glyph's FD index and the font dictionary. Each case lists the features it exercises, computed from the
+  font by the generator. Cross-check: `tools/conformance/font_reference.c` (FreeType, `FT_LOAD_NO_SCALE |
+  FT_LOAD_NO_HINTING`) dumps the Type1 and CFF outlines, and the generator stops on any disagreement with fontTools
+  beyond the tolerance; a disagreement goes to the owner. Tolerance, in `cases.json`: exact for integer data (codes,
+  names, unscaled TrueType points, static advances), 1/1024 unit for CFF, Type1 and scaled composite coordinates, 1/64
+  unit after variation.
+- **D12 Corpus.** Fonts whose licences declare no Reserved Font Name, or renamed by the generator when one is
+  declared (it reads each licence file and rewrites `name` before writing a modified version); each licence text
+  ships under `cases/licences/` and in `THIRD-PARTY-NOTICES.md`. Commit-gate set under 25 MB: Noto Sans and Noto
+  Serif (TrueType), Noto Sans as static CFF, a CID-keyed CFF subset of Noto Sans CJK with `vmtx` and `VORG`, a CFF2
+  subset of Noto Sans CJK's variable OTF, Roboto Flex (variable TrueType with `avar`), TeX Gyre Heros as PFB and PFA
+  (GUST Font License), a bare CFF and a PDF-style Type1 stream cut from those, WOFF and WOFF2 versions of four of
+  them, a TTC and an OTC from two faces each, a WOFF2 collection made by Google's `woff2_compress` (its reference is
+  the source TTC's), the W3C WOFF and WOFF2 decoder test files with their expected accept or refuse derived from the
+  suites' pages (committed only after their licence is read and recorded in `source.json` and
+  `THIRD-PARTY-NOTICES.md`; if it does not permit redistribution, the asset becomes `storage: generated`, fetched by
+  the generator and never committed), synthetic fonts from fontTools (symbol-only `(3,0)`, `(1,0)`-only,
+  each cmap format it writes, composite point matching and scaled components, `post` 2.5, an `avar` 2 table), and a
+  malformed list, each case with its expected exception type and stage (load or a named glyph) or warning. Formats
+  fontTools cannot write (8, 10) get hand-built tests in `CharacterMapTests`.
+- **D13 Fuzz (R3).** Targets in `tests/Darkraise.Imaging.Testing/Fuzzing`, added to `FuzzTargets.All`:
+  `fuzz.font-sfnt` (sfnt, collections, WOFF), `fuzz.font-woff2` and `fuzz.font-charstrings` (bare CFF and Type1).
+  Each loads the input with tight target limits (`MaxFileBytes` 1 MiB, `MaxDecompressedBytes` 16 MiB, `MaxGlyphWork`
+  100,000), reads every face member, enumerates every cmap, and outlines at most 256 glyphs at the default and one
+  variation location, so one run stays inside the oracle's deadline; a peak-input test per target proves it, as the
+  fuzz README requires. `FuzzOracle` also hooks `AllocationHook.Requested`, so input-sized font buffers reach the
+  over-cap rule. Each store follows the fuzz README's layout: `seeds/fuzz-worst.<ext>` (the slowest input the target
+  limits admit) with its `ci.yml` seed line, the conformance cases as the other seeds, and until the first campaign a
+  starting `corpus/` of the first 16 undamaged cases of at most 4,096 bytes (small subset fonts emitted by the
+  generator), so `FuzzReplayTests`, which reads `corpus/` and `repros/`, has rows to replay. Gate 4 counts only
+  committed ledger lines: each campaign's artifact is taken with `python3 tools/fuzz/run.py take <artifact dir>` and
+  its ledger line committed, a commit that touches only `tests/assets/verification/fuzz/` and so leaves the hashed
+  source unchanged.
+- **D14 Documentation, NativeAOT.** `src/Darkraise/Text/Fonts/.editorconfig` makes CS1591 an error; `README.md`'s
+  `fonts` section equals `ReadmeFontTests` between `// README:fonts` and `// README:end`. Each phase that adds a
+  folder adds its AOT check in `tests/Darkraise.AotTests/Modules/` over fonts embedded as byte arrays (a few KB each,
+  emitted by the generator), and raises the four pinned `--minimum-expected-checks` lines
+  (`portable-tests.yml`, `ci.yml`) to match, so `ModuleGuardTests` and `AotWorkflowTests` stay green.
+- **Interfaces other epics depend on** (internal, same assembly; each compared with a D11 reference field, the INDEX
+  and DICT structures through the encoding, charset, subroutine counts, FD indexes and outlines they produce): `TrueTypeGlyph`
+  (points, flags, contour ends, instructions, components) and phantom points with deltas; the tuple variation store
+  reader (`gvar` now, `cvar` for R36); the item variation store reader; the CFF INDEX, DICTs, charstrings, subroutines
+  and FD selection; Type1 `Encoding`, `CharStrings`, `Subrs` and font dictionary; `FontInstance`'s normalized
+  coordinates. The public surface is D3-D6 and D9.
+- **Out of scope:** hinting and rasterization (R36); colour glyphs and `SVG `, `sbix`, `CBDT` (R36); `GSUB`, `GPOS`,
+  `GDEF` (R37); `kern`, AAT tables and `EBDT` monochrome bitmaps, which no requirement names — this plan adds a note
+  to M3 register rows 2 and 3 so their specs rule on them; system font enumeration (R38); writing and subsetting
+  (R39); PDF font dictionaries and Type3 (R44); Type 42, Mac `dfont`, WOFF metadata blocks; the items of decisions 1
+  and 3.
+- **Rules:** CLAUDE.md (core has zero dependencies and no native import, `TreatWarningsAsErrors` at
+  `latest-recommended`), R2's failure types, `docs/dforge/gates.md`, the conformance and fuzz READMEs.
+
+## Decisions for the owner
+
+1. **`avar` version 2** (OpenType 1.9.1), used by very few shipped fonts. Recommended: read only its version 1 maps
+   with a warning now and leave version 2 to a later row, because it adds a second variation pass for almost no
+   fonts in use.
+2. **Parallel lane.** Vector canvas is also wave 1 and independent. Recommended: write its spec next and run it as a
+   second lane while this plan builds, because Glyph rasterization waits for both.
+3. **Type1 scope.** Recommended: plain Type1 only; Multiple Master and CID-keyed PostScript Type1 fail with
+   `UnsupportedFormatException`, because both are obsolete and PDF embeds CID fonts as CFF.
+4. **Benchmark rows.** R4 names codec, PDF and OCR times, not fonts, and the metadata epic took no rows on that
+   ground. Recommended: no FreeType rows in this epic (FreeType is built only as the conformance cross-check), and let
+   Glyph rasterization decide on rows against FreeType, where rendering time is what an application waits on.
+
+## Phases
+
+Each phase check runs with `git lfs pull --include "tests/assets/verification/conformance/fonts/**"` done and
+`DARKRAISE_CONFORMANCE_GATES=commit`, so a pointer file fails instead of skipping. Conformance theories are per
+format and added in the phase that builds the format; none carries a skip.
+
+### Phase 1: Corpus and references
+Delivers: asked 7 (R5) and the evidence for 1-6 · Changes: `tools/conformance/fonts_generate.py`,
+`tools/conformance/font_reference.c`, `tests/assets/verification/conformance/fonts/`, `register.json`,
+`tests/assets/verification/conformance/README.md`, `tests/Darkraise.Tests/Fonts/FontCorpusFloorTests.cs` (the M3
+register's row 1 spec path and the notes on rows 2 and 3 were written with the spec's commit)
+- Build the corpus and references (D11, D12) with the FreeType cross-check; `FontCorpusFloorTests` fails unless every
+  case class and feature of D12 has at least one case with a reference.
+- Check: `DARKRAISE_CONFORMANCE_GATES=commit tools/test.sh --project core "FullyQualifiedName~Fonts.FontCorpusFloor"`
+
+### Phase 2: sfnt core
+Delivers: asked 1, 5 · Changes: `src/Darkraise/Text/Fonts/` (`.editorconfig`, `README.md`, `FontFile`, `FontFace`,
+`FontInstance`, `FontInfo`, `FontLoadOptions`, `FontLimits`, `FontWarning`), `Text/Fonts/Sfnt/`,
+`tests/Darkraise.Tests/Fonts/`, `tests/Darkraise.AotTests/Modules/`, the four pinned AOT counts
+- Sniffing, directory, TTC and OTC, `head`, `maxp`, `hhea`, `hmtx`, `vhea`, `vmtx`, `VORG`, `OS/2`, `name`, table
+  hashes, `ReadInfoAsync`, limits, warnings, the namespace guard, AOT checks for `Text/Fonts` and `Sfnt`.
+- Check: `… "FullyQualifiedName~Fonts|FullyQualifiedName~Aot"` — `SfntConformanceTests` (names, style, metrics,
+  table hashes of the TrueType and collection cases) and the guards pass.
+
+### Phase 3: Character maps and glyph names
+Delivers: asked 1, 3 · Changes: `Text/Fonts/Sfnt/` (cmap, post), `Text/Fonts/GlyphList.cs`
+- Every subtable format, best-map order, bounded enumeration, `post` names, AGL.
+- Check: `CharacterMapConformanceTests` (TrueType-flavoured cases and synthetic cmap cases) and `CharacterMapTests`.
+
+### Phase 4: TrueType outlines
+Delivers: asked 1 · Changes: `Text/Fonts/TrueType/`, `IGlyphOutlineSink.cs`, AOT check
+- `loca`, simple and composite glyphs, point matching, `USE_MY_METRICS`, `TrueTypeGlyph`, `MaxGlyphWork`.
+- Check: `TrueTypeConformanceTests` (outlines, control boxes, instructions) pass for every static TrueType case.
+
+### Phase 5: CFF
+Delivers: asked 2 · Changes: `Text/Fonts/Cff/`, AOT check
+- INDEX, DICTs, charsets (glyph names of CFF-flavoured sfnt cases), encodings, CID-keyed fonts with FD matrices, bare
+  CFF, the Type 2 interpreter.
+- Check: `CffConformanceTests` pass for the static CFF, CID-keyed and bare CFF cases.
+
+### Phase 6: Type1
+Delivers: asked 3 · Changes: `Text/Fonts/Type1/`, AOT check
+- PFA, PFB, PDF-style streams, eexec, cleartext limits, the Type1 interpreter, font dictionary, glyph-name Unicode map.
+- Check: `Type1ConformanceTests` and `Type1ScopeTests` pass.
+
+### Phase 7: Variable TrueType
+Delivers: asked 6 · Changes: `Text/Fonts/Variations/`, AOT check
+- `fvar`, `avar` v1 (and the v2 warning), named instances, the tuple variation store, `gvar`, IUP, phantom points,
+  `HVAR`, `VVAR`, `MVAR`.
+- Check: `VariableConformanceTests` pass for Roboto Flex at every recorded location.
+
+### Phase 8: CFF2 and WOFF
+Delivers: asked 2, 4, 6 · Changes: `Text/Fonts/Cff/` (CFF2), `Text/Fonts/Woff/`, AOT check
+- CFF2, `blend`, `vsindex`; WOFF tables with the running budget.
+- Check: `VariableConformanceTests` for the CFF2 case and `WoffConformanceTests` for the WOFF cases pass.
+
+### Phase 9: WOFF2
+Delivers: asked 4, 5 · Changes: `Text/Fonts/Woff/`
+- Directory, Brotli, the `glyf`/`loca` and `hmtx` transforms, WOFF2 collections, the W3C decoder files.
+- Check: `WoffConformanceTests` and `CollectionConformanceTests` pass for every WOFF2 case.
+
+### Phase 10: Untrusted input, fuzz, notices, documentation
+Delivers: asked 7 · Changes: `tests/Darkraise.Imaging.Testing/Fuzzing/` (three targets, `FuzzOracle` hook),
+`tests/assets/verification/fuzz/font-*`, `register.json`, `.github/workflows/ci.yml` (seed lines),
+`tests/Darkraise.Tests/Fonts/` (`FontMalformedTests`, `FontLimitsTests`, `FontThreadingTests`, peak-input tests,
+`ReadmeFontTests`), `tests/Darkraise.Tests/Imaging/Architecture/PortedFileHeaderTests.cs`, `THIRD-PARTY-NOTICES.md`,
+`Text/Fonts/README.md`, CLAUDE.md's module list
+- Check: `DARKRAISE_CONFORMANCE_GATES=commit tools/test.sh --project core "FullyQualifiedName~Fonts|FullyQualifiedName~Fuzz|FullyQualifiedName~Aot|FullyQualifiedName~PortedFileHeader"`;
+  a local NativeAOT publish of `darkraise-aot` with `--module Text/Fonts --minimum-expected-checks 7` passes.
+
+## Sessions
+
+One phase per session, sessions 1 to 10 in phase order, then push `feat/font-parsing` for the push run at the end of
+session 10 · Session 11: Verify — each ends with a handoff note (dforge:handoff)
+
+## Acceptance
+
+- A1 (asked 1): every static TrueType case's names, style, metrics, cmaps, glyph names, advances, vertical metrics,
+  table hashes, instructions, outlines and control boxes equal fontTools' within D11's tolerance —
+  `SfntConformanceTests`, `CharacterMapConformanceTests`, `TrueTypeConformanceTests`
+- A2 (asked 2): the static CFF, CID-keyed (vertical metrics and FD matrices included) and bare CFF cases match, and
+  the CFF2 case matches at every recorded location — `CffConformanceTests`, `VariableConformanceTests`
+- A3 (asked 3): PFA, PFB and the PDF-style stream give fontTools' `FontMatrix`, bounds, names, glyph names, Unicode
+  map, advances and outlines, which FreeType also agreed with at generation; Multiple Master and CID-keyed Type1 fail
+  with `UnsupportedFormatException` — `Type1ConformanceTests`, `Type1ScopeTests`
+- A4 (asked 4): each WOFF and WOFF2 case gives exactly its source case's results, and each W3C decoder file is
+  accepted or refused as its suite expects — `WoffConformanceTests`
+- A5 (asked 5): the TTC, OTC and WOFF2 collection cases expose each member with its own results —
+  `CollectionConformanceTests`
+- A6 (asked 6): both variable cases match at the default, each named instance and two off-instance locations within
+  1/64 unit (normalized coordinates, advances, vertical metrics and `Metrics` included), and the `avar` 2 case loads
+  with its warning — `VariableConformanceTests`
+- A7 (asked 7, R2): every malformed case fails with its expected type and stage or warning; each `FontLimits` cap
+  refuses an input one past it with `ImageLimitExceededException` before the buffer is requested (seen through
+  `AllocationHook`); a composite fan-out and a `gvar` tuple flood stop at `MaxGlyphWork`; a cancelled token stops
+  `Load`, `ReadInfoAsync`, `EnumerateMappings` and `GetOutline`; eight threads outlining one face give the
+  single-thread results — `FontMalformedTests`, `FontLimitsTests`, `FontThreadingTests`; gate 7 judged in Verify
+- A8 (asked 7, R3): the three targets are registered with committed seeds, their replay rows pass in the push run and
+  their peak-input tests pass; each target's campaign is clean and its ledger line committed — gates 5 and 4
+- A9 (asked 7, R5): `FontCorpusFloorTests` passes, so no promised case class is missing — gate 5
+- A10 (asked 7, R6, R7, R58): `PortedFileHeaderTests` passes with every ported font file in its table,
+  `ReadmeFontTests` holds the README sample, CS1591 is an error in `Text/Fonts`, and the AOT check app passes the
+  `Text/Fonts` checks on linux-x64 (push run) and on the four platforms at the milestone close — gates 5 and 10
+
+## Gates
+
+- Branch contains master, no new project, conformance pending, ratchet held (gates 1, 2, 3, 12) — budget 1 s each
+- Push run green (gate 5, with gates 15 and 16 and gate 13's scene jobs): `tools/ci-wait.sh --event push` — 900 s
+- Scene budgets (gate 13): its command in `gates.md` — 720 s
+- Untrusted input and documentation (gates 7, 8): judged in Verify by a `dforge:judge-opus` reviewer that did not
+  build the epic, against gates.md's Green text — no command
+- Fuzz floor (gate 4): each target's 61-minute campaign (`gh workflow run ci.yml --ref <branch> -f fuzz=<id> -f
+  fuzz_minutes=61`, or the branch nightly's fuzz legs), taken with `tools/fuzz/run.py take` and its ledger line
+  committed, then `python3 tools/gates/fuzz_floor.py` — budget 4,500 s
+- Full corpus and sweep green (gates 6, 14): a `nightly.yml` run dispatched on the branch at its head — budget 5,400 s;
+  gate 14's own check 5 s
+- Review: none per epic; the M3 milestone review covers it (rescope 2026-12-14)
+
+## Log
+
+- 2026-12-15, approval: owner approved the plan; avar 2 deferred to a later row, Vector canvas runs as a parallel lane, plain Type1 only, no benchmark rows in this epic.
