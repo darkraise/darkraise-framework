@@ -305,6 +305,7 @@ public sealed class CharacterMapTests
                 builder
                     .Set("maxp", Words(1, 0, glyphs))
                     .Set("hmtx", Words([500, .. new int[glyphs]]))
+                    .Set("loca", new byte[2 * (glyphs + 1)])
                     .Set("cmap", Cmap(subtables))
                     .Build(),
                 cancellationToken: Token

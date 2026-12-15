@@ -15,6 +15,7 @@ internal static class SfntTag
     public const uint Head = 0x68656164; // head
     public const uint Hhea = 0x68686561; // hhea
     public const uint Hmtx = 0x686D7478; // hmtx
+    public const uint Loca = 0x6C6F6361; // loca
     public const uint Maxp = 0x6D617870; // maxp
     public const uint Name = 0x6E616D65; // name
     public const uint Os2 = 0x4F532F32; // OS/2

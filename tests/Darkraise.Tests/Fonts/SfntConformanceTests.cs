@@ -21,6 +21,7 @@ public sealed class SfntConformanceTests
     [
         "malformed-directory-truncated",
         "malformed-hhea-no-metrics",
+        "malformed-loca-past-glyf",
         "malformed-missing-head",
         "malformed-missing-maxp",
         "malformed-name-count-past-end",

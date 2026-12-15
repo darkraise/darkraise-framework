@@ -15,6 +15,7 @@ internal sealed class SfntBuilder
         Set("hhea", Header(800, -200, 90, 1));
         Set("hmtx", Words(500, 10, 20));
         Set("glyf", []);
+        Set("loca", Words(0, 0, 0));
     }
 
     public SfntBuilder Set(string tag, byte[] data)
@@ -34,6 +35,31 @@ internal sealed class SfntBuilder
     {
         _tables.RemoveAll(table => table.Tag == tag);
         return this;
+    }
+
+    // Replaces the glyphs. Glyph i is 500 + 10·i wide and its side bearing is its left edge, so it is drawn where it is
+    // written.
+    public SfntBuilder Glyphs(params byte[][] glyphs)
+    {
+        var data = new List<byte>();
+        var offsets = new List<int> { 0 };
+        var metrics = new List<int>();
+        foreach (byte[] glyph in glyphs)
+        {
+            data.AddRange(glyph);
+            data.AddRange(new byte[data.Count % 2]);
+            offsets.Add(data.Count / 2);
+            metrics.AddRange([
+                500 + (10 * (offsets.Count - 2)),
+                glyph.Length < 4 ? 0 : BinaryPrimitives.ReadInt16BigEndian(glyph.AsSpan(2)),
+            ]);
+        }
+
+        return Set("maxp", Words(1, 0, glyphs.Length))
+            .Set("hhea", Header(800, -200, 90, glyphs.Length))
+            .Set("hmtx", Words([.. metrics]))
+            .Set("glyf", [.. data])
+            .Set("loca", Words([.. offsets]));
     }
 
     public byte[] Build() => Collect(0);
@@ -80,8 +106,8 @@ internal sealed class SfntBuilder
         return bytes;
     }
 
-    public static byte[] Head(int unitsPerEm = 1000, int macStyle = 0) =>
-        Words([0, 1, .. new int[7], unitsPerEm, .. new int[8], -5, -6, 7, 8, macStyle, .. new int[4]]);
+    public static byte[] Head(int unitsPerEm = 1000, int macStyle = 0, int offsetFormat = 0) =>
+        Words([0, 1, .. new int[7], unitsPerEm, .. new int[8], -5, -6, 7, 8, macStyle, 0, 0, offsetFormat, 0]);
 
     public static byte[] Header(int ascender, int descender, int lineGap, int metrics) =>
         Words([1, 0, ascender, descender, lineGap, .. new int[12], metrics]);

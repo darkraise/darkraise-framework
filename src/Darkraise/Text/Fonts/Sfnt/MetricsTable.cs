@@ -45,7 +45,10 @@ internal sealed class MetricsTable
     public int GetAdvance(int glyphId) =>
         BinaryPrimitives.ReadUInt16BigEndian(_data.Span[(4 * Math.Min(glyphId, _metrics - 1))..]);
 
-    public int GetSideBearing(int glyphId)
+    public int GetSideBearing(int glyphId) => FindSideBearing(glyphId) ?? 0;
+
+    // Null past the end of a table cut short.
+    public int? FindSideBearing(int glyphId)
     {
         if (glyphId < _metrics)
         {
@@ -53,6 +56,6 @@ internal sealed class MetricsTable
         }
 
         int index = glyphId - _metrics;
-        return index < _bearings ? BinaryPrimitives.ReadInt16BigEndian(_data.Span[((4 * _metrics) + (2 * index))..]) : 0;
+        return index < _bearings ? BinaryPrimitives.ReadInt16BigEndian(_data.Span[((4 * _metrics) + (2 * index))..]) : null;
     }
 }

@@ -1,7 +1,7 @@
 # Darkraise.Text.Fonts
 
-Reads font files: what a font is called, its style, its metrics, its character maps and its tables. It needs only .NET
-and `Darkraise.IO`, runs on every platform and works with NativeAOT.
+Reads font files: what a font is called, its style, its metrics, its character maps, its glyph outlines and its tables.
+It needs only .NET and `Darkraise.IO`, runs on every platform and works with NativeAOT.
 
 ```csharp
 FontFile font = FontFile.Load(File.ReadAllBytes("NotoSans-Regular.ttf"));
@@ -21,10 +21,11 @@ if (face.CharacterMap is { } map && map.TryGetGlyph('A', out ushort glyph))
 
 - TrueType and OpenType fonts (`glyf`, `CFF ` and `CFF2` outlines) and their collections (`.ttc`, `.otc`). A font
   without one of those outline tables, such as a bitmap-only one, is refused with `UnsupportedFormatException`.
-- `cmap`, `head`, `maxp`, `hhea`, `hmtx`, `OS/2`, `post`, `name`, `vhea`, `vmtx` and `VORG`. Every other table is handed
-  out as bytes by `FontFace.TryGetTable`.
+- `cmap`, `head`, `maxp`, `hhea`, `hmtx`, `loca`, `glyf`, `OS/2`, `post`, `name`, `vhea`, `vmtx` and `VORG`. Every other
+  table is handed out as bytes by `FontFace.TryGetTable`.
 
-Not yet: outlines, variations, the glyph names of CFF fonts, Type1 and WOFF.
+Not yet: the outlines of CFF fonts (`GetOutline` throws `UnsupportedFormatException` for them) and their glyph names,
+variations, Type1 and WOFF.
 
 ## Characters and glyph names
 
@@ -37,6 +38,15 @@ Not yet: outlines, variations, the glyph names of CFF fonts, Type1 and WOFF.
 - `FontFace.GetGlyphName` reads the names of `post` versions 1, 2 and 2.5. Most fonts with CFF outlines, and many others,
   carry none there, and the answer is null.
 
+## Outlines
+
+- `FontInstance.GetOutline` sends a glyph to an `IGlyphOutlineSink` as lines and curves, in font units with y pointing up,
+  and returns the box around the points it sent. TrueType outlines stay quadratic. A glyph with nothing to draw, such as
+  a space, sends nothing and gives null.
+- The outline is not hinted, and the glyph's origin is at x = 0: a glyph whose declared side bearing differs from its left
+  edge is moved to match it. The hinting programs are in the `fpgm`, `prep` and `glyf` tables.
+- `GetVerticalOrigin` answers from `VORG`, and for a TrueType font without one from `vmtx` and the glyph's top edge.
+
 ## Loading
 
 - `FontFile.Load` copies the bytes it is given; `FontFile.ReadAsync` reads a stream to its end into a buffer of its
@@ -47,10 +57,14 @@ Not yet: outlines, variations, the glyph names of CFF fonts, Type1 and WOFF.
 
 ## Damaged and hostile fonts
 
-- A font whose structure is damaged (its directory, `head`, `maxp`, `hhea` or `hmtx`) fails with
-  `MalformedFileException`. A damaged table the font can do without (`cmap`, `name`, `OS/2`, `post`, `vmtx`, `VORG`)
+- A font whose structure is damaged (its directory, `head`, `maxp`, `hhea`, `hmtx` or a TrueType font's `loca`) fails
+  with `MalformedFileException`. A damaged table the font can do without (`cmap`, `name`, `OS/2`, `post`, `vmtx`, `VORG`)
   is left out, and `FontFace.Warnings` names it. Of a `cmap` with a damaged subtable the others stay, and of a `post`
   with damaged glyph names the rest stays.
 - `FontLoadOptions.Limits` caps the file size, the unpacked bytes, the tables per face and the faces per collection; a
-  font past a cap fails with `ImageLimitExceededException` before memory is allocated for it.
-- After a load, no member of a face throws because of what the font holds.
+  font past a cap fails with `ImageLimitExceededException` before memory is allocated for it. It also caps how deep the
+  components of a glyph nest, the points of a glyph and the steps one outline may take.
+- After a load, only two members throw because of what the font holds, since glyphs are read when asked for. `GetOutline`,
+  and `GetVerticalOrigin` in a font without `VORG`, throw `MalformedFileException` for a damaged glyph, and `GetOutline`
+  throws `ImageLimitExceededException` for one past a cap. Such a TrueType glyph sends nothing, and the font's other
+  glyphs still work.

@@ -1,0 +1,195 @@
+// Origin: https://github.com/harfbuzz/ttf-parser/blob/v0.25.1/src/tables/glyf.rs
+// Version: ttf-parser 0.25.1, ported to C#.
+// Licence: MIT (THIRD-PARTY-NOTICES.md).
+// Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
+// and public NuGet distribution.
+
+using Darkraise.Imaging;
+using Darkraise.IO;
+
+namespace Darkraise.Text.Fonts.TrueType;
+
+// A glyph's horizontal phantom points: where its origin and its advance lie in the coordinates its points are written in.
+internal readonly record struct PhantomPoints(float Origin, float Advance)
+{
+    public float Width => Advance - Origin;
+}
+
+// One glyph with its components put in place, in the coordinates of the glyf table.
+internal sealed class TrueTypeOutline
+{
+    private readonly TrueTypeGlyphs _glyphs;
+    private readonly GlyphWork _work;
+    private readonly Stack<int> _open = new();
+    private TrueTypePoint[] _points = [];
+    private int _pointCount;
+    private int[] _ends = [];
+    private int _contourCount;
+
+    private TrueTypeOutline(TrueTypeGlyphs glyphs, GlyphWork work)
+    {
+        _glyphs = glyphs;
+        _work = work;
+    }
+
+    public PhantomPoints Phantoms { get; private set; }
+
+    public static TrueTypeOutline Build(TrueTypeGlyphs glyphs, int glyphId, GlyphWork work)
+    {
+        var outline = new TrueTypeOutline(glyphs, work);
+        outline.Phantoms = outline.Add(glyphId);
+        return outline;
+    }
+
+    // The glyph is moved so that its origin, which its side bearing places, is at x = 0.
+    public void Send(IGlyphOutlineSink sink)
+    {
+        int start = 0;
+        foreach (int end in _ends.AsSpan(0, _contourCount))
+        {
+            SendContour(_points.AsSpan(start, end - start), -Phantoms.Origin, sink);
+            start = end;
+        }
+    }
+
+    private PhantomPoints Add(int glyphId)
+    {
+        if (_open.Contains(glyphId))
+        {
+            throw new MalformedFileException($"Glyph {glyphId} is a component of itself.");
+        }
+
+        if (_open.Count > _work.Limits.MaxCompositeDepth)
+        {
+            throw new ImageLimitExceededException(
+                $"The glyph nests components more than {_work.Limits.MaxCompositeDepth} levels deep."
+            );
+        }
+
+        TrueTypeGlyph glyph = _glyphs.Read(glyphId, _work);
+        PhantomPoints phantoms = _glyphs.GetPhantoms(glyphId, glyph.Bounds);
+        AddContours(glyph);
+        _open.Push(glyphId);
+        int first = _pointCount;
+        foreach (TrueTypeComponent component in glyph.Components)
+        {
+            int start = _pointCount;
+            PhantomPoints own = Add(component.GlyphId);
+            if (component.GivesMetrics)
+            {
+                phantoms = own;
+            }
+
+            Place(component, _points.AsSpan(first, start - first), _points.AsSpan(start, _pointCount - start));
+        }
+
+        _open.Pop();
+        return phantoms;
+    }
+
+    private void AddContours(TrueTypeGlyph glyph)
+    {
+        _work.CheckPoints((long)_pointCount + glyph.Points.Length);
+        Reserve(ref _points, _pointCount, glyph.Points.Length);
+        Reserve(ref _ends, _contourCount, glyph.ContourEnds.Length);
+        glyph.Points.CopyTo(_points.AsSpan(_pointCount));
+        foreach (ushort end in glyph.ContourEnds)
+        {
+            _ends[_contourCount++] = _pointCount + end + 1;
+        }
+
+        _pointCount += glyph.Points.Length;
+    }
+
+    private void Place(in TrueTypeComponent component, ReadOnlySpan<TrueTypePoint> before, Span<TrueTypePoint> points)
+    {
+        _work.Charge(points.Length);
+        (float xx, float xy, float yx, float yy) = (component.XX, component.XY, component.YX, component.YY);
+        (float offsetX, float offsetY) = component.ScalesOffset
+            ? Transform(component.OffsetX, component.OffsetY)
+            : (component.OffsetX, component.OffsetY);
+        if (component.MatchesPoints)
+        {
+            if (component.ParentPoint >= before.Length || component.ChildPoint >= points.Length)
+            {
+                throw new MalformedFileException(
+                    $"A component matches point {component.ChildPoint} of {points.Length} to point {component.ParentPoint} of "
+                        + $"{before.Length}."
+                );
+            }
+
+            TrueTypePoint anchor = before[component.ParentPoint];
+            (float x, float y) = Transform(points[component.ChildPoint].X, points[component.ChildPoint].Y);
+            (offsetX, offsetY) = (anchor.X - x, anchor.Y - y);
+        }
+
+        foreach (ref TrueTypePoint point in points)
+        {
+            (float x, float y) = Transform(point.X, point.Y);
+            point = point with { X = x + offsetX, Y = y + offsetY };
+        }
+
+        (float X, float Y) Transform(float x, float y) => ((xx * x) + (yx * y), (xy * x) + (yy * y));
+    }
+
+    // A contour starts at its first point on the curve, or, when it has none, midway between its last and first points.
+    // Between two control points in a row lies an implied point on the curve.
+    private static void SendContour(ReadOnlySpan<TrueTypePoint> contour, float shift, IGlyphOutlineSink sink)
+    {
+        if (contour.IsEmpty)
+        {
+            return;
+        }
+
+        int first = 0;
+        while (first < contour.Length && !contour[first].IsOnCurve)
+        {
+            first++;
+        }
+
+        bool startsOnPoint = first < contour.Length;
+        TrueTypePoint start = startsOnPoint ? contour[first] : Middle(contour[^1], contour[0]);
+        int next = startsOnPoint ? first + 1 : 0;
+        int count = startsOnPoint ? contour.Length - 1 : contour.Length;
+        sink.MoveTo(start.X + shift, start.Y);
+        TrueTypePoint? control = null;
+        for (int i = 0; i < count; i++)
+        {
+            TrueTypePoint point = contour[(next + i) % contour.Length];
+            if (control is { } held)
+            {
+                Curve(held, point.IsOnCurve ? point : Middle(held, point));
+            }
+            else if (point.IsOnCurve)
+            {
+                sink.LineTo(point.X + shift, point.Y);
+            }
+
+            control = point.IsOnCurve ? null : point;
+        }
+
+        if (control is { } last)
+        {
+            Curve(last, start);
+        }
+
+        sink.Close();
+
+        void Curve(TrueTypePoint by, TrueTypePoint to) => sink.QuadraticTo(by.X + shift, by.Y, to.X + shift, to.Y);
+    }
+
+    private static TrueTypePoint Middle(TrueTypePoint a, TrueTypePoint b) => new(0.5f * (a.X + b.X), 0.5f * (a.Y + b.Y), true);
+
+    private static void Reserve<T>(ref T[] buffer, int used, int more)
+        where T : unmanaged
+    {
+        if (more <= buffer.Length - used)
+        {
+            return;
+        }
+
+        T[] larger = AllocationHook.Allocate<T>(Math.Max(2L * used, (long)used + more));
+        buffer.AsSpan(0, used).CopyTo(larger);
+        buffer = larger;
+    }
+}

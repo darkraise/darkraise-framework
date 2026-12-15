@@ -28,6 +28,13 @@ internal static class FontCorpus
 
     public static IReadOnlyList<FontCorpusCase> Cases => Loaded.Value;
 
+    // How far a value may be from its reading, in font units.
+    public static float Tolerance(string kind)
+    {
+        using JsonDocument document = JsonDocument.Parse(Read("cases.json"));
+        return document.RootElement.GetProperty("tolerances").GetProperty(kind).GetSingle();
+    }
+
     public static FontCorpusCase Case(string id) => Cases.Single(c => c.Id == id);
 
     // Skips the test, or fails it when the selected gate promises the files, unless every file of the case is here.

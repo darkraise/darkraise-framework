@@ -118,6 +118,9 @@ public sealed class PortedFileHeaderTests
         ("Text/Fonts/Sfnt/SfntMetrics.cs", TtfParser + "lib.rs", "ttf-parser 0.25.1"),
         ("Text/Fonts/Sfnt/VariationSubtable.cs", TtfParser + "tables/cmap/format14.rs", "ttf-parser 0.25.1"),
         ("Text/Fonts/Sfnt/VorgTable.cs", TtfParser + "tables/vorg.rs", "ttf-parser 0.25.1"),
+        ("Text/Fonts/TrueType/LocaTable.cs", TtfParser + "tables/loca.rs", "ttf-parser 0.25.1"),
+        ("Text/Fonts/TrueType/TrueTypeGlyph.cs", TtfParser + "tables/glyf.rs", "ttf-parser 0.25.1"),
+        ("Text/Fonts/TrueType/TrueTypeOutline.cs", TtfParser + "tables/glyf.rs", "ttf-parser 0.25.1"),
     ];
 
     private const string OriginPrefix = "// Origin: ";

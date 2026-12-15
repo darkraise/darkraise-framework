@@ -245,7 +245,7 @@ Delivers: asked 1, 3 · Changes: `Text/Fonts/Sfnt/` (cmap, post), `Text/Fonts/Gl
 - Every subtable format, best-map order, bounded enumeration, `post` names, AGL.
 - Check: `CharacterMapConformanceTests` (TrueType-flavoured cases and synthetic cmap cases) and `CharacterMapTests`.
 
-### Phase 4: TrueType outlines
+### Phase 4: TrueType outlines (done)
 Delivers: asked 1 · Changes: `Text/Fonts/TrueType/`, `IGlyphOutlineSink.cs`, AOT check
 - `loca`, simple and composite glyphs, point matching, `USE_MY_METRICS`, `TrueTypeGlyph`, `MaxGlyphWork`.
 - Check: `TrueTypeConformanceTests` (outlines, control boxes, instructions) pass for every static TrueType case.
@@ -401,3 +401,23 @@ session 10 · Session 11: Verify — each ends with a handoff note (dforge:hando
     because R43 needs more than single code points; phase 6 takes the one-character results, as the references do.
   - `CharacterMapConformanceTests` checks the maps of every sfnt and collection case, CFF ones included, and the glyph
     names of the TrueType ones.
+- 2026-12-15, phase 4 (choices the plan left open):
+  - `USE_MY_METRICS` (D5: it "sets the advance") gives the composite its component's phantom points, as FreeType and
+    HarfBuzz do, which place the outline and which phase 7 and R36 read. `GetAdvanceWidth` stays `hmtx`'s, because A1
+    asks for fontTools' advances and `synth-composite` records 690 for a glyph whose component is 610 wide.
+  - The outline is moved by the side bearing minus the declared left edge, composites included, as FreeType and HarfBuzz
+    do; fontTools' pen moves simple glyphs only. No corpus glyph needs a move, so hand-written tests hold it. A glyph
+    whose bearing is missing from a short `hmtx` is not moved.
+  - `SCALED_COMPONENT_OFFSET` scales the offset by the component's whole matrix, as HarfBuzz and fontTools' coordinate
+    reading do; ttf-parser ignores the flag, point matching and the side bearing.
+  - ttf-parser's tolerances were not ported: a `loca` with fewer offsets than glyphs, offsets that go backwards, a
+    component the font does not hold and a component list cut short are malformed (D9 keeps the structure strict).
+    Contours start where fontTools starts them, and a one-point contour is sent.
+  - `GetOutline` returns null for a glyph without an outline or past the font's count, and a TrueType glyph is put
+    together before any of it is sent, so a damaged one sends nothing. For a CFF face it throws
+    `UnsupportedFormatException` until phase 5.
+  - `MaxCompositeDepth` may be at most 256, not `Array.MaxLength`: nesting is read by recursion. Contours are charged to
+    `MaxGlyphWork` too, because a glyph may declare 32,767 empty ones.
+  - `GetVerticalOrigin` now falls back to `vmtx` and the top edge a TrueType glyph declares, and throws for a glyph
+    whose header is damaged, as D4 allows a per-glyph member.
+  - `TrueTypeConformanceTests` also checks the variable faces at their default location.

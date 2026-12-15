@@ -12,6 +12,8 @@ internal ref struct FontReader(ReadOnlySpan<byte> data, string structure)
 
     public readonly int Remaining => _data.Length - Position;
 
+    public byte ReadByte() => Take(1)[0];
+
     public ushort ReadUInt16() => BinaryPrimitives.ReadUInt16BigEndian(Take(2));
 
     public short ReadInt16() => BinaryPrimitives.ReadInt16BigEndian(Take(2));

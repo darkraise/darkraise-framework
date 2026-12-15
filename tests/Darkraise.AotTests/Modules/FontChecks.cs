@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text;
 using Darkraise.IO;
 using Darkraise.Text.Fonts;
 
@@ -9,6 +11,7 @@ internal static class FontChecks
     {
         checks.Add(new("Text/Fonts", "a TrueType font loads and describes itself", Describe));
         checks.Add(new("Text/Fonts/Sfnt", "a CFF font gives its metrics, vertical ones included, and its characters", Measure));
+        checks.Add(new("Text/Fonts/TrueType", "a composite glyph gives its outline", Draw));
     }
 
     private static void Describe(CheckContext context)
@@ -26,6 +29,18 @@ internal static class FontChecks
         context.Require(face.Warnings.Count == 0, $"the font loaded with {face.Warnings.Count} warnings");
     }
 
+    private static void Draw(CheckContext context)
+    {
+        var path = new SvgPath();
+        FontBounds? box = FontFile.Load(FontSamples.TrueType).Faces[0].DefaultInstance.GetOutline(6, path);
+
+        context.Require(box == new FontBounds(55, -10, 513, 766), $"the box is {box}");
+        string text = path.ToString();
+        context.Require(text.StartsWith("M292 546Q361 546 410.5 516", StringComparison.Ordinal), $"the outline is {text}");
+        (int Contours, int Curves) counts = (text.Count(c => c == 'Z'), text.Count(c => c == 'Q'));
+        context.Require(counts == (3, 25), $"the outline has {counts.Contours} contours and {counts.Curves} curves");
+    }
+
     private static void Measure(CheckContext context)
     {
         FontInstance instance = FontFile.Load(FontSamples.VerticalCff).Faces[0].DefaultInstance;
@@ -38,5 +53,25 @@ internal static class FontChecks
         bool mapped = instance.Face.CharacterMap is { } map && map.TryGetGlyph(0x3042, out glyph);
         context.Require(mapped && glyph == 3, $"U+3042 is glyph {glyph}");
         context.Require(instance.GetVerticalOrigin(1) == 880, $"glyph 1's origin is {instance.GetVerticalOrigin(1)}");
+    }
+
+    private sealed class SvgPath : IGlyphOutlineSink
+    {
+        private readonly StringBuilder _path = new();
+
+        public void MoveTo(float x, float y) => Add($"M{x} {y}");
+
+        public void LineTo(float x, float y) => Add($"L{x} {y}");
+
+        public void QuadraticTo(float controlX, float controlY, float x, float y) => Add($"Q{controlX} {controlY} {x} {y}");
+
+        public void CubicTo(float control1X, float control1Y, float control2X, float control2Y, float x, float y) =>
+            Add($"C{control1X} {control1Y} {control2X} {control2Y} {x} {y}");
+
+        public void Close() => _path.Append('Z');
+
+        public override string ToString() => _path.ToString();
+
+        private void Add(FormattableString step) => _path.Append(step.ToString(CultureInfo.InvariantCulture));
     }
 }

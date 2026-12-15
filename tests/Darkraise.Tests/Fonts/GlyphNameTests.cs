@@ -131,6 +131,7 @@ public sealed class GlyphNameTests
                 new SfntBuilder()
                     .Set("maxp", Words(1, 0, glyphs))
                     .Set("hmtx", Words([500, .. new int[glyphs]]))
+                    .Set("loca", new byte[2 * (glyphs + 1)])
                     .Set("post", post)
                     .Build(),
                 cancellationToken: Token
