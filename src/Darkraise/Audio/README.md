@@ -126,3 +126,6 @@ options)` writes Ogg Vorbis: one block size of 2048, channels coded apart, a typ
 each band's level (`Quality` 0 to 1: noise 10 to 35 dB under the band), and residue classes silent, ±1, ±7 and ±127 (two
 passes). The last page's granule position makes the length exact. Its files decode in this decoder and in libvorbis
 (libsndfile) to the same samples; it has no short blocks, so a sharp attack can smear a few milliseconds early.
+
+`SoundAnalysis` gives figures that tell sounds apart: `CentroidHz` (the mean frequency of the power), `DecaySeconds`
+(from the loudest 5 ms to the last within 20 dB of it) and `ClippedSamples`.
