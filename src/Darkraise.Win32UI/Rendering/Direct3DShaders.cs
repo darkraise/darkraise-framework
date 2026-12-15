@@ -367,6 +367,58 @@ internal static class Direct3DShaders
         };
 
         StructuredBuffer<Vertex> Vertices : register(t0);
+
+        // A scene posed here and not on the CPU (ScenePose): each vertex's matrices and targets, the targets' deltas,
+        // three rows per matrix, and the targets' weights. Unbound for a scene whose vertices are posed already.
+        struct PoseVertex
+        {
+            uint4 Joints;
+            float4 Weights;
+            uint4 Targets;
+        };
+        struct Delta
+        {
+            float3 Position;
+            float3 Normal;
+        };
+        StructuredBuffer<PoseVertex> PoseVertices : register(t20);
+        StructuredBuffer<Delta> Deltas : register(t21);
+        StructuredBuffer<float4> Palette : register(t22);
+        StructuredBuffer<float> TargetWeights : register(t23);
+
+        Vertex Posed(uint id)
+        {
+            Vertex v = Vertices[id];
+            uint count, stride;
+            PoseVertices.GetDimensions(count, stride);
+            if (count == 0)
+                return v;
+            PoseVertex pose = PoseVertices[id];
+            [loop]
+            for (uint t = 0; t < pose.Targets.y; t++)
+            {
+                float w = TargetWeights[pose.Targets.z + t];
+                if (w != 0)
+                {
+                    Delta d = Deltas[pose.Targets.x + (t * pose.Targets.w)];
+                    v.Position += d.Position * w;
+                    v.Normal += d.Normal * w;
+                }
+            }
+            float4 row[3];
+            [unroll]
+            for (uint r = 0; r < 3; r++)
+                row[r] = (Palette[(pose.Joints.x * 3) + r] * pose.Weights.x) + (Palette[(pose.Joints.y * 3) + r] * pose.Weights.y)
+                    + (Palette[(pose.Joints.z * 3) + r] * pose.Weights.z) + (Palette[(pose.Joints.w * 3) + r] * pose.Weights.w);
+            float4 p = float4(v.Position, 1);
+            v.Position = float3(dot(p, row[0]), dot(p, row[1]), dot(p, row[2]));
+            float3 n = float3(dot(v.Normal, row[0].xyz), dot(v.Normal, row[1].xyz), dot(v.Normal, row[2].xyz));
+            float3 tangent = float3(dot(v.Tangent.xyz, row[0].xyz), dot(v.Tangent.xyz, row[1].xyz), dot(v.Tangent.xyz, row[2].xyz));
+            float nl = length(n), tl = length(tangent);
+            v.Normal = nl > 0 ? n / nl : 0;
+            v.Tangent.xyz = tl > 0 ? tangent / tl : 0;
+            return v;
+        }
         Texture2D BaseColorMap : register(t1);
         Texture2D MetallicRoughnessMap : register(t2);
         Texture2D NormalMap : register(t3);
@@ -418,7 +470,7 @@ internal static class Direct3DShaders
 
         Surface SceneVS(uint id : SV_VertexID)
         {
-            Vertex v = Vertices[id];
+            Vertex v = Posed(id);
             Surface s;
             s.Clip = Snapped(mul(float4(v.Position, 1), ViewProjection));
             s.Position = v.Position;
@@ -863,7 +915,7 @@ internal static class Direct3DShaders
         // The shadow map's pass: the posed vertices as the key light sees them.
         Caster ShadowVS(uint id : SV_VertexID)
         {
-            Vertex v = Vertices[id];
+            Vertex v = Posed(id);
             Caster c;
             c.Clip = mul(float4(v.Position, 1), ShadowMatrix);
             c.Uv0 = v.Uv0;

@@ -30,6 +30,9 @@ public sealed class RenderScene
     /// </summary>
     public int PoseVersion => _scene.PoseVersion;
 
+    /// <summary>What a GPU needs to skin and morph this scene itself, or null for a scene with no pose.</summary>
+    public ScenePose? GpuPose() => _scene.GpuPose();
+
     /// <summary>The vertices' positions in model space.</summary>
     public ReadOnlyMemory<Vector3> Positions => _scene.Positions;
 

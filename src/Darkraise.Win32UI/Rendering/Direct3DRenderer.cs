@@ -181,6 +181,19 @@ public sealed unsafe class Direct3DRenderer : IModelRenderer, IDisposable
         }
     }
 
+    /// <summary>
+    /// Whether models prepared from now on are skinned and morphed by the GPU (the default); false poses their vertices
+    /// on the CPU, as the software renderer does: for comparing the two.
+    /// </summary>
+    public static bool GpuPosing { get; set; } = true;
+
+    /// <summary>How many poses the GPU computed so far, over every model: proof that the fast path is the one in use.</summary>
+    public static long GpuPoses => Interlocked.Read(ref s_gpuPoses);
+
+    private static long s_gpuPoses;
+
+    internal static void CountGpuPose() => Interlocked.Increment(ref s_gpuPoses);
+
     /// <summary>Replaces the whole content of a default-usage resource, between frames.</summary>
     internal void Update(IntPtr resource, void* data)
     {
@@ -436,6 +449,7 @@ public sealed unsafe class Direct3DRenderer : IModelRenderer, IDisposable
         D3D11.IASetIndexBuffer(_context, scene.Indices);
         D3D11.VSSetShader(_context, _shadowVertex);
         D3D11.VSSetShaderResources(_context, 0, [scene.Vertices]);
+        D3D11.VSSetShaderResources(_context, 20, scene.PoseViews);
         D3D11.GSSetShader(_context, IntPtr.Zero);
         D3D11.PSSetShader(_context, _shadowPixel);
         D3D11.RSSetState(_context, _cullNone);
@@ -540,6 +554,7 @@ public sealed unsafe class Direct3DRenderer : IModelRenderer, IDisposable
         D3D11.IASetIndexBuffer(_context, indices);
         D3D11.VSSetShader(_context, _sceneVertex);
         D3D11.VSSetShaderResources(_context, 0, [scene.Vertices]);
+        D3D11.VSSetShaderResources(_context, 20, scene.PoseViews);
         D3D11.GSSetShader(_context, _sceneGeometry);
         D3D11.PSSetShader(_context, pixelShader);
     }

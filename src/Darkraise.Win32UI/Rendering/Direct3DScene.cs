@@ -50,18 +50,140 @@ internal sealed unsafe class Direct3DScene : IPreparedModel
         get
         {
             RenderScene scene = RenderScene.Of(_software);
-            if (_posedBoundsVersion == scene.PoseVersion)
+            int version = _gpu is null ? scene.PoseVersion : _gpuVersion;
+            if (_posedBoundsVersion == version)
                 return _posedBounds;
             ModelBounds bounds = ModelBounds.Empty;
-            foreach (Vector3 position in scene.Positions.Span)
-                bounds = bounds.Include(position);
+            if (_gpu is { } gpu)
+            {
+                // The GPU holds the posed vertices: a few thousand of them, posed here too, tell the bounds closely
+                // enough to fit the shadow map, with a little room.
+                int step = Math.Max(1, gpu.Vertices.Length / 4000);
+                for (int v = 0; v < gpu.Vertices.Length; v += step)
+                    bounds = bounds.Include(gpu.Posed(v));
+                if (!bounds.IsEmpty)
+                {
+                    Vector3 room = bounds.Size * 0.03f;
+                    bounds = bounds.Include(bounds.Min - room).Include(bounds.Max + room);
+                }
+            }
+            else
+            {
+                foreach (Vector3 position in scene.Positions.Span)
+                    bounds = bounds.Include(position);
+            }
+
             _posedBounds = bounds;
-            _posedBoundsVersion = scene.PoseVersion;
+            _posedBoundsVersion = version;
             return bounds;
         }
     }
 
     public IntPtr Vertices { get; private set; }
+
+    // The pose the GPU computes, or null when the software scene poses the vertices.
+    private ScenePose? _gpu;
+    private IntPtr _paletteBuffer;
+    private IntPtr _weightBuffer;
+    private Vector4[] _paletteRows = [];
+    private Matrix4x4[] _gpuWorld = [];
+    private ModelMorphWeights? _gpuMorphs;
+    private int _gpuMorphVersion;
+    private int _gpuVersion;
+    private int[] _blendVertices = [];
+    private Vector3[] _blendPosed = [];
+
+    /// <summary>The views <c>Posed</c> reads in the vertex shaders, unbound (zero) for a scene posed on the CPU.</summary>
+    public IntPtr[] PoseViews { get; } = new IntPtr[4];
+
+    // The largest buffer every Direct3D 11 device takes.
+    private const long MaxBufferBytes = 128L << 20;
+
+    private void UploadPose(IntPtr device, RenderScene scene)
+    {
+        if (!Direct3DRenderer.GpuPosing || scene.GpuPose() is not { } pose || pose.Vertices.Length == 0)
+            return;
+        if ((long)pose.Deltas.Length * sizeof(float) > MaxBufferBytes || (long)pose.Vertices.Length * sizeof(ScenePoseVertex) > MaxBufferBytes)
+            return;
+        _gpu = pose;
+        _paletteRows = new Vector4[pose.Palette.Length * 3];
+        Rows(pose.Palette, _paletteRows);
+        PoseViews[0] = Structured<ScenePoseVertex>(device, pose.Vertices, sizeof(ScenePoseVertex), D3D11.UsageImmutable, out _);
+        PoseViews[1] = Structured<float>(device, pose.Deltas.Length > 0 ? pose.Deltas : new float[6], 6 * sizeof(float), D3D11.UsageImmutable, out _);
+        PoseViews[2] = Structured<Vector4>(device, _paletteRows, sizeof(Vector4), D3D11.UsageDefault, out _paletteBuffer);
+        PoseViews[3] = Structured<float>(device, pose.WeightsNow.Length > 0 ? pose.WeightsNow : new float[1], sizeof(float), D3D11.UsageDefault, out _weightBuffer);
+    }
+
+    private IntPtr Structured<T>(IntPtr device, T[] data, int stride, uint usage, out IntPtr buffer)
+        where T : unmanaged
+    {
+        uint bytes = checked((uint)(data.Length * sizeof(T)));
+        fixed (T* p = data)
+            buffer = Own(
+                D3D11.CreateBuffer(
+                    device,
+                    new D3D11_BUFFER_DESC
+                    {
+                        ByteWidth = bytes,
+                        Usage = usage,
+                        BindFlags = D3D11.BindShaderResource,
+                        MiscFlags = D3D11.MiscBufferStructured,
+                        StructureByteStride = (uint)stride,
+                    },
+                    p
+                )
+            );
+        var view = new D3D11_SHADER_RESOURCE_VIEW_DESC { Format = D3D11.FormatUnknown, ViewDimension = D3D11.SrvDimensionBuffer, NumElements = bytes / (uint)stride };
+        return Own(D3D11.CreateShaderResourceView(device, buffer, &view));
+    }
+
+    // Each matrix as the three rows a position (x, y, z, 1) is dotted with: System.Numerics' columns.
+    private static void Rows(Matrix4x4[] palette, Vector4[] rows)
+    {
+        for (int i = 0; i < palette.Length; i++)
+        {
+            Matrix4x4 m = palette[i];
+            rows[i * 3] = new Vector4(m.M11, m.M21, m.M31, m.M41);
+            rows[(i * 3) + 1] = new Vector4(m.M12, m.M22, m.M32, m.M42);
+            rows[(i * 3) + 2] = new Vector4(m.M13, m.M23, m.M33, m.M43);
+        }
+    }
+
+    // A frame's pose for the GPU: the matrices and the targets' weights, and the blended triangles' corners, which are
+    // sorted on the CPU.
+    private void PoseOnGpu(ScenePose pose, ReadOnlySpan<Matrix4x4> world, ModelMorphWeights? morphs)
+    {
+        int morphVersion = morphs?.Version ?? 0;
+        if (_gpuVersion > 0 && ReferenceEquals(morphs, _gpuMorphs) && morphVersion == _gpuMorphVersion && world.SequenceEqual(_gpuWorld))
+            return;
+        _gpuWorld = world.ToArray();
+        _gpuMorphs = morphs;
+        _gpuMorphVersion = morphVersion;
+        _gpuVersion++;
+        pose.Update(world, morphs);
+        Rows(pose.Palette, _paletteRows);
+        fixed (Vector4* rows = _paletteRows)
+            Renderer.Update(_paletteBuffer, rows);
+        if (pose.WeightsNow.Length > 0)
+            fixed (float* weights = pose.WeightsNow)
+                Renderer.Update(_weightBuffer, weights);
+        Direct3DRenderer.CountGpuPose();
+        BlendTriangle[] triangles = BlendTriangles;
+        if (triangles.Length == 0)
+            return;
+        if (_blendPosed.Length == 0)
+        {
+            _blendVertices = [.. triangles.SelectMany(t => (int[])[(int)t.I0, (int)t.I1, (int)t.I2]).Distinct()];
+            _blendPosed = new Vector3[pose.Vertices.Length];
+        }
+
+        Parallel.For(0, _blendVertices.Length, i => _blendPosed[_blendVertices[i]] = pose.Posed(_blendVertices[i]));
+        for (int i = 0; i < triangles.Length; i++)
+        {
+            BlendTriangle t = triangles[i];
+            triangles[i] = t with { P0 = _blendPosed[(int)t.I0], P1 = _blendPosed[(int)t.I1], P2 = _blendPosed[(int)t.I2] };
+        }
+    }
 
     public IntPtr Indices { get; private set; }
 
@@ -94,6 +216,12 @@ internal sealed unsafe class Direct3DScene : IPreparedModel
     public void Pose(ReadOnlySpan<Matrix4x4> world, ModelMorphWeights? morphs)
     {
         RenderScene scene = RenderScene.Of(_software);
+        if (_gpu is { } gpu)
+        {
+            PoseOnGpu(gpu, world, morphs);
+            return;
+        }
+
         int version = scene.PoseVersion;
         _software.Pose(world, morphs);
         if (_vertexBuffer == IntPtr.Zero || scene.PoseVersion == version)
@@ -102,7 +230,7 @@ internal sealed unsafe class Direct3DScene : IPreparedModel
         float[] packed = ArrayPool<float>.Shared.Rent(count * VertexFloats);
         try
         {
-            Pack(scene, count, packed);
+            Pack(scene, null, count, packed);
             fixed (float* data = packed)
                 Renderer.Update(_vertexBuffer, data);
         }
@@ -141,9 +269,10 @@ internal sealed unsafe class Direct3DScene : IPreparedModel
     private void Upload(IntPtr device, RenderScene scene)
     {
         int vertexCount = scene.Positions.Length;
+        UploadPose(device, scene);
         if (vertexCount > 0)
         {
-            Vertices = Own(UploadVertices(device, scene, vertexCount, out IntPtr buffer));
+            Vertices = Own(UploadVertices(device, scene, _gpu, vertexCount, out IntPtr buffer));
             _owned.Add(buffer);
             _vertexBuffer = buffer;
         }
@@ -243,11 +372,12 @@ internal sealed unsafe class Direct3DScene : IPreparedModel
         CollectBlendTriangles(device, scene);
     }
 
-    private static void Pack(RenderScene scene, int count, float[] packed)
+    private static void Pack(RenderScene scene, ScenePose? pose, int count, float[] packed)
     {
-        ReadOnlySpan<Vector3> positions = scene.Positions.Span;
-        ReadOnlySpan<Vector3> normals = scene.Normals.Span;
-        ReadOnlySpan<Vector4> tangents = scene.Tangents.Span;
+        // A scene the GPU poses is uploaded as it is before any pose.
+        ReadOnlySpan<Vector3> positions = pose is null ? scene.Positions.Span : pose.Positions;
+        ReadOnlySpan<Vector3> normals = pose is null ? scene.Normals.Span : pose.Normals;
+        ReadOnlySpan<Vector4> tangents = pose is null ? scene.Tangents.Span : pose.Tangents;
         ReadOnlySpan<Vector2> uv0 = scene.TexCoords0.Span;
         ReadOnlySpan<Vector2> uv1 = scene.TexCoords1.Span;
         ReadOnlySpan<Vector4> colors = scene.Colors.Span;
@@ -263,12 +393,12 @@ internal sealed unsafe class Direct3DScene : IPreparedModel
         }
     }
 
-    private static IntPtr UploadVertices(IntPtr device, RenderScene scene, int count, out IntPtr buffer)
+    private static IntPtr UploadVertices(IntPtr device, RenderScene scene, ScenePose? pose, int count, out IntPtr buffer)
     {
         float[] packed = ArrayPool<float>.Shared.Rent(count * VertexFloats);
         try
         {
-            Pack(scene, count, packed);
+            Pack(scene, pose, count, packed);
             fixed (float* data = packed)
                 buffer = D3D11.CreateBuffer(
                     device,

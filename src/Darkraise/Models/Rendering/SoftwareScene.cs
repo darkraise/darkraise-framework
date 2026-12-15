@@ -259,6 +259,114 @@ internal sealed class SoftwareScene : IPreparedModel
         }
     }
 
+    /// <summary>
+    /// What a GPU needs to pose this scene itself (<see cref="ScenePose"/>), or null for a scene that has no pose. The
+    /// scene's own vertices are not touched by it.
+    /// </summary>
+    internal ScenePose? GpuPose()
+    {
+        if (_restPositions is null || _instances.Length == 0)
+            return null;
+        int count = Positions.Length;
+        var pose = new ScenePose(count);
+        var skinStart = new int[_skins.Length];
+        int palette = 0;
+        for (int s = 0; s < _skins.Length; s++)
+        {
+            skinStart[s] = palette;
+            palette += _skins[s].Joints.Length;
+        }
+
+        var rigid = new List<(int Node, Matrix4x4 RestInverse)>();
+        var meshes = new List<(int Mesh, float[] AtRest)>();
+        var deltas = new List<float>();
+        int weights = 0;
+        foreach (PoseInstance instance in _instances)
+        {
+            // The primitive's own vertices, without any target, as this instance is laid out.
+            Matrix4x4 world = instance.RestWorld;
+            Matrix4x4 normalTransform = Matrix4x4.Invert(world, out Matrix4x4 inverse) ? Matrix4x4.Transpose(inverse) : world;
+            int rigidIndex = palette + rigid.Count;
+            if (instance.Skin < 0)
+                rigid.Add((instance.Node, inverse));
+            int deltaStart = deltas.Count / 6, targets = 0, weightStart = weights;
+            if (instance.Morph is { } morph)
+            {
+                MeshPrimitive primitive = morph.Primitive;
+                targets = primitive.Targets.Count;
+                meshes.Add((morph.Mesh, morph.Rest));
+                weights += targets;
+                foreach (MorphTarget target in primitive.Targets)
+                {
+                    ReadOnlySpan<Vector3> positions = target.PositionDeltas.Span, normals = target.NormalDeltas.Span;
+                    for (int i = 0; i < instance.VertexCount; i++)
+                    {
+                        Vector3 dp = i < positions.Length ? Vector3.TransformNormal(positions[i], world) : default;
+                        Vector3 dn = i < normals.Length ? Vector3.TransformNormal(normals[i], normalTransform) : default;
+                        deltas.AddRange([dp.X, dp.Y, dp.Z, dn.X, dn.Y, dn.Z]);
+                    }
+                }
+
+                Span<Vector3> source = new Vector3[instance.VertexCount];
+                primitive.Positions.Span[..instance.VertexCount].CopyTo(source);
+                for (int i = 0; i < instance.VertexCount; i++)
+                    pose.Positions[instance.FirstVertex + i] = Vector3.Transform(source[i], world);
+                ReadOnlySpan<Vector3> sourceNormals = primitive.Normals.Span;
+                for (int i = 0; i < instance.VertexCount && i < sourceNormals.Length; i++)
+                    pose.Normals[instance.FirstVertex + i] = SafeNormalize(Vector3.TransformNormal(sourceNormals[i], normalTransform));
+            }
+
+            for (int i = 0; i < instance.VertexCount; i++)
+            {
+                int v = instance.FirstVertex + i;
+                if (instance.Morph is null)
+                {
+                    pose.Positions[v] = _restPositions[v];
+                    pose.Normals[v] = _restNormals![v];
+                }
+
+                pose.Tangents[v] = _restTangents![v];
+                ref ScenePoseVertex data = ref pose.Vertices[v];
+                if (instance.Skin >= 0)
+                {
+                    JointInfluences j = instance.Influences[i];
+                    uint start = (uint)skinStart[instance.Skin];
+                    data.Joint0 = start + j.Joint0;
+                    data.Joint1 = start + j.Joint1;
+                    data.Joint2 = start + j.Joint2;
+                    data.Joint3 = start + j.Joint3;
+                    data.Weights = j.Weights;
+                }
+                else
+                {
+                    data.Joint0 = data.Joint1 = data.Joint2 = data.Joint3 = (uint)rigidIndex;
+                    data.Weights = new Vector4(1, 0, 0, 0);
+                }
+
+                data.DeltaStart = (uint)(deltaStart + i);
+                data.Targets = (uint)targets;
+                data.WeightStart = (uint)weightStart;
+                data.Stride = (uint)instance.VertexCount;
+            }
+        }
+
+        pose.Deltas = [.. deltas];
+        pose.SkinCount = _skins.Length;
+        pose.Skins = [.. _skins.Select(s => s.Skin)];
+        pose.SkinStart = skinStart;
+        pose.Rigid = [.. rigid];
+        pose.RigidStart = palette;
+        pose.Meshes = [.. meshes];
+        pose.Palette = new Matrix4x4[palette + rigid.Count];
+        pose.WeightsNow = new float[weights];
+        // As the scene stands now: posed, or laid out at rest with no target applied.
+        if (_posed)
+            pose.Update(_lastWorld, _lastMorphs);
+        else
+            Array.Fill(pose.Palette, Matrix4x4.Identity);
+        return pose;
+    }
+
     private static Vector3 SafeNormalize(Vector3 value)
     {
         float length = value.Length();
