@@ -231,7 +231,7 @@ register's row 1 spec path and the notes on rows 2 and 3 were written with the s
   case class and feature of D12 has at least one case with a reference.
 - Check: `DARKRAISE_CONFORMANCE_GATES=commit tools/test.sh --project core "FullyQualifiedName~Fonts.FontCorpusFloor"`
 
-### Phase 2: sfnt core
+### Phase 2: sfnt core (done)
 Delivers: asked 1, 5 · Changes: `src/Darkraise/Text/Fonts/` (`.editorconfig`, `README.md`, `FontFile`, `FontFace`,
 `FontInstance`, `FontInfo`, `FontLoadOptions`, `FontLimits`, `FontWarning`), `Text/Fonts/Sfnt/`,
 `tests/Darkraise.Tests/Fonts/`, `tests/Darkraise.AotTests/Modules/`, the four pinned AOT counts
@@ -360,3 +360,23 @@ session 10 · Session 11: Verify — each ends with a handoff note (dforge:hando
     accent first). `cases.json` adds the tolerance `normalized`, 1/8192.
   - Malformed contract choices: `loca` is checked at load; `hhea` with no metrics is malformed; a `seac` on a `seac`
     is malformed at its glyph.
+- 2026-12-15, phase 2 (choices the plan left open, and one small widening of D3):
+  - `ReadInfoAsync` also reads `post`'s 32-byte header, which D3's list of tables omits, because `Style`'s monospaced
+    flag (D4) comes from it. It returns one `FontInfo` per face, and `FontInfo` carries `Warnings` too.
+  - Public members arrive with the phase that implements them, so none is a stub: the character maps and glyph names in
+    3, `GetOutline` in 4, `FontLoadOptions.Format` in 5, `FontFormat.Type1` in 6, `CreateInstance`, `Axes` (also on
+    `FontInfo`) and `NamedInstances` in 7. `FontLimits` holds the four caps enforced so far.
+  - `GetVerticalOrigin` answers from `VORG` only. D4's fallback to the vertical metrics needs the glyph's top edge, so
+    phases 4 and 5 add it.
+  - A font with no `glyf`, `CFF ` or `CFF2` table fails with `UnsupportedFormatException`, not `MalformedFileException`:
+    a bitmap-only font is well formed.
+  - `hhea` and `hmtx` are required. An `hmtx` cut short inside its side bearings loads with a warning and bearings of 0,
+    as ttf-parser allows; a `vmtx` cut short there is dropped, as its corpus case expects.
+  - Name strings are decoded when asked for, at most 1 MiB per lookup, because 65,535 records can share one 64 KiB
+    string; the seven kept at load are charged to `MaxDecompressedBytes`.
+  - ttf-parser reads a version 1 `name` table's language tags before its records; the port follows the OpenType layout
+    (records first), as fontTools does.
+  - fontTools gives a `gvar` font without `vmtx` heights of 0 from phantom points; the parser answers null, and the
+    corpus README records the convention.
+  - The notices and `PortedFileHeaderTests` rows are added in each phase with its ported files, because that guard
+    refuses an origin header the notices do not name. Phase 2's malformed cases run in `SfntConformanceTests`.

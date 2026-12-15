@@ -601,6 +601,8 @@ Conventions the readings follow:
   `unicodeMap` takes each glyph name's single code point through the Adobe Glyph List, first glyph wins.
 - An `avar` version 2 table contributes only its version 1 maps (D7); fontTools would apply both.
 - fontTools reads no `post` 2.5: `synth-post25`'s names are the generator's, from Apple's standard order.
+- A `gvar` font without `vmtx` has `advanceHeights` of 0 and `topSideBearings` from fontTools' phantom points; the
+  font has no vertical metrics, and the parser answers null.
 - A point-matched composite is drawn from `getCoordinates`, which the pen protocol cannot do.
 - FreeType draws a CFF `seac` accent's contours before the base's, so the cross-check compares contours in any order;
   the readings keep fontTools' order. FreeType gives a bare CID-keyed CFF's glyphs by CID and, when its FDs carry a

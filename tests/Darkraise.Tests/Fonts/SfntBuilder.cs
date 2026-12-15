@@ -1,0 +1,110 @@
+using System.Buffers.Binary;
+using System.Text;
+
+namespace Darkraise.Tests.Fonts;
+
+// Writes small fonts by hand: a two-glyph TrueType face whose tables a test replaces, removes or adds.
+internal sealed class SfntBuilder
+{
+    private readonly List<(string Tag, byte[] Data)> _tables = [];
+
+    public SfntBuilder()
+    {
+        Set("head", Head());
+        Set("maxp", [0, 1, 0, 0, 0, 2]);
+        Set("hhea", Header(800, -200, 90, 1));
+        Set("hmtx", Words(500, 10, 20));
+        Set("glyf", []);
+    }
+
+    public SfntBuilder Set(string tag, byte[] data)
+    {
+        Remove(tag);
+        _tables.Add((tag, data));
+        return this;
+    }
+
+    public SfntBuilder Add(string tag, byte[] data)
+    {
+        _tables.Add((tag, data));
+        return this;
+    }
+
+    public SfntBuilder Remove(string tag)
+    {
+        _tables.RemoveAll(table => table.Tag == tag);
+        return this;
+    }
+
+    public byte[] Build() => Collect(0);
+
+    // A collection that names the same face `count` times.
+    public byte[] BuildCollection(int count)
+    {
+        byte[] header =
+        [
+            .. "ttcf"u8,
+            .. Words(1, 0, 0, count),
+            .. Enumerable.Repeat(Long(12 + (4 * count)), count).SelectMany(b => b),
+        ];
+        return [.. header, .. Collect(header.Length)];
+    }
+
+    public static byte[] Words(params int[] values)
+    {
+        var bytes = new byte[2 * values.Length];
+        for (int i = 0; i < values.Length; i++)
+            BinaryPrimitives.WriteUInt16BigEndian(bytes.AsSpan(2 * i), unchecked((ushort)values[i]));
+        return bytes;
+    }
+
+    public static byte[] Head(int unitsPerEm = 1000, int macStyle = 0) =>
+        Words([0, 1, .. new int[7], unitsPerEm, .. new int[8], -5, -6, 7, 8, macStyle, .. new int[4]]);
+
+    public static byte[] Header(int ascender, int descender, int lineGap, int metrics) =>
+        Words([1, 0, ascender, descender, lineGap, .. new int[12], metrics]);
+
+    public static byte[] Names(params (int Platform, int Encoding, int Language, int NameId, byte[] Text)[] names)
+    {
+        var records = new List<byte>(Words(0, names.Length, 6 + (12 * names.Length)));
+        var storage = new List<byte>();
+        foreach ((int platform, int encoding, int language, int nameId, byte[] text) in names)
+        {
+            records.AddRange(Words(platform, encoding, language, nameId, text.Length, storage.Count));
+            storage.AddRange(text);
+        }
+
+        return [.. records, .. storage];
+    }
+
+    public static byte[] Utf16(string text) => Encoding.BigEndianUnicode.GetBytes(text);
+
+    private static byte[] Long(long value)
+    {
+        var bytes = new byte[4];
+        BinaryPrimitives.WriteUInt32BigEndian(bytes, (uint)value);
+        return bytes;
+    }
+
+    private byte[] Collect(int origin)
+    {
+        var directory = new List<byte>([0, 1, 0, 0, .. Words(_tables.Count, 0, 0, 0)]);
+        var data = new List<byte>();
+        int start = origin + 12 + (16 * _tables.Count);
+        foreach ((string tag, byte[] table) in _tables)
+        {
+            directory.AddRange([
+                .. Encoding.Latin1.GetBytes(tag),
+                0,
+                0,
+                0,
+                0,
+                .. Long(start + data.Count),
+                .. Long(table.Length),
+            ]);
+            data.AddRange(table);
+        }
+
+        return [.. directory, .. data];
+    }
+}

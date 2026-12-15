@@ -35,6 +35,8 @@ public sealed class PortedFileHeaderTests
 
     private const string LittleCms = "https://github.com/mm2/Little-CMS/blob/lcms2.19.1/src/";
 
+    private const string TtfParser = "https://github.com/harfbuzz/ttf-parser/blob/v0.25.1/src/";
+
     internal static readonly (string Path, string Origin, string Version)[] Ported =
     [
         ("IO/Compression/QmDecoder.cs", LibjpegTurbo + "jdarith.c", LibjpegTurboTag),
@@ -92,6 +94,16 @@ public sealed class PortedFileHeaderTests
         ("Imaging/Color/Icc/IccLink.cs", LittleCms + "cmscnvrt.c", "Little CMS 2.19.1"),
         ("Imaging/Color/Icc/IccBlackPoint.cs", LittleCms + "cmssamp.c", "Little CMS 2.19.1"),
         ("Imaging/Color/Icc/IccPcs.cs", LittleCms + "cmspcs.c", "Little CMS 2.19.1"),
+        ("Text/Fonts/Sfnt/HeadTable.cs", TtfParser + "tables/head.rs", "ttf-parser 0.25.1"),
+        ("Text/Fonts/Sfnt/MaxpTable.cs", TtfParser + "tables/maxp.rs", "ttf-parser 0.25.1"),
+        ("Text/Fonts/Sfnt/MetricsHeader.cs", TtfParser + "tables/hhea.rs", "ttf-parser 0.25.1"),
+        ("Text/Fonts/Sfnt/MetricsTable.cs", TtfParser + "tables/hmtx.rs", "ttf-parser 0.25.1"),
+        ("Text/Fonts/Sfnt/NameTable.cs", TtfParser + "tables/name.rs", "ttf-parser 0.25.1"),
+        ("Text/Fonts/Sfnt/Os2Table.cs", TtfParser + "tables/os2.rs", "ttf-parser 0.25.1"),
+        ("Text/Fonts/Sfnt/PostTable.cs", TtfParser + "tables/post.rs", "ttf-parser 0.25.1"),
+        ("Text/Fonts/Sfnt/SfntDirectory.cs", TtfParser + "lib.rs", "ttf-parser 0.25.1"),
+        ("Text/Fonts/Sfnt/SfntMetrics.cs", TtfParser + "lib.rs", "ttf-parser 0.25.1"),
+        ("Text/Fonts/Sfnt/VorgTable.cs", TtfParser + "tables/vorg.rs", "ttf-parser 0.25.1"),
     ];
 
     private const string OriginPrefix = "// Origin: ";

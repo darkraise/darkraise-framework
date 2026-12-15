@@ -4,8 +4,8 @@
 xUnit). It proves two things on every platform it runs on:
 
 - every programme module of core (`src/Darkraise/IO`, the codecs, the pixel module, the resampler, colour management
-  and the engine, plus `Settings`, `Configurations`, `Net/Http`, `Extensions`, `Business/Cqrs`, `Business/Actions` and
-  `Jobs`) works when trimmed and compiled ahead of time, with core rooted whole (`TrimmerRootAssembly`) and no trim or
+  and the engine, plus `Text/Fonts`, `Settings`, `Configurations`, `Net/Http`, `Extensions`, `Business/Cqrs`,
+  `Business/Actions` and `Jobs`) works when trimmed and compiled ahead of time, with core rooted whole (`TrimmerRootAssembly`) and no trim or
   AOT warning; each checks class that serializes JSON has its own source-generated `JsonSerializerContext`, and a type
   that context does not list throws `NotSupportedException` natively and falls back to reflection under the JIT;
 - every SIMD kernel's scalar, 128-bit and 256-bit paths agree bit for bit (NaN payloads aside where the inputs mix
