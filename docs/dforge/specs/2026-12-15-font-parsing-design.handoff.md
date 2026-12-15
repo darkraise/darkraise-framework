@@ -11,7 +11,7 @@
 ## Where things are
 
 - Repository `/root/repositories/darkraise-framework-imaging`, branch `feat/font-parsing` (cut from `master`
-  `a63d26c10`), head `2c37d724c` + this note. Nothing pushed. After the merge the worktree goes back to
+  `a63d26c10`), head `92aa76b76` + this note. Nothing pushed. After the merge the worktree goes back to
   `git switch --detach master`.
 - The plan: `docs/dforge/specs/2026-12-15-font-parsing-design.md`. Phases 1 to 5 done; its `## Log` lists the choices
   each made. Next: phase 6, "Type1".
@@ -55,9 +55,11 @@ export TMPDIR=<dir on the root disk> AOT_OUT=<dir>; systemd-run --scope -q -p Me
 ## Done and checked
 
 - Phase 5's check passed with the commit gate selected: the `Fonts`, `Aot`, `PortedFileHeader` and `CorePortability`
-  filters together, 753 passed, 0 failed, 0 skipped.
+  filters together, 753 passed, 0 failed, 0 skipped. After the string cap that followed it, `Fonts` and
+  `PortedFileHeader` passed again: 520.
 - A linux-x64 NativeAOT publish ran the four `Text/Fonts` checks: 4 passed. The pinned count is now 155. The publish
-  predates the last edits (an advance or dictionary number past a float's range), which only the JIT tests ran.
+  predates the last edits (an advance or dictionary number past a float's range, the string cap), which only the JIT
+  tests ran.
 - `CffConformanceTests`: every glyph of all nine CFF faces' cases (sfnt, collection and alone) gives fontTools' outline
   and box, and the charsets or CIDs, encodings, font dictionary selection, subroutine counts and widths match.
 - `CffOutlineTests` and `CffFontTests`: every operator with results worked out by hand, damaged programs and
@@ -96,6 +98,8 @@ export TMPDIR=<dir on the root disk> AOT_OUT=<dir>; systemd-run --scope -q -p Me
   `CheckRegistryTests` (155 now). Phase 6 adds `Type1`, so 156.
 - Reading widths at load runs glyph programs, and subroutines multiply: charge each glyph's `GlyphWork.Done` to the
   load (`CffFont.ReadWidths`). Type1 reads its widths at load too.
+- A string's length comes from the input, and one string may serve every glyph: cap it where it is decoded
+  (`CffFont.Decode`, 1,024 bytes). Type1 names and dictionary strings need the same.
 - fontTools' readings: a code mapped to glyph 0 is unmapped, `post` 2.5 names are the generator's, and a `gvar` font
   without `vmtx` has heights the parser does not give.
 - Enumerating one map costs at most 1,114,112 lookups, but a 1 MiB font can name one subtable 65,535 times: phase 10's
