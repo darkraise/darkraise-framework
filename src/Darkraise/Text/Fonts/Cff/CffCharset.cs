@@ -69,6 +69,9 @@ internal sealed class CffCharset
 
     private CffCharset(ushort[] ids) => _ids = ids;
 
+    // For a font that gives its glyphs no ids.
+    public static CffCharset None { get; } = new([]);
+
     // `data` starts at the charset the dictionary names, when that is not a predefined one.
     public static CffCharset Parse(ReadOnlySpan<byte> data, CffFontDict top, int glyphCount, LoadContext context)
     {

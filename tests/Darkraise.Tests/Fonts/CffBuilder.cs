@@ -21,6 +21,8 @@ internal sealed class CffBuilder
         ["callsubr"] = [10],
         ["return"] = [11],
         ["endchar"] = [14],
+        ["vsindex"] = [15],
+        ["blend"] = [16],
         ["hstemhm"] = [18],
         ["hintmask"] = [19],
         ["cntrmask"] = [20],

@@ -19,6 +19,7 @@ internal sealed class CffFontDict
     private const int EncodingOperator = 16;
     private const int CharStringsOperator = 17;
     private const int PrivateOperator = 18;
+    private const int VariationsOperator = 24;
     private const int IsFixedPitchOperator = 0x0C01;
     private const int ItalicAngleOperator = 0x0C02;
     private const int UnderlinePositionOperator = 0x0C03;
@@ -71,13 +72,23 @@ internal sealed class CffFontDict
 
     public int FontSelect { get; private set; }
 
-    public static CffFontDict Parse(ReadOnlySpan<byte> data, string structure)
+    // Where a version 2 font keeps its variation store; 0 for none.
+    public int Variations { get; private set; }
+
+    public static CffFontDict Parse(ReadOnlySpan<byte> data, string structure, bool isVersion2 = false)
     {
         var dict = new CffFontDict();
-        var reader = new CffDictReader(data, structure);
+        var reader = new CffDictReader(data, structure, isVersion2);
         while (reader.Read())
         {
-            dict.Set(reader);
+            if (isVersion2 && reader.Operator == VariationsOperator)
+            {
+                dict.Variations = reader.ReadOffset(0, 1);
+            }
+            else
+            {
+                dict.Set(reader);
+            }
         }
 
         return dict;

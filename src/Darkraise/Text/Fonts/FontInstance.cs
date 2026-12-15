@@ -98,7 +98,6 @@ public sealed class FontInstance
     /// </returns>
     /// <exception cref="MalformedFileException">The glyph is damaged. The font's other glyphs may still be sound.</exception>
     /// <exception cref="ImageLimitExceededException">The glyph passes one of the limits the font was loaded with.</exception>
-    /// <exception cref="UnsupportedFormatException">The face has CFF2 outlines, which are not read yet.</exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
     public FontBounds? GetOutline(ushort glyphId, IGlyphOutlineSink sink, CancellationToken cancellationToken = default)
     {

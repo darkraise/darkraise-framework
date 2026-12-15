@@ -376,15 +376,6 @@ public sealed class TrueTypeOutlineTests
         Assert.Null(Load(tall).DefaultInstance.GetVerticalOrigin(0));
     }
 
-    // CFF2 outlines come in a later phase.
-    [Fact]
-    public void A_CFF2_face_is_not_outlined_yet()
-    {
-        FontFace face = FontFile.Load(new SfntBuilder().Set("CFF2", []).Build(), cancellationToken: Token).Faces[0];
-
-        Assert.Throws<UnsupportedFormatException>(() => Outline(face, 0));
-    }
-
     // Damage anywhere in the glyphs fails the outline with a format failure or changes the shape, and the box always holds
     // what was sent.
     [Fact]

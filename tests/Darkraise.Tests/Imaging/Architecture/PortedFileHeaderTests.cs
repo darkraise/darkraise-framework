@@ -105,6 +105,7 @@ public sealed class PortedFileHeaderTests
         ("Text/Fonts/Cff/CffDictReader.cs", TtfParser + "tables/cff/dict.rs", "ttf-parser 0.25.1"),
         ("Text/Fonts/Cff/CffEncoding.cs", TtfParser + "tables/cff/encoding.rs", "ttf-parser 0.25.1"),
         ("Text/Fonts/Cff/CffFont.cs", TtfParser + "tables/cff/cff1.rs", "ttf-parser 0.25.1"),
+        ("Text/Fonts/Cff/CffFont.Version2.cs", TtfParser + "tables/cff/cff2.rs", "ttf-parser 0.25.1"),
         ("Text/Fonts/Cff/CffFontDict.cs", TtfParser + "tables/cff/cff1.rs", "ttf-parser 0.25.1"),
         ("Text/Fonts/Cff/CffIndex.cs", TtfParser + "tables/cff/index.rs", "ttf-parser 0.25.1"),
         ("Text/Fonts/Cff/CffPrivateDict.cs", TtfParser + "tables/cff/cff1.rs", "ttf-parser 0.25.1"),

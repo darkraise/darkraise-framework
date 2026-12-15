@@ -33,7 +33,7 @@ if (face.CharacterMap is { } map && map.TryGetGlyph('A', out ushort glyph))
   names, style and metrics come from the font's dictionary too. Multiple Master and CID-keyed Type1 fonts are refused with
   `UnsupportedFormatException`.
 
-Not yet: the outlines of CFF2 fonts (`GetOutline` throws `UnsupportedFormatException` for them) and WOFF.
+Not yet: WOFF and WOFF2.
 
 ## Characters and glyph names
 
@@ -76,8 +76,11 @@ FontInstance named = face.CreateInstance([.. face.NamedInstances[0].Variations])
   at its default, and one the face does not have is passed over, so one list of settings can serve several fonts.
 - Creating an instance is cheap: it works out how far the font's adjustments apply at the location, and each glyph is varied
   when it is asked for. Nothing is rounded, so advances and coordinates have fractions.
-- Advances come from `HVAR` and `VVAR`, and without them from the glyph's variations in `gvar`. Few fonts state how their side
-  bearings vary; the glyph is then outlined to measure them.
+- Outlines vary through `gvar` in a TrueType font and through the variation store of the `CFF2` table in an OpenType one. A
+  `CFF ` table holds outlines that do not vary.
+- Advances come from `HVAR` and `VVAR`, and without them from the glyph's variations in `gvar`; a CFF2 font without those
+  tables keeps its default advances. Few fonts state how their side bearings vary; the glyph is then outlined to measure
+  them, control points included.
 - `MVAR` changes the values of `OS/2` and `post`. Line heights taken from `hhea` stay, because OpenType gives them no tag.
 - An `avar` table of version 2 is applied as far as version 1 goes, with a warning: the part in which axes move each other is
   left out.
@@ -93,7 +96,7 @@ FontInstance named = face.CreateInstance([.. face.NamedInstances[0].Variations])
 ## Damaged and hostile fonts
 
 - A font whose structure is damaged (its directory, `head`, `maxp`, `hhea`, `hmtx`, a TrueType font's `loca`, the
-  dictionaries and lists of a CFF or Type1 font) fails with `MalformedFileException`. A damaged table the font can do without
+  dictionaries and lists of a CFF, CFF2 or Type1 font) fails with `MalformedFileException`. A damaged table the font can do without
   (`cmap`, `name`, `OS/2`, `post`, `vmtx`, `VORG`, the variation tables) is left out, and `FontFace.Warnings` names it. Of a `cmap` with a damaged subtable the others stay, and of a `post`
   with damaged glyph names the rest stays.
 - `FontLoadOptions.Limits` caps the file size, the unpacked bytes, the tables per face and the faces per collection; a

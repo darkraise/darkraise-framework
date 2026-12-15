@@ -9,16 +9,17 @@ using Darkraise.Imaging;
 
 namespace Darkraise.Text.Fonts.Cff;
 
-// Walks a DICT, in which the operands of an operator come before it.
-internal ref struct CffDictReader(ReadOnlySpan<byte> data, string structure)
+// Walks a DICT, in which the operands of an operator come before it. Version 2 allows more of them.
+internal ref struct CffDictReader(ReadOnlySpan<byte> data, string structure, bool isVersion2 = false)
 {
     private const int MaxOperands = 48;
+    private const int MaxOperandsOfVersion2 = 513;
     private const int MaxDigits = 64;
     private const int Escape = 12;
     private const int EndOfNumber = 15;
 
     private readonly string _structure = structure;
-    private readonly double[] _operands = new double[MaxOperands];
+    private readonly double[] _operands = new double[isVersion2 ? MaxOperandsOfVersion2 : MaxOperands];
     private FontReader _reader = new(data, structure);
     private int _count;
 
@@ -40,9 +41,9 @@ internal ref struct CffDictReader(ReadOnlySpan<byte> data, string structure)
                 return true;
             }
 
-            if (_count == MaxOperands)
+            if (_count == _operands.Length)
             {
-                throw new MalformedFileException($"The {_structure} gives an operator more than {MaxOperands} operands.");
+                throw new MalformedFileException($"The {_structure} gives an operator more than {_operands.Length} operands.");
             }
 
             _operands[_count++] = first switch

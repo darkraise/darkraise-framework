@@ -7,7 +7,7 @@ namespace Darkraise.Tests.Fonts;
 
 /// <summary>
 /// Every variable case gives fontTools' axes and named instances, and at its default, at each named instance and at two
-/// other locations fontTools' normalized coordinates, metrics and advances, and for TrueType its outlines and control boxes.
+/// other locations fontTools' normalized coordinates, metrics, advances, outlines and control boxes.
 /// </summary>
 [Trait("Category", "Conformance")]
 public sealed class VariableConformanceTests
@@ -93,15 +93,31 @@ public sealed class VariableConformanceTests
 
             CheckMetrics(reading, location.GetProperty("metrics"), instance, tolerance);
             CheckAdvances(reading, location, instance, tolerance, context);
-            // The outlines of CFF2 fonts are not read yet.
-            if (face.Format == FontFormat.TrueType)
-            {
-                CheckSideBearings(location, instance, tolerance, context);
-                OutlineReading.Check(location, instance, _ => tolerance, context, Token);
-            }
+            CheckSideBearings(location, instance, tolerance, context);
+            OutlineReading.Check(location, instance, _ => tolerance, context, Token);
         }
 
         Assert.Equal(face.NamedInstances.Count, named);
+    }
+
+    // The references hold the origins of VORG only. These are fontTools' at the heaviest, through VVAR: the glyphs that move
+    // first and one that moves far, and all of them together.
+    [Fact]
+    public void Vertical_origins_vary()
+    {
+        FontCorpusCase row = FontCorpus.Case("noto-sans-jp-cff2");
+        FontCorpus.Require(row);
+        FontFace face = FontCorpus.LoadFont(row, Token).Faces[0];
+        FontInstance heavy = face.CreateInstance(new FontVariation("wght", 900));
+
+        Assert.Equal((863, 874), Origins(100));
+        Assert.Equal((763, 786), Origins(612));
+        (float Default, float Heavy)[] all = [.. Enumerable.Range(0, face.GlyphCount).Select(Origins)];
+        Assert.Equal((870_892, 873_310), (all.Sum(origin => origin.Default), all.Sum(origin => origin.Heavy)));
+        Assert.Equal(163, all.Count(origin => origin.Default != origin.Heavy));
+
+        (float Default, float Heavy) Origins(int glyph) =>
+            (face.DefaultInstance.GetVerticalOrigin((ushort)glyph)!.Value, heavy.GetVerticalOrigin((ushort)glyph)!.Value);
     }
 
     private static FontFace Load(string id, out JsonDocument reference)
@@ -158,24 +174,34 @@ public sealed class VariableConformanceTests
         }
     }
 
-    // fontTools rounds the side bearings, and reads a composite glyph's from its parts at their default, so the left edge of
-    // the recorded box stands in for that.
+    // fontTools rounds the side bearings, reads a composite glyph's from its parts at their default, and keeps a CFF2 glyph's
+    // at its default, so away from there the recorded box stands in for those.
     private static void CheckSideBearings(JsonElement location, FontInstance instance, float tolerance, string context)
     {
+        bool isRecorded = instance.Face.Format == FontFormat.Cff2 && ReferenceEquals(instance, instance.Face.DefaultInstance);
         JsonElement bearings = location.GetProperty("leftSideBearings");
         JsonElement boxes = location.GetProperty("boxes");
         for (int glyph = 0; glyph < instance.Face.GlyphCount; glyph++)
         {
             string name = $"{context}, glyph {glyph}";
             float bearing = instance.GetLeftSideBearing((ushort)glyph);
-            if (boxes[glyph].ValueKind == JsonValueKind.Null)
+            if (isRecorded || boxes[glyph].ValueKind == JsonValueKind.Null)
             {
                 Near(bearings[glyph].GetSingle(), bearing, 0, name);
+                if (instance.GetTopSideBearing((ushort)glyph) is { } recorded)
+                    Near(location.GetProperty("topSideBearings")[glyph].GetSingle(), recorded, 0, name);
                 continue;
             }
 
             Near(boxes[glyph][0].GetSingle(), bearing, tolerance, name);
-            if (instance.Face.Sfnt.TrueType!.Read(glyph, new GlyphWork(FontLimits.Default, Token)).Components.Length == 0)
+            if (instance.Face.Sfnt.TrueType is not { } glyphs)
+            {
+                if (instance.GetTopSideBearing((ushort)glyph) is { } top)
+                    Near(instance.GetVerticalOrigin((ushort)glyph)!.Value - boxes[glyph][3].GetSingle(), top, tolerance, name);
+                continue;
+            }
+
+            if (glyphs.Read(glyph, new GlyphWork(FontLimits.Default, Token)).Components.Length == 0)
                 Near(bearings[glyph].GetSingle(), bearing, 0.5f + tolerance, name);
         }
     }

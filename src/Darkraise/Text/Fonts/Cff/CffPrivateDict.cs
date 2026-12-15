@@ -13,14 +13,18 @@ internal sealed record CffPrivateDict(double DefaultWidth, double NominalWidth, 
     private const int SubroutinesOperator = 19;
     private const int DefaultWidthOperator = 20;
     private const int NominalWidthOperator = 21;
+    private const int VariationListOperator = 22;
+
+    // The list of the variation store a version 2 program blends with, unless it names another one.
+    public int VariationList { get; private init; }
 
     public static CffPrivateDict Empty { get; } = new(0, 0, null);
 
     // `Subroutines` counts from the start of the dictionary itself.
-    public static CffPrivateDict Parse(ReadOnlySpan<byte> data)
+    public static CffPrivateDict Parse(ReadOnlySpan<byte> data, bool isVersion2 = false)
     {
         CffPrivateDict dict = Empty;
-        var reader = new CffDictReader(data, "Private DICT");
+        var reader = new CffDictReader(data, "Private DICT", isVersion2);
         while (reader.Read())
         {
             dict = reader.Operator switch
@@ -28,6 +32,7 @@ internal sealed record CffPrivateDict(double DefaultWidth, double NominalWidth, 
                 SubroutinesOperator => dict with { Subroutines = reader.ReadOffset(0, 1) },
                 DefaultWidthOperator when reader.Operands.Length == 1 => dict with { DefaultWidth = reader.Operands[0] },
                 NominalWidthOperator when reader.Operands.Length == 1 => dict with { NominalWidth = reader.Operands[0] },
+                VariationListOperator when isVersion2 => dict with { VariationList = reader.ReadOffset(0, 1) },
                 _ => dict,
             };
         }

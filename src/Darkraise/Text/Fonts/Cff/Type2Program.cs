@@ -8,10 +8,12 @@ using Darkraise.Imaging;
 
 namespace Darkraise.Text.Fonts.Cff;
 
-// Runs the Type 2 charstring of one glyph. Hints are read only to find where they end.
+// Runs the Type 2 charstring of one glyph. Hints are read only to find where they end. A program of CFF version 2 gives
+// no width, ends with its data, calculates nothing and may blend its operands for the instance's location.
 internal sealed class Type2Program
 {
     private const int MaxOperands = 48;
+    private const int MaxOperandsOfVersion2 = 513;
     private const int TransientValues = 32;
 
     private readonly CffFont _font;
@@ -19,7 +21,8 @@ internal sealed class Type2Program
     private readonly GlyphWork _work;
     private readonly OutlineBuffer? _outline;
     private readonly bool _isAccentPart;
-    private readonly double[] _operands = new double[MaxOperands];
+    private readonly ReadOnlyMemory<float> _scales;
+    private readonly double[] _operands;
     private int _count;
     private double[]? _transient;
     private bool _pastWidth;
@@ -28,10 +31,13 @@ internal sealed class Type2Program
     private double _x;
     private double _y;
     private bool _isOpen;
+    private int _variationList;
+    private bool _hasVariationList;
 
     private Type2Program(
         CffFont font,
         int glyphId,
+        ReadOnlyMemory<float> scales,
         GlyphWork work,
         OutlineBuffer? outline,
         bool isAccentPart = false,
@@ -44,16 +50,20 @@ internal sealed class Type2Program
         _work = work;
         _outline = outline;
         _isAccentPart = isAccentPart;
+        _scales = scales;
+        _operands = new double[font.IsVersion2 ? MaxOperandsOfVersion2 : MaxOperands];
+        _pastWidth = font.IsVersion2;
+        _variationList = _part.Private.VariationList;
         (_x, _y) = (x, y);
     }
 
-    public static void Draw(CffFont font, int glyphId, GlyphWork work, OutlineBuffer outline) =>
-        new Type2Program(font, glyphId, work, outline).Run(font.CharStrings[glyphId]);
+    public static void Draw(CffFont font, int glyphId, ReadOnlyMemory<float> scales, GlyphWork work, OutlineBuffer outline) =>
+        new Type2Program(font, glyphId, scales, work, outline).Run(font.CharStrings[glyphId]);
 
     // Runs only as far as the width, which the first operator that takes the whole stack finds below its operands.
     public static double ReadWidth(CffFont font, int glyphId, GlyphWork work)
     {
-        var program = new Type2Program(font, glyphId, work, outline: null);
+        var program = new Type2Program(font, glyphId, default, work, outline: null);
         program.Run(font.CharStrings[glyphId]);
         CffPrivateDict dict = program._part.Private;
         return program._width is { } difference ? dict.NominalWidth + difference : dict.DefaultWidth;
@@ -61,7 +71,12 @@ internal sealed class Type2Program
 
     private void Run(ReadOnlyMemory<byte> program)
     {
-        if (!Run(program.Span, 0))
+        bool hasEnded = Run(program.Span, 0);
+        if (_font.IsVersion2)
+        {
+            CloseContour();
+        }
+        else if (!hasEnded)
         {
             throw new MalformedFileException("Its program stops without ending the glyph.");
         }
@@ -106,9 +121,9 @@ internal sealed class Type2Program
                     }
 
                     break;
-                case Operator.Return:
+                case Operator.Return when !_font.IsVersion2:
                     return false;
-                case Operator.EndChar:
+                case Operator.EndChar when !_font.IsVersion2:
                     End();
                     return true;
                 case Operator.HStem or Operator.VStem or Operator.HStemHm or Operator.VStemHm:
@@ -121,6 +136,12 @@ internal sealed class Type2Program
                     break;
                 case Operator.Escape:
                     RunEscape(reader.ReadByte());
+                    break;
+                case Operator.VsIndex when _font.IsVersion2:
+                    SelectVariations();
+                    break;
+                case Operator.Blend when _font.IsVersion2:
+                    Blend();
                     break;
                 default:
                     RunPath(first);
@@ -212,6 +233,11 @@ internal sealed class Type2Program
 
     private void RunEscape(int operation)
     {
+        if (_font.IsVersion2 && operation is < EscapeOperator.HFlex or > EscapeOperator.Flex1)
+        {
+            throw new MalformedFileException($"Its program holds the operator 12 {operation}, which CFF2 does not have.");
+        }
+
         switch (operation)
         {
             case EscapeOperator.DotSection:
@@ -318,7 +344,7 @@ internal sealed class Type2Program
     // The operands of an operator that takes `count` of them, without the width that may come first.
     private ReadOnlySpan<double> AfterWidth(ReadOnlySpan<double> args, int count)
     {
-        Require(args.Length == count || args.Length == count + 1);
+        Require(args.Length == count || (args.Length == count + 1 && !_font.IsVersion2));
         TakeWidth(args.Length > count);
         return args[^count..];
     }
@@ -355,8 +381,10 @@ internal sealed class Type2Program
 
         int letter = _font.FindStandardGlyph(args[2]);
         int accent = _font.FindStandardGlyph(args[3]);
-        new Type2Program(_font, letter, _work, _outline, isAccentPart: true).Run(_font.CharStrings[letter]);
-        new Type2Program(_font, accent, _work, _outline, isAccentPart: true, args[0], args[1]).Run(_font.CharStrings[accent]);
+        new Type2Program(_font, letter, default, _work, _outline, isAccentPart: true).Run(_font.CharStrings[letter]);
+        new Type2Program(_font, accent, default, _work, _outline, isAccentPart: true, args[0], args[1]).Run(
+            _font.CharStrings[accent]
+        );
     }
 
     private void Move(double x, double y)
@@ -487,6 +515,40 @@ internal sealed class Type2Program
         }
     }
 
+    // The list to blend with, which a program may name once, before its first blend.
+    private void SelectVariations()
+    {
+        Require(_count == 1 && !_hasVariationList);
+        _variationList = PopInteger();
+        _hasVariationList = true;
+    }
+
+    // Replaces values and the deltas of each, all of the first value's before the second's, by the values at the location.
+    private void Blend()
+    {
+        _hasVariationList = true;
+        int values = PopInteger();
+        if (_font.Variations?.GetRegionCount(_variationList) is not { } regions)
+        {
+            throw new MalformedFileException($"Its program blends with the list {_variationList}, which the font does not hold.");
+        }
+
+        Require(values >= 0 && values * (regions + 1L) <= _count);
+        int deltas = values * regions;
+        _work.Charge(deltas);
+        Span<double> operands = _operands.AsSpan(_count - values - deltas, values + deltas);
+        for (int i = 0; i < values; i++)
+        {
+            operands[i] += _font.Variations.GetDelta(
+                _variationList,
+                operands.Slice(values + (i * regions), regions),
+                _scales.Span
+            );
+        }
+
+        _count -= deltas;
+    }
+
     // Turns the topmost values round, towards the top for a positive count of places.
     private void Roll()
     {
@@ -510,11 +572,11 @@ internal sealed class Type2Program
 
     private void Push(double value)
     {
-        if (_count == MaxOperands || !double.IsFinite(value))
+        if (_count == _operands.Length || !double.IsFinite(value))
         {
             throw new MalformedFileException(
-                _count == MaxOperands
-                    ? $"Its program stacks more than {MaxOperands} operands."
+                _count == _operands.Length
+                    ? $"Its program stacks more than {_operands.Length} operands."
                     : "Its program calculates a number that does not exist."
             );
         }
@@ -565,6 +627,8 @@ internal sealed class Type2Program
         public const int Return = 11;
         public const int Escape = 12;
         public const int EndChar = 14;
+        public const int VsIndex = 15;
+        public const int Blend = 16;
         public const int HStemHm = 18;
         public const int HintMask = 19;
         public const int CntrMask = 20;

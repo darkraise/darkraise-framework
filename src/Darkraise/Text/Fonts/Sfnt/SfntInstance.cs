@@ -2,12 +2,16 @@ using Darkraise.Text.Fonts.Variations;
 
 namespace Darkraise.Text.Fonts.Sfnt;
 
-// A variable face away from its default. What HVAR and VVAR do not say comes from the glyph's varied outline.
+// A variable face away from its default. What HVAR and VVAR do not say comes from the glyph's varied outline. Outlines in
+// a CFF table, version 1, do not vary.
 internal sealed class SfntInstance : InstanceData
 {
     private readonly SfntFace _face;
     private readonly MetricsVariations.AtLocation? _horizontal;
     private readonly MetricsVariations.AtLocation? _vertical;
+
+    // How far each region of the CFF2 table's variation store applies.
+    private readonly float[] _scales;
 
     public SfntInstance(SfntFace face, SfntVariations variations, float[] location)
     {
@@ -15,6 +19,7 @@ internal sealed class SfntInstance : InstanceData
         Location = location;
         _horizontal = variations.Horizontal?.At(location);
         _vertical = variations.Vertical?.At(location);
+        _scales = face.Cff?.Variations?.GetScales(location) ?? [];
         Metrics = face.GetMetrics(variations.Metrics?.At(location) ?? default);
     }
 
@@ -42,7 +47,9 @@ internal sealed class SfntInstance : InstanceData
             return bearing;
         }
 
-        return _horizontal?.FindBearingDelta(glyphId) is { } delta ? bearing + delta : GetBounds(glyphId)?.XMin ?? bearing;
+        return _horizontal?.FindBearingDelta(glyphId) is { } delta ? bearing + delta
+            : _face.Format == FontFormat.Cff ? bearing
+            : GetBounds(glyphId)?.XMin ?? bearing;
     }
 
     public override float? GetAdvanceHeight(int glyphId)
@@ -69,28 +76,46 @@ internal sealed class SfntInstance : InstanceData
             return bearing + delta;
         }
 
-        return _face.TrueType is { } glyphs && GetBounds(glyphId) is { } box
-            ? glyphs.GetPhantoms(glyphId, Location).Top - box.YMax
-            : bearing;
+        if (_face.Format == FontFormat.Cff)
+        {
+            return bearing;
+        }
+
+        // Without VORG nothing says where a CFF2 glyph's origin goes, so the bearing stays and the origin moves.
+        float? origin = _face.TrueType is { } glyphs
+            ? glyphs.GetPhantoms(glyphId, Location).Top
+            : GetDeclaredVerticalOrigin(glyphId);
+        return origin is { } top && GetBounds(glyphId) is { } box ? top - box.YMax : bearing;
     }
 
     public override float? GetVerticalOrigin(int glyphId)
     {
-        if (_face.GetDeclaredVerticalOrigin(glyphId) is { } declared)
+        if (GetDeclaredVerticalOrigin(glyphId) is { } declared)
         {
-            return declared + (_vertical?.FindOriginDelta(glyphId) ?? 0);
+            return declared;
         }
 
-        return _face.TrueType is { } glyphs && _face.GetTopSideBearing(glyphId) is not null
+        if (_face.GetTopSideBearing(glyphId) is null)
+        {
+            return null;
+        }
+
+        return _face.TrueType is { } glyphs
             ? glyphs.GetPhantoms(glyphId, Location).Top
-            : _face.GetVerticalOrigin(glyphId);
+            : (GetBounds(glyphId)?.YMax ?? 0) + GetTopSideBearing(glyphId);
     }
 
     public override FontBounds? SendOutline(int glyphId, IGlyphOutlineSink sink, CancellationToken cancellationToken) =>
-        glyphId < _face.GlyphCount && _face.TrueType is { } glyphs
-            ? glyphs.Send(glyphId, Location, sink, cancellationToken)
-            : _face.SendOutline(glyphId, sink, cancellationToken);
+        glyphId < _face.GlyphCount ? Send(glyphId, sink, cancellationToken) : null;
+
+    private float? GetDeclaredVerticalOrigin(int glyphId) =>
+        _face.GetDeclaredVerticalOrigin(glyphId) is { } origin ? origin + (_vertical?.FindOriginDelta(glyphId) ?? 0) : null;
 
     // The box of the outline as it is sent, whose origin is at x = 0, so its left edge is the side bearing.
-    private FontBounds? GetBounds(int glyphId) => _face.TrueType?.Send(glyphId, Location, null, CancellationToken.None);
+    private FontBounds? GetBounds(int glyphId) => Send(glyphId, null, CancellationToken.None);
+
+    private FontBounds? Send(int glyphId, IGlyphOutlineSink? sink, CancellationToken cancellationToken) =>
+        _face.TrueType is { } glyphs
+            ? glyphs.Send(glyphId, Location, sink, cancellationToken)
+            : _face.Cff?.Send(glyphId, _scales, sink, cancellationToken);
 }

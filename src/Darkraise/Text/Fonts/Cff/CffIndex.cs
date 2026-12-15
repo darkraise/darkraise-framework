@@ -13,8 +13,6 @@ namespace Darkraise.Text.Fonts.Cff;
 // the end only, so it costs the same however long the list is; a damaged entry fails when it is read.
 internal sealed class CffIndex
 {
-    private const int HeaderBytes = 3;
-
     private readonly ReadOnlyMemory<byte> _table;
     private readonly string _structure;
     private readonly int _offsets;
@@ -39,10 +37,11 @@ internal sealed class CffIndex
 
     public static CffIndex Empty(string structure) => new(default, structure, 0, 0, 0, 0, 0);
 
-    public static CffIndex Parse(ReadOnlyMemory<byte> table, int start, string structure)
+    // The lists of version 2 count their entries in four bytes.
+    public static CffIndex Parse(ReadOnlyMemory<byte> table, int start, string structure, bool isVersion2 = false)
     {
         var reader = new FontReader(table.Span[start..], structure);
-        int count = reader.ReadUInt16();
+        long count = isVersion2 ? reader.ReadUInt32() : reader.ReadUInt16();
         if (count == 0)
         {
             return new CffIndex(table, structure, 0, 0, 0, 0, start + reader.Position);
@@ -54,17 +53,23 @@ internal sealed class CffIndex
             throw new MalformedFileException($"The {structure} has offsets of {offsetBytes} bytes.");
         }
 
-        reader.Skip((count + 1) * offsetBytes);
+        int offsets = start + reader.Position;
+        long offsetsLength = (count + 1) * offsetBytes;
+        if (offsetsLength > reader.Remaining)
+        {
+            throw new MalformedFileException($"The {structure} ends before the offsets of its {count} entries.");
+        }
+
+        reader.Skip((int)offsetsLength);
         // Offsets count from the byte before the first entry.
         int origin = start + reader.Position - 1;
-        int offsets = start + HeaderBytes;
-        long end = origin + ReadOffset(table.Span, offsets, offsetBytes, count);
+        long end = origin + ReadOffset(table.Span, offsets, offsetBytes, (int)count);
         if (end <= origin || end > table.Length)
         {
             throw new MalformedFileException($"The {structure} ends at {end}, outside the {table.Length}-byte CFF data.");
         }
 
-        return new CffIndex(table, structure, count, offsets, offsetBytes, origin, (int)end);
+        return new CffIndex(table, structure, (int)count, offsets, offsetBytes, origin, (int)end);
     }
 
     public ReadOnlyMemory<byte> this[int index] =>

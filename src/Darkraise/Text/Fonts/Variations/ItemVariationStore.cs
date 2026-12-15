@@ -118,6 +118,23 @@ internal sealed class ItemVariationStore
         return sum;
     }
 
+    // How many regions a list names; null for a list the store does not hold.
+    public int? GetRegionCount(int list) => list >= 0 && list < _lists.Length ? _lists[list].RegionCount : null;
+
+    // The same for deltas kept outside the store, one per region of the list, as CFF2 programs hold theirs.
+    public double GetDelta(int list, ReadOnlySpan<double> deltas, ReadOnlySpan<float> scales)
+    {
+        var regions = new FontReader(_data.Span[_lists[list].RegionsStart..], Structure);
+        double sum = 0;
+        foreach (double delta in deltas)
+        {
+            int region = regions.ReadUInt16();
+            sum += region < scales.Length ? delta * scales[region] : 0;
+        }
+
+        return sum;
+    }
+
     private static ReadOnlyMemory<byte> From(ReadOnlyMemory<byte> data, uint offset) =>
         offset <= data.Length
             ? data[(int)offset..]

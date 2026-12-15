@@ -76,7 +76,7 @@ internal sealed class SfntFace : FaceData
     // Null for a face with PostScript outlines.
     public TrueTypeGlyphs? TrueType { get; }
 
-    // Null for a face whose outlines are not in a CFF table.
+    // Null for a face with TrueType outlines.
     public CffFont? Cff { get; }
 
     public ReadOnlySpan<TableRecord> Tables => _directory.Records;
@@ -109,7 +109,7 @@ internal sealed class SfntFace : FaceData
             description.Format == FontFormat.TrueType
                 ? TrueTypeGlyphs.Load(directory, description.Head, glyphs, horizontal, vertical, variations?.Outlines, context)
                 : null;
-        CffFont? cff = description.Format == FontFormat.Cff ? LoadCff(directory, glyphs, context) : null;
+        CffFont? cff = trueType is null ? LoadCff(directory, description.Format, glyphs, context) : null;
         VorgTable? origins = SfntDescription.Optional(
             directory,
             SfntTag.Vorg,
@@ -194,7 +194,7 @@ internal sealed class SfntFace : FaceData
             return _origins.GetOriginY(glyphId);
         }
 
-        if (_vertical is null || Format == FontFormat.Cff2)
+        if (_vertical is null)
         {
             return null;
         }
@@ -207,31 +207,32 @@ internal sealed class SfntFace : FaceData
 
     public override FontBounds? SendOutline(int glyphId, IGlyphOutlineSink sink, CancellationToken cancellationToken)
     {
-        if (Format == FontFormat.Cff2)
-        {
-            throw new UnsupportedFormatException($"The outlines of a {Format} font are not read yet.");
-        }
-
         if (glyphId >= GlyphCount)
         {
             return null;
         }
 
         return TrueType is null
-            ? Cff?.Send(glyphId, sink, cancellationToken)
+            ? Cff?.Send(glyphId, default, sink, cancellationToken)
             : TrueType.Send(glyphId, default, sink, cancellationToken);
     }
 
     public override string? GetGlyphName(int glyphId) =>
         glyphId < GlyphCount ? Cff?.GetGlyphName(glyphId) ?? _glyphNames?.GetName(glyphId) : null;
 
-    private static CffFont LoadCff(SfntDirectory directory, int glyphs, LoadContext context)
+    private static CffFont LoadCff(SfntDirectory directory, FontFormat format, int glyphs, LoadContext context)
     {
-        TableRecord record = directory.Require(SfntTag.Cff);
-        CffFont cff = context.Share(record, () => CffFont.Parse(directory.Data(record), standsAlone: false, context));
+        TableRecord record = directory.Require(format == FontFormat.Cff2 ? SfntTag.Cff2 : SfntTag.Cff);
+        CffFont cff = context.Share(
+            record,
+            () =>
+                format == FontFormat.Cff2
+                    ? CffFont.ParseVersion2(directory.Data(record), context)
+                    : CffFont.Parse(directory.Data(record), standsAlone: false, context)
+        );
         return cff.GlyphCount >= glyphs
             ? cff
-            : throw new MalformedFileException($"The CFF table holds {cff.GlyphCount} of the font's {glyphs} glyphs.");
+            : throw new MalformedFileException($"The {format} outlines are of {cff.GlyphCount} of the font's {glyphs} glyphs.");
     }
 
     private static MetricsTable Vertical(SfntDirectory directory, TableRecord record, int glyphs)
