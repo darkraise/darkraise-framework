@@ -42,7 +42,7 @@ internal sealed class D2DRenderTargetManager : IDisposable
     {
         if (_scaleSource is not null)
             return 96f * _scaleSource();
-        uint dpi = Core.NativeMethods.GetDpiForWindow(_hwnd);
+        uint dpi = Core.DpiUtil.WindowDpi(_hwnd);
         return dpi == 0 ? 96f : dpi;
     }
 

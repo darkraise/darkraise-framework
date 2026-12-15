@@ -21,6 +21,21 @@ internal static class InputState
     /// </summary>
     internal static bool GetCursorPos(out POINT point)
     {
+        if (KeyPointer is { KeyboardPointer: not null } keys)
+        {
+            point = keys.KeyboardPointerOnScreen();
+            return true;
+        }
+
+        return GetRealCursorPos(out point);
+    }
+
+    /// <summary>The router whose pointer is moved by keys now (<see cref="Controls.Window.KeyboardPointerKey"/>), or null.</summary>
+    internal static InputRouter? KeyPointer { get; set; }
+
+    /// <summary>The cursor itself, also while a pointer moved by keys stands in for it.</summary>
+    internal static bool GetRealCursorPos(out POINT point)
+    {
         if (Controls.Window.DrivenCursorPosition?.Invoke() is var (x, y))
         {
             point = new POINT { X = x, Y = y };
@@ -39,6 +54,7 @@ internal static class InputState
 
     /// <param name="virtualKey">A Win32 virtual-key code (VK_SHIFT is 0x10, VK_CONTROL 0x11, …).</param>
     internal static bool IsKeyDown(int virtualKey) =>
-        KeyDownOverrideForTest is { } probe ? probe(virtualKey)
+        KeyPointer?.KeyboardPointerKeyState(virtualKey) is { } byPointer ? byPointer
+        : KeyDownOverrideForTest is { } probe ? probe(virtualKey)
         : Controls.Window.DrivenKeyState?.Invoke(virtualKey) ?? (NativeMethods.GetKeyState(virtualKey) & 0x8000) != 0;
 }

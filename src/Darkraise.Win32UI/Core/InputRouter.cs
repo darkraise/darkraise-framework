@@ -416,7 +416,7 @@ internal sealed partial class InputRouter
     public void HandleMouseDown(MouseButton button, int windowX, int windowY)
     {
         DisarmAlt();
-        _lastInputWasKeyboard = false;
+        _lastInputWasKeyboard = _dispatchingKeyPointer;
 
         // A second button pressed during a pointer session cancels it, and the press goes nowhere.
         if (_pointerSession is { } session)
@@ -643,6 +643,7 @@ internal sealed partial class InputRouter
 
             bool ctrl = InputState.IsKeyDown(0x11); // VK_CONTROL
             bool shift = InputState.IsKeyDown(0x10); // VK_SHIFT
+            KeepFocusPlace();
             if (HandleTabKey(ctrl, shift))
                 return true;
             // Ctrl+Tab falls through to the normal bubble below (e.g. TabControl cycling).
@@ -1195,6 +1196,7 @@ internal sealed partial class InputRouter
 
     public void SetFocus(Control? control, bool focusVisible = false)
     {
+        focusVisible |= _dispatchingKeyPointer;
         // Record redirects made from inside an OnMouseDown dispatch (see HandleMouseDown): a same-control
         // refocus can't be seen by comparing FocusedControl before/after, so the click-focus guard reads
         // this flag instead of only that comparison.
@@ -1227,6 +1229,7 @@ internal sealed partial class InputRouter
 
         _window.ResetNativeInput();
         FocusedControl = control;
+        NoteFocusPlace(control);
 
         // Pull OS keyboard focus to the main window so visual-node controls (which have no
         // HWND of their own) receive WM_CHAR/WM_KEYDOWN. A native-input control (TextBox)

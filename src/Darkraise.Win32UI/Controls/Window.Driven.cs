@@ -39,6 +39,13 @@ public partial class Window
     /// </summary>
     public static bool DrivenCloaked { get; set; }
 
+    /// <summary>
+    /// For a driven process: the display scale its windows take (1.5 is 150 %), whatever the monitor's own, or null to ask
+    /// the monitor. The size of a window, its layout, its drawing, the pointer and <see cref="CaptureClient"/> follow it.
+    /// Set it before the first window is created. Null by default.
+    /// </summary>
+    public static float? DrivenMonitorScale { get; set; }
+
     private const int DwmwaCloak = 13;
 
     /// <summary>Cloaks this window before it is shown; false when the compositor refused, and then it must not be shown.</summary>
@@ -152,6 +159,12 @@ public partial class Window
     private const int HcbtActivate = 5;
     private const int HcbtSetFocus = 9;
     private const uint GaRoot = 2;
+
+    /// <summary>
+    /// For a process driven by posted input: its window that has the keyboard as the process sees it (a dialog is a window of
+    /// its own), or null when none of its shown windows has it. A driver posts its keys there.
+    /// </summary>
+    public static Window? DrivenFocusedWindow => _drivenWithoutFocus ? _liveWindows.Find(w => w.Handle != IntPtr.Zero && w.Handle == _drivenActive) : null;
 
     private static readonly byte[] DrivenState = new byte[256];
 

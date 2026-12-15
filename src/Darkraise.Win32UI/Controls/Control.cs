@@ -411,6 +411,8 @@ public abstract partial class Control : IDisposable
         if (_visible == value)
             return false;
         _visible = value;
+        if (!value)
+            OwnerWindow?.InputRouter?.FocusMayBeLost();
         if (IsVisualNode)
             InvalidateHostWhole();
         else if (Handle != IntPtr.Zero)

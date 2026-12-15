@@ -423,7 +423,10 @@ public partial class Window : ContainerControl
         _charSwallow.OnKeyDown();
         // The window already offered a key it forwards to the EDIT; offering it again would run every
         // handler twice.
-        if (_keyDivertedToEdit || !OfferKeyDownToPreview(keyCode))
+        if (_keyDivertedToEdit)
+            return false;
+        bool byPointer = !FocusedControlYieldsKeys && _inputRouter?.HandleKeyboardPointerKey(keyCode) == true;
+        if (!byPointer && !OfferKeyDownToPreview(keyCode))
             return false;
         _charSwallow.OnKeyDownSwallowed();
         return true;
@@ -1638,6 +1641,10 @@ public partial class Window : ContainerControl
         if (_inputRouter is not null)
         {
             NoteModifierKey(msg, (int)wParam, lParam);
+            // The real mouse takes over from a pointer moved by keys, once it moves or presses.
+            if (msg is >= NativeConstants.WM_MOUSEMOVE and <= NativeConstants.WM_MBUTTONDBLCLK or NativeConstants.WM_MOUSELEAVE
+                && _inputRouter.KeyboardPointerKeepsMouse(msg is NativeConstants.WM_MOUSEMOVE or NativeConstants.WM_MOUSELEAVE))
+                return IntPtr.Zero;
             switch (msg)
             {
                 case NativeConstants.WM_MOUSEMOVE:
@@ -1996,7 +2003,7 @@ public partial class Window : ContainerControl
         if (wParam == IntPtr.Zero)
             return NativeMethods.DefWindowProcW(Handle, NativeConstants.WM_NCCALCSIZE, wParam, lParam);
 
-        uint dpi = NativeMethods.GetDpiForWindow(Handle);
+        uint dpi = DpiUtil.WindowDpi(Handle);
         int frameX = NativeMethods.GetSystemMetricsForDpi(NativeConstants.SM_CXFRAME, dpi);
         int frameY = NativeMethods.GetSystemMetricsForDpi(NativeConstants.SM_CYFRAME, dpi);
         int padding = NativeMethods.GetSystemMetricsForDpi(NativeConstants.SM_CXPADDEDBORDER, dpi);
@@ -2045,9 +2052,9 @@ public partial class Window : ContainerControl
     {
         get
         {
-            uint dpi = Handle != IntPtr.Zero ? NativeMethods.GetDpiForWindow(Handle) : 0u;
+            uint dpi = Handle != IntPtr.Zero ? DpiUtil.WindowDpi(Handle) : 0u;
             if (dpi == 0 && OwnerHandle != IntPtr.Zero)
-                dpi = NativeMethods.GetDpiForWindow(OwnerHandle);
+                dpi = DpiUtil.WindowDpi(OwnerHandle);
             return dpi == 0 ? 96u : dpi;
         }
     }
@@ -2879,6 +2886,7 @@ public partial class Window : ContainerControl
             PaintGradientBackdrop(ctx, w, h);
 
         VisualTreeRenderer.Render(this, ctx, w, h, cullSeed);
+        _inputRouter?.PaintKeyboardPointer(ctx, w, h);
         bool drewBlur = ctx.BackdropBlurCount > blursBefore;
         PaintCounters.CulledNodes += VisualTreeRenderer.CulledNodeCountForTest;
         PaintCounters.ClientArea = (long)w * h;
@@ -2984,7 +2992,9 @@ public partial class Window : ContainerControl
             h = ToLogical(rc.Height);
         if (w <= 0 || h <= 0)
             return null;
-        var (pw, ph) = CapturePixelSize(w, h, _appliedZoom);
+        // A driven window at a scale of its own is drawn as that monitor would show it: what blurs or rounds badly there is seen.
+        float scale = DrivenMonitorScale is null ? _appliedZoom : _dpiScale;
+        var (pw, ph) = CapturePixelSize(w, h, scale);
         if (pw <= 0 || ph <= 0)
             return null;
 
@@ -3016,8 +3026,8 @@ public partial class Window : ContainerControl
                     Format = DxgiFormat.B8G8R8A8_UNORM,
                     AlphaMode = D2D1_ALPHA_MODE.Premultiplied,
                 },
-                DpiX = 96f * _appliedZoom,
-                DpiY = 96f * _appliedZoom,
+                DpiX = 96f * scale,
+                DpiY = 96f * scale,
                 Usage = D2D1_RENDER_TARGET_USAGE.None,
                 MinLevel = D2D1_FEATURE_LEVEL.Default,
             };
@@ -3048,7 +3058,10 @@ public partial class Window : ContainerControl
             if (Tokens.BackgroundStyle == BackgroundStyle.Gradient)
                 PaintGradientBackdrop(ctx, w, h);
             using (Graphics.OffscreenRenderScope.Open(this))
+            {
                 VisualTreeRenderer.Render(this, ctx, w, h);
+                _inputRouter?.PaintKeyboardPointer(ctx, w, h);
+            }
             int endHr = dcRt.EndDraw(out _, out _);
             if (D2DErrors.RenderFailed(endHr))
                 return null;
@@ -3156,6 +3169,25 @@ public partial class Window : ContainerControl
             current = current.Parent;
         }
         WheelRouted?.Invoke(target, wheelArgs, false);
+    }
+
+    /// <summary>A turn of the wheel at a point of the window, as the mouse sends it.</summary>
+    internal void WheelAt(int x, int y, int delta, bool ctrl, bool shift)
+    {
+        var point = new POINT { X = ToPhysical(x), Y = ToPhysical(y) };
+        NativeMethods.ClientToScreen(Handle, ref point);
+        int flags = (ctrl ? NativeConstants.MK_CONTROL : 0) | (shift ? NativeConstants.MK_SHIFT : 0);
+        HandleRetainedMouseWheel(NativeConstants.WM_MOUSEWHEEL, (IntPtr)((delta << 16) | flags), (IntPtr)((point.Y << 16) | (point.X & 0xFFFF)));
+    }
+
+    /// <summary>The client area in window units.</summary>
+    internal Size ClientUnits
+    {
+        get
+        {
+            NativeMethods.GetClientRect(Handle, out var rect);
+            return new Size(ToLogical(rect.Width), ToLogical(rect.Height));
+        }
     }
 
     private void PropagateRetainedMode()

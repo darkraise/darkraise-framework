@@ -161,7 +161,14 @@ public class SegmentedControl : Control
         bool selectedTextOnAccentFill = isFilled || Variant == SegmentedVariant.Elevated;
         var trackBg = isFilled || isElevated ? Tokens.Surface1 : GetInheritedBackground();
 
-        float segW = isVertical ? fw : fw / _items.Count;
+        float[] edges = isVertical ? [0, fw] : SegmentEdges(fw, fontSize);
+        float segW = fw;
+        // Horizontal segments may differ in width; each drawing of one sets segW to its own.
+        float At(int i)
+        {
+            segW = edges[i + 1] - edges[i];
+            return edges[i];
+        }
         float segH = isVertical ? fh / _items.Count : fh;
 
         // 1) Fill background, inset by the 1px border so the outer stroke at
@@ -210,7 +217,7 @@ public class SegmentedControl : Control
             }
             else
             {
-                float x = i * segW;
+                float x = At(i);
                 float fx = x + inset;
                 float fy = inset;
                 float fwSeg = segW - inset;
@@ -293,7 +300,7 @@ public class SegmentedControl : Control
             }
             else
             {
-                float sx = _selectedIndex * segW;
+                float sx = At(_selectedIndex);
 
                 if (isFirst && isLast)
                 {
@@ -328,7 +335,7 @@ public class SegmentedControl : Control
                 if (index < 0 || index >= _items.Count)
                     return;
                 const float m = 2f; // small inset so the chip floats on the track
-                float cellX = isVertical ? 0f : index * segW;
+                float cellX = isVertical ? 0f : At(index);
                 float cellY = isVertical ? index * segH : 0f;
                 float cw = segW - m * 2;
                 float ch = segH - m * 2;
@@ -368,7 +375,7 @@ public class SegmentedControl : Control
                 if (isVertical)
                     ctx.FillRectangle(2, i * segH, segW - 4, 1, Tokens.Border);
                 else
-                    ctx.FillRectangle(i * segW, 2, 1, segH - 4, Tokens.Border);
+                    ctx.FillRectangle(At(i), 2, 1, segH - 4, Tokens.Border);
             }
 
             var textColor = isSelected
@@ -379,7 +386,7 @@ public class SegmentedControl : Control
                 )
                 : (isElevated ? Tokens.ForegroundMuted : Tokens.Foreground);
 
-            float cellX = isVertical ? 0 : i * segW;
+            float cellX = isVertical ? 0 : At(i);
             float cellY = isVertical ? i * segH : 0;
             float cellW = segW;
             float cellH = segH;
@@ -507,8 +514,10 @@ public class SegmentedControl : Control
             }
             else
             {
-                int segW = box.Width / _items.Count;
-                newHover = segW > 0 ? Math.Min(localX / segW, _items.Count - 1) : -1;
+                float[] edges = SegmentEdges(box.Width, GetFontSize());
+                newHover = 0;
+                while (newHover < _items.Count - 1 && localX >= edges[newHover + 1])
+                    newHover++;
             }
         }
 
@@ -561,6 +570,30 @@ public class SegmentedControl : Control
         if (hasText)
             w += ThemeRenderer.MeasureText(_items[i], fontSize).Width;
         return (int)MathF.Ceiling(w) + Tokens.SpacingMd * 2;
+    }
+
+    /// <summary>
+    /// Where the horizontal segments begin, and the end of the last. They are of equal width as long as each label fits its
+    /// share; in less room a longer label gets more, with the same padding round every one.
+    /// </summary>
+    private float[] SegmentEdges(float width, float fontSize)
+    {
+        int count = _items.Count;
+        float[] edges = new float[count + 1];
+        float padding = Tokens.SpacingMd * 2;
+        bool equal = MaxItemWidth(fontSize) <= width / count + 1;
+        float text = 0;
+        for (int i = 0; i < count && !equal; i++)
+            text += MeasuredItemWidth(i, fontSize) - padding;
+        for (int i = 0; i < count; i++)
+        {
+            float own = equal ? width / count
+                : text >= width ? (MeasuredItemWidth(i, fontSize) - padding) * width / text
+                : MeasuredItemWidth(i, fontSize) - padding + (width - text) / count;
+            edges[i + 1] = i == count - 1 ? width : edges[i] + own;
+        }
+
+        return edges;
     }
 
     /// <summary>Widest single item — every equal-sized segment must be at least this to avoid clipping.</summary>
