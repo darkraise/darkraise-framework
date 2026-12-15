@@ -186,6 +186,11 @@ public sealed class Type1OutlineTests
             + "50 0 0 0 callsubr"
     )]
     [InlineData("0 600 hsbw 1 callsubr 2 callsubr 2 callsubr 2 callsubr 2 callsubr 2 callsubr 2 callsubr 2 callsubr 2 callsubr")]
+    // A flex whose contour is closed before it ends.
+    [InlineData(
+        "0 600 hsbw 1 callsubr 2 callsubr 2 callsubr 2 callsubr closepath 2 callsubr 2 callsubr 2 callsubr 2 callsubr "
+            + "50 0 0 0 callsubr"
+    )]
     public void A_damaged_program_sends_nothing(string program)
     {
         FontFace face = Load(

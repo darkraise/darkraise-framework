@@ -271,6 +271,11 @@ internal sealed class Type1Program
     private void EndFlex()
     {
         Require(_isFlex && _flexCount == FlexPoints);
+        if (!_isOpen)
+        {
+            throw new MalformedFileException("Its program closes a contour inside a flex.");
+        }
+
         _isFlex = false;
         for (int i = 1; i < FlexPoints; i += 3)
         {
