@@ -569,6 +569,20 @@
       "passCriteriaRef": "conformance/resample"
     },
     {
+      "id": "conformance.fonts",
+      "kind": "corpus",
+      "requirementIds": [
+        "R5",
+        "R35"
+      ],
+      "owningDoc": "conformance/README.md",
+      "pathGlob": "conformance/fonts/**",
+      "storage": "lfs",
+      "gate": "commit",
+      "provenance": "fonts_generate.py: Noto Sans and Noto Serif (TrueType), Noto Sans (CFF and bare CFF), CID-keyed and CFF2 subsets of Noto Sans CJK JP (renamed for its Reserved Font Name), Roboto Flex, TeX Gyre Heros as PFB with renamed PFA and stream cuts, WOFF and WOFF2 versions, TTC, OTC and a woff2_compress collection, small subsets, synthetic fonts from fontTools, the W3C WOFF and WOFF2 user-agent test files with the verdict of each page, and malformed cuts; references are fontTools 4.69.1 readings (gzipped JSON), the CFF and Type1 outlines checked against FreeType 2.15.0; tolerances in cases.json",
+      "passCriteriaRef": "conformance/fonts"
+    },
+    {
       "id": "conformance.serving",
       "kind": "corpus",
       "requirementIds": [

@@ -543,6 +543,73 @@ every file. `references=<name>:verify` compares the regenerated directory with t
 names each file that differs (`differs:`), is not generated any more (`missing:`) or is not committed (`extra:`); a
 committed file still held as a Git LFS pointer is named as such.
 
+## Fonts corpus
+
+`fonts` holds the font parser's cases and fontTools' reading of each (spec
+`docs/dforge/specs/2026-12-15-font-parsing-design.md`, D11 and D12). It is a values corpus in `generate.py`'s
+`FORMATS`, written whole by `tools/conformance/fonts_generate.py`: the first stage fetches the pinned fonts, the W3C
+files listed in `tools/conformance/fonts_w3c.json` (checked by git blob hash) and the tool archives, builds FreeType
+2.15.0 with `tools/conformance/font_reference.c` and Google `woff2` 1.0.3 (each source file with one `cc` or `c++`
+call), and creates a virtual environment with the pinned fontTools 4.69.1 and brotli wheels (`--require-hashes`;
+PyPI access needed on the first run); the second stage runs inside it. Two runs write the same bytes.
+
+```
+conformance/fonts/
+  source.json                  the pins (fontTools, brotli, FreeType, woff2), every font's URL, SHA-256, project and
+                               licence, each project's Reserved Font Names, the renamed fonts, the W3C commits (git)
+  cases.json                   tolerances, cases and excluded W3C pages (git)
+  cases/**                     the font files and cases/licences/ (LFS)
+  references/<face>.json.gz    fontTools' reading of one face, gzipped JSON (LFS)
+```
+
+A case is `{id, file, class, features, faces | expect}` with optional `origin`, `format` (`Cff`: load the file with
+`FontLoadOptions.Format = FontFormat.Cff`), `freetype` (`agrees`: FreeType's outlines and advances matched),
+`warnings` (the tables a load reports a `FontWarning` for), `note` and, for a W3C case, `page` and `assert`.
+
+- `faces` lists one entry per face, in face order: `reference`, the reading the face must give, and for a WOFF,
+  WOFF2 or collection case the reading of the face it was made from (the generator checked that fontTools reads both
+  alike), with `tableHashes` for the tables whose decoded bytes differ (WOFF2's rebuilt tables hashed from
+  `woff2_decompress`'s output) and `absentTables` for those a WOFF2 encoder dropped (`DSIG`).
+- `expect` is `accept` or `refuse` for a W3C file (the page's test glyph: `P` when the font must load, `F` when the
+  fallback must show), or for a malformed case D9's contract: `{exception, stage}` with `stage` `load`, or `glyph`
+  and the `glyph` whose outline fails, or `{warning}` naming the table dropped at load.
+- `class` is one of `truetype`, `cff`, `cid-cff`, `cff2`, `variable-truetype`, `type1-pfb`, `type1-pfa`,
+  `type1-stream`, `bare-cff`, `woff`, `woff2`, `ttc`, `otc`, `woff2-collection`, `w3c-woff`, `w3c-woff2`,
+  `synthetic` and `malformed`; `features` are computed from the font. `FontCorpusFloorTests` requires every class and
+  every promised feature to have a case with its references present.
+- `tolerances` are in font units: `integer` 0 for codes, names, unscaled TrueType points and static advances, `cff`
+  and `type1` 1/1024, `scaledComposite` 1/1024, `variation` 1/64 after variation, and `normalized` 1/8192 for
+  normalized coordinates.
+
+A reading holds `format`, `faceIndex`, `unitsPerEm`, `fontMatrix`, `bounds`, `glyphCount`, `tables` (tag to SHA-256
+of the table's bytes), `names` (the selected names, fontTools' `getDebugName` order, and every record), `style`,
+`cmaps` (every subtable with its mappings, or for format 14 its default and non-default variations), `bestCmap`
+(the index `getBestCmap`'s order picks, or null), `glyphNames` (null when the face has none: `post` 3 and CID-keyed
+faces), `instructions` (glyph id to bytecode, hex), `cff` or `type1` (encoding, charset or CIDs, subroutine counts,
+FD indexes and dictionaries, font dictionary; Type1 adds `unicodeMap`), `verticalOrigins` (from `VORG`), `axes`,
+`namedInstances` and `locations`: the default, each named instance and two off-instance locations, each with `user`
+and `normalized` coordinates, `advances`, `leftSideBearings`, `advanceHeights` and `topSideBearings` (with `vmtx`),
+`metrics` (the raw fields, `MVAR` applied) and per glyph `outlines` and `boxes`. An outline is a flat list of `M x y`,
+`L x y`, `Q cx cy x y`, `C c1x c1y c2x c2y x y` and `Z`, quadratic segments explicit with their implied on-curve
+points, from `getGlyphSet(location=…)` (a TrueType glyph is shifted by `lsb - xMin` as the glyph set shifts it); a
+box is the control-point box of what was sent, or null.
+
+Conventions the readings follow:
+
+- A code mapped to glyph 0 is unmapped (fontTools drops it).
+- A Type1 face's glyph ids follow its `CharStrings` order with `.notdef` moved to 0 (FreeType's order); its
+  `unicodeMap` takes each glyph name's single code point through the Adobe Glyph List, first glyph wins.
+- An `avar` version 2 table contributes only its version 1 maps (D7); fontTools would apply both.
+- fontTools reads no `post` 2.5: `synth-post25`'s names are the generator's, from Apple's standard order.
+- A point-matched composite is drawn from `getCoordinates`, which the pen protocol cannot do.
+- FreeType draws a CFF `seac` accent's contours before the base's, so the cross-check compares contours in any order;
+  the readings keep fontTools' order. FreeType gives a bare CID-keyed CFF's glyphs by CID and, when its FDs carry a
+  FontMatrix, its unscaled outlines in the top matrix's units, so that case is cross-checked at the reading's units
+  per em in pixels.
+
+To regenerate, run `python3 tools/conformance/generate.py fonts --out <new dir>` (or dispatch `references=fonts`)
+and replace the directory's files with the result; `references=fonts:verify` compares byte for byte.
+
 ## Serving corpus
 
 `serving` checks `ImageServer.Serve` (spec `docs/dforge/specs/2026-12-11-serving-pipeline-design.md` §8, acceptance

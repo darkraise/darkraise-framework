@@ -872,3 +872,110 @@ INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY
 AND FITNESS FOR A PARTICULAR PURPOSE.  THE SOFTWARE PROVIDED HEREUNDER IS
 ON AN "AS IS" BASIS, AND THE UNIVERSITY OF CALIFORNIA HAS NO OBLIGATIONS TO
 PROVIDE MAINTENANCE, SUPPORT, UPDATES, ENHANCEMENTS, OR MODIFICATIONS.
+
+## Fonts conformance corpus
+
+The fonts corpus `tests/assets/verification/conformance/fonts` (written by `tools/conformance/fonts_generate.py`)
+holds the files below. `source.json` pins each source's URL and SHA-256 (the W3C files by their git blob hashes in
+`tools/conformance/fonts_w3c.json`) and lists every renamed font; the licence texts ship in `cases/licences/`.
+
+### Noto Sans, Noto Serif
+
+`NotoSans-Regular.ttf`, `NotoSans-Regular.otf` and `NotoSerif-Regular.ttf` from
+[notofonts.github.io](https://github.com/notofonts/notofonts.github.io) at commit
+`0e03236297f1d4827976821753e93efc2bce365a`, unchanged, with WOFF, WOFF2 and collection forms and small subsets made
+from them. Copyright 2022 The Noto Project Authors (https://github.com/notofonts/latin-greek-cyrillic). Licensed
+under the SIL Open Font License, Version 1.1 (`cases/licences/noto-ofl.txt`); no Reserved Font Name is declared.
+
+### Noto Sans CJK JP
+
+Subsets of `SubsetOTF/JP/NotoSansJP-Regular.otf` and `Variable/OTF/Subset/NotoSansJP-VF.otf` from
+[noto-cjk](https://github.com/notofonts/noto-cjk) at commit `f8d157532fbfaeda587e826d4cd5b21a49186f7c`. © 2014-2021
+Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'. Licensed under the SIL Open Font License, Version 1.1
+(`cases/licences/noto-cjk-ofl.txt`). The subsets are Modified Versions: they keep the copyright and licence records
+and are renamed Darkraise Test JP.
+
+### Roboto Flex
+
+`RobotoFlex[GRAD,XOPQ,XTRA,YOPQ,YTAS,YTDE,YTFI,YTLC,YTUC,opsz,slnt,wdth,wght].ttf` from
+[roboto-flex](https://github.com/googlefonts/roboto-flex) at commit `04263028f0fe6dbb0cac9df9fc69e3dd69668b26`,
+unchanged, with WOFF, WOFF2 and a small subset made from it. Copyright 2017 The Roboto Flex Project Authors
+(https://github.com/TypeNetwork/Roboto-Flex). Licensed under the SIL Open Font License, Version 1.1
+(`cases/licences/roboto-flex-ofl.txt`); no Reserved Font Name is declared.
+
+### TeX Gyre Heros
+
+`qhvr.pfb` from TeX Gyre Heros 2.004 (`https://www.gust.org.pl/projects/e-foundry/tex-gyre/heros/qhv2.004bas.zip`,
+SHA-256 `c4433fb32d0c9d88bdae92e9c6cd8ae9d8b4c70e2dac9cd68c2a1d4bca597c14`), unchanged. Copyright 2007--2009 for TeX
+Gyre extensions by B. Jackowski and J.M. Nowacki (on behalf of TeX Users Groups); Vietnamese characters were added by
+Han The Thanh. Distributed under the GUST Font License (`cases/licences/gust-font-license.txt`), an instance of the
+LaTeX Project Public License 1.3c; the package README is `cases/licences/readme-tex-gyre-heros.txt`.
+
+The corpus is a Derived Work of that package. It holds one of its fonts unchanged and these changed components, each
+under a new font name and file name, as the GUST Font License asks: `darkraise-test-heros-regular.pfa` and
+`darkraise-test-heros-regular.t1` re-encode the font as PFA and as a binary stream and rename it Darkraise Test
+Heros; `type1-seac.pfa` adds two glyphs (a `seac` accented glyph and a flex glyph) and renames it Darkraise Test
+Heros Seac; `darkraise-test-heros-small.pfa` keeps seven glyphs, uses StandardEncoding and renames it Darkraise Test
+Heros Small; `malformed/type1-*` damage those files on purpose, and `malformed/type1-nested-seac.pfa` replaces two
+glyphs with `seac` programs. The complete, unmodified package is available at the URL above.
+
+### W3C WOFF 1.0 user agent tests
+
+The `.woff` files of `woff1/tests/UserAgent/Tests/xhtml1` of [w3c/woff](https://github.com/w3c/woff) at commit
+`c509acda9b5e4b976b1f07d268c47b67e1430047`, unchanged. This software or document includes material copied from or
+derived from the WOFF File Format 1.0 test suite (https://github.com/w3c/woff). Copyright (c) World Wide Web
+Consortium. Licensed under the W3C Software and Document License (https://www.w3.org/copyright/software-license-2023/):
+
+> This work is being provided by the copyright holders under the following license.
+>
+> By obtaining and/or copying this work, you (the licensee) agree that you have read, understood, and will comply with
+> the following terms and conditions.
+>
+> Permission to copy, modify, and distribute this work, with or without modification, for any purpose and without
+> fee or royalty is hereby granted, provided that you include the following on ALL copies of the work or portions
+> thereof, including modifications:
+>
+> - The full text of this NOTICE in a location viewable to users of the redistributed or derivative work.
+> - Any pre-existing intellectual property disclaimers, notices, or terms and conditions. If none exist, the W3C
+>   software and document short notice should be included.
+> - Notice of any changes or modifications, through a copyright statement on the new code or document such as "This
+>   software or document includes material copied from or derived from [title and URI of the W3C document].
+>   Copyright (c) [$year-of-document] World Wide Web Consortium. https://www.w3.org/copyright/software-license-2023/"
+>
+> THIS WORK IS PROVIDED "AS IS," AND COPYRIGHT HOLDERS MAKE NO REPRESENTATIONS OR WARRANTIES, EXPRESS OR IMPLIED,
+> INCLUDING BUT NOT LIMITED TO, WARRANTIES OF MERCHANTABILITY OR FITNESS FOR ANY PARTICULAR PURPOSE OR THAT THE USE OF
+> THE SOFTWARE OR DOCUMENT WILL NOT INFRINGE ANY THIRD PARTY PATENTS, COPYRIGHTS, TRADEMARKS OR OTHER RIGHTS.
+>
+> COPYRIGHT HOLDERS WILL NOT BE LIABLE FOR ANY DIRECT, INDIRECT, SPECIAL OR CONSEQUENTIAL DAMAGES ARISING OUT OF ANY
+> USE OF THE SOFTWARE OR DOCUMENT.
+>
+> The name and trademarks of copyright holders may NOT be used in advertising or publicity pertaining to the work
+> without specific, written prior permission. Title to copyright in this work will at all times remain with copyright
+> holders.
+
+### web-platform-tests WOFF2 tests
+
+The `.woff2` files of `css/WOFF2/support` of [web-platform-tests](https://github.com/web-platform-tests/wpt) at
+commit `5d62e0c48b86c884f8c90cc75404a8cd50888d04`, unchanged.
+
+The 3-Clause BSD License
+
+Copyright © web-platform-tests contributors
+
+Redistribution and use in source and binary forms, with or without modification, are permitted provided that the
+following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this list of conditions and the following
+   disclaimer.
+2. Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the
+   following disclaimer in the documentation and/or other materials provided with the distribution.
+3. Neither the name of the copyright holder nor the names of its contributors may be used to endorse or promote
+   products derived from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES,
+INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY,
+WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
