@@ -448,3 +448,5 @@ session 10 · Session 11: Verify — each ends with a handoff note (dforge:hando
     encoding reaches every glyph of the Expert charset.
   - `random` gives 0.5 each time, so a glyph always has the same outline.
   - `FontLoadOptions.Format` accepts only null and `Cff`; every other format is recognized by its first bytes.
+  - A CFF string past 1,024 bytes is no name (null), glyph names included: one may be as long as the file and shared by
+    every glyph, and names are decoded at each call.

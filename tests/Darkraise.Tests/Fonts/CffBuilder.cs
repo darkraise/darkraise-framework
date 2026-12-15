@@ -67,6 +67,8 @@ internal sealed class CffBuilder
 
     public byte[][] GlobalSubroutines { get; init; } = [];
 
+    public string Name { get; init; } = "Hand";
+
     public string[] Strings { get; init; } = [];
 
     // Operators of the top dictionary before the ones written here, and after them, where they override those.
@@ -113,7 +115,7 @@ internal sealed class CffBuilder
 
     public byte[] Build()
     {
-        byte[] head = [1, 0, 4, 4, .. Index([.. "Hand"u8])];
+        byte[] head = [1, 0, 4, 4, .. Index(System.Text.Encoding.Latin1.GetBytes(Name))];
         byte[] tail = [.. Index([.. Strings.Select(System.Text.Encoding.Latin1.GetBytes)]), .. Index(GlobalSubroutines)];
         int start = head.Length + Index(TopDict(0, 0, 0, 0, 0, 0, 0)).Length + tail.Length;
 

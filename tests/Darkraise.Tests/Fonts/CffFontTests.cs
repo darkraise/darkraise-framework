@@ -59,6 +59,32 @@ public sealed class CffFontTests
         Assert.Empty(face.Warnings);
     }
 
+    // A string may be as long as the file and every glyph may name it, so a long one is never decoded.
+    [Theory]
+    [InlineData(1_024, true)]
+    [InlineData(1_025, false)]
+    public void A_string_past_1024_bytes_is_no_name(int length, bool isKept)
+    {
+        string text = new('x', length);
+        string? expected = isKept ? text : null;
+
+        FontFace face = Load(
+            new CffBuilder
+            {
+                Glyphs = [Empty, Empty],
+                Charset = [0, .. Words(391)],
+                Name = text,
+                Strings = [text],
+                Top = Code("391 #00 391 #02 391 #03 391 #04"),
+            }
+        );
+
+        Assert.Equal(expected, face.GetGlyphName(1));
+        Assert.Equal(expected, face.Names.PostScriptName);
+        Assert.Equal((expected, expected, expected), (face.Names.Family, face.Names.FullName, face.Names.Version));
+        Assert.Equal(400, face.Style.WeightClass);
+    }
+
     [Theory]
     [InlineData("Regular", 400)]
     [InlineData("Book", 400)]

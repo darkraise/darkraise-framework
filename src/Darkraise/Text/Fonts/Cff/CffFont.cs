@@ -20,6 +20,10 @@ internal sealed class CffFont
     private const int HeaderBytes = 4;
     private const int MaxParts = 256;
     private const int GlyphsPerTokenCheck = 1_024;
+
+    // Names are far shorter, but a string may be as long as the file, and every glyph may name the same one.
+    private const int MaxStringBytes = 1_024;
+
     private const string Structure = "CFF font";
 
     private static readonly FontMatrix DefaultMatrix = new(0.001, 0, 0, 0.001, 0, 0);
@@ -145,7 +149,7 @@ internal sealed class CffFont
 
     public int GetPartIndex(int glyphId) => _partOfGlyph.Length == 0 ? 0 : _partOfGlyph[glyphId];
 
-    // Null when the font does not hold the string.
+    // Null when the font does not hold the string, or it is too long to be a name.
     public string? GetString(int? id)
     {
         if (id is not { } value || value < 0)
@@ -159,9 +163,7 @@ internal sealed class CffFont
             return shared[value];
         }
 
-        return _strings.TryGet(value - shared.Length, out ReadOnlyMemory<byte> text)
-            ? System.Text.Encoding.Latin1.GetString(text.Span)
-            : null;
+        return Decode(_strings, value - shared.Length);
     }
 
     // Null for a glyph the font does not name; a CID-keyed font names none.
@@ -181,9 +183,7 @@ internal sealed class CffFont
         {
             Matrix = Matrix,
             Bounds = Top.Bounds,
-            PostScriptName = _names.TryGet(0, out ReadOnlyMemory<byte> name)
-                ? System.Text.Encoding.Latin1.GetString(name.Span)
-                : null,
+            PostScriptName = Decode(_names, 0),
             FamilyName = GetString(Top.FamilyName),
             FullName = GetString(Top.FullName),
             Version = GetString(Top.Version),
@@ -241,6 +241,11 @@ internal sealed class CffFont
         Build(glyphId, CancellationToken.None).Send(bounded);
         return bounded.Bounds;
     }
+
+    private static string? Decode(CffIndex strings, int index) =>
+        strings.TryGet(index, out ReadOnlyMemory<byte> text) && text.Length <= MaxStringBytes
+            ? System.Text.Encoding.Latin1.GetString(text.Span)
+            : null;
 
     private OutlineBuffer Build(int glyphId, CancellationToken cancellationToken)
     {
