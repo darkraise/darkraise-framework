@@ -314,6 +314,86 @@ public static class Saving
             )
             .ConfigureAwait(false);
 
+        await RawTextAsync().ConfigureAwait(false);
+
+        // NOCOUNT hides from the driver that a statement of the text finished, so only the rollback of all of it makes the
+        // replay safe.
+        async Task RawTextAsync()
+        {
+            SqlServerSourceOptions options = SqlServerServers.Options(server, "admin");
+            options.InitialCatalog = scope.DatabaseName;
+            options.CommandTimeout = TimeSpan.FromSeconds(2);
+            await using var impatient = new SqlServerSource(options);
+            string table = $"[{scope.Home}].[Plain]";
+            var log = new QsLog();
+            await using var context = new TriggerContext(
+                new DbContextOptionsBuilder<TriggerContext>()
+                    .UseSqlServer(impatient)
+                    .EnableRetryOnFailure(3)
+                    .UseLogger(log)
+                    .Options
+            );
+
+            DatabaseConnection holder = await scope.Source.OpenConnectionAsync(cancellation).ConfigureAwait(false);
+            await using (holder.ConfigureAwait(false))
+            {
+                DatabaseTransaction held = await holder
+                    .BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellation)
+                    .ConfigureAwait(false);
+                await using (held.ConfigureAwait(false))
+                {
+                    await holder
+                        .CreateCommand("UPDATE [Plain] SET [Label] = N'held' WHERE [Id] = 2")
+                        .ExecuteAsync(cancellation)
+                        .ConfigureAwait(false);
+                    Task<int> text = context.Database.ExecuteSqlRawAsync(
+                        $"SET NOCOUNT ON; INSERT INTO {table} VALUES ({{0}}, N'once'); SET LOCK_TIMEOUT 0; "
+                            + $"UPDATE {table} SET [Label] = N'raw' WHERE [Id] = 2",
+                        [30],
+                        cancellation
+                    );
+                    while (!text.IsCompleted && !Retried())
+                        await Task.Delay(10, cancellation).ConfigureAwait(false);
+                    await held.RollbackAsync(cancellation).ConfigureAwait(false);
+                    await text.ConfigureAwait(false);
+                }
+            }
+            Check.True(Retried(), "the text's lock timeout is retried");
+            Check.Equal(
+                "once,raw",
+                string.Join(
+                    ',',
+                    (
+                        await scope
+                            .ReadAsync("SELECT [Label] FROM [Plain] WHERE [Id] IN (2, 30) ORDER BY [Id] DESC", cancellation)
+                            .ConfigureAwait(false)
+                    ).Select(row => row[0])
+                ),
+                "the rows of the replayed text"
+            );
+
+            DatabaseTimeoutException timeout = await Check
+                .ThrowsAsync<DatabaseTimeoutException>(
+                    () =>
+                        context.Database.ExecuteSqlRawAsync(
+                            $"SET NOCOUNT ON; INSERT INTO {table} VALUES ({{0}}, N'never'); WAITFOR DELAY '00:00:30'",
+                            [31],
+                            cancellation
+                        ),
+                    "a text that runs past the command timeout"
+                )
+                .ConfigureAwait(false);
+            Check.True(!timeout.OutcomeUnknown, "a text stopped by the timeout reports that nothing was written");
+            Check.Equal(
+                0L,
+                await ScalarAsync(scope, "SELECT count(*) FROM [Plain] WHERE [Id] = 31", cancellation).ConfigureAwait(false),
+                "rows of the text that timed out"
+            );
+
+            bool Retried() =>
+                log.Lines(Logging.LogLevel.Warning).Any(line => line.StartsWith("Retry 1 of 3", StringComparison.Ordinal));
+        }
+
         // Holds row 2, waits until the save of `ids` is blocked on it, ends the save's attempt, lets go and judges.
         async Task BlockedSaveAsync(
             string label,

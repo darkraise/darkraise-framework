@@ -186,6 +186,13 @@ internal sealed class RawSqlExecutor(DbContext context)
             }
             return await connection.ExecuteScriptAsync(script, cancellationToken).ConfigureAwait(false);
         }
+        if (savepoint is null && !ownCount && Dialect.RawTextMayCommitInParts)
+        {
+            DatabaseBatch alone = connection.CreateBatch();
+            alone.MakeAtomic();
+            write(alone.Add(sql));
+            return await alone.ExecuteAsync(cancellationToken).ConfigureAwait(false);
+        }
         if (savepoint is not { } named)
         {
             DatabaseCommand command = connection.CreateCommand(sql);

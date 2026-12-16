@@ -97,7 +97,7 @@ public static class RawExecuting
         string two =
             $"UPDATE {Q(scope, "Coded")} SET {Q(scope, "Code")} = {{0}} WHERE {Q(scope, "Id")} <= 2; "
             + $"DELETE FROM {Q(scope, "Coded")}";
-        // A parameterized text is a whole batch on SQL Server, as EF Core sends it: each statement commits alone.
+        // A parameterized text is a whole batch on SQL Server, as EF Core sends it, in a transaction of the driver's.
         if (scope.By(postgres: false, mysql: false, sqlserver: true))
         {
             int both = await context.Database.ExecuteSqlRawAsync(two, ["c"], cancellation).ConfigureAwait(false);
@@ -118,8 +118,8 @@ public static class RawExecuting
                 )
                 .ConfigureAwait(false);
             Check.Equal(2627, half.ErrorNumber, "the second statement's error");
-            Check.True(half.OutcomeUnknown, "a failure after a finished statement reports that work may stand");
-            Check.Equal(1L, await CountAsync(scope, "d", cancellation).ConfigureAwait(false), "the first statement stands");
+            Check.True(!half.OutcomeUnknown, "a failure after a finished statement leaves nothing");
+            Check.Equal(0L, await CountAsync(scope, "d", cancellation).ConfigureAwait(false), "rows of the first statement");
             return;
         }
 

@@ -86,9 +86,11 @@ internal sealed class SqlServerJsonList : PackedList
 
     public override void Add(long value) => Append(value.ToString(CultureInfo.InvariantCulture));
 
-    public override void Add(float value) => AppendReal(value == 0 || float.IsNormal(value), value.ToString("R", null));
+    public override void Add(float value) =>
+        AppendReal(value == 0 || float.IsNormal(value), value.ToString("R", CultureInfo.InvariantCulture));
 
-    public override void Add(double value) => AppendReal(value == 0 || double.IsNormal(value), value.ToString("R", null));
+    public override void Add(double value) =>
+        AppendReal(value == 0 || double.IsNormal(value), value.ToString("R", CultureInfo.InvariantCulture));
 
     public override void Add(decimal value) =>
         Quote(

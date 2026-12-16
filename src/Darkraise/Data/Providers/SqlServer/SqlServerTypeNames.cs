@@ -62,6 +62,10 @@ internal static class SqlServerTypeNames
         };
     }
 
+    /// <summary>Whether the type is one of the <c>(max)</c> types, which no index key can hold.</summary>
+    public static bool IsMax(string storeType) =>
+        string.Concat(storeType.Where(c => !char.IsWhiteSpace(c))).EndsWith("(max)", StringComparison.OrdinalIgnoreCase);
+
     /// <summary>The store type a value of <paramref name="kind"/> is computed in.</summary>
     public static string Written(ScalarKind kind) =>
         kind switch

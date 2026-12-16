@@ -533,8 +533,8 @@ jobs:
         include:
           - { leg: postgres, provider: postgres, servers: 'postgres-14,postgres-18', minimum: 698 }
           - { leg: mysql, provider: mysql, servers: 'mysql-8.4,mysql-9.7', minimum: 640 }
-          - { leg: sqlserver-2022, provider: sqlserver, servers: 'sqlserver-2022', minimum: 314 }
-          - { leg: sqlserver-2025, provider: sqlserver, servers: 'sqlserver-2025', minimum: 314 }
+          - { leg: sqlserver-2022, provider: sqlserver, servers: 'sqlserver-2022', minimum: 315 }
+          - { leg: sqlserver-2025, provider: sqlserver, servers: 'sqlserver-2025', minimum: 315 }
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
@@ -634,8 +634,8 @@ jobs:
         include:
           - { leg: postgres, provider: postgres, servers: 'postgres-14,postgres-18', minimum: 698 }
           - { leg: mysql, provider: mysql, servers: 'mysql-8.4,mysql-9.7', minimum: 640 }
-          - { leg: sqlserver-2022, provider: sqlserver, servers: 'sqlserver-2022', minimum: 314 }
-          - { leg: sqlserver-2025, provider: sqlserver, servers: 'sqlserver-2025', minimum: 314 }
+          - { leg: sqlserver-2022, provider: sqlserver, servers: 'sqlserver-2022', minimum: 315 }
+          - { leg: sqlserver-2025, provider: sqlserver, servers: 'sqlserver-2025', minimum: 315 }
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
@@ -857,11 +857,56 @@ jobs:
           --mysql "$RUNNER_TEMP/data-aot-mysql.map.xml" --mysql-binary "$RUNNER_TEMP/data-aot-mysql/darkraise-data-tests"
           --sqlserver "$RUNNER_TEMP/data-aot-sqlserver.map.xml" --sqlserver-binary "$RUNNER_TEMP/data-aot-sqlserver/darkraise-data-tests"
 
-      # Before the servers start too, so the native compiler never holds memory beside them.
+      - name: Shut down the build server
+        if: always()
+        run: dotnet build-server shutdown || true
+
+  data-sample:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+    if: ${{ inputs.database && inputs.only == '' }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # The runner image puts its own .NET SDK on PATH. The job builds only with the SDK setup-dotnet installs.
+      - name: Remove the image's .NET
+        run: |
+          sudo rm -rf /usr/share/dotnet
+          if command -v dotnet; then sudo rm -f "$(command -v dotnet)"; fi
+          if command -v dotnet; then echo "::error::dotnet is still on PATH"; exit 1; fi
+
+      - name: Host check
+        run: tools/ci-host-check.sh --min-free-gb 10
+
+      # --skip-smudge fetches only the selected gates' objects; an empty include skips the pull, which would otherwise
+      # fetch everything.
+      - name: LFS objects
+        run: |
+          tools/ci-tool-check.sh git-lfs
+          git lfs install --local --skip-smudge
+          cache="${DARKRAISE_LFS_CACHE:-$HOME/.cache/darkraise-framework-lfs}"
+          mkdir -p "$cache"
+          git config lfs.storage "$cache"
+          before=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
+          include="$(python3 tools/lfs-include.py --gate commit)"
+          if [ -n "$include" ]; then git lfs pull --include "$include"; fi
+          after=$(find "$cache/objects" -type f 2>/dev/null | wc -l | tr -d ' ')
+          downloaded=$((after - before))
+          echo "lfs: $downloaded objects downloaded into $cache on $(hostname)"
+
+      - uses: ./.github/actions/setup-dotnet
+
+      # Before the servers start, so the native compiler never holds memory beside them.
       - name: Publish the data sample
         id: data-sample
-        if: ${{ !cancelled() }}
-        run: dotnet publish samples/Darkraise.Data.Sample/Darkraise.Data.Sample.csproj -c Release -r linux-x64 -o "$RUNNER_TEMP/data-sample" -m:2
+        run: |
+          tools/ci-tool-check.sh clang pkg:zlib=zlib1g-dev
+          dotnet publish samples/Darkraise.Data.Sample/Darkraise.Data.Sample.csproj -c Release -r linux-x64 -o "$RUNNER_TEMP/data-sample" -m:2
 
       # The script names a Compose project per run and job, and the runner is discarded with the job, so a killed job
       # leaves no server behind.

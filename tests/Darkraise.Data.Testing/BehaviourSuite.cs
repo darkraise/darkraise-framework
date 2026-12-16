@@ -561,6 +561,7 @@ public static class BehaviourSuite
         Test(Behaviour.SqlServer.Querying.Sqlserver_set_operations, "sqlserver"),
         Test(Behaviour.SqlServer.Querying.Sqlserver_paging, "sqlserver"),
         Test(Behaviour.SqlServer.Querying.Sqlserver_values_decimals, "sqlserver"),
+        Test(Behaviour.SqlServer.Querying.Sqlserver_values_mapped_types, "sqlserver"),
         Test(Behaviour.SqlServer.SchemaCreation.Sqlserver_schema_creation_store_types, "sqlserver"),
         Test(Behaviour.SqlServer.SchemaCreation.Sqlserver_schema_creation_failures, "sqlserver"),
         Test(Behaviour.SqlServer.SchemaCreation.Sqlserver_schema_creation_races, "sqlserver"),

@@ -3,11 +3,14 @@ using System.Diagnostics.CodeAnalysis;
 namespace Darkraise.Data.Drivers.SqlServer;
 
 // Statements sent together (spec §3.4 Batches): one RPC message of sp_executesql calls, read to its end before an
-// error surfaces. Outside any transaction two or more statements run in the wrap (BatchWrap).
+// error surfaces. Outside any transaction two or more statements, or a lone one made atomic, run in the wrap (BatchWrap).
 [Experimental("DRDATA001")]
 internal sealed class SqlServerBatch(SqlServerConnection connection) : DatabaseBatch
 {
     private readonly List<(string Sql, SqlServerParameterWriter Parameters)> _statements = [];
+    private bool _atomic;
+
+    internal override void MakeAtomic() => _atomic = true;
 
     public override ParameterWriter Add(string sql)
     {
@@ -20,7 +23,9 @@ internal sealed class SqlServerBatch(SqlServerConnection connection) : DatabaseB
     // The sum of every result's RecordsAffected, a result without a count adding 0.
     public override async ValueTask<long> ExecuteAsync(CancellationToken cancellationToken = default)
     {
-        SqlServerRowReader reader = await connection.ExecuteBatchAsync(_statements, cancellationToken).ConfigureAwait(false);
+        SqlServerRowReader reader = await connection
+            .ExecuteBatchAsync(_statements, _atomic, cancellationToken)
+            .ConfigureAwait(false);
         await using (reader.ConfigureAwait(false))
         {
             long affected = 0;
@@ -36,5 +41,5 @@ internal sealed class SqlServerBatch(SqlServerConnection connection) : DatabaseB
     }
 
     public override async ValueTask<RowReader> ExecuteReaderAsync(CancellationToken cancellationToken = default) =>
-        await connection.ExecuteBatchAsync(_statements, cancellationToken).ConfigureAwait(false);
+        await connection.ExecuteBatchAsync(_statements, _atomic, cancellationToken).ConfigureAwait(false);
 }

@@ -87,6 +87,27 @@ internal sealed class SqlServerSqlDialect : SqlDialect
         SqlServerTypeNames.Normalize(storeType) is "money" or "smallmoney" ? "decimal(19,4)" : null;
 
     /// <inheritdoc/>
+    // The server computes in the column's type: int / int drops the fraction, and AVG over money keeps four decimals.
+    private protected override string? ComputedAs(ScalarKind kind, string storeType) =>
+        kind != ScalarKind.Decimal
+            ? null
+            : SqlServerTypeNames.Normalize(storeType) switch
+            {
+                "tinyint" => "decimal(3,0)",
+                "smallint" => "decimal(5,0)",
+                "int" => "decimal(10,0)",
+                "bigint" => "decimal(19,0)",
+                "real" or "float" => "decimal(38,18)",
+                "money" or "smallmoney" => "decimal(19,4)",
+                _ => null,
+            };
+
+    /// <inheritdoc/>
+    // The driver reads every datetime2 as UTC and a date as Unspecified, the Kind of a DateTimeOffset's own date.
+    private protected override string? ReadThrough(string storeType) =>
+        storeType == "timestamp without time zone" ? "date" : null;
+
+    /// <inheritdoc/>
     protected override string Cast(string operand, string targetType) => "CAST(" + operand + " AS " + targetType + ")";
 
     /// <inheritdoc/>
@@ -172,8 +193,11 @@ internal sealed class SqlServerSqlDialect : SqlDialect
             _ => null,
         };
 
+    // Not varchar(max): it has no index to seek, and the cast would cut the parameter to 8,000 bytes.
     private static bool IsCollatedAnsi(SqlColumn column) =>
-        column.Collation is not null && SqlServerTypeNames.Normalize(column.StoreType) is "varchar" or "char";
+        column.Collation is not null
+        && SqlServerTypeNames.Normalize(column.StoreType) is "varchar" or "char"
+        && !SqlServerTypeNames.IsMax(column.StoreType);
 
     private static string InCollation(string placeholder, string collation) =>
         "CAST(" + placeholder + " " + CollateClause(collation) + " AS varchar(8000))";
@@ -551,6 +575,10 @@ internal sealed class SqlServerSqlDialect : SqlDialect
     /// <inheritdoc/>
     // CREATE VIEW, CREATE PROCEDURE and their kind must be the first statement of their batch.
     public override bool SavepointLeadsScript => false;
+
+    /// <inheritdoc/>
+    // NOCOUNT hides the counts by which the driver would know that a statement of the text had committed.
+    public override bool RawTextMayCommitInParts => true;
 
     /// <inheritdoc/>
     public override bool SupportsArrayParameters => false;

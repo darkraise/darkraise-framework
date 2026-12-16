@@ -51,6 +51,18 @@ internal abstract class SqlDialect
     protected virtual string? CastThrough(string storeType) => null;
 
     /// <summary>
+    /// The type a value of <paramref name="kind"/> stored as <paramref name="storeType"/> is cast to before arithmetic, SUM
+    /// and AVG, where the server would compute in the store type; null where the written type's cast is enough.
+    /// </summary>
+    private protected virtual string? ComputedAs(ScalarKind kind, string storeType) => null;
+
+    /// <summary>
+    /// The type a selected value the server computed in <paramref name="storeType"/> is cast to, where the driver would read
+    /// it with another Kind; null reads it as it is.
+    /// </summary>
+    private protected virtual string? ReadThrough(string storeType) => null;
+
+    /// <summary>
     /// A string method's text over its arguments' text: one string per entry of
     /// <see cref="StringFunctionOccurrences"/> when it lists any, else one per argument, in order.
     /// </summary>
@@ -710,6 +722,12 @@ internal abstract class SqlDialect
     /// Whether a user's script may follow a savepoint in one command; false where some statements must come first in theirs.
     /// </summary>
     public virtual bool SavepointLeadsScript => true;
+
+    /// <summary>
+    /// Whether a raw text with parameters may hold several statements, each committing alone outside a transaction. It then
+    /// runs in a transaction of the driver's, so that a failure leaves nothing and a retry applies nothing twice.
+    /// </summary>
+    public virtual bool RawTextMayCommitInParts => false;
 
     /// <summary>Whether a save's inserts and foreign-key updates connected by read-back values may run as one statement.</summary>
     public virtual bool SupportsChainedSaves => false;
@@ -1620,7 +1638,7 @@ internal abstract class SqlDialect
             {
                 case SqlAggregateKind.Sum:
                 {
-                    string sum = "COALESCE(SUM(" + Argument(aggregate, operand) + "), 0)";
+                    string sum = "COALESCE(SUM(" + Argument(aggregate, Computed(operand)) + "), 0)";
                     if (!dialect.NeedsCast(aggregate.Kind, written))
                         return sum;
                     precedence = SqlOperatorKind.Cast;
@@ -1638,7 +1656,7 @@ internal abstract class SqlDialect
                     }
                     else
                     {
-                        inner = "AVG(" + Argument(aggregate, operand) + ")";
+                        inner = "AVG(" + Argument(aggregate, Computed(operand)) + ")";
                         if (!dialect.NeedsCast(aggregate.Kind, written))
                             return inner;
                     }
@@ -1688,9 +1706,37 @@ internal abstract class SqlDialect
 
         // A column computed in its store type can differ from C#: a numeric-mapped int divided gives 2.5 where C# gives 2.
         private SqlExpression ArithmeticOperand(SqlExpression operand) =>
-            operand is SqlColumnRef column && !dialect.IsWrittenType(column.Kind, column.StoreType)
+            Computed(operand) is { } computed && !ReferenceEquals(computed, operand) ? computed
+            : operand is SqlColumnRef column && !dialect.IsWrittenType(column.Kind, column.StoreType)
                 ? new SqlCast(Through(column, column.StoreType), dialect.WrittenType(column.Kind), column.Kind)
-                : operand;
+            : operand;
+
+        // A parameter already has its value's own type, and arithmetic and casts the written one.
+        private SqlExpression Computed(SqlExpression operand) =>
+            operand switch
+            {
+                SqlCoalesce coalesce when coalesce.Arguments.Any(IsComputedElsewhere) => coalesce with
+                {
+                    Arguments = [.. coalesce.Arguments.Select(Computed)],
+                },
+                SqlCase sqlCase
+                    when sqlCase.Branches.Any(b => IsComputedElsewhere(b.Then)) || IsComputedElsewhere(sqlCase.Else) =>
+                    sqlCase with
+                    {
+                        Branches = [.. sqlCase.Branches.Select(branch => branch with { Then = Computed(branch.Then) })],
+                        Else = Computed(sqlCase.Else),
+                    },
+                SqlColumnRef
+                or SqlAggregate
+                or SqlScalarSubquery when dialect.ComputedAs(operand.Kind, DerivedType(operand)) is { } type => new SqlCast(
+                    operand,
+                    type,
+                    operand.Kind
+                ),
+                _ => operand,
+            };
+
+        private bool IsComputedElsewhere(SqlExpression operand) => !ReferenceEquals(Computed(operand), operand);
 
         private SqlExpression Through(SqlExpression expression, string storeType) =>
             dialect.CastThrough(storeType) is { } via ? new SqlCast(expression, via, ScalarKind.String) : expression;
@@ -1707,6 +1753,11 @@ internal abstract class SqlDialect
                 },
                 SqlBinary or SqlUnary { Operator: SqlUnaryOperator.Negate } when dialect.RecastsComputed(expression.Kind) =>
                     new SqlCast(expression, dialect.ReadType(expression.Kind), expression.Kind),
+                not SqlParameter when dialect.ReadThrough(DerivedType(expression)) is { } type => new SqlCast(
+                    expression,
+                    type,
+                    expression.Kind
+                ),
                 _ when dialect.Reads(expression.Kind, DerivedType(expression)) => expression,
                 _ => new SqlCast(
                     Through(expression, DerivedType(expression)),

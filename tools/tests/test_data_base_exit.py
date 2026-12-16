@@ -123,13 +123,14 @@ class LinuxSampleStepsTests(StepsMixin, unittest.TestCase):
         publish = self.step("Publish the data sample")
         self.assertEqual(publish.get("id"), "data-sample")
         self.assertEqual(self.job.get("if"), "${{ inputs.database && inputs.only == '' }}")
-        self.assertEqual(publish.get("if"), "${{ !cancelled() }}")
+        self.assertIsNone(publish.get("if"))
+        self.assertIn("tools/ci-tool-check.sh clang pkg:zlib=zlib1g-dev", str(publish["run"]))
         self.assertIn(
             'dotnet publish samples/Darkraise.Data.Sample/Darkraise.Data.Sample.csproj -c Release -r linux-x64 '
             '-o "$RUNNER_TEMP/data-sample" -m:2',
             str(publish["run"]),
         )
-        self.assert_between("Publish the data sample", "Data driver selection", "Start database servers")
+        self.assert_between("Publish the data sample", "Host check", "Start database servers")
 
     def test_run_step(self):
         name = "Data sample (linux-x64)"

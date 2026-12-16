@@ -82,11 +82,11 @@ public static class Querying
             await SameAsync("double", k => k.Doubled, i => i / 7d * 1e200, (q, l) => q.Where(k => l.Contains(k.Doubled)))
                 .ConfigureAwait(false);
             await SameAsync("decimal", k => k.Exact, Fine, (q, l) => q.Where(k => l.Contains(k.Exact))).ConfigureAwait(false);
-            // Rounded to the column's two decimals, every filler would match a row.
+            // Rounded to the column's two decimals, every filler would match row 3, which no list holds.
             await SameAsync(
                     "decimal(18,2)",
                     k => k.Price,
-                    i => 1.01m + (i / 10_000_000m),
+                    i => 3.01m + ((i + 1) / 10_000_000m),
                     (q, l) => q.Where(k => l.Contains(k.Price))
                 )
                 .ConfigureAwait(false);
@@ -111,11 +111,11 @@ public static class Querying
                 .ConfigureAwait(false);
             await SameAsync("DateTime", k => k.At, i => Start.AddTicks(i + 1), (q, l) => q.Where(k => l.Contains(k.At)))
                 .ConfigureAwait(false);
-            // Rounded to the column's three decimals, every filler would match a row.
+            // Rounded to the column's three decimals, every filler would match row 3, which no list holds.
             await SameAsync(
                     "datetime2(3)",
                     k => k.Coarse,
-                    i => Start.AddTicks(i % 4000 + 1),
+                    i => Start.AddMilliseconds(2).AddTicks(i % 4000 + 1),
                     (q, l) => q.Where(k => l.Contains(k.Coarse))
                 )
                 .ConfigureAwait(false);
@@ -514,6 +514,103 @@ public static class Querying
             Check.True(Math.Abs(expected - actual) <= tolerance, $"{what}: expected {expected}, actual {actual}");
     }
 
+    // Properties whose store type is not their kind's own: the server would compute, read or compare them otherwise.
+    public static async Task Sqlserver_values_mapped_types(DatabaseServer server, CancellationToken cancellation)
+    {
+        await using ServerScope scope = await ServerScope.OpenAsync(server, cancellation).ConfigureAwait(false);
+        await using var context = new MappedContext(scope.Options<MappedContext>());
+        await context.Database.EnsureCreatedAsync(cancellation).ConfigureAwait(false);
+        string body = new('x', 9000);
+        var late = new DateTimeOffset(2026, 12, 17, 23, 30, 0, TimeSpan.FromMinutes(330));
+        context.AddRange(
+            NewMapped(1, 5, 1.25m, 1.3333m, late, body + "1"),
+            NewMapped(2, 4, 2.5m, 1.3333m, late.AddDays(1), body + "2"),
+            NewMapped(3, 7, 3.75m, 1.3334m, late.AddHours(-1), "short")
+        );
+        await context.SaveChangesAsync(cancellation).ConfigureAwait(false);
+        IQueryable<Mapped> rows = context.Set<Mapped>().AsNoTracking();
+
+        List<int> above = await rows.Where(m => m.Whole / m.Part > 2.1m)
+            .OrderBy(m => m.Id)
+            .Select(m => m.Id)
+            .ToListAsync(cancellation)
+            .ConfigureAwait(false);
+        Check.Equal("1 3", string.Join(' ', above), "quotients of int columns above 2.1");
+        Check.Equal(16m, await rows.SumAsync(m => m.Whole, cancellation).ConfigureAwait(false), "a sum over an int column");
+        Near(16m / 3, await rows.AverageAsync(m => m.Whole, cancellation).ConfigureAwait(false), "an average over an int column");
+        Check.Equal(7.5m, await rows.SumAsync(m => m.Real, cancellation).ConfigureAwait(false), "a sum over a float column");
+        Check.Equal(
+            2.5m,
+            await rows.AverageAsync(m => m.Real, cancellation).ConfigureAwait(false),
+            "an average over a float column"
+        );
+        Near(4m / 3, await rows.AverageAsync(m => m.Cash, cancellation).ConfigureAwait(false), "an average over a money column");
+        decimal ends = await rows.GroupBy(m => m.Part)
+            .Select(g => g.Max(m => m.Whole) / g.Min(m => m.Part))
+            .SingleAsync(cancellation)
+            .ConfigureAwait(false);
+        Check.Equal(3.5m, ends, "a quotient of two aggregates over int columns");
+
+        DateTime day = await rows.Where(m => m.Id == 1).Select(m => m.Seen.Date).SingleAsync(cancellation).ConfigureAwait(false);
+        Check.Equal((late.Date, DateTimeKind.Unspecified), (day, day.Kind), "a DateTimeOffset's own date");
+        Check.Equal(
+            2,
+            await rows.CountAsync(m => m.Seen.Date == day, cancellation).ConfigureAwait(false),
+            "rows of the date that was read"
+        );
+        List<DateTime> days = await rows.Select(m => m.Seen.Date)
+            .Distinct()
+            .OrderBy(d => d)
+            .ToListAsync(cancellation)
+            .ConfigureAwait(false);
+        Check.True(days.SequenceEqual([late.Date, late.Date.AddDays(1)]), $"the distinct dates: {string.Join(' ', days)}");
+        List<DateTime> grouped = await rows.GroupBy(m => m.Seen.Date)
+            .OrderBy(g => g.Key)
+            .Select(g => g.Key)
+            .ToListAsync(cancellation)
+            .ConfigureAwait(false);
+        Check.True(grouped.SequenceEqual(days), $"the grouped dates: {string.Join(' ', grouped)}");
+        DateTime last = await rows.MaxAsync(m => m.Seen.Date, cancellation).ConfigureAwait(false);
+        Check.True(
+            days.Concat(grouped).Append(last).All(d => d.Kind == DateTimeKind.Unspecified),
+            "every date read is of unspecified kind"
+        );
+
+        string wanted = body + "1";
+        Check.Equal(
+            1,
+            await rows.CountAsync(m => m.Body == wanted, cancellation).ConfigureAwait(false),
+            "rows equal to a text longer than 8,000 bytes"
+        );
+        foreach (int length in new[] { 1, MostParameters + 1 })
+        {
+            string[] bodies = [wanted, .. Enumerable.Range(1, length).Select(i => "n" + i)];
+            Check.Equal(
+                1,
+                await rows.CountAsync(m => bodies.Contains(m.Body), cancellation).ConfigureAwait(false),
+                $"rows in a list of {length} texts and a longer one"
+            );
+        }
+        Mapped changed = await context.Set<Mapped>().SingleAsync(m => m.Id == 1, cancellation).ConfigureAwait(false);
+        changed.Whole = 6;
+        Check.Equal(1, await context.SaveChangesAsync(cancellation).ConfigureAwait(false), "an update checked by the long text");
+
+        static void Near(decimal expected, decimal actual, string what) =>
+            Check.True(Math.Abs(expected - actual) <= 0.000001m, $"{what}: expected {expected}, actual {actual}");
+    }
+
+    private static Mapped NewMapped(int id, decimal whole, decimal real, decimal cash, DateTimeOffset seen, string body) =>
+        new()
+        {
+            Id = id,
+            Whole = whole,
+            Part = 2,
+            Real = real,
+            Cash = cash,
+            Seen = seen,
+            Body = body,
+        };
+
     private static Kinds Row(int i) =>
         new()
         {
@@ -661,6 +758,44 @@ public static class Querying
         public decimal Price { get; set; }
 
         public decimal Product { get; set; }
+    }
+
+    public sealed class Mapped
+    {
+        public int Id { get; set; }
+
+        public decimal Whole { get; set; }
+
+        public decimal Part { get; set; }
+
+        public decimal Real { get; set; }
+
+        public decimal Cash { get; set; }
+
+        public DateTimeOffset Seen { get; set; }
+
+        public string Body { get; set; } = "";
+    }
+
+    public sealed class MappedContext(DbContextOptions<MappedContext> options) : DbContext(options)
+    {
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            ArgumentNullException.ThrowIfNull(modelBuilder);
+            modelBuilder.Entity<Mapped>(mapped =>
+            {
+                mapped.Property(m => m.Id).ValueGeneratedNever();
+                mapped.Property(m => m.Whole).HasColumnType("int");
+                mapped.Property(m => m.Part).HasColumnType("int");
+                mapped.Property(m => m.Real).HasColumnType("float");
+                mapped.Property(m => m.Cash).HasColumnType("money");
+                mapped
+                    .Property(m => m.Body)
+                    .HasColumnType("varchar(max)")
+                    .UseCollation("Latin1_General_CI_AS")
+                    .IsConcurrencyToken();
+            });
+        }
     }
 
     public sealed class AmountContext(DbContextOptions<AmountContext> options) : DbContext(options)

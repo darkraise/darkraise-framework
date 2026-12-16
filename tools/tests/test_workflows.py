@@ -46,8 +46,8 @@ FONT_SEEDS = {
 LINUX_DATA_LEGS = {
     "postgres": ("postgres", "postgres-14,postgres-18", "698"),
     "mysql": ("mysql", "mysql-8.4,mysql-9.7", "640"),
-    "sqlserver-2022": ("sqlserver", "sqlserver-2022", "314"),
-    "sqlserver-2025": ("sqlserver", "sqlserver-2025", "314"),
+    "sqlserver-2022": ("sqlserver", "sqlserver-2022", "315"),
+    "sqlserver-2025": ("sqlserver", "sqlserver-2025", "315"),
 }
 LEG = re.compile(r"^          - \{ leg: ([\w-]+), provider: (\w+), servers: '([^']+)', minimum: (\d+) \}$")
 FUZZ_IF = "github.event_name != 'push' && inputs.fuzz != ''"
@@ -1052,7 +1052,7 @@ class DatabaseServersTests(unittest.TestCase):
         self.assertIn("      database: true", jobs(read("publish.yml"))["portable"])
 
         starting = {job: body for job, body in jobs(portable).items() if "      - name: Start database servers" in body}
-        self.assertEqual(sorted(starting), ["data-aot", "data-jit", "data-selection"])
+        self.assertEqual(sorted(starting), ["data-aot", "data-jit", "data-sample"])
         for job, body in starting.items():
             with self.subTest(job=job):
                 self.assertEqual(job_value(body, "if"), self.JOB_IF)
@@ -1061,8 +1061,8 @@ class DatabaseServersTests(unittest.TestCase):
                 start_at, start = linux["Start database servers"]
                 self.assertIn("        id: data-servers", start)
                 self.assertIn(f"        if: {self.START_IF}", start)
-                # A data job's leg starts its provider's servers alone; the selection job runs the sample on every server.
-                selected = "" if job == "data-selection" else " ${SERVERS//,/ }"
+                # A data job's leg starts its provider's servers alone; the sample job runs the sample on every server.
+                selected = "" if job == "data-sample" else " ${SERVERS//,/ }"
                 self.assertEqual(
                     [line for line in step_script(start).splitlines() if line],
                     ["tools/ci-tool-check.sh openssl", f"python3 tools/data/servers.py up {self.SERVERS_FILE}{selected}"],
@@ -1126,7 +1126,8 @@ class LinuxDataTests(unittest.TestCase):
         selection = DatabaseServersTests.named_steps(job_with_step("Publish the data test app with SQL Server only"))
         publish_at, publish = selection["Publish the data test app with SQL Server only"]
         self.assertIn("-p:DataDrivers=sqlserver", step_script(publish))
-        self.assertLess(publish_at, selection["Start database servers"][0])
+        self.assertNotIn("Start database servers", selection)
+        self.assertLess(publish_at, selection["Data driver selection"][0])
 
         check_step = selection["Data driver selection"][1]
         check = " ".join(" ".join(check_step[check_step.index("        run: >-") + 1 :]).split())
@@ -1227,13 +1228,15 @@ class DataAotStepsTests(unittest.TestCase):
                 if after is not None:
                     order = [re.sub(r"^\s*- (name|uses): ", "", other[0]).strip() for other in steps(job_with_step(name))]
                     self.assertEqual(order[order.index(name) - 1], after)
-                self.assertLess(at, linux["Start database servers"][0])
+                # The selection job starts no server at all.
+                if "Start database servers" in linux:
+                    self.assertLess(at, linux["Start database servers"][0])
                 self.assertEqual(
                     step_script(step).splitlines()[:2],
                     ["tools/ci-tool-check.sh clang pkg:zlib=zlib1g-dev", command],
                 )
 
-    def test_linux_publishes_each_provider_alone_and_checks_the_maps_before_the_servers_start(self):
+    def test_linux_publishes_each_provider_alone_and_checks_the_maps(self):
         linux = self.linux("Data driver selection")
         self.assertNotIn("Publish the data test app without a driver", linux)
         for name in self.NAMES[1:5]:
@@ -1273,7 +1276,7 @@ class DataAotStepsTests(unittest.TestCase):
         self.assertEqual(
             [default_at + 1, default_at + 2, default_at + 3, default_at + 4], [postgres_at, mysql_at, sqlserver_at, check_at]
         )
-        self.assertLess(check_at, linux["Start database servers"][0])
+        self.assertNotIn("Start database servers", linux)
         for body in jobs(read("portable-tests.yml")).values():
             self.assertNotIn("DataDrivers=none", "\n".join("\n".join(step) for step in steps(body)))
 
@@ -1420,6 +1423,19 @@ class DataAotStepsTests(unittest.TestCase):
             if step[0] == "      - name: Data test app (no server)":
                 break
         self.assertIn("--suite data-aot-no-server=", "\n".join(windows["Summary"][1]))
+
+
+    def test_windows_gives_both_data_runs_the_same_time(self):
+        windows = DatabaseServersTests.named_steps(jobs(read("ci.yml"))["windows"])
+        jit = "\n".join(windows["Data tests"][1])
+        native = "\n".join(windows["Data tests (NativeAOT)"][1])
+        minutes = [re.search(r"(?m)^        timeout-minutes: (\d+)$", text).group(1) for text in (jit, native)]
+        self.assertEqual(minutes[0], minutes[1])
+        session = int(re.search(r"--timeout (\d+)s", jit).group(1))
+        self.assertGreater(int(minutes[0]) * 60, session)
+        self.assertGreaterEqual(session, int(minutes[0]) * 60 * 0.9)
+        counts = [re.search(r"--minimum-expected-tests (\d+)", text).group(1) for text in (jit, native)]
+        self.assertEqual(counts[0], counts[1])
 
 
 class FrameworkTestsStepsTests(unittest.TestCase):

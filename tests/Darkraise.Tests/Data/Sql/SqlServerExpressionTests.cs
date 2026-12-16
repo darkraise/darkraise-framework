@@ -81,6 +81,10 @@ public sealed class SqlServerExpressionTests
                 + "varchar(8000)) AND [t0].[Key] = @p0 OR [t0].[Age] = @p1",
             Rows.Where(r => r.Key == S || r.Age == N).Select(r => r.Id)
         );
+        Check(
+            "SELECT [t0].[Id] FROM [Mapped] AS [t0] WHERE [t0].[Body] = @p0",
+            Context.Mapped.Where(r => r.Body == S).Select(r => r.Id)
+        );
         Check("SELECT [t0].[Id] FROM [Rows] AS [t0] WHERE [t0].[Key] <> @p0", Rows.Where(r => r.Key != S).Select(r => r.Id));
         Check(
             "SELECT [t0].[Id] FROM [Rows] AS [t0] WHERE [t0].[MaybeKey] = CAST(@p0 COLLATE "
@@ -255,6 +259,11 @@ public sealed class SqlServerExpressionTests
         Check("SELECT [t0].[Age] / @p0 FROM [Rows] AS [t0]", Rows.Select(r => r.Age / N));
         Check("SELECT (-[t0].[Age]) * @p0 - (-[t0].[Id]) FROM [Rows] AS [t0]", Rows.Select(r => -r.Age * N - -r.Id));
         Check("SELECT [t0].[Price] * @p0 FROM [Rows] AS [t0]", Rows.Select(r => r.Price * D));
+        Check(
+            "SELECT [t0].[Id] FROM [Mapped] AS [t0] WHERE CAST([t0].[Whole] AS decimal(10,0)) / "
+                + "CAST([t0].[Loose] AS decimal(38,18)) > @p0",
+            Context.Mapped.Where(r => r.Whole / r.Loose > D).Select(r => r.Id)
+        );
         Check("SELECT [t0].[Price] * CAST([t0].[Age] AS decimal(10,0)) FROM [Rows] AS [t0]", Rows.Select(r => r.Price * r.Age));
         Check(
             "SELECT CAST([t0].[Cash] AS decimal(19,4)) * CAST([t0].[Cash] AS decimal(19,4)) FROM [Rows] AS [t0]",
@@ -269,6 +278,21 @@ public sealed class SqlServerExpressionTests
         Check("SELECT COALESCE(SUM([t0].[Price]), 0) FROM [Rows] AS [t0]", Rows.Select(r => r.Price), TerminalOperator.Sum);
         Check("SELECT AVG(CAST([t0].[Age] AS float)) FROM [Rows] AS [t0]", Rows.Select(r => r.Age), TerminalOperator.Average);
         Check("SELECT AVG([t0].[Price]) FROM [Rows] AS [t0]", Rows.Select(r => r.Price), TerminalOperator.Average);
+        Check(
+            "SELECT AVG(CAST([t0].[Cash] AS decimal(19,4))) FROM [Rows] AS [t0]",
+            Rows.Select(r => r.Cash),
+            TerminalOperator.Average
+        );
+        Check(
+            "SELECT COALESCE(SUM(CAST([t0].[Whole] AS decimal(10,0))), 0) FROM [Mapped] AS [t0]",
+            Context.Mapped.Select(r => r.Whole),
+            TerminalOperator.Sum
+        );
+        Check(
+            "SELECT COALESCE(SUM(CAST([t0].[Loose] AS decimal(38,18))), 0) FROM [Mapped] AS [t0]",
+            Context.Mapped.Select(r => r.Loose),
+            TerminalOperator.Sum
+        );
         Check(
             "SELECT COUNT_BIG(*) FROM [Rows] AS [t0] WHERE [t0].[Flag] = CAST(1 AS bit)",
             Rows.Where(r => r.Flag),
@@ -303,7 +327,8 @@ public sealed class SqlServerExpressionTests
             })
         );
         Check(
-            "SELECT DATEPART(hour, [t0].[Seen]), CAST(CAST([t0].[Seen] AS date) AS datetime2(7)) FROM [Rows] AS " + "[t0]",
+            "SELECT DATEPART(hour, [t0].[Seen]), CAST(CAST(CAST([t0].[Seen] AS date) AS datetime2(7)) AS date) FROM [Rows] "
+                + "AS [t0]",
             Rows.Select(r => new { r.Seen.Hour, r.Seen.Date })
         );
         Check("SELECT CAST(CAST([t0].[Legacy] AS date) AS datetime) FROM [Rows] AS [t0]", Rows.Select(r => r.Legacy.Date));
@@ -407,11 +432,32 @@ public sealed class SqlServerRow
     public DateTimeOffset Seen { get; set; }
 }
 
+// Store types that are not their property's own.
+public sealed class SqlServerMapped
+{
+    public int Id { get; set; }
+
+    public decimal Whole { get; set; }
+
+    public decimal Loose { get; set; }
+
+    public string Body { get; set; } = "";
+}
+
 public sealed class SqlServerExpressionContext(DbContextOptions options) : DbContext(options)
 {
     public DbSet<SqlServerRow> Rows => Set<SqlServerRow>();
 
-    protected override void OnModelCreating(ModelBuilder modelBuilder) =>
+    public DbSet<SqlServerMapped> Mapped => Set<SqlServerMapped>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<SqlServerMapped>(mapped =>
+        {
+            mapped.Property(m => m.Whole).HasColumnType("int");
+            mapped.Property(m => m.Loose).HasColumnType("float");
+            mapped.Property(m => m.Body).HasColumnType("varchar(max)").UseCollation("Cyrillic_General_CI_AS");
+        });
         modelBuilder.Entity<SqlServerRow>(row =>
         {
             row.Property(r => r.Tiny).HasColumnType("tinyint");
@@ -421,4 +467,5 @@ public sealed class SqlServerExpressionContext(DbContextOptions options) : DbCon
             row.Property(r => r.Cash).HasColumnType("money");
             row.Property(r => r.Legacy).HasColumnType("datetime");
         });
+    }
 }

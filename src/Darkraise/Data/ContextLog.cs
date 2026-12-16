@@ -216,6 +216,8 @@ internal sealed class ContextLog(ISimpleLogger logger, bool sensitive)
             return parameters;
         }
 
+        internal override void MakeAtomic() => inner.MakeAtomic();
+
         public override ValueTask<long> ExecuteAsync(CancellationToken cancellationToken = default) =>
             log.RunAsync(connection, Text, () => inner.ExecuteAsync(cancellationToken));
 

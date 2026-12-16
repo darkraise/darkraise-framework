@@ -612,10 +612,12 @@ internal sealed class SqlServerConnection : DatabaseConnection
     }
 
     // Sends a batch as one RPC message of sp_executesql calls and reads its response up to the first result. Outside any
-    // transaction (no driver transaction and the descriptor 0) a batch of two or more statements runs in the wrap: the
-    // begin request first, the commit or rollback request once the reader has read the response to its end.
+    // transaction (no driver transaction and the descriptor 0) a batch of two or more statements, or an atomic one, runs
+    // in the wrap: the begin request first, the commit or rollback request once the reader has read the response to its
+    // end.
     internal async ValueTask<SqlServerRowReader> ExecuteBatchAsync(
         IReadOnlyList<(string Sql, SqlServerParameterWriter Parameters)> statements,
+        bool atomic,
         CancellationToken cancellationToken
     )
     {
@@ -634,7 +636,7 @@ internal sealed class SqlServerConnection : DatabaseConnection
         }
 
         BatchWrap? wrap =
-            statements.Count > 1 && !InTransaction
+            (atomic || statements.Count > 1) && !InTransaction
                 ? await BatchWrap.BeginAsync(this, "batch", cancellationToken).ConfigureAwait(false)
                 : null;
         try

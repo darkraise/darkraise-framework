@@ -1,3 +1,4 @@
+using System.Globalization;
 using Darkraise.Data;
 using Darkraise.Data.Drivers;
 using Darkraise.Data.Providers.SqlServer;
@@ -104,6 +105,22 @@ public sealed class PackedListTests
             (1, "[[\"2026-12-17T01:02:03.0000000-05:30\"]]"),
             Packed(list => list.Add(new DateTimeOffset(2026, 12, 17, 1, 2, 3, TimeSpan.FromMinutes(-330))))
         );
+    }
+
+    [Fact]
+    public void The_text_does_not_depend_on_the_culture()
+    {
+        CultureInfo before = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("de-DE");
+            Assert.Equal((1, "[[\"1.5\",\"-2.5\"]]"), Packed(list => list.Add(1.5f), list => list.Add(-2.5)));
+            Assert.Equal((1, "[[\"1.5\"]]"), Packed(list => list.Add(1.5m)));
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = before;
+        }
     }
 
     [Fact]
