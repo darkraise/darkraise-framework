@@ -1,0 +1,444 @@
+// Origin: https://aomedia.googlesource.com/aom/+/refs/tags/v3.14.1 av1/av1_dx_iface.c, av1/decoder/obu.c, av1/decoder/decodeframe.c, av1/decoder/decoder.c, av1/common/reconintra.c, av1/common/cfl.c, av1/common/blockd.h
+// Version: libaom 3.14.1, ported to C#.
+// Licence: BSD 2-Clause with the Alliance for Open Media Patent License 1.0 (THIRD-PARTY-NOTICES.md).
+// Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
+// and public NuGet distribution.
+
+using Darkraise.Imaging.Codecs.Avif.Av1.Bitstream;
+using Darkraise.Imaging.Codecs.Avif.Av1.Filters;
+using Darkraise.Imaging.Codecs.Avif.Av1.Intra;
+using Darkraise.Imaging.Codecs.Avif.Av1.Transform;
+
+namespace Darkraise.Imaging.Codecs.Avif.Av1.Decoding;
+
+// A frame the decoder shows: its planes at the frame's size, and the header it was decoded from.
+internal sealed record Av1DecodedFrame(Av1Picture Picture, FrameHeader Header);
+
+// aom_codec_decode of a stream's temporal units (aom_decode_frame_from_obus): the sequence header, then each frame's
+// header and tile groups, each tile reconstructed block by block (FrameReconstruction), then deblocking and CDEF over
+// the decoded mode info. OBUs outside the operating point are dropped. An inter frame is UnsupportedFormatException.
+internal sealed class Av1Decoder
+{
+    private readonly int _operatingPoint;
+    private readonly FrameHeaderState _state = new();
+    private SequenceHeader? _sequence;
+
+    internal Av1Decoder(int operatingPoint = 0)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(operatingPoint);
+        _operatingPoint = operatingPoint;
+    }
+
+    // The sequence header read last, null before the first.
+    internal SequenceHeader? Sequence => _sequence;
+
+    // One temporal unit's OBUs (an item's payload, a track's sample or an IVF frame): the frames it shows, in order.
+    // The token is checked once per superblock row of each tile and of each filter.
+    internal IReadOnlyList<Av1DecodedFrame> Decode(byte[] data, int offset, int length, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(data);
+        if (offset < 0 || length < 0 || offset > data.Length - length)
+            throw new ArgumentOutOfRangeException(nameof(length), "The temporal unit lies outside the data.");
+        var shown = new List<Av1DecodedFrame>();
+        ReadOnlySpan<byte> unit = data.AsSpan(0, offset + length);
+        FrameDecoding? current = null;
+        for (int at = offset; at < offset + length; )
+        {
+            Obu obu = ObuReader.Read(unit, at);
+            at = obu.End;
+            ReadOnlySpan<byte> payload = unit.Slice(obu.PayloadOffset, obu.PayloadLength);
+            if (obu.Type == ObuType.SequenceHeader)
+            {
+                _sequence = SequenceHeaderReader.Read(payload);
+                continue;
+            }
+
+            if (obu.Type == ObuType.TemporalDelimiter || _sequence is null)
+                continue;
+            if (!ObuReader.InOperatingPoint(obu, OperatingPointIdc(_sequence)))
+                continue;
+            switch (obu.Type)
+            {
+                case ObuType.FrameHeader or ObuType.Frame:
+                    if (current is not null)
+                    {
+                        if (obu.Type == ObuType.Frame)
+                            throw new MalformedFileException("An AV1 frame OBU starts before the previous frame's tiles end.");
+                        break;
+                    }
+
+                    bool frameObu = obu.Type == ObuType.Frame;
+                    FrameHeader header = FrameHeaderReader.Read(
+                        payload,
+                        _sequence,
+                        _state,
+                        obu.TemporalId,
+                        obu.SpatialId,
+                        frameObu,
+                        out int headerBytes
+                    );
+                    if (header.IsInter)
+                        throw new UnsupportedFormatException("Only AV1 key and intra-only frames are decoded.");
+                    if (header.ShowExistingFrame)
+                        throw new UnsupportedFormatException("AV1 show_existing_frame is not decoded.");
+                    current = new FrameDecoding(_sequence, header);
+                    if (frameObu)
+                        current = TileGroup(current, data, obu, headerBytes, implicitStart: true, shown, cancellationToken);
+                    break;
+                case ObuType.TileGroup when current is not null:
+                    current = TileGroup(current, data, obu, 0, implicitStart: false, shown, cancellationToken);
+                    break;
+                case ObuType.TileGroup:
+                    throw new MalformedFileException("An AV1 tile group has no frame header before it.");
+                case ObuType.TileList:
+                    throw new UnsupportedFormatException("AV1 large-scale tile lists are not decoded.");
+            }
+        }
+
+        if (current is not null)
+            throw new MalformedFileException("An AV1 temporal unit ends before its frame's last tile.");
+        return shown;
+    }
+
+    private int OperatingPointIdc(SequenceHeader sequence) =>
+        _operatingPoint < sequence.OperatingPoints.Length ? sequence.OperatingPoints[_operatingPoint].Idc : 0;
+
+    // A tile group of the frame: its tiles decoded; after the frame's last tile the frame is finished, its reference
+    // slots refreshed and, when shown, added to shown. Returns the frame while tiles remain, else null.
+    private FrameDecoding? TileGroup(
+        FrameDecoding frame,
+        byte[] data,
+        in Obu obu,
+        int offset,
+        bool implicitStart,
+        List<Av1DecodedFrame> shown,
+        CancellationToken cancellationToken
+    )
+    {
+        ReadOnlySpan<byte> payload = data.AsSpan(obu.PayloadOffset, obu.PayloadLength);
+        TileGroup group = FrameHeaderReader.ReadTileGroup(payload, offset, frame.Header, frame.NextTile, implicitStart);
+        for (int tile = group.Start; tile <= group.End; tile++)
+        {
+            (int tileOffset, int tileLength) = group.Tiles[tile - group.Start];
+            frame.DecodeTile(data, obu.PayloadOffset + tileOffset, tileLength, tile, cancellationToken);
+        }
+
+        frame.NextTile = group.End + 1;
+        if (frame.NextTile < frame.Header.Tiles.Count)
+            return frame;
+        Av1Picture picture = frame.Finish(cancellationToken);
+        _state.Refresh(frame.Header, _sequence!);
+        if (frame.Header.ShowFrame)
+            shown.Add(new Av1DecodedFrame(picture, frame.Header));
+        return null;
+    }
+
+    // One frame being decoded: its tile decoder and reconstruction.
+    private sealed class FrameDecoding
+    {
+        private readonly TileDecoder _tiles;
+        private readonly FrameReconstruction _reconstruction;
+
+        internal FrameDecoding(SequenceHeader sequence, FrameHeader header)
+        {
+            Refuse(header);
+            Header = header;
+            _reconstruction = new FrameReconstruction(sequence, header);
+            _tiles = new TileDecoder(sequence, header, _reconstruction);
+            _reconstruction.ModeInfo = _tiles.ModeInfo;
+        }
+
+        internal FrameHeader Header { get; }
+
+        internal int NextTile { get; set; }
+
+        internal void DecodeTile(byte[] data, int offset, int length, int tile, CancellationToken cancellationToken)
+        {
+            _reconstruction.StartTile(tile);
+            _tiles.DecodeTile(data, offset, length, tile, cancellationToken);
+        }
+
+        internal Av1Picture Finish(CancellationToken cancellationToken) => _reconstruction.Finish(cancellationToken);
+
+        // The tools of D3 that a later phase decodes: superres, per-block loop filter levels (delta loop filter,
+        // segment loop filter features, a lossless segment in a filtered frame) and loop filter deltas other than
+        // av1_set_default_ref_deltas' intra delta.
+        private static void Refuse(FrameHeader header)
+        {
+            if (header.UseSuperres)
+                throw new UnsupportedFormatException("AV1 superres is not decoded.");
+            if (header.DeltaLfPresent)
+                throw new UnsupportedFormatException("AV1 delta loop filter is not decoded.");
+            if (header.LoopFilterLevel[0] == 0 && header.LoopFilterLevel[1] == 0)
+                return;
+            if (!header.LoopFilterDeltaEnabled || header.LoopFilterRefDeltas[0] != FrameHeader.DefaultRefDeltas[0])
+                throw new UnsupportedFormatException("AV1 loop filter deltas other than the defaults are not decoded.");
+            for (int segment = 0; segment < FrameHeader.MaxSegments && header.SegmentationEnabled; segment++)
+            {
+                for (int feature = 1; feature <= 4; feature++)
+                {
+                    if (header.FeatureEnabled[segment, feature])
+                        throw new UnsupportedFormatException("AV1 segment loop filter features are not decoded.");
+                }
+
+                if (header.Lossless[segment])
+                    throw new UnsupportedFormatException("An AV1 lossless segment in a filtered frame is not decoded.");
+            }
+        }
+    }
+
+    // The ITileBlockVisitor that reconstructs a frame (decode_token_recon_block's predict_and_reconstruct_intra_block):
+    // each transform block predicted (av1_predict_intra_block_facade, chroma from luma included), its levels
+    // dequantised and inverse transformed onto the prediction, and the luma CfL needs stored. The planes are
+    // superblock-aligned, since a transform block may reach past the coded size; Finish crops them to it for the loop
+    // filters and then to the frame's size.
+    private sealed class FrameReconstruction : ITileBlockVisitor
+    {
+        private readonly SequenceHeader _sequence;
+        private readonly FrameHeader _header;
+        private readonly Dequantizer _dequantizer;
+        private readonly Av1Plane[] _planes;
+        private readonly ChromaFromLuma? _cfl;
+        private readonly DeblockGrid? _deblock;
+        private readonly int[] _dequantized = new int[32 * 32];
+        private readonly int _bitDepth;
+        private readonly int _subX;
+        private readonly int _subY;
+        private int _tileRowEnd;
+        private int _tileColEnd;
+
+        internal FrameReconstruction(SequenceHeader sequence, FrameHeader header)
+        {
+            _sequence = sequence;
+            _header = header;
+            _dequantizer = new Dequantizer(sequence, header);
+            _bitDepth = sequence.BitDepth;
+            _subX = sequence.SubsamplingX;
+            _subY = sequence.SubsamplingY;
+            int superblock = sequence.Use128x128Superblock ? 128 : 64;
+            int width = (header.MiCols * 4 + superblock - 1) / superblock * superblock;
+            int height = (header.MiRows * 4 + superblock - 1) / superblock * superblock;
+            _planes = new Av1Plane[sequence.NumPlanes];
+            for (int p = 0; p < _planes.Length; p++)
+                _planes[p] = new Av1Plane(width >> (p == 0 ? 0 : _subX), height >> (p == 0 ? 0 : _subY), _bitDepth);
+            if (_planes.Length > 1)
+                _cfl = new ChromaFromLuma(_subX, _subY);
+            if (header.LoopFilterLevel[0] != 0 || header.LoopFilterLevel[1] != 0)
+                _deblock = new DeblockGrid(header.MiRows, header.MiCols);
+        }
+
+        internal ModeInfoReader? ModeInfo { get; set; }
+
+        // tile->mi_row_end and mi_col_end of the tile about to be decoded.
+        internal void StartTile(int tile)
+        {
+            TileInfo tiles = _header.Tiles;
+            _tileRowEnd = Math.Min(tiles.MiRowStarts[tile / tiles.Cols + 1], _header.MiRows);
+            _tileColEnd = Math.Min(tiles.MiColStarts[tile % tiles.Cols + 1], _header.MiCols);
+        }
+
+        public void Block(BlockInfo block) => _deblock?.Record(block.MiRow, block.MiCol, block.Mode.Size, block.Mode.TxSize);
+
+        public void TransformBlock(
+            BlockInfo block,
+            int plane,
+            int x,
+            int y,
+            TxSize txSize,
+            TxType txType,
+            ReadOnlySpan<int> coefficients,
+            int eob
+        )
+        {
+            int sx = plane == 0 ? 0 : _subX;
+            int sy = plane == 0 ? 0 : _subY;
+            Av1Plane target = _planes[plane];
+            int stride = target.Width;
+            int offset = y * stride + x;
+            ushort[] samples = target.Samples;
+            int rowOff = (y >> 2) - (block.MiRow >> sy);
+            int colOff = (x >> 2) - (block.MiCol >> sx);
+            ref readonly BlockModeInfo mode = ref block.Mode;
+            PredictionMode predictionMode = plane == 0 ? mode.YMode : ModeInfoWriter.UvIntraMode(mode.UvMode);
+            int angleDelta = plane == 0 ? mode.YAngleDelta : mode.UvAngleDelta;
+            FilterIntraMode? filter = plane == 0 ? mode.Filter : null;
+
+            IntraBlock geometry = Geometry(block, plane);
+            IntraEdges edges = IntraEdge.Availability(
+                geometry,
+                txSize,
+                rowOff,
+                colOff,
+                predictionMode,
+                angleDelta,
+                filter is not null
+            );
+            IntraPredictor.Predict(predictionMode, angleDelta, filter, txSize, edges, samples, offset, stride, _bitDepth);
+            if (plane > 0 && mode.UvMode == UvPredictionMode.Cfl)
+            {
+                int alpha = ChromaFromLuma.Alpha(mode.CflAlphaIndex, mode.CflAlphaSigns, plane);
+                _cfl!.Predict(samples, offset, stride, txSize, alpha, _bitDepth);
+            }
+
+            if (eob > 0)
+            {
+                Span<int> dequantized = _dequantized.AsSpan(0, TxSizes.CodedArea(txSize));
+                _dequantizer.Dequantize(block, plane, txSize, txType, coefficients, eob, dequantized);
+                if (_header.Lossless[block.SegmentId])
+                    InverseTransform.WhtAddTo(dequantized, samples.AsSpan(offset), stride, _bitDepth, eob);
+                else
+                    InverseTransform.AddTo(dequantized, samples.AsSpan(offset), stride, txSize, txType, _bitDepth, eob);
+            }
+
+            if (plane == 0 && _cfl is not null && (!block.ChromaReference || mode.UvMode == UvPredictionMode.Cfl))
+                StoreCfl(block, samples, offset, stride, rowOff, colOff, txSize);
+        }
+
+        // cfl_store_tx: a block with a side of 4 stores its luma at sub8x8_adjust_offset's place in its 8x8 group,
+        // where the group's chroma reference, the last of its blocks, finds it.
+        private void StoreCfl(BlockInfo block, ushort[] samples, int offset, int stride, int row, int col, TxSize txSize)
+        {
+            BlockSize size = block.Mode.Size;
+            if (BlockSizes.Width(size) == 4 || BlockSizes.Height(size) == 4)
+            {
+                if ((block.MiRow & 1) != 0 && _subY != 0)
+                    row++;
+                if ((block.MiCol & 1) != 0 && _subX != 0)
+                    col++;
+            }
+
+            _cfl!.Store(samples, offset, stride, row, col, txSize);
+        }
+
+        // The MACROBLOCKD state av1_predict_intra_block reads for one plane of the block, with set_mi_row_col's
+        // chroma_up_available and chroma_left_available for a subsampled side of 4.
+        private IntraBlock Geometry(BlockInfo block, int plane)
+        {
+            ModeInfoReader modeInfo = ModeInfo!;
+            int r = block.MiRow;
+            int c = block.MiCol;
+            BlockSize size = block.Mode.Size;
+            int sx = plane == 0 ? 0 : _subX;
+            int sy = plane == 0 ? 0 : _subY;
+            bool haveTop = sy == 1 && BlockSizes.MiHeight(size) < 2 ? modeInfo.Up(r - 1) : modeInfo.Up(r);
+            bool haveLeft = sx == 1 && BlockSizes.MiWidth(size) < 2 ? modeInfo.Left(c - 1) : modeInfo.Left(c);
+            return new IntraBlock
+            {
+                SuperblockSize = modeInfo.Superblock,
+                Size = size,
+                Partition = block.Partition,
+                MiRow = r,
+                MiCol = c,
+                MiRows = _header.MiRows,
+                MiCols = _header.MiCols,
+                TileMiRowEnd = _tileRowEnd,
+                TileMiColEnd = _tileColEnd,
+                SubX = sx,
+                SubY = sy,
+                HaveTop = haveTop,
+                HaveLeft = haveLeft,
+                PlaneWidth = Math.Max(BlockSizes.Width(size) >> sx, 4),
+                PlaneHeight = Math.Max(BlockSizes.Height(size) >> sy, 4),
+                EnableEdgeFilter = _sequence.EnableIntraEdgeFilter,
+                EdgeFilterType = modeInfo.EdgeFilterType(r, c, size, plane),
+            };
+        }
+
+        // The planes cropped to the coded size, deblocked (av1_loop_filter_frame) and CDEF-filtered (av1_cdef_frame),
+        // then cropped to the frame's size.
+        internal Av1Picture Finish(CancellationToken cancellationToken)
+        {
+            var coded = new Av1Plane[_planes.Length];
+            for (int p = 0; p < _planes.Length; p++)
+            {
+                int sx = p == 0 ? 0 : _subX;
+                int sy = p == 0 ? 0 : _subY;
+                coded[p] = Crop(_planes[p], (_header.MiCols * 4) >> sx, (_header.MiRows * 4) >> sy);
+            }
+
+            Span<int> widths = stackalloc int[coded.Length];
+            Span<int> heights = stackalloc int[coded.Length];
+            for (int p = 0; p < coded.Length; p++)
+            {
+                widths[p] = (_header.FrameWidth + (p == 0 ? 0 : _subX)) >> (p == 0 ? 0 : _subX);
+                heights[p] = (_header.FrameHeight + (p == 0 ? 0 : _subY)) >> (p == 0 ? 0 : _subY);
+            }
+
+            if (_deblock is not null)
+            {
+                int[] levels = _header.LoopFilterLevel;
+                var loopFilter = new LoopFilterLevels(levels[0], levels[1], levels[2], levels[3], _header.LoopFilterSharpness);
+                Deblock.Apply(coded, widths, heights, _deblock, loopFilter, _subX, _subY, cancellationToken);
+            }
+
+            if (Cdef() is CdefParams cdef)
+            {
+                ModeInfoReader modeInfo = ModeInfo!;
+                Filters.Cdef.Apply(
+                    coded,
+                    _subX,
+                    _subY,
+                    cdef,
+                    (r, c) => modeInfo.Block(r, c)!.Mode.Skip,
+                    _header.MiRows,
+                    _header.MiCols,
+                    _bitDepth,
+                    cancellationToken
+                );
+            }
+
+            Av1Plane y = Crop(coded[0], widths[0], heights[0]);
+            if (coded.Length == 1)
+                return new Av1Picture(y, null, null, Av1ChromaLayout.Mono);
+            Av1ChromaLayout layout = (_subX, _subY) switch
+            {
+                (1, 1) => Av1ChromaLayout.Y420,
+                (1, 0) => Av1ChromaLayout.Y422,
+                _ => Av1ChromaLayout.Y444,
+            };
+            return new Av1Picture(y, Crop(coded[1], widths[1], heights[1]), Crop(coded[2], widths[2], heights[2]), layout);
+        }
+
+        // The frame's CDEF parameters as av1_cdef_frame reads them, null where it filters nothing (do_cdef: a coded
+        // lossless frame, or cdef_bits and both first strengths 0).
+        private CdefParams? Cdef()
+        {
+            FrameHeader h = _header;
+            if (
+                h.CodedLossless
+                || (
+                    h.CdefBits == 0
+                    && Strength(h.CdefYPriStrength, h.CdefYSecStrength, 0) == 0
+                    && Strength(h.CdefUvPriStrength, h.CdefUvSecStrength, 0) == 0
+                )
+            )
+                return null;
+            int count = 1 << h.CdefBits;
+            var strengths = new int[count];
+            var uvStrengths = new int[count];
+            for (int i = 0; i < count; i++)
+            {
+                strengths[i] = Strength(h.CdefYPriStrength, h.CdefYSecStrength, i);
+                uvStrengths[i] = Strength(h.CdefUvPriStrength, h.CdefUvSecStrength, i);
+            }
+
+            ReadOnlySpan<sbyte> indices = ModeInfo!.CdefIndices;
+            var units = new int[indices.Length];
+            for (int i = 0; i < units.Length; i++)
+                units[i] = indices[i];
+            return new CdefParams(h.CdefDamping, h.CdefBits, strengths, uvStrengths, units);
+        }
+
+        // cdef_strengths[i]: the primary strength times CDEF_SEC_STRENGTHS plus the signalled secondary.
+        private static int Strength(int[] primary, int[] secondary, int index) =>
+            primary[index] * Filters.Cdef.SecStrengths + secondary[index];
+
+        private static Av1Plane Crop(Av1Plane plane, int width, int height)
+        {
+            var cropped = new Av1Plane(width, height, plane.BitDepth);
+            for (int row = 0; row < height; row++)
+                plane.Samples.AsSpan(row * plane.Width, width).CopyTo(cropped.Samples.AsSpan(row * width, width));
+            return cropped;
+        }
+    }
+}

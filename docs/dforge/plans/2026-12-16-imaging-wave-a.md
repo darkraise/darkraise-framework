@@ -52,7 +52,7 @@ Delivers: as `2026-12-16-avif-decode.md` phase 5 · Changes: as that phase
 - Build `docs/dforge/plans/2026-12-16-avif-decode.md` phase 5 as written there (D2).
 - Check: that phase's Check.
 
-### Phase 6: AVIF phase 6 — Coefficients and reconstruction
+### Phase 6: AVIF phase 6 — Coefficients and reconstruction (done)
 Delivers: as `2026-12-16-avif-decode.md` phase 6 · Changes: as that phase
 - Build `docs/dforge/plans/2026-12-16-avif-decode.md` phase 6 as written there (D2).
 - Check: that phase's Check.

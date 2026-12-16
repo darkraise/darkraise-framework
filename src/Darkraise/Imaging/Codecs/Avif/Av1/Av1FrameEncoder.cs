@@ -101,6 +101,10 @@ internal sealed partial class Av1FrameEncoder
     [ThreadStatic]
     internal static Action<int, TxSize, TxType, int[], int>? CoefficientHook;
 
+    // A test seam: called on the encoding thread with each frame Encode returns.
+    [ThreadStatic]
+    internal static Action<Av1EncodedFrame>? FrameHook;
+
     private Av1FrameEncoder(Av1Picture source, Av1EncodeSettings settings, CancellationToken cancellationToken)
     {
         _settings = settings;
@@ -169,7 +173,9 @@ internal sealed partial class Av1FrameEncoder
         CdefParams? cdef = encoder.Cdef();
         byte[][] tiles = encoder.FinishTiles(cdef);
         byte[] frame = FrameHeaderWriter.WriteFrameObu(settings, size, settings.BaseQIndex, loopFilter, cdef, tiles);
-        return new Av1EncodedFrame(sequenceHeader, frame, encoder.Reconstruction(source));
+        var encoded = new Av1EncodedFrame(sequenceHeader, frame, encoder.Reconstruction(source));
+        FrameHook?.Invoke(encoded);
+        return encoded;
     }
 
     // The block every superblock partitions down to, its luma transform depth and the forced luma transform type: a

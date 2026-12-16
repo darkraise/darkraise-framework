@@ -366,7 +366,7 @@ Delivers: asked 1 · Changes: `Av1/Decoding/` (`TileDecoder`, `ModeInfoReader`, 
 - Check: `<f> "FullyQualifiedName~Codecs.Avif.ModeInfoRoundTrip"` — mode info and coefficient levels read from the
   encoder's files equal what `ModeInfoWriter` and `CoefficientWriter` wrote, across the encoder's settings matrix.
 
-### Phase 6: Coefficients and reconstruction
+### Phase 6: Coefficients and reconstruction (done)
 Delivers: asked 1 · Changes: `Av1/Decoding/` (`Dequantizer`, `Av1Decoder`), tests
 - The encoder's subset decodes end to end with `Deblock` and `Cdef` as they are; quantizer matrices, lossless.
 - Check: `<f> "FullyQualifiedName~Codecs.Avif.AvifRoundTripDecode|FullyQualifiedName~Codecs.Avif.Av1StreamConformance"`
@@ -627,3 +627,28 @@ may each take two sessions, split at the handoff.
   forced transforms to 64x64, forced modes, CfL and filter intra, forced skip, mixed mode info, two tiles); a
   deliberately wrong coefficient sign fails it. The mode info grid reports its reference array to `AllocationHook`
   by pointer size, since `Allocate` takes unmanaged types only.
+- 2026-12-16 · phase 6 · `Av1Decoder.Decode(data, offset, length, ct)` takes one temporal unit and returns the
+  frames it shows (`Av1DecodedFrame`: the cropped `Av1Picture` and its header). Its `ITileBlockVisitor` reconstructs
+  into superblock-aligned planes, since a transform block may reach past the coded size; the planes are cropped to
+  the coded size for `Deblock` and `Cdef` (whose `FillInput` takes the plane's size as the frame edge) and then to
+  the frame's size, two copies phase 10 may remove.
+- 2026-12-16 · phase 6 · `Dequantizer` ports `get_dqv` and `av1_read_coeffs_txb`'s masks at `av1_get_qindex` of the
+  block's `QIndex`, so delta q and `ALT_Q` segments dequantise here; `iwt_matrix_ref` is generated from the pinned
+  `quant_common.c` into `Dequantizer.Matrices.cs` (100,320 bytes, offsets as `av1_qm_init`).
+- 2026-12-16 · phase 6 · `ChromaFromLuma.Store` takes offsets as given, so the decoder applies
+  `sub8x8_adjust_offset` and stores the luma of every block that is not a chroma reference (`store_cfl_required`);
+  the encoder never codes CfL on a sub-8x8 group, so only the stream rows hold it. A wrong QM rounding and a dropped
+  offset, run together, failed 14 stream rows, `gen-qm-d12` and the 4:2:0 and 4:2:2 photographs among them.
+  `ModeInfoReader.EdgeFilterType` reads the decoded grid as the writer's does.
+- 2026-12-16 · phase 6 · Until phase 7, superres, delta loop filter, segment loop filter features, a lossless segment
+  in a filtered frame, and loop filter deltas off or with an intra delta other than 1 are `UnsupportedFormatException`
+  (the reused `Deblock` has one level per plane); until phase 8, `show_existing_frame` is, and a hidden frame is
+  decoded but not kept.
+- 2026-12-16 · phase 6 · `AvifRoundTripDecodeTests` decodes `ModeInfoRoundTripTests`' 66 settings cases and every
+  `avif-encode` case (frames caught by a new thread-static `Av1FrameEncoder.FrameHook`) to the encoder's
+  reconstruction. `Av1StreamConformanceTests` runs each `av1-streams` decode row whose uses and classes miss its
+  `Pending` table (tools by the phase that adds them) against the `noGrain` MD5s: 198 rows, which already include
+  128x128 superblocks, quantizer matrices, lossless, delta q, `ALT_Q` segments, every layout, 12 bits, tiles and one
+  tile-groups row. Check: 311 passed; every `Codecs.Avif` test with `PortedFileHeader`: 17,436 passed.
+- 2026-12-16 · phase 6 · `ModuleGuardTests.Every_module_folder_has_a_check` had failed since phase 5 created
+  `Av1/Decoding` (phase 5's check did not run it): the folder is allowlisted until phase 11's decode checks (D15).

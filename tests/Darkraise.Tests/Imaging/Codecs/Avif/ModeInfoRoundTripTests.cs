@@ -12,7 +12,7 @@ namespace Darkraise.Imaging.Tests.Codecs.Avif;
 // matrix (search speeds, layouts, depths, quantizers, lossless, the forced seams, mixed mode info, two tiles).
 public sealed class ModeInfoRoundTripTests
 {
-    private static readonly Case[] Cases = BuildCases();
+    internal static readonly Case[] Cases = BuildCases();
 
     public static TheoryData<int> CaseIndexes => [.. Enumerable.Range(0, Cases.Length)];
 
@@ -161,7 +161,7 @@ public sealed class ModeInfoRoundTripTests
         return recorder;
     }
 
-    private static Av1Picture Pattern(Case test)
+    internal static Av1Picture Pattern(Case test)
     {
         Av1EncodeSettings settings = test.Settings;
         (int subX, int subY) = Av1SequenceHeader.Subsampling(settings.Layout);
@@ -414,7 +414,7 @@ public sealed class ModeInfoRoundTripTests
         return [.. cases];
     }
 
-    private sealed record Case(string Name, int Width, int Height, Av1EncodeSettings Settings, int Tiles = 1);
+    internal sealed record Case(string Name, int Width, int Height, Av1EncodeSettings Settings, int Tiles = 1);
 
     private sealed record WrittenTransform(int Plane, TxSize TxSize, TxType TxType, int[] Levels, int Eob);
 

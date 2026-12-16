@@ -129,6 +129,27 @@ internal sealed class ModeInfoReader
 
     internal bool Left(int c) => c > _tileCol;
 
+    // get_intra_edge_filter_type for the block at (r, c): whether the plane's above or left neighbour (for chroma,
+    // set_mi_row_col's chroma_above_mbmi and chroma_left_mbmi, the chroma references of the 8x8 groups above and to
+    // the left) predicts with a smooth mode.
+    internal int EdgeFilterType(int r, int c, BlockSize size, int plane)
+    {
+        if (plane == 0)
+        {
+            bool aboveSmooth = Up(r) && ModeInfoWriter.IsSmooth(_grid[(r - 1) * _miCols + c]!.Mode.YMode);
+            bool leftSmooth = Left(c) && ModeInfoWriter.IsSmooth(_grid[r * _miCols + c - 1]!.Mode.YMode);
+            return aboveSmooth || leftSmooth ? 1 : 0;
+        }
+
+        bool upAvailable = _subY == 1 && BlockSizes.MiHeight(size) < 2 ? Up(r - 1) : Up(r);
+        bool leftAvailable = _subX == 1 && BlockSizes.MiWidth(size) < 2 ? Left(c - 1) : Left(c);
+        int baseRow = r - (r & _subY);
+        int baseCol = c - (c & _subX);
+        bool chromaAbove = upAvailable && ModeInfoWriter.IsSmooth(_grid[(baseRow - 1) * _miCols + baseCol + _subX]!.Mode.UvMode);
+        bool chromaLeft = leftAvailable && ModeInfoWriter.IsSmooth(_grid[(baseRow + _subY) * _miCols + baseCol - 1]!.Mode.UvMode);
+        return chromaAbove || chromaLeft ? 1 : 0;
+    }
+
     // av1_tile_init, av1_zero_above_context and av1_reset_loop_filter_delta, with the tile's current_base_qindex.
     internal void StartTile(RangeDecoder reader, FrameContext fc, int miRow, int miCol)
     {

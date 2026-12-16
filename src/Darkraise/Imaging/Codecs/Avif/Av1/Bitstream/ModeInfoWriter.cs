@@ -496,10 +496,10 @@ internal sealed class ModeInfoWriter
 
     private static ReadOnlySpan<byte> ExtTxIndexDtt4Idtx1DDct => [1, 5, 6, 4, 0, 0, 0, 0, 0, 0, 2, 3, 0, 0, 0, 0];
 
-    private static bool IsSmooth(PredictionMode mode) =>
+    internal static bool IsSmooth(PredictionMode mode) =>
         mode is PredictionMode.Smooth or PredictionMode.SmoothV or PredictionMode.SmoothH;
 
-    private static bool IsSmooth(UvPredictionMode mode) =>
+    internal static bool IsSmooth(UvPredictionMode mode) =>
         mode is UvPredictionMode.Smooth or UvPredictionMode.SmoothV or UvPredictionMode.SmoothH;
 
     // write_angle_delta.
