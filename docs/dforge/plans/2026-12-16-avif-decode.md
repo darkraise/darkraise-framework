@@ -380,7 +380,7 @@ Delivers: asked 1, 10 · Changes: `Av1/Filters/Deblock.cs`, `Cdef.cs`, `Av1/Intr
 - Check: `<f> "FullyQualifiedName~Codecs.Avif.Av1StreamConformance|FullyQualifiedName~Codecs.Avif.Deblock|FullyQualifiedName~Codecs.Avif.Cdef|FullyQualifiedName~Codecs.Avif.IntraPredictor|FullyQualifiedName~Codecs.Avif.AvifSimd|FullyQualifiedName~AvifEncodeConformance"`
   — the stream rows of these tools pass and the encoder's tests and corpus stay green.
 
-### Phase 8: Screen content, layouts, frame structure (building from f037f80; 8a done, 8b next)
+### Phase 8: Screen content, layouts, frame structure (done)
 Delivers: asked 1, 5 · Changes: `Av1/Decoding/` (`Palette`, `IntraBlockCopy`, slots), tests
 - Palette, intra block copy, 4:2:2, 4:4:4, 4:0:0, 12 bits, tiles and tile groups, hidden intra-only frames,
   `show_existing_frame`, the eight-frame cap, D3's refusals.
@@ -693,3 +693,17 @@ may each take two sessions, split at the handoff.
   runs all 22 exception rows by type. Check after 8a: the stream rows 412 passed (390 decode rows, every one but the
   4 intra block copy and 3 film grain rows, and the 22 refusals; palette, hidden, intra-only and show-existing rows
   passed at the first run); round trips, mode info round trips and `PortedFileHeader` 201 passed.
+- 2026-12-17 · phase 8 · 8b: an intra block copy block is an inter block to the tile decoder. `ModeInfoReader` reads
+  `use_intrabc` after delta q; the vector's reference comes from `setup_ref_mv_list` for `INTRA_FRAME` (only intra
+  block copy neighbours count; no temporal vectors in an intra frame) or `av1_find_ref_dv`, the difference from the
+  `ndvc` CDFs, and `av1_is_dv_valid` failing is `MalformedFileException`. Its transform sizes follow
+  `read_tx_size_vartx` (per-unit `InterTxSizes`), a skipped block's transform contexts take its own size, and an intra
+  neighbour's transform size context counts it by block size. Transform types use the inter sets (`inter_ext_tx_cdf`);
+  chroma takes luma's from a frame-wide `tx_type_map` (stale entries are this frame's, where libaom's may be an earlier
+  frame's; no stream reads one). The block is predicted whole before its residuals (`IntraBlockCopy`, the 2-tap
+  intrabc filters at chroma half samples, a source read past the buffer clamped) and stores its whole luma for CfL when
+  it is not a chroma reference. The inverse transform now applies the FLIPADST flips it already held: the intra block
+  copy rows use every inter type, which explains phase 1's FLIPADST_FLIPADST use count. `Pending` holds only
+  `film-grain`. Check: the stream rows 416 passed (the 4 intra block copy rows at the first run), with the round trips,
+  mode info round trips, `PortedFileHeader` and the transform tests, 4,107 passed; `src/Darkraise` builds with 0
+  warnings.

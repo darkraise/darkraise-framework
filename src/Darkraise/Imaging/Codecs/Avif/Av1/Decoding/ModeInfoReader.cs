@@ -38,13 +38,26 @@ internal sealed class BlockInfo
     internal int YPaletteSize;
     internal int UvPaletteSize;
     internal ushort[]? PaletteColors;
+
+    // use_intrabc and mv[0], the displacement vector: whole luma samples in 1/8 units, so multiples of 8.
+    internal bool UseIntrabc;
+    internal int DvRow;
+    internal int DvCol;
+
+    // inter_tx_size of an intra block copy block whose transforms were read by read_tx_size_vartx: each 4x4 unit's
+    // luma transform, rows of the block's width in 4x4 units; null where every luma transform is Mode.TxSize.
+    internal TxSize[]? InterTxSizes;
+
+    // The luma transform covering the 4x4 unit at (row, col) of the block.
+    internal TxSize LumaTxSize(int row, int col) =>
+        InterTxSizes is null ? Mode.TxSize : InterTxSizes[row * BlockSizes.MiWidth(Mode.Size) + col];
 }
 
 // read_partition, read_intra_frame_mode_info and read_tx_size of one frame's tiles, with the contexts they read: the
 // mode info grid, the segment map, the partition and transform size contexts, the CDEF indices, the tile's delta q
-// and delta loop filter, and each palette block's colors and color index maps (av1_decode_palette_tokens). Intra block
-// copy is UnsupportedFormatException.
-internal sealed class ModeInfoReader
+// and delta loop filter, each palette block's colors and color index maps (av1_decode_palette_tokens), and each intra
+// block copy block's displacement vector and inter transform sizes (ModeInfoReader.Intrabc.cs).
+internal sealed partial class ModeInfoReader
 {
     // MAX_MIB_SIZE: a 128x128 superblock's side in 4x4 units.
     private const int MaxMib = 32;
@@ -108,6 +121,8 @@ internal sealed class ModeInfoReader
     private FrameContext? _fc;
     private int _tileRow;
     private int _tileCol;
+    private int _tileRowEnd;
+    private int _tileColEnd;
     private int _currentQIndex;
     private int _deltaLfFromBase;
 
@@ -179,13 +194,16 @@ internal sealed class ModeInfoReader
         return chromaAbove || chromaLeft ? 1 : 0;
     }
 
-    // av1_tile_init, av1_zero_above_context and av1_reset_loop_filter_delta, with the tile's current_base_qindex.
-    internal void StartTile(RangeDecoder reader, FrameContext fc, int miRow, int miCol)
+    // av1_tile_init, av1_zero_above_context and av1_reset_loop_filter_delta, with the tile's current_base_qindex: the
+    // tile's first 4x4 row and column and the row and column past its last.
+    internal void StartTile(RangeDecoder reader, FrameContext fc, int miRow, int miCol, int miRowEnd, int miColEnd)
     {
         _reader = reader;
         _fc = fc;
         _tileRow = miRow;
         _tileCol = miCol;
+        _tileRowEnd = miRowEnd;
+        _tileColEnd = miColEnd;
         Array.Clear(_abovePartition);
         _aboveTxfm.AsSpan().Fill(LargestTxSide);
         _currentQIndex = _header.BaseQIdx;
@@ -307,7 +325,7 @@ internal sealed class ModeInfoReader
     }
 
     // set_offsets, read_intra_frame_mode_info and parse_decode_block's read_tx_size and set_txfm_ctxs for the block at
-    // (r, c).
+    // (r, c); an intra block copy block returns after read_intrabc_info with its inter transform sizes.
     internal BlockInfo ReadBlock(int r, int c, BlockSize size, PartitionType partition)
     {
         RangeDecoder reader = _reader!;
@@ -341,6 +359,16 @@ internal sealed class ModeInfoReader
         block.QIndex = _currentQIndex;
 
         bool lossless = _header.Lossless[block.SegmentId];
+        if (_header.AllowIntrabc && reader.ReadSymbol(fc.IntrabcCdf(), 2) != 0)
+        {
+            block.UseIntrabc = true;
+            block.Mode.YMode = PredictionMode.Dc;
+            block.Mode.UvMode = UvPredictionMode.Dc;
+            ReadDisplacement(block);
+            ReadInterTxSize(block, lossless);
+            return block;
+        }
+
         PredictionMode aboveMode = above?.Mode.YMode ?? PredictionMode.Dc;
         PredictionMode leftMode = leftBlock?.Mode.YMode ?? PredictionMode.Dc;
         block.Mode.YMode = (PredictionMode)
@@ -383,7 +411,7 @@ internal sealed class ModeInfoReader
         if (block.UvPaletteSize > 0)
             ReadColorMap(block, 1, r, c);
 
-        block.Mode.TxSize = ReadTxSize(r, c, size, lossless);
+        block.Mode.TxSize = ReadTxSize(r, c, size, lossless, above, leftBlock);
         _aboveTxfm.AsSpan(c, bw).Fill((byte)TxSizes.Width(block.Mode.TxSize));
         _leftTxfm.AsSpan(r & (MaxMib - 1), bh).Fill((byte)TxSizes.Height(block.Mode.TxSize));
         return block;
@@ -899,9 +927,9 @@ internal sealed class ModeInfoReader
         return context;
     }
 
-    // read_tx_size for an intra block: TX_4X4 in a lossless segment, the coded depth under TX_MODE_SELECT, else
-    // tx_size_from_tx_mode.
-    private TxSize ReadTxSize(int r, int c, BlockSize size, bool lossless)
+    // read_tx_size for an intra block: TX_4X4 in a lossless segment, the coded depth under TX_MODE_SELECT (in
+    // get_tx_size_context, an intra block copy neighbour counts by its block size), else tx_size_from_tx_mode.
+    private TxSize ReadTxSize(int r, int c, BlockSize size, bool lossless, BlockInfo? above, BlockInfo? left)
     {
         if (lossless)
             return TxSize.Tx4x4;
@@ -912,8 +940,13 @@ internal sealed class ModeInfoReader
         if (_header.TxMode != TxMode.Select)
             return ModeInfoWriter.MaxTxSize(size);
         TxSize largest = ModeInfoWriter.MaxTxSize(size);
-        int aboveTx = _aboveTxfm[c] >= TxSizes.Width(largest) ? 1 : 0;
-        int leftTx = _leftTxfm[r & (MaxMib - 1)] >= TxSizes.Height(largest) ? 1 : 0;
+        int aboveTx =
+            (above?.UseIntrabc == true ? BlockSizes.Width(above.Mode.Size) : _aboveTxfm[c]) >= TxSizes.Width(largest) ? 1 : 0;
+        int leftTx =
+            (left?.UseIntrabc == true ? BlockSizes.Height(left.Mode.Size) : _leftTxfm[r & (MaxMib - 1)])
+            >= TxSizes.Height(largest)
+                ? 1
+                : 0;
         int context = (Up(r) ? aboveTx : 0) + (Left(c) ? leftTx : 0);
         int depth = _reader!.ReadSymbol(
             _fc!.TxSizeCdf(ModeInfoWriter.TxSizeCategory(size), context),

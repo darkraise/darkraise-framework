@@ -17,7 +17,7 @@ public sealed class Av1StreamConformanceTests
     private const string Corpus = "av1-streams";
 
     // Tools (uses keys) and case classes the decoder does not decode yet, with the phase of the plan that adds them.
-    private static readonly Dictionary<string, int> Pending = new(StringComparer.Ordinal) { ["intrabc"] = 8, ["film-grain"] = 9 };
+    private static readonly Dictionary<string, int> Pending = new(StringComparer.Ordinal) { ["film-grain"] = 9 };
 
     public static TheoryData<string> Cases()
     {

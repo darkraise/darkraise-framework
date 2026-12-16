@@ -33,12 +33,16 @@ internal interface ITileBlockVisitor
         ReadOnlySpan<int> coefficients,
         int eob
     );
+
+    // The block's transform blocks are done (decode_token_recon_block's end).
+    void BlockDone(BlockInfo block);
 }
 
 // decode_tile and decode_partition of an intra frame with parse_decode_flag 0x3: each tile's superblocks in raster
 // order, their partitions, each block's mode info (ModeInfoReader) and each transform block's coefficients
 // (CoefficientReader) in decode_token_recon_block's order, handed to the visitor, and each superblock's loop
-// restoration units (loop_restoration_read_sb_coeffs). Intra block copy is UnsupportedFormatException.
+// restoration units (loop_restoration_read_sb_coeffs). An intra block copy block is an inter block here: its
+// transform blocks follow decode_reconstruct_tx, and its chroma transform types its luma's (xd->tx_type_map).
 internal sealed class TileDecoder
 {
     // MAX_MIB_SIZE.
@@ -71,6 +75,11 @@ internal sealed class TileDecoder
     private readonly byte[][] _aboveEntropy;
     private readonly byte[][] _leftEntropy;
     private readonly int[] _coefficients = new int[32 * 32];
+
+    // mi_params->tx_type_map: the luma transform type av1_read_coeffs_txb records at each transform block's top-left
+    // 4x4 unit (and, for an inter transform with a side of 64, at each 16x16 unit of it), rows of _typeMapStride.
+    private readonly byte[] _txTypeMap;
+    private readonly int _typeMapStride;
     private readonly RestorationPlane?[] _restoration;
 
     // xd->wiener_info and xd->sgrproj_info: each plane's last Wiener taps (hfilter, then vfilter) and self-guided
@@ -87,8 +96,6 @@ internal sealed class TileDecoder
         ArgumentNullException.ThrowIfNull(visitor);
         if (header.IsInter || !header.FrameIsIntra)
             throw new UnsupportedFormatException("Only AV1 key and intra-only frames are decoded.");
-        if (header.AllowIntrabc)
-            throw new UnsupportedFormatException("AV1 intra block copy is not decoded.");
         _sequence = sequence;
         _header = header;
         _visitor = visitor;
@@ -97,6 +104,9 @@ internal sealed class TileDecoder
         _subX = sequence.SubsamplingX;
         _subY = sequence.SubsamplingY;
         int alignedCols = (header.MiCols + MaxMib - 1) & ~(MaxMib - 1);
+        int alignedRows = (header.MiRows + MaxMib - 1) & ~(MaxMib - 1);
+        _typeMapStride = alignedCols;
+        _txTypeMap = AllocationHook.Allocate<byte>((long)alignedRows * alignedCols);
         _aboveEntropy = new byte[_planes][];
         _leftEntropy = new byte[_planes][];
         for (int p = 0; p < _planes; p++)
@@ -150,7 +160,7 @@ internal sealed class TileDecoder
 
         _fc = DefaultCdfs.Create(_header.BaseQIdx);
         _reader = new RangeDecoder(data, offset, length) { AllowUpdateCdf = !_header.DisableCdfUpdate };
-        _modeInfo.StartTile(_reader, _fc, rowStart, colStart);
+        _modeInfo.StartTile(_reader, _fc, rowStart, colStart, rowEnd, colEnd);
         foreach (byte[] above in _aboveEntropy)
             Array.Clear(above);
         ResetRestorationReferences();
@@ -295,6 +305,14 @@ internal sealed class TileDecoder
         int maxHigh = Math.Min(BlockSizes.MiHeight(size), _header.MiRows - r);
         int unitWide = Math.Min(maxWide, MaxUnitMi);
         int unitHigh = Math.Min(maxHigh, MaxUnitMi);
+        if (block.UseIntrabc)
+        {
+            if (!block.Mode.Skip)
+                DecodeInterTransforms(block, maxWide, maxHigh, unitWide, unitHigh, planes);
+            _visitor.BlockDone(block);
+            return;
+        }
+
         for (int row = 0; row < maxHigh; row += unitHigh)
         {
             for (int col = 0; col < maxWide; col += unitWide)
@@ -319,6 +337,85 @@ internal sealed class TileDecoder
                 }
             }
         }
+
+        _visitor.BlockDone(block);
+    }
+
+    // decode_token_recon_block's inter branch: each 64x64 unit, each coded plane's largest transforms
+    // (get_vartx_max_txsize) in raster order, each split down to the block's inter_tx_size (decode_reconstruct_tx).
+    private void DecodeInterTransforms(BlockInfo block, int maxWide, int maxHigh, int unitWide, int unitHigh, int planes)
+    {
+        BlockSize size = block.Mode.Size;
+        bool lossless = _header.Lossless[block.SegmentId];
+        for (int row = 0; row < maxHigh; row += unitHigh)
+        {
+            for (int col = 0; col < maxWide; col += unitWide)
+            {
+                for (int p = 0; p < planes; p++)
+                {
+                    int sx = p == 0 ? 0 : _subX;
+                    int sy = p == 0 ? 0 : _subY;
+                    TxSize largest =
+                        lossless ? TxSize.Tx4x4
+                        : p == 0 ? ModeInfoWriter.MaxTxSize(size)
+                        : ModeInfoWriter.ChromaTxSize(size, sx, sy);
+                    int stepRows = TxSizes.Height(largest) >> 2;
+                    int stepCols = TxSizes.Width(largest) >> 2;
+                    int rowsEnd = RoundShift(Math.Min(unitHigh + row, maxHigh), sy);
+                    int colsEnd = RoundShift(Math.Min(unitWide + col, maxWide), sx);
+                    for (int blockRow = row >> sy; blockRow < rowsEnd; blockRow += stepRows)
+                    {
+                        for (int blockCol = col >> sx; blockCol < colsEnd; blockCol += stepCols)
+                            ReconstructInterTx(block, p, blockRow, blockCol, largest);
+                    }
+                }
+            }
+        }
+    }
+
+    // decode_reconstruct_tx: a transform block past the frame is skipped; a luma transform larger than the block's
+    // inter_tx_size there splits (sub_tx_size_map) in raster order; chroma never splits.
+    private void ReconstructInterTx(BlockInfo block, int plane, int blockRow, int blockCol, TxSize txSize)
+    {
+        BlockSize planeSize = PlaneSize(block.Mode.Size, plane);
+        int maxHigh = MaxPlaneBlocks(block, planeSize, plane, vertical: true);
+        int maxWide = MaxPlaneBlocks(block, planeSize, plane, vertical: false);
+        if (blockRow >= maxHigh || blockCol >= maxWide)
+            return;
+        if (plane > 0 || txSize == block.LumaTxSize(blockRow, blockCol))
+        {
+            TransformBlock(block, plane, blockRow, blockCol, txSize);
+            return;
+        }
+
+        TxSize sub = TxSizes.Sub(txSize);
+        int subHigh = TxSizes.Height(sub) >> 2;
+        int subWide = TxSizes.Width(sub) >> 2;
+        int rowEnd = Math.Min(TxSizes.Height(txSize) >> 2, maxHigh - blockRow);
+        int colEnd = Math.Min(TxSizes.Width(txSize) >> 2, maxWide - blockCol);
+        for (int row = 0; row < rowEnd; row += subHigh)
+        {
+            for (int col = 0; col < colEnd; col += subWide)
+                ReconstructInterTx(block, plane, blockRow + row, blockCol + col, sub);
+        }
+    }
+
+    // max_block_high and max_block_wide: the plane block's height or width in 4x4 units, less what lies past the
+    // frame's last row or column.
+    private int MaxPlaneBlocks(BlockInfo block, BlockSize planeSize, int plane, bool vertical)
+    {
+        BlockSize size = block.Mode.Size;
+        int extent = vertical ? BlockSizes.Height(planeSize) : BlockSizes.Width(planeSize);
+        int edge = vertical
+            ? (_header.MiRows - BlockSizes.MiHeight(size) - block.MiRow) * 32
+            : (_header.MiCols - BlockSizes.MiWidth(size) - block.MiCol) * 32;
+        int sub =
+            plane == 0 ? 0
+            : vertical ? _subY
+            : _subX;
+        if (edge < 0)
+            extent += edge >> (3 + sub);
+        return extent >> 2;
     }
 
     // av1_read_coeffs_txb (where the block is not skipped) and av1_set_entropy_contexts for the transform block at
@@ -333,10 +430,11 @@ internal sealed class TileDecoder
         int x = ((c >> sx) + blockCol) * 4;
         int y = ((r >> sy) + blockRow) * 4;
         bool lossless = _header.Lossless[block.SegmentId];
+        bool inter = block.UseIntrabc;
         TxType chromaType =
-            plane == 0
-                ? TxType.DctDct
-                : CoefficientReader.ChromaTxType(block.Mode.UvMode, txSize, lossless, _header.ReducedTxSet);
+            plane == 0 ? TxType.DctDct
+            : inter ? InterChromaTxType(r + (blockRow << sy), c + (blockCol << sx), txSize, lossless)
+            : CoefficientReader.ChromaTxType(block.Mode.UvMode, txSize, lossless, _header.ReducedTxSet);
         Span<int> coefficients = _coefficients.AsSpan(0, TxSizes.CodedArea(txSize));
         if (block.Mode.Skip)
         {
@@ -361,6 +459,7 @@ internal sealed class TileDecoder
             IntraDirection = block.Mode.Filter is FilterIntraMode filter ? FilterIntra.Direction(filter) : block.Mode.YMode,
             SegmentQIndex = FrameHeaderReader.SegmentQIndex(_header, block.SegmentId),
             ReducedTxSet = _header.ReducedTxSet,
+            IsInter = inter,
         };
         int eob = CoefficientReader.Read(
             _reader!,
@@ -372,6 +471,8 @@ internal sealed class TileDecoder
             out TxType txType,
             out byte context
         );
+        if (plane == 0)
+            RecordTxType(r + blockRow, c + blockCol, txSize, txType, inter);
         if (lossless || Math.Max(TxSizes.Width(txSize), TxSizes.Height(txSize)) > 32)
             txType = TxType.DctDct;
 
@@ -392,6 +493,33 @@ internal sealed class TileDecoder
         left[leftCount..txHigh].Clear();
 
         _visitor.TransformBlock(block, plane, x, y, txSize, txType, coefficients, eob);
+    }
+
+    // av1_read_tx_type's (or an all-zero block's DCT_DCT) entry in tx_type_map at the luma transform block's top-left
+    // unit (r, c) of the frame; av1_read_coeffs_txb_facade writes an inter transform with a side of 64, whose type is
+    // DCT_DCT, at each of its 16x16 units.
+    private void RecordTxType(int r, int c, TxSize txSize, TxType txType, bool inter)
+    {
+        _txTypeMap[r * _typeMapStride + c] = (byte)txType;
+        int txw = TxSizes.Width(txSize) >> 2;
+        int txh = TxSizes.Height(txSize) >> 2;
+        if (!inter || (txw != 16 && txh != 16))
+            return;
+        for (int y = 0; y < txh; y += 4)
+        {
+            for (int x = 0; x < txw; x += 4)
+                _txTypeMap[(r + y) * _typeMapStride + c + x] = (byte)TxType.DctDct;
+        }
+    }
+
+    // av1_get_tx_type of an inter chroma transform: the luma type recorded at the 4x4 unit (r, c) of the frame where
+    // its set allows it, DCT_DCT in a lossless segment or for a side above 32.
+    private TxType InterChromaTxType(int r, int c, TxSize txSize, bool lossless)
+    {
+        if (lossless || Math.Max(TxSizes.Width(txSize), TxSizes.Height(txSize)) > 32)
+            return TxType.DctDct;
+        var type = (TxType)_txTypeMap[r * _typeMapStride + c];
+        return TxSizes.Allows(CoefficientReader.InterSetType(txSize, _header.ReducedTxSet), type) ? type : TxType.DctDct;
     }
 
     // av1_reset_loop_restoration: set_default_wiener and set_default_sgrproj for every plane.

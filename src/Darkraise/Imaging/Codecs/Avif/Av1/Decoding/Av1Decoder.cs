@@ -201,7 +201,9 @@ internal sealed class Av1Decoder
 
     // The ITileBlockVisitor that reconstructs a frame (decode_token_recon_block's predict_and_reconstruct_intra_block):
     // each transform block predicted (av1_predict_intra_block_facade, chroma from luma included), its levels
-    // dequantised and inverse transformed onto the prediction, and the luma CfL needs stored. The planes are
+    // dequantised and inverse transformed onto the prediction, and the luma CfL needs stored. An intra block copy
+    // block is predicted whole from the frame's decoded samples before its transform blocks (predict_inter_block),
+    // and stores its luma for CfL after them (cfl_store_inter_block). The planes are
     // superblock-aligned, since a transform block may reach past the coded size; Finish crops them to it for the loop
     // filters, then upscaled (superres) or cropped to the frame's size for loop restoration.
     private sealed class FrameReconstruction : ITileBlockVisitor
@@ -251,9 +253,12 @@ internal sealed class Av1Decoder
             _tileColEnd = Math.Min(tiles.MiColStarts[tile % tiles.Cols + 1], _header.MiCols);
         }
 
-        // The block's size, transform size, losslessness and six loop filter levels, for deblocking.
+        // An intra block copy block's prediction; the block's size, transform size, losslessness and six loop filter
+        // levels, for deblocking.
         public void Block(BlockInfo block)
         {
+            if (block.UseIntrabc)
+                PredictIntrabc(block);
             if (_deblock is null)
                 return;
             Span<byte> levels = stackalloc byte[6];
@@ -294,7 +299,11 @@ internal sealed class Av1Decoder
             int angleDelta = plane == 0 ? mode.YAngleDelta : mode.UvAngleDelta;
             FilterIntraMode? filter = plane == 0 ? mode.Filter : null;
 
-            if ((plane == 0 ? block.YPaletteSize : block.UvPaletteSize) > 0)
+            if (block.UseIntrabc)
+            {
+                // inverse_transform_inter_block: the block was predicted whole in Block.
+            }
+            else if ((plane == 0 ? block.YPaletteSize : block.UvPaletteSize) > 0)
             {
                 PredictPalette(block, plane, txSize, samples, offset, stride, rowOff, colOff);
             }
@@ -328,8 +337,73 @@ internal sealed class Av1Decoder
                     InverseTransform.AddTo(dequantized, samples.AsSpan(offset), stride, txSize, txType, _bitDepth, eob);
             }
 
-            if (plane == 0 && _cfl is not null && (!block.ChromaReference || mode.UvMode == UvPredictionMode.Cfl))
+            if (
+                plane == 0
+                && _cfl is not null
+                && !block.UseIntrabc
+                && (!block.ChromaReference || mode.UvMode == UvPredictionMode.Cfl)
+            )
                 StoreCfl(block, samples, offset, stride, rowOff, colOff, txSize);
+        }
+
+        // cfl_store_inter_block: an intra block copy block that is not a chroma reference stores its whole luma
+        // (cfl_store_block), at the frame's edge as far as its transform size rounds up to.
+        public void BlockDone(BlockInfo block)
+        {
+            if (!block.UseIntrabc || _cfl is null || block.ChromaReference)
+                return;
+            BlockSize size = block.Mode.Size;
+            TxSize txSize = block.Mode.TxSize;
+            int wide = Math.Min(BlockSizes.MiWidth(size), _header.MiCols - block.MiCol) * 4;
+            int high = Math.Min(BlockSizes.MiHeight(size), _header.MiRows - block.MiRow) * 4;
+            int txWide = TxSizes.Width(txSize);
+            int txHigh = TxSizes.Height(txSize);
+            wide = (wide + txWide - 1) / txWide * txWide;
+            high = (high + txHigh - 1) / txHigh * txHigh;
+            Av1Plane luma = _planes[0];
+            int offset = block.MiRow * 4 * luma.Width + block.MiCol * 4;
+            StoreCfl(block, luma.Samples, offset, luma.Width, 0, 0, TxSizes.FromSides(wide, high));
+        }
+
+        // predict_inter_block of an intra block copy block: each coded plane's block (at least 4x4; a sub-8x8 chroma
+        // block covers its 8x8 group, from the group's top-left) copied from the frame by the block's vector.
+        private void PredictIntrabc(BlockInfo block)
+        {
+            int r = block.MiRow;
+            int c = block.MiCol;
+            BlockSize size = block.Mode.Size;
+            int bw = BlockSizes.MiWidth(size);
+            int bh = BlockSizes.MiHeight(size);
+            var edges = new BlockEdges(
+                -(c * 4 * 8),
+                (_header.MiCols - bw - c) * 4 * 8,
+                -(r * 4 * 8),
+                (_header.MiRows - bh - r) * 4 * 8
+            );
+            int planes = block.ChromaReference ? _planes.Length : 1;
+            for (int p = 0; p < planes; p++)
+            {
+                int sx = p == 0 ? 0 : _subX;
+                int sy = p == 0 ? 0 : _subY;
+                int rowStart = bh == 1 && sy != 0 ? -1 : 0;
+                int colStart = bw == 1 && sx != 0 ? -1 : 0;
+                Av1Plane plane = _planes[p];
+                IntraBlockCopy.Predict(
+                    plane.Samples,
+                    plane.Width,
+                    plane.Height,
+                    (c * 4 + 4 * colStart) >> sx,
+                    (r * 4 + 4 * rowStart) >> sy,
+                    Math.Max((bw * 4) >> sx, 4),
+                    Math.Max((bh * 4) >> sy, 4),
+                    block.DvRow,
+                    block.DvCol,
+                    edges,
+                    sx,
+                    sy,
+                    _bitDepth
+                );
+            }
         }
 
         // av1_predict_intra_block's palette branch: each sample of the transform block is its color index's color.

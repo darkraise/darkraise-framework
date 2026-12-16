@@ -62,7 +62,7 @@ Delivers: as `2026-12-16-avif-decode.md` phase 7 · Changes: as that phase
 - Build `docs/dforge/plans/2026-12-16-avif-decode.md` phase 7 as written there (D2).
 - Check: that phase's Check.
 
-### Phase 8: AVIF phase 8 — Screen content, layouts, frame structure (building from f037f80; 8a done, 8b next)
+### Phase 8: AVIF phase 8 — Screen content, layouts, frame structure (done)
 Delivers: as `2026-12-16-avif-decode.md` phase 8 · Changes: as that phase
 - Build `docs/dforge/plans/2026-12-16-avif-decode.md` phase 8 as written there (D2).
 - Check: that phase's Check.

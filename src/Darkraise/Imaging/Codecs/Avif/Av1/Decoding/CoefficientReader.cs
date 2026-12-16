@@ -13,7 +13,8 @@ using Darkraise.Imaging.Codecs.Avif.Av1.Transform;
 namespace Darkraise.Imaging.Codecs.Avif.Av1.Decoding;
 
 // What read_coeffs_txb reads beside the symbols: the TXB_CTX, and for a luma transform the block's intra direction,
-// its segment's qindex (xd->qindex, which delta q leaves alone) and reduced_tx_set_used, which av1_read_tx_type reads.
+// its segment's qindex (xd->qindex, which delta q leaves alone), reduced_tx_set_used and whether the block is an inter
+// (intra block copy) block, which av1_read_tx_type reads.
 internal struct CoefficientContexts
 {
     internal int Plane;
@@ -27,6 +28,8 @@ internal struct CoefficientContexts
     internal int SegmentQIndex;
 
     internal bool ReducedTxSet;
+
+    internal bool IsInter;
 }
 
 internal static class CoefficientReader
@@ -48,6 +51,13 @@ internal static class CoefficientReader
     private static ReadOnlySpan<byte> InverseDtt4Idtx => [9, 0, 3, 1, 2];
 
     private static ReadOnlySpan<byte> InverseDtt4Idtx1DDct => [9, 0, 10, 11, 3, 1, 2];
+
+    // av1_ext_tx_inv[EXT_TX_SET_DCT_IDTX], [EXT_TX_SET_DTT9_IDTX_1DDCT] and [EXT_TX_SET_ALL16].
+    private static ReadOnlySpan<byte> InverseDctIdtx => [9, 0];
+
+    private static ReadOnlySpan<byte> InverseDtt9Idtx1DDct => [9, 10, 11, 0, 1, 2, 4, 5, 3, 6, 7, 8];
+
+    private static ReadOnlySpan<byte> InverseAll16 => [9, 10, 11, 12, 13, 14, 15, 0, 1, 2, 4, 5, 3, 6, 7, 8];
 
     // av1_read_coeffs_txb's read_coeffs_txb: the transform block's quantized coefficients into coefficients (the coded
     // area, column by column as TxSizes.Scan addresses it), the luma transform type av1_read_tx_type reads, and the
@@ -179,6 +189,17 @@ internal static class CoefficientReader
         return Math.Min(TxSizes.Width(txSize), TxSizes.Height(txSize)) == 16 ? ExtTxSet.Dtt4Idtx : ExtTxSet.Dtt4Idtx1DDct;
     }
 
+    // av1_get_ext_tx_set_type of an inter transform.
+    internal static ExtTxSet InterSetType(TxSize txSize, bool reducedTxSet)
+    {
+        int squareUp = Math.Max(TxSizes.Width(txSize), TxSizes.Height(txSize));
+        if (squareUp > 32)
+            return ExtTxSet.DctOnly;
+        if (squareUp == 32 || reducedTxSet)
+            return ExtTxSet.DctIdtx;
+        return Math.Min(TxSizes.Width(txSize), TxSizes.Height(txSize)) == 16 ? ExtTxSet.Dtt9Idtx1DDct : ExtTxSet.All16;
+    }
+
     // av1_get_tx_type of an intra chroma transform: intra_mode_to_tx_type of the uv mode where its set allows it,
     // DCT_DCT in a lossless segment.
     internal static TxType ChromaTxType(UvPredictionMode uvMode, TxSize txSize, bool lossless, bool reducedTxSet)
@@ -195,17 +216,31 @@ internal static class CoefficientReader
         return TxSizes.Allows(IntraSetType(txSize, reducedTxSet), type) ? type : TxType.DctDct;
     }
 
-    // av1_read_tx_type of an intra luma transform with coefficients: none in a lossless segment (qindex 0) or where
-    // the set holds one type.
+    // av1_read_tx_type of a luma transform with coefficients: none in a lossless segment (qindex 0) or where the set
+    // holds one type; an inter block's in inter_ext_tx_cdf of its set's index (ext_tx_set_index), an intra block's in
+    // intra_ext_tx_cdf of its prediction direction.
     private static TxType ReadTxType(RangeDecoder reader, FrameContext fc, TxSize txSize, in CoefficientContexts contexts)
     {
         if (contexts.SegmentQIndex == 0)
             return TxType.DctDct;
-        ExtTxSet set = IntraSetType(txSize, contexts.ReducedTxSet);
+        ExtTxSet set = contexts.IsInter
+            ? InterSetType(txSize, contexts.ReducedTxSet)
+            : IntraSetType(txSize, contexts.ReducedTxSet);
         int count = SetSizes[(int)set];
         if (count <= 1)
             return TxType.DctDct;
         int squareIndex = System.Numerics.BitOperations.Log2((uint)Math.Min(TxSizes.Width(txSize), TxSizes.Height(txSize))) - 2;
+        if (contexts.IsInter)
+        {
+            return set switch
+            {
+                ExtTxSet.All16 => (TxType)InverseAll16[reader.ReadSymbol(fc.InterExtTxCdf(1, squareIndex), count)],
+                ExtTxSet.Dtt9Idtx1DDct => (TxType)
+                    InverseDtt9Idtx1DDct[reader.ReadSymbol(fc.InterExtTxCdf(2, squareIndex), count)],
+                _ => (TxType)InverseDctIdtx[reader.ReadSymbol(fc.InterExtTxCdf(3, squareIndex), count)],
+            };
+        }
+
         if (set == ExtTxSet.Dtt4Idtx)
             return (TxType)
                 InverseDtt4Idtx[reader.ReadSymbol(fc.IntraExtTxCdf(2, squareIndex, (int)contexts.IntraDirection), count)];

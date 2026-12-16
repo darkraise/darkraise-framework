@@ -172,6 +172,18 @@ internal static class TxSizes
             _ => TxClass.TwoD,
         };
 
+    // get_tx_size for the sides of a transform (squares, 2:1 and 4:1).
+    internal static TxSize FromSides(int width, int height)
+    {
+        for (int i = 0; i < Count; i++)
+        {
+            if (Wide[i] == width && High[i] == height)
+                return (TxSize)i;
+        }
+
+        throw new ArgumentException($"AV1 has no {width}x{height} transform.", nameof(width));
+    }
+
     // sub_tx_size_map: the transform one depth below.
     internal static TxSize Sub(TxSize txSize) =>
         txSize switch

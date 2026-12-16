@@ -447,5 +447,7 @@ public sealed class ModeInfoRoundTripTests
             ReadOnlySpan<int> coefficients,
             int eob
         ) => Transforms.Add(new TransformRead(block, plane, x, y, txSize, txType, coefficients.ToArray(), eob));
+
+        public void BlockDone(BlockInfo block) { }
     }
 }
