@@ -8,8 +8,8 @@ using Xunit;
 
 namespace Darkraise.Imaging.Tests.Codecs.Avif;
 
-// A24 (widths): every AV1 kernel, the decoder's loop restoration filters included, and a whole encode give the scalar
-// path's result at 128 and 256 bits.
+// A24 (widths): every AV1 kernel, the decoder's loop restoration filters and film grain blending included, and a whole
+// encode give the scalar path's result at 128 and 256 bits.
 public sealed class AvifSimdTests
 {
     public static TheoryData<string> Kernels => new(KernelNames());
@@ -31,7 +31,7 @@ public sealed class AvifSimdTests
     {
         string[] names = KernelNames();
 
-        Assert.Equal(21, names.Length);
+        Assert.Equal(23, names.Length);
         Assert.Contains("simd TransformSimd.RoundShiftArray", names);
         Assert.Contains("simd IntraSimd.Paeth", names);
         Assert.Contains("simd IntraSimd.Interpolate", names);
@@ -44,6 +44,8 @@ public sealed class AvifSimdTests
         Assert.Contains("simd LoopFilterSimd.Filter", names);
         Assert.Contains("simd RestorationSimd.Wiener", names);
         Assert.Contains("simd RestorationSimd.SelfGuided", names);
+        Assert.Contains("simd FilmGrainSimd.BlendLuma", names);
+        Assert.Contains("simd FilmGrainSimd.BlendChroma", names);
     }
 
     // abs(INT_MIN) wraps to INT_MIN in libaom and in the vector paths; the scalar sum must not throw.

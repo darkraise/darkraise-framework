@@ -140,6 +140,18 @@
  *                   avifEncoderWrite at each quality 0-100 (speed 6, one thread, tune=psnr, palette and intra block
  *                   copy off, as avif_reference drives it) and the file's mdat decoded by libaom: "in" {"quality"},
  *                   "out" {"base_qindex"} (AOMD_GET_LAST_QUANTIZER)
+ *   film-grain      av1_add_film_grain on seeded pictures of every layout (4:0:0 as libaom decodes it, an I420 image
+ *                   flagged monochrome) at depths 8 (8-bit images) and 10 and 12 (16-bit), odd and even sizes of 1 to 4
+ *                   32-row bands, with seeded parameters within the ranges film_grain_params() codes (scaling points,
+ *                   chroma from luma, AR lag 0-3, shifts, multipliers, overlap, clipping, the identity matrix): "in"
+ *                   {"layout", "depth", "width", "height", "identity", "pattern", "picture" (the picture's seed), "grain"
+ *                   {"seed", "y", "cb", "cr" ([[value, scaling]...]), "csfl", "scaling_shift", "lag", "ar_y", "ar_cb",
+ *                   "ar_cr" (the coded coefficients minus 128), "ar_shift", "grain_scale_shift", "cb_mult",
+ *                   "cb_luma_mult", "cb_offset", "cr_mult", "cr_luma_mult", "cr_offset", "overlap", "clip"}}, "out"
+ *                   {"y", "u", "v"}: FNV-1a 64 of each plane at its own size, 2 little-endian bytes per sample (u and v
+ *                   null for 4:0:0); the picture's samples come from seed(picture) and next(), plane by plane, row by
+ *                   row: pattern 0 next(max + 1), 1 0 or max by next(2), 2 a level next(max + 1) drawn once per plane
+ *                   plus next(17) - 8, clamped
  *
  * Every encoder is all-intra, one thread, end usage Q, tune=psnr, palette and intra block copy off, as
  * avif_reference drives libaom through libavif, with deltaq-mode=0 and enable-cdef=1 (CDEF stays off where a kernel
@@ -179,6 +191,7 @@
 #include "av1/common/cfl.h"
 #include "av1/common/cdef.h"
 #include "av1/encoder/pickcdef.h"
+#include "av1/decoder/grain_synthesis.h"
 
 /* reconintra.c again under renamed exports, for its file-static intra_edge_filter_strength. */
 #define av1_dr_prediction_z1_c vectors_av1_dr_prediction_z1_c
@@ -2878,6 +2891,165 @@ static void quality_map(void)
     }
 }
 
+/* ---- film-grain ---- */
+
+static int grain_points(int (*points)[2], int max)
+{
+    int count = (int)next((uint32_t)max + 1);
+    int values[256] = { 0 };
+    for (int i = 0; i < count; ++i) values[next(256)] = 1;
+    int n = 0;
+    for (int v = 0; v < 256; ++v) {
+        if (values[v]) {
+            points[n][0] = v;
+            points[n][1] = (int)next(256);
+            ++n;
+        }
+    }
+    return n;
+}
+
+static void print_grain_points(const char * name, const int (*points)[2], int count)
+{
+    printf(", \"%s\": [", name);
+    for (int i = 0; i < count; ++i) printf("%s[%d, %d]", i ? ", " : "", points[i][0], points[i][1]);
+    printf("]");
+}
+
+static void print_ar_coefficients(const char * name, const int * values, int count)
+{
+    printf(", \"%s\": [", name);
+    for (int i = 0; i < count; ++i) printf("%s%d", i ? ", " : "", values[i]);
+    printf("]");
+}
+
+static int grain_coefficient(void)
+{
+    return next(4) == 0 ? (int)next(256) - 128 : (int)next(33) - 16;
+}
+
+static void film_grain_kernel(void)
+{
+    /* layout: 0 mono, 1 420, 2 422, 3 444 */
+    static const int widths[] = { 1, 2, 3, 17, 32, 33, 63, 64, 65, 97, 130, 149 };
+    static const int heights[] = { 1, 2, 5, 31, 32, 34, 64, 66, 97, 128 };
+    for (int index = 0; index < 240; ++index) {
+        seed(190000 + (uint64_t)index);
+        const int layout = index % 4, depth = 8 + 2 * ((index / 4) % 3), maximum = (1 << depth) - 1;
+        const int ssx = layout == 1 || layout == 2, ssy = layout == 1, mono = layout == 0;
+        const int width = widths[next(sizeof(widths) / sizeof(widths[0]))];
+        const int height = heights[next(sizeof(heights) / sizeof(heights[0]))];
+        const int identity = layout == 3 && next(2), pattern = (int)next(3), picture = (int)next(1u << 30);
+        aom_film_grain_t g;
+        memset(&g, 0, sizeof(g));
+        g.apply_grain = 1;
+        g.update_parameters = 1;
+        g.bit_depth = (unsigned)depth;
+        g.random_seed = (uint16_t)next(65536);
+        g.num_y_points = next(4) == 0 ? 0 : grain_points(g.scaling_points_y, 14);
+        g.chroma_scaling_from_luma = !mono && next(4) == 0;
+        if (!(mono || g.chroma_scaling_from_luma || (ssx && ssy && g.num_y_points == 0))) {
+            g.num_cb_points = grain_points(g.scaling_points_cb, 10);
+            g.num_cr_points = grain_points(g.scaling_points_cr, 10);
+            if (ssx && ssy && (g.num_cb_points == 0) != (g.num_cr_points == 0)) {
+                g.num_cb_points = g.num_cr_points = 0;
+            }
+        }
+        g.scaling_shift = 8 + (int)next(4);
+        g.ar_coeff_lag = (int)next(4);
+        const int positions_luma = 2 * g.ar_coeff_lag * (g.ar_coeff_lag + 1);
+        const int positions_chroma = positions_luma + (g.num_y_points > 0);
+        for (int i = 0; i < positions_luma; ++i) g.ar_coeffs_y[i] = grain_coefficient();
+        for (int i = 0; i < positions_chroma; ++i) g.ar_coeffs_cb[i] = grain_coefficient();
+        for (int i = 0; i < positions_chroma; ++i) g.ar_coeffs_cr[i] = grain_coefficient();
+        g.ar_coeff_shift = 6 + (int)next(4);
+        g.grain_scale_shift = (int)next(4);
+        g.cb_mult = (int)next(256);
+        g.cb_luma_mult = (int)next(256);
+        g.cb_offset = (int)next(512);
+        g.cr_mult = (int)next(256);
+        g.cr_luma_mult = (int)next(256);
+        g.cr_offset = (int)next(512);
+        g.overlap_flag = (int)next(2);
+        g.clip_to_restricted_range = (int)next(2);
+
+        const int hbd = depth > 8;
+        aom_img_fmt_t fmt = layout == 3 ? AOM_IMG_FMT_I444 : layout == 2 ? AOM_IMG_FMT_I422 : AOM_IMG_FMT_I420;
+        if (hbd) fmt |= AOM_IMG_FMT_HIGHBITDEPTH;
+        aom_image_t * src = aom_img_alloc(NULL, fmt, (unsigned)width, (unsigned)height, 16);
+        aom_image_t * dst = aom_img_alloc(NULL, fmt, (unsigned)(width + (width & 1)), (unsigned)(height + (height & 1)), 16);
+        if (!src || !dst) {
+            fprintf(stderr, "av1_vectors: film-grain could not allocate its images\n");
+            exit(1);
+        }
+        src->bit_depth = (unsigned)depth;
+        src->monochrome = mono;
+        src->mc = identity ? AOM_CICP_MC_IDENTITY : AOM_CICP_MC_BT_709;
+        seed((uint64_t)picture);
+        for (int plane = 0; plane < (mono ? 1 : 3); ++plane) {
+            const int pw = plane ? (width + ssx) >> ssx : width, ph = plane ? (height + ssy) >> ssy : height;
+            const int level = (int)next((uint32_t)maximum + 1);
+            for (int y = 0; y < ph; ++y) {
+                for (int x = 0; x < pw; ++x) {
+                    int v;
+                    switch (pattern) {
+                    case 0: v = (int)next((uint32_t)maximum + 1); break;
+                    case 1: v = next(2) ? maximum : 0; break;
+                    default: v = level + (int)next(17) - 8; break;
+                    }
+                    v = v < 0 ? 0 : v > maximum ? maximum : v;
+                    if (hbd) {
+                        ((uint16_t *)(src->planes[plane] + y * src->stride[plane]))[x] = (uint16_t)v;
+                    } else {
+                        src->planes[plane][y * src->stride[plane] + x] = (uint8_t)v;
+                    }
+                }
+            }
+        }
+        if (av1_add_film_grain(&g, src, dst) != 0) {
+            fprintf(stderr, "av1_vectors: av1_add_film_grain failed on case %d\n", index);
+            exit(1);
+        }
+
+        printf("%s\n{\"in\": {\"layout\": \"%s\", \"depth\": %d, \"width\": %d, \"height\": %d, \"identity\": %d, "
+               "\"pattern\": %d, \"picture\": %d, \"grain\": {\"seed\": %d",
+               index ? "," : "", layout_names[layout], depth, width, height, identity, pattern, picture,
+               g.random_seed);
+        print_grain_points("y", (const int (*)[2])g.scaling_points_y, g.num_y_points);
+        print_grain_points("cb", (const int (*)[2])g.scaling_points_cb, g.num_cb_points);
+        print_grain_points("cr", (const int (*)[2])g.scaling_points_cr, g.num_cr_points);
+        printf(", \"csfl\": %d, \"scaling_shift\": %d, \"lag\": %d", g.chroma_scaling_from_luma, g.scaling_shift,
+               g.ar_coeff_lag);
+        print_ar_coefficients("ar_y", g.ar_coeffs_y, g.num_y_points ? positions_luma : 0);
+        print_ar_coefficients("ar_cb", g.ar_coeffs_cb, g.num_cb_points || g.chroma_scaling_from_luma ? positions_chroma : 0);
+        print_ar_coefficients("ar_cr", g.ar_coeffs_cr, g.num_cr_points || g.chroma_scaling_from_luma ? positions_chroma : 0);
+        printf(", \"ar_shift\": %d, \"grain_scale_shift\": %d, \"cb_mult\": %d, \"cb_luma_mult\": %d, \"cb_offset\": %d, "
+               "\"cr_mult\": %d, \"cr_luma_mult\": %d, \"cr_offset\": %d, \"overlap\": %d, \"clip\": %d}}, \"out\": {",
+               g.ar_coeff_shift, g.grain_scale_shift, g.cb_mult, g.cb_luma_mult, g.cb_offset, g.cr_mult,
+               g.cr_luma_mult, g.cr_offset, g.overlap_flag, g.clip_to_restricted_range);
+        static const char * names[] = { "y", "u", "v" };
+        for (int plane = 0; plane < 3; ++plane) {
+            if (mono && plane) {
+                printf(", \"%s\": null", names[plane]);
+                continue;
+            }
+            const int pw = plane ? (width + ssx) >> ssx : width, ph = plane ? (height + ssy) >> ssy : height;
+            uint64_t hash = 0xcbf29ce484222325ull;
+            for (int y = 0; y < ph; ++y) {
+                for (int x = 0; x < pw; ++x) {
+                    const uint32_t v = hbd ? ((const uint16_t *)(dst->planes[plane] + y * dst->stride[plane]))[x]
+                                           : dst->planes[plane][y * dst->stride[plane] + x];
+                    hash = fnv_bytes(hash, v, 2);
+                }
+            }
+            printf("%s\"%s\": \"%016" PRIx64 "\"", plane ? ", " : "", names[plane], hash);
+        }
+        printf("}}");
+        aom_img_free(src);
+        aom_img_free(dst);
+    }
+}
+
 int main(int argc, char ** argv)
 {
     static const struct {
@@ -2892,7 +3064,7 @@ int main(int argc, char ** argv)
                     { "intra-search", intra_search }, { "partition", partition },
                     { "loopfilter", loopfilter }, { "lpf-search", lpf_search },
                     { "cdef", cdef_kernel }, { "cdef-search", cdef_search_kernel },
-                    { "quality-map", quality_map } };
+                    { "quality-map", quality_map }, { "film-grain", film_grain_kernel } };
     for (size_t i = 0; argc == 2 && i < sizeof(kernels) / sizeof(kernels[0]); ++i) {
         if (strcmp(argv[1], kernels[i].name) == 0) {
             int version = aom_codec_version();
@@ -2903,6 +3075,6 @@ int main(int argc, char ** argv)
             return 0;
         }
     }
-    fprintf(stderr, "usage: av1_vectors entenc|obu-header|speed-features|txb|rgb2yuv|yuv-to-rgb|rd-math|scan|fwd-txfm|inv-txfm|quant|optimize-b|intra-pred|intra-edge|cfl|costs|dist|intra-search|partition|loopfilter|lpf-search|cdef|cdef-search|quality-map\n");
+    fprintf(stderr, "usage: av1_vectors entenc|obu-header|speed-features|txb|rgb2yuv|yuv-to-rgb|rd-math|scan|fwd-txfm|inv-txfm|quant|optimize-b|intra-pred|intra-edge|cfl|costs|dist|intra-search|partition|loopfilter|lpf-search|cdef|cdef-search|quality-map|film-grain\n");
     return 2;
 }

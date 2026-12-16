@@ -387,7 +387,7 @@ Delivers: asked 1, 5 · Changes: `Av1/Decoding/` (`Palette`, `IntraBlockCopy`, s
 - Check: `<f> "FullyQualifiedName~Codecs.Avif.Av1StreamConformance|FullyQualifiedName~Codecs.Avif.AvifRoundTripDecode"`
   — every grain-free stream row passes.
 
-### Phase 9: Film grain
+### Phase 9: Film grain (done)
 Delivers: asked 1, 10 · Changes: `Av1/Filters/FilmGrain.cs`, `Av1/Simd/FilmGrainSimd.cs`, `SimdChecks.Avif.cs`, the
 pinned counts, tests
 - Check: `<f> "FullyQualifiedName~Codecs.Avif.Av1StreamConformance|FullyQualifiedName~Codecs.Avif.FilmGrain"` — grain
@@ -707,3 +707,20 @@ may each take two sessions, split at the handoff.
   `film-grain`. Check: the stream rows 416 passed (the 4 intra block copy rows at the first run), with the round trips,
   mode info round trips, `PortedFileHeader` and the transform tests, 4,107 passed; `src/Darkraise` builds with 0
   warnings.
+- 2026-12-17 · phase 9 · Film grain is ported from libaom's `av1/decoder/grain_synthesis.c` (D2 names `aom_dsp/`;
+  only `grain_params.h` is there). `FilmGrain.Apply` builds the templates as libaom does and lays the 32x32 luma blocks
+  out a 32-row band at a time, as the specification's noise stripes, which equals libaom's line and column buffers
+  (the corner blends the horizontally blended band above with this one's); chroma reads the luma before its grain, as
+  libaom's order within a block gives; the scaling function is a table over every sample value of the depth. Grain
+  goes into new planes, so the slots keep the pre-grain frame: `Av1DecodedFrame` carries its sequence header and
+  `WithFilmGrain` applies the header's parameters, for phase 10's item decoder to call when `ApplyFilmGrain` is set.
+  `FilmGrainSimd.BlendLuma` and `BlendChroma` take 8 or 16 samples a step in 32-bit lanes, the table looked up lane by
+  lane; the checks `simd FilmGrainSimd.BlendLuma` and `.BlendChroma` run seeded rows at depths 8 to 12 and the pinned
+  AOT count goes from 164 to 166. Every grain frame of every corpus is 4:2:0 at an even size, so a `film-grain` kernel
+  in `av1_vectors.c` runs libaom's `av1_add_film_grain` on 240 seeded pictures (every layout, 4:0:0 as libaom decodes
+  it, depths 8 to 12 with libaom's 8-bit path at 8, odd sizes, one to four bands, parameters across their coded ranges,
+  chroma from luma, clipping and the identity matrix) into `av1-vectors/film-grain.json`; `FilmGrainTests` matches all
+  240 at the scalar, 128 and 256-bit widths at the first run. `Pending` is gone: the stream rows check every frame with
+  grain and without, `abandoned_filmgrain` (no `uses` entry) included. Check: 662 passed (397 decode rows, 22
+  refusals, 243 film grain tests); the SIMD, registry, module and portability guards, `PortedFileHeader`, round trips,
+  mode info round trips and transforms, 3,895 passed; `Darkraise.Tests` builds with 0 warnings.

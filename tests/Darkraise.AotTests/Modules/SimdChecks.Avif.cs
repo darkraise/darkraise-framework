@@ -36,6 +36,8 @@ internal static partial class SimdChecks
         checks.Add(new(AvifModule, "simd LoopFilterSimd.Filter", AvifLoopFilter));
         checks.Add(new(AvifModule, "simd RestorationSimd.Wiener", AvifWiener));
         checks.Add(new(AvifModule, "simd RestorationSimd.SelfGuided", AvifSelfGuided));
+        checks.Add(new(AvifModule, "simd FilmGrainSimd.BlendLuma", AvifGrainLuma));
+        checks.Add(new(AvifModule, "simd FilmGrainSimd.BlendChroma", AvifGrainChroma));
     }
 
     // Runs one trial at every width and requires the scalar fingerprint.
@@ -696,6 +698,139 @@ internal static partial class SimdChecks
                 }
             );
         }
+    }
+
+    // Rows of widths with and without a vector tail at depths 8 to 12: a random scaling table, noise across the grain
+    // range or at its ends, every scaling shift, full and restricted clipping; the row sits inside a larger buffer that
+    // is checked whole.
+    private static void AvifGrainLuma(CheckContext context)
+    {
+        Random random = context.Random(3606);
+        int[] widths = [1, 7, 8, 9, 15, 16, 17, 31, 33, 64, 70];
+        for (int trial = 0; trial < 264; trial++)
+        {
+            int depth = 8 + 2 * (trial % 3);
+            int max = (1 << depth) - 1;
+            int width = widths[trial / 3 % widths.Length];
+            int shift = 8 + trial / 33 % 4;
+            bool restricted = trial / 132 == 1;
+            int[] scaling = GrainScaling(random, depth);
+            int[] noise = GrainNoise(random, width, depth, random.Next(3));
+            ushort[] source = RestorationInput(random, width, max, random.Next(4));
+            int offset = random.Next(0, 4);
+            ushort[] start = Samples(random, offset + width + 4, max);
+            int low = restricted ? 16 << (depth - 8) : 0;
+            int high = restricted ? 235 << (depth - 8) : max;
+            AvifAgree(
+                context,
+                $"FilmGrainSimd.BlendLuma width {width} shift {shift} at {depth} bits",
+                () =>
+                {
+                    ushort[] output = (ushort[])start.Clone();
+                    FilmGrainSimd.BlendLuma(source, noise, output.AsSpan(offset, width), scaling, shift, low, high);
+                    return Fingerprint(output);
+                }
+            );
+        }
+    }
+
+    // Chroma rows at and without subsampling, the luma row as wide as the chroma or twice as wide (one less when odd),
+    // chroma scaled from luma or by random multipliers and offsets at their coded ends, every scaling shift.
+    private static void AvifGrainChroma(CheckContext context)
+    {
+        Random random = context.Random(3607);
+        int[] widths = [1, 3, 7, 8, 9, 15, 16, 17, 31, 33, 64, 70];
+        for (int trial = 0; trial < 288; trial++)
+        {
+            int depth = 8 + 2 * (trial % 3);
+            int max = (1 << depth) - 1;
+            int width = widths[trial / 3 % widths.Length];
+            int subX = trial / 36 % 2;
+            int lumaWidth = subX == 0 ? width : 2 * width - random.Next(2);
+            int ends = trial / 72 % 4;
+            int shift = 8 + random.Next(4);
+            int mult = ends switch
+            {
+                2 => -128,
+                3 => 127,
+                _ => random.Next(-128, 128),
+            };
+            int lumaMult = ends switch
+            {
+                2 => -128,
+                3 => 127,
+                _ => random.Next(-128, 128),
+            };
+            int coded = ends switch
+            {
+                2 => 0,
+                3 => 511,
+                _ => random.Next(512),
+            };
+            bool fromLuma = random.Next(4) == 0;
+            bool restricted = random.Next(2) == 1;
+            var blend = fromLuma
+                ? new FilmGrainSimd.ChromaBlend(
+                    64,
+                    0,
+                    0,
+                    shift,
+                    restricted ? 16 << (depth - 8) : 0,
+                    restricted ? 240 << (depth - 8) : max,
+                    max
+                )
+                : new FilmGrainSimd.ChromaBlend(
+                    lumaMult,
+                    mult,
+                    (coded - 256) << (depth - 8),
+                    shift,
+                    restricted ? 16 << (depth - 8) : 0,
+                    restricted ? 240 << (depth - 8) : max,
+                    max
+                );
+            int[] scaling = GrainScaling(random, depth);
+            int[] noise = GrainNoise(random, width, depth, random.Next(3));
+            ushort[] luma = RestorationInput(random, lumaWidth, max, random.Next(4));
+            ushort[] source = RestorationInput(random, width, max, random.Next(4));
+            int offset = random.Next(0, 4);
+            ushort[] start = Samples(random, offset + width + 4, max);
+            AvifAgree(
+                context,
+                $"FilmGrainSimd.BlendChroma width {width} subX {subX} at {depth} bits",
+                () =>
+                {
+                    ushort[] output = (ushort[])start.Clone();
+                    FilmGrainSimd.BlendChroma(luma, source, noise, output.AsSpan(offset, width), subX, scaling, blend);
+                    return Fingerprint(output);
+                }
+            );
+        }
+    }
+
+    private static int[] GrainScaling(Random random, int depth)
+    {
+        int[] table = new int[1 << depth];
+        for (int i = 0; i < table.Length; i++)
+            table[i] = random.Next(256);
+        return table;
+    }
+
+    // Noise across the grain range, at its two ends, or near zero.
+    private static int[] GrainNoise(Random random, int length, int depth, int kind)
+    {
+        int low = -(1 << (depth - 1));
+        int high = (1 << (depth - 1)) - 1;
+        int[] noise = new int[length];
+        for (int i = 0; i < length; i++)
+        {
+            noise[i] = kind switch
+            {
+                0 => random.Next(low, high + 1),
+                1 => random.Next(2) == 0 ? low : high,
+                _ => random.Next(-4, 5),
+            };
+        }
+        return noise;
     }
 
     // Noise across the range, low noise around a level, the two ends at random, or the maximum throughout.

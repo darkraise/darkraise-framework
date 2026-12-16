@@ -67,7 +67,7 @@ Delivers: as `2026-12-16-avif-decode.md` phase 8 · Changes: as that phase
 - Build `docs/dforge/plans/2026-12-16-avif-decode.md` phase 8 as written there (D2).
 - Check: that phase's Check.
 
-### Phase 9: AVIF phase 9 — Film grain
+### Phase 9: AVIF phase 9 — Film grain (done)
 Delivers: as `2026-12-16-avif-decode.md` phase 9 · Changes: as that phase
 - Build `docs/dforge/plans/2026-12-16-avif-decode.md` phase 9 as written there (D2).
 - Check: that phase's Check.

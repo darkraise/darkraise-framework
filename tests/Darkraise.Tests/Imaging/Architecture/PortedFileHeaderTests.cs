@@ -105,6 +105,8 @@ public sealed class PortedFileHeaderTests
         ("Imaging/Codecs/Avif/Av1/Decoding/Dequantizer.cs", LibAom + "av1/decoder/decodetxb.c", "libaom 3.14.1"),
         ("Imaging/Codecs/Avif/Av1/Decoding/Dequantizer.Matrices.cs", LibAom + "av1/common/quant_common.c", "libaom 3.14.1"),
         ("Imaging/Codecs/Avif/Av1/Decoding/Av1Decoder.cs", LibAom + "av1/av1_dx_iface.c", "libaom 3.14.1"),
+        ("Imaging/Codecs/Avif/Av1/Filters/FilmGrain.cs", LibAom + "av1/decoder/grain_synthesis.c", "libaom 3.14.1"),
+        ("Imaging/Codecs/Avif/Av1/Simd/FilmGrainSimd.cs", LibAom + "av1/decoder/grain_synthesis.c", "libaom 3.14.1"),
         ("Imaging/Codecs/Heif/YuvToRgb.cs", LibAvif + "reformat.c", "libavif 1.4.2"),
         ("Imaging/Codecs/Heif/YuvToRgb.Vector.cs", LibAvif + "reformat.c", "libavif 1.4.2"),
         ("Imaging/Codecs/Heif/HeifImageReader.cs", LibAvif + "read.c", "libavif 1.4.2"),

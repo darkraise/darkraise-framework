@@ -11,8 +11,16 @@ using Darkraise.Imaging.Codecs.Avif.Av1.Transform;
 
 namespace Darkraise.Imaging.Codecs.Avif.Av1.Decoding;
 
-// A frame the decoder shows: its planes at the frame's size, and the header it was decoded from.
-internal sealed record Av1DecodedFrame(Av1Picture Picture, FrameHeader Header);
+// A frame the decoder shows: its planes at the frame's size before film grain, the header it was decoded from and the
+// sequence header in force.
+internal sealed record Av1DecodedFrame(Av1Picture Picture, FrameHeader Header, SequenceHeader Sequence)
+{
+    // The planes with the film grain the header signals added (av1_add_film_grain), new planes when it applies any.
+    internal Av1Picture WithFilmGrain(CancellationToken cancellationToken) =>
+        Header.FilmGrain is { ApplyGrain: true } grain
+            ? FilmGrain.Apply(Picture, grain, Sequence.MatrixCoefficients, cancellationToken)
+            : Picture;
+}
 
 // aom_codec_decode of a stream's temporal units (aom_decode_frame_from_obus): the sequence header, then each frame's
 // header and tile groups, each tile reconstructed block by block (FrameReconstruction), then deblocking, CDEF,
@@ -124,7 +132,7 @@ internal sealed class Av1Decoder
             _slots[header.FrameToShowMapIdx]
             ?? throw new UnsupportedFormatException("An AV1 reference slot shown again holds no decoded frame.");
         Refresh(header, picture);
-        shown.Add(new Av1DecodedFrame(picture, header));
+        shown.Add(new Av1DecodedFrame(picture, header, _sequence!));
     }
 
     // The reference update: the header state, and the picture in every slot of refresh_frame_flags.
@@ -167,7 +175,7 @@ internal sealed class Av1Decoder
         Av1Picture picture = frame.Finish(cancellationToken);
         Refresh(frame.Header, picture);
         if (frame.Header.ShowFrame)
-            shown.Add(new Av1DecodedFrame(picture, frame.Header));
+            shown.Add(new Av1DecodedFrame(picture, frame.Header, _sequence!));
         return null;
     }
 
