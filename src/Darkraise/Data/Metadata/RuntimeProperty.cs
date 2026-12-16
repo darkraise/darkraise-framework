@@ -65,10 +65,13 @@ internal sealed class RuntimeProperty(
     public bool IsRowVersion { get; internal set; }
 
     /// <summary>
-    /// Whether the row version is a counter the save writes (MySQL), rather than a system column the server changes:
-    /// an insert writes its value, an update writes the next one, and the column is created with the table.
+    /// Whether the row version is a counter the save writes (MySQL), rather than a column the server changes: an insert
+    /// writes its value and an update writes the next one.
     /// </summary>
     public bool IsClientBumped { get; internal set; }
+
+    /// <summary>Whether the column is one every table of the server has, so it is never created.</summary>
+    public bool IsSystemColumn { get; internal set; }
 
     /// <summary>The position of a shadow property's value in its entity's shadow values; -1 for a CLR property.</summary>
     public int ShadowIndex { get; internal set; } = -1;

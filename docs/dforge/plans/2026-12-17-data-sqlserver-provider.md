@@ -74,7 +74,7 @@ Delivers: asked 1, 4 (mysql-provider 30) · Changes: `Data/Sql`, `Data/Query`, `
 - Capture again: each pair of sets is equal. No expected text in an existing PostgreSQL or MySQL test is edited.
 - Check: `tools/test.sh --project core Data.Sql`, then `Data.Query`.
 
-### Phase 2: Dialect, store types and model rules
+### Phase 2: Dialect, store types and model rules (done)
 Delivers: asked 1 · Changes: `Providers/SqlServer`, `ModelConventions`, `ColumnBinders`, `EntityTypeBuilder`, `TableBuilder`
 - The dialect and mapping offline, with golden texts for every hook, the store-type table, `rowversion`, `HasTrigger` and the refusals.
 - Check: `tools/test.sh --project core SqlServer` (the offline classes).
@@ -150,3 +150,10 @@ No parallel phases: one worktree, and each phase builds on the one before. Memor
 - 2026-12-17, phase 1: on a numbered dialect a list's parameters follow every other parameter, and its mark in the template holds its index — because the writer may write a value's text twice (a nullable predicate as a value) and a list's length is known only when the query runs.
 - 2026-12-17, phase 1: the hooks have no test of their own yet: PostgreSQL and MySQL take their defaults, and phase 2's golden texts are the first to run the other side. Left to the phases that name them: `OPENJSON` lists (5), `IDENTITY_INSERT` and the trigger read-back (texts in 2, saving in 4), a created database under its lock (6).
 - 2026-12-17, phase 1: the capture tool also replaces random names and session ids, the only differences between two captures of the unchanged build.
+- 2026-12-17, phase 2: the thin `SqlServerProvider`, its sources, options and `SqlServerSchema` were written here rather than in phase 3, because the golden texts are generated through a context; what talks to a server at each rent (DateTime kind, decimal rounding, version check) is still phase 3's. `SqlServerSchema` covers table mode; the created database's lock and `READ_COMMITTED_SNAPSHOT` are phase 6's.
+- 2026-12-17, phase 2: the string tests are all `CHARINDEX` forms with an answer of their own for an empty text, `EndsWith` from a start position counted in the collation's characters; probed on 2022 and 2025 with trailing spaces, empty text, `[`, NULL and a surrogate pair under an `_SC` collation and without one.
+- 2026-12-17, phase 2: a computed decimal is never cast: the pseudo type `decimal` leaves the server's own precision, and only an integer operand is cast, to the narrowest decimal that holds its type. `money` is computed as `decimal(19,4)`.
+- 2026-12-17, phase 2: the trigger read-back collects only generated key columns in a table variable and finds the row by the key's parameter otherwise (`@@ROWCOUNT = 1`), because a table variable's text column would take the database's collation and refuse the comparison. `InsertStatement` has `Key`, `HasTriggers` and `WritesIdentity` for it; the save builder does not set them yet (4).
+- 2026-12-17, phase 2: `ToTable(name, null)` stays the schema overload through `OverloadResolutionPriority`; without it the new `ToTable(name, buildAction)` would make existing calls ambiguous.
+- 2026-12-17, phase 2: a row version the model names now reports a column another property also maps, on MySQL too, where the check compared an empty name; its refusals name the column's type instead of an empty name.
+- 2026-12-17, phase 2: the porting guide has the rows of the four new public members now, because a test requires one per member; the rest of the guide is phase 8's.

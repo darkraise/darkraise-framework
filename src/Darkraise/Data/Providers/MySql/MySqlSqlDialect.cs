@@ -278,7 +278,8 @@ internal sealed class MySqlSqlDialect : SqlDialect
 
     /// <inheritdoc/>
     // A datetime(6) value is UTC already (owner decision 6), so utc changes nothing.
-    protected override string DateTruncate(string operand, bool utc) => "CAST(DATE(" + operand + ") AS DATETIME(6))";
+    protected override string DateTruncate(string operand, bool utc, string storeType) =>
+        "CAST(DATE(" + operand + ") AS DATETIME(6))";
 
     /// <inheritdoc/>
     protected override string AtUtc(string operand) => operand;

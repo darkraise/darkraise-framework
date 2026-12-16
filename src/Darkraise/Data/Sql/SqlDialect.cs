@@ -84,8 +84,11 @@ internal abstract class SqlDialect
     /// <summary>The text of <paramref name="field"/> of <paramref name="operand"/>, as an integer.</summary>
     protected abstract string DatePart(SqlDateField field, string operand);
 
-    /// <summary>The text of <paramref name="operand"/> truncated to the day, at UTC's midnight when <paramref name="utc"/>.</summary>
-    protected abstract string DateTruncate(string operand, bool utc);
+    /// <summary>
+    /// The text of <paramref name="operand"/>, of type <paramref name="storeType"/>, truncated to the day, at UTC's midnight
+    /// when <paramref name="utc"/>.
+    /// </summary>
+    protected abstract string DateTruncate(string operand, bool utc, string storeType);
 
     /// <summary>The text of a <c>timestamp with time zone</c> <paramref name="operand"/> as UTC's wall-clock time.</summary>
     protected abstract string AtUtc(string operand);
@@ -223,6 +226,12 @@ internal abstract class SqlDialect
     /// <see cref="Cast"/>'s, whatever the kind.
     /// </summary>
     private protected virtual string CastFrom(ScalarKind from, string operand, string targetType) => Cast(operand, targetType);
+
+    /// <summary>
+    /// Whether <see cref="CastFrom"/> changes an operand of kind <paramref name="from"/>; false leaves the operand as it is
+    /// (SQL Server gives a computed decimal a precision of its own, which no cast names).
+    /// </summary>
+    private protected virtual bool NeedsCast(ScalarKind from, string targetType) => true;
 
     /// <summary>
     /// The select that returns the rows the statement before it wrote, sent behind each save and bulk statement in the
@@ -496,10 +505,37 @@ internal abstract class SqlDialect
     public string Generate(InsertStatement statement)
     {
         ArgumentNullException.ThrowIfNull(statement);
+        string identity = statement.WritesIdentity ? ExplicitIdentity(statement.Table) : "";
+        if (statement.HasTriggers && statement.Returning.Count > 0 && InsertPastTriggers(statement) is { } read)
+            return identity + read;
+        var text = new StringBuilder(identity).Append(InsertText(statement, Output(statement.Returning)));
+        return Finished(text, statement.Returning);
+    }
+
+    /// <summary>
+    /// The text that lets the insert it precedes write the identity column of <paramref name="table"/>; empty where the
+    /// server takes such an insert as it is.
+    /// </summary>
+    private protected virtual string ExplicitIdentity(SqlTable table) => "";
+
+    /// <summary>
+    /// The text of an insert into a table with triggers that reads its values back after they ran; null where the insert
+    /// alone does.
+    /// </summary>
+    private protected virtual string? InsertPastTriggers(InsertStatement statement) => null;
+
+    /// <summary>The text of an update as <see cref="InsertPastTriggers"/> writes an insert's.</summary>
+    private protected virtual string? UpdatePastTriggers(UpdateStatement statement) => null;
+
+    /// <summary>
+    /// The insert's text up to its values, <paramref name="output"/> (with its leading space, or empty) written before them.
+    /// </summary>
+    private protected string InsertText(InsertStatement statement, string output)
+    {
         var text = new StringBuilder("INSERT INTO ").Append(Table(statement.Table));
         if (statement.Written.Count == 0)
         {
-            AppendOutput(text, statement.Returning).Append(' ').Append(EmptyInsertValues);
+            text.Append(output).Append(' ').Append(EmptyInsertValues);
         }
         else
         {
@@ -507,19 +543,27 @@ internal abstract class SqlDialect
             for (int i = 0; i < statement.Written.Count; i++)
                 text.Append(i == 0 ? "" : ", ").Append(Quote(statement.Written[i].Name));
             text.Append(')');
-            AppendOutput(text, statement.Returning).Append(" VALUES (");
+            text.Append(output).Append(" VALUES (");
             for (int i = 0; i < statement.Written.Count; i++)
                 text.Append(i == 0 ? "" : ", ").Append(Parameter(statement.Written[i], i + 1));
             text.Append(')');
         }
 
-        return Finished(text, statement.Returning);
+        return text.ToString();
     }
 
     /// <summary>The text of an update; the set columns' parameters come first, then the key's, then the tokens'.</summary>
     public string Generate(UpdateStatement statement)
     {
         ArgumentNullException.ThrowIfNull(statement);
+        if (statement.HasTriggers && statement.Returning.Count > 0 && UpdatePastTriggers(statement) is { } read)
+            return read;
+        return Finished(new StringBuilder(UpdateText(statement)), statement.Returning);
+    }
+
+    /// <summary>The update's text without a <c>RETURNING</c> clause.</summary>
+    private protected string UpdateText(UpdateStatement statement)
+    {
         var text = new StringBuilder("UPDATE ").Append(Table(statement.Table)).Append(" SET ");
         for (int i = 0; i < statement.Set.Count; i++)
         {
@@ -529,10 +573,9 @@ internal abstract class SqlDialect
                 .Append(Parameter(statement.Set[i], i + 1));
         }
 
-        AppendOutput(text, statement.Returning);
+        text.Append(Output(statement.Returning));
         AppendWhere(text, statement.Key, statement.Set.Count);
-        AppendTokens(text, statement.Tokens, statement.Set.Count + statement.Key.Count);
-        return Finished(text, statement.Returning);
+        return AppendTokens(text, statement.Tokens, statement.Set.Count + statement.Key.Count).ToString();
     }
 
     /// <summary>The text of a delete; the key's parameters come first, then the tokens'.</summary>
@@ -781,12 +824,8 @@ internal abstract class SqlDialect
     /// <summary>The written row's value of <paramref name="column"/> as <c>OUTPUT</c> names it.</summary>
     private protected virtual string OutputColumn(SqlColumn column) => SelectColumn(column);
 
-    private StringBuilder AppendOutput(StringBuilder text, IReadOnlyList<SqlColumn> returning)
-    {
-        for (int i = 0; ReturnsBeforeRows && i < returning.Count; i++)
-            text.Append(i == 0 ? " OUTPUT " : ", ").Append(OutputColumn(returning[i]));
-        return text;
-    }
+    private string Output(IReadOnlyList<SqlColumn> returning) =>
+        ReturnsBeforeRows && returning.Count > 0 ? " OUTPUT " + string.Join(", ", returning.Select(OutputColumn)) : "";
 
     private StringBuilder AppendReturning(StringBuilder text, IReadOnlyList<SqlColumn> returning)
     {
@@ -1329,6 +1368,8 @@ internal abstract class SqlDialect
                     return "EXISTS (" + Select(exists.Select, SelectPlace.Subquery) + ")";
                 case SqlScalarSubquery subquery:
                     return "(" + Select(subquery.Select, SelectPlace.Subquery) + ")";
+                case SqlCast cast when !dialect.NeedsCast(cast.Operand.Kind, cast.TargetType):
+                    return Expression(cast.Operand, out precedence);
                 case SqlCast cast:
                     precedence = SqlOperatorKind.Cast;
                     return dialect.CastFrom(
@@ -1342,7 +1383,11 @@ internal abstract class SqlDialect
                     precedence = SqlOperatorKind.Cast;
                     return dialect.DatePart(part.Field, Operand(part.Operand, SqlOperatorKind.None));
                 case SqlDateTruncate truncate:
-                    return dialect.DateTruncate(Operand(truncate.Operand, SqlOperatorKind.None), truncate.Utc);
+                    return dialect.DateTruncate(
+                        Operand(truncate.Operand, SqlOperatorKind.None),
+                        truncate.Utc,
+                        truncate.StoreType
+                    );
                 case SqlAtUtc utc:
                     precedence = SqlOperatorKind.At;
                     return dialect.AtUtc(Operand(utc.Operand, SqlOperatorKind.At, strict: true));
@@ -1530,8 +1575,13 @@ internal abstract class SqlDialect
             switch (aggregate.Aggregate)
             {
                 case SqlAggregateKind.Sum:
+                {
+                    string sum = "COALESCE(SUM(" + Argument(aggregate, operand) + "), 0)";
+                    if (!dialect.NeedsCast(aggregate.Kind, written))
+                        return sum;
                     precedence = SqlOperatorKind.Cast;
-                    return dialect.CastFrom(aggregate.Kind, "COALESCE(SUM(" + Argument(aggregate, operand) + "), 0)", written);
+                    return dialect.CastFrom(aggregate.Kind, sum, written);
+                }
                 case SqlAggregateKind.Average:
                 {
                     string inner;
@@ -1545,6 +1595,8 @@ internal abstract class SqlDialect
                     else
                     {
                         inner = "AVG(" + Argument(aggregate, operand) + ")";
+                        if (!dialect.NeedsCast(aggregate.Kind, written))
+                            return inner;
                     }
 
                     precedence = SqlOperatorKind.Cast;

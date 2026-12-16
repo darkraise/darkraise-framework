@@ -17,7 +17,19 @@ internal readonly record struct SqlColumn(string Name, string StoreType, ScalarK
 
 /// <summary>An insert of <see cref="Written"/>, returning <see cref="Returning"/>.</summary>
 [Experimental("DRDATA001")]
-internal sealed record InsertStatement(SqlTable Table, IReadOnlyList<SqlColumn> Written, IReadOnlyList<SqlColumn> Returning);
+internal sealed record InsertStatement(SqlTable Table, IReadOnlyList<SqlColumn> Written, IReadOnlyList<SqlColumn> Returning)
+{
+    /// <summary>
+    /// The table's key, each column written or returned; read only when <see cref="HasTriggers"/> is true.
+    /// </summary>
+    public IReadOnlyList<SqlColumn> Key { get; init; } = [];
+
+    /// <summary>Whether the model declares triggers on the table, so the returned values are read after they ran.</summary>
+    public bool HasTriggers { get; init; }
+
+    /// <summary>Whether <see cref="Written"/> holds the table's identity column.</summary>
+    public bool WritesIdentity { get; init; }
+}
 
 /// <summary>
 /// A concurrency token a save checks: <see cref="Nullable"/> compares with <c>IS NOT DISTINCT FROM</c>, so a NULL the
@@ -37,6 +49,9 @@ internal sealed record UpdateStatement(
 {
     /// <summary>The tokens checked after the key, each with a parameter after the key's.</summary>
     public IReadOnlyList<SqlTokenColumn> Tokens { get; init; } = [];
+
+    /// <summary>Whether the model declares triggers on the table, as in <see cref="InsertStatement.HasTriggers"/>.</summary>
+    public bool HasTriggers { get; init; }
 }
 
 /// <summary>A delete of the row of <see cref="Key"/>.</summary>

@@ -320,7 +320,8 @@ internal sealed class PostgresSqlDialect : SqlDialect
         };
 
     /// <inheritdoc/>
-    protected override string DateTruncate(string operand, bool utc) => "date_trunc('day', " + operand + (utc ? ", 'UTC')" : ")");
+    protected override string DateTruncate(string operand, bool utc, string storeType) =>
+        "date_trunc('day', " + operand + (utc ? ", 'UTC')" : ")");
 
     /// <inheritdoc/>
     protected override string AtUtc(string operand) => operand + " AT TIME ZONE 'UTC'";

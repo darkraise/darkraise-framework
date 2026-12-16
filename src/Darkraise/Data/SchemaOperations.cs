@@ -70,11 +70,9 @@ internal static class SchemaOperations
             CheckLength(problems, "table", type.Table, mapping);
             CheckUnique(problems, relations, reported, "table", table.Schema, type.Table);
             List<DdlColumn> columns = [];
-            // A server's row version is a system column of every table (xmin on PostgreSQL), never created; a counter the
-            // save bumps is a column of its own, starting at 0.
-            foreach (
-                RuntimeProperty property in type.Properties.Where(property => !property.IsRowVersion || property.IsClientBumped)
-            )
+            // A row version is a system column of every table (xmin on PostgreSQL), never created, or a column of its own: one
+            // the server writes, or a counter the save bumps, starting at 0.
+            foreach (RuntimeProperty property in type.Properties.Where(property => !property.IsSystemColumn))
             {
                 CheckLength(problems, "column", property.Column, mapping);
                 bool identity = IsIdentity(property);
@@ -82,7 +80,7 @@ internal static class SchemaOperations
                     property.Generated != ValueGeneration.Never
                     && !identity
                     && property.DefaultValueSql is null
-                    && !property.IsClientBumped
+                    && !property.IsRowVersion
                 )
                 {
                     if (!IsSoleGuidKey(type, property))

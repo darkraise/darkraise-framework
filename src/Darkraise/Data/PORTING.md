@@ -826,7 +826,7 @@ a regular expression.
 | `HasOne` | different | `EntityTypeBuilder<TEntity>.HasOne` | only on `EntityTypeBuilder<TEntity>`, from `ModelBuilder.Entity<TEntity>()` |
 | `HasOneBuilder` | unsupported | - | |
 | `HasQueryFilter` | unsupported | - | no global query filters: add the `Where` to each query |
-| `HasTrigger` | unsupported | - | |
+| `HasTrigger` | different | `TableBuilder<TEntity>.HasTrigger` | declares the trigger and returns the table builder, with nothing more to configure; only SQL Server saves differently for it |
 | `Ignore` | unsupported | - | put `[NotMapped]` on the property |
 | `IndexerProperty` | unsupported | - | |
 | `Metadata` | unsupported | - | |
@@ -1062,7 +1062,7 @@ a regular expression.
 | `ToFunction` | unsupported | - | |
 | `ToSchema` | unsupported | - | give the schema to `ToTable(name, schema)` |
 | `ToSqlQuery` | unsupported | - | |
-| `ToTable` | different | `EntityTypeBuilder<TEntity>.ToTable` | `ToTable(name)` and `ToTable(name, schema)` on `EntityTypeBuilder<TEntity>` only; no table builder action |
+| `ToTable` | different | `EntityTypeBuilder<TEntity>.ToTable` | `ToTable(name)`, `ToTable(name, schema)`, `ToTable(buildAction)` and each with a `buildAction`, on `EntityTypeBuilder<TEntity>` only; the table builder has `HasTrigger` alone |
 | `ToView` | different | `EntityTypeBuilder<TEntity>.ToView` | `ToView(name)` and `ToView(name, schema)` on `EntityTypeBuilder<TEntity>` only; no view builder action |
 | `ToViewSchema` | unsupported | - | |
 | `UpdateUsingStoredProcedure` | unsupported | - | |
@@ -1279,6 +1279,9 @@ a regular expression.
 | - | darkraise-only | `MySqlContextOptionsBuilder.ManageDatabase` | the opt-in without which `EnsureCreatedAsync` and `EnsureDeletedAsync` neither create nor drop a MySQL database |
 | - | darkraise-only | `ModelBuilder.UseCollation` | EF Core: `RelationalModelBuilderExtensions.UseCollation`, which sets the database's default collation; here every string column without its own collation gets it in `EnsureCreatedAsync`'s DDL |
 | - | darkraise-only | `MySqlContextOptionsBuilder.UseQuerySplittingBehavior` | EF Core: `RelationalDbContextOptionsBuilder<TBuilder, TExtension>.UseQuerySplittingBehavior`, as on `PostgresContextOptionsBuilder` |
+| - | darkraise-only | `SqlServerDbContextOptionsExtensions.UseSqlServer` | EF Core: `SqlServerDbContextOptionsExtensions.UseSqlServer`; a connection string or a `SqlServerSource` on `DbContextOptionsBuilder<TContext>`, SQL Server 2022 or later |
+| - | darkraise-only | `SqlServerContextOptionsBuilder.ManageDatabase` | the opt-in without which `EnsureCreatedAsync` and `EnsureDeletedAsync` neither create nor drop a SQL Server database |
+| - | darkraise-only | `SqlServerContextOptionsBuilder.UseQuerySplittingBehavior` | EF Core: `RelationalDbContextOptionsBuilder<TBuilder, TExtension>.UseQuerySplittingBehavior`, as on `PostgresContextOptionsBuilder` |
 | - | darkraise-only | `QuerySplittingBehavior.SingleQuery` | EF Core: `Microsoft.EntityFrameworkCore.QuerySplittingBehavior.SingleQuery`, the default as there |
 | - | darkraise-only | `QuerySplittingBehavior.SplitQuery` | EF Core: `Microsoft.EntityFrameworkCore.QuerySplittingBehavior.SplitQuery`; the statements run one after another on one connection, each read to its end before the next is sent |
 | - | darkraise-only | `PropertyEntry.CurrentValue` | EF Core: `MemberEntry.CurrentValue`, which `PropertyEntry` inherits; setting it detects the entity's changes at once; every member of a `PropertyEntry` throws for an entity the context does not track, where EF Core reads its CLR values |

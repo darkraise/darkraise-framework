@@ -283,7 +283,9 @@ internal static class ModelConventions
                 );
             }),
         ];
-        return entity.CreateEntityType(table, schema, properties, key, indexes, sources);
+        RuntimeEntityType built = entity.CreateEntityType(table, schema, properties, key, indexes, sources);
+        built.HasTriggers = entity.Triggers.Count > 0;
+        return built;
     }
 
     // The second stage: every entity type exists, so each navigation's accessor can be typed over both of its types.
@@ -377,7 +379,7 @@ internal static class ModelConventions
             if (!mapping.TryRowVersion(property.PropertyType, out RowVersionColumn rowVersion))
             {
                 refusedRowVersions.Add(name);
-                failures.Add(clrType, name, mapping.RowVersionRequirement, "declare the property as uint.");
+                failures.Add(clrType, name, mapping.RowVersionRequirement, mapping.RowVersionFix);
             }
             else if (property.Shape == PropertyShape.GetOnlyAuto)
             {
@@ -400,11 +402,14 @@ internal static class ModelConventions
             {
                 rowVersions.Add(name);
                 RowVersionFailures(clrType, property, configuredProperty, keyNames, indexed, rowVersion, failures);
-                if (!columns.TryAdd(rowVersion.Column, name))
+                string versionColumn = rowVersion.IsSystemColumn
+                    ? rowVersion.Column
+                    : ColumnRules.ColumnName(property.Property, configuredProperty?.Column);
+                if (!columns.TryAdd(versionColumn, name))
                     failures.Add(
                         clrType,
                         name,
-                        $"the column {rowVersion.Column} is also mapped by property {columns[rowVersion.Column]}.",
+                        $"the column {versionColumn} is also mapped by property {columns[versionColumn]}.",
                         "give each property its own column with HasColumnName or [Column]."
                     );
             }
@@ -532,8 +537,8 @@ internal static class ModelConventions
             );
     }
 
-    // A row version's column is the provider's system column, so it is never keyed, indexed or configured as a column,
-    // and it is always a token. The fluent call wins as for every facet: an annotation is judged where no call set it.
+    // A row version's column is the provider's, so it is never keyed or indexed and takes no configuration but a name where
+    // it is not a system column, and it is always a token. The fluent call wins as for every facet: an annotation is judged where no call set it.
     private static void RowVersionFailures(
         Type clrType,
         ScannedProperty property,
@@ -551,10 +556,10 @@ internal static class ModelConventions
         ColumnAttribute? annotated = Annotation<ColumnAttribute>(property);
         if (configured?.Column is { } column)
         {
-            if (column != rowVersion.Column && !rowVersion.ClientBumped)
+            if (column != rowVersion.Column && rowVersion.IsSystemColumn)
                 RowVersionCall(clrType, name, "HasColumnName", rowVersion, failures);
         }
-        else if (annotated?.Name is { } named && named != rowVersion.Column && !rowVersion.ClientBumped)
+        else if (annotated?.Name is { } named && named != rowVersion.Column && rowVersion.IsSystemColumn)
             RowVersionAnnotation(clrType, name, "[Column]", rowVersion, failures);
         if (configured?.StoreType is not null)
             RowVersionCall(clrType, name, "HasColumnType", rowVersion, failures);
@@ -588,13 +593,22 @@ internal static class ModelConventions
     /// <summary>The problem a row version in a key, a foreign key or an index fails with.</summary>
     internal const string RowVersionInKey = "a row version cannot be part of a key, a foreign key or an index.";
 
+    private static string Described(RowVersionColumn rowVersion) =>
+        rowVersion.IsSystemColumn ? rowVersion.Column : "of type " + rowVersion.StoreType;
+
     private static void RowVersionCall(
         Type clrType,
         string name,
         string call,
         RowVersionColumn rowVersion,
         ModelBuildFailures failures
-    ) => failures.Add(clrType, name, $"a row version takes no {call}.", $"remove the call: the column is {rowVersion.Column}.");
+    ) =>
+        failures.Add(
+            clrType,
+            name,
+            $"a row version takes no {call}.",
+            $"remove the call: the column is {Described(rowVersion)}."
+        );
 
     private static void RowVersionAnnotation(
         Type clrType,
@@ -607,7 +621,7 @@ internal static class ModelConventions
             clrType,
             name,
             $"a row version takes no {annotation}.",
-            $"remove the attribute: the column is {rowVersion.Column}."
+            $"remove the attribute: the column is {Described(rowVersion)}."
         );
 
     // A token is compared with = in a save's WHERE clause, so its store type must have equality.
@@ -840,7 +854,7 @@ internal static class ModelConventions
                 scanned.Name,
                 index,
                 scanned.PropertyType,
-                rowVersion.ClientBumped ? ColumnRules.ColumnName(scanned.Property, configured?.Column) : rowVersion.Column,
+                rowVersion.IsSystemColumn ? rowVersion.Column : ColumnRules.ColumnName(scanned.Property, configured?.Column),
                 rowVersion.StoreType,
                 rowVersion.Kind,
                 isNullable: false,
@@ -853,6 +867,7 @@ internal static class ModelConventions
                 IsConcurrencyToken = true,
                 IsRowVersion = true,
                 IsClientBumped = rowVersion.ClientBumped,
+                IsSystemColumn = rowVersion.IsSystemColumn,
                 Collation = configured?.Collation,
             };
 
