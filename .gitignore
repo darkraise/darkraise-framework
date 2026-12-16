@@ -400,4 +400,8 @@ tests/assets/verification/conformance/qoi-suite/references/
 # The nightly metadata raw corpus is fetched by URL and SHA-256 (generate.py metadata-raw --materialize); the raws and
 # camera JPEGs are never committed.
 tests/assets/verification/conformance/metadata-raw/cases/
+# The nightly AVIF decode corpora are fetched by URL and SHA-256 (generate.py avif-decode-full or av1-streams-full
+# --materialize); their files are never committed.
+tests/assets/verification/conformance/avif-decode-full/cases/
+tests/assets/verification/conformance/av1-streams-full/cases/
 !tests/assets/verification/conformance/webp-encode/maths.log

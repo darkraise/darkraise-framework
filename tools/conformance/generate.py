@@ -15,7 +15,7 @@ generate.py <format> --build-only [--root <dir>]
 --inputs prints the comma-joined repository paths of the committed files of other corpora the format's generator reads
 (empty for most formats): what a references run fetches from Git LFS beside the format's own corpus. For a values
 corpus it prints the Git LFS patterns of the corpus's own cases and references.
-A values corpus (icc, resample, metadata, serving, fonts; kind "values") is written whole by its own generator script, which builds its pinned
+A values corpus (icc, resample, metadata, serving, fonts, the AVIF corpora; kind "values") is written whole by its own generator script, which builds its pinned
 reference itself: no tool option applies, nothing is carried, and --verify compares the two directories byte for byte.
 webp-encode: --reference-tool is the encode reference and --check-tool its SIMD-on build when generating; under
 --verify, --reference-tool is webp_reference and --encoder-tool the webp-encode-host command.
@@ -165,7 +165,21 @@ FORMATS = {
     # The fonts corpus: fonts_generate.py reads each case with the pinned fontTools in its own virtual environment
     # and checks the CFF and Type1 outlines against FreeType, which it builds with woff2.
     "fonts": {"kind": "values", "generator": "fonts_generate.py", "timeout": 3600},
+    # The AVIF decode corpora: avif_decode_generate.py builds the same references as avif-encode and writes each
+    # corpus from one pass over the generated cases, libavif's and av1-avif's files and the libaom test vectors. The
+    # two nightly sets hold only source.json and cases.json; their files are fetched by each row's pin.
+    "avif-decode": {"kind": "values", "generator": "avif_decode_generate.py", "arguments": ["--corpus", "avif-decode"],
+                    "timeout": 7200},
+    "av1-streams": {"kind": "values", "generator": "avif_decode_generate.py", "arguments": ["--corpus", "av1-streams"],
+                    "timeout": 7200},
+    "avif-decode-full": {"kind": "values", "generator": "avif_decode_generate.py",
+                         "arguments": ["--corpus", "avif-decode-full"], "timeout": 7200,
+                         "materialize": ["--materialize", "avif-decode-full"]},
+    "av1-streams-full": {"kind": "values", "generator": "avif_decode_generate.py",
+                         "arguments": ["--corpus", "av1-streams-full"], "timeout": 7200,
+                         "materialize": ["--materialize", "av1-streams-full"]},
 }
+AVIF_BUILD_FORMATS = ("avif-encode", "avif-decode", "av1-streams", "avif-decode-full", "av1-streams-full")
 VALUES_TIMEOUT_SECONDS = 1800
 LFS_POINTER_PREFIX = b"version https://git-lfs.github.com/spec/v1"
 CASE_TIMEOUT_SECONDS = 60
@@ -381,7 +395,7 @@ def main(argv):
             # metadata's generator runs the pinned ExifTool, a Perl script.
             metadata = f" perl {EXIFTOOL_PERL_SPEC}" if args.format.startswith("metadata") else ""
             # avif_build.py builds libaom (Perl, make) and its own cmake, meson and ninja.
-            avif = " perl make" if args.format == "avif-encode" else ""
+            avif = " perl make" if args.format in AVIF_BUILD_FORMATS else ""
             # fonts_generate.py builds FreeType (configure, make) and woff2 (C++).
             fonts = " c++ make" if args.format == "fonts" else ""
             print("cc=gcc python3 curl git-lfs" + metadata + avif + fonts)
@@ -407,6 +421,9 @@ def main(argv):
             if args.format == "avif-encode":
                 paths = [f"{corpus}/sources/**", f"{corpus}/references/**"] + run(
                     [sys.executable, os.path.join(HERE, "avif_generate.py"), "--inputs"]).stdout.split()
+            if args.format in AVIF_BUILD_FORMATS[1:]:
+                paths = [f"{corpus}/cases/**"] + run(
+                    [sys.executable, os.path.join(HERE, "avif_decode_generate.py"), "--inputs", args.format]).stdout.split()
             if args.format == "metadata-rewrite":
                 read = os.path.relpath(os.path.join(DEFAULT_ROOT, "metadata"), REPO_ROOT).replace(os.sep, "/")
                 paths += [f"{corpus}/sources/**", f"{read}/cases/**"]

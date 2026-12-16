@@ -228,6 +228,10 @@ int main(int argc, char ** argv)
         encoder->timescale = timescale ? (uint64_t)strtoull(timescale, NULL, 10) : 30;
         encoder->keyframeInterval = interval ? atoi(interval) : 0;
         encoder->repetitionCount = repetition ? atoi(repetition) : AVIF_REPETITION_COUNT_INFINITE;
+        // libavif stamps the current time into mvhd, tkhd and mdhd unless these are set; fixed values keep the
+        // corpus's sequence files the same on every regeneration.
+        encoder->creationTime = 1765843200;
+        encoder->modificationTime = 1765843200;
     }
     if (avifEncoderSetCodecSpecificOption(encoder, "tune", "psnr") != AVIF_RESULT_OK) {
         fail("cannot set the codec option", "tune");
