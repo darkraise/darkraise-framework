@@ -96,6 +96,9 @@ internal abstract class StoreTypeMapping
     /// </summary>
     public virtual IdentityKeyRules? IdentityKeysOnly => null;
 
+    /// <summary>The default SQL that generates a <see cref="Guid"/>, which the fix of a column without a default names.</summary>
+    public virtual string GuidDefaultSql => "gen_random_uuid()";
+
     /// <summary>Why the server's columns of <paramref name="storeType"/> cannot be mapped; null when they can.</summary>
     /// <param name="storeType">A store type configured with <c>HasColumnType</c> or <c>[Column(TypeName)]</c>.</param>
     public virtual string? StoreTypeProblem(string storeType) => null;

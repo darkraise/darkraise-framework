@@ -325,6 +325,8 @@ def _sqlserver_setup(service):
         f"GRANT ALTER SETTINGS TO {admin['user']}; "
         f"GRANT VIEW SERVER STATE TO {admin['user']} with grant option; "
         f"GRANT ALTER ANY LOGIN TO {admin['user']}; "
+        # For the rows whose context creates and drops its own database.
+        f"GRANT CREATE ANY DATABASE TO {admin['user']}; "
         f"GRANT ALTER ANY CONNECTION TO {admin['user']}; "
         f"{orm_owner}"
         "exec(N'use [{}]; {}');".format(database, in_database.replace("'", "''"))

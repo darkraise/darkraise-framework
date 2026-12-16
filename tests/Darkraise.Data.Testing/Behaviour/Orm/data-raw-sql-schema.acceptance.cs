@@ -1,4 +1,5 @@
 #if DATA_DRIVER_POSTGRES || DATA_DRIVER_MYSQL || DATA_DRIVER_SQLSERVER
+using System.Globalization;
 using System.Runtime.CompilerServices;
 using Darkraise.Data.Drivers;
 using Darkraise.Logging;
@@ -206,7 +207,7 @@ public static class RawSqlSchemaServerAcceptance
         string pred = scope.Ddl(
             "\"Title\" = $1 OR \"Year\" = $2 OR \"Id\" = ANY($3) OR \"Price\" = $4 OR \"Year\" = $5 OR \"Year\" = EXTRACT(year FROM $6::timestamptz)",
             "`Title` = ? OR `Year` = ? OR `Id` IN (?, ?) OR `Price` = ? OR `Year` = ? OR `Year` = YEAR(?)",
-            BracketedRaw.Replace("{", "@p", StringComparison.Ordinal).Replace("}", "", StringComparison.Ordinal)
+            Bracketed(0)
         );
         string rawPred = scope.Ddl(
             "\"Title\" = {0} OR \"Year\" = {1} OR \"Id\" = ANY({2}) OR \"Price\" = {3} OR \"Year\" = {4} OR \"Year\" = EXTRACT(year FROM {5}::timestamptz)",
@@ -264,8 +265,10 @@ public static class RawSqlSchemaServerAcceptance
             .ToListAsync(cancellation)
             .ConfigureAwait(false);
         string composed = log.Statements[^1];
+        // TOP stands before the text on SQL Server, so its parameter is numbered before the holes.
+        string paged = scope.Ddl(selectAll, selectAll, "SELECT * FROM [Books] WHERE " + Bracketed(1));
         Check.True(
-            composed.Contains(T(scope, "FROM (") + selectAll + T(scope, ") AS \"t0\""), StringComparison.Ordinal),
+            composed.Contains(T(scope, "FROM (") + paged + T(scope, ") AS \"t0\""), StringComparison.Ordinal),
             "composed FromSql wraps the text: " + composed
         );
         foreach (string sentinel in Sentinels.Append(floor))
@@ -288,6 +291,13 @@ public static class RawSqlSchemaServerAcceptance
             Check.True(
                 !composed.Contains(sentinel, StringComparison.Ordinal),
                 $"the composed text holds no {sentinel}: {composed}"
+            );
+
+        static string Bracketed(int first) =>
+            string.Format(
+                CultureInfo.InvariantCulture,
+                BracketedRaw,
+                [.. Enumerable.Range(first, 7).Select(hole => "@p" + hole.ToString(CultureInfo.InvariantCulture))]
             );
 
         static void Same(RsLog log, string expected, string api)

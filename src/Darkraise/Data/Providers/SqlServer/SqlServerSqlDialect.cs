@@ -559,6 +559,15 @@ internal sealed class SqlServerSqlDialect : SqlDialect
     public override bool FoldsUnquotedAliases => false;
 
     /// <inheritdoc/>
+    // As EF Core creates one: readers then see the last committed rows instead of waiting for writers. The setting needs the
+    // database to itself. After an error the text runs on, and the database of that name may be another caller's.
+    private protected override string CreateDatabase(string database)
+    {
+        string name = Quote(database);
+        return $"CREATE DATABASE {name}; IF @@ERROR = 0 ALTER DATABASE {name} SET READ_COMMITTED_SNAPSHOT ON WITH ROLLBACK IMMEDIATE";
+    }
+
+    /// <inheritdoc/>
     // CREATE SCHEMA must be the first statement of its batch, so it is run as one of its own.
     private protected override string CreateSchema(string schema) =>
         "IF SCHEMA_ID(" + Literal(schema) + ") IS NULL EXEC(" + Literal("CREATE SCHEMA " + Quote(schema)) + ")";

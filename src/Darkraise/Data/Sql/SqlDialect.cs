@@ -752,11 +752,14 @@ internal abstract class SqlDialect
                 + ")"
                 + OnDelete(key.OnDelete),
             DropTableOperation drop => DropTables(drop),
-            CreateDatabaseOperation database => "CREATE DATABASE " + Quote(database.Name),
+            CreateDatabaseOperation database => CreateDatabase(database.Name),
             DropDatabaseOperation database => "DROP DATABASE " + Quote(database.Name),
             _ => throw new UnreachableException(operation.GetType().Name),
         };
     }
+
+    /// <summary>The text that creates the database, run alone and outside a transaction.</summary>
+    private protected virtual string CreateDatabase(string database) => "CREATE DATABASE " + Quote(database);
 
     /// <summary>The statement that creates <paramref name="schema"/> unless it exists.</summary>
     private protected virtual string CreateSchema(string schema) => "CREATE SCHEMA IF NOT EXISTS " + Quote(schema);

@@ -194,6 +194,11 @@ public sealed class SqlServerStatementTests
                 + "[FK_Children_Parents_ParentId]; DROP TABLE IF EXISTS [it's].[Children], [it's].[Parents]",
             Dialect.Generate(SchemaOperations.Drop(context.GetModel()))
         );
+        Assert.Equal(
+            "CREATE DATABASE [a]]b]; IF @@ERROR = 0 ALTER DATABASE [a]]b] SET READ_COMMITTED_SNAPSHOT ON WITH ROLLBACK IMMEDIATE",
+            Dialect.Generate(new CreateDatabaseOperation("a]b"))
+        );
+        Assert.Equal("DROP DATABASE [a]]b]", Dialect.Generate(new DropDatabaseOperation("a]b")));
         Assert.True(context.GetModel().EntityTypes.Single(type => type.ClrType == typeof(SqlServerParent)).HasTriggers);
         Assert.False(context.GetModel().EntityTypes.Single(type => type.ClrType == typeof(SqlServerChild)).HasTriggers);
     }

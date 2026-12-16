@@ -94,15 +94,38 @@ public static class RawExecuting
         Check.Equal(3, sum, "the script's two statements affected 2 and 1 rows");
         Check.Equal(2L, await CountAsync(scope, "b", cancellation).ConfigureAwait(false), "rows the script's UPDATE changed");
 
+        string two =
+            $"UPDATE {Q(scope, "Coded")} SET {Q(scope, "Code")} = {{0}} WHERE {Q(scope, "Id")} <= 2; "
+            + $"DELETE FROM {Q(scope, "Coded")}";
+        // A parameterized text is a whole batch on SQL Server, as EF Core sends it: each statement commits alone.
+        if (scope.By(postgres: false, mysql: false, sqlserver: true))
+        {
+            int both = await context.Database.ExecuteSqlRawAsync(two, ["c"], cancellation).ConfigureAwait(false);
+            Check.Equal(4, both, "the two statements of a text with a hole affected 2 and 2 rows");
+            Check.Equal(0L, await CountAsync(scope, "c", cancellation).ConfigureAwait(false), "rows left after both");
+
+            await scope.ExecuteAsync("INSERT INTO [Coded] VALUES (2, 'a')", cancellation).ConfigureAwait(false);
+
+            DatabaseServerException half = await Check
+                .ThrowsAsync<DatabaseServerException>(
+                    () =>
+                        context.Database.ExecuteSqlRawAsync(
+                            "UPDATE [Coded] SET [Code] = {0}; INSERT INTO [Coded] VALUES (2, {0})",
+                            ["d"],
+                            cancellation
+                        ),
+                    "a text with a hole whose second statement fails"
+                )
+                .ConfigureAwait(false);
+            Check.Equal(2627, half.ErrorNumber, "the second statement's error");
+            Check.True(half.OutcomeUnknown, "a failure after a finished statement reports that work may stand");
+            Check.Equal(1L, await CountAsync(scope, "d", cancellation).ConfigureAwait(false), "the first statement stands");
+            return;
+        }
+
         DatabaseException failure = await Check
             .ThrowsAsync<DatabaseException>(
-                () =>
-                    context.Database.ExecuteSqlRawAsync(
-                        $"UPDATE {Q(scope, "Coded")} SET {Q(scope, "Code")} = {{0}} WHERE {Q(scope, "Id")} <= 2; "
-                            + $"DELETE FROM {Q(scope, "Coded")}",
-                        ["c"],
-                        cancellation
-                    ),
+                () => context.Database.ExecuteSqlRawAsync(two, ["c"], cancellation),
                 "a two-statement text with a hole"
             )
             .ConfigureAwait(false);

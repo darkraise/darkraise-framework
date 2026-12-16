@@ -16,7 +16,6 @@ internal static class SqlServerPending
 
     private static string[] Pending =>
         [
-            "Direct_forms",
             "Jobs_a_batch_that_fails_midway_returns_what_it_changed",
             "Jobs_a_concurrent_upsert_of_a_new_id_stores_one_row",
             "Jobs_a_job_that_left_the_predicate_keeps_its_row_and_history",
@@ -27,7 +26,5 @@ internal static class SqlServerPending
             "Jobs_registration_wires_retries_and_the_two_loggers",
             "Jobs_sixteen_fetchers_claim_each_job_once",
             "Jobs_without_auto_create_runs_no_ddl",
-            "Script_sums_and_holes_are_one_statement",
-            "a3_no_hole_value_appears_in_the_command_text_of_any_raw_api",
         ];
 }

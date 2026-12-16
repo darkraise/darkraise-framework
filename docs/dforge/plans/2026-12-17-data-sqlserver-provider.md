@@ -95,7 +95,7 @@ Delivers: asked 1 · Changes: query paths, SQL Server rows
 - The query, projection, relationship, grouping, set, collection and date rows; `Contains` up to and above 2,098 values.
 - Check: the query rows on `sqlserver-2025`; both versions in the background.
 
-### Phase 6: Bulk, raw SQL and schema
+### Phase 6: Bulk, raw SQL and schema (done)
 Delivers: asked 1 · Changes: bulk, raw SQL and schema paths, SQL Server rows
 - Check: the bulk, raw SQL and schema rows on both versions.
 
@@ -173,3 +173,9 @@ No parallel phases: one worktree, and each phase builds on the one before. Memor
 - 2026-12-17, phase 5: a packed list refuses a NaN, infinite or subnormal floating-point value before any I/O: the server reads a subnormal's text as 0, which would match a row that holds 0.
 - 2026-12-17, phase 5: the driver maps 512 (a subquery with a second row) to `21000`, its standard code, which the neutral rows expect.
 - 2026-12-17, phase 5: the `Save_graph_Severed` rows are not excluded: on SQL Server they assert error 1785, then create the table without the cascade, since the save severs the row itself.
+- 2026-12-17, phase 6: the lock in `master` is one per database name, owned by the session and released by closing the maintenance connection, which is therefore not pooled; it is taken before the existence read, for a drop too.
+- 2026-12-17, phase 6: `WITH ROLLBACK IMMEDIATE` (D9) costs about 3 s per created database on both versions, also with nobody connected; without it the setting takes 0.14 s but waits for any session in the database until the command times out, and neither `NO_WAIT` nor `LOCK_TIMEOUT` bounds that wait. Kept as approved.
+- 2026-12-17, phase 6: the server waits about 20 s before it refuses to drop a database in use (3702), so that refusal is a row of its own.
+- 2026-12-17, phase 6: the driver shows the server's text of 1785, 1801, 3702 and 8102 without `Include Error Detail`: their arguments are identifiers only (checked in `sys.messages` of both versions).
+- 2026-12-17, phase 6: an identity key cannot be changed by a bulk update (8102), and a text with a hole may hold several statements, each committing alone; both are SQL Server arms of the neutral rows, with porting rows left to phase 8.
+- 2026-12-17, phase 6: the refusal of a generated column without a default names the provider's own function (`NEWID()` here); MySQL's still names PostgreSQL's, which predates this plan.

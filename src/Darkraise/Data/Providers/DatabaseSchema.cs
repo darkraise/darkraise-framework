@@ -22,6 +22,12 @@ internal abstract class DatabaseSchema
     /// </summary>
     public abstract string ExistingTablesStatement { get; }
 
+    /// <summary>
+    /// Takes a lock on the database named by its only parameter until the maintenance connection closes, or fails; it
+    /// comes before the database's existence is read. Null for a server whose creation of a database is one step.
+    /// </summary>
+    public virtual string? DatabaseLockStatement => null;
+
     /// <summary>Returns a row when the database named by its only parameter exists.</summary>
     public abstract string DatabaseExistsStatement { get; }
 

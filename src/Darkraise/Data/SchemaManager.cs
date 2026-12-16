@@ -245,6 +245,7 @@ internal sealed class SchemaManager(DbContext context)
         return await OnMaintenanceAsync(
                 operation,
                 maintenance,
+                database,
                 async (connection, phase, token) =>
                 {
                     if (await DatabaseExistsAsync(connection, provider.Schema, database, token).ConfigureAwait(false))
@@ -278,6 +279,7 @@ internal sealed class SchemaManager(DbContext context)
         return await OnMaintenanceAsync(
                 operation,
                 maintenance,
+                database,
                 async (connection, phase, token) =>
                 {
                     if (!await DatabaseExistsAsync(connection, provider.Schema, database, token).ConfigureAwait(false))
@@ -301,11 +303,13 @@ internal sealed class SchemaManager(DbContext context)
             .ConfigureAwait(false);
     }
 
-    // One attempt on a connection of the maintenance source, logged as the context's commands; each statement runs alone,
-    // outside any transaction, classified as a lone statement once written and as a read before.
+    // One attempt on a connection of the maintenance source, under the provider's lock on the database where it has one,
+    // logged as the context's commands; each statement runs alone, outside any transaction, classified as a lone statement
+    // once written and as a read before.
     private async Task<bool> OnMaintenanceAsync(
         string operation,
         DatabaseSource maintenance,
+        string database,
         Func<DatabaseConnection, PhaseHolder, CancellationToken, Task<bool>> work,
         CancellationToken cancellationToken
     )
@@ -320,6 +324,12 @@ internal sealed class SchemaManager(DbContext context)
             await using (connection.ConfigureAwait(false))
             {
                 phase.Value = SavePhase.Find;
+                if (context.Options.Provider!.Schema.DatabaseLockStatement is { } take)
+                {
+                    DatabaseCommand command = connection.CreateCommand(take);
+                    command.Parameters.Add(database);
+                    await command.ExecuteAsync(cancellationToken).ConfigureAwait(false);
+                }
                 return await work(connection, phase, cancellationToken).ConfigureAwait(false);
             }
         }

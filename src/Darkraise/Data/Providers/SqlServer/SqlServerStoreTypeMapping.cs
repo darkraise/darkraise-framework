@@ -85,6 +85,9 @@ internal sealed class SqlServerStoreTypeMapping : StoreTypeMapping
     public override string CollationExample => "Latin1_General_100_BIN2";
 
     /// <inheritdoc/>
+    public override string GuidDefaultSql => "NEWID()";
+
+    /// <inheritdoc/>
     /// <remarks>T-SQL takes a collation's name bare, so it is held to letters, digits and underscores.</remarks>
     public override string? CollationProblem(string collation) =>
         SqlServerTypeNames.IsCollationName(collation)
