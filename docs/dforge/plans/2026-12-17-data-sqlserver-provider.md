@@ -2,7 +2,7 @@
 
 **Asked:** 1. The SQL Server dialect and provider pass the provider behaviour suite on SQL Server 2022 and 2025 (R36) 2. Job storage runs on SQL Server 3. The `data.sqlserver.orm.*` benchmark rows run 4. The carried rows mysql-provider 17 and 30 and sqlserver 20 are closed — phase 2 of `docs/dforge/plans/2026-12-17-data-programme.md`
 **Panel:** requirements, design, feasibility, verification, risk (judge-fable), then design and risk once more; judge judge-opus; 35 confirmed and fixed (3 of them in part), 0 refuted
-**Approved:**
+**Approved:** 2026-12-17, decisions 1-4 as recommended
 
 ## What reading the code found (2026-12-17)
 
@@ -60,10 +60,10 @@ EF Core 10 (its generated texts were printed): one parameter per element in `Con
 
 ## Decisions for the owner
 
-1. What `Kind` must a `DateTime` in a `datetime2` column have? — recommended: UTC, as you chose for PostgreSQL and MySQL: any other `Kind` is refused before the save and reads come back as `Utc`, so one model behaves alike on every provider. A column mapped as `datetime` or `smalldatetime` takes and returns `Unspecified`. The cost: EF Core accepts any `Kind` and reads `Unspecified`, so an app whose `datetime2` columns hold local time must convert its data or its mapping when it ports. The alternative is EF Core's rule for this provider only.
-2. Which column does a `decimal` with no configured type get? — recommended: `decimal(38,18)`, because EF Core's `decimal(18,2)` rounds a stored 1.005 to 1.01 without an error, and the other two providers keep every digit. The cost: 17 bytes instead of 9, and fewer decimals when the server multiplies or divides (in a query, or in `ExecuteUpdateAsync`, where the result is stored): 6 for a product or quotient of two such columns, at least 8 for a column times a value of up to 9 digits, 6 for a longer value. `decimal(18,2)` is the reverse: stored values lose digits, products do not. Only tables `EnsureCreatedAsync` creates are affected, and `HasColumnType("decimal(18,2)")` gives EF Core's column. The third way is to refuse a model whose decimals name no type, which is safest and breaks "change only the `Use` call".
-3. Accept an explicit value for an identity key? — recommended: yes, by turning `IDENTITY_INSERT` on around that one insert, because PostgreSQL and MySQL accept it and code then ports unchanged. It needs `ALTER` permission on the table; without it the save fails with the server's error. EF Core refuses such a save (544) unless the app turns the setting on itself. If you decline, the tests' seeds insert through raw SQL on SQL Server instead, which makes phase 3 larger.
-4. Which property types can be a row version? — recommended: `byte[]` as the server's `rowversion`, as in EF Core, which also catches writes made outside the app; and `uint` as a `bigint` counter the save increments, as on MySQL, so a model written for the other providers runs here. The alternative is `byte[]` only.
+1. What `Kind` must a `DateTime` in a `datetime2` column have? — recommended: UTC, as you chose for PostgreSQL and MySQL: any other `Kind` is refused before the save and reads come back as `Utc`, so one model behaves alike on every provider. A column mapped as `datetime` or `smalldatetime` takes and returns `Unspecified`. The cost: EF Core accepts any `Kind` and reads `Unspecified`, so an app whose `datetime2` columns hold local time must convert its data or its mapping when it ports. The alternative is EF Core's rule for this provider only. **Decided 2026-12-17: UTC.**
+2. Which column does a `decimal` with no configured type get? — recommended: `decimal(38,18)`, because EF Core's `decimal(18,2)` rounds a stored 1.005 to 1.01 without an error, and the other two providers keep every digit. The cost: 17 bytes instead of 9, and fewer decimals when the server multiplies or divides (in a query, or in `ExecuteUpdateAsync`, where the result is stored): 6 for a product or quotient of two such columns, at least 8 for a column times a value of up to 9 digits, 6 for a longer value. `decimal(18,2)` is the reverse: stored values lose digits, products do not. Only tables `EnsureCreatedAsync` creates are affected, and `HasColumnType("decimal(18,2)")` gives EF Core's column. The third way is to refuse a model whose decimals name no type, which is safest and breaks "change only the `Use` call". **Decided 2026-12-17: `decimal(38,18)`.**
+3. Accept an explicit value for an identity key? — recommended: yes, by turning `IDENTITY_INSERT` on around that one insert, because PostgreSQL and MySQL accept it and code then ports unchanged. It needs `ALTER` permission on the table; without it the save fails with the server's error. EF Core refuses such a save (544) unless the app turns the setting on itself. If you decline, the tests' seeds insert through raw SQL on SQL Server instead, which makes phase 3 larger. **Decided 2026-12-17: yes.**
+4. Which property types can be a row version? — recommended: `byte[]` as the server's `rowversion`, as in EF Core, which also catches writes made outside the app; and `uint` as a `bigint` counter the save increments, as on MySQL, so a model written for the other providers runs here. The alternative is `byte[]` only. **Decided 2026-12-17: `byte[]` and `uint`.**
 
 ## Phases
 
@@ -143,3 +143,5 @@ No parallel phases: one worktree, and each phase builds on the one before. Memor
 - `feat/imaging-wave-a` changes the same workflow files: whichever branch merges second takes `master` in first.
 
 ## Log
+
+- 2026-12-17, approval: the owner approved the plan with decisions 1-4 as recommended.
