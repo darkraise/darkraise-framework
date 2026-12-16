@@ -43,7 +43,11 @@ failed Jobs test A38 with an `IOException` on `jobs.json`. On the third, win-x64
 
 The ledger commit after `c0f59b8b7` changes only the three `campaigns.jsonl` files and this report, so the push run
 and the nightly at `c0f59b8b7` cover the code. Gate 14's script compares the nightly's commit with the head, so it
-reads red on the new head until another nightly runs there or the owner rules that it need not.
+reads red on the new head; the owner accepted the nightly at `c0f59b8b7` on 2026-12-16.
+
+At the owner's word, `origin/master` was merged into local `master` (`420f33bca`; one conflict, a comment in
+`ManualClockGuardTests.cs`, which both sides had fixed alike) and `master` into the branch (`2d939436d`). The push run
+on that merged tree, 49708504339, passed every job.
 
 The first push run, at `33e7d22a6`, failed in `scenes`. The Windows runner's SDK 10.0.405 reports CA1517 for four
 methods that write through `foreach (ref …)`; this host has 10.0.404, which does not. `c0f59b8b7` writes those spans
@@ -81,9 +85,8 @@ review was started by mistake and stopped before it reported anything. Gates 7 a
 
 ## Not in scope, noticed
 
-- Local `master` lacks the 56 commits `origin/master` gained after `097dbe343` (control-size-layout among them). They
-  must be merged into `master` before this branch lands. Worktrees `-ef`, `-improvement`, `-speed` and doment's copy
-  are still on the history from before the rewrite.
+- Worktree `-improvement` and doment's copy are still on the history from before the rewrite, and so are the remote
+  branches pushed from it, such as `origin/feat/framework-verification-speed`.
 - `master`'s own push runs fail in `portable / macos` (run 49586698855 at `43edba72f`).
 - The Jobs test A38 (`JobsReliabilityAcceptanceTests.a38_a_missing_claim_names_an_older_server`) is flaky under
   NativeAOT: on Linux an `Assert.Single` failure, on win-x64 an `IOException` because the test writes `jobs.json`
