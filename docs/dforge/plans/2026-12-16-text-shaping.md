@@ -12,7 +12,7 @@ rules: untrusted input (R2), a fuzz target (R3), fidelity against a reference (R
 **Panel:** requirements, design, feasibility, verification, risk (dforge:judge-fable); judge dforge:judge-opus; round
 1: 29 confirmed and fixed, 0 refuted; round 2 (feasibility, verification): 12 confirmed and fixed; round 3
 (risk): 13 confirmed and fixed
-**Approved:** filled at approval
+**Approved:** 2026-12-16 by the owner, every decision for the owner as recommended (accepted risks included)
 **Closed:** filled when the owner accepts the report or gives the plan up
 
 ## What reading the code found

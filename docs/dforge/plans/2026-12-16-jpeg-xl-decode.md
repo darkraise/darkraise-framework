@@ -15,7 +15,7 @@ the owner's 2026-12-14 rescope (ported vectors and expected outputs, fuzz hours 
 Verify)
 **Panel:** requirements, design, feasibility, verification, risk (dforge:judge-fable); judge dforge:judge-opus; 23
 confirmed and fixed (re-checked by the judge), 0 refuted
-**Approved:** filled at approval
+**Approved:** 2026-12-16 by the owner, every decision for the owner as recommended (accepted risks included)
 **Closed:** filled when the owner accepts the report or gives the plan up
 
 ## What reading the code found
