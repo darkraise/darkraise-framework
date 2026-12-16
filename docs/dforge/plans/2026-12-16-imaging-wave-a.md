@@ -57,7 +57,7 @@ Delivers: as `2026-12-16-avif-decode.md` phase 6 · Changes: as that phase
 - Build `docs/dforge/plans/2026-12-16-avif-decode.md` phase 6 as written there (D2).
 - Check: that phase's Check.
 
-### Phase 7: AVIF phase 7 — Filters generalised, restoration, superres (building from 9155505; 7a done in c076366)
+### Phase 7: AVIF phase 7 — Filters generalised, restoration, superres (done)
 Delivers: as `2026-12-16-avif-decode.md` phase 7 · Changes: as that phase
 - Build `docs/dforge/plans/2026-12-16-avif-decode.md` phase 7 as written there (D2).
 - Check: that phase's Check.

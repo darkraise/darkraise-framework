@@ -371,7 +371,7 @@ Delivers: asked 1 · Changes: `Av1/Decoding/` (`Dequantizer`, `Av1Decoder`), tes
 - The encoder's subset decodes end to end with `Deblock` and `Cdef` as they are; quantizer matrices, lossless.
 - Check: `<f> "FullyQualifiedName~Codecs.Avif.AvifRoundTripDecode|FullyQualifiedName~Codecs.Avif.Av1StreamConformance"`
 
-### Phase 7: Filters generalised, restoration, superres (building from 9155505; 7a done in c076366)
+### Phase 7: Filters generalised, restoration, superres (done)
 Delivers: asked 1, 10 · Changes: `Av1/Filters/Deblock.cs`, `Cdef.cs`, `Av1/Intra/IntraEdge.cs`,
 `Av1/Bitstream/Av1SequenceHeader.cs`, `Av1/Filters/LoopRestoration.cs`, `SuperResolution.cs`,
 `Av1/Simd/RestorationSimd.cs`, `SimdChecks.Avif.cs`, the pinned counts, tests
@@ -669,3 +669,13 @@ may each take two sessions, split at the handoff.
 - 2026-12-17 · phase 7 · Superres reads the decoded plane at its 8-aligned width (`aom_yv12_copy_frame` copies the
   aligned width, and the last tile column pads from its edge), clamps reads at both ends, and carries the sampling
   phase across tile columns; the deblocked boundary rows are upscaled the same way.
+- 2026-12-17 · phase 7 · 7b: `RestorationSimd`'s vector paths (dispatched on `Av1Simd.Width`) take 8 columns a step
+  at 128 bits and 16 at 256, in 32-bit lanes as libaom's C sums are (unsigned where it is, so the self-guided products
+  wrap alike), and finish each row's last columns with the scalar sample; the A table is looked up lane by lane, there
+  being no portable gather. The projection reads a skipped filter's stale buffer and weighs it by 0. The checks
+  `simd RestorationSimd.Wiener` (luma and chroma taps random and at both ends of their coded ranges, widths 1 to 67)
+  and `simd RestorationSimd.SelfGuided` (every parameter set, projection ends, widths 1 to 70, a scratch pre-filled
+  with noise) run on seeded stripes at depths 8, 10 and 12; their vector helpers are listed in `SimdChecks.Helpers`.
+  The pinned AOT count goes from 162 to 164. A wrong rounding bias in the 256-bit Wiener vertical pass and a wrong
+  table clamp in the 128-bit coefficients each failed its check; the projection's 16-bit truncation cannot change a
+  value in range (the blend stays within about 31.4M, so under 16k after its shift), so a mutant there survives.

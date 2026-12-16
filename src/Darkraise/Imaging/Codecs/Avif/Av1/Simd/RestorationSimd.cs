@@ -4,7 +4,9 @@
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
 // and public NuGet distribution.
 
+using System.Runtime.Intrinsics;
 using Darkraise.Imaging.Codecs.Avif.Av1.Filters;
+using Darkraise.Imaging.Pixels;
 
 namespace Darkraise.Imaging.Codecs.Avif.Av1.Simd;
 
@@ -404,7 +406,8 @@ internal static class RestorationSimd
 
     // The Wiener filter: horizontally over the stripe and its 3 context rows above and below into temp (width by
     // height + 6, clamped to the intermediate range), then vertically into the output; each pass adds the centre
-    // sample at 128, the taps' implicit centre step.
+    // sample at 128, the taps' implicit centre step. The vector paths take 8 or 16 columns a step in 32-bit lanes, as
+    // the scalar sums are, and finish each row's last columns with the scalar sample.
     internal static void Wiener(
         ReadOnlySpan<ushort> input,
         int inputStride,
@@ -420,8 +423,22 @@ internal static class RestorationSimd
     )
     {
         (int round0, int round1) = WienerRounding(bitDepth);
-        WienerHorizontalScalar(input, inputStride, width, height + 2 * Border, horizontal, temp, round0, bitDepth);
-        WienerVerticalScalar(temp, width, height, vertical, output, outputOffset, outputStride, round1, bitDepth);
+        int rows = height + 2 * Border;
+        switch (Av1Simd.Width)
+        {
+            case SimdWidth.V256:
+                WienerHorizontalV256(input, inputStride, width, rows, horizontal, temp, round0, bitDepth);
+                WienerVerticalV256(temp, width, height, vertical, output, outputOffset, outputStride, round1, bitDepth);
+                break;
+            case SimdWidth.V128:
+                WienerHorizontalV128(input, inputStride, width, rows, horizontal, temp, round0, bitDepth);
+                WienerVerticalV128(temp, width, height, vertical, output, outputOffset, outputStride, round1, bitDepth);
+                break;
+            default:
+                WienerHorizontalScalar(input, inputStride, width, rows, horizontal, temp, round0, bitDepth);
+                WienerVerticalScalar(temp, width, height, vertical, output, outputOffset, outputStride, round1, bitDepth);
+                break;
+        }
     }
 
     internal static void WienerHorizontalScalar(
@@ -435,19 +452,104 @@ internal static class RestorationSimd
         int bitDepth
     )
     {
-        int limit = (1 << (bitDepth + 1 + FilterBits - round0)) - 1;
+        int limit = HorizontalLimit(bitDepth, round0);
         int offset = 1 << (bitDepth + FilterBits - 1);
         for (int y = 0; y < rows; y++)
         {
             ReadOnlySpan<ushort> line = input.Slice(y * inputStride, width + 2 * Border);
             Span<ushort> target = temp.Slice(y * width, width);
             for (int x = 0; x < width; x++)
+                target[x] = WienerHorizontalAt(line, x, filter, offset, round0, limit);
+        }
+    }
+
+    internal static void WienerHorizontalV128(
+        ReadOnlySpan<ushort> input,
+        int inputStride,
+        int width,
+        int rows,
+        ReadOnlySpan<short> filter,
+        Span<ushort> temp,
+        int round0,
+        int bitDepth
+    )
+    {
+        int limit = HorizontalLimit(bitDepth, round0);
+        int offset = 1 << (bitDepth + FilterBits - 1);
+        Vector128<int> bias = Vector128.Create(offset + ((1 << round0) >> 1));
+        Vector128<int> top = Vector128.Create(limit);
+        int end = width & ~7;
+        for (int y = 0; y < rows; y++)
+        {
+            ReadOnlySpan<ushort> line = input.Slice(y * inputStride, width + 2 * Border);
+            Span<ushort> target = temp.Slice(y * width, width);
+            for (int x = 0; x < end; x += 8)
             {
-                int sum = (line[x + Border] << FilterBits) + offset;
+                (Vector128<int> lo, Vector128<int> hi) = LoadV128(line, x + Border);
+                lo = bias + (lo << FilterBits);
+                hi = bias + (hi << FilterBits);
                 for (int k = 0; k < 2 * Border + 1; k++)
-                    sum += line[x + k] * filter[k];
-                target[x] = (ushort)Math.Clamp(RoundShift(sum, round0), 0, limit);
+                {
+                    Vector128<int> tap = Vector128.Create((int)filter[k]);
+                    (Vector128<int> l, Vector128<int> h) = LoadV128(line, x + k);
+                    lo += l * tap;
+                    hi += h * tap;
+                }
+
+                StoreV128(
+                    Vector128.Min(Vector128.Max(Vector128.ShiftRightArithmetic(lo, round0), Vector128<int>.Zero), top),
+                    Vector128.Min(Vector128.Max(Vector128.ShiftRightArithmetic(hi, round0), Vector128<int>.Zero), top),
+                    target[x..]
+                );
             }
+
+            for (int x = end; x < width; x++)
+                target[x] = WienerHorizontalAt(line, x, filter, offset, round0, limit);
+        }
+    }
+
+    internal static void WienerHorizontalV256(
+        ReadOnlySpan<ushort> input,
+        int inputStride,
+        int width,
+        int rows,
+        ReadOnlySpan<short> filter,
+        Span<ushort> temp,
+        int round0,
+        int bitDepth
+    )
+    {
+        int limit = HorizontalLimit(bitDepth, round0);
+        int offset = 1 << (bitDepth + FilterBits - 1);
+        Vector256<int> bias = Vector256.Create(offset + ((1 << round0) >> 1));
+        Vector256<int> top = Vector256.Create(limit);
+        int end = width & ~15;
+        for (int y = 0; y < rows; y++)
+        {
+            ReadOnlySpan<ushort> line = input.Slice(y * inputStride, width + 2 * Border);
+            Span<ushort> target = temp.Slice(y * width, width);
+            for (int x = 0; x < end; x += 16)
+            {
+                (Vector256<int> lo, Vector256<int> hi) = LoadV256(line, x + Border);
+                lo = bias + (lo << FilterBits);
+                hi = bias + (hi << FilterBits);
+                for (int k = 0; k < 2 * Border + 1; k++)
+                {
+                    Vector256<int> tap = Vector256.Create((int)filter[k]);
+                    (Vector256<int> l, Vector256<int> h) = LoadV256(line, x + k);
+                    lo += l * tap;
+                    hi += h * tap;
+                }
+
+                StoreV256(
+                    Vector256.Min(Vector256.Max(Vector256.ShiftRightArithmetic(lo, round0), Vector256<int>.Zero), top),
+                    Vector256.Min(Vector256.Max(Vector256.ShiftRightArithmetic(hi, round0), Vector256<int>.Zero), top),
+                    target[x..]
+                );
+            }
+
+            for (int x = end; x < width; x++)
+                target[x] = WienerHorizontalAt(line, x, filter, offset, round0, limit);
         }
     }
 
@@ -469,18 +571,139 @@ internal static class RestorationSimd
         {
             Span<ushort> target = output.Slice(outputOffset + y * outputStride, width);
             for (int x = 0; x < width; x++)
-            {
-                int sum = (temp[(y + Border) * width + x] << FilterBits) - offset;
-                for (int k = 0; k < 2 * Border + 1; k++)
-                    sum += temp[(y + k) * width + x] * filter[k];
-                target[x] = (ushort)Math.Clamp(RoundShift(sum, round1), 0, max);
-            }
+                target[x] = WienerVerticalAt(temp, width, y, x, filter, offset, round1, max);
         }
+    }
+
+    internal static void WienerVerticalV128(
+        ReadOnlySpan<ushort> temp,
+        int width,
+        int height,
+        ReadOnlySpan<short> filter,
+        Span<ushort> output,
+        int outputOffset,
+        int outputStride,
+        int round1,
+        int bitDepth
+    )
+    {
+        int max = (1 << bitDepth) - 1;
+        int offset = 1 << (bitDepth + round1 - 1);
+        Vector128<int> bias = Vector128.Create(((1 << round1) >> 1) - offset);
+        Vector128<int> top = Vector128.Create(max);
+        int end = width & ~7;
+        for (int y = 0; y < height; y++)
+        {
+            Span<ushort> target = output.Slice(outputOffset + y * outputStride, width);
+            for (int x = 0; x < end; x += 8)
+            {
+                (Vector128<int> lo, Vector128<int> hi) = LoadV128(temp, (y + Border) * width + x);
+                lo = bias + (lo << FilterBits);
+                hi = bias + (hi << FilterBits);
+                for (int k = 0; k < 2 * Border + 1; k++)
+                {
+                    Vector128<int> tap = Vector128.Create((int)filter[k]);
+                    (Vector128<int> l, Vector128<int> h) = LoadV128(temp, (y + k) * width + x);
+                    lo += l * tap;
+                    hi += h * tap;
+                }
+
+                StoreV128(
+                    Vector128.Min(Vector128.Max(Vector128.ShiftRightArithmetic(lo, round1), Vector128<int>.Zero), top),
+                    Vector128.Min(Vector128.Max(Vector128.ShiftRightArithmetic(hi, round1), Vector128<int>.Zero), top),
+                    target[x..]
+                );
+            }
+
+            for (int x = end; x < width; x++)
+                target[x] = WienerVerticalAt(temp, width, y, x, filter, offset, round1, max);
+        }
+    }
+
+    internal static void WienerVerticalV256(
+        ReadOnlySpan<ushort> temp,
+        int width,
+        int height,
+        ReadOnlySpan<short> filter,
+        Span<ushort> output,
+        int outputOffset,
+        int outputStride,
+        int round1,
+        int bitDepth
+    )
+    {
+        int max = (1 << bitDepth) - 1;
+        int offset = 1 << (bitDepth + round1 - 1);
+        Vector256<int> bias = Vector256.Create(((1 << round1) >> 1) - offset);
+        Vector256<int> top = Vector256.Create(max);
+        int end = width & ~15;
+        for (int y = 0; y < height; y++)
+        {
+            Span<ushort> target = output.Slice(outputOffset + y * outputStride, width);
+            for (int x = 0; x < end; x += 16)
+            {
+                (Vector256<int> lo, Vector256<int> hi) = LoadV256(temp, (y + Border) * width + x);
+                lo = bias + (lo << FilterBits);
+                hi = bias + (hi << FilterBits);
+                for (int k = 0; k < 2 * Border + 1; k++)
+                {
+                    Vector256<int> tap = Vector256.Create((int)filter[k]);
+                    (Vector256<int> l, Vector256<int> h) = LoadV256(temp, (y + k) * width + x);
+                    lo += l * tap;
+                    hi += h * tap;
+                }
+
+                StoreV256(
+                    Vector256.Min(Vector256.Max(Vector256.ShiftRightArithmetic(lo, round1), Vector256<int>.Zero), top),
+                    Vector256.Min(Vector256.Max(Vector256.ShiftRightArithmetic(hi, round1), Vector256<int>.Zero), top),
+                    target[x..]
+                );
+            }
+
+            for (int x = end; x < width; x++)
+                target[x] = WienerVerticalAt(temp, width, y, x, filter, offset, round1, max);
+        }
+    }
+
+    private static int HorizontalLimit(int bitDepth, int round0) => (1 << (bitDepth + 1 + FilterBits - round0)) - 1;
+
+    private static ushort WienerHorizontalAt(
+        ReadOnlySpan<ushort> line,
+        int x,
+        ReadOnlySpan<short> filter,
+        int offset,
+        int round0,
+        int limit
+    )
+    {
+        int sum = (line[x + Border] << FilterBits) + offset;
+        for (int k = 0; k < 2 * Border + 1; k++)
+            sum += line[x + k] * filter[k];
+        return (ushort)Math.Clamp(RoundShift(sum, round0), 0, limit);
+    }
+
+    private static ushort WienerVerticalAt(
+        ReadOnlySpan<ushort> temp,
+        int width,
+        int y,
+        int x,
+        ReadOnlySpan<short> filter,
+        int offset,
+        int round1,
+        int max
+    )
+    {
+        int sum = (temp[(y + Border) * width + x] << FilterBits) - offset;
+        for (int k = 0; k < 2 * Border + 1; k++)
+            sum += temp[(y + k) * width + x] * filter[k];
+        return (ushort)Math.Clamp(RoundShift(sum, round1), 0, max);
     }
 
     // The self-guided filter of parameter set set with projection (xqd0, xqd1): the radius-2 filter on alternate
     // rows (selfguided_restoration_fast_internal) and the radius-1 filter (selfguided_restoration_internal), each
-    // where its radius is not 0, projected onto the input (av1_decode_xq and the final blend).
+    // where its radius is not 0, projected onto the input (av1_decode_xq and the final blend). The vector paths keep
+    // libaom's 32-bit lanes (unsigned where it is), look the A table up lane by lane, and finish each row's last
+    // columns with the scalar sample.
     internal static void SelfGuided(
         ReadOnlySpan<ushort> input,
         int inputStride,
@@ -506,10 +729,11 @@ internal static class RestorationSimd
         Span<int> flt1 = ints.Slice(area, area);
         Span<int> a = ints.Slice(2 * area, abArea);
         Span<int> b = ints.Slice(2 * area + abArea, abArea);
+        SimdWidth simd = Av1Simd.Width;
         if (r0 > 0)
-            GuidedScalar(input, inputStride, width, height, r0, parameters[2], fast: true, a, b, flt0, bitDepth);
+            Guided(simd, input, inputStride, width, height, r0, parameters[2], fast: true, a, b, flt0, bitDepth);
         if (r1 > 0)
-            GuidedScalar(input, inputStride, width, height, r1, parameters[3], fast: false, a, b, flt1, bitDepth);
+            Guided(simd, input, inputStride, width, height, r1, parameters[3], fast: false, a, b, flt1, bitDepth);
 
         int xq0;
         int xq1;
@@ -529,20 +753,88 @@ internal static class RestorationSimd
             xq1 = (1 << PrjBits) - xq0 - xqd1;
         }
 
-        ProjectScalar(
-            input,
-            inputStride,
-            width,
-            height,
-            flt0,
-            flt1,
-            r0 > 0 ? xq0 : 0,
-            r1 > 0 ? xq1 : 0,
-            output,
-            outputOffset,
-            outputStride,
-            bitDepth
-        );
+        xq0 = r0 > 0 ? xq0 : 0;
+        xq1 = r1 > 0 ? xq1 : 0;
+        switch (simd)
+        {
+            case SimdWidth.V256:
+                ProjectV256(
+                    input,
+                    inputStride,
+                    width,
+                    height,
+                    flt0,
+                    flt1,
+                    xq0,
+                    xq1,
+                    output,
+                    outputOffset,
+                    outputStride,
+                    bitDepth
+                );
+                break;
+            case SimdWidth.V128:
+                ProjectV128(
+                    input,
+                    inputStride,
+                    width,
+                    height,
+                    flt0,
+                    flt1,
+                    xq0,
+                    xq1,
+                    output,
+                    outputOffset,
+                    outputStride,
+                    bitDepth
+                );
+                break;
+            default:
+                ProjectScalar(
+                    input,
+                    inputStride,
+                    width,
+                    height,
+                    flt0,
+                    flt1,
+                    xq0,
+                    xq1,
+                    output,
+                    outputOffset,
+                    outputStride,
+                    bitDepth
+                );
+                break;
+        }
+    }
+
+    private static void Guided(
+        SimdWidth simd,
+        ReadOnlySpan<ushort> input,
+        int inputStride,
+        int width,
+        int height,
+        int r,
+        int s,
+        bool fast,
+        Span<int> a,
+        Span<int> b,
+        Span<int> filtered,
+        int bitDepth
+    )
+    {
+        switch (simd)
+        {
+            case SimdWidth.V256:
+                GuidedV256(input, inputStride, width, height, r, s, fast, a, b, filtered, bitDepth);
+                break;
+            case SimdWidth.V128:
+                GuidedV128(input, inputStride, width, height, r, s, fast, a, b, filtered, bitDepth);
+                break;
+            default:
+                GuidedScalar(input, inputStride, width, height, r, s, fast, a, b, filtered, bitDepth);
+                break;
+        }
     }
 
     // calculate_intermediate_result and the filter of one radius: A and B over the stripe and a 1-sample border (every
@@ -562,64 +854,267 @@ internal static class RestorationSimd
     )
     {
         int abStride = width + 2;
-        int step = fast ? 2 : 1;
-        for (int i = -1; i < height + 1; i += step)
+        for (int i = -1; i < height + 1; i += fast ? 2 : 1)
         {
+            int row = (i + 1) * abStride + 1;
             for (int j = -1; j < width + 1; j++)
-            {
-                int sum = 0;
-                int squares = 0;
-                for (int dy = -r; dy <= r; dy++)
-                {
-                    ReadOnlySpan<ushort> line = input.Slice((i + dy + Border) * inputStride + j + Border - r, 2 * r + 1);
-                    foreach (ushort value in line)
-                    {
-                        sum += value;
-                        squares += value * value;
-                    }
-                }
-
-                (a[(i + 1) * abStride + j + 1], b[(i + 1) * abStride + j + 1]) = Coefficients(sum, squares, r, s, bitDepth);
-            }
+                (a[row + j], b[row + j]) = BoxAt(input, inputStride, i, j, r, s, bitDepth);
         }
 
         for (int i = 0; i < height; i++)
         {
             for (int j = 0; j < width; j++)
-            {
-                int k = (i + 1) * abStride + j + 1;
-                int value = input[(i + Border) * inputStride + j + Border];
-                int weightA;
-                int weightB;
-                int shift;
-                if (!fast)
-                {
-                    weightA = Cross(a, k, abStride) * 4 + Diagonals(a, k, abStride) * 3;
-                    weightB = Cross(b, k, abStride) * 4 + Diagonals(b, k, abStride) * 3;
-                    shift = SgrBits + 5 - RstBits;
-                }
-                else if ((i & 1) == 0)
-                {
-                    weightA = (a[k - abStride] + a[k + abStride]) * 6 + Diagonals(a, k, abStride) * 5;
-                    weightB = (b[k - abStride] + b[k + abStride]) * 6 + Diagonals(b, k, abStride) * 5;
-                    shift = SgrBits + 5 - RstBits;
-                }
-                else
-                {
-                    weightA = a[k] * 6 + (a[k - 1] + a[k + 1]) * 5;
-                    weightB = b[k] * 6 + (b[k - 1] + b[k + 1]) * 5;
-                    shift = SgrBits + 4 - RstBits;
-                }
-
-                filtered[i * width + j] = RoundShift(weightA * value + weightB, shift);
-            }
+                filtered[i * width + j] = GuidedAt(input, inputStride, a, b, abStride, i, j, fast);
         }
     }
 
-    private static int Cross(Span<int> v, int k, int stride) => v[k] + v[k - 1] + v[k + 1] + v[k - stride] + v[k + stride];
+    // Eight columns a step: the box sums of A and B in two halves of 4, the weights over A and B in two halves.
+    internal static void GuidedV128(
+        ReadOnlySpan<ushort> input,
+        int inputStride,
+        int width,
+        int height,
+        int r,
+        int s,
+        bool fast,
+        Span<int> a,
+        Span<int> b,
+        Span<int> filtered,
+        int bitDepth
+    )
+    {
+        int abStride = width + 2;
+        int n = (2 * r + 1) * (2 * r + 1);
+        for (int i = -1; i < height + 1; i += fast ? 2 : 1)
+        {
+            int row = (i + 1) * abStride + 1;
+            int j = -1;
+            for (; j + 8 <= width + 1; j += 8)
+            {
+                Vector128<int> sumLo = Vector128<int>.Zero;
+                Vector128<int> sumHi = Vector128<int>.Zero;
+                Vector128<int> squaresLo = Vector128<int>.Zero;
+                Vector128<int> squaresHi = Vector128<int>.Zero;
+                for (int dy = -r; dy <= r; dy++)
+                {
+                    int at = (i + dy + Border) * inputStride + j + Border - r;
+                    for (int dx = 0; dx <= 2 * r; dx++)
+                    {
+                        (Vector128<int> lo, Vector128<int> hi) = LoadV128(input, at + dx);
+                        sumLo += lo;
+                        sumHi += hi;
+                        squaresLo += lo * lo;
+                        squaresHi += hi * hi;
+                    }
+                }
 
-    private static int Diagonals(Span<int> v, int k, int stride) =>
+                (Vector128<int> aLo, Vector128<int> bLo) = CoefficientsV128(sumLo, squaresLo, n, s, bitDepth);
+                (Vector128<int> aHi, Vector128<int> bHi) = CoefficientsV128(sumHi, squaresHi, n, s, bitDepth);
+                aLo.CopyTo(a[(row + j)..]);
+                aHi.CopyTo(a[(row + j + 4)..]);
+                bLo.CopyTo(b[(row + j)..]);
+                bHi.CopyTo(b[(row + j + 4)..]);
+            }
+
+            for (; j < width + 1; j++)
+                (a[row + j], b[row + j]) = BoxAt(input, inputStride, i, j, r, s, bitDepth);
+        }
+
+        int end = width & ~7;
+        for (int i = 0; i < height; i++)
+        {
+            int shift = fast && (i & 1) == 1 ? SgrBits + 4 - RstBits : SgrBits + 5 - RstBits;
+            Vector128<int> half = Vector128.Create((1 << shift) >> 1);
+            for (int j = 0; j < end; j += 8)
+            {
+                int k = (i + 1) * abStride + j + 1;
+                (Vector128<int> lo, Vector128<int> hi) = LoadV128(input, (i + Border) * inputStride + j + Border);
+                Vector128
+                    .ShiftRightArithmetic(
+                        WeighV128(a, k, abStride, fast, i) * lo + WeighV128(b, k, abStride, fast, i) + half,
+                        shift
+                    )
+                    .CopyTo(filtered[(i * width + j)..]);
+                Vector128
+                    .ShiftRightArithmetic(
+                        WeighV128(a, k + 4, abStride, fast, i) * hi + WeighV128(b, k + 4, abStride, fast, i) + half,
+                        shift
+                    )
+                    .CopyTo(filtered[(i * width + j + 4)..]);
+            }
+
+            for (int j = end; j < width; j++)
+                filtered[i * width + j] = GuidedAt(input, inputStride, a, b, abStride, i, j, fast);
+        }
+    }
+
+    // Sixteen columns a step, in two halves of 8.
+    internal static void GuidedV256(
+        ReadOnlySpan<ushort> input,
+        int inputStride,
+        int width,
+        int height,
+        int r,
+        int s,
+        bool fast,
+        Span<int> a,
+        Span<int> b,
+        Span<int> filtered,
+        int bitDepth
+    )
+    {
+        int abStride = width + 2;
+        int n = (2 * r + 1) * (2 * r + 1);
+        for (int i = -1; i < height + 1; i += fast ? 2 : 1)
+        {
+            int row = (i + 1) * abStride + 1;
+            int j = -1;
+            for (; j + 16 <= width + 1; j += 16)
+            {
+                Vector256<int> sumLo = Vector256<int>.Zero;
+                Vector256<int> sumHi = Vector256<int>.Zero;
+                Vector256<int> squaresLo = Vector256<int>.Zero;
+                Vector256<int> squaresHi = Vector256<int>.Zero;
+                for (int dy = -r; dy <= r; dy++)
+                {
+                    int at = (i + dy + Border) * inputStride + j + Border - r;
+                    for (int dx = 0; dx <= 2 * r; dx++)
+                    {
+                        (Vector256<int> lo, Vector256<int> hi) = LoadV256(input, at + dx);
+                        sumLo += lo;
+                        sumHi += hi;
+                        squaresLo += lo * lo;
+                        squaresHi += hi * hi;
+                    }
+                }
+
+                (Vector256<int> aLo, Vector256<int> bLo) = CoefficientsV256(sumLo, squaresLo, n, s, bitDepth);
+                (Vector256<int> aHi, Vector256<int> bHi) = CoefficientsV256(sumHi, squaresHi, n, s, bitDepth);
+                aLo.CopyTo(a[(row + j)..]);
+                aHi.CopyTo(a[(row + j + 8)..]);
+                bLo.CopyTo(b[(row + j)..]);
+                bHi.CopyTo(b[(row + j + 8)..]);
+            }
+
+            for (; j < width + 1; j++)
+                (a[row + j], b[row + j]) = BoxAt(input, inputStride, i, j, r, s, bitDepth);
+        }
+
+        int end = width & ~15;
+        for (int i = 0; i < height; i++)
+        {
+            int shift = fast && (i & 1) == 1 ? SgrBits + 4 - RstBits : SgrBits + 5 - RstBits;
+            Vector256<int> half = Vector256.Create((1 << shift) >> 1);
+            for (int j = 0; j < end; j += 16)
+            {
+                int k = (i + 1) * abStride + j + 1;
+                (Vector256<int> lo, Vector256<int> hi) = LoadV256(input, (i + Border) * inputStride + j + Border);
+                Vector256
+                    .ShiftRightArithmetic(
+                        WeighV256(a, k, abStride, fast, i) * lo + WeighV256(b, k, abStride, fast, i) + half,
+                        shift
+                    )
+                    .CopyTo(filtered[(i * width + j)..]);
+                Vector256
+                    .ShiftRightArithmetic(
+                        WeighV256(a, k + 8, abStride, fast, i) * hi + WeighV256(b, k + 8, abStride, fast, i) + half,
+                        shift
+                    )
+                    .CopyTo(filtered[(i * width + j + 8)..]);
+            }
+
+            for (int j = end; j < width; j++)
+                filtered[i * width + j] = GuidedAt(input, inputStride, a, b, abStride, i, j, fast);
+        }
+    }
+
+    // One position's box sum and box sum of squares of radius r, turned into its A and B.
+    private static (int A, int B) BoxAt(ReadOnlySpan<ushort> input, int inputStride, int i, int j, int r, int s, int bitDepth)
+    {
+        int sum = 0;
+        int squares = 0;
+        for (int dy = -r; dy <= r; dy++)
+        {
+            ReadOnlySpan<ushort> line = input.Slice((i + dy + Border) * inputStride + j + Border - r, 2 * r + 1);
+            foreach (ushort value in line)
+            {
+                sum += value;
+                squares += value * value;
+            }
+        }
+
+        return Coefficients(sum, squares, r, s, bitDepth);
+    }
+
+    // One sample's filtered value from the A and B around it (abStride apart by row, k at the sample).
+    private static int GuidedAt(
+        ReadOnlySpan<ushort> input,
+        int inputStride,
+        ReadOnlySpan<int> a,
+        ReadOnlySpan<int> b,
+        int abStride,
+        int i,
+        int j,
+        bool fast
+    )
+    {
+        int k = (i + 1) * abStride + j + 1;
+        int value = input[(i + Border) * inputStride + j + Border];
+        int weightA;
+        int weightB;
+        int shift;
+        if (!fast)
+        {
+            weightA = Cross(a, k, abStride) * 4 + Diagonals(a, k, abStride) * 3;
+            weightB = Cross(b, k, abStride) * 4 + Diagonals(b, k, abStride) * 3;
+            shift = SgrBits + 5 - RstBits;
+        }
+        else if ((i & 1) == 0)
+        {
+            weightA = (a[k - abStride] + a[k + abStride]) * 6 + Diagonals(a, k, abStride) * 5;
+            weightB = (b[k - abStride] + b[k + abStride]) * 6 + Diagonals(b, k, abStride) * 5;
+            shift = SgrBits + 5 - RstBits;
+        }
+        else
+        {
+            weightA = a[k] * 6 + (a[k - 1] + a[k + 1]) * 5;
+            weightB = b[k] * 6 + (b[k - 1] + b[k + 1]) * 5;
+            shift = SgrBits + 4 - RstBits;
+        }
+
+        return RoundShift(weightA * value + weightB, shift);
+    }
+
+    private static int Cross(ReadOnlySpan<int> v, int k, int stride) =>
+        v[k] + v[k - 1] + v[k + 1] + v[k - stride] + v[k + stride];
+
+    private static int Diagonals(ReadOnlySpan<int> v, int k, int stride) =>
         v[k - 1 - stride] + v[k - 1 + stride] + v[k + 1 - stride] + v[k + 1 + stride];
+
+    // GuidedAt's weights for 4 or 8 positions from k on.
+    private static Vector128<int> WeighV128(ReadOnlySpan<int> v, int k, int stride, bool fast, int i)
+    {
+        Vector128<int> diagonals = At(v, k - 1 - stride) + At(v, k - 1 + stride) + At(v, k + 1 - stride) + At(v, k + 1 + stride);
+        if (!fast)
+            return (At(v, k) + At(v, k - 1) + At(v, k + 1) + At(v, k - stride) + At(v, k + stride)) * 4 + diagonals * 3;
+        if ((i & 1) == 0)
+            return (At(v, k - stride) + At(v, k + stride)) * 6 + diagonals * 5;
+        return At(v, k) * 6 + (At(v, k - 1) + At(v, k + 1)) * 5;
+
+        static Vector128<int> At(ReadOnlySpan<int> v, int at) => Vector128.Create(v.Slice(at, 4));
+    }
+
+    private static Vector256<int> WeighV256(ReadOnlySpan<int> v, int k, int stride, bool fast, int i)
+    {
+        Vector256<int> diagonals = At(v, k - 1 - stride) + At(v, k - 1 + stride) + At(v, k + 1 - stride) + At(v, k + 1 + stride);
+        if (!fast)
+            return (At(v, k) + At(v, k - 1) + At(v, k + 1) + At(v, k - stride) + At(v, k + stride)) * 4 + diagonals * 3;
+        if ((i & 1) == 0)
+            return (At(v, k - stride) + At(v, k + stride)) * 6 + diagonals * 5;
+        return At(v, k) * 6 + (At(v, k - 1) + At(v, k + 1)) * 5;
+
+        static Vector256<int> At(ReadOnlySpan<int> v, int at) => Vector256.Create(v.Slice(at, 8));
+    }
 
     // One position's A (the blend factor, 1 to 256) and B from the box sum and the box sum of squares of radius r, in
     // libaom's unsigned 32-bit arithmetic.
@@ -635,8 +1130,74 @@ internal static class RestorationSimd
         return (weight, (int)(unchecked(product + (1u << (RecipBits - 1))) >> RecipBits));
     }
 
+    // Coefficients over 4 or 8 positions; the multiplications wrap as the scalar unsigned ones do.
+    private static (Vector128<int> A, Vector128<int> B) CoefficientsV128(
+        Vector128<int> sum,
+        Vector128<int> squares,
+        int n,
+        int s,
+        int bitDepth
+    )
+    {
+        int shift = bitDepth - 8;
+        Vector128<uint> a = Vector128
+            .ShiftRightArithmetic(squares + Vector128.Create((1 << (2 * shift)) >> 1), 2 * shift)
+            .AsUInt32();
+        Vector128<uint> b = Vector128.ShiftRightArithmetic(sum + Vector128.Create((1 << shift) >> 1), shift).AsUInt32();
+        Vector128<uint> an = a * (uint)n;
+        Vector128<uint> bb = b * b;
+        Vector128<uint> p = Vector128.AndNot(an - bb, Vector128.LessThan(an, bb));
+        Vector128<uint> z = Vector128.Min(
+            Vector128.ShiftRightLogical(p * (uint)s + Vector128.Create(1u << (MtableBits - 1)), MtableBits),
+            Vector128.Create(255u)
+        );
+        Vector128<int> weight = Vector128.Create(
+            XByXPlus1[(int)z.GetElement(0)],
+            XByXPlus1[(int)z.GetElement(1)],
+            XByXPlus1[(int)z.GetElement(2)],
+            XByXPlus1[(int)z.GetElement(3)]
+        );
+        Vector128<uint> product = (Vector128.Create(1 << SgrBits) - weight).AsUInt32() * sum.AsUInt32() * (uint)OneByX[n - 1];
+        return (weight, Vector128.ShiftRightLogical(product + Vector128.Create(1u << (RecipBits - 1)), RecipBits).AsInt32());
+    }
+
+    private static (Vector256<int> A, Vector256<int> B) CoefficientsV256(
+        Vector256<int> sum,
+        Vector256<int> squares,
+        int n,
+        int s,
+        int bitDepth
+    )
+    {
+        int shift = bitDepth - 8;
+        Vector256<uint> a = Vector256
+            .ShiftRightArithmetic(squares + Vector256.Create((1 << (2 * shift)) >> 1), 2 * shift)
+            .AsUInt32();
+        Vector256<uint> b = Vector256.ShiftRightArithmetic(sum + Vector256.Create((1 << shift) >> 1), shift).AsUInt32();
+        Vector256<uint> an = a * (uint)n;
+        Vector256<uint> bb = b * b;
+        Vector256<uint> p = Vector256.AndNot(an - bb, Vector256.LessThan(an, bb));
+        Vector256<uint> z = Vector256.Min(
+            Vector256.ShiftRightLogical(p * (uint)s + Vector256.Create(1u << (MtableBits - 1)), MtableBits),
+            Vector256.Create(255u)
+        );
+        Vector256<int> weight = Vector256.Create(
+            XByXPlus1[(int)z.GetElement(0)],
+            XByXPlus1[(int)z.GetElement(1)],
+            XByXPlus1[(int)z.GetElement(2)],
+            XByXPlus1[(int)z.GetElement(3)],
+            XByXPlus1[(int)z.GetElement(4)],
+            XByXPlus1[(int)z.GetElement(5)],
+            XByXPlus1[(int)z.GetElement(6)],
+            XByXPlus1[(int)z.GetElement(7)]
+        );
+        Vector256<uint> product = (Vector256.Create(1 << SgrBits) - weight).AsUInt32() * sum.AsUInt32() * (uint)OneByX[n - 1];
+        return (weight, Vector256.ShiftRightLogical(product + Vector256.Create(1u << (RecipBits - 1)), RecipBits).AsInt32());
+    }
+
     // The blend of av1_apply_selfguided_restoration_c: the input plus each filter's difference from it, weighted by
-    // xq0 and xq1 (0 for a skipped filter), truncated to 16 bits and clipped to the depth.
+    // xq0 and xq1 (0 for a skipped filter, whose buffer is then never read for its value), truncated to 16 bits and
+    // clipped to the depth.
     internal static void ProjectScalar(
         ReadOnlySpan<ushort> input,
         int inputStride,
@@ -655,20 +1216,164 @@ internal static class RestorationSimd
         int max = (1 << bitDepth) - 1;
         for (int i = 0; i < height; i++)
         {
+            Span<ushort> target = output.Slice(outputOffset + i * outputStride, width);
             for (int j = 0; j < width; j++)
-            {
-                int u = input[(i + Border) * inputStride + j + Border] << RstBits;
-                int v = u << PrjBits;
-                int k = i * width + j;
-                if (xq0 != 0)
-                    v += xq0 * (flt0[k] - u);
-                if (xq1 != 0)
-                    v += xq1 * (flt1[k] - u);
-                short w = unchecked((short)RoundShift(v, PrjBits + RstBits));
-                output[outputOffset + i * outputStride + j] = (ushort)Math.Clamp((int)w, 0, max);
-            }
+                target[j] = ProjectAt(input, inputStride, width, flt0, flt1, xq0, xq1, i, j, max);
         }
     }
+
+    // A skipped filter's weight is 0, so its stale buffer adds nothing to the lanes.
+    internal static void ProjectV128(
+        ReadOnlySpan<ushort> input,
+        int inputStride,
+        int width,
+        int height,
+        ReadOnlySpan<int> flt0,
+        ReadOnlySpan<int> flt1,
+        int xq0,
+        int xq1,
+        Span<ushort> output,
+        int outputOffset,
+        int outputStride,
+        int bitDepth
+    )
+    {
+        int max = (1 << bitDepth) - 1;
+        Vector128<int> top = Vector128.Create(max);
+        int end = width & ~7;
+        for (int i = 0; i < height; i++)
+        {
+            Span<ushort> target = output.Slice(outputOffset + i * outputStride, width);
+            for (int j = 0; j < end; j += 8)
+            {
+                int k = i * width + j;
+                (Vector128<int> lo, Vector128<int> hi) = LoadV128(input, (i + Border) * inputStride + j + Border);
+                StoreV128(Blend(lo, flt0, flt1, k, xq0, xq1, top), Blend(hi, flt0, flt1, k + 4, xq0, xq1, top), target[j..]);
+            }
+
+            for (int j = end; j < width; j++)
+                target[j] = ProjectAt(input, inputStride, width, flt0, flt1, xq0, xq1, i, j, max);
+        }
+
+        static Vector128<int> Blend(
+            Vector128<int> sample,
+            ReadOnlySpan<int> flt0,
+            ReadOnlySpan<int> flt1,
+            int k,
+            int xq0,
+            int xq1,
+            Vector128<int> top
+        )
+        {
+            Vector128<int> u = sample << RstBits;
+            Vector128<int> v =
+                (u << PrjBits) + (Vector128.Create(flt0.Slice(k, 4)) - u) * xq0 + (Vector128.Create(flt1.Slice(k, 4)) - u) * xq1;
+            Vector128<int> w = Vector128.ShiftRightArithmetic(
+                v + Vector128.Create(1 << (PrjBits + RstBits - 1)),
+                PrjBits + RstBits
+            );
+            w = Vector128.ShiftRightArithmetic(w << 16, 16);
+            return Vector128.Min(Vector128.Max(w, Vector128<int>.Zero), top);
+        }
+    }
+
+    internal static void ProjectV256(
+        ReadOnlySpan<ushort> input,
+        int inputStride,
+        int width,
+        int height,
+        ReadOnlySpan<int> flt0,
+        ReadOnlySpan<int> flt1,
+        int xq0,
+        int xq1,
+        Span<ushort> output,
+        int outputOffset,
+        int outputStride,
+        int bitDepth
+    )
+    {
+        int max = (1 << bitDepth) - 1;
+        Vector256<int> top = Vector256.Create(max);
+        int end = width & ~15;
+        for (int i = 0; i < height; i++)
+        {
+            Span<ushort> target = output.Slice(outputOffset + i * outputStride, width);
+            for (int j = 0; j < end; j += 16)
+            {
+                int k = i * width + j;
+                (Vector256<int> lo, Vector256<int> hi) = LoadV256(input, (i + Border) * inputStride + j + Border);
+                StoreV256(Blend(lo, flt0, flt1, k, xq0, xq1, top), Blend(hi, flt0, flt1, k + 8, xq0, xq1, top), target[j..]);
+            }
+
+            for (int j = end; j < width; j++)
+                target[j] = ProjectAt(input, inputStride, width, flt0, flt1, xq0, xq1, i, j, max);
+        }
+
+        static Vector256<int> Blend(
+            Vector256<int> sample,
+            ReadOnlySpan<int> flt0,
+            ReadOnlySpan<int> flt1,
+            int k,
+            int xq0,
+            int xq1,
+            Vector256<int> top
+        )
+        {
+            Vector256<int> u = sample << RstBits;
+            Vector256<int> v =
+                (u << PrjBits) + (Vector256.Create(flt0.Slice(k, 8)) - u) * xq0 + (Vector256.Create(flt1.Slice(k, 8)) - u) * xq1;
+            Vector256<int> w = Vector256.ShiftRightArithmetic(
+                v + Vector256.Create(1 << (PrjBits + RstBits - 1)),
+                PrjBits + RstBits
+            );
+            w = Vector256.ShiftRightArithmetic(w << 16, 16);
+            return Vector256.Min(Vector256.Max(w, Vector256<int>.Zero), top);
+        }
+    }
+
+    private static ushort ProjectAt(
+        ReadOnlySpan<ushort> input,
+        int inputStride,
+        int width,
+        ReadOnlySpan<int> flt0,
+        ReadOnlySpan<int> flt1,
+        int xq0,
+        int xq1,
+        int i,
+        int j,
+        int max
+    )
+    {
+        int u = input[(i + Border) * inputStride + j + Border] << RstBits;
+        int v = u << PrjBits;
+        int k = i * width + j;
+        if (xq0 != 0)
+            v += xq0 * (flt0[k] - u);
+        if (xq1 != 0)
+            v += xq1 * (flt1[k] - u);
+        short w = unchecked((short)RoundShift(v, PrjBits + RstBits));
+        return (ushort)Math.Clamp((int)w, 0, max);
+    }
+
+    // Eight samples from source[at] as two 4-lane halves.
+    private static (Vector128<int> Lo, Vector128<int> Hi) LoadV128(ReadOnlySpan<ushort> source, int at)
+    {
+        (Vector128<uint> lo, Vector128<uint> hi) = Vector128.Widen(Vector128.Create(source.Slice(at, 8)));
+        return (lo.AsInt32(), hi.AsInt32());
+    }
+
+    private static (Vector256<int> Lo, Vector256<int> Hi) LoadV256(ReadOnlySpan<ushort> source, int at)
+    {
+        (Vector256<uint> lo, Vector256<uint> hi) = Vector256.Widen(Vector256.Create(source.Slice(at, 16)));
+        return (lo.AsInt32(), hi.AsInt32());
+    }
+
+    // Two halves already clamped to 0 to 65535, narrowed into target.
+    private static void StoreV128(Vector128<int> lo, Vector128<int> hi, Span<ushort> target) =>
+        Vector128.Narrow(lo.AsUInt32(), hi.AsUInt32()).CopyTo(target);
+
+    private static void StoreV256(Vector256<int> lo, Vector256<int> hi, Span<ushort> target) =>
+        Vector256.Narrow(lo.AsUInt32(), hi.AsUInt32()).CopyTo(target);
 
     // ROUND_POWER_OF_TWO on a signed value: an arithmetic shift.
     private static int RoundShift(int value, int bits) => (value + ((1 << bits) >> 1)) >> bits;

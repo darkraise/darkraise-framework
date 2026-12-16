@@ -120,6 +120,32 @@ internal static partial class SimdChecks
                 "PyramidMath.Downsample8Bgra128",
             ],
             ["simd ResamplePasses.Horizontal"] = ["ResamplePasses.Lanes", "ResamplePasses.Store"],
+            ["simd RestorationSimd.SelfGuided"] =
+            [
+                "RestorationSimd.CoefficientsV128",
+                "RestorationSimd.CoefficientsV256",
+                "RestorationSimd.GuidedV128",
+                "RestorationSimd.GuidedV256",
+                "RestorationSimd.LoadV128",
+                "RestorationSimd.LoadV256",
+                "RestorationSimd.ProjectV128",
+                "RestorationSimd.ProjectV256",
+                "RestorationSimd.StoreV128",
+                "RestorationSimd.StoreV256",
+                "RestorationSimd.WeighV128",
+                "RestorationSimd.WeighV256",
+            ],
+            ["simd RestorationSimd.Wiener"] =
+            [
+                "RestorationSimd.LoadV128",
+                "RestorationSimd.LoadV256",
+                "RestorationSimd.StoreV128",
+                "RestorationSimd.StoreV256",
+                "RestorationSimd.WienerHorizontalV128",
+                "RestorationSimd.WienerHorizontalV256",
+                "RestorationSimd.WienerVerticalV128",
+                "RestorationSimd.WienerVerticalV256",
+            ],
             ["simd Sharpening.Apply"] =
             [
                 "ColorRows.Load",
