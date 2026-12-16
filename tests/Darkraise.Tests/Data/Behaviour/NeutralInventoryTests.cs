@@ -41,14 +41,7 @@ public sealed partial class NeutralInventoryTests
 
         MethodInfo[] neutral = NeutralMethods();
         Assert.NotEmpty(neutral);
-        // A pending row skips SQL Server alone, and ProviderChoiceGuardTests holds the list.
-        BehaviourTest[] rows =
-        [
-            .. BehaviourSuite.All.Select(row =>
-                SqlServerPending.Names.Contains(row.Name) ? row with { Providers = compiled } : row
-            ),
-        ];
-        Assert.Empty(NeutralProblems(neutral, rows, compiled));
+        Assert.Empty(NeutralProblems(neutral, BehaviourSuite.All, compiled));
     }
 
     [Fact]

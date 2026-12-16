@@ -95,6 +95,8 @@ internal static class ServerErrors
             512 => "21000",
             245 => "22018",
             8134 => "22012",
+            208 => "42S02",
+            207 => "42S22",
             _ => GeneralSqlState,
         };
 

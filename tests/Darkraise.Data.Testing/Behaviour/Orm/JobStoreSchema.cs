@@ -61,9 +61,15 @@ public static class JobStoreSchema
         }
 
         await using ServerScope other = await ServerScope.OpenAsync(server, cancellation).ConfigureAwait(false);
+        await using ServerScope home = await ServerScope.OpenAsync(server, cancellation).ConfigureAwait(false);
+        // A SQL Server scope's login may touch nothing outside its own schema.
+        if (home.By(postgres: false, mysql: false, sqlserver: true))
+            await other
+                .ExecuteAsync($"GRANT ALTER, SELECT ON SCHEMA::[{other.Home}] TO [{home.Home}]", cancellation)
+                .ConfigureAwait(false);
         await using JobStoreScope named = await JobStoreScope
             .CreateAsync(
-                server,
+                home,
                 cancellation,
                 o =>
                 {

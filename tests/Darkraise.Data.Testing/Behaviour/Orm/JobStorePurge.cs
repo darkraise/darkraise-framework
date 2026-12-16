@@ -238,11 +238,14 @@ public static class JobStorePurge
                     text == "BEGIN" ? "["
                     : text == "COMMIT" ? "]"
                     : text.StartsWith("SELECT ", StringComparison.Ordinal) ? "R"
-                    : text.Contains(scope.Q("DELETE FROM \"Jobs\""), StringComparison.Ordinal) ? "J"
-                    : text.Contains(scope.Q("DELETE FROM \"JobHistory\""), StringComparison.Ordinal) ? "H"
+                    : text.Contains(DeleteFrom(scope, "Jobs"), StringComparison.Ordinal) ? "J"
+                    : text.Contains(DeleteFrom(scope, "JobHistory"), StringComparison.Ordinal) ? "H"
                     : "?"
                 )
         );
+
+    private static string DeleteFrom(JobStoreScope scope, string table) =>
+        scope.Server.By($"DELETE FROM \"{table}\"", $"DELETE FROM `{table}`", $"DELETE [t0] FROM [{table}]");
 
     // The command texts a call sent, one per line.
     private static async Task<string> SentAsync(JobStoreScope scope, Func<Task> call)

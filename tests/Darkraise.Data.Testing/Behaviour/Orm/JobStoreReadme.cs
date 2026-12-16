@@ -18,7 +18,7 @@ public static class JobStoreReadme
     }
 
     public static async Task<JobState> JobStoreSampleAsync(
-        Action<DbContextOptionsBuilder<JobStorageContext>> useDatabase, // db => db.UsePostgres(…) or db.UseMySql(…)
+        Action<DbContextOptionsBuilder<JobStorageContext>> useDatabase, // db.UsePostgres(…), UseMySql(…) or UseSqlServer(…)
         CancellationToken cancellation
     )
     {

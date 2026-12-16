@@ -99,7 +99,7 @@ Delivers: asked 1 · Changes: query paths, SQL Server rows
 Delivers: asked 1 · Changes: bulk, raw SQL and schema paths, SQL Server rows
 - Check: the bulk, raw SQL and schema rows on both versions.
 
-### Phase 7: Job storage
+### Phase 7: Job storage (done)
 Delivers: asked 2 · Changes: `ServerErrors.cs`, `DatabaseJobStorage.cs`, its README, the job rows
 - Every contract and store row for SQL Server, plus SQL Server's golden DDL and an index-use row. A row that fails for another reason than D11 stops for the owner instead of changing the store's statements. Remove the pending list. Capture PostgreSQL's and MySQL's statements a third time: every text of the first capture is still there, and each new one belongs to a row this epic added or moved.
 - Check: the `Jobs_` rows on both versions.
@@ -179,3 +179,9 @@ No parallel phases: one worktree, and each phase builds on the one before. Memor
 - 2026-12-17, phase 6: the driver shows the server's text of 1785, 1801, 3702 and 8102 without `Include Error Detail`: their arguments are identifiers only (checked in `sys.messages` of both versions).
 - 2026-12-17, phase 6: an identity key cannot be changed by a bulk update (8102), and a text with a hole may hold several statements, each committing alone; both are SQL Server arms of the neutral rows, with porting rows left to phase 8.
 - 2026-12-17, phase 6: the refusal of a generated column without a default names the provider's own function (`NEWID()` here); MySQL's still names PostgreSQL's, which predates this plan.
+- 2026-12-17, phase 7: the store's statements and tables did not change; D11's codes cleared four of the ten pending rows, and the other six failed on the rows' own scaffolding: the form of SQL Server's texts, a trigger error that was not transient, rights on a second schema, sequences the scope's clean-up left, and retries the scope did not turn on.
+- 2026-12-17, phase 7: a retried failure is a real lock timeout (1222): the trigger reads, with `LOCK_TIMEOUT 0`, a row another session keeps locked, on its first run only.
+- 2026-12-17, phase 7: a trigger without `SET NOCOUNT ON` sends a count before the error, so a lone write it refuses has an unknown outcome and is not retried; the porting guide says so in phase 8.
+- 2026-12-17, phase 7: the index-use row holds few due and few running jobs: with 750 of 10,000 small rows due, SQL Server scans the table, which is the cheaper plan there.
+- 2026-12-17, phase 7: measured on both versions, sixteen fetchers claiming 200 jobs: 82 to 129 deadlocks and 24 to 28 s without `READ_COMMITTED_SNAPSHOT`, none and 5 to 6 s with it; every job was claimed once either way, at the default retries. The store's README and docs say to turn it on. The rows run without it and with short retry waits (20 of at most 200 ms), so a slow CI machine stays within a row's 60 s.
+- 2026-12-17, phase 7, third capture (A2): all 1,652 PostgreSQL texts are the same; of MySQL's 1,709 one differs, the hand-written `CREATE TABLE` of the saving row with the unknown enum value, which phase 3 qualified with its schema. Nothing the module sends changed.

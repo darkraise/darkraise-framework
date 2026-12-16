@@ -399,7 +399,11 @@ public static class JobStoreBatches
                 DatabaseException failure = await Check
                     .ThrowsAsync<DatabaseException>(run, $"{batch}: a batch whose first update is refused")
                     .ConfigureAwait(false);
-                Check.Equal("23514", (failure as DatabaseServerException)?.SqlState, $"{batch}: the server's error");
+                Check.Equal(
+                    schema.By(postgres: "23514", mysql: "23514", sqlserver: "HY000"),
+                    (failure as DatabaseServerException)?.SqlState,
+                    $"{batch}: the server's error"
+                );
                 Check.Equal("RC", Shape(scope, sent), $"{batch}: the commands");
                 Check.Equal("", Logged(scope, logged), $"{batch}: the lines the store logged");
                 states = $"{untouched}, {untouched}, {untouched}";

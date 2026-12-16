@@ -12,10 +12,11 @@ namespace Darkraise.Jobs.Storage.Database;
 /// </summary>
 /// <remarks>
 /// On PostgreSQL the database's default isolation level must be READ COMMITTED, PostgreSQL's own; on MySQL its default,
-/// REPEATABLE READ, is accepted. A database failure propagates
-/// as the data module throws it, and <see cref="OperationCanceledException"/> is never wrapped. Before its first
-/// operation the store checks once that the tables are its own: over tables of the same names without its claim
-/// columns every operation throws <see cref="InvalidOperationException"/> and changes nothing.
+/// REPEATABLE READ, is accepted; on SQL Server the database should have <c>READ_COMMITTED_SNAPSHOT</c> on, without which
+/// concurrent claims deadlock and have to be retried. A database failure propagates as the data module throws it, and
+/// <see cref="OperationCanceledException"/> is never wrapped. Before its first operation the store checks once that the
+/// tables are its own: over tables of the same names without its claim columns every operation throws
+/// <see cref="InvalidOperationException"/> and changes nothing.
 /// </remarks>
 [Experimental("DRDATA001")]
 public sealed partial class DatabaseJobStorage : IJobStorage
@@ -251,13 +252,14 @@ public sealed partial class DatabaseJobStorage : IJobStorage
         }
     }
 
-    // PostgreSQL's SQLSTATE, or MySQL's (whose integrity violations all share 23000, so its error number decides).
+    // PostgreSQL's SQLSTATE, or the one MySQL and SQL Server share, where every integrity violation is 23000 and the
+    // error number decides: MySQL's duplicate entry, or SQL Server's constraint and its unique index.
     internal static bool IsMissingTable(DatabaseServerException error) => error.SqlState is "42P01" or "42S02";
 
     internal static bool IsMissingColumn(DatabaseServerException error) => error.SqlState is "42703" or "42S22";
 
     internal static bool IsUniqueViolation(DatabaseServerException error) =>
-        error.SqlState == "23505" || (error.SqlState == "23000" && error.ErrorNumber == 1062);
+        error.SqlState == "23505" || (error.SqlState == "23000" && error.ErrorNumber is 1062 or 2627 or 2601);
 
     private void LogReplaced(int replaced)
     {

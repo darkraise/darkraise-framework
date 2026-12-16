@@ -39,7 +39,14 @@ public sealed partial class JobStoreScope : IAsyncDisposable
         Server = server;
         this.configure = configure;
         this.ownsServer = ownsServer;
-        options = Use(new DbContextOptionsBuilder<JobStorageContext>(), server).UseLogger(new CommandLogger(this)).Options;
+        DbContextOptionsBuilder<JobStorageContext> builder = Use(new DbContextOptionsBuilder<JobStorageContext>(), server)
+            .UseLogger(new CommandLogger(this));
+        // Without READ_COMMITTED_SNAPSHOT, off in the test databases, a candidate read and a claim often deadlock on SQL
+        // Server, so the rows need the retries UseDatabaseStorage turns on. The waits are short to keep a row within its
+        // limit, and the count is higher because short waits meet more deadlocks.
+        if (server.By(postgres: false, mysql: false, sqlserver: true))
+            builder.EnableRetryOnFailure(20, TimeSpan.FromMilliseconds(200));
+        options = builder.Options;
         Store = NewStore();
     }
 

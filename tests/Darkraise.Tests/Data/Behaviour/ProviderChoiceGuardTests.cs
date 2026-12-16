@@ -1,5 +1,4 @@
 using System.Text.RegularExpressions;
-using Darkraise.Data.Testing;
 
 namespace Darkraise.Tests.Data.Behaviour;
 
@@ -34,24 +33,6 @@ public sealed partial class ProviderChoiceGuardTests
     [InlineData("((PostgresServerScope)Scope).Schema", false)]
     [InlineData("scope.By(postgres: 1, mysql: 0, sqlserver: 0)", false)]
     public void The_scan_convicts_a_branch(string text, bool branch) => Assert.Equal(branch, Branch().IsMatch(text));
-
-    [Fact]
-    public void Pending_rows_are_neutral_rows_named_once()
-    {
-        string[] neutral =
-        [
-            .. BehaviourSuite
-                .All.Where(t => t.Providers.Contains("postgres") && t.Providers.Contains("mysql"))
-                .Select(t => t.Name),
-        ];
-
-        Assert.Empty(SqlServerPending.Names.Except(neutral));
-        Assert.Equal(SqlServerPending.Names.Distinct().Count(), SqlServerPending.Names.Count);
-        Assert.All(
-            BehaviourSuite.All.Where(t => neutral.Contains(t.Name) && !SqlServerPending.Names.Contains(t.Name)),
-            t => Assert.Contains("sqlserver", t.Providers)
-        );
-    }
 
     [GeneratedRegex(
         @"(Provider|ProductName)\s*(==|!=|is\b|\.Equals\()\s*(not\s+)?""|\bis\s+(not\s+)?(Postgres|MySql|SqlServer)ServerScope\b",

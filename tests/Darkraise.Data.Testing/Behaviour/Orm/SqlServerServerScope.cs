@@ -113,10 +113,10 @@ public sealed class SqlServerServerScope : ServerScope
                         + N' DROP CONSTRAINT ' + QUOTENAME(f.name) + N';' AS nvarchar(max)), N'')
                     FROM sys.foreign_keys f JOIN sys.schemas s ON s.schema_id = f.schema_id WHERE s.principal_id = @owner);
                 DECLARE @objects nvarchar(max) = (
-                    SELECT STRING_AGG(CAST(N'DROP ' + CASE o.type WHEN 'V' THEN N'VIEW ' ELSE N'TABLE ' END
+                    SELECT STRING_AGG(CAST(N'DROP ' + CASE o.type WHEN 'V' THEN N'VIEW ' WHEN 'U' THEN N'TABLE ' ELSE N'SEQUENCE ' END
                         + QUOTENAME(s.name) + N'.' + QUOTENAME(o.name) + N';' AS nvarchar(max)), N'') WITHIN GROUP (ORDER BY o.type DESC)
                     FROM sys.objects o JOIN sys.schemas s ON s.schema_id = o.schema_id
-                    WHERE s.principal_id = @owner AND o.type IN ('V', 'U'));
+                    WHERE s.principal_id = @owner AND o.type IN ('V', 'U', 'SO'));
                 DECLARE @schemas nvarchar(max) = (
                     SELECT STRING_AGG(CAST(N'DROP SCHEMA ' + QUOTENAME(name) + N';' AS nvarchar(max)), N'')
                     FROM sys.schemas WHERE principal_id = @owner);

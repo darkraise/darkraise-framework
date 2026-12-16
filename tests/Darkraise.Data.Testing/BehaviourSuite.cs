@@ -567,6 +567,10 @@ public static class BehaviourSuite
         Test(Behaviour.SqlServer.SchemaCreation.Sqlserver_schema_creation_drops_referencing_tables, "sqlserver"),
         Test(Behaviour.SqlServer.SchemaCreation.Sqlserver_schema_creation_managed_database, "sqlserver"),
         Test(Behaviour.SqlServer.SchemaCreation.Sqlserver_schema_creation_managed_database_in_use, "sqlserver"),
+        Test(Behaviour.SqlServer.JobStore.Sqlserver_job_store_golden_ddl, "sqlserver"),
+        Test(Behaviour.SqlServer.JobStore.Sqlserver_job_store_bounded_reads_use_indexes, "sqlserver"),
+        Test(Behaviour.SqlServer.JobStore.Sqlserver_job_store_ids_follow_collation, "sqlserver"),
+        Test(Behaviour.SqlServer.JobStore.Sqlserver_job_store_purge_batches_are_transactions, "sqlserver"),
         Test(Behaviour.SqlServer.Connecting.Sqlserver_connecting_opens_from_options_and_string, "sqlserver"),
         Test(Behaviour.SqlServer.Connecting.Sqlserver_connecting_wrong_password_and_database, "sqlserver"),
         Test(Behaviour.SqlServer.Tls.Sqlserver_tls_validation, "sqlserver"),
@@ -613,10 +617,7 @@ public static class BehaviourSuite
     public static BehaviourTest Neutral(Func<DatabaseServer, CancellationToken, Task> method)
     {
         ArgumentNullException.ThrowIfNull(method);
-        return Test(
-            method,
-            [.. NeutralProviders.Where(provider => provider != "sqlserver" || SqlServerPending.Runs(method.Method.Name))]
-        );
+        return Test(method, NeutralProviders);
     }
 
     // A property, not a field: All is initialised first, in declaration order.
