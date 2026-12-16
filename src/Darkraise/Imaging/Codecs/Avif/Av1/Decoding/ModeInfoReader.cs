@@ -1,0 +1,551 @@
+// Origin: https://aomedia.googlesource.com/aom/+/refs/tags/v3.14.1 av1/decoder/decodemv.c, av1/decoder/decodeframe.c, av1/common/av1_common_int.h, av1/common/blockd.h, av1/common/pred_common.h, av1/common/cfl.h, av1/common/reconintra.h, av1/common/seg_common.h
+// Version: libaom 3.14.1, ported to C#.
+// Licence: BSD 2-Clause with the Alliance for Open Media Patent License 1.0 (THIRD-PARTY-NOTICES.md).
+// Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
+// and public NuGet distribution.
+
+using Darkraise.Imaging.Codecs.Avif.Av1.Bitstream;
+using Darkraise.Imaging.Codecs.Avif.Av1.Entropy;
+using Darkraise.Imaging.Codecs.Avif.Av1.Intra;
+using Darkraise.Imaging.Codecs.Avif.Av1.Transform;
+using Darkraise.IO;
+
+namespace Darkraise.Imaging.Codecs.Avif.Av1.Decoding;
+
+// MB_MODE_INFO of a block of an intra frame as the decoder reads it: the elements the encoder codes (Mode), and the
+// position, partition, segment, quantizer index and loop filter deltas the later stages read.
+internal sealed class BlockInfo
+{
+    // FRAME_LF_COUNT.
+    internal const int FrameLfCount = 4;
+
+    internal BlockModeInfo Mode;
+    internal int MiRow;
+    internal int MiCol;
+    internal PartitionType Partition;
+    internal int SegmentId;
+    internal bool ChromaReference;
+
+    // current_qindex: the frame's base qindex after the deltas read so far in the tile.
+    internal int QIndex;
+
+    // delta_lf_from_base, and delta_lf by loop filter (Y vertical, Y horizontal, U, V) under delta_lf_multi.
+    internal int DeltaLfFromBase;
+    internal readonly int[] DeltaLf = new int[FrameLfCount];
+}
+
+// read_partition, read_intra_frame_mode_info and read_tx_size of one frame's tiles, with the contexts they read: the
+// mode info grid, the segment map, the partition and transform size contexts, the CDEF indices, the tile's delta q
+// and delta loop filter. Palette blocks and intra block copy are UnsupportedFormatException.
+internal sealed class ModeInfoReader
+{
+    // MAX_MIB_SIZE: a 128x128 superblock's side in 4x4 units.
+    private const int MaxMib = 32;
+
+    // A CDEF unit's side (64 samples) in 4x4 units.
+    private const int CdefUnitMi = 16;
+
+    // tx_size_wide[TX_SIZES_LARGEST].
+    private const byte LargestTxSide = 64;
+
+    private const int PartitionContextBase = 32;
+
+    private const int MaxQ = 255;
+
+    private const int MaxLoopFilter = 63;
+
+    // DELTA_Q_SMALL and DELTA_LF_SMALL; their CDFs have DELTA_Q_PROBS + 1 = 4 symbols.
+    private const int DeltaSmall = 3;
+
+    private const int DeltaSymbols = 4;
+
+    // SEG_LVL_SKIP.
+    private const int SegmentSkip = 6;
+
+    private readonly SequenceHeader _sequence;
+    private readonly FrameHeader _header;
+    private readonly int _miRows;
+    private readonly int _miCols;
+    private readonly int _subX;
+    private readonly int _subY;
+    private readonly bool _monochrome;
+    private readonly BlockSize _superblock;
+    private readonly int _superblockMi;
+    private readonly BlockInfo?[] _grid;
+    private readonly byte[] _segmentMap;
+    private readonly sbyte[] _cdef;
+    private readonly int _cdefCols;
+    private readonly byte[] _abovePartition;
+    private readonly byte[] _leftPartition = new byte[MaxMib];
+    private readonly byte[] _aboveTxfm;
+    private readonly byte[] _leftTxfm = new byte[MaxMib];
+    private readonly bool[] _cdefTransmitted = new bool[4];
+    private readonly int[] _deltaLf = new int[BlockInfo.FrameLfCount];
+    private RangeDecoder? _reader;
+    private FrameContext? _fc;
+    private int _tileRow;
+    private int _tileCol;
+    private int _currentQIndex;
+    private int _deltaLfFromBase;
+
+    internal ModeInfoReader(SequenceHeader sequence, FrameHeader header)
+    {
+        ArgumentNullException.ThrowIfNull(sequence);
+        ArgumentNullException.ThrowIfNull(header);
+        _sequence = sequence;
+        _header = header;
+        _miRows = header.MiRows;
+        _miCols = header.MiCols;
+        _subX = sequence.SubsamplingX;
+        _subY = sequence.SubsamplingY;
+        _monochrome = sequence.MonoChrome;
+        _superblock = sequence.Use128x128Superblock ? BlockSize.Block128x128 : BlockSize.Block64x64;
+        _superblockMi = BlockSizes.MiWidth(_superblock);
+        int alignedCols = (_miCols + MaxMib - 1) & ~(MaxMib - 1);
+        long units = (long)_miRows * _miCols;
+        AllocationHook.Report(units * IntPtr.Size);
+        _grid = new BlockInfo?[units];
+        _segmentMap = AllocationHook.Allocate<byte>((long)_miRows * _miCols);
+        _cdefCols = (_miCols + CdefUnitMi - 1) / CdefUnitMi;
+        _cdef = AllocationHook.Allocate<sbyte>((long)((_miRows + CdefUnitMi - 1) / CdefUnitMi) * _cdefCols);
+        _cdef.AsSpan().Fill(-1);
+        _abovePartition = AllocationHook.Allocate<byte>(alignedCols);
+        _aboveTxfm = AllocationHook.Allocate<byte>(alignedCols);
+    }
+
+    internal BlockSize Superblock => _superblock;
+
+    // The block covering the 4x4 unit at (r, c), null before it is read.
+    internal BlockInfo? Block(int r, int c) => _grid[r * _miCols + c];
+
+    // cur_frame->seg_map: each 4x4 unit's segment.
+    internal ReadOnlySpan<byte> SegmentMap => _segmentMap;
+
+    // cdef_strength of each 64x64 unit in raster order, -1 where every block of the unit is skipped.
+    internal ReadOnlySpan<sbyte> CdefIndices => _cdef;
+
+    // Whether the 4x4 row above r and the column left of c lie in the tile (up_available and left_available).
+    internal bool Up(int r) => r > _tileRow;
+
+    internal bool Left(int c) => c > _tileCol;
+
+    // av1_tile_init, av1_zero_above_context and av1_reset_loop_filter_delta, with the tile's current_base_qindex.
+    internal void StartTile(RangeDecoder reader, FrameContext fc, int miRow, int miCol)
+    {
+        _reader = reader;
+        _fc = fc;
+        _tileRow = miRow;
+        _tileCol = miCol;
+        Array.Clear(_abovePartition);
+        _aboveTxfm.AsSpan().Fill(LargestTxSide);
+        _currentQIndex = _header.BaseQIdx;
+        _deltaLfFromBase = 0;
+        Array.Clear(_deltaLf);
+    }
+
+    // av1_zero_left_context's partition and transform size halves.
+    internal void StartSuperblockRow()
+    {
+        Array.Clear(_leftPartition);
+        _leftTxfm.AsSpan().Fill(LargestTxSide);
+    }
+
+    // read_partition of a square block of at least 8x8 at (r, c).
+    internal PartitionType ReadPartition(int r, int c, BlockSize size, bool hasRows, bool hasCols)
+    {
+        if (!hasRows && !hasCols)
+            return PartitionType.Split;
+        int bsl = BlockSizes.MiWidthLog2(size) - 1;
+        int above = (_abovePartition[c] >> bsl) & 1;
+        int left = (_leftPartition[r & (MaxMib - 1)] >> bsl) & 1;
+        Span<ushort> cdf = _fc!.PartitionCdf(left * 2 + above + bsl * 4);
+        if (hasRows && hasCols)
+        {
+            int count =
+                size == BlockSize.Block8x8 ? 4
+                : size == BlockSize.Block128x128 ? 8
+                : 10;
+            return (PartitionType)_reader!.ReadSymbol(cdf, count);
+        }
+
+        // partition_gather_vert_alike and partition_gather_horz_alike: aom_read_cdf of the gathered two-symbol CDF,
+        // which does not adapt.
+        bool split;
+        if (hasCols)
+        {
+            ReadOnlySpan<PartitionType> gathered =
+            [
+                PartitionType.Vert,
+                PartitionType.Split,
+                PartitionType.HorzA,
+                PartitionType.VertA,
+                PartitionType.VertB,
+                PartitionType.Vert4,
+            ];
+            split = ReadGathered(cdf, gathered, size);
+            return split ? PartitionType.Split : PartitionType.Horz;
+        }
+
+        ReadOnlySpan<PartitionType> horizontal =
+        [
+            PartitionType.Horz,
+            PartitionType.Split,
+            PartitionType.HorzA,
+            PartitionType.HorzB,
+            PartitionType.VertA,
+            PartitionType.Horz4,
+        ];
+        split = ReadGathered(cdf, horizontal, size);
+        return split ? PartitionType.Split : PartitionType.Vert;
+    }
+
+    // get_partition_subsize of a square block, null where libaom has BLOCK_INVALID.
+    internal static BlockSize? Subsize(BlockSize size, PartitionType partition)
+    {
+        int w = BlockSizes.Width(size);
+        int h = BlockSizes.Height(size);
+        (int sw, int sh) = partition switch
+        {
+            PartitionType.None => (w, h),
+            PartitionType.Horz or PartitionType.HorzA or PartitionType.HorzB => (w, h / 2),
+            PartitionType.Vert or PartitionType.VertA or PartitionType.VertB => (w / 2, h),
+            PartitionType.Split => (w / 2, h / 2),
+            PartitionType.Horz4 => (w, h / 4),
+            _ => (w / 4, h),
+        };
+        for (int i = 0; i < BlockSizes.Count; i++)
+        {
+            var candidate = (BlockSize)i;
+            if (BlockSizes.Width(candidate) == sw && BlockSizes.Height(candidate) == sh)
+                return candidate;
+        }
+
+        return null;
+    }
+
+    // update_ext_partition_context.
+    internal void UpdatePartitionContext(int r, int c, BlockSize subsize, BlockSize size, PartitionType partition)
+    {
+        if (size < BlockSize.Block8x8)
+            return;
+        int hbs = BlockSizes.MiWidth(size) / 2;
+        BlockSize split = Subsize(size, PartitionType.Split)!.Value;
+        switch (partition)
+        {
+            case PartitionType.Split when size != BlockSize.Block8x8:
+                break;
+            case PartitionType.HorzA:
+                Update(r, c, split, subsize);
+                Update(r + hbs, c, subsize, subsize);
+                break;
+            case PartitionType.HorzB:
+                Update(r, c, subsize, subsize);
+                Update(r + hbs, c, split, subsize);
+                break;
+            case PartitionType.VertA:
+                Update(r, c, split, subsize);
+                Update(r, c + hbs, subsize, subsize);
+                break;
+            case PartitionType.VertB:
+                Update(r, c, subsize, subsize);
+                Update(r, c + hbs, split, subsize);
+                break;
+            default:
+                Update(r, c, subsize, size);
+                break;
+        }
+    }
+
+    // set_offsets, read_intra_frame_mode_info and parse_decode_block's read_tx_size and set_txfm_ctxs for the block at
+    // (r, c).
+    internal BlockInfo ReadBlock(int r, int c, BlockSize size, PartitionType partition)
+    {
+        RangeDecoder reader = _reader!;
+        FrameContext fc = _fc!;
+        int bw = BlockSizes.MiWidth(size);
+        int bh = BlockSizes.MiHeight(size);
+        int xMis = Math.Min(bw, _miCols - c);
+        int yMis = Math.Min(bh, _miRows - r);
+        bool up = Up(r);
+        bool left = Left(c);
+        BlockInfo? above = up ? _grid[(r - 1) * _miCols + c] : null;
+        BlockInfo? leftBlock = left ? _grid[r * _miCols + c - 1] : null;
+        var block = new BlockInfo
+        {
+            MiRow = r,
+            MiCol = c,
+            Partition = partition,
+            ChromaReference = ModeInfoWriter.IsChromaReference(r, c, size, _subX, _subY),
+        };
+        block.Mode.Size = size;
+        for (int y = 0; y < yMis; y++)
+            _grid.AsSpan((r + y) * _miCols + c, xMis).Fill(block);
+
+        if (_header.SegIdPreSkip)
+            block.SegmentId = ReadSegmentId(r, c, xMis, yMis, skip: false);
+        block.Mode.Skip = ReadSkip(block.SegmentId, above, leftBlock);
+        if (!_header.SegIdPreSkip)
+            block.SegmentId = ReadSegmentId(r, c, xMis, yMis, block.Mode.Skip);
+        ReadCdef(r, c, block.Mode.Skip);
+        ReadDeltaQ(block, r, c);
+        block.QIndex = _currentQIndex;
+
+        bool lossless = _header.Lossless[block.SegmentId];
+        PredictionMode aboveMode = above?.Mode.YMode ?? PredictionMode.Dc;
+        PredictionMode leftMode = leftBlock?.Mode.YMode ?? PredictionMode.Dc;
+        block.Mode.YMode = (PredictionMode)
+            reader.ReadSymbol(
+                fc.KfYCdf(ModeInfoWriter.ModeContext[(int)aboveMode], ModeInfoWriter.ModeContext[(int)leftMode]),
+                13
+            );
+        bool angleDeltas = ModeInfoWriter.UsesAngleDelta(size);
+        if (angleDeltas && IntraPredictor.IsDirectional(block.Mode.YMode))
+            block.Mode.YAngleDelta = ReadAngleDelta(block.Mode.YMode);
+
+        if (!_monochrome && block.ChromaReference)
+        {
+            bool cflAllowed = ModeInfoWriter.CflAllowed(size, lossless, _subX, _subY);
+            block.Mode.UvMode = (UvPredictionMode)
+                reader.ReadSymbol(fc.UvModeCdf(cflAllowed ? 1 : 0, (int)block.Mode.YMode), cflAllowed ? 14 : 13);
+            if (block.Mode.UvMode == UvPredictionMode.Cfl)
+                (block.Mode.CflAlphaIndex, block.Mode.CflAlphaSigns) = ReadCflAlphas();
+            PredictionMode uvIntra = ModeInfoWriter.UvIntraMode(block.Mode.UvMode);
+            if (angleDeltas && IntraPredictor.IsDirectional(uvIntra))
+                block.Mode.UvAngleDelta = ReadAngleDelta(uvIntra);
+        }
+
+        if (AllowsPalette(size))
+            ReadPaletteModeInfo(block, size);
+
+        if (
+            _sequence.EnableFilterIntra
+            && block.Mode.YMode == PredictionMode.Dc
+            && BlockSizes.Width(size) <= 32
+            && BlockSizes.Height(size) <= 32
+            && reader.ReadSymbol(fc.FilterIntraCdfs((int)size), 2) != 0
+        )
+            block.Mode.Filter = (FilterIntraMode)reader.ReadSymbol(fc.FilterIntraModeCdf(), 5);
+
+        block.Mode.TxSize = ReadTxSize(r, c, size, lossless);
+        _aboveTxfm.AsSpan(c, bw).Fill((byte)TxSizes.Width(block.Mode.TxSize));
+        _leftTxfm.AsSpan(r & (MaxMib - 1), bh).Fill((byte)TxSizes.Height(block.Mode.TxSize));
+        return block;
+    }
+
+    // update_partition_context: the above contexts across extent's width and the left contexts down its height take
+    // the values of size.
+    private void Update(int r, int c, BlockSize size, BlockSize extent)
+    {
+        _abovePartition.AsSpan(c, BlockSizes.MiWidth(extent)).Fill((byte)(PartitionContextBase - BlockSizes.MiWidth(size)));
+        _leftPartition
+            .AsSpan(r & (MaxMib - 1), BlockSizes.MiHeight(extent))
+            .Fill((byte)(PartitionContextBase - BlockSizes.MiHeight(size)));
+    }
+
+    private bool ReadGathered(ReadOnlySpan<ushort> cdf, ReadOnlySpan<PartitionType> gathered, BlockSize size)
+    {
+        int probability = Cdf.ProbabilityTop;
+        foreach (PartitionType element in gathered)
+        {
+            if (size == BlockSize.Block128x128 && element is PartitionType.Horz4 or PartitionType.Vert4)
+                continue;
+            int e = (int)element;
+            probability -= (e > 0 ? cdf[e - 1] : Cdf.ProbabilityTop) - cdf[e];
+        }
+
+        Span<ushort> split = [(ushort)(Cdf.ProbabilityTop - probability), 0, 0];
+        return _reader!.ReadSymbol(split, 2) != 0;
+    }
+
+    // read_intra_segment_id: the segment read against av1_get_spatial_seg_pred's prediction, or the prediction itself
+    // when skip, stored for the block's 4x4 units.
+    private int ReadSegmentId(int r, int c, int xMis, int yMis, bool skip)
+    {
+        if (!_header.SegmentationEnabled)
+            return 0;
+        bool up = Up(r);
+        bool left = Left(c);
+        int upLeft = up && left ? _segmentMap[(r - 1) * _miCols + c - 1] : -1;
+        int above = up ? _segmentMap[(r - 1) * _miCols + c] : -1;
+        int leftId = left ? _segmentMap[r * _miCols + c - 1] : -1;
+        int cdfIndex =
+            upLeft < 0 ? 0
+            : upLeft == above && upLeft == leftId ? 2
+            : upLeft == above || upLeft == leftId || above == leftId ? 1
+            : 0;
+        int prediction =
+            above < 0 ? Math.Max(leftId, 0)
+            : leftId < 0 ? above
+            : upLeft == above ? above
+            : leftId;
+
+        int segment = prediction;
+        if (!skip)
+        {
+            int coded = _reader!.ReadSymbol(_fc!.SegSpatialPredSegCdf(cdfIndex), FrameHeader.MaxSegments);
+            segment = NegDeinterleave(coded, prediction, _header.LastActiveSegId + 1);
+            if (segment < 0 || segment > _header.LastActiveSegId)
+                throw new MalformedFileException("An AV1 block's segment_id is past the last active segment.");
+        }
+
+        for (int y = 0; y < yMis; y++)
+            _segmentMap.AsSpan((r + y) * _miCols + c, xMis).Fill((byte)segment);
+        return segment;
+    }
+
+    // av1_neg_deinterleave.
+    internal static int NegDeinterleave(int diff, int reference, int max)
+    {
+        if (reference == 0)
+            return diff;
+        if (reference >= max - 1)
+            return max - diff - 1;
+        if (2 * reference < max)
+        {
+            if (diff <= 2 * reference)
+                return (diff & 1) != 0 ? reference + ((diff + 1) >> 1) : reference - (diff >> 1);
+            return diff;
+        }
+
+        if (diff <= 2 * (max - reference - 1))
+            return (diff & 1) != 0 ? reference + ((diff + 1) >> 1) : reference - (diff >> 1);
+        return max - (diff + 1);
+    }
+
+    // read_skip_txfm.
+    private bool ReadSkip(int segment, BlockInfo? above, BlockInfo? left)
+    {
+        if (_header.SegmentationEnabled && _header.FeatureEnabled[segment, SegmentSkip])
+            return true;
+        int context = (above?.Mode.Skip == true ? 1 : 0) + (left?.Mode.Skip == true ? 1 : 0);
+        return _reader!.ReadSymbol(_fc!.SkipTxfmCdfs(context), 2) != 0;
+    }
+
+    // read_cdef: the strength index of each 64x64 unit, on its first block that is not skipped.
+    private void ReadCdef(int r, int c, bool skip)
+    {
+        if (_header.CodedLossless || _header.AllowIntrabc)
+            return;
+        int mask = _superblockMi - 1;
+        if ((r & mask) == 0 && (c & mask) == 0)
+            Array.Clear(_cdefTransmitted);
+        int index =
+            _superblock == BlockSize.Block128x128 ? ((c & CdefUnitMi) != 0 ? 1 : 0) + 2 * ((r & CdefUnitMi) != 0 ? 1 : 0) : 0;
+        if (_cdefTransmitted[index] || skip)
+            return;
+        _cdef[(r / CdefUnitMi) * _cdefCols + c / CdefUnitMi] = (sbyte)_reader!.ReadLiteral(_header.CdefBits);
+        _cdefTransmitted[index] = true;
+    }
+
+    // read_delta_q_params: the tile's current_base_qindex, then its delta loop filter levels.
+    private void ReadDeltaQ(BlockInfo block, int r, int c)
+    {
+        if (!_header.DeltaQPresent)
+            return;
+        BlockSize size = block.Mode.Size;
+        bool skip = block.Mode.Skip;
+        int delta = ReadDelta(_fc!.DeltaQCdf(), r, c, size, skip);
+        _currentQIndex = Math.Clamp(_currentQIndex + (delta << _header.DeltaQResLog2), 1, MaxQ);
+        if (!_header.DeltaLfPresent)
+            return;
+        if (_header.DeltaLfMulti)
+        {
+            int count = _sequence.NumPlanes > 1 ? BlockInfo.FrameLfCount : BlockInfo.FrameLfCount - 2;
+            for (int i = 0; i < count; i++)
+            {
+                int level = _deltaLf[i] + (ReadDelta(_fc!.DeltaLfMultiCdf(i), r, c, size, skip) << _header.DeltaLfResLog2);
+                block.DeltaLf[i] = _deltaLf[i] = Math.Clamp(level, -MaxLoopFilter, MaxLoopFilter);
+            }
+        }
+        else
+        {
+            int level = _deltaLfFromBase + (ReadDelta(_fc!.DeltaLfCdf(), r, c, size, skip) << _header.DeltaLfResLog2);
+            block.DeltaLfFromBase = _deltaLfFromBase = Math.Clamp(level, -MaxLoopFilter, MaxLoopFilter);
+        }
+    }
+
+    // read_delta_qindex and read_delta_lflevel: coded on a superblock's first block unless it is a skipped block of
+    // the superblock's size.
+    private int ReadDelta(Span<ushort> cdf, int r, int c, BlockSize size, bool skip)
+    {
+        int mask = _superblockMi - 1;
+        if ((r & mask) != 0 || (c & mask) != 0 || (size == _superblock && skip))
+            return 0;
+        RangeDecoder reader = _reader!;
+        int abs = reader.ReadSymbol(cdf, DeltaSymbols);
+        if (abs >= DeltaSmall)
+        {
+            int remainingBits = reader.ReadLiteral(3) + 1;
+            abs = reader.ReadLiteral(remainingBits) + (1 << remainingBits) + 1;
+        }
+
+        bool negative = abs == 0 || reader.ReadBit() != 0;
+        return negative ? -abs : abs;
+    }
+
+    private int ReadAngleDelta(PredictionMode mode) =>
+        _reader!.ReadSymbol(_fc!.AngleDeltaCdf(mode - PredictionMode.V), 2 * IntraPredictor.MaxAngleDelta + 1)
+        - IntraPredictor.MaxAngleDelta;
+
+    // read_cfl_alphas: the joint sign, then each nonzero sign's magnitude.
+    private (int AlphaIndex, int JointSign) ReadCflAlphas()
+    {
+        RangeDecoder reader = _reader!;
+        FrameContext fc = _fc!;
+        int jointSign = reader.ReadSymbol(fc.CflSignCdf(), ChromaFromLuma.JointSigns);
+        int index = 0;
+        if (ChromaFromLuma.SignU(jointSign) != 0)
+            index = reader.ReadSymbol(fc.CflAlphaCdf(ChromaFromLuma.ContextU(jointSign)), ChromaFromLuma.AlphabetSize) << 4;
+        if (ChromaFromLuma.SignV(jointSign) != 0)
+            index += reader.ReadSymbol(fc.CflAlphaCdf(ChromaFromLuma.ContextV(jointSign)), ChromaFromLuma.AlphabetSize);
+        return (index, jointSign);
+    }
+
+    // av1_allow_palette; sb_type >= BLOCK_8X8 compares BLOCK_SIZE values, so 4x16 and 16x4 pass it.
+    private bool AllowsPalette(BlockSize size) =>
+        _header.AllowScreenContentTools
+        && BlockSizes.Width(size) <= 64
+        && BlockSizes.Height(size) <= 64
+        && size >= BlockSize.Block8x8;
+
+    // read_palette_mode_info's use flags. No block of the frame has a palette yet, so av1_get_palette_mode_ctx and the
+    // uv flag's context are 0.
+    private void ReadPaletteModeInfo(BlockInfo block, BlockSize size)
+    {
+        RangeDecoder reader = _reader!;
+        FrameContext fc = _fc!;
+        int sizeContext = System.Numerics.BitOperations.Log2((uint)(BlockSizes.Width(size) * BlockSizes.Height(size))) - 6;
+        if (block.Mode.YMode == PredictionMode.Dc && reader.ReadSymbol(fc.PaletteYModeCdf(sizeContext, 0), 2) != 0)
+            throw new UnsupportedFormatException("AV1 palette blocks are not decoded.");
+        if (
+            _sequence.NumPlanes > 1
+            && block.Mode.UvMode == UvPredictionMode.Dc
+            && block.ChromaReference
+            && reader.ReadSymbol(fc.PaletteUvModeCdf(0), 2) != 0
+        )
+            throw new UnsupportedFormatException("AV1 palette blocks are not decoded.");
+    }
+
+    // read_tx_size for an intra block: TX_4X4 in a lossless segment, the coded depth under TX_MODE_SELECT, else
+    // tx_size_from_tx_mode.
+    private TxSize ReadTxSize(int r, int c, BlockSize size, bool lossless)
+    {
+        if (lossless)
+            return TxSize.Tx4x4;
+        if (size == BlockSize.Block4x4)
+            return TxSize.Tx4x4;
+        if (_header.TxMode == TxMode.Only4x4)
+            return TxSize.Tx4x4;
+        if (_header.TxMode != TxMode.Select)
+            return ModeInfoWriter.MaxTxSize(size);
+        TxSize largest = ModeInfoWriter.MaxTxSize(size);
+        int aboveTx = _aboveTxfm[c] >= TxSizes.Width(largest) ? 1 : 0;
+        int leftTx = _leftTxfm[r & (MaxMib - 1)] >= TxSizes.Height(largest) ? 1 : 0;
+        int context = (Up(r) ? aboveTx : 0) + (Left(c) ? leftTx : 0);
+        int depth = _reader!.ReadSymbol(
+            _fc!.TxSizeCdf(ModeInfoWriter.TxSizeCategory(size), context),
+            ModeInfoWriter.MaxTxDepth(size) + 1
+        );
+        return ModeInfoWriter.LumaTxSize(size, depth);
+    }
+}

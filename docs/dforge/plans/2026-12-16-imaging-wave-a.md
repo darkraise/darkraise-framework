@@ -47,7 +47,7 @@ Delivers: as `2026-12-16-avif-decode.md` phase 4 · Changes: as that phase
 - Build `docs/dforge/plans/2026-12-16-avif-decode.md` phase 4 as written there (D2).
 - Check: that phase's Check.
 
-### Phase 5: AVIF phase 5 — Partition and mode info
+### Phase 5: AVIF phase 5 — Partition and mode info (done)
 Delivers: as `2026-12-16-avif-decode.md` phase 5 · Changes: as that phase
 - Build `docs/dforge/plans/2026-12-16-avif-decode.md` phase 5 as written there (D2).
 - Check: that phase's Check.

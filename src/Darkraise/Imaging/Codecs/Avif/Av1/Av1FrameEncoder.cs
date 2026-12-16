@@ -96,6 +96,11 @@ internal sealed partial class Av1FrameEncoder
     [ThreadStatic]
     internal static Action<int, int, BlockModeInfo>? BlockHook;
 
+    // A test hook: told each coded transform block's plane, size, type, quantized coefficients and eob as they are
+    // written.
+    [ThreadStatic]
+    internal static Action<int, TxSize, TxType, int[], int>? CoefficientHook;
+
     private Av1FrameEncoder(Av1Picture source, Av1EncodeSettings settings, CancellationToken cancellationToken)
     {
         _settings = settings;
@@ -671,6 +676,7 @@ internal sealed partial class Av1FrameEncoder
             EntropyContexts contexts = t.Contexts;
             ReadOnlySpan<int> qcoeffs = _pendingCoefficients.AsSpan(t.Offset, TxSizes.CodedArea(t.TxSize));
             CoefficientWriter.Write(_writer, _fc, t.TxSize, t.TxType, qcoeffs, t.Eob, ref contexts);
+            CoefficientHook?.Invoke(t.Contexts.Plane, t.TxSize, t.TxType, qcoeffs.ToArray(), t.Eob);
         }
 
         _pending.Clear();

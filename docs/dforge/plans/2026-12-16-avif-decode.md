@@ -358,7 +358,7 @@ Delivers: asked 1 · Changes: `Av1/Bitstream/` readers, `Av1/Entropy/RangeDecode
 - Check: `<f> "FullyQualifiedName~Codecs.Avif.Av1Header|FullyQualifiedName~Codecs.Avif.RangeDecoder"` — every case's
   headers equal `av1_headers.py`'s record; every `entenc` vector decodes back to its symbols.
 
-### Phase 5: Partition and mode info
+### Phase 5: Partition and mode info (done)
 Delivers: asked 1 · Changes: `Av1/Decoding/` (`TileDecoder`, `ModeInfoReader`, `CoefficientReader`), tests
 - Partitions, intra modes, chroma from luma, filter intra, transform sizes, the reading of segmentation and delta q
   and loop filter (checked against streams in phase 7, since the encoder writes neither), and the coefficient symbols,
@@ -610,3 +610,20 @@ may each take two sessions, split at the handoff.
   `FrameHeaderReader.ReadTileGroup` with each tile's data range (libaom's `get_tile_buffers`). The range decoder uses
   libaom's 32-bit `od_ec_window`. No tool test was added for the `av1-headers` kernel: the committed file and the C#
   theory exercise it.
+- 2026-12-16 · phase 5 · `TileDecoder` parses each tile through an `ITileBlockVisitor`: each block's mode info, then
+  every transform block in `decode_token_recon_block`'s order (64x64 units, planes, raster) with its quantized levels,
+  eob 0 where the block is skipped, so phase 6 reconstructs in libaom's order without holding a frame's coefficients.
+  `CoefficientReader` returns levels; dequantizing is phase 6's `Dequantizer`. The shared context helpers
+  (`CoefficientWriter.Contexts`, `NzMapContext`, `BrContext`, `ModeInfoWriter`'s size and mode tables) are reused,
+  not copied.
+- 2026-12-16 · phase 5 · Palette, intra block copy and loop restoration put symbols in the same tile stream, so until
+  phases 7 and 8 read them a frame with intra block copy or loop restoration, or a block whose palette flag is set, is
+  `UnsupportedFormatException`; the palette flags themselves are read (their context is 0 while no block has a
+  palette). Segmentation, delta q and delta loop filter are read as libaom reads them but no encoder file exercises
+  them; phase 7's stream rows check them (`NegDeinterleave` has a rule table).
+- 2026-12-16 · phase 5 · Test seams: `Av1FrameEncoder.CoefficientHook` beside `BlockHook`; `ModeInfoWriter.ModeContext`
+  and `CoefficientWriter.EobGroupStart` became internal and `BlockSizes.Count` was added. `ModeInfoRoundTripTests`
+  runs 66 settings cases (speeds 6 and 9, four layouts, three depths, lossless, every forced block of at most 64x64,
+  forced transforms to 64x64, forced modes, CfL and filter intra, forced skip, mixed mode info, two tiles); a
+  deliberately wrong coefficient sign fails it. The mode info grid reports its reference array to `AllocationHook`
+  by pointer size, since `Allocate` takes unmanaged types only.

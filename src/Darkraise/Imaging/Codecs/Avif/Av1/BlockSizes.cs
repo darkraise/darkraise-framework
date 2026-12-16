@@ -54,6 +54,9 @@ internal static class BlockSizes
     // BLOCK_SIZES: the square and 2:1 sizes, before the 4:1 ones.
     internal const int SquareAndHalfCount = 16;
 
+    // BLOCK_SIZES_ALL.
+    internal const int Count = 22;
+
     private static ReadOnlySpan<byte> Wide => [4, 4, 8, 8, 8, 16, 16, 16, 32, 32, 32, 64, 64, 64, 128, 128, 4, 16, 8, 32, 16, 64];
 
     private static ReadOnlySpan<byte> High => [4, 8, 4, 8, 16, 8, 16, 32, 16, 32, 64, 32, 64, 128, 64, 128, 16, 4, 32, 8, 64, 16];

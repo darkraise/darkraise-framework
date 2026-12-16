@@ -489,7 +489,7 @@ internal sealed class ModeInfoWriter
     private static ReadOnlySpan<byte> TxSizeDepths => [0, 1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4, 4, 4, 4, 2, 2, 3, 3, 4, 4];
 
     // intra_mode_context, by PREDICTION_MODE.
-    private static ReadOnlySpan<byte> ModeContext => [0, 1, 2, 3, 4, 4, 4, 4, 3, 0, 1, 2, 0];
+    internal static ReadOnlySpan<byte> ModeContext => [0, 1, 2, 3, 4, 4, 4, 4, 3, 0, 1, 2, 0];
 
     // av1_ext_tx_ind[EXT_TX_SET_DTT4_IDTX] and [EXT_TX_SET_DTT4_IDTX_1DDCT], by TX_TYPE.
     private static ReadOnlySpan<byte> ExtTxIndexDtt4Idtx => [1, 3, 4, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
