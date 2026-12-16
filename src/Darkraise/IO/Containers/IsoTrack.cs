@@ -67,6 +67,7 @@ internal sealed class IsoTrack
         _sttsTime = reader.Budget.Allocate<long>(runs + 1, "box 'stts'", stts.Offset);
         for (int r = 0; r < runs; r++)
         {
+            ContainerCheckpoints.CheckEntry(ContainerCheckpoints.IsoStts, r, _cancellationToken);
             long count = U32(_stts, 8 + (8 * r), stts);
             _sttsFirst[r + 1] = Saturate((Int128)_sttsFirst[r] + count);
             _sttsTime[r + 1] = Saturate(_sttsTime[r] + ((Int128)count * U32(_stts, 12 + (8 * r), stts)));
@@ -138,6 +139,7 @@ internal sealed class IsoTrack
         _stscFirst = reader.Budget.Allocate<long>(stscRuns + 1, "box 'stsc'", stsc.Offset);
         for (int r = 0; r < stscRuns; r++)
         {
+            ContainerCheckpoints.CheckEntry(ContainerCheckpoints.IsoStsc, r, _cancellationToken);
             long first = U32(_stsc, 8 + (12 * r), stsc);
             long next = r + 1 < stscRuns ? U32(_stsc, 8 + (12 * (r + 1)), stsc) : chunkCount + 1L;
             if (first < 1 || first > chunkCount || next <= first)
@@ -166,6 +168,7 @@ internal sealed class IsoTrack
             _cttsFirst = reader.Budget.Allocate<long>(cttsRuns + 1, "box 'ctts'", ctts.Offset);
             for (int r = 0; r < cttsRuns; r++)
             {
+                ContainerCheckpoints.CheckEntry(ContainerCheckpoints.IsoCtts, r, _cancellationToken);
                 _cttsFirst[r + 1] = Saturate((Int128)_cttsFirst[r] + U32(_ctts, 8 + (8 * r), ctts));
             }
 

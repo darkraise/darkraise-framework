@@ -197,6 +197,58 @@ public sealed class IsoTrackTests
         Assert.Contains("box 'minf' at 16 holds no 'stbl' box", stbl.Message, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void The_stts_stsc_and_ctts_loops_check_cancellation()
+    {
+        const int Count = 3 * ContainerCheckpoints.Stride;
+        byte[] stsd = FullBox("stsd", 0, 0, U32(1), Box("av01", new byte[10]));
+        byte[] stsz = FullBox("stsz", 0, 0, U32(1), U32(Count));
+        byte[] oneRunStts = FullBox("stts", 0, 0, U32(1), U32(Count), U32(1));
+        byte[] oneRunStsc = FullBox("stsc", 0, 0, U32(1), U32(1), U32(Count), U32(1));
+        byte[] oneChunk = FullBox("stco", 0, 0, U32(1), U32(100));
+        List<byte> runs = [];
+        List<byte> chunkRuns = [];
+        List<byte> chunks = [];
+        List<byte> offsets = [];
+        for (int i = 0; i < Count; i++)
+        {
+            runs.AddRange([.. U32(1), .. U32(1)]);
+            chunkRuns.AddRange([.. U32(i + 1), .. U32(1), .. U32(1)]);
+            chunks.AddRange(U32(100 + i));
+            offsets.AddRange([.. U32(1), .. U32(0)]);
+        }
+
+        byte[] stts = Trak(0, stsd, FullBox("stts", 0, 0, U32(Count), [.. runs]), oneRunStsc, stsz, oneChunk);
+        byte[] stsc = Trak(
+            0,
+            stsd,
+            oneRunStts,
+            FullBox("stsc", 0, 0, U32(Count), [.. chunkRuns]),
+            stsz,
+            FullBox("stco", 0, 0, U32(Count), [.. chunks])
+        );
+        byte[] ctts = Trak(0, stsd, oneRunStts, FullBox("ctts", 0, 0, U32(Count), [.. offsets]), oneRunStsc, stsz, oneChunk);
+        long[] strides = [0, ContainerCheckpoints.Stride, 2 * ContainerCheckpoints.Stride];
+        foreach (
+            (string id, byte[] file) in new[]
+            {
+                (ContainerCheckpoints.IsoStts, stts),
+                (ContainerCheckpoints.IsoStsc, stsc),
+                (ContainerCheckpoints.IsoCtts, ctts),
+            }
+        )
+        {
+            Assert.Equal(strides, HeifMetaTests.Firings(id, token => Read(file, token)));
+            Assert.Equal(strides[..2], HeifMetaTests.FiringsUntilCancelled(id, token => Read(file, token)));
+        }
+    }
+
+    private static IsoTrack Read(byte[] file, CancellationToken cancellationToken)
+    {
+        IsoBmffReader reader = IsoBmffReader.Open(ByteSource.FromMemory(file), Limits, cancellationToken);
+        return IsoTrack.Read(reader, reader.TopLevel()[0]);
+    }
+
     private static IsoTrack Read(byte[] file)
     {
         IsoBmffReader reader = IsoBmffReader.Open(ByteSource.FromMemory(file), Limits);

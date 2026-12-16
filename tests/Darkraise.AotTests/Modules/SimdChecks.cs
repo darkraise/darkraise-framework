@@ -166,6 +166,13 @@ internal static partial class SimdChecks
                 "YCbCrMatrix.Vector128Path",
                 "YCbCrMatrix.Vector256Path",
             ],
+            ["simd YuvToRgb.MatrixRow"] =
+            [
+                "YuvToRgb.PixelsV128",
+                "YuvToRgb.PixelsV256",
+                "YuvToRgb.QuantiseV128",
+                "YuvToRgb.QuantiseV256",
+            ],
         };
 
     internal static void Register(List<Check> checks)
@@ -180,5 +187,6 @@ internal static partial class SimdChecks
         RegisterCoarse(checks);
         RegisterResampling(checks);
         RegisterAvif(checks);
+        RegisterHeif(checks);
     }
 }

@@ -10,6 +10,7 @@ internal sealed class HeifMeta
     private readonly IsoBmffReader _reader;
     private readonly IsoBox? _idat;
     private readonly Dictionary<uint, HeifItem> _byId;
+    private long _itemBytesRead;
 
     private HeifMeta(IsoBmffReader reader, uint primaryItemId, List<HeifItem> items, IsoBox? idat)
     {
@@ -138,11 +139,28 @@ internal sealed class HeifMeta
         }
 
         long at = item.Extents.Count > 0 ? Range(item, item.Extents[0], regionStart, regionEnd).Start : regionStart;
-        byte[] data = _reader.Budget.Allocate<byte>(total, $"item {item.Id}", at);
-        int position = 0;
-        foreach (HeifExtent extent in item.Extents)
+        ContainerLimits limits = _reader.Limits;
+        if (total > limits.MaxItemBytes)
         {
-            (long start, long length) = Range(item, extent, regionStart, regionEnd);
+            throw new ImageLimitExceededException(
+                $"item {item.Id} at {at} declares {total} bytes, over the MaxItemBytes cap of {limits.MaxItemBytes}."
+            );
+        }
+
+        if (total > limits.MaxInputBytes - _itemBytesRead)
+        {
+            throw new ImageLimitExceededException(
+                $"item {item.Id} at {at} declares {total} bytes with {_itemBytesRead} item bytes already read, over the MaxInputBytes cap of {limits.MaxInputBytes}."
+            );
+        }
+
+        byte[] data = _reader.Budget.Allocate<byte>(total, $"item {item.Id}", at);
+        _itemBytesRead += total;
+        int position = 0;
+        for (int e = 0; e < item.Extents.Count; e++)
+        {
+            ContainerCheckpoints.Check(ContainerCheckpoints.HeifItemExtent, e, _reader.CancellationToken);
+            (long start, long length) = Range(item, item.Extents[e], regionStart, regionEnd);
             Span<byte> destination = data.AsSpan(position, (int)length);
             int read = _reader.Source.ReadAt(start, destination);
             if (read != destination.Length)
@@ -278,6 +296,7 @@ internal sealed class HeifMeta
         var seen = new HashSet<uint>();
         for (long i = 0; i < count; i++)
         {
+            ContainerCheckpoints.CheckEntry(ContainerCheckpoints.HeifIloc, i, reader.CancellationToken);
             uint id = version < 2 ? c.U16() : c.U32();
             int method = version == 0 ? 0 : c.U16() & 0xF;
             ushort dataReference = c.U16();
@@ -384,6 +403,7 @@ internal sealed class HeifMeta
             CheckItemCount(reader, ipma, count);
             for (long i = 0; i < count; i++)
             {
+                ContainerCheckpoints.CheckEntry(ContainerCheckpoints.HeifIpma, i, reader.CancellationToken);
                 uint id = version == 0 ? c.U16() : c.U32();
                 int associations = c.U8();
                 byId.TryGetValue(id, out Builder? item);
@@ -450,13 +470,28 @@ internal sealed class HeifMeta
             }
             case "auxC":
             {
-                var c = new Cursor(reader.ReadPayload(box), box);
+                var c = new Cursor(KeptPayload(reader, box), box);
                 c.Version();
-                return new HeifAuxC(c.Text());
+                string type = c.Text();
+                return new HeifAuxC(type, c.Take(c.Remaining).ToArray());
             }
+            case "av1C" or "hvcC":
+                return new HeifOtherProperty(box) { Payload = KeptPayload(reader, box) };
             default:
                 return new HeifOtherProperty(box);
         }
+    }
+
+    private static byte[] KeptPayload(IsoBmffReader reader, IsoBox box)
+    {
+        if (box.PayloadSize > reader.Limits.MaxItemBytes)
+        {
+            throw new ImageLimitExceededException(
+                $"box '{box.TypeName}' at {box.Offset} declares {box.PayloadSize} payload bytes, over the MaxItemBytes cap of {reader.Limits.MaxItemBytes}."
+            );
+        }
+
+        return reader.ReadPayload(box);
     }
 
     private sealed class Builder(uint id, string type, string name, string? contentType, string? uriType, bool hidden)

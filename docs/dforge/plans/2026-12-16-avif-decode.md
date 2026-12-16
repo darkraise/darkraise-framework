@@ -333,7 +333,7 @@ Delivers: asked 7, 8 and the evidence for 1-4 · Changes: `tools/conformance/avi
   1b the corpora, licences, `--materialize` and the two test classes.
 - Check: `<f> "FullyQualifiedName~Codecs.Avif.AvifCorpus"` and the new tool test.
 
-### Phase 2: Container changes, shared public members, colour conversion
+### Phase 2: Container changes, shared public members, colour conversion (done)
 Delivers: asked 5, 10, 11, 12 · Changes: `IO/Containers/HeifMeta.cs`, `HeifItem.cs`, `IsoTrack.cs`, a new
 `IO/Containers/ContainerCheckpoints.cs`, `tests/Darkraise.Core.Tests/IO/Containers/HeifMetaTests.cs`,
 `IsoTrackTests.cs`, `Codecs/DecodeLimits.cs`, `Codecs/DecodeRequest.cs`, `Codecs/CicpColour.cs` (and `ImageInfo.cs` with
@@ -543,3 +543,26 @@ may each take two sessions, split at the handoff.
   `materialize`, which the nightly corpus job runs for every `generated` asset), each register row's
   `passCriteriaRef` is the exact `conformance/avif-decode` tolerance row, and the notices name the photographers of the
   Xiph files (from Wikimedia Commons, read 2026-12-16) and Cosmos Laundromat's Blender Foundation credit.
+- 2026-12-16 · phase 2 · `ContainerLimits` gains `MaxItemBytes` and `MaxInputBytes` (unlimited by default): `HeifMeta`
+  weighs each kept payload and each item's data against the first and all item data one `HeifMeta` reads against the
+  second, so phase 3's layer only fills them from `DecodeLimits`. The kept payloads are `HeifOtherProperty.Payload`
+  (`av1C`, `hvcC`) and `HeifAuxC.Subtype` rather than a new property type, so the metadata reader keeps its types.
+- 2026-12-16 · phase 2 · `ContainerCheckpoints` runs its hook before the token check (`CodecCheckpoints` checks first),
+  so a test that cancels at the second firing sees the read stop at that firing.
+- 2026-12-16 · phase 2 · `HeifTransforms` lands here, since `YuvToRgb.Convert` takes it; `Convert` also takes the ICC
+  profile, which C1's signature omits and the sink's header needs, and `YuvToRgb.OutputFormat` gives Identify the
+  format Convert delivers (C14). Band cancellation is `CodecCheckpoints.HeifConvertBand` (16 rows), because the
+  converter is shared and `AvifCheckpoints` is phase 10's.
+- 2026-12-16 · phase 2 · The conversion keeps libavif's two routines: the fast one (4:4:4 YUV coefficients, 8-bit
+  full-range identity copied) unmultiplies a premultiplied image in integers after quantising, the slow one in floats
+  before; the `yuv-to-rgb` vectors (212 cases, 14 of them libavif refusals) are exact only with both, so no vector
+  needed a step. Limited-range alpha is widened inside the converter from the alpha planes' range flag.
+- 2026-12-16 · phase 2 · YCgCo-Re and YCgCo-Ro (matrices 16, 17) are `UnsupportedFormatException`: libavif converts
+  them only to RGB 2 or 1 bits shallower than the samples, never D5's output depths, and refuses them there as well
+  (refusal rows).
+- 2026-12-16 · phase 2 · C4's rounded shift of the largest deeper chroma sample passes the luma maximum (10-bit 1023 to
+  8-bit 256): it is clamped to the luma maximum, as libavif clamps such samples of a 16-bit plane; the generator clamps
+  8-bit planes alike instead of wrapping them.
+- 2026-12-16 · phase 2 · D11's YUV-to-RGB kernel is the matrix, clamp and quantise step (`YuvToRgb.MatrixRow`, scalar,
+  128 and 256-bit); chroma upsampling and the slow routine stay scalar. Its check covers the new module folder
+  `Imaging/Codecs/Heif`, so the pinned AOT count goes from 159 to 160.

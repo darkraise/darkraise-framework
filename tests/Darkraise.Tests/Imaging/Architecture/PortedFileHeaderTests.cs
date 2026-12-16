@@ -41,6 +41,8 @@ public sealed class PortedFileHeaderTests
 
     private const string Woff2 = "https://github.com/google/woff2/blob/v1.0.3/src/";
 
+    private const string LibAvif = "https://github.com/AOMediaCodec/libavif/blob/v1.4.2/src/";
+
     internal static readonly (string Path, string Origin, string Version)[] Ported =
     [
         ("IO/Compression/QmDecoder.cs", LibjpegTurbo + "jdarith.c", LibjpegTurboTag),
@@ -89,6 +91,8 @@ public sealed class PortedFileHeaderTests
         ("Imaging/Codecs/WebP/Vp8Frame.cs", LibWebP + "dec/frame_dec.c", "libwebp 1.6.0"),
         ("Imaging/Codecs/WebP/Vp8Upsampler.cs", LibWebP + "dsp/upsampling.c", "libwebp 1.6.0"),
         ("Imaging/Codecs/WebP/Vp8Upsampler.Vector.cs", LibWebP + "dsp/upsampling.c", "libwebp 1.6.0"),
+        ("Imaging/Codecs/Heif/YuvToRgb.cs", LibAvif + "reformat.c", "libavif 1.4.2"),
+        ("Imaging/Codecs/Heif/YuvToRgb.Vector.cs", LibAvif + "reformat.c", "libavif 1.4.2"),
         ("Imaging/Codecs/WebP/WebPAlphaDecoder.cs", LibWebP + "dec/alpha_dec.c", "libwebp 1.6.0"),
         ("Imaging/Codecs/WebP/WebPCompositor.cs", LibWebP + "demux/anim_decode.c", "libwebp 1.6.0"),
         ("Imaging/Codecs/WebP/WebPMath.cs", OptimizedRoutines + "exp.c", "optimized-routines " + OptimizedRoutinesTag),

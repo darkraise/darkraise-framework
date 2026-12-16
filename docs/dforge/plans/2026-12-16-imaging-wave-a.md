@@ -32,7 +32,7 @@ Delivers: as `2026-12-16-avif-decode.md` phase 1 · Changes: as that phase
 - Build `docs/dforge/plans/2026-12-16-avif-decode.md` phase 1 as written there (D2).
 - Check: that phase's Check.
 
-### Phase 2: AVIF phase 2 — Container changes, shared public members, colour conversion
+### Phase 2: AVIF phase 2 — Container changes, shared public members, colour conversion (done)
 Delivers: as `2026-12-16-avif-decode.md` phase 2 · Changes: as that phase
 - Build `docs/dforge/plans/2026-12-16-avif-decode.md` phase 2 as written there (D2).
 - Check: that phase's Check.
