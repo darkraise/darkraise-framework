@@ -506,3 +506,19 @@ may each take two sessions, split at the handoff.
   blocks from inspect's per-4x4 layers. `avif_reference` compiles libaom's public-domain `common/md5_utils.c`.
 - 2026-12-16 · phase 1 · The new pins leave the encode corpus's references alone: the rebuilt `libaom.a` and
   `libdav1d.a` are byte-identical to the previous build's, and `libavif.a` differs only by the environment-gated edit.
+- 2026-12-16 · phase 1 · Decision 5's open checks settled: the libaom vectors' `.md5` lines are whole-frame MD5s (Y, U,
+  V; two bytes little-endian above 8 bits) and equal `avif_reference planes`' `frame` in both decoders (allintra,
+  intra block copy, film grain, 10-bit); a 4:0:0 frame hashes Y plus two mid-grey 4:2:0 chroma planes, printed as
+  `frame_aom_md5`. Argon Streams AV1 v2.1.1 (7 GB zip) has a copyright notice and no licence anywhere (AOM page,
+  GitLab README, no licence file), so it stays out of `av1-streams-full` with that reason.
+- 2026-12-16 · phase 1 · Owner choice 1 (libaom vectors nightly, not commit): D12 puts the libaom test vectors' small
+  streams in the commit set, but no licence is stated for libaom's test data (bucket, README, test-data.sha1), and D13
+  with the `webp-suite` precedent keeps unlicensed test data out of the repository — because D13 is the stricter,
+  approved rule; not committing them anyway; affects asked 7 (A1's stream rows at commit gate come from generated and
+  composed streams and the item payloads; the vectors run in the nightly), phase 1.
+- 2026-12-16 · phase 1 · Tool forcing found by probing libaom-inspect counts: intra block copy needs a 512x512 repeated
+  noise tile (AV1 copies only from 256 px back or rows above); delta q and delta loop filter come from `tune=iq` (with
+  `delta-lf-mode=1`), not `deltaq-mode`; 15 of the 16 transform types appear at speed 0 with `tune=iq` on that content
+  (FLIPADST_FLIPADST not yet seen). Superres needs libaom's `rc_superres_mode`, which no option reaches:
+  `avif_decode_encode --superres D` and a gated libavif edit (`DARKRAISE_AOM_SUPERRES`); the rebuilt `libaom.a` and
+  `libdav1d.a` stay byte-identical.
