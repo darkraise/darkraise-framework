@@ -1,6 +1,8 @@
 namespace Darkraise.Win32UI.Tests;
 
+using Darkraise.Git.Graph;
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 using Xunit;
@@ -190,5 +192,98 @@ public sealed class HiddenChildArrangeTests : IDisposable
         dialog.IsOpen = true;
 
         Assert.Equal((0, 0, 1000, 700), Rect(dialog));
+    }
+
+    // A page holding one control in a window laid out at 800 by 600; the page is what a host hides and shows.
+    private static (TestWindow Window, Panel Page) Page(Control content)
+    {
+        var window = new TestWindow();
+        var page = new Panel();
+        window.Add(page);
+        page.Add(content);
+        window.PerformLayout();
+        return (window, page);
+    }
+
+    private static CommitGraphRow CommitRow(int index) =>
+        new(
+            $"{index:x40}",
+            $"{index:x8}",
+            $"commit {index}",
+            "Ada Lovelace",
+            new DateTimeOffset(2026, 10, 4, 20, 53, 0, TimeSpan.Zero),
+            new GraphRow(0, 0, [], 1),
+            [],
+            IsHead: false
+        );
+
+    [Fact]
+    public void A_commit_graph_told_to_reveal_a_row_while_hidden_reveals_it_in_the_viewport_it_is_shown_with()
+    {
+        var graph = new CommitGraph { Rows = Enumerable.Range(0, 100).Select(CommitRow).ToArray() };
+        var (window, page) = Page(graph);
+        var tall = graph.Height;
+
+        page.Visible = false;
+        window.Resize(800, 300);
+        graph.ScrollToIndex(50);
+        page.Visible = true;
+
+        Assert.True(graph.Height < tall, "the graph was not shown at the smaller height");
+        var (context, recorder) = CommitGraphRecorder.Create();
+        graph.PaintForTest(context);
+        Assert.Contains(CommitRow(50).ShortSha, recorder.Texts);
+    }
+
+    private static DataGrid NamesGrid()
+    {
+        var grid = new DataGrid();
+        grid.Columns.Add(
+            new DataGridColumn
+            {
+                Header = "Name",
+                Flex = 1,
+                ValueGetter = o => (string)o!,
+            }
+        );
+        grid.ItemsSource = Enumerable.Range(0, 100).Select(i => $"N{i}").ToList();
+        return grid;
+    }
+
+    private static void Render(DataGrid grid) =>
+        VisualTreeRenderer.Render(grid, new RecordingDrawingContext(), grid.Width, grid.Height);
+
+    [Fact]
+    public void A_data_grid_told_to_scroll_a_row_into_view_while_hidden_shows_it_in_the_data_area_it_is_shown_with()
+    {
+        var grid = NamesGrid();
+        var (window, page) = Page(grid);
+        var tall = grid.DataAreaHeightForTest;
+
+        page.Visible = false;
+        window.Resize(800, 300);
+        grid.ScrollIntoView(40);
+        page.Visible = true;
+        Render(grid);
+
+        var area = grid.DataAreaHeightForTest;
+        Assert.True(area < tall, "the grid was not shown at the smaller height");
+        Assert.InRange(40 * grid.RowHeight, grid.ScrollOffsetForTest, grid.ScrollOffsetForTest + area - grid.RowHeight);
+    }
+
+    [Fact]
+    public void A_data_grid_given_an_offset_while_hidden_clamps_it_to_the_scroll_range_it_is_shown_with()
+    {
+        var grid = NamesGrid();
+        var (window, page) = Page(grid);
+
+        page.Visible = false;
+        window.Resize(800, 300);
+        grid.VerticalOffset = 100 * grid.RowHeight;
+        page.Visible = true;
+        Render(grid);
+
+        // The last row ends at the bottom of the smaller data area: the offset is the new range's end.
+        Assert.Equal(100 * grid.RowHeight - grid.DataAreaHeightForTest, grid.VerticalOffset);
     }
 }

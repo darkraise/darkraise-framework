@@ -442,6 +442,20 @@ public abstract partial class Control : IDisposable
         }
     }
 
+    /// <summary>Whether this control and every ancestor up to the root are <see cref="Visible"/>.</summary>
+    internal bool IsVisibleInTree
+    {
+        get
+        {
+            for (var control = this; control is not null; control = control.Parent)
+            {
+                if (!control.Visible)
+                    return false;
+            }
+            return true;
+        }
+    }
+
     /// <summary>Sets <see cref="Visible"/> without asking the host for a layout, for a container that
     /// flips several children as one structural change and then lays itself out once. Returns whether
     /// the value changed.</summary>
@@ -1910,11 +1924,16 @@ public abstract partial class Control : IDisposable
     private static List<ContainerControl>? _batchedHosts;
 
     /// <summary>
-    /// Runs <paramref name="body"/> with host-layout requests coalesced: each distinct host requested
-    /// inside is laid out once, in request order, when the outermost batch ends. A tree-wide pass such as
-    /// theme propagation would otherwise relayout the whole window once per node that asks.
+    /// Runs <paramref name="body"/> with host layouts coalesced. The layouts controls request of their render host while
+    /// the body runs (a <see cref="Visible"/> flip, a changed desired size, a theme change) are held back, and when the
+    /// outermost batch ends each distinct host that was asked is laid out once, in the order first asked. Without it, a
+    /// change that touches many controls of one window, such as showing one page and hiding another, lays the window
+    /// out once per control. Batches nest: an inner batch's hosts wait for the outermost one. The held layouts run even
+    /// when the body throws, before the exception leaves this method. Call it on the UI thread; each thread batches its
+    /// own requests.
     /// </summary>
-    internal static void BatchHostLayouts(Action body)
+    /// <param name="body">The changes to make with their host layouts coalesced.</param>
+    public static void BatchHostLayouts(Action body)
     {
         _hostLayoutBatchDepth++;
         try

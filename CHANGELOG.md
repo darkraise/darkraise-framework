@@ -112,6 +112,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   its changes. `CodeDisplay.ReplaceLinesBatch` replaces several line ranges (`LineReplacement`) as one undo step.
 - `ContainerControl.ReplaceChildren`: makes the children exactly the given sequence with one layout, keeping the controls
   that stay.
+- `Control.BatchHostLayouts` is public: the host layouts requested while its body runs are held back, and each distinct
+  host is laid out once, in request order, when the outermost batch ends, also when the body throws.
 
 - `GitIgnoreCheck.Create` (`Darkraise.Git.Watching`): answers, per work-tree-relative path, whether events under it may
   be dropped, through one `git check-ignore` run per batch that takes no scheduler slot.
@@ -645,6 +647,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `LoopForever` is replaced by `LoopCount` (plays, 0 forever). `CodecRegistryBuilder.AddWindowsCodecs()` skips
   `WicGifCodec` on a builder from `CodecRegistry.CreateDefault()`, whose `GifCodec` now decodes too; a host adds
   `new WicGifCodec()` above `CodecPriority.Default` to keep WIC for GIF.
+- A `Panel` or `ContainerControl` with no layout, and a `Window`, no longer arrange their hidden children. A hidden
+  child keeps its last bounds until it is shown; showing it lays the host out, which arranges it at the size of that
+  moment.
 - `GitBlame.ReadAsync` resolves its revision once and returns the lines of the file as committed; a path with a textconv
   driver (Git for Windows sets one for `.docx` and `.pdf`) used to return the converted text. On Windows a path holding
   `\` now throws `ArgumentException`, as `GitTree.ReadBlobAsync` does; `git blame` used to accept it.
@@ -1077,6 +1082,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   the hosted runner's 1024x768 desktop. A window a user can see keeps the work-area limit.
 - The SMTP client no longer sends a UTF-8 byte-order mark before its first command on a connection and before its
   first command after `STARTTLS`.
+- `CommitGraph.ScrollToIndex`, `DataGrid.ScrollIntoView` and `DataGrid.VerticalOffset` called while the control or an
+  ancestor is hidden wait until it is shown, instead of scrolling against the size it had when it was hidden. The image
+  editor's command search is sized and centred on the canvas host instead of the canvas, which is hidden with no
+  document open, and an open search follows a resize of the host with no document open.
 - `CommitGraph` hit-testing, hover and the scrollbar now work inside `Padding` and a border instead of an outer box;
   a row cut by the bottom edge is painted, and the End key reveals the last row again after it was scrolled away.
 - `TreeView` no longer starts a drag on a later hover when the press that armed it lost its capture or handed it to a

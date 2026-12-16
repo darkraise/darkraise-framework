@@ -304,8 +304,9 @@ public sealed partial class CommitGraph : Control
             return;
 
         // Before the first arrangement there is no viewport to reveal into (an explicit Height is not the arranged
-        // height yet); do it once there is one.
-        if (!_arranged || ViewportHeight <= 0)
+        // height yet); do it once there is one. A hidden graph keeps its last arranged height, which a resize while it
+        // is hidden makes stale, so the reveal waits for the arrange that shows it.
+        if (!_arranged || ViewportHeight <= 0 || !IsVisibleInTree)
         {
             _pendingReveal = index;
             return;
