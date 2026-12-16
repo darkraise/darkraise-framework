@@ -699,6 +699,58 @@ To regenerate, run `python3 tools/conformance/generate.py avif-encode <new dir>`
 fetched from Git LFS) and replace the corpus's files with the result. `references=avif-encode:verify` compares the
 regeneration with the committed corpus byte for byte.
 
+## AVIF decode corpora
+
+Four values corpora check the AVIF decoder (plan `docs/dforge/plans/2026-12-16-avif-decode.md`, D12 and D13), all
+written by `tools/conformance/avif_decode_generate.py` in one pass over the same inputs:
+
+| Directory | Gate | Storage | Holds |
+|---|---|---|---|
+| `avif-decode` | `commit` | LFS | generated AVIF files and the committable libavif and av1-avif files |
+| `av1-streams` | `commit` | LFS | all-intra sequences, composed streams and every `avif-decode` item and sample as OBUs |
+| `avif-decode-full` | `nightly` | generated | the libavif and av1-avif files the commit set leaves out |
+| `av1-streams-full` | `nightly` | generated | libaom 3.14.1's IVF test vectors, each cut at its first inter frame |
+
+```
+conformance/<directory>/
+  source.json            the pins, the licence allowlist and what was placed elsewhere or excluded, and why (git)
+  cases.json             {schemaVersion, cases}: one row per file with its references (git)
+  cases/**               the files: <id>.avif, <id>.ivf, items/<avif id>--item-<n>.obu (LFS; ignored in -full)
+```
+
+A row is `{id, file, sha256, bytes, origin, licence, classes, expected, ruling}` and its references.
+`expected` is `{outcome: "decode", frames, warnings}` or `{outcome: "exception", exception}` with
+`MalformedFileException`, `UnsupportedFormatException` or `ImageLimitExceededException`; `ruling` says which decision
+gives it. An `avif-decode` row adds libavif's container `facts` (and `lenient` ones when the strict reading fails),
+`grids`, `primary` and `payloads`: each AV1 payload's role, `frames` and `uses`. A stream row adds `frames` and
+`uses`; a composed row its `recipe`, a generated AVIF row its encode `recipe`, a fetched row its `fetch` pin
+(`url`, `sha256`, and `member` in libavif's archive or `units` kept of an IVF). Each frame holds the plane MD5s with
+grain on (`grain`) and off (`noGrain`) as dav1d decodes them, the whole-frame MD5 and, for 4:0:0, libaom's
+(`frameAomMd5`). `uses` counts frames by feature from the headers (`av1_headers.py`: depth, layout, profile, hidden,
+superres, film grain, quantizer matrices, segment features, deltas, tiles) and blocks by tool from libaom-inspect
+(palette, intra block copy, chroma from luma, filter intra, delta q and loop filter, restoration types, each transform
+type). Where libavif reads a file otherwise than the ruling, the row has `difference` and `source.json` lists it.
+
+The generator builds `avif_tools.json`'s references (`avif_build.py`), encodes the cases of `generated_cases()` from
+`webp-encode`'s photograph and fixed patterns with `avif_decode_encode` (each D3 tool forced by the options its row
+names), rewrites containers where a case needs it, and decodes every payload with dav1d and with libaom's decoder;
+any difference between the two stops it for a generated case, and an external file they decode differently is listed
+in `source.json`'s `excluded` with both results. A generated case whose ruling is not the outcome it was written for
+also stops it. External files are placed by licence: a file is committed only under a licence of `source.json`'s
+`licences` (redistribution and commercial use allowed) and at 1 MiB or less; the others go to `avif-decode-full`
+with their reason in `placedElsewhere`. libaom's test vectors state no licence, so they run in `av1-streams-full` only.
+
+`AvifCorpusFloorTests` holds the lists: each case class of D12 has a case, each D3 tool has a commit-gate case whose
+use count is above zero, and the commit set stays under 25 MB. `AvifCorpusLicenceTests` fails on a committed file
+without a row, on a licence outside the allowlist and on a licence `THIRD-PARTY-NOTICES.md`'s "AVIF conformance
+corpus" section does not name.
+
+To regenerate, run `python3 tools/conformance/generate.py <directory> <new dir>` (about 6 minutes after the
+references are built; `webp-encode`'s photograph must be fetched from Git LFS) and replace the directory's files with
+the result; `references=<directory>:verify` compares the regeneration with the committed directory byte for byte.
+`generate.py avif-decode-full --materialize <dir>` (and `av1-streams-full`) fetches each row's file by its pin and
+checks its SHA-256; the nightly corpus job does that for both.
+
 ## AV1 vectors
 
 `av1-vectors/<kernel>.json` (asset `verification.av1-vectors`, plain git, gate `commit`) holds the results of

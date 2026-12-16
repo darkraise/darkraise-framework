@@ -1,0 +1,26 @@
+{
+ "set": "commit",
+ "generator": "tools/conformance/avif_decode_generate.py",
+ "reference": {
+  "libavif": "1.4.2",
+  "libaom": "3.14.1",
+  "dav1d": "1.5.3"
+ },
+ "licences": {
+  "BSD-2-Clause": "libavif's own licence (tests/data files marked \"same as libavif\")",
+  "Kodak-unrestricted": "released by the Eastman Kodak Company for unrestricted usage",
+  "CC-BY-3.0": "Creative Commons Attribution 3.0",
+  "CC-BY-SA-3.0": "Creative Commons Attribution-ShareAlike 3.0",
+  "CC-BY-SA-4.0": "Creative Commons Attribution-ShareAlike 4.0",
+  "Signature-Edits": "Signature Edits' free raw photo licence: copy, modify and distribute, commercial use included",
+  "generated": "written by this generator from the repository's own sources (the repository's licence)"
+ },
+ "excluded": [
+  {
+   "set": "libaom 3.14.1 test vectors",
+   "reason": "no licence is stated for libaom's test data (the aom-test-data bucket, libaom's README and test/test-data.sha1 name none), so D13 keeps them out of the commit set; av1-streams-full fetches them for the nightly"
+  }
+ ],
+ "bytes": 8988906,
+ "differences": []
+}

@@ -322,7 +322,7 @@ feasibility): 10 findings applied, not judged
 Checks run with the commit corpora fetched from LFS and `<f>` = `DARKRAISE_CONFORMANCE_GATES=commit tools/test.sh
 --project core`, so a pointer file fails instead of skipping. Theories gain rows by feature tag as tools land.
 
-### Phase 1: Corpus and references (building from 279b6ab)
+### Phase 1: Corpus and references (done)
 Delivers: asked 7, 8 and the evidence for 1-4 · Changes: `tools/conformance/avif_build.py` (three libaom builds),
 `tools/conformance/avif_decode_generate.py`,
 `tools/conformance/av1_headers.py`, `tools/conformance/avif_decode_encode.c`, `tools/conformance/avif_reference.c`
@@ -522,3 +522,24 @@ may each take two sessions, split at the handoff.
   (FLIPADST_FLIPADST not yet seen). Superres needs libaom's `rc_superres_mode`, which no option reaches:
   `avif_decode_encode --superres D` and a gated libavif edit (`DARKRAISE_AOM_SUPERRES`); the rebuilt `libaom.a` and
   `libdav1d.a` stay byte-identical.
+- 2026-12-16 · phase 1 · Generator run to completion: `--corpus all` writes the four corpora in about 6 minutes
+  (`avif-decode` 234 cases, `av1-streams` 419, `avif-decode-full` 87, `av1-streams-full` 240; commit set 18.6 MB of
+  case files), and two runs are byte-identical once `avif_decode_encode` fixes libavif's `creationTime` and
+  `modificationTime` (libavif stamps the current time into `mvhd`, `tkhd` and `mdhd` otherwise). Every D3 tool has
+  commit-gate uses, FLIPADST_FLIPADST included (8 blocks).
+- 2026-12-16 · phase 1 · Rulings fixed while running it: C9's `clap` check is a port of libavif's
+  `avifCropRectFromCleanApertureBox` with its int32 fraction arithmetic (the first `CLAP` constant put the crop edge
+  on a half pixel, so it became 160x121 with the -1/2 offset); an `iloc` extent past its data is malformed; the
+  generator's own `irot` rewrites mark it essential, as MIAF requires; `av1_headers.avif_payloads` reads only tracks
+  with an `av01` sample entry (libavif's `colors-animated-8bpc-audio.avif` has an audio track).
+  `compose-key-after-hidden` ends with a fourth key frame, not a `show_existing_frame` of slot 0: a shown key frame
+  has `showable_frame` 0, so that stream was not valid AV1.
+- 2026-12-16 · phase 1 · D3's exclusion applied: libavif's fuzz file `poc_b_506387278.avif` is the only external file
+  dav1d and libaom decode differently (dav1d one frame, libaom "Corrupt frame"), so it sits in `avif-decode`'s
+  `source.json` `excluded` with both results; a generated case still stops the generator on any difference. libaom's
+  `svc-L2T1` and `svc-L2T2` vectors hold an inter frame in their first unit (spatial layer 1 predicts from layer 0):
+  `av1-streams-full` keeps that unit as an `UnsupportedFormatException` row.
+- 2026-12-16 · phase 1 · The four corpora register as values corpora in `generate.py` (the two nightly ones with
+  `materialize`, which the nightly corpus job runs for every `generated` asset), each register row's
+  `passCriteriaRef` is the exact `conformance/avif-decode` tolerance row, and the notices name the photographers of the
+  Xiph files (from Wikimedia Commons, read 2026-12-16) and Cosmos Laundromat's Blender Foundation credit.

@@ -1,0 +1,851 @@
+{
+ "set": "commit",
+ "generator": "tools/conformance/avif_decode_generate.py",
+ "reference": {
+  "libavif": "1.4.2",
+  "libaom": "3.14.1",
+  "dav1d": "1.5.3"
+ },
+ "licences": {
+  "BSD-2-Clause": "libavif's own licence (tests/data files marked \"same as libavif\")",
+  "Kodak-unrestricted": "released by the Eastman Kodak Company for unrestricted usage",
+  "CC-BY-3.0": "Creative Commons Attribution 3.0",
+  "CC-BY-SA-3.0": "Creative Commons Attribution-ShareAlike 3.0",
+  "CC-BY-SA-4.0": "Creative Commons Attribution-ShareAlike 4.0",
+  "Signature-Edits": "Signature Edits' free raw photo licence: copy, modify and distribute, commercial use included",
+  "generated": "written by this generator from the repository's own sources (the repository's licence)"
+ },
+ "byteCap": 26214400,
+ "fileCap": 1048576,
+ "libavif": {
+  "version": "1.4.2",
+  "url": "https://github.com/AOMediaCodec/libavif/archive/refs/tags/v1.4.2.tar.gz",
+  "sha256": "2b645287340ba5a631d268b551dc2d72bd73ac33335962dd36dcdb6d8366921d",
+  "files": "tests/data/**/*.avif"
+ },
+ "av1Avif": {
+  "commit": "bf4c18d1f3971069b75e87d6ee469790589f4f09",
+  "tree": "https://api.github.com/repos/AOMediaCodec/av1-avif/git/trees/{commit}?recursive=1",
+  "raw": "https://raw.githubusercontent.com/AOMediaCodec/av1-avif/{commit}/{path}",
+  "origin": "AOMediaCodec/av1-avif main at 2025-12-08 (read 2026-12-16); each testFiles file is checked against the tree's git blob SHA-1 and recorded by SHA-256 in its corpus's cases.json; licences per folder: Netflix CC BY-NC-ND 4.0, Microsoft none (Exif copyright only), Apple and Link-U CC BY-SA 4.0, Xiph CC BY and BY-SA 3.0 per file"
+ },
+ "placedElsewhere": [
+  {
+   "id": "libavif-arc_triomphe_extent1000_nullbyte_extent1310",
+   "origin": "libavif 1.4.2 tests/data/arc_triomphe_extent1000_nullbyte_extent1310.avif",
+   "licence": "CC-BY-NC-2.5",
+   "bytes": 2601,
+   "corpus": "avif-decode-full",
+   "reason": "licence CC-BY-NC-2.5 does not allow redistribution with commercial use"
+  },
+  {
+   "id": "libavif-colors_text_wcg_sdr_rec2020",
+   "origin": "libavif 1.4.2 tests/data/colors_text_wcg_sdr_rec2020.avif",
+   "licence": "unknown: no README entry",
+   "bytes": 25007,
+   "corpus": "avif-decode-full",
+   "reason": "licence unknown: no README entry does not allow redistribution with commercial use"
+  },
+  {
+   "id": "libavif-seine_sdr_gainmap_big_srgb",
+   "origin": "libavif 1.4.2 tests/data/seine_sdr_gainmap_big_srgb.avif",
+   "licence": "unknown: no README entry",
+   "bytes": 169759,
+   "corpus": "avif-decode-full",
+   "reason": "licence unknown: no README entry does not allow redistribution with commercial use"
+  },
+  {
+   "id": "av1avif-Apple-edge_case_testing-non_compliant-truncated_elementary_stream",
+   "origin": "AOMediaCodec/av1-avif bf4c18d1f397 testFiles/Apple/edge_case_testing/non_compliant/truncated_elementary_stream.avif",
+   "licence": "CC-BY-SA-4.0",
+   "bytes": 1999894,
+   "corpus": "avif-decode-full",
+   "reason": "1999894 bytes, above the commit set's per-file cap"
+  },
+  {
+   "id": "av1avif-Apple-edge_case_testing-unknown_properties-free_property",
+   "origin": "AOMediaCodec/av1-avif bf4c18d1f397 testFiles/Apple/edge_case_testing/unknown_properties/free_property.avif",
+   "licence": "CC-BY-SA-4.0",
+   "bytes": 2064027,
+   "corpus": "avif-decode-full",
+   "reason": "2064027 bytes, above the commit set's per-file cap"
+  },
+  {
+   "id": "av1avif-Apple-edge_case_testing-unknown_properties-unknown_nonessential_property",
+   "origin": "AOMediaCodec/av1-avif bf4c18d1f397 testFiles/Apple/edge_case_testing/unknown_properties/unknown_nonessential_property.avif",
+   "licence": "CC-BY-SA-4.0",
+   "bytes": 2064028,
+   "corpus": "avif-decode-full",
+   "reason": "2064028 bytes, above the commit set's per-file cap"
+  },
+  {
+   "id": "av1avif-Apple-multilayer_examples-animals_00_multilayer_a1lx",
+   "origin": "AOMediaCodec/av1-avif bf4c18d1f397 testFiles/Apple/multilayer_examples/animals_00_multilayer_a1lx.avif",
+   "licence": "CC-BY-SA-4.0",
+   "bytes": 1999854,
+   "corpus": "avif-decode-full",
+   "reason": "1999854 bytes, above the commit set's per-file cap"
+  },
+  {
+   "id": "av1avif-Apple-multilayer_examples-animals_00_multilayer_a1op",
+   "origin": "AOMediaCodec/av1-avif bf4c18d1f397 testFiles/Apple/multilayer_examples/animals_00_multilayer_a1op.avif",
+   "licence": "CC-BY-SA-4.0",
+   "bytes": 1999923,
+   "corpus": "avif-decode-full",
+   "reason": "1999923 bytes, above the commit set's per-file cap"
+  },
+  {
+   "id": "av1avif-Apple-multilayer_examples-animals_00_multilayer_a1op_lsel",
+   "origin": "AOMediaCodec/av1-avif bf4c18d1f397 testFiles/Apple/multilayer_examples/animals_00_multilayer_a1op_lsel.avif",
+   "licence": "CC-BY-SA-4.0",
+   "bytes": 1999985,
+   "corpus": "avif-decode-full",
+   "reason": "1999985 bytes, above the commit set's per-file cap"
+  },
+  {
+   "id": "av1avif-Apple-multilayer_examples-animals_00_multilayer_grid_a1lx",
+   "origin": "AOMediaCodec/av1-avif bf4c18d1f397 testFiles/Apple/multilayer_examples/animals_00_multilayer_grid_a1lx.avif",
+   "licence": "CC-BY-SA-4.0",
+   "bytes": 2306847,
+   "corpus": "avif-decode-full",
+   "reason": "2306847 bytes, above the commit set's per-file cap"
+  },
+  {
+   "id": "av1avif-Apple-multilayer_examples-animals_00_multilayer_grid_lsel",
+   "origin": "AOMediaCodec/av1-avif bf4c18d1f397 testFiles/Apple/multilayer_examples/animals_00_multilayer_grid_lsel.avif",
+   "licence": "CC-BY-SA-4.0",
+   "bytes": 2307078,
+   "corpus": "avif-decode-full",
+   "reason": "2307078 bytes, above the commit set's per-file cap"
+  },
+  {
+   "id": "av1avif-Apple-multilayer_examples-animals_00_multilayer_lsel",
+   "origin": "AOMediaCodec/av1-avif bf4c18d1f397 testFiles/Apple/multilayer_examples/animals_00_multilayer_lsel.avif",
+   "licence": "CC-BY-SA-4.0",
+   "bytes": 1999913,
+   "corpus": "avif-decode-full",
+   "reason": "1999913 bytes, above the commit set's per-file cap"
+  },
+  {
+   "id": "av1avif-Apple-multilayer_examples-animals_00_singlelayer",
+   "origin": "AOMediaCodec/av1-avif bf4c18d1f397 testFiles/Apple/multilayer_examples/animals_00_singlelayer.avif",
+   "licence": "CC-BY-SA-4.0",
+   "bytes": 2064011,
+   "corpus": "avif-decode-full",
+   "reason": "2064011 bytes, above the commit set's per-file cap"
+  },
+  {
+   "id": "av1avif-Microsoft-Chimera_10bit_cropped_to_1920x1008",
+   "origin": "AOMediaCodec/av1-avif bf4c18d1f397 testFiles/Microsoft/Chimera_10bit_cropped_to_1920x1008.avif",
+   "licence": "unknown: testFiles/Microsoft/ReadMe.md defers to each file's Exif, which grants no licence",
+   "bytes": 95953,
+   "corpus": "avif-decode-full",
+   "reason": "licence unknown: testFiles/Microsoft/ReadMe.md defers to each file's Exif, which grants no licence does not allow redistribution with commercial use"
+  },
+  {
+   "id": "av1avif-Microsoft-Chimera_10bit_cropped_to_1920x1008_with_HDR_metadata",
+   "origin": "AOMediaCodec/av1-avif bf4c18d1f397 testFiles/Microsoft/Chimera_10bit_cropped_to_1920x1008_with_HDR_metadata.avif",
+   "licence": "unknown: testFiles/Microsoft/ReadMe.md defers to each file's Exif, which grants no licence",
+   "bytes": 95999,
+   "corpus": "avif-decode-full",
+   "reason": "licence unknown: testFiles/Microsoft/ReadMe.md defers to each file's Exif, which grants no licence does not allow redistribution with commercial use"
+  },
+  {
+   "id": "av1avif-Microsoft-Chimera_8bit_cropped_480x256",
+   "origin": "AOMediaCodec/av1-avif bf4c18d1f397 testFiles/Microsoft/Chimera_8bit_cropped_480x256.avif",
+   "licence": "unknown: testFiles/Microsoft/ReadMe.md defers to each file's Exif, which grants no licence",
+   "bytes": 38534,
+   "corpus": "avif-decode-full",
+   "reason": "licence unknown: testFiles/Microsoft/ReadMe.md defers to each file's Exif, which grants no licence does not allow redistribution with commercial use"
+  },
+  {
+   "id": "av1avif-Microsoft-Irvine_CA",
+   "origin": "AOMediaCodec/av1-avif bf4c18d1f397 testFiles/Microsoft/Irvine_CA.avif",
+   "licence": "unknown: testFiles/Microsoft/ReadMe.md defers to each file's Exif, which grants no licence",
+   "bytes": 28133,
+   "corpus": "avif-decode-full",
+   "reason": "licence unknown: testFiles/Microsoft/ReadMe.md defers to each file's Exif, which grants no licence does not allow redistribution with commercial use"
+  },
+  {
+   "id": "av1avif-Microsoft-Mexico",
+   "origin": "AOMediaCodec/av1-avif bf4c18d1f397 testFiles/Microsoft/Mexico.avif",
+   "licence": "unknown: testFiles/Microsoft/ReadMe.md defers to each file's Exif, which grants no licence",
+   "bytes": 219216,
+   "corpus": "avif-decode-full",
+   "reason": "licence unknown: testFiles/Microsoft/ReadMe.md defers to each file's Exif, which grants no licence does not allow redistribution with commercial use"
+  },
+  {
+   "id": "av1avif-Microsoft-Mexico_YUV444",
+   "origin": "AOMediaCodec/av1-avif bf4c18d1f397 testFiles/Microsoft/Mexico_YUV444.avif",
+   "licence": "unknown: testFiles/Microsoft/ReadMe.md defers to each file's Exif, which grants no licence",
+   "bytes": 158840,
+   "corpus": "avif-decode-full",
+   "reason": "licence unknown: testFiles/Microsoft/ReadMe.md defers to each file's Exif, which grants no licence does not allow redistribution with commercial use"
+  },
+  {
+   "id": "av1avif-Microsoft-Monochrome",
+   "origin": "AOMediaCodec/av1-avif bf4c18d1f397 testFiles/Microsoft/Monochrome.avif",
+   "licence": "unknown: testFiles/Microsoft/ReadMe.md defers to each file's Exif, which grants no licence",
+   "bytes": 7436,
+   "corpus": "avif-decode-full",
+   "reason": "licence unknown: testFiles/Microsoft/ReadMe.md defers to each file's Exif, which grants no licence does not allow redistribution with commercial use"
+  },
+  {
+   "id": "av1avif-Microsoft-Ronda_rotate90",
+   "origin": "AOMediaCodec/av1-avif bf4c18d1f397 testFiles/Microsoft/Ronda_rotate90.avif",
+   "licence": "unknown: testFiles/Microsoft/ReadMe.md defers to each file's Exif, which grants no licence",
+   "bytes": 96412,
+   "corpus": "avif-decode-full",
+   "reason": "licence unknown: testFiles/Microsoft/ReadMe.md defers to each file's Exif, which grants no licence does not allow redistribution with commercial use"
+  },
+  {
+   "id": "av1avif-Microsoft-Summer_Nature_4k",
+   "origin": "AOMediaCodec/av1-avif bf4c18d1f397 testFiles/Microsoft/Summer_Nature_4k.avif",
+   "licence": "unknown: testFiles/Microsoft/ReadMe.md defers to each file's Exif, which grants no licence",
+   "bytes": 280380,
+   "corpus": "avif-decode-full",
+   "reason": "licence unknown: testFiles/Microsoft/ReadMe.md defers to each file's Exif, which grants no licence does not allow redistribution with commercial use"
+  },
+  {
+   "id": "av1avif-Microsoft-Summer_in_Tomsk_720p_5x4_grid",
+   "origin": "AOMediaCodec/av1-avif bf4c18d1f397 testFiles/Microsoft/Summer_in_Tomsk_720p_5x4_grid.avif",
+   "licence": "unknown: testFiles/Microsoft/ReadMe.md defers to each file's Exif, which grants no licence",
+   "bytes": 1964802,
+   "corpus": "avif-decode-full",
+   "reason": "licence unknown: testFiles/Microsoft/ReadMe.md defers to each file's Exif, which grants no licence does not allow redistribution with commercial use"
+  },
+  {
+   "id": "av1avif-Microsoft-Tomsk_with_thumbnails",
+   "origin": "AOMediaCodec/av1-avif bf4c18d1f397 testFiles/Microsoft/Tomsk_with_thumbnails.avif",
+   "licence": "unknown: testFiles/Microsoft/ReadMe.md defers to each file's Exif, which grants no licence",
+   "bytes": 10864,
+   "corpus": "avif-decode-full",
+   "reason": "licence unknown: testFiles/Microsoft/ReadMe.md defers to each file's Exif, which grants no licence does not allow redistribution with commercial use"
+  },
+  {
+   "id": "av1avif-Microsoft-bbb_4k",
+   "origin": "AOMediaCodec/av1-avif bf4c18d1f397 testFiles/Microsoft/bbb_4k.avif",
+   "licence": "unknown: testFiles/Microsoft/ReadMe.md defers to each file's Exif, which grants no licence",
+   "bytes": 31605,
+   "corpus": "avif-decode-full",
+   "reason": "licence unknown: testFiles/Microsoft/ReadMe.md defers to each file's Exif, which grants no licence does not allow redistribution with commercial use"
+  },
+  {
+   "id": "av1avif-Microsoft-bbb_alpha_inverted",
+   "origin": "AOMediaCodec/av1-avif bf4c18d1f397 testFiles/Microsoft/bbb_alpha_inverted.avif",
+   "licence": "unknown: testFiles/Microsoft/ReadMe.md defers to each file's Exif, which grants no licence",
+   "bytes": 8468,
+   "corpus": "avif-decode-full",
+   "reason": "licence unknown: testFiles/Microsoft/ReadMe.md defers to each file's Exif, which grants no licence does not allow redistribution with commercial use"
+  },
+  {
+   "id": "av1avif-Microsoft-kids_720p",
+   "origin": "AOMediaCodec/av1-avif bf4c18d1f397 testFiles/Microsoft/kids_720p.avif",
+   "licence": "unknown: testFiles/Microsoft/ReadMe.md defers to each file's Exif, which grants no licence",
+   "bytes": 57637,
+   "corpus": "avif-decode-full",
+   "reason": "licence unknown: testFiles/Microsoft/ReadMe.md defers to each file's Exif, which grants no licence does not allow redistribution with commercial use"
+  },
+  {
+   "id": "av1avif-Microsoft-reduced_still_picture_header",
+   "origin": "AOMediaCodec/av1-avif bf4c18d1f397 testFiles/Microsoft/reduced_still_picture_header.avif",
+   "licence": "unknown: testFiles/Microsoft/ReadMe.md defers to each file's Exif, which grants no licence",
+   "bytes": 8077,
+   "corpus": "avif-decode-full",
+   "reason": "licence unknown: testFiles/Microsoft/ReadMe.md defers to each file's Exif, which grants no licence does not allow redistribution with commercial use"
+  },
+  {
+   "id": "av1avif-Microsoft-still_picture",
+   "origin": "AOMediaCodec/av1-avif bf4c18d1f397 testFiles/Microsoft/still_picture.avif",
+   "licence": "unknown: testFiles/Microsoft/ReadMe.md defers to each file's Exif, which grants no licence",
+   "bytes": 8087,
+   "corpus": "avif-decode-full",
+   "reason": "licence unknown: testFiles/Microsoft/ReadMe.md defers to each file's Exif, which grants no licence does not allow redistribution with commercial use"
+  },
+  {
+   "id": "av1avif-Netflix-avif-hdr_cosmos01000_cicp9-16-0_lossless",
+   "origin": "AOMediaCodec/av1-avif bf4c18d1f397 testFiles/Netflix/avif/hdr_cosmos01000_cicp9-16-0_lossless.avif",
+   "licence": "CC-BY-NC-ND-4.0",
+   "bytes": 2030588,
+   "corpus": "avif-decode-full",
+   "reason": "licence CC-BY-NC-ND-4.0 does not allow redistribution with commercial use"
+  },
+  {
+   "id": "av1avif-Netflix-avif-hdr_cosmos01000_cicp9-16-9_yuv420_limited_qp10",
+   "origin": "AOMediaCodec/av1-avif bf4c18d1f397 testFiles/Netflix/avif/hdr_cosmos01000_cicp9-16-9_yuv420_limited_qp10.avif",
+   "licence": "CC-BY-NC-ND-4.0",
+   "bytes": 92521,
+   "corpus": "avif-decode-full",
+   "reason": "licence CC-BY-NC-ND-4.0 does not allow redistribution with commercial use"
+  },
+  {
+   "id": "av1avif-Netflix-avif-hdr_cosmos01000_cicp9-16-9_yuv420_limited_qp20",
+   "origin": "AOMediaCodec/av1-avif bf4c18d1f397 testFiles/Netflix/avif/hdr_cosmos01000_cicp9-16-9_yuv420_limited_qp20.avif",
+   "licence": "CC-BY-NC-ND-4.0",
+   "bytes": 33221,
+   "corpus": "avif-decode-full",
+   "reason": "licence CC-BY-NC-ND-4.0 does not allow redistribution with commercial use"
+  },
+  {
+   "id": "av1avif-Netflix-avif-hdr_cosmos01000_cicp9-16-9_yuv420_limited_qp40",
+   "origin": "AOMediaCodec/av1-avif bf4c18d1f397 testFiles/Netflix/avif/hdr_cosmos01000_cicp9-16-9_yuv420_limited_qp40.avif",
+   "licence": "CC-BY-NC-ND-4.0",
+   "bytes": 9829,
+   "corpus": "avif-decode-full",
+   "reason": "licence CC-BY-NC-ND-4.0 does not allow redistribution with commercial use"
+  },
+  {
+   "id": "av1avif-Netflix-avif-hdr_cosmos01000_cicp9-16-9_yuv444_full_qp10",
+   "origin": "AOMediaCodec/av1-avif bf4c18d1f397 testFiles/Netflix/avif/hdr_cosmos01000_cicp9-16-9_yuv444_full_qp10.avif",
+   "licence": "CC-BY-NC-ND-4.0",
+   "bytes": 129753,
+   "corpus": "avif-decode-full",
+   "reason": "licence CC-BY-NC-ND-4.0 does not allow redistribution with commercial use"
+  },
+  {
+   "id": "av1avif-Netflix-avif-hdr_cosmos01000_cicp9-16-9_yuv444_full_qp20",
+   "origin": "AOMediaCodec/av1-avif bf4c18d1f397 testFiles/Netflix/avif/hdr_cosmos01000_cicp9-16-9_yuv444_full_qp20.avif",
+   "licence": "CC-BY-NC-ND-4.0",
+   "bytes": 45928,
+   "corpus": "avif-decode-full",
+   "reason": "licence CC-BY-NC-ND-4.0 does not allow redistribution with commercial use"
+  },
+  {
+   "id": "av1avif-Netflix-avif-hdr_cosmos01000_cicp9-16-9_yuv444_full_qp40",
+   "origin": "AOMediaCodec/av1-avif bf4c18d1f397 testFiles/Netflix/avif/hdr_cosmos01000_cicp9-16-9_yuv444_full_qp40.avif",
+   "licence": "CC-BY-NC-ND-4.0",
+   "bytes": 12877,
+   "corpus": "avif-decode-full",
+   "reason": "licence CC-BY-NC-ND-4.0 does not allow redistribution with commercial use"
+  },
+  {
+   "id": "av1avif-Netflix-avif-hdr_cosmos01650_cicp9-16-0_lossless",
+   "origin": "AOMediaCodec/av1-avif bf4c18d1f397 testFiles/Netflix/avif/hdr_cosmos01650_cicp9-16-0_lossless.avif",
+   "licence": "CC-BY-NC-ND-4.0",
+   "bytes": 2865365,
+   "corpus": "avif-decode-full",
+   "reason": "licence CC-BY-NC-ND-4.0 does not allow redistribution with commercial use"
+  },
+  {
+   "id": "av1avif-Netflix-avif-hdr_cosmos01650_cicp9-16-9_yuv420_limited_qp10",
+   "origin": "AOMediaCodec/av1-avif bf4c18d1f397 testFiles/Netflix/avif/hdr_cosmos01650_cicp9-16-9_yuv420_limited_qp10.avif",
+   "licence": "CC-BY-NC-ND-4.0",
+   "bytes": 260971,
+   "corpus": "avif-decode-full",
+   "reason": "licence CC-BY-NC-ND-4.0 does not allow redistribution with commercial use"
+  },
+  {
+   "id": "av1avif-Netflix-avif-hdr_cosmos01650_cicp9-16-9_yuv420_limited_qp20",
+   "origin": "AOMediaCodec/av1-avif bf4c18d1f397 testFiles/Netflix/avif/hdr_cosmos01650_cicp9-16-9_yuv420_limited_qp20.avif",
+   "licence": "CC-BY-NC-ND-4.0",
+   "bytes": 130675,
+   "corpus": "avif-decode-full",
+   "reason": "licence CC-BY-NC-ND-4.0 does not allow redistribution with commercial use"
+  },
+  {
+   "id": "av1avif-Netflix-avif-hdr_cosmos01650_cicp9-16-9_yuv420_limited_qp40",
+   "origin": "AOMediaCodec/av1-avif bf4c18d1f397 testFiles/Netflix/avif/hdr_cosmos01650_cicp9-16-9_yuv420_limited_qp40.avif",
+   "licence": "CC-BY-NC-ND-4.0",
+   "bytes": 29861,
+   "corpus": "avif-decode-full",
+   "reason": "licence CC-BY-NC-ND-4.0 does not allow redistribution with commercial use"
+  },
+  {
+   "id": "av1avif-Netflix-avif-hdr_cosmos01650_cicp9-16-9_yuv444_full_qp10",
+   "origin": "AOMediaCodec/av1-avif bf4c18d1f397 testFiles/Netflix/avif/hdr_cosmos01650_cicp9-16-9_yuv444_full_qp10.avif",
+   "licence": "CC-BY-NC-ND-4.0",
+   "bytes": 372351,
+   "corpus": "avif-decode-full",
+   "reason": "licence CC-BY-NC-ND-4.0 does not allow redistribution with commercial use"
+  },
+  {
+   "id": "av1avif-Netflix-avif-hdr_cosmos01650_cicp9-16-9_yuv444_full_qp20",
+   "origin": "AOMediaCodec/av1-avif bf4c18d1f397 testFiles/Netflix/avif/hdr_cosmos01650_cicp9-16-9_yuv444_full_qp20.avif",
+   "licence": "CC-BY-NC-ND-4.0",
+   "bytes": 174218,
+   "corpus": "avif-decode-full",
+   "reason": "licence CC-BY-NC-ND-4.0 does not allow redistribution with commercial use"
+  },
+  {
+   "id": "av1avif-Netflix-avif-hdr_cosmos01650_cicp9-16-9_yuv444_full_qp40",
+   "origin": "AOMediaCodec/av1-avif bf4c18d1f397 testFiles/Netflix/avif/hdr_cosmos01650_cicp9-16-9_yuv444_full_qp40.avif",
+   "licence": "CC-BY-NC-ND-4.0",
+   "bytes": 39817,
+   "corpus": "avif-decode-full",
+   "reason": "licence CC-BY-NC-ND-4.0 does not allow redistribution with commercial use"
+  },
+  {
+   "id": "av1avif-Netflix-avif-hdr_cosmos07296_cicp9-16-0_lossless",
+   "origin": "AOMediaCodec/av1-avif bf4c18d1f397 testFiles/Netflix/avif/hdr_cosmos07296_cicp9-16-0_lossless.avif",
+   "licence": "CC-BY-NC-ND-4.0",
+   "bytes": 2164578,
+   "corpus": "avif-decode-full",
+   "reason": "licence CC-BY-NC-ND-4.0 does not allow redistribution with commercial use"
+  },
+  {
+   "id": "av1avif-Netflix-avif-hdr_cosmos07296_cicp9-16-9_yuv420_limited_qp10",
+   "origin": "AOMediaCodec/av1-avif bf4c18d1f397 testFiles/Netflix/avif/hdr_cosmos07296_cicp9-16-9_yuv420_limited_qp10.avif",
+   "licence": "CC-BY-NC-ND-4.0",
+   "bytes": 124511,
+   "corpus": "avif-decode-full",
+   "reason": "licence CC-BY-NC-ND-4.0 does not allow redistribution with commercial use"
+  },
+  {
+   "id": "av1avif-Netflix-avif-hdr_cosmos07296_cicp9-16-9_yuv420_limited_qp20",
+   "origin": "AOMediaCodec/av1-avif bf4c18d1f397 testFiles/Netflix/avif/hdr_cosmos07296_cicp9-16-9_yuv420_limited_qp20.avif",
+   "licence": "CC-BY-NC-ND-4.0",
+   "bytes": 40641,
+   "corpus": "avif-decode-full",
+   "reason": "licence CC-BY-NC-ND-4.0 does not allow redistribution with commercial use"
+  },
+  {
+   "id": "av1avif-Netflix-avif-hdr_cosmos07296_cicp9-16-9_yuv420_limited_qp40",
+   "origin": "AOMediaCodec/av1-avif bf4c18d1f397 testFiles/Netflix/avif/hdr_cosmos07296_cicp9-16-9_yuv420_limited_qp40.avif",
+   "licence": "CC-BY-NC-ND-4.0",
+   "bytes": 8156,
+   "corpus": "avif-decode-full",
+   "reason": "licence CC-BY-NC-ND-4.0 does not allow redistribution with commercial use"
+  },
+  {
+   "id": "av1avif-Netflix-avif-hdr_cosmos07296_cicp9-16-9_yuv444_full_qp10",
+   "origin": "AOMediaCodec/av1-avif bf4c18d1f397 testFiles/Netflix/avif/hdr_cosmos07296_cicp9-16-9_yuv444_full_qp10.avif",
+   "licence": "CC-BY-NC-ND-4.0",
+   "bytes": 204675,
+   "corpus": "avif-decode-full",
+   "reason": "licence CC-BY-NC-ND-4.0 does not allow redistribution with commercial use"
+  },
+  {
+   "id": "av1avif-Netflix-avif-hdr_cosmos07296_cicp9-16-9_yuv444_full_qp20",
+   "origin": "AOMediaCodec/av1-avif bf4c18d1f397 testFiles/Netflix/avif/hdr_cosmos07296_cicp9-16-9_yuv444_full_qp20.avif",
+   "licence": "CC-BY-NC-ND-4.0",
+   "bytes": 62255,
+   "corpus": "avif-decode-full",
+   "reason": "licence CC-BY-NC-ND-4.0 does not allow redistribution with commercial use"
+  },
+  {
+   "id": "av1avif-Netflix-avif-hdr_cosmos07296_cicp9-16-9_yuv444_full_qp40",
+   "origin": "AOMediaCodec/av1-avif bf4c18d1f397 testFiles/Netflix/avif/hdr_cosmos07296_cicp9-16-9_yuv444_full_qp40.avif",
+   "licence": "CC-BY-NC-ND-4.0",
+   "bytes": 11506,
+   "corpus": "avif-decode-full",
+   "reason": "licence CC-BY-NC-ND-4.0 does not allow redistribution with commercial use"
+  },
+  {
+   "id": "av1avif-Netflix-avif-hdr_cosmos12920_cicp9-16-0_lossless",
+   "origin": "AOMediaCodec/av1-avif bf4c18d1f397 testFiles/Netflix/avif/hdr_cosmos12920_cicp9-16-0_lossless.avif",
+   "licence": "CC-BY-NC-ND-4.0",
+   "bytes": 3055393,
+   "corpus": "avif-decode-full",
+   "reason": "licence CC-BY-NC-ND-4.0 does not allow redistribution with commercial use"
+  },
+  {
+   "id": "av1avif-Netflix-avif-hdr_cosmos12920_cicp9-16-9_yuv420_limited_qp10",
+   "origin": "AOMediaCodec/av1-avif bf4c18d1f397 testFiles/Netflix/avif/hdr_cosmos12920_cicp9-16-9_yuv420_limited_qp10.avif",
+   "licence": "CC-BY-NC-ND-4.0",
+   "bytes": 96215,
+   "corpus": "avif-decode-full",
+   "reason": "licence CC-BY-NC-ND-4.0 does not allow redistribution with commercial use"
+  },
+  {
+   "id": "av1avif-Netflix-avif-hdr_cosmos12920_cicp9-16-9_yuv420_limited_qp20",
+   "origin": "AOMediaCodec/av1-avif bf4c18d1f397 testFiles/Netflix/avif/hdr_cosmos12920_cicp9-16-9_yuv420_limited_qp20.avif",
+   "licence": "CC-BY-NC-ND-4.0",
+   "bytes": 47401,
+   "corpus": "avif-decode-full",
+   "reason": "licence CC-BY-NC-ND-4.0 does not allow redistribution with commercial use"
+  },
+  {
+   "id": "av1avif-Netflix-avif-hdr_cosmos12920_cicp9-16-9_yuv420_limited_qp40",
+   "origin": "AOMediaCodec/av1-avif bf4c18d1f397 testFiles/Netflix/avif/hdr_cosmos12920_cicp9-16-9_yuv420_limited_qp40.avif",
+   "licence": "CC-BY-NC-ND-4.0",
+   "bytes": 16811,
+   "corpus": "avif-decode-full",
+   "reason": "licence CC-BY-NC-ND-4.0 does not allow redistribution with commercial use"
+  },
+  {
+   "id": "av1avif-Netflix-avif-hdr_cosmos12920_cicp9-16-9_yuv444_full_qp10",
+   "origin": "AOMediaCodec/av1-avif bf4c18d1f397 testFiles/Netflix/avif/hdr_cosmos12920_cicp9-16-9_yuv444_full_qp10.avif",
+   "licence": "CC-BY-NC-ND-4.0",
+   "bytes": 143932,
+   "corpus": "avif-decode-full",
+   "reason": "licence CC-BY-NC-ND-4.0 does not allow redistribution with commercial use"
+  },
+  {
+   "id": "av1avif-Netflix-avif-hdr_cosmos12920_cicp9-16-9_yuv444_full_qp20",
+   "origin": "AOMediaCodec/av1-avif bf4c18d1f397 testFiles/Netflix/avif/hdr_cosmos12920_cicp9-16-9_yuv444_full_qp20.avif",
+   "licence": "CC-BY-NC-ND-4.0",
+   "bytes": 66522,
+   "corpus": "avif-decode-full",
+   "reason": "licence CC-BY-NC-ND-4.0 does not allow redistribution with commercial use"
+  },
+  {
+   "id": "av1avif-Netflix-avif-hdr_cosmos12920_cicp9-16-9_yuv444_full_qp40",
+   "origin": "AOMediaCodec/av1-avif bf4c18d1f397 testFiles/Netflix/avif/hdr_cosmos12920_cicp9-16-9_yuv444_full_qp40.avif",
+   "licence": "CC-BY-NC-ND-4.0",
+   "bytes": 23737,
+   "corpus": "avif-decode-full",
+   "reason": "licence CC-BY-NC-ND-4.0 does not allow redistribution with commercial use"
+  },
+  {
+   "id": "av1avif-Netflix-avif-sdr_cosmos01000_cicp1-13-0_lossless",
+   "origin": "AOMediaCodec/av1-avif bf4c18d1f397 testFiles/Netflix/avif/sdr_cosmos01000_cicp1-13-0_lossless.avif",
+   "licence": "CC-BY-NC-ND-4.0",
+   "bytes": 1323664,
+   "corpus": "avif-decode-full",
+   "reason": "licence CC-BY-NC-ND-4.0 does not allow redistribution with commercial use"
+  },
+  {
+   "id": "av1avif-Netflix-avif-sdr_cosmos01000_cicp1-13-6_yuv420_limited_qp10",
+   "origin": "AOMediaCodec/av1-avif bf4c18d1f397 testFiles/Netflix/avif/sdr_cosmos01000_cicp1-13-6_yuv420_limited_qp10.avif",
+   "licence": "CC-BY-NC-ND-4.0",
+   "bytes": 92169,
+   "corpus": "avif-decode-full",
+   "reason": "licence CC-BY-NC-ND-4.0 does not allow redistribution with commercial use"
+  },
+  {
+   "id": "av1avif-Netflix-avif-sdr_cosmos01000_cicp1-13-6_yuv420_limited_qp20",
+   "origin": "AOMediaCodec/av1-avif bf4c18d1f397 testFiles/Netflix/avif/sdr_cosmos01000_cicp1-13-6_yuv420_limited_qp20.avif",
+   "licence": "CC-BY-NC-ND-4.0",
+   "bytes": 44620,
+   "corpus": "avif-decode-full",
+   "reason": "licence CC-BY-NC-ND-4.0 does not allow redistribution with commercial use"
+  },
+  {
+   "id": "av1avif-Netflix-avif-sdr_cosmos01000_cicp1-13-6_yuv420_limited_qp40",
+   "origin": "AOMediaCodec/av1-avif bf4c18d1f397 testFiles/Netflix/avif/sdr_cosmos01000_cicp1-13-6_yuv420_limited_qp40.avif",
+   "licence": "CC-BY-NC-ND-4.0",
+   "bytes": 12486,
+   "corpus": "avif-decode-full",
+   "reason": "licence CC-BY-NC-ND-4.0 does not allow redistribution with commercial use"
+  },
+  {
+   "id": "av1avif-Netflix-avif-sdr_cosmos01000_cicp1-13-6_yuv444_full_qp10",
+   "origin": "AOMediaCodec/av1-avif bf4c18d1f397 testFiles/Netflix/avif/sdr_cosmos01000_cicp1-13-6_yuv444_full_qp10.avif",
+   "licence": "CC-BY-NC-ND-4.0",
+   "bytes": 129970,
+   "corpus": "avif-decode-full",
+   "reason": "licence CC-BY-NC-ND-4.0 does not allow redistribution with commercial use"
+  },
+  {
+   "id": "av1avif-Netflix-avif-sdr_cosmos01000_cicp1-13-6_yuv444_full_qp20",
+   "origin": "AOMediaCodec/av1-avif bf4c18d1f397 testFiles/Netflix/avif/sdr_cosmos01000_cicp1-13-6_yuv444_full_qp20.avif",
+   "licence": "CC-BY-NC-ND-4.0",
+   "bytes": 62208,
+   "corpus": "avif-decode-full",
+   "reason": "licence CC-BY-NC-ND-4.0 does not allow redistribution with commercial use"
+  },
+  {
+   "id": "av1avif-Netflix-avif-sdr_cosmos01000_cicp1-13-6_yuv444_full_qp40",
+   "origin": "AOMediaCodec/av1-avif bf4c18d1f397 testFiles/Netflix/avif/sdr_cosmos01000_cicp1-13-6_yuv444_full_qp40.avif",
+   "licence": "CC-BY-NC-ND-4.0",
+   "bytes": 17026,
+   "corpus": "avif-decode-full",
+   "reason": "licence CC-BY-NC-ND-4.0 does not allow redistribution with commercial use"
+  },
+  {
+   "id": "av1avif-Netflix-avif-sdr_cosmos01650_cicp1-13-0_lossless",
+   "origin": "AOMediaCodec/av1-avif bf4c18d1f397 testFiles/Netflix/avif/sdr_cosmos01650_cicp1-13-0_lossless.avif",
+   "licence": "CC-BY-NC-ND-4.0",
+   "bytes": 1734703,
+   "corpus": "avif-decode-full",
+   "reason": "licence CC-BY-NC-ND-4.0 does not allow redistribution with commercial use"
+  },
+  {
+   "id": "av1avif-Netflix-avif-sdr_cosmos01650_cicp1-13-6_yuv420_limited_qp10",
+   "origin": "AOMediaCodec/av1-avif bf4c18d1f397 testFiles/Netflix/avif/sdr_cosmos01650_cicp1-13-6_yuv420_limited_qp10.avif",
+   "licence": "CC-BY-NC-ND-4.0",
+   "bytes": 246807,
+   "corpus": "avif-decode-full",
+   "reason": "licence CC-BY-NC-ND-4.0 does not allow redistribution with commercial use"
+  },
+  {
+   "id": "av1avif-Netflix-avif-sdr_cosmos01650_cicp1-13-6_yuv420_limited_qp20",
+   "origin": "AOMediaCodec/av1-avif bf4c18d1f397 testFiles/Netflix/avif/sdr_cosmos01650_cicp1-13-6_yuv420_limited_qp20.avif",
+   "licence": "CC-BY-NC-ND-4.0",
+   "bytes": 129204,
+   "corpus": "avif-decode-full",
+   "reason": "licence CC-BY-NC-ND-4.0 does not allow redistribution with commercial use"
+  },
+  {
+   "id": "av1avif-Netflix-avif-sdr_cosmos01650_cicp1-13-6_yuv420_limited_qp40",
+   "origin": "AOMediaCodec/av1-avif bf4c18d1f397 testFiles/Netflix/avif/sdr_cosmos01650_cicp1-13-6_yuv420_limited_qp40.avif",
+   "licence": "CC-BY-NC-ND-4.0",
+   "bytes": 39491,
+   "corpus": "avif-decode-full",
+   "reason": "licence CC-BY-NC-ND-4.0 does not allow redistribution with commercial use"
+  },
+  {
+   "id": "av1avif-Netflix-avif-sdr_cosmos01650_cicp1-13-6_yuv444_full_qp10",
+   "origin": "AOMediaCodec/av1-avif bf4c18d1f397 testFiles/Netflix/avif/sdr_cosmos01650_cicp1-13-6_yuv444_full_qp10.avif",
+   "licence": "CC-BY-NC-ND-4.0",
+   "bytes": 371091,
+   "corpus": "avif-decode-full",
+   "reason": "licence CC-BY-NC-ND-4.0 does not allow redistribution with commercial use"
+  },
+  {
+   "id": "av1avif-Netflix-avif-sdr_cosmos01650_cicp1-13-6_yuv444_full_qp20",
+   "origin": "AOMediaCodec/av1-avif bf4c18d1f397 testFiles/Netflix/avif/sdr_cosmos01650_cicp1-13-6_yuv444_full_qp20.avif",
+   "licence": "CC-BY-NC-ND-4.0",
+   "bytes": 188194,
+   "corpus": "avif-decode-full",
+   "reason": "licence CC-BY-NC-ND-4.0 does not allow redistribution with commercial use"
+  },
+  {
+   "id": "av1avif-Netflix-avif-sdr_cosmos01650_cicp1-13-6_yuv444_full_qp40",
+   "origin": "AOMediaCodec/av1-avif bf4c18d1f397 testFiles/Netflix/avif/sdr_cosmos01650_cicp1-13-6_yuv444_full_qp40.avif",
+   "licence": "CC-BY-NC-ND-4.0",
+   "bytes": 53323,
+   "corpus": "avif-decode-full",
+   "reason": "licence CC-BY-NC-ND-4.0 does not allow redistribution with commercial use"
+  },
+  {
+   "id": "av1avif-Netflix-avif-sdr_cosmos07296_cicp1-13-0_lossless",
+   "origin": "AOMediaCodec/av1-avif bf4c18d1f397 testFiles/Netflix/avif/sdr_cosmos07296_cicp1-13-0_lossless.avif",
+   "licence": "CC-BY-NC-ND-4.0",
+   "bytes": 1389530,
+   "corpus": "avif-decode-full",
+   "reason": "licence CC-BY-NC-ND-4.0 does not allow redistribution with commercial use"
+  },
+  {
+   "id": "av1avif-Netflix-avif-sdr_cosmos07296_cicp1-13-6_yuv420_limited_qp10",
+   "origin": "AOMediaCodec/av1-avif bf4c18d1f397 testFiles/Netflix/avif/sdr_cosmos07296_cicp1-13-6_yuv420_limited_qp10.avif",
+   "licence": "CC-BY-NC-ND-4.0",
+   "bytes": 131785,
+   "corpus": "avif-decode-full",
+   "reason": "licence CC-BY-NC-ND-4.0 does not allow redistribution with commercial use"
+  },
+  {
+   "id": "av1avif-Netflix-avif-sdr_cosmos07296_cicp1-13-6_yuv420_limited_qp20",
+   "origin": "AOMediaCodec/av1-avif bf4c18d1f397 testFiles/Netflix/avif/sdr_cosmos07296_cicp1-13-6_yuv420_limited_qp20.avif",
+   "licence": "CC-BY-NC-ND-4.0",
+   "bytes": 62620,
+   "corpus": "avif-decode-full",
+   "reason": "licence CC-BY-NC-ND-4.0 does not allow redistribution with commercial use"
+  },
+  {
+   "id": "av1avif-Netflix-avif-sdr_cosmos07296_cicp1-13-6_yuv420_limited_qp40",
+   "origin": "AOMediaCodec/av1-avif bf4c18d1f397 testFiles/Netflix/avif/sdr_cosmos07296_cicp1-13-6_yuv420_limited_qp40.avif",
+   "licence": "CC-BY-NC-ND-4.0",
+   "bytes": 15309,
+   "corpus": "avif-decode-full",
+   "reason": "licence CC-BY-NC-ND-4.0 does not allow redistribution with commercial use"
+  },
+  {
+   "id": "av1avif-Netflix-avif-sdr_cosmos07296_cicp1-13-6_yuv444_full_qp10",
+   "origin": "AOMediaCodec/av1-avif bf4c18d1f397 testFiles/Netflix/avif/sdr_cosmos07296_cicp1-13-6_yuv444_full_qp10.avif",
+   "licence": "CC-BY-NC-ND-4.0",
+   "bytes": 282720,
+   "corpus": "avif-decode-full",
+   "reason": "licence CC-BY-NC-ND-4.0 does not allow redistribution with commercial use"
+  },
+  {
+   "id": "av1avif-Netflix-avif-sdr_cosmos07296_cicp1-13-6_yuv444_full_qp20",
+   "origin": "AOMediaCodec/av1-avif bf4c18d1f397 testFiles/Netflix/avif/sdr_cosmos07296_cicp1-13-6_yuv444_full_qp20.avif",
+   "licence": "CC-BY-NC-ND-4.0",
+   "bytes": 134576,
+   "corpus": "avif-decode-full",
+   "reason": "licence CC-BY-NC-ND-4.0 does not allow redistribution with commercial use"
+  },
+  {
+   "id": "av1avif-Netflix-avif-sdr_cosmos07296_cicp1-13-6_yuv444_full_qp40",
+   "origin": "AOMediaCodec/av1-avif bf4c18d1f397 testFiles/Netflix/avif/sdr_cosmos07296_cicp1-13-6_yuv444_full_qp40.avif",
+   "licence": "CC-BY-NC-ND-4.0",
+   "bytes": 24852,
+   "corpus": "avif-decode-full",
+   "reason": "licence CC-BY-NC-ND-4.0 does not allow redistribution with commercial use"
+  },
+  {
+   "id": "av1avif-Netflix-avif-sdr_cosmos12920_cicp1-13-0_lossless",
+   "origin": "AOMediaCodec/av1-avif bf4c18d1f397 testFiles/Netflix/avif/sdr_cosmos12920_cicp1-13-0_lossless.avif",
+   "licence": "CC-BY-NC-ND-4.0",
+   "bytes": 2062135,
+   "corpus": "avif-decode-full",
+   "reason": "licence CC-BY-NC-ND-4.0 does not allow redistribution with commercial use"
+  },
+  {
+   "id": "av1avif-Netflix-avif-sdr_cosmos12920_cicp1-13-6_yuv420_limited_qp10",
+   "origin": "AOMediaCodec/av1-avif bf4c18d1f397 testFiles/Netflix/avif/sdr_cosmos12920_cicp1-13-6_yuv420_limited_qp10.avif",
+   "licence": "CC-BY-NC-ND-4.0",
+   "bytes": 153857,
+   "corpus": "avif-decode-full",
+   "reason": "licence CC-BY-NC-ND-4.0 does not allow redistribution with commercial use"
+  },
+  {
+   "id": "av1avif-Netflix-avif-sdr_cosmos12920_cicp1-13-6_yuv420_limited_qp20",
+   "origin": "AOMediaCodec/av1-avif bf4c18d1f397 testFiles/Netflix/avif/sdr_cosmos12920_cicp1-13-6_yuv420_limited_qp20.avif",
+   "licence": "CC-BY-NC-ND-4.0",
+   "bytes": 75516,
+   "corpus": "avif-decode-full",
+   "reason": "licence CC-BY-NC-ND-4.0 does not allow redistribution with commercial use"
+  },
+  {
+   "id": "av1avif-Netflix-avif-sdr_cosmos12920_cicp1-13-6_yuv420_limited_qp40",
+   "origin": "AOMediaCodec/av1-avif bf4c18d1f397 testFiles/Netflix/avif/sdr_cosmos12920_cicp1-13-6_yuv420_limited_qp40.avif",
+   "licence": "CC-BY-NC-ND-4.0",
+   "bytes": 27700,
+   "corpus": "avif-decode-full",
+   "reason": "licence CC-BY-NC-ND-4.0 does not allow redistribution with commercial use"
+  },
+  {
+   "id": "av1avif-Netflix-avif-sdr_cosmos12920_cicp1-13-6_yuv444_full_qp10",
+   "origin": "AOMediaCodec/av1-avif bf4c18d1f397 testFiles/Netflix/avif/sdr_cosmos12920_cicp1-13-6_yuv444_full_qp10.avif",
+   "licence": "CC-BY-NC-ND-4.0",
+   "bytes": 285949,
+   "corpus": "avif-decode-full",
+   "reason": "licence CC-BY-NC-ND-4.0 does not allow redistribution with commercial use"
+  },
+  {
+   "id": "av1avif-Netflix-avif-sdr_cosmos12920_cicp1-13-6_yuv444_full_qp20",
+   "origin": "AOMediaCodec/av1-avif bf4c18d1f397 testFiles/Netflix/avif/sdr_cosmos12920_cicp1-13-6_yuv444_full_qp20.avif",
+   "licence": "CC-BY-NC-ND-4.0",
+   "bytes": 120160,
+   "corpus": "avif-decode-full",
+   "reason": "licence CC-BY-NC-ND-4.0 does not allow redistribution with commercial use"
+  },
+  {
+   "id": "av1avif-Netflix-avif-sdr_cosmos12920_cicp1-13-6_yuv444_full_qp40",
+   "origin": "AOMediaCodec/av1-avif bf4c18d1f397 testFiles/Netflix/avif/sdr_cosmos12920_cicp1-13-6_yuv444_full_qp40.avif",
+   "licence": "CC-BY-NC-ND-4.0",
+   "bytes": 42188,
+   "corpus": "avif-decode-full",
+   "reason": "licence CC-BY-NC-ND-4.0 does not allow redistribution with commercial use"
+  },
+  {
+   "id": "av1avif-Netflix-avis-Chimera-AV1-10bit-480x270",
+   "origin": "AOMediaCodec/av1-avif bf4c18d1f397 testFiles/Netflix/avis/Chimera-AV1-10bit-480x270.avif",
+   "licence": "CC-BY-NC-ND-4.0",
+   "bytes": 164551,
+   "corpus": "avif-decode-full",
+   "reason": "licence CC-BY-NC-ND-4.0 does not allow redistribution with commercial use"
+  },
+  {
+   "id": "av1avif-Netflix-avis-alpha_video",
+   "origin": "AOMediaCodec/av1-avif bf4c18d1f397 testFiles/Netflix/avis/alpha_video.avif",
+   "licence": "CC-BY-NC-ND-4.0",
+   "bytes": 10743,
+   "corpus": "avif-decode-full",
+   "reason": "licence CC-BY-NC-ND-4.0 does not allow redistribution with commercial use"
+  }
+ ],
+ "excluded": [
+  {
+   "id": "libavif-poc_b_506387278",
+   "origin": "libavif 1.4.2 tests/data/poc_b_506387278.avif",
+   "licence": "BSD-2-Clause",
+   "reason": "no reference: poc_b_506387278.avif: item-1.obu: dav1d and libaom decode differently (grain True; dav1d 1 frames, None; libaom 0 frames, aom_codec_decode: Corrupt frame detected in unit 0)"
+  }
+ ],
+ "bytes": 9630671,
+ "differences": [
+  {
+   "id": "gen-grid-tile-transform",
+   "difference": "libavif decodes it; the decoder refuses it with UnsupportedFormatException",
+   "ruling": "C9: transforms on a grid tile"
+  },
+  {
+   "id": "gen-iden",
+   "difference": "libavif refuses it (Missing or empty image item, parse); the decoder decodes it",
+   "ruling": "the primary item decodes"
+  },
+  {
+   "id": "gen-iden-irot",
+   "difference": "libavif refuses it (Missing or empty image item, parse); the decoder decodes it",
+   "ruling": "the primary item decodes"
+  },
+  {
+   "id": "gen-transform-wrong-order",
+   "difference": "libavif decodes it; the decoder refuses it with UnsupportedFormatException",
+   "ruling": "C9: transforms associated as ['imir', 'irot'], not in MIAF's order"
+  },
+  {
+   "id": "gen-sequence-inter",
+   "difference": "libavif reads 3 frames; the decoder delivers 1",
+   "ruling": "decision 1: an inter-coded track decodes as its primary item"
+  },
+  {
+   "id": "gen-inter-item",
+   "difference": "libavif decodes it; the decoder refuses it with UnsupportedFormatException",
+   "ruling": "D3: an inter frame"
+  },
+  {
+   "id": "gen-item-frame-cap",
+   "difference": "libavif decodes it; the decoder refuses it with ImageLimitExceededException",
+   "ruling": "D10: more than 8 frame headers in one temporal unit"
+  },
+  {
+   "id": "libavif-clap_irot_imir_non_essential",
+   "difference": "libavif refuses it (BMFF parsing failed, parse); the decoder decodes it",
+   "ruling": "the primary item decodes"
+  },
+  {
+   "id": "libavif-colors-animated-12bpc-keyframes-0-2-3",
+   "difference": "libavif reads 5 frames; the decoder delivers 1",
+   "ruling": "decision 1: an inter-coded track decodes as its primary item"
+  },
+  {
+   "id": "libavif-colors-animated-8bpc-alpha-exif-xmp",
+   "difference": "libavif reads 5 frames; the decoder delivers 1",
+   "ruling": "decision 1: an inter-coded track decodes as its primary item"
+  },
+  {
+   "id": "libavif-colors-animated-8bpc-audio",
+   "difference": "libavif reads 5 frames; the decoder delivers 1",
+   "ruling": "decision 1: an inter-coded track decodes as its primary item"
+  },
+  {
+   "id": "libavif-colors-animated-8bpc-depth-exif-xmp",
+   "difference": "libavif reads 5 frames; the decoder delivers 1",
+   "ruling": "decision 1: an inter-coded track decodes as its primary item"
+  },
+  {
+   "id": "libavif-colors-animated-8bpc",
+   "difference": "libavif reads 5 frames; the decoder delivers 1",
+   "ruling": "decision 1: an inter-coded track decodes as its primary item"
+  },
+  {
+   "id": "libavif-draw_points_idat_progressive",
+   "difference": "libavif decodes it; the decoder refuses it with UnsupportedFormatException",
+   "ruling": "D3: an operating point with more than one spatial layer"
+  },
+  {
+   "id": "libavif-draw_points_idat_progressive_metasize0",
+   "difference": "libavif decodes it; the decoder refuses it with UnsupportedFormatException",
+   "ruling": "D3: an operating point with more than one spatial layer"
+  },
+  {
+   "id": "libavif-seine_sdr_gainmap_gammazero",
+   "difference": "libavif refuses it (Invalid tone mapped image item, parse); the decoder decodes it",
+   "ruling": "the primary item decodes"
+  },
+  {
+   "id": "libavif-supported_gainmap_writer_version_with_extra_bytes",
+   "difference": "libavif refuses it (Invalid tone mapped image item, parse); the decoder decodes it",
+   "ruling": "the primary item decodes"
+  },
+  {
+   "id": "av1avif-Xiph-abandoned_filmgrain",
+   "difference": "libavif decodes it; the decoder refuses it with UnsupportedFormatException",
+   "ruling": "D3: an operating point with more than one spatial layer"
+  },
+  {
+   "id": "av1avif-Xiph-fruits_2layer_thumbsize",
+   "difference": "libavif decodes it; the decoder refuses it with UnsupportedFormatException",
+   "ruling": "D3: an operating point with more than one spatial layer"
+  },
+  {
+   "id": "av1avif-Xiph-quebec_3layer_op2",
+   "difference": "libavif decodes it; the decoder refuses it with UnsupportedFormatException",
+   "ruling": "D3: an operating point with more than one spatial layer"
+  },
+  {
+   "id": "av1avif-Xiph-tiger_3layer_1res",
+   "difference": "libavif decodes it; the decoder refuses it with UnsupportedFormatException",
+   "ruling": "D3: an operating point with more than one spatial layer"
+  },
+  {
+   "id": "av1avif-Xiph-tiger_3layer_3res",
+   "difference": "libavif decodes it; the decoder refuses it with UnsupportedFormatException",
+   "ruling": "D3: an operating point with more than one spatial layer"
+  }
+ ]
+}

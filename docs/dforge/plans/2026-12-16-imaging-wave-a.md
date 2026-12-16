@@ -27,7 +27,7 @@ None open; the four plans' decisions were approved as recommended on 2026-12-16 
 
 ## Phases
 
-### Phase 1: AVIF phase 1 — Corpus and references (building from 279b6ab)
+### Phase 1: AVIF phase 1 — Corpus and references (done)
 Delivers: as `2026-12-16-avif-decode.md` phase 1 · Changes: as that phase
 - Build `docs/dforge/plans/2026-12-16-avif-decode.md` phase 1 as written there (D2).
 - Check: that phase's Check.

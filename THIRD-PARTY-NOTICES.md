@@ -1106,3 +1106,53 @@ SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PRO
 SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY,
 WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+## AVIF conformance corpus
+
+The AVIF decode corpora `tests/assets/verification/conformance/avif-decode` and `av1-streams` (written by
+`tools/conformance/avif_decode_generate.py`) hold the files below. The AVIF files are unchanged; `av1-streams/cases/items/`
+holds the AV1 data of each one's items and samples, extracted without change, under the same terms as its file.
+`source.json` pins each source and gives each committed file one of the licence ids named in this section. The nightly
+sets `avif-decode-full` and `av1-streams-full` commit no file: their cases are fetched from the pinned sources when the
+nightly runs.
+
+### Generated files (`generated`)
+
+Files the generator writes. They encode fixed patterns and libjpeg-turbo's `testimages/testorig.ppm` photograph (as
+`conformance/webp-encode/sources/photo.pam`), which is under the libjpeg-turbo licences above.
+
+### libavif test data (`BSD-2-Clause`, `Kodak-unrestricted`, `CC-BY-3.0`, `Signature-Edits`)
+
+Files of `tests/data` in the libavif 1.4.2 release archive
+`https://github.com/AOMediaCodec/libavif/archive/refs/tags/v1.4.2.tar.gz` (SHA-256
+`2b645287340ba5a631d268b551dc2d72bd73ac33335962dd36dcdb6d8366921d`), each under the licence `tests/data/README.md`
+gives it:
+
+- `BSD-2-Clause`: the files marked "same as libavif", under libavif's licence (the libavif section above).
+- `Kodak-unrestricted`: `kodim03_yuv420_8bpc.avif` and `kodim23_yuv420_8bpc.avif`, from the Kodak Lossless True
+  Color Image Suite, released by the Eastman Kodak Company for unrestricted usage.
+- `CC-BY-3.0`: `cosmos1650_yuv444_10bpc_p3pq.avif`, a frame of "Cosmos Laundromat", (CC) Blender Foundation |
+  gooseberry.blender.org, under the Creative Commons Attribution 3.0 licence
+  (https://creativecommons.org/licenses/by/3.0/legalcode).
+- `Signature-Edits`: `weld_sato_12B_8B_q0.avif`, from a raw photograph of Signature Edits
+  (https://www.signatureedits.com/free-raw-photos/), under its "irrevocable, nonexclusive, worldwide copyright license
+  to download, copy, modify, distribute, perform, and use raw files from Signature Edits for free, including for
+  commercial purposes, without permission from or attributing the photographer or Signature Edits."
+
+### AOMediaCodec av1-avif test files (`CC-BY-SA-4.0`, `CC-BY-SA-3.0`, `CC-BY-3.0`)
+
+Files of `testFiles/` in https://github.com/AOMediaCodec/av1-avif at commit
+`bf4c18d1f3971069b75e87d6ee469790589f4f09`, each checked against the commit's git blob hash:
+
+- `CC-BY-SA-4.0`: the `Apple/` files, Copyright © 2021 Apple Inc., and the `Link-U/` files, by Kaede Fujisaki
+  (https://github.com/ledyba), each under the Creative Commons Attribution-ShareAlike 4.0 International licence
+  (https://creativecommons.org/licenses/by-sa/4.0/legalcode).
+- `CC-BY-SA-3.0`: `Xiph/tiger_3layer_1res.avif` and `Xiph/tiger_3layer_3res.avif`, from "08-2011. Panthera tigris
+  tigris - Texas Park - Lanzarote -TP04.jpg" by Luis Miguel Bugallo Sánchez (Lmbuga); `Xiph/quebec_3layer_op2.avif`,
+  from "125 - Québec - Pont de Québec de nuit - Septembre 2009.jpg" by Martin St-Amant (S23678); and
+  `Xiph/abandoned_filmgrain.avif`, from "Abandoned Packard Automobile Factory Detroit 200.jpg" by Albert duce; each
+  photograph on Wikimedia Commons under the Creative Commons Attribution-ShareAlike 3.0 Unported licence
+  (https://creativecommons.org/licenses/by-sa/3.0/legalcode), encoded by Xiph.Org as AV1 layers.
+- `CC-BY-3.0`: `Xiph/fruits_2layer_thumbsize.avif`, from "Fruits oranges, jardin japonais 2.JPG" by Léna, on
+  Wikimedia Commons under the Creative Commons Attribution 3.0 Unported licence
+  (https://creativecommons.org/licenses/by/3.0/legalcode), encoded by Xiph.Org as AV1 layers.
