@@ -297,8 +297,9 @@ internal sealed class Av1Decoder
         }
     }
 
+    // libaom's read_sequence_header_obu: an operating point the sequence does not have selects operating point 0.
     private int OperatingPointIdc(SequenceHeader sequence) =>
-        _operatingPoint < sequence.OperatingPoints.Length ? sequence.OperatingPoints[_operatingPoint].Idc : 0;
+        sequence.OperatingPoints[_operatingPoint < sequence.OperatingPoints.Length ? _operatingPoint : 0].Idc;
 
     // A tile group of the frame: its tiles decoded; after the frame's last tile the frame is finished, its reference
     // slots refreshed and, when shown, added to shown. Returns the frame while tiles remain, else null.

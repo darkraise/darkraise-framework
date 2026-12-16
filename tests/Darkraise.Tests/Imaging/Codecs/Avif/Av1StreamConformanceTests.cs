@@ -95,6 +95,31 @@ public sealed class Av1StreamConformanceTests
         Assert.True(thrown.GetType().Name == expected, $"{id}: {thrown.GetType().Name} ({thrown.Message}), expected {expected}");
     }
 
+    // D3: OBUs outside the chosen operating point are dropped, and one the sequence lacks selects operating point 0, as
+    // libaom's read_sequence_header_obu does. quebec's three operating points hold three, two and one spatial layers.
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(1, false)]
+    [InlineData(2, true)]
+    [InlineData(3, false)]
+    [InlineData(31, false)]
+    public void The_operating_point_selects_the_layers(int operatingPoint, bool decodes)
+    {
+        using var corpus = AvifCorpus.Load(Corpus);
+        JsonElement row = corpus.Cases.Single(c => c.GetProperty("id").GetString() == "av1avif-Xiph-quebec_3layer_op2--item-1");
+        byte[] file = File.ReadAllBytes(Path.Combine(corpus.Directory, row.GetProperty("file").GetString()!));
+        var decoder = new Av1Decoder(operatingPoint);
+
+        if (!decodes)
+        {
+            Assert.Throws<UnsupportedFormatException>(() => decoder.Decode(file, 0, file.Length, CancellationToken.None));
+            return;
+        }
+
+        Av1Picture picture = Assert.Single(decoder.Decode(file, 0, file.Length, CancellationToken.None)).Picture;
+        Assert.Equal((360, 182), (picture.Y.Width, picture.Y.Height));
+    }
+
     private static string Layout(Av1ChromaLayout layout) =>
         layout switch
         {
