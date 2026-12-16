@@ -103,10 +103,11 @@ internal sealed class ChangeDebouncer : IDisposable
         }
     }
 
-    // Called under _gate.
+    // Called under _gate: only kinds some held suppression can echo join the echo set.
     private void ObserveHeld(RepositoryChangeKind kinds)
     {
-        _suppressedKinds |= kinds;
+        foreach (var held in _held)
+            _suppressedKinds |= kinds & held.Echoes;
         ObserveHeldOnly(kinds);
     }
 
@@ -121,9 +122,13 @@ internal sealed class ChangeDebouncer : IDisposable
     // change is reported, or with reportFullAfterWrite false nothing, since the writer refreshes what it observed. For
     // the grace window after that, a change made only of kinds heard meanwhile is taken for a late notice of the write
     // and folds into that Full (or is dropped); an outside edit of such a kind folds too, by design.
-    public Suppression Suppress()
+    public Suppression Suppress() => Suppress(~RepositoryChangeKind.None);
+
+    // echoes: the kinds the write can produce; a kind heard while held that no held suppression can echo stays out of
+    // the echo set, so an outside edit of it just after the write is still heard.
+    public Suppression Suppress(RepositoryChangeKind echoes)
     {
-        var suppression = new Suppression(this);
+        var suppression = new Suppression(this, echoes);
         lock (_dispatch)
         {
             lock (_gate)
@@ -226,9 +231,12 @@ internal sealed class ChangeDebouncer : IDisposable
         }
     }
 
-    internal sealed class Suppression(ChangeDebouncer owner) : IDisposable
+    internal sealed class Suppression(ChangeDebouncer owner, RepositoryChangeKind echoes) : IDisposable
     {
         private int _disposed;
+
+        // The kinds the write can echo (see Suppress).
+        public RepositoryChangeKind Echoes { get; } = echoes;
 
         // Every kind heard while held; final once disposed, because the owner stops adding to it under its lock.
         public RepositoryChangeKind Observed

@@ -124,6 +124,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   watcher heard while it was held, an overflow included, and `IsWorkTreeObserved` says whether the work tree had a live
   watcher throughout. With `RepositoryWatcherOptions.ReportFullAfterWrite = false` the write's end reports nothing and
   the host refreshes what `Observed` names; the default `true` keeps the one `Full` change.
+- `RepositoryWatcher.SuppressDuringWrite(bool touchesWorkTree)`: with `false` (a fetch, say) a work-tree change heard
+  while the write is held is still in `Observed` but is not taken for the write's late echo, so an outside work-tree
+  edit inside the grace window after it is reported. `SuppressDuringWrite()` is `SuppressDuringWrite(true)`.
 - `RepositoryWatcher.PollingPaused`: a polling watcher captures nothing while it is true; setting it false re-arms the
   poll timer so the next poll runs at once on the timer thread.
 - `GitWriteQueue.IsIdle`: false while an operation runs or waits for its turn.

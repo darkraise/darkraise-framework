@@ -592,6 +592,29 @@ public sealed class Ep07WriteSuppressionAcceptanceTests : IDisposable
         _clock.Advance(TimeSpan.FromSeconds(1));
         Assert.Equal([RepositoryChangeKind.Full], defaultLog.Kinds);
     }
+
+    // A fetch writes no work-tree file: a work-tree notice heard while it is held is observed, yet an outside work-tree
+    // edit inside the grace window after it is reported.
+    [Fact]
+    public async Task A_write_that_touches_no_work_tree_file_leaves_a_work_tree_edit_after_it_reported()
+    {
+        var (repository, layout, _) = await RepositoryAsync("no-work-tree");
+        var refPath = Path.Combine(layout.GitDir, "refs", "heads", "x");
+        var workFile = Path.Combine(repository, "a.txt");
+        var (watcher, log) = Watch(layout, Options(reportFull: false));
+
+        var write = watcher.SuppressDuringWrite(touchesWorkTree: false);
+        watcher.NotifyForTest(refPath);
+        watcher.NotifyForTest(workFile);
+        write.Dispose();
+        _clock.Advance(TimeSpan.FromMilliseconds(50));
+        watcher.NotifyForTest(refPath);
+        watcher.NotifyForTest(workFile);
+        _clock.Advance(TimeSpan.FromSeconds(1));
+
+        Assert.Equal(RepositoryChangeKind.Refs | RepositoryChangeKind.WorkingTree, write.Observed);
+        Assert.Equal([RepositoryChangeKind.WorkingTree], log.Kinds);
+    }
 }
 
 // A4-A8, A42-A44, A46, A50, A51, A54: the ignore filter through a real repository and real file system events.

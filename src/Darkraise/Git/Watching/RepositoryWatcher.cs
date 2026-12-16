@@ -128,11 +128,16 @@ public sealed class RepositoryWatcher : IDisposable
 
     internal Action? CaptureHookForTest { get; set; }
 
-    public WriteSuppression SuppressDuringWrite()
+    public WriteSuppression SuppressDuringWrite() => SuppressDuringWrite(touchesWorkTree: true);
+
+    // touchesWorkTree false: the write (a fetch, say) writes no work-tree file, so a work-tree change heard while it is
+    // held is still Observed but is never taken for its echo, and an outside work-tree edit just after it is reported.
+    public WriteSuppression SuppressDuringWrite(bool touchesWorkTree)
     {
+        var echoes = touchesWorkTree ? ~RepositoryChangeKind.None : ~RepositoryChangeKind.WorkingTree;
         // Read before the suppression starts, so an error in between makes the write's work tree unobserved.
         var generation = WorkTreeLiveGeneration();
-        return new WriteSuppression(this, _debouncer.Suppress(), generation);
+        return new WriteSuppression(this, _debouncer.Suppress(echoes), generation);
     }
 
     internal bool IsWorkTreeObservedSince(int? startGeneration) =>

@@ -543,4 +543,52 @@ public sealed class ChangeDebouncerTests
         Assert.Equal(RepositoryChangeKind.Index | RepositoryChangeKind.Refs, a.Observed);
         Assert.Equal(RepositoryChangeKind.Refs | RepositoryChangeKind.Head, b.Observed);
     }
+
+    // A fetch writes no work-tree file: a work-tree edit heard while it is held is observed, but an outside work-tree
+    // edit just after it is no echo of it.
+    [Fact]
+    public void A_kind_the_write_cannot_echo_is_observed_but_reported_inside_the_grace_window()
+    {
+        using var recorder = new Recorder(TimeSpan.FromMilliseconds(50), LongGrace, reportFullAfterWrite: false);
+        var suppression = recorder.Debouncer.Suppress(~RepositoryChangeKind.WorkingTree);
+        recorder.Debouncer.Add(RepositoryChangeKind.Refs | RepositoryChangeKind.WorkingTree);
+        suppression.Dispose();
+        recorder.AssertQuiet(TimeSpan.FromMilliseconds(100));
+
+        recorder.Debouncer.Add(RepositoryChangeKind.Refs);
+        recorder.Debouncer.Add(RepositoryChangeKind.WorkingTree);
+
+        Assert.Equal(RepositoryChangeKind.Refs | RepositoryChangeKind.WorkingTree, suppression.Observed);
+        Assert.Equal(RepositoryChangeKind.WorkingTree, recorder.Next());
+    }
+
+    [Fact]
+    public void A_write_that_can_echo_every_kind_drops_a_work_tree_notice_inside_the_grace_window()
+    {
+        using var recorder = new Recorder(TimeSpan.FromMilliseconds(50), LongGrace, reportFullAfterWrite: false);
+        var suppression = recorder.Debouncer.Suppress();
+        recorder.Debouncer.Add(RepositoryChangeKind.WorkingTree);
+        suppression.Dispose();
+
+        recorder.Debouncer.Add(RepositoryChangeKind.WorkingTree);
+
+        Assert.Equal(RepositoryChangeKind.WorkingTree, suppression.Observed);
+        recorder.AssertQuiet(TimeSpan.FromMilliseconds(300));
+    }
+
+    [Fact]
+    public void Overlapping_suppressions_echo_the_union_of_their_kinds()
+    {
+        using var recorder = new Recorder(TimeSpan.FromMilliseconds(50), LongGrace, reportFullAfterWrite: false);
+        var fetch = recorder.Debouncer.Suppress(~RepositoryChangeKind.WorkingTree);
+        var checkout = recorder.Debouncer.Suppress();
+        recorder.Debouncer.Add(RepositoryChangeKind.WorkingTree);
+        checkout.Dispose();
+        fetch.Dispose();
+
+        recorder.Debouncer.Add(RepositoryChangeKind.WorkingTree);
+
+        Assert.Equal(RepositoryChangeKind.WorkingTree, fetch.Observed);
+        recorder.AssertQuiet(TimeSpan.FromMilliseconds(300));
+    }
 }
