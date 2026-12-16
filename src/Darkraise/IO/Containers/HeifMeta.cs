@@ -112,32 +112,20 @@ internal sealed class HeifMeta
         return new HeifMeta(reader, primary, items, idat);
     }
 
+    // The bytes ReadItemData would read, without reading them.
+    public long DeclaredLength(HeifItem item)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        (long regionStart, long regionEnd) = Region(item);
+        return Total(item, regionStart, regionEnd);
+    }
+
     // Extents are concatenated in order; a zero length runs to the end of the file (method 0) or of idat (method 1).
     public byte[] ReadItemData(HeifItem item)
     {
         ArgumentNullException.ThrowIfNull(item);
-        if (!item.Located)
-        {
-            throw new MalformedFileException($"item {item.Id} has no entry in box 'iloc', so its data cannot be located.");
-        }
-
-        long regionStart = 0;
-        long regionEnd = _reader.Source.Length;
-        if (item.ConstructionMethod == 1)
-        {
-            IsoBox idat =
-                _idat ?? throw new MalformedFileException($"item {item.Id} is stored in box 'idat', which its meta box lacks.");
-            regionStart = idat.PayloadOffset;
-            regionEnd = idat.Offset + idat.Size;
-        }
-
-        long total = 0;
-        foreach (HeifExtent extent in item.Extents)
-        {
-            (_, long length) = Range(item, extent, regionStart, regionEnd);
-            total = length > long.MaxValue - total ? long.MaxValue : total + length;
-        }
-
+        (long regionStart, long regionEnd) = Region(item);
+        long total = Total(item, regionStart, regionEnd);
         long at = item.Extents.Count > 0 ? Range(item, item.Extents[0], regionStart, regionEnd).Start : regionStart;
         ContainerLimits limits = _reader.Limits;
         if (total > limits.MaxItemBytes)
@@ -172,6 +160,35 @@ internal sealed class HeifMeta
         }
 
         return data;
+    }
+
+    private (long Start, long End) Region(HeifItem item)
+    {
+        if (!item.Located)
+        {
+            throw new MalformedFileException($"item {item.Id} has no entry in box 'iloc', so its data cannot be located.");
+        }
+
+        if (item.ConstructionMethod != 1)
+        {
+            return (0, _reader.Source.Length);
+        }
+
+        IsoBox idat =
+            _idat ?? throw new MalformedFileException($"item {item.Id} is stored in box 'idat', which its meta box lacks.");
+        return (idat.PayloadOffset, idat.Offset + idat.Size);
+    }
+
+    private static long Total(HeifItem item, long regionStart, long regionEnd)
+    {
+        long total = 0;
+        foreach (HeifExtent extent in item.Extents)
+        {
+            (_, long length) = Range(item, extent, regionStart, regionEnd);
+            total = length > long.MaxValue - total ? long.MaxValue : total + length;
+        }
+
+        return total;
     }
 
     public HeifGrid ReadGrid(HeifItem item)

@@ -344,7 +344,7 @@ decision 2), `Codecs/Heif/YuvPlanes.cs`, `YuvToRgb.cs`, `YuvToRgb.Vector.cs`, `t
   range, layout and depth pair (C4's formula for unequal depths) with alpha.
 - Check: `<f> "FullyQualifiedName~IO.Containers.HeifMeta|FullyQualifiedName~IO.Containers.IsoTrack|FullyQualifiedName~Codecs.Heif.YuvToRgb|FullyQualifiedName~Aot"`
 
-### Phase 3: The shared layer and its contract
+### Phase 3: The shared layer and its contract (done)
 Delivers: asked 2, 3, 12 · Changes: `Codecs/Heif/` (reader, description, nodes, auxiliary items, composer),
 `HeifLayerContractTests.cs`, `HeifLayerContract.cs` (the C1-C14 table), `HeifLayerContractGuardTests.cs`,
 `HeifReaderCorpusTests.cs` (descriptions against `avif-decode`'s container facts),
@@ -566,3 +566,32 @@ may each take two sessions, split at the handoff.
 - 2026-12-16 · phase 2 · D11's YUV-to-RGB kernel is the matrix, clamp and quantise step (`YuvToRgb.MatrixRow`, scalar,
   128 and 256-bit); chroma upsampling and the slow routine stay scalar. Its check covers the new module folder
   `Imaging/Codecs/Heif`, so the pinned AOT count goes from 159 to 160.
+- 2026-12-16 · phase 3 · `HeifImageComposer` takes the codec's format id as its first constructor argument, because
+  `ImageInfo.FormatId` is required and C1's signature gives the layer no other way to fill it (as phase 2 added the ICC
+  argument to `Convert`).
+- 2026-12-16 · phase 3 · C5's list is the auxiliaries whose `auxl` names the primary item, plus the alpha grid the layer
+  assembles from per-tile alpha (under the first unused item id, as libavif does); auxiliaries of thumbnails or tiles are
+  not the image's, and an `auxl` item without `auxC` is skipped as libavif skips it.
+- 2026-12-16 · phase 3 · The layer maps item types to configurations itself (`av01` to `av1C`, `hvc1` to `hvcC`; any
+  other coded type is `UnsupportedFormatException`), requires `ispe` on coded items only (a grid's size is its `grid`
+  box, an `iden`'s its source's), and refuses a coded image whose header size differs from its `ispe`
+  (`MalformedFileException`): libavif keeps a single item's decoded size, so phase 10's corpus rows show any file that
+  differs.
+- 2026-12-16 · phase 3 · A grid's header is its first tile's at the grid's size, so `Identify` reads one tile header;
+  each tile is checked against it when decoded (size, layout, depths, range, colour: libavif's "mismatched tiles"), and
+  libavif's `avifAreGridDimensionsValid` (tiles at least 64x64, even sizes along a subsampled axis) applies once the
+  layout is known. A transformative property associated twice is refused as an order other than MIAF's.
+- 2026-12-16 · phase 3 · A region compose widens the region by two luma samples along each subsampled axis, rounds it
+  outward to the chroma grid, builds those planes only (a grid decodes the tiles they touch) and converts them with the
+  sink's header replaced by the image's, so bilinear upsampling at a part's edge reads the same neighbours as the whole
+  image's (C8 and C9 tests compare with `Convert` over the whole planes).
+- 2026-12-16 · phase 3 · Exif and XMP are the first items describing the primary through `cdsc` (Exif from its TIFF
+  header on, a bad header offset `MalformedFileException` as in libavif), weighed against `MaxMetadataBytes` before they
+  are read through the new `HeifMeta.DeclaredLength`; `CodecCheckpoints` gains `heif.grid-tile` and
+  `heif.auxiliary-band` for the layer's own loops, since `AvifCheckpoints` is phase 10's.
+- 2026-12-16 · phase 3 · `HeifChecks` builds its file and fake decoder itself rather than linking the test project's
+  (`Darkraise.Tests` sees `darkraise-aot`'s internals, so linked internal types would be declared twice); the pinned AOT
+  count goes from 160 to 162.
+- 2026-12-16 · phase 3 · Adjacent finding, not changed: `MwgReader.HeifOrientation` (metadata module) maps `imir` axis 0
+  to orientation 2, the HEIF 2017 wording; HEIF 2022 and libavif's `avif.h` make axis 0 exchange top and bottom
+  (orientation 4). The layer follows libavif; the metadata reader's mapping is for the owner.

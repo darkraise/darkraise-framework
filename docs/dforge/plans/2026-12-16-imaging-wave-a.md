@@ -37,7 +37,7 @@ Delivers: as `2026-12-16-avif-decode.md` phase 2 · Changes: as that phase
 - Build `docs/dforge/plans/2026-12-16-avif-decode.md` phase 2 as written there (D2).
 - Check: that phase's Check.
 
-### Phase 3: AVIF phase 3 — The shared layer and its contract
+### Phase 3: AVIF phase 3 — The shared layer and its contract (done)
 Delivers: as `2026-12-16-avif-decode.md` phase 3 · Changes: as that phase
 - Build `docs/dforge/plans/2026-12-16-avif-decode.md` phase 3 as written there (D2).
 - Check: that phase's Check.
