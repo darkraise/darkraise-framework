@@ -72,6 +72,25 @@ public class FrameSchedulerTests
     }
 
     [Fact]
+    public void WarmContinuousStepsReuseSnapshotStorage()
+    {
+        using var window = new Window();
+        var scheduler = new FrameScheduler(window);
+        var controls = Enumerable.Range(0, 256).Select(_ => new TickProbe { OwnerWindow = window }).ToArray();
+        foreach (var probe in controls)
+            scheduler.RegisterContinuous(probe);
+        for (int i = 0; i < 8; ++i)
+            scheduler.Step(15);
+        long start = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 32; ++i)
+            scheduler.Step(15);
+        long bytes = GC.GetAllocatedBytesForCurrentThread() - start;
+        Assert.All(controls, probe => Assert.Equal(40, probe.Ticks));
+        Assert.True(bytes < 4096, $"Allocated {bytes} bytes in 32 steps");
+        scheduler.ForceStop();
+    }
+
+    [Fact]
     public void Tick_TicksContinuousControlWithOwnerWindow()
     {
         var window = new Window { Width = 100, Height = 100 };

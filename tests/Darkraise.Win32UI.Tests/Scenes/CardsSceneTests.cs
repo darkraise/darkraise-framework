@@ -2,6 +2,8 @@ namespace Darkraise.Win32UI.Tests.Scenes;
 
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Controls.LayoutPrimitives;
+using Darkraise.Win32UI.Graphics.Direct2D;
+using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Scenes;
 using Darkraise.Win32UI.Theming;
 
@@ -9,6 +11,109 @@ using Darkraise.Win32UI.Theming;
 public class CardsSceneTests
 {
     public CardsSceneTests() => ThemeManager.Initialize();
+
+    [Fact]
+    public void FailedMetricsDoNotReportASuccessfulLayout()
+    {
+        int observed = 0;
+        var previous = DWriteTextMeasurer.LayoutCreatedForTest;
+        try
+        {
+            DWriteTextMeasurer.LayoutCreatedForTest = () => observed++;
+            var metrics = new DWRITE_TEXT_METRICS { WidthIncludingTrailingWhitespace = 48, Height = 20 };
+            const int InvalidArgument = unchecked((int)0x80070057);
+            Assert.Throws<ArgumentException>(() => DWriteTextMeasurer.MeasuredSize(InvalidArgument, metrics));
+            Assert.Equal(0, observed);
+            Assert.Equal((48f, 20f), DWriteTextMeasurer.MeasuredSize(0, metrics));
+            Assert.Equal(1, observed);
+        }
+        finally
+        {
+            DWriteTextMeasurer.LayoutCreatedForTest = previous;
+        }
+    }
+
+    [Fact]
+    public void EditedCardReusesOtherLabelLayouts()
+    {
+        var offer = new Size(960, int.MaxValue);
+        var hits = new Dictionary<Label, int>();
+        Label.NativeLayoutObserved = l => hits[l] = hits.GetValueOrDefault(l) + 1;
+        try
+        {
+            var scene = CardsScene.Build();
+            using var root = (ScrollViewer)scene.Root;
+            var panel = Assert.IsType<WrapPanel>(Assert.Single(root.Children));
+            var labels = Walk(panel).OfType<Label>().ToArray();
+            Assert.Equal(900, labels.Length);
+            var target = Assert.Single(labels, l => l.Text == "Value 25.1");
+            var size = panel.Measure(offer);
+            Console.WriteLine($"cold identities={hits.Count} layouts={hits.Values.Sum()}");
+            Assert.All(labels, label => Assert.True(hits.GetValueOrDefault(label) > 0));
+            hits.Clear();
+            Assert.Equal(size, panel.Measure(offer));
+            Console.WriteLine($"warm identities={hits.Count} layouts={hits.Values.Sum()}");
+            Assert.Empty(hits);
+            scene.Step(0);
+            var edited = panel.Measure(offer);
+            Console.WriteLine(
+                $"edit target={hits.GetValueOrDefault(target)} unrelated={hits.Where(pair => pair.Key != target).Sum(pair => pair.Value)}"
+            );
+            Assert.True(hits.GetValueOrDefault(target) > 0);
+            Assert.All(labels.Where(l => l != target), l => Assert.False(hits.ContainsKey(l)));
+            Label.NativeLayoutObserved = null;
+            var bounds = new Rectangle(0, 0, edited.Width, edited.Height);
+            panel.ArrangeOverride(bounds);
+            var candidateBounds = Walk(panel).Select(c => c.Bounds).ToArray();
+            Label.BypassMeasureCache = true;
+            var reference = CardsScene.Build();
+            using var other = (ScrollViewer)reference.Root;
+            reference.Step(0);
+            var fresh = Assert.IsType<WrapPanel>(Assert.Single(other.Children));
+            Assert.Equal(fresh.Measure(offer), edited);
+            fresh.ArrangeOverride(bounds);
+            Assert.Equal(Walk(fresh).Select(c => c.Bounds).ToArray(), candidateBounds);
+        }
+        finally
+        {
+            Label.NativeLayoutObserved = null;
+            Label.BypassMeasureCache = false;
+        }
+    }
+
+    [Fact]
+    public void CachedMetricsTrackActualInputs()
+    {
+        using var label = new Label { Text = "iiii WWWW", MaxWidth = 180 };
+        foreach (var wrap in new[] { false, true, false })
+        foreach (var mono in new[] { false, true })
+        foreach (int weight in new[] { 400, 700 })
+        foreach (int width in new[] { 50, 300 })
+        {
+            label.Wrap = wrap;
+            label.Mono = mono;
+            label.FontWeight = weight;
+            using var fresh = new Label
+            {
+                Text = label.Text,
+                Wrap = wrap,
+                Mono = mono,
+                FontWeight = weight,
+                MaxWidth = 180,
+            };
+            var offer = new Size(width, 400);
+            var actual = label.Measure(offer);
+            Label.BypassMeasureCache = true;
+            try
+            {
+                Assert.Equal(fresh.Measure(offer), actual);
+            }
+            finally
+            {
+                Label.BypassMeasureCache = false;
+            }
+        }
+    }
 
     [Fact]
     public void Holds50Cards_AndAtLeast1400Controls()

@@ -12,7 +12,8 @@ public sealed class ManualClockGuardTests
     internal static IEnumerable<Type> ManualTimeProviders(System.Reflection.Assembly assembly)
     {
         // The testing framework's own tests check the runner's clock readings one by one, with clocks that step on each
-        // reading or whose timers never fire; those are named here, so any other copy of ManualClock still fails.
+        // reading, and the timeout tests with a clock whose timers never fire; those are named here, so any other copy
+        // of ManualClock still fails.
         string[] steppingClocks =
         [
             "Darkraise.Tests.Testing.Running.ConsoleLineTests+QuarterClock",

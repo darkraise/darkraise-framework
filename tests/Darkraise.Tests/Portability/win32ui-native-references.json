@@ -108,6 +108,9 @@
     "Controls/IconPainter.cs": {
       "constant": 2
     },
+    "Controls/Label.cs": {
+      "direct2d": 8
+    },
     "Controls/LayoutPrimitives/Grid.cs": {
       "pinvoke": 1
     },
@@ -278,7 +281,7 @@
       "constant": 179,
       "direct2d": 32,
       "pinvoke": 85,
-      "type": 25
+      "type": 26
     },
     "Controls/WindowDialog.cs": {
       "constant": 9,
@@ -338,6 +341,10 @@
       "constant": 2,
       "pinvoke": 2
     },
+    "Core/UpdateRegion.cs": {
+      "pinvoke": 4,
+      "type": 2
+    },
     "Core/WindowClass.cs": {
       "constant": 4,
       "pinvoke": 6,
@@ -396,6 +403,9 @@
     },
     "Graphics/RetainedBitmap.cs": {
       "direct2d": 7
+    },
+    "Graphics/ShapePath.cs": {
+      "direct2d": 2
     },
     "Graphics/ShapedText.cs": {
       "direct2d": 5

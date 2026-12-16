@@ -7,6 +7,30 @@ public class ThemePersistenceTests
 {
     public ThemePersistenceTests() => ThemeManager.Initialize();
 
+    [Theory]
+    [InlineData(ThemeMode.Dark, AppTheme.Light, ThemeMode.Light)]
+    [InlineData(ThemeMode.Light, AppTheme.Dark, ThemeMode.Dark)]
+    [InlineData(ThemeMode.System, AppTheme.Light, ThemeMode.Light)]
+    [InlineData(ThemeMode.System, AppTheme.Dark, ThemeMode.Dark)]
+    public void ExplicitInitializationReplacesPriorChoice(ThemeMode prior, AppTheme theme, ThemeMode expected)
+    {
+        try
+        {
+            ThemeManager.Apply(new ThemeState { Mode = prior }, notify: false);
+            ThemeManager.Initialize(theme, preset: ThemePreset.Flat);
+            var state = ThemeManager.CaptureState();
+            Assert.Equal(expected, state.Mode);
+            ThemeManager.Initialize();
+            Assert.Equal(ThemeMode.Dark, ThemeManager.Mode);
+            ThemeManager.Apply(state, notify: false);
+            Assert.Equal((theme, expected, ThemePreset.Flat), (ThemeManager.Theme, ThemeManager.Mode, ThemeManager.Preset));
+        }
+        finally
+        {
+            ThemeManager.Initialize();
+        }
+    }
+
     [Fact]
     public void Apply_Then_CaptureState_RoundTripsAllAxes()
     {

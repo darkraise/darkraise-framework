@@ -91,10 +91,6 @@ public class ProgressBar : Control, IFrameTickable
         // Track background
         ctx.FillRoundedRect(ox, oy, w, h, radius, Tokens.Surface3);
 
-        // Shared clip path for filling within rounded track
-        using var clipPath = ctx.CreatePath();
-        clipPath.AddRoundedRect(ox, oy, w, h, radius);
-
         if (_isIndeterminate)
         {
             var segW = w * 0.3f;
@@ -102,7 +98,7 @@ public class ProgressBar : Control, IFrameTickable
             var segX = ox + _animOffset * (w + segW) - segW;
 
             var saved = ctx.SaveState();
-            ctx.SetClipPath(clipPath);
+            ShapePath.ClipRoundedRect(ctx, ox, oy, w, h, radius);
             ctx.FillRoundedRect(segX, oy, segW, h, radius, Tokens.Primary.Base);
             ctx.RestoreState(saved);
         }
@@ -116,7 +112,7 @@ public class ProgressBar : Control, IFrameTickable
                 if (fillW > 0)
                 {
                     var saved = ctx.SaveState();
-                    ctx.SetClipPath(clipPath);
+                    ShapePath.ClipRoundedRect(ctx, ox, oy, w, h, radius);
                     ctx.FillRoundedRect(ox, oy, fillW, h, radius, Tokens.Primary.Base);
                     ctx.RestoreState(saved);
                 }

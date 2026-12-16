@@ -64,6 +64,9 @@ internal static partial class NativeMethods
     internal static partial bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
 
     [LibraryImport("user32.dll")]
+    internal static partial int GetUpdateRgn(IntPtr hwnd, IntPtr region, [MarshalAs(UnmanagedType.Bool)] bool erase);
+
+    [LibraryImport("user32.dll")]
     internal static partial IntPtr BeginPaint(IntPtr hWnd, out PAINTSTRUCT lpPaint);
 
     [LibraryImport("user32.dll")]

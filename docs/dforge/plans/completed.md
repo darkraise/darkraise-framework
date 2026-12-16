@@ -94,3 +94,5 @@
 - 2026-12-13 `docs/dforge/plans/2026-12-12-data-sqlserver-driver.md` — merged into `master` at eb88a6483
 - 2026-12-14 `docs/dforge/plans/2026-12-13-verification-speed.md` — merged into `master` at 30e2fc242
 - 2026-12-15 `docs/dforge/plans/2026-12-11-serving-pipeline.md` — merged into `master` at 18e5d6028
+- 2026-12-15 `docs/dforge/plans/2026-12-13-win32ui-december.md` — merged into `master` at 406cc0d56
+- 2026-12-15 `docs/dforge/plans/2026-12-14-control-size-layout.md` — merged into `master` at 406cc0d56

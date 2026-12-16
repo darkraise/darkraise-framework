@@ -34,6 +34,31 @@ public sealed class SceneRunnerTests : IDisposable
     public void Dispose() => File.Delete(_jsonPath);
 
     [Fact]
+    public void ObservationHasOneStepOfHistory()
+    {
+        var span = new StepFrames();
+        span.Observe(FakeHost.Frame(1));
+        span.Begin(44);
+        Assert.Equal(44, span.Index);
+        Assert.Null(span.End());
+        span.Begin(45);
+        var first = FakeHost.Frame(2);
+        span.Observe(first);
+        Assert.Equal(first, span.End());
+        span.Observe(FakeHost.Frame(3));
+        Assert.Equal(1, span.Count);
+        Assert.Equal(2L, span.FirstNumber);
+        span.Begin(46);
+        Assert.Equal(0, span.Count);
+        Assert.Null(span.FirstNumber);
+        span.Observe(FakeHost.Frame(4));
+        span.Observe(FakeHost.Frame(5));
+        Assert.Equal(2, span.Count);
+        Assert.Equal(4L, span.FirstNumber);
+        Assert.Null(span.End());
+    }
+
+    [Fact]
     public void HealthyScenes_ReportAndExitZero()
     {
         var host = new FakeHost();
@@ -67,12 +92,136 @@ public sealed class SceneRunnerTests : IDisposable
                 Assert.False(scene.Failed);
                 Assert.Equal(2, scene.Frames);
                 Assert.Equal(1, scene.Warmup);
-                Assert.Equal(new Summary(2, 2, 2), scene.Paint);
+                Assert.Equal(new Summary(2, 2, 2, 2, 2), scene.Paint);
             }
         );
     }
 
     [Theory]
+    [InlineData(true, false, true, false, true)]
+    [InlineData(false, true, true, false, true)]
+    [InlineData(true, true, true, false, false)]
+    [InlineData(false, false, true, false, false)]
+    [InlineData(false, true, false, false, false)]
+    [InlineData(true, false, true, true, false)]
+    [InlineData(false, true, true, true, true)]
+    [InlineData(false, false, true, true, false)]
+    [InlineData(true, true, true, true, false)]
+    [InlineData(false, true, false, true, false)]
+    public void RealRedrawBoundary(bool early, bool during, bool success, bool strict, bool valid)
+    {
+        var frames = new StepFrames();
+        frames.Begin(44);
+        if (early)
+            frames.Observe(FakeHost.Frame(45));
+        int calls = 0;
+        var result = frames.CompleteRedraw(
+            () =>
+            {
+                calls++;
+                if (during)
+                    frames.Observe(FakeHost.Frame(early ? 46 : 45));
+                return success;
+            },
+            strict
+        );
+        Assert.Equal(1, calls);
+        Assert.Equal(valid, result.HasValue);
+        if (valid)
+            Assert.Equal(45L, result!.Value.FrameNumber);
+        int count = frames.Count;
+        frames.Observe(FakeHost.Frame(99));
+        Assert.Equal(count, frames.Count);
+    }
+
+    [Fact]
+    public void ProductionHostRejectsAnEarlyOnlyFrame()
+    {
+        using var window = new Window();
+        int redraws = 0;
+        var boundary = new WindowSceneHost(
+            window,
+            () =>
+            {
+                if (redraws++ == 0)
+                    window.TimeFrameForTest(false); // settlement
+                return true;
+            }
+        );
+        var scene = new CountingScene("early");
+        var host = new FakeHost
+        {
+            OnBegin = boundary.BeginStep,
+            OnAdvance = _ =>
+            {
+                if (redraws == 1)
+                    window.TimeFrameForTest(false);
+            },
+            Script = _ => boundary.Paint(),
+        };
+        var output = new StringWriter();
+        Assert.Equal(1, SceneRunner.Run(host, [scene.Definition], Options(), Header, output));
+        Assert.Equal(2, redraws);
+        Assert.Equal([0], scene.Steps);
+        Assert.Contains("frame 0", output.ToString(), StringComparison.Ordinal);
+        AssertFailedWithoutFigures(Assert.Single(ReportJson.Read(_jsonPath).Scenes));
+    }
+
+    [Fact]
+    public void RedrawExceptionClosesTheStep()
+    {
+        var frames = new StepFrames();
+        frames.Begin(44);
+        Assert.Throws<InvalidOperationException>(() =>
+            frames.CompleteRedraw(() => throw new InvalidOperationException(), requireDuringRedraw: true)
+        );
+        frames.Observe(FakeHost.Frame(45));
+        Assert.Equal(0, frames.Count);
+    }
+
+    [Theory]
+    [InlineData(-1, "settling")]
+    [InlineData(0, "frame 0")]
+    [InlineData(1, "frame 1")]
+    public void AdvanceAndRedrawInOneStepFailWithoutFigures(int duplicateAt, string location)
+    {
+        var frames = new StepFrames();
+        var scene = new CountingScene("duplicate");
+        int step = -1;
+        scene.OnStep = index => step = index;
+        var host = new FakeHost
+        {
+            OnBegin = frames.Begin,
+            OnAdvance = _ =>
+            {
+                if (step == duplicateAt)
+                    frames.Observe(FakeHost.Frame(step + 2));
+            },
+            Script = i =>
+                frames.CompleteRedraw(
+                    () =>
+                    {
+                        frames.Observe(FakeHost.Frame(i + 1));
+                        return true;
+                    },
+                    requireDuringRedraw: true
+                ),
+        };
+        var output = new StringWriter();
+        Assert.Equal(1, SceneRunner.Run(host, [scene.Definition], Options(), Header, output));
+        Assert.Equal(2, frames.Count);
+        Assert.Equal(duplicateAt, frames.Index);
+        Assert.Contains(location, output.ToString(), StringComparison.Ordinal);
+        Assert.Equal(Enumerable.Range(0, duplicateAt + 1), scene.Steps);
+        AssertFailedWithoutFigures(Assert.Single(ReportJson.Read(_jsonPath).Scenes));
+    }
+
+    [Theory]
+    [InlineData("settle-missing", "settling")]
+    [InlineData("warm-repeat", "frame 0")]
+    [InlineData("warm-missing", "frame 0")]
+    [InlineData("repeat", "frame 1")]
+    [InlineData("double", "frame 1")]
     [InlineData("null-paint", "FrameTimings")]
     [InlineData("skipped-number", "FrameNumber")]
     [InlineData("zero-paint", "Paint")]
@@ -80,6 +229,8 @@ public sealed class SceneRunnerTests : IDisposable
     [InlineData("nonzero-record", "Record")]
     [InlineData("step-throws", "boom")]
     [InlineData("build-throws", "no build")]
+    [InlineData("pointer-settle", "settling redraw: the pointer was over the window")]
+    [InlineData("pointer-measured", "frame 1: the pointer was over the window")]
     public void FailedScene_IsNamed_HasNoFigures_AndTheNextStillReports(string fault, string text)
     {
         // Paint calls of scene a: 0 settles, 1 is the warm-up frame, 2 and 3 are the measured frames.
@@ -90,6 +241,29 @@ public sealed class SceneRunnerTests : IDisposable
         var b = new CountingScene("b");
         switch (fault)
         {
+            case "settle-missing":
+                host.Script = i => i == 0 ? null : FakeHost.Frame(i + 1);
+                break;
+            case "warm-repeat":
+                host.Script = i => FakeHost.Frame(i == 1 ? 1 : i + 1);
+                break;
+            case "warm-missing":
+                host.Script = i => i == 1 ? null : FakeHost.Frame(i + 1);
+                break;
+            case "repeat":
+                host.Script = i => FakeHost.Frame(i == FirstMeasured ? i : i + 1);
+                break;
+            case "double":
+                host.Script = i =>
+                {
+                    var frames = new StepFrames();
+                    frames.Begin(i);
+                    frames.Observe(FakeHost.Frame(i + 1));
+                    if (i == FirstMeasured)
+                        frames.Observe(FakeHost.Frame(i + 2));
+                    return frames.End();
+                };
+                break;
             case "null-paint":
                 host.Script = index => index == FirstMeasured + 1 ? null : FakeHost.Frame(index + 1);
                 break;
@@ -113,6 +287,12 @@ public sealed class SceneRunnerTests : IDisposable
                 break;
             case "build-throws":
                 a.OnBuild = () => throw new InvalidOperationException("no build");
+                break;
+            case "pointer-settle":
+                host.Interference = paint => paint == 0 ? "the pointer was over the window" : null;
+                break;
+            case "pointer-measured":
+                host.Interference = paint => paint == FirstMeasured ? "the pointer was over the window" : null;
                 break;
             default:
                 throw new ArgumentOutOfRangeException(nameof(fault), fault, null);
@@ -344,6 +524,15 @@ public sealed class SceneRunnerTests : IDisposable
         internal Func<int, FrameTimings?>? Script { get; set; }
 
         internal Action<TimeSpan>? OnAdvance { get; set; }
+
+        internal Action<int>? OnBegin { get; init; }
+
+        // Keyed by the index of the paint just made.
+        internal Func<int, string?>? Interference { get; set; }
+
+        public void BeginStep(int index) => OnBegin?.Invoke(index);
+
+        string? ISceneHost.Interference() => Interference?.Invoke(_paints - 1);
 
         internal static FrameTimings Frame(int number) =>
             new(

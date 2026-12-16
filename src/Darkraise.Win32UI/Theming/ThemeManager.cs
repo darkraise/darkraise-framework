@@ -78,6 +78,7 @@ public static class ThemeManager
     )
     {
         Theme = theme;
+        Mode = theme == AppTheme.Dark ? ThemeMode.Dark : ThemeMode.Light;
         Accent = accent;
         Surface = surface;
         RadiusAxis = radius;

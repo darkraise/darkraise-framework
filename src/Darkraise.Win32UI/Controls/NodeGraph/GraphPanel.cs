@@ -32,8 +32,8 @@ public sealed class GraphPanel : ContainerControl
     public override void PerformLayout()
     {
         var measured = Content.Measure(new Size(int.MaxValue, int.MaxValue));
-        Width = measured.Width;
-        Height = measured.Height;
+        SetAuthoredWidth(measured.Width);
+        SetAuthoredHeight(measured.Height);
         Content.ArrangeOverride(new Rectangle(0, 0, Width, Height));
     }
 
