@@ -492,7 +492,7 @@ internal sealed class HeifMeta
                 string type = c.Text();
                 return new HeifAuxC(type, c.Take(c.Remaining).ToArray());
             }
-            case "av1C" or "hvcC":
+            case "av1C" or "hvcC" or "a1op":
                 return new HeifOtherProperty(box) { Payload = KeptPayload(reader, box) };
             default:
                 return new HeifOtherProperty(box);

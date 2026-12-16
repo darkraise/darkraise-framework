@@ -253,9 +253,13 @@ public sealed class HeifMetaTests
             Box("hvcC", Bytes(23)),
             FullBox("auxC", 0, 0, Str(AuxType), [7, 8, 9]),
             FullBox("auxC", 0, 0, Str("urn:x")),
-            Box("abcd", Bytes(40))
+            Box("abcd", Bytes(40)),
+            Box("a1op", [2])
         );
-        byte[] meta = Meta(iinf, Box("iprp", ipco, Ipma(0, 0, (1, [(1, true), (2, false), (3, false), (4, false), (5, false)]))));
+        byte[] meta = Meta(
+            iinf,
+            Box("iprp", ipco, Ipma(0, 0, (1, [(1, true), (2, false), (3, false), (4, false), (5, false), (6, false)])))
+        );
 
         IReadOnlyList<HeifPropertyAssociation> properties = Read(meta).Items[0].Properties;
         Assert.Equal(new byte[] { 0x81, 0x20, 0x0C, 0x00 }, ((HeifOtherProperty)properties[0].Property).Payload);
@@ -265,9 +269,10 @@ public sealed class HeifMetaTests
         Assert.Equal(new byte[] { 7, 8, 9 }, auxiliary.Subtype);
         Assert.Empty(((HeifAuxC)properties[3].Property).Subtype);
         Assert.Null(((HeifOtherProperty)properties[4].Property).Payload);
+        Assert.Equal(new byte[] { 2 }, ((HeifOtherProperty)properties[5].Property).Payload);
 
         // Only a kept payload is weighed: the 40-byte box no codec needs passes the cap of the largest kept one, 34 bytes.
-        Assert.Equal(5, Read(meta, Limits with { MaxItemBytes = 34 }).Items[0].Properties.Count);
+        Assert.Equal(6, Read(meta, Limits with { MaxItemBytes = 34 }).Items[0].Properties.Count);
         var kept = Assert.Throws<ImageLimitExceededException>(() => Read(meta, Limits with { MaxItemBytes = 33 }));
         Assert.Contains("box 'auxC'", kept.Message, StringComparison.Ordinal);
         Assert.Contains("declares 34 payload bytes, over the MaxItemBytes cap of 33", kept.Message, StringComparison.Ordinal);

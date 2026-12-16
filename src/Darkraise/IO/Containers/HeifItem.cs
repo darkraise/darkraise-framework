@@ -49,7 +49,7 @@ internal sealed record HeifClap(
 // Subtype holds the bytes after the type's terminator, empty when there are none.
 internal sealed record HeifAuxC(string AuxType, byte[] Subtype) : HeifProperty;
 
-// Payload holds the box's payload for the coded-image configurations a decoder needs (av1C, hvcC), else null.
+// Payload holds the box's payload for the properties a decoder reads (av1C, hvcC, a1op), else null.
 internal sealed record HeifOtherProperty(IsoBox Box) : HeifProperty
 {
     public byte[]? Payload { get; init; }

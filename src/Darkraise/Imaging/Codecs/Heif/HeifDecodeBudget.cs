@@ -5,7 +5,8 @@ using Darkraise.IO.Containers;
 namespace Darkraise.Imaging.Codecs.Heif;
 
 // One decode call's allocations: every plane, canvas, reference slot and auxiliary canvas is charged against
-// MaxDecompressedBytes before it is allocated, once. A released buffer is kept and handed out again for the next request
+// MaxDecompressedBytes before it is allocated, once; what a codec allocates itself it charges with Charge and, once
+// it is let go, refunds. A released buffer is kept and handed out again for the next request
 // of the same type and length (grid tiles, sequence frames), cleared and without a second charge.
 internal sealed class HeifDecodeBudget(DecodeLimits limits)
 {
@@ -46,7 +47,14 @@ internal sealed class HeifDecodeBudget(DecodeLimits limits)
             );
         }
 
-        long bytes = count * Unsafe.SizeOf<T>();
+        Charge(count * Unsafe.SizeOf<T>(), what);
+        return AllocationHook.Allocate<T>(count);
+    }
+
+    // Charges memory a codec allocates itself (a decoder's working buffers), before it is allocated.
+    public void Charge(long bytes, string what)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(bytes);
         if (bytes > Limits.MaxDecompressedBytes - _charged)
         {
             throw new ImageLimitExceededException(
@@ -54,9 +62,15 @@ internal sealed class HeifDecodeBudget(DecodeLimits limits)
             );
         }
 
-        T[] buffer = AllocationHook.Allocate<T>(count);
         _charged += bytes;
-        return buffer;
+    }
+
+    // Ends a Charge once the codec no longer holds what it paid for.
+    public void Refund(long bytes)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(bytes);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(bytes, _charged);
+        _charged -= bytes;
     }
 
     public void Release<T>(T[] buffer)

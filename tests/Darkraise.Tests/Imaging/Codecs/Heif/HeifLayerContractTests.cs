@@ -445,6 +445,20 @@ public sealed class HeifLayerContractTests
         );
     }
 
+    [Fact]
+    [Trait("Contract", "C14")]
+    public void C14_a_codec_charges_its_own_buffers_and_refunds_them()
+    {
+        var budget = new HeifDecodeBudget(DecodeLimits.Default with { MaxDecompressedBytes = 100 });
+        budget.Charge(60, "a frame");
+        Assert.Throws<ImageLimitExceededException>(() => budget.Charge(41, "a second frame"));
+        Assert.Throws<ImageLimitExceededException>(() => budget.Allocate<ushort>(21, "a plane"));
+        budget.Refund(60);
+        Assert.Equal(0, budget.Charged);
+        Assert.Equal(50, budget.Allocate<ushort>(50, "a plane").Length);
+        Assert.Throws<ArgumentOutOfRangeException>(() => budget.Refund(101));
+    }
+
     private sealed record Run(
         HeifImageDescription Description,
         HeifImageComposer Composer,
