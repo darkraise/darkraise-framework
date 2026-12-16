@@ -18,13 +18,6 @@ public sealed class Av1StreamConformanceTests
     // Tools (uses keys) and case classes the decoder does not decode yet, with the phase of the plan that adds them.
     private static readonly Dictionary<string, int> Pending = new(StringComparer.Ordinal)
     {
-        ["restoration-wiener"] = 7,
-        ["restoration-sgrproj"] = 7,
-        ["superres"] = 7,
-        ["delta-lf"] = 7,
-        ["delta-lf-present"] = 7,
-        ["loop-filter-deltas"] = 7,
-        ["segment-feature-alt-lf"] = 7,
         ["palette-luma"] = 8,
         ["palette-chroma"] = 8,
         ["intrabc"] = 8,

@@ -15,8 +15,8 @@ namespace Darkraise.Imaging.Codecs.Avif.Av1.Decoding;
 internal sealed record Av1DecodedFrame(Av1Picture Picture, FrameHeader Header);
 
 // aom_codec_decode of a stream's temporal units (aom_decode_frame_from_obus): the sequence header, then each frame's
-// header and tile groups, each tile reconstructed block by block (FrameReconstruction), then deblocking and CDEF over
-// the decoded mode info. OBUs outside the operating point are dropped. An inter frame is UnsupportedFormatException.
+// header and tile groups, each tile reconstructed block by block (FrameReconstruction), then deblocking, CDEF,
+// superres and loop restoration over the decoded mode info. OBUs outside the operating point are dropped. An inter frame is UnsupportedFormatException.
 internal sealed class Av1Decoder
 {
     private readonly int _operatingPoint;
@@ -141,11 +141,11 @@ internal sealed class Av1Decoder
 
         internal FrameDecoding(SequenceHeader sequence, FrameHeader header)
         {
-            Refuse(header);
             Header = header;
             _reconstruction = new FrameReconstruction(sequence, header);
             _tiles = new TileDecoder(sequence, header, _reconstruction);
             _reconstruction.ModeInfo = _tiles.ModeInfo;
+            _reconstruction.Restoration = _tiles.Restoration;
         }
 
         internal FrameHeader Header { get; }
@@ -159,39 +159,13 @@ internal sealed class Av1Decoder
         }
 
         internal Av1Picture Finish(CancellationToken cancellationToken) => _reconstruction.Finish(cancellationToken);
-
-        // The tools of D3 that a later phase decodes: superres, per-block loop filter levels (delta loop filter,
-        // segment loop filter features, a lossless segment in a filtered frame) and loop filter deltas other than
-        // av1_set_default_ref_deltas' intra delta.
-        private static void Refuse(FrameHeader header)
-        {
-            if (header.UseSuperres)
-                throw new UnsupportedFormatException("AV1 superres is not decoded.");
-            if (header.DeltaLfPresent)
-                throw new UnsupportedFormatException("AV1 delta loop filter is not decoded.");
-            if (header.LoopFilterLevel[0] == 0 && header.LoopFilterLevel[1] == 0)
-                return;
-            if (!header.LoopFilterDeltaEnabled || header.LoopFilterRefDeltas[0] != FrameHeader.DefaultRefDeltas[0])
-                throw new UnsupportedFormatException("AV1 loop filter deltas other than the defaults are not decoded.");
-            for (int segment = 0; segment < FrameHeader.MaxSegments && header.SegmentationEnabled; segment++)
-            {
-                for (int feature = 1; feature <= 4; feature++)
-                {
-                    if (header.FeatureEnabled[segment, feature])
-                        throw new UnsupportedFormatException("AV1 segment loop filter features are not decoded.");
-                }
-
-                if (header.Lossless[segment])
-                    throw new UnsupportedFormatException("An AV1 lossless segment in a filtered frame is not decoded.");
-            }
-        }
     }
 
     // The ITileBlockVisitor that reconstructs a frame (decode_token_recon_block's predict_and_reconstruct_intra_block):
     // each transform block predicted (av1_predict_intra_block_facade, chroma from luma included), its levels
     // dequantised and inverse transformed onto the prediction, and the luma CfL needs stored. The planes are
     // superblock-aligned, since a transform block may reach past the coded size; Finish crops them to it for the loop
-    // filters and then to the frame's size.
+    // filters, then upscaled (superres) or cropped to the frame's size for loop restoration.
     private sealed class FrameReconstruction : ITileBlockVisitor
     {
         private readonly SequenceHeader _sequence;
@@ -224,10 +198,12 @@ internal sealed class Av1Decoder
             if (_planes.Length > 1)
                 _cfl = new ChromaFromLuma(_subX, _subY);
             if (header.LoopFilterLevel[0] != 0 || header.LoopFilterLevel[1] != 0)
-                _deblock = new DeblockGrid(header.MiRows, header.MiCols);
+                _deblock = new DeblockGrid(header.MiRows, header.MiCols, blockLevels: true);
         }
 
         internal ModeInfoReader? ModeInfo { get; set; }
+
+        internal IReadOnlyList<RestorationPlane?>? Restoration { get; set; }
 
         // tile->mi_row_end and mi_col_end of the tile about to be decoded.
         internal void StartTile(int tile)
@@ -237,7 +213,24 @@ internal sealed class Av1Decoder
             _tileColEnd = Math.Min(tiles.MiColStarts[tile % tiles.Cols + 1], _header.MiCols);
         }
 
-        public void Block(BlockInfo block) => _deblock?.Record(block.MiRow, block.MiCol, block.Mode.Size, block.Mode.TxSize);
+        // The block's size, transform size, losslessness and six loop filter levels, for deblocking.
+        public void Block(BlockInfo block)
+        {
+            if (_deblock is null)
+                return;
+            Span<byte> levels = stackalloc byte[6];
+            for (int plane = 0; plane < _planes.Length; plane++)
+            {
+                for (int direction = 0; direction < 2; direction++)
+                {
+                    levels[plane * 2 + direction] = (byte)
+                        Deblock.FilterLevel(_header, block.SegmentId, block.DeltaLfFromBase, block.DeltaLf, plane, direction);
+                }
+            }
+
+            ref readonly BlockModeInfo mode = ref block.Mode;
+            _deblock.Record(block.MiRow, block.MiCol, mode.Size, mode.TxSize, _header.Lossless[block.SegmentId], levels);
+        }
 
         public void TransformBlock(
             BlockInfo block,
@@ -344,8 +337,9 @@ internal sealed class Av1Decoder
             };
         }
 
-        // The planes cropped to the coded size, deblocked (av1_loop_filter_frame) and CDEF-filtered (av1_cdef_frame),
-        // then cropped to the frame's size.
+        // The planes cropped to the coded size, deblocked (av1_loop_filter_frame), their stripe boundaries saved for
+        // loop restoration, CDEF-filtered (av1_cdef_frame), upscaled (superres_post_decode) or cropped to the frame's
+        // size, and restored (av1_loop_restoration_filter_frame), as av1_decode_tg_tiles_and_wrapup orders them.
         internal Av1Picture Finish(CancellationToken cancellationToken)
         {
             var coded = new Av1Plane[_planes.Length];
@@ -371,6 +365,28 @@ internal sealed class Av1Decoder
                 Deblock.Apply(coded, widths, heights, _deblock, loopFilter, _subX, _subY, cancellationToken);
             }
 
+            bool superres = _header.FrameWidth != _header.UpscaledWidth;
+            var upscalers = new SuperResolution?[coded.Length];
+            var boundaries = new StripeBoundaries?[coded.Length];
+            var restoration = new RestorationPlane?[coded.Length];
+            for (int p = 0; p < coded.Length; p++)
+            {
+                int sx = p == 0 ? 0 : _subX;
+                if (superres)
+                    upscalers[p] = new SuperResolution(_header, sx, _bitDepth);
+                restoration[p] = Restoration?[p];
+                if (restoration[p] is RestorationPlane info)
+                {
+                    boundaries[p] = LoopRestoration.SaveBoundaries(
+                        coded[p],
+                        info.Width,
+                        info.Height,
+                        p == 0 ? 0 : _subY,
+                        upscalers[p]
+                    );
+                }
+            }
+
             if (Cdef() is CdefParams cdef)
             {
                 ModeInfoReader modeInfo = ModeInfo!;
@@ -387,16 +403,26 @@ internal sealed class Av1Decoder
                 );
             }
 
-            Av1Plane y = Crop(coded[0], widths[0], heights[0]);
-            if (coded.Length == 1)
-                return new Av1Picture(y, null, null, Av1ChromaLayout.Mono);
+            var frame = new Av1Plane[coded.Length];
+            for (int p = 0; p < coded.Length; p++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                frame[p] = upscalers[p] is SuperResolution upscaler
+                    ? upscaler.Upscale(coded[p], heights[p])
+                    : Crop(coded[p], widths[p], heights[p]);
+            }
+
+            if (_header.UsesLr)
+                frame = LoopRestoration.Apply(frame, restoration, boundaries, _subX, _subY, cancellationToken);
+            if (frame.Length == 1)
+                return new Av1Picture(frame[0], null, null, Av1ChromaLayout.Mono);
             Av1ChromaLayout layout = (_subX, _subY) switch
             {
                 (1, 1) => Av1ChromaLayout.Y420,
                 (1, 0) => Av1ChromaLayout.Y422,
                 _ => Av1ChromaLayout.Y444,
             };
-            return new Av1Picture(y, Crop(coded[1], widths[1], heights[1]), Crop(coded[2], widths[2], heights[2]), layout);
+            return new Av1Picture(frame[0], frame[1], frame[2], layout);
         }
 
         // The frame's CDEF parameters as av1_cdef_frame reads them, null where it filters nothing (do_cdef: a coded

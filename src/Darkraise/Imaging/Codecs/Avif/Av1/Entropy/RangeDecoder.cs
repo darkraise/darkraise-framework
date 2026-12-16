@@ -1,4 +1,4 @@
-// Origin: https://aomedia.googlesource.com/aom/+/refs/tags/v3.14.1 aom_dsp/entdec.c, aom_dsp/entdec.h, aom_dsp/bitreader.h, aom_dsp/bitreader.c
+// Origin: https://aomedia.googlesource.com/aom/+/refs/tags/v3.14.1 aom_dsp/entdec.c, aom_dsp/entdec.h, aom_dsp/bitreader.h, aom_dsp/bitreader.c, aom_dsp/binary_codes_reader.c, aom_dsp/recenter.h
 // Version: libaom 3.14.1, ported to C#.
 // Licence: BSD 2-Clause with the Alliance for Open Media Patent License 1.0 (THIRD-PARTY-NOTICES.md).
 // Owner attestation (2026-11-24): the owner holds the authors' approval to port or adopt their code for internal use
@@ -87,6 +87,49 @@ internal sealed class RangeDecoder
             literal |= ReadBit() << bit;
         return literal;
     }
+
+    // aom_read_primitive_refsubexpfin: a value in [0, n) coded as a finite subexponential code with parameter k,
+    // recentred around reference.
+    internal int ReadRefSubexpFin(int n, int k, int reference)
+    {
+        int value = ReadSubexpFin(n, k);
+        return (reference << 1) <= n ? InvRecenter(reference, value) : n - 1 - InvRecenter(n - 1 - reference, value);
+    }
+
+    // read_primitive_subexpfin.
+    private int ReadSubexpFin(int n, int k)
+    {
+        int i = 0;
+        int mk = 0;
+        while (true)
+        {
+            int b = i != 0 ? k + i - 1 : k;
+            int a = 1 << b;
+            if (n <= mk + 3 * a)
+                return ReadQuniform(n - mk) + mk;
+            if (ReadBit() == 0)
+                return ReadLiteral(b) + mk;
+            i++;
+            mk += a;
+        }
+    }
+
+    // read_primitive_quniform.
+    private int ReadQuniform(int n)
+    {
+        if (n <= 1)
+            return 0;
+        int l = System.Numerics.BitOperations.Log2((uint)n) + 1;
+        int m = (1 << l) - n;
+        int v = ReadLiteral(l - 1);
+        return v < m ? v : (v << 1) - m + ReadBit();
+    }
+
+    // inv_recenter_nonneg.
+    private static int InvRecenter(int r, int v) =>
+        v > (r << 1) ? v
+        : (v & 1) == 0 ? (v >> 1) + r
+        : r - ((v + 1) >> 1);
 
     // od_ec_dec_tell: the bits read so far, rounded up.
     internal int Tell => ((_position - _start) * 8) - _count + _tellOffset;

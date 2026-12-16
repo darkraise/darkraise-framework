@@ -7,6 +7,7 @@
 using Darkraise.Imaging.Codecs.Avif.Av1.Bitstream;
 using Darkraise.Imaging.Codecs.Avif.Av1.Coefficients;
 using Darkraise.Imaging.Codecs.Avif.Av1.Entropy;
+using Darkraise.Imaging.Codecs.Avif.Av1.Filters;
 using Darkraise.Imaging.Codecs.Avif.Av1.Intra;
 using Darkraise.Imaging.Codecs.Avif.Av1.Transform;
 using Darkraise.IO;
@@ -36,12 +37,26 @@ internal interface ITileBlockVisitor
 
 // decode_tile and decode_partition of an intra frame with parse_decode_flag 0x3: each tile's superblocks in raster
 // order, their partitions, each block's mode info (ModeInfoReader) and each transform block's coefficients
-// (CoefficientReader) in decode_token_recon_block's order, handed to the visitor. Intra block copy and loop
-// restoration are UnsupportedFormatException.
+// (CoefficientReader) in decode_token_recon_block's order, handed to the visitor, and each superblock's loop
+// restoration units (loop_restoration_read_sb_coeffs). Intra block copy is UnsupportedFormatException.
 internal sealed class TileDecoder
 {
     // MAX_MIB_SIZE.
     private const int MaxMib = 32;
+
+    // WIENER_FILT_TAPn_MIDV, SGRPROJ_PARAMS_BITS, SGRPROJ_PRJ_BITS, SGRPROJ_PRJ_MIN0/MAX0/MIN1/MAX1 and
+    // SGRPROJ_PRJ_SUBEXP_K.
+    private const int WienerTap0Mid = 3;
+    private const int WienerTap1Mid = -7;
+    private const int WienerTap2Mid = 15;
+    private const int SgrprojParamsBits = 4;
+    private const int SgrprojPrjBits = 7;
+    private const int SgrprojMin0 = -96;
+    private const int SgrprojMax0 = 31;
+    private const int SgrprojMin1 = -32;
+    private const int SgrprojMax1 = 95;
+    private const int SgrprojSubexpK = 4;
+    private const int SuperresNumerator = 8;
 
     // The 64x64 unit decode_token_recon_block walks a larger block in, in 4x4 units.
     private const int MaxUnitMi = 16;
@@ -56,6 +71,12 @@ internal sealed class TileDecoder
     private readonly byte[][] _aboveEntropy;
     private readonly byte[][] _leftEntropy;
     private readonly int[] _coefficients = new int[32 * 32];
+    private readonly RestorationPlane?[] _restoration;
+
+    // xd->wiener_info and xd->sgrproj_info: each plane's last Wiener taps (hfilter, then vfilter) and self-guided
+    // projection, the references the next unit's coefficients are coded against.
+    private readonly short[][] _wienerReference;
+    private readonly int[][] _sgrReference;
     private RangeDecoder? _reader;
     private FrameContext? _fc;
 
@@ -68,8 +89,6 @@ internal sealed class TileDecoder
             throw new UnsupportedFormatException("Only AV1 key and intra-only frames are decoded.");
         if (header.AllowIntrabc)
             throw new UnsupportedFormatException("AV1 intra block copy is not decoded.");
-        if (header.UsesLr)
-            throw new UnsupportedFormatException("AV1 loop restoration is not decoded.");
         _sequence = sequence;
         _header = header;
         _visitor = visitor;
@@ -85,9 +104,32 @@ internal sealed class TileDecoder
             _aboveEntropy[p] = AllocationHook.Allocate<byte>(alignedCols);
             _leftEntropy[p] = new byte[MaxMib];
         }
+
+        _restoration = new RestorationPlane?[_planes];
+        _wienerReference = new short[_planes][];
+        _sgrReference = new int[_planes][];
+        for (int p = 0; p < _planes; p++)
+        {
+            _wienerReference[p] = new short[2 * RestorationPlane.WienerTaps];
+            _sgrReference[p] = new int[2];
+            int type = header.FrameRestorationType[p];
+            if (type == RestorationType.None)
+                continue;
+            int sx = p == 0 ? 0 : _subX;
+            int sy = p == 0 ? 0 : _subY;
+            _restoration[p] = new RestorationPlane(
+                type,
+                header.LoopRestorationSize[p],
+                (header.UpscaledWidth + sx) >> sx,
+                (header.FrameHeight + sy) >> sy
+            );
+        }
     }
 
     internal ModeInfoReader ModeInfo => _modeInfo;
+
+    // Each plane's restoration units as the tiles code them, null for a plane without loop restoration.
+    internal IReadOnlyList<RestorationPlane?> Restoration => _restoration;
 
     // The tile of index tileIndex (raster order) over length bytes of data at offset: setup_bool_decoder, then
     // decode_tile with libaom's corruption checks (a symbol read past the data, or trailing bits that are not one 1
@@ -111,6 +153,7 @@ internal sealed class TileDecoder
         _modeInfo.StartTile(_reader, _fc, rowStart, colStart);
         foreach (byte[] above in _aboveEntropy)
             Array.Clear(above);
+        ResetRestorationReferences();
         for (int r = rowStart; r < rowEnd; r += superblockMi)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -149,6 +192,8 @@ internal sealed class TileDecoder
         int miCols = _header.MiCols;
         if (r >= miRows || c >= miCols)
             return;
+        if (size == _modeInfo.Superblock)
+            ReadRestorationUnits(r, c);
         int bw = BlockSizes.MiWidth(size);
         int hbs = bw >> 1;
         int quarter = bw / 4;
@@ -348,6 +393,154 @@ internal sealed class TileDecoder
 
         _visitor.TransformBlock(block, plane, x, y, txSize, txType, coefficients, eob);
     }
+
+    // av1_reset_loop_restoration: set_default_wiener and set_default_sgrproj for every plane.
+    private void ResetRestorationReferences()
+    {
+        for (int p = 0; p < _planes; p++)
+        {
+            short[] wiener = _wienerReference[p];
+            for (int direction = 0; direction < 2; direction++)
+            {
+                Span<short> taps = wiener.AsSpan(direction * RestorationPlane.WienerTaps, RestorationPlane.WienerTaps);
+                taps[0] = taps[6] = WienerTap0Mid;
+                taps[1] = taps[5] = WienerTap1Mid;
+                taps[2] = taps[4] = WienerTap2Mid;
+                taps[3] = -2 * (WienerTap0Mid + WienerTap1Mid + WienerTap2Mid);
+                taps[7] = 0;
+            }
+
+            _sgrReference[p][0] = (SgrprojMin0 + SgrprojMax0) / 2;
+            _sgrReference[p][1] = (SgrprojMin1 + SgrprojMax1) / 2;
+        }
+    }
+
+    // decode_partition's restoration read for the superblock at (r, c): the units whose top-left corner it holds, in
+    // each plane with loop restoration (av1_loop_restoration_corners_in_sb, upscaled columns under superres).
+    private void ReadRestorationUnits(int r, int c)
+    {
+        int superblockMi = BlockSizes.MiWidth(_modeInfo.Superblock);
+        bool superres = _header.FrameWidth != _header.UpscaledWidth;
+        for (int p = 0; p < _planes; p++)
+        {
+            RestorationPlane? info = _restoration[p];
+            if (info is null)
+                continue;
+            int sx = p == 0 ? 0 : _subX;
+            int sy = p == 0 ? 0 : _subY;
+            int size = info.UnitSize;
+            int miToNumX = superres ? (4 >> sx) * _header.SuperresDenom : 4 >> sx;
+            int miToNumY = 4 >> sy;
+            int denomX = superres ? size * SuperresNumerator : size;
+            int denomY = size;
+            int col0 = (c * miToNumX + denomX - 1) / denomX;
+            int row0 = (r * miToNumY + denomY - 1) / denomY;
+            int col1 = Math.Min(((c + superblockMi) * miToNumX + denomX - 1) / denomX, info.HorzUnits);
+            int row1 = Math.Min(((r + superblockMi) * miToNumY + denomY - 1) / denomY, info.VertUnits);
+            for (int row = row0; row < row1; row++)
+            {
+                for (int col = col0; col < col1; col++)
+                    ReadRestorationUnit(p, info, row * info.HorzUnits + col);
+            }
+        }
+    }
+
+    // loop_restoration_read_sb_coeffs.
+    private void ReadRestorationUnit(int plane, RestorationPlane info, int unit)
+    {
+        RangeDecoder reader = _reader!;
+        int type = info.FrameType switch
+        {
+            RestorationType.Switchable => reader.ReadSymbol(_fc!.SwitchableRestoreCdf(), 3),
+            RestorationType.Wiener => reader.ReadSymbol(_fc!.WienerRestoreCdf(), 2) != 0
+                ? RestorationType.Wiener
+                : RestorationType.None,
+            _ => reader.ReadSymbol(_fc!.SgrprojRestoreCdf(), 2) != 0 ? RestorationType.Sgrproj : RestorationType.None,
+        };
+        info.Types[unit] = (byte)type;
+        if (type == RestorationType.Wiener)
+            ReadWiener(plane, info.Wiener.AsSpan(unit * 2 * RestorationPlane.WienerTaps, 2 * RestorationPlane.WienerTaps));
+        else if (type == RestorationType.Sgrproj)
+            ReadSgrproj(plane, info, unit);
+    }
+
+    // read_wiener_filter: vfilter's then hfilter's outer taps against the plane's reference (the outermost tap is 0 in
+    // chroma's 5-tap window), the centre tap their implicit complement; taps holds hfilter then vfilter.
+    private void ReadWiener(int plane, Span<short> taps)
+    {
+        short[] reference = _wienerReference[plane];
+        for (int pass = 0; pass < 2; pass++)
+        {
+            int direction = pass == 0 ? 1 : 0;
+            int at = direction * RestorationPlane.WienerTaps;
+            Span<short> filter = taps.Slice(at, RestorationPlane.WienerTaps);
+            filter.Clear();
+            if (plane == 0)
+                filter[0] = filter[6] = (short)ReadWienerTap(0, reference[at]);
+            filter[1] = filter[5] = (short)ReadWienerTap(1, reference[at + 1]);
+            filter[2] = filter[4] = (short)ReadWienerTap(2, reference[at + 2]);
+            filter[3] = (short)(-2 * (filter[0] + filter[1] + filter[2]));
+        }
+
+        taps.CopyTo(reference);
+    }
+
+    // WIENER_FILT_TAPn_MINV, MAXV and SUBEXP_K for tap 0, 1 or 2.
+    private int ReadWienerTap(int tap, int reference)
+    {
+        (int min, int max, int k) = tap switch
+        {
+            0 => (WienerTap0Mid - 8, WienerTap0Mid + 7, 1),
+            1 => (WienerTap1Mid - 16, WienerTap1Mid + 15, 2),
+            _ => (WienerTap2Mid - 32, WienerTap2Mid + 31, 3),
+        };
+        return _reader!.ReadRefSubexpFin(max - min + 1, k, reference - min) + min;
+    }
+
+    // read_sgrproj_filter: the parameter set, then the projection coefficients its radii need.
+    private void ReadSgrproj(int plane, RestorationPlane info, int unit)
+    {
+        RangeDecoder reader = _reader!;
+        int[] reference = _sgrReference[plane];
+        int set = reader.ReadLiteral(SgrprojParamsBits);
+        (int r0, int r1) = SgrRadii(set);
+        int xqd0;
+        int xqd1;
+        if (r0 == 0)
+        {
+            xqd0 = 0;
+            xqd1 =
+                reader.ReadRefSubexpFin(SgrprojMax1 - SgrprojMin1 + 1, SgrprojSubexpK, reference[1] - SgrprojMin1) + SgrprojMin1;
+        }
+        else if (r1 == 0)
+        {
+            xqd0 =
+                reader.ReadRefSubexpFin(SgrprojMax0 - SgrprojMin0 + 1, SgrprojSubexpK, reference[0] - SgrprojMin0) + SgrprojMin0;
+            xqd1 = Math.Clamp((1 << SgrprojPrjBits) - xqd0, SgrprojMin1, SgrprojMax1);
+        }
+        else
+        {
+            xqd0 =
+                reader.ReadRefSubexpFin(SgrprojMax0 - SgrprojMin0 + 1, SgrprojSubexpK, reference[0] - SgrprojMin0) + SgrprojMin0;
+            xqd1 =
+                reader.ReadRefSubexpFin(SgrprojMax1 - SgrprojMin1 + 1, SgrprojSubexpK, reference[1] - SgrprojMin1) + SgrprojMin1;
+        }
+
+        info.SgrSets[unit] = (byte)set;
+        info.SgrProjections[unit * 2] = (short)xqd0;
+        info.SgrProjections[unit * 2 + 1] = (short)xqd1;
+        reference[0] = xqd0;
+        reference[1] = xqd1;
+    }
+
+    // av1_sgr_params' radii: sets 10 to 13 skip the first filter, 14 and 15 the second.
+    private static (int R0, int R1) SgrRadii(int set) =>
+        set switch
+        {
+            < 10 => (2, 1),
+            < 14 => (0, 1),
+            _ => (2, 0),
+        };
 
     private BlockSize PlaneSize(BlockSize size, int plane) => plane == 0 ? size : BlockSizes.PlaneSize(size, _subX, _subY)!.Value;
 
