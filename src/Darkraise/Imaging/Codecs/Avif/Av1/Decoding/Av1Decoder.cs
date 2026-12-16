@@ -47,6 +47,158 @@ internal sealed class Av1Decoder
     // The sequence header read last, null before the first.
     internal SequenceHeader? Sequence => _sequence;
 
+    // When set, the sequence header's maximum frame size and each frame's size are checked against these limits before
+    // anything is allocated for them.
+    internal DecodeLimits? Limits { get; init; }
+
+    // When set, each frame's working memory (FrameBytes) is charged through it before the frame is decoded.
+    internal Action<long, string>? Charge { get; init; }
+
+    // The bytes of the decoded frames the reference slots hold, each picture counted once.
+    internal long HeldBytes
+    {
+        get
+        {
+            var seen = new HashSet<Av1Picture>(ReferenceEqualityComparer.Instance);
+            long bytes = 0;
+            foreach (Av1Picture? picture in _slots)
+            {
+                if (picture is not null && seen.Add(picture))
+                    bytes += PictureBytes(picture);
+            }
+
+            return bytes;
+        }
+    }
+
+    // A picture's sample bytes.
+    internal static long PictureBytes(Av1Picture picture) =>
+        2L * (picture.Y.Samples.Length + (picture.U?.Samples.Length ?? 0) + (picture.V?.Samples.Length ?? 0));
+
+    // An upper estimate of what decoding a frame allocates: the superblock-aligned reconstruction, the copies cropped
+    // to the coded size before deblocking and CDEF, the frame-size planes and loop restoration's output, and per 4x4
+    // unit the mode info (a reference and a block record each in the worst case), the segment, transform type,
+    // deblocking and CDEF maps.
+    internal static long FrameBytes(SequenceHeader sequence, FrameHeader header)
+    {
+        const long PerUnit = 256;
+        int superblock = sequence.Use128x128Superblock ? 128 : 64;
+        long alignedWidth = (header.MiCols * 4L + superblock - 1) / superblock * superblock;
+        long alignedHeight = (header.MiRows * 4L + superblock - 1) / superblock * superblock;
+        long samples =
+            Samples(sequence, alignedWidth, alignedHeight)
+            + 2 * Samples(sequence, header.MiCols * 4L, header.MiRows * 4L)
+            + 2 * Samples(sequence, header.UpscaledWidth, header.FrameHeight);
+        return 2 * samples + (PerUnit * header.MiRows * header.MiCols);
+    }
+
+    // The samples of every plane of a width x height frame.
+    private static long Samples(SequenceHeader sequence, long width, long height)
+    {
+        if (sequence.MonoChrome)
+            return width * height;
+        long chromaWidth = (width + sequence.SubsamplingX) >> sequence.SubsamplingX;
+        long chromaHeight = (height + sequence.SubsamplingY) >> sequence.SubsamplingY;
+        return (width * height) + (2 * chromaWidth * chromaHeight);
+    }
+
+    // The first frame a temporal unit shows, from its headers alone (no tile is decoded): the sequence header in force
+    // and the frame's size, upscaled. Null when the unit shows no frame. A hidden frame's tile groups are skipped, its
+    // header state kept for a show_existing_frame of it; the refusals are Decode's.
+    internal (SequenceHeader Sequence, int Width, int Height)? ReadFirstShown(ReadOnlySpan<byte> unit)
+    {
+        var sizes = new (int Width, int Height)[FrameHeader.RefFrames];
+        FrameHeader? pending = null;
+        int nextTile = 0;
+        int frames = 0;
+        for (int at = 0; at < unit.Length; )
+        {
+            Obu obu = ObuReader.Read(unit, at);
+            at = obu.End;
+            ReadOnlySpan<byte> payload = unit.Slice(obu.PayloadOffset, obu.PayloadLength);
+            if (obu.Type == ObuType.SequenceHeader)
+            {
+                ReadSequenceHeader(payload);
+                continue;
+            }
+
+            if (obu.Type == ObuType.TemporalDelimiter || _sequence is null)
+                continue;
+            if (!ObuReader.InOperatingPoint(obu, OperatingPointIdc(_sequence)))
+                continue;
+            switch (obu.Type)
+            {
+                case ObuType.FrameHeader or ObuType.Frame:
+                    if (pending is not null)
+                    {
+                        if (obu.Type == ObuType.Frame)
+                            throw new MalformedFileException("An AV1 frame OBU starts before the previous frame's tiles end.");
+                        break;
+                    }
+
+                    if (++frames > MaxFramesPerUnit)
+                        throw new ImageLimitExceededException("An AV1 temporal unit holds more than eight frames.");
+                    bool frameObu = obu.Type == ObuType.Frame;
+                    FrameHeader header = FrameHeaderReader.Read(
+                        payload,
+                        _sequence,
+                        _state,
+                        obu.TemporalId,
+                        obu.SpatialId,
+                        frameObu,
+                        out _
+                    );
+                    if (header.IsInter)
+                        throw new UnsupportedFormatException("Only AV1 key and intra-only frames are decoded.");
+                    if (header.ShowExistingFrame)
+                    {
+                        (int width, int height) = sizes[header.FrameToShowMapIdx];
+                        if (width == 0)
+                            throw new UnsupportedFormatException("An AV1 reference slot shown again holds no decoded frame.");
+                        return (_sequence, width, height);
+                    }
+
+                    if (header.ShowFrame)
+                        return (_sequence, header.UpscaledWidth, header.FrameHeight);
+                    _state.Refresh(header, _sequence);
+                    for (int slot = 0; slot < sizes.Length; slot++)
+                    {
+                        if (((header.RefreshFrameFlags >> slot) & 1) != 0)
+                            sizes[slot] = (header.UpscaledWidth, header.FrameHeight);
+                    }
+
+                    if (!frameObu)
+                    {
+                        pending = header;
+                        nextTile = 0;
+                    }
+
+                    break;
+                case ObuType.TileGroup when pending is not null:
+                    TileGroup group = FrameHeaderReader.ReadTileGroup(payload, 0, pending, nextTile, tileStartImplicit: false);
+                    nextTile = group.End + 1;
+                    if (nextTile >= pending.Tiles.Count)
+                        pending = null;
+                    break;
+                case ObuType.TileGroup:
+                    throw new MalformedFileException("An AV1 tile group has no frame header before it.");
+                case ObuType.TileList:
+                    throw new UnsupportedFormatException("AV1 large-scale tile lists are not decoded.");
+            }
+        }
+
+        return null;
+    }
+
+    private void ReadSequenceHeader(ReadOnlySpan<byte> payload)
+    {
+        SequenceHeader sequence = SequenceHeaderReader.Read(payload);
+        if (System.Numerics.BitOperations.PopCount((uint)OperatingPointIdc(sequence) >> 8) > 1)
+            throw new UnsupportedFormatException("AV1 operating points of more than one spatial layer are not decoded.");
+        Limits?.CheckImage(sequence.MaxFrameWidth, sequence.MaxFrameHeight);
+        _sequence = sequence;
+    }
+
     // One temporal unit's OBUs (an item's payload, a track's sample or an IVF frame): the frames it shows, in order.
     // The token is checked once per superblock row of each tile and of each filter.
     internal IReadOnlyList<Av1DecodedFrame> Decode(byte[] data, int offset, int length, CancellationToken cancellationToken)
@@ -65,10 +217,7 @@ internal sealed class Av1Decoder
             ReadOnlySpan<byte> payload = unit.Slice(obu.PayloadOffset, obu.PayloadLength);
             if (obu.Type == ObuType.SequenceHeader)
             {
-                SequenceHeader sequence = SequenceHeaderReader.Read(payload);
-                if (System.Numerics.BitOperations.PopCount((uint)OperatingPointIdc(sequence) >> 8) > 1)
-                    throw new UnsupportedFormatException("AV1 operating points of more than one spatial layer are not decoded.");
-                _sequence = sequence;
+                ReadSequenceHeader(payload);
                 continue;
             }
 
@@ -106,6 +255,8 @@ internal sealed class Av1Decoder
                         break;
                     }
 
+                    Limits?.CheckImage(header.UpscaledWidth, header.FrameHeight);
+                    Charge?.Invoke(FrameBytes(_sequence, header), $"an AV1 {header.UpscaledWidth}x{header.FrameHeight} frame");
                     current = new FrameDecoding(_sequence, header);
                     if (frameObu)
                         current = TileGroup(current, data, obu, headerBytes, implicitStart: true, shown, cancellationToken);
@@ -567,7 +718,7 @@ internal sealed class Av1Decoder
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 frame[p] = upscalers[p] is SuperResolution upscaler
-                    ? upscaler.Upscale(coded[p], heights[p])
+                    ? upscaler.Upscale(coded[p], heights[p], cancellationToken)
                     : Crop(coded[p], widths[p], heights[p]);
             }
 

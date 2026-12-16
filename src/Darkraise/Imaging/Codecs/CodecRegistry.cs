@@ -35,8 +35,8 @@ public sealed class CodecRegistry
     public IReadOnlyList<IImageCodec> Codecs { get; }
 
     /// <summary>
-    /// A registry of the built-in PNG, BMP, GIF, JPEG, WebP, ICO, CUR, TGA, PNM and QOI codecs and the encode-only AVIF
-    /// codec at <see cref="CodecPriority.Default"/>.
+    /// A registry of the built-in PNG, BMP, GIF, JPEG, WebP, ICO, CUR, TGA, PNM, QOI and AVIF codecs at
+    /// <see cref="CodecPriority.Default"/>.
     /// </summary>
     /// <remarks>
     /// Codecs of equal priority resolve in the order they were added, so a host codec for one of these formats, such as

@@ -393,7 +393,7 @@ pinned counts, tests
 - Check: `<f> "FullyQualifiedName~Codecs.Avif.Av1StreamConformance|FullyQualifiedName~Codecs.Avif.FilmGrain"` — grain
   rows match with grain on, and the pre-grain planes with it off.
 
-### Phase 10: The AVIF codec
+### Phase 10: The AVIF codec (building from e8418b4)
 Delivers: asked 1-4 · Changes: `Container/AvifReader.cs`, `AvifTrackReader.cs`, `Av1/Decoding/Av1ItemDecoder.cs`,
 `AvifCodec.cs`, `AvifCheckpoints.cs`, `CodecRegistry.cs`, `AvifCodecTests.cs`, `CodecRegistryOperationTests.cs`,
 `ServeRobustnessTests.cs`, `serving-pipeline.acceptance.cs` (A18 keeps TIFF; A32 becomes encode and decode),
@@ -724,3 +724,33 @@ may each take two sessions, split at the handoff.
   grain and without, `abandoned_filmgrain` (no `uses` entry) included. Check: 662 passed (397 decode rows, 22
   refusals, 243 film grain tests); the SIMD, registry, module and portability guards, `PortedFileHeader`, round trips,
   mode info round trips and transforms, 3,895 passed; `Darkraise.Tests` builds with 0 warnings.
+- 2026-12-17 · phase 10 · Split at the context budget: 10a (this session) adds the decoding path and decision 4; 10b
+  runs and fixes the corpus rows, updates the tests that pinned an encode-only codec, adds the serving row and the
+  `avif` probe, and runs the check.
+- 2026-12-17 · phase 10 · `heif-layer:` commit `d88d27725` (D7; `HeifLayerContractTests`, `HeifMetaTests`,
+  `HeifReaderCorpusTests` and gates 1-3 and 12 green before it): `HeifDecodeBudget.Charge`/`Refund` for memory a codec
+  allocates itself, and `HeifMeta` keeps the `a1op` payload (C2 gives the decoder no other way to read it).
+- 2026-12-17 · phase 10 · C14 for the AV1 decoder: `Av1Decoder.Charge` is called before each frame with
+  `FrameBytes`, an upper estimate (the aligned reconstruction, the two coded-size copies, the frame-size and restored
+  planes, 256 bytes per 4x4 unit for mode info and maps), since its buffers come from `AllocationHook` and not the
+  budget. `Av1StreamDecoder` refunds a temporal unit's charge once the unit's first shown frame is copied into budget
+  planes, keeping the reference slots' pictures (`HeldBytes`) charged; film grain's new planes are charged too.
+  `Av1Decoder.Limits` checks the sequence header's maximum frame size and each frame's size (D10).
+- 2026-12-17 · phase 10 · `ReadHeader` (Identify) walks the frame headers without decoding tiles
+  (`Av1Decoder.ReadFirstShown`, hidden frames' sizes kept per slot), so the composer's `ispe` check meets the first
+  shown frame's upscaled size. An item shows its first shown frame, as libavif's aom codec takes the first frame.
+- 2026-12-17 · phase 10 · Source choice lives in a new internal `AvifImage` (`Codecs/Avif/AvifImage.cs`, not in the
+  Changes list): major brand `avif` the item, any other the first AV1 track that is no track's auxiliary when there is
+  one, else the item (a major brand `avis` without an AV1 track falls back to the item rather than failing as libavif
+  does). Track facts follow libavif: alpha is the first `auxl` track whose `auxi`, when present, names alpha;
+  premultiplied when the colour track's `prem` names it; delays are sample durations over the media timescale, rounded
+  to the nearest tick; libavif's repetition count maps to `LoopCount` (infinite 0, unknown, i.e. no `edts`, plays once,
+  n repetitions n + 1). A track's own `clap`/`irot`/`imir` (sample entry) are not read (no corpus case has them); its
+  `colr` is. Exif and XMP of a track's own `meta` are not read.
+- 2026-12-17 · phase 10 · `AvifCheckpoints` covers the decoder's sites (tile rows, deblocking, CDEF, restoration,
+  superres every 64 rows, film-grain bands, frames); grid tiles and converted bands keep the layer's
+  `CodecCheckpoints`. The encoder's `Deblock` now reports through it too (it shares the filter).
+- 2026-12-17 · phase 10 · Decision 4: `AvifStillWriter` writes `irot`/`imir` (essential) from the frame's orientation
+  by libavif's `exif.c` table on the colour item and its alpha, after their other properties, and `AvifSequenceWriter`
+  in the colour track's sample entry after `colr`; EXIF keeps its stamped orientation. No `avif-encode` case has an
+  orientation other than 1, so no committed hash changes.

@@ -195,7 +195,7 @@ internal static class LoopRestoration
         for (int y0 = 0; y0 < height; row++)
         {
             RowHook?.Invoke(plane, row);
-            cancellationToken.ThrowIfCancellationRequested();
+            AvifCheckpoints.Check(AvifCheckpoint.Restoration, row, cancellationToken);
             int unitHeight = height - y0 < extended ? height - y0 : unitSize;
             int vStart = Math.Max(0, y0 - offset);
             int vEnd = y0 + unitHeight;

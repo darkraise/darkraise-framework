@@ -121,7 +121,7 @@ internal static class FilmGrain
         var offsets = new (int X, int Y)[blocksX];
         for (int band = 0; band * 16 < halfHeight; band++)
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            AvifCheckpoints.Check(AvifCheckpoint.FilmGrain, band, cancellationToken);
             int register = Seed(grain.GrainSeed, band);
             for (int bx = 0; bx < blocksX; bx++)
             {

@@ -166,7 +166,7 @@ internal sealed class TileDecoder
         ResetRestorationReferences();
         for (int r = rowStart; r < rowEnd; r += superblockMi)
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            AvifCheckpoints.Check(AvifCheckpoint.TileRow, r, cancellationToken);
             _modeInfo.StartSuperblockRow();
             foreach (byte[] left in _leftEntropy)
                 Array.Clear(left);

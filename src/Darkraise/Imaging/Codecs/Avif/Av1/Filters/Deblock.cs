@@ -181,7 +181,7 @@ internal static class Deblock
         for (int miRow = 0; miRow < grid.MiRows; miRow += SuperblockMi)
         {
             RowHook?.Invoke(row++);
-            cancellationToken.ThrowIfCancellationRequested();
+            AvifCheckpoints.Check(AvifCheckpoint.Deblock, miRow, cancellationToken);
             for (int p = 0; p < planes.Length; p++)
             {
                 if ((p == 1 && levels.U == 0) || (p == 2 && levels.V == 0))

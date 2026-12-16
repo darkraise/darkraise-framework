@@ -64,12 +64,17 @@ internal sealed class SuperResolution
     internal int Width { get; }
 
     // Upscales every row of source (the decoded plane at the coded size) below height into a plane of Width.
-    internal Av1Plane Upscale(Av1Plane source, int height)
+    internal Av1Plane Upscale(Av1Plane source, int height, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(source);
         var upscaled = new Av1Plane(Width, height, source.BitDepth);
         for (int row = 0; row < height; row++)
+        {
+            if (row % AvifCheckpoints.SuperresRows == 0)
+                AvifCheckpoints.Check(AvifCheckpoint.Superres, row, cancellationToken);
             UpscaleRow(source, row, upscaled.Samples.AsSpan(row * Width, Width));
+        }
+
         return upscaled;
     }
 
