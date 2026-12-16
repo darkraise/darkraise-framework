@@ -10,6 +10,9 @@ namespace Darkraise.Win32UI.Scenes;
 
 internal sealed class ScenesApp(RunnerArguments arguments, ReportHeader header) : DarkraiseApplication
 {
+    // A GitHub Actions job: nobody is at the desktop.
+    private static bool Unattended => Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true";
+
     protected override void ConfigureServices(IServiceRegistry services) { }
 
     protected override void Configure(ApplicationConfiguration config)
@@ -20,6 +23,9 @@ internal sealed class ScenesApp(RunnerArguments arguments, ReportHeader header) 
         config.PersistTheme = false;
         config.WindowWidth = SceneRunner.ClientWidth;
         config.WindowHeight = SceneRunner.ClientHeight;
+        // An attended run is shown without activation, so it never takes the keyboard; the hosted runner's run keeps
+        // the activated window its budgets were kept from.
+        config.RootWindowShowMode = Unattended ? WindowShowMode.Activated : WindowShowMode.Inactive;
         config.RootViewModelFactory = _ => new RootScreen();
         DataTemplateBinder.RegisterAot<RootScreen, RootView>();
     }
@@ -31,7 +37,7 @@ internal sealed class ScenesApp(RunnerArguments arguments, ReportHeader header) 
     {
         try
         {
-            var host = new WindowSceneHost(window);
+            var host = new WindowSceneHost(window, Unattended);
             var (width, height) = host.ClientPixels;
             var completed = header with
             {

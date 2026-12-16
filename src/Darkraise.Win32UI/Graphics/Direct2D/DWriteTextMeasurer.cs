@@ -10,6 +10,9 @@ internal sealed class DWriteTextMeasurer
 {
     internal static readonly DWriteTextMeasurer Instance = new();
 
+    [ThreadStatic]
+    internal static Action? LayoutCreatedForTest;
+
     // The cached IDWriteTextFormat COM objects are owned for process lifetime and never released, so
     // every extra instance permanently leaks one format per distinct key it measures. Callers must
     // reach text measurement through Instance; this counter lets tests pin that.
@@ -79,13 +82,20 @@ internal sealed class DWriteTextMeasurer
 
         try
         {
-            layout.GetMetrics(out var metrics);
-            return (metrics.WidthIncludingTrailingWhitespace, metrics.Height);
+            int result = layout.GetMetrics(out var metrics);
+            return MeasuredSize(result, metrics);
         }
         finally
         {
             ComHelper.Release(ref layout);
         }
+    }
+
+    internal static (float Width, float Height) MeasuredSize(int result, in DWRITE_TEXT_METRICS metrics)
+    {
+        Marshal.ThrowExceptionForHR(result);
+        LayoutCreatedForTest?.Invoke();
+        return (metrics.WidthIncludingTrailingWhitespace, metrics.Height);
     }
 
     /// <summary>

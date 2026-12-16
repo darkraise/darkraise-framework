@@ -11,6 +11,58 @@ public partial class ContainerControl : Control
     private readonly List<Control> _children = [];
     public IReadOnlyList<Control> Children => _children;
 
+    // The public IReadOnlyList enumerator boxes once per container per pass. Keep List's
+    // mutation checks in the renderer without exposing the mutable list.
+    internal readonly struct PaintChildren(List<Control> children)
+    {
+        public List<Control>.Enumerator GetEnumerator() => children.GetEnumerator();
+    }
+
+    internal PaintChildren ChildrenForPaint => new(_children);
+
+    // Visibility and tree membership change less often than paint. Count descendants once,
+    // including zero-size nodes (the diagnostic counts them). An overlay still needs the
+    // live size and scope checks before it can prevent hoisting.
+    internal readonly record struct VisualChildSummary(int Descendants, bool HasOverlay, bool HasTopChild);
+
+    private VisualChildSummary? _paintSummary;
+
+    internal VisualChildSummary ChildPaintSummary
+    {
+        get
+        {
+            if (_paintSummary is { } cached)
+                return cached;
+            int count = 0;
+            bool overlay = false,
+                top = false;
+            foreach (var child in _children)
+            {
+                if (!child.IsVisualNode || !child.Visible)
+                    continue;
+                count++;
+                overlay |= child.IsTopmostOverlay;
+                top |= child.PaintOnTop;
+                if (child is ContainerControl nested)
+                {
+                    var summary = nested.ChildPaintSummary;
+                    count += summary.Descendants;
+                    overlay |= summary.HasOverlay;
+                }
+            }
+            var result = new VisualChildSummary(count, overlay, top);
+            _paintSummary = result;
+            return result;
+        }
+    }
+
+    internal void InvalidatePaintSummary()
+    {
+        // A cached parent always populated every visible visual child's summary.
+        for (ContainerControl? node = this; node?._paintSummary is not null; node = node.Parent as ContainerControl)
+            node._paintSummary = null;
+    }
+
     private Overflow? _overflowOverride;
 
     /// <summary>
@@ -56,6 +108,7 @@ public partial class ContainerControl : Control
     {
         index = Math.Clamp(index, 0, _children.Count);
         _children.Insert(index, child);
+        InvalidatePaintSummary();
         child.Parent = this; // Parent's setter bumps the host-surface generation
 
         if (child.IsVisualNode || IsVisualNode || OwnerWindow is not null)
@@ -92,6 +145,7 @@ public partial class ContainerControl : Control
 
         using (FrameTimer.EnterLayout(this))
             PerformLayout();
+        PendingHostLayout.Clear(this);
         RequestHostLayoutIfNeeded();
         InvalidateHostWhole();
     }
@@ -100,6 +154,7 @@ public partial class ContainerControl : Control
     {
         ReleaseFocusWithin(child);
         _children.Remove(child);
+        InvalidatePaintSummary();
 
         // Let the layout drop any per-child state (e.g. DockLayout's position map) so it
         // doesn't pin the removed control after disposal.
@@ -111,6 +166,7 @@ public partial class ContainerControl : Control
 
         using (FrameTimer.EnterLayout(this))
             PerformLayout();
+        PendingHostLayout.Clear(this);
         RequestHostLayoutIfNeeded();
         InvalidateHostWhole();
     }
@@ -244,6 +300,7 @@ public partial class ContainerControl : Control
     {
         ReleaseFocusWithin(child);
         _children.Remove(child);
+        InvalidatePaintSummary();
         child.IsVisualNode = false;
         PropagateDetach(child);
         child.Parent = null;
@@ -300,6 +357,7 @@ public partial class ContainerControl : Control
     {
         var children = _children.ToArray();
         _children.Clear();
+        InvalidatePaintSummary();
         foreach (var child in children)
             DisposeTree(child);
     }
@@ -380,26 +438,35 @@ public partial class ContainerControl : Control
     public virtual void PerformLayout()
     {
         using var layoutScope = FrameTimer.EnterLayout(this);
-        Rectangle bounds;
-
-        if (IsVisualNode)
+        try
         {
-            // Visual-node mode: use stored geometry
-            if (Width <= 0 || Height <= 0)
-                return;
-            bounds = new Rectangle(0, 0, Width, Height);
-        }
-        else
-        {
-            if (Handle == IntPtr.Zero)
-                return;
-            NativeMethods.GetClientRect(Handle, out var rect);
-            // GetClientRect reports physical pixels; the arrange pass below runs in logical units.
-            float scale = ClientScale;
-            bounds = new Rectangle(0, 0, DpiUtil.ToLogical(rect.Width, scale), DpiUtil.ToLogical(rect.Height, scale));
-        }
+            Rectangle bounds;
 
-        ArrangeWithin(bounds);
+            if (IsVisualNode)
+            {
+                // Visual-node mode: use stored geometry
+                if (Width <= 0 || Height <= 0)
+                    return;
+                bounds = new Rectangle(0, 0, Width, Height);
+            }
+            else
+            {
+                if (Handle == IntPtr.Zero)
+                    return;
+                NativeMethods.GetClientRect(Handle, out var rect);
+                // GetClientRect reports physical pixels; the arrange pass below runs in logical units.
+                float scale = ClientScale;
+                bounds = new Rectangle(0, 0, DpiUtil.ToLogical(rect.Width, scale), DpiUtil.ToLogical(rect.Height, scale));
+            }
+
+            ArrangeWithin(bounds);
+        }
+        finally
+        {
+            // A pass of a recorded host absorbs its pending request. Clear returns at once for a visual node,
+            // which is every nested container of a pass.
+            PendingHostLayout.Clear(this);
+        }
     }
 
     /// <summary>The layout pass of <see cref="PerformLayout"/> once its bounds are known, for a host that knows its

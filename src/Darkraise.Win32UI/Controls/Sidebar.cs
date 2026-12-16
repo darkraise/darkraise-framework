@@ -419,7 +419,7 @@ public class Sidebar : Panel, IFrameTickable
             // toward the OLD target after this snap.
             _animProgress = 1f;
             StopAnim();
-            Width = target;
+            SetAuthoredWidth(target);
             OnTransitionCompleted();
         }
     }
@@ -505,11 +505,11 @@ public class Sidebar : Panel, IFrameTickable
         float duration = MotionSettings.Clamp((float)TransitionDuration.TotalMilliseconds);
         _animProgress = duration <= 0 ? 1f : System.Math.Min(1f, _animProgress + deltaMs / duration);
         float eased = OverlayMotion.EaseOut(_animProgress);
-        Width = _animFromWidth + (int)System.MathF.Round((_animToWidth - _animFromWidth) * eased);
+        SetAuthoredWidth(_animFromWidth + (int)System.MathF.Round((_animToWidth - _animFromWidth) * eased));
 
         if (_animProgress >= 1f)
         {
-            Width = _animToWidth;
+            SetAuthoredWidth(_animToWidth);
             StopAnim();
             OnTransitionCompleted();
             return;

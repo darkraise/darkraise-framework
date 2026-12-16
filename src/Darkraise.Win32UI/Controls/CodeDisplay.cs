@@ -101,12 +101,17 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
     // Nesting depth at the START of each line, counting only code-position brackets. Rebuilt lazily when the
     // document or language changes; drives bracket-pair colorization.
     private readonly List<int> _lineStartDepth = [];
-    private bool _bracketDepthsDirty = true;
+
+    // Recompute through the last changed token line, then until the incoming
+    // depth agrees with the unchanged suffix. Several edits may precede paint.
+    private int _depthStart;
+    private int _depthThrough = int.MaxValue;
 
     // Per-line caches, kept in sync line-for-line with the document. _lineEndStates[i] is the tokenizer
     // carry-state AFTER line i — the seam that lets an edit re-tokenize only the changed line and the
     // following lines whose start-state changed, instead of the whole document.
-    private readonly List<List<CodeToken>> _lineTokens = [];
+    private readonly List<CodeToken[]> _lineTokens = [];
+    private readonly List<CodeToken> _tokenScratch = [];
     private readonly List<TokenizerState> _lineEndStates = [];
     private readonly List<int> _lineCols = [];
     private int _maxLineCols = 1;
@@ -367,7 +372,10 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
 
     // ── Public API ──
 
-    /// <summary>The source code shown. Replacing it resets scroll, selection, history, and re-tokenizes.</summary>
+    /// <summary>
+    /// The source code shown. Replacing it resets scroll, selection, history, and re-tokenizes. After
+    /// an edit the first read builds the text from the lines, so read it on the UI thread.
+    /// </summary>
     public string Code
     {
         get => _document.Text;
@@ -498,7 +506,7 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
             _language = value;
             _tokensDirty = true;
             _bracketCacheValid = false; // token kinds drive bracket skip in strings/comments
-            _bracketDepthsDirty = true;
+            ResetBracketDepths();
             MarkSymbolsDirty(); // language-aware symbol providers may produce different outlines
             Invalidate();
         }
@@ -1036,8 +1044,21 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
         DismissPeek();
         DismissSymbolPicker();
         _docGeneration++; // invalidates the bracket-match cache
-        _bracketDepthsDirty = true;
-        _visibleDirty = true;
+        // With one row per line a same-line edit only changes its segment end.
+        // Lenses, folds and wrapping can change row membership anywhere.
+        if (
+            !_visibleDirty
+            && !change.IsReset
+            && change.OldLineCount == 1
+            && change.NewLineCount == 1
+            && !_wordWrap
+            && _foldedStarts.Count == 0
+            && _codeLensByLine.Count == 0
+            && _rowEnd.Count == _document.LineCount
+        )
+            _rowEnd[change.StartLine] = _document.GetLine(change.StartLine).Length;
+        else
+            _visibleDirty = true;
         _diffDirty = true;
         MarkSymbolsDirty();
         _inlayDirty = true; // inlay hints / code lens are document-derived — recompute on the next paint
@@ -1051,6 +1072,7 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
         else
         {
             // External full-text replacement (Code/SetText): reset the view, caret, history, and search.
+            ResetBracketDepths();
             _tokensDirty = true;
             _hScroller.SnapTo(0);
             _vScroller.SnapTo(0);

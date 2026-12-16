@@ -1316,6 +1316,7 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay, IOverlayHost
         switch (msg)
         {
             case NativeConstants.WM_PAINT:
+                PendingHostLayout.FlushFor(this);
                 HandlePaint();
                 return IntPtr.Zero;
 

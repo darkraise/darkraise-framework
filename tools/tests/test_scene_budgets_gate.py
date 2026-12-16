@@ -1,3 +1,4 @@
+import importlib.util
 import os
 import re
 import subprocess
@@ -150,7 +151,8 @@ class SceneBudgetsGateTests(unittest.TestCase):
             ("a failed step", dict(out="step 'Scene budgets' concluded success in no job\n", rc=1), 1, 1),
             ("exit 2", dict(rc=2), 2, 2),
             ("over only on stderr", dict(err=OVER, rc=1), 1, 1),
-            ("a signal", dict(out="started\n", sig=True), -15, 1),
+            # Git Bash reports a death by SIGTERM as exit 15 << 8, which the gate passes through as a failure.
+            ("a signal", dict(out="started\n", sig=True), *((3840, 3840) if os.name == "nt" else (-15, 1))),
         ]
         for name, call, shown, code in cases:
             with self.subTest(case=name):
@@ -180,6 +182,59 @@ class SceneBudgetsGateTests(unittest.TestCase):
                 self.assertEqual(result.returncode, code, result.stdout + result.stderr)
                 self.assertEqual(len(self.calls()), 2)
                 self.assertEqual(self.lines(result)[-1], f"scene budgets: dispatch failed (exit {code})")
+
+
+def load_gate():
+    spec = importlib.util.spec_from_file_location("scene_budgets", SCRIPT)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+class WindowsBashTests(unittest.TestCase):
+    def setUp(self):
+        self.gate = load_gate()
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name) / "Git"
+        self.exec_path = self.root / "ucrt64" / "libexec" / "git-core"
+        self.exec_path.mkdir(parents=True)
+
+    def add(self, relative):
+        path = self.root / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"")
+        return path
+
+    def test_git_bash_is_bin_bash_under_the_git_root(self):
+        self.add("usr/bin/bash.exe")
+        bash = self.add("bin/bash.exe")
+        self.assertEqual(self.gate.git_bash(str(self.exec_path)), bash)
+
+    def test_git_bash_is_none_without_bin_bash(self):
+        self.add("usr/bin/bash.exe")
+        self.assertIsNone(self.gate.git_bash(str(self.exec_path)))
+        self.assertIsNone(self.gate.git_bash("git-core"))
+
+    def test_windows_starts_the_script_through_git_bash(self):
+        bash = self.add("bin/bash.exe")
+        repo = Path(tempfile.gettempdir()) / "repo"
+        command = self.gate.dispatch_command(repo, True, find_bash=lambda: bash)
+        self.assertEqual(command, [str(bash), (repo / "tools" / "ci-dispatch.sh").as_posix(), *ARGS])
+
+    def test_other_systems_start_the_script_itself(self):
+        repo = Path(tempfile.gettempdir()) / "repo"
+        command = self.gate.dispatch_command(repo, False, find_bash=lambda: self.fail("no bash lookup off Windows"))
+        self.assertEqual(command, [str(repo / "tools" / "ci-dispatch.sh"), *ARGS])
+
+    def test_windows_without_git_bash_dispatches_nothing(self):
+        self.assertIsNone(self.gate.dispatch_command(Path("repo"), True, find_bash=lambda: None))
+
+    @unittest.skipUnless(os.name == "nt", "the installed Git for Windows exists only on Windows")
+    def test_the_installed_git_has_a_bash(self):
+        bash = self.gate.windows_bash()
+        self.assertIsNotNone(bash)
+        self.assertNotIn("system32", str(bash).lower())
 
 
 class ExcludedFoldersGuardTests(unittest.TestCase):

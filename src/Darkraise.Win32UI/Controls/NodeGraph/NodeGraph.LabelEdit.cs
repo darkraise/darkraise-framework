@@ -132,37 +132,42 @@ public partial class NodeGraph
         if (_labelEditor is not { } editor)
             return;
 
+        int x,
+            y,
+            w,
+            h;
         if (_labelEditNode is { } node)
         {
             var rect = LabelRectFor(node);
             var topLeft = GraphToScreen(rect.X, rect.Y);
-            editor.X = (int)MathF.Round(topLeft.X);
-            editor.Y = (int)MathF.Round(topLeft.Y);
-            editor.Width = Math.Max(LabelEditorMinWidth, (int)MathF.Round(rect.Width * Viewport.Zoom));
-            editor.Height = Math.Max(LabelEditorMinHeight, (int)MathF.Round(rect.Height * Viewport.Zoom));
+            x = (int)MathF.Round(topLeft.X);
+            y = (int)MathF.Round(topLeft.Y);
+            w = Math.Max(LabelEditorMinWidth, (int)MathF.Round(rect.Width * Viewport.Zoom));
+            h = Math.Max(LabelEditorMinHeight, (int)MathF.Round(rect.Height * Viewport.Zoom));
         }
         else if (_labelEditEdge is { } edge && PathFor(edge) is { } path)
         {
             var anchor = GraphToScreen(path.LabelAnchor.X, path.LabelAnchor.Y);
-            editor.Width = (int)EdgeLabelEditorWidth;
-            editor.Height = LabelEditorMinHeight;
-            editor.X = (int)MathF.Round(anchor.X - EdgeLabelEditorWidth / 2f);
-            editor.Y = (int)MathF.Round(anchor.Y - LabelEditorMinHeight / 2f);
+            w = (int)EdgeLabelEditorWidth;
+            h = LabelEditorMinHeight;
+            x = (int)MathF.Round(anchor.X - EdgeLabelEditorWidth / 2f);
+            y = (int)MathF.Round(anchor.Y - LabelEditorMinHeight / 2f);
         }
         else if (_labelEditAnnotation is { } annotation)
         {
             var topLeft = GraphToScreen(annotation.X, annotation.Y);
-            editor.X = (int)MathF.Round(topLeft.X);
-            editor.Y = (int)MathF.Round(topLeft.Y);
-            editor.Width = Math.Max(LabelEditorMinWidth, (int)MathF.Round(annotation.Width * Viewport.Zoom));
-            editor.Height = LabelEditorMinHeight;
+            x = (int)MathF.Round(topLeft.X);
+            y = (int)MathF.Round(topLeft.Y);
+            w = Math.Max(LabelEditorMinWidth, (int)MathF.Round(annotation.Width * Viewport.Zoom));
+            h = LabelEditorMinHeight;
         }
         else
         {
             return;
         }
 
-        editor.ArrangeOverride(new Rectangle(editor.X, editor.Y, editor.Width, editor.Height));
+        editor.SetVisualBoundsSilently(x, y, w, h);
+        editor.ArrangeOverride(new Rectangle(x, y, w, h));
     }
 
     /// <summary>Apply the editor's text to the target and close. Safe to call with no editor open.</summary>

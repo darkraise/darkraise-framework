@@ -115,7 +115,8 @@ deleted) and idles detached at `master` until the next epic.
 - Theme changes reach HWND-owning controls only. A host that manually attaches a persistent visual-node subtree overrides `OnThemeChanged`: `base` first, then `RefreshThemeTree(hostedRoot)`.
 - `StackPanel`/`Inline.Wrap` is a no-op; real wrapping is `WrapPanel` (`FlowLayout`).
 - Explicit `Width`/`Height` beats a stretching parent (`HasExplicitWidth`/`HasExplicitHeight`).
-- A control that changes its own desired size walks to the render host and calls `PerformLayout()`; `Invalidate()` only repaints.
+- Assigning `Width` or `Height` is an authored size, laid out once before the next paint (no manual layout call); re-asserting the same value does nothing. Code that places a child arranges it (`ArrangeOverride`) and does not assign its size, since an assignment that changes costs one host pass.
+- A control that changes its own desired size walks to the render host and calls `PerformLayout()` (an explicit `Width` or `Height` assignment needs no such call); `Invalidate()` only repaints.
 - Boolean `BoxStyle` toggles use `InvalidateBoxStyle(animate: false)`.
 - Overlay hover fill is one visible step above the actual host surface (`HostSurface` + `HoverStepFor`), never a hardcoded surface.
 - Glyphs meant to be seen use `Foreground`/`Muted`/`.Base`, never `Border`/`Surface*`.

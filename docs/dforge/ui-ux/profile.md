@@ -32,3 +32,5 @@
   focus visibility and contrast, not by an automation scan.
 - Hover, pressed and focus states are exercised live or through seams; a capture shows them only where a page's
   capture state forces them.
+- 2026-12-13 — The December review of Win32UI supplies a working matrix for its own proofs: windows of 960x640, 1200x800 and 1600x1000 logical pixels (the fixed scenes need 960x640); 100%, 125%, 150% and 200% scaling for field and label geometry; Default and Flat, each in Light and Dark, with saved System checked separately; all twelve built-in surface palettes for field contrast. Live interaction runs through `dotnet run --project samples/Darkraise.Win32UIDemo/Darkraise.Win32UIDemo.csproj`, and `bash tools/scenes.sh cards-50` runs alone, with default counts, on a dedicated interactive desktop: it uses a foreground window and moves the pointer. The matrix is a verification target. It makes no claim about products using custom palettes or about Windows contrast-theme support (owner, Win32UI December epic).
+- 2026-12-13 — Retain the existing visual identity and startup defaults. Treat any new appearance as a separate decision (owner, Win32UI December epic).

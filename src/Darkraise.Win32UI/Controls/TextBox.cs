@@ -1112,7 +1112,7 @@ public partial class TextBox : Control, IFrameTickable
             ThemeRenderer.DrawText(
                 ctx,
                 Placeholder,
-                Tokens.ForegroundSubtle,
+                Enabled && !Flat && !InlineHost ? Tokens.ForegroundMuted : Tokens.ForegroundSubtle,
                 textX,
                 contentArea.Y,
                 textW,

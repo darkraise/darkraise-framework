@@ -47,6 +47,11 @@ public class DataGridColumn
     /// </summary>
     public Func<object, object?>? SortKey { get; set; }
 
+    // A caller can replace or clear SortKey after construction. Only the original delegate has this typed equivalent.
+    private Func<object, object?>? _factoryKey;
+    private Func<object?, double?>? _numberReader;
+    internal Func<object?, double?>? NumberReader => ReferenceEquals(SortKey, _factoryKey) ? _numberReader : null;
+
     /// <summary>Horizontal alignment of this column's cell content. Defaults to <see cref="DataGridColumnAlignment.Left"/>.</summary>
     public DataGridColumnAlignment Alignment { get; set; } = DataGridColumnAlignment.Left;
 
@@ -289,8 +294,9 @@ public class DataGridColumn
         double? max = null,
         int flex = 1
     )
-        where T : class =>
-        new()
+        where T : class
+    {
+        var column = new DataGridColumn
         {
             Header = header,
             Flex = flex,
@@ -310,6 +316,10 @@ public class DataGridColumn
                     set(t, d);
             },
         };
+        column._factoryKey = column.SortKey;
+        column._numberReader = o => o is T row ? get(row) : null;
+        return column;
+    }
 
     /// <summary>
     /// Declares a date-editing column bound to <typeparamref name="T"/>. The cell shows the
