@@ -45,7 +45,7 @@ Delivers: all asks (tracking) · Changes: this plan, the data registers' headers
 
 ### Phase 2: SQL Server dialect and provider
 Delivers: asked 1 · Changes: `Data/Providers/SqlServer`, `Data/Sql`, saving, schema and bulk paths, `Darkraise.Data.Testing`, the AOT app, the sample, benchmark rows, CI, README and PORTING
-- Plan: `docs/dforge/plans/<date>-data-sqlserver-provider.md`, written from "Inputs for phase 2".
+- Plan: `docs/dforge/plans/2026-12-17-data-sqlserver-provider.md`, written from "Inputs for phase 2".
 - Check: the provider behaviour suite and the job storage contract pass on SQL Server 2022 and 2025, JIT and NativeAOT.
 
 ### Phase 3: Findings sweep
