@@ -589,6 +589,8 @@ public class FileBrowserViewTests
         }
 
         view.SetPreviewImageForTest(smallImagePixels, 16, 16);
+        // A host-less tree gets no pass when the image is shown; arrange as the window's pass would.
+        view.ArrangeOverride(new Rectangle(0, 0, 1000, 700));
 
         var previewPane = view.PreviewPaneForTest;
         Assert.NotNull(previewPane);
@@ -631,6 +633,8 @@ public class FileBrowserViewTests
         }
 
         view.SetPreviewImageForTest(largeImagePixels, 300, 300);
+        // A host-less tree gets no pass when the image is shown; arrange as the window's pass would.
+        view.ArrangeOverride(new Rectangle(0, 0, 1000, 700));
 
         var previewPane = view.PreviewPaneForTest;
         Assert.NotNull(previewPane);
@@ -745,21 +749,17 @@ public class FileBrowserViewTests
             var ctx = new RecordingDrawingContext();
             VisualTreeRenderer.Render(view, ctx, ViewW, ViewH);
             var tokens = ThemeManager.Current;
-            Assert.Contains(
-                ctx.Rects,
-                r =>
-                    r.Op == "FillRoundedRect"
-                    && SameRgb(r.Color, tokens.Border)
-                    && r is { X: 172f, Y: 86f, W: 474f, H: 32f }
-                    && r.Radius == tokens.RadiusMd
+            Assert.Contains(ctx.Rects, r =>
+                r.Op == "FillRoundedRect"
+                && SameRgb(r.Color, tokens.Border)
+                && r is { X: 172f, Y: 86f, W: 474f, H: 32f }
+                && r.Radius == tokens.RadiusMd
             );
-            Assert.Contains(
-                ctx.Rects,
-                r =>
-                    r.Op == "FillRoundedRect"
-                    && SameRgb(r.Color, tokens.SurfaceSunken)
-                    && r is { X: 173f, Y: 87f, W: 472f, H: 30f }
-                    && r.Radius == tokens.RadiusMd - 1
+            Assert.Contains(ctx.Rects, r =>
+                r.Op == "FillRoundedRect"
+                && SameRgb(r.Color, tokens.SurfaceSunken)
+                && r is { X: 173f, Y: 87f, W: 472f, H: 30f }
+                && r.Radius == tokens.RadiusMd - 1
             );
 
             // ... and the seed name is drawn vAlign-centred across the field's FULL content height,
@@ -809,21 +809,17 @@ public class FileBrowserViewTests
             var ctx = new RecordingDrawingContext();
             VisualTreeRenderer.Render(view, ctx, ViewW, ViewH);
             var tokens = ThemeManager.Current;
-            Assert.Contains(
-                ctx.Rects,
-                r =>
-                    r.Op == "FillRoundedRect"
-                    && SameRgb(r.Color, tokens.Primary.Base)
-                    && r is { X: 172f, Y: 86f, W: 474f, H: 32f }
-                    && r.Radius == tokens.RadiusMd
+            Assert.Contains(ctx.Rects, r =>
+                r.Op == "FillRoundedRect"
+                && SameRgb(r.Color, tokens.Primary.Base)
+                && r is { X: 172f, Y: 86f, W: 474f, H: 32f }
+                && r.Radius == tokens.RadiusMd
             );
-            Assert.Contains(
-                ctx.Rects,
-                r =>
-                    r.Op == "FillRoundedRect"
-                    && SameRgb(r.Color, tokens.SurfaceSunken)
-                    && r is { X: 173f, Y: 87f, W: 472f, H: 30f }
-                    && r.Radius == tokens.RadiusMd - 1
+            Assert.Contains(ctx.Rects, r =>
+                r.Op == "FillRoundedRect"
+                && SameRgb(r.Color, tokens.SurfaceSunken)
+                && r is { X: 173f, Y: 87f, W: 472f, H: 30f }
+                && r.Radius == tokens.RadiusMd - 1
             );
         });
     }

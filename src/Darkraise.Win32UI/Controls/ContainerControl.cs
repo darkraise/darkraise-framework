@@ -533,8 +533,12 @@ public partial class ContainerControl : Control
         }
         else
         {
+            // A hidden child keeps its last bounds: showing it requests the layout that places it.
             foreach (var child in _children)
-                ArrangeFill(child, bounds);
+            {
+                if (child.Visible)
+                    ArrangeFill(child, bounds);
+            }
         }
     }
 

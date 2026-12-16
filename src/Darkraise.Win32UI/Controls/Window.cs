@@ -1143,9 +1143,10 @@ public partial class Window : ContainerControl
         }
 
         var bodyBounds = new Rectangle(0, top, clientW, clientH - top);
+        // A hidden child keeps its last bounds: showing it requests the layout that places it.
         foreach (var child in Children)
         {
-            if (child == _titleBar)
+            if (child == _titleBar || !child.Visible)
                 continue;
             child.ArrangeOverride(bodyBounds);
         }
