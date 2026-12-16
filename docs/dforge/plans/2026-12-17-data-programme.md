@@ -3,13 +3,13 @@
 **Asked:** 1. SQL Server dialect and provider (R36) 2. SQLite: storage engine, SQL front end, dialect and provider (R37-R39) 3. Migrations (R40) 4. Hardening: performance budget, fuzz campaigns and security review, stable API and documentation (R41-R43) 5. The review findings earlier data epics left open — what remains of the owner's 2026-11-28 request, "porting Current EF core to nativeAOT, support SQL server, SQlite, My SQL and postgres"
 **Spec:** docs/dforge/specs/2026-11-28-data-module-design.md (requirements §6, epics §8, stage exits §9)
 **Panel:** none for this tracker; each epic plan runs its own panel
-**Approved:**
+**Approved:** 2026-12-17, decisions 1-5 as recommended
 
 ## What reading the code found (2026-12-17)
 
-- Epics 1-22 are built and merged into `master` (8edf3bb4b, equal to `origin/master`): the ORM base, relationships, query depth, bulk statements, job storage, the PostgreSQL, MySQL and SQL Server drivers, and the PostgreSQL and MySQL providers. Eleven of them (11-14, 16-22) still say `verify`: only the owner's check is owed.
+- Epics 1-22 are built and merged into `master` (8edf3bb4b, equal to `origin/master`): the ORM base, relationships, query depth, bulk statements, job storage, the PostgreSQL, MySQL and SQL Server drivers, and the PostgreSQL and MySQL providers. Eleven of them (11-14, 16-22) said `verify` in the frozen register; the owner closed them on 2026-12-17 (decision 1).
 - Not started: the SQL Server provider, the three SQLite epics, migrations and the three hardening epics.
-- The earlier handoff counted 54 open rows in two registers. The epic registers together hold 145. All are sorted under "Carried findings": 5 are fixed on `master`, 15 belong to other programmes, and 1 waits for decision 3.
+- The earlier handoff counted 54 open rows in two registers. The epic registers together hold 145. All are sorted under "Carried findings": 5 are fixed on `master`, 15 belong to other programmes, and 1 was closed by decision 3.
 - `src/Darkraise/Data/Providers` has `Postgres` and `MySql` only. The MySQL provider is 1,165 lines because the SQL writer, saving, schema creation and bulk updates are shared. `Darkraise.Data.Drivers.SqlServer` is complete and its servers (2022, 2025, Express on Windows) already run in CI.
 - The last nightly and publish runs on `master` are red on causes outside data: a cancelled osx-arm64 leg, the corpus job (nightly corpora and conformance), and WebP `A24_FuzzTargetRuns` on macOS. Gate 14 therefore holds every merge until a nightly is green on `master` or on the branch.
 - Imaging's wave A is being built on `feat/imaging-wave-a` and changes `ci.yml` and `portable-tests.yml`, which the SQL Server provider changes too.
@@ -28,11 +28,13 @@
 
 ## Decisions for the owner
 
-1. Close epics 11-14 and 16-22, whose only missing step is your check? — recommended: yes, on their recorded evidence, because every plan is complete and merged and their leftovers are listed below.
-2. Order after the SQL Server provider? — recommended: findings sweep, SQLite, migrations, hardening. The sweep first, because timing-dependent tests have repeatedly turned CI red; migrations after SQLite, because SQLite's limited `ALTER TABLE` forces table rebuilds that the migration design must allow for. The alternative is migrations before SQLite, if an app on a server database needs them sooner.
-3. A raw `SET TRANSACTION ISOLATION LEVEL` survives SQL Server's connection reset. Should the driver restore it, at one round trip per affected return? — recommended: no, keep the limitation the README documents. Only a caller's own raw SQL causes it, and that caller can set `READ COMMITTED` again before returning the connection; until then the next renter's commands run at the leaked level.
-4. Take the framework audit's data-cost findings (R98: P27-P33) into the performance epic? — recommended: yes, because they need the same benchmark rows as R42.
-5. Amend two relationship spec clauses to what was built, which is EF Core 10's behaviour? A nullable `int?` foreign key stays optional under a non-nullable navigation (A2), and removing a child from an optional cascade collection clears its key instead of deleting it (A10). — recommended: yes, because porting EF Core code is the goal.
+All five decided 2026-12-17 as recommended; what each changed is in the Log.
+
+1. Close epics 11-14 and 16-22, whose only missing step is your check? — recommended: yes, on their recorded evidence, because every plan is complete and merged and their leftovers are listed below. **Decided 2026-12-17: yes, epics 11-14 and 16-22 are closed.**
+2. Order after the SQL Server provider? — recommended: findings sweep, SQLite, migrations, hardening. The sweep first, because timing-dependent tests have repeatedly turned CI red; migrations after SQLite, because SQLite's limited `ALTER TABLE` forces table rebuilds that the migration design must allow for. The alternative is migrations before SQLite, if an app on a server database needs them sooner. **Decided 2026-12-17: findings sweep, SQLite, migrations, hardening.**
+3. A raw `SET TRANSACTION ISOLATION LEVEL` survives SQL Server's connection reset. Should the driver restore it, at one round trip per affected return? — recommended: no, keep the limitation the README documents. Only a caller's own raw SQL causes it, and that caller can set `READ COMMITTED` again before returning the connection; until then the next renter's commands run at the leaked level. **Decided 2026-12-17: no restore; sqlserver 46 is closed as documented behaviour.**
+4. Take the framework audit's data-cost findings (R98: P27-P33) into the performance epic? — recommended: yes, because they need the same benchmark rows as R42. **Decided 2026-12-17: yes, R98 (P27-P33) joins phase 8.**
+5. Amend two relationship spec clauses to what was built, which is EF Core 10's behaviour? A nullable `int?` foreign key stays optional under a non-nullable navigation (A2), and removing a child from an optional cascade collection clears its key instead of deleting it (A10). — recommended: yes, because porting EF Core code is the goal. **Decided 2026-12-17: yes, both clauses amended in the relationships spec.**
 
 ## Phases
 
@@ -104,7 +106,7 @@ Each name is a frozen register under `docs/dforge/registers/`: programme = 2026-
 Open rows:
 
 - Phase 2: mysql-provider 17; sqlserver 20
-- Decision 3: sqlserver 46
+- Closed by decision 3: sqlserver 46 (the README documents the limitation)
 - Phase 3, timing-dependent tests and test memory: programme 32; model 23, 27, 36; linq 15; raw-sql 14; relations 37; grouping 17, 18; mysql-driver 17; mysql-provider 25, 29, 31, 33; sqlserver 40, 44
 - Phase 3, credentials left in buffers: mysql-driver 11; sqlserver 19, 26
 - Phase 3, defects: saving 16, 17; model 24, 32; linq 13; raw-sql 8, 9, 12, 15-17; relations 27, 29, 30, 33, 34, 38-41, 48, 52; grouping 15, 20; jobs 18, 19; mysql-driver 12-15; mysql-provider 18, 20, 21, 28; sqlserver 13, 14, 16-18, 22-24, 27, 28, 31, 32, 36-38, 42
@@ -142,3 +144,4 @@ Session 1: phase 1 · then each epic runs its own plan's sessions, the first of 
 
 - 2026-12-17, phase 1: rows sorted from their register text, with the code opened only for the five closed as fixed; D6 covers the rest.
 - 2026-12-17, phase 1: tracked on `feat/data-sqlserver-provider`, the next epic's branch, so this plan reaches `master` with that epic.
+- 2026-12-17, approval: the owner approved the plan with decisions 1-5 as recommended. Decision 5 is applied to `docs/dforge/specs/2026-12-06-data-relationships-design.md` (§3.2 step 5, §3.4, A2, A10), which closes relations 19 and 20.
