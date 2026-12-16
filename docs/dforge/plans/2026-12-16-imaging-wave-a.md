@@ -27,7 +27,7 @@ None open; the four plans' decisions were approved as recommended on 2026-12-16 
 
 ## Phases
 
-### Phase 1: AVIF phase 1 — Corpus and references
+### Phase 1: AVIF phase 1 — Corpus and references (building from 279b6ab)
 Delivers: as `2026-12-16-avif-decode.md` phase 1 · Changes: as that phase
 - Build `docs/dforge/plans/2026-12-16-avif-decode.md` phase 1 as written there (D2).
 - Check: that phase's Check.
@@ -298,3 +298,4 @@ One phase per session, phases 1 to 51 in order; any phase may split at a handoff
 ## Log
 
 - 2026-12-16: written at the owner's word after the four plans' approval; the four lane worktrees made earlier were removed unused.
+- 2026-12-16 · phase 1 · Owner's files: `.superpowers/` (tool run logs, untracked)

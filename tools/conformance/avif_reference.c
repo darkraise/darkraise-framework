@@ -21,6 +21,23 @@
  *       is converted by libavif with averaging chroma downsampling; a y4m source's first frame is used as it is,
  *       and its depth, layout and range must be the ones asked for. Primaries 1 and transfer 13.
  *
+ *   avif_reference planes FILE --decoder dav1d|aom [--no-grain] [--operating-point N]
+ *       decode FILE, an IVF file (one temporal unit per IVF frame) or else one temporal unit of low-overhead OBUs (an
+ *       AV1 item's or sample's payload), with that decoder alone and print {"frames": [{"width": w, "height": h,
+ *       "depth": d, "layout": "400|420|422|444", "y": md5, "u": md5|null, "v": md5|null, "frame": md5}, ...]} for each
+ *       output frame, grain applied unless --no-grain; on a decoder error the frames before it and "error": text, exit
+ *       3
+ *   avif_reference facts FILE [--decoder dav1d|aom] [--lenient]
+ *       parse and decode FILE through libavif (strict, or with every strict flag off) and print what it reads: size,
+ *       depth, layout, range, CICP, ICC size, alpha and premultiplication, clap with its crop rectangle (or
+ *       "crop_error"), irot, imir, the frame count, repetition count, timescale and durations, and each frame's plane
+ *       MD5s with alpha before libavif's limited-to-full rescale (DARKRAISE_AVIF_KEEP_ALPHA_RANGE, avif_tools.json's
+ *       libavif edit) and grain applied; a refusal prints "error": the avifResult text and "stage": "parse" or
+ *       "decode", exit 3
+ *
+ * An MD5 covers the plane's samples row by row, one byte each at 8 bits and two bytes little-endian above; "frame"
+ * covers Y, U and V in that order, as libaom's test vector .md5 files do.
+ *
  * The y4m files are libavif's own (apps/shared/y4m.c): "YUV4MPEG2 W<w> H<h> F25:1 Ip A0:0 <C...> <XYSCSS=...>
  * XCOLORRANGE=FULL|LIMITED", then for each frame "FRAME\n" and the Y, Cb and Cr planes row by row with no padding,
  * samples above 8 bits as 16-bit little-endian. The alpha file is the same with the 4:0:0 tags of the alpha depth
@@ -34,6 +51,10 @@
 #include <string.h>
 
 #include "avif/avif.h"
+#include "aom/aom_decoder.h"
+#include "aom/aomdx.h"
+#include "common/md5_utils.h"
+#include "dav1d/dav1d.h"
 
 #define STB_IMAGE_IMPLEMENTATION
 #define STBI_ONLY_PNG
@@ -510,8 +531,410 @@ cleanup:
     return status;
 }
 
+typedef struct Plane
+{
+    const uint8_t * data;
+    ptrdiff_t stride;
+    uint32_t width;
+    uint32_t height;
+    int wide; /* samples are uint16_t */
+} Plane;
+
+/* Feeds a plane's samples to md5 as the header comment says: one byte at 8 bits, two little-endian bytes above. */
+static void md5_plane(MD5Context * md5, const Plane * plane, uint32_t depth)
+{
+    uint8_t row[2 * 65536];
+    for (uint32_t y = 0; y < plane->height; ++y) {
+        const uint8_t * src = plane->data + (ptrdiff_t)y * plane->stride;
+        size_t n = 0;
+        for (uint32_t x = 0; x < plane->width; ++x) {
+            unsigned v = plane->wide ? ((const uint16_t *)src)[x] : src[x];
+            row[n++] = (uint8_t)v;
+            if (depth > 8) {
+                row[n++] = (uint8_t)(v >> 8);
+            }
+            if (n == sizeof(row)) {
+                MD5Update(md5, row, (unsigned)n);
+                n = 0;
+            }
+        }
+        MD5Update(md5, row, (unsigned)n);
+    }
+}
+
+static void print_md5(MD5Context * md5)
+{
+    uint8_t digest[16];
+    MD5Final(digest, md5);
+    putchar('"');
+    for (int i = 0; i < 16; ++i) {
+        printf("%02x", digest[i]);
+    }
+    putchar('"');
+}
+
+static void print_plane_md5(const char * name, const Plane * plane, uint32_t depth)
+{
+    printf(", \"%s\": ", name);
+    if (!plane || !plane->data) {
+        printf("null");
+        return;
+    }
+    MD5Context md5;
+    MD5Init(&md5);
+    md5_plane(&md5, plane, depth);
+    print_md5(&md5);
+}
+
+static const char * layout_name(int chroma_x, int chroma_y, int monochrome)
+{
+    return monochrome ? "400" : chroma_x && chroma_y ? "420" : chroma_x ? "422" : "444";
+}
+
+static int planes_seen = 0;
+
+static void print_frame(const Plane planes[3], uint32_t depth, const char * layout)
+{
+    printf("%s{\"width\": %u, \"height\": %u, \"depth\": %u, \"layout\": \"%s\"", planes_seen++ ? ", " : "",
+           planes[0].width, planes[0].height, depth, layout);
+    print_plane_md5("y", &planes[0], depth);
+    print_plane_md5("u", planes[1].data ? &planes[1] : NULL, depth);
+    print_plane_md5("v", planes[2].data ? &planes[2] : NULL, depth);
+    MD5Context md5;
+    MD5Init(&md5);
+    for (int i = 0; i < 3; ++i) {
+        if (planes[i].data) {
+            md5_plane(&md5, &planes[i], depth);
+        }
+    }
+    printf(", \"frame\": ");
+    print_md5(&md5);
+    putchar('}');
+}
+
+typedef struct Units
+{
+    uint8_t * data;
+    size_t size;
+    size_t count;
+    size_t * starts;
+    size_t * ends;
+} Units;
+
+static uint32_t le32(const uint8_t * p)
+{
+    return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
+}
+
+/* Reads FILE whole and splits it into temporal units: an IVF file's frames, else the whole file as one unit. */
+static int read_units(const char * path, Units * units)
+{
+    FILE * f = fopen(path, "rb");
+    if (!f) {
+        return fail("cannot open", path);
+    }
+    fseek(f, 0, SEEK_END);
+    long size = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    units->data = malloc(size > 0 ? (size_t)size : 1);
+    if (!units->data || fread(units->data, 1, (size_t)size, f) != (size_t)size) {
+        fclose(f);
+        return fail("cannot read", path);
+    }
+    fclose(f);
+    units->size = (size_t)size;
+    units->starts = malloc(((size_t)size / 12 + 1) * sizeof(size_t));
+    units->ends = malloc(((size_t)size / 12 + 1) * sizeof(size_t));
+    units->count = 0;
+    if (units->size >= 32 && memcmp(units->data, "DKIF", 4) == 0) {
+        size_t at = units->data[6] | (size_t)units->data[7] << 8;
+        while (at + 12 <= units->size) {
+            size_t length = le32(units->data + at);
+            if (length > units->size - at - 12) {
+                return fail("an IVF frame runs past the end", path);
+            }
+            units->starts[units->count] = at + 12;
+            units->ends[units->count++] = at + 12 + length;
+            at += 12 + length;
+        }
+    } else {
+        units->starts[0] = 0;
+        units->ends[0] = units->size;
+        units->count = 1;
+    }
+    return 0;
+}
+
+static int planes_dav1d(const Units * units, int grain, int operating_point, char * error, size_t error_size)
+{
+    Dav1dSettings settings;
+    dav1d_default_settings(&settings);
+    settings.n_threads = 1;
+    settings.max_frame_delay = 1;
+    settings.apply_grain = grain;
+    settings.operating_point = operating_point;
+    settings.all_layers = 0;
+    Dav1dContext * context = NULL;
+    if (dav1d_open(&context, &settings) < 0) {
+        snprintf(error, error_size, "dav1d_open failed");
+        return 1;
+    }
+    int status = 0;
+    for (size_t i = 0; i < units->count && !status; ++i) {
+        Dav1dData data = { 0 };
+        size_t length = units->ends[i] - units->starts[i];
+        uint8_t * buffer = dav1d_data_create(&data, length ? length : 1);
+        if (!buffer) {
+            snprintf(error, error_size, "dav1d_data_create failed");
+            status = 1;
+            break;
+        }
+        memcpy(buffer, units->data + units->starts[i], length);
+        data.sz = length;
+        for (;;) {
+            int sent = data.sz ? dav1d_send_data(context, &data) : 0;
+            if (sent < 0 && sent != DAV1D_ERR(EAGAIN)) {
+                snprintf(error, error_size, "dav1d_send_data: error %d in unit %zu", sent, i);
+                status = 1;
+                break;
+            }
+            Dav1dPicture picture = { 0 };
+            int got = dav1d_get_picture(context, &picture);
+            if (got == 0) {
+                Plane planes[3] = { { 0 } };
+                int wide = picture.p.bpc > 8;
+                int chroma_x = picture.p.layout == DAV1D_PIXEL_LAYOUT_I420 || picture.p.layout == DAV1D_PIXEL_LAYOUT_I422;
+                int chroma_y = picture.p.layout == DAV1D_PIXEL_LAYOUT_I420;
+                int mono = picture.p.layout == DAV1D_PIXEL_LAYOUT_I400;
+                for (int c = 0; c < (mono ? 1 : 3); ++c) {
+                    planes[c].data = picture.data[c];
+                    planes[c].stride = picture.stride[c ? 1 : 0];
+                    planes[c].width = c ? (uint32_t)(picture.p.w + chroma_x) >> chroma_x : (uint32_t)picture.p.w;
+                    planes[c].height = c ? (uint32_t)(picture.p.h + chroma_y) >> chroma_y : (uint32_t)picture.p.h;
+                    planes[c].wide = wide;
+                }
+                print_frame(planes, (uint32_t)picture.p.bpc, layout_name(chroma_x, chroma_y, mono));
+                dav1d_picture_unref(&picture);
+            } else if (got != DAV1D_ERR(EAGAIN)) {
+                snprintf(error, error_size, "dav1d_get_picture: error %d in unit %zu", got, i);
+                status = 1;
+                break;
+            }
+            if (!data.sz && got == DAV1D_ERR(EAGAIN)) {
+                break;
+            }
+        }
+        dav1d_data_unref(&data);
+    }
+    /* drain */
+    while (!status) {
+        Dav1dPicture picture = { 0 };
+        int got = dav1d_get_picture(context, &picture);
+        if (got != 0) {
+            if (got != DAV1D_ERR(EAGAIN)) {
+                snprintf(error, error_size, "dav1d_get_picture: error %d while draining", got);
+                status = 1;
+            }
+            break;
+        }
+        Plane planes[3] = { { 0 } };
+        int chroma_x = picture.p.layout == DAV1D_PIXEL_LAYOUT_I420 || picture.p.layout == DAV1D_PIXEL_LAYOUT_I422;
+        int chroma_y = picture.p.layout == DAV1D_PIXEL_LAYOUT_I420;
+        int mono = picture.p.layout == DAV1D_PIXEL_LAYOUT_I400;
+        for (int c = 0; c < (mono ? 1 : 3); ++c) {
+            planes[c].data = picture.data[c];
+            planes[c].stride = picture.stride[c ? 1 : 0];
+            planes[c].width = c ? (uint32_t)(picture.p.w + chroma_x) >> chroma_x : (uint32_t)picture.p.w;
+            planes[c].height = c ? (uint32_t)(picture.p.h + chroma_y) >> chroma_y : (uint32_t)picture.p.h;
+            planes[c].wide = picture.p.bpc > 8;
+        }
+        print_frame(planes, (uint32_t)picture.p.bpc, layout_name(chroma_x, chroma_y, mono));
+        dav1d_picture_unref(&picture);
+    }
+    dav1d_close(&context);
+    return status;
+}
+
+static int planes_aom(const Units * units, int grain, int operating_point, char * error, size_t error_size)
+{
+    aom_codec_ctx_t codec;
+    aom_codec_dec_cfg_t config = { 0 };
+    config.threads = 1;
+    config.allow_lowbitdepth = 1;
+    if (aom_codec_dec_init(&codec, aom_codec_av1_dx(), &config, 0) != AOM_CODEC_OK) {
+        snprintf(error, error_size, "aom_codec_dec_init failed");
+        return 1;
+    }
+    aom_codec_control(&codec, AV1D_SET_OPERATING_POINT, operating_point);
+    aom_codec_control(&codec, AV1D_SET_OUTPUT_ALL_LAYERS, 0);
+    aom_codec_control(&codec, AV1D_SET_SKIP_FILM_GRAIN, !grain);
+    int status = 0;
+    for (size_t i = 0; i < units->count && !status; ++i) {
+        size_t length = units->ends[i] - units->starts[i];
+        if (aom_codec_decode(&codec, units->data + units->starts[i], length, NULL) != AOM_CODEC_OK) {
+            const char * detail = aom_codec_error_detail(&codec);
+            snprintf(error, error_size, "aom_codec_decode: %s%s%s in unit %zu", aom_codec_error(&codec),
+                     detail ? ": " : "", detail ? detail : "", i);
+            status = 1;
+            break;
+        }
+        aom_codec_iter_t iterator = NULL;
+        aom_image_t * image;
+        while ((image = aom_codec_get_frame(&codec, &iterator)) != NULL) {
+            Plane planes[3] = { { 0 } };
+            int mono = image->monochrome;
+            for (int c = 0; c < (mono ? 1 : 3); ++c) {
+                planes[c].data = image->planes[c];
+                planes[c].stride = image->stride[c];
+                planes[c].width = c ? (image->d_w + image->x_chroma_shift) >> image->x_chroma_shift : image->d_w;
+                planes[c].height = c ? (image->d_h + image->y_chroma_shift) >> image->y_chroma_shift : image->d_h;
+                planes[c].wide = (image->fmt & AOM_IMG_FMT_HIGHBITDEPTH) != 0;
+            }
+            print_frame(planes, image->bit_depth, layout_name(image->x_chroma_shift, image->y_chroma_shift, mono));
+        }
+    }
+    aom_codec_destroy(&codec);
+    return status;
+}
+
+static int planes(int argc, char ** argv)
+{
+    const char * input = argc > 0 ? argv[0] : NULL;
+    const char * decoder_name = arg_value(argc, argv, "--decoder");
+    const char * point = arg_value(argc, argv, "--operating-point");
+    if (!input || !decoder_name || (strcmp(decoder_name, "dav1d") != 0 && strcmp(decoder_name, "aom") != 0)) {
+        return fail("usage: planes FILE --decoder dav1d|aom [--no-grain] [--operating-point N]", NULL);
+    }
+    Units units = { 0 };
+    if (read_units(input, &units) != 0) {
+        return 1;
+    }
+    int grain = !has_flag(argc, argv, "--no-grain");
+    int operating_point = point ? atoi(point) : 0;
+    char error[512] = "";
+    printf("{\"frames\": [");
+    int status = strcmp(decoder_name, "dav1d") == 0 ? planes_dav1d(&units, grain, operating_point, error, sizeof(error))
+                                                    : planes_aom(&units, grain, operating_point, error, sizeof(error));
+    printf("]");
+    if (status) {
+        printf(", \"error\": \"");
+        for (const char * c = error; *c; ++c) {
+            putchar(*c == '"' || *c == '\\' ? '\'' : *c);
+        }
+        printf("\"");
+    }
+    printf("}\n");
+    free(units.data);
+    free(units.starts);
+    free(units.ends);
+    return status ? 3 : 0;
+}
+
+static Plane image_plane(const avifImage * image, int channel)
+{
+    Plane plane = { 0 };
+    plane.data = avifImagePlane(image, channel);
+    if (plane.data) {
+        plane.stride = avifImagePlaneRowBytes(image, channel);
+        plane.width = avifImagePlaneWidth(image, channel);
+        plane.height = avifImagePlaneHeight(image, channel);
+        plane.wide = image->depth > 8;
+    }
+    return plane;
+}
+
+static int facts(int argc, char ** argv)
+{
+    const char * input = argc > 0 ? argv[0] : NULL;
+    const char * decoder_name = arg_value(argc, argv, "--decoder");
+    if (!input || (decoder_name && strcmp(decoder_name, "dav1d") != 0 && strcmp(decoder_name, "aom") != 0)) {
+        return fail("usage: facts FILE [--decoder dav1d|aom] [--lenient]", NULL);
+    }
+    setenv("DARKRAISE_AVIF_KEEP_ALPHA_RANGE", "1", 1);
+    avifDecoder * decoder = avifDecoderCreate();
+    decoder->codecChoice = decoder_name && strcmp(decoder_name, "aom") == 0 ? AVIF_CODEC_CHOICE_AOM : AVIF_CODEC_CHOICE_DAV1D;
+    decoder->maxThreads = 1;
+    if (has_flag(argc, argv, "--lenient")) {
+        decoder->strictFlags = AVIF_STRICT_DISABLED;
+    }
+    const char * stage = "parse";
+    avifResult result = avifDecoderSetIOFile(decoder, input);
+    if (result == AVIF_RESULT_OK) {
+        result = avifDecoderParse(decoder);
+    }
+    printf("{");
+    if (result == AVIF_RESULT_OK) {
+        const avifImage * image = decoder->image;
+        printf("\"width\": %u, \"height\": %u, \"depth\": %u, \"layout\": \"%s\", \"range\": \"%s\", "
+               "\"cicp\": [%d, %d, %d], \"icc\": %zu, \"alpha\": %s, \"premultiplied\": %s",
+               image->width, image->height, image->depth,
+               image->yuvFormat == AVIF_PIXEL_FORMAT_YUV400   ? "400"
+               : image->yuvFormat == AVIF_PIXEL_FORMAT_YUV420 ? "420"
+               : image->yuvFormat == AVIF_PIXEL_FORMAT_YUV422 ? "422"
+                                                              : "444",
+               image->yuvRange == AVIF_RANGE_LIMITED ? "limited" : "full", image->colorPrimaries,
+               image->transferCharacteristics, image->matrixCoefficients, image->icc.size,
+               decoder->alphaPresent ? "true" : "false", image->alphaPremultiplied ? "true" : "false");
+        printf(", \"clap\": ");
+        if (image->transformFlags & AVIF_TRANSFORM_CLAP) {
+            const avifCleanApertureBox * c = &image->clap;
+            printf("[%u, %u, %u, %u, %u, %u, %u, %u]", c->widthN, c->widthD, c->heightN, c->heightD, c->horizOffN,
+                   c->horizOffD, c->vertOffN, c->vertOffD);
+            avifCropRect rect;
+            avifDiagnostics diag;
+            avifDiagnosticsClearError(&diag);
+            if (avifCropRectFromCleanApertureBox(&rect, c, image->width, image->height, &diag)) {
+                printf(", \"crop\": [%u, %u, %u, %u]", rect.x, rect.y, rect.width, rect.height);
+            } else {
+                printf(", \"crop_error\": true");
+            }
+        } else {
+            printf("null");
+        }
+        printf(", \"irot\": %d, \"imir\": %d", image->transformFlags & AVIF_TRANSFORM_IROT ? image->irot.angle : -1,
+               image->transformFlags & AVIF_TRANSFORM_IMIR ? image->imir.axis : -1);
+        printf(", \"frames\": %d, \"repetition_count\": %d, \"timescale\": %llu, \"durations\": [", decoder->imageCount,
+               decoder->repetitionCount, (unsigned long long)decoder->timescale);
+        for (int i = 0; i < decoder->imageCount; ++i) {
+            avifImageTiming timing = { 0 };
+            avifDecoderNthImageTiming(decoder, (uint32_t)i, &timing);
+            printf("%s%llu", i ? ", " : "", (unsigned long long)timing.durationInTimescales);
+        }
+        printf("], \"planes\": [");
+        stage = "decode";
+        int frame = 0;
+        while ((result = avifDecoderNextImage(decoder)) == AVIF_RESULT_OK) {
+            Plane y = image_plane(image, AVIF_CHAN_Y), u = image_plane(image, AVIF_CHAN_U),
+                  v = image_plane(image, AVIF_CHAN_V), a = image_plane(image, AVIF_CHAN_A);
+            printf("%s{\"width\": %u, \"height\": %u", frame++ ? ", " : "", image->width, image->height);
+            print_plane_md5("y", &y, image->depth);
+            print_plane_md5("u", u.data ? &u : NULL, image->depth);
+            print_plane_md5("v", v.data ? &v : NULL, image->depth);
+            print_plane_md5("a", a.data ? &a : NULL, image->depth);
+            putchar('}');
+        }
+        printf("]");
+        if (result == AVIF_RESULT_NO_IMAGES_REMAINING) {
+            result = AVIF_RESULT_OK;
+        }
+    }
+    if (result != AVIF_RESULT_OK) {
+        printf("%s\"error\": \"%s\", \"stage\": \"%s\"", strcmp(stage, "parse") == 0 ? "" : ", ",
+               avifResultToString(result), stage);
+    }
+    printf("}\n");
+    avifDecoderDestroy(decoder);
+    return result == AVIF_RESULT_OK ? 0 : 3;
+}
+
 int main(int argc, char ** argv)
 {
+    if (argc >= 2 && strcmp(argv[1], "planes") == 0) {
+        return planes(argc - 2, argv + 2);
+    }
+    if (argc >= 2 && strcmp(argv[1], "facts") == 0) {
+        return facts(argc - 2, argv + 2);
+    }
     if (argc >= 2 && strcmp(argv[1], "info") == 0) {
         return info(argc - 2, argv + 2);
     }
@@ -521,5 +944,5 @@ int main(int argc, char ** argv)
     if (argc >= 2 && strcmp(argv[1], "avifenc") == 0) {
         return avifenc(argc - 2, argv + 2);
     }
-    return fail("usage: avif_reference decode|info|avifenc ...", NULL);
+    return fail("usage: avif_reference decode|info|avifenc|planes|facts ...", NULL);
 }

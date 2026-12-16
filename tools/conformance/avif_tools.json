@@ -58,8 +58,14 @@
   "build": {
     "libaom": ["-DAOM_TARGET_CPU=generic", "-DCONFIG_AV1_DECODER=1", "-DCONFIG_AV1_ENCODER=1", "-DENABLE_TESTS=0",
                "-DENABLE_EXAMPLES=0", "-DENABLE_TOOLS=0", "-DENABLE_DOCS=0", "-DENABLE_TESTDATA=0"],
+    "libaom-screen": ["-DAOM_TARGET_CPU=generic", "-DCONFIG_AV1_DECODER=1", "-DCONFIG_AV1_ENCODER=1",
+                      "-DENABLE_TESTS=0", "-DENABLE_EXAMPLES=0", "-DENABLE_TOOLS=0", "-DENABLE_DOCS=0",
+                      "-DENABLE_TESTDATA=0"],
+    "libaom-inspect": ["-DAOM_TARGET_CPU=generic", "-DCONFIG_AV1_DECODER=1", "-DCONFIG_AV1_ENCODER=0",
+                       "-DCONFIG_INSPECTION=1", "-DENABLE_TESTS=0", "-DENABLE_EXAMPLES=1", "-DENABLE_TOOLS=0",
+                       "-DENABLE_DOCS=0", "-DENABLE_TESTDATA=0"],
     "dav1d": ["-Denable_asm=false", "-Denable_tools=false", "-Denable_tests=false"],
-    "note": "libaom and dav1d build their C paths only: no assembler is needed, dav1d's output is normative either way, and the C kernels are what the port reads and the vector harness calls."
+    "note": "libaom and dav1d build their C paths only: no assembler is needed, dav1d's output is normative either way, and the C kernels are what the port reads and the vector harness calls. libaom-screen is the same release without the screen-content edit, so avif_decode_encode can force palette and intra block copy while the avif-encode corpus keeps its build; libaom-inspect is a decoder with CONFIG_INSPECTION and its examples, whose inspect reports the decode corpus's tool use counts."
   },
   "edits": {
     "libaom": [
@@ -107,6 +113,44 @@
         "find": "  // Keep DC for UV since mode test is based on Y channel only.\n  mi->uv_mode = UV_DC_PRED;\n  *rd_cost = best_rdc;\n",
         "insert": "  if (av1_vectors_intra_hook) av1_vectors_intra_hook(cpi, x, rd_cost, bsize, 1);\n",
         "why": "the nonrd intra search's result (speed 9), reported to the hook"
+      }
+    ],
+    "libaom-screen": [],
+    "libaom-inspect": [
+      {
+        "file": "av1/decoder/inspection.h",
+        "find": "  int show_existing_frame;\n};\n",
+        "place": "before",
+        "insert": "  int64_t tool_counts[40];\n",
+        "why": "per-frame tool use counts for the AVIF decode corpus's floor: [0] blocks, [1] luma palette, [2] chroma palette, [3] intra block copy, [4] chroma from luma, [5] filter intra, [6] skip, [7] delta q (current_qindex other than the base), [8] delta loop filter, [9] segment other than 0, [10+t] luma transform blocks of type t (16 types), [26..28] restoration units none, Wiener, self-guided, [29] quantizer matrices on, [30] the luma matrix level (-1 off), [31] coded lossless, [32] all-zero luma transform blocks of non-skip blocks; blocks count once at their top-left 4x4"
+      },
+      {
+        "file": "av1/decoder/inspection.c",
+        "find": "  return 1;\n}\n",
+        "place": "before",
+        "insert": "  {\n    /* darkraise: per-frame tool use counts, printed by inspect.c's \"tools\" array */\n    int64_t *n = fd->tool_counts;\n    memset(fd->tool_counts, 0, sizeof(fd->tool_counts));\n    const int stride = mi_params->mi_stride;\n    for (int r = 0; r < mi_params->mi_rows; r++) {\n      for (int c = 0; c < mi_params->mi_cols; c++) {\n        const MB_MODE_INFO *b = mi_params->mi_grid_base[r * stride + c];\n        if ((r > 0 && mi_params->mi_grid_base[(r - 1) * stride + c] == b) ||\n            (c > 0 && mi_params->mi_grid_base[r * stride + c - 1] == b))\n          continue;\n        n[0]++;\n        if (b->palette_mode_info.palette_size[0]) n[1]++;\n        if (b->palette_mode_info.palette_size[1]) n[2]++;\n        if (b->use_intrabc) n[3]++;\n        if (!is_intrabc_block(b) && b->uv_mode == UV_CFL_PRED) n[4]++;\n        if (b->filter_intra_mode_info.use_filter_intra) n[5]++;\n        if (b->skip_txfm) n[6]++;\n        if (b->current_qindex != quant_params->base_qindex) n[7]++;\n        int lf = b->delta_lf_from_base != 0;\n        for (int k = 0; k < FRAME_LF_COUNT; k++) lf |= b->delta_lf[k] != 0;\n        if (lf) n[8]++;\n        if (b->segment_id) n[9]++;\n        if (b->skip_txfm) continue;\n        const BLOCK_SIZE bs = b->bsize;\n        for (int y = 0; y < mi_size_high[bs] && r + y < mi_params->mi_rows; y++) {\n          for (int x = 0; x < mi_size_wide[bs] && c + x < mi_params->mi_cols; x++) {\n            const TX_SIZE t = is_intrabc_block(b)\n                                  ? b->inter_tx_size[av1_get_txb_size_index(bs, y, x)]\n                                  : b->tx_size;\n            if (y % tx_size_high_unit[t] || x % tx_size_wide_unit[t]) continue;\n            if (b->tx_skip[av1_get_txk_type_index(bs, y, x)])\n              n[32]++;\n            else\n              n[10 + mi_params->tx_type_map[(r + y) * stride + c + x]]++;\n          }\n        }\n      }\n    }\n    for (int p = 0; p < av1_num_planes(cm); p++) {\n      const RestorationInfo *ri = &cm->rst_info[p];\n      if (ri->frame_restoration_type == RESTORE_NONE) continue;\n      for (int u = 0; u < ri->num_rest_units; u++) n[26 + ri->unit_info[u].restoration_type]++;\n    }\n    n[29] = quant_params->using_qmatrix;\n    n[30] = quant_params->using_qmatrix ? quant_params->qmatrix_level_y : -1;\n    n[31] = cm->features.coded_lossless;\n  }\n",
+        "why": "fills tool_counts at the end of ifd_inspect from the decoded mode info, the transform-type map, the restoration units and the quantizer parameters; it reads only"
+      },
+      {
+        "file": "examples/inspect.c",
+        "find": "  buf += snprintf(buf, MAX_BUFFER, \"  \\\"deltaQRes\\\": %d,\\n\",\n                  frame_data.delta_q_res);\n",
+        "insert": "  buf += put_str(buf, \"  \\\"tools\\\": [\");\n  for (int k = 0; k < 40; k++)\n    buf += snprintf(buf, MAX_BUFFER, k ? \",%lld\" : \"%lld\", (long long)frame_data.tool_counts[k]);\n  buf += put_str(buf, \"],\\n\");\n",
+        "why": "prints tool_counts as each frame's \"tools\" array, which avif_decode_generate.py reads"
+      }
+    ],
+    "libavif": [
+      {
+        "file": "src/read.c",
+        "find": "#include <string.h>\n",
+        "insert": "#include <stdlib.h>\n",
+        "why": "getenv, for the edit below"
+      },
+      {
+        "file": "src/read.c",
+        "find": "        if (avifIsAlpha(tile->input->itemCategory) && isLimitedRangeAlpha) {\n",
+        "place": "before",
+        "insert": "        if (getenv(\"DARKRAISE_AVIF_KEEP_ALPHA_RANGE\")) {\n            isLimitedRangeAlpha = AVIF_FALSE;\n        }\n",
+        "why": "the decode references hold alpha planes before libavif rescales limited-range alpha to full (ruling 14, C10); avif_reference facts sets the variable, and without it libavif behaves as released"
       }
     ]
   }

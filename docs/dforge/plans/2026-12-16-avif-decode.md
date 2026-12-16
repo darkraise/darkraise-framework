@@ -322,7 +322,7 @@ feasibility): 10 findings applied, not judged
 Checks run with the commit corpora fetched from LFS and `<f>` = `DARKRAISE_CONFORMANCE_GATES=commit tools/test.sh
 --project core`, so a pointer file fails instead of skipping. Theories gain rows by feature tag as tools land.
 
-### Phase 1: Corpus and references
+### Phase 1: Corpus and references (building from 279b6ab)
 Delivers: asked 7, 8 and the evidence for 1-4 · Changes: `tools/conformance/avif_build.py` (three libaom builds),
 `tools/conformance/avif_decode_generate.py`,
 `tools/conformance/av1_headers.py`, `tools/conformance/avif_decode_encode.c`, `tools/conformance/avif_reference.c`
@@ -476,7 +476,8 @@ may each take two sessions, split at the handoff.
 - A `heif-layer:` commit after phase 3 (D7) runs gates 1-3 and 12 and `HeifLayerContractTests` before it is made.
 - On CI: the core suite (gate 15) and the tool tests (gate 16) run only in the push run
 - Review: one Opus review in Verify; Fable once at the M8 close (rescope 2026-12-14)
-- Known: none recorded; the first session reads `master`'s last push run and names any red job here
+- Known: none. `master` takes no push runs since the push run moved to `feat/**`; the newest push run whose commit is
+  in `master` (49708504339, `feat/font-parsing` at `2d939436`, 2026-12-16) is green (read 2026-12-16)
 
 ## Log
 
@@ -488,3 +489,20 @@ may each take two sessions, split at the handoff.
   alpha cases ruled as commit cases; `Sniff` declines HEIC's brands; `AuxiliaryInfo`, `ComposedPlanes`, `YuvHeader` and
   the identify path; coefficient symbols in phase 5; item payloads as `av1-streams` rows; inspection edit for use
   counts; phase 1 may split; decision 5 lists accepted risks.
+- 2026-12-16 · phase 1 · Split at the handoff: 1a (builds, encode driver, decode modes, `av1_headers.py` and its tool
+  test) built; 1b (corpora, licences, `--materialize`, the two test classes) next.
+- 2026-12-16 · phase 1 · Plane MD5s come from dav1d and libaom run directly on each AV1 payload (`avif_reference
+  planes`, IVF or one temporal unit), so items, samples and composed streams share one oracle; container facts and
+  assembled planes from libavif (`avif_reference facts`), whose limited-to-full alpha rescale a pinned edit skips when
+  `DARKRAISE_AVIF_KEEP_ALPHA_RANGE` is set (ruling 14). libavif's API does not expose grid layout, so 1b's generator
+  reads `grid` from the container itself.
+- 2026-12-16 · phase 1 · A header rewrite cannot add `segment_id` symbols to the tiles, so `--compose` changes segment
+  features only on frames already segmented (libaom `aq-mode=1` in a sequence uses all eight segments) and refuses a
+  change of `LastActiveSegId`, `SegIdPreSkip` or a segment's losslessness; every rewritten header is read back and a
+  requested value that did not land (a reduced still-picture header has no hidden frames) is refused. Compose sources
+  are all-intra sequences, since libavif writes stills with a reduced still-picture header.
+- 2026-12-16 · phase 1 · Tool counts: the pinned `inspection.h`/`.c` edit counts per block in the decoder (an index list
+  in `avif_tools.json`) and `inspect.c` prints them as each frame's 40-entry `tools` array, rather than rebuilding
+  blocks from inspect's per-4x4 layers. `avif_reference` compiles libaom's public-domain `common/md5_utils.c`.
+- 2026-12-16 · phase 1 · The new pins leave the encode corpus's references alone: the rebuilt `libaom.a` and
+  `libdav1d.a` are byte-identical to the previous build's, and `libavif.a` differs only by the environment-gated edit.
