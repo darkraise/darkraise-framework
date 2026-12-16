@@ -13,6 +13,7 @@ rules: untrusted input (R2), a fuzz target (R3), fidelity against a reference (R
 1: 29 confirmed and fixed, 0 refuted; round 2 (feasibility, verification): 12 confirmed and fixed; round 3
 (risk): 13 confirmed and fixed
 **Approved:** 2026-12-16 by the owner, every decision for the owner as recommended (accepted risks included)
+**Amended:** 2026-12-16 by the owner: built in sequence with the other wave A epics on `feat/imaging-wave-a` by one dforge auto run (`docs/dforge/plans/2026-12-16-imaging-wave-a.md`); the run never pushes or merges, so where this plan says a session pushes its branch, the owner pushes the wave branch for CI instead.
 **Closed:** filled when the owner accepts the report or gives the plan up
 
 ## What reading the code found
@@ -388,8 +389,8 @@ Delivers: asked 7 · Changes: `tests/Darkraise.Imaging.Testing/Fuzzing/` (two ta
 
 ## Sessions
 
-One phase per session, sessions 1 to 13 in phase order; session 13 merges `master` and pushes `feat/text-shaping` for
-the push run · Session 14: Verify — each ends with a handoff note (dforge:handoff)
+One phase per session, sessions 1 to 13 in phase order; the run does not merge or push (the owner merges `master` and pushes
+the wave branch for the push run) · Session 14: Verify — each ends with a handoff note (dforge:handoff)
 
 ## Acceptance
 

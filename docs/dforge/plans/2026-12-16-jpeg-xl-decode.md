@@ -16,6 +16,7 @@ Verify)
 **Panel:** requirements, design, feasibility, verification, risk (dforge:judge-fable); judge dforge:judge-opus; 23
 confirmed and fixed (re-checked by the judge), 0 refuted
 **Approved:** 2026-12-16 by the owner, every decision for the owner as recommended (accepted risks included)
+**Amended:** 2026-12-16 by the owner: built in sequence with the other wave A epics on `feat/imaging-wave-a` by one dforge auto run (`docs/dforge/plans/2026-12-16-imaging-wave-a.md`); the run never pushes or merges, so where this plan says a session pushes its branch, the owner pushes the wave branch for CI instead.
 **Closed:** filled when the owner accepts the report or gives the plan up
 
 ## What reading the code found
@@ -310,8 +311,8 @@ lines), `JxlMalformedTests`, `JxlLimitsTests`, `JxlCancellationTests`, `JxlThrea
 
 ## Sessions
 
-One phase per session in phase order (sessions 1-13), each ending on its passing check; push `feat/jpeg-xl-decode`
-for the push run at the end of session 13 · Session 14: Verify — each ends with a handoff note (dforge:handoff)
+One phase per session in phase order (sessions 1-13), each ending on its passing check; the run does not push
+(the owner pushes the wave branch for the push run) · Session 14: Verify — each ends with a handoff note (dforge:handoff)
 
 ## Acceptance
 

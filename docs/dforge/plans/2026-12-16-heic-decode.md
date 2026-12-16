@@ -17,6 +17,7 @@ confirmed and fixed, 0 refuted; round 2 design, verification: 6 confirmed and fi
 feasibility): 3 findings applied, not judged
 **Rulings:** `docs/dforge/records/2026-12-16-heif-shared-layer-rulings.md` (the shared HEIF layer's contract, settled by the session during the panel; "ruling N" below cites it)
 **Approved:** 2026-12-16 by the owner, every decision for the owner as recommended (accepted risks included)
+**Amended:** 2026-12-16 by the owner: built in sequence with the other wave A epics on `feat/imaging-wave-a` by one dforge auto run (`docs/dforge/plans/2026-12-16-imaging-wave-a.md`); the run never pushes or merges, so where this plan says a session pushes its branch, the owner pushes the wave branch for CI instead. The AVIF plan is built first on the same branch, so the shared HEIF layer is already there when this plan starts; there is no early merge into `master`.
 **Closed:** filled when the owner accepts the report or gives the plan up
 **Integration check:** `tools/test.sh --project core --exclude-trait Category=Corpus` · **CI:** `ci.yml`
 
@@ -31,7 +32,7 @@ feasibility): 3 findings applied, not judged
   `Codecs/Heif`, the `HeifMeta`/`HeifItem`/`IsoTrack` changes (the carried M1 finding as its asked 11 states it:
   `HeifMeta`'s iloc and ipma loops and item-data extent loop, and `IsoTrack`'s stts, stsc and ctts loops; and the
   `auxC`, `hvcC` and `av1C` payload bytes that `HeifMeta` drops today) and `HeifLayerContractTests` in its phase 3,
-  merged into `master` early on `feat/heif-images` (its D7). Its D6 is the single statement of that contract; this plan
+  built on `feat/imaging-wave-a` before this plan (its D7, amended). Its D6 is the single statement of that contract; this plan
   cites it and does not restate or extend it.
 - **Patterns to follow.** The AV1 encoder stores samples as `ushort` at every depth and writes kernels on the portable
   vector API only; `ModuleGuardTests` allowlists each `Avif/Av1/*` folder. GIF and WebP keep their own
@@ -94,8 +95,8 @@ feasibility): 3 findings applied, not judged
   `UnsupportedFormatException`. Per ruling 19, `Decode` receives the call's one budget: each picture's planes and its
   per-CTU arrays (prediction modes, QP map, deblocking strengths, SAO parameters, saved WPP contexts) are charged to it,
   and same-size tile pictures reuse one set of buffers. Anything this
-  lane later finds missing from the layer goes through a ruling-1 branch `feat/heif-images-<n>` cut from `master`,
-  merged into `master` with the early merge's gates and then into this branch; this branch never edits ruling 1's
+  lane later finds missing from the layer is a `heif-layer:` commit of its own on the wave branch, with the contract
+  tests run (AVIF D7, amended); no other commit of this plan edits ruling 1's
   protected files: `Codecs/Heif`, `HeifMeta.cs`, `HeifItem.cs`, `IsoTrack.cs`, `ContainerCheckpoints.cs`,
   `HeifLayerContractTests.cs` and the layer's `DecodeLimits` members (ruling 16).
 - **D7 Alpha.** Associated, decoded through D6 (4:0:0 under decision 1), rescaled and joined by the layer (rulings 3,
@@ -148,7 +149,7 @@ feasibility): 3 findings applied, not judged
   - Failures only `MalformedFileException`, `UnsupportedFormatException` and `ImageLimitExceededException`; a CABAC read
     past the slice data is malformed, never an index exception.
 - **D12 Ordering with the AVIF lane.** Phases 2-6 are pure HEVC and need no shared code. Phase 7 starts with ruling 2's
-  precondition: after `git merge master`, `git merge-base --is-ancestor <commit> HEAD` succeeds for the `master`
+  precondition: `git merge-base --is-ancestor <commit> HEAD` succeeds for the wave-branch
   commit containing the layer that AVIF phase 3 writes into its Log and into the programme plan's Log (ruling 16), and
   `<f> "FullyQualifiedName~HeifLayerContractTests"` passes. If either fails, the session stops and hands off; it never
   writes a layer of its own.
@@ -328,7 +329,7 @@ Delivers: asked 1, 5 · Changes: `Heic/Hevc/Syntax/`, `Heic/Hevc/Filters/`
 - Check: `<f> "FullyQualifiedName~Heic.Hevc.HevcConformance|FullyQualifiedName~Heic.Hevc.HevcMalformed"`: every
   `hevc` and `hevc-jctvc` commit-gate case matches or fails as recorded.
 
-### Phase 7: The HEIC codec (after the shared layer is in `master`)
+### Phase 7: The HEIC codec (after AVIF phase 3, on the wave branch)
 Delivers: asked 1-4 · Changes: `Codecs/Heic/HeicCodec.cs`, `HevcCodedImageDecoder.cs`, the D8 public types,
 `CodecRegistry.cs`, `tests/Darkraise.Tests/Imaging/Codecs/CodecRegistryOperationTests.cs`,
 `Imaging/Serving/ServingDecoderTable.cs`, `tests/assets/verification/serving-memory.json`,
@@ -359,9 +360,9 @@ Delivers: asked 5, 6, 9 · Changes: `tests/Darkraise.Imaging.Testing/Fuzzing/` (
 ## Sessions
 
 One phase per session in phase order, phase 4 as 4a and 4b; any phase may split at a handoff (session 1 most likely
-into 1a: HM, patches, vectors, `hevc`; and 1b: `hevc-jctvc`, the HEIF generator). Sessions 2-6 run while the AVIF lane
-builds the layer; session 7 begins with D12's precondition and hands off if it fails. `feat/heic-decode` is pushed at
-the end of session 9 · last session: Verify — each ends with a handoff note (dforge:handoff)
+into 1a: HM, patches, vectors, `hevc`; and 1b: `hevc-jctvc`, the HEIF generator). The AVIF plan is built
+before this one on the same branch; session 7 still begins with D12's precondition and hands off if it fails. The run
+does not push; the owner pushes the wave branch for CI · last session: Verify — each ends with a handoff note (dforge:handoff)
 
 ## Acceptance
 

@@ -11,13 +11,14 @@ ported code (R6) 9. XML documentation and a README section with a runnable sampl
 SIMD kernel with a scalar and an Arm path beside x86 (R58) 11. Cancellation checks in HeifMeta's `iloc`, `ipma` and
 item-data loops and IsoTrack's `stts`, `stsc` and `ctts` loops (the carried M1 finding,
 `docs/dforge/registers/2026-11-24-m8-modern-formats.md` row 7, moved here from the HEIC lane) 12. The shared HEIF image
-layer the HEIC lane builds on, merged early, with its contract tested (session rulings 2026-12-16) — under the owner's
+layer the HEIC lane builds on, with its contract tested (session rulings 2026-12-16) — under the owner's
 2026-12-14 rescope (vector tests, fuzz campaigns batched in the nightly, an Opus review in Verify)
 **Panel:** requirements, design, feasibility, verification, risk (dforge:judge-fable); judge dforge:judge-opus; 22
 confirmed and fixed (F2 in part), 0 refuted; round 2 design, verification: 12 confirmed and fixed; final round (design,
 feasibility): 10 findings applied, not judged
 **Rulings:** `docs/dforge/records/2026-12-16-heif-shared-layer-rulings.md` (the shared HEIF layer's contract, settled by the session during the panel; "ruling N" below cites it)
 **Approved:** 2026-12-16 by the owner, every decision for the owner as recommended (accepted risks included)
+**Amended:** 2026-12-16 by the owner: built in sequence with the other wave A epics on `feat/imaging-wave-a` by one dforge auto run (`docs/dforge/plans/2026-12-16-imaging-wave-a.md`); the run never pushes or merges, so where this plan says a session pushes its branch, the owner pushes the wave branch for CI instead. The early merge is dropped: the shared HEIF layer stays on the wave branch after phase 3, and the HEIC plan is built after this one on the same branch.
 **Closed:** filled when the owner accepts the report or gives the plan up
 
 ## What reading the code found
@@ -181,14 +182,14 @@ feasibility): 10 findings applied, not judged
     allocation, and released buffers of the same size (grid tiles, sequence frames) are reused rather than charged
     again. `Identify` reads headers only (`ReadHeader`), and gives the pixel format and resolved colour `Compose`
     will, by the same code. Serving's decoder row for a HEIF codec counts the canvases.
-- **D7 Ownership and the early merge** (settled by the session 2026-12-16). Phases 1-3 are merged into `master` on
-  `feat/heif-images` before phase 4 starts, with phase 1's corpus. Phase 3 writes the `master` commit that contains the
-  layer (the merge commit, or the tip on a fast-forward) into this plan's Log and into a Log line of
-  `docs/dforge/plans/2026-12-16-portable-media-stack.md`; the HEIC precondition tests it with `git merge-base
-  --is-ancestor`. After that merge, any change to `Codecs/Heif`, `HeifMeta.cs`, `HeifItem.cs`, `IsoTrack.cs`,
-  `ContainerCheckpoints.cs`, `HeifLayerContractTests.cs` (with its guard and table) or the new `DecodeLimits` members,
-  by either lane, is made on a short `feat/heif-images-<n>` branch cut from `master`, merged with the early merge's
-  gates and then merged into both lanes; neither epic branch edits those files. Defects phase 10 finds go that way.
+- **D7 Ownership of the shared layer** (settled by the session 2026-12-16; amended by the owner 2026-12-16: no early
+  merge). Phases 1-3 build the layer on `feat/imaging-wave-a`. Phase 3 writes the branch commit that contains the layer
+  into this plan's Log and into a Log line of `docs/dforge/plans/2026-12-16-portable-media-stack.md`; the HEIC
+  precondition tests it with `git merge-base --is-ancestor`. After phase 3, any change to `Codecs/Heif`, `HeifMeta.cs`,
+  `HeifItem.cs`, `IsoTrack.cs`, `ContainerCheckpoints.cs`, `HeifLayerContractTests.cs` (with its guard and table) or
+  the new `DecodeLimits` members, by either epic, is a commit of its own whose message starts `heif-layer:`, with
+  `HeifLayerContractTests` and gates 1-3 and 12 run before it; no other commit edits those files. Defects phase 10
+  finds go that way.
 - **D8 Container cancellation (asked 11).** `HeifMeta`'s `iloc` and `ipma` loops and `ReadItemData`'s extent loop, and
   `IsoTrack`'s `stts`, `stsc` and `ctts` loops, check the reader's token every 4,096 entries (every extent), through a
   new `ContainerCheckpoints.Check(name, index, token)` with a thread-static test hook, as `CodecCheckpoints` has. Each
@@ -278,7 +279,7 @@ feasibility): 10 findings applied, not judged
 - **Serving.** AVIF becomes a source: phase 10 adds an `avif` variant to `MemoryProbeTests`' `Variants` (encoded by
   `AvifCodec`, 1024x768 RGB, speed 9), measures its `serving-memory.json` row with that probe, copies it into
   `ServingDecoderTable`, and drops AVIF from the tests that expect it unsupported.
-- **Shared with the other lanes:** the early merge carries every shared public change (`DecodeLimits.cs`,
+- **Shared with the other lanes:** phase 3 carries every shared public change (`DecodeLimits.cs`,
   `DecodeRequest.cs`, `CicpColour.cs`, `ImageInfo.cs`), voiding the codec targets' campaigns once; D7's files follow D7;
   `KnownSignatures.cs` is untouched; `CodecRegistry.cs` changes one doc line; `ci.yml` lines go before `png-decode`'s;
   pinned AOT counts take `CheckRegistry.All.Count` after any merge; notices change inside the libaom and libavif
@@ -343,14 +344,13 @@ decision 2), `Codecs/Heif/YuvPlanes.cs`, `YuvToRgb.cs`, `YuvToRgb.Vector.cs`, `t
   range, layout and depth pair (C4's formula for unequal depths) with alpha.
 - Check: `<f> "FullyQualifiedName~IO.Containers.HeifMeta|FullyQualifiedName~IO.Containers.IsoTrack|FullyQualifiedName~Codecs.Heif.YuvToRgb|FullyQualifiedName~Aot"`
 
-### Phase 3: The shared layer and its contract; the early merge
+### Phase 3: The shared layer and its contract
 Delivers: asked 2, 3, 12 · Changes: `Codecs/Heif/` (reader, description, nodes, auxiliary items, composer),
 `HeifLayerContractTests.cs`, `HeifLayerContract.cs` (the C1-C14 table), `HeifLayerContractGuardTests.cs`,
 `HeifReaderCorpusTests.cs` (descriptions against `avif-decode`'s container facts),
 `tests/Darkraise.AotTests/Modules/HeifChecks.cs`, the pinned counts, this plan's Log,
 `docs/dforge/plans/2026-12-16-portable-media-stack.md` (Log line)
-- Then the session pushes `feat/heif-images`, runs the early merge's gates (Gates), merges it into `master`, and
-  writes the `master` commit that holds the layer into both Logs (D7).
+- Then the session writes the branch commit that holds the layer into both Logs (D7).
 - Check: `<f> "FullyQualifiedName~Codecs.Heif|FullyQualifiedName~Aot"`
 
 ### Phase 4: OBUs, headers and the symbol decoder
@@ -416,10 +416,9 @@ avif-decode/`, `fuzz/av1-frame/`, `register.json`, `ci.yml`, tests (`AvifMalform
 
 ## Sessions
 
-One phase per session, sessions 1 to 11 in phase order; session 3 ends with the early merge (D7), session 11 with the
-push of `feat/avif-decode` · Session 12: Verify — each ends with a handoff note (dforge:handoff). Phases 1, 7 and 8
-may each take two sessions, and phase 3 may leave the early merge's gates to a session of their own, split at the
-handoff.
+One phase per session, sessions 1 to 11 in phase order; the run does not push (the owner pushes the wave branch for
+CI) · Session 12: Verify — each ends with a handoff note (dforge:handoff). Phases 1, 7 and 8
+may each take two sessions, split at the handoff.
 
 ## Acceptance
 
@@ -450,8 +449,8 @@ handoff.
   linux-x64 (push run) and on four platforms at the M8 close; `SimdGuardTests` and `ModuleGuardTests` pass — gates 5, 10
 - A11 (asked 11): each of the six loops fires `ContainerCheckpoints` at its stride and stops at a cancelled token there
   — `HeifMetaTests`, `IsoTrackTests`; gate 7
-- A12 (asked 12): on `master` after the early merge, `HeifLayerContractTests` passes with one test per point C1-C14
-  of D6 and `HeifLayerContractGuardTests` passes, so no point lacks a test — early-merge push run
+- A12 (asked 12): on the wave branch after phase 3, `HeifLayerContractTests` passes with one test per point C1-C14
+  of D6 and `HeifLayerContractGuardTests` passes, so no point lacks a test — `<f> "FullyQualifiedName~HeifLayerContract"`
 - A13 (Serving): `MemoryProbeTests.Decode_peaks_fit_the_share` passes for the `avif` variant in the `serving-memory`
   job, and `ServeBudgetTests.Decoder_table_matches_measurements` holds `ServingDecoderTable`'s `avif` row to it — gate 5
 - A14 (decision 3, if approved): `avif.decode` runs in a `bench=true` dispatch and its result is kept in
@@ -466,7 +465,7 @@ handoff.
 - Untrusted input and documentation (gates 7, 8): judged by a `dforge:judge-opus` reviewer that did not build the epic
   — no command; the same reviewer does A8's comparison
 - Fuzz floor (gate 4): 61-minute nightly campaigns, taken with `tools/fuzz/run.py take` and committed, then `python3
-  tools/gates/fuzz_floor.py` — 4,500 s. The early merge voids `avif-encode`, `bmp-decode`, `gif-decode`, `ico-decode`,
+  tools/gates/fuzz_floor.py` — 4,500 s. Phases 2-3 void `avif-encode`, `bmp-decode`, `gif-decode`, `ico-decode`,
   `jpeg-decode`, `png-decode`, `pnm-decode`, `qoi-decode`, `tga-decode`, `webp-decode`, `icc-profile`, `riff`,
   `tiff-ifd`, `isobmff`, `metadata-read`, `metadata-rewrite`, `xmp`, `jxl-header` and `serving`; the epic merge voids
   `avif-encode` and `serving` again and adds `avif-decode` and `av1-frame`.
@@ -474,8 +473,7 @@ handoff.
   14's check 5 s
 - NativeAOT: a local `darkraise-aot` publish run with `--module Imaging/Codecs/Avif --module Imaging/Codecs/Heif` in
   Verify — 900 s; the four-platform matrix (gate 10) at the M8 close
-- The early merge (`feat/heif-images`, and each later `feat/heif-images-<n>`) runs this whole list but gate 10, on its
-  own diff, before it merges.
+- A `heif-layer:` commit after phase 3 (D7) runs gates 1-3 and 12 and `HeifLayerContractTests` before it is made.
 - On CI: the core suite (gate 15) and the tool tests (gate 16) run only in the push run
 - Review: one Opus review in Verify; Fable once at the M8 close (rescope 2026-12-14)
 - Known: none recorded; the first session reads `master`'s last push run and names any red job here
