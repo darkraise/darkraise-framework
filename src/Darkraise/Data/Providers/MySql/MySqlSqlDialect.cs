@@ -300,8 +300,14 @@ internal sealed class MySqlSqlDialect : SqlDialect
     protected override bool KeyedSourceBeforeSet => true;
 
     /// <inheritdoc/>
-    protected override string KeyedUpdate(string target, string set, string source, string alias, string keys) =>
-        "UPDATE " + target + " INNER JOIN (" + source + ") AS " + alias + " ON " + keys + " SET " + set;
+    protected override string KeyedUpdate(
+        string target,
+        string targetAlias,
+        string set,
+        string source,
+        string alias,
+        string keys
+    ) => "UPDATE " + target + " INNER JOIN (" + source + ") AS " + alias + " ON " + keys + " SET " + set;
 
     /// <inheritdoc/>
     // A multi-table DELETE names the table it deletes from by its alias.

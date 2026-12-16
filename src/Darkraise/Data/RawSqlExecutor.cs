@@ -51,19 +51,23 @@ internal sealed class RawSqlExecutor(DbContext context)
     /// <param name="sql">The statement's text.</param>
     /// <param name="write">Writes the statement's parameters; null for a script, sent as one simple query.</param>
     /// <param name="cancellationToken">Cancels the statement.</param>
+    /// <param name="ownCount">
+    /// Whether the statement answers one row holding its own count (<see cref="SqlDialect.RowCountStatement"/>).
+    /// </param>
     /// <returns>The rows affected, at most <see cref="int.MaxValue"/>.</returns>
     internal async Task<int> RunAsync(
         string operation,
         string sql,
         Action<ParameterWriter>? write,
-        CancellationToken cancellationToken
+        CancellationToken cancellationToken,
+        bool ownCount = false
     )
     {
         long count = context.OperationRetries is { } retrying
             ? await retrying
-                .RetryOperationAsync(token => AttemptAsync(operation, sql, write, token), cancellationToken)
+                .RetryOperationAsync(token => AttemptAsync(operation, sql, write, ownCount, token), cancellationToken)
                 .ConfigureAwait(false)
-            : await AttemptAsync(operation, sql, write, cancellationToken).ConfigureAwait(false);
+            : await AttemptAsync(operation, sql, write, ownCount, cancellationToken).ConfigureAwait(false);
         if (count <= int.MaxValue)
             return (int)count;
         context.Options.Logger?.Warning(
@@ -99,6 +103,7 @@ internal sealed class RawSqlExecutor(DbContext context)
         string operation,
         string sql,
         Action<ParameterWriter>? write,
+        bool ownCount,
         CancellationToken cancellationToken
     )
     {
@@ -114,8 +119,8 @@ internal sealed class RawSqlExecutor(DbContext context)
             try
             {
                 return user is null
-                    ? await SendAsync(connection, sql, write, null, cancellationToken).ConfigureAwait(false)
-                    : await RunInSavepointAsync(connection, user, sql, write, cancellationToken).ConfigureAwait(false);
+                    ? await SendAsync(connection, sql, write, ownCount, null, cancellationToken).ConfigureAwait(false)
+                    : await RunInSavepointAsync(connection, user, sql, write, ownCount, cancellationToken).ConfigureAwait(false);
             }
             finally
             {
@@ -136,6 +141,7 @@ internal sealed class RawSqlExecutor(DbContext context)
         ContextTransaction user,
         string sql,
         Action<ParameterWriter>? write,
+        bool ownCount,
         CancellationToken cancellationToken
     )
     {
@@ -143,8 +149,9 @@ internal sealed class RawSqlExecutor(DbContext context)
         var sent = new SavepointSent();
         try
         {
-            long count = await SendAsync(connection, sql, write, (savepoint, sent), cancellationToken).ConfigureAwait(false);
-            user.PendingRelease = savepoint;
+            long count = await SendAsync(connection, sql, write, ownCount, (savepoint, sent), cancellationToken)
+                .ConfigureAwait(false);
+            user.LeaveRelease(savepoint);
             user.RecordAcceptedSave();
             return count;
         }
@@ -160,27 +167,67 @@ internal sealed class RawSqlExecutor(DbContext context)
         DatabaseConnection connection,
         string sql,
         Action<ParameterWriter>? write,
+        bool ownCount,
         (string Name, SavepointSent Sent)? savepoint,
         CancellationToken cancellationToken
     )
     {
         if (write is null)
         {
-            string script = savepoint is { } open ? $"{Dialect.CreateSavepoint(open.Name)};\n{sql}" : sql;
+            string script =
+                savepoint is { } open && Dialect.SavepointLeadsScript ? $"{Dialect.CreateSavepoint(open.Name)};\n{sql}" : sql;
             MarkSent(savepoint, cancellationToken);
+            if (savepoint is { } alone && !Dialect.SavepointLeadsScript)
+            {
+                await connection
+                    .CreateCommand(Dialect.CreateSavepoint(alone.Name))
+                    .ExecuteAsync(cancellationToken)
+                    .ConfigureAwait(false);
+            }
             return await connection.ExecuteScriptAsync(script, cancellationToken).ConfigureAwait(false);
         }
         if (savepoint is not { } named)
         {
             DatabaseCommand command = connection.CreateCommand(sql);
             write(command.Parameters);
-            return await command.ExecuteAsync(cancellationToken).ConfigureAwait(false);
+            return ownCount
+                ? await CountedAsync(
+                        await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false),
+                        0,
+                        cancellationToken
+                    )
+                    .ConfigureAwait(false)
+                : await command.ExecuteAsync(cancellationToken).ConfigureAwait(false);
         }
         DatabaseBatch batch = connection.CreateBatch();
         batch.Add(Dialect.CreateSavepoint(named.Name));
         write(batch.Add(sql));
         MarkSent(savepoint, cancellationToken);
-        return await batch.ExecuteAsync(cancellationToken).ConfigureAwait(false);
+        return ownCount
+            ? await CountedAsync(await batch.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false), 1, cancellationToken)
+                .ConfigureAwait(false)
+            : await batch.ExecuteAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    // The one row of the result at index `result`, read with the rest of the answer before it is returned: a statement the
+    // server refused answers a count too, and its error comes at the answer's end.
+    private static async Task<long> CountedAsync(RowReader reader, int result, CancellationToken cancellationToken)
+    {
+        await using (reader.ConfigureAwait(false))
+        {
+            long? count = null;
+            int at = 0;
+            do
+            {
+                while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+                {
+                    if (at == result)
+                        count ??= reader.GetInt64(0);
+                }
+                at++;
+            } while (await reader.NextResultAsync(cancellationToken).ConfigureAwait(false));
+            return count ?? throw new DatabaseProtocolException("The statement answered no row holding its count.");
+        }
     }
 
     // The driver writes nothing for a token cancelled before its write, so the savepoint exists only past this check.

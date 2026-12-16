@@ -354,7 +354,10 @@ internal static partial class QueryTranslator
             {
                 name ??= "c" + projection.Count;
                 projection.Add(new SqlProjection(expression, name));
-                var column = new SqlColumnRef(alias, name, expression.Kind, expression.StoreType, expression.MayBeNull);
+                var column = new SqlColumnRef(alias, name, expression.Kind, expression.StoreType, expression.MayBeNull)
+                {
+                    Collation = (expression as SqlColumnRef)?.Collation,
+                };
                 columns.TryAdd(expression, column);
                 return column;
             }

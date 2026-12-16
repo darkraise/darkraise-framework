@@ -14,7 +14,10 @@ namespace Darkraise.Data.Query;
 [Experimental("DRDATA001")]
 internal static class PaddedLists
 {
-    /// <summary>The most placeholders a statement takes: MySQL's binary protocol counts them in two bytes.</summary>
+    /// <summary>
+    /// The most placeholders a MySQL statement takes, whose binary protocol counts them in two bytes; another provider's
+    /// limit is <see cref="SqlDialect.MaxPlaceholders"/>.
+    /// </summary>
     public const int MaxPlaceholders = ushort.MaxValue;
 
     /// <summary>The most finished texts one template keeps.</summary>
@@ -24,7 +27,7 @@ internal static class PaddedLists
     /// The text of <paramref name="template"/> for the lengths of <paramref name="slots"/>'s lists, from the template's
     /// cache of the last <see cref="Capacity"/> texts used.
     /// </summary>
-    /// <exception cref="NotSupportedException">A statement would pass <see cref="MaxPlaceholders"/>.</exception>
+    /// <exception cref="NotSupportedException">A statement would pass <see cref="SqlDialect.MaxPlaceholders"/>.</exception>
     public static QueryText Finish(QueryText template, ReadOnlySpan<object?> slots, SqlDialect dialect)
     {
         List<int> key = [];
@@ -37,7 +40,7 @@ internal static class PaddedLists
     }
 
     /// <summary>One statement written for the lengths of <paramref name="slots"/>'s lists, with no cache.</summary>
-    /// <exception cref="NotSupportedException">The statement would pass <see cref="MaxPlaceholders"/>.</exception>
+    /// <exception cref="NotSupportedException">The statement would pass <see cref="SqlDialect.MaxPlaceholders"/>.</exception>
     public static (string Sql, IReadOnlyList<ParameterPlan> Parameters) Statement(
         string sql,
         IReadOnlyList<ParameterPlan> parameters,
@@ -90,24 +93,26 @@ internal static class PaddedLists
         for (int i = 0; i < lists.Count; i++)
             exact[i] = parameters[lists[i].Placeholder].Length(slots);
         long needed = Placeholders(parameters.Count, lists, exact);
-        if (needed > MaxPlaceholders)
+        if (needed > dialect.MaxPlaceholders)
         {
             throw new NotSupportedException(
                 string.Create(
                     CultureInfo.InvariantCulture,
-                    $"{dialect.ProductName} takes at most {MaxPlaceholders:N0} placeholders in a statement, and the lists of this query's Contains need {needed:N0}; split the list or filter through a table."
+                    $"{dialect.ProductName} takes at most {dialect.MaxPlaceholders:N0} placeholders in a statement, and the lists of this query's Contains need {needed:N0}; split the list or filter through a table."
                 )
             );
         }
         int[] padded = [.. exact.Select(length => length == 0 ? 0 : (int)BitOperations.RoundUpToPowerOf2((uint)length))];
-        return Placeholders(parameters.Count, lists, padded) <= MaxPlaceholders ? padded : exact;
+        return Placeholders(parameters.Count, lists, padded) <= dialect.MaxPlaceholders ? padded : exact;
     }
 
     private static long Placeholders(int count, IReadOnlyList<SqlListHole> lists, int[] lengths)
     {
         long total = count;
+        // A numbered list that the text reads twice is one parameter list.
+        HashSet<int> counted = [];
         for (int i = 0; i < lists.Count; i++)
-            total += lengths[i] - 1 - (lengths[i] == 0 ? lists[i].ItemHoles : 0);
+            total += !counted.Add(lists[i].Placeholder) ? 0 : lengths[i] - 1 - (lengths[i] == 0 ? lists[i].ItemHoles : 0);
         return total;
     }
 
@@ -133,7 +138,7 @@ internal static class PaddedLists
             for (int hole = list.Placeholder - list.ItemHoles; hole <= list.Placeholder; hole++)
                 plans[hole] = null;
         }
-        return (dialect.FinishLists(sql, lengths), [.. plans.OfType<ParameterPlan>()]);
+        return (dialect.FinishLists(sql, lists, lengths), [.. plans.OfType<ParameterPlan>()]);
     }
 }
 

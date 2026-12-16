@@ -299,7 +299,10 @@ public sealed class DbSet<
 
     private string SelectByKey(RuntimeEntityType<TEntity> type)
     {
-        SqlColumn[] columns = [.. type.Properties.Select(p => new SqlColumn(p.Column, p.StoreType, p.Kind))];
+        SqlColumn[] columns =
+        [
+            .. type.Properties.Select(p => new SqlColumn(p.Column, p.StoreType, p.Kind) { Collation = p.Collation }),
+        ];
         return context.Options.Provider!.Dialect.Generate(
             new SelectByKeyStatement(new SqlTable(type.Schema, type.Table), columns, columns[..type.RequiredKey.Properties.Count])
         );

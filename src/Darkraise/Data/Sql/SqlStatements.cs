@@ -9,7 +9,11 @@ internal readonly record struct SqlTable(string? Schema, string Name);
 
 /// <summary>A column with the store type the model gives it and the kind its binder writes.</summary>
 [Experimental("DRDATA001")]
-internal readonly record struct SqlColumn(string Name, string StoreType, ScalarKind Kind);
+internal readonly record struct SqlColumn(string Name, string StoreType, ScalarKind Kind)
+{
+    /// <summary>The collation the model gives the column; null when it names none.</summary>
+    public string? Collation { get; init; }
+}
 
 /// <summary>An insert of <see cref="Written"/>, returning <see cref="Returning"/>.</summary>
 [Experimental("DRDATA001")]

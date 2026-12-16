@@ -349,7 +349,10 @@ internal static partial class QueryTranslator
                         p.Kind,
                         p.StoreType,
                         p.IsNullable || optional
-                    )),
+                    )
+                    {
+                        Collation = p.Collation,
+                    }),
                 ],
                 optional
             );
@@ -384,7 +387,10 @@ internal static partial class QueryTranslator
                             p.Kind,
                             p.StoreType,
                             MayHoldNull(p.ClrType)
-                        )),
+                        )
+                        {
+                            Collation = p.Collation,
+                        }),
                     ]
                 );
             }

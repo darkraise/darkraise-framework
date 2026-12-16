@@ -433,6 +433,9 @@ internal sealed record ParameterPlan(ParameterKey Key, ValueTransform Transform,
     /// </summary>
     public Type? EnumType { get; init; }
 
+    /// <summary>The wildcards a <c>LIKE</c> pattern made of the value escapes (<see cref="SqlDialect.LikeWildcards"/>).</summary>
+    public string LikeWildcards { get; init; } = "%_";
+
     /// <summary>
     /// The plan of a raw SQL hole whose values have type <paramref name="holeType"/> (<see cref="object"/> for a null):
     /// a scalar or an enum (as its number) typed by its own kind, or a one-dimensional array of them written whole, null
@@ -648,12 +651,12 @@ internal sealed record ParameterPlan(ParameterKey Key, ValueTransform Transform,
         };
 
     // PostgreSQL's default LIKE escape is the backslash.
-    private static StringBuilder Escape(string value)
+    private StringBuilder Escape(string value)
     {
         var escaped = new StringBuilder(value.Length + 2);
         foreach (char c in value)
         {
-            if (c is '%' or '_' or '\\')
+            if (c == '\\' || LikeWildcards.Contains(c))
                 escaped.Append('\\');
             escaped.Append(c);
         }

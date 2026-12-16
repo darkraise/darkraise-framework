@@ -71,7 +71,7 @@ internal static partial class QueryTranslator
                 throw Refused(keySelector.Body, GroupKey);
             foreach (SqlExpression part in Expressions(key))
                 expressions.Comparable(keySelector.Body, part);
-            if (dialect.PlaceholderMode == SqlPlaceholderMode.PerOccurrence && Expressions(key).Any(HoldsParameter))
+            if (!Expressions(key).All(Groups))
                 key = WrapKey(key);
             Element rows = elementSelector is null ? element : Selected(elementSelector);
             groupBy = [.. Expressions(key)];
@@ -378,6 +378,7 @@ internal static partial class QueryTranslator
             {
                 if (argument is not null)
                     filter = And(filter, GroupPredicate(argument, rows));
+                filter = Argument(filter);
                 SqlExpression count;
                 if (!distinctRows)
                 {
@@ -396,7 +397,7 @@ internal static partial class QueryTranslator
                 {
                     if (rows is not ScalarElement value)
                         throw Refused(call, "Distinct().Count() of a group counts one scalar: select it first.");
-                    count = DistinctCount(value.Value.Sql, filter);
+                    count = DistinctCount(Argument(value.Value.Sql)!, filter);
                 }
                 return name == nameof(Enumerable.Count)
                     ? new Mapped(new SqlCast(count, dialect.WrittenType(ScalarKind.Int32), ScalarKind.Int32), null, null)
@@ -413,6 +414,7 @@ internal static partial class QueryTranslator
                 nameof(Enumerable.Min) => TerminalOperator.Min,
                 _ => TerminalOperator.Max,
             };
+            filter = Argument(filter);
             // Distinct before MIN or MAX changes nothing and is dropped.
             SqlAggregate aggregate = Aggregated(terminal, scalar, call, out _) with
             {

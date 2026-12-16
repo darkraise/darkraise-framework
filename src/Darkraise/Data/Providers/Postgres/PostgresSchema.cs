@@ -6,7 +6,7 @@ namespace Darkraise.Data.Providers.Postgres;
 
 /// <summary>PostgreSQL's part of the ensure operations over one source.</summary>
 [Experimental("DRDATA001")]
-internal sealed class PostgresSchema(PostgresSource source) : DatabaseSchema
+internal sealed class PostgresSchema(PostgresSource source) : TransactionalSchema
 {
     /// <summary>The advisory lock held until the transaction ends.</summary>
     internal const string Lock = "SELECT pg_advisory_xact_lock($1)";

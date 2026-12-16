@@ -16,6 +16,26 @@ internal static class SchemaOperations
         return [.. model.EntityTypes.Where(type => type.HasTable).Select(type => new SqlTable(type.Schema, type.Table))];
     }
 
+    /// <summary>The operation that drops the model's tables, with the foreign keys between them.</summary>
+    public static DropTableOperation Drop(RuntimeModel model)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        return new DropTableOperation(Tables(model))
+        {
+            ForeignKeys =
+            [
+                .. model
+                    .EntityTypes.Where(type => type.HasTable)
+                    .SelectMany(type =>
+                        type.ForeignKeys.Select(key => new SqlForeignKey(
+                            new SqlTable(type.Schema, type.Table),
+                            key.ConstraintName
+                        ))
+                    ),
+            ],
+        };
+    }
+
     /// <summary>
     /// The model's schemas, then its tables in model order (join tables included), then their indexes, then their foreign
     /// keys, so that no table needs another to exist first.
@@ -106,6 +126,12 @@ internal static class SchemaOperations
                         [.. index.Properties.Select(property => property.Column)],
                         index.IsUnique
                     )
+                    {
+                        NullableColumns =
+                        [
+                            .. index.Properties.Where(property => property.IsNullable).Select(property => property.Column),
+                        ],
+                    }
                 );
             }
 

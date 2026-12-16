@@ -96,11 +96,19 @@ internal static class SaveExecutor
                                 )
                                 .ConfigureAwait(false)
                         : alone
-                            ? await RunAloneAsync(manager, connection, commands[0], readBack, cancellationToken)
+                            ? await RunAloneAsync(
+                                    manager,
+                                    connection,
+                                    context.Options.Provider!.Dialect,
+                                    commands[0],
+                                    readBack,
+                                    cancellationToken
+                                )
                                 .ConfigureAwait(false)
                         : await RunInTransactionAsync(
                                 manager,
                                 connection,
+                                context.Options.Provider!.Dialect,
                                 commands,
                                 ends,
                                 chainAt,
@@ -226,6 +234,7 @@ internal static class SaveExecutor
     private static async Task<long> RunAloneAsync(
         StateManager manager,
         DatabaseConnection connection,
+        SqlDialect dialect,
         SaveCommand command,
         ScalarValue[]?[] readBack,
         CancellationToken cancellationToken
@@ -238,11 +247,15 @@ internal static class SaveExecutor
         {
             DbUpdateException? failure = null;
             var reads = new LoneReads(reader, cancellationToken);
+            long? own = dialect.RowCountStatement is null ? null : 0;
             long count;
             try
             {
+                if (own is not null && command.ReturningCount == 0 && await reads.ReadAsync().ConfigureAwait(false))
+                    own = reader.GetInt64(0);
                 if (command.ReturningCount > 0 && !command.KeyFromInsertId && await reads.ReadAsync().ConfigureAwait(false))
                 {
+                    own++;
                     try
                     {
                         readBack[0] = ReadBack(manager, reader, command);
@@ -252,8 +265,9 @@ internal static class SaveExecutor
                         failure = error;
                     }
                 }
-                while (await reads.ReadAsync().ConfigureAwait(false)) { }
-                count = reader.RecordsAffected;
+                while (await reads.ReadAsync().ConfigureAwait(false))
+                    own += command.ReturningCount > 0 ? 1 : 0;
+                count = own ?? reader.RecordsAffected;
                 if (command.KeyFromInsertId && count == 1)
                 {
                     try
@@ -303,6 +317,7 @@ internal static class SaveExecutor
     private static async Task<long> RunInTransactionAsync(
         StateManager manager,
         DatabaseConnection connection,
+        SqlDialect dialect,
         List<SaveCommand> commands,
         IReadOnlyList<int> ends,
         SaveChain?[] chainAt,
@@ -321,6 +336,7 @@ internal static class SaveExecutor
                 long written = await RunBatchesAsync(
                         manager,
                         connection,
+                        dialect,
                         commands,
                         ends,
                         chainAt,
@@ -365,6 +381,7 @@ internal static class SaveExecutor
             long written = await RunBatchesAsync(
                     manager,
                     connection,
+                    dialect,
                     commands,
                     ends,
                     chainAt,
@@ -374,7 +391,7 @@ internal static class SaveExecutor
                     dialect.CreateSavepoint(savepoint)
                 )
                 .ConfigureAwait(false);
-            user.PendingRelease = savepoint;
+            user.LeaveRelease(savepoint);
             user.RecordAcceptedSave();
             return written;
         }
@@ -412,7 +429,7 @@ internal static class SaveExecutor
                 .CreateCommand(dialect.RollbackToSavepoint(savepoint))
                 .ExecuteAsync(CancellationToken.None)
                 .ConfigureAwait(false);
-            user.PendingRelease = savepoint;
+            user.LeaveRelease(savepoint);
         }
         catch (Exception rollback)
         {
@@ -424,6 +441,7 @@ internal static class SaveExecutor
     private static async Task<long> RunBatchesAsync(
         StateManager manager,
         DatabaseConnection connection,
+        SqlDialect dialect,
         List<SaveCommand> commands,
         IReadOnlyList<int> ends,
         SaveChain?[] chainAt,
@@ -442,6 +460,7 @@ internal static class SaveExecutor
             written += await RunBatchAsync(
                     manager,
                     connection,
+                    dialect,
                     commands,
                     chainAt,
                     start,
@@ -461,6 +480,7 @@ internal static class SaveExecutor
     private static async Task<long> RunBatchAsync(
         StateManager manager,
         DatabaseConnection connection,
+        SqlDialect dialect,
         List<SaveCommand> commands,
         SaveChain?[] chainAt,
         int start,
@@ -505,17 +525,30 @@ internal static class SaveExecutor
             }
             long written = 0;
             int answered = 0;
+            // Where each statement reads its own count, one that failed on the server answers 0 rows and the statements behind
+            // it run on, so a check that fails is thrown only once the whole answer held no error of the server's.
+            bool ownCounts = dialect.RowCountStatement is not null;
+            DbUpdateException? failure = null;
             for (int i = start; i < end; i = chainAt[i]?.End ?? i + 1)
             {
                 if (i > start && !await reader.NextResultAsync(cancellationToken).ConfigureAwait(false))
                     throw new DatabaseProtocolException($"The batch answered {answered} of its {statements} statements.");
-                written += chainAt[i] is { } chain
-                    ? await ReadChainAsync(manager, reader, commands, chain, readBack, cancellationToken).ConfigureAwait(false)
-                    : await ReadResultAsync(manager, reader, commands[i], readBack, i, cancellationToken).ConfigureAwait(false);
+                try
+                {
+                    written += chainAt[i] is { } chain
+                        ? await ReadChainAsync(manager, reader, commands, chain, readBack, cancellationToken)
+                            .ConfigureAwait(false)
+                        : await ReadResultAsync(manager, reader, commands[i], ownCounts, readBack, i, cancellationToken)
+                            .ConfigureAwait(false);
+                }
+                catch (DbUpdateException error) when (ownCounts)
+                {
+                    failure ??= error;
+                }
                 answered += chainAt[i] is null ? commands[i].Statements : 1;
             }
             while (await reader.NextResultAsync(cancellationToken).ConfigureAwait(false)) { }
-            return written;
+            return failure is null ? written : throw failure;
         }
     }
 
@@ -526,20 +559,29 @@ internal static class SaveExecutor
         StateManager manager,
         RowReader reader,
         SaveCommand command,
+        bool ownCount,
         ScalarValue[]?[] readBack,
         int index,
         CancellationToken cancellationToken
     )
     {
+        // A statement that reads its own count answers it as a row; one that returns values is counted by its rows.
+        long? own = ownCount ? 0 : null;
+        if (ownCount && command.ReturningCount == 0 && await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            own = reader.GetInt64(0);
         if (
             command.ReturningCount > 0
             && !command.KeyFromInsertId
             && command.ReadBackSql is null
             && await reader.ReadAsync(cancellationToken).ConfigureAwait(false)
         )
+        {
+            own++;
             readBack[index] = ReadBack(manager, reader, command);
-        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false)) { }
-        long count = reader.RecordsAffected;
+        }
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            own += command.ReturningCount > 0 ? 1 : 0;
+        long count = own ?? reader.RecordsAffected;
         if (count != 1)
             throw ConcurrencyFailure(manager, command, count, readBack);
         if (command.KeyFromInsertId)

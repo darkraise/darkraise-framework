@@ -15,7 +15,13 @@ internal sealed class ContextTransaction(ContextConnection owner, DatabaseConnec
     /// <summary>The prefix of the save savepoints' names, which a user's savepoint name cannot begin with.</summary>
     public const string ReservedPrefix = "darkraise_save_";
 
-    private readonly List<string> savepoints = [];
+    /// <summary>The prefix of the names a user's savepoints get where the dialect numbers them.</summary>
+    private const string NumberedPrefix = "darkraise_user_";
+
+    // Each user savepoint's name and the identifier the server knows it by.
+    private readonly List<(string Name, string Identifier)> savepoints = [];
+
+    private int userSavepoints;
 
     public ContextConnection Owner => owner;
 
@@ -26,6 +32,11 @@ internal sealed class ContextTransaction(ContextConnection owner, DatabaseConnec
     public int SavepointCounter { get; set; }
 
     public string? PendingRelease { get; set; }
+
+    /// <summary>
+    /// Leaves the release of <paramref name="savepoint"/> to the next command, where the server releases savepoints.
+    /// </summary>
+    public void LeaveRelease(string savepoint) => PendingRelease = Dialect.ReleasesSavepoints ? savepoint : null;
 
     public Exception? FailedCause { get; set; }
 
@@ -39,7 +50,7 @@ internal sealed class ContextTransaction(ContextConnection owner, DatabaseConnec
     /// The names of the live user savepoints, in creation order; a name may be held more than once unless the dialect's
     /// savepoint replaces its name.
     /// </summary>
-    public IReadOnlyList<string> Savepoints => savepoints;
+    public IReadOnlyList<string> Savepoints => [.. savepoints.Select(savepoint => savepoint.Name)];
 
     public bool SupportsSavepoints => Dialect.SupportsSavepoints;
 
@@ -133,12 +144,11 @@ internal sealed class ContextTransaction(ContextConnection owner, DatabaseConnec
         {
             // Through the releasing view, so a pending save release travels ahead of the savepoint in its round trip.
             DatabaseConnection view = await owner.RentAsync(Operation, cancellationToken).ConfigureAwait(false);
-            await view.CreateCommand(Dialect.CreateSavepoint(Dialect.Quote(name)))
-                .ExecuteAsync(cancellationToken)
-                .ConfigureAwait(false);
+            string identifier = Dialect.NumbersUserSavepoints ? $"{NumberedPrefix}{++userSavepoints}" : Dialect.Quote(name);
+            await view.CreateCommand(Dialect.CreateSavepoint(identifier)).ExecuteAsync(cancellationToken).ConfigureAwait(false);
             if (Dialect.SavepointReplacesItsName)
-                savepoints.Remove(name);
-            savepoints.Add(name);
+                savepoints.RemoveAll(savepoint => savepoint.Name == name);
+            savepoints.Add((name, identifier));
         }
         finally
         {
@@ -164,13 +174,22 @@ internal sealed class ContextTransaction(ContextConnection owner, DatabaseConnec
         try
         {
             owner.Context.Hold.ThrowIfHeld(operation);
-            int index = savepoints.LastIndexOf(name);
+            int index = savepoints.FindLastIndex(savepoint => savepoint.Name == name);
             if (index < 0)
                 throw new InvalidOperationException("The transaction holds no savepoint with that name.");
-            string identifier = Dialect.Quote(name);
-            string text = release ? Dialect.ReleaseSavepoint(identifier) : Dialect.RollbackToSavepoint(identifier);
+            string identifier = savepoints[index].Identifier;
             // The driver writes nothing for a token cancelled before its write, so the statement is sent only past this check.
             cancellationToken.ThrowIfCancellationRequested();
+            if (release && !Dialect.ReleasesSavepoints && !transaction.IsLost)
+            {
+                Forget(index, release);
+                return;
+            }
+            // Where a release has no statement, a lost transaction still refuses it: its driver refuses any text.
+            string text =
+                release && Dialect.ReleasesSavepoints
+                    ? Dialect.ReleaseSavepoint(identifier)
+                    : Dialect.RollbackToSavepoint(identifier);
             try
             {
                 // On the transaction's own connection, not the releasing view: an aborted transaction accepts ROLLBACK TO
@@ -221,6 +240,8 @@ internal sealed class ContextTransaction(ContextConnection owner, DatabaseConnec
             throw new ArgumentException("A savepoint name cannot hold a NUL character.", nameof(name));
         if (name.StartsWith(ReservedPrefix, StringComparison.Ordinal))
             throw new ArgumentException($"Savepoint names beginning '{ReservedPrefix}' are reserved.", nameof(name));
+        if (Dialect.NumbersUserSavepoints)
+            return;
         StoreTypeMapping mapping = owner.Context.Options.Provider!.Mapping;
         if (mapping.IdentifierLength(name) > mapping.MaxIdentifierLength)
             throw new ArgumentException(

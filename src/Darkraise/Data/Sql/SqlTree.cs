@@ -13,7 +13,11 @@ internal abstract record SqlExpression(ScalarKind Kind, string StoreType, bool M
 /// <summary>A column of the source aliased <see cref="Table"/>.</summary>
 [Experimental("DRDATA001")]
 internal sealed record SqlColumnRef(string Table, string Name, ScalarKind Kind, string StoreType, bool MayBeNull)
-    : SqlExpression(Kind, StoreType, MayBeNull);
+    : SqlExpression(Kind, StoreType, MayBeNull)
+{
+    /// <summary>The collation the model gives the column read, a derived table's included; null when it names none.</summary>
+    public string? Collation { get; init; }
+}
 
 /// <summary>Identifies a parameter's value: the shape's value slot, the transform applied to it and the key part read.</summary>
 /// <param name="Slot">The value slot; <see cref="ModuleSlot"/> for a value the module supplies itself.</param>
@@ -342,6 +346,9 @@ internal enum SqlJoinKind
     Inner,
     Left,
     Cross,
+
+    /// <summary>A derived table that reads the left side's row (SQL Server's <c>CROSS APPLY</c>).</summary>
+    CrossApply,
 }
 
 /// <summary>
@@ -351,7 +358,7 @@ internal enum SqlJoinKind
 /// <param name="Left">The left side, itself a join when joins are chained.</param>
 /// <param name="Right">The right side; a join here is written in parentheses.</param>
 /// <param name="Kind">The kind of join.</param>
-/// <param name="On">The join condition; null only for <see cref="SqlJoinKind.Cross"/>.</param>
+/// <param name="On">The join condition; null only for <see cref="SqlJoinKind.Cross"/> and <see cref="SqlJoinKind.CrossApply"/>.</param>
 [Experimental("DRDATA001")]
 internal sealed record SqlJoinSource(SqlSource Left, SqlSource Right, SqlJoinKind Kind, SqlExpression? On)
     : SqlSource(Right.Alias)
@@ -454,4 +461,53 @@ internal sealed record GeneratedQuery(string Sql, IReadOnlyList<SqlParameter> Pl
 /// when the list is empty.
 /// </param>
 [Experimental("DRDATA001")]
-internal sealed record SqlListHole(int Placeholder, int ItemHoles);
+internal sealed record SqlListHole(int Placeholder, int ItemHoles)
+{
+    /// <summary>The item's column, or an expression's store type, on a dialect whose placeholders are numbered.</summary>
+    public SqlColumn Item { get; init; }
+}
+
+/// <summary>Questions about a SQL tree's nodes.</summary>
+[Experimental("DRDATA001")]
+internal static class SqlNodes
+{
+    /// <summary>Whether <paramref name="node"/> is a condition rather than a value of kind boolean.</summary>
+    public static bool IsPredicate(SqlExpression node) =>
+        node
+            is SqlBinary { Kind: ScalarKind.Boolean }
+                or SqlUnary { Kind: ScalarKind.Boolean }
+                or SqlStringFunction { Kind: ScalarKind.Boolean }
+                or SqlLike
+                or SqlAny
+                or SqlExists;
+
+    /// <summary>Whether <paramref name="node"/> can differ between rows: it reads a column, an aggregate or a subquery.</summary>
+    public static bool ReadsRow(SqlExpression node) =>
+        Holds(node, static part => part is SqlColumnRef or SqlAggregate or SqlRowNumber or SqlExists or SqlScalarSubquery);
+
+    /// <summary>Whether <paramref name="node"/> is or holds a subquery.</summary>
+    public static bool HoldsSubquery(SqlExpression node) => Holds(node, static part => part is SqlExists or SqlScalarSubquery);
+
+    /// <summary>Whether <paramref name="test"/> holds for <paramref name="node"/> or a node under it; a subquery is not entered.</summary>
+    public static bool Holds(SqlExpression node, Func<SqlExpression, bool> test) =>
+        test(node) || Operands(node).Any(operand => Holds(operand, test));
+
+    private static IEnumerable<SqlExpression> Operands(SqlExpression node) =>
+        node switch
+        {
+            SqlBinary binary => [binary.Left, binary.Right],
+            SqlUnary unary => [unary.Operand],
+            SqlStringFunction function => function.Arguments,
+            SqlLike like => [like.Match, like.Pattern],
+            SqlAny any => [any.Item, any.Array],
+            SqlCase sqlCase => [.. sqlCase.Branches.SelectMany(branch => new[] { branch.When, branch.Then }), sqlCase.Else],
+            SqlCoalesce coalesce => coalesce.Arguments,
+            SqlCast cast => [cast.Operand],
+            SqlDatePart part => [part.Operand],
+            SqlDateTruncate truncate => [truncate.Operand],
+            SqlAtUtc utc => [utc.Operand],
+            SqlAggregate aggregate => [.. new[] { aggregate.Operand, aggregate.Filter }.OfType<SqlExpression>()],
+            SqlRowNumber number => [.. number.PartitionBy, .. number.OrderBy.Select(ordering => ordering.Expression)],
+            _ => [],
+        };
+}

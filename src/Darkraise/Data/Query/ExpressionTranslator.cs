@@ -232,6 +232,7 @@ internal sealed class ExpressionTranslator
             {
                 ColumnKind = columnKind,
                 EnumType = typing.EnumType,
+                LikeWildcards = dialect.LikeWildcards,
             }
         );
         var parameter = new SqlParameter(key, typing.Kind, typing.StoreType, nullSlots[slot.Index]);
@@ -525,10 +526,17 @@ internal sealed class ExpressionTranslator
         {
             SqlExpression value = Visit(call.Arguments[0], null).Sql;
             var isNull = new SqlUnary(SqlUnaryOperator.IsNull, value, ScalarKind.Boolean, "boolean", false);
+            var length = new SqlStringFunction(
+                SqlStringOperation.Length,
+                [value],
+                ScalarKind.Int32,
+                dialect.WrittenType(ScalarKind.Int32),
+                value.MayBeNull
+            );
             var empty = new SqlBinary(
                 SqlOperator.Equal,
-                value,
-                new SqlLiteral(SqlLiteralKind.EmptyString),
+                dialect.EqualityIgnoresTrailingSpaces ? length : value,
+                new SqlLiteral(dialect.EqualityIgnoresTrailingSpaces ? SqlLiteralKind.Zero : SqlLiteralKind.EmptyString),
                 ScalarKind.Boolean,
                 "boolean",
                 value.MayBeNull

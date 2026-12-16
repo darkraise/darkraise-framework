@@ -67,7 +67,7 @@ EF Core 10 (its generated texts were printed): one parameter per element in `Con
 
 ## Phases
 
-### Phase 1: Shared writer hooks
+### Phase 1: Shared writer hooks (done)
 Delivers: asked 1, 4 (mysql-provider 30) · Changes: `Data/Sql`, `Data/Query`, `SaveCommandBuilder`, `SaveExecutor`, `ContextTransaction`, `ContextConnection`, `SchemaManager`, `SchemaOperations`, `Providers/DatabaseSchema`, the PostgreSQL and MySQL dialects
 - Before the first change, capture the distinct statements the suite sends to `postgres-18` (`tools/data/capture_statements.py`) and to `mysql-8.4` (the same tool, taught to read MySQL's general log).
 - Add the hooks of D2 to D9: condition and value, whole-parameter cast, output clause, paging, orderings, update and delete targets, lists on numbered placeholders, `LIKE` escaping, DDL forms, savepoint names and releases, own row counts; the translator changes for grouping keys, aggregates over subqueries and `IsNullOrEmpty`. Split `DatabaseSchema`.
@@ -145,3 +145,8 @@ No parallel phases: one worktree, and each phase builds on the one before. Memor
 ## Log
 
 - 2026-12-17, approval: the owner approved the plan with decisions 1-4 as recommended.
+- Owner's files: .superpowers/
+- 2026-12-17, phase 1: probed on SQL Server 2022 through `sp_executesql`: `FETCH NEXT CASE WHEN @n > 0 THEN @n ELSE 1 END` runs; `ORDER BY` inside a parenthesised set operand is refused even with `TOP` (156), so a paged operand is read through a derived table; `ORDER BY LEN(s), LEN(s)` is refused (169), so keys are told apart by their text; a `GROUP BY` key of outer columns alone is refused (164), so a key must read a column of its own select; `IS NOT DISTINCT FROM` runs at compatibility level 100, so null-safe equality does not add to D15's exception.
+- 2026-12-17, phase 1: on a numbered dialect a list's parameters follow every other parameter, and its mark in the template holds its index — because the writer may write a value's text twice (a nullable predicate as a value) and a list's length is known only when the query runs.
+- 2026-12-17, phase 1: the hooks have no test of their own yet: PostgreSQL and MySQL take their defaults, and phase 2's golden texts are the first to run the other side. Left to the phases that name them: `OPENJSON` lists (5), `IDENTITY_INSERT` and the trigger read-back (texts in 2, saving in 4), a created database under its lock (6).
+- 2026-12-17, phase 1: the capture tool also replaces random names and session ids, the only differences between two captures of the unchanged build.

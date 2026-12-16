@@ -339,8 +339,14 @@ internal sealed class PostgresSqlDialect : SqlDialect
     protected override string SetOperand(string select) => "(" + select + ")";
 
     /// <inheritdoc/>
-    protected override string KeyedUpdate(string target, string set, string source, string alias, string keys) =>
-        "UPDATE " + target + " SET " + set + " FROM (" + source + ") AS " + alias + " WHERE " + keys;
+    protected override string KeyedUpdate(
+        string target,
+        string targetAlias,
+        string set,
+        string source,
+        string alias,
+        string keys
+    ) => "UPDATE " + target + " SET " + set + " FROM (" + source + ") AS " + alias + " WHERE " + keys;
 
     /// <inheritdoc/>
     protected override string KeyedDelete(string target, string targetAlias, string source, string alias, string keys) =>
