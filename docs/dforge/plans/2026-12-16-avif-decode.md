@@ -16,6 +16,7 @@ layer the HEIC lane builds on, merged early, with its contract tested (session r
 **Panel:** requirements, design, feasibility, verification, risk (dforge:judge-fable); judge dforge:judge-opus; 22
 confirmed and fixed (F2 in part), 0 refuted; round 2 design, verification: 12 confirmed and fixed; final round (design,
 feasibility): 10 findings applied, not judged
+**Rulings:** `docs/dforge/records/2026-12-16-heif-shared-layer-rulings.md` (the shared HEIF layer's contract, settled by the session during the panel; "ruling N" below cites it)
 **Approved:** filled at approval
 **Closed:** filled when the owner accepts the report or gives the plan up
 

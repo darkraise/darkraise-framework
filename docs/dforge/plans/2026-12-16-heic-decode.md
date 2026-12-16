@@ -15,6 +15,7 @@ SIMD path (R58)
 **Panel:** requirements, design, feasibility, verification, risk (dforge:judge-fable); judge dforge:judge-opus; 26
 confirmed and fixed, 0 refuted; round 2 design, verification: 6 confirmed and fixed; final round (design,
 feasibility): 3 findings applied, not judged
+**Rulings:** `docs/dforge/records/2026-12-16-heif-shared-layer-rulings.md` (the shared HEIF layer's contract, settled by the session during the panel; "ruling N" below cites it)
 **Approved:** filled at approval
 **Closed:** filled when the owner accepts the report or gives the plan up
 **Integration check:** `tools/test.sh --project core --exclude-trait Category=Corpus` · **CI:** `ci.yml`
