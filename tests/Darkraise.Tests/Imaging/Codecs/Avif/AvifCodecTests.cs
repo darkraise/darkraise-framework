@@ -11,35 +11,37 @@ namespace Darkraise.Imaging.Tests.Codecs.Avif;
 public sealed class AvifCodecTests
 {
     [Fact]
-    public void Registered_encode_only()
+    public void Registered_for_decode_and_encode()
     {
         CodecRegistry registry = CodecRegistry.CreateDefault();
 
         var codec = Assert.IsType<AvifCodec>(registry.Find("avif", CodecCapabilities.Encode));
-        Assert.Equal(CodecCapabilities.Encode | CodecCapabilities.MultiFrameEncode, codec.Capabilities);
-        Assert.Null(registry.Find("avif", CodecCapabilities.Decode));
+        Assert.Same(codec, registry.Find("avif", CodecCapabilities.Decode));
+        Assert.Equal(
+            CodecCapabilities.Decode
+                | CodecCapabilities.MultiFrameDecode
+                | CodecCapabilities.Encode
+                | CodecCapabilities.MultiFrameEncode,
+            codec.Capabilities
+        );
         Assert.Equal(
             [PixelFormat.Gray8, PixelFormat.Gray16, PixelFormat.Rgb8, PixelFormat.Rgba8, PixelFormat.Rgb16, PixelFormat.Rgba16],
             codec.EncodeFormats
         );
         Assert.Equal(32, codec.SniffLength);
 
-        // A still in the layout avifenc writes: the brands and boxes of libavif 1.4.2.
+        using PixelBuffer image = PixelBuffer.Allocate(24, 16, PixelFormat.Rgb8);
+        image.GetPlane(0).Span.Fill(0x80);
         using var file = new MemoryStream();
-        AvifStillWriter.Write(
-            file,
-            new AvifItem([0x12, 0x00], [0x81, 0x00, 0x0C, 0x00], new SizeI(8, 8), 8, 3),
-            null,
-            null,
-            null,
-            null,
-            new AvifColourBox(1, 13, 6, true)
-        );
+        registry.Encode("avif", [new EncodeFrame(image)], file, new AvifEncoderOptions { Speed = 9 });
         using IByteSource source = ByteSource.FromMemory(file.ToArray());
-        Assert.Null(registry.Detect(source));
+        Assert.Equal("avif", registry.Detect(source)?.Id);
+        ImageInfo info = registry.Identify(source);
+        Assert.Equal((24, 16, 1), (info.Width, info.Height, info.FrameCount));
         using var sink = new BufferSink();
-        Assert.Throws<CodecUnavailableException>(() => registry.Decode(source, new DecodeRequest(), sink));
-        Assert.Throws<NotSupportedException>(() => codec.Identify(source, DecodeLimits.Default, CancellationToken.None));
+        registry.Decode(source, new DecodeRequest(), sink);
+        using PixelBuffer decoded = sink.TakeBuffer();
+        Assert.Equal((24, 16, PixelFormat.Rgb8), (decoded.Width, decoded.Height, decoded.Format));
         Assert.True(codec.Sniff(file.ToArray().AsSpan(0, 32)));
 
         Assert.True(codec.Sniff(Ftyp("avif", "mif1", "miaf")));
@@ -51,6 +53,41 @@ public sealed class AvifCodecTests
         Assert.False(codec.Sniff(Ftyp("avif").AsSpan(0, 11)));
         Assert.False(codec.Sniff("\0\0\0\x14ftzpavif\0\0\0\0avif"u8));
     }
+
+    // Decision 4: the encoder writes the frame's orientation as irot and imir (libavif's exif.c table), which the
+    // decoder reports as the orientation it read, never applying it.
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    [InlineData(5)]
+    [InlineData(6)]
+    [InlineData(7)]
+    [InlineData(8)]
+    public void Orientation_round_trips_through_irot_and_imir(int orientation)
+    {
+        using PixelBuffer image = PixelBuffer.Allocate(24, 16, PixelFormat.Rgba8);
+        image.GetPlane(0).Span.Fill(0xC0);
+        image.Orientation = orientation;
+        var codec = new AvifCodec();
+        using var file = new MemoryStream();
+        codec.Encode([new EncodeFrame(image)], file, new AvifEncoderOptions { Speed = 9 }, CancellationToken.None);
+        byte[] bytes = file.ToArray();
+
+        Assert.Equal(orientation is 1, IndexOf(bytes, "irot"u8) < 0 && IndexOf(bytes, "imir"u8) < 0);
+        using IByteSource source = ByteSource.FromMemory(bytes);
+        ImageInfo info = codec.Identify(source, DecodeLimits.Default, CancellationToken.None);
+        Assert.Equal(orientation, info.Orientation);
+        Assert.Equal((24, 16), (info.Width, info.Height));
+        using var sink = new BufferSink();
+        ImageInfo decodedInfo = codec.Decode(source, new DecodeRequest(), sink, CancellationToken.None);
+        Assert.Equal(orientation, decodedInfo.Orientation);
+        using PixelBuffer decoded = sink.TakeBuffer();
+        Assert.Equal((24, 16), (decoded.Width, decoded.Height));
+    }
+
+    private static int IndexOf(byte[] data, ReadOnlySpan<byte> type) => data.AsSpan().IndexOf(type);
 
     [Fact]
     public void Brands_past_the_box_are_not_read()

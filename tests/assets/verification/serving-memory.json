@@ -318,6 +318,31 @@
         ]
       },
       "stopsAtNullFrame": false
+    },
+    "avif": {
+      "fixedBytes": 0,
+      "rowMultiple": 0,
+      "divisor": 1,
+      "measured": {
+        "avif": [
+          {
+            "width": 256,
+            "required": 1671168,
+            "peak": 602568
+          },
+          {
+            "width": 512,
+            "required": 6684672,
+            "peak": 2235800
+          },
+          {
+            "width": 768,
+            "required": 15040512,
+            "peak": 4863440
+          }
+        ]
+      },
+      "stopsAtNullFrame": false
     }
   },
   "largestAnimated": {

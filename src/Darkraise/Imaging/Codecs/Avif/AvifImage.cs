@@ -142,6 +142,7 @@ internal sealed class AvifImage
         CancellationToken cancellationToken
     )
     {
+        RefuseForeignPrimary(source, budget, cancellationToken);
         HeifImageDescription description = HeifImageReader.Read(
             source,
             budget,
@@ -155,6 +156,26 @@ internal sealed class AvifImage
         }
 
         return new AvifImage(source, budget, applyFilmGrain, description, null, null, false, warnings);
+    }
+
+    // D9: a primary item of another codec (hvc1 in a file that also names avif) is unsupported, which the layer would
+    // otherwise report as malformed when the item lacks its own configuration property.
+    private static void RefuseForeignPrimary(IByteSource source, HeifDecodeBudget budget, CancellationToken cancellationToken)
+    {
+        var reader = IsoBmffReader.Open(source, budget.ContainerLimits, cancellationToken);
+        IsoBox meta = reader.TopLevel().FirstOrDefault(b => b.TypeName == "meta");
+        if (meta.TypeName != "meta")
+        {
+            return;
+        }
+
+        HeifMeta model = HeifMeta.Read(reader, meta);
+        if (model.Find(model.PrimaryItemId) is { Type: not ("av01" or "grid" or "iden") } primary)
+        {
+            throw new UnsupportedFormatException(
+                $"primary item {primary.Id} is of type '{primary.Type}'; the AVIF codec decodes 'av01', 'grid' and 'iden' items."
+            );
+        }
     }
 
     private static bool AllSync(AvifDecodeTrack track) => track.Samples.Samples().All(sample => sample.IsSync);

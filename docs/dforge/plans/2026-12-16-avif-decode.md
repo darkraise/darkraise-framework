@@ -754,3 +754,20 @@ may each take two sessions, split at the handoff.
   by libavif's `exif.c` table on the colour item and its alpha, after their other properties, and `AvifSequenceWriter`
   in the colour track's sample entry after `colr`; EXIF keeps its stamped orientation. No `avif-encode` case has an
   orientation other than 1, so no committed hash changes.
+- 2026-12-17 · phase 10 · 10b: `AvifImage.Items` reads the primary item's type before the shared layer and refuses any
+  type but `av01`, `grid` and `iden` as `UnsupportedFormatException` (D9), because the layer reports an `hvc1` item
+  without `hvcC` as malformed first (`gen-primary-hvc1`); a codec change, not D7's.
+- 2026-12-17 · phase 10 · `av1avif-Xiph-quebec_3layer_op2` stays red: its sequence header has three operating points
+  (idc 0x701, 0x301, 0x101: three, two and one spatial layers) and its `a1op` selects op 2, so D3 (`a1op`, else 0)
+  decodes one spatial layer, as libavif did for the case's 360x182 facts. The generator's `rule_stream` rules on op 0
+  only and never reads `a1op`, so the row's refusal is the corpus's error; its fix is a corpus change for the owner. The
+  `av1-streams` copy (`--item-1`, no `a1op`) is rightly refused at op 0.
+- 2026-12-17 · phase 10 · Tests for a decoding codec: `AvifCodecTests.Registered_for_decode_and_encode` and
+  `Orientation_round_trips_through_irot_and_imir` (decision 4, orientations 1-8, `Identify` and `Decode`);
+  `CodecRegistryOperationTests` and `ServeRobustnessTests.Unsupported_sources` drop their `avif` rows; A18 keeps TIFF,
+  A32 decodes and serves an AVIF; A29 lists `AvifCheckpoints.cs` as first-party; A31 allows `Codecs.Heif` (D6). New
+  `AvifGridTests` (A3: tiles decoded per region through `CodecCheckpoints.HeifGridTile`, pixels equal to the whole
+  decode's; the composer widens a region by two pixels for 4:2:0 chroma, so a region flush with a tile edge reads the
+  next tiles) and `AvifSequenceDecodeTests` (A4: every decodable case of more than one frame, `Identify` and
+  `DecodeFrames` agree, a later start gives the same frames, an inter sequence is a still with
+  `avif.inter-sequence`). `AnimatedServeTests.AvifTiming`'s comment no longer says the registry decodes no AVIF.

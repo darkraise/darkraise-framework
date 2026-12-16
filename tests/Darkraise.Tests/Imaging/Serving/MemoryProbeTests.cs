@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Darkraise.Imaging.Codecs;
+using Darkraise.Imaging.Codecs.Avif;
 using Darkraise.Imaging.Codecs.Bmp;
 using Darkraise.Imaging.Codecs.Gif;
 using Darkraise.Imaging.Codecs.Ico;
@@ -191,6 +192,7 @@ public sealed class MemoryProbeTests
         ["tga"] = new("tga", 2048, 1536, PixelFormat.Rgba8, new TgaEncoderOptions()),
         ["pnm"] = new("pnm", 2048, 1536, PixelFormat.Rgb8, new PnmEncoderOptions()),
         ["qoi"] = new("qoi", 2048, 1536, PixelFormat.Rgba8, new QoiEncoderOptions()),
+        ["avif"] = new("avif", 1024, 768, PixelFormat.Rgb8, new AvifEncoderOptions { Speed = 9 }),
     };
 
     private static JsonObject DecoderRow(string formatId)

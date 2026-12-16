@@ -19,6 +19,7 @@ internal static class ServingDecoderTable
         ["tga"] = new(0, 0, 1),
         ["pnm"] = new(0, 0, 1),
         ["qoi"] = new(0, 0, 1),
+        ["avif"] = new(0, 0, 1),
     };
 
     // A codec nobody measured, such as a host's, gets the row-wise maximum: a guess the README states.
