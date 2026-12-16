@@ -371,7 +371,7 @@ Delivers: asked 1 · Changes: `Av1/Decoding/` (`Dequantizer`, `Av1Decoder`), tes
 - The encoder's subset decodes end to end with `Deblock` and `Cdef` as they are; quantizer matrices, lossless.
 - Check: `<f> "FullyQualifiedName~Codecs.Avif.AvifRoundTripDecode|FullyQualifiedName~Codecs.Avif.Av1StreamConformance"`
 
-### Phase 7: Filters generalised, restoration, superres
+### Phase 7: Filters generalised, restoration, superres (building from 9155505; 7a done in c076366)
 Delivers: asked 1, 10 · Changes: `Av1/Filters/Deblock.cs`, `Cdef.cs`, `Av1/Intra/IntraEdge.cs`,
 `Av1/Bitstream/Av1SequenceHeader.cs`, `Av1/Filters/LoopRestoration.cs`, `SuperResolution.cs`,
 `Av1/Simd/RestorationSimd.cs`, `SimdChecks.Avif.cs`, the pinned counts, tests
@@ -652,3 +652,20 @@ may each take two sessions, split at the handoff.
   tile-groups row. Check: 311 passed; every `Codecs.Avif` test with `PortedFileHeader`: 17,436 passed.
 - 2026-12-16 · phase 6 · `ModuleGuardTests.Every_module_folder_has_a_check` had failed since phase 5 created
   `Av1/Decoding` (phase 5's check did not run it): the folder is allowlisted until phase 11's decode checks (D15).
+- 2026-12-17 · phase 7 · Split at the handoff: 7a (c076366) decodes restoration, superres and per-block deblocking with
+  scalar kernels; 7b adds `RestorationSimd`'s vector paths, their `SimdChecks.Avif.cs` checks and the pinned counts.
+  Check after 7a: 9,431 passed (stream rows, the encoder's Deblock, Cdef, IntraPredictor, AvifSimd and
+  AvifEncodeConformance tests, round trips, PortedFileHeader); the SIMD, module and portability guards pass.
+- 2026-12-17 · phase 7 · `DeblockGrid(blockLevels: true)` keeps each mi's six `av1_get_filter_level` values and its
+  segment's losslessness (4x4 chroma transforms); the encoder's grid keeps the one intra level per plane and direction.
+  Two 4-row units' edges are paired only when length and level agree. CDEF and the intra edge flag needed no change:
+  the stream rows with 128x128 superblocks already passed.
+- 2026-12-17 · phase 7 · Restoration follows the non-optimised path for every frame (boundaries saved before CDEF),
+  which libaom's optimised path equals when there is no CDEF or superres. Each stripe's input is built with its
+  context rows (deblocked boundary rows inside the frame, the edge row at its top and bottom, columns clamped), so the
+  frame is never overwritten. Wiener and self-guided filter whole units, since libaom's 64-column chunks do not change
+  results; the self-guided row parity is per stripe as in libaom. A mistyped `av1_x_by_xplus1` (263 entries) failed
+  110 self-guided rows, so the table is generated from the source.
+- 2026-12-17 · phase 7 · Superres reads the decoded plane at its 8-aligned width (`aom_yv12_copy_frame` copies the
+  aligned width, and the last tile column pads from its edge), clamps reads at both ends, and carries the sampling
+  phase across tile columns; the deblocked boundary rows are upscaled the same way.
