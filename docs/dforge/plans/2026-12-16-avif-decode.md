@@ -595,3 +595,4 @@ may each take two sessions, split at the handoff.
 - 2026-12-16 · phase 3 · Adjacent finding, not changed: `MwgReader.HeifOrientation` (metadata module) maps `imir` axis 0
   to orientation 2, the HEIF 2017 wording; HEIF 2022 and libavif's `avif.h` make axis 0 exchange top and bottom
   (orientation 4). The layer follows libavif; the metadata reader's mapping is for the owner.
+- 2026-12-16 · phase 3 · D7: the branch commit that holds the shared HEIF layer is `058cf3c03` on `feat/imaging-wave-a`; the HEIC precondition tests it with `git merge-base --is-ancestor 058cf3c03 HEAD`. From here a change to the D7 files is a `heif-layer:` commit of its own.
